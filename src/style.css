@@ -155,3 +155,31 @@ aside{overflow:hidden;min-height:0}.brand,.nav-label,.side-note{flex-shrink:0}.m
 
 /* Student navigation: support remains accessible outside learning modules. */
 .student-nav-footer{flex:none;border-top:1px solid #e8eaf2;padding:10px 0 3px;margin-top:5px}.student-nav-footer .nav{width:100%;font-size:14px}.student-nav-footer .nav-icon{font-size:19px}.student-nav-footer+.side-note{margin-top:0;padding:8px 12px;font-size:11px}.notice-trigger{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}.notice-trigger span{font-size:11px;color:#5554b7;background:#ecebfc;border-radius:10px;padding:2px 6px}
+
+/* Agent plaza: consistent profile cards with explicit AI identity. */
+.plaza-v2 .discover-hero{display:flex;justify-content:space-between;align-items:center;text-align:left;overflow:hidden;position:relative;padding:25px 30px;margin:0 0 16px;border-radius:15px;border:1px solid #e0e4f6;background:radial-gradient(ellipse at 87% 70%,#cad8ff 0,transparent 60%),linear-gradient(105deg,#e9e8ff,#f1f5ff)}
+.plaza-hero-copy{min-width:0;position:relative;z-index:1}
+.plaza-v2 .discover-hero h1{font-size:30px;margin:0 0 8px;color:#303564;font-weight:700}
+.plaza-v2 .discover-hero p{margin:0;color:#666d90;font-size:15px}
+.plaza-hero-art{width:230px;height:105px;flex:none}.plaza-hero-art svg{width:100%;height:100%}
+.plaza-v2 .discover-search{max-width:none;margin:0 0 16px;padding:1px 15px;min-height:48px;border-radius:10px}
+.plaza-filters{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 18px;flex-wrap:wrap}
+.plaza-v2 .category-tabs{margin:0;gap:8px}.plaza-v2 .category-tabs button{padding:9px 16px;border-radius:9px}
+.plaza-v2 .category-tabs button.current{background:#5c5dc5;border-color:#5c5dc5}
+.plaza-count{font-size:13px;color:#777b91;white-space:nowrap}
+.plaza-v2 .agent-grid{gap:16px;align-items:stretch}
+.plaza-v2 .agent-card{padding:18px;min-height:214px;gap:13px;border-radius:13px}
+.plaza-card-head{display:flex;align-items:flex-start;gap:12px}
+.plaza-card-head .agent-avatar{width:65px;height:65px;border-radius:12px;font-size:28px}
+.agent-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.plaza-card-identity{flex:1;min-width:0}
+.plaza-v2 .agent-card h3{margin:0 0 5px;font-size:17px;line-height:1.4;overflow-wrap:anywhere}
+.plaza-v2 .agent-card .plaza-subtitle{font-size:12px;color:#72788e;line-height:1.55;margin:0 0 7px;overflow-wrap:anywhere}
+.plaza-ai-tag{display:inline-flex;align-items:center;background:#eeecff;color:#625ec6;font-size:11px;font-weight:600;border-radius:5px;padding:3px 7px;white-space:nowrap}
+.plaza-v2 .agent-card .plaza-intro{font-size:14px;line-height:1.7;margin:0;color:#51576e;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.plaza-card-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:auto}
+.plaza-card-actions button{font-size:13px;min-height:36px;padding:8px 6px;white-space:nowrap}
+.assistant-profile-edit{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.assistant-profile-edit .field{flex:1;min-width:180px;margin:0}
+.assistant-profile-edit input{max-width:100%;font-size:12px}
+@media(max-width:600px){.plaza-v2 .discover-hero{padding:20px}.plaza-v2 .discover-hero h1{font-size:25px}.plaza-hero-art{width:92px;height:68px}.plaza-v2 .discover-hero p{font-size:13px}.plaza-v2 .category-tabs button{padding:7px 10px;font-size:12px}.plaza-v2 .agent-card{min-height:190px;padding:15px}.plaza-card-head .agent-avatar{width:55px;height:55px}}
