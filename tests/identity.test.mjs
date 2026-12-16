@@ -262,3 +262,25 @@ test('announcement scopes and service settings follow active full administrator 
  assert.equal(saveServiceInfo(next,limited,{warrantyStart:'2026-12-17',warrantyEnd:'2029-12-17',contact:'',locations:''}),next);
  const configured=saveServiceInfo(next,admin,{warrantyStart:'2026-12-17',warrantyEnd:'2029-12-17',contact:'',locations:''});assert.equal(configured.serviceInfo.warrantyEnd,'2029-12-17');
 });
+
+import {resolvePublishedCourseQA} from '../src/identity.ts';
+test('teacher published QA matches authorized course only and version changes reach student chat',()=>{
+ const {s,a,b,t1,t2}=setup();
+ const item={question:'人工智能是什么？',answer:'教师发布的第一版答案',tags:['基础'],enabled:true};
+ let next=saveCourseQA(s,t1,1,item);const qa=teacherCourseQA(next,t1,1)[0],sources=next.courses.find(c=>c.id===1).materials.slice(0,1);
+ assert.equal(resolvePublishedCourseQA(next,t1,1,'人工智能是什么').answer,item.answer);
+ assert.equal(resolvePublishedCourseQA(next,b,1,item.question),undefined);
+ assert.equal(resolvePublishedCourseQA(next,t2,1,item.question),undefined);
+ const input={courseId:1,q:item.question,mode:'课堂答疑',sources};
+ next=recordCourseChat(next,a,input);
+ assert.equal(visibleCourseChats(next,a,1)[0].qaRef.version,1);
+ assert.ok(visibleCourseChats(next,a,1)[0].a.includes(item.answer));
+ next=saveCourseQA(next,t1,1,{...item,id:qa.id,answer:'第二版答案'});
+ next=recordCourseChat(next,a,input);
+ assert.equal(visibleCourseChats(next,a,1)[1].qaRef.version,2);
+ assert.ok(visibleCourseChats(next,a,1)[1].a.includes('第二版答案'));
+ next=saveCourseQA(next,t1,1,{...item,id:qa.id,enabled:false});
+ assert.equal(resolvePublishedCourseQA(next,a,1,item.question),undefined);
+ next=recordCourseChat(next,a,input);
+ assert.equal(visibleCourseChats(next,a,1)[2].qaRef,undefined);
+});
