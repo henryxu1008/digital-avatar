@@ -13,7 +13,7 @@ export function directoryFor(s:Store,user:User,platform:DiscoverAgent[]):Discove
  result.push({id:own?'personal-'+a.id:'shared-'+owner.id+'-'+a.id,name:a.name,kind,category,intro:a.intro,tags:[category],glyph:a.name.slice(0,1),tone:kind==='教师分身'?'blue':'violet',subtitle:own?category:owner.name+' · '+(a.identity||category),ownerId:owner.id,avatarId:a.id});
  });
  }
- return [...result,...platform.filter(a=>a.courseId===undefined).map(a=>({...a,kind:'智能体' as const}))];
+ return [...result,...platform.filter(a=>a.courseId===undefined).map(a=>({...a,category:s.agentCategories?.[a.id]||a.category,kind:'智能体' as const}))];
 }
 export function subcategories(agents:DiscoverAgent[],kind:string){return kind==='全部'?[]:[...new Set(agents.filter(a=>a.kind===kind).map(a=>a.category))]}
 export function filterDirectory(agents:DiscoverAgent[],kind:string,sub:string,query:string){return agents.filter(a=>(kind==='全部'||a.kind===kind)&&(kind==='全部'||sub==='全部'||a.category===sub)&&[a.name,a.subtitle||'',a.intro,a.category,...a.tags].join(' ').toLowerCase().includes(query.trim().toLowerCase()))}
@@ -23,3 +23,10 @@ export function createAgentGroup(agents:DiscoverAgent[],ids:string[]):AgentGroup
  return {id:crypto.randomUUID(),memberIds,createdAt:new Date().toISOString(),messages:[]};
 }
 export function authorizedGroup(agents:DiscoverAgent[],group:AgentGroup){return group.memberIds.length>=2&&group.memberIds.every(id=>agents.some(a=>a.id===id))}
+
+export function setAgentCategory(s:Store,user:User,platform:DiscoverAgent[],agentId:string,category:string):Store{
+ const actor=s.users.find(u=>u.id===user.id&&u.status==='启用'&&u.role==='管理端'&&u.access==='完整管理');
+ const value=category.trim();
+ if(!actor||!platform.some(a=>a.id===agentId&&a.courseId===undefined)||!value||value.length>30||value==='全部')return s;
+ return {...s,agentCategories:{...s.agentCategories,[agentId]:value}};
+}
