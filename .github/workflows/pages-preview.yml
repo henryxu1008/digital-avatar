@@ -1,5 +1,7 @@
 name: Prototype Pages Preview
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       confirm_preview:
@@ -7,36 +9,43 @@ on:
         required: true
         type: boolean
         default: false
-  workflow_run:
-    workflows: [Prototype build]
-    types: [completed]
-    branches: [main]
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
   group: digital-avatar-pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' && inputs.confirm_preview == true && github.ref == 'refs/heads/main' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirm_preview == true)
     runs-on: ubuntu-latest
+    outputs:
+      release_sha: ${{ steps.release.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
+      - name: Verify exact source revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - uses: actions/configure-pages@v5
       - run: npm install --no-audit --no-fund
       - run: npm run test:identity
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
       - run: npm run build -- --base=./
-      - name: Limit published files to the built prototype
+      - name: Verify and identify published bundle
+        id: release
         run: |
           test -f dist/index.html
+          grep -q '请输入学号或校园账号' dist/assets/*.js
+          grep -q '请输入密码' dist/assets/*.js
           printf 'User-agent: *\nDisallow: /\n' > dist/robots.txt
+          printf '{"commit":"%s"}\n' "$GITHUB_SHA" > dist/release.json
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           find dist -name '*.map' -type f -delete
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -48,6 +57,35 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy prototype preview
+      - name: Refuse to deploy a superseded main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ needs.build.outputs.release_sha }}
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          test "$current" = "$EXPECTED_SHA"
+      - name: Deploy exact tested revision
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify public release and bundle
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED_SHA: ${{ needs.build.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          base="${PAGE_URL%/}/"
+          for attempt in $(seq 1 12); do
+            if curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "${base}release.json?v=${EXPECTED_SHA}" -o /tmp/release.json && test "$(jq -r .commit /tmp/release.json)" = "$EXPECTED_SHA"; then
+              curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "${base}?v=${EXPECTED_SHA}" -o /tmp/published.html"
+              asset="$(grep -oE 'src="[^"]+\.js"' /tmp/published.html | head -n 1 | cut -d '"' -f 2)"
+              test -n "$asset"
+              curl -fsSL --max-time 15 "${base}${asset#./}" -o /tmp/published.js"
+              if grep -q '请输入学号或校园账号' /tmp/published.js && grep -q '请输入密码' /tmp/published.js; then
+                echo "Verified public login bundle for $EXPECTED_SHA"
+                exit 0
+              fi
+            fi
+            sleep 5
+          done
+          echo "Public release verification did not match the tested revision" >&2
+          exit 1
