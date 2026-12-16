@@ -32,6 +32,13 @@ export function seedStore():Store{
  return{users,orgs:[{id:'O00',name:'湖北经济学院'},{id:'O01',name:'教学组织甲'},{id:'O02',name:'教学组织乙'}],classes:[{id:'C01',name:'人工智能实验班甲',orgId:'O01',teacherId:'T001',studentIds:['S001','S003']},{id:'C02',name:'智能体实训班乙',orgId:'O02',teacherId:'T002',studentIds:['S002']}],courses,works:[work(1,'S001',1,'第一章课后作业'),work(2,'S003',1,'第一章课后作业'),work(3,'S002',2,'智能体基础作业','待批阅'),work(4,'S001',1,'课程概念练习','已发布',55)],models:['DeepSeek','Qwen','GLM','OpenAI','Azure OpenAI','Anthropic'].map((provider,i)=>({id:i+1,provider,name:provider+' 待配置模型',enabled:i<2})),personal,notices:[],audits:[]}
 }
 export function loadStore():Store{try{const raw=localStorage.getItem(STORE_KEY);if(raw){const data=JSON.parse(raw) as Store;if(Array.isArray(data.users)&&Array.isArray(data.classes)&&data.personal)return data}}catch{}return seedStore()}
+// Public fixture credentials for local interaction tests only. Never use as production authentication.
+export function campusTestUser(s:Store,role:Role,account:string,password:string):User|undefined{
+ const id=account.trim().toUpperCase();
+ const fixturePasswords:Record<string,string>={S001:'Student@2026',S002:'Student@2026',S003:'Student@2026',T001:'Teacher@2026',T002:'Teacher@2026',A001:'Admin@2026',A002:'Admin@2026'};
+ if(!Object.hasOwn(fixturePasswords,id)||fixturePasswords[id]!==password)return undefined;
+ return s.users.find(u=>u.id===id&&u.role===role&&u.status==='启用');
+}
 export function activeUser(s:Store,id:string|null){return s.users.find(u=>u.id===id&&u.status==='启用')}
 export function isFull(u:User){return u.status==='启用'&&u.role==='管理端'&&u.access==='完整管理'}
 export function canPage(u:User,role:Role,page:string){return u.status==='启用'&&u.role===role&&(role!=='管理端'||isFull(u)||['运营驾驶舱','用户管理','用户与权限'].includes(page))}
