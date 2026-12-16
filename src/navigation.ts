@@ -10,11 +10,11 @@ g('我的课程','▤',p('我的课程','3.1.1','课程、书籍章节与助教�
 g('AI学习工作台','✧',p('AI学习工作台','3.1 / 3.2 / 3.3 / 3.4','来源、对话、Studio 三栏学习',true)),
 g('智能体广场','◈',p('智能体广场','3.10.1 / 3.10.4','智能体分类、搜索、详情、对话；评价待开放',true)),
 g('我的分身','◉',p('我的分身','3.6.1–3.6.4','个人分身、人格、主页、分享、协作及音色；当前基本配置',true),p('群聊','3.6.5','多用户、多分身讨论与角色协作')),
-g('我的资源','▧',p('知识库','3.7.1–3.7.5','知识库、文件、解析索引、引用与授权'),p('技能库','3.9.1–3.9.4','四类技能、MCP、技能测试与沙盒'),p('记忆管理','3.8.1 / 3.8.3','用户级、分身级、会话级记忆及开关'),p('我的笔记','3.2.4 / 3.7.5','个人笔记与主动授权入库',true),p('学习产物','3.3 / 3.9.4','生成任务、资源、预览、下载和复用')),
+g('我的资源','▧',p('知识库','3.7.1–3.7.5','知识库、文件、解析索引、引用与授权'),p('技能库','3.9.1–3.9.4','四类技能、MCP、技能测试与沙盒'),p('记忆管理','3.8.1 / 3.8.3','用户级、分身级、会话级记忆及开关'),p('学习笔记','3.2.4 / 3.7.5','个人笔记与主动授权入库',true),p('学习产物','3.3 / 3.9.4','生成任务、资源、预览、下载和复用')),
 g('实验实训','▣',p('实验项目','3.11.1 / 2.10','20项实验、指导书、数据与验收标准'),p('我的实验','3.11.2 / 3.11.3','实验安排、执行、提交及反馈'),p('沙盒工作区','3.9.2–3.9.4','四类执行后端、任务回执与产物')),
 g('运营实训','▥',p('经营看板','3.10.6','主页访问、线索及跟进统计；订单与履约待开放',true),p('线索管理','3.10.6','访客咨询、线索查询、详情及跟进状态',true),p('技能商品','3.10.6','SKU、定价及发布'),p('订单管理','3.10.6','实训订单、履约与失败退款'),p('经营周报','3.10.6','自然周访问与咨询统计；订单数据待开放',true)),
 g('社区与作品','◇',p('社区动态','3.10.5','公开作品、收藏、互动'),p('我的作品','3.10.5','作品发布、审核、互评及管理')),
-g('我的账户','◎',p('我的账户','3.12.1–3.12.3','积分余额、流水及计量',true),p('个人设置','3.4.3 / 3.8.3 / 3.10.7','身份、组织及语言偏好；音色、隐私、全站双语待开放',true),p('服务支持','S08 / 2.13','在线咨询、预约报修、质保、网点查询'))
+g('我的账户','◎',p('实验积分','3.12.1–3.12.3','积分余额、流水及计量',true),p('个人设置','3.4.3 / 3.8.3 / 3.10.7','身份、组织及语言偏好；音色、隐私、全站双语待开放',true) )
 ],
 '教师端':[
 g('教学驾驶舱','⌂',p('教学驾驶舱','3.5.4 / 3.5.5','课程、学生学情、待办与通知；当前基础概览',true)),
@@ -41,9 +41,11 @@ g('系统运维','⚙',p('服务监控','3.13.4 / 4.1–4.6','服务健康、性
 g('平台设置','☷',p('品牌与语言','3.10.1 / 3.10.7','平台名称、Logo、中英文'),p('全局配置','3.13.2','参数目录、版本、60秒热生效及回滚'),p('版本公告','3.13.5','编辑、发布、停用及推送公告'),p('服务保障','S08 / 2.13','质保与服务网点配置'))
 ]};
 export const roles=Object.keys(navigation) as Role[];
-export function pagesFor(role:Role){return navigation[role].flatMap(g=>g.pages)}
+export const studentSupport=p('服务支持','S08 / 2.13','在线咨询、预约报修、质保、网点查询');
+export const canonicalPage=(role:Role,title:string)=>role==='学生端'?({'我的笔记':'学习笔记','我的账户':'实验积分'} as Record<string,string>)[title]||title:title;
+export function pagesFor(role:Role){return [...navigation[role].flatMap(g=>g.pages),...(role==='学生端'?[studentSupport]:[])]}
 export function firstPage(role:Role){return navigation[role][0].pages[0].title}
-export function getPage(role:Role,title:string){return pagesFor(role).find(p=>p.title===title)}
-export function getGroup(role:Role,title:string){return navigation[role].find(g=>g.pages.some(p=>p.title===title))}
-export function routeHash(role:Role,page:string){return '#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page)}
-export function parseRoute(hash:string):{role:Role;page:string}|null{try{const parts=hash.replace(/^#\//,'').split('/').map(decodeURIComponent);const role=parts[0] as Role;const page=parts[1];return parts.length===2&&roles.includes(role)&&getPage(role,page)?{role,page}:null}catch{return null}}
+export function getPage(role:Role,title:string){return pagesFor(role).find(p=>p.title===canonicalPage(role,title))}
+export function getGroup(role:Role,title:string){return navigation[role].find(g=>g.pages.some(p=>p.title===canonicalPage(role,title)))}
+export function routeHash(role:Role,page:string){return '#/'+encodeURIComponent(role)+'/'+encodeURIComponent(canonicalPage(role,page))}
+export function parseRoute(hash:string):{role:Role;page:string}|null{try{const parts=hash.replace(/^#\//,'').split('/').map(decodeURIComponent);const role=parts[0] as Role;const page=canonicalPage(role,parts[1]||'');return parts.length===2&&roles.includes(role)&&getPage(role,page)?{role,page}:null}catch{return null}}
