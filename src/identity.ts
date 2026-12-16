@@ -21,6 +21,10 @@ export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
 export function emptyPersonal(points=0):Personal{return{avatars:[],points,ledger:points?[{id:1,amount:points,reason:'初始实验积分'}]:[],notes:[],language:'zh'}}
 const u=(id:string,name:string,phone:string,role:Role,orgId:string,access:User['access']='普通'):User=>({id,name,phone,role,orgId,status:'启用',access});
+export function studentGrade(u:User,academicStartYear=new Date().getFullYear()-(new Date().getMonth()<8?1:0)):string{
+ const year=academicStartYear-(u.admissionYear||0)+1;
+ return u.role!=='学生端'||!u.admissionYear||year<1?'未配置':(['大一','大二','大三','大四'][year-1]||'超出四年学制');
+}
 export function seedStore():Store{
  const users=[u('S001','学生甲','19900000001','学生端','O01'),u('S002','学生乙','19900000002','学生端','O02'),u('S003','学生丙','19900000003','学生端','O01'),u('T001','教师甲','19900000011','教师端','O01'),u('T002','教师乙','19900000012','教师端','O02'),u('A001','授权管理员','19900000021','管理端','O00','完整管理'),u('A002','受限管理员','19900000022','管理端','O00','受限管理')];
  for(const student of users.filter(x=>x.role==='学生端')){student.admissionYear=2024;student.major='人工智能方向（测试配置）'}
@@ -28,7 +32,7 @@ export function seedStore():Store{
  personal.S001.avatars=[{id:101,name:'甲的学习伙伴',intro:'人工智能课程学习助手',identity:'学习伙伴',style:'循序渐进',visibility:'仅自己'}];personal.S001.notes=['人工智能导论学习笔记：理解模型应用场景。'];
  personal.S002.avatars=[{id:201,name:'乙的实训伙伴',intro:'智能体工程练习助手',identity:'实训伙伴',style:'严谨',visibility:'仅自己'}];personal.S002.notes=['智能体工程实践笔记：分解任务步骤。'];
  for(const [id,classId] of [['S001','C01'],['S002','C02'],['S003','C01']])personal[id].ledger=personal[id].ledger.map(l=>({...l,classId}));
- const courses:Course[]=[{academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习人工智能基础、大语言模型与智能体应用。',id:1,name:'人工智能导论',classId:'C01',teacher:'教师甲',welcome:'你好，我是人工智能导论助教。',thinking:true,search:false,materials:['第一章 人工智能概述.pdf','第二章 大语言模型.pptx','第三章 智能体基础.docx']},{academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习智能体设计、任务编排和工程实践。',id:2,name:'智能体工程实践',classId:'C02',teacher:'教师乙',welcome:'欢迎进入智能体工程实训。',thinking:true,search:false,materials:['实验指导书.pdf']}];
+ const courses:Course[]=[{academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习人工智能基础、大语言模型与智能体应用。',id:1,name:'人工智能导论',classId:'C01',teacher:'教师甲',welcome:'你好，我是人工智能导论助教。',thinking:true,search:false,materials:['第一章 人工智能概述.pdf','第二章 大语言模型.pptx','第三章 智能体基础.docx']},{academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习智能体设计、任务编排和工程实践。',id:2,name:'智能体工程实践',classId:'C02',teacher:'教师乙',welcome:'欢迎进入智能体工程实训。',thinking:true,search:false,materials:['实验指导书.pdf']},{id:3,name:'大模型应用开发',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',courseIntro:'围绕大模型调用、提示词设计及应用开发开展学习。',welcome:'欢迎学习大模型应用开发。',thinking:true,search:false,materials:['第一章 大模型应用概述.pdf','第二章 提示词工程.pptx','课程实践指导书.docx']},{id:4,name:'智能体工程实践',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习智能体设计、知识库检索与工具调用。',welcome:'欢迎开展智能体工程实践。',thinking:true,search:false,materials:['智能体设计基础.pdf','知识库与检索实践.docx','技能与工具调用.pptx']}];
  const work=(id:number,studentId:string,courseId:number,title:string,status:Work['status']='待提交',score=0):Work=>({id,studentId,courseId,course:courses.find(c=>c.id===courseId)!.name,title,question:'请结合课程资料说明一个人工智能应用场景。',answer:status==='待提交'?'':'使用课程知识完成分析。',status,score,comment:status==='已发布'?'请结合具体案例继续复习。':''});
  return{users,orgs:[{id:'O00',name:'湖北经济学院'},{id:'O01',name:'教学组织甲'},{id:'O02',name:'教学组织乙'}],classes:[{id:'C01',name:'人工智能实验班甲',orgId:'O01',teacherId:'T001',studentIds:['S001','S003']},{id:'C02',name:'智能体实训班乙',orgId:'O02',teacherId:'T002',studentIds:['S002']}],courses,works:[work(1,'S001',1,'第一章课后作业'),work(2,'S003',1,'第一章课后作业'),work(3,'S002',2,'智能体基础作业','待批阅'),work(4,'S001',1,'课程概念练习','已发布',55)],models:['DeepSeek','Qwen','GLM','OpenAI','Azure OpenAI','Anthropic'].map((provider,i)=>({id:i+1,provider,name:provider+' 待配置模型',enabled:i<2})),personal,notices:[],audits:[]}
 }
@@ -66,7 +70,7 @@ export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger.map(({ownerId,...l})=>l)}}}
  }
  if(u.role==='教师端'){
- const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
+ const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials,courseIntro:next.courseIntro?.slice(0,500),academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
  return{...s,courses,works};
  }
  if(isFull(u))return{...s,models:after.models};
