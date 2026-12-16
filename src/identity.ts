@@ -13,7 +13,7 @@ export type Course={id:number;name:string;classId:string;teacher:string;welcome:
 export type Work={id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string};
 export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean};
 export type Model={id:number;provider:string;name:string;enabled:boolean};
-export type Ledger={id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number};
+export type Ledger={id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number;grantId?:string};
 export type Personal={avatars:Avatar[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[]};
 export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
 export type Notice={id:number;classId:string;authorId:string;message:string};
@@ -98,9 +98,22 @@ export function addCourse(s:Store,u:User,classId:string,name:string,metadata?:{a
 export function publishAssignment(s:Store,u:User,courseId:number,title:string,question:string):Store{
  if(u.role!=='教师端'||!activeUser(s,u.id)||!courseIds(s,u).includes(courseId)||!title.trim()||!question.trim())return s;const course=s.courses.find(x=>x.id===courseId)!;const cls=s.classes.find(x=>x.id===course.classId)!;let id=Math.max(0,...s.works.map(w=>w.id))+1;const records:Work[]=cls.studentIds.filter(sid=>s.users.some(x=>x.id===sid&&x.status==='启用'&&x.role==='学生端')).map(studentId=>({id:id++,studentId,courseId,course:course.name,title:title.trim(),question:question.trim(),answer:'',status:'待提交',score:0,comment:''}));if(!records.length)return s;return audit({...s,works:[...s.works,...records]},u,'发布作业 '+title)
 }
-export function grantPoints(s:Store,u:User,classId:string,amount:number):Store{
- const n=roundPoints(amount);const cls=classesFor(s,u).find(c=>c.id===classId);if(u.role!=='教师端'||!activeUser(s,u.id)||!cls||!Number.isFinite(n)||n<=0||n>1000000)return s;
- const personal={...s.personal};let count=0;for(const id of cls.studentIds){if(!s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用'))continue;const p=personal[id]||emptyPersonal();personal[id]={...p,points:roundPoints(p.points+n),ledger:[{id:Date.now(),amount:n,reason:'教师发放实验积分 · '+cls.name,classId:cls.id},...p.ledger]};count++}return count?audit({...s,personal},u,'发放实验积分 '+cls.name+' / '+count+'人'):s
+export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId?:number,grantId?:string):Store{
+ const actor=activeUser(s,u.id),n=roundPoints(amount);
+ if(actor?.role!=='教师端'||!Number.isFinite(n)||n<=0||n>1000000)return s;
+ const cls=classesFor(s,actor).find(c=>c.id===classId);
+ const course=courseId===undefined?undefined:s.courses.find(c=>c.id===courseId&&c.classId===classId);
+ if(!cls||courseId!==undefined&&!course||grantId!==undefined&&(!grantId.trim()||grantId.length>100))return s;
+ if(grantId&&Object.values(s.personal).some(p=>p.ledger.some(l=>l.grantId===grantId)))return s;
+ const personal={...s.personal},batch=grantId||crypto.randomUUID();let count=0;
+ for(const id of new Set(cls.studentIds)){
+  if(!s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用'))continue;
+  const p=personal[id]||emptyPersonal(),next=roundPoints(p.points+n);
+  if(!Number.isFinite(next)||next>Number.MAX_SAFE_INTEGER/10000)return s;
+  const timestamp=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
+  personal[id]={...p,points:next,ledger:[{id:timestamp,amount:n,reason:'教师发放实验积分 · '+(course?.name||cls.name),classId:cls.id,courseId:course?.id,grantId:batch},...p.ledger]};count++;
+ }
+ return count?audit({...s,personal},actor,'发放实验积分 '+(course?.name||cls.name)+' / '+count+'人'):s
 }
 export function publishNotice(s:Store,u:User,classId:string,message:string):Store{if(u.role!=='教师端'||!activeUser(s,u.id)||!classesFor(s,u).some(c=>c.id===classId)||!message.trim())return s;return audit({...s,notices:[{id:Date.now(),classId,authorId:u.id,message:message.trim()},...s.notices]},u,'发布班级通知')}
 export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);return{...s,users:[...s.users,u(id,'新学生',phone,'学生端','O00')],personal:{...s.personal,[id]:emptyPersonal()}}}
