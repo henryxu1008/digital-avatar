@@ -50,3 +50,36 @@ test('course-tagged teaching points validate scope and idempotent batch',()=>{le
 
 import {knowledgeFor,saveKnowledge,removeKnowledge,addKnowledgeEntry,setKnowledgeEntryEnabled,removeKnowledgeEntry,searchKnowledge} from '../src/personal-knowledge.ts';
 test('personal avatar knowledge requires explicit snapshot selection and respects enabled state',()=>{let {s,a,b,t1}=setup();assert.equal(knowledgeFor(s,a).length,0);assert.equal(saveKnowledge(s,a,{avatarId:201,name:'其他分身',intro:''}),s);s=saveKnowledge(s,a,{avatarId:101,name:'学习资料库',intro:''});const k=knowledgeFor(s,a)[0];assert.equal(knowledgeFor(s,b).length,0);assert.equal(knowledgeFor(s,t1).length,0);s=migrateLegacyNotes(s,a);const n=notesFor(s,a)[0];assert.equal(knowledgeFor(s,a)[0].entries.length,0);assert.equal(addKnowledgeEntry(s,b,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);s=addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id});const e=knowledgeFor(s,a)[0].entries[0];assert.equal(e.content,n.content);assert.equal(addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);assert.equal(searchKnowledge(s,a,k.id,n.title).length,1);s=setKnowledgeEntryEnabled(s,a,k.id,e.id,false);assert.equal(searchKnowledge(s,a,k.id,n.title).length,0);s=removeKnowledgeEntry(s,a,k.id,e.id);assert.equal(notesFor(s,a)[0].content,n.content);s=removeKnowledge(s,a,k.id);assert.equal(knowledgeFor(s,a).length,0);assert.equal(notesFor(s,a)[0].content,n.content)});
+
+import {memoriesFor,memorySettings,setMemorySettings,saveMemory,removeMemory,recallMemory} from '../src/avatar-memory.ts';
+test('S-25 memory scope, settings, edit/delete and ownership isolation',()=>{
+ let {s,a,b,c,t1,admin}=setup();const avatar=s.personal[a.id].avatars[0].id,other=s.personal[b.id].avatars[0].id;
+ const input={scope:'用户级',title:'学习偏好',content:'实验关键词',enabled:true};
+ assert.equal(memorySettings(s,a).enabled,false);
+ assert.equal(saveMemory(s,t1,input),s);assert.equal(saveMemory(s,admin,input),s);
+ assert.equal(saveMemory(s,a,{...input,scope:'分身级',avatarId:other}),s);
+ assert.equal(saveMemory(s,c,{...input,scope:'会话级',avatarId:avatar,sessionId:'会话甲'}),s);
+ s=saveMemory(s,a,input);const first=memoriesFor(s,a)[0];
+ assert.equal(saveMemory(s,a,input),s);
+ s=saveMemory(s,a,{...input,scope:'分身级',avatarId:avatar,title:'分身事实'});
+ s=saveMemory(s,a,{...input,scope:'会话级',avatarId:avatar,sessionId:'会话甲',title:'会话事实'});
+ assert.equal(recallMemory(s,a,avatar,'实验关键词').length,0);
+ s=setMemorySettings(s,a,true);
+ assert.equal(recallMemory(s,a,avatar,'实验关键词').length,2);
+ assert.equal(recallMemory(s,a,avatar,'实验关键词','会话甲').length,3);
+ assert.equal(recallMemory(s,a,avatar,'实验关键词','会话乙').length,2);
+ assert.equal(memoriesFor(s,b).length,0);assert.equal(memoriesFor(s,t1).length,0);assert.equal(memoriesFor(s,admin).length,0);
+ assert.equal(removeMemory(s,b,first.id),s);
+ assert.equal(saveMemory(s,b,{...input,id:first.id}),s);
+ s=saveMemory(s,a,{...input,id:first.id,content:'修改后的事实'});
+ assert.equal(recallMemory(s,a,avatar,'实验关键词','会话甲').length,2);
+ assert.equal(recallMemory(s,a,avatar,'修改后的事实').length,1);
+ s=setMemorySettings(s,a,false,avatar);
+ assert.equal(recallMemory(s,a,avatar,'实验关键词','会话甲').length,0);
+ s=setMemorySettings(s,a,true,avatar);
+ s=removeMemory(s,a,first.id);
+ assert.equal(recallMemory(s,a,avatar,'修改后的事实').length,0);
+ s=setMemorySettings(s,a,false);
+ assert.equal(recallMemory(s,a,avatar,'实验关键词','会话甲').length,0);
+ assert.equal(memoriesFor(s,a).length,2);
+});
