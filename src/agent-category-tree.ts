@@ -13,9 +13,10 @@ export function defaultTree(s:Store,platform:DiscoverAgent[]):CategoryNode[]{
  for(const u of s.users.filter(u=>u.status==='启用'&&['教师端','学生端'].includes(u.role)))add(u.role==='教师端'?'教师分身':'学生分身',ownerPath(s,u));
  add('我的分身',['主分身']);add('我的分身',['其他分身']);
  for(const a of platform.filter(a=>a.courseId===undefined))add('智能体',platformPath(s,a));
+ if(s.courses.length)add('智能体',['课程助教']);
  return nodes;
 }
-export function categoryTree(s:Store,platform:DiscoverAgent[]){return s.agentCategoryTree??defaultTree(s,platform)}
+export function categoryTree(s:Store,platform:DiscoverAgent[]){const nodes=s.agentCategoryTree;if(!nodes)return defaultTree(s,platform);const id=categoryId('智能体',['课程助教']);if(!s.courses.length||nodes.some(n=>n.id===id)||s.courseAssistantCategoryInitialized)return nodes;return [...nodes,{id,kind:'智能体' as const,parentId:null,name:'课程助教',sort:nodes.filter(n=>n.kind==='智能体'&&n.parentId===null).length,enabled:true}]}
 export function childrenOf(nodes:CategoryNode[],kind:string,parentId:string|null){return nodes.filter(n=>n.kind===kind&&n.parentId===parentId&&n.enabled).sort((a,b)=>a.sort-b.sort||a.name.localeCompare(b.name,'zh-CN'))}
 export function categoryTrail(nodes:CategoryNode[],id:string,kind:AgentKind,allowDisabled=false):CategoryNode[]{
  const result:CategoryNode[]=[];const seen=new Set<string>();let current=nodes.find(n=>n.id===id);
@@ -31,17 +32,17 @@ export function saveCategoryNode(s:Store,u:User,platform:DiscoverAgent[],input:{
  if(input.parentId){const parent=categoryTrail(nodes,input.parentId,input.kind,true);if(!parent.length||parent.some(n=>n.id===input.id))return s}
  if(nodes.some(n=>n.kind===input.kind&&n.parentId===input.parentId&&n.id!==input.id&&n.name===input.name.trim()))return s;
  const row:CategoryNode={id:old?.id||crypto.randomUUID(),kind:input.kind,parentId:input.parentId,name:input.name.trim(),sort:input.sort,enabled:input.enabled};
- return {...s,agentCategoryTree:old?nodes.map(n=>n.id===old.id?row:n):[...nodes,row]};
+ return {...s,courseAssistantCategoryInitialized:true,agentCategoryTree:old?nodes.map(n=>n.id===old.id?row:n):[...nodes,row]};
 }
 export function deleteCategoryNode(s:Store,u:User,platform:DiscoverAgent[],id:string,usedIds:string[]):Store{
  if(!admin(s,u))return s;const nodes=categoryTree(s,platform);
  if(!nodes.some(n=>n.id===id)||nodes.some(n=>n.parentId===id)||usedIds.includes(id)||Object.values(s.agentCategoryBindings||{}).includes(id))return s;
- return {...s,agentCategoryTree:nodes.filter(n=>n.id!==id)};
+ return {...s,courseAssistantCategoryInitialized:true,agentCategoryTree:nodes.filter(n=>n.id!==id)};
 }
 export function bindCategory(s:Store,u:User,platform:DiscoverAgent[],target:{key:string;kind:AgentKind},id:string):Store{
  if(!admin(s,u)||target.kind==='我的分身')return s;
- const allowed=target.kind==='智能体'?platform.some(a=>a.courseId===undefined&&a.id===target.key):s.users.some(owner=>owner.status==='启用'&&owner.role===(target.kind==='教师分身'?'教师端':'学生端')&&(s.personal[owner.id]?.avatars||[]).some(a=>a.visibility==='公开'&&target.key==='shared-'+owner.id+'-'+a.id));
+ const allowed=target.kind==='智能体'?(platform.some(a=>a.courseId===undefined&&a.id===target.key)||s.courses.some(c=>'course-assistant-'+c.id===target.key)):s.users.some(owner=>owner.status==='启用'&&owner.role===(target.kind==='教师分身'?'教师端':'学生端')&&(s.personal[owner.id]?.avatars||[]).some(a=>a.visibility==='公开'&&target.key==='shared-'+owner.id+'-'+a.id));
  if(!allowed||id&&!categoryTrail(categoryTree(s,platform),id,target.kind,true).length)return s;
- return {...s,agentCategoryTree:categoryTree(s,platform),agentCategoryBindings:{...s.agentCategoryBindings,[target.key]:id}};
+ return {...s,courseAssistantCategoryInitialized:true,agentCategoryTree:categoryTree(s,platform),agentCategoryBindings:{...s.agentCategoryBindings,[target.key]:id}};
 }
 export function treeOptions(nodes:CategoryNode[],kind:AgentKind){return nodes.filter(n=>n.kind===kind).map(n=>({id:n.id,label:categoryTrail(nodes,n.id,kind,true).map(x=>x.name).join(' / ')+(n.enabled?'':'（停用）')})).filter(n=>n.label).sort((a,b)=>a.label.localeCompare(b.label,'zh-CN'))}
