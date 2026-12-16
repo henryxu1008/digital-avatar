@@ -124,6 +124,24 @@ try {
  await page.getByRole('button',{name:'← 返回课程详情',exact:true}).click();
  await visible(page.locator('.course-detail-banner').getByRole('heading',{name:'人工智能导论',exact:true}));
  await page.getByRole('button',{name:'← 返回我的课程',exact:true}).click();
+ await page.getByRole('button',{name:'进入AI学习',exact:true}).first().click();
+ await page.getByLabel('工作台当前课程').selectOption('3');
+ await page.locator('.tabs').getByRole('button',{name:'考前冲刺',exact:true}).click();
+ await page.locator('.workbench .source:not(.chapter-toggle) input').first().uncheck();
+ const selectedBeforeRefresh=await page.locator('.workbench .source:not(.chapter-toggle):has(input:checked)').allTextContents();
+ await page.getByPlaceholder('输入学习问题…',{exact:true}).fill('另一门课程独立会话');
+ await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
+ await visible(page.locator('.workbench .chat .question').getByText('另一门课程独立会话',{exact:true}));
+ assert.equal(await page.locator('.workbench .chat .question').getByText('课程会话联动测试',{exact:true}).count(),0);
+ await page.reload();
+ assert.equal(await page.getByLabel('工作台当前课程').inputValue(),'3');
+ assert.equal(await page.locator('.tabs button.selected').textContent(),'考前冲刺');
+ assert.deepEqual(await page.locator('.workbench .source:not(.chapter-toggle):has(input:checked)').allTextContents(),selectedBeforeRefresh);
+ await visible(page.locator('.workbench .chat .question').getByText('另一门课程独立会话',{exact:true}));
+ await page.getByLabel('工作台当前课程').selectOption('1');
+ await visible(page.locator('.workbench .chat .question').getByText('课程会话联动测试',{exact:true}));
+ assert.equal(await page.locator('.workbench .chat .question').getByText('另一门课程独立会话',{exact:true}).count(),0);
+
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
  await page.locator('.course-detail-shortcuts').getByRole('button',{name:/作业与测验/}).click();assert.equal(await page.getByLabel('作业所属课程').inputValue(),'1');await visible(page.getByRole('heading',{name:'课程自测',exact:true}));
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
