@@ -83,3 +83,23 @@ test('S-25 memory scope, settings, edit/delete and ownership isolation',()=>{
  assert.equal(recallMemory(s,a,avatar,'实验关键词','会话甲').length,0);
  assert.equal(memoriesFor(s,a).length,2);
 });
+
+import {skillsFor,saveSkill,bindSkill,removeSkill,testSkillInput} from '../src/student-skills.ts';
+test('S-26 student skill configuration is owner scoped, builtins read only, input validation never executes',()=>{
+ let {s,a,b,t1,admin}=setup();const avatar=s.personal[a.id].avatars[0].id,other=s.personal[b.id].avatars[0].id;
+ const input={name:'接口结构实验',description:'样例',kind:'HTTPAPI',fields:[{name:'count',type:'number',required:true}],outputSchema:'{"type":"object"}',config:'POST /demo',avatarIds:[],enabled:true};
+ assert.equal(skillsFor(s,t1).length,0);assert.equal(skillsFor(s,admin).length,0);
+ assert.equal(saveSkill(s,t1,input),s);assert.equal(saveSkill(s,a,{...input,kind:'builtin'}),s);
+ assert.equal(saveSkill(s,a,{...input,config:'GET https://example.com'}),s);
+ assert.equal(saveSkill(s,a,{...input,kind:'agent',config:String(other)}),s);
+ s=saveSkill(s,a,input);const k=skillsFor(s,a).find(k=>k.name===input.name);
+ assert.ok(k);assert.equal(skillsFor(s,b).some(x=>x.id===k.id),false);
+ assert.equal(bindSkill(s,a,k.id,other,true),s);assert.equal(bindSkill(s,b,k.id,other,true),s);
+ s=bindSkill(s,a,k.id,avatar,true);assert.deepEqual(skillsFor(s,a).find(x=>x.id===k.id).avatarIds,[avatar]);
+ assert.equal(testSkillInput(s,a,k.id,'{}').ok,false);assert.equal(testSkillInput(s,a,k.id,'{"count":"3"}').ok,false);
+ const receipt=testSkillInput(s,a,k.id,'{"count":3}');assert.equal(receipt.ok,true);assert.equal(receipt.result.executed,false);
+ assert.equal(testSkillInput(s,b,k.id,'{"count":3}').ok,false);
+ s=saveSkill(s,a,{...input,id:k.id,enabled:false});assert.equal(testSkillInput(s,a,k.id,'{"count":3}').ok,false);
+ assert.equal(removeSkill(s,b,k.id),s);assert.equal(removeSkill(s,a,'builtin-outline'),s);
+ s=removeSkill(s,a,k.id);assert.equal(skillsFor(s,a).some(x=>x.id===k.id),false);
+});
