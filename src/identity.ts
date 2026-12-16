@@ -76,7 +76,15 @@ export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  if(isFull(u))return{...s,models:after.models};
  return s
 }
-export function addCourse(s:Store,u:User,classId:string,name:string):Store{if(u.role!=='教师端'||!activeUser(s,u.id)||!classesFor(s,u).some(c=>c.id===classId)||!name.trim())return s;if(s.courses.some(c=>c.classId===classId&&c.name===name.trim()))return s;const id=Math.max(0,...s.courses.map(c=>c.id))+1;return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:u.name,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[]}]},u,'新增课程 '+name)}
+export function addCourse(s:Store,u:User,classId:string,name:string,metadata?:{academicYear:string;semester:string;courseIntro:string}):Store{
+ const actor=activeUser(s,u.id);
+ if(actor?.role!=='教师端'||!classesFor(s,actor).some(c=>c.id===classId)||!name.trim()||name.trim().length>80)return s;
+ const academicYear=metadata?.academicYear.trim().replace(/[-—]/g,'–'),semester=metadata?.semester;
+ if(metadata&&(!academicYear||!/^\d{4}–\d{4}$/.test(academicYear)||Number(academicYear.slice(5))!==Number(academicYear.slice(0,4))+1||!['第一学期','第二学期'].includes(semester||'')))return s;
+ if(s.courses.some(c=>c.classId===classId&&c.name===name.trim()))return s;
+ const id=Math.max(0,...s.courses.map(c=>c.id))+1;
+ return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:actor.name,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[],academicYear,semester,courseIntro:metadata?.courseIntro.trim().slice(0,500)}]},actor,'新增课程 '+name.trim())
+}
 export function publishAssignment(s:Store,u:User,courseId:number,title:string,question:string):Store{
  if(u.role!=='教师端'||!activeUser(s,u.id)||!courseIds(s,u).includes(courseId)||!title.trim()||!question.trim())return s;const course=s.courses.find(x=>x.id===courseId)!;const cls=s.classes.find(x=>x.id===course.classId)!;let id=Math.max(0,...s.works.map(w=>w.id))+1;const records:Work[]=cls.studentIds.filter(sid=>s.users.some(x=>x.id===sid&&x.status==='启用'&&x.role==='学生端')).map(studentId=>({id:id++,studentId,courseId,course:course.name,title:title.trim(),question:question.trim(),answer:'',status:'待提交',score:0,comment:''}));if(!records.length)return s;return audit({...s,works:[...s.works,...records]},u,'发布作业 '+title)
 }
