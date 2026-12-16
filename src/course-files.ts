@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import {getDocument,GlobalWorkerOptions} from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {unzipSync,zipSync,strFromU8,strToU8} from 'fflate';
