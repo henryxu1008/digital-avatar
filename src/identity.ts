@@ -1,8 +1,8 @@
 import type {Role} from './navigation';
-export type User={id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理'};
+export type User={id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string};
 export type Org={id:string;name:string};
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;studentIds:string[]};
-export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string};
+export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string};
 export type Work={id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string};
 export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean};
 export type Model={id:number;provider:string;name:string;enabled:boolean};
@@ -23,11 +23,12 @@ export function emptyPersonal(points=0):Personal{return{avatars:[],points,ledger
 const u=(id:string,name:string,phone:string,role:Role,orgId:string,access:User['access']='普通'):User=>({id,name,phone,role,orgId,status:'启用',access});
 export function seedStore():Store{
  const users=[u('S001','学生甲','19900000001','学生端','O01'),u('S002','学生乙','19900000002','学生端','O02'),u('S003','学生丙','19900000003','学生端','O01'),u('T001','教师甲','19900000011','教师端','O01'),u('T002','教师乙','19900000012','教师端','O02'),u('A001','授权管理员','19900000021','管理端','O00','完整管理'),u('A002','受限管理员','19900000022','管理端','O00','受限管理')];
+ for(const student of users.filter(x=>x.role==='学生端')){student.admissionYear=2024;student.major='人工智能方向（测试配置）'}
  const personal:Record<string,Personal>=Object.fromEntries(users.map(x=>[x.id,emptyPersonal(x.role==='学生端'?100:0)]));
  personal.S001.avatars=[{id:101,name:'甲的学习伙伴',intro:'人工智能课程学习助手',identity:'学习伙伴',style:'循序渐进',visibility:'仅自己'}];personal.S001.notes=['人工智能导论学习笔记：理解模型应用场景。'];
  personal.S002.avatars=[{id:201,name:'乙的实训伙伴',intro:'智能体工程练习助手',identity:'实训伙伴',style:'严谨',visibility:'仅自己'}];personal.S002.notes=['智能体工程实践笔记：分解任务步骤。'];
  for(const [id,classId] of [['S001','C01'],['S002','C02'],['S003','C01']])personal[id].ledger=personal[id].ledger.map(l=>({...l,classId}));
- const courses:Course[]=[{id:1,name:'人工智能导论',classId:'C01',teacher:'教师甲',welcome:'你好，我是人工智能导论助教。',thinking:true,search:false,materials:['第一章 人工智能概述.pdf','第二章 大语言模型.pptx','第三章 智能体基础.docx']},{id:2,name:'智能体工程实践',classId:'C02',teacher:'教师乙',welcome:'欢迎进入智能体工程实训。',thinking:true,search:false,materials:['实验指导书.pdf']}];
+ const courses:Course[]=[{academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习人工智能基础、大语言模型与智能体应用。',id:1,name:'人工智能导论',classId:'C01',teacher:'教师甲',welcome:'你好，我是人工智能导论助教。',thinking:true,search:false,materials:['第一章 人工智能概述.pdf','第二章 大语言模型.pptx','第三章 智能体基础.docx']},{academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习智能体设计、任务编排和工程实践。',id:2,name:'智能体工程实践',classId:'C02',teacher:'教师乙',welcome:'欢迎进入智能体工程实训。',thinking:true,search:false,materials:['实验指导书.pdf']}];
  const work=(id:number,studentId:string,courseId:number,title:string,status:Work['status']='待提交',score=0):Work=>({id,studentId,courseId,course:courses.find(c=>c.id===courseId)!.name,title,question:'请结合课程资料说明一个人工智能应用场景。',answer:status==='待提交'?'':'使用课程知识完成分析。',status,score,comment:status==='已发布'?'请结合具体案例继续复习。':''});
  return{users,orgs:[{id:'O00',name:'湖北经济学院'},{id:'O01',name:'教学组织甲'},{id:'O02',name:'教学组织乙'}],classes:[{id:'C01',name:'人工智能实验班甲',orgId:'O01',teacherId:'T001',studentIds:['S001','S003']},{id:'C02',name:'智能体实训班乙',orgId:'O02',teacherId:'T002',studentIds:['S002']}],courses,works:[work(1,'S001',1,'第一章课后作业'),work(2,'S003',1,'第一章课后作业'),work(3,'S002',2,'智能体基础作业','待批阅'),work(4,'S001',1,'课程概念练习','已发布',55)],models:['DeepSeek','Qwen','GLM','OpenAI','Azure OpenAI','Anthropic'].map((provider,i)=>({id:i+1,provider,name:provider+' 待配置模型',enabled:i<2})),personal,notices:[],audits:[]}
 }
