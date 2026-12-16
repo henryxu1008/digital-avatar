@@ -111,7 +111,7 @@ try {
  await material.getByRole('button',{name:'AI学习',exact:true}).click();
  await visible(page.getByRole('heading',{name:'AI学习工作台',exact:true}));
  assert.equal(await page.getByLabel('工作台当前课程').inputValue(),'1');
- assert.equal(await page.locator('.workbench .source input:checked').count(),1);
+ assert.equal(await page.locator('.workbench .source:not(.chapter-toggle) input:checked').count(),1);
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
  await page.locator('.course-detail-shortcuts').getByRole('button',{name:/作业与测验/}).click();assert.equal(await page.getByLabel('作业所属课程').inputValue(),'1');await visible(page.getByRole('heading',{name:'课程自测',exact:true}));
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
