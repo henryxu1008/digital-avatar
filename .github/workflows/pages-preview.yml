@@ -1,0 +1,53 @@
+name: Prototype Pages Preview
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_preview:
+        description: 'Confirm the prototype may be accessible on the internet (demo data only)'
+        required: true
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: [Prototype build]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: digital-avatar-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_preview == true && github.ref == 'refs/heads/main' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && vars.PAGES_PREVIEW_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/configure-pages@v5
+      - run: npm install --no-audit --no-fund
+      - run: npm run test:identity
+      - run: npm run build -- --base=./
+      - name: Limit published files to the built prototype
+        run: |
+          test -f dist/index.html
+          printf 'User-agent: *\nDisallow: /\n' > dist/robots.txt
+          find dist -name '*.map' -type f -delete
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy prototype preview
+        id: deployment
+        uses: actions/deploy-pages@v4
