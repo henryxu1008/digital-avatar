@@ -1,6 +1,6 @@
 import type {Role} from './navigation';
-import type {MaterialOutline} from './course-materials';
-import {cleanMaterialOutline} from './course-materials';
+import type {MaterialOutline} from './course-materials.ts';
+import {cleanMaterialOutline} from './course-materials.ts';
 export type User={id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string};
 export type Org={id:string;name:string};
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;studentIds:string[]};
