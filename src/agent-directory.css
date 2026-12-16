@@ -1,0 +1,42 @@
+/* Shared directory and picker; scoped to student-facing surfaces. */
+.directory-plaza .discover-hero{min-height:0;padding:22px 25px;margin-bottom:18px;background:linear-gradient(115deg,#f4f1ff,#eef0fc);border-color:#e5dff4}
+.directory-plaza .discover-hero h1{font-size:26px;color:#35286d}
+.directory-filters{display:flex;flex-direction:column;gap:12px;margin:0 0 12px}
+.directory-filters .discover-search{width:100%;margin:0;box-sizing:border-box;min-height:42px}
+.directory-filters .category-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.directory-filters .category-tabs button{padding:9px 15px;border-radius:8px}
+.directory-filters .category-tabs button.current{color:#fff;background:#6651c6;border-color:#6651c6}
+.directory-subcategories{display:flex;align-items:center;gap:7px;flex-wrap:wrap;border-bottom:1px solid #ece9f3;padding:0 0 13px}
+.directory-subcategories>span{font-size:12px;color:#77738a;margin-right:8px}
+.directory-subcategories button{padding:6px 12px;border:0;background:transparent;font-size:13px;color:#625d77;border-radius:7px}
+.directory-subcategories button.current{background:#efebfc;color:#6651c6;font-weight:600}
+.directory-count{text-align:right;font-size:12px;color:#77738a;margin:0 0 10px}
+.directory-plaza .agent-card{min-height:200px}
+.home-agent-controls{justify-content:space-between;gap:12px}
+.home-selected-agents{display:flex;flex:1 1 260px;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.home-agent-chip{display:inline-flex;align-items:center;gap:7px;padding:5px 8px;background:#f1edfc;color:#493a88;border:1px solid #e7e0f6;border-radius:8px;max-width:100%;font-size:13px}
+.home-agent-chip>span:nth-child(2){overflow-wrap:anywhere}
+.home-agent-chip .agent-avatar{width:26px;height:26px;border-radius:50%;font-size:12px;display:grid;place-items:center;flex:none;margin:0}
+.home-agent-chip button{background:transparent;border:0;padding:0 3px;font-size:18px;color:#77708b}
+.home-add-agent{padding:8px 12px;font-size:13px;color:#6651c6;background:white;border:1px dashed #cfc4ec;border-radius:8px}
+.agent-picker{width:min(720px,94vw);max-width:720px}
+.agent-picker .directory-filters{margin-bottom:10px}
+.agent-picker-list{max-height:44vh;overflow:auto;min-height:100px}
+.agent-picker-row{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid #f0edf5;cursor:pointer}
+.agent-picker-row input{width:16px;height:16px;flex:none;accent-color:#6651c6}
+.agent-picker-row .agent-avatar{width:42px;height:42px;border-radius:10px;font-size:17px;display:grid;place-items:center;flex:none;margin:0}
+.agent-picker-row>span:last-child{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.agent-picker-row small{color:#77738a;font-size:12px}
+.agent-picker .modal-actions{align-items:center;flex-wrap:wrap}
+.agent-picker .modal-actions .muted{margin-right:auto}
+.agent-group-grid{display:grid;grid-template-columns:minmax(210px,0.8fr) minmax(0,2fr);gap:16px}
+.agent-group-grid section{min-width:0}
+.group-list-button{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;gap:5px;margin-bottom:9px;overflow-wrap:anywhere;white-space:normal}
+.group-list-button small{font-size:12px;color:#77738a}
+.group-list-button.selected{border-color:#b6a5e7;background:#f4efff;color:#6651c6}
+.group-member-list{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0}
+.group-member-list>span{display:flex;align-items:center;gap:5px;background:#f4f1fa;border-radius:8px;padding:5px 9px;font-size:13px}
+.group-member-list .agent-avatar{width:26px;height:26px;border-radius:50%;font-size:12px;display:grid;place-items:center;margin:0}
+.group-history{min-height:160px;max-height:45vh;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:16px 0}
+.group-history .question{overflow-wrap:anywhere}.group-history small{display:block;font-size:11px;opacity:.75;margin-top:5px}
+@media(max-width:750px){.agent-group-grid{grid-template-columns:1fr}.directory-filters .category-tabs button{padding:7px 10px}.home-agent-controls .home-start{margin:0;width:100%}.home-selected-agents{flex-basis:100%}.agent-picker-list{max-height:35vh}}
