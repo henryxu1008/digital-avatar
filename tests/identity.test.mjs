@@ -284,3 +284,24 @@ test('teacher published QA matches authorized course only and version changes re
  next=recordCourseChat(next,a,input);
  assert.equal(visibleCourseChats(next,a,1)[2].qaRef,undefined);
 });
+
+import {publishCourseMaterial,removeCourseMaterial} from '../src/identity.ts';
+import {matchDocumentSections} from '../src/course-file-meta.ts';
+test('course file publication checks ownership and links exact source version',()=>{
+ const {s,a,b,t1,t2}=setup();
+ const asset={id:'local-file-test',kind:'docx',originalName:'资料.docx',size:1024,publishedAt:'2026-12-17T00:00:00Z'};
+ const input={courseId:1,name:'资料.docx',book:'测试教材',chapter:'第一章',asset};
+ assert.equal(publishCourseMaterial(s,a,input),s);
+ assert.equal(publishCourseMaterial(s,t2,input),s);
+ let next=publishCourseMaterial(s,t1,input);assert.ok(scopedState(next,a).courses[0].materialAssets['资料.docx']);
+ assert.equal(scopedState(next,b).courses.some(c=>c.id===1),false);
+ assert.equal(publishCourseMaterial(next,t1,input),next);
+ const hit=matchDocumentSections([{material:'资料.docx',assetId:asset.id,sections:[{label:'正文',text:'人工智能可以理解和生成自然语言。'}]}],'自然语言');
+ assert.equal(hit.excerpt,'人工智能可以理解和生成自然语言。');
+ next=recordCourseChat(next,a,{courseId:1,q:'自然语言',mode:'课堂答疑',sources:['资料.docx'],documentHit:hit});
+ assert.equal(visibleCourseChats(next,a,1).at(-1).documentRef.assetId,asset.id);
+ assert.equal(removeCourseMaterial(next,t2,1,'资料.docx'),next);
+ const replaced=publishCourseMaterial(next,t1,{...input,original:'资料.docx',asset:{...asset,id:'replacement'}});
+ assert.equal(visibleCourseChats(replaced,a,1).length,0);
+ next=removeCourseMaterial(next,t1,1,'资料.docx');assert.equal(visibleCourseChats(next,a,1).length,0);assert.equal(scopedState(next,a).courses[0].materials.includes('资料.docx'),false);
+});
