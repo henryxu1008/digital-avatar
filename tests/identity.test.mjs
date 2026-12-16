@@ -126,14 +126,14 @@ test('shared directory isolates private avatars and separates courses from publi
  const {s,a,b,t1}=setup();
  const platform=[{id:'code',name:'代码助手',category:'工程实训',intro:'示例',tags:[],glyph:'码',tone:'blue'},{id:'course-1',courseId:1,name:'课程助教',category:'课程助教',intro:'',tags:[],glyph:'课',tone:'blue'}];
  let rows=directoryFor(s,a,platform);
- assert.deepEqual(rows.map(x=>x.id),['personal-101','code']);
- assert.deepEqual(directoryFor(s,t1,platform).map(a=>a.id),['code']);
+ assert.deepEqual(rows.map(x=>x.id),['personal-101','code','course-assistant-1','course-assistant-3','course-assistant-4']);
+ assert.deepEqual(directoryFor(s,t1,platform).map(a=>a.id),['code','course-assistant-1','course-assistant-3','course-assistant-4']);
  s.personal[b.id].avatars[0].visibility='公开';
  s.personal[t1.id].avatars=[{id:301,name:'教师分身',intro:'测试',identity:'教师',style:'',visibility:'公开'}];
  rows=directoryFor(s,a,platform);
  assert.equal(filterDirectory(rows,'学生分身','全部','').length,1);
  assert.equal(filterDirectory(rows,'教师分身','全部','').length,1);
- assert.deepEqual(subcategories(rows,'智能体'),['工程实训']);
+ assert.deepEqual(subcategories(rows,'智能体'),['工程实训','课程助教']);
  assert.equal(filterDirectory(rows,'我的分身','主分身','').length,1);
  assert.equal(createAgentGroup(rows,['personal-101','personal-101']),undefined);
  const group=createAgentGroup(rows,['personal-101','shared-S002-201']);
@@ -142,7 +142,7 @@ test('shared directory isolates private avatars and separates courses from publi
  assert.equal(authorizedGroup(directoryFor(s,a,platform),group),false);
 });
 
-test('admin application category change flows to student directory without exposing private avatars',()=>{const {s,a,admin,limited}=setup();const catalog=[{id:'code',name:'代码助手',category:'工程实训',intro:'',tags:[],glyph:'码',tone:'blue'}];assert.equal(setAgentCategory(s,a,catalog,'code','编程练习'),s);assert.equal(setAgentCategory(s,limited,catalog,'code','编程练习'),s);const next=setAgentCategory(s,admin,catalog,'code','编程练习');assert.notEqual(next,s);assert.deepEqual(subcategories(directoryFor(next,a,catalog),'智能体'),['编程练习']);});
+test('admin application category change flows to student directory without exposing private avatars',()=>{const {s,a,admin,limited}=setup();const catalog=[{id:'code',name:'代码助手',category:'工程实训',intro:'',tags:[],glyph:'码',tone:'blue'}];assert.equal(setAgentCategory(s,a,catalog,'code','编程练习'),s);assert.equal(setAgentCategory(s,limited,catalog,'code','编程练习'),s);const next=setAgentCategory(s,admin,catalog,'code','编程练习');assert.notEqual(next,s);assert.deepEqual(subcategories(directoryFor(next,a,catalog),'智能体'),['编程练习','课程助教']);});
 
 import {categoryTree,childrenOf,categoryId,saveCategoryNode,bindCategory,deleteCategoryNode,selectedTrail} from '../src/agent-category-tree.ts';
 import {filterTreeDirectory,adminDirectory} from '../src/agent-directory.ts';
@@ -304,4 +304,23 @@ test('course file publication checks ownership and links exact source version',(
  const replaced=publishCourseMaterial(next,t1,{...input,original:'资料.docx',asset:{...asset,id:'replacement'}});
  assert.equal(visibleCourseChats(replaced,a,1).length,0);
  next=removeCourseMaterial(next,t1,1,'资料.docx');assert.equal(visibleCourseChats(next,a,1).length,0);assert.equal(scopedState(next,a).courses[0].materials.includes('资料.docx'),false);
+});
+
+test('authorized course assistant uses stable identity and follows teacher configuration and admin classification',()=>{
+ const {s,a,b,t1,t2,admin,limited}=setup(),catalog=[];
+ const id='course-assistant-1',category=categoryId('智能体',['课程助教']);
+ assert.equal(directoryFor(s,a,catalog).find(x=>x.id===id).name,'人工智能导论助教');
+ assert.equal(directoryFor(s,b,catalog).some(x=>x.id===id),false);
+ assert.equal(directoryFor(s,t2,catalog).some(x=>x.id===id),false);
+ assert.equal(adminDirectory(s,limited,catalog).length,0);
+ assert.equal(adminDirectory(s,admin,catalog).find(x=>x.id===id).categoryIds[0],category);
+ let next=updateScoped(s,t1,d=>({...d,courses:d.courses.map(c=>c.id===1?{...c,assistantName:'教师更新助教',assistantIntro:'课程辅导简介',welcome:'新的欢迎语'}:c)}));
+ const updated=directoryFor(next,a,catalog).find(x=>x.id===id);
+ assert.equal(updated.name,'教师更新助教');assert.equal(updated.intro,'课程辅导简介');assert.equal(updated.welcome,'新的欢迎语');
+ next=saveCategoryNode(next,admin,catalog,{kind:'智能体',parentId:category,name:'教学辅导',sort:0,enabled:true});
+ const leaf=childrenOf(categoryTree(next,catalog),'智能体',category)[0];
+ next=bindCategory(next,admin,catalog,{kind:'智能体',key:id},leaf.id);
+ assert.deepEqual(directoryFor(next,a,catalog).find(x=>x.id===id).categoryLabels,['课程助教','教学辅导']);
+ next=saveClass(next,admin,{...next.classes.find(c=>c.id==='C01'),studentIds:['S003']});
+ assert.equal(directoryFor(next,a,catalog).some(x=>x.id===id),false);
 });
