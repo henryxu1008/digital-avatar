@@ -1,0 +1,25 @@
+/* Student homepage only: preserve the shared visual system. */
+.student-home-v3{max-width:1440px}
+.student-home-v3 .home-welcome{padding:4px 0 18px}
+.student-home-v3 .home-welcome h1{margin:0 0 6px;font-size:26px}
+.student-home-v3 .home-points{min-width:154px;padding:10px 16px;gap:3px}
+.student-home-v3 .home-points strong{font-size:21px}
+.student-home-v3 .home-ai-entry{padding:22px 26px;background:linear-gradient(120deg,#f3f1ff,#f8f9ff);margin-bottom:20px}
+.student-home-v3 .home-ai-entry h2{font-size:22px;text-align:center;color:#37375f;margin:0 0 18px;font-weight:650}
+.home-composer{background:white;border:1px solid #e0e1ed;border-radius:13px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.home-composer textarea{width:100%;box-sizing:border-box;min-height:90px;resize:vertical;background:white;border:0!important;box-shadow:none!important;outline:none;padding:8px;font-size:15px;line-height:1.6}
+.home-composer textarea:focus-visible{outline:2px solid #7772cf;outline-offset:1px}
+.home-composer-controls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #eeeef6}
+.home-selector{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#666981;min-width:130px}
+.home-selector select{max-width:100%;min-height:38px;background:#fafafe;border:1px solid #e3e3ef;border-radius:8px;padding:7px 10px;color:#38394b}
+.home-selector:nth-child(2){flex:1;max-width:360px;min-width:160px}
+.home-start{margin-left:auto;min-height:38px;white-space:nowrap}
+.student-home-v3 .home-mode-tabs{margin:0;gap:8px}
+.student-home-v3 .home-mode-tabs button{min-height:34px;font-size:13px;padding:6px 8px}
+.student-home-v3 .home-column{gap:16px;min-width:0}
+.student-home-v3 .home-panel{margin:0}
+.student-home-v3 .home-task-links{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.student-home-v3 .home-panel-head{gap:8px;flex-wrap:wrap}
+.student-home-v3 .home-task-row>div,.student-home-v3 .course-home-copy{min-width:0;overflow-wrap:anywhere}
+.student-home-v3 .home-task-row button,.student-home-v3 .course-home-row button{flex-shrink:0;white-space:nowrap}
+@media(max-width:700px){.student-home-v3 .home-ai-entry{padding:15px}.home-composer{padding:10px}.home-composer-controls{gap:8px}.home-selector,.home-selector:nth-child(2){flex:1 1 100%;max-width:none;min-width:0}.home-start{width:100%;margin:0}.student-home-v3 .home-welcome{flex-direction:row;align-items:center}.student-home-v3 .home-points{min-width:0;padding:8px 10px}.student-home-v3 .home-points strong{font-size:16px}.student-home-v3 .home-welcome h1{font-size:22px}}
