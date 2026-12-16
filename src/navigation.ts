@@ -37,13 +37,14 @@ g('积分与账务','◇',p('积分与账务','3.12.1–3.12.3','钱包与积分
 g('运营实训管理','▥',p('经营实训统计','3.10.6','访客、线索、周报及经营数据'),p('技能商品与订单','3.10.6','SKU、订单、履约、失败退款及实训支付')),
 g('内容安全','▣',p('内容审核','5.3 / 3.10.5','机审、人工终审及公开内容审核'),p('敏感词与策略','5.3','分级敏感词、输入输出及发布策略'),p('申诉管理','5.3','用户申诉、人工处理与结果')),
 g('开放平台','⌘',p('API与令牌','3.9.5 / 6.4','OpenAPI、Swagger、令牌、限流及调用记录'),p('外部智能体与通道','3.9.5 / 3.9.6','H5、OpenAI兼容、Webhook与飞书Bot'),p('校园系统集成','2.8 / 6.4','SSO、CAS、OAuth2、教务、课程平台、数据中台与回执')),
-g('系统运维','⚙',p('服务监控','3.13.4 / 4.1–4.6','服务健康、性能、资源与告警'),p('任务与事件','2.5 / 2.6 / 2.11','异步任务、重试、检查点与TraceID'),p('日志与审计','3.13.3 / 3.13.4','登录、API、管理员聚合读取及操作记录'),p('备份与恢复','4.6 / 5.8','备份、导出、快照恢复与审计'),p('人工受理台','3.13.3 / S08','咨询、报修、异常与处理进度')),
-g('平台设置','☷',p('品牌与语言','3.10.1 / 3.10.7','平台名称、Logo、中英文'),p('全局配置','3.13.2','参数目录、版本、60秒热生效及回滚'),p('版本公告','3.13.5','编辑、发布、停用及推送公告'),p('服务保障','S08 / 2.13','质保与服务网点配置'))
+g('系统运维','⚙',p('服务监控','3.13.4 / 4.1–4.6','服务健康、性能、资源与告警'),p('任务与事件','2.5 / 2.6 / 2.11','异步任务、重试、检查点与TraceID'),p('日志与审计','3.13.3 / 3.13.4','登录、API、管理员聚合读取及操作记录'),p('备份与恢复','4.6 / 5.8','备份、导出、快照恢复与审计'),p('人工受理台','3.13.3 / S08','咨询、报修与处理进度',true)),
+g('平台设置','☷',p('品牌与语言','3.10.1 / 3.10.7','平台名称、Logo、中英文'),p('全局配置','3.13.2','参数目录、版本、60秒热生效及回滚'),p('版本公告','3.13.5','编辑、发布、停用及推送公告',true),p('服务保障','S08 / 2.13','质保与服务网点配置',true))
 ]};
 export const roles=Object.keys(navigation) as Role[];
 export const studentSupport=p('服务支持','S08 / 2.13','在线咨询、预约报修、质保、网点查询');
 export const canonicalPage=(role:Role,title:string)=>role==='学生端'?({'我的笔记':'学习笔记','我的账户':'实验积分'} as Record<string,string>)[title]||title:title;
-export function pagesFor(role:Role){return [...navigation[role].flatMap(g=>g.pages),...(role==='学生端'?[studentSupport]:[])]}
+export const teacherShared=p('智能体广场','3.10.1 / 3.10.4','教师授权通用智能体入口',true);
+export function pagesFor(role:Role){return [...navigation[role].flatMap(g=>g.pages),...(role==='学生端'?[studentSupport]:role==='教师端'?[studentSupport,teacherShared]:[])]}
 export function firstPage(role:Role){return navigation[role][0].pages[0].title}
 export function getPage(role:Role,title:string){return pagesFor(role).find(p=>p.title===canonicalPage(role,title))}
 export function getGroup(role:Role,title:string){return navigation[role].find(g=>g.pages.some(p=>p.title===canonicalPage(role,title)))}
