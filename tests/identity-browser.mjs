@@ -37,10 +37,17 @@ try {
  await page.setViewportSize({width:1440,height:900});
  await page.getByLabel('校园账号',{exact:true}).fill('T001');await page.getByPlaceholder('请输入密码').fill('Teacher@2026');await page.getByRole('button',{name:'登录',exact:true}).click();await visible(page.getByText('账号或密码错误，或当前角色未获授权',{exact:true}));await page.getByLabel('校园账号',{exact:true}).fill('S001');await page.getByPlaceholder('请输入密码').fill('wrong-password');await page.getByRole('button',{name:'登录',exact:true}).click();await visible(page.getByText('账号或密码错误，或当前角色未获授权',{exact:true}));await page.getByRole('button',{name:'验证码',exact:true}).click();await page.getByLabel('手机号',{exact:true}).fill('19900009999');await page.getByRole('button',{name:'获取验证码',exact:true}).click();await page.getByLabel('验证码',{exact:true}).fill('123456');await page.getByRole('button',{name:'登录',exact:true}).click();await visible(page.getByText('尚未绑定有效学生身份，请联系校方完成身份认证。',{exact:true}));await page.getByLabel('手机号',{exact:true}).fill('19900000001');await page.getByRole('button',{name:'获取验证码',exact:true}).click();await page.getByLabel('验证码',{exact:true}).fill('000000');await page.getByRole('button',{name:'登录',exact:true}).click();await visible(page.getByText('验证码错误、未发送或已过期，请重新获取',{exact:true}));await page.getByLabel('验证码',{exact:true}).fill('123456');await page.getByRole('button',{name:'登录',exact:true}).click();await visible(page.getByRole('button',{name:'退出登录',exact:true}));
  await visible(page.getByRole('heading',{name:'你好，学生甲',exact:true}));
- assert.deepEqual(await page.locator('.home-mode-tabs button').allTextContents(),['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺']);
+ assert.deepEqual(await page.getByLabel('首页学习场景').locator('option').allTextContents(),['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺']);
  assert.equal(await page.getByLabel('首页当前课程').inputValue(),'1');
+ assert.equal(await page.locator('.student-home-premium .home-panel').count(),4);
+ assert.deepEqual(await page.locator('.student-home-premium .home-panel h2').allTextContents().then(xs=>xs.map(x=>x.replace(/\s+\d+$/,'').trim())),['待学习事项','我的课程','学习建议','教学通知与干预']);
+ assert.ok(await page.locator('.home-composer').isVisible());
+ assert.ok(await page.locator('.student-home-premium').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.locator('.student-home-premium').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Student home should not overflow on narrow screens');
+ await page.setViewportSize({width:1440,height:900});
  await visible(page.getByText('暂无充分的知识点掌握评估数据',{exact:true}));
- await page.locator('.home-mode-tabs').getByRole('button',{name:'考前冲刺',exact:true}).click();
+ await page.getByLabel('首页学习场景').selectOption('考前冲刺');
  await page.getByLabel('首页学习问题').fill('复习第一章的核心概念');
  await page.getByRole('button',{name:'进入学习 →',exact:true}).click();
  await visible(page.getByRole('heading',{name:'AI学习工作台',exact:true}));
@@ -48,7 +55,7 @@ try {
  assert.equal(await page.locator('.tabs button.selected').textContent(),'考前冲刺');
  await page.goto(route('学生端','学习首页'));
  await page.getByLabel('首页会话对象').selectOption('personal');
- assert.equal(await page.locator('.home-mode-tabs').count(),0);
+ assert.equal(await page.getByLabel('首页学习场景').count(),0);
  assert.equal(await page.getByLabel('首页选择智能体').locator('option').count(),1);
  await page.getByLabel('首页学习问题').fill('个人分身测试问题');
  await page.getByRole('button',{name:'开始会话 →',exact:true}).click();
