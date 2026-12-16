@@ -60,3 +60,5 @@
 .document-drop{border:1px dashed #aaa0d8;padding:14px;border-radius:10px;background:#f9f7ff}.document-drop small{font-size:12px;color:#746e85;overflow-wrap:anywhere}
 .document-source-row{display:flex;gap:5px;align-items:center;min-width:0}.document-source-row>.source{flex:1;min-width:0;overflow-wrap:anywhere}.document-source-row button{font-size:11px;padding:4px 7px;flex:none}
 @media(max-width:600px){.document-overlay{padding:8px}.document-overlay .document-modal{width:100%;max-width:100%;height:94vh;max-height:94vh;padding:12px}.document-preview-body{padding:8px}.document-sheet{padding:14px}.document-toolbar{gap:6px}.document-name h2{font-size:15px}}
+
+.course-assistant-side{text-align:left;align-items:stretch;gap:12px}.course-assistant-profile{display:flex;align-items:center;gap:12px;min-width:0}.course-assistant-profile .agent-avatar{margin:0;width:56px;height:56px;flex:none}.course-assistant-identity{min-width:0}.course-assistant-identity p{margin:5px 0 0;font-size:12px}.course-assistant-side .primary{margin-top:4px}
