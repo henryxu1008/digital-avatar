@@ -104,6 +104,11 @@ try {
  await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
  await visible(page.getByRole('heading',{name:'教材与资料',exact:false}));await visible(page.getByRole('heading',{name:'专属课程助教',exact:true}));
  assert.equal(await page.locator('.course-detail-tabs').count(),0);
+ assert.equal(await page.locator('.course-detail-clean').getByRole('button',{name:'进入AI学习',exact:true}).count(),1);
+ assert.equal(await page.locator('.material-chapter').count(),3);
+ assert.equal(await page.getByRole('button',{name:'学习本章',exact:true}).count(),0);
+ const chapter=page.locator('.chapter-expand').first();await chapter.click();assert.equal(await chapter.getAttribute('aria-expanded'),'false');await chapter.click();assert.equal(await chapter.getAttribute('aria-expanded'),'true');
+ await visible(page.locator('.course-assistant-side').getByText('围绕本课程教材开展知识答疑、概念讲解、章节复习与学习辅导。',{exact:true}));
  const material=page.locator('.course-material-row').first();
  await material.getByRole('button',{name:'预览',exact:true}).click();
  await visible(page.getByText('当前演示仅登记资料名称，尚未接入文件内容及在线预览服务，无法展示原文。',{exact:true}));
@@ -112,6 +117,13 @@ try {
  await visible(page.getByRole('heading',{name:'AI学习工作台',exact:true}));
  assert.equal(await page.getByLabel('工作台当前课程').inputValue(),'1');
  assert.equal(await page.locator('.workbench .source:not(.chapter-toggle) input:checked').count(),1);
+ await page.getByPlaceholder('输入学习问题…',{exact:true}).fill('课程会话联动测试');
+ await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
+ await visible(page.locator('.workbench .chat .question').getByText('课程会话联动测试',{exact:true}));
+ await page.reload();await visible(page.locator('.workbench .chat .question').getByText('课程会话联动测试',{exact:true}));
+ await page.getByRole('button',{name:'← 返回课程详情',exact:true}).click();
+ await visible(page.locator('.course-detail-banner').getByRole('heading',{name:'人工智能导论',exact:true}));
+ await page.getByRole('button',{name:'← 返回我的课程',exact:true}).click();
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
  await page.locator('.course-detail-shortcuts').getByRole('button',{name:/作业与测验/}).click();assert.equal(await page.getByLabel('作业所属课程').inputValue(),'1');await visible(page.getByRole('heading',{name:'课程自测',exact:true}));
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
