@@ -143,3 +143,31 @@ test('shared directory isolates private avatars and separates courses from publi
 });
 
 test('admin application category change flows to student directory without exposing private avatars',()=>{const {s,a,admin,limited}=setup();const catalog=[{id:'code',name:'代码助手',category:'工程实训',intro:'',tags:[],glyph:'码',tone:'blue'}];assert.equal(setAgentCategory(s,a,catalog,'code','编程练习'),s);assert.equal(setAgentCategory(s,limited,catalog,'code','编程练习'),s);const next=setAgentCategory(s,admin,catalog,'code','编程练习');assert.notEqual(next,s);assert.deepEqual(subcategories(directoryFor(next,a,catalog),'智能体'),['编程练习']);});
+
+import {categoryTree,childrenOf,categoryId,saveCategoryNode,bindCategory,deleteCategoryNode,selectedTrail} from '../src/agent-category-tree.ts';
+import {filterTreeDirectory,adminDirectory} from '../src/agent-directory.ts';
+test('configured multi-level categories and stable node binding across directory surfaces',()=>{
+ const {s,a,b,admin,limited}=setup();
+ const catalog=[{id:'code',name:'Python 实训伙伴',category:'工程实训',intro:'',tags:[],glyph:'码',tone:'blue'},{id:'prompt',name:'提示词工程导师',category:'工程实训',intro:'',tags:[],glyph:'研',tone:'blue'}];
+ let next=s;const parent=categoryId('智能体',['工程实训']),leaf=categoryId('智能体',['工程实训','编程开发']);
+ assert.equal(childrenOf(categoryTree(next,catalog),'智能体',parent).length,2);
+ assert.equal(filterTreeDirectory(directoryFor(next,a,catalog),'智能体',[parent], '').length,2);
+ assert.deepEqual(filterTreeDirectory(directoryFor(next,a,catalog),'智能体',[parent,leaf],'').map(x=>x.id),['code']);
+ assert.equal(adminDirectory(next,admin,catalog).some(x=>x.id==='shared-S002-201'),false);
+ assert.equal(adminDirectory(next,limited,catalog).length,0);
+ const input={kind:'智能体',parentId:leaf,name:'Python 基础',sort:0,enabled:true};
+ assert.equal(saveCategoryNode(next,a,catalog,input),next);
+ next=saveCategoryNode(next,admin,catalog,input);const deep=childrenOf(categoryTree(next,catalog),'智能体',leaf)[0];
+ assert.ok(deep);assert.equal(bindCategory(next,a,catalog,{key:'code',kind:'智能体'},deep.id),next);
+ next=bindCategory(next,admin,catalog,{key:'code',kind:'智能体'},deep.id);
+ assert.deepEqual(filterTreeDirectory(directoryFor(next,a,catalog),'智能体',[parent,leaf,deep.id],'').map(x=>x.id),['code']);
+ assert.equal(deleteCategoryNode(next,admin,catalog,deep.id,[]),next);
+ assert.equal(saveCategoryNode(next,admin,catalog,{...categoryTree(next,catalog).find(n=>n.id===parent),parentId:deep.id}),next);
+ next=saveCategoryNode(next,admin,catalog,{...deep,name:'Python 进阶'});
+ assert.equal(directoryFor(next,a,catalog).find(x=>x.id==='code').categoryLabels.at(-1),'Python 进阶');
+ next=saveCategoryNode(next,admin,catalog,{...deep,enabled:false});
+ assert.deepEqual(selectedTrail(categoryTree(next,catalog),'智能体',[parent,leaf,deep.id]),[parent,leaf]);
+ assert.equal(filterTreeDirectory(directoryFor(next,a,catalog),'智能体',[parent,leaf,deep.id],'').length,0);
+ assert.equal(directoryFor(next,a,catalog).some(x=>x.id==='code'),true,'disabling display classification does not revoke usage rights');
+ assert.equal(directoryFor(next,a,catalog).some(x=>x.id==='shared-'+b.id+'-201'),false);
+});
