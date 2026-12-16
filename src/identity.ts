@@ -19,7 +19,7 @@ export type Lead={id:string;requestId:string;ownerId:string;avatarId:number;avat
 export type PageVisit={id:string;ownerId:string;avatarId:number;time:string};
 export type CourseQARevision={version:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string};
 export type CourseQA={id:string;courseId:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string;version:number;history:CourseQARevision[]};
-export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[]};
+export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[]};
 export const STORE_KEY='digital-avatar-demo-v2';
 export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
@@ -132,4 +132,27 @@ export function removeCourseQA(s:Store,u:User,courseId:number,id:string):Store{
  if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;
  const all=s.courseQA||[];if(!all.some(x=>x.id===id&&x.courseId===courseId))return s;
  return audit({...s,courseQA:all.filter(x=>x.id!==id||x.courseId!==courseId)},actor,'删除课程问答 '+courseId)
+}
+
+export type StudyIntervention={id:string;courseId:number;studentId:string;teacherId:string;kind:'复习资料'|'定向答疑';message:string;material?:string;createdAt:string;completedAt?:string;feedback?:string};
+export function studyInterventionsFor(s:Store,u:User):StudyIntervention[]{
+ const actor=activeUser(s,u.id);if(!actor||!['学生端','教师端'].includes(actor.role))return [];
+ const allowed=new Set(courseIds(s,actor));
+ return (s.studyInterventions||[]).filter(x=>allowed.has(x.courseId)&&(actor.role==='学生端'?x.studentId===actor.id:s.classes.some(c=>c.id===s.courses.find(k=>k.id===x.courseId)?.classId&&c.studentIds.includes(x.studentId))));
+}
+export function sendStudyIntervention(s:Store,u:User,input:{courseId:number;studentId:string;kind:StudyIntervention['kind'];message:string;material?:string}):Store{
+ const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(input.courseId))return s;
+ const course=s.courses.find(c=>c.id===input.courseId),cls=s.classes.find(c=>c.id===course?.classId);
+ const message=input.message.trim();
+ if(!course||!cls||!message||message.length>1000||!['复习资料','定向答疑'].includes(input.kind)||input.material&&!course.materials.includes(input.material))return s;
+ const targets=cls.studentIds.filter(id=>(input.studentId==='全部'||id===input.studentId)&&s.users.some(x=>x.id===id&&x.status==='启用'&&x.role==='学生端'));
+ if(!targets.length)return s;
+ const records:StudyIntervention[]=targets.map(studentId=>({id:crypto.randomUUID(),courseId:course.id,studentId,teacherId:actor.id,kind:input.kind,message,material:input.material||undefined,createdAt:new Date().toISOString()}));
+ return audit({...s,studyInterventions:[...records,...(s.studyInterventions||[])]},actor,'发布教学干预 '+course.name+' / '+targets.length+'人')
+}
+export function completeStudyIntervention(s:Store,u:User,id:string,feedback:string):Store{
+ const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return s;
+ const record=studyInterventionsFor(s,actor).find(x=>x.id===id&&!x.completedAt),content=feedback.trim();
+ if(!record||!content||content.length>1000)return s;
+ return {...s,studyInterventions:(s.studyInterventions||[]).map(x=>x.id===id?{...x,feedback:content,completedAt:new Date().toISOString()}:x)}
 }
