@@ -120,3 +120,26 @@ test('S-31 training product draft uses own enabled bound skill and requires revi
  s=bindSkill(s,a,'builtin-outline',avatar,false);assert.equal(validCapability(s,a,p),false);assert.equal(changeTrainingProduct(s,a,p.id,'submit'),s);
  s=changeTrainingProduct(s,a,p.id,'remove');assert.equal(productsFor(s,a).length,0);
 });
+
+import {directoryFor,filterDirectory,subcategories,createAgentGroup,authorizedGroup,setAgentCategory} from '../src/agent-directory.ts';
+test('shared directory isolates private avatars and separates courses from public agents',()=>{
+ const {s,a,b,t1}=setup();
+ const platform=[{id:'code',name:'代码助手',category:'工程实训',intro:'示例',tags:[],glyph:'码',tone:'blue'},{id:'course-1',courseId:1,name:'课程助教',category:'课程助教',intro:'',tags:[],glyph:'课',tone:'blue'}];
+ let rows=directoryFor(s,a,platform);
+ assert.deepEqual(rows.map(x=>x.id),['personal-101','code']);
+ assert.equal(directoryFor(s,t1,platform).length,0);
+ s.personal[b.id].avatars[0].visibility='公开';
+ s.personal[t1.id].avatars=[{id:301,name:'教师分身',intro:'测试',identity:'教师',style:'',visibility:'公开'}];
+ rows=directoryFor(s,a,platform);
+ assert.equal(filterDirectory(rows,'学生分身','全部','').length,1);
+ assert.equal(filterDirectory(rows,'教师分身','全部','').length,1);
+ assert.deepEqual(subcategories(rows,'智能体'),['工程实训']);
+ assert.equal(filterDirectory(rows,'我的分身','主分身','').length,1);
+ assert.equal(createAgentGroup(rows,['personal-101','personal-101']),undefined);
+ const group=createAgentGroup(rows,['personal-101','shared-S002-201']);
+ assert.ok(group&&authorizedGroup(rows,group));
+ s.personal[b.id].avatars[0].visibility='仅自己';
+ assert.equal(authorizedGroup(directoryFor(s,a,platform),group),false);
+});
+
+test('admin application category change flows to student directory without exposing private avatars',()=>{const {s,a,admin,limited}=setup();const catalog=[{id:'code',name:'代码助手',category:'工程实训',intro:'',tags:[],glyph:'码',tone:'blue'}];assert.equal(setAgentCategory(s,a,catalog,'code','编程练习'),s);assert.equal(setAgentCategory(s,limited,catalog,'code','编程练习'),s);const next=setAgentCategory(s,admin,catalog,'code','编程练习');assert.notEqual(next,s);assert.deepEqual(subcategories(directoryFor(next,a,catalog),'智能体'),['编程练习']);});
