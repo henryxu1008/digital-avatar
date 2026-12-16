@@ -121,7 +121,7 @@ test('S-31 training product draft uses own enabled bound skill and requires revi
  s=changeTrainingProduct(s,a,p.id,'remove');assert.equal(productsFor(s,a).length,0);
 });
 
-import {directoryFor,filterDirectory,subcategories,createAgentGroup,authorizedGroup} from '../src/agent-directory.ts';
+import {directoryFor,filterDirectory,subcategories,createAgentGroup,authorizedGroup,setAgentCategory} from '../src/agent-directory.ts';
 test('shared directory isolates private avatars and separates courses from public agents',()=>{
  const {s,a,b,t1}=setup();
  const platform=[{id:'code',name:'代码助手',category:'工程实训',intro:'示例',tags:[],glyph:'码',tone:'blue'},{id:'course-1',courseId:1,name:'课程助教',category:'课程助教',intro:'',tags:[],glyph:'课',tone:'blue'}];
@@ -141,3 +141,5 @@ test('shared directory isolates private avatars and separates courses from publi
  s.personal[b.id].avatars[0].visibility='仅自己';
  assert.equal(authorizedGroup(directoryFor(s,a,platform),group),false);
 });
+
+test('admin application category change flows to student directory without exposing private avatars',()=>{const {s,a,admin,limited}=setup();const catalog=[{id:'code',name:'代码助手',category:'工程实训',intro:'',tags:[],glyph:'码',tone:'blue'}];assert.equal(setAgentCategory(s,a,catalog,'code','编程练习'),s);assert.equal(setAgentCategory(s,limited,catalog,'code','编程练习'),s);const next=setAgentCategory(s,admin,catalog,'code','编程练习');assert.notEqual(next,s);assert.deepEqual(subcategories(directoryFor(next,a,catalog),'智能体'),['编程练习']);});
