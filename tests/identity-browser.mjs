@@ -239,7 +239,7 @@ try {
  await announcement.getByLabel('公告标题').fill('教师专属测试公告');
  await announcement.getByLabel('公告内容').fill('教学端通知联动测试');
  await announcement.getByLabel('发布范围').selectOption('教师端');
- await announcement.getByLabel('状态',{exact:true}).selectOption('已发布');
+ await announcement.getByLabel('发布状态',{exact:true}).selectOption('已发布');
  await announcement.getByRole('button',{name:'保存公告',exact:true}).click();
  await visible(page.getByRole('row').filter({hasText:'教师专属测试公告'}).getByText('已发布',{exact:true}));
  await logout();await sso('学生端','S002');await at('学生端','服务支持');
