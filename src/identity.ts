@@ -203,7 +203,7 @@ export function completeStudyIntervention(s:Store,u:User,id:string,feedback:stri
 export function visibleCourseChats(s:Store,user:User,courseId:number):CourseChat[]{
  const actor=activeUser(s,user.id);if(actor?.role!=='学生端')return [];
  const course=scopedState(s,actor).courses.find(c=>c.id===courseId);if(!course)return [];
- return (s.personal[actor.id]?.courseChats||[]).filter(m=>m.courseId===courseId&&m.sources.length>0&&m.sources.every(name=>course.materials.includes(name)));
+ return (s.personal[actor.id]?.courseChats||[]).filter(m=>m.courseId===courseId&&m.sources.length>0&&m.sources.every(name=>course.materials.includes(name))&&(!m.documentRef||course.materialAssets?.[m.documentRef.material]?.id===m.documentRef.assetId));
 }
 /** Exact match to teacher-published QA. This is a local rules lookup, not a model or vector retrieval. */
 export function resolvePublishedCourseQA(s:Store,user:User,courseId:number,question:string){
