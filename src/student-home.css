@@ -53,3 +53,56 @@
 @media(max-width:1200px){.student-home-premium .home-balanced{grid-template-columns:repeat(2,minmax(0,1fr))}.home-selector{padding:0 10px}.home-start{margin-left:10px;padding:10px 14px}}
 @media(max-width:1000px){.student-home-premium .home-balanced{grid-template-columns:1fr}}
 @media(max-width:700px){.student-home-premium .home-ai-entry{padding:16px}.student-home-premium .home-ai-entry h2{font-size:22px}.student-home-premium .home-ai-heading p{font-size:13px}.home-composer textarea{padding:14px;min-height:88px}.home-composer-controls{gap:10px;padding:12px}.home-selector{flex:1 1 100%;min-width:0;padding:0!important;border-right:0}.home-start{width:100%;margin:0}.student-home-premium .home-welcome{flex-direction:row;align-items:center;flex-wrap:wrap}.home-avatar{width:44px;height:44px;font-size:19px}.home-identity{gap:10px}.student-home-premium .home-welcome h1{font-size:22px}.student-home-premium .home-points{min-width:0;padding:9px 12px}.student-home-premium .home-points strong{font-size:17px}.home-points-icon{width:30px;height:30px}.student-home-premium .home-points-icon .home-icon{width:18px;height:18px}.home-hero-mark{display:none}.student-home-premium .home-panel{padding:16px}.student-home-premium .home-task-links{margin-left:0}}
+
+/* Conversation-first dashboard. One independent scrolling history, one composer. */
+.content:has(.student-home-chat){max-width:1800px}
+.student-home-chat{max-width:1740px;container-type:inline-size}
+.student-home-chat .home-welcome{padding:0 0 16px}
+.student-home-chat .home-chat-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,320px);gap:18px;align-items:start}
+.student-home-chat .home-ai-entry{display:flex;flex-direction:column;min-width:0;min-height:0;height:clamp(570px,calc(100dvh - 200px),1180px);padding:18px;box-sizing:border-box;margin:0;border-radius:16px;background:linear-gradient(145deg,#f5f3ff,#faf9fd 48%);overflow:hidden}
+.student-home-chat .home-ai-heading{flex:none;margin:0 0 12px;gap:8px;flex-wrap:nowrap}
+.student-home-chat .home-ai-entry h2{font-size:clamp(21px,2vw,27px)}
+.student-home-chat .home-ai-heading p{margin:5px 0 0;font-size:13px}
+.student-home-chat .home-hero-mark{width:42px;height:42px;border-radius:12px}
+.home-chat-participants{display:flex;align-items:flex-start;gap:10px;flex:none;margin-bottom:12px;padding:10px 0;border-top:1px solid #e8e3f2}
+.home-participant-label{font-size:12px;color:#6d6685;flex:none;padding-top:10px}
+.student-home-chat .home-selected-agents{flex:1 1 auto;max-height:104px;overflow:auto}
+.home-chat-history{flex:1 1 0;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:16px;border:1px solid #e7e3f1;border-radius:12px;background:rgba(255,255,255,.85);padding:clamp(12px,2vw,24px);scrollbar-gutter:stable;overscroll-behavior:contain}
+.home-chat-empty{margin:auto;text-align:center;color:#76718c;padding:18px 0;max-width:100%}
+.home-chat-empty-icon{display:inline-grid;place-items:center;width:52px;height:52px;background:#eee9fc;color:#7863ce;border-radius:16px;margin-bottom:12px}
+.home-chat-empty-icon .home-icon{width:28px;height:28px}
+.home-chat-empty h3{font-size:17px;color:#4b436e;margin:0 0 6px}
+.home-chat-empty p{font-size:13px;line-height:1.7;margin:0}
+.home-chat-suggestions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:18px}
+.home-chat-suggestions button{font-size:12px;padding:7px 10px;border:1px solid #e5def6;color:#6651b8;background:#f8f5ff;border-radius:8px}
+.home-chat-turn{display:flex;flex-direction:column;gap:12px;min-width:0}
+.home-chat-user{align-self:flex-end;max-width:86%;white-space:pre-wrap;overflow-wrap:anywhere;background:#ece6fb;border-radius:13px 13px 3px 13px;color:#342964;padding:12px 15px;font-size:14px;line-height:1.7}
+.home-chat-reply{display:flex;align-items:flex-start;gap:10px;max-width:94%;font-size:14px;line-height:1.7}
+.home-chat-reply .agent-avatar{width:32px;height:32px;border-radius:9px;font-size:14px;display:grid;place-items:center;flex:none;margin:0}
+.home-chat-reply>div{min-width:0;overflow-wrap:anywhere}
+.home-chat-reply b{font-size:12px;color:#6b6186}
+.home-chat-reply p{margin:4px 0 0;white-space:pre-wrap;color:#36334a}
+.home-chat-local{align-self:flex-end;color:#898398;font-size:11px}
+.student-home-chat .home-chat-composer{flex:none;margin-top:12px;min-width:0}
+.student-home-chat .home-chat-composer textarea{min-height:58px;height:64px;max-height:180px;padding:12px 14px;resize:vertical;font-size:14px}
+.home-chat-toolbar{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:6px 12px 10px}
+.home-chat-toolbar .muted{font-size:12px}
+.student-home-chat .home-chat-toolbar .home-start{margin:0;min-height:36px;width:auto;padding:8px 16px}
+.student-home-chat .home-ai-note{flex:none;margin:8px 0 0;font-size:11px}
+.student-home-chat .home-quick-sidebar{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:stretch;margin:0}
+.student-home-chat .home-quick-sidebar .home-column{display:contents}
+.student-home-chat .home-quick-sidebar .home-panel{padding:14px 15px;min-height:128px;max-height:210px;overflow:auto;box-sizing:border-box;scrollbar-width:thin}
+.student-home-chat .home-quick-sidebar .home-panel-head{gap:6px;margin-bottom:8px;align-items:center}
+.student-home-chat .home-quick-sidebar .home-panel-head h2{font-size:15px;gap:6px}
+.student-home-chat .home-quick-sidebar .home-panel-head .home-icon{width:18px;height:18px}
+.student-home-chat .home-quick-sidebar .home-task-links{gap:6px;margin-left:0}
+.student-home-chat .home-quick-sidebar .text-link{font-size:11px;padding:3px}
+.student-home-chat .home-quick-sidebar .home-task-row,.student-home-chat .home-quick-sidebar .course-home-row{padding:9px 0;gap:7px}
+.student-home-chat .home-quick-sidebar .home-task-row b,.student-home-chat .home-quick-sidebar .course-home-copy b{font-size:13px}
+.student-home-chat .home-quick-sidebar .home-task-row button,.student-home-chat .home-quick-sidebar .course-home-row button{padding:6px 8px;font-size:12px}
+.student-home-chat .home-quick-sidebar .study-advice{padding:8px 10px}
+.student-home-chat .home-quick-sidebar .home-hint{margin:5px 0;font-size:11px}
+.student-home-chat .home-quick-sidebar .home-empty{padding:8px 0;font-size:12px}
+@container (min-width:1350px){.student-home-chat .home-chat-layout{grid-template-columns:minmax(0,1fr) minmax(320px,25%)}}
+@container (max-width:850px){.student-home-chat .home-chat-layout{grid-template-columns:minmax(0,1fr)}.student-home-chat .home-ai-entry{height:clamp(520px,70dvh,780px)}.student-home-chat .home-quick-sidebar{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:500px){.student-home-chat .home-quick-sidebar{grid-template-columns:minmax(0,1fr)}.student-home-chat .home-ai-entry{padding:12px;height:clamp(500px,72dvh,650px)}.home-chat-participants{flex-wrap:wrap;gap:5px}.home-participant-label{padding:0}.student-home-chat .home-selected-agents{flex-basis:100%}.home-chat-history{padding:10px}.home-chat-empty h3{font-size:15px}.home-chat-suggestions{gap:5px;margin-top:12px}.home-chat-suggestions button{font-size:11px}.home-chat-user{max-width:95%}}
