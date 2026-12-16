@@ -1,0 +1,43 @@
+import type {Store,User} from './identity.ts';
+import {activeUser,courseIds,audit,isFull} from './identity.ts';
+export type ExperimentTemplate={id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean};
+export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string};
+export type ExperimentRun={id:string;assignmentId:string;courseId:number;studentId:string;status:'待开始'|'进行中'|'待验收'|'需补充'|'已验收';startedAt?:string;submittedAt?:string;reviewedAt?:string;reviewerId?:string;result?:string;feedback?:string};
+export const officialExperiments:ExperimentTemplate[]=[{"id":"E01","title":"场景策略与课程助教","references":"课程教材与学习问题","acceptance":"在同一教材中完成五种模式并核验对应策略。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E02","title":"提示词与结构校验","references":"提示词测试题及输出结构","acceptance":"比较两组输入约束并检查结构化输出。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E03","title":"资料入库事件链","references":"PDF、Word、PPT及MP4资料","acceptance":"上传资料，核对分块、索引与章节位置。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E04","title":"QA 发布与版本更新","references":"教师QA样例与标签","acceptance":"新增、修改、删除QA并验证答疑引用更新。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E05","title":"三栏笔记与来源引用","references":"四类文档及章节来源","acceptance":"在线预览四种文档并保存本人笔记。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E06","title":"自测与学情事件","references":"题目与参考答案","acceptance":"在线作答并取得评分及错题记录。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E07","title":"闪卡导图交互","references":"概念卡片与知识关系","acceptance":"执行翻卡、节点展开与导图缩放。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E08","title":"章节资源批次恢复","references":"教材章节与资源模板","acceptance":"核对七类资源产物及章节来源。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E09","title":"ASR 事件流","references":"本人授权录音样例","acceptance":"录音转写后编辑提问并检查结果。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E10","title":"TTS 与授权音色","references":"授权音色样本与讲解脚本","acceptance":"使用授权样本绑定音色并生成播放音频。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E11","title":"多模态输入路由","references":"脱敏图片与结构数据","acceptance":"输入图片与文件，校验结构化图表卡片。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E12","title":"结构化人格创建","references":"人格字段及对比问题","acceptance":"核对主分身及人格字段隔离。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E13","title":"并行检索与 RRF","references":"固定语料与检索问题集","acceptance":"比较全文与向量排名，检查RRF融合。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E14","title":"检索熔断及降级","references":"故障注入配置与测试问题","acceptance":"关闭一路检索，记录降级和主链路结果。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E15","title":"记忆蒸馏与召回","references":"模拟记忆与授权开关","acceptance":"跨会话召回，编辑删除及关闭记忆后复验。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E16","title":"HTTP 与 MCP 入站","references":"模拟API与MCP工具","acceptance":"通过受控接口执行工具并核查限流日志。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E17","title":"四类沙盒执行回执","references":"示例脚本及隔离测试文件","acceptance":"四种后端逐一执行，核查用户隔离与产物归属。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E18","title":"多层委派与群聊","references":"小组议题与父级事实","acceptance":"完成三层委派与多用户群聊，核查上下文。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E19","title":"重复投递与断线恢复","references":"作业样例与学习记录","acceptance":"重复投递任务并中断SSE，验证任务接续与不重复计量。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true},{"id":"E20","title":"运营订单与幂等对账","references":"模拟SKU订单及钱包","acceptance":"完成确认、履约、失败退款及账本核对。","guide":"按参考资料准备实验，记录操作过程与结果，依据验收要求提交证据；未接入的服务不得视为完成。","enabled":true}];
+export function templatesFor(s:Store,u:User,courseId?:number){const actor=activeUser(s,u.id);if(!actor)return [];const official=(s.experimentTemplates||officialExperiments).filter(t=>!t.courseId&&(isFull(actor)||t.enabled));if(actor.role!=='教师端')return official;return [...official,...(s.experimentTemplates||[]).filter(t=>t.courseId&&courseIds(s,actor).includes(t.courseId)&&(courseId===undefined||t.courseId===courseId))]}
+export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean}):Store{
+ const actor=activeUser(s,u.id);if(!actor)return s;const all=s.experimentTemplates||officialExperiments,old=all.find(t=>t.id===input.id);
+ if(input.id&&!old||old&&old.courseId!==input.courseId)return s;
+ if(input.courseId?actor.role!=='教师端'||!courseIds(s,actor).includes(input.courseId):!isFull(actor))return s;
+ const title=input.title.trim(),references=input.references.trim(),acceptance=input.acceptance.trim(),guide=input.guide.trim();
+ if(!title||!references||!acceptance||!guide||title.length>100||[references,acceptance,guide].some(x=>x.length>4000))return s;
+ const row:ExperimentTemplate={id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled};
+ return audit({...s,experimentTemplates:old?all.map(t=>t.id===row.id?row:t):[...all,row]},actor,'保存实验项目 '+title)
+}
+export function experimentAssignmentsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];const allowed=new Set(courseIds(s,actor));return (s.experimentAssignments||[]).filter(a=>allowed.has(a.courseId)&&(actor.role!=='学生端'||(s.experimentRuns||[]).some(r=>r.assignmentId===a.id&&r.studentId===actor.id)))}
+export function experimentRunsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];const assignments=new Set(experimentAssignmentsFor(s,actor).map(a=>a.id));return (s.experimentRuns||[]).filter(r=>assignments.has(r.assignmentId)&&(actor.role==='学生端'?r.studentId===actor.id:isFull(actor)||actor.role==='教师端'&&s.classes.some(c=>c.id===s.courses.find(k=>k.id===r.courseId)?.classId&&c.studentIds.includes(r.studentId))))}
+export function assignExperiment(s:Store,u:User,courseId:number,templateId:string,dueDate:string):Store{
+ const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;
+ const template=templatesFor(s,actor,courseId).find(t=>t.id===templateId&&t.enabled),course=s.courses.find(c=>c.id===courseId),cls=s.classes.find(c=>c.id===course?.classId);
+ if(!template||!course||!cls||!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))||new Date(dueDate).toISOString().slice(0,10)!==dueDate)return s;
+ if((s.experimentAssignments||[]).some(a=>a.courseId===courseId&&a.templateId===templateId&&a.dueDate===dueDate))return s;
+ const students=cls.studentIds.filter(id=>s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用'));if(!students.length)return s;
+ const a:ExperimentAssignment={id:crypto.randomUUID(),courseId,templateId,title:template.title,references:template.references,acceptance:template.acceptance,guide:template.guide,teacherId:actor.id,createdAt:new Date().toISOString(),dueDate};
+ const runs:ExperimentRun[]=students.map(studentId=>({id:crypto.randomUUID(),assignmentId:a.id,courseId,studentId,status:'待开始'}));
+ return audit({...s,experimentAssignments:[a,...(s.experimentAssignments||[])],experimentRuns:[...runs,...(s.experimentRuns||[])]},actor,'安排课程实验 '+template.title)
+}
+export function studentExperimentAction(s:Store,u:User,id:string,action:'start'|'submit',result=''):Store{
+ const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return s;
+ const run=experimentRunsFor(s,actor).find(r=>r.id===id);if(!run)return s;
+ const now=new Date().toISOString();let patch:Partial<ExperimentRun>;
+ if(action==='start'&&run.status==='待开始')patch={status:'进行中',startedAt:now};
+ else if(action==='submit'&&['进行中','需补充'].includes(run.status)&&result.trim()&&result.length<=10000)patch={status:'待验收',result:result.trim(),submittedAt:now};
+ else return s;
+ return {...s,experimentRuns:(s.experimentRuns||[]).map(r=>r.id===id?{...r,...patch}:r)}
+}
+export function reviewExperiment(s:Store,u:User,id:string,passed:boolean,feedback:string):Store{
+ const actor=activeUser(s,u.id);if(actor?.role!=='教师端')return s;
+ const run=experimentRunsFor(s,actor).find(r=>r.id===id&&r.status==='待验收');
+ if(!run||!feedback.trim()||feedback.length>2000)return s;
+ return audit({...s,experimentRuns:(s.experimentRuns||[]).map(r=>r.id===id?{...r,status:passed?'已验收':'需补充',feedback:feedback.trim(),reviewedAt:new Date().toISOString(),reviewerId:actor.id}:r)},actor,'实验成果人工验收')
+}
