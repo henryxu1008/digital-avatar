@@ -1,0 +1,81 @@
+import type {Role} from './navigation';
+export type User={id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理'};
+export type Org={id:string;name:string};
+export type Classroom={id:string;name:string;orgId:string;teacherId:string;studentIds:string[]};
+export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[]};
+export type Work={id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string};
+export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string};
+export type Model={id:number;provider:string;name:string;enabled:boolean};
+export type Ledger={id:number;amount:number;reason:string;ownerId?:string};
+export type Personal={avatars:Avatar[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en'};
+export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
+export type Notice={id:number;classId:string;authorId:string;message:string};
+export type Audit={id:string;actorId:string;action:string;time:string};
+export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[]};
+export const STORE_KEY='digital-avatar-demo-v2';
+export const SESSION_KEY='digital-avatar-session-v2';
+export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
+export function emptyPersonal(points=0):Personal{return{avatars:[],points,ledger:points?[{id:1,amount:points,reason:'初始演示实验积分'}]:[],notes:[],language:'zh'}}
+const u=(id:string,name:string,phone:string,role:Role,orgId:string,access:User['access']='普通'):User=>({id,name,phone,role,orgId,status:'启用',access});
+export function seedStore():Store{
+ const users=[u('S001','学生甲','19900000001','学生端','O01'),u('S002','学生乙','19900000002','学生端','O02'),u('S003','学生丙','19900000003','学生端','O01'),u('T001','教师甲','19900000011','教师端','O01'),u('T002','教师乙','19900000012','教师端','O02'),u('A001','授权管理员','19900000021','管理端','O00','完整管理'),u('A002','受限管理员','19900000022','管理端','O00','受限管理')];
+ const personal:Record<string,Personal>=Object.fromEntries(users.map(x=>[x.id,emptyPersonal(x.role==='学生端'?100:0)]));
+ personal.S001.avatars=[{id:101,name:'甲的学习伙伴',intro:'人工智能课程学习助手',identity:'学习伙伴',style:'循序渐进',visibility:'仅自己'}];personal.S001.notes=['【演示】人工智能导论学习笔记：理解模型应用场景。'];
+ personal.S002.avatars=[{id:201,name:'乙的实训伙伴',intro:'智能体工程练习助手',identity:'实训伙伴',style:'严谨',visibility:'仅自己'}];personal.S002.notes=['【演示】智能体工程实践笔记：分解任务步骤。'];
+ const courses:Course[]=[{id:1,name:'人工智能导论',classId:'C01',teacher:'教师甲',welcome:'你好，我是人工智能导论助教。',thinking:true,search:false,materials:['第一章 人工智能概述.pdf','第二章 大语言模型.pptx','第三章 智能体基础.docx']},{id:2,name:'智能体工程实践',classId:'C02',teacher:'教师乙',welcome:'欢迎进入智能体工程实训。',thinking:true,search:false,materials:['实验指导书.pdf']}];
+ const work=(id:number,studentId:string,courseId:number,title:string,status:Work['status']='待提交',score=0):Work=>({id,studentId,courseId,course:courses.find(c=>c.id===courseId)!.name,title,question:'请结合课程资料说明一个人工智能应用场景。',answer:status==='待提交'?'':'【演示】使用课程知识完成分析。',status,score,comment:status==='已发布'?'请结合具体案例继续复习。':''});
+ return{users,orgs:[{id:'O00',name:'湖北经济学院（演示）'},{id:'O01',name:'教学组织甲（演示）'},{id:'O02',name:'教学组织乙（演示）'}],classes:[{id:'C01',name:'人工智能实验班甲',orgId:'O01',teacherId:'T001',studentIds:['S001','S003']},{id:'C02',name:'智能体实训班乙',orgId:'O02',teacherId:'T002',studentIds:['S002']}],courses,works:[work(1,'S001',1,'第一章课后作业'),work(2,'S003',1,'第一章课后作业'),work(3,'S002',2,'智能体基础作业','待批阅'),work(4,'S001',1,'课程概念练习','已发布',55)],models:['DeepSeek','Qwen','GLM','OpenAI','Azure OpenAI','Anthropic'].map((provider,i)=>({id:i+1,provider,name:provider+' 示例模型',enabled:i<2})),personal,notices:[],audits:[]}
+}
+export function loadStore():Store{try{const raw=localStorage.getItem(STORE_KEY);if(raw){const data=JSON.parse(raw) as Store;if(Array.isArray(data.users)&&Array.isArray(data.classes)&&data.personal)return data}}catch{}return seedStore()}
+export function activeUser(s:Store,id:string|null){return s.users.find(u=>u.id===id&&u.status==='启用')}
+export function isFull(u:User){return u.status==='启用'&&u.role==='管理端'&&u.access==='完整管理'}
+export function canPage(u:User,role:Role,page:string){return u.status==='启用'&&u.role===role&&(role!=='管理端'||isFull(u)||['运营驾驶舱','用户管理','用户与权限'].includes(page))}
+export function classesFor(s:Store,u:User){if(u.status!=='启用')return[];return s.classes.filter(c=>isFull(u)||u.role==='教师端'&&c.teacherId===u.id||u.role==='学生端'&&c.studentIds.includes(u.id))}
+export function courseIds(s:Store,u:User){const ids=new Set(classesFor(s,u).map(c=>c.id));return s.courses.filter(c=>ids.has(c.classId)).map(c=>c.id)}
+export function studentsFor(s:Store,u:User){const ids=new Set(classesFor(s,u).flatMap(c=>c.studentIds));return s.users.filter(x=>x.role==='学生端'&&x.status==='启用'&&ids.has(x.id))}
+export function scopedState(s:Store,u:User):State{
+ const allowed=classesFor(s,u),classIds=new Set(allowed.map(c=>c.id)),courses=s.courses.filter(c=>classIds.has(c.classId)).map(c=>({...c,teacher:s.users.find(x=>x.id===allowed.find(b=>b.id===c.classId)?.teacherId)?.name||'未分配教师'})),ids=new Set(courses.map(c=>c.id));
+ const workAllowed=(w:Work)=>{const cls=allowed.find(c=>c.id===courses.find(x=>x.id===w.courseId)?.classId);return ids.has(w.courseId)&&!!cls?.studentIds.includes(w.studentId)&&(u.role!=='学生端'||w.studentId===u.id)};
+ const own=s.personal[u.id]||emptyPersonal();const owners=u.role==='学生端'?[u.id]:studentsFor(s,u).map(x=>x.id);
+ const ledger=owners.flatMap(id=>(s.personal[id]?.ledger||[]).map(x=>({...x,ownerId:id}))).sort((a,b)=>b.id-a.id);
+ return{courses,works:s.works.filter(workAllowed),avatars:u.role==='学生端'?own.avatars:[],models:isFull(u)?s.models:[],points:roundPoints(owners.reduce((n,id)=>n+(s.personal[id]?.points||0),0)),ledger,notes:u.role==='学生端'?own.notes:[],notices:s.notices.filter(n=>classIds.has(n.classId)).map(n=>n.message)}
+}
+export function audit(s:Store,u:User,action:string):Store{return{...s,audits:[{id:crypto.randomUUID(),actorId:u.id,action,time:new Date().toISOString()},...s.audits]}}
+export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
+ const u=activeUser(s,user.id);if(!u)return s;
+ const before=scopedState(s,u),after=fn(before),workMap=new Map(after.works.map(w=>[w.id,w]));
+ let works=s.works.map(w=>{const old=before.works.find(x=>x.id===w.id),next=workMap.get(w.id);if(!old||!next)return w;
+ if(u.role==='学生端'&&old.status==='待提交'&&next.status==='待批阅'&&next.answer.trim())return{...w,status:'待批阅' as const,answer:next.answer};
+ if(u.role==='教师端'&&old.status==='待批阅'&&next.status==='待发布'&&Number.isFinite(next.score)&&next.score>=0&&next.score<=100)return{...w,score:next.score,comment:next.comment,status:'待发布' as const};
+ if(u.role==='教师端'&&old.status==='待发布'&&next.status==='已发布')return{...w,status:'已发布' as const};return w});
+ if(u.role==='学生端'){
+ const personal=s.personal[u.id]||emptyPersonal(),p=roundPoints(after.points);if(!Number.isFinite(p)||p<0||p>personal.points)return s;
+ return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger.map(({ownerId,...l})=>l)}}}
+ }
+ if(u.role==='教师端'){
+ const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials}:c});
+ return{...s,courses,works};
+ }
+ if(isFull(u))return{...s,models:after.models};
+ return s
+}
+export function addCourse(s:Store,u:User,classId:string,name:string):Store{if(u.role!=='教师端'||!activeUser(s,u.id)||!classesFor(s,u).some(c=>c.id===classId)||!name.trim())return s;if(s.courses.some(c=>c.classId===classId&&c.name===name.trim()))return s;const id=Math.max(0,...s.courses.map(c=>c.id))+1;return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:u.name,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[]}]},u,'新增演示课程 '+name)}
+export function publishAssignment(s:Store,u:User,courseId:number,title:string,question:string):Store{
+ if(u.role!=='教师端'||!activeUser(s,u.id)||!courseIds(s,u).includes(courseId)||!title.trim()||!question.trim())return s;const course=s.courses.find(x=>x.id===courseId)!;const cls=s.classes.find(x=>x.id===course.classId)!;let id=Math.max(0,...s.works.map(w=>w.id))+1;const records:Work[]=cls.studentIds.filter(sid=>s.users.some(x=>x.id===sid&&x.status==='启用'&&x.role==='学生端')).map(studentId=>({id:id++,studentId,courseId,course:course.name,title:title.trim(),question:question.trim(),answer:'',status:'待提交',score:0,comment:''}));if(!records.length)return s;return audit({...s,works:[...s.works,...records]},u,'发布演示作业 '+title)
+}
+export function grantPoints(s:Store,u:User,classId:string,amount:number):Store{
+ const n=roundPoints(amount);const cls=classesFor(s,u).find(c=>c.id===classId);if(u.role!=='教师端'||!activeUser(s,u.id)||!cls||!Number.isFinite(n)||n<=0||n>1000000)return s;
+ const personal={...s.personal};let count=0;for(const id of cls.studentIds){if(!s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用'))continue;const p=personal[id]||emptyPersonal();personal[id]={...p,points:roundPoints(p.points+n),ledger:[{id:Date.now(),amount:n,reason:'教师发放实验积分 · '+cls.name},...p.ledger]};count++}return count?audit({...s,personal},u,'发放演示积分 '+cls.name+' / '+count+'人'):s
+}
+export function publishNotice(s:Store,u:User,classId:string,message:string):Store{if(u.role!=='教师端'||!activeUser(s,u.id)||!classesFor(s,u).some(c=>c.id===classId)||!message.trim())return s;return audit({...s,notices:[{id:Date.now(),classId,authorId:u.id,message:message.trim()},...s.notices]},u,'发布班级演示通知')}
+export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);return{...s,users:[...s.users,u(id,'新学生（演示）',phone,'学生端','O00')],personal:{...s.personal,[id]:emptyPersonal()}}}
+export function saveUser(s:Store,actor:User,input:User):Store{
+ if(!isFull(activeUser(s,actor.id)||{...actor,status:'停用'})||!input.name.trim()||!/^1990000\d{4}$/.test(input.phone)||!s.orgs.some(o=>o.id===input.orgId)||s.users.some(x=>x.phone===input.phone&&x.id!==input.id))return s;
+ const old=s.users.find(x=>x.id===input.id);if(old&&old.role!==input.role)return s;if(input.id===actor.id&&(input.status!=='启用'||input.access!=='完整管理'))return s;
+ const next={...input,name:input.name.trim(),access:input.role==='管理端'?(input.access==='受限管理'?'受限管理':'完整管理'):'普通'} as User;
+ return audit({...s,users:old?s.users.map(x=>x.id===next.id?next:x):[...s.users,next],personal:old?s.personal:{...s.personal,[next.id]:emptyPersonal()}},actor,(old?'修改':'新增')+'演示用户 '+next.id)
+}
+export function saveClass(s:Store,actor:User,next:Classroom):Store{
+ if(!isFull(activeUser(s,actor.id)||{...actor,status:'停用'})||!s.classes.some(c=>c.id===next.id)||!next.name.trim()||!s.orgs.some(o=>o.id===next.orgId)||!s.users.some(x=>x.id===next.teacherId&&x.role==='教师端'&&x.status==='启用')||next.studentIds.some(id=>!s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用')))return s;
+ return audit({...s,classes:s.classes.map(c=>c.id===next.id?{...next,studentIds:[...new Set(next.studentIds)]}:c)},actor,'调整演示班级授权 '+next.id)
+}
