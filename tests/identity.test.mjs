@@ -194,3 +194,31 @@ test('legacy built-in course metadata backfill preserves configured values and a
  assert.equal(other.courses[0].courseIntro,text);
  const custom={...next,courses:[{...next.courses[0],name:'自定义课程',courseIntro:undefined}]};assert.equal(migrateDemoCourseMetadata(custom),custom);
 });
+
+import {recordCourseChat,visibleCourseChats} from '../src/identity.ts';
+test('course dialogue stores actual selected sources, reloads independently, rejects revoked sources',()=>{
+ const {s,a,b,t1,admin}=setup();const course=s.courses.find(c=>c.id===1);
+ const input={courseId:1,q:'人工智能是什么',mode:'课堂答疑',sources:course.materials.slice(0,2)};
+ let next=recordCourseChat(s,a,input);
+ assert.equal(next.personal[a.id].points,s.personal[a.id].points-1);
+ assert.equal(next.personal[a.id].ledger[0].courseId,1);
+ assert.deepEqual(visibleCourseChats(JSON.parse(JSON.stringify(next)),a,1)[0].sources,input.sources);
+ assert.equal(visibleCourseChats(next,b,1).length,0);
+ assert.equal(visibleCourseChats(next,t1,1).length,0);
+ assert.equal(visibleCourseChats(next,a,3).length,0);
+ assert.equal(recordCourseChat(next,a,{...input,sources:['未授权文件']}),next);
+ next=updateScoped(next,t1,d=>({...d,courses:d.courses.map(c=>c.id===1?{...c,materials:c.materials.slice(1)}:c)}));
+ assert.equal(visibleCourseChats(next,a,1).length,0);
+ assert.equal(recordCourseChat(next,a,input),next);
+ next=saveClass(next,admin,{...next.classes.find(c=>c.id==='C01'),studentIds:['S003']});
+ assert.equal(visibleCourseChats(next,a,1).length,0);
+ assert.equal(recordCourseChat(next,a,{...input,sources:course.materials.slice(1)}),next);
+});
+test('built-in demo outline matches teacher configuration and preserves explicit empty outline',()=>{
+ const {s}=setup(),c=s.courses[0];
+ assert.equal(Object.keys(c.materialOutline).length,3);
+ assert.ok(c.assistantIntro&&c.assistantIntro!==c.welcome);
+ const old={...s,courses:[{...c,materialOutline:undefined,assistantIntro:undefined}]};
+ const next=migrateDemoCourseMetadata(old);assert.deepEqual(next.courses[0].materialOutline,c.materialOutline);assert.equal(next.courses[0].assistantIntro,c.assistantIntro);
+ const custom={...s,courses:[{...c,materialOutline:{},assistantIntro:''}]};assert.equal(migrateDemoCourseMetadata(custom),custom);
+});
