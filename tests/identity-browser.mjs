@@ -14,7 +14,14 @@ try {
  const at=async(role,name)=>{await page.goto(route(role,name));await visible(page.getByRole('heading',{name,exact:true}).first())};
  const sso=async(role,id)=>{await page.getByRole('button',{name:role,exact:true}).click();await page.getByRole('button',{name:'校园账号',exact:true}).click();await page.getByLabel('选择账号').selectOption(id);await page.getByRole('button',{name:'校园账号登录',exact:true}).click();await visible(page.getByRole('button',{name:'退出登录',exact:true}))};
  const logout=async()=>{await page.getByRole('button',{name:'退出登录',exact:true}).click();await visible(page.getByRole('button',{name:'校园账号',exact:true}))};
- await page.goto(origin);await page.getByLabel('选择账号').selectOption('S001');await page.getByRole('button',{name:'获取验证码',exact:true}).click();await page.getByLabel('验证码',{exact:true}).fill('000000');await page.getByRole('button',{name:'登录 / 注册',exact:true}).click();await visible(page.getByText('验证码错误、未发送或已过期，请重新获取',{exact:true}));await page.getByLabel('验证码',{exact:true}).fill('123456');await page.getByRole('button',{name:'登录 / 注册',exact:true}).click();await visible(page.getByRole('button',{name:'退出登录',exact:true}));
+ await page.goto(origin);
+ await visible(page.getByText('湖北经济学院',{exact:true}));
+ assert.ok(await page.locator('.auth-school-name').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=36),'Institution name must be prominent on desktop');
+ await page.setViewportSize({width:375,height:812});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Login must not overflow horizontally on mobile');
+ await visible(page.getByText('湖北经济学院',{exact:true}));
+ await page.setViewportSize({width:1440,height:900});
+ await page.getByLabel('选择账号').selectOption('S001');await page.getByRole('button',{name:'获取验证码',exact:true}).click();await page.getByLabel('验证码',{exact:true}).fill('000000');await page.getByRole('button',{name:'登录 / 注册',exact:true}).click();await visible(page.getByText('验证码错误、未发送或已过期，请重新获取',{exact:true}));await page.getByLabel('验证码',{exact:true}).fill('123456');await page.getByRole('button',{name:'登录 / 注册',exact:true}).click();await visible(page.getByRole('button',{name:'退出登录',exact:true}));
  await at('学生端','我的分身');await visible(page.getByText('甲的学习伙伴',{exact:false}).first());assert.equal(await page.getByText('乙的实训伙伴',{exact:false}).count(),0);await page.reload();await visible(page.getByRole('heading',{name:'我的分身',exact:true}));
  await page.goto(route('管理端','模型管理'));await visible(page.getByRole('heading',{name:'无权访问此页面',exact:true}));await page.getByRole('button',{name:'返回首页',exact:true}).click();await logout();
  await sso('学生端','S002');await at('学生端','我的分身');await visible(page.getByText('乙的实训伙伴',{exact:false}).first());assert.equal(await page.getByText('甲的学习伙伴',{exact:false}).count(),0);await logout();
