@@ -1,3 +1,5 @@
+import {demoMaterialAssets,cleanMaterialAssets,fileKind} from './course-file-meta.ts';
+import type {MaterialAsset,DocumentHit} from './course-file-meta.ts';
 import type {SupportTicket,PlatformAnnouncement,ServiceInfo} from './service-linkage.ts';
 import type {CategoryNode} from './agent-category-tree.ts';
 import type {AgentGroup} from './agent-directory.ts';
@@ -16,12 +18,12 @@ import {cleanMaterialOutline} from './course-materials.ts';
 export type User={id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string};
 export type Org={id:string;name:string};
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;studentIds:string[]};
-export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;coverImage?:string;teachingStatus?:'未开始'|'进行中'|'已结束';materialOutline?:MaterialOutline};
+export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;coverImage?:string;teachingStatus?:'未开始'|'进行中'|'已结束';materialOutline?:MaterialOutline;materialAssets?:Record<string,MaterialAsset>};
 export type Work={id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string};
 export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean};
 export type Model={id:number;provider:string;name:string;enabled:boolean};
 export type Ledger={id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number;grantId?:string};
-export type CourseChat={courseId:number;q:string;a:string;sources:string[];mode:string;time:number;qaRef?:{id:string;version:number;question:string}};
+export type CourseChat={courseId:number;q:string;a:string;sources:string[];mode:string;time:number;qaRef?:{id:string;version:number;question:string};documentRef?:DocumentHit};
 export type Personal={avatars:Avatar[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,{q:string;a:string}[]>;courseChats?:CourseChat[]};
 export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
 export type Notice={id:number;classId:string;authorId:string;message:string};
@@ -32,7 +34,7 @@ export type Lead={id:string;requestId:string;ownerId:string;avatarId:number;avat
 export type PageVisit={id:string;ownerId:string;avatarId:number;time:string};
 export type CourseQARevision={version:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string};
 export type CourseQA={id:string;courseId:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string;version:number;history:CourseQARevision[]};
-export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];agentCategoryBindings?:Record<string,string>;supportTickets?:SupportTicket[];platformAnnouncements?:PlatformAnnouncement[];serviceInfo?:ServiceInfo};
+export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];courseAssistantCategoryInitialized?:boolean;agentCategoryBindings?:Record<string,string>;supportTickets?:SupportTicket[];platformAnnouncements?:PlatformAnnouncement[];serviceInfo?:ServiceInfo};
 export const STORE_KEY='digital-avatar-demo-v2';
 export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
@@ -50,6 +52,7 @@ export function seedStore():Store{
  personal.S002.avatars=[{id:201,name:'乙的实训伙伴',intro:'智能体工程练习助手',identity:'实训伙伴',style:'严谨',visibility:'仅自己'}];personal.S002.notes=['智能体工程实践笔记：分解任务步骤。'];
  for(const [id,classId] of [['S001','C01'],['S002','C02'],['S003','C01']])personal[id].ledger=personal[id].ledger.map(l=>({...l,classId}));
  const courses:Course[]=[{academicYear:'2026–2027',semester:'第一学期',teachingStatus:'进行中',courseIntro:'认识人工智能基本概念与发展历程，学习机器学习、大语言模型和智能体的基础知识，结合案例与实训掌握AI应用方法。',id:1,name:'人工智能导论',classId:'C01',teacher:'教师甲',assistantName:'人工智能导论助教',assistantTitle:'授课教师',assistantIntro:'围绕本课程教材开展知识答疑、概念讲解、章节复习与学习辅导。',materialOutline:{'第一章 人工智能概述.pdf':{book:'人工智能导论',chapter:'第一章 人工智能概述'},'第二章 大语言模型.pptx':{book:'人工智能导论',chapter:'第二章 大语言模型'},'第三章 智能体基础.docx':{book:'人工智能导论',chapter:'第三章 智能体基础'}},welcome:'你好，我是人工智能导论助教。',thinking:true,search:false,materials:['第一章 人工智能概述.pdf','第二章 大语言模型.pptx','第三章 智能体基础.docx']},{academicYear:'2026–2027',semester:'第一学期',teachingStatus:'进行中',courseIntro:'学习智能体设计、任务编排和工程实践。',id:2,name:'智能体工程实践',classId:'C02',teacher:'教师乙',welcome:'欢迎进入智能体工程实训。',thinking:true,search:false,materials:['实验指导书.pdf']},{id:3,name:'大模型应用开发',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',teachingStatus:'未开始',courseIntro:'围绕大模型调用、提示词设计及应用开发开展学习。',welcome:'欢迎学习大模型应用开发。',thinking:true,search:false,materials:['第一章 大模型应用概述.pdf','第二章 提示词工程.pptx','课程实践指导书.docx']},{id:4,name:'智能体工程实践',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',teachingStatus:'进行中',courseIntro:'学习智能体设计、知识库检索与工具调用。',welcome:'欢迎开展智能体工程实践。',thinking:true,search:false,materials:['智能体设计基础.pdf','知识库与检索实践.docx','技能与工具调用.pptx']}];
+ courses[0].materialAssets=demoMaterialAssets(courses[0].materials);
  for(const course of courses){course.materialOutline=Object.fromEntries(course.materials.map(name=>[name,{book:course.name,chapter:name.replace(/\.[^.]+$/,'')}]))}
  const work=(id:number,studentId:string,courseId:number,title:string,status:Work['status']='待提交',score=0):Work=>({id,studentId,courseId,course:courses.find(c=>c.id===courseId)!.name,title,question:'请结合课程资料说明一个人工智能应用场景。',answer:status==='待提交'?'':'使用课程知识完成分析。',status,score,comment:status==='已发布'?'请结合具体案例继续复习。':''});
  return{users,orgs:[{id:'O00',name:'湖北经济学院'},{id:'O01',name:'教学组织甲'},{id:'O02',name:'教学组织乙'}],classes:[{id:'C01',name:'人工智能实验班甲',orgId:'O01',teacherId:'T001',studentIds:['S001','S003']},{id:'C02',name:'智能体实训班乙',orgId:'O02',teacherId:'T002',studentIds:['S002']}],courses,works:[work(1,'S001',1,'第一章课后作业'),work(2,'S003',1,'第一章课后作业'),work(3,'S002',2,'智能体基础作业','待批阅'),work(4,'S001',1,'课程概念练习','已发布',55)],models:['DeepSeek','Qwen','GLM','OpenAI','Azure OpenAI','Anthropic'].map((provider,i)=>({id:i+1,provider,name:provider+' 待配置模型',enabled:i<2})),personal,notices:[],audits:[],quizQuestions:[{id:'seed-q1',courseId:1,point:'人工智能基本概念',material:'第一章 人工智能概述.pdf',question:'哪项属于人工智能的常见应用？',options:['图像识别','纯机械计时','手工装订','普通无计算功能的尺子'],correct:0,explanation:'图像识别通常使用机器学习模型处理和分类视觉信息。',enabled:true,version:1},{id:'seed-q2',courseId:1,point:'大语言模型',material:'第二章 大语言模型.pptx',question:'大语言模型的常见能力是什么？',options:['保证所有事实正确','理解与生成自然语言','无需数据训练','替代所有数据库'],correct:1,explanation:'语言模型能够处理和生成自然语言，但不能保证事实始终正确。',enabled:true,version:1},{id:'seed-q3',courseId:3,point:'提示词设计',material:'第二章 提示词工程.pptx',question:'设计任务提示词时，哪项做法更合理？',options:['只写一个模糊词语','隐去任务目标','明确目标、上下文和输出要求','要求模型猜测所有缺失信息'],correct:2,explanation:'明确目标、上下文和输出要求有助于降低歧义。',enabled:true,version:1},{id:'seed-q4',courseId:4,point:'工具调用',material:'技能与工具调用.pptx',question:'智能体调用外部工具时，应优先确认什么？',options:['工具图标颜色','工具参数、权限及返回结果','工具名称长度','工具作者头像'],correct:1,explanation:'工具调用需要符合参数约束、授权范围，并检查返回结果。',enabled:true,version:1}]}
@@ -62,6 +65,7 @@ export function migrateDemoCourseMetadata(s:Store):Store{
   const base=defaults.find(d=>d.id===c.id&&d.name===c.name&&d.classId===c.classId&&d.teacher===c.teacher);if(!base)return c;
   const next={...c};for(const key of ['academicYear','semester','courseIntro','assistantName','assistantTitle','assistantIntro'] as const){if(c[key]===undefined&&base[key]!==undefined){next[key]=base[key];changed=true}}
   if(c.materialOutline===undefined&&base.materialOutline){next.materialOutline=cleanMaterialOutline(c.materials,base.materialOutline);changed=true}
+  if(c.materialAssets===undefined&&base.materialAssets){next.materialAssets=cleanMaterialAssets(c.materials,base.materialAssets);changed=true}
   return next;
  });
  return changed?{...s,courses}:s;
@@ -100,7 +104,7 @@ export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger.map(({ownerId,...l})=>l)}}}
  }
  if(u.role==='教师端'){
- const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),courseIntro:next.courseIntro?.slice(0,500),coverImage:next.coverImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.coverImage)&&next.coverImage.length<=700000?next.coverImage:undefined,teachingStatus:next.teachingStatus&&['未开始','进行中','已结束'].includes(next.teachingStatus)?next.teachingStatus:undefined,academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
+ const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),materialAssets:cleanMaterialAssets(next.materials,c.materialAssets),courseIntro:next.courseIntro?.slice(0,500),coverImage:next.coverImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.coverImage)&&next.coverImage.length<=700000?next.coverImage:undefined,teachingStatus:next.teachingStatus&&['未开始','进行中','已结束'].includes(next.teachingStatus)?next.teachingStatus:undefined,academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
  return{...s,courses,works};
  }
  if(isFull(u))return{...s,models:after.models};
@@ -199,7 +203,7 @@ export function completeStudyIntervention(s:Store,u:User,id:string,feedback:stri
 export function visibleCourseChats(s:Store,user:User,courseId:number):CourseChat[]{
  const actor=activeUser(s,user.id);if(actor?.role!=='学生端')return [];
  const course=scopedState(s,actor).courses.find(c=>c.id===courseId);if(!course)return [];
- return (s.personal[actor.id]?.courseChats||[]).filter(m=>m.courseId===courseId&&m.sources.length>0&&m.sources.every(name=>course.materials.includes(name)));
+ return (s.personal[actor.id]?.courseChats||[]).filter(m=>m.courseId===courseId&&m.sources.length>0&&m.sources.every(name=>course.materials.includes(name))&&(!m.documentRef||course.materialAssets?.[m.documentRef.material]?.id===m.documentRef.assetId));
 }
 /** Exact match to teacher-published QA. This is a local rules lookup, not a model or vector retrieval. */
 export function resolvePublishedCourseQA(s:Store,user:User,courseId:number,question:string){
@@ -209,12 +213,29 @@ export function resolvePublishedCourseQA(s:Store,user:User,courseId:number,quest
  const hit=(s.courseQA||[]).find(row=>row.courseId===courseId&&row.enabled&&norm(row.question)===q);
  return hit?{answer:hit.answer,qaRef:{id:hit.id,version:hit.version,question:hit.question}}:undefined;
 }
-export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:string;mode:string;sources:string[]}):Store{
+export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:string;mode:string;sources:string[];documentHit?:DocumentHit}):Store{
  const actor=activeUser(s,user.id);if(actor?.role!=='学生端')return s;
  const course=scopedState(s,actor).courses.find(c=>c.id===input.courseId),own=s.personal[actor.id]||emptyPersonal();
  const sources=[...new Set(input.sources)],q=input.q.trim();
  if(!course||!q||q.length>2000||own.points<1||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
  const time=Math.max(Date.now(),...own.ledger.map(l=>l.id+1));
- const hit=resolvePublishedCourseQA(s,actor,course.id,q);const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,time,qaRef:hit?.qaRef,a:hit?'【课程问答库 · 教师发布】'+hit.answer:'【预置学习建议 · '+input.mode+'】围绕「'+q+'」，建议先理解课程的核心概念，再结合教材中的例子完成练习。当前模型检索服务尚未接入。'};
+ const hit=resolvePublishedCourseQA(s,actor,course.id,q),d=input.documentHit,doc=d&&sources.includes(d.material)&&course.materialAssets?.[d.material]?.id===d.assetId&&d.excerpt.trim()&&d.excerpt.length<=800?d:undefined;const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,time,qaRef:hit?.qaRef,documentRef:hit?undefined:doc,a:hit?'【课程问答库 · 教师发布】'+hit.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:'【预置学习建议 · '+input.mode+'】围绕「'+q+'」，建议先理解课程的核心概念，再结合教材中的例子完成练习。当前模型检索服务尚未接入。'};
  return {...s,personal:{...s.personal,[actor.id]:{...own,points:roundPoints(own.points-1),ledger:[{id:time,amount:-1,reason:'课程助教对话',classId:course.classId,courseId:course.id},...own.ledger],courseChats:[...(own.courseChats||[]),entry]}}};
+}
+
+/** Publish only a prepared file in an authorized course, replacing metadata atomically. */
+export function publishCourseMaterial(s:Store,u:User,input:{courseId:number;original?:string;name:string;book:string;chapter:string;asset?:MaterialAsset}):Store{
+ const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(input.courseId))return s;
+ const c=s.courses.find(x=>x.id===input.courseId);if(!c)return s;const name=input.name.trim(),book=input.book.trim().slice(0,100),chapter=input.chapter.trim().slice(0,100),original=input.original;
+ if(!name||name.length>180||!fileKind(name)||!!book!==!!chapter||original&&!c.materials.includes(original)||c.materials.includes(name)&&name!==original)return s;
+ const previous=original?c.materialAssets?.[original]:undefined,asset=input.asset||previous;if(!asset||asset.kind!==fileKind(name)||input.asset?.demo||input.asset&&(!input.asset.id||input.asset.size<=0||input.asset.size>25*1024*1024))return s;
+ const materials=original?c.materials.map(n=>n===original?name:n):[...c.materials,name];
+ const outline=cleanMaterialOutline(c.materials,c.materialOutline),assets=cleanMaterialAssets(c.materials,c.materialAssets);
+ if(original){delete outline[original];delete assets[original]}if(book&&chapter)Object.defineProperty(outline,name,{value:{book,chapter},enumerable:true,configurable:true,writable:true});
+ Object.defineProperty(assets,name,{value:asset,enumerable:true,configurable:true,writable:true});
+ return audit({...s,courses:s.courses.map(x=>x.id===c.id?{...x,materials,materialOutline:cleanMaterialOutline(materials,outline),materialAssets:cleanMaterialAssets(materials,assets)}:x)},actor,'发布课程资料 '+c.id+' / '+name);
+}
+export function removeCourseMaterial(s:Store,u:User,courseId:number,name:string):Store{
+ const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;const c=s.courses.find(x=>x.id===courseId);if(!c?.materials.includes(name))return s;const materials=c.materials.filter(m=>m!==name);
+ return audit({...s,courses:s.courses.map(x=>x.id===courseId?{...x,materials,materialOutline:cleanMaterialOutline(materials,x.materialOutline),materialAssets:cleanMaterialAssets(materials,x.materialAssets)}:x)},actor,'删除课程资料 '+courseId+' / '+name);
 }

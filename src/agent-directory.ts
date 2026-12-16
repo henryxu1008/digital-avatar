@@ -1,8 +1,17 @@
 import type {Store,User} from './identity.ts';
+import {courseIds} from './identity.ts';
 import {categoryTree,assignedTrail,ownerPath,platformPath} from './agent-category-tree.ts';
 export type AgentKind='教师分身'|'学生分身'|'我的分身'|'智能体';
-export type DiscoverAgent={id:string;name:string;category:string;intro:string;tags:string[];glyph:string;tone:string;subtitle?:string;courseId?:number;image?:string;kind?:AgentKind;ownerId?:string;avatarId?:number;categoryIds?:string[];categoryLabels?:string[]};
+export type DiscoverAgent={id:string;name:string;category:string;intro:string;tags:string[];glyph:string;tone:string;subtitle?:string;courseId?:number;welcome?:string;image?:string;kind?:AgentKind;ownerId?:string;avatarId?:number;categoryIds?:string[];categoryLabels?:string[]};
 export const directoryCategories=['全部','教师分身','学生分身','我的分身','智能体'];
+export const courseAgentId=(id:number)=>'course-assistant-'+id;
+export function courseAgents(s:Store,actor:User|null):DiscoverAgent[]{
+ const ids=actor?new Set(courseIds(s,actor)):null;
+ return s.courses.filter(c=>!ids||ids.has(c.id)).map(c=>{
+  const cls=s.classes.find(b=>b.id===c.classId),teacher=s.users.find(u=>u.id===cls?.teacherId&&u.role==='教师端'&&u.status==='启用');
+  return {id:courseAgentId(c.id),courseId:c.id,name:c.assistantName||c.name+'助教',intro:c.assistantIntro||'',category:'课程助教',tags:[c.name],glyph:'助',tone:'blue',image:c.assistantImage,subtitle:(teacher?.name||'未分配教师')+' · '+(c.assistantTitle||'授课教师'),ownerId:teacher?.id,welcome:c.welcome};
+ });
+}
 function buildDirectory(s:Store,userId:string|null,platform:DiscoverAgent[]):DiscoverAgent[]{
  const nodes=categoryTree(s,platform),result:DiscoverAgent[]=[];
  for(const owner of s.users){if(owner.status!=='启用'||!['学生端','教师端'].includes(owner.role))continue;
@@ -15,7 +24,7 @@ function buildDirectory(s:Store,userId:string|null,platform:DiscoverAgent[]):Dis
  result.push({id,name:a.name,kind,category,intro:a.intro,tags:[category],glyph:a.name.slice(0,1),tone:kind==='教师分身'?'blue':'violet',subtitle:own?category:owner.name+' · '+(a.identity||category),ownerId:owner.id,avatarId:a.id,categoryIds:trail.map(n=>n.id),categoryLabels:trail.map(n=>n.name)});
  });
  }
- return [...result,...platform.filter(a=>a.courseId===undefined).map(a=>{const trail=assignedTrail(s,nodes,'智能体',a.id,platformPath(s,a));return {...a,category:s.agentCategories?.[a.id]||a.category,kind:'智能体' as const,categoryIds:trail.map(n=>n.id),categoryLabels:trail.map(n=>n.name)}})];
+ const actor=userId?s.users.find(u=>u.id===userId):null;return [...result,...[...platform.filter(a=>a.courseId===undefined),...courseAgents(s,actor||null)].map(a=>{const trail=assignedTrail(s,nodes,'智能体',a.id,platformPath(s,a));return {...a,category:s.agentCategories?.[a.id]||a.category,kind:'智能体' as const,categoryIds:trail.map(n=>n.id),categoryLabels:trail.map(n=>n.name)}})];
 }
 export function directoryFor(s:Store,user:User,platform:DiscoverAgent[]):DiscoverAgent[]{
  const actor=s.users.find(u=>u.id===user.id&&u.status==='启用'&&['学生端','教师端'].includes(u.role));return actor?buildDirectory(s,actor.id,platform):[];
