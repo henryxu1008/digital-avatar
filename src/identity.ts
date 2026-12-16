@@ -1,3 +1,4 @@
+import type {SupportTicket,PlatformAnnouncement,ServiceInfo} from './service-linkage.ts';
 import type {CategoryNode} from './agent-category-tree.ts';
 import type {AgentGroup} from './agent-directory.ts';
 import type {TrainingProduct,TrainingOrder} from './training-commerce.ts';
@@ -20,7 +21,7 @@ export type Work={id:number;courseId:number;studentId:string;course:string;title
 export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean};
 export type Model={id:number;provider:string;name:string;enabled:boolean};
 export type Ledger={id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number;grantId?:string};
-export type CourseChat={courseId:number;q:string;a:string;sources:string[];mode:string;time:number};
+export type CourseChat={courseId:number;q:string;a:string;sources:string[];mode:string;time:number;qaRef?:{id:string;version:number;question:string}};
 export type Personal={avatars:Avatar[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,{q:string;a:string}[]>;courseChats?:CourseChat[]};
 export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
 export type Notice={id:number;classId:string;authorId:string;message:string};
@@ -31,7 +32,7 @@ export type Lead={id:string;requestId:string;ownerId:string;avatarId:number;avat
 export type PageVisit={id:string;ownerId:string;avatarId:number;time:string};
 export type CourseQARevision={version:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string};
 export type CourseQA={id:string;courseId:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string;version:number;history:CourseQARevision[]};
-export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];agentCategoryBindings?:Record<string,string>};
+export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];agentCategoryBindings?:Record<string,string>;supportTickets?:SupportTicket[];platformAnnouncements?:PlatformAnnouncement[];serviceInfo?:ServiceInfo};
 export const STORE_KEY='digital-avatar-demo-v2';
 export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
@@ -200,12 +201,20 @@ export function visibleCourseChats(s:Store,user:User,courseId:number):CourseChat
  const course=scopedState(s,actor).courses.find(c=>c.id===courseId);if(!course)return [];
  return (s.personal[actor.id]?.courseChats||[]).filter(m=>m.courseId===courseId&&m.sources.length>0&&m.sources.every(name=>course.materials.includes(name)));
 }
+/** Exact match to teacher-published QA. This is a local rules lookup, not a model or vector retrieval. */
+export function resolvePublishedCourseQA(s:Store,user:User,courseId:number,question:string){
+ const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role)||!courseIds(s,actor).includes(courseId))return undefined;
+ const norm=(v:string)=>v.trim().replace(/[？?。！!]+$/,'').replace(/\s+/g,'').toLowerCase();
+ const q=norm(question);if(!q)return undefined;
+ const hit=(s.courseQA||[]).find(row=>row.courseId===courseId&&row.enabled&&norm(row.question)===q);
+ return hit?{answer:hit.answer,qaRef:{id:hit.id,version:hit.version,question:hit.question}}:undefined;
+}
 export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:string;mode:string;sources:string[]}):Store{
  const actor=activeUser(s,user.id);if(actor?.role!=='学生端')return s;
  const course=scopedState(s,actor).courses.find(c=>c.id===input.courseId),own=s.personal[actor.id]||emptyPersonal();
  const sources=[...new Set(input.sources)],q=input.q.trim();
  if(!course||!q||q.length>2000||own.points<1||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
  const time=Math.max(Date.now(),...own.ledger.map(l=>l.id+1));
- const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,time,a:'【预置学习建议 · '+input.mode+'】围绕「'+q+'」，建议先理解课程的核心概念，再结合教材中的例子完成练习。当前模型检索服务尚未接入。'};
+ const hit=resolvePublishedCourseQA(s,actor,course.id,q);const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,time,qaRef:hit?.qaRef,a:hit?'【课程问答库 · 教师发布】'+hit.answer:'【预置学习建议 · '+input.mode+'】围绕「'+q+'」，建议先理解课程的核心概念，再结合教材中的例子完成练习。当前模型检索服务尚未接入。'};
  return {...s,personal:{...s.personal,[actor.id]:{...own,points:roundPoints(own.points-1),ledger:[{id:time,amount:-1,reason:'课程助教对话',classId:course.classId,courseId:course.id},...own.ledger],courseChats:[...(own.courseChats||[]),entry]}}};
 }

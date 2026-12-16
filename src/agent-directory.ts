@@ -18,7 +18,7 @@ function buildDirectory(s:Store,userId:string|null,platform:DiscoverAgent[]):Dis
  return [...result,...platform.filter(a=>a.courseId===undefined).map(a=>{const trail=assignedTrail(s,nodes,'智能体',a.id,platformPath(s,a));return {...a,category:s.agentCategories?.[a.id]||a.category,kind:'智能体' as const,categoryIds:trail.map(n=>n.id),categoryLabels:trail.map(n=>n.name)}})];
 }
 export function directoryFor(s:Store,user:User,platform:DiscoverAgent[]):DiscoverAgent[]{
- const actor=s.users.find(u=>u.id===user.id&&u.status==='启用'&&u.role==='学生端');return actor?buildDirectory(s,actor.id,platform):[];
+ const actor=s.users.find(u=>u.id===user.id&&u.status==='启用'&&['学生端','教师端'].includes(u.role));return actor?buildDirectory(s,actor.id,platform):[];
 }
 export function adminDirectory(s:Store,user:User,platform:DiscoverAgent[]){return s.users.some(u=>u.id===user.id&&u.status==='启用'&&u.role==='管理端'&&u.access==='完整管理')?buildDirectory(s,null,platform):[]}
 export function filterTreeDirectory(agents:DiscoverAgent[],kind:string,path:string[],query:string){return agents.filter(a=>(kind==='全部'||a.kind===kind)&&(kind==='全部'||path.every((id,i)=>a.categoryIds?.[i]===id))&&[a.name,a.subtitle||'',a.intro,a.category,...a.tags,...(a.categoryLabels||[])].join(' ').toLowerCase().includes(query.trim().toLowerCase()))}
