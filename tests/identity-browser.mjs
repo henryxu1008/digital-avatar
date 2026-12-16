@@ -147,6 +147,17 @@ try {
  await at('学生端','订单管理');await visible(page.getByText('暂无实训订单',{exact:true}));
  await page.goto(route('管理端','模型管理'));await visible(page.getByRole('heading',{name:'无权访问此页面',exact:true}));await page.getByRole('button',{name:'返回首页',exact:true}).click();await logout();
  await sso('学生端','S002');await at('学生端','我的分身');await visible(page.getByText('乙的实训伙伴',{exact:false}).first());assert.equal(await page.getByText('甲的学习伙伴',{exact:false}).count(),0);await logout();
+ await sso('教师端','T001');await at('教师端','课程管理');
+ const introRow=page.getByRole('row').filter({hasText:'人工智能导论'});
+ await introRow.getByRole('button',{name:'编辑信息',exact:true}).click();
+ await page.getByLabel('课程简介').fill('教师配置的人工智能课程简介：基础概念与应用实践。');
+ await page.getByRole('button',{name:'确认',exact:true}).click();
+ await visible(introRow.getByText('教师配置的人工智能课程简介：基础概念与应用实践。',{exact:true}));
+ await logout();await sso('学生端','S001');await at('学生端','我的课程');
+ await visible(courseCard.getByText('教师配置的人工智能课程简介：基础概念与应用实践。',{exact:true}));
+ await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
+ await visible(page.locator('.course-detail-banner').getByText('教师配置的人工智能课程简介：基础概念与应用实践。',{exact:true}));
+ await logout();
  await sso('教师端','T001');await at('教师端','作业与测验');assert.equal(await page.getByText('智能体基础作业',{exact:true}).count(),0);await page.getByRole('button',{name:/发布作业/}).click();await page.getByLabel('作业标题').fill('浏览器测试作业');await page.getByLabel('题目',{exact:true}).fill('测试问题');await page.getByRole('button',{name:'确认',exact:true}).click();await visible(page.getByText('浏览器测试作业',{exact:true}).first());await logout();
  await sso('学生端','S001');await at('学生端','作业与测验');let row=page.getByRole('row').filter({hasText:'浏览器测试作业'});await row.getByRole('button',{name:'去作答'}).click();await page.getByLabel('我的答案').fill('浏览器测试答案');await page.getByRole('button',{name:'确认',exact:true}).click();await visible(row.getByText('待批阅',{exact:true}));await logout();
  await sso('教师端','T001');await at('教师端','作业与测验');row=page.getByRole('row').filter({hasText:'浏览器测试作业'}).filter({hasText:'学生甲'});await row.getByRole('button',{name:'AI批阅 / 复核',exact:true}).click();await page.getByLabel('教师确认分数').fill('88');await page.getByRole('button',{name:'确认',exact:true}).click();await row.getByRole('button',{name:'发布成绩',exact:true}).click();await visible(row.getByText('已发布',{exact:true}));await logout();
