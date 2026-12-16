@@ -127,7 +127,7 @@ test('shared directory isolates private avatars and separates courses from publi
  const platform=[{id:'code',name:'代码助手',category:'工程实训',intro:'示例',tags:[],glyph:'码',tone:'blue'},{id:'course-1',courseId:1,name:'课程助教',category:'课程助教',intro:'',tags:[],glyph:'课',tone:'blue'}];
  let rows=directoryFor(s,a,platform);
  assert.deepEqual(rows.map(x=>x.id),['personal-101','code']);
- assert.equal(directoryFor(s,t1,platform).length,0);
+ assert.deepEqual(directoryFor(s,t1,platform).map(a=>a.id),['code']);
  s.personal[b.id].avatars[0].visibility='公开';
  s.personal[t1.id].avatars=[{id:301,name:'教师分身',intro:'测试',identity:'教师',style:'',visibility:'公开'}];
  rows=directoryFor(s,a,platform);
@@ -221,4 +221,44 @@ test('built-in demo outline matches teacher configuration and preserves explicit
  const old={...s,courses:[{...c,materialOutline:undefined,assistantIntro:undefined}]};
  const next=migrateDemoCourseMetadata(old);assert.deepEqual(next.courses[0].materialOutline,c.materialOutline);assert.equal(next.courses[0].assistantIntro,c.assistantIntro);
  const custom={...s,courses:[{...c,materialOutline:{},assistantIntro:''}]};assert.equal(migrateDemoCourseMetadata(custom),custom);
+});
+
+import {ticketsFor,submitTicket,updateTicket,announcementsFor,saveAnnouncement,saveServiceInfo} from '../src/service-linkage.ts';
+test('student and teacher support requests go to full admin and results return only to owner',()=>{
+ const {s,a,b,t1,admin,limited}=setup();
+ const input={requestId:'support-1',kind:'在线咨询',subject:'课程资料问题',description:'请协助查看资料',courseId:1};
+ assert.equal(submitTicket(s,b,input),s);
+ assert.equal(submitTicket(s,admin,input),s);
+ let next=submitTicket(s,a,input);const t=ticketsFor(next,a)[0];
+ assert.equal(t.status,'待受理');assert.equal(ticketsFor(next,b).length,0);assert.equal(ticketsFor(next,limited).length,0);
+ assert.equal(submitTicket(next,a,input),next);
+ assert.equal(updateTicket(next,a,t.id,'处理中','越权受理'),next);
+ assert.equal(updateTicket(next,limited,t.id,'处理中','越权受理'),next);
+ next=updateTicket(next,admin,t.id,'处理中','已受理');
+ next=updateTicket(next,a,t.id,'处理中','补充说明');
+ next=updateTicket(next,admin,t.id,'已解决','处理完成');
+ assert.equal(ticketsFor(next,a)[0].status,'已解决');
+ assert.equal(updateTicket(next,b,t.id,'已关闭','越权关闭'),next);
+ next=updateTicket(next,a,t.id,'已关闭','确认完成');
+ assert.equal(ticketsFor(next,admin)[0].updates.length,4);
+ assert.equal(updateTicket(next,admin,t.id,'处理中','重复处理'),next);
+ next=submitTicket(next,t1,{...input,requestId:'teacher-1',subject:'教师教学问题'});
+ assert.equal(ticketsFor(next,t1).length,1);
+ assert.equal(ticketsFor(next,a).length,1);
+ assert.equal(ticketsFor(next,admin).length,2);
+});
+test('announcement scopes and service settings follow active full administrator policy',()=>{
+ const {s,a,t1,admin,limited}=setup();
+ const input={title:'教学公告',content:'公告内容',audience:'教师端',status:'草稿'};
+ assert.equal(saveAnnouncement(s,limited,input),s);
+ let next=saveAnnouncement(s,admin,input),id=announcementsFor(next,admin)[0].id;
+ assert.equal(announcementsFor(next,t1).length,0);
+ next=saveAnnouncement(next,admin,{...input,id,status:'已发布'});
+ assert.equal(announcementsFor(next,t1).length,1);
+ assert.equal(announcementsFor(next,a).length,0);
+ next=saveAnnouncement(next,admin,{...input,id,status:'已停用'});
+ assert.equal(announcementsFor(next,t1).length,0);
+ assert.equal(saveServiceInfo(next,admin,{warrantyStart:'2026-12-17',warrantyEnd:'2027-12-17',contact:'',locations:''}),next);
+ assert.equal(saveServiceInfo(next,limited,{warrantyStart:'2026-12-17',warrantyEnd:'2029-12-17',contact:'',locations:''}),next);
+ const configured=saveServiceInfo(next,admin,{warrantyStart:'2026-12-17',warrantyEnd:'2029-12-17',contact:'',locations:''});assert.equal(configured.serviceInfo.warrantyEnd,'2029-12-17');
 });
