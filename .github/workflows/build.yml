@@ -15,3 +15,4 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - run: node --experimental-strip-types --test tests/identity.test.mjs
