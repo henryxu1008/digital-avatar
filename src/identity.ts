@@ -15,7 +15,9 @@ export type LeadStatus='待跟进'|'跟进中'|'待成交'|'已成交'|'已关�
 export type LeadFollowup={id:string;time:string;note:string;status:LeadStatus};
 export type Lead={id:string;requestId:string;ownerId:string;avatarId:number;avatarName:string;name:string;contactType:'手机号'|'微信'|'电子邮箱';contact:string;need:string;source:'分身主页'|'对话引导';createdAt:string;consentAt:string;status:LeadStatus;followups:LeadFollowup[];orderId?:string};
 export type PageVisit={id:string;ownerId:string;avatarId:number;time:string};
-export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[]};
+export type CourseQARevision={version:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string};
+export type CourseQA={id:string;courseId:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string;version:number;history:CourseQARevision[]};
+export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[]};
 export const STORE_KEY='digital-avatar-demo-v2';
 export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
@@ -103,4 +105,28 @@ export function saveUser(s:Store,actor:User,input:User):Store{
 export function saveClass(s:Store,actor:User,next:Classroom):Store{
  if(!isFull(activeUser(s,actor.id)||{...actor,status:'停用'})||!s.classes.some(c=>c.id===next.id)||!next.name.trim()||!s.orgs.some(o=>o.id===next.orgId)||!s.users.some(x=>x.id===next.teacherId&&x.role==='教师端'&&x.status==='启用')||next.studentIds.some(id=>!s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用')))return s;
  return audit({...s,classes:s.classes.map(c=>c.id===next.id?{...next,studentIds:[...new Set(next.studentIds)]}:c)},actor,'调整班级授权 '+next.id)
+}
+
+export function teacherCourseQA(s:Store,u:User,courseId:number):CourseQA[]{
+ const actor=activeUser(s,u.id);
+ if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return [];
+ return (s.courseQA||[]).filter(x=>x.courseId===courseId);
+}
+export function saveCourseQA(s:Store,u:User,courseId:number,input:{id?:string;question:string;answer:string;tags:string[];enabled:boolean}):Store{
+ const actor=activeUser(s,u.id);
+ if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;
+ const question=input.question.trim(),answer=input.answer.trim();
+ const tags=[...new Set(input.tags.map(t=>t.trim()).filter(Boolean))].slice(0,10).map(t=>t.slice(0,30));
+ if(!question||question.length>300||!answer||answer.length>5000)return s;
+ const all=s.courseQA||[],previous=input.id?all.find(x=>x.id===input.id&&x.courseId===courseId):undefined;
+ if(input.id&&!previous||all.some(x=>x.courseId===courseId&&x.id!==input.id&&x.question===question))return s;
+ const history=previous?[{version:previous.version,question:previous.question,answer:previous.answer,tags:previous.tags,enabled:previous.enabled,updatedAt:previous.updatedAt,updatedBy:previous.updatedBy},...previous.history]:[];
+ const record:CourseQA={id:previous?.id||crypto.randomUUID(),courseId,question,answer,tags,enabled:input.enabled,updatedAt:new Date().toISOString(),updatedBy:actor.id,version:(previous?.version||0)+1,history};
+ return audit({...s,courseQA:previous?all.map(x=>x.id===record.id?record:x):[record,...all]},actor,(previous?'更新':'新增')+'课程问答 '+courseId)
+}
+export function removeCourseQA(s:Store,u:User,courseId:number,id:string):Store{
+ const actor=activeUser(s,u.id);
+ if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;
+ const all=s.courseQA||[];if(!all.some(x=>x.id===id&&x.courseId===courseId))return s;
+ return audit({...s,courseQA:all.filter(x=>x.id!==id||x.courseId!==courseId)},actor,'删除课程问答 '+courseId)
 }
