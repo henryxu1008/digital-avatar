@@ -171,3 +171,26 @@ test('configured multi-level categories and stable node binding across directory
  assert.equal(directoryFor(next,a,catalog).some(x=>x.id==='code'),true,'disabling display classification does not revoke usage rights');
  assert.equal(directoryFor(next,a,catalog).some(x=>x.id==='shared-'+b.id+'-201'),false);
 });
+
+import {migrateDemoCourseMetadata} from '../src/identity.ts';
+test('legacy built-in course metadata backfill preserves configured values and authorization',()=>{
+ const {s,a,t1,t2,b}=setup();
+ const legacy={...s,courses:s.courses.slice(0,2).map(c=>c.id===1?{...c,academicYear:undefined,semester:undefined,courseIntro:undefined}:{...c,courseIntro:''})};
+ const next=migrateDemoCourseMetadata(legacy);
+ assert.equal(next.courses.length,2);
+ assert.equal(next.courses[0].academicYear,'2026–2027');
+ assert.ok(next.courses[0].courseIntro.includes('人工智能基本概念'));
+ assert.equal(next.courses[1].courseIntro,'');
+ assert.equal(next.classes,legacy.classes);assert.equal(next.personal,legacy.personal);
+ assert.equal(migrateDemoCourseMetadata(next),next);
+ const text='教师配置的课程简介';
+ const edited=updateScoped(next,t1,d=>({...d,courses:d.courses.map(c=>({...c,courseIntro:text}))}));
+ assert.equal(scopedState(edited,a).courses[0].courseIntro,text);
+ assert.equal(scopedState(edited,b).courses[0].courseIntro,'');
+ assert.equal(migrateDemoCourseMetadata(edited),edited);
+ const denied=updateScoped(edited,a,d=>({...d,courses:d.courses.map(c=>({...c,courseIntro:'越权修改'}))}));
+ assert.deepEqual(denied.courses,edited.courses);
+ const other=updateScoped(edited,t2,d=>({...d,courses:[...d.courses,{...edited.courses[0],courseIntro:'越权修改'}]}));
+ assert.equal(other.courses[0].courseIntro,text);
+ const custom={...next,courses:[{...next.courses[0],name:'自定义课程',courseIntro:undefined}]};assert.equal(migrateDemoCourseMetadata(custom),custom);
+});
