@@ -20,7 +20,8 @@ export type Work={id:number;courseId:number;studentId:string;course:string;title
 export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean};
 export type Model={id:number;provider:string;name:string;enabled:boolean};
 export type Ledger={id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number;grantId?:string};
-export type Personal={avatars:Avatar[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,{q:string;a:string}[]>};
+export type CourseChat={courseId:number;q:string;a:string;sources:string[];mode:string;time:number};
+export type Personal={avatars:Avatar[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,{q:string;a:string}[]>;courseChats?:CourseChat[]};
 export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
 export type Notice={id:number;classId:string;authorId:string;message:string};
 export type Audit={id:string;actorId:string;action:string;time:string};
@@ -47,12 +48,24 @@ export function seedStore():Store{
  personal.S001.avatars=[{id:101,name:'甲的学习伙伴',intro:'人工智能课程学习助手',identity:'学习伙伴',style:'循序渐进',visibility:'仅自己'}];personal.S001.notes=['人工智能导论学习笔记：理解模型应用场景。'];
  personal.S002.avatars=[{id:201,name:'乙的实训伙伴',intro:'智能体工程练习助手',identity:'实训伙伴',style:'严谨',visibility:'仅自己'}];personal.S002.notes=['智能体工程实践笔记：分解任务步骤。'];
  for(const [id,classId] of [['S001','C01'],['S002','C02'],['S003','C01']])personal[id].ledger=personal[id].ledger.map(l=>({...l,classId}));
- const courses:Course[]=[{academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习人工智能基础、大语言模型与智能体应用。',id:1,name:'人工智能导论',classId:'C01',teacher:'教师甲',welcome:'你好，我是人工智能导论助教。',thinking:true,search:false,materials:['第一章 人工智能概述.pdf','第二章 大语言模型.pptx','第三章 智能体基础.docx']},{academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习智能体设计、任务编排和工程实践。',id:2,name:'智能体工程实践',classId:'C02',teacher:'教师乙',welcome:'欢迎进入智能体工程实训。',thinking:true,search:false,materials:['实验指导书.pdf']},{id:3,name:'大模型应用开发',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',courseIntro:'围绕大模型调用、提示词设计及应用开发开展学习。',welcome:'欢迎学习大模型应用开发。',thinking:true,search:false,materials:['第一章 大模型应用概述.pdf','第二章 提示词工程.pptx','课程实践指导书.docx']},{id:4,name:'智能体工程实践',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',courseIntro:'学习智能体设计、知识库检索与工具调用。',welcome:'欢迎开展智能体工程实践。',thinking:true,search:false,materials:['智能体设计基础.pdf','知识库与检索实践.docx','技能与工具调用.pptx']}];
+ const courses:Course[]=[{academicYear:'2026–2027',semester:'第一学期',teachingStatus:'进行中',courseIntro:'认识人工智能基本概念与发展历程，学习机器学习、大语言模型和智能体的基础知识，结合案例与实训掌握AI应用方法。',id:1,name:'人工智能导论',classId:'C01',teacher:'教师甲',assistantName:'人工智能导论助教',assistantTitle:'授课教师',assistantIntro:'围绕本课程教材开展知识答疑、概念讲解、章节复习与学习辅导。',materialOutline:{'第一章 人工智能概述.pdf':{book:'人工智能导论',chapter:'第一章 人工智能概述'},'第二章 大语言模型.pptx':{book:'人工智能导论',chapter:'第二章 大语言模型'},'第三章 智能体基础.docx':{book:'人工智能导论',chapter:'第三章 智能体基础'}},welcome:'你好，我是人工智能导论助教。',thinking:true,search:false,materials:['第一章 人工智能概述.pdf','第二章 大语言模型.pptx','第三章 智能体基础.docx']},{academicYear:'2026–2027',semester:'第一学期',teachingStatus:'进行中',courseIntro:'学习智能体设计、任务编排和工程实践。',id:2,name:'智能体工程实践',classId:'C02',teacher:'教师乙',welcome:'欢迎进入智能体工程实训。',thinking:true,search:false,materials:['实验指导书.pdf']},{id:3,name:'大模型应用开发',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',teachingStatus:'未开始',courseIntro:'围绕大模型调用、提示词设计及应用开发开展学习。',welcome:'欢迎学习大模型应用开发。',thinking:true,search:false,materials:['第一章 大模型应用概述.pdf','第二章 提示词工程.pptx','课程实践指导书.docx']},{id:4,name:'智能体工程实践',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',teachingStatus:'进行中',courseIntro:'学习智能体设计、知识库检索与工具调用。',welcome:'欢迎开展智能体工程实践。',thinking:true,search:false,materials:['智能体设计基础.pdf','知识库与检索实践.docx','技能与工具调用.pptx']}];
  for(const course of courses){course.materialOutline=Object.fromEntries(course.materials.map(name=>[name,{book:course.name,chapter:name.replace(/\.[^.]+$/,'')}]))}
  const work=(id:number,studentId:string,courseId:number,title:string,status:Work['status']='待提交',score=0):Work=>({id,studentId,courseId,course:courses.find(c=>c.id===courseId)!.name,title,question:'请结合课程资料说明一个人工智能应用场景。',answer:status==='待提交'?'':'使用课程知识完成分析。',status,score,comment:status==='已发布'?'请结合具体案例继续复习。':''});
  return{users,orgs:[{id:'O00',name:'湖北经济学院'},{id:'O01',name:'教学组织甲'},{id:'O02',name:'教学组织乙'}],classes:[{id:'C01',name:'人工智能实验班甲',orgId:'O01',teacherId:'T001',studentIds:['S001','S003']},{id:'C02',name:'智能体实训班乙',orgId:'O02',teacherId:'T002',studentIds:['S002']}],courses,works:[work(1,'S001',1,'第一章课后作业'),work(2,'S003',1,'第一章课后作业'),work(3,'S002',2,'智能体基础作业','待批阅'),work(4,'S001',1,'课程概念练习','已发布',55)],models:['DeepSeek','Qwen','GLM','OpenAI','Azure OpenAI','Anthropic'].map((provider,i)=>({id:i+1,provider,name:provider+' 待配置模型',enabled:i<2})),personal,notices:[],audits:[],quizQuestions:[{id:'seed-q1',courseId:1,point:'人工智能基本概念',material:'第一章 人工智能概述.pdf',question:'哪项属于人工智能的常见应用？',options:['图像识别','纯机械计时','手工装订','普通无计算功能的尺子'],correct:0,explanation:'图像识别通常使用机器学习模型处理和分类视觉信息。',enabled:true,version:1},{id:'seed-q2',courseId:1,point:'大语言模型',material:'第二章 大语言模型.pptx',question:'大语言模型的常见能力是什么？',options:['保证所有事实正确','理解与生成自然语言','无需数据训练','替代所有数据库'],correct:1,explanation:'语言模型能够处理和生成自然语言，但不能保证事实始终正确。',enabled:true,version:1},{id:'seed-q3',courseId:3,point:'提示词设计',material:'第二章 提示词工程.pptx',question:'设计任务提示词时，哪项做法更合理？',options:['只写一个模糊词语','隐去任务目标','明确目标、上下文和输出要求','要求模型猜测所有缺失信息'],correct:2,explanation:'明确目标、上下文和输出要求有助于降低歧义。',enabled:true,version:1},{id:'seed-q4',courseId:4,point:'工具调用',material:'技能与工具调用.pptx',question:'智能体调用外部工具时，应优先确认什么？',options:['工具图标颜色','工具参数、权限及返回结果','工具名称长度','工具作者头像'],correct:1,explanation:'工具调用需要符合参数约束、授权范围，并检查返回结果。',enabled:true,version:1}]}
 }
-export function loadStore():Store{try{const raw=localStorage.getItem(STORE_KEY);if(raw){const data=JSON.parse(raw) as Store;if(Array.isArray(data.users)&&Array.isArray(data.classes)&&data.personal)return data}}catch{}return seedStore()}
+// Backfill only recognizable built-in demonstration courses, without creating courses or changing authorization.
+export function migrateDemoCourseMetadata(s:Store):Store{
+ if(!Array.isArray(s.courses))return s;
+ const defaults=seedStore().courses;let changed=false;
+ const courses=s.courses.map(c=>{
+  const base=defaults.find(d=>d.id===c.id&&d.name===c.name&&d.classId===c.classId&&d.teacher===c.teacher);if(!base)return c;
+  const next={...c};for(const key of ['academicYear','semester','courseIntro','assistantName','assistantTitle','assistantIntro'] as const){if(c[key]===undefined&&base[key]!==undefined){next[key]=base[key];changed=true}}
+  if(c.materialOutline===undefined&&base.materialOutline){next.materialOutline=cleanMaterialOutline(c.materials,base.materialOutline);changed=true}
+  return next;
+ });
+ return changed?{...s,courses}:s;
+}
+export function loadStore():Store{try{const raw=localStorage.getItem(STORE_KEY);if(raw){const data=JSON.parse(raw) as Store;if(Array.isArray(data.users)&&Array.isArray(data.classes)&&data.personal)return migrateDemoCourseMetadata(data)}}catch{}return seedStore()}
 // Public fixture credentials for local interaction tests only. Never use as production authentication.
 export function campusTestUser(s:Store,role:Role,account:string,password:string):User|undefined{
  const id=account.trim().toUpperCase();
@@ -179,4 +192,20 @@ export function completeStudyIntervention(s:Store,u:User,id:string,feedback:stri
  const record=studyInterventionsFor(s,actor).find(x=>x.id===id&&!x.completedAt),content=feedback.trim();
  if(!record||!content||content.length>1000)return s;
  return {...s,studyInterventions:(s.studyInterventions||[]).map(x=>x.id===id?{...x,feedback:content,completedAt:new Date().toISOString()}:x)}
+}
+
+/** Local course demo: only current authorized sources and the student's own records. */
+export function visibleCourseChats(s:Store,user:User,courseId:number):CourseChat[]{
+ const actor=activeUser(s,user.id);if(actor?.role!=='学生端')return [];
+ const course=scopedState(s,actor).courses.find(c=>c.id===courseId);if(!course)return [];
+ return (s.personal[actor.id]?.courseChats||[]).filter(m=>m.courseId===courseId&&m.sources.length>0&&m.sources.every(name=>course.materials.includes(name)));
+}
+export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:string;mode:string;sources:string[]}):Store{
+ const actor=activeUser(s,user.id);if(actor?.role!=='学生端')return s;
+ const course=scopedState(s,actor).courses.find(c=>c.id===input.courseId),own=s.personal[actor.id]||emptyPersonal();
+ const sources=[...new Set(input.sources)],q=input.q.trim();
+ if(!course||!q||q.length>2000||own.points<1||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
+ const time=Math.max(Date.now(),...own.ledger.map(l=>l.id+1));
+ const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,time,a:'【预置学习建议 · '+input.mode+'】围绕「'+q+'」，建议先理解课程的核心概念，再结合教材中的例子完成练习。当前模型检索服务尚未接入。'};
+ return {...s,personal:{...s.personal,[actor.id]:{...own,points:roundPoints(own.points-1),ledger:[{id:time,amount:-1,reason:'课程助教对话',classId:course.classId,courseId:course.id},...own.ledger],courseChats:[...(own.courseChats||[]),entry]}}};
 }

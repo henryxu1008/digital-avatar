@@ -171,3 +171,54 @@ test('configured multi-level categories and stable node binding across directory
  assert.equal(directoryFor(next,a,catalog).some(x=>x.id==='code'),true,'disabling display classification does not revoke usage rights');
  assert.equal(directoryFor(next,a,catalog).some(x=>x.id==='shared-'+b.id+'-201'),false);
 });
+
+import {migrateDemoCourseMetadata} from '../src/identity.ts';
+test('legacy built-in course metadata backfill preserves configured values and authorization',()=>{
+ const {s,a,t1,t2,b}=setup();
+ const legacy={...s,courses:s.courses.slice(0,2).map(c=>c.id===1?{...c,academicYear:undefined,semester:undefined,courseIntro:undefined}:{...c,courseIntro:''})};
+ const next=migrateDemoCourseMetadata(legacy);
+ assert.equal(next.courses.length,2);
+ assert.equal(next.courses[0].academicYear,'2026–2027');
+ assert.ok(next.courses[0].courseIntro.includes('人工智能基本概念'));
+ assert.equal(next.courses[1].courseIntro,'');
+ assert.equal(next.classes,legacy.classes);assert.equal(next.personal,legacy.personal);
+ assert.equal(migrateDemoCourseMetadata(next),next);
+ const text='教师配置的课程简介';
+ const edited=updateScoped(next,t1,d=>({...d,courses:d.courses.map(c=>({...c,courseIntro:text}))}));
+ assert.equal(scopedState(edited,a).courses[0].courseIntro,text);
+ assert.equal(scopedState(edited,b).courses[0].courseIntro,'');
+ assert.equal(migrateDemoCourseMetadata(edited),edited);
+ const denied=updateScoped(edited,a,d=>({...d,courses:d.courses.map(c=>({...c,courseIntro:'越权修改'}))}));
+ assert.deepEqual(denied.courses,edited.courses);
+ const other=updateScoped(edited,t2,d=>({...d,courses:[...d.courses,{...edited.courses[0],courseIntro:'越权修改'}]}));
+ assert.equal(other.courses[0].courseIntro,text);
+ const custom={...next,courses:[{...next.courses[0],name:'自定义课程',courseIntro:undefined}]};assert.equal(migrateDemoCourseMetadata(custom),custom);
+});
+
+import {recordCourseChat,visibleCourseChats} from '../src/identity.ts';
+test('course dialogue stores actual selected sources, reloads independently, rejects revoked sources',()=>{
+ const {s,a,b,t1,admin}=setup();const course=s.courses.find(c=>c.id===1);
+ const input={courseId:1,q:'人工智能是什么',mode:'课堂答疑',sources:course.materials.slice(0,2)};
+ let next=recordCourseChat(s,a,input);
+ assert.equal(next.personal[a.id].points,s.personal[a.id].points-1);
+ assert.equal(next.personal[a.id].ledger[0].courseId,1);
+ assert.deepEqual(visibleCourseChats(JSON.parse(JSON.stringify(next)),a,1)[0].sources,input.sources);
+ assert.equal(visibleCourseChats(next,b,1).length,0);
+ assert.equal(visibleCourseChats(next,t1,1).length,0);
+ assert.equal(visibleCourseChats(next,a,3).length,0);
+ assert.equal(recordCourseChat(next,a,{...input,sources:['未授权文件']}),next);
+ next=updateScoped(next,t1,d=>({...d,courses:d.courses.map(c=>c.id===1?{...c,materials:c.materials.slice(1)}:c)}));
+ assert.equal(visibleCourseChats(next,a,1).length,0);
+ assert.equal(recordCourseChat(next,a,input),next);
+ next=saveClass(next,admin,{...next.classes.find(c=>c.id==='C01'),studentIds:['S003']});
+ assert.equal(visibleCourseChats(next,a,1).length,0);
+ assert.equal(recordCourseChat(next,a,{...input,sources:course.materials.slice(1)}),next);
+});
+test('built-in demo outline matches teacher configuration and preserves explicit empty outline',()=>{
+ const {s}=setup(),c=s.courses[0];
+ assert.equal(Object.keys(c.materialOutline).length,3);
+ assert.ok(c.assistantIntro&&c.assistantIntro!==c.welcome);
+ const old={...s,courses:[{...c,materialOutline:undefined,assistantIntro:undefined}]};
+ const next=migrateDemoCourseMetadata(old);assert.deepEqual(next.courses[0].materialOutline,c.materialOutline);assert.equal(next.courses[0].assistantIntro,c.assistantIntro);
+ const custom={...s,courses:[{...c,materialOutline:{},assistantIntro:''}]};assert.equal(migrateDemoCourseMetadata(custom),custom);
+});
