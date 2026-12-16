@@ -72,20 +72,25 @@ jobs:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
           EXPECTED_SHA: ${{ needs.build.outputs.release_sha }}
         run: |
-          set -euo pipefail
+          set -eu
           base="${PAGE_URL%/}/"
-          for attempt in $(seq 1 12); do
-            if curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "${base}release.json?v=${EXPECTED_SHA}" -o /tmp/release.json && test "$(jq -r .commit /tmp/release.json)" = "$EXPECTED_SHA"; then
-              curl -fsSL --max-time 15 -H 'Cache-Control: no-cache' "${base}?v=${EXPECTED_SHA}" -o /tmp/published.html"
-              asset="$(grep -oE 'src="[^"]+\.js"' /tmp/published.html | head -n 1 | cut -d '"' -f 2)"
-              test -n "$asset"
-              curl -fsSL --max-time 15 "${base}${asset#./}" -o /tmp/published.js"
-              if grep -q '请输入学号或校园账号' /tmp/published.js && grep -q '请输入密码' /tmp/published.js; then
+          for attempt in $(seq 1 20); do
+            rm -f /tmp/release.json /tmp/published.html /tmp/published.js
+            asset=""
+            if curl -fsSL --max-time 20 -H 'Cache-Control: no-cache' "${base}release.json?v=${EXPECTED_SHA}" -o /tmp/release.json &&
+               test "$(jq -r .commit /tmp/release.json)" = "$EXPECTED_SHA" &&
+               curl -fsSL --max-time 20 -H 'Cache-Control: no-cache' "${base}?v=${EXPECTED_SHA}" -o /tmp/published.html; then
+              asset="$(grep -oE 'src="[^"]+\.js"' /tmp/published.html | head -n 1 | cut -d '"' -f 2 || true)"
+              if test -n "$asset" &&
+                 curl -fsSL --max-time 20 "${base}${asset#./}" -o /tmp/published.js &&
+                 grep -q '请输入学号或校园账号' /tmp/published.js &&
+                 grep -q '请输入密码' /tmp/published.js; then
                 echo "Verified public login bundle for $EXPECTED_SHA"
                 exit 0
               fi
             fi
-            sleep 5
+            echo "Public artifact not yet verified (attempt $attempt)"
+            sleep 6
           done
           echo "Public release verification did not match the tested revision" >&2
           exit 1
