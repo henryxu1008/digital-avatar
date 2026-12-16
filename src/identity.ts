@@ -1,3 +1,4 @@
+import type {CategoryNode} from './agent-category-tree.ts';
 import type {AgentGroup} from './agent-directory.ts';
 import type {TrainingProduct,TrainingOrder} from './training-commerce.ts';
 import type {StudentSkill} from './student-skills.ts';
@@ -14,7 +15,7 @@ import {cleanMaterialOutline} from './course-materials.ts';
 export type User={id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string};
 export type Org={id:string;name:string};
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;studentIds:string[]};
-export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;materialOutline?:MaterialOutline};
+export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;coverImage?:string;teachingStatus?:'未开始'|'进行中'|'已结束';materialOutline?:MaterialOutline};
 export type Work={id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string};
 export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean};
 export type Model={id:number;provider:string;name:string;enabled:boolean};
@@ -29,7 +30,7 @@ export type Lead={id:string;requestId:string;ownerId:string;avatarId:number;avat
 export type PageVisit={id:string;ownerId:string;avatarId:number;time:string};
 export type CourseQARevision={version:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string};
 export type CourseQA={id:string;courseId:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string;version:number;history:CourseQARevision[]};
-export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>};
+export type Store={users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];agentCategoryBindings?:Record<string,string>};
 export const STORE_KEY='digital-avatar-demo-v2';
 export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
@@ -85,7 +86,7 @@ export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger.map(({ownerId,...l})=>l)}}}
  }
  if(u.role==='教师端'){
- const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),courseIntro:next.courseIntro?.slice(0,500),academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
+ const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),courseIntro:next.courseIntro?.slice(0,500),coverImage:next.coverImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.coverImage)&&next.coverImage.length<=700000?next.coverImage:undefined,teachingStatus:next.teachingStatus&&['未开始','进行中','已结束'].includes(next.teachingStatus)?next.teachingStatus:undefined,academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
  return{...s,courses,works};
  }
  if(isFull(u))return{...s,models:after.models};
