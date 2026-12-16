@@ -2,7 +2,7 @@ import type {Role} from './navigation';
 export type User={id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理'};
 export type Org={id:string;name:string};
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;studentIds:string[]};
-export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[]};
+export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string};
 export type Work={id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string};
 export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean};
 export type Model={id:number;provider:string;name:string;enabled:boolean};
@@ -65,7 +65,7 @@ export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger.map(({ownerId,...l})=>l)}}}
  }
  if(u.role==='教师端'){
- const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials}:c});
+ const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
  return{...s,courses,works};
  }
  if(isFull(u))return{...s,models:after.models};
