@@ -6,10 +6,10 @@ import type {Store,User,Course} from './identity';
 import {scopedState} from './identity';
 import {artifactsFor,artifactSources,saveArtifact,removeArtifact} from './learning-artifacts';
 import type {LearningArtifact} from './learning-artifacts';
-type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onReview:(c:Course,materials:string[])=>void};
-export function LearningArtifactPanel({store,user,setStore,notify,onReview}:Props){
+type Props={initialDetail?:string;store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onReview:(c:Course,materials:string[])=>void};
+export function LearningArtifactPanel({store,user,setStore,notify,onReview,initialDetail}:Props){
  const courses=scopedState(store,user).courses,items=artifactsFor(store,user),sources=artifactSources(store,user);
- const [query,setQuery]=useState(''),[kind,setKind]=useState('全部'),[courseFilter,setCourseFilter]=useState('全部'),[detail,setDetail]=useState<string|null>(null),[picking,setPicking]=useState(false),[sourceQuery,setSourceQuery]=useState('');
+ const [query,setQuery]=useState(''),[kind,setKind]=useState('全部'),[courseFilter,setCourseFilter]=useState('全部'),[detail,setDetail]=useState<string|null>(initialDetail||null),[picking,setPicking]=useState(false),[sourceQuery,setSourceQuery]=useState('');
  const selected=items.find(a=>a.id===detail),choices=new Map<number,string>();
  for(const c of courses)choices.set(c.id,c.name);for(const a of items)if(a.courseId&&!choices.has(a.courseId))choices.set(a.courseId,a.courseName||'历史课程');
  const visible=items.filter(a=>(kind==='全部'||a.kind===kind)&&(courseFilter==='全部'||(courseFilter==='未关联'?!a.courseId:String(a.courseId)===courseFilter))&&[a.title,a.content,a.courseName].join(' ').includes(query.trim()));
