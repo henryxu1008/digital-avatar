@@ -581,3 +581,13 @@ test('only untouched demo assignments become six-question fixtures; preserve his
  const prefixed={...s,works:s.works.map(w=>w.id===4?{...w,answer:'【演示】 '+w.answer}:w)};
  assert.equal(migrateDemoAssignments(prefixed).works.find(w=>w.id===4).items.length,6);
 });
+
+import {sceneFor,learningScenes} from '../src/learning-scenes.ts';
+test('five learning scenes expose distinct guidance, prompts and real task entry types',()=>{
+ const modes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'];
+ assert.deepEqual(Object.keys(learningScenes),modes);
+ for(const mode of modes){const s=sceneFor({},mode);assert.equal(s.actions.length,3);assert.ok(s.guidance);assert.match(s.placeholder,new RegExp(mode));}
+ assert.equal(sceneFor({sceneGuidance:{课前预习:'教师定制预习要求'}},'课前预习').guidance,'教师定制预习要求');
+ assert.equal(sceneFor({},'无效场景').placeholder,sceneFor({},'课堂答疑').placeholder);
+ assert.equal(sceneFor({},'课后复习').actions[2].kind,'quiz');assert.equal(sceneFor({},'考前冲刺').actions[1].kind,'wrong');assert.equal(sceneFor({},'作业辅导').actions[0].kind,'assignment');
+});
