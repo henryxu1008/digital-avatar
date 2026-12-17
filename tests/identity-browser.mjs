@@ -56,7 +56,7 @@ try {
  await page.getByLabel('首页学习问题').fill('个人分身测试问题');
  await page.locator('.home-chat-composer').getByRole('button',{name:'发送',exact:true}).click();
  await visible(page.locator('.home-chat-history').getByText('个人分身测试问题',{exact:true}));
- await visible(page.locator('.home-chat-history').getByText(/预置回复/));
+ await visible(page.locator('.home-chat-history').getByText(/本地配置测试/));
  assert.equal(await page.getByLabel('首页学习问题').inputValue(),'');
  await page.getByLabel('首页学习问题').fill('第二轮消息');
  await page.getByLabel('首页学习问题').press('Enter');
@@ -86,6 +86,16 @@ try {
  await page.locator('.group-list-button').first().click();
  await visible(page.locator('.group-history').getByText('共同讨论实训',{exact:false}));
  await visible(page.locator('.group-history').getByText('群聊第二轮',{exact:false}));
+ await page.getByLabel('群聊消息').fill('群聊页面第三轮');
+ await page.locator('.discussion-composer').getByRole('button',{name:'发送',exact:true}).click();
+ await visible(page.locator('.group-history').getByText('群聊页面第三轮',{exact:true}));
+ await page.getByRole('button',{name:'首页继续对话',exact:true}).click();
+ await visible(page.locator('.home-chat-history').getByText('群聊页面第三轮',{exact:true}));
+ assert.ok(await page.getByLabel('选择已有群聊').inputValue());
+ await page.getByRole('button',{name:'进入群聊 →',exact:true}).click();
+ await visible(page.locator('.group-history').getByText('群聊页面第三轮',{exact:true}));
+ assert.equal(await page.locator('.group-list-button').count(),1);
+
  await at('学生端','智能体广场');
  assert.deepEqual(await page.locator('.category-tabs button').allTextContents(),['全部','教师分身','学生分身','我的分身','智能体']);
  assert.equal(await page.locator('.agent-card').filter({hasText:'人工智能导论助教'}).count(),1);
@@ -286,9 +296,9 @@ try {
  await page.goto(route('学生端','学习首页'));await page.getByRole('button',{name:'＋ 添加会话对象',exact:true}).click();
  await picker.getByRole('button',{name:'智能体',exact:true}).click();await picker.getByRole('button',{name:'工程实训',exact:true}).click();await picker.getByRole('button',{name:'编程实践',exact:true}).click();
  await visible(picker.getByLabel('Python 实训伙伴',{exact:true}));await picker.getByRole('button',{name:'取消',exact:true}).click();
- await at('学生端','群聊');await page.getByRole('button',{name:'＋ 新建群聊',exact:true}).click();
+ await at('学生端','群聊');await page.getByRole('button',{name:'＋ 新建群聊',exact:true}).click();await page.getByRole('dialog',{name:'新建群聊'}).getByRole('button',{name:'选择会话对象',exact:true}).click();
  await picker.getByRole('button',{name:'智能体',exact:true}).click();await picker.getByRole('button',{name:'工程实训',exact:true}).click();await picker.getByRole('button',{name:'编程实践',exact:true}).click();await visible(picker.getByLabel('Python 实训伙伴',{exact:true}));
- await picker.getByRole('button',{name:'取消',exact:true}).click();await logout();
+ await picker.getByRole('button',{name:'取消',exact:true}).click();await page.getByRole('dialog',{name:'新建群聊'}).getByRole('button',{name:'取消',exact:true}).click();await logout();
  await sso('管理端','A001');await at('管理端','课程与班级');await page.locator('article').filter({hasText:'人工智能实验班甲'}).getByRole('button',{name:'调整班级授权'}).click();await page.getByLabel('学生甲 · S001',{exact:true}).uncheck();await page.getByRole('button',{name:'确认授权',exact:true}).click();await logout();
  await sso('学生端','S001');await at('学生端','AI学习工作台');await visible(page.getByText('请联系教师或管理人员分配课程班级。',{exact:true}));await at('学生端','智能体广场');assert.equal(await page.locator('.agent-card').filter({hasText:'人工智能导论助教'}).count(),0);await page.goto(route('学生端','学习首页'));assert.equal(await page.locator('.home-agent-chip').filter({hasText:'人工智能导论助教'}).count(),0);await at('学生端','我的分身');await visible(page.getByText('甲的学习伙伴',{exact:false}).first());await logout();
  await sso('教师端','T001');
