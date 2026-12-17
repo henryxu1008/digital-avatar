@@ -1,9 +1,19 @@
 import type {Avatar,Store,User} from './identity.ts';
 import {activeUser,emptyPersonal} from './identity.ts';
 import {knowledgeFor,searchKnowledge,knowledgeSegments,recordKnowledgeHits} from './personal-knowledge.ts';
-import {recallMemory,memorySettings} from './avatar-memory.ts';
-import {skillsFor} from './student-skills.ts';
+import {recallMemory,memorySettings,setMemorySettings} from './avatar-memory.ts';
+import {skillsFor,bindSkill} from './student-skills.ts';
 export type AvatarShare={id:string;avatarId:number;expiresAt:string;limit:number;permission:'浏览'|'浏览与对话';visitors:string[];createdAt:string;revokedAt?:string};
+export const avatarVisibilityOptions=[
+ {value:'仅自己',label:'仅自己可用',description:'仅本人可发现和使用，原有分享链接将失效。'},
+ {value:'授权访问',label:'授权用户可用',description:'不展示在资源广场；已登录用户凭有效分享链接访问，可设置有效期、人数及权限。'},
+ {value:'公开',label:'公开至资源广场',description:'其他用户可以发现分身及查看公开主页；不公开个人知识库、人格配置或记忆。'}
+] as const;
+export function avatarVisibilityLabel(value:string){return avatarVisibilityOptions.find(x=>x.value===value)?.label||'仅自己可用'}
+export function avatarVisibilityDescription(value:string){return avatarVisibilityOptions.find(x=>x.value===value)?.description||avatarVisibilityOptions[0].description}
+// The outward-facing profile is an explicit projection, never a full personal avatar.
+export function publicAvatarFields(a:Avatar){return {id:a.id,name:a.name,intro:a.intro,...(a.image?{image:a.image}:{}),consultation:a.visibility==='公开'&&a.consultation===true}}
+export function canUsePrivateAvatarContext(s:Store,visitor:User,ownerId:string,id:number){const v=activeUser(s,visitor.id),o=activeUser(s,ownerId);return !!v&&!!o&&v.id===o.id&&!!ownAvatar(s,o,id)}
 export const defaultSoul={identity:'学习伙伴',values:'准确、尊重、独立思考',style:'清晰、循序渐进',boundaries:'尊重隐私；不伪造事实或代替本人完成考核。'};
 export const validAvatarImage=(v:string|undefined)=>!v||v.length<=700000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return a?.role==='学生端'?a:undefined};
@@ -12,9 +22,13 @@ export function saveAvatarProfile(s:Store,u:User,input:{id?:number;name:string;i
  const actor=owner(s,u);if(!actor)return s;const p=s.personal[actor.id]||emptyPersonal(),old=input.id!==undefined?ownAvatar(s,u,input.id):undefined;
  const name=input.name.trim(),intro=input.intro.trim();if(input.id!==undefined&&!old||!name||name.length>60||intro.length>300||!validAvatarImage(input.image)||!['仅自己','授权访问','公开'].includes(input.visibility))return s;
  const id=old?.id||Math.max(Date.now(),...p.avatars.map(a=>a.id+1));
- const item:Avatar={...defaultSoul,...old,id,name,intro,visibility:input.visibility,image:input.image||undefined,consultation:input.visibility==='公开'&&!!input.consultation,createdAt:old?.createdAt||new Date().toISOString()};
+ const item:Avatar={...defaultSoul,...old,id,name,intro,visibility:input.visibility,image:input.image||undefined,consultation:input.visibility==='公开'&&!!(input.consultation??old?.consultation),createdAt:old?.createdAt||new Date().toISOString()};
  const settings=p.memorySettings||{enabled:false,disabledAvatarIds:[]};
  return {...s,personal:{...s.personal,[actor.id]:{...p,avatars:old?p.avatars.map(a=>a.id===id?item:a):[...p.avatars,item],memorySettings:old?settings:{...settings,disabledAvatarIds:[...new Set([...settings.disabledAvatarIds,id])]},avatarShares:input.visibility==='仅自己'?(p.avatarShares||[]).map(t=>t.avatarId===id&&!t.revokedAt?{...t,revokedAt:new Date().toISOString()}:t):p.avatarShares}}};
+}
+export function setAvatarConsultation(s:Store,u:User,id:number,enabled:boolean):Store{
+ const a=ownAvatar(s,u,id),p=s.personal[u.id];if(!a||!p||enabled&&a.visibility!=='公开'||!!a.consultation===enabled)return s;
+ return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.map(x=>x.id===id?{...x,consultation:enabled}:x)}}};
 }
 export function saveSoul(s:Store,u:User,id:number,input:typeof defaultSoul):Store{
  const p=s.personal[u.id],a=ownAvatar(s,u,id);if(!p||!a||Object.keys(defaultSoul).some(k=>typeof input[k as keyof typeof defaultSoul]!=='string'||!input[k as keyof typeof defaultSoul].trim()||input[k as keyof typeof defaultSoul].length>1000))return s;
@@ -29,9 +43,16 @@ export function saveAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:str
  if(cycle(id,new Set()))return s;
  return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.map(x=>x.id===id?{...x,knowledgeIds:[...new Set(knowledgeIds)],childAgentIds:[...new Set(childAgentIds)]}:x)}}};
 }
+export function saveAllAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:string[],childAgentIds:number[],skillIds:string[],memory:boolean):Store{
+ const skills=skillsFor(s,u),a=ownAvatar(s,u,id);
+ if(!a||skillIds.some(k=>!skills.some(x=>x.id===k&&x.enabled&&!(x.kind==='agent'&&Number(x.config)===id))))return s;
+ let next=saveAvatarCapabilities(s,u,id,knowledgeIds,childAgentIds);if(next===s)return s;
+ for(const k of skills){const attach=skillIds.includes(k.id);if(k.avatarIds.includes(id)!==attach){const changed=bindSkill(next,u,k.id,id,attach);if(changed===next)return s;next=changed}}
+ return setMemorySettings(next,u,memory,id);
+}
 export function avatarShares(s:Store,u:User,id:number){return ownAvatar(s,u,id)?(s.personal[u.id]?.avatarShares||[]).filter(t=>t.avatarId===id):[]}
 export function createAvatarShare(s:Store,u:User,id:number,input:{expiresAt:string;limit:number;permission:AvatarShare['permission']}):Store{
- const a=ownAvatar(s,u,id),p=s.personal[u.id];if(!a||!p||a.visibility==='仅自己'||!Number.isInteger(input.limit)||input.limit<1||input.limit>1000||!Number.isFinite(Date.parse(input.expiresAt))||Date.parse(input.expiresAt)<=Date.now()||!['浏览','浏览与对话'].includes(input.permission))return s;
+ const a=ownAvatar(s,u,id),p=s.personal[u.id];if(!a||!p||!['授权访问','公开'].includes(a.visibility)||!Number.isInteger(input.limit)||input.limit<1||input.limit>1000||!Number.isFinite(Date.parse(input.expiresAt))||Date.parse(input.expiresAt)<=Date.now()||!['浏览','浏览与对话'].includes(input.permission))return s;
  const t:AvatarShare={...input,id:crypto.randomUUID(),avatarId:id,visitors:[],createdAt:new Date().toISOString()};
  return {...s,personal:{...s.personal,[u.id]:{...p,avatarShares:[t,...(p.avatarShares||[])]}}};
 }
@@ -42,8 +63,8 @@ export function revokeAvatarShare(s:Store,u:User,id:number,ticket:string):Store{
 export function shareAccess(s:Store,ownerId:string,id:number,ticket:string,visitorId:string|undefined,permission:'浏览'|'对话'='浏览'){
  const o=activeUser(s,ownerId),p=s.personal[ownerId],a=p?.avatars.find(x=>x.id===id),v=visitorId?activeUser(s,visitorId):undefined;
  const t=p?.avatarShares?.find(x=>x.id===ticket&&x.avatarId===id);
- if(!o||o.role!=='学生端'||!a||a.visibility==='仅自己'||!v||!t||t.revokedAt||Date.parse(t.expiresAt)<=Date.now()||!Number.isFinite(Date.parse(t.expiresAt))||permission==='对话'&&t.permission!=='浏览与对话'||!t.visitors.includes(v.id)&&t.visitors.length>=t.limit)return undefined;
- return {avatar:a,ticket:t,visitor:v};
+ if(!o||o.role!=='学生端'||!a||!['授权访问','公开'].includes(a.visibility)||!v||!t||t.revokedAt||Date.parse(t.expiresAt)<=Date.now()||!Number.isFinite(Date.parse(t.expiresAt))||permission==='对话'&&t.permission!=='浏览与对话'||!t.visitors.includes(v.id)&&t.visitors.length>=t.limit)return undefined;
+ return {avatar:publicAvatarFields(a),ticket:t,visitor:v};
 }
 export function claimAvatarShare(s:Store,ownerId:string,id:number,ticket:string,visitorId:string):Store{
  const access=shareAccess(s,ownerId,id,ticket,visitorId);if(!access||access.ticket.visitors.includes(visitorId))return s;
