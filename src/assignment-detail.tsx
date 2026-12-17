@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,useEffect} from 'react';
 import type {Work,Course} from './identity';
 import type {AssignmentQuestionInput,AssignmentType} from './assignment-items';
 import {validItemAnswer,multiAnswer,formatItemAnswer} from './assignment-items';
@@ -11,6 +11,7 @@ export function AssignmentQuestions({items,onChange,course,bank}:{items:Assignme
 const date=(d?:string)=>d?new Date(d).toLocaleString('zh-CN'):'—';
 export function AssignmentDetail({work:w,teacher,mode,draft,change,onReview}:{work:Work;teacher:boolean;mode:string;draft:Record<string,string>;change:(key:string,value:string)=>void;onReview:(material?:string,itemId?:string)=>void}){
  const [onlyWrong,setOnlyWrong]=useState(false),[onlyMarked,setOnlyMarked]=useState(false),[current,setCurrent]=useState(()=>Math.max(0,Number(draft.__current)||0)),published=w.status==='已发布',visibleGrade=published||teacher&&w.status==='待发布',structured=!!w.items?.length,items:import('./assignment-items').AssignmentItem[]=structured?w.items!:[{id:'legacy',question:w.question,type:'简答题',max:100,answer:w.answer,referenceAnswer:teacher?w.referenceAnswer:undefined,material:w.sourceQuestion?.material}];
+ useEffect(()=>{if(mode==='detail'&&draft.__reviewItem)document.getElementById('assignment-question-'+draft.__reviewItem)?.scrollIntoView({block:'nearest'})},[mode,draft.__reviewItem]);
  const status=teacher?w.status:published?'已出成绩':w.status==='待发布'?'待批阅':w.status;
  const many=items.length>5,indices=items.map((_,i)=>i).filter(i=>(!onlyWrong||typeof items[i].awarded==='number'&&items[i].awarded!<items[i].max)&&(!onlyMarked||draft['mark:'+items[i].id]==='true')),shown=indices.includes(current)?current:indices[0]??0;
  const answerKey=(id:string)=>structured?'answer:'+id:'answer';
