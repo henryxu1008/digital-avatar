@@ -11,16 +11,16 @@ import {useExecutionService,ExecutionFileView,ExecutionReceiptView} from './exec
 import {memoryDistillTasksFor,memoriesFor} from './avatar-memory';
 import './learning-artifact.css';
 import type {LearningArtifact} from './learning-artifacts';
-type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onReview:(c:Course,materials:string[],item:LearningArtifact)=>void;onExperiment:(courseId:number,runId:string)=>void;onNote:(noteId:string)=>void;onAdjustSource:(c:Course,materials:string[])=>void;onQuizReport:(courseId:number)=>void;onChat:(courseId:number,turnId:number)=>void;onNavigate:(page:string)=>void};
+type Props={initialDetail?:string;store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onReview:(c:Course,materials:string[],item:LearningArtifact)=>void;onExperiment:(courseId:number,runId:string)=>void;onNote:(noteId:string)=>void;onAdjustSource:(c:Course,materials:string[])=>void;onQuizReport:(courseId:number)=>void;onChat:(courseId:number,turnId:number)=>void;onNavigate:(page:string)=>void};
 const pageSize=10;
 const types=['沙盒文件','自测报告','学习笔记快照','实验成果',...studioKinds];
 const actionFor=(a:LearningArtifact)=>a.kind==='自测题'?'开始练习':a.kind==='记忆闪卡'?'开始复习':a.kind==='思维导图'?'查看导图':a.kind==='课件PPT'?'查看课件':'查看';
 const sourceFor=(a:LearningArtifact)=>a.studio?'AI学习工作台':a.kind==='实验成果'?'实验实训':a.kind==='学习笔记快照'?'学习笔记':'课程自测';
 const date=(v:string)=>new Date(v).toLocaleString('zh-CN');
-export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExperiment,onNote,onAdjustSource,onQuizReport,onChat,onNavigate}:Props){
+export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExperiment,onNote,onAdjustSource,onQuizReport,onChat,onNavigate,initialDetail}:Props){
  const courses=scopedState(store,user).courses,items=artifactsFor(store,user),tasks=studioTasksFor(store,user);
  useEffect(()=>{setStore(s=>syncMissingArtifactRecords(s,user))},[store,user.id,setStore]);
- const [tab,setTab]=useState<'成果'|'任务'>('成果'),[query,setQuery]=useState(''),[kind,setKind]=useState(''),[source,setSource]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[detail,setDetail]=useState<string|null>(null),[taskDetail,setTaskDetail]=useState<string|null>(null),[summaryDetail,setSummaryDetail]=useState<string|null>(null),[memoryDetail,setMemoryDetail]=useState<string|null>(null),[executionDetail,setExecutionDetail]=useState<string|null>(null),[fileDetail,setFileDetail]=useState<string|null>(null);
+ const [tab,setTab]=useState<'成果'|'任务'>('成果'),[query,setQuery]=useState(''),[kind,setKind]=useState(''),[source,setSource]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[detail,setDetail]=useState<string|null>(initialDetail||null),[taskDetail,setTaskDetail]=useState<string|null>(null),[summaryDetail,setSummaryDetail]=useState<string|null>(null),[memoryDetail,setMemoryDetail]=useState<string|null>(null),[executionDetail,setExecutionDetail]=useState<string|null>(null),[fileDetail,setFileDetail]=useState<string|null>(null);
  const execution=useExecutionService(user.id),receipts=execution.snapshot?.receipts||[],files=receipts.flatMap(t=>t.files),selectedExecution=receipts.find(t=>t.id===executionDetail),selectedFile=files.find(f=>f.id===fileDetail);
  const memoryTasks=memoryDistillTasksFor(store,user),selectedMemory=memoryTasks.find(t=>t.id===memoryDetail);
  const summaries=visibleCourseSummaryTasks(store,user),selectedSummary=summaries.find(t=>t.id===summaryDetail);

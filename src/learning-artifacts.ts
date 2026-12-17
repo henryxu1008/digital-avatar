@@ -2,7 +2,7 @@ import type {StudioKind,StudioOutput} from './studio-tasks.ts';
 import {studioArtifactAuthorized} from './studio-tasks.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
-import {notesFor} from './learning-notes.ts';
+import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 import {visibleQuizAttempts,quizSummary} from './course-quiz.ts';
 import {experimentRunsFor,experimentAssignmentsFor} from './experiments.ts';
 export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|StudioKind;sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{answers:Record<number,string>;mastered:number[];updatedAt?:string;quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[]}};
@@ -10,14 +10,14 @@ export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
 const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+r.result,...(r.feedback?[(r.status==='待验收'?'上次教师反馈：':'教师反馈：')+r.feedback]:[])].join('\n');
 export function artifactsFor(s:Store,u:User):LearningArtifact[]{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
- const rows=(s.personal[actor.id]?.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId)));
+ const rows=(s.personal[actor.id]?.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId))&&(!a.sourceVersions||Object.entries(a.sourceVersions).every(([name,id])=>s.courses.find(c=>c.id===a.courseId)?.materialAssets?.[name]?.id===id)));
  const runs=new Map(experimentRunsFor(s,actor).map(r=>[r.id,r]));const seen=new Set<string>();
  return rows.flatMap(a=>{if(a.kind!=='实验成果')return [a];const r=runs.get(a.sourceId);if(!r||seen.has(r.id)||!r.submittedAt||!r.result)return [];seen.add(r.id);return [{...a,content:experimentContent(r)}]});
 }
 export function artifactSources(s:Store,u:User):ArtifactSource[]{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
  const courses=s.courses.filter(c=>courseIds(s,actor).includes(c.id));
- const notes:ArtifactSource[]=notesFor(s,actor).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.material?[n.material]:[]}));
+ const notes:ArtifactSource[]=notesFor(s,actor).filter(n=>noteSourceAllowed(s,actor,n)).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions}));
  const quizzes:ArtifactSource[]=courses.flatMap(c=>{const rows=visibleQuizAttempts(s,actor,c.id);if(!rows.length)return [];const summary=quizSummary(rows);return [{kind:'自测报告',sourceId:String(c.id),courseId:c.id,courseName:c.name,title:c.name+' · 自测报告',materials:[...new Set(rows.flatMap(a=>a.material?[a.material]:[]))],content:['按各题最近一次作答统计','已答题目：'+summary.answered,'正确题目：'+summary.correct,'当前错题：'+summary.wrong.length,...summary.points.map(p=>p.point+'：'+p.correct+'/'+p.total),...summary.wrong.map(a=>'错题：'+a.question+'\n我的答案：'+a.options[a.selected]+'\n正确答案：'+a.options[a.correct]+'\n解析：'+a.explanation)].join('\n')}]});
  const assignments=experimentAssignmentsFor(s,actor);
  const experiments:ArtifactSource[]=experimentRunsFor(s,actor).flatMap(r=>{const a=assignments.find(x=>x.id===r.assignmentId);if(!a||!r.result||!r.submittedAt)return [];return [{kind:'实验成果',sourceId:r.id,title:a.title,courseId:r.courseId,courseName:courses.find(c=>c.id===r.courseId)?.name,materials:[],content:experimentContent(r)}]});
@@ -27,7 +27,7 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return s;
  const p=s.personal[actor.id],source=artifactSources(s,actor).find(x=>x.kind===kind&&x.sourceId===sourceId);
  if(!p||!source||!source.content.trim()||source.content.length>100000)return s;
- const all=(p.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId)));
+ const all=(p.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId))&&(!a.sourceVersions||Object.entries(a.sourceVersions).every(([name,id])=>s.courses.find(c=>c.id===a.courseId)?.materialAssets?.[name]?.id===id)));
  if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)))return s;
  const existing=kind==='实验成果'||kind==='自测报告'?all.find(a=>a.kind===kind&&a.sourceId===sourceId):undefined;
  const sourceTime=kind==='实验成果'?experimentRunsFor(s,actor).find(r=>r.id===sourceId)?.submittedAt:kind==='自测报告'?visibleQuizAttempts(s,actor,Number(sourceId)).map(a=>a.createdAt).sort().at(-1):undefined;
