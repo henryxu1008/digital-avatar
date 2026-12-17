@@ -1,7 +1,7 @@
 import type {Avatar,Store,User} from './identity.ts';
 import {activeUser,emptyPersonal} from './identity.ts';
 import {knowledgeFor,searchKnowledge,knowledgeSegments,recordKnowledgeHits} from './personal-knowledge.ts';
-import {recallMemory,memorySettings,setMemorySettings} from './avatar-memory.ts';
+import {recallMemory,memorySettings,setAvatarMemoryEnabled,avatarMemoryEnabled,memorySession} from './avatar-memory.ts';
 import {skillsFor,bindSkill,hasAvatarCallCycle} from './student-skills.ts';
 export type AvatarShare={id:string;avatarId:number;expiresAt:string;limit:number;permission:'浏览'|'浏览与对话';visitors:string[];createdAt:string;revokedAt?:string};
 export function avatarShareStatus(t:AvatarShare,now=Date.now()):'已撤销'|'已过期'|'名额已满'|'有效'{const expiry=Date.parse(t.expiresAt);return t.revokedAt?'已撤销':!Number.isFinite(expiry)||expiry<=now?'已过期':t.visitors.length>=t.limit?'名额已满':'有效'}
@@ -48,7 +48,7 @@ export function saveAllAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:
  let next=s;for(const k of skills){if(k.enabled&&k.avatarIds.includes(id)&&!skillIds.includes(k.id)){const changed=bindSkill(next,u,k.id,id,false);if(changed===next)return s;next=changed}}
  const configured=saveAvatarCapabilities(next,u,id,knowledgeIds,childAgentIds);if(configured===next)return s;next=configured;
  for(const k of skills){if(k.enabled&&skillIds.includes(k.id)&&!k.avatarIds.includes(id)){const changed=bindSkill(next,u,k.id,id,true);if(changed===next)return s;next=changed}}
- return setMemorySettings(next,u,memory,id);
+ return avatarMemoryEnabled(next,u,id)===memory?next:setAvatarMemoryEnabled(next,u,id,memory);
 }
 export function avatarShares(s:Store,u:User,id:number){return ownAvatar(s,u,id)?(s.personal[u.id]?.avatarShares||[]).filter(t=>t.avatarId===id):[]}
 export function createAvatarShare(s:Store,u:User,id:number,input:{expiresAt:string;limit:number;permission:AvatarShare['permission']}):Store{
@@ -80,7 +80,7 @@ export function testAvatar(s:Store,u:User,id:number,question:string){
  const a=ownAvatar(s,u,id),q=question.trim();if(!a||!q||q.length>2000)return undefined;
  const soul={identity:a.identity||defaultSoul.identity,values:a.values||defaultSoul.values,style:a.style||defaultSoul.style,boundaries:a.boundaries||defaultSoul.boundaries};
  const bases=mountedKnowledge(s,u,id),hits=bases.flatMap(k=>searchKnowledge(s,u,k.id,q).map(e=>{const segment=knowledgeSegments(e).find(p=>p.text.toLowerCase().includes(q.toLowerCase()));return {name:k.name,title:e.title,label:segment?.label||'资料正文',content:(segment?.text||e.content).slice(0,500)}})).slice(0,3);
- const memories=recallMemory(s,u,id,q).map(m=>({title:m.title,content:m.content.slice(0,500)})).slice(0,3);
+ const memories=recallMemory(s,u,id,q,memorySession(s,u,id)).map(m=>({title:m.title,content:m.content.slice(0,500)})).slice(0,3);
  const skills=skillsFor(s,u).filter(k=>k.enabled&&k.avatarIds.includes(id)).map(k=>k.name);
  return {soul,hits,memories,skills,childAgentIds:a.childAgentIds||[],memoryEnabled:memorySettings(s,u).enabled&&!memorySettings(s,u).disabledAvatarIds.includes(id),answer:'【本地配置测试】'+a.name+' · '+soul.identity+'；沟通风格：'+soul.style+'。'+(hits.length?'命中资料：'+hits.map(h=>h.name+' / '+h.title+' / '+h.label+'：'+h.content).join('；'):'未命中挂载资料。')+(memories.length?' 命中授权记忆：'+memories.map(m=>m.title+'：'+m.content).join('；'):'')+' 正式模型及子智能体执行服务尚未接入。'};
 }

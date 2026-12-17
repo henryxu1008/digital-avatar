@@ -539,7 +539,7 @@ test('saving other capabilities preserves disabled skill bindings and global mem
  s=saveSkill(s,a,input);const k=skillsFor(s,a).find(x=>x.name===input.name);assert.ok(k);
  s=bindSkill(s,a,k.id,101,true);s=saveSkill(s,a,{...input,id:k.id,enabled:false});
  s=setMemorySettings(s,a,true,101);s=setMemorySettings(s,a,false);
- const next=saveAllAvatarCapabilities(s,a,101,[],[],[],true);
+ const next=saveAllAvatarCapabilities(s,a,101,[],[],[],false);
  assert.notEqual(next,s);assert.ok(skillsFor(next,a).find(x=>x.id===k.id).avatarIds.includes(101));assert.equal(testSkillInput(next,a,k.id,'{}').ok,false);
  assert.equal(memorySettings(next,a).enabled,false);assert.ok(!memorySettings(next,a).disabledAvatarIds.includes(101));
  const resumed=setMemorySettings(next,a,true);assert.equal(memorySettings(resumed,a).enabled,true);assert.ok(!memorySettings(resumed,a).disabledAvatarIds.includes(101));
@@ -637,6 +637,66 @@ test('disabled or revised teacher quiz cannot serve as the original version rete
  const row=reviewRows(s,a,a.id,[1]).find(r=>r.quizId===q.id);assert.deepEqual(row.testIds,[q.id]);
  s=saveQuestion(s,t1,1,{...q,enabled:false});assert.equal(reviewRows(s,a,a.id,[1]).find(r=>r.id===row.id).testIds.length,0);
  assert.equal(submitQuiz(s,a,1,q.id,q.version,q.correct,'stale-version'),s);
+});
+
+import {avatarMemoryEnabled,setAvatarMemoryEnabled,ensureMemorySession,finishMemorySession,editMemoryContent,setCourseMemoryEnabled,courseMemoryEnabled,addCourseLearningMemory,recallCourseMemory} from '../src/avatar-memory.ts';
+test('per-avatar memory setting preserves legacy disabled effective permissions and session isolation',()=>{
+ let {s,a,b}=setup();s=saveAvatarProfile(s,a,{name:'第二分身',intro:'学习助手',visibility:'仅自己'});const second=s.personal[a.id].avatars.at(-1).id;
+ s=setMemorySettings(s,a,false);s=setAvatarMemoryEnabled(s,a,101,true);
+ assert.equal(avatarMemoryEnabled(s,a,101),true);assert.equal(avatarMemoryEnabled(s,a,second),false);
+ s=ensureMemorySession(s,a,101,'session-one');s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],agentChats:{'personal-101':[{q:'请记住：喜欢案例学习',a:'样例',sessionId:'session-one',memoryEligible:true},{q:'请记住：旧的未授权内容',a:'样例',sessionId:'session-one',memoryEligible:false},{q:'请记住：密码12345678',a:'样例',sessionId:'session-one',memoryEligible:true}]}}}};
+ s=finishMemorySession(s,a,101,'session-two');const m=memoriesFor(s,a)[0];assert.equal(memoriesFor(s,a).length,1);assert.equal(m.source,'受控会话提取');assert.equal(m.content,'喜欢案例学习');
+ assert.equal(recallMemory(s,a,101,'案例','session-two').length,1);assert.equal(recallMemory(s,a,second,'案例').length,0);assert.equal(memoriesFor(s,b).some(x=>x.id===m.id),false);
+ assert.equal(editMemoryContent(s,b,m.id,'非法','非法'),s);s=editMemoryContent(s,a,m.id,m.title,'喜欢图示学习');assert.equal(recallMemory(s,a,101,'案例').length,0);assert.equal(recallMemory(s,a,101,'图示').length,1);
+ s=setAvatarMemoryEnabled(s,a,101,false);assert.equal(recallMemory(s,a,101,'图示').length,0);s=removeMemory(s,a,m.id);assert.equal(memoriesFor(s,a).length,0);
+});
+test('course memory is explicitly enabled, evidence-scoped and deleted source cannot regenerate',()=>{
+ let {s,a,b}=setup();assert.equal(courseMemoryEnabled(s,a,1),false);assert.equal(addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one'),s);
+ s=setCourseMemoryEnabled(s,a,1,true);s=addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one');const m=memoriesFor(s,a)[0];assert.equal(m.courseId,1);assert.equal(m.source,'学习记录');
+ assert.equal(recallCourseMemory(s,a,1).length,1);assert.equal(recallCourseMemory(s,a,3).length,0);assert.equal(recallCourseMemory(s,b,1).length,0);
+ s=setAvatarMemoryEnabled(s,a,101,true);assert.equal(recallMemory(s,a,101,'模型可靠性').length,0);
+ s=removeMemory(s,a,m.id);assert.equal(addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one'),s);assert.equal(recallCourseMemory(s,a,1).length,0);
+});
+
+import {syncCourseLearningMemories,memoryEnginePreference,saveMemoryEnginePreference,memoryGovernanceRows,governMemory} from '../src/avatar-memory.ts';
+test('learning memory stops recalling mastered points while retaining historical records and deleted evidence stays deleted',()=>{
+ let {s,a}=setup();s=setCourseMemoryEnabled(s,a,1,true);
+ s=syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'},{point:'模型可靠性',ref:'two'}]);assert.equal(memoriesFor(s,a).length,1);assert.equal(recallCourseMemory(s,a,1).length,1);assert.equal(memoriesFor(s,a)[0].sourceRefs.length,2);
+ s=syncCourseLearningMemories(s,a,1,[]);assert.equal(recallCourseMemory(s,a,1).length,0);assert.equal(memoriesFor(s,a).length,1);
+ s=syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'}]);assert.equal(recallCourseMemory(s,a,1).length,1);
+ s=removeMemory(s,a,memoriesFor(s,a)[0].id);s=syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'},{point:'模型可靠性',ref:'two'}]);assert.equal(memoriesFor(s,a).length,0);
+});
+test('authorized memory governance requires a reason, logs access, and rejects restricted admin or student',()=>{
+ let {s,a,b}=setup();const admin=s.users.find(u=>u.id==='A001'),restricted=s.users.find(u=>u.id==='A002');
+ s=saveMemory(s,a,{scope:'用户级',title:'测试记忆',content:'个人偏好',enabled:true});const m=memoriesFor(s,a)[0];
+ assert.equal(memoryGovernanceRows(s,restricted,a.id).length,0);assert.equal(memoryGovernanceRows(s,b,a.id).length,0);
+ assert.equal(governMemory(s,admin,a.id,m.id,'view',''),s);assert.equal(governMemory(s,restricted,a.id,m.id,'delete','测试'),s);
+ let next=governMemory(s,admin,a.id,m.id,'view','教学验收');assert.equal(next.audits.length,s.audits.length+1);
+ next=governMemory(next,admin,a.id,m.id,'edit','纠正事实',{title:m.title,content:'更新偏好'});assert.equal(memoriesFor(next,a)[0].content,'更新偏好');
+ next=governMemory(next,admin,a.id,m.id,'delete','删除测试记录');assert.equal(memoriesFor(next,a).length,0);
+ assert.equal(saveMemoryEnginePreference(next,restricted,{backend:'pgvector',vectorModel:'test'}),next);next=saveMemoryEnginePreference(next,admin,{backend:'独立记忆服务',vectorModel:'test'});assert.equal(memoryEnginePreference(next,admin).backend,'独立记忆服务');assert.equal(memoryEnginePreference(next,b),undefined);
+});
+
+import {captureCurrentSessionMemory,memoryConversationSources} from '../src/avatar-memory.ts';
+test('session-scoped memories recall only within their actual session and resolve original conversation',()=>{
+ let {s,a,b}=setup();s=setAvatarMemoryEnabled(s,a,101,true);s=ensureMemorySession(s,a,101,'scope-session');
+ s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],agentChats:{'personal-101':[{q:'请记住会话级：当前论文方向',a:'样例',sessionId:'scope-session',memoryEligible:true}]}}}};
+ s=captureCurrentSessionMemory(s,a,101);const m=memoriesFor(s,a)[0];
+ assert.equal(m.scope,'会话级');assert.equal(recallMemory(s,a,101,'论文','scope-session').length,1);assert.equal(recallMemory(s,a,101,'论文','other-session').length,0);
+ assert.equal(memoryConversationSources(s,a,m)[0].question,'请记住会话级：当前论文方向');assert.deepEqual(memoryConversationSources(s,b,m),[]);
+ s=finishMemorySession(s,a,101,'next-session');assert.equal(memoriesFor(s,a).length,1);assert.equal(recallMemory(s,a,101,'论文','next-session').length,0);
+});
+
+import {parseMemoryRequest} from '../src/avatar-memory.ts';
+test('explicit memory instructions accept common punctuation and preserve scope without inferring facts',()=>{
+ assert.deepEqual(parseMemoryRequest('请记住：我喜欢案例学习'),{scope:'分身级',content:'我喜欢案例学习'});
+ assert.deepEqual(parseMemoryRequest('帮我记住，我喜欢案例学习'),{scope:'分身级',content:'我喜欢案例学习'});
+ assert.deepEqual(parseMemoryRequest('请你帮我记住 用户级：使用图示学习'),{scope:'用户级',content:'使用图示学习'});
+ assert.deepEqual(parseMemoryRequest('请记住会话级：本次论文方向'),{scope:'会话级',content:'本次论文方向'});
+ assert.equal(parseMemoryRequest('我喜欢案例学习'),undefined);
+ assert.equal(parseMemoryRequest('请记住：我的密码是12345678'),undefined);
+ assert.equal(parseMemoryRequest('请记住：'),undefined);
+ assert.equal(parseMemoryRequest('请记住：'+'长'.repeat(401)),undefined);
 });
 
 test('knowledge rejects repeated uploaded document content even with a new local asset id',()=>{let {s,a}=setup();s=saveKnowledge(s,a,{name:'去重验证',intro:''});const k=knowledgeFor(s,a)[0];const input={title:'same.pdf',sections:[{label:'正文',text:'相同文件内容'}],size:100,fileType:'pdf',asset:{id:'asset-one',kind:'pdf',originalName:'same.pdf',size:100,publishedAt:'2026-01-01'}};s=addKnowledgeDocument(s,a,k.id,input);assert.equal(knowledgeFor(s,a)[0].entries.length,1);assert.equal(addKnowledgeDocument(s,a,k.id,{...input,asset:{...input.asset,id:'asset-two'}}),s);});
