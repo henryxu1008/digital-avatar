@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import type {Store,User,Lead,LeadStatus} from './identity';
+import {loadStore} from './identity';
 import {createLead,publicProfile,recordVisit,followLead,nextStates,leadStats,publicHash,validateConsultation} from './consultation';
 import type {PublicRoute,ConsultationInput} from './consultation';
 import {claimAvatarShare,shareAccess} from './personal-avatar';
@@ -11,14 +12,16 @@ export function AvatarProfileView({profile,onConsult,preview=false,accessText,on
  return <><div className="visitor-profile"><span className="visitor-avatar">{profile.image?<img src={profile.image} alt={profile.name+'头像'}/>:profile.name.slice(0,1)||'AI'}</span><span className="visitor-kicker">AI数字分身</span><h1>{profile.name}</h1><p>{profile.intro||'暂无分身简介'}</p><div className="avatar-profile-actions">{onChat&&<button className="primary" onClick={onChat}>开始对话</button>}{onShare&&<button onClick={onShare}>分享主页</button>}{profile.consultation&&(onConsult?<button className="primary" onClick={onConsult}>服务咨询</button>:preview?<button disabled>服务咨询（预览）</button>:null)}</div></div>{accessText&&<section className="visitor-section"><p className="muted">{accessText}</p></section>}</>
 }
 export function PublicAvatarPage({store,route,setStore,visitorId,embedded=false,onChat,onShare}:{store:Store;route:PublicRoute;setStore:SetStore;visitorId?:string;embedded?:boolean;onChat?:()=>void;onShare?:()=>void}){
+ const [,refreshExpiry]=useState(0);useEffect(()=>{if(!route.ticket)return;const timer=window.setInterval(()=>refreshExpiry(n=>n+1),1000);return()=>window.clearInterval(timer)},[route.ticket]);
  const profile=publicProfile(store,route,visitorId);
  const visitId=useRef(crypto.randomUUID());
  const [open,setOpen]=useState(false),[input,setInput]=useState<ConsultationInput>(makeInput),[error,setError]=useState(''),[receipt,setReceipt]=useState('');
  const submitted=useRef(false);
  useEffect(()=>{if(profile){if(route.ticket&&visitorId)setStore(s=>claimAvatarShare(s,route.ownerId,route.avatarId,route.ticket!,visitorId));else if(!route.ticket&&visitorId!==route.ownerId)setStore(s=>recordVisit(s,route,visitId.current))}},[route.ownerId,route.avatarId,route.ticket,visitorId,!!profile,setStore]);
+ useEffect(()=>{if(!profile?.consultation){setOpen(false);setReceipt('');setError('')}},[profile?.consultation]);
  const begin=()=>{submitted.current=false;setReceipt('');setError('');setInput(makeInput());setOpen(true)};
  function submit(e:React.FormEvent){e.preventDefault();if(submitted.current)return;const message=validateConsultation(input);if(message){setError(message);return}
- const result=createLead(store,route,input);if(result.error){setError(result.error);return}
+ const result=createLead(loadStore(),route,input);if(result.error){setError(result.error);return}
  if(!result.id)return;submitted.current=true;setStore(result.store);setReceipt(result.id);setError('');}
  if(!profile)return <div className="visitor-shell"><div className="visitor-unavailable"><h1>{route.ticket&&!visitorId?'授权链接需要登录':'页面不可访问'}</h1><p>{route.ticket&&!visitorId?'请登录校园账号后重新打开原授权链接。':'此主页未公开、授权已过期、名额已满或已关闭。'}</p><a href="#/login/学生端">返回平台</a></div></div>;
  return <div className={embedded?"embedded-avatar-profile":"visitor-shell"}>{!embedded&&<div className="visitor-brand"><span>数字分身</span><small>湖北经济学院 · AI 教学实训平台</small><a href="#/login/学生端">进入平台</a></div>}<main className={embedded?"embedded-avatar-main":"visitor-main"}><AvatarProfileView profile={profile} onChat={onChat} onShare={onShare} onConsult={profile.consultation?begin:undefined} accessText={route.ticket?(shareAccess(store,route.ownerId,route.avatarId,route.ticket,visitorId,'对话')?'此链接已授权浏览与对话；正式访客AI对话尚未接入。':'此链接仅授权浏览。'):'当前主页仅开放公开信息；正式访客AI对话待接入。'}/></main>
