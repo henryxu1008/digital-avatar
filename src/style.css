@@ -214,3 +214,17 @@ aside{overflow:hidden;min-height:0}.brand,.nav-label,.side-note{flex-shrink:0}.m
 .points-pagination{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}.points-pagination span{margin-right:auto;color:#747e93;font-size:12px}.points-pagination button{font-size:12px;white-space:nowrap}.points-pagination button:disabled{opacity:.45;cursor:not-allowed}
 
 .skill-library th{position:sticky;top:0;background:#f7f7fa}.skill-library td:first-child{min-width:220px}.skill-library td .muted{max-width:440px;overflow-wrap:anywhere}.knowledge-wide-modal pre{white-space:pre-wrap;overflow-wrap:anywhere}.skill-library .knowledge-add-types{margin-bottom:0}.skill-library .knowledge-pagination{padding:16px}
+
+/* Student experiment cards: consistent height and state-driven actions. */
+.student-experiment-workspace .experiment-library-card{min-height:176px}
+.student-experiment-workspace .experiment-library-card .actions{justify-content:flex-end;align-items:center}
+.student-experiment-workspace .experiment-library-card .actions button{min-height:32px;white-space:nowrap}
+.student-experiment-workspace .experiment-library-card .actions button:first-child:not(.primary){margin-right:auto}
+.student-experiment-workspace .experiment-library-card small{overflow-wrap:anywhere}
+.experiment-modal .experiment-detail-block details{border:1px solid #e5e8f1;border-radius:8px;padding:9px 11px;margin:8px 0}
+.experiment-modal .experiment-detail-block details summary{cursor:pointer;color:#39435b;font-size:13px;overflow-wrap:anywhere}
+.experiment-modal .experiment-detail-block details p{margin:8px 0 0}
+.experiment-modal .experiment-detail-block .field{min-width:0;overflow-wrap:anywhere}
+.experiment-modal .experiment-detail-block .field textarea{width:100%;box-sizing:border-box}
+.experiment-modal .experiment-detail-block .field .actions{justify-content:flex-end}
+@media(max-width:640px){.student-experiment-workspace .experiment-library-card{min-height:0}.experiment-modal .modal-actions{flex-wrap:wrap}.student-experiment-workspace .course-filters>*{max-width:100%;min-width:0}}
