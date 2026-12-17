@@ -84,24 +84,24 @@ test('S-25 memory scope, settings, edit/delete and ownership isolation',()=>{
  assert.equal(memoriesFor(s,a).length,2);
 });
 
-import {skillsFor,saveSkill,bindSkill,removeSkill,testSkillInput} from '../src/student-skills.ts';
+import {skillsFor,saveSkill,bindSkill,removeSkill,testSkillInput,migrateDemoSkills,skillConfigError} from '../src/student-skills.ts';
 test('S-26 student skill configuration is owner scoped, builtins read only, input validation never executes',()=>{
  let {s,a,b,t1,admin}=setup();const avatar=s.personal[a.id].avatars[0].id,other=s.personal[b.id].avatars[0].id;
  const input={name:'接口结构实验',description:'样例',kind:'HTTPAPI',fields:[{name:'count',type:'number',required:true}],outputSchema:'{"type":"object"}',config:'POST /demo',avatarIds:[],enabled:true};
  assert.equal(skillsFor(s,t1).length,0);assert.equal(skillsFor(s,admin).length,0);
  assert.equal(saveSkill(s,t1,input),s);assert.equal(saveSkill(s,a,{...input,kind:'builtin'}),s);
- assert.equal(saveSkill(s,a,{...input,config:'GET https://example.com'}),s);
+ assert.equal(saveSkill(s,a,{...input,config:'GET https://example.com'}),s);assert.equal(saveSkill(s,a,{...input,config:'GET //example'}),s);assert.match(skillConfigError(s,a,{...input,name:'学习提纲整理'}),/名称已存在/);assert.match(skillConfigError(s,a,{...input,fields:[input.fields[0],input.fields[0]]}),/不能重复/);
  assert.equal(saveSkill(s,a,{...input,kind:'agent',config:String(other)}),s);
  s=saveSkill(s,a,input);const k=skillsFor(s,a).find(k=>k.name===input.name);
  assert.ok(k);assert.equal(skillsFor(s,b).some(x=>x.id===k.id),false);
  assert.equal(bindSkill(s,a,k.id,other,true),s);assert.equal(bindSkill(s,b,k.id,other,true),s);
  s=bindSkill(s,a,k.id,avatar,true);assert.deepEqual(skillsFor(s,a).find(x=>x.id===k.id).avatarIds,[avatar]);
- assert.equal(testSkillInput(s,a,k.id,'{}').ok,false);assert.equal(testSkillInput(s,a,k.id,'{"count":"3"}').ok,false);
- const receipt=testSkillInput(s,a,k.id,'{"count":3}');assert.equal(receipt.ok,true);assert.equal(receipt.result.executed,false);
+ assert.equal(testSkillInput(s,a,k.id,'{}').ok,false);assert.equal(testSkillInput(s,a,k.id,'{"count":1e999}').ok,false);assert.equal(testSkillInput(s,a,k.id,'{"count":"3"}').ok,false);
+ assert.equal(testSkillInput(s,a,k.id,'{"count":3,"unknown":1}').ok,false);const receipt=testSkillInput(s,a,k.id,'{"count":3}');assert.equal(receipt.ok,true);assert.equal(receipt.result.executed,false);
  assert.equal(testSkillInput(s,b,k.id,'{"count":3}').ok,false);
  s=saveSkill(s,a,{...input,id:k.id,enabled:false});assert.equal(testSkillInput(s,a,k.id,'{"count":3}').ok,false);
  assert.equal(removeSkill(s,b,k.id),s);assert.equal(removeSkill(s,a,'builtin-outline'),s);
- s=removeSkill(s,a,k.id);assert.equal(skillsFor(s,a).some(x=>x.id===k.id),false);
+ assert.equal(removeSkill(s,a,k.id),s);s=bindSkill(s,a,k.id,avatar,false);s=removeSkill(s,a,k.id);assert.equal(skillsFor(s,a).some(x=>x.id===k.id),false);
 });
 
 import {productsFor,ordersFor,saveTrainingProduct,changeTrainingProduct,validCapability} from '../src/training-commerce.ts';
@@ -868,3 +868,23 @@ test('memory demonstration migration generates sourced records once without chan
 
 import {addDemoKnowledgeFixtures} from '../src/demo-knowledge-fixtures.ts';
 test('demo knowledge fixtures are isolated, idempotent, searchable and preserve deletion',()=>{let {s,a,b,t1}=setup();s=saveKnowledge(s,a,{name:'原有个人库',intro:''});const original=knowledgeFor(s,a)[0];assert.equal(addDemoKnowledgeFixtures(s,b),s);assert.equal(addDemoKnowledgeFixtures(s,t1),s);const next=addDemoKnowledgeFixtures(s,a);assert.equal(knowledgeFor(next,a).length,4);assert.equal(knowledgeFor(next,a)[0],original);assert.equal(next.personal[b.id],s.personal[b.id]);const k=knowledgeFor(next,a).find(x=>x.id==='demo-kb-v1-mixed');assert.ok(k.entries.length>10);assert.deepEqual(knowledgeAvatarIds(next,a,k.id),[101]);assert.equal(searchKnowledge(next,a,k.id,'检索增强生成').length,2);assert.equal(searchKnowledge(next,a,k.id,'旧版复习方法').length,0);for(const id of ['expired','unverified'])assert.equal(knowledgeEntryAllowed(next,a,k.id,'demo-kb-v1-'+id),false);assert.equal(addDemoKnowledgeFixtures(next,a),next);const removed=removeKnowledge(next,a,k.id);assert.equal(addDemoKnowledgeFixtures(removed,a),removed);assert.ok(notesFor(removed,a).some(n=>n.id==='demo-kb-v1-note'));});
+
+test('S-26 demo skill fixtures are isolated, one-time, and removable after explicit detach',()=>{
+ let {s,a,b}=setup();const before=s.personal[b.id];s=migrateDemoSkills(s);assert.equal(s.personal[b.id],before);assert.equal(migrateDemoSkills(s),s);
+ const rows=skillsFor(s,a);assert.deepEqual(new Set(rows.map(x=>x.kind)),new Set(['builtin','HTTPAPI','script','agent']));
+ const disabled=rows.find(x=>x.id==='demo-skill-disabled-v1');assert.ok(disabled);assert.equal(testSkillInput(s,a,disabled.id,'{"topic":"test"}').ok,false);assert.equal(removeSkill(s,a,disabled.id),s);
+ s=bindSkill(s,a,disabled.id,101,false);s=removeSkill(s,a,disabled.id);assert.equal(migrateDemoSkills(s),s);assert.ok(!skillsFor(s,a).some(x=>x.id===disabled.id));
+});
+
+test('S-26/S-31 skill product references survive disable, restore and require removal before skill deletion',()=>{
+ let {s,a,b}=setup();const avatar=s.personal[a.id].avatars[0].id;
+ const config={name:'商品关联专项',description:'仅用于验收',kind:'HTTPAPI',config:'GET /demo',fields:[],outputSchema:'{"type":"object"}',avatarIds:[],enabled:true};
+ s=saveSkill(s,a,config);const k=skillsFor(s,a).find(x=>x.name===config.name);assert.ok(k);
+ s=bindSkill(s,a,k.id,avatar,true);
+ s=saveTrainingProduct(s,a,{name:'关联测试商品',description:'验收用',avatarId:avatar,skillId:k.id,price:'1'});
+ const p=productsFor(s,a).find(x=>x.skillId===k.id);assert.ok(p);
+ s=saveSkill(s,a,{...config,id:k.id,enabled:false});assert.equal(validCapability(s,a,p),false);assert.equal(changeTrainingProduct(s,a,p.id,'submit'),s);assert.equal(productsFor(s,b).length,0);
+ s=saveSkill(s,a,{...config,id:k.id,enabled:true});assert.equal(validCapability(s,a,p),true);
+ s=bindSkill(s,a,k.id,avatar,false);assert.equal(removeSkill(s,a,k.id),s);
+ s=changeTrainingProduct(s,a,p.id,'remove');s=removeSkill(s,a,k.id);assert.ok(!skillsFor(s,a).some(x=>x.id===k.id));
+});

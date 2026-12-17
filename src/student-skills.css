@@ -1,0 +1,40 @@
+.skill-workspace,.skill-library{min-width:0;max-width:100%}
+.skill-library>.course-list-toolbar{flex-wrap:wrap;gap:12px;margin-bottom:12px}
+.skill-library .course-filters{min-width:0;max-width:100%;flex-wrap:wrap}
+.skill-library .knowledge-table-scroll{min-width:0;max-width:100%;overflow:auto}
+.skill-library table{min-width:780px;width:100%;table-layout:fixed}
+.skill-library th:first-child{width:32%}
+.skill-library th:nth-child(2){width:15%}
+.skill-library th:nth-child(3){width:15%}
+.skill-library th:nth-child(4){width:11%}
+.skill-library th:nth-child(5){width:17%}
+.skill-library th:nth-child(6){width:10%}
+.skill-library th,.skill-library td{vertical-align:middle;overflow-wrap:anywhere}
+.skill-library th{z-index:1}
+.skill-library td button,.skill-library .course-filters button,.skill-library .knowledge-pagination button,.skill-modal button{white-space:nowrap}
+.skill-library .knowledge-pagination{flex-wrap:wrap;padding:12px 0 0}
+.skill-modal{max-width:calc(100vw - 28px);max-height:87dvh;overflow:auto;min-width:0}
+.skill-modal .modal-head{align-items:flex-start}
+.skill-modal .modal-head h2{min-width:0;overflow-wrap:anywhere}
+.skill-modal .modal-head button{flex-shrink:0}
+.skill-modal .field input,.skill-modal .field select,.skill-modal .field textarea{max-width:100%}
+.skill-modal .actions,.skill-modal .modal-actions{flex-wrap:wrap;gap:8px}
+.skill-modal .skill-param-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(95px,140px) auto auto;justify-content:stretch;gap:8px;margin-bottom:8px}
+.skill-modal .skill-param-row select{max-width:100%}
+.skill-modal .skill-param-row input:not([type=checkbox]){width:100%}
+.skill-modal .source{overflow-wrap:anywhere}
+.skill-modal pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+.skill-modal .skill-reference-list{max-height:180px;overflow:auto}
+.skill-modal .course-list-toolbar>span{min-width:0;overflow-wrap:anywhere}
+.skill-modal .course-list-toolbar>button{flex-shrink:0}
+.skill-modal .knowledge-pagination{flex-wrap:wrap}
+@media(max-width:650px){
+ .skill-library{padding:14px}
+ .skill-library .course-filters{justify-content:flex-start;width:100%}
+ .skill-library .course-filters input{flex:1 1 100%;width:100%}
+ .skill-library .course-filters select,.skill-library .course-filters .primary{flex:1 1 120px}
+ .skill-modal{padding:16px}
+ .skill-modal .skill-param-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .skill-modal .skill-param-row .source{justify-content:flex-start}
+ .skill-modal .course-list-toolbar{align-items:flex-start}
+}
