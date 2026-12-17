@@ -42,7 +42,6 @@ import {KnowledgePanel} from './knowledge-panel';
 import {MemoryPanel} from './memory-panel';
 import {avatarMemoryEnabled,courseMemoryEnabled,setCourseMemoryEnabled,addCourseLearningMemory,ensureMemorySession,memorySession,finishMemorySession,recallCourseMemory} from './avatar-memory';
 import {studyEvidence} from './study-evidence';
-import {quizSummary} from './course-quiz';
 import './memory-panel.css';
 import {StudentSkillsPanel} from './student-skills-panel';
 import {TrainingCommerce} from './training-commerce-panel';
