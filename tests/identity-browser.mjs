@@ -78,7 +78,7 @@ try {
  acceptDialog=false;await noteEditor.getByRole('button',{name:'取消',exact:true}).click();
  assert.equal(await noteEditor.getByLabel('笔记内容').inputValue(),'尚未保存的修改');
  acceptDialog=true;await noteEditor.getByRole('button',{name:'取消',exact:true}).click();
- await page.getByRole('button',{name:'专项验收个人笔记',exact:true}).click();
+ await visible(page.getByRole('dialog',{name:'笔记详情'}));
  await visible(page.getByRole('dialog',{name:'笔记详情'}).getByText('无需课程也可保存',{exact:true}));
  await page.getByRole('button',{name:'关闭笔记详情',exact:true}).click();
  await page.getByRole('button',{name:'＋ 新建笔记',exact:true}).click();
@@ -99,6 +99,14 @@ try {
  await visible(page.getByRole('button',{name:'专项验收课程笔记',exact:true}));
  assert.equal(await page.getByRole('button',{name:'专项验收个人笔记',exact:true}).count(),0);
  await visible(page.getByRole('button',{name:'教材及章节',exact:true}));
+ await page.getByRole('button',{name:'专项验收课程笔记',exact:true}).click();
+ await page.getByRole('dialog',{name:'笔记详情'}).getByRole('button',{name:'编辑笔记',exact:true}).click();
+ noteEditor=page.getByRole('dialog',{name:'编辑学习笔记'});
+ await noteEditor.getByLabel('笔记内容').fill('课程章节筛选更新');
+ await noteEditor.getByRole('button',{name:'保存笔记',exact:true}).click();
+ await visible(page.getByRole('dialog',{name:'笔记详情'}).getByText('课程章节筛选更新',{exact:true}));
+ await page.getByRole('button',{name:'关闭笔记详情',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'专项验收个人笔记',exact:true}).count(),0,'editing must preserve course filter');
  await page.reload();
  await visible(page.getByRole('button',{name:'专项验收个人笔记',exact:true}));
  await visible(page.getByRole('button',{name:'专项验收课程笔记',exact:true}));
@@ -711,6 +719,8 @@ try {
  const scopedNote=page.getByRole('dialog',{name:'笔记详情'});
  await scopedNote.getByRole('button',{name:'添加到分身资料库',exact:true}).click();
  assert.equal(await scopedNote.getByRole('button',{name:'编辑笔记',exact:true}).count(),0);
+ assert.equal(await scopedNote.getByRole('button',{name:'选择分身资料库',exact:true}).count(),0,'single authorization target needs no picker');
+ await visible(scopedNote.getByText(/分身浏览器验收 · /));
  await scopedNote.getByRole('button',{name:'确认添加',exact:true}).click();
  await visible(scopedNote.getByText(/已添加至：分身浏览器验收/));
  assert.equal(await scopedNote.getByRole('button',{name:'添加到分身资料库',exact:true}).count(),0);
