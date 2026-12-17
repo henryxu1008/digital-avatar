@@ -268,7 +268,7 @@ try {
  await page.locator('.wb-studio').getByRole('button',{name:/记忆闪卡/}).click();
  const generate=page.getByRole('dialog',{name:'生成学习资源'});
  await generate.getByRole('button',{name:'生成',exact:true}).click();
- const generated=page.locator('.wb-studio .studio-task-row').filter({hasText:'记忆闪卡'});
+ const generated=page.locator('.wb-studio .studio-task-row').filter({hasNotText:'【演示】'}).filter({hasText:'记忆闪卡'});
  await visible(generated.getByText(/已完成/));
  await generated.getByRole('button',{name:'查看',exact:true}).click();
  const result=page.getByRole('dialog',{name:'学习产物详情'});
@@ -283,6 +283,7 @@ try {
  await visible(result.getByRole('button',{name:'取消掌握',exact:true}));
  await result.getByRole('button',{name:'关闭产物',exact:true}).click();
  await at('学生端','学习产物');
+ await visible(page.locator('.artifact-workspace tbody tr').filter({hasText:'【演示】大语言模型学习 · 记忆闪卡'}));
  const artifactRow=page.locator('.artifact-workspace tbody tr').filter({hasText:'人工智能导论 · 记忆闪卡'});
  await visible(artifactRow);
  assert.equal(await page.getByRole('button',{name:/保存学习成果/}).count(),0);
@@ -317,16 +318,16 @@ try {
  assert.match(await page.getByLabel('学习问题',{exact:true}).inputValue(),/人工智能导论 · 记忆闪卡/);
 
  await at('学生端','AI学习工作台');
- await visible(page.locator('.wb-studio .studio-task-row').filter({hasText:'记忆闪卡'}).getByText(/已完成/));
+ await visible(page.locator('.wb-studio .studio-task-row').filter({hasNotText:'【演示】'}).filter({hasText:'记忆闪卡'}).getByText(/已完成/));
  await page.locator('.wb-studio').getByRole('button',{name:/知识卡片与学习笔记/}).click();
  await page.getByRole('dialog',{name:'生成学习资源'}).getByRole('button',{name:'生成',exact:true}).click();
- const noteTask=page.locator('.wb-studio .studio-task-row').filter({hasText:'知识卡片与学习笔记'});
+ const noteTask=page.locator('.wb-studio .studio-task-row').filter({hasNotText:'【演示】'}).filter({hasText:'知识卡片与学习笔记'});
  await visible(noteTask.getByText(/已完成/));
  await noteTask.getByRole('button',{name:'查看',exact:true}).click();
  const noteArtifact=page.getByRole('dialog',{name:'学习产物详情'});
  await noteArtifact.getByRole('button',{name:'学习笔记',exact:true}).click();
  await noteArtifact.getByRole('button',{name:'保存到学习笔记',exact:true}).click();
- await visible(noteArtifact.getByText('已保存至学习笔记',{exact:true}));
+ await visible(noteArtifact.getByRole('button',{name:'查看笔记',exact:true}));
  assert.equal(await noteArtifact.getByRole('button',{name:'保存到学习笔记',exact:true}).count(),0);
  await noteArtifact.getByRole('button',{name:'关闭产物',exact:true}).click();
  await at('学生端','学习笔记');
@@ -341,7 +342,7 @@ try {
  await at('学生端','AI学习工作台');
  await page.locator('.wb-studio').getByRole('button',{name:/课件PPT/}).click();
  await page.getByRole('dialog',{name:'生成学习资源'}).getByRole('button',{name:'生成',exact:true}).click();
- const pptTask=page.locator('.wb-studio .studio-task-row').filter({hasText:'课件PPT'});
+ const pptTask=page.locator('.wb-studio .studio-task-row').filter({hasNotText:'【演示】'}).filter({hasText:'课件PPT'});
  await visible(pptTask.getByText(/已完成/));
  await pptTask.getByRole('button',{name:'查看',exact:true}).click();
  const pptDialog=page.getByRole('dialog',{name:'学习产物详情'});

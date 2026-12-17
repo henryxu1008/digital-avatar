@@ -1,3 +1,4 @@
+import {migrateDemoArtifacts} from './demo-artifacts.ts';
 import {migrateDemoLearningNotes} from './learning-notes.ts';
 import {migrateDemoAssignments} from './demo-assignments.ts';
 import {demoMaterialAssets,cleanMaterialAssets,fileKind} from './course-file-meta.ts';
@@ -81,7 +82,7 @@ export function migrateDemoCourseMetadata(s:Store):Store{
  });
  return changed?{...s,courses}:s;
 }
-export function loadStore():Store{try{const raw=localStorage.getItem(STORE_KEY);if(raw){const data=JSON.parse(raw) as Store;if(Array.isArray(data.users)&&Array.isArray(data.classes)&&data.personal)return migrateDemoLearningNotes(migrateDemoAssignments(migrateDemoCourseMetadata(data),localStorage))}}catch{}return migrateDemoLearningNotes(migrateDemoAssignments(seedStore()))}
+export function loadStore():Store{try{const raw=localStorage.getItem(STORE_KEY);if(raw){const data=JSON.parse(raw) as Store;if(Array.isArray(data.users)&&Array.isArray(data.classes)&&data.personal)return migrateDemoArtifacts(migrateDemoLearningNotes(migrateDemoAssignments(migrateDemoCourseMetadata(data),localStorage)))}}catch{}return migrateDemoArtifacts(migrateDemoLearningNotes(migrateDemoAssignments(seedStore())))}
 // Public fixture credentials for local interaction tests only. Never use as production authentication.
 export function campusTestUser(s:Store,role:Role,account:string,password:string):User|undefined{
  const id=account.trim().toUpperCase();

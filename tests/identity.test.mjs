@@ -842,3 +842,6 @@ test('demo learning-note fixtures are one-time, scoped, non-destructive and free
  own.s=migrateDemoLearningNotes(own.s);assert.equal(notesFor(own.s,own.a).length,1);
  assert.equal(notesFor(own.s,own.a)[0].title,'我的已有笔记');
 });
+
+import {migrateDemoArtifacts} from '../src/demo-artifacts.ts';
+test('demo artifacts are labeled, authorized, one-time and do not charge points',()=>{let {s,a,b,c}=setup();const points=s.personal[a.id].points,ledger=s.personal[a.id].ledger;s=migrateDemoArtifacts(s);const rows=artifactsFor(s,a),tasks=studioTasksFor(s,a);assert.equal(rows.length,6);assert.ok(rows.every(r=>r.title.startsWith('【演示】')));assert.equal(tasks.length,8);assert.equal(tasks.filter(t=>t.status==='失败').length,2);assert.equal(artifactsFor(s,b).length,0);assert.equal(artifactsFor(s,c).length,0);assert.equal(s.personal[a.id].points,points);assert.deepEqual(s.personal[a.id].ledger,ledger);assert.equal(migrateDemoArtifacts(s),s);});
