@@ -451,3 +451,19 @@ test('structured assignment requires per-question answers and scores, protects u
  s=gradeAssignmentItems(s,t1,w.id,grades,'加强练习');let v=scopedState(s,a).works.find(x=>x.id===w.id);assert.equal(v.items[1].awarded,undefined);assert.equal(v.items[1].referenceAnswer,undefined);assert.equal(assignmentMistakes(scopedState(s,a).works).length,0);
  s=updateScoped(s,t1,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,status:'已发布'}:x)}));v=scopedState(s,a).works.find(x=>x.id===w.id);assert.equal(v.score,88);assert.equal(v.items[0].referenceAnswer,undefined);assert.equal(v.items[1].referenceAnswer,'答案乙');assert.equal(assignmentMistakes(scopedState(s,a).works).length,1);assert.equal(assignmentMistakes(scopedState(s,b).works).length,0);
 });
+
+import {snapshotQuestions,validItemAnswer,formatItemAnswer} from '../src/assignment-items.ts';
+import {readAnswerDraft,writeAnswerDraft,removeAnswerDraft} from '../src/assignment-drafts.ts';
+test('100 question paper, mixed types, per-student draft isolation, mark persistence and submission lock',()=>{
+ let {s,a,b,t1}=setup();const c=s.courses.find(c=>c.id===1);
+ const questions=Array.from({length:100},(_,i)=>({question:'试题 '+(i+1),max:1,type:i===0?'多选题':i===1?'判断题':i===2?'填空题':'简答题',options:i===0?['甲','乙','丙']:undefined}));
+ assert.equal(snapshotQuestions(s,c,questions).length,100);
+ s=publishAssignment(s,t1,1,'百题测验','',{questions});const w=s.works.find(w=>w.studentId===a.id&&w.title==='百题测验'),[first,second,third]=w.items;
+ assert.equal(validItemAnswer(first,'["甲","乙"]'),true);assert.equal(validItemAnswer(first,'["甲","无效"]'),false);assert.equal(validItemAnswer(first,'[]'),false);assert.equal(formatItemAnswer(first,'["甲","乙"]'),'甲、乙');assert.equal(validItemAnswer(second,'正确'),true);assert.equal(validItemAnswer(third,'填空内容'),true);
+ const map=new Map(),storage={getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+ const draft={['answer:'+first.id]:'["甲","乙"]',['mark:'+first.id]:'true',__current:'99',unrelated:'private'};
+ assert.ok(writeAnswerDraft(storage,a.id,w,draft));assert.deepEqual(readAnswerDraft(storage,a.id,w),{['answer:'+first.id]:'["甲","乙"]',['mark:'+first.id]:'true',__current:'99'});assert.deepEqual(readAnswerDraft(storage,b.id,w),{});assert.equal(writeAnswerDraft(storage,b.id,w,draft),false);
+ assert.equal(submitAssignmentItems(s,a,w.id,{[first.id]:'["甲"]'}),s);
+ const all=Object.fromEntries(w.items.map((q,i)=>[q.id,i===0?'["甲","乙"]':i===1?'正确':'作答']));s=submitAssignmentItems(s,a,w.id,all);assert.equal(s.works.find(x=>x.id===w.id).status,'待批阅');assert.equal(submitAssignmentItems(s,a,w.id,all),s);assert.deepEqual(readAnswerDraft(storage,a.id,s.works.find(x=>x.id===w.id)),{});
+ removeAnswerDraft(storage,a.id,w);assert.deepEqual(readAnswerDraft(storage,a.id,w),{});
+});
