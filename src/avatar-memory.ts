@@ -1,7 +1,7 @@
 import type {Store,User} from './identity.ts';
-import {activeUser,courseIds} from './identity.ts';
+import {activeUser,courseIds,isFull,audit,studentsFor} from './identity.ts';
 export type MemoryScope='用户级'|'分身级'|'会话级';
-export type AvatarMemory={id:string;scope:MemoryScope;avatarId?:number;sessionId?:string;title:string;content:string;createdAt:string;updatedAt:string;enabled:boolean;courseId?:number;source?:'手动录入'|'受控会话提取'|'学习记录';sourceRef?:string};
+export type AvatarMemory={id:string;scope:MemoryScope;avatarId?:number;sessionId?:string;title:string;content:string;createdAt:string;updatedAt:string;enabled:boolean;courseId?:number;source?:'手动录入'|'受控会话提取'|'学习记录';sourceRef?:string;learningPoint?:string;sourceRefs?:string[];suppressed?:boolean};
 export type MemorySettings={enabled:boolean;disabledAvatarIds:number[];enabledCourseIds?:number[]};
 function personal(s:Store,u:User){const actor=activeUser(s,u.id);return actor?.role==='学生端'?s.personal[actor.id]:undefined}
 export function memoriesFor(s:Store,u:User):AvatarMemory[]{return personal(s,u)?.memories||[]}
@@ -49,13 +49,13 @@ export function editMemoryContent(s:Store,u:User,id:string,title:string,content:
  if(!p||!old||!title||title.length>120||!content||content.length>4000)return s;
  return {...s,personal:{...s.personal,[u.id]:{...p,memories:p.memories!.map(m=>m.id===id?{...m,title,content,updatedAt:new Date().toISOString()}:m)}}};
 }
-type Candidate={scope:MemoryScope;avatarId?:number;courseId?:number;sessionId?:string;title:string;content:string;source:'受控会话提取'|'学习记录';sourceRef:string};
+type Candidate={scope:MemoryScope;avatarId?:number;courseId?:number;sessionId?:string;title:string;content:string;source:'受控会话提取'|'学习记录';sourceRef:string;learningPoint?:string};
 function putCandidate(s:Store,u:User,input:Candidate):Store{
  const p=personal(s,u);if(!p||p.memoryProcessedRefs?.includes(input.sourceRef))return s;
- if(input.courseId!==undefined?!courseMemoryEnabled(s,u,input.courseId):input.avatarId===undefined||!avatarMemoryEnabled(s,u,input.avatarId))return s;
+ if(input.courseId!==undefined?!courseMemoryEnabled(s,u,input.courseId):input.scope==='用户级'?!p.avatars.some(a=>avatarMemoryEnabled(s,u,a.id)):input.avatarId===undefined||!avatarMemoryEnabled(s,u,input.avatarId))return s;
  const now=new Date().toISOString(),all=memoriesFor(s,u),same=all.find(m=>m.scope===input.scope&&m.avatarId===input.avatarId&&m.courseId===input.courseId&&m.sessionId===input.sessionId&&m.title===input.title&&m.content===input.content);
- const item:AvatarMemory={...input,id:crypto.randomUUID(),createdAt:now,updatedAt:now,enabled:true};
- return {...s,personal:{...s.personal,[u.id]:{...p,memories:same?all:[item,...all],memoryProcessedRefs:[...(p.memoryProcessedRefs||[]),input.sourceRef]}}};
+ const item:AvatarMemory={...input,sourceRefs:[input.sourceRef],id:crypto.randomUUID(),createdAt:now,updatedAt:now,enabled:true};
+ return {...s,personal:{...s.personal,[u.id]:{...p,memories:same?all.map(m=>m.id===same.id?{...m,sourceRefs:[...new Set([...(m.sourceRefs||[m.sourceRef].filter(Boolean) as string[]),input.sourceRef])]}:m):[item,...all],memoryProcessedRefs:[...(p.memoryProcessedRefs||[]),input.sourceRef]}}};
 }
 export function memorySession(s:Store,u:User,id:number){return personal(s,u)?.memorySessions?.[String(id)]}
 export function finishMemorySession(s:Store,u:User,id:number,nextSession:string):Store{
@@ -64,9 +64,9 @@ export function finishMemorySession(s:Store,u:User,id:number,nextSession:string)
  if(current&&avatarMemoryEnabled(s,u,id)){
  const turns=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===current&&t.memoryEligible===true);
  for(const [i,t] of turns.entries()){
- const content=t.q.match(/^(?:请)?(?:帮我)?记住[：:\s]+(.{1,400})$/)?.[1]?.trim();
+ const match=t.q.match(/^(?:请)?(?:帮我)?记住(?:(用户级|分身级|会话级))?[：:\s]+(.{1,400})$/),content=match?.[2]?.trim(),scope=(match?.[1]||'分身级') as MemoryScope;
  // Explicit statements only. No inferred facts or credential-like strings.
- if(content&&!/(密码|口令|身份证|银行卡|验证码|密钥|secret|password|token|\d{7,})/i.test(content))next=putCandidate(next,u,{scope:'分身级',avatarId:id,title:'用户明确要求记住的信息',content,source:'受控会话提取',sourceRef:'chat:'+id+':'+current+':'+i});
+ if(content&&!/(密码|口令|身份证|银行卡|验证码|密钥|secret|password|token|\d{7,})/i.test(content))next=putCandidate(next,u,{scope,avatarId:scope==='用户级'?undefined:id,sessionId:scope==='会话级'?current:undefined,title:'用户明确要求记住的信息',content,source:'受控会话提取',sourceRef:'chat:'+id+':'+current+':'+i});
  }
  }
  const live=personal(next,u)!;return {...next,personal:{...next.personal,[u.id]:{...live,memorySessions:{...live.memorySessions,[String(id)]:nextSession}}}};
@@ -77,6 +77,29 @@ export function ensureMemorySession(s:Store,u:User,id:number,session:string):Sto
 }
 export function addCourseLearningMemory(s:Store,u:User,cid:number,point:string,ref:string):Store{
  if(!point.trim()||point.length>180||!ref)return s;
- return putCandidate(s,u,{scope:'分身级',courseId:cid,title:'待巩固知识点',content:'需复习：'+point,source:'学习记录',sourceRef:'course:'+cid+':'+ref});
+ return putCandidate(s,u,{scope:'分身级',courseId:cid,title:'待巩固知识点',content:'需复习：'+point,learningPoint:point,source:'学习记录',sourceRef:'course:'+cid+':'+ref});
 }
-export function recallCourseMemory(s:Store,u:User,cid:number){return courseMemoryEnabled(s,u,cid)?memoriesFor(s,u).filter(m=>m.enabled&&m.courseId===cid&&m.scope==='分身级').slice(0,3):[]}
+export function recallCourseMemory(s:Store,u:User,cid:number){return courseMemoryEnabled(s,u,cid)?memoriesFor(s,u).filter(m=>m.enabled&&!m.suppressed&&m.courseId===cid&&m.scope==='分身级').slice(0,3):[]}
+
+/** Current review evidence governs whether historical weak-point memories remain eligible. */
+export function syncCourseLearningMemories(s:Store,u:User,cid:number,rows:{point:string;ref:string}[]):Store{
+ if(!courseMemoryEnabled(s,u,cid))return s;let next=s;
+ for(const row of rows)next=addCourseLearningMemory(next,u,cid,row.point,row.ref);
+ const p=personal(next,u)!;const points=new Set(rows.map(r=>r.point));
+ const memories=(p.memories||[]).map(m=>{if(m.courseId!==cid||m.source!=='学习记录')return m;const point=m.learningPoint||m.content.replace(/^需复习：/,'');const suppressed=!points.has(point);return !!m.suppressed===suppressed?m:{...m,learningPoint:point,suppressed}});
+ return memories.some((m,i)=>m!==p.memories?.[i])?{...next,personal:{...next.personal,[u.id]:{...p,memories}}}:next;
+}
+export type MemoryEnginePreference={backend:'pgvector'|'独立记忆服务';vectorModel:string};
+export function memoryEnginePreference(s:Store,u:User):MemoryEnginePreference|undefined{const a=activeUser(s,u.id);return a&&isFull(a)?s.memoryEnginePreference||{backend:'pgvector',vectorModel:''}:undefined}
+export function saveMemoryEnginePreference(s:Store,u:User,input:MemoryEnginePreference):Store{
+ const a=activeUser(s,u.id);if(!a||!isFull(a)||!['pgvector','独立记忆服务'].includes(input.backend)||!input.vectorModel.trim()||input.vectorModel.length>120)return s;
+ return audit({...s,memoryEnginePreference:{...input,vectorModel:input.vectorModel.trim()}},a,'保存记忆引擎配置（未切换运行服务）');
+}
+export function memoryGovernanceRows(s:Store,u:User,studentId:string){const a=activeUser(s,u.id);if(!a||!isFull(a)||!studentsFor(s,a).some(x=>x.id===studentId))return [];return (s.personal[studentId]?.memories||[])}
+export function governMemory(s:Store,u:User,studentId:string,id:string,action:'view'|'delete'|'edit',reason:string,patch?:{title:string;content:string}):Store{
+ const a=activeUser(s,u.id),owner=activeUser(s,studentId),m=memoryGovernanceRows(s,u,studentId).find(x=>x.id===id);
+ if(!a||!owner||!m||!reason.trim()||reason.length>200)return s;
+ let next=s;if(action==='delete')next=removeMemory(s,owner,id);if(action==='edit'){if(!patch)return s;next=editMemoryContent(s,owner,id,patch.title,patch.content)}
+ if(action!=='view'&&next===s)return s;
+ return audit(next,a,'记忆治理 '+action+' / '+studentId+' / '+id+' / '+reason.trim());
+}
