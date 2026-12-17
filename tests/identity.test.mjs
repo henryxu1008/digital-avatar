@@ -349,3 +349,12 @@ test('teacher scene guidance is applied to the selected course and learning mode
  const result=recordCourseChat(next,a,{courseId:1,q:'本节如何学习',mode:'课前预习',sources:[course.materials[0]]});
  assert.ok(visibleCourseChats(result,a,1).at(-1).a.includes('先阅读第一章再列出问题。'));
 });
+
+test('assessment publication freezes question version, separates answer and unreleased grades, records timestamps and rejects duplicate batch',()=>{
+ let {s,a,b,t1}=setup();const q=s.quizQuestions.find(q=>q.courseId===1&&q.enabled);const meta={kind:'测验',assignmentId:'assessment-test',dueAt:new Date(Date.now()+86400000).toISOString(),sourceQuestion:{id:q.id,version:q.version}};
+ const next=publishAssignment(s,t1,1,'知识测验',q.question,meta);assert.notEqual(next,s);assert.equal(publishAssignment(next,t1,1,'知识测验',q.question,meta),next);
+ const w=next.works.find(w=>w.assignmentId===meta.assignmentId&&w.studentId===a.id);assert.equal(w.kind,'测验');assert.equal(w.sourceQuestion.version,q.version);assert.ok(w.referenceAnswer&&w.publishedAt&&w.dueAt);assert.equal(scopedState(next,a).works.find(x=>x.id===w.id).referenceAnswer,undefined);assert.equal(scopedState(next,b).works.some(x=>x.assignmentId===meta.assignmentId),false);
+ s=updateScoped(next,a,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,answer:'我的作答',status:'待批阅'}:x)}));assert.ok(s.works.find(x=>x.id===w.id).submittedAt);
+ s=updateScoped(s,t1,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,score:91,comment:'教师复核',status:'待发布'}:x)}));assert.equal(scopedState(s,a).works.find(x=>x.id===w.id).score,0);assert.equal(scopedState(s,a).works.find(x=>x.id===w.id).comment,'');
+ s=updateScoped(s,t1,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,status:'已发布'}:x)}));assert.equal(scopedState(s,a).works.find(x=>x.id===w.id).score,91);assert.ok(s.works.find(x=>x.id===w.id).resultPublishedAt);
+});
