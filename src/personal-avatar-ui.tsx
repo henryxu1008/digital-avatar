@@ -36,7 +36,7 @@ export function PersonalAvatarConfig({store,user,setStore,notify,avatar,onBack,o
  const soulSaved={identity:a.identity||defaultSoul.identity,values:a.values||defaultSoul.values,style:a.style||defaultSoul.style,boundaries:a.boundaries||defaultSoul.boundaries};
  const memories=memorySettings(store,user),skills=skillsFor(store,user),knowledge=knowledgeFor(store,user);
  const savedBases=mountedKnowledge(store,user,id).map(k=>k.id),savedChildren=a.childAgentIds||[],savedSkills=skills.filter(k=>k.enabled&&k.avatarIds.includes(id)).map(k=>k.id),savedMemory=!memories.disabledAvatarIds.includes(id);
- const [basic,setBasic]=useState(basicSaved),[soul,setSoul]=useState(soulSaved),[bases,setBases]=useState(savedBases),[children,setChildren]=useState(savedChildren),[selectedSkills,setSelectedSkills]=useState(savedSkills),[memory,setMemory]=useState(savedMemory),[picker,setPicker]=useState<'知识库'|'技能库'|'分身'|null>(null);
+ const [basic,setBasic]=useState<{name:string;intro:string;visibility:string;image?:string;consultation?:boolean}>(basicSaved),[soul,setSoul]=useState(soulSaved),[bases,setBases]=useState(savedBases),[children,setChildren]=useState(savedChildren),[selectedSkills,setSelectedSkills]=useState(savedSkills),[memory,setMemory]=useState(savedMemory),[picker,setPicker]=useState<'知识库'|'技能库'|'分身'|null>(null);
  const basicDirty=basic.name!==basicSaved.name||basic.intro!==basicSaved.intro||basic.visibility!==basicSaved.visibility||basic.image!==basicSaved.image;
  const soulDirty=JSON.stringify(soul)!==JSON.stringify(soulSaved);
  const capabilityDirty=!equalIds(bases,savedBases)||!equalIds(children.map(String),savedChildren.map(String))||!equalIds(selectedSkills,savedSkills)||memory!==savedMemory;
