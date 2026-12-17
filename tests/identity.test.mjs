@@ -326,7 +326,7 @@ test('authorized course assistant uses stable identity and follows teacher confi
 });
 
 import {createStudioTasks,studioTasksFor,studioRetryAllowed,startStudioTask,completeStudioTask,failStudioTask,deriveStudioOutput,updateStudioProgress} from '../src/studio-tasks.ts';
-import {artifactsFor,removeArtifact} from '../src/learning-artifacts.ts';
+import {artifactsFor,removeArtifact,syncMissingArtifactRecords,saveArtifact} from '../src/learning-artifacts.ts';
 test('Studio batch stores one artifact per successful task, supports retry without duplicate completion, checks source version',()=>{
  const {s,a,b,t1,admin}=setup(),course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
  const input={courseId:1,kinds:['记忆闪卡','音频播客'],materials:[material],mode:'课前预习',goal:'理解课程概念',difficulty:'基础',batchId:'studio-test-batch'};
@@ -646,4 +646,13 @@ test('Studio retry action only appears for recoverable failed tasks',()=>{
  assert.equal(studioRetryAllowed({...base,error:'选定资料没有可提取文本，可能是扫描件或图片型文档。'}),false);
  assert.equal(studioRetryAllowed({...base,kind:'音频播客',error:'语音服务未接入'}),false);
  assert.equal(studioRetryAllowed({...base,status:'已完成'}),false);
+});
+
+
+test('historical submitted experiments register once, reflect feedback and remain isolated',()=>{
+ let {s,a,b,t1}=setup();s=assignExperiment(s,t1,1,'E06','2026-12-31');const run=experimentRunsFor(s,a)[0];
+ assert.equal(syncMissingArtifactRecords(s,a),s);s=studentExperimentAction(s,a,run.id,'start');s=studentExperimentAction(s,a,run.id,'submit','历史实验成果');
+ s=syncMissingArtifactRecords(s,a);const item=artifactsFor(s,a).find(x=>x.kind==='实验成果');assert.ok(item);assert.equal(item.sourceId,run.id);assert.equal(item.createdAt,experimentRunsFor(s,a)[0].submittedAt);assert.equal(syncMissingArtifactRecords(s,a),s);assert.equal(artifactsFor(s,b).length,0);
+ s=reviewExperiment(s,t1,run.id,false,'补充记录');assert.match(artifactsFor(s,a).find(x=>x.id===item.id).content,/补充记录/);
+ s=studentExperimentAction(s,a,run.id,'submit','补充后成果');s=saveArtifact(s,a,'实验成果',run.id);const rows=artifactsFor(s,a).filter(x=>x.kind==='实验成果');assert.equal(rows.length,1);assert.equal(rows[0].id,item.id);assert.match(rows[0].content,/上次教师反馈/);
 });
