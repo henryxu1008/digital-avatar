@@ -3,12 +3,13 @@ export type PageSpec={title:string;clause:string;scope:string;ready?:boolean};
 export type MenuItem={title:string;icon:string;pages:PageSpec[]};
 const p=(title:string,clause:string,scope:string,ready=false):PageSpec=>({title,clause,scope,ready});
 const g=(title:string,icon:string,...pages:PageSpec[]):MenuItem=>({title,icon,pages});
+export const resourcePages=[p('教师资源','3.10.1 / 3.10.4','公开授权教师分身、搜索与对话',true),p('学生资源','3.10.1 / 3.10.4','公开授权学生分身、搜索与对话',true),p('智能体','3.10.1 / 3.10.4','官方、课程助教及第三方智能体',true)];
 export const navigation:Record<Role,MenuItem[]>={
 '学生端':[
 g('学习首页','⌂',p('学习首页','3.1.3 / 3.5.5','课程、学习建议、通知、待办与积分',true)),
 g('我的课程','▤',p('我的课程','3.1.1','课程、书籍章节与助教入口',true),p('作业与测验','3.3.3 / 3.5.3','在线作答、提交、成绩及反馈',true),p('我的学情','3.1.3','学习推荐及作业成绩反馈；错题、知识点掌握率与干预待实现',true)),
 g('AI学习工作台','✧',p('AI学习工作台','3.1 / 3.2 / 3.3 / 3.4','来源、对话、Studio 三栏学习',true)),
-g('智能体广场','◈',p('智能体广场','3.10.1 / 3.10.4','智能体分类、搜索、详情、对话；评价待开放',true)),
+g('资源广场','◈',...resourcePages),
 g('我的分身','◉',p('我的分身','3.6.1–3.6.4','个人分身、人格、主页、分享、协作及音色；当前基本配置',true),p('群聊','3.6.5','多用户、多分身讨论与角色协作')),
 g('我的资源','▧',p('知识库','3.7.1–3.7.5','知识库、文件、解析索引、引用与授权'),p('技能库','3.9.1–3.9.4','四类技能、MCP、技能测试与沙盒'),p('记忆管理','3.8.1 / 3.8.3','用户级、分身级、会话级记忆及开关'),p('学习笔记','3.2.4 / 3.7.5','个人笔记与主动授权入库',true),p('学习产物','3.3 / 3.9.4','生成任务、资源、预览、下载和复用')),
 g('实验实训','▣',p('实验项目','3.11.1 / 2.10','20项实验、指导书、数据与验收标准'),p('我的实验','3.11.2 / 3.11.3','实验安排、执行、提交及反馈'),p('沙盒工作区','3.9.2–3.9.4','四类执行后端、任务回执与产物')),
@@ -42,9 +43,9 @@ g('平台设置','☷',p('品牌与语言','3.10.1 / 3.10.7','平台名称、Log
 ]};
 export const roles=Object.keys(navigation) as Role[];
 export const studentSupport=p('服务支持','S08 / 2.13','在线咨询、预约报修、质保、网点查询');
-export const canonicalPage=(role:Role,title:string)=>role==='学生端'?({'我的笔记':'学习笔记','我的账户':'实验积分'} as Record<string,string>)[title]||title:title;
-export const teacherShared=p('智能体广场','3.10.1 / 3.10.4','教师授权通用智能体入口',true);
-export function pagesFor(role:Role){return [...navigation[role].flatMap(g=>g.pages),...(role==='学生端'?[studentSupport]:role==='教师端'?[studentSupport,teacherShared]:[])]}
+export const canonicalPage=(role:Role,title:string)=>role!=='管理端'&&['智能体广场','资源广场'].includes(title)?'智能体':role==='学生端'?({'我的笔记':'学习笔记','我的账户':'实验积分'} as Record<string,string>)[title]||title:title;
+export const teacherShared=resourcePages[2];
+export function pagesFor(role:Role){return [...navigation[role].flatMap(g=>g.pages),...(role==='学生端'?[studentSupport]:role==='教师端'?[studentSupport,...resourcePages]:[])]}
 export function firstPage(role:Role){return navigation[role][0].pages[0].title}
 export function getPage(role:Role,title:string){return pagesFor(role).find(p=>p.title===canonicalPage(role,title))}
 export function getGroup(role:Role,title:string){return navigation[role].find(g=>g.pages.some(p=>p.title===canonicalPage(role,title)))}
