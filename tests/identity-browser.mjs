@@ -201,6 +201,11 @@ try {
  const result=page.getByRole('dialog',{name:'学习产物详情'});
  await result.locator('.flash').click();
  await visible(result.locator('.studio-citation'));
+ await result.locator('.studio-citation button').click();
+ const artifactCitation=page.getByRole('dialog',{name:'课程资料预览'});
+ await visible(artifactCitation);
+ await artifactCitation.getByRole('button',{name:'关闭预览',exact:true}).click();
+ await visible(result.getByRole('button',{name:'标记掌握',exact:true}));
  await result.getByRole('button',{name:'标记掌握',exact:true}).click();
  await visible(result.getByRole('button',{name:'取消掌握',exact:true}));
  await result.getByRole('button',{name:'关闭产物',exact:true}).click();
@@ -216,6 +221,7 @@ try {
  await visible(generationDetail.getByText('记忆闪卡',{exact:true}));
  await generationDetail.getByRole('button',{name:'查看成果',exact:true}).click();
  await visible(savedArtifact.getByRole('button',{name:'取消掌握',exact:true}));
+ assert.equal(await savedArtifact.getByRole('button',{name:'查看生成任务',exact:true}).count(),0);
  await savedArtifact.getByRole('button',{name:'返回任务详情',exact:true}).click();
  await generationDetail.getByRole('button',{name:'关闭任务详情',exact:true}).click();
  await page.getByRole('button',{name:/我的成果/}).click();
