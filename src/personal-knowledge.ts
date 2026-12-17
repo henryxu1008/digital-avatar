@@ -20,11 +20,14 @@ export function removeKnowledge(s:Store,u:User,id:string):Store{
  const all=knowledgeFor(s,u),p=own(s,u),k=all.find(k=>k.id===id);if(!p||!k)return s;
  const next=write(s,u,all.filter(k=>k.id!==id));return audit({...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],avatars:p.avatars.map(a=>a.knowledgeIds?{...a,knowledgeIds:a.knowledgeIds.filter(x=>x!==id)}:a)}}},u,'删除知识库 '+k.name);
 }
-function sourceAllowed(s:Store,u:User,e:{courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>}){
- if(e.courseId===undefined&&!e.courseName)return true;
- const ids=courseIds(s,u),c=s.courses.find(c=>ids.includes(c.id)&&(e.courseId!==undefined?c.id===e.courseId:c.name===e.courseName));if(!c)return false;
- return e.sourceMaterials.every(m=>c.materials.includes(m)&&(!e.sourceVersions?.[m]||c.materialAssets?.[m]?.id===e.sourceVersions[m]));
+export function knowledgeSourceIssue(s:Store,u:User,e:{courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>}):''|'授权失效'|'来源版本待核实'{
+ if(!activeUser(s,u.id))return '授权失效';
+ if(e.courseId===undefined&&!e.courseName)return e.sourceMaterials.length?'来源版本待核实':'';
+ const ids=courseIds(s,u),c=s.courses.find(c=>ids.includes(c.id)&&(e.courseId!==undefined?c.id===e.courseId:c.name===e.courseName));if(!c)return '授权失效';
+ if(e.sourceMaterials.some(m=>!c.materials.includes(m)||!!e.sourceVersions?.[m]&&c.materialAssets?.[m]?.id!==e.sourceVersions[m]))return '授权失效';
+ return e.sourceMaterials.some(m=>!!c.materialAssets?.[m]&&!e.sourceVersions?.[m])?'来源版本待核实':'';
 }
+function sourceAllowed(s:Store,u:User,e:Parameters<typeof knowledgeSourceIssue>[2]){return !knowledgeSourceIssue(s,u,e)}
 export function knowledgeEntryAllowed(s:Store,u:User,id:string,eid:string){const e=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);return !!e&&sourceAllowed(s,u,e)}
 export function knowledgeSources(s:Store,u:User){
  return [...notesFor(s,u).map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.material?[n.material]:[],sourceVersions:n.sourceVersions,sourceVersion:n.updatedAt})),...artifactsFor(s,u).map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));

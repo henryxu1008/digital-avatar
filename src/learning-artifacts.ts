@@ -13,7 +13,7 @@ export function artifactsFor(s:Store,u:User):LearningArtifact[]{
 export function artifactSources(s:Store,u:User):ArtifactSource[]{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
  const courses=s.courses.filter(c=>courseIds(s,actor).includes(c.id));
- const notes:ArtifactSource[]=notesFor(s,actor).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.material?[n.material]:[]}));
+ const notes:ArtifactSource[]=notesFor(s,actor).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.material?[n.material]:[],sourceVersions:n.sourceVersions}));
  const quizzes:ArtifactSource[]=courses.flatMap(c=>{const rows=visibleQuizAttempts(s,actor,c.id);if(!rows.length)return [];const summary=quizSummary(rows);return [{kind:'自测报告',sourceId:String(c.id),courseId:c.id,courseName:c.name,title:c.name+' · 自测报告',materials:[...new Set(rows.flatMap(a=>a.material?[a.material]:[]))],content:['按各题最近一次作答统计','已答题目：'+summary.answered,'正确题目：'+summary.correct,'当前错题：'+summary.wrong.length,...summary.points.map(p=>p.point+'：'+p.correct+'/'+p.total),...summary.wrong.map(a=>'错题：'+a.question+'\n我的答案：'+a.options[a.selected]+'\n正确答案：'+a.options[a.correct]+'\n解析：'+a.explanation)].join('\n')}]});
  const assignments=experimentAssignmentsFor(s,actor);
  const experiments:ArtifactSource[]=experimentRunsFor(s,actor).flatMap(r=>{const a=assignments.find(x=>x.id===r.assignmentId);if(!a||!r.result||!r.submittedAt)return [];return [{kind:'实验成果',sourceId:r.id,title:a.title,courseId:r.courseId,courseName:courses.find(c=>c.id===r.courseId)?.name,materials:[],content:['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+r.result,...(r.feedback?['教师反馈：'+r.feedback]:[])].join('\n')}]});
@@ -24,7 +24,7 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
  const p=s.personal[actor.id],source=artifactSources(s,actor).find(x=>x.kind===kind&&x.sourceId===sourceId);
  if(!p||!source||!source.content.trim()||source.content.length>100000)return s;
  const all=artifactsFor(s,actor);
- if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)))return s;
+ if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)&&JSON.stringify(a.sourceVersions||{})===JSON.stringify(source.sourceVersions||{})))return s;
  const item:LearningArtifact={...source,id:crypto.randomUUID(),createdAt:new Date().toISOString()};
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])]}}};
 }
