@@ -1,0 +1,80 @@
+import type {Store,User} from './identity.ts';
+import {activeUser,classesFor,courseIds} from './identity.ts';
+import {directoryFor} from './agent-directory.ts';
+import type {DiscoverAgent} from './agent-directory.ts';
+export type RoomAgent={id:string;addedBy:string;directoryId:string};
+export type RoomMessage={id:string;senderId:string;q:string;time:string;mentions:string[]};
+export type DiscussionRoom={id:string;name:string;ownerId:string;createdAt:string;studentIds:string[];agents:RoomAgent[];roles:Record<string,string>;messages:RoomMessage[];courseId?:number;classGroupId?:string;origin:'personal'|'class'};
+const student=(s:Store,id:string)=>{const u=activeUser(s,id);return u?.role==='学生端'?u:undefined};
+export function eligibleRoomStudents(s:Store,u:User,courseId?:number){
+ const actor=student(s,u.id);if(!actor)return [];
+ const cls=classesFor(s,actor).filter(b=>courseId===undefined||s.courses.some(c=>c.id===courseId&&c.classId===b.id));
+ return s.users.filter(x=>x.id!==u.id&&x.role==='学生端'&&x.status==='启用'&&cls.some(c=>c.studentIds.includes(x.id)));
+}
+function rawRooms(s:Store):DiscussionRoom[]{
+ const explicit=s.discussionRooms||[],ids=new Set(explicit.map(r=>r.id));
+ const legacy=Object.entries(s.personal).flatMap(([ownerId,p])=>(p.agentGroups||[]).filter(g=>!ids.has(g.id)).map(g=>({id:g.id,name:'',ownerId,createdAt:g.createdAt,studentIds:[ownerId],agents:g.memberIds.map(directoryId=>({id:ownerId+':'+directoryId,addedBy:ownerId,directoryId})),roles:{},messages:g.messages.map((m,i)=>({id:g.id+':legacy:'+i,senderId:ownerId,q:m.q,time:m.time,mentions:[]})),origin:'personal' as const})));
+ const teacher=(s.studentGroups||[]).filter(g=>!ids.has('class:'+g.id)).map(g=>({id:'class:'+g.id,name:g.name,ownerId:g.createdBy,createdAt:g.updatedAt,studentIds:g.studentIds,agents:[],roles:{},messages:[],classGroupId:g.id,origin:'class' as const}));
+ return [...explicit,...legacy,...teacher];
+}
+function authorizedStudents(s:Store,r:DiscussionRoom){
+ if(r.origin==='class'){const g=s.studentGroups?.find(g=>g.id===r.classGroupId),c=s.classes.find(c=>c.id===g?.classId);return g&&c?g.studentIds.filter(id=>c.studentIds.includes(id)&&student(s,id)):[]}
+ const owner=student(s,r.ownerId);if(!owner||r.courseId!==undefined&&!courseIds(s,owner).includes(r.courseId))return [];
+ const eligible=eligibleRoomStudents(s,owner,r.courseId);return r.studentIds.filter(id=>id===owner.id||eligible.some(x=>x.id===id));
+}
+function resolveAgent(s:Store,r:DiscussionRoom,ref:RoomAgent,platform:DiscoverAgent[],participants:string[]){
+ if(!participants.includes(ref.addedBy))return undefined;const actor=student(s,ref.addedBy);if(!actor)return undefined;
+ const a=directoryFor(s,actor,platform).find(a=>a.id===ref.directoryId);if(!a)return undefined;
+ if(a.courseId!==undefined&&(r.courseId!==undefined&&a.courseId!==r.courseId||participants.some(id=>{const u=student(s,id);return !u||!courseIds(s,u).includes(a.courseId!)})))return undefined;
+ if(r.origin==='class'&&a.courseId!==undefined){const g=s.studentGroups?.find(g=>g.id===r.classGroupId);if(!s.courses.some(c=>c.id===a.courseId&&c.classId===g?.classId))return undefined}
+ return {id:ref.id,name:a.name,image:a.image,glyph:a.glyph,tone:a.tone,kind:a.kind,ownerId:a.ownerId,avatarId:a.avatarId,courseId:a.courseId,addedBy:ref.addedBy,directoryId:ref.directoryId};
+}
+export function roomsFor(s:Store,u:User,platform:DiscoverAgent[]){
+ const actor=student(s,u.id);if(!actor)return [];
+ return rawRooms(s).flatMap(r=>{
+ const members=authorizedStudents(s,r);if(!members.includes(actor.id))return [];
+ const agents=r.agents.flatMap(ref=>{const a=resolveAgent(s,r,ref,platform,members);return a?[a]:[]});
+ const invalid=r.origin==='personal'&&members.length===1&&agents.length<r.agents.length;
+ const classGroup=r.origin==='class'?s.studentGroups?.find(g=>g.id===r.classGroupId):undefined;
+ const name=invalid?'授权已失效的群聊':classGroup?.name||r.name||agents.map(a=>a.name).join('、')||'学习讨论';
+ const people=members.map(id=>({id,name:s.users.find(u=>u.id===id)!.name,role:r.roles['user:'+id]||(id===r.ownerId?'群主':'讨论成员')}));
+ return [{...r,name,studentIds:members,people,agentViews:agents,valid:!invalid,messages:invalid?[]:r.messages,canManage:r.origin==='personal'&&r.ownerId===actor.id,canAddAgents:!invalid}];
+ }).sort((a,b)=>(b.messages.at(-1)?.time||b.createdAt).localeCompare(a.messages.at(-1)?.time||a.createdAt));
+}
+export type RoomView=ReturnType<typeof roomsFor>[number];
+function write(s:Store,r:DiscussionRoom):Store{return {...s,discussionRooms:[r,...(s.discussionRooms||[]).filter(x=>x.id!==r.id)]}}
+export function createRoom(s:Store,u:User,platform:DiscoverAgent[],input:{name:string;courseId?:number;studentIds:string[];agentIds:string[];id?:string}):{store:Store;id?:string}{
+ const actor=student(s,u.id),name=input.name.trim();if(!actor||name.length>80||input.courseId!==undefined&&!courseIds(s,actor).includes(input.courseId))return {store:s};
+ const others=[...new Set(input.studentIds)].filter(id=>id!==actor.id),eligible=eligibleRoomStudents(s,actor,input.courseId);
+ const refs=[...new Set(input.agentIds)].map(directoryId=>({id:actor.id+':'+directoryId,addedBy:actor.id,directoryId}));
+ const members=[actor.id,...others];if(others.some(id=>!eligible.some(x=>x.id===id))||!others.length&&refs.length<2||members.length>100||refs.length>30)return {store:s};
+ const id=input.id||crypto.randomUUID(),r:DiscussionRoom={id,name,ownerId:actor.id,courseId:input.courseId,studentIds:members,agents:refs,roles:{},createdAt:new Date().toISOString(),messages:[],origin:'personal'};
+ if(rawRooms(s).some(x=>x.id===id)||refs.some(a=>!resolveAgent(s,r,a,platform,members)))return {store:s};
+ return {store:write(s,r),id};
+}
+export function sendRoomMessage(s:Store,u:User,platform:DiscoverAgent[],id:string,q:string,mentions:string[]=[]):Store{
+ const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.valid),r=rawRooms(s).find(r=>r.id===id);q=q.trim();
+ if(!v||!r||!q||q.length>2000||mentions.some(id=>!v.agentViews.some(a=>a.id===id)))return s;
+ return write(s,{...r,messages:[...r.messages,{id:crypto.randomUUID(),senderId:u.id,q,time:new Date().toISOString(),mentions:[...new Set(mentions)]}]});
+}
+export function editRoom(s:Store,u:User,platform:DiscoverAgent[],id:string,input:{name:string;studentIds:string[];roles:Record<string,string>}):Store{
+ const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.canManage),r=rawRooms(s).find(r=>r.id===id),name=input.name.trim();if(!v||!r||!name||name.length>80)return s;
+ const eligible=eligibleRoomStudents(s,u,r.courseId),ids=[...new Set([u.id,...input.studentIds])];if(ids.some(x=>x!==u.id&&!eligible.some(a=>a.id===x)))return s;
+ const agents=r.agents.filter(ref=>ids.includes(ref.addedBy)&&resolveAgent(s,r,ref,platform,ids));
+ if(ids.length===1&&agents.length<2)return s;
+ const roles=Object.fromEntries(Object.entries(input.roles).filter(([k,val])=>typeof val==='string'&&val.trim()&&val.length<=60&&(ids.some(id=>k==='user:'+id)||agents.some(a=>a.id===k))));
+ return write(s,{...r,name,studentIds:ids,agents,roles});
+}
+export function setRoomAgents(s:Store,u:User,platform:DiscoverAgent[],id:string,agentIds:string[]):Store{
+ const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.valid),r=rawRooms(s).find(r=>r.id===id);if(!v||!r)return s;
+ const refs=[...new Set(agentIds)].map(directoryId=>({id:u.id+':'+directoryId,addedBy:u.id,directoryId}));
+ const others=r.agents.filter(a=>a.addedBy!==u.id),next=[...others,...refs];if(next.length>30||v.studentIds.length===1&&next.length<2||refs.some(a=>!resolveAgent(s,r,a,platform,v.studentIds)))return s;
+ return write(s,{...r,agents:next});
+}
+export function setRoomRole(s:Store,u:User,platform:DiscoverAgent[],id:string,key:string,value:string):Store{
+ const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.valid),r=rawRooms(s).find(r=>r.id===id);if(!v||!r||!value.trim()||value.length>60||!(v.canManage&&(v.people.some(p=>'user:'+p.id===key)||v.agentViews.some(a=>a.id===key))||key==='user:'+u.id||v.agentViews.some(a=>a.id===key&&a.addedBy===u.id)))return s;
+ return write(s,{...r,roles:{...r.roles,[key]:value.trim()}});
+}
+export function homeRoomFor(rooms:RoomView[],u:User,ids:string[]){
+ const key=[...new Set(ids)].sort().join('|');return rooms.find(r=>r.valid&&r.origin==='personal'&&r.studentIds.length===1&&r.ownerId===u.id&&r.agentViews.map(a=>a.directoryId).sort().join('|')===key);
+}
