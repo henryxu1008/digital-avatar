@@ -558,3 +558,26 @@ test('mixed child and agent skill calls reject cycles, deleted targets retain di
  assert.equal(bindSkill(next,a,k.id,101,true),next);assert.equal(testSkillInput(next,a,k.id,'{}').ok,false);
  assert.notEqual(saveAllAvatarCapabilities(next,a,101,[],[],[],false),next);
 });
+
+import {migrateDemoAssignments} from '../src/demo-assignments.ts';
+test('only untouched demo assignments become six-question fixtures; preserve historical records and drafts',()=>{
+ const {s,a,b,t1}=setup(),next=migrateDemoAssignments(s);
+ assert.equal(next.works.length,s.works.length);
+ assert.ok(next.works.every(w=>w.items.length===6&&w.items.reduce((sum,q)=>sum+q.max,0)===100));
+ const pending=next.works.find(w=>w.id===1),grade=next.works.find(w=>w.id===4);
+ assert.equal(pending.status,'待提交');assert.equal(pending.items.every(q=>q.answer===undefined&&q.awarded===undefined),true);
+ assert.equal(grade.score,55);assert.equal(grade.items.reduce((sum,q)=>sum+q.awarded,0),55);
+ assert.equal(assignmentMistakes(scopedState(next,a).works).length,3);
+ assert.equal(assignmentMistakes(scopedState(next,b).works).length,0);
+ assert.equal(scopedState(next,a).works.find(w=>w.id===1).items[0].referenceAnswer,undefined);
+ assert.ok(scopedState(next,t1).works.find(w=>w.id===1).items[0].referenceAnswer);
+ assert.equal(migrateDemoAssignments(next),next);
+ const old=s.works.find(w=>w.id===1),data=new Map(),storage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+ assert.ok(writeAnswerDraft(storage,a.id,old,{answer:'真实草稿','mark:legacy':'true'}));
+ assert.equal(migrateDemoAssignments(s,storage).works.find(w=>w.id===1),old);
+ assert.equal(readAnswerDraft(storage,a.id,old).answer,'真实草稿');
+ const changed={...s,works:s.works.map(w=>w.id===4?{...w,comment:'实际教师修改'}:w)};
+ assert.equal(migrateDemoAssignments(changed).works.find(w=>w.id===4),changed.works.find(w=>w.id===4));
+ const prefixed={...s,works:s.works.map(w=>w.id===4?{...w,answer:'【演示】 '+w.answer}:w)};
+ assert.equal(migrateDemoAssignments(prefixed).works.find(w=>w.id===4).items.length,6);
+});
