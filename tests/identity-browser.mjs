@@ -231,6 +231,19 @@ try {
  await page.locator('.course-detail-shortcuts').getByRole('button',{name:/作业与测验/}).click();assert.equal(await page.getByLabel('作业所属课程').inputValue(),'1');assert.equal(await page.getByRole('heading',{name:'课程自测',exact:true}).count(),0);await visible(page.getByRole('heading',{name:'任务列表',exact:true}));await page.locator('.assignment-metrics').getByRole('button',{name:/待提交/}).click();assert.equal(await page.locator('.assignment-table tbody tr').count(),1);await page.locator('.assignment-metrics').getByRole('button',{name:/全部任务/}).click();
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
  await page.locator('.course-detail-shortcuts').getByRole('button',{name:/我的学情/}).click();assert.equal(await page.getByLabel('学情所属课程').inputValue(),'1');await visible(page.getByRole('heading',{name:'知识点学习分析',exact:true}));await visible(page.getByRole('heading',{name:'学习路径与建议',exact:true}));await visible(page.getByRole('heading',{name:'学习行为趋势',exact:true}));await visible(page.getByRole('heading',{name:'作业成绩与教师评语',exact:true}));assert.equal(await page.locator('.student-learning-analysis .study-metrics .metric').count(),4);
+ assert.equal(await page.getByRole('heading',{name:'学习反馈',exact:true}).count(),0);
+ assert.ok(await page.locator('.study-knowledge-row').count()>0);
+ const studyGap=await page.locator('.student-learning-analysis').evaluate(el=>{const a=el.querySelector('.study-metrics').getBoundingClientRect(),b=el.querySelector('.student-study-grid').getBoundingClientRect();return b.top-a.bottom});
+ assert.ok(studyGap>=12,'study metrics must not touch analysis cards');
+ await page.getByLabel('学情所属课程').selectOption('3');
+ assert.ok((await page.locator('.study-knowledge-row small').allTextContents()).every(t=>!t.includes('人工智能导论')));
+ await page.getByLabel('学情所属课程').selectOption('1');
+ const quizPath=page.locator('.study-path-row').filter({hasText:'人工智能基本概念'});
+ await quizPath.getByRole('button',{name:'去自测',exact:true}).click();
+ await visible(page.getByRole('heading',{name:'课程知识点自测',exact:true}));
+ await visible(page.locator('.quiz-question-body').getByRole('heading',{name:'哪项属于人工智能的常见应用？',exact:true}));
+ assert.equal(await page.getByLabel('工作台当前课程').inputValue(),'1');
+
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
  await page.locator('.course-detail-shortcuts').getByRole('button',{name:/课程实验/}).click();assert.equal(await page.getByLabel('实验所属课程').inputValue(),'1');
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'进入AI学习',exact:true}).click();
