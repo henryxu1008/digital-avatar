@@ -18,6 +18,7 @@ export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):R
  const status=(id:string,testIds:string[],since?:string,quizVersion?:number):ReviewStatus=>{
  const r=records[id],start=r?.startedAt||since;
  if(start&&testIds.length&&testIds.every(qid=>{const q=questions.find(q=>q.id===qid),a=latest(qid,quizVersion??q?.version);return !!a&&a.createdAt>=start&&a.selected===a.correct}))return '已通过自测';
+ if(r?.reviewedAt&&testIds.some(qid=>{const a=latest(qid,quizVersion??questions.find(q=>q.id===qid)?.version);return !!a&&a.createdAt>r.reviewedAt!&&a.selected!==a.correct}))return '待复习';
  return r?.reviewedAt?'已复习':r?'复习中':'待复习';
  };
  for(const a of assignmentMistakes(works.filter(w=>w.courseId===cid))){
@@ -32,7 +33,7 @@ export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):R
  const wrong=sorted.find(a=>a.selected!==a.correct);if(!wrong&&!records[id])continue;
  const a=wrong||last,live=questions.some(q=>q.id===a.questionId&&q.version===a.version),testIds=live?[a.questionId]:[];
  // A corrected attempt verifies this particular question, never an entire chapter.
- const state=last.selected===last.correct&&(wrong||records[id])?'已通过自测':status(id,testIds,a.createdAt,a.version);
+ const r=records[id];const state=last.selected===last.correct&&(wrong||r)?'已通过自测':r&&last.createdAt>r.startedAt&&(r.reviewedAt?last.createdAt>r.reviewedAt:true)?'待复习':status(id,testIds,a.createdAt,a.version);
  rows.push({id,courseId:cid,material:a.material,point:a.point,title:a.question,source:'自主自测',sourceTitle:a.point,answer:a.options[a.selected],reference:a.options[a.correct],explanation:a.explanation,quizId:a.questionId,quizVersion:a.version,status:state,testIds});
  }
  }
@@ -42,7 +43,7 @@ export function saveReviewProgress(s:Store,user:User,id:string,action:'start'|'f
  const u=activeUser(s,user.id);if(u?.role!=='学生端'||!Number.isFinite(Date.parse(now)))return s;
  const row=reviewRows(s,u,u.id,courseIds(s,u)).find(r=>r.id===id);if(!row||row.status==='已通过自测')return s;
  const p=s.personal[u.id],all=p.reviewRecords||{},old=all[id];
- if(action==='finish'&&!old||action==='start'&&old||action==='finish'&&old?.reviewedAt)return s;
+ if(action==='finish'&&(!old||row.status!=='复习中')||action==='start'&&old&&row.status!=='待复习')return s;
  const record:ReviewRecord=action==='start'?{startedAt:now}:{...old!,reviewedAt:now};
  return {...s,personal:{...s.personal,[u.id]:{...p,reviewRecords:{...all,[id]:record}}}};
 }
