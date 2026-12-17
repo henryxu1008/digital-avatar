@@ -53,6 +53,7 @@ try {
  }
  await page.setViewportSize({width:1440,height:900});
  await visible(page.getByText('暂无自测评估数据',{exact:true}));
+ await at('学生端','记忆管理');const seededMemory=page.locator('.memory-records');await visible(seededMemory.getByText('【演示】学习方式偏好',{exact:true}));assert.equal(await seededMemory.locator('tbody tr').count(),8);await visible(seededMemory.getByText(/原会话已结束/));await seededMemory.getByRole('row').filter({hasText:'【演示】学习方式偏好'}).getByRole('button',{name:'编辑',exact:true}).click();const seedMemoryEditor=page.getByRole('dialog',{name:'编辑记忆',exact:true});await seedMemoryEditor.getByText('原始对话来源',{exact:true}).click();await visible(seedMemoryEditor.getByText('请记住用户级：学习新概念时希望先看一个实际案例',{exact:true}));await seedMemoryEditor.getByRole('button',{name:'取消',exact:true}).click();await page.reload();await visible(seededMemory.getByText('【演示】学习方式偏好',{exact:true}));assert.equal(await seededMemory.locator('tbody tr').count(),8);await page.goto(route('学生端','学习首页'));await visible(page.getByLabel('首页学习问题'));
  await page.getByLabel('首页学习问题').fill('个人分身测试问题');
  await page.locator('.home-chat-composer').getByRole('button',{name:'发送',exact:true}).click();
  await visible(page.locator('.home-chat-history').getByText('个人分身测试问题',{exact:true}));
