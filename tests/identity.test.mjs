@@ -195,7 +195,7 @@ test('legacy built-in course metadata backfill preserves configured values and a
  const custom={...next,courses:[{...next.courses[0],name:'自定义课程',courseIntro:undefined}]};assert.equal(migrateDemoCourseMetadata(custom),custom);
 });
 
-import {recordCourseChat,visibleCourseChats} from '../src/identity.ts';
+import {recordCourseChat,visibleCourseChats,visibleCourseSummaryTasks} from '../src/identity.ts';
 test('course dialogue stores actual selected sources, reloads independently, rejects revoked sources',()=>{
  const {s,a,b,t1,admin}=setup();const course=s.courses.find(c=>c.id===1);
  const input={courseId:1,q:'人工智能是什么',mode:'课堂答疑',sources:course.materials.slice(0,2)};
@@ -325,7 +325,7 @@ test('authorized course assistant uses stable identity and follows teacher confi
  assert.equal(directoryFor(next,a,catalog).some(x=>x.id===id),false);
 });
 
-import {createStudioTasks,studioTasksFor,studioRetryAllowed,startStudioTask,completeStudioTask,failStudioTask,deriveStudioOutput,updateStudioProgress} from '../src/studio-tasks.ts';
+import {createStudioTasks,studioTasksFor,studioTaskChats,studioRetryAllowed,startStudioTask,completeStudioTask,failStudioTask,deriveStudioOutput,updateStudioProgress} from '../src/studio-tasks.ts';
 import {artifactsFor,removeArtifact,syncMissingArtifactRecords,saveArtifact} from '../src/learning-artifacts.ts';
 test('Studio batch stores one artifact per successful task, supports retry without duplicate completion, checks source version',()=>{
  const {s,a,b,t1,admin}=setup(),course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
@@ -662,4 +662,15 @@ test('course quiz report is restored once and updated without duplicating the ar
  let {s,a,b,t1}=setup();s=saveQuestion(s,t1,1,{point:'复习',question:'报告测试题',options:['A','B'],correct:1,explanation:'B正确',enabled:true});const q=teacherQuestions(s,t1,1).find(x=>x.question==='报告测试题');assert.ok(q);
  s=submitQuiz(s,a,1,q.id,q.version,0,'artifact-quiz-1');s=syncMissingArtifactRecords(s,a);const report=artifactsFor(s,a).find(x=>x.kind==='自测报告');assert.ok(report);assert.match(report.content,/当前错题：1/);assert.equal(syncMissingArtifactRecords(s,a),s);
  s=submitQuiz(s,a,1,q.id,q.version,1,'artifact-quiz-2');s=saveArtifact(s,a,'自测报告','1');const reports=artifactsFor(s,a).filter(x=>x.kind==='自测报告');assert.equal(reports.length,1);assert.equal(reports[0].id,report.id);assert.match(reports[0].content,/当前错题：0/);assert.equal(artifactsFor(s,b).length,0);
+});
+
+
+test('course summary and Studio task context only use actual authorized prior conversation turns',()=>{
+ let {s,a,b,admin}=setup();const course=s.courses.find(c=>c.id===1),first=course.materials[0],second=course.materials[1];
+ s=recordCourseChat(s,a,{courseId:1,q:'第一章的学习问题',mode:'课前预习',sources:[first]});
+ s=recordCourseChat(s,a,{courseId:1,q:'另一份资料的问题',mode:'课堂答疑',sources:[second]});
+ const summaries=visibleCourseSummaryTasks(s,a);assert.equal(summaries.length,2);assert.match(summaries[0].content,/第一章的学习问题/);assert.equal(visibleCourseSummaryTasks(s,b).length,0);
+ s=createStudioTasks(s,a,{courseId:1,kinds:['记忆闪卡'],materials:[first],mode:'课前预习',goal:'',difficulty:'基础',batchId:'context-test'});const task=studioTasksFor(s,a).find(t=>t.batchId==='context-test');assert.ok(task);assert.equal(studioTaskChats(s,a,task.id).length,1);assert.equal(studioTaskChats(s,a,task.id)[0].q,'第一章的学习问题');assert.deepEqual(studioTaskChats(s,b,task.id),[]);
+ s=recordCourseChat(s,a,{courseId:1,q:'生成之后的问题',mode:'课前预习',sources:[first]});assert.equal(studioTaskChats(s,a,task.id).length,1);
+ const revoked=saveClass(s,admin,{...s.classes.find(c=>c.id==='C01'),studentIds:['S003']});assert.deepEqual(visibleCourseSummaryTasks(revoked,a),[]);assert.deepEqual(studioTaskChats(revoked,a,task.id),[]);
 });
