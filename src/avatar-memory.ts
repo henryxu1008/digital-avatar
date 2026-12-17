@@ -53,7 +53,7 @@ type Candidate={scope:MemoryScope;avatarId?:number;courseId?:number;sessionId?:s
 function putCandidate(s:Store,u:User,input:Candidate):Store{
  const p=personal(s,u);if(!p||p.memoryProcessedRefs?.includes(input.sourceRef))return s;
  if(input.courseId!==undefined?!courseMemoryEnabled(s,u,input.courseId):input.scope==='用户级'?!p.avatars.some(a=>avatarMemoryEnabled(s,u,a.id)):input.avatarId===undefined||!avatarMemoryEnabled(s,u,input.avatarId))return s;
- const now=new Date().toISOString(),all=memoriesFor(s,u),same=all.find(m=>m.scope===input.scope&&m.avatarId===input.avatarId&&m.courseId===input.courseId&&m.sessionId===input.sessionId&&m.title===input.title&&m.content===input.content);
+ const now=new Date().toISOString(),all=memoriesFor(s,u),same=all.find(m=>m.scope===input.scope&&m.avatarId===input.avatarId&&m.courseId===input.courseId&&m.sessionId===input.sessionId&&(input.learningPoint?m.learningPoint===input.learningPoint||!m.learningPoint&&m.content==='需复习：'+input.learningPoint:m.title===input.title&&m.content===input.content));
  const item:AvatarMemory={...input,sourceRefs:[input.sourceRef],id:crypto.randomUUID(),createdAt:now,updatedAt:now,enabled:true};
  return {...s,personal:{...s.personal,[u.id]:{...p,memories:same?all.map(m=>m.id===same.id?{...m,sourceRefs:[...new Set([...(m.sourceRefs||[m.sourceRef].filter(Boolean) as string[]),input.sourceRef])]}:m):[item,...all],memoryProcessedRefs:[...(p.memoryProcessedRefs||[]),input.sourceRef]}}};
 }
@@ -102,4 +102,12 @@ export function governMemory(s:Store,u:User,studentId:string,id:string,action:'v
  let next=s;if(action==='delete')next=removeMemory(s,owner,id);if(action==='edit'){if(!patch)return s;next=editMemoryContent(s,owner,id,patch.title,patch.content)}
  if(action!=='view'&&next===s)return s;
  return audit(next,a,'记忆治理 '+action+' / '+studentId+' / '+id+' / '+reason.trim());
+}
+
+/** Resolve only sources belonging to this active student, never other accounts. */
+export function memoryConversationSources(s:Store,u:User,m:AvatarMemory){
+ const p=personal(s,u);if(!p||!memoriesFor(s,u).some(x=>x.id===m.id))return [];
+ return (m.sourceRefs||[m.sourceRef]).flatMap(ref=>{const match=ref?.match(/^chat:(\d+):([^:]+):(\d+)$/);if(!match)return [];
+ const id=Number(match[1]),session=match[2],index=Number(match[3]),turn=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===session&&t.memoryEligible===true)[index];
+ return turn?[{ref:ref!,name:p.avatars.find(a=>a.id===id)?.name||'原分身已删除',question:turn.q}]:[]});
 }
