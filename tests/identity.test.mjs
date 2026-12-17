@@ -539,7 +539,7 @@ test('saving other capabilities preserves disabled skill bindings and global mem
  s=saveSkill(s,a,input);const k=skillsFor(s,a).find(x=>x.name===input.name);assert.ok(k);
  s=bindSkill(s,a,k.id,101,true);s=saveSkill(s,a,{...input,id:k.id,enabled:false});
  s=setMemorySettings(s,a,true,101);s=setMemorySettings(s,a,false);
- const next=saveAllAvatarCapabilities(s,a,101,[],[],[],true);
+ const next=saveAllAvatarCapabilities(s,a,101,[],[],[],false);
  assert.notEqual(next,s);assert.ok(skillsFor(next,a).find(x=>x.id===k.id).avatarIds.includes(101));assert.equal(testSkillInput(next,a,k.id,'{}').ok,false);
  assert.equal(memorySettings(next,a).enabled,false);assert.ok(!memorySettings(next,a).disabledAvatarIds.includes(101));
  const resumed=setMemorySettings(next,a,true);assert.equal(memorySettings(resumed,a).enabled,true);assert.ok(!memorySettings(resumed,a).disabledAvatarIds.includes(101));
@@ -637,4 +637,23 @@ test('disabled or revised teacher quiz cannot serve as the original version rete
  const row=reviewRows(s,a,a.id,[1]).find(r=>r.quizId===q.id);assert.deepEqual(row.testIds,[q.id]);
  s=saveQuestion(s,t1,1,{...q,enabled:false});assert.equal(reviewRows(s,a,a.id,[1]).find(r=>r.id===row.id).testIds.length,0);
  assert.equal(submitQuiz(s,a,1,q.id,q.version,q.correct,'stale-version'),s);
+});
+
+import {avatarMemoryEnabled,setAvatarMemoryEnabled,ensureMemorySession,finishMemorySession,editMemoryContent,setCourseMemoryEnabled,courseMemoryEnabled,addCourseLearningMemory,recallCourseMemory} from '../src/avatar-memory.ts';
+test('per-avatar memory setting preserves legacy disabled effective permissions and session isolation',()=>{
+ let {s,a,b}=setup();s=saveAvatarProfile(s,a,{name:'第二分身',intro:'学习助手',visibility:'仅自己'});const second=s.personal[a.id].avatars.at(-1).id;
+ s=setMemorySettings(s,a,false);s=setAvatarMemoryEnabled(s,a,101,true);
+ assert.equal(avatarMemoryEnabled(s,a,101),true);assert.equal(avatarMemoryEnabled(s,a,second),false);
+ s=ensureMemorySession(s,a,101,'session-one');s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],agentChats:{'personal-101':[{q:'请记住：喜欢案例学习',a:'样例',sessionId:'session-one',memoryEligible:true},{q:'请记住：旧的未授权内容',a:'样例',sessionId:'session-one',memoryEligible:false},{q:'请记住：密码12345678',a:'样例',sessionId:'session-one',memoryEligible:true}]}}}};
+ s=finishMemorySession(s,a,101,'session-two');const m=memoriesFor(s,a)[0];assert.equal(memoriesFor(s,a).length,1);assert.equal(m.source,'受控会话提取');assert.equal(m.content,'喜欢案例学习');
+ assert.equal(recallMemory(s,a,101,'案例','session-two').length,1);assert.equal(recallMemory(s,a,second,'案例').length,0);assert.equal(memoriesFor(s,b).some(x=>x.id===m.id),false);
+ assert.equal(editMemoryContent(s,b,m.id,'非法','非法'),s);s=editMemoryContent(s,a,m.id,m.title,'喜欢图示学习');assert.equal(recallMemory(s,a,101,'案例').length,0);assert.equal(recallMemory(s,a,101,'图示').length,1);
+ s=setAvatarMemoryEnabled(s,a,101,false);assert.equal(recallMemory(s,a,101,'图示').length,0);s=removeMemory(s,a,m.id);assert.equal(memoriesFor(s,a).length,0);
+});
+test('course memory is explicitly enabled, evidence-scoped and deleted source cannot regenerate',()=>{
+ let {s,a,b}=setup();assert.equal(courseMemoryEnabled(s,a,1),false);assert.equal(addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one'),s);
+ s=setCourseMemoryEnabled(s,a,1,true);s=addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one');const m=memoriesFor(s,a)[0];assert.equal(m.courseId,1);assert.equal(m.source,'学习记录');
+ assert.equal(recallCourseMemory(s,a,1).length,1);assert.equal(recallCourseMemory(s,a,3).length,0);assert.equal(recallCourseMemory(s,b,1).length,0);
+ s=setAvatarMemoryEnabled(s,a,101,true);assert.equal(recallMemory(s,a,101,'模型可靠性').length,0);
+ s=removeMemory(s,a,m.id);assert.equal(addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one'),s);assert.equal(recallCourseMemory(s,a,1).length,0);
 });
