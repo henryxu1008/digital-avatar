@@ -372,3 +372,98 @@ test('learning evidence merges studio attempts and home course questions without
  assert.equal(studyEvidence(next,a,a.id,1).questions,2);assert.equal(studyEvidence(next,t1,a.id,1).completed,1);
  assert.equal(studyEvidence(next,t2,a.id,1).questions,0);assert.equal(studyEvidence(next,b,a.id,1).attempts.length,0);
 });
+
+import {saveAvatarProfile,saveSoul,ownAvatar,defaultSoul,saveAvatarCapabilities,mountedKnowledge,testAvatar,createAvatarShare,avatarShares,claimAvatarShare,shareAccess,revokeAvatarShare,removePersonalAvatar} from '../src/personal-avatar.ts';
+test('personal avatar creates main and secondary avatars with structured soul and controlled memory',()=>{
+ let {s,a,b,c,t1}=setup();assert.equal(saveAvatarProfile(s,t1,{name:'越权',intro:'',visibility:'仅自己'}),s);
+ s=saveAvatarProfile(s,c,{name:'首个分身',intro:'学习助手',visibility:'仅自己'});const id=s.personal[c.id].avatars[0].id;assert.equal(ownAvatar(s,c,id).values,defaultSoul.values);assert.equal(memorySettings(s,c).enabled,false);
+ s=saveAvatarProfile(s,c,{name:'第二分身',intro:'',visibility:'授权访问'});const second=s.personal[c.id].avatars[1].id;assert.equal(s.personal[c.id].avatars[0].id,id);assert.equal(removePersonalAvatar(s,c,id),s);
+ assert.equal(saveSoul(s,b,id,defaultSoul),s);s=saveSoul(s,c,id,{...defaultSoul,style:'严谨简洁'});assert.ok(testAvatar(s,c,id,'测试问题').answer.includes('严谨简洁'));
+ s=saveAvatarCapabilities(s,c,id,[],[second]);assert.equal(saveAvatarCapabilities(s,c,second,[],[id]),s);
+ assert.equal(saveAvatarCapabilities(s,c,id,['无效库'],[]),s);
+ s=createAvatarShare(s,c,second,{expiresAt:new Date(Date.now()+86400000).toISOString(),limit:1,permission:'浏览'});const t=avatarShares(s,c,second)[0];assert.ok(shareAccess(s,c.id,second,t.id,a.id));assert.equal(shareAccess(s,c.id,second,t.id,a.id,'对话'),undefined);
+ s=claimAvatarShare(s,c.id,second,t.id,a.id);assert.equal(claimAvatarShare(s,c.id,second,t.id,a.id),s);assert.equal(shareAccess(s,c.id,second,t.id,b.id),undefined);
+ assert.equal(publicProfile(s,{ownerId:c.id,avatarId:second,ticket:t.id}),null);assert.ok(publicProfile(s,{ownerId:c.id,avatarId:second,ticket:t.id},a.id));
+ s=revokeAvatarShare(s,c,second,t.id);assert.equal(shareAccess(s,c.id,second,t.id,a.id),undefined);
+ s=removePersonalAvatar(s,c,second);assert.equal(ownAvatar(s,c,second),undefined);assert.deepEqual(ownAvatar(s,c,id).childAgentIds,[]);
+});
+test('avatar capability tests read only owned mounted and enabled knowledge and memory',()=>{
+ let {s,a,b}=setup();s=saveKnowledge(s,a,{avatarId:101,name:'我的资料',intro:''});const k=knowledgeFor(s,a)[0];s=addKnowledgeEntry(s,a,k.id,{sourceType:'手工文本',title:'验证词',content:'验证词的真实原文'});
+ assert.equal(mountedKnowledge(s,a,101).length,1);assert.equal(testAvatar(s,a,101,'验证词').hits.length,1);assert.equal(testAvatar(s,b,101,'验证词'),undefined);
+ s=saveAvatarCapabilities(s,a,101,[],[]);assert.equal(testAvatar(s,a,101,'验证词').hits.length,0);assert.equal(knowledgeFor(s,a).length,1);
+});
+
+import {roomsFor,createRoom,sendRoomMessage,editRoom,setRoomAgents,setRoomRole,homeRoomFor} from '../src/discussion-rooms.ts';
+test('shared group uses a single ID for home and group, legacy history survives, same-class members and revocation are checked',()=>{
+ let {s,a,b,c,t1,admin}=setup();const platform=[];
+ const cls=s.classes.find(c=>c.id==='C01');const peer=s.users.find(u=>u.id!==a.id&&cls.studentIds.includes(u.id)&&u.role==='学生端');
+ assert.ok(peer);const created=createRoom(s,a,platform,{name:'同班讨论',courseId:1,studentIds:[peer.id],agentIds:['personal-101','course-assistant-1']});assert.ok(created.id);s=created.store;
+ assert.equal(roomsFor(s,b,platform).some(r=>r.id===created.id),false);assert.ok(roomsFor(s,peer,platform).some(r=>r.id===created.id));
+ s=sendRoomMessage(s,a,platform,created.id,'首页消息');s=sendRoomMessage(s,peer,platform,created.id,'群聊消息');
+ assert.deepEqual(roomsFor(s,a,platform).find(r=>r.id===created.id).messages.map(m=>m.q),['首页消息','群聊消息']);
+ assert.equal(sendRoomMessage(s,b,platform,created.id,'越权'),s);assert.equal(editRoom(s,peer,platform,created.id,{name:'越权',studentIds:[],roles:{}}),s);
+ s=setRoomRole(s,a,platform,created.id,'user:'+peer.id,'资料整理');assert.equal(roomsFor(s,peer,platform).find(r=>r.id===created.id).people.find(p=>p.id===peer.id).role,'资料整理');
+ s=editRoom(s,a,platform,created.id,{name:'讨论调整',studentIds:[],roles:{}});assert.equal(roomsFor(s,peer,platform).some(r=>r.id===created.id),false);assert.equal(sendRoomMessage(s,peer,platform,created.id,'撤权后'),s);
+ const legacy={id:'legacy-room',memberIds:['personal-101','course-assistant-1'],createdAt:new Date().toISOString(),messages:[{q:'旧消息',time:new Date().toISOString()}]};
+ s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],agentGroups:[legacy]}}};
+ assert.equal(roomsFor(s,a,platform).find(r=>r.id==='legacy-room').messages[0].q,'旧消息');s=sendRoomMessage(s,a,platform,'legacy-room','新消息');
+ assert.equal(roomsFor(s,a,platform).filter(r=>r.id==='legacy-room').length,1);assert.deepEqual(roomsFor(s,a,platform).find(r=>r.id==='legacy-room').messages.map(m=>m.q),['旧消息','新消息']);
+});
+test('teacher group is visible to assigned students, tracks membership and does not expose removed group messages',()=>{
+ let {s,a,b,t1}=setup();const cls=s.classes.find(c=>c.id==='C01'),ids=cls.studentIds.filter(id=>s.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用'));assert.ok(ids.includes(a.id));
+ s=saveStudentGroup(s,t1,{classId:cls.id,name:'教师授权讨论',studentIds:ids});const group=s.studentGroups.find(g=>g.name==='教师授权讨论');assert.ok(group);
+ const id='class:'+group.id;assert.ok(roomsFor(s,a,[]).some(r=>r.id===id));assert.equal(roomsFor(s,b,[]).some(r=>r.id===id),false);
+ s=sendRoomMessage(s,a,[],id,'小组讨论');assert.equal(roomsFor(s,a,[]).find(r=>r.id===id).messages.length,1);
+ s=removeStudentGroup(s,t1,cls.id,group.id);assert.equal(roomsFor(s,a,[]).some(r=>r.id===id),false);assert.equal(sendRoomMessage(s,a,[],id,'撤销后'),s);
+});
+
+test('empty quiz bank uses authorized real course outline without inventing knowledge mastery',()=>{
+ const {s,a,b}=setup(),c=s.courses.find(c=>c.id===1),next={...s,quizQuestions:[],quizAttempts:[]};
+ const result=studentLearningSummary(next,a,[1]);assert.equal(result.quiz.answered,0);assert.equal(result.quiz.correct,0);assert.equal(result.knowledge.length>0,true);
+ assert.ok(result.knowledge.every(p=>p.kind==='章节'&&p.total===0&&p.correct===0&&c.materials.includes(p.material)));
+ assert.equal(studentLearningSummary(next,b,[1]).knowledge.length,0);
+ assert.ok(studentLearningSummary(next,a,[3]).knowledge.every(p=>p.courseId===3));
+});
+
+import {navigation,parseRoute,pagesFor,routeHash} from '../src/navigation.ts';
+import {resourceKindByPage,resourceLabel} from '../src/agent-directory.ts';
+test('resource plaza preserves ten student modules and private knowledge and skills',()=>{
+ assert.equal(navigation['学生端'].length,10);assert.equal(navigation['教师端'].length,8);
+ assert.deepEqual(navigation['学生端'].find(g=>g.title==='资源广场').pages.map(p=>p.title),['教师资源','学生资源','智能体']);
+ assert.ok(navigation['学生端'].find(g=>g.title==='我的资源').pages.some(p=>p.title==='知识库'));
+ assert.ok(navigation['学生端'].find(g=>g.title==='我的资源').pages.some(p=>p.title==='技能库'));
+ for(const role of ['学生端','教师端']){assert.equal(parseRoute('#/'+encodeURIComponent(role)+'/'+encodeURIComponent('智能体广场')).page,'智能体');for(const page of Object.keys(resourceKindByPage)){assert.equal(parseRoute(routeHash(role,page)).page,page);assert.ok(pagesFor(role).some(p=>p.title===page));assert.equal(resourceLabel(resourceKindByPage[page]),page)}}
+});
+
+import {submitAssignmentItems,gradeAssignmentItems,assignmentMistakes} from '../src/assignment-items.ts';
+test('structured assignment requires per-question answers and scores, protects unpublished grades and authorized reference answers',()=>{
+ let {s,a,b,t1,t2}=setup();const questions=[{question:'第一题',max:40,referenceAnswer:'答案甲'},{question:'第二题',max:60,referenceAnswer:'答案乙',explanation:'解析'}];
+ assert.equal(publishAssignment(s,t1,1,'无效总分','',{questions:[{question:'错误',max:99}]}),s);
+ s=publishAssignment(s,t1,1,'逐题测验','',{kind:'测验',questions});const w=s.works.find(w=>w.studentId===a.id&&w.title==='逐题测验'),[one,two]=w.items;
+ assert.equal(scopedState(s,a).works.find(x=>x.id===w.id).items[1].referenceAnswer,undefined);
+ const answers={[one.id]:'我的答案甲',[two.id]:'我的答案乙'};
+ assert.equal(submitAssignmentItems(s,b,w.id,answers),s);assert.equal(submitAssignmentItems(s,a,w.id,{[one.id]:'未答完整'}),s);
+ assert.equal(updateScoped(s,a,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,answer:'绕过',status:'待批阅'}:x)})).works.find(x=>x.id===w.id).status,'待提交');
+ s=submitAssignmentItems(s,a,w.id,answers);
+ const grades={[one.id]:{awarded:40,comment:'',releaseAnswer:false},[two.id]:{awarded:48,comment:'缺少案例',releaseAnswer:true}};
+ assert.equal(gradeAssignmentItems(s,t2,w.id,grades,''),s);
+ assert.equal(gradeAssignmentItems(s,t1,w.id,{...grades,[two.id]:{awarded:48,comment:'',releaseAnswer:true}},''),s);
+ s=gradeAssignmentItems(s,t1,w.id,grades,'加强练习');let v=scopedState(s,a).works.find(x=>x.id===w.id);assert.equal(v.items[1].awarded,undefined);assert.equal(v.items[1].referenceAnswer,undefined);assert.equal(assignmentMistakes(scopedState(s,a).works).length,0);
+ s=updateScoped(s,t1,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,status:'已发布'}:x)}));v=scopedState(s,a).works.find(x=>x.id===w.id);assert.equal(v.score,88);assert.equal(v.items[0].referenceAnswer,undefined);assert.equal(v.items[1].referenceAnswer,'答案乙');assert.equal(assignmentMistakes(scopedState(s,a).works).length,1);assert.equal(assignmentMistakes(scopedState(s,b).works).length,0);
+});
+
+import {snapshotQuestions,validItemAnswer,formatItemAnswer} from '../src/assignment-items.ts';
+import {readAnswerDraft,writeAnswerDraft,removeAnswerDraft} from '../src/assignment-drafts.ts';
+test('100 question paper, mixed types, per-student draft isolation, mark persistence and submission lock',()=>{
+ let {s,a,b,t1}=setup();const c=s.courses.find(c=>c.id===1);
+ const questions=Array.from({length:100},(_,i)=>({question:'试题 '+(i+1),max:1,type:i===0?'多选题':i===1?'判断题':i===2?'填空题':'简答题',options:i===0?['甲','乙','丙']:undefined}));
+ assert.equal(snapshotQuestions(s,c,questions).length,100);
+ s=publishAssignment(s,t1,1,'百题测验','',{questions});const w=s.works.find(w=>w.studentId===a.id&&w.title==='百题测验'),[first,second,third]=w.items;
+ assert.equal(validItemAnswer(first,'["甲","乙"]'),true);assert.equal(validItemAnswer(first,'["甲","无效"]'),false);assert.equal(validItemAnswer(first,'[]'),false);assert.equal(formatItemAnswer(first,'["甲","乙"]'),'甲、乙');assert.equal(validItemAnswer(second,'正确'),true);assert.equal(validItemAnswer(third,'填空内容'),true);
+ const map=new Map(),storage={getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+ const draft={['answer:'+first.id]:'["甲","乙"]',['mark:'+first.id]:'true',__current:'99',unrelated:'private'};
+ assert.ok(writeAnswerDraft(storage,a.id,w,draft));assert.deepEqual(readAnswerDraft(storage,a.id,w),{['answer:'+first.id]:'["甲","乙"]',['mark:'+first.id]:'true',__current:'99'});assert.deepEqual(readAnswerDraft(storage,b.id,w),{});assert.equal(writeAnswerDraft(storage,b.id,w,draft),false);
+ assert.equal(submitAssignmentItems(s,a,w.id,{[first.id]:'["甲"]'}),s);
+ const all=Object.fromEntries(w.items.map((q,i)=>[q.id,i===0?'["甲","乙"]':i===1?'正确':'作答']));s=submitAssignmentItems(s,a,w.id,all);assert.equal(s.works.find(x=>x.id===w.id).status,'待批阅');assert.equal(submitAssignmentItems(s,a,w.id,all),s);assert.deepEqual(readAnswerDraft(storage,a.id,s.works.find(x=>x.id===w.id)),{});
+ removeAnswerDraft(storage,a.id,w);assert.deepEqual(readAnswerDraft(storage,a.id,w),{});
+});

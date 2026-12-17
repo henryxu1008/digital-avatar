@@ -1,13 +1,15 @@
 import type {Store,User,Lead,LeadStatus,PageVisit} from './identity';
-export type PublicRoute={ownerId:string;avatarId:number};
+import {shareAccess} from './personal-avatar.ts';
+export type PublicRoute={ownerId:string;avatarId:number;ticket?:string};
 export type ConsultationInput={requestId:string;name:string;contactType:Lead['contactType'];contact:string;need:string;consent:boolean};
 export const publicHash=(ownerId:string,avatarId:number)=>'#/avatar/'+encodeURIComponent(ownerId)+'/'+String(avatarId);
-export function parsePublic(hash:string):PublicRoute|null{try{const parts=hash.split('/');if(parts.length!==4||parts[0]!=='#'||parts[1]!=='avatar')return null;const ownerId=decodeURIComponent(parts[2]),avatarId=Number(parts[3]);return ownerId&&Number.isSafeInteger(avatarId)&&avatarId>0?{ownerId,avatarId}:null}catch{return null}}
-export function publicProfile(s:Store,route:PublicRoute){
+export function parsePublic(hash:string):PublicRoute|null{try{const parts=hash.split('/');if(![4,5].includes(parts.length)||parts[0]!=='#'||parts[1]!=='avatar')return null;const ownerId=decodeURIComponent(parts[2]),avatarId=Number(parts[3]);return ownerId&&Number.isSafeInteger(avatarId)&&avatarId>0?{ownerId,avatarId,...(parts.length===5?{ticket:parts[4]}:{})}:null}catch{return null}}
+export function publicProfile(s:Store,route:PublicRoute,visitorId?:string){
  const owner=s.users.find(u=>u.id===route.ownerId&&u.status==='启用'&&u.role==='学生端');
- const a=owner?s.personal[owner.id]?.avatars.find(a=>a.id===route.avatarId&&a.visibility==='公开'):undefined;
+ const access=route.ticket?shareAccess(s,route.ownerId,route.avatarId,route.ticket,visitorId):undefined;
+ const a=route.ticket?access?.avatar:owner?s.personal[owner.id]?.avatars.find(a=>a.id===route.avatarId&&a.visibility==='公开'):undefined;
  if(!a)return null;
- return {id:a.id,name:a.name,intro:a.intro,consultation:a.consultation===true};
+ return {id:a.id,name:a.name,intro:a.intro,...(a.image?{image:a.image}:{}),consultation:!route.ticket&&a.consultation===true};
 }
 export function recordVisit(s:Store,route:PublicRoute,id:string):Store{
  if(!publicProfile(s,route)||(s.pageVisits||[]).some(v=>v.id===id))return s;
