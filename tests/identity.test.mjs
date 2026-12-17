@@ -779,6 +779,27 @@ test('demo learning-note fixtures are one-time, scoped, non-destructive and free
  assert.equal(notesFor(own.s,own.a)[0].title,'我的已有笔记');
 });
 
+import {migrateDemoMemories} from '../src/demo-memories.ts';
+test('memory demonstration migration generates sourced records once without changing real data or preferences',()=>{
+ const {s,a,b,c,admin}=setup();let base=migrateDemoAssignments(s);
+ base=saveMemory(base,a,{scope:'用户级',title:'已有记忆',content:'保留现有用户内容',enabled:true});
+ base=setAvatarMemoryEnabled(base,a,101,false);
+ const prior=memoriesFor(base,a)[0],oldSettings=base.personal[a.id].memorySettings;
+ const migrated=migrateDemoMemories(base),ma=memoriesFor(migrated,a),mb=memoriesFor(migrated,b);
+ assert.equal(migrated.works,base.works);assert.equal(migrated.quizAttempts,base.quizAttempts);
+ assert.equal(migrated.personal[a.id].ledger,base.personal[a.id].ledger);assert.equal(migrated.personal[a.id].points,base.personal[a.id].points);
+ assert.deepEqual(migrated.personal[a.id].memorySettings,oldSettings);assert.equal(migrated.personal[c.id],base.personal[c.id]);
+ assert.ok(ma.some(m=>m.id===prior.id&&m.content===prior.content));assert.equal(ma.filter(m=>m.title.startsWith('【演示】')).length,8);assert.equal(mb.length,2);
+ assert.deepEqual(new Set(ma.filter(m=>m.title.startsWith('【演示】')).map(m=>m.scope)),new Set(['用户级','分身级','会话级']));
+ for(const m of ma.filter(m=>m.source==='受控会话提取'))assert.ok(memoryConversationSources(migrated,a,m).length);
+ for(const m of ma.filter(m=>m.courseId===1))assert.ok(reviewRows(migrated,a,a.id,[1]).some(r=>(m.sourceRefs||[m.sourceRef]).includes('course:1:'+r.id)));
+ assert.ok(memoryGovernanceRows(migrated,admin,a.id).some(m=>m.title==='【演示】学习方式偏好'));assert.equal(memoryGovernanceRows(migrated,admin,b.id).some(m=>m.title==='【演示】学习方式偏好'),false);
+ assert.equal(migrateDemoMemories(migrated),migrated);
+ const removed=removeMemory(migrated,a,ma.find(m=>m.title==='【演示】学习方式偏好').id);assert.equal(migrateDemoMemories(removed),removed);
+ const fresh=migrateDemoMemories(migrateDemoAssignments(s));assert.equal(avatarMemoryEnabled(fresh,a,101),true);assert.equal(avatarMemoryEnabled(fresh,b,201),false);assert.ok(recallMemory(fresh,a,101,'实际案例').some(m=>m.scope==='用户级'));assert.equal(recallMemory(fresh,b,201,'任务流程').length,0);
+});
+
+
 
 import {addDemoKnowledgeFixtures} from '../src/demo-knowledge-fixtures.ts';
 test('demo knowledge fixtures are isolated, idempotent, searchable and preserve deletion',()=>{let {s,a,b,t1}=setup();s=saveKnowledge(s,a,{name:'原有个人库',intro:''});const original=knowledgeFor(s,a)[0];assert.equal(addDemoKnowledgeFixtures(s,b),s);assert.equal(addDemoKnowledgeFixtures(s,t1),s);const next=addDemoKnowledgeFixtures(s,a);assert.equal(knowledgeFor(next,a).length,4);assert.equal(knowledgeFor(next,a)[0],original);assert.equal(next.personal[b.id],s.personal[b.id]);const k=knowledgeFor(next,a).find(x=>x.id==='demo-kb-v1-mixed');assert.ok(k.entries.length>10);assert.deepEqual(knowledgeAvatarIds(next,a,k.id),[101]);assert.equal(searchKnowledge(next,a,k.id,'检索增强生成').length,2);assert.equal(searchKnowledge(next,a,k.id,'旧版复习方法').length,0);for(const id of ['expired','unverified'])assert.equal(knowledgeEntryAllowed(next,a,k.id,'demo-kb-v1-'+id),false);assert.equal(addDemoKnowledgeFixtures(next,a),next);const removed=removeKnowledge(next,a,k.id);assert.equal(addDemoKnowledgeFixtures(removed,a),removed);assert.ok(notesFor(removed,a).some(n=>n.id==='demo-kb-v1-note'));});
