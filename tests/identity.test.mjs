@@ -506,3 +506,19 @@ test('avatar visibility labels preserve persisted values, share profiles never e
  s=saveAvatarProfile(s,a,{...profile,visibility:'公开'});const visible=directoryFor(s,b,[]).find(d=>d.avatarId===101&&d.ownerId===a.id);assert.ok(visible);assert.ok(!visible.subtitle.includes('不得展示的内部身份'));assert.equal(publicProfile(s,{ownerId:a.id,avatarId:101}).name,profile.name);assert.equal(canUsePrivateAvatarContext(s,b,a.id,101),false);
  s=saveAvatarProfile(s,a,{...profile,visibility:'仅自己'});assert.equal(publicProfile(s,{ownerId:a.id,avatarId:101}),null);assert.equal(shareAccess(s,a.id,101,t.id,b.id),undefined);assert.equal(directoryFor(s,b,[]).some(d=>d.ownerId===a.id&&d.avatarId===101),false);
 });
+
+import {setAvatarConsultation,saveAllAvatarCapabilities} from '../src/personal-avatar.ts';
+test('consultation toggle is owner-only, public-only, preserves past leads and does not reopen on visibility changes',()=>{
+ let {s,a,b}=setup();const route={ownerId:a.id,avatarId:101},profile={id:101,name:'甲的学习伙伴',intro:'',visibility:'公开'};
+ assert.equal(setAvatarConsultation(s,a,101,true),s);s=saveAvatarProfile(s,a,profile);assert.equal(publicProfile(s,route).consultation,false);assert.equal(setAvatarConsultation(s,b,101,true),s);
+ s=setAvatarConsultation(s,a,101,true);assert.equal(publicProfile(s,route).consultation,true);
+ const input={requestId:'toggle-test',name:'测试访客',contactType:'电子邮箱',contact:'test@example.com',need:'测试咨询',consent:true};const result=createLead(s,route,input);assert.ok(result.id);s=result.store;
+ s=saveAvatarProfile(s,a,{...profile,intro:'新简介'});assert.equal(publicProfile(s,route).consultation,true);
+ s=setAvatarConsultation(s,a,101,false);assert.equal(publicProfile(s,route).consultation,false);assert.ok(createLead(s,route,{...input,requestId:'disabled'}).error);assert.equal(ownLeads(s,a).length,1);
+ s=setAvatarConsultation(s,a,101,true);s=saveAvatarProfile(s,a,{...profile,visibility:'授权访问'});assert.equal(ownAvatar(s,a,101).consultation,false);assert.equal(setAvatarConsultation(s,a,101,true),s);s=saveAvatarProfile(s,a,profile);assert.equal(publicProfile(s,route).consultation,false);assert.equal(ownLeads(s,a).length,1);
+});
+test('save capabilities as a unit with invalid selections rejected and no partial writes',()=>{
+ let {s,a,b}=setup();s=saveKnowledge(s,a,{name:'能力资源',intro:''});const k=knowledgeFor(s,a)[0];
+ assert.equal(saveAllAvatarCapabilities(s,a,101,[k.id],[],['invalid-skill'],true),s);
+ const next=saveAllAvatarCapabilities(s,a,101,[k.id],[],[],true);assert.notEqual(next,s);assert.equal(mountedKnowledge(next,a,101)[0].id,k.id);assert.ok(!memorySettings(next,a).disabledAvatarIds.includes(101));assert.equal(saveAllAvatarCapabilities(next,b,101,[k.id],[],[],true),next);
+});
