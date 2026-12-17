@@ -1,7 +1,7 @@
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit,isFull} from './identity.ts';
 export type ExperimentTemplate={id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean};
-export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string};
+export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean};
 export type ExperimentRun={id:string;assignmentId:string;courseId:number;studentId:string;status:'待开始'|'进行中'|'待验收'|'需补充'|'已验收';startedAt?:string;submittedAt?:string;reviewedAt?:string;reviewerId?:string;result?:string;feedback?:string;submissions?:{result:string;submittedAt:string}[]};
 export const officialExperiments:ExperimentTemplate[]=[{"id":"E01","title":"场景策略与课程助教","references":"课程教材与学习问题","acceptance":"在同一教材中完成五种模式并核验对应策略。","guide":"准备同一教材和学习问题，分别选择课前预习、课堂答疑、课后复习、作业辅导、考前冲刺；记录每次输入、所选来源、输出及策略差异。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E02","title":"提示词与结构校验","references":"提示词测试题及输出结构","acceptance":"比较两组输入约束并检查结构化输出。","guide":"设计两组约束不同的提示词及预期字段；比较模型实际输出，记录结构校验结果及需要修正的字段。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E03","title":"资料入库事件链","references":"PDF、Word、PPT及MP4资料","acceptance":"上传资料，核对分块、索引与章节位置。","guide":"准备授权PDF、Word、PPT、MP4样例；记录上传与处理结果，检查分块、索引、章节定位。未接入解析服务时记录缺项。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E04","title":"QA 发布与版本更新","references":"教师QA样例与标签","acceptance":"新增、修改、删除QA并验证答疑引用更新。","guide":"新增带标签的QA，修改答案并检查版本记录，再停用或删除测试条目；核对实际答疑引用是否更新。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E05","title":"三栏笔记与来源引用","references":"四类文档及章节来源","acceptance":"在线预览四种文档并保存本人笔记。","guide":"选择四类授权文档，测试在线预览和章节选择；将对话成果保存为本人笔记，核对来源。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E06","title":"自测与学情事件","references":"题目与参考答案","acceptance":"在线作答并取得评分及错题记录。","guide":"在授权课程完成自测，提交正确及错误答案，检查评分、错题记录及知识点统计。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E07","title":"闪卡导图交互","references":"概念卡片与知识关系","acceptance":"执行翻卡、节点展开与导图缩放。","guide":"打开学习闪卡并翻面，展开思维导图节点，检查缩放和知识关系；记录实际可用交互。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E08","title":"章节资源批次恢复","references":"教材章节与资源模板","acceptance":"核对七类资源产物及章节来源。","guide":"按教材章节提交资源生成批次，核对七类产物与来源；在受控测试环境验证失败重试。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E09","title":"ASR 事件流","references":"本人授权录音样例","acceptance":"录音转写后编辑提问并检查结果。","guide":"使用本人授权录音进行转写，检查文本并编辑后提交提问，核对实际返回。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E10","title":"TTS 与授权音色","references":"授权音色样本与讲解脚本","acceptance":"使用授权样本绑定音色并生成播放音频。","guide":"使用授权音色样本和讲解脚本，记录绑定、生成、播放及撤销授权结果。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E11","title":"多模态输入路由","references":"脱敏图片与结构数据","acceptance":"输入图片与文件，校验结构化图表卡片。","guide":"准备脱敏图片与结构化样例文件，提交多模态输入，检查返回卡片及图表结构。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E12","title":"结构化人格创建","references":"人格字段及对比问题","acceptance":"核对主分身及人格字段隔离。","guide":"创建个人主分身，配置人格字段并用对比问题核对不同分身的独立性。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E13","title":"并行检索与 RRF","references":"固定语料与检索问题集","acceptance":"比较全文与向量排名，检查RRF融合。","guide":"对固定语料执行全文与向量检索，记录两路排名与RRF融合结果。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E14","title":"检索熔断及降级","references":"故障注入配置与测试问题","acceptance":"关闭一路检索，记录降级和主链路结果。","guide":"仅在隔离测试环境关闭一路检索，核对故障提示、降级结果和主链路运行。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E15","title":"记忆蒸馏与召回","references":"模拟记忆与授权开关","acceptance":"跨会话召回，编辑删除及关闭记忆后复验。","guide":"创建测试记忆，验证跨会话召回，编辑或删除后复验，再关闭记忆开关检查结果。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E16","title":"HTTP 与 MCP 入站","references":"模拟API与MCP工具","acceptance":"通过受控接口执行工具并核查限流日志。","guide":"在授权测试环境配置示例API与MCP工具，执行受控调用并记录限流、权限与返回。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E17","title":"四类沙盒执行回执","references":"示例脚本及隔离测试文件","acceptance":"四种后端逐一执行，核查用户隔离与产物归属。","guide":"使用示例脚本和隔离测试文件逐一验证四类沙盒后端，核查执行回执及产物归属。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E18","title":"多层委派与群聊","references":"小组议题与父级事实","acceptance":"完成三层委派与多用户群聊，核查上下文。","guide":"选定小组议题，记录三层委派及群聊过程，核查独立上下文和父级事实传递。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E19","title":"重复投递与断线恢复","references":"作业样例与学习记录","acceptance":"重复投递任务并中断SSE，验证任务接续与不重复计量。","guide":"在测试环境重复投递任务并中断SSE，核对接续结果、任务标识及计量记录。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true},{"id":"E20","title":"运营订单与幂等对账","references":"模拟SKU订单及钱包","acceptance":"完成确认、履约、失败退款及账本核对。","guide":"仅使用模拟SKU订单及钱包，验证确认、履约、失败退款与账本核对，不进行真实支付。 未接入的能力应明确记录为待验证，不得作为通过证据。","enabled":true}];
 export function templatesFor(s:Store,u:User,courseId?:number){const actor=activeUser(s,u.id);if(!actor)return [];const official=(s.experimentTemplates||officialExperiments).filter(t=>!t.courseId&&(isFull(actor)||t.enabled));if(actor.role!=='教师端')return actor.role==='学生端'||isFull(actor)?official:[];return [...official,...(s.experimentTemplates||[]).filter(t=>t.courseId&&courseIds(s,actor).includes(t.courseId)&&(courseId===undefined||t.courseId===courseId))]}
@@ -40,4 +40,43 @@ export function reviewExperiment(s:Store,u:User,id:string,passed:boolean,feedbac
  const run=experimentRunsFor(s,actor).find(r=>r.id===id&&r.status==='待验收');
  if(!run||!feedback.trim()||feedback.length>2000)return s;
  return audit({...s,experimentRuns:(s.experimentRuns||[]).map(r=>r.id===id?{...r,status:passed?'已验收':'需补充',feedback:feedback.trim(),reviewedAt:new Date().toISOString(),reviewerId:actor.id}:r)},actor,'实验成果人工验收')
+}
+
+/** Only initialize the built-in local demonstration workspace. Never replace existing assignments or runs. */
+export function migrateDemoExperiments(s:Store):Store{
+ if(s.experimentAssignments?.length||s.experimentRuns?.length||s.demoExperimentsSeeded)return s;
+ const student=s.users.find(u=>u.id==='S001'&&u.phone==='19900000001'&&u.name==='学生甲'&&u.role==='学生端'&&u.status==='启用'&&u.orgId==='O01');
+ const teacher=s.users.find(u=>u.id==='T001'&&u.phone==='19900000011'&&u.name==='教师甲'&&u.role==='教师端'&&u.status==='启用'&&u.orgId==='O01');
+ const cls=s.classes.find(c=>c.id==='C01'&&c.orgId==='O01'&&c.teacherId==='T001'&&c.studentIds.includes('S001'));
+ const c1=s.courses.find(c=>c.id===1&&c.classId==='C01'&&c.name==='人工智能导论'),c4=s.courses.find(c=>c.id===4&&c.classId==='C01'&&c.name==='智能体工程实践');
+ if(!student||!teacher||!cls||!c1||!c4)return s;
+ const plan:{templateId:string;courseId:number;status:ExperimentRun['status']}[]=[
+  {templateId:'E01',courseId:1,status:'已验收'},
+  {templateId:'E03',courseId:4,status:'进行中'},
+  {templateId:'E05',courseId:1,status:'待开始'},
+  {templateId:'E12',courseId:4,status:'需补充'},
+  {templateId:'E17',courseId:4,status:'待验收'}
+ ];
+ const templates=s.experimentTemplates||officialExperiments;
+ const assignments:ExperimentAssignment[]=[],runs:ExperimentRun[]=[];
+ const createdAt='2026-12-14T08:00:00.000Z',startedAt='2026-12-15T08:00:00.000Z',submittedAt='2026-12-16T08:00:00.000Z',reviewedAt='2026-12-16T10:00:00.000Z';
+ for(const item of plan){
+  const t=templates.find(t=>t.id===item.templateId&&!t.courseId&&t.enabled);
+  if(!t)continue;
+  const a:ExperimentAssignment={id:'demo-exp-'+t.id,courseId:item.courseId,templateId:t.id,title:t.title,references:t.references,acceptance:t.acceptance,guide:t.guide,teacherId:teacher.id,createdAt,dueDate:'2027-01-15',demo:true};
+  assignments.push(a);
+  // Only the explicitly identified demonstration student receives the five sample assignments.
+  const r:ExperimentRun={id:'demo-run-S001-'+t.id,assignmentId:a.id,courseId:a.courseId,studentId:student.id,status:item.status};
+  if(item.status!=='待开始')r.startedAt=startedAt;
+  if(['已验收','需补充','待验收'].includes(item.status)){
+   r.result='【演示记录】用于展示成果提交流程；尚未核实真实操作、回执或产物。';
+   r.submittedAt=submittedAt;r.submissions=[{result:r.result,submittedAt}];
+  }
+  if(item.status==='已验收'||item.status==='需补充'){
+   r.reviewedAt=reviewedAt;r.reviewerId=teacher.id;
+   r.feedback=item.status==='已验收'?'【演示反馈】展示通过状态，不代表实际实验验收。':'【演示反馈】请补充分身配置及对比问题的实际结果后重新提交。';
+  }
+  runs.push(r);
+ }
+ return {...s,demoExperimentsSeeded:true,experimentAssignments:assignments,experimentRuns:runs};
 }
