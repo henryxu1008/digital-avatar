@@ -24,7 +24,7 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
  const p=s.personal[actor.id],source=artifactSources(s,actor).find(x=>x.kind===kind&&x.sourceId===sourceId);
  if(!p||!source||!source.content.trim()||source.content.length>100000)return s;
  const all=artifactsFor(s,actor);
- if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)))return s;
+ if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)&&JSON.stringify(a.sourceVersions||{})===JSON.stringify(source.sourceVersions||{})))return s;
  const item:LearningArtifact={...source,id:crypto.randomUUID(),createdAt:new Date().toISOString()};
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])]}}};
 }
