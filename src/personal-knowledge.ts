@@ -20,12 +20,15 @@ export function removeKnowledge(s:Store,u:User,id:string):Store{
  const all=knowledgeFor(s,u),p=own(s,u),k=all.find(k=>k.id===id);if(!p||!k)return s;
  const next=write(s,u,all.filter(k=>k.id!==id));return audit({...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],avatars:p.avatars.map(a=>a.knowledgeIds?{...a,knowledgeIds:a.knowledgeIds.filter(x=>x!==id)}:a)}}},u,'删除知识库 '+k.name);
 }
-function sourceAllowed(s:Store,u:User,e:{courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number}){
- if(e.courseId===undefined&&!e.courseName)return true;
- const ids=courseIds(s,u),c=s.courses.find(c=>ids.includes(c.id)&&(e.courseId!==undefined?c.id===e.courseId:c.name===e.courseName));if(!c)return false;
- if(e.sourceChatTime!==undefined&&!visibleCourseChats(s,u,c.id).some(m=>m.time===e.sourceChatTime))return false;
- return e.sourceMaterials.every(m=>c.materials.includes(m)&&(!e.sourceVersions?.[m]||c.materialAssets?.[m]?.id===e.sourceVersions[m]));
+export function knowledgeSourceIssue(s:Store,u:User,e:{courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number}):''|'授权失效'|'来源版本待核实'{
+ if(!activeUser(s,u.id))return '授权失效';
+ if(e.courseId===undefined&&!e.courseName)return e.sourceMaterials.length||e.sourceChatTime!==undefined?'来源版本待核实':'';
+ const ids=courseIds(s,u),c=s.courses.find(c=>ids.includes(c.id)&&(e.courseId!==undefined?c.id===e.courseId:c.name===e.courseName));if(!c)return '授权失效';
+ if(e.sourceChatTime!==undefined&&!visibleCourseChats(s,u,c.id).some(m=>m.time===e.sourceChatTime))return '授权失效';
+ if(e.sourceMaterials.some(m=>!c.materials.includes(m)||!!e.sourceVersions?.[m]&&c.materialAssets?.[m]?.id!==e.sourceVersions[m]))return '授权失效';
+ return e.sourceMaterials.some(m=>!!c.materialAssets?.[m]&&!e.sourceVersions?.[m])?'来源版本待核实':'';
 }
+function sourceAllowed(s:Store,u:User,e:Parameters<typeof knowledgeSourceIssue>[2]){return !knowledgeSourceIssue(s,u,e)}
 export function knowledgeEntryAllowed(s:Store,u:User,id:string,eid:string){const e=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);return !!e&&sourceAllowed(s,u,e)}
 export function knowledgeSources(s:Store,u:User){
  return [...notesFor(s,u).filter(n=>noteSourceAllowed(s,u,n)).map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions,sourceChatTime:n.chatSnapshot?.time,sourceVersion:n.updatedAt})),...artifactsFor(s,u).map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));
@@ -39,7 +42,7 @@ export function splitKnowledgeSections(sections:Pick<DocumentSection,'label'|'te
 function add(s:Store,u:User,id:string,source:Omit<KnowledgeEntry,'id'|'enabled'|'createdAt'|'updatedAt'|'createdBy'|'updatedBy'|'hitCount'>):Store{
  const title=source.title.trim(),content=source.content.trim();
  if(!title||title.length>200||!content||content.length>100000||!sourceAllowed(s,u,source))return s;
- const next=changeEntries(s,u,id,k=>{if(k.entries.some(e=>e.sourceType===source.sourceType&&e.sourceId===source.sourceId&&e.title===title&&e.content===content&&e.targetAvatarId===source.targetAvatarId))return null;const now=new Date().toISOString();return [{...source,id:crypto.randomUUID(),title,content,enabled:true,createdAt:now,updatedAt:now,createdBy:u.id,updatedBy:u.id,hitCount:0,sections:source.sections||splitKnowledgeSections([{label:'正文',text:content}])},...k.entries]});
+ const next=changeEntries(s,u,id,k=>{if(k.entries.some(e=>e.sourceType===source.sourceType&&(source.sourceType==='上传文件'||e.sourceId===source.sourceId)&&e.title===title&&e.content===content&&e.targetAvatarId===source.targetAvatarId))return null;const now=new Date().toISOString();return [{...source,id:crypto.randomUUID(),title,content,enabled:true,createdAt:now,updatedAt:now,createdBy:u.id,updatedBy:u.id,hitCount:0,sections:source.sections||splitKnowledgeSections([{label:'正文',text:content}])},...k.entries]});
  return next===s?s:audit(next,u,'知识库添加资料 '+title);
 }
 export function addKnowledgeEntry(s:Store,u:User,id:string,input:{sourceType:KnowledgeSourceType;sourceId?:string;title?:string;content?:string}):Store{
