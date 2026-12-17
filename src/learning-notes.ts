@@ -1,7 +1,7 @@
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
 import {materialLocation} from './course-materials.ts';
-export type LearningNote={id:string;title:string;content:string;courseId?:number;courseName?:string;material?:string;book?:string;chapter?:string;createdAt:string;updatedAt:string;origin:'手工记录'|'课程对话'|'旧笔记'};
+export type LearningNote={id:string;title:string;content:string;courseId?:number;courseName?:string;material?:string;sourceVersions?:Record<string,string>;book?:string;chapter?:string;createdAt:string;updatedAt:string;origin:'手工记录'|'课程对话'|'旧笔记'};
 export function notesFor(s:Store,u:User):LearningNote[]{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
  return s.personal[actor.id]?.learningNotes||[];
@@ -15,7 +15,7 @@ export function saveLearningNote(s:Store,u:User,input:{id?:string;title:string;c
  const course=input.courseId&&courseIds(s,actor).includes(input.courseId)?s.courses.find(c=>c.id===input.courseId):undefined;
  if(!unchanged&&(input.courseId&&!course||input.material&&!course?.materials.includes(input.material)))return s;
  const loc=course&&input.material?materialLocation(course,input.material):undefined,now=new Date().toISOString();
- const row:LearningNote={id:old?.id||crypto.randomUUID(),title,content,courseId:unchanged?old.courseId:course?.id,courseName:unchanged?old.courseName:course?.name,material:unchanged?old.material:input.material||undefined,book:unchanged?old.book:loc?.book,chapter:unchanged?old.chapter:loc?.chapter,createdAt:old?.createdAt||now,updatedAt:now,origin:old?.origin||input.origin||'手工记录'};
+ const row:LearningNote={id:old?.id||crypto.randomUUID(),title,content,courseId:unchanged?old.courseId:course?.id,courseName:unchanged?old.courseName:course?.name,material:unchanged?old.material:input.material||undefined,sourceVersions:unchanged?old.sourceVersions:input.material&&course?.materialAssets?.[input.material]?{[input.material]:course.materialAssets[input.material].id}:undefined,book:unchanged?old.book:loc?.book,chapter:unchanged?old.chapter:loc?.chapter,createdAt:old?.createdAt||now,updatedAt:now,origin:old?.origin||input.origin||'手工记录'};
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:old?all.map(n=>n.id===row.id?row:n):[row,...all]}}};
 }
 export function migrateLegacyNotes(s:Store,u:User):Store{

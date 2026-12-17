@@ -27,7 +27,7 @@ function sourceAllowed(s:Store,u:User,e:{courseId?:number;courseName?:string;sou
 }
 export function knowledgeEntryAllowed(s:Store,u:User,id:string,eid:string){const e=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);return !!e&&sourceAllowed(s,u,e)}
 export function knowledgeSources(s:Store,u:User){
- return [...notesFor(s,u).map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.material?[n.material]:[],sourceVersion:n.updatedAt})),...artifactsFor(s,u).map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));
+ return [...notesFor(s,u).map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.material?[n.material]:[],sourceVersions:n.sourceVersions,sourceVersion:n.updatedAt})),...artifactsFor(s,u).map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));
 }
 export function knowledgeCourseSources(s:Store,u:User){return courseIds(s,u).flatMap(id=>{const c=s.courses.find(c=>c.id===id);return c?c.materials.flatMap(name=>{const asset=c.materialAssets?.[name];return asset?[{courseId:id,courseName:c.name,name,asset}]:[]}):[]})}
 function changeEntries(s:Store,u:User,id:string,fn:(k:PersonalKnowledge)=>KnowledgeEntry[]|null):Store{
