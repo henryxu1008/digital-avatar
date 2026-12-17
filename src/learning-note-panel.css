@@ -25,3 +25,18 @@
 .ln-authorize p{font-size:13px;color:#687187}
 .ln-workspace .field .ln-picker{width:100%}
 @media(max-width:650px){.ln-workspace .course-filters>*{flex:1 1 140px}.ln-note{padding:12px}.ln-note-head{gap:5px}.ln-note time{white-space:nowrap}.ln-options{max-width:75vw}}
+
+.ln-picker{width:180px;min-width:0}
+.ln-picker-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ln-workspace .ln-options input{width:100%;max-width:100%}
+.ln-workspace .ln-note-head time{flex-shrink:0}
+.ln-source{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid #e5e8f1;font-size:13px;overflow-wrap:anywhere}
+.ln-source span{flex:1;min-width:120px}
+.ln-source button,.ln-original>button{font-size:12px;padding:5px 9px}
+.ln-original,.ln-added{margin-top:12px;font-size:13px;overflow-wrap:anywhere}
+.ln-added{color:#687187}
+.ln-workspace .empty button{display:block;margin:12px auto 0}
+.ln-workspace .modal-head h2{min-width:0;overflow-wrap:anywhere}
+.ln-workspace .modal-head>button{flex-shrink:0}
+.home-note-save{font-size:12px;padding:4px 8px;margin-top:6px}
+@media(max-width:650px){.ln-workspace .course-list-toolbar{align-items:stretch}.ln-workspace .ln-options{width:min(280px,75vw)}.ln-workspace .modal-actions{flex-wrap:wrap}.ln-source span{flex-basis:100%}}
