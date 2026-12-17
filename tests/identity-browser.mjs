@@ -497,9 +497,14 @@ try {
  await kbCreate.getByRole('button',{name:'创建知识库',exact:true}).click();
  await visible(page.getByRole('heading',{name:'知识库验收',exact:true}));
  assert.equal(await page.getByRole('button',{name:'添加第一份资料',exact:true}).count(),0);
+ assert.equal(await page.getByLabel('资料类型').isEnabled(),false);
+ assert.equal(await page.getByRole('button',{name:'下一页',exact:true}).count(),0);
  await page.getByRole('button',{name:'更多操作',exact:true}).click();assert.equal(await page.getByRole('button',{name:'检索测试',exact:true}).isEnabled(),false);await page.keyboard.press('Escape');assert.equal(await page.getByRole('button',{name:'检索测试',exact:true}).count(),0);
  await page.getByRole('button',{name:'＋ 添加资料',exact:true}).click();
  const kbAdd=page.getByRole('dialog',{name:'添加资料',exact:true});
+ await kbAdd.getByLabel('上传知识库文件').setInputFiles({name:'空文件.txt',mimeType:'text/plain',buffer:Buffer.alloc(0)});
+ await visible(kbAdd.getByText('文件为空，请移除后继续',{exact:true}));assert.equal(await kbAdd.getByRole('button',{name:'确认添加',exact:true}).isEnabled(),false);
+ await kbAdd.getByRole('button',{name:'移除 空文件.txt',exact:true}).click();
  await kbAdd.getByLabel('上传知识库文件').setInputFiles({name:'知识库测试.txt',mimeType:'text/plain',buffer:Buffer.from('独立知识库验证内容')});
  await kbAdd.getByRole('button',{name:'确认添加',exact:true}).click();
  await visible(page.getByRole('row').filter({hasText:'知识库测试.txt'}));
@@ -525,6 +530,8 @@ try {
  await visible(page.getByText('未找到匹配资料',{exact:true}));
  await page.getByRole('dialog',{name:'检索测试'}).getByRole('button',{name:'关闭',exact:true}).click();
  await page.getByLabel('启用 知识库测试.txt').check();
+ await page.getByRole('button',{name:'＋ 添加资料',exact:true}).click();await kbAdd.getByRole('button',{name:'手工文本',exact:true}).click();await kbAdd.getByLabel('标题',{exact:true}).fill('临时删除验证');await kbAdd.getByLabel('正文',{exact:true}).fill('临时内容');await kbAdd.getByRole('button',{name:'确认添加',exact:true}).click();
+ const temporaryRow=page.getByRole('row').filter({hasText:'临时删除验证'});await temporaryRow.getByRole('button',{name:'查看',exact:true}).click();await kbDetail.getByRole('button',{name:'删除资料',exact:true}).click();await page.getByRole('dialog',{name:'删除资料确认'}).getByRole('button',{name:'确认删除',exact:true}).click();await temporaryRow.waitFor({state:'detached'});
  await at('学生端','我的分身');
  assert.ok(await page.locator('.personal-avatar-card').first().evaluate(el=>el.getBoundingClientRect().width<el.parentElement.getBoundingClientRect().width/2));
  await page.getByRole('button',{name:'＋ 创建分身',exact:true}).click();
