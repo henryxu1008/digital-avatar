@@ -656,3 +656,10 @@ test('historical submitted experiments register once, reflect feedback and remai
  s=reviewExperiment(s,t1,run.id,false,'补充记录');assert.match(artifactsFor(s,a).find(x=>x.id===item.id).content,/补充记录/);
  s=studentExperimentAction(s,a,run.id,'submit','补充后成果');s=saveArtifact(s,a,'实验成果',run.id);const rows=artifactsFor(s,a).filter(x=>x.kind==='实验成果');assert.equal(rows.length,1);assert.equal(rows[0].id,item.id);assert.match(rows[0].content,/上次教师反馈/);
 });
+
+
+test('course quiz report is restored once and updated without duplicating the artifact',()=>{
+ let {s,a,b,t1}=setup();s=saveQuestion(s,t1,1,{point:'复习',question:'报告测试题',options:['A','B'],correct:1,explanation:'B正确',enabled:true});const q=teacherQuestions(s,t1,1).find(x=>x.question==='报告测试题');assert.ok(q);
+ s=submitQuiz(s,a,1,q.id,q.version,0,'artifact-quiz-1');s=syncMissingArtifactRecords(s,a);const report=artifactsFor(s,a).find(x=>x.kind==='自测报告');assert.ok(report);assert.match(report.content,/当前错题：1/);assert.equal(syncMissingArtifactRecords(s,a),s);
+ s=submitQuiz(s,a,1,q.id,q.version,1,'artifact-quiz-2');s=saveArtifact(s,a,'自测报告','1');const reports=artifactsFor(s,a).filter(x=>x.kind==='自测报告');assert.equal(reports.length,1);assert.equal(reports[0].id,report.id);assert.match(reports[0].content,/当前错题：0/);assert.equal(artifactsFor(s,b).length,0);
+});
