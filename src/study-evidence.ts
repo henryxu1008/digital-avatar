@@ -1,0 +1,31 @@
+import type {Store,User} from './identity.ts';
+import {activeUser,courseIds,visibleCourseChats} from './identity.ts';
+import {visibleQuizAttempts,quizSummary,studentQuestions} from './course-quiz.ts';
+import type {QuizAttempt} from './course-quiz.ts';
+import {artifactsFor} from './learning-artifacts.ts';
+import {materialLocation} from './course-materials.ts';
+function studentScope(s:Store,viewer:User,studentId:string,cid:number){const v=activeUser(s,viewer.id),student=activeUser(s,studentId);if(!v||student?.role!=='学生端'||!courseIds(s,v).includes(cid)||!courseIds(s,student).includes(cid)||!(v.role==='教师端'||v.role==='学生端'&&v.id===studentId))return undefined;return student}
+export function studyEvidence(s:Store,viewer:User,studentId:string,cid:number){
+ const actor=studentScope(s,viewer,studentId,cid),c=s.courses.find(c=>c.id===cid);
+ if(!actor||!c)return {attempts:[] as QuizAttempt[],points:[] as {point:string;material?:string}[],events:[] as {time:string;kind:'提问'|'自测'|'资源完成'}[],questions:0,completed:0};
+ const personal=s.personal[actor.id],artifacts=artifactsFor(s,actor).filter(a=>a.courseId===cid&&a.studio),attempts=visibleQuizAttempts(s,actor,cid);
+ const points:{point:string;material?:string}[]=(studentQuestions(s,actor,cid)).map(q=>({point:q.point,material:q.material}));
+ const events:{time:string;kind:'提问'|'自测'|'资源完成'}[]=[];
+ const chats=visibleCourseChats(s,actor,cid);for(const m of chats)events.push({time:new Date(m.time).toISOString(),kind:'提问'});
+ const home=(personal?.ledger||[]).filter(l=>l.courseId===cid&&l.amount<0&&l.reason.startsWith('智能体对话：')&&l.id>1000000000000);
+ for(const l of home)events.push({time:new Date(l.id).toISOString(),kind:'提问'});
+ for(const a of attempts)events.push({time:a.createdAt,kind:'自测'});
+ let completed=0;
+ for(const item of artifacts){const p=item.studyProgress,o=item.studio!;if(!p)continue;const time=p.updatedAt||'';const quizzes=o.quiz||[];
+  if(o.kind==='自测题'){quizzes.forEach((q,i)=>{const point=materialLocation(c,q.source)?.chapter||q.source;points.push({point,material:q.source});const selected=q.options.indexOf(p.answers[i]),correct=q.options.indexOf(q.answer);if(selected<0||correct<0)return;attempts.push({id:item.id+':'+i,studentId:actor.id,courseId:cid,questionId:'studio:'+item.id+':'+i,version:1,point,material:q.source,question:q.question,options:q.options,selected,correct,explanation:'原文答案：'+q.answer+' · '+q.label,createdAt:time});if(time)events.push({time,kind:'自测'})});}
+  const done=o.kind==='自测题'&&quizzes.length>0&&quizzes.every((q,i)=>q.options.includes(p.answers[i]))||o.kind==='记忆闪卡'&&o.cards.length>0&&o.cards.every((_,i)=>p.mastered.includes(i));
+  if(done){completed++;if(time)events.push({time,kind:'资源完成'})}
+ }
+ return {attempts,points,events,questions:chats.length+home.length,completed}
+}
+export function studentLearningSummary(s:Store,u:User,cids:number[]){
+ const evidence=cids.map(cid=>({cid,...studyEvidence(s,u,u.id,cid)}));
+ const attempts=evidence.flatMap(e=>e.attempts),quiz=quizSummary(attempts);
+ const knowledge=evidence.flatMap(e=>{const q=quizSummary(e.attempts),names=[...new Set([...e.points.map(p=>p.point),...q.points.map(p=>p.point)])];return names.map(point=>({courseId:e.cid,point,material:e.points.find(p=>p.point===point)?.material||e.attempts.find(a=>a.point===point)?.material,total:q.points.find(p=>p.point===point)?.total||0,correct:q.points.find(p=>p.point===point)?.correct||0}))});
+ return {quiz,knowledge,events:evidence.flatMap(e=>e.events),questions:evidence.reduce((n,e)=>n+e.questions,0),completed:evidence.reduce((n,e)=>n+e.completed,0)};
+}

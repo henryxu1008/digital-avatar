@@ -142,6 +142,28 @@ try {
  await visible(page.getByRole('heading',{name:'AI学习工作台',exact:true}));
  assert.equal(await page.getByLabel('工作台当前课程').inputValue(),'1');
  assert.equal(await page.locator('.workbench .source:not(.chapter-toggle) input:checked').count(),1);
+ assert.equal(await page.locator('.workbench .chapter-toggle input').count(),0);
+ assert.equal(await page.locator('.workbench').getByRole('button',{name:'我的产物',exact:true}).count(),0);
+ assert.equal(await page.locator('.wb-studio .studio').count(),7);
+ const dims=await page.locator('.workbench').evaluate(el=>[...el.querySelectorAll(':scope > section')].map(s=>s.getBoundingClientRect().height));
+ assert.ok(dims.every(h=>Math.abs(h-dims[0])<2),'three workbench panes have equal height');
+ await page.locator('.wb-studio').getByRole('button',{name:/记忆闪卡/}).click();
+ const generate=page.getByRole('dialog',{name:'生成学习资源'});
+ await generate.getByRole('button',{name:'生成',exact:true}).click();
+ const generated=page.locator('.wb-studio .studio-task-row').filter({hasText:'记忆闪卡'});
+ await visible(generated.getByText(/已完成/));
+ await generated.getByRole('button',{name:'查看',exact:true}).click();
+ const result=page.getByRole('dialog',{name:'学习产物详情'});
+ await result.locator('.flash').click();
+ await visible(result.locator('.studio-citation'));
+ await result.getByRole('button',{name:'标记掌握',exact:true}).click();
+ await visible(result.getByRole('button',{name:'取消掌握',exact:true}));
+ await result.getByRole('button',{name:'关闭产物',exact:true}).click();
+ await at('学生端','学习产物');
+ await visible(page.locator('.note-card').filter({hasText:'人工智能导论 · 记忆闪卡'}));
+ await at('学生端','AI学习工作台');
+ await visible(page.locator('.wb-studio .studio-task-row').filter({hasText:'记忆闪卡'}).getByText(/已完成/));
+
  await page.getByPlaceholder('输入学习问题…',{exact:true}).fill('课程会话联动测试');
  await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
  await visible(page.locator('.workbench .chat .question').getByText('课程会话联动测试',{exact:true}));
@@ -168,9 +190,9 @@ try {
  assert.equal(await page.locator('.workbench .chat .question').getByText('另一门课程独立会话',{exact:true}).count(),0);
 
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
- await page.locator('.course-detail-shortcuts').getByRole('button',{name:/作业与测验/}).click();assert.equal(await page.getByLabel('作业所属课程').inputValue(),'1');await visible(page.getByRole('heading',{name:'课程自测',exact:true}));
+ await page.locator('.course-detail-shortcuts').getByRole('button',{name:/作业与测验/}).click();assert.equal(await page.getByLabel('作业所属课程').inputValue(),'1');assert.equal(await page.getByRole('heading',{name:'课程自测',exact:true}).count(),0);await visible(page.getByRole('heading',{name:'任务列表',exact:true}));await page.locator('.assignment-metrics').getByRole('button',{name:/待提交/}).click();assert.equal(await page.locator('.assignment-table tbody tr').count(),1);await page.locator('.assignment-metrics').getByRole('button',{name:/全部任务/}).click();
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
- await page.locator('.course-detail-shortcuts').getByRole('button',{name:/我的学情/}).click();assert.equal(await page.getByLabel('学情所属课程').inputValue(),'1');
+ await page.locator('.course-detail-shortcuts').getByRole('button',{name:/我的学情/}).click();assert.equal(await page.getByLabel('学情所属课程').inputValue(),'1');await visible(page.getByRole('heading',{name:'知识点学习分析',exact:true}));await visible(page.getByRole('heading',{name:'学习路径与建议',exact:true}));await visible(page.getByRole('heading',{name:'学习行为趋势',exact:true}));await visible(page.getByRole('heading',{name:'作业成绩与教师评语',exact:true}));assert.equal(await page.locator('.student-learning-analysis .study-metrics .metric').count(),4);
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
  await page.locator('.course-detail-shortcuts').getByRole('button',{name:/课程实验/}).click();assert.equal(await page.getByLabel('实验所属课程').inputValue(),'1');
  await at('学生端','我的课程');await courseCard.getByRole('button',{name:'进入AI学习',exact:true}).click();
@@ -242,10 +264,10 @@ try {
  await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
  await visible(page.locator('.course-detail-banner').getByText('教师配置的人工智能课程简介：基础概念与应用实践。',{exact:true}));
  await logout();
- await sso('教师端','T001');await at('教师端','作业与测验');assert.equal(await page.getByText('智能体基础作业',{exact:true}).count(),0);await page.getByRole('button',{name:/发布作业/}).click();await page.getByLabel('作业标题').fill('浏览器测试作业');await page.getByLabel('题目',{exact:true}).fill('测试问题');await page.getByRole('button',{name:'确认',exact:true}).click();await visible(page.getByText('浏览器测试作业',{exact:true}).first());await logout();
- await sso('学生端','S001');await at('学生端','作业与测验');let row=page.getByRole('row').filter({hasText:'浏览器测试作业'});await row.getByRole('button',{name:'去作答'}).click();await page.getByLabel('我的答案').fill('浏览器测试答案');await page.getByRole('button',{name:'确认',exact:true}).click();await visible(row.getByText('待批阅',{exact:true}));await logout();
- await sso('教师端','T001');await at('教师端','作业与测验');row=page.getByRole('row').filter({hasText:'浏览器测试作业'}).filter({hasText:'学生甲'});await row.getByRole('button',{name:'AI批阅 / 复核',exact:true}).click();await page.getByLabel('教师确认分数').fill('88');await page.getByRole('button',{name:'确认',exact:true}).click();await row.getByRole('button',{name:'发布成绩',exact:true}).click();await visible(row.getByText('已发布',{exact:true}));await logout();
- await sso('学生端','S001');await at('学生端','作业与测验');await visible(page.getByRole('row').filter({hasText:'浏览器测试作业'}).getByText('88',{exact:true}));await logout();
+ await sso('教师端','T001');await at('教师端','作业与测验');assert.equal(await page.getByText('智能体基础作业',{exact:true}).count(),0);await page.getByRole('button',{name:/发布作业/}).click();await page.getByLabel('发布任务所属课程',{exact:true}).selectOption('1');await page.getByLabel('作业标题').fill('浏览器测试作业');await page.getByRole('dialog').getByLabel('任务类型',{exact:true}).selectOption('测验');await page.getByLabel('题目',{exact:true}).fill('测试问题');await page.getByRole('button',{name:'确认',exact:true}).click();await visible(page.locator('.assignment-table').getByText('浏览器测试作业',{exact:true}).first());await logout();
+ await sso('学生端','S001');await at('学生端','作业与测验');let row=page.getByRole('row').filter({hasText:'浏览器测试作业'});await row.getByRole('button',{name:'去作答'}).click();await page.getByLabel('我的答案').fill('浏览器测试答案');await page.getByRole('button',{name:'确认',exact:true}).click();await visible(row.getByText('待批阅',{exact:true}));await visible(row.getByText('测验',{exact:true}));await row.getByRole('button',{name:'查看提交'}).click();await visible(page.getByText('浏览器测试答案',{exact:false}).last());await page.getByRole('button',{name:'关闭',exact:true}).click();await logout();
+ await sso('教师端','T001');await at('教师端','作业与测验');row=page.getByRole('row').filter({hasText:'浏览器测试作业'}).filter({hasText:'学生甲'});await row.getByRole('button',{name:'教师批阅',exact:true}).click();await page.getByLabel('教师确认分数').fill('88');await page.getByRole('button',{name:'确认',exact:true}).click();await row.getByRole('button',{name:'发布成绩',exact:true}).click();await visible(row.getByText('已发布',{exact:true}));await logout();
+ await sso('学生端','S001');await at('学生端','作业与测验');await visible(page.getByRole('row').filter({hasText:'浏览器测试作业'}).getByText('88/100',{exact:true}));await logout();
  await sso('管理端','A002');await page.goto(route('管理端','模型管理'));await visible(page.getByRole('heading',{name:'无权访问此页面',exact:true}));await logout();
  await sso('管理端','A001');await at('管理端','门户与分类');
  const catTable=page.locator('.category-tree-table').first();

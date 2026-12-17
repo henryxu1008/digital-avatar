@@ -1,4 +1,5 @@
 import {demoMaterialAssets,cleanMaterialAssets,fileKind} from './course-file-meta.ts';
+import type {StudioTask} from './studio-tasks.ts';
 import type {MaterialAsset,DocumentHit} from './course-file-meta.ts';
 import type {SupportTicket,PlatformAnnouncement,ServiceInfo} from './service-linkage.ts';
 import type {CategoryNode} from './agent-category-tree.ts';
@@ -18,13 +19,16 @@ import {cleanMaterialOutline} from './course-materials.ts';
 export type User={id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string};
 export type Org={id:string;name:string};
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;studentIds:string[]};
-export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;coverImage?:string;teachingStatus?:'未开始'|'进行中'|'已结束';materialOutline?:MaterialOutline;materialAssets?:Record<string,MaterialAsset>};
-export type Work={id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string};
+export const learningModes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'] as const;
+export type LearningMode=typeof learningModes[number];
+export const defaultSceneGuidance:Record<LearningMode,string>={'课前预习':'先浏览选定章节的概念、目标及陌生术语，记录预习问题。','课堂答疑':'结合选定资料核对疑问，比较定义、例子和推理过程。','课后复习':'回顾本次知识点，尝试复述原文并检查遗漏。','作业辅导':'梳理解题条件和步骤，独立完成作答后核对教材依据。','考前冲刺':'检查重点知识、薄弱环节与常见错误，完成自测后针对性复习。'};
+export type Course={id:number;name:string;classId:string;teacher:string;welcome:string;thinking:boolean;search:boolean;sceneGuidance?:Partial<Record<LearningMode,string>>;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;coverImage?:string;teachingStatus?:'未开始'|'进行中'|'已结束';materialOutline?:MaterialOutline;materialAssets?:Record<string,MaterialAsset>};
+export type Work={id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string;kind?:'作业'|'测验';publishedAt?:string;dueAt?:string;submittedAt?:string;gradedAt?:string;resultPublishedAt?:string;referenceAnswer?:string;sourceQuestion?:{id:string;version:number;material?:string};assignmentId?:string};
 export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean};
 export type Model={id:number;provider:string;name:string;enabled:boolean};
 export type Ledger={id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number;grantId?:string};
 export type CourseChat={courseId:number;q:string;a:string;sources:string[];mode:string;time:number;qaRef?:{id:string;version:number;question:string};documentRef?:DocumentHit};
-export type Personal={avatars:Avatar[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,{q:string;a:string}[]>;courseChats?:CourseChat[]};
+export type Personal={avatars:Avatar[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];studioTasks?:StudioTask[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,{q:string;a:string}[]>;courseChats?:CourseChat[]};
 export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
 export type Notice={id:number;classId:string;authorId:string;message:string};
 export type Audit={id:string;actorId:string;action:string;time:string};
@@ -89,22 +93,22 @@ export function scopedState(s:Store,u:User):State{
  const workAllowed=(w:Work)=>{const cls=allowed.find(c=>c.id===courses.find(x=>x.id===w.courseId)?.classId);return ids.has(w.courseId)&&!!cls?.studentIds.includes(w.studentId)&&(u.role!=='学生端'||w.studentId===u.id)};
  const own=s.personal[u.id]||emptyPersonal();const owners=u.role==='学生端'?[u.id]:isFull(u)?s.users.filter(x=>x.role==='学生端').map(x=>x.id):studentsFor(s,u).map(x=>x.id);
  const ledger=owners.flatMap(id=>(s.personal[id]?.ledger||[]).filter(l=>u.role!=='教师端'||!!l.classId&&classIds.has(l.classId)).map(x=>({...x,ownerId:id}))).sort((a,b)=>b.id-a.id);
- return{courses,works:s.works.filter(workAllowed),avatars:u.role==='学生端'?own.avatars:[],models:isFull(u)?s.models:[],points:roundPoints(u.role==='教师端'?ledger.reduce((n,l)=>n+l.amount,0):owners.reduce((n,id)=>n+(s.personal[id]?.points||0),0)),ledger,notes:u.role==='学生端'?own.notes:[],notices:s.notices.filter(n=>classIds.has(n.classId)).map(n=>n.message)}
+ return{courses,works:s.works.filter(workAllowed).map(w=>u.role==='学生端'?{...w,referenceAnswer:undefined,score:w.status==='已发布'?w.score:0,comment:w.status==='已发布'?w.comment:'',gradedAt:w.status==='已发布'?w.gradedAt:undefined}:w),avatars:u.role==='学生端'?own.avatars:[],models:isFull(u)?s.models:[],points:roundPoints(u.role==='教师端'?ledger.reduce((n,l)=>n+l.amount,0):owners.reduce((n,id)=>n+(s.personal[id]?.points||0),0)),ledger,notes:u.role==='学生端'?own.notes:[],notices:s.notices.filter(n=>classIds.has(n.classId)).map(n=>n.message)}
 }
 export function audit(s:Store,u:User,action:string):Store{return{...s,audits:[{id:crypto.randomUUID(),actorId:u.id,action,time:new Date().toISOString()},...s.audits]}}
 export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  const u=activeUser(s,user.id);if(!u)return s;
  const before=scopedState(s,u),after=fn(before),workMap=new Map(after.works.map(w=>[w.id,w]));
  let works=s.works.map(w=>{const old=before.works.find(x=>x.id===w.id),next=workMap.get(w.id);if(!old||!next)return w;
- if(u.role==='学生端'&&old.status==='待提交'&&next.status==='待批阅'&&next.answer.trim())return{...w,status:'待批阅' as const,answer:next.answer};
- if(u.role==='教师端'&&old.status==='待批阅'&&next.status==='待发布'&&Number.isFinite(next.score)&&next.score>=0&&next.score<=100)return{...w,score:next.score,comment:next.comment,status:'待发布' as const};
- if(u.role==='教师端'&&old.status==='待发布'&&next.status==='已发布')return{...w,status:'已发布' as const};return w});
+ if(u.role==='学生端'&&old.status==='待提交'&&next.status==='待批阅'&&next.answer.trim())return{...w,status:'待批阅' as const,answer:next.answer.trim(),submittedAt:new Date().toISOString()};
+ if(u.role==='教师端'&&old.status==='待批阅'&&next.status==='待发布'&&Number.isFinite(next.score)&&next.score>=0&&next.score<=100)return{...w,score:next.score,comment:next.comment,status:'待发布' as const,gradedAt:new Date().toISOString()};
+ if(u.role==='教师端'&&old.status==='待发布'&&next.status==='已发布')return{...w,status:'已发布' as const,resultPublishedAt:new Date().toISOString()};return w});
  if(u.role==='学生端'){
  const personal=s.personal[u.id]||emptyPersonal(),p=roundPoints(after.points);if(!Number.isFinite(p)||p<0||p>personal.points)return s;
  return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger.map(({ownerId,...l})=>l)}}}
  }
  if(u.role==='教师端'){
- const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),materialAssets:cleanMaterialAssets(next.materials,c.materialAssets),courseIntro:next.courseIntro?.slice(0,500),coverImage:next.coverImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.coverImage)&&next.coverImage.length<=700000?next.coverImage:undefined,teachingStatus:next.teachingStatus&&['未开始','进行中','已结束'].includes(next.teachingStatus)?next.teachingStatus:undefined,academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
+ const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,sceneGuidance:Object.fromEntries(learningModes.flatMap(m=>typeof next.sceneGuidance?.[m]==='string'?[[m,next.sceneGuidance[m]!.slice(0,500)]]:[])),materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),materialAssets:cleanMaterialAssets(next.materials,c.materialAssets),courseIntro:next.courseIntro?.slice(0,500),coverImage:next.coverImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.coverImage)&&next.coverImage.length<=700000?next.coverImage:undefined,teachingStatus:next.teachingStatus&&['未开始','进行中','已结束'].includes(next.teachingStatus)?next.teachingStatus:undefined,academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
  return{...s,courses,works};
  }
  if(isFull(u))return{...s,models:after.models};
@@ -119,8 +123,17 @@ export function addCourse(s:Store,u:User,classId:string,name:string,metadata?:{a
  const id=Math.max(0,...s.courses.map(c=>c.id))+1;
  return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:actor.name,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[],academicYear,semester,courseIntro:metadata?.courseIntro.trim().slice(0,500)}]},actor,'新增课程 '+name.trim())
 }
-export function publishAssignment(s:Store,u:User,courseId:number,title:string,question:string):Store{
- if(u.role!=='教师端'||!activeUser(s,u.id)||!courseIds(s,u).includes(courseId)||!title.trim()||!question.trim())return s;const course=s.courses.find(x=>x.id===courseId)!;const cls=s.classes.find(x=>x.id===course.classId)!;let id=Math.max(0,...s.works.map(w=>w.id))+1;const records:Work[]=cls.studentIds.filter(sid=>s.users.some(x=>x.id===sid&&x.status==='启用'&&x.role==='学生端')).map(studentId=>({id:id++,studentId,courseId,course:course.name,title:title.trim(),question:question.trim(),answer:'',status:'待提交',score:0,comment:''}));if(!records.length)return s;return audit({...s,works:[...s.works,...records]},u,'发布作业 '+title)
+export function publishAssignment(s:Store,u:User,courseId:number,title:string,question:string,meta?:{kind?:Work['kind'];dueAt?:string;referenceAnswer?:string;assignmentId?:string;sourceQuestion?:{id:string;version:number}}):Store{
+ const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId)||!title.trim()||title.trim().length>120||!question.trim()||question.length>6000)return s;
+ const course=s.courses.find(x=>x.id===courseId)!,cls=s.classes.find(x=>x.id===course.classId);if(!cls)return s;
+ const kind=meta?.kind||'作业',due=meta?.dueAt?.trim(),assignmentId=meta?.assignmentId||crypto.randomUUID();if(!['作业','测验'].includes(kind)||!assignmentId||assignmentId.length>100||s.works.some(w=>w.assignmentId===assignmentId)||due&&(!Number.isFinite(Date.parse(due))||Date.parse(due)<=Date.now())|| (meta?.referenceAnswer?.length||0)>6000)return s;
+ const q=meta?.sourceQuestion?(s.quizQuestions||[]).find(q=>q.id===meta.sourceQuestion!.id&&q.version===meta.sourceQuestion!.version&&q.courseId===courseId&&q.enabled):undefined;
+ if(meta?.sourceQuestion&&!q)return s;
+ const actualQuestion=q?[q.question,...q.options.map((o,i)=>String.fromCharCode(65+i)+'. '+o)].join('\n'):question.trim();
+ const referenceAnswer=q?String.fromCharCode(65+q.correct)+'. '+q.options[q.correct]+'\n'+q.explanation:meta?.referenceAnswer?.trim();
+ let id=Math.max(0,...s.works.map(w=>w.id))+1;const publishedAt=new Date().toISOString();
+ const records:Work[]=[...new Set(cls.studentIds)].filter(sid=>s.users.some(x=>x.id===sid&&x.status==='启用'&&x.role==='学生端')).map(studentId=>({id:id++,assignmentId,studentId,courseId,course:course.name,title:title.trim(),question:actualQuestion,answer:'',status:'待提交',score:0,comment:'',kind,publishedAt,dueAt:due?new Date(due).toISOString():undefined,referenceAnswer,sourceQuestion:q?{id:q.id,version:q.version,material:q.material}:undefined}));
+ if(!records.length)return s;return audit({...s,works:[...s.works,...records]},actor,'发布'+kind+' '+title.trim());
 }
 export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId?:number,grantId?:string):Store{
  const actor=activeUser(s,u.id),n=roundPoints(amount);
@@ -219,7 +232,7 @@ export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:stri
  const sources=[...new Set(input.sources)],q=input.q.trim();
  if(!course||!q||q.length>2000||own.points<1||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
  const time=Math.max(Date.now(),...own.ledger.map(l=>l.id+1));
- const hit=resolvePublishedCourseQA(s,actor,course.id,q),d=input.documentHit,doc=d&&sources.includes(d.material)&&course.materialAssets?.[d.material]?.id===d.assetId&&d.excerpt.trim()&&d.excerpt.length<=800?d:undefined;const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,time,qaRef:hit?.qaRef,documentRef:hit?undefined:doc,a:hit?'【课程问答库 · 教师发布】'+hit.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:'【预置学习建议 · '+input.mode+'】围绕「'+q+'」，建议先理解课程的核心概念，再结合教材中的例子完成练习。当前模型检索服务尚未接入。'};
+ const hit=resolvePublishedCourseQA(s,actor,course.id,q),d=input.documentHit,doc=d&&sources.includes(d.material)&&course.materialAssets?.[d.material]?.id===d.assetId&&d.excerpt.trim()&&d.excerpt.length<=800?d:undefined;const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,time,qaRef:hit?.qaRef,documentRef:hit?undefined:doc,a:hit?'【课程问答库 · 教师发布】'+hit.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:'【场景学习指引 · '+input.mode+'】'+(course.sceneGuidance?.[input.mode as LearningMode]?.trim()||defaultSceneGuidance[input.mode as LearningMode])+' 未匹配到可引用的原文；真实模型检索服务尚未接入。'};
  return {...s,personal:{...s.personal,[actor.id]:{...own,points:roundPoints(own.points-1),ledger:[{id:time,amount:-1,reason:'课程助教对话',classId:course.classId,courseId:course.id},...own.ledger],courseChats:[...(own.courseChats||[]),entry]}}};
 }
 
