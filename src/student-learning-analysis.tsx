@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {Course,Store,User,Work} from './identity';
-import {assignmentMistakes} from './assignment-items';
+import {assignmentMistakes,formatItemAnswer} from './assignment-items';
 import {studentQuestions} from './course-quiz';
 import {studentLearningSummary} from './study-evidence';
 type Props={store:Store;user:User;courses:Course[];works:Work[];onReview:(c:Course,m?:string)=>void;onQuiz:(c:Course,m?:string,point?:string)=>void};
@@ -11,7 +11,7 @@ export function StudentLearningAnalysis({store,user,courses,works,onReview,onQui
  const weak=knowledge.filter(p=>p.total&&p.correct<p.total).sort((a,b)=>a.correct/a.total-b.correct/b.total),unknown=knowledge.filter(p=>!p.total);
  const path=[...weak,...unknown,...knowledge.filter(p=>p.total&&p.correct===p.total)];
  const [expanded,setExpanded]=useState(false),[period,setPeriod]=useState(7),[wrongExpanded,setWrongExpanded]=useState(false),[pathExpanded,setPathExpanded]=useState(false),[wrongSource,setWrongSource]=useState('全部');
- const formal=assignmentMistakes(published),allWrong=[...(wrongSource!=='自主自测'?formal.map(a=>({id:'work:'+a.id,courseId:a.courseId,material:a.item.material,title:a.item.question,source:'作业与测验 · '+a.title,answer:a.item.answer||'未提交',reference:a.item.referenceAnswer,explanation:a.item.comment||'',grade:a.item.awarded+'/'+a.item.max+'分'})):[]),...(wrongSource!=='作业与测验'?quiz.wrong.map(a=>({id:'quiz:'+a.id,courseId:a.courseId,material:a.material,title:a.point+' · '+a.question,source:'自主自测',answer:a.options[a.selected],reference:a.options[a.correct],explanation:a.explanation,grade:undefined})):[])];
+ const formal=assignmentMistakes(published),allWrong=[...(wrongSource!=='自主自测'?formal.map(a=>({id:'work:'+a.id,courseId:a.courseId,material:a.item.material,title:a.item.question,source:'作业与测验 · '+a.title,answer:formatItemAnswer(a.item,a.item.answer)||'未提交',reference:a.item.referenceAnswer,explanation:a.item.comment||'',grade:a.item.awarded+'/'+a.item.max+'分'})):[]),...(wrongSource!=='作业与测验'?quiz.wrong.map(a=>({id:'quiz:'+a.id,courseId:a.courseId,material:a.material,title:a.point+' · '+a.question,source:'自主自测',answer:a.options[a.selected],reference:a.options[a.correct],explanation:a.explanation,grade:undefined})):[])];
  const metric=(label:string,value:string|number,desc:string)=><div className="metric"><span>{label}</span><strong>{value}</strong><small>{desc}</small></div>;
  const course=(id:number)=>courses.find(c=>c.id===id);
  const canQuiz=(c:Course,m?:string,point?:string)=>studentQuestions(store,user,c.id).some(q=>point?q.point===point:m?q.material===m:true);
