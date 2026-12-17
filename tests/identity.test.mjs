@@ -324,3 +324,28 @@ test('authorized course assistant uses stable identity and follows teacher confi
  next=saveClass(next,admin,{...next.classes.find(c=>c.id==='C01'),studentIds:['S003']});
  assert.equal(directoryFor(next,a,catalog).some(x=>x.id===id),false);
 });
+
+import {createStudioTasks,studioTasksFor,startStudioTask,completeStudioTask,failStudioTask,deriveStudioOutput,updateStudioProgress} from '../src/studio-tasks.ts';
+import {artifactsFor,removeArtifact} from '../src/learning-artifacts.ts';
+test('Studio batch stores one artifact per successful task, supports retry without duplicate completion, checks source version',()=>{
+ const {s,a,b,t1,admin}=setup(),course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
+ const input={courseId:1,kinds:['记忆闪卡','音频播客'],materials:[material],mode:'课前预习',goal:'理解课程概念',difficulty:'基础',batchId:'studio-test-batch'};
+ assert.equal(createStudioTasks(s,b,input),s);assert.equal(createStudioTasks(s,t1,input),s);
+ let next=createStudioTasks(s,a,input);assert.equal(studioTasksFor(next,a).length,2);assert.equal(createStudioTasks(next,a,input),next);
+ const flash=studioTasksFor(next,a).find(t=>t.kind==='记忆闪卡'),audio=studioTasksFor(next,a).find(t=>t.kind==='音频播客');
+ next=startStudioTask(next,a,flash.id);assert.equal(startStudioTask(next,a,flash.id),next);
+ const output=deriveStudioOutput(flash,[{name:material,assetId:asset.id,sections:[{label:'第 1 页',text:'Artificial intelligence studies reasoning and learning.'}]}]);
+ next=completeStudioTask(next,a,flash.id,output);assert.equal(artifactsFor(next,a).length,1);assert.equal(completeStudioTask(next,a,flash.id,output),next);assert.equal(artifactsFor(next,b).length,0);
+ const item=artifactsFor(next,a)[0];assert.equal(item.taskId,flash.id);assert.equal(item.sourceVersions[material],asset.id);
+ next=updateStudioProgress(next,a,item.id,{mastered:[0]});assert.deepEqual(artifactsFor(next,a)[0].studyProgress.mastered,[0]);
+ next=startStudioTask(next,a,audio.id);assert.throws(()=>deriveStudioOutput(audio,[]),/语音合成/);next=failStudioTask(next,a,audio.id,'语音服务未接入');next=startStudioTask(next,a,audio.id);assert.equal(studioTasksFor(next,a).find(t=>t.id===audio.id).attempts,2);assert.equal(artifactsFor(next,a).length,1);
+ assert.equal(next.personal[a.id].points,s.personal[a.id].points);
+ const revoked=saveClass(next,admin,{...next.classes.find(c=>c.id==='C01'),studentIds:['S003']});assert.equal(studioTasksFor(revoked,a).length,0);assert.equal(artifactsFor(revoked,a).length,0);assert.equal(updateStudioProgress(revoked,a,item.id,{mastered:[]}),revoked);
+ const deleted=removeArtifact(next,a,item.id);assert.equal(artifactsFor(deleted,a).length,0);assert.equal(studioTasksFor(deleted,a).some(t=>t.id===flash.id),false);
+});
+test('teacher scene guidance is applied to the selected course and learning mode',()=>{
+ const {s,a,t1}=setup(),course=s.courses.find(c=>c.id===1);
+ const next=updateScoped(s,t1,d=>({...d,courses:d.courses.map(c=>c.id===1?{...c,sceneGuidance:{'课前预习':'先阅读第一章再列出问题。'}}:c)}));
+ const result=recordCourseChat(next,a,{courseId:1,q:'本节如何学习',mode:'课前预习',sources:[course.materials[0]]});
+ assert.ok(visibleCourseChats(result,a,1).at(-1).a.includes('先阅读第一章再列出问题。'));
+});
