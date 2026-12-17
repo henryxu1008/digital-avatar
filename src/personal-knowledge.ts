@@ -1,10 +1,10 @@
 import type {Store,User} from './identity.ts';
-import {activeUser,courseIds,emptyPersonal,audit} from './identity.ts';
-import {notesFor} from './learning-notes.ts';
+import {activeUser,courseIds,emptyPersonal,audit,visibleCourseChats} from './identity.ts';
+import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 import {artifactsFor} from './learning-artifacts.ts';
 import type {MaterialAsset,DocumentSection} from './course-file-meta.ts';
 export type KnowledgeSourceType='手工文本'|'学习笔记'|'学习产物'|'上传文件'|'课程资料';
-export type KnowledgeEntry={id:string;title:string;content:string;sourceType:KnowledgeSourceType;sourceId?:string;courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceVersion?:string;enabled:boolean;createdAt:string;updatedAt:string;createdBy?:string;updatedBy?:string;asset?:MaterialAsset;fileType?:string;size?:number;sections?:{label:string;text:string}[];hitCount?:number;indexLimited?:boolean};
+export type KnowledgeEntry={id:string;title:string;content:string;sourceType:KnowledgeSourceType;sourceId?:string;courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number;sourceVersion?:string;enabled:boolean;createdAt:string;updatedAt:string;createdBy?:string;updatedBy?:string;asset?:MaterialAsset;fileType?:string;size?:number;sections?:{label:string;text:string}[];hitCount?:number;indexLimited?:boolean};
 export type PersonalKnowledge={id:string;avatarId?:number;name:string;intro:string;entries:KnowledgeEntry[];createdAt:string;updatedAt:string};
 export function knowledgeFor(s:Store,u:User):PersonalKnowledge[]{const actor=activeUser(s,u.id);return actor?.role==='学生端'?s.personal[actor.id]?.knowledgeBases||[]:[]}
 function own(s:Store,u:User){const actor=activeUser(s,u.id);return actor?.role==='学生端'?(s.personal[actor.id]||emptyPersonal()):undefined}
@@ -20,14 +20,15 @@ export function removeKnowledge(s:Store,u:User,id:string):Store{
  const all=knowledgeFor(s,u),p=own(s,u),k=all.find(k=>k.id===id);if(!p||!k)return s;
  const next=write(s,u,all.filter(k=>k.id!==id));return audit({...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],avatars:p.avatars.map(a=>a.knowledgeIds?{...a,knowledgeIds:a.knowledgeIds.filter(x=>x!==id)}:a)}}},u,'删除知识库 '+k.name);
 }
-function sourceAllowed(s:Store,u:User,e:{courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>}){
+function sourceAllowed(s:Store,u:User,e:{courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number}){
  if(e.courseId===undefined&&!e.courseName)return true;
  const ids=courseIds(s,u),c=s.courses.find(c=>ids.includes(c.id)&&(e.courseId!==undefined?c.id===e.courseId:c.name===e.courseName));if(!c)return false;
+ if(e.sourceChatTime!==undefined&&!visibleCourseChats(s,u,c.id).some(m=>m.time===e.sourceChatTime))return false;
  return e.sourceMaterials.every(m=>c.materials.includes(m)&&(!e.sourceVersions?.[m]||c.materialAssets?.[m]?.id===e.sourceVersions[m]));
 }
 export function knowledgeEntryAllowed(s:Store,u:User,id:string,eid:string){const e=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);return !!e&&sourceAllowed(s,u,e)}
 export function knowledgeSources(s:Store,u:User){
- return [...notesFor(s,u).map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions,sourceVersion:n.updatedAt})),...artifactsFor(s,u).map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));
+ return [...notesFor(s,u).filter(n=>noteSourceAllowed(s,u,n)).map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions,sourceChatTime:n.chatSnapshot?.time,sourceVersion:n.updatedAt})),...artifactsFor(s,u).map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));
 }
 export function knowledgeCourseSources(s:Store,u:User){return courseIds(s,u).flatMap(id=>{const c=s.courses.find(c=>c.id===id);return c?c.materials.flatMap(name=>{const asset=c.materialAssets?.[name];return asset?[{courseId:id,courseName:c.name,name,asset}]:[]}):[]})}
 function changeEntries(s:Store,u:User,id:string,fn:(k:PersonalKnowledge)=>KnowledgeEntry[]|null):Store{
