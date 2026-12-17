@@ -5,7 +5,7 @@ import type {LearningArtifact} from './learning-artifacts.ts';
 export const studioKinds=['自测题','记忆闪卡','思维导图','课件PPT','音频播客','知识信息图','知识卡片与学习笔记'] as const;
 export type StudioKind=typeof studioKinds[number];
 export type StudioOutput={kind:StudioKind;cards:{heading:string;text:string;source:string;label:string}[];quiz?:{question:string;answer:string;options:string[];source:string;label:string}[]};
-export type StudioTask={id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板';templateVersion:1;goal:string;difficulty:'基础'|'进阶'|'综合';createdAt:string;status:'待生成'|'生成中'|'已完成'|'失败';error?:string;artifactId?:string;attempts:number;chatTurnIds?:number[]};
+export type StudioTask={id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板';templateVersion:1;goal:string;difficulty:'基础'|'进阶'|'综合';createdAt:string;status:'待生成'|'生成中'|'已完成'|'失败';error?:string;artifactId?:string;attempts:number;startedAt?:string;finishedAt?:string;chatTurnIds?:number[]};
 type Source={name:string;assetId:string;sections:DocumentSection[]};
 const modes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'];
 const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return a?.role==='学生端'?a:undefined};
@@ -24,10 +24,10 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
 export function studioTaskChats(s:Store,u:User,id:string){const t=studioTasksFor(s,u).find(t=>t.id===id);return t?visibleCourseChats(s,u,t.courseId).filter(m=>t.chatTurnIds?.includes(m.time)):[]}
 export function studioRetryAllowed(t:StudioTask){return t.status==='失败'&&t.kind!=='音频播客'&&!/没有可提取文本|文本不足以构造|原文不可用或已变更|资料已变更/.test(t.error||'')}
 export function startStudioTask(s:Store,u:User,id:string):Store{
- const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||!['待生成','失败'].includes(t.status))return s;const p=s.personal[a.id];return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'生成中',error:undefined,attempts:x.attempts+1}:x)}}}
+ const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||!['待生成','失败'].includes(t.status))return s;const p=s.personal[a.id];return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'生成中',error:undefined,startedAt:new Date().toISOString(),finishedAt:undefined,attempts:x.attempts+1}:x)}}}
 }
 export function failStudioTask(s:Store,u:User,id:string,error:string):Store{
- const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中')return s;const p=s.personal[a.id];return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'失败',error:error.slice(0,500)}:x)}}}
+ const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中')return s;const p=s.personal[a.id];return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'失败',finishedAt:new Date().toISOString(),error:error.slice(0,500)}:x)}}}
 }
 export function deriveStudioOutput(t:StudioTask,sources:Source[]):StudioOutput{
  if(t.kind==='音频播客')throw Error('音频播客需要正式语音合成服务，当前不可生成音频文件。');
@@ -46,7 +46,7 @@ export function completeStudioTask(s:Store,u:User,id:string,output:StudioOutput)
  const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中'||output.kind!==t.kind||!output.cards.length||output.cards.some(c=>!t.materials.includes(c.source)))return s;
  const p=s.personal[a.id],artifactId=crypto.randomUUID(),createdAt=new Date().toISOString();
  const item:LearningArtifact={id:artifactId,kind:t.kind,sourceId:t.id,title:t.courseName+' · '+t.kind,content:output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.versions,taskId:t.id};
- return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])],studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'已完成',artifactId}:x)}}};
+ return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])],studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'已完成',finishedAt:createdAt,artifactId}:x)}}};
 }
 export function studioArtifactAuthorized(s:Store,u:User,a:LearningArtifact){if(!a.taskId)return true;const t=studioTasksFor(s,u).find(t=>t.id===a.taskId);return !!t&&t.status==='已完成'&&t.artifactId===a.id}
 
