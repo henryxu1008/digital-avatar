@@ -424,3 +424,13 @@ test('empty quiz bank uses authorized real course outline without inventing know
  assert.equal(studentLearningSummary(next,b,[1]).knowledge.length,0);
  assert.ok(studentLearningSummary(next,a,[3]).knowledge.every(p=>p.courseId===3));
 });
+
+import {navigation,parseRoute,pagesFor,routeHash} from '../src/navigation.ts';
+import {resourceKindByPage,resourceLabel} from '../src/agent-directory.ts';
+test('resource plaza preserves ten student modules and private knowledge and skills',()=>{
+ assert.equal(navigation['学生端'].length,10);assert.equal(navigation['教师端'].length,8);
+ assert.deepEqual(navigation['学生端'].find(g=>g.title==='资源广场').pages.map(p=>p.title),['教师资源','学生资源','智能体']);
+ assert.ok(navigation['学生端'].find(g=>g.title==='我的资源').pages.some(p=>p.title==='知识库'));
+ assert.ok(navigation['学生端'].find(g=>g.title==='我的资源').pages.some(p=>p.title==='技能库'));
+ for(const role of ['学生端','教师端']){assert.equal(parseRoute('#/'+encodeURIComponent(role)+'/'+encodeURIComponent('智能体广场')).page,'智能体');for(const page of Object.keys(resourceKindByPage)){assert.equal(parseRoute(routeHash(role,page)).page,page);assert.ok(pagesFor(role).some(p=>p.title===page));assert.equal(resourceLabel(resourceKindByPage[page]),page)}}
+});
