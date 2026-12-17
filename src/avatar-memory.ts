@@ -36,7 +36,7 @@ export function setAvatarMemoryEnabled(s:Store,u:User,id:number,enabled:boolean)
  const p=personal(s,u);if(!p?.avatars.some(a=>a.id===id))return s;const old=memorySettings(s,u);
  const disabled=new Set(old.enabled?old.disabledAvatarIds:p.avatars.map(a=>a.id));
  if(enabled)disabled.delete(id);else disabled.add(id);
- return {...s,personal:{...s.personal,[u.id]:{...p,memorySettings:{...old,enabled:true,disabledAvatarIds:[...disabled]}}}};
+ return {...s,personal:{...s.personal,[u.id]:{...p,memorySettings:{...old,enabled:true,disabledAvatarIds:[...disabled]},memorySessions:!enabled?{...p.memorySessions,[String(id)]:undefined}:p.memorySessions}}};
 }
 export function courseMemoryEnabled(s:Store,u:User,cid:number){return !!personal(s,u)&&courseIds(s,u).includes(cid)&&!!memorySettings(s,u).enabledCourseIds?.includes(cid)}
 export function setCourseMemoryEnabled(s:Store,u:User,cid:number,enabled:boolean):Store{
@@ -62,7 +62,7 @@ export function finishMemorySession(s:Store,u:User,id:number,nextSession:string)
  const p=personal(s,u);if(!p?.avatars.some(a=>a.id===id)||!nextSession)return s;
  const current=memorySession(s,u,id);let next=s;
  if(current&&avatarMemoryEnabled(s,u,id)){
- const turns=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===current);
+ const turns=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===current&&t.memoryEligible===true);
  for(const [i,t] of turns.entries()){
  const content=t.q.match(/^(?:请)?(?:帮我)?记住[：:\s]+(.{1,400})$/)?.[1]?.trim();
  // Explicit statements only. No inferred facts or credential-like strings.
