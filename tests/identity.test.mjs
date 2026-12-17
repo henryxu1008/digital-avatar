@@ -676,3 +676,13 @@ test('authorized memory governance requires a reason, logs access, and rejects r
  next=governMemory(next,admin,a.id,m.id,'delete','删除测试记录');assert.equal(memoriesFor(next,a).length,0);
  assert.equal(saveMemoryEnginePreference(next,restricted,{backend:'pgvector',vectorModel:'test'}),next);next=saveMemoryEnginePreference(next,admin,{backend:'独立记忆服务',vectorModel:'test'});assert.equal(memoryEnginePreference(next,admin).backend,'独立记忆服务');assert.equal(memoryEnginePreference(next,b),undefined);
 });
+
+import {captureCurrentSessionMemory,memoryConversationSources} from '../src/avatar-memory.ts';
+test('session-scoped memories recall only within their actual session and resolve original conversation',()=>{
+ let {s,a,b}=setup();s=setAvatarMemoryEnabled(s,a,101,true);s=ensureMemorySession(s,a,101,'scope-session');
+ s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],agentChats:{'personal-101':[{q:'请记住会话级：当前论文方向',a:'样例',sessionId:'scope-session',memoryEligible:true}]}}}};
+ s=captureCurrentSessionMemory(s,a,101);const m=memoriesFor(s,a)[0];
+ assert.equal(m.scope,'会话级');assert.equal(recallMemory(s,a,101,'论文','scope-session').length,1);assert.equal(recallMemory(s,a,101,'论文','other-session').length,0);
+ assert.equal(memoryConversationSources(s,a,m)[0].question,'请记住会话级：当前论文方向');assert.deepEqual(memoryConversationSources(s,b,m),[]);
+ s=finishMemorySession(s,a,101,'next-session');assert.equal(memoriesFor(s,a).length,1);assert.equal(recallMemory(s,a,101,'论文','next-session').length,0);
+});
