@@ -32,7 +32,7 @@ function originalFixture(w:Work,s:Store){
  const expected:Work={...f,course:c.name,question:legacyQuestion,answer:f.status==='待提交'?'':'使用课程知识完成分析。',comment:f.status==='已发布'?'请结合具体案例继续复习。':''};
  // Only exact untouched built-in examples are replaceable; never alter a real or edited submission.
  const keys=Object.keys(expected) as (keyof Work)[];
- return keys.every(k=>w[k]===expected[k])&&Object.keys(w).every(k=>keys.includes(k as keyof Work));
+ return keys.every(k=>k==='answer'?(w.answer===expected.answer||f.status!=='待提交'&&w.answer.replace(/^(?:【演示】|\[演示\])\s*/,'')===expected.answer):w[k]===expected[k])&&Object.keys(w).every(k=>keys.includes(k as keyof Work));
 }
 export function migrateDemoAssignments(s:Store,storage?:Pick<Storage,'getItem'>):Store{
  let changed=false;const works=s.works.map(w=>{
