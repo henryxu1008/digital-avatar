@@ -19,6 +19,7 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  const tasks:StudioTask[]=kinds.map(kind=>({id:crypto.randomUUID(),batchId:input.batchId,courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,goal:input.goal.trim(),difficulty:input.difficulty,template:'本地原文学习模板',templateVersion:1,createdAt:new Date().toISOString(),status:'待生成',attempts:0}));
  return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:[...tasks,...existing]}}}
 }
+export function studioRetryAllowed(t:StudioTask){return t.status==='失败'&&t.kind!=='音频播客'&&!/没有可提取文本|文本不足以构造|原文不可用或已变更|资料已变更/.test(t.error||'')}
 export function startStudioTask(s:Store,u:User,id:string):Store{
  const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||!['待生成','失败'].includes(t.status))return s;const p=s.personal[a.id];return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'生成中',error:undefined,attempts:x.attempts+1}:x)}}}
 }
