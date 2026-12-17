@@ -6,7 +6,7 @@ import type {ReviewRow} from './study-review';
 import {visibleQuizAttempts,quizSummary} from './course-quiz';
 import type {Course,Store,User,Work,StudyIntervention} from './identity';
 import {scopedState,studyInterventionsFor,sendStudyIntervention,completeStudyIntervention} from './identity';
-type Props={store:Store;user:User;setStore:(next:Store)=>void;notify:(message:string)=>void;onReview:(course:Course,material?:string,row?:ReviewRow)=>void;initialCourse?:number;teacherMode?:'analysis'|'intervention';onIntervention?:(courseId:number,studentId:string)=>void;initialStudent?:string;onQuiz?:(course:Course,material?:string,point?:string,ids?:string[])=>void;initialIntervention?:string;initialWrong?:boolean;onStudioQuiz?:(row:ReviewRow)=>void;onGrades?:(filter:string)=>void;onWork?:(id:number)=>void};
+type Props={store:Store;user:User;setStore:(next:Store)=>void;notify:(message:string)=>void;onReview:(course:Course,material?:string,row?:ReviewRow)=>void;initialCourse?:number;teacherMode?:'analysis'|'intervention';onIntervention?:(courseId:number,studentId:string)=>void;initialStudent?:string;onQuiz?:(course:Course,material?:string,point?:string,ids?:string[])=>void;initialIntervention?:string;initialWrong?:boolean;onStudioQuiz?:(row:ReviewRow)=>void;onGrades?:(filter:string)=>void;onWork?:(id:number,itemId?:string)=>void};
 export function StudyFeedback({store,user,setStore,notify,onReview,initialCourse,teacherMode,onIntervention,initialStudent,onQuiz,initialIntervention,initialWrong,onStudioQuiz,onGrades,onWork}:Props){
  const data=scopedState(store,user),teacher=user.role==='教师端';
  const [filter,setFilter]=useState(initialCourse?String(initialCourse):'全部'),[query,setQuery]=useState(''),[taskFilter,setTaskFilter]=useState('全部');
