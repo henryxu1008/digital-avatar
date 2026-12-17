@@ -372,3 +372,23 @@ test('learning evidence merges studio attempts and home course questions without
  assert.equal(studyEvidence(next,a,a.id,1).questions,2);assert.equal(studyEvidence(next,t1,a.id,1).completed,1);
  assert.equal(studyEvidence(next,t2,a.id,1).questions,0);assert.equal(studyEvidence(next,b,a.id,1).attempts.length,0);
 });
+
+import {saveAvatarProfile,saveSoul,ownAvatar,defaultSoul,saveAvatarCapabilities,mountedKnowledge,testAvatar,createAvatarShare,avatarShares,claimAvatarShare,shareAccess,revokeAvatarShare,removePersonalAvatar} from '../src/personal-avatar.ts';
+test('personal avatar creates main and secondary avatars with structured soul and controlled memory',()=>{
+ let {s,a,b,c,t1}=setup();assert.equal(saveAvatarProfile(s,t1,{name:'越权',intro:'',visibility:'仅自己'}),s);
+ s=saveAvatarProfile(s,c,{name:'首个分身',intro:'学习助手',visibility:'仅自己'});const id=s.personal[c.id].avatars[0].id;assert.equal(ownAvatar(s,c,id).values,defaultSoul.values);assert.equal(memorySettings(s,c).enabled,false);
+ s=saveAvatarProfile(s,c,{name:'第二分身',intro:'',visibility:'授权访问'});const second=s.personal[c.id].avatars[1].id;assert.equal(s.personal[c.id].avatars[0].id,id);assert.equal(removePersonalAvatar(s,c,id),s);
+ assert.equal(saveSoul(s,b,id,defaultSoul),s);s=saveSoul(s,c,id,{...defaultSoul,style:'严谨简洁'});assert.ok(testAvatar(s,c,id,'测试问题').answer.includes('严谨简洁'));
+ s=saveAvatarCapabilities(s,c,id,[],[second]);assert.equal(saveAvatarCapabilities(s,c,second,[],[id]),s);
+ assert.equal(saveAvatarCapabilities(s,c,id,['无效库'],[]),s);
+ s=createAvatarShare(s,c,second,{expiresAt:new Date(Date.now()+86400000).toISOString(),limit:1,permission:'浏览'});const t=avatarShares(s,c,second)[0];assert.ok(shareAccess(s,c.id,second,t.id,a.id));assert.equal(shareAccess(s,c.id,second,t.id,a.id,'对话'),undefined);
+ s=claimAvatarShare(s,c.id,second,t.id,a.id);assert.equal(claimAvatarShare(s,c.id,second,t.id,a.id),s);assert.equal(shareAccess(s,c.id,second,t.id,b.id),undefined);
+ assert.equal(publicProfile(s,{ownerId:c.id,avatarId:second,ticket:t.id}),null);assert.ok(publicProfile(s,{ownerId:c.id,avatarId:second,ticket:t.id},a.id));
+ s=revokeAvatarShare(s,c,second,t.id);assert.equal(shareAccess(s,c.id,second,t.id,a.id),undefined);
+ s=removePersonalAvatar(s,c,second);assert.equal(ownAvatar(s,c,second),undefined);assert.deepEqual(ownAvatar(s,c,id).childAgentIds,[]);
+});
+test('avatar capability tests read only owned mounted and enabled knowledge and memory',()=>{
+ let {s,a,b}=setup();s=saveKnowledge(s,a,{avatarId:101,name:'我的资料',intro:''});const k=knowledgeFor(s,a)[0];s=addKnowledgeEntry(s,a,k.id,{sourceType:'手工文本',title:'验证词',content:'验证词的真实原文'});
+ assert.equal(mountedKnowledge(s,a,101).length,1);assert.equal(testAvatar(s,a,101,'验证词').hits.length,1);assert.equal(testAvatar(s,b,101,'验证词'),undefined);
+ s=saveAvatarCapabilities(s,a,101,[],[]);assert.equal(testAvatar(s,a,101,'验证词').hits.length,0);assert.equal(knowledgeFor(s,a).length,1);
+});
