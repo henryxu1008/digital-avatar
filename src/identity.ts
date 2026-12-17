@@ -1,4 +1,5 @@
 import {migrateDemoAssignments} from './demo-assignments.ts';
+import {migrateDemoMemories} from './demo-memories.ts';
 import {demoMaterialAssets,cleanMaterialAssets,fileKind} from './course-file-meta.ts';
 import type {StudioTask} from './studio-tasks.ts';
 import type {MaterialAsset,DocumentHit} from './course-file-meta.ts';
@@ -34,7 +35,7 @@ export type Model={id:number;provider:string;name:string;enabled:boolean};
 export type Ledger={id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number;grantId?:string};
 export type CourseChat={courseId:number;q:string;a:string;sources:string[];mode:string;time:number;qaRef?:{id:string;version:number;question:string};documentRef?:DocumentHit};
 export type AgentChat={q:string;a:string;sessionId?:string;memoryEligible?:boolean;agentName?:string;courseId?:number;reusable?:boolean;qaRef?:CourseChat['qaRef']};
-export type Personal={demoLearningNotesSeeded?:boolean;reviewRecords?:Record<string,import('./study-review.ts').ReviewRecord>;avatars:Avatar[];avatarShares?:import('./personal-avatar.ts').AvatarShare[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];studioTasks?:StudioTask[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;memorySessions?:Record<string,string|undefined>;memoryProcessedRefs?:string[];skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,AgentChat[]>;courseChats?:CourseChat[]};
+export type Personal={demoMemoryFixturesV1?:boolean;demoLearningNotesSeeded?:boolean;reviewRecords?:Record<string,import('./study-review.ts').ReviewRecord>;avatars:Avatar[];avatarShares?:import('./personal-avatar.ts').AvatarShare[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];studioTasks?:StudioTask[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;memorySessions?:Record<string,string|undefined>;memoryProcessedRefs?:string[];skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,AgentChat[]>;courseChats?:CourseChat[]};
 export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
 export type Notice={id:number;classId:string;authorId:string;message:string};
 export type Audit={id:string;actorId:string;action:string;time:string};
@@ -80,7 +81,7 @@ export function migrateDemoCourseMetadata(s:Store):Store{
  });
  return changed?{...s,courses}:s;
 }
-export function loadStore():Store{try{const raw=localStorage.getItem(STORE_KEY);if(raw){const data=JSON.parse(raw) as Store;if(Array.isArray(data.users)&&Array.isArray(data.classes)&&data.personal)return migrateDemoLearningNotes(migrateDemoAssignments(migrateDemoCourseMetadata(data),localStorage))}}catch{}return migrateDemoLearningNotes(migrateDemoAssignments(seedStore()))}
+export function loadStore():Store{try{const raw=localStorage.getItem(STORE_KEY);if(raw){const data=JSON.parse(raw) as Store;if(Array.isArray(data.users)&&Array.isArray(data.classes)&&data.personal)return migrateDemoMemories(migrateDemoLearningNotes(migrateDemoAssignments(migrateDemoCourseMetadata(data),localStorage)))}}catch{}return migrateDemoMemories(migrateDemoLearningNotes(migrateDemoAssignments(seedStore())))}
 // Public fixture credentials for local interaction tests only. Never use as production authentication.
 export function campusTestUser(s:Store,role:Role,account:string,password:string):User|undefined{
  const id=account.trim().toUpperCase();
