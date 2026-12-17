@@ -416,3 +416,11 @@ test('teacher group is visible to assigned students, tracks membership and does 
  s=sendRoomMessage(s,a,[],id,'小组讨论');assert.equal(roomsFor(s,a,[]).find(r=>r.id===id).messages.length,1);
  s=removeStudentGroup(s,t1,cls.id,group.id);assert.equal(roomsFor(s,a,[]).some(r=>r.id===id),false);assert.equal(sendRoomMessage(s,a,[],id,'撤销后'),s);
 });
+
+test('empty quiz bank uses authorized real course outline without inventing knowledge mastery',()=>{
+ const {s,a,b}=setup(),c=s.courses.find(c=>c.id===1),next={...s,quizQuestions:[],quizAttempts:[]};
+ const result=studentLearningSummary(next,a,[1]);assert.equal(result.quiz.answered,0);assert.equal(result.quiz.correct,0);assert.equal(result.knowledge.length>0,true);
+ assert.ok(result.knowledge.every(p=>p.kind==='章节'&&p.total===0&&p.correct===0&&c.materials.includes(p.material)));
+ assert.equal(studentLearningSummary(next,b,[1]).knowledge.length,0);
+ assert.ok(studentLearningSummary(next,a,[3]).knowledge.every(p=>p.courseId===3));
+});
