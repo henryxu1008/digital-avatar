@@ -446,6 +446,12 @@ try {
  assert.ok(await page.locator('.personal-avatar-card').first().evaluate(el=>el.getBoundingClientRect().width<el.parentElement.getBoundingClientRect().width/2));
  await page.getByRole('button',{name:'＋ 创建分身',exact:true}).click();
  const avatarCreate=page.getByRole('dialog',{name:'创建分身'});
+ assert.equal(await avatarCreate.getByLabel('仅自己可用',{exact:true}).isChecked(),true);
+ await avatarCreate.getByLabel('授权用户可用',{exact:true}).check();
+ await visible(avatarCreate.getByText(/不展示在资源广场/));
+ await avatarCreate.getByLabel('公开至资源广场',{exact:true}).check();
+ await visible(avatarCreate.getByText(/不公开个人知识库/));
+ await avatarCreate.getByLabel('仅自己可用',{exact:true}).check();
  await avatarCreate.getByLabel('分身名称',{exact:true}).fill('分身浏览器验收');
  await avatarCreate.getByLabel('分身简介',{exact:true}).fill('分身配置联动测试');
  await avatarCreate.getByRole('button',{name:'创建分身',exact:true}).click();
