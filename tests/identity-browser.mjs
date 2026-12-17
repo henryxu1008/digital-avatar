@@ -55,6 +55,8 @@ try {
  // Personal note list and searchable course/section pickers.
  await at('学生端','学习笔记');
  await visible(page.getByRole('button',{name:'人工智能导论学习笔记：理解模型应用场景。',exact:true}));
+ await visible(page.getByRole('button',{name:'【演示】跨章节知识梳理',exact:true}));
+ await visible(page.getByRole('button',{name:'【演示】个人学习方法与复习计划',exact:true}));
  assert.equal(await page.getByText('整理旧笔记',{exact:true}).count(),0);
  await page.getByRole('button',{name:'＋ 新建笔记',exact:true}).click();
  let noteEditor=page.getByRole('dialog',{name:'编辑学习笔记'});
@@ -62,7 +64,7 @@ try {
  await noteEditor.getByLabel('笔记内容').fill('无需课程也可保存');
  await noteEditor.getByRole('button',{name:'保存笔记',exact:true}).click();
  await visible(page.getByRole('button',{name:'专项验收个人笔记',exact:true}));
- assert.equal(await page.getByRole('button',{name:'笔记所属课程',exact:true}).count(),0);
+ await visible(page.getByRole('button',{name:'笔记所属课程',exact:true}));
  await page.getByRole('button',{name:'专项验收个人笔记',exact:true}).click();
  let noteDetail=page.getByRole('dialog',{name:'笔记详情'});
  assert.equal(await noteDetail.getByRole('button',{name:'复习相关资料',exact:true}).count(),0);
@@ -471,7 +473,7 @@ try {
  await page.getByRole('button', {name:'配置甲的学习伙伴的能力', exact:true}).click();
  await visible(page.getByRole('heading', {name:'能力配置', exact:true}));
  await visible(page.getByRole('button', {name:'选择技能', exact:true}));
- await page.getByRole('switch',{name:'启用记忆',exact:true}).check();await page.getByRole('button',{name:'保存配置',exact:true}).click();
+ const memorySwitch=page.getByRole('switch',{name:'启用记忆',exact:true});if(await memorySwitch.isChecked()){await memorySwitch.uncheck();await page.getByRole('button',{name:'保存配置',exact:true}).click();}await memorySwitch.check();await page.getByRole('button',{name:'保存配置',exact:true}).click();
  await page.getByRole('button',{name:'← 返回分身列表',exact:true}).click();await page.locator('.personal-avatar-card').filter({hasText:'甲的学习伙伴'}).getByRole('button',{name:'开始对话',exact:true}).click();
  await page.getByLabel('首页学习问题').fill('请记住：专项验收喜欢案例学习');await page.locator('.home-chat-composer').getByRole('button',{name:'发送',exact:true}).click();await visible(page.getByRole('button',{name:'结束会话',exact:true}));await page.getByRole('button',{name:'结束会话',exact:true}).click();
  await at('学生端','记忆管理');const memory=page.locator('.memory-records');await visible(memory.getByText('专项验收喜欢案例学习',{exact:true}));assert.equal(await page.getByRole('button',{name:/添加实验记忆|运行召回测试/}).count(),0);await memory.getByLabel('记忆类型').selectOption('分身级');await memory.getByLabel('搜索记忆').fill('专项验收');const mr=memory.getByRole('row').filter({hasText:'专项验收喜欢案例学习'});await mr.getByRole('button',{name:'编辑',exact:true}).click();const me=page.getByRole('dialog',{name:'编辑记忆',exact:true});await visible(me);assert.equal(await me.getByLabel('记忆标题').evaluate(el=>document.activeElement===el),true);await page.keyboard.press('Escape');assert.equal(await me.count(),0);assert.equal(await mr.getByRole('button',{name:'编辑',exact:true}).evaluate(el=>document.activeElement===el),true);await mr.getByRole('button',{name:'编辑',exact:true}).click();assert.equal(await me.getByRole('button',{name:'保存',exact:true}).isEnabled(),false);assert.equal(await memory.getByRole('button',{name:'下一页',exact:true}).count(),0);await me.getByText('原始对话来源',{exact:true}).click();await visible(me.getByText('请记住：专项验收喜欢案例学习',{exact:true}));await me.getByLabel('记忆内容',{exact:true}).fill('专项验收喜欢图示学习');acceptDialog=false;await me.getByRole('button',{name:'取消',exact:true}).click();assert.equal(await me.getByLabel('记忆内容',{exact:true}).inputValue(),'专项验收喜欢图示学习');acceptDialog=true;await me.getByRole('button',{name:'保存',exact:true}).click();await visible(memory.getByText('专项验收喜欢图示学习',{exact:true}));
