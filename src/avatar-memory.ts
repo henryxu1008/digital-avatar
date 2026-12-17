@@ -57,6 +57,12 @@ function putCandidate(s:Store,u:User,input:Candidate):Store{
  const item:AvatarMemory={...input,sourceRefs:[input.sourceRef],id:crypto.randomUUID(),createdAt:now,updatedAt:now,enabled:true};
  return {...s,personal:{...s.personal,[u.id]:{...p,memories:same?all.map(m=>m.id===same.id?{...m,sourceRefs:[...new Set([...(m.sourceRefs||[m.sourceRef].filter(Boolean) as string[]),input.sourceRef])]}:m):[item,...all],memoryProcessedRefs:[...(p.memoryProcessedRefs||[]),input.sourceRef]}}};
 }
+/** Explicit requests only; keep the prototype's parser conservative and shared by both capture paths. */
+export function parseMemoryRequest(input:string):{scope:MemoryScope;content:string}|undefined{
+ const m=input.trim().match(/^(?:请(?:你)?\s*)?(?:(?:帮|替)我\s*)?记住\s*(?:(用户级|分身级|会话级))?[：:，,\s]+([\s\S]{1,400})$/);
+ const content=m?.[2]?.trim();if(!content||/(密码|口令|身份证|银行卡|验证码|密钥|secret|password|token|\d{7,})/i.test(content))return undefined;
+ return {scope:(m?.[1]||'分身级') as MemoryScope,content};
+}
 export function memorySession(s:Store,u:User,id:number){return personal(s,u)?.memorySessions?.[String(id)]}
 export function finishMemorySession(s:Store,u:User,id:number,nextSession:string):Store{
  const p=personal(s,u);if(!p?.avatars.some(a=>a.id===id)||!nextSession)return s;
@@ -64,9 +70,9 @@ export function finishMemorySession(s:Store,u:User,id:number,nextSession:string)
  if(current&&avatarMemoryEnabled(s,u,id)){
  const turns=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===current&&t.memoryEligible===true);
  for(const [i,t] of turns.entries()){
- const match=t.q.match(/^(?:请)?(?:帮我)?记住(?:(用户级|分身级|会话级))?[：:\s]+(.{1,400})$/),content=match?.[2]?.trim(),scope=(match?.[1]||'分身级') as MemoryScope;
+ const request=parseMemoryRequest(t.q);if(!request)continue;const {scope,content}=request;
  // Explicit statements only. No inferred facts or credential-like strings.
- if(content&&!/(密码|口令|身份证|银行卡|验证码|密钥|secret|password|token|\d{7,})/i.test(content))next=putCandidate(next,u,{scope,avatarId:scope==='用户级'?undefined:id,sessionId:scope==='会话级'?current:undefined,title:'用户明确要求记住的信息',content,source:'受控会话提取',sourceRef:'chat:'+id+':'+current+':'+i});
+ next=putCandidate(next,u,{scope,avatarId:scope==='用户级'?undefined:id,sessionId:scope==='会话级'?current:undefined,title:'用户明确要求记住的信息',content,source:'受控会话提取',sourceRef:'chat:'+id+':'+current+':'+i});
  }
  }
  const live=personal(next,u)!;return {...next,personal:{...next.personal,[u.id]:{...live,memorySessions:{...live.memorySessions,[String(id)]:nextSession}}}};
@@ -117,7 +123,7 @@ export function memoryConversationSources(s:Store,u:User,m:AvatarMemory){
 export function captureCurrentSessionMemory(s:Store,u:User,id:number):Store{
  const p=personal(s,u),session=memorySession(s,u,id);if(!p||!session||!avatarMemoryEnabled(s,u,id))return s;
  const turns=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===session&&t.memoryEligible===true);
- const index=turns.length-1,content=turns[index]?.q.match(/^(?:请)?(?:帮我)?记住会话级[：:\s]+(.{1,400})$/)?.[1]?.trim();
- if(!content||/(密码|口令|身份证|银行卡|验证码|密钥|secret|password|token|\d{7,})/i.test(content))return s;
+ const index=turns.length-1,request=parseMemoryRequest(turns[index]?.q||'');
+ if(request?.scope!=='会话级')return s;const {content}=request;
  return putCandidate(s,u,{scope:'会话级',avatarId:id,sessionId:session,title:'用户明确要求记住的信息',content,source:'受控会话提取',sourceRef:'chat:'+id+':'+session+':'+index});
 }
