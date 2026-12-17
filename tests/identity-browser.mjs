@@ -333,6 +333,26 @@ try {
  await page.getByRole('button',{name:'消息通知',exact:true}).click();
  await visible(page.getByText('教师专属测试公告',{exact:true}));
  await page.getByRole('button',{name:'关闭消息',exact:true}).click();await logout();
+ await sso('学生端','S002');await at('学生端','我的分身');
+ assert.ok(await page.locator('.personal-avatar-card').first().evaluate(el=>el.getBoundingClientRect().width<el.parentElement.getBoundingClientRect().width/2));
+ await page.getByRole('button',{name:'＋ 创建分身',exact:true}).click();
+ const avatarCreate=page.getByRole('dialog',{name:'创建分身'});
+ await avatarCreate.getByLabel('分身名称',{exact:true}).fill('分身浏览器验收');
+ await avatarCreate.getByLabel('分身简介',{exact:true}).fill('分身配置联动测试');
+ await avatarCreate.getByRole('button',{name:'创建分身',exact:true}).click();
+ const avatarCard=page.locator('.personal-avatar-card').filter({hasText:'分身浏览器验收'});
+ await visible(avatarCard);await avatarCard.getByRole('button',{name:'配置',exact:true}).click();
+ await page.getByRole('button',{name:'人格工程',exact:true}).click();
+ await page.getByLabel('沟通风格',{exact:true}).fill('简洁而准确');
+ await page.getByRole('button',{name:'保存配置',exact:true}).click();
+ await page.getByRole('button',{name:'对话测试',exact:true}).click();
+ await page.getByLabel('测试问题').fill('介绍你的能力');
+ await page.getByRole('button',{name:'开始测试',exact:true}).click();
+ await visible(page.getByText(/沟通风格：简洁而准确/));
+ await page.getByRole('button',{name:'← 返回分身列表',exact:true}).click();
+ await avatarCard.getByRole('button',{name:'开始对话',exact:true}).click();
+ await visible(page.getByRole('heading',{name:'与 分身浏览器验收 对话',exact:true}));
+ await logout();
  await page.goto(route('学生端','我的分身'));await visible(page.getByRole('heading',{name:'学生端登录',exact:true}));assert.deepEqual(errors,[]);
  console.log('Browser identity acceptance: login + invalid OTP, refresh, per-user resources, direct URL denial, assignment submission/review/publish, restricted admin, class revocation, logout passed.');
 }finally{if(browser)await browser.close();server.kill()}
