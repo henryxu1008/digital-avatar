@@ -945,3 +945,25 @@ test('experiment questions, explicit evidence and revision history remain scoped
  assert.equal(done.submissions[1].evidence.length,0);
  assert.equal(askExperimentQuestion(s,a,run.id,'已完成'),s);
 });
+
+import {archiveCourseExperimentTemplate} from '../src/experiments.ts';
+test('teacher archives only own custom experiments; assigned runs keep immutable teaching snapshots',()=>{
+ let {s,a,b,t1,t2,admin}=setup();
+ const official=templatesFor(s,t1).find(t=>t.id==='E01');
+ assert.equal(archiveCourseExperimentTemplate(s,t1,official.id),s);
+ s=saveExperimentTemplate(s,t1,{id:undefined,courseId:1,title:'课程自建实验测试',references:'授权资料',guide:'实际步骤',acceptance:'核验结果',enabled:true});
+ const own=templatesFor(s,t1,1).find(t=>t.title==='课程自建实验测试');
+ assert.ok(own);
+ assert.equal(archiveCourseExperimentTemplate(s,t2,own.id),s);
+ s=assignExperiment(s,t1,1,own.id,'2027-01-15');
+ const assigned=experimentAssignmentsFor(s,a).find(x=>x.templateId===own.id);
+ assert.ok(assigned);
+ s=archiveCourseExperimentTemplate(s,t1,own.id);
+ assert.equal(templatesFor(s,t1,1).some(t=>t.id===own.id),false);
+ assert.equal(templatesFor(s,admin).length,20);
+ assert.equal(archiveCourseExperimentTemplate(s,t1,own.id),s);
+ assert.equal(experimentAssignmentsFor(s,a).find(x=>x.id===assigned.id).title,assigned.title);
+ assert.ok(experimentRunsFor(s,a).some(r=>r.assignmentId===assigned.id));
+ assert.equal(saveExperimentTemplate(s,t1,{...own,title:'非法恢复'}),s);
+ assert.equal(experimentAssignmentsFor(s,b).length,0);
+});
