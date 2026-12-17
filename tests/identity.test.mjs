@@ -434,3 +434,20 @@ test('resource plaza preserves ten student modules and private knowledge and ski
  assert.ok(navigation['学生端'].find(g=>g.title==='我的资源').pages.some(p=>p.title==='技能库'));
  for(const role of ['学生端','教师端']){assert.equal(parseRoute('#/'+encodeURIComponent(role)+'/'+encodeURIComponent('智能体广场')).page,'智能体');for(const page of Object.keys(resourceKindByPage)){assert.equal(parseRoute(routeHash(role,page)).page,page);assert.ok(pagesFor(role).some(p=>p.title===page));assert.equal(resourceLabel(resourceKindByPage[page]),page)}}
 });
+
+import {submitAssignmentItems,gradeAssignmentItems,assignmentMistakes} from '../src/assignment-items.ts';
+test('structured assignment requires per-question answers and scores, protects unpublished grades and authorized reference answers',()=>{
+ let {s,a,b,t1,t2}=setup();const questions=[{question:'第一题',max:40,referenceAnswer:'答案甲'},{question:'第二题',max:60,referenceAnswer:'答案乙',explanation:'解析'}];
+ assert.equal(publishAssignment(s,t1,1,'无效总分','',{questions:[{question:'错误',max:99}]}),s);
+ s=publishAssignment(s,t1,1,'逐题测验','',{kind:'测验',questions});const w=s.works.find(w=>w.studentId===a.id&&w.title==='逐题测验'),[one,two]=w.items;
+ assert.equal(scopedState(s,a).works.find(x=>x.id===w.id).items[1].referenceAnswer,undefined);
+ const answers={[one.id]:'我的答案甲',[two.id]:'我的答案乙'};
+ assert.equal(submitAssignmentItems(s,b,w.id,answers),s);assert.equal(submitAssignmentItems(s,a,w.id,{[one.id]:'未答完整'}),s);
+ assert.equal(updateScoped(s,a,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,answer:'绕过',status:'待批阅'}:x)})).works.find(x=>x.id===w.id).status,'待提交');
+ s=submitAssignmentItems(s,a,w.id,answers);
+ const grades={[one.id]:{awarded:40,comment:'',releaseAnswer:false},[two.id]:{awarded:48,comment:'缺少案例',releaseAnswer:true}};
+ assert.equal(gradeAssignmentItems(s,t2,w.id,grades,''),s);
+ assert.equal(gradeAssignmentItems(s,t1,w.id,{...grades,[two.id]:{awarded:48,comment:'',releaseAnswer:true}},''),s);
+ s=gradeAssignmentItems(s,t1,w.id,grades,'加强练习');let v=scopedState(s,a).works.find(x=>x.id===w.id);assert.equal(v.items[1].awarded,undefined);assert.equal(v.items[1].referenceAnswer,undefined);assert.equal(assignmentMistakes(scopedState(s,a).works).length,0);
+ s=updateScoped(s,t1,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,status:'已发布'}:x)}));v=scopedState(s,a).works.find(x=>x.id===w.id);assert.equal(v.score,88);assert.equal(v.items[0].referenceAnswer,undefined);assert.equal(v.items[1].referenceAnswer,'答案乙');assert.equal(assignmentMistakes(scopedState(s,a).works).length,1);assert.equal(assignmentMistakes(scopedState(s,b).works).length,0);
+});
