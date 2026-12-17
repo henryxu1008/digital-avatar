@@ -208,7 +208,21 @@ try {
  await at('学生端','AI学习工作台');
  await visible(page.locator('.wb-studio .studio-task-row').filter({hasText:'记忆闪卡'}).getByText(/已完成/));
 
- await page.getByPlaceholder('输入学习问题…',{exact:true}).fill('课程会话联动测试');
+ const sceneGuide=page.locator('.wb-scene-guide');
+ const sceneSources=await page.locator('.wb-sources input:checked').count();
+ for(const [mode,action] of [['课前预习','生成预习提纲'],['课堂答疑','解释知识点'],['课后复习','总结本章内容'],['作业辅导','检查我的答案'],['考前冲刺','梳理复习重点']]){
+   await page.locator('.wb-learning-scenes').getByRole('button',{name:mode,exact:true}).click();
+   await visible(sceneGuide.getByRole('button',{name:action,exact:true}));
+   assert.equal(await page.getByLabel('学习问题',{exact:true}).getAttribute('placeholder'),'输入你的'+mode+'问题……');
+   assert.equal(await page.locator('.wb-sources input:checked').count(),sceneSources);
+   assert.equal(await sceneGuide.locator('button').count(),3);
+ }
+ await page.locator('.wb-learning-scenes').getByRole('button',{name:'课前预习',exact:true}).click();
+ await sceneGuide.getByRole('button',{name:'生成预习提纲',exact:true}).click();
+ assert.match(await page.getByLabel('学习问题',{exact:true}).inputValue(),/整理预习提纲/);
+ await page.getByLabel('学习问题',{exact:true}).fill('');
+ await page.locator('.wb-learning-scenes').getByRole('button',{name:'课堂答疑',exact:true}).click();
+ await page.getByLabel('学习问题',{exact:true}).fill('课程会话联动测试');
  await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
  await visible(page.locator('.workbench .chat .question').getByText('课程会话联动测试',{exact:true}));
  await page.reload();await visible(page.locator('.workbench .chat .question').getByText('课程会话联动测试',{exact:true}));
@@ -220,7 +234,7 @@ try {
  await page.locator('.tabs').getByRole('button',{name:'考前冲刺',exact:true}).click();
  await page.locator('.workbench .source:not(.chapter-toggle) input').first().uncheck();
  const selectedBeforeRefresh=await page.locator('.workbench .source:not(.chapter-toggle):has(input:checked)').allTextContents();
- await page.getByPlaceholder('输入学习问题…',{exact:true}).fill('另一门课程独立会话');
+ await page.getByLabel('学习问题',{exact:true}).fill('另一门课程独立会话');
  await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
  await visible(page.locator('.workbench .chat .question').getByText('另一门课程独立会话',{exact:true}));
  assert.equal(await page.locator('.workbench .chat .question').getByText('课程会话联动测试',{exact:true}).count(),0);
@@ -344,7 +358,7 @@ try {
  await visible(actualPreview.getByText('实际上传材料：跨角色文档检索使用真实正文。',{exact:true}));
  await actualPreview.getByRole('button',{name:'AI学习',exact:true}).click();
  assert.equal(await page.locator('.workbench .source:not(.chapter-toggle) input:checked').count(),1);
- await page.getByPlaceholder('输入学习问题…',{exact:true}).fill('跨角色文档检索');
+ await page.getByLabel('学习问题',{exact:true}).fill('跨角色文档检索');
  await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
  await visible(page.locator('.workbench .chat').getByText('原文出处：联动验收资料.docx · 文档正文',{exact:true}));
  await page.reload();await visible(page.locator('.workbench .chat').getByText('原文出处：联动验收资料.docx · 文档正文',{exact:true}));
