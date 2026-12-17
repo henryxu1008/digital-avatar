@@ -40,3 +40,8 @@
 .ln-workspace .modal-head>button{flex-shrink:0}
 .home-note-save{font-size:12px;padding:4px 8px;margin-top:6px}
 @media(max-width:650px){.ln-workspace .course-list-toolbar{align-items:stretch}.ln-workspace .ln-options{width:min(280px,75vw)}.ln-workspace .modal-actions{flex-wrap:wrap}.ln-source span{flex-basis:100%}}
+
+.ln-target{margin:8px 0;padding:10px 12px;border:1px solid #e5e8f1;border-radius:7px;overflow-wrap:anywhere;background:#fafbfe}
+.ln-workspace .ln-picker>button{min-height:38px}
+.ln-workspace .ln-note-title:focus-visible{outline-offset:3px}
+@media(max-width:650px){.ln-workspace .ln-options{width:100%;max-width:100%;min-width:0}.ln-workspace .ln-options-scroll button{overflow-wrap:anywhere}.ln-workspace .ln-pagination{justify-content:center}}
