@@ -221,6 +221,12 @@ try {
  await sceneGuide.getByRole('button',{name:'生成预习提纲',exact:true}).click();
  assert.match(await page.getByLabel('学习问题',{exact:true}).inputValue(),/整理预习提纲/);
  await page.getByLabel('学习问题',{exact:true}).fill('');
+ await page.locator('.wb-learning-scenes').getByRole('button',{name:'作业辅导',exact:true}).click();
+ await sceneGuide.getByRole('button',{name:'分析作业题目',exact:true}).click();
+ await visible(page.getByRole('heading',{name:'作业与测验',exact:true}));assert.equal(await page.getByLabel('作业所属课程').inputValue(),'1');
+ await at('学生端','AI学习工作台');await page.locator('.wb-learning-scenes').getByRole('button',{name:'考前冲刺',exact:true}).click();
+ await sceneGuide.getByRole('button',{name:'复习历史错题',exact:true}).click();await visible(page.getByRole('heading',{name:'我的学情',exact:true}));
+ await at('学生端','AI学习工作台');
  await page.locator('.wb-learning-scenes').getByRole('button',{name:'课堂答疑',exact:true}).click();
  await page.getByLabel('学习问题',{exact:true}).fill('课程会话联动测试');
  await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
