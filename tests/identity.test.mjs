@@ -522,3 +522,39 @@ test('save capabilities as a unit with invalid selections rejected and no partia
  assert.equal(saveAllAvatarCapabilities(s,a,101,[k.id],[],['invalid-skill'],true),s);
  const next=saveAllAvatarCapabilities(s,a,101,[k.id],[],[],true);assert.notEqual(next,s);assert.equal(mountedKnowledge(next,a,101)[0].id,k.id);assert.ok(!memorySettings(next,a).disabledAvatarIds.includes(101));assert.equal(saveAllAvatarCapabilities(next,b,101,[k.id],[],[],true),next);
 });
+
+import {avatarShareStatus} from '../src/personal-avatar.ts';
+test('avatar share status, quota, owner preview and revocation use the same rules',()=>{
+ let {s,a,b}=setup();s=saveAvatarProfile(s,a,{id:101,name:'授权验收',intro:'',visibility:'授权访问'});
+ s=createAvatarShare(s,a,101,{expiresAt:new Date(Date.now()+86400000).toISOString(),limit:1,permission:'浏览'});const t=avatarShares(s,a,101)[0];
+ assert.equal(avatarShareStatus(t),'有效');assert.equal(claimAvatarShare(s,a.id,101,t.id,a.id),s);
+ s=claimAvatarShare(s,a.id,101,t.id,b.id);const full=avatarShares(s,a,101)[0];
+ assert.equal(avatarShareStatus(full),'名额已满');assert.ok(shareAccess(s,a.id,101,t.id,b.id));assert.equal(claimAvatarShare(s,a.id,101,t.id,b.id),s);
+ assert.ok(shareAccess(s,a.id,101,t.id,a.id));assert.equal(claimAvatarShare(s,a.id,101,t.id,a.id),s);
+ assert.equal(avatarShareStatus(full,Date.parse(t.expiresAt)),'已过期');assert.equal(avatarShareStatus({...t,expiresAt:'invalid'}),'已过期');
+ s=revokeAvatarShare(s,a,101,t.id);assert.equal(avatarShareStatus(avatarShares(s,a,101)[0]),'已撤销');assert.equal(shareAccess(s,a.id,101,t.id,b.id),undefined);
+});
+test('saving other capabilities preserves disabled skill bindings and global memory preference',()=>{
+ let {s,a}=setup();const input={name:'配置回归技能',description:'',kind:'HTTPAPI',fields:[],outputSchema:'{"type":"object"}',config:'GET /example',avatarIds:[],enabled:true};
+ s=saveSkill(s,a,input);const k=skillsFor(s,a).find(x=>x.name===input.name);assert.ok(k);
+ s=bindSkill(s,a,k.id,101,true);s=saveSkill(s,a,{...input,id:k.id,enabled:false});
+ s=setMemorySettings(s,a,true,101);s=setMemorySettings(s,a,false);
+ const next=saveAllAvatarCapabilities(s,a,101,[],[],[],true);
+ assert.notEqual(next,s);assert.ok(skillsFor(next,a).find(x=>x.id===k.id).avatarIds.includes(101));assert.equal(testSkillInput(next,a,k.id,'{}').ok,false);
+ assert.equal(memorySettings(next,a).enabled,false);assert.ok(!memorySettings(next,a).disabledAvatarIds.includes(101));
+ const resumed=setMemorySettings(next,a,true);assert.equal(memorySettings(resumed,a).enabled,true);assert.ok(!memorySettings(resumed,a).disabledAvatarIds.includes(101));
+});
+
+test('mixed child and agent skill calls reject cycles, deleted targets retain disabled skill records',()=>{
+ let {s,a}=setup();s=saveAvatarProfile(s,a,{name:'协作目标',intro:'',visibility:'仅自己'});const second=s.personal[a.id].avatars.at(-1).id;
+ s=saveAvatarProfile(s,a,{name:'第三分身',intro:'',visibility:'仅自己'});const third=s.personal[a.id].avatars.at(-1).id;
+ const input={name:'调用目标',description:'',kind:'agent',fields:[],outputSchema:'{"type":"object"}',config:String(second),avatarIds:[],enabled:true};
+ s=saveSkill(s,a,input);const k=skillsFor(s,a).find(x=>x.name===input.name);assert.ok(k);
+ s=bindSkill(s,a,k.id,101,true);assert.ok(skillsFor(s,a).find(x=>x.id===k.id).avatarIds.includes(101));
+ s=saveAvatarCapabilities(s,a,second,[],[third]);assert.equal(saveAvatarCapabilities(s,a,third,[],[101]),s);
+ assert.equal(bindSkill(s,a,k.id,third,true),s);
+ assert.equal(saveSkill(s,a,{...input,id:k.id,config:'101'}),s);
+ const next=removePersonalAvatar(s,a,second);assert.notEqual(next,s);const retained=skillsFor(next,a).find(x=>x.id===k.id);assert.ok(retained);assert.equal(retained.enabled,false);
+ assert.equal(bindSkill(next,a,k.id,101,true),next);assert.equal(testSkillInput(next,a,k.id,'{}').ok,false);
+ assert.notEqual(saveAllAvatarCapabilities(next,a,101,[],[],[],false),next);
+});

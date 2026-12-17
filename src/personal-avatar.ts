@@ -2,8 +2,9 @@ import type {Avatar,Store,User} from './identity.ts';
 import {activeUser,emptyPersonal} from './identity.ts';
 import {knowledgeFor,searchKnowledge,knowledgeSegments,recordKnowledgeHits} from './personal-knowledge.ts';
 import {recallMemory,memorySettings,setMemorySettings} from './avatar-memory.ts';
-import {skillsFor,bindSkill} from './student-skills.ts';
+import {skillsFor,bindSkill,hasAvatarCallCycle} from './student-skills.ts';
 export type AvatarShare={id:string;avatarId:number;expiresAt:string;limit:number;permission:'浏览'|'浏览与对话';visitors:string[];createdAt:string;revokedAt?:string};
+export function avatarShareStatus(t:AvatarShare,now=Date.now()):'已撤销'|'已过期'|'名额已满'|'有效'{const expiry=Date.parse(t.expiresAt);return t.revokedAt?'已撤销':!Number.isFinite(expiry)||expiry<=now?'已过期':t.visitors.length>=t.limit?'名额已满':'有效'}
 export const avatarVisibilityOptions=[
  {value:'仅自己',label:'仅自己可用',description:'仅本人可发现和使用，原有分享链接将失效。'},
  {value:'授权访问',label:'授权用户可用',description:'不展示在资源广场；已登录用户凭有效分享链接访问，可设置有效期、人数及权限。'},
@@ -38,16 +39,15 @@ export function saveSoul(s:Store,u:User,id:number,input:typeof defaultSoul):Stor
 export function mountedKnowledge(s:Store,u:User,id:number){const a=ownAvatar(s,u,id);return a?knowledgeFor(s,u).filter(k=>a.knowledgeIds===undefined?k.avatarId===id:a.knowledgeIds.includes(k.id)):[]}
 export function saveAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:string[],childAgentIds:number[]):Store{
  const a=ownAvatar(s,u,id),p=s.personal[u.id];if(!a||!p||knowledgeIds.some(k=>!knowledgeFor(s,u).some(x=>x.id===k))||childAgentIds.some(k=>k===id||!p.avatars.some(x=>x.id===k)))return s;
- const children=(n:number)=>n===id?childAgentIds:p.avatars.find(x=>x.id===n)?.childAgentIds||[];
- const cycle=(n:number,path:Set<number>):boolean=>{if(path.has(n))return true;return children(n).some(k=>cycle(k,new Set([...path,n])))};
- if(cycle(id,new Set()))return s;
- return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.map(x=>x.id===id?{...x,knowledgeIds:[...new Set(knowledgeIds)],childAgentIds:[...new Set(childAgentIds)]}:x)}}};
+ const next={...p,avatars:p.avatars.map(x=>x.id===id?{...x,knowledgeIds:[...new Set(knowledgeIds)],childAgentIds:[...new Set(childAgentIds)]}:x)};if(hasAvatarCallCycle(next))return s;
+ return {...s,personal:{...s.personal,[u.id]:next}};
 }
 export function saveAllAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:string[],childAgentIds:number[],skillIds:string[],memory:boolean):Store{
  const skills=skillsFor(s,u),a=ownAvatar(s,u,id);
- if(!a||skillIds.some(k=>!skills.some(x=>x.id===k&&x.enabled&&!(x.kind==='agent'&&Number(x.config)===id))))return s;
- let next=saveAvatarCapabilities(s,u,id,knowledgeIds,childAgentIds);if(next===s)return s;
- for(const k of skills){const attach=skillIds.includes(k.id);if(k.avatarIds.includes(id)!==attach){const changed=bindSkill(next,u,k.id,id,attach);if(changed===next)return s;next=changed}}
+ if(!a||skillIds.some(k=>!skills.some(x=>x.id===k&&x.enabled&&!(x.kind==='agent'&&(Number(x.config)===id||!s.personal[u.id]?.avatars.some(a=>a.id===Number(x.config)))))))return s;
+ let next=s;for(const k of skills){if(k.enabled&&k.avatarIds.includes(id)&&!skillIds.includes(k.id)){const changed=bindSkill(next,u,k.id,id,false);if(changed===next)return s;next=changed}}
+ const configured=saveAvatarCapabilities(next,u,id,knowledgeIds,childAgentIds);if(configured===next)return s;next=configured;
+ for(const k of skills){if(k.enabled&&skillIds.includes(k.id)&&!k.avatarIds.includes(id)){const changed=bindSkill(next,u,k.id,id,true);if(changed===next)return s;next=changed}}
  return setMemorySettings(next,u,memory,id);
 }
 export function avatarShares(s:Store,u:User,id:number){return ownAvatar(s,u,id)?(s.personal[u.id]?.avatarShares||[]).filter(t=>t.avatarId===id):[]}
@@ -63,17 +63,17 @@ export function revokeAvatarShare(s:Store,u:User,id:number,ticket:string):Store{
 export function shareAccess(s:Store,ownerId:string,id:number,ticket:string,visitorId:string|undefined,permission:'浏览'|'对话'='浏览'){
  const o=activeUser(s,ownerId),p=s.personal[ownerId],a=p?.avatars.find(x=>x.id===id),v=visitorId?activeUser(s,visitorId):undefined;
  const t=p?.avatarShares?.find(x=>x.id===ticket&&x.avatarId===id);
- if(!o||o.role!=='学生端'||!a||!['授权访问','公开'].includes(a.visibility)||!v||!t||t.revokedAt||Date.parse(t.expiresAt)<=Date.now()||!Number.isFinite(Date.parse(t.expiresAt))||permission==='对话'&&t.permission!=='浏览与对话'||!t.visitors.includes(v.id)&&t.visitors.length>=t.limit)return undefined;
+ if(!o||o.role!=='学生端'||!a||!['授权访问','公开'].includes(a.visibility)||!v||!t||['已撤销','已过期'].includes(avatarShareStatus(t))||permission==='对话'&&t.permission!=='浏览与对话'||v.id!==o.id&&!t.visitors.includes(v.id)&&avatarShareStatus(t)==='名额已满')return undefined;
  return {avatar:publicAvatarFields(a),ticket:t,visitor:v};
 }
 export function claimAvatarShare(s:Store,ownerId:string,id:number,ticket:string,visitorId:string):Store{
- const access=shareAccess(s,ownerId,id,ticket,visitorId);if(!access||access.ticket.visitors.includes(visitorId))return s;
+ const access=shareAccess(s,ownerId,id,ticket,visitorId);if(!access||visitorId===ownerId||access.ticket.visitors.includes(visitorId))return s;
  const p=s.personal[ownerId];return {...s,personal:{...s.personal,[ownerId]:{...p,avatarShares:(p.avatarShares||[]).map(t=>t.id===ticket?{...t,visitors:[...t.visitors,visitorId]}:t)}}};
 }
 export function removePersonalAvatar(s:Store,u:User,id:number):Store{
  const a=ownAvatar(s,u,id),p=s.personal[u.id];if(!a||!p||p.avatars[0]?.id===id)return s;
  // Preserve knowledge, skill records, memories and historical conversations. Remove only active references.
- return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.filter(a=>a.id!==id).map(a=>({...a,childAgentIds:a.childAgentIds?.filter(n=>n!==id)})),avatarShares:(p.avatarShares||[]).map(t=>t.avatarId===id?{...t,revokedAt:t.revokedAt||new Date().toISOString()}:t)}}};
+ return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.filter(a=>a.id!==id).map(a=>({...a,childAgentIds:a.childAgentIds?.filter(n=>n!==id)})),skills:p.skills?.map(k=>({...k,avatarIds:k.avatarIds.filter(n=>n!==id),enabled:k.kind==='agent'&&Number(k.config)===id?false:k.enabled})),avatarShares:(p.avatarShares||[]).map(t=>t.avatarId===id?{...t,revokedAt:t.revokedAt||new Date().toISOString()}:t)}}};
 }
 export function recordAvatarKnowledgeHits(s:Store,u:User,id:number,question:string){return mountedKnowledge(s,u,id).reduce((next,k)=>recordKnowledgeHits(next,u,k.id,question),s)}
 export function testAvatar(s:Store,u:User,id:number,question:string){
