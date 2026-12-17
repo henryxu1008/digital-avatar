@@ -17,6 +17,6 @@ export function useMemoryDialog(key:string,onClose:()=>void){
  };
  const keepFocus=(e:FocusEvent)=>{if(e.target instanceof Node&&!modal.contains(e.target))initial().focus({preventScroll:true})};
  document.addEventListener('keydown',keyboard,true);document.addEventListener('focusin',keepFocus);
- return()=>{document.removeEventListener('keydown',keyboard,true);document.removeEventListener('focusin',keepFocus);document.body.style.overflow=oldOverflow;if(previous?.isConnected)previous.focus({preventScroll:true})};
+ return()=>{document.removeEventListener('keydown',keyboard,true);document.removeEventListener('focusin',keepFocus);document.body.style.overflow=oldOverflow;if(previous?.isConnected)previous.focus({preventScroll:true});else document.querySelector<HTMLElement>('.memory-workspace input:not(:disabled),.memory-workspace select:not(:disabled)')?.focus({preventScroll:true})};
  },[key]);
 }
