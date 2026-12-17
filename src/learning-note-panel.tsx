@@ -3,11 +3,11 @@ import type {Store,User,Course} from './identity';
 import {scopedState} from './identity';
 import {notesFor,saveLearningNote,migrateLegacyNotes,removeLearningNote} from './learning-notes';
 import type {LearningNote} from './learning-notes';
-type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onReview:(c:Course,m?:string)=>void};
+type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;initialNoteId?:string;onReview:(c:Course,m?:string)=>void};
 type Draft={id?:string;title:string;content:string;courseId?:number;material?:string};
-export function LearningNotePanel({store,user,setStore,notify,onReview}:Props){
+export function LearningNotePanel({store,user,setStore,notify,onReview,initialNoteId}:Props){
  const courses=scopedState(store,user).courses,notes=notesFor(store,user),legacy=store.personal[user.id]?.notes||[];
- const [query,setQuery]=useState(''),[filter,setFilter]=useState('全部'),[draft,setDraft]=useState<Draft|null>(null),[detail,setDetail]=useState<string|null>(null);
+ const [query,setQuery]=useState(''),[filter,setFilter]=useState('全部'),[draft,setDraft]=useState<Draft|null>(null),[detail,setDetail]=useState<string|null>(initialNoteId||null);
  const displayed=notes.filter(n=>(filter==='全部'||(filter==='未关联'?!n.courseId:String(n.courseId)===filter))&&[n.title,n.content,n.courseName,n.chapter,n.book].join(' ').includes(query.trim()));
  const choices=[...new Map(notes.filter(n=>n.courseId).map(n=>[n.courseId,n.courseName||'课程'])).entries()];
  const courseOptions=[...new Map([...courses.map(c=>[c.id,c.name] as const),...choices.filter(([id])=>!courses.some(c=>c.id===id))]).entries()];
