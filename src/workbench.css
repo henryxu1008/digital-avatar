@@ -1,0 +1,40 @@
+/* One workspace, three independently scrolling panes; use narrow-screen tabs rather than stacked empty panels. */
+.wb-content{max-width:1800px;padding-top:18px;padding-bottom:18px}
+.workbench-page{min-width:0;display:flex;flex-direction:column;gap:12px}
+.workbench-page>.back-link{align-self:flex-start;margin:0;padding:2px 0;font-size:12px}
+.workbench-page>.heading{margin:0;align-items:center;gap:12px}
+.workbench-page>.heading h1{margin:0 0 4px;font-size:24px}
+.workbench-page>.heading select{max-width:45%;font-size:13px;padding:8px 12px}
+.workbench-page>.tabs{margin:0;gap:8px;flex-wrap:wrap}
+.workbench-page>.tabs button{padding:8px 13px;font-size:13px;white-space:nowrap}
+.workbench-page>.workbench{display:grid;grid-template-columns:minmax(210px,1fr) minmax(300px,2.25fr) minmax(220px,1fr);gap:14px;align-items:stretch;height:calc(100dvh - 244px);min-height:490px}
+.workbench-page>.workbench>section{margin:0;padding:14px;min-height:0;height:100%;min-width:0;display:flex;flex-direction:column;overflow:hidden;grid-column:auto;border-radius:12px}
+.wb-panel-heading,.wb-assistant-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;border-bottom:1px solid #ececf3;padding-bottom:12px;margin-bottom:10px}
+.wb-panel-heading h2,.wb-assistant-heading h2{font-size:15px;margin:0;overflow-wrap:anywhere}
+.wb-panel-heading>span{font-size:12px;color:#74768a;white-space:nowrap}
+.wb-assistant-heading{justify-content:flex-start}.wb-assistant-heading>.agent-avatar{width:40px;height:40px;border-radius:12px;font-size:18px;overflow:hidden}.wb-assistant-heading>.agent-avatar img{width:100%;height:100%;object-fit:cover}.wb-assistant-heading .muted{font-size:12px;margin:3px 0 0}
+.wb-source-scroll,.wb-studio-scroll{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+.wb-source-scroll .source-book h4{font-size:13px;margin:6px 0 8px;color:#48485c}
+.wb-source-scroll .source-chapter{margin:0 0 7px;padding:0}
+.wb-source-scroll .document-source-row{border-bottom:1px solid #efeff4;gap:5px;align-items:center;padding:3px 0}
+.wb-source-scroll .document-source-row .source{flex:1;min-width:0;align-items:flex-start;padding:8px 0;gap:7px}
+.wb-source-scroll .document-source-row button{flex:none;padding:5px 7px;white-space:nowrap;font-size:12px}
+.wb-source-name{min-width:0;overflow-wrap:anywhere}.wb-source-name b{display:block;font-weight:600;font-size:13px}.wb-source-name small{display:block;font-size:11px;color:#75778a;margin-top:4px}
+.wb-chat .messages{flex:1;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;padding:0 3px}
+.wb-chat .wb-composer{flex:none;display:flex;flex-direction:column;gap:8px;align-items:stretch;padding-top:12px;margin-top:auto}
+.wb-composer textarea{width:100%;min-height:64px;max-height:150px;resize:vertical}
+.wb-composer-toolbar{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.wb-capability-controls{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.wb-capability-controls button{font-size:11px;padding:5px 7px}
+.wb-composer-toolbar>.primary{min-width:72px;white-space:nowrap;margin-left:auto;flex:none;font-size:13px}
+.wb-composer>small{font-size:11px;line-height:1.5}
+.wb-studio-actions{display:grid;gap:7px}
+.wb-studio-actions .studio{display:flex;width:100%;margin:0;padding:9px 10px;min-height:39px;gap:8px;text-align:left;white-space:normal;line-height:1.4}
+.wb-studio-actions .studio>.studio-icon{display:grid;place-items:center;flex:none;width:25px;height:25px;background:#eeecfb;border-radius:6px;color:#6662c3;font-size:15px}
+.wb-studio-actions .studio>span:nth-child(2){flex:1;min-width:0}.wb-studio-actions .studio>span:last-child{flex:none;margin-left:auto}
+.wb-generation-heading{border-top:1px solid #ececf3;margin-top:14px;padding-top:13px}.wb-generation-heading h3{font-size:13px;margin:0 0 8px}
+.studio-task-list{display:flex;flex-direction:column;gap:8px}.studio-task-row{display:flex;gap:8px;align-items:center;border:1px solid #ececf3;border-radius:8px;padding:9px;min-width:0}.studio-task-row>div{flex:1;min-width:0}.studio-task-row b{font-size:13px;display:block;overflow-wrap:anywhere}.studio-task-row small{display:block;font-size:11px;color:#707286;margin-top:4px;overflow-wrap:anywhere}.studio-task-row button{flex:none;padding:5px 8px;font-size:12px}.studio-task-error{color:#ad4141!important}.studio-task-empty{padding:6px 0}.studio-kind-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.studio-selected-sources{background:#f6f6fb;border-radius:8px;padding:10px;font-size:13px;overflow-wrap:anywhere}.studio-result-view{min-width:0}.studio-citation{display:block;color:#787990;font-size:11px;margin:8px 0;overflow-wrap:anywhere}.studio-quiz-item{padding:14px 0;border-bottom:1px solid #eeeef3}.studio-quiz-item b{font-size:14px;white-space:pre-wrap}.studio-quiz-item .source{padding:5px 0}.studio-map{padding:12px;border:1px solid #e8e8f0;border-radius:8px;overflow:auto}.studio-map-node{border-left:2px solid #c7c5ee;padding:8px 12px;margin-left:12px}.studio-map-node button{white-space:normal;text-align:left;overflow-wrap:anywhere}.studio-slide{min-height:220px;border:1px solid #e4e4f3;background:#f7f7fc;border-radius:12px;padding:24px;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}.studio-slide h3{font-size:20px}.studio-card-stack,.studio-infographic{display:grid;gap:8px}.studio-infographic{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.studio-all-tasks{margin-top:16px}
+.wb-mobile-tabs{display:none}
+@media(max-width:1250px){.workbench-page>.workbench{grid-template-columns:minmax(180px,1fr) minmax(255px,1.85fr) minmax(180px,1fr);gap:10px}.workbench-page>.workbench>section{padding:11px}}
+@media(max-width:1000px){.workbench-page>.workbench{display:block;height:calc(100dvh - 285px);min-height:380px}.workbench-page>.workbench>section{display:none}.workbench-page>.workbench.wb-pane-source>.wb-sources,.workbench-page>.workbench.wb-pane-chat>.wb-chat,.workbench-page>.workbench.wb-pane-studio>.wb-studio{display:flex}.wb-mobile-tabs{display:flex;gap:6px}.wb-mobile-tabs button{flex:1;padding:7px;font-size:12px;white-space:nowrap}.wb-mobile-tabs .selected{color:#5355cf;background:#efeffc;border-color:#dddef6}}
+@media(max-width:720px){.wb-content{padding:12px}.workbench-page{gap:8px}.workbench-page>.heading h1{font-size:20px}.workbench-page>.heading select{max-width:100%}.workbench-page>.tabs{gap:4px}.workbench-page>.tabs button{font-size:12px;padding:6px 8px}.workbench-page>.workbench{height:calc(100dvh - 310px);min-height:410px}.studio-kind-choice{grid-template-columns:1fr}}
