@@ -4,6 +4,7 @@ import {knowledgeFor,searchKnowledge,knowledgeSegments,recordKnowledgeHits} from
 import {recallMemory,memorySettings,setMemorySettings} from './avatar-memory.ts';
 import {skillsFor,bindSkill} from './student-skills.ts';
 export type AvatarShare={id:string;avatarId:number;expiresAt:string;limit:number;permission:'浏览'|'浏览与对话';visitors:string[];createdAt:string;revokedAt?:string};
+export function avatarShareStatus(t:AvatarShare,now=Date.now()):'已撤销'|'已过期'|'名额已满'|'有效'{const expiry=Date.parse(t.expiresAt);return t.revokedAt?'已撤销':!Number.isFinite(expiry)||expiry<=now?'已过期':t.visitors.length>=t.limit?'名额已满':'有效'}
 export const avatarVisibilityOptions=[
  {value:'仅自己',label:'仅自己可用',description:'仅本人可发现和使用，原有分享链接将失效。'},
  {value:'授权访问',label:'授权用户可用',description:'不展示在资源广场；已登录用户凭有效分享链接访问，可设置有效期、人数及权限。'},
@@ -47,7 +48,7 @@ export function saveAllAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:
  const skills=skillsFor(s,u),a=ownAvatar(s,u,id);
  if(!a||skillIds.some(k=>!skills.some(x=>x.id===k&&x.enabled&&!(x.kind==='agent'&&Number(x.config)===id))))return s;
  let next=saveAvatarCapabilities(s,u,id,knowledgeIds,childAgentIds);if(next===s)return s;
- for(const k of skills){const attach=skillIds.includes(k.id);if(k.avatarIds.includes(id)!==attach){const changed=bindSkill(next,u,k.id,id,attach);if(changed===next)return s;next=changed}}
+ for(const k of skills){if(!k.enabled)continue;const attach=skillIds.includes(k.id);if(k.avatarIds.includes(id)!==attach){const changed=bindSkill(next,u,k.id,id,attach);if(changed===next)return s;next=changed}}
  return setMemorySettings(next,u,memory,id);
 }
 export function avatarShares(s:Store,u:User,id:number){return ownAvatar(s,u,id)?(s.personal[u.id]?.avatarShares||[]).filter(t=>t.avatarId===id):[]}
@@ -63,11 +64,11 @@ export function revokeAvatarShare(s:Store,u:User,id:number,ticket:string):Store{
 export function shareAccess(s:Store,ownerId:string,id:number,ticket:string,visitorId:string|undefined,permission:'浏览'|'对话'='浏览'){
  const o=activeUser(s,ownerId),p=s.personal[ownerId],a=p?.avatars.find(x=>x.id===id),v=visitorId?activeUser(s,visitorId):undefined;
  const t=p?.avatarShares?.find(x=>x.id===ticket&&x.avatarId===id);
- if(!o||o.role!=='学生端'||!a||!['授权访问','公开'].includes(a.visibility)||!v||!t||t.revokedAt||Date.parse(t.expiresAt)<=Date.now()||!Number.isFinite(Date.parse(t.expiresAt))||permission==='对话'&&t.permission!=='浏览与对话'||!t.visitors.includes(v.id)&&t.visitors.length>=t.limit)return undefined;
+ if(!o||o.role!=='学生端'||!a||!['授权访问','公开'].includes(a.visibility)||!v||!t||['已撤销','已过期'].includes(avatarShareStatus(t))||permission==='对话'&&t.permission!=='浏览与对话'||v.id!==o.id&&!t.visitors.includes(v.id)&&avatarShareStatus(t)==='名额已满')return undefined;
  return {avatar:publicAvatarFields(a),ticket:t,visitor:v};
 }
 export function claimAvatarShare(s:Store,ownerId:string,id:number,ticket:string,visitorId:string):Store{
- const access=shareAccess(s,ownerId,id,ticket,visitorId);if(!access||access.ticket.visitors.includes(visitorId))return s;
+ const access=shareAccess(s,ownerId,id,ticket,visitorId);if(!access||visitorId===ownerId||access.ticket.visitors.includes(visitorId))return s;
  const p=s.personal[ownerId];return {...s,personal:{...s.personal,[ownerId]:{...p,avatarShares:(p.avatarShares||[]).map(t=>t.id===ticket?{...t,visitors:[...t.visitors,visitorId]}:t)}}};
 }
 export function removePersonalAvatar(s:Store,u:User,id:number):Store{
