@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {Store,User} from './identity';
-import {skillsFor,saveSkill,removeSkill,bindSkill,testSkillInput} from './student-skills';
+import {skillsFor,saveSkill,removeSkill,testSkillInput} from './student-skills';
 import type {SkillInput,StudentSkill,SkillKind} from './student-skills';
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void};
 const kinds:SkillKind[]=['builtin','HTTPAPI','script','agent'];
@@ -26,7 +26,7 @@ export function StudentSkillsPanel({store,user,setStore,notify}:Props){
  <label className="field">输出结构（JSON Schema，object）<textarea required value={draft.outputSchema} onChange={e=>patch({outputSchema:e.target.value})}/></label><label className="source"><input type="checkbox" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/>启用</label><div className="actions"><button type="button" onClick={()=>setDraft(null)}>取消</button><button className="primary" type="submit">保存配置</button></div></form></section>}
  {selected&&<section className="profile-panel"><div className="course-list-toolbar"><h2>{selected.name}</h2><button onClick={()=>setDetail('')}>关闭详情</button></div><p>{selected.description}</p><p className="muted">{labels[selected.kind]} · {selected.kind==='builtin'?'内置只读':'本人配置'}</p><div className="notice">仅支持本地配置、参数校验及挂载演示；真实工具、脚本、MCP、配额和执行回执尚未接入。请勿输入密钥或真实数据。</div>
  <h3>输入参数</h3>{selected.fields.length?<table><thead><tr><th>名称</th><th>类型</th><th>必填</th></tr></thead><tbody>{selected.fields.map(f=><tr key={f.name}><td>{f.name}</td><td>{f.type}</td><td>{f.required?'是':'否'}</td></tr>)}</tbody></table>:<p className="muted">无预定义输入参数</p>}
- <h3>输出结构</h3><pre>{selected.outputSchema}</pre><h3>挂载至本人分身</h3>{avatars.length?avatars.map(a=><label className="source" key={a.id}><input type="checkbox" checked={selected.avatarIds.includes(a.id)} disabled={!selected.avatarIds.includes(a.id)&&(!selected.enabled||selected.kind==='agent'&&Number(selected.config)===a.id)} onChange={e=>commit(bindSkill(store,user,selected.id,a.id,e.target.checked),'挂载关系已更新')}/>{a.name}</label>):<p className="muted">请先创建个人分身</p>}
+ <h3>输出结构</h3><pre>{selected.outputSchema}</pre><h3>关联分身</h3><p>{avatars.filter(a=>selected.avatarIds.includes(a.id)).map(a=>a.name).join('、')||'未关联'}</p><p className="muted">在我的分身 → 能力配置中选择或解除技能。</p>
  <h3>输入校验测试</h3><form onSubmit={e=>{e.preventDefault();setReceipt(testSkillInput(store,user,selected.id,raw))}}><label className="field">测试参数（JSON）<textarea value={raw} onChange={e=>{setRaw(e.target.value);setReceipt(null)}}/></label><button className="primary" disabled={!selected.enabled}>校验输入</button></form>{receipt&&<div className="notice" role="status"><b>{receipt.ok?'校验通过':'校验失败'}</b><p>{receipt.message}</p>{receipt.result&&<pre>{JSON.stringify(receipt.result,null,2)}</pre>}</div>}</section>}
  </div>
 }

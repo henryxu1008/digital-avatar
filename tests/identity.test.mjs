@@ -49,7 +49,7 @@ test('learning notes preserve course chapter snapshots, private ownership and ol
 test('course-tagged teaching points validate scope and idempotent batch',()=>{let {s,a,b,c,t1,t2}=setup();assert.equal(grantPoints(s,t1,'C01',10,2,'test-course-batch'),s);assert.equal(grantPoints(s,t2,'C01',10,1,'test-course-batch'),s);s=grantPoints(s,t1,'C01',10.1256,1,'test-course-batch');assert.equal(scopedState(s,a).points,110.1256);assert.equal(scopedState(s,c).points,110.1256);assert.equal(scopedState(s,b).points,100);assert.ok(scopedState(s,a).ledger.some(l=>l.courseId===1&&l.classId==='C01'&&l.grantId==='test-course-batch'));assert.equal(grantPoints(s,t1,'C01',10.1256,1,'test-course-batch'),s);assert.ok(!scopedState(s,t2).ledger.some(l=>l.grantId==='test-course-batch'))});
 
 import {knowledgeFor,saveKnowledge,removeKnowledge,addKnowledgeEntry,setKnowledgeEntryEnabled,removeKnowledgeEntry,searchKnowledge} from '../src/personal-knowledge.ts';
-test('personal avatar knowledge requires explicit snapshot selection and respects enabled state',()=>{let {s,a,b,t1}=setup();assert.equal(knowledgeFor(s,a).length,0);assert.equal(saveKnowledge(s,a,{avatarId:201,name:'其他分身',intro:''}),s);s=saveKnowledge(s,a,{avatarId:101,name:'学习资料库',intro:''});const k=knowledgeFor(s,a)[0];assert.equal(knowledgeFor(s,b).length,0);assert.equal(knowledgeFor(s,t1).length,0);s=migrateLegacyNotes(s,a);const n=notesFor(s,a)[0];assert.equal(knowledgeFor(s,a)[0].entries.length,0);assert.equal(addKnowledgeEntry(s,b,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);s=addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id});const e=knowledgeFor(s,a)[0].entries[0];assert.equal(e.content,n.content);assert.equal(addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);assert.equal(searchKnowledge(s,a,k.id,n.title).length,1);s=setKnowledgeEntryEnabled(s,a,k.id,e.id,false);assert.equal(searchKnowledge(s,a,k.id,n.title).length,0);s=removeKnowledgeEntry(s,a,k.id,e.id);assert.equal(notesFor(s,a)[0].content,n.content);s=removeKnowledge(s,a,k.id);assert.equal(knowledgeFor(s,a).length,0);assert.equal(notesFor(s,a)[0].content,n.content)});
+test('personal avatar knowledge requires explicit snapshot selection and respects enabled state',()=>{let {s,a,b,t1}=setup();assert.equal(knowledgeFor(s,a).length,0);assert.equal(saveKnowledge(s,t1,{name:'教师越权',intro:''}),s);s=saveKnowledge(s,a,{name:'学习资料库',intro:''});const k=knowledgeFor(s,a)[0];assert.equal(knowledgeFor(s,b).length,0);assert.equal(knowledgeFor(s,t1).length,0);s=migrateLegacyNotes(s,a);const n=notesFor(s,a)[0];assert.equal(knowledgeFor(s,a)[0].entries.length,0);assert.equal(addKnowledgeEntry(s,b,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);s=addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id});const e=knowledgeFor(s,a)[0].entries[0];assert.equal(e.content,n.content);assert.equal(addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);assert.equal(searchKnowledge(s,a,k.id,n.title).length,1);s=setKnowledgeEntryEnabled(s,a,k.id,e.id,false);assert.equal(searchKnowledge(s,a,k.id,n.title).length,0);s=removeKnowledgeEntry(s,a,k.id,e.id);assert.equal(notesFor(s,a)[0].content,n.content);s=removeKnowledge(s,a,k.id);assert.equal(knowledgeFor(s,a).length,0);assert.equal(notesFor(s,a)[0].content,n.content)});
 
 import {memoriesFor,memorySettings,setMemorySettings,saveMemory,removeMemory,recallMemory} from '../src/avatar-memory.ts';
 test('S-25 memory scope, settings, edit/delete and ownership isolation',()=>{
@@ -388,8 +388,8 @@ test('personal avatar creates main and secondary avatars with structured soul an
  s=removePersonalAvatar(s,c,second);assert.equal(ownAvatar(s,c,second),undefined);assert.deepEqual(ownAvatar(s,c,id).childAgentIds,[]);
 });
 test('avatar capability tests read only owned mounted and enabled knowledge and memory',()=>{
- let {s,a,b}=setup();s=saveKnowledge(s,a,{avatarId:101,name:'我的资料',intro:''});const k=knowledgeFor(s,a)[0];s=addKnowledgeEntry(s,a,k.id,{sourceType:'手工文本',title:'验证词',content:'验证词的真实原文'});
- assert.equal(mountedKnowledge(s,a,101).length,1);assert.equal(testAvatar(s,a,101,'验证词').hits.length,1);assert.equal(testAvatar(s,b,101,'验证词'),undefined);
+ let {s,a,b}=setup();s=saveKnowledge(s,a,{name:'我的资料',intro:''});const k=knowledgeFor(s,a)[0];s=addKnowledgeEntry(s,a,k.id,{sourceType:'手工文本',title:'验证词',content:'验证词的真实原文'});
+ assert.equal(mountedKnowledge(s,a,101).length,0);s=saveAvatarCapabilities(s,a,101,[k.id],[]);assert.equal(mountedKnowledge(s,a,101).length,1);assert.equal(testAvatar(s,a,101,'验证词').hits.length,1);assert.equal(testAvatar(s,b,101,'验证词'),undefined);
  s=saveAvatarCapabilities(s,a,101,[],[]);assert.equal(testAvatar(s,a,101,'验证词').hits.length,0);assert.equal(knowledgeFor(s,a).length,1);
 });
 
@@ -466,4 +466,23 @@ test('100 question paper, mixed types, per-student draft isolation, mark persist
  assert.equal(submitAssignmentItems(s,a,w.id,{[first.id]:'["甲"]'}),s);
  const all=Object.fromEntries(w.items.map((q,i)=>[q.id,i===0?'["甲","乙"]':i===1?'正确':'作答']));s=submitAssignmentItems(s,a,w.id,all);assert.equal(s.works.find(x=>x.id===w.id).status,'待批阅');assert.equal(submitAssignmentItems(s,a,w.id,all),s);assert.deepEqual(readAnswerDraft(storage,a.id,s.works.find(x=>x.id===w.id)),{});
  removeAnswerDraft(storage,a.id,w);assert.deepEqual(readAnswerDraft(storage,a.id,w),{});
+});
+
+import {knowledgeAvatarIds,addKnowledgeDocument,knowledgeEntryAllowed,knowledgeSegments,recordKnowledgeHits} from '../src/personal-knowledge.ts';
+test('independent knowledge without avatars, multiple mounts, legacy compatibility, source revocation and deletion cleanup',()=>{
+ let {s,a,b,c}=setup();
+ s=saveKnowledge(s,c,{name:'无分身资料库',intro:''});const standalone=knowledgeFor(s,c)[0];assert.ok(standalone);assert.deepEqual(knowledgeAvatarIds(s,c,standalone.id),[]);
+ s=addKnowledgeEntry(s,c,standalone.id,{sourceType:'手工文本',title:'私人资料',content:'独立资料内容'});assert.equal(searchKnowledge(s,c,standalone.id,'独立').length,1);assert.equal(searchKnowledge(s,a,standalone.id,'独立').length,0);
+ s=saveKnowledge(s,a,{name:'课程知识',intro:''});const k=knowledgeFor(s,a)[0];s=saveKnowledge(s,a,{name:'第二知识库',intro:''});const k2=knowledgeFor(s,a)[0];
+ s=saveAvatarProfile(s,a,{name:'第二分身',intro:'',visibility:'仅自己'});const second=s.personal[a.id].avatars.at(-1).id;
+ s=saveAvatarCapabilities(s,a,101,[k.id,k2.id],[]);s=saveAvatarCapabilities(s,a,second,[k.id],[]);assert.deepEqual(knowledgeAvatarIds(s,a,k.id),[101,second]);
+ const course=s.courses.find(x=>x.id===1),name=course.materials[0],asset=course.materialAssets[name];
+ const input={title:name,sections:[{label:'第一页',text:'资料原文'.repeat(500)}],asset,size:1000,fileType:'pdf',courseId:1,material:name};
+ assert.equal(addKnowledgeDocument(s,b,k.id,input),s);s=addKnowledgeDocument(s,a,k.id,input);const e=knowledgeFor(s,a).find(x=>x.id===k.id).entries[0];assert.ok(knowledgeSegments(e).length>1);
+ s=recordKnowledgeHits(s,a,k.id,'资料原文');assert.equal(knowledgeFor(s,a).find(x=>x.id===k.id).entries[0].hitCount,1);
+ const revoked={...s,courses:s.courses.map(x=>x.id===1?{...x,materialAssets:{...x.materialAssets,[name]:{...asset,id:'replacement'}}}:x)};
+ assert.equal(knowledgeEntryAllowed(revoked,a,k.id,e.id),false);assert.equal(searchKnowledge(revoked,a,k.id,'资料原文').length,0);
+ s=removePersonalAvatar(s,a,second);assert.equal(knowledgeFor(s,a).length,2);assert.equal(searchKnowledge(s,a,k.id,'资料原文').length,1);
+ s=removeKnowledge(s,a,k.id);assert.deepEqual(mountedKnowledge(s,a,101).map(x=>x.id),[k2.id]);assert.ok(s.audits.some(x=>x.action.includes('删除知识库')));
+ const p=s.personal[a.id];const legacy={...k2,id:'legacy-kb',avatarId:101};s={...s,personal:{...s.personal,[a.id]:{...p,knowledgeBases:[legacy,...p.knowledgeBases],avatars:p.avatars.map(x=>({...x,knowledgeIds:undefined}))}}};assert.deepEqual(knowledgeAvatarIds(s,a,legacy.id),[101]);assert.equal(mountedKnowledge(s,a,101).some(x=>x.id===legacy.id),true);
 });
