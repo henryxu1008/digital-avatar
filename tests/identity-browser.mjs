@@ -109,7 +109,10 @@ try {
  await visible(page.locator('.home-chat-history').getByText('个人分身测试问题',{exact:true}));
  await visible(page.locator('.home-chat-history').getByText(/本地配置测试/));
  const homeNote=page.locator('.home-chat-turn').filter({hasText:'个人分身测试问题'}).getByRole('button',{name:'保存笔记',exact:true});
- await homeNote.click();await visible(page.locator('.home-chat-turn').filter({hasText:'个人分身测试问题'}).getByRole('button',{name:'已保存笔记',exact:true}));
+ await homeNote.click();const openHomeNote=page.locator('.home-chat-turn').filter({hasText:'个人分身测试问题'}).getByRole('button',{name:'查看笔记',exact:true});await visible(openHomeNote);
+ await openHomeNote.click();await visible(page.getByRole('dialog',{name:'笔记详情'}).getByRole('heading',{name:'个人分身测试问题',exact:true}));
+ await page.getByRole('button',{name:'关闭笔记详情',exact:true}).click();
+ await page.goto(route('学生端','学习首页'));await visible(page.getByRole('heading',{name:'你好，学生甲',exact:true}));
  assert.equal(await page.getByLabel('首页学习问题').inputValue(),'');
  await page.getByLabel('首页学习问题').fill('第二轮消息');
  await page.getByLabel('首页学习问题').press('Enter');
