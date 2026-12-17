@@ -33,7 +33,7 @@ export function deriveStudioOutput(t:StudioTask,sources:Source[]):StudioOutput{
  if(!cards.length)throw Error('选定资料没有可提取文本，可能是扫描件或图片型文档。');
  const output:StudioOutput={kind:t.kind,cards};
  if(t.kind==='自测题'){
-  output.quiz=cards.slice(0,6).map((c,i)=>{const text=c.text.trim(),words=text.match(/[\u3400-\u9fff]{2,6}|[A-Za-z]{4,}/g)||[];const answer=words.find(w=>w.length>=2);if(!answer)return undefined;const question=text.replace(answer,'____'),other=[...new Set(cards.flatMap(x=>x.text.match(/[\u3400-\u9fff]{2,6}|[A-Za-z]{4,}/g)||[]))].filter(x=>x!==answer&&!question.includes(x)).slice(0,3);return {question:'根据原文填空：'+question,answer,options:[answer,...other].sort((a,b)=>a.localeCompare(b)),source:c.source,label:c.label}}).filter((v):v is NonNullable<typeof v>=>!!v);
+  output.quiz=cards.slice(0,6).map((c,i)=>{const text=c.text.trim(),words=text.match(/[\u3400-\u9fff]{2,6}|[A-Za-z]{4,}/g)||[];const answer=words.find(w=>w.length>=2);if(!answer)return undefined;const question=text.replace(answer,'____'),other=[...new Set(cards.flatMap(x=>x.text.match(/[\u3400-\u9fff]{2,6}|[A-Za-z]{4,}/g)||[]))].filter(x=>x!==answer&&!question.includes(x)).slice(0,3);return {question:'根据原文填空：'+question,answer,options:[answer,...(other.length?other:['原文未提供该信息'])].sort((a,b)=>a.localeCompare(b)),source:c.source,label:c.label}}).filter((v):v is NonNullable<typeof v>=>!!v);
   if(!output.quiz.length)throw Error('资料文本不足以构造原文填空题。');
  }
  return output;
