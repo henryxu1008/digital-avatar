@@ -591,3 +591,30 @@ test('five learning scenes expose distinct guidance, prompts and real task entry
  assert.equal(sceneFor({},'无效场景').placeholder,sceneFor({},'课堂答疑').placeholder);
  assert.equal(sceneFor({},'课后复习').actions[2].kind,'quiz');assert.equal(sceneFor({},'考前冲刺').actions[1].kind,'wrong');assert.equal(sceneFor({},'作业辅导').actions[0].kind,'assignment');
 });
+
+import {reviewRows,saveReviewProgress} from '../src/study-review.ts';
+test('formal deductions retain historical score and review progress is independent of mastery',()=>{
+ const {s,a,b,t1,t2}=setup();let next=migrateDemoAssignments(s);
+ const rows=reviewRows(next,a,a.id,[1]);assert.equal(rows.length,3);assert.ok(rows.every(r=>r.status==='待复习'));
+ assert.equal(reviewRows(next,b,a.id,[1]).length,0);assert.equal(reviewRows(next,t2,a.id,[1]).length,0);assert.equal(reviewRows(next,t1,a.id,[1]).length,3);
+ const r=rows[0],original=next.works;assert.equal(saveReviewProgress(next,b,r.id,'start'),next);assert.equal(saveReviewProgress(next,a,r.id,'finish'),next);
+ next=saveReviewProgress(next,a,r.id,'start','2026-12-17T08:00:00Z');
+ assert.equal(reviewRows(next,a,a.id,[1]).find(x=>x.id===r.id).status,'复习中');
+ next=saveReviewProgress(next,a,r.id,'finish','2026-12-17T08:01:00Z');
+ assert.equal(reviewRows(next,a,a.id,[1]).find(x=>x.id===r.id).status,'已复习');
+ assert.equal(next.works,original);assert.equal(next.works.find(w=>w.id===4).score,55);
+});
+test('self-test corrections retain history and renewed wrong answers reopen review',()=>{
+ let {s,a,t1}=setup();const q=teacherQuestions(s,t1,1)[0];
+ const wrong=(q.correct+1)%q.options.length;
+ s=submitQuiz(s,a,1,q.id,q.version,wrong,'review-wrong');
+ s={...s,quizAttempts:s.quizAttempts.map(x=>({...x,createdAt:'2026-12-17T08:00:00Z'}))};
+ const row=reviewRows(s,a,a.id,[1]).find(r=>r.quizId===q.id);assert.ok(row);assert.equal(row.status,'待复习');
+ s=saveReviewProgress(s,a,row.id,'start','2026-12-17T08:01:00Z');
+ s=submitQuiz(s,a,1,q.id,q.version,q.correct,'review-correct');
+ s={...s,quizAttempts:s.quizAttempts.map(x=>x.id==='review-correct'?{...x,createdAt:'2026-12-17T08:02:00Z'}:x)};
+ assert.equal(reviewRows(s,a,a.id,[1]).find(x=>x.id===row.id).status,'已通过自测');
+ s=submitQuiz(s,a,1,q.id,q.version,wrong,'review-wrong-again');
+ s={...s,quizAttempts:s.quizAttempts.map(x=>x.id==='review-wrong-again'?{...x,createdAt:'2026-12-17T08:03:00Z'}:x)};
+ assert.equal(reviewRows(s,a,a.id,[1]).find(x=>x.id===row.id).status,'待复习');
+});
