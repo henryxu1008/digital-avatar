@@ -355,8 +355,14 @@ try {
 
  await at('学生端','我的分身');await visible(page.getByText('甲的学习伙伴',{exact:false}).first());assert.equal(await page.getByText('乙的实训伙伴',{exact:false}).count(),0);await page.reload();await visible(page.getByRole('heading',{name:'我的分身',exact:true}));
  await at('学生端','技能库');
- await page.getByRole('row').filter({hasText:'学习提纲整理'}).getByRole('button',{name:'详情',exact:true}).click();
+ await page.getByRole('row').filter({hasText:'学习提纲整理'}).getByRole('button',{name:'查看',exact:true}).click();
  assert.equal(await page.getByLabel('甲的学习伙伴',{exact:true}).count(),0);
+ await page.getByRole('button',{name:'运行测试',exact:true}).click();
+ await page.getByLabel('topic（必填）').fill('微积分');
+ await page.getByRole('button',{name:'校验输入',exact:true}).click();
+ await visible(page.getByText('输入校验通过',{exact:true}));
+ await visible(page.getByText(/不运行技能、不扣积分、不生成产物/));
+ await page.getByRole('button',{name:'关闭技能详情',exact:true}).click();
  await at('学生端','我的分身');await page.locator('.personal-avatar-card').filter({hasText:'甲的学习伙伴'}).getByRole('button',{name:'配置',exact:true}).click();
  await page.getByRole('button',{name:'能力配置',exact:true}).click();
  await page.getByRole('button',{name:'选择技能',exact:true}).click();const skillsPicker=page.getByRole('dialog',{name:'选择技能库',exact:true});await skillsPicker.getByLabel(/学习提纲整理/).check();await skillsPicker.getByRole('button',{name:'确认选择',exact:true}).click();await page.getByRole('button',{name:'保存配置',exact:true}).click();
