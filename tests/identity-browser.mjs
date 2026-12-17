@@ -858,6 +858,7 @@ try {
  await page.evaluate(raw=>localStorage.setItem('digital-avatar-demo-v2',raw),noteBackup);
  await page.reload();
  await logout();
+ await sso('学生端','S001');await at('学生端','知识库');const demoKb=page.locator('.knowledge-card').filter({hasText:'【演示】人工智能学习资料库'});await visible(demoKb);await demoKb.getByRole('button',{name:'管理资料',exact:true}).click();await visible(page.getByRole('heading',{name:'【演示】人工智能学习资料库',exact:true}));await page.getByRole('button',{name:'下一页',exact:true}).click();await visible(page.getByRole('button',{name:'上一页',exact:true}));await page.getByLabel('搜索知识库资料').fill('旧版复习方法');await visible(page.getByRole('row').filter({hasText:'旧版复习方法'}));assert.equal(await page.getByLabel('启用 【演示】旧版复习方法（已停用）').isChecked(),false);await page.reload();await visible(demoKb);assert.equal(await page.locator('.knowledge-card').filter({hasText:'【演示】人工智能学习资料库'}).count(),1);await logout();
  await page.goto(route('学生端','我的分身'));await visible(page.getByRole('heading',{name:'学生端登录',exact:true}));assert.deepEqual(errors,[]);
  console.log('Browser identity acceptance: login + invalid OTP, refresh, per-user resources, direct URL denial, assignment submission/review/publish, restricted admin, class revocation, logout passed.');
 }finally{if(browser)await browser.close();server.kill()}
