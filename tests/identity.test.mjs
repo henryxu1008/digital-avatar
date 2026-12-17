@@ -657,3 +657,22 @@ test('course memory is explicitly enabled, evidence-scoped and deleted source ca
  s=setAvatarMemoryEnabled(s,a,101,true);assert.equal(recallMemory(s,a,101,'模型可靠性').length,0);
  s=removeMemory(s,a,m.id);assert.equal(addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one'),s);assert.equal(recallCourseMemory(s,a,1).length,0);
 });
+
+import {syncCourseLearningMemories,memoryEnginePreference,saveMemoryEnginePreference,memoryGovernanceRows,governMemory} from '../src/avatar-memory.ts';
+test('learning memory stops recalling mastered points while retaining historical records and deleted evidence stays deleted',()=>{
+ let {s,a}=setup();s=setCourseMemoryEnabled(s,a,1,true);
+ s=syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'},{point:'模型可靠性',ref:'two'}]);assert.equal(memoriesFor(s,a).length,1);assert.equal(recallCourseMemory(s,a,1).length,1);assert.equal(memoriesFor(s,a)[0].sourceRefs.length,2);
+ s=syncCourseLearningMemories(s,a,1,[]);assert.equal(recallCourseMemory(s,a,1).length,0);assert.equal(memoriesFor(s,a).length,1);
+ s=syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'}]);assert.equal(recallCourseMemory(s,a,1).length,1);
+ s=removeMemory(s,a,memoriesFor(s,a)[0].id);s=syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'},{point:'模型可靠性',ref:'two'}]);assert.equal(memoriesFor(s,a).length,0);
+});
+test('authorized memory governance requires a reason, logs access, and rejects restricted admin or student',()=>{
+ let {s,a,b}=setup();const admin=s.users.find(u=>u.id==='A001'),restricted=s.users.find(u=>u.id==='A002');
+ s=saveMemory(s,a,{scope:'用户级',title:'测试记忆',content:'个人偏好',enabled:true});const m=memoriesFor(s,a)[0];
+ assert.equal(memoryGovernanceRows(s,restricted,a.id).length,0);assert.equal(memoryGovernanceRows(s,b,a.id).length,0);
+ assert.equal(governMemory(s,admin,a.id,m.id,'view',''),s);assert.equal(governMemory(s,restricted,a.id,m.id,'delete','测试'),s);
+ let next=governMemory(s,admin,a.id,m.id,'view','教学验收');assert.equal(next.audits.length,s.audits.length+1);
+ next=governMemory(next,admin,a.id,m.id,'edit','纠正事实',{title:m.title,content:'更新偏好'});assert.equal(memoriesFor(next,a)[0].content,'更新偏好');
+ next=governMemory(next,admin,a.id,m.id,'delete','删除测试记录');assert.equal(memoriesFor(next,a).length,0);
+ assert.equal(saveMemoryEnginePreference(next,restricted,{backend:'pgvector',vectorModel:'test'}),next);next=saveMemoryEnginePreference(next,admin,{backend:'独立记忆服务',vectorModel:'test'});assert.equal(memoryEnginePreference(next,admin).backend,'独立记忆服务');assert.equal(memoryEnginePreference(next,b),undefined);
+});
