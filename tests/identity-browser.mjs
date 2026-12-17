@@ -271,7 +271,10 @@ try {
  const wrongRow=study.locator('.study-wrong-row').filter({hasText:'AI模型的所有输出都可以直接视为事实。'});
  await wrongRow.getByRole('button',{name:'查看详情',exact:true}).click();
  const reviewDetail=page.getByRole('dialog',{name:'复习题目详情',exact:true});await visible(reviewDetail.getByText('模型可能出错，判断错误，扣10分。',{exact:false}));
- await reviewDetail.getByRole('button',{name:'进入复习',exact:true}).click();await visible(page.locator('.wb-review-context').getByText(/正在复习/));assert.match(await page.getByLabel('学习问题',{exact:true}).inputValue(),/AI模型的所有输出/);
+ await reviewDetail.getByRole('button',{name:'查看原成绩',exact:true}).click();
+ const originalGrade=page.getByRole('dialog',{name:'详情：课程概念练习',exact:true});
+ await visible(originalGrade.locator('.assessment-item').getByText('AI模型的所有输出都可以直接视为事实。',{exact:true}));
+ await originalGrade.getByRole('button',{name:'复习此题',exact:true}).click();await visible(page.locator('.wb-review-context').getByText(/正在复习/));assert.match(await page.getByLabel('学习问题',{exact:true}).inputValue(),/AI模型的所有输出/);
  await page.locator('.wb-review-context').getByRole('button',{name:'完成复习',exact:true}).click();await visible(page.locator('.wb-review-context').getByText('已复习',{exact:true}));
  await page.locator('.wb-review-context').getByRole('button',{name:'返回学情',exact:true}).click();
  await page.getByLabel('复习状态',{exact:true}).selectOption('已复习');
