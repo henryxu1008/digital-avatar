@@ -7,7 +7,7 @@ import {visibleQuizAttempts,quizSummary} from './course-quiz.ts';
 import {experimentRunsFor,experimentAssignmentsFor} from './experiments.ts';
 export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|StudioKind;sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{answers:Record<number,string>;mastered:number[];updatedAt?:string;quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[]}};
 export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
-const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+r.result,...(r.feedback?['教师反馈：'+r.feedback]:[])].join('\n');
+const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+r.result,...(r.feedback?[(r.status==='待验收'?'上次教师反馈：':'教师反馈：')+r.feedback]:[])].join('\n');
 export function artifactsFor(s:Store,u:User):LearningArtifact[]{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
  const rows=(s.personal[actor.id]?.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId)));
@@ -29,9 +29,22 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
  if(!p||!source||!source.content.trim()||source.content.length>100000)return s;
  const all=(p.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId)));
  if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)))return s;
- const existing=kind==='实验成果'?all.find(a=>a.kind===kind&&a.sourceId===sourceId):undefined;
- const item:LearningArtifact={...source,id:existing?.id||crypto.randomUUID(),createdAt:existing?.createdAt||new Date().toISOString()};
+ const existing=kind==='实验成果'||kind==='自测报告'?all.find(a=>a.kind===kind&&a.sourceId===sourceId):undefined;
+ const sourceTime=kind==='实验成果'?experimentRunsFor(s,actor).find(r=>r.id===sourceId)?.submittedAt:kind==='自测报告'?visibleQuizAttempts(s,actor,Number(sourceId)).map(a=>a.createdAt).sort().at(-1):undefined;
+ const item:LearningArtifact={...source,id:existing?.id||crypto.randomUUID(),createdAt:existing?.createdAt||sourceTime||new Date().toISOString()};
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:existing?(p.learningArtifacts||[]).map(a=>a.id===existing.id?item:a):[item,...(p.learningArtifacts||[])]}}};
+}
+// Recover only authentic, previously submitted learning records; never duplicate personal notes or invent examples.
+export function syncMissingArtifactRecords(s:Store,u:User):Store{
+ const actor=activeUser(s,u.id);if(actor?.role!=='学生端'||!s.personal[actor.id])return s;
+ const existing=s.personal[actor.id].learningArtifacts||[];
+ const registered=new Set(existing.map(a=>a.kind+':'+a.sourceId));
+ let next=s;
+ for(const source of artifactSources(s,actor)){
+  if(source.kind==='学习笔记快照'||registered.has(source.kind+':'+source.sourceId))continue;
+  next=saveArtifact(next,actor,source.kind,source.sourceId);
+ }
+ return next;
 }
 export function removeArtifact(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端'||!artifactsFor(s,actor).some(a=>a.id===id))return s;
