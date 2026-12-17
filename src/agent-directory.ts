@@ -3,6 +3,8 @@ import {courseIds} from './identity.ts';
 import {categoryTree,assignedTrail,ownerPath,platformPath} from './agent-category-tree.ts';
 export type AgentKind='教师分身'|'学生分身'|'我的分身'|'智能体';
 export type DiscoverAgent={id:string;name:string;category:string;intro:string;tags:string[];glyph:string;tone:string;subtitle?:string;courseId?:number;welcome?:string;image?:string;kind?:AgentKind;ownerId?:string;avatarId?:number;categoryIds?:string[];categoryLabels?:string[]};
+export const resourceKindByPage:Record<string,AgentKind>={'教师资源':'教师分身','学生资源':'学生分身','智能体':'智能体'};
+export const resourceLabel=(kind:string)=>kind==='教师分身'?'教师资源':kind==='学生分身'?'学生资源':kind;
 export const directoryCategories=['全部','教师分身','学生分身','我的分身','智能体'];
 export const courseAgentId=(id:number)=>'course-assistant-'+id;
 export function courseAgents(s:Store,actor:User|null):DiscoverAgent[]{
