@@ -541,6 +541,28 @@ try {
  await style.fill('临时修改');acceptDialog=false;await page.getByRole('button',{name:'基本信息',exact:true}).click();assert.equal(await style.inputValue(),'临时修改');
  acceptDialog=true;await page.getByRole('button',{name:'基本信息',exact:true}).click();await page.getByRole('button',{name:'人格工程',exact:true}).click();assert.equal(await style.inputValue(),priorStyle);
  await style.fill('简洁而准确');await page.getByRole('button',{name:'保存配置',exact:true}).click();
+ // Two authenticated tabs for the same owner: a stale draft must not overwrite a newer save.
+ const configPeer=await context.newPage();configPeer.on('pageerror',e=>errors.push(String(e)));
+ await configPeer.goto(route('学生端','我的分身'));await visible(configPeer.getByRole('button',{name:'校园账号',exact:true}));await configPeer.getByRole('button',{name:'校园账号',exact:true}).click();
+ await configPeer.getByLabel('校园账号',{exact:true}).fill('S002');await configPeer.getByPlaceholder('请输入密码').fill('Student@2026');await configPeer.getByRole('button',{name:'登录',exact:true}).click();
+ await configPeer.goto(route('学生端','我的分身'));await visible(configPeer.locator('.personal-avatar-card').filter({hasText:'分身浏览器验收'}));
+ await configPeer.locator('.personal-avatar-card').filter({hasText:'分身浏览器验收'}).getByRole('button',{name:'配置',exact:true}).click();await configPeer.getByRole('button',{name:'人格工程',exact:true}).click();
+ await style.fill('未保存旧草稿');
+ await configPeer.getByLabel('沟通风格',{exact:true}).fill('跨页面最新配置');await configPeer.getByRole('button',{name:'保存配置',exact:true}).click();
+ await visible(page.getByRole('alert').getByText(/人格配置已在其他页面更新/));
+ assert.equal(await style.inputValue(),'跨页面最新配置');assert.equal(await page.getByRole('button',{name:'保存配置',exact:true}).isDisabled(),true);
+ await configPeer.close();await style.fill('简洁而准确');await page.getByRole('button',{name:'保存配置',exact:true}).click();
+ for(const [width,height] of [[1440,900],[1024,768],[390,844]]){
+   await page.setViewportSize({width,height});
+   assert.ok(await page.locator('.avatar-config-body').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'avatar config overflow '+width);
+   await page.getByRole('button',{name:'能力配置',exact:true}).click();await page.getByRole('button',{name:'选择知识库',exact:true}).click();
+   const picker=page.getByRole('dialog',{name:'选择知识库',exact:true});await visible(picker);
+   assert.ok(await picker.evaluate(el=>el.scrollWidth<=el.clientWidth+2&&el.getBoundingClientRect().width<=window.innerWidth),'resource picker overflow '+width);
+   await picker.getByRole('button',{name:'取消',exact:true}).click();await page.getByRole('button',{name:'主页与分享',exact:true}).click();
+   assert.ok(await page.locator('.avatar-sharing-grid').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'sharing cards overflow '+width);
+   await page.getByRole('button',{name:'人格工程',exact:true}).click();
+ }
+ await page.setViewportSize({width:1440,height:900});
  assert.equal(await page.getByRole('button',{name:'对话测试',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'测试对话',exact:true}).count(),0);
  await page.getByRole('button',{name:'开始对话',exact:true}).click();
