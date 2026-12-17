@@ -114,6 +114,13 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  useEffect(()=>{function sync(){const route=parseRoute(location.hash);if(route&&canPage(user,route.role,route.page)){if(lastRouteHash.current===location.hash&&avatarLeaveGuard.current)return;if(lastRouteHash.current!==location.hash&&avatarLeaveGuard.current&&!avatarLeaveGuard.current()){history.pushState(null,'',lastRouteHash.current);return}lastRouteHash.current=location.hash;applyRoute(route.page)}else{setDenied(true);setModal(null);setActiveAgent(null)}}window.addEventListener('hashchange',sync);window.addEventListener('popstate',sync);sync();return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}},[user.id,user.access,user.status]);
  function go(p:string){if(avatarLeaveGuard.current&&!avatarLeaveGuard.current())return false;p=canonicalPage(role,p);if(!getPage(role,p)||!canPage(user,role,p)){setDenied(true);return false}const hash=routeHash(role,p);if(location.hash!==hash)history.pushState(null,'',hash);lastRouteHash.current=hash;applyRoute(p);return true}
  function navigate(p:string){go(p)}
+ function openSkillAvatar(avatarId?: number) {
+   if (!go('我的分身')) return;
+   if (avatarId !== undefined && data.avatars.some(avatar => avatar.id === avatarId)) {
+     setAvatarInitialTab('能力配置');
+     setAvatarConfigId(avatarId);
+   }
+ }
  function openSavedNote(id:string){if(notesFor(store,user).some(n=>n.id===id)&&go('学习笔记'))setNoteDetailTarget(id)}
  const allowedClasses=classesFor(store,user);
  const identityPages=['用户管理','组织管理','用户与权限','课程与班级','班级与学生'];
@@ -210,7 +217,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='学生端'&&['线索管理','经营看板','经营周报'].includes(page)&&<LeadWorkspace key={page} store={store} user={user} page={page} setStore={setStore} navigate={navigate}/>}
  {page==='作业与测验'&&<>{header(page,'查看教师发布的作业、测验、提交进度及成绩。',role==='教师端'?<button className="primary" disabled={!hasCourse} onClick={()=>open('assign','发布作业与测验',{courseId:String(course.id),kind:'作业',assignmentId:crypto.randomUUID()})}>＋ 发布作业与测验</button>:null)}<AssignmentList key={assignmentListVersion} store={store} user={user} courses={data.courses} works={data.works} courseFilter={workCourseFilter} onCourse={setWorkCourseFilter} statusFilter={workStatusFilter} onStatus={setWorkStatusFilter} onSubmit={w=>open('submit',w.title,{},w.id)} onReview={w=>open('review','教师批阅',{score:'',comment:''},w.id)} onPublish={w=>{if(window.confirm('确认发布该学生的最终成绩和评语？')){setData(d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,status:'已发布'}:x)}));setToast('成绩已发布')}}} onDetail={w=>open('detail',w.title,{},w.id)}/></>}
  {role==='学生端'&&['技能商品','订单管理'].includes(page)&&<TrainingCommerce key={page} store={store} user={user} page={page} setStore={setStore} notify={setToast} navigate={navigate}/>}
- {role==='学生端'&&page==='技能库'&&<>{header(page,'维护本人技能及分身挂载，验证实验输入参数。')}<StudentSkillsPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
+ {role==='学生端'&&page==='技能库'&&<>{header(page,'管理 AI 分身可调用的技能，配置并校验输入。')}<StudentSkillsPanel store={store} user={user} setStore={setStore} notify={setToast} onAvatars={openSkillAvatar}/></>}
  {role==='学生端'&&page==='记忆管理'&&<>{header(page,'管理本人记忆记录、分身记忆开关与受控召回测试。')}<MemoryPanel store={store} user={user} setStore={setStore} notify={setToast} onAvatars={()=>navigate('我的分身')}/></>}
  {role==='学生端'&&page==='知识库'&&<>{header(page,'独立创建并管理个人知识库，在分身能力配置中选择使用。')}<KnowledgePanel store={store} user={user} setStore={setStore} notify={setToast} onAvatars={()=>navigate('我的分身')}/></>}
  {role==='学生端'&&page==='学习产物'&&<>{header(page,'查看、下载和复用本人已保存的学习成果。')}<LearningArtifactPanel onNote={openSavedNote} key={artifactDetailTarget||'artifact-list'} initialDetail={artifactDetailTarget} store={store} user={user} setStore={setStore} notify={setToast} onReview={(c,materials)=>{setQuestion('');chooseCourse(c);setMode('课后复习');if(materials.length)setSources(materials)}}/></>}

@@ -423,11 +423,43 @@ try {
 
  await at('学生端','我的分身');await visible(page.getByText('甲的学习伙伴',{exact:false}).first());assert.equal(await page.getByText('乙的实训伙伴',{exact:false}).count(),0);await page.reload();await visible(page.getByRole('heading',{name:'我的分身',exact:true}));
  await at('学生端','技能库');
- await page.getByRole('row').filter({hasText:'学习提纲整理'}).getByRole('button',{name:'详情',exact:true}).click();
+ await page.getByRole('row').filter({hasText:'学习提纲整理'}).getByRole('button',{name:'查看',exact:true}).click();
  assert.equal(await page.getByLabel('甲的学习伙伴',{exact:true}).count(),0);
+ await page.getByRole('button',{name:'运行测试',exact:true}).click();
+ await page.getByLabel('topic（必填）').fill('微积分');
+ await page.getByRole('button',{name:'校验输入',exact:true}).click();
+ await visible(page.getByText('输入校验通过',{exact:true}));
+ await visible(page.getByText(/不运行技能、不扣积分、不生成产物/));
+ await page.getByRole('button',{name:'关闭技能详情',exact:true}).click();
+
+ await page.getByRole('button', {name:'＋ 新建技能', exact:true}).click();
+ const skillEditor = page.getByRole('dialog', {name:'技能配置'});
+ const scratchSkillName = '浏览器验收用接口技能';
+ await skillEditor.getByLabel('技能名称').fill(scratchSkillName);
+ await skillEditor.getByLabel(/^实验接口/).fill('GET /outline');
+ await skillEditor.getByRole('button', {name:'保存配置'}).click();
+ const scratchSkillRow = page.getByRole('row').filter({hasText:scratchSkillName});
+ await scratchSkillRow.getByRole('button', {name:'编辑', exact:true}).click();
+ await skillEditor.getByLabel('技能名称').fill('取消删除后保留的修改');
+ await skillEditor.getByRole('button', {name:'删除', exact:true}).click();
+ const skillDeleteConfirm = page.getByRole('dialog', {name:'删除技能确认'});
+ await visible(skillDeleteConfirm);
+ assert.equal(await page.getByRole('dialog').count(), 1);
+ await skillDeleteConfirm.getByRole('button', {name:'取消', exact:true}).click();
+ assert.equal(await skillEditor.getByLabel('技能名称').inputValue(), '取消删除后保留的修改');
+ await skillEditor.getByRole('button', {name:'删除', exact:true}).click();
+ await skillDeleteConfirm.getByRole('button', {name:'确认删除', exact:true}).click();
+ assert.equal(await scratchSkillRow.count(), 0);
+
  await at('学生端','我的分身');await page.locator('.personal-avatar-card').filter({hasText:'甲的学习伙伴'}).getByRole('button',{name:'配置',exact:true}).click();
  await page.getByRole('button',{name:'能力配置',exact:true}).click();
  await page.getByRole('button',{name:'选择技能',exact:true}).click();const skillsPicker=page.getByRole('dialog',{name:'选择技能库',exact:true});await skillsPicker.getByLabel(/学习提纲整理/).check();await skillsPicker.getByRole('button',{name:'确认选择',exact:true}).click();await page.getByRole('button',{name:'保存配置',exact:true}).click();
+ await at('学生端', '技能库');
+ const outlineSkill = page.getByRole('row').filter({hasText:'学习提纲整理'});
+ await outlineSkill.getByRole('button', {name:/个分身/}).click();
+ await page.getByRole('button', {name:'配置甲的学习伙伴的能力', exact:true}).click();
+ await visible(page.getByRole('heading', {name:'能力配置', exact:true}));
+ await visible(page.getByRole('button', {name:'选择技能', exact:true}));
  await at('学生端','技能商品');
  await page.getByRole('button',{name:'＋ 新建技能商品',exact:true}).click();
  await page.getByLabel('商品名称',{exact:true}).fill('浏览器测试技能商品');
@@ -743,7 +775,7 @@ try {
  await page.getByRole('button',{name:'清除筛选',exact:true}).click();
  await visible(page.getByRole('button',{name:'分身专项授权笔记',exact:true}));
  // Isolated pagination fixture: verify deletion clamps the last page and filters remain usable.
- const noteBackup=await page.evaluate(()=>{const key='digital-avatar-demo-v2',raw=localStorage.getItem(key),data=JSON.parse(raw);const actor=sessionStorage.getItem('digital-avatar-session-v2'),personal=data.personal[actor];if(!personal)throw Error('Pagination fixture requires signed-in student');const now=new Date().toISOString();personal.learningNotes=[...Array.from({length:11},(_,i)=>({id:'pagination-note-'+i,title:'分页专项 '+String(i+1).padStart(2,'0'),content:'分页测试内容',createdAt:now,updatedAt:now,origin:'手工记录'})),...(personal.learningNotes||[])];localStorage.setItem(key,JSON.stringify(data));return raw});
+ const noteBackup=await page.evaluate(()=>{const key='digital-avatar-demo-v2',raw=localStorage.getItem(key),data=JSON.parse(raw);const actor=sessionStorage.getItem('digital-avatar-session-v2'),personal=data.personal[actor];if(!personal)throw Error('Pagination fixture requires signed-in student');const now=new Date().toISOString();personal.learningNotes=[...Array.from({length:11},(_,i)=>({id:'pagination-note-'+i,title:'分页专项 '+String(i+1).padStart(2,'0'),content:'分页测试内容',createdAt:now,updatedAt:now,origin:'手工记录'})),...(personal.learningNotes||[]),{id:'picker-course-fixture',title:'课程筛选验收样本',content:'仅在自动化验收环境使用',courseId:data.courses.find(c=>c.id===(actor==='S002'?2:1)).id,courseName:data.courses.find(c=>c.id===(actor==='S002'?2:1)).name,createdAt:now,updatedAt:now,origin:'手工记录'}];localStorage.setItem(key,JSON.stringify(data));return raw});
  await page.reload();
  await page.getByLabel('搜索笔记').fill('分页专项');
  await visible(page.getByRole('button',{name:'分页专项 01',exact:true}));
