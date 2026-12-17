@@ -83,7 +83,7 @@ try {
  await page.reload();
  await visible(page.getByRole('button',{name:'专项验收个人笔记',exact:true}));
  await visible(page.getByRole('button',{name:'专项验收课程笔记',exact:true}));
- await at('学生端','学习首页');
+ await page.goto(route('学生端','学习首页'));await visible(page.getByRole('heading',{name:'你好，学生甲',exact:true}));
  await visible(page.getByText('暂无自测评估数据',{exact:true}));
  await page.getByLabel('首页学习问题').fill('个人分身测试问题');
  await page.locator('.home-chat-composer').getByRole('button',{name:'发送',exact:true}).click();
