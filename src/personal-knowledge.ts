@@ -4,7 +4,7 @@ import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 import {artifactsFor} from './learning-artifacts.ts';
 import type {MaterialAsset,DocumentSection} from './course-file-meta.ts';
 export type KnowledgeSourceType='手工文本'|'学习笔记'|'学习产物'|'上传文件'|'课程资料';
-export type KnowledgeEntry={id:string;title:string;content:string;sourceType:KnowledgeSourceType;sourceId?:string;courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number;sourceVersion?:string;enabled:boolean;createdAt:string;updatedAt:string;createdBy?:string;updatedBy?:string;asset?:MaterialAsset;fileType?:string;size?:number;sections?:{label:string;text:string}[];hitCount?:number;indexLimited?:boolean};
+export type KnowledgeEntry={id:string;title:string;content:string;sourceType:KnowledgeSourceType;sourceId?:string;courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number;targetAvatarId?:number;sourceVersion?:string;enabled:boolean;createdAt:string;updatedAt:string;createdBy?:string;updatedBy?:string;asset?:MaterialAsset;fileType?:string;size?:number;sections?:{label:string;text:string}[];hitCount?:number;indexLimited?:boolean};
 export type PersonalKnowledge={id:string;avatarId?:number;name:string;intro:string;entries:KnowledgeEntry[];createdAt:string;updatedAt:string};
 export function knowledgeFor(s:Store,u:User):PersonalKnowledge[]{const actor=activeUser(s,u.id);return actor?.role==='学生端'?s.personal[actor.id]?.knowledgeBases||[]:[]}
 function own(s:Store,u:User){const actor=activeUser(s,u.id);return actor?.role==='学生端'?(s.personal[actor.id]||emptyPersonal()):undefined}
@@ -46,6 +46,12 @@ export function addKnowledgeEntry(s:Store,u:User,id:string,input:{sourceType:Kno
  const source=input.sourceType==='手工文本'?{sourceType:'手工文本' as const,title:input.title||'',content:input.content||'',sourceMaterials:[]}:knowledgeSources(s,u).find(x=>x.sourceType===input.sourceType&&x.sourceId===input.sourceId);
  if(!source)return s;return add(s,u,id,source);
 }
+/** An explicit note grant is limited to its selected avatar, even if the base is shared later. */
+export function addNoteToAvatarKnowledge(s:Store,u:User,baseId:string,noteId:string,avatarId:number):Store{
+ const ids=knowledgeAvatarIds(s,u,baseId);if(ids.length!==1||ids[0]!==avatarId)return s;
+ const source=knowledgeSources(s,u).find(x=>x.sourceType==='学习笔记'&&x.sourceId===noteId);if(!source)return s;
+ return add(s,u,baseId,{...source,targetAvatarId:avatarId});
+}
 export function addKnowledgeDocument(s:Store,u:User,id:string,input:{title:string;sections:Pick<DocumentSection,'label'|'text'>[];asset?:MaterialAsset;size:number;fileType:string;courseId?:number;material?:string;indexLimited?:boolean}):Store{
  const source=input.courseId===undefined?undefined:knowledgeCourseSources(s,u).find(x=>x.courseId===input.courseId&&x.name===input.material&&x.asset.id===input.asset?.id);
  if(input.courseId!==undefined&&!source||!Number.isFinite(input.size)||input.size<1||input.size>25*1024*1024)return s;
@@ -58,11 +64,11 @@ export function setKnowledgeEntryEnabled(s:Store,u:User,id:string,eid:string,ena
 export function removeKnowledgeEntry(s:Store,u:User,id:string,eid:string):Store{
  const next=changeEntries(s,u,id,k=>k.entries.some(e=>e.id===eid)?k.entries.filter(e=>e.id!==eid):null);return next===s?s:audit(next,u,'删除知识库资料 '+eid)
 }
-export function searchKnowledge(s:Store,u:User,id:string,query:string):KnowledgeEntry[]{
+export function searchKnowledge(s:Store,u:User,id:string,query:string,avatarId?:number):KnowledgeEntry[]{
  const k=knowledgeFor(s,u).find(x=>x.id===id),q=query.trim().toLowerCase();if(!k||!q)return [];
- return k.entries.filter(e=>e.enabled&&sourceAllowed(s,u,e)&&[e.title,e.content,e.courseName,...e.sourceMaterials].join(' ').toLowerCase().includes(q));
+ return k.entries.filter(e=>e.enabled&&(avatarId===undefined||e.targetAvatarId===undefined||e.targetAvatarId===avatarId)&&sourceAllowed(s,u,e)&&[e.title,e.content,e.courseName,...e.sourceMaterials].join(' ').toLowerCase().includes(q));
 }
 export function knowledgeSegments(e:KnowledgeEntry){return e.sections||splitKnowledgeSections([{label:'正文',text:e.content}])}
-export function recordKnowledgeHits(s:Store,u:User,id:string,query:string):Store{
- const hits=new Set(searchKnowledge(s,u,id,query).map(e=>e.id));return hits.size?changeEntries(s,u,id,k=>k.entries.map(e=>hits.has(e.id)?{...e,hitCount:(e.hitCount||0)+1}:e)):s
+export function recordKnowledgeHits(s:Store,u:User,id:string,query:string,avatarId?:number):Store{
+ const hits=new Set(searchKnowledge(s,u,id,query,avatarId).map(e=>e.id));return hits.size?changeEntries(s,u,id,k=>k.entries.map(e=>hits.has(e.id)?{...e,hitCount:(e.hitCount||0)+1}:e)):s
 }
