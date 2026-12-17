@@ -5,7 +5,7 @@ import {activeUser,courseIds} from './identity.ts';
 import {notesFor} from './learning-notes.ts';
 import {visibleQuizAttempts,quizSummary} from './course-quiz.ts';
 import {experimentRunsFor,experimentAssignmentsFor} from './experiments.ts';
-export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|StudioKind;sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string};
+export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|StudioKind;sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{answers:Record<number,string>;mastered:number[]}};
 export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
 export function artifactsFor(s:Store,u:User):LearningArtifact[]{
  const actor=activeUser(s,u.id);return actor?.role==='学生端'?(s.personal[actor.id]?.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)):[];
