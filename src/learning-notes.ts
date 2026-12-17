@@ -52,6 +52,7 @@ export function noteSourceAllowed(s:Store,u:User,n:LearningNote):boolean{
  const actor=activeUser(s,u.id);
  if(actor?.role!=='学生端')return false;
  if(n.agentSnapshot&&(!n.agentSnapshot.reusable||!noteAgentOriginalAllowed(s,u,n)))return false;
+ if(n.chatSnapshot?.a.includes('【本人课程学习记忆】'))return false;
  if(n.courseId===undefined)return !n.courseName&&!(n.sourceMaterials?.length)&&!n.chatSnapshot;
  const course=courseIds(s,actor).includes(n.courseId)?s.courses.find(c=>c.id===n.courseId):undefined;
  if(!course)return false;
