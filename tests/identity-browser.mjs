@@ -179,7 +179,8 @@ try {
  await page.getByLabel('群聊消息').fill('甲发给小组的消息');
  await page.locator('.discussion-composer').getByRole('button',{name:'发送',exact:true}).click();
  await visible(page.locator('.group-history').getByText('甲发给小组的消息',{exact:true}));
- await logout();await sso('学生端','S003');await at('学生端','群聊');
+ await logout();
+ await sso('学生端','S001');await at('学生端','知识库');const demoKb=page.locator('.knowledge-card').filter({hasText:'【演示】人工智能学习资料库'});await visible(demoKb);await demoKb.getByRole('button',{name:'管理资料',exact:true}).click();await visible(page.getByRole('heading',{name:'【演示】人工智能学习资料库',exact:true}));await page.getByRole('button',{name:'下一页',exact:true}).click();await visible(page.getByRole('button',{name:'上一页',exact:true}));await page.getByLabel('搜索知识库资料').fill('旧版复习方法');await visible(page.getByRole('row').filter({hasText:'旧版复习方法'}));assert.equal(await page.getByLabel('启用 【演示】旧版复习方法（已停用）').isChecked(),false);await page.reload();await visible(demoKb);assert.equal(await page.locator('.knowledge-card').filter({hasText:'【演示】人工智能学习资料库'}).count(),1);await logout();await sso('学生端','S003');await at('学生端','群聊');
  await page.locator('.group-list-button').filter({hasText:'同班协作验收'}).click();
  await visible(page.locator('.group-history').getByText('甲发给小组的消息',{exact:true}));
  await page.getByLabel('群聊消息').fill('丙的真实账号回复');
