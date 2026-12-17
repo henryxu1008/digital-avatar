@@ -13,6 +13,7 @@ export function saveLearningNote(s:Store,u:User,input:{id?:string;title:string;c
  if(input.sourceArtifactId&&all.some(n=>n.sourceArtifactId===input.sourceArtifactId))return s;
  if(input.id&&!old||!title||title.length>120||!content||content.length>20000)return s;
  const unchanged=old&&old.courseId===input.courseId&&old.material===input.material;
+ if(old?.sourceMaterials?.length&&!unchanged)return s;
  const course=input.courseId&&courseIds(s,actor).includes(input.courseId)?s.courses.find(c=>c.id===input.courseId):undefined;
  if(!unchanged&&(input.courseId&&!course||input.material&&!course?.materials.includes(input.material)))return s;
  if(input.sourceMaterials?.some(m=>!course?.materials.includes(m)||input.sourceVersions?.[m]&&course.materialAssets?.[m]?.id!==input.sourceVersions[m]))return s;
