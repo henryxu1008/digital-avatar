@@ -8,3 +8,5 @@
 .knowledge-hit-segment{border-color:#8b86d8;background:#f5f3ff}.knowledge-hit-segment b{color:#5550ca}
 
 .knowledge-file-row [role=alert]{white-space:normal;overflow-wrap:anywhere}.knowledge-workspace button:focus-visible,.knowledge-workspace input:focus-visible,.knowledge-workspace select:focus-visible,.knowledge-workspace textarea:focus-visible{outline:2px solid #7770db;outline-offset:2px}
+
+.knowledge-selected-sources{margin-top:12px}.knowledge-selected-sources>.knowledge-pagination{padding:0 0 8px}.knowledge-selected-list{max-height:156px;overflow:auto;border:1px solid #e8e8ef;border-radius:8px}.knowledge-selected-list .knowledge-file-row:last-child{border-bottom:0}.knowledge-selected-list .knowledge-file-row>span{font-size:13px}
