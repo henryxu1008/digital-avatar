@@ -358,3 +358,17 @@ test('assessment publication freezes question version, separates answer and unre
  s=updateScoped(s,t1,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,score:91,comment:'教师复核',status:'待发布'}:x)}));assert.equal(scopedState(s,a).works.find(x=>x.id===w.id).score,0);assert.equal(scopedState(s,a).works.find(x=>x.id===w.id).comment,'');
  s=updateScoped(s,t1,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,status:'已发布'}:x)}));assert.equal(scopedState(s,a).works.find(x=>x.id===w.id).score,91);assert.ok(s.works.find(x=>x.id===w.id).resultPublishedAt);
 });
+
+import {studyEvidence,studentLearningSummary} from '../src/study-evidence.ts';
+test('learning evidence merges studio attempts and home course questions without treating generation as completion',()=>{
+ const {s,a,b,t1,t2}=setup(),course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
+ const input={courseId:1,kinds:['自测题','记忆闪卡'],materials:[material],mode:'课前预习',goal:'',difficulty:'基础',batchId:'study-evidence-test'};
+ let next=createStudioTasks(s,a,input);for(const task of studioTasksFor(next,a)){next=startStudioTask(next,a,task.id);next=completeStudioTask(next,a,task.id,deriveStudioOutput(task,[{name:material,assetId:asset.id,sections:[{label:'第 1 页',text:'Artificial intelligence studies reasoning and learning.'}]}]))}
+ assert.equal(studentLearningSummary(next,a,[1]).completed,0);assert.equal(studentLearningSummary(next,a,[1]).quiz.answered,0);
+ const item=artifactsFor(next,a).find(a=>a.kind==='自测题');next=updateStudioProgress(next,a,item.id,{answers:Object.fromEntries(item.studio.quiz.map((q,i)=>[i,q.answer]))});
+ assert.equal(studentLearningSummary(next,a,[1]).quiz.correct,item.studio.quiz.length);assert.equal(studentLearningSummary(next,a,[1]).completed,1);
+ next=recordCourseChat(next,a,{courseId:1,q:'学习问题',mode:'课后复习',sources:[material]});
+ next={...next,personal:{...next.personal,[a.id]:{...next.personal[a.id],ledger:[{id:Date.now()+10,courseId:1,classId:course.classId,amount:-1,reason:'智能体对话：'+course.assistantName},...next.personal[a.id].ledger]}}};
+ assert.equal(studyEvidence(next,a,a.id,1).questions,2);assert.equal(studyEvidence(next,t1,a.id,1).completed,1);
+ assert.equal(studyEvidence(next,t2,a.id,1).questions,0);assert.equal(studyEvidence(next,b,a.id,1).attempts.length,0);
+});
