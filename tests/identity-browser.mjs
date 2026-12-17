@@ -56,6 +56,8 @@ try {
  // Personal note list and searchable course/section pickers.
  await at('学生端','学习笔记');
  await visible(page.getByRole('button',{name:'人工智能导论学习笔记：理解模型应用场景。',exact:true}));
+ await visible(page.getByRole('button',{name:'【演示】跨章节知识梳理',exact:true}));
+ await visible(page.getByRole('button',{name:'【演示】个人学习方法与复习计划',exact:true}));
  assert.equal(await page.getByText('整理旧笔记',{exact:true}).count(),0);
  await page.getByRole('button',{name:'＋ 新建笔记',exact:true}).click();
  let noteEditor=page.getByRole('dialog',{name:'编辑学习笔记'});
@@ -63,7 +65,7 @@ try {
  await noteEditor.getByLabel('笔记内容').fill('无需课程也可保存');
  await noteEditor.getByRole('button',{name:'保存笔记',exact:true}).click();
  await visible(page.getByRole('button',{name:'专项验收个人笔记',exact:true}));
- assert.equal(await page.getByRole('button',{name:'笔记所属课程',exact:true}).count(),0);
+ await visible(page.getByRole('button',{name:'笔记所属课程',exact:true}));
  await page.getByRole('button',{name:'专项验收个人笔记',exact:true}).click();
  let noteDetail=page.getByRole('dialog',{name:'笔记详情'});
  assert.equal(await noteDetail.getByRole('button',{name:'复习相关资料',exact:true}).count(),0);
