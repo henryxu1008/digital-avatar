@@ -7,7 +7,7 @@ import {artifactsFor} from './learning-artifacts.ts';
 import type {QuizAttempt} from './course-quiz.ts';
 export type ReviewRecord={startedAt:string;reviewedAt?:string};
 export type ReviewStatus='待复习'|'复习中'|'已复习'|'已通过自测';
-export type ReviewRow={id:string;courseId:number;material?:string;point?:string;title:string;source:'作业与测验'|'自主自测';sourceTitle:string;answer:string;reference?:string;explanation:string;grade?:string;workId?:number;quizId?:string;quizVersion?:number;studioArtifactId?:string;status:ReviewStatus;testIds:string[]};
+export type ReviewRow={id:string;courseId:number;material?:string;point?:string;title:string;source:'作业与测验'|'自主自测';sourceTitle:string;answer:string;reference?:string;explanation:string;grade?:string;workId?:number;workItemId?:string;quizId?:string;quizVersion?:number;studioArtifactId?:string;status:ReviewStatus;testIds:string[]};
 export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):ReviewRow[]{
  const v=activeUser(s,viewer.id),u=activeUser(s,studentId);
  if(!v||u?.role!=='学生端'||!(v.role==='教师端'||v.role==='学生端'&&v.id===u.id))return [];
@@ -25,7 +25,7 @@ export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):R
  for(const a of assignmentMistakes(works.filter(w=>w.courseId===cid))){
  const q=a.item,id='work:'+a.id;
  const related=questions.filter(x=>q.sourceQuestion?x.id===q.sourceQuestion.id&&x.version===q.sourceQuestion.version:!!q.point&&x.point===q.point&&(!q.material||x.material===q.material)).map(x=>x.id);
- rows.push({id,courseId:cid,material:q.material,point:q.point,title:q.question,source:'作业与测验',sourceTitle:a.title,answer:formatItemAnswer(q,q.answer)||'未提交',reference:q.releaseAnswer?q.referenceAnswer:undefined,explanation:[q.comment,q.releaseAnswer?q.explanation:undefined].filter(Boolean).join('\n'),grade:q.awarded+'/'+q.max+'分',workId:a.workId,status:status(id,related),testIds:related});
+ rows.push({id,courseId:cid,material:q.material,point:q.point,title:q.question,source:'作业与测验',sourceTitle:a.title,answer:formatItemAnswer(q,q.answer)||'未提交',reference:q.releaseAnswer?q.referenceAnswer:undefined,explanation:[q.comment,q.releaseAnswer?q.explanation:undefined].filter(Boolean).join('\n'),grade:q.awarded+'/'+q.max+'分',workId:a.workId,workItemId:q.id,status:status(id,related),testIds:related});
  }
  const groups=new Map<string,QuizAttempt[]>();
  for(const a of attempts){const k=a.questionId+':'+a.version;groups.set(k,[...(groups.get(k)||[]),a])}
