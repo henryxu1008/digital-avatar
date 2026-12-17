@@ -21,12 +21,12 @@ export function studyEvidence(s:Store,viewer:User,studentId:string,cid:number){
   const done=o.kind==='自测题'&&quizzes.length>0&&quizzes.every((q,i)=>q.options.includes(p.answers[i]))||o.kind==='记忆闪卡'&&o.cards.length>0&&o.cards.every((_,i)=>p.mastered.includes(i));
   if(done){completed++;if(time)events.push({time,kind:'资源完成'})}
  }
- if(!points.length){const outline=materialSections(c);for(const book of outline.books)for(const chapter of book.chapters)points.push({point:chapter.chapter,material:chapter.files[0],kind:'章节'});for(const material of outline.unassigned)points.push({point:material,material,kind:'章节'})}
+ {const outline=materialSections(c);for(const book of outline.books)for(const chapter of book.chapters)if(!points.some(p=>p.material&&chapter.files.includes(p.material)))points.push({point:chapter.chapter,material:chapter.files[0],kind:'章节'});for(const material of outline.unassigned)if(!points.some(p=>p.material===material))points.push({point:material,material,kind:'章节'})}
  return {attempts,points,events,questions:chats.length+home.length,completed}
 }
 export function studentLearningSummary(s:Store,u:User,cids:number[]){
  const evidence=cids.map(cid=>({cid,...studyEvidence(s,u,u.id,cid)}));
  const attempts=evidence.flatMap(e=>e.attempts),quiz=quizSummary(attempts);
- const knowledge=evidence.flatMap(e=>{const q=quizSummary(e.attempts),names=[...new Set([...e.points.map(p=>p.point),...q.points.map(p=>p.point)])];return names.map(point=>({courseId:e.cid,point,kind:e.points.find(p=>p.point===point)?.kind||'知识点',material:e.points.find(p=>p.point===point)?.material||e.attempts.find(a=>a.point===point)?.material,total:q.points.find(p=>p.point===point)?.total||0,correct:q.points.find(p=>p.point===point)?.correct||0}))});
+ const knowledge=evidence.flatMap(e=>{const points=new Map<string,{point:string;material?:string;kind?:'章节'|'知识点'}>();const key=(p:{point:string;material?:string})=>JSON.stringify([p.point,p.material||'']);for(const p of [...e.points,...e.attempts]){const k=key(p);if(!points.has(k))points.set(k,p)}return [...points.values()].map(p=>{const q=quizSummary(e.attempts.filter(a=>key(a)===key(p)));return {courseId:e.cid,point:p.point,kind:p.kind||'知识点',material:p.material,total:q.answered,correct:q.correct}})});
  return {quiz,knowledge,events:evidence.flatMap(e=>e.events),questions:evidence.reduce((n,e)=>n+e.questions,0),completed:evidence.reduce((n,e)=>n+e.completed,0)};
 }
