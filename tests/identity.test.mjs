@@ -638,3 +638,5 @@ test('disabled or revised teacher quiz cannot serve as the original version rete
  s=saveQuestion(s,t1,1,{...q,enabled:false});assert.equal(reviewRows(s,a,a.id,[1]).find(r=>r.id===row.id).testIds.length,0);
  assert.equal(submitQuiz(s,a,1,q.id,q.version,q.correct,'stale-version'),s);
 });
+
+test('knowledge rejects repeated uploaded document content even with a new local asset id',()=>{let {s,a}=setup();s=saveKnowledge(s,a,{name:'去重验证',intro:''});const k=knowledgeFor(s,a)[0];const input={title:'same.pdf',sections:[{label:'正文',text:'相同文件内容'}],size:100,fileType:'pdf',asset:{id:'asset-one',kind:'pdf',originalName:'same.pdf',size:100,publishedAt:'2026-01-01'}};s=addKnowledgeDocument(s,a,k.id,input);assert.equal(knowledgeFor(s,a)[0].entries.length,1);assert.equal(addKnowledgeDocument(s,a,k.id,{...input,asset:{...input.asset,id:'asset-two'}}),s);});
