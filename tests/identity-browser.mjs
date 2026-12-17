@@ -142,6 +142,28 @@ try {
  await visible(page.getByRole('heading',{name:'AI学习工作台',exact:true}));
  assert.equal(await page.getByLabel('工作台当前课程').inputValue(),'1');
  assert.equal(await page.locator('.workbench .source:not(.chapter-toggle) input:checked').count(),1);
+ assert.equal(await page.locator('.workbench .chapter-toggle input').count(),0);
+ assert.equal(await page.locator('.workbench').getByRole('button',{name:'我的产物',exact:true}).count(),0);
+ assert.equal(await page.locator('.wb-studio .studio').count(),7);
+ const dims=await page.locator('.workbench').evaluate(el=>[...el.querySelectorAll(':scope > section')].map(s=>s.getBoundingClientRect().height));
+ assert.ok(dims.every(h=>Math.abs(h-dims[0])<2),'three workbench panes have equal height');
+ await page.locator('.wb-studio').getByRole('button',{name:/记忆闪卡/}).click();
+ const generate=page.getByRole('dialog',{name:'生成学习资源'});
+ await generate.getByRole('button',{name:'生成',exact:true}).click();
+ const generated=page.locator('.wb-studio .studio-task-row').filter({hasText:'记忆闪卡'});
+ await visible(generated.getByText(/已完成/));
+ await generated.getByRole('button',{name:'查看',exact:true}).click();
+ const result=page.getByRole('dialog',{name:'学习产物详情'});
+ await result.locator('.flash').click();
+ await visible(result.locator('.studio-citation'));
+ await result.getByRole('button',{name:'标记掌握',exact:true}).click();
+ await visible(result.getByRole('button',{name:'取消掌握',exact:true}));
+ await result.getByRole('button',{name:'关闭产物',exact:true}).click();
+ await at('学生端','学习产物');
+ await visible(page.locator('.note-card').filter({hasText:'人工智能导论 · 记忆闪卡'}));
+ await at('学生端','AI学习工作台');
+ await visible(page.locator('.wb-studio .studio-task-row').filter({hasText:'记忆闪卡'}).getByText(/已完成/));
+
  await page.getByPlaceholder('输入学习问题…',{exact:true}).fill('课程会话联动测试');
  await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
  await visible(page.locator('.workbench .chat .question').getByText('课程会话联动测试',{exact:true}));
