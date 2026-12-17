@@ -100,6 +100,10 @@ try {
  assert.equal(await page.getByRole('button',{name:'专项验收个人笔记',exact:true}).count(),0);
  await visible(page.getByRole('button',{name:'教材及章节',exact:true}));
  await page.getByRole('button',{name:'专项验收课程笔记',exact:true}).click();
+ await page.getByRole('dialog',{name:'笔记详情'}).getByRole('button',{name:'查看资料',exact:true}).click();
+ await visible(page.getByRole('dialog',{name:'课程资料预览'}).getByRole('heading',{name:'第一章 人工智能概述.pdf',exact:true}));
+ await page.getByRole('button',{name:'关闭预览',exact:true}).click();
+ await visible(page.getByRole('dialog',{name:'笔记详情'}));
  await page.getByRole('dialog',{name:'笔记详情'}).getByRole('button',{name:'编辑笔记',exact:true}).click();
  noteEditor=page.getByRole('dialog',{name:'编辑学习笔记'});
  await noteEditor.getByLabel('笔记内容').fill('课程章节筛选更新');
@@ -510,7 +514,16 @@ try {
  await picker.getByRole('button',{name:'智能体',exact:true}).click();await picker.getByRole('button',{name:'工程实训',exact:true}).click();await picker.getByRole('button',{name:'编程实践',exact:true}).click();await visible(picker.getByLabel('Python 实训伙伴',{exact:true}));
  await picker.getByRole('button',{name:'取消',exact:true}).click();await page.getByRole('dialog',{name:'新建群聊'}).getByRole('button',{name:'取消',exact:true}).click();await logout();
  await sso('管理端','A001');await at('管理端','课程与班级');await page.locator('article').filter({hasText:'人工智能实验班甲'}).getByRole('button',{name:'调整班级授权'}).click();await page.getByLabel('学生甲 · S001',{exact:true}).uncheck();await page.getByRole('button',{name:'确认授权',exact:true}).click();await logout();
- await sso('学生端','S001');await at('学生端','AI学习工作台');await visible(page.getByText('请联系教师或管理人员分配课程班级。',{exact:true}));await at('学生端','智能体');assert.equal(await page.locator('.agent-card').filter({hasText:'人工智能导论助教'}).count(),0);await page.goto(route('学生端','学习首页'));assert.equal(await page.locator('.home-agent-chip').filter({hasText:'人工智能导论助教'}).count(),0);await at('学生端','我的分身');await visible(page.getByText('甲的学习伙伴',{exact:false}).first());await logout();
+ await sso('学生端','S001');await at('学生端','AI学习工作台');await visible(page.getByText('请联系教师或管理人员分配课程班级。',{exact:true}));await at('学生端','智能体');assert.equal(await page.locator('.agent-card').filter({hasText:'人工智能导论助教'}).count(),0);await page.goto(route('学生端','学习首页'));assert.equal(await page.locator('.home-agent-chip').filter({hasText:'人工智能导论助教'}).count(),0);await at('学生端','我的分身');await visible(page.getByText('甲的学习伙伴',{exact:false}).first());
+ await at('学生端','学习笔记');
+ await page.getByRole('button',{name:'＋ 新建笔记',exact:true}).click();
+ assert.equal(await page.getByRole('dialog',{name:'编辑学习笔记'}).getByRole('button',{name:'选择课程',exact:true}).count(),0,'no empty course picker after all course grants revoked');
+ await page.getByRole('dialog',{name:'编辑学习笔记'}).getByRole('button',{name:'取消',exact:true}).click();
+ await page.getByRole('button',{name:'专项验收课程笔记',exact:true}).click();
+ await visible(page.getByRole('dialog',{name:'笔记详情'}).getByText(/当前来源权限或版本不足/));
+ assert.equal(await page.getByRole('dialog',{name:'笔记详情'}).getByRole('button',{name:'查看资料',exact:true}).count(),0);
+ assert.equal(await page.getByRole('dialog',{name:'笔记详情'}).getByRole('button',{name:'复习相关资料',exact:true}).count(),0);
+ await page.getByRole('button',{name:'关闭笔记详情',exact:true}).click();await logout();
  await sso('教师端','T001');
  await page.locator('.top-right').getByRole('button',{name:'资源广场',exact:true}).click();
  await visible(page.getByRole('heading',{name:'智能体',exact:true}));
