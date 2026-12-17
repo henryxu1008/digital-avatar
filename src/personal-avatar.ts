@@ -13,7 +13,7 @@ export function avatarVisibilityLabel(value:string){return avatarVisibilityOptio
 export function avatarVisibilityDescription(value:string){return avatarVisibilityOptions.find(x=>x.value===value)?.description||avatarVisibilityOptions[0].description}
 // The outward-facing profile is an explicit projection, never a full personal avatar.
 export function publicAvatarFields(a:Avatar){return {id:a.id,name:a.name,intro:a.intro,...(a.image?{image:a.image}:{}),consultation:a.visibility==='公开'&&a.consultation===true}}
-export function externalAvatarConversationAllowed(s:Store,visitor:User,ownerId:string,id:number){const v=activeUser(s,visitor.id),o=activeUser(s,ownerId);return !!v&&!!o&&v.id===o.id&&!!ownAvatar(s,o,id)}
+export function canUsePrivateAvatarContext(s:Store,visitor:User,ownerId:string,id:number){const v=activeUser(s,visitor.id),o=activeUser(s,ownerId);return !!v&&!!o&&v.id===o.id&&!!ownAvatar(s,o,id)}
 export const defaultSoul={identity:'学习伙伴',values:'准确、尊重、独立思考',style:'清晰、循序渐进',boundaries:'尊重隐私；不伪造事实或代替本人完成考核。'};
 export const validAvatarImage=(v:string|undefined)=>!v||v.length<=700000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return a?.role==='学生端'?a:undefined};
