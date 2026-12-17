@@ -325,7 +325,7 @@ test('authorized course assistant uses stable identity and follows teacher confi
  assert.equal(directoryFor(next,a,catalog).some(x=>x.id===id),false);
 });
 
-import {createStudioTasks,studioTasksFor,startStudioTask,completeStudioTask,failStudioTask,deriveStudioOutput,updateStudioProgress} from '../src/studio-tasks.ts';
+import {createStudioTasks,studioTasksFor,studioRetryAllowed,startStudioTask,completeStudioTask,failStudioTask,deriveStudioOutput,updateStudioProgress} from '../src/studio-tasks.ts';
 import {artifactsFor,removeArtifact} from '../src/learning-artifacts.ts';
 test('Studio batch stores one artifact per successful task, supports retry without duplicate completion, checks source version',()=>{
  const {s,a,b,t1,admin}=setup(),course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
@@ -637,4 +637,13 @@ test('disabled or revised teacher quiz cannot serve as the original version rete
  const row=reviewRows(s,a,a.id,[1]).find(r=>r.quizId===q.id);assert.deepEqual(row.testIds,[q.id]);
  s=saveQuestion(s,t1,1,{...q,enabled:false});assert.equal(reviewRows(s,a,a.id,[1]).find(r=>r.id===row.id).testIds.length,0);
  assert.equal(submitQuiz(s,a,1,q.id,q.version,q.correct,'stale-version'),s);
+});
+
+
+test('Studio retry action only appears for recoverable failed tasks',()=>{
+ const base={kind:'课件PPT',status:'失败'};
+ assert.equal(studioRetryAllowed({...base,error:'读取超时'}),true);
+ assert.equal(studioRetryAllowed({...base,error:'选定资料没有可提取文本，可能是扫描件或图片型文档。'}),false);
+ assert.equal(studioRetryAllowed({...base,kind:'音频播客',error:'语音服务未接入'}),false);
+ assert.equal(studioRetryAllowed({...base,status:'已完成'}),false);
 });
