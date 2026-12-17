@@ -6,3 +6,5 @@
 .knowledge-file-row button{flex:none}.knowledge-file-row .knowledge-source{white-space:normal}.knowledge-source-picker .knowledge-picker-row:has(input:checked){background:#f3f1fd}.knowledge-picker-row:has(input:disabled){cursor:default;color:#77798a}.knowledge-detail-head .actions{flex:none}.knowledge-info .knowledge-source{overflow-wrap:anywhere}
 
 .knowledge-hit-segment{border-color:#8b86d8;background:#f5f3ff}.knowledge-hit-segment b{color:#5550ca}
+
+.knowledge-file-row [role=alert]{white-space:normal;overflow-wrap:anywhere}.knowledge-workspace button:focus-visible,.knowledge-workspace input:focus-visible,.knowledge-workspace select:focus-visible,.knowledge-workspace textarea:focus-visible{outline:2px solid #7770db;outline-offset:2px}
