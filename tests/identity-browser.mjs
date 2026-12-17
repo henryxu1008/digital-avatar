@@ -204,7 +204,29 @@ try {
  await visible(result.getByRole('button',{name:'取消掌握',exact:true}));
  await result.getByRole('button',{name:'关闭产物',exact:true}).click();
  await at('学生端','学习产物');
- await visible(page.locator('.note-card').filter({hasText:'人工智能导论 · 记忆闪卡'}));
+ const artifactRow=page.locator('.artifact-workspace tbody tr').filter({hasText:'人工智能导论 · 记忆闪卡'});
+ await visible(artifactRow);
+ assert.equal(await page.getByRole('button',{name:/保存学习成果/}).count(),0);
+ await artifactRow.getByRole('button',{name:'开始复习',exact:true}).click();
+ const savedArtifact=page.getByRole('dialog',{name:'学习产物详情'});
+ await visible(savedArtifact.getByRole('button',{name:'取消掌握',exact:true}));
+ await savedArtifact.getByRole('button',{name:'查看生成任务',exact:true}).click();
+ const generationDetail=page.getByRole('dialog',{name:'生成任务详情'});
+ await visible(generationDetail.getByText('记忆闪卡',{exact:true}));
+ await generationDetail.getByRole('button',{name:'查看成果',exact:true}).click();
+ await visible(savedArtifact.getByRole('button',{name:'取消掌握',exact:true}));
+ await savedArtifact.getByRole('button',{name:'返回任务详情',exact:true}).click();
+ await generationDetail.getByRole('button',{name:'关闭任务详情',exact:true}).click();
+ await page.getByRole('button',{name:/我的成果/}).click();
+ await page.getByRole('textbox',{name:'搜索学习产物'}).fill('不存在的成果123');
+ await visible(page.getByText('暂无匹配成果，请调整筛选条件。'));
+ await page.getByRole('button',{name:'清除筛选',exact:true}).click();
+ await visible(artifactRow);
+ await artifactRow.getByRole('button',{name:'开始复习',exact:true}).click();
+ await savedArtifact.getByRole('button',{name:'引用成果继续学习',exact:true}).click();
+ await visible(page.locator('.workbench'));
+ assert.match(await page.getByLabel('学习问题',{exact:true}).inputValue(),/人工智能导论 · 记忆闪卡/);
+
  await at('学生端','AI学习工作台');
  await visible(page.locator('.wb-studio .studio-task-row').filter({hasText:'记忆闪卡'}).getByText(/已完成/));
 
