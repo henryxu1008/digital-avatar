@@ -544,3 +544,17 @@ test('saving other capabilities preserves disabled skill bindings and global mem
  assert.equal(memorySettings(next,a).enabled,false);assert.ok(!memorySettings(next,a).disabledAvatarIds.includes(101));
  const resumed=setMemorySettings(next,a,true);assert.equal(memorySettings(resumed,a).enabled,true);assert.ok(!memorySettings(resumed,a).disabledAvatarIds.includes(101));
 });
+
+test('mixed child and agent skill calls reject cycles, deleted targets retain disabled skill records',()=>{
+ let {s,a}=setup();s=saveAvatarProfile(s,a,{name:'协作目标',intro:'',visibility:'仅自己'});const second=s.personal[a.id].avatars.at(-1).id;
+ s=saveAvatarProfile(s,a,{name:'第三分身',intro:'',visibility:'仅自己'});const third=s.personal[a.id].avatars.at(-1).id;
+ const input={name:'调用目标',description:'',kind:'agent',fields:[],outputSchema:'{"type":"object"}',config:String(second),avatarIds:[],enabled:true};
+ s=saveSkill(s,a,input);const k=skillsFor(s,a).find(x=>x.name===input.name);assert.ok(k);
+ s=bindSkill(s,a,k.id,101,true);assert.ok(skillsFor(s,a).find(x=>x.id===k.id).avatarIds.includes(101));
+ s=saveAvatarCapabilities(s,a,second,[],[third]);assert.equal(saveAvatarCapabilities(s,a,third,[],[101]),s);
+ assert.equal(bindSkill(s,a,k.id,third,true),s);
+ assert.equal(saveSkill(s,a,{...input,id:k.id,config:'101'}),s);
+ const next=removePersonalAvatar(s,a,second);assert.notEqual(next,s);const retained=skillsFor(next,a).find(x=>x.id===k.id);assert.ok(retained);assert.equal(retained.enabled,false);
+ assert.equal(bindSkill(next,a,k.id,101,true),next);assert.equal(testSkillInput(next,a,k.id,'{}').ok,false);
+ assert.notEqual(saveAllAvatarCapabilities(next,a,101,[],[],[],false),next);
+});
