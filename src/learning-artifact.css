@@ -1,0 +1,17 @@
+.artifact-workspace{gap:14px;min-width:0}
+.artifact-tabs{display:flex;gap:14px;border-bottom:1px solid var(--border);align-items:center}
+.artifact-tabs button,.artifact-tabs button.primary{border:0;border-radius:0;background:transparent;box-shadow:none;color:#657086;padding:11px 8px;border-bottom:2px solid transparent}
+.artifact-tabs button[aria-pressed=true]{color:#6557e6;border-bottom-color:var(--primary);font-weight:600}
+.artifact-workspace .course-filters{justify-content:flex-start;width:100%}
+.artifact-table{overflow:auto;max-height:calc(100dvh - 300px);min-height:120px}
+.artifact-table table{min-width:740px;width:100%}
+.artifact-table th{position:sticky;top:0;z-index:1;background:#f8f9fc;white-space:nowrap}
+.artifact-table td{vertical-align:middle;font-size:13px;overflow-wrap:anywhere}
+.artifact-table td:first-child{min-width:170px;max-width:280px}
+.artifact-table td:last-child,.artifact-table td:nth-last-child(2){white-space:nowrap}
+.artifact-table td button{white-space:nowrap;padding:6px 10px;font-size:13px}
+.artifact-workspace .artifact-pagination{justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.artifact-pagination>span{margin-right:auto}
+.artifact-workspace .modal-actions{flex-wrap:wrap}
+.artifact-workspace .empty button{margin-left:8px}
+@media(max-width:800px){.artifact-table{max-height:60vh}.artifact-workspace .course-filters input{width:100%}}

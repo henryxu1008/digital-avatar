@@ -64,6 +64,8 @@ export function parseMemoryRequest(input:string):{scope:MemoryScope;content:stri
  return {scope:(m?.[1]||'分身级') as MemoryScope,content};
 }
 export function memorySession(s:Store,u:User,id:number){return personal(s,u)?.memorySessions?.[String(id)]}
+export type MemoryDistillTask={id:string;avatarId:number;avatarName:string;start:number;end:number;createdAt:string;status:'已完成'|'已跳过';memoryIds:string[];reason:string};
+export function memoryDistillTasksFor(s:Store,u:User):MemoryDistillTask[]{const p=personal(s,u);return p?(p.memoryDistillTasks||[]).filter(t=>p.avatars.some(a=>a.id===t.avatarId)):[]}
 export function finishMemorySession(s:Store,u:User,id:number,nextSession:string):Store{
  const p=personal(s,u);if(!p?.avatars.some(a=>a.id===id)||!nextSession)return s;
  const current=memorySession(s,u,id);let next=s;
@@ -75,7 +77,10 @@ export function finishMemorySession(s:Store,u:User,id:number,nextSession:string)
  next=putCandidate(next,u,{scope,avatarId:scope==='用户级'?undefined:id,sessionId:scope==='会话级'?current:undefined,title:'用户明确要求记住的信息',content,source:'受控会话提取',sourceRef:'chat:'+id+':'+current+':'+i});
  }
  }
- const live=personal(next,u)!;return {...next,personal:{...next.personal,[u.id]:{...live,memorySessions:{...live.memorySessions,[String(id)]:nextSession}}}};
+ const live=personal(next,u)!,turnCount=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===current).length,taskId='distill-'+id+'-'+current;
+ const enabled=avatarMemoryEnabled(s,u,id),memoryIds=enabled&&current?(live.memories||[]).filter(m=>(m.sourceRefs||[m.sourceRef]).some(ref=>ref?.startsWith('chat:'+id+':'+current+':'))).map(m=>m.id):[];
+ const tasks=live.memoryDistillTasks||[],task:MemoryDistillTask={id:taskId,avatarId:id,avatarName:p.avatars.find(a=>a.id===id)!.name,start:0,end:turnCount,createdAt:new Date().toISOString(),status:memoryIds.length?'已完成':'已跳过',memoryIds,reason:!enabled?'记忆已关闭，未新增记忆':memoryIds.length?'按授权处理明确记忆请求':'没有新的有效记忆请求'};
+ return {...next,personal:{...next.personal,[u.id]:{...live,memorySessions:{...live.memorySessions,[String(id)]:nextSession},memoryDistillTasks:current&&turnCount&&!tasks.some(t=>t.id===taskId)?[task,...tasks]:tasks}}};
 }
 export function ensureMemorySession(s:Store,u:User,id:number,session:string):Store{
  const p=personal(s,u);if(!p?.avatars.some(a=>a.id===id)||memorySession(s,u,id))return s;

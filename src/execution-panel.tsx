@@ -1,0 +1,31 @@
+import {useEffect,useRef,useState} from 'react';
+import {loadExecutionSnapshot,submitExecution,loadVerifiedExecutionFile} from './execution-service';
+import type {ExecutionBackend,ExecutionFile,ExecutionReceipt,ExecutionSnapshot} from './execution-service';
+export function useExecutionService(principalId:string){
+ const [snapshot,setSnapshot]=useState<ExecutionSnapshot|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+ useEffect(()=>{let active=true,timer:ReturnType<typeof setTimeout>|undefined;const controller=new AbortController();
+ const load=async()=>{try{const s=await loadExecutionSnapshot(principalId,fetch,controller.signal);if(!active)return;setSnapshot(s);setError('');if(s.receipts.some(t=>t.status==='待执行'||t.status==='执行中'))timer=setTimeout(load,2000)}catch(e){if(active){setSnapshot(null);setError(e instanceof Error?e.message:'执行服务不可用')}}finally{if(active)setLoading(false)}};
+ setSnapshot(null);setLoading(true);void load();return()=>{active=false;controller.abort();if(timer)clearTimeout(timer)}},[principalId]);
+ return {snapshot:snapshot?.principalId===principalId?snapshot:null,error,loading};
+}
+export function ExecutionFileView({file,principalId,notify}:{file:ExecutionFile;principalId:string;notify:(s:string)=>void}){
+ const [busy,setBusy]=useState(false),[preview,setPreview]=useState<string|null>(null);
+ const textFile=/^(text\/|application\/(?:json|javascript))/.test(file.mime)&&file.size<=1024*1024;
+ const read=async(download:boolean)=>{if(busy)return;setBusy(true);setPreview(null);try{const {entry,bytes}=await loadVerifiedExecutionFile(principalId,file.id);if(download){const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'})),a=document.createElement('a');a.href=url;a.download=entry.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}else setPreview(new TextDecoder().decode(bytes))}catch(e){notify(e instanceof Error?e.message:'读取文件失败')}finally{setBusy(false)}};
+ return <><p className="muted">{file.name} · {file.size.toLocaleString()} 字节</p><div className="actions">{textFile&&<button disabled={busy} onClick={()=>void read(false)}>预览文本</button>}<button disabled={busy} onClick={()=>void read(true)}>{busy?'正在校验…':'下载文件'}</button></div>{preview!==null&&<pre className="note-full-content">{preview}</pre>}</>
+}
+export function ExecutionReceiptView({receipt,principalId,notify}:{receipt:ExecutionReceipt;principalId:string;notify:(s:string)=>void}){
+ return <><p>{receipt.backend} · {receipt.workspace} · {receipt.status}</p><p className="muted">提交：{new Date(receipt.createdAt).toLocaleString('zh-CN')}{receipt.finishedAt?' · 完成：'+new Date(receipt.finishedAt).toLocaleString('zh-CN'):''}</p>{receipt.error&&<p role="alert">{receipt.error}</p>}{receipt.logs.length>0&&<details><summary>执行日志</summary><pre className="note-full-content">{receipt.logs.join('\n')}</pre></details>}{receipt.files.length>0&&<><h3>执行产物</h3>{receipt.files.map(file=><ExecutionFileView key={file.id} file={file} principalId={principalId} notify={notify}/>)}</>}</>
+}
+export function SandboxPanel({principalId,notify}:{principalId:string;notify:(s:string)=>void}){
+ const [revision,setRevision]=useState(0);
+ return <SandboxBody key={principalId+':'+revision} principalId={principalId} notify={notify} refresh={()=>setRevision(x=>x+1)}/>
+}
+function SandboxBody({principalId,notify,refresh}:{principalId:string;notify:(s:string)=>void;refresh:()=>void}){
+ const service=useExecutionService(principalId),[backend,setBackend]=useState<ExecutionBackend|''>(''),[workspace,setWorkspace]=useState<ExecutionReceipt['workspace']>('临时实例'),[script,setScript]=useState(''),[busy,setBusy]=useState(false),[detail,setDetail]=useState<string|null>(null);const submission=useRef<{fingerprint:string;key:string}|null>(null);
+ const chosen=backend&&service.snapshot?.backends.includes(backend)?backend:service.snapshot?.backends[0];
+ const receipt=service.snapshot?.receipts.find(t=>t.id===detail);
+ const run=async()=>{if(!chosen||!script.trim()||busy)return;const fingerprint=JSON.stringify([chosen,workspace,script]);if(submission.current?.fingerprint!==fingerprint)submission.current={fingerprint,key:crypto.randomUUID()};setBusy(true);try{await submitExecution(principalId,{backend:chosen,workspace,script,idempotencyKey:submission.current.key});notify('执行服务已接收请求，请查看任务回执');refresh()}catch(e){notify(e instanceof Error?e.message:'提交失败，可使用原参数重试')}finally{setBusy(false)}};
+ if(!service.snapshot)return <section className="profile-panel"><p role="status">{service.loading?'正在检查执行服务授权…':service.error||'执行服务尚未接入'}</p>{!service.loading&&<button onClick={refresh}>重新连接</button>}</section>;
+ return <div className="note-workspace"><section className="profile-panel"><h2>脚本执行</h2>{!service.snapshot.backends.length?<p>当前未开放执行后端。</p>:<><label className="field">执行后端<select value={chosen} onChange={e=>setBackend(e.target.value as ExecutionBackend)}>{service.snapshot.backends.map(b=><option key={b}>{b}</option>)}</select></label><label className="field">工作区<select value={workspace} onChange={e=>setWorkspace(e.target.value as ExecutionReceipt['workspace'])}><option>临时实例</option><option>持久工作区</option></select></label><label className="field">脚本<textarea maxLength={20000} value={script} onChange={e=>setScript(e.target.value)}/></label><button className="primary" disabled={busy||!script.trim()} onClick={()=>void run()}>{busy?'正在提交…':'运行'}</button></>}</section><section className="table-wrap"><h2>任务回执</h2><table><thead><tr><th>执行后端</th><th>工作区</th><th>状态</th><th>提交时间</th><th>操作</th></tr></thead><tbody>{service.snapshot.receipts.map(t=><tr key={t.id}><td>{t.backend}</td><td>{t.workspace}</td><td>{t.status}</td><td>{new Date(t.createdAt).toLocaleString('zh-CN')}</td><td><button onClick={()=>setDetail(t.id)}>详情</button></td></tr>)}</tbody></table>{!service.snapshot.receipts.length&&<p className="empty">暂无执行记录</p>}</section>{receipt&&<div className="overlay" onClick={()=>setDetail(null)}><div className="modal experiment-modal" role="dialog" aria-label="执行回执" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>执行回执</h2><button aria-label="关闭回执" onClick={()=>setDetail(null)}>×</button></div><ExecutionReceiptView receipt={receipt} principalId={principalId} notify={notify}/></div></div>}</div>
+}

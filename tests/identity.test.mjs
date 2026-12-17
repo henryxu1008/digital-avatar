@@ -51,7 +51,7 @@ test('course-tagged teaching points validate scope and idempotent batch',()=>{le
 import {knowledgeFor,saveKnowledge,removeKnowledge,addKnowledgeEntry,setKnowledgeEntryEnabled,removeKnowledgeEntry,searchKnowledge} from '../src/personal-knowledge.ts';
 test('personal avatar knowledge requires explicit snapshot selection and respects enabled state',()=>{let {s,a,b,t1}=setup();assert.equal(knowledgeFor(s,a).length,0);assert.equal(saveKnowledge(s,t1,{name:'教师越权',intro:''}),s);s=saveKnowledge(s,a,{name:'学习资料库',intro:''});const k=knowledgeFor(s,a)[0];assert.equal(knowledgeFor(s,b).length,0);assert.equal(knowledgeFor(s,t1).length,0);s=migrateLegacyNotes(s,a);const n=notesFor(s,a)[0];assert.equal(knowledgeFor(s,a)[0].entries.length,0);assert.equal(addKnowledgeEntry(s,b,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);s=addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id});const e=knowledgeFor(s,a)[0].entries[0];assert.equal(e.content,n.content);assert.equal(addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);assert.equal(searchKnowledge(s,a,k.id,n.title).length,1);s=setKnowledgeEntryEnabled(s,a,k.id,e.id,false);assert.equal(searchKnowledge(s,a,k.id,n.title).length,0);s=removeKnowledgeEntry(s,a,k.id,e.id);assert.equal(notesFor(s,a)[0].content,n.content);s=removeKnowledge(s,a,k.id);assert.equal(knowledgeFor(s,a).length,0);assert.equal(notesFor(s,a)[0].content,n.content)});
 
-import {memoriesFor,memorySettings,setMemorySettings,saveMemory,removeMemory,recallMemory} from '../src/avatar-memory.ts';
+import {memoriesFor,memorySettings,setMemorySettings,saveMemory,removeMemory,recallMemory,memoryDistillTasksFor} from '../src/avatar-memory.ts';
 test('S-25 memory scope, settings, edit/delete and ownership isolation',()=>{
  let {s,a,b,c,t1,admin}=setup();const avatar=s.personal[a.id].avatars[0].id,other=s.personal[b.id].avatars[0].id;
  const input={scope:'用户级',title:'学习偏好',content:'实验关键词',enabled:true};
@@ -195,7 +195,7 @@ test('legacy built-in course metadata backfill preserves configured values and a
  const custom={...next,courses:[{...next.courses[0],name:'自定义课程',courseIntro:undefined}]};assert.equal(migrateDemoCourseMetadata(custom),custom);
 });
 
-import {recordCourseChat,visibleCourseChats} from '../src/identity.ts';
+import {recordCourseChat,visibleCourseChats,visibleCourseSummaryTasks} from '../src/identity.ts';
 test('course dialogue stores actual selected sources, reloads independently, rejects revoked sources',()=>{
  const {s,a,b,t1,admin}=setup();const course=s.courses.find(c=>c.id===1);
  const input={courseId:1,q:'人工智能是什么',mode:'课堂答疑',sources:course.materials.slice(0,2)};
@@ -325,8 +325,8 @@ test('authorized course assistant uses stable identity and follows teacher confi
  assert.equal(directoryFor(next,a,catalog).some(x=>x.id===id),false);
 });
 
-import {createStudioTasks,studioTasksFor,startStudioTask,completeStudioTask,failStudioTask,deriveStudioOutput,updateStudioProgress} from '../src/studio-tasks.ts';
-import {artifactsFor,removeArtifact} from '../src/learning-artifacts.ts';
+import {createStudioTasks,studioTasksFor,studioTaskChats,studioRetryAllowed,startStudioTask,completeStudioTask,failStudioTask,deriveStudioOutput,updateStudioProgress} from '../src/studio-tasks.ts';
+import {artifactsFor,removeArtifact,syncMissingArtifactRecords,saveArtifact} from '../src/learning-artifacts.ts';
 test('Studio batch stores one artifact per successful task, supports retry without duplicate completion, checks source version',()=>{
  const {s,a,b,t1,admin}=setup(),course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
  const input={courseId:1,kinds:['记忆闪卡','音频播客'],materials:[material],mode:'课前预习',goal:'理解课程概念',difficulty:'基础',batchId:'studio-test-batch'};
@@ -764,6 +764,70 @@ test('course note knowledge snapshots respect original material versions',()=>{l
 
 test('historical unversioned course snapshots cannot silently authorize current files',()=>{let {s,a}=setup();const course=s.courses.find(c=>c.id===1),material=course.materials[0];s=saveLearningNote(s,a,{title:'历史资料',content:'历史原文',courseId:1,material});const note=notesFor(s,a)[0];s=saveKnowledge(s,a,{name:'历史核验',intro:''});const k=knowledgeFor(s,a)[0];s=addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:note.id});const e=knowledgeFor(s,a)[0].entries[0],p=s.personal[a.id];const legacy={...s,personal:{...s.personal,[a.id]:{...p,learningNotes:p.learningNotes.map(n=>({...n,sourceVersions:undefined})),knowledgeBases:[{...k,entries:[{...e,sourceVersions:undefined}]}]}}};assert.equal(knowledgeEntryAllowed(legacy,a,k.id,e.id),false);assert.equal(searchKnowledge(legacy,a,k.id,'历史原文').length,0);assert.equal(addKnowledgeEntry(legacy,a,k.id,{sourceType:'学习笔记',sourceId:note.id}),legacy);});
 
+test('Studio retry action only appears for recoverable failed tasks',()=>{
+ const base={kind:'课件PPT',status:'失败'};
+ assert.equal(studioRetryAllowed({...base,error:'读取超时'}),true);
+ assert.equal(studioRetryAllowed({...base,error:'选定资料没有可提取文本，可能是扫描件或图片型文档。'}),false);
+ assert.equal(studioRetryAllowed({...base,kind:'音频播客',error:'语音服务未接入'}),false);
+ assert.equal(studioRetryAllowed({...base,status:'已完成'}),false);
+});
+
+
+test('historical submitted experiments register once, reflect feedback and remain isolated',()=>{
+ let {s,a,b,t1}=setup();s=assignExperiment(s,t1,1,'E06','2026-12-31');const run=experimentRunsFor(s,a)[0];
+ assert.equal(syncMissingArtifactRecords(s,a),s);s=studentExperimentAction(s,a,run.id,'start');s=studentExperimentAction(s,a,run.id,'submit','历史实验成果');
+ s=syncMissingArtifactRecords(s,a);const item=artifactsFor(s,a).find(x=>x.kind==='实验成果');assert.ok(item);assert.equal(item.sourceId,run.id);assert.equal(item.createdAt,experimentRunsFor(s,a)[0].submittedAt);assert.equal(syncMissingArtifactRecords(s,a),s);assert.equal(artifactsFor(s,b).length,0);
+ s=reviewExperiment(s,t1,run.id,false,'补充记录');assert.match(artifactsFor(s,a).find(x=>x.id===item.id).content,/补充记录/);
+ s=studentExperimentAction(s,a,run.id,'submit','补充后成果');s=saveArtifact(s,a,'实验成果',run.id);const rows=artifactsFor(s,a).filter(x=>x.kind==='实验成果');assert.equal(rows.length,1);assert.equal(rows[0].id,item.id);assert.match(rows[0].content,/上次教师反馈/);
+});
+
+
+test('course quiz report is restored once and updated without duplicating the artifact',()=>{
+ let {s,a,b,t1}=setup();s=saveQuestion(s,t1,1,{point:'复习',question:'报告测试题',options:['A','B'],correct:1,explanation:'B正确',enabled:true});const q=teacherQuestions(s,t1,1).find(x=>x.question==='报告测试题');assert.ok(q);
+ s=submitQuiz(s,a,1,q.id,q.version,0,'artifact-quiz-1');s=syncMissingArtifactRecords(s,a);const report=artifactsFor(s,a).find(x=>x.kind==='自测报告');assert.ok(report);assert.match(report.content,/当前错题：1/);assert.equal(syncMissingArtifactRecords(s,a),s);
+ s=submitQuiz(s,a,1,q.id,q.version,1,'artifact-quiz-2');s=saveArtifact(s,a,'自测报告','1');const reports=artifactsFor(s,a).filter(x=>x.kind==='自测报告');assert.equal(reports.length,1);assert.equal(reports[0].id,report.id);assert.match(reports[0].content,/当前错题：0/);assert.equal(artifactsFor(s,b).length,0);
+});
+
+
+test('course summary and Studio task context only use actual authorized prior conversation turns',()=>{
+ let {s,a,b,admin}=setup();const course=s.courses.find(c=>c.id===1),first=course.materials[0],second=course.materials[1];
+ s=recordCourseChat(s,a,{courseId:1,q:'第一章的学习问题',mode:'课前预习',sources:[first]});
+ s=recordCourseChat(s,a,{courseId:1,q:'另一份资料的问题',mode:'课堂答疑',sources:[second]});
+ const summaries=visibleCourseSummaryTasks(s,a);assert.equal(summaries.length,2);assert.match(summaries[0].content,/第一章的学习问题/);assert.equal(visibleCourseSummaryTasks(s,b).length,0);
+ s=createStudioTasks(s,a,{courseId:1,kinds:['记忆闪卡'],materials:[first],mode:'课前预习',goal:'',difficulty:'基础',batchId:'context-test'});const task=studioTasksFor(s,a).find(t=>t.batchId==='context-test');assert.ok(task);assert.equal(studioTaskChats(s,a,task.id).length,1);assert.equal(studioTaskChats(s,a,task.id)[0].q,'第一章的学习问题');assert.deepEqual(studioTaskChats(s,b,task.id),[]);
+ s=recordCourseChat(s,a,{courseId:1,q:'生成之后的问题',mode:'课前预习',sources:[first]});assert.equal(studioTaskChats(s,a,task.id).length,1);
+ const revoked=saveClass(s,admin,{...s.classes.find(c=>c.id==='C01'),studentIds:['S003']});assert.deepEqual(visibleCourseSummaryTasks(revoked,a),[]);assert.deepEqual(studioTaskChats(revoked,a,task.id),[]);
+});
+
+
+
+test('memory task receipts reuse the existing authorized session lifecycle',()=>{
+ let {s,a,b}=setup();const id=s.personal[a.id].avatars[0].id,key='personal-'+id;
+ s=setMemorySettings(s,a,true);s=ensureMemorySession(s,a,id,'receipt-session');
+ s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],agentChats:{[key]:[{q:'请记住：未授权的事实',a:'',sessionId:'receipt-session',memoryEligible:false},{q:'请记住：我喜欢图表复习',a:'',sessionId:'receipt-session',memoryEligible:true}]}}}};
+ s=finishMemorySession(s,a,id,'next-session');const task=memoryDistillTasksFor(s,a)[0];assert.ok(task);assert.equal(task.status,'已完成');assert.equal(task.memoryIds.length,1);assert.equal(memoryDistillTasksFor(s,b).length,0);assert.equal(recallMemory(s,a,id,'未授权').length,0);
+ s=removeMemory(s,a,task.memoryIds[0]);assert.equal(recallMemory(s,a,id,'图表').length,0);s=finishMemorySession(s,a,id,'third-session');assert.equal(memoryDistillTasksFor(s,a).length,1);
+});
+import {parseExecutionSnapshot,loadVerifiedExecutionFile,submitExecution} from '../src/execution-service.ts';
+test('execution service contract rejects cross-account, duplicate or unverified artifacts',async()=>{
+ const bytes=new TextEncoder().encode('实际文件'),sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(b=>b.toString(16).padStart(2,'0')).join('');
+ const file={id:'F1',taskId:'T1',name:'result.txt',mime:'text/plain',size:bytes.length,sha256};
+ const receipt={id:'T1',backend:'Python',workspace:'临时实例',status:'已完成',createdAt:'2026-12-17T00:00:00Z',logs:['done'],files:[file]};
+ const snapshot={principalId:'S001',backends:['Python'],receipts:[receipt]};
+ assert.equal(parseExecutionSnapshot(snapshot,'S001').receipts[0].files[0].id,'F1');
+ assert.throws(()=>parseExecutionSnapshot(snapshot,'S002'),/身份不一致/);
+ assert.throws(()=>parseExecutionSnapshot({...snapshot,receipts:[receipt,receipt]},'S001'),/重复/);
+ assert.throws(()=>parseExecutionSnapshot({...snapshot,receipts:[{...receipt,status:'失败'}]},'S001'));
+ const transport=async(url,init)=>{assert.equal(init.credentials,'same-origin');return url.endsWith('/snapshot')?Response.json(snapshot):new Response(bytes,{headers:{'Content-Length':String(bytes.length)}})};
+ assert.deepEqual((await loadVerifiedExecutionFile('S001','F1',transport)).bytes,bytes);
+ await assert.rejects(loadVerifiedExecutionFile('S002','F1',transport),/身份不一致/);
+ await assert.rejects(loadVerifiedExecutionFile('S001','missing',transport),/失去授权/);
+ const corrupt=async(url)=>url.endsWith('/snapshot')?Response.json(snapshot):new Response(new Uint8Array(bytes.length),{headers:{'Content-Length':String(bytes.length)}});
+ await assert.rejects(loadVerifiedExecutionFile('S001','F1',corrupt),/校验失败/);
+ const submitted=await submitExecution('S001',{idempotencyKey:'test-key',backend:'Python',workspace:'临时实例',script:'print(1)'},async(url,init)=>{assert.equal(init.headers['Idempotency-Key'],'test-key');assert.equal(JSON.parse(init.body).principalId,undefined);return Response.json(snapshot)});
+ assert.equal(submitted.receipts[0].id,'T1');
+});
+
 test('demo learning-note fixtures are one-time, scoped, non-destructive and free',()=>{
  let {s,a,b,c}=setup();const originalPoints=s.personal[a.id].points,originalLedger=s.personal[a.id].ledger;
  s=migrateDemoLearningNotes(s);const notes=notesFor(s,a);
@@ -778,6 +842,9 @@ test('demo learning-note fixtures are one-time, scoped, non-destructive and free
  own.s=migrateDemoLearningNotes(own.s);assert.equal(notesFor(own.s,own.a).length,1);
  assert.equal(notesFor(own.s,own.a)[0].title,'我的已有笔记');
 });
+
+import {migrateDemoArtifacts} from '../src/demo-artifacts.ts';
+test('demo artifacts are labeled, authorized, one-time and do not charge points',()=>{let {s,a,b,c}=setup();const points=s.personal[a.id].points,ledger=s.personal[a.id].ledger;s=migrateDemoArtifacts(s);const rows=artifactsFor(s,a),tasks=studioTasksFor(s,a);assert.equal(rows.length,6);assert.ok(rows.every(r=>r.title.startsWith('【演示】')));assert.equal(tasks.length,8);assert.equal(tasks.filter(t=>t.status==='失败').length,2);assert.equal(artifactsFor(s,b).length,0);assert.equal(artifactsFor(s,c).length,0);assert.equal(s.personal[a.id].points,points);assert.deepEqual(s.personal[a.id].ledger,ledger);assert.equal(migrateDemoArtifacts(s),s);});
 
 import {migrateDemoMemories} from '../src/demo-memories.ts';
 test('memory demonstration migration generates sourced records once without changing real data or preferences',()=>{
@@ -798,8 +865,6 @@ test('memory demonstration migration generates sourced records once without chan
  const removed=removeMemory(migrated,a,ma.find(m=>m.title==='【演示】学习方式偏好').id);assert.equal(migrateDemoMemories(removed),removed);
  const fresh=migrateDemoMemories(migrateDemoAssignments(s));assert.equal(avatarMemoryEnabled(fresh,a,101),true);assert.equal(avatarMemoryEnabled(fresh,b,201),false);assert.ok(recallMemory(fresh,a,101,'实际案例').some(m=>m.scope==='用户级'));assert.equal(recallMemory(fresh,b,201,'任务流程').length,0);
 });
-
-
 
 import {addDemoKnowledgeFixtures} from '../src/demo-knowledge-fixtures.ts';
 test('demo knowledge fixtures are isolated, idempotent, searchable and preserve deletion',()=>{let {s,a,b,t1}=setup();s=saveKnowledge(s,a,{name:'原有个人库',intro:''});const original=knowledgeFor(s,a)[0];assert.equal(addDemoKnowledgeFixtures(s,b),s);assert.equal(addDemoKnowledgeFixtures(s,t1),s);const next=addDemoKnowledgeFixtures(s,a);assert.equal(knowledgeFor(next,a).length,4);assert.equal(knowledgeFor(next,a)[0],original);assert.equal(next.personal[b.id],s.personal[b.id]);const k=knowledgeFor(next,a).find(x=>x.id==='demo-kb-v1-mixed');assert.ok(k.entries.length>10);assert.deepEqual(knowledgeAvatarIds(next,a,k.id),[101]);assert.equal(searchKnowledge(next,a,k.id,'检索增强生成').length,2);assert.equal(searchKnowledge(next,a,k.id,'旧版复习方法').length,0);for(const id of ['expired','unverified'])assert.equal(knowledgeEntryAllowed(next,a,k.id,'demo-kb-v1-'+id),false);assert.equal(addDemoKnowledgeFixtures(next,a),next);const removed=removeKnowledge(next,a,k.id);assert.equal(addDemoKnowledgeFixtures(removed,a),removed);assert.ok(notesFor(removed,a).some(n=>n.id==='demo-kb-v1-note'));});
