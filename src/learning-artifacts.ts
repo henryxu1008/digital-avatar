@@ -25,8 +25,9 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
  if(!p||!source||!source.content.trim()||source.content.length>100000)return s;
  const all=artifactsFor(s,actor);
  if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)))return s;
- const item:LearningArtifact={...source,id:crypto.randomUUID(),createdAt:new Date().toISOString()};
- return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])]}}};
+ const existing=kind==='实验成果'?all.find(a=>a.kind===kind&&a.sourceId===sourceId):undefined;
+ const item:LearningArtifact={...source,id:existing?.id||crypto.randomUUID(),createdAt:existing?.createdAt||new Date().toISOString()};
+ return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:existing?(p.learningArtifacts||[]).map(a=>a.id===existing.id?item:a):[item,...(p.learningArtifacts||[])]}}};
 }
 export function removeArtifact(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端'||!artifactsFor(s,actor).some(a=>a.id===id))return s;
