@@ -290,6 +290,16 @@ try {
  const originalGrade=page.getByRole('dialog',{name:'详情：课程概念练习',exact:true});
  await visible(originalGrade.locator('.assessment-item').getByText('AI模型的所有输出都可以直接视为事实。',{exact:true}));
  await originalGrade.getByRole('button',{name:'复习此题',exact:true}).click();await visible(page.locator('.wb-review-context').getByText(/正在复习/));assert.match(await page.getByLabel('学习问题',{exact:true}).inputValue(),/AI模型的所有输出/);
+ // Course memory is opt-in, bound to the live course, and persists independently.
+ const cmSwitch=page.getByRole('switch',{name:'课程助教记忆'});
+ assert.equal(await cmSwitch.isChecked(),false);await cmSwitch.check();
+ await page.getByLabel('学习问题',{exact:true}).fill('课程记忆专项验收');
+ await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
+ await visible(page.locator('.workbench .chat').getByText(/【本人课程学习记忆】/).last());
+ await cmSwitch.uncheck();await page.getByLabel('学习问题',{exact:true}).fill('课程记忆关闭专项验收');
+ await page.locator('.workbench .chat').getByRole('button',{name:'发送',exact:true}).click();
+ await visible(page.locator('.workbench .chat .question').getByText('课程记忆关闭专项验收',{exact:true}));
+ assert.equal(await page.locator('.workbench .chat .messages').getByText(/【本人课程学习记忆】/).count(),1);
  const reviewLayout=await page.locator('.wb-scene-guide').evaluate(el=>({guide:el.getBoundingClientRect().height,chat:el.parentElement.querySelector('.messages').getBoundingClientRect().height}));assert.ok(reviewLayout.guide<=230,'review context must stay compact');assert.ok(reviewLayout.chat>=120,'review must preserve conversation space');
  await page.locator('.wb-review-context').getByRole('button',{name:'完成复习',exact:true}).click();await visible(page.locator('.wb-review-context').getByText('已复习',{exact:true}));
  await page.locator('.wb-review-context').getByRole('button',{name:'返回学情',exact:true}).click();
