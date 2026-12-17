@@ -9,7 +9,7 @@ export function MemoryPanel({store,user,setStore,notify}:Props){
  const avatars=store.personal[user.id]?.avatars||[],courses=store.courses.filter(c=>courseIds(store,user).includes(c.id)),memories=memoriesFor(store,user);
  const [scope,setScope]=useState('全部'),[target,setTarget]=useState('全部'),[query,setQuery]=useState(''),[targetQuery,setTargetQuery]=useState(''),[page,setPage]=useState(1),[draft,setDraft]=useState<{id:string;title:string;content:string;originalTitle:string;originalContent:string;updatedAt:string}|null>(null),[deleting,setDeleting]=useState<string|null>(null);
  const targetKey=(m:typeof memories[number])=>m.courseId!==undefined?'course:'+m.courseId:m.avatarId!==undefined?'avatar:'+m.avatarId:'user';
- const targetName=(m:typeof memories[number])=>m.courseId!==undefined?(courses.find(c=>c.id===m.courseId)?.assistantName||courses.find(c=>c.id===m.courseId)?.name||'原课程已失效'):m.avatarId!==undefined?(avatars.find(a=>a.id===m.avatarId)?.name||'原分身已删除'):'已授权分身';
+ const targetName=(m:typeof memories[number])=>m.courseId!==undefined?(courses.find(c=>c.id===m.courseId)?.assistantName||courses.find(c=>c.id===m.courseId)?.name||'原课程已失效'):m.avatarId!==undefined?(avatars.find(a=>a.id===m.avatarId)?.name||'原分身已删除'):'已启用记忆的个人分身';
  const courseEvidence=new Map<number,ReturnType<typeof reviewRows>>();const activeCourseRows=(cid:number)=>{if(!courseEvidence.has(cid))courseEvidence.set(cid,reviewRows(store,user,user.id,[cid]));return courseEvidence.get(cid)!};
  const inactiveReason=(m:typeof memories[number])=>{
  if(!m.enabled)return '历史记录已停用';
@@ -22,6 +22,7 @@ export function MemoryPanel({store,user,setStore,notify}:Props){
  return '';
  };
  const options=[...new Map(memories.map(m=>[targetKey(m),targetName(m)])).entries()];const shownOptions=options.filter(([key,name])=>key===target||name.toLowerCase().includes(targetQuery.trim().toLowerCase()));
+ useEffect(()=>{if(target!=='全部'&&!options.some(([key])=>key===target)){setTarget('全部');setPage(1)}},[target,options.map(([key])=>key).join('|')]);
  const filtered=memories.filter(m=>(scope==='全部'||m.scope===scope)&&(target==='全部'||target===targetKey(m))&&[m.title,m.content].join(' ').toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
  const pages=Math.max(1,Math.ceil(filtered.length/PAGE)),current=Math.min(page,pages),editing=memories.find(m=>m.id===draft?.id),removed=memories.find(m=>m.id===deleting);
  const dirty=!!draft&&(draft.title.trim()!==draft.originalTitle||draft.content.trim()!==draft.originalContent);const stale=!!draft&&!!editing&&(editing.updatedAt!==draft.updatedAt||editing.title!==draft.originalTitle||editing.content!==draft.originalContent);
