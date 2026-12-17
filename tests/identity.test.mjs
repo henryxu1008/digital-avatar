@@ -468,7 +468,7 @@ test('100 question paper, mixed types, per-student draft isolation, mark persist
  removeAnswerDraft(storage,a.id,w);assert.deepEqual(readAnswerDraft(storage,a.id,w),{});
 });
 
-import {knowledgeAvatarIds,addKnowledgeDocument,knowledgeEntryAllowed,knowledgeSegments,recordKnowledgeHits} from '../src/personal-knowledge.ts';
+import {knowledgeAvatarIds,addKnowledgeDocument,knowledgeEntryAllowed,knowledgeSegments,recordKnowledgeHits,addNoteToAvatarKnowledge} from '../src/personal-knowledge.ts';
 test('independent knowledge without avatars, multiple mounts, legacy compatibility, source revocation and deletion cleanup',()=>{
  let {s,a,b,c}=setup();
  s=saveKnowledge(s,c,{name:'无分身资料库',intro:''});const standalone=knowledgeFor(s,c)[0];assert.ok(standalone);assert.deepEqual(knowledgeAvatarIds(s,c,standalone.id),[]);
@@ -665,4 +665,23 @@ test('personal agent notes preserve actual message and block unverifiable source
  assert.equal(n.courseId,undefined);assert.equal(n.content,'实际回答');assert.equal(n.agentSnapshot.agentName,'学习伙伴');assert.equal(noteAgentOriginalAllowed(s,a,n),true);assert.equal(noteSourceAllowed(s,a,n),true);assert.equal(saveAgentChatNote(s,a,id,0),s);
  s=saveAgentChatNote(s,a,id,1);n=notesFor(s,a)[0];assert.equal(noteAgentOriginalAllowed(s,a,n),true);assert.equal(noteSourceAllowed(s,a,n),false);
  s=saveAgentChatNote(s,a,id,2);n=notesFor(s,a)[0];assert.equal(noteSourceAllowed(s,a,n),false);assert.equal(noteAgentOriginalAllowed(s,b,n),false);
+});
+
+test('explicit note grant remains limited to chosen avatar after base is shared',()=>{
+ let {s,a,b}=setup();s=saveLearningNote(s,a,{title:'专属授权笔记',content:'唯一检索词'});
+ const n=notesFor(s,a)[0];s=saveKnowledge(s,a,{name:'专属资料库',intro:''});const k=knowledgeFor(s,a)[0];
+ assert.equal(addNoteToAvatarKnowledge(s,a,k.id,n.id,101),s);
+ s=saveAvatarCapabilities(s,a,101,[k.id],[]);
+ assert.equal(addNoteToAvatarKnowledge(s,b,k.id,n.id,101),s);
+ assert.equal(addNoteToAvatarKnowledge(s,a,k.id,n.id,999),s);
+ s=addNoteToAvatarKnowledge(s,a,k.id,n.id,101);
+ assert.equal(knowledgeFor(s,a)[0].entries[0].targetAvatarId,101);
+ assert.equal(addNoteToAvatarKnowledge(s,a,k.id,n.id,101),s);
+ s=saveAvatarProfile(s,a,{name:'第二分身',intro:'',visibility:'仅自己'});
+ const second=s.personal[a.id].avatars.at(-1).id;
+ s=saveAvatarCapabilities(s,a,second,[k.id],[]);
+ assert.equal(testAvatar(s,a,101,'唯一检索词').hits.length,1);
+ assert.equal(testAvatar(s,a,second,'唯一检索词').hits.length,0);
+ assert.equal(addNoteToAvatarKnowledge(s,a,k.id,n.id,second),s);
+ s=removeLearningNote(s,a,n.id);assert.equal(testAvatar(s,a,101,'唯一检索词').hits.length,1);
 });
