@@ -458,6 +458,10 @@ try {
  await avatarCreate.getByRole('button',{name:'创建并配置',exact:true}).click();
  const avatarCard=page.locator('.personal-avatar-card').filter({hasText:'分身浏览器验收'});
  await visible(page.getByLabel('沟通风格',{exact:true}));
+ await page.getByRole('button',{name:'← 返回分身列表',exact:true}).click();
+ await avatarCard.getByRole('button',{name:'分享分身',exact:true}).click();
+ const privateShare=page.getByRole('dialog',{name:'分享分身',exact:true});await visible(privateShare.getByText(/仅自己可用/));
+ await privateShare.getByRole('button',{name:'设置可见范围',exact:true}).click();await visible(page.getByLabel('分身名称',{exact:true}));
  await page.getByRole('button',{name:'主页与分享',exact:true}).click();
  assert.equal(await page.getByRole('switch',{name:'开放服务咨询'}).isDisabled(),true);
  await page.getByRole('button',{name:'查看主页',exact:true}).click();
@@ -466,8 +470,8 @@ try {
  await page.getByRole('button',{name:'基本信息',exact:true}).click();
  await page.getByLabel('授权用户可用',{exact:true}).check();
  await page.getByRole('button',{name:'保存配置',exact:true}).click();
- await page.getByRole('button',{name:'主页与分享',exact:true}).click();
- await page.getByRole('button',{name:'创建授权链接',exact:true}).click();
+ await page.getByRole('button',{name:'← 返回分身列表',exact:true}).click();
+ await avatarCard.getByRole('button',{name:'分享分身',exact:true}).click();
  const shareDialog=page.getByRole('dialog',{name:'创建授权链接',exact:true});
  await shareDialog.getByLabel('访问人数',{exact:true}).fill('0');
  await shareDialog.getByRole('button',{name:'生成授权链接',exact:true}).click();
@@ -479,6 +483,7 @@ try {
  await visible(shareDialog.getByLabel('授权链接',{exact:true}));
  assert.ok((await shareDialog.getByLabel('授权链接',{exact:true}).inputValue()).includes('#/avatar/'));
  await shareDialog.getByRole('button',{name:'完成',exact:true}).click();
+ await avatarCard.getByRole('button',{name:'配置',exact:true}).click();await page.getByRole('button',{name:'主页与分享',exact:true}).click();
  await page.locator('.avatar-share-table').getByRole('button',{name:'撤销',exact:true}).click();
  await page.getByRole('dialog',{name:'撤销授权确认'}).getByRole('button',{name:'确认撤销',exact:true}).click();
  await visible(page.locator('.avatar-share-table').getByText('已撤销',{exact:true}));
@@ -486,7 +491,11 @@ try {
  await page.getByLabel('公开至资源广场',{exact:true}).check();
  assert.equal(await page.getByLabel('开放服务咨询',{exact:true}).count(),0);
  await page.getByRole('button',{name:'保存配置',exact:true}).click();
- await page.getByRole('button',{name:'主页与分享',exact:true}).click();
+ await page.getByRole('button',{name:'← 返回分身列表',exact:true}).click();
+ await avatarCard.getByRole('button',{name:'分享分身',exact:true}).click();
+ const publicShare=page.getByRole('dialog',{name:'分享分身',exact:true});await visible(publicShare.getByRole('button',{name:'复制主页链接',exact:true}));await visible(publicShare.getByRole('button',{name:'创建授权链接',exact:true}));
+ await publicShare.getByRole('button',{name:'关闭分享',exact:true}).click();
+ await avatarCard.getByRole('button',{name:'配置',exact:true}).click();await page.getByRole('button',{name:'主页与分享',exact:true}).click();
  await page.getByRole('switch',{name:'开放服务咨询'}).check();
  assert.equal(await page.getByRole('switch',{name:'开放服务咨询'}).isChecked(),true);
  await page.getByRole('link',{name:'查看主页',exact:true}).click();
