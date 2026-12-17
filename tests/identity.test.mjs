@@ -686,3 +686,15 @@ test('session-scoped memories recall only within their actual session and resolv
  assert.equal(memoryConversationSources(s,a,m)[0].question,'请记住会话级：当前论文方向');assert.deepEqual(memoryConversationSources(s,b,m),[]);
  s=finishMemorySession(s,a,101,'next-session');assert.equal(memoriesFor(s,a).length,1);assert.equal(recallMemory(s,a,101,'论文','next-session').length,0);
 });
+
+import {parseMemoryRequest} from '../src/avatar-memory.ts';
+test('explicit memory instructions accept common punctuation and preserve scope without inferring facts',()=>{
+ assert.deepEqual(parseMemoryRequest('请记住：我喜欢案例学习'),{scope:'分身级',content:'我喜欢案例学习'});
+ assert.deepEqual(parseMemoryRequest('帮我记住，我喜欢案例学习'),{scope:'分身级',content:'我喜欢案例学习'});
+ assert.deepEqual(parseMemoryRequest('请你帮我记住 用户级：使用图示学习'),{scope:'用户级',content:'使用图示学习'});
+ assert.deepEqual(parseMemoryRequest('请记住会话级：本次论文方向'),{scope:'会话级',content:'本次论文方向'});
+ assert.equal(parseMemoryRequest('我喜欢案例学习'),undefined);
+ assert.equal(parseMemoryRequest('请记住：我的密码是12345678'),undefined);
+ assert.equal(parseMemoryRequest('请记住：'),undefined);
+ assert.equal(parseMemoryRequest('请记住：'+'长'.repeat(401)),undefined);
+});
