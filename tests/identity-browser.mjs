@@ -216,7 +216,22 @@ try {
    assert.equal(await page.getByLabel('学习问题',{exact:true}).getAttribute('placeholder'),'输入你的'+mode+'问题……');
    assert.equal(await page.locator('.wb-sources input:checked').count(),sceneSources);
    assert.equal(await sceneGuide.locator('button').count(),3);
+   const heights=await sceneGuide.evaluate(el=>({guide:el.getBoundingClientRect().height,buttons:[...el.querySelectorAll('.wb-scene-actions button')].map(b=>b.getBoundingClientRect().height),chat:el.parentElement.querySelector('.messages').getBoundingClientRect().height}));
+   assert.ok(heights.guide<=120,mode+' guidance must size to content: '+heights.guide);
+   assert.ok(heights.buttons.every(h=>h>=30&&h<=40),mode+' quick actions must not stretch: '+heights.buttons);
+   assert.ok(heights.chat>=180,mode+' chat must retain usable space');
  }
+ for(const [width,height] of [[2560,1440],[1280,720],[1024,768],[390,844],[320,640]]){
+   await page.setViewportSize({width,height});
+   await visible(sceneGuide);
+   const layout=await sceneGuide.evaluate(el=>{const r=el.getBoundingClientRect(),pane=el.parentElement,composer=pane.querySelector('.wb-composer').getBoundingClientRect(),messages=pane.querySelector('.messages').getBoundingClientRect();return {height:r.height,width:r.width,scroll:el.scrollWidth,client:el.clientWidth,chat:messages.height,composerBottom:composer.bottom,paneBottom:pane.getBoundingClientRect().bottom,buttons:[...el.querySelectorAll('.wb-scene-actions button')].map(b=>b.getBoundingClientRect().height)}});
+   assert.ok(layout.height<=170,'guidance stays compact at '+width+': '+layout.height);
+   assert.ok(layout.scroll<=layout.client+1,'guidance must not overflow at '+width);
+   assert.ok(layout.buttons.every(h=>h<=48),'buttons must not stretch at '+width);
+   assert.ok(layout.chat>=60,'chat retains space at '+width);
+   assert.ok(layout.composerBottom<=layout.paneBottom+1,'composer stays inside pane at '+width);
+ }
+ await page.setViewportSize({width:1440,height:900});
  await page.locator('.wb-learning-scenes').getByRole('button',{name:'课前预习',exact:true}).click();
  await sceneGuide.getByRole('button',{name:'生成预习提纲',exact:true}).click();
  assert.match(await page.getByLabel('学习问题',{exact:true}).inputValue(),/整理预习提纲/);
@@ -275,6 +290,7 @@ try {
  const originalGrade=page.getByRole('dialog',{name:'详情：课程概念练习',exact:true});
  await visible(originalGrade.locator('.assessment-item').getByText('AI模型的所有输出都可以直接视为事实。',{exact:true}));
  await originalGrade.getByRole('button',{name:'复习此题',exact:true}).click();await visible(page.locator('.wb-review-context').getByText(/正在复习/));assert.match(await page.getByLabel('学习问题',{exact:true}).inputValue(),/AI模型的所有输出/);
+ const reviewLayout=await page.locator('.wb-scene-guide').evaluate(el=>({guide:el.getBoundingClientRect().height,chat:el.parentElement.querySelector('.messages').getBoundingClientRect().height}));assert.ok(reviewLayout.guide<=230,'review context must stay compact');assert.ok(reviewLayout.chat>=120,'review must preserve conversation space');
  await page.locator('.wb-review-context').getByRole('button',{name:'完成复习',exact:true}).click();await visible(page.locator('.wb-review-context').getByText('已复习',{exact:true}));
  await page.locator('.wb-review-context').getByRole('button',{name:'返回学情',exact:true}).click();
  await page.getByLabel('复习状态',{exact:true}).selectOption('已复习');
