@@ -1,5 +1,5 @@
 import type {Store,User,Lead,LeadStatus,PageVisit} from './identity';
-import {shareAccess} from './personal-avatar';
+import {shareAccess} from './personal-avatar.ts';
 export type PublicRoute={ownerId:string;avatarId:number;ticket?:string};
 export type ConsultationInput={requestId:string;name:string;contactType:Lead['contactType'];contact:string;need:string;consent:boolean};
 export const publicHash=(ownerId:string,avatarId:number)=>'#/avatar/'+encodeURIComponent(ownerId)+'/'+String(avatarId);
