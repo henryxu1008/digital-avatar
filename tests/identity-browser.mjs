@@ -730,9 +730,10 @@ try {
  await page.getByRole('button',{name:'清除筛选',exact:true}).click();
  await visible(page.getByRole('button',{name:'分身专项授权笔记',exact:true}));
  // Isolated pagination fixture: verify deletion clamps the last page and filters remain usable.
- const noteBackup=await page.evaluate(()=>{const key='digital-avatar-demo-v2',raw=localStorage.getItem(key),data=JSON.parse(raw);const personal=data.personal.S001;const now=new Date().toISOString();personal.learningNotes=[...Array.from({length:11},(_,i)=>({id:'pagination-note-'+i,title:'分页专项 '+String(i+1).padStart(2,'0'),content:'分页测试内容',createdAt:now,updatedAt:now,origin:'手工记录'})),...(personal.learningNotes||[])];localStorage.setItem(key,JSON.stringify(data));return raw});
+ const noteBackup=await page.evaluate(()=>{const key='digital-avatar-demo-v2',raw=localStorage.getItem(key),data=JSON.parse(raw);const actor=sessionStorage.getItem('digital-avatar-session-v2'),personal=data.personal[actor];if(!personal)throw Error('Pagination fixture requires signed-in student');const now=new Date().toISOString();personal.learningNotes=[...Array.from({length:11},(_,i)=>({id:'pagination-note-'+i,title:'分页专项 '+String(i+1).padStart(2,'0'),content:'分页测试内容',createdAt:now,updatedAt:now,origin:'手工记录'})),...(personal.learningNotes||[])];localStorage.setItem(key,JSON.stringify(data));return raw});
  await page.reload();
  await page.getByLabel('搜索笔记').fill('分页专项');
+ await visible(page.getByRole('button',{name:'分页专项 01',exact:true}));
  assert.equal(await page.locator('.ln-note').count(),10);
  assert.equal(await page.getByRole('button',{name:'上一页',exact:true}).isDisabled(),true);
  await page.getByRole('button',{name:'下一页',exact:true}).click();
