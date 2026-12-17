@@ -2,7 +2,7 @@ import type {StudioKind,StudioOutput} from './studio-tasks.ts';
 import {studioArtifactAuthorized} from './studio-tasks.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
-import {notesFor} from './learning-notes.ts';
+import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 import {visibleQuizAttempts,quizSummary} from './course-quiz.ts';
 import {experimentRunsFor,experimentAssignmentsFor} from './experiments.ts';
 export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|StudioKind;sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{answers:Record<number,string>;mastered:number[];updatedAt?:string;quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[]}};
@@ -13,7 +13,7 @@ export function artifactsFor(s:Store,u:User):LearningArtifact[]{
 export function artifactSources(s:Store,u:User):ArtifactSource[]{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
  const courses=s.courses.filter(c=>courseIds(s,actor).includes(c.id));
- const notes:ArtifactSource[]=notesFor(s,actor).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.material?[n.material]:[]}));
+ const notes:ArtifactSource[]=notesFor(s,actor).filter(n=>noteSourceAllowed(s,actor,n)).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions}));
  const quizzes:ArtifactSource[]=courses.flatMap(c=>{const rows=visibleQuizAttempts(s,actor,c.id);if(!rows.length)return [];const summary=quizSummary(rows);return [{kind:'自测报告',sourceId:String(c.id),courseId:c.id,courseName:c.name,title:c.name+' · 自测报告',materials:[...new Set(rows.flatMap(a=>a.material?[a.material]:[]))],content:['按各题最近一次作答统计','已答题目：'+summary.answered,'正确题目：'+summary.correct,'当前错题：'+summary.wrong.length,...summary.points.map(p=>p.point+'：'+p.correct+'/'+p.total),...summary.wrong.map(a=>'错题：'+a.question+'\n我的答案：'+a.options[a.selected]+'\n正确答案：'+a.options[a.correct]+'\n解析：'+a.explanation)].join('\n')}]});
  const assignments=experimentAssignmentsFor(s,actor);
  const experiments:ArtifactSource[]=experimentRunsFor(s,actor).flatMap(r=>{const a=assignments.find(x=>x.id===r.assignmentId);if(!a||!r.result||!r.submittedAt)return [];return [{kind:'实验成果',sourceId:r.id,title:a.title,courseId:r.courseId,courseName:courses.find(c=>c.id===r.courseId)?.name,materials:[],content:['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+r.result,...(r.feedback?['教师反馈：'+r.feedback]:[])].join('\n')}]});
