@@ -52,6 +52,38 @@ try {
   assert.ok(composer.y>=history.y+history.height-1,'composer below chat history');
  }
  await page.setViewportSize({width:1440,height:900});
+ // Personal note list and searchable course/section pickers.
+ await at('学生端','学习笔记');
+ await visible(page.getByRole('button',{name:'人工智能导论学习笔记：理解模型应用场景。',exact:true}));
+ assert.equal(await page.getByText('整理旧笔记',{exact:true}).count(),0);
+ await page.getByRole('button',{name:'＋ 新建笔记',exact:true}).click();
+ let noteEditor=page.getByRole('dialog',{name:'编辑学习笔记'});
+ await noteEditor.getByLabel('笔记标题').fill('专项验收个人笔记');
+ await noteEditor.getByLabel('笔记内容').fill('无需课程也可保存');
+ await noteEditor.getByRole('button',{name:'保存笔记',exact:true}).click();
+ await visible(page.getByRole('button',{name:'专项验收个人笔记',exact:true}));
+ await page.getByRole('button',{name:'＋ 新建笔记',exact:true}).click();
+ noteEditor=page.getByRole('dialog',{name:'编辑学习笔记'});
+ await noteEditor.getByLabel('笔记标题').fill('专项验收课程笔记');
+ await noteEditor.getByLabel('笔记内容').fill('课程章节筛选');
+ await noteEditor.getByRole('button',{name:'选择课程',exact:true}).click();
+ await noteEditor.getByLabel('搜索选择课程').fill('人工智能导论');
+ await noteEditor.getByRole('button',{name:'人工智能导论',exact:true}).click();
+ await noteEditor.getByRole('button',{name:'选择资料',exact:true}).click();
+ await noteEditor.getByLabel('搜索选择资料').fill('第一章');
+ await noteEditor.getByRole('button',{name:/第一章 人工智能概述.pdf/}).click();
+ await noteEditor.getByRole('button',{name:'保存笔记',exact:true}).click();
+ await page.getByRole('button',{name:'笔记所属课程',exact:true}).click();
+ await page.getByLabel('搜索笔记所属课程').fill('人工智能');
+ assert.ok(await page.locator('.ln-options-scroll').evaluate(el=>parseFloat(getComputedStyle(el).maxHeight)<=240));
+ await page.getByRole('button',{name:'人工智能导论',exact:true}).click();
+ await visible(page.getByRole('button',{name:'专项验收课程笔记',exact:true}));
+ assert.equal(await page.getByRole('button',{name:'专项验收个人笔记',exact:true}).count(),0);
+ await visible(page.getByRole('button',{name:'教材及章节',exact:true}));
+ await page.reload();
+ await visible(page.getByRole('button',{name:'专项验收个人笔记',exact:true}));
+ await visible(page.getByRole('button',{name:'专项验收课程笔记',exact:true}));
+ await at('学生端','学习首页');
  await visible(page.getByText('暂无自测评估数据',{exact:true}));
  await page.getByLabel('首页学习问题').fill('个人分身测试问题');
  await page.locator('.home-chat-composer').getByRole('button',{name:'发送',exact:true}).click();
