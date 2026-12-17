@@ -20,7 +20,7 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:[...tasks,...existing]}}}
 }
 export function startStudioTask(s:Store,u:User,id:string):Store{
- const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||!['待生成','失败','生成中'].includes(t.status))return s;const p=s.personal[a.id];return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'生成中',error:undefined,attempts:x.attempts+1}:x)}}}
+ const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||!['待生成','失败'].includes(t.status))return s;const p=s.personal[a.id];return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'生成中',error:undefined,attempts:x.attempts+1}:x)}}}
 }
 export function failStudioTask(s:Store,u:User,id:string,error:string):Store{
  const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中')return s;const p=s.personal[a.id];return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'失败',error:error.slice(0,500)}:x)}}}
