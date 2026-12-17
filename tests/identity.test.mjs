@@ -591,3 +591,50 @@ test('five learning scenes expose distinct guidance, prompts and real task entry
  assert.equal(sceneFor({},'无效场景').placeholder,sceneFor({},'课堂答疑').placeholder);
  assert.equal(sceneFor({},'课后复习').actions[2].kind,'quiz');assert.equal(sceneFor({},'考前冲刺').actions[1].kind,'wrong');assert.equal(sceneFor({},'作业辅导').actions[0].kind,'assignment');
 });
+
+import {reviewRows,saveReviewProgress} from '../src/study-review.ts';
+test('formal deductions retain historical score and review progress is independent of mastery',()=>{
+ const {s,a,b,t1,t2}=setup();let next=migrateDemoAssignments(s);
+ const rows=reviewRows(next,a,a.id,[1]);assert.equal(rows.length,3);assert.ok(rows.every(r=>r.status==='待复习'));
+ assert.equal(reviewRows(next,b,a.id,[1]).length,0);assert.equal(reviewRows(next,t2,a.id,[1]).length,0);assert.equal(reviewRows(next,t1,a.id,[1]).length,3);
+ const r=rows[0],original=next.works;assert.equal(saveReviewProgress(next,b,r.id,'start'),next);assert.equal(saveReviewProgress(next,a,r.id,'finish'),next);
+ next=saveReviewProgress(next,a,r.id,'start','2026-12-17T08:00:00Z');
+ assert.equal(reviewRows(next,a,a.id,[1]).find(x=>x.id===r.id).status,'复习中');
+ next=saveReviewProgress(next,a,r.id,'finish','2026-12-17T08:01:00Z');
+ assert.equal(reviewRows(next,a,a.id,[1]).find(x=>x.id===r.id).status,'已复习');
+ assert.equal(next.works,original);assert.equal(next.works.find(w=>w.id===4).score,55);
+});
+test('self-test corrections retain history and renewed wrong answers reopen review',()=>{
+ let {s,a,t1}=setup();const q=teacherQuestions(s,t1,1)[0];
+ const wrong=(q.correct+1)%q.options.length;
+ s=submitQuiz(s,a,1,q.id,q.version,wrong,'review-wrong');
+ s={...s,quizAttempts:s.quizAttempts.map(x=>({...x,createdAt:'2026-12-17T08:00:00Z'}))};
+ const row=reviewRows(s,a,a.id,[1]).find(r=>r.quizId===q.id);assert.ok(row);assert.equal(row.status,'待复习');
+ s=saveReviewProgress(s,a,row.id,'start','2026-12-17T08:01:00Z');
+ s=submitQuiz(s,a,1,q.id,q.version,q.correct,'review-correct');
+ s={...s,quizAttempts:s.quizAttempts.map(x=>x.id==='review-correct'?{...x,createdAt:'2026-12-17T08:02:00Z'}:x)};
+ assert.equal(reviewRows(s,a,a.id,[1]).find(x=>x.id===row.id).status,'已通过自测');
+ s=submitQuiz(s,a,1,q.id,q.version,wrong,'review-wrong-again');
+ s={...s,quizAttempts:s.quizAttempts.map(x=>x.id==='review-wrong-again'?{...x,createdAt:'2026-12-17T08:03:00Z'}:x)};
+ assert.equal(reviewRows(s,a,a.id,[1]).find(x=>x.id===row.id).status,'待复习');
+});
+
+test('studio correction retains original wrong attempt and records verification without changing grades',()=>{
+ const {s,a,t1}=setup(),course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
+ let next=createStudioTasks(s,a,{courseId:1,kinds:['自测题'],materials:[material],mode:'课后复习',goal:'',difficulty:'基础',batchId:'studio-review-history'});
+ const task=studioTasksFor(next,a)[0];next=startStudioTask(next,a,task.id);next=completeStudioTask(next,a,task.id,deriveStudioOutput(task,[{name:material,assetId:asset.id,sections:[{label:'第 1 页',text:'Artificial intelligence studies reasoning and learning.'}]}]));
+ const item=artifactsFor(next,a).find(a=>a.kind==='自测题'),q=item.studio.quiz[0],wrong=q.options.find(v=>v!==q.answer);assert.ok(wrong);
+ next=updateStudioProgress(next,a,item.id,{answers:{0:wrong}});
+ const row=reviewRows(next,a,a.id,[1]).find(r=>r.studioArtifactId===item.id);assert.ok(row);assert.equal(row.status,'待复习');
+ const works=next.works;
+ next=updateStudioProgress(next,a,item.id,{answers:{0:q.answer}});
+ assert.equal(reviewRows(next,a,a.id,[1]).find(r=>r.id===row.id).status,'已通过自测');
+ assert.equal(studyEvidence(next,t1,a.id,1).attempts.filter(r=>r.questionId===row.quizId).length,2);
+ assert.equal(next.works,works);
+});
+test('disabled or revised teacher quiz cannot serve as the original version retest',()=>{
+ let {s,a,t1}=setup();const q=teacherQuestions(s,t1,1)[0];s=submitQuiz(s,a,1,q.id,q.version,(q.correct+1)%q.options.length,'original-version-wrong');
+ const row=reviewRows(s,a,a.id,[1]).find(r=>r.quizId===q.id);assert.deepEqual(row.testIds,[q.id]);
+ s=saveQuestion(s,t1,1,{...q,enabled:false});assert.equal(reviewRows(s,a,a.id,[1]).find(r=>r.id===row.id).testIds.length,0);
+ assert.equal(submitQuiz(s,a,1,q.id,q.version,q.correct,'stale-version'),s);
+});

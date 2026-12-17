@@ -33,7 +33,7 @@ export function deriveStudioOutput(t:StudioTask,sources:Source[]):StudioOutput{
  if(!cards.length)throw Error('选定资料没有可提取文本，可能是扫描件或图片型文档。');
  const output:StudioOutput={kind:t.kind,cards};
  if(t.kind==='自测题'){
-  output.quiz=cards.slice(0,6).map((c,i)=>{const text=c.text.trim(),words=text.match(/[\u3400-\u9fff]{2,6}|[A-Za-z]{4,}/g)||[];const answer=words.find(w=>w.length>=2);if(!answer)return undefined;const question=text.replace(answer,'____'),other=[...new Set(cards.flatMap(x=>x.text.match(/[\u3400-\u9fff]{2,6}|[A-Za-z]{4,}/g)||[]))].filter(x=>x!==answer&&!question.includes(x)).slice(0,3);return {question:'根据原文填空：'+question,answer,options:[answer,...other].sort((a,b)=>a.localeCompare(b)),source:c.source,label:c.label}}).filter((v):v is NonNullable<typeof v>=>!!v);
+  output.quiz=cards.slice(0,6).map((c,i)=>{const text=c.text.trim(),words=text.match(/[\u3400-\u9fff]{2,6}|[A-Za-z]{4,}/g)||[];const answer=words.find(w=>w.length>=2);if(!answer)return undefined;const question=text.replace(answer,'____'),other=[...new Set(cards.flatMap(x=>x.text.match(/[\u3400-\u9fff]{2,6}|[A-Za-z]{4,}/g)||[]))].filter(x=>x!==answer&&!question.includes(x)).slice(0,3);return {question:'根据原文填空：'+question,answer,options:[answer,...(other.length?other:['原文未提供该信息'])].sort((a,b)=>a.localeCompare(b)),source:c.source,label:c.label}}).filter((v):v is NonNullable<typeof v>=>!!v);
   if(!output.quiz.length)throw Error('资料文本不足以构造原文填空题。');
  }
  return output;
@@ -49,6 +49,8 @@ export function studioArtifactAuthorized(s:Store,u:User,a:LearningArtifact){if(!
 export function updateStudioProgress(s:Store,u:User,id:string,progress:{answers?:Record<number,string>;mastered?:number[]}):Store{
  const a=owner(s,u),p=a&&s.personal[a.id],item=p?.learningArtifacts?.find(x=>x.id===id);if(!a||!p||!item?.studio||!studioArtifactAuthorized(s,a,item))return s;
  const answers=Object.fromEntries(Object.entries(progress.answers||item.studyProgress?.answers||{}).filter(([i,v])=>{const q=item.studio!.quiz?.[Number(i)];return !!q&&q.options.includes(v)}));
+ const now=new Date().toISOString(),previous=item.studyProgress,history=[...(previous?.quizHistory||[])];
+ if(progress.answers&&item.studio.kind==='自测题'&&Object.keys(answers).length){if(!history.length&&previous?.updatedAt&&Object.keys(previous.answers).length)history.push({id:crypto.randomUUID(),answers:previous.answers,createdAt:previous.updatedAt});history.push({id:crypto.randomUUID(),answers,createdAt:now})}
  const mastered=[...new Set(progress.mastered||item.studyProgress?.mastered||[])].filter(i=>Number.isInteger(i)&&i>=0&&i<item.studio!.cards.length);
- return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).map(x=>x.id===id?{...x,studyProgress:{answers,mastered,updatedAt:new Date().toISOString()}}:x)}}};
+ return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).map(x=>x.id===id?{...x,studyProgress:{answers,mastered,updatedAt:now,quizHistory:history}}:x)}}};
 }
