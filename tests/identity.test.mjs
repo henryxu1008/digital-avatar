@@ -486,3 +486,23 @@ test('independent knowledge without avatars, multiple mounts, legacy compatibili
  s=removeKnowledge(s,a,k.id);assert.deepEqual(mountedKnowledge(s,a,101).map(x=>x.id),[k2.id]);assert.ok(s.audits.some(x=>x.action.includes('删除知识库')));
  const p=s.personal[a.id];const legacy={...k2,id:'legacy-kb',avatarId:101};s={...s,personal:{...s.personal,[a.id]:{...p,knowledgeBases:[legacy,...p.knowledgeBases],avatars:p.avatars.map(x=>({...x,knowledgeIds:undefined}))}}};assert.deepEqual(knowledgeAvatarIds(s,a,legacy.id),[101]);assert.equal(mountedKnowledge(s,a,101).some(x=>x.id===legacy.id),true);
 });
+
+import {avatarVisibilityOptions,avatarVisibilityLabel,canUsePrivateAvatarContext} from '../src/personal-avatar.ts';
+test('avatar visibility labels preserve persisted values, share profiles never expose private context',()=>{
+ let {s,a,b}=setup();
+ assert.deepEqual(avatarVisibilityOptions.map(o=>o.label),['仅自己可用','授权用户可用','公开至资源广场']);
+ assert.equal(avatarVisibilityLabel('授权访问'),'授权用户可用');
+ const profile={id:101,name:'甲的学习伙伴',intro:'公开简介',visibility:'授权访问'};
+ s=saveAvatarProfile(s,a,profile);
+ s=saveSoul(s,a,101,{...defaultSoul,identity:'不得展示的内部身份'});
+ s=saveKnowledge(s,a,{name:'私人资料库',intro:''});const k=knowledgeFor(s,a)[0];
+ s=addKnowledgeEntry(s,a,k.id,{sourceType:'手工文本',title:'私人资料',content:'私域测试关键词'});
+ s=saveAvatarCapabilities(s,a,101,[k.id],[]);
+ assert.equal(directoryFor(s,b,[]).some(d=>d.avatarId===101&&d.ownerId===a.id),false);
+ assert.equal(publicProfile(s,{ownerId:a.id,avatarId:101}),null);
+ s=createAvatarShare(s,a,101,{expiresAt:new Date(Date.now()+86400000).toISOString(),limit:1,permission:'浏览与对话'});const t=avatarShares(s,a,101)[0];
+ const grant=shareAccess(s,a.id,101,t.id,b.id,'对话');assert.ok(grant);assert.deepEqual(Object.keys(grant.avatar).sort(),['consultation','id','intro','name']);assert.equal(grant.avatar.knowledgeIds,undefined);
+ assert.equal(canUsePrivateAvatarContext(s,b,a.id,101),false);assert.equal(testAvatar(s,b,101,'私域测试关键词'),undefined);assert.equal(canUsePrivateAvatarContext(s,a,a.id,101),true);assert.ok(testAvatar(s,a,101,'私域测试关键词').hits.length);
+ s=saveAvatarProfile(s,a,{...profile,visibility:'公开'});const visible=directoryFor(s,b,[]).find(d=>d.avatarId===101&&d.ownerId===a.id);assert.ok(visible);assert.ok(!visible.subtitle.includes('不得展示的内部身份'));assert.equal(publicProfile(s,{ownerId:a.id,avatarId:101}).name,profile.name);assert.equal(canUsePrivateAvatarContext(s,b,a.id,101),false);
+ s=saveAvatarProfile(s,a,{...profile,visibility:'仅自己'});assert.equal(publicProfile(s,{ownerId:a.id,avatarId:101}),null);assert.equal(shareAccess(s,a.id,101,t.id,b.id),undefined);assert.equal(directoryFor(s,b,[]).some(d=>d.ownerId===a.id&&d.avatarId===101),false);
+});
