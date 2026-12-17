@@ -392,3 +392,27 @@ test('avatar capability tests read only owned mounted and enabled knowledge and 
  assert.equal(mountedKnowledge(s,a,101).length,1);assert.equal(testAvatar(s,a,101,'验证词').hits.length,1);assert.equal(testAvatar(s,b,101,'验证词'),undefined);
  s=saveAvatarCapabilities(s,a,101,[],[]);assert.equal(testAvatar(s,a,101,'验证词').hits.length,0);assert.equal(knowledgeFor(s,a).length,1);
 });
+
+import {roomsFor,createRoom,sendRoomMessage,editRoom,setRoomAgents,setRoomRole,homeRoomFor} from '../src/discussion-rooms.ts';
+test('shared group uses a single ID for home and group, legacy history survives, same-class members and revocation are checked',()=>{
+ let {s,a,b,c,t1,admin}=setup();const platform=[];
+ const cls=s.classes.find(c=>c.id==='C01');const peer=s.users.find(u=>u.id!==a.id&&cls.studentIds.includes(u.id)&&u.role==='学生端');
+ assert.ok(peer);const created=createRoom(s,a,platform,{name:'同班讨论',courseId:1,studentIds:[peer.id],agentIds:['personal-101','course-assistant-1']});assert.ok(created.id);s=created.store;
+ assert.equal(roomsFor(s,b,platform).some(r=>r.id===created.id),false);assert.ok(roomsFor(s,peer,platform).some(r=>r.id===created.id));
+ s=sendRoomMessage(s,a,platform,created.id,'首页消息');s=sendRoomMessage(s,peer,platform,created.id,'群聊消息');
+ assert.deepEqual(roomsFor(s,a,platform).find(r=>r.id===created.id).messages.map(m=>m.q),['首页消息','群聊消息']);
+ assert.equal(sendRoomMessage(s,b,platform,created.id,'越权'),s);assert.equal(editRoom(s,peer,platform,created.id,{name:'越权',studentIds:[],roles:{}}),s);
+ s=setRoomRole(s,a,platform,created.id,'user:'+peer.id,'资料整理');assert.equal(roomsFor(s,peer,platform).find(r=>r.id===created.id).people.find(p=>p.id===peer.id).role,'资料整理');
+ s=editRoom(s,a,platform,created.id,{name:'讨论调整',studentIds:[],roles:{}});assert.equal(roomsFor(s,peer,platform).some(r=>r.id===created.id),false);assert.equal(sendRoomMessage(s,peer,platform,created.id,'撤权后'),s);
+ const legacy={id:'legacy-room',memberIds:['personal-101','course-assistant-1'],createdAt:new Date().toISOString(),messages:[{q:'旧消息',time:new Date().toISOString()}]};
+ s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],agentGroups:[legacy]}}};
+ assert.equal(roomsFor(s,a,platform).find(r=>r.id==='legacy-room').messages[0].q,'旧消息');s=sendRoomMessage(s,a,platform,'legacy-room','新消息');
+ assert.equal(roomsFor(s,a,platform).filter(r=>r.id==='legacy-room').length,1);assert.deepEqual(roomsFor(s,a,platform).find(r=>r.id==='legacy-room').messages.map(m=>m.q),['旧消息','新消息']);
+});
+test('teacher group is visible to assigned students, tracks membership and does not expose removed group messages',()=>{
+ let {s,a,b,t1}=setup();const cls=s.classes.find(c=>c.id==='C01'),ids=cls.studentIds.filter(id=>s.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用'));assert.ok(ids.includes(a.id));
+ s=saveStudentGroup(s,t1,{classId:cls.id,name:'教师授权讨论',studentIds:ids});const group=s.studentGroups.find(g=>g.name==='教师授权讨论');assert.ok(group);
+ const id='class:'+group.id;assert.ok(roomsFor(s,a,[]).some(r=>r.id===id));assert.equal(roomsFor(s,b,[]).some(r=>r.id===id),false);
+ s=sendRoomMessage(s,a,[],id,'小组讨论');assert.equal(roomsFor(s,a,[]).find(r=>r.id===id).messages.length,1);
+ s=removeStudentGroup(s,t1,cls.id,group.id);assert.equal(roomsFor(s,a,[]).some(r=>r.id===id),false);assert.equal(sendRoomMessage(s,a,[],id,'撤销后'),s);
+});
