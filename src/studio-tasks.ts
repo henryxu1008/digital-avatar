@@ -28,8 +28,8 @@ export function failStudioTask(s:Store,u:User,id:string,error:string):Store{
 export function deriveStudioOutput(t:StudioTask,sources:Source[]):StudioOutput{
  if(t.kind==='音频播客')throw Error('音频播客需要正式语音合成服务，当前不可生成音频文件。');
  if(sources.length!==t.materials.length||t.materials.some(m=>!sources.some(x=>x.name===m&&x.assetId===t.versions[m])))throw Error('部分学习来源原文不可用或已变更。');
- const cards:StudioOutput['cards']=[];
- for(const s of sources){for(const section of s.sections){const blocks=section.text.split(/\n+/).map(x=>x.trim()).filter(x=>x.length>=8);for(const block of blocks.slice(0,3)){cards.push({heading:block.slice(0,24)+(block.length>24?'…':''),text:block.slice(0,1000),source:s.name,label:section.label});if(cards.length>=12)break}if(cards.length>=12)break}if(cards.length>=12)break}
+ const perSource=sources.map(s=>s.sections.flatMap(section=>section.text.split(/\n+/).map(x=>x.trim()).filter(x=>x.length>=8).slice(0,3).map(block=>({heading:block.slice(0,24)+(block.length>24?'…':''),text:block.slice(0,1000),source:s.name,label:section.label}))).slice(0,12));
+ const cards:StudioOutput['cards']=[];for(let i=0;i<12&&cards.length<12;i++)for(const rows of perSource)if(rows[i]&&cards.length<12)cards.push(rows[i]);
  if(!cards.length)throw Error('选定资料没有可提取文本，可能是扫描件或图片型文档。');
  const output:StudioOutput={kind:t.kind,cards};
  if(t.kind==='自测题'){
@@ -45,3 +45,10 @@ export function completeStudioTask(s:Store,u:User,id:string,output:StudioOutput)
  return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])],studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'已完成',artifactId}:x)}}};
 }
 export function studioArtifactAuthorized(s:Store,u:User,a:LearningArtifact){if(!a.taskId)return true;const t=studioTasksFor(s,u).find(t=>t.id===a.taskId);return !!t&&t.status==='已完成'&&t.artifactId===a.id}
+
+export function updateStudioProgress(s:Store,u:User,id:string,progress:{answers?:Record<number,string>;mastered?:number[]}):Store{
+ const a=owner(s,u),p=a&&s.personal[a.id],item=p?.learningArtifacts?.find(x=>x.id===id);if(!a||!p||!item?.studio||!studioArtifactAuthorized(s,a,item))return s;
+ const answers=Object.fromEntries(Object.entries(progress.answers||item.studyProgress?.answers||{}).filter(([i,v])=>{const q=item.studio!.quiz?.[Number(i)];return !!q&&q.options.includes(v)}));
+ const mastered=[...new Set(progress.mastered||item.studyProgress?.mastered||[])].filter(i=>Number.isInteger(i)&&i>=0&&i<item.studio!.cards.length);
+ return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).map(x=>x.id===id?{...x,studyProgress:{answers,mastered}}:x)}}};
+}
