@@ -111,3 +111,13 @@ export function memoryConversationSources(s:Store,u:User,m:AvatarMemory){
  const id=Number(match[1]),session=match[2],index=Number(match[3]),turn=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===session&&t.memoryEligible===true)[index];
  return turn?[{ref:ref!,name:p.avatars.find(a=>a.id===id)?.name||'原分身已删除',question:turn.q}]:[]});
 }
+
+/** Session-only requests are usable immediately in that same session; end-of-session
+ * distillation reuses the same source reference, never copies them into long-term scope. */
+export function captureCurrentSessionMemory(s:Store,u:User,id:number):Store{
+ const p=personal(s,u),session=memorySession(s,u,id);if(!p||!session||!avatarMemoryEnabled(s,u,id))return s;
+ const turns=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===session&&t.memoryEligible===true);
+ const index=turns.length-1,content=turns[index]?.q.match(/^(?:请)?(?:帮我)?记住会话级[：:\s]+(.{1,400})$/)?.[1]?.trim();
+ if(!content||/(密码|口令|身份证|银行卡|验证码|密钥|secret|password|token|\d{7,})/i.test(content))return s;
+ return putCandidate(s,u,{scope:'会话级',avatarId:id,sessionId:session,title:'用户明确要求记住的信息',content,source:'受控会话提取',sourceRef:'chat:'+id+':'+session+':'+index});
+}
