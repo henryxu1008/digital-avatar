@@ -757,6 +757,13 @@ test('explicit memory instructions accept common punctuation and preserve scope 
 });
 
 
+
+test('knowledge rejects repeated uploaded document content even with a new local asset id',()=>{let {s,a}=setup();s=saveKnowledge(s,a,{name:'去重验证',intro:''});const k=knowledgeFor(s,a)[0];const input={title:'same.pdf',sections:[{label:'正文',text:'相同文件内容'}],size:100,fileType:'pdf',asset:{id:'asset-one',kind:'pdf',originalName:'same.pdf',size:100,publishedAt:'2026-01-01'}};s=addKnowledgeDocument(s,a,k.id,input);assert.equal(knowledgeFor(s,a)[0].entries.length,1);assert.equal(addKnowledgeDocument(s,a,k.id,{...input,asset:{...input.asset,id:'asset-two'}}),s);});
+
+test('course note knowledge snapshots respect original material versions',()=>{let {s,a}=setup();const course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];s=saveLearningNote(s,a,{title:'课程版本笔记',content:'版本关联内容',courseId:1,material});const note=notesFor(s,a)[0];assert.equal(note.sourceVersions[material],asset.id);s=saveKnowledge(s,a,{name:'笔记版本库',intro:''});const k=knowledgeFor(s,a)[0];s=addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:note.id});const e=knowledgeFor(s,a)[0].entries[0];assert.equal(knowledgeEntryAllowed(s,a,k.id,e.id),true);const changed={...s,courses:s.courses.map(c=>c.id===1?{...c,materialAssets:{...c.materialAssets,[material]:{...asset,id:'replaced-note-source'}}}:c)};assert.equal(knowledgeEntryAllowed(changed,a,k.id,e.id),false);assert.equal(searchKnowledge(changed,a,k.id,'版本关联内容').length,0);});
+
+test('historical unversioned course snapshots cannot silently authorize current files',()=>{let {s,a}=setup();const course=s.courses.find(c=>c.id===1),material=course.materials[0];s=saveLearningNote(s,a,{title:'历史资料',content:'历史原文',courseId:1,material});const note=notesFor(s,a)[0];s=saveKnowledge(s,a,{name:'历史核验',intro:''});const k=knowledgeFor(s,a)[0];s=addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:note.id});const e=knowledgeFor(s,a)[0].entries[0],p=s.personal[a.id];const legacy={...s,personal:{...s.personal,[a.id]:{...p,learningNotes:p.learningNotes.map(n=>({...n,sourceVersions:undefined})),knowledgeBases:[{...k,entries:[{...e,sourceVersions:undefined}]}]}}};assert.equal(knowledgeEntryAllowed(legacy,a,k.id,e.id),false);assert.equal(searchKnowledge(legacy,a,k.id,'历史原文').length,0);assert.equal(addKnowledgeEntry(legacy,a,k.id,{sourceType:'学习笔记',sourceId:note.id}),legacy);});
+
 test('demo learning-note fixtures are one-time, scoped, non-destructive and free',()=>{
  let {s,a,b,c}=setup();const originalPoints=s.personal[a.id].points,originalLedger=s.personal[a.id].ledger;
  s=migrateDemoLearningNotes(s);const notes=notesFor(s,a);
