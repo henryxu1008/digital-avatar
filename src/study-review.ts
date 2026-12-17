@@ -3,10 +3,11 @@ import {activeUser,courseIds,scopedState} from './identity.ts';
 import {assignmentMistakes,formatItemAnswer} from './assignment-items.ts';
 import {studyEvidence} from './study-evidence.ts';
 import {studentQuestions} from './course-quiz.ts';
+import {artifactsFor} from './learning-artifacts.ts';
 import type {QuizAttempt} from './course-quiz.ts';
 export type ReviewRecord={startedAt:string;reviewedAt?:string};
 export type ReviewStatus='待复习'|'复习中'|'已复习'|'已通过自测';
-export type ReviewRow={id:string;courseId:number;material?:string;point?:string;title:string;source:'作业与测验'|'自主自测';sourceTitle:string;answer:string;reference?:string;explanation:string;grade?:string;workId?:number;quizId?:string;quizVersion?:number;status:ReviewStatus;testIds:string[]};
+export type ReviewRow={id:string;courseId:number;material?:string;point?:string;title:string;source:'作业与测验'|'自主自测';sourceTitle:string;answer:string;reference?:string;explanation:string;grade?:string;workId?:number;quizId?:string;quizVersion?:number;studioArtifactId?:string;status:ReviewStatus;testIds:string[]};
 export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):ReviewRow[]{
  const v=activeUser(s,viewer.id),u=activeUser(s,studentId);
  if(!v||u?.role!=='学生端'||!(v.role==='教师端'||v.role==='学生端'&&v.id===u.id))return [];
@@ -31,10 +32,10 @@ export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):R
  for(const list of groups.values()){
  const sorted=[...list].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),last=sorted[0],id='quiz:'+cid+':'+last.questionId+':'+last.version;
  const wrong=sorted.find(a=>a.selected!==a.correct);if(!wrong&&!records[id])continue;
- const a=wrong||last,live=questions.some(q=>q.id===a.questionId&&q.version===a.version),testIds=live?[a.questionId]:[];
+ const a=wrong||last,live=questions.some(q=>q.id===a.questionId&&q.version===a.version),testIds=live?[a.questionId]:[];const studioArtifactId=artifactsFor(s,u).find(x=>x.courseId===cid&&x.studio?.kind==='自测题'&&a.questionId.startsWith('studio:'+x.id+':'))?.id;
  // A corrected attempt verifies this particular question, never an entire chapter.
  const r=records[id];const state=last.selected===last.correct&&(wrong||r)?'已通过自测':r&&last.createdAt>r.startedAt&&(r.reviewedAt?last.createdAt>r.reviewedAt:true)?'待复习':status(id,testIds,a.createdAt,a.version);
- rows.push({id,courseId:cid,material:a.material,point:a.point,title:a.question,source:'自主自测',sourceTitle:a.point,answer:a.options[a.selected],reference:a.options[a.correct],explanation:a.explanation,quizId:a.questionId,quizVersion:a.version,status:state,testIds});
+ rows.push({id,courseId:cid,material:a.material,point:a.point,title:a.question,source:'自主自测',sourceTitle:a.point,answer:a.options[a.selected],reference:a.options[a.correct],explanation:a.explanation,quizId:a.questionId,quizVersion:a.version,studioArtifactId,status:state,testIds});
  }
  }
  return rows.sort((a,b)=>Number(a.status==='已通过自测')-Number(b.status==='已通过自测')||Number(a.status==='已复习')-Number(b.status==='已复习'));
