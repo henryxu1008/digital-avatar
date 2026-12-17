@@ -11,11 +11,11 @@ export function addDemoKnowledgeFixtures(s:Store,u:User):Store{
  if(!actor||actor.id!=='S001'||actor.role!=='学生端'||actor.phone!=='19900000001'||actor.orgId!=='O01'||actor.name!=='学生甲'||!p||p.demoKnowledgeV1)return s;
  const prefix='demo-kb-v1-',date='2026-12-17T08:00:00.000Z';
  const note:LearningNote={id:prefix+'note',title:'【演示】检索与引用复习笔记',content:'检索增强生成先找相关资料，再根据证据回答。应核对来源与引用，检索不到时如实说明。',origin:'手工记录',createdAt:date,updatedAt:date};
- const artifact:LearningArtifact={id:prefix+'artifact',kind:'学习笔记快照',sourceId:note.id,title:note.title,content:note.content,materials:[],createdAt:date};
+ const artifact:LearningArtifact={id:prefix+'artifact',kind:'学习笔记快照',sourceId:note.id,title:'【演示】复习笔记快照',content:note.content,materials:[],createdAt:date};
  const entry=(id:string,title:string,content:string,extra:Partial<KnowledgeEntry>={}):KnowledgeEntry=>({id:prefix+id,title,content,sourceType:'手工文本',sourceMaterials:[],enabled:true,createdAt:date,updatedAt:date,createdBy:actor.id,updatedBy:actor.id,hitCount:0,...extra});
  const rows:KnowledgeEntry[]=[
  entry('note-entry',note.title,note.content,{sourceType:'学习笔记',sourceId:note.id,sourceVersion:note.updatedAt}),
- entry('artifact-entry','【演示】复习笔记快照',artifact.content,{sourceType:'学习产物',sourceId:artifact.id,sourceVersion:artifact.createdAt}),
+ entry('artifact-entry',artifact.title,artifact.content,{sourceType:'学习产物',sourceId:artifact.id,sourceVersion:artifact.createdAt}),
  entry('upload','【演示】提示词检查清单.txt','目标：说明任务。上下文：提供必要资料。输出：规定格式与验收要求。',{sourceType:'上传文件',fileType:'TXT',size:new TextEncoder().encode('目标：说明任务。上下文：提供必要资料。输出：规定格式与验收要求。').length}),
  entry('paused','【演示】旧版复习方法（已停用）','旧版复习方法演示：只背定义，不检查理解情况。',{enabled:false}),
  entry('concept','【演示】人工智能基础概念','人工智能系统可以感知、学习、推理与决策。'),
@@ -30,14 +30,14 @@ export function addDemoKnowledgeFixtures(s:Store,u:User):Store{
  const ppt='第二章 大语言模型.pptx',pdf='第一章 人工智能概述.pdf';
  const pptAsset=course?.materialAssets?.[ppt],pdfAsset=course?.materialAssets?.[pdf];
  if(course&&course.materials.includes(ppt)&&pptAsset?.demo&&pptAsset.id==='demo-ai-pptx'){
-  const sections=[{label:'第1页',text:'第二章 大语言模型（演示教材）'},{label:'第2页',text:'大语言模型能够理解与生成自然语言；其输出仍需核对来源。'},{label:'第3页',text:'提示词应明确任务、上下文和输出要求。'}];
+  const sections=[{label:'第 1 张幻灯片',text:'第二章 大语言模型（演示教材）'},{label:'第 2 张幻灯片',text:'大语言模型能够理解与生成自然语言；其输出仍需核对来源。'},{label:'第 3 张幻灯片',text:'提示词应明确任务、上下文和输出要求。'}];
   rows.unshift(entry('course',ppt,sections.map(x=>x.text).join('\n'),{sourceType:'课程资料',sourceId:pptAsset.id,courseId:course.id,courseName:course.name,sourceMaterials:[ppt],sourceVersions:{[ppt]:pptAsset.id},asset:pptAsset,fileType:'PPTX',sections}));
   rows.push(entry('expired','【演示】已失效的旧版课件快照','演示旧版本内容；仅用于验证授权失效后不可读取和检索。',{sourceType:'课程资料',courseId:course.id,courseName:course.name,sourceMaterials:[ppt],sourceVersions:{[ppt]:prefix+'superseded'},fileType:'PPTX'}));
   rows.push(entry('unverified','【演示】历史课件快照（版本待核实）','演示历史记录；缺少版本信息时不得检索。',{sourceType:'课程资料',courseId:course.id,courseName:course.name,sourceMaterials:[ppt],fileType:'PPTX'}));
  }
  if(course&&course.materials.includes(pdf)&&pdfAsset?.demo&&pdfAsset.id==='demo-ai-pdf'){
   const excerpt='Artificial intelligence studies systems that perform tasks involving perception, reasoning, learning and decision making.';
-  rows.push(entry('partial','【演示】人工智能概述（部分解析样本）',excerpt,{sourceType:'课程资料',sourceId:pdfAsset.id,courseId:course.id,courseName:course.name,sourceMaterials:[pdf],sourceVersions:{[pdf]:pdfAsset.id},asset:pdfAsset,fileType:'PDF',indexLimited:true,sections:[{label:'第1页 · 片段',text:excerpt}]}));
+  rows.push(entry('partial','【演示】人工智能概述（部分解析样本）',excerpt,{sourceType:'课程资料',sourceId:pdfAsset.id,courseId:course.id,courseName:course.name,sourceMaterials:[pdf],sourceVersions:{[pdf]:pdfAsset.id},asset:pdfAsset,fileType:'PDF',indexLimited:true,sections:[{label:'第 1 页 · 片段',text:excerpt}]}));
  }
  const mixed:PersonalKnowledge={id:prefix+'mixed',name:'【演示】人工智能学习资料库',intro:'综合验收：来源、启停、分页、检索与授权异常（演示数据）',entries:rows,createdAt:date,updatedAt:date};
  const spare:PersonalKnowledge={id:prefix+'spare',name:'【演示】个人复习资料库',intro:'未关联分身，可编辑、添加和删除。',entries:[entry('spare-one','【演示】复习目标','复习课程知识并记录疑问。'),entry('spare-two','【演示】练习计划','每天完成一组自测题。',{enabled:false})],createdAt:date,updatedAt:date};
