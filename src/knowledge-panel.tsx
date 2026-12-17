@@ -6,6 +6,7 @@ import type {KnowledgeSourceType,KnowledgeEntry} from './personal-knowledge';
 import {prepareCourseFile,loadCourseFile,discardCourseFile} from './course-files';
 import {CourseDocumentPreview} from './course-document-ui';
 import './knowledge-panel.css';
+import {addDemoKnowledgeFixtures} from './demo-knowledge-fixtures';
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onAvatars:()=>void};
 const types:KnowledgeSourceType[]=['上传文件','手工文本','课程资料','学习笔记','学习产物'];
 const date=(s?:string)=>s?new Date(s).toLocaleString('zh-CN'):'—';
@@ -21,6 +22,7 @@ export function KnowledgePanel({store,user,setStore,notify}:Props){
  const moreRef=useRef<HTMLDivElement>(null),submitting=useRef(false);
  useEffect(()=>{if(!more)return;const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!moreRef.current?.contains(e.target))setMore(false)};const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')setMore(false)};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)}},[more]);
  const commit=(next:Store,message='已保存',previous=store)=>{if(next===previous){notify('未保存：请检查权限、重复资料及必填内容');return false}try{localStorage.setItem(STORE_KEY,JSON.stringify(next))}catch{notify('当前浏览器存储空间不足，未保存本次修改');return false}latest.current=next;setStore(next);notify(message);return true};
+ useEffect(()=>{const current=latest.current,next=addDemoKnowledgeFixtures(current,user);if(next!==current)commit(next,'演示知识库资料已准备',current)},[store,user.id]);
  const attached=(id:string)=>knowledgeAvatarIds(store,user,id);
  const entryStatus=(e:KnowledgeEntry)=>knowledgeSourceIssue(store,user,e)||(e.indexLimited?'部分文本':'文本可检索');
  const needsAttention=(e:KnowledgeEntry)=>entryStatus(e)!=='文本可检索';
