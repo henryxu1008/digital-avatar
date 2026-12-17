@@ -229,6 +229,20 @@ try {
 
  await at('学生端','AI学习工作台');
  await visible(page.locator('.wb-studio .studio-task-row').filter({hasText:'记忆闪卡'}).getByText(/已完成/));
+ await page.locator('.wb-studio').getByRole('button',{name:/知识卡片与学习笔记/}).click();
+ await page.getByRole('dialog',{name:'生成学习资源'}).getByRole('button',{name:'生成',exact:true}).click();
+ const noteTask=page.locator('.wb-studio .studio-task-row').filter({hasText:'知识卡片与学习笔记'});
+ await visible(noteTask.getByText(/已完成/));
+ await noteTask.getByRole('button',{name:'查看',exact:true}).click();
+ const noteArtifact=page.getByRole('dialog',{name:'学习产物详情'});
+ await noteArtifact.getByRole('button',{name:'学习笔记',exact:true}).click();
+ await noteArtifact.getByRole('button',{name:'保存到学习笔记',exact:true}).click();
+ await visible(noteArtifact.getByText('已保存至学习笔记',{exact:true}));
+ assert.equal(await noteArtifact.getByRole('button',{name:'保存到学习笔记',exact:true}).count(),0);
+ await noteArtifact.getByRole('button',{name:'关闭产物',exact:true}).click();
+ await at('学生端','学习笔记');
+ await visible(page.locator('.note-card').filter({hasText:'人工智能导论 · 学习笔记'}));
+ await at('学生端','AI学习工作台');
 
  const sceneGuide=page.locator('.wb-scene-guide');
  const sceneSources=await page.locator('.wb-sources input:checked').count();
