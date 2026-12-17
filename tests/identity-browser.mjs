@@ -10,7 +10,7 @@ try {
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:900}});
- const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('dialog',d=>d.accept());
+ const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));let acceptDialog=true;page.on('dialog',d=>acceptDialog?d.accept():d.dismiss());
  const visible=async locator=>{await locator.waitFor({state:'visible',timeout:8000});assert.ok(await locator.isVisible())};
  const at=async(role,name)=>{await page.goto(route(role,name));await visible(page.getByRole('heading',{name,exact:true}).first())};
  const sso=async(role,id)=>{await page.getByRole('button',{name:role,exact:true}).click();await page.getByRole('button',{name:'校园账号',exact:true}).click();await page.getByLabel('校园账号',{exact:true}).fill(id);await page.getByPlaceholder('请输入密码').fill(id.startsWith('S')?'Student@2026':id.startsWith('T')?'Teacher@2026':'Admin@2026');await page.getByRole('button',{name:'登录',exact:true}).click();await visible(page.getByRole('button',{name:'退出登录',exact:true}))};
@@ -490,13 +490,25 @@ try {
  await page.getByRole('switch',{name:'开放服务咨询'}).check();
  assert.equal(await page.getByRole('switch',{name:'开放服务咨询'}).isChecked(),true);
  await page.getByRole('link',{name:'查看主页',exact:true}).click();
- await visible(page.getByRole('button',{name:'服务咨询',exact:true}));await page.goBack();
+ await visible(page.getByRole('button',{name:'服务咨询',exact:true}));await page.getByRole('link',{name:'返回我的分身',exact:true}).click();
  await visible(avatarCard);await avatarCard.getByRole('button',{name:'配置',exact:true}).click();await page.getByRole('button',{name:'主页与分享',exact:true}).click();
  await page.getByRole('switch',{name:'开放服务咨询'}).uncheck();
  await page.getByRole('link',{name:'查看主页',exact:true}).click();
- await visible(page.getByRole('heading',{name:'分身浏览器验收',exact:true}));assert.equal(await page.getByRole('button',{name:'服务咨询',exact:true}).count(),0);await page.goBack();
+ await visible(page.getByRole('heading',{name:'分身浏览器验收',exact:true}));assert.equal(await page.getByRole('button',{name:'服务咨询',exact:true}).count(),0);await page.getByRole('link',{name:'返回我的分身',exact:true}).click();
  await visible(avatarCard);await avatarCard.getByRole('button',{name:'配置',exact:true}).click();
+ // Isolated browser test fixture: enough owned resources to exercise two pages.
+ await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key)),p=s.personal.S002,now=new Date().toISOString();p.knowledgeBases=[...p.knowledgeBases,...Array.from({length:11},(_,i)=>({id:'picker-fixture-'+i,name:'批量验收知识库 '+String(i+1).padStart(2,'0')+' 长名称用于摘要溢出检查',intro:'',entries:[],createdAt:now,updatedAt:now}))];localStorage.setItem(key,JSON.stringify(s))});
+ await page.reload();await visible(avatarCard);await avatarCard.getByRole('button',{name:'配置',exact:true}).click();
  await page.getByRole('button',{name:'能力配置',exact:true}).click();
+ await page.getByRole('button',{name:'选择知识库',exact:true}).click();
+ const bulkPicker=page.getByRole('dialog',{name:'选择知识库',exact:true});await bulkPicker.getByLabel('搜索资源').fill('批量验收知识库');
+ assert.equal(await bulkPicker.locator('input[type=checkbox]').count(),8);
+ for(const n of ['01','02','03','04'])await bulkPicker.getByLabel(new RegExp('批量验收知识库 '+n)).check();
+ await bulkPicker.getByRole('button',{name:'下一页',exact:true}).click();
+ assert.equal(await bulkPicker.locator('input[type=checkbox]').count(),3);await bulkPicker.getByLabel(/批量验收知识库 11/).check();
+ await visible(bulkPicker.getByRole('heading',{name:'已选资源（5）',exact:true}));await bulkPicker.getByRole('button',{name:/移除 批量验收知识库 11/}).click();
+ await bulkPicker.getByRole('button',{name:'确认选择',exact:true}).click();await visible(page.getByText('另有 2 个',{exact:true}));
+ await page.getByRole('button',{name:'取消修改',exact:true}).click();
  await page.getByRole('button',{name:'选择知识库',exact:true}).click();
  const kbPicker=page.getByRole('dialog',{name:'选择知识库',exact:true});await kbPicker.getByLabel('搜索资源').fill('知识库验收');await kbPicker.getByLabel(/知识库验收/).check();await kbPicker.getByRole('button',{name:'确认选择',exact:true}).click();
  await page.getByRole('button',{name:'保存配置',exact:true}).click();
@@ -506,7 +518,8 @@ try {
  const priorStyle=await style.inputValue();await style.fill('');await page.getByRole('button',{name:'保存配置',exact:true}).click();
  await visible(page.getByRole('alert').getByText('请填写沟通风格',{exact:true}));
  await page.getByRole('button',{name:'取消修改',exact:true}).click();assert.equal(await style.inputValue(),priorStyle);
- await style.fill('临时修改');await page.getByRole('button',{name:'基本信息',exact:true}).click();await page.getByRole('button',{name:'人格工程',exact:true}).click();assert.equal(await style.inputValue(),priorStyle);
+ await style.fill('临时修改');acceptDialog=false;await page.getByRole('button',{name:'基本信息',exact:true}).click();assert.equal(await style.inputValue(),'临时修改');
+ acceptDialog=true;await page.getByRole('button',{name:'基本信息',exact:true}).click();await page.getByRole('button',{name:'人格工程',exact:true}).click();assert.equal(await style.inputValue(),priorStyle);
  await style.fill('简洁而准确');await page.getByRole('button',{name:'保存配置',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'对话测试',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'测试对话',exact:true}).count(),0);
