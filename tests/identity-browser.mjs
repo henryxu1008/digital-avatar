@@ -192,6 +192,9 @@ try {
  assert.equal(await page.locator('.wb-studio .studio').count(),7);
  const dims=await page.locator('.workbench').evaluate(el=>[...el.querySelectorAll(':scope > section')].map(s=>s.getBoundingClientRect().height));
  assert.ok(dims.every(h=>Math.abs(h-dims[0])<2),'three workbench panes have equal height');
+ await page.getByLabel('学习问题',{exact:true}).fill('学习产物来源验收问题');
+ await page.locator('.wb-composer').getByRole('button',{name:'发送',exact:true}).click();
+ await visible(page.locator('.messages .question').getByText('学习产物来源验收问题',{exact:true}));
  await page.locator('.wb-studio').getByRole('button',{name:/记忆闪卡/}).click();
  const generate=page.getByRole('dialog',{name:'生成学习资源'});
  await generate.getByRole('button',{name:'生成',exact:true}).click();
@@ -223,7 +226,16 @@ try {
  await visible(savedArtifact.getByRole('button',{name:'取消掌握',exact:true}));
  assert.equal(await savedArtifact.getByRole('button',{name:'查看生成任务',exact:true}).count(),0);
  await savedArtifact.getByRole('button',{name:'返回任务详情',exact:true}).click();
- await generationDetail.getByRole('button',{name:'关闭任务详情',exact:true}).click();
+ await generationDetail.locator('summary').filter({hasText:'生成时的关联对话'}).click();
+ await generationDetail.locator('.studio-task-row').filter({hasText:'学习产物来源验收问题'}).getByRole('button',{name:'查看对话',exact:true}).click();
+ await visible(page.locator('.wb-target-turn').getByText('学习产物来源验收问题',{exact:true}));
+ await at('学生端','学习产物');
+ await page.getByRole('button',{name:/生成任务/}).click();
+ await page.getByRole('textbox',{name:'搜索生成任务'}).fill('会话摘要');
+ await page.locator('.artifact-workspace tbody tr').filter({hasText:'会话摘要'}).first().getByRole('button',{name:'详情',exact:true}).click();
+ const summaryDialog=page.getByRole('dialog',{name:'会话摘要详情'});
+ await visible(summaryDialog.getByText(/学习产物来源验收问题/).first());
+ await summaryDialog.getByRole('button',{name:'关闭摘要',exact:true}).click();
  await page.getByRole('button',{name:/我的成果/}).click();
  await page.getByRole('textbox',{name:'搜索学习产物'}).fill('不存在的成果123');
  await visible(page.getByText('暂无匹配成果，请调整筛选条件。'));
