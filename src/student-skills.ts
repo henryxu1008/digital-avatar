@@ -19,6 +19,7 @@ export function hasAvatarCallCycle(p:Personal):boolean{
 export function skillConfigError(s:Store,u:User,d:SkillInput):string{
  const p=own(s,u),all=p?.skills||[],old=all.find(k=>k.id===d.id),name=d.name.trim(),config=d.config.trim();
  if(!p||d.id&&!old||!['HTTPAPI','script','agent'].includes(d.kind))return '无权创建或修改此技能';
+ if(old&&old.kind!==d.kind&&(old.avatarIds.some(id=>p.avatars.some(a=>a.id===id))||p.trainingProducts?.some(x=>x.skillId===old.id)))return '该技能已被分身或技能商品引用，请先解除关联，再修改技能类型';
  if(!name||name.length>80)return '请输入1至80字的技能名称';
  if(d.description.trim().length>500)return '技能用途不能超过500字';
  if(all.some(k=>k.id!==d.id&&k.name===name)||builtins.some(k=>k.name===name))return '技能名称已存在，请更换名称';
@@ -46,8 +47,12 @@ export function bindSkill(s:Store,u:User,id:string,avatarId:number,attach:boolea
 }
 export function skillDeletionBlock(s:Store,u:User,id:string):string{const p=own(s,u),k=p?.skills?.find(x=>x.id===id);if(!p||!k)return '仅可删除本人创建的技能';if(p.trainingProducts?.some(x=>x.skillId===id))return '技能已被技能商品引用，请先处理商品关联';if(k.avatarIds.some(x=>p.avatars.some(a=>a.id===x)))return '技能仍被分身使用，请先在分身能力配置中解除关联';return ''}
 export function removeSkill(s:Store,u:User,id:string):Store{const p=own(s,u);if(!p||skillDeletionBlock(s,u,id))return s;return {...s,personal:{...s.personal,[u.id]:{...p,skills:(p.skills||[]).filter(x=>x.id!==id)}}}}
+export function skillAvailability(s:Store,u:User,k:StudentSkill):'已启用'|'已停用'|'目标失效'{
+ if(k.kind==='agent'&&!own(s,u)?.avatars.some(a=>String(a.id)===k.config))return '目标失效';
+ return k.enabled?'已启用':'已停用';
+}
 export function testSkillInput(s:Store,u:User,id:string,raw:string):{ok:boolean;message:string;result?:object}{
- const k=skillsFor(s,u).find(x=>x.id===id);if(!k||!k.enabled)return {ok:false,message:'技能不存在、未授权或已停用'};
+ const k=skillsFor(s,u).find(x=>x.id===id);if(!k)return {ok:false,message:'技能不存在或未授权'};if(skillAvailability(s,u,k)==='目标失效')return {ok:false,message:'目标分身已失效，请重新配置'};if(!k.enabled)return {ok:false,message:'技能已停用'};
  if(raw.length>20000)return {ok:false,message:'测试输入不能超过20000字符'};
  let data:Record<string,unknown>;try{data=JSON.parse(raw);if(!data||typeof data!=='object'||Array.isArray(data))throw Error()}catch{return {ok:false,message:'请输入有效的 JSON 对象'}}
  if(Object.keys(data).some(key=>!k.fields.some(f=>f.name===key)))return {ok:false,message:'存在未定义的输入参数，请按输入要求填写'};

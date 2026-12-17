@@ -84,7 +84,7 @@ test('S-25 memory scope, settings, edit/delete and ownership isolation',()=>{
  assert.equal(memoriesFor(s,a).length,2);
 });
 
-import {skillsFor,saveSkill,bindSkill,removeSkill,testSkillInput,migrateDemoSkills,skillConfigError} from '../src/student-skills.ts';
+import {skillsFor,saveSkill,bindSkill,removeSkill,testSkillInput,migrateDemoSkills,skillConfigError,skillAvailability} from '../src/student-skills.ts';
 test('S-26 student skill configuration is owner scoped, builtins read only, input validation never executes',()=>{
  let {s,a,b,t1,admin}=setup();const avatar=s.personal[a.id].avatars[0].id,other=s.personal[b.id].avatars[0].id;
  const input={name:'接口结构实验',description:'样例',kind:'HTTPAPI',fields:[{name:'count',type:'number',required:true}],outputSchema:'{"type":"object"}',config:'POST /demo',avatarIds:[],enabled:true};
@@ -881,10 +881,21 @@ test('S-26/S-31 skill product references survive disable, restore and require re
  const config={name:'商品关联专项',description:'仅用于验收',kind:'HTTPAPI',config:'GET /demo',fields:[],outputSchema:'{"type":"object"}',avatarIds:[],enabled:true};
  s=saveSkill(s,a,config);const k=skillsFor(s,a).find(x=>x.name===config.name);assert.ok(k);
  s=bindSkill(s,a,k.id,avatar,true);
+ assert.match(skillConfigError(s,a,{...config,id:k.id,kind:'script',config:'print(1)',backend:'Python'}),/请先解除关联/);
  s=saveTrainingProduct(s,a,{name:'关联测试商品',description:'验收用',avatarId:avatar,skillId:k.id,price:'1'});
  const p=productsFor(s,a).find(x=>x.skillId===k.id);assert.ok(p);
+ assert.match(skillConfigError(s,a,{...config,id:k.id,kind:'script',config:'print(1)',backend:'Python'}),/请先解除关联/);
  s=saveSkill(s,a,{...config,id:k.id,enabled:false});assert.equal(validCapability(s,a,p),false);assert.equal(changeTrainingProduct(s,a,p.id,'submit'),s);assert.equal(productsFor(s,b).length,0);
  s=saveSkill(s,a,{...config,id:k.id,enabled:true});assert.equal(validCapability(s,a,p),true);
  s=bindSkill(s,a,k.id,avatar,false);assert.equal(removeSkill(s,a,k.id),s);
+ assert.match(skillConfigError(s,a,{...config,id:k.id,kind:'script',config:'print(1)',backend:'Python'}),/请先解除关联/);
  s=changeTrainingProduct(s,a,p.id,'remove');s=removeSkill(s,a,k.id);assert.ok(!skillsFor(s,a).some(x=>x.id===k.id));
+});
+
+test('S-26 invalid agent target is distinct from a disabled valid skill and cannot be mounted or tested',()=>{
+ let {s,a}=setup();const config={name:'目标分身检查',description:'验收',kind:'agent',config:'101',fields:[],outputSchema:'{"type":"object"}',avatarIds:[],enabled:true};
+ s=saveSkill(s,a,config);const k=skillsFor(s,a).find(x=>x.name===config.name);assert.ok(k);assert.equal(skillAvailability(s,a,k),'已启用');assert.equal(bindSkill(s,a,k.id,101,true),s);
+ const p=s.personal[a.id];const stale={...s,personal:{...s.personal,[a.id]:{...p,avatars:[],skills:p.skills.map(x=>({...x,enabled:false}))}}};
+ const invalid=skillsFor(stale,a).find(x=>x.id===k.id);assert.equal(skillAvailability(stale,a,invalid),'目标失效');assert.match(testSkillInput(stale,a,k.id,'{}').message,/目标分身已失效/);
+ const stopped=saveSkill(s,a,{...config,id:k.id,enabled:false});assert.equal(skillAvailability(stopped,a,skillsFor(stopped,a).find(x=>x.id===k.id)),'已停用');
 });
