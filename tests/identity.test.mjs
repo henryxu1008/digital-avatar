@@ -888,3 +888,23 @@ test('S-26/S-31 skill product references survive disable, restore and require re
  s=bindSkill(s,a,k.id,avatar,false);assert.equal(removeSkill(s,a,k.id),s);
  s=changeTrainingProduct(s,a,p.id,'remove');s=removeSkill(s,a,k.id);assert.ok(!skillsFor(s,a).some(x=>x.id===k.id));
 });
+
+import {migrateDemoExperiments} from '../src/experiments.ts';
+test('student demo experiments show five scoped states, preserve existing records and official templates',()=>{
+ const {s,a,b,t1,t2,admin}=setup();
+ const demo=migrateDemoExperiments(s);
+ assert.equal(experimentRunsFor(demo,a).length,5);
+ assert.deepEqual(new Set(experimentRunsFor(demo,a).map(r=>r.status)),new Set(['待开始','进行中','待验收','需补充','已验收']));
+ assert.equal(experimentRunsFor(demo,b).length,0);
+ assert.equal(experimentRunsFor(demo,t1).length,5);
+ assert.equal(experimentRunsFor(demo,t2).length,0);
+ assert.ok(experimentAssignmentsFor(demo,a).every(x=>x.demo));
+ assert.equal(templatesFor(demo,admin).length,20);
+ assert.equal(migrateDemoExperiments(demo),demo);
+ const real=assignExperiment(s,t1,1,'E06','2027-01-15');
+ assert.equal(migrateDemoExperiments(real),real);
+ const other={...s,users:s.users.map(u=>u.id==='S001'?{...u,phone:'19900009999'}:u)};
+ assert.equal(migrateDemoExperiments(other),other);
+ const more=assignExperiment(demo,t1,1,'E15','2027-01-15');
+ assert.equal(experimentRunsFor(more,a).length,6);
+});
