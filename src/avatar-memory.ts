@@ -39,7 +39,7 @@ export function endMemorySession(s:Store,u:User,avatarId:number):Store{
  const turns=p.agentChats?.['personal-'+avatarId]||[],start=p.memorySessionCursors?.[avatarId]||0,end=turns.length,id='distill-'+avatarId+'-'+start+'-'+end;
  const settings=memorySettings(s,u),enabled=settings.enabled&&!settings.disabledAvatarIds.includes(avatarId);
  let next=s;const memoryIds:string[]=[];
- if(enabled){for(const turn of turns.slice(start,end)){const content=turn.q.match(/^(?:请记住|记住)[：:]\s*(.+)$/s)?.[1]?.trim();if(!content||content.length>2000)continue;const before=memoriesFor(next,u);next=saveMemory(next,u,{scope:'分身级',avatarId,title:content.slice(0,120),content,enabled:true,origin:'会话摘录',sourceTaskId:id});const added=memoriesFor(next,u).find(m=>!before.some(b=>b.id===m.id));if(added)memoryIds.push(added.id)}}
+ if(enabled){for(const turn of turns.slice(start,end)){if(!turn.memoryEligible)continue;const content=turn.q.match(/^(?:请记住|记住)[：:]\s*(.+)$/s)?.[1]?.trim();if(!content||content.length>2000)continue;const before=memoriesFor(next,u);next=saveMemory(next,u,{scope:'分身级',avatarId,title:content.slice(0,120),content,enabled:true,origin:'会话摘录',sourceTaskId:id});const added=memoriesFor(next,u).find(m=>!before.some(b=>b.id===m.id));if(added)memoryIds.push(added.id)}}
  const latest=personal(next,u)!;const task:MemoryDistillTask={id,avatarId,avatarName:avatar.name,start,end,createdAt:new Date().toISOString(),status:memoryIds.length?'已完成':'已跳过',memoryIds,reason:!enabled?'记忆已关闭，未保存任何新记忆':memoryIds.length?'仅摘录本人明确要求记住的内容':'没有新的明确记忆指令，或内容已经存在'};
  return {...next,personal:{...next.personal,[u.id]:{...latest,memorySessionCursors:{...latest.memorySessionCursors,[avatarId]:end},memoryDistillTasks:[task,...(latest.memoryDistillTasks||[])]}}};
 }
