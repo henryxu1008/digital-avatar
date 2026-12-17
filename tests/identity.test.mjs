@@ -51,7 +51,7 @@ test('course-tagged teaching points validate scope and idempotent batch',()=>{le
 import {knowledgeFor,saveKnowledge,removeKnowledge,addKnowledgeEntry,setKnowledgeEntryEnabled,removeKnowledgeEntry,searchKnowledge} from '../src/personal-knowledge.ts';
 test('personal avatar knowledge requires explicit snapshot selection and respects enabled state',()=>{let {s,a,b,t1}=setup();assert.equal(knowledgeFor(s,a).length,0);assert.equal(saveKnowledge(s,t1,{name:'教师越权',intro:''}),s);s=saveKnowledge(s,a,{name:'学习资料库',intro:''});const k=knowledgeFor(s,a)[0];assert.equal(knowledgeFor(s,b).length,0);assert.equal(knowledgeFor(s,t1).length,0);s=migrateLegacyNotes(s,a);const n=notesFor(s,a)[0];assert.equal(knowledgeFor(s,a)[0].entries.length,0);assert.equal(addKnowledgeEntry(s,b,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);s=addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id});const e=knowledgeFor(s,a)[0].entries[0];assert.equal(e.content,n.content);assert.equal(addKnowledgeEntry(s,a,k.id,{sourceType:'学习笔记',sourceId:n.id}),s);assert.equal(searchKnowledge(s,a,k.id,n.title).length,1);s=setKnowledgeEntryEnabled(s,a,k.id,e.id,false);assert.equal(searchKnowledge(s,a,k.id,n.title).length,0);s=removeKnowledgeEntry(s,a,k.id,e.id);assert.equal(notesFor(s,a)[0].content,n.content);s=removeKnowledge(s,a,k.id);assert.equal(knowledgeFor(s,a).length,0);assert.equal(notesFor(s,a)[0].content,n.content)});
 
-import {memoriesFor,memorySettings,setMemorySettings,saveMemory,removeMemory,recallMemory} from '../src/avatar-memory.ts';
+import {memoriesFor,memorySettings,setMemorySettings,saveMemory,removeMemory,recallMemory,endMemorySession,memoryDistillTasksFor,canEndMemorySession} from '../src/avatar-memory.ts';
 test('S-25 memory scope, settings, edit/delete and ownership isolation',()=>{
  let {s,a,b,c,t1,admin}=setup();const avatar=s.personal[a.id].avatars[0].id,other=s.personal[b.id].avatars[0].id;
  const input={scope:'用户级',title:'学习偏好',content:'实验关键词',enabled:true};
@@ -673,4 +673,39 @@ test('course summary and Studio task context only use actual authorized prior co
  s=createStudioTasks(s,a,{courseId:1,kinds:['记忆闪卡'],materials:[first],mode:'课前预习',goal:'',difficulty:'基础',batchId:'context-test'});const task=studioTasksFor(s,a).find(t=>t.batchId==='context-test');assert.ok(task);assert.equal(studioTaskChats(s,a,task.id).length,1);assert.equal(studioTaskChats(s,a,task.id)[0].q,'第一章的学习问题');assert.deepEqual(studioTaskChats(s,b,task.id),[]);
  s=recordCourseChat(s,a,{courseId:1,q:'生成之后的问题',mode:'课前预习',sources:[first]});assert.equal(studioTaskChats(s,a,task.id).length,1);
  const revoked=saveClass(s,admin,{...s.classes.find(c=>c.id==='C01'),studentIds:['S003']});assert.deepEqual(visibleCourseSummaryTasks(revoked,a),[]);assert.deepEqual(studioTaskChats(revoked,a,task.id),[]);
+});
+
+
+test('memory distillation consumes only consented explicit messages once and honors deletion and scope',()=>{
+ let {s,a,b}=setup();const id=s.personal[a.id].avatars[0].id,key='personal-'+id;
+ const append=(state,q,memoryEligible)=>({...state,personal:{...state.personal,[a.id]:{...state.personal[a.id],agentChats:{...state.personal[a.id].agentChats,[key]:[...(state.personal[a.id].agentChats?.[key]||[]),{q,a:'助手内容不作为记忆',memoryEligible}]}}}});
+ s=append(s,'请记住：未授权的事实',false);s=setMemorySettings(s,a,true);
+ s=append(s,'请记住：我喜欢用图表复习',true);s=append(s,'普通学习问题',true);
+ assert.equal(canEndMemorySession(s,a,id),true);s=endMemorySession(s,a,id);
+ const task=memoryDistillTasksFor(s,a)[0];assert.equal(task.status,'已完成');assert.equal(task.memoryIds.length,1);
+ assert.equal(endMemorySession(s,a,id),s);assert.equal(memoryDistillTasksFor(s,b).length,0);
+ assert.equal(recallMemory(s,a,id,'图表').length,1);assert.equal(recallMemory(s,a,id,'未授权').length,0);
+ s=removeMemory(s,a,task.memoryIds[0]);assert.equal(recallMemory(s,a,id,'图表').length,0);
+ s=append(s,'请记住：关闭前待处理内容',true);s=setMemorySettings(s,a,false);s=endMemorySession(s,a,id);
+ assert.equal(memoryDistillTasksFor(s,a)[0].status,'已跳过');assert.equal(memoriesFor(s,a).length,0);
+});
+
+import {parseExecutionSnapshot,loadVerifiedExecutionFile,submitExecution} from '../src/execution-service.ts';
+test('execution service contract rejects cross-account, duplicate or unverified artifacts',async()=>{
+ const bytes=new TextEncoder().encode('实际文件'),sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(b=>b.toString(16).padStart(2,'0')).join('');
+ const file={id:'F1',taskId:'T1',name:'result.txt',mime:'text/plain',size:bytes.length,sha256};
+ const receipt={id:'T1',backend:'Python',workspace:'临时实例',status:'已完成',createdAt:'2026-12-17T00:00:00Z',logs:['done'],files:[file]};
+ const snapshot={principalId:'S001',backends:['Python'],receipts:[receipt]};
+ assert.equal(parseExecutionSnapshot(snapshot,'S001').receipts[0].files[0].id,'F1');
+ assert.throws(()=>parseExecutionSnapshot(snapshot,'S002'),/身份不一致/);
+ assert.throws(()=>parseExecutionSnapshot({...snapshot,receipts:[receipt,receipt]},'S001'),/重复/);
+ assert.throws(()=>parseExecutionSnapshot({...snapshot,receipts:[{...receipt,status:'失败'}]},'S001'));
+ const transport=async(url,init)=>{assert.equal(init.credentials,'same-origin');return url.endsWith('/snapshot')?Response.json(snapshot):new Response(bytes,{headers:{'Content-Length':String(bytes.length)}})};
+ assert.deepEqual((await loadVerifiedExecutionFile('S001','F1',transport)).bytes,bytes);
+ await assert.rejects(loadVerifiedExecutionFile('S002','F1',transport),/身份不一致/);
+ await assert.rejects(loadVerifiedExecutionFile('S001','missing',transport),/失去授权/);
+ const corrupt=async(url)=>url.endsWith('/snapshot')?Response.json(snapshot):new Response(new Uint8Array(bytes.length),{headers:{'Content-Length':String(bytes.length)}});
+ await assert.rejects(loadVerifiedExecutionFile('S001','F1',corrupt),/校验失败/);
+ const submitted=await submitExecution('S001',{idempotencyKey:'test-key',backend:'Python',workspace:'临时实例',script:'print(1)'},async(url,init)=>{assert.equal(init.headers['Idempotency-Key'],'test-key');assert.equal(JSON.parse(init.body).principalId,undefined);return Response.json(snapshot)});
+ assert.equal(submitted.receipts[0].id,'T1');
 });
