@@ -43,7 +43,7 @@ test('experiment starts, submits, returns for revision and completes with isolat
 import {classGroupsFor,saveStudentGroup,removeStudentGroup} from '../src/class-groups.ts';
 test('class group scope, unique membership and non-destructive deletion',()=>{let {s,t1,t2,a}=setup();const input={classId:'C01',name:'第一组',studentIds:['S001']};assert.equal(saveStudentGroup(s,t2,input),s);assert.equal(saveStudentGroup(s,a,input),s);assert.equal(saveStudentGroup(s,t1,{...input,studentIds:['S002']}),s);s=saveStudentGroup(s,t1,input);const g=classGroupsFor(s,t1,'C01')[0];assert.ok(g);assert.equal(classGroupsFor(s,t2,'C01').length,0);assert.equal(saveStudentGroup(s,t1,{...input,name:'第二组'}),s);assert.equal(saveStudentGroup(s,t1,{...input,name:'第一组',studentIds:['S003']}),s);s=saveStudentGroup(s,t1,{...input,id:g.id,studentIds:['S001','S003']});assert.equal(classGroupsFor(s,t1,'C01')[0].studentIds.length,2);assert.equal(removeStudentGroup(s,t2,'C01',g.id),s);const users=s.users,works=s.works;s=removeStudentGroup(s,t1,'C01',g.id);assert.equal(classGroupsFor(s,t1,'C01').length,0);assert.equal(s.users,users);assert.equal(s.works,works)});
 
-import {notesFor,saveLearningNote,migrateLegacyNotes,removeLearningNote,saveCourseChatNote,noteSourceAllowed,saveAgentChatNote,noteAgentOriginalAllowed,noteSections} from '../src/learning-notes.ts';
+import {notesFor,saveLearningNote,migrateLegacyNotes,removeLearningNote,saveCourseChatNote,noteSourceAllowed,saveAgentChatNote,noteAgentOriginalAllowed,noteSections,migrateDemoLearningNotes} from '../src/learning-notes.ts';
 test('learning notes preserve course chapter snapshots, private ownership and old content',()=>{let {s,a,b,t1,admin}=setup();const original=[...s.personal[a.id].notes],other=s.personal[b.id];s=migrateLegacyNotes(s,a);assert.deepEqual(notesFor(s,a).map(n=>n.content),original);assert.equal(migrateLegacyNotes(s,a),s);assert.equal(s.personal[b.id],other);assert.equal(notesFor(s,t1).length,0);assert.equal(notesFor(s,admin).length,0);const material=s.courses.find(c=>c.id===1).materials[0];const input={title:'课堂学习',content:'课堂知识要点',courseId:1,material};assert.equal(saveLearningNote(s,b,input),s);assert.equal(saveLearningNote(s,t1,input),s);s=saveLearningNote(s,a,input);const n=notesFor(s,a)[0];assert.equal(n.courseId,1);assert.equal(n.material,material);assert.ok(n.chapter);assert.equal(notesFor(s,b).some(x=>x.id===n.id),false);assert.equal(removeLearningNote(s,b,n.id),s);s=saveLearningNote(s,a,{...input,id:n.id,title:'修改标题'});assert.equal(notesFor(s,a)[0].title,'修改标题');assert.equal(notesFor(s,a)[0].chapter,n.chapter);assert.equal(saveLearningNote(s,a,{...input,id:n.id,material:'其他未授权资料'}),s);s=removeLearningNote(s,a,n.id);assert.equal(notesFor(s,a).length,original.length)});
 
 test('course-tagged teaching points validate scope and idempotent batch',()=>{let {s,a,b,c,t1,t2}=setup();assert.equal(grantPoints(s,t1,'C01',10,2,'test-course-batch'),s);assert.equal(grantPoints(s,t2,'C01',10,1,'test-course-batch'),s);s=grantPoints(s,t1,'C01',10.1256,1,'test-course-batch');assert.equal(scopedState(s,a).points,110.1256);assert.equal(scopedState(s,c).points,110.1256);assert.equal(scopedState(s,b).points,100);assert.ok(scopedState(s,a).ledger.some(l=>l.courseId===1&&l.classId==='C01'&&l.grantId==='test-course-batch'));assert.equal(grantPoints(s,t1,'C01',10.1256,1,'test-course-batch'),s);assert.ok(!scopedState(s,t2).ledger.some(l=>l.grantId==='test-course-batch'))});
@@ -756,3 +756,18 @@ test('explicit memory instructions accept common punctuation and preserve scope 
  assert.equal(parseMemoryRequest('请记住：'+'长'.repeat(401)),undefined);
 });
 
+
+test('demo learning-note fixtures are one-time, scoped, non-destructive and free',()=>{
+ let {s,a,b,c}=setup();const originalPoints=s.personal[a.id].points,originalLedger=s.personal[a.id].ledger;
+ s=migrateDemoLearningNotes(s);const notes=notesFor(s,a);
+ assert.equal(notes.length,6);assert.equal(notesFor(s,b).length,4);assert.equal(notesFor(s,c).length,0);
+ assert.ok(notes.every(n=>n.title.startsWith('【演示】')));
+ assert.ok(notes.some(n=>n.courseId===undefined));assert.ok(notes.some(n=>noteSections(n).length===2));
+ const linked=notes.find(n=>n.chatSnapshot);assert.ok(linked);assert.equal(noteSourceAllowed(s,a,linked),true);
+ assert.equal(s.personal[a.id].points,originalPoints);assert.deepEqual(s.personal[a.id].ledger,originalLedger);
+ assert.equal(migrateDemoLearningNotes(s),s);
+ s=removeLearningNote(s,a,linked.id);assert.equal(migrateDemoLearningNotes(s),s);
+ let own=setup();own.s=saveLearningNote(own.s,own.a,{title:'我的已有笔记',content:'保留原内容'});
+ own.s=migrateDemoLearningNotes(own.s);assert.equal(notesFor(own.s,own.a).length,1);
+ assert.equal(notesFor(own.s,own.a)[0].title,'我的已有笔记');
+});
