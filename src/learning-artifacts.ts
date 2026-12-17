@@ -1,12 +1,14 @@
+import type {StudioKind,StudioOutput} from './studio-tasks.ts';
+import {studioArtifactAuthorized} from './studio-tasks.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
 import {notesFor} from './learning-notes.ts';
 import {visibleQuizAttempts,quizSummary} from './course-quiz.ts';
 import {experimentRunsFor,experimentAssignmentsFor} from './experiments.ts';
-export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果';sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string};
+export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|StudioKind;sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string};
 export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
 export function artifactsFor(s:Store,u:User):LearningArtifact[]{
- const actor=activeUser(s,u.id);return actor?.role==='学生端'?s.personal[actor.id]?.learningArtifacts||[]:[];
+ const actor=activeUser(s,u.id);return actor?.role==='学生端'?(s.personal[actor.id]?.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)):[];
 }
 export function artifactSources(s:Store,u:User):ArtifactSource[]{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
@@ -24,9 +26,9 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
  const all=artifactsFor(s,actor);
  if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)))return s;
  const item:LearningArtifact={...source,id:crypto.randomUUID(),createdAt:new Date().toISOString()};
- return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:[item,...all]}}};
+ return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])]}}};
 }
 export function removeArtifact(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端'||!artifactsFor(s,actor).some(a=>a.id===id))return s;
- const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:artifactsFor(s,actor).filter(a=>a.id!==id)}}};
+ const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).filter(a=>a.id!==id),studioTasks:p.studioTasks?.filter(t=>t.artifactId!==id)}}};
 }
