@@ -1,0 +1,50 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+const origin='http://127.0.0.1:4206';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4206','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ const btn=(name)=>p.getByRole('button',{name,exact:true});
+ await p.goto(origin);await btn('教师端').click();await btn('校园账号').click();
+ await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await btn('登录').click();
+ await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程管理'));
+ await btn('课程详情').first().click();await p.getByRole('heading',{name:'课程教学资源'}).waitFor();if(process.env.COURSE_SCREENSHOT)await p.screenshot({path:process.env.COURSE_SCREENSHOT,fullPage:true});
+ for(const [label,heading] of [['教材与资料','教材与资料'],['问答库','问答库'],['AI助教管理','AI助教管理'],['作业与测验','作业与测验'],['实验安排','实验安排'],['学情分析','学情分析'],['班级与学生','班级与学生']]){
+  await p.locator('.teacher-course-links button').filter({hasText:label}).click();
+  await p.getByRole('heading',{name:heading,exact:true}).first().waitFor();
+  if(label==='班级与学生'){const dialog=p.getByRole('dialog',{name:'班级详情'});await dialog.waitFor();await dialog.getByRole('button',{name:'×'}).click()}
+  await btn('← 返回课程详情').click();await p.getByRole('heading',{name:'课程教学资源'}).waitFor();
+ }
+ await btn('← 返回课程列表').click();
+ await p.getByRole('textbox',{name:'搜索管理课程'}).fill('不存在的课程');
+ await p.getByText('没有匹配的课程。').waitFor();await btn('清除筛选').click();
+ await p.getByLabel('教学状态',{exact:true}).selectOption('进行中');
+ const editedName=await p.locator('.teacher-course-table tbody tr').first().locator('b').innerText();
+ await btn('编辑信息').first().click();const edit=p.getByRole('dialog',{name:'编辑课程信息'});
+ await edit.getByLabel(/课程简介/).fill('尚未保存的简介');
+ p.once('dialog',d=>d.dismiss());await edit.getByRole('button',{name:'取消'}).click();await edit.waitFor();
+ const cover={name:'cover.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=','base64')};
+ await edit.getByLabel(/课程封面/).setInputFiles(cover);await edit.getByRole('img',{name:'课程封面预览'}).waitFor();
+ await edit.getByRole('button',{name:'移除封面'}).click();assert.equal(await edit.getByRole('img',{name:'课程封面预览'}).count(),0);
+ await edit.getByLabel(/课程封面/).setInputFiles(cover);await edit.getByRole('img',{name:'课程封面预览'}).waitFor();
+ await edit.getByLabel('课程名称',{exact:true}).fill('课程改名浏览器测试');
+ await edit.getByLabel('教学状态').selectOption('已结束');await edit.getByRole('button',{name:'保存课程信息'}).click();
+ await edit.waitFor({state:'hidden'});await p.locator('.teacher-course-table tbody tr').filter({hasText:editedName}).waitFor({state:'hidden'});
+ await p.getByLabel('教学状态',{exact:true}).selectOption('全部');
+ await p.locator('.teacher-course-table tbody tr').filter({hasText:'课程改名浏览器测试'}).getByRole('button',{name:'课程详情'}).click();
+ await p.getByRole('img',{name:'课程封面'}).waitFor();await btn('← 返回课程列表').click();
+ await btn('＋ 新增课程').click();const create=p.getByRole('dialog',{name:'新增课程'});
+ await create.getByLabel('课程名称').fill('课程整改测试');await create.getByLabel(/学年/).fill('2026–2027');
+ await create.getByLabel('学期',{exact:true}).selectOption('第一学期');await create.getByRole('button',{name:'创建课程'}).click();
+ await create.waitFor({state:'hidden'});await p.getByText('课程整改测试',{exact:true}).waitFor();
+ await btn('＋ 新增课程').click();await create.getByLabel('课程名称').fill('课程整改测试');
+ await create.getByLabel(/学年/).fill('2026–2027');await create.getByLabel('学期',{exact:true}).selectOption('第一学期');
+ await create.getByRole('button',{name:'创建课程'}).click();await create.getByRole('alert').getByText(/同名课程/).waitFor();
+ p.once('dialog',d=>d.accept());await create.getByRole('button',{name:'取消'}).click();await create.waitFor({state:'hidden'});
+ assert.deepEqual(errors,[]);
+ console.log('Teacher course detail navigation passed');
+}finally{if(browser)await browser.close();server.kill()}

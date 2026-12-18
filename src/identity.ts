@@ -7,6 +7,7 @@ import {migrateDemoArtifacts} from './demo-artifacts.ts';
 import {migrateDemoLearningNotes} from './learning-notes.ts';
 import {migrateDemoAssignments} from './demo-assignments.ts';
 import {demoMaterialAssets,cleanMaterialAssets,fileKind} from './course-file-meta.ts';
+import {materialReferenceCount,archiveReferencedMaterial} from './course-materials.ts';
 import type {StudioTask} from './studio-tasks.ts';
 import type {MaterialAsset,DocumentHit} from './course-file-meta.ts';
 import type {SupportTicket,PlatformAnnouncement,ServiceInfo} from './service-linkage.ts';
@@ -52,7 +53,7 @@ export type Lead={id:string;requestId:string;ownerId:string;avatarId:number;avat
 export type PageVisit={id:string;ownerId:string;avatarId:number;time:string};
 export type CourseQARevision={version:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string};
 export type CourseQA={id:string;courseId:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string;version:number;history:CourseQARevision[]};
-export type Store={courseGrantBudgets?:import('./course-grant-budget.ts').CourseGrantBudget[];visitorAccounts?:import("./market-conversations.ts").VisitorAccount[];marketConversations?:import("./market-conversations.ts").MarketConversation[];creditCodes?:import('./credit-governance.ts').CreditCode[];reconciliationReviews?:import('./credit-governance.ts').ReconciliationReview[];safetyRules?:import('./content-safety.ts').SafetyRule[];modelRouting?:import('./model-routing.ts').ModelRouting;avatarRestrictions?:import('./avatar-moderation.ts').AvatarRestriction[];classImports?:import('./class-import.ts').ClassImport[];agentFeedback?:import('./agent-feedback.ts').AgentFeedback[];feedbackCases?:import('./feedback-cases.ts').FeedbackCase[];communityWorks?:import("./community.ts").CommunityWork[];communityInteractions?:import("./community.ts").CommunityInteraction[];peerReviews?:import("./community.ts").PeerReview[];trainingTransactions?:import('./training-commerce.ts').TrainingOrder[];demoExperimentsSeeded?:boolean;memoryEnginePreference?:import('./avatar-memory.ts').MemoryEnginePreference;discussionRooms?:import('./discussion-rooms.ts').DiscussionRoom[];users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];courseAssistantCategoryInitialized?:boolean;agentCategoryBindings?:Record<string,string>;supportTickets?:SupportTicket[];platformAnnouncements?:PlatformAnnouncement[];serviceInfo?:ServiceInfo};
+export type Store={courseMaterialArchive?:import('./course-materials.ts').ArchivedCourseMaterial[];courseGrantBudgets?:import('./course-grant-budget.ts').CourseGrantBudget[];visitorAccounts?:import("./market-conversations.ts").VisitorAccount[];marketConversations?:import("./market-conversations.ts").MarketConversation[];creditCodes?:import('./credit-governance.ts').CreditCode[];reconciliationReviews?:import('./credit-governance.ts').ReconciliationReview[];safetyRules?:import('./content-safety.ts').SafetyRule[];modelRouting?:import('./model-routing.ts').ModelRouting;avatarRestrictions?:import('./avatar-moderation.ts').AvatarRestriction[];classImports?:import('./class-import.ts').ClassImport[];agentFeedback?:import('./agent-feedback.ts').AgentFeedback[];feedbackCases?:import('./feedback-cases.ts').FeedbackCase[];communityWorks?:import("./community.ts").CommunityWork[];communityInteractions?:import("./community.ts").CommunityInteraction[];peerReviews?:import("./community.ts").PeerReview[];trainingTransactions?:import('./training-commerce.ts').TrainingOrder[];demoExperimentsSeeded?:boolean;memoryEnginePreference?:import('./avatar-memory.ts').MemoryEnginePreference;discussionRooms?:import('./discussion-rooms.ts').DiscussionRoom[];users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];courseAssistantCategoryInitialized?:boolean;agentCategoryBindings?:Record<string,string>;supportTickets?:SupportTicket[];platformAnnouncements?:PlatformAnnouncement[];serviceInfo?:ServiceInfo};
 export const STORE_KEY='digital-avatar-demo-v2';
 export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
@@ -135,7 +136,15 @@ export function addCourse(s:Store,u:User,classId:string,name:string,metadata?:{a
  if(metadata&&(!academicYear||!/^\d{4}–\d{4}$/.test(academicYear)||Number(academicYear.slice(5))!==Number(academicYear.slice(0,4))+1||!['第一学期','第二学期'].includes(semester||'')))return s;
  if(s.courses.some(c=>c.classId===classId&&c.name===name.trim()))return s;
  const id=Math.max(0,...s.courses.map(c=>c.id))+1;
- return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:actor.name,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[],academicYear,semester,courseIntro:metadata?.courseIntro.trim().slice(0,500)}]},actor,'新增课程 '+name.trim())
+ return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:actor.name,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[],teachingStatus:'未开始',academicYear,semester,courseIntro:metadata?.courseIntro.trim().slice(0,500)}]},actor,'新增课程 '+name.trim())
+}
+export function updateCourseInformation(s:Store,u:User,id:number,input:{name:string;academicYear:string;semester:string;courseIntro:string;coverImage?:string;teachingStatus:NonNullable<Course['teachingStatus']>}):Store{
+ const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===id);
+ if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(id))return s;
+ const name=input.name.trim(),year=input.academicYear.trim().replace(/[-—]/g,'–');
+ if(!name||name.length>80||s.courses.some(c=>c.id!==id&&c.classId===course.classId&&c.name===name))return s;
+ if(!/^\d{4}–\d{4}$/.test(year)||Number(year.slice(5))!==Number(year.slice(0,4))+1||!['第一学期','第二学期'].includes(input.semester)||!['未开始','进行中','已结束'].includes(input.teachingStatus))return s;
+ return audit({...s,courses:s.courses.map(c=>c.id===id?{...c,name,academicYear:year,semester:input.semester,courseIntro:input.courseIntro.trim().slice(0,500),coverImage:input.coverImage,teachingStatus:input.teachingStatus}:c)},actor,'更新课程信息 '+id);
 }
 export function publishAssignment(s:Store,u:User,courseId:number,title:string,question:string,meta?:{kind?:Work['kind'];dueAt?:string;referenceAnswer?:string;assignmentId?:string;sourceQuestion?:{id:string;version:number};questions?:AssignmentQuestionInput[]}):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId)||!title.trim()||title.trim().length>120||(!meta?.questions&&!question.trim())||question.length>6000)return s;
@@ -198,10 +207,15 @@ export function saveCourseQA(s:Store,u:User,courseId:number,input:{id?:string;qu
  const record:CourseQA={id:previous?.id||crypto.randomUUID(),courseId,question,answer,tags,enabled:input.enabled,updatedAt:new Date().toISOString(),updatedBy:actor.id,version:(previous?.version||0)+1,history};
  return audit({...s,courseQA:previous?all.map(x=>x.id===record.id?record:x):[record,...all]},actor,(previous?'更新':'新增')+'课程问答 '+courseId)
 }
+export function courseQAReferenced(s:Store,u:User,courseId:number,id:string):boolean{
+ const actor=activeUser(s,u.id);
+ if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return false;
+ return Object.values(s.personal).some(p=>(p.courseChats||[]).some(c=>c.courseId===courseId&&c.qaRef?.id===id)||Object.values(p.agentChats||{}).flat().some(c=>c.courseId===courseId&&c.qaRef?.id===id));
+}
 export function removeCourseQA(s:Store,u:User,courseId:number,id:string):Store{
  const actor=activeUser(s,u.id);
  if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;
- const all=s.courseQA||[];if(!all.some(x=>x.id===id&&x.courseId===courseId))return s;
+ const all=s.courseQA||[];if(!all.some(x=>x.id===id&&x.courseId===courseId)||courseQAReferenced(s,actor,courseId,id))return s;
  return audit({...s,courseQA:all.filter(x=>x.id!==id||x.courseId!==courseId)},actor,'删除课程问答 '+courseId)
 }
 
@@ -262,14 +276,16 @@ export function publishCourseMaterial(s:Store,u:User,input:{courseId:number;orig
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(input.courseId))return s;
  const c=s.courses.find(x=>x.id===input.courseId);if(!c)return s;const name=input.name.trim(),book=input.book.trim().slice(0,100),chapter=input.chapter.trim().slice(0,100),original=input.original;
  if(!name||name.length>180||!fileKind(name)||!!book!==!!chapter||original&&!c.materials.includes(original)||c.materials.includes(name)&&name!==original)return s;
+ if(original&&name!==original&&materialReferenceCount(s,c.id,original)>0)return s;
  const previous=original?c.materialAssets?.[original]:undefined,asset=input.asset||previous;if(!asset||asset.kind!==fileKind(name)||input.asset?.demo||input.asset&&(!input.asset.id||input.asset.size<=0||input.asset.size>25*1024*1024))return s;
  const materials=original?c.materials.map(n=>n===original?name:n):[...c.materials,name];
  const outline=cleanMaterialOutline(c.materials,c.materialOutline),assets=cleanMaterialAssets(c.materials,c.materialAssets);
  if(original){delete outline[original];delete assets[original]}if(book&&chapter)Object.defineProperty(outline,name,{value:{book,chapter},enumerable:true,configurable:true,writable:true});
  Object.defineProperty(assets,name,{value:asset,enumerable:true,configurable:true,writable:true});
- return audit({...s,courses:s.courses.map(x=>x.id===c.id?{...x,materials,materialOutline:cleanMaterialOutline(materials,outline),materialAssets:cleanMaterialAssets(materials,assets)}:x)},actor,'发布课程资料 '+c.id+' / '+name);
+ const archive=original&&previous&&previous.id!==asset.id?archiveReferencedMaterial(s,c,original):s.courseMaterialArchive;
+ return audit({...s,courseMaterialArchive:archive,courses:s.courses.map(x=>x.id===c.id?{...x,materials,materialOutline:cleanMaterialOutline(materials,outline),materialAssets:cleanMaterialAssets(materials,assets)}:x)},actor,'发布课程资料 '+c.id+' / '+name);
 }
 export function removeCourseMaterial(s:Store,u:User,courseId:number,name:string):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;const c=s.courses.find(x=>x.id===courseId);if(!c?.materials.includes(name))return s;const materials=c.materials.filter(m=>m!==name);
- return audit({...s,courses:s.courses.map(x=>x.id===courseId?{...x,materials,materialOutline:cleanMaterialOutline(materials,x.materialOutline),materialAssets:cleanMaterialAssets(materials,x.materialAssets)}:x)},actor,'删除课程资料 '+courseId+' / '+name);
+ return audit({...s,courseMaterialArchive:archiveReferencedMaterial(s,c,name),courses:s.courses.map(x=>x.id===courseId?{...x,materials,materialOutline:cleanMaterialOutline(materials,x.materialOutline),materialAssets:cleanMaterialAssets(materials,x.materialAssets)}:x)},actor,'删除课程资料 '+courseId+' / '+name);
 }

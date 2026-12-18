@@ -1,0 +1,58 @@
+import {useState,useEffect} from 'react';
+import type {Course,Store,User} from './identity';
+import {classesFor,scopedState,teacherCourseQA} from './identity';
+import {experimentAssignmentsFor} from './experiments';
+import './teacher-courses.css';
+
+type Props={store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onNavigate:(page:string,id:number)=>void};
+export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onEdit,onNavigate}:Props){
+ const data=scopedState(store,user),classes=classesFor(store,user);
+ const storageKey='teacher-course-list:'+user.id;
+ const [saved]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(storageKey)||'{}') as {query?:string;status?:string;page?:number}}catch{return {}}});
+ const [selected,setSelected]=useState<number|null>(initialCourseId??null),[query,setQuery]=useState(saved.query||''),[statusFilter,setStatusFilter]=useState(saved.status||'全部'),[page,setPage]=useState(Math.max(1,Number(saved.page)||1));
+ useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({query,status:statusFilter,page}))}catch{}},[storageKey,query,statusFilter,page]);
+ const course=data.courses.find(c=>c.id===selected);
+ const visible=data.courses.filter(c=>(statusFilter==='全部'||(c.teachingStatus||'未设置')===statusFilter)&&[c.name,c.academicYear,c.semester,classes.find(b=>b.id===c.classId)?.name].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const pages=Math.max(1,Math.ceil(visible.length/10)),currentPage=Math.min(page,pages),rows=visible.slice((currentPage-1)*10,currentPage*10);
+ const reset=()=>{setQuery('');setStatusFilter('全部');setPage(1)};
+ const cls=course&&classes.find(b=>b.id===course.classId);
+ const status=(c:Course)=>c.teachingStatus||'未设置';
+ const links=course?[
+  {title:'教材与资料',description:'维护教材章节和课程学习资料',count:course.materials.length+' 份',page:'教材与资料'},
+  {title:'问答库',description:'维护课程问答及版本',count:teacherCourseQA(store,user,course.id).filter(q=>q.enabled).length+' 条启用',page:'问答库'},
+  {title:'AI助教管理',description:'配置本课程独立助教与场景',count:course.assistantName||course.name+'助教',page:'AI助教管理'},
+  {title:'作业与测验',description:'发布任务、批阅和查看成绩',count:new Set(data.works.filter(w=>w.courseId===course.id).map(w=>w.assignmentId||w.id)).size+' 项记录',page:'作业与测验'},
+  {title:'实验安排',description:'安排本课程实验和指导',count:experimentAssignmentsFor(store,user).filter(a=>a.courseId===course.id).length+' 项',page:'实验安排'},
+  {title:'学情分析',description:'查看授权学生学习反馈',count:cls?cls.studentIds.length+' 名学生':'班级未分配',page:'学情分析'},
+  {title:'班级与学生',description:'查看课程所属班级和名单',count:cls?.name||'未分配',page:'班级与学生'}
+ ]:[];
+ if(course)return <div className="teacher-course-ui">
+  <button className="teacher-course-back" onClick={()=>setSelected(null)}>← 返回课程列表</button>
+  <section className="teacher-course-banner">
+   {course.coverImage?<img className="teacher-course-cover" src={course.coverImage} alt="课程封面"/>:<div className="teacher-course-banner-icon" aria-hidden="true">▤</div>}
+   <div className="teacher-course-banner-copy"><span className="teacher-course-status">{status(course)}</span><h1>{course.name}</h1><p>{course.courseIntro||'暂无课程简介'}</p></div>
+   <button onClick={()=>onEdit(course)}>编辑信息</button>
+  </section>
+  <section className="teacher-course-panel"><h2>课程信息</h2><dl className="teacher-course-facts">
+   <div><dt>学年学期</dt><dd>{[course.academicYear,course.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div>
+   <div><dt>授权班级</dt><dd>{cls?.name||'未分配'}</dd></div>
+   <div><dt>授课教师</dt><dd>{course.teacher}</dd></div>
+   <div><dt>教学状态</dt><dd>{status(course)}</dd></div>
+  </dl></section>
+  <section className="teacher-course-panel"><h2>课程教学资源</h2><p className="teacher-course-muted">以下操作均进入当前课程的授权工作空间。</p>
+   <div className="teacher-course-links">{links.map(l=><button key={l.page} onClick={()=>onNavigate(l.page,course.id)}><span><strong>{l.title}</strong><small>{l.description}</small><em>{l.count}</em></span><span aria-hidden="true">→</span></button>)}</div>
+  </section>
+ </div>;
+ return <div className="teacher-course-ui">
+  {selected!==null&&!course&&<p role="status">该课程已不存在或已失去授权。<button onClick={()=>setSelected(null)}>返回列表</button></p>}
+  <div className="teacher-course-heading"><div><h1>课程管理</h1><p>查看授权课程，维护课程信息与教学资源。</p></div><button className="teacher-course-primary" disabled={!classes.length} onClick={onCreate}>＋ 新增课程</button></div>
+  {!classes.length&&<p className="teacher-course-muted">暂无授权班级，请联系管理员分配班级后创建课程。</p>}
+  <section className="teacher-course-panel">
+   <div className="teacher-course-toolbar"><h2>课程列表 <span>{visible.length}</span></h2><input aria-label="搜索管理课程" placeholder="搜索课程、学期或班级" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><label className="teacher-course-filter">教学状态 <select aria-label="教学状态" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}>{['全部','未开始','进行中','已结束','未设置'].map(v=><option key={v}>{v}</option>)}</select></label></div>
+   <div className="teacher-course-table"><table><thead><tr><th>课程名称 / 简介</th><th>学年学期</th><th>授权班级</th><th>教学状态</th><th>资料</th><th>操作</th></tr></thead>
+   <tbody>{rows.map(c=><tr key={c.id}><td><b>{c.name}</b><small>{c.courseIntro||'暂无课程简介'}</small></td><td>{[c.academicYear,c.semester].filter(Boolean).join(' · ')||'未设置'}</td><td>{classes.find(b=>b.id===c.classId)?.name||'未分配'}</td><td><span className="teacher-course-status">{status(c)}</span></td><td>{c.materials.length} 份</td><td><div className="teacher-course-actions"><button className="teacher-course-primary" onClick={()=>setSelected(c.id)}>课程详情</button><button onClick={()=>onEdit(c)}>编辑信息</button></div></td></tr>)}</tbody></table></div>
+   {!visible.length&&<div className="teacher-course-empty">{data.courses.length?'没有匹配的课程。':'暂无授权课程。'}{data.courses.length>0&&(query||statusFilter!=='全部')&&<button onClick={reset}>清除筛选</button>}</div>}
+   {pages>1&&<div className="teacher-course-pagination"><span>第 {currentPage} / {pages} 页 · 共 {visible.length} 门</span><button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>上一页</button><button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>下一页</button></div>}
+  </section>
+ </div>;
+}

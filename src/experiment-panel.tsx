@@ -6,17 +6,17 @@ import type {Store,User} from './identity';
 import {scopedState} from './identity';
 import {templatesFor,saveExperimentTemplate,experimentAssignmentsFor,experimentRunsFor,assignExperiment,studentExperimentAction,reviewExperiment,askExperimentQuestion,answerExperimentQuestion,archiveCourseExperimentTemplate} from './experiments';
 import type {ExperimentTemplate,ExperimentAssignment,ExperimentRun} from './experiments';
-type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;page:string;initialCourse?:number;onArrange?:(templateId:string,courseId?:number)=>void;initialTemplate?:string;initialRun?:string;onOperate?:(assignment:ExperimentAssignment,runId:string)=>void;onMine?:(courseId?:number)=>void};
+type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;page:string;initialCourse?:number;onArrange?:(templateId:string,courseId?:number)=>void;initialTemplate?:string;initialRun?:string;initialStatus?:string;onOperate?:(assignment:ExperimentAssignment,runId:string)=>void;onMine?:(courseId?:number)=>void};
 type TemplateDraft={id?:string;courseId?:number;title:string;references:string;guide:string;acceptance:string;enabled:boolean};
 const emptyDraft=(courseId?:number):TemplateDraft=>({courseId,title:'',references:'',guide:'',acceptance:'',enabled:true});
 const states=['待开始','进行中','待验收','需补充','已验收'];
-export function ExperimentPanel({store,user,setStore,notify,page,initialCourse,onArrange,initialTemplate,initialRun,onOperate,onMine}:Props){
+export function ExperimentPanel({store,user,setStore,notify,page,initialCourse,onArrange,initialTemplate,initialRun,initialStatus,onOperate,onMine}:Props){
  const data=scopedState(store,user),teacher=user.role==='教师端',student=user.role==='学生端',admin=user.role==='管理端',library=!student&&['实验项目','实验项目库','官方实验项目'].includes(page);
- const [courseFilter,setCourseFilter]=useState(initialCourse?String(initialCourse):'全部'),[query,setQuery]=useState(''),[stateFilter,setStateFilter]=useState('全部');
+ const [courseFilter,setCourseFilter]=useState(initialCourse?String(initialCourse):'全部'),[query,setQuery]=useState(''),[stateFilter,setStateFilter]=useState(initialStatus||'全部');
  const [detail,setDetail]=useState<ExperimentTemplate|ExperimentAssignment|null>(null);
  const [templateDraft,setTemplateDraft]=useState<TemplateDraft|null>(null),[templateBaseline,setTemplateBaseline]=useState<TemplateDraft|null>(null);
  const [arrange,setArrange]=useState<{courseId:string;templateId:string;dueDate:string}|null>(teacher&&initialTemplate?{courseId:String(initialCourse||data.courses[0]?.id||''),templateId:initialTemplate,dueDate:''}:null);
- const [runDetail,setRunDetail]=useState<string|null>(student?initialRun||null:null),[submission,setSubmission]=useState<{id:string;result:string;artifactIds:string[];initialResult:string;initialIds:string[]}|null>(null),[review,setReview]=useState<{id:string;passed:boolean;feedback:string}|null>(null);
+ const [runDetail,setRunDetail]=useState<string|null>(initialRun||null),[submission,setSubmission]=useState<{id:string;result:string;artifactIds:string[];initialResult:string;initialIds:string[]}|null>(null),[review,setReview]=useState<{id:string;passed:boolean;feedback:string}|null>(null);
  const [question,setQuestion]=useState(''),[reply,setReply]=useState<{id:string;answer:string}|null>(null),[pageIndex,setPageIndex]=useState(0);
  const selectedCourse=data.courses.find(c=>String(c.id)===courseFilter);
  const courseName=(id:number)=>data.courses.find(c=>c.id===id)?.name||'课程';

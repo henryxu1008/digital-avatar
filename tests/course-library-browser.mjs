@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import {zipSync,strToU8} from 'fflate';
+import {seedStore,activeUser,removeCourseMaterial} from '../src/identity.ts';
+
+const store=seedStore(),course=store.courses.find(c=>c.id===1);
+const name='缺失原文.docx';
+course.materials.push(name);
+course.materialAssets={...course.materialAssets,[name]:{id:'missing-file',kind:'docx',originalName:name,size:100,publishedAt:new Date().toISOString()}};
+Object.assign(store,removeCourseMaterial(store,activeUser(store,'T001'),1,'第一章 人工智能概述.pdf'));
+const origin='http://127.0.0.1:4196';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4196','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
+ browser=await chromium.launch();const page=await browser.newPage();
+ await page.goto(origin);
+ await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},store);
+ await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教材与资料'));
+ await page.reload();
+ const row=page.getByRole('row').filter({hasText:name});
+ await row.getByText('待补充原文',{exact:true}).waitFor();
+ assert.equal(await row.getByRole('button',{name:'预览'}).count(),0);
+ await row.getByRole('button',{name:'补充原文'}).click();
+ const dialog=page.getByRole('dialog',{name:'课程资料配置'});
+ await dialog.getByRole('button',{name:'保存并发布'}).click();
+ await dialog.getByRole('alert').waitFor();
+ const file=zipSync({'word/document.xml':strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>修复正文</w:t></w:r></w:p></w:body></w:document>')});
+ await dialog.getByLabel('课程资料文件').setInputFiles({name, mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:Buffer.from(file)});
+ await dialog.getByRole('button',{name:'保存并发布'}).click();
+ await row.getByText('已发布',{exact:true}).waitFor();
+ await row.getByRole('button',{name:'预览'}).click();
+ await page.getByRole('dialog',{name:'课程资料预览'}).getByText('修复正文',{exact:true}).waitFor();
+ await page.keyboard.press('Escape');
+ const slides=page.getByRole('row').filter({hasText:'第二章 大语言模型.pptx'});
+ await slides.getByRole('button',{name:'预览'}).click();
+ const preview=page.getByRole('dialog',{name:'课程资料预览'});
+ const jump=preview.getByLabel('跳转页码');await jump.fill('3');await jump.press('Enter');
+ await preview.getByText('提示词应明确任务、上下文和输出要求。',{exact:true}).waitFor();
+ assert.equal(await preview.getByRole('button',{name:'下一张'}).isDisabled(),true);
+ await jump.fill('999');await jump.press('Enter');assert.equal(await jump.inputValue(),'3');
+ await preview.getByRole('status').getByText('请输入 1–3 之间的整数').waitFor();
+ await page.keyboard.press('Escape');assert.equal(await preview.count(),0);
+ await page.getByText(/已归档原文 ·/).click();
+ await page.getByPlaceholder('搜索名称、书籍或章节').fill('第一章');
+ await page.getByRole('button',{name:'查看归档'}).click();
+ await page.getByRole('dialog',{name:'课程资料预览'}).waitFor();
+ await page.getByText(/归档原文 · 只读/).waitFor();
+ await page.keyboard.press('Escape');
+ await page.setViewportSize({width:375,height:812});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'mobile page must not overflow');
+ await row.getByRole('button',{name:'预览'}).click();
+ await page.getByRole('dialog',{name:'课程资料预览'}).waitFor();
+ await page.keyboard.press('Escape');
+ console.log('Course library missing-file recovery passed');
+}finally{if(browser)await browser.close();server.kill()}

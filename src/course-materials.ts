@@ -1,4 +1,11 @@
-import type {Course} from './identity';
+import type {Course,Store} from './identity';
+import type {MaterialAsset} from './course-file-meta';
+export type ArchivedCourseMaterial={courseId:number;name:string;asset:MaterialAsset;location?:MaterialLocation;archivedAt:string};
+export function archiveReferencedMaterial(s:Store,c:Course,name:string):ArchivedCourseMaterial[]{
+ const existing=s.courseMaterialArchive||[],asset=c.materialAssets?.[name];
+ if(!asset||!materialReferenceCount(s,c.id,name)||existing.some(a=>a.courseId===c.id&&a.asset.id===asset.id))return existing;
+ return [{courseId:c.id,name,asset,location:materialLocation(c,name),archivedAt:new Date().toISOString()},...existing];
+}
 export type MaterialLocation={book:string;chapter:string};
 export type MaterialOutline=Record<string,MaterialLocation>;
 export function cleanMaterialOutline(materials:string[],outline?:MaterialOutline):MaterialOutline{
@@ -21,4 +28,15 @@ export function relocateMaterial(c:Course,oldName:string,newName:string,book:str
  const materials=c.materials.map(n=>n===oldName?newName:n);
  if(book.trim()&&chapter.trim())Object.defineProperty(outline,newName,{value:{book:book.trim(),chapter:chapter.trim()},enumerable:true,configurable:true,writable:true});
  return {...c,materials,materialOutline:cleanMaterialOutline(materials,outline)};
+}
+/** Counts references without exposing private student content. */
+export function materialReferenceCount(s:Store,courseId:number,name:string){
+ const asset=s.courses.find(c=>c.id===courseId)?.materialAssets?.[name];
+ const personal=Object.values(s.personal);
+ return (s.quizQuestions||[]).filter(q=>q.courseId===courseId&&q.material===name).length
+  +(s.quizAttempts||[]).filter(q=>q.courseId===courseId&&q.material===name).length
+  +(s.studyInterventions||[]).filter(x=>x.courseId===courseId&&x.material===name).length
+  +s.works.filter(w=>w.courseId===courseId&&(w.sourceQuestion?.material===name||w.items?.some(i=>i.material===name))).length
+  +personal.reduce((n,p)=>n+(p.courseChats||[]).filter(c=>c.courseId===courseId&&(c.sources.includes(name)||c.documentRef?.material===name)).length
+   +(p.learningNotes||[]).filter(note=>note.courseId===courseId&&(note.material===name||note.sourceMaterials?.includes(name)||!!asset&&note.sourceVersions?.[name]===asset.id)).length,0);
 }

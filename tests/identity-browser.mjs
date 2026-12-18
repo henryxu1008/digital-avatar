@@ -713,7 +713,13 @@ try {
  await fileDialog.getByLabel('所属章节').fill('文件验收');
  await fileDialog.getByRole('button',{name:'保存并发布',exact:true}).click();
  const fileRow=page.getByRole('row').filter({hasText:'联动验收资料.docx'});
- await visible(fileRow.getByText('已发布 · 本地原文',{exact:true}));
+ await visible(fileRow.getByText('已发布',{exact:true}));
+ await page.getByLabel('搜索课程资料').fill('联动验收');
+ assert.equal(await page.locator('.course-library-table tbody tr').count(),1);
+ await page.getByRole('button',{name:'清除筛选',exact:true}).click();
+ await page.getByRole('button',{name:/教学测试教材/}).click();
+ await page.getByRole('button',{name:/文件验收/}).click();await visible(fileRow);
+ await page.getByRole('button',{name:'清除筛选',exact:true}).click();
  await logout();await sso('学生端','S001');await at('学生端','我的课程');
  await courseCard.getByRole('button',{name:'课程详情',exact:true}).click();
  const actualFile=page.locator('.course-material-row').filter({hasText:'联动验收资料.docx'});

@@ -2,7 +2,11 @@ export type MaterialKind='pdf'|'docx'|'pptx'|'xlsx';
 export type MaterialAsset={id:string;kind:MaterialKind;originalName:string;size:number;publishedAt:string;demo?:true};
 export type DocumentSection={label:string;text:string;rows?:string[][]};
 export type DocumentHit={material:string;assetId:string;label:string;excerpt:string};
-export const fileKind=(name:string):MaterialKind|undefined=>{const ext=name.split('.').pop()?.toLowerCase();return ext&&['pdf','docx','pptx','xlsx'].includes(ext)?ext as MaterialKind:undefined};
+export const fileKind=(name:string):MaterialKind|undefined=>{
+ const value=name.trim(),dot=value.lastIndexOf('.');
+ if(dot<=0||!value.slice(0,dot).trim()||Array.from(value).some(c=>c.charCodeAt(0)<32||'<>:"/\\|?*'.includes(c)))return;
+ const ext=value.slice(dot+1).toLowerCase();return ['pdf','docx','pptx','xlsx'].includes(ext)?ext as MaterialKind:undefined;
+};
 export const demoMaterialAssets=(materials:string[]):Record<string,MaterialAsset>=>{
  const examples:Record<string,string>={'第一章 人工智能概述.pdf':'demo-ai-pdf','第二章 大语言模型.pptx':'demo-ai-pptx','第三章 智能体基础.docx':'demo-ai-docx'};
  return Object.fromEntries(materials.filter(n=>Object.hasOwn(examples,n)).map(n=>[n,{id:examples[n],kind:fileKind(n)!,originalName:n,size:0,publishedAt:'',demo:true as const}]));

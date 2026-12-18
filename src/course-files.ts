@@ -37,6 +37,27 @@ export async function prepareCourseFile(file:File):Promise<MaterialAsset>{
  await storage('readwrite',s=>s.put(data,asset.id));return asset;
 }
 export async function discardCourseFile(asset:MaterialAsset){if(!asset.demo)await storage('readwrite',s=>s.delete(asset.id))}
+export async function checkCourseFiles(assets:MaterialAsset[]):Promise<Record<string,'ready'|'missing'|'error'>>{
+ const unique=[...new Map(assets.map(a=>[a.id,a])).values()];
+ const result:Record<string,'ready'|'missing'|'error'>=Object.create(null);
+ for(const a of unique)if(a.demo)result[a.id]='ready';
+ const local=unique.filter(a=>!a.demo);if(!local.length)return result;
+ let database:IDBDatabase;
+ try{database=await db()}catch{for(const a of local)result[a.id]='error';return result}
+ try{
+  for(let i=0;i<local.length;i+=200){
+   const batch=local.slice(i,i+200);
+   try{
+    await new Promise<void>((resolve,reject)=>{
+     const tx=database.transaction('files','readonly'),files=tx.objectStore('files');
+     for(const a of batch){const request=files.getKey(a.id);request.onsuccess=()=>{result[a.id]=request.result===undefined?'missing':'ready'}}
+     tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+    });
+   }catch{for(const a of batch)result[a.id]='error'}
+  }
+ }finally{database.close()}
+ return result;
+}
 function demoPdf(){const content='BT /F1 20 Tf 55 750 Td (Chapter 1 - Introduction to Artificial Intelligence) Tj 0 -32 Td /F1 11 Tf (DEMONSTRATION TEACHING MATERIAL - NOT AN OFFICIAL TEXTBOOK) Tj 0 -35 Td /F1 14 Tf (1. What is artificial intelligence?) Tj 0 -24 Td /F1 11 Tf (Artificial intelligence studies systems that perform tasks involving perception,) Tj 0 -16 Td (reasoning, learning and decision making.) Tj 0 -35 Td /F1 14 Tf (2. Common applications) Tj 0 -24 Td /F1 11 Tf (Computer vision, natural language processing, and recommendation systems.) Tj 0 -35 Td /F1 14 Tf (3. Responsible use) Tj 0 -24 Td /F1 11 Tf (Check sources, protect personal data, and verify generated answers.) Tj ET';const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream'];let out='%PDF-1.4\n',offsets=[0];objects.forEach((v,i)=>{offsets.push(out.length);out+=(i+1)+' 0 obj\n'+v+'\nendobj\n'});const xref=out.length;out+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';return new Blob([out],{type:mime.pdf})}
 function demoOffice(kind:'docx'|'pptx'){const w='http://schemas.openxmlformats.org/wordprocessingml/2006/main',a='http://schemas.openxmlformats.org/drawingml/2006/main',p='http://schemas.openxmlformats.org/presentationml/2006/main';const files:Record<string,Uint8Array>={};const add=(n:string,s:string)=>files[n]=strToU8(s);if(kind==='docx'){add('word/document.xml','<w:document xmlns:w="'+w+'"><w:body>'+['第三章 智能体基础（演示教材）','智能体通过感知环境、规划任务、调用工具并检查结果完成目标。','权限校验、任务回执和人工确认是智能体工程实践中的关键环节。'].map(t=>'<w:p><w:r><w:t>'+t+'</w:t></w:r></w:p>').join('')+'</w:body></w:document>')}else{['第二章 大语言模型（演示教材）','大语言模型能够理解与生成自然语言；其输出仍需核对来源。','提示词应明确任务、上下文和输出要求。'].forEach((t,i)=>add('ppt/slides/slide'+(i+1)+'.xml','<p:sld xmlns:p="'+p+'" xmlns:a="'+a+'"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>'+t+'</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>'))}const zipped=zipSync(files);return new Blob([new Uint8Array(zipped)],{type:mime[kind]})}
 export async function loadCourseFile(asset:MaterialAsset):Promise<LocalDocument>{
