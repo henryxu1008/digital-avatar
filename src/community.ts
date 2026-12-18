@@ -1,3 +1,4 @@
+import {contentBlocked} from './content-safety.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,isFull,audit} from './identity.ts';
 import {artifactsFor} from './learning-artifacts.ts';
@@ -32,6 +33,7 @@ export function saveCommunityWork(s:Store,u:User,input:{id?:string;sourceId:stri
 }
 export function changeCommunityWork(s:Store,u:User,id:string,action:'submit'|'withdraw',consent=false):Store{
  const w=myCommunityWorks(s,u).find(w=>w.id===id);if(!w)return s;
+ if(action==='submit'&&contentBlocked(s,w.title+' '+w.description+' '+w.content,'公开发布'))return s;
  if(action==='submit'&&(!consent||!['草稿','审核未通过','已撤回'].includes(w.status)||!artifactsFor(s,u).some(a=>a.id===w.sourceId)))return s;
  if(action==='withdraw'&&!['待审核','已公开'].includes(w.status))return s;
  const status=action==='submit'?'待审核':'已撤回',time=now();
@@ -53,6 +55,7 @@ export function revokeClassSharing(s:Store,u:User,id:string):Store{
 export function reviewCommunityWork(s:Store,u:User,id:string,approved:boolean,reason:string):Store{
  const actor=activeUser(s,u.id),w=works(s).find(w=>w.id===id);reason=reason.trim();
  if(!actor||!isFull(actor)||!w||w.status!=='待审核'||!reason||reason.length>1000||approved&&!communitySourceAvailable(s,w))return s;
+ if(approved&&contentBlocked(s,w.title+' '+w.description+' '+w.content,'公开发布'))return s;
  const time=now(),status=approved?'已公开':'审核未通过';
  return audit(update(s,{...w,status,reviewReason:reason,reviewedAt:time,reviewerId:actor.id,updatedAt:time,history:[...w.history,{status,time,reason}]}),actor,'作品公开审核 '+w.id+' '+status);
 }
@@ -67,7 +70,8 @@ export function interactCommunity(s:Store,u:User,id:string,kind:'收藏'|'评论
  if(!student(s,u)||!publicCommunityWorks(s,u).some(w=>w.id===id))return s;
  const all=interactions(s),saved=all.find(i=>i.workId===id&&i.userId===u.id&&i.kind==='收藏');
  if(kind==='收藏'&&saved)return {...s,communityInteractions:all.filter(i=>i.id!==saved.id)};
- text=text.trim();if(kind==='评论'&&(!text||text.length>1000))return s;
+ text=text.trim();if(kind==='评论'&&contentBlocked(s,text,'社区评论'))return s;
+ if(kind==='评论'&&(!text||text.length>1000))return s;
  return {...s,communityInteractions:[{id:crypto.randomUUID(),workId:id,userId:u.id,kind,text:kind==='评论'?text:undefined,time:now()},...all]};
 }
 export function removeCommunityComment(s:Store,u:User,id:string):Store{

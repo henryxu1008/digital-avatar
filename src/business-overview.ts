@@ -1,5 +1,6 @@
 import type {Store,User} from './identity.ts';
 import {activeUser} from './identity.ts';
+import {isPersonalUser} from './personal-access.ts';
 import {ownLeads} from './consultation.ts';
 import {productsFor,ordersFor} from './training-commerce.ts';
 
@@ -8,7 +9,7 @@ export function weekRange(offset=0,now=new Date()){
  const end=new Date(start);end.setDate(end.getDate()+7);return {start,end};
 }
 export function businessOverview(s:Store,u:User,start?:Date,end?:Date){
- const actor=activeUser(s,u.id),allowed=actor?.role==='学生端';
+ const actor=activeUser(s,u.id),allowed=isPersonalUser(actor);
  const inRange=(v:string)=>{const n=Date.parse(v);return Number.isFinite(n)&&(!start||n>=start.getTime())&&(!end||n<end.getTime())};
  const leads=allowed?ownLeads(s,actor).filter(l=>inRange(l.createdAt)):[];
  const pendingLeads=allowed?ownLeads(s,actor).filter(l=>l.status==='待跟进'):[];

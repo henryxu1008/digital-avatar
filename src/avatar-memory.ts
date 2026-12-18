@@ -1,9 +1,10 @@
+import {isPersonalUser} from './personal-access.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,isFull,audit,studentsFor} from './identity.ts';
 export type MemoryScope='用户级'|'分身级'|'会话级';
 export type AvatarMemory={id:string;scope:MemoryScope;avatarId?:number;sessionId?:string;title:string;content:string;createdAt:string;updatedAt:string;enabled:boolean;courseId?:number;source?:'手动录入'|'受控会话提取'|'学习记录';sourceRef?:string;learningPoint?:string;sourceRefs?:string[];suppressed?:boolean};
 export type MemorySettings={enabled:boolean;disabledAvatarIds:number[];enabledCourseIds?:number[]};
-function personal(s:Store,u:User){const actor=activeUser(s,u.id);return actor?.role==='学生端'?s.personal[actor.id]:undefined}
+function personal(s:Store,u:User){const actor=activeUser(s,u.id);return isPersonalUser(actor)?s.personal[actor.id]:undefined}
 export function memoriesFor(s:Store,u:User):AvatarMemory[]{return personal(s,u)?.memories||[]}
 export function memorySettings(s:Store,u:User):MemorySettings{return personal(s,u)?.memorySettings||{enabled:false,disabledAvatarIds:[]}}
 export function setMemorySettings(s:Store,u:User,enabled:boolean,avatarId?:number):Store{

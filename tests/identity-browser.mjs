@@ -187,7 +187,7 @@ try {
  await page.getByRole('button',{name:'＋ 添加会话对象',exact:true}).click();
  const picker=page.getByRole('dialog',{name:'选择会话对象'});
  await visible(picker);
- assert.deepEqual(await picker.locator('.category-tabs button').allTextContents(),['全部','教师资源','学生资源','我的分身','智能体']);
+ assert.deepEqual(await picker.locator('.category-tabs button').allTextContents(),['全部','教师分身','学生分身','我的分身','智能体']);
  assert.equal(await picker.getByLabel('乙的实训伙伴',{exact:true}).count(),0);
  await picker.getByRole('button',{name:'智能体',exact:true}).click();
  await picker.getByRole('button',{name:'工程实训',exact:true}).click();
@@ -246,12 +246,12 @@ try {
  await logout();await sso('学生端','S003');await at('学生端','群聊');
  assert.equal(await page.locator('.group-list-button').filter({hasText:'同班协作验收'}).count(),0);
  await logout();await sso('学生端','S001');
- await at('学生端','教师资源');
+ await at('学生端','教师分身');
  const plazaMenu=page.locator('.menu-group').filter({has:page.getByRole('button',{name:'资源广场',exact:true})});
- assert.deepEqual(await plazaMenu.locator('.subnav').allTextContents(),['教师资源','学生资源','智能体']);
+ assert.deepEqual(await plazaMenu.locator('.subnav').allTextContents(),['教师分身','学生分身','智能体']);
  assert.equal(await page.locator('.agent-card').filter({hasText:'人工智能导论助教'}).count(),0);
- await plazaMenu.getByRole('button',{name:'学生资源',exact:true}).click();
- await visible(page.getByRole('heading',{name:'学生资源',exact:true}));
+ await plazaMenu.getByRole('button',{name:'学生分身',exact:true}).click();
+ await visible(page.getByRole('heading',{name:'学生分身',exact:true}));
  assert.equal(await page.locator('.agent-card').filter({hasText:'甲的学习伙伴'}).count(),0);
  await plazaMenu.getByRole('button',{name:'智能体',exact:true}).click();
  await visible(page.getByRole('heading',{name:'智能体',exact:true}));

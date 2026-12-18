@@ -1,3 +1,5 @@
+import {avatarBlocked} from './avatar-moderation.ts';
+import {isPersonalUser} from './personal-access.ts';
 import type {Avatar,Store,User} from './identity.ts';
 import {activeUser,emptyPersonal} from './identity.ts';
 import {knowledgeFor,searchKnowledge,knowledgeSegments,recordKnowledgeHits} from './personal-knowledge.ts';
@@ -17,7 +19,7 @@ export function publicAvatarFields(a:Avatar){return {id:a.id,name:a.name,intro:a
 export function canUsePrivateAvatarContext(s:Store,visitor:User,ownerId:string,id:number){const v=activeUser(s,visitor.id),o=activeUser(s,ownerId);return !!v&&!!o&&v.id===o.id&&!!ownAvatar(s,o,id)}
 export const defaultSoul={identity:'学习伙伴',values:'准确、尊重、独立思考',style:'清晰、循序渐进',boundaries:'尊重隐私；不伪造事实或代替本人完成考核。'};
 export const validAvatarImage=(v:string|undefined)=>!v||v.length<=700000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
-const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return a?.role==='学生端'?a:undefined};
+const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return isPersonalUser(a)?a:undefined};
 export function ownAvatar(s:Store,u:User,id:number){const a=owner(s,u);return a?s.personal[a.id]?.avatars.find(x=>x.id===id):undefined}
 export function saveAvatarProfile(s:Store,u:User,input:{id?:number;name:string;intro:string;visibility:string;image?:string;consultation?:boolean}):Store{
  const actor=owner(s,u);if(!actor)return s;const p=s.personal[actor.id]||emptyPersonal(),old=input.id!==undefined?ownAvatar(s,u,input.id):undefined;
@@ -52,7 +54,7 @@ export function saveAllAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:
 }
 export function avatarShares(s:Store,u:User,id:number){return ownAvatar(s,u,id)?(s.personal[u.id]?.avatarShares||[]).filter(t=>t.avatarId===id):[]}
 export function createAvatarShare(s:Store,u:User,id:number,input:{expiresAt:string;limit:number;permission:AvatarShare['permission']}):Store{
- const a=ownAvatar(s,u,id),p=s.personal[u.id];if(!a||!p||!['授权访问','公开'].includes(a.visibility)||!Number.isInteger(input.limit)||input.limit<1||input.limit>1000||!Number.isFinite(Date.parse(input.expiresAt))||Date.parse(input.expiresAt)<=Date.now()||!['浏览','浏览与对话'].includes(input.permission))return s;
+ const a=ownAvatar(s,u,id),p=s.personal[u.id];if(!a||!p||avatarBlocked(s,u.id,id)||!['授权访问','公开'].includes(a.visibility)||!Number.isInteger(input.limit)||input.limit<1||input.limit>1000||!Number.isFinite(Date.parse(input.expiresAt))||Date.parse(input.expiresAt)<=Date.now()||!['浏览','浏览与对话'].includes(input.permission))return s;
  const t:AvatarShare={...input,id:crypto.randomUUID(),avatarId:id,visitors:[],createdAt:new Date().toISOString()};
  return {...s,personal:{...s.personal,[u.id]:{...p,avatarShares:[t,...(p.avatarShares||[])]}}};
 }
@@ -61,9 +63,10 @@ export function revokeAvatarShare(s:Store,u:User,id:number,ticket:string):Store{
  return {...s,personal:{...s.personal,[u.id]:{...p,avatarShares:(p.avatarShares||[]).map(x=>x.id===ticket?{...x,revokedAt:new Date().toISOString()}:x)}}};
 }
 export function shareAccess(s:Store,ownerId:string,id:number,ticket:string,visitorId:string|undefined,permission:'浏览'|'对话'='浏览'){
+ if(avatarBlocked(s,ownerId,id)&&visitorId!==ownerId)return undefined;
  const o=activeUser(s,ownerId),p=s.personal[ownerId],a=p?.avatars.find(x=>x.id===id),v=visitorId?activeUser(s,visitorId):undefined;
  const t=p?.avatarShares?.find(x=>x.id===ticket&&x.avatarId===id);
- if(!o||o.role!=='学生端'||!a||!['授权访问','公开'].includes(a.visibility)||!v||!t||['已撤销','已过期'].includes(avatarShareStatus(t))||permission==='对话'&&t.permission!=='浏览与对话'||v.id!==o.id&&!t.visitors.includes(v.id)&&avatarShareStatus(t)==='名额已满')return undefined;
+ if(!o||!isPersonalUser(o)||!a||!['授权访问','公开'].includes(a.visibility)||!v||!t||['已撤销','已过期'].includes(avatarShareStatus(t))||permission==='对话'&&t.permission!=='浏览与对话'||v.id!==o.id&&!t.visitors.includes(v.id)&&avatarShareStatus(t)==='名额已满')return undefined;
  return {avatar:publicAvatarFields(a),ticket:t,visitor:v};
 }
 export function claimAvatarShare(s:Store,ownerId:string,id:number,ticket:string,visitorId:string):Store{

@@ -5,11 +5,11 @@ import type {DiscoverAgent} from './agent-directory.ts';
 export type RoomAgent={id:string;addedBy:string;directoryId:string};
 export type RoomMessage={id:string;senderId:string;q:string;time:string;mentions:string[]};
 export type DiscussionRoom={id:string;name:string;ownerId:string;createdAt:string;studentIds:string[];agents:RoomAgent[];roles:Record<string,string>;messages:RoomMessage[];courseId?:number;classGroupId?:string;origin:'personal'|'class'};
-const student=(s:Store,id:string)=>{const u=activeUser(s,id);return u?.role==='学生端'?u:undefined};
+const student=(s:Store,id:string)=>{const u=activeUser(s,id);return u&&['学生端','教师端'].includes(u.role)?u:undefined};
 export function eligibleRoomStudents(s:Store,u:User,courseId?:number){
  const actor=student(s,u.id);if(!actor)return [];
  const cls=classesFor(s,actor).filter(b=>courseId===undefined||s.courses.some(c=>c.id===courseId&&c.classId===b.id));
- return s.users.filter(x=>x.id!==u.id&&x.role==='学生端'&&x.status==='启用'&&cls.some(c=>c.studentIds.includes(x.id)));
+ return s.users.filter(x=>x.id!==u.id&&x.status==='启用'&&cls.some(c=>x.role==='学生端'&&c.studentIds.includes(x.id)||x.role==='教师端'&&c.teacherId===x.id));
 }
 function rawRooms(s:Store):DiscussionRoom[]{
  const explicit=s.discussionRooms||[],ids=new Set(explicit.map(r=>r.id));
@@ -18,7 +18,7 @@ function rawRooms(s:Store):DiscussionRoom[]{
  return [...explicit,...legacy,...teacher];
 }
 function authorizedStudents(s:Store,r:DiscussionRoom){
- if(r.origin==='class'){const g=s.studentGroups?.find(g=>g.id===r.classGroupId),c=s.classes.find(c=>c.id===g?.classId);return g&&c?g.studentIds.filter(id=>c.studentIds.includes(id)&&student(s,id)):[]}
+ if(r.origin==='class'){const g=s.studentGroups?.find(g=>g.id===r.classGroupId),c=s.classes.find(c=>c.id===g?.classId);return g&&c?[...g.studentIds.filter(id=>c.studentIds.includes(id)&&student(s,id)),...(student(s,c.teacherId)?[c.teacherId]:[])]:[]}
  const owner=student(s,r.ownerId);if(!owner||r.courseId!==undefined&&!courseIds(s,owner).includes(r.courseId))return [];
  const eligible=eligibleRoomStudents(s,owner,r.courseId);return r.studentIds.filter(id=>id===owner.id||eligible.some(x=>x.id===id));
 }

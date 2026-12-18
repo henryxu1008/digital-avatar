@@ -1,0 +1,29 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+const origin='http://127.0.0.1:4197';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4197','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const p=await browser.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+ const route=page=>p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(page));
+ await p.goto(origin);await button(p,'教师端').click();await button(p,'校园账号').click();
+ await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await button(p,'登录').click();
+ await route('我的分身');await button(p,'＋ 创建分身').click();
+ const dialog=p.getByRole('dialog');
+ 
+ await p.getByLabel(/分身名称/).fill('教师备课助手');
+ await button(p,'创建并配置').click();
+ await p.getByText('教师备课助手',{exact:true}).first().waitFor();
+ await button(p,'开始对话').first().click();
+ await p.getByRole('dialog').getByLabel('对话问题').fill('教学目标');await button(p.getByRole('dialog'),'发送').click();
+ await p.getByRole('dialog').locator('.answer').getByText(/本地配置测试/).waitFor();await button(p.getByRole('dialog'),'关闭').click();
+ await route('个人积分');await p.getByRole('tab',{name:'兑换码'}).click();await p.getByRole('textbox',{name:'兑换码',exact:true}).fill('DEMO-STUDY-20');
+ await button(p,'核对兑换').click();await button(p.getByRole('dialog',{name:'确认兑换'}),'确认到账').click();
+ assert.equal(await p.locator('.wallet-total strong').innerText(),'20.0000');
+ await route('AI学习工作台');await p.getByRole('heading',{name:'个人备课检索'}).waitFor();
+ await route('知识库');await p.getByRole('heading',{name:'知识库',exact:true}).first().waitFor();
+ assert.deepEqual(errors,[]);console.log('Teacher personal browser flows passed');
+}finally{if(browser)await browser.close();server.kill()}

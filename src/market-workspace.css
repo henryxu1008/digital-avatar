@@ -1,0 +1,25 @@
+.visitor-market,.visitor-market-login,.market-chat{color:#222841}
+.visitor-market{min-height:100vh;background:#f8f9fd}
+.visitor-market>header{display:flex;align-items:center;justify-content:space-between;gap:18px;background:white;border-bottom:1px solid #e5e4ef;padding:14px 28px;flex-wrap:wrap}
+.market-brand{font-size:21px;font-weight:700;color:#4931bd}.market-brand small{display:block;font-size:13px;color:#626b83}
+.visitor-market nav,.market-filters,.market-services{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.visitor-market button,.market-chat button,.visitor-market-login button{cursor:pointer;border:1px solid #ddd9ed;border-radius:9px;background:white;color:#3e4260;padding:9px 14px;font:inherit}
+.visitor-market button.selected,.market-services button.selected{background:#eee8ff;color:#5032c5;border-color:#b6a5ff}
+.visitor-market button.primary,.market-chat button.primary,.visitor-market-login button.primary{background:#684be4;color:white;border-color:#684be4}
+.market-chat button:disabled,.visitor-market button:disabled,.visitor-market-login button:disabled{opacity:.5;cursor:not-allowed}
+.visitor-market>main{max-width:1500px;margin:auto;padding:28px}
+.market-entry-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:20px;margin-top:24px}
+.market-entry-grid article,.market-order,.visitor-market main>section,.market-session-layout>aside,.market-chat,.visitor-market-login section{background:white;border:1px solid #e4e3ef;border-radius:16px;padding:22px}
+.market-entry-grid article{display:flex;flex-direction:column;gap:10px}.market-entry-grid article h2,.market-entry-grid article p{margin:0}.market-entry-grid article button{margin-top:auto}
+.market-filters input,.market-session-layout aside input,.visitor-market-login input,.visitor-market-login select{border:1px solid #deddeb;border-radius:9px;padding:10px 12px;font:inherit}
+.market-session-layout{display:grid;grid-template-columns:minmax(190px,260px) minmax(0,1fr);gap:18px;min-height:60vh}
+.market-session-layout aside button{display:block;width:100%;text-align:left;margin-top:8px}
+.market-chat{display:flex;flex-direction:column;min-height:480px;min-width:0;gap:14px}
+.market-chat-head{border-bottom:1px solid #e9e7f1}.market-chat-head h2,.market-chat-head p{margin:4px 0 10px}
+.market-chat-log{flex:1;max-height:58vh;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:6px}
+.market-message.from-user{align-self:flex-end}.market-bubble{background:#f1eff8;border-radius:13px;padding:12px 16px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:90%}
+.from-user .market-bubble{background:#e9e0ff}.market-offer{background:#f5f0ff;border:1px solid #d9cbff;border-radius:12px;padding:14px;margin-top:8px}
+.market-compose{border-top:1px solid #e8e5f0;padding-top:12px}.market-compose form{display:flex;gap:10px;margin:10px 0}.market-compose textarea{flex:1;min-height:48px;border:1px solid #deddeb;border-radius:10px;padding:10px;font:inherit}
+.visitor-market-login{min-height:100vh;display:grid;place-items:center;background:#f5f3ff;padding:20px}.visitor-market-login section{width:min(420px,100%)}.visitor-market-login form{display:grid;gap:12px}
+.market-order{margin:12px 0}.market-chat .actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:760px){.market-session-layout{grid-template-columns:1fr}.visitor-market>main{padding:14px}.visitor-market>header{padding:12px}.market-compose form{flex-wrap:wrap}}

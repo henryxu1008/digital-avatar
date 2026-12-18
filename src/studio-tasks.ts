@@ -1,3 +1,4 @@
+import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,Course} from './identity.ts';
 import {activeUser,courseIds,visibleCourseChats} from './identity.ts';
 import type {DocumentSection} from './course-file-meta.ts';
@@ -8,7 +9,7 @@ export type StudioOutput={kind:StudioKind;cards:{heading:string;text:string;sour
 export type StudioTask={id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板';templateVersion:1;goal:string;difficulty:'基础'|'进阶'|'综合';createdAt:string;status:'待生成'|'生成中'|'已完成'|'失败';error?:string;artifactId?:string;attempts:number;startedAt?:string;finishedAt?:string;chatTurnIds?:number[]};
 type Source={name:string;assetId:string;sections:DocumentSection[]};
 const modes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'];
-const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return a?.role==='学生端'?a:undefined};
+const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return isPersonalUser(a)?a:undefined};
 function authorized(s:Store,u:User,t:StudioTask){const a=owner(s,u),c=s.courses.find(c=>c.id===t.courseId);return !!a&&!!c&&courseIds(s,a).includes(c.id)&&t.materials.every(m=>c.materials.includes(m)&&c.materialAssets?.[m]?.id===t.versions[m])}
 export function studioTasksFor(s:Store,u:User){const a=owner(s,u);return a?(s.personal[a.id]?.studioTasks||[]).filter(t=>authorized(s,a,t)):[]}
 export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:StudioKind[];materials:string[];mode:string;goal:string;difficulty:StudioTask['difficulty'];batchId:string}):Store{

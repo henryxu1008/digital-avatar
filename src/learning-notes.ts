@@ -1,3 +1,4 @@
+import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,CourseChat,AgentChat} from './identity.ts';
 import {activeUser,courseIds,visibleCourseChats,recordCourseChat} from './identity.ts';
 import {materialLocation} from './course-materials.ts';
@@ -6,11 +7,11 @@ export function noteSections(n:Pick<LearningNote,'book'|'chapter'|'sections'>):N
 export type AgentNoteSnapshot=AgentChat&{agentId:string;index:number};
 export type LearningNote={id:string;title:string;content:string;courseId?:number;courseName?:string;material?:string;book?:string;chapter?:string;sections?:NoteSection[];createdAt:string;updatedAt:string;origin:'手工记录'|'课程对话'|'旧笔记'|'Studio'|'分身对话';sourceArtifactId?:string;sourceVersions?:Record<string,string>;sourceMaterials?:string[];chatSnapshot?:CourseChat;agentSnapshot?:AgentNoteSnapshot;citationLabels?:Record<string,string[]>};
 export function notesFor(s:Store,u:User):LearningNote[]{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
  return s.personal[actor.id]?.learningNotes||[];
 }
 export function saveLearningNote(s:Store,u:User,input:{id?:string;title:string;content:string;courseId?:number;material?:string;origin?:LearningNote['origin'];sourceArtifactId?:string;sourceVersions?:Record<string,string>;sourceMaterials?:string[];chatSnapshot?:CourseChat;agentSnapshot?:AgentNoteSnapshot;citationLabels?:Record<string,string[]>}):Store{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return s;
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return s;
  const p=s.personal[actor.id];if(!p)return s;
  const all=p.learningNotes||[],old=all.find(n=>n.id===input.id),title=input.title.trim(),content=input.content.trim();
  if(input.agentSnapshot&&all.some(n=>n.agentSnapshot?.agentId===input.agentSnapshot?.agentId&&n.agentSnapshot?.index===input.agentSnapshot?.index))return s;
@@ -28,13 +29,13 @@ export function saveLearningNote(s:Store,u:User,input:{id?:string;title:string;c
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:old?all.map(n=>n.id===row.id?row:n):[row,...all]}}};
 }
 export function migrateLegacyNotes(s:Store,u:User):Store{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return s;
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return s;
  const p=s.personal[actor.id];if(!p?.notes.length)return s;
  const now=new Date().toISOString(),legacy:LearningNote[]=p.notes.map(content=>({id:crypto.randomUUID(),title:content.trim().split('\n')[0].slice(0,40)||'学习笔记',content,createdAt:now,updatedAt:now,origin:'旧笔记'}));
  return {...s,personal:{...s.personal,[actor.id]:{...p,notes:[],learningNotes:[...(p.learningNotes||[]),...legacy]}}};
 }
 export function removeLearningNote(s:Store,u:User,id:string):Store{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端'||!notesFor(s,actor).some(n=>n.id===id))return s;
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!notesFor(s,actor).some(n=>n.id===id))return s;
  const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:notesFor(s,actor).filter(n=>n.id!==id)}}};
 }
 
@@ -50,7 +51,7 @@ export function saveCourseChatNote(s:Store,u:User,courseId:number,time:number):S
 }
 export function noteSourceAllowed(s:Store,u:User,n:LearningNote):boolean{
  const actor=activeUser(s,u.id);
- if(actor?.role!=='学生端')return false;
+ if(!isPersonalUser(actor))return false;
  if(n.agentSnapshot&&(!n.agentSnapshot.reusable||!noteAgentOriginalAllowed(s,u,n)))return false;
  if(n.chatSnapshot?.a.includes('【本人课程学习记忆】'))return false;
  if(n.courseId===undefined)return !n.courseName&&!(n.sourceMaterials?.length)&&!n.chatSnapshot;
@@ -61,7 +62,7 @@ export function noteSourceAllowed(s:Store,u:User,n:LearningNote):boolean{
 
 /** Historical messages without verified provenance can be kept privately, not re-indexed. */
 export function saveAgentChatNote(s:Store,u:User,agentId:string,index:number):Store{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端'||!Number.isInteger(index)||index<0)return s;
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!Number.isInteger(index)||index<0)return s;
  const m=s.personal[actor.id]?.agentChats?.[agentId]?.[index];if(!m)return s;
  const match=/^course-assistant-(\d+)$/.exec(agentId),courseId=m.courseId??(match?Number(match[1]):undefined);
  if(courseId!==undefined&&!courseIds(s,actor).includes(courseId))return s;
@@ -69,7 +70,7 @@ export function saveAgentChatNote(s:Store,u:User,agentId:string,index:number):St
 }
 export function noteAgentOriginalAllowed(s:Store,u:User,n:LearningNote):boolean{
  const actor=activeUser(s,u.id),ref=n.agentSnapshot;
- if(actor?.role!=='学生端'||!ref)return false;
+ if(!isPersonalUser(actor)||!ref)return false;
  if(ref.courseId!==undefined&&!courseIds(s,actor).includes(ref.courseId))return false;
  const m=s.personal[actor.id]?.agentChats?.[ref.agentId]?.[ref.index];
  return !!m&&m.q===ref.q&&m.a===ref.a;

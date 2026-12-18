@@ -228,3 +228,14 @@ aside{overflow:hidden;min-height:0}.brand,.nav-label,.side-note{flex-shrink:0}.m
 .experiment-modal .experiment-detail-block .field textarea{width:100%;box-sizing:border-box}
 .experiment-modal .experiment-detail-block .field .actions{justify-content:flex-end}
 @media(max-width:640px){.student-experiment-workspace .experiment-library-card{min-height:0}.experiment-modal .modal-actions{flex-wrap:wrap}.student-experiment-workspace .course-filters>*{max-width:100%;min-width:0}}
+
+.workspace-menu{position:relative}
+.workspace-menu>summary{cursor:pointer;list-style:none;border:1px solid var(--border);border-radius:7px;padding:9px 15px;background:#fff;color:#596579}
+.workspace-menu>summary::-webkit-details-marker{display:none}
+.workspace-menu[open]>summary,.workspace-menu>summary:hover{background:#f0edff;color:#6557e6}
+.workspace-menu-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:grid;grid-template-columns:repeat(3,minmax(110px,1fr));gap:12px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:14px;box-shadow:0 8px 24px #293b5c20}
+.workspace-menu-panel section{display:flex;flex-direction:column;gap:4px}
+.workspace-menu-panel strong{font-size:12px;color:#697386;padding:4px 7px}
+.workspace-menu-panel button{text-align:left;border:0;padding:8px}
+.workspace-menu-panel button[aria-current=page]{background:#f0edff;color:#5549cd}
+@media(max-width:720px){.workspace-menu-panel{position:fixed;top:auto;left:12px;right:12px;grid-template-columns:repeat(3,minmax(0,1fr));max-height:65vh;overflow:auto}}

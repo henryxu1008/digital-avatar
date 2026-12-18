@@ -1,15 +1,19 @@
+import {activeUser} from './identity.ts';
+import {avatarBlocked} from './avatar-moderation.ts';
 import type {Store,User,Lead,LeadStatus,PageVisit} from './identity';
 import {shareAccess} from './personal-avatar.ts';
+import {isPersonalUser} from './personal-access.ts';
 export type PublicRoute={ownerId:string;avatarId:number;ticket?:string};
 export type ConsultationInput={requestId:string;name:string;contactType:Lead['contactType'];contact:string;need:string;consent:boolean};
 export const publicHash=(ownerId:string,avatarId:number)=>'#/avatar/'+encodeURIComponent(ownerId)+'/'+String(avatarId);
 export function parsePublic(hash:string):PublicRoute|null{try{const parts=hash.split('/');if(![4,5].includes(parts.length)||parts[0]!=='#'||parts[1]!=='avatar')return null;const ownerId=decodeURIComponent(parts[2]),avatarId=Number(parts[3]);return ownerId&&Number.isSafeInteger(avatarId)&&avatarId>0?{ownerId,avatarId,...(parts.length===5?{ticket:parts[4]}:{})}:null}catch{return null}}
 export function publicProfile(s:Store,route:PublicRoute,visitorId?:string){
+ if(avatarBlocked(s,route.ownerId,route.avatarId)&&visitorId!==route.ownerId)return null;
  const owner=s.users.find(u=>u.id===route.ownerId&&u.status==='启用'&&['学生端','教师端'].includes(u.role));
  const access=route.ticket?shareAccess(s,route.ownerId,route.avatarId,route.ticket,visitorId):undefined;
  const a=route.ticket?access?.avatar:owner?s.personal[owner.id]?.avatars.find(a=>a.id===route.avatarId&&a.visibility==='公开'):undefined;
  if(!a)return null;
- return {id:a.id,name:a.name,intro:a.intro,...(a.image?{image:a.image}:{}),consultation:!route.ticket&&owner?.role==='学生端'&&a.consultation===true};
+ return {id:a.id,name:a.name,intro:a.intro,...(a.image?{image:a.image}:{}),consultation:!route.ticket&&!!owner&&a.consultation===true};
 }
 export function recordVisit(s:Store,route:PublicRoute,id:string):Store{
  if(!publicProfile(s,route)||(s.pageVisits||[]).some(v=>v.id===id))return s;
@@ -29,17 +33,17 @@ export function validateConsultation(input:ConsultationInput):string{
  if(!input.requestId)return '请求无效，请重新打开表单。';
  return '';
 }
-export function createLead(s:Store,route:PublicRoute,input:ConsultationInput):{store:Store;id?:string;error?:string}{
+export function createLead(s:Store,route:PublicRoute,input:ConsultationInput,source:Lead['source']='分身主页'):{store:Store;id?:string;error?:string}{
  const profile=publicProfile(s,route);
  if(!profile?.consultation)return {store:s,error:'服务咨询暂不可用。'};
  const error=validateConsultation(input);if(error)return {store:s,error};
  const existing=(s.leads||[]).find(l=>l.ownerId===route.ownerId&&l.avatarId===route.avatarId&&l.requestId===input.requestId);
  if(existing)return {store:s,id:existing.id};
  const now=new Date().toISOString();
- const l:Lead={id:'L-'+crypto.randomUUID().slice(0,12),requestId:input.requestId,ownerId:route.ownerId,avatarId:route.avatarId,avatarName:profile.name,name:input.name.trim()||'未填写称呼',contactType:input.contactType,contact:input.contact.trim(),need:input.need.trim(),source:'分身主页',createdAt:now,consentAt:now,status:'待跟进',followups:[]};
+ const l:Lead={id:'L-'+crypto.randomUUID().slice(0,12),requestId:input.requestId,ownerId:route.ownerId,avatarId:route.avatarId,avatarName:profile.name,name:input.name.trim()||'未填写称呼',contactType:input.contactType,contact:input.contact.trim(),need:input.need.trim(),source,createdAt:now,consentAt:now,status:'待跟进',followups:[]};
  return {store:{...s,leads:[l,...(s.leads||[])]},id:l.id};
 }
-function allowedOwner(s:Store,u:User){return u.role==='学生端'&&s.users.some(a=>a.id===u.id&&a.role==='学生端'&&a.status==='启用')}
+function allowedOwner(s:Store,u:User){return isPersonalUser(activeUser(s,u.id))}
 export function ownLeads(s:Store,u:User){return allowedOwner(s,u)?(s.leads||[]).filter(l=>l.ownerId===u.id):[]}
 export const nextStates=(s:LeadStatus):LeadStatus[]=>s==='待跟进'?['跟进中','已关闭']:s==='跟进中'?['跟进中','待成交','已关闭']:s==='待成交'?['待成交','跟进中','已关闭']:[];
 export function followLead(s:Store,u:User,id:string,status:LeadStatus,note:string):Store{

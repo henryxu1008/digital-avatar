@@ -1,12 +1,13 @@
 import {useState} from 'react';
 import type {Store,User,Ledger} from './identity';
-import {studentWallet,redeemWalletCode,walletKinds,demoWalletCodes} from './student-wallet';
+import {studentWallet,redeemWalletCode,walletKinds,demoWalletCodes,walletCodeFor} from './student-wallet';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import './student-wallet.css';
 
 const tabs=['流水','课程额度','兑换码'] as const;
 type Tab=typeof tabs[number];
 export function StudentWallet({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void}){
+ const tabs:readonly Tab[]=user.role==='教师端'?['流水','兑换码']:['流水','课程额度','兑换码'];
  const wallet=studentWallet(store,user);
  const [tab,setTab]=useState<Tab>('流水'),[course,setCourse]=useState('全部'),[direction,setDirection]=useState('全部'),[query,setQuery]=useState(''),[page,setPage]=useState(1),[code,setCode]=useState(''),[confirm,setConfirm]=useState(false),[detail,setDetail]=useState<Ledger|null>(null);
  const close=()=>{setConfirm(false);setDetail(null)};
@@ -15,15 +16,15 @@ export function StudentWallet({store,user,setStore,notify}:{store:Store;user:Use
   const next=e.key==='ArrowRight'?(index+1)%tabs.length:e.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:-1;
   if(next<0)return;e.preventDefault();setTab(tabs[next]);(e.currentTarget.parentElement?.children[next] as HTMLElement|undefined)?.focus();
  };
- if(!wallet)return <p>当前账号无法查看学生钱包。</p>;
+ if(!wallet)return <p>当前账号无法查看个人钱包。</p>;
  const filtered=wallet.ledger.filter(l=>(course==='全部'||String(l.courseId||'未关联')===course)&&(direction==='全部'||(direction==='收入'?l.amount>0:l.amount<0))&&l.reason.includes(query.trim()));
  const pages=Math.max(1,Math.ceil(filtered.length/15)),current=Math.min(page,pages);
- const candidate=demoWalletCodes.find(c=>c.code===code.trim().toUpperCase());
- const codeError=code.trim()&&!candidate?'兑换码无效。':candidate&&wallet.redeemed.includes(candidate.code)?'此兑换码已使用。':'';
+ const candidate=walletCodeFor(store,code);
+ const codeError=code.trim()&&!candidate?'兑换码无效、已停用、过期或用完。':candidate&&wallet.redeemed.includes(candidate.code)?'此兑换码已使用。':'';
  const redeem=()=>{const next=redeemWalletCode(store,user,code);if(next===store){notify('兑换失败：兑换码无效或已使用');close();return}setStore(next);close();setCode('');setTab('流水');setPage(1);setCourse('全部');setDirection('全部');setQuery('');notify('兑换成功，积分及流水已更新')};
  const courseName=(id?:number)=>id?store.courses.find(c=>c.id===id)?.name||'历史课程':'未关联';
  return <div className="student-wallet">
- <div className="heading"><div><h1>实验积分</h1><p>查看钱包余额、课程发放记录及积分使用明细。</p></div></div>
+ <div className="heading"><div><h1>{user.role==='教师端'?'个人积分':'实验积分'}</h1><p>查看钱包余额、课程发放记录及积分使用明细。</p></div></div>
  <div className="wallet-cards"><div className="wallet-card wallet-total"><span>钱包总余额</span><strong>{wallet.balance.toFixed(4)}</strong><small>总余额 · 共享可用 {wallet.shared.toFixed(4)}</small></div>{walletKinds.map(k=><div className="wallet-card" key={k}><span>{k}积分</span><strong>{wallet.balances[k].toFixed(4)}</strong><small>{k==='赠送'?'含历史教学积分':'本地分类余额'}</small></div>)}</div>
  <section className="wallet-section"><div className="wallet-tabs" role="tablist" aria-label="钱包内容">{tabs.map((t,i)=><button role="tab" id={'wallet-tab-'+i} aria-controls="wallet-tabpanel" aria-selected={tab===t} tabIndex={tab===t?0:-1} onKeyDown={e=>moveTab(e,i)} className={tab===t?'selected':''} key={t} onClick={()=>setTab(t)}>{t}</button>)}</div>
  <div id="wallet-tabpanel" role="tabpanel" aria-labelledby={'wallet-tab-'+tabs.indexOf(tab)}>

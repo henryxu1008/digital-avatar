@@ -2,11 +2,12 @@ import type {Store,User,Ledger} from './identity.ts';
 import {activeUser,isFull,audit,roundPoints} from './identity.ts';
 import {skillsFor} from './student-skills.ts';
 import {spendablePoints,sharedDebitParts} from './wallet-allocation.ts';
+import {isPersonalUser} from './personal-access.ts';
 export type TrainingProductStatus='草稿'|'待审核'|'已发布'|'已下架';
 export type TrainingProduct={id:string;name:string;description:string;avatarId:number;skillId:string;price:string;status:TrainingProductStatus;updatedAt:string;reviewNote?:string};
 export type TrainingProductInput=Omit<TrainingProduct,'id'|'status'|'updatedAt'>&{id?:string};
-export type TrainingOrder={id:string;productId:string;productName:string;price:string;status:'待确认'|'待执行'|'执行中'|'已交付'|'已退款'|'异常待处理'|'已取消';createdAt:string;result?:string;taskId?:string;refundId?:string;buyerId?:string;sellerId?:string;productVersion?:string;input?:string};
-function own(s:Store,u:User){const a=activeUser(s,u.id);return a?.role==='学生端'?s.personal[a.id]:undefined}
+export type TrainingOrder={id:string;productId:string;productName:string;price:string;status:'待确认'|'待执行'|'执行中'|'已交付'|'已退款'|'异常待处理'|'已取消';createdAt:string;result?:string;taskId?:string;refundId?:string;buyerId?:string;sellerId?:string;productVersion?:string;input?:string;sourceSessionId?:string;sourceAvatarId?:number;sourceKind?:'资源广场会话'};
+function own(s:Store,u:User){const a=activeUser(s,u.id);return isPersonalUser(a)?s.personal[a.id]:undefined}
 export function productsFor(s:Store,u:User){return own(s,u)?.trainingProducts||[]}
 export function ordersFor(s:Store,u:User){if(!own(s,u))return [];return [...(s.trainingTransactions||[]).filter(o=>o.buyerId===u.id||o.sellerId===u.id),...(own(s,u)?.trainingOrders||[])]}
 export function validCapability(s:Store,u:User,p:Pick<TrainingProduct,'avatarId'|'skillId'>){const owner=own(s,u);return !!owner?.avatars.some(a=>a.id===p.avatarId)&&skillsFor(s,u).some(k=>k.id===p.skillId&&k.enabled&&k.avatarIds.includes(p.avatarId)&&(k.kind!=='agent'||owner.avatars.some(a=>String(a.id)===k.config)))}
@@ -28,21 +29,21 @@ export function changeTrainingProduct(s:Store,u:User,id:string,action:'submit'|'
 
 export function reviewTrainingProduct(s:Store,u:User,ownerId:string,id:string,approved:boolean,note:string):Store{
  const actor=activeUser(s,u.id),owner=s.personal[ownerId],p=owner?.trainingProducts?.find(x=>x.id===id);
- const seller=s.users.find(x=>x.id===ownerId&&x.role==='学生端');
+ const seller=s.users.find(x=>x.id===ownerId&&isPersonalUser(x));
  if(!actor||!isFull(actor)||!seller||!p||p.status!=='待审核'||!note.trim()||note.length>1000||approved&&(seller.status!=='启用'||!validCapability(s,seller,p)))return s;
  return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(x=>x.id===id?{...x,status:approved?'已发布':'已下架',reviewNote:note.trim(),updatedAt:new Date().toISOString()}:x)}}},actor,(approved?'审核发布':'审核下架')+'技能商品 '+id);
 }
 export function publishedProducts(s:Store,u:User){
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
- return s.users.filter(v=>v.id!==actor.id&&v.role==='学生端'&&v.status==='启用').flatMap(v=>(s.personal[v.id]?.trainingProducts||[]).filter(p=>p.status==='已发布'&&validCapability(s,v,p)).map(p=>({ownerId:v.id,product:p})));
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
+ return s.users.filter(v=>v.id!==actor.id&&isPersonalUser(v)).flatMap(v=>(s.personal[v.id]?.trainingProducts||[]).filter(p=>p.status==='已发布'&&validCapability(s,v,p)).map(p=>({ownerId:v.id,product:p})));
 }
 export function createTrainingOrder(s:Store,u:User,ownerId:string,productId:string,input:string,requestId:string):Store{
  const actor=activeUser(s,u.id),listing=publishedProducts(s,u).find(x=>x.ownerId===ownerId&&x.product.id===productId);
- if(actor?.role!=='学生端'||!listing||!input.trim()||input.length>2000||!requestId|| (s.trainingTransactions||[]).some(o=>o.id===requestId))return s;
+ if(!isPersonalUser(actor)||!listing||!input.trim()||input.length>2000||!requestId|| (s.trainingTransactions||[]).some(o=>o.id===requestId))return s;
  const p=listing.product,o:TrainingOrder={id:requestId,productId:p.id,productName:p.name,price:p.price,status:'待确认',createdAt:new Date().toISOString(),buyerId:actor.id,sellerId:ownerId,productVersion:p.updatedAt,input:input.trim()};
  return {...s,trainingTransactions:[o,...(s.trainingTransactions||[])]};
 }
-function postPoints(s:Store,id:string,amount:number,reason:string,refundParts?:Ledger['walletParts']):Store{
+export function postPoints(s:Store,id:string,amount:number,reason:string,refundParts?:Ledger['walletParts']):Store{
  const p=s.personal[id];if(!p)return s;const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
  const walletParts=amount<0?sharedDebitParts(p.ledger,-amount):refundParts;
  return {...s,personal:{...s.personal,[id]:{...p,points:roundPoints(p.points+amount),ledger:[{id:time,amount,reason,walletParts},...p.ledger]}}};
@@ -52,7 +53,7 @@ function orderRefundParts(s:Store,buyerId:string,id:string){
 }
 export function actTrainingOrder(s:Store,u:User,id:string,action:'confirm'|'cancel'|'deliver'|'fail'):Store{
  const actor=activeUser(s,u.id),o=s.trainingTransactions?.find(x=>x.id===id);
- if(actor?.role!=='学生端'||!o)return s;
+ if(!isPersonalUser(actor)||!o)return s;
  const buyer=activeUser(s,o.buyerId||null),seller=activeUser(s,o.sellerId||null);
  const amount=Number(o.price);if(!Number.isFinite(amount)||amount<=0)return s;
  let next=s,patch:Partial<TrainingOrder>;

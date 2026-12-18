@@ -1,3 +1,4 @@
+import {isPersonalUser} from './personal-access.ts';
 import type {StudioKind,StudioOutput} from './studio-tasks.ts';
 import {studioArtifactAuthorized} from './studio-tasks.ts';
 import type {Store,User} from './identity.ts';
@@ -9,22 +10,22 @@ export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'
 export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
 const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+r.result,...(r.evidence||[]).map(e=>'关联成果：'+e.title+'（'+e.kind+'）'),...(r.feedback?[(r.status==='待验收'?'上次教师反馈：':'教师反馈：')+r.feedback]:[])].join('\n');
 export function artifactsFor(s:Store,u:User):LearningArtifact[]{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
  const rows=(s.personal[actor.id]?.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId))&&(!a.sourceVersions||Object.entries(a.sourceVersions).every(([name,id])=>s.courses.find(c=>c.id===a.courseId)?.materialAssets?.[name]?.id===id)));
  const runs=new Map(experimentRunsFor(s,actor).map(r=>[r.id,r]));const seen=new Set<string>();
  return rows.flatMap(a=>{if(a.kind!=='实验成果')return [a];const r=runs.get(a.sourceId);if(!r||seen.has(r.id)||!r.submittedAt||!r.result)return [];seen.add(r.id);return [{...a,content:experimentContent(r)}]});
 }
 export function artifactSources(s:Store,u:User):ArtifactSource[]{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return [];
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
  const courses=s.courses.filter(c=>courseIds(s,actor).includes(c.id));
  const notes:ArtifactSource[]=notesFor(s,actor).filter(n=>noteSourceAllowed(s,actor,n)).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions}));
- const quizzes:ArtifactSource[]=courses.flatMap(c=>{const rows=visibleQuizAttempts(s,actor,c.id);if(!rows.length)return [];const summary=quizSummary(rows);return [{kind:'自测报告',sourceId:String(c.id),courseId:c.id,courseName:c.name,title:c.name+' · 自测报告',materials:[...new Set(rows.flatMap(a=>a.material?[a.material]:[]))],content:['按各题最近一次作答统计','已答题目：'+summary.answered,'正确题目：'+summary.correct,'当前错题：'+summary.wrong.length,...summary.points.map(p=>p.point+'：'+p.correct+'/'+p.total),...summary.wrong.map(a=>'错题：'+a.question+'\n我的答案：'+a.options[a.selected]+'\n正确答案：'+a.options[a.correct]+'\n解析：'+a.explanation)].join('\n')}]});
- const assignments=experimentAssignmentsFor(s,actor);
- const experiments:ArtifactSource[]=experimentRunsFor(s,actor).flatMap(r=>{const a=assignments.find(x=>x.id===r.assignmentId);if(!a||!r.result||!r.submittedAt)return [];return [{kind:'实验成果',sourceId:r.id,title:(a.demo?'【演示】':'')+a.title,courseId:r.courseId,courseName:courses.find(c=>c.id===r.courseId)?.name,materials:[],content:experimentContent(r)}]});
+ const quizzes:ArtifactSource[]=actor.role==='学生端'?courses.flatMap(c=>{const rows=visibleQuizAttempts(s,actor,c.id);if(!rows.length)return [];const summary=quizSummary(rows);return [{kind:'自测报告',sourceId:String(c.id),courseId:c.id,courseName:c.name,title:c.name+' · 自测报告',materials:[...new Set(rows.flatMap(a=>a.material?[a.material]:[]))],content:['按各题最近一次作答统计','已答题目：'+summary.answered,'正确题目：'+summary.correct,'当前错题：'+summary.wrong.length,...summary.points.map(p=>p.point+'：'+p.correct+'/'+p.total),...summary.wrong.map(a=>'错题：'+a.question+'\n我的答案：'+a.options[a.selected]+'\n正确答案：'+a.options[a.correct]+'\n解析：'+a.explanation)].join('\n')}]}) : [];
+ const assignments=actor.role==='学生端'?experimentAssignmentsFor(s,actor):[];
+ const experiments:ArtifactSource[]=(actor.role==='学生端'?experimentRunsFor(s,actor):[]).flatMap(r=>{const a=assignments.find(x=>x.id===r.assignmentId);if(!a||!r.result||!r.submittedAt)return [];return [{kind:'实验成果',sourceId:r.id,title:(a.demo?'【演示】':'')+a.title,courseId:r.courseId,courseName:courses.find(c=>c.id===r.courseId)?.name,materials:[],content:experimentContent(r)}]});
  return [...notes,...quizzes,...experiments];
 }
 export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],sourceId:string):Store{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return s;
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return s;
  const p=s.personal[actor.id],source=artifactSources(s,actor).find(x=>x.kind===kind&&x.sourceId===sourceId);
  if(!p||!source||!source.content.trim()||source.content.length>100000)return s;
  const all=(p.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId))&&(!a.sourceVersions||Object.entries(a.sourceVersions).every(([name,id])=>s.courses.find(c=>c.id===a.courseId)?.materialAssets?.[name]?.id===id)));
@@ -36,7 +37,7 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
 }
 // Recover only authentic, previously submitted learning records; never duplicate personal notes or invent examples.
 export function syncMissingArtifactRecords(s:Store,u:User):Store{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端'||!s.personal[actor.id])return s;
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!s.personal[actor.id])return s;
  const existing=s.personal[actor.id].learningArtifacts||[];
  const registered=new Set(existing.map(a=>a.kind+':'+a.sourceId));
  let next=s;
@@ -47,7 +48,7 @@ export function syncMissingArtifactRecords(s:Store,u:User):Store{
  return next;
 }
 export function removeArtifact(s:Store,u:User,id:string):Store{
- const actor=activeUser(s,u.id);if(actor?.role!=='学生端'||!artifactsFor(s,actor).some(a=>a.id===id))return s;
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!artifactsFor(s,actor).some(a=>a.id===id))return s;
  const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).filter(a=>a.id!==id),studioTasks:p.studioTasks?.filter(t=>t.artifactId!==id)}}};
 }
 

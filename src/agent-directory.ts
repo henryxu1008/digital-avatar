@@ -1,10 +1,11 @@
+import {avatarBlocked} from './avatar-moderation.ts';
 import type {Store,User} from './identity.ts';
 import {courseIds} from './identity.ts';
 import {categoryTree,assignedTrail,ownerPath,platformPath} from './agent-category-tree.ts';
 export type AgentKind='教师分身'|'学生分身'|'我的分身'|'智能体';
 export type DiscoverAgent={id:string;name:string;category:string;intro:string;tags:string[];glyph:string;tone:string;subtitle?:string;courseId?:number;welcome?:string;image?:string;kind?:AgentKind;ownerId?:string;avatarId?:number;categoryIds?:string[];categoryLabels?:string[]};
-export const resourceKindByPage:Record<string,AgentKind>={'教师资源':'教师分身','学生资源':'学生分身','智能体':'智能体'};
-export const resourceLabel=(kind:string)=>kind==='教师分身'?'教师资源':kind==='学生分身'?'学生资源':kind;
+export const resourceKindByPage:Record<string,AgentKind>={'教师分身':'教师分身','学生分身':'学生分身','智能体':'智能体'};
+export const resourceLabel=(kind:string)=>kind;
 export const directoryCategories=['全部','教师分身','学生分身','我的分身','智能体'];
 export const courseAgentId=(id:number)=>'course-assistant-'+id;
 export function courseAgents(s:Store,actor:User|null):DiscoverAgent[]{
@@ -18,11 +19,11 @@ function buildDirectory(s:Store,userId:string|null,platform:DiscoverAgent[]):Dis
  const nodes=categoryTree(s,platform),result:DiscoverAgent[]=[];
  for(const owner of s.users){if(owner.status!=='启用'||!['学生端','教师端'].includes(owner.role))continue;
  const own=owner.id===userId;const org=s.orgs.find(o=>o.id===owner.orgId)?.name;
- (s.personal[owner.id]?.avatars||[]).forEach((a,i)=>{if(!own&&a.visibility!=='公开')return;
- const kind:AgentKind=own?'我的分身':owner.role==='教师端'?'教师分身':'学生分身';
- const category=own?(i===0?'主分身':'其他分身'):(owner.major||org||'未配置');
+ (s.personal[owner.id]?.avatars||[]).forEach((a,i)=>{if(!own&&(a.visibility!=='公开'||avatarBlocked(s,owner.id,a.id)))return;
+ const kind:AgentKind=own&&a.visibility!=='公开'?'我的分身':owner.role==='教师端'?'教师分身':'学生分身';
+ const category=kind==='我的分身'?(i===0?'主分身':'其他分身'):(owner.major||org||'未配置');
  const id=own?'personal-'+a.id:'shared-'+owner.id+'-'+a.id;
- const trail=assignedTrail(s,nodes,kind,id,own?[category]:ownerPath(s,owner));
+ const trail=assignedTrail(s,nodes,kind,id,kind==='我的分身'?[category]:ownerPath(s,owner));
  result.push({id,name:a.name,kind,category,intro:a.intro,image:a.image,tags:[category],glyph:a.name.slice(0,1),tone:kind==='教师分身'?'blue':'violet',subtitle:own?category:owner.name+' · '+category,ownerId:owner.id,avatarId:a.id,categoryIds:trail.map(n=>n.id),categoryLabels:trail.map(n=>n.name)});
  });
  }

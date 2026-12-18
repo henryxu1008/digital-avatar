@@ -1,3 +1,4 @@
+import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,Personal} from './identity.ts';
 import {activeUser} from './identity.ts';
 export type SkillKind='builtin'|'HTTPAPI'|'script'|'agent';
@@ -7,7 +8,7 @@ export type SkillField={name:string;type:'string'|'number'|'boolean';required:bo
 export type StudentSkill={id:string;name:string;description:string;kind:SkillKind;fields:SkillField[];outputSchema:string;config:string;backend?:SkillBackend;avatarIds:number[];enabled:boolean;updatedAt:string};
 export type SkillInput=Omit<StudentSkill,'id'|'updatedAt'>&{id?:string};
 const builtins:StudentSkill[]=[{id:'builtin-outline',name:'学习提纲整理',description:'结构化学习主题（本地样例）',kind:'builtin',fields:[{name:'topic',type:'string',required:true}],outputSchema:'{"type":"object"}',config:'平台内置样例',avatarIds:[],enabled:true,updatedAt:''}];
-function own(s:Store,u:User){const a=activeUser(s,u.id);return a?.role==='学生端'?s.personal[a.id]:undefined}
+function own(s:Store,u:User){const a=activeUser(s,u.id);return isPersonalUser(a)?s.personal[a.id]:undefined}
 export function skillsFor(s:Store,u:User):StudentSkill[]{const p=own(s,u);if(!p)return [];return [...builtins.map(b=>({...b,avatarIds:(p.skillBindings?.[b.id]||[]).filter(id=>p.avatars.some(a=>a.id===id))})),...(p.skills||[]).map(k=>({...k,avatarIds:k.avatarIds.filter(id=>p.avatars.some(a=>a.id===id))}))]}
 // Both explicit child calls and enabled agent skills contribute to the same graph.
 export function hasAvatarCallCycle(p:Personal):boolean{

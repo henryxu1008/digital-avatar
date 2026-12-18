@@ -1,3 +1,4 @@
+import {isPersonalUser} from './personal-access.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,emptyPersonal,audit,visibleCourseChats} from './identity.ts';
 import {notesFor,noteSourceAllowed} from './learning-notes.ts';
@@ -6,8 +7,8 @@ import type {MaterialAsset,DocumentSection} from './course-file-meta.ts';
 export type KnowledgeSourceType='手工文本'|'学习笔记'|'学习产物'|'上传文件'|'课程资料';
 export type KnowledgeEntry={id:string;title:string;content:string;sourceType:KnowledgeSourceType;sourceId?:string;courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number;targetAvatarId?:number;sourceVersion?:string;enabled:boolean;createdAt:string;updatedAt:string;createdBy?:string;updatedBy?:string;asset?:MaterialAsset;fileType?:string;size?:number;sections?:{label:string;text:string}[];hitCount?:number;indexLimited?:boolean};
 export type PersonalKnowledge={id:string;avatarId?:number;name:string;intro:string;entries:KnowledgeEntry[];createdAt:string;updatedAt:string};
-export function knowledgeFor(s:Store,u:User):PersonalKnowledge[]{const actor=activeUser(s,u.id);return actor?.role==='学生端'?s.personal[actor.id]?.knowledgeBases||[]:[]}
-function own(s:Store,u:User){const actor=activeUser(s,u.id);return actor?.role==='学生端'?(s.personal[actor.id]||emptyPersonal()):undefined}
+export function knowledgeFor(s:Store,u:User):PersonalKnowledge[]{const actor=activeUser(s,u.id);return isPersonalUser(actor)?s.personal[actor.id]?.knowledgeBases||[]:[]}
+function own(s:Store,u:User){const actor=activeUser(s,u.id);return isPersonalUser(actor)?(s.personal[actor.id]||emptyPersonal()):undefined}
 function write(s:Store,u:User,bases:PersonalKnowledge[]):Store{const p=own(s,u);return p?{...s,personal:{...s.personal,[u.id]:{...p,knowledgeBases:bases}}}:s}
 export function knowledgeAvatarIds(s:Store,u:User,id:string){if(!knowledgeFor(s,u).some(k=>k.id===id))return [];const k=knowledgeFor(s,u).find(k=>k.id===id)!;return (own(s,u)?.avatars||[]).filter(a=>a.knowledgeIds===undefined?k.avatarId===a.id:a.knowledgeIds.includes(id)).map(a=>a.id)}
 export function saveKnowledge(s:Store,u:User,input:{id?:string;name:string;intro:string}):Store{

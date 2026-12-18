@@ -40,7 +40,7 @@ test('redemption is scoped, idempotent and reflected in course records',()=>{
  assert.equal(studentWallet(s,a).balance,before.balance+50);
  assert.equal(studentWallet(s,a).balances['订阅'],50);
  assert.equal(redeemWalletCode(s,a,'DEMO-MONTH-50'),s);
- assert.equal(redeemWalletCode(s,t,'DEMO-STUDY-20'),s);
+ assert.equal(studentWallet(s,t).balance,0);const teacherWallet=redeemWalletCode(s,t,'DEMO-STUDY-20');assert.equal(studentWallet(teacherWallet,t).balance,20);assert.equal(redeemWalletCode(teacherWallet,t,'DEMO-STUDY-20'),teacherWallet);
  assert.equal(studentWallet(s,b).balance,100);
  assert.equal(redeemWalletCode(s,a,'invalid'),s);
  s=grantPoints(s,t,'C01',12,1,'test-grant');
