@@ -926,8 +926,8 @@ try {
  await shareDialog.getByRole('button',{name:'完成',exact:true}).click();
  await avatarCard.getByRole('button',{name:'配置',exact:true}).click();await page.getByRole('button',{name:'主页与分享',exact:true}).click();
  const visitor=await context.newPage();visitor.on('pageerror',e=>errors.push(String(e)));
- await visitor.goto(authorizedUrl);await visible(visitor.getByRole('heading',{name:'授权链接需要登录',exact:true}));
- await visitor.getByRole('link',{name:'登录并访问',exact:true}).click();
+ await visitor.goto(authorizedUrl);await visible(visitor.getByRole('heading',{name:'页面不可访问',exact:true}));
+ await visitor.getByRole('link',{name:'登录后重试',exact:true}).click();
  await visible(visitor.getByRole('button',{name:'校园账号',exact:true}));await visitor.getByRole('button',{name:'校园账号',exact:true}).click();
  await visitor.getByLabel('校园账号',{exact:true}).fill('S001');await visitor.getByPlaceholder('请输入密码').fill('Student@2026');
  await visitor.getByRole('button',{name:'登录',exact:true}).click();await visible(visitor.getByRole('heading',{name:'分身浏览器验收',exact:true}));

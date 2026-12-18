@@ -8,31 +8,50 @@ import type {DiscoverAgent} from './agent-directory';
 import {marketEntries,resolveMarketEntry,marketSessions,appendMarketMessage,confirmMarketOffer,cancelMarketOffer,visitorAccounts,openVisitorAccount,visitorKey} from './market-conversations';
 import type {MarketPrincipal,MarketEntry} from './market-conversations';
 import './market-workspace.css';
+import {MarketDirectory} from './market-directory';
+import {VisitorPublicWorks} from './visitor-public-works';
+import {spendablePoints} from './wallet-allocation';
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
-export function MarketConversation({store,setStore,platform,principal,entryKey}:{principal:MarketPrincipal;entryKey:string}&Shared){
+type MarketDraft={text:string;product:string};
+export function MarketConversation({store,setStore,platform,principal,entryKey,drafts}:{principal:MarketPrincipal;entryKey:string;drafts?:Map<string,MarketDraft>}&Shared){
  const entry=resolveMarketEntry(store,platform,entryKey,principal);
  const conversation=marketSessions(store,principal).find(c=>c.agentKey===entryKey);
- const [text,setText]=useState(''),[product,setProduct]=useState(''),[notice,setNotice]=useState('');
+ const [text,setText]=useState(()=>drafts?.get(entryKey)?.text||''),[product,setProduct]=useState(()=>drafts?.get(entryKey)?.product||''),[notice,setNotice]=useState('');
+ const composeRef=useRef<HTMLTextAreaElement>(null);
+ useEffect(()=>{if(drafts){if(text||product)drafts.set(entryKey,{text,product});else drafts.delete(entryKey)}},[drafts,entryKey,text,product]);
+ useEffect(()=>{
+  if(product&&!entry?.products.some(p=>p.id===product)){setProduct('');setNotice('所选服务已变更或下架，请重新选择。')}
+ },[entry,product]);
  const visit=useRef(crypto.randomUUID());
+ const logRef=useRef<HTMLDivElement>(null);
  const [consult,setConsult]=useState(false),[receipt,setReceipt]=useState('');
  const [lead,setLead]=useState<ConsultationInput>(()=>({requestId:crypto.randomUUID(),name:'',contactType:'电子邮箱',contact:'',need:'',consent:false}));
  const route=entry?.ownerId&&entry.avatarId!==undefined?{ownerId:entry.ownerId,avatarId:entry.avatarId}:undefined;
  const canConsult=!entryKey.startsWith('ticket:')&&!!route&&publicProfile(store,route)?.consultation===true&&(!('userId' in principal)||principal.userId!==route.ownerId);
+ const personalWallet='userId' in principal?store.personal[principal.userId]:undefined;
+ const balance='visitorId' in principal?store.visitorAccounts?.find(v=>v.id===principal.visitorId)?.points:personalWallet?Math.min(personalWallet.points,spendablePoints(personalWallet.ledger)):undefined;
+ useEffect(()=>{const log=logRef.current;if(log)log.scrollTop=log.scrollHeight},[conversation?.messages.length]);
  useEffect(()=>{if(route&&(!('userId' in principal)||principal.userId!==route.ownerId))setStore(s=>recordVisit(s,route,visit.current))},[entryKey,setStore]);
  const submitLead=()=>{if(!route)return;const result=createLead(store,route,lead,'对话引导');if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
  const commit=(next:Store)=>{if(next===store){setNotice('操作未完成，请检查资源授权、服务状态及积分余额。');return false}setStore(next);setNotice('');return true};
- if(!entry)return <p className="notice">该资源已下架或授权已失效。</p>;
- const send=()=>{if(commit(appendMarketMessage(store,principal,platform,entryKey,text,product||undefined))){setText('');setProduct('')}};
+ if(!entry){
+  if(conversation&&'visitorId' in principal)return <div className="market-chat"><div className="market-chat-head"><h2>历史会话</h2><p>资源已下架或授权已失效，历史记录仅供查看。</p></div>
+   <div className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}</div>{m.orderId&&<small>关联订单 {m.orderId}</small>}</div>)}</div>
+   <p className="muted">该资源目前无法继续发送消息或确认服务。</p></div>;
+  return <p className="notice">该资源已下架或授权已失效。</p>;
+ }
+ const send=()=>{if(commit(appendMarketMessage(store,principal,platform,entryKey,text,product||undefined))){setText('');setProduct('');composeRef.current?.focus()}};
  return <div className="market-chat"><div className="market-chat-head"><div><h2>{entry.name}</h2><p>{entry.kind} · {entry.intro||'公开资源'}</p></div></div>
- <div className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">你好，我是{entry.name}。你希望我协助什么？</div>
+ <div ref={logRef} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">你好，我是{entry.name}。你希望我协助什么？</div>
  {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}</div>
- {m.offer&&conversation&&(()=>{const p=entry.products.find(x=>x.id===m.offer!.productId&&x.updatedAt===m.offer!.version),cancelled=conversation.messages.some(x=>x.id===m.id+'-cancel');return <div className="market-offer"><b>服务确认 · {p?.name||'服务已变更'}</b><p>{p?'费用 '+p.price+' 模拟积分':'请重新选择服务'}</p>{m.orderId?<small>已确认 · 订单 {m.orderId}</small>:cancelled?<small>已取消</small>:<div className="actions"><button className="primary" disabled={!p} onClick={()=>commit(confirmMarketOffer(store,principal,platform,conversation.id,m.id))}>确认使用</button><button onClick={()=>commit(cancelMarketOffer(store,principal,conversation.id,m.id))}>取消</button></div>}</div>})()}
+ {m.offer&&conversation&&(()=>{const p=entry.products.find(x=>x.id===m.offer!.productId&&x.updatedAt===m.offer!.version),cancelled=conversation.messages.some(x=>x.id===m.id+'-cancel');return <div className="market-offer"><b>服务确认 · {p?.name||'服务已变更'}</b><p>{p?'费用 '+p.price+' 模拟积分':'请重新选择服务'}</p>{p&&balance!==undefined&&<small>当前余额 {balance.toFixed(4)} 积分{balance<Number(p.price)?' · 余额不足':''}</small>}{m.orderId?<small>已确认 · 订单 {m.orderId}</small>:cancelled?<small>已取消</small>:<div className="actions"><button className="primary" disabled={!p||(balance!==undefined&&balance<Number(p.price))} onClick={()=>commit(confirmMarketOffer(store,principal,platform,conversation.id,m.id))}>确认使用</button><button onClick={()=>commit(cancelMarketOffer(store,principal,conversation.id,m.id))}>取消</button></div>}</div>})()}
  </div>)}
  </div>
- <div className="market-compose">{entry.ownerId!==('userId' in principal?principal.userId:undefined)&&entry.products.length>0&&<div className="market-services"><span>可用服务</span>{entry.products.map(p=><button key={p.id} className={product===p.id?'selected':''} onClick={()=>{setProduct(product===p.id?'':p.id);setNotice('')}}>{p.name} · {p.price} 积分</button>)}</div>}
- {product&&<p className="muted">请在消息中描述需要该服务完成的内容。</p>}
- <form onSubmit={e=>{e.preventDefault();send()}}><textarea aria-label="会话消息" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} placeholder="输入消息，描述你的需求…"/><button className="primary" disabled={!text.trim()}>发送</button></form>
+ <div className="market-compose">{entry.ownerId!==('userId' in principal?principal.userId:undefined)&&entry.products.length>0&&<div className="market-services"><span>选择服务（可选）</span>{entry.products.map(p=><button type="button" key={p.id} aria-pressed={product===p.id} className={product===p.id?'selected':''} onClick={()=>{setProduct(product===p.id?'':p.id);setNotice('')}}>{p.name} · {p.price} 积分</button>)}</div>}
+ {product&&(()=>{const selected=entry.products.find(p=>p.id===product);return selected&&<div className="market-selected-service"><b>{selected.name} · {selected.price} 模拟积分</b><p>{selected.description}</p><small>请在消息中填写任务需求。发送后再次确认费用，确认前不会扣除积分。</small><button type="button" onClick={()=>setProduct('')}>取消选择</button></div>})()}
+ <form onSubmit={e=>{e.preventDefault();send()}}><textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing&&text.trim()){e.preventDefault();send()}}} placeholder="输入消息，描述你的需求…"/><button className="primary" disabled={!text.trim()}>发送</button></form>
+ <small className="muted">Ctrl / Command + Enter 发送 · {text.length}/2000</small>
  {canConsult&&(receipt?<p role="status">咨询已登记 · {receipt}</p>:consult?<form className="market-consult" onSubmit={e=>{e.preventDefault();submitLead()}}>
  <p>自愿留资，联系方式仅提供给分身所有者用于本次咨询。请使用测试信息。</p>
  <label className="field">称呼<input maxLength={40} value={lead.name} onChange={e=>setLead({...lead,name:e.target.value})}/></label>
@@ -45,10 +64,44 @@ export function MarketConversation({store,setStore,platform,principal,entryKey}:
  {notice&&<p role="alert">{notice}</p>}<small className="muted">本地演示会话及模拟积分结算，正式模型服务尚未接入。</small></div></div>
 }
 export function VisitorWorkspace({store,setStore,platform}:Shared){
+ const drafts=useRef(new Map<string,MarketDraft>());
+ const [accountMenu,setAccountMenu]=useState(false);
+ const [orderStatus,setOrderStatus]=useState('全部');
+ const [focusedOrder,setFocusedOrder]=useState('');
+ const accountMenuRef=useRef<HTMLDivElement>(null);
  const [id,setId]=useState(()=>sessionStorage.getItem('digital-avatar-visitor')), [account,setAccount]=useState('V001'),[password,setPassword]=useState(''),[error,setError]=useState(''),[authMode,setAuthMode]=useState<'browse'|'login'|'register'>(()=>sessionStorage.getItem('visitor-market-return')?'login':'browse'),[name,setName]=useState(''),[email,setEmail]=useState(''),[repeat,setRepeat]=useState(''),[busy,setBusy]=useState(false);
- const [entryKey,setEntryKey]=useState(()=>sessionStorage.getItem('visitor-market-return')||''),[page,setPage]=useState(()=>sessionStorage.getItem('visitor-market-return')?'我的会话':'资源广场'),[kind,setKind]=useState('全部'),[query,setQuery]=useState(''),[sessionQuery,setSessionQuery]=useState('');
+ const [entryKey,setEntryKey]=useState(()=>sessionStorage.getItem('visitor-market-return')||(sessionStorage.getItem('digital-avatar-visitor')?history.state?.visitorView?.entryKey:'')||''),[page,setPage]=useState(()=>sessionStorage.getItem('visitor-market-return')?'我的会话':sessionStorage.getItem('digital-avatar-visitor')&&['资源广场','公开作品','我的会话','我的订单','我的账户'].includes(history.state?.visitorView?.page)?history.state.visitorView.page:'资源广场'),[kind,setKind]=useState('全部'),[query,setQuery]=useState(''),[sessionQuery,setSessionQuery]=useState('');
  const visitor=store.visitorAccounts?.find(v=>v.id===id),principal:MarketPrincipal={visitorId:id||''};
  const entries=marketEntries(store,platform),sessions=marketSessions(store,principal),entry=entries.find(e=>e.key===entryKey);
+ useEffect(()=>{
+  if(!history.state?.visitorView)history.replaceState({...history.state,visitorView:{page,entryKey}},'');
+ },[visitor,page,entryKey]);
+ useEffect(()=>{
+  if(page==='我的订单'&&focusedOrder){
+   const row=document.getElementById('visitor-order-'+focusedOrder);
+   row?.scrollIntoView({block:'nearest'});row?.focus();
+  }
+ },[page,focusedOrder]);
+ useEffect(()=>{
+  if(!accountMenu)return;
+  const close=(e:PointerEvent)=>{if(!accountMenuRef.current?.contains(e.target as Node))setAccountMenu(false)};
+  const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){setAccountMenu(false);accountMenuRef.current?.querySelector('button')?.focus()}};
+  document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);
+  return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape)};
+ },[accountMenu]);
+ useEffect(()=>{
+  const restore=(e:PopStateEvent)=>{
+   if(!e.state?.visitorView)return;
+   const view=e.state.visitorView as {page:string;entryKey:string};
+   if((visitor?['资源广场','公开作品','我的会话','我的订单','我的账户']:['资源广场','公开作品']).includes(view.page)){setAuthMode('browse');setPage(view.page);setEntryKey(view.entryKey||'');setAccountMenu(false)}
+  };
+  window.addEventListener('popstate',restore);return()=>window.removeEventListener('popstate',restore);
+ },[visitor]);
+ function rememberView(p:string,key=''){
+  const current=history.state?.visitorView;
+  if(current?.page===p&&current?.entryKey===key)return;
+  history.pushState({...history.state,visitorView:{page:p,entryKey:key}},'');
+ }
  async function login(){
   if(busy)return;setBusy(true);setError('');
   try{
@@ -63,7 +116,7 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
    finishLogin(visitorId);
   }catch(e){setError(e instanceof Error?e.message:'登录失败')}finally{setBusy(false)}
  }
- function finishLogin(visitorId:string){sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');setAuthMode('browse');setPassword('');setRepeat('');setError('')}
+ function finishLogin(visitorId:string){sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');history.replaceState({...history.state,visitorView:{page,entryKey}},'');setAuthMode('browse');setPassword('');setRepeat('');setError('')}
  async function register(){
   if(busy)return;
   if(!name.trim()||name.trim().length>40){setError('请输入不超过40字的称呼');return}
@@ -78,16 +131,13 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   }catch(e){setError(e instanceof Error?e.message:'注册失败')}finally{setBusy(false)}
  }
  function showAuth(mode:'browse'|'login'|'register'){setAuthMode(mode);setError('');setPassword('');setRepeat('')}
- function chat(e:MarketEntry){setEntryKey(e.key);setPage('我的会话')}
- function navigate(p:string){setPage(p);if(p!=='我的会话')setEntryKey('')}
+ function chat(e:MarketEntry){rememberView('我的会话',e.key);setEntryKey(e.key);setPage('我的会话')}
+ function navigate(p:string){rememberView(p);setFocusedOrder('');setPage(p);setAccountMenu(false);setEntryKey('');if(p==='我的会话')setSessionQuery('')}
+ function logout(){drafts.current.clear();sessionStorage.removeItem('digital-avatar-visitor');sessionStorage.removeItem('visitor-market-return');setId(null);setPage('资源广场');setEntryKey('');setAccountMenu(false);setAuthMode('browse');setOrderStatus('全部');history.replaceState({...history.state,visitorView:undefined},'')}
  if(!visitor){
-  const visible=entries.filter(e=>(kind==='全部'||e.kind===kind)&&[e.name,e.intro,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const open=(e:MarketEntry)=>{setEntryKey(e.key);setPage('我的会话');sessionStorage.setItem('visitor-market-return',e.key);showAuth('login')};
-  return <div className="visitor-market"><header><div className="market-brand">◈ 数字分身 <small>访客资源广场</small></div><div className="actions"><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>资源广场</button><button onClick={()=>showAuth('login')}>登录</button><button className="primary" onClick={()=>showAuth('register')}>注册</button></div></header>
-  <main>{authMode==='browse'?<><h1>资源广场</h1><p className="muted">浏览公开的教师分身、学生分身和智能体。登录或注册后即可开始对话。</p>
-   <div className="market-filters"><input aria-label="搜索公开资源" placeholder="搜索名称或能力" value={query} onChange={e=>setQuery(e.target.value)}/>{['全部','教师分身','学生分身','智能体'].map(k=><button key={k} className={kind===k?'selected':''} onClick={()=>setKind(k)}>{k}</button>)}</div>
-   <div className="market-entry-grid">{visible.map(e=><article key={e.key}><small>{e.kind}</small><h2>{e.name}</h2><p>{e.intro||'公开资源'}</p>{e.products.map(p=><span key={p.id}>{p.name} · {p.price} 积分</span>)}<button className="primary" onClick={()=>open(e)}>开始对话</button></article>)}</div>
-   {!visible.length&&<p className="muted">暂无匹配的公开资源。</p>}</>:<section className="visitor-auth-panel"><h1>{authMode==='login'?'访客登录':'注册访客账号'}</h1><p className="muted">{entryKey?'登录或注册后继续与所选资源对话。':'使用访客账号管理会话和订单。'}</p>
+  return <div className="visitor-market"><header><div className="market-brand">◈ 数字分身 <small>访客资源广场</small></div><div className="actions"><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>资源广场</button><button onClick={()=>{navigate('公开作品');showAuth('browse')}}>公开作品</button><button onClick={()=>showAuth('login')}>登录</button><button className="primary" onClick={()=>showAuth('register')}>注册</button></div></header>
+  <main>{authMode==='browse'?(page==='公开作品'?<VisitorPublicWorks key={entryKey} store={store} selected={entryKey} onSelect={id=>{rememberView('公开作品',id);setEntryKey(id)}} onBack={()=>navigate('公开作品')}/>:<MarketDirectory entries={entries} kind={kind} query={query} setKind={setKind} setQuery={setQuery} onOpen={open}/>):<section className="visitor-auth-panel"><h1>{authMode==='login'?'访客登录':'注册访客账号'}</h1><p className="muted">{entryKey?'登录或注册后继续与所选资源对话。':'使用访客账号管理会话和订单。'}</p>
    <form onSubmit={e=>{e.preventDefault();void (authMode==='login'?login():register())}}>
     {authMode==='login'?<label className="field">邮箱或演示账号<input required value={account} onChange={e=>setAccount(e.target.value)} placeholder="输入邮箱或 V001"/></label>:<>
     <label className="field">称呼<input required maxLength={40} value={name} onChange={e=>setName(e.target.value)}/></label>
@@ -101,13 +151,18 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
    <p className="muted">账号和记录仅保存在当前浏览器，供本地演示使用。</p></section>}</main></div>;
  }
  const orders=(store.trainingTransactions||[]).filter(o=>o.buyerId===visitorKey(visitor.id));
- return <div className="visitor-market"><header><div className="market-brand">◈ 数字分身 <small>访客工作空间</small></div><nav>{['资源广场','我的会话','我的订单','我的账户'].map(p=><button key={p} className={page===p?'selected':''} onClick={()=>navigate(p)}>{p}</button>)}</nav><button onClick={()=>{sessionStorage.removeItem('digital-avatar-visitor');setId(null);setPage('资源广场');setEntryKey('');setAuthMode('browse')}}>{visitor.name} · 退出</button></header>
- <main>{page==='资源广场'&&<><h1>资源广场</h1><p className="muted">浏览已授权公开的分身和智能体，进入会话使用服务。</p><div className="market-filters"><input aria-label="搜索公开资源" placeholder="搜索名称或能力" value={query} onChange={e=>setQuery(e.target.value)}/>{['全部','教师分身','学生分身','智能体'].map(k=><button key={k} className={kind===k?'selected':''} onClick={()=>setKind(k)}>{k}</button>)}</div>
- <div className="market-entry-grid">{entries.filter(e=>(kind==='全部'||e.kind===kind)&&[e.name,e.intro,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map(e=><article key={e.key}><small>{e.kind}</small><h2>{e.name}</h2><p>{e.intro||'公开资源'}</p>{e.products.map(p=><span key={p.id}>{p.name} · {p.price} 积分</span>)}<button className="primary" onClick={()=>chat(e)}>开始对话</button></article>)}</div>
- {!entries.filter(e=>(kind==='全部'||e.kind===kind)&&[e.name,e.intro,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase())).length&&<p className="muted">暂无匹配的公开资源。</p>}</>}
- {page==='我的会话'&&<div className="market-session-layout"><aside><h2>我的会话</h2><input aria-label="搜索会话" placeholder="搜索会话" value={sessionQuery} onChange={e=>setSessionQuery(e.target.value)}/>{sessions.filter(c=>(entries.find(e=>e.key===c.agentKey)?.name||'资源已下架').includes(sessionQuery.trim())).map(c=><button key={c.id} disabled={!entries.some(e=>e.key===c.agentKey)} onClick={()=>setEntryKey(c.agentKey)}>{entries.find(e=>e.key===c.agentKey)?.name||'资源已下架'}</button>)}<button onClick={()=>navigate('资源广场')}>浏览资源广场</button></aside>{entry?<MarketConversation key={entry.key} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entry.key}/>:<section><p className="muted">从资源广场选择分身，或打开已有会话。</p></section>}</div>}
- {page==='我的订单'&&<section><h1>我的订单</h1>{orders.length?orders.map(o=><article className="market-order" key={o.id}><b>{o.productName} · {o.status}</b><p>{o.price} 模拟积分 · 来源资源广场会话</p><small>订单 {o.id}</small><p>{o.result}</p>{o.sourceSessionId&&<button onClick={()=>{const c=sessions.find(c=>c.id===o.sourceSessionId);if(c){setEntryKey(c.agentKey);setPage('我的会话')}}}>查看来源会话</button>}</article>):<p className="muted">暂无订单。会话中确认服务后将在此显示。</p>}</section>}
- {page==='我的账户'&&<section><h1>我的账户</h1><p>{visitor.name} · 模拟余额 {visitor.points.toFixed(4)} 积分</p><h2>消费流水</h2>{visitor.ledger.length?visitor.ledger.map(l=><p key={l.orderId+':'+l.amount}>{l.amount.toFixed(4)} 积分 · {l.orderId}</p>):<p className="muted">暂无消费流水。</p>}</section>}
+ const statuses=['全部',...new Set(orders.map(o=>o.status))];const visibleOrders=orderStatus==='全部'?orders:orders.filter(o=>o.status===orderStatus);
+ return <div className="visitor-market"><header><div className="market-brand">◈ 数字分身 <small>访客工作空间</small></div><nav>{['资源广场','公开作品','我的会话','我的订单','我的账户'].map(p=><button key={p} className={page===p?'selected':''} aria-current={page===p?'page':undefined} onClick={()=>navigate(p)}>{p}</button>)}</nav><div ref={accountMenuRef} className="visitor-account-menu"><button className="visitor-account-trigger" aria-expanded={accountMenu} onClick={()=>setAccountMenu(!accountMenu)}><span className="visitor-avatar" aria-hidden="true">{visitor.name.slice(0,1)}</span>{visitor.name} <span aria-hidden="true">⌄</span></button>{accountMenu&&<div className="visitor-account-popover"><button onClick={logout}>退出登录</button></div>}</div></header>
+ <main>{page==='公开作品'&&<VisitorPublicWorks key={entryKey} store={store} selected={entryKey} onSelect={id=>{rememberView('公开作品',id);setEntryKey(id)}} onBack={()=>navigate('公开作品')}/>}
+ {page==='资源广场'&&<MarketDirectory entries={entries} kind={kind} query={query} setKind={setKind} setQuery={setQuery} onOpen={chat}/>}
+ {page==='我的会话'&&<div className="market-session-layout"><aside><h2>我的会话</h2><p className="visitor-section-hint">搜索并继续已有对话</p><input aria-label="搜索会话" placeholder="搜索会话" value={sessionQuery} onChange={e=>setSessionQuery(e.target.value)}/>{sessions.filter(c=>(entries.find(e=>e.key===c.agentKey)?.name||'资源已下架').includes(sessionQuery.trim())).map(c=><button key={c.id} className={entryKey===c.agentKey?'selected':''} onClick={()=>{rememberView('我的会话',c.agentKey);setEntryKey(c.agentKey)}}><b>{entries.find(e=>e.key===c.agentKey)?.name||'已下架资源 · 历史会话'}</b><small>{new Date(c.updatedAt).toLocaleString('zh-CN',{hour12:false})}</small></button>)}{!sessions.filter(c=>(entries.find(e=>e.key===c.agentKey)?.name||'资源已下架').includes(sessionQuery.trim())).length&&<p className="visitor-section-hint">{sessionQuery?'没有匹配的会话':'暂无会话'}</p>}</aside>{(entry||sessions.some(c=>c.agentKey===entryKey))?<MarketConversation key={entryKey} drafts={drafts.current} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entryKey}/>:<section className="visitor-placeholder"><h2>{entryKey?'资源已不可用':'选择一个会话'}</h2><p className="muted">{entryKey?'资源可能已下架或授权已失效。请返回资源广场选择其他资源。':'从左侧打开已有会话，或前往资源广场开始对话。'}</p><button onClick={()=>navigate('资源广场')}>浏览资源广场</button></section>}</div>}
+ {page==='我的订单'&&<section className="visitor-detail-page"><div className="visitor-page-heading"><div><span className="visitor-kicker">访客工作空间</span><h1>我的订单</h1><p>查看资源服务的确认、交付和退款记录。</p></div><span className="visitor-count">共 {orders.length} 笔</span></div>
+ {orders.length>0&&<label className="visitor-order-filter">订单状态 <select value={orderStatus} onChange={e=>setOrderStatus(e.target.value)}>{statuses.map(x=><option key={x}>{x}</option>)}</select></label>}
+ {visibleOrders.length?<div className="visitor-order-list">{visibleOrders.map(o=>{const source=sessions.find(c=>c.id===o.sourceSessionId),available=!!source;return <article className={"visitor-order-row "+(focusedOrder===o.id?"focused":"")} id={"visitor-order-"+o.id} tabIndex={-1} key={o.id}><div><span className={'visitor-status '+(o.status==='已退款'?'refunded':'')}>{o.status}</span><h2>{o.productName}</h2><p>订单 {o.id}</p><small>{new Date(o.createdAt).toLocaleString('zh-CN',{hour12:false})} · 资源广场会话</small>{o.result&&<p className="visitor-result">{o.result}</p>}</div><div className="visitor-order-actions"><b>{o.price} 模拟积分</b>{o.sourceSessionId&&<button disabled={!available} onClick={()=>{if(source){rememberView('我的会话',source.agentKey);setEntryKey(source.agentKey);setPage('我的会话')}}}>查看来源会话 ↗</button>}{o.sourceSessionId&&!available&&<small>来源会话不可用</small>}</div></article>})}</div>:<div className="visitor-empty"><h2>暂无订单</h2><p>在资源会话中选择服务并确认使用后，订单会显示在这里。</p><button onClick={()=>navigate('资源广场')}>浏览资源广场</button></div>}</section>}
+ {page==='我的账户'&&<section className="visitor-detail-page"><div className="visitor-page-heading"><div><span className="visitor-kicker">访客工作空间</span><h1>我的账户</h1><p>查看模拟积分余额及消费流水。</p></div></div>
+ <div className="visitor-balance"><div><span>模拟积分余额</span><strong>{visitor.points.toFixed(4)}</strong></div><span>{visitor.name}</span></div>
+ <h2>消费流水</h2>{visitor.ledger.length?<div className="visitor-table-wrap"><table className="visitor-ledger"><thead><tr><th>时间</th><th>变动积分</th><th>关联订单</th></tr></thead><tbody>{visitor.ledger.map(l=><tr key={l.orderId+':'+l.amount}><td>{new Date(l.time).toLocaleString('zh-CN',{hour12:false})}</td><td>{l.amount>0?'+':''}{l.amount.toFixed(4)}</td><td>{orders.some(o=>o.id===l.orderId)?<button onClick={()=>{setOrderStatus('全部');navigate('我的订单');setFocusedOrder(l.orderId)}}>查看订单</button>:l.orderId}</td></tr>)}</tbody></table></div>:<div className="visitor-empty"><p>暂无消费流水。确认使用服务后会记录积分变动。</p><button onClick={()=>navigate('资源广场')}>浏览资源广场</button></div>}
+ <p className="visitor-section-hint">账号、积分及订单保存在当前浏览器，仅供本地演示。</p></section>}
  </main></div>
 }
 

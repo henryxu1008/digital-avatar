@@ -19,6 +19,9 @@ export function communitySourceAvailable(s:Store,w:CommunityWork){
  const owner=activeUser(s,w.ownerId);
  return owner?.role==='学生端'&&artifactsFor(s,owner).some(a=>a.id===w.sourceId);
 }
+export function guestPublicWorks(s:Store){
+ return works(s).filter(w=>w.status==='已公开'&&communitySourceAvailable(s,w));
+}
 export function publicCommunityWorks(s:Store,u:User){return student(s,u)?works(s).filter(w=>w.status==='已公开'&&communitySourceAvailable(s,w)):[]}
 export function saveCommunityWork(s:Store,u:User,input:{id?:string;sourceId:string;title:string;description:string;classShared:boolean}):Store{
  const actor=student(s,u);if(!actor)return s;

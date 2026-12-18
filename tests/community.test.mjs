@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
+import {guestPublicWorks} from '../src/community.ts';
 import {saveCommunityWork,myCommunityWorks,publicCommunityWorks,changeCommunityWork,reviewCommunityWork,communityReviewQueue,interactCommunity,communityActivity,teacherPeerWorks,assignPeerReview,visiblePeerReviews,submitPeerReview,revokeClassSharing,setClassSharing,deleteCommunityDraft,cancelPeerReview,removeCommunityComment} from '../src/community.ts';
 
 test('public review, private class sharing and peer feedback remain independently scoped',()=>{
@@ -9,6 +10,7 @@ test('public review, private class sharing and peer feedback remain independentl
  const input={sourceId:'source',title:'课程作品',description:'作品介绍',classShared:true};
  assert.equal(saveCommunityWork(s,other,input),s);
  s=saveCommunityWork(s,a,input);const id=myCommunityWorks(s,a)[0].id;
+ assert.equal(guestPublicWorks(s).length,0);
  assert.equal(publicCommunityWorks(s,b).length,0);assert.equal(communityReviewQueue(s,admin).length,0);
  assert.equal(teacherPeerWorks(s,teacher).length,1);assert.equal(teacherPeerWorks(s,outsider).length,0);
  s=assignPeerReview(s,teacher,id,b.id,'检查设计依据');const rid=visiblePeerReviews(s,b)[0].id;
@@ -19,9 +21,11 @@ test('public review, private class sharing and peer feedback remain independentl
  s=reviewCommunityWork(s,admin,id,false,'请移除个人信息');assert.equal(publicCommunityWorks(s,b).length,0);
  s=changeCommunityWork(s,a,id,'submit',true);s=reviewCommunityWork(s,admin,id,true,'复核通过');
  assert.equal(publicCommunityWorks(s,b).length,1);
+ assert.equal(guestPublicWorks(s)[0].id,id);
  s=interactCommunity(s,b,id,'收藏');s=interactCommunity(s,b,id,'评论','案例清晰');
  assert.equal(communityActivity(s,b,id).saved,true);assert.equal(communityActivity(s,b,id).comments.length,1);
  s=changeCommunityWork(s,a,id,'withdraw');assert.equal(publicCommunityWorks(s,b).length,0);assert.equal(interactCommunity(s,b,id,'评论','继续'),s);
+ assert.equal(guestPublicWorks(s).length,0);
  assert.equal(visiblePeerReviews(s,b).length,1);
  s=revokeClassSharing(s,a,id);assert.equal(visiblePeerReviews(s,b).length,0);assert.equal(teacherPeerWorks(s,teacher).length,0);
 });
