@@ -1,3 +1,4 @@
+import {shareAccess} from './personal-avatar.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser} from './identity.ts';
 import type {DiscoverAgent} from './agent-directory.ts';
@@ -32,12 +33,22 @@ export function marketEntries(s:Store,platform:DiscoverAgent[]):MarketEntry[]{
  }));
  return [...personal,...platform.filter(a=>a.courseId===undefined&&!a.ownerId).map(a=>({key:'agent:'+a.id,name:a.name,intro:a.intro,kind:'智能体' as const,image:a.image,products:[]}))];
 }
+export const ticketMarketKey=(ownerId:string,avatarId:number,ticket:string)=>'ticket:'+ownerId+':'+avatarId+':'+ticket;
+export function resolveMarketEntry(s:Store,platform:DiscoverAgent[],key:string,p:MarketPrincipal):MarketEntry|undefined{
+ if(!key.startsWith('ticket:'))return marketEntries(s,platform).find(e=>e.key===key);
+ if(!('userId' in p)||!principalKey(s,p))return;
+ const parts=key.split(':');if(parts.length!==4||!Number.isSafeInteger(Number(parts[2])))return;
+ const [,ownerId,id,ticket]=parts,access=shareAccess(s,ownerId,Number(id),ticket,p.userId,'对话');
+ if(!access)return;
+ const owner=activeUser(s,ownerId);if(!isPersonalUser(owner))return;
+ return {key,name:access.avatar.name,intro:access.avatar.intro,kind:owner.role==='教师端'?'教师分身':'学生分身',ownerId,avatarId:Number(id),image:access.avatar.image,products:[]};
+}
 export function marketKeyForAgent(a:DiscoverAgent){return a.ownerId&&a.avatarId!==undefined?'avatar:'+a.ownerId+':'+a.avatarId:a.courseId===undefined&&!a.ownerId?'agent:'+a.id:undefined}
 export function marketSessions(s:Store,p:MarketPrincipal){
  const key=principalKey(s,p);return key?(s.marketConversations||[]).filter(c=>c.principalId===key).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)):[];
 }
 export function appendMarketMessage(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],agentKey:string,text:string,productId?:string):Store{
- const principal=principalKey(s,p),entry=marketEntries(s,platform).find(a=>a.key===agentKey),value=text.trim();
+ const principal=principalKey(s,p),entry=resolveMarketEntry(s,platform,agentKey,p),value=text.trim();
  if(!principal||!entry||!value||value.length>2000||contentBlocked(s,value,'对话输入'))return s;
  const product=productId?entry.products.find(x=>x.id===productId):undefined;
  if(productId&&(!product||entry.ownerId===principal))return s;

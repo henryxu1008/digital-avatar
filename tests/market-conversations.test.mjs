@@ -1,3 +1,5 @@
+import {createAvatarShare,avatarShares,revokeAvatarShare} from '../src/personal-avatar.ts';
+import {resolveMarketEntry,ticketMarketKey} from '../src/market-conversations.ts';
 import {settleMarketOrder} from '../src/market-conversations.ts';
 import {setAvatarConsultation} from '../src/personal-avatar.ts';
 import {createLead,ownLeads} from '../src/consultation.ts';
@@ -90,4 +92,22 @@ test('teacher consultation is opt-in and private to owner',()=>{
  assert.ok(result.id);assert.equal(ownLeads(result.store,seller).length,1);
  assert.equal(ownLeads(result.store,activeUser(s,'S001')).length,0);
  assert.equal(createLead(result.store,route,{...input,consent:true},'对话引导').id,result.id);
+});
+
+test('ticket conversations require current dialogue permission and stop on revocation',()=>{
+ let s=seedStore();const owner=activeUser(s,'S001'),visitor=activeUser(s,'S002');
+ const avatarId=s.personal[owner.id].avatars[0].id;
+ s=saveAvatarProfile(s,owner,{id:avatarId,name:'授权助手',intro:'私有说明',visibility:'授权访问'});
+ const expiry=new Date(Date.now()+86400000).toISOString();
+ s=createAvatarShare(s,owner,avatarId,{expiresAt:expiry,limit:2,permission:'浏览'});
+ const browse=avatarShares(s,owner,avatarId)[0];
+ assert.equal(resolveMarketEntry(s,[],ticketMarketKey(owner.id,avatarId,browse.id),{userId:visitor.id}),undefined);
+ s=createAvatarShare(s,owner,avatarId,{expiresAt:expiry,limit:2,permission:'浏览与对话'});
+ const ticket=avatarShares(s,owner,avatarId)[0],key=ticketMarketKey(owner.id,avatarId,ticket.id);
+ assert.ok(resolveMarketEntry(s,[],key,{userId:visitor.id}));
+ assert.equal(resolveMarketEntry(s,[],key,{visitorId:'V001'}),undefined);
+ const chatted=appendMarketMessage(s,{userId:visitor.id},[],key,'你好');
+ assert.equal(marketSessions(chatted,{userId:visitor.id}).length,1);
+ const revoked=revokeAvatarShare(chatted,owner,avatarId,ticket.id);
+ assert.equal(appendMarketMessage(revoked,{userId:visitor.id},[],key,'继续'),revoked);
 });

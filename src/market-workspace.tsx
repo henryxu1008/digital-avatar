@@ -4,20 +4,20 @@ import type {ConsultationInput} from './consultation';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store} from './identity';
 import type {DiscoverAgent} from './agent-directory';
-import {marketEntries,marketSessions,appendMarketMessage,confirmMarketOffer,cancelMarketOffer,visitorAccounts,openVisitorAccount,visitorKey} from './market-conversations';
+import {marketEntries,resolveMarketEntry,marketSessions,appendMarketMessage,confirmMarketOffer,cancelMarketOffer,visitorAccounts,openVisitorAccount,visitorKey} from './market-conversations';
 import type {MarketPrincipal,MarketEntry} from './market-conversations';
 import './market-workspace.css';
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
 export function MarketConversation({store,setStore,platform,principal,entryKey}:{principal:MarketPrincipal;entryKey:string}&Shared){
- const entry=marketEntries(store,platform).find(e=>e.key===entryKey);
+ const entry=resolveMarketEntry(store,platform,entryKey,principal);
  const conversation=marketSessions(store,principal).find(c=>c.agentKey===entryKey);
  const [text,setText]=useState(''),[product,setProduct]=useState(''),[notice,setNotice]=useState('');
  const visit=useRef(crypto.randomUUID());
  const [consult,setConsult]=useState(false),[receipt,setReceipt]=useState('');
  const [lead,setLead]=useState<ConsultationInput>(()=>({requestId:crypto.randomUUID(),name:'',contactType:'电子邮箱',contact:'',need:'',consent:false}));
  const route=entry?.ownerId&&entry.avatarId!==undefined?{ownerId:entry.ownerId,avatarId:entry.avatarId}:undefined;
- const canConsult=!!route&&publicProfile(store,route)?.consultation===true&&(!('userId' in principal)||principal.userId!==route.ownerId);
+ const canConsult=!entryKey.startsWith('ticket:')&&!!route&&publicProfile(store,route)?.consultation===true&&(!('userId' in principal)||principal.userId!==route.ownerId);
  useEffect(()=>{if(route&&(!('userId' in principal)||principal.userId!==route.ownerId))setStore(s=>recordVisit(s,route,visit.current))},[entryKey,setStore]);
  const submitLead=()=>{if(!route)return;const result=createLead(store,route,lead,'对话引导');if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
  const commit=(next:Store)=>{if(next===store){setNotice('操作未完成，请检查资源授权、服务状态及积分余额。');return false}setStore(next);setNotice('');return true};
@@ -57,8 +57,15 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
  <main>{page==='资源广场'&&<><h1>资源广场</h1><p className="muted">浏览已授权公开的分身和智能体，进入会话使用服务。</p><div className="market-filters"><input aria-label="搜索公开资源" placeholder="搜索名称或能力" value={query} onChange={e=>setQuery(e.target.value)}/>{['全部','教师分身','学生分身','智能体'].map(k=><button key={k} className={kind===k?'selected':''} onClick={()=>setKind(k)}>{k}</button>)}</div>
  <div className="market-entry-grid">{entries.filter(e=>(kind==='全部'||e.kind===kind)&&[e.name,e.intro,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map(e=><article key={e.key}><small>{e.kind}</small><h2>{e.name}</h2><p>{e.intro||'公开资源'}</p>{e.products.map(p=><span key={p.id}>{p.name} · {p.price} 积分</span>)}<button className="primary" onClick={()=>chat(e)}>开始对话</button></article>)}</div>
  {!entries.filter(e=>(kind==='全部'||e.kind===kind)&&[e.name,e.intro,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase())).length&&<p className="muted">暂无匹配的公开资源。</p>}</>}
- {page==='我的会话'&&<div className="market-session-layout"><aside><h2>我的会话</h2><input aria-label="搜索会话" placeholder="搜索会话" value={sessionQuery} onChange={e=>setSessionQuery(e.target.value)}/>{sessions.filter(c=>entries.find(e=>e.key===c.agentKey)?.name.includes(sessionQuery.trim())).map(c=><button key={c.id} onClick={()=>setEntryKey(c.agentKey)}>{entries.find(e=>e.key===c.agentKey)?.name}</button>)}<button onClick={()=>navigate('资源广场')}>浏览资源广场</button></aside>{entry?<MarketConversation key={entry.key} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entry.key}/>:<section><p className="muted">从资源广场选择分身，或打开已有会话。</p></section>}</div>}
+ {page==='我的会话'&&<div className="market-session-layout"><aside><h2>我的会话</h2><input aria-label="搜索会话" placeholder="搜索会话" value={sessionQuery} onChange={e=>setSessionQuery(e.target.value)}/>{sessions.filter(c=>(entries.find(e=>e.key===c.agentKey)?.name||'资源已下架').includes(sessionQuery.trim())).map(c=><button key={c.id} disabled={!entries.some(e=>e.key===c.agentKey)} onClick={()=>setEntryKey(c.agentKey)}>{entries.find(e=>e.key===c.agentKey)?.name||'资源已下架'}</button>)}<button onClick={()=>navigate('资源广场')}>浏览资源广场</button></aside>{entry?<MarketConversation key={entry.key} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entry.key}/>:<section><p className="muted">从资源广场选择分身，或打开已有会话。</p></section>}</div>}
  {page==='我的订单'&&<section><h1>我的订单</h1>{orders.length?orders.map(o=><article className="market-order" key={o.id}><b>{o.productName} · {o.status}</b><p>{o.price} 模拟积分 · 来源资源广场会话</p><small>订单 {o.id}</small><p>{o.result}</p>{o.sourceSessionId&&<button onClick={()=>{const c=sessions.find(c=>c.id===o.sourceSessionId);if(c){setEntryKey(c.agentKey);setPage('我的会话')}}}>查看来源会话</button>}</article>):<p className="muted">暂无订单。会话中确认服务后将在此显示。</p>}</section>}
  {page==='我的账户'&&<section><h1>我的账户</h1><p>{visitor.name} · 模拟余额 {visitor.points.toFixed(4)} 积分</p><h2>消费流水</h2>{visitor.ledger.length?visitor.ledger.map(l=><p key={l.orderId+':'+l.amount}>{l.amount.toFixed(4)} 积分 · {l.orderId}</p>):<p className="muted">暂无消费流水。</p>}</section>}
  </main></div>
+}
+
+export function MarketSessionList({store,platform,principal,onOpen}:{store:Store;platform:DiscoverAgent[];principal:MarketPrincipal;onOpen:(key:string)=>void}){
+ const [query,setQuery]=useState('');
+ const rows=marketSessions(store,principal).filter(c=>(resolveMarketEntry(store,platform,c.agentKey,principal)?.name||'资源已下架').includes(query.trim()));
+ return <section className="market-session-list"><h2>我的资源会话</h2><input aria-label="搜索资源会话" placeholder="搜索分身或智能体" value={query} onChange={e=>setQuery(e.target.value)}/>
+ {rows.length?rows.map(c=>{const entry=resolveMarketEntry(store,platform,c.agentKey,principal);return <div className="business-record" key={c.id}><span>{entry?.name||'资源已下架'} · {new Date(c.updatedAt).toLocaleString('zh-CN',{hour12:false})}</span><button disabled={!entry} onClick={()=>onOpen(c.agentKey)}>打开会话</button></div>}):<p className="muted">暂无匹配的会话。进入资源广场开始对话。</p>}</section>
 }
