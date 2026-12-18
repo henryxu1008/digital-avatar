@@ -742,7 +742,7 @@ try {
  const introRow=page.getByRole('row').filter({hasText:'人工智能导论'});
  await introRow.getByRole('button',{name:'编辑信息',exact:true}).click();
  await page.getByLabel('课程简介').fill('教师配置的人工智能课程简介：基础概念与应用实践。');
- await page.getByRole('button',{name:'确认',exact:true}).click();
+ await page.getByRole('dialog',{name:'编辑课程信息'}).getByRole('button',{name:'保存课程信息',exact:true}).click();
  await visible(introRow.getByText('教师配置的人工智能课程简介：基础概念与应用实践。',{exact:true}));
  await logout();await sso('学生端','S001');await at('学生端','我的课程');
  await visible(courseCard.getByText('教师配置的人工智能课程简介：基础概念与应用实践。',{exact:true}));
