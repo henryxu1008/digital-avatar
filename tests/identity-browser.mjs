@@ -518,16 +518,17 @@ try {
 
  await at('学生端','我的分身');await visible(page.getByText('甲的学习伙伴',{exact:false}).first());assert.equal(await page.getByText('乙的实训伙伴',{exact:false}).count(),0);await page.reload();await visible(page.getByRole('heading',{name:'我的分身',exact:true}));
  await at('学生端','技能库');
- await visible(page.getByRole('row').filter({hasText:'【演示】课程资料查询'}));
- await visible(page.getByRole('row').filter({hasText:'【演示】实验数据统计'}));
- await visible(page.getByRole('row').filter({hasText:'【演示】学习问题分析'}));
- await visible(page.getByRole('row').filter({hasText:'【演示】实验报告整理'}));
+ await visible(page.getByRole('listitem').filter({hasText:'【演示】课程资料查询'}));
+ await visible(page.getByRole('listitem').filter({hasText:'【演示】实验数据统计'}));
+ await visible(page.getByRole('listitem').filter({hasText:'【演示】学习问题分析'}));
+ await visible(page.getByRole('listitem').filter({hasText:'【演示】实验报告整理'}));
  const skillLibrary=page.locator('.skill-library');
  for(const [width,height] of [[2560,1440],[390,844]]){
    await page.setViewportSize({width,height});
-   const bounds=await skillLibrary.evaluate(el=>({outer:el.getBoundingClientRect().width,inner:el.querySelector('.knowledge-table-scroll').getBoundingClientRect().width,scroll:el.scrollWidth,client:el.clientWidth}));
-   assert.ok(bounds.inner<=bounds.outer+1,'skill table scroller must stay inside panel');
-   assert.ok(bounds.scroll<=bounds.client+1,'skill panel must not be expanded by table');
+   const bounds=await skillLibrary.evaluate(el=>({outer:el.getBoundingClientRect().width,grid:el.querySelector('.skill-card-grid').getBoundingClientRect().width,scroll:el.scrollWidth,client:el.clientWidth,columns:getComputedStyle(el.querySelector('.skill-card-grid')).gridTemplateColumns.split(' ').length}));
+   assert.ok(bounds.grid<=bounds.outer+1,'skill cards must stay inside panel');
+   assert.ok(bounds.scroll<=bounds.client+1,'skill cards must not expand the panel');
+   assert.equal(bounds.columns,width>=2000?4:1,'skill responsive columns '+width);
    await skillLibrary.getByRole('button',{name:'＋ 新建技能',exact:true}).click();
    const responsiveEditor=page.getByRole('dialog',{name:'技能配置'});await visible(responsiveEditor);
    await responsiveEditor.getByRole('button',{name:'＋ 参数',exact:true}).click();
@@ -540,13 +541,13 @@ try {
  await skillLibrary.getByRole('button',{name:'内置技能',exact:true}).click();assert.equal(await skillLibrary.getByLabel('技能类型筛选').count(),0);
  await skillLibrary.getByRole('button',{name:'我创建的',exact:true}).click();
  await skillLibrary.getByLabel('技能类型筛选').selectOption('script');
- assert.equal(await skillLibrary.locator('tbody tr').count(),2);
+ assert.equal(await skillLibrary.locator('.skill-card').count(),2);
  await skillLibrary.getByLabel('搜索技能').fill('不存在的技能名称');
  await visible(skillLibrary.getByText('未找到匹配技能，请调整筛选条件。'));
  await skillLibrary.getByLabel('搜索技能').fill('');
  await skillLibrary.getByRole('button',{name:'全部',exact:true}).click();
 
- const outlineView=page.getByRole('row').filter({hasText:'学习提纲整理'}).getByRole('button',{name:'查看',exact:true});
+ const outlineView=page.getByRole('listitem').filter({hasText:'学习提纲整理'}).getByRole('button',{name:/^查看技能 /});
  await outlineView.click();
  const keyboardDetail=page.getByRole('dialog',{name:'技能详情'});
  await visible(keyboardDetail);
@@ -567,7 +568,7 @@ try {
  await visible(page.getByText(/不运行技能、不扣积分、不生成产物/));
  await page.getByRole('button',{name:'关闭技能详情',exact:true}).click();
 
- await skillLibrary.getByRole('row').filter({hasText:'【演示】课程资料查询'}).getByRole('button',{name:'查看',exact:true}).click();
+ await skillLibrary.getByRole('listitem').filter({hasText:'【演示】课程资料查询'}).getByRole('button',{name:/^查看技能 /}).click();
  const boundSkillDetail=page.getByRole('dialog',{name:'技能详情'});await boundSkillDetail.getByRole('button',{name:'编辑配置',exact:true}).click();
  const boundSkillEditor=page.getByRole('dialog',{name:'技能配置'});
  assert.equal(await boundSkillEditor.getByLabel('技能类型').isEnabled(),false);
@@ -585,9 +586,9 @@ try {
  await visible(skillEditor.getByRole('alert').filter({hasText:'授权实验相对路径'}));
  await skillEditor.getByLabel('实验接口路径').fill('/outline');
  await skillEditor.getByRole('button', {name:'保存配置'}).click();
- const scratchSkillRow = page.getByRole('row').filter({hasText:scratchSkillName});
- await visible(scratchSkillRow);assert.equal(await skillLibrary.getByRole('button',{name:'我创建的',exact:true}).getAttribute('aria-pressed'),'true');
- await scratchSkillRow.getByRole('button', {name:'查看', exact:true}).click();
+ const scratchSkillCard = page.getByRole('listitem').filter({hasText:scratchSkillName});
+ await visible(scratchSkillCard);assert.equal(await skillLibrary.getByRole('button',{name:'我创建的',exact:true}).getAttribute('aria-pressed'),'true');
+ await scratchSkillCard.getByRole('button', {name:/^查看技能 /}).click();
  const skillDetail=page.getByRole('dialog',{name:'技能详情'});
  await skillDetail.getByRole('button',{name:'编辑配置',exact:true}).click();
  assert.equal(await skillEditor.getByRole('button',{name:'保存配置',exact:true}).isEnabled(),false);
@@ -606,19 +607,19 @@ try {
  await visible(skillDetail);
  await skillDetail.getByRole('button',{name:'删除',exact:true}).click();
  await skillDeleteConfirm.getByRole('button',{name:'确认删除',exact:true}).click();
- assert.equal(await scratchSkillRow.count(), 0);
+ assert.equal(await scratchSkillCard.count(), 0);
 
  await at('学生端','我的分身');await page.locator('.personal-avatar-card').filter({hasText:'甲的学习伙伴'}).getByRole('button',{name:'配置',exact:true}).click();
  await page.getByRole('button',{name:'能力配置',exact:true}).click();
  await page.getByRole('button',{name:'选择技能',exact:true}).click();const skillsPicker=page.getByRole('dialog',{name:'选择技能库',exact:true});assert.equal(await skillsPicker.getByRole('button',{name:'确认选择',exact:true}).isEnabled(),false);await visible(skillsPicker.getByText(/还需在能力配置页保存/));assert.equal(await skillsPicker.getByLabel(/【演示】实验报告整理/).isEnabled(),false);assert.equal(await skillsPicker.getByLabel(/【演示】学习问题分析/).isEnabled(),false);await skillsPicker.getByLabel('搜索资源').fill('结构化学习主题');await visible(skillsPicker.getByLabel(/学习提纲整理/));await skillsPicker.getByLabel(/学习提纲整理/).check();await skillsPicker.getByLabel('搜索资源').fill('不存在的技能');await visible(skillsPicker.getByRole('button',{name:'移除 学习提纲整理',exact:true}));await skillsPicker.getByRole('button',{name:'确认选择',exact:true}).click();await page.getByRole('button',{name:'保存配置',exact:true}).click();
  await at('学生端', '技能库');
- const outlineSkill = page.getByRole('row').filter({hasText:'学习提纲整理'});
+ const outlineSkill = page.getByRole('listitem').filter({hasText:'学习提纲整理'});
  await outlineSkill.getByRole('button', {name:/个分身/}).click();
  await page.getByRole('button', {name:'配置甲的学习伙伴的能力', exact:true}).click();
  await visible(page.getByRole('heading', {name:'能力配置', exact:true}));
  await visible(page.getByRole('button', {name:'选择技能', exact:true}));
  const disabledLink=page.locator('.avatar-feature').filter({hasText:'【演示】实验报告整理'});await visible(disabledLink);await disabledLink.getByRole('button',{name:'解除关联',exact:true}).click();
- await at('学生端','技能库');const disabledRow=page.getByRole('row').filter({hasText:'【演示】实验报告整理'});await visible(disabledRow.getByText('未使用',{exact:true}));await disabledRow.getByRole('button',{name:'查看',exact:true}).click();await page.getByRole('button',{name:'运行测试',exact:true}).click();assert.equal(await page.getByRole('button',{name:'校验输入',exact:true}).isEnabled(),false);await page.getByRole('button',{name:'关闭技能详情',exact:true}).click();
+ await at('学生端','技能库');const disabledCard=page.getByRole('listitem').filter({hasText:'【演示】实验报告整理'});await visible(disabledCard.getByText('未使用',{exact:true}));await disabledCard.getByRole('button',{name:/^查看技能 /}).click();await page.getByRole('button',{name:'运行测试',exact:true}).click();assert.equal(await page.getByRole('button',{name:'校验输入',exact:true}).isEnabled(),false);await page.getByRole('button',{name:'关闭技能详情',exact:true}).click();
  await at('学生端','记忆管理');const seededMemory=page.locator('.memory-records');await visible(seededMemory.getByText('【演示】学习方式偏好',{exact:true}));assert.equal(await seededMemory.locator('tbody tr').count(),8);await visible(seededMemory.getByText(/原会话已结束/));await seededMemory.getByRole('row').filter({hasText:'【演示】学习方式偏好'}).getByRole('button',{name:'编辑',exact:true}).click();const seedMemoryEditor=page.getByRole('dialog',{name:'编辑记忆',exact:true});await seedMemoryEditor.getByText('原始对话来源',{exact:true}).click();await visible(seedMemoryEditor.getByText('请记住用户级：学习新概念时希望先看一个实际案例',{exact:true}));await seedMemoryEditor.getByRole('button',{name:'取消',exact:true}).click();await page.reload();await visible(seededMemory.getByText('【演示】学习方式偏好',{exact:true}));assert.equal(await seededMemory.locator('tbody tr').count(),8);await page.goto(route('学生端','学习首页'));await visible(page.getByLabel('首页学习问题'));
  await at('学生端','我的分身');await page.locator('.personal-avatar-card').filter({hasText:'甲的学习伙伴'}).getByRole('button',{name:'配置',exact:true}).click();await page.getByRole('button',{name:'能力配置',exact:true}).click();
  const memorySwitch=page.getByRole('switch',{name:'启用记忆',exact:true});await visible(memorySwitch);if(await memorySwitch.isChecked()){await memorySwitch.uncheck();await page.getByRole('button',{name:'保存配置',exact:true}).click();}await memorySwitch.check();await page.getByRole('button',{name:'保存配置',exact:true}).click();
