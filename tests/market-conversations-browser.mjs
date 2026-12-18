@@ -21,14 +21,21 @@ try{
  await p.goto(origin+'/#/visitor');
  await p.evaluate(s=>localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s)),s);await p.reload();
  const btn=name=>p.getByRole('button',{name,exact:true});
- await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
- const card=p.locator('article').filter({hasText:'公开提纲助手'});await card.getByRole('button',{name:'开始对话'}).click();
+ await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
+ await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  await p.getByRole('button',{name:/提纲服务 ·/}).click();await p.getByLabel('会话消息').fill('整理课程提纲');
  await btn('发送').click();await btn('确认使用').click();
  await btn('我的订单').click();await p.getByText('提纲服务 · 已交付').waitFor();
  await btn('我的账户').click();await p.getByText(/模拟余额 89.7500/).waitFor();
  await btn('访客小林 · 退出').click();
- await p.getByLabel('访客账号').selectOption('V002');await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
+ await btn('登录').click();await p.getByPlaceholder('输入邮箱或 V001').fill('V002');await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
  await btn('我的订单').click();await p.getByText(/暂无订单/).waitFor();
+ await btn('访客小周 · 退出').click();await btn('注册').click();
+ await p.getByLabel('称呼',{exact:true}).fill('注册测试');await p.getByLabel('邮箱',{exact:true}).fill('visitor@example.com');
+ await p.getByLabel('密码',{exact:true}).fill('TestPassword123');await p.getByLabel('确认密码').fill('TestPassword123');
+ await btn('注册并继续').click();await btn('注册测试 · 退出').waitFor();
+ await btn('注册测试 · 退出').click();await btn('登录').click();
+ await p.getByPlaceholder('输入邮箱或 V001').fill('visitor@example.com');await p.getByPlaceholder('输入演示密码').fill('TestPassword123');await btn('登录访客端').click();
+ await btn('注册测试 · 退出').waitFor();
  assert.deepEqual(errors,[]);console.log('Visitor market browser flow passed');
 }finally{if(browser)await browser.close();server.kill()}

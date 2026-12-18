@@ -1,3 +1,4 @@
+import {makeVisitorCredential,verifyVisitorCredential} from './visitor-auth';
 import {useState,useEffect,useRef} from 'react';
 import {createLead,publicProfile,recordVisit} from './consultation';
 import type {ConsultationInput} from './consultation';
@@ -44,16 +45,63 @@ export function MarketConversation({store,setStore,platform,principal,entryKey}:
  {notice&&<p role="alert">{notice}</p>}<small className="muted">本地演示会话及模拟积分结算，正式模型服务尚未接入。</small></div></div>
 }
 export function VisitorWorkspace({store,setStore,platform}:Shared){
- const [id,setId]=useState(()=>sessionStorage.getItem('digital-avatar-visitor')), [account,setAccount]=useState('V001'),[password,setPassword]=useState(''),[error,setError]=useState('');
+ const [id,setId]=useState(()=>sessionStorage.getItem('digital-avatar-visitor')), [account,setAccount]=useState('V001'),[password,setPassword]=useState(''),[error,setError]=useState(''),[authMode,setAuthMode]=useState<'browse'|'login'|'register'>(()=>sessionStorage.getItem('visitor-market-return')?'login':'browse'),[name,setName]=useState(''),[email,setEmail]=useState(''),[repeat,setRepeat]=useState(''),[busy,setBusy]=useState(false);
  const [entryKey,setEntryKey]=useState(()=>sessionStorage.getItem('visitor-market-return')||''),[page,setPage]=useState(()=>sessionStorage.getItem('visitor-market-return')?'我的会话':'资源广场'),[kind,setKind]=useState('全部'),[query,setQuery]=useState(''),[sessionQuery,setSessionQuery]=useState('');
  const visitor=store.visitorAccounts?.find(v=>v.id===id),principal:MarketPrincipal={visitorId:id||''};
  const entries=marketEntries(store,platform),sessions=marketSessions(store,principal),entry=entries.find(e=>e.key===entryKey);
- function login(){if(password!=='Visitor@2026'||!visitorAccounts.some(v=>v.id===account)){setError('访客账号或密码错误');return}setStore(s=>openVisitorAccount(s,account));sessionStorage.setItem('digital-avatar-visitor',account);setId(account);sessionStorage.removeItem('visitor-market-return');setPassword('');setError('')}
+ async function login(){
+  if(busy)return;setBusy(true);setError('');
+  try{
+   const identifier=account.trim().toLowerCase(),demo=visitorAccounts.find(v=>v.id.toLowerCase()===identifier);
+   let visitorId:string;
+   if(demo&&password==='Visitor@2026'){visitorId=demo.id;setStore(s=>openVisitorAccount(s,visitorId))}
+   else{
+    const existing=store.visitorAccounts?.find(v=>v.credential?.email===identifier);
+    if(!existing?.credential||!await verifyVisitorCredential(existing.credential,password))throw Error('账号或密码错误');
+    visitorId=existing.id;
+   }
+   finishLogin(visitorId);
+  }catch(e){setError(e instanceof Error?e.message:'登录失败')}finally{setBusy(false)}
+ }
+ function finishLogin(visitorId:string){sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');setAuthMode('browse');setPassword('');setRepeat('');setError('')}
+ async function register(){
+  if(busy)return;
+  if(!name.trim()||name.trim().length>40){setError('请输入不超过40字的称呼');return}
+  if(password!==repeat){setError('两次密码不一致');return}
+  setBusy(true);setError('');
+  try{
+   const credential=await makeVisitorCredential(email,password);
+   if(store.visitorAccounts?.some(v=>v.credential?.email===credential.email))throw Error('该邮箱已注册');
+   const visitorId='V-'+crypto.randomUUID();
+   setStore(s=>({...s,visitorAccounts:[...(s.visitorAccounts||[]),{id:visitorId,name:name.trim(),credential,points:100,ledger:[]}]}));
+   finishLogin(visitorId);
+  }catch(e){setError(e instanceof Error?e.message:'注册失败')}finally{setBusy(false)}
+ }
+ function showAuth(mode:'browse'|'login'|'register'){setAuthMode(mode);setError('');setPassword('');setRepeat('')}
  function chat(e:MarketEntry){setEntryKey(e.key);setPage('我的会话')}
  function navigate(p:string){setPage(p);if(p!=='我的会话')setEntryKey('')}
- if(!visitor)return <div className="visitor-market-login"><section><h1>数字分身 · 访客登录</h1><p>登录后浏览公开分身、智能体并使用会话服务。</p><form onSubmit={e=>{e.preventDefault();login()}}><label className="field">访客账号<select value={account} onChange={e=>setAccount(e.target.value)}>{visitorAccounts.map(v=><option key={v.id} value={v.id}>{v.name} · {v.id}</option>)}</select></label><label className="field">密码<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="输入演示密码"/></label><button className="primary" disabled={!password}>登录访客端</button></form>{error&&<p role="alert">{error}</p>}<p className="muted">演示密码 Visitor@2026 · 仅本地模拟身份</p><a href="#/login/学生端">返回校园登录</a></section></div>;
+ if(!visitor){
+  const visible=entries.filter(e=>(kind==='全部'||e.kind===kind)&&[e.name,e.intro,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const open=(e:MarketEntry)=>{setEntryKey(e.key);setPage('我的会话');sessionStorage.setItem('visitor-market-return',e.key);showAuth('login')};
+  return <div className="visitor-market"><header><div className="market-brand">◈ 数字分身 <small>访客资源广场</small></div><div className="actions"><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>资源广场</button><button onClick={()=>showAuth('login')}>登录</button><button className="primary" onClick={()=>showAuth('register')}>注册</button></div></header>
+  <main>{authMode==='browse'?<><h1>资源广场</h1><p className="muted">浏览公开的教师分身、学生分身和智能体。登录或注册后即可开始对话。</p>
+   <div className="market-filters"><input aria-label="搜索公开资源" placeholder="搜索名称或能力" value={query} onChange={e=>setQuery(e.target.value)}/>{['全部','教师分身','学生分身','智能体'].map(k=><button key={k} className={kind===k?'selected':''} onClick={()=>setKind(k)}>{k}</button>)}</div>
+   <div className="market-entry-grid">{visible.map(e=><article key={e.key}><small>{e.kind}</small><h2>{e.name}</h2><p>{e.intro||'公开资源'}</p>{e.products.map(p=><span key={p.id}>{p.name} · {p.price} 积分</span>)}<button className="primary" onClick={()=>open(e)}>开始对话</button></article>)}</div>
+   {!visible.length&&<p className="muted">暂无匹配的公开资源。</p>}</>:<section className="visitor-auth-panel"><h1>{authMode==='login'?'访客登录':'注册访客账号'}</h1><p className="muted">{entryKey?'登录或注册后继续与所选资源对话。':'使用访客账号管理会话和订单。'}</p>
+   <form onSubmit={e=>{e.preventDefault();void (authMode==='login'?login():register())}}>
+    {authMode==='login'?<label className="field">邮箱或演示账号<input required value={account} onChange={e=>setAccount(e.target.value)} placeholder="输入邮箱或 V001"/></label>:<>
+    <label className="field">称呼<input required maxLength={40} value={name} onChange={e=>setName(e.target.value)}/></label>
+    <label className="field">邮箱<input required type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label></>}
+    <label className="field">密码<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="输入演示密码"/></label>
+    {authMode==='register'&&<label className="field">确认密码<input required type="password" value={repeat} onChange={e=>setRepeat(e.target.value)}/></label>}
+    {error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy?'处理中…':authMode==='login'?'登录访客端':'注册并继续'}</button>
+   </form>
+   <div className="actions"><button onClick={()=>showAuth(authMode==='login'?'register':'login')}>{authMode==='login'?'没有账号？注册':'已有账号？登录'}</button><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>返回浏览</button></div>
+   {authMode==='login'&&<p className="muted">演示账号 V001 / V002，密码 Visitor@2026</p>}
+   <p className="muted">账号和记录仅保存在当前浏览器，供本地演示使用。</p></section>}</main></div>;
+ }
  const orders=(store.trainingTransactions||[]).filter(o=>o.buyerId===visitorKey(visitor.id));
- return <div className="visitor-market"><header><div className="market-brand">◈ 数字分身 <small>访客工作空间</small></div><nav>{['资源广场','我的会话','我的订单','我的账户'].map(p=><button key={p} className={page===p?'selected':''} onClick={()=>navigate(p)}>{p}</button>)}</nav><button onClick={()=>{sessionStorage.removeItem('digital-avatar-visitor');setId(null);setPage('资源广场');setEntryKey('')}}>{visitor.name} · 退出</button></header>
+ return <div className="visitor-market"><header><div className="market-brand">◈ 数字分身 <small>访客工作空间</small></div><nav>{['资源广场','我的会话','我的订单','我的账户'].map(p=><button key={p} className={page===p?'selected':''} onClick={()=>navigate(p)}>{p}</button>)}</nav><button onClick={()=>{sessionStorage.removeItem('digital-avatar-visitor');setId(null);setPage('资源广场');setEntryKey('');setAuthMode('browse')}}>{visitor.name} · 退出</button></header>
  <main>{page==='资源广场'&&<><h1>资源广场</h1><p className="muted">浏览已授权公开的分身和智能体，进入会话使用服务。</p><div className="market-filters"><input aria-label="搜索公开资源" placeholder="搜索名称或能力" value={query} onChange={e=>setQuery(e.target.value)}/>{['全部','教师分身','学生分身','智能体'].map(k=><button key={k} className={kind===k?'selected':''} onClick={()=>setKind(k)}>{k}</button>)}</div>
  <div className="market-entry-grid">{entries.filter(e=>(kind==='全部'||e.kind===kind)&&[e.name,e.intro,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map(e=><article key={e.key}><small>{e.kind}</small><h2>{e.name}</h2><p>{e.intro||'公开资源'}</p>{e.products.map(p=><span key={p.id}>{p.name} · {p.price} 积分</span>)}<button className="primary" onClick={()=>chat(e)}>开始对话</button></article>)}</div>
  {!entries.filter(e=>(kind==='全部'||e.kind===kind)&&[e.name,e.intro,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase())).length&&<p className="muted">暂无匹配的公开资源。</p>}</>}

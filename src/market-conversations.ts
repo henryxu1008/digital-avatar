@@ -1,3 +1,4 @@
+import type {VisitorCredential} from './visitor-auth.ts';
 import {shareAccess} from './personal-avatar.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser} from './identity.ts';
@@ -9,7 +10,7 @@ import {spendablePoints} from './wallet-allocation.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {contentBlocked} from './content-safety.ts';
 
-export type VisitorAccount={id:string;name:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
+export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
 export type MarketMessage={id:string;role:'用户'|'分身';text:string;offer?:{productId:string;version:string;input:string};orderId?:string};
 export type MarketConversation={id:string;principalId:string;agentKey:string;messages:MarketMessage[];pendingProductId?:string;updatedAt:string};

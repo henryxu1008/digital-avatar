@@ -787,10 +787,11 @@ try {
  assert.equal(await page.getByRole('dialog',{name:'笔记详情'}).getByRole('button',{name:'复习相关资料',exact:true}).count(),0);
  await page.getByRole('button',{name:'关闭笔记详情',exact:true}).click();await logout();
  await sso('教师端','T001');
- await page.locator('.top-right').getByRole('button',{name:'资源广场',exact:true}).click();
+ await page.locator('aside').getByRole('button',{name:'资源广场',exact:true}).click();
+ await page.locator('aside').getByRole('button',{name:'智能体',exact:true}).click();
  await visible(page.getByRole('heading',{name:'智能体',exact:true}));
  assert.equal(await page.locator('.agent-card').filter({hasText:'甲的学习伙伴'}).count(),0);
- await page.locator('.top-right').getByRole('button',{name:'服务支持',exact:true}).click();
+ await page.locator('aside').getByRole('button',{name:'服务支持',exact:true}).click();
  await visible(page.getByRole('heading',{name:'服务支持',exact:true}));
  await page.getByLabel('问题标题').fill('教师服务联动测试');
  await page.getByLabel('问题描述').fill('需要协助处理教学实训问题');
@@ -818,7 +819,7 @@ try {
  await page.getByRole('button',{name:'消息通知',exact:true}).click();
  assert.equal(await page.getByText('教师专属测试公告',{exact:true}).count(),0);
  await page.getByRole('button',{name:'关闭消息',exact:true}).click();await logout();
- await sso('教师端','T001');await page.locator('.top-right').getByRole('button',{name:'服务支持',exact:true}).click();
+ await sso('教师端','T001');await page.locator('aside').getByRole('button',{name:'服务支持',exact:true}).click();
  await page.getByRole('row').filter({hasText:'教师服务联动测试'}).getByRole('button',{name:'查看详情',exact:true}).click();
  await visible(page.getByText('已提供处理建议',{exact:true}));
  await serviceDialog.getByLabel('处理说明').fill('已确认处理完成');
