@@ -48,6 +48,7 @@ g('开放平台','⌘',p('API与令牌','3.9.5 / 6.4','OpenAPI、Swagger、令�
 g('系统运维','⚙',p('服务监控','3.13.4 / 4.1–4.6','服务健康、性能、资源与告警'),p('任务与事件','2.5 / 2.6 / 2.11','异步任务、重试、检查点与TraceID'),p('日志与审计','3.13.3 / 3.13.4','登录、API、管理员聚合读取及操作记录'),p('备份与恢复','4.6 / 5.8','备份、导出、快照恢复与审计'),p('人工受理台','3.13.3 / S08','咨询、报修与处理进度',true)),
 g('平台设置','☷',p('品牌与语言','3.10.1 / 3.10.7','平台名称、Logo、中英文'),p('全局配置','3.13.2','参数目录、版本、60秒热生效及回滚'),p('版本公告','3.13.5','编辑、发布、停用及推送公告',true),p('服务保障','S08 / 2.13','质保与服务网点配置',true))
 ]};
+export function sidebarFor(role:Role):MenuItem[]{if(role!=='教师端')return navigation[role];const shared=teacherWorkspace();return [navigation[role][0],...shared,...navigation[role].slice(1)]}
 export const roles=Object.keys(navigation) as Role[];
 export const studentSupport=p('服务支持','S08 / 2.13','在线咨询、预约报修、质保、网点查询');
 export const canonicalPage=(role:Role,title:string)=>{if(role==='管理端')return title;const aliases:Record<string,string>={'教师资源':'教师分身','学生资源':'学生分身','智能体广场':'智能体','资源广场':'教师分身'};return aliases[title]||(role==='学生端'?({'我的笔记':'学习笔记','我的账户':'实验积分','我的实验':'实验项目'} as Record<string,string>)[title]:undefined)||title};
@@ -55,6 +56,6 @@ export const teacherShared=resourcePages[2];
 export function pagesFor(role:Role){return [...navigation[role].flatMap(g=>g.pages),...(role==='教师端'?teacherWorkspace().flatMap(g=>g.pages):[]),...(role!=='管理端'?[studentSupport]:[])]}
 export function firstPage(role:Role){return navigation[role][0].pages[0].title}
 export function getPage(role:Role,title:string){return pagesFor(role).find(p=>p.title===canonicalPage(role,title))}
-export function getGroup(role:Role,title:string){return [...navigation[role],...(role==='教师端'?teacherWorkspace():[])].find(g=>g.pages.some(p=>p.title===canonicalPage(role,title)))}
+export function getGroup(role:Role,title:string){return sidebarFor(role).find(g=>g.pages.some(p=>p.title===canonicalPage(role,title)))}
 export function routeHash(role:Role,page:string){return '#/'+encodeURIComponent(role)+'/'+encodeURIComponent(canonicalPage(role,page))}
 export function parseRoute(hash:string):{role:Role;page:string}|null{try{const parts=hash.replace(/^#\//,'').split('/').map(decodeURIComponent);const role=parts[0] as Role;const page=canonicalPage(role,parts[1]||'');return parts.length===2&&roles.includes(role)&&getPage(role,page)?{role,page}:null}catch{return null}}
