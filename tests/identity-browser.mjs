@@ -53,6 +53,56 @@ try {
   assert.ok(composer.y>=history.y+history.height-1,'composer below chat history');
  }
  await page.setViewportSize({width:1440,height:900});
+
+ // Sandbox interaction: injected service responses are contract fixtures, not real execution.
+ await page.route('**/api/learning-execution/**',async route=>{
+   await route.fulfill({status:404,contentType:'application/json',body:'{}'});
+ });
+ await at('学生端','沙盒工作区');
+ await visible(page.getByRole('textbox',{name:'脚本编辑器'}));
+ await visible(page.getByRole('button',{name:'重新连接',exact:true}));
+ assert.equal(await page.getByRole('button',{name:'运行',exact:true}).isDisabled(),true);
+ assert.deepEqual(await page.getByLabel('运行环境').locator('option').allTextContents(),['JavaScript','Python','Node.js','无头浏览器']);
+ await page.getByRole('textbox',{name:'脚本编辑器'}).fill('print(42)');
+ await page.getByLabel('运行环境').selectOption('Node.js');
+ await page.getByLabel('运行环境').selectOption('Python');
+ assert.equal(await page.getByRole('textbox',{name:'脚本编辑器'}).inputValue(),'print(42)');
+ await page.reload();
+ await visible(page.getByRole('textbox',{name:'脚本编辑器'}));
+ assert.equal(await page.getByRole('textbox',{name:'脚本编辑器'}).inputValue(),'print(42)');
+ await page.unroute('**/api/learning-execution/**');
+ let sandboxReceipts=[],sandboxPosts=0;
+ await page.route('**/api/learning-execution/**',async route=>{
+   if(route.request().method()==='POST'){
+     sandboxPosts++;
+     const input=route.request().postDataJSON();
+     assert.equal(input.script,'print(42)');assert.equal(input.backend,'Python');assert.equal(input.principalId,undefined);assert.deepEqual(input.parameters,{limit:3});
+     assert.ok(route.request().headers()['idempotency-key']);
+     sandboxReceipts=[{id:'sandbox-test-receipt',backend:'Python',workspace:'临时实例',status:'已完成',createdAt:'2026-12-17T00:00:00Z',finishedAt:'2026-12-17T00:00:01Z',logs:['fixture: 42'],files:[]}];
+   }
+   await route.fulfill({json:{principalId:'S001',backends:['JavaScript','Python','Node.js','无头浏览器'],receipts:sandboxReceipts,capabilities:{parameters:true},...(route.request().method()==='POST'?{submittedTaskId:'sandbox-test-receipt'}:{})}});
+ });
+ await page.getByRole('button',{name:'重新连接',exact:true}).click();
+ await visible(page.getByText('执行环境已连接',{exact:true}));
+ await page.getByRole('button',{name:'设置测试参数',exact:true}).click();
+ await page.getByLabel('测试参数',{exact:true}).fill('[]');
+ await page.getByRole('button',{name:'运行',exact:true}).click();
+ await visible(page.getByText('请输入有效的 JSON 对象（最多 8000 字符）',{exact:true}));
+ assert.equal(sandboxPosts,0);
+ await page.getByLabel('测试参数',{exact:true}).fill('{"limit":3}');
+ await page.getByRole('button',{name:'收起测试参数',exact:true}).click();
+ await page.getByRole('button',{name:'运行',exact:true}).click();
+ await visible(page.getByText('Python · 已完成',{exact:true}));
+ await page.getByRole('button',{name:'运行日志',exact:true}).click();
+ await visible(page.getByText('fixture: 42',{exact:true}));
+ await page.getByRole('button',{name:'历史记录',exact:true}).click();
+ await visible(page.getByRole('button',{name:'查看回执',exact:true}));
+ assert.equal(sandboxPosts,1);
+ assert.equal(await page.getByRole('button',{name:'取消执行',exact:true}).count(),0);
+ assert.equal(await page.getByRole('button',{name:'下一页',exact:true}).count(),0);
+ await page.getByRole('button',{name:'查看回执',exact:true}).click();
+ await visible(page.getByText('Python · 已完成',{exact:true}));
+ await page.unroute('**/api/learning-execution/**');
  // Personal note list and searchable course/section pickers.
  await at('学生端','学习笔记');
  await visible(page.getByRole('button',{name:'人工智能导论学习笔记：理解模型应用场景。',exact:true}));

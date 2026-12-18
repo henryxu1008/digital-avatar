@@ -808,7 +808,7 @@ test('memory task receipts reuse the existing authorized session lifecycle',()=>
  s=finishMemorySession(s,a,id,'next-session');const task=memoryDistillTasksFor(s,a)[0];assert.ok(task);assert.equal(task.status,'已完成');assert.equal(task.memoryIds.length,1);assert.equal(memoryDistillTasksFor(s,b).length,0);assert.equal(recallMemory(s,a,id,'未授权').length,0);
  s=removeMemory(s,a,task.memoryIds[0]);assert.equal(recallMemory(s,a,id,'图表').length,0);s=finishMemorySession(s,a,id,'third-session');assert.equal(memoryDistillTasksFor(s,a).length,1);
 });
-import {parseExecutionSnapshot,loadVerifiedExecutionFile,submitExecution} from '../src/execution-service.ts';
+import {parseExecutionSnapshot,loadVerifiedExecutionFile,submitExecution,cancelExecution} from '../src/execution-service.ts';
 test('execution service contract rejects cross-account, duplicate or unverified artifacts',async()=>{
  const bytes=new TextEncoder().encode('实际文件'),sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(b=>b.toString(16).padStart(2,'0')).join('');
  const file={id:'F1',taskId:'T1',name:'result.txt',mime:'text/plain',size:bytes.length,sha256};
@@ -977,4 +977,25 @@ test('teacher archives only own custom experiments; assigned runs keep immutable
  assert.ok(experimentRunsFor(s,a).some(r=>r.assignmentId===assigned.id));
  assert.equal(saveExperimentTemplate(s,t1,{...own,title:'非法恢复'}),s);
  assert.equal(experimentAssignmentsFor(s,b).length,0);
+});
+
+test('sandbox capability negotiation, terminal states, exact receipt and authorized cancel',async()=>{
+ const task={id:'T1',backend:'Python',workspace:'临时实例',status:'执行中',experimentRunId:'E17-run',createdAt:'2026-12-17T00:00:00Z',logs:[],files:[]};
+ const snapshot={principalId:'S001',backends:['Python'],capabilities:{parameters:true,cancel:true,experimentLink:true},receipts:[task]};
+ assert.throws(()=>parseExecutionSnapshot({...snapshot,capabilities:{cancel:'yes'}},'S001'),/能力声明无效/);
+ assert.throws(()=>parseExecutionSnapshot({...snapshot,submittedTaskId:'missing'},'S001'),/提交任务标识无效/);
+ for(const status of ['已取消','已超时'])assert.equal(parseExecutionSnapshot({...snapshot,receipts:[{...task,status}]},'S001').receipts[0].status,status);
+ const input={idempotencyKey:'retry-1',backend:'Python',workspace:'临时实例',script:'print(1)',parameters:{limit:3},experimentRunId:'E17-run'};
+ const result=await submitExecution('S001',input,async(url,init)=>{assert.deepEqual(JSON.parse(init.body),{backend:input.backend,workspace:input.workspace,script:input.script,parameters:input.parameters,experimentRunId:input.experimentRunId});return Response.json({...snapshot,submittedTaskId:'T1'})});
+ assert.equal(result.submittedTaskId,'T1');
+ await assert.rejects(submitExecution('S001',{...input,experimentRunId:'other-run'},async()=>Response.json({...snapshot,submittedTaskId:'T1'})),/请求不一致/);
+ await assert.rejects(submitExecution('S001',{...input,parameters:[]},async()=>{assert.fail('invalid parameters must not be submitted')}),/JSON 对象/);
+ let writes=0;
+ const transport=async(url,init)=>{if(init.method==='POST'){writes++;assert.ok(url.endsWith('/tasks/T1/cancel'));return Response.json({...snapshot,receipts:[{...task,status:'已取消'}]})}return Response.json(snapshot)};
+ assert.equal((await cancelExecution('S001','T1',transport)).receipts[0].status,'已取消');
+ await assert.rejects(cancelExecution('S002','T1',transport),/身份不一致/);
+ await assert.rejects(cancelExecution('S001','T2',transport),/不可取消/);
+ await assert.rejects(cancelExecution('S001','T1',async()=>Response.json({...snapshot,capabilities:{cancel:false}})),/不可取消/);
+ await assert.rejects(cancelExecution('S001','T1',async()=>Response.json({...snapshot,receipts:[{...task,status:'已完成'}]})),/不可取消/);
+ assert.equal(writes,1);
 });
