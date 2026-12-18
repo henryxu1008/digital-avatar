@@ -1,0 +1,26 @@
+.community-page{max-width:1440px;margin:0 auto;color:#222841}
+.community-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
+.community-tabs button{border:1px solid #e5e3f1;border-radius:9px;background:white;padding:9px 15px;color:#515a72}
+.community-tabs button.selected{background:#f0ecff;color:#5738c7;border-color:#c9bcff;font-weight:600}
+.community-toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.community-toolbar select{padding:9px 12px;border:1px solid #dedfeb;border-radius:10px;background:white;color:#515a72;font:inherit}
+.community-toolbar input{width:min(420px,100%);padding:11px 14px;border:1px solid #dedfeb;border-radius:10px;background:#fff;font:inherit}
+.community-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:20px}
+.community-card,.community-box{background:white;border:1px solid #e6e5f1;border-radius:17px;padding:22px;box-shadow:0 4px 18px rgba(41,59,92,.03);min-width:0}
+.community-card{display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}
+.community-card h2,.community-card p,.community-box h2{margin:0}
+.community-card h2{font-size:19px}.community-card p,.community-modal p{line-height:1.65}
+.community-card small,.community-row small{color:#626b83;font-size:13px}
+.community-card .actions{margin-top:auto;padding-top:8px;flex-wrap:wrap}
+.community-card-top{display:flex;justify-content:space-between;gap:8px;color:#5d45c5;font-size:13px}
+.community-empty{text-align:center;padding:42px 20px}
+.community-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:16px 0;border-bottom:1px solid #eceaf4}
+.community-modal{width:min(660px,94vw);max-height:88vh;overflow:auto}
+.community-modal .field input,.community-modal .field textarea,.community-modal .field select{width:100%;box-sizing:border-box;min-width:0}
+.community-modal pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;background:#f8f7fc;border-radius:10px;padding:14px;max-height:300px;overflow:auto}
+.community-modal details{margin:12px 0}.community-modal summary{cursor:pointer;color:#5738c7}
+.community-pagination{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:18px 0;flex-wrap:wrap}
+.community-comment{border-bottom:1px solid #eceaf4;padding:10px 0;overflow-wrap:anywhere}
+.community-comment p,.community-modal>p{white-space:pre-wrap}
+.community-modal button{margin:4px 4px 4px 0}
+@media(max-width:700px){.community-grid{gap:12px}.community-card,.community-box{padding:16px}.community-row{align-items:flex-start;flex-direction:column}}
