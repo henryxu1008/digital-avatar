@@ -537,6 +537,7 @@ try {
    await responsiveEditor.getByRole('button',{name:'取消',exact:true}).click();
  }
  await page.setViewportSize({width:1440,height:900});
+ await skillLibrary.getByRole('button',{name:'内置技能',exact:true}).click();assert.equal(await skillLibrary.getByLabel('技能类型筛选').count(),0);
  await skillLibrary.getByRole('button',{name:'我创建的',exact:true}).click();
  await skillLibrary.getByLabel('技能类型筛选').selectOption('script');
  assert.equal(await skillLibrary.locator('tbody tr').count(),2);
@@ -545,15 +546,35 @@ try {
  await skillLibrary.getByLabel('搜索技能').fill('');
  await skillLibrary.getByRole('button',{name:'全部',exact:true}).click();
 
- await page.getByRole('row').filter({hasText:'学习提纲整理'}).getByRole('button',{name:'查看',exact:true}).click();
+ const outlineView=page.getByRole('row').filter({hasText:'学习提纲整理'}).getByRole('button',{name:'查看',exact:true});
+ await outlineView.click();
+ const keyboardDetail=page.getByRole('dialog',{name:'技能详情'});
+ await visible(keyboardDetail);
+ await page.keyboard.press('Shift+Tab');
+ assert.equal(await keyboardDetail.evaluate(el=>el.contains(document.activeElement)),true);
+ await page.keyboard.press('Escape');assert.equal(await keyboardDetail.count(),0);
+ assert.equal(await outlineView.evaluate(el=>document.activeElement===el),true);
+ await outlineView.click();
  assert.equal(await page.getByLabel('甲的学习伙伴',{exact:true}).count(),0);
+ assert.equal(await keyboardDetail.getByRole('button',{name:'关闭',exact:true}).count(),0);
  await page.getByRole('button',{name:'运行测试',exact:true}).click();
  await page.getByLabel('topic（必填）').fill('微积分');
  await page.getByRole('button',{name:'校验输入',exact:true}).click();
  await visible(page.getByText('输入校验通过',{exact:true}));
+ const advancedInput=page.getByLabel('高级输入（JSON）');await advancedInput.check();const jsonInput=page.getByLabel('测试参数');assert.equal(JSON.parse(await jsonInput.inputValue()).topic,'微积分');
+ await jsonInput.fill('{bad');await advancedInput.click();assert.equal(await advancedInput.isChecked(),true);await visible(page.getByText(/JSON 中含有无效或未定义参数/));
+ await jsonInput.fill('{"topic":"机器学习"}');await advancedInput.uncheck();assert.equal(await page.getByLabel('topic（必填）').inputValue(),'机器学习');await page.getByRole('button',{name:'校验输入',exact:true}).click();await visible(page.getByText('输入校验通过',{exact:true}));
  await visible(page.getByText(/不运行技能、不扣积分、不生成产物/));
  await page.getByRole('button',{name:'关闭技能详情',exact:true}).click();
 
+ await skillLibrary.getByRole('row').filter({hasText:'【演示】课程资料查询'}).getByRole('button',{name:'查看',exact:true}).click();
+ const boundSkillDetail=page.getByRole('dialog',{name:'技能详情'});await boundSkillDetail.getByRole('button',{name:'编辑配置',exact:true}).click();
+ const boundSkillEditor=page.getByRole('dialog',{name:'技能配置'});
+ assert.equal(await boundSkillEditor.getByLabel('技能类型').isEnabled(),false);
+ await visible(boundSkillEditor.getByText(/如需更换技能类型，请先解除关联/));
+ await boundSkillEditor.getByRole('button',{name:'取消',exact:true}).click();
+ await boundSkillDetail.getByRole('button',{name:'关闭技能详情',exact:true}).click();
+ await skillLibrary.getByRole('button',{name:'内置技能',exact:true}).click();
  await page.getByRole('button', {name:'＋ 新建技能', exact:true}).click();
  const skillEditor = page.getByRole('dialog', {name:'技能配置'});
  const scratchSkillName = '浏览器验收用接口技能';
@@ -565,17 +586,23 @@ try {
  await skillEditor.getByLabel('实验接口路径').fill('/outline');
  await skillEditor.getByRole('button', {name:'保存配置'}).click();
  const scratchSkillRow = page.getByRole('row').filter({hasText:scratchSkillName});
+ await visible(scratchSkillRow);assert.equal(await skillLibrary.getByRole('button',{name:'我创建的',exact:true}).getAttribute('aria-pressed'),'true');
  await scratchSkillRow.getByRole('button', {name:'查看', exact:true}).click();
  const skillDetail=page.getByRole('dialog',{name:'技能详情'});
  await skillDetail.getByRole('button',{name:'编辑配置',exact:true}).click();
+ assert.equal(await skillEditor.getByRole('button',{name:'保存配置',exact:true}).isEnabled(),false);
+ await skillEditor.getByLabel('技能用途').fill('浏览器验收修改');await skillEditor.getByRole('button',{name:'保存配置',exact:true}).click();await visible(skillDetail);await visible(skillDetail.getByText('浏览器验收修改',{exact:true}));
+ await skillDetail.getByRole('button',{name:'编辑配置',exact:true}).click();
  await skillEditor.getByLabel('技能名称').fill('取消编辑后保留原名称');
- await skillEditor.getByRole('button',{name:'取消',exact:true}).click();
- await scratchSkillRow.getByRole('button',{name:'查看',exact:true}).click();
+ acceptDialog=false;await page.keyboard.press('Escape');assert.equal(await skillEditor.getByLabel('技能名称').inputValue(),'取消编辑后保留原名称');
+ acceptDialog=true;await page.keyboard.press('Escape');
+ await visible(skillDetail);
  await skillDetail.getByRole('button',{name:'删除',exact:true}).click();
  const skillDeleteConfirm = page.getByRole('dialog', {name:'删除技能确认'});
  await visible(skillDeleteConfirm);
  assert.equal(await page.getByRole('dialog').count(),1);
- await skillDeleteConfirm.getByRole('button',{name:'取消',exact:true}).click();
+ assert.equal(await skillDeleteConfirm.getByRole('button',{name:'取消',exact:true}).evaluate(el=>document.activeElement===el),true);
+ await page.keyboard.press('Escape');
  await visible(skillDetail);
  await skillDetail.getByRole('button',{name:'删除',exact:true}).click();
  await skillDeleteConfirm.getByRole('button',{name:'确认删除',exact:true}).click();
@@ -583,7 +610,7 @@ try {
 
  await at('学生端','我的分身');await page.locator('.personal-avatar-card').filter({hasText:'甲的学习伙伴'}).getByRole('button',{name:'配置',exact:true}).click();
  await page.getByRole('button',{name:'能力配置',exact:true}).click();
- await page.getByRole('button',{name:'选择技能',exact:true}).click();const skillsPicker=page.getByRole('dialog',{name:'选择技能库',exact:true});await skillsPicker.getByLabel(/学习提纲整理/).check();await skillsPicker.getByRole('button',{name:'确认选择',exact:true}).click();await page.getByRole('button',{name:'保存配置',exact:true}).click();
+ await page.getByRole('button',{name:'选择技能',exact:true}).click();const skillsPicker=page.getByRole('dialog',{name:'选择技能库',exact:true});assert.equal(await skillsPicker.getByRole('button',{name:'确认选择',exact:true}).isEnabled(),false);await visible(skillsPicker.getByText(/还需在能力配置页保存/));assert.equal(await skillsPicker.getByLabel(/【演示】实验报告整理/).isEnabled(),false);assert.equal(await skillsPicker.getByLabel(/【演示】学习问题分析/).isEnabled(),false);await skillsPicker.getByLabel('搜索资源').fill('结构化学习主题');await visible(skillsPicker.getByLabel(/学习提纲整理/));await skillsPicker.getByLabel(/学习提纲整理/).check();await skillsPicker.getByLabel('搜索资源').fill('不存在的技能');await visible(skillsPicker.getByRole('button',{name:'移除 学习提纲整理',exact:true}));await skillsPicker.getByRole('button',{name:'确认选择',exact:true}).click();await page.getByRole('button',{name:'保存配置',exact:true}).click();
  await at('学生端', '技能库');
  const outlineSkill = page.getByRole('row').filter({hasText:'学习提纲整理'});
  await outlineSkill.getByRole('button', {name:/个分身/}).click();
