@@ -1,4 +1,5 @@
 import {migrateDemoMemories} from './demo-memories.ts';
+import {spendablePoints} from './wallet-allocation.ts';
 import {migrateDemoSkills} from './student-skills.ts';
 import {migrateDemoArtifacts} from './demo-artifacts.ts';
 import {migrateDemoLearningNotes} from './learning-notes.ts';
@@ -35,7 +36,7 @@ import type {AssignmentItem,AssignmentQuestionInput} from './assignment-items.ts
 export type Work={items?:AssignmentItem[];id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string;kind?:'作业'|'测验';publishedAt?:string;dueAt?:string;submittedAt?:string;gradedAt?:string;resultPublishedAt?:string;referenceAnswer?:string;sourceQuestion?:{id:string;version:number;material?:string};assignmentId?:string};
 export type Avatar={id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean;image?:string;values?:string;boundaries?:string;knowledgeIds?:string[];childAgentIds?:number[];createdAt?:string};
 export type Model={id:number;provider:string;name:string;enabled:boolean};
-export type Ledger={id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number;grantId?:string};
+export type Ledger={walletParts?:Partial<Record<'赠送'|'订阅'|'充值',number>>;id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number;grantId?:string;walletKind?:'赠送'|'订阅'|'充值';redeemCode?:string};
 export type CourseChat={courseId:number;q:string;a:string;sources:string[];sourceVersions?:Record<string,string>;mode:string;time:number;qaRef?:{id:string;version:number;question:string};documentRef?:DocumentHit};
 export type AgentChat={q:string;a:string;sessionId?:string;memoryEligible?:boolean;agentName?:string;courseId?:number;reusable?:boolean;qaRef?:CourseChat['qaRef']};
 export type CourseSummaryTask={id:string;courseId:number;turnIds:number[];sources:string[];createdAt:string;content:string;status:'已完成';method:'本地原文摘录'};
@@ -49,7 +50,7 @@ export type Lead={id:string;requestId:string;ownerId:string;avatarId:number;avat
 export type PageVisit={id:string;ownerId:string;avatarId:number;time:string};
 export type CourseQARevision={version:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string};
 export type CourseQA={id:string;courseId:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string;version:number;history:CourseQARevision[]};
-export type Store={demoExperimentsSeeded?:boolean;memoryEnginePreference?:import('./avatar-memory.ts').MemoryEnginePreference;discussionRooms?:import('./discussion-rooms.ts').DiscussionRoom[];users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];courseAssistantCategoryInitialized?:boolean;agentCategoryBindings?:Record<string,string>;supportTickets?:SupportTicket[];platformAnnouncements?:PlatformAnnouncement[];serviceInfo?:ServiceInfo};
+export type Store={communityWorks?:import("./community.ts").CommunityWork[];communityInteractions?:import("./community.ts").CommunityInteraction[];peerReviews?:import("./community.ts").PeerReview[];trainingTransactions?:import('./training-commerce.ts').TrainingOrder[];demoExperimentsSeeded?:boolean;memoryEnginePreference?:import('./avatar-memory.ts').MemoryEnginePreference;discussionRooms?:import('./discussion-rooms.ts').DiscussionRoom[];users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];courseAssistantCategoryInitialized?:boolean;agentCategoryBindings?:Record<string,string>;supportTickets?:SupportTicket[];platformAnnouncements?:PlatformAnnouncement[];serviceInfo?:ServiceInfo};
 export const STORE_KEY='digital-avatar-demo-v2';
 export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
@@ -243,7 +244,7 @@ export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:stri
  const actor=activeUser(s,user.id);if(actor?.role!=='学生端')return s;
  const course=scopedState(s,actor).courses.find(c=>c.id===input.courseId),own=s.personal[actor.id]||emptyPersonal();
  const sources=[...new Set(input.sources)],q=input.q.trim();
- if(!course||!q||q.length>2000||own.points<1||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
+ if(!course||!q||q.length>2000||own.points<1||spendablePoints(own.ledger,course.id)<1||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
  const time=Math.max(Date.now(),...own.ledger.map(l=>l.id+1));
  const hit=resolvePublishedCourseQA(s,actor,course.id,q),d=input.documentHit,doc=d&&sources.includes(d.material)&&course.materialAssets?.[d.material]?.id===d.assetId&&d.excerpt.trim()&&d.excerpt.length<=800?d:undefined;const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,sourceVersions:Object.fromEntries(sources.flatMap(name=>course.materialAssets?.[name]?[[name,course.materialAssets[name].id]]:[])),time,qaRef:hit?.qaRef,documentRef:hit?undefined:doc,a:hit?'【课程问答库 · 教师发布】'+hit.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:'【场景学习指引 · '+input.mode+'】'+(course.sceneGuidance?.[input.mode as LearningMode]?.trim()||defaultSceneGuidance[input.mode as LearningMode])+' 未匹配到可引用的原文；真实模型检索服务尚未接入。'};
  const learningMemory=recallCourseMemory(s,actor,course.id);if(learningMemory.length)entry.a+='\n【本人课程学习记忆】'+learningMemory.map(m=>m.content).join('；');

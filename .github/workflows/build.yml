@@ -15,6 +15,10 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: npm run build
-      - run: node --experimental-strip-types --test tests/identity.test.mjs
+      - run: node --experimental-strip-types --test tests/*.test.mjs
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: node tests/training-commerce-browser.mjs
+      - run: node tests/commerce-browser.mjs
+      - run: node tests/student-wallet-browser.mjs
+      - run: node tests/community-browser.mjs

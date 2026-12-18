@@ -4,7 +4,7 @@ import {chromium} from 'playwright';
 import {zipSync,strToU8,unzipSync,strFromU8} from 'fflate';
 import {readFile} from 'node:fs/promises';
 const origin='http://127.0.0.1:4179';
-const server=spawn(process.platform==='win32'?'npm.cmd':'npm',['run','dev','--','--host','127.0.0.1','--port','4179','--strictPort'],{stdio:'inherit',shell:process.platform==='win32'});
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4179','--strictPort'],{stdio:'inherit'});
 const route=(role,page)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page);
 let browser;
 try {

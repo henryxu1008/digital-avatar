@@ -47,6 +47,23 @@ export function followLead(s:Store,u:User,id:string,status:LeadStatus,note:strin
  if(!lead||!nextStates(lead.status).includes(status)||!note.trim()||note.trim().length>1000)return s;
  return {...s,leads:(s.leads||[]).map(l=>l.id===id?{...l,status,followups:[{id:crypto.randomUUID(),time:new Date().toISOString(),note:note.trim(),status},...l.followups]}:l)};
 }
+export function availableLeadOrders(s:Store,u:User){
+ if(!allowedOwner(s,u))return [];
+ const linked=new Set((s.leads||[]).map(l=>l.orderId).filter(Boolean));
+ return (s.trainingTransactions||[]).filter(o=>o.sellerId===u.id&&o.status==='已交付'&&!linked.has(o.id));
+}
+export function linkLeadOrder(s:Store,u:User,leadId:string,orderId:string):Store{
+ const lead=ownLeads(s,u).find(l=>l.id===leadId);
+ if(!lead||lead.status!=='待成交'||!availableLeadOrders(s,u).some(o=>o.id===orderId))return s;
+ const time=new Date().toISOString();
+ return {...s,leads:(s.leads||[]).map(l=>l.id===leadId?{...l,status:'已成交',orderId,followups:[{id:crypto.randomUUID(),time,note:'人工关联已交付订单 '+orderId,status:'已成交'},...l.followups]}:l)};
+}
+export function unlinkLeadOrder(s:Store,u:User,leadId:string,reason:string):Store{
+ const lead=ownLeads(s,u).find(l=>l.id===leadId);
+ if(!lead||lead.status!=='已成交'||!lead.orderId||!reason.trim()||reason.length>1000)return s;
+ const time=new Date().toISOString();
+ return {...s,leads:(s.leads||[]).map(l=>l.id===leadId?{...l,status:'待成交',orderId:undefined,followups:[{id:crypto.randomUUID(),time,note:'解除订单关联 '+lead.orderId+' · '+reason.trim(),status:'待成交'},...l.followups]}:l)};
+}
 export function leadStats(s:Store,u:User,since?:string){
  const leads=ownLeads(s,u).filter(l=>!since||l.createdAt>=since);
  const visits=allowedOwner(s,u)?(s.pageVisits||[]).filter(v=>v.ownerId===u.id&&(!since||v.time>=since)).length:0;

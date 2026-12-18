@@ -1,0 +1,17 @@
+.student-wallet{max-width:1440px;margin:auto;color:#222841}
+.wallet-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;margin:20px 0 24px}
+.wallet-card,.wallet-section{border:1px solid #e7e7f3;border-radius:17px;background:#fff;box-shadow:0 4px 18px #293b5c08}
+.wallet-card{padding:22px 24px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.wallet-card span,.wallet-card small{color:#626b83;font-size:14px}
+.wallet-card strong{font-size:clamp(22px,2vw,32px);overflow-wrap:anywhere}
+.wallet-total{background:linear-gradient(115deg,#f5f2ff,#f0edff);color:#5840d0}
+.wallet-section{padding:24px;min-width:0}
+.wallet-tabs{display:flex;gap:12px;border-bottom:1px solid #e8e9f4;margin-bottom:20px;flex-wrap:wrap}
+.wallet-tabs button{border:0;border-radius:0;background:transparent;padding:10px 12px;color:#626b83;border-bottom:2px solid transparent}
+.wallet-tabs button.selected{color:#5840d0;border-bottom-color:#684be4;font-weight:600}
+.wallet-table{overflow-x:auto}.wallet-table table{width:100%;border-collapse:collapse;text-align:left}
+.wallet-table th,.wallet-table td{padding:12px 10px;border-bottom:1px solid #e8e9f4;white-space:nowrap}
+.wallet-redeem{display:flex;gap:10px;flex-wrap:wrap}.wallet-redeem input{min-width:180px}
+.wallet-error{color:#a12636;font-size:14px}.wallet-examples{margin-top:16px;color:#626b83;font-size:14px}.wallet-examples summary{cursor:pointer;width:fit-content}
+.wallet-tabs button:focus-visible,.wallet-examples summary:focus-visible{outline:2px solid #684be4;outline-offset:3px}
+@media(max-width:850px){.wallet-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.wallet-section,.wallet-card{padding:16px}}

@@ -33,9 +33,13 @@ jobs:
           node-version: '22'
       - uses: actions/configure-pages@v5
       - run: npm install --no-audit --no-fund
-      - run: npm run test:identity
+      - run: node --experimental-strip-types --test tests/*.test.mjs
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: node tests/training-commerce-browser.mjs
+      - run: node tests/commerce-browser.mjs
+      - run: node tests/student-wallet-browser.mjs
+      - run: node tests/community-browser.mjs
       - run: npm run build -- --base=./
       - name: Verify and identify published bundle
         id: release
