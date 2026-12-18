@@ -10,7 +10,7 @@ g('我的分身','◉',p('我的分身','3.6','个人分身管理',true),p('群�
 g('我的资源','▧',p('知识库','3.7','个人知识库',true),p('技能库','3.9','个人技能',true),p('记忆管理','3.8','个人记忆',true),p('学习笔记','3.2.4','备课笔记',true),p('学习产物','3.3','教学产物',true),p('沙盒工作区','3.9','脚本与任务',true)),
 g('我的账户','◎',p('个人积分','3.12','个人钱包与流水',true),p('我的反馈与申诉','5.5','提交反馈申诉及查看处理结果',true),p('个人设置','3.4','个人信息及偏好',true))
 ];
-export const teacherWorkspace=()=>[g('AI工作台','✧',p('AI学习工作台','3.1 / 3.2 / 3.3 / 3.4','课程与个人工作空间',true)),...navigationShared(),g('运营实训','▥',p('经营看板','3.10.6','本人分身经营数据',true),p('线索管理','3.10.6','本人授权咨询与跟进',true),p('技能商品','3.10.6','本人授权技能服务的发布与审核',true),p('订单管理','3.10.6','本人相关服务订单',true),p('经营周报','3.10.6','本人经营周报',true))];
+export const teacherWorkspace=()=>[g('AI学习工作台','✧',p('AI学习工作台','3.1 / 3.2 / 3.3 / 3.4','课程与个人工作空间',true)),...navigationShared(),g('运营实训','▥',p('经营看板','3.10.6','本人分身经营数据',true),p('线索管理','3.10.6','本人授权咨询与跟进',true),p('技能商品','3.10.6','本人授权技能服务的发布与审核',true),p('订单管理','3.10.6','本人相关服务订单',true),p('经营周报','3.10.6','本人经营周报',true))];
 export const navigation:Record<Role,MenuItem[]>={
 '学生端':[
 g('学习首页','⌂',p('学习首页','3.1.3 / 3.5.5','课程、学习建议、通知、待办与积分',true)),
@@ -48,7 +48,7 @@ g('开放平台','⌘',p('API与令牌','3.9.5 / 6.4','OpenAPI、Swagger、令�
 g('系统运维','⚙',p('服务监控','3.13.4 / 4.1–4.6','服务健康、性能、资源与告警'),p('任务与事件','2.5 / 2.6 / 2.11','异步任务、重试、检查点与TraceID'),p('日志与审计','3.13.3 / 3.13.4','登录、API、管理员聚合读取及操作记录'),p('备份与恢复','4.6 / 5.8','备份、导出、快照恢复与审计'),p('人工受理台','3.13.3 / S08','咨询、报修与处理进度',true)),
 g('平台设置','☷',p('品牌与语言','3.10.1 / 3.10.7','平台名称、Logo、中英文'),p('全局配置','3.13.2','参数目录、版本、60秒热生效及回滚'),p('版本公告','3.13.5','编辑、发布、停用及推送公告',true),p('服务保障','S08 / 2.13','质保与服务网点配置',true))
 ]};
-export function sidebarFor(role:Role):MenuItem[]{if(role!=='教师端')return navigation[role];const shared=teacherWorkspace();return [navigation[role][0],...shared,...navigation[role].slice(1)]}
+export function sidebarFor(role:Role):MenuItem[]{if(role==='学生端')return ['学习首页','我的课程','AI学习工作台','实验实训','资源广场','我的分身','我的资源','社区与作品','运营实训','我的账户'].map(title=>navigation[role].find(g=>g.title===title)!).filter(Boolean);if(role==='管理端')return ['运营驾驶舱','用户与权限','教学管理','智能体管理','模型管理','资源与能力','内容安全','积分与账务','运营实训管理','开放平台','系统运维','平台设置'].map(title=>navigation[role].find(g=>g.title===title)!).filter(Boolean);const shared=teacherWorkspace();const groups=[...navigation[role],...shared];const order=['教学驾驶舱','课程管理','AI助教管理','AI学习工作台','作业与测验','学情管理','班级管理','实验教学','实验积分','资源广场','我的分身','我的资源','运营实训','我的账户'];return order.map(title=>groups.find(g=>g.title===title)!).filter(Boolean)}
 export const roles=Object.keys(navigation) as Role[];
 export const studentSupport=p('服务支持','S08 / 2.13','在线咨询、预约报修、质保、网点查询');
 export const canonicalPage=(role:Role,title:string)=>{if(role==='管理端')return title;const aliases:Record<string,string>={'教师资源':'教师分身','学生资源':'学生分身','智能体广场':'智能体','资源广场':'教师分身'};return aliases[title]||(role==='学生端'?({'我的笔记':'学习笔记','我的账户':'实验积分','我的实验':'实验项目'} as Record<string,string>)[title]:undefined)||title};
