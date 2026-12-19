@@ -378,6 +378,7 @@ export const extraTranslations=`用户|User
 未配置|Not configured
 暂无授权班级|No authorized classes
 创建新会话|New Conversation
+新建会话|New Conversation
 选择聊天对象|Choose Chat Targets
 收藏会话|Favorite Conversations
 取消收藏|Remove Favorite
@@ -444,4 +445,21 @@ export const extraTranslations=`用户|User
 此修改将同步影响关联账号，确定保存？|This change affects assigned accounts. Save changes?
 用户管理、角色与权限（只读）|User management and role permissions (read-only)
 新角色|New Role
-（已停用）| (Disabled)`;
+（已停用）| (Disabled)
+新建会话|New Conversation
+会话|Conversations
+搜索会话|Search Conversations
+聊天窗口|Chat Window
+请选择聊天对象或新建会话|Choose a chat target or start a new conversation
+开始一次对话|Start a Conversation
+从左侧选择聊天对象，或新建会话。|Choose a chat target on the left or start a new conversation.
+选择聊天对象后输入消息…|Choose a chat target to enter a message…
+添加文件|Attach File
+语音输入|Voice Input
+授权群聊|Authorized Group Chat
+历史记录 · 仅供查看|History · Read Only
+暂无会话，选择聊天对象开始交流。|No conversations yet. Choose a chat target to start.
+没有匹配的会话。|No matching conversations.
+新建会话会创建独立记录。选择聊天对象可继续已有会话或进入授权群聊。群聊消息对成员可见，商品调用按规则扣除积分。|New conversations create independent records. Choose a chat target to resume a conversation or enter an authorized group chat. Group messages are visible to members. Product usage is charged according to its rules.
+今天|Today
+昨天|Yesterday`;
