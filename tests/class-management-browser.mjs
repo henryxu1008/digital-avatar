@@ -29,6 +29,12 @@ try{
  await detail.getByRole('button',{name:'关闭'}).click();
  assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'删除'}).isDisabled(),true);
  assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'管理学生'}).count(),0);
+ const childPath=card('下级测试班').locator('.class-organization-path');
+ assert.deepEqual(await childPath.locator('.class-organization-part').allTextContents(),['湖北经济学院','›教学组织甲','›教学下级']);
+ await card('下级测试班').getByRole('button',{name:'查看详情'}).click();
+ const childDetail=page.getByRole('dialog',{name:'班级详情'});
+ assert.deepEqual(await childDetail.locator('.class-organization-part').allTextContents(),['湖北经济学院','›教学组织甲','›教学下级']);
+ await childDetail.getByRole('button',{name:'关闭'}).click();
  await page.getByRole('button',{name:'新增班级'}).click();let dlg=page.getByRole('dialog',{name:'新增班级'});
  await dlg.getByLabel('班级名称').fill('空测试班');await dlg.getByRole('button',{name:'创建班级'}).click();
  await card('空测试班').getByRole('button',{name:'删除'}).click();await page.getByRole('dialog',{name:'删除班级'}).getByRole('button',{name:'确认删除'}).click();

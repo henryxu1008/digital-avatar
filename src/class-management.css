@@ -26,6 +26,10 @@
 .class-card-meta{display:grid;gap:8px;margin:18px 0 14px}
 .class-card-meta p{display:flex;align-items:flex-start;gap:9px;margin:0;color:#535d76;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
 .class-card-meta svg{width:17px;height:17px;margin-top:3px;color:#737d99}
+.class-organization-path{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 0;min-width:0;line-height:1.5}
+.class-organization-part{overflow-wrap:anywhere;min-width:0}
+.class-organization-separator{display:inline-block;color:#8187a0;font-weight:400;padding:0 6px}
+.class-card-meta p>.class-organization-path{flex:1}
 .class-card-meta .class-unassigned{color:#9a6027}
 .class-card .class-history-note{font-size:13px;line-height:1.5;color:#855322;background:#fff7ed;padding:8px 10px;border-radius:8px;margin:0 0 12px}
 .class-card-stats{display:grid;grid-template-columns:1fr 1fr;background:#f7f6ff;border:1px solid #eeebff;border-radius:12px;padding:13px 16px;margin-top:auto}
