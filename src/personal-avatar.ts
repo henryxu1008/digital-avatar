@@ -2,6 +2,8 @@ import {avatarBlocked} from './avatar-moderation.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Avatar,Store,User} from './identity.ts';
 import {activeUser,emptyPersonal} from './identity.ts';
+import {defaultSoul,personalitySnapshot} from './avatar-personality.ts';
+export {defaultSoul} from './avatar-personality.ts';
 import {knowledgeFor,searchKnowledge,knowledgeSegments,recordKnowledgeHits} from './personal-knowledge.ts';
 import {recallMemory,memorySettings,setAvatarMemoryEnabled,avatarMemoryEnabled,memorySession} from './avatar-memory.ts';
 import {skillsFor,bindSkill,hasAvatarCallCycle} from './student-skills.ts';
@@ -17,7 +19,6 @@ export function avatarVisibilityDescription(value:string){return avatarVisibilit
 // The outward-facing profile is an explicit projection, never a full personal avatar.
 export function publicAvatarFields(a:Avatar){return {id:a.id,name:a.name,intro:a.intro,...(a.image?{image:a.image}:{}),consultation:a.visibility==='公开'&&a.consultation===true}}
 export function canUsePrivateAvatarContext(s:Store,visitor:User,ownerId:string,id:number){const v=activeUser(s,visitor.id),o=activeUser(s,ownerId);return !!v&&!!o&&v.id===o.id&&!!ownAvatar(s,o,id)}
-export const defaultSoul={identity:'学习伙伴',values:'准确、尊重、独立思考',style:'清晰、循序渐进',boundaries:'尊重隐私；不伪造事实或代替本人完成考核。'};
 export const validAvatarImage=(v:string|undefined)=>!v||v.length<=700000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return isPersonalUser(a)?a:undefined};
 export function ownAvatar(s:Store,u:User,id:number){const a=owner(s,u);return a?s.personal[a.id]?.avatars.find(x=>x.id===id):undefined}
@@ -37,7 +38,9 @@ export function setAvatarConsultation(s:Store,u:User,id:number,enabled:boolean):
 export function saveSoul(s:Store,u:User,id:number,input:typeof defaultSoul):Store{
  const p=s.personal[u.id],a=ownAvatar(s,u,id);if(!p||!a||Object.keys(defaultSoul).some(k=>typeof input[k as keyof typeof defaultSoul]!=='string'||!input[k as keyof typeof defaultSoul].trim()||input[k as keyof typeof defaultSoul].length>1000))return s;
  const soul=Object.fromEntries(Object.keys(defaultSoul).map(k=>[k,input[k as keyof typeof defaultSoul].trim()]));
- return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.map(x=>x.id===id?{...x,...soul}:x)}}};
+ const previous=personalitySnapshot(a);
+ const trainingProducts=p.trainingProducts?.map(product=>product.avatarId===id&&!product.personality&&['待审核','已发布'].includes(product.status)?{...product,personality:previous}:product);
+ return {...s,personal:{...s.personal,[u.id]:{...p,trainingProducts,avatars:p.avatars.map(x=>x.id===id?{...x,...soul}:x)}}};
 }
 export function mountedKnowledge(s:Store,u:User,id:number){const a=ownAvatar(s,u,id);return a?knowledgeFor(s,u).filter(k=>a.knowledgeIds===undefined?k.avatarId===id:a.knowledgeIds.includes(k.id)):[]}
 export function saveAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:string[],childAgentIds:number[]):Store{
@@ -74,8 +77,15 @@ export function claimAvatarShare(s:Store,ownerId:string,id:number,ticket:string,
  const access=shareAccess(s,ownerId,id,ticket,visitorId);if(!access||visitorId===ownerId||access.ticket.visitors.includes(visitorId))return s;
  const p=s.personal[ownerId];return {...s,personal:{...s.personal,[ownerId]:{...p,avatarShares:(p.avatarShares||[]).map(t=>t.id===ticket?{...t,visitors:[...t.visitors,visitorId]}:t)}}};
 }
+export function personalAvatarRemovalIssue(s:Store,u:User,id:number):string|undefined{
+ const p=s.personal[u.id];if(!ownAvatar(s,u,id)||!p)return '分身不存在或无权操作。';
+ if(p.avatars[0]?.id===id)return '主分身不可删除。';
+ if((p.trainingProducts||[]).some(x=>x.avatarId===id&&x.status!=='已下架'))return '请先在技能商品中处理关联的草稿、待审核或已发布商品。';
+ if((s.personalityReviews||[]).some(r=>r.ownerId===u.id&&r.avatarId===id&&r.status==='待处理'))return '请先撤回待处理的人格复核。';
+}
 export function removePersonalAvatar(s:Store,u:User,id:number):Store{
  const a=ownAvatar(s,u,id),p=s.personal[u.id];if(!a||!p||p.avatars[0]?.id===id)return s;
+ if(personalAvatarRemovalIssue(s,u,id))return s;
  // Preserve knowledge, skill records, memories and historical conversations. Remove only active references.
  return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.filter(a=>a.id!==id).map(a=>({...a,childAgentIds:a.childAgentIds?.filter(n=>n!==id)})),skills:p.skills?.map(k=>({...k,avatarIds:k.avatarIds.filter(n=>n!==id),enabled:k.kind==='agent'&&Number(k.config)===id?false:k.enabled})),avatarShares:(p.avatarShares||[]).map(t=>t.avatarId===id?{...t,revokedAt:t.revokedAt||new Date().toISOString()}:t)}}};
 }

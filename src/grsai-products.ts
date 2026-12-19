@@ -7,6 +7,7 @@ import {productsFor,trainingPublishIssue} from './training-commerce.ts';
 import {skillsFor} from './student-skills.ts';
 import {contentBlocked} from './content-safety.ts';
 import {grsaiSkillInstruction} from './grsai-skill-text.ts';
+import {productPersonality,personalityInstruction} from './avatar-personality.ts';
 
 // The external Grsai gateway supports its official endpoints only.
 export function grsaiRegionForModel(model:Model,fallback:GrsaiRegion):GrsaiRegion|undefined{
@@ -39,7 +40,7 @@ export function personalGrsaiProduct(s:Store,u:User,id:string,modelId:number,reg
  const skill=p&&skillsFor(s,u).find(k=>k.id===p.skillId&&k.enabled&&k.kind==='builtin');
  const avatar=p&&s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
  if(!actor||!p||p.status!=='已发布'||!p.policy||p.policy.courseId!==undefined||!model||!skill||!avatar||trainingPublishIssue(s,actor,p,true))return;
- const prompt=[avatar.intro,avatar.style,avatar.values,avatar.boundaries,'服务说明：'+p.description,grsaiSkillInstruction(skill)].filter(Boolean).join('\n\n');
+ const prompt=[personalityInstruction(productPersonality(s,u.id,p)),'服务说明：'+p.description,grsaiSkillInstruction(skill)].filter(Boolean).join('\n\n');
  if(prompt.length>16000||contentBlocked(s,prompt,'公开发布'))return;
  return {id:p.id,name:p.name,enabled:true,region:grsaiRegionForModel(model,region)!,model:model.name,keyEnv:'GRSAI_API_KEY',prompt,inputRate:Number(p.policy.inputRate),outputRate:Number(p.policy.outputRate)};
 }
