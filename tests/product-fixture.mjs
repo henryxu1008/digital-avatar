@@ -2,6 +2,7 @@ export async function seedPublishedProduct(page){
  await page.evaluate(async()=>{
   const i=await import('/src/identity.ts'),a=await import('/src/platform-agents.ts');
   let s=JSON.parse(localStorage.getItem(i.STORE_KEY))||i.seedStore();
+  const model=s.models.find(m=>m.enabled);model.name='test-model';model.connection={kind:'cloud-compatible',endpoint:'https://example.com/v1'};
   s=a.savePlatformProductWithAgent(s,i.activeUser(s,'A001'),[],{agentId:'',name:'测试学习商品',description:'学习问答服务',category:'经济学与管理学',inputRate:'1',outputRate:'2'},{name:'测试学习助手',intro:'学习问答',prompt:'解释学习问题',modelId:s.models.find(m=>m.enabled).id,knowledge:'',skillIds:[],welcome:'你好'},true);
   if(!s.platformServices?.some(x=>x.name==='测试学习商品'&&x.published))throw Error('Product fixture failed');
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));

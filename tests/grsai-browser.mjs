@@ -30,6 +30,11 @@ try{
  const btn=name=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
+ await p.getByLabel('搜索模型').fill('test-model');
+ assert.equal(await p.getByRole('row').count(),2);
+ await p.getByLabel('接入类型筛选').selectOption('local');
+ await p.getByText('没有符合筛选条件的模型。').waitFor();
+ await btn('清除筛选').click();assert.equal(await p.getByLabel('搜索模型').inputValue(),'');
  await p.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'删除'}).click();
  await p.getByRole('dialog').getByText('平台智能体 · 引用测试智能体').waitFor();
  assert.equal(await btn('确认删除').isDisabled(),true);await btn('取消').click();
@@ -45,8 +50,11 @@ try{
  await p.getByRole('dialog').getByLabel('API Key',{exact:true}).fill(keyForTest());await btn('发送测试').click();await p.getByRole('status').getByText(/直连测试回复/).waitFor();assert.equal(directCalls,1);
  await p.getByRole('dialog').getByRole('button',{name:'关闭'}).last().click();
  await p.getByRole('button',{name:/新增模型/}).click();const modelDialog=p.getByRole('dialog');
+ assert.equal(await modelDialog.getByLabel('接入类型').locator('option').count(),2);
+ assert.equal(await modelDialog.getByLabel('接口协议').locator('option').count(),3);
+ assert.equal(await modelDialog.getByLabel('接口协议').getByText(/Grsai/).count(),0);
  await modelDialog.getByLabel('供应商或部署方').fill('校内');await modelDialog.getByLabel('模型标识').fill('qwen-test');
- await modelDialog.getByLabel('接入方式').selectOption('ollama');await modelDialog.getByLabel('Ollama 服务地址').fill('http://localhost:11434');
+ await modelDialog.getByLabel('接入类型').selectOption('local');await modelDialog.getByLabel('接口协议').selectOption('ollama');await modelDialog.getByLabel('Ollama 服务地址').fill('http://localhost:11434');
  await modelDialog.getByRole('button',{name:'保存模型'}).click();
  await p.route('http://localhost:11434/api/chat',async route=>{
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type','access-control-allow-methods':'POST,OPTIONS'};
@@ -68,7 +76,7 @@ try{
  await p.getByText('供应商测试回复',{exact:true}).waitFor();assert.equal(calls.length,1);assert.equal(calls[0].auth,'Bearer sk-test-secret-123456');
  const stored=await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'));assert.ok(!stored.includes('sk-test-secret-123456'));
  const usage=JSON.parse(stored).serviceUsage[0];assert.equal(usage.estimated,false);assert.equal(usage.inputTokens,12);assert.equal(usage.outputTokens,8);assert.equal(usage.points,0.028);
- await p.getByLabel('调用模型').selectOption({label:'qwen-test · 本地 Ollama'});
+ await p.getByLabel('调用模型').selectOption({label:'qwen-test · Ollama 协议'});
  assert.equal(await p.getByLabel('API Key（可选）').inputValue(),'');
  await p.getByLabel('会话消息').fill('继续整理');await btn('发送').click();await p.getByText('本地回复',{exact:true}).waitFor();
  await p.goto(origin);await btn('学生端').click();await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await btn('登录').click();

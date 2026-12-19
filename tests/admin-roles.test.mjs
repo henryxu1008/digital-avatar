@@ -65,6 +65,7 @@ test('an order-only role cannot create platform products',()=>{
 
 test('local model permissions cannot change scene routing and vice versa',()=>{
  let s=seedStore();const root=activeUser(s,'A001'),model=s.models.find(m=>m.enabled);
+ model.name='local-test';model.connection={kind:'ollama',endpoint:'http://localhost:8080'};
  s=saveAdminRole(s,root,{id:'R-LOCAL001',name:'本地配置员',groups:['模型管理'],pages:['本地模型'],enabled:true});
  s=saveUser(s,root,{id:'A-LOCAL001',name:'本地账号',phone:'19900008885',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:'R-LOCAL001'});
  const local=activeUser(s,'A-LOCAL001'),config={...emptyRouting(),defaultModelId:model.id,localEndpoints:{[model.id]:'http://localhost:8080'}};

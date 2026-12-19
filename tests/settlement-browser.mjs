@@ -10,8 +10,9 @@ import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,products
 import {openVisitorAccount} from '../src/market-conversations.ts';
 let s=openVisitorAccount(seedStore(),'V001');const student=activeUser(s,'S001'),teacher=activeUser(s,'T001'),admin=activeUser(s,'A001');
 const room=createRoom(s,student,[],{name:'课堂讨论',studentIds:[teacher.id],agentIds:[]});s=room.store;
-s=saveAvatarProfile(s,teacher,{name:'教师学习助手',intro:'课程辅导',visibility:'公开'});
-const avatarId=s.personal[teacher.id].avatars.at(-1).id;s=bindSkill(s,teacher,'builtin-outline',avatarId,true);
+s=saveAvatarProfile(s,teacher,{name:'教师学习助手',intro:'课程辅导',visibility:'仅自己'});
+const avatarId=s.personal[teacher.id].avatars.at(-1).id;
+s=saveAvatarProfile(s,teacher,{id:avatarId,name:'教师学习助手',intro:'课程辅导',visibility:'公开'});s=bindSkill(s,teacher,'builtin-outline',avatarId,true);
 s=saveTrainingProduct(s,teacher,{name:'提纲商品',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
 const id=productsFor(s,teacher)[0].id;s=changeTrainingProduct(s,teacher,id,'submit');s=reviewTrainingProduct(s,admin,teacher.id,id,true,'通过');
 s=saveTrainingProduct(s,teacher,{name:'课程专属提纲',description:'课程辅导',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1}});

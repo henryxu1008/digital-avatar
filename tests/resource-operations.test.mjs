@@ -11,6 +11,7 @@ import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,adminUnp
 
 test('platform product creation validates and saves agent and rates together',()=>{
  const s=seedStore(),admin=activeUser(s,'A001'),student=activeUser(s,'S001');
+ Object.assign(s.models.find(m=>m.enabled),{name:'test-model',connection:{kind:'cloud-compatible',endpoint:'https://example.com/v1'}});
  const config={name:'经济分析助手',intro:'辅助分析',prompt:'解释经济学概念',modelId:s.models.find(m=>m.enabled).id,knowledge:'供教学使用',skillIds:['builtin-outline'],welcome:'欢迎提问'};
  const product={agentId:'',name:'经济分析服务',description:'解释经济学概念',category:'经济学与管理学',inputRate:'1',outputRate:'2'};
  assert.equal(savePlatformProductWithAgent(s,student,[],product,config,true),s);

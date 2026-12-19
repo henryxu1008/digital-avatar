@@ -2,12 +2,28 @@ import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit} from './identity.ts';
 import {classHasTeacher} from './class-teachers.ts';
-import {modelConnection,isLocalConnection,validConnection} from './model-connection.ts';
+import {modelConnection,isLocalConnection,validConnection,configuredModel} from './model-connection.ts';
 export const routingScenes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺','通用对话'] as const;
 export type RoutingScene=typeof routingScenes[number];
 export type ModelRouting={defaultModelId?:number;scenes:Partial<Record<RoutingScene,number>>;localEndpoints:Record<number,string>;sensitiveCourseIds:number[];allowedUserIds:string[];restrictUsers:boolean;allowCourseWebSearch?:boolean;updatedAt?:string};
 export const emptyRouting=():ModelRouting=>({scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false});
 export function routingFor(s:Store){return s.modelRouting||emptyRouting()}
+export function pruneRoutingReferences(s:Store,r:ModelRouting):ModelRouting{
+ const usable=(id:number)=>s.models.some(m=>m.id===id&&m.enabled&&configuredModel(m));
+ return {...r,defaultModelId:r.defaultModelId!==undefined&&usable(r.defaultModelId)?r.defaultModelId:undefined,
+  scenes:Object.fromEntries(Object.entries(r.scenes).filter(([scene,id])=>routingScenes.includes(scene as RoutingScene)&&usable(id))),
+  sensitiveCourseIds:r.sensitiveCourseIds.filter(id=>s.courses.some(c=>c.id===id)),
+  allowedUserIds:r.allowedUserIds.filter(id=>s.users.some(u=>u.id===id&&u.status==='启用'&&['学生端','教师端'].includes(u.role)))};
+}
+export function routingReferenceIssues(s:Store,r:ModelRouting):string[]{
+ const usable=(id:number)=>s.models.some(m=>m.id===id&&m.enabled&&configuredModel(m));
+ const issues:string[]=[];
+ if(r.defaultModelId!==undefined&&!usable(r.defaultModelId))issues.push('默认模型已停用、删除或配置失效');
+ for(const [scene,id] of Object.entries(r.scenes))if(!routingScenes.includes(scene as RoutingScene)||!usable(id))issues.push(scene+' 的模型已失效');
+ if(r.sensitiveCourseIds.some(id=>!s.courses.some(c=>c.id===id)))issues.push('敏感课程中存在已删除课程');
+ if(r.allowedUserIds.some(id=>!s.users.some(u=>u.id===id&&u.status==='启用'&&['学生端','教师端'].includes(u.role))))issues.push('白名单中存在已停用或无调用资格的用户');
+ return issues;
+}
 export function courseWebSearchPolicy(s:Store,courseId:number):{allowed:boolean;reason:string}{
  const r=routingFor(s);
  if(r.sensitiveCourseIds.includes(courseId))return {allowed:false,reason:'敏感课程禁止外网检索'};
@@ -18,10 +34,11 @@ export function saveRouting(s:Store,u:User,input:ModelRouting,page:'场景路由
  const actor=activeUser(s,u.id);if(!actor||!canManageAdminPage(s,actor,page))return s;
  const existing=routingFor(s);
  input=page==='本地模型'?{...existing,localEndpoints:input.localEndpoints}:{...input,localEndpoints:existing.localEndpoints};
- const valid=(id:number)=>s.models.some(m=>m.id===id&&m.enabled);
+ const valid=(id:number)=>s.models.some(m=>m.id===id&&m.enabled&&configuredModel(m));
  if(input.defaultModelId!==undefined&&!valid(input.defaultModelId))return s;
  if(Object.entries(input.scenes).some(([k,v])=>!routingScenes.includes(k as RoutingScene)||!valid(v)))return s;
- if(Object.entries(input.localEndpoints).some(([id,url])=>!s.models.some(m=>m.id===+id)||!validEndpoint(url)))return s;
+ if(page==='本地模型'&&Object.entries(input.localEndpoints).some(([id,url])=>!s.models.some(m=>m.id===+id)||!validEndpoint(url)))return s;
+ if(input.restrictUsers&&!input.allowedUserIds.length)return s;
  if(input.sensitiveCourseIds.some(id=>!s.courses.some(c=>c.id===id))||input.allowedUserIds.some(id=>!s.users.some(x=>x.id===id&&x.status==='启用'&&['学生端','教师端'].includes(x.role))))return s;
  const next:ModelRouting={...input,sensitiveCourseIds:[...new Set(input.sensitiveCourseIds)],allowedUserIds:[...new Set(input.allowedUserIds)],updatedAt:new Date().toISOString()};
  return audit({...s,modelRouting:next},actor,page==='本地模型'?'更新本地模型配置':'更新模型场景路由');
@@ -36,6 +53,7 @@ export function resolveModelRoute(s:Store,u:User,scene:RoutingScene,courseId?:nu
  if(id===undefined)return {local,error:'尚未配置模型路由'};
  const model=s.models.find(m=>m.id===id&&m.enabled);
  if(!model)return {local,error:'路由模型已停用'};
+ if(!configuredModel(model))return {local,error:'路由模型尚未完成接入配置'};
  const connection=modelConnection(model);
  // Explicit connection settings take precedence over legacy endpoint entries.
  const localModel=connection?isLocalConnection(connection)&&validConnection(connection):
