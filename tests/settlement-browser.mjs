@@ -28,7 +28,7 @@ try{
   await p.getByLabel('群聊消息').fill('保留草稿');await select.selectOption('service:'+teacher.id+':'+id);await p.getByLabel('会话消息').fill('商品草稿');
   await select.selectOption('room:'+room.id);assert.equal(await p.getByLabel('群聊消息').inputValue(),'保留草稿');
   await select.selectOption('service:'+teacher.id+':'+id);assert.equal(await p.getByLabel('会话消息').inputValue(),'商品草稿');await select.selectOption('room:'+room.id);
-  await p.getByLabel('群聊消息').fill('大家好');await p.getByRole('button',{name:'发送',exact:true}).click();await p.getByText('大家好',{exact:true}).waitFor();
+  await p.getByLabel('群聊消息').fill('大家好');await p.getByRole('button',{name:'发送',exact:true}).click();await p.getByRole('log',{name:'群聊记录'}).getByText('大家好',{exact:true}).waitFor();
   await p.getByLabel('群聊调用商品').selectOption('service:'+teacher.id+':'+id);await p.getByLabel('群聊消息').fill('群内整理提纲');
   await p.getByText(/问题和回复对群成员可见/).waitFor();await p.getByRole('button',{name:'扣费并发送'}).click();await p.getByText(/本轮扣除/).waitFor();
   await select.selectOption('service:'+teacher.id+':'+id);await p.getByLabel('会话消息').fill('整理提纲');await p.getByRole('button',{name:'发送',exact:true}).click();
