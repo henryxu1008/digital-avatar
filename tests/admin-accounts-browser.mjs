@@ -11,12 +11,17 @@ try{
  await page.goto(origin);await page.evaluate(store=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')},store);
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('管理员账号'));await page.reload();
  await page.getByRole('heading',{name:'管理员账号'}).waitFor();
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('用户与权限'));
+ await page.getByRole('button',{name:'＋ 添加角色'}).click();
+ await page.getByLabel('角色名称').fill('测试角色');
+ await page.getByRole('button',{name:'保存权限'}).click();
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('管理员账号'));
  await page.getByRole('button',{name:'新增管理员'}).click();const dialog=page.getByRole('dialog',{name:'管理员账号设置'});
  await dialog.getByLabel('管理员账号').fill('A-TEST');await dialog.getByLabel('姓名').fill('测试管理员');await dialog.getByLabel('测试手机号').fill('19900009998');
  await dialog.getByLabel('登录密码').fill('StrongPassword123');await dialog.getByLabel('确认密码').fill('StrongPassword123');
  await dialog.getByRole('button',{name:'保存'}).click();
  const row=page.getByRole('row').filter({hasText:'A-TEST'});await row.waitFor();
- assert.ok((await row.textContent()).includes('受限管理'));
+ assert.ok((await row.textContent()).includes('测试角色'));
  await page.getByRole('button',{name:'退出登录'}).click();
  await page.getByRole('button',{name:'管理端',exact:true}).click();
  await page.getByLabel('校园账号').fill('A-TEST');await page.getByPlaceholder('请输入密码').fill('StrongPassword123');await page.getByRole('button',{name:'登录',exact:true}).click();

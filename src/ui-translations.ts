@@ -1,4 +1,22 @@
-export const extraTranslations=`新增班级|Add Class
+export const extraTranslations=`系统管理员|System Administrator
+系统保留|System Reserved
+历史查看角色|Legacy Viewer Role
+历史角色|Legacy Role
+个账号|accounts
+项已选|selected
+只读|Read Only
+已启用|Enabled
+已停用|Disabled
+搜索菜单|Search Menus
+搜索菜单名称|Search menu names
+展开全部|Expand All
+收起全部|Collapse All
+有未保存的修改|Unsaved changes
+权限已同步|Permissions synced
+按分组展开，勾选需要开放的菜单。|Expand groups and select the menus to grant.
+系统保留角色拥有全部管理权限，负责维护账号和角色。|The system role manages all permissions, accounts and roles.
+历史角色仅可查看运营驾驶舱、用户目录和角色说明。建议为关联账号配置新角色。|The legacy role can view the dashboard, user directory and role descriptions. Assign a new role to its accounts.
+新增班级|Add Class
 新增组织|Add Organization
 修改组织|Edit Organization
 组织名称|Organization Name

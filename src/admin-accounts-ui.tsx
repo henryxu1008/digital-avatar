@@ -21,13 +21,13 @@ export function AdminAccounts({store,user,setStore,notify}:Props){
   if(next===store){notify('操作失败，请检查权限和账号状态。');return}
   setStore(next);notify(`管理员已${nextStatus}`);
  }
- function create(){setDraft({mode:'create',account:{id:'A-'+crypto.randomUUID().slice(0,8).toUpperCase(),name:'',phone:'',role:'管理端',orgId:'O00',status:'启用',access:'受限管理'}})}
+ function create(){setDraft({mode:'create',account:{id:'A-'+crypto.randomUUID().slice(0,8).toUpperCase(),name:'',phone:'',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:store.adminRoles?.find(r=>r.enabled)?.id}})}
  return <div className="admin-accounts"><div className="heading"><div><h1>管理员账号</h1><p>配置管理员账号、管理范围和登录凭据。</p></div><button className="primary" onClick={create}>新增管理员</button></div>
- <div className="admin-account-summary"><div><small>管理员总数</small><strong>{accounts.length}</strong></div><div><small>启用账号</small><strong>{accounts.filter(u=>u.status==='启用').length}</strong></div><div><small>完整管理员</small><strong>{accounts.filter(u=>u.status==='启用'&&u.access==='完整管理').length}</strong></div></div>
- <section className="table-wrap"><div className="identity-filters"><input aria-label="搜索管理员" placeholder="搜索姓名、账号或手机号" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="管理范围筛选" value={scope} onChange={e=>setScope(e.target.value)}>{['全部','完整管理','受限管理'].map(v=><option key={v}>{v}</option>)}</select><select aria-label="账号状态筛选" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','启用','停用'].map(v=><option key={v}>{v}</option>)}</select></div>
- <table><thead><tr><th>管理员</th><th>账号</th><th>手机号</th><th>管理范围</th><th>状态</th><th>操作</th></tr></thead><tbody>{rows.map(u=><tr key={u.id}><td>{u.name}{u.id===user.id&&<small>（本人）</small>}</td><td>{u.id}</td><td>{u.phone.slice(0,3)}****{u.phone.slice(-4)}</td><td>{store.adminRoles?.find(r=>r.id===u.adminRoleId)?.name||u.access}</td><td>{u.status}</td><td><div className="actions"><button onClick={()=>setDraft({mode:'edit',account:{...u}})}>编辑</button><button onClick={()=>setDraft({mode:'password',account:{...u}})}>重置密码</button>{u.id!==user.id&&<button onClick={()=>toggle(u)}>{u.status==='启用'?'停用':'启用'}</button>}</div></td></tr>)}</tbody></table>
+ <div className="admin-account-summary"><div><small>管理员总数</small><strong>{accounts.length}</strong></div><div><small>启用账号</small><strong>{accounts.filter(u=>u.status==='启用').length}</strong></div><div><small>系统管理员</small><strong>{accounts.filter(u=>u.status==='启用'&&isFull(u)).length}</strong></div></div>
+ <section className="table-wrap"><div className="identity-filters"><input aria-label="搜索管理员" placeholder="搜索姓名、账号或手机号" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="管理范围筛选" value={scope} onChange={e=>setScope(e.target.value)}><option>全部</option><option value="完整管理">系统管理员</option><option value="受限管理">业务角色</option></select><select aria-label="账号状态筛选" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','启用','停用'].map(v=><option key={v}>{v}</option>)}</select></div>
+ <table><thead><tr><th>管理员</th><th>账号</th><th>手机号</th><th>管理角色</th><th>状态</th><th>操作</th></tr></thead><tbody>{rows.map(u=><tr key={u.id}><td>{u.name}{u.id===user.id&&<small>（本人）</small>}</td><td>{u.id}</td><td>{u.phone.slice(0,3)}****{u.phone.slice(-4)}</td><td>{store.adminRoles?.find(r=>r.id===u.adminRoleId)?.name||(!u.adminRoleId&&u.access==='完整管理'?'系统管理员':'历史查看角色')}</td><td>{u.status}</td><td><div className="actions"><button onClick={()=>setDraft({mode:'edit',account:{...u}})}>编辑</button><button onClick={()=>setDraft({mode:'password',account:{...u}})}>重置密码</button>{u.id!==user.id&&<button onClick={()=>toggle(u)}>{u.status==='启用'?'停用':'启用'}</button>}</div></td></tr>)}</tbody></table>
  {!rows.length&&<p className="empty">没有匹配的管理员账号。</p>}</section>
- <section><h2>管理范围说明</h2><p><b>完整管理</b> · 可管理平台配置、用户与管理员账号。</p><p><b>受限管理</b> · 可查看运营驾驶舱、用户目录和角色说明。</p></section>
+ <section><p className="muted">业务角色的菜单权限在「角色与权限」中配置。系统管理员负责维护账号与角色。</p></section>
  {draft&&<AdminAccountDialog key={draft.mode+draft.account.id} {...{store,user,setStore,notify,draft}} onClose={()=>setDraft(null)}/>}
  </div>;
 }
@@ -45,6 +45,7 @@ function AdminAccountDialog({store,user,setStore,notify,draft,onClose}:Props&{dr
    if(password!==repeat){setError('两次输入的密码不一致。');return}
   }
   if(!account.name.trim()||!/^1990000\d{4}$/.test(account.phone)||draft.mode==='create'&&!/^A[A-Z0-9-]{2,23}$/.test(account.id)){setError('请填写有效账号、姓名和 1990000 开头的测试手机号。');return}
+  if(draft.mode==='create'&&!account.adminRoleId){setError('请先创建并选择业务角色。');return}
   setBusy(true);setError('');
   try{
    const credential=password?await makeAdminCredential(password):undefined;
@@ -60,7 +61,11 @@ function AdminAccountDialog({store,user,setStore,notify,draft,onClose}:Props&{dr
  {draft.mode!=='password'&&<><label className="field">姓名<input maxLength={80} value={account.name} onChange={e=>patch({name:e.target.value})}/></label>
  <label className="field">测试手机号<input inputMode="numeric" maxLength={11} placeholder="1990000xxxx" value={account.phone} onChange={e=>patch({phone:e.target.value})}/></label>
  <label className="field">组织<select value={account.orgId} onChange={e=>patch({orgId:e.target.value})}>{store.orgs.filter(o=>organizationStatus(o)==='启用'||o.id===account.orgId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
- <label className="field">管理角色<select disabled={self} value={account.adminRoleId||(account.access==='完整管理'?'builtin-full':'builtin-limited')} onChange={e=>{const id=e.target.value;patch({adminRoleId:id.startsWith('builtin-')?undefined:id,access:id==='builtin-full'?'完整管理':'受限管理'})}}><option value="builtin-full">完整管理</option><option value="builtin-limited">受限管理</option>{(store.adminRoles||[]).filter(r=>r.enabled||r.id===account.adminRoleId).map(r=><option key={r.id} value={r.id} disabled={!r.enabled}>{r.name}{r.enabled?'':'（已停用）'}</option>)}</select></label>
+ <label className="field">管理角色<select disabled={self} value={account.adminRoleId||(draft.mode==='create'?'':account.access==='完整管理'?'builtin-full':'builtin-limited')} onChange={e=>{const id=e.target.value;patch({adminRoleId:id.startsWith('builtin-')||!id?undefined:id,access:id==='builtin-full'?'完整管理':'受限管理'})}}>
+ {draft.mode==='create'&&<option value="">请选择业务角色</option>}
+ {draft.mode!=='create'&&account.access==='完整管理'&&!account.adminRoleId&&<option value="builtin-full">系统管理员</option>}
+ {draft.mode!=='create'&&!account.adminRoleId&&account.access==='受限管理'&&<option value="builtin-limited">历史查看角色</option>}
+ {(store.adminRoles||[]).filter(r=>r.enabled||r.id===account.adminRoleId).map(r=><option key={r.id} value={r.id} disabled={!r.enabled}>{r.name}{r.enabled?'':'（已停用）'}</option>)}</select></label>
  <label className="field">状态<select disabled={self} value={account.status} onChange={e=>patch({status:e.target.value as User['status']})}><option>启用</option><option>停用</option></select></label></>}
  <label className="field">{draft.mode==='edit'?'新密码（留空保持原密码）':'登录密码'}<input type="password" autoComplete="new-password" value={password} maxLength={128} onChange={e=>setPassword(e.target.value)}/></label>
  <label className="field">确认密码<input type="password" autoComplete="new-password" value={repeat} maxLength={128} onChange={e=>setRepeat(e.target.value)}/></label>

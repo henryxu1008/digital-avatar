@@ -39,7 +39,7 @@ export function saveAdminRole(s:Store,u:User,input:AdminRole):Store{
  const inherited=groups.flatMap(g=>old?.groups.includes(g)?rolePages(old).filter(p=>groupForAdminPage(p)===g):pagesInGroup(g));
  const pages=[...new Set(input.pages??inherited)];
  if(!actor||!isFull(actor)||!/^R-[A-Z0-9-]{8,40}$/.test(input.id)||!name||name.length>40||
-  ['完整管理','受限管理','超级管理员'].includes(name)||(s.adminRoles||[]).some(r=>r.id!==input.id&&r.name===name)||
+  ['完整管理','受限管理','超级管理员','系统管理员','历史查看角色'].includes(name)||(s.adminRoles||[]).some(r=>r.id!==input.id&&r.name===name)||
   groups.some(g=>!configurableGroups().includes(g))||pages.some(p=>!groups.includes(groupForAdminPage(p)||''))||
   groups.some(g=>!pages.some(p=>pagesInGroup(g).includes(p))))return s;
  const role={...input,name,groups,pages};

@@ -13,8 +13,12 @@ try{
  await p.goto(origin);await login('A001','Admin@2026');
  await route('用户与权限');await button(p,'＋ 添加角色').click();
  await p.getByLabel('角色名称').fill('运营专员');
+ await p.getByLabel('搜索菜单',{exact:true}).fill('订单管理');
+ await p.getByRole('checkbox',{name:'资源运营管理 / 订单管理',exact:true}).waitFor();
+ await p.getByLabel('搜索菜单',{exact:true}).fill('');
  await p.getByRole('checkbox',{name:'资源运营管理',exact:true}).check();
- await p.locator('.role-menu-option').filter({has:p.getByRole('checkbox',{name:'资源运营管理',exact:true})}).locator('summary').click();
+ await button(p,'资源运营管理 展开').click();
+ if(process.env.ROLE_SCREENSHOT)await p.screenshot({path:process.env.ROLE_SCREENSHOT,fullPage:true});
  await p.getByRole('checkbox',{name:'资源运营管理 / 订单管理',exact:true}).uncheck();
  await button(p,'保存权限').click();
  await route('管理员账号');await button(p,'新增管理员').click();
