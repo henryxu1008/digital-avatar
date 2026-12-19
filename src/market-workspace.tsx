@@ -11,6 +11,7 @@ import type {MarketPrincipal,MarketEntry} from './market-conversations';
 import './market-workspace.css';
 import {MarketDirectory} from './market-directory';
 import {VisitorPublicWorks} from './visitor-public-works';
+import {VisitorAuthLayout} from './visitor-auth-layout';
 import {spendablePoints} from './wallet-allocation';
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
@@ -74,6 +75,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  {notice&&<p role="alert">{notice}</p>}<small className="muted">本地演示会话及模拟积分结算，正式模型服务尚未接入。</small></div></div>
 }
 export function VisitorWorkspace({store,setStore,platform}:Shared){
+ const [loginMethod,setLoginMethod]=useState<'账号密码'|'手机密码'>('账号密码');
  const drafts=useRef(new Map<string,MarketDraft>());
  const [accountMenu,setAccountMenu]=useState(false);
  const [orderStatus,setOrderStatus]=useState('全部');
@@ -117,9 +119,10 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   try{
    const identifier=account.trim().toLowerCase(),demo=visitorAccounts.find(v=>v.id.toLowerCase()===identifier);
    let visitorId:string;
+   if(loginMethod==='手机密码'&&!/^1[3-9]\d{9}$/.test(identifier))throw Error('请输入有效手机号');
    if(demo&&password==='Visitor@2026'){visitorId=demo.id;setStore(s=>openVisitorAccount(s,visitorId))}
    else{
-    const existing=store.visitorAccounts?.find(v=>v.credential?.email===identifier);
+    const existing=store.visitorAccounts?.find(v=>v.credential&&(v.credential.email===identifier||(loginMethod==='账号密码'&&v.id.toLowerCase()===identifier)));
     if(!existing?.credential||!await verifyVisitorCredential(existing.credential,password))throw Error('账号或密码错误');
     visitorId=existing.id;
    }
@@ -134,31 +137,32 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   setBusy(true);setError('');
   try{
    const credential=await makeVisitorCredential(email,password);
-   if(store.visitorAccounts?.some(v=>v.credential?.email===credential.email))throw Error('该邮箱已注册');
+   if(store.visitorAccounts?.some(v=>v.credential?.email===credential.email))throw Error('该手机号或邮箱已注册');
    const visitorId='V-'+crypto.randomUUID();
    setStore(s=>({...s,visitorAccounts:[...(s.visitorAccounts||[]),{id:visitorId,name:name.trim(),credential,points:0,ledger:[]}]}));
    finishLogin(visitorId);
   }catch(e){setError(e instanceof Error?e.message:'注册失败')}finally{setBusy(false)}
  }
- function showAuth(mode:'browse'|'login'|'register'){setAuthMode(mode);setError('');setPassword('');setRepeat('')}
+ function showAuth(mode:'browse'|'login'|'register'){setAuthMode(mode);setError('');setPassword('');setRepeat('');if(mode==='login'){setLoginMethod('账号密码');setAccount('V001')}}
  function chat(e:MarketEntry){rememberView('我的会话',e.key);setEntryKey(e.key);setPage('我的会话')}
  function navigate(p:string){rememberView(p);setFocusedOrder('');setPage(p);setAccountMenu(false);setEntryKey('');if(p==='我的会话')setSessionQuery('')}
  function logout(){drafts.current.clear();sessionStorage.removeItem('digital-avatar-visitor');sessionStorage.removeItem('visitor-market-return');setId(null);setPage('资源广场');setEntryKey('');setAccountMenu(false);setAuthMode('browse');setOrderStatus('全部');history.replaceState({...history.state,visitorView:undefined},'')}
  if(!visitor){
   const open=(e:MarketEntry)=>{setEntryKey(e.key);setPage('我的会话');sessionStorage.setItem('visitor-market-return',e.key);showAuth('login')};
   return <div className="visitor-market"><header><div className="market-brand"><span className="market-brand-mark" aria-hidden="true">◈</span><span>湖北经济大学<small>数字分身平台</small></span></div><div className="actions"><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>资源广场</button><button onClick={()=>{navigate('公开作品');showAuth('browse')}}>公开作品</button><button onClick={()=>showAuth('login')}>登录</button><button className="primary" onClick={()=>showAuth('register')}>注册</button></div></header>
-  <main>{authMode==='browse'?(page==='公开作品'?<VisitorPublicWorks key={entryKey} store={store} selected={entryKey} onSelect={id=>{rememberView('公开作品',id);setEntryKey(id)}} onBack={()=>navigate('公开作品')}/>:<MarketDirectory entries={entries} kind={kind} query={query} setKind={setKind} setQuery={setQuery} onOpen={open}/>):<section className="visitor-auth-panel"><h1>{authMode==='login'?'访客登录':'注册访客账号'}</h1><p className="muted">{entryKey?'登录或注册后继续与所选资源对话。':'使用访客账号管理会话和订单。'}</p>
+  <main>{authMode==='browse'?(page==='公开作品'?<VisitorPublicWorks key={entryKey} store={store} selected={entryKey} onSelect={id=>{rememberView('公开作品',id);setEntryKey(id)}} onBack={()=>navigate('公开作品')}/>:<MarketDirectory entries={entries} kind={kind} query={query} setKind={setKind} setQuery={setQuery} onOpen={open}/>):<VisitorAuthLayout><section className="visitor-auth-panel"><h1>{authMode==='login'?'访客登录':'注册访客账号'}</h1><p className="muted">{entryKey?'登录或注册后继续与所选资源对话。':'使用访客账号管理会话和订单。'}</p>
    <form onSubmit={e=>{e.preventDefault();void (authMode==='login'?login():register())}}>
-    {authMode==='login'?<label className="field">邮箱或演示账号<input required value={account} onChange={e=>setAccount(e.target.value)} placeholder="输入邮箱或 V001"/></label>:<>
+    {authMode==='login'&&<div className="visitor-login-tabs">{(['账号密码','手机密码'] as const).map(m=><button key={m} type="button" aria-pressed={loginMethod===m} className={loginMethod===m?'active':''} onClick={()=>{setLoginMethod(m);setAccount('');setError('')}}>{m}</button>)}</div>}
+    {authMode==='login'?<label className="field">{loginMethod==='手机密码'?'手机号':'账号或邮箱'}<input required type={loginMethod==='手机密码'?'tel':'text'} autoComplete="username" value={account} onChange={e=>setAccount(e.target.value)} placeholder={loginMethod==='手机密码'?'输入注册手机号':'输入邮箱或 V001'}/></label>:<>
     <label className="field">称呼<input required maxLength={40} value={name} onChange={e=>setName(e.target.value)}/></label>
-    <label className="field">邮箱<input required type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label></>}
+    <label className="field">手机号或邮箱<input required type="text" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label></>}
     <label className="field">密码<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="输入演示密码"/></label>
     {authMode==='register'&&<label className="field">确认密码<input required type="password" value={repeat} onChange={e=>setRepeat(e.target.value)}/></label>}
     {error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy?'处理中…':authMode==='login'?'登录访客端':'注册并继续'}</button>
    </form>
    <div className="actions"><button onClick={()=>showAuth(authMode==='login'?'register':'login')}>{authMode==='login'?'没有账号？注册':'已有账号？登录'}</button><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>返回浏览</button></div>
-   {authMode==='login'&&<p className="muted">演示账号 V001 / V002，密码 Visitor@2026</p>}
-   <p className="muted">账号和记录仅保存在当前浏览器，供本地演示使用。</p></section>}</main></div>;
+   {authMode==='login'&&<p className="muted">可使用注册邮箱或账户编号登录。演示账号 V001 / V002，密码 Visitor@2026</p>}
+   <p className="muted">账号和记录仅保存在当前浏览器，供本地演示使用。</p></section></VisitorAuthLayout>}</main></div>;
  }
  const orders=(store.trainingTransactions||[]).filter(o=>o.buyerId===visitorKey(visitor.id));
  const statuses=['全部',...new Set(orders.map(o=>o.status))];const visibleOrders=orderStatus==='全部'?orders:orders.filter(o=>o.status===orderStatus);

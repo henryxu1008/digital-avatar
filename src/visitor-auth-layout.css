@@ -1,0 +1,24 @@
+.visitor-auth-layout{display:grid;grid-template-columns:1fr 1fr;max-width:1440px;margin:20px auto;min-height:min(690px,calc(100vh - 145px));border:1px solid #e3def5;border-radius:24px;overflow:hidden;background:#fff;box-shadow:0 12px 40px #30216d12}
+.visitor-auth-intro{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(28px,4vw,64px);background:radial-gradient(ellipse at 75% 65%,#8564ed 0,transparent 48%),linear-gradient(135deg,#30206d,#5433b6 65%,#684be4);color:white}
+.visitor-auth-intro-copy,.visitor-orbit-scene{position:relative;z-index:1}
+.visitor-auth-eyebrow{display:inline-block;background:#ffffff20;border:1px solid #ffffff40;border-radius:20px;padding:6px 13px;font-size:14px}
+.visitor-auth-intro h1{font-size:clamp(28px,3vw,46px);line-height:1.25;color:white;margin:22px 0 12px}
+.visitor-auth-intro p{font-size:16px;line-height:1.8;color:#e6dfff;max-width:480px;margin:0}
+.visitor-orbit-scene{height:clamp(220px,24vw,340px);display:grid;place-items:center;perspective:850px}
+.visitor-orbit-cube{position:relative;width:115px;height:115px;transform-style:preserve-3d;animation:visitor-cube-spin 18s linear infinite}
+.visitor-cube-face{position:absolute;inset:0;display:grid;place-items:center;border:1px solid #e5dcff;border-radius:10px;background:linear-gradient(135deg,#e7dbffb8,#8764f399);box-shadow:inset 0 0 22px #fff5;color:#fff;font-size:48px;backface-visibility:visible}
+.visitor-cube-face.front{transform:translateZ(57.5px)}.visitor-cube-face.back{transform:rotateY(180deg) translateZ(57.5px)}
+.visitor-cube-face.right{transform:rotateY(90deg) translateZ(57.5px)}.visitor-cube-face.left{transform:rotateY(-90deg) translateZ(57.5px)}
+.visitor-cube-face.top{transform:rotateX(90deg) translateZ(57.5px)}.visitor-cube-face.bottom{transform:rotateX(-90deg) translateZ(57.5px)}
+@keyframes visitor-cube-spin{from{transform:rotateX(-20deg) rotateY(25deg)}to{transform:rotateX(340deg) rotateY(385deg)}}
+.visitor-orbit-ring{position:absolute;width:75%;height:36%;border:1px solid #e3d7ff80;border-radius:50%;transform:rotate(-18deg)}
+.visitor-orbit-ring.ring-two{width:65%;height:43%;transform:rotate(19deg)}
+.visitor-auth-form-side{display:grid;place-items:center;padding:clamp(24px,4vw,64px);min-width:0}
+.visitor-auth-form-side .visitor-auth-panel{width:min(440px,100%);border:0;background:transparent;box-shadow:none;padding:0;margin:0!important}
+.visitor-auth-panel h1{font-size:28px;color:#222841;margin:0 0 8px}
+.visitor-login-tabs{display:flex;gap:4px;background:#f4f0ff;border-radius:10px;padding:4px;margin:22px 0 14px}
+.visitor-login-tabs button{flex:1;border:0;background:transparent;color:#625987}
+.visitor-login-tabs button.active{background:white;color:#5840d0;box-shadow:0 2px 8px #30216d16;font-weight:600}
+.visitor-auth-panel form{gap:16px}
+@media(max-width:760px){.visitor-auth-layout{grid-template-columns:1fr;margin:0;border-radius:16px;min-height:0}.visitor-auth-intro{padding:22px;min-height:150px}.visitor-auth-intro h1{font-size:25px;margin:10px 0 4px}.visitor-auth-intro p{font-size:14px;max-width:75%}.visitor-orbit-scene{position:absolute;right:0;bottom:0;width:110px;height:125px}.visitor-orbit-cube{scale:.42}.visitor-orbit-ring{display:none}.visitor-auth-form-side{padding:24px 18px}}
+@media(prefers-reduced-motion:reduce){.visitor-orbit-cube{animation:none;transform:rotateX(-20deg) rotateY(25deg)}}

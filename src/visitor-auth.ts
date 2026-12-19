@@ -6,7 +6,7 @@ async function derive(password:string,salt:string){
 }
 export async function makeVisitorCredential(email:string,password:string):Promise<VisitorCredential>{
  email=email.trim().toLowerCase();
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)throw Error('请输入有效邮箱');
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&!/^1[3-9]\d{9}$/.test(email)||email.length>254)throw Error('请输入有效手机号或邮箱');
  if(password.length<8||password.length>128)throw Error('密码须为 8 至 128 个字符');
  const salt=hex(crypto.getRandomValues(new Uint8Array(16)));
  return {email,salt,hash:await derive(password,salt)};

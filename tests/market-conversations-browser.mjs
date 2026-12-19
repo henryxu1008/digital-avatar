@@ -62,7 +62,7 @@ try{
  await btn('登录').click();await p.getByPlaceholder('输入邮箱或 V001').fill('V002');await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
  await btn('我的订单').click();await p.getByText(/暂无订单/).waitFor();
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('注册').click();
- await p.getByLabel('称呼',{exact:true}).fill('注册测试');await p.getByLabel('邮箱',{exact:true}).fill('visitor@example.com');
+ await p.getByLabel('称呼',{exact:true}).fill('注册测试');await p.getByLabel('手机号或邮箱',{exact:true}).fill('visitor@example.com');
  await p.getByLabel('密码',{exact:true}).fill('TestPassword123');await p.getByLabel('确认密码').fill('TestPassword123');
  await btn('注册并继续').click();await p.locator('.visitor-account-trigger').filter({hasText:'注册测试'}).waitFor();
  await btn('我的账户').click();await p.getByText(/账户编号 · V-/).waitFor();
@@ -70,5 +70,18 @@ try{
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();
  await p.getByPlaceholder('输入邮箱或 V001').fill('visitor@example.com');await p.getByPlaceholder('输入演示密码').fill('TestPassword123');await btn('登录访客端').click();
  await p.locator('.visitor-account-trigger').filter({hasText:'注册测试'}).waitFor();
+ await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('注册').click();
+ await p.getByLabel('称呼',{exact:true}).fill('手机测试');await p.getByLabel('手机号或邮箱',{exact:true}).fill('13800138000');
+ await p.getByLabel('密码',{exact:true}).fill('TestPassword123');await p.getByLabel('确认密码').fill('TestPassword123');
+ await btn('注册并继续').click();await p.locator('.visitor-account-trigger').filter({hasText:'手机测试'}).waitFor();
+ await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();await btn('手机密码').click();
+ await p.getByLabel('手机号',{exact:true}).fill('13800138000');await p.getByPlaceholder('输入演示密码').fill('wrongpassword');await btn('登录访客端').click();
+ await p.getByRole('alert').getByText('账号或密码错误').waitFor();
+ await p.getByPlaceholder('输入演示密码').fill('TestPassword123');await btn('登录访客端').click();
+ await p.locator('.visitor-account-trigger').filter({hasText:'手机测试'}).waitFor();
+ const phoneId=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).visitorAccounts.find(v=>v.name==='手机测试').id);
+ await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();
+ await p.getByPlaceholder('输入邮箱或 V001').fill(phoneId);await p.getByPlaceholder('输入演示密码').fill('TestPassword123');await btn('登录访客端').click();
+ await p.locator('.visitor-account-trigger').filter({hasText:'手机测试'}).waitFor();
  assert.deepEqual(errors,[]);console.log('Visitor market browser flow passed');
 }finally{if(browser)await browser.close();server.kill()}
