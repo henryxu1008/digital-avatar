@@ -10,17 +10,18 @@ try{
  const button=name=>p.getByRole('button',{name,exact:true});
  await button('教师端').click();await button('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await button('登录').click();
  await p.getByRole('heading',{name:/你好，.*老师/}).waitFor();
+ assert.equal(await p.locator('.teaching-full-details').count(),0);
+ assert.equal(await p.getByText('教学数据与全部事项',{exact:true}).count(),0);
  const cardOrder=await p.locator('.home-quick-sidebar .home-panel').evaluateAll(els=>els.map(e=>['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice'].find(c=>e.classList.contains(c))));
  assert.deepEqual(cardOrder,['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice']);
- const expand=async()=>{const details=p.locator('.teaching-full-details');if(!await details.evaluate(el=>el.open))await details.locator('summary').click()};
- await expand();
- assert.equal(await p.locator('.cockpit-metrics button').count(),4);
+ const tasks=p.locator('.home-priority-tasks');
+ if(await tasks.getByRole('button',{name:'查看全部待办 →'}).count())await tasks.getByRole('button',{name:'查看全部待办 →'}).click();
  await button('回复答疑').first().click();await p.getByText('实验步骤有疑问',{exact:true}).waitFor();await button('回复问题').click();assert.equal(await button('发送答复').isDisabled(),true);await p.getByLabel('教师答复').fill('先核对第一步');await button('发送答复').click();await p.getByText('教师回复：先核对第一步',{exact:true}).waitFor();await button('关闭实验详情').click();await button('← 返回教学驾驶舱').click();
- await expand();await button('查看待发布成绩').first().click();assert.equal(await p.getByRole('button',{name:/待发布/}).first().getAttribute('aria-pressed'),'true');await button('← 返回教学驾驶舱').click();
- await expand();await button('发起后续答疑').click();await p.getByRole('dialog',{name:'发起教学干预'}).waitFor();assert.equal(await p.getByLabel('学生',{exact:true}).inputValue(),'S001');assert.equal(await p.getByRole('dialog').getByRole('button',{name:'发布',exact:true}).isDisabled(),true);await p.keyboard.press('Escape');await p.getByRole('dialog',{name:'发起教学干预'}).waitFor({state:'hidden'});await button('← 返回教学驾驶舱').click();
- await expand();await p.getByLabel('筛选教学课程').selectOption({index:1});
- await button('批阅作业').first().click();await p.getByRole('dialog',{name:'教师批阅'}).waitFor();await p.getByRole('dialog').getByRole('button',{name:'×',exact:true}).click();await button('← 返回教学驾驶舱').click();await expand();await p.getByLabel('筛选教学课程').selectOption({index:1});
- assert.equal(await button('发布通知').count(),1);await button('发布通知').click();await p.getByRole('dialog').waitFor();assert.equal(await p.getByRole('dialog').getByLabel('授权班级').inputValue(),'C01');const notice=p.getByRole('dialog',{name:'发布学习通知'});assert.equal(await notice.getByRole('button',{name:'发布通知',exact:true}).isDisabled(),true);await notice.getByLabel('通知内容').fill('课堂资料已更新');await notice.getByRole('button',{name:'发布通知',exact:true}).click();await p.getByText('课堂资料已更新',{exact:true}).waitFor();
- await p.getByRole('button',{name:'管理课程',exact:true}).first().click();await p.locator('.teacher-course-banner').waitFor();await p.getByRole('button',{name:'← 返回课程列表'}).click();await p.getByRole('heading',{name:'课程管理',exact:true}).first().waitFor();
+ await button('查看待发布成绩').first().click();assert.equal(await p.getByRole('button',{name:/待发布/}).first().getAttribute('aria-pressed'),'true');await button('← 返回教学驾驶舱').click();
+ await button('查看反馈 →').click();await p.getByText('仍有疑问',{exact:true}).waitFor();await button('发起后续答疑').click();await p.getByRole('dialog',{name:'发起教学干预'}).waitFor();assert.equal(await p.getByLabel('学生',{exact:true}).inputValue(),'S001');assert.equal(await p.getByRole('dialog').getByRole('button',{name:'发布',exact:true}).isDisabled(),true);await p.keyboard.press('Escape');await p.getByRole('dialog',{name:'发起教学干预'}).waitFor({state:'hidden'});await button('← 返回教学驾驶舱').click();
+ if(await tasks.getByRole('button',{name:'查看全部待办 →'}).count())await tasks.getByRole('button',{name:'查看全部待办 →'}).click();
+ await button('批阅作业').first().click();await p.getByRole('dialog',{name:'教师批阅'}).waitFor();await p.getByRole('dialog').getByRole('button',{name:'×',exact:true}).click();await button('← 返回教学驾驶舱').click();
+ await button('发布通知 →').click();const notice=p.getByRole('dialog',{name:'发布学习通知'});await notice.waitFor();await notice.getByLabel('授权班级').selectOption('C01');assert.equal(await notice.getByRole('button',{name:'发布通知',exact:true}).isDisabled(),true);await notice.getByLabel('通知内容').fill('课堂资料已更新');await notice.getByRole('button',{name:'发布通知',exact:true}).click();await p.locator('.home-priority-notices').getByText('课堂资料已更新').waitFor();
+ await button('课程管理 →').click();await p.getByRole('heading',{name:'课程管理',exact:true}).first().waitFor();
  console.log('Teaching cockpit browser flow passed');
 }finally{await browser?.close();server.kill()}
