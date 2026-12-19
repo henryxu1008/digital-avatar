@@ -71,15 +71,15 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  const drafts=useRef(new Map<string,{text:string;product:string}>()),roomDrafts=useRef(new Map<string,{text:string;key:string}>());
  const [selection,setSelection]=useState(()=>initialRoomId&&rooms.some(r=>r.id===initialRoomId)?'room:'+initialRoomId:'');
  const [selected,setSelected]=useState<string[]>(()=>selection?[selection]:[]);
- const [picker,setPicker]=useState<'new'|'choose'|null>(null),[expanded,setExpanded]=useState(false),[notice,setNotice]=useState('');
+ const [picker,setPicker]=useState<'new'|'choose'|null>(null),[expanded,setExpanded]=useState(false),[notice,setNotice]=useState(''),[showHelp,setShowHelp]=useState(false);
  const section=useRef<HTMLElement>(null),log=useRef<HTMLDivElement>(null);
  const session=selection.startsWith('thread:')?sessions.find(c=>threadKey(c.id)===selection):undefined;
  const entryKey=session?.agentKey||selection;
  const room=rooms.find(r=>'room:'+r.id===selection),target=targets.find(t=>t.key===selection);
- function activate(key:string){setSelection(key);if(key)setSelected(old=>old.includes(key)?old:[key,...old]);setNotice('')}
+ function activate(key:string){setSelection(key);if(key)setSelected(old=>[key,...old.filter(k=>k!==key)]);setNotice('');setShowHelp(false)}
  useEffect(()=>{
   if(requestedTarget&&targets.some(t=>t.key===requestedTarget.key)){
-   setSelection(requestedTarget.key);setSelected(old=>old.includes(requestedTarget.key)?old:[requestedTarget.key,...old]);
+   setSelection(requestedTarget.key);setSelected(old=>[requestedTarget.key,...old.filter(k=>k!==requestedTarget.key)]);
    section.current?.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
  },[requestedTarget]);
@@ -99,15 +99,17 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
    if(result.id){next=result.store;opened.push(threadKey(result.id))}
   }
   if(next!==store)setStore(next);
-  if(opened.length){setSelection(opened[0]);setSelected(old=>[...new Set([...opened,...old])]);setNotice('')}
+  if(opened.length){setSelection(opened[0]);setSelected(old=>[...new Set([...opened,...old])]);setNotice('');setShowHelp(false)}
   else setNotice('所选对象已不可用，请重新选择。');
   setPicker(null);
  }
 
  const recent=[...new Set([...selected,...sessions.map(c=>threadKey(c.id))])].filter(k=>targets.some(t=>t.key===k));
  const favoriteKey=session?threadKey(session.id):selection;
- return <section ref={section} className={'home-ai-entry conversation-home '+(!target?'is-welcome':'')}><div className="home-ai-heading"><div className="conversation-title"><span className="conversation-title-icon" aria-hidden="true">▤</span><h2>会话工作区</h2></div><button type="button" className="text-link" onClick={()=>setNotice(notice?'':'选择已发布商品可开启独立会话，也可选择授权群聊。')}>{notice?'收起说明':'使用说明'}</button></div>
+ return <section ref={section} className={'home-ai-entry conversation-home '+(!target?'is-welcome':'')}><div className="home-ai-heading"><div className="conversation-title"><span className="conversation-title-icon" aria-hidden="true">▤</span><h2>会话工作区</h2></div><button type="button" className="text-link" aria-expanded={showHelp} aria-controls="conversation-help" onClick={()=>setShowHelp(!showHelp)}>{showHelp?'收起说明':'使用说明'}</button></div>
+ {showHelp&&<p id="conversation-help" className="conversation-help">选择商品可继续已有会话，或创建独立的新会话。群聊消息对群成员可见，商品调用按规则扣除积分。语音转写后可编辑，确认后再发送。</p>}
  {target&&<div className="conversation-home-controls">
+ <button type="button" onClick={()=>activate('')}>返回会话首页</button>
  <button type="button" className="primary" onClick={()=>setPicker('new')}>创建新会话</button>
  {target&&<button type="button" aria-pressed={!!favoriteKey&&favorites.includes(favoriteKey)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,favoriteKey))}>{favorites.includes(favoriteKey)?'取消收藏':'收藏会话'}</button>}
  {selection&&<button type="button" onClick={()=>setPicker('choose')}>选择聊天对象</button>}

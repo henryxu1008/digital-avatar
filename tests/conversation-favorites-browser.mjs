@@ -32,6 +32,9 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');
  assert.equal(await favorites.isVisible(),true);
+ await workspace.getByRole('button',{name:'使用说明'}).click();
+ await workspace.getByText(/群聊消息对群成员可见/).waitFor();
+ await workspace.getByRole('button',{name:'收起说明'}).click();
  await workspace.getByText('开始一次新对话',{exact:true}).waitFor();
  assert.equal(await workspace.getByRole('button',{name:'选择聊天对象'}).isVisible(),true);
  const choose=async()=>{await workspace.getByRole('button',{name:'选择聊天对象'}).click();return page.getByRole('dialog',{name:'选择聊天对象'})};
@@ -45,6 +48,10 @@ try{
  await dialog.getByRole('button',{name:'确认选择'}).click();
  const input=workspace.getByLabel('会话消息');
  await input.fill('甲的草稿');
+ await workspace.getByRole('button',{name:'返回会话首页'}).click();
+ await workspace.getByRole('heading',{name:'开始一次新对话'}).waitFor();
+ await workspace.getByRole('button',{name:/提纲商品甲/}).click();
+ assert.equal(await input.inputValue(),'甲的草稿');
  await workspace.getByRole('button',{name:/提纲商品乙/}).click();
  await input.fill('乙的问题');
  await workspace.getByRole('button',{name:'收藏会话',exact:true}).click();
