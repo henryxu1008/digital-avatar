@@ -12,6 +12,8 @@ import './market-workspace.css';
 import {MarketDirectory} from './market-directory';
 import {VisitorPublicWorks} from './visitor-public-works';
 import {VisitorAuthLayout} from './visitor-auth-layout';
+import {checkVisitorCode,contactKind,normalizeContact,sendVisitorCode,verificationIsDemo} from './visitor-verification';
+import type {VerificationChallenge} from './visitor-verification';
 import {spendablePoints} from './wallet-allocation';
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
@@ -76,6 +78,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
 }
 export function VisitorWorkspace({store,setStore,platform}:Shared){
  const [loginMethod,setLoginMethod]=useState<'账号密码'|'手机密码'>('账号密码');
+ const [challenge,setChallenge]=useState<VerificationChallenge>(),[code,setCode]=useState(''),[sending,setSending]=useState(false),[clock,setClock]=useState(Date.now);
  const drafts=useRef(new Map<string,MarketDraft>());
  const [accountMenu,setAccountMenu]=useState(false);
  const [orderStatus,setOrderStatus]=useState('全部');
@@ -84,6 +87,13 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
  const [id,setId]=useState(()=>sessionStorage.getItem('digital-avatar-visitor')), [account,setAccount]=useState('V001'),[password,setPassword]=useState(''),[error,setError]=useState(''),[authMode,setAuthMode]=useState<'browse'|'login'|'register'>(()=>sessionStorage.getItem('visitor-market-return')?'login':'browse'),[name,setName]=useState(''),[email,setEmail]=useState(''),[repeat,setRepeat]=useState(''),[busy,setBusy]=useState(false);
  const [entryKey,setEntryKey]=useState(()=>sessionStorage.getItem('visitor-market-return')||(sessionStorage.getItem('digital-avatar-visitor')?history.state?.visitorView?.entryKey:'')||''),[page,setPage]=useState(()=>sessionStorage.getItem('visitor-market-return')?'我的会话':sessionStorage.getItem('digital-avatar-visitor')&&['资源广场','公开作品','我的会话','我的订单','我的账户'].includes(history.state?.visitorView?.page)?history.state.visitorView.page:'资源广场'),[kind,setKind]=useState('全部'),[query,setQuery]=useState(''),[sessionQuery,setSessionQuery]=useState('');
  const visitor=store.visitorAccounts?.find(v=>v.id===id),principal:MarketPrincipal={visitorId:id||''};
+ const activeChallenge=challenge?.contact===normalizeContact(email)?challenge:undefined;
+ const cooldown=activeChallenge?Math.max(0,Math.ceil((activeChallenge.resendAt-clock)/1000)):0;
+ useEffect(()=>{
+  if(!challenge)return;
+  const timer=window.setInterval(()=>setClock(Date.now()),1000);
+  return()=>window.clearInterval(timer);
+ },[challenge]);
  const entries=marketEntries(store,platform),sessions=marketSessions(store,principal),entry=entries.find(e=>e.key===entryKey);
  useEffect(()=>{
   if(!history.state?.visitorView)history.replaceState({...history.state,visitorView:{page,entryKey}},'');
@@ -130,20 +140,32 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   }catch(e){setError(e instanceof Error?e.message:'登录失败')}finally{setBusy(false)}
  }
  function finishLogin(visitorId:string){sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');history.replaceState({...history.state,visitorView:{page,entryKey}},'');setAuthMode('browse');setPassword('');setRepeat('');setError('')}
+ async function sendCode(){
+  if(sending||cooldown)return;
+  setError('');
+  if(!contactKind(email)){setError('请输入有效手机号或邮箱');return}
+  if(store.visitorAccounts?.some(v=>v.credential?.email===normalizeContact(email))){setError('该手机号或邮箱已注册');return}
+  setSending(true);
+  try{const next=await sendVisitorCode(email);setChallenge(next);setCode('');setClock(Date.now())}
+  catch(e){setError(e instanceof Error?e.message:'验证码发送失败，请稍后重试')}
+  finally{setSending(false)}
+ }
  async function register(){
   if(busy)return;
   if(!name.trim()||name.trim().length>40){setError('请输入不超过40字的称呼');return}
   if(password!==repeat){setError('两次密码不一致');return}
+  if(!activeChallenge){setError('请先向当前手机号或邮箱发送验证码');return}
   setBusy(true);setError('');
   try{
    const credential=await makeVisitorCredential(email,password);
    if(store.visitorAccounts?.some(v=>v.credential?.email===credential.email))throw Error('该手机号或邮箱已注册');
+   await checkVisitorCode(activeChallenge,email,code);
    const visitorId='V-'+crypto.randomUUID();
    setStore(s=>({...s,visitorAccounts:[...(s.visitorAccounts||[]),{id:visitorId,name:name.trim(),credential,points:0,ledger:[]}]}));
    finishLogin(visitorId);
   }catch(e){setError(e instanceof Error?e.message:'注册失败')}finally{setBusy(false)}
  }
- function showAuth(mode:'browse'|'login'|'register'){setAuthMode(mode);setError('');setPassword('');setRepeat('');if(mode==='login'){setLoginMethod('账号密码');setAccount('V001')}}
+ function showAuth(mode:'browse'|'login'|'register'){setAuthMode(mode);setError('');setPassword('');setRepeat('');setChallenge(undefined);setCode('');if(mode==='login'){setLoginMethod('账号密码');setAccount('V001')}if(mode==='register')setEmail('')}
  function chat(e:MarketEntry){rememberView('我的会话',e.key);setEntryKey(e.key);setPage('我的会话')}
  function navigate(p:string){rememberView(p);setFocusedOrder('');setPage(p);setAccountMenu(false);setEntryKey('');if(p==='我的会话')setSessionQuery('')}
  function logout(){drafts.current.clear();sessionStorage.removeItem('digital-avatar-visitor');sessionStorage.removeItem('visitor-market-return');setId(null);setPage('资源广场');setEntryKey('');setAccountMenu(false);setAuthMode('browse');setOrderStatus('全部');history.replaceState({...history.state,visitorView:undefined},'')}
@@ -155,7 +177,13 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
     {authMode==='login'&&<div className="visitor-login-tabs">{(['账号密码','手机密码'] as const).map(m=><button key={m} type="button" aria-pressed={loginMethod===m} className={loginMethod===m?'active':''} onClick={()=>{setLoginMethod(m);setAccount('');setError('')}}>{m}</button>)}</div>}
     {authMode==='login'?<label className="field">{loginMethod==='手机密码'?'手机号':'账号或邮箱'}<input required type={loginMethod==='手机密码'?'tel':'text'} autoComplete="username" value={account} onChange={e=>setAccount(e.target.value)} placeholder={loginMethod==='手机密码'?'输入注册手机号':'输入邮箱或 V001'}/></label>:<>
     <label className="field">称呼<input required maxLength={40} value={name} onChange={e=>setName(e.target.value)}/></label>
-    <label className="field">手机号或邮箱<input required type="text" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label></>}
+    <label className="field">手机号或邮箱<input required type="text" autoComplete="username" value={email} onChange={e=>{setEmail(e.target.value);setChallenge(undefined);setCode('');setError('')}}/></label>
+    <div className="field"><label htmlFor="visitor-verification-code">验证码</label>
+     <div className="visitor-code-row"><input id="visitor-verification-code" required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} placeholder="输入六位验证码"/>
+      <button type="button" disabled={sending||cooldown>0} onClick={()=>void sendCode()}>{sending?'发送中…':cooldown>0?cooldown+' 秒后重发':activeChallenge?'重新发送':'获取验证码'}</button></div>
+     {activeChallenge&&<p className="visitor-code-hint" role="status">{verificationIsDemo?'本地演示验证码 '+activeChallenge.demoCode+'，未发送短信或邮件。':'验证码已发送，请查收短信或邮件。'}</p>}
+     {verificationIsDemo&&!activeChallenge&&<p className="visitor-code-hint">当前为本地演示，获取后会在此显示验证码。</p>}
+    </div></>}
     <label className="field">密码<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="输入演示密码"/></label>
     {authMode==='register'&&<label className="field">确认密码<input required type="password" value={repeat} onChange={e=>setRepeat(e.target.value)}/></label>}
     {error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy?'处理中…':authMode==='login'?'登录访客端':'注册并继续'}</button>

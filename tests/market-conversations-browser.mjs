@@ -63,7 +63,13 @@ try{
  await btn('我的订单').click();await p.getByText(/暂无订单/).waitFor();
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('注册').click();
  await p.getByLabel('称呼',{exact:true}).fill('注册测试');await p.getByLabel('手机号或邮箱',{exact:true}).fill('visitor@example.com');
+ await btn('获取验证码').click();
+ let demoCode=(await p.getByRole('status').innerText()).match(/\d{6}/)[0];
+ await p.getByLabel('验证码',{exact:true}).fill(demoCode);
  await p.getByLabel('密码',{exact:true}).fill('TestPassword123');await p.getByLabel('确认密码').fill('TestPassword123');
+ await p.getByLabel('验证码',{exact:true}).fill(demoCode==='000000'?'111111':'000000');
+ await btn('注册并继续').click();await p.getByRole('alert').getByText('验证码错误',{exact:true}).waitFor();
+ await p.getByLabel('验证码',{exact:true}).fill(demoCode);
  await btn('注册并继续').click();await p.locator('.visitor-account-trigger').filter({hasText:'注册测试'}).waitFor();
  await btn('我的账户').click();await p.getByText(/账户编号 · V-/).waitFor();
  const registered=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).visitorAccounts.find(v=>v.name==='注册测试'));assert.equal(registered.points,0);
@@ -72,6 +78,9 @@ try{
  await p.locator('.visitor-account-trigger').filter({hasText:'注册测试'}).waitFor();
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('注册').click();
  await p.getByLabel('称呼',{exact:true}).fill('手机测试');await p.getByLabel('手机号或邮箱',{exact:true}).fill('13800138000');
+ await btn('获取验证码').click();
+ demoCode=(await p.getByRole('status').innerText()).match(/\d{6}/)[0];
+ await p.getByLabel('验证码',{exact:true}).fill(demoCode);
  await p.getByLabel('密码',{exact:true}).fill('TestPassword123');await p.getByLabel('确认密码').fill('TestPassword123');
  await btn('注册并继续').click();await p.locator('.visitor-account-trigger').filter({hasText:'手机测试'}).waitFor();
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();await btn('手机密码').click();
