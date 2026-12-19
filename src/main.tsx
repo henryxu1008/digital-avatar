@@ -1,3 +1,4 @@
+import {CourseTestResetPanel} from './course-test-reset-panel';
 import {canManageAdminPage,canManageGroup,accountRoleEnabled} from './admin-roles';
 import {platformAgentsFor} from './platform-agents';
 import {AdminAccounts} from './admin-accounts-ui';
@@ -448,6 +449,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='敏感词与策略'&&<>{header(page,'配置与测试本地内容安全规则。')}<SafetyPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&['本地模型','场景路由'].includes(page)&&<>{header(page,'维护模型路由策略与本地端点。')}<ModelRoutingPanel key={page} store={store} user={user} setStore={setStore} notify={setToast} page={page}/></>}
 
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='测试数据重置'&&<>{header(page,'清理当前浏览器的课程测试数据。')}<CourseTestResetPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='日志与审计'&&<>{header(page,'查看平台记录的业务操作及处理轨迹。')}<AuditPanel store={store} user={user}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='申诉管理'&&<>{header(page,'处理师生反馈与申诉。')}<FeedbackPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='人工受理台'&&<>{header(page,'受理师生咨询及报修，反馈处理结果。')}<ServicePanel store={store} user={user} setStore={setStore} notify={setToast}/></>}

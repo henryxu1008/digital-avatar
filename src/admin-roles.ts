@@ -7,7 +7,7 @@ export const fullRoleId='builtin-full',limitedRoleId='builtin-limited';
 // Account and permission administration stays with the system administrator.
 export const configurableGroups=()=>navigation['管理端'].map(g=>g.title).filter(g=>!['运营驾驶舱','用户与权限'].includes(g));
 export const groupForAdminPage=(page:string)=>navigation['管理端'].find(g=>g.pages.some(p=>p.title===page))?.title;
-export const pagesInGroup=(group:string)=>navigation['管理端'].find(g=>g.title===group)?.pages.map(p=>p.title)||[];
+export const pagesInGroup=(group:string)=>navigation['管理端'].find(g=>g.title===group)?.pages.map(p=>p.title).filter(p=>p!=='测试数据重置')||[];
 // Older local roles have group grants only. Preserve their current access until edited.
 export const rolePages=(role:AdminRole)=>role.pages??role.groups.flatMap(pagesInGroup);
 export function migrateAdminRolePages(s:Store):Store{
@@ -26,6 +26,7 @@ export function canManageGroup(s:Store,u:User,group:string){
  return !!s.adminRoles?.some(r=>r.id===actor.adminRoleId&&r.enabled&&r.groups.includes(group)&&rolePages(r).some(p=>pagesInGroup(group).includes(p)));
 }
 export function canManageAdminPage(s:Store,u:User,page:string){
+ if(page==='测试数据重置'){const actor=activeUser(s,u.id);return !!actor&&isFull(actor)}
  const group=groupForAdminPage(page);
  if(!group||!canManageGroup(s,u,group))return false;
  const actor=activeUser(s,u.id);
