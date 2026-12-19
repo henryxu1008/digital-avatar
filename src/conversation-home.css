@@ -197,3 +197,35 @@
  .chat-pane-head{padding:10px}.chat-workspace-pane .market-chat-log{padding:10px}
  .chat-workspace-pane .market-compose{padding:8px 10px}
 }
+
+/* Keep teaching and learning cards beside the workspace on desktop. */
+.student-home-chat .home-chat-layout:has(.chat-workspace){
+ grid-template-columns:minmax(0,1fr) clamp(260px,23%,340px);
+ align-items:start;gap:18px
+}
+.student-home-chat .home-chat-layout:has(.chat-workspace)>.home-quick-sidebar{
+ grid-template-columns:minmax(0,1fr);gap:12px;align-items:start
+}
+.student-home-chat .home-chat-layout:has(.chat-workspace)>.home-quick-sidebar .home-panel{
+ min-height:0;max-height:none;overflow:visible;padding:14px 15px;overflow-wrap:anywhere
+}
+.chat-workspace{container-type:inline-size;container-name:chat-workspace}
+@container chat-workspace (max-width:850px){
+ .chat-workspace-layout{grid-template-columns:minmax(170px,24%) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+ .chat-session-list{display:flex;flex-direction:column;padding:12px 9px;gap:8px;border-right:1px solid #e5dff2;border-bottom:0}
+ .chat-session-scroll{max-height:none}
+ .chat-session-list>button{min-height:38px}
+}
+@container chat-workspace (max-width:620px){
+ .chat-workspace-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .chat-session-list{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;border-right:0;border-bottom:1px solid #e5dff2}
+ .chat-session-list h3,.chat-session-list input,.chat-session-scroll{grid-column:1/-1}
+ .chat-session-scroll{max-height:100px}
+}
+@container (max-width:1000px){
+ .student-home-chat .home-chat-layout:has(.chat-workspace){grid-template-columns:minmax(0,1fr)}
+ .student-home-chat .home-chat-layout:has(.chat-workspace)>.home-quick-sidebar{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width:500px){
+ .student-home-chat .home-chat-layout:has(.chat-workspace)>.home-quick-sidebar{grid-template-columns:minmax(0,1fr)}
+}

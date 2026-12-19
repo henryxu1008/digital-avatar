@@ -31,6 +31,11 @@ try{
  await page.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store,id:student.id});
  await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');
+ const checkLayout=async()=>{const a=await workspace.boundingBox(),b=await page.locator('.home-quick-sidebar').boundingBox();assert.ok(a&&b);return {a,b}};
+ {const {a,b}=await checkLayout();assert.ok(b.x>=a.x+a.width-1&&Math.abs(b.y-a.y)<2,'Desktop cards should sit beside the workspace')}
+ await page.setViewportSize({width:900,height:900});
+ {const {a,b}=await checkLayout();assert.ok(b.y>=a.y+a.height-1,'Narrow screens should stack the cards')}
+ await page.setViewportSize({width:1600,height:900});
  assert.equal(await favorites.isVisible(),true);
  await workspace.getByRole('button',{name:'使用说明'}).click();
  await workspace.getByText(/群聊消息对成员可见/).waitFor();
