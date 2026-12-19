@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,grantPoints,roundPoints} from '../src/identity.ts';
+import {activeUser,grantPoints,roundPoints} from '../src/identity.ts';
 import {allocateTeacherPoints} from '../src/teacher-credit-allocation.ts';
 import {commissionPolicy,saveCommissionPolicy,splitServiceCharge} from '../src/settlement-policy.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
@@ -37,7 +38,7 @@ test('commission is versioned and self-use is charged without creator income',()
  assert.deepEqual(splitServiceCharge(s,10,buyer.id,seller.id),{commission:3,authorShare:7,platformRetained:3,commissionRate:30,commissionVersion:commissionPolicy(s).version});
  s=saveAvatarProfile(s,seller,{name:'分身',intro:'学习辅助',visibility:'公开'});
  const avatarId=s.personal[seller.id].avatars.at(-1).id;s=bindSkill(s,seller,'builtin-outline',avatarId,true);
- s=saveTrainingProduct(s,seller,{name:'提纲',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'学习辅导',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
+ s=saveTrainingProduct(s,seller,{name:'提纲',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
  const id=productsFor(s,seller)[0].id;s=changeTrainingProduct(s,seller,id,'submit');s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
  const key='service:'+seller.id+':'+id,before=s.personal[seller.id].points;
  const own=appendMarketMessage(s,{userId:seller.id},[],key,'整理我的提纲'),ownUsage=own.serviceUsage[0];

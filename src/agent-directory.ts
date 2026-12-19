@@ -15,7 +15,7 @@ export function courseAgents(s:Store,actor:User|null):DiscoverAgent[]{
   const cls=s.classes.find(b=>b.id===c.classId),teacher=s.users.find(u=>u.id===cls?.teacherId&&u.role==='教师端'&&u.status==='启用');
   const viewer=actor||teacher,service=viewer&&courseServiceEntry(s,viewer,c.id);
   if(!service)return [];
-  return [{id:courseAgentId(c.id),courseId:c.id,name:service.name,intro:service.intro,category:'课程助教',tags:[c.name],glyph:'助',tone:'blue',image:service.image,subtitle:(service.providerName||teacher?.name||'授课教师')+' · 课程专属商品',ownerId:service.ownerId}];
+  return [{id:courseAgentId(c.id),courseId:c.id,name:service.name,intro:service.intro,category:'课程专属商品',tags:[c.name],glyph:'助',tone:'blue',image:service.image,subtitle:(service.providerName||teacher?.name||'授课教师')+' · 课程专属商品',ownerId:service.ownerId}];
  });
 }
 function buildDirectory(s:Store,userId:string|null,platform:DiscoverAgent[]):DiscoverAgent[]{

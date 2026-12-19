@@ -1,8 +1,9 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import {zipSync,strToU8} from 'fflate';
-import {seedStore,activeUser,removeCourseMaterial} from '../src/identity.ts';
+import {activeUser,removeCourseMaterial} from '../src/identity.ts';
 
 const store=seedStore(),course=store.courses.find(c=>c.id===1);
 const name='缺失原文.docx';

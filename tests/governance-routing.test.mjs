@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser} from '../src/identity.ts';
+import {activeUser} from '../src/identity.ts';
 import {saveAvatarProfile,createAvatarShare,avatarShares,shareAccess} from '../src/personal-avatar.ts';
 import {publicProfile} from '../src/consultation.ts';
 import {directoryFor} from '../src/agent-directory.ts';

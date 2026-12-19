@@ -14,3 +14,6 @@ export async function makeVisitorCredential(email:string,password:string):Promis
 export async function verifyVisitorCredential(c:VisitorCredential,password:string){
  return password.length<=128&&await derive(password,c.salt)===c.hash;
 }
+
+// Local demonstration account only. Production accounts use randomly generated salts.
+export const demoVisitorCredential:VisitorCredential={"email":"v001@demo.invalid","salt":"d9b0d3a80cc9dbc07626766feba5f88a","hash":"3913b889c8372edb4ab13bc64093a8cda5bfcceb8d420358bc04f6690fbd7bea"};

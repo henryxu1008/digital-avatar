@@ -82,7 +82,7 @@ export function TeacherCourseFiles({store,user,courseId,onCourse,setStore,notify
   if(draft.original&&fileKind(file.name)!==fileKind(draft.name)){setDraft({...draft,file:undefined});setError('替换文件须与资料名称的格式一致');return}
   setDraft({...draft,file,name:draft.original?draft.name:file.name});setError('')
  };
- return <><div className="course-library"><div className="course-library-heading"><div><h1>教材与资料</h1><p>管理课程文件与章节，发布后供授权学生学习及助教引用。</p></div>{course&&<button className="primary" disabled={busy} onClick={upload}>＋ 上传资料</button>}</div>
+ return <><div className="course-library"><div className="course-library-heading"><div><h1>教材与资料</h1><p>管理课程文件与章节，发布后供授权学生学习和课程商品引用。</p></div>{course&&<button className="primary" disabled={busy} onClick={upload}>＋ 上传资料</button>}</div>
  {!course?<section className="course-library-empty">暂无授权课程</section>:<>
  <div className="course-library-course"><label>当前课程 <select aria-label="教材所属课程" value={course.id} disabled={busy} onChange={e=>{setDraft(null);setPreview('');setArchivePreview('');setArchiveQuery('');setArchivePage(0);resetFilters();onCourse(Number(e.target.value))}}>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><span>资料仅供本课程授权范围使用</span></div>
  <div className="course-library-layout"><aside className="course-library-outline"><h2>书籍与章节</h2><button className={!book?'active':''} aria-pressed={!book} onClick={()=>{setBook('');setChapter('');setPage(0)}}>全部资料 <small>{course.materials.length}</small></button>

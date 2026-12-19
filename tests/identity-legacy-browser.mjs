@@ -252,7 +252,7 @@ try {
   s=av.saveAvatarProfile(s,teacher,{name:'课程服务分身',intro:'课程服务',visibility:'仅自己'});
   const avatarId=s.personal.T001.avatars.at(-1).id;
   s=sk.bindSkill(s,teacher,'builtin-outline',avatarId,true);
-  s=tc.saveTrainingProduct(s,teacher,{name:'人工智能课程专属服务',description:'课程答疑',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'课程教学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1}});
+  s=tc.saveTrainingProduct(s,teacher,{name:'人工智能课程专属服务',description:'课程答疑',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1}});
   const id=tc.productsFor(s,teacher)[0].id;s=tc.changeTrainingProduct(s,teacher,id,'submit');localStorage.setItem(key,JSON.stringify(s));
  });await page.reload();
  await page.goto(route('学生端','教师分身'));

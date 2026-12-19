@@ -1,3 +1,4 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 
 import {saveAvatarProfile as createTestAvatar} from '../src/personal-avatar.ts';
 import {bindSkill as bindTestSkill} from '../src/student-skills.ts';
@@ -8,14 +9,14 @@ function publishTestCourse(store,teacher,courseIds){
  const avatar=next.personal[teacher.id].avatars.at(-1).id;
  next=bindTestSkill(next,teacher,'builtin-outline',avatar,true);
  for(const courseId of courseIds){
-  next=saveTestProduct(next,teacher,{name:'课程服务'+courseId,description:'课程辅导简介',avatarId:avatar,skillId:'builtin-outline',price:'1',policy:{category:'课程教学',inputRate:'1',outputRate:'1',freeCourseIds:[],courseId}});
+  next=saveTestProduct(next,teacher,{name:'课程服务'+courseId,description:'课程辅导简介',avatarId:avatar,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'1',freeCourseIds:[],courseId}});
   next=changeTestProduct(next,teacher,testProducts(next,teacher)[0].id,'submit');
  }
  return next;
 }
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,canPage,scopedState,updateScoped,classesFor,publishAssignment,grantPoints,publishNotice,saveUser,saveClass,registerStudent} from '../src/identity.ts';
+import {activeUser,canPage,scopedState,updateScoped,classesFor,publishAssignment,grantPoints,publishNotice,saveUser,saveClass,registerStudent} from '../src/identity.ts';
 const setup=()=>{const s=seedStore();return {s,a:activeUser(s,'S001'),b:activeUser(s,'S002'),c:activeUser(s,'S003'),t1:activeUser(s,'T001'),t2:activeUser(s,'T002'),admin:activeUser(s,'A001'),limited:activeUser(s,'A002')}};
 test('role routes and restricted administration',()=>{const {s,a,t1,admin,limited}=setup();assert.equal(canPage(a,'学生端','我的课程'),true);assert.equal(canPage(a,'管理端','模型管理'),false);assert.equal(canPage(t1,'学生端','我的分身'),false);assert.equal(canPage(admin,'管理端','模型管理'),true);assert.equal(canPage(limited,'管理端','模型管理'),false);assert.equal(canPage(limited,'管理端','用户管理'),true);assert.equal(scopedState(s,limited).courses.length,0)});
 test('students see only own records, new student has no avatar',()=>{const {s,a,b,c}=setup();const aa=scopedState(s,a),bb=scopedState(s,b);assert.deepEqual(aa.courses.map(c=>c.id),[1,3,4]);assert.deepEqual(bb.courses.map(c=>c.id),[2]);assert.ok(aa.works.every(w=>w.studentId===a.id));assert.ok(bb.works.every(w=>w.studentId===b.id));assert.equal(aa.avatars[0].name,'甲的学习伙伴');assert.equal(bb.avatars[0].name,'乙的实训伙伴');assert.equal(scopedState(s,c).avatars.length,0);assert.equal(scopedState(s,c).works.filter(w=>w.status==='已发布').length,0)});
@@ -122,7 +123,7 @@ test('S-26 student skill configuration is owner scoped, builtins read only, inpu
 import {productsFor,ordersFor,saveTrainingProduct,changeTrainingProduct,validCapability} from '../src/training-commerce.ts';
 test('S-31 training product draft uses own enabled bound skill and requires review',()=>{
  let {s,a,b,t1,admin}=setup();const avatar=s.personal[a.id].avatars[0].id,other=s.personal[b.id].avatars[0].id;
- const d={name:'学习提纲服务',description:'交付一份主题提纲',avatarId:avatar,skillId:'builtin-outline',price:'10.25',policy:{category:'学习辅导',inputRate:'10.25',outputRate:'10.25',freeCourseIds:[]}};
+ const d={name:'学习提纲服务',description:'交付一份主题提纲',avatarId:avatar,skillId:'builtin-outline',price:'10.25',policy:{category:'经济学与管理学',inputRate:'10.25',outputRate:'10.25',freeCourseIds:[]}};
  assert.equal(saveTrainingProduct(s,a,d),s);
  s=bindSkill(s,a,'builtin-outline',avatar,true);
  assert.equal(saveTrainingProduct(s,a,{...d,avatarId:other}),s);assert.equal(saveTrainingProduct(s,a,{...d,price:'0'}),s);assert.equal(saveTrainingProduct(s,a,{...d,price:'1.12345'}),s);
@@ -148,7 +149,7 @@ test('shared directory isolates private avatars and separates courses from publi
  rows=directoryFor(s,a,platform);
  assert.equal(filterDirectory(rows,'学生分身','全部','').length,1);
  assert.equal(filterDirectory(rows,'教师分身','全部','').length,1);
- assert.deepEqual(subcategories(rows,'智能体'),['工程实训','课程助教']);
+ assert.deepEqual(subcategories(rows,'智能体'),['工程实训','课程专属商品']);
  assert.equal(filterDirectory(rows,'我的分身','主分身','').length,1);
  assert.equal(createAgentGroup(rows,['personal-101','personal-101']),undefined);
  const group=createAgentGroup(rows,['personal-101','shared-S002-201']);
@@ -157,7 +158,7 @@ test('shared directory isolates private avatars and separates courses from publi
  assert.equal(authorizedGroup(directoryFor(s,a,platform),group),false);
 });
 
-test('admin application category change flows to student directory without exposing private avatars',()=>{const initial=setup(),{a,admin,limited,t1}=initial;const s=publishTestCourse(initial.s,t1,[1,3,4]);const catalog=[{id:'code',name:'代码助手',category:'工程实训',intro:'',tags:[],glyph:'码',tone:'blue'}];assert.equal(setAgentCategory(s,a,catalog,'code','编程练习'),s);assert.equal(setAgentCategory(s,limited,catalog,'code','编程练习'),s);const next=setAgentCategory(s,admin,catalog,'code','编程练习');assert.notEqual(next,s);assert.deepEqual(subcategories(directoryFor(next,a,catalog),'智能体'),['编程练习','课程助教']);});
+test('admin application category change flows to student directory without exposing private avatars',()=>{const initial=setup(),{a,admin,limited,t1}=initial;const s=publishTestCourse(initial.s,t1,[1,3,4]);const catalog=[{id:'code',name:'代码助手',category:'工程实训',intro:'',tags:[],glyph:'码',tone:'blue'}];assert.equal(setAgentCategory(s,a,catalog,'code','编程练习'),s);assert.equal(setAgentCategory(s,limited,catalog,'code','编程练习'),s);const next=setAgentCategory(s,admin,catalog,'code','编程练习');assert.notEqual(next,s);assert.deepEqual(subcategories(directoryFor(next,a,catalog),'智能体'),['编程练习','课程专属商品']);});
 
 import {categoryTree,childrenOf,categoryId,saveCategoryNode,bindCategory,deleteCategoryNode,selectedTrail} from '../src/agent-category-tree.ts';
 import {filterTreeDirectory,adminDirectory} from '../src/agent-directory.ts';
@@ -333,7 +334,7 @@ test('course assistant uses published product and retains category and authoriza
  next=saveCategoryNode(next,admin,catalog,{kind:'智能体',parentId:category,name:'教学辅导',sort:0,enabled:true});
  const leaf=childrenOf(categoryTree(next,catalog),'智能体',category)[0];
  next=bindCategory(next,admin,catalog,{kind:'智能体',key:id},leaf.id);
- assert.deepEqual(directoryFor(next,a,catalog).find(x=>x.id===id).categoryLabels,['课程助教','教学辅导']);
+ assert.deepEqual(directoryFor(next,a,catalog).find(x=>x.id===id).categoryLabels,['课程专属商品','教学辅导']);
  next=saveClass(next,admin,{...next.classes.find(c=>c.id==='C01'),studentIds:['S003']});
  assert.equal(directoryFor(next,a,catalog).some(x=>x.id===id),false);
 });
@@ -442,10 +443,10 @@ import {navigation,parseRoute,pagesFor,routeHash} from '../src/navigation.ts';
 import {resourceKindByPage,resourceLabel} from '../src/agent-directory.ts';
 test('resource plaza preserves ten student modules and private knowledge and skills',()=>{
  assert.equal(navigation['学生端'].length,10);assert.equal(navigation['教师端'].length,7);
- assert.deepEqual(navigation['学生端'].find(g=>g.title==='资源广场').pages.map(p=>p.title),['教师分身','学生分身','智能体']);
+ assert.deepEqual(navigation['学生端'].find(g=>g.title==='资源广场').pages.map(p=>p.title),['资源广场']);
  assert.ok(navigation['学生端'].find(g=>g.title==='我的资源').pages.some(p=>p.title==='知识库'));
  assert.ok(navigation['学生端'].find(g=>g.title==='我的资源').pages.some(p=>p.title==='技能库'));
- for(const role of ['学生端','教师端']){assert.equal(parseRoute('#/'+encodeURIComponent(role)+'/'+encodeURIComponent('智能体广场')).page,'智能体');for(const page of Object.keys(resourceKindByPage)){assert.equal(parseRoute(routeHash(role,page)).page,page);assert.ok(pagesFor(role).some(p=>p.title===page));assert.equal(resourceLabel(resourceKindByPage[page]),page)}}
+ for(const role of ['学生端','教师端']){assert.equal(parseRoute('#/'+encodeURIComponent(role)+'/'+encodeURIComponent('智能体广场')).page,'资源广场');for(const page of Object.keys(resourceKindByPage)){assert.equal(parseRoute(routeHash(role,page)).page,'资源广场');assert.ok(pagesFor(role).some(p=>p.title==='资源广场'));assert.equal(resourceLabel(resourceKindByPage[page]),page)}}
 });
 
 import {submitAssignmentItems,gradeAssignmentItems,assignmentMistakes} from '../src/assignment-items.ts';
@@ -576,7 +577,7 @@ import {migrateDemoAssignments} from '../src/demo-assignments.ts';
 test('only untouched demo assignments become six-question fixtures; preserve historical records and drafts',()=>{
  const {s,a,b,t1}=setup(),next=migrateDemoAssignments(s);
  assert.equal(next.works.length,s.works.length);
- assert.ok(next.works.every(w=>w.items.length===6&&w.items.reduce((sum,q)=>sum+q.max,0)===100));
+ assert.ok(next.works.filter(w=>w.studentId==='S001').every(w=>w.items.length===6&&w.items.reduce((sum,q)=>sum+q.max,0)===100));
  const pending=next.works.find(w=>w.id===1),grade=next.works.find(w=>w.id===4);
  assert.equal(pending.status,'待提交');assert.equal(pending.items.every(q=>q.answer===undefined&&q.awarded===undefined),true);
  assert.equal(grade.score,55);assert.equal(grade.items.reduce((sum,q)=>sum+q.awarded,0),55);
@@ -844,7 +845,7 @@ test('execution service contract rejects cross-account, duplicate or unverified 
 test('demo learning-note fixtures are one-time, scoped, non-destructive and free',()=>{
  let {s,a,b,c}=setup();const originalPoints=s.personal[a.id].points,originalLedger=s.personal[a.id].ledger;
  s=migrateDemoLearningNotes(s);const notes=notesFor(s,a);
- assert.equal(notes.length,6);assert.equal(notesFor(s,b).length,4);assert.equal(notesFor(s,c).length,0);
+ assert.equal(notes.length,6);assert.equal(notesFor(s,b).length,0);assert.equal(notesFor(s,c).length,0);
  assert.ok(notes.every(n=>n.title.startsWith('【演示】')));
  assert.ok(notes.some(n=>n.courseId===undefined));assert.ok(notes.some(n=>noteSections(n).length===2));
  const linked=notes.find(n=>n.chatSnapshot);assert.ok(linked);assert.equal(noteSourceAllowed(s,a,linked),true);
@@ -869,7 +870,7 @@ test('memory demonstration migration generates sourced records once without chan
  assert.equal(migrated.works,base.works);assert.equal(migrated.quizAttempts,base.quizAttempts);
  assert.equal(migrated.personal[a.id].ledger,base.personal[a.id].ledger);assert.equal(migrated.personal[a.id].points,base.personal[a.id].points);
  assert.deepEqual(migrated.personal[a.id].memorySettings,oldSettings);assert.equal(migrated.personal[c.id],base.personal[c.id]);
- assert.ok(ma.some(m=>m.id===prior.id&&m.content===prior.content));assert.equal(ma.filter(m=>m.title.startsWith('【演示】')).length,8);assert.equal(mb.length,2);
+ assert.ok(ma.some(m=>m.id===prior.id&&m.content===prior.content));assert.equal(ma.filter(m=>m.title.startsWith('【演示】')).length,8);assert.equal(mb.length,0);
  assert.deepEqual(new Set(ma.filter(m=>m.title.startsWith('【演示】')).map(m=>m.scope)),new Set(['用户级','分身级','会话级']));
  for(const m of ma.filter(m=>m.source==='受控会话提取'))assert.ok(memoryConversationSources(migrated,a,m).length);
  for(const m of ma.filter(m=>m.courseId===1))assert.ok(reviewRows(migrated,a,a.id,[1]).some(r=>(m.sourceRefs||[m.sourceRef]).includes('course:1:'+r.id)));

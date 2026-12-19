@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser} from '../src/identity.ts';
+import {activeUser} from '../src/identity.ts';
 import {businessOverview,weekRange} from '../src/business-overview.ts';
 
 test('business overview respects ownership, date boundaries and visit-only sources',()=>{

@@ -1,7 +1,8 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
-import {seedStore} from '../src/identity.ts';
+
 const origin='http://127.0.0.1:4198',key='digital-avatar-demo-v2';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4198','--strictPort'],{stdio:'ignore'});let browser;
 try{

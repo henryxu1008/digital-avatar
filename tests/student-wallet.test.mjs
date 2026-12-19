@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,grantPoints} from '../src/identity.ts';
+import {activeUser,grantPoints} from '../src/identity.ts';
 import {studentWallet,redeemWalletCode,walletBreakdown} from '../src/student-wallet.ts';
 import {walletAllocation,spendablePoints,sharedDebitParts} from '../src/wallet-allocation.ts';
 import {recordCourseChat} from '../src/identity.ts';

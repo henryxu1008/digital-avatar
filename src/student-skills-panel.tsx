@@ -1,3 +1,4 @@
+import {persistEditorStore} from './local-persistence';
 import {useEffect, useRef, useState} from 'react';
 import type {Store,User} from './identity';
 import {STORE_KEY,loadStore} from './identity';
@@ -35,7 +36,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,leaveGu
  const pages=Math.max(1,Math.ceil(shown.length/10)),current=Math.min(page,pages);
  useEffect(()=>{if(page>pages)setPage(pages)},[page,pages]);
  const open=(id:string,t='基本配置')=>{setDetail(id);setTab(t);setRaw('{}');setValues({});setAdvanced(false);setReceipt(null);setAvatarQuery('');setAvatarPage(1);setDraft(null)};
- const commit=(next:Store,msg:string)=>{if(next===store){notify('未保存，请检查权限、参数及必填项');return false}try{const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(store)&&JSON.stringify(loadStore())!==JSON.stringify(store)){setStore(loadStore());setDraft(null);setRemove('');setDetail('');notify('数据已在其他页面更新，请重新打开后操作');return false}localStorage.setItem(STORE_KEY,JSON.stringify(next))}catch{notify('浏览器存储不可用，本次修改未保存');return false}setStore(next);setReceipt(null);notify(msg);return true};
+ const commit=(next:Store,msg:string)=>{if(next===store){notify('未保存，请检查权限、参数及必填项');return false}try{const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(store)&&JSON.stringify(loadStore())!==JSON.stringify(store)){setStore(loadStore());setDraft(null);setRemove('');setDetail('');notify('数据已在其他页面更新，请重新打开后操作');return false}persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，本次修改未保存');return false}setStore(next);setReceipt(null);notify(msg);return true};
  const patch=(d:Partial<SkillInput>)=>{setFormError('');setDraft(v=>v?{...v,...d}:v)};
  const edit = (skill: StudentSkill) => beginDraft({...skill, fields: skill.fields.map(field => ({...field}))});
  const linkedAvatars = avatars.filter(avatar => selected?.avatarIds.includes(avatar.id));

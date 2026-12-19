@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,recordCourseChat} from '../src/identity.ts';
+import {activeUser,recordCourseChat} from '../src/identity.ts';
 import {saveSafetyRule,removeSafetyRule,contentBlocked,safetyRulesFor} from '../src/content-safety.ts';
 test('safety rules enforce scoped input and output without charging rejected requests',()=>{
  let s=seedStore();const admin=activeUser(s,'A001'),student=activeUser(s,'S001'),limited=activeUser(s,'A002');

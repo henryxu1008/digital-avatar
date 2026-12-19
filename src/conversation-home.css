@@ -41,3 +41,36 @@
 .conversation-favorites .home-task-row{flex-wrap:wrap}
 .conversation-favorites .favorite-remove{font-size:11px!important}
 .conversation-favorites .home-task-row>div{min-width:75px;flex:1}
+
+.conversation-home .conversation-home-controls{display:flex;align-items:center;justify-content:flex-start;gap:9px;flex-wrap:wrap;padding:12px 0 14px;flex:none}
+.conversation-home-controls>button{border:1px solid #d8cef1;color:#5942a6;background:#fff;border-radius:9px;padding:10px 15px;font-size:14px;font-weight:600}
+.conversation-home-controls>button.primary{background:#6650c8;color:#fff;border-color:#6650c8}
+.conversation-home-controls>button:disabled{opacity:.52;cursor:not-allowed}
+.conversation-recent{flex:none;margin-bottom:10px}
+.conversation-recent-head{display:flex;align-items:center;gap:10px;color:#665e80;font-size:12px;margin-bottom:5px}
+.conversation-recent-head button{border:0;background:transparent;color:#624bb7;font-size:12px}
+.conversation-recent .conversation-selected{padding:0;max-height:72px}
+.conversation-recent .conversation-selected small{font-size:10px;color:#665e80}
+.conversation-dialog{width:min(600px,100%);gap:14px}
+.conversation-dialog-head{align-items:flex-start}
+.conversation-dialog-head p{margin-top:5px;line-height:1.5}
+.conversation-dialog-head>button{font-size:20px;line-height:1;padding:5px 9px}
+.conversation-filter{display:flex;flex-wrap:wrap;gap:6px}
+.conversation-filter button{border:1px solid #ded6f1;background:#fff;color:#55418e;border-radius:20px;padding:6px 11px;font-size:12px}
+.conversation-filter button.selected{background:#eae3ff;border-color:#b6a3ef;color:#49319e}
+.conversation-picker-list{min-height:110px;max-height:42vh;display:flex;flex-direction:column;gap:8px}
+.conversation-option{display:flex;align-items:center;gap:12px;border:1px solid #e3dff0;border-radius:11px;padding:10px 12px;cursor:pointer}
+.conversation-option.selected{background:#f4efff;border-color:#a994e6}
+.conversation-option-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#ede7ff;color:#624bb7;font-weight:600;flex:none}
+.conversation-option-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.conversation-option-copy b{font-size:14px;overflow-wrap:anywhere}
+.conversation-option-copy small{font-size:12px;color:#665e80}
+.conversation-option input{accent-color:#6650c8;width:17px;height:17px}
+.conversation-dialog-actions{border-top:1px solid #e7e3f1;padding-top:12px}
+
+.conversation-option-description{font-size:12px;color:#665e80;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.conversation-dialog input:focus-visible,.conversation-dialog button:focus-visible,.conversation-home button:focus-visible{outline:2px solid #7961c7;outline-offset:2px}
+@media(max-width:520px){.conversation-home .conversation-home-controls>button{padding:9px 10px;font-size:13px;flex:1}.conversation-dialog{padding:14px;gap:10px}.conversation-option{padding:8px;gap:8px}}
+
+.conversation-picker-list .conversation-option{padding:10px 12px;gap:12px}
+@media(max-width:520px){.conversation-picker-list .conversation-option{padding:8px;gap:8px}}

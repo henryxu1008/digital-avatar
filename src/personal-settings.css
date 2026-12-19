@@ -1,0 +1,26 @@
+.personal-settings{max-width:1000px}
+.personal-profile-card{background:#fff;border:1px solid #e1e2ed;border-radius:15px;padding:22px;margin-bottom:16px}
+.personal-profile-heading{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid #ecebf3;margin-bottom:20px}
+.personal-profile-avatar{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#e8e1ff;color:#624bb7;font-size:23px;font-weight:650}
+.personal-profile-heading h2{margin:0 0 4px;font-size:21px}
+.personal-role{font-size:12px;color:#624bb7;background:#f0eaff;border-radius:20px;padding:3px 9px}
+.personal-profile-card h3{font-size:16px;margin:0 0 14px}
+.personal-profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px;margin:0}
+.personal-profile-fields dt,.personal-class-list small{font-size:12px;color:#6b6880}
+.personal-profile-fields dd{margin:4px 0 0;color:#29283d;overflow-wrap:anywhere}
+.personal-class-list{list-style:none;display:flex;flex-wrap:wrap;gap:10px;padding:0;margin:0}
+.personal-class-list li{display:flex;flex-direction:column;gap:3px;padding:10px 14px;background:#f6f3ff;border:1px solid #e7dff9;border-radius:10px}
+.language-switch{position:fixed;top:12px;right:14px;z-index:40;display:flex;gap:2px;padding:3px;background:#fff;border:1px solid #dedfeb;border-radius:9px;box-shadow:0 2px 8px #29283d0d}
+.language-switch button{padding:5px 8px;border:0;border-radius:6px;background:transparent;color:#626178;font-size:12px;white-space:nowrap}
+.language-switch button[aria-pressed=true]{background:#ebe5ff;color:#5035ad;font-weight:650}
+.layout>main>header,.visitor-market>header{padding-right:130px}
+@media(max-width:600px){.personal-profile-fields{grid-template-columns:1fr}.personal-profile-card{padding:16px}.language-switch{top:8px;right:8px}.layout>main>header,.visitor-market>header{padding-right:110px}}
+
+.phone-settings-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.phone-settings-head h3{margin:0 0 5px}
+.phone-settings-head p{margin:0;font-size:13px}
+.phone-current{font-size:18px;font-weight:600;color:#34314c;margin:16px 0 0}
+.phone-dialog .phone-code-row{display:flex;gap:8px;align-items:center}
+.phone-code-row input{min-width:0;flex:1}
+.phone-code-row button{white-space:nowrap}
+.phone-dialog p[role=alert]{color:#a52d3b}

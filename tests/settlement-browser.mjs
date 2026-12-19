@@ -1,7 +1,8 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
-import {seedStore,activeUser} from '../src/identity.ts';
+import {activeUser} from '../src/identity.ts';
 import {createRoom} from '../src/discussion-rooms.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
@@ -11,9 +12,9 @@ let s=openVisitorAccount(seedStore(),'V001');const student=activeUser(s,'S001'),
 const room=createRoom(s,student,[],{name:'课堂讨论',studentIds:[teacher.id],agentIds:[]});s=room.store;
 s=saveAvatarProfile(s,teacher,{name:'教师学习助手',intro:'课程辅导',visibility:'公开'});
 const avatarId=s.personal[teacher.id].avatars.at(-1).id;s=bindSkill(s,teacher,'builtin-outline',avatarId,true);
-s=saveTrainingProduct(s,teacher,{name:'提纲商品',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'学习辅导',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
+s=saveTrainingProduct(s,teacher,{name:'提纲商品',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
 const id=productsFor(s,teacher)[0].id;s=changeTrainingProduct(s,teacher,id,'submit');s=reviewTrainingProduct(s,admin,teacher.id,id,true,'通过');
-s=saveTrainingProduct(s,teacher,{name:'课程专属提纲',description:'课程辅导',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'课程教学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1}});
+s=saveTrainingProduct(s,teacher,{name:'课程专属提纲',description:'课程辅导',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1}});
 const courseProduct=productsFor(s,teacher)[0].id;s=changeTrainingProduct(s,teacher,courseProduct,'submit');
 const origin='http://127.0.0.1:4197',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4197','--strictPort'],{stdio:'ignore'});let browser;
 try{
@@ -23,7 +24,7 @@ try{
   const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(origin);await p.evaluate(({s,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',id)},{s,id:actor.id});
   await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent(home));await p.reload();
-  const select=p.getByLabel('会话对象');await select.waitFor({timeout:8000});await select.selectOption('room:'+room.id);
+  const select={selectOption:async key=>{await p.getByRole('button',{name:'选择聊天对象',exact:true}).click();const dialog=p.getByRole('dialog',{name:'选择聊天对象'});await dialog.locator('input[value="'+key+'"]').check();await dialog.getByRole('button',{name:'确认选择'}).click()}};await select.selectOption('room:'+room.id);
   await p.getByLabel('群聊消息').fill('保留草稿');await select.selectOption('service:'+teacher.id+':'+id);await p.getByLabel('会话消息').fill('商品草稿');
   await select.selectOption('room:'+room.id);assert.equal(await p.getByLabel('群聊消息').inputValue(),'保留草稿');
   await select.selectOption('service:'+teacher.id+':'+id);assert.equal(await p.getByLabel('会话消息').inputValue(),'商品草稿');await select.selectOption('room:'+room.id);

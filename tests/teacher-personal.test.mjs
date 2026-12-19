@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,scopedState,saveClass,recordCourseChat,visibleCourseChats} from '../src/identity.ts';
+import {activeUser,scopedState,saveClass,recordCourseChat,visibleCourseChats} from '../src/identity.ts';
 import {saveAvatarProfile,ownAvatar,testAvatar} from '../src/personal-avatar.ts';
 import {saveKnowledge,knowledgeFor,addKnowledgeEntry} from '../src/personal-knowledge.ts';
 import {saveLearningNote,notesFor} from '../src/learning-notes.ts';

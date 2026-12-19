@@ -1,0 +1,385 @@
+export const extraTranslations=`新增班级|Add Class
+新增组织|Add Organization
+修改组织|Edit Organization
+组织名称|Organization Name
+组织编号|Organization ID
+所属组织|Organization
+用户数|Users
+班级数|Classes
+搜索组织|Search Organizations
+搜索组织名称或编号|Search organization name or ID
+维护用户与班级所属组织。|Manage organizations for users and classes.
+修改名称|Edit Name
+没有匹配的组织。|No matching organizations.
+请填写组织名称。|Enter an organization name.
+组织名称已存在。|This organization name already exists.
+未保存，请检查权限和组织信息。|Unable to save. Check permissions and organization details.
+放弃尚未保存的组织信息？|Discard unsaved organization changes?
+调整班级授权|Edit Class Access
+班级名称|Class Name
+授课教师|Teaching Teacher
+未分配教师|No Teacher Assigned
+搜索授权学生|Search Assigned Students
+名单变更会影响当前课程访问权限。停用账号无法访问课程。|Changes affect current course access. Disabled accounts cannot access courses.
+没有匹配的学生。|No matching students.
+请填写班级名称。|Enter a class name.
+该组织中已有同名班级。|A class with this name already exists in this organization.
+保存失败，请检查班级授权和权限。|Unable to save. Check class access and permissions.
+放弃尚未保存的班级授权修改？|Discard unsaved class access changes?
+创建班级|Create Class
+确认授权|Confirm Access
+搜索姓名或账号|Search name or account
+测试手机号|Test Phone Number
+请输入 1990000 开头的 11 位测试手机号。|Enter an 11-digit test number starting with 1990000.
+该手机号已被其他账号使用。|This phone number is already in use.
+请填写姓名。|Enter a name.
+请选择有效组织。|Select a valid organization.
+入学年份|Admission Year
+入学年份须为 2000 至 2100 之间的整数。|Enter a whole year between 2000 and 2100.
+保存失败，请检查账号信息和权限。|Unable to save. Check account details and permissions.
+放弃尚未保存的用户信息？|Discard unsaved user changes?
+新增账号可在对应端使用测试手机号和本地验证码 123456 登录。班级权限需在班级管理中分配。|New accounts can sign in using the test phone number and local code 123456. Assign class access in class management.
+关联班级|Associated Classes
+未分配|Unassigned
+账号编号|Account ID
+账号详情|Account Details
+暂无已发布商品|No Published Products
+商品经发布后会显示在资源广场。|Published products appear in the resource plaza.
+前往技能商品|Go to Skill Products
+试试其他关键词或业务分类。|Try another keyword or category.
+课程专属商品|Course-Specific Product
+课程学习|Course Learning
+分身陪伴|Avatar Companion
+全部用户|All Users
+教师|Teacher
+学生|Student
+访客|Visitor
+用户分类|User Categories
+查看并管理各类账号。|View and manage account types.
+搜索姓名、账号或联系方式|Search name, account or contact
+搜索姓名或账号|Search name or account
+搜索用户|Search Users
+所属组织|Organization
+全部组织|All Organizations
+全部状态|All Statuses
+账号状态|Account Status
+所属班级|Assigned Classes
+授课班级|Teaching Classes
+管理管理员账号|Manage Administrator Accounts
+新增用户|Add User
+启用|Active
+停用|Disabled
+账号详情|Account Details
+联系方式|Contact
+管理账号|Manage Account
+注册时间|Registration Time
+重置|Reset
+没有匹配的账号。|No matching accounts.
+学生端导航|Student Portal Navigation
+教师端导航|Teacher Portal Navigation
+管理端导航|Admin Portal Navigation
+管理员账号|Administrator Accounts
+新增管理员|Add Administrator
+管理范围|Management Scope
+完整管理|Full Access
+受限管理|Limited Access
+重置密码|Reset Password
+登录密码|Login Password
+确认密码|Confirm Password
+配置管理员账号、管理范围和登录凭据。|Manage administrator accounts, access levels, and credentials.
+管理员|Administrator
+账号|Account
+手机号|Phone Number
+状态|Status
+保存|Save
+绑定手机号|Linked Phone Number
+更换手机号|Change Phone Number
+手机号设置|Phone Settings
+用于账号验证和验证码登录。|Used for account verification and code-based sign-in.
+手机号已更新|Phone number updated
+原手机号|Current Phone Number
+新手机号|New Phone Number
+验证码|Verification Code
+获取验证码|Get Verification Code
+验证并继续|Verify and Continue
+验证并保存|Verify and Save
+先验证原绑定号码，再验证新号码。|Verify your current number before verifying the new number.
+验证新号码后保存。|Verify the new number before saving.
+学生端登录|Student Portal Sign In
+教师端登录|Teacher Portal Sign In
+管理端登录|Admin Portal Sign In
+欢迎登录数字分身平台|Welcome to Digital Avatars
+个人账户|Personal Account
+所属组织|Organization
+完整管理|Full Administrator
+受限管理|Restricted Administrator
+请输入学号或校园账号|Enter Student ID or Campus Account
+校园账号|Campus Account
+验证码|Verification Code
+获取验证码|Get Verification Code
+重新获取|Resend Code
+登录平台|Sign In
+学生登录|Student Sign In
+教师登录|Teacher Sign In
+管理员登录|Admin Sign In
+手机号码|Phone Number
+请输入手机号|Enter Phone Number
+请输入验证码|Enter Verification Code
+请输入密码|Enter Password
+显示密码|Show Password
+隐藏密码|Hide Password
+演示账号|Demo Account
+账号或密码错误，或当前角色未获授权|Invalid credentials or insufficient role access
+查看个人身份及授权信息。|View your identity and access information.
+查看授权课程的简介、学期、封面和教学状态；保存后同步学生课程卡片与详情。|Manage course details and teaching status. Changes appear in student course views.
+维护授权课程的简介、学期、封面和教学状态；保存后同步学生课程卡片与详情。|Manage course details and teaching status. Changes appear in student course views.
+选择群聊或资源广场商品开展交流，可添加多个会话并切换。|Choose a group chat or resource product and switch between conversations.
+创建独立会话，或从资源广场选择聊天对象。|Start a separate conversation or choose a target from the Resource Plaza.
+在会话工作区收藏后，可从这里快速打开。|Favorite a conversation in the workspace to open it here.
+选择资源商品或群聊。商品按输入和输出 Token 扣除积分，使用本人商品也计费。|Choose a product or group chat. Product conversations use credits based on input and output tokens, including your own products.
+查看个人信息及偏好|View personal information and preferences
+输入消息，描述你的需求…|Enter a message describing your request…
+搜索商品名称、能力或分类|Search product names, capabilities, or categories
+搜索名称或能力|Search names or capabilities
+选择一个会话|Choose a conversation
+选择会话对象|Choose Conversation Targets
+选择多个会话|Choose Multiple Conversations
+个人信息与授权|Personal Information & Access
+语言偏好|Language Preference
+账号编号|Account ID
+界面语言|Interface Language
+暂无授权班级|No authorized classes
+个人设置|Personal Settings
+上一页|Previous
+下一页|Next
+查看详情|View Details
+详情|Details
+课程|Course
+类型|Type
+关联课程|Linked Course
+关联分身|Linked Avatar
+查看|View
+确认删除|Confirm Delete
+来源|Source
+进入复习|Start Review
+已选|Selected
+编辑信息|Edit Information
+标题|Title
+更新时间|Updated
+截止时间|Deadline
+提交时间|Submitted At
+全部类型|All Types
+时间|Time
+设置可见范围|Set Visibility
+来源分身|Source Avatar
+保存草稿|Save Draft
+课程问答库|Course Q&A Library
+启用|Enable
+停用|Disable
+教学状态|Teaching Status
+访客工作空间|Visitor Workspace
+保存配置|Save Configuration
+题目|Question
+不指定|Unspecified
+作业|Assignment
+复制主页链接|Copy Profile Link
+查看线索|View Leads
+完成|Completed
+查看订单|View Order
+授权学生|Authorized Students
+通过|Approve
+手机号|Phone Number
+联系方式|Contact Details
+咨询需求|Consultation Request
+暂无授权课程|No authorized courses
+资料名称|Material Name
+预览|Preview
+版本|Version
+实验指导|Experiment Guide
+截止日期|Due Date
+验收标准|Acceptance Criteria
+提交|Submit
+验证码|Verification Code
+角色|Role
+移除|Remove
+教学通知|Teaching Notices
+浏览资源广场|Browse Resource Plaza
+知识点|Knowledge Point
+发布范围|Publication Scope
+关联技能|Linked Skill
+我的群聊|My Group Chats
+分类名称|Category Name
+排序|Sort
+满分|Maximum Score
+手工填写题目|Enter Questions Manually
+关联教材|Linked Textbook
+未作答|Not Answered
+我的作答|My Answer
+参考答案|Reference Answer
+教师评语|Teacher Feedback
+测验|Quiz
+所属课程|Course
+操作人|Operator
+可见范围|Visibility
+分享分身|Share Avatar
+创建授权链接|Create Access Link
+服务咨询|Service Consultation
+课程资料|Course Materials
+学习来源|Learning Sources
+学习模式|Learning Mode
+输入消息|Enter Message
+提交作业|Submit Assignment
+新增课程|Add Course
+编辑课程|Edit Course
+教材与资料|Materials
+课程管理|Course Management
+个人信息|Personal Information
+账号信息|Account Information
+个人设置|Personal Settings
+平台公告|Platform Announcements
+校园账号|Campus Account
+请输入密码|Enter Password
+请输入学号或校园账号|Enter Student ID or Campus Account
+欢迎登录数字分身平台|Welcome to Digital Avatars
+湖北经济学院|Hubei University of Economics
+探索 AI 学习伙伴|Discover AI Learning Partners
+浏览公开资源，开启对话，随时查看服务记录与学习作品。|Browse public resources, start conversations, and review service records and learning work.
+智慧教学|Smart Teaching
+课程助教|Course Assistant
+自主学习|Independent Learning
+个人分身|Personal Avatar
+实训创新|Practice & Innovation
+智能体工程|Agent Engineering
+一课一助教|An Assistant for Every Course
+一人一分身|An Avatar for Everyone
+面向教学、学习与智能体工程实训的校园 AI 工作空间。|A campus AI workspace for teaching, learning, and agent practice.
+界面语言|Interface Language
+通知|Notifications
+消息|Messages
+♧ 消息|♧ Messages
+加载中…|Loading…
+处理中…|Processing…
+保存成功|Saved successfully
+操作失败|Action failed
+暂无数据|No data yet
+暂无记录|No records yet
+暂无内容|No content yet
+请选择|Please Select
+请选择课程|Select a course
+请选择班级|Select a class
+请选择文件|Select a file
+请选择聊天对象|Select a chat target
+搜索课程|Search Courses
+搜索班级|Search Classes
+搜索用户|Search Users
+搜索公开资源|Search Public Resources
+搜索会话对象|Search Conversation Targets
+搜索会话|Search Conversations
+搜索群聊|Search Group Chats
+搜索名称或能力|Search names or capabilities
+新增群聊|Add Group Chat
+新建群聊|New Group Chat
+群聊设置|Group Settings
+群聊名称|Group Name
+群聊信息与成员管理|Group Details & Members
+成员|Members
+邀请成员|Invite Members
+分工|Responsibilities
+保存修改|Save Changes
+返回列表|Back to List
+返回首页|Back to Dashboard
+查看全部|View All
+查看主页|View Profile
+公开资源|Public Resources
+公开服务|Public Services
+课程专属|Course Exclusive
+商品名称|Product Name
+商品简介|Product Description
+计费规则|Billing Rules
+按 Token 计费|Token-based Billing
+发布|Publish
+提交审核|Submit for Review
+审核|Review
+审核通过|Approved
+审核中|Under Review
+已发布|Published
+已下架|Unpublished
+草稿|Draft
+启用状态|Activation Status
+教学状态|Teaching Status
+进行中|In Progress
+已完成|Completed
+未开始|Not Started
+待提交|Pending Submission
+待批阅|Pending Grading
+已发布成绩|Grades Published
+待学习事项|Upcoming Tasks
+你好，|Hello,
+编辑信息|Edit Information
+我的学情|Learning Progress
+学习建议|Study Suggestions
+暂无教学通知|No teaching notices
+教学通知与干预|Teaching Notices & Interventions
+暂无待学习事项。|No upcoming learning tasks.
+查看全部课程|View All Courses
+全部课程|All Courses
+个人积分余额|Personal Credit Balance
+实验积分总余额|Total Practice Credits
+消息通知|Notifications
+退出登录|Sign Out
+查看个人身份及授权信息。|View your identity and access information.
+个人信息|Personal Information
+授权班级|Authorized Classes
+组织|Organization
+姓名|Name
+身份|Role
+未配置|Not configured
+暂无授权班级|No authorized classes
+创建新会话|New Conversation
+选择聊天对象|Choose Chat Targets
+收藏会话|Favorite Conversations
+取消收藏|Remove Favorite
+会话工作区|Conversation Workspace
+最近会话|Recent Conversations
+创建会话|Create Conversation
+确认选择|Confirm Selection
+选择一个已发布商品，开始独立的新会话。|Select a published product to start a separate conversation.
+从资源广场选择商品，也可选择授权群聊。可一次选择多个。|Choose products from the Resource Plaza or authorized group chats. You can select multiple targets.
+此分类暂无可用对象。|No available targets in this category.
+没有匹配的结果，请调整搜索词或分类。|No results. Try another search or category.
+资源商品|Resource Products
+课程商品|Course Products
+历史会话|Conversation History
+课程教学|Course Teaching
+编程开发|Programming
+学术科研|Academic Research
+学习辅导|Learning Support
+实验实训|Practical Training
+行业应用|Industry Applications
+未分类|Uncategorized
+请选择聊天对象|Choose a chat target first
+会话消息|Message
+搜索聊天对象|Search Chat Targets
+关闭选择|Close Selection
+查看全部|View All
+收起|Collapse
+返回|Back
+取消|Cancel
+关闭|Close
+保存|Save
+编辑|Edit
+删除|Delete
+新增|Add
+搜索|Search
+发送|Send
+打开|Open
+开始对话|Start Chat
+全部|All
+状态|Status
+操作|Actions
+名称|Name
+简介|Description
+分类|Category
+业务分类|Business Category
+提供者|Provider
+积分|Credits`;

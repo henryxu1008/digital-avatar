@@ -1,28 +1,53 @@
+import {ProductFeedbackAdmin} from './product-feedback-ui';
 import {useRef,useState} from 'react';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import type {Store,User} from './identity';
 import type {DiscoverAgent} from './agent-directory';
-import {savePlatformService,unpublishPlatformService,removePlatformService} from './platform-services';
-import {serviceCategories,validTokenRate} from './service-policy';
+import {unpublishPlatformService,removePlatformService} from './platform-services';
+import {enabledServiceCategories,validTokenRate} from './service-policy';
+import {savePlatformProductWithAgent,platformSkillOptions} from './platform-agents';
+import type {PlatformAgentInput} from './platform-agents';
 export function PlatformServicePanel({store,user,agents,setStore,notify}:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void}){
- const blank=()=>({id:'',agentId:'',name:'',description:'',category:'学习辅导',inputRate:'',outputRate:''});
+ const categories=enabledServiceCategories(store);
+ const blank=()=>({id:'',agentId:'',name:'',description:'',category:categories[0]||'',inputRate:'',outputRate:''});
  const [draft,setDraft]=useState<ReturnType<typeof blank>|null>(null);
- const original=useRef(''),form=useRef<HTMLFormElement>(null);
- const open=(value:ReturnType<typeof blank>)=>{original.current=JSON.stringify(value);setDraft(value)};
- const close=()=>{if(draft&&JSON.stringify(draft)!==original.current&&!window.confirm('放弃尚未保存的平台商品修改？'))return;setDraft(null)};
+ const [agentDraft,setAgentDraft]=useState<PlatformAgentInput|null>(null);
+ const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[limit,setLimit]=useState(20),[error,setError]=useState('');
+ const items=(store.platformServices||[]),filtered=items.filter(p=>(status==='全部'||(p.published?'已发布':'未发布')===status)&&[p.name,p.description,p.category].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const newAgent=():PlatformAgentInput=>({name:'',intro:'',prompt:'',modelId:store.models.find(m=>m.enabled)?.id||0,knowledge:'',skillIds:[],welcome:''});
+ const agentPatch=(v:Partial<PlatformAgentInput>)=>{setError('');setAgentDraft(a=>a?{...a,...v}:a)};
+ const original=useRef(''),agentOrigin=useRef<{id:string;config:string}|null>(null),form=useRef<HTMLFormElement>(null);
+ const open=(value:ReturnType<typeof blank>)=>{original.current=JSON.stringify(value);agentOrigin.current=null;setAgentDraft(null);setError('');setDraft(value)};
+ const close=()=>{if(draft&&(JSON.stringify(draft)!==original.current||agentDraft)&&!window.confirm('放弃尚未保存的平台商品修改？'))return;setDraft(null);setAgentDraft(null)};
  const dialogRef=useDialogKeyboard(!!draft,close);
- const patch=(v:Partial<ReturnType<typeof blank>>)=>setDraft(d=>d?{...d,...v}:d);
- const commit=(s:Store)=>{if(s===store){notify('未保存，请检查权限和必填信息');return false}setStore(s);notify('平台服务已更新');return true};
- const save=(publish:boolean)=>{if(!draft||!form.current?.reportValidity())return;if(!publish&&store.platformServices?.some(p=>p.id===draft.id&&p.published)&&!window.confirm('保存草稿将下架当前公开版本，继续？'))return;const {id,...rest}=draft;if(commit(savePlatformService(store,user,agents,{...rest,id:id||undefined},publish)))setDraft(null)};
- return <section className="training-table"><div className="course-list-toolbar"><h2>平台智能体商品</h2><button className="primary" onClick={()=>open(blank())}>新建平台商品</button></div>
+ const patch=(v:Partial<ReturnType<typeof blank>>)=>{setError('');setDraft(d=>d?{...d,...v}:d)};
+ const commit=(s:Store)=>{if(s===store){setError('保存失败。请检查名称是否填写或重复、智能体名称、分类、启用模型和费率，或内容是否符合公开规则。');notify('操作未完成');return false}setStore(s);notify('平台服务已更新');return true};
+ const save=(publish:boolean)=>{if(!draft||publish&&!form.current?.reportValidity())return;if(!publish&&store.platformServices?.some(p=>p.id===draft.id&&p.published)&&!window.confirm('保存草稿将下架当前公开版本，继续？'))return;const {id,...rest}=draft;const reuse=!!agentDraft&&!!agentOrigin.current&&JSON.stringify(agentDraft)===agentOrigin.current.config;const product={...rest,id:id||undefined,agentId:reuse?agentOrigin.current!.id:rest.agentId};if(commit(savePlatformProductWithAgent(store,user,agents,product,reuse?undefined:agentDraft||undefined,publish))){setDraft(null);setAgentDraft(null)}};
+ return <section className="training-table"><div className="course-list-toolbar"><h2>平台商品</h2><button className="primary" onClick={()=>open(blank())}>新建平台商品</button></div>
+ {items.length>0&&<div className="course-filters"><input aria-label="搜索平台商品" placeholder="搜索名称、说明或分类" value={query} onChange={e=>{setQuery(e.target.value);setLimit(20)}}/><select aria-label="平台商品状态" value={status} onChange={e=>{setStatus(e.target.value);setLimit(20)}}>{['全部','已发布','未发布'].map(x=><option key={x}>{x}</option>)}</select></div>}
  {!(store.platformServices||[]).length&&<p className="muted">暂无平台商品。配置智能体和费率后即可发布至资源广场。</p>}
- {(store.platformServices||[]).map(p=><div className="course-list-toolbar" key={p.id}><span>{p.name} · {p.published?'已发布':'草稿或已下架'} · {p.category} · 输入 {p.inputRate} / 输出 {p.outputRate} 积分 / 1000 Token</span><div className="actions"><button onClick={()=>open({id:p.id,agentId:p.agentId,name:p.name,description:p.description,category:p.category,inputRate:p.inputRate,outputRate:p.outputRate})}>编辑</button>{p.published?<button onClick={()=>{if(window.confirm('下架后将无法开启新会话，确定下架？'))commit(unpublishPlatformService(store,user,p.id))}}>下架</button>:(store.serviceUsage||[]).some(x=>x.ownerId==='platform'&&x.productId===p.id)?<small className="muted">已有计量记录，保留商品</small>:<button onClick={()=>{if(window.confirm('确定删除未使用的平台商品？'))commit(removePlatformService(store,user,p.id))}}>删除</button>}</div></div>)}
+ {items.length>0&&!filtered.length&&<p className="muted">没有匹配的商品。 <button type="button" onClick={()=>{setQuery('');setStatus('全部')}}>清除筛选</button></p>}
+ {filtered.slice(0,limit).map(p=><article className="training-table" key={p.id}><div className="course-list-toolbar"><span>{p.name} · {p.published?'已发布':'草稿或已下架'} · {p.category} · 输入 {p.inputRate} / 输出 {p.outputRate} 积分 / 1000 Token</span><div className="actions"><button onClick={()=>open({id:p.id,agentId:p.agentId,name:p.name,description:p.description,category:p.category,inputRate:p.inputRate,outputRate:p.outputRate})}>编辑</button>{p.published?<button onClick={()=>{if(window.confirm('下架后将无法开启新会话，确定下架？'))commit(unpublishPlatformService(store,user,p.id))}}>下架</button>:(store.serviceUsage||[]).some(x=>x.ownerId==='platform'&&x.productId===p.id)?<small className="muted">已有计量记录，保留商品</small>:<button onClick={()=>{if(window.confirm('确定删除未使用的平台商品？'))commit(removePlatformService(store,user,p.id))}}>删除</button>}</div></div><details><summary>商品详情与评价</summary><p>{p.description}</p><ProductFeedbackAdmin store={store} user={user} setStore={setStore} ownerId="platform" productId={p.id} legacyAgentIds={[p.agentId]}/></details></article>)}
+ {filtered.length>limit&&<button onClick={()=>setLimit(n=>n+20)}>显示更多</button>}
  {draft&&<div className="overlay" onClick={close}><div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label="平台商品配置" onClick={e=>e.stopPropagation()}><h2>平台商品配置</h2><form ref={form} onSubmit={e=>{e.preventDefault();save(true)}}>
- <label className="field">智能体<select required value={draft.agentId} onChange={e=>patch({agentId:e.target.value})}><option value="">选择平台智能体</option>{agents.filter(a=>!a.ownerId&&a.courseId===undefined).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+ {!store.models.some(m=>m.enabled)&&<p role="alert">暂无启用模型，可先保存草稿，发布前请到模型管理启用模型。</p>}
+ <label className="field">智能体<select aria-label="智能体" required value={agentDraft?'__new':draft.agentId} onChange={e=>{const id=e.target.value;agentOrigin.current=null;setAgentDraft(id==='__new'?newAgent():null);patch({agentId:id==='__new'?'':id})}}><option value="">选择平台智能体</option><option value="__new">新建平台智能体</option>{agents.filter(a=>!a.ownerId&&a.courseId===undefined&&(!store.platformAgents?.some(c=>c.id===a.id)||(store.platformServices||[]).some(p=>p.agentId===a.id)||draft.agentId===a.id)).map(a=><option key={a.id} value={a.id}>{a.name}{store.platformAgents?.some(c=>c.id===a.id&&(!c.intro.trim()||!c.prompt.trim()||!store.models.some(m=>m.id===c.modelId&&m.enabled)))?'（配置未完成）':''}</option>)}</select></label>
+ {!agentDraft&&draft.agentId&&store.platformAgents?.some(a=>a.id===draft.agentId)&&<button type="button" onClick={()=>{const a=store.platformAgents!.find(a=>a.id===draft.agentId)!;const {id,...config}=a;agentOrigin.current={id,config:JSON.stringify(config)};setAgentDraft(config);patch({agentId:''})}}>调整智能体配置</button>}
+ {agentDraft&&<fieldset className="platform-agent-fields"><legend>智能体配置</legend><p className="muted">保存调整将创建新的智能体配置，原配置保留给其他商品。模型和技能目前仅为本地演示配置。</p>
+  <label className="field">智能体名称<input required maxLength={80} value={agentDraft.name} onChange={e=>agentPatch({name:e.target.value})}/></label>
+  <label className="field">用途说明<input required maxLength={500} value={agentDraft.intro} onChange={e=>agentPatch({intro:e.target.value})}/></label>
+  <label className="field">系统提示词<textarea required maxLength={12000} value={agentDraft.prompt} onChange={e=>agentPatch({prompt:e.target.value})}/></label>
+  <label className="field">模型<select aria-label="模型" required value={agentDraft.modelId||''} onChange={e=>agentPatch({modelId:Number(e.target.value)})}><option value="">选择启用模型</option>{store.models.filter(m=>m.enabled).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+  <label className="field">知识资料（可选）<textarea maxLength={20000} value={agentDraft.knowledge} onChange={e=>agentPatch({knowledge:e.target.value})}/></label>
+  <label className="field">技能（可选）<select aria-label="技能（可选）" value={agentDraft.skillIds[0]||''} onChange={e=>agentPatch({skillIds:e.target.value?[e.target.value]:[]})}><option value="">不挂载</option>{platformSkillOptions.map(k=><option key={k.id} value={k.id}>{k.name}（演示）</option>)}</select></label>
+  <label className="field">开场白（可选）<input maxLength={500} value={agentDraft.welcome} onChange={e=>agentPatch({welcome:e.target.value})}/></label>
+ </fieldset>}
  <label className="field">商品名称<input required maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label>
  <label className="field">服务说明<textarea required maxLength={1000} value={draft.description} onChange={e=>patch({description:e.target.value})}/></label>
- <label className="field">业务分类<select value={draft.category} onChange={e=>patch({category:e.target.value})}>{serviceCategories.map(c=><option key={c}>{c}</option>)}</select></label>
+ <label className="field">业务分类<select required value={draft.category} onChange={e=>patch({category:e.target.value})}>{!categories.includes(draft.category)&&<option value="">请选择启用分类</option>}{categories.map(c=><option key={c}>{c}</option>)}</select></label>
  {(['inputRate','outputRate'] as const).map(k=><label className="field" key={k}>{k==='inputRate'?'输入':'输出'}费率（积分 / 1000 Token）<input required inputMode="decimal" aria-invalid={!!draft[k]&&!validTokenRate(draft[k])} value={draft[k]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
  {(draft.inputRate&&!validTokenRate(draft.inputRate)||draft.outputRate&&!validTokenRate(draft.outputRate))&&<p role="alert">费率须大于 0，最多 4 位整数和 4 位小数。</p>}
- <div className="modal-actions"><button type="button" onClick={close}>取消</button><button type="button" onClick={()=>save(false)}>保存草稿</button><button className="primary">保存并发布</button></div></form></div></div>}</section>;
+ {error&&<p role="alert">{error}</p>}
+ <p className="muted">草稿只需商品名称。已填写的费率须有效，发布前请补齐全部必填项。</p>
+ <div className="modal-actions"><button type="button" onClick={close}>取消</button><button type="button" onClick={()=>save(false)}>{items.some(p=>p.id===draft.id&&p.published)?'保存为草稿并下架':'保存草稿'}</button><button className="primary">{items.some(p=>p.id===draft.id&&p.published)?'保存并更新':'保存并发布'}</button></div></form></div></div>}</section>;
 }

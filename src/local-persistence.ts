@@ -14,3 +14,12 @@ export function inspectLocalStorage(storage:Pick<Storage,'getItem'>):'invalid'|'
 export function persistStore(storage:Pick<Storage,'setItem'>,store:Store){
  try{storage.setItem(STORE_KEY,JSON.stringify(store));return true}catch{return false}
 }
+
+// Notify the owning app when an editor has synchronously saved in this tab.
+export function persistEditorStore(store:Store,previous:Store){
+ const current=localStorage.getItem(STORE_KEY);
+ if(current!==null&&current!==JSON.stringify(previous))throw new Error('数据已在其他页面更新，请刷新后重新确认。');
+ const raw=JSON.stringify(store);
+ localStorage.setItem(STORE_KEY,raw);
+ window.dispatchEvent(new CustomEvent('digital-avatar-editor-saved',{detail:raw}));
+}

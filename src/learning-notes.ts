@@ -81,7 +81,7 @@ export function noteAgentOriginalAllowed(s:Store,u:User,n:LearningNote):boolean{
  */
 export function migrateDemoLearningNotes(s:Store):Store{
  let next=s;
- for(const [id,phone,courseId,name] of [['S001','19900000001',1,'学生甲'],['S002','19900000002',2,'学生乙']] as const){
+ for(const [id,phone,courseId,name] of [['S001','19900000001',1,'学生甲']] as const){
   const actor=activeUser(next,id),p=next.personal[id];
   if(actor?.role!=='学生端'||actor.phone!==phone||actor.name!==name||!p||p.demoLearningNotesSeeded)continue;
   const mark=()=>{next={...next,personal:{...next.personal,[id]:{...next.personal[id],demoLearningNotesSeeded:true}}}};

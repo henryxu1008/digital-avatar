@@ -1,0 +1,14 @@
+.user-directory .directory-table-card{background:#fff;border:1px solid #e1e2ed;border-radius:15px;padding:18px 22px}
+.user-directory-tabs{display:flex;flex-wrap:wrap;gap:7px;padding-bottom:15px;border-bottom:1px solid #e9e8f1}
+.user-directory-tabs button{border:1px solid #e0deed;background:#fff;color:#55536d;border-radius:9px;padding:8px 12px;display:flex;align-items:center;gap:7px}
+.user-directory-tabs button[aria-pressed=true]{background:#eee9ff;color:#5036ad;border-color:#c3b4f0;font-weight:650}
+.user-directory-tabs button span{font-size:12px;color:#68637d;background:#f3f1fa;border-radius:12px;padding:1px 7px}
+.user-directory-filters{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:15px 0}
+.user-directory-filters input{flex:1 1 220px;min-width:0}
+.user-directory-filters select{width:auto;max-width:220px}
+.user-directory-table{overflow-x:auto}
+.user-status{display:inline-block;border-radius:15px;background:#e8f6ef;color:#23704a;padding:3px 10px;font-size:12px}
+.user-status.off{background:#f1f0f4;color:#686578}
+.user-directory-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;color:#68677c;font-size:13px}
+.user-directory-footer>div{display:flex;align-items:center;gap:8px}
+@media(max-width:600px){.user-directory .directory-table-card{padding:12px}.user-directory-filters select{max-width:100%}}

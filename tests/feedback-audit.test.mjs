@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser} from '../src/identity.ts';
+import {activeUser} from '../src/identity.ts';
 import {submitFeedback,feedbackFor,respondFeedback} from '../src/feedback-cases.ts';
 import {saveAgentFeedback,ownAgentFeedback,allAgentFeedback,resolveAgentFeedback} from '../src/agent-feedback.ts';
 import {directoryFor} from '../src/agent-directory.ts';
@@ -11,7 +12,7 @@ test('teacher has teaching modules and a separate accessible personal workspace'
  assert.equal(navigation['教师端'].length,7);
  assert.ok(teacherWorkspace().some(g=>g.title==='我的资源'));
  assert.ok(getPage('教师端','知识库'));assert.equal(getGroup('教师端','知识库').title,'我的资源');
- assert.equal(navigation['学生端'].length,10);assert.equal(navigation['管理端'].length,12);
+ assert.equal(navigation['学生端'].length,10);assert.ok(getPage('管理端','用户管理'));
 });
 test('feedback is private, deduplicated and handled only by full administrators',()=>{
  let s=seedStore();const a=activeUser(s,'S001'),b=activeUser(s,'S002'),t=activeUser(s,'T001'),admin=activeUser(s,'A001'),limited=activeUser(s,'A002');

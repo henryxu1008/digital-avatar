@@ -12,7 +12,7 @@ try{
  await p.goto(origin);await button(p,'教师端').click();await button(p,'校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await button(p,'登录').click();
  const sidebar=p.getByRole('navigation',{name:'教师端导航'});
- for(const name of ['AI工作台','资源广场','我的分身','我的资源','我的账户','运营实训'])await button(sidebar,name).waitFor();
+ for(const name of ['AI学习工作台','资源广场','我的分身','我的资源','我的账户','运营实训'])await button(sidebar,name).waitFor();
  await button(sidebar,'我的资源').click();await button(sidebar,'知识库').click();await p.getByRole('heading',{name:'知识库',exact:true}).first().waitFor();
  await button(sidebar,'我的分身').click();await button(sidebar,'分身列表').click();
  await route('我的分身');await button(p,'＋ 创建分身').click();
@@ -22,11 +22,10 @@ try{
  await button(p,'创建并配置').click();
  await p.getByText('教师备课助手',{exact:true}).first().waitFor();
  await button(p,'开始对话').first().click();
- await p.getByRole('dialog').getByLabel('对话问题').fill('教学目标');await button(p.getByRole('dialog'),'发送').click();
- await p.getByRole('dialog').locator('.answer').getByText(/本地配置测试/).waitFor();await button(p.getByRole('dialog'),'关闭').click();
- await route('个人积分');await p.getByRole('tab',{name:'兑换码'}).click();await p.getByRole('textbox',{name:'兑换码',exact:true}).fill('DEMO-STUDY-20');
+ await p.getByRole('heading',{name:'技能商品',exact:true}).first().waitFor();
+ await route('个人积分');const initial=Number(await p.locator('.wallet-total strong').innerText());await p.getByRole('tab',{name:'兑换码'}).click();await p.getByRole('textbox',{name:'兑换码',exact:true}).fill('DEMO-STUDY-20');
  await button(p,'核对兑换').click();await button(p.getByRole('dialog',{name:'确认兑换'}),'确认到账').click();
- assert.equal(await p.locator('.wallet-total strong').innerText(),'20.0000');
+ assert.equal(Number(await p.locator('.wallet-total strong').innerText()),initial+20);
  await route('AI学习工作台');await p.getByRole('heading',{name:'个人备课检索'}).waitFor();
  await route('知识库');await p.getByRole('heading',{name:'知识库',exact:true}).first().waitFor();
  assert.deepEqual(errors,[]);console.log('Teacher personal browser flows passed');

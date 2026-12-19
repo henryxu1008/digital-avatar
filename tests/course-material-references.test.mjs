@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,publishCourseMaterial,removeCourseMaterial,scopedState} from '../src/identity.ts';
+import {activeUser,publishCourseMaterial,removeCourseMaterial,scopedState} from '../src/identity.ts';
 import {materialReferenceCount} from '../src/course-materials.ts';
 import {fileKind} from '../src/course-file-meta.ts';
 

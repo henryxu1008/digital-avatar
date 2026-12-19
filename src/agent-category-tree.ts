@@ -5,7 +5,7 @@ export const kinds:AgentKind[]=['教师分身','学生分身','我的分身','�
 export const categoryId=(kind:AgentKind,names:string[])=>kind+':'+names.map(encodeURIComponent).join('/');
 const platformChildren:Record<string,{parent:string;leaf:string}>={code:{parent:'工程实训',leaf:'编程开发'},prompt:{parent:'工程实训',leaf:'智能体开发'},finance:{parent:'专业学习',leaf:'金融知识'},study:{parent:'学习工具',leaf:'学习规划'},writing:{parent:'学习工具',leaf:'学术写作'}};
 function admin(s:Store,u:User){return s.users.some(a=>a.id===u.id&&a.role==='管理端'&&a.access==='完整管理'&&a.status==='启用')}
-export function platformPath(s:Store,a:DiscoverAgent){const parent=s.agentCategories?.[a.id]||a.category,child=platformChildren[a.id];return child&&parent===child.parent?[parent,child.leaf]:[parent]}
+export function platformPath(s:Store,a:DiscoverAgent){if(a.courseId!==undefined)return ['课程助教'];const parent=s.agentCategories?.[a.id]||a.category,child=platformChildren[a.id];return child&&parent===child.parent?[parent,child.leaf]:[parent]}
 export function ownerPath(s:Store,u:User){return [s.orgs.find(o=>o.id===u.orgId)?.name||'未配置院系',u.major||'未配置专业']}
 export function defaultTree(s:Store,platform:DiscoverAgent[]):CategoryNode[]{
  const nodes:CategoryNode[]=[];
@@ -13,10 +13,10 @@ export function defaultTree(s:Store,platform:DiscoverAgent[]):CategoryNode[]{
  for(const u of s.users.filter(u=>u.status==='启用'&&['教师端','学生端'].includes(u.role)))add(u.role==='教师端'?'教师分身':'学生分身',ownerPath(s,u));
  add('我的分身',['主分身']);add('我的分身',['其他分身']);
  for(const a of platform.filter(a=>a.courseId===undefined))add('智能体',platformPath(s,a));
- if(s.courses.length)add('智能体',['课程助教']);
+ if(s.courses.length){add('智能体',['课程助教']);const id=categoryId('智能体',['课程助教']);nodes.find(n=>n.id===id)!.name='课程专属商品'}
  return nodes;
 }
-export function categoryTree(s:Store,platform:DiscoverAgent[]){const nodes=s.agentCategoryTree;if(!nodes)return defaultTree(s,platform);const id=categoryId('智能体',['课程助教']);if(!s.courses.length||nodes.some(n=>n.id===id)||s.courseAssistantCategoryInitialized)return nodes;return [...nodes,{id,kind:'智能体' as const,parentId:null,name:'课程助教',sort:nodes.filter(n=>n.kind==='智能体'&&n.parentId===null).length,enabled:true}]}
+export function categoryTree(s:Store,platform:DiscoverAgent[]){const stored=s.agentCategoryTree;if(!stored)return defaultTree(s,platform);const legacyId=categoryId('智能体',['课程助教']);const nodes=stored.map(n=>n.id===legacyId&&n.name==='课程助教'?{...n,name:'课程专属商品'}:n);const id=categoryId('智能体',['课程助教']);if(!s.courses.length||nodes.some(n=>n.id===id)||s.courseAssistantCategoryInitialized)return nodes;return [...nodes,{id,kind:'智能体' as const,parentId:null,name:'课程专属商品',sort:nodes.filter(n=>n.kind==='智能体'&&n.parentId===null).length,enabled:true}]}
 export function childrenOf(nodes:CategoryNode[],kind:string,parentId:string|null){return nodes.filter(n=>n.kind===kind&&n.parentId===parentId&&n.enabled).sort((a,b)=>a.sort-b.sort||a.name.localeCompare(b.name,'zh-CN'))}
 export function categoryTrail(nodes:CategoryNode[],id:string,kind:AgentKind,allowDisabled=false):CategoryNode[]{
  const result:CategoryNode[]=[];const seen=new Set<string>();let current=nodes.find(n=>n.id===id);

@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser} from '../src/identity.ts';
+import {activeUser} from '../src/identity.ts';
 import {guestPublicWorks} from '../src/community.ts';
 import {saveCommunityWork,myCommunityWorks,publicCommunityWorks,changeCommunityWork,reviewCommunityWork,communityReviewQueue,interactCommunity,communityActivity,teacherPeerWorks,assignPeerReview,visiblePeerReviews,submitPeerReview,revokeClassSharing,setClassSharing,deleteCommunityDraft,cancelPeerReview,removeCommunityComment} from '../src/community.ts';
 

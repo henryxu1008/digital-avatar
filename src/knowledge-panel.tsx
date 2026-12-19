@@ -1,3 +1,4 @@
+import {persistEditorStore} from './local-persistence';
 import {useState,useRef,useEffect} from 'react';
 import type {Store,User,Course} from './identity';
 import {STORE_KEY} from './identity';
@@ -21,7 +22,7 @@ export function KnowledgePanel({store,user,setStore,notify}:Props){
  const latest=useRef(store);latest.current=store;
  const moreRef=useRef<HTMLDivElement>(null),submitting=useRef(false);
  useEffect(()=>{if(!more)return;const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!moreRef.current?.contains(e.target))setMore(false)};const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')setMore(false)};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)}},[more]);
- const commit=(next:Store,message='已保存',previous=store)=>{if(next===previous){notify('未保存：请检查权限、重复资料及必填内容');return false}try{localStorage.setItem(STORE_KEY,JSON.stringify(next))}catch{notify('当前浏览器存储空间不足，未保存本次修改');return false}latest.current=next;setStore(next);notify(message);return true};
+ const commit=(next:Store,message='已保存',previous=store)=>{if(next===previous){notify('未保存：请检查权限、重复资料及必填内容');return false}try{persistEditorStore(next,previous)}catch(e){notify(e instanceof Error?e.message:'存储失败，本次操作未保存');return false}latest.current=next;setStore(next);notify(message);return true};
  useEffect(()=>{const current=latest.current,next=addDemoKnowledgeFixtures(current,user);if(next!==current)commit(next,'演示知识库资料已准备',current)},[store,user.id]);
  const attached=(id:string)=>knowledgeAvatarIds(store,user,id);
  const entryStatus=(e:KnowledgeEntry)=>knowledgeSourceIssue(store,user,e)||(e.indexLimited?'部分文本':'文本可检索');

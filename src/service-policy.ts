@@ -1,14 +1,29 @@
 import type {Store,User} from './identity.ts';
-import {activeUser,courseIds} from './identity.ts';
+import {activeUser,courseIds,isFull,audit} from './identity.ts';
 import type {TrainingProduct} from './training-commerce.ts';
 
-export const serviceCategories=['课程教学','编程开发','学术科研','学习辅导','实验实训','行业应用'] as const;
+export const serviceCategories=['经济学与管理学'] as const;
+export type ServiceCategorySetting={name:string;enabled:boolean};
+export const serviceCategorySettings=(s:Store):ServiceCategorySetting[]=>
+ s.serviceCategoryRevision===1&&s.serviceCategorySettings?s.serviceCategorySettings:serviceCategories.map(name=>({name,enabled:true}));
+export const enabledServiceCategories=(s:Store)=>serviceCategorySettings(s).filter(c=>c.enabled).map(c=>c.name);
+export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean,create=false):Store{
+ const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),value=name.trim();
+ if(!actor||!isFull(actor)||!value||value.length>20||['全部','未分类','群聊'].includes(value))return s;
+ const old=settings.find(c=>c.name===value);
+ if(create?!!old:!old)return s;
+ if(!enabled&&!settings.some(c=>c.name!==value&&c.enabled))return s;
+ if(old?.enabled===enabled)return s;
+ const next=create?[...settings,{name:value,enabled}]:settings.map(c=>c.name===value?{...c,enabled}:c);
+ return audit({...s,serviceCategorySettings:next,serviceCategoryRevision:1},actor,(create?'新增':enabled?'启用':'停用')+'业务分类 '+value);
+}
 export type ServicePolicy={category:string;inputRate:string;outputRate:string;freeCourseIds:number[];courseId?:number};
 export type ServiceUsage={id:string;sessionId:string;productId:string;productName:string;version:string;ownerId:string;buyerId:string;inputRate:string;outputRate:string;inputTokens:number;outputTokens:number;points:number;freeReason?:string;commission?:number;authorShare?:number;platformRetained?:number;commissionRate?:number;commissionVersion?:string;courseId?:number;time:string;estimated:true};
 export const validTokenRate=(v:string)=>/^\d{1,4}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0;
-export function validServicePolicy(s:Store,u:User,p:ServicePolicy){
+export function validServicePolicy(s:Store,u:User,p:ServicePolicy,allowDisabled=false){
  const actor=activeUser(s,u.id),rate=validTokenRate;
- if(!actor||!['教师端','学生端'].includes(actor.role)||!serviceCategories.includes(p.category as typeof serviceCategories[number])||!rate(p.inputRate)||!rate(p.outputRate))return false;
+ const categoryValid=allowDisabled?!!p.category&&p.category.length<=20:enabledServiceCategories(s).includes(p.category);
+ if(!actor||!['教师端','学生端'].includes(actor.role)||!categoryValid||!rate(p.inputRate)||!rate(p.outputRate))return false;
  const allowed=actor.role==='教师端'?courseIds(s,actor):[];
  return Array.isArray(p.freeCourseIds)&&p.freeCourseIds.every(id=>allowed.includes(id))&&(p.courseId===undefined||allowed.includes(p.courseId));
 }

@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,saveCourseQA} from '../src/identity.ts';
+import {activeUser,saveCourseQA} from '../src/identity.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {saveTrainingProduct,changeTrainingProduct,productsFor} from '../src/training-commerce.ts';
@@ -11,7 +12,7 @@ test('course assistant follows the published teacher product and current authori
  let s=seedStore();const teacher=activeUser(s,'T001'),student=activeUser(s,'S001'),outsider=activeUser(s,'S002');
  s=saveAvatarProfile(s,teacher,{name:'教师课程分身',intro:'课程辅导',visibility:'仅自己'});
  const avatar=s.personal[teacher.id].avatars[0].id;
- const policy={category:'课程教学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1};
+ const policy={category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1};
  assert.equal(courseServiceEntry(s,student,1),undefined);
  assert.equal(directoryFor(s,student,[]).some(a=>a.courseId===1),false);
  s=bindSkill(s,teacher,'builtin-outline',avatar,true);

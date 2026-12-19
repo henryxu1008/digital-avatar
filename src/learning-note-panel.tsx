@@ -1,3 +1,4 @@
+import {persistEditorStore} from './local-persistence';
 import {useEffect,useRef,useState} from 'react';
 import type {Store,User,Course} from './identity';
 import {scopedState} from './identity';
@@ -47,7 +48,7 @@ export function LearningNotePanel({store,user,setStore,notify,onReview,onAvatars
  const sourceCourse=courses.find(c=>c.id===chosen?.courseId),sourceAllowed=!!chosen&&noteSourceAllowed(store,user,chosen);
  const sourceArtifact=chosen?.sourceArtifactId?artifactsFor(store,user).find(a=>a.id===chosen.sourceArtifactId):undefined;
  const allowed=!!chosen&&knowledgeSources(store,user).some(s=>s.sourceType==='学习笔记'&&s.sourceId===chosen.id);
- const commit=(next:Store,message='已保存')=>{if(next===store){notify('操作未保存，请检查内容、权限或重复记录');return false}try{localStorage.setItem(STORE_KEY,JSON.stringify(next))}catch{notify('存储空间不足，本次操作未保存');return false}setStore(next);notify(message);return true};
+ const commit=(next:Store,message='已保存')=>{if(next===store){notify('操作未保存，请检查内容、权限或重复记录');return false}try{persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，本次操作未保存');return false}setStore(next);notify(message);return true};
  const edit=(n:LearningNote)=>{setReturnToDetail(detail===n.id?n.id:null);setMenu(null);setDetail(null);setAdding(false);setBaseId('');setPreview(null);setShowOriginal(false);setDraft({id:n.id,title:n.title,content:n.content,courseId:n.courseId,material:n.material})};
  const remove=(n:LearningNote)=>{setMenu(null);const hasSnapshot=bases.some(b=>b.entries.some(e=>e.sourceType==='学习笔记'&&e.sourceId===n.id));if(window.confirm('确认删除这条个人笔记？'+(hasSnapshot?'已添加到资料库的独立快照不会同步删除。':''))&&commit(removeLearningNote(store,user,n.id),'笔记已删除'))setDetail(null)};
  const reviewMaterials=chosen&&sourceAllowed&&sourceCourse?(chosen.sourceMaterials||(chosen.material?[chosen.material]:[])).filter(m=>sourceCourse.materials.includes(m)):[];

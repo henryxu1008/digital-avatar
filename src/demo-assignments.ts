@@ -5,8 +5,6 @@ import {draftKey} from './assignment-drafts.ts';
 const legacyQuestion='请结合课程资料说明一个人工智能应用场景。';
 const fixtures=[
  {id:1,studentId:'S001',courseId:1,title:'第一章课后作业',status:'待提交',score:0},
- {id:2,studentId:'S003',courseId:1,title:'第一章课后作业',status:'待提交',score:0},
- {id:3,studentId:'S002',courseId:2,title:'智能体基础作业',status:'待批阅',score:0},
  {id:4,studentId:'S001',courseId:1,title:'课程概念练习',status:'已发布',score:55}
 ] as const;
 const demoQuestions: Omit<AssignmentItem,'id'>[]=[

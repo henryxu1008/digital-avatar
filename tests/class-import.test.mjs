@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser} from '../src/identity.ts';
+import {activeUser} from '../src/identity.ts';
 import {previewClassImport,requestClassImport,classImportsFor,reviewClassImport} from '../src/class-import.ts';
 test('class import validates identity, duplicate rows and approval scope',()=>{
  let s=seedStore();const teacher=activeUser(s,'T001'),other=activeUser(s,'T002'),admin=activeUser(s,'A001'),student=activeUser(s,'S001');

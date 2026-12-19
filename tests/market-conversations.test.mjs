@@ -1,3 +1,4 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {createAvatarShare,avatarShares,revokeAvatarShare} from '../src/personal-avatar.ts';
 import {resolveMarketEntry,ticketMarketKey} from '../src/market-conversations.ts';
 import {settleMarketOrder} from '../src/market-conversations.ts';
@@ -5,7 +6,7 @@ import {setAvatarConsultation} from '../src/personal-avatar.ts';
 import {createLead,ownLeads} from '../src/consultation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser} from '../src/identity.ts';
+import {activeUser} from '../src/identity.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
@@ -17,7 +18,7 @@ function setup(role='S001',courseId){
  s=saveAvatarProfile(s,seller,{name:'服务分身',intro:'协助整理',visibility:'公开'});
  const avatarId=s.personal[seller.id].avatars.at(-1).id;
  s=bindSkill(s,seller,'builtin-outline',avatarId,true);
- const policy={category:'学习辅导',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId};
+ const policy={category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId};
  s=saveTrainingProduct(s,seller,{name:'提纲服务',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy});
  const id=productsFor(s,seller)[0].id;
  s=changeTrainingProduct(s,seller,id,'submit');

@@ -1,0 +1,38 @@
+import {demoVisitorCredential} from './visitor-auth.ts';
+import type {Store} from './identity.ts';
+
+const removedUsers=new Set(['A002','T002','S002','S003']);
+const removedPrincipal=(id?:string)=>!!id&&(removedUsers.has(id)||id==='visitor:V002');
+
+/** Remove retired built-in demo identities and their private data. Keep shared resources and financial/audit history. */
+export function pruneRetiredDemoAccounts(s:Store):Store{
+ const personal={...s.personal},adminCredentials={...s.adminCredentials};
+ for(const id of removedUsers){delete personal[id];delete adminCredentials[id]}
+ const communityWorks=s.communityWorks?.filter(w=>!removedPrincipal(w.ownerId));
+ const workIds=new Set(communityWorks?.map(w=>w.id));
+ const visitors=(s.visitorAccounts||[]).filter(v=>v.id!=='V002');
+ if(!visitors.some(v=>v.id==='V001'))visitors.unshift({id:'V001',name:'访客小林',credential:demoVisitorCredential,status:'启用',points:100,ledger:[{orderId:'opening:V001',amount:100,time:'2026-01-01T00:00:00.000Z'}]});
+ const accounts=visitors.map(v=>v.id==='V001'&&!v.credential?{...v,credential:demoVisitorCredential}:v);
+ return {...s,
+  users:s.users.filter(u=>!removedUsers.has(u.id)),personal,adminCredentials,visitorAccounts:accounts,
+  classes:s.classes.map(c=>({...c,teacherId:removedUsers.has(c.teacherId)?'':c.teacherId,studentIds:c.studentIds.filter(id=>!removedUsers.has(id))})),
+  courses:s.courses.map(c=>{const cls=s.classes.find(x=>x.id===c.classId);return cls&&removedUsers.has(cls.teacherId)?{...c,teacher:'未分配教师'}:c}),
+  works:s.works.filter(w=>!removedUsers.has(w.studentId)),
+  notices:s.notices.filter(n=>!removedUsers.has(n.authorId)),
+  leads:s.leads?.filter(x=>!removedUsers.has(x.ownerId)),
+  pageVisits:s.pageVisits?.filter(x=>!removedUsers.has(x.ownerId)),
+  marketConversations:s.marketConversations?.filter(x=>!removedPrincipal(x.principalId)&&![...removedUsers].some(id=>x.agentKey.startsWith('service:'+id+':')||x.agentKey.startsWith('ticket:'+id+':')||x.agentKey.startsWith('course-service:'+id+':'))),
+  communityWorks,communityInteractions:s.communityInteractions?.filter(x=>!removedUsers.has(x.userId)&&(!s.communityWorks||workIds.has(x.workId))),
+  peerReviews:s.peerReviews?.filter(x=>!removedUsers.has(x.reviewerId)&&!removedUsers.has(x.teacherId)),
+  quizAttempts:s.quizAttempts?.filter(x=>!removedUsers.has(x.studentId)),
+  experimentRuns:s.experimentRuns?.filter(x=>!removedUsers.has(x.studentId)),
+  studyInterventions:s.studyInterventions?.filter(x=>!removedUsers.has(x.studentId)&&!removedUsers.has(x.teacherId)),
+  studentGroups:s.studentGroups?.filter(x=>!removedUsers.has(x.createdBy)).map(x=>({...x,studentIds:x.studentIds.filter(id=>!removedUsers.has(id))})),
+  classImports:s.classImports?.filter(x=>!removedUsers.has(x.requesterId)).map(x=>({...x,studentIds:x.studentIds.filter(id=>!removedUsers.has(id))})),
+  discussionRooms:s.discussionRooms?.filter(x=>!removedUsers.has(x.ownerId)).map(x=>({...x,studentIds:x.studentIds.filter(id=>!removedUsers.has(id)),messages:x.messages.filter(m=>!removedUsers.has(m.senderId)),roles:Object.fromEntries(Object.entries(x.roles).filter(([id])=>!removedUsers.has(id)))})),
+  avatarRestrictions:s.avatarRestrictions?.filter(x=>!removedUsers.has(x.ownerId)),
+  agentFeedback:s.agentFeedback?.filter(x=>!removedUsers.has(x.ownerId)),
+  feedbackCases:s.feedbackCases?.filter(x=>!removedUsers.has(x.ownerId)),
+  supportTickets:s.supportTickets?.filter(x=>!removedUsers.has(x.ownerId))
+ };
+}

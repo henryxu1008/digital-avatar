@@ -1,0 +1,31 @@
+
+.platform-agent-fields {
+  min-width: 0;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #dce1ed;
+  border-radius: 12px;
+}
+.platform-agent-fields legend { padding: 0 8px; font-weight: 600; }
+.modal:has(.platform-agent-fields) {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+.directory-product-details, .training-table > details { margin: 10px 0; }
+.directory-product-details summary, .training-table > details summary {
+  cursor: pointer;
+  color: #5145b9;
+  font-weight: 600;
+}
+.directory-product-details p { margin: 8px 0; }
+.training-table article, .training-table .business-record { overflow-wrap: anywhere; }
+.training-commerce .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.training-commerce .tabs button[aria-pressed="true"] {
+  color: #4936b5;
+  background: #eeeaff;
+  border-color: #b9adf6;
+}
+@media (max-width: 650px) {
+  .platform-agent-fields { padding: 10px; }
+  .training-commerce .course-list-toolbar { flex-wrap: wrap; gap: 10px; }
+}

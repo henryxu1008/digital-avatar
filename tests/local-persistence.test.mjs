@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,STORE_KEY} from '../src/identity.ts';
+import {STORE_KEY} from '../src/identity.ts';
 import {validStoredData,inspectLocalStorage,persistStore} from '../src/local-persistence.ts';
 
 test('invalid or inaccessible storage is detected and write failures are contained',()=>{

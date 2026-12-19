@@ -1,3 +1,4 @@
+import {demoVisitorCredential} from './visitor-auth.ts';
 import {validServicePolicy,serviceFreeReason,estimateTokens,serviceCost} from './service-policy.ts';
 import type {VisitorCredential} from './visitor-auth.ts';
 import {shareAccess} from './personal-avatar.ts';
@@ -12,33 +13,34 @@ import {isPersonalUser} from './personal-access.ts';
 import {contentBlocked} from './content-safety.ts';
 import {splitServiceCharge} from './settlement-policy.ts';
 
-export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;points:number;ledger:{orderId:string;amount:number;time:string}[]};
+export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
 export type MarketMessage={id:string;role:'用户'|'分身';text:string;offer?:{productId:string;version:string;input:string};orderId?:string;usageId?:string};
 export type MarketConversation={id:string;principalId:string;agentKey:string;messages:MarketMessage[];pendingProductId?:string;updatedAt:string};
-export type MarketEntry={key:string;name:string;intro:string;kind:'教师分身'|'学生分身'|'智能体';ownerId?:string;avatarId?:number;image?:string;providerName?:string;products:TrainingProduct[]};
-export const visitorAccounts=[{id:'V001',name:'访客小林'},{id:'V002',name:'访客小周'}] as const;
+export type MarketEntry={key:string;name:string;intro:string;kind:'教师分身'|'学生分身'|'智能体';ownerId?:string;avatarId?:number;image?:string;providerName?:string;welcome?:string;products:TrainingProduct[]};
+export const visitorAccounts=[{id:'V001',name:'访客小林'}] as const;
 const now=()=>new Date().toISOString();
 export const visitorKey=(id:string)=>'visitor:'+id;
 export function principalKey(s:Store,p:MarketPrincipal){
- if('visitorId' in p)return s.visitorAccounts?.some(v=>v.id===p.visitorId)?visitorKey(p.visitorId):undefined;
+ if('visitorId' in p)return s.visitorAccounts?.some(v=>v.id===p.visitorId&&v.status!=='停用')?visitorKey(p.visitorId):undefined;
  const u=activeUser(s,p.userId);return isPersonalUser(u)?u.id:undefined;
 }
 export function openVisitorAccount(s:Store,id:string):Store{
  const fixture=visitorAccounts.find(v=>v.id===id);if(!fixture||s.visitorAccounts?.some(v=>v.id===id))return s;
- return {...s,visitorAccounts:[...(s.visitorAccounts||[]),{...fixture,points:100,ledger:[{orderId:'opening:'+id,amount:100,time:now()}]}]};
+ return {...s,visitorAccounts:[...(s.visitorAccounts||[]),{...fixture,credential:demoVisitorCredential,status:'启用',createdAt:now(),points:100,ledger:[{orderId:'opening:'+id,amount:100,time:now()}]}]};
 }
 export function marketEntries(s:Store,platform:DiscoverAgent[]):MarketEntry[]{
  const personal:MarketEntry[]=s.users.filter(isPersonalUser).flatMap(owner=>(s.personal[owner.id]?.trainingProducts||[]).flatMap(p=>{
   const a=s.personal[owner.id]?.avatars.find(a=>a.id===p.avatarId);
-  if(!a||p.status!=='已发布'||!p.policy||p.policy.courseId!==undefined||trainingPublishIssue(s,owner,p))return [];
+  if(!a||p.status!=='已发布'||!p.policy||p.policy.courseId!==undefined||trainingPublishIssue(s,owner,p,true))return [];
   return [{key:'service:'+owner.id+':'+p.id,name:p.name,intro:p.description,kind:owner.role==='教师端'?'教师分身' as const:'学生分身' as const,ownerId:owner.id,avatarId:a.id,image:a.image,products:[p],providerName:owner.name}];
  }));
  const official:MarketEntry[]=(s.platformServices||[]).flatMap(p=>{
   const a=platform.find(a=>a.id===p.agentId&&!a.ownerId&&a.courseId===undefined);
-  if(!p.published||!a||contentBlocked(s,p.name+' '+p.description,'公开发布'))return [];
+  const config=s.platformAgents?.find(x=>x.id===p.agentId);
+  if(!p.published||!a||config&&!s.models.some(m=>m.id===config.modelId&&m.enabled)||contentBlocked(s,p.name+' '+p.description,'公开发布'))return [];
   const product:TrainingProduct={id:p.id,name:p.name,description:p.description,avatarId:0,skillId:p.agentId,price:p.inputRate,status:'已发布',updatedAt:p.version,policy:{category:p.category,inputRate:p.inputRate,outputRate:p.outputRate,freeCourseIds:[]}};
-  return [{key:'service:platform:'+p.id,name:p.name,intro:p.description,kind:'智能体' as const,image:a.image,products:[product],providerName:a.name}];
+  return [{key:'service:platform:'+p.id,name:p.name,intro:p.description,kind:'智能体' as const,image:a.image,products:[product],providerName:a.name,welcome:a.welcome}];
  });
  return [...personal,...official];
 }
@@ -46,7 +48,7 @@ export const ticketMarketKey=(ownerId:string,avatarId:number,ticket:string)=>'ti
 export function courseServiceEntry(s:Store,buyer:User,courseId:number):MarketEntry|undefined{
  const actor=activeUser(s,buyer.id);if(!actor||!courseIds(s,actor).includes(courseId))return;
  for(const owner of s.users.filter(u=>u.role==='教师端'&&u.status==='启用'&&courseIds(s,u).includes(courseId))){
-  const product=s.personal[owner.id]?.trainingProducts?.find(p=>p.status==='已发布'&&p.policy?.courseId===courseId&&!trainingPublishIssue(s,owner,p));
+  const product=s.personal[owner.id]?.trainingProducts?.find(p=>p.status==='已发布'&&p.policy?.courseId===courseId&&!trainingPublishIssue(s,owner,p,true));
   const avatar=product&&s.personal[owner.id]?.avatars.find(a=>a.id===product.avatarId);
   if(product&&avatar)return {key:'course-service:'+owner.id+':'+product.id,name:product.name,intro:product.description,kind:'教师分身',ownerId:owner.id,avatarId:avatar.id,image:avatar.image,providerName:avatar.name,products:[product]};
  }
@@ -83,10 +85,17 @@ export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgen
  const available=visitor?visitor.points:wallet?Math.min(wallet.points,spendablePoints(wallet.ledger,courseId)):0;
  if(available<quote.points)return '可用积分不足，本次不会扣费。请补充适用积分后重试。';
 }
-export function appendMarketMessage(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],agentKey:string,text:string,productId?:string):Store{
+export function startMarketConversation(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],agentKey:string):{store:Store;id?:string}{
+ const principal=principalKey(s,p),entry=resolveMarketEntry(s,platform,agentKey,p);
+ if(!principal||!entry?.products[0]?.policy)return {store:s};
+ const id=crypto.randomUUID();
+ return {id,store:{...s,marketConversations:[{id,principalId:principal,agentKey,updatedAt:now(),messages:[]},...(s.marketConversations||[])]}};
+}
+export function appendMarketMessage(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],agentKey:string,text:string,productId?:string,sessionId?:string):Store{
  const principal=principalKey(s,p),entry=resolveMarketEntry(s,platform,agentKey,p),value=text.trim();
  if(!principal||!entry||serviceSendIssue(s,p,platform,agentKey,value))return s;
- if(agentKey.startsWith('service:')||agentKey.startsWith('course-service:'))return consumeServiceTurn(s,p,entry,principal,value);
+ if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===agentKey))return s;
+ if(agentKey.startsWith('service:')||agentKey.startsWith('course-service:'))return consumeServiceTurn(s,p,entry,principal,value,sessionId);
  return s;
 }
 // Historical fixed-price offers cannot create new charges.
@@ -129,7 +138,7 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const points=serviceCost(policy,inputTokens,outputTokens);
  return {answer,inputTokens,outputTokens,points,...splitServiceCharge(s,points,buyerId,ownerId)};
 }
-function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string):Store{
+function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string):Store{
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  const quote=serviceTurnEstimate(s,entry,buyerId,input);
  if(!product||!policy||!quote)return s;
@@ -139,7 +148,7 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const wallet=s.personal[buyerId];
  const courseId=policy.courseId;
  if(!Number.isFinite(points)||points<0||(visitor?visitor.points<points:!wallet||Math.min(wallet.points,spendablePoints(wallet.ledger,courseId))<points))return s;
- const old=marketSessions(s,p).find(c=>c.agentKey===entry.key),sessionId=old?.id||crypto.randomUUID(),id=crypto.randomUUID(),time=now();
+ const old=marketSessions(s,p).find(c=>c.agentKey===entry.key&&(!requestedSessionId||c.id===requestedSessionId)),sessionId=old?.id||crypto.randomUUID(),id=crypto.randomUUID(),time=now();
  let next=s;
  if(points>0){
   if(visitor)next={...next,visitorAccounts:(next.visitorAccounts||[]).map(v=>v.id===visitor.id?{...v,points:Math.round((v.points-points)*10000)/10000,ledger:[{orderId:id,amount:-points,time},...v.ledger]}:v)};

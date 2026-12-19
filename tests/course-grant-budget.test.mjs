@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,grantPoints} from '../src/identity.ts';
+import {activeUser,grantPoints} from '../src/identity.ts';
 import {campusMonth,courseGrantUsage,saveCourseGrantBudget} from '../src/course-grant-budget.ts';
 test('monthly course grant budget limits whole batches and preserves past ledgers',()=>{
  let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');

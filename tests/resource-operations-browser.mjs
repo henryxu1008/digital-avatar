@@ -1,0 +1,56 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+const origin='http://127.0.0.1:4221',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4221','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.setDefaultTimeout(10000);
+ const btn=name=>page.getByRole('button',{name,exact:true});
+ const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
+ await page.goto(origin);await btn('管理端').click();await page.getByLabel('校园账号',{exact:true}).fill('A001');
+ await page.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
+ await page.goto(route('管理端','商品管理'));await btn('新建平台商品').click();
+ const dialog=page.getByRole('dialog',{name:'平台商品配置'});
+ await dialog.getByLabel('商品名称').fill('经济学教学服务');await dialog.getByRole('button',{name:'保存草稿'}).click();await dialog.waitFor({state:'hidden'});await btn('编辑').click();
+ await dialog.getByLabel('智能体',{exact:true}).selectOption('__new');
+ await dialog.getByLabel('智能体名称').fill('经济学助手');
+ await dialog.getByLabel('用途说明').fill('解释经济学概念');
+ await dialog.getByLabel('系统提示词').fill('用教学案例解释供需');
+ await dialog.getByLabel('知识资料（可选）').fill('供需知识');
+ await dialog.getByLabel('开场白（可选）').fill('你好，请提问');
+ await dialog.getByLabel('商品名称').fill('经济学教学服务');
+ await dialog.getByLabel('服务说明').fill('解释经济学概念');
+ await dialog.getByLabel('输入费率（积分 / 1000 Token）').fill('1');
+ await dialog.getByLabel('输出费率（积分 / 1000 Token）').fill('2');
+ await dialog.getByRole('button',{name:'保存并发布'}).click();await dialog.waitFor({state:'hidden'});
+ await page.getByText(/经济学教学服务 · 已发布/).waitFor();
+ await btn('分类设置').click();await page.getByLabel('新增分类').fill('金融分析');await btn('添加分类').click();
+ await page.getByRole('button',{name:'停用 金融分析'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'停用 经济学与管理学'}).isEnabled(),true);
+ await page.getByRole('button',{name:'停用 经济学与管理学'}).click();
+ assert.equal(await page.getByRole('button',{name:'停用 金融分析'}).isEnabled(),false);
+ await page.getByRole('button',{name:'启用 经济学与管理学'}).click();
+ await btn('平台商品').click();await btn('编辑').click();await dialog.getByRole('button',{name:'调整智能体配置'}).click();
+ assert.equal(await dialog.getByLabel('智能体名称').inputValue(),'经济学助手');
+ await dialog.getByRole('button',{name:'取消'}).click();
+ await page.goto(origin+'/#/visitor');await page.getByRole('heading',{name:'资源广场'}).waitFor();
+ const card=page.locator('.directory-card').filter({hasText:'经济学教学服务'});await card.waitFor();
+ await card.getByText('商品详情',{exact:true}).click();await card.getByText('暂无评价').waitFor();
+ await page.goto(route('管理端','商品管理'));await btn('退出登录').click();
+ await page.evaluate(async()=>{
+  const i=await import('/src/identity.ts'),m=await import('/src/market-conversations.ts'),a=await import('/src/platform-agents.ts');
+  let store=JSON.parse(localStorage.getItem(i.STORE_KEY)),agents=a.platformAgentsFor(store,[]),key='service:platform:'+store.platformServices[0].id,principal={userId:'S001'};
+  const first=m.startMarketConversation(store,principal,agents,key);store=m.appendMarketMessage(first.store,principal,agents,key,'第一段问题',undefined,first.id);
+  const second=m.startMarketConversation(store,principal,agents,key);store=m.appendMarketMessage(second.store,principal,agents,key,'第二段问题',undefined,second.id);
+  localStorage.setItem(i.STORE_KEY,JSON.stringify(store));
+ });
+ await page.reload();await btn('学生端').click();await page.getByLabel('校园账号',{exact:true}).fill('S001');await page.getByPlaceholder('请输入密码').fill('Student@2026');await btn('登录').click();await btn('退出登录').waitFor();
+ await page.goto(route('学生端','订单管理'));await btn('查看会话').first().waitFor();await btn('查看会话').first().click();
+ await page.getByRole('log',{name:'资源会话'}).waitFor();
+ await btn('← 返回资源广场').click();await btn('我的资源会话').click();
+ const records=page.locator('.market-session-list .business-record');assert.equal(await records.count(),2);
+ await records.nth(1).getByRole('button',{name:'打开会话'}).click();await page.getByRole('log',{name:'资源会话'}).getByText('第一段问题').waitFor();
+ assert.equal(await page.getByRole('log',{name:'资源会话'}).getByText('第二段问题').count(),0);
+ assert.deepEqual(errors,[]);console.log('Resource operations browser flow passed');
+}finally{await browser?.close();server.kill()}

@@ -1,6 +1,7 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser} from '../src/identity.ts';
+import {activeUser} from '../src/identity.ts';
 import {createCreditCode,toggleCreditCode,codeUses,reconciliationRows,reviewReconciliation,campusDateTime} from '../src/credit-governance.ts';
 import {redeemWalletCode,studentWallet} from '../src/student-wallet.ts';
 test('managed credit codes enforce expiry, limits, permissions and idempotency',()=>{

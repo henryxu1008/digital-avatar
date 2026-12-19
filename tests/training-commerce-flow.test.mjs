@@ -1,7 +1,8 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import * as commerce from '../src/training-commerce.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,grantPoints} from '../src/identity.ts';
+import {activeUser,grantPoints} from '../src/identity.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,publishedProducts,createTrainingOrder,actTrainingOrder,refundStalledTrainingOrder,productsFor,ordersFor} from '../src/training-commerce.ts';
 
@@ -9,7 +10,7 @@ function setup(){
  let s=seedStore();const seller=activeUser(s,'S001'),buyer=activeUser(s,'S002'),admin=activeUser(s,'A001');
  const avatar=s.personal[seller.id].avatars[0].id;
  s=bindSkill(s,seller,'builtin-outline',avatar,true);
- s=saveTrainingProduct(s,seller,{name:'提纲服务',description:'交付提纲',avatarId:avatar,skillId:'builtin-outline',price:'10.25',policy:{category:'学习辅导',inputRate:'10.25',outputRate:'10.25',freeCourseIds:[]}});
+ s=saveTrainingProduct(s,seller,{name:'提纲服务',description:'交付提纲',avatarId:avatar,skillId:'builtin-outline',price:'10.25',policy:{category:'经济学与管理学',inputRate:'10.25',outputRate:'10.25',freeCourseIds:[]}});
  const id=productsFor(s,seller)[0].id;
  s=changeTrainingProduct(s,seller,id,'submit');
  s=reviewTrainingProduct(s,admin,seller.id,id,true,'内容合规');

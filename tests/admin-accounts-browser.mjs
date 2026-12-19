@@ -1,0 +1,26 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+
+const origin='http://127.0.0.1:4217',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4217','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const page=await browser.newPage(),store=seedStore(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(origin);await page.evaluate(store=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')},store);
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('管理员账号'));await page.reload();
+ await page.getByRole('heading',{name:'管理员账号'}).waitFor();
+ await page.getByRole('button',{name:'新增管理员'}).click();const dialog=page.getByRole('dialog',{name:'管理员账号设置'});
+ await dialog.getByLabel('管理员账号').fill('A-TEST');await dialog.getByLabel('姓名').fill('测试管理员');await dialog.getByLabel('测试手机号').fill('19900009998');
+ await dialog.getByLabel('登录密码').fill('StrongPassword123');await dialog.getByLabel('确认密码').fill('StrongPassword123');
+ await dialog.getByRole('button',{name:'保存'}).click();
+ const row=page.getByRole('row').filter({hasText:'A-TEST'});await row.waitFor();
+ assert.ok((await row.textContent()).includes('受限管理'));
+ await page.getByRole('button',{name:'退出登录'}).click();
+ await page.getByRole('button',{name:'管理端',exact:true}).click();
+ await page.getByLabel('校园账号').fill('A-TEST');await page.getByPlaceholder('请输入密码').fill('StrongPassword123');await page.getByRole('button',{name:'登录',exact:true}).click();
+ await page.locator('nav.menu-scroll').waitFor();
+ assert.equal(await page.getByRole('button',{name:'管理员账号'}).count(),0);
+ assert.deepEqual(errors,[]);console.log('Administrator account browser flow passed');
+}finally{await browser?.close();server.kill()}

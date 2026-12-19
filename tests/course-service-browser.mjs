@@ -1,7 +1,8 @@
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,saveCourseQA,STORE_KEY} from '../src/identity.ts';
+import {activeUser,saveCourseQA,STORE_KEY} from '../src/identity.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct} from '../src/training-commerce.ts';
@@ -9,7 +10,7 @@ let s=seedStore();const teacher=activeUser(s,'T001');
 s=saveAvatarProfile(s,teacher,{name:'课程测试分身',intro:'课程辅导',visibility:'仅自己'});
 const avatar=s.personal[teacher.id].avatars[0].id;
 s=bindSkill(s,teacher,'builtin-outline',avatar,true);
-s=saveTrainingProduct(s,teacher,{name:'课程测试服务',description:'课程辅导',avatarId:avatar,skillId:'builtin-outline',price:'1',policy:{category:'课程教学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1}});
+s=saveTrainingProduct(s,teacher,{name:'课程测试服务',description:'课程辅导',avatarId:avatar,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1}});
 s=saveCourseQA(s,teacher,1,{question:'什么是人工智能？',answer:'课程问答测试答案',tags:[],enabled:true});
 const origin='http://127.0.0.1:4217',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4217','--strictPort'],{stdio:'ignore'});
 let browser;
