@@ -28,7 +28,7 @@ test('class deletion preserves all associations and historical records',()=>{
  s=saveClass(s,admin,empty);
  assert.equal(classDeletionIssue(s,empty.id),undefined);
  for(const linked of [
-  {...s,classes:s.classes.map(c=>c.id===empty.id?{...c,teacherId:'T001'}:c)},
+  {...s,classes:s.classes.map(c=>c.id===empty.id?{...c,teacherId:'T001',teacherIds:['T001']}:c)},
   {...s,classes:s.classes.map(c=>c.id===empty.id?{...c,studentIds:['S001']}:c)},
   {...s,courses:[...s.courses,{...s.courses[0],id:999,classId:empty.id}]},
   {...s,notices:[...s.notices,{id:999,classId:empty.id,authorId:'T001',message:'通知'}]},

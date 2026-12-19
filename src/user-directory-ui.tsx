@@ -17,7 +17,7 @@ type Tab='全部用户'|DirectoryType;
 const infoHead:Record<Tab,string>={'全部用户':'关联信息','管理员':'管理角色','教师':'授课信息','学生':'学籍与班级','访客':'账户信息'};
 function UserIdentity({row,showType=false}:{row:DirectoryRow;showType?:boolean}){
  return <div className="directory-person"><span className={'directory-avatar '+row.type} aria-hidden="true">{row.name.slice(-1)}</span>
-  <span className="directory-person-copy"><b>{row.name}</b><small><span className="directory-id">{row.id}</span>{showType&&<> · {translate(row.type)}</>}</small></span>
+  <span className="directory-person-copy"><b>{row.name}</b><small><span className="directory-id">{row.id}</span>{showType&&<> · {translate(row.type)}</>}</small>{row.user?.studentNumber&&<small>{translate('学号')} · {row.user.studentNumber}</small>}</span>
  </div>;
 }
 function OrganizationCell({store,id}:{store:Store;id?:string}){
@@ -56,7 +56,7 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
   if(tab!=='全部用户'&&r.type!==tab||org&&(!r.orgId||!orgScope.has(r.orgId))||status!=='全部状态'&&r.status!==status)return false;
   if(!term)return true;
   const info=directoryInformation(store,r,full);
-  return [r.id,r.name,r.orgId?organizationPath(store,r.orgId):'',info.primary,info.secondary,...(full?[r.contact||'']:[])].join(' ').toLowerCase().includes(term);
+  return [r.id,r.name,r.user?.studentNumber||'',r.orgId?organizationPath(store,r.orgId):'',info.primary,info.secondary,...(full?[r.contact||'']:[])].join(' ').toLowerCase().includes(term);
  }),tab==='访客'&&registrationSort?(registrationSort==='ascending'?'注册时间升序':'注册时间'):'默认排序');
  const pageSize=20,pages=Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.min(page,pages),visible=filtered.slice((current-1)*pageSize,current*pageSize);
  const showOrg=tab!=='访客';
@@ -76,7 +76,7 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
   </div>
   <section className="directory-table-card">
    <div className="user-directory-tabs" aria-label="用户分类">{(['全部用户',...directoryTypes] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>selectTab(t)}>{translate(t)}<span>{t==='全部用户'?rows.length:rows.filter(r=>r.type===t).length}</span></button>)}</div>
-   <div className="user-directory-filters"><input aria-label="搜索用户" placeholder={full?'搜索姓名、账号或联系方式':'搜索姓名或账号'} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
+   <div className="user-directory-filters"><input aria-label="搜索用户" placeholder={full?'搜索姓名、学号、账号或联系方式':'搜索姓名、学号或账号'} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
     {showOrg&&<OrganizationPicker store={store} value={org} label="所属组织" allowAll onChange={id=>{setOrg(id);setIncludeChildren(true);setPage(1)}}/>}
     <select aria-label="账号状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部状态','启用','停用'].map(s=><option key={s}>{s}</option>)}</select>
     {(query||org||status!=='全部状态'||registrationSort)&&<button onClick={reset}>重置</button>}
@@ -120,7 +120,7 @@ function DirectoryDetail({row,full,store,onClose}:{row:DirectoryRow;full:boolean
    {row.type==='管理员'&&<><dt>管理角色</dt><dd>{directoryRoleName(store,row)}</dd></>}
    {(row.type==='教师'||row.type==='学生')&&<><dt>关联班级</dt><dd>{classes.map(c=>c.name).join('、')||'未分配'}</dd></>}
    {row.type==='教师'&&<><dt>关联课程</dt><dd>{store.courses.filter(c=>classes.some(cls=>cls.id===c.classId)).map(c=>c.name).join('、')||'未分配'}</dd></>}
-   {row.type==='学生'&&<><dt>入学年份</dt><dd>{row.user?.admissionYear||'未配置'}</dd><dt>专业方向</dt><dd>{row.user?.major||'未配置'}</dd></>}
+   {row.type==='学生'&&<><dt>学号</dt><dd>{row.user?.studentNumber||'未配置'}</dd><dt>入学年份</dt><dd>{row.user?.admissionYear||'未配置'}</dd><dt>专业方向</dt><dd>{row.user?.major||'未配置'}</dd></>}
    <dt>注册时间</dt><dd>{date||'未记录'}</dd>
    {full&&<><dt>联系方式</dt><dd>{directoryContact(row.contact)}</dd>{row.visitor&&<><dt>积分余额</dt><dd>{row.visitor.points.toFixed(4)}</dd><dt>计量记录</dt><dd>{usage.length} 条</dd></>}</>}
   </dl>

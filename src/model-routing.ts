@@ -1,6 +1,7 @@
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit} from './identity.ts';
+import {classHasTeacher} from './class-teachers.ts';
 export const routingScenes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺','通用对话'] as const;
 export type RoutingScene=typeof routingScenes[number];
 export type ModelRouting={defaultModelId?:number;scenes:Partial<Record<RoutingScene,number>>;localEndpoints:Record<number,string>;sensitiveCourseIds:number[];allowedUserIds:string[];restrictUsers:boolean;updatedAt?:string};
@@ -22,7 +23,7 @@ function validEndpoint(v:string){try{const u=new URL(v);return ['http:','https:'
 export function resolveModelRoute(s:Store,u:User,scene:RoutingScene,courseId?:number):{modelId?:number;local:boolean;error?:string}{
  const actor=activeUser(s,u.id),r=routingFor(s),local=courseId!==undefined&&r.sensitiveCourseIds.includes(courseId);
  if(!actor||!['学生端','教师端'].includes(actor.role))return {local,error:'无调用权限'};
- if(courseId!==undefined&&!s.courses.some(c=>c.id===courseId&&s.classes.some(b=>b.id===c.classId&&(actor.role==='教师端'?b.teacherId===actor.id:b.studentIds.includes(actor.id)))))return {local,error:'无课程权限'};
+ if(courseId!==undefined&&!s.courses.some(c=>c.id===courseId&&s.classes.some(b=>b.id===c.classId&&(actor.role==='教师端'?classHasTeacher(b,actor.id):b.studentIds.includes(actor.id)))))return {local,error:'无课程权限'};
  if(r.restrictUsers&&!r.allowedUserIds.includes(actor.id))return {local,error:'未列入模型调用白名单'};
  const id=r.scenes[scene]??r.defaultModelId;
  if(id===undefined)return {local,error:'尚未配置模型路由'};

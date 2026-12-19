@@ -3,6 +3,7 @@ import type {Dispatch,ReactNode,SetStateAction} from 'react';
 import type {Store,User,Org} from './identity';
 import {isFull,saveOrganization,organizationStatus,organizationParent,organizationDescendants,organizationReferenceIssue,setOrganizationStatus,removeOrganization} from './identity';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {classTeacherIds} from './class-teachers';
 import {organizationDisplayRows,organizationTreeRows,organizationPathItems,organizationPath} from './organization-tree';
 import {OrganizationPicker} from './organization-picker';
 import {translate} from './i18n';
@@ -96,7 +97,7 @@ function OrganizationDetail({store,user,org,onClose,onEdit,onDelete,onStatus,onR
  <h3>{org.name}</h3><p className="muted">{org.id} · {status}</p><p>组织路径 · {orgPath(store,org.id)}</p>
  <OrganizationRelatedList title="下级组织" empty="暂无下级组织。" items={children.map(o=><p key={o.id}><button type="button" className="organization-link" onClick={()=>onChild(o.id)}>{o.name}</button> · {organizationStatus(o)}</p>)}/>
  <OrganizationRelatedList title="直属用户" empty="暂无直属用户。" items={users.map(u=><p key={u.id}>{u.name} · {u.role} · {u.status}</p>)}/>
- <OrganizationRelatedList title="直属班级" empty="暂无直属班级。" items={classes.map(c=><p key={c.id}>{c.name} · {c.teacherId?'已分配教师':'未分配教师'} · {c.studentIds.length} 名学生</p>)}/>
+ <OrganizationRelatedList title="直属班级" empty="暂无直属班级。" items={classes.map(c=><p key={c.id}>{c.name} · {classTeacherIds(c).length?'已分配 '+classTeacherIds(c).length+' 位教师':'未分配教师'} · {c.studentIds.length} 名学生</p>)}/>
  {full&&<><div className="organization-record-links"><button onClick={()=>onRecords("用户管理")}>查看直属用户</button><button onClick={()=>onRecords("课程与班级")}>查看直属班级</button></div>{status==='停用'&&parentBlocked&&<p className="muted">请先启用上级组织。</p>}{issue&&<p className="muted">{issue}</p>}<div className="modal-actions"><button onClick={onEdit}>编辑</button><button disabled={org.id==='O00'||status==='启用'&&!!disableIssue||status==='停用'&&parentBlocked} title={status==='启用'?disableIssue:parentBlocked?'请先启用上级组织。':undefined} onClick={()=>{const next=status==='启用'?'停用':'启用';if(window.confirm('确定'+next+'该组织？'))onStatus(next)}}>{status==='启用'?'停用':'启用'}</button><button disabled={!!issue} title={issue} onClick={onDelete}>删除</button></div></>}
  </div></div>;
 }

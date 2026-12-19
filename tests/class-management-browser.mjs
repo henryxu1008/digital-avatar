@@ -8,6 +8,7 @@ try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const fixture=seedStore();fixture.orgs.push({id:'O-CHILD123',name:'教学下级',parentId:'O01'});fixture.classes.push({id:'C-CHILD123',name:'下级测试班',orgId:'O-CHILD123',teacherId:'',studentIds:[]});
+ fixture.users.push({...fixture.users.find(u=>u.id==='T001'),id:'T-SECOND',name:'教师乙',phone:'19900009998'});
  await page.goto(origin);await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},fixture);
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
  await page.goto(route('管理端','课程与班级'));await page.reload();
@@ -40,6 +41,16 @@ try{
  const childDetail=page.getByRole('dialog',{name:'班级详情'});
  assert.deepEqual(await childDetail.locator('.class-organization-part').allTextContents(),['湖北经济学院','教学组织甲','教学下级']);
  await childDetail.getByRole('button',{name:'关闭'}).click();
+ await card('人工智能实验班甲').getByRole('button',{name:'编辑班级'}).click();
+ let edit=page.getByRole('dialog',{name:'编辑班级'});
+ await edit.getByRole('checkbox',{name:/教师乙.*T-SECOND/}).check();
+ await edit.getByRole('button',{name:'保存班级'}).click();await edit.waitFor({state:'hidden'});
+ await card('人工智能实验班甲').getByText(/教师甲、教师乙/).waitFor();
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T-SECOND'));
+ await page.goto(route('教师端','班级与学生'));await page.reload();
+ await card('人工智能实验班甲').getByRole('button',{name:'管理学生'}).waitFor();
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
+ await page.goto(route('管理端','课程与班级'));await page.reload();
  await page.getByRole('button',{name:'新增班级'}).click();let dlg=page.getByRole('dialog',{name:'新增班级'});
  await dlg.getByLabel('班级名称').fill('空测试班');await dlg.getByRole('button',{name:'创建班级'}).click();
  await card('空测试班').getByLabel('更多操作').click();

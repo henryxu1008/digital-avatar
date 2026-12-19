@@ -12,6 +12,7 @@ import {ServiceUsagePanel} from './service-usage-panel';
 import {courseServiceEntry} from './market-conversations';
 import {updateCourseInformation} from './identity';
 import {TeacherCourseManagement} from './teacher-course-management';
+import {deleteCourse} from './course-deletion';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {TeachingCockpit} from './teaching-cockpit';
 import {ConversationHome,ConversationFavorites} from './conversation-home';
@@ -400,6 +401,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {page==='课程管理'&&role==='教师端'&&<TeacherCourseManagement store={store} user={user} initialCourseId={teacherCourseFocus}
  onCreate={()=>open('course','新增课程',{academicYear:course.academicYear||'2026–2027',semester:course.semester||'第一学期',classId:course.classId||allowedClasses[0]?.id||''})}
  onEdit={c=>open('courseInfo','编辑课程信息',{name:c.name,academicYear:c.academicYear||'',semester:c.semester||'',intro:c.courseIntro||'',coverImage:c.coverImage||'',teachingStatus:c.teachingStatus||''},c.id)}
+ onDelete={id=>{const next=deleteCourse(store,user,id);if(next===store){setToast('课程无法删除，请检查关联记录和权限');return false}setStore(next);setToast('课程已删除，审计快照已保留');return true}}
  onNavigate={(p,id)=>{if(p==='技能商品'){if(!go(p))return;setCourseProductTarget(id);setTeacherCourseReturn({id,page:p});return}if(!go(p))return;setTeacherCourseReturn({id,page:p});setCourseId(id);if(p==='作业与测验')setWorkCourseFilter(String(id));if(p==='实验安排')setExperimentTarget({courseId:id});if(p==='学情分析')setStudyCourseTarget(id)}}/>}
  {page==='教材与资料'&&role==='教师端'&&<TeacherCourseFiles store={store} user={user} courseId={course.id} onCourse={selectTeacherCourse} setStore={setStore} notify={setToast}/>}
  {page==='问答库'&&role==='教师端'&&<CourseQAPanel store={store} user={user} courseId={course.id} onCourse={selectTeacherCourse} setStore={setStore} notify={setToast}/>}

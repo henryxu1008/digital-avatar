@@ -220,7 +220,24 @@ AI出题|AI Question Builder
 根组织|Root Organization
 组织层级|Organization Level
 上级路径|Parent Path
-历史账号缺少可核实的注册时间|No verifiable registration time for this historical account`;
+历史账号缺少可核实的注册时间|No verifiable registration time for this historical account
+学号|Student Number
+用户信息已被其他操作更新，请重新加载后编辑。|User information was updated elsewhere. Reload before editing.
+账号编号已存在，请关闭后重新新增。|This account ID already exists. Close and create a new account.
+重新加载用户信息|Reload User Information
+账号或手机号与其他学生的账号或学号冲突。|The account or phone conflicts with another student’s account or student number.
+编辑个人信息|Edit Personal Information
+账号、组织和班级授权由管理员或教师维护。|Account, organization and class access are maintained by administrators or teachers.
+个人信息已被其他操作更新，请重新加载后编辑。|Your profile was updated elsewhere. Reload before editing.
+重新加载将放弃当前修改，确定继续？|Reloading discards your current changes. Continue?
+重新加载个人信息|Reload Personal Information
+放弃尚未保存的个人信息？|Discard unsaved personal information?
+请填写姓名。|Enter your name.
+学号须为 1 至 40 位字母、数字、下划线或连字符。|Student numbers must contain 1–40 letters, digits, underscores or hyphens.
+该学号已被其他学生使用。|This student number is already in use.
+该学号与其他学生的账号或手机号冲突。|This student number conflicts with another student’s account or phone.
+入学年份须为 2000 至 2100 之间的整数。|Enter a whole admission year between 2000 and 2100.
+未保存，请检查个人信息是否有效或已发生变化。|Unable to save. Check your information for changes or invalid values.`;
 const dictionary=new Map((entries+'\n'+extraTranslations).split('\n').map(line=>{const i=line.indexOf('|');return [line.slice(0,i),line.slice(i+1)]}));
 
 export function translate(value:string):string{

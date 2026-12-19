@@ -1,6 +1,7 @@
 import {demoVisitorCredential} from './visitor-auth.ts';
 import type {Store} from './identity.ts';
 import {restoreVisitorRegistrationTimes} from './visitor-registration.ts';
+import {classTeacherIds} from './class-teachers.ts';
 
 const removedUsers=new Set(['A002','T002','S002','S003']);
 const removedPrincipal=(id?:string)=>!!id&&(removedUsers.has(id)||id==='visitor:V002');
@@ -16,8 +17,8 @@ export function pruneRetiredDemoAccounts(s:Store):Store{
  const accounts=restoreVisitorRegistrationTimes(visitors.map(v=>v.id==='V001'&&!v.credential?{...v,credential:demoVisitorCredential}:v));
  return {...s,
   users:s.users.filter(u=>!removedUsers.has(u.id)),personal,adminCredentials,visitorAccounts:accounts,
-  classes:s.classes.map(c=>({...c,teacherId:removedUsers.has(c.teacherId)?'':c.teacherId,studentIds:c.studentIds.filter(id=>!removedUsers.has(id))})),
-  courses:s.courses.map(c=>{const cls=s.classes.find(x=>x.id===c.classId);return cls&&removedUsers.has(cls.teacherId)?{...c,teacher:'未分配教师'}:c}),
+  classes:s.classes.map(c=>{const teacherIds=classTeacherIds(c).filter(id=>!removedUsers.has(id));return {...c,...(c.teacherIds!==undefined?{teacherIds}:{}),teacherId:teacherIds.length===1?teacherIds[0]:'',studentIds:c.studentIds.filter(id=>!removedUsers.has(id))}}),
+  courses:s.courses.map(c=>{const cls=s.classes.find(x=>x.id===c.classId);return cls&&classTeacherIds(cls).some(id=>removedUsers.has(id))?{...c,teacher:'未分配教师'}:c}),
   works:s.works.filter(w=>!removedUsers.has(w.studentId)),
   notices:s.notices.filter(n=>!removedUsers.has(n.authorId)),
   leads:s.leads?.filter(x=>!removedUsers.has(x.ownerId)),

@@ -1,6 +1,7 @@
 import {archiveUnassignedDemoCourse} from './course-ownership.ts';
 import {canManageAdminPage,canManageGroup,accountRoleEnabled,migrateAdminRolePages} from './admin-roles.ts';
 import {pruneRetiredDemoAccounts} from './demo-account-cleanup.ts';
+import {normalizeStudentNumber,studentNumberIssue,studentIdentifierIssue} from './student-number.ts';
 import {canGrantCourse} from './course-grant-budget.ts';
 import {contentBlocked} from './content-safety.ts';
 import {migrateDemoMemories} from './demo-memories.ts';
@@ -11,6 +12,7 @@ import {migrateDemoLearningNotes} from './learning-notes.ts';
 import {migrateDemoAssignments} from './demo-assignments.ts';
 import {demoMaterialAssets,cleanMaterialAssets,fileKind} from './course-file-meta.ts';
 import {materialReferenceCount,archiveReferencedMaterial} from './course-materials.ts';
+import {classTeacherIds,classHasTeacher,classTeacherNames} from './class-teachers.ts';
 import type {StudioTask} from './studio-tasks.ts';
 import type {MaterialAsset,DocumentHit} from './course-file-meta.ts';
 import type {SupportTicket,PlatformAnnouncement,ServiceInfo} from './service-linkage.ts';
@@ -30,9 +32,9 @@ import type {ExperimentTemplate,ExperimentAssignment,ExperimentRun} from './expe
 import {migrateDemoExperiments} from './experiments.ts';
 import type {MaterialOutline} from './course-materials.ts';
 import {cleanMaterialOutline} from './course-materials.ts';
-export type User={adminRoleId?:string;id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string;createdAt?:string};
+export type User={adminRoleId?:string;id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string;studentNumber?:string;createdAt?:string};
 export type Org={id:string;name:string;parentId?:string;status?:'启用'|'停用'};
-export type Classroom={id:string;name:string;orgId:string;teacherId:string;studentIds:string[]};
+export type Classroom={id:string;name:string;orgId:string;teacherId:string;teacherIds?:string[];studentIds:string[]};
 export const learningModes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'] as const;
 export type LearningMode=typeof learningModes[number];
 export const defaultSceneGuidance:Record<LearningMode,string>={'课前预习':'先浏览选定章节的概念、目标及陌生术语，记录预习问题。','课堂答疑':'结合选定资料核对疑问，比较定义、例子和推理过程。','课后复习':'回顾本次知识点，尝试复述原文并检查遗漏。','作业辅导':'梳理解题条件和步骤，独立完成作答后核对教材依据。','考前冲刺':'检查重点知识、薄弱环节与常见错误，完成自测后针对性复习。'};
@@ -56,7 +58,7 @@ export type Lead={id:string;requestId:string;ownerId:string;avatarId:number;avat
 export type PageVisit={id:string;ownerId:string;avatarId:number;time:string};
 export type CourseQARevision={version:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string};
 export type CourseQA={id:string;courseId:number;question:string;answer:string;tags:string[];enabled:boolean;updatedAt:string;updatedBy:string;version:number;history:CourseQARevision[]};
-export type Store={archivedDemoCourses?:Course[];adminRoles?:import('./admin-roles.ts').AdminRole[];productFeedback?:import('./product-feedback.ts').ProductFeedback[];platformAgents?:import('./platform-agents.ts').PlatformAgentConfig[];adminCredentials?:Record<string,import('./admin-accounts.ts').AdminCredential>;serviceCategoryRevision?:number;serviceCategorySettings?:import('./service-policy.ts').ServiceCategorySetting[];commissionPolicy?:import('./settlement-policy.ts').CommissionPolicy;serviceUsage?:import('./service-policy.ts').ServiceUsage[];platformServices?:import('./platform-services.ts').PlatformService[];courseMaterialArchive?:import('./course-materials.ts').ArchivedCourseMaterial[];courseGrantBudgets?:import('./course-grant-budget.ts').CourseGrantBudget[];visitorAccounts?:import("./market-conversations.ts").VisitorAccount[];marketConversations?:import("./market-conversations.ts").MarketConversation[];creditCodes?:import('./credit-governance.ts').CreditCode[];reconciliationReviews?:import('./credit-governance.ts').ReconciliationReview[];safetyRules?:import('./content-safety.ts').SafetyRule[];modelRouting?:import('./model-routing.ts').ModelRouting;avatarRestrictions?:import('./avatar-moderation.ts').AvatarRestriction[];classImports?:import('./class-import.ts').ClassImport[];agentFeedback?:import('./agent-feedback.ts').AgentFeedback[];feedbackCases?:import('./feedback-cases.ts').FeedbackCase[];communityWorks?:import("./community.ts").CommunityWork[];communityInteractions?:import("./community.ts").CommunityInteraction[];peerReviews?:import("./community.ts").PeerReview[];trainingTransactions?:import('./training-commerce.ts').TrainingOrder[];demoExperimentsSeeded?:boolean;memoryEnginePreference?:import('./avatar-memory.ts').MemoryEnginePreference;discussionRooms?:import('./discussion-rooms.ts').DiscussionRoom[];users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];courseAssistantCategoryInitialized?:boolean;agentCategoryBindings?:Record<string,string>;supportTickets?:SupportTicket[];platformAnnouncements?:PlatformAnnouncement[];serviceInfo?:ServiceInfo};
+export type Store={archivedCourses?:Course[];archivedDemoCourses?:Course[];adminRoles?:import('./admin-roles.ts').AdminRole[];productFeedback?:import('./product-feedback.ts').ProductFeedback[];platformAgents?:import('./platform-agents.ts').PlatformAgentConfig[];adminCredentials?:Record<string,import('./admin-accounts.ts').AdminCredential>;serviceCategoryRevision?:number;serviceCategorySettings?:import('./service-policy.ts').ServiceCategorySetting[];commissionPolicy?:import('./settlement-policy.ts').CommissionPolicy;serviceUsage?:import('./service-policy.ts').ServiceUsage[];platformServices?:import('./platform-services.ts').PlatformService[];courseMaterialArchive?:import('./course-materials.ts').ArchivedCourseMaterial[];courseGrantBudgets?:import('./course-grant-budget.ts').CourseGrantBudget[];visitorAccounts?:import("./market-conversations.ts").VisitorAccount[];marketConversations?:import("./market-conversations.ts").MarketConversation[];creditCodes?:import('./credit-governance.ts').CreditCode[];reconciliationReviews?:import('./credit-governance.ts').ReconciliationReview[];safetyRules?:import('./content-safety.ts').SafetyRule[];modelRouting?:import('./model-routing.ts').ModelRouting;avatarRestrictions?:import('./avatar-moderation.ts').AvatarRestriction[];classImports?:import('./class-import.ts').ClassImport[];agentFeedback?:import('./agent-feedback.ts').AgentFeedback[];feedbackCases?:import('./feedback-cases.ts').FeedbackCase[];communityWorks?:import("./community.ts").CommunityWork[];communityInteractions?:import("./community.ts").CommunityInteraction[];peerReviews?:import("./community.ts").PeerReview[];trainingTransactions?:import('./training-commerce.ts').TrainingOrder[];demoExperimentsSeeded?:boolean;memoryEnginePreference?:import('./avatar-memory.ts').MemoryEnginePreference;discussionRooms?:import('./discussion-rooms.ts').DiscussionRoom[];users:User[];orgs:Org[];classes:Classroom[];courses:Course[];works:Work[];models:Model[];personal:Record<string,Personal>;notices:Notice[];audits:Audit[];leads?:Lead[];pageVisits?:PageVisit[];courseQA?:CourseQA[];studyInterventions?:StudyIntervention[];quizQuestions?:QuizQuestion[];quizAttempts?:QuizAttempt[];experimentTemplates?:ExperimentTemplate[];experimentAssignments?:ExperimentAssignment[];experimentRuns?:ExperimentRun[];studentGroups?:StudentGroup[];agentCategories?:Record<string,string>;agentCategoryTree?:CategoryNode[];courseAssistantCategoryInitialized?:boolean;agentCategoryBindings?:Record<string,string>;supportTickets?:SupportTicket[];platformAnnouncements?:PlatformAnnouncement[];serviceInfo?:ServiceInfo};
 export const STORE_KEY='digital-avatar-demo-v2';
 export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
@@ -113,11 +115,11 @@ export function canPage(u:User,role:Role,page:string,s?:Store){
  if(actor.adminRoleId)return !!s&&(page==='运营驾驶舱'||canManageAdminPage(s,actor,page));
  return ['运营驾驶舱','用户管理','用户与权限'].includes(page);
 }
-export function classesFor(s:Store,u:User){if(u.status!=='启用')return[];return s.classes.filter(c=>canManageAdminPage(s,u,'课程与班级')||u.role==='教师端'&&c.teacherId===u.id||u.role==='学生端'&&c.studentIds.includes(u.id))}
+export function classesFor(s:Store,u:User){if(u.status!=='启用')return[];return s.classes.filter(c=>canManageAdminPage(s,u,'课程与班级')||u.role==='教师端'&&classHasTeacher(c,u.id)||u.role==='学生端'&&c.studentIds.includes(u.id))}
 export function courseIds(s:Store,u:User){const ids=new Set(classesFor(s,u).map(c=>c.id));return s.courses.filter(c=>ids.has(c.classId)).map(c=>c.id)}
 export function studentsFor(s:Store,u:User){const ids=new Set(classesFor(s,u).flatMap(c=>c.studentIds));return s.users.filter(x=>x.role==='学生端'&&x.status==='启用'&&ids.has(x.id))}
 export function scopedState(s:Store,u:User):State{
- const allowed=classesFor(s,u),classIds=new Set(allowed.map(c=>c.id)),courses=s.courses.filter(c=>classIds.has(c.classId)).map(c=>({...c,teacher:s.users.find(x=>x.id===allowed.find(b=>b.id===c.classId)?.teacherId)?.name||'未分配教师'})),ids=new Set(courses.map(c=>c.id));
+ const allowed=classesFor(s,u),classIds=new Set(allowed.map(c=>c.id)),courses=s.courses.filter(c=>classIds.has(c.classId)).map(c=>({...c,teacher:s.users.find(x=>x.id===c.createdBy)?.name||classTeacherNames(s,allowed.find(b=>b.id===c.classId)!).join('、')||'未分配教师'})),ids=new Set(courses.map(c=>c.id));
  const workAllowed=(w:Work)=>{const cls=allowed.find(c=>c.id===courses.find(x=>x.id===w.courseId)?.classId);return ids.has(w.courseId)&&!!cls?.studentIds.includes(w.studentId)&&(u.role!=='学生端'||w.studentId===u.id)};
  const own=s.personal[u.id]||emptyPersonal();const owners=u.role==='学生端'?[u.id]:canManageAdminPage(s,u,'积分与账务')?s.users.filter(x=>x.role==='学生端'||x.role==='教师端').map(x=>x.id):studentsFor(s,u).map(x=>x.id);
  const ledger=owners.flatMap(id=>(s.personal[id]?.ledger||[]).filter(l=>u.role!=='教师端'||!!l.classId&&classIds.has(l.classId)).map(x=>({...x,ownerId:id}))).sort((a,b)=>b.id-a.id);
@@ -148,7 +150,7 @@ export function addCourse(s:Store,u:User,classId:string,name:string,metadata?:{a
  const academicYear=metadata?.academicYear.trim().replace(/[-—]/g,'–'),semester=metadata?.semester;
  if(metadata&&(!academicYear||!/^\d{4}–\d{4}$/.test(academicYear)||Number(academicYear.slice(5))!==Number(academicYear.slice(0,4))+1||!['第一学期','第二学期'].includes(semester||'')))return s;
  if(s.courses.some(c=>c.classId===classId&&c.name===name.trim()))return s;
- const id=Math.max(0,...s.courses.map(c=>c.id),...(s.archivedDemoCourses||[]).map(c=>c.id))+1;
+ const id=Math.max(0,...s.courses.map(c=>c.id),...(s.archivedDemoCourses||[]).map(c=>c.id),...(s.archivedCourses||[]).map(c=>c.id))+1;
  return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:actor.name,createdBy:actor.id,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[],teachingStatus:'未开始',academicYear,semester,courseIntro:metadata?.courseIntro.trim().slice(0,500)}]},actor,'新增课程 '+name.trim())
 }
 export function updateCourseInformation(s:Store,u:User,id:number,input:{name:string;academicYear:string;semester:string;courseIntro:string;coverImage?:string;teachingStatus:NonNullable<Course['teachingStatus']>}):Store{
@@ -197,19 +199,24 @@ export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId
  return count?audit({...s,personal},actor,'发放实验积分 '+(course?.name||cls.name)+' / '+count+'人'):s
 }
 export function publishNotice(s:Store,u:User,classId:string,message:string):Store{if(u.role!=='教师端'||!activeUser(s,u.id)||!classesFor(s,u).some(c=>c.id===classId)||!message.trim())return s;return audit({...s,notices:[{id:Date.now(),classId,authorId:u.id,message:message.trim()},...s.notices]},u,'发布班级通知')}
-export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);return{...s,users:[...s.users,{...u(id,'新学生',phone,'学生端','O00'),createdAt:new Date().toISOString()}],personal:{...s.personal,[id]:emptyPersonal()}}}
+export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);if(s.users.some(u=>u.id===id)||studentIdentifierIssue(s.users,id,phone))return s;return{...s,users:[...s.users,{...u(id,'新学生',phone,'学生端','O00'),createdAt:new Date().toISOString()}],personal:{...s.personal,[id]:emptyPersonal()}}}
 export function saveUser(s:Store,actor:User,input:User):Store{
+ if(input.role==='学生端'&&studentIdentifierIssue(s.users,input.id,input.phone))return s;
+ if(input.role==='学生端'&&studentNumberIssue(s.users,input.id,input.studentNumber))return s;
  if(!isFull(activeUser(s,actor.id)||{...actor,status:'停用'})||!input.name.trim()||!/^1990000\d{4}$/.test(input.phone)||!s.orgs.some(o=>o.id===input.orgId&&(organizationStatus(o)==='启用'||s.users.some(u=>u.id===input.id&&u.orgId===o.id)))||s.users.some(x=>x.phone===input.phone&&x.id!==input.id))return s;
  if(input.adminRoleId&&(input.role!=='管理端'||!s.adminRoles?.some(r=>r.id===input.adminRoleId&&(r.enabled||s.users.some(u=>u.id===input.id&&u.adminRoleId===r.id)))))return s;
  if(input.id===actor.id&&input.adminRoleId)return s;
  const old=s.users.find(x=>x.id===input.id);if(old&&old.role!==input.role)return s;if(input.id===actor.id&&(input.status!=='启用'||input.access!=='完整管理'))return s;
- const next={...input,adminRoleId:input.role==='管理端'?input.adminRoleId:undefined,createdAt:old?old.createdAt:new Date().toISOString(),name:input.name.trim(),access:input.role==='管理端'?(input.adminRoleId||input.access==='受限管理'?'受限管理':'完整管理'):'普通'} as User;
+ const next={...input,studentNumber:input.role==='学生端'?normalizeStudentNumber(input.studentNumber)||undefined:undefined,adminRoleId:input.role==='管理端'?input.adminRoleId:undefined,createdAt:old?old.createdAt:new Date().toISOString(),name:input.name.trim(),access:input.role==='管理端'?(input.adminRoleId||input.access==='受限管理'?'受限管理':'完整管理'):'普通'} as User;
  return audit({...s,users:old?s.users.map(x=>x.id===next.id?next:x):[...s.users,next],personal:old?s.personal:{...s.personal,[next.id]:emptyPersonal()}},actor,(old?'修改':'新增')+'用户 '+next.id)
 }
 export function saveClass(s:Store,actor:User,next:Classroom):Store{
  const old=s.classes.find(c=>c.id===next.id);
- if(!canManageAdminPage(s,actor,'课程与班级')||!old&&!/^C-[A-Z0-9-]{8,40}$/.test(next.id)||!next.name.trim()||!s.orgs.some(o=>o.id===next.orgId&&(organizationStatus(o)==='启用'||old?.orgId===o.id))||s.classes.some(c=>c.id!==next.id&&c.orgId===next.orgId&&c.name.trim()===next.name.trim())||!!next.teacherId&&!s.users.some(x=>x.id===next.teacherId&&x.role==='教师端'&&(x.status==='启用'||old?.teacherId===x.id))||next.studentIds.some(id=>!s.users.some(x=>x.id===id&&x.role==='学生端'&&(x.status==='启用'||old?.studentIds.includes(id)))))return s;
- const value={...next,name:next.name.trim(),studentIds:[...new Set(next.studentIds)]};
+ let teacherIds=classTeacherIds(next);
+ // Older callers may update the single-teacher field on a previously saved class.
+ if(old&&next.teacherIds!==undefined&&JSON.stringify(next.teacherIds)===JSON.stringify(old.teacherIds)&&next.teacherId!==old.teacherId&&classTeacherIds(old).length<=1)teacherIds=next.teacherId?[next.teacherId]:[];
+ if(!canManageAdminPage(s,actor,'课程与班级')||!old&&!/^C-[A-Z0-9-]{8,40}$/.test(next.id)||!next.name.trim()||!s.orgs.some(o=>o.id===next.orgId&&(organizationStatus(o)==='启用'||old?.orgId===o.id))||s.classes.some(c=>c.id!==next.id&&c.orgId===next.orgId&&c.name.trim()===next.name.trim())||teacherIds.some(id=>!s.users.some(x=>x.id===id&&x.role==='教师端'&&(x.status==='启用'||!!old&&classHasTeacher(old,id))))||next.studentIds.some(id=>!s.users.some(x=>x.id===id&&x.role==='学生端'&&(x.status==='启用'||old?.studentIds.includes(id)))))return s;
+ const value={...next,name:next.name.trim(),teacherIds,teacherId:teacherIds.length===1?teacherIds[0]:'',studentIds:[...new Set(next.studentIds)]};
  return audit({...s,classes:old?s.classes.map(c=>c.id===next.id?value:c):[...s.classes,value]},actor,(old?'调整班级授权 ':'新增班级 ')+next.id)
 }
 

@@ -10,14 +10,15 @@ import './class-management.css';
 import {ClassEditor} from './class-editor';
 import {ClassRosterEditor} from './class-roster-editor';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {classTeacherIds,classTeacherNames} from './class-teachers';
 
 type Dialog={type:'detail'|'roster'|'edit'|'delete';id:string}|{type:'create';id:string};
 export function ClassManagement({store,user,setStore,notify,page,initialClassId,initialOrg,onBack}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;page:string;initialClassId?:string;initialOrg?:string;onBack?:()=>void}){
  const admin=canManageAdminPage(store,user,'课程与班级');
  const [query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||'全部组织'),[includeChildren,setIncludeChildren]=useState(!initialOrg),[dialog,setDialog]=useState<Dialog|null>(initialClassId?{type:'detail',id:initialClassId}:null);
- const allowed=classesFor(store,user),orgName=(id:string)=>store.orgs.find(o=>o.id===id)?.name||'未知组织',teacherName=(id:string)=>store.users.find(u=>u.id===id)?.name||'未分配教师';
+ const allowed=classesFor(store,user),orgName=(id:string)=>store.orgs.find(o=>o.id===id)?.name||'未知组织';
  const scope=org==='全部组织'?null:new Set([org,...(includeChildren?organizationDescendants(store,org):[])]);
- const rows=allowed.filter(c=>(!scope||scope.has(c.orgId))&&[c.name,c.id,organizationPath(store,c.orgId)||orgName(c.orgId),teacherName(c.teacherId),...store.courses.filter(k=>k.classId===c.id).map(k=>k.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const rows=allowed.filter(c=>(!scope||scope.has(c.orgId))&&[c.name,c.id,organizationPath(store,c.orgId)||orgName(c.orgId),...classTeacherNames(store,c),...store.courses.filter(k=>k.classId===c.id).map(k=>k.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const selected=dialog&&'id' in dialog?allowed.find(c=>c.id===dialog.id):undefined;
  function commit(next:Store,message:string){if(next===store){notify('操作未完成，请检查关联和权限');return false}setStore(next);notify(message);setDialog(null);return true}
  function create(){setDialog({type:'create',id:'C-'+crypto.randomUUID().slice(0,8).toUpperCase()})}
@@ -36,8 +37,8 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
  <div className="class-card-top"><span className="class-card-icon"><ClassIcon kind="class"/></span><div className="class-card-title"><h3>{c.name}</h3></div><small className="class-card-id">{c.id}</small>
  </div>
  <dl className="class-card-meta"><dt>所属组织</dt><dd><ClassOrganizationPath store={store} id={c.orgId}/></dd>
- <dt>授课教师</dt><dd className={!c.teacherId?'class-unassigned':''}>{teacherName(c.teacherId)}</dd></dl>
- {!c.teacherId&&store.courses.some(k=>k.classId===c.id)&&<p className="class-history-note">已有历史课程，请分配教师后核对维护权限。</p>}
+ <dt>授课教师</dt><dd className={!classTeacherIds(c).length?'class-unassigned':''}>{classTeacherNames(store,c).join('、')||'未分配教师'}</dd></dl>
+ {!classTeacherIds(c).length&&store.courses.some(k=>k.classId===c.id)&&<p className="class-history-note">已有历史课程，请分配教师后核对维护权限。</p>}
  <div className="class-card-stats"><div><span>关联课程</span><strong>{store.courses.filter(k=>k.classId===c.id).length}</strong></div><div><span>授权学生</span><strong>{c.studentIds.length}</strong></div></div>
  <div className="class-card-actions"><button type="button" onClick={()=>setDialog({type:'detail',id:c.id})}>查看详情</button>
  {admin&&<><button type="button" className="primary" onClick={()=>setDialog({type:'edit',id:c.id})}>编辑班级</button>
@@ -49,7 +50,7 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
  </article>)}</div>{!rows.length&&<section className="empty">{allowed.length?'没有匹配的班级':'当前账号没有授权班级'}</section>}
  {editor&&<ClassEditor key={editor.id} store={store} initial={editor} onClose={()=>setDialog(null)} onSave={c=>commit(saveClass(store,user,c),'班级已保存')}/>}
  {dialog?.type==='roster'&&selected&&<ClassRosterEditor key={selected.id} store={store} user={user} classId={selected.id} onClose={()=>setDialog(null)} onSave={s=>commit(s,'学生名单已保存')}/>}
- {dialog?.type==='detail'&&selected&&<ClassDetail store={store} cls={selected} teacherName={teacherName} onClose={()=>setDialog(null)}/>}
+ {dialog?.type==='detail'&&selected&&<ClassDetail store={store} cls={selected} onClose={()=>setDialog(null)}/>}
  {dialog?.type==='delete'&&selected&&<DeleteClass store={store} user={user} cls={selected} onClose={()=>setDialog(null)} onConfirm={()=>commit(removeClass(store,user,selected.id),'班级已删除')}/>}
  </div>;
 }
@@ -57,7 +58,7 @@ function ClassOrganizationPath({store,id}:{store:Store;id:string}){
  const path=organizationPathItems(store,id);
  return <span className="class-organization-path">{path.length?path.map(org=><span className="class-organization-part" key={org.id}>{org.name}</span>):'未知组织'}</span>;
 }
-function ClassDetail({store,cls,teacherName,onClose}:{store:Store;cls:Classroom;teacherName:(id:string)=>string;onClose:()=>void}){
+function ClassDetail({store,cls,onClose}:{store:Store;cls:Classroom;onClose:()=>void}){
  const ref=useDialogKeyboard(true,onClose),courses=store.courses.filter(c=>c.classId===cls.id);
  const members=cls.studentIds.map(id=>store.users.find(u=>u.id===id)).filter((u):u is User=>!!u);
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="modal class-detail-modal" ref={ref} role="dialog" aria-modal="true" aria-label="班级详情">
@@ -68,14 +69,14 @@ function ClassDetail({store,cls,teacherName,onClose}:{store:Store;cls:Classroom;
  </div>
  <div className="class-detail-meta">
   <div><ClassIcon kind="folder"/><span><small>所属组织</small><b><ClassOrganizationPath store={store} id={cls.orgId}/></b></span></div>
-  <div><ClassIcon kind="teacher"/><span><small>授课教师</small><b>{teacherName(cls.teacherId)}</b></span></div>
+  <div><ClassIcon kind="teacher"/><span><small>授课教师</small><b>{classTeacherNames(store,cls).join('、')||'未分配教师'}</b></span></div>
  </div>
  <div className="class-detail-sections">
   <section><h3>关联课程 <span>{courses.length}</span></h3>
    {courses.length?<ul>{courses.map(c=><li key={c.id}><b>{c.name}</b></li>)}</ul>:<p className="class-detail-empty">暂无关联课程</p>}
   </section>
   <section><h3>授权学生 <span>{cls.studentIds.length}</span></h3>
-   {members.length?<ul>{members.map(u=><li key={u.id}><b>{u.name}</b><small>{u.id}{u.status==='停用'?' · 已停用':''}</small></li>)}</ul>:<p className="class-detail-empty">{cls.studentIds.length?'学生资料暂不可用':'暂无授权学生'}</p>}
+   {members.length?<ul>{members.map(u=><li key={u.id}><b>{u.name}</b><small>{u.studentNumber?'学号 '+u.studentNumber+' · ':''}{u.id}{u.status==='停用'?' · 已停用':''}</small></li>)}</ul>:<p className="class-detail-empty">{cls.studentIds.length?'学生资料暂不可用':'暂无授权学生'}</p>}
   </section>
  </div>
  </div></div>;

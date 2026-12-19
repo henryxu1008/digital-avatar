@@ -18,3 +18,11 @@ test('phone changes validate ownership, format, uniqueness and prior number',()=
  const disabled={...s,users:s.users.map(x=>x.id===u.id?{...x,status:'停用'}:x)};
  assert.equal(changeOwnPhone(disabled,u,u.phone,'19900009999'),disabled);
 });
+
+test('changing a student phone cannot make roster identifiers ambiguous',()=>{
+ const s=seedStore(),student=activeUser(s,'S001');
+ const other={...student,id:'S-OTHER',phone:'19900008888',studentNumber:'19900009999'};
+ const withOther={...s,users:[...s.users,other]};
+ assert.equal(changeOwnPhone(withOther,student,student.phone,'19900009999'),withOther);
+ assert.equal(activeUser(changeOwnPhone(withOther,student,student.phone,'19900007777'),student.id).phone,'19900007777');
+});

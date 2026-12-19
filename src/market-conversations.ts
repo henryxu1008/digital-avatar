@@ -46,9 +46,12 @@ export function marketEntries(s:Store,platform:DiscoverAgent[]):MarketEntry[]{
  return [...personal,...official];
 }
 export const ticketMarketKey=(ownerId:string,avatarId:number,ticket:string)=>'ticket:'+ownerId+':'+avatarId+':'+ticket;
-export function courseServiceEntry(s:Store,buyer:User,courseId:number):MarketEntry|undefined{
+export function courseServiceEntry(s:Store,buyer:User,courseId:number,ownerId?:string):MarketEntry|undefined{
  const actor=activeUser(s,buyer.id);if(!actor||!courseIds(s,actor).includes(courseId))return;
- for(const owner of s.users.filter(u=>u.role==='教师端'&&u.status==='启用'&&courseIds(s,u).includes(courseId))){
+ const creator=s.courses.find(c=>c.id===courseId)?.createdBy;
+ const owners=s.users.filter(u=>u.role==='教师端'&&u.status==='启用'&&(!ownerId||u.id===ownerId)&&courseIds(s,u).includes(courseId))
+  .sort((a,b)=>Number(b.id===actor.id)-Number(a.id===actor.id)||Number(b.id===creator)-Number(a.id===creator));
+ for(const owner of owners){
   const product=s.personal[owner.id]?.trainingProducts?.find(p=>p.status==='已发布'&&p.policy?.courseId===courseId&&!trainingPublishIssue(s,owner,p,true));
   const avatar=product&&s.personal[owner.id]?.avatars.find(a=>a.id===product.avatarId);
   if(product&&avatar)return {key:'course-service:'+owner.id+':'+product.id,name:product.name,intro:product.description,kind:'教师分身',ownerId:owner.id,avatarId:avatar.id,image:avatar.image,providerName:avatar.name,products:[product]};
@@ -57,7 +60,7 @@ export function courseServiceEntry(s:Store,buyer:User,courseId:number):MarketEnt
 export function resolveMarketEntry(s:Store,platform:DiscoverAgent[],key:string,p:MarketPrincipal):MarketEntry|undefined{
  if(key.startsWith('course-service:')&&'userId' in p){
   const actor=activeUser(s,p.userId);if(!actor)return;
-  for(const id of courseIds(s,actor)){const entry=courseServiceEntry(s,actor,id);if(entry?.key===key)return entry}
+  for(const id of courseIds(s,actor)){const entry=courseServiceEntry(s,actor,id,key.split(':')[1]);if(entry?.key===key)return entry}
   return;
  }
  if(!key.startsWith('ticket:'))return marketEntries(s,platform).find(e=>e.key===key);

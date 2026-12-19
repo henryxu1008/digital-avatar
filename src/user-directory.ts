@@ -3,6 +3,7 @@ import {activeUser,isFull,audit} from './identity.ts';
 import {visitorAccounts} from './market-conversations.ts';
 import type {VisitorAccount} from './market-conversations.ts';
 import {rolePages} from './admin-roles.ts';
+import {classHasTeacher} from './class-teachers.ts';
 import {visitorRegistrationTime} from './visitor-registration.ts';
 export {visitorRegistrationTime} from './visitor-registration.ts';
 
@@ -14,7 +15,7 @@ export function directoryRoleName(store:Store,row:DirectoryRow){
  return store.adminRoles?.find(r=>r.id===row.user?.adminRoleId)?.name||(!row.user.adminRoleId&&row.user.access==='完整管理'?'系统管理员':'历史查看角色');
 }
 export function directoryClasses(store:Store,row:DirectoryRow){
- if(row.type==='教师')return store.classes.filter(c=>c.teacherId===row.id);
+ if(row.type==='教师')return store.classes.filter(c=>classHasTeacher(c,row.id));
  if(row.type==='学生')return store.classes.filter(c=>c.studentIds.includes(row.id));
  return [];
 }

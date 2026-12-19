@@ -51,6 +51,14 @@
 .class-card-more>div small{display:block;padding:2px 10px 6px;font-size:12px;line-height:1.4;color:#697287}
 .class-management .class-card-actions button:disabled{opacity:.5;cursor:not-allowed}
 .class-management button:focus-visible,.class-management select:focus-visible,.class-management input:focus-visible{outline:2px solid #684be4;outline-offset:2px}
+.class-teacher-picker{min-width:0;margin:14px 0;padding:12px;border:1px solid #e0e2ed;border-radius:10px}
+.class-teacher-picker legend{font-size:14px;font-weight:600;color:#454c65;padding:0 5px}
+.class-teacher-picker>input{width:100%;min-width:0}
+.class-teacher-options{display:grid;gap:3px;max-height:180px;overflow:auto;margin-top:8px}
+.class-teacher-options label{display:flex;align-items:center;gap:9px;padding:8px;border-radius:7px;cursor:pointer;font-size:14px;color:#303950}
+.class-teacher-options label:hover,.class-teacher-options label:has(input:checked){background:#f4f1ff}
+.class-teacher-options input{width:16px;height:16px;margin:0;accent-color:#684be4}
+.class-teacher-options small{color:#697287;font-size:12px;margin-inline-start:4px}
 .class-management .class-detail-modal{width:min(720px,100%)!important;max-width:720px;max-height:88dvh;padding:0;border-radius:20px;color:#252b43;overflow:auto}
 .class-detail-header{display:flex;align-items:flex-start;gap:14px;padding:24px 26px 20px;background:linear-gradient(115deg,#f2efff,#faf9ff);border-bottom:1px solid #e9e5fa}
 .class-detail-header>.class-card-icon{background:#e4dcff;width:48px;height:48px}

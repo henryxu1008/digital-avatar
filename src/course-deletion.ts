@@ -1,0 +1,25 @@
+import type {Course,Store,User} from './identity.ts';
+import {activeUser,courseIds,audit} from './identity.ts';
+
+const labels:Record<string,string>={works:'作业与测验',courseQA:'课程问答',quizQuestions:'题库',quizAttempts:'作答记录',experimentAssignments:'实验安排',experimentRuns:'实验记录',studyInterventions:'教学干预',courseMaterialArchive:'资料归档',personal:'个人学习、商品或积分记录',serviceUsage:'商品使用记录',courseGrantBudgets:'课程积分预算',trainingTransactions:'商品订单',marketConversations:'会话记录'};
+const ignored=new Set(['courses','archivedCourses','archivedDemoCourses','audits','users','orgs','classes','models']);
+
+function referencesCourse(value:unknown,id:number,key=''):boolean{
+ if(typeof value==='number')return /courseids?$/i.test(key)&&value===id;
+ if(Array.isArray(value))return value.some(v=>referencesCourse(v,id,key));
+ if(value&&typeof value==='object')return Object.entries(value).some(([k,v])=>referencesCourse(v,id,k));
+ return false;
+}
+
+export function courseDeletionIssue(s:Store,u:User,id:number):string|undefined{
+ const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===id);
+ if(!actor||actor.role!=='教师端'||!course||!courseIds(s,actor).includes(id))return '课程不存在或无权删除。';
+ const linked=Object.entries(s).filter(([key,value])=>!ignored.has(key)&&referencesCourse(value,id)).map(([key])=>labels[key]||'其他关联记录');
+ return linked.length?'课程已有'+[...new Set(linked)].join('、')+'，请保留历史记录。可将教学状态设为已结束。':undefined;
+}
+
+export function deleteCourse(s:Store,u:User,id:number):Store{
+ if(courseDeletionIssue(s,u,id))return s;
+ const actor=activeUser(s,u.id)!,course=s.courses.find(c=>c.id===id)!;
+ return audit({...s,courses:s.courses.filter(c=>c.id!==id),archivedCourses:[...(s.archivedCourses||[]),course]},actor,'删除课程 '+course.name+' · '+id);
+}
