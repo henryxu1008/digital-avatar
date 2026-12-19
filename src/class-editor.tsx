@@ -30,7 +30,7 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  <label className="field">所属组织<select value={draft.orgId} onChange={e=>setDraft({...draft,orgId:e.target.value})}>{store.orgs.filter(o=>organizationStatus(o)==='启用'||o.id===draft.orgId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
  <label className="field">班级名称<input maxLength={80} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
  <label className="field">授课教师<select value={draft.teacherId} onChange={e=>setDraft({...draft,teacherId:e.target.value})}><option value="">未分配教师</option>{teachers.map(u=><option key={u.id} value={u.id}>{u.name} · {u.id}{u.status==='停用'?'（已停用）':''}</option>)}</select></label>
- <p className="muted">学生名单由授课教师在「管理学生」中维护，管理员也可调整。</p>
+ <p className="muted">学生名单由授课教师在教师端「班级与学生」中维护。</p>
  {teacherChanged&&<p role="status">教师变更后，原教师将失去本班管理权限。{draft.teacherId?`新教师可管理本班及关联的 ${courseCount} 门课程。`:'未分配教师期间，本班课程将无人维护。'}</p>}
  {orgChanged&&<p role="status">组织变更后保留现有学生，教师可新增学生的范围随之调整。</p>}
  {error&&<p role="alert">{translate(error)}</p>}{conflict&&<button type="button" onClick={reload}>重新加载班级</button>}

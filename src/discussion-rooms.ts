@@ -1,10 +1,11 @@
 import type {Store,User} from './identity.ts';
+import type {ChatAttachment} from './chat-attachments';
 import {activeUser,classesFor,courseIds} from './identity.ts';
 import {directoryFor} from './agent-directory.ts';
 import type {DiscoverAgent} from './agent-directory.ts';
 import {contentBlocked} from './content-safety.ts';
 export type RoomAgent={id:string;addedBy:string;directoryId:string};
-export type RoomMessage={id:string;senderId:string;q:string;time:string;mentions:string[];serviceReply?:{name:string;text:string;usageId:string;points:number}};
+export type RoomMessage={id:string;senderId:string;q:string;time:string;mentions:string[];attachment?:ChatAttachment;serviceReply?:{name:string;text:string;usageId:string;points:number}};
 export type DiscussionRoom={id:string;name:string;ownerId:string;createdAt:string;studentIds:string[];agents:RoomAgent[];roles:Record<string,string>;messages:RoomMessage[];courseId?:number;classGroupId?:string;origin:'personal'|'class'};
 const student=(s:Store,id:string)=>{const u=activeUser(s,id);return u&&['学生端','教师端'].includes(u.role)?u:undefined};
 export function eligibleRoomStudents(s:Store,u:User,courseId?:number){
@@ -53,10 +54,10 @@ export function createRoom(s:Store,u:User,platform:DiscoverAgent[],input:{name:s
  if(rawRooms(s).some(x=>x.id===id)||refs.some(a=>!resolveAgent(s,r,a,platform,members)))return {store:s};
  return {store:write(s,r),id};
 }
-export function sendRoomMessage(s:Store,u:User,platform:DiscoverAgent[],id:string,q:string,mentions:string[]=[]):Store{
+export function sendRoomMessage(s:Store,u:User,platform:DiscoverAgent[],id:string,q:string,mentions:string[]=[],attachment?:ChatAttachment):Store{
  const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.valid),r=rawRooms(s).find(r=>r.id===id);q=q.trim();
  if(!v||!r||!q||q.length>2000||contentBlocked(s,q,'对话输入')||mentions.some(id=>!v.agentViews.some(a=>a.id===id)))return s;
- return write(s,{...r,messages:[...r.messages,{id:crypto.randomUUID(),senderId:u.id,q,time:new Date().toISOString(),mentions:[...new Set(mentions)]}]});
+ return write(s,{...r,messages:[...r.messages,{id:crypto.randomUUID(),senderId:u.id,q,attachment,time:new Date().toISOString(),mentions:[...new Set(mentions)]}]});
 }
 export function editRoom(s:Store,u:User,platform:DiscoverAgent[],id:string,input:{name:string;studentIds:string[];roles:Record<string,string>}):Store{
  const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.canManage),r=rawRooms(s).find(r=>r.id===id),name=input.name.trim();if(!v||!r||!name||name.length>80)return s;

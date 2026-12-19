@@ -1,5 +1,6 @@
 import {demoVisitorCredential} from './visitor-auth.ts';
 import {validServicePolicy,serviceFreeReason,estimateTokens,serviceCost} from './service-policy.ts';
+import type {ChatAttachment} from './chat-attachments';
 import type {VisitorCredential} from './visitor-auth.ts';
 import {shareAccess} from './personal-avatar.ts';
 import type {Store,User} from './identity.ts';
@@ -15,7 +16,7 @@ import {splitServiceCharge} from './settlement-policy.ts';
 
 export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
-export type MarketMessage={id:string;role:'用户'|'分身';text:string;offer?:{productId:string;version:string;input:string};orderId?:string;usageId?:string};
+export type MarketMessage={id:string;role:'用户'|'分身';text:string;attachment?:ChatAttachment;offer?:{productId:string;version:string;input:string};orderId?:string;usageId?:string};
 export type MarketConversation={id:string;principalId:string;agentKey:string;messages:MarketMessage[];pendingProductId?:string;updatedAt:string};
 export type MarketEntry={key:string;name:string;intro:string;kind:'教师分身'|'学生分身'|'智能体';ownerId?:string;avatarId?:number;image?:string;providerName?:string;welcome?:string;products:TrainingProduct[]};
 export const visitorAccounts=[{id:'V001',name:'访客小林'}] as const;
@@ -91,11 +92,11 @@ export function startMarketConversation(s:Store,p:MarketPrincipal,platform:Disco
  const id=crypto.randomUUID();
  return {id,store:{...s,marketConversations:[{id,principalId:principal,agentKey,updatedAt:now(),messages:[]},...(s.marketConversations||[])]}};
 }
-export function appendMarketMessage(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],agentKey:string,text:string,productId?:string,sessionId?:string):Store{
+export function appendMarketMessage(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],agentKey:string,text:string,productId?:string,sessionId?:string,attachment?:ChatAttachment):Store{
  const principal=principalKey(s,p),entry=resolveMarketEntry(s,platform,agentKey,p),value=text.trim();
  if(!principal||!entry||serviceSendIssue(s,p,platform,agentKey,value))return s;
  if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===agentKey))return s;
- if(agentKey.startsWith('service:')||agentKey.startsWith('course-service:'))return consumeServiceTurn(s,p,entry,principal,value,sessionId);
+ if(agentKey.startsWith('service:')||agentKey.startsWith('course-service:'))return consumeServiceTurn(s,p,entry,principal,value,sessionId,attachment);
  return s;
 }
 // Historical fixed-price offers cannot create new charges.
@@ -138,7 +139,7 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const points=serviceCost(policy,inputTokens,outputTokens);
  return {answer,inputTokens,outputTokens,points,...splitServiceCharge(s,points,buyerId,ownerId)};
 }
-function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string):Store{
+function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment):Store{
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  const quote=serviceTurnEstimate(s,entry,buyerId,input);
  if(!product||!policy||!quote)return s;
@@ -155,6 +156,6 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
   else next=postPoints(next,buyerId,-points,'服务会话扣费 · '+id,undefined,{courseId});
   if(authorShare>0)next=postPoints(next,ownerId,authorShare,'服务会话收益 · '+id,undefined,{walletKind:'收益'});
  }
- const row:MarketConversation={id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id}]};
+ const row:MarketConversation={id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input,attachment},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id}]};
  return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:policy.inputRate,outputRate:policy.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,time,estimated:true},...(next.serviceUsage||[])],marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
 }

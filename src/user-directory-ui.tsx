@@ -2,7 +2,7 @@ import {useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
 import {isFull,organizationDescendants} from './identity';
-import {directoryRows,directoryTypes,maskContact,setVisitorDirectoryStatus,sortDirectory,directoryInformation,directoryClasses,directoryDate,directoryRoleName} from './user-directory';
+import {directoryRows,directoryTypes,directoryContact,setVisitorDirectoryStatus,sortDirectory,directoryInformation,directoryClasses,directoryDateTime,directoryRoleName} from './user-directory';
 import type {DirectoryRow,DirectoryType} from './user-directory';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {visitorKey} from './market-conversations';
@@ -38,17 +38,18 @@ function InformationCell({store,row,full}:{store:Store;row:DirectoryRow;full:boo
   }
   if(row.type==='教师'){const ids=new Set(classes.map(c=>c.id));secondary=classes.length+' classes · '+store.courses.filter(c=>ids.has(c.classId)).length+' courses'}
   if(row.type==='学生')secondary=[row.user?.admissionYear?'Class of '+row.user.admissionYear:'',row.user?.major||'',classes.length>1?(classes.length-1)+' more classes':''].filter(Boolean).join(' · ')||translate('学籍信息未配置');
-  if(row.type==='访客'){primary=full&&row.visitor?row.visitor.points.toFixed(2)+' credits':translate('访客账号');secondary=directoryDate(row.createdAt)?'Registered '+directoryDate(row.createdAt):translate('注册时间未记录')}
+  if(row.type==='访客'){primary=full&&row.visitor?row.visitor.points.toFixed(2)+' credits':translate('访客账号');secondary=directoryDateTime(row.createdAt)?'Registered '+directoryDateTime(row.createdAt):translate('注册时间未记录')}
  }
  return <div className="directory-info-cell"><b>{primary}</b><small>{secondary}</small></div>;
 }
 function ContactCell({value}:{value?:string}){
- const masked=maskContact(value),at=masked.indexOf('@');
- return <div className="directory-contact" title={masked}>{at>0?<><span>{masked.slice(0,at)}</span><small>{masked.slice(at)}</small></>:masked}</div>;
+ const contact=directoryContact(value);
+ return <div className="directory-contact">{contact}</div>;
 }
 export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onToggle,onAdmin,initialOrg}:Props){
  const full=isFull(user),rows=directoryRows(store);
  const [tab,setTab]=useState<Tab>('全部用户'),[query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||''),[includeChildren,setIncludeChildren]=useState(!initialOrg),[status,setStatus]=useState('全部状态'),[page,setPage]=useState(1),[detail,setDetail]=useState<DirectoryRow|null>(null);
+ const [registrationSort,setRegistrationSort]=useState<'ascending'|'descending'|undefined>();
  const orgScope=new Set(org?[org,...(includeChildren?organizationDescendants(store,org):[])]:[]);
  const term=query.trim().toLowerCase();
  const filtered=sortDirectory(rows.filter(r=>{
@@ -56,11 +57,11 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
   if(!term)return true;
   const info=directoryInformation(store,r,full);
   return [r.id,r.name,r.orgId?organizationPath(store,r.orgId):'',info.primary,info.secondary,...(full?[r.contact||'']:[])].join(' ').toLowerCase().includes(term);
- }),'默认排序');
+ }),tab==='访客'&&registrationSort?(registrationSort==='ascending'?'注册时间升序':'注册时间'):'默认排序');
  const pageSize=20,pages=Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.min(page,pages),visible=filtered.slice((current-1)*pageSize,current*pageSize);
  const showOrg=tab!=='访客';
- function selectTab(next:Tab){setTab(next);if(next==='访客')setOrg('');setStatus('全部状态');setPage(1)}
- function reset(){setQuery('');setOrg('');setStatus('全部状态');setPage(1)}
+ function selectTab(next:Tab){if(next===tab)return;setTab(next);if(next==='访客')setOrg('');setQuery('');setRegistrationSort(undefined);setStatus('全部状态');setPage(1)}
+ function reset(){setQuery('');setOrg('');setStatus('全部状态');setRegistrationSort(undefined);setPage(1)}
  function toggleVisitor(row:DirectoryRow){
   const nextStatus=row.status==='启用'?'停用':'启用';
   if(!window.confirm(`确认${nextStatus}访客 ${row.name}？`))return;
@@ -78,17 +79,18 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
    <div className="user-directory-filters"><input aria-label="搜索用户" placeholder={full?'搜索姓名、账号或联系方式':'搜索姓名或账号'} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
     {showOrg&&<OrganizationPicker store={store} value={org} label="所属组织" allowAll onChange={id=>{setOrg(id);setIncludeChildren(true);setPage(1)}}/>}
     <select aria-label="账号状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部状态','启用','停用'].map(s=><option key={s}>{s}</option>)}</select>
-    {(query||org||status!=='全部状态')&&<button onClick={reset}>重置</button>}
+    {(query||org||status!=='全部状态'||registrationSort)&&<button onClick={reset}>重置</button>}
    </div>
    {org&&showOrg&&<label className="directory-scope"><input type="checkbox" checked={includeChildren} onChange={e=>{setIncludeChildren(e.target.checked);setPage(1)}}/>包含下级组织</label>}
    <div className="user-directory-table" role="region" aria-label="用户列表" tabIndex={0}>
     <table className={showOrg?'directory-internal':'directory-visitor'}>
-     <colgroup><col className="col-person"/>{showOrg&&<col className="col-org"/>}<col className="col-info"/>{full&&<col className="col-contact"/>}<col className="col-status"/><col className="col-actions"/></colgroup>
-     <thead><tr><th>用户</th>{showOrg&&<th>所属组织</th>}<th>{translate(infoHead[tab])}</th>{full&&<th>联系方式</th>}<th>状态</th><th>操作</th></tr></thead>
+     <colgroup><col className="col-person"/>{showOrg&&<col className="col-org"/>}<col className="col-info"/>{tab==='访客'&&<col className="col-registered"/>}{full&&<col className="col-contact"/>}<col className="col-status"/><col className="col-actions"/></colgroup>
+     <thead><tr><th>用户</th>{showOrg&&<th>所属组织</th>}<th>{translate(infoHead[tab])}</th>{tab==='访客'&&<th aria-sort={registrationSort||'none'}><button className="directory-sort" onClick={()=>{setRegistrationSort(registrationSort==='descending'?'ascending':'descending');setPage(1)}}>{translate('注册时间')} <span aria-hidden="true">{registrationSort==='ascending'?'↑':registrationSort==='descending'?'↓':'↕'}</span></button></th>}{full&&<th>联系方式</th>}<th>状态</th><th>操作</th></tr></thead>
      <tbody>{visible.map(row=><tr key={row.type+':'+row.id}>
       <td><UserIdentity row={row} showType={tab==='全部用户'}/></td>
       {showOrg&&<td><OrganizationCell store={store} id={row.orgId}/></td>}
-      <td><InformationCell store={store} row={row} full={full}/></td>
+      <td>{tab==='访客'?<span className="directory-balance">{full&&row.visitor?row.visitor.points.toFixed(2)+' '+translate('积分'):translate('访客账号')}</span>:<InformationCell store={store} row={row} full={full}/>}</td>
+      {tab==='访客'&&<td className="directory-date">{directoryDateTime(row.createdAt)||translate('注册时间未记录')}</td>}
       {full&&<td><ContactCell value={row.contact}/></td>}
       <td><span className={'user-status '+(row.status==='停用'?'off':'')}>{translate(row.status)}</span></td>
       <td><div className="directory-actions">
@@ -109,7 +111,7 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
 
 function DirectoryDetail({row,full,store,onClose}:{row:DirectoryRow;full:boolean;store:Store;onClose:()=>void}){
  const dialog=useDialogKeyboard(true,onClose),usage=(store.serviceUsage||[]).filter(u=>u.buyerId===visitorKey(row.id));
- const classes=directoryClasses(store,row),date=directoryDate(row.createdAt);
+ const classes=directoryClasses(store,row),date=directoryDateTime(row.createdAt);
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={dialog} className="modal directory-detail" role="dialog" aria-modal="true" aria-label="账号详情">
   <div className="modal-head"><h2>账号详情</h2><button onClick={onClose} aria-label="关闭">×</button></div>
   <UserIdentity row={row} showType/>
@@ -120,7 +122,7 @@ function DirectoryDetail({row,full,store,onClose}:{row:DirectoryRow;full:boolean
    {row.type==='教师'&&<><dt>关联课程</dt><dd>{store.courses.filter(c=>classes.some(cls=>cls.id===c.classId)).map(c=>c.name).join('、')||'未分配'}</dd></>}
    {row.type==='学生'&&<><dt>入学年份</dt><dd>{row.user?.admissionYear||'未配置'}</dd><dt>专业方向</dt><dd>{row.user?.major||'未配置'}</dd></>}
    <dt>注册时间</dt><dd>{date||'未记录'}</dd>
-   {full&&<><dt>联系方式</dt><dd>{maskContact(row.contact)}</dd>{row.visitor&&<><dt>积分余额</dt><dd>{row.visitor.points.toFixed(4)}</dd><dt>计量记录</dt><dd>{usage.length} 条</dd></>}</>}
+   {full&&<><dt>联系方式</dt><dd>{directoryContact(row.contact)}</dd>{row.visitor&&<><dt>积分余额</dt><dd>{row.visitor.points.toFixed(4)}</dd><dt>计量记录</dt><dd>{usage.length} 条</dd></>}</>}
   </dl>
   <div className="modal-actions"><button onClick={onClose}>{translate('关闭')}</button></div>
  </div></div>;

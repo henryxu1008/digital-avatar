@@ -31,6 +31,11 @@ async function parse(blob:Blob,kind:MaterialAsset['kind']):Promise<LocalDocument
  if(kind!=='pdf'){const sections=officeSections(new Uint8Array(await blob.arrayBuffer()),kind);return {blob,sections}}
  const pdf=await openPdf(blob);try{const sections:DocumentSection[]=[];for(let i=1;i<=Math.min(pdf.numPages,200);i++){const page=await pdf.getPage(i);const content=await page.getTextContent();let s='';for(const item of content.items)if('str' in item)s+=item.str+(item.hasEOL?'\n':' ');sections.push({label:'第 '+i+' 页',text:s.trim()})}return {blob,sections,pageCount:pdf.numPages,indexLimited:pdf.numPages>200}}finally{await pdf.destroy()}
 }
+/** Local, read-only text preview for chat attachments. */
+export async function previewChatDocument(blob:Blob,name:string):Promise<DocumentSection[]>{
+ const kind=fileKind(name);if(!kind)throw new Error('此格式仅支持下载。');
+ return (await parse(blob,kind)).sections;
+}
 export async function prepareCourseFile(file:File):Promise<MaterialAsset>{
  const kind=fileKind(file.name);if(!kind)throw new Error('请选择 PDF、DOCX、PPTX 或 XLSX 文件');if(!file.size||file.size>LOCAL_FILE_LIMIT)throw new Error('本地预览版仅支持 25MB 以内的非空文件');
  const blob=new Blob([await file.arrayBuffer()],{type:mime[kind]});const data=await parse(blob,kind);const asset:MaterialAsset={id:crypto.randomUUID(),kind,originalName:file.name,size:file.size,publishedAt:new Date().toISOString()};

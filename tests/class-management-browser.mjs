@@ -7,11 +7,19 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- await page.goto(origin);await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},seedStore());
+ const fixture=seedStore();fixture.orgs.push({id:'O-CHILD123',name:'教学下级',parentId:'O01'});fixture.classes.push({id:'C-CHILD123',name:'下级测试班',orgId:'O-CHILD123',teacherId:'',studentIds:[]});
+ await page.goto(origin);await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},fixture);
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
  await page.goto(route('管理端','课程与班级'));await page.reload();
  const card=name=>page.locator('article').filter({hasText:name});
+ assert.equal(await page.getByLabel('二级组织').count(),0);
+ await page.getByLabel('一级组织').selectOption('O00');
+ await page.getByLabel('二级组织').selectOption('O01');
+ await page.getByLabel('三级组织').waitFor();await card('下级测试班').waitFor();
+ await page.getByLabel('包含下级组织').uncheck();assert.equal(await card('下级测试班').count(),0);
+ await page.getByRole('button',{name:'清除筛选'}).click();await card('下级测试班').waitFor();
  assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'删除'}).isDisabled(),true);
+ assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'管理学生'}).count(),0);
  await page.getByRole('button',{name:'新增班级'}).click();let dlg=page.getByRole('dialog',{name:'新增班级'});
  await dlg.getByLabel('班级名称').fill('空测试班');await dlg.getByRole('button',{name:'创建班级'}).click();
  await card('空测试班').getByRole('button',{name:'删除'}).click();await page.getByRole('dialog',{name:'删除班级'}).getByRole('button',{name:'确认删除'}).click();

@@ -203,7 +203,23 @@ AI出题|AI Question Builder
 提供者|Provider
 积分|Credits
 消息通知|Notifications
-退出|Exit`;
+退出|Exit
+组织名称 / 层级|Organization / Level
+组织编号|Organization ID
+直属用户|Direct Users
+直属班级|Direct Classes
+组织总数|Total Organizations
+匹配组织数|Matching Organizations
+用户数和班级数均为直属统计|User and class counts are direct counts
+展开全部|Expand All
+收起全部|Collapse All
+展开组织|Expand Organization
+收起组织|Collapse Organization
+左右滑动查看完整表格|Scroll horizontally to view the full table
+组织架构表，可横向滚动|Organization hierarchy table, horizontally scrollable
+根组织|Root Organization
+组织层级|Organization Level
+上级路径|Parent Path`;
 const dictionary=new Map((entries+'\n'+extraTranslations).split('\n').map(line=>{const i=line.indexOf('|');return [line.slice(0,i),line.slice(i+1)]}));
 
 export function translate(value:string):string{

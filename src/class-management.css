@@ -1,0 +1,49 @@
+.class-management{color:#222841;min-width:0}
+.class-management .class-toolbar{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid #e6e7f2;border-radius:16px;padding:18px 20px;margin:24px 0 26px;box-shadow:0 4px 18px rgba(41,59,92,.03)}
+.class-org-levels{display:flex;gap:12px;flex-wrap:wrap;min-width:0}
+.class-org-level,.class-search-field{display:flex;flex-direction:column;gap:7px;min-width:0}
+.class-org-level>span,.class-search-field>span{font-size:14px;font-weight:600;color:#4e5670}
+.class-management .class-org-level select,.class-management .class-search-field input{height:42px;border:1px solid #d9ddeb;border-radius:9px;background:#fff;color:#222841;font-size:15px;padding:0 12px;max-width:250px;min-width:160px}
+.class-management .class-search-field input{width:240px;max-width:100%}
+.class-management .class-include{display:flex;align-items:center;gap:6px;min-height:42px;font-size:14px;color:#4e5670;white-space:nowrap}
+.class-include input{accent-color:#684be4}
+.class-management .class-reset{min-height:42px;color:#5840d0;border:0;background:transparent;padding:0 8px}
+.class-results{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 16px;font-size:19px;font-weight:700}
+.class-results small{font-size:14px;font-weight:400;color:#626b83}
+.class-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:20px;align-items:stretch}
+.class-management .class-card{display:flex;flex-direction:column;min-width:0;background:#fff;border:1px solid #e4e5f1;border-radius:17px;padding:22px 24px;box-shadow:0 4px 18px rgba(41,59,92,.035)}
+.class-card-top{display:flex;align-items:flex-start;gap:12px}
+.class-card-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:13px;background:#f1edff;color:#684be4}
+.class-management svg{width:20px;height:20px;flex:none}
+.class-card-icon svg{width:25px;height:25px}
+.class-card-title{flex:1;min-width:0}
+.class-card-title h3{font-size:19px;line-height:1.45;font-weight:700;color:#222841;margin:0;overflow-wrap:anywhere}
+.class-card-title small{display:inline-block;color:#626b83;font-size:13px;margin-top:3px}
+.class-card-tools{display:flex;gap:2px;flex:none}
+.class-management .class-card-tools button{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;background:transparent;border-radius:7px;color:#626b83;box-shadow:none}
+.class-management .class-card-tools button:hover:not(:disabled){background:#f1edff;color:#5840d0}
+.class-management .class-card-tools button:disabled{opacity:.4;cursor:not-allowed}
+.class-card-meta{display:grid;gap:8px;margin:18px 0 14px}
+.class-card-meta p{display:flex;align-items:flex-start;gap:9px;margin:0;color:#535d76;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.class-card-meta svg{width:17px;height:17px;margin-top:3px;color:#737d99}
+.class-card-meta .class-unassigned{color:#9a6027}
+.class-card .class-history-note{font-size:13px;line-height:1.5;color:#855322;background:#fff7ed;padding:8px 10px;border-radius:8px;margin:0 0 12px}
+.class-card-stats{display:grid;grid-template-columns:1fr 1fr;background:#f7f6ff;border:1px solid #eeebff;border-radius:12px;padding:13px 16px;margin-top:auto}
+.class-card-stats>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.class-card-stats>div+div{border-inline-start:1px solid #e2ddfa;padding-inline-start:18px}
+.class-card-stats strong{font-size:28px;line-height:1.2;color:#5840d0;font-weight:700}
+.class-card-stats span{font-size:14px;color:#626b83}
+.class-card-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:18px}
+.class-management .class-card-actions button{font-size:14px;font-weight:600;min-height:40px;border-radius:9px;padding:8px 14px}
+.class-management .class-card-actions .primary{background:#684be4;border-color:#684be4;color:#fff}
+.class-management .class-card-actions .primary:hover{background:#5840d0;border-color:#5840d0}
+.class-management .class-card-actions{justify-content:flex-start}
+.class-management .class-card-actions button:disabled{opacity:.5;cursor:not-allowed}
+.class-management button:focus-visible,.class-management select:focus-visible,.class-management input:focus-visible{outline:2px solid #684be4;outline-offset:2px}
+@media(max-width:640px){
+ .class-management .class-toolbar{padding:15px;gap:12px}
+ .class-org-levels,.class-search-field,.class-org-level{width:100%}
+ .class-management .class-org-level select,.class-management .class-search-field input{width:100%;max-width:none;min-width:0}
+ .class-management .class-card{padding:18px}
+ .class-card-grid{gap:14px}
+}

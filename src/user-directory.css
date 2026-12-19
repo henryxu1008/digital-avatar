@@ -32,6 +32,16 @@
 .directory-person-copy small,.directory-org-cell small,.directory-info-cell small{font-size:12px;color:var(--ud-muted);overflow-wrap:anywhere}
 .directory-id,.directory-contact{font-variant-numeric:tabular-nums;color:#59637c}
 .directory-contact{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.user-directory-table .directory-visitor .col-person{width:19%}
+.user-directory-table .directory-visitor .col-info{width:17%}
+.user-directory-table .directory-visitor .col-registered{width:18%}
+.user-directory-table .directory-visitor .col-contact{width:21%}
+.user-directory-table .directory-visitor .col-status{width:9%}
+.user-directory-table .directory-visitor .col-actions{width:16%}
+.directory-date,.directory-balance{font-variant-numeric:tabular-nums}
+.directory-sort{border:0;background:transparent;color:inherit;font:inherit;padding:0;white-space:nowrap;cursor:pointer}
+.directory-sort span{color:var(--ud-accent)}
+.directory-sort:focus-visible{outline:2px solid var(--ud-accent);outline-offset:3px}
 .directory-contact small{display:block;color:#68728a;font-size:11px}
 .directory-muted{color:var(--ud-muted)}
 .user-directory-table td:last-child{padding-inline:5px}

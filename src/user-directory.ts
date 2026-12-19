@@ -20,6 +20,16 @@ export function directoryDate(value?:string){
  if(!value||!Number.isFinite(Date.parse(value)))return '';
  const d=new Date(value);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
+export function directoryDateTime(value?:string){
+ if(!value||!Number.isFinite(Date.parse(value)))return '';
+ const d=new Date(value);
+ return `${directoryDate(value)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+export function visitorRegistrationTime(visitor:VisitorAccount){
+ if(visitor.createdAt&&directoryDate(visitor.createdAt))return visitor.createdAt;
+ // Older demo accounts recorded their opening time in the initial ledger entry.
+ return visitor.ledger?.find(entry=>entry.orderId==='opening:'+visitor.id&&directoryDate(entry.time))?.time;
+}
 export function directoryInformation(store:Store,row:DirectoryRow,full:boolean):{primary:string;secondary:string}{
  if(row.type==='管理员'){
   const role=store.adminRoles?.find(r=>r.id===row.user?.adminRoleId);
@@ -41,22 +51,23 @@ const collator=new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'});
 export function directoryRows(store:Store):DirectoryRow[]{
  const users:DirectoryRow[]=store.users.map(u=>({id:u.id,name:u.name,type:typeFor(u),status:u.status,orgId:u.orgId,contact:u.phone,createdAt:u.createdAt,user:u}));
  const visitors=[...(store.visitorAccounts||[])];
- return [...users,...visitors.map(v=>({id:v.id,name:v.name,type:'访客' as const,status:v.status||'启用' as const,contact:v.credential?.email,createdAt:v.createdAt,visitor:v,demo:visitorAccounts.some(f=>f.id===v.id)}))];
+ return [...users,...visitors.map(v=>({id:v.id,name:v.name,type:'访客' as const,status:v.status||'启用' as const,contact:v.credential?.email,createdAt:visitorRegistrationTime(v),visitor:v,demo:visitorAccounts.some(f=>f.id===v.id)}))];
 }
 export function sortDirectory(rows:DirectoryRow[],order:string):DirectoryRow[]{
  return [...rows].sort((a,b)=>{
   let result=0;
   if(order==='姓名')result=collator.compare(a.name,b.name);
   else if(order==='状态')result=collator.compare(a.status==='启用'?'0':'1',b.status==='启用'?'0':'1');
-  else if(order==='注册时间')result=(b.createdAt?Date.parse(b.createdAt):0)-(a.createdAt?Date.parse(a.createdAt):0);
+  else if(order==='注册时间'||order==='注册时间升序'){
+   const at=a.createdAt?Date.parse(a.createdAt):NaN,bt=b.createdAt?Date.parse(b.createdAt):NaN;
+   if(!Number.isFinite(at)&&Number.isFinite(bt))return 1;
+   if(Number.isFinite(at)&&!Number.isFinite(bt))return -1;
+   if(Number.isFinite(at)&&Number.isFinite(bt))result=order==='注册时间'?bt-at:at-bt;
+  }
   return result||directoryTypes.indexOf(a.type)-directoryTypes.indexOf(b.type)||collator.compare(a.id,b.id);
  });
 }
-export function maskContact(value?:string){
- if(!value)return '—';
- if(value.includes('@')){const [name,domain]=value.split('@');return name.slice(0,2)+'***@'+domain}
- return /^\d{11}$/.test(value)?value.slice(0,3)+'****'+value.slice(-4):'—';
-}
+export function directoryContact(value?:string){return value||'—'}
 export function setVisitorDirectoryStatus(store:Store,actor:User,id:string,status:'启用'|'停用'):Store{
  const admin=activeUser(store,actor.id);if(!admin||!isFull(admin))return store;
  const next=store;

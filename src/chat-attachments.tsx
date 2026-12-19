@@ -1,0 +1,71 @@
+import {useEffect,useRef,useState} from 'react';
+
+export type ChatAttachment={id:string;name:string;size:number;type:string};
+const allowed=/\.(png|jpe?g|gif|webp|bmp|pdf|docx?|pptx?|xlsx?|csv|txt|md|zip|rar|7z|mp3|wav|m4a|mp4|mov)$/i;
+export function attachmentIssue(file:File):string|undefined{
+ if(!allowed.test(file.name)||file.name.length>200||!file.size||file.size>10*1024*1024)return '请选择支持的非空图片、文档、音视频或压缩包，文件名最多 200 字，单个文件不超过 10 MB。';
+}
+function database():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
+ const request=indexedDB.open('digital-avatar-chat-files',1);
+ request.onupgradeneeded=()=>request.result.createObjectStore('files');
+ request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+})}
+async function access<T>(mode:IDBTransactionMode,op:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T>{
+ const db=await database();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('files',mode),req=op(tx.objectStore('files'));let value:T;
+  req.onsuccess=()=>{value=req.result};tx.oncomplete=()=>{db.close();resolve(value)};
+  tx.onerror=tx.onabort=()=>{db.close();reject(tx.error||new Error('附件存储失败'))};
+ });
+}
+export async function storeChatAttachment(file:File):Promise<ChatAttachment>{
+ const issue=attachmentIssue(file);if(issue)throw new Error(issue);
+ const item={id:crypto.randomUUID(),name:file.name,size:file.size,type:file.type};
+ await access('readwrite',s=>s.put(file,item.id));return item;
+}
+export async function removeChatAttachment(id:string){await access('readwrite',s=>s.delete(id))}
+export function PendingAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
+ const [url,setUrl]=useState('');
+ useEffect(()=>{
+  if(!/\.(png|jpe?g|gif|webp|bmp)$/i.test(file.name))return;
+  const next=URL.createObjectURL(file);setUrl(next);return()=>{URL.revokeObjectURL(next);setUrl('')};
+ },[file]);
+ return <div className="pending-attachment">
+  {url&&<img src={url} alt="待发送图片预览"/>}
+  <span>待发送 · {file.name} · {(file.size/1024).toFixed(1)} KB</span>
+  <button type="button" onClick={onRemove}>移除</button>
+ </div>;
+}
+export function AttachmentView({attachment}:{attachment:ChatAttachment}){
+ const [url,setUrl]=useState(''),[error,setError]=useState('');const live=useRef(''),active=useRef(true),loading=useRef(false);
+ const blobRef=useRef<Blob|null>(null),[preview,setPreview]=useState<string|null>(null),[previewing,setPreviewing]=useState(false);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;if(live.current)URL.revokeObjectURL(live.current)}},[]);
+ async function open(){
+  if(url||loading.current)return;loading.current=true;
+  try{const blob=await access<Blob|undefined>('readonly',s=>s.get(attachment.id));
+   if(!active.current)return;
+   if(!blob){setError('附件不在当前浏览器中。');return}
+   blobRef.current=blob;const next=URL.createObjectURL(blob);live.current=next;setUrl(next);setError('');
+  }catch{if(active.current)setError('附件读取失败。')}finally{loading.current=false}
+ }
+ async function previewDocument(){
+  if(preview!==null){setPreview(null);return}
+  if(!blobRef.current||previewing)return;
+  setPreviewing(true);setError('');
+  try{
+   const blob=blobRef.current;
+   const content=/\.(txt|md|csv)$/i.test(attachment.name)?await blob.text():
+    (await (await import('./course-files')).previewChatDocument(blob,attachment.name)).map(s=>s.label+'\n'+s.text).join('\n\n');
+   if(active.current)setPreview(content.trim()?content.slice(0,12000)+(content.length>12000?'\n（预览已截断）':''):'未提取到文本，请下载查看原文件。');
+  }catch{if(active.current)setError('无法解析此文档，请下载查看。')}
+  finally{if(active.current)setPreviewing(false)}
+ }
+ return <div className="chat-attachment"><button type="button" onClick={open}>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</button>
+  {url&&<>
+   {/\.(png|jpe?g|gif|webp|bmp)$/i.test(attachment.name)&&<img src={url} alt={attachment.name}/>}
+   {/\.(mp3|wav|m4a)$/i.test(attachment.name)&&<audio controls preload="metadata" src={url} aria-label={attachment.name}/>}
+   {/\.(mp4|mov)$/i.test(attachment.name)&&<video controls preload="metadata" src={url} aria-label={attachment.name}/>}
+   {/\.(pdf|docx|pptx|xlsx|txt|md|csv)$/i.test(attachment.name)&&<button type="button" onClick={()=>void previewDocument()} disabled={previewing}>{previewing?'正在读取…':preview!==null?'收起预览':'预览文档文本'}</button>}
+   {preview!==null&&<pre className="attachment-text-preview">{preview}</pre>}
+   <a href={url} download={attachment.name}>下载附件</a></>}
+  {error&&<small role="alert">{error}</small>}</div>;
+}

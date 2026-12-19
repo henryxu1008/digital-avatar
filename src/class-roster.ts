@@ -1,10 +1,10 @@
 import type {Store,User} from './identity.ts';
-import {activeUser,audit,saveClass,organizationDescendants} from './identity.ts';
+import {activeUser,audit,organizationDescendants} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 
 export function classRosterAccess(s:Store,u:User,id:string){
  const actor=activeUser(s,u.id),cls=s.classes.find(c=>c.id===id);
- return actor&&cls&&(canManageAdminPage(s,actor,'课程与班级')||actor.role==='教师端'&&cls.teacherId===actor.id)?{actor,cls}:undefined;
+ return actor&&cls&&actor.role==='教师端'&&cls.teacherId===actor.id?{actor,cls}:undefined;
 }
 export function studentEligibleForClass(s:Store,cls:Store['classes'][number],id:string){
  const student=s.users.find(u=>u.id===id&&u.role==='学生端'&&u.status==='启用');
@@ -12,25 +12,30 @@ export function studentEligibleForClass(s:Store,cls:Store['classes'][number],id:
 }
 export function rosterCandidates(s:Store,u:User,id:string){
  const ctx=classRosterAccess(s,u,id);if(!ctx)return [];
- const admin=canManageAdminPage(s,ctx.actor,'课程与班级');
- return s.users.filter(x=>x.role==='学生端'&&(x.status==='启用'||ctx.cls.studentIds.includes(x.id))&&(admin||ctx.cls.studentIds.includes(x.id)||studentEligibleForClass(s,ctx.cls,x.id)));
+ return s.users.filter(x=>x.role==='学生端'&&(x.status==='启用'||ctx.cls.studentIds.includes(x.id))&&(ctx.cls.studentIds.includes(x.id)||studentEligibleForClass(s,ctx.cls,x.id)));
+}
+export function previewRosterImport(s:Store,u:User,id:string,text:string){
+ const ctx=classRosterAccess(s,u,id);if(!ctx||text.length>100000)return [];
+ const candidates=rosterCandidates(s,u,id),seen=new Set<string>();
+ return text.split(/\r?\n/).map((line,i)=>({line:i+1,value:line.trim().replace(/^\uFEFF/,'').split(/[,，\t]/)[0].trim()}))
+  .filter(r=>r.value&&!['学号','账号','手机号','学生账号'].includes(r.value)).map(r=>{
+   const student=candidates.find(x=>(x.id===r.value||x.phone===r.value)&&x.status==='启用');
+   const error=!student?'身份不存在、已停用或超出范围':seen.has(student.id)?'名单内重复':ctx.cls.studentIds.includes(student.id)?'已在班级':'';
+   if(student)seen.add(student.id);return {...r,studentId:student?.id,error};
+  });
 }
 export function saveClassRoster(s:Store,u:User,id:string,studentIds:string[]):Store{
  const ctx=classRosterAccess(s,u,id);if(!ctx)return s;
  const ids=[...new Set(studentIds)],allowed=new Set(rosterCandidates(s,ctx.actor,id).map(x=>x.id));
  if(ids.some(id=>!allowed.has(id))||ids.length===ctx.cls.studentIds.length&&ids.every(id=>ctx.cls.studentIds.includes(id)))return s;
- const next=canManageAdminPage(s,ctx.actor,'课程与班级')
-  ?saveClass(s,ctx.actor,{...ctx.cls,studentIds:ids})
-  :audit({...s,classes:s.classes.map(c=>c.id===id?{...c,studentIds:ids}:c)},ctx.actor,'维护班级学生 '+id);
- if(next===s)return s;
+ const next=audit({...s,classes:s.classes.map(c=>c.id===id?{...c,studentIds:ids}:c)},ctx.actor,'维护班级学生 '+id);
  const removed=new Set(ctx.cls.studentIds.filter(x=>!ids.includes(x)));
- // A pending import must not silently restore a student removed from the roster.
- if(!removed.size)return next;
- const pending=(next.classImports||[]).filter(r=>r.classId===id&&r.status==='待审批'&&r.studentIds.some(x=>removed.has(x)));
+ // Resolve legacy requests without allowing them to restore removed students.
+ const pending=(next.classImports||[]).filter(r=>r.classId===id&&r.status==='待审批'&&(r.studentIds.some(x=>removed.has(x))||r.studentIds.every(x=>ids.includes(x))));
  if(!pending.length)return next;
  const closed=new Set(pending.map(r=>r.id));
  return audit({...next,classImports:(next.classImports||[]).map(r=>closed.has(r.id)
-  ?{...r,status:'已拒绝' as const,reason:'学生名单已调整，请重新提交申请。',reviewerId:undefined}:r)},ctx.actor,'关闭失效的班级导入申请 '+id);
+  ?{...r,status:r.studentIds.some(x=>removed.has(x))?'已拒绝' as const:'已通过' as const,reason:r.studentIds.some(x=>removed.has(x))?'学生名单已调整，请在教师端重新核对。':'授课教师已维护学生名单。',reviewerId:ctx.actor.id}:r)},ctx.actor,'处理历史班级导入申请 '+id);
 }
 export function classDeletionIssue(s:Store,id:string):string|undefined{
  const cls=s.classes.find(c=>c.id===id);if(!cls)return '班级不存在。';

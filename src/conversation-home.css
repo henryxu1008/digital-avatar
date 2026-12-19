@@ -74,3 +74,22 @@
 
 .conversation-picker-list .conversation-option{padding:10px 12px;gap:12px}
 @media(max-width:520px){.conversation-picker-list .conversation-option{padding:8px;gap:8px}}
+.student-home-chat .home-ai-entry.conversation-home{height:clamp(440px,60dvh,680px)}
+.student-home-chat .home-ai-entry.conversation-home:has(.conversation-welcome){height:auto;min-height:320px}
+.conversation-welcome{min-height:170px;flex:1 1 auto}
+.conversation-welcome .home-chat-empty-icon{width:42px;height:42px;border-radius:12px;margin-bottom:9px}
+.conversation-welcome .primary{margin-top:14px}
+.composer-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0}
+.composer-tools button{border:1px solid #dcd4ef;border-radius:8px;background:#fff;color:#5942a6;padding:7px 11px;font-size:13px}
+.composer-tools small{color:#665e80;line-height:1.5}
+.student-home-chat .conversation-home-market .market-compose textarea,.market-chat .market-compose textarea,.student-home-chat .room-composer textarea{min-height:110px;height:110px;resize:vertical;min-width:0}
+.market-chat .market-compose form{align-items:flex-end}
+@media(max-width:700px){.student-home-chat .home-ai-entry.conversation-home{height:clamp(420px,65dvh,600px)}.market-chat .market-compose textarea{width:100%}}
+.chat-attachment{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:8px 0}
+.chat-attachment button,.chat-attachment a{font-size:13px;overflow-wrap:anywhere}
+.chat-attachment img{display:block;max-width:min(320px,100%);max-height:240px;object-fit:contain;border-radius:8px}
+.pending-attachment{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid #e1d9f2;border-radius:10px;background:#faf8ff;color:#51456c;font-size:13px}
+.pending-attachment img{max-width:84px;max-height:64px;object-fit:contain;border-radius:6px}
+.pending-attachment span{overflow-wrap:anywhere;flex:1;min-width:0}
+.chat-attachment audio,.chat-attachment video{max-width:100%;width:280px}
+.attachment-text-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;max-width:100%;padding:10px;background:#faf8ff;border:1px solid #e1d9f2;border-radius:8px;font:inherit;font-size:13px}

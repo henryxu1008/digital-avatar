@@ -32,7 +32,8 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');
  assert.equal(await page.locator('.home-quick-sidebar .home-panel').first().evaluate(el=>el.classList.contains('conversation-favorites')),true);
- assert.equal(await workspace.getByLabel('会话消息').isVisible(),true);
+ await workspace.getByText('选择会话开始交流',{exact:true}).waitFor();
+ assert.equal(await workspace.getByRole('button',{name:'选择聊天对象'}).isVisible(),true);
  const choose=async()=>{await workspace.getByRole('button',{name:'选择聊天对象'}).click();return page.getByRole('dialog',{name:'选择聊天对象'})};
  let dialog=await choose();
  await dialog.getByRole('button',{name:'经济学与管理学'}).click();

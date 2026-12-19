@@ -22,3 +22,26 @@ export function organizationTreeRows(store:Store):{org:Org;depth:number;parentId
  store.orgs.forEach(o=>{if(!seen.has(o.id))visit(o,0)});
  return rows;
 }
+
+export function organizationDisplayRows(store:Store,expanded:Set<string>,query:string,status:string){
+ const rows=organizationTreeRows(store),term=query.trim().toLowerCase(),searching=!!term||status!=='全部';
+ const matching=new Set<string>(),included=new Set<string>(),ancestors:typeof rows=[];
+ const prepared=rows.map(row=>{
+  ancestors.length=row.depth;ancestors.push(row);
+  const path=ancestors.map(r=>r.org.name).join(' / ');
+  const isMatch=(status==='全部'||(row.org.status||'启用')===status)&&(!term||[row.org.id,path].join(' ').toLowerCase().includes(term));
+  if(isMatch){
+   matching.add(row.org.id);for(const ancestor of ancestors)included.add(ancestor.org.id);
+  }
+  return {...row,path,isMatch};
+ });
+ const visible:typeof prepared=[],openAtDepth:boolean[]=[];
+ for(const row of prepared){
+  const visibleParent=row.depth===0||openAtDepth[row.depth-1];
+  const show=visibleParent&&(searching?included.has(row.org.id):true);
+  if(show)visible.push(row);
+  openAtDepth[row.depth]=show&&(searching||expanded.has(row.org.id));
+  openAtDepth.length=row.depth+1;
+ }
+ return {rows:visible,matchCount:matching.size,searching};
+}

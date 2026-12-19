@@ -1,3 +1,4 @@
+import {AttachmentView} from './chat-attachments';
 import {useEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
@@ -109,16 +110,15 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  <div className="conversation-home-controls">
  <button type="button" className="primary" onClick={()=>setPicker('new')}>创建新会话</button>
  <button type="button" disabled={!target} aria-pressed={!!favoriteKey&&favorites.includes(favoriteKey)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,favoriteKey))}>{favorites.includes(favoriteKey)?'取消收藏':'收藏会话'}</button>
- <button type="button" onClick={()=>setPicker('choose')}>选择聊天对象</button>
+ {selection&&<button type="button" onClick={()=>setPicker('choose')}>选择聊天对象</button>}
  </div>
  {recent.length>0&&<div className="conversation-recent"><div className="conversation-recent-head"><span>最近会话</span>{recent.length>6&&<button type="button" onClick={()=>setExpanded(!expanded)}>{expanded?'收起':'查看全部'}</button>}</div>
  <div className="conversation-selected" aria-label="最近会话">{(expanded?recent:recent.slice(0,6)).map(key=><div key={key} className={selection===key?'active':''}><button type="button" aria-pressed={selection===key} onClick={()=>activate(key)}>{targets.find(t=>t.key===key)?.name||'会话'}{key.startsWith('thread:')&&<small> · {new Date(sessions.find(c=>threadKey(c.id)===key)?.updatedAt||0).toLocaleString('zh-CN', {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}</small>}</button></div>)}</div></div>}
  {notice&&<p role="alert">{notice}</p>}
- {room?<><div ref={log} className="home-chat-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=><div key={m.id} className={m.senderId===user.id?'home-chat-user':'home-room-other'}><small>{room.people.find(p=>p.id===m.senderId)?.name||'成员'}</small><div>{m.q}</div><RoomServiceReply message={m}/></div>):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
+ {room?<><div ref={log} className="home-chat-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=><div key={m.id} className={m.senderId===user.id?'home-chat-user':'home-room-other'}><small>{room.people.find(p=>p.id===m.senderId)?.name||'成员'}</small><div>{m.q}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div><RoomServiceReply message={m}/></div>):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
  <RoomComposer key={room.id} store={store} user={user} platform={platform} setStore={setStore} roomId={room.id} drafts={roomDrafts.current}/></>:
  target?<div className="conversation-home-market"><MarketConversation key={selection} drafts={drafts.current} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id}/></div>:
- <><div className="home-chat-history"><div className="home-chat-empty"><h3>{user.role==='教师端'?'您好，'+user.name+(user.name.endsWith('老师')?'':'老师')+'！':'选择会话开始交流'}</h3><p>选择资源商品或群聊开始交流。商品按输入和输出 Token 扣除积分，使用本人商品也计费。</p></div></div>
- <div className="conversation-empty-compose"><textarea aria-label="会话消息" placeholder="请先选择聊天对象" disabled/><button type="button" className="primary" disabled>发送</button></div></>}
+ <div className="home-chat-history conversation-welcome"><div className="home-chat-empty"><span className="home-chat-empty-icon" aria-hidden="true">◈</span><h3>{user.role==='教师端'?'您好，'+user.name+(user.name.endsWith('老师')?'':'老师')+'！':'选择会话开始交流'}</h3><p>选择聊天对象后，即可输入文字、语音或导入文本文件。</p><button type="button" className="primary" onClick={()=>setPicker('choose')}>选择聊天对象</button></div></div>}
  {picker&&<TargetPicker targets={targets} categories={serviceCategorySettings(store).map(c=>c.name)} mode={picker} onClose={()=>setPicker(null)} onConfirm={confirm}/>}
  </section>;
 }

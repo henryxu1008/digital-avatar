@@ -38,5 +38,17 @@ try{
  await btn('开始商品对话').click();assert.equal(await p.getByLabel('会话消息').inputValue(),'什么是人工智能？');
  await btn('发送').click();
  await p.getByText('【课程问答库】课程问答测试答案').waitFor();assert.deepEqual(errors,[]);
+ await studentDialog.locator('input[type=file]').setInputFiles({name:'课堂笔记.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-demo')});
+ await studentDialog.getByText(/待发送 · 课堂笔记.pdf/).waitFor();
+ await p.keyboard.press('Escape');await studentDialog.waitFor({state:'hidden'});
+ await btn('开始商品对话').click();await studentDialog.getByText(/待发送 · 课堂笔记.pdf/).waitFor();
+ await studentDialog.getByRole('button',{name:'发送'}).click();
+ await studentDialog.getByRole('button',{name:/课堂笔记.pdf ·/}).click();
+ await studentDialog.getByRole('link',{name:'下载附件'}).waitFor();
+ await studentDialog.locator('input[type=file]').setInputFiles({name:'课堂摘要.txt',mimeType:'text/plain',buffer:Buffer.from('课堂摘要正文')});
+ await studentDialog.getByRole('button',{name:'发送'}).click();
+ await studentDialog.getByRole('button',{name:/课堂摘要.txt ·/}).click();
+ await studentDialog.locator('.chat-attachment').filter({hasText:'课堂摘要.txt'}).getByRole('button',{name:'预览文档文本'}).click();
+ await studentDialog.getByText('课堂摘要正文',{exact:true}).waitFor();
  console.log('Course service publish, preview, return and student conversation passed');
 }finally{await browser?.close();server.kill()}

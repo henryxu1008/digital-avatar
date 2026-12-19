@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {directoryRows,sortDirectory,setVisitorDirectoryStatus,maskContact,directoryInformation,directoryClasses,directoryDate} from '../src/user-directory.ts';
+import {directoryRows,sortDirectory,setVisitorDirectoryStatus,directoryContact,directoryInformation,directoryClasses,directoryDate,directoryDateTime,visitorRegistrationTime} from '../src/user-directory.ts';
 import {principalKey,openVisitorAccount} from '../src/market-conversations.ts';
 
 test('directory follows account sources and uses administrator, teacher, student, visitor order',()=>{
@@ -11,7 +11,25 @@ test('directory follows account sources and uses administrator, teacher, student
  assert.equal(rows.filter(r=>r.type==='访客').length,1);
  const withVisitor={...s,visitorAccounts:[...s.visitorAccounts,{id:'V-NEW',name:'新访客',points:3,ledger:[],credential:{email:'example@example.com',salt:'x',hash:'y'}}]};
  assert.equal(directoryRows(withVisitor).filter(r=>r.type==='访客').length,2);
- assert.equal(maskContact('example@example.com'),'ex***@example.com');
+ assert.equal(directoryContact('example@example.com'),'example@example.com');
+ assert.equal(directoryContact('19900000001'),'19900000001');
+ assert.equal(directoryContact(), '—');
+});
+
+test('visitor registration uses the saved time or the original opening entry only',()=>{
+ const visitor={id:'V1',name:'访客',points:0,ledger:[{orderId:'allocation:1',amount:2,time:'2026-12-01T00:00:00Z'},{orderId:'opening:V1',amount:0,time:'2026-01-02T03:04:00Z'}]};
+ assert.equal(visitorRegistrationTime(visitor),'2026-01-02T03:04:00Z');
+ assert.equal(visitorRegistrationTime({...visitor,createdAt:'2026-02-03T04:05:00Z'}),'2026-02-03T04:05:00Z');
+ assert.equal(visitorRegistrationTime({...visitor,ledger:visitor.ledger.slice(0,1)}),undefined);
+ assert.match(directoryDateTime(visitorRegistrationTime(visitor)),/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+ assert.equal(directoryDateTime('invalid'),'');
+});
+
+test('registration sorting keeps missing and invalid dates last in both directions',()=>{
+ const rows=[{id:'a',createdAt:'invalid'},{id:'b',createdAt:'2026-02-01T00:00:00Z'},{id:'c',createdAt:'2025-01-01T00:00:00Z'}]
+  .map(r=>({...r,type:'访客'}));
+ assert.deepEqual(sortDirectory(rows,'注册时间').map(r=>r.id),['b','c','a']);
+ assert.deepEqual(sortDirectory(rows,'注册时间升序').map(r=>r.id),['c','b','a']);
 });
 test('visitor status is shared with authorization and restricted admins cannot change it',()=>{
  const s=seedStore(),full=activeUser(s,'A001'),limited={...full,id:'A-TEST',access:'受限管理'};

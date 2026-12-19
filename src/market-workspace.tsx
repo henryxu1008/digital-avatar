@@ -1,3 +1,5 @@
+import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachment} from './chat-attachments';
+import {ComposerTools} from './composer-tools';
 import {ProductFeedbackForm} from './product-feedback-ui';
 import {translate} from './i18n';
 import {ServiceUsagePanel} from './service-usage-panel';
@@ -19,14 +21,16 @@ import type {VerificationChallenge} from './visitor-verification';
 import {spendablePoints} from './wallet-allocation';
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
-type MarketDraft={text:string;product:string};
+type MarketDraft={text:string;product:string;file?:File};
 export function MarketConversation({store,setStore,platform,principal,entryKey,drafts,initialText,sessionId}:{principal:MarketPrincipal;entryKey:string;sessionId?:string;initialText?:string;drafts?:Map<string,MarketDraft>}&Shared){
  const resolved=resolveMarketEntry(store,platform,entryKey,principal);
  const entry=resolved?.products.length?resolved:undefined;
  const draftKey=sessionId||entryKey; const conversation=marketSessions(store,principal).find(c=>c.agentKey===entryKey&&(!sessionId||c.id===sessionId));
  const [text,setText]=useState(()=>initialText||drafts?.get(draftKey)?.text||''),[product,setProduct]=useState(()=>drafts?.get(draftKey)?.product||''),[notice,setNotice]=useState('');
  const composeRef=useRef<HTMLTextAreaElement>(null);
- useEffect(()=>{if(drafts){if(text||product)drafts.set(draftKey,{text,product});else drafts.delete(draftKey)}},[drafts,draftKey,text,product]);
+ const latestStore=useRef(store);latestStore.current=store;
+ const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(draftKey)?.file||null),[sending,setSending]=useState(false);const sendingRef=useRef(false);
+ useEffect(()=>{if(drafts){if(text||product||pendingFile)drafts.set(draftKey,{text,product,file:pendingFile||undefined});else drafts.delete(draftKey)}},[drafts,draftKey,text,product,pendingFile]);
  useEffect(()=>{
   if(product&&!entry?.products.some(p=>p.id===product)){setProduct('');setNotice('所选服务已变更或下架，请重新选择。')}
  },[entry,product]);
@@ -45,17 +49,23 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  useEffect(()=>{const log=logRef.current;if(log)log.scrollTop=log.scrollHeight},[conversation?.messages.length]);
  useEffect(()=>{if(route&&(!('userId' in principal)||principal.userId!==route.ownerId))setStore(s=>recordVisit(s,route,visit.current))},[entryKey,setStore]);
  const submitLead=()=>{if(!route)return;const result=createLead(store,route,lead,'对话引导');if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
- const commit=(next:Store)=>{if(next===store){setNotice('操作未完成，请检查资源授权、服务状态及积分余额。');return false}setStore(next);setNotice('');return true};
  if(!entry){
   if(conversation)return <div className="market-chat"><div className="market-chat-head"><h2>历史会话</h2><p>资源已下架或授权已失效，历史记录仅供查看。</p></div>
-   <div className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}</div>{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">演示估算 · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}{m.orderId&&<small>关联订单 {m.orderId}</small>}</div>)}</div>
+   <div className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">演示估算 · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}{m.orderId&&<small>关联订单 {m.orderId}</small>}</div>)}</div>
    <p className="muted">该资源目前无法继续发送消息或确认服务。</p></div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
- const send=()=>{const issue=serviceSendIssue(store,principal,platform,entryKey,text);if(issue){setNotice(issue);return}if(commit(appendMarketMessage(store,principal,platform,entryKey,text,product||undefined,sessionId))){setText('');setProduct('');composeRef.current?.focus()}};
+ const send=async()=>{if(sendingRef.current)return;const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message);if(issue){setNotice(issue);return}
+ sendingRef.current=true;setSending(true);let attachment;
+ try{if(pendingFile)attachment=await storeChatAttachment(pendingFile);
+ const current=latestStore.current,next=appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,sessionId,attachment);
+ if(next===current){if(attachment)await removeChatAttachment(attachment.id);setNotice(serviceSendIssue(current,principal,platform,entryKey,message)||'发送失败，请检查会话状态。');return}
+ setStore(next);setNotice('');setText('');setProduct('');setPendingFile(null);composeRef.current?.focus();
+ }catch(e){setNotice(e instanceof Error?e.message:'附件保存失败。')}finally{sendingRef.current=false;setSending(false)}
+ };
  return <div className="market-chat"><div className="market-chat-head"><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
  <div ref={logRef} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">{entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？'}</div>
- {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}</div>{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">演示估算 · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}
+ {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">演示估算 · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}
  {m.offer&&<small className="muted">历史固定价格服务已停用，请按当前商品规则重新对话。</small>}
  </div>)}
  </div>
@@ -64,7 +74,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   <div className="actions">{suggestedQuestions.map(q=><button key={q.id} type="button" onClick={()=>{if(text.trim()&&text!==q.question&&!window.confirm('用此问题替换当前未发送内容？'))return;setText(q.question);setNotice('');composeRef.current?.focus()}}>{q.question}</button>)}</div>
   <small className="muted">选择后可编辑，点击发送才会计费。</small>
  </details>}
- <div className="market-compose"> <form onSubmit={e=>{e.preventDefault();send()}}><textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing&&text.trim()){e.preventDefault();send()}}} placeholder="输入消息，描述你的需求…"/><button className="primary" disabled={!text.trim()||!!quote&&balance!==undefined&&quote.points>balance}>发送</button></form>
+ <div className="market-compose">{pendingFile&&<PendingAttachment file={pendingFile} onRemove={()=>setPendingFile(null)}/>}<ComposerTools onFile={f=>{if(!pendingFile||window.confirm("替换当前待发送附件？"))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?"\n":"")+value;if(next.length>2000)return false;setText(next);return true}}/> <form onSubmit={e=>{e.preventDefault();send()}}><textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing&&text.trim()){e.preventDefault();send()}}} placeholder="输入消息，描述你的需求…"/><button className="primary" disabled={sending||(!text.trim()&&!pendingFile)||!!quote&&balance!==undefined&&quote.points>balance}>发送</button></form>
  {quote&&balance!==undefined&&quote.points>balance&&<p role="alert">可用积分不足，请调整输入或切换其他服务。</p>}
  <small className="muted">Ctrl / Command + Enter 发送 · {text.length}/2000</small>
  <ProductFeedbackForm store={store} setStore={setStore} principal={principal} ownerId={entry.ownerId||'platform'} productId={entry.products[0].id}/>

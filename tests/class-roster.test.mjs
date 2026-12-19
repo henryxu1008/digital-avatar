@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser,saveClass,saveOrganization} from '../src/identity.ts';
-import {classRosterAccess,rosterCandidates,saveClassRoster,classDeletionIssue,removeClass} from '../src/class-roster.ts';
+import {classRosterAccess,rosterCandidates,previewRosterImport,saveClassRoster,classDeletionIssue,removeClass} from '../src/class-roster.ts';
 import {reviewClassImport} from '../src/class-import.ts';
 
 test('teachers manage only assigned class rosters within their organization subtree',()=>{
@@ -13,6 +13,8 @@ test('teachers manage only assigned class rosters within their organization subt
  assert.equal(saveClassRoster(s,teacher,'C02',['S001']),s);
  assert.equal(saveClassRoster(s,teacher,'C01',['S-OTHER123']),s);
  assert.equal(saveClassRoster(s,student,'C01',[]),s);
+ assert.equal(classRosterAccess(s,admin,'C01'),undefined);
+ assert.equal(saveClassRoster(s,admin,'C01',[]),s);
  s=saveClassRoster(s,teacher,'C01',['S001','S-CHILD123']);
  assert.ok(s.classes.find(c=>c.id==='C01').studentIds.includes('S-CHILD123'));
  s=saveClassRoster(s,teacher,'C01',[]);assert.equal(s.classes.find(c=>c.id==='C01').studentIds.length,0);
@@ -46,4 +48,25 @@ test('existing disabled students can be retained, and removed students cannot be
  s=saveClassRoster(s,teacher,'C01',[]);
  assert.equal(s.classImports[0].status,'已拒绝');
  assert.equal(reviewClassImport(s,admin,'pending',true,'通过'),s);
+});
+
+test('bulk roster preview validates scope, duplicates and existing students',()=>{
+ let s=seedStore();const teacher=activeUser(s,'T001'),admin=activeUser(s,'A001'),student=activeUser(s,'S001');
+ s={...s,users:[...s.users,{...student,id:'S-NEW',phone:'19900009998',orgId:'O01'},{...student,id:'S-OUT',phone:'19900009997',orgId:'O02'}]};
+ assert.deepEqual(previewRosterImport(s,admin,'C01','S-NEW'),[]);
+ assert.deepEqual(previewRosterImport(s,teacher,'C02','S-NEW'),[]);
+ const rows=previewRosterImport(s,teacher,'C01','账号\nS-NEW\n19900009998\nS001\nS-OUT\nmissing');
+ assert.equal(rows.length,5);
+ assert.equal(rows[0].studentId,'S-NEW');assert.equal(rows[0].error,'');
+ assert.equal(rows[1].error,'名单内重复');assert.equal(rows[2].error,'已在班级');
+ assert.ok(rows[3].error);assert.ok(rows[4].error);
+ assert.deepEqual(previewRosterImport(s,teacher,'C01','x'.repeat(100001)),[]);
+});
+
+test('teacher enrollment resolves matching legacy requests',()=>{
+ let s=seedStore();const teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ s={...s,users:[...s.users,{...student,id:'S-NEW',phone:'19900009998',orgId:'O01'}],
+  classImports:[{id:'pending',classId:'C01',requesterId:'T001',studentIds:['S-NEW'],createdAt:'',status:'待审批'}]};
+ s=saveClassRoster(s,teacher,'C01',['S001','S-NEW']);
+ assert.equal(s.classImports[0].status,'已通过');assert.equal(s.classImports[0].reviewerId,'T001');
 });

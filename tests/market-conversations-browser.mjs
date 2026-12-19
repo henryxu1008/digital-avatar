@@ -74,6 +74,8 @@ try{
  await btn('注册并继续').click();await p.locator('.visitor-account-trigger').filter({hasText:'注册测试'}).waitFor();
  await btn('我的账户').click();await p.getByText(/账户编号 · V-/).waitFor();
  const registered=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).visitorAccounts.find(v=>v.name==='注册测试'));assert.equal(registered.points,0);
+ assert.ok(Number.isFinite(Date.parse(registered.createdAt)));
+ assert.equal(registered.credential.email,'visitor@example.com');
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();
  await p.getByPlaceholder('输入邮箱或 V001').fill('visitor@example.com');await p.getByPlaceholder('输入演示密码').fill('TestPassword123');await btn('登录访客端').click();
  await p.locator('.visitor-account-trigger').filter({hasText:'注册测试'}).waitFor();
