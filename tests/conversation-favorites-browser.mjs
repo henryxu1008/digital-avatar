@@ -74,7 +74,7 @@ try{
  assert.equal(await input.inputValue(),'甲的草稿');
  await workspace.getByRole('button',{name:/提纲商品乙/}).click();
  await input.fill('乙的问题');
- await workspace.locator('.chat-pane-head').getByRole('button',{name:'收藏会话',exact:true}).click();
+ await workspace.locator('.chat-pane-head').getByRole('button',{name:'收藏当前会话',exact:true}).click();
  await favorites.getByText('提纲商品乙',{exact:true}).waitFor();
  await workspace.getByRole('button',{name:/提纲商品甲/}).click();
  assert.equal(await input.inputValue(),'甲的草稿');
@@ -99,7 +99,7 @@ try{
  await page.reload();await favorites.getByText('提纲商品乙',{exact:true}).waitFor();
  await favorites.locator('.home-task-row').filter({hasText:'提纲商品乙'}).getByRole('button',{name:'打开'}).click();
  await workspace.getByText('乙的问题',{exact:true}).waitFor();
- await workspace.locator('.chat-pane-head').getByRole('button',{name:'取消收藏会话',exact:true}).click();
+ await workspace.locator('.chat-pane-head').getByRole('button',{name:'取消收藏当前会话',exact:true}).click();
  assert.equal(await favorites.getByText('提纲商品乙',{exact:true}).count(),0);
  assert.deepEqual(errors,[]);
  console.log('Conversation picker and independent threads browser flow passed');

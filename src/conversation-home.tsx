@@ -139,7 +139,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  <div className="chat-workspace-pane">
  <div className="chat-pane-head"><span className="conversation-option-icon"><TargetIcon kind={room?'群聊':target?.category||'学习辅导'}/></span>
  <div><h3>{target?.name||'聊天窗口'}</h3><p>{target?(room?'授权群聊':target.available?(target.detail||target.kind):'历史记录 · 仅供查看'):'请选择聊天对象或新建会话'}</p></div>
- {target&&<button type="button" className="chat-favorite" aria-label={favorites.includes(favoriteKey)?'取消收藏会话':'收藏会话'} aria-pressed={favorites.includes(favoriteKey)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,favoriteKey))}>{favorites.includes(favoriteKey)?'★':'☆'}</button>}
+ {target&&<button type="button" className="chat-favorite" aria-pressed={favorites.includes(favoriteKey)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,favoriteKey))}><span aria-hidden="true">{favorites.includes(favoriteKey)?'★':'☆'}</span>{favorites.includes(favoriteKey)?'取消收藏当前会话':'收藏当前会话'}</button>}
  </div>
  {notice&&<p role="alert">{notice}</p>}
  {room?<><div ref={log} className="home-chat-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=><div key={m.id} className={m.senderId===user.id?'home-chat-user':'home-room-other'}><small>{room.people.find(p=>p.id===m.senderId)?.name||'成员'}</small><div>{m.q}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div><RoomServiceReply message={m}/></div>):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>

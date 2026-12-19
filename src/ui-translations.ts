@@ -464,4 +464,6 @@ export const extraTranslations=`用户|User
 今天|Today
 昨天|Yesterday
 从资源广场选择聊天对象，可一次选择多个。|Choose one or more chat targets from the Resource Plaza.
-新建会话会创建独立记录。选择聊天对象可一次打开多个对象并继续已有会话。会话可单独收藏，商品调用按规则扣除积分。|New conversations create independent records. Select multiple targets to resume their conversations. Each conversation can be favorited. Product usage is charged according to its rules.`;
+新建会话会创建独立记录。选择聊天对象可一次打开多个对象并继续已有会话。会话可单独收藏，商品调用按规则扣除积分。|New conversations create independent records. Select multiple targets to resume their conversations. Each conversation can be favorited. Product usage is charged according to its rules.
+收藏当前会话|Favorite Current Conversation
+取消收藏当前会话|Remove Current Conversation from Favorites`;
