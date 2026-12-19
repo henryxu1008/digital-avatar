@@ -22,7 +22,7 @@ function PageJump({page,total,onPage}:{page:number;total:number;onPage:(n:number
  const apply=()=>{const n=Number(value);if(Number.isInteger(n)&&n>=1&&n<=total){onPage(n);setValue(String(n));setInvalid(false)}else{setValue(String(page));setInvalid(true)}};
  return <span className="document-page-jump"><label>页码 <input aria-label="跳转页码" aria-invalid={invalid} type="number" min={1} max={total} value={value} onChange={e=>{setValue(e.target.value);setInvalid(false)}} onBlur={apply} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();apply()}}}/></label><span>/ {total}</span>{invalid&&<small role="status">请输入 1–{total} 之间的整数</small>}</span>;
 }
-export function CourseDocumentPreview({course,name,onClose,onStudy,initialLabel,archiveInfo}:{course:Course;name:string;onClose:()=>void;onStudy?:()=>void;initialLabel?:string;archiveInfo?:string}){
+export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,initialLabel,archiveInfo}:{course:Course;name:string;onClose:()=>void;onStudy?:(section?:{label:string;text:string})=>void;studyLabel?:string;initialLabel?:string;archiveInfo?:string}){
  const asset=course.materialAssets?.[name];const [loaded,setLoaded]=useState<Loaded|null>(null),[error,setError]=useState(''),[page,setPage]=useState(1),[zoom,setZoom]=useState(1),[loading,setLoading]=useState(true),[attempt,setAttempt]=useState(0);
  const previewDialog=useDialogKeyboard(true,onClose);
  useEffect(()=>{let active=true;setLoaded(null);setError('');setPage(1);setZoom(1);setLoading(true);if(!asset){setLoading(false);setError('该资料尚未上传原文，请联系教师补充。');return}loadCourseFile(asset).then(d=>{if(active){setLoaded(d);if(initialLabel){const index=d.sections.findIndex(s=>s.label===initialLabel);if(index>=0)setPage(index+1)}}}).catch(e=>{if(active)setError(e instanceof Error?e.message:'文件读取失败')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[asset?.id,name,initialLabel,attempt]);
@@ -36,7 +36,7 @@ export function CourseDocumentPreview({course,name,onClose,onStudy,initialLabel,
  {total>1&&<span className="document-toolbar-divider"/>}<button aria-label="缩小" disabled={zoom<=.5} onClick={()=>setZoom(z=>Math.max(.5,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="放大" disabled={zoom>=2} onClick={()=>setZoom(z=>Math.min(2,z+.25))}>＋</button></div>}
  {loaded&&asset?.kind!=='pdf'&&<small className="document-preview-note">真实文件的正文 / 数据预览，不保证原始版式；表格最多显示每个工作表前 2000 行、100 列。</small>}
  <div className="document-preview-body" aria-busy={loading}>{loading?<p className="muted">正在读取原文…</p>:error?<><p role="alert">{error}</p>{asset&&<button onClick={()=>setAttempt(n=>n+1)}>重新读取</button>}</>:loaded&&asset?.kind==='pdf'?<PdfPage doc={loaded} page={page} zoom={zoom} onError={setError}/>:section?<SectionContent section={section} zoom={zoom}/>:<p className="muted">暂无可读取内容</p>}</div>
- {onStudy&&<div className="modal-actions"><button className="primary" disabled={!loaded||!!error} onClick={onStudy}>AI学习</button></div>}</div></div>;
+ {onStudy&&<div className="modal-actions"><button className="primary" disabled={!loaded||!!error||!!studyLabel&&!section?.text.trim()} onClick={()=>onStudy(section)}>{studyLabel||'AI学习'}</button></div>}</div></div>;
 }
 type Draft={original?:string;name:string;book:string;chapter:string;file?:File;requiresFile?:boolean};
 export function TeacherCourseFiles({store,user,courseId,onCourse,setStore,notify}:{store:Store;user:User;courseId:number;onCourse:(n:number)=>void;setStore:(s:Store)=>void;notify:(s:string)=>void}){

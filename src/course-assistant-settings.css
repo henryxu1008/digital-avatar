@@ -1,0 +1,12 @@
+.assistant-settings-fields {
+ display:grid;
+ gap:10px;
+ border:1px solid #dedbea;
+ border-radius:12px;
+ padding:14px;
+ margin:14px 0;
+ min-width:0;
+}
+.assistant-settings-fields legend {padding:0 6px;font-weight:600;color:#352c58}
+.assistant-settings-fields label:not(.field) {display:flex;align-items:center;gap:8px}
+.assistant-settings-fields input[type=checkbox] {width:auto;accent-color:#6547e8}

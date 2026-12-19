@@ -195,3 +195,14 @@ body .visitor-market>header{padding-right:max(132px,calc((100vw - 1904px)/2))}
 .course-service-dialog .market-chat{min-height:0}
 .course-service-dialog .market-chat-log{flex:none;max-height:38dvh;min-height:100px}
 .course-service-dialog .market-compose textarea{min-height:80px}
+.market-course-mode{display:grid;gap:6px;padding:10px 12px;margin:8px 0;border:1px solid #e4dff2;border-radius:10px;background:#faf8ff}
+.market-course-mode label{display:flex;align-items:center;gap:10px;font-weight:600}
+.market-course-mode select{width:auto;min-width:110px}
+.market-course-sources{margin:8px 0;padding:10px 12px;border:1px solid #e4dff2;border-radius:10px}
+.market-course-sources summary{cursor:pointer;font-weight:600}
+.market-course-sources label{display:flex;align-items:center;gap:8px;margin:8px 0;overflow-wrap:anywhere}
+.market-course-sources input[type=checkbox]{width:auto;flex:none;accent-color:#6547e8}
+.course-citation{margin:4px 0;color:#675a85;font-size:12px;overflow-wrap:anywhere}
+.course-citation>button{padding:3px 7px;border:0;background:transparent;color:#5940bb;text-align:left;text-decoration:underline}
+.course-citation summary{cursor:pointer}
+.course-citation p{white-space:pre-wrap}

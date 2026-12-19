@@ -1,6 +1,7 @@
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User,Ledger} from './identity.ts';
-import {activeUser,isFull,audit,roundPoints,courseIds as courseIdsForDraft} from './identity.ts';
+import {activeUser,isFull,audit,roundPoints,courseIds as courseIdsForDraft,learningModes,defaultSceneGuidance} from './identity.ts';
+import type {LearningMode} from './identity.ts';
 import {skillsFor} from './student-skills.ts';
 import {spendablePoints,sharedDebitParts} from './wallet-allocation.ts';
 import {isPersonalUser} from './personal-access.ts';
@@ -9,15 +10,28 @@ import {contentBlocked} from './content-safety.ts';
 import {avatarBlocked} from './avatar-moderation.ts';
 import type {ServicePolicy} from './service-policy.ts';
 export type TrainingProductStatus='草稿'|'待审核'|'审核未通过'|'已发布'|'已下架';
-export type TrainingProduct={id:string;name:string;description:string;avatarId:number;skillId:string;price:string;policy?:ServicePolicy;status:TrainingProductStatus;updatedAt:string;reviewNote?:string;versions?:Omit<TrainingProduct,'versions'>[]};
+export type CourseAssistantSettings={welcome:string;thinking:boolean;search:boolean;guidance?:Partial<Record<LearningMode,string>>};
+export type TrainingProduct={id:string;name:string;description:string;avatarId:number;skillId:string;price:string;policy?:ServicePolicy;assistantSettings?:CourseAssistantSettings;status:TrainingProductStatus;updatedAt:string;reviewNote?:string;versions?:Omit<TrainingProduct,'versions'>[]};
 export type TrainingProductInput=Omit<TrainingProduct,'id'|'status'|'updatedAt'>&{id?:string};
 export type TrainingOrder={id:string;productId:string;productName:string;price:string;status:'待确认'|'待执行'|'执行中'|'已交付'|'已退款'|'异常待处理'|'已取消';createdAt:string;result?:string;taskId?:string;refundId?:string;buyerId?:string;sellerId?:string;productVersion?:string;input?:string;sourceSessionId?:string;sourceAvatarId?:number;sourceKind?:'资源广场会话'};
 function productTime(previous?:string){const last=previous?Date.parse(previous):0;return new Date(Math.max(Date.now(),Number.isFinite(last)?last+1:0)).toISOString()}
 function own(s:Store,u:User){const a=activeUser(s,u.id);return isPersonalUser(a)?s.personal[a.id]:undefined}
+export function courseAssistantSettings(s:Store,courseId:number,product?:TrainingProductInput):CourseAssistantSettings{
+ const course=s.courses.find(c=>c.id===courseId);
+ return product?.assistantSettings||{welcome:course?.welcome||'你好，有什么课程问题需要协助？',thinking:course?.thinking??true,search:course?.search??false};
+}
+function assistantSettingsIssue(settings?:CourseAssistantSettings){
+ if(settings&&(!settings.welcome.trim()||settings.welcome.length>500||typeof settings.thinking!=='boolean'||typeof settings.search!=='boolean'))return '请填写 1 至 500 字的欢迎语并检查助教设置。';
+ if(settings?.guidance&&Object.entries(settings.guidance).some(([key,value])=>!learningModes.includes(key as LearningMode)||typeof value!=='string'||value.length>500))return '学习场景策略每项最多 500 字。';
+}
+export function courseAssistantGuidance(s:Store,courseId:number,product:TrainingProductInput,mode:LearningMode){
+ return product.assistantSettings?.guidance?.[mode]?.trim()||s.courses.find(c=>c.id===courseId)?.sceneGuidance?.[mode]?.trim()||defaultSceneGuidance[mode];
+}
 export function productsFor(s:Store,u:User){return own(s,u)?.trainingProducts||[]}
 export function ordersFor(s:Store,u:User){if(!own(s,u))return [];return [...(s.trainingTransactions||[]).filter(o=>o.buyerId===u.id||o.sellerId===u.id),...(own(s,u)?.trainingOrders||[])]}
 export function validCapability(s:Store,u:User,p:Pick<TrainingProduct,'avatarId'|'skillId'>){const owner=own(s,u);return !!owner?.avatars.some(a=>a.id===p.avatarId)&&skillsFor(s,u).some(k=>k.id===p.skillId&&k.enabled&&k.avatarIds.includes(p.avatarId)&&(k.kind!=='agent'||owner.avatars.some(a=>String(a.id)===k.config)))}
 export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisabledCategory=false):string|undefined{
+ if(p.policy?.courseId!==undefined&&assistantSettingsIssue(p.assistantSettings))return assistantSettingsIssue(p.assistantSettings);
  if(!p.name.trim()||p.name.trim().length>80||!p.description.trim()||p.description.length>1000)return '请补齐商品名称和服务与交付说明';
  if(!validCapability(s,u,p)||avatarBlocked(s,u.id,p.avatarId))return '关联分身或技能已失效';
  if(!p.policy||!validServicePolicy(s,u,p.policy,allowDisabledCategory))return '业务分类、计费规则或授权范围无效';
@@ -42,6 +56,7 @@ export function trainingDraftIssue(s:Store,u:User,d:TrainingProductInput):string
  if(!/^\d{1,6}(?:\.\d{1,4})?$/.test(d.price.trim())||Number(d.price)<=0)return '费率须大于 0，最多 4 位整数和 4 位小数。';
 }
 export function trainingDraftSaveIssue(s:Store,u:User,d:TrainingProductInput):string|undefined{
+ if(d.policy?.courseId!==undefined&&assistantSettingsIssue(d.assistantSettings))return assistantSettingsIssue(d.assistantSettings);
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id);
  if(!owner||d.id&&(!old||!['草稿','审核未通过','已下架'].includes(old.status)))return '商品不存在或当前状态不可编辑。';
  if(!d.name.trim()||d.name.trim().length>80)return '请输入 1 至 80 字的商品名称。';
@@ -58,10 +73,20 @@ export function saveTrainingProduct(s:Store,u:User,d:TrainingProductInput,partia
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id),name=d.name.trim(),description=d.description.trim(),price=d.price.trim();
  if(!owner||(partial?trainingDraftSaveIssue(s,u,d):trainingDraftIssue(s,u,d)))return s;
  const prior=old?(({versions,...snapshot})=>snapshot)(old):undefined;
- const item:TrainingProduct={id:old?.id||crypto.randomUUID(),name,description,avatarId:d.avatarId,skillId:d.skillId,price:price?Number(price).toFixed(4):'',policy:d.policy,status:'草稿',updatedAt:productTime(old?.updatedAt),versions:prior?[prior,...(old?.versions||[])]:undefined};
+ const item:TrainingProduct={id:old?.id||crypto.randomUUID(),name,description,avatarId:d.avatarId,skillId:d.skillId,price:price?Number(price).toFixed(4):'',policy:d.policy,assistantSettings:d.policy?.courseId!==undefined?d.assistantSettings:undefined,status:'草稿',updatedAt:productTime(old?.updatedAt),versions:prior?[prior,...(old?.versions||[])]:undefined};
  return {...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:old?all.map(x=>x.id===item.id?item:x):[item,...all]}}};
 }
 function previousVersion(p:TrainingProduct){const {versions,...snapshot}=p;return [snapshot,...(versions||[])]}
+export function updateCourseAssistant(s:Store,u:User,id:string,name:string,settings:CourseAssistantSettings):Store{
+ const actor=activeUser(s,u.id),owner=own(s,u),item=productsFor(s,u).find(p=>p.id===id),courseId=item?.policy?.courseId;
+ if(!actor||actor.role!=='教师端'||!owner||!item||item.status!=='已发布'||courseId===undefined||!courseIdsForDraft(s,actor).includes(courseId)||assistantSettingsIssue(settings))return s;
+ const nameTrimmed=name.trim();
+ if(productsFor(s,u).some(p=>p.id!==id&&p.name===nameTrimmed))return s;
+ const nextItem={...item,name:nameTrimmed,assistantSettings:{...settings,welcome:settings.welcome.trim()},versions:previousVersion(item),updatedAt:productTime(item.updatedAt)};
+ if(trainingPublishIssue(s,actor,nextItem,true))return s;
+ if(item.name===nameTrimmed&&JSON.stringify(courseAssistantSettings(s,courseId,item))===JSON.stringify(nextItem.assistantSettings))return s;
+ return audit({...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:productsFor(s,u).map(p=>p.id===id?nextItem:p)}}},actor,'更新课程 AI 助教 '+nameTrimmed);
+}
 export function changeTrainingProduct(s:Store,u:User,id:string,action:'submit'|'withdraw'|'remove'|'unpublish'):Store{
  const owner=own(s,u),all=productsFor(s,u),item=all.find(x=>x.id===id);
  if(!owner||!item)return s;

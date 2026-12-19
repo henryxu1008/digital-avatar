@@ -29,7 +29,7 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
  const links=course?[
   {title:'教材与资料',description:'维护教材章节和课程学习资料',count:course.materials.length+' 份',page:'教材与资料'},
   {title:'问答库',description:'维护课程问答及版本',count:teacherCourseQA(store,user,course.id).filter(q=>q.enabled).length+' 条启用',page:'问答库'},
-  {title:'课程专属商品',description:serviceIssue?'服务不可用：'+serviceIssue+'。请进入商品页处理。':publishedService?'当前服务：'+publishedService.name+' · 由本人分身和技能提供':'创建并发布课程专属商品，绑定本人分身和技能后供授权学生使用',count:serviceIssue?'需处理':publishedService?'已发布':courseProducts.length?courseProducts.length+' 项未发布':'尚未配置',page:'技能商品'},
+  {title:'课程专属商品',description:serviceIssue?'课程 AI 助教不可用：'+serviceIssue+'。请进入商品页处理。':publishedService?'课程 AI 助教：'+publishedService.name+' · 由本人分身和技能提供':'通过课程专属商品配置 AI 助教，绑定本人分身和技能后供授权学生使用',count:serviceIssue?'需处理':publishedService?'已发布':courseProducts.length?courseProducts.length+' 项未发布':'尚未配置',page:'技能商品'},
   {title:'作业与测验',description:'发布任务、批阅和查看成绩',count:new Set(data.works.filter(w=>w.courseId===course.id).map(w=>w.assignmentId||w.id)).size+' 项记录',page:'作业与测验'},
   {title:'实验安排',description:'安排本课程实验和指导',count:experimentAssignmentsFor(store,user).filter(a=>a.courseId===course.id).length+' 项',page:'实验安排'},
   {title:'学情分析',description:'查看授权学生学习反馈',count:cls?cls.studentIds.length+' 名学生':'班级未分配',page:'学情分析'},
@@ -38,7 +38,7 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
  if(course)return <div className="teacher-course-ui">
   <button className="teacher-course-back" onClick={()=>setSelected(null)}>← 返回课程列表</button>
   <section className="teacher-course-banner">
-   {course.coverImage?<img className="teacher-course-cover" src={course.coverImage} alt="课程封面"/>:<div className="teacher-course-banner-icon" aria-hidden="true">▤</div>}
+   <div className="teacher-course-banner-icon" aria-hidden="true">▤</div>
    <div className="teacher-course-banner-copy"><span className="teacher-course-status">{status(course)}</span><h1>{course.name}</h1><p>{course.courseIntro||'暂无课程简介'}</p></div>
    <button onClick={()=>onEdit(course)}>编辑信息</button>
   </section>
@@ -59,7 +59,7 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
   <section className="teacher-course-panel">
    <div className="teacher-course-toolbar"><h2>课程列表 <span>{visible.length}</span></h2><input aria-label="搜索管理课程" placeholder="搜索课程、学期或班级" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><label className="teacher-course-filter">教学状态 <select aria-label="教学状态" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}>{['全部','未开始','进行中','已结束','未设置'].map(v=><option key={v}>{v}</option>)}</select></label></div>
    <div className="teacher-course-grid">{rows.map(c=><article className="teacher-course-card" key={c.id}>
-    <div className="teacher-course-card-cover">{c.coverImage?<img src={c.coverImage} alt=""/>:<svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M12 6v14M3 5c4-1 6 0 9 2 3-2 5-3 9-2v13c-4-1-6 0-9 2-3-2-5-3-9-2z"/></svg>}
+    <div className="teacher-course-card-cover"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M12 6v14M3 5c4-1 6 0 9 2 3-2 5-3 9-2v13c-4-1-6 0-9 2-3-2-5-3-9-2z"/></svg>
      <span className="teacher-course-status">{status(c)}</span></div>
     <div className="teacher-course-card-body"><h3>{c.name}</h3><p className="teacher-course-card-intro">{c.courseIntro||'暂无课程简介'}</p>
      <dl><div><dt>学年学期</dt><dd>{[c.academicYear,c.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div><div><dt>授权班级</dt><dd>{classes.find(b=>b.id===c.classId)?.name||'未分配'}</dd></div><div><dt>课程资料</dt><dd>{c.materials.length} 份</dd></div></dl>

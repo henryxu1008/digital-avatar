@@ -4,8 +4,6 @@
 .student-courses-page .student-course-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .student-courses-page .student-course-card{max-width:none;border:1px solid #e7e3f1;background:#fff;box-shadow:0 4px 16px #33236108}
 .course-cover-new{min-height:120px;position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;padding:18px;gap:8px;color:#403478;background:linear-gradient(125deg,#f0ebff,#dee4fc);overflow:hidden}
-.course-cover-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
-.course-cover-new:has(.course-cover-img)::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#f6f1ffed,#f6f1ff80);z-index:-1}
 .course-cover-text{min-width:0}.course-cover-text h3{font-size:18px;line-height:1.45;margin:7px 0;color:#3b2c78;overflow-wrap:anywhere}
 .course-cover-text small{display:block;font-size:11px;color:#6d628f;line-height:1.5}
 .course-cover-symbol{display:grid;place-items:center;flex:none;width:43px;height:43px;border-radius:12px;color:#6b56c6;background:#ffffffa6}
@@ -38,7 +36,6 @@
 .course-detail-clean .chapter-expand{display:flex;align-items:center;gap:7px;text-align:left;min-width:0;border:0;background:transparent;white-space:normal;padding:8px 0}
 .chapter-expand strong{overflow-wrap:anywhere}.chapter-expand small{flex:none;color:#79738d;font-size:11px}
 .course-detail-clean .course-material-actions{flex:0 0 auto;display:flex;gap:6px;flex-wrap:wrap}
-.course-cover-preview{display:flex;align-items:center;gap:12px}.course-cover-preview img{width:150px;height:85px;object-fit:cover;border-radius:8px}
 @container (max-width:1220px){.student-courses-page .student-course-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container (max-width:860px){.student-courses-page .student-course-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.course-detail-columns{grid-template-columns:1fr}}
 @container (max-width:540px){.student-courses-page .student-course-grid{grid-template-columns:1fr}.course-detail-shortcuts{grid-template-columns:1fr;gap:8px}.course-detail-shortcuts button{min-height:60px}.course-detail-clean .course-material-row{flex-wrap:wrap;gap:8px}.course-detail-clean .course-material-actions{flex-basis:100%;justify-content:flex-end}.course-detail-clean .course-detail-banner{padding:14px}.course-detail-columns>section{padding:14px}}

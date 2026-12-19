@@ -22,6 +22,6 @@ export function ComposerTools({onInsert,onFile}:{onInsert:(text:string)=>boolean
  return <div className="composer-tools"><button type="button" onClick={voice} aria-pressed={listening}>{listening?'停止语音':'语音输入'}</button>
  <button type="button" onClick={()=>file.current?.click()}>添加文件</button>
  <input ref={file} type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.zip,.rar,.7z,.mp3,.wav,.m4a,.mp4,.mov" hidden onChange={e=>{const f=e.target.files?.[0];if(f){const issue=attachmentIssue(f);if(issue)setNotice(issue);else{setNotice('');onFile(f)}}e.target.value=''}}/>
- <small>图片、文档、音视频及压缩包，单个不超过 10 MB。商品对话暂仅传递文件名。</small>
+ <small>单个文件不超过 10 MB。附件保存在当前浏览器。课程对话可匹配文档文本，其他商品暂不读取正文。</small>
  {notice&&<small role="status">{notice}</small>}</div>;
 }

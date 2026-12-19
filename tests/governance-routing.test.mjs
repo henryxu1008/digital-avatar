@@ -6,7 +6,7 @@ import {saveAvatarProfile,createAvatarShare,avatarShares,shareAccess} from '../s
 import {publicProfile} from '../src/consultation.ts';
 import {directoryFor} from '../src/agent-directory.ts';
 import {governedAvatars,setAvatarRestriction} from '../src/avatar-moderation.ts';
-import {emptyRouting,saveRouting,resolveModelRoute} from '../src/model-routing.ts';
+import {emptyRouting,saveRouting,resolveModelRoute,courseWebSearchPolicy} from '../src/model-routing.ts';
 
 test('avatar governance blocks external access and preserves owner configuration',()=>{
  let s=seedStore();const owner=activeUser(s,'S001'),other=activeUser(s,'S002'),admin=activeUser(s,'A001'),limited=activeUser(s,'A002');
@@ -23,6 +23,16 @@ test('avatar governance blocks external access and preserves owner configuration
  assert.ok(directoryFor(s,owner,[]).some(a=>a.id==='personal-101'));
  s=setAvatarRestriction(s,admin,owner.id,101,false,'复核恢复');
  assert.ok(publicProfile(s,{ownerId:owner.id,avatarId:101}));
+});
+
+test('school search policy defaults to deny and sensitive courses cannot override it',()=>{
+ let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
+ assert.equal(courseWebSearchPolicy(s,1).allowed,false);
+ const config={...emptyRouting(),allowCourseWebSearch:true,sensitiveCourseIds:[1]};
+ assert.equal(saveRouting(s,teacher,config),s);
+ s=saveRouting(s,admin,config);
+ assert.equal(courseWebSearchPolicy(s,1).allowed,false);
+ assert.equal(courseWebSearchPolicy(s,2).allowed,true);
 });
 test('model routing validates permissions and sensitive course local requirements',()=>{
  let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001'),other=activeUser(s,'S002'),model=s.models.find(m=>m.enabled);

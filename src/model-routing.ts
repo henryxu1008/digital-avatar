@@ -4,9 +4,15 @@ import {activeUser,isFull,audit} from './identity.ts';
 import {classHasTeacher} from './class-teachers.ts';
 export const routingScenes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺','通用对话'] as const;
 export type RoutingScene=typeof routingScenes[number];
-export type ModelRouting={defaultModelId?:number;scenes:Partial<Record<RoutingScene,number>>;localEndpoints:Record<number,string>;sensitiveCourseIds:number[];allowedUserIds:string[];restrictUsers:boolean;updatedAt?:string};
+export type ModelRouting={defaultModelId?:number;scenes:Partial<Record<RoutingScene,number>>;localEndpoints:Record<number,string>;sensitiveCourseIds:number[];allowedUserIds:string[];restrictUsers:boolean;allowCourseWebSearch?:boolean;updatedAt?:string};
 export const emptyRouting=():ModelRouting=>({scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false});
 export function routingFor(s:Store){return s.modelRouting||emptyRouting()}
+export function courseWebSearchPolicy(s:Store,courseId:number):{allowed:boolean;reason:string}{
+ const r=routingFor(s);
+ if(r.sensitiveCourseIds.includes(courseId))return {allowed:false,reason:'敏感课程禁止外网检索'};
+ if(!r.allowCourseWebSearch)return {allowed:false,reason:'学校尚未允许课程联网检索'};
+ return {allowed:true,reason:'学校已允许课程联网检索'};
+}
 export function saveRouting(s:Store,u:User,input:ModelRouting,page:'场景路由'|'本地模型'='场景路由'):Store{
  const actor=activeUser(s,u.id);if(!actor||!canManageAdminPage(s,actor,page))return s;
  const existing=routingFor(s);

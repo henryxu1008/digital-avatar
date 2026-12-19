@@ -4,19 +4,24 @@ import type {ChatAttachment} from './chat-attachments';
 import type {VisitorCredential} from './visitor-auth.ts';
 import {shareAccess} from './personal-avatar.ts';
 import type {Store,User} from './identity.ts';
-import {activeUser,courseIds,resolvePublishedCourseQA} from './identity.ts';
+import {activeUser,courseIds,resolvePublishedCourseQA,defaultSceneGuidance,learningModes} from './identity.ts';
+import type {LearningMode} from './identity.ts';
+import {courseWebSearchPolicy} from './model-routing.ts';
 import type {DiscoverAgent} from './agent-directory.ts';
 import {avatarBlocked} from './avatar-moderation.ts';
-import {validCapability,postPoints,trainingPublishIssue} from './training-commerce.ts';
+import {validCapability,postPoints,trainingPublishIssue,courseAssistantSettings,courseAssistantGuidance} from './training-commerce.ts';
 import type {TrainingProduct,TrainingOrder} from './training-commerce.ts';
 import {spendablePoints} from './wallet-allocation.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {contentBlocked} from './content-safety.ts';
 import {splitServiceCharge} from './settlement-policy.ts';
+import type {DocumentHit} from './course-file-meta.ts';
+import type {AttachmentEvidence} from './course-chat-attachment.ts';
 
 export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
-export type MarketMessage={id:string;role:'用户'|'分身';text:string;attachment?:ChatAttachment;offer?:{productId:string;version:string;input:string};orderId?:string;usageId?:string};
+export type CourseCitation={kind:'问答库'|'课程资料'|'会话附件';label:string;version:string;qaId?:string;material?:string;section?:string;attachment?:ChatAttachment};
+export type MarketMessage={id:string;role:'用户'|'分身';text:string;attachment?:ChatAttachment;offer?:{productId:string;version:string;input:string};orderId?:string;usageId?:string;learningMode?:LearningMode;sourceVersions?:Record<string,string>;courseSource?:CourseCitation};
 export type MarketConversation={id:string;principalId:string;agentKey:string;messages:MarketMessage[];pendingProductId?:string;updatedAt:string};
 export type MarketEntry={key:string;name:string;intro:string;kind:'教师分身'|'学生分身'|'智能体';ownerId?:string;avatarId?:number;image?:string;providerName?:string;welcome?:string;products:TrainingProduct[]};
 export const visitorAccounts=[{id:'V001',name:'访客小林'}] as const;
@@ -54,7 +59,7 @@ export function courseServiceEntry(s:Store,buyer:User,courseId:number,ownerId?:s
  for(const owner of owners){
   const product=s.personal[owner.id]?.trainingProducts?.find(p=>p.status==='已发布'&&p.policy?.courseId===courseId&&!trainingPublishIssue(s,owner,p,true));
   const avatar=product&&s.personal[owner.id]?.avatars.find(a=>a.id===product.avatarId);
-  if(product&&avatar)return {key:'course-service:'+owner.id+':'+product.id,name:product.name,intro:product.description,kind:'教师分身',ownerId:owner.id,avatarId:avatar.id,image:avatar.image,providerName:avatar.name,products:[product]};
+  if(product&&avatar)return {key:'course-service:'+owner.id+':'+product.id,name:product.name,intro:product.description,kind:'教师分身',ownerId:owner.id,avatarId:avatar.id,image:avatar.image,providerName:avatar.name,welcome:courseAssistantSettings(s,courseId,product).welcome,products:[product]};
  }
 }
 export function resolveMarketEntry(s:Store,platform:DiscoverAgent[],key:string,p:MarketPrincipal):MarketEntry|undefined{
@@ -75,13 +80,15 @@ export function marketKeyForAgent(a:DiscoverAgent){return a.ownerId&&a.avatarId!
 export function marketSessions(s:Store,p:MarketPrincipal){
  const key=principalKey(s,p);return key?(s.marketConversations||[]).filter(c=>c.principalId===key).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)):[];
 }
-export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string):string|undefined{
+export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence):string|undefined{
  const buyer=principalKey(s,p);if(!buyer)return '登录状态已失效，请重新登录。';
  const entry=resolveMarketEntry(s,platform,key,p);if(!entry?.products[0]?.policy)return '商品已下架或课程授权已失效，请重新选择商品。';
  const value=text.trim();if(!value)return '请输入消息。';
  if(value.length>2000)return '消息不能超过 2000 字。';
+ if(evidence&&(!evidence.name||!evidence.excerpt.trim()||evidence.excerpt.length>800))return '附件摘录无效，请重新选择文件。';
  if(contentBlocked(s,value,'对话输入'))return '消息未通过内容安全规则，请调整后重试。';
- const quote=serviceTurnEstimate(s,entry,buyer,value);
+ if(evidence&&contentBlocked(s,evidence.excerpt,'对话输入'))return '附件摘录未通过内容安全规则，本次不会扣费。';
+ const quote=serviceTurnEstimate(s,entry,buyer,value,documentHit,mode,evidence);
  if(!quote||!Number.isFinite(quote.points)||quote.points<0)return '商品计费配置不可用，请联系商品提供者。';
  if(contentBlocked(s,quote.answer,'对话输出'))return '当前回复未通过内容安全规则，本次不会扣费。请调整问题后重试。';
  const visitor='visitorId' in p?s.visitorAccounts?.find(v=>v.id===p.visitorId):undefined;
@@ -95,12 +102,42 @@ export function startMarketConversation(s:Store,p:MarketPrincipal,platform:Disco
  const id=crypto.randomUUID();
  return {id,store:{...s,marketConversations:[{id,principalId:principal,agentKey,updatedAt:now(),messages:[]},...(s.marketConversations||[])]}};
 }
-export function appendMarketMessage(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],agentKey:string,text:string,productId?:string,sessionId?:string,attachment?:ChatAttachment):Store{
+export function appendMarketMessage(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],agentKey:string,text:string,productId?:string,sessionId?:string,attachment?:ChatAttachment,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[]):Store{
  const principal=principalKey(s,p),entry=resolveMarketEntry(s,platform,agentKey,p),value=text.trim();
- if(!principal||!entry||serviceSendIssue(s,p,platform,agentKey,value))return s;
+ if(!principal||!entry||!learningModes.includes(mode)||serviceSendIssue(s,p,platform,agentKey,value,documentHit,mode))return s;
+ if(documentHit&&selectedSources&&!selectedSources.includes(documentHit.material))return s;
  if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===agentKey))return s;
- if(agentKey.startsWith('service:')||agentKey.startsWith('course-service:'))return consumeServiceTurn(s,p,entry,principal,value,sessionId,attachment);
+ if(agentKey.startsWith('service:')||agentKey.startsWith('course-service:'))return consumeServiceTurn(s,p,entry,principal,value,sessionId,attachment,documentHit,mode,selectedSources);
  return s;
+}
+
+// Capture the configuration when Send is pressed. Completion rechecks current
+// access and balances while retaining the configuration used for this turn.
+export function prepareCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,sessionId?:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],evidence?:AttachmentEvidence){
+ const buyerId=principalKey(s,p),entry=resolveMarketEntry(s,platform,key,p),value=text.trim();
+ if(!buyerId||!key.startsWith('course-service:')||entry?.products[0]?.policy?.courseId===undefined||!learningModes.includes(mode)||serviceSendIssue(s,p,platform,key,value,documentHit,mode,evidence))return;
+ if(documentHit&&selectedSources&&!selectedSources.includes(documentHit.material))return;
+ if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===key))return;
+ return {id:crypto.randomUUID(),store:s,entry,buyerId,text:value,sessionId,documentHit,mode,selectedSources,evidence};
+}
+export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],turn:NonNullable<ReturnType<typeof prepareCourseTurn>>,attachment?:ChatAttachment):Store{
+ if((s.serviceUsage||[]).some(u=>u.id===turn.id))return s;
+ const current=resolveMarketEntry(s,platform,turn.entry.key,p),product=current?.products[0],original=turn.entry.products[0];
+ if(principalKey(s,p)!==turn.buyerId||!product||product.id!==original.id||current?.ownerId!==turn.entry.ownerId)return s;
+ if(product.updatedAt!==original.updatedAt){
+  const versions=product.versions||[],index=versions.findIndex(v=>v.updatedAt===original.updatedAt);
+  if(index<0||versions.slice(0,index+1).some(v=>v.status!=='已发布'))return s;
+ }
+ const courseId=original.policy?.courseId,course=s.courses.find(c=>c.id===courseId);
+ if(courseId===undefined||product.policy?.courseId!==courseId||!course)return s;
+ if(turn.evidence&&(!attachment||attachment.name!==turn.evidence.name||contentBlocked(s,turn.evidence.excerpt,'对话输入')))return s;
+ if(!turn.evidence&&turn.documentHit&&course.materialAssets?.[turn.documentHit.material]?.id!==turn.documentHit.assetId)return s;
+ const buyer=activeUser(turn.store,turn.buyerId);
+ const qa=buyer&&resolvePublishedCourseQA(turn.store,buyer,courseId,turn.text);
+ if(!turn.evidence&&qa&&!(s.courseQA||[]).some(q=>q.id===qa.qaRef.id&&q.courseId===courseId&&q.enabled))return s;
+ if(contentBlocked(s,turn.text,'对话输入'))return s;
+ if(turn.sessionId&&!marketSessions(s,p).some(c=>c.id===turn.sessionId&&c.agentKey===turn.entry.key))return s;
+ return consumeServiceTurn(s,p,turn.entry,turn.buyerId,turn.text,turn.sessionId,attachment,turn.documentHit,turn.mode,turn.selectedSources,turn);
 }
 // Historical fixed-price offers cannot create new charges.
 export function confirmMarketOffer(s:Store,_p:MarketPrincipal,_platform:DiscoverAgent[],_sessionId:string,_messageId:string):Store{return s}
@@ -132,19 +169,26 @@ export function cancelMarketOffer(s:Store,p:MarketPrincipal,sessionId:string,mes
  return {...s,marketConversations:(s.marketConversations||[]).map(x=>x.id===c.id?{...x,messages:[...x.messages,{id:messageId+'-cancel',role:'分身',text:'已取消本次服务，未扣除积分。'}]}:x)};
 }
 
-export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string){
+export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence){
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  if(!product||!policy)return;
  const buyer=activeUser(s,buyerId);
  const courseQA=policy.courseId!==undefined&&buyer?resolvePublishedCourseQA(s,buyer,policy.courseId,input):undefined;
- const answer=courseQA?'【课程问答库】'+courseQA.answer:'【本地演示】已收到你的问题。正式模型服务尚未接入。';
- const inputTokens=estimateTokens(input),outputTokens=estimateTokens(answer);
+ const course=policy.courseId!==undefined&&buyer&&courseIds(s,buyer).includes(policy.courseId)?s.courses.find(c=>c.id===policy.courseId):undefined;
+ const doc=course&&documentHit&&course.materials.includes(documentHit.material)&&course.materialAssets?.[documentHit.material]?.id===documentHit.assetId&&documentHit.excerpt.trim()&&documentHit.excerpt.length<=800?documentHit:undefined;
+ const outline=doc?course?.materialOutline?.[doc.material]:undefined;
+ const attached=course&&evidence&&evidence.excerpt.trim()&&evidence.excerpt.length<=800?evidence:undefined;
+ const source:CourseCitation|undefined=attached?{kind:'会话附件',label:attached.name+' · '+attached.section,version:''}:courseQA?{kind:'问答库',label:courseQA.qaRef.question,version:String(courseQA.qaRef.version),qaId:courseQA.qaRef.id}:doc?{kind:'课程资料',label:[outline?.book,outline?.chapter,doc.label].filter(Boolean).join(' · ')||doc.material,version:doc.assetId,material:doc.material,section:doc.label}:undefined;
+ const guidance=course?courseAssistantGuidance(s,course.id,product,mode):defaultSceneGuidance[mode];
+ const answer=attached?'【会话附件原文 · 本地匹配】'+attached.excerpt:courseQA?'【课程问答库】'+courseQA.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:course?'【本地演示 · '+mode+'】'+guidance+' 正式模型服务尚未接入。':'【本地演示】已收到你的问题。正式模型服务尚未接入。';
+ const inputTokens=estimateTokens(input+(attached?'\n'+attached.excerpt:'')),outputTokens=estimateTokens(answer);
  const points=serviceCost(policy,inputTokens,outputTokens);
- return {answer,inputTokens,outputTokens,points,...splitServiceCharge(s,points,buyerId,ownerId)};
+ return {answer,source,inputTokens,outputTokens,points,...splitServiceCharge(s,points,buyerId,ownerId)};
 }
-function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment):Store{
+function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],snapshot?:NonNullable<ReturnType<typeof prepareCourseTurn>>):Store{
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
- const quote=serviceTurnEstimate(s,entry,buyerId,input);
+ const configStore=snapshot?.store||s;
+ const quote=serviceTurnEstimate(configStore,entry,buyerId,input,documentHit,mode,snapshot?.evidence);
  if(!product||!policy||!quote)return s;
  const {answer,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion}=quote;
  if(contentBlocked(s,answer,'对话输出'))return s;
@@ -152,13 +196,18 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const wallet=s.personal[buyerId];
  const courseId=policy.courseId;
  if(!Number.isFinite(points)||points<0||(visitor?visitor.points<points:!wallet||Math.min(wallet.points,spendablePoints(wallet.ledger,courseId))<points))return s;
- const old=marketSessions(s,p).find(c=>c.agentKey===entry.key&&(!requestedSessionId||c.id===requestedSessionId)),sessionId=old?.id||crypto.randomUUID(),id=crypto.randomUUID(),time=now();
+ const old=marketSessions(s,p).find(c=>c.agentKey===entry.key&&(!requestedSessionId||c.id===requestedSessionId)),sessionId=old?.id||crypto.randomUUID(),id=snapshot?.id||crypto.randomUUID(),time=now();
  let next=s;
  if(points>0){
   if(visitor)next={...next,visitorAccounts:(next.visitorAccounts||[]).map(v=>v.id===visitor.id?{...v,points:Math.round((v.points-points)*10000)/10000,ledger:[{orderId:id,amount:-points,time},...v.ledger]}:v)};
   else next=postPoints(next,buyerId,-points,'服务会话扣费 · '+id,undefined,{courseId});
   if(authorShare>0)next=postPoints(next,ownerId,authorShare,'服务会话收益 · '+id,undefined,{walletKind:'收益'});
  }
- const row:MarketConversation={id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input,attachment},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id}]};
- return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:policy.inputRate,outputRate:policy.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,time,estimated:true},...(next.serviceUsage||[])],marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
+ const settings=courseId!==undefined?courseAssistantSettings(configStore,courseId,product):undefined;
+ const assistantConfig=settings?{welcome:settings.welcome,thinking:settings.thinking,search:settings.search&&courseWebSearchPolicy(configStore,courseId!).allowed&&courseWebSearchPolicy(s,courseId!).allowed,guidance:courseAssistantGuidance(configStore,courseId!,product,mode)}:undefined;
+ const course=courseId!==undefined?configStore.courses.find(c=>c.id===courseId):undefined;
+ const sourceVersions=course?Object.fromEntries(course.materials.filter(m=>(!selectedSources||selectedSources.includes(m))&&course.materialAssets?.[m]).map(m=>[m,course.materialAssets![m].id])):undefined;
+ const source=quote.source?.kind==='会话附件'&&attachment?{...quote.source,version:attachment.id,attachment}:quote.source;
+ const row:MarketConversation={id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input,attachment,sourceVersions},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id,courseSource:source,learningMode:courseId!==undefined?mode:undefined}]};
+ return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:policy.inputRate,outputRate:policy.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:true},...(next.serviceUsage||[])],marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
 }

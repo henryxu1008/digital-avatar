@@ -47,6 +47,16 @@ import {materialSections,relocateMaterial,cleanMaterialOutline} from '../src/cou
 test('course materials keep book and chapter grouping during renaming and preserve scope',()=>{const {s,a,t1,t2}=setup();const course=scopedState(s,t1).courses.find(c=>c.id===1);const name=course.materials[0];assert.ok(materialSections(course).books.length);const changed=relocateMaterial(course,name,'新资料.pdf','教材A','第一章');assert.ok(materialSections(changed).books.some(b=>b.book==='教材A'&&b.chapters.some(ch=>ch.chapter==='第一章'&&ch.files.includes('新资料.pdf'))));assert.equal(changed.materials.includes(name),false);assert.equal(relocateMaterial(course,name,course.materials[1],'教材A','第一章'),course);assert.equal(relocateMaterial(course,name,'新资料.pdf','教材A',''),course);assert.deepEqual(cleanMaterialOutline(['新资料.pdf'],{'不存在.pdf':{book:'其他',chapter:'第一章'}}),{});const next=updateScoped(s,t1,d=>({...d,courses:d.courses.map(c=>c.id===course.id?changed:c)}));assert.ok(scopedState(next,a).courses.find(c=>c.id===1).materials.includes('新资料.pdf'));assert.equal(scopedState(next,t2).courses.some(c=>c.id===1),false);const denied=updateScoped(next,a,d=>({...d,courses:d.courses.map(c=>c.id===1?{...c,materialOutline:{}}:c)}));assert.deepEqual(denied.courses,next.courses)});
 
 import {studyInterventionsFor,sendStudyIntervention,completeStudyIntervention} from '../src/identity.ts';
+test('follow-up interventions retain authorized student and parent',()=>{
+ let {s,t1,t2,a}=setup();const input={courseId:1,studentId:'S001',kind:'定向答疑',message:'请复习'};
+ s=sendStudyIntervention(s,t1,input);const parent=studyInterventionsFor(s,a)[0];
+ assert.equal(sendStudyIntervention(s,t1,{...input,parentId:parent.id}),s);
+ s=completeStudyIntervention(s,a,parent.id,'还有疑问');
+ assert.equal(sendStudyIntervention(s,t2,{...input,parentId:parent.id}),s);
+ assert.equal(sendStudyIntervention(s,t1,{...input,studentId:'全部',parentId:parent.id}),s);
+ s=sendStudyIntervention(s,t1,{...input,message:'继续答疑',parentId:parent.id});
+ assert.equal(studyInterventionsFor(s,a)[0].parentId,parent.id);
+});
 test('teaching intervention is course scoped and student feedback is isolated',()=>{let {s,t1,t2,a,b}=setup();const input={courseId:1,studentId:'S001',kind:'复习资料',message:'复习第一章',material:s.courses.find(c=>c.id===1).materials[0]};assert.equal(sendStudyIntervention(s,t2,input),s);assert.equal(sendStudyIntervention(s,a,input),s);assert.equal(sendStudyIntervention(s,t1,{...input,studentId:'S002'}),s);assert.equal(sendStudyIntervention(s,t1,{...input,material:'未授权资料'}),s);s=sendStudyIntervention(s,t1,input);const record=studyInterventionsFor(s,a)[0];assert.ok(record);assert.equal(studyInterventionsFor(s,b).length,0);assert.equal(studyInterventionsFor(s,t2).length,0);assert.equal(completeStudyIntervention(s,b,record.id,'完成'),s);s=completeStudyIntervention(s,a,record.id,'已复习，仍有一个问题');assert.equal(studyInterventionsFor(s,t1)[0].feedback,'已复习，仍有一个问题');assert.ok(studyInterventionsFor(s,a)[0].completedAt);assert.equal(completeStudyIntervention(s,a,record.id,'重复反馈'),s);s=sendStudyIntervention(s,t1,{...input,studentId:'全部'});assert.equal(studyInterventionsFor(s,t1).length,3)});
 
 import {teacherQuestions,saveQuestion,studentQuestions,submitQuiz,visibleQuizAttempts,quizSummary} from '../src/course-quiz.ts';
@@ -212,6 +222,13 @@ test('legacy built-in course metadata backfill preserves configured values and a
 });
 
 import {recordCourseChat,visibleCourseChats,visibleCourseSummaryTasks} from '../src/identity.ts';
+test('explicit authorized citation takes priority over matching QA',()=>{
+ let {s,t1}=setup();const c=s.courses.find(c=>c.id===1),material=c.materials.find(m=>c.materialAssets?.[m]);assert.ok(material);
+ s=saveCourseQA(s,t1,1,{question:'引用测试',answer:'标准答案',tags:[],enabled:true});
+ const input={courseId:1,q:'引用测试',mode:'课堂答疑',sources:[material],preferDocument:true,documentHit:{material,assetId:c.materialAssets[material].id,label:'第 1 页',excerpt:'原文摘录'}};
+ const next=recordCourseChat(s,t1,input);const chat=visibleCourseChats(next,t1,1).at(-1);assert.equal(chat.documentRef.excerpt,'原文摘录');assert.equal(chat.qaRef,undefined);
+ const fallback=recordCourseChat(s,t1,{...input,documentHit:{...input.documentHit,assetId:'invalid'}});assert.ok(visibleCourseChats(fallback,t1,1).at(-1).qaRef);
+});
 test('course dialogue stores actual selected sources, reloads independently, rejects revoked sources',()=>{
  const {s,a,b,t1,admin}=setup();const course=s.courses.find(c=>c.id===1);
  const input={courseId:1,q:'人工智能是什么',mode:'课堂答疑',sources:course.materials.slice(0,2)};
