@@ -11,7 +11,7 @@ import {sendRoomServiceMessage} from '../src/room-service.ts';
 
 test('group product turns charge the sender, share only the current turn and enforce membership',()=>{
  let s=seedStore();const owner=activeUser(s,'S001'),peer=activeUser(s,'S003'),outsider=activeUser(s,'S002'),admin=activeUser(s,'A001');
- s=saveAvatarProfile(s,owner,{name:'学习助手',intro:'辅导',visibility:'公开'});
+ s=saveAvatarProfile(s,owner,{name:'学习助手',intro:'辅导',visibility:'仅自己'});
  const avatarId=s.personal[owner.id].avatars.at(-1).id;s=bindSkill(s,owner,'builtin-outline',avatarId,true);
  s=saveTrainingProduct(s,owner,{name:'提纲服务',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
  const id=productsFor(s,owner)[0].id;s=changeTrainingProduct(s,owner,id,'submit');s=reviewTrainingProduct(s,admin,owner.id,id,true,'通过');

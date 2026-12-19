@@ -80,7 +80,7 @@ test('gateway catalog merge, disable during flight and uncertain retry are safe'
 test('personal export requires owner, public publication and text-only skill',()=>{
  let s=seedStore();const owner=activeUser(s,'S001'),admin=activeUser(s,'A001');
  s.models.push({id:999,provider:'Grsai',name:'test-model',enabled:true});
- s=saveAvatarProfile(s,owner,{name:'学习助手',intro:'整理提纲',visibility:'公开'});const avatarId=s.personal[owner.id].avatars.at(-1).id;
+ s=saveAvatarProfile(s,owner,{name:'学习助手',intro:'整理提纲',visibility:'仅自己'});const avatarId=s.personal[owner.id].avatars.at(-1).id;
  s=bindSkill(s,owner,'builtin-outline',avatarId,true);
  s=saveTrainingProduct(s,owner,{name:'提纲服务',description:'整理学习提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
  const id=productsFor(s,owner)[0].id;assert.equal(personalGrsaiProduct(s,owner,id,999,'domestic'),undefined);

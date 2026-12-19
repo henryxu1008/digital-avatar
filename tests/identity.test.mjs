@@ -157,15 +157,15 @@ test('shared directory isolates private avatars and separates courses from publi
  s.personal[b.id].avatars[0].visibility='公开';
  s.personal[t1.id].avatars.push({id:301,name:'教师分身',intro:'测试',identity:'教师',style:'',visibility:'公开'});
  rows=directoryFor(s,a,platform);
- assert.equal(filterDirectory(rows,'学生分身','全部','').length,1);
- assert.equal(filterDirectory(rows,'教师分身','全部','').length,1);
+ assert.equal(filterDirectory(rows,'学生分身','全部','').length,0);
+ assert.equal(filterDirectory(rows,'教师分身','全部','').length,0);
  assert.deepEqual(subcategories(rows,'智能体'),['工程实训','课程专属商品']);
  assert.equal(filterDirectory(rows,'我的分身','主分身','').length,1);
  assert.equal(createAgentGroup(rows,['personal-101','personal-101']),undefined);
  const group=createAgentGroup(rows,['personal-101','shared-S002-201']);
- assert.ok(group&&authorizedGroup(rows,group));
+ assert.equal(group,undefined);
  s.personal[b.id].avatars[0].visibility='仅自己';
- assert.equal(authorizedGroup(directoryFor(s,a,platform),group),false);
+ assert.equal(group,undefined);
 });
 
 test('admin application category change flows to student directory without exposing private avatars',()=>{const initial=setup(),{a,admin,limited,t1}=initial;const s=publishTestCourse(initial.s,t1,[1,3,4]);const catalog=[{id:'code',name:'代码助手',category:'工程实训',intro:'',tags:[],glyph:'码',tone:'blue'}];assert.equal(setAgentCategory(s,a,catalog,'code','编程练习'),s);assert.equal(setAgentCategory(s,limited,catalog,'code','编程练习'),s);const next=setAgentCategory(s,admin,catalog,'code','编程练习');assert.notEqual(next,s);assert.deepEqual(subcategories(directoryFor(next,a,catalog),'智能体'),['编程练习','课程专属商品']);});
@@ -408,11 +408,11 @@ import {saveAvatarProfile,saveSoul,ownAvatar,defaultSoul,saveAvatarCapabilities,
 test('personal avatar creates main and secondary avatars with structured soul and controlled memory',()=>{
  let {s,a,b,c,t1}=setup();assert.equal(saveAvatarProfile(s,activeUser(s,'A001'),{name:'越权',intro:'',visibility:'仅自己'}),s);
  s=saveAvatarProfile(s,c,{name:'首个分身',intro:'学习助手',visibility:'仅自己'});const id=s.personal[c.id].avatars[0].id;assert.equal(ownAvatar(s,c,id).values,defaultSoul.values);assert.equal(memorySettings(s,c).enabled,false);
- s=saveAvatarProfile(s,c,{name:'第二分身',intro:'',visibility:'授权访问'});const second=s.personal[c.id].avatars[1].id;assert.equal(s.personal[c.id].avatars[0].id,id);assert.equal(removePersonalAvatar(s,c,id),s);
+ s=saveAvatarProfile(s,c,{name:'第二分身',intro:'',visibility:'仅自己'});const second=s.personal[c.id].avatars[1].id;assert.equal(s.personal[c.id].avatars[0].id,id);assert.equal(removePersonalAvatar(s,c,id),s);
  assert.equal(saveSoul(s,b,id,defaultSoul),s);s=saveSoul(s,c,id,{...defaultSoul,style:'严谨简洁'});assert.ok(testAvatar(s,c,id,'测试问题').answer.includes('严谨简洁'));
  s=saveAvatarCapabilities(s,c,id,[],[second]);assert.equal(saveAvatarCapabilities(s,c,second,[],[id]),s);
  assert.equal(saveAvatarCapabilities(s,c,id,['无效库'],[]),s);
- s=createAvatarShare(s,c,second,{expiresAt:new Date(Date.now()+86400000).toISOString(),limit:1,permission:'浏览'});const t=avatarShares(s,c,second)[0];assert.ok(shareAccess(s,c.id,second,t.id,a.id));assert.equal(shareAccess(s,c.id,second,t.id,a.id,'对话'),undefined);
+ s=saveAvatarProfile(s,c,{id:second,name:'第二分身',intro:'',visibility:'授权访问'});s=createAvatarShare(s,c,second,{expiresAt:new Date(Date.now()+86400000).toISOString(),limit:1,permission:'浏览'});const t=avatarShares(s,c,second)[0];assert.ok(shareAccess(s,c.id,second,t.id,a.id));assert.equal(shareAccess(s,c.id,second,t.id,a.id,'对话'),undefined);
  s=claimAvatarShare(s,c.id,second,t.id,a.id);assert.equal(claimAvatarShare(s,c.id,second,t.id,a.id),s);assert.equal(shareAccess(s,c.id,second,t.id,b.id),undefined);
  assert.equal(publicProfile(s,{ownerId:c.id,avatarId:second,ticket:t.id}),null);assert.ok(publicProfile(s,{ownerId:c.id,avatarId:second,ticket:t.id},a.id));
  s=revokeAvatarShare(s,c,second,t.id);assert.equal(shareAccess(s,c.id,second,t.id,a.id),undefined);
@@ -521,7 +521,7 @@ test('independent knowledge without avatars, multiple mounts, legacy compatibili
 import {avatarVisibilityOptions,avatarVisibilityLabel,canUsePrivateAvatarContext} from '../src/personal-avatar.ts';
 test('avatar visibility labels preserve persisted values, share profiles never expose private context',()=>{
  let {s,a,b}=setup();
- assert.deepEqual(avatarVisibilityOptions.map(o=>o.label),['仅自己可用','授权用户可用','公开至资源广场']);
+ assert.deepEqual(avatarVisibilityOptions.map(o=>o.label),['仅自己可用','授权用户可用','历史公开主页']);
  assert.equal(avatarVisibilityLabel('授权访问'),'授权用户可用');
  const profile={id:101,name:'甲的学习伙伴',intro:'公开简介',visibility:'授权访问'};
  s=saveAvatarProfile(s,a,profile);
@@ -534,19 +534,19 @@ test('avatar visibility labels preserve persisted values, share profiles never e
  s=createAvatarShare(s,a,101,{expiresAt:new Date(Date.now()+86400000).toISOString(),limit:1,permission:'浏览与对话'});const t=avatarShares(s,a,101)[0];
  const grant=shareAccess(s,a.id,101,t.id,b.id,'对话');assert.ok(grant);assert.deepEqual(Object.keys(grant.avatar).sort(),['consultation','id','intro','name']);assert.equal(grant.avatar.knowledgeIds,undefined);
  assert.equal(canUsePrivateAvatarContext(s,b,a.id,101),false);assert.equal(testAvatar(s,b,101,'私域测试关键词'),undefined);assert.equal(canUsePrivateAvatarContext(s,a,a.id,101),true);assert.ok(testAvatar(s,a,101,'私域测试关键词').hits.length);
- s=saveAvatarProfile(s,a,{...profile,visibility:'公开'});const visible=directoryFor(s,b,[]).find(d=>d.avatarId===101&&d.ownerId===a.id);assert.ok(visible);assert.ok(!visible.subtitle.includes('不得展示的内部身份'));assert.equal(publicProfile(s,{ownerId:a.id,avatarId:101}).name,profile.name);assert.equal(canUsePrivateAvatarContext(s,b,a.id,101),false);
+ assert.equal(saveAvatarProfile(s,a,{...profile,visibility:'公开'}),s);s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],avatars:s.personal[a.id].avatars.map(x=>x.id===101?{...x,visibility:'公开'}:x)}}};assert.equal(directoryFor(s,b,[]).some(d=>d.avatarId===101&&d.ownerId===a.id),false);assert.equal(publicProfile(s,{ownerId:a.id,avatarId:101}).name,profile.name);assert.equal(canUsePrivateAvatarContext(s,b,a.id,101),false);
  s=saveAvatarProfile(s,a,{...profile,visibility:'仅自己'});assert.equal(publicProfile(s,{ownerId:a.id,avatarId:101}),null);assert.equal(shareAccess(s,a.id,101,t.id,b.id),undefined);assert.equal(directoryFor(s,b,[]).some(d=>d.ownerId===a.id&&d.avatarId===101),false);
 });
 
 import {setAvatarConsultation,saveAllAvatarCapabilities} from '../src/personal-avatar.ts';
 test('consultation toggle is owner-only, public-only, preserves past leads and does not reopen on visibility changes',()=>{
  let {s,a,b}=setup();const route={ownerId:a.id,avatarId:101},profile={id:101,name:'甲的学习伙伴',intro:'',visibility:'公开'};
- assert.equal(setAvatarConsultation(s,a,101,true),s);s=saveAvatarProfile(s,a,profile);assert.equal(publicProfile(s,route).consultation,false);assert.equal(setAvatarConsultation(s,b,101,true),s);
+ assert.equal(setAvatarConsultation(s,a,101,true),s);s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],avatars:s.personal[a.id].avatars.map(x=>x.id===101?{...x,visibility:'公开'}:x)}}};assert.equal(publicProfile(s,route).consultation,false);assert.equal(setAvatarConsultation(s,b,101,true),s);
  s=setAvatarConsultation(s,a,101,true);assert.equal(publicProfile(s,route).consultation,true);
  const input={requestId:'toggle-test',name:'测试访客',contactType:'电子邮箱',contact:'test@example.com',need:'测试咨询',consent:true};const result=createLead(s,route,input);assert.ok(result.id);s=result.store;
  s=saveAvatarProfile(s,a,{...profile,intro:'新简介'});assert.equal(publicProfile(s,route).consultation,true);
  s=setAvatarConsultation(s,a,101,false);assert.equal(publicProfile(s,route).consultation,false);assert.ok(createLead(s,route,{...input,requestId:'disabled'}).error);assert.equal(ownLeads(s,a).length,1);
- s=setAvatarConsultation(s,a,101,true);s=saveAvatarProfile(s,a,{...profile,visibility:'授权访问'});assert.equal(ownAvatar(s,a,101).consultation,false);assert.equal(setAvatarConsultation(s,a,101,true),s);s=saveAvatarProfile(s,a,profile);assert.equal(publicProfile(s,route).consultation,false);assert.equal(ownLeads(s,a).length,1);
+ s=setAvatarConsultation(s,a,101,true);s=saveAvatarProfile(s,a,{...profile,visibility:'授权访问'});assert.equal(ownAvatar(s,a,101).consultation,false);assert.equal(setAvatarConsultation(s,a,101,true),s);assert.equal(saveAvatarProfile(s,a,profile),s);s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],avatars:s.personal[a.id].avatars.map(x=>x.id===101?{...x,visibility:'公开'}:x)}}};assert.equal(publicProfile(s,route).consultation,false);assert.equal(ownLeads(s,a).length,1);
 });
 test('save capabilities as a unit with invalid selections rejected and no partial writes',()=>{
  let {s,a,b}=setup();s=saveKnowledge(s,a,{name:'能力资源',intro:''});const k=knowledgeFor(s,a)[0];

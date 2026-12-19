@@ -10,7 +10,7 @@ export function avatarShareStatus(t:AvatarShare,now=Date.now()):'已撤销'|'已
 export const avatarVisibilityOptions=[
  {value:'仅自己',label:'仅自己可用',description:'仅本人可发现和使用，原有分享链接将失效。'},
  {value:'授权访问',label:'授权用户可用',description:'不展示在资源广场；已登录用户凭有效分享链接访问，可设置有效期、人数及权限。'},
- {value:'公开',label:'公开至资源广场',description:'其他用户可以发现分身及查看公开主页；不公开个人知识库、人格配置或记忆。'}
+ {value:'公开',label:'历史公开主页',description:'其他用户可以发现分身及查看公开主页；不公开个人知识库、人格配置或记忆。'}
 ] as const;
 export function avatarVisibilityLabel(value:string){return avatarVisibilityOptions.find(x=>x.value===value)?.label||'仅自己可用'}
 export function avatarVisibilityDescription(value:string){return avatarVisibilityOptions.find(x=>x.value===value)?.description||avatarVisibilityOptions[0].description}
@@ -23,6 +23,7 @@ const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return isPersonalUser(
 export function ownAvatar(s:Store,u:User,id:number){const a=owner(s,u);return a?s.personal[a.id]?.avatars.find(x=>x.id===id):undefined}
 export function saveAvatarProfile(s:Store,u:User,input:{id?:number;name:string;intro:string;visibility:string;image?:string;consultation?:boolean}):Store{
  const actor=owner(s,u);if(!actor)return s;const p=s.personal[actor.id]||emptyPersonal(),old=input.id!==undefined?ownAvatar(s,u,input.id):undefined;
+ if(input.visibility==='公开'&&old?.visibility!=='公开'||!old&&input.visibility!=='仅自己')return s;
  const name=input.name.trim(),intro=input.intro.trim();if(input.id!==undefined&&!old||!name||name.length>60||intro.length>300||!validAvatarImage(input.image)||!['仅自己','授权访问','公开'].includes(input.visibility))return s;
  const id=old?.id||Math.max(Date.now(),...p.avatars.map(a=>a.id+1));
  const item:Avatar={...defaultSoul,...old,id,name,intro,visibility:input.visibility,image:input.image||undefined,consultation:input.visibility==='公开'&&!!(input.consultation??old?.consultation),createdAt:old?.createdAt||new Date().toISOString()};

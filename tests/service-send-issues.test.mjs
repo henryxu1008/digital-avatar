@@ -10,7 +10,7 @@ import {saveSafetyRule} from '../src/content-safety.ts';
 
 test('service failures explain the cause and leave balances and history unchanged',()=>{
  let s=seedStore();const seller=activeUser(s,'S001'),buyer=activeUser(s,'S002'),admin=activeUser(s,'A001');
- s=saveAvatarProfile(s,seller,{name:'学习分身',intro:'辅导',visibility:'公开'});
+ s=saveAvatarProfile(s,seller,{name:'学习分身',intro:'辅导',visibility:'仅自己'});
  const avatarId=s.personal[seller.id].avatars.at(-1).id;s=bindSkill(s,seller,'builtin-outline',avatarId,true);
  s=saveTrainingProduct(s,seller,{name:'提纲商品',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
  const id=productsFor(s,seller)[0].id,key='service:'+seller.id+':'+id;

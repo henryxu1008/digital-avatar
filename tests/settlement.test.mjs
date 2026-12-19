@@ -36,7 +36,7 @@ test('commission is versioned and self-use is charged without creator income',()
  assert.equal(saveCommissionPolicy(s,buyer,30),s);assert.equal(saveCommissionPolicy(s,admin,101),s);
  s=saveCommissionPolicy(s,admin,30);assert.equal(commissionPolicy(s).rate,30);
  assert.deepEqual(splitServiceCharge(s,10,buyer.id,seller.id),{commission:3,authorShare:7,platformRetained:3,commissionRate:30,commissionVersion:commissionPolicy(s).version});
- s=saveAvatarProfile(s,seller,{name:'分身',intro:'学习辅助',visibility:'公开'});
+ s=saveAvatarProfile(s,seller,{name:'分身',intro:'学习辅助',visibility:'仅自己'});
  const avatarId=s.personal[seller.id].avatars.at(-1).id;s=bindSkill(s,seller,'builtin-outline',avatarId,true);
  s=saveTrainingProduct(s,seller,{name:'提纲',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
  const id=productsFor(s,seller)[0].id;s=changeTrainingProduct(s,seller,id,'submit');s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');

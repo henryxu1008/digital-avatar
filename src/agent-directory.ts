@@ -23,12 +23,12 @@ function buildDirectory(s:Store,userId:string|null,platform:DiscoverAgent[]):Dis
  const nodes=categoryTree(s,platform),result:DiscoverAgent[]=[];
  for(const owner of s.users){if(owner.status!=='启用'||!['学生端','教师端'].includes(owner.role))continue;
  const own=owner.id===userId;const org=s.orgs.find(o=>o.id===owner.orgId)?.name;
- (s.personal[owner.id]?.avatars||[]).forEach((a,i)=>{if(!own&&(a.visibility!=='公开'||avatarBlocked(s,owner.id,a.id)))return;
- const kind:AgentKind=own&&a.visibility!=='公开'?'我的分身':owner.role==='教师端'?'教师分身':'学生分身';
+ (s.personal[owner.id]?.avatars||[]).forEach((a,i)=>{if(!own)return;
+ const kind:AgentKind='我的分身';
  const category=kind==='我的分身'?(i===0?'主分身':'其他分身'):(owner.major||org||'未配置');
- const id=own?'personal-'+a.id:'shared-'+owner.id+'-'+a.id;
+ const id='personal-'+a.id;
  const trail=assignedTrail(s,nodes,kind,id,kind==='我的分身'?[category]:ownerPath(s,owner));
- result.push({id,name:a.name,kind,category,intro:a.intro,image:a.image,tags:[category],glyph:a.name.slice(0,1),tone:kind==='教师分身'?'blue':'violet',subtitle:own?category:owner.name+' · '+category,ownerId:owner.id,avatarId:a.id,categoryIds:trail.map(n=>n.id),categoryLabels:trail.map(n=>n.name)});
+ result.push({id,name:a.name,kind,category,intro:a.intro,image:a.image,tags:[category],glyph:a.name.slice(0,1),tone:'violet',subtitle:own?category:owner.name+' · '+category,ownerId:owner.id,avatarId:a.id,categoryIds:trail.map(n=>n.id),categoryLabels:trail.map(n=>n.name)});
  });
  }
  const actor=userId?s.users.find(u=>u.id===userId):null;return [...result,...[...platform.filter(a=>a.courseId===undefined),...courseAgents(s,actor||null)].map(a=>{const trail=assignedTrail(s,nodes,'智能体',a.id,platformPath(s,a));return {...a,category:s.agentCategories?.[a.id]||a.category,kind:'智能体' as const,categoryIds:trail.map(n=>n.id),categoryLabels:trail.map(n=>n.name)}})];

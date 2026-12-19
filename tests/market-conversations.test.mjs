@@ -15,7 +15,7 @@ import {marketEntries,openVisitorAccount,appendMarketMessage,confirmMarketOffer,
 
 function setup(role='S001',courseId){
  let s=seedStore();const seller=activeUser(s,role),admin=activeUser(s,'A001');
- s=saveAvatarProfile(s,seller,{name:'服务分身',intro:'协助整理',visibility:'公开'});
+ s=saveAvatarProfile(s,seller,{name:'服务分身',intro:'协助整理',visibility:'仅自己'});
  const avatarId=s.personal[seller.id].avatars.at(-1).id;
  s=bindSkill(s,seller,'builtin-outline',avatarId,true);
  const policy={category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId};
@@ -106,7 +106,7 @@ test('course service is private, metered and restricted to enrolled students',as
  assert.equal(appendMarketMessage(revoked,{userId:enrolled.id},[],key,'继续'),revoked);
 });
 test('teacher consultation is opt-in and private to owner',()=>{
- let {s,seller,avatarId}=setup('T001');
+ let {s,seller,avatarId}=setup('T001'); s={...s,personal:{...s.personal,[seller.id]:{...s.personal[seller.id],avatars:s.personal[seller.id].avatars.map(a=>a.id===avatarId?{...a,visibility:'公开'}:a)}}};
  s=setAvatarConsultation(s,seller,avatarId,true);
  const route={ownerId:seller.id,avatarId},input={requestId:'lead-1',name:'测试',contactType:'电子邮箱',contact:'test@example.com',need:'咨询服务',consent:false};
  assert.ok(createLead(s,route,input,'对话引导').error);

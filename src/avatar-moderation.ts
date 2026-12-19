@@ -4,7 +4,7 @@ export type AvatarRestriction={ownerId:string;avatarId:number;blocked:boolean;re
 export function avatarBlocked(s:Store,ownerId:string,avatarId:number){return !!s.avatarRestrictions?.find(r=>r.ownerId===ownerId&&r.avatarId===avatarId)?.blocked}
 export function governedAvatars(s:Store,u:User){
  const actor=activeUser(s,u.id);if(!actor||!isFull(actor))return [];
- return s.users.filter(o=>['学生端','教师端'].includes(o.role)).flatMap(o=>(s.personal[o.id]?.avatars||[]).filter(a=>a.visibility!=='仅自己').map(a=>({ownerId:o.id,ownerName:o.name,id:a.id,name:a.name,visibility:a.visibility,restriction:s.avatarRestrictions?.find(r=>r.ownerId===o.id&&r.avatarId===a.id)})));
+ return s.users.filter(o=>['学生端','教师端'].includes(o.role)).flatMap(o=>(s.personal[o.id]?.avatars||[]).filter(a=>a.visibility!=='仅自己'||s.personal[o.id]?.trainingProducts?.some(p=>p.avatarId===a.id&&p.status==='已发布')).map(a=>({ownerId:o.id,ownerName:o.name,id:a.id,name:a.name,visibility:a.visibility,restriction:s.avatarRestrictions?.find(r=>r.ownerId===o.id&&r.avatarId===a.id)})));
 }
 export function setAvatarRestriction(s:Store,u:User,ownerId:string,avatarId:number,blocked:boolean,reason:string):Store{
  const actor=activeUser(s,u.id);reason=reason.trim();
