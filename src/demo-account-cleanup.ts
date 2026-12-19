@@ -1,5 +1,6 @@
 import {demoVisitorCredential} from './visitor-auth.ts';
 import type {Store} from './identity.ts';
+import {restoreVisitorRegistrationTimes} from './visitor-registration.ts';
 
 const removedUsers=new Set(['A002','T002','S002','S003']);
 const removedPrincipal=(id?:string)=>!!id&&(removedUsers.has(id)||id==='visitor:V002');
@@ -11,8 +12,8 @@ export function pruneRetiredDemoAccounts(s:Store):Store{
  const communityWorks=s.communityWorks?.filter(w=>!removedPrincipal(w.ownerId));
  const workIds=new Set(communityWorks?.map(w=>w.id));
  const visitors=(s.visitorAccounts||[]).filter(v=>v.id!=='V002');
- if(!visitors.some(v=>v.id==='V001'))visitors.unshift({id:'V001',name:'访客小林',credential:demoVisitorCredential,status:'启用',points:100,ledger:[{orderId:'opening:V001',amount:100,time:'2026-01-01T00:00:00.000Z'}]});
- const accounts=visitors.map(v=>v.id==='V001'&&!v.credential?{...v,credential:demoVisitorCredential}:v);
+ if(!visitors.some(v=>v.id==='V001'))visitors.unshift({id:'V001',name:'访客小林',credential:demoVisitorCredential,status:'启用',createdAt:'2026-01-01T00:00:00.000Z',points:100,ledger:[{orderId:'opening:V001',amount:100,time:'2026-01-01T00:00:00.000Z'}]});
+ const accounts=restoreVisitorRegistrationTimes(visitors.map(v=>v.id==='V001'&&!v.credential?{...v,credential:demoVisitorCredential}:v));
  return {...s,
   users:s.users.filter(u=>!removedUsers.has(u.id)),personal,adminCredentials,visitorAccounts:accounts,
   classes:s.classes.map(c=>({...c,teacherId:removedUsers.has(c.teacherId)?'':c.teacherId,studentIds:c.studentIds.filter(id=>!removedUsers.has(id))})),

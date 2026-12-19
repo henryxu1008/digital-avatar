@@ -3,6 +3,8 @@ import {activeUser,isFull,audit} from './identity.ts';
 import {visitorAccounts} from './market-conversations.ts';
 import type {VisitorAccount} from './market-conversations.ts';
 import {rolePages} from './admin-roles.ts';
+import {visitorRegistrationTime} from './visitor-registration.ts';
+export {visitorRegistrationTime} from './visitor-registration.ts';
 
 export const directoryTypes=['管理员','教师','学生','访客'] as const;
 export type DirectoryType=typeof directoryTypes[number];
@@ -24,11 +26,6 @@ export function directoryDateTime(value?:string){
  if(!value||!Number.isFinite(Date.parse(value)))return '';
  const d=new Date(value);
  return `${directoryDate(value)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-}
-export function visitorRegistrationTime(visitor:VisitorAccount){
- if(visitor.createdAt&&directoryDate(visitor.createdAt))return visitor.createdAt;
- // Older demo accounts recorded their opening time in the initial ledger entry.
- return visitor.ledger?.find(entry=>entry.orderId==='opening:'+visitor.id&&directoryDate(entry.time))?.time;
 }
 export function directoryInformation(store:Store,row:DirectoryRow,full:boolean):{primary:string;secondary:string}{
  if(row.type==='管理员'){

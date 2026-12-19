@@ -219,7 +219,8 @@ AI出题|AI Question Builder
 组织架构表，可横向滚动|Organization hierarchy table, horizontally scrollable
 根组织|Root Organization
 组织层级|Organization Level
-上级路径|Parent Path`;
+上级路径|Parent Path
+历史账号缺少可核实的注册时间|No verifiable registration time for this historical account`;
 const dictionary=new Map((entries+'\n'+extraTranslations).split('\n').map(line=>{const i=line.indexOf('|');return [line.slice(0,i),line.slice(i+1)]}));
 
 export function translate(value:string):string{

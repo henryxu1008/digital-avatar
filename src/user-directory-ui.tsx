@@ -90,7 +90,7 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
       <td><UserIdentity row={row} showType={tab==='全部用户'}/></td>
       {showOrg&&<td><OrganizationCell store={store} id={row.orgId}/></td>}
       <td>{tab==='访客'?<span className="directory-balance">{full&&row.visitor?row.visitor.points.toFixed(2)+' '+translate('积分'):translate('访客账号')}</span>:<InformationCell store={store} row={row} full={full}/>}</td>
-      {tab==='访客'&&<td className="directory-date">{directoryDateTime(row.createdAt)||translate('注册时间未记录')}</td>}
+      {tab==='访客'&&<td className="directory-date">{directoryDateTime(row.createdAt)||<span title={translate('历史账号缺少可核实的注册时间')}>{translate('注册时间未记录')}</span>}</td>}
       {full&&<td><ContactCell value={row.contact}/></td>}
       <td><span className={'user-status '+(row.status==='停用'?'off':'')}>{translate(row.status)}</span></td>
       <td><div className="directory-actions">

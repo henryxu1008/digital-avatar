@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
 import {directoryRows,sortDirectory,setVisitorDirectoryStatus,directoryContact,directoryInformation,directoryClasses,directoryDate,directoryDateTime,visitorRegistrationTime} from '../src/user-directory.ts';
 import {principalKey,openVisitorAccount} from '../src/market-conversations.ts';
+import {restoreVisitorRegistrationTimes} from '../src/visitor-registration.ts';
 
 test('directory follows account sources and uses administrator, teacher, student, visitor order',()=>{
  const s=seedStore(),rows=sortDirectory(directoryRows(s),'默认排序');
@@ -23,6 +24,17 @@ test('visitor registration uses the saved time or the original opening entry onl
  assert.equal(visitorRegistrationTime({...visitor,ledger:visitor.ledger.slice(0,1)}),undefined);
  assert.match(directoryDateTime(visitorRegistrationTime(visitor)),/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
  assert.equal(directoryDateTime('invalid'),'');
+});
+
+test('historical visitor migration preserves evidence and never invents a registration time',()=>{
+ const base={id:'V1',name:'访客',points:5,ledger:[{orderId:'opening:V1',amount:5,time:'2026-01-02T03:04:00Z'}]};
+ const unknown={...base,id:'V2',ledger:[{orderId:'allocation:1',amount:5,time:'2026-02-01T00:00:00Z'}]};
+ const invalid={...base,id:'V3',createdAt:'invalid',ledger:[{orderId:'opening:V3',amount:5,time:'invalid'}]};
+ const restored=restoreVisitorRegistrationTimes([base,unknown,invalid]);
+ assert.equal(restored[0].createdAt,base.ledger[0].time);
+ assert.equal(visitorRegistrationTime(restored[1]),undefined);
+ assert.equal(visitorRegistrationTime(restored[2]),undefined);
+ assert.deepEqual(restoreVisitorRegistrationTimes(restored),restored);
 });
 
 test('registration sorting keeps missing and invalid dates last in both directions',()=>{
