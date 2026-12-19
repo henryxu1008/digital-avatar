@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser,saveClass,saveOrganization} from '../src/identity.ts';
 import {classRosterAccess,rosterCandidates,saveClassRoster,classDeletionIssue,removeClass} from '../src/class-roster.ts';
+import {reviewClassImport} from '../src/class-import.ts';
 
 test('teachers manage only assigned class rosters within their organization subtree',()=>{
  let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
@@ -34,4 +35,15 @@ test('class deletion preserves all associations and historical records',()=>{
  ]){assert.ok(classDeletionIssue(linked,empty.id));assert.equal(removeClass(linked,admin,empty.id),linked)}
  assert.equal(removeClass(s,teacher,empty.id),s);
  const removed=removeClass(s,admin,empty.id);assert.ok(!removed.classes.some(c=>c.id===empty.id));assert.match(removed.audits[0].action,/删除班级/);
+});
+
+test('existing disabled students can be retained, and removed students cannot be restored by a pending import',()=>{
+ let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
+ s={...s,users:s.users.map(u=>u.id==='S001'?{...u,status:'停用'}:u)};
+ assert.ok(rosterCandidates(s,teacher,'C01').some(u=>u.id==='S001'));
+ s={...s,users:s.users.map(u=>u.id==='S001'?{...u,status:'启用'}:u),
+  classImports:[{id:'pending',classId:'C01',requesterId:'T001',studentIds:['S001'],createdAt:'',status:'待审批'}]};
+ s=saveClassRoster(s,teacher,'C01',[]);
+ assert.equal(s.classImports[0].status,'已拒绝');
+ assert.equal(reviewClassImport(s,admin,'pending',true,'通过'),s);
 });

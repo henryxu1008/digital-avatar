@@ -1,17 +1,20 @@
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import type {Store,User} from './identity';
 import {classRosterAccess,rosterCandidates,saveClassRoster} from './class-roster';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 export function ClassRosterEditor({store,user,classId,onClose,onSave}:{store:Store;user:User;classId:string;onClose:()=>void;onSave:(s:Store)=>void}){
  const ctx=classRosterAccess(store,user,classId);
  const [ids,setIds]=useState<string[]>(()=>ctx?[...ctx.cls.studentIds]:[]),[query,setQuery]=useState(''),[onlySelected,setOnlySelected]=useState(false),[error,setError]=useState('');
- const dirty=!!ctx&&(ids.length!==ctx.cls.studentIds.length||ids.some(id=>!ctx.cls.studentIds.includes(id)));
+ const baseline=useRef(ctx?.cls.studentIds.slice()||[]),[conflict,setConflict]=useState(false);
+ const dirty=!!ctx&&(ids.length!==baseline.current.length||ids.some(id=>!baseline.current.includes(id)));
  function close(){if(!dirty||window.confirm('放弃尚未保存的学生名单修改？'))onClose()}
  const ref=useDialogKeyboard(true,close);
  if(!ctx)return null;
  const candidates=rosterCandidates(store,user,classId),visible=candidates.filter(x=>(!onlySelected||ids.includes(x.id))&&(x.name+' '+x.id).toLowerCase().includes(query.trim().toLowerCase()));
  const removed=ctx.cls.studentIds.filter(id=>!ids.includes(id));
+ const missing=ids.filter(id=>!candidates.some(c=>c.id===id));
  function save(){
+  if(JSON.stringify([...ctx!.cls.studentIds].sort())!==JSON.stringify([...baseline.current].sort())){setConflict(true);setError('学生名单已被其他操作更新，请重新加载后编辑。');return}
   if(removed.length&&!window.confirm('移除 '+removed.length+' 名学生后，他们将失去本班课程访问权限。确定保存？'))return;
   const next=saveClassRoster(store,user,classId,ids);if(next===store){setError('名单未保存，请检查学生状态和权限。');return}onSave(next);
  }
@@ -20,7 +23,7 @@ export function ClassRosterEditor({store,user,classId,onClose,onSave}:{store:Sto
  <p>{ctx.cls.name} · 已选 {ids.length} 人</p><p className="muted">名单决定本班课程访问权限。教师可添加本组织及下级组织学生，已有跨组织学生可保留或移除。</p>
  <label className="field">搜索学生<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="姓名或账号"/></label>
  <label className="source"><input type="checkbox" checked={onlySelected} onChange={e=>setOnlySelected(e.target.checked)}/>仅显示已选学生</label>
- <div className="class-member-list">{visible.map(x=><label className="source" key={x.id}><input type="checkbox" checked={ids.includes(x.id)} onChange={e=>{setIds(e.target.checked?[...ids,x.id]:ids.filter(id=>id!==x.id));setError('')}}/>{x.name} · {x.id}{x.status==='停用'?'（已停用）':''}</label>)}{!visible.length&&<p className="muted">没有匹配的学生。</p>}</div>
- {error&&<p role="alert">{error}</p>}<div className="modal-actions"><button onClick={close}>取消</button><button className="primary" disabled={!dirty} onClick={save}>保存名单</button></div>
+ <div className="class-member-list">{visible.map(x=><label className="source" key={x.id}><input type="checkbox" checked={ids.includes(x.id)} onChange={e=>{setIds(e.target.checked?[...ids,x.id]:ids.filter(id=>id!==x.id));setError('')}}/>{x.name} · {x.id}{x.status==='停用'?'（已停用）':''}</label>)}{missing.map(id=><label className="source" key={id}><input type="checkbox" checked onChange={()=>setIds(ids.filter(x=>x!==id))}/>未知或无效账号 · {id}（取消勾选以移除）</label>)}{!visible.length&&!missing.length&&<p className="muted">没有匹配的学生。</p>}</div>
+ {error&&<p role="alert">{error}</p>}{conflict&&<button onClick={()=>{baseline.current=[...ctx.cls.studentIds];setIds([...ctx.cls.studentIds]);setConflict(false);setError('')}}>重新加载名单</button>}<div className="modal-actions"><button onClick={close}>取消</button><button className="primary" disabled={!dirty} onClick={save}>保存名单</button></div>
  </div></div>;
 }
