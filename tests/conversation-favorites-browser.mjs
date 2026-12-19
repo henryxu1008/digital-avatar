@@ -33,6 +33,10 @@ try{
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');
  const checkLayout=async()=>{const a=await workspace.boundingBox(),b=await page.locator('.home-quick-sidebar').boundingBox();assert.ok(a&&b);return {a,b}};
  {const {a,b}=await checkLayout();assert.ok(b.x>=a.x+a.width-1&&Math.abs(b.y-a.y)<2,'Desktop cards should sit beside the workspace')}
+ const cardOrder=await page.locator('.home-quick-sidebar .home-panel').evaluateAll(els=>els.map(e=>['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice'].find(c=>e.classList.contains(c))));
+ assert.deepEqual(cardOrder,['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice'],'Keyboard order should match card order');
+ await page.setViewportSize({width:1280,height:900});
+ {const {a,b}=await checkLayout();assert.ok(b.x>=a.x+a.width-1&&Math.abs(b.y-a.y)<2,'Laptop cards should sit beside the workspace')}
  await page.setViewportSize({width:900,height:900});
  {const {a,b}=await checkLayout();assert.ok(b.y>=a.y+a.height-1,'Narrow screens should stack the cards')}
  await page.setViewportSize({width:1600,height:900});

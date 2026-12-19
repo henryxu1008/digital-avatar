@@ -10,6 +10,8 @@ try{
  const button=name=>p.getByRole('button',{name,exact:true});
  await button('教师端').click();await button('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await button('登录').click();
  await p.getByRole('heading',{name:/你好，.*老师/}).waitFor();
+ const cardOrder=await p.locator('.home-quick-sidebar .home-panel').evaluateAll(els=>els.map(e=>['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice'].find(c=>e.classList.contains(c))));
+ assert.deepEqual(cardOrder,['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice']);
  const expand=async()=>{const details=p.locator('.teaching-full-details');if(!await details.evaluate(el=>el.open))await details.locator('summary').click()};
  await expand();
  assert.equal(await p.locator('.cockpit-metrics button').count(),4);

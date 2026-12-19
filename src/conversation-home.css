@@ -222,7 +222,7 @@
  .chat-session-list h3,.chat-session-list input,.chat-session-scroll{grid-column:1/-1}
  .chat-session-scroll{max-height:100px}
 }
-@container (max-width:1000px){
+@container (max-width:900px){
  .student-home-chat .home-chat-layout:has(.chat-workspace){grid-template-columns:minmax(0,1fr)}
  .student-home-chat .home-chat-layout:has(.chat-workspace)>.home-quick-sidebar{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
