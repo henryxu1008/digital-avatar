@@ -43,24 +43,31 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
  </article>)}</div>{!rows.length&&<section className="empty">{allowed.length?'没有匹配的班级':'当前账号没有授权班级'}</section>}
  {editor&&<ClassEditor key={editor.id} store={store} initial={editor} onClose={()=>setDialog(null)} onSave={c=>commit(saveClass(store,user,c),'班级已保存')}/>}
  {dialog?.type==='roster'&&selected&&<ClassRosterEditor key={selected.id} store={store} user={user} classId={selected.id} onClose={()=>setDialog(null)} onSave={s=>commit(s,'学生名单已保存')}/>}
- {dialog?.type==='detail'&&selected&&<ClassDetail store={store} user={user} cls={selected} admin={admin} orgName={orgName} teacherName={teacherName} setStore={s=>setStore(s)} notify={notify} onClose={()=>setDialog(null)} onRoster={()=>setDialog({type:'roster',id:selected.id})} onEdit={()=>setDialog({type:'edit',id:selected.id})} onDelete={()=>setDialog({type:'delete',id:selected.id})}/>}
+ {dialog?.type==='detail'&&selected&&<ClassDetail store={store} cls={selected} orgName={orgName} teacherName={teacherName} onClose={()=>setDialog(null)}/>}
  {dialog?.type==='delete'&&selected&&<DeleteClass store={store} user={user} cls={selected} onClose={()=>setDialog(null)} onConfirm={()=>commit(removeClass(store,user,selected.id),'班级已删除')}/>}
  </div>;
 }
-function ClassDetail({store,user,cls,admin,orgName,teacherName,setStore,notify,onClose,onRoster,onEdit,onDelete}:{store:Store;user:User;cls:Classroom;admin:boolean;orgName:(id:string)=>string;teacherName:(id:string)=>string;setStore:(s:Store)=>void;notify:(s:string)=>void;onClose:()=>void;onRoster:()=>void;onEdit:()=>void;onDelete:()=>void}){
- const ref=useDialogKeyboard(true,onClose),courses=store.courses.filter(c=>c.classId===cls.id),issue=classDeletionIssue(store,cls.id);
- const [query,setQuery]=useState('');
- const members=cls.studentIds.map(id=>store.users.find(u=>u.id===id)).filter((u):u is User=>!!u).filter(u=>(u.name+' '+u.id).toLowerCase().includes(query.trim().toLowerCase()));
+function ClassDetail({store,cls,orgName,teacherName,onClose}:{store:Store;cls:Classroom;orgName:(id:string)=>string;teacherName:(id:string)=>string;onClose:()=>void}){
+ const ref=useDialogKeyboard(true,onClose),courses=store.courses.filter(c=>c.classId===cls.id);
+ const members=cls.studentIds.map(id=>store.users.find(u=>u.id===id)).filter((u):u is User=>!!u);
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="modal class-detail-modal" ref={ref} role="dialog" aria-modal="true" aria-label="班级详情">
- <div className="modal-head"><h2>{cls.name}</h2><button onClick={onClose} aria-label="关闭">×</button></div><p>{cls.id} · {orgName(cls.orgId)} · {teacherName(cls.teacherId)}</p>
- <h3>关联课程（{courses.length}）</h3>{courses.length?courses.map(c=><p key={c.id}>{c.name} · 创建者 {c.createdBy?store.users.find(u=>u.id===c.createdBy)?.name||c.createdBy:'历史记录未登记'}</p>):<p className="muted">暂无关联课程。教师可在课程管理中创建并选择本班。</p>}
- <h3>授权学生（{cls.studentIds.length}）</h3><input aria-label="搜索班级学生" placeholder="搜索姓名或账号" value={query} onChange={e=>setQuery(e.target.value)}/>
- <div className="class-member-list">{members.map(u=><p key={u.id}>{u.name} · {u.id}{u.status==='停用'?' · 已停用':''}</p>)}{!members.length&&<p className="muted">暂无匹配的学生。</p>}</div>
- {classRosterAccess(store,user,cls.id)&&<button className="primary" onClick={onRoster}>管理学生</button>}
- {(store.classImports||[]).some(r=>r.classId===cls.id)&&<details className="table-wrap"><summary>历史导入记录</summary>
- {(store.classImports||[]).filter(r=>r.classId===cls.id).map(r=><p key={r.id}>{r.studentIds.length} 人 · {r.status}{r.reason?' · '+r.reason:''}</p>)}
- <p className="muted">学生名单由授课教师在教师端维护。</p></details>}
- {admin&&<>{issue&&<p className="muted">{issue}</p>}<div className="modal-actions"><button onClick={onEdit}>编辑班级</button><button disabled={!!issue} title={issue} onClick={onDelete}>删除</button></div></>}
+ <div className="class-detail-header">
+  <span className="class-card-icon"><ClassIcon kind="class"/></span>
+  <div><p>班级详情</p><h2>{cls.name}</h2><small>{cls.id}</small></div>
+  <button type="button" onClick={onClose} aria-label="关闭">×</button>
+ </div>
+ <div className="class-detail-meta">
+  <div><ClassIcon kind="folder"/><span><small>所属组织</small><b>{orgName(cls.orgId)}</b></span></div>
+  <div><ClassIcon kind="teacher"/><span><small>授课教师</small><b>{teacherName(cls.teacherId)}</b></span></div>
+ </div>
+ <div className="class-detail-sections">
+  <section><h3>关联课程 <span>{courses.length}</span></h3>
+   {courses.length?<ul>{courses.map(c=><li key={c.id}><b>{c.name}</b></li>)}</ul>:<p className="class-detail-empty">暂无关联课程</p>}
+  </section>
+  <section><h3>授权学生 <span>{cls.studentIds.length}</span></h3>
+   {members.length?<ul>{members.map(u=><li key={u.id}><b>{u.name}</b><small>{u.id}{u.status==='停用'?' · 已停用':''}</small></li>)}</ul>:<p className="class-detail-empty">{cls.studentIds.length?'学生资料暂不可用':'暂无授权学生'}</p>}
+  </section>
+ </div>
  </div></div>;
 }
 function DeleteClass({store,user,cls,onClose,onConfirm}:{store:Store;user:User;cls:Classroom;onClose:()=>void;onConfirm:()=>void}){

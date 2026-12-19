@@ -18,6 +18,15 @@ try{
  await page.getByLabel('三级组织').waitFor();await card('下级测试班').waitFor();
  await page.getByLabel('包含下级组织').uncheck();assert.equal(await card('下级测试班').count(),0);
  await page.getByRole('button',{name:'清除筛选'}).click();await card('下级测试班').waitFor();
+ await card('人工智能实验班甲').getByRole('button',{name:'查看详情'}).click();
+ const detail=page.getByRole('dialog',{name:'班级详情'});
+ await detail.getByText('所属组织',{exact:true}).waitFor();
+ await detail.getByText('授课教师',{exact:true}).waitFor();
+ await detail.getByText('关联课程',{exact:false}).waitFor();
+ assert.equal(await detail.getByRole('button').count(),1);
+ assert.equal(await detail.getByRole('textbox').count(),0);
+ assert.equal(await detail.getByText(/创建者|历史记录未登记/).count(),0);
+ await detail.getByRole('button',{name:'关闭'}).click();
  assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'删除'}).isDisabled(),true);
  assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'管理学生'}).count(),0);
  await page.getByRole('button',{name:'新增班级'}).click();let dlg=page.getByRole('dialog',{name:'新增班级'});
