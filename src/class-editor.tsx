@@ -1,3 +1,4 @@
+import {organizationStatus} from './identity';
 import {translate} from './i18n';
 import {useState} from 'react';
 import type {Store,Classroom} from './identity';
@@ -20,7 +21,7 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><div className="modal" ref={dialog} role="dialog" aria-modal="true" aria-label={creating?'新增班级':'调整班级授权'}>
  <div className="modal-head"><h2>{creating?'新增班级':'调整班级授权'}</h2><button type="button" onClick={close} aria-label="关闭">×</button></div>
  <form onSubmit={e=>{e.preventDefault();save()}}>
- <label className="field">所属组织<select value={draft.orgId} onChange={e=>setDraft({...draft,orgId:e.target.value})}>{store.orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+ <label className="field">所属组织<select value={draft.orgId} onChange={e=>setDraft({...draft,orgId:e.target.value})}>{store.orgs.filter(o=>organizationStatus(o)==='启用'||o.id===draft.orgId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
  <label className="field">班级名称<input maxLength={80} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
  <label className="field">授课教师<select value={draft.teacherId} onChange={e=>setDraft({...draft,teacherId:e.target.value})}><option value="">未分配教师</option>{teachers.map(u=><option key={u.id} value={u.id}>{u.name} · {u.id}{u.status==='停用'?'（已停用）':''}</option>)}</select></label>
  <h3>授权学生 · {draft.studentIds.length} 人</h3><p className="muted">名单变更会影响当前课程访问权限。停用账号无法访问课程。</p>

@@ -1,3 +1,4 @@
+import {organizationStatus} from './identity';
 import {translate} from './i18n';
 import {useState} from 'react';
 import type {Store,User} from './identity';
@@ -28,7 +29,7 @@ export function UserEditor({store,initial,roleLocked,onClose,onSave}:{store:Stor
  <label className="field">角色<select disabled={!creating||roleLocked} value={draft.role} onChange={e=>{const role=e.target.value as User['role'];patch({role,id:(role==='教师端'?'T-':'S-')+initial.id.slice(2)})}}><option>学生端</option><option>教师端</option></select></label>
  {draft.role==='学生端'&&<><label className="field">入学年份<input type="number" min={2000} max={2100} value={draft.admissionYear??''} onChange={e=>patch({admissionYear:e.target.value?Number(e.target.value):undefined})}/></label>
  <label className="field">专业方向<input maxLength={80} value={draft.major||''} onChange={e=>patch({major:e.target.value})}/></label></>}
- <label className="field">组织<select value={draft.orgId} onChange={e=>patch({orgId:e.target.value})}>{store.orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+ <label className="field">组织<select value={draft.orgId} onChange={e=>patch({orgId:e.target.value})}>{store.orgs.filter(o=>organizationStatus(o)==='启用'||o.id===draft.orgId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
  <p className="muted">新增账号可在对应端使用测试手机号和本地验证码 123456 登录。班级权限需在班级管理中分配。</p>
  {error&&<p role="alert">{translate(error)}</p>}
  <div className="modal-actions"><button type="button" onClick={close}>取消</button><button className="primary" type="submit" disabled={!creating&&!dirty}>保存</button></div>

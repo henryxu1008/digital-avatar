@@ -1,3 +1,4 @@
+import {organizationStatus} from './identity';
 import {useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
@@ -58,7 +59,7 @@ function AdminAccountDialog({store,user,setStore,notify,draft,onClose}:Props&{dr
  <label className="field">管理员账号<input value={account.id} readOnly={draft.mode!=='create'} onChange={e=>patch({id:e.target.value.toUpperCase()})}/></label>
  {draft.mode!=='password'&&<><label className="field">姓名<input maxLength={80} value={account.name} onChange={e=>patch({name:e.target.value})}/></label>
  <label className="field">测试手机号<input inputMode="numeric" maxLength={11} placeholder="1990000xxxx" value={account.phone} onChange={e=>patch({phone:e.target.value})}/></label>
- <label className="field">组织<select value={account.orgId} onChange={e=>patch({orgId:e.target.value})}>{store.orgs.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+ <label className="field">组织<select value={account.orgId} onChange={e=>patch({orgId:e.target.value})}>{store.orgs.filter(o=>organizationStatus(o)==='启用'||o.id===account.orgId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
  <label className="field">管理范围<select disabled={self} value={account.access} onChange={e=>patch({access:e.target.value as User['access']})}><option>完整管理</option><option>受限管理</option></select></label>
  <label className="field">状态<select disabled={self} value={account.status} onChange={e=>patch({status:e.target.value as User['status']})}><option>启用</option><option>停用</option></select></label></>}
  <label className="field">{draft.mode==='edit'?'新密码（留空保持原密码）':'登录密码'}<input type="password" autoComplete="new-password" value={password} maxLength={128} onChange={e=>setPassword(e.target.value)}/></label>

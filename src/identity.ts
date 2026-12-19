@@ -29,7 +29,7 @@ import {migrateDemoExperiments} from './experiments.ts';
 import type {MaterialOutline} from './course-materials.ts';
 import {cleanMaterialOutline} from './course-materials.ts';
 export type User={id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string;createdAt?:string};
-export type Org={id:string;name:string};
+export type Org={id:string;name:string;parentId?:string;status?:'启用'|'停用'};
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;studentIds:string[]};
 export const learningModes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'] as const;
 export type LearningMode=typeof learningModes[number];
@@ -187,14 +187,14 @@ export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId
 export function publishNotice(s:Store,u:User,classId:string,message:string):Store{if(u.role!=='教师端'||!activeUser(s,u.id)||!classesFor(s,u).some(c=>c.id===classId)||!message.trim())return s;return audit({...s,notices:[{id:Date.now(),classId,authorId:u.id,message:message.trim()},...s.notices]},u,'发布班级通知')}
 export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);return{...s,users:[...s.users,{...u(id,'新学生',phone,'学生端','O00'),createdAt:new Date().toISOString()}],personal:{...s.personal,[id]:emptyPersonal()}}}
 export function saveUser(s:Store,actor:User,input:User):Store{
- if(!isFull(activeUser(s,actor.id)||{...actor,status:'停用'})||!input.name.trim()||!/^1990000\d{4}$/.test(input.phone)||!s.orgs.some(o=>o.id===input.orgId)||s.users.some(x=>x.phone===input.phone&&x.id!==input.id))return s;
+ if(!isFull(activeUser(s,actor.id)||{...actor,status:'停用'})||!input.name.trim()||!/^1990000\d{4}$/.test(input.phone)||!s.orgs.some(o=>o.id===input.orgId&&(organizationStatus(o)==='启用'||s.users.some(u=>u.id===input.id&&u.orgId===o.id)))||s.users.some(x=>x.phone===input.phone&&x.id!==input.id))return s;
  const old=s.users.find(x=>x.id===input.id);if(old&&old.role!==input.role)return s;if(input.id===actor.id&&(input.status!=='启用'||input.access!=='完整管理'))return s;
  const next={...input,createdAt:old?old.createdAt:new Date().toISOString(),name:input.name.trim(),access:input.role==='管理端'?(input.access==='受限管理'?'受限管理':'完整管理'):'普通'} as User;
  return audit({...s,users:old?s.users.map(x=>x.id===next.id?next:x):[...s.users,next],personal:old?s.personal:{...s.personal,[next.id]:emptyPersonal()}},actor,(old?'修改':'新增')+'用户 '+next.id)
 }
 export function saveClass(s:Store,actor:User,next:Classroom):Store{
  const old=s.classes.find(c=>c.id===next.id);
- if(!isFull(activeUser(s,actor.id)||{...actor,status:'停用'})||!old&&!/^C-[A-Z0-9-]{8,40}$/.test(next.id)||!next.name.trim()||!s.orgs.some(o=>o.id===next.orgId)||s.classes.some(c=>c.id!==next.id&&c.orgId===next.orgId&&c.name.trim()===next.name.trim())||!!next.teacherId&&!s.users.some(x=>x.id===next.teacherId&&x.role==='教师端'&&(x.status==='启用'||old?.teacherId===x.id))||next.studentIds.some(id=>!s.users.some(x=>x.id===id&&x.role==='学生端'&&(x.status==='启用'||old?.studentIds.includes(id)))))return s;
+ if(!isFull(activeUser(s,actor.id)||{...actor,status:'停用'})||!old&&!/^C-[A-Z0-9-]{8,40}$/.test(next.id)||!next.name.trim()||!s.orgs.some(o=>o.id===next.orgId&&(organizationStatus(o)==='启用'||old?.orgId===o.id))||s.classes.some(c=>c.id!==next.id&&c.orgId===next.orgId&&c.name.trim()===next.name.trim())||!!next.teacherId&&!s.users.some(x=>x.id===next.teacherId&&x.role==='教师端'&&(x.status==='启用'||old?.teacherId===x.id))||next.studentIds.some(id=>!s.users.some(x=>x.id===id&&x.role==='学生端'&&(x.status==='启用'||old?.studentIds.includes(id)))))return s;
  const value={...next,name:next.name.trim(),studentIds:[...new Set(next.studentIds)]};
  return audit({...s,classes:old?s.classes.map(c=>c.id===next.id?value:c):[...s.classes,value]},actor,(old?'调整班级授权 ':'新增班级 ')+next.id)
 }
@@ -299,9 +299,38 @@ export function removeCourseMaterial(s:Store,u:User,courseId:number,name:string)
  return audit({...s,courseMaterialArchive:archiveReferencedMaterial(s,c,name),courses:s.courses.map(x=>x.id===courseId?{...x,materials,materialOutline:cleanMaterialOutline(materials,x.materialOutline),materialAssets:cleanMaterialAssets(materials,x.materialAssets)}:x)},actor,'删除课程资料 '+courseId+' / '+name);
 }
 
+export const organizationStatus=(o:Org)=>o.status||'启用';
+export function organizationParent(s:Store,o:Org){return o.id==='O00'?undefined:o.parentId|| (s.orgs.some(x=>x.id==='O00')?'O00':undefined)}
+export function organizationDescendants(s:Store,id:string):Set<string>{
+ const seen=new Set<string>([id]),queue=[id];
+ while(queue.length){const parent=queue.shift()!;for(const o of s.orgs)if(organizationParent(s,o)===parent&&!seen.has(o.id)){seen.add(o.id);queue.push(o.id)}}
+ seen.delete(id);return seen;
+}
+export function organizationReferenceIssue(s:Store,id:string,disable=false):string|undefined{
+ const o=s.orgs.find(x=>x.id===id);if(!o)return '组织不存在。';
+ if(id==='O00')return '学校根组织不可停用或删除。';
+ if(s.users.some(u=>u.orgId===id))return '组织仍关联用户，请先调整用户所属组织。';
+ if(s.classes.some(c=>c.orgId===id))return '组织仍关联班级，请先调整班级所属组织。';
+ if(s.orgs.some(x=>organizationParent(s,x)===id&&(!disable||organizationStatus(x)==='启用')))return disable?'仍有启用的下级组织，请先处理下级组织。':'仍有下级组织，请先迁移或删除下级组织。';
+}
 export function saveOrganization(s:Store,actor:User,input:Org):Store{
  const current=activeUser(s,actor.id),old=s.orgs.find(o=>o.id===input.id),name=input.name.trim();
- if(!current||!isFull(current)||!name||name.length>80||!old&&!/^O-[A-Z0-9-]{8,40}$/.test(input.id)||s.orgs.some(o=>o.id!==input.id&&o.name.trim()===name))return s;
- if(old?.name===name)return s;
- return audit({...s,orgs:old?s.orgs.map(o=>o.id===input.id?{...o,name}:o):[...s.orgs,{id:input.id,name}]},current,(old?'修改':'新增')+'组织 '+name);
+ const parent=input.id==='O00'?undefined:input.parentId|| (old?organizationParent(s,old):'O00');
+ if(!current||!isFull(current)||!name||name.length>80||!old&&!/^O-[A-Z0-9-]{8,40}$/.test(input.id))return s;
+ if(input.id!=='O00'&&(!parent||parent===input.id||organizationDescendants(s,input.id).has(parent)||!s.orgs.some(o=>o.id===parent&&(organizationStatus(o)==='启用'||old&&organizationStatus(old)==='停用'&&organizationParent(s,old)===parent))))return s;
+ if(s.orgs.some(o=>o.id!==input.id&&o.name.trim()===name))return s;
+ const item:Org={id:input.id,name,...(parent?{parentId:parent}:{}),status:old?organizationStatus(old):'启用'};
+ if(old&&old.name===name&&organizationParent(s,old)===parent)return s;
+ return audit({...s,orgs:old?s.orgs.map(o=>o.id===input.id?item:o):[...s.orgs,item]},current,(old?'修改':'新增')+'组织 '+name);
+}
+export function setOrganizationStatus(s:Store,actor:User,id:string,status:'启用'|'停用'):Store{
+ const current=activeUser(s,actor.id),o=s.orgs.find(x=>x.id===id);
+ if(!current||!isFull(current)||!o||id==='O00'||organizationStatus(o)===status||status==='停用'&&organizationReferenceIssue(s,id,true))return s;
+ const parent=organizationParent(s,o);if(status==='启用'&&parent&&!s.orgs.some(x=>x.id===parent&&organizationStatus(x)==='启用'))return s;
+ return audit({...s,orgs:s.orgs.map(x=>x.id===id?{...x,status}:x)},current,status+'组织 '+o.name);
+}
+export function removeOrganization(s:Store,actor:User,id:string):Store{
+ const current=activeUser(s,actor.id),o=s.orgs.find(x=>x.id===id);
+ if(!current||!isFull(current)||!o||organizationReferenceIssue(s,id))return s;
+ return audit({...s,orgs:s.orgs.filter(x=>x.id!==id)},current,'删除组织 '+o.name+' · '+id);
 }

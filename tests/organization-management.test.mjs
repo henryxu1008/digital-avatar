@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {seedStore,activeUser,organizationParent,organizationDescendants,organizationReferenceIssue,saveOrganization,setOrganizationStatus,removeOrganization,saveUser,saveClass} from '../src/identity.ts';
+
+test('organization hierarchy, lifecycle and reference protection',()=>{
+ let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
+ assert.equal(organizationParent(s,s.orgs.find(o=>o.id==='O01')),'O00');
+ assert.equal(removeOrganization(s,admin,'O00'),s);
+ assert.equal(setOrganizationStatus(s,admin,'O00','停用'),s);
+ assert.equal(removeOrganization(s,admin,'O01'),s);
+ assert.equal(removeOrganization(s,admin,'O02'),s);
+ assert.equal(setOrganizationStatus(s,admin,'O01','停用'),s);
+ assert.equal(saveOrganization(s,teacher,{id:'O-TEST1111',name:'测试组织'}),s);
+ s=saveOrganization(s,admin,{id:'O-TEST1111',name:'测试组织',parentId:'O01'});
+ s=saveOrganization(s,admin,{id:'O-TEST2222',name:'测试下级',parentId:'O-TEST1111'});
+ assert.ok(organizationDescendants(s,'O01').has('O-TEST2222'));
+ assert.equal(saveOrganization(s,admin,{id:'O-TEST1111',name:'测试组织',parentId:'O-TEST2222'}),s);
+ assert.equal(saveOrganization(s,admin,{id:'O-TEST3333',name:'测试组织',parentId:'O02'}),s);
+ assert.equal(removeOrganization(s,admin,'O-TEST1111'),s);
+ assert.equal(setOrganizationStatus(s,admin,'O-TEST1111','停用'),s);
+ assert.match(organizationReferenceIssue(s,'O-TEST1111'),/下级/);
+ s=setOrganizationStatus(s,admin,'O-TEST2222','停用');
+ s=setOrganizationStatus(s,admin,'O-TEST1111','停用');
+ assert.equal(setOrganizationStatus(s,admin,'O-TEST2222','启用'),s);
+ const student=activeUser(s,'S001');
+ assert.equal(saveUser(s,admin,{...student,orgId:'O-TEST1111'}),s);
+ assert.equal(saveClass(s,admin,{id:'C-TEST9999',name:'新班级',orgId:'O-TEST1111',teacherId:'',studentIds:[]}),s);
+ s=setOrganizationStatus(s,admin,'O-TEST1111','启用');
+ s=setOrganizationStatus(s,admin,'O-TEST2222','启用');
+ s=saveOrganization(s,admin,{id:'O-TEST2222',name:'测试下级',parentId:'O02'});
+ s=removeOrganization(s,admin,'O-TEST1111');
+ assert.ok(!s.orgs.some(o=>o.id==='O-TEST1111'));
+ assert.ok(s.orgs.some(o=>o.id==='O-TEST2222'&&o.parentId==='O02'));
+ assert.match(s.audits[0].action,/删除组织/);
+ assert.equal(removeOrganization(s,teacher,'O-TEST2222'),s);
+});

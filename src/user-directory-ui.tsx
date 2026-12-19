@@ -9,17 +9,17 @@ import {visitorKey} from './market-conversations';
 import {translate} from './i18n';
 import './user-directory.css';
 
-type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void;onCreate:(role:'学生端'|'教师端',locked:boolean)=>void;onEdit:(u:User)=>void;onToggle:(u:User)=>void;onAdmin:()=>void};
+type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void;onCreate:(role:'学生端'|'教师端',locked:boolean,orgId?:string)=>void;onEdit:(u:User)=>void;onToggle:(u:User)=>void;onAdmin:()=>void;initialOrg?:string};
 type Tab='全部用户'|DirectoryType;
-export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onToggle,onAdmin}:Props){
+export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onToggle,onAdmin,initialOrg}:Props){
  const full=isFull(user),rows=directoryRows(store);
- const [tab,setTab]=useState<Tab>('全部用户'),[query,setQuery]=useState(''),[org,setOrg]=useState('全部组织'),[status,setStatus]=useState('全部状态'),[page,setPage]=useState(1),[detail,setDetail]=useState<DirectoryRow|null>(null);
+ const [tab,setTab]=useState<Tab>('全部用户'),[query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||'全部组织'),[status,setStatus]=useState('全部状态'),[page,setPage]=useState(1),[detail,setDetail]=useState<DirectoryRow|null>(null);
  const orgName=(id?:string)=>store.orgs.find(o=>o.id===id)?.name||'—';
  const organizations=store.orgs.filter(o=>rows.some(r=>r.orgId===o.id&&(tab==='全部用户'||r.type===tab)));
  const assigned=(r:DirectoryRow)=>store.classes.filter(c=>r.type==='教师'?c.teacherId===r.id:c.studentIds.includes(r.id));
  const filtered=sortDirectory(rows.filter(r=>(tab==='全部用户'||r.type===tab)&&(org==='全部组织'||r.orgId===org)&&(status==='全部状态'||r.status===status)&&[r.id,r.name,orgName(r.orgId),...(full?[r.contact||'']:[])].join(' ').toLowerCase().includes(query.trim().toLowerCase())),'默认排序');
  const pageSize=20,pages=Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.min(page,pages),visible=filtered.slice((current-1)*pageSize,current*pageSize);
- function selectTab(next:Tab){setTab(next);setOrg('全部组织');setStatus('全部状态');setPage(1)}
+ function selectTab(next:Tab){setTab(next);if(next==='访客')setOrg('全部组织');setStatus('全部状态');setPage(1)}
  function toggleVisitor(row:DirectoryRow){
   const nextStatus=row.status==='启用'?'停用':'启用';
   if(!window.confirm(`确认${nextStatus}访客 ${row.name}？`))return;
@@ -29,11 +29,11 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
  }
  const showStatus=rows.some(r=>r.status==='停用')||status!=='全部状态';
  return <div className="user-directory"><div className="heading"><div><h1>用户管理</h1><p>查看并管理各类账号。</p></div>
- {full&&(tab==='全部用户'||tab==='教师'||tab==='学生')&&<button className="primary" onClick={()=>onCreate(tab==='教师'?'教师端':'学生端',tab!=='全部用户')}>＋ 新增用户</button>}
+ {full&&(tab==='全部用户'||tab==='教师'||tab==='学生')&&<button className="primary" onClick={()=>onCreate(tab==='教师'?'教师端':'学生端',tab!=='全部用户',org!=='全部组织'&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined)}>＋ 新增用户</button>}
  {full&&tab==='管理员'&&<button className="primary" onClick={onAdmin}>管理管理员账号</button>}</div>
  <section className="directory-table-card"><div className="user-directory-tabs" aria-label="用户分类">{(['全部用户',...directoryTypes] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>selectTab(t)}>{translate(t)}<span>{t==='全部用户'?rows.length:rows.filter(r=>r.type===t).length}</span></button>)}</div>
  <div className="user-directory-filters"><input aria-label="搜索用户" placeholder={full?'搜索姓名、账号或联系方式':'搜索姓名或账号'} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
- {tab!=='访客'&&organizations.length>1&&<select aria-label="所属组织" value={org} onChange={e=>{setOrg(e.target.value);setPage(1)}}><option value="全部组织">全部组织</option>{organizations.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}
+ {tab!=='访客'&&(organizations.length>1||org!=='全部组织')&&<select aria-label="所属组织" value={org} onChange={e=>{setOrg(e.target.value);setPage(1)}}><option value="全部组织">全部组织</option>{(org!=='全部组织'&&!organizations.some(o=>o.id===org)?[...organizations,...store.orgs.filter(o=>o.id===org)]:organizations).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}
  {showStatus&&<select aria-label="账号状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部状态','启用','停用'].map(s=><option key={s}>{s}</option>)}</select>}
  {(query||org!=='全部组织'||status!=='全部状态')&&<button onClick={()=>{setQuery('');setOrg('全部组织');setStatus('全部状态');setPage(1)}}>重置</button>}
  </div>
