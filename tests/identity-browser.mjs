@@ -31,7 +31,7 @@ try{
  await page.reload(); await login('管理端','A-TEST','StrongPassword123');
  await page.goto(route('管理端','额度与兑换码'));assert.equal(await page.getByRole('heading',{name:'平台抽成规则'}).count(),0);
  await button('退出登录').click();await login('教师端','T001','Teacher@2026');
- await page.getByRole('heading',{name:'教学驾驶舱'}).first().waitFor();await page.getByRole('button',{name:'选择聊天对象',exact:true}).waitFor();
+ await page.getByRole('heading',{name:/你好，.*老师/}).first().waitFor();await page.getByRole('button',{name:'选择聊天对象',exact:true}).waitFor();
  await button('退出登录').click();await page.goto(origin+'/#/visitor');await page.getByRole('heading',{name:'资源广场'}).waitFor();
  assert.deepEqual(errors,[]);console.log('Current identity and role browser flows passed');
 }finally{await browser?.close();server.kill()}

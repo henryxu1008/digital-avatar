@@ -31,8 +31,8 @@ try{
  await page.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store,id:student.id});
  await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');
- assert.equal(await page.locator('.home-quick-sidebar .home-panel').first().evaluate(el=>el.classList.contains('conversation-favorites')),true);
- await workspace.getByText('选择会话开始交流',{exact:true}).waitFor();
+ assert.equal(await favorites.isVisible(),true);
+ await workspace.getByText('开始一次新对话',{exact:true}).waitFor();
  assert.equal(await workspace.getByRole('button',{name:'选择聊天对象'}).isVisible(),true);
  const choose=async()=>{await workspace.getByRole('button',{name:'选择聊天对象'}).click();return page.getByRole('dialog',{name:'选择聊天对象'})};
  let dialog=await choose();

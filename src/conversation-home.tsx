@@ -106,19 +106,22 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
 
  const recent=[...new Set([...selected,...sessions.map(c=>threadKey(c.id))])].filter(k=>targets.some(t=>t.key===k));
  const favoriteKey=session?threadKey(session.id):selection;
- return <section ref={section} className="home-ai-entry conversation-home"><div className="home-ai-heading"><div><h2>会话工作区</h2><p>创建独立会话，或从资源广场选择聊天对象。</p></div><span className="home-hero-mark" aria-hidden="true">◈</span></div>
- <div className="conversation-home-controls">
+ return <section ref={section} className={'home-ai-entry conversation-home '+(!target?'is-welcome':'')}><div className="home-ai-heading"><div className="conversation-title"><span className="conversation-title-icon" aria-hidden="true">▤</span><h2>会话工作区</h2></div><button type="button" className="text-link" onClick={()=>setNotice(notice?'':'选择已发布商品可开启独立会话，也可选择授权群聊。')}>{notice?'收起说明':'使用说明'}</button></div>
+ {target&&<div className="conversation-home-controls">
  <button type="button" className="primary" onClick={()=>setPicker('new')}>创建新会话</button>
- <button type="button" disabled={!target} aria-pressed={!!favoriteKey&&favorites.includes(favoriteKey)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,favoriteKey))}>{favorites.includes(favoriteKey)?'取消收藏':'收藏会话'}</button>
+ {target&&<button type="button" aria-pressed={!!favoriteKey&&favorites.includes(favoriteKey)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,favoriteKey))}>{favorites.includes(favoriteKey)?'取消收藏':'收藏会话'}</button>}
  {selection&&<button type="button" onClick={()=>setPicker('choose')}>选择聊天对象</button>}
- </div>
- {recent.length>0&&<div className="conversation-recent"><div className="conversation-recent-head"><span>最近会话</span>{recent.length>6&&<button type="button" onClick={()=>setExpanded(!expanded)}>{expanded?'收起':'查看全部'}</button>}</div>
+ </div>}
+ {target&&recent.length>0&&<div className="conversation-recent"><div className="conversation-recent-head"><span>最近会话</span>{recent.length>6&&<button type="button" onClick={()=>setExpanded(!expanded)}>{expanded?'收起':'查看全部'}</button>}</div>
  <div className="conversation-selected" aria-label="最近会话">{(expanded?recent:recent.slice(0,6)).map(key=><div key={key} className={selection===key?'active':''}><button type="button" aria-pressed={selection===key} onClick={()=>activate(key)}>{targets.find(t=>t.key===key)?.name||'会话'}{key.startsWith('thread:')&&<small> · {new Date(sessions.find(c=>threadKey(c.id)===key)?.updatedAt||0).toLocaleString('zh-CN', {month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}</small>}</button></div>)}</div></div>}
  {notice&&<p role="alert">{notice}</p>}
  {room?<><div ref={log} className="home-chat-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=><div key={m.id} className={m.senderId===user.id?'home-chat-user':'home-room-other'}><small>{room.people.find(p=>p.id===m.senderId)?.name||'成员'}</small><div>{m.q}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div><RoomServiceReply message={m}/></div>):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
  <RoomComposer key={room.id} store={store} user={user} platform={platform} setStore={setStore} roomId={room.id} drafts={roomDrafts.current}/></>:
  target?<div className="conversation-home-market"><MarketConversation key={selection} drafts={drafts.current} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id}/></div>:
- <div className="home-chat-history conversation-welcome"><div className="home-chat-empty"><span className="home-chat-empty-icon" aria-hidden="true">◈</span><h3>{user.role==='教师端'?'您好，'+user.name+(user.name.endsWith('老师')?'':'老师')+'！':'选择会话开始交流'}</h3><p>选择聊天对象后，即可输入文字、语音或导入文本文件。</p><button type="button" className="primary" onClick={()=>setPicker('choose')}>选择聊天对象</button></div></div>}
+ <><div className="home-chat-history conversation-welcome"><div className="home-chat-empty"><span className="welcome-chat-art" aria-hidden="true"><svg viewBox="0 0 100 72" fill="none"><rect x="8" y="27" width="49" height="31" rx="12" fill="#e3d8ff"/><path d="m18 55 0 10 13-10" fill="#e3d8ff"/><rect x="35" y="8" width="57" height="38" rx="15" fill="#a57af4"/><path d="m73 43 12 10-2-13" fill="#a57af4"/><g fill="white"><circle cx="51" cy="27" r="3"/><circle cx="64" cy="27" r="3"/><circle cx="77" cy="27" r="3"/></g></svg></span><h3>开始一次新对话</h3><p>{user.role==='教师端'?'选择商品或群聊，开展教学交流。':'选择商品或群聊，开展学习交流。'}</p><button type="button" className="primary" onClick={()=>setPicker('choose')}>选择聊天对象</button></div></div>
+ <div className="welcome-secondary"><button type="button" className="text-link" onClick={()=>setPicker('new')}>创建新会话</button></div>
+ {recent.length>0&&<div className="welcome-recent"><div className="conversation-recent-head"><strong>最近会话</strong>{recent.length>3&&<button type="button" onClick={()=>setExpanded(!expanded)}>{expanded?'收起':'查看全部'}</button>}</div>
+ {(expanded?recent:recent.slice(0,3)).map(key=><button className="welcome-recent-row" key={key} onClick={()=>activate(key)}><span className="conversation-option-icon"><TargetIcon kind={targets.find(t=>t.key===key)?.category||'群聊'}/></span><span>{targets.find(t=>t.key===key)?.name||'会话'}<small>{targets.find(t=>t.key===key)?.detail||'会话记录'}</small></span><span aria-hidden="true">›</span></button>)}</div>}</>}
  {picker&&<TargetPicker targets={targets} categories={serviceCategorySettings(store).map(c=>c.name)} mode={picker} onClose={()=>setPicker(null)} onConfirm={confirm}/>}
  </section>;
 }
