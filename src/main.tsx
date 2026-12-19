@@ -1,4 +1,6 @@
 import {CourseTestResetPanel} from './course-test-reset-panel';
+import {OpenPlatformPanel,ExternalPortal} from './open-platform-panel';
+import {openPages} from './open-platform';
 import {AcademicYearField,AuthorizedClassField,currentAcademicYear} from './course-form-fields';
 import {canManageAdminPage,canManageGroup,accountRoleEnabled} from './admin-roles';
 import {platformAgentsFor} from './platform-agents';
@@ -414,7 +416,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {!!plazaKind&&<div className="visitor-market internal-service-catalog">{catalogKey?<><button className="back-link" onClick={()=>setCatalogKey('')}>← 返回资源广场</button><MarketConversation key={catalogSession||catalogKey} sessionId={catalogSession||undefined} store={store} setStore={setStore} platform={featuredAgents} principal={{userId:user.id}} entryKey={catalogKey}/></>:<>
  <div className="actions"><button onClick={()=>setMarketListOpen(v=>!v)}>{marketListOpen?'收起会话':'我的资源会话'}</button></div>
  {marketListOpen&&<MarketSessionList store={store} platform={featuredAgents} principal={{userId:user.id}} onOpen={openMarketKey}/>}
- <MarketDirectory store={store} entries={marketEntries(store,featuredAgents)} kind={catalogKind} query={catalogQuery} setKind={setCatalogKind} setQuery={setCatalogQuery} onOpen={e=>{setCatalogSession('');setCatalogKey(e.key)}} onManage={()=>navigate('技能商品')}/></>}</div>}
+ <MarketDirectory store={store} entries={marketEntries(store,featuredAgents)} kind={catalogKind} query={catalogQuery} setKind={setCatalogKind} setQuery={setCatalogQuery} onOpen={e=>{setCatalogSession('');setCatalogKey(e.key)}} onManage={()=>navigate('技能商品')}/>{role!=='管理端'&&<ExternalPortal store={store} user={user}/>}</>}</div>}
 
 
 
@@ -451,6 +453,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&canManageAdminPage(store,user,page)&&['本地模型','场景路由'].includes(page)&&<>{header(page,'维护模型路由策略与本地端点。')}<ModelRoutingPanel key={page} store={store} user={user} setStore={setStore} notify={setToast} page={page}/></>}
 
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='测试数据重置'&&<>{header(page,'清理当前浏览器的课程测试数据。')}<CourseTestResetPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&openPages.map(p=>p===page&&<OpenPlatformPanel key={p} page={p} store={store} user={user} setStore={setStore}/>)}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='日志与审计'&&<>{header(page,'查看平台记录的业务操作及处理轨迹。')}<AuditPanel store={store} user={user}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='申诉管理'&&<>{header(page,'处理师生反馈与申诉。')}<FeedbackPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='人工受理台'&&<>{header(page,'受理师生咨询及报修，反馈处理结果。')}<ServicePanel store={store} user={user} setStore={setStore} notify={setToast}/></>}

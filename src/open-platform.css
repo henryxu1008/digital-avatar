@@ -1,0 +1,28 @@
+.op-page{display:flex;flex-direction:column;gap:16px;min-width:0;color:#29314a}
+.op-page .heading,.op-page h2,.op-page p{margin:0}
+.op-boundary{padding:12px 16px;background:#f3efff;border:1px solid #ded5f5;border-radius:10px;color:#594b79;line-height:1.6;font-size:13px}
+.op-card{padding:20px;border:1px solid #e1def0;border-radius:14px;background:#fff;display:flex;flex-direction:column;align-items:stretch;gap:14px;min-width:0}
+.op-card h2{font-size:19px;color:#30264f}
+.op-form{display:flex;flex-direction:column;align-items:flex-start;gap:12px;max-width:740px}
+.op-form label:not(.op-check){display:flex;flex-direction:column;gap:5px;width:100%;font-size:14px;color:#4a4562}
+.op-page input:not([type=checkbox]),.op-page select{box-sizing:border-box;min-width:0;max-width:100%;padding:9px 11px;border:1px solid #dcd6ec;border-radius:8px;background:#fff;color:#30284b;font:inherit}
+.op-form label input:not([type=checkbox]),.op-form select{width:100%}
+.op-fields{display:flex;gap:12px;width:100%;flex-wrap:wrap}
+.op-fields>label{flex:1 1 180px}
+.op-form fieldset{width:100%;box-sizing:border-box;border:1px solid #e3dff0;border-radius:9px;display:flex;gap:10px;flex-wrap:wrap;padding:10px}
+.op-check{display:flex;align-items:center;gap:7px;font-size:14px}
+.op-check input{accent-color:#6252c5}
+.op-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.op-table{width:100%;overflow:auto}
+.op-table table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+.op-table th,.op-table td{padding:10px 12px;border-bottom:1px solid #e9e5f2;vertical-align:top}
+.op-table th{background:#f5f2fb;color:#554a75;white-space:nowrap}
+.op-page small{display:block;color:#666b82;overflow-wrap:anywhere}
+.op-page pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px;overflow:auto;background:#f6f4fc;padding:12px;border-radius:8px;font-size:13px}
+.op-page details summary{cursor:pointer;color:#5a48af}
+.op-card>button{align-self:flex-start}
+.op-secret{display:flex;flex-direction:column;gap:9px;border:1px solid #c6b5f1;background:#f6f1ff;padding:12px;border-radius:10px}
+.op-secret input{width:100%;font-family:monospace!important}
+.op-receipt{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #e8e3f1;overflow-wrap:anywhere}
+.op-portal{margin-top:16px}
+@media(max-width:600px){.op-card{padding:14px}.op-table th,.op-table td{padding:8px}.op-receipt{align-items:flex-start;flex-direction:column}}
