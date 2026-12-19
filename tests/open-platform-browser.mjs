@@ -1,7 +1,14 @@
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createGateway} from '../server/open-platform-gateway.mjs';
 const origin='http://127.0.0.1:4218',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4218','--strictPort'],{stdio:'ignore'});
+const dir=mkdtempSync(join(tmpdir(),'platform-browser-')),admin='browser-admin-'+('x'.repeat(32));
+const gateway=createGateway({adminToken:admin,dataFile:join(dir,'state.json'),origins:[origin]});
+await new Promise(r=>gateway.listen(0,'127.0.0.1',r));
 let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
@@ -9,12 +16,32 @@ try{
  const button=name=>p.getByRole('button',{name,exact:true});
  const route=name=>p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent(name));
  await p.goto(origin);await button('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();await button('退出登录').waitFor();
- await route('API与令牌');await p.getByLabel('令牌名称').fill('测试客户端');await p.getByLabel('每分钟请求上限').fill('1');await button('创建测试令牌').click();
+ await route('API与令牌');
+ const gatewayPanel=p.locator('.gateway-panel');await gatewayPanel.locator('summary').first().click();
+ await gatewayPanel.getByLabel('网关根地址').fill('http://127.0.0.1:'+gateway.address().port);
+ await gatewayPanel.getByLabel('网关管理员凭据').fill(admin);await gatewayPanel.getByRole('button',{name:'连接网关'}).click();
+ await gatewayPanel.getByText('网关已连接。').waitFor();
+ await gatewayPanel.getByLabel('客户端名称').fill('网关测试');await gatewayPanel.getByRole('button',{name:'创建网关令牌'}).click();
+ await gatewayPanel.getByText('新生成的网关凭据，请立即安全保存。').waitFor();
+ await gatewayPanel.getByRole('button',{name:'发送网关请求'}).click();await gatewayPanel.getByRole('status').filter({hasText:/"code": 200/}).waitFor();
+ await gatewayPanel.getByRole('button',{name:'断开连接'}).click();
+ await p.getByLabel('令牌名称').fill('测试客户端');await p.getByLabel('每分钟请求上限').fill('1');await button('创建测试令牌').click();
  const value=await p.getByLabel('新生成的测试凭据').inputValue();assert.ok(value.startsWith('demo_'));
  await button('使用刚创建的令牌').click();await button('发送模拟请求').click();await p.getByText(/"code": 200/).waitFor();
  await button('发送模拟请求').click();await p.getByText(/"code": 429/).waitFor();
  p.once('dialog',d=>d.accept());await button('撤销').click();await button('发送模拟请求').click();await p.getByText(/"code": 401/).waitFor();
- await route('外部智能体与通道');
+ async function connectGateway(){
+  await gatewayPanel.locator('summary').first().click();
+  await gatewayPanel.getByLabel('网关根地址').fill('http://127.0.0.1:'+gateway.address().port);
+  await gatewayPanel.getByLabel('网关管理员凭据').fill(admin);await gatewayPanel.getByRole('button',{name:'连接网关'}).click();
+  await gatewayPanel.getByText('网关已连接。').waitFor();
+ }
+ await route('外部智能体与通道');await connectGateway();
+ await gatewayPanel.getByLabel('通道名称').fill('网关 Webhook');await gatewayPanel.getByRole('button',{name:'创建网关通道'}).click();
+ await gatewayPanel.getByText('新生成的网关凭据，请立即安全保存。').waitFor();
+ await gatewayPanel.getByLabel('事件编号').fill('gateway-1');await gatewayPanel.getByRole('button',{name:'发送网关事件'}).click();
+ await gatewayPanel.getByRole('status').filter({hasText:/"code": 200/}).waitFor();
+ await gatewayPanel.getByRole('button',{name:'断开连接'}).click();
  await p.getByLabel('接入名称').fill('校园助手');await p.getByLabel('接入类型').selectOption('OpenAI兼容');await p.getByLabel('HTTPS 地址').fill('https://agent.campus.test/v1');await p.getByLabel('能力说明').fill('课程答疑');
  await button('保存接入').click();await p.getByText('接入配置已保存。').waitFor();
  await p.getByLabel('接入对象').selectOption({label:'校园助手 · OpenAI兼容'});await button('执行模拟测试').click();await p.getByText('模拟访问 200').waitFor();
@@ -24,11 +51,22 @@ try{
  await p.getByLabel('模拟签名错误').check();await button('执行模拟测试').click();await p.getByText(/事件回执 401/).waitFor();
  await p.getByLabel('模拟签名错误').uncheck();await p.getByLabel('模拟连接或处理失败').check();await button('执行模拟测试').click();await p.getByText(/事件回执 503/).waitFor();
  await button('重试事件').click();assert.equal(await button('重试事件').count(),0);
- await route('校园系统集成');await p.getByLabel('契约版本').fill('v1');await p.getByLabel('用户编号',{exact:true}).fill('uid');await p.getByLabel('角色',{exact:true}).fill('role');await button('保存集成配置').click();
+ await p.getByLabel('外部事件编号').fill('signed-event');await p.getByLabel('事件 JSON 内容').fill('{"type":"test"}');
+ await p.getByLabel('模拟连接或处理失败').uncheck();await button('生成测试签名').click();await p.getByLabel('HMAC 签名').waitFor();
+ await button('执行模拟测试').click();await p.getByText(/事件回执 200/).waitFor();
+ await p.getByLabel('事件 JSON 内容').fill('{"type":"changed"}');await button('执行模拟测试').click();await p.getByText(/事件回执 409/).waitFor();
+ await route('校园系统集成');await connectGateway();
+ await gatewayPanel.getByLabel('记录 JSON 数组').fill('[{"用户编号":"S001","角色":"学生端"}]');
+ await gatewayPanel.getByRole('button',{name:'提交网关同步'}).click();await gatewayPanel.getByRole('status').filter({hasText:/"code": 200/}).waitFor();
+ await gatewayPanel.getByRole('button',{name:'断开连接'}).click();
+ await p.getByLabel('契约版本').fill('v1');await p.getByLabel('用户编号',{exact:true}).fill('uid');await p.getByLabel('角色',{exact:true}).fill('role');await button('保存集成配置').click();
  await p.getByLabel('模拟上游超时').check();await button('执行模拟同步').click();await button('重试同步').click();
  await p.getByLabel('外部用户编号').fill('S001');await button('测试认证映射').click();await p.getByText('模拟认证 200').waitFor();
+ await button('签发测试票据').click();await p.getByLabel('测试票据').waitFor();await button('验证测试票据').click();await p.getByText('验证票据 200').waitFor();
+ await button('验证测试票据').click();await p.getByText('验证票据 409').waitFor();
  await button('退出登录').click();await button('学生端').click();await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await button('登录').click();await button('退出登录').waitFor();
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('资源广场'));
  await p.getByText('校园助手',{exact:true}).waitFor();await button('打开模拟对话').click();await p.getByLabel('测试问题').fill('如何复习');await button('发送模拟问题').click();await p.getByText(/本地模拟响应/).waitFor();
+ await p.getByLabel('测试问题').fill('下一步呢');await button('发送模拟问题').click();await p.getByText(/本地模拟响应.*下一步呢/).waitFor();
  assert.deepEqual(errors,[]);console.log('Open platform browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();server.kill();await new Promise(r=>gateway.close(r));rmSync(dir,{recursive:true,force:true})}

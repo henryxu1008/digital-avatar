@@ -1,16 +1,47 @@
-# 开放平台本地演示与正式接入
+# 开放平台演示与网关接入
 
-管理端的「API与令牌」「外部智能体与通道」「校园系统集成」提供浏览器本地演示。配置、测试回执和镜像保存在当前浏览器。不同设备和浏览器不共享数据。请勿输入生产密钥。
+## 两种运行方式
 
-## 演示流程
+管理端三个菜单默认使用浏览器本地模拟数据。展开「连接服务端网关」可连接独立 Node.js 网关，执行真实 HTTP 请求。网关与浏览器数据分别保存，连接信息和管理员凭据仅保留在当前页面内存。
 
-1. 在 API 页面创建测试令牌，选择权限、有效期和每分钟限额。复制一次性凭据，通过模拟请求验证成功、越权、限流和撤销。OpenAPI JSON 描述本地模拟契约。
-2. 在外部接入页面保存 H5 或 OpenAI 兼容配置，选择可访问的角色。启用后可在对应角色的资源广场查看。H5 由用户主动打开，兼容接口使用本地模拟响应。
-3. 对 Webhook 或飞书 Bot 生成测试签名密钥，模拟事件、过期时间戳、签名失败、重复投递和失败重试。演示签名使用 HMAC-SHA256，签名内容为毫秒时间戳、英文句点和事件编号。
-4. 在校园集成页面配置契约版本及外部字段名，执行同步后查看本地镜像和回执。可模拟超时并重试。统一认证映射测试核对镜像中的用户编号和角色，演示不会创建登录会话。
+GitHub Pages 仅托管静态页面。网关需部署在校方服务器上。真实统一认证、CAS、OAuth2 和飞书接入仍需校方提供协议配置、凭据及授权。页面中的协议票据测试属于本地模拟。
 
-## 正式部署边界
+## 本地启动
 
-GitHub Pages 静态站点不提供服务端 API、入站网关或校园系统连接。页面中的网络策略是本地配置校验，无法替代服务端 DNS、网络出口与访问控制。
+使用 Node.js 24。先通过安全方式设置环境变量 `PLATFORM_ADMIN_TOKEN`，值至少 32 个字符。示例 PowerShell 可在当前进程生成临时凭据。
 
-正式接入需由校方提供接口契约、授权范围、网络地址和测试环境。服务端需实现真实令牌鉴权与限流、安全密钥存储、签名验证与防重放、幂等与可靠重试、身份认证协议、审计及数据同步。校方权威数据和回执应逐项核对后验收。
+```powershell
+$env:PLATFORM_ADMIN_TOKEN = node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"
+$env:PLATFORM_ALLOWED_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173'
+node server/open-platform-gateway.mjs
+```
+
+网关默认监听 `127.0.0.1:4175`。通过受控方式将当前进程的测试凭据输入页面。请勿提交凭据或数据文件。连接远程网关时使用 HTTPS，配置反向代理、网络访问控制和明确的允许来源。线上静态站点的来源为 `https://zhonghaizhong.github.io`。
+
+如需查询实际数据，在管理端「API与令牌」以完整管理员身份导出网关数据快照。妥善保管文件，设置 `PLATFORM_SOURCE_FILE` 为文件绝对路径后启动网关。网关启动时读取快照，更新快照后需重启。数据包含用户编号与已发布成绩。
+
+可选环境变量 `PLATFORM_STATE_FILE` 指定持久化文件，默认 `local-data/open-platform.json`。文件含签名验证密钥和业务镜像，应限制访问并备份。多实例部署需替换为支持事务和共享限流的服务端存储。
+
+## 网关接口
+
+- `GET /health` 和 `GET /openapi.json` 提供健康状态及接口契约。
+- `GET /api/v1/{courses,classes,organizations,users,materials,results}` 使用 Bearer 令牌，权限分别为对应名称加 `:read`。
+- `POST /admin/tokens` 创建令牌，`POST /admin/tokens/{id}/revoke` 撤销。管理接口使用管理员凭据。
+- `POST /admin/channels` 创建 Webhook 或飞书 Bot 测试通道。启停和轮换使用 `POST /admin/channels/{id}/{enable,disable,rotate}`。
+- `POST /api/v1/inbound/{id}` 使用 `X-Event-ID`、毫秒 `X-Timestamp`、`X-Signature`。签名为 HMAC-SHA256，密钥为签名凭据的 SHA-256 十六进制文本，内容为时间戳、英文句点、事件编号、英文句点和原始 JSON。五分钟外的请求被拒绝。失败回执可用 `POST /admin/events/{id}/retry` 重试。
+- `POST /api/v1/campus/{系统类型}/sync` 需要 `campus:write`。管理端也可使用 `POST /admin/campus/{系统类型}/sync`。请求含 `batchId`、`contract`、`mapping` 和 `records`，其中映射键为平台字段，值为外部字段名。重复批次内容冲突时返回 409。同步写入网关镜像，不覆盖平台权威数据。
+- `POST /api/v1/agents/{id}/chat/completions` 需要 `agents:invoke`。使用服务端登记的上游地址转发兼容请求。
+
+## 外部智能体上游
+
+用 `PLATFORM_AGENTS_FILE` 指定由运维维护的 JSON 文件。示例
+
+```json
+[{"id":"assistant","url":"https://agent.example.edu/v1/chat/completions","model":"campus-model","keyEnv":"CAMPUS_AGENT_KEY","enabled":true}]
+```
+
+上游密钥放在对应环境变量。网关拒绝重定向，默认仅使用 HTTPS。仅本地测试可设置 `PLATFORM_ALLOW_LOCAL_AGENTS=1` 使用本机 HTTP 上游。生产部署需由运维限制 DNS 和网络出口。飞书原生签名、校园认证协议及正式教务数据契约须与校方系统单独联调。
+
+## 本地模拟
+
+本地模拟支持分类映射、签名内容篡改、重复事件、失败重试、SSO/CAS/OAuth2 一次性模拟票据及过期检查。外部智能体模拟响应和本地会话不会调用第三方模型。服务端网关的上游配置与本地模拟配置分别维护。

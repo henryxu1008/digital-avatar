@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {createApiToken,revokeApiToken,simulateApi,openApiDocument,saveConnection,rotateConnectionSecret,simulateEvent,retryEvent,portalConnections,testPortalAgent,saveCampus,campusFields,simulateCampus,retryCampus,campusPreview,simulateCampusLogin,visiblePlatform} from '../src/open-platform.ts';
+import {createApiToken,revokeApiToken,simulateApi,openApiDocument,saveConnection,rotateConnectionSecret,simulateEvent,retryEvent,portalConnections,testPortalAgent,saveCampus,campusFields,simulateCampus,retryCampus,campusPreview,simulateCampusLogin,visiblePlatform,signDemoEvent,issueDemoAuthTicket,consumeDemoAuthTicket,demoCompletion} from '../src/open-platform.ts';
 const setup=()=>{const s=seedStore();return {s,admin:activeUser(s,'A001'),student:activeUser(s,'S001'),teacher:activeUser(s,'T001')}};
 test('scoped tokens expire, revoke, limit and never persist plaintext',async()=>{
  let {s,admin,student}=setup();
@@ -33,12 +33,19 @@ test('connection access, signed events, duplicate handling and retries',async()=
  let r=await simulateEvent(s,admin,input);assert.equal(r.code,'503');s=r.store;
  const receipt=s.openPlatform.events[0];s=retryEvent(s,admin,receipt.id);assert.equal(s.openPlatform.events[0].status,'成功');
  r=await simulateEvent(s,admin,{...input,fail:false});assert.equal(r.code,'200');assert.equal(r.store.openPlatform.events.length,1);
+ const payload='{"type":"test","value":1}',signature=await signDemoEvent(rotated.value,input.timestamp,'signed-1',payload);
+ r=await simulateEvent(r.store,admin,{...input,eventId:'signed-1',payload,signature,fail:false});assert.equal(r.code,'200');
+ const tampered=await simulateEvent(r.store,admin,{...input,eventId:'signed-1',payload:'{"type":"test","value":2}',signature,fail:false});assert.equal(tampered.code,'401');
+ const conflict=await simulateEvent(r.store,admin,{...input,eventId:'signed-1',payload:'{"type":"test","value":2}',fail:false});assert.equal(conflict.code,'409');
+ assert.equal((await simulateEvent(r.store,admin,{...input,payload:'invalid'})).code,'400');
  s=saveConnection(r.store,admin,{...channel,enabled:false});assert.equal((await simulateEvent(s,admin,input)).code,'403');
  s=saveConnection(s,admin,{...base,kind:'OpenAI兼容',name:'外部助手'});
  const agent=s.openPlatform.connections[0];assert.equal(portalConnections(s,student).length,1);assert.equal(portalConnections(s,teacher).length,0);
  assert.ok(testPortalAgent(s,student,agent.id,'问题'));assert.equal(testPortalAgent(s,teacher,agent.id,'问题'),undefined);
+ const completion=demoCompletion(s,student,agent.id,[{role:'user',content:'第一问'},{role:'assistant',content:'回答'},{role:'user',content:'第二问'}]);
+ assert.equal(completion.object,'chat.completion');assert.equal(completion.model,'demo-model');assert.ok(completion.usage.total_tokens>0);
 });
-test('campus mappings, sync receipts and retry use local data without changing business records',()=>{
+test('campus mappings, sync receipts and retry use local data without changing business records',async()=>{
  let {s,admin,student}=setup();
  const kind='教务系统',config={kind,name:'教务测试',contract:'v1',enabled:true,mapping:Object.fromEntries(campusFields[kind].map((f,i)=>[f,'field'+i]))};
  assert.equal(saveCampus(s,student,config),s);
@@ -54,4 +61,10 @@ test('campus mappings, sync receipts and retry use local data without changing b
  s=saveCampus(s,admin,auth);s=simulateCampus(s,admin,'统一认证','auth-1').store;
  assert.equal(simulateCampusLogin(s,admin,student.id,'学生端').code,'200');
  assert.equal(simulateCampusLogin(s,admin,student.id,'教师端').code,'401');
+ const issued=await issueDemoAuthTicket(s,admin,student.id,'学生端');assert.equal(issued.code,'200');assert.ok(!JSON.stringify(issued.store).includes(issued.value));
+ let checked=await consumeDemoAuthTicket(issued.store,admin,issued.value,'CAS');assert.equal(checked.code,'400');
+ checked=await consumeDemoAuthTicket(checked.store,admin,issued.value,'SSO');assert.equal(checked.code,'200');
+ checked=await consumeDemoAuthTicket(checked.store,admin,issued.value,'SSO');assert.equal(checked.code,'409');
+ const changed=saveCampus(checked.store,admin,{...auth,protocol:'CAS'});assert.equal(changed.openPlatform.snapshots['统一认证'],undefined);
+ assert.equal((await consumeDemoAuthTicket(changed,admin,issued.value,'SSO')).code,'401');
 });
