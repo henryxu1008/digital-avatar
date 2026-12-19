@@ -27,6 +27,8 @@
 .directory-person{display:flex;align-items:center;gap:9px;min-width:0}
 .directory-avatar{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#ece9ff;color:#5444bc;font-weight:700;flex:none}
 .directory-avatar.教师{background:#e3f2f0;color:#26796e}.directory-avatar.访客{background:#edf0f5;color:#58667c}
+.directory-avatar{overflow:hidden}
+.directory-avatar img{display:block;width:100%;height:100%;object-fit:cover}
 .directory-person-copy,.directory-org-cell,.directory-info-cell{display:grid;gap:3px;min-width:0;line-height:1.4}
 .directory-person-copy b,.directory-org-cell b,.directory-info-cell b{font-size:13px;font-weight:650;color:#30334e}
 .directory-person-copy small,.directory-org-cell small,.directory-info-cell small{font-size:12px;color:var(--ud-muted);overflow-wrap:anywhere}

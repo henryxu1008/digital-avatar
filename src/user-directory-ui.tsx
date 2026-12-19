@@ -10,13 +10,14 @@ import {translate,getLanguage} from './i18n';
 import {OrganizationPicker} from './organization-picker';
 import {organizationPath,organizationPathItems} from './organization-tree';
 import {rolePages} from './admin-roles';
+import {ProfilePhoto} from './profile-photo-field';
 import './user-directory.css';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void;onCreate:(role:'学生端'|'教师端',locked:boolean,orgId?:string)=>void;onEdit:(u:User)=>void;onToggle:(u:User)=>void;onAdmin:()=>void;initialOrg?:string};
 type Tab='全部用户'|DirectoryType;
 const infoHead:Record<Tab,string>={'全部用户':'关联信息','管理员':'管理角色','教师':'授课信息','学生':'学籍与班级','访客':'账户信息'};
 function UserIdentity({row,showType=false}:{row:DirectoryRow;showType?:boolean}){
- return <div className="directory-person"><span className={'directory-avatar '+row.type} aria-hidden="true">{row.name.slice(-1)}</span>
+ return <div className="directory-person"><ProfilePhoto className={'directory-avatar '+row.type} photo={row.user?.profilePhoto} name={row.name.slice(-1)}/>
   <span className="directory-person-copy"><b>{row.name}</b><small><span className="directory-id">{row.id}</span>{showType&&<> · {translate(row.type)}</>}</small>{row.user?.studentNumber&&<small>{translate('学号')} · {row.user.studentNumber}</small>}{row.type==='教师'&&<small>{translate('工号')} · {row.user?.employeeNumber||translate('未配置')}</small>}</span>
  </div>;
 }

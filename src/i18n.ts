@@ -166,6 +166,7 @@ AI出题|AI Question Builder
 资源广场|Resource Plaza
 我的会话|My Conversations
 我的订单|My Orders
+服务记录|Service Records
 我的账户|My Account
 公开作品|Public Works
 查看主页|View Profile

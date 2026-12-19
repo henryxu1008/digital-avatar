@@ -39,9 +39,17 @@ try{
  assert.equal(await p.getByLabel('会话消息').inputValue(),'整理课程提纲');
  await btn('发送').click();await p.getByText(/演示估算 · 输入/).waitFor();
  const points=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0].points);
- await btn('我的订单').click();await p.getByRole('heading',{name:'会话使用记录'}).waitFor();
+ await btn('服务记录').click();await p.getByRole('heading',{name:'会话使用记录'}).waitFor();
  await p.goBack();await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  await btn('我的账户').click();await p.locator('.visitor-balance').getByText((100-points).toFixed(4),{exact:true}).waitFor();
+ await btn('查看会话计量').click();
+ await p.locator('tr.service-usage-focused').waitFor();
+ assert.equal(await p.evaluate(()=>document.activeElement?.classList.contains('service-usage-focused')),true);
+ await p.reload();await p.locator('tr.service-usage-focused').waitFor();
+ await p.goBack();await p.getByRole('heading',{name:'我的账户'}).waitFor();
+ await p.goForward();await p.locator('tr.service-usage-focused').waitFor();
+ await btn('查看会话').click();await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
+ await btn('我的账户').click();
  await p.locator('.visitor-account-trigger').click();await p.keyboard.press('Escape');
  assert.equal(await p.locator('.visitor-account-trigger').getAttribute('aria-expanded'),'false');
  await p.evaluate(({sellerId,avatarId})=>{
@@ -61,7 +69,8 @@ try{
  await p.setViewportSize({width:1440,height:900});
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();
  await btn('登录').click();await p.getByPlaceholder('输入邮箱或 V001').fill('V002');await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();await p.getByRole('alert').getByText('账号或密码错误').waitFor();await p.getByPlaceholder('输入邮箱或 V001').fill('V001');await btn('登录访客端').click();
- await btn('我的订单').click();await p.getByText(/暂无订单/).waitFor();
+ await btn('服务记录').click();await p.getByRole('heading',{name:'会话使用记录'}).waitFor();
+ assert.equal(await p.getByRole('heading',{name:'历史订单'}).count(),0);
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('注册').click();
  await p.getByLabel('称呼',{exact:true}).fill('注册测试');await p.getByLabel('手机号或邮箱',{exact:true}).fill('visitor@example.com');
  await btn('获取验证码').click();
