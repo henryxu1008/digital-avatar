@@ -150,3 +150,42 @@
 .visitor-work-search input{border:1px solid #ddd9ed;border-radius:9px;padding:9px 12px;font:inherit;min-width:0}
 .visitor-work-content{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;padding:20px;background:#fafaff;border:1px solid #e5e3f1;border-radius:12px;margin:18px 0}
 .visitor-market .directory-card-footer a{font-size:14px;color:#5436cb;text-decoration:underline;text-underline-offset:3px}
+
+/* Visitor directory visual hierarchy */
+.visitor-market>main{max-width:1740px;padding:32px 32px 56px}
+.visitor-market .resource-directory{gap:32px}
+.visitor-market .directory-banner{min-height:214px;padding:30px 42px;border:1px solid #dfd8fa;background:linear-gradient(110deg,#f8f5ff 0%,#eee8ff 58%,#dcd2ff 100%);color:#272044;box-shadow:0 5px 18px #49318c0c}
+.visitor-market .directory-banner:before{background-image:linear-gradient(#7358c512 1px,transparent 1px),linear-gradient(90deg,#7358c512 1px,transparent 1px);mask-image:linear-gradient(90deg,transparent 35%,black 100%)}
+.visitor-market .directory-banner-copy{z-index:1;max-width:700px}
+.visitor-market .directory-eyebrow{background:#fff9;border-color:#d8ccfa;color:#5036a5;font-size:14px}
+.visitor-market .directory-eyebrow i{background:#7655df;box-shadow:none}
+.visitor-market .directory-banner h1{color:#292044;font-size:clamp(30px,3vw,44px);letter-spacing:0;margin:12px 0 8px}
+.visitor-market .directory-banner p{color:#514969;font-size:16px}
+.visitor-market .directory-art{width:min(32%,370px);max-height:190px;filter:drop-shadow(0 8px 12px #5030a42a)}
+.visitor-market .directory-heading h2{font-size:26px}
+.visitor-market .directory-grid{gap:22px}
+.visitor-market .directory-card{padding:24px;border-radius:16px;border-color:#e1dfed;min-height:216px}
+.visitor-market .directory-card-top{align-items:flex-start}
+.visitor-market .directory-icon{width:46px;height:46px;border-radius:12px}
+.visitor-market .directory-card h3{font-size:20px;margin:16px 0 6px}
+.visitor-market .directory-card p{color:#535d75}
+.visitor-market .directory-card-footer{padding-top:14px}
+.visitor-market .directory-card-footer button{background:#6546d8;color:#fff;min-height:40px;padding:9px 16px;border-radius:9px}
+.visitor-market .directory-card-footer button:hover{background:#5032bd}
+.visitor-market .directory-card-footer>span{color:#626b83;font-size:14px}
+@media(max-width:1050px){.visitor-market .directory-grid{gap:16px}.visitor-market>main{padding:24px}}
+@media(max-width:650px){.visitor-market>main{padding:16px 14px 32px}.visitor-market .resource-directory{gap:22px}.visitor-market .directory-banner{min-height:150px;padding:20px}.visitor-market .directory-banner h1{font-size:26px}.visitor-market .directory-banner p{font-size:14px}.visitor-market .directory-art{width:27%}.visitor-market .directory-card{padding:18px;min-height:0}.visitor-market .directory-grid{gap:12px}}
+
+
+.visitor-market>main{max-width:2000px;padding-left:clamp(24px,2.2vw,48px);padding-right:clamp(24px,2.2vw,48px)}
+.visitor-market>header{padding-left:max(24px,calc((100vw - 1904px)/2));padding-right:max(24px,calc((100vw - 1904px)/2))}
+.visitor-market .market-brand{gap:12px;align-items:center;font-size:20px;color:#302274}
+.visitor-market .market-brand small{font-size:13px;margin-top:3px;color:#626b83}
+.market-brand-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#eee8ff;color:#6041d2;font-size:26px}
+.directory-hero-topics{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.directory-hero-topics span{font-size:14px;color:#5036a5;background:#ffffffa8;border:1px solid #dcd2f7;border-radius:20px;padding:4px 12px}
+.visitor-market .directory-banner{min-height:240px;padding:28px clamp(24px,3vw,60px)}
+@media(max-width:650px){.visitor-market>main{padding-left:14px;padding-right:14px}.visitor-market>header{padding:12px 14px}.visitor-market .directory-banner{min-height:0;padding:20px}.visitor-market .directory-art{display:none}.directory-hero-topics{margin-top:12px}.visitor-market .market-brand{font-size:17px}.market-brand-mark{width:34px;height:34px}}
+.directory-provider-filter{display:flex;align-items:center;margin:0 0 16px;color:#536079;font-size:14px}
+.directory-provider-filter label{display:flex;align-items:center;gap:8px}
+.directory-provider-filter select{border:1px solid #d7dbea;border-radius:8px;padding:6px 10px;background:#fff;color:#26334c}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {createCreditCode,toggleCreditCode,codeUses,reconciliationRows,reviewReconciliation} from '../src/credit-governance.ts';
+import {createCreditCode,toggleCreditCode,codeUses,reconciliationRows,reviewReconciliation,campusDateTime} from '../src/credit-governance.ts';
 import {redeemWalletCode,studentWallet} from '../src/student-wallet.ts';
 test('managed credit codes enforce expiry, limits, permissions and idempotency',()=>{
  let s=seedStore();const admin=activeUser(s,'A001'),student=activeUser(s,'S001'),other=activeUser(s,'S002'),limited=activeUser(s,'A002');
@@ -22,4 +22,18 @@ test('reconciliation records review without mutating balances or historical ledg
  assert.equal(s.personal[student.id].points,101);assert.equal(s.personal[student.id].ledger,ledger);
  assert.equal(reconciliationRows(s,admin).find(r=>r.ownerId===student.id).review.reason,'已转人工核查');
  assert.equal(reviewReconciliation(s,admin,student.id,'重复'),s);
+});
+
+test('demo codes obey administrator disable and remain disabled when creating other codes',()=>{
+ let s=seedStore();const admin=activeUser(s,'A001'),student=activeUser(s,'S001');
+ s=toggleCreditCode(s,admin,'DEMO-STUDY-20');assert.equal(redeemWalletCode(s,student,'DEMO-STUDY-20'),s);
+ s=createCreditCode(s,admin,{code:'CAMPUS-NEW',amount:5,kind:'赠送',limit:2,expiresAt:new Date(Date.now()+86400000).toISOString()});
+ assert.equal(redeemWalletCode(s,student,'DEMO-STUDY-20'),s);
+ s=toggleCreditCode(s,admin,'DEMO-STUDY-20');assert.notEqual(redeemWalletCode(s,student,'DEMO-STUDY-20'),s);
+});
+
+test('expiry input uses Beijing time independent of browser timezone',()=>{
+ assert.equal(campusDateTime('2027-01-01T00:00').toISOString(),'2026-12-31T16:00:00.000Z');
+ assert.equal(campusDateTime('2027-02-30T12:00'),undefined);
+ assert.equal(campusDateTime(''),undefined);
 });

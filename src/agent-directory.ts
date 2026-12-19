@@ -2,6 +2,7 @@ import {avatarBlocked} from './avatar-moderation.ts';
 import type {Store,User} from './identity.ts';
 import {courseIds} from './identity.ts';
 import {categoryTree,assignedTrail,ownerPath,platformPath} from './agent-category-tree.ts';
+import {courseServiceEntry} from './market-conversations.ts';
 export type AgentKind='教师分身'|'学生分身'|'我的分身'|'智能体';
 export type DiscoverAgent={id:string;name:string;category:string;intro:string;tags:string[];glyph:string;tone:string;subtitle?:string;courseId?:number;welcome?:string;image?:string;kind?:AgentKind;ownerId?:string;avatarId?:number;categoryIds?:string[];categoryLabels?:string[]};
 export const resourceKindByPage:Record<string,AgentKind>={'教师分身':'教师分身','学生分身':'学生分身','智能体':'智能体'};
@@ -10,9 +11,11 @@ export const directoryCategories=['全部','教师分身','学生分身','我的
 export const courseAgentId=(id:number)=>'course-assistant-'+id;
 export function courseAgents(s:Store,actor:User|null):DiscoverAgent[]{
  const ids=actor?new Set(courseIds(s,actor)):null;
- return s.courses.filter(c=>!ids||ids.has(c.id)).map(c=>{
+ return s.courses.filter(c=>!ids||ids.has(c.id)).flatMap(c=>{
   const cls=s.classes.find(b=>b.id===c.classId),teacher=s.users.find(u=>u.id===cls?.teacherId&&u.role==='教师端'&&u.status==='启用');
-  return {id:courseAgentId(c.id),courseId:c.id,name:c.assistantName||c.name+'助教',intro:c.assistantIntro||'',category:'课程助教',tags:[c.name],glyph:'助',tone:'blue',image:c.assistantImage,subtitle:(teacher?.name||'未分配教师')+' · '+(c.assistantTitle||'授课教师'),ownerId:teacher?.id,welcome:c.welcome};
+  const viewer=actor||teacher,service=viewer&&courseServiceEntry(s,viewer,c.id);
+  if(!service)return [];
+  return [{id:courseAgentId(c.id),courseId:c.id,name:service.name,intro:service.intro,category:'课程助教',tags:[c.name],glyph:'助',tone:'blue',image:service.image,subtitle:(service.providerName||teacher?.name||'授课教师')+' · 课程专属商品',ownerId:service.ownerId}];
  });
 }
 function buildDirectory(s:Store,userId:string|null,platform:DiscoverAgent[]):DiscoverAgent[]{

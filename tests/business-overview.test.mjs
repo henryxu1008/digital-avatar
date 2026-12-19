@@ -20,3 +20,11 @@ test('pending work remains visible when its consultation predates the selected p
  const stats=businessOverview(s,u,new Date('2026-12-01T00:00:00Z'));
  assert.equal(stats.leads.length,0);assert.deepEqual(stats.pendingLeads.map(l=>l.id),['old']);
 });
+test('service earnings count only the owner and selected period, including free usage',()=>{
+ const s=seedStore(),u=activeUser(s,'T001'),start=new Date('2026-12-14T00:00:00Z'),end=new Date('2026-12-21T00:00:00Z');
+ const row={id:'a',ownerId:u.id,time:start.toISOString(),points:1.2345};
+ s.serviceUsage=[row,{...row,id:'b',points:0,freeReason:'授课班级免费'},{...row,id:'c',ownerId:'S001'},{...row,id:'d',time:end.toISOString()}];
+ const stats=businessOverview(s,u,start,end);
+ assert.equal(stats.usage.length,2);assert.equal(stats.revenue,1.2345);
+ assert.equal(businessOverview(s,activeUser(s,'A002'),start,end).usage.length,0);
+});

@@ -13,9 +13,10 @@ try{
  await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await btn('登录').click();
  await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程管理'));
  await btn('课程详情').first().click();await p.getByRole('heading',{name:'课程教学资源'}).waitFor();if(process.env.COURSE_SCREENSHOT)await p.screenshot({path:process.env.COURSE_SCREENSHOT,fullPage:true});
- for(const [label,heading] of [['教材与资料','教材与资料'],['问答库','问答库'],['AI助教管理','AI助教管理'],['作业与测验','作业与测验'],['实验安排','实验安排'],['学情分析','学情分析'],['班级与学生','班级与学生']]){
+ for(const [label,heading] of [['教材与资料','教材与资料'],['问答库','问答库'],['课程专属商品','技能商品'],['作业与测验','作业与测验'],['实验安排','实验安排'],['学情分析','学情分析'],['班级与学生','班级与学生']]){
   await p.locator('.teacher-course-links button').filter({hasText:label}).click();
-  await p.getByRole('heading',{name:heading,exact:true}).first().waitFor();
+  if(label==='课程专属商品')await p.getByText(/列表仅展示本课程专属商品/).waitFor();
+  else await p.getByRole('heading',{name:heading,exact:true}).first().waitFor();
   if(label==='班级与学生'){const dialog=p.getByRole('dialog',{name:'班级详情'});await dialog.waitFor();await dialog.getByRole('button',{name:'×'}).click()}
   await btn('← 返回课程详情').click();await p.getByRole('heading',{name:'课程教学资源'}).waitFor();
  }

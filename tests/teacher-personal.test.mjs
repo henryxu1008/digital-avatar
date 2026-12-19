@@ -34,12 +34,13 @@ test('teacher personal workspace is independent of teaching permissions and othe
  assert.ok(eligibleRoomStudents(s,student,1).some(u=>u.id===teacher.id));
 });
 
-test('teacher course conversations use personal credits and remain private',()=>{
+test('local teacher course study remains free and private',()=>{
  let s=seedStore();const teacher=activeUser(s,'T001'),student=activeUser(s,'S001'),other=activeUser(s,'T002');
  const course=s.courses.find(c=>c.id===1),input={courseId:1,q:'备课问题',mode:'课堂答疑',sources:[course.materials[0]]};
  s={...s,personal:{...s.personal,[teacher.id]:{...s.personal[teacher.id],points:5,ledger:[{id:1,amount:5,reason:'测试积分'}]}}};
  const next=recordCourseChat(s,teacher,input);
- assert.equal(next.personal[teacher.id].points,4);
+ assert.equal(next.personal[teacher.id].points,5);
+ assert.deepEqual(next.personal[teacher.id].ledger,s.personal[teacher.id].ledger);
  assert.equal(visibleCourseChats(next,teacher,1).length,1);
  assert.equal(visibleCourseChats(next,student,1).length,0);
  assert.equal(visibleCourseChats(next,other,1).length,0);

@@ -1,9 +1,14 @@
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit,roundPoints} from './identity.ts';
 export type CourseGrantBudget={courseId:number;monthlyLimit:number;updatedAt:string};
+const campusMonthFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit'});
+export function campusMonth(date:Date){
+ const parts=campusMonthFormatter.formatToParts(date);
+ return parts.find(p=>p.type==='year')!.value+'-'+parts.find(p=>p.type==='month')!.value;
+}
 export function courseGrantUsage(s:Store,courseId:number,now=new Date()){
- const month=now.toISOString().slice(0,7);
- const used=roundPoints(Object.values(s.personal).flatMap(p=>p.ledger).filter(l=>l.courseId===courseId&&l.grantId&&l.amount>0&&l.id>1000000000000&&new Date(l.id).toISOString().startsWith(month)).reduce((n,l)=>n+l.amount,0));
+ const month=campusMonth(now);
+ const used=roundPoints(Object.values(s.personal).flatMap(p=>p.ledger).filter(l=>l.courseId===courseId&&l.grantId&&l.amount>0&&l.id>1000000000000&&Number.isFinite(new Date(l.id).getTime())&&campusMonth(new Date(l.id))===month).reduce((n,l)=>n+l.amount,0));
  const limit=s.courseGrantBudgets?.find(b=>b.courseId===courseId)?.monthlyLimit;
  return {month,used,limit,remaining:limit===undefined?undefined:roundPoints(Math.max(0,limit-used))};
 }

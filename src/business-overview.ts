@@ -17,8 +17,10 @@ export function businessOverview(s:Store,u:User,start?:Date,end?:Date){
  // The business dashboard measures sales. Purchases remain visible in order management.
  const orders=allowed?ordersFor(s,actor).filter(o=>(!o.sellerId||o.sellerId===actor.id)&&inRange(o.createdAt)):[];
  const products=allowed?productsFor(s,actor):[];
+ const usage=allowed?(s.serviceUsage||[]).filter(x=>x.ownerId===actor.id&&inRange(x.time)):[];
+ const revenue=Math.round(usage.reduce((n,x)=>n+(x.authorShare??x.points),0)*10000)/10000;
  const avatars=allowed?s.personal[actor.id]?.avatars||[]:[];
  const ids=new Set([...visits.map(v=>v.avatarId),...leads.map(l=>l.avatarId)]);
  const sources=[...ids].map(id=>({id,name:avatars.find(a=>a.id===id)?.name||leads.find(l=>l.avatarId===id)?.avatarName||'已删除分身',visits:visits.filter(v=>v.avatarId===id).length,leads:leads.filter(l=>l.avatarId===id).length}));
- return {leads,pendingLeads,visits,orders,products,sources,pending:leads.filter(l=>l.status==='待跟进').length,following:leads.filter(l=>l.status==='跟进中').length,delivered:orders.filter(o=>o.status==='已交付').length,refunded:orders.filter(o=>o.status==='已退款').length};
+ return {leads,pendingLeads,visits,orders,products,usage,revenue,sources,pending:leads.filter(l=>l.status==='待跟进').length,following:leads.filter(l=>l.status==='跟进中').length,delivered:orders.filter(o=>o.status==='已交付').length,refunded:orders.filter(o=>o.status==='已退款').length};
 }

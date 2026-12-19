@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {seedStore,activeUser,roundPoints} from '../src/identity.ts';
+import {createRoom,roomsFor,editRoom,sendRoomMessage} from '../src/discussion-rooms.ts';
+import {saveAvatarProfile} from '../src/personal-avatar.ts';
+import {bindSkill} from '../src/student-skills.ts';
+import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
+import {appendMarketMessage} from '../src/market-conversations.ts';
+import {sendRoomServiceMessage} from '../src/room-service.ts';
+
+test('group product turns charge the sender, share only the current turn and enforce membership',()=>{
+ let s=seedStore();const owner=activeUser(s,'S001'),peer=activeUser(s,'S003'),outsider=activeUser(s,'S002'),admin=activeUser(s,'A001');
+ s=saveAvatarProfile(s,owner,{name:'学习助手',intro:'辅导',visibility:'公开'});
+ const avatarId=s.personal[owner.id].avatars.at(-1).id;s=bindSkill(s,owner,'builtin-outline',avatarId,true);
+ s=saveTrainingProduct(s,owner,{name:'提纲服务',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'学习辅导',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
+ const id=productsFor(s,owner)[0].id;s=changeTrainingProduct(s,owner,id,'submit');s=reviewTrainingProduct(s,admin,owner.id,id,true,'通过');
+ const key='service:'+owner.id+':'+id,room=createRoom(s,owner,[],{name:'讨论',studentIds:[peer.id],agentIds:[]});s=room.store;
+ s=appendMarketMessage(s,{userId:owner.id},[],key,'私人问题');
+ const before=s.personal[owner.id].points,own=sendRoomServiceMessage(s,owner,[],room.id,'群内问题',key),usage=own.serviceUsage[0];
+ assert.equal(usage.authorShare,0);assert.equal(own.personal[owner.id].points,roundPoints(before-usage.points));
+ const messages=roomsFor(own,peer,[]).find(r=>r.id===room.id).messages;
+ assert.equal(messages.length,1);assert.equal(messages[0].q,'群内问题');assert.equal(messages[0].serviceReply.usageId,usage.id);
+ assert.equal(JSON.stringify(messages).includes('私人问题'),false);
+ assert.equal(sendRoomServiceMessage(own,outsider,[],room.id,'越权',key),own);
+ assert.equal(sendRoomMessage(own,outsider,[],room.id,'越权'),own);
+ const other=sendRoomServiceMessage(own,peer,[],room.id,'同学问题',key),share=other.serviceUsage[0].authorShare;
+ assert.ok(share>0);assert.equal(other.personal[owner.id].points,roundPoints(own.personal[owner.id].points+share));
+ const revoked=editRoom(other,owner,[],room.id,{name:'讨论',studentIds:[],roles:{}});
+ assert.equal(sendRoomServiceMessage(revoked,peer,[],room.id,'撤权后',key),revoked);
+ const off=changeTrainingProduct(other,owner,id,'unpublish');assert.equal(sendRoomServiceMessage(off,peer,[],room.id,'下架后',key),off);
+ const empty={...own,personal:{...own.personal,[peer.id]:{...own.personal[peer.id],points:0}}};
+ assert.equal(sendRoomServiceMessage(empty,peer,[],room.id,'余额不足',key),empty);
+});

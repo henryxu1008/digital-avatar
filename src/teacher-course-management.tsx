@@ -1,6 +1,7 @@
 import {useState,useEffect} from 'react';
 import type {Course,Store,User} from './identity';
 import {classesFor,scopedState,teacherCourseQA} from './identity';
+import {trainingPublishIssue} from './training-commerce';
 import {experimentAssignmentsFor} from './experiments';
 import './teacher-courses.css';
 
@@ -17,10 +18,13 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
  const reset=()=>{setQuery('');setStatusFilter('全部');setPage(1)};
  const cls=course&&classes.find(b=>b.id===course.classId);
  const status=(c:Course)=>c.teachingStatus||'未设置';
+ const courseProducts=course?(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.policy?.courseId===course.id):[];
+ const publishedService=courseProducts.find(p=>p.status==='已发布');
+ const serviceIssue=publishedService&&trainingPublishIssue(store,user,publishedService);
  const links=course?[
   {title:'教材与资料',description:'维护教材章节和课程学习资料',count:course.materials.length+' 份',page:'教材与资料'},
   {title:'问答库',description:'维护课程问答及版本',count:teacherCourseQA(store,user,course.id).filter(q=>q.enabled).length+' 条启用',page:'问答库'},
-  {title:'AI助教管理',description:'配置本课程独立助教与场景',count:course.assistantName||course.name+'助教',page:'AI助教管理'},
+  {title:'课程专属商品',description:serviceIssue?'服务不可用：'+serviceIssue+'。请进入商品页处理。':publishedService?'当前服务：'+publishedService.name+' · 由本人分身和技能提供':'创建并发布课程专属商品，绑定本人分身和技能后供授权学生使用',count:serviceIssue?'需处理':publishedService?'已发布':courseProducts.length?courseProducts.length+' 项未发布':'尚未配置',page:'技能商品'},
   {title:'作业与测验',description:'发布任务、批阅和查看成绩',count:new Set(data.works.filter(w=>w.courseId===course.id).map(w=>w.assignmentId||w.id)).size+' 项记录',page:'作业与测验'},
   {title:'实验安排',description:'安排本课程实验和指导',count:experimentAssignmentsFor(store,user).filter(a=>a.courseId===course.id).length+' 项',page:'实验安排'},
   {title:'学情分析',description:'查看授权学生学习反馈',count:cls?cls.studentIds.length+' 名学生':'班级未分配',page:'学情分析'},

@@ -1,8 +1,10 @@
-import {useId} from 'react';
+import {useId,useState} from 'react';
 import type {MarketEntry} from './market-conversations';
 import {publicHash} from './consultation';
 
-const kinds=['全部','教师分身','学生分身','智能体'];
+import {serviceCategories} from './service-policy';
+const kinds=['全部',...serviceCategories];
+const providerLabels:Record<string,string>={'教师分身':'教师提供','学生分身':'学生提供','智能体':'平台提供'};
 function SearchIcon(){return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>}
 function ResourceIcon({kind,name}:{kind:string;name:string}){
  if(kind==='智能体'){
@@ -33,18 +35,19 @@ function HeroArtwork(){
  </svg>
 }
 export function MarketDirectory({entries,kind,query,setKind,setQuery,onOpen}:{entries:MarketEntry[];kind:string;query:string;setKind:(v:string)=>void;setQuery:(v:string)=>void;onOpen:(e:MarketEntry)=>void}){
- const visible=entries.filter(e=>(kind==='全部'||e.kind===kind)&&[e.name,e.intro,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const [provider,setProvider]=useState('全部');
+ const visible=entries.filter(e=>(kind==='全部'||e.products[0]?.policy?.category===kind)&&(provider==='全部'||e.kind===provider)&&[e.name,e.intro,e.providerName,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  return <div className="resource-directory">
-  <section className="directory-banner"><div className="directory-banner-copy"><span className="directory-eyebrow"><i/> 资源探索</span><h1>发现 AI 学习伙伴</h1><p>探索教师分身、学生分身与智能体，选择适合你的资源开启对话。</p></div><HeroArtwork/></section>
+  <section className="directory-banner"><div className="directory-banner-copy"><span className="directory-eyebrow"><i/> 湖北经济大学 · 数字分身平台</span><h1>让 AI 成为你的学习伙伴</h1><p>汇聚教师分身、学生分身与智能体，探索知识答疑、学习规划与实践指导。</p><div className="directory-hero-topics"><span>知识答疑</span><span>学习规划</span><span>实践指导</span></div></div><HeroArtwork/></section>
   <section className="directory-content"><div className="directory-heading"><div><h2>资源广场</h2><p>按类型筛选，或搜索名称与能力</p></div><label className="directory-search"><SearchIcon/><input aria-label="搜索公开资源" placeholder="搜索名称或能力" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label="清除搜索" onClick={()=>setQuery('')}>×</button>}</label></div>
-   <div className="visitor-directory-filters" aria-label="资源类型">{kinds.map(k=><button key={k} aria-pressed={kind===k} className={kind===k?'active':''} onClick={()=>setKind(k)}>{k}</button>)}<span>共 {visible.length} 项</span></div>
+   <div className="visitor-directory-filters" aria-label="业务分类">{kinds.map(k=><button key={k} aria-pressed={kind===k} className={kind===k?'active':''} onClick={()=>setKind(k)}>{k}</button>)}<span>共 {visible.length} 项</span></div>
+   <div className="directory-provider-filter"><label>提供者类型 <select value={provider} onChange={e=>setProvider(e.target.value)}>{['全部','教师分身','学生分身','智能体'].map(k=><option key={k} value={k}>{providerLabels[k]||k}</option>)}</select></label></div>
    <div className="directory-grid">{visible.map((e,i)=><article className={'directory-card tone-'+(e.kind==='教师分身'?'teacher':e.kind==='学生分身'?'student':'agent')} key={e.key}>
-    <div className="directory-card-top"><div className="directory-icon"><ResourceIcon kind={e.kind} name={e.name}/></div><span className="directory-kind">{e.kind}</span></div>
-    <h3>{e.name}</h3><p>{e.intro||'公开资源'}</p>
-    {e.products.length>0&&<div className="directory-services">{e.products.map(p=><span key={p.id}>{p.name} · {p.price} 积分</span>)}</div>}
-    <div className="directory-card-footer">{e.ownerId&&e.avatarId!==undefined?<a href={publicHash(e.ownerId,e.avatarId)}>查看主页</a>:<span>公开资源</span>}<button onClick={()=>onOpen(e)}>开始对话 <span aria-hidden="true">↗</span></button></div>
+    <div className="directory-card-top"><div className="directory-icon"><ResourceIcon kind={e.kind} name={e.name}/></div><span className="directory-kind">{providerLabels[e.kind]}</span></div>
+    <h3>{e.name}</h3><p>{e.intro||'公开资源'}</p><small className="directory-provider">提供者 · {e.providerName||e.kind}</small>
+    {e.products[0]?.policy&&<div className="directory-services"><span>输入 {e.products[0].policy.inputRate} / 输出 {e.products[0].policy.outputRate} 积分 / 1000 Token</span></div>}<div className="directory-card-footer"><span>{e.products[0]?.policy?.category||'公开服务'}</span><button onClick={()=>onOpen(e)}>开始对话 <span aria-hidden="true">↗</span></button></div>
    </article>)}</div>
-   {!visible.length&&<div className="directory-empty"><b>暂无匹配的公开资源</b><p>试试其他关键词或资源类型。</p>{(query||kind!=='全部')&&<button onClick={()=>{setQuery('');setKind('全部')}}>清除筛选</button>}</div>}
+   {!visible.length&&<div className="directory-empty"><b>暂无匹配的公开资源</b><p>试试其他关键词或资源类型。</p>{(query||kind!=='全部'||provider!=='全部')&&<button onClick={()=>{setQuery('');setKind('全部');setProvider('全部')}}>清除筛选</button>}</div>}
   </section>
  </div>
 }

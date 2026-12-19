@@ -12,77 +12,98 @@ import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,products
 import {setAvatarRestriction} from '../src/avatar-moderation.ts';
 import {marketEntries,openVisitorAccount,appendMarketMessage,confirmMarketOffer,cancelMarketOffer,marketSessions} from '../src/market-conversations.ts';
 
-function setup(role='S001'){
+function setup(role='S001',courseId){
  let s=seedStore();const seller=activeUser(s,role),admin=activeUser(s,'A001');
- s=saveAvatarProfile(s,seller,{name:'公开助手',intro:'协助整理',visibility:'公开'});
+ s=saveAvatarProfile(s,seller,{name:'服务分身',intro:'协助整理',visibility:'公开'});
  const avatarId=s.personal[seller.id].avatars.at(-1).id;
  s=bindSkill(s,seller,'builtin-outline',avatarId,true);
- s=saveTrainingProduct(s,seller,{name:'提纲服务',description:'生成提纲',avatarId,skillId:'builtin-outline',price:'10.25'});
+ const policy={category:'学习辅导',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId};
+ s=saveTrainingProduct(s,seller,{name:'提纲服务',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy});
  const id=productsFor(s,seller)[0].id;
  s=changeTrainingProduct(s,seller,id,'submit');
- s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
+ if(courseId===undefined)s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
  s=openVisitorAccount(s,'V001');s=openVisitorAccount(s,'V002');
- return {s,seller,admin,avatarId,id,key:'avatar:'+seller.id+':'+avatarId};
+ return {s,seller,admin,avatarId,id,key:(courseId===undefined?'service:':'course-service:')+seller.id+':'+id};
 }
-
-for(const role of ['S001','T001'])test(role+' public service uses private visitor conversations and linked settlement',()=>{
- let {s,seller,admin,avatarId,id,key}=setup(role);
- const visitor={visitorId:'V001'},other={visitorId:'V002'},platform=[];
- assert.ok(marketEntries(s,platform).find(e=>e.key===key)?.products.some(p=>p.id===id));
- const initial=s.personal[seller.id].points;
- s=appendMarketMessage(s,visitor,platform,key,'请整理提纲',id);
- const c=marketSessions(s,visitor)[0],offer=c.messages.at(-1);
- assert.equal(marketSessions(s,other).length,0);
- assert.equal(confirmMarketOffer(s,other,platform,c.id,offer.id),s);
- const cancelled=cancelMarketOffer(s,visitor,c.id,offer.id);
- assert.equal(confirmMarketOffer(cancelled,visitor,platform,c.id,offer.id),cancelled);
- const next=confirmMarketOffer(s,visitor,platform,c.id,offer.id);
- assert.equal(next.visitorAccounts.find(v=>v.id==='V001').points,89.75);
- assert.equal(next.personal[seller.id].points,initial+10.25);
- assert.equal(next.trainingTransactions[0].sourceSessionId,c.id);
- assert.equal(next.trainingTransactions[0].sourceAvatarId,avatarId);
- assert.equal(confirmMarketOffer(next,visitor,platform,c.id,offer.id),next);
- const blocked=setAvatarRestriction(s,admin,seller.id,avatarId,true,'暂停');
- assert.equal(marketEntries(blocked,platform).some(e=>e.key===key),false);
- assert.equal(confirmMarketOffer(blocked,visitor,platform,c.id,offer.id),blocked);
+for(const role of ['S001','T001'])test(role+' published products use token metering and private sessions',()=>{
+ let {s,seller,admin,avatarId,id,key}=setup(role);const visitor={visitorId:'V001'};
+ assert.ok(marketEntries(s,[]).some(e=>e.key===key&&e.name==='提纲服务'));
+ assert.equal(marketEntries(s,[]).some(e=>e.key==='avatar:'+seller.id+':'+avatarId),false);
+ const before=s.personal[seller.id].points;
+ const next=appendMarketMessage(s,visitor,[],key,'请整理提纲');
+ const usage=next.serviceUsage[0];
+ assert.ok(usage.points>0);assert.equal(next.visitorAccounts.find(v=>v.id==='V001').points,Math.round((100-usage.points)*10000)/10000);
+ assert.equal(next.personal[seller.id].points,Math.round((before+usage.authorShare)*10000)/10000);
+ assert.equal(Math.round((usage.authorShare+usage.platformRetained)*10000),Math.round(usage.points*10000));
+ assert.equal(marketSessions(next,{visitorId:'V002'}).length,0);
+ assert.equal(marketSessions(next,visitor)[0].id,usage.sessionId);
+ const blocked=setAvatarRestriction(next,admin,seller.id,avatarId,true,'暂停');
+ assert.equal(appendMarketMessage(blocked,visitor,[],key,'继续'),blocked);
+ assert.equal(marketEntries(blocked,[]).some(e=>e.key===key),false);
 });
-
-test('private resources and self-purchase are unavailable',()=>{
+test('draft and unreviewed products are not public',()=>{
+ let {s,seller,id,key}=setup();s=changeTrainingProduct(s,seller,id,'unpublish');
+ assert.equal(marketEntries(s,[]).some(e=>e.key===key),false);
+});
+test('metered products retain their configuration after delisting',()=>{
  let {s,seller,id,key}=setup();
- assert.equal(appendMarketMessage(s,{userId:seller.id},[],key,'服务',id),s);
- const other=activeUser(s,'S002');
- s=appendMarketMessage(s,{userId:other.id},[],key,'服务',id);
- const c=marketSessions(s,{userId:other.id})[0];
- assert.ok(c);
- assert.equal(marketSessions(s,{userId:seller.id}).length,0);
+ s=appendMarketMessage(s,{visitorId:'V001'},[],key,'学习问题');
+ s=changeTrainingProduct(s,seller,id,'unpublish');
+ assert.equal(changeTrainingProduct(s,seller,id,'remove'),s);
+ assert.equal(productsFor(s,seller)[0].status,'已下架');
 });
-
-test('failed execution refunds once and preserves original debit',()=>{
- let {s,key,id}=setup();const p={visitorId:'V001'};
- s=appendMarketMessage(s,p,[],key,'生成提纲',id);
- const c=marketSessions(s,p)[0],m=c.messages.at(-1);
- const completed=confirmMarketOffer(s,p,[],c.id,m.id);
- const order=completed.trainingTransactions[0];
- const pending={...completed,personal:s.personal,trainingTransactions:[{...order,status:'待执行',result:undefined}]};
- const next=settleMarketOrder(pending,order.id,{ok:false,error:'执行失败'});
- assert.equal(next.trainingTransactions[0].status,'已退款');
- assert.equal(next.visitorAccounts.find(v=>v.id==='V001').points,100);
- assert.equal(next.visitorAccounts.find(v=>v.id==='V001').ledger.length,2);
- assert.equal(settleMarketOrder(next,order.id,{ok:false,error:'重试'}),next);
+test('review rejection permits correction and current safety rules hide published services',async()=>{
+ const {saveSafetyRule,removeSafetyRule}=await import('../src/content-safety.ts');
+ let {s,seller,admin,id,key}=setup();
+ s=saveSafetyRule(s,admin,{term:'整理提纲',scope:'公开发布',enabled:true});
+ assert.equal(marketEntries(s,[]).some(e=>e.key===key),false);
+ s=changeTrainingProduct(s,seller,id,'unpublish');
+ assert.equal(changeTrainingProduct(s,seller,id,'submit'),s);
+ const p=productsFor(s,seller)[0];
+ s=saveTrainingProduct(s,seller,{...p,description:'公开学习服务'});
+ s=changeTrainingProduct(s,seller,id,'submit');
+ s=reviewTrainingProduct(s,admin,seller.id,id,false,'请补充说明');
+ assert.equal(productsFor(s,seller)[0].status,'审核未通过');
+ s=saveTrainingProduct(s,seller,{...productsFor(s,seller)[0],description:'补充后的学习服务'});
+ assert.equal(productsFor(s,seller)[0].status,'草稿');
+ s=removeSafetyRule(s,admin,s.safetyRules[0].id);
 });
-
-test('blocked output refunds campus buyer and restores shared allocation',()=>{
- let {s,key,id}=setup();const buyer=activeUser(s,'S002'),p={userId:buyer.id};
- s=appendMarketMessage(s,p,[],key,'生成提纲',id);
- const c=marketSessions(s,p)[0],m=c.messages.at(-1),completed=confirmMarketOffer(s,p,[],c.id,m.id);
- const order=completed.trainingTransactions[0];
- const pending={...completed,personal:{...completed.personal,[order.sellerId]:s.personal[order.sellerId]},trainingTransactions:[{...order,status:'待执行'}],safetyRules:[{id:'r',term:'禁止',scope:'对话输出',enabled:true,updatedAt:new Date().toISOString()}]};
- const next=settleMarketOrder(pending,order.id,{ok:true,result:'禁止内容'});
- assert.equal(next.trainingTransactions[0].status,'已退款');
- assert.equal(next.personal[buyer.id].points,s.personal[buyer.id].points);
- assert.equal(settleMarketOrder(next,order.id,{ok:true,result:'完成'}),next);
+test('product appeals bind the owner and rejected version and cannot be duplicated',async()=>{
+ const {submitFeedback,feedbackFor}=await import('../src/feedback-cases.ts');
+ let {s,seller,admin,id}=setup();
+ s=changeTrainingProduct(s,seller,id,'unpublish');
+ s=changeTrainingProduct(s,seller,id,'submit');
+ s=reviewTrainingProduct(s,admin,seller.id,id,false,'请补充说明');
+ const product=productsFor(s,seller)[0],input={id:'appeal-1',kind:'申诉',subject:'审核申诉',content:'请复核',productId:id,productVersion:product.updatedAt};
+ assert.equal(submitFeedback(s,activeUser(s,'S002'),input),s);
+ const submitted=submitFeedback(s,seller,input);
+ assert.equal(feedbackFor(submitted,seller)[0].productVersion,product.updatedAt);
+ assert.equal(submitFeedback(submitted,seller,{...input,id:'appeal-2'}),submitted);
+ const edited=saveTrainingProduct(submitted,seller,{...product,description:'补充说明'});
+ assert.equal(feedbackFor(edited,seller)[0].productId,id);
 });
-
+test('a course cannot have two active service configurations',()=>{
+ let {s,seller,id}=setup('T001',1);
+ const p=productsFor(s,seller)[0];
+ s=saveTrainingProduct(s,seller,{...p,id:undefined,name:'第二个课程服务'});
+ const second=productsFor(s,seller).find(x=>x.id!==id);
+ assert.equal(changeTrainingProduct(s,seller,second.id,'submit'),s);
+ s=changeTrainingProduct(s,seller,id,'unpublish');
+ const next=changeTrainingProduct(s,seller,second.id,'submit');
+ assert.equal(productsFor(next,seller).find(x=>x.id===second.id).status,'已发布');
+});
+test('course service is private, metered and restricted to enrolled students',async()=>{
+ const {courseServiceEntry}=await import('../src/market-conversations.ts');
+ let {s,key}=setup('T001',1);const enrolled=activeUser(s,'S001'),other=activeUser(s,'S002');
+ assert.equal(marketEntries(s,[]).length,0);
+ assert.equal(courseServiceEntry(s,enrolled,1)?.key,key);
+ const next=appendMarketMessage(s,{userId:enrolled.id},[],key,'解释概念');
+ const usage=next.serviceUsage[0];assert.ok(usage.points>0);assert.equal(usage.courseId,1);
+ assert.equal(next.personal[enrolled.id].points,Math.round((s.personal[enrolled.id].points-usage.points)*10000)/10000);
+ assert.equal(courseServiceEntry(s,other,1),undefined);
+ const revoked={...s,classes:s.classes.map(c=>({...c,studentIds:c.studentIds.filter(id=>id!==enrolled.id)}))};
+ assert.equal(appendMarketMessage(revoked,{userId:enrolled.id},[],key,'继续'),revoked);
+});
 test('teacher consultation is opt-in and private to owner',()=>{
  let {s,seller,avatarId}=setup('T001');
  s=setAvatarConsultation(s,seller,avatarId,true);
@@ -107,7 +128,7 @@ test('ticket conversations require current dialogue permission and stop on revoc
  assert.ok(resolveMarketEntry(s,[],key,{userId:visitor.id}));
  assert.equal(resolveMarketEntry(s,[],key,{visitorId:'V001'}),undefined);
  const chatted=appendMarketMessage(s,{userId:visitor.id},[],key,'你好');
- assert.equal(marketSessions(chatted,{userId:visitor.id}).length,1);
+ assert.equal(chatted,s);assert.equal(marketSessions(chatted,{userId:visitor.id}).length,0);
  const revoked=revokeAvatarShare(chatted,owner,avatarId,ticket.id);
  assert.equal(appendMarketMessage(revoked,{userId:visitor.id},[],key,'继续'),revoked);
 });
