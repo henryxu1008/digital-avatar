@@ -337,3 +337,20 @@ body:has(.visitor-workspace-header) #root > .language-switch{display:none}
 
 .market-session-item .market-session-menu-trigger{top:8px;bottom:auto;right:2px}
 .market-session-item .market-session-menu{position:relative;z-index:1}
+
+.market-reply-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+.market-reply-actions button{display:inline-flex;align-items:center;gap:5px;padding:4px 9px!important;font-size:12px!important}
+.market-reply-actions small{color:#626b83;font-size:12px}
+.market-chat-log:focus-visible{outline:2px solid #684be4;outline-offset:2px}
+.market-chat .market-jump-latest{align-self:center;font-size:12px;padding:5px 11px;border-radius:20px;background:#f5f2ff;color:#5032c5}
+.market-list-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.market-session-list .market-list-toggle{display:none!important}
+@media(max-width:760px){
+ .market-session-list{max-height:none;overflow:visible}
+ .market-session-list .market-list-toggle{display:block!important;width:auto!important;margin:0!important;padding:5px 9px!important;font-size:12px}
+ .market-list-body.collapsed{display:none}
+ .market-list-body.expanded{max-height:45dvh;overflow:auto}
+ .market-session-list h2{margin:0!important}
+ .market-chat-log{max-height:60dvh}
+ .market-compose-toolbar .composer-tools small{font-size:11px}
+}

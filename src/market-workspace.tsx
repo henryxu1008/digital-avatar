@@ -1,6 +1,7 @@
 import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachment} from './chat-attachments';
 import {ComposerTools} from './composer-tools';
-import {useReplyReadAloud,SpeakerIcon} from './reply-read-aloud';
+import {useReplyReadAloud} from './reply-read-aloud';
+import {ReplyActions} from './reply-actions';
 import {VisitorSessionList} from './visitor-session-list';
 import {ProductFeedbackForm} from './product-feedback-ui';
 import {translate} from './i18n';
@@ -52,6 +53,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const [sources,setSources]=useState<string[]|undefined>(()=>drafts?.get(draftKey)?.sources);
  const composeRef=useRef<HTMLTextAreaElement>(null);
  const latestStore=useRef(store);latestStore.current=store;
+ const [listening,setListening]=useState(false);
  const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(draftKey)?.file||null),[sending,setSending]=useState(false);const sendingRef=useRef(false);
  const [realMode,setRealMode]=useState(false),[primaryKey,setPrimaryKey]=useState<{fingerprint:string;value:string}>(),[region,setRegion]=useState<GrsaiRegion>('domestic'),[modelId,setModelId]=useState(0);
  const [backupKeys,setBackupKeys]=useState<Record<number,{fingerprint:string;value:string}>>({});
@@ -62,7 +64,10 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   if(product&&!entry?.products.some(p=>p.id===product)){setProduct('');setNotice('所选服务已变更或下架，请重新选择。')}
  },[entry,product]);
  const visit=useRef(crypto.randomUUID());
- const logRef=useRef<HTMLDivElement>(null);
+ const logRef=useRef<HTMLDivElement>(null),nearBottom=useRef(true);
+ const [showLatest,setShowLatest]=useState(false);
+ const trackScroll=()=>{const log=logRef.current;if(!log)return;nearBottom.current=log.scrollHeight-log.scrollTop-log.clientHeight<72;setShowLatest(!nearBottom.current)};
+ const goLatest=()=>{const log=logRef.current;if(log){log.scrollTop=log.scrollHeight;nearBottom.current=true;setShowLatest(false)}};
  const [consult,setConsult]=useState(false),[receipt,setReceipt]=useState('');
  const [lead,setLead]=useState<ConsultationInput>(()=>({requestId:crypto.randomUUID(),name:'',contactType:'电子邮箱',contact:'',need:'',consent:false}));
  const route=entry?.ownerId&&entry.avatarId!==undefined?{ownerId:entry.ownerId,avatarId:entry.avatarId}:undefined;
@@ -110,17 +115,18 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   return ()=>{cancelled=true;window.clearTimeout(timer)};
  },[retrievalKey]);
  const quote=entry&&(text.trim()||pendingFile)&&retrievalReady&&attachmentReady?serviceTurnEstimate(store,entry,buyerId,text.trim()||'附件：'+pendingFile!.name,documentHit,mode,evidence):undefined;
- useEffect(()=>{const log=logRef.current;if(log)log.scrollTop=log.scrollHeight},[conversation?.messages.length]);
+ useEffect(()=>{if(nearBottom.current)goLatest()},[conversation?.messages.length]);
  useEffect(()=>{if(route&&(!('userId' in principal)||principal.userId!==route.ownerId))setStore(s=>recordVisit(s,route,visit.current))},[entryKey,setStore]);
  const submitLead=()=>{if(!route)return;const result=createLead(store,route,lead,'对话引导');if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
  if(!entry||conversation?.archivedAt){
   if(conversation)return <div className="market-chat"><div className="market-chat-head"><h2>历史会话</h2><p>{conversation.archivedAt?'会话已归档，恢复后可继续对话。':'资源已下架或授权已失效，历史记录仅供查看。'}</p></div>
-   <div className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>
-   {m.role==='分身'&&m.text.trim()&&<button type="button" className="market-read-button" disabled={!reader.supported} title={!reader.supported?'当前浏览器不支持朗读':undefined} onClick={()=>reader.play(m.id,m.text)}><SpeakerIcon/>{reader.playing===m.id?'停止朗读':'朗读'}</button>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}{m.orderId&&<small>关联订单 {m.orderId}</small>}</div>)}</div>
+   <div ref={logRef} onScroll={trackScroll} tabIndex={0} className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>
+   {m.role==='分身'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}{m.orderId&&<small>关联订单 {m.orderId}</small>}</div>)}</div>
+   {showLatest&&<button type="button" className="market-jump-latest" onClick={goLatest}>回到最新消息 ↓</button>}
    {conversation.archivedAt?<button type="button" onClick={()=>setStore(s=>updateMarketConversation(s,principal,conversation.id,{archived:false}))}>恢复会话</button>:<p className="muted">该资源目前无法继续发送消息或确认服务。</p>}</div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
- const send=async()=>{if(sendingRef.current)return;if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence);if(issue){setNotice(issue);return}
+ const send=async()=>{if(sendingRef.current||listening)return;if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence);if(issue){setNotice(issue);return}
  const activeSessionId=conversation?.id||sessionId;
  const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence):undefined;
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
@@ -160,7 +166,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  if(!courseTurn&&resolveMarketEntry(current,platform,entryKey,principal)?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){if(attachment)await removeChatAttachment(attachment.id);setNotice('商品设置已更新，请重新发送。');return}
  const next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,activeSessionId,attachment,external):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,activeSessionId,attachment,documentHit,mode,sources);
  if(next===current){if(attachment)await removeChatAttachment(attachment.id);setNotice(courseTurn?'课程授权、资料、余额或安全策略已变更，本次未扣费。请重新发送。':serviceSendIssue(current,principal,platform,entryKey,message)||'发送失败，请检查会话状态。');return}
- setStore(next);setNotice('');setText('');setProduct('');setPendingFile(null);composeRef.current?.focus();
+ nearBottom.current=true;setShowLatest(false);setStore(next);setNotice('');setText('');setProduct('');setPendingFile(null);composeRef.current?.focus();
  }catch(e){if(attachment)await removeChatAttachment(attachment.id);setNotice(abortRef.current?.signal.aborted?'已停止等待，本轮未结算。服务可能已处理请求。':e instanceof Error?e.message:'发送失败。')}finally{abortRef.current=undefined;sendingRef.current=false;setSending(false)}
  };
  return <div className="market-chat"><div className="market-chat-head"><div className="market-chat-identity"><span className="market-chat-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 5c4-1 7 0 9 3 2-3 5-4 9-3v13c-4-1-7 0-9 2-2-2-5-3-9-2zM12 8v12"/></svg></span><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
@@ -178,12 +184,13 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  })}</>}
  {!realModels.length&&<p role="status">暂无可用模型。请检查模型接入配置、路由和课程权限。脚本、HTTP 接口及子分身技能暂不支持真实文本调用。</p>}</>}
  </fieldset></details>
- <div ref={logRef} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">{entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？'}</div>
+ <div ref={logRef} onScroll={trackScroll} tabIndex={0} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">{entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？'}</div>
  {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>
- {m.role==='分身'&&m.text.trim()&&<button type="button" className="market-read-button" disabled={!reader.supported} title={!reader.supported?'当前浏览器不支持朗读':undefined} onClick={()=>reader.play(m.id,m.text)}><SpeakerIcon/>{reader.playing===m.id?'停止朗读':'朗读'}</button>}{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<><small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>{usage.fallbackFrom&&<small className="muted">已从 {usage.fallbackFrom} 切换至 {usage.modelProvider} · {usage.modelName} · {usage.fallbackReason}</small>}</>})()}
+ {m.role==='分身'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>}{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<><small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>{usage.fallbackFrom&&<small className="muted">已从 {usage.fallbackFrom} 切换至 {usage.modelProvider} · {usage.modelName} · {usage.fallbackReason}</small>}</>})()}
  {m.offer&&<small className="muted">历史固定价格服务已停用，请按当前商品规则重新对话。</small>}
  </div>)}
  </div>
+ {showLatest&&<button type="button" className="market-jump-latest" onClick={goLatest}>回到最新消息 ↓</button>}
  {(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">按 Token 计费 · 输入 {entry.products[0].policy.inputRate} / 输出 {entry.products[0].policy.outputRate} 积分 / 1000 Token。{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。发送前为本地估算，真实调用按供应商用量结算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
  {suggestedQuestions.length>0&&<details className="market-question-suggestions"><summary>课程常见问题</summary>
   <div className="actions">{suggestedQuestions.map(q=><button key={q.id} type="button" onClick={()=>{if(text.trim()&&text!==q.question&&!window.confirm('用此问题替换当前未发送内容？'))return;setText(q.question);setNotice('');composeRef.current?.focus()}}>{q.question}</button>)}</div>
@@ -199,9 +206,9 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  {reader.notice&&<p role="status" className="muted">{reader.notice}</p>}
  <div className="market-compose">{pendingFile&&<PendingAttachment file={pendingFile} onRemove={()=>setPendingFile(null)}/>}
  <form onSubmit={e=>{e.preventDefault();send()}}>
- <textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} disabled={sending} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!sending&&(text.trim()||pendingFile)&&!realSendIssue&&retrievalReady&&attachmentReady&&(!quote||balance===undefined||quote.points<=balance))void send()}}} placeholder="输入你的问题…"/>
- <div className="market-compose-toolbar"><ComposerTools disabled={sending} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
- {sending&&realMode?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={sending||!!realSendIssue||!retrievalReady||!attachmentReady||(!text.trim()&&!pendingFile)||!!quote&&balance!==undefined&&quote.points>balance}>发送</button>}</div></form>
+ <textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} disabled={sending} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!sending&&!listening&&(text.trim()||pendingFile)&&!realSendIssue&&retrievalReady&&attachmentReady&&(!quote||balance===undefined||quote.points<=balance))void send()}}} placeholder="输入你的问题…"/>
+ <div className="market-compose-toolbar"><ComposerTools disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
+ {sending&&realMode?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={sending||listening||!!realSendIssue||!retrievalReady||!attachmentReady||(!text.trim()&&!pendingFile)||!!quote&&balance!==undefined&&quote.points>balance}>发送</button>}</div></form>
  {realSendIssue&&!sending&&<small className="muted" role="status">{realSendIssue}</small>}
  {sending&&realMode&&<small className="muted">停止等待后，供应商仍可能已处理请求并产生费用。</small>}
  {courseId!==undefined&&pendingFile&&<small className="muted" role="status">{!attachmentReady?'正在读取附件正文…':!readableFile?'此格式仅保存附件，暂不参与回答。':attachmentRead?.error||(evidence?'本轮将引用附件原文摘录。':'正文已读取，未匹配到相关摘录。')}</small>}
