@@ -10,17 +10,22 @@ import type {AttachmentEvidence} from './course-chat-attachment';
 import {courseAssistantGuidance} from './training-commerce';
 import {skillsFor} from './student-skills';
 import {grsaiSkillInstruction} from './grsai-skill-text';
+import {modelConnection,isLocalConnection,validConnection,validModelName} from './model-connection';
 
 export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mode:LearningMode){
  const courseId=entry.products[0]?.policy?.courseId,routing=routingFor(s);
- if(courseId!==undefined&&routing.sensitiveCourseIds.includes(courseId))return [];
+ const sensitive=courseId!==undefined&&routing.sensitiveCourseIds.includes(courseId);
  const user='userId' in p?activeUser(s,p.userId):undefined;
  if(routing.restrictUsers&&(!user||!routing.allowedUserIds.includes(user.id)))return [];
  if(entry.ownerId){const owner=s.users.find(u=>u.id===entry.ownerId);if(!owner||!skillsFor(s,owner).some(k=>k.id===entry.products[0]?.skillId&&k.enabled&&k.kind==='builtin'))return []}
  const agent=s.platformAgents?.find(a=>a.id===entry.products[0]?.skillId);
  const routed=agent?.modelId??routing.scenes[courseId!==undefined?mode:'通用对话']??routing.defaultModelId;
  if(courseId!==undefined&&(!user||resolveModelRoute(s,user,mode,courseId).error&&routed!==undefined&&!agent))return [];
- return s.models.filter(m=>m.enabled&&isGrsaiProvider(m.provider)&&validGrsaiModel(m.name)&&(routed===undefined||m.id===routed));
+ return s.models.filter(m=>{
+  const c=modelConnection(m);
+  return m.enabled&&!!c&&validConnection(c)&&validModelName(m.name)&&(c.kind!=='grsai'||validGrsaiModel(m.name))&&
+   (!sensitive||isLocalConnection(c))&&(routed===undefined||m.id===routed);
+ });
 }
 export function grsaiMarketMessages(s:Store,entry:MarketEntry,buyerId:string,input:string,mode:LearningMode,conversation?:MarketConversation,doc?:DocumentHit,evidence?:AttachmentEvidence):GrsaiMessage[]{
  const product=entry.products[0],agent=s.platformAgents?.find(a=>a.id===product?.skillId);

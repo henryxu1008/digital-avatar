@@ -2,6 +2,7 @@ import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit} from './identity.ts';
 import {classHasTeacher} from './class-teachers.ts';
+import {modelConnection,isLocalConnection,validConnection} from './model-connection.ts';
 export const routingScenes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺','通用对话'] as const;
 export type RoutingScene=typeof routingScenes[number];
 export type ModelRouting={defaultModelId?:number;scenes:Partial<Record<RoutingScene,number>>;localEndpoints:Record<number,string>;sensitiveCourseIds:number[];allowedUserIds:string[];restrictUsers:boolean;allowCourseWebSearch?:boolean;updatedAt?:string};
@@ -33,7 +34,12 @@ export function resolveModelRoute(s:Store,u:User,scene:RoutingScene,courseId?:nu
  if(r.restrictUsers&&!r.allowedUserIds.includes(actor.id))return {local,error:'未列入模型调用白名单'};
  const id=r.scenes[scene]??r.defaultModelId;
  if(id===undefined)return {local,error:'尚未配置模型路由'};
- if(!s.models.some(m=>m.id===id&&m.enabled))return {local,error:'路由模型已停用'};
- if(local&&!r.localEndpoints[id])return {local,error:'敏感课程要求本地模型，请配置本地路由'};
- return {modelId:id,local:!!r.localEndpoints[id]};
+ const model=s.models.find(m=>m.id===id&&m.enabled);
+ if(!model)return {local,error:'路由模型已停用'};
+ const connection=modelConnection(model);
+ // Explicit connection settings take precedence over legacy endpoint entries.
+ const localModel=connection?isLocalConnection(connection)&&validConnection(connection):
+  !!r.localEndpoints[id]&&validConnection({kind:'local-compatible',endpoint:r.localEndpoints[id]});
+ if(local&&!localModel)return {local,error:'敏感课程要求本地模型，请配置本地路由'};
+ return {modelId:id,local:localModel};
 }

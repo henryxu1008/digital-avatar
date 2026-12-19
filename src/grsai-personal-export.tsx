@@ -18,7 +18,7 @@ export function GrsaiPersonalExport({store,user,product}:{store:Store;user:User;
  <p className="muted">仅限已发布的公开文本技能商品。文件包含分身设定和服务说明，交由管理员审核并导入网关后才能调用。</p>
  {!item&&<p role="status">{!model?'请先由管理员登记并启用 Grsai 模型。':'此技能需要工具执行或配置已失效，暂不能导出为文本商品。'}</p>}
  <label className="field">模型<select value={model?.id||''} onChange={e=>{setModelId(+e.target.value);setConsent(false)}}>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
- <label className="field">节点<select value={region} onChange={e=>{setRegion(e.target.value as GrsaiRegion);setConsent(false)}}><option value="domestic">国内直连</option><option value="global">全球节点</option></select></label>
+ <label className="field">节点<select value={model?.connection?.region||region} disabled={!!model?.connection?.region} onChange={e=>{setRegion(e.target.value as GrsaiRegion);setConsent(false)}}><option value="domestic">国内直连</option><option value="global">全球节点</option></select></label>
  <label className="source"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>我同意将上述商品设定导出供外部文本调用</label>
  <button type="button" disabled={!consent||!item} onClick={download}>下载商品配置</button></details>;
 }

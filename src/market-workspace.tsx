@@ -20,6 +20,7 @@ import {canReadCourseAttachment,readCourseAttachment,attachmentEvidence} from '.
 import type {DiscoverAgent} from './agent-directory';
 import {marketEntries,resolveMarketEntry,marketSessions,appendMarketMessage,visitorAccounts,openVisitorAccount,visitorKey,serviceTurnEstimate,serviceSendIssue,prepareCourseTurn,completeCourseTurn,completeExternalMarketTurn} from './market-conversations';
 import {requestGrsai} from './grsai-client';
+import {modelConnection,isLocalConnection,connectionLabels,requestModelConnection} from './model-connection';
 import type {GrsaiRegion,GrsaiResult} from './grsai-client';
 import {grsaiMarketModels,grsaiMarketMessages} from './grsai-market';
 import type {MarketPrincipal,MarketEntry} from './market-conversations';
@@ -62,6 +63,9 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const courseId=entry?.key.startsWith('course-service:')?entry.products[0]?.policy?.courseId:undefined;
  const realModels=entry?grsaiMarketModels(store,principal,entry,mode):[];
  const realModel=realModels.find(m=>m.id===modelId)||realModels[0];
+ const connection=realModel&&modelConnection(realModel);
+ const connectionSignature=JSON.stringify(connection);
+ useEffect(()=>{setApiKey('')},[realModel?.id,connectionSignature]);
  const suggestedQuestions=courseId===undefined?[]:(store.courseQA||[]).filter(q=>q.courseId===courseId&&q.enabled).slice(0,6);
  const course=store.courses.find(c=>c.id===courseId);
  const [attachmentRead,setAttachmentRead]=useState<{file:File;sections?:DocumentSection[];error?:string}>();
@@ -100,12 +104,15 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
  sendingRef.current=true;setSending(true);let attachment;let external:GrsaiResult|undefined;
  try{if(realMode){
-  if(!realModel||!apiKey.trim()){setNotice('请选择已启用的 Grsai 模型并填写 API Key。');return}
+  if(!realModel||!connection||!isLocalConnection(connection)&&!apiKey.trim()){setNotice('请选择可用模型，云端模型需填写 API Key。');return}
   const controller=new AbortController();abortRef.current=controller;
-  external=await requestGrsai({key:apiKey,region,model:realModel.name},grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence),controller.signal);
+  const messages=grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence);
+  external=connection.kind==='grsai'&&!realModel.connection
+   ?await requestGrsai({key:apiKey,region,model:realModel.name},messages,controller.signal)
+   :await requestModelConnection(connection,realModel.name,apiKey,messages,controller.signal);
   if(controller.signal.aborted)return;
   const latest=latestStore.current,latestEntry=resolveMarketEntry(latest,platform,entryKey,principal);
-  if(!latestEntry||!grsaiMarketModels(latest,principal,latestEntry,mode).some(m=>m.id===realModel.id&&m.name===realModel.name)){setNotice('模型或授权已变更，本轮未结算。');return}
+  if(!latestEntry||!grsaiMarketModels(latest,principal,latestEntry,mode).some(m=>m.id===realModel.id&&m.name===realModel.name&&JSON.stringify(modelConnection(m))===connectionSignature)){setNotice('模型或授权已变更，本轮未结算。');return}
  }
  if(pendingFile)attachment=await storeChatAttachment(pendingFile);
  const current=latestStore.current;
@@ -117,12 +124,12 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  };
  return <div className="market-chat"><div className="market-chat-head"><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
  <details className="table-wrap"><summary>模型调用设置</summary><fieldset disabled={sending}>
- <label className="source"><input type="checkbox" checked={realMode} onChange={e=>{setRealMode(e.target.checked);if(!e.target.checked)setApiKey('')}}/>使用 Grsai 真实调用</label>
- {realMode&&<><p className="muted">问题、会话上下文及匹配的参考资料将发送至 Grsai。调用消耗所填密钥的余额。密钥仅保留在当前会话页面。</p>
- <label className="field">Grsai API Key<input type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label>
- <label className="field">Grsai 节点<select value={region} onChange={e=>setRegion(e.target.value as GrsaiRegion)}><option value="domestic">国内直连</option><option value="global">全球节点</option></select></label>
- <label className="field">调用模型<select value={realModel?.id||''} onChange={e=>setModelId(+e.target.value)}>{!realModels.length&&<option value="">无可用模型</option>}{realModels.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
- {!realModels.length&&<p role="status">暂无可用模型。请检查 Grsai 模型、路由和课程权限。脚本、HTTP 接口及子分身技能暂不支持真实文本调用。</p>}</>}
+ <label className="source"><input type="checkbox" checked={realMode} onChange={e=>{setRealMode(e.target.checked);if(!e.target.checked)setApiKey('')}}/>使用真实模型调用</label>
+ {realMode&&<><p className="muted">问题、会话上下文及匹配的参考资料将发送至所选模型服务。密钥仅保留在当前会话页面。</p>
+ <label className="field">{connection?.kind==='grsai'?'Grsai API Key':isLocalConnection(connection)?'API Key（可选）':'API Key'}<input type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label>
+ {connection?.kind==='grsai'&&!realModel?.connection&&<label className="field">Grsai 节点<select value={region} onChange={e=>setRegion(e.target.value as GrsaiRegion)}><option value="domestic">国内直连</option><option value="global">全球节点</option></select></label>}
+ <label className="field">调用模型<select value={realModel?.id||''} onChange={e=>setModelId(+e.target.value)}>{!realModels.length&&<option value="">无可用模型</option>}{realModels.map(m=><option key={m.id} value={m.id}>{m.name} · {connectionLabels[modelConnection(m)!.kind]}</option>)}</select></label>
+ {!realModels.length&&<p role="status">暂无可用模型。请检查模型接入配置、路由和课程权限。脚本、HTTP 接口及子分身技能暂不支持真实文本调用。</p>}</>}
  </fieldset></details>
  <div ref={logRef} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">{entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？'}</div>
  {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}

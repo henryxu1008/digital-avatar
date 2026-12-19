@@ -21,9 +21,9 @@ export function grsaiEndpoint(){
  const value=saved||import.meta.env.VITE_GRSAI_PROXY_URL||'/api/grsai';return validGrsaiEndpoint(value)?value:'/api/grsai';
 }
 export function saveGrsaiEndpoint(value:string){if(!validGrsaiEndpoint(value))return false;try{localStorage.setItem(endpointKey,value);return true}catch{return false}}
-export async function requestGrsai(config:GrsaiConfig,messages:GrsaiMessage[],signal?:AbortSignal):Promise<GrsaiResult>{
+export async function requestGrsai(config:GrsaiConfig,messages:GrsaiMessage[],signal?:AbortSignal,connection?:{transport:GrsaiTransport;endpoint?:string}):Promise<GrsaiResult>{
  if(!/^[\x21-\x7e]{8,256}$/.test(config.key.trim())||!validGrsaiModel(config.model))throw Error('请填写有效的 API Key 和模型名称。');
- if(grsaiTransport()==='direct'){
+ if((connection?.transport||grsaiTransport())==='direct'){
   const host=config.region==='domestic'?'https://grsai.dakka.com.cn':'https://grsaiapi.com';
   let response:Response;try{response=await fetch(host+'/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+config.key.trim(),'Content-Type':'application/json'},body:JSON.stringify({model:config.model,messages,stream:false}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(65000)]):AbortSignal.timeout(65000),redirect:'error',credentials:'omit'})}
   catch{throw Error('Grsai 浏览器直连失败，请检查网络或切换服务端代理。')}
@@ -33,7 +33,8 @@ export async function requestGrsai(config:GrsaiConfig,messages:GrsaiMessage[],si
   if(typeof text!=='string'||!text.trim()||text.length>100000||!Number.isSafeInteger(inputTokens)||inputTokens<0||!Number.isSafeInteger(outputTokens)||outputTokens<0)throw Error('Grsai 未返回有效文本和 Token 用量，本轮不结算。');
   return {text,inputTokens,outputTokens,model:typeof data.model==='string'&&validGrsaiModel(data.model)?data.model:config.model};
  }
- const endpoint=grsaiEndpoint();
+ const endpoint=connection?.endpoint||grsaiEndpoint();
+ if(!validGrsaiEndpoint(endpoint))throw Error('服务端代理地址无效。');
  let response:Response;
  try{response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+config.key.trim(),'Content-Type':'application/json'},body:JSON.stringify({region:config.region,model:config.model,messages}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(65000)]):AbortSignal.timeout(65000),redirect:'error',credentials:'omit'})}
  catch{throw Error('无法连接服务端代理。请检查部署地址、跨域配置和网络。')}
