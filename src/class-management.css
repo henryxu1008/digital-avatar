@@ -12,36 +12,43 @@
 .class-results small{font-size:14px;font-weight:400;color:#626b83}
 .class-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:20px;align-items:stretch}
 .class-management .class-card{display:flex;flex-direction:column;min-width:0;background:#fff;border:1px solid #e4e5f1;border-radius:17px;padding:22px 24px;box-shadow:0 4px 18px rgba(41,59,92,.035)}
-.class-card-top{display:flex;align-items:flex-start;gap:12px}
+.class-card-top{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid #e9eaf1}
 .class-card-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:13px;background:#f1edff;color:#684be4}
 .class-management svg{width:20px;height:20px;flex:none}
 .class-card-icon svg{width:25px;height:25px}
 .class-card-title{flex:1;min-width:0}
 .class-card-title h3{font-size:19px;line-height:1.45;font-weight:700;color:#222841;margin:0;overflow-wrap:anywhere}
-.class-card-title small{display:inline-block;color:#626b83;font-size:13px;margin-top:3px}
+.class-card-id{color:#697287;font-size:12px;letter-spacing:.03em;flex:none}
 .class-card-tools{display:flex;gap:2px;flex:none}
 .class-management .class-card-tools button{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;background:transparent;border-radius:7px;color:#626b83;box-shadow:none}
 .class-management .class-card-tools button:hover:not(:disabled){background:#f1edff;color:#5840d0}
 .class-management .class-card-tools button:disabled{opacity:.4;cursor:not-allowed}
-.class-card-meta{display:grid;gap:8px;margin:18px 0 14px}
-.class-card-meta p{display:flex;align-items:flex-start;gap:9px;margin:0;color:#535d76;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
-.class-card-meta svg{width:17px;height:17px;margin-top:3px;color:#737d99}
-.class-organization-path{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 0;min-width:0;line-height:1.5}
-.class-organization-part{overflow-wrap:anywhere;min-width:0}
-.class-organization-separator{display:inline-block;color:#8187a0;font-weight:400;padding:0 6px}
-.class-card-meta p>.class-organization-path{flex:1}
+.class-card-meta{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px 10px;margin:17px 0 20px;font-size:14px;line-height:1.5}
+.class-card-meta dt{color:#697287}
+.class-card-meta dd{margin:0;min-width:0;color:#303950;overflow-wrap:anywhere}
+.class-organization-path{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;line-height:1.5;font-weight:400}
+.class-organization-part{display:block;min-width:0;overflow-wrap:anywhere;color:#626b80;font-size:14px}
+.class-organization-part:last-child{font-weight:650;color:#303950}
 .class-card-meta .class-unassigned{color:#9a6027}
 .class-card .class-history-note{font-size:13px;line-height:1.5;color:#855322;background:#fff7ed;padding:8px 10px;border-radius:8px;margin:0 0 12px}
-.class-card-stats{display:grid;grid-template-columns:1fr 1fr;background:#f7f6ff;border:1px solid #eeebff;border-radius:12px;padding:13px 16px;margin-top:auto}
-.class-card-stats>div{display:flex;flex-direction:column;gap:2px;min-width:0}
-.class-card-stats>div+div{border-inline-start:1px solid #e2ddfa;padding-inline-start:18px}
-.class-card-stats strong{font-size:28px;line-height:1.2;color:#5840d0;font-weight:700}
-.class-card-stats span{font-size:14px;color:#626b83}
+.class-card-stats{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #e9eaf1;border-bottom:1px solid #e9eaf1;padding:12px 0;margin-top:auto}
+.class-card-stats>div{display:flex;align-items:baseline;gap:9px;min-width:0}
+.class-card-stats>div+div{border-inline-start:1px solid #e9eaf1;padding-inline-start:16px}
+.class-card-stats strong{font-size:19px;line-height:1.2;color:#343a58;font-weight:700;font-variant-numeric:tabular-nums}
+.class-card-stats span{font-size:13px;color:#626b83}
 .class-card-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:18px}
 .class-management .class-card-actions button{font-size:14px;font-weight:600;min-height:40px;border-radius:9px;padding:8px 14px}
 .class-management .class-card-actions .primary{background:#684be4;border-color:#684be4;color:#fff}
 .class-management .class-card-actions .primary:hover{background:#5840d0;border-color:#5840d0}
 .class-management .class-card-actions{justify-content:flex-start}
+.class-card-more{position:relative;margin-inline-start:auto}
+.class-card-more summary{display:grid;place-items:center;width:38px;height:40px;border:1px solid #e0e2ed;border-radius:9px;color:#626b83;cursor:pointer;list-style:none;font-size:20px;line-height:1}
+.class-card-more summary::-webkit-details-marker{display:none}
+.class-card-more summary:hover,.class-card-more[open] summary{background:#f3f1ff;color:#5840d0}
+.class-card-more summary:focus-visible{outline:2px solid #684be4;outline-offset:2px}
+.class-card-more>div{position:absolute;inset-inline-end:0;bottom:calc(100% + 6px);z-index:5;min-width:150px;max-width:220px;padding:6px;background:#fff;border:1px solid #e3e4ef;border-radius:10px;box-shadow:0 6px 22px #25234320}
+.class-management .class-card-more>div button{width:100%;text-align:start;border:0;min-height:32px;padding:6px 10px}
+.class-card-more>div small{display:block;padding:2px 10px 6px;font-size:12px;line-height:1.4;color:#697287}
 .class-management .class-card-actions button:disabled{opacity:.5;cursor:not-allowed}
 .class-management button:focus-visible,.class-management select:focus-visible,.class-management input:focus-visible{outline:2px solid #684be4;outline-offset:2px}
 .class-management .class-detail-modal{width:min(720px,100%)!important;max-width:720px;max-height:88dvh;padding:0;border-radius:20px;color:#252b43;overflow:auto}

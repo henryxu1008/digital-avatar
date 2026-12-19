@@ -33,13 +33,18 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
  </section>
  <div className="class-results"><span>班级列表</span><small>共 {rows.length} 个班级</small></div>
  <div className="class-card-grid">{rows.map(c=><article className="class-card" key={c.id}>
- <div className="class-card-top"><span className="class-card-icon"><ClassIcon kind="class"/></span><div className="class-card-title"><h3>{c.name}</h3><small>{c.id}</small></div>
+ <div className="class-card-top"><span className="class-card-icon"><ClassIcon kind="class"/></span><div className="class-card-title"><h3>{c.name}</h3></div><small className="class-card-id">{c.id}</small>
  </div>
- <div className="class-card-meta"><p><ClassIcon kind="folder"/><ClassOrganizationPath store={store} id={c.orgId}/></p><p><ClassIcon kind="teacher"/><span className={!c.teacherId?'class-unassigned':''}>{teacherName(c.teacherId)}</span></p></div>
+ <dl className="class-card-meta"><dt>所属组织</dt><dd><ClassOrganizationPath store={store} id={c.orgId}/></dd>
+ <dt>授课教师</dt><dd className={!c.teacherId?'class-unassigned':''}>{teacherName(c.teacherId)}</dd></dl>
  {!c.teacherId&&store.courses.some(k=>k.classId===c.id)&&<p className="class-history-note">已有历史课程，请分配教师后核对维护权限。</p>}
- <div className="class-card-stats"><div><strong>{store.courses.filter(k=>k.classId===c.id).length}</strong><span>关联课程</span></div><div><strong>{c.studentIds.length}</strong><span>授权学生</span></div></div>
+ <div className="class-card-stats"><div><span>关联课程</span><strong>{store.courses.filter(k=>k.classId===c.id).length}</strong></div><div><span>授权学生</span><strong>{c.studentIds.length}</strong></div></div>
  <div className="class-card-actions"><button type="button" onClick={()=>setDialog({type:'detail',id:c.id})}>查看详情</button>
- {admin&&<><button type="button" className="primary" onClick={()=>setDialog({type:'edit',id:c.id})}>编辑班级</button><button type="button" title={classDeletionIssue(store,c.id)||'删除班级'} disabled={!!classDeletionIssue(store,c.id)} onClick={()=>setDialog({type:'delete',id:c.id})}>删除</button></>}
+ {admin&&<><button type="button" className="primary" onClick={()=>setDialog({type:'edit',id:c.id})}>编辑班级</button>
+ <details className="class-card-more"><summary aria-label="更多操作" title="更多操作">···</summary><div>
+  <button type="button" disabled={!!classDeletionIssue(store,c.id)} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setDialog({type:'delete',id:c.id})}}>删除</button>
+  {classDeletionIssue(store,c.id)&&<small>{classDeletionIssue(store,c.id)}</small>}
+ </div></details></>}
  {!admin&&classRosterAccess(store,user,c.id)&&<button type="button" className="primary" onClick={()=>setDialog({type:'roster',id:c.id})}>管理学生</button>}</div>
  </article>)}</div>{!rows.length&&<section className="empty">{allowed.length?'没有匹配的班级':'当前账号没有授权班级'}</section>}
  {editor&&<ClassEditor key={editor.id} store={store} initial={editor} onClose={()=>setDialog(null)} onSave={c=>commit(saveClass(store,user,c),'班级已保存')}/>}
@@ -50,7 +55,7 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
 }
 function ClassOrganizationPath({store,id}:{store:Store;id:string}){
  const path=organizationPathItems(store,id);
- return <span className="class-organization-path">{path.length?path.map((org,i)=><span className="class-organization-part" key={org.id}>{i>0&&<span className="class-organization-separator" aria-hidden="true">›</span>}{org.name}</span>):'未知组织'}</span>;
+ return <span className="class-organization-path">{path.length?path.map(org=><span className="class-organization-part" key={org.id}>{org.name}</span>):'未知组织'}</span>;
 }
 function ClassDetail({store,cls,teacherName,onClose}:{store:Store;cls:Classroom;teacherName:(id:string)=>string;onClose:()=>void}){
  const ref=useDialogKeyboard(true,onClose),courses=store.courses.filter(c=>c.classId===cls.id);
