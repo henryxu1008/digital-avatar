@@ -1,0 +1,41 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {seedStore} from '../src/identity.ts';
+const origin='http://127.0.0.1:4243';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4243','--strictPort'],{stdio:'ignore'});
+const route=(role,page)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page);
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const context=await browser.newContext(),admin=await context.newPage();
+ await admin.goto(origin);
+ await admin.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},seedStore());
+ await admin.goto(route('管理端','组织管理'));await admin.reload();
+ await admin.getByRole('button',{name:'新增组织'}).click();
+ const editor=admin.getByRole('dialog',{name:'新增组织'});
+ await editor.getByLabel('组织名称').fill('财政学系');
+ await editor.getByRole('button',{name:'上级组织'}).click();
+ await editor.getByLabel('搜索组织').fill('教学组织甲');
+ await editor.getByRole('button',{name:'教学组织甲',exact:true}).click();
+ await editor.getByRole('button',{name:'保存'}).click();await editor.waitFor({state:'hidden'});
+ const student=await context.newPage();await student.goto(origin);
+ await student.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
+ await student.goto(route('学生端','个人设置'));await student.reload();
+ await student.getByRole('button',{name:'编辑个人信息'}).click();
+ const dialog=student.getByRole('dialog',{name:'编辑个人信息'});
+ await dialog.getByRole('button',{name:'组织',exact:true}).click();
+ await dialog.getByLabel('搜索组织').fill('财政学系');
+ await dialog.getByRole('button',{name:'财政学系',exact:true}).click();
+ await dialog.getByRole('button',{name:'保存'}).click();await dialog.waitFor({state:'hidden'});
+ await student.getByText('湖北经济学院 / 教学组织甲 / 财政学系',{exact:true}).waitFor();
+ await student.reload();await student.getByText('湖北经济学院 / 教学组织甲 / 财政学系',{exact:true}).waitFor();
+ const data=await student.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ assert.equal(data.users.find(u=>u.id==='S001').orgId,data.orgs.find(o=>o.name==='财政学系').id);
+ assert.ok(data.classes.find(c=>c.id==='C01').studentIds.includes('S001'));
+ await admin.getByRole('row').filter({hasText:'财政学系'}).getByRole('button',{name:'编辑'}).click();
+ const rename=admin.getByRole('dialog',{name:'编辑组织'});await rename.getByLabel('组织名称').fill('财政学系新名');
+ await rename.getByRole('button',{name:'保存'}).click();await rename.waitFor({state:'hidden'});
+ await student.getByText('湖北经济学院 / 教学组织甲 / 财政学系新名',{exact:true}).waitFor();
+ console.log('Profile organization linkage browser flow passed');
+}finally{await browser?.close();server.kill()}

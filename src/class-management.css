@@ -51,9 +51,15 @@
 .class-card-more>div small{display:block;padding:2px 10px 6px;font-size:12px;line-height:1.4;color:#697287}
 .class-management .class-card-actions button:disabled{opacity:.5;cursor:not-allowed}
 .class-management button:focus-visible,.class-management select:focus-visible,.class-management input:focus-visible{outline:2px solid #684be4;outline-offset:2px}
-.class-teacher-picker{min-width:0;margin:14px 0;padding:12px;border:1px solid #e0e2ed;border-radius:10px}
-.class-teacher-picker legend{font-size:14px;font-weight:600;color:#454c65;padding:0 5px}
-.class-teacher-picker>input{width:100%;min-width:0}
+.class-teacher-picker{min-width:0;margin:14px 0}
+.class-teacher-label{display:block;font-size:14px;font-weight:600;color:#454c65;margin-bottom:6px}
+.class-teacher-trigger{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:start}
+.class-teacher-selected{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.class-teacher-selected>span{display:inline-flex;align-items:center;gap:5px;padding:3px 5px 3px 9px;border-radius:8px;background:#f0ebff;color:#5036ae;font-size:13px}
+.class-teacher-selected button{border:0;background:transparent;padding:1px 5px;min-height:0;color:inherit}
+.class-teacher-dropdown{margin-top:8px;padding:10px;border:1px solid #dfdff0;border-radius:10px;background:#fff;box-shadow:0 4px 14px #32276512}
+.class-teacher-dropdown>input{width:100%;min-width:0}
+.class-teacher-done{display:block;margin:8px 0 0 auto}
 .class-teacher-options{display:grid;gap:3px;max-height:180px;overflow:auto;margin-top:8px}
 .class-teacher-options label{display:flex;align-items:center;gap:9px;padding:8px;border-radius:7px;cursor:pointer;font-size:14px;color:#303950}
 .class-teacher-options label:hover,.class-teacher-options label:has(input:checked){background:#f4f1ff}
@@ -74,6 +80,7 @@
 .class-detail-meta small,.class-detail-meta b,.class-detail-sections li small{display:block}
 .class-detail-meta small,.class-detail-sections li small{font-size:12px;color:#656b82}
 .class-detail-meta b,.class-detail-sections li b{font-size:14px;color:#30364e;overflow-wrap:anywhere}
+.class-detail-teacher{display:block;margin-top:7px;overflow-wrap:anywhere}
 .class-detail-sections{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:20px 26px 26px}
 .class-detail-sections section{min-width:0;margin:0;padding:0;box-shadow:none;border:1px solid #e5e6ef;border-radius:14px;overflow:hidden;background:#fff}
 .class-detail-sections h3{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:13px 15px;background:#f8f8fc;border-bottom:1px solid #e5e6ef;font-size:15px;color:#30364e}

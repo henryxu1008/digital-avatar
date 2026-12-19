@@ -1,12 +1,21 @@
 import {organizationStatus} from './identity';
 import {translate} from './i18n';
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {Store,Classroom} from './identity';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {classTeacherIds} from './class-teachers';
 
 export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:Classroom;onClose:()=>void;onSave:(c:Classroom)=>boolean}){
  const [draft,setDraft]=useState(()=>({...initial,teacherIds:classTeacherIds(initial)})),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[teacherQuery,setTeacherQuery]=useState('');
+ const [teacherOpen,setTeacherOpen]=useState(false);
+ const teacherPicker=useRef<HTMLDivElement>(null),teacherSearch=useRef<HTMLInputElement>(null),teacherTrigger=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{
+  if(!teacherOpen)return;
+  teacherSearch.current?.focus();
+  const outside=(e:MouseEvent)=>{if(e.target instanceof Node&&!teacherPicker.current?.contains(e.target))setTeacherOpen(false)};
+  document.addEventListener('click',outside);
+  return()=>document.removeEventListener('click',outside);
+ },[teacherOpen]);
  const baseline=useRef(initial);
  const creating=useRef(!store.classes.some(c=>c.id===initial.id)).current;
  const metadata=(c:Classroom)=>JSON.stringify([c.name,c.orgId,classTeacherIds(c).sort()]);
@@ -14,7 +23,7 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  const close=()=>{if(!dirty||window.confirm('放弃尚未保存的班级授权修改？'))onClose()};
  const dialog=useDialogKeyboard(true,close);
  const teachers=store.users.filter(u=>u.role==='教师端'&&(u.status==='启用'||classTeacherIds(initial).includes(u.id)));
- const visibleTeachers=teachers.filter(u=>(u.name+' '+u.id).toLowerCase().includes(teacherQuery.trim().toLowerCase()));
+ const visibleTeachers=teachers.filter(u=>(u.name+' '+u.id+' '+(u.employeeNumber||'')).toLowerCase().includes(teacherQuery.trim().toLowerCase()));
  const teacherChanged=!creating&&JSON.stringify(classTeacherIds(draft).sort())!==JSON.stringify(classTeacherIds(baseline.current).sort()),orgChanged=!creating&&draft.orgId!==baseline.current.orgId;
  function reload(){const latest=store.classes.find(c=>c.id===initial.id);if(!latest)return;baseline.current=latest;setDraft({...latest,teacherIds:classTeacherIds(latest)});setError('');setConflict(false)}
  function save(){
@@ -30,11 +39,15 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  <form onSubmit={e=>{e.preventDefault();save()}}>
  <label className="field">所属组织<select value={draft.orgId} onChange={e=>setDraft({...draft,orgId:e.target.value})}>{store.orgs.filter(o=>organizationStatus(o)==='启用'||o.id===draft.orgId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
  <label className="field">班级名称<input maxLength={80} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
- <fieldset className="class-teacher-picker"><legend>授课教师 · 已选 {draft.teacherIds.length} 位</legend>
- <input aria-label="搜索授课教师" placeholder="搜索教师姓名或账号" value={teacherQuery} onChange={e=>setTeacherQuery(e.target.value)}/>
- <div className="class-teacher-options">{visibleTeachers.map(u=><label key={u.id}><input type="checkbox" checked={draft.teacherIds.includes(u.id)} onChange={e=>setDraft({...draft,teacherIds:e.target.checked?[...draft.teacherIds,u.id]:draft.teacherIds.filter(id=>id!==u.id)})}/><span>{u.name} <small>{u.id}{u.status==='停用'?' · 已停用':''}</small></span></label>)}
- {!visibleTeachers.length&&<p className="muted">没有匹配的教师。</p>}</div>
- </fieldset>
+ <div className="class-teacher-picker" ref={teacherPicker} data-escape-scope={teacherOpen?'open':undefined} onKeyDown={e=>{if(e.key==='Escape'&&teacherOpen){e.preventDefault();e.stopPropagation();setTeacherOpen(false);teacherTrigger.current?.focus()}}}>
+ <span className="class-teacher-label">授课教师 · 已选 {draft.teacherIds.length} 位</span>
+ <button ref={teacherTrigger} type="button" className="class-teacher-trigger" aria-expanded={teacherOpen} onClick={()=>{setTeacherOpen(!teacherOpen);setTeacherQuery('')}}><span>选择授课教师</span><span aria-hidden="true">{teacherOpen?'▴':'▾'}</span></button>
+ {!!draft.teacherIds.length&&<div className="class-teacher-selected">{draft.teacherIds.map(id=>{const u=teachers.find(t=>t.id===id);return <span key={id}>{u?.name||id}{u?.employeeNumber?' · '+u.employeeNumber:''}<button type="button" aria-label={'移除 '+(u?.name||id)} onClick={()=>setDraft({...draft,teacherIds:draft.teacherIds.filter(x=>x!==id)})}>×</button></span>})}</div>}
+ {teacherOpen&&<div className="class-teacher-dropdown"><input ref={teacherSearch} aria-label="搜索授课教师" placeholder="搜索教师姓名、工号或账号" value={teacherQuery} onChange={e=>setTeacherQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}}/>
+ <div className="class-teacher-options">{visibleTeachers.map(u=><label key={u.id}><input type="checkbox" checked={draft.teacherIds.includes(u.id)} onChange={e=>setDraft({...draft,teacherIds:e.target.checked?[...draft.teacherIds,u.id]:draft.teacherIds.filter(id=>id!==u.id)})}/><span>{u.name} <small>{u.employeeNumber?'工号 '+u.employeeNumber:u.id}{u.status==='停用'?' · 已停用':''}</small></span></label>)}
+ {!visibleTeachers.length&&<p className="muted">{teachers.length?'没有匹配的教师。':'暂无可选教师。'}</p>}</div>
+ <button type="button" className="class-teacher-done" onClick={()=>{setTeacherOpen(false);teacherTrigger.current?.focus()}}>完成选择</button></div>}
+ </div>
  <p className="muted">学生名单由授课教师在教师端「班级与学生」中维护。</p>
  {teacherChanged&&<p role="status">已移除的教师将失去本班管理权限。{draft.teacherIds.length?'所选教师均可管理本班及关联课程。':'未分配教师期间，本班课程将无人维护。'}</p>}
  {orgChanged&&<p role="status">组织变更后保留现有学生，教师可新增学生的范围随之调整。</p>}

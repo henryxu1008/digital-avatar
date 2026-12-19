@@ -71,6 +71,7 @@ try{
  const newClass=page.getByRole('dialog',{name:'新增班级'});
  await newClass.getByLabel('所属组织').selectOption({label:'测试教学组织'});
  await newClass.getByLabel('班级名称').fill('新增测试班级');
+ await newClass.getByRole('button',{name:'选择授课教师'}).click();
  await newClass.getByRole('checkbox',{name:/教师甲.*T001/}).check();
  await newClass.getByRole('button',{name:'创建班级'}).click();await newClass.waitFor({state:'hidden'});
  await page.getByText('新增测试班级',{exact:true}).waitFor();

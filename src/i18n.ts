@@ -222,6 +222,12 @@ AI出题|AI Question Builder
 上级路径|Parent Path
 历史账号缺少可核实的注册时间|No verifiable registration time for this historical account
 学号|Student Number
+组织变更不会自动调整班级授权，班级名单由教师维护。|Changing organization does not change class access. Teachers maintain class rosters.
+组织变更不会自动调整班级授权，授课关系由管理员维护。|Changing organization does not change class access. Administrators manage teaching assignments.
+工号|Employee Number
+个人信息已保存|Personal information saved.
+工号须为 1 至 40 位字母、数字、下划线或连字符。|Employee numbers must contain 1–40 letters, digits, underscores or hyphens.
+该工号已被其他教师使用。|This employee number is already in use.
 用户信息已被其他操作更新，请重新加载后编辑。|User information was updated elsewhere. Reload before editing.
 账号编号已存在，请关闭后重新新增。|This account ID already exists. Close and create a new account.
 重新加载用户信息|Reload User Information

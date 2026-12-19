@@ -2,6 +2,7 @@ import {archiveUnassignedDemoCourse} from './course-ownership.ts';
 import {canManageAdminPage,canManageGroup,accountRoleEnabled,migrateAdminRolePages} from './admin-roles.ts';
 import {pruneRetiredDemoAccounts} from './demo-account-cleanup.ts';
 import {normalizeStudentNumber,studentNumberIssue,studentIdentifierIssue} from './student-number.ts';
+import {normalizeEmployeeNumber,employeeNumberIssue} from './employee-number.ts';
 import {canGrantCourse} from './course-grant-budget.ts';
 import {contentBlocked} from './content-safety.ts';
 import {migrateDemoMemories} from './demo-memories.ts';
@@ -32,7 +33,7 @@ import type {ExperimentTemplate,ExperimentAssignment,ExperimentRun} from './expe
 import {migrateDemoExperiments} from './experiments.ts';
 import type {MaterialOutline} from './course-materials.ts';
 import {cleanMaterialOutline} from './course-materials.ts';
-export type User={adminRoleId?:string;id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string;studentNumber?:string;createdAt?:string};
+export type User={adminRoleId?:string;id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string;studentNumber?:string;employeeNumber?:string;createdAt?:string};
 export type Org={id:string;name:string;parentId?:string;status?:'启用'|'停用'};
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;teacherIds?:string[];studentIds:string[]};
 export const learningModes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'] as const;
@@ -201,13 +202,14 @@ export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId
 export function publishNotice(s:Store,u:User,classId:string,message:string):Store{if(u.role!=='教师端'||!activeUser(s,u.id)||!classesFor(s,u).some(c=>c.id===classId)||!message.trim())return s;return audit({...s,notices:[{id:Date.now(),classId,authorId:u.id,message:message.trim()},...s.notices]},u,'发布班级通知')}
 export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);if(s.users.some(u=>u.id===id)||studentIdentifierIssue(s.users,id,phone))return s;return{...s,users:[...s.users,{...u(id,'新学生',phone,'学生端','O00'),createdAt:new Date().toISOString()}],personal:{...s.personal,[id]:emptyPersonal()}}}
 export function saveUser(s:Store,actor:User,input:User):Store{
+ if(input.role==='教师端'&&employeeNumberIssue(s.users,input.id,input.employeeNumber))return s;
  if(input.role==='学生端'&&studentIdentifierIssue(s.users,input.id,input.phone))return s;
  if(input.role==='学生端'&&studentNumberIssue(s.users,input.id,input.studentNumber))return s;
  if(!isFull(activeUser(s,actor.id)||{...actor,status:'停用'})||!input.name.trim()||!/^1990000\d{4}$/.test(input.phone)||!s.orgs.some(o=>o.id===input.orgId&&(organizationStatus(o)==='启用'||s.users.some(u=>u.id===input.id&&u.orgId===o.id)))||s.users.some(x=>x.phone===input.phone&&x.id!==input.id))return s;
  if(input.adminRoleId&&(input.role!=='管理端'||!s.adminRoles?.some(r=>r.id===input.adminRoleId&&(r.enabled||s.users.some(u=>u.id===input.id&&u.adminRoleId===r.id)))))return s;
  if(input.id===actor.id&&input.adminRoleId)return s;
  const old=s.users.find(x=>x.id===input.id);if(old&&old.role!==input.role)return s;if(input.id===actor.id&&(input.status!=='启用'||input.access!=='完整管理'))return s;
- const next={...input,studentNumber:input.role==='学生端'?normalizeStudentNumber(input.studentNumber)||undefined:undefined,adminRoleId:input.role==='管理端'?input.adminRoleId:undefined,createdAt:old?old.createdAt:new Date().toISOString(),name:input.name.trim(),access:input.role==='管理端'?(input.adminRoleId||input.access==='受限管理'?'受限管理':'完整管理'):'普通'} as User;
+ const next={...input,employeeNumber:input.role==='教师端'?normalizeEmployeeNumber(input.employeeNumber)||undefined:undefined,studentNumber:input.role==='学生端'?normalizeStudentNumber(input.studentNumber)||undefined:undefined,adminRoleId:input.role==='管理端'?input.adminRoleId:undefined,createdAt:old?old.createdAt:new Date().toISOString(),name:input.name.trim(),access:input.role==='管理端'?(input.adminRoleId||input.access==='受限管理'?'受限管理':'完整管理'):'普通'} as User;
  return audit({...s,users:old?s.users.map(x=>x.id===next.id?next:x):[...s.users,next],personal:old?s.personal:{...s.personal,[next.id]:emptyPersonal()}},actor,(old?'修改':'新增')+'用户 '+next.id)
 }
 export function saveClass(s:Store,actor:User,next:Classroom):Store{

@@ -18,7 +18,7 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
  const [query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||'全部组织'),[includeChildren,setIncludeChildren]=useState(!initialOrg),[dialog,setDialog]=useState<Dialog|null>(initialClassId?{type:'detail',id:initialClassId}:null);
  const allowed=classesFor(store,user),orgName=(id:string)=>store.orgs.find(o=>o.id===id)?.name||'未知组织';
  const scope=org==='全部组织'?null:new Set([org,...(includeChildren?organizationDescendants(store,org):[])]);
- const rows=allowed.filter(c=>(!scope||scope.has(c.orgId))&&[c.name,c.id,organizationPath(store,c.orgId)||orgName(c.orgId),...classTeacherNames(store,c),...store.courses.filter(k=>k.classId===c.id).map(k=>k.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const rows=allowed.filter(c=>(!scope||scope.has(c.orgId))&&[c.name,c.id,organizationPath(store,c.orgId)||orgName(c.orgId),...classTeacherNames(store,c),...classTeacherIds(c).flatMap(id=>[id,store.users.find(u=>u.id===id)?.employeeNumber||'']),...store.courses.filter(k=>k.classId===c.id).map(k=>k.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const selected=dialog&&'id' in dialog?allowed.find(c=>c.id===dialog.id):undefined;
  function commit(next:Store,message:string){if(next===store){notify('操作未完成，请检查关联和权限');return false}setStore(next);notify(message);setDialog(null);return true}
  function create(){setDialog({type:'create',id:'C-'+crypto.randomUUID().slice(0,8).toUpperCase()})}
@@ -28,7 +28,7 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
  <div className="heading"><div><h1>{page}</h1><p>{admin?'建立班级并分配教师，查看课程和学生关联。':'维护所授班级学生名单，查看关联课程。'}</p></div>{admin&&<button className="primary" onClick={create}>新增班级</button>}</div>
  <section className="class-toolbar" aria-label="班级筛选">
  <OrganizationCascade store={store} value={org==='全部组织'?'':org} allowedIds={admin?undefined:allowed.map(c=>c.orgId)} onChange={id=>{setOrg(id||'全部组织');setIncludeChildren(true)}}/>
- <label className="class-search-field"><span>搜索班级</span><input aria-label="搜索班级" placeholder="班级、课程或教师" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+ <label className="class-search-field"><span>搜索班级</span><input aria-label="搜索班级" placeholder="班级、课程、教师或工号" value={query} onChange={e=>setQuery(e.target.value)}/></label>
  {org!=='全部组织'&&organizationDescendants(store,org).size>0&&<label className="class-include"><input type="checkbox" checked={includeChildren} onChange={e=>setIncludeChildren(e.target.checked)}/>包含下级组织</label>}
  {(query||org!=='全部组织')&&<button type="button" className="class-reset" onClick={()=>{setQuery('');setOrg('全部组织');setIncludeChildren(true)}}>清除筛选</button>}
  </section>
@@ -60,6 +60,7 @@ function ClassOrganizationPath({store,id}:{store:Store;id:string}){
 }
 function ClassDetail({store,cls,onClose}:{store:Store;cls:Classroom;onClose:()=>void}){
  const ref=useDialogKeyboard(true,onClose),courses=store.courses.filter(c=>c.classId===cls.id);
+ const teachers=classTeacherIds(cls).map(id=>store.users.find(u=>u.id===id)||{id,name:'教师资料不可用',employeeNumber:undefined,status:undefined});
  const members=cls.studentIds.map(id=>store.users.find(u=>u.id===id)).filter((u):u is User=>!!u);
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="modal class-detail-modal" ref={ref} role="dialog" aria-modal="true" aria-label="班级详情">
  <div className="class-detail-header">
@@ -69,7 +70,7 @@ function ClassDetail({store,cls,onClose}:{store:Store;cls:Classroom;onClose:()=>
  </div>
  <div className="class-detail-meta">
   <div><ClassIcon kind="folder"/><span><small>所属组织</small><b><ClassOrganizationPath store={store} id={cls.orgId}/></b></span></div>
-  <div><ClassIcon kind="teacher"/><span><small>授课教师</small><b>{classTeacherNames(store,cls).join('、')||'未分配教师'}</b></span></div>
+  <div><ClassIcon kind="teacher"/><span><small>授课教师</small>{teachers.length?teachers.map(t=><span className="class-detail-teacher" key={t.id}><b>{t.name}</b><small>{t.employeeNumber?'工号 '+t.employeeNumber:t.id}{t.status==='停用'?' · 已停用':''}</small></span>):<b>未分配教师</b>}</span></div>
  </div>
  <div className="class-detail-sections">
   <section><h3>关联课程 <span>{courses.length}</span></h3>
