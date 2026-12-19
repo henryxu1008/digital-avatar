@@ -235,3 +235,19 @@
 @container (max-width:500px){
  .student-home-chat .home-chat-layout:has(.chat-workspace)>.home-quick-sidebar{grid-template-columns:minmax(0,1fr)}
 }
+
+.chat-workspace-layout{grid-template-columns:clamp(170px,18%,210px) minmax(0,1fr)}
+.chat-session-list .chat-current-favorite{display:flex;align-items:center;justify-content:center;gap:5px;background:#fff;color:#5942a6;border:1px solid #d8cef1;font-size:13px;padding:6px}
+.chat-current-favorite span{font-size:17px;line-height:1}
+.chat-session-list .chat-current-favorite[aria-pressed="true"]{background:#eee8ff;border-color:#b6a3ef}
+.chat-session-list .chat-current-favorite:disabled{color:#77718a;background:#f7f5fb;opacity:.75;cursor:not-allowed}
+.conversation-picker-empty{display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:14px 4px;color:#51456c}
+.conversation-picker-empty p{line-height:1.5}
+.conversation-picker-empty button{font-size:13px}
+@container chat-workspace (max-width:850px){
+ .chat-workspace-layout{grid-template-columns:clamp(150px,22%,185px) minmax(0,1fr)}
+}
+@container chat-workspace (max-width:620px){
+ .chat-workspace-layout{grid-template-columns:minmax(0,1fr)}
+ .chat-session-list .chat-current-favorite{grid-column:1/-1}
+}

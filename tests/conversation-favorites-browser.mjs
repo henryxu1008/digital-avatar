@@ -31,6 +31,9 @@ try{
  await page.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store,id:student.id});
  await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');
+ const initialFavorite=workspace.locator('.chat-session-list').getByRole('button',{name:'收藏当前会话',exact:true});
+ assert.equal(await initialFavorite.isVisible(),true);
+ assert.equal(await initialFavorite.isDisabled(),true);
  const checkLayout=async()=>{const a=await workspace.boundingBox(),b=await page.locator('.home-quick-sidebar').boundingBox();assert.ok(a&&b);return {a,b}};
  {const {a,b}=await checkLayout();assert.ok(b.x>=a.x+a.width-1&&Math.abs(b.y-a.y)<2,'Desktop cards should sit beside the workspace')}
  const cardOrder=await page.locator('.home-quick-sidebar .home-panel').evaluateAll(els=>els.map(e=>['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice'].find(c=>e.classList.contains(c))));
@@ -48,6 +51,11 @@ try{
  assert.equal(await workspace.getByRole('button',{name:'选择聊天对象'}).isVisible(),true);
  const choose=async()=>{await workspace.getByRole('button',{name:'选择聊天对象'}).click();return page.getByRole('dialog',{name:'选择聊天对象'})};
  let dialog=await choose();
+ await dialog.getByRole('button',{name:'经济学与管理学'}).waitFor();
+ await dialog.getByLabel('搜索聊天对象').fill('没有这个商品的关键词');
+ await dialog.getByText('暂无匹配的聊天对象').waitFor();
+ await dialog.getByRole('button',{name:'清除筛选'}).click();
+ assert.equal(await dialog.getByRole('checkbox').count(),2);
  assert.equal(await dialog.getByRole('button',{name:'群聊',exact:true}).count(),0);
  assert.equal(await dialog.getByRole('button',{name:'未分类',exact:true}).count(),0);
  await dialog.getByRole('button',{name:'经济学与管理学'}).click();
@@ -74,7 +82,8 @@ try{
  assert.equal(await input.inputValue(),'甲的草稿');
  await workspace.getByRole('button',{name:/提纲商品乙/}).click();
  await input.fill('乙的问题');
- await workspace.locator('.chat-pane-head').getByRole('button',{name:'收藏当前会话',exact:true}).click();
+ assert.equal(await initialFavorite.isEnabled(),true);
+ await workspace.locator('.chat-session-list').getByRole('button',{name:'收藏当前会话',exact:true}).click();
  await favorites.getByText('提纲商品乙',{exact:true}).waitFor();
  await workspace.getByRole('button',{name:/提纲商品甲/}).click();
  assert.equal(await input.inputValue(),'甲的草稿');
@@ -99,8 +108,23 @@ try{
  await page.reload();await favorites.getByText('提纲商品乙',{exact:true}).waitFor();
  await favorites.locator('.home-task-row').filter({hasText:'提纲商品乙'}).getByRole('button',{name:'打开'}).click();
  await workspace.getByText('乙的问题',{exact:true}).waitFor();
- await workspace.locator('.chat-pane-head').getByRole('button',{name:'取消收藏当前会话',exact:true}).click();
+ await workspace.locator('.chat-session-list').getByRole('button',{name:'取消收藏当前会话',exact:true}).click();
  assert.equal(await favorites.getByText('提纲商品乙',{exact:true}).count(),0);
  assert.deepEqual(errors,[]);
+ const emptyContext=await browser.newContext({viewport:{width:1600,height:900}});
+ const emptyPage=await emptyContext.newPage(),emptyStore=structuredClone(store);
+ for(const personal of Object.values(emptyStore.personal))personal.trainingProducts=[];
+ emptyStore.platformServices=[];
+ await emptyPage.goto(origin);
+ await emptyPage.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store:emptyStore,id:student.id});
+ await emptyPage.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await emptyPage.reload();
+ await emptyPage.locator('.conversation-home').getByRole('button',{name:'选择聊天对象'}).click();
+ const emptyDialog=emptyPage.getByRole('dialog',{name:'选择聊天对象'});
+ await emptyDialog.getByRole('button',{name:'经济学与管理学'}).waitFor();
+ await emptyDialog.getByText('暂无可用的已发布商品').waitFor();
+ assert.equal(await emptyDialog.getByRole('button',{name:'确认选择'}).isDisabled(),true);
+ await emptyDialog.getByRole('button',{name:'查看资源广场'}).click();
+ await emptyPage.getByRole('heading',{name:'资源广场',exact:true}).first().waitFor();
+ await emptyContext.close();
  console.log('Conversation picker and independent threads browser flow passed');
 }finally{await browser?.close();server.kill()}

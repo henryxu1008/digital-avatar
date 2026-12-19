@@ -6,7 +6,7 @@ import type {DiscoverAgent} from './agent-directory';
 import {roomsFor} from './discussion-rooms';
 import {MarketConversation} from './market-workspace';
 import {marketSessions,startMarketConversation} from './market-conversations';
-import {serviceCategorySettings} from './service-policy';
+import {enabledServiceCategories} from './service-policy';
 import {translate} from './i18n';
 import {RoomComposer,RoomServiceReply} from './room-composer';
 import {conversationTargets,favoriteConversationKeys,toggleFavoriteConversation,threadKey} from './conversation-favorites';
@@ -33,14 +33,14 @@ function TargetIcon({kind}:{kind:Filter}){
  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[kind]||paths['未分类']}</svg>;
 }
 
-function TargetPicker({targets,categories,mode,onClose,onConfirm}:{targets:ConversationTarget[];categories:string[];mode:'new'|'choose';onClose:()=>void;onConfirm:(keys:string[])=>void}){
+function TargetPicker({targets,categories,mode,onClose,onConfirm,onBrowse}:{targets:ConversationTarget[];categories:string[];mode:'new'|'choose';onClose:()=>void;onConfirm:(keys:string[])=>void;onBrowse?:()=>void}){
  const [keys,setKeys]=useState<string[]>([]),[query,setQuery]=useState(''),[filter,setFilter]=useState<Filter>('全部');
  const dialog=useDialogKeyboard(true,onClose);
  const options=targets.filter(t=>t.available&&(t.kind==='资源商品'||t.kind==='课程商品'));
  const category=(t:ConversationTarget):Filter=>t.category&&categories.includes(t.category)?t.category:'未分类';
  const visible=options.filter(t=>(filter==='全部'||category(t)===filter)&&(t.name+' '+(t.detail||'')+' '+(t.description||'')+' '+category(t)).toLowerCase().includes(query.trim().toLowerCase()));
  const usedCategories=new Set(options.map(category));
- const filters:Filter[]=['全部',...categories.filter(c=>usedCategories.has(c)),...(usedCategories.has('未分类')?['未分类']:[])];
+ const filters:Filter[]=[...new Set(['全部',...categories,...(usedCategories.has('未分类')?['未分类']:[])])];
  function toggle(key:string,checked:boolean){setKeys(old=>mode==='new'?[key]:checked?[...new Set([...old,key])]:old.filter(k=>k!==key))}
  return <div className="conversation-dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
  <div className="conversation-dialog" role="dialog" aria-modal="true" aria-labelledby="conversation-picker-title" ref={dialog}>
@@ -51,7 +51,12 @@ function TargetPicker({targets,categories,mode,onClose,onConfirm}:{targets:Conve
  <span className="conversation-option-icon"><TargetIcon kind={category(t)}/></span>
  <span className="conversation-option-copy"><b>{t.name}</b><small>{translate(category(t))}{t.kind==='课程商品'?' · 课程专属':''}</small>{t.description&&<span className="conversation-option-description">{t.description}</span>}</span>
  <input type={mode==='new'?'radio':'checkbox'} name="conversation-target" value={t.key} checked={keys.includes(t.key)} onChange={e=>toggle(t.key,e.target.checked)}/>
- </label>)}{!visible.length&&<p>{query?'没有匹配的结果，请调整搜索词或分类。':'此分类暂无可用对象。'}</p>}</div>
+ </label>)}{!visible.length&&<div className="conversation-picker-empty" role="status">
+ <b>{translate(query||filter!=='全部'?'暂无匹配的聊天对象':'暂无可用的已发布商品')}</b>
+ <p>{translate(query||filter!=='全部'?'试试其他关键词或分类。':'资源商品发布后会显示在这里。课程商品需要课程授权及教师发布。')}</p>
+ {(query||filter!=='全部')&&<button type="button" onClick={()=>{setQuery('');setFilter('全部')}}>{translate('清除筛选')}</button>}
+ {!options.length&&onBrowse&&<button type="button" onClick={onBrowse}>{translate('查看资源广场')}</button>}
+ </div>}</div>
  <div className="conversation-dialog-actions"><span>共 {visible.length} 项 · 已选 {keys.length} 项</span><button type="button" onClick={onClose}>取消</button><button type="button" className="primary" disabled={!keys.length} onClick={()=>onConfirm(keys)}>{mode==='new'?'创建会话':'确认选择'}</button></div>
  </div></div>;
 }
@@ -66,7 +71,7 @@ export function ConversationFavorites({store,user,setStore,platform,onOpen}:Shar
  </section>;
 }
 
-export function ConversationHome({store,user,setStore,platform,initialRoomId,requestedTarget}:Shared&{initialRoomId?:string;requestedTarget?:ConversationRequest}){
+export function ConversationHome({store,user,setStore,platform,initialRoomId,requestedTarget,onBrowse}:Shared&{initialRoomId?:string;requestedTarget?:ConversationRequest;onBrowse?:()=>void}){
  const targets=conversationTargets(store,user,platform),rooms=roomsFor(store,user,platform).filter(r=>r.valid);
  const favorites=favoriteConversationKeys(store,user),sessions=marketSessions(store,{userId:user.id});
  const drafts=useRef(new Map<string,{text:string;product:string}>()),roomDrafts=useRef(new Map<string,{text:string;key:string}>());
@@ -126,6 +131,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  <h3>会话</h3>
  <button type="button" className="primary chat-new" onClick={()=>setPicker('new')}><span aria-hidden="true">＋ </span>新建会话</button>
  <button type="button" className="chat-choose" onClick={()=>setPicker('choose')}>选择聊天对象</button>
+ <button type="button" className="chat-current-favorite" disabled={!target} aria-pressed={!!target&&favorites.includes(favoriteKey)} title={!target?translate('请先选择会话'):undefined} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,favoriteKey))}><span aria-hidden="true">{target&&favorites.includes(favoriteKey)?'★':'☆'}</span>{translate(target&&favorites.includes(favoriteKey)?'取消收藏当前会话':'收藏当前会话')}</button>
  <input type="search" aria-label="搜索会话" placeholder="搜索会话" value={query} onChange={e=>setQuery(e.target.value)}/>
  <div className="chat-session-scroll">
  {groups.map(group=><div className="chat-session-group" key={group}><h4>{translate(group)}</h4>
@@ -139,7 +145,6 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  <div className="chat-workspace-pane">
  <div className="chat-pane-head"><span className="conversation-option-icon"><TargetIcon kind={room?'群聊':target?.category||'学习辅导'}/></span>
  <div><h3>{target?.name||'聊天窗口'}</h3><p>{target?(room?'授权群聊':target.available?(target.detail||target.kind):'历史记录 · 仅供查看'):'请选择聊天对象或新建会话'}</p></div>
- {target&&<button type="button" className="chat-favorite" aria-pressed={favorites.includes(favoriteKey)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,favoriteKey))}><span aria-hidden="true">{favorites.includes(favoriteKey)?'★':'☆'}</span>{favorites.includes(favoriteKey)?'取消收藏当前会话':'收藏当前会话'}</button>}
  </div>
  {notice&&<p role="alert">{notice}</p>}
  {room?<><div ref={log} className="home-chat-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=><div key={m.id} className={m.senderId===user.id?'home-chat-user':'home-room-other'}><small>{room.people.find(p=>p.id===m.senderId)?.name||'成员'}</small><div>{m.q}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div><RoomServiceReply message={m}/></div>):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
@@ -148,6 +153,6 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  <><div className="chat-pane-empty"><h3>开始一次对话</h3><p>从左侧选择聊天对象，或新建会话。</p></div>
  <div className="chat-empty-compose"><textarea aria-label="会话消息" placeholder="选择聊天对象后输入消息…" disabled/><div><button type="button" disabled>添加文件</button><button type="button" disabled>语音输入</button><button type="button" className="primary" disabled>发送</button></div></div></>}
  </div></div>
- {picker&&<TargetPicker targets={targets} categories={serviceCategorySettings(store).map(c=>c.name)} mode={picker} onClose={()=>setPicker(null)} onConfirm={confirm}/>}
+ {picker&&<TargetPicker targets={targets} categories={enabledServiceCategories(store)} mode={picker} onClose={()=>setPicker(null)} onConfirm={confirm} onBrowse={onBrowse?()=>{setPicker(null);onBrowse()}:undefined}/>}
  </section>;
 }

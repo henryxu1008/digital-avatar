@@ -466,4 +466,10 @@ export const extraTranslations=`用户|User
 从资源广场选择聊天对象，可一次选择多个。|Choose one or more chat targets from the Resource Plaza.
 新建会话会创建独立记录。选择聊天对象可一次打开多个对象并继续已有会话。会话可单独收藏，商品调用按规则扣除积分。|New conversations create independent records. Select multiple targets to resume their conversations. Each conversation can be favorited. Product usage is charged according to its rules.
 收藏当前会话|Favorite Current Conversation
-取消收藏当前会话|Remove Current Conversation from Favorites`;
+取消收藏当前会话|Remove Current Conversation from Favorites
+暂无匹配的聊天对象|No matching chat targets
+暂无可用的已发布商品|No published products available
+试试其他关键词或分类。|Try another keyword or category.
+资源商品发布后会显示在这里。课程商品需要课程授权及教师发布。|Published products appear here. Course products require course access and teacher publication.
+查看资源广场|View Resource Plaza
+请先选择会话|Select a conversation first`;
