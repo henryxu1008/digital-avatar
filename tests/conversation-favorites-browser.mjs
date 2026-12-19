@@ -11,7 +11,6 @@ let store=seedStore();
 const student=activeUser(store,'S001'),teacher=activeUser(store,'T001'),admin=activeUser(store,'A001');
 store=saveAvatarProfile(store,teacher,{name:'测试分身',intro:'课程辅导',visibility:'仅自己'});
 const avatarId=store.personal[teacher.id].avatars.at(-1).id;
-store=saveAvatarProfile(store,teacher,{id:avatarId,name:'测试分身',intro:'课程辅导',visibility:'公开'});
 store=bindSkill(store,teacher,'builtin-outline',avatarId,true);
 const keys=[];
 for(const name of ['提纲商品甲','提纲商品乙']){
