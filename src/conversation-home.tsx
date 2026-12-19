@@ -36,14 +36,15 @@ function TargetIcon({kind}:{kind:Filter}){
 function TargetPicker({targets,categories,mode,onClose,onConfirm}:{targets:ConversationTarget[];categories:string[];mode:'new'|'choose';onClose:()=>void;onConfirm:(keys:string[])=>void}){
  const [keys,setKeys]=useState<string[]>([]),[query,setQuery]=useState(''),[filter,setFilter]=useState<Filter>('全部');
  const dialog=useDialogKeyboard(true,onClose);
- const options=targets.filter(t=>t.available&&(t.kind==='资源商品'||t.kind==='课程商品'||mode==='choose'&&t.kind==='群聊'));
- const category=(t:ConversationTarget):Filter=>t.kind==='群聊'?'群聊':t.category&&categories.includes(t.category)?t.category:'未分类';
+ const options=targets.filter(t=>t.available&&(t.kind==='资源商品'||t.kind==='课程商品'));
+ const category=(t:ConversationTarget):Filter=>t.category&&categories.includes(t.category)?t.category:'未分类';
  const visible=options.filter(t=>(filter==='全部'||category(t)===filter)&&(t.name+' '+(t.detail||'')+' '+(t.description||'')+' '+category(t)).toLowerCase().includes(query.trim().toLowerCase()));
- const filters:Filter[]=['全部',...categories,'未分类',...(mode==='choose'?['群聊']:[])];
+ const usedCategories=new Set(options.map(category));
+ const filters:Filter[]=['全部',...categories.filter(c=>usedCategories.has(c)),...(usedCategories.has('未分类')?['未分类']:[])];
  function toggle(key:string,checked:boolean){setKeys(old=>mode==='new'?[key]:checked?[...new Set([...old,key])]:old.filter(k=>k!==key))}
  return <div className="conversation-dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
  <div className="conversation-dialog" role="dialog" aria-modal="true" aria-labelledby="conversation-picker-title" ref={dialog}>
- <div className="conversation-dialog-head"><div><h2 id="conversation-picker-title">{mode==='new'?'创建新会话':'选择聊天对象'}</h2><p>{mode==='new'?'选择一个已发布商品，开始独立的新会话。':'从资源广场选择商品，也可选择授权群聊。可一次选择多个。'}</p></div><button type="button" onClick={onClose} aria-label="关闭选择">×</button></div>
+ <div className="conversation-dialog-head"><div><h2 id="conversation-picker-title">{mode==='new'?'创建新会话':'选择聊天对象'}</h2><p>{mode==='new'?'选择一个已发布商品，开始独立的新会话。':'从资源广场选择聊天对象，可一次选择多个。'}</p></div><button type="button" onClick={onClose} aria-label="关闭选择">×</button></div>
  <input aria-label="搜索聊天对象" placeholder="搜索商品名称、能力或分类" value={query} onChange={e=>setQuery(e.target.value)}/>
  <div className="conversation-filter" aria-label="聊天对象分类">{filters.map(f=><button type="button" key={f} className={filter===f?'selected':''} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{translate(f)}</button>)}</div>
  <div className="conversation-picker-list" aria-label="可选聊天对象">{visible.map(t=><label className={'conversation-option '+(keys.includes(t.key)?'selected':'')} key={t.key}>
@@ -119,7 +120,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  const groups=[...new Set(rows.map(r=>day(r.time)))];
  return <section ref={section} className="home-ai-entry conversation-home chat-workspace">
  <div className="home-ai-heading"><div className="conversation-title"><h2>会话工作区</h2></div><button type="button" className="text-link" aria-expanded={showHelp} onClick={()=>setShowHelp(!showHelp)}>{showHelp?'收起说明':'使用说明'}</button></div>
- {showHelp&&<p className="conversation-help">新建会话会创建独立记录。选择聊天对象可继续已有会话或进入授权群聊。群聊消息对成员可见，商品调用按规则扣除积分。</p>}
+ {showHelp&&<p className="conversation-help">新建会话会创建独立记录。选择聊天对象可一次打开多个对象并继续已有会话。会话可单独收藏，商品调用按规则扣除积分。</p>}
  <div className="chat-workspace-layout">
  <div className="chat-session-list" role="region" aria-label="会话列表">
  <h3>会话</h3>
@@ -128,11 +129,11 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  <input type="search" aria-label="搜索会话" placeholder="搜索会话" value={query} onChange={e=>setQuery(e.target.value)}/>
  <div className="chat-session-scroll">
  {groups.map(group=><div className="chat-session-group" key={group}><h4>{translate(group)}</h4>
- {rows.filter(r=>day(r.time)===group).map(r=><button type="button" className={'chat-session-row '+(selection===r.key?'active':'')} aria-pressed={selection===r.key} key={r.key} onClick={()=>activate(r.key)}>
+ {rows.filter(r=>day(r.time)===group).map(r=><div className={'chat-session-row '+(selection===r.key?'active':'')} role="group" aria-label={r.t.name} key={r.key}><button type="button" className="chat-session-open" aria-pressed={selection===r.key} onClick={()=>activate(r.key)}>
  <span className="conversation-option-icon"><TargetIcon kind={r.t.kind==='群聊'?'群聊':r.t.category||'学习辅导'}/></span>
  <span className="chat-session-copy"><b>{r.t.name}</b><small>{r.preview}</small></span>
  {r.time&&Number.isFinite(new Date(r.time).getTime())&&<time className="chat-session-time" dateTime={r.time}>{day(r.time)==='今天'?new Date(r.time).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',hour12:false}):new Date(r.time).toLocaleDateString(document.documentElement.lang,{month:'2-digit',day:'2-digit'})}</time>}
- </button>)}</div>)}
+ </button><button type="button" className="chat-row-favorite" aria-label={favorites.includes(r.key)?'取消收藏':'收藏会话'} aria-pressed={favorites.includes(r.key)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,r.key))}>{favorites.includes(r.key)?'★':'☆'}</button></div>)}</div>)}
  {!rows.length&&<p className="chat-list-empty">{query?'没有匹配的会话。':'暂无会话，选择聊天对象开始交流。'}</p>}
  </div></div>
  <div className="chat-workspace-pane">

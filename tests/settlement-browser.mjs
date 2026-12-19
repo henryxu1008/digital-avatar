@@ -24,7 +24,18 @@ try{
   const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(origin);await p.evaluate(({s,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',id)},{s,id:actor.id});
   await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent(home));await p.reload();
-  const select={selectOption:async key=>{await p.getByRole('button',{name:'选择聊天对象',exact:true}).click();const dialog=p.getByRole('dialog',{name:'选择聊天对象'});await dialog.locator('input[value="'+key+'"]').check();await dialog.getByRole('button',{name:'确认选择'}).click()}};await select.selectOption('room:'+room.id);
+  const select={selectOption:async key=>{
+   if(key.startsWith('room:')){
+    const row=p.locator('.chat-session-row').filter({hasText:'课堂讨论'});
+    if(await row.count()){await row.getByRole('button',{name:/课堂讨论/}).click();return}
+    await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('群聊'));
+    await p.locator('.group-list-button').filter({hasText:'课堂讨论'}).click();
+    await p.getByRole('button',{name:'首页继续对话'}).click();return
+   }
+   await p.getByRole('button',{name:'选择聊天对象',exact:true}).click();
+   const dialog=p.getByRole('dialog',{name:'选择聊天对象'});
+   await dialog.locator('input[value="'+key+'"]').check();await dialog.getByRole('button',{name:'确认选择'}).click()
+  }};await select.selectOption('room:'+room.id);
   await p.getByLabel('群聊消息').fill('保留草稿');await select.selectOption('service:'+teacher.id+':'+id);await p.getByLabel('会话消息').fill('商品草稿');
   await select.selectOption('room:'+room.id);assert.equal(await p.getByLabel('群聊消息').inputValue(),'保留草稿');
   await select.selectOption('service:'+teacher.id+':'+id);assert.equal(await p.getByLabel('会话消息').inputValue(),'商品草稿');await select.selectOption('room:'+room.id);

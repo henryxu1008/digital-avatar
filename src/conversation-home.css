@@ -149,8 +149,11 @@
 .chat-session-list input{width:100%;min-width:0;border:1px solid #ded6ed;background:#fff;border-radius:9px;padding:9px 12px;font:inherit;font-size:14px;box-sizing:border-box}
 .chat-session-scroll{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
 .chat-session-group h4{font-size:13px;font-weight:600;color:#626b83;margin:12px 5px 6px}
-.chat-session-row{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:9px 7px;border:1px solid transparent;border-radius:10px;background:transparent;color:#222841}
+.chat-session-row{display:flex;align-items:center;gap:2px;width:100%;text-align:left;padding:2px;border:1px solid transparent;border-radius:10px;background:transparent;color:#222841}
 .chat-session-row:hover,.chat-session-row.active{background:#eee8ff;border-color:#ded3ff}
+.chat-session-row .chat-session-open{display:flex;align-items:center;gap:9px;flex:1;min-width:0;text-align:left;padding:7px 4px;border:0;background:transparent;color:inherit}
+.chat-session-row .chat-row-favorite{flex:none;border:0;background:transparent;color:#684be4;font-size:19px;padding:5px 7px;line-height:1}
+.chat-session-row .chat-row-favorite[aria-pressed="true"]{color:#684be4}
 .chat-session-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
 .chat-session-copy b,.chat-session-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-session-copy b{font-size:14px}.chat-session-copy small,.chat-list-empty{font-size:13px;color:#626b83}

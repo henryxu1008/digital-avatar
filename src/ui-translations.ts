@@ -462,4 +462,6 @@ export const extraTranslations=`用户|User
 没有匹配的会话。|No matching conversations.
 新建会话会创建独立记录。选择聊天对象可继续已有会话或进入授权群聊。群聊消息对成员可见，商品调用按规则扣除积分。|New conversations create independent records. Choose a chat target to resume a conversation or enter an authorized group chat. Group messages are visible to members. Product usage is charged according to its rules.
 今天|Today
-昨天|Yesterday`;
+昨天|Yesterday
+从资源广场选择聊天对象，可一次选择多个。|Choose one or more chat targets from the Resource Plaza.
+新建会话会创建独立记录。选择聊天对象可一次打开多个对象并继续已有会话。会话可单独收藏，商品调用按规则扣除积分。|New conversations create independent records. Select multiple targets to resume their conversations. Each conversation can be favorited. Product usage is charged according to its rules.`;
