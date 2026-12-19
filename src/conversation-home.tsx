@@ -110,7 +110,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
   const t=targets.find(t=>t.key===key)!;
   const c=sessions.find(c=>threadKey(c.id)===key),r=rooms.find(r=>'room:'+r.id===key);
   const time=c?.updatedAt||r?.messages.at(-1)?.time||r?.createdAt||'';
-  const preview=r?.messages.at(-1)?.q||c?.messages.at(-1)?.text||t.detail||t.kind;
+  const preview=r?.messages.at(-1)?.q||c?.messages.at(-1)?.text||t.detail||translate(t.kind);
   return {key,t,time,preview};
  }).filter(r=>(r.t.name+' '+r.preview+' '+r.t.kind).toLowerCase().includes(query.trim().toLowerCase()))
  .sort((a,b)=>b.time.localeCompare(a.time));
@@ -123,15 +123,15 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  <div className="chat-workspace-layout">
  <div className="chat-session-list" role="region" aria-label="会话列表">
  <h3>会话</h3>
- <button type="button" className="primary chat-new" onClick={()=>setPicker('new')}>＋ 新建会话</button>
+ <button type="button" className="primary chat-new" onClick={()=>setPicker('new')}><span aria-hidden="true">＋ </span>新建会话</button>
  <button type="button" className="chat-choose" onClick={()=>setPicker('choose')}>选择聊天对象</button>
  <input type="search" aria-label="搜索会话" placeholder="搜索会话" value={query} onChange={e=>setQuery(e.target.value)}/>
  <div className="chat-session-scroll">
- {groups.map(group=><div className="chat-session-group" key={group}><h4>{group}</h4>
+ {groups.map(group=><div className="chat-session-group" key={group}><h4>{translate(group)}</h4>
  {rows.filter(r=>day(r.time)===group).map(r=><button type="button" className={'chat-session-row '+(selection===r.key?'active':'')} aria-pressed={selection===r.key} key={r.key} onClick={()=>activate(r.key)}>
  <span className="conversation-option-icon"><TargetIcon kind={r.t.kind==='群聊'?'群聊':r.t.category||'学习辅导'}/></span>
  <span className="chat-session-copy"><b>{r.t.name}</b><small>{r.preview}</small></span>
- {r.time&&Number.isFinite(new Date(r.time).getTime())&&<time className="chat-session-time" dateTime={r.time}>{day(r.time)==='今天'?new Date(r.time).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}):new Date(r.time).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})}</time>}
+ {r.time&&Number.isFinite(new Date(r.time).getTime())&&<time className="chat-session-time" dateTime={r.time}>{day(r.time)==='今天'?new Date(r.time).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',hour12:false}):new Date(r.time).toLocaleDateString(document.documentElement.lang,{month:'2-digit',day:'2-digit'})}</time>}
  </button>)}</div>)}
  {!rows.length&&<p className="chat-list-empty">{query?'没有匹配的会话。':'暂无会话，选择聊天对象开始交流。'}</p>}
  </div></div>
