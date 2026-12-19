@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser,saveClass,saveOrganization} from '../src/identity.ts';
-import {classRosterAccess,rosterCandidates,previewRosterImport,saveClassRoster,classDeletionIssue,removeClass} from '../src/class-roster.ts';
+import {classRosterAccess,rosterCandidates,previewRosterImport,saveClassRoster,classDeletionIssue,removeClass,matchesRosterSearch} from '../src/class-roster.ts';
 import {reviewClassImport} from '../src/class-import.ts';
 
 test('teachers manage only assigned class rosters within their organization subtree',()=>{
@@ -13,8 +13,15 @@ test('teachers manage only assigned class rosters within their organization subt
  assert.equal(saveClassRoster(s,teacher,'C02',['S001']),s);
  assert.equal(saveClassRoster(s,teacher,'C01',['S-OTHER123']),s);
  assert.equal(saveClassRoster(s,student,'C01',[]),s);
- assert.equal(classRosterAccess(s,admin,'C01'),undefined);
- assert.equal(saveClassRoster(s,admin,'C01',[]),s);
+ assert.ok(classRosterAccess(s,admin,'C01'));
+ const limited={...admin,id:'A-LIMITED',access:'受限管理'};
+ const restricted={...s,users:[...s.users,limited]};
+ assert.equal(classRosterAccess(restricted,limited,'C01'),undefined);
+ assert.equal(saveClassRoster(restricted,limited,'C01',[]),restricted);
+ assert.ok(rosterCandidates(s,admin,'C01').some(u=>u.id==='S-OTHER123'));
+ const crossOrg=saveClassRoster(s,admin,'C01',['S001','S-OTHER123']);
+ assert.ok(crossOrg.classes.find(c=>c.id==='C01').studentIds.includes('S-OTHER123'));
+ assert.equal(saveClassRoster(s,{...student,id:'S001'},'C01',[]),s);
  s=saveClassRoster(s,teacher,'C01',['S001','S-CHILD123']);
  assert.ok(s.classes.find(c=>c.id==='C01').studentIds.includes('S-CHILD123'));
  s=saveClassRoster(s,teacher,'C01',[]);assert.equal(s.classes.find(c=>c.id==='C01').studentIds.length,0);
@@ -53,7 +60,7 @@ test('existing disabled students can be retained, and removed students cannot be
 test('bulk roster preview validates scope, duplicates and existing students',()=>{
  let s=seedStore();const teacher=activeUser(s,'T001'),admin=activeUser(s,'A001'),student=activeUser(s,'S001');
  s={...s,users:[...s.users,{...student,id:'S-NEW',phone:'19900009998',orgId:'O01'},{...student,id:'S-OUT',phone:'19900009997',orgId:'O02'}]};
- assert.deepEqual(previewRosterImport(s,admin,'C01','S-NEW'),[]);
+ assert.equal(previewRosterImport(s,admin,'C01','S-NEW')[0].studentId,'S-NEW');
  assert.deepEqual(previewRosterImport(s,teacher,'C02','S-NEW'),[]);
  const rows=previewRosterImport(s,teacher,'C01','账号\nS-NEW\n19900009998\nS001\nS-OUT\nmissing');
  assert.equal(rows.length,5);
@@ -76,4 +83,24 @@ test('CSV roster accepts quoted headers and fields and reports malformed rows',(
  const rows=previewRosterImport(s,teacher,'C01','\uFEFF"学生学号",备注\r\n"S001",已有\r\n"S001\r\n"S001"错误\r\n');
  assert.equal(rows.length,3);assert.equal(rows[0].error,'已在班级');
  assert.match(rows[1].error,/引号/);assert.match(rows[2].error,/引号/);
+});
+
+test('roster search matches student numbers independently and respects organization scope',()=>{
+ const s=seedStore(),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ const numbered={...student,studentNumber:'2026010511'};
+ const updated={...s,users:s.users.map(u=>u.id===student.id?numbered:u)};
+ assert.ok(matchesRosterSearch(numbered,'２０２６０１０５１１'));
+ assert.ok(matchesRosterSearch(numbered,' 2026 010511 '));
+ assert.ok(matchesRosterSearch(numbered,'s001'));
+ assert.ok(rosterCandidates(updated,teacher,'C01').some(u=>matchesRosterSearch(u,'2026010511')));
+ assert.equal(rosterCandidates(updated,teacher,'C02').length,0);
+});
+
+test('bulk preview recognizes normalized numbers and students already selected but unsaved',()=>{
+ const s=seedStore(),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ const extra={...student,id:'S-EXTRA',studentNumber:'2026010511',phone:'19900009998'};
+ const data={...s,users:[...s.users,extra]};
+ const rows=previewRosterImport(data,teacher,'C01','２０２６０１０５１１\n2026010511',[extra.id]);
+ assert.equal(rows[0].studentId,extra.id);assert.equal(rows[0].error,'已在待保存名单');
+ assert.equal(rows[1].error,'名单内重复');
 });

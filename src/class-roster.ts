@@ -6,7 +6,7 @@ import {classHasTeacher,classTeacherIds} from './class-teachers.ts';
 
 export function classRosterAccess(s:Store,u:User,id:string){
  const actor=activeUser(s,u.id),cls=s.classes.find(c=>c.id===id);
- return actor&&cls&&actor.role==='教师端'&&classHasTeacher(cls,actor.id)?{actor,cls}:undefined;
+ return actor&&cls&&(actor.role==='教师端'&&classHasTeacher(cls,actor.id)||canManageAdminPage(s,actor,'课程与班级'))?{actor,cls}:undefined;
 }
 export function studentEligibleForClass(s:Store,cls:Store['classes'][number],id:string){
  const student=s.users.find(u=>u.id===id&&u.role==='学生端'&&u.status==='启用');
@@ -14,7 +14,15 @@ export function studentEligibleForClass(s:Store,cls:Store['classes'][number],id:
 }
 export function rosterCandidates(s:Store,u:User,id:string){
  const ctx=classRosterAccess(s,u,id);if(!ctx)return [];
- return s.users.filter(x=>x.role==='学生端'&&(x.status==='启用'||ctx.cls.studentIds.includes(x.id))&&(ctx.cls.studentIds.includes(x.id)||studentEligibleForClass(s,ctx.cls,x.id)));
+ const orgs=organizationDescendants(s,ctx.cls.orgId);orgs.add(ctx.cls.orgId);
+ const existing=new Set(ctx.cls.studentIds);
+ const admin=canManageAdminPage(s,ctx.actor,'课程与班级');
+ return s.users.filter(x=>x.role==='学生端'&&(existing.has(x.id)||(x.status==='启用'&&(admin||orgs.has(x.orgId)))));
+}
+export function matchesRosterSearch(student:Pick<User,'name'|'id'|'studentNumber'|'phone'>,query:string){
+ const normalize=(value?:string)=>(value||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+ const term=normalize(query);
+ return !term||[student.name,student.id,student.studentNumber,student.phone].some(value=>normalize(value).includes(term));
 }
 // Read the first CSV/TSV field, including Excel's quoted fields. Multiline
 // identifiers are unsupported and are reported as invalid rows.
@@ -30,7 +38,7 @@ function rosterFirstField(line:string):{value:string;invalid:boolean}{
  }
  return {value,invalid:true};
 }
-export function previewRosterImport(s:Store,u:User,id:string,text:string){
+export function previewRosterImport(s:Store,u:User,id:string,text:string,pendingIds:readonly string[]=[]){
  const ctx=classRosterAccess(s,u,id);if(!ctx||text.length>100000)return [];
  const candidates=rosterCandidates(s,u,id),seen=new Set<string>();
  const lines=text.split(/\r\n|\n|\r/).map((line,i)=>({line:i+1,...rosterFirstField(line)}))
@@ -38,9 +46,9 @@ export function previewRosterImport(s:Store,u:User,id:string,text:string){
  if(lines.length&&!lines[0].invalid&&['学号','学生学号','账号','学生账号','手机号','手机号码'].includes(lines[0].value))lines.shift();
  return lines.map(r=>{
    if(r.invalid)return {line:r.line,value:r.value,studentId:undefined,error:'CSV 引号格式错误，请检查首列'};
-   const matches=matchStudentIdentifiers(candidates.filter(x=>x.status==='启用'),r.value);
+   const matches=matchStudentIdentifiers(candidates.filter(x=>x.status==='启用'),r.value.normalize('NFKC').replace(/\s+/g,''));
    const student=matches.length===1?matches[0]:undefined;
-   const error=matches.length>1?'账号或学号存在歧义，请核对并调整学号':!student?'身份不存在、已停用或超出范围':seen.has(student.id)?'名单内重复':ctx.cls.studentIds.includes(student.id)?'已在班级':'';
+   const error=matches.length>1?'账号或学号存在歧义，请核对并调整学号':!student?'身份不存在、已停用或超出范围':seen.has(student.id)?'名单内重复':ctx.cls.studentIds.includes(student.id)?'已在班级':pendingIds.includes(student.id)?'已在待保存名单':'';
    if(student)seen.add(student.id);return {line:r.line,value:r.value,studentId:student?.id,error};
   });
 }

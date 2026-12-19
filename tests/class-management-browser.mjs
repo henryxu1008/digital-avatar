@@ -31,7 +31,11 @@ try{
  await card('人工智能实验班甲').getByLabel('更多操作').click();
  assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'删除'}).isDisabled(),true);
  await card('人工智能实验班甲').getByLabel('更多操作').click();
- assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'管理学生'}).count(),0);
+ await card('下级测试班').getByRole('button',{name:'管理学生'}).click();
+ const adminRoster=page.getByRole('dialog',{name:'管理学生'});
+ await adminRoster.getByText(/管理员可选择全校启用学生/).waitFor();
+ await adminRoster.getByLabel('学生甲 · S001').check();
+ await adminRoster.getByRole('button',{name:'保存名单'}).click();await adminRoster.waitFor({state:'hidden'});
  const childPath=card('下级测试班').locator('.class-organization-path');
  assert.deepEqual(await childPath.locator('.class-organization-part').allTextContents(),['湖北经济学院','教学组织甲','教学下级']);
  const levels=await childPath.locator('.class-organization-part').all();
@@ -43,6 +47,12 @@ try{
  await childDetail.getByRole('button',{name:'关闭'}).click();
  await card('人工智能实验班甲').getByRole('button',{name:'编辑班级'}).click();
  let edit=page.getByRole('dialog',{name:'编辑班级'});
+ await edit.getByRole('button',{name:'所属组织'}).click();
+ await edit.getByLabel('搜索组织').fill('教学下级');
+ await edit.getByRole('button',{name:'教学下级',exact:true}).click();
+ await edit.getByRole('button',{name:'所属组织'}).getByText(/教学组织甲 \/ 教学下级/).waitFor();
+ await edit.getByRole('button',{name:'取消'}).click();
+ await card('人工智能实验班甲').getByRole('button',{name:'编辑班级'}).click();
  await edit.getByRole('button',{name:'选择授课教师'}).click();
  await edit.getByLabel('搜索授课教师').fill('不存在的教师');
  await edit.getByText('没有匹配的教师。').waitFor();
@@ -72,7 +82,9 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(route('教师端','班级与学生'));await page.reload();
  await card('人工智能实验班甲').getByRole('button',{name:'管理学生'}).click();
- dlg=page.getByRole('dialog',{name:'管理学生'});if(process.env.ROSTER_SCREENSHOT)await dlg.screenshot({path:process.env.ROSTER_SCREENSHOT});await dlg.getByLabel('学生甲 · S001').uncheck();
+ dlg=page.getByRole('dialog',{name:'管理学生'});if(process.env.ROSTER_SCREENSHOT)await dlg.screenshot({path:process.env.ROSTER_SCREENSHOT});
+ await dlg.getByLabel('搜索学生').fill('不存在的学号');await dlg.getByText('没有匹配的学生').waitFor();
+ await dlg.getByRole('button',{name:'清除学生搜索'}).click();await dlg.getByLabel('学生甲 · S001').uncheck();
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.classes=s.classes.map(c=>c.id==='C01'?{...c,studentIds:[]}:c);const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
  await dlg.getByRole('button',{name:'保存名单'}).click();
  await dlg.getByText('学生名单已被其他操作更新，请重新加载后编辑。').waitFor();

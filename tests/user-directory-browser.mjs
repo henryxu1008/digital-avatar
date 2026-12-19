@@ -69,14 +69,16 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('课程与班级'));
  await page.getByRole('button',{name:'新增班级'}).click();
  const newClass=page.getByRole('dialog',{name:'新增班级'});
- await newClass.getByLabel('所属组织').selectOption({label:'测试教学组织'});
+ await newClass.getByRole('button',{name:'所属组织'}).click();
+ await newClass.getByLabel('搜索组织').fill('测试教学组织');
+ await newClass.getByRole('button',{name:'测试教学组织',exact:true}).click();
  await newClass.getByLabel('班级名称').fill('新增测试班级');
  await newClass.getByRole('button',{name:'选择授课教师'}).click();
  await newClass.getByRole('checkbox',{name:/教师甲.*T001/}).check();
  await newClass.getByRole('button',{name:'创建班级'}).click();await newClass.waitFor({state:'hidden'});
  await page.getByText('新增测试班级',{exact:true}).waitFor();
  const classCard=page.locator('article').filter({hasText:'新增测试班级'});
- assert.equal(await classCard.getByRole('button',{name:'管理学生'}).count(),0);
+ assert.equal(await classCard.getByRole('button',{name:'管理学生'}).count(),1);
  await classCard.getByRole('button',{name:'编辑班级'}).waitFor();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('资源广场'));await page.reload();

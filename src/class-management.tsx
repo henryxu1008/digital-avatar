@@ -46,7 +46,7 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
   <button type="button" disabled={!!classDeletionIssue(store,c.id)} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setDialog({type:'delete',id:c.id})}}>删除</button>
   {classDeletionIssue(store,c.id)&&<small>{classDeletionIssue(store,c.id)}</small>}
  </div></details></>}
- {!admin&&classRosterAccess(store,user,c.id)&&<button type="button" className="primary" onClick={()=>setDialog({type:'roster',id:c.id})}>管理学生</button>}</div>
+ {classRosterAccess(store,user,c.id)&&<button type="button" className={admin?'':'primary'} onClick={()=>setDialog({type:'roster',id:c.id})}>管理学生</button>}</div>
  </article>)}</div>{!rows.length&&<section className="empty">{allowed.length?'没有匹配的班级':'当前账号没有授权班级'}</section>}
  {editor&&<ClassEditor key={editor.id} store={store} initial={editor} onClose={()=>setDialog(null)} onSave={c=>commit(saveClass(store,user,c),'班级已保存')}/>}
  {dialog?.type==='roster'&&selected&&<ClassRosterEditor key={selected.id} store={store} user={user} classId={selected.id} onClose={()=>setDialog(null)} onSave={s=>commit(s,'学生名单已保存')}/>}
