@@ -17,3 +17,27 @@
 .room-service-reply{margin:8px 0;padding:10px 12px;border-left:3px solid #7961c7;background:#f5f1ff;border-radius:8px;color:#30284b;white-space:pre-wrap;overflow-wrap:anywhere}
 .room-service-reply small{display:block;margin-bottom:4px;color:#66558c}
 @media(max-width:700px){.conversation-home-links{width:100%}.conversation-home-controls{gap:8px}.conversation-home-market .market-chat-head p{font-size:12px}}
+
+.conversation-home .home-ai-heading p{line-height:1.5}
+.conversation-home-links button:disabled,.conversation-empty-compose button:disabled{opacity:.55;cursor:not-allowed}
+.conversation-selected{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 10px;max-height:90px;overflow:auto;flex:none}
+.conversation-selected>div{display:flex;border:1px solid #ded6f1;border-radius:20px;background:#fff;overflow:hidden}
+.conversation-selected>div.active{background:#eae3ff;border-color:#b6a3ef}
+.conversation-selected button{border:0;background:transparent;color:#55418e;padding:5px 9px;font-size:12px}
+.conversation-selected button+button{padding-left:2px}
+.conversation-empty-compose{display:flex;align-items:end;gap:8px;flex:none;padding-top:10px}
+.conversation-empty-compose textarea{flex:1;min-width:0;min-height:60px;padding:10px;border:1px solid #ded6f1;border-radius:9px;background:#faf9fd;color:#665e80;resize:vertical}
+.conversation-dialog-backdrop{position:fixed;inset:0;z-index:1000;background:#201a3d66;display:grid;place-items:center;padding:16px}
+.conversation-dialog{background:#fff;color:#30284b;border:1px solid #ded6f1;border-radius:16px;box-shadow:0 16px 50px #25184b33;width:min(520px,100%);max-height:85dvh;display:flex;flex-direction:column;gap:12px;padding:20px;box-sizing:border-box}
+.conversation-dialog-head,.conversation-dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.conversation-dialog-head h2,.conversation-dialog p{margin:0}
+.conversation-dialog p,.conversation-dialog-actions span{font-size:13px;color:#665e80}
+.conversation-dialog>input{padding:9px 12px;border:1px solid #ded6f1;border-radius:8px}
+.conversation-picker-list{overflow:auto;min-height:70px}
+.conversation-picker-list fieldset{border:1px solid #e7e3f1;border-radius:9px;margin:0 0 10px;padding:8px 12px}
+.conversation-picker-list label{display:flex;align-items:center;gap:9px;padding:7px 0;cursor:pointer}
+.conversation-picker-list small,.conversation-favorites small{color:#665e80}
+.conversation-dialog-actions span{margin-right:auto}
+.conversation-favorites .home-task-row{flex-wrap:wrap}
+.conversation-favorites .favorite-remove{font-size:11px!important}
+.conversation-favorites .home-task-row>div{min-width:75px;flex:1}

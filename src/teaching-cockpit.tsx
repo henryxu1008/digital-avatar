@@ -4,15 +4,16 @@ import type {Store,User,Work} from './identity';
 import {experimentRunsFor,experimentAssignmentsFor} from './experiments';
 import {studyEvidence} from './study-evidence';
 import {quizSummary} from './course-quiz';
-import {ConversationHome} from './conversation-home';
+import {ConversationHome,ConversationFavorites} from './conversation-home';
 import type {DiscoverAgent} from './agent-directory';
 import type {Dispatch,SetStateAction} from 'react';
 import './teaching-cockpit.css';
 
-type Props={store:Store;user:User;initialRoomId?:string;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];onGroups:()=>void;onCatalog:()=>void;onNotice:(classId?:string)=>void;onPage:(page:string,courseId?:number,runId?:string,status?:string)=>void;onWork:(w:Work)=>void;onFollowUp:(courseId:number,studentId:string)=>void};
-export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onGroups,onCatalog,onNotice,onPage,onWork,onFollowUp}:Props){
+type Props={store:Store;user:User;initialRoomId?:string;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];onNotice:(classId?:string)=>void;onPage:(page:string,courseId?:number,runId?:string,status?:string)=>void;onWork:(w:Work)=>void;onFollowUp:(courseId:number,studentId:string)=>void};
+export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNotice,onPage,onWork,onFollowUp}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user);
  const [filter,setFilter]=useState('全部'),[taskPage,setTaskPage]=useState(0),[showFeedback,setShowFeedback]=useState(false),[showNotices,setShowNotices]=useState(false),[coursePage,setCoursePage]=useState(0);
+ const [conversationRequest,setConversationRequest]=useState<{key:string}|undefined>();
  const feedbackRef=useRef<HTMLElement>(null);
  const detailsRef=useRef<HTMLDetailsElement>(null);
  const courses=data.courses.filter(c=>filter==='全部'||String(c.id)===filter),ids=new Set(courses.map(c=>c.id));
@@ -41,8 +42,8 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onGr
  return <div className="student-home student-home-v3 student-home-premium student-home-chat teaching-home">
  <div className="home-welcome"><div className="home-identity"><span className="home-avatar" aria-hidden="true">{user.name.slice(0,1)}</span><div><h1>教学驾驶舱</h1><p>查看教学事项，开展群聊与商品会话。</p></div></div>
  <button className="home-points" onClick={()=>onPage('个人积分')}><span className="home-points-icon">◈</span><span className="home-points-copy"><span>个人积分余额</span><strong>{(store.personal[user.id]?.points||0).toFixed(4)}</strong></span><span className="home-points-arrow">›</span></button></div>
- <div className="home-chat-layout"><ConversationHome store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform} onGroups={onGroups} onCatalog={onCatalog}/>
- <div className="home-balanced home-quick-sidebar"><section className="home-panel"><div className="home-panel-head"><h2>教学待办 · {tasks.length}</h2><button className="text-link" onClick={()=>onPage('作业与测验')}>作业与测验 →</button></div>
+ <div className="home-chat-layout"><ConversationHome store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform} requestedTarget={conversationRequest}/>
+ <div className="home-balanced home-quick-sidebar"><ConversationFavorites store={store} user={user} setStore={setStore} platform={platform} onOpen={key=>setConversationRequest({key})}/><section className="home-panel"><div className="home-panel-head"><h2>教学待办 · {tasks.length}</h2><button className="text-link" onClick={()=>onPage('作业与测验')}>作业与测验 →</button></div>
  {tasks.length?tasks.slice(0,3).map(t=><div className="home-task-row" key={t.key}><div><b>{t.title}</b><small>{t.sub} · {t.type}</small></div><button onClick={t.action}>处理</button></div>):<p className="muted">暂无待处理事项。</p>}
  {tasks.length>3&&<button className="text-link" onClick={()=>{if(detailsRef.current)detailsRef.current.open=true;detailsRef.current?.scrollIntoView({block:'start'})}}>查看全部待办 →</button>}</section>
  <section className="home-panel"><div className="home-panel-head"><h2>所授课程 · {courses.length}</h2><button className="text-link" onClick={()=>onPage('课程管理')}>课程管理 →</button></div>{courses.slice(0,3).map(c=><div className="home-task-row" key={c.id}><div><b>{c.name}</b><small>{classes.find(b=>b.id===c.classId)?.name||'授权班级'}</small></div><button onClick={()=>onPage('学情分析',c.id)}>学情</button></div>)}{!courses.length&&<p className="muted">暂无授权课程。</p>}</section>
