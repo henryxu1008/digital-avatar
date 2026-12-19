@@ -24,6 +24,13 @@ try{
  await gatewayPanel.getByLabel('客户端名称').fill('网关测试');await gatewayPanel.getByRole('button',{name:'创建网关令牌'}).click();
  await gatewayPanel.getByText('新生成的网关凭据，请立即安全保存。').waitFor();
  await gatewayPanel.getByRole('button',{name:'发送网关请求'}).click();await gatewayPanel.getByRole('status').filter({hasText:/"code": 200/}).waitFor();
+ await gatewayPanel.getByText('管理商用商品目录',{exact:true}).click();
+ await gatewayPanel.getByLabel('商用商品配置 JSON').setInputFiles({name:'products.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([{id:'p1',name:'测试商品',enabled:true,region:'domestic',model:'test-model',keyEnv:'GRSAI_API_KEY',prompt:'教学助手',inputRate:1,outputRate:2}]))});
+ p.once('dialog',d=>d.accept());await gatewayPanel.getByRole('button',{name:'同步商品目录'}).click();
+ await gatewayPanel.getByText('测试商品 · test-model · 启用').waitFor();
+ await gatewayPanel.getByLabel('products:invoke',{exact:true}).check();await gatewayPanel.getByLabel('测试商品 · p1',{exact:true}).check();
+ p.once('dialog',d=>d.accept());await gatewayPanel.getByText('测试商品 · test-model · 启用').locator('..').getByRole('button',{name:'停用'}).click();
+ await gatewayPanel.getByText('测试商品 · test-model · 停用').waitFor();
  await gatewayPanel.getByRole('button',{name:'断开连接'}).click();
  await p.getByLabel('令牌名称').fill('测试客户端');await p.getByLabel('每分钟请求上限').fill('1');await button('创建测试令牌').click();
  const value=await p.getByLabel('新生成的测试凭据').inputValue();assert.ok(value.startsWith('demo_'));

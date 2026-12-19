@@ -19,7 +19,7 @@ export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean
  return audit({...s,serviceCategorySettings:next,serviceCategoryRevision:1},actor,(create?'新增':enabled?'启用':'停用')+'业务分类 '+value);
 }
 export type ServicePolicy={category:string;inputRate:string;outputRate:string;freeCourseIds:number[];courseId?:number};
-export type ServiceUsage={id:string;sessionId:string;productId:string;productName:string;version:string;ownerId:string;buyerId:string;inputRate:string;outputRate:string;inputTokens:number;outputTokens:number;points:number;freeReason?:string;commission?:number;authorShare?:number;platformRetained?:number;commissionRate?:number;commissionVersion?:string;courseId?:number;learningMode?:string;assistantConfig?:{welcome:string;thinking:boolean;search:boolean;guidance:string};time:string;estimated:true};
+export type ServiceUsage={id:string;sessionId:string;productId:string;productName:string;version:string;ownerId:string;buyerId:string;inputRate:string;outputRate:string;inputTokens:number;outputTokens:number;points:number;freeReason?:string;commission?:number;authorShare?:number;platformRetained?:number;commissionRate?:number;commissionVersion?:string;courseId?:number;learningMode?:string;assistantConfig?:{welcome:string;thinking:boolean;search:boolean;guidance:string};time:string;estimated:boolean;modelProvider?:string;modelName?:string};
 export const validTokenRate=(v:string)=>/^\d{1,4}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0;
 export function validServicePolicy(s:Store,u:User,p:ServicePolicy,allowDisabled=false){
  const actor=activeUser(s,u.id),rate=validTokenRate;

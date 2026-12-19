@@ -1,0 +1,40 @@
+import type {Store,LearningMode} from './identity';
+import {activeUser} from './identity';
+import type {MarketEntry,MarketPrincipal,MarketConversation} from './market-conversations';
+import {serviceTurnEstimate} from './market-conversations';
+import {resolveModelRoute,routingFor} from './model-routing';
+import {isGrsaiProvider,validGrsaiModel} from './grsai-client';
+import type {GrsaiMessage} from './grsai-client';
+import type {DocumentHit} from './course-file-meta';
+import type {AttachmentEvidence} from './course-chat-attachment';
+import {courseAssistantGuidance} from './training-commerce';
+import {skillsFor} from './student-skills';
+import {grsaiSkillInstruction} from './grsai-skill-text';
+
+export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mode:LearningMode){
+ const courseId=entry.products[0]?.policy?.courseId,routing=routingFor(s);
+ if(courseId!==undefined&&routing.sensitiveCourseIds.includes(courseId))return [];
+ const user='userId' in p?activeUser(s,p.userId):undefined;
+ if(routing.restrictUsers&&(!user||!routing.allowedUserIds.includes(user.id)))return [];
+ if(entry.ownerId){const owner=s.users.find(u=>u.id===entry.ownerId);if(!owner||!skillsFor(s,owner).some(k=>k.id===entry.products[0]?.skillId&&k.enabled&&k.kind==='builtin'))return []}
+ const agent=s.platformAgents?.find(a=>a.id===entry.products[0]?.skillId);
+ const routed=agent?.modelId??routing.scenes[courseId!==undefined?mode:'通用对话']??routing.defaultModelId;
+ if(courseId!==undefined&&(!user||resolveModelRoute(s,user,mode,courseId).error&&routed!==undefined&&!agent))return [];
+ return s.models.filter(m=>m.enabled&&isGrsaiProvider(m.provider)&&validGrsaiModel(m.name)&&(routed===undefined||m.id===routed));
+}
+export function grsaiMarketMessages(s:Store,entry:MarketEntry,buyerId:string,input:string,mode:LearningMode,conversation?:MarketConversation,doc?:DocumentHit,evidence?:AttachmentEvidence):GrsaiMessage[]{
+ const product=entry.products[0],agent=s.platformAgents?.find(a=>a.id===product?.skillId);
+ const avatar=entry.ownerId?s.personal[entry.ownerId]?.avatars.find(a=>a.id===entry.avatarId):undefined;
+ const owner=entry.ownerId?s.users.find(u=>u.id===entry.ownerId):undefined;
+ const skill=owner&&skillsFor(s,owner).find(k=>k.id===product?.skillId&&k.kind==='builtin');
+ const courseId=product?.policy?.courseId;
+ const quote=serviceTurnEstimate(s,entry,buyerId,input,doc,mode,evidence);
+ const context=[quote?.source?quote.answer:undefined,agent?.knowledge].filter(Boolean).join('\n');
+ const system=[agent?.prompt||avatar?.intro||entry.intro,avatar?.style,avatar?.values,avatar?.boundaries,product?.description,grsaiSkillInstruction(skill),courseId!==undefined&&product?courseAssistantGuidance(s,courseId,product,mode):undefined,context?'参考资料：\n'+context:undefined].filter(Boolean).join('\n\n').slice(0,16000)||'你是教学助手。';
+ const history:GrsaiMessage[]=(conversation?.messages||[]).slice(-12).filter(m=>m.text.trim()).map(m=>({role:m.role==='用户'?'user':'assistant',content:m.text.slice(0,4000)}));
+ const messages:GrsaiMessage[]=[{role:'system',content:system},...history,{role:'user',content:input}];
+ const size=()=>new TextEncoder().encode(JSON.stringify(messages)).length;
+ while(messages.length>2&&size()>60000)messages.splice(1,1);
+ while(size()>60000&&messages[0].content.length>1000)messages[0].content=messages[0].content.slice(0,Math.floor(messages[0].content.length*0.8));
+ return messages;
+}

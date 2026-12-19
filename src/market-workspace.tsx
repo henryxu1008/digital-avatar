@@ -18,7 +18,10 @@ import type {DocumentHit} from './course-file-meta';
 import type {DocumentSection} from './course-file-meta';
 import {canReadCourseAttachment,readCourseAttachment,attachmentEvidence} from './course-chat-attachment';
 import type {DiscoverAgent} from './agent-directory';
-import {marketEntries,resolveMarketEntry,marketSessions,appendMarketMessage,visitorAccounts,openVisitorAccount,visitorKey,serviceTurnEstimate,serviceSendIssue,prepareCourseTurn,completeCourseTurn} from './market-conversations';
+import {marketEntries,resolveMarketEntry,marketSessions,appendMarketMessage,visitorAccounts,openVisitorAccount,visitorKey,serviceTurnEstimate,serviceSendIssue,prepareCourseTurn,completeCourseTurn,completeExternalMarketTurn} from './market-conversations';
+import {requestGrsai} from './grsai-client';
+import type {GrsaiRegion,GrsaiResult} from './grsai-client';
+import {grsaiMarketModels,grsaiMarketMessages} from './grsai-market';
 import type {MarketPrincipal,MarketEntry} from './market-conversations';
 import './market-workspace.css';
 import {MarketDirectory} from './market-directory';
@@ -40,6 +43,9 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const composeRef=useRef<HTMLTextAreaElement>(null);
  const latestStore=useRef(store);latestStore.current=store;
  const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(draftKey)?.file||null),[sending,setSending]=useState(false);const sendingRef=useRef(false);
+ const [realMode,setRealMode]=useState(false),[apiKey,setApiKey]=useState(''),[region,setRegion]=useState<GrsaiRegion>('domestic'),[modelId,setModelId]=useState(0);
+ const abortRef=useRef<AbortController|undefined>(undefined);
+ useEffect(()=>()=>{abortRef.current?.abort()},[]);
  useEffect(()=>{if(drafts){if(text||product||pendingFile||mode!=='课堂答疑'||sources!==undefined)drafts.set(draftKey,{text,product,file:pendingFile||undefined,mode,sources});else drafts.delete(draftKey)}},[drafts,draftKey,text,product,pendingFile,mode,sources]);
  useEffect(()=>{
   if(product&&!entry?.products.some(p=>p.id===product)){setProduct('');setNotice('所选服务已变更或下架，请重新选择。')}
@@ -54,6 +60,8 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const balance='visitorId' in principal?store.visitorAccounts?.find(v=>v.id===principal.visitorId)?.points:personalWallet?Math.min(personalWallet.points,spendablePoints(personalWallet.ledger,entry?.products[0]?.policy?.courseId)):undefined;
  const buyerId='visitorId' in principal?visitorKey(principal.visitorId):principal.userId;
  const courseId=entry?.key.startsWith('course-service:')?entry.products[0]?.policy?.courseId:undefined;
+ const realModels=entry?grsaiMarketModels(store,principal,entry,mode):[];
+ const realModel=realModels.find(m=>m.id===modelId)||realModels[0];
  const suggestedQuestions=courseId===undefined?[]:(store.courseQA||[]).filter(q=>q.courseId===courseId&&q.enabled).slice(0,6);
  const course=store.courses.find(c=>c.id===courseId);
  const [attachmentRead,setAttachmentRead]=useState<{file:File;sections?:DocumentSection[];error?:string}>();
@@ -83,35 +91,51 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const submitLead=()=>{if(!route)return;const result=createLead(store,route,lead,'对话引导');if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
  if(!entry){
   if(conversation)return <div className="market-chat"><div className="market-chat-head"><h2>历史会话</h2><p>资源已下架或授权已失效，历史记录仅供查看。</p></div>
-   <div className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">演示估算 · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}{m.orderId&&<small>关联订单 {m.orderId}</small>}</div>)}</div>
+   <div className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}{m.orderId&&<small>关联订单 {m.orderId}</small>}</div>)}</div>
    <p className="muted">该资源目前无法继续发送消息或确认服务。</p></div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
  const send=async()=>{if(sendingRef.current)return;if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence);if(issue){setNotice(issue);return}
  const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,sessionId,documentHit,mode,sources,evidence):undefined;
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
- sendingRef.current=true;setSending(true);let attachment;
- try{if(pendingFile)attachment=await storeChatAttachment(pendingFile);
+ sendingRef.current=true;setSending(true);let attachment;let external:GrsaiResult|undefined;
+ try{if(realMode){
+  if(!realModel||!apiKey.trim()){setNotice('请选择已启用的 Grsai 模型并填写 API Key。');return}
+  const controller=new AbortController();abortRef.current=controller;
+  external=await requestGrsai({key:apiKey,region,model:realModel.name},grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence),controller.signal);
+  if(controller.signal.aborted)return;
+  const latest=latestStore.current,latestEntry=resolveMarketEntry(latest,platform,entryKey,principal);
+  if(!latestEntry||!grsaiMarketModels(latest,principal,latestEntry,mode).some(m=>m.id===realModel.id&&m.name===realModel.name)){setNotice('模型或授权已变更，本轮未结算。');return}
+ }
+ if(pendingFile)attachment=await storeChatAttachment(pendingFile);
  const current=latestStore.current;
  if(!courseTurn&&resolveMarketEntry(current,platform,entryKey,principal)?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){if(attachment)await removeChatAttachment(attachment.id);setNotice('商品设置已更新，请重新发送。');return}
- const next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,sessionId,attachment,documentHit,mode,sources);
+ const next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,sessionId,attachment,external):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,sessionId,attachment,documentHit,mode,sources);
  if(next===current){if(attachment)await removeChatAttachment(attachment.id);setNotice(courseTurn?'课程授权、资料、余额或安全策略已变更，本次未扣费。请重新发送。':serviceSendIssue(current,principal,platform,entryKey,message)||'发送失败，请检查会话状态。');return}
  setStore(next);setNotice('');setText('');setProduct('');setPendingFile(null);composeRef.current?.focus();
- }catch(e){setNotice(e instanceof Error?e.message:'附件保存失败。')}finally{sendingRef.current=false;setSending(false)}
+ }catch(e){if(attachment)await removeChatAttachment(attachment.id);setNotice(e instanceof Error?e.message:'发送失败。')}finally{abortRef.current=undefined;sendingRef.current=false;setSending(false)}
  };
  return <div className="market-chat"><div className="market-chat-head"><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
+ <details className="table-wrap"><summary>模型调用设置</summary><fieldset disabled={sending}>
+ <label className="source"><input type="checkbox" checked={realMode} onChange={e=>{setRealMode(e.target.checked);if(!e.target.checked)setApiKey('')}}/>使用 Grsai 真实调用</label>
+ {realMode&&<><p className="muted">问题、会话上下文及匹配的参考资料将发送至 Grsai。调用消耗所填密钥的余额。密钥仅保留在当前会话页面。</p>
+ <label className="field">Grsai API Key<input type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label>
+ <label className="field">Grsai 节点<select value={region} onChange={e=>setRegion(e.target.value as GrsaiRegion)}><option value="domestic">国内直连</option><option value="global">全球节点</option></select></label>
+ <label className="field">调用模型<select value={realModel?.id||''} onChange={e=>setModelId(+e.target.value)}>{!realModels.length&&<option value="">无可用模型</option>}{realModels.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+ {!realModels.length&&<p role="status">暂无可用模型。请检查 Grsai 模型、路由和课程权限。脚本、HTTP 接口及子分身技能暂不支持真实文本调用。</p>}</>}
+ </fieldset></details>
  <div ref={logRef} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">{entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？'}</div>
- {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">演示估算 · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}
+ {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}
  {m.offer&&<small className="muted">历史固定价格服务已停用，请按当前商品规则重新对话。</small>}
  </div>)}
  </div>
- {(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">按 Token 计费 · 输入 {entry.products[0].policy.inputRate} / 输出 {entry.products[0].policy.outputRate} 积分 / 1000 Token。{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。当前为本地估算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
+ {(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">按 Token 计费 · 输入 {entry.products[0].policy.inputRate} / 输出 {entry.products[0].policy.outputRate} 积分 / 1000 Token。{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。发送前为本地估算，真实调用按供应商用量结算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
  {suggestedQuestions.length>0&&<details className="market-question-suggestions"><summary>课程常见问题</summary>
   <div className="actions">{suggestedQuestions.map(q=><button key={q.id} type="button" onClick={()=>{if(text.trim()&&text!==q.question&&!window.confirm('用此问题替换当前未发送内容？'))return;setText(q.question);setNotice('');composeRef.current?.focus()}}>{q.question}</button>)}</div>
   <small className="muted">选择后可编辑，点击发送才会计费。</small>
  </details>}
  {courseId!==undefined&&<div className="market-course-mode"><label>学习场景 <select aria-label="学习场景" value={mode} onChange={e=>setMode(e.target.value as LearningMode)}>{learningModes.map(m=><option key={m}>{m}</option>)}</select></label><small className="muted">{courseAssistantGuidance(store,courseId,entry.products[0],mode)}</small>
-  <small className="muted">本地演示 · 深度思考配置 {courseAssistantSettings(store,courseId,entry.products[0]).thinking?'开启':'关闭'} · {courseAssistantSettings(store,courseId,entry.products[0]).search?courseWebSearchPolicy(store,courseId).reason:'联网关闭'}。实际模型与联网服务尚未接入。</small></div>}
+  <small className="muted">本地演示 · 深度思考配置 {courseAssistantSettings(store,courseId,entry.products[0]).thinking?'开启':'关闭'} · {courseAssistantSettings(store,courseId,entry.products[0]).search?courseWebSearchPolicy(store,courseId).reason:'联网关闭'}。Grsai 文本调用不执行联网检索或深度思考开关。</small></div>}
  {course&&course.materials.length>0&&<details className="market-course-sources"><summary>课程资料来源 · {course.materials.filter(m=>!sources||sources.includes(m)).length} / {course.materials.length}</summary>
   <small className="muted">选择本轮可检索资料。已发布课程问答始终可用。</small>
   {course.materials.map(m=><label key={m}><input type="checkbox" checked={!sources||sources.includes(m)} onChange={e=>{const selected=sources||course.materials;setSources(e.target.checked?[...selected,m]:selected.filter(x=>x!==m))}}/> {course.materialOutline?.[m]?.book?course.materialOutline[m].book+' · '+course.materialOutline[m].chapter+' · ':''}{m}</label>)}
@@ -133,7 +157,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  <label><input type="checkbox" checked={lead.consent} onChange={e=>setLead({...lead,consent:e.target.checked})}/> 同意向分身所有者提供上述信息用于咨询联系</label>
  <div className="actions"><button type="button" onClick={()=>{setConsult(false);setNotice('');setLead({requestId:crypto.randomUUID(),name:'',contactType:'电子邮箱',contact:'',need:'',consent:false})}}>取消</button><button className="primary" disabled={!lead.consent}>提交咨询</button></div>
  </form>:<button onClick={()=>setConsult(true)}>自愿留下联系方式</button>)}
- {notice&&<p role="alert">{notice}</p>}<small className="muted">本地演示会话及模拟积分结算，正式模型服务尚未接入。</small></div></div>
+ {notice&&<p role="alert">{notice}</p>}<small className="muted">真实调用使用所填 Grsai 密钥，积分账本为当前浏览器演示数据。</small></div></div>
 }
 export function VisitorWorkspace({store,setStore,platform}:Shared){
  const [loginMethod,setLoginMethod]=useState<'账号密码'|'手机密码'>('账号密码');

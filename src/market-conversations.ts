@@ -1,5 +1,6 @@
 import {demoVisitorCredential} from './visitor-auth.ts';
 import {validServicePolicy,serviceFreeReason,estimateTokens,serviceCost} from './service-policy.ts';
+import type {GrsaiResult} from './grsai-client';
 import type {ChatAttachment} from './chat-attachments';
 import type {VisitorCredential} from './visitor-auth.ts';
 import {shareAccess} from './personal-avatar.ts';
@@ -120,7 +121,7 @@ export function prepareCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAge
  if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===key))return;
  return {id:crypto.randomUUID(),store:s,entry,buyerId,text:value,sessionId,documentHit,mode,selectedSources,evidence};
 }
-export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],turn:NonNullable<ReturnType<typeof prepareCourseTurn>>,attachment?:ChatAttachment):Store{
+export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],turn:NonNullable<ReturnType<typeof prepareCourseTurn>>,attachment?:ChatAttachment,external?:GrsaiResult):Store{
  if((s.serviceUsage||[]).some(u=>u.id===turn.id))return s;
  const current=resolveMarketEntry(s,platform,turn.entry.key,p),product=current?.products[0],original=turn.entry.products[0];
  if(principalKey(s,p)!==turn.buyerId||!product||product.id!==original.id||current?.ownerId!==turn.entry.ownerId)return s;
@@ -137,7 +138,14 @@ export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAg
  if(!turn.evidence&&qa&&!(s.courseQA||[]).some(q=>q.id===qa.qaRef.id&&q.courseId===courseId&&q.enabled))return s;
  if(contentBlocked(s,turn.text,'对话输入'))return s;
  if(turn.sessionId&&!marketSessions(s,p).some(c=>c.id===turn.sessionId&&c.agentKey===turn.entry.key))return s;
- return consumeServiceTurn(s,p,turn.entry,turn.buyerId,turn.text,turn.sessionId,attachment,turn.documentHit,turn.mode,turn.selectedSources,turn);
+ return consumeServiceTurn(s,p,turn.entry,turn.buyerId,turn.text,turn.sessionId,attachment,turn.documentHit,turn.mode,turn.selectedSources,turn,external);
+}
+// Recheck the current product, permissions and balance after the upstream request.
+export function completeExternalMarketTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],entry:MarketEntry,input:string,sessionId:string|undefined,attachment:ChatAttachment|undefined,result:GrsaiResult):Store{
+ const current=resolveMarketEntry(s,platform,entry.key,p),buyer=principalKey(s,p);
+ if(!buyer||!current||current.products[0]?.id!==entry.products[0]?.id||current.products[0]?.updatedAt!==entry.products[0]?.updatedAt||
+  serviceSendIssue(s,p,platform,entry.key,input)||sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===entry.key))return s;
+ return consumeServiceTurn(s,p,current,buyer,input,sessionId,attachment,undefined,'课堂答疑',undefined,undefined,result);
 }
 // Historical fixed-price offers cannot create new charges.
 export function confirmMarketOffer(s:Store,_p:MarketPrincipal,_platform:DiscoverAgent[],_sessionId:string,_messageId:string):Store{return s}
@@ -185,12 +193,15 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const points=serviceCost(policy,inputTokens,outputTokens);
  return {answer,source,inputTokens,outputTokens,points,...splitServiceCharge(s,points,buyerId,ownerId)};
 }
-function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],snapshot?:NonNullable<ReturnType<typeof prepareCourseTurn>>):Store{
+function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],snapshot?:NonNullable<ReturnType<typeof prepareCourseTurn>>,external?:GrsaiResult):Store{
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  const configStore=snapshot?.store||s;
  const quote=serviceTurnEstimate(configStore,entry,buyerId,input,documentHit,mode,snapshot?.evidence);
  if(!product||!policy||!quote)return s;
- const {answer,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion}=quote;
+ if(external&&(!external.text.trim()||!Number.isSafeInteger(external.inputTokens)||external.inputTokens<0||!Number.isSafeInteger(external.outputTokens)||external.outputTokens<0))return s;
+ const answer=external?.text||quote.answer,inputTokens=external?.inputTokens??quote.inputTokens,outputTokens=external?.outputTokens??quote.outputTokens;
+ const points=external?serviceCost(policy,inputTokens,outputTokens):quote.points;
+ const {commission,authorShare,platformRetained,commissionRate,commissionVersion}=external?splitServiceCharge(configStore,points,buyerId,ownerId):quote;
  if(contentBlocked(s,answer,'对话输出'))return s;
  const visitor='visitorId' in p?s.visitorAccounts?.find(v=>v.id===p.visitorId):undefined;
  const wallet=s.personal[buyerId];
@@ -209,5 +220,5 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const sourceVersions=course?Object.fromEntries(course.materials.filter(m=>(!selectedSources||selectedSources.includes(m))&&course.materialAssets?.[m]).map(m=>[m,course.materialAssets![m].id])):undefined;
  const source=quote.source?.kind==='会话附件'&&attachment?{...quote.source,version:attachment.id,attachment}:quote.source;
  const row:MarketConversation={id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input,attachment,sourceVersions},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id,courseSource:source,learningMode:courseId!==undefined?mode:undefined}]};
- return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:policy.inputRate,outputRate:policy.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:true},...(next.serviceUsage||[])],marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
+ return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:policy.inputRate,outputRate:policy.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:!external,modelProvider:external?'Grsai':undefined,modelName:external?.model},...(next.serviceUsage||[])],marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
 }
