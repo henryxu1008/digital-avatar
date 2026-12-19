@@ -1,0 +1,6 @@
+.course-class-field .field{margin-bottom:8px}
+.course-class-context{display:flex;flex-direction:column;gap:4px;padding:11px 13px;margin-bottom:14px;border:1px solid #e1e3f1;border-radius:8px;background:#f7f7fc;color:#626879;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.course-class-context strong{font-size:14px;color:#30334b}
+.academic-year-field .field{margin-bottom:8px}
+.academic-year-preview{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px;color:#626879;font-size:12px;flex-wrap:wrap}
+.academic-year-preview button{padding:5px 9px;font-size:12px}
