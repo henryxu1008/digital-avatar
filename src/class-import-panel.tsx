@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles';
 import {useState} from 'react';
 import type {Store,User} from './identity';
 import {isFull} from './identity';
@@ -12,6 +13,6 @@ export function ClassImportPanel({store,user,classId,setStore,notify}:{store:Sto
  <label className="field">读取 UTF-8 文本或 CSV<input type="file" accept=".txt,.csv,text/plain,text/csv" onChange={async e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>100000){notify('文件不能超过 100KB');return}try{setText(await f.text());setPreview(false)}catch{notify('文件读取失败')}}}/></label>
  <button disabled={!text.trim()} onClick={()=>setPreview(true)}>校验名单</button>
  {preview&&<><div className="class-member-list">{rows.map(r=><div className="class-course-line" key={r.line}><span>第 {r.line} 行 · {r.value}</span><small>{r.error||'可导入 · '+r.studentId}</small></div>)}</div><button className="primary" disabled={!rows.some(r=>!r.error)} onClick={submit}>提交有效名单</button></>}
- <h3>导入申请</h3>{requests.map(r=><article className="studio-task-row" key={r.id}><div><b>{r.studentIds.length} 人 · {r.status}</b><small>{r.studentIds.join('、')} · {r.reason||r.requesterId}</small></div>{isFull(user)&&r.status==='待审批'&&<div><label className="field">审批说明<input maxLength={500} value={reasons[r.id]||''} onChange={e=>setReasons(old=>({...old,[r.id]:e.target.value}))}/></label><div className="actions"><button disabled={!reasons[r.id]?.trim()} onClick={()=>review(r.id,false)}>拒绝</button><button disabled={!reasons[r.id]?.trim()} onClick={()=>review(r.id,true)}>通过</button></div></div>}</article>)}
+ <h3>导入申请</h3>{requests.map(r=><article className="studio-task-row" key={r.id}><div><b>{r.studentIds.length} 人 · {r.status}</b><small>{r.studentIds.join('、')} · {r.reason||r.requesterId}</small></div>{canManageAdminPage(store,user,'课程与班级')&&r.status==='待审批'&&<div><label className="field">审批说明<input maxLength={500} value={reasons[r.id]||''} onChange={e=>setReasons(old=>({...old,[r.id]:e.target.value}))}/></label><div className="actions"><button disabled={!reasons[r.id]?.trim()} onClick={()=>review(r.id,false)}>拒绝</button><button disabled={!reasons[r.id]?.trim()} onClick={()=>review(r.id,true)}>通过</button></div></div>}</article>)}
  {!requests.length&&<p className="muted">暂无申请</p>}</details>
 }

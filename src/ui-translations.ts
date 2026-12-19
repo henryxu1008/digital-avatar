@@ -382,4 +382,24 @@ export const extraTranslations=`新增班级|Add Class
 分类|Category
 业务分类|Business Category
 提供者|Provider
-积分|Credits`;
+积分|Credits
+＋ 添加角色|＋ Add Role
+角色列表|Role List
+角色配置|Role Configuration
+角色名称|Role Name
+管理角色|Admin Role
+菜单权限|Menu Permissions
+子菜单|Submenus
+保存权限|Save Permissions
+角色变更记录|Role Change History
+暂无角色变更记录。|No role changes yet.
+创建管理员角色，勾选可管理的菜单，随后在管理员账号中绑定。|Create an admin role, select its menus, then assign it to an admin account.
+系统内置角色，权限固定。完整管理拥有全部菜单，受限管理可查看驾驶舱、用户目录和角色说明。|Built-in roles have fixed permissions. Full access includes all menus. Limited access includes the dashboard, user directory and role descriptions.
+勾选分组可授权当前子菜单。新增菜单默认不授权，半选表示该组有未授权菜单。运营驾驶舱默认可见，用户与权限仅完整管理员可管理。|Select a group to grant its current submenus. New menus are unassigned. A partial check means some menus are unassigned. The dashboard is always visible. Only full administrators manage accounts and permissions.
+放弃尚未保存的角色修改？|Discard unsaved role changes?
+保存失败，请检查角色名称是否重复或权限是否有效。|Unable to save. Check the role name and permissions.
+角色权限已保存，关联账号同步生效。|Permissions saved and applied to assigned accounts.
+此修改将同步影响关联账号，确定保存？|This change affects assigned accounts. Save changes?
+用户管理、角色与权限（只读）|User management and role permissions (read-only)
+新角色|New Role
+（已停用）| (Disabled)`;

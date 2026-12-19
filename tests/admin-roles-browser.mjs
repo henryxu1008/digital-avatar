@@ -1,0 +1,53 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+const origin='http://127.0.0.1:4227';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4227','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage();p.setDefaultTimeout(10000);
+ const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+ const route=page=>p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent(page));
+ async function login(id,password){await button(p,'管理端').click();await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill(password);await button(p,'登录').click();await button(p,'退出登录').waitFor()}
+ await p.goto(origin);await login('A001','Admin@2026');
+ await route('用户与权限');await button(p,'＋ 添加角色').click();
+ await p.getByLabel('角色名称').fill('运营专员');
+ await p.getByRole('checkbox',{name:'资源运营管理',exact:true}).check();
+ await p.locator('.role-menu-option').filter({has:p.getByRole('checkbox',{name:'资源运营管理',exact:true})}).locator('summary').click();
+ await p.getByRole('checkbox',{name:'资源运营管理 / 订单管理',exact:true}).uncheck();
+ await button(p,'保存权限').click();
+ await route('管理员账号');await button(p,'新增管理员').click();
+ const dialog=p.getByRole('dialog',{name:'管理员账号设置'});
+ const id=await dialog.getByLabel('管理员账号').inputValue();
+ await dialog.getByLabel('姓名').fill('运营专员账号');
+ await dialog.getByLabel('测试手机号').fill('19900008888');
+ await dialog.getByLabel('管理角色').selectOption({label:'运营专员'});
+ await dialog.getByLabel('登录密码').fill('Operator@2026');
+ await dialog.getByLabel('确认密码').fill('Operator@2026');
+ await button(dialog,'保存').click();await dialog.waitFor({state:'hidden'});
+ await button(p,'退出登录').click();await login(id,'Operator@2026');
+ const nav=p.getByRole('navigation',{name:'管理端导航'});
+ await button(nav,'资源运营管理').waitFor();
+ await button(nav,'资源运营管理').click();
+ assert.equal(await button(nav,'订单管理').count(),0);
+ assert.equal(await button(nav,'模型管理').count(),0);
+ await route('商品管理');await button(p,'新建平台商品').waitFor();
+ await button(p,'新建平台商品').click();
+ const product=p.getByRole('dialog',{name:'平台商品配置'});
+ await product.getByLabel('商品名称').fill('运营测试草稿');
+ await button(product,'保存草稿').click();await product.waitFor({state:'hidden'});
+ await route('场景路由');await p.getByRole('heading',{name:'无权访问此页面'}).waitFor();
+ await route('订单管理');await p.getByRole('heading',{name:'无权访问此页面'}).waitFor();
+ const adminTab=await p.context().newPage();await adminTab.goto(origin);
+ await button(adminTab,'管理端').click();await adminTab.getByLabel('校园账号',{exact:true}).fill('A001');
+ await adminTab.getByPlaceholder('请输入密码').fill('Admin@2026');await button(adminTab,'登录').click();
+ await adminTab.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('用户与权限'));
+ await button(adminTab,'运营专员').click();await adminTab.getByLabel('状态').selectOption('停用');
+ adminTab.once('dialog',d=>d.accept());await button(adminTab,'保存权限').click();
+ await p.getByRole('heading',{name:'管理端登录'}).waitFor();
+ await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill('Operator@2026');
+ await button(p,'登录').click();await p.getByText('账号或密码错误，或当前角色未获授权').waitFor();
+ await adminTab.close();
+ console.log('Custom administrator role browser flow passed');
+}finally{await browser?.close();server.kill()}

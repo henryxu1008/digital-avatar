@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit,roundPoints} from './identity.ts';
 import type {WalletKind} from './student-wallet.ts';
@@ -15,16 +16,16 @@ function effectiveCodes(s:Store):CreditCode[]{
  const saved=s.creditCodes||[];
  return [...saved,...demoCreditCodes.filter(d=>!saved.some(c=>c.code===d.code)).map(d=>({...d,limit:100000,expiresAt:'2100-01-01T00:00:00.000Z',createdAt:'2026-01-01T00:00:00.000Z',enabled:true}))];
 }
-export function creditCodesFor(s:Store,u:User){const a=activeUser(s,u.id);return a&&isFull(a)?effectiveCodes(s):[]}
+export function creditCodesFor(s:Store,u:User){const a=activeUser(s,u.id);return a&&canManageAdminPage(s,a,'额度与兑换码')?effectiveCodes(s):[]}
 export function codeUses(s:Store,code:string){return Object.values(s.personal).filter(p=>p.ledger.some(l=>l.redeemCode===code)).length}
 export function createCreditCode(s:Store,u:User,input:{code:string;amount:number;kind:WalletKind;limit:number;expiresAt:string}):Store{
  const a=activeUser(s,u.id),code=input.code.trim().toUpperCase();
- if(!a||!isFull(a)||!/^[A-Z0-9-]{6,40}$/.test(code)||code.startsWith('DEMO-')||(s.creditCodes||[]).some(c=>c.code===code)||!Number.isFinite(input.amount)||input.amount<=0||input.amount>100000||roundPoints(input.amount)!==input.amount||!['赠送','订阅','充值'].includes(input.kind)||!Number.isInteger(input.limit)||input.limit<1||input.limit>100000||!Number.isFinite(Date.parse(input.expiresAt))||Date.parse(input.expiresAt)<=Date.now())return s;
+ if(!a||!canManageAdminPage(s,a,'额度与兑换码')||!/^[A-Z0-9-]{6,40}$/.test(code)||code.startsWith('DEMO-')||(s.creditCodes||[]).some(c=>c.code===code)||!Number.isFinite(input.amount)||input.amount<=0||input.amount>100000||roundPoints(input.amount)!==input.amount||!['赠送','订阅','充值'].includes(input.kind)||!Number.isInteger(input.limit)||input.limit<1||input.limit>100000||!Number.isFinite(Date.parse(input.expiresAt))||Date.parse(input.expiresAt)<=Date.now())return s;
  const row:CreditCode={...input,code,enabled:true,createdAt:new Date().toISOString()};
  return audit({...s,creditCodes:[row,...effectiveCodes(s)]},a,'创建积分兑换码 '+code);
 }
 export function toggleCreditCode(s:Store,u:User,code:string):Store{
- const a=activeUser(s,u.id),codes=effectiveCodes(s);if(!a||!isFull(a)||!codes.some(c=>c.code===code))return s;
+ const a=activeUser(s,u.id),codes=effectiveCodes(s);if(!a||!canManageAdminPage(s,a,'额度与兑换码')||!codes.some(c=>c.code===code))return s;
  return audit({...s,creditCodes:codes.map(c=>c.code===code?{...c,enabled:!c.enabled}:c)},a,'切换兑换码状态 '+code);
 }
 export function availableCreditCode(s:Store,code:string){
@@ -32,7 +33,7 @@ export function availableCreditCode(s:Store,code:string){
  return c&&c.enabled&&Date.parse(c.expiresAt)>Date.now()&&codeUses(s,c.code)<c.limit?c:undefined;
 }
 export function reconciliationRows(s:Store,u:User){
- const a=activeUser(s,u.id);if(!a||!isFull(a))return [];
+ const a=activeUser(s,u.id);if(!a||!canManageAdminPage(s,a,'对账管理'))return [];
  const personal=s.users.filter(x=>['学生端','教师端'].includes(x.role)&&s.personal[x.id]).flatMap(x=>{
   const p=s.personal[x.id],sum=roundPoints(p.ledger.reduce((n,l)=>n+l.amount,0)),difference=roundPoints(p.points-sum);
   if(!difference)return [];
@@ -51,7 +52,7 @@ export function reconciliationRows(s:Store,u:User){
 }
 export function reviewReconciliation(s:Store,u:User,ownerId:string,reason:string):Store{
  const a=activeUser(s,u.id),row=reconciliationRows(s,u).find(r=>r.ownerId===ownerId);reason=reason.trim();
- if(!a||!isFull(a)||!row||row.review||!reason||reason.length>1000)return s;
+ if(!a||!canManageAdminPage(s,a,'对账管理')||!row||row.review||!reason||reason.length>1000)return s;
  const review:ReconciliationReview={ownerId,fingerprint:row.fingerprint,reason,reviewerId:a.id,time:new Date().toISOString()};
  return audit({...s,reconciliationReviews:[review,...(s.reconciliationReviews||[])]},a,'人工核查积分差异 '+ownerId);
 }

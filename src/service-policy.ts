@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,isFull,audit} from './identity.ts';
 import type {TrainingProduct} from './training-commerce.ts';
@@ -9,7 +10,7 @@ export const serviceCategorySettings=(s:Store):ServiceCategorySetting[]=>
 export const enabledServiceCategories=(s:Store)=>serviceCategorySettings(s).filter(c=>c.enabled).map(c=>c.name);
 export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean,create=false):Store{
  const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),value=name.trim();
- if(!actor||!isFull(actor)||!value||value.length>20||['全部','未分类','群聊'].includes(value))return s;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!value||value.length>20||['全部','未分类','群聊'].includes(value))return s;
  const old=settings.find(c=>c.name===value);
  if(create?!!old:!old)return s;
  if(!enabled&&!settings.some(c=>c.name!==value&&c.enabled))return s;

@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {useMemoryDialog} from './memory-dialog';
 import type {Store,User} from './identity';
 import {studentsFor} from './identity';
-import {memoryEnginePreference,saveMemoryEnginePreference,memoryGovernanceRows,governMemory} from './avatar-memory';
+import {memoryEnginePreference,saveMemoryEnginePreference,memoryGovernanceRows,memoryGovernanceStudents,governMemory} from './avatar-memory';
 import type {MemoryEnginePreference} from './avatar-memory';
 export function MemoryGovernance({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void}){
  const saved=memoryEnginePreference(store,user);
@@ -11,7 +11,7 @@ export function MemoryGovernance({store,user,setStore,notify}:{store:Store;user:
  const detailDirty=!!detail&&(detail.title.trim()!==detail.originalTitle||detail.content.trim()!==detail.originalContent);
  const closeDetail=()=>{if(!detailDirty||window.confirm('尚有未保存的修改，确认放弃？'))setDetail(null)};
  
- const students=saved?studentsFor(store,user):[],shownStudents=students.filter(s=>s.id===student||[s.name,s.id].join(' ').toLowerCase().includes(studentQuery.trim().toLowerCase())),rows=student?memoryGovernanceRows(store,user,student).filter(m=>[m.title,m.scope,m.source].join(' ').includes(query.trim())):[];
+ const students=saved?memoryGovernanceStudents(store,user):[],shownStudents=students.filter(s=>s.id===student||[s.name,s.id].join(' ').toLowerCase().includes(studentQuery.trim().toLowerCase())),rows=student?memoryGovernanceRows(store,user,student).filter(m=>[m.title,m.scope,m.source].join(' ').includes(query.trim())):[];
  const count=Math.max(1,Math.ceil(rows.length/10)),current=Math.min(page,count),selected=rows.find(m=>m.id===request?.id),liveDetail=rows.find(m=>m.id===detail?.id),detailStale=!!detail&&!!liveDetail&&(liveDetail.updatedAt!==detail.updatedAt||liveDetail.title!==detail.originalTitle||liveDetail.content!==detail.originalContent);
  useEffect(()=>{if(student&&!students.some(s=>s.id===student)){setStudent('');setRequest(null);setDetail(null);setPage(1);notify('该学生已不在授权范围内')}else if(request&&!selected){setRequest(null);notify('该记忆已不存在或权限已失效')}else if(detail&&!liveDetail){setDetail(null);notify('该记忆已不存在或权限已失效')}},[student,students.map(s=>s.id).join('|'),request?.id,selected?.id,detail?.id,liveDetail?.id]);
  useMemoryDialog(saved&&request&&selected?'request:'+request.id:saved&&detail&&liveDetail?'detail:'+detail.id:'',()=>{if(detail)closeDetail();else setRequest(null)});

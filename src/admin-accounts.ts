@@ -1,5 +1,6 @@
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,saveUser,audit} from './identity.ts';
+import {accountRoleEnabled} from './admin-roles.ts';
 
 export type AdminCredential={salt:string;hash:string};
 const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
@@ -16,7 +17,7 @@ export async function makeAdminCredential(password:string):Promise<AdminCredenti
 }
 export async function verifyAdminCredential(store:Store,id:string,password:string):Promise<User|undefined>{
  const actor=activeUser(store,id),credential=store.adminCredentials?.[id];
- if(!actor||actor.role!=='管理端'||!credential||!/^([0-9a-f]{2}){16}$/.test(credential.salt)||!/^([0-9a-f]{2}){32}$/.test(credential.hash)||password.length>128)return;
+ if(!actor||actor.role!=='管理端'||!accountRoleEnabled(store,actor)||!credential||!/^([0-9a-f]{2}){16}$/.test(credential.salt)||!/^([0-9a-f]{2}){32}$/.test(credential.hash)||password.length>128)return;
  const hash=await derive(password,credential.salt);
  let diff=0;for(let i=0;i<hash.length;i++)diff|=hash.charCodeAt(i)^credential.hash.charCodeAt(i);
  return diff===0?actor:undefined;

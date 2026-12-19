@@ -9,3 +9,8 @@ test('role sidebars retain all groups without duplicates',()=>{
   assert.deepEqual([...actual].sort(),[...expected].sort());
  }
 });
+test('administrator user and permissions group is last',()=>{
+ const groups=sidebarFor('管理端');
+ assert.equal(groups.at(-1).title,'用户与权限');
+ assert.ok(groups.at(-1).pages.some(p=>p.title==='用户管理'));
+});

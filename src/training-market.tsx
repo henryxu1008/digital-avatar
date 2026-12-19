@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles';
 import {ProductFeedbackAdmin} from './product-feedback-ui';
 import {useState} from 'react';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -36,7 +37,7 @@ export function TrainingGovernance({store,user,setStore,notify,mode='products'}:
  const [selected,setSelected]=useState(''),[note,setNote]=useState(''),[orderId,setOrderId]=useState(''),[refundReason,setRefundReason]=useState('');
  const [productQuery,setProductQuery]=useState(''),[productStatus,setProductStatus]=useState('全部'),[productLimit,setProductLimit]=useState(20),[orderQuery,setOrderQuery]=useState(''),[orderStatus,setOrderStatus]=useState('全部'),[orderLimit,setOrderLimit]=useState(20);
  const actor=activeUser(store,user.id);
- if(!actor||!isFull(actor))return <p>当前账号无审核权限。</p>;
+ if(!actor||!canManageAdminPage(store,actor,mode==='products'?'商品管理':'订单管理'))return <p>当前账号无审核权限。</p>;
  const products=store.users.filter(u=>u.role==='学生端'||u.role==='教师端').flatMap(u=>(store.personal[u.id]?.trainingProducts||[]).map(p=>({owner:u,product:p})));
  const current=products.find(x=>x.owner.id+'-'+x.product.id===selected);
  const orders=store.trainingTransactions||[],order=orders.find(o=>o.id===orderId);
@@ -59,7 +60,7 @@ export function TrainingGovernance({store,user,setStore,notify,mode='products'}:
 
 export function TrainingStatistics({store,user,navigate}:{store:Store;user:User;navigate:(p:string)=>void}){
  const [offset,setOffset]=useState(0),range=weekRange(offset),actor=activeUser(store,user.id);
- if(!actor||!isFull(actor))return <p>当前账号无统计权限。</p>;
+ if(!actor||!canManageAdminPage(store,actor,'订单管理'))return <p>当前账号无统计权限。</p>;
  const students=store.users.filter(isPersonalUser);
  const rows=students.map(u=>({user:u,stats:businessOverview(store,u,range.start,range.end)}));
  const orders=(store.trainingTransactions||[]).filter(o=>Date.parse(o.createdAt)>=range.start.getTime()&&Date.parse(o.createdAt)<range.end.getTime());

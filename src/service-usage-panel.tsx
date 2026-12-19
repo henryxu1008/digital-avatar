@@ -1,10 +1,11 @@
+import {canManageAdminPage} from './admin-roles';
 import {useState} from 'react';
 import type {Store} from './identity';
 import {activeUser,isFull} from './identity';
 export function ServiceUsagePanel({store,principalId,mode='buyer',onSession}:{store:Store;principalId:string;mode?:'buyer'|'seller'|'admin';onSession?:(id:string)=>void}){
  const [query,setQuery]=useState(''),[filter,setFilter]=useState('全部'),[page,setPage]=useState(1);
  const actor=activeUser(store,principalId);
- if(mode==='admin'&&(!actor||!isFull(actor))||mode==='seller'&&(!actor||!['学生端','教师端'].includes(actor.role)))return null;
+ if(mode==='admin'&&(!actor||!canManageAdminPage(store,actor,'订单管理'))||mode==='seller'&&(!actor||!['学生端','教师端'].includes(actor.role)))return null;
  const rows=(store.serviceUsage||[]).filter(x=>mode==='admin'||(mode==='seller'?x.ownerId===principalId:x.buyerId===principalId));
  const name=(id:string)=>id==='platform'?'平台':store.users.find(u=>u.id===id)?.name||store.visitorAccounts?.find(v=>'visitor:'+v.id===id)?.name||id;
  const filtered=rows.filter(x=>(filter==='全部'||(filter==='本人使用'?x.buyerId===x.ownerId:x.buyerId!==x.ownerId))&&[x.productName,x.productId,x.sessionId,x.id,name(x.buyerId),name(x.ownerId)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));

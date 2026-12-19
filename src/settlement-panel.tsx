@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles';
 import {useState} from 'react';
 import type {Store,User} from './identity';
 import {activeUser,isFull} from './identity';
@@ -8,7 +9,7 @@ import {spendablePoints} from './wallet-allocation';
 export function SettlementPanel({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void}){
  const [rate,setRate]=useState(String(commissionPolicy(store).rate)),[teacher,setTeacher]=useState(''),[amount,setAmount]=useState('');
  const [visitor,setVisitor]=useState(''),[visitorAmount,setVisitorAmount]=useState('');
- const actor=activeUser(store,user.id);if(!actor||!isFull(actor))return null;
+ const actor=activeUser(store,user.id);if(!actor||!canManageAdminPage(store,actor,'额度与兑换码'))return null;
  const teachers=store.users.filter(u=>u.role==='教师端'&&u.status==='启用'),policy=commissionPolicy(store);
  function save(next:Store,message:string){if(next===store){notify('操作未完成，请检查金额、权限或当前配置');return false}setStore(next);notify(message);return true}
  return <><section className="training-table"><h2>平台抽成规则</h2><p className="muted">所有商品按实际计量积分结算。本人使用仍扣费，作者不获得自有收益。</p>

@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit} from './identity.ts';
 import type {DiscoverAgent} from './agent-directory.ts';
@@ -7,7 +8,7 @@ export type PlatformService={id:string;agentId:string;name:string;description:st
 export function savePlatformService(s:Store,u:User,agents:DiscoverAgent[],d:Omit<PlatformService,'id'|'version'|'published'>&{id?:string},publish:boolean):Store{
  const actor=activeUser(s,u.id),old=s.platformServices?.find(x=>x.id===d.id);
  const rate=validTokenRate;
- if(!actor||!isFull(actor)||d.id&&!old||!d.name.trim()||d.name.trim().length>80||d.description.length>1000)return s;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||d.id&&!old||!d.name.trim()||d.name.trim().length>80||d.description.length>1000)return s;
  if((d.agentId||publish)&&!agents.some(a=>a.id===d.agentId&&!a.ownerId&&a.courseId===undefined))return s;
  if((d.category||publish)&&!enabledServiceCategories(s).includes(d.category)||(d.inputRate||publish)&&!rate(d.inputRate)||(d.outputRate||publish)&&!rate(d.outputRate)||publish&&!d.description.trim())return s;
  if(publish&&contentBlocked(s,d.name+' '+d.description,'公开发布'))return s;
@@ -17,10 +18,10 @@ export function savePlatformService(s:Store,u:User,agents:DiscoverAgent[],d:Omit
 }
 export function removePlatformService(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id),item=s.platformServices?.find(x=>x.id===id);
- if(!actor||!isFull(actor)||!item||item.published||(s.serviceUsage||[]).some(x=>x.ownerId==='platform'&&x.productId===id))return s;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||item.published||(s.serviceUsage||[]).some(x=>x.ownerId==='platform'&&x.productId===id))return s;
  return audit({...s,platformServices:(s.platformServices||[]).filter(x=>x.id!==id)},actor,'删除未使用的平台商品 '+item.name);
 }
 export function unpublishPlatformService(s:Store,u:User,id:string):Store{
- const actor=activeUser(s,u.id);if(!actor||!isFull(actor)||!s.platformServices?.some(x=>x.id===id&&x.published))return s;
+ const actor=activeUser(s,u.id);if(!actor||!canManageAdminPage(s,actor,'商品管理')||!s.platformServices?.some(x=>x.id===id&&x.published))return s;
  return audit({...s,platformServices:s.platformServices.map(x=>x.id===id?{...x,published:false,version:crypto.randomUUID()}:x)},actor,'下架平台服务 '+id);
 }

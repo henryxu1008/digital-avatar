@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit} from './identity.ts';
 import type {DiscoverAgent} from './agent-directory.ts';
@@ -12,7 +13,7 @@ export function platformAgentsFor(s:Store,presets:DiscoverAgent[]):DiscoverAgent
  return [...presets,...(s.platformAgents||[]).filter(a=>!ids.has(a.id)).map(a=>({id:a.id,name:a.name,intro:a.intro,welcome:a.welcome,category:'平台能力',tags:[],glyph:a.name.slice(0,1),tone:'violet'}))];
 }
 export function savePlatformProductWithAgent(s:Store,u:User,presets:DiscoverAgent[],product:Omit<PlatformService,'id'|'version'|'published'>&{id?:string},agent:PlatformAgentInput|undefined,publish:boolean):Store{
- const actor=activeUser(s,u.id);if(!actor||!isFull(actor))return s;
+ const actor=activeUser(s,u.id);if(!actor||!canManageAdminPage(s,actor,'商品管理'))return s;
  let next=s,draft=product;
  const existing=s.platformAgents?.find(a=>a.id===product.agentId);
  if(!agent&&publish&&existing&&(!existing.name.trim()||!existing.intro.trim()||!existing.prompt.trim()||!s.models.some(m=>m.id===existing.modelId&&m.enabled)))return s;

@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,isFull,audit,studentsFor} from './identity.ts';
@@ -102,12 +103,17 @@ export function syncCourseLearningMemories(s:Store,u:User,cid:number,rows:{point
  return memories.some((m,i)=>m!==p.memories?.[i])?{...next,personal:{...next.personal,[u.id]:{...p,memories}}}:next;
 }
 export type MemoryEnginePreference={backend:'pgvector'|'独立记忆服务';vectorModel:string};
-export function memoryEnginePreference(s:Store,u:User):MemoryEnginePreference|undefined{const a=activeUser(s,u.id);return a&&isFull(a)?s.memoryEnginePreference||{backend:'pgvector',vectorModel:''}:undefined}
+export function memoryEnginePreference(s:Store,u:User):MemoryEnginePreference|undefined{const a=activeUser(s,u.id);return a&&canManageAdminPage(s,a,'记忆治理')?s.memoryEnginePreference||{backend:'pgvector',vectorModel:''}:undefined}
 export function saveMemoryEnginePreference(s:Store,u:User,input:MemoryEnginePreference):Store{
- const a=activeUser(s,u.id);if(!a||!isFull(a)||!['pgvector','独立记忆服务'].includes(input.backend)||!input.vectorModel.trim()||input.vectorModel.length>120)return s;
+ const a=activeUser(s,u.id);if(!a||!canManageAdminPage(s,a,'记忆治理')||!['pgvector','独立记忆服务'].includes(input.backend)||!input.vectorModel.trim()||input.vectorModel.length>120)return s;
  return audit({...s,memoryEnginePreference:{...input,vectorModel:input.vectorModel.trim()}},a,'保存记忆引擎配置（未切换运行服务）');
 }
-export function memoryGovernanceRows(s:Store,u:User,studentId:string){const a=activeUser(s,u.id);if(!a||!isFull(a)||!studentsFor(s,a).some(x=>x.id===studentId))return [];return (s.personal[studentId]?.memories||[])}
+export function memoryGovernanceStudents(s:Store,u:User){
+ if(!canManageAdminPage(s,u,'记忆治理'))return [];
+ const ids=new Set(s.classes.flatMap(c=>c.studentIds));
+ return s.users.filter(x=>x.role==='学生端'&&x.status==='启用'&&ids.has(x.id));
+}
+export function memoryGovernanceRows(s:Store,u:User,studentId:string){if(!memoryGovernanceStudents(s,u).some(x=>x.id===studentId))return [];return (s.personal[studentId]?.memories||[])}
 export function governMemory(s:Store,u:User,studentId:string,id:string,action:'view'|'delete'|'edit',reason:string,patch?:{title:string;content:string}):Store{
  const a=activeUser(s,u.id),owner=activeUser(s,studentId),m=memoryGovernanceRows(s,u,studentId).find(x=>x.id===id);
  if(!a||!owner||!m||!reason.trim()||reason.length>200)return s;

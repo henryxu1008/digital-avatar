@@ -17,7 +17,7 @@ try{
   await p.locator('.teacher-course-links button').filter({hasText:label}).click();
   if(label==='课程专属商品')await p.getByText(/列表仅展示本课程专属商品/).waitFor();
   else await p.getByRole('heading',{name:heading,exact:true}).first().waitFor();
-  if(label==='班级与学生'){const dialog=p.getByRole('dialog',{name:'班级详情'});await dialog.waitFor();await dialog.getByRole('button',{name:'×'}).click()}
+  if(label==='班级与学生'){const dialog=p.getByRole('dialog',{name:'班级详情'});await dialog.waitFor();await dialog.getByRole('button',{name:'关闭'}).click()}
   await btn('← 返回课程详情').click();await p.getByRole('heading',{name:'课程教学资源'}).waitFor();
  }
  await btn('← 返回课程列表').click();

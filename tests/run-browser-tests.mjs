@@ -10,7 +10,7 @@ const files=(await readdir(path.join(root,'tests')))
 const failed=[];
 for(const file of files){
  const code=await new Promise(resolve=>{
-  const child=spawn(process.execPath,[path.join('tests',file)],{cwd:root,stdio:'inherit'});
+  const child=spawn(process.execPath,['--experimental-strip-types',path.join('tests',file)],{cwd:root,stdio:'inherit'});
   child.on('error',()=>resolve(1));
   child.on('exit',code=>resolve(code??1));
  });

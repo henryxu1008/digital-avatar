@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles';
 import {useState} from 'react';
 import type {Store,User} from './identity';
 import {isFull} from './identity';
@@ -5,7 +6,7 @@ import {feedbackFor,submitFeedback,respondFeedback} from './feedback-cases';
 import type {FeedbackCase} from './feedback-cases';
 
 export function FeedbackPanel({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void}){
- const admin=isFull(user),rows=feedbackFor(store,user);
+ const admin=canManageAdminPage(store,user,'申诉管理'),rows=feedbackFor(store,user);
  const [kind,setKind]=useState<FeedbackCase['kind']>('反馈'),[subject,setSubject]=useState(''),[content,setContent]=useState(''),[work,setWork]=useState(''),[filter,setFilter]=useState('全部'),[selected,setSelected]=useState(''),[reply,setReply]=useState('');
  const current=rows.find(c=>c.id===selected),works=(store.communityWorks||[]).filter(w=>w.ownerId===user.id);
  function submit(){const next=submitFeedback(store,user,{id:crypto.randomUUID(),kind,subject,content,workId:kind==='申诉'?work:undefined});if(next===store){notify('提交失败，请检查内容及权限');return}setStore(next);setSubject('');setContent('');setWork('');notify('已提交，处理结果可在此查看')}

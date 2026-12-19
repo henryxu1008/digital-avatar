@@ -6,7 +6,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,page}:{store:Store
  const [draft,setDraft]=useState<ModelRouting>(()=>structuredClone(routingFor(store))),[testUser,setTestUser]=useState('S001'),[testCourse,setTestCourse]=useState(''),[testScene,setTestScene]=useState<typeof routingScenes[number]>('课堂答疑'),[result,setResult]=useState('');
  const modelOptions=<><option value="">未配置</option>{store.models.filter(m=>m.enabled).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</>;
  const patch=(p:Partial<ModelRouting>)=>setDraft(d=>({...d,...p}));
- function save(){const next=saveRouting(store,user,draft);if(next===store){notify('保存失败，请检查模型、端点及授权配置');return}setStore(next);notify('路由配置已保存')}
+ function save(){const next=saveRouting(store,user,draft,page==='本地模型'?'本地模型':'场景路由');if(next===store){notify('保存失败，请检查模型、端点及授权配置');return}setStore(next);notify('路由配置已保存')}
  function check(){const u=store.users.find(u=>u.id===testUser);if(!u){setResult('请选择有效用户');return}const r=resolveModelRoute(store,u,testScene,testCourse?+testCourse:undefined);setResult(r.error||('配置命中 · '+(store.models.find(m=>m.id===r.modelId)?.name||'')+' · '+(r.local?'本地':'云端')))}
  return <section className="table-wrap"><h2>{page==='本地模型'?'本地模型配置':'模型场景路由'}</h2><p className="muted">保存本地配置并验证路由规则。实际模型连接及热生效需接入服务端。</p>
  {page==='本地模型'?<>{store.models.map(m=><label className="field" key={m.id}>{m.provider} · {m.name}<input type="url" placeholder="本地服务地址，留空移除" value={draft.localEndpoints[m.id]||''} onChange={e=>{const next={...draft.localEndpoints};if(e.target.value)next[m.id]=e.target.value;else delete next[m.id];patch({localEndpoints:next})}}/></label>)}</>:<>

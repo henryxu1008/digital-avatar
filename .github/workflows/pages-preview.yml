@@ -35,19 +35,7 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: node --experimental-strip-types --test tests/*.test.mjs
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
-      - run: node tests/training-commerce-browser.mjs
-      - run: node tests/commerce-browser.mjs
-      - run: node tests/student-wallet-browser.mjs
-      - run: node tests/community-browser.mjs
-      - run: node --experimental-strip-types tests/market-conversations-browser.mjs
-      - run: node --experimental-strip-types tests/course-library-browser.mjs
-      - run: node tests/teacher-course-management-browser.mjs
-      - run: node tests/teaching-cockpit-browser.mjs
-      - run: node --experimental-strip-types tests/conversation-favorites-browser.mjs
-      - run: node --experimental-strip-types tests/settlement-browser.mjs
-      - run: node --experimental-strip-types tests/course-service-browser.mjs
-      - run: node --experimental-strip-types tests/persistence-browser.mjs
+      - run: npm run test:browser:all
       - run: npm run build -- --base=./
         env:
           VITE_VERIFICATION_API_URL: ${{ vars.VITE_VERIFICATION_API_URL }}

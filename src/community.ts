@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles.ts';
 import {contentBlocked} from './content-safety.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,isFull,audit} from './identity.ts';
@@ -57,12 +58,12 @@ export function revokeClassSharing(s:Store,u:User,id:string):Store{
 }
 export function reviewCommunityWork(s:Store,u:User,id:string,approved:boolean,reason:string):Store{
  const actor=activeUser(s,u.id),w=works(s).find(w=>w.id===id);reason=reason.trim();
- if(!actor||!isFull(actor)||!w||w.status!=='待审核'||!reason||reason.length>1000||approved&&!communitySourceAvailable(s,w))return s;
+ if(!actor||!canManageAdminPage(s,actor,'内容审核')||!w||w.status!=='待审核'||!reason||reason.length>1000||approved&&!communitySourceAvailable(s,w))return s;
  if(approved&&contentBlocked(s,w.title+' '+w.description+' '+w.content,'公开发布'))return s;
  const time=now(),status=approved?'已公开':'审核未通过';
  return audit(update(s,{...w,status,reviewReason:reason,reviewedAt:time,reviewerId:actor.id,updatedAt:time,history:[...w.history,{status,time,reason}]}),actor,'作品公开审核 '+w.id+' '+status);
 }
-export function communityReviewQueue(s:Store,u:User){const a=activeUser(s,u.id);return a&&isFull(a)?works(s).filter(w=>w.history.some(h=>h.status==='待审核')):[]}
+export function communityReviewQueue(s:Store,u:User){const a=activeUser(s,u.id);return a&&canManageAdminPage(s,a,'内容审核')?works(s).filter(w=>w.history.some(h=>h.status==='待审核')):[]}
 export function communityActivity(s:Store,u:User,workId:string){
  if(!publicCommunityWorks(s,u).some(w=>w.id===workId))return {comments:[],saved:false};
  const rows=interactions(s).filter(i=>i.workId===workId);

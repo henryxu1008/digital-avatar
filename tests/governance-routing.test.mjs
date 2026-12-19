@@ -31,8 +31,8 @@ test('model routing validates permissions and sensitive course local requirement
  assert.match(resolveModelRoute(s,student,'课堂答疑',1).error,/本地/);
  assert.match(resolveModelRoute(s,other,'课堂答疑',1).error,/权限/);
  config={...config,localEndpoints:{[model.id]:'http://localhost:8080'},restrictUsers:true,allowedUserIds:[student.id]};
- s=saveRouting(s,admin,config);
+ s=saveRouting(s,admin,config,'本地模型');s=saveRouting(s,admin,config);
  assert.deepEqual(resolveModelRoute(s,student,'课堂答疑',1),{modelId:model.id,local:true});
  assert.match(resolveModelRoute(s,teacher,'课堂答疑',1).error,/白名单/);
- assert.equal(saveRouting(s,admin,{...config,localEndpoints:{[model.id]:'https://user:secret@example.com'}}),s);
+ assert.equal(saveRouting(s,admin,{...config,localEndpoints:{[model.id]:'https://user:secret@example.com'}},'本地模型'),s);
 });

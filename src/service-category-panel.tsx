@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles';
 import {useState} from 'react';
 import type {Store,User} from './identity';
 import {isFull} from './identity';
@@ -6,7 +7,7 @@ import {serviceCategorySettings,updateServiceCategory} from './service-policy';
 export function ServiceCategoryPanel({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void}){
  const [name,setName]=useState('');
  const settings=serviceCategorySettings(store),lastEnabled=settings.filter(c=>c.enabled).length===1;
- if(!isFull(user))return null;
+ if(!canManageAdminPage(store,user,'商品管理'))return null;
  function save(value:string,enabled:boolean,create=false){
   if(!enabled&&!create){const count=(store.platformServices||[]).filter(p=>p.published&&p.category===value).length+store.users.reduce((n,u)=>n+(store.personal[u.id]?.trainingProducts||[]).filter(p=>p.status==='已发布'&&p.policy?.category===value).length,0);if(count&&!window.confirm('该分类关联 '+count+' 件已发布商品。停用后商品仍可使用，新商品不可选择此分类。继续？'))return}
   const next=updateServiceCategory(store,user,value,enabled,create);

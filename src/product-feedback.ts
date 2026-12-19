@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit} from './identity.ts';
 import {principalKey} from './market-conversations.ts';
@@ -12,6 +13,6 @@ export function saveProductFeedback(s:Store,p:MarketPrincipal,ownerId:string,pro
 }
 export function resolveProductFeedback(s:Store,u:User,id:string,resolution:string):Store{
  const actor=activeUser(s,u.id),text=resolution.trim();
- if(!actor||!isFull(actor)||!text||text.length>1000||!s.productFeedback?.some(x=>x.id===id))return s;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!text||text.length>1000||!s.productFeedback?.some(x=>x.id===id))return s;
  return audit({...s,productFeedback:s.productFeedback.map(x=>x.id===id?{...x,resolution:text}:x)},actor,'处理商品评价 '+id);
 }

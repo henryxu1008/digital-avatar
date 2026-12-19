@@ -1,3 +1,4 @@
+import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User,Ledger} from './identity.ts';
 import {activeUser,isFull,audit,roundPoints,courseIds as courseIdsForDraft} from './identity.ts';
 import {skillsFor} from './student-skills.ts';
@@ -75,12 +76,12 @@ export function changeTrainingProduct(s:Store,u:User,id:string,action:'submit'|'
 export function reviewTrainingProduct(s:Store,u:User,ownerId:string,id:string,approved:boolean,note:string):Store{
  const actor=activeUser(s,u.id),owner=s.personal[ownerId],p=owner?.trainingProducts?.find(x=>x.id===id);
  const seller=s.users.find(x=>x.id===ownerId&&isPersonalUser(x));
- if(!actor||!isFull(actor)||!seller||!p||p.status!=='待审核'||!note.trim()||note.length>1000||approved&&(seller.status!=='启用'||trainingPublishIssue(s,seller,p)))return s;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!seller||!p||p.status!=='待审核'||!note.trim()||note.length>1000||approved&&(seller.status!=='启用'||trainingPublishIssue(s,seller,p)))return s;
  return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(x=>x.id===id?{...x,status:approved?'已发布':'审核未通过',reviewNote:note.trim(),updatedAt:productTime(x.updatedAt)}:x)}}},actor,(approved?'审核发布':'审核驳回')+'技能商品 '+id);
 }
 export function adminUnpublishTrainingProduct(s:Store,u:User,ownerId:string,id:string,reason:string):Store{
  const actor=activeUser(s,u.id),owner=s.personal[ownerId],item=owner?.trainingProducts?.find(p=>p.id===id);
- if(!actor||!isFull(actor)||!owner||!item||item.status!=='已发布'||!reason.trim()||reason.length>1000)return s;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!owner||!item||item.status!=='已发布'||!reason.trim()||reason.length>1000)return s;
  return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(p=>p.id===id?{...p,versions:previousVersion(p),status:'已下架',reviewNote:reason.trim(),updatedAt:productTime(p.updatedAt)}:p)}}},actor,'下架技能商品 '+id+' · '+reason.trim());
 }
 export function publishedProducts(s:Store,u:User){
@@ -118,7 +119,7 @@ export function actTrainingOrder(s:Store,u:User,id:string,action:'confirm'|'canc
 }
 export function refundStalledTrainingOrder(s:Store,u:User,id:string,reason:string):Store{
  const actor=activeUser(s,u.id),o=s.trainingTransactions?.find(x=>x.id===id);
- if(!actor||!isFull(actor)||!o||o.status!=='待执行'||!o.buyerId||!s.personal[o.buyerId]||!reason.trim()||reason.length>1000)return s;
+ if(!actor||!canManageAdminPage(s,actor,'订单管理')||!o||o.status!=='待执行'||!o.buyerId||!s.personal[o.buyerId]||!reason.trim()||reason.length>1000)return s;
  const amount=Number(o.price);if(!Number.isFinite(amount)||amount<=0||!hasOrderDebit(s,o.buyerId,id,amount))return s;
  const next=postPoints(s,o.buyerId,amount,'模拟订单人工退款 · '+id,orderRefundParts(s,o.buyerId,id));
  return audit({...next,trainingTransactions:(s.trainingTransactions||[]).map(x=>x.id===id?{...x,status:'已退款',refundId:'refund-'+id,result:'人工退款：'+reason.trim()}:x)},actor,'模拟订单人工退款 '+id+' · '+reason.trim());

@@ -11,7 +11,8 @@ type TemplateDraft={id?:string;courseId?:number;title:string;references:string;g
 const emptyDraft=(courseId?:number):TemplateDraft=>({courseId,title:'',references:'',guide:'',acceptance:'',enabled:true});
 const states=['待开始','进行中','待验收','需补充','已验收'];
 export function ExperimentPanel({store,user,setStore,notify,page,initialCourse,onArrange,initialTemplate,initialRun,initialStatus,onOperate,onMine}:Props){
- const data=scopedState(store,user),teacher=user.role==='教师端',student=user.role==='学生端',admin=user.role==='管理端',library=!student&&['实验项目','实验项目库','官方实验项目'].includes(page);
+ const scoped=scopedState(store,user),teacher=user.role==='教师端',student=user.role==='学生端',admin=user.role==='管理端',library=!student&&['实验项目','实验项目库','官方实验项目'].includes(page);
+ const data=admin&&page==='实训统计'?{...scoped,courses:store.courses}:scoped;
  const [courseFilter,setCourseFilter]=useState(initialCourse?String(initialCourse):'全部'),[query,setQuery]=useState(''),[stateFilter,setStateFilter]=useState(initialStatus||'全部');
  const [detail,setDetail]=useState<ExperimentTemplate|ExperimentAssignment|null>(null);
  const [templateDraft,setTemplateDraft]=useState<TemplateDraft|null>(null),[templateBaseline,setTemplateBaseline]=useState<TemplateDraft|null>(null);

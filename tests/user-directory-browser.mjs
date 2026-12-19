@@ -43,11 +43,11 @@ try{
  await page.getByRole('dialog',{name:'账号详情'}).getByText('关联班级 · 未分配').waitFor();
  await page.getByRole('dialog',{name:'账号详情'}).getByRole('button',{name:'关闭',exact:true}).first().click();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('课程与班级'));
- await page.getByRole('button',{name:'调整班级授权'}).first().click();
- const cls=page.getByRole('dialog',{name:'调整班级授权'});await cls.waitFor();
- assert.equal(await cls.getByRole('button',{name:'确认授权'}).isDisabled(),true);
+ await page.getByRole('button',{name:'编辑班级'}).first().click();
+ const cls=page.getByRole('dialog',{name:'编辑班级'});await cls.waitFor();
+ assert.equal(await cls.getByRole('button',{name:'保存班级'}).isDisabled(),true);
  await cls.getByLabel('班级名称').fill('人工智能实验班甲更新');
- await cls.getByRole('button',{name:'确认授权'}).click();await cls.waitFor({state:'hidden'});
+ await cls.getByRole('button',{name:'保存班级'}).click();await cls.waitFor({state:'hidden'});
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('组织管理'));
  await page.getByRole('button',{name:'新增组织'}).click();
  const org=page.getByRole('dialog',{name:'新增组织'});await org.getByLabel('组织名称').fill('测试教学组织');
@@ -58,9 +58,10 @@ try{
  await newClass.getByLabel('所属组织').selectOption({label:'测试教学组织'});
  await newClass.getByLabel('班级名称').fill('新增测试班级');
  await newClass.getByLabel('授课教师').selectOption('T001');
- await newClass.getByLabel('学生甲 · S001').check();
  await newClass.getByRole('button',{name:'创建班级'}).click();await newClass.waitFor({state:'hidden'});
  await page.getByText('新增测试班级',{exact:true}).waitFor();
+ await page.locator('article').filter({hasText:'新增测试班级'}).getByRole('button',{name:'管理学生'}).click();
+ const roster=page.getByRole('dialog',{name:'管理学生'});await roster.getByLabel('学生甲 · S001').check();await roster.getByRole('button',{name:'保存名单'}).click();await roster.waitFor({state:'hidden'});
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('资源广场'));await page.reload();
  await page.getByText('暂无已发布商品').waitFor();

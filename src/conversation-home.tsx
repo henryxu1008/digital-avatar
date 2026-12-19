@@ -117,7 +117,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  {room?<><div ref={log} className="home-chat-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=><div key={m.id} className={m.senderId===user.id?'home-chat-user':'home-room-other'}><small>{room.people.find(p=>p.id===m.senderId)?.name||'成员'}</small><div>{m.q}</div><RoomServiceReply message={m}/></div>):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
  <RoomComposer key={room.id} store={store} user={user} platform={platform} setStore={setStore} roomId={room.id} drafts={roomDrafts.current}/></>:
  target?<div className="conversation-home-market"><MarketConversation key={selection} drafts={drafts.current} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id}/></div>:
- <><div className="home-chat-history"><div className="home-chat-empty"><h3>选择会话开始交流</h3><p>选择资源商品或群聊。商品按输入和输出 Token 扣除积分，使用本人商品也计费。</p></div></div>
+ <><div className="home-chat-history"><div className="home-chat-empty"><h3>{user.role==='教师端'?'您好，'+user.name+(user.name.endsWith('老师')?'':'老师')+'！':'选择会话开始交流'}</h3><p>选择资源商品或群聊开始交流。商品按输入和输出 Token 扣除积分，使用本人商品也计费。</p></div></div>
  <div className="conversation-empty-compose"><textarea aria-label="会话消息" placeholder="请先选择聊天对象" disabled/><button type="button" className="primary" disabled>发送</button></div></>}
  {picker&&<TargetPicker targets={targets} categories={serviceCategorySettings(store).map(c=>c.name)} mode={picker} onClose={()=>setPicker(null)} onConfirm={confirm}/>}
  </section>;

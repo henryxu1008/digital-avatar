@@ -1,11 +1,12 @@
 import {useState} from 'react';
 import type {Store,User} from './identity';
 import {isFull,scopedState} from './identity';
+import {canManageAdminPage} from './admin-roles';
 import {ticketsFor,submitTicket,updateTicket,announcementsFor,saveAnnouncement,saveServiceInfo} from './service-linkage';
 import type {SupportTicket,PlatformAnnouncement} from './service-linkage';
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void};
 export function ServicePanel({store,user,setStore,notify}:Props){
- const admin=isFull(user),rows=ticketsFor(store,user),courses=scopedState(store,user).courses;
+ const admin=canManageAdminPage(store,user,'人工受理台'),rows=ticketsFor(store,user),courses=scopedState(store,user).courses;
  const [kind,setKind]=useState<SupportTicket['kind']>('在线咨询'),[subject,setSubject]=useState(''),[description,setDescription]=useState(''),[course,setCourse]=useState(''),[requestId,setRequestId]=useState(()=>crypto.randomUUID()),[filter,setFilter]=useState('全部'),[selected,setSelected]=useState(''),[reply,setReply]=useState('');
  const current=rows.find(t=>t.id===selected);
  const commit=(next:Store,msg:string)=>{if(next===store){notify('操作未保存，请检查权限、内容及当前状态');return false}setStore(next);notify(msg);return true};
