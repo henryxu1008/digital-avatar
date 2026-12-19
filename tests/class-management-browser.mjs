@@ -51,6 +51,12 @@ try{
  await edit.getByLabel('搜索授课教师').press('Escape');
  assert.equal(await edit.getByLabel('搜索授课教师').count(),0);
  await edit.getByLabel('移除 教师乙').waitFor();
+ await edit.getByLabel('移除 教师乙').click();
+ assert.equal(await edit.getByLabel('移除 教师乙').count(),0);
+ await edit.getByRole('button',{name:'选择授课教师'}).click();
+ await edit.getByLabel('搜索授课教师').fill('T-SECOND');
+ await edit.getByRole('checkbox',{name:/教师乙.*T-SECOND/}).check();
+ await edit.getByRole('button',{name:'完成选择'}).click();
  await edit.getByRole('button',{name:'保存班级'}).click();await edit.waitFor({state:'hidden'});
  await card('人工智能实验班甲').getByText(/教师甲、教师乙/).waitFor();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T-SECOND'));

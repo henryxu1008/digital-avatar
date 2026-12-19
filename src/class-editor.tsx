@@ -1,6 +1,6 @@
 import {organizationStatus} from './identity';
 import {translate} from './i18n';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import type {Store,Classroom} from './identity';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {classTeacherIds} from './class-teachers';
@@ -8,6 +8,7 @@ import {classTeacherIds} from './class-teachers';
 export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:Classroom;onClose:()=>void;onSave:(c:Classroom)=>boolean}){
  const [draft,setDraft]=useState(()=>({...initial,teacherIds:classTeacherIds(initial)})),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[teacherQuery,setTeacherQuery]=useState('');
  const [teacherOpen,setTeacherOpen]=useState(false);
+ const teacherListId=useId();
  const teacherPicker=useRef<HTMLDivElement>(null),teacherSearch=useRef<HTMLInputElement>(null),teacherTrigger=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
   if(!teacherOpen)return;
@@ -28,6 +29,7 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  function reload(){const latest=store.classes.find(c=>c.id===initial.id);if(!latest)return;baseline.current=latest;setDraft({...latest,teacherIds:classTeacherIds(latest)});setError('');setConflict(false)}
  function save(){
   if(!draft.name.trim()){setError('请填写班级名称。');return}
+  if(draft.teacherIds.some(id=>!teachers.some(t=>t.id===id))){setError('部分已选教师资料已失效，请移除后重新选择。');return}
   if(store.classes.some(c=>c.id!==draft.id&&c.orgId===draft.orgId&&c.name.trim()===draft.name.trim())){setError('该组织中已有同名班级。');return}
   const latest=store.classes.find(c=>c.id===draft.id);
   if(!creating&&(!latest||metadata(latest)!==metadata(baseline.current))){setConflict(!!latest);setError(latest?'班级资料已被其他操作更新，请重新加载后编辑。':'该班级已被删除，请关闭窗口。');return}
@@ -40,16 +42,16 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  <label className="field">所属组织<select value={draft.orgId} onChange={e=>setDraft({...draft,orgId:e.target.value})}>{store.orgs.filter(o=>organizationStatus(o)==='启用'||o.id===draft.orgId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
  <label className="field">班级名称<input maxLength={80} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
  <div className="class-teacher-picker" ref={teacherPicker} data-escape-scope={teacherOpen?'open':undefined} onKeyDown={e=>{if(e.key==='Escape'&&teacherOpen){e.preventDefault();e.stopPropagation();setTeacherOpen(false);teacherTrigger.current?.focus()}}}>
- <span className="class-teacher-label">授课教师 · 已选 {draft.teacherIds.length} 位</span>
- <button ref={teacherTrigger} type="button" className="class-teacher-trigger" aria-expanded={teacherOpen} onClick={()=>{setTeacherOpen(!teacherOpen);setTeacherQuery('')}}><span>选择授课教师</span><span aria-hidden="true">{teacherOpen?'▴':'▾'}</span></button>
- {!!draft.teacherIds.length&&<div className="class-teacher-selected">{draft.teacherIds.map(id=>{const u=teachers.find(t=>t.id===id);return <span key={id}>{u?.name||id}{u?.employeeNumber?' · '+u.employeeNumber:''}<button type="button" aria-label={'移除 '+(u?.name||id)} onClick={()=>setDraft({...draft,teacherIds:draft.teacherIds.filter(x=>x!==id)})}>×</button></span>})}</div>}
- {teacherOpen&&<div className="class-teacher-dropdown"><input ref={teacherSearch} aria-label="搜索授课教师" placeholder="搜索教师姓名、工号或账号" value={teacherQuery} onChange={e=>setTeacherQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}}/>
- <div className="class-teacher-options">{visibleTeachers.map(u=><label key={u.id}><input type="checkbox" checked={draft.teacherIds.includes(u.id)} onChange={e=>setDraft({...draft,teacherIds:e.target.checked?[...draft.teacherIds,u.id]:draft.teacherIds.filter(id=>id!==u.id)})}/><span>{u.name} <small>{u.employeeNumber?'工号 '+u.employeeNumber:u.id}{u.status==='停用'?' · 已停用':''}</small></span></label>)}
+ <span className="class-teacher-label" aria-live="polite">授课教师 · 已选 {draft.teacherIds.length} 位</span>
+ <button ref={teacherTrigger} type="button" className="class-teacher-trigger" aria-expanded={teacherOpen} aria-controls={teacherOpen?teacherListId:undefined} onClick={()=>{setTeacherOpen(!teacherOpen);setTeacherQuery('')}}><span>选择授课教师</span><span aria-hidden="true">{teacherOpen?'▴':'▾'}</span></button>
+ {!!draft.teacherIds.length&&<div className="class-teacher-selected">{draft.teacherIds.map(id=>{const u=teachers.find(t=>t.id===id);return <span key={id}>{u?.name||id}{u?.employeeNumber?' · '+u.employeeNumber:''}{!u?' · 资料不可用':u.status==='停用'?' · 已停用':''}<button type="button" aria-label={'移除 '+(u?.name||id)} onClick={()=>setDraft({...draft,teacherIds:draft.teacherIds.filter(x=>x!==id)})}>×</button></span>})}</div>}
+ {teacherOpen&&<div id={teacherListId} className="class-teacher-dropdown"><input ref={teacherSearch} aria-label="搜索授课教师" placeholder="搜索教师姓名、工号或账号" value={teacherQuery} onChange={e=>setTeacherQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}}/>
+ <div className="class-teacher-options" role="group" aria-label="授课教师列表">{visibleTeachers.map(u=><label key={u.id}><input type="checkbox" checked={draft.teacherIds.includes(u.id)} onChange={e=>setDraft({...draft,teacherIds:e.target.checked?[...new Set([...draft.teacherIds,u.id])]:draft.teacherIds.filter(id=>id!==u.id)})}/><span>{u.name} <small>{u.employeeNumber?'工号 '+u.employeeNumber:u.id}{u.status==='停用'?' · 已停用':''}</small></span></label>)}
  {!visibleTeachers.length&&<p className="muted">{teachers.length?'没有匹配的教师。':'暂无可选教师。'}</p>}</div>
  <button type="button" className="class-teacher-done" onClick={()=>{setTeacherOpen(false);teacherTrigger.current?.focus()}}>完成选择</button></div>}
  </div>
  <p className="muted">学生名单由授课教师在教师端「班级与学生」中维护。</p>
- {teacherChanged&&<p role="status">已移除的教师将失去本班管理权限。{draft.teacherIds.length?'所选教师均可管理本班及关联课程。':'未分配教师期间，本班课程将无人维护。'}</p>}
+ {teacherChanged&&<p role="status">{classTeacherIds(baseline.current).some(id=>!draft.teacherIds.includes(id))?'已移除的教师将失去本班管理权限。':''}{draft.teacherIds.length?'所选教师均可管理本班及关联课程。':'未分配教师期间，本班课程将无人维护。'}</p>}
  {orgChanged&&<p role="status">组织变更后保留现有学生，教师可新增学生的范围随之调整。</p>}
  {error&&<p role="alert">{translate(error)}</p>}{conflict&&<button type="button" onClick={reload}>重新加载班级</button>}
  <div className="modal-actions"><button type="button" onClick={close}>取消</button><button type="submit" className="primary" disabled={!dirty}>{creating?'创建班级':'保存班级'}</button></div>
