@@ -1,4 +1,24 @@
-export const extraTranslations=`个人头像|Profile Photo
+export const extraTranslations=`联系方式|Contact Information
+任选一种|Choose one
+输入手机号|Enter phone number
+输入邮箱|Enter email
+请输入有效手机号|Enter a valid phone number
+请输入有效邮箱|Enter a valid email
+请先向所选联系方式发送验证码|Request a code for the selected contact first
+个人资料|Personal Profile
+编辑资料|Edit Profile
+更换联系方式|Change Contact
+修改密码|Change Password
+个人资料已保存|Profile saved
+当前密码|Current Password
+新手机号或邮箱|New Phone or Email
+新密码|New Password
+称呼|Display Name
+手机号或邮箱|Phone or Email
+未绑定|Not linked
+未记录|Not recorded
+维护访客账号的基本信息和登录方式。|Manage your visitor profile and sign-in details.
+个人头像|Profile Photo
 上传头像|Upload Photo
 更换头像|Replace Photo
 移除头像|Remove Photo

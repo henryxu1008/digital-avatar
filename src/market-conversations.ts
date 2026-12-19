@@ -19,7 +19,7 @@ import {splitServiceCharge} from './settlement-policy.ts';
 import type {DocumentHit} from './course-file-meta.ts';
 import type {AttachmentEvidence} from './course-chat-attachment.ts';
 
-export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
+export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;profilePhoto?:string;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
 export type CourseCitation={kind:'问答库'|'课程资料'|'会话附件';label:string;version:string;qaId?:string;material?:string;section?:string;attachment?:ChatAttachment};
 export type MarketMessage={id:string;role:'用户'|'分身';text:string;attachment?:ChatAttachment;offer?:{productId:string;version:string;input:string};orderId?:string;usageId?:string;learningMode?:LearningMode;sourceVersions?:Record<string,string>;courseSource?:CourseCitation};

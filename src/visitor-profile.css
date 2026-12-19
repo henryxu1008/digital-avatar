@@ -1,0 +1,76 @@
+.visitor-profile-panel{border:1px solid #e1e3ef;border-radius:14px;background:#fff;padding:20px;margin:0 0 22px}
+.visitor-profile-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.visitor-profile-panel-head h2{font-size:20px;margin:0 0 4px;color:#292d45}
+.visitor-profile-panel-head p{font-size:14px;color:#667085;margin:0}
+.visitor-profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;margin:20px 0}
+.visitor-profile-fields dt{font-size:13px;color:#667085;margin-bottom:4px}
+.visitor-profile-fields dd{margin:0;color:#30364e;overflow-wrap:anywhere;font-weight:550}
+.visitor-profile-actions{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid #ececf3;padding-top:14px}
+.visitor-profile-panel [role=status]{font-size:13px;color:#237052;margin:12px 0 0}
+.visitor-profile-dialog form{display:grid;gap:12px}
+.visitor-profile-dialog label{display:grid;gap:6px;font-size:14px}
+.visitor-profile-dialog input{width:100%;border:1px solid #dce0eb;border-radius:8px;padding:10px 12px;font:inherit}
+.visitor-profile-dialog form>button{justify-self:start}
+.visitor-profile-dialog [role=alert]{color:#a52d3b;margin:0}
+.visitor-profile-dialog [role=status]{font-size:13px;color:#5f567f;margin:0}
+@media(max-width:560px){.visitor-profile-panel{padding:15px}.visitor-profile-fields{grid-template-columns:1fr;gap:12px}.visitor-profile-panel-head{flex-wrap:wrap}}
+
+.visitor-market main>.visitor-account-page{
+ max-width:1120px;margin:0 auto;padding:0;border:0;background:transparent;box-shadow:none
+}
+.visitor-account-page>.visitor-page-heading{margin-bottom:22px}
+.visitor-account-summary{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(240px,1fr);gap:18px;align-items:stretch}
+.visitor-account-summary .visitor-profile-panel{
+ margin:0;padding:24px;border-radius:18px;background:#fff;box-shadow:0 3px 12px #25204a08
+}
+.visitor-profile-identity{display:flex;align-items:center;gap:12px;min-width:0}
+.visitor-profile-initial{
+ display:grid;place-items:center;width:48px;height:48px;flex:none;border-radius:50%;
+ background:#ebe7ff;color:#5139bf;font-size:21px;font-weight:700;overflow:hidden
+}
+.visitor-profile-initial img,.visitor-header-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.visitor-header-avatar{overflow:hidden}
+.visitor-profile-dialog .profile-photo-field .personal-profile-avatar{overflow:hidden}
+.visitor-profile-dialog .profile-photo-field .personal-profile-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.visitor-profile-identity h2{font-size:21px;color:#272943;overflow-wrap:anywhere}
+.visitor-profile-identity p{font-size:12px;color:#73798d;margin:0;overflow-wrap:anywhere}
+.visitor-account-summary .visitor-profile-fields{margin:22px 0 18px}
+.visitor-account-summary .visitor-profile-actions button{font-size:13px;padding:8px 12px}
+.visitor-account-summary .visitor-balance{
+ position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;
+ gap:12px;margin:0;min-height:210px;padding:22px 24px;border-radius:18px;
+ background:linear-gradient(135deg,#342078,#6041cf 75%,#7959e4);overflow:hidden;
+ box-shadow:0 5px 14px #5036b326
+}
+.visitor-account-summary .visitor-balance:after{
+ content:"";position:absolute;width:150px;height:150px;border:1px solid #ffffff20;
+ border-radius:50%;right:-55px;top:12px;box-shadow:0 0 0 20px #ffffff08,0 0 0 40px #ffffff08;pointer-events:none
+}
+.visitor-balance-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#ffffff24;color:white}
+.visitor-balance-icon svg{width:21px;height:21px}
+.visitor-account-summary .visitor-balance strong{font-size:clamp(29px,3vw,38px);line-height:1.2;letter-spacing:-.03em;color:#fff}
+.visitor-account-summary .visitor-balance small{color:#e4dcff;font-size:12px}
+.visitor-account-ledger{
+ margin-top:20px;padding:22px 24px;background:#fff;border:1px solid #e1e3ef;
+ border-radius:18px;box-shadow:0 3px 12px #25204a08
+}
+.visitor-account-ledger h2{font-size:20px;color:#292d45;margin:0 0 16px}
+.visitor-account-ledger .visitor-empty{border:0;background:#f7f7fc;border-radius:12px;padding:22px 14px}
+.visitor-account-page>.visitor-section-hint{font-size:12px;margin-top:12px}
+@media(max-width:760px){
+ .visitor-account-summary{grid-template-columns:1fr}
+ .visitor-account-summary .visitor-balance{min-height:155px}
+}
+@media(max-width:560px){
+ .visitor-account-summary .visitor-profile-panel,.visitor-account-ledger{padding:16px}
+ .visitor-profile-initial{width:40px;height:40px;font-size:18px}
+}
+.visitor-contact-choice{display:grid;gap:9px;border:0;padding:0;margin:0;min-width:0}
+.visitor-contact-choice legend{font-size:14px;font-weight:600;margin-bottom:8px;padding:0;color:#30364e}
+.visitor-contact-choice legend small{font-weight:400;color:#73798d;margin-left:5px}
+.visitor-contact-row{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:10px}
+.visitor-contact-row label{display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap;color:#49516a}
+.visitor-contact-row input[type=radio]{width:auto;accent-color:#6046d5;margin:0;padding:0;border:0;flex:none}
+.visitor-contact-row>input{width:100%;min-width:0;border:1px solid #dce0eb;border-radius:8px;padding:10px 12px;font:inherit;background:#fff}
+.visitor-contact-row>input:disabled{background:#f3f4f8;color:#858b9b}
+.visitor-contact-row.active>input{border-color:#a99aef}

@@ -271,3 +271,8 @@ body:has(.visitor-workspace-header) #root > .language-switch{display:none}
  .visitor-workspace-header .market-brand small,.visitor-header-name{display:none}
  .visitor-market>header.visitor-workspace-header nav button{font-size:14px;padding:0 6px}
 }
+
+/* Keep the visitor workspace canvas consistent at every viewport width. */
+.visitor-market{--visitor-surface:#f6f7fc;background:var(--visitor-surface)}
+.visitor-market>main{background:transparent}
+.visitor-market>header,.visitor-market>header.visitor-workspace-header{background:var(--visitor-surface)}
