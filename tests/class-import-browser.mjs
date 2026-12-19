@@ -1,5 +1,6 @@
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const origin='http://127.0.0.1:4199';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4199','--strictPort'],{stdio:'ignore'});
@@ -17,6 +18,15 @@ try{
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));await p.goto(route('教师端','班级与学生'));await p.reload();
  await p.getByRole('article').filter({hasText:'智能体实训班乙'}).getByRole('button',{name:'管理学生'}).click();
  d=p.getByRole('dialog',{name:'管理学生'});await d.getByText('批量添加学生').click();
+ const downloadPromise=p.waitForEvent('download');await btn(d,'下载名单模板（CSV）').click();
+ const download=await downloadPromise;assert.equal(download.suggestedFilename(),'班级学生名单模板.csv');
+ const template=await readFile(await download.path(),'utf8');assert.equal(template.replace(/^\uFEFF/,'').trim(),'学号');
+ await d.getByLabel('学生名单').fill('S-IMPORT01');
+ await d.locator('input[type=file]').setInputFiles({name:'名单.csv',mimeType:'text/csv',buffer:Buffer.from([0xff,0xfe,0x41])});
+ await d.getByText(/请使用 UTF-8 编码/).waitFor();assert.equal(await d.getByLabel('学生名单').inputValue(),'S-IMPORT01');
+ await d.locator('input[type=file]').setInputFiles({name:'名单.csv',mimeType:'text/csv',buffer:Buffer.from(template+'S-IMPORT01\r\n')});
+ await d.getByText('文件已读取，请校验名单。',{exact:true}).waitFor();
+ await btn(d,'校验名单').click();await d.getByText('可添加',{exact:true}).waitFor();
  await d.getByLabel('学生名单').fill('S-IMPORT01\nS-IMPORT01\n不存在');await btn(d,'校验名单').click();
  await d.getByText(/名单内重复/).waitFor();await btn(d,'加入待保存名单').click();
  await btn(d,'保存名单').click();await d.waitFor({state:'hidden'});

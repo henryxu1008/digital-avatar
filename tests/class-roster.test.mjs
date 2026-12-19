@@ -70,3 +70,10 @@ test('teacher enrollment resolves matching legacy requests',()=>{
  s=saveClassRoster(s,teacher,'C01',['S001','S-NEW']);
  assert.equal(s.classImports[0].status,'已通过');assert.equal(s.classImports[0].reviewerId,'T001');
 });
+
+test('CSV roster accepts quoted headers and fields and reports malformed rows',()=>{
+ const s=seedStore(),teacher=activeUser(s,'T001');
+ const rows=previewRosterImport(s,teacher,'C01','\uFEFF"学生学号",备注\r\n"S001",已有\r\n"S001\r\n"S001"错误\r\n');
+ assert.equal(rows.length,3);assert.equal(rows[0].error,'已在班级');
+ assert.match(rows[1].error,/引号/);assert.match(rows[2].error,/引号/);
+});

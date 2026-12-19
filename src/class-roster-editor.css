@@ -1,0 +1,60 @@
+.modal.roster-modal{
+ width:min(760px,calc(100vw - 32px))!important;max-width:760px!important;
+ max-height:min(88dvh,860px);padding:0!important;display:flex;flex-direction:column;
+ overflow:clip;border:1px solid #e4e5f1;border-radius:20px;background:#fff;
+ color:#252b43;box-shadow:0 20px 65px #27234330;box-sizing:border-box
+}
+.roster-header{display:flex;align-items:flex-start;gap:14px;padding:23px 26px 20px;background:linear-gradient(115deg,#f2efff,#faf9ff);border-bottom:1px solid #e9e5fa;flex:none}
+.roster-icon{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:13px;background:#e4dcff;color:#5944b6}
+.roster-icon svg{width:25px;height:25px}
+.roster-heading{flex:1;min-width:0}.roster-heading h2{margin:0 0 4px;font-size:22px;color:#272343;line-height:1.35}
+.roster-heading p{margin:0;font-size:13px;color:#625d7a;line-height:1.5;overflow-wrap:anywhere}.roster-heading p span{padding:0 3px}
+.roster-modal .roster-close{width:34px;height:34px;padding:0;flex:none;border:0;border-radius:10px;background:#e9e3ff;color:#5944b6;font-size:21px}
+.roster-body{padding:18px 26px;overflow:auto;min-height:0;overscroll-behavior:contain;overflow-anchor:none;scroll-padding-block:60px}
+.roster-intro{margin:0 0 16px;color:#626b83;font-size:13px;line-height:1.6}
+.roster-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.roster-search{display:flex;flex:1;min-width:200px;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:#454c65}
+.roster-search input{width:100%;height:42px;box-sizing:border-box;border:1px solid #d9ddeb;border-radius:10px;background:#fff;padding:0 12px;color:#222841;font-size:14px}
+.roster-tabs{display:flex;gap:3px;padding:3px;background:#f2f2f8;border:1px solid #e6e7f0;border-radius:10px}
+.roster-modal .roster-tabs button{border:0;background:transparent;color:#626b83;border-radius:7px;min-height:34px;padding:6px 10px;font-size:13px;white-space:nowrap;box-shadow:none}
+.roster-modal .roster-tabs button[aria-pressed=true]{background:#fff;color:#5840d0;box-shadow:0 1px 4px #29234315}
+.roster-tabs b{font-size:12px;margin-inline-start:3px}
+.roster-import{border:1px solid #e4e5f1;border-radius:11px;background:#fafaff;margin:0 0 16px}
+.roster-import summary{display:flex;align-items:center;gap:8px;cursor:pointer;padding:10px 13px;color:#5042a0;font-size:14px;font-weight:600;list-style:none}
+.roster-import summary::before{content:'›';font-size:19px;line-height:1;transition:transform .15s}.roster-import[open] summary::before{transform:rotate(90deg)}
+.roster-import summary::-webkit-details-marker{display:none}.roster-import summary small{font-size:12px;color:#6a7085;font-weight:400}
+.roster-import-body{padding:0 14px 14px}.roster-import-body p{font-size:13px;line-height:1.5;color:#626b83;margin:0 0 10px}
+.roster-template{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.roster-template button{border:1px solid #d8d1fa;background:#f1edff;color:#5540ae;border-radius:8px;padding:7px 11px;font-size:13px;font-weight:600}
+.roster-template small{color:#626b83;font-size:12px;line-height:1.5;flex:1;min-width:160px}
+.roster-import-body .field textarea{width:100%;box-sizing:border-box;resize:vertical}
+.roster-file{display:flex;flex-direction:column;gap:5px;margin:10px 0;color:#454c65;font-size:13px;font-weight:600}
+.roster-file input{font-size:13px;max-width:100%}
+.roster-import-results{max-height:150px;overflow:auto;margin:8px 0;padding:8px 10px;border:1px solid #e6e7f1;border-radius:8px;background:#fff}
+.roster-import-results p{margin:3px 0;overflow-wrap:anywhere}.roster-import-results span{font-weight:600}
+.roster-list-head{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px;color:#30364e;font-size:15px;font-weight:700}
+.roster-list-head small{color:#697287;font-size:12px;font-weight:400}
+.roster-list{border:1px solid #e4e5f1;border-radius:12px;overflow:auto;max-height:310px;min-height:90px;background:#fff;overscroll-behavior:contain}
+.roster-person{display:flex;align-items:center;gap:11px;padding:11px 13px;cursor:pointer;min-width:0}
+.roster-person+.roster-person{border-top:1px solid #edeef5}.roster-person:hover,.roster-person.is-selected{background:#f7f5ff}
+.roster-person input{width:17px;height:17px;margin:0;flex:none;accent-color:#684be4}
+.roster-avatar{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:#eee9ff;color:#5944b6;font-weight:700;flex:none}
+.roster-person-info{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;overflow-wrap:anywhere}
+.roster-person-info b{font-size:15px;color:#30364e}.roster-person-info small{font-size:12px;color:#626b83;line-height:1.45}
+.roster-status{font-size:12px;color:#88551f;background:#fff3df;border-radius:20px;padding:3px 8px;white-space:nowrap}
+.roster-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:25px 14px;text-align:center;color:#626b83;font-size:13px}
+.roster-empty b{font-size:15px;color:#454c65}.roster-empty button{margin-top:4px}
+.roster-modal .roster-more{width:100%;border:0;border-top:1px solid #edeef5;border-radius:0;color:#5840d0;background:#faf9ff}
+.roster-error{color:#a62d3c;font-size:13px;margin:10px 0 0}
+.roster-import-status{margin:0 0 12px;padding:9px 12px;border-radius:8px;background:#f3f1ff;color:#554692;font-size:13px;line-height:1.5}
+.roster-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 26px;border-top:1px solid #e9eaf1;background:#fff;flex:none}
+.roster-footer>div:first-child{display:flex;flex-direction:column;gap:2px;color:#30364e;font-size:14px}
+.roster-footer small{font-size:12px;color:#697287}.roster-footer-actions{display:flex;gap:9px}
+.roster-footer-actions button{min-height:40px;border-radius:9px;padding:8px 16px;font-size:14px;font-weight:600;white-space:nowrap}
+.roster-modal .roster-footer-actions button:disabled{background:#eceaf4;border-color:#e3e1ee;color:#777489;cursor:not-allowed;box-shadow:none}
+.roster-modal :is(button,input,textarea,summary):focus-visible{outline:2px solid #684be4;outline-offset:2px}
+@media(max-width:600px){
+ .roster-header{padding:16px;gap:10px}.roster-body{padding:14px 16px}.roster-footer{padding:12px 16px;flex-wrap:wrap}
+ .roster-search{min-width:100%}.roster-list{max-height:250px}.roster-person{gap:8px;padding:10px}
+ .roster-heading h2{font-size:19px}.roster-icon{width:38px;height:38px}
+}

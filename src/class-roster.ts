@@ -16,15 +16,32 @@ export function rosterCandidates(s:Store,u:User,id:string){
  const ctx=classRosterAccess(s,u,id);if(!ctx)return [];
  return s.users.filter(x=>x.role==='学生端'&&(x.status==='启用'||ctx.cls.studentIds.includes(x.id))&&(ctx.cls.studentIds.includes(x.id)||studentEligibleForClass(s,ctx.cls,x.id)));
 }
+// Read the first CSV/TSV field, including Excel's quoted fields. Multiline
+// identifiers are unsupported and are reported as invalid rows.
+function rosterFirstField(line:string):{value:string;invalid:boolean}{
+ const input=line.replace(/^\uFEFF/,'').trim();
+ if(!input.startsWith('"'))return {value:input.split(/[,，\t]/,1)[0].trim(),invalid:false};
+ let value='';
+ for(let i=1;i<input.length;i++){
+  if(input[i]!=='"'){value+=input[i];continue}
+  if(input[i+1]==='"'){value+='"';i++;continue}
+  const rest=input.slice(i+1).replace(/^ +/,'');
+  return {value:value.trim(),invalid:!!rest&&!/^[,，\t]/.test(rest)};
+ }
+ return {value,invalid:true};
+}
 export function previewRosterImport(s:Store,u:User,id:string,text:string){
  const ctx=classRosterAccess(s,u,id);if(!ctx||text.length>100000)return [];
  const candidates=rosterCandidates(s,u,id),seen=new Set<string>();
- return text.split(/\r?\n/).map((line,i)=>({line:i+1,value:line.trim().replace(/^\uFEFF/,'').split(/[,，\t]/)[0].trim()}))
-  .filter(r=>r.value&&!['学号','账号','手机号','学生账号'].includes(r.value)).map(r=>{
+ const lines=text.split(/\r\n|\n|\r/).map((line,i)=>({line:i+1,...rosterFirstField(line)}))
+  .filter(r=>r.value||r.invalid);
+ if(lines.length&&!lines[0].invalid&&['学号','学生学号','账号','学生账号','手机号','手机号码'].includes(lines[0].value))lines.shift();
+ return lines.map(r=>{
+   if(r.invalid)return {line:r.line,value:r.value,studentId:undefined,error:'CSV 引号格式错误，请检查首列'};
    const matches=matchStudentIdentifiers(candidates.filter(x=>x.status==='启用'),r.value);
    const student=matches.length===1?matches[0]:undefined;
    const error=matches.length>1?'账号或学号存在歧义，请核对并调整学号':!student?'身份不存在、已停用或超出范围':seen.has(student.id)?'名单内重复':ctx.cls.studentIds.includes(student.id)?'已在班级':'';
-   if(student)seen.add(student.id);return {...r,studentId:student?.id,error};
+   if(student)seen.add(student.id);return {line:r.line,value:r.value,studentId:student?.id,error};
   });
 }
 export function saveClassRoster(s:Store,u:User,id:string,studentIds:string[]):Store{

@@ -72,7 +72,7 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(route('教师端','班级与学生'));await page.reload();
  await card('人工智能实验班甲').getByRole('button',{name:'管理学生'}).click();
- dlg=page.getByRole('dialog',{name:'管理学生'});await dlg.getByLabel('学生甲 · S001').uncheck();
+ dlg=page.getByRole('dialog',{name:'管理学生'});if(process.env.ROSTER_SCREENSHOT)await dlg.screenshot({path:process.env.ROSTER_SCREENSHOT});await dlg.getByLabel('学生甲 · S001').uncheck();
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.classes=s.classes.map(c=>c.id==='C01'?{...c,studentIds:[]}:c);const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
  await dlg.getByRole('button',{name:'保存名单'}).click();
  await dlg.getByText('学生名单已被其他操作更新，请重新加载后编辑。').waitFor();
