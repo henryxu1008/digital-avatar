@@ -2,6 +2,13 @@
 .personal-profile-card{background:#fff;border:1px solid #e1e2ed;border-radius:15px;padding:22px;margin-bottom:16px}
 .personal-profile-heading{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid #ecebf3;margin-bottom:20px}
 .personal-profile-avatar{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#e8e1ff;color:#624bb7;font-size:23px;font-weight:650}
+.personal-profile-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.home-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.profile-photo-field{display:flex;align-items:center;gap:16px;padding:14px;margin:0 0 18px;border:1px solid #e2dff0;background:#faf8ff;border-radius:12px}
+.profile-photo-field .personal-profile-avatar{width:64px;height:64px;flex:none}
+.profile-photo-field p{margin:3px 0 8px;font-size:12px}
+.profile-photo-actions{display:flex;flex-wrap:wrap;gap:8px}
+.profile-photo-field [role=alert]{display:block;color:#a52d3b;margin-top:6px}
 .personal-profile-heading h2{margin:0 0 4px;font-size:21px}
 .personal-role{font-size:12px;color:#624bb7;background:#f0eaff;border-radius:20px;padding:3px 9px}
 .personal-profile-card h3{font-size:16px;margin:0 0 14px}

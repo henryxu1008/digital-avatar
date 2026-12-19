@@ -33,7 +33,7 @@ import type {ExperimentTemplate,ExperimentAssignment,ExperimentRun} from './expe
 import {migrateDemoExperiments} from './experiments.ts';
 import type {MaterialOutline} from './course-materials.ts';
 import {cleanMaterialOutline} from './course-materials.ts';
-export type User={adminRoleId?:string;id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string;studentNumber?:string;employeeNumber?:string;createdAt?:string};
+export type User={adminRoleId?:string;id:string;name:string;phone:string;role:Role;orgId:string;status:'启用'|'停用';access:'普通'|'完整管理'|'受限管理';admissionYear?:number;major?:string;studentNumber?:string;employeeNumber?:string;createdAt?:string;profilePhoto?:string};
 export type Org={id:string;name:string;parentId?:string;status?:'启用'|'停用'};
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;teacherIds?:string[];studentIds:string[]};
 export const learningModes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'] as const;
@@ -209,7 +209,7 @@ export function saveUser(s:Store,actor:User,input:User):Store{
  if(input.adminRoleId&&(input.role!=='管理端'||!s.adminRoles?.some(r=>r.id===input.adminRoleId&&(r.enabled||s.users.some(u=>u.id===input.id&&u.adminRoleId===r.id)))))return s;
  if(input.id===actor.id&&input.adminRoleId)return s;
  const old=s.users.find(x=>x.id===input.id);if(old&&old.role!==input.role)return s;if(input.id===actor.id&&(input.status!=='启用'||input.access!=='完整管理'))return s;
- const next={...input,employeeNumber:input.role==='教师端'?normalizeEmployeeNumber(input.employeeNumber)||undefined:undefined,studentNumber:input.role==='学生端'?normalizeStudentNumber(input.studentNumber)||undefined:undefined,adminRoleId:input.role==='管理端'?input.adminRoleId:undefined,createdAt:old?old.createdAt:new Date().toISOString(),name:input.name.trim(),access:input.role==='管理端'?(input.adminRoleId||input.access==='受限管理'?'受限管理':'完整管理'):'普通'} as User;
+ const next={...input,profilePhoto:old?.profilePhoto,employeeNumber:input.role==='教师端'?normalizeEmployeeNumber(input.employeeNumber)||undefined:undefined,studentNumber:input.role==='学生端'?normalizeStudentNumber(input.studentNumber)||undefined:undefined,adminRoleId:input.role==='管理端'?input.adminRoleId:undefined,createdAt:old?old.createdAt:new Date().toISOString(),name:input.name.trim(),access:input.role==='管理端'?(input.adminRoleId||input.access==='受限管理'?'受限管理':'完整管理'):'普通'} as User;
  return audit({...s,users:old?s.users.map(x=>x.id===next.id?next:x):[...s.users,next],personal:old?s.personal:{...s.personal,[next.id]:emptyPersonal()}},actor,(old?'修改':'新增')+'用户 '+next.id)
 }
 export function saveClass(s:Store,actor:User,next:Classroom):Store{

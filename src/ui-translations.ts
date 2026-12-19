@@ -1,4 +1,14 @@
-export const extraTranslations=`用户|User
+export const extraTranslations=`个人头像|Profile Photo
+上传头像|Upload Photo
+更换头像|Replace Photo
+移除头像|Remove Photo
+上传头像文件|Upload Profile Photo
+正在处理…|Processing…
+JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5 MB. Images are center-cropped.
+请选择 JPG、PNG 或 WebP 图片。|Select a JPG, PNG or WebP image.
+头像图片须为非空文件，大小不超过 5 MB。|Choose a non-empty image up to 5 MB.
+图片无法读取，请重新选择。|Unable to read this image. Select another file.
+用户|User
 身份|Identity
 关联信息|Related Information
 授课信息|Teaching Information
