@@ -12,9 +12,15 @@ try{
  await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.push({id:999,provider:'备用服务',name:'backup-text',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://backup.example/v1'}});localStorage.setItem(key,JSON.stringify(s))});await p.reload();
  await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await btn('＋ 新增模型').click();
- const modelDialog=p.getByRole('dialog',{name:'模型配置'}),cap=modelDialog.getByRole('group',{name:'模型能力'});
+ const modelDialog=p.getByRole('dialog',{name:'模型配置'}),cap=modelDialog.getByRole('region',{name:'模型能力配置'});
+ if(process.env.MODEL_CAPABILITY_SCREENSHOT){
+  const viewport=p.viewportSize();await p.setViewportSize({width:1100,height:1200});
+  await modelDialog.screenshot({path:process.env.MODEL_CAPABILITY_SCREENSHOT});
+  if(viewport)await p.setViewportSize(viewport);
+ }
  await modelDialog.getByLabel('供应商或部署方').fill('图片服务');await modelDialog.getByLabel('模型标识').fill('image-model');
- await cap.getByLabel('文本',{exact:true}).last().uncheck();await cap.getByLabel('图片',{exact:true}).last().check();
+ const tasks=cap.getByRole('group',{name:'模型用途'});
+ await tasks.getByLabel(/图片生成/).check();await tasks.getByLabel(/对话与理解/).uncheck();
  await modelDialog.getByLabel(/接口基础地址/).fill('https://images.example/v1');await btn('保存模型').click();
  const imageRow=p.getByRole('row').filter({hasText:'image-model'});await imageRow.getByText('待能力适配').waitFor();assert.equal(await imageRow.getByRole('button',{name:'测试'}).count(),0);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('场景路由'));

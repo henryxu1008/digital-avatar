@@ -1,7 +1,7 @@
 import type {GrsaiMessage,GrsaiResult,GrsaiRegion} from './grsai-client';
 import {validGrsaiEndpoint,validGrsaiModel,requestGrsai} from './grsai-client.ts';
 import type {Model} from './identity';
-import {supportsText} from './model-capabilities.ts';
+import {supportsText,validCapabilities} from './model-capabilities.ts';
 import {ModelRequestError,retryableStatus} from './model-errors.ts';
 
 export const connectionKinds=['grsai','cloud-compatible','anthropic','gemini','local-compatible','ollama'] as const;
@@ -38,7 +38,7 @@ export function validConnection(c:ModelConnection):boolean{
 export function validModelName(name:string){return !!name.trim()&&name.length<=150&&/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(name)}
 export function configuredModel(m:Model){
  const c=modelConnection(m);
- return supportsText(m)&&!!c&&validConnection(c)&&validModelName(m.name)&&(c.kind!=='grsai'||validGrsaiModel(m.name))&&(c.kind!=='gemini'||!m.name.includes('/'));
+ return validCapabilities(m)&&supportsText(m)&&!!c&&validConnection(c)&&validModelName(m.name)&&(c.kind!=='grsai'||validGrsaiModel(m.name))&&(c.kind!=='gemini'||!m.name.includes('/'));
 }
 export function connectionIdentity(c:ModelConnection){
  if(c.kind==='grsai')return JSON.stringify([c.kind,c.region||'domestic',c.transport||'direct',c.transport==='proxy'?(c.endpoint||'').trim().replace(/\/+$/,''):'']);
