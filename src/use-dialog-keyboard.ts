@@ -10,7 +10,7 @@ export function useDialogKeyboard(open:boolean|string,onClose:()=>void){
   const controls=()=>Array.from(root.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])')).filter(el=>el.getClientRects().length>0);
   const first=controls()[0];if(first)first.focus();else{root.tabIndex=-1;root.focus()}
   function handle(e:KeyboardEvent){
-   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close.current();return}
+   if(e.key==='Escape'){if(e.target instanceof Element&&e.target.closest('[data-escape-scope="open"]'))return;e.preventDefault();e.stopPropagation();close.current();return}
    if(e.key!=='Tab')return;
    const items=controls(),first=items[0],last=items[items.length-1];
    if(!first){e.preventDefault();root.focus();return}

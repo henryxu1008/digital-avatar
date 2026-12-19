@@ -11,7 +11,7 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('用户管理'));await page.reload();
  const tabs=page.locator('.user-directory-tabs button');await tabs.first().waitFor();
  assert.deepEqual(await tabs.allTextContents(),['全部用户4','管理员1','教师1','学生1','访客1']);
- assert.deepEqual((await page.locator('.user-directory-table tbody tr td:first-child').allTextContents()).slice(0,4),['A001','T001','S001','V001']);
+ assert.deepEqual((await page.locator('.user-directory-table tbody .directory-id').allTextContents()).slice(0,4),['A001','T001','S001','V001']);
  await tabs.filter({hasText:'访客'}).click();assert.equal(await page.getByLabel('所属组织').count(),0);
  const visitor=page.getByRole('row').filter({hasText:'V001'});page.on('dialog',d=>d.accept());
  await visitor.getByRole('button',{name:'停用'}).click();await visitor.getByText('停用',{exact:true}).waitFor();
@@ -40,7 +40,8 @@ try{
  await editor.getByRole('button',{name:'保存'}).click();await editor.waitFor({state:'hidden'});
  await tabs.filter({hasText:'教师'}).click();
  await page.getByRole('row').filter({hasText:'测试教师'}).getByRole('button',{name:'详情'}).click();
- await page.getByRole('dialog',{name:'账号详情'}).getByText('关联班级 · 未分配').waitFor();
+ await page.getByRole('dialog',{name:'账号详情'}).getByText('关联班级',{exact:true}).waitFor();
+ await page.getByRole('dialog',{name:'账号详情'}).getByText('未分配',{exact:true}).first().waitFor();
  await page.getByRole('dialog',{name:'账号详情'}).getByRole('button',{name:'关闭',exact:true}).first().click();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('课程与班级'));
  await page.getByRole('button',{name:'编辑班级'}).first().click();

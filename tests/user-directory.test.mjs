@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {directoryRows,sortDirectory,setVisitorDirectoryStatus,maskContact} from '../src/user-directory.ts';
+import {directoryRows,sortDirectory,setVisitorDirectoryStatus,maskContact,directoryInformation,directoryClasses,directoryDate} from '../src/user-directory.ts';
 import {principalKey,openVisitorAccount} from '../src/market-conversations.ts';
 
 test('directory follows account sources and uses administrator, teacher, student, visitor order',()=>{
@@ -22,4 +22,15 @@ test('visitor status is shared with authorization and restricted admins cannot c
  assert.equal(openVisitorAccount(disabled,'V001'),disabled);
  const enabled=setVisitorDirectoryStatus(disabled,full,'V001','启用');
  assert.equal(principalKey(enabled,{visitorId:'V001'}),'visitor:V001');
+});
+
+test('role information follows actual account, class and visitor data',()=>{
+ const s=seedStore(),rows=directoryRows(s),row=id=>rows.find(r=>r.id===id);
+ assert.equal(directoryInformation(s,row('A001'),true).primary,'系统管理员');
+ assert.equal(directoryClasses(s,row('T001'))[0].teacherId,'T001');
+ assert.match(directoryInformation(s,row('T001'),true).secondary,/授课班级/);
+ assert.equal(directoryClasses(s,row('S001'))[0].studentIds.includes('S001'),true);
+ assert.equal(directoryInformation(s,row('V001'),false).primary,'访客账号');
+ assert.match(directoryInformation(s,row('V001'),true).primary,/积分/);
+ assert.equal(directoryDate('invalid'), '');
 });

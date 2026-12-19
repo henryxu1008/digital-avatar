@@ -1,25 +1,66 @@
 import {useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
-import {isFull} from './identity';
-import {directoryRows,directoryTypes,maskContact,setVisitorDirectoryStatus,sortDirectory} from './user-directory';
+import {isFull,organizationDescendants} from './identity';
+import {directoryRows,directoryTypes,maskContact,setVisitorDirectoryStatus,sortDirectory,directoryInformation,directoryClasses,directoryDate,directoryRoleName} from './user-directory';
 import type {DirectoryRow,DirectoryType} from './user-directory';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {visitorKey} from './market-conversations';
-import {translate} from './i18n';
+import {translate,getLanguage} from './i18n';
+import {OrganizationPicker} from './organization-picker';
+import {organizationPath,organizationPathItems} from './organization-tree';
+import {rolePages} from './admin-roles';
 import './user-directory.css';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void;onCreate:(role:'学生端'|'教师端',locked:boolean,orgId?:string)=>void;onEdit:(u:User)=>void;onToggle:(u:User)=>void;onAdmin:()=>void;initialOrg?:string};
 type Tab='全部用户'|DirectoryType;
+const infoHead:Record<Tab,string>={'全部用户':'关联信息','管理员':'管理角色','教师':'授课信息','学生':'学籍与班级','访客':'账户信息'};
+function UserIdentity({row,showType=false}:{row:DirectoryRow;showType?:boolean}){
+ return <div className="directory-person"><span className={'directory-avatar '+row.type} aria-hidden="true">{row.name.slice(-1)}</span>
+  <span className="directory-person-copy"><b>{row.name}</b><small><span className="directory-id">{row.id}</span>{showType&&<> · {translate(row.type)}</>}</small></span>
+ </div>;
+}
+function OrganizationCell({store,id}:{store:Store;id?:string}){
+ const path=id?organizationPathItems(store,id):[];
+ if(!path.length)return <span className="directory-muted">—</span>;
+ return <div className="directory-org-cell" title={organizationPath(store,id!)}><b>{path[path.length-1].name}</b>
+  {path.length>1&&<small>{path.slice(0,-1).map(o=>o.name).join(' / ')}</small>}
+ </div>;
+}
+function InformationCell({store,row,full}:{store:Store;row:DirectoryRow;full:boolean}){
+ const info=directoryInformation(store,row,full);
+ let primary=translate(info.primary),secondary=translate(info.secondary);
+ if(getLanguage()==='en'){
+  const classes=directoryClasses(store,row);
+  if(row.type==='管理员'){
+   const role=store.adminRoles?.find(r=>r.id===row.user?.adminRoleId);
+   secondary=role?(role.enabled?'Business role · '+rolePages(role).length+' menus':'Role disabled'):row.user?.access==='完整管理'?'System role · All menus':'Legacy viewer · Read only';
+  }
+  if(row.type==='教师'){const ids=new Set(classes.map(c=>c.id));secondary=classes.length+' classes · '+store.courses.filter(c=>ids.has(c.classId)).length+' courses'}
+  if(row.type==='学生')secondary=[row.user?.admissionYear?'Class of '+row.user.admissionYear:'',row.user?.major||'',classes.length>1?(classes.length-1)+' more classes':''].filter(Boolean).join(' · ')||translate('学籍信息未配置');
+  if(row.type==='访客'){primary=full&&row.visitor?row.visitor.points.toFixed(2)+' credits':translate('访客账号');secondary=directoryDate(row.createdAt)?'Registered '+directoryDate(row.createdAt):translate('注册时间未记录')}
+ }
+ return <div className="directory-info-cell"><b>{primary}</b><small>{secondary}</small></div>;
+}
+function ContactCell({value}:{value?:string}){
+ const masked=maskContact(value),at=masked.indexOf('@');
+ return <div className="directory-contact" title={masked}>{at>0?<><span>{masked.slice(0,at)}</span><small>{masked.slice(at)}</small></>:masked}</div>;
+}
 export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onToggle,onAdmin,initialOrg}:Props){
  const full=isFull(user),rows=directoryRows(store);
- const [tab,setTab]=useState<Tab>('全部用户'),[query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||'全部组织'),[status,setStatus]=useState('全部状态'),[page,setPage]=useState(1),[detail,setDetail]=useState<DirectoryRow|null>(null);
- const orgName=(id?:string)=>store.orgs.find(o=>o.id===id)?.name||'—';
- const organizations=store.orgs.filter(o=>rows.some(r=>r.orgId===o.id&&(tab==='全部用户'||r.type===tab)));
- const assigned=(r:DirectoryRow)=>store.classes.filter(c=>r.type==='教师'?c.teacherId===r.id:c.studentIds.includes(r.id));
- const filtered=sortDirectory(rows.filter(r=>(tab==='全部用户'||r.type===tab)&&(org==='全部组织'||r.orgId===org)&&(status==='全部状态'||r.status===status)&&[r.id,r.name,orgName(r.orgId),...(full?[r.contact||'']:[])].join(' ').toLowerCase().includes(query.trim().toLowerCase())),'默认排序');
+ const [tab,setTab]=useState<Tab>('全部用户'),[query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||''),[includeChildren,setIncludeChildren]=useState(!initialOrg),[status,setStatus]=useState('全部状态'),[page,setPage]=useState(1),[detail,setDetail]=useState<DirectoryRow|null>(null);
+ const orgScope=new Set(org?[org,...(includeChildren?organizationDescendants(store,org):[])]:[]);
+ const term=query.trim().toLowerCase();
+ const filtered=sortDirectory(rows.filter(r=>{
+  if(tab!=='全部用户'&&r.type!==tab||org&&(!r.orgId||!orgScope.has(r.orgId))||status!=='全部状态'&&r.status!==status)return false;
+  if(!term)return true;
+  const info=directoryInformation(store,r,full);
+  return [r.id,r.name,r.orgId?organizationPath(store,r.orgId):'',info.primary,info.secondary,...(full?[r.contact||'']:[])].join(' ').toLowerCase().includes(term);
+ }),'默认排序');
  const pageSize=20,pages=Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.min(page,pages),visible=filtered.slice((current-1)*pageSize,current*pageSize);
- function selectTab(next:Tab){setTab(next);if(next==='访客')setOrg('全部组织');setStatus('全部状态');setPage(1)}
+ const showOrg=tab!=='访客';
+ function selectTab(next:Tab){setTab(next);if(next==='访客')setOrg('');setStatus('全部状态');setPage(1)}
+ function reset(){setQuery('');setOrg('');setStatus('全部状态');setPage(1)}
  function toggleVisitor(row:DirectoryRow){
   const nextStatus=row.status==='启用'?'停用':'启用';
   if(!window.confirm(`确认${nextStatus}访客 ${row.name}？`))return;
@@ -27,36 +68,60 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
   if(next===store){notify('操作未完成，请检查权限和账号状态。');return}
   setStore(s=>setVisitorDirectoryStatus(s,user,row.id,nextStatus));notify(`访客账号已${nextStatus}`);
  }
- const showStatus=rows.some(r=>r.status==='停用')||status!=='全部状态';
- return <div className="user-directory"><div className="heading"><div><h1>用户管理</h1><p>查看并管理各类账号。</p></div>
- {full&&(tab==='全部用户'||tab==='教师'||tab==='学生')&&<button className="primary" onClick={()=>onCreate(tab==='教师'?'教师端':'学生端',tab!=='全部用户',org!=='全部组织'&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined)}>＋ 新增用户</button>}
- {full&&tab==='管理员'&&<button className="primary" onClick={onAdmin}>管理管理员账号</button>}</div>
- <section className="directory-table-card"><div className="user-directory-tabs" aria-label="用户分类">{(['全部用户',...directoryTypes] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>selectTab(t)}>{translate(t)}<span>{t==='全部用户'?rows.length:rows.filter(r=>r.type===t).length}</span></button>)}</div>
- <div className="user-directory-filters"><input aria-label="搜索用户" placeholder={full?'搜索姓名、账号或联系方式':'搜索姓名或账号'} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
- {tab!=='访客'&&(organizations.length>1||org!=='全部组织')&&<select aria-label="所属组织" value={org} onChange={e=>{setOrg(e.target.value);setPage(1)}}><option value="全部组织">全部组织</option>{(org!=='全部组织'&&!organizations.some(o=>o.id===org)?[...organizations,...store.orgs.filter(o=>o.id===org)]:organizations).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}
- {showStatus&&<select aria-label="账号状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部状态','启用','停用'].map(s=><option key={s}>{s}</option>)}</select>}
- {(query||org!=='全部组织'||status!=='全部状态')&&<button onClick={()=>{setQuery('');setOrg('全部组织');setStatus('全部状态');setPage(1)}}>重置</button>}
- </div>
- <div className="user-directory-table"><table><thead><tr><th>账号</th><th>姓名</th>{tab==='全部用户'&&<th>类型</th>}{tab!=='访客'&&<th>{tab==='学生'?'所属班级':tab==='教师'?'授课班级':'所属组织'}</th>}<th>状态</th><th>操作</th></tr></thead>
- <tbody>{visible.map(row=><tr key={row.type+':'+row.id}><td>{row.id}</td><td>{row.name}</td>{tab==='全部用户'&&<td>{translate(row.type)}</td>}{tab!=='访客'&&<td>{(tab==='学生'||tab==='教师')&&row.user?assigned(row).map(c=>c.name).join('、')||'—':orgName(row.orgId)}</td>}
- <td><span className={'user-status '+(row.status==='停用'?'off':'')}>{translate(row.status)}</span></td><td><div className="actions">
- <button onClick={()=>setDetail(row)}>详情</button>
- {full&&row.user&&row.type!=='管理员'&&<><button onClick={()=>onEdit(row.user!)}>编辑</button>{row.id!==user.id&&<button onClick={()=>onToggle(row.user!)}>{row.status==='启用'?'停用':'启用'}</button>}</>}
- {full&&row.type==='访客'&&<button onClick={()=>toggleVisitor(row)}>{row.status==='启用'?'停用':'启用'}</button>}
- </div></td></tr>)}</tbody></table></div>
- {!visible.length&&<p className="empty">没有匹配的账号。</p>}
- <div className="user-directory-footer"><span>共 {filtered.length} 条</span>{pages>1&&<div><button disabled={current<=1} onClick={()=>setPage(current-1)}>上一页</button> {current} / {pages} <button disabled={current>=pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</div>
- </section>
- {detail&&<DirectoryDetail row={detail} full={full} store={store} onClose={()=>setDetail(null)}/>}
+ return <div className="user-directory">
+  <div className="heading"><div><h1>用户管理</h1><p>按身份查看账号及其组织、教学和管理信息。</p></div>
+   {full&&(tab==='全部用户'||tab==='教师'||tab==='学生')&&<button className="primary" onClick={()=>onCreate(tab==='教师'?'教师端':'学生端',tab!=='全部用户',org&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined)}>＋ 新增用户</button>}
+   {full&&tab==='管理员'&&<button className="primary" onClick={onAdmin}>管理管理员账号</button>}
+  </div>
+  <section className="directory-table-card">
+   <div className="user-directory-tabs" aria-label="用户分类">{(['全部用户',...directoryTypes] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>selectTab(t)}>{translate(t)}<span>{t==='全部用户'?rows.length:rows.filter(r=>r.type===t).length}</span></button>)}</div>
+   <div className="user-directory-filters"><input aria-label="搜索用户" placeholder={full?'搜索姓名、账号或联系方式':'搜索姓名或账号'} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
+    {showOrg&&<OrganizationPicker store={store} value={org} label="所属组织" allowAll onChange={id=>{setOrg(id);setIncludeChildren(true);setPage(1)}}/>}
+    <select aria-label="账号状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部状态','启用','停用'].map(s=><option key={s}>{s}</option>)}</select>
+    {(query||org||status!=='全部状态')&&<button onClick={reset}>重置</button>}
+   </div>
+   {org&&showOrg&&<label className="directory-scope"><input type="checkbox" checked={includeChildren} onChange={e=>{setIncludeChildren(e.target.checked);setPage(1)}}/>包含下级组织</label>}
+   <div className="user-directory-table" role="region" aria-label="用户列表" tabIndex={0}>
+    <table className={showOrg?'directory-internal':'directory-visitor'}>
+     <colgroup><col className="col-person"/>{showOrg&&<col className="col-org"/>}<col className="col-info"/>{full&&<col className="col-contact"/>}<col className="col-status"/><col className="col-actions"/></colgroup>
+     <thead><tr><th>用户</th>{showOrg&&<th>所属组织</th>}<th>{translate(infoHead[tab])}</th>{full&&<th>联系方式</th>}<th>状态</th><th>操作</th></tr></thead>
+     <tbody>{visible.map(row=><tr key={row.type+':'+row.id}>
+      <td><UserIdentity row={row} showType={tab==='全部用户'}/></td>
+      {showOrg&&<td><OrganizationCell store={store} id={row.orgId}/></td>}
+      <td><InformationCell store={store} row={row} full={full}/></td>
+      {full&&<td><ContactCell value={row.contact}/></td>}
+      <td><span className={'user-status '+(row.status==='停用'?'off':'')}>{translate(row.status)}</span></td>
+      <td><div className="directory-actions">
+       <button onClick={()=>setDetail(row)}>详情</button>
+       {full&&row.user&&row.type!=='管理员'&&<><button onClick={()=>onEdit(row.user!)}>编辑</button>{row.id!==user.id&&<button className="directory-status-action" onClick={()=>onToggle(row.user!)}>{row.status==='启用'?'停用':'启用'}</button>}</>}
+       {full&&row.type==='访客'&&<button className="directory-status-action" onClick={()=>toggleVisitor(row)}>{row.status==='启用'?'停用':'启用'}</button>}
+      </div></td>
+     </tr>)}</tbody>
+    </table>
+   </div>
+   {!visible.length&&<p className="empty">没有匹配的账号。</p>}
+   <div className="user-directory-footer"><span>共 {filtered.length} 条</span>{pages>1&&<div><button disabled={current<=1} onClick={()=>setPage(current-1)}>上一页</button> {current} / {pages} <button disabled={current>=pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</div>
+   <p className="directory-scroll-hint">表格可横向滚动查看完整字段。</p>
+  </section>
+  {detail&&<DirectoryDetail row={detail} full={full} store={store} onClose={()=>setDetail(null)}/>}
  </div>;
 }
 
 function DirectoryDetail({row,full,store,onClose}:{row:DirectoryRow;full:boolean;store:Store;onClose:()=>void}){
  const dialog=useDialogKeyboard(true,onClose),usage=(store.serviceUsage||[]).filter(u=>u.buyerId===visitorKey(row.id));
- return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={dialog} className="modal" role="dialog" aria-modal="true" aria-label="账号详情"><div className="modal-head"><h2>账号详情</h2><button onClick={onClose} aria-label="关闭">×</button></div>
- <p>账号 · {row.id}</p><p>姓名 · {row.name}</p><p>类型 · {translate(row.type)}</p><p>状态 · {translate(row.status)}</p>
- {row.type==='管理员'&&row.user&&<p>管理范围 · {row.user.access}</p>}
- {row.user&&row.type!=='管理员'&&<><p>所属组织 · {store.orgs.find(o=>o.id===row.orgId)?.name||'—'}</p><p>关联班级 · {store.classes.filter(c=>row.type==='教师'?c.teacherId===row.id:c.studentIds.includes(row.id)).map(c=>c.name).join('、')||'未分配'}</p>{row.type==='学生'&&<><p>入学年份 · {row.user.admissionYear||'未配置'}</p><p>专业方向 · {row.user.major||'未配置'}</p></>}</>}
- {full&&<><p>联系方式 · {maskContact(row.contact)}</p>{row.visitor&&<><p>积分余额 · {row.visitor.points.toFixed(4)}</p><p>计量记录 · {usage.length} 条</p></>}</>}
- <div className="modal-actions"><button onClick={onClose}>{translate('关闭')}</button></div></div></div>;
+ const classes=directoryClasses(store,row),date=directoryDate(row.createdAt);
+ return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={dialog} className="modal directory-detail" role="dialog" aria-modal="true" aria-label="账号详情">
+  <div className="modal-head"><h2>账号详情</h2><button onClick={onClose} aria-label="关闭">×</button></div>
+  <UserIdentity row={row} showType/>
+  <dl className="directory-detail-grid"><dt>状态</dt><dd>{translate(row.status)}</dd>
+   {row.orgId&&<><dt>所属组织</dt><dd>{organizationPath(store,row.orgId)||'—'}</dd></>}
+   {row.type==='管理员'&&<><dt>管理角色</dt><dd>{directoryRoleName(store,row)}</dd></>}
+   {(row.type==='教师'||row.type==='学生')&&<><dt>关联班级</dt><dd>{classes.map(c=>c.name).join('、')||'未分配'}</dd></>}
+   {row.type==='教师'&&<><dt>关联课程</dt><dd>{store.courses.filter(c=>classes.some(cls=>cls.id===c.classId)).map(c=>c.name).join('、')||'未分配'}</dd></>}
+   {row.type==='学生'&&<><dt>入学年份</dt><dd>{row.user?.admissionYear||'未配置'}</dd><dt>专业方向</dt><dd>{row.user?.major||'未配置'}</dd></>}
+   <dt>注册时间</dt><dd>{date||'未记录'}</dd>
+   {full&&<><dt>联系方式</dt><dd>{maskContact(row.contact)}</dd>{row.visitor&&<><dt>积分余额</dt><dd>{row.visitor.points.toFixed(4)}</dd><dt>计量记录</dt><dd>{usage.length} 条</dd></>}</>}
+  </dl>
+  <div className="modal-actions"><button onClick={onClose}>{translate('关闭')}</button></div>
+ </div></div>;
 }

@@ -1,4 +1,28 @@
-export const extraTranslations=`系统管理员|System Administrator
+export const extraTranslations=`用户|User
+身份|Identity
+关联信息|Related Information
+授课信息|Teaching Information
+学籍与班级|Enrollment & Class
+账户信息|Account Information
+按身份查看账号及其组织、教学和管理信息。|View accounts and their organizational, teaching and administrative information.
+业务角色|Business Role
+系统角色|System Role
+未分配班级|No class assigned
+学籍信息未配置|Enrollment information not configured
+注册时间未记录|Registration date not recorded
+访客账号|Visitor Account
+表格可横向滚动查看完整字段。|Scroll horizontally to view all columns.
+请选择组织|Select an organization
+搜索组织名称或路径|Search organization names or paths
+展开组织|Expand organization
+收起组织|Collapse organization
+没有匹配的组织|No matching organizations
+包含下级组织|Include child organizations
+账号信息|Account Information
+组织归属|Organization Membership
+当前路径|Current Path
+用户列表|User List
+系统管理员|System Administrator
 系统保留|System Reserved
 历史查看角色|Legacy Viewer Role
 历史角色|Legacy Role

@@ -21,7 +21,7 @@ try{
  await detail.getByRole('button',{name:'关闭'}).click();
  await row('教学组织甲').getByRole('button',{name:'详情'}).click();
  await page.getByRole('dialog',{name:'组织详情'}).getByRole('button',{name:'查看直属用户'}).click();
- assert.equal(await page.getByLabel('所属组织').inputValue(),'O01');
+ assert.match(await page.getByRole('button',{name:'所属组织'}).getAttribute('title'),/教学组织甲/);
  await page.getByRole('button',{name:'返回组织管理'}).click();
  await row('教学组织甲').getByRole('button',{name:'详情'}).click();
  await page.getByRole('dialog',{name:'组织详情'}).getByRole('button',{name:'查看直属班级'}).click();
