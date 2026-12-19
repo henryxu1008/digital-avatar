@@ -1,6 +1,8 @@
 import type {GrsaiMessage,GrsaiResult,GrsaiRegion} from './grsai-client';
 import {validGrsaiEndpoint,validGrsaiModel,requestGrsai} from './grsai-client.ts';
 import type {Model} from './identity';
+import {supportsText} from './model-capabilities.ts';
+import {ModelRequestError,retryableStatus} from './model-errors.ts';
 
 export const connectionKinds=['grsai','cloud-compatible','anthropic','gemini','local-compatible','ollama'] as const;
 export type ConnectionKind=typeof connectionKinds[number];
@@ -36,7 +38,7 @@ export function validConnection(c:ModelConnection):boolean{
 export function validModelName(name:string){return !!name.trim()&&name.length<=150&&/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$/.test(name)}
 export function configuredModel(m:Model){
  const c=modelConnection(m);
- return !!c&&validConnection(c)&&validModelName(m.name)&&(c.kind!=='grsai'||validGrsaiModel(m.name))&&(c.kind!=='gemini'||!m.name.includes('/'));
+ return supportsText(m)&&!!c&&validConnection(c)&&validModelName(m.name)&&(c.kind!=='grsai'||validGrsaiModel(m.name))&&(c.kind!=='gemini'||!m.name.includes('/'));
 }
 export function connectionIdentity(c:ModelConnection){
  if(c.kind==='grsai')return JSON.stringify([c.kind,c.region||'domestic',c.transport||'direct',c.transport==='proxy'?(c.endpoint||'').trim().replace(/\/+$/,''):'']);
@@ -84,13 +86,13 @@ export async function requestModelConnection(c:ModelConnection,model:string,key:
  let res:Response;
  try{res=await fetch(connectionUrl(c,model),{method:'POST',headers,body:JSON.stringify(payload),credentials:'omit',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(65000)]):AbortSignal.timeout(65000)})}
  catch(e){
-  if(e instanceof Error&&e.name==='TimeoutError')throw Error('请求超时，请检查服务状态后重试。服务可能已处理请求。');
+  if(e instanceof Error&&e.name==='TimeoutError')throw new ModelRequestError('请求超时。服务可能已处理请求。',true,'请求超时');
   if(signal?.aborted)throw Error('已停止等待。服务可能已处理请求。');
-  throw Error('连接失败。请检查服务地址、网络、浏览器跨域及 HTTPS 限制。');
+  throw new ModelRequestError('连接失败。请检查网络、跨域及 HTTPS 限制。',true,'连接失败');
  }
  if(!res.ok){
   const hint=res.status===401||res.status===403?'请检查密钥及权限。':res.status===404?'请检查模型 ID 和基础地址。':res.status===429?'请求频率或额度受限，请检查供应商配额。':res.status>=500?'服务暂时异常，请检查服务状态。':'请检查接口协议和参数。';
-  throw Error('服务返回 HTTP '+res.status+'。'+hint);
+  throw new ModelRequestError('服务返回 HTTP '+res.status+'。'+hint,retryableStatus(res.status),'HTTP '+res.status);
  }
  let body;try{body=await res.json()}catch{throw Error('服务未返回有效 JSON。')}
  const text=c.kind==='anthropic'?body?.content?.filter((p:{type:string})=>p.type==='text').map((p:{text:string})=>p.text).join(''):

@@ -14,6 +14,6 @@ try{
  await p.goto(origin+'/#/visitor');await p.getByRole('heading',{name:'资源广场'}).waitFor();assert.equal(await p.locator('.directory-card').filter({hasText:'测试学习商品'}).count(),0);
  await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));const m=s.models.find(m=>m.enabled);m.name='test-model';m.connection={kind:'cloud-compatible',endpoint:'https://example.com/v1'};localStorage.setItem(key,JSON.stringify(s))});
  await p.reload();
- await route('场景路由');await p.getByLabel('默认模型').selectOption({index:1});await btn(p,'保存配置').click();await btn(p,'验证路由').click();await p.getByText(/配置命中/).waitFor();assert.equal(await p.getByLabel('测试用户').inputValue(),'S001');
+ await route('场景路由');await p.getByLabel('文本默认模型').selectOption({index:1});await btn(p,'保存配置').click();await p.getByText('检查已保存的配置',{exact:true}).click();await btn(p,'验证路由').click();await p.getByText(/配置命中/).waitFor();assert.equal(await p.getByLabel('测试用户',{exact:true}).inputValue(),'S001');
  console.log('Product governance and model routing passed');
 }finally{await browser?.close();server.kill()}

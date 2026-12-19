@@ -24,6 +24,16 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.addInitScript(()=>{
+  window.__spoken=[];
+  window.SpeechRecognition=class {
+   start(){this.onresult?.({results:[[{transcript:'语音提问'}]]});this.onend?.()}
+   stop(){} abort(){}
+  };
+  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
+   getVoices:()=>[],cancel:()=>{},speak:u=>window.__spoken.push(u.text)
+  }});
+ });
  await p.goto(origin+'/#/visitor');
  await p.evaluate(s=>localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s)),s);await p.reload();
  const btn=name=>p.getByRole('button',{name,exact:true});
@@ -33,22 +43,46 @@ try{
  await btn('资源广场').click();
  await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
+ await p.locator('.market-compose input[type=file]').setInputFiles({name:'课程笔记.txt',mimeType:'text/plain',buffer:Buffer.from('课程笔记')});
+ await p.locator('.pending-attachment').getByText(/课程笔记.txt/).waitFor();await btn('移除').click();
+ p.once('dialog',d=>d.accept());await btn('语音输入').click();
+ assert.equal(await p.getByLabel('会话消息').inputValue(),'语音提问');
  await p.getByLabel('会话消息').fill('整理课程提纲');
  await btn('我的账户').click();await p.goBack();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  assert.equal(await p.getByLabel('会话消息').inputValue(),'整理课程提纲');
  await btn('发送').click();await p.getByText(/演示估算 · 输入/).waitFor();
- const points=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0].points);
+ const auto=p.getByRole('switch',{name:'自动朗读'});
+ assert.equal(await auto.isChecked(),false);
+ await btn('朗读').first().click();
+ assert.equal(await p.evaluate(()=>window.__spoken.length),1);
+ await btn('停止朗读').click();
+ await auto.check();
+ await p.getByLabel('会话消息').fill('继续解释第二点');
+ await btn('发送').click();
+ await p.waitForFunction(()=>window.__spoken.length===2);
+ await auto.uncheck();
+ await btn('停止朗读').click();
+ const menu=name=>btn(name+'的会话操作');
+ await menu('公开提纲助手').click();await btn('重命名').click();
+ await p.getByLabel('会话名称').fill('课程复习会话');await btn('保存').click();
+ await btn('新建对话').click();
+ await menu('公开提纲助手').click();
+ p.once('dialog',d=>d.accept());await btn('归档').click();
+ await btn('归档会话').click();await menu('公开提纲助手').click();await p.locator('.market-session-list').getByRole('button',{name:'恢复会话',exact:true}).click();
+ await btn('返回最近会话').click();
+ await p.locator('.market-session-item > button:first-child').filter({hasText:'课程复习会话'}).click();
+ const points=await p.evaluate(()=>(JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage||[]).reduce((sum,x)=>sum+x.points,0));
  await btn('服务记录').click();await p.getByRole('heading',{name:'会话使用记录'}).waitFor();
  await p.goBack();await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
- await btn('我的账户').click();await p.locator('.visitor-balance').getByText((100-points).toFixed(4),{exact:true}).waitFor();
- await btn('查看会话计量').click();
+ await btn('我的账户').click();assert.doesNotMatch(await p.locator('body').innerText(),/访客工作空间|模拟积分|查看模拟/);await p.locator('.visitor-balance').getByText((100-points).toFixed(4),{exact:true}).waitFor();
+ await btn('查看会话计量').last().click();
  await p.locator('tr.service-usage-focused').waitFor();
  assert.equal(await p.evaluate(()=>document.activeElement?.classList.contains('service-usage-focused')),true);
  await p.reload();await p.locator('tr.service-usage-focused').waitFor();
  await p.goBack();await p.getByRole('heading',{name:'我的账户'}).waitFor();
  await p.goForward();await p.locator('tr.service-usage-focused').waitFor();
- await btn('查看会话').click();await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
+ await btn('查看会话').last().click();await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  await btn('我的账户').click();
  await p.locator('.visitor-account-trigger').click();await p.keyboard.press('Escape');
  assert.equal(await p.locator('.visitor-account-trigger').getAttribute('aria-expanded'),'false');
@@ -58,7 +92,7 @@ try{
   localStorage.setItem(key,JSON.stringify(data));
  },{sellerId:seller.id,avatarId});
  await p.reload();await btn('我的会话').click();
- await p.getByRole('button',{name:/已下架资源/}).click();
+ await p.locator('.market-session-item > button:first-child').filter({hasText:'课程复习会话'}).click();
  await p.getByRole('heading',{name:'历史会话'}).waitFor();
  assert.equal(await btn('发送').count(),0);
  await p.setViewportSize({width:375,height:812});

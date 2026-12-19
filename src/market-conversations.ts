@@ -23,7 +23,7 @@ export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;
 export type MarketPrincipal={userId:string}|{visitorId:string};
 export type CourseCitation={kind:'问答库'|'课程资料'|'会话附件';label:string;version:string;qaId?:string;material?:string;section?:string;attachment?:ChatAttachment};
 export type MarketMessage={id:string;role:'用户'|'分身';text:string;attachment?:ChatAttachment;offer?:{productId:string;version:string;input:string};orderId?:string;usageId?:string;learningMode?:LearningMode;sourceVersions?:Record<string,string>;courseSource?:CourseCitation};
-export type MarketConversation={id:string;principalId:string;agentKey:string;messages:MarketMessage[];pendingProductId?:string;updatedAt:string};
+export type MarketConversation={id:string;principalId:string;agentKey:string;messages:MarketMessage[];title?:string;archivedAt?:string;pendingProductId?:string;updatedAt:string};
 export type MarketEntry={key:string;name:string;intro:string;kind:'教师分身'|'学生分身'|'智能体';ownerId?:string;avatarId?:number;image?:string;providerName?:string;welcome?:string;products:TrainingProduct[]};
 export const visitorAccounts=[{id:'V001',name:'访客小林'}] as const;
 const now=()=>new Date().toISOString();
@@ -81,6 +81,14 @@ export function marketKeyForAgent(a:DiscoverAgent){return a.ownerId&&a.avatarId!
 export function marketSessions(s:Store,p:MarketPrincipal){
  const key=principalKey(s,p);return key?(s.marketConversations||[]).filter(c=>c.principalId===key).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)):[];
 }
+export function updateMarketConversation(s:Store,p:MarketPrincipal,id:string,change:{title?:string;archived?:boolean}):Store{
+ const principal=principalKey(s,p),current=principal&&(s.marketConversations||[]).find(c=>c.id===id&&c.principalId===principal);
+ if(!current)return s;
+ const title=change.title?.trim();
+ if(change.title!==undefined&&(!title||title.length>60))return s;
+ const next={...current,...(title!==undefined?{title}:{}),...(change.archived!==undefined?{archivedAt:change.archived?(current.archivedAt||now()):undefined}:{})};
+ return {...s,marketConversations:(s.marketConversations||[]).map(c=>c.id===id?next:c)};
+}
 export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence):string|undefined{
  const buyer=principalKey(s,p);if(!buyer)return '登录状态已失效，请重新登录。';
  const entry=resolveMarketEntry(s,platform,key,p);if(!entry?.products[0]?.policy)return '商品已下架或课程授权已失效，请重新选择商品。';
@@ -107,7 +115,7 @@ export function appendMarketMessage(s:Store,p:MarketPrincipal,platform:DiscoverA
  const principal=principalKey(s,p),entry=resolveMarketEntry(s,platform,agentKey,p),value=text.trim();
  if(!principal||!entry||!learningModes.includes(mode)||serviceSendIssue(s,p,platform,agentKey,value,documentHit,mode))return s;
  if(documentHit&&selectedSources&&!selectedSources.includes(documentHit.material))return s;
- if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===agentKey))return s;
+ if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===agentKey&&!c.archivedAt))return s;
  if(agentKey.startsWith('service:')||agentKey.startsWith('course-service:'))return consumeServiceTurn(s,p,entry,principal,value,sessionId,attachment,documentHit,mode,selectedSources);
  return s;
 }
@@ -118,7 +126,7 @@ export function prepareCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAge
  const buyerId=principalKey(s,p),entry=resolveMarketEntry(s,platform,key,p),value=text.trim();
  if(!buyerId||!key.startsWith('course-service:')||entry?.products[0]?.policy?.courseId===undefined||!learningModes.includes(mode)||serviceSendIssue(s,p,platform,key,value,documentHit,mode,evidence))return;
  if(documentHit&&selectedSources&&!selectedSources.includes(documentHit.material))return;
- if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===key))return;
+ if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===key&&!c.archivedAt))return;
  return {id:crypto.randomUUID(),store:s,entry,buyerId,text:value,sessionId,documentHit,mode,selectedSources,evidence};
 }
 export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],turn:NonNullable<ReturnType<typeof prepareCourseTurn>>,attachment?:ChatAttachment,external?:GrsaiResult):Store{
@@ -137,14 +145,14 @@ export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAg
  const qa=buyer&&resolvePublishedCourseQA(turn.store,buyer,courseId,turn.text);
  if(!turn.evidence&&qa&&!(s.courseQA||[]).some(q=>q.id===qa.qaRef.id&&q.courseId===courseId&&q.enabled))return s;
  if(contentBlocked(s,turn.text,'对话输入'))return s;
- if(turn.sessionId&&!marketSessions(s,p).some(c=>c.id===turn.sessionId&&c.agentKey===turn.entry.key))return s;
+ if(turn.sessionId&&!marketSessions(s,p).some(c=>c.id===turn.sessionId&&c.agentKey===turn.entry.key&&!c.archivedAt))return s;
  return consumeServiceTurn(s,p,turn.entry,turn.buyerId,turn.text,turn.sessionId,attachment,turn.documentHit,turn.mode,turn.selectedSources,turn,external);
 }
 // Recheck the current product, permissions and balance after the upstream request.
 export function completeExternalMarketTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],entry:MarketEntry,input:string,sessionId:string|undefined,attachment:ChatAttachment|undefined,result:GrsaiResult):Store{
  const current=resolveMarketEntry(s,platform,entry.key,p),buyer=principalKey(s,p);
  if(!buyer||!current||current.products[0]?.id!==entry.products[0]?.id||current.products[0]?.updatedAt!==entry.products[0]?.updatedAt||
-  serviceSendIssue(s,p,platform,entry.key,input)||sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===entry.key))return s;
+  serviceSendIssue(s,p,platform,entry.key,input)||sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===entry.key&&!c.archivedAt))return s;
  return consumeServiceTurn(s,p,current,buyer,input,sessionId,attachment,undefined,'课堂答疑',undefined,undefined,result);
 }
 // Historical fixed-price offers cannot create new charges.
@@ -194,6 +202,7 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  return {answer,source,inputTokens,outputTokens,points,...splitServiceCharge(s,points,buyerId,ownerId)};
 }
 function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],snapshot?:NonNullable<ReturnType<typeof prepareCourseTurn>>,external?:GrsaiResult):Store{
+ if(requestedSessionId&&!marketSessions(s,p).some(c=>c.id===requestedSessionId&&c.agentKey===entry.key&&!c.archivedAt))return s;
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  const configStore=snapshot?.store||s;
  const quote=serviceTurnEstimate(configStore,entry,buyerId,input,documentHit,mode,snapshot?.evidence);
@@ -207,7 +216,7 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const wallet=s.personal[buyerId];
  const courseId=policy.courseId;
  if(!Number.isFinite(points)||points<0||(visitor?visitor.points<points:!wallet||Math.min(wallet.points,spendablePoints(wallet.ledger,courseId))<points))return s;
- const old=marketSessions(s,p).find(c=>c.agentKey===entry.key&&(!requestedSessionId||c.id===requestedSessionId)),sessionId=old?.id||crypto.randomUUID(),id=snapshot?.id||crypto.randomUUID(),time=now();
+ const old=marketSessions(s,p).find(c=>c.agentKey===entry.key&&(requestedSessionId?c.id===requestedSessionId:!c.archivedAt)),sessionId=old?.id||crypto.randomUUID(),id=snapshot?.id||crypto.randomUUID(),time=now();
  let next=s;
  if(points>0){
   if(visitor)next={...next,visitorAccounts:(next.visitorAccounts||[]).map(v=>v.id===visitor.id?{...v,points:Math.round((v.points-points)*10000)/10000,ledger:[{orderId:id,amount:-points,time},...v.ledger]}:v)};
@@ -219,6 +228,6 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const course=courseId!==undefined?configStore.courses.find(c=>c.id===courseId):undefined;
  const sourceVersions=course?Object.fromEntries(course.materials.filter(m=>(!selectedSources||selectedSources.includes(m))&&course.materialAssets?.[m]).map(m=>[m,course.materialAssets![m].id])):undefined;
  const source=quote.source?.kind==='会话附件'&&attachment?{...quote.source,version:attachment.id,attachment}:quote.source;
- const row:MarketConversation={id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input,attachment,sourceVersions},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id,courseSource:source,learningMode:courseId!==undefined?mode:undefined}]};
- return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:policy.inputRate,outputRate:policy.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:!external,modelProvider:external?'Grsai':undefined,modelName:external?.model},...(next.serviceUsage||[])],marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
+ const row:MarketConversation={...old,id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input,attachment,sourceVersions},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id,courseSource:source,learningMode:courseId!==undefined?mode:undefined}]};
+ return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:policy.inputRate,outputRate:policy.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:!external,modelProvider:external?(external.provider||'Grsai'):undefined,modelName:external?.model,fallbackFrom:external?.fallbackFrom,fallbackReason:external?.fallbackReason,requestMs:external?.requestMs},...(next.serviceUsage||[])],marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
 }

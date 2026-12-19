@@ -1,0 +1,62 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {seedPublishedProduct} from './product-fixture.mjs';
+const origin='http://127.0.0.1:4291',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4291','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage();p.setDefaultTimeout(12000);p.on('dialog',d=>d.accept());
+ const btn=name=>p.getByRole('button',{name,exact:true});
+ await p.goto(origin);await seedPublishedProduct(p);
+ await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.push({id:999,provider:'备用服务',name:'backup-text',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://backup.example/v1'}});localStorage.setItem(key,JSON.stringify(s))});await p.reload();
+ await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
+ await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await btn('＋ 新增模型').click();
+ const modelDialog=p.getByRole('dialog',{name:'模型配置'}),cap=modelDialog.getByRole('group',{name:'模型能力'});
+ await modelDialog.getByLabel('供应商或部署方').fill('图片服务');await modelDialog.getByLabel('模型标识').fill('image-model');
+ await cap.getByLabel('文本',{exact:true}).last().uncheck();await cap.getByLabel('图片',{exact:true}).last().check();
+ await modelDialog.getByLabel(/接口基础地址/).fill('https://images.example/v1');await btn('保存模型').click();
+ const imageRow=p.getByRole('row').filter({hasText:'image-model'});await imageRow.getByText('待能力适配').waitFor();assert.equal(await imageRow.getByRole('button',{name:'测试'}).count(),0);
+ await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('场景路由'));
+ await p.getByLabel('启用文本故障自动切换').check();await p.getByLabel('添加备用模型').selectOption('999');await btn('添加备用').click();
+ await btn('移除').click();assert.equal(await btn('保存配置').isDisabled(),true);
+ await p.getByLabel('添加备用模型').selectOption('999');await btn('添加备用').click();
+ await btn('设置').first().click();const allocation=p.getByRole('dialog',{name:'设置模型分配'});
+ await allocation.getByLabel('指定模型').selectOption('999');await allocation.getByLabel('敏感课程仅使用本地模型').check();
+ assert.equal(await allocation.getByRole('button',{name:'应用到草稿'}).isDisabled(),true);
+ await allocation.getByRole('button',{name:'取消'}).click();
+ await p.getByLabel('允许平台商品使用备用模型').check();await btn('保存配置').click();
+ await p.getByText('模型分配已保存。',{exact:true}).waitFor();await btn('退出登录').click();
+ const calls=[];
+ for(const [host,status] of [['example.com',503],['backup.example',200]])await p.route('https://'+host+'/v1/chat/completions',async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+  calls.push([host,route.request().headers().authorization]);
+  return route.fulfill({status,headers,json:status===200?{model:'backup-text',choices:[{message:{content:'备用回复'}}],usage:{prompt_tokens:3,completion_tokens:4}}:{error:'unavailable'}});
+ });
+ await p.goto(origin+'/#/visitor');await btn('资源广场').click();await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
+ await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
+ await p.getByText('模型调用设置',{exact:true}).click();await p.getByLabel('使用真实模型调用').check();
+ await p.getByLabel('API Key',{exact:true}).fill('primary-test-key');await p.getByLabel(/备用 · 备用服务/).fill('backup-test-key');
+ await p.getByLabel('会话消息').fill('测试问题');await btn('发送').click();await p.getByRole('log',{name:'资源会话'}).getByText('备用回复',{exact:true}).waitFor();
+ assert.deepEqual(calls,[['example.com','Bearer primary-test-key'],['backup.example','Bearer backup-test-key']]);
+ const saved=await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'));assert.ok(!saved.includes('primary-test-key')&&!saved.includes('backup-test-key'));
+ assert.ok(JSON.parse(saved).serviceUsage[0].fallbackFrom);
+ const other=await p.context().newPage();await other.goto(origin);
+ await other.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.find(m=>m.id===999).connection.endpoint='https://changed.example/v1';localStorage.setItem(key,JSON.stringify(s))});
+ await p.waitForFunction(()=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('备用 · 备用服务'))?.querySelector('input')?.value==='');
+ assert.equal(await p.getByLabel(/备用 · 备用服务/).inputValue(),'');
+ assert.equal(await p.getByLabel('API Key',{exact:true}).inputValue(),'primary-test-key');
+ await p.route('https://example.com/v1/chat/completions',async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+  await new Promise(r=>setTimeout(r,1200));try{await route.fulfill({status:503,headers})}catch{}
+ });
+ await p.getByLabel('会话消息').fill('取消测试');await btn('发送').click();
+ await p.waitForFunction(()=>!!document.querySelector('button')&&Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='停止等待'));
+ await btn('停止等待').click();await p.getByRole('alert').filter({hasText:'已停止等待'}).waitFor();
+ assert.equal(await p.getByLabel('会话消息').inputValue(),'取消测试');
+ const after=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage.length);
+ assert.equal(after,JSON.parse(saved).serviceUsage.length);await other.close();
+ console.log('Model failover browser flow passed');
+}finally{await browser?.close();server.kill()}

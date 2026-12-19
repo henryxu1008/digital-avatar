@@ -11,6 +11,9 @@ export function modelReferences(s:Store,id:number):string[]{
  const r=s.modelRouting;
  if(r?.defaultModelId===id)refs.push('场景路由 · 默认模型');
  for(const scene of routingScenes)if(r?.scenes[scene]===id)refs.push('场景路由 · '+scene);
+ if(r?.failover?.modelIds.includes(id))refs.push('模型分配 · 备用模型');
+ for(const [courseId,modelId] of Object.entries(r?.courseModels||{}))if(modelId===id)refs.push('课程分配 · '+(s.courses.find(c=>c.id===+courseId)?.name||courseId));
+ for(const [productId,modelId] of Object.entries(r?.productModels||{}))if(modelId===id)refs.push('商品分配 · '+(s.platformServices?.find(p=>p.id===productId)?.name||productId));
  return refs;
 }
 export function removeModel(s:Store,u:User,id:number):Store{

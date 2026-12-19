@@ -1,5 +1,7 @@
 import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachment} from './chat-attachments';
 import {ComposerTools} from './composer-tools';
+import {useReplyReadAloud,SpeakerIcon} from './reply-read-aloud';
+import {VisitorSessionList} from './visitor-session-list';
 import {ProductFeedbackForm} from './product-feedback-ui';
 import {translate} from './i18n';
 import {ServiceUsagePanel} from './service-usage-panel';
@@ -23,9 +25,9 @@ import type {DocumentHit} from './course-file-meta';
 import type {DocumentSection} from './course-file-meta';
 import {canReadCourseAttachment,readCourseAttachment,attachmentEvidence} from './course-chat-attachment';
 import type {DiscoverAgent} from './agent-directory';
-import {marketEntries,resolveMarketEntry,marketSessions,appendMarketMessage,visitorAccounts,openVisitorAccount,visitorKey,serviceTurnEstimate,serviceSendIssue,prepareCourseTurn,completeCourseTurn,completeExternalMarketTurn} from './market-conversations';
+import {marketEntries,resolveMarketEntry,marketSessions,appendMarketMessage,visitorAccounts,openVisitorAccount,visitorKey,serviceTurnEstimate,serviceSendIssue,prepareCourseTurn,completeCourseTurn,completeExternalMarketTurn,startMarketConversation,updateMarketConversation} from './market-conversations';
 import {requestGrsai} from './grsai-client';
-import {modelConnection,isLocalConnection,connectionLabels,requestModelConnection} from './model-connection';
+import {modelConnection,isLocalConnection,connectionLabels,requestModelConnection,modelDestination} from './model-connection';
 import type {GrsaiRegion,GrsaiResult} from './grsai-client';
 import {grsaiMarketModels,grsaiMarketMessages} from './grsai-market';
 import type {MarketPrincipal,MarketEntry} from './market-conversations';
@@ -36,20 +38,23 @@ import {VisitorAuthLayout} from './visitor-auth-layout';
 import {checkVisitorCode,contactKind,normalizeContact,sendVisitorCode,verificationIsDemo} from './visitor-verification';
 import type {VerificationChallenge} from './visitor-verification';
 import {spendablePoints} from './wallet-allocation';
+import {textFallbacks,runTextFailover,credentialFingerprint} from './model-failover';
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
 type MarketDraft={text:string;product:string;file?:File;mode?:LearningMode;sources?:string[]};
 export function MarketConversation({store,setStore,platform,principal,entryKey,drafts,initialText,sessionId}:{principal:MarketPrincipal;entryKey:string;sessionId?:string;initialText?:string;drafts?:Map<string,MarketDraft>}&Shared){
  const resolved=resolveMarketEntry(store,platform,entryKey,principal);
  const entry=resolved?.products.length?resolved:undefined;
- const draftKey=sessionId||entryKey; const conversation=marketSessions(store,principal).find(c=>c.agentKey===entryKey&&(!sessionId||c.id===sessionId));
+ const draftKey=sessionId||entryKey; const conversation=marketSessions(store,principal).find(c=>c.agentKey===entryKey&&(sessionId?c.id===sessionId:!c.archivedAt));
+ const reader=useReplyReadAloud(conversation?.messages||[]);
  const [text,setText]=useState(()=>initialText||drafts?.get(draftKey)?.text||''),[product,setProduct]=useState(()=>drafts?.get(draftKey)?.product||''),[notice,setNotice]=useState('');
  const [mode,setMode]=useState<LearningMode>(()=>drafts?.get(draftKey)?.mode||'课堂答疑');
  const [sources,setSources]=useState<string[]|undefined>(()=>drafts?.get(draftKey)?.sources);
  const composeRef=useRef<HTMLTextAreaElement>(null);
  const latestStore=useRef(store);latestStore.current=store;
  const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(draftKey)?.file||null),[sending,setSending]=useState(false);const sendingRef=useRef(false);
- const [realMode,setRealMode]=useState(false),[apiKey,setApiKey]=useState(''),[region,setRegion]=useState<GrsaiRegion>('domestic'),[modelId,setModelId]=useState(0);
+ const [realMode,setRealMode]=useState(false),[primaryKey,setPrimaryKey]=useState<{fingerprint:string;value:string}>(),[region,setRegion]=useState<GrsaiRegion>('domestic'),[modelId,setModelId]=useState(0);
+ const [backupKeys,setBackupKeys]=useState<Record<number,{fingerprint:string;value:string}>>({});
  const abortRef=useRef<AbortController|undefined>(undefined);
  useEffect(()=>()=>{abortRef.current?.abort()},[]);
  useEffect(()=>{if(drafts){if(text||product||pendingFile||mode!=='课堂答疑'||sources!==undefined)drafts.set(draftKey,{text,product,file:pendingFile||undefined,mode,sources});else drafts.delete(draftKey)}},[drafts,draftKey,text,product,pendingFile,mode,sources]);
@@ -70,7 +75,17 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const realModel=realModels.find(m=>m.id===modelId)||realModels[0];
  const connection=realModel&&modelConnection(realModel);
  const connectionSignature=JSON.stringify(connection);
- useEffect(()=>{setApiKey('')},[realModel?.id,connectionSignature]);
+ const backups=realModel?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:')):[];
+ const effectiveConnection=connection?.kind==='grsai'&&!realModel?.connection?{...connection,region}:connection;
+ const primaryFingerprint=realModel?credentialFingerprint(realModel,effectiveConnection):'';
+ const apiKey=primaryKey?.fingerprint===primaryFingerprint?primaryKey.value:'';
+ const realSendIssue=realMode&&(!realModel||!connection?'暂无可用模型，请检查模型配置。':!isLocalConnection(connection)&&!apiKey.trim()?'请在模型调用设置中填写主模型 API Key。':'');
+ const backupSignatures=JSON.stringify(backups.map(m=>[m.id,credentialFingerprint(m)]));
+ useEffect(()=>{setPrimaryKey(undefined)},[primaryFingerprint]);
+ useEffect(()=>{
+  const signatures=new Map<number,string>(JSON.parse(backupSignatures));
+  setBackupKeys(keys=>Object.fromEntries(Object.entries(keys).filter(([id,key])=>signatures.get(+id)===key.fingerprint)));
+ },[backupSignatures]);
  const suggestedQuestions=courseId===undefined?[]:(store.courseQA||[]).filter(q=>q.courseId===courseId&&q.enabled).slice(0,6);
  const course=store.courses.find(c=>c.id===courseId);
  const [attachmentRead,setAttachmentRead]=useState<{file:File;sections?:DocumentSection[];error?:string}>();
@@ -98,46 +113,74 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  useEffect(()=>{const log=logRef.current;if(log)log.scrollTop=log.scrollHeight},[conversation?.messages.length]);
  useEffect(()=>{if(route&&(!('userId' in principal)||principal.userId!==route.ownerId))setStore(s=>recordVisit(s,route,visit.current))},[entryKey,setStore]);
  const submitLead=()=>{if(!route)return;const result=createLead(store,route,lead,'对话引导');if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
- if(!entry){
-  if(conversation)return <div className="market-chat"><div className="market-chat-head"><h2>历史会话</h2><p>资源已下架或授权已失效，历史记录仅供查看。</p></div>
-   <div className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}{m.orderId&&<small>关联订单 {m.orderId}</small>}</div>)}</div>
-   <p className="muted">该资源目前无法继续发送消息或确认服务。</p></div>;
+ if(!entry||conversation?.archivedAt){
+  if(conversation)return <div className="market-chat"><div className="market-chat-head"><h2>历史会话</h2><p>{conversation.archivedAt?'会话已归档，恢复后可继续对话。':'资源已下架或授权已失效，历史记录仅供查看。'}</p></div>
+   <div className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>
+   {m.role==='分身'&&m.text.trim()&&<button type="button" className="market-read-button" disabled={!reader.supported} title={!reader.supported?'当前浏览器不支持朗读':undefined} onClick={()=>reader.play(m.id,m.text)}><SpeakerIcon/>{reader.playing===m.id?'停止朗读':'朗读'}</button>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}{m.orderId&&<small>关联订单 {m.orderId}</small>}</div>)}</div>
+   {conversation.archivedAt?<button type="button" onClick={()=>setStore(s=>updateMarketConversation(s,principal,conversation.id,{archived:false}))}>恢复会话</button>:<p className="muted">该资源目前无法继续发送消息或确认服务。</p>}</div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
  const send=async()=>{if(sendingRef.current)return;if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence);if(issue){setNotice(issue);return}
- const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,sessionId,documentHit,mode,sources,evidence):undefined;
+ const activeSessionId=conversation?.id||sessionId;
+ const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence):undefined;
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
  sendingRef.current=true;setSending(true);let attachment;let external:GrsaiResult|undefined;
  try{if(realMode){
   if(!realModel||!connection||!isLocalConnection(connection)&&!apiKey.trim()){setNotice('请选择可用模型，云端模型需填写 API Key。');return}
   const controller=new AbortController();abortRef.current=controller;
   const messages=grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence);
-  external=connection.kind==='grsai'&&!realModel.connection
-   ?await requestGrsai({key:apiKey,region,model:realModel.name},messages,controller.signal)
-   :await requestModelConnection(connection,realModel.name,apiKey,messages,controller.signal);
+  const primary=realModel;
+  const credential=(id:number)=>{
+   if(id===primary.id)return apiKey;
+   const model=backups.find(m=>m.id===id),key=backupKeys[id];
+   return model&&key?.fingerprint===credentialFingerprint(model)?key.value:'';
+  };
+  const hasCredential=(m:typeof primary)=>isLocalConnection(modelConnection(m))||!!credential(m.id).trim();
+  const request=async(m:typeof primary,signal:AbortSignal)=>{
+   const latest=latestStore.current,currentEntry=resolveMarketEntry(latest,platform,entryKey,principal);
+   const primaryAllowed=currentEntry&&grsaiMarketModels(latest,principal,currentEntry,mode).some(x=>x.id===primary.id&&x.name===primary.name&&JSON.stringify(modelConnection(x))===connectionSignature);
+   const targetAllowed=m.id===primary.id||textFallbacks(latest,primary.id,entry.products[0]?.policy?.courseId,entry.key.startsWith('service:platform:')).some(x=>x.id===m.id&&x.name===m.name&&JSON.stringify(modelConnection(x))===JSON.stringify(modelConnection(m)));
+   if(!primaryAllowed||!targetAllowed)throw Error('模型配置或授权已变更，请重新发送。');
+   const c=modelConnection(m)!;
+   return c.kind==='grsai'&&!m.connection?requestGrsai({key:credential(m.id),region:m.id===primary.id?region:(c.region||'domestic'),model:m.name},messages,signal):requestModelConnection(c,m.name,credential(m.id),messages,signal);
+  };
+  const outcome=backups.length?await runTextFailover([primary,...backups],hasCredential,request,store.modelRouting?.failover?.timeoutSeconds||30,controller.signal)
+   :{value:await request(primary,controller.signal),model:primary,switched:false};
+  external={...outcome.value,provider:outcome.model.provider,...(outcome.switched?{fallbackFrom:primary.provider+' · '+primary.name,fallbackReason:'reason' in outcome?outcome.reason:undefined,requestMs:'elapsedMs' in outcome?outcome.elapsedMs:undefined}:{})};
   if(controller.signal.aborted)return;
   const latest=latestStore.current,latestEntry=resolveMarketEntry(latest,platform,entryKey,principal);
-  if(!latestEntry||!grsaiMarketModels(latest,principal,latestEntry,mode).some(m=>m.id===realModel.id&&m.name===realModel.name&&JSON.stringify(modelConnection(m))===connectionSignature)){setNotice('模型或授权已变更，本轮未结算。');return}
+  const primaryValid=latestEntry&&grsaiMarketModels(latest,principal,latestEntry,mode).some(m=>m.id===primary.id&&m.name===primary.name&&JSON.stringify(modelConnection(m))===connectionSignature);
+  const used=outcome.model;
+  const usedValid=used.id===primary.id||textFallbacks(latest,primary.id,entry.products[0]?.policy?.courseId,entry.key.startsWith('service:platform:')).some(m=>m.id===used.id&&m.name===used.name&&JSON.stringify(modelConnection(m))===JSON.stringify(modelConnection(used)));
+  if(!primaryValid||!usedValid){setNotice('模型或授权已变更，本轮未结算。');return}
  }
  if(pendingFile)attachment=await storeChatAttachment(pendingFile);
+ if(abortRef.current?.signal.aborted){if(attachment)await removeChatAttachment(attachment.id);setNotice('已停止等待，本轮未结算。服务可能已处理请求。');return}
  const current=latestStore.current;
  if(!courseTurn&&resolveMarketEntry(current,platform,entryKey,principal)?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){if(attachment)await removeChatAttachment(attachment.id);setNotice('商品设置已更新，请重新发送。');return}
- const next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,sessionId,attachment,external):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,sessionId,attachment,documentHit,mode,sources);
+ const next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,activeSessionId,attachment,external):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,activeSessionId,attachment,documentHit,mode,sources);
  if(next===current){if(attachment)await removeChatAttachment(attachment.id);setNotice(courseTurn?'课程授权、资料、余额或安全策略已变更，本次未扣费。请重新发送。':serviceSendIssue(current,principal,platform,entryKey,message)||'发送失败，请检查会话状态。');return}
  setStore(next);setNotice('');setText('');setProduct('');setPendingFile(null);composeRef.current?.focus();
- }catch(e){if(attachment)await removeChatAttachment(attachment.id);setNotice(e instanceof Error?e.message:'发送失败。')}finally{abortRef.current=undefined;sendingRef.current=false;setSending(false)}
+ }catch(e){if(attachment)await removeChatAttachment(attachment.id);setNotice(abortRef.current?.signal.aborted?'已停止等待，本轮未结算。服务可能已处理请求。':e instanceof Error?e.message:'发送失败。')}finally{abortRef.current=undefined;sendingRef.current=false;setSending(false)}
  };
- return <div className="market-chat"><div className="market-chat-head"><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
+ return <div className="market-chat"><div className="market-chat-head"><div className="market-chat-identity"><span className="market-chat-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 5c4-1 7 0 9 3 2-3 5-4 9-3v13c-4-1-7 0-9 2-2-2-5-3-9-2zM12 8v12"/></svg></span><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
+ <label className="market-auto-read"><input type="checkbox" role="switch" checked={reader.automatic} disabled={!reader.supported} onChange={e=>reader.setAutomatic(e.target.checked)}/> 自动朗读</label></div>
  <details className="table-wrap"><summary>模型调用设置</summary><fieldset disabled={sending}>
- <label className="source"><input type="checkbox" checked={realMode} onChange={e=>{setRealMode(e.target.checked);if(!e.target.checked)setApiKey('')}}/>使用真实模型调用</label>
+ <label className="source"><input type="checkbox" checked={realMode} onChange={e=>{setRealMode(e.target.checked);if(!e.target.checked){setPrimaryKey(undefined);setBackupKeys({})}}}/>使用真实模型调用</label>
  {realMode&&<><p className="muted">问题、会话上下文及匹配的参考资料将发送至所选模型服务。密钥仅保留在当前会话页面。</p>
- <label className="field">{connection?.kind==='grsai'?'Grsai API Key':isLocalConnection(connection)?'API Key（可选）':'API Key'}<input type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)}/></label>
+ {realModel&&<label className="field">{connection?.kind==='grsai'?'Grsai API Key':isLocalConnection(connection)?'API Key（可选）':'API Key'}<input type="password" autoComplete="off" value={apiKey} onChange={e=>setPrimaryKey({fingerprint:primaryFingerprint,value:e.target.value})}/></label>}
  {connection?.kind==='grsai'&&!realModel?.connection&&<label className="field">Grsai 节点<select value={region} onChange={e=>setRegion(e.target.value as GrsaiRegion)}><option value="domestic">国内直连</option><option value="global">全球节点</option></select></label>}
  <label className="field">调用模型<select value={realModel?.id||''} onChange={e=>setModelId(+e.target.value)}>{!realModels.length&&<option value="">无可用模型</option>}{realModels.map(m=><option key={m.id} value={m.id}>{m.name} · {connectionLabels[modelConnection(m)!.kind]}</option>)}</select></label>
+ {effectiveConnection&&realModel&&<small className="muted">主模型请求地址 · {modelDestination(effectiveConnection,realModel.name)}</small>}
+ {!!backups.length&&<><p className="muted">已启用备用切换。切换时会将本轮内容发送至备用服务，可能产生额外供应商费用。外部备用模型需分别填写密钥，未填写的模型会跳过。</p>{backups.map(m=>{
+  const fingerprint=credentialFingerprint(m),c=modelConnection(m)!;
+  return <div key={m.id}><label className="field">备用 · {m.provider} · {m.name} API Key{isLocalConnection(c)?'（可选）':''}<input type="password" autoComplete="off" value={backupKeys[m.id]?.fingerprint===fingerprint?backupKeys[m.id].value:''} onChange={e=>setBackupKeys(k=>({...k,[m.id]:{fingerprint,value:e.target.value}}))}/></label><small className="muted">请求地址 · {modelDestination(c,m.name)}</small></div>
+ })}</>}
  {!realModels.length&&<p role="status">暂无可用模型。请检查模型接入配置、路由和课程权限。脚本、HTTP 接口及子分身技能暂不支持真实文本调用。</p>}</>}
  </fieldset></details>
  <div ref={logRef} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">{entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？'}</div>
- {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}
+ {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>
+ {m.role==='分身'&&m.text.trim()&&<button type="button" className="market-read-button" disabled={!reader.supported} title={!reader.supported?'当前浏览器不支持朗读':undefined} onClick={()=>reader.play(m.id,m.text)}><SpeakerIcon/>{reader.playing===m.id?'停止朗读':'朗读'}</button>}{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<><small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>{usage.fallbackFrom&&<small className="muted">已从 {usage.fallbackFrom} 切换至 {usage.modelProvider} · {usage.modelName} · {usage.fallbackReason}</small>}</>})()}
  {m.offer&&<small className="muted">历史固定价格服务已停用，请按当前商品规则重新对话。</small>}
  </div>)}
  </div>
@@ -153,12 +196,19 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   {course.materials.map(m=><label key={m}><input type="checkbox" checked={!sources||sources.includes(m)} onChange={e=>{const selected=sources||course.materials;setSources(e.target.checked?[...selected,m]:selected.filter(x=>x!==m))}}/> {course.materialOutline?.[m]?.book?course.materialOutline[m].book+' · '+course.materialOutline[m].chapter+' · ':''}{m}</label>)}
   {sources!==undefined&&<button type="button" onClick={()=>setSources(undefined)}>恢复全部资料</button>}
  </details>}
- <div className="market-compose">{pendingFile&&<PendingAttachment file={pendingFile} onRemove={()=>setPendingFile(null)}/>}<ComposerTools onFile={f=>{if(!pendingFile||window.confirm("替换当前待发送附件？"))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?"\n":"")+value;if(next.length>2000)return false;setText(next);return true}}/> <form onSubmit={e=>{e.preventDefault();send()}}><textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing&&text.trim()){e.preventDefault();send()}}} placeholder="输入消息，描述你的需求…"/><button className="primary" disabled={sending||!retrievalReady||!attachmentReady||(!text.trim()&&!pendingFile)||!!quote&&balance!==undefined&&quote.points>balance}>发送</button></form>
+ {reader.notice&&<p role="status" className="muted">{reader.notice}</p>}
+ <div className="market-compose">{pendingFile&&<PendingAttachment file={pendingFile} onRemove={()=>setPendingFile(null)}/>}
+ <form onSubmit={e=>{e.preventDefault();send()}}>
+ <textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} disabled={sending} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!sending&&(text.trim()||pendingFile)&&!realSendIssue&&retrievalReady&&attachmentReady&&(!quote||balance===undefined||quote.points<=balance))void send()}}} placeholder="输入你的问题…"/>
+ <div className="market-compose-toolbar"><ComposerTools disabled={sending} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
+ {sending&&realMode?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={sending||!!realSendIssue||!retrievalReady||!attachmentReady||(!text.trim()&&!pendingFile)||!!quote&&balance!==undefined&&quote.points>balance}>发送</button>}</div></form>
+ {realSendIssue&&!sending&&<small className="muted" role="status">{realSendIssue}</small>}
+ {sending&&realMode&&<small className="muted">停止等待后，供应商仍可能已处理请求并产生费用。</small>}
  {courseId!==undefined&&pendingFile&&<small className="muted" role="status">{!attachmentReady?'正在读取附件正文…':!readableFile?'此格式仅保存附件，暂不参与回答。':attachmentRead?.error||(evidence?'本轮将引用附件原文摘录。':'正文已读取，未匹配到相关摘录。')}</small>}
  {!retrievalReady&&<small className="muted" role="status">正在匹配课程资料…</small>}
  {retrieval?.key===retrievalKey&&retrieval.unavailable&&<small className="muted" role="status">部分课程资料在当前浏览器不可用，本次仅使用可访问的资料。</small>}
  {quote&&balance!==undefined&&quote.points>balance&&<p role="alert">可用积分不足，请调整输入或切换其他服务。</p>}
- <small className="muted">Ctrl / Command + Enter 发送 · {text.length}/2000</small>
+ <small className="muted">Enter 发送 · Shift + Enter 换行 · {text.length}/2000</small>
  <ProductFeedbackForm store={store} setStore={setStore} principal={principal} ownerId={entry.ownerId||'platform'} productId={entry.products[0].id}/>
  {canConsult&&(receipt?<p role="status">咨询已登记 · {receipt}</p>:consult?<form className="market-consult" onSubmit={e=>{e.preventDefault();submitLead()}}>
  <p>自愿留资，联系方式仅提供给分身所有者用于本次咨询。请使用测试信息。</p>
@@ -169,7 +219,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  <label><input type="checkbox" checked={lead.consent} onChange={e=>setLead({...lead,consent:e.target.checked})}/> 同意向分身所有者提供上述信息用于咨询联系</label>
  <div className="actions"><button type="button" onClick={()=>{setConsult(false);setNotice('');setLead({requestId:crypto.randomUUID(),name:'',contactType:'电子邮箱',contact:'',need:'',consent:false})}}>取消</button><button className="primary" disabled={!lead.consent}>提交咨询</button></div>
  </form>:<button onClick={()=>setConsult(true)}>自愿留下联系方式</button>)}
- {notice&&<p role="alert">{notice}</p>}<small className="muted">真实调用使用所填 Grsai 密钥，积分账本为当前浏览器演示数据。</small></div></div>
+ {notice&&<p role="alert">{notice}</p>}<small className="muted">真实调用使用当前模型的接入配置，积分账本为当前浏览器演示数据。</small></div></div>
 }
 export function VisitorWorkspace({store,setStore,platform}:Shared){
  const [loginMethod,setLoginMethod]=useState<'账号密码'|'手机密码'>('账号密码');
@@ -285,8 +335,8 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
     <div className="field"><label htmlFor="visitor-verification-code">验证码</label>
      <div className="visitor-code-row"><input id="visitor-verification-code" required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} placeholder="输入六位验证码"/>
       <button type="button" disabled={sending||cooldown>0} onClick={()=>void sendCode()}>{sending?'发送中…':cooldown>0?cooldown+' 秒后重发':activeChallenge?'重新发送':'获取验证码'}</button></div>
-     {activeChallenge&&<p className="visitor-code-hint" role="status">{verificationIsDemo?'本地演示验证码 '+activeChallenge.demoCode+'，未发送短信或邮件。':'验证码已发送，请查收短信或邮件。'}</p>}
-     {verificationIsDemo&&!activeChallenge&&<p className="visitor-code-hint">当前为本地演示，获取后会在此显示验证码。</p>}
+     {activeChallenge&&<p className="visitor-code-hint" role="status">{verificationIsDemo?'验证码 '+activeChallenge.demoCode+'（未发送短信或邮件）':'验证码已发送，请查收短信或邮件。'}</p>}
+     {verificationIsDemo&&!activeChallenge&&<p className="visitor-code-hint">获取验证码后将在此显示。</p>}
     </div></>}
     <label className="field">密码<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="输入演示密码"/></label>
     {authMode==='register'&&<label className="field">确认密码<input required type="password" value={repeat} onChange={e=>setRepeat(e.target.value)}/></label>}
@@ -294,21 +344,21 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
    </form>
    <div className="actions"><button onClick={()=>showAuth(authMode==='login'?'register':'login')}>{authMode==='login'?'没有账号？注册':'已有账号？登录'}</button><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>返回浏览</button></div>
    {authMode==='login'&&<p className="muted">可使用注册邮箱或账户编号登录。演示账号 V001，密码 Visitor@2026</p>}
-   <p className="muted">账号和记录仅保存在当前浏览器，供本地演示使用。</p></section></VisitorAuthLayout>}</main></div>;
+   <p className="muted">账号和记录保存在当前浏览器。</p></section></VisitorAuthLayout>}</main></div>;
  }
  const orders=(store.trainingTransactions||[]).filter(o=>o.buyerId===visitorKey(visitor.id));
  const statuses=['全部',...new Set(orders.map(o=>o.status))];const visibleOrders=orderStatus==='全部'?orders:orders.filter(o=>o.status===orderStatus);
- return <div className="visitor-market"><header className="visitor-workspace-header"><div className="market-brand"><span className="market-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 4 28 16 16 28 4 16Z" stroke="currentColor" strokeWidth="2.2"/><path d="m16 10 6 6-6 6-6-6Z" fill="currentColor"/></svg></span><span className="market-brand-copy"><b>数字分身</b><small>访客工作空间</small></span></div><nav>{['资源广场','公开作品','我的会话','服务记录','我的账户'].map(p=><button key={p} className={page===p?'selected':''} aria-current={page===p?'page':undefined} onClick={()=>navigate(p)}>{translate(p)}</button>)}</nav><div className="visitor-header-tools"><VisitorLanguageSelect/><div ref={accountMenuRef} className="visitor-account-menu"><button className="visitor-account-trigger" aria-expanded={accountMenu} onClick={()=>setAccountMenu(!accountMenu)}><ProfilePhoto className="visitor-header-avatar" photo={visitor.profilePhoto} name={visitor.name}/><span className="visitor-header-name">{visitor.name}</span><span className="visitor-header-chevron" aria-hidden="true">⌄</span></button>{accountMenu&&<div className="visitor-account-popover"><button onClick={logout}>退出登录</button></div>}</div></div></header>
+ return <div className="visitor-market"><header className="visitor-workspace-header"><div className="market-brand"><span className="market-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 4 28 16 16 28 4 16Z" stroke="currentColor" strokeWidth="2.2"/><path d="m16 10 6 6-6 6-6-6Z" fill="currentColor"/></svg></span><span className="market-brand-copy"><b>数字分身</b></span></div><nav>{['资源广场','公开作品','我的会话','服务记录','我的账户'].map(p=><button key={p} className={page===p?'selected':''} aria-current={page===p?'page':undefined} onClick={()=>navigate(p)}>{translate(p)}</button>)}</nav><div className="visitor-header-tools"><VisitorLanguageSelect/><div ref={accountMenuRef} className="visitor-account-menu"><button className="visitor-account-trigger" aria-expanded={accountMenu} onClick={()=>setAccountMenu(!accountMenu)}><ProfilePhoto className="visitor-header-avatar" photo={visitor.profilePhoto} name={visitor.name}/><span className="visitor-header-name">{visitor.name}</span><span className="visitor-header-chevron" aria-hidden="true">⌄</span></button>{accountMenu&&<div className="visitor-account-popover"><button onClick={logout}>退出登录</button></div>}</div></div></header>
  <main>{page==='公开作品'&&<VisitorPublicWorks key={entryKey} store={store} selected={entryKey} onSelect={id=>{rememberView('公开作品',id);setEntryKey(id)}} onBack={()=>navigate('公开作品')}/>}
  {page==='资源广场'&&<MarketDirectory store={store} entries={entries} kind={kind} query={query} setKind={setKind} setQuery={setQuery} onOpen={chat}/>}
- {page==='我的会话'&&<div className="market-session-layout"><aside><h2>我的会话</h2><p className="visitor-section-hint">搜索并继续已有对话</p><input aria-label="搜索会话" placeholder="搜索会话" value={sessionQuery} onChange={e=>setSessionQuery(e.target.value)}/>{sessions.filter(c=>(entries.find(e=>e.key===c.agentKey)?.name||'资源已下架').includes(sessionQuery.trim())).map(c=><button key={c.id} className={(selectedSession?selectedSession===c.id:sessions.find(x=>x.agentKey===entryKey)?.id===c.id)?'selected':''} onClick={()=>{rememberView('我的会话',c.agentKey,c.id);setSelectedSession(c.id);setEntryKey(c.agentKey)}}><b>{entries.find(e=>e.key===c.agentKey)?.name||'已下架资源 · 历史会话'}</b><small>{new Date(c.updatedAt).toLocaleString('zh-CN',{hour12:false})}</small></button>)}{!sessions.filter(c=>(entries.find(e=>e.key===c.agentKey)?.name||'资源已下架').includes(sessionQuery.trim())).length&&<p className="visitor-section-hint">{sessionQuery?'没有匹配的会话':'暂无会话'}</p>}</aside>{(entry||sessions.some(c=>c.agentKey===entryKey))?<MarketConversation key={selectedSession||entryKey} sessionId={selectedSession||undefined} drafts={drafts.current} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entryKey}/>:<section className="visitor-placeholder"><h2>{entryKey?'资源已不可用':'选择一个会话'}</h2><p className="muted">{entryKey?'资源可能已下架或授权已失效。请返回资源广场选择其他资源。':'从左侧打开已有会话，或前往资源广场开始对话。'}</p><button onClick={()=>navigate('资源广场')}>浏览资源广场</button></section>}</div>}
- {page==='服务记录'&&<section className="visitor-detail-page"><div className="visitor-page-heading"><div><span className="visitor-kicker">访客工作空间</span><h1>服务记录</h1><p>查看会话扣费明细及历史订单的交付、退款记录。</p></div></div><ServiceUsagePanel key={focusedUsage||"all"} focusedId={focusedUsage||undefined} store={store} principalId={visitorKey(visitor.id)} onSession={id=>{const c=sessions.find(x=>x.id===id);if(c){rememberView('我的会话',c.agentKey,c.id);setSelectedSession(c.id);setEntryKey(c.agentKey);setPage('我的会话')}}}/>{orders.length>0&&<><div className="visitor-page-heading"><h2>历史订单</h2><span className="visitor-count">共 {orders.length} 笔</span></div>
+ {page==='我的会话'&&<div className="market-session-layout"><VisitorSessionList canNew={!!entry} sessions={sessions} entries={entries} query={sessionQuery} onQuery={setSessionQuery} onUpdate={(id,change)=>{if(change.archived&&(selectedSession===id||!selectedSession&&entryKey&&sessions.find(c=>c.agentKey===entryKey&&!c.archivedAt)?.id===id))setSelectedSession(id);setStore(s=>updateMarketConversation(s,principal,id,change))}} onNew={()=>{if(!entry){navigate('资源广场');return}const existing=sessions.find(c=>c.agentKey===entry.key&&!c.archivedAt&&!c.messages.length);const result=existing?{store,id:existing.id}:startMarketConversation(store,principal,platform,entry.key);if(!result.id)return;setStore(result.store);rememberView('我的会话',entry.key,result.id);setSelectedSession(result.id)}} selectedId={selectedSession||sessions.find(x=>x.agentKey===entryKey)?.id} onSelect={c=>{rememberView('我的会话',c.agentKey,c.id);setSelectedSession(c.id);setEntryKey(c.agentKey)}}/>{(entry||sessions.some(c=>c.agentKey===entryKey))?<MarketConversation key={selectedSession||entryKey} sessionId={selectedSession||undefined} drafts={drafts.current} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entryKey}/>:<section className="visitor-placeholder market-empty-chat"><span className="market-empty-mark" aria-hidden="true">✦</span><h2>{entryKey?'资源已不可用':'开始你的第一次对话'}</h2><p className="muted">{entryKey?'资源可能已下架或授权已失效。请返回资源广场选择其他资源。':'从资源广场选择学习资源，开启新的对话。'}</p><button onClick={()=>navigate('资源广场')}>浏览资源广场</button></section>}</div>}
+ {page==='服务记录'&&<section className="visitor-detail-page"><div className="visitor-page-heading"><div><h1>服务记录</h1><p>查看会话扣费明细及历史订单的交付、退款记录。</p></div></div><ServiceUsagePanel key={focusedUsage||"all"} focusedId={focusedUsage||undefined} store={store} principalId={visitorKey(visitor.id)} onSession={id=>{const c=sessions.find(x=>x.id===id);if(c){rememberView('我的会话',c.agentKey,c.id);setSelectedSession(c.id);setEntryKey(c.agentKey);setPage('我的会话')}}}/>{orders.length>0&&<><div className="visitor-page-heading"><h2>历史订单</h2><span className="visitor-count">共 {orders.length} 笔</span></div>
  {orders.length>0&&<label className="visitor-order-filter">订单状态 <select value={orderStatus} onChange={e=>setOrderStatus(e.target.value)}>{statuses.map(x=><option key={x}>{x}</option>)}</select></label>}
- {visibleOrders.length?<div className="visitor-order-list">{visibleOrders.map(o=>{const source=sessions.find(c=>c.id===o.sourceSessionId),available=!!source;return <article className={"visitor-order-row "+(focusedOrder===o.id?"focused":"")} id={"visitor-order-"+o.id} tabIndex={-1} key={o.id}><div><span className={'visitor-status '+(o.status==='已退款'?'refunded':'')}>{o.status}</span><h2>{o.productName}</h2><p>订单 {o.id}</p><small>{new Date(o.createdAt).toLocaleString('zh-CN',{hour12:false})} · 资源广场会话</small>{o.result&&<p className="visitor-result">{o.result}</p>}</div><div className="visitor-order-actions"><b>{o.price} 模拟积分</b>{o.sourceSessionId&&<button disabled={!available} onClick={()=>{if(source){rememberView('我的会话',source.agentKey,source.id);setSelectedSession(source.id);setEntryKey(source.agentKey);setPage('我的会话')}}}>查看来源会话 ↗</button>}{o.sourceSessionId&&!available&&<small>来源会话不可用</small>}</div></article>})}</div>:<div className="visitor-empty"><h2>没有匹配的历史订单</h2><p>请调整订单状态筛选。</p><button onClick={()=>navigate('资源广场')}>浏览资源广场</button></div>}</>}</section>}
- {page==='我的账户'&&<section className="visitor-account-page"><div className="visitor-page-heading"><div><span className="visitor-kicker">访客工作空间</span><h1>我的账户</h1><p>查看模拟积分余额及消费流水。</p></div></div>
- <div className="visitor-account-summary"><VisitorProfilePanel store={store} visitor={visitor} setStore={setStore}/><div className="visitor-balance"><span className="visitor-balance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="14" rx="3" stroke="currentColor" strokeWidth="1.7"/><path d="M3 9V6a2 2 0 0 1 2-2h12" stroke="currentColor" strokeWidth="1.7"/><path d="M21 12h-5a2 2 0 0 0 0 4h5" stroke="currentColor" strokeWidth="1.7"/></svg></span><div><span>模拟积分余额</span><strong>{visitor.points.toFixed(4)}</strong></div><small>用于资源服务调用</small></div></div>
- <div className="visitor-account-ledger"><h2>消费流水</h2>{visitor.ledger.length?<div className="visitor-table-wrap"><table className="visitor-ledger"><thead><tr><th>时间</th><th>变动积分</th><th>关联记录</th></tr></thead><tbody>{visitor.ledger.map(l=><tr key={l.orderId+':'+l.amount}><td>{new Date(l.time).toLocaleString('zh-CN',{hour12:false})}</td><td>{l.amount>0?'+':''}{l.amount.toFixed(4)}</td><td>{orders.some(o=>o.id===l.orderId)?<button onClick={()=>openLedgerRecord('orderId',l.orderId)}>查看订单</button>:store.serviceUsage?.some(x=>x.id===l.orderId&&x.buyerId===visitorKey(visitor.id))?<button onClick={()=>openLedgerRecord('usageId',l.orderId)}>查看会话计量</button>:l.orderId.startsWith('allocation:')?'管理端分配':l.orderId.startsWith('opening:')?'演示初始余额':l.orderId}</td></tr>)}</tbody></table></div>:<div className="visitor-empty"><p>暂无消费流水。确认使用服务后会记录积分变动。</p><button onClick={()=>navigate('资源广场')}>浏览资源广场</button></div>}
- </div><p className="visitor-section-hint">账号、积分及订单保存在当前浏览器，仅供本地演示。</p></section>}
+ {visibleOrders.length?<div className="visitor-order-list">{visibleOrders.map(o=>{const source=sessions.find(c=>c.id===o.sourceSessionId),available=!!source;return <article className={"visitor-order-row "+(focusedOrder===o.id?"focused":"")} id={"visitor-order-"+o.id} tabIndex={-1} key={o.id}><div><span className={'visitor-status '+(o.status==='已退款'?'refunded':'')}>{o.status}</span><h2>{o.productName}</h2><p>订单 {o.id}</p><small>{new Date(o.createdAt).toLocaleString('zh-CN',{hour12:false})} · 资源广场会话</small>{o.result&&<p className="visitor-result">{o.result}</p>}</div><div className="visitor-order-actions"><b>{o.price} 积分</b>{o.sourceSessionId&&<button disabled={!available} onClick={()=>{if(source){rememberView('我的会话',source.agentKey,source.id);setSelectedSession(source.id);setEntryKey(source.agentKey);setPage('我的会话')}}}>查看来源会话 ↗</button>}{o.sourceSessionId&&!available&&<small>来源会话不可用</small>}</div></article>})}</div>:<div className="visitor-empty"><h2>没有匹配的历史订单</h2><p>请调整订单状态筛选。</p><button onClick={()=>navigate('资源广场')}>浏览资源广场</button></div>}</>}</section>}
+ {page==='我的账户'&&<section className="visitor-account-page"><div className="visitor-page-heading"><div><h1>我的账户</h1><p>查看积分余额及消费流水。</p></div></div>
+ <div className="visitor-account-summary"><VisitorProfilePanel store={store} visitor={visitor} setStore={setStore}/><div className="visitor-balance"><span className="visitor-balance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="14" rx="3" stroke="currentColor" strokeWidth="1.7"/><path d="M3 9V6a2 2 0 0 1 2-2h12" stroke="currentColor" strokeWidth="1.7"/><path d="M21 12h-5a2 2 0 0 0 0 4h5" stroke="currentColor" strokeWidth="1.7"/></svg></span><div><span>积分余额</span><strong>{visitor.points.toFixed(4)}</strong></div><small>用于资源服务调用</small></div></div>
+ <div className="visitor-account-ledger"><h2>消费流水</h2>{visitor.ledger.length?<div className="visitor-table-wrap"><table className="visitor-ledger"><thead><tr><th>时间</th><th>变动积分</th><th>关联记录</th></tr></thead><tbody>{visitor.ledger.map(l=><tr key={l.orderId+':'+l.amount}><td>{new Date(l.time).toLocaleString('zh-CN',{hour12:false})}</td><td>{l.amount>0?'+':''}{l.amount.toFixed(4)}</td><td>{orders.some(o=>o.id===l.orderId)?<button onClick={()=>openLedgerRecord('orderId',l.orderId)}>查看订单</button>:store.serviceUsage?.some(x=>x.id===l.orderId&&x.buyerId===visitorKey(visitor.id))?<button onClick={()=>openLedgerRecord('usageId',l.orderId)}>查看会话计量</button>:l.orderId.startsWith('allocation:')?'管理端分配':l.orderId.startsWith('opening:')?'初始余额':l.orderId}</td></tr>)}</tbody></table></div>:<div className="visitor-empty"><p>暂无消费流水。确认使用服务后会记录积分变动。</p><button onClick={()=>navigate('资源广场')}>浏览资源广场</button></div>}
+ </div><p className="visitor-section-hint">账号、积分及订单保存在当前浏览器。</p></section>}
  </main></div>
 }
 

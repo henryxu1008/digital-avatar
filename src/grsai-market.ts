@@ -10,7 +10,7 @@ import type {AttachmentEvidence} from './course-chat-attachment';
 import {courseAssistantGuidance} from './training-commerce.ts';
 import {skillsFor} from './student-skills.ts';
 import {grsaiSkillInstruction} from './grsai-skill-text.ts';
-import {modelConnection,isLocalConnection,validConnection,validModelName} from './model-connection.ts';
+import {modelConnection,isLocalConnection,configuredModel} from './model-connection.ts';
 import {productPersonality,personalityInstruction} from './avatar-personality.ts';
 
 export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mode:LearningMode){
@@ -20,11 +20,13 @@ export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mo
  if(routing.restrictUsers&&(!user||!routing.allowedUserIds.includes(user.id)))return [];
  if(entry.ownerId){const owner=s.users.find(u=>u.id===entry.ownerId);if(!owner||!skillsFor(s,owner).some(k=>k.id===entry.products[0]?.skillId&&k.enabled&&k.kind==='builtin'))return []}
  const agent=s.platformAgents?.find(a=>a.id===entry.products[0]?.skillId);
- const routed=agent?.modelId??routing.scenes[courseId!==undefined?mode:'通用对话']??routing.defaultModelId;
- if(courseId!==undefined&&(!user||resolveModelRoute(s,user,mode,courseId).error&&routed!==undefined&&!agent))return [];
+ const platformProduct=entry.key.startsWith('service:platform:');
+ const routed=(courseId!==undefined?routing.courseModels?.[courseId]:platformProduct?routing.productModels?.[entry.products[0]?.id]:undefined)
+  ??agent?.modelId??routing.scenes[courseId!==undefined?mode:'通用对话']??routing.defaultModelId;
+ if(courseId!==undefined){if(!user)return [];const error=resolveModelRoute(s,user,mode,courseId).error;if(error&&error!=='尚未配置模型路由')return []}
  return s.models.filter(m=>{
   const c=modelConnection(m);
-  return m.enabled&&!!c&&validConnection(c)&&validModelName(m.name)&&(c.kind!=='grsai'||validGrsaiModel(m.name))&&
+  return m.enabled&&!!c&&configuredModel(m)&&
    (!sensitive||isLocalConnection(c))&&(routed===undefined||m.id===routed);
  });
 }
