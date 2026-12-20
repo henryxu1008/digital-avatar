@@ -23,6 +23,7 @@ try{
  browser=await chromium.launch();
  for(const [actor,home] of [[student,'学习首页'],[teacher,'教学驾驶舱']]){
   const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await context.addInitScript(id=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2',id)},actor.id);
   await p.goto(origin);await p.evaluate(({s,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',id)},{s,id:actor.id});
   await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent(home));await p.reload();
   const select={selectOption:async key=>{

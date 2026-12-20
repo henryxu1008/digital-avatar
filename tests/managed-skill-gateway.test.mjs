@@ -1,0 +1,188 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {createSkillGateway} from '../server/skill-gateway.mjs';
+
+const env={SKILL_SESSION_SECRET:'test-session-secret',SKILL_SESSION_ISSUER:'test-issuer',
+ SKILL_SESSION_AUDIENCE:'skill',SKILL_CONFIG_ENCRYPTION_KEY:'test-encryption-secret',SKILL_ALLOWED_ORIGIN:'https://app.example'};
+function token(role,sub,permissions=[]){
+ const head=Buffer.from(JSON.stringify({alg:'HS256'})).toString('base64url');
+ const payload=Buffer.from(JSON.stringify({iss:env.SKILL_SESSION_ISSUER,aud:env.SKILL_SESSION_AUDIENCE,
+  exp:Math.floor(Date.now()/1000)+300,role,sub,permissions})).toString('base64url');
+ return head+'.'+payload+'.'+createHmac('sha256',env.SKILL_SESSION_SECRET).update(head+'.'+payload).digest('base64url');
+}
+function memory(){
+ const data=new Map(),lists=new Map();
+ const db=async ([op,...a])=>{
+  if(op==='GET')return data.get(a[0])??null;
+  if(op==='SET'){if(a.includes('NX')&&data.has(a[0]))return null;data.set(a[0],String(a[1]));return 'OK'}
+  if(op==='DEL')return Number(data.delete(a[0]));
+  if(op==='INCR'){const n=Number(data.get(a[0])||0)+1;data.set(a[0],String(n));return n}
+  if(op==='EXPIRE')return 1;
+  if(op==='LPUSH'){const list=lists.get(a[0])||[];list.unshift(a[1]);lists.set(a[0],list);return list.length}
+  if(op==='LLEN')return (lists.get(a[0])||[]).length;
+  if(op==='LRANGE')return (lists.get(a[0])||[]).slice(a[1],a[2]+1);
+  if(op==='EVAL'){
+   const [script,count,...args]=a;
+   if(script.includes('-- skill-configure')){
+    const [key,history,revision,value,audit]=args,current=JSON.parse(data.get(key)||'null');
+    if((current?.revision||0)!==revision)return 0;
+    data.set(key,value);await db(['LPUSH',history,audit]);return 1;
+   }
+   if(script.includes('-- skill-recover')){
+    const [wallet,hold,now]=args,h=JSON.parse(data.get(hold)||'null');
+    if(h&&h.expires<=now){data.set(wallet,String(Number(data.get(wallet)||0)+h.units));data.delete(hold)}
+    return Number(data.get(wallet)||0);
+   }
+   if(script.includes('-- skill-reserve')){
+    const [wallet,hold,now,units,value]=args,h=JSON.parse(data.get(hold)||'null');
+    if(h&&h.expires>now)return -1;
+    if(h){data.set(wallet,String(Number(data.get(wallet)||0)+h.units));data.delete(hold)}
+    const balance=Number(data.get(wallet)||0);if(balance<units)return 0;
+    data.set(wallet,String(balance-units));data.set(hold,value);return 1;
+   }
+   if(script.includes('-- skill-release')){
+    const [wallet,hold,id]=args,h=JSON.parse(data.get(hold)||'null');
+    if(h&&h.id===id){data.set(wallet,String(Number(data.get(wallet)||0)+h.units));data.delete(hold)}return 1;
+   }
+   if(script.includes('-- skill-free-record')){
+    const [receipt,all,personal,result,entry]=args;
+    if(data.has(receipt))return data.get(receipt);
+    data.set(receipt,result);await db(['LPUSH',all,entry]);await db(['LPUSH',personal,entry]);return result;
+   }
+   assert.ok(script.includes('-- skill-settle'));assert.equal(count,5);
+   const [wallet,receipt,all,personal,hold,units,result,entry,id]=args;
+   if(data.has(receipt))return [2,data.get(receipt)];
+   const h=JSON.parse(data.get(hold)||'null'),balance=Number(data.get(wallet)||0);
+   if(!h||h.id!==id||balance+h.units<units)return [0,String(balance)];
+   data.set(wallet,String(balance+h.units-units));data.delete(hold);data.set(receipt,result);
+   await db(['LPUSH',all,entry]);await db(['LPUSH',personal,entry]);return [1,String(balance-units)];
+  }
+  throw Error(op);
+ };
+ return {db,data};
+}
+const config={kind:'cloud-compatible',endpoint:'https://model.example/v1',model:'example-model',
+ inputRate:'2',outputRate:'4',policy:{enabled:true,roles:['教师端','学生端'],
+  instructions:'生成技能草稿',examples:[]}};
+function request(role,sub,body,permissions=[]){
+ return {method:body?'POST':'GET',headers:{authorization:'Bearer '+token(role,sub,permissions)},
+  body:body?.action==='generate'?{revision:1,...body}:body?.action==='configure'?{revision:0,...body}:body};
+}
+test('generated files survive and unsafe paths are rejected before settlement',async()=>{
+ const {db,data}=memory();let files=[{path:'references/guide.md',content:'参考资料'}];
+ const handle=createSkillGateway({env,redis:db,fetcher:async()=>Response.json({
+  choices:[{message:{content:JSON.stringify({name:'技能',description:'用途',instruction:'执行',files})}}],
+  usage:{prompt_tokens:1000,completion_tokens:500}})});
+ await handle(request('管理端','A001',{action:'configure',config,apiKey:'secret-key'},['skills:manage']));
+ data.set('wallet:units:S001','100000');
+ const result=await handle(request('学生端','S001',{action:'generate',request:'生成参考资料',id:'request-files-12345678'}));
+ assert.equal(result.status,200);assert.deepEqual(JSON.parse(result.body.text).files,files);
+ const balance=data.get('wallet:units:S001');files=[{path:'../secret',content:'invalid'}];
+ const rejected=await handle(request('学生端','S001',{action:'generate',request:'生成资料',id:'request-files-12345679'}));
+ assert.equal(rejected.status,502);assert.equal(data.get('wallet:units:S001'),balance);
+});
+
+test('central configuration protects keys and charges actual tokens once, with admin exempt',async()=>{
+ const {db,data}=memory();let calls=0;
+ const handle=createSkillGateway({env,redis:db,fetcher:async(url,options)=>{
+  calls++;assert.equal(url,'https://model.example/v1/chat/completions');
+  assert.equal(options.headers.Authorization,'Bearer secret-key');
+  return Response.json({choices:[{message:{content:JSON.stringify({name:'技能',description:'用途',instruction:'执行'})}}],
+   usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const admin=['管理端','A001',['skills:manage','orders:read']];
+ assert.equal((await handle(request('学生端','S001',{action:'configure',config,apiKey:'secret-key'}))).status,403);
+ const saved=await handle(request(admin[0],admin[1],{action:'configure',config,apiKey:'secret-key'},admin[2]));
+ assert.equal(saved.status,200);assert.equal(JSON.stringify(saved.body).includes('secret-key'),false);
+ assert.equal(data.get('skill:config').includes('secret-key'),false);
+ data.set('wallet:units:S001','100000');
+ const body={action:'generate',request:'整理知识点',id:'request-1234567890'};
+ const first=await handle(request('学生端','S001',body));
+ assert.equal(first.status,200);assert.equal(first.body.points,4);
+ assert.equal(data.get('wallet:units:S001'),'60000');
+ assert.equal((await handle(request('学生端','S001',body))).body.points,4);assert.equal(calls,1);
+ const free=await handle(request(admin[0],admin[1],{...body,id:'request-1234567891'},admin[2]));
+ assert.equal(free.body.points,0);assert.equal(calls,2);
+ assert.equal((await handle(request('教师端','T001',{...body,id:'request-1234567892'}))).status,402);
+ const usage=await handle(request('学生端','S001',{action:'usage'}));assert.equal(usage.body.usage.length,1);
+ assert.equal((await handle(request('管理端','A001',{action:'usage'}))).status,403);
+});
+test('rejects untrusted sessions and invalid model output without charging',async()=>{
+ const {db,data}=memory();const handle=createSkillGateway({env,redis:db,fetcher:async()=>Response.json({
+  choices:[{message:{content:'invalid'}}],usage:{prompt_tokens:1,completion_tokens:1}})});
+ assert.equal((await handle({method:'GET',headers:{authorization:'Bearer invalid'}})).status,401);
+ assert.equal((await handle(request('管理端','A001',{action:'configure',config,apiKey:'secret-key'},['skills:manage']))).status,200);
+ data.set('wallet:units:S001','100000');
+ assert.equal((await handle(request('学生端','S001',{action:'generate',request:'测试',id:'request-1234567890'}))).status,502);
+ assert.equal(data.get('wallet:units:S001'),'100000');
+});
+test('reserves one wallet at a time, recovers receipts and releases failed calls',async()=>{
+ const {db,data}=memory();let finish,started;
+ const entered=new Promise(r=>started=r),response=new Promise(r=>finish=r);
+ const handle=createSkillGateway({env,redis:db,fetcher:async()=>{started();return response}});
+ await handle(request('管理端','A001',{action:'configure',config,apiKey:'secret-key'},['skills:manage']));
+ data.set('wallet:units:S001','100000');
+ const body={action:'generate',request:'整理知识点',id:'request-1234567890'};
+ const first=handle(request('学生端','S001',body));await entered;
+ const pending=await handle(request('学生端','S001',{action:'receipt',id:body.id}));
+ assert.equal(pending.body.state,'pending');
+ assert.ok(Number(data.get('wallet:units:S001'))<100000);
+ const second=await handle(request('学生端','S001',{...body,id:'request-1234567891'}));
+ assert.equal(second.status,423);
+ finish(Response.json({choices:[{message:{content:JSON.stringify({name:'技能',description:'用途',instruction:'执行'})}}],
+  usage:{prompt_tokens:1000,completion_tokens:500}}));
+ assert.equal((await first).status,200);
+ const receipt=await handle(request('学生端','S001',{action:'receipt',id:body.id}));
+ assert.equal(receipt.body.state,'complete');assert.equal(receipt.body.result.points,4);
+ assert.equal(data.get('wallet:units:S001'),'60000');assert.equal(data.has('skill:hold:S001'),false);
+ assert.equal((await handle(request('教师端','T001',{action:'receipt',id:body.id}))).body.state,'unknown');
+});
+test('expired holds are returned and failed calls release reservations',async()=>{
+ const {db,data}=memory(),handle=createSkillGateway({env,redis:db,fetcher:async()=>Response.json({}, {status:500})});
+ await handle(request('管理端','A001',{action:'configure',config,apiKey:'secret-key'},['skills:manage']));
+ data.set('wallet:units:S001','100000');
+ const failed=await handle(request('学生端','S001',{action:'generate',request:'测试',id:'request-1234567890'}));
+ assert.equal(failed.status,502);assert.equal(data.get('wallet:units:S001'),'100000');
+ data.set('skill:hold:S001',JSON.stringify({id:'abandoned',units:5000,expires:1}));
+ const status=await handle(request('学生端','S001'));
+ assert.equal(status.body.balance,10.5);assert.equal(data.has('skill:hold:S001'),false);
+});
+test('rejects stale pricing before calling the provider',async()=>{
+ const {db,data}=memory();let calls=0;
+ const handle=createSkillGateway({env,redis:db,fetcher:async()=>{calls++;throw Error('unexpected')}});
+ await handle(request('管理端','A001',{action:'configure',config,apiKey:'secret-key'},['skills:manage']));
+ data.set('wallet:units:S001','100000');
+ const quote=await handle(request('学生端','S001',{action:'quote',request:'测试'}));
+ assert.equal(quote.body.revision,1);
+ const stale=await handle(request('学生端','S001',{action:'generate',request:'测试',id:'request-1234567890',revision:0}));
+ assert.equal(stale.status,409);assert.equal(calls,0);assert.equal(data.get('wallet:units:S001'),'100000');
+});
+test('protects administrator changes from stale configuration saves',async()=>{
+ const {db}=memory(),handle=createSkillGateway({env,redis:db});
+ const save=await handle(request('管理端','A001',{action:'configure',config,apiKey:'secret-key'},['skills:manage']));
+ assert.equal(save.body.config.revision,1);
+ const stale=await handle(request('管理端','A002',{action:'configure',config,revision:0},['skills:manage']));
+ assert.equal(stale.status,409);
+ const next=await handle(request('管理端','A002',{action:'configure',config:{...config,inputRate:'3'},revision:1},['skills:manage']));
+ assert.equal(next.body.config.revision,2);assert.equal(next.body.config.hasKey,true);
+ const history=await handle(request('管理端','A001',{action:'config-history'},['skills:manage']));
+ assert.equal(history.body.history.length,2);assert.equal(history.body.history[0].actor,'A002');
+ assert.equal(JSON.stringify(history.body).includes('secret-key'),false);
+ assert.equal((await handle(request('学生端','S001',{action:'config-history'}))).status,403);
+});
+test('paginates usage without exposing other accounts and removes optional local keys',async()=>{
+ const {db}=memory(),handle=createSkillGateway({env,redis:db});
+ for(let i=0;i<19;i++)await db(['LPUSH','skill:usage:S001',JSON.stringify({id:String(i)})]);
+ await db(['LPUSH','skill:usage:T001',JSON.stringify({id:'private'})]);
+ const page=await handle(request('学生端','S001',{action:'usage',page:2}));
+ assert.equal(page.body.total,19);assert.equal(page.body.pages,2);assert.equal(page.body.usage.length,4);
+ assert.equal(JSON.stringify(page.body).includes('private'),false);
+ assert.equal((await handle(request('学生端','S001',{action:'usage',page:-1}))).status,400);
+ const local={...config,kind:'ollama',endpoint:'http://localhost:11434'};
+ await handle(request('管理端','A001',{action:'configure',config:local,apiKey:'optional-key'},['skills:manage']));
+ const cleared=await handle(request('管理端','A001',{action:'configure',config:local,revision:1,clearKey:true},['skills:manage']));
+ assert.equal(cleared.body.config.hasKey,false);
+ const refused=await handle(request('管理端','A001',{action:'configure',config,revision:2,clearKey:true},['skills:manage']));
+ assert.equal(refused.status,400);
+});

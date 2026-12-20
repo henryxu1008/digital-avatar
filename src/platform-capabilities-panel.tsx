@@ -1,52 +1,61 @@
-import {useState,useRef} from 'react';
+import {useState,useRef,useEffect} from 'react';
 import type {Store,User} from './identity';
 import {platformSkills,platformSkillIssue,savePlatformSkill,platformSkillUsage,platformSkillDeletionIssue,removePlatformSkill} from './platform-skills';
 import type {PlatformSkill} from './platform-skills';
-import {officialSkillTemplates,isOfficialSkill,officialSkillExample} from './platform-skill-templates';
+import {isOfficialSkill,officialSkillExample} from './platform-skill-templates';
 import {discoverMcpTools,requestMcp,mcpInput,validateMcpInput,mcpResultFailed,saveMcpService,validMcpEndpoint,recordMcpCall} from './platform-mcp';
 import type {McpService,McpTool} from './platform-mcp';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {SkillCreationSettings} from './skill-creation-settings';
 import {persistEditorStore} from './local-persistence';
-import {parseInstructionDraft} from './skill-creation';
 import {PlatformSkillDraftAssistant} from './platform-skill-draft-assistant';
 import type {AssistantActivity} from './platform-skill-draft-assistant';
-import {recordPlatformDraft} from './platform-skill-draft';
+import {SkillEditorIcon} from './skill-editor-icon';
 import {SkillPackageEditor} from './skill-package-editor';
 import {makeSkillPackage} from './skill-package';
 import './platform-capabilities.css';
+import './skill-editor.css';
 
-type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void};
+type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
 const roles=['教师端','学生端'] as const;
 const newSkill=():PlatformSkill=>({id:'builtin-'+crypto.randomUUID(),name:'',description:'',category:'教学辅助',instruction:'',fields:[],outputSchema:'{"type":"object"}',roles:[...roles],enabled:true,updatedAt:''});
 const newService=():McpService=>({id:'mcp-'+crypto.randomUUID(),name:'',endpoint:'',enabled:false,tools:[],updatedAt:''});
-function RoleChecks({value,onChange}:{value:PlatformSkill['roles'];onChange:(v:PlatformSkill['roles'])=>void}){
- return <div className="cap-role-checks">{roles.map(r=><label key={r}><input type="checkbox" checked={value.includes(r)} onChange={e=>onChange(e.target.checked?[...value,r]:value.filter(x=>x!==r))}/>{r}</label>)}</div>;
+function RoleChecks({value,onChange,describe=false}:{value:PlatformSkill['roles'];onChange:(v:PlatformSkill['roles'])=>void;describe?:boolean}){
+ return <div className="cap-role-checks">{roles.map(r=><label key={r} className={value.includes(r)?'checked':''}><input type="checkbox" checked={value.includes(r)} onChange={e=>onChange(e.target.checked?[...value,r]:value.filter(x=>x!==r))}/>{describe?<span><b>{r}</b><small>{r==='教师端'?'备课、教学与课程辅导':'学习、练习与自主探索'}</small></span>:r}</label>)}</div>;
 }
 function Dialog({title,onClose,children,editor=false}:{title:string;onClose:()=>void;children:React.ReactNode;editor?:boolean}){
  const ref=useDialogKeyboard(true,onClose);
- return <div className="overlay"><div ref={ref} className={'modal cap-dialog'+(editor?' cap-skill-editor':'')} role="dialog" aria-modal="true" aria-label={title}><div className="modal-head"><h2>{title}</h2><button aria-label="关闭" onClick={onClose}>×</button></div>{children}</div></div>;
+ return <div className="overlay"><div ref={ref} className={'modal cap-dialog'+(editor?' skill-editor':'')} role="dialog" aria-modal="true" aria-label={title}>
+  <div className="modal-head">{editor?<><div className="skill-editor-heading"><span className="skill-editor-mark"><SkillEditorIcon kind="skill"/></span><div><span className="skill-editor-kicker">平台技能</span><h2>{title}</h2><p>定义技能如何完成任务，并设置可使用的角色。</p></div></div><button className="skill-editor-close" aria-label="关闭" onClick={onClose}>×</button></>:<><h2>{title}</h2><button aria-label="关闭" onClick={onClose}>×</button></>}</div>{children}
+ </div></div>;
 }
-export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
+export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Props){
  const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[category,setCategory]=useState('全部'),[page,setPage]=useState(1),[draft,setDraft]=useState<PlatformSkill|null>(null),[original,setOriginal]=useState(''),[test,setTest]=useState<PlatformSkill|null>(null),[raw,setRaw]=useState('{}'),[result,setResult]=useState(''),[deleting,setDeleting]=useState<PlatformSkill|null>(null),[deleteError,setDeleteError]=useState('');
- const [importText,setImportText]=useState(''),[importMessage,setImportMessage]=useState(''),[advancedOpen,setAdvancedOpen]=useState(false);
  const [assistant,setAssistant]=useState<AssistantActivity>({dirty:false,busy:false});
  const [packageOpen,setPackageOpen]=useState(false);
+ const [fillNotice,setFillNotice]=useState(''),[advancedOpen,setAdvancedOpen]=useState(false);
+
+ const [reviewing,setReviewing]=useState(false),[assistantSeed,setAssistantSeed]=useState('');
+ const advancedRef=useRef<HTMLDetailsElement>(null);
+ const nameRef=useRef<HTMLInputElement>(null);
  const all=platformSkills(store),categories=[...new Set(all.map(k=>k.category))].sort(),shown=all.filter(k=>(status==='全部'||k.enabled===(status==='启用'))&&(category==='全部'||k.category===category)&&[k.name,k.category,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(shown.length/12)),current=Math.min(page,pages),rows=shown.slice((current-1)*12,current*12);
- const open=(k:PlatformSkill)=>{setAssistant({dirty:false,busy:false});setDraft(structuredClone(k));setOriginal(JSON.stringify(k));setImportText('');setImportMessage('');setAdvancedOpen(k.fields.length>0||k.outputSchema!=='{"type":"object"}')};
- const close=()=>{if((assistant.busy||assistant.dirty||importText.trim()||draft&&JSON.stringify(draft)!==original)&&!window.confirm(assistant.busy?'停止等待并放弃当前配置？供应商仍可能收取接口费用。':'放弃未保存的技能配置和助手草稿？'))return;setDraft(null)};
+ const dirty=!!draft&&(JSON.stringify(draft)!==original||assistant.dirty||assistant.busy);
+ useEffect(()=>{
+  if(!dirty)return;
+  const guard=()=>window.confirm(assistant.busy?'模型正在生成。离开将停止等待，供应商仍可能收取接口费用。是否离开？':'离开将放弃未保存的技能配置和助手草稿。');
+  if(leaveGuard)leaveGuard.current=guard;
+  const before=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
+  window.addEventListener('beforeunload',before);
+  return()=>{window.removeEventListener('beforeunload',before);if(leaveGuard?.current===guard)leaveGuard.current=null};
+ },[dirty,leaveGuard,assistant.busy]);
+ const open=(k:PlatformSkill)=>{setAssistant({dirty:false,busy:false});setFillNotice('');setReviewing(false);setAssistantSeed('');setAdvancedOpen(false);setDraft(structuredClone(k));setOriginal(JSON.stringify(k))};
+ const close=()=>{if((assistant.busy||assistant.dirty||draft&&JSON.stringify(draft)!==original)&&!window.confirm(assistant.busy?'停止等待并放弃当前配置？供应商仍可能收取接口费用。':'放弃未保存的技能配置和助手草稿？'))return;setDraft(null)};
  const patch=(v:Partial<PlatformSkill>)=>setDraft(d=>d?{...d,...v}:d);
+ const filled=(message:string)=>{setFillNotice(message);requestAnimationFrame(()=>nameRef.current?.focus())};
  const issue=draft?platformSkillIssue(store,draft):'';
- function importDraft(){
-  if(!draft)return;
-  try{
-   const parsed=parseInstructionDraft(importText);
-   if((draft.name||draft.description||draft.instruction)&&!window.confirm('导入将替换名称、用途和执行说明，继续？'))return;
-   patch({name:parsed.name,description:parsed.description,instruction:parsed.instruction,...(parsed.files?.length?{skillPackage:makeSkillPackage(parsed.name,parsed.description,parsed.instruction,parsed.files.map(f=>({...f,encoding:'utf8'})))}:{})});
-   setImportText('');setImportMessage('草稿已填入，请检查分类和开放范围后保存。');
-  }catch(e){setImportMessage(e instanceof Error?e.message:'草稿格式无效。')}
- }
+ const missing=draft?[!draft.name.trim()&&'技能名称',!draft.category.trim()&&'能力分类',!draft.description.trim()&&'用途说明',!draft.instruction.trim()&&'执行说明',!draft.roles.length&&'开放范围'].filter(Boolean):[];
+ const advancedIssue=!!issue&&/参数|JSON|输出结构/.test(issue);
  const deleteIssue=deleting?platformSkillDeletionIssue(store,deleting.id):'';
  function confirmDelete(){
   if(!deleting)return;const next=removePlatformSkill(store,user,deleting.id);
@@ -54,8 +63,9 @@ export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
   try{persistEditorStore(next,store)}catch(e){setDeleteError(e instanceof Error?e.message:'删除失败');return}
   setStore(next);setDeleting(null);notify('技能已删除');
  }
- const save=()=>{if(!draft||assistant.busy)return;
-  if((assistant.dirty||importText.trim())&&!window.confirm('仅保存下方技能表单？尚未填入的草稿将丢弃。'))return;
+ const save=()=>{if(!draft||!all.some(k=>k.id===draft.id)&&!reviewing)return;
+  if(assistant.busy)return;
+  if((assistant.dirty)&&!window.confirm('仅保存下方技能表单？尚未填入的助手草稿将丢弃。'))return;
   const old=all.find(k=>k.id===draft.id),removed=old?.roles.filter(r=>!draft.roles.includes(r))||[];
   if(removed.length&&!window.confirm('取消向'+removed.join('、')+'开放后，将解除这些角色的分身关联。是否继续？'))return;
   const next=savePlatformSkill(store,user,draft);if(next===store){notify(issue||'未保存，请检查权限和配置');return}
@@ -73,45 +83,64 @@ export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
   <section className="cap-surface cap-skill-catalog"><div className="cap-section-heading"><div><h2>内置技能目录</h2><p>维护任务指引与参数，供师生配置到分身。</p></div><button className="primary" onClick={()=>open(newSkill())}>＋ 新增内置技能</button></div>
    <div className="cap-summary" aria-label="技能统计"><span><strong>{all.length}</strong> 项技能</span><span><strong>{all.filter(k=>k.enabled).length}</strong> 项启用</span><span><strong>{all.reduce((n,k)=>n+platformSkillUsage(store,k.id),0)}</strong> 次分身关联</span></div>
    <SkillCreationSettings store={store} user={user} setStore={setStore} notify={notify}/>
-   <details className="cap-usage-guide"><summary>如何开放平台技能</summary><ol><li>平台预设是平台提供的技能之一，可编辑用途和开放角色。</li><li>教师或学生进入「我的分身 → 配置 → 能力配置」，选择适合的技能并保存。</li><li>创建并发布关联技能的商品后，已配置的模型可使用技能指引。参数校验仅检查输入结构。</li><li>需要新技能时，点击「新增内置技能」，可从预设带入配置再修改。取消角色开放前须先处理该角色的审核中或已发布商品。</li></ol></details>
+   <details className="cap-usage-guide"><summary>如何开放平台技能</summary><ol><li>平台预设是平台提供的技能之一，可编辑用途和开放角色。</li><li>教师或学生进入「我的分身 → 配置 → 能力配置」，选择适合的技能并保存。</li><li>创建并发布关联技能的商品后，已配置的模型可使用技能指引。参数校验仅检查输入结构。</li><li>需要新技能时，点击「新增内置技能」，由助手起草并检查后保存。取消角色开放前须先处理该角色的审核中或已发布商品。</li></ol></details>
    <div className="cap-filters"><input aria-label="搜索内置技能" placeholder="搜索名称、分类或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><select aria-label="技能分类" value={category} onChange={e=>{setCategory(e.target.value);setPage(1)}}>{['全部',...categories].map(x=><option key={x} value={x}>{x==='全部'?'全部分类':x}</option>)}</select><select aria-label="技能状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部','启用','停用'].map(x=><option key={x} value={x}>{x==='全部'?'全部状态':x}</option>)}</select>
    {(query||category!=='全部'||status!=='全部')&&<button onClick={()=>{setQuery('');setCategory('全部');setStatus('全部');setPage(1)}}>清除筛选</button>}<small>共 {shown.length} 项</small></div>
    <div className="cap-skill-grid">{rows.map(k=><article className="cap-skill-card" key={k.id}>
     <div className="cap-skill-top"><div className="cap-skill-kind"><span className="cap-skill-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z"/><path d="m4 12 8 4.5 8-4.5M4 16.5l8 4.5 8-4.5"/></svg></span><span className="cap-category">{k.category}</span></div><span className={'cap-status '+(k.enabled?'on':'')}>{k.enabled?'已启用':'已停用'}</span></div>
     <div className="cap-skill-title"><h3>{k.name}</h3>{isOfficialSkill(k.id)&&<span className="cap-official">平台预设</span>}</div><p className="cap-skill-description">{k.description}</p>
     <dl className="cap-skill-meta"><div><dt>开放范围</dt><dd>{k.roles.join('、')}</dd></div><div><dt>关联分身</dt><dd>{platformSkillUsage(store,k.id)} 个</dd></div><div><dt>输入参数</dt><dd>{k.fields.length} 项</dd></div></dl>
-    <div className="cap-skill-footer"><button className="cap-edit-action" onClick={()=>open(k)}>编辑技能</button><button onClick={()=>{setTest(k);setRaw(JSON.stringify(Object.fromEntries(k.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:''])),null,2));setResult('')}}>校验参数</button><button className="cap-state-action" onClick={()=>toggleSkill(k)}>{k.enabled?'停用':'启用'}</button><button className="cap-delete-action" onClick={()=>{setDeleting(k);setDeleteError('')}}>删除</button></div>
+    <div className="cap-skill-footer"><button className="cap-edit-action" onClick={()=>open(k)}>编辑技能</button>{k.fields.length>0&&<button onClick={()=>{setTest(k);setRaw(JSON.stringify(Object.fromEntries(k.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:''])),null,2));setResult('')}}>校验参数</button>}<button className="cap-state-action" onClick={()=>toggleSkill(k)}>{k.enabled?'停用':'启用'}</button><button className="cap-delete-action" onClick={()=>{setDeleting(k);setDeleteError('')}}>删除</button></div>
    </article>)}</div>
    {!shown.length&&<p className="cap-empty">没有符合条件的技能，请调整筛选条件。</p>}
    {pages>1&&<div className="cap-pagination"><span>第 {current} / {pages} 页</span><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</section>
-  {draft&&packageOpen&&<SkillPackageEditor principalId={user.id} initial={{name:draft.name,description:draft.description,kind:'prompt',config:draft.instruction,skillPackage:draft.skillPackage,fields:draft.fields,outputSchema:draft.outputSchema,avatarIds:[],enabled:draft.enabled}} onClose={()=>setPackageOpen(false)} onSave={input=>{patch({name:input.name,description:input.description,instruction:input.config,skillPackage:input.skillPackage});setPackageOpen(false);return ''}}/>}
-  {draft&&!packageOpen&&<Dialog editor title={all.some(k=>k.id===draft.id)?'编辑内置技能':'新增内置技能'} onClose={close}>
-   <div className="cap-form"><p className="cap-editor-intro cap-wide">定义任务和开放范围。保存后，关联分身将在后续会话使用新配置。</p>
-   <PlatformSkillDraftAssistant store={store} user={user} onActivityChange={setAssistant} onApply={d=>{
+  {draft&&<Dialog editor title={all.some(k=>k.id===draft.id)?'编辑内置技能':'新增内置技能'} onClose={close}>
+   <div className="skill-editor-body">
+   {(all.some(k=>k.id===draft.id)||!reviewing)&&<section className="skill-editor-section skill-editor-sources">
+    <div className="skill-section-heading"><h3>技能创建助手</h3><p>描述任务，生成草稿后检查内容和开放范围。</p></div>
+    <div className="skill-source-options">
+    <PlatformSkillDraftAssistant store={store} user={user} startOpen={!all.some(k=>k.id===draft.id)} initialRequest={assistantSeed} onActivityChange={setAssistant} onApply={d=>{
     if((draft.name||draft.description||draft.instruction)&&!window.confirm('用助手草稿替换名称、用途和执行说明？其他配置将保留。'))return false;
-    patch({name:d.name,description:d.description,instruction:d.instruction,...(d.files?.length?{skillPackage:makeSkillPackage(d.name,d.description,d.instruction,d.files.map(f=>({...f,encoding:'utf8'})))}:{})});return true;
-   }} onRecord={(modelId,request,result,signature)=>{
-    const next=recordPlatformDraft(store,user,modelId,request,result,signature);
-    if(next===store)return '模型、权限或用量状态已变化，或内容未通过安全规则。';
-    try{persistEditorStore(next,store)}catch(e){return e instanceof Error?e.message:'生成记录保存失败。'}
-    setStore(next);return '';
+    patch({name:d.name,description:d.description,instruction:d.instruction,...(d.files?.length?{skillPackage:makeSkillPackage(d.name,d.description,d.instruction,d.files.map(f=>({...f,encoding:'utf8' as const})))}:{})});
+    setAssistant({dirty:false,busy:false});setReviewing(true);filled('助手草稿已填入，请检查内容并保存。');
+    return true;
    }}/>
-   {!all.some(k=>k.id===draft.id)&&<label className="field cap-wide">从官方模板填写（选填）<select defaultValue="" onChange={e=>{const t=officialSkillTemplates.find(k=>k.id===e.target.value);if(!t)return;if(JSON.stringify(draft)!==original&&!window.confirm('使用模板将替换当前填写内容，继续？')){e.target.value='';return}setDraft({...structuredClone(t),id:draft.id,name:t.name+'（自定义）',updatedAt:''});setAdvancedOpen(t.fields.length>0);e.target.value=''}}><option value="">选择模板以预填配置</option>{officialSkillTemplates.map(t=><option key={t.id} value={t.id}>{t.name} · {t.roles.join('、')}</option>)}</select></label>}
-   {!all.some(k=>k.id===draft.id)&&<details className="cap-import-guide cap-wide"><summary>从技能创建助手导入草稿</summary>
-    <p>在教师端或学生端进入「我的资源 → 技能库 → 技能创建助手」，描述任务并检查草稿。点击「复制草稿」后，将内容粘贴到这里。导入后仍需检查并保存。</p>
-    <label className="field">助手草稿 JSON<textarea rows={3} value={importText} onChange={e=>{setImportText(e.target.value);setImportMessage('')}} placeholder="粘贴复制的草稿内容"/></label>
-    <button disabled={!importText.trim()} onClick={importDraft}>导入草稿</button>{importMessage&&<p role="status">{importMessage}</p>}
-   </details>}
-   {isOfficialSkill(draft.id)&&<p className="cap-form-note cap-wide">平台预设示例，{officialSkillExample(draft.id)}</p>}
-   <label className="field">技能名称<input maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label><label className="field">能力分类<input maxLength={40} value={draft.category} onChange={e=>patch({category:e.target.value})}/></label>
-   <label className="field cap-wide">用途说明<textarea rows={2} maxLength={500} value={draft.description} onChange={e=>patch({description:e.target.value})} placeholder="简述技能适用的场景"/></label>
-   <label className="field cap-wide">执行说明<textarea rows={5} maxLength={12000} value={draft.instruction} onChange={e=>patch({instruction:e.target.value})} placeholder="说明任务、处理步骤和期望输出"/><small>作为任务指引传给模型。实际回复取决于模型及会话配置。</small></label>
-   <div className="cap-wide"><button disabled={!draft.name.trim()||!draft.description.trim()||!draft.instruction.trim()||assistant.busy} onClick={()=>{if((assistant.dirty||importText.trim())&&!window.confirm('打开技能包编辑器将丢弃尚未填入的助手或导入草稿，继续？'))return;setAssistant({dirty:false,busy:false});setImportText('');setPackageOpen(true)}}>编辑技能包文件</button><small>管理 SKILL.md、参考文档和附件，支持导出 ZIP。</small></div>
-   <div className="cap-wide"><strong>开放范围</strong><RoleChecks value={draft.roles} onChange={roles=>patch({roles})}/></div>
-   <details className="cap-editor-advanced cap-wide" open={advancedOpen} onToggle={e=>setAdvancedOpen(e.currentTarget.open)}><summary>高级配置 <small>输入参数与输出结构</small></summary><div className="cap-toolbar"><strong>输入参数</strong><button onClick={()=>patch({fields:[...draft.fields,{name:'',type:'string',required:true}]})} disabled={draft.fields.length>=20}>＋ 添加参数</button></div>
-    {draft.fields.map((f,i)=><div className="cap-param" key={i}><input aria-label={'参数名 '+(i+1)} placeholder="英文参数名" value={f.name} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,name:e.target.value}:x)})}/><select aria-label={'参数类型 '+(i+1)} value={f.type} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,type:e.target.value as typeof f.type}:x)})}>{['string','number','boolean'].map(t=><option key={t}>{t}</option>)}</select><label><input type="checkbox" checked={f.required} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,required:e.target.checked}:x)})}/>必填</label><button onClick={()=>patch({fields:draft.fields.filter((_,j)=>i!==j)})}>移除</button></div>)}
-   <label className="field">输出 JSON Schema<textarea value={draft.outputSchema} onChange={e=>patch({outputSchema:e.target.value})}/><small>仅保存结构说明，当前不会强制约束模型回复格式。</small></label></details></div>
-   <div className="modal-actions">{issue&&<small className={JSON.stringify(draft)===original?'cap-editor-hint':'cap-error'} role="status">{JSON.stringify(draft)===original?'填写名称、用途及执行说明后保存。':issue}</small>}{assistant.busy&&<small role="status">助手正在生成，请等待或停止。</small>}<button onClick={close}>取消</button><button className="primary" disabled={assistant.busy||!!issue||JSON.stringify(draft)===original} onClick={save}>保存技能</button></div></Dialog>}
+    </div>
+   </section>}
+   {(all.some(k=>k.id===draft.id)||reviewing)&&<div className="skill-editor-layout">
+   <section className="skill-editor-main">
+    <div className="skill-section-heading"><h3>技能内容</h3><p>告诉分身这项技能做什么，以及如何完成。</p></div>
+    {fillNotice&&<p className="skill-inline-note" role="status">{fillNotice}</p>}
+    {isOfficialSkill(draft.id)&&<p className="skill-inline-note">模板示例，{officialSkillExample(draft.id)}</p>}
+   <div className="skill-field-row">
+   <label className="field">技能名称<input ref={nameRef} required placeholder="例如：课程案例分析" maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label><label className="field">能力分类<input required placeholder="例如：教学辅助" maxLength={40} value={draft.category} onChange={e=>patch({category:e.target.value})}/></label>
+   </div>
+   <label className="field">用途说明<textarea required rows={3} placeholder="简要说明适合什么场景，能帮助用户完成什么任务。" maxLength={500} value={draft.description} onChange={e=>patch({description:e.target.value})}/></label>
+   <label className="field">执行说明<textarea required rows={6} placeholder="例如：先提炼案例背景，再分析核心问题，最后给出有依据的建议。信息不足时先询问用户。" maxLength={12000} value={draft.instruction} onChange={e=>patch({instruction:e.target.value})}/><small>模型会参考这段说明完成任务。可写步骤、输出要求和信息不足时的处理方式。</small></label>
+   <button type="button" onClick={()=>setPackageOpen(true)}>编辑技能包文件</button>
+   <details ref={advancedRef} className="skill-advanced" open={advancedOpen} onToggle={e=>setAdvancedOpen(e.currentTarget.open)}><summary><span>高级设置</span><small>输入参数与输出格式 · 通常可保留默认值</small></summary>
+   <div className="skill-advanced-body">
+   <div><div className="cap-toolbar"><strong>输入参数</strong><button onClick={()=>patch({fields:[...draft.fields,{name:'',type:'string',required:true}]})} disabled={draft.fields.length>=20}>＋ 添加参数</button></div>
+    <p className="muted">需要校验固定输入时添加参数，最多 20 项。参数名使用英文、数字或下划线，并以英文或下划线开头。</p>
+    {draft.fields.map((f,i)=><div className="cap-param" key={i}><input aria-label={'参数名 '+(i+1)} placeholder="英文参数名" maxLength={40} value={f.name} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,name:e.target.value}:x)})}/><select aria-label={'参数类型 '+(i+1)} value={f.type} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,type:e.target.value as typeof f.type}:x)})}><option value="string">文本</option><option value="number">数字</option><option value="boolean">是或否</option></select><label><input type="checkbox" checked={f.required} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,required:e.target.checked}:x)})}/>必填</label><button aria-label={'移除参数 '+(i+1)} onClick={()=>patch({fields:draft.fields.filter((_,j)=>i!==j)})}>移除</button></div>)}</div>
+   <label className="field">输出 JSON Schema<textarea value={draft.outputSchema} onChange={e=>patch({outputSchema:e.target.value})}/><small>用于描述输出结构，当前不会强制约束模型回复格式。</small></label>
+   </div></details>
+   </section>
+   <aside className="skill-editor-aside">
+    <div className="skill-aside-heading"><span className="skill-source-icon"><SkillEditorIcon kind="scope"/></span><h3>开放范围</h3></div>
+    <p>选择哪些角色可以在技能库中使用此技能，至少选择一项。</p>
+    <RoleChecks describe value={draft.roles} onChange={roles=>patch({roles})}/>
+    <div className="skill-aside-guide"><strong>保存后如何使用</strong><ol><li>技能进入对应角色的技能库。</li><li>师生在分身能力配置中选择技能。</li><li>关联商品发布后可用于商品会话。</li></ol></div>
+   </aside>
+   </div>}</div>
+   <div className="modal-actions">
+    <div className="skill-save-status" role="status">{assistant.busy?'助手正在生成，请等待或停止。':missing.length?'待填写 '+missing.join('、'):issue|| (assistant.dirty?'助手草稿尚未填入':JSON.stringify(draft)===original?'暂无修改':'配置已就绪')}
+     {advancedIssue&&<button onClick={()=>{setAdvancedOpen(true);requestAnimationFrame(()=>advancedRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'}))}}>查看高级设置</button>}
+    </div>
+    {reviewing&&!all.some(k=>k.id===draft.id)&&<button onClick={()=>{setAssistantSeed(draft.instruction);setReviewing(false);setAssistant({dirty:false,busy:false})}}>返回创建助手</button>}
+    <button onClick={close}>取消</button>{(all.some(k=>k.id===draft.id)||reviewing)&&<button className="primary" disabled={assistant.busy||!!issue||JSON.stringify(draft)===original} onClick={save}>保存技能</button>}
+   </div></Dialog>}
+  {draft&&packageOpen&&<SkillPackageEditor principalId={user.id} initial={{name:draft.name,description:draft.description,kind:'prompt',config:draft.instruction,skillPackage:draft.skillPackage,fields:draft.fields,outputSchema:draft.outputSchema,avatarIds:[],enabled:draft.enabled}} onClose={()=>setPackageOpen(false)} onSave={input=>{patch({name:input.name,description:input.description,instruction:input.config,skillPackage:input.skillPackage});setPackageOpen(false);return ''}}/>}
   {deleting&&<Dialog title="删除内置技能" onClose={()=>setDeleting(null)}><p>确认删除「{deleting.name}」？</p><p className="muted">删除后将从平台技能目录移除，师生无法再次选择。已有历史版本会保留。</p>
    {isOfficialSkill(deleting.id)&&<p className="cap-form-note">此技能为官方模板，删除后不会自动恢复。</p>}
    {(deleteIssue||deleteError)&&<p className="cap-error" role="alert">{deleteIssue||deleteError}</p>}

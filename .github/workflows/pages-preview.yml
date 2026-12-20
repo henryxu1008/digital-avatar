@@ -39,6 +39,7 @@ jobs:
       - run: npm run build -- --base=./
         env:
           VITE_VERIFICATION_API_URL: ${{ vars.VITE_VERIFICATION_API_URL }}
+          VITE_SKILL_GATEWAY_URL: ${{ vars.VITE_SKILL_GATEWAY_URL }}
       - name: Verify and identify published bundle
         id: release
         run: |

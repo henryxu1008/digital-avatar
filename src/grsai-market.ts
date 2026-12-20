@@ -14,7 +14,7 @@ import {productSkillInstruction} from './product-skill-snapshot.ts';
 import {platformSkills} from './platform-skills.ts';
 import {modelConnection,isLocalConnection,configuredModel} from './model-connection.ts';
 import {productPersonality,personalityInstruction} from './avatar-personality.ts';
-import {smartDecision,supportsVision} from './smart-model-routing.ts';
+import {smartDecision,supportsVision,automaticTextModels} from './smart-model-routing.ts';
 import {validModelPointRates} from './model-point-pricing.ts';
 import {capabilityCandidates} from './capability-routing.ts';
 
@@ -43,11 +43,17 @@ export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mo
  const routed=decision.modelId;
  if(courseId!==undefined){if(!user)return [];const error=resolveModelRoute(s,user,mode,courseId).error;
   if(error&&error!=='尚未配置模型路由'&&!(selected&&error!=='无调用权限'&&error!=='无课程权限'&&error!=='未列入模型调用白名单'))return []}
- return s.models.filter(m=>{
+ const eligible=s.models.filter(m=>{
   const c=modelConnection(m);
   return m.enabled&&!!c&&configuredModel(m)&&(entry.products[0]?.policy?.pricingMode!=='model'||validModelPointRates(m.pointRates))&&(!request?.hasImage||supportsVision(m))&&
    (!sensitive||isLocalConnection(c))&&(routed===undefined||m.id===routed);
  });
+ if(routed!==undefined)return eligible;
+ // Legacy installations may have no default route. Select one eligible
+ // platform model deterministically, respecting local and pricing constraints.
+ const fallback=automaticTextModels(s,request?.hasImage?'vision':'general',sensitive,entry.products[0]?.policy?.pricingMode==='model')
+  .find(m=>eligible.some(e=>e.id===m.id));
+ return fallback?[fallback]:[];
 }
 export function grsaiMarketMessages(s:Store,entry:MarketEntry,buyerId:string,input:string,mode:LearningMode,conversation?:MarketConversation,doc?:DocumentHit,evidence?:AttachmentEvidence,modelId?:number):GrsaiMessage[]{
  const product=entry.products[0],agent=s.platformAgents?.find(a=>a.id===product?.skillId);

@@ -18,6 +18,7 @@ try{
   s=safety.saveSafetyRule(s,admin,{term:'限制测试词',scope:'公开发布',enabled:true});
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',u.id);
  });
+ await page.addInitScript(()=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2','S001')});
  const route=async(role,name)=>{await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));await page.reload()};
  await route('学生端','我的分身');
  await page.locator('.personal-avatar-card').first().getByRole('button',{name:'配置'}).click();

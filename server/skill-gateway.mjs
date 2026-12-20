@@ -1,0 +1,328 @@
+import {createDecipheriv,createCipheriv,createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
+
+const contract='仅返回 JSON 对象，包含 name（80字以内）、description（500字以内）、instruction（4000字以内）。需要时可包含 files 数组，每项含 path 和 content，最多8项共6000字。参考文档放在 references/，模板放在 assets/，仅用户明确要求时在 scripts/ 提供待审查脚本。正文使用相对路径引用文件。禁止密钥和外部接口配置。';
+function validDraftFiles(files){
+ if(files===undefined)return true;
+ if(!Array.isArray(files)||files.length>8||JSON.stringify(files).length>6000)return false;
+ const paths=new Set(['skill.md']);
+ for(const f of files){
+  if(!f||typeof f.path!=='string'||typeof f.content!=='string'||f.path.length>180||f.path.startsWith('/')||f.path.includes('\\')||/[\x00-\x1f:]/.test(f.path)||
+   !f.path.split('/').every(p=>p&&!p.startsWith('.'))||paths.has(f.path.toLowerCase()))return false;
+  paths.add(f.path.toLowerCase());
+ }
+ return ![...paths].some(p=>p.split('/').slice(0,-1).some((_,i)=>paths.has(p.split('/').slice(0,i+1).join('/'))));
+}
+const defaults={enabled:true,roles:['教师端','学生端'],instructions:'你是技能配置助手。将用户需求整理成可供对话模型执行的技能草稿。指令应写清任务、输入、步骤、输出和信息不足时的处理。按需生成参考文件，用户明确要求时可生成供审查的脚本。不要生成密钥或外部接口配置。',examples:[]};
+const kinds=['cloud-compatible','local-compatible','anthropic','gemini','ollama','grsai'];
+const fail=(status,message)=>Object.assign(Error(message),{status});
+const hash=s=>createHash('sha256').update(s).digest();
+function authenticate(req,env){
+ const token=(req.headers.authorization||'').replace(/^Bearer /,'')||
+  (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('skill_session='))?.slice(14);
+ if(!env.SKILL_SESSION_SECRET||!env.SKILL_SESSION_ISSUER||!env.SKILL_SESSION_AUDIENCE||!token)throw fail(401,'需要平台服务端登录会话。');
+ const parts=token.split('.');
+ if(parts.length!==3)throw fail(401,'登录会话无效。');
+ try{
+  const header=JSON.parse(Buffer.from(parts[0],'base64url')),claims=JSON.parse(Buffer.from(parts[1],'base64url'));
+  const expected=createHmac('sha256',env.SKILL_SESSION_SECRET).update(parts[0]+'.'+parts[1]).digest(),actual=Buffer.from(parts[2],'base64url');
+  if(header.alg!=='HS256'||actual.length!==expected.length||!timingSafeEqual(actual,expected)||
+   claims.iss!==env.SKILL_SESSION_ISSUER||claims.aud!==env.SKILL_SESSION_AUDIENCE||
+   !Number.isSafeInteger(claims.exp)||claims.exp<=Date.now()/1000||
+   typeof claims.sub!=='string'||!/^[-\w.:]{1,128}$/.test(claims.sub)||
+   !['管理端','教师端','学生端'].includes(claims.role))throw Error();
+  return claims;
+ }catch{throw fail(401,'登录会话无效或已过期。')}
+}
+function admin(actor){return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('skills:manage')}
+function key(env){if(!env.SKILL_CONFIG_ENCRYPTION_KEY)throw fail(503,'服务端密钥加密尚未配置。');return hash(env.SKILL_CONFIG_ENCRYPTION_KEY)}
+function encrypt(value,env){
+ const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key(env),iv);
+ const data=Buffer.concat([cipher.update(value,'utf8'),cipher.final()]);
+ return [iv,cipher.getAuthTag(),data].map(x=>x.toString('base64')).join('.');
+}
+function decrypt(value,env){
+ const [iv,tag,data]=value.split('.').map(x=>Buffer.from(x,'base64'));
+ const cipher=createDecipheriv('aes-256-gcm',key(env),iv);cipher.setAuthTag(tag);
+ return Buffer.concat([cipher.update(data),cipher.final()]).toString('utf8');
+}
+export function redisClient(env,fetcher=fetch){
+ if(!env.SKILL_REDIS_URL||!env.SKILL_REDIS_TOKEN)throw fail(503,'共享积分服务尚未配置。');
+ const url=new URL(env.SKILL_REDIS_URL);
+ if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw fail(503,'积分服务地址无效。');
+ return async command=>{
+  const res=await fetcher(url,{method:'POST',headers:{Authorization:'Bearer '+env.SKILL_REDIS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(10000)});
+  const data=await res.json();if(!res.ok||data.error)throw fail(503,'共享积分服务暂时不可用。');return data.result;
+ };
+}
+function validRate(v){return typeof v==='string'&&/^\d{1,4}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0}
+function validateConfig(b){
+ if(!b||!kinds.includes(b.kind)||typeof b.model!=='string'||!/^[-\w.:/]{1,150}$/.test(b.model)||
+  !validRate(b.inputRate)||!validRate(b.outputRate))throw fail(400,'请检查模型标识、协议及积分费率。');
+ let endpoint='';
+ if(b.kind==='grsai')endpoint=b.region==='global'||b.endpoint?.includes('grsaiapi.com')?'https://grsaiapi.com/v1':'https://grsai.dakka.com.cn/v1';
+ else{
+  try{
+   const u=new URL(b.endpoint),local=['localhost','127.0.0.1','[::1]'].includes(u.hostname)||/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname);
+   if(u.username||u.password||u.search||u.hash||(!local&&u.protocol!=='https:')||local&&!['local-compatible','ollama'].includes(b.kind)||!['https:','http:'].includes(u.protocol))throw Error();
+   endpoint=u.href.replace(/\/+$/,'');
+  }catch{throw fail(400,'请填写有效的模型基础地址。')}
+ }
+ const p=b.policy||defaults;
+ if(typeof p.enabled!=='boolean'||!Array.isArray(p.roles)||p.roles.some(r=>!defaults.roles.includes(r))||
+  p.enabled&&!p.roles.length||typeof p.instructions!=='string'||!p.instructions.trim()||p.instructions.length>4000||
+  !Array.isArray(p.examples)||p.examples.length>6||p.examples.some(x=>typeof x!=='string'||!x.trim()||x.length>500))throw fail(400,'助手开放范围或指令无效。');
+ return {kind:b.kind,endpoint,model:b.model,inputRate:b.inputRate,outputRate:b.outputRate,
+  policy:{enabled:p.enabled,roles:[...new Set(p.roles)],instructions:p.instructions.trim(),examples:p.examples.map(x=>x.trim())}};
+}
+function publicConfig(c){if(!c)return null;const {secret,...rest}=c;return {...rest,hasKey:!!secret}}
+function costUnits(c,input,output){return Math.round((input*Number(c.inputRate)+output*Number(c.outputRate))*10)}
+function estimatedUnits(c,request){return costUnits(c,Buffer.byteLength(c.policy.instructions+request,'utf8')+100,1024)}
+// One active reservation per wallet. Expired reservations are recovered on the next wallet access.
+const recoverScript=`
+-- skill-recover
+local raw=redis.call('GET',KEYS[2])
+if raw then
+ local h=cjson.decode(raw)
+ if h.expires<=tonumber(ARGV[1]) then
+  redis.call('INCRBY',KEYS[1],h.units)
+  redis.call('DEL',KEYS[2])
+ end
+end
+return tonumber(redis.call('GET',KEYS[1]) or '0')
+`;
+const reserveScript=`
+-- skill-reserve
+local raw=redis.call('GET',KEYS[2])
+if raw then
+ local h=cjson.decode(raw)
+ if h.expires>tonumber(ARGV[1]) then return -1 end
+ redis.call('INCRBY',KEYS[1],h.units)
+ redis.call('DEL',KEYS[2])
+end
+local balance=tonumber(redis.call('GET',KEYS[1]) or '0')
+if balance<tonumber(ARGV[2]) then return 0 end
+redis.call('DECRBY',KEYS[1],ARGV[2])
+redis.call('SET',KEYS[2],ARGV[3])
+return 1
+`;
+const releaseScript=`
+-- skill-release
+local raw=redis.call('GET',KEYS[2])
+if raw then
+ local h=cjson.decode(raw)
+ if h.id==ARGV[1] then
+  redis.call('INCRBY',KEYS[1],h.units)
+  redis.call('DEL',KEYS[2])
+ end
+end
+return 1
+`;
+const settleScript=`
+-- skill-settle
+local previous=redis.call('GET',KEYS[2])
+if previous then return {2,previous} end
+local raw=redis.call('GET',KEYS[5])
+if not raw then return {0,'0'} end
+local hold=cjson.decode(raw)
+if hold.id~=ARGV[4] then return {0,'0'} end
+local balance=tonumber(redis.call('GET',KEYS[1]) or '0')
+local charge=tonumber(ARGV[1])
+local remaining=balance+hold.units-charge
+if remaining<0 then return {0,tostring(balance)} end
+redis.call('SET',KEYS[1],tostring(remaining))
+redis.call('DEL',KEYS[5])
+redis.call('SET',KEYS[2],ARGV[2],'EX',86400)
+redis.call('LPUSH',KEYS[3],ARGV[3])
+redis.call('LPUSH',KEYS[4],ARGV[3])
+return {1,tostring(remaining)}
+`;
+const freeRecordScript=`
+-- skill-free-record
+local previous=redis.call('GET',KEYS[1])
+if previous then return previous end
+redis.call('SET',KEYS[1],ARGV[1],'EX',86400)
+redis.call('LPUSH',KEYS[2],ARGV[2])
+redis.call('LPUSH',KEYS[3],ARGV[2])
+return ARGV[1]
+`;
+const configureScript=`
+-- skill-configure
+local raw=redis.call('GET',KEYS[1])
+local revision=0
+if raw then revision=cjson.decode(raw).revision or 0 end
+if revision~=tonumber(ARGV[1]) then return 0 end
+redis.call('SET',KEYS[1],ARGV[2])
+redis.call('LPUSH',KEYS[2],ARGV[3])
+return 1
+`;
+async function callModel(c,request,env,fetcher){
+ const system=c.policy.instructions+'\n'+contract, key=c.secret?decrypt(c.secret,env):'';
+ const headers={'Content-Type':'application/json'},messages=[{role:'system',content:system},{role:'user',content:request}];
+ let url=c.endpoint,body;
+ if(c.kind==='anthropic'){
+  url+='/messages';headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';
+  body={model:c.model,max_tokens:1024,system,messages:[messages[1]]};
+ }else if(c.kind==='gemini'){
+  url+='/models/'+encodeURIComponent(c.model)+':generateContent';headers['x-goog-api-key']=key;
+  body={systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:request}]}],generationConfig:{maxOutputTokens:1024}};
+ }else if(c.kind==='ollama'){
+  url+='/api/chat';if(key)headers.Authorization='Bearer '+key;
+  body={model:c.model,messages,stream:false,options:{num_predict:1024}};
+ }else{
+  url+='/chat/completions';if(key)headers.Authorization='Bearer '+key;
+  body={model:c.model,messages,stream:false,max_tokens:1024};
+ }
+ let res;
+ try{res=await fetcher(url,{method:'POST',headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(90000)})}
+ catch{throw fail(502,'模型服务连接失败或超时，本次不扣平台积分。')}
+ if(!res.ok)throw fail(502,'模型服务请求失败（HTTP '+res.status+'）。');
+ let b;try{b=await res.json()}catch{throw fail(502,'模型服务未返回有效数据，本次不扣平台积分。')}
+ const text=c.kind==='anthropic'?b.content?.filter(x=>x.type==='text').map(x=>x.text).join(''):
+  c.kind==='gemini'?b.candidates?.[0]?.content?.parts?.filter(x=>!x.thought).map(x=>x.text||'').join(''):
+  c.kind==='ollama'?b.message?.content:b.choices?.[0]?.message?.content;
+ const inputTokens=c.kind==='anthropic'?b.usage?.input_tokens:c.kind==='gemini'?b.usageMetadata?.promptTokenCount:c.kind==='ollama'?b.prompt_eval_count:b.usage?.prompt_tokens;
+ const outputTokens=c.kind==='anthropic'?b.usage?.output_tokens:c.kind==='gemini'?b.usageMetadata?.candidatesTokenCount:c.kind==='ollama'?b.eval_count:b.usage?.completion_tokens;
+ if(typeof text!=='string'||!text.trim()||text.length>100000||![inputTokens,outputTokens].every(x=>Number.isSafeInteger(x)&&x>=0))
+  throw fail(502,'模型未返回有效文本和实际 Token 用量，无法结算。');
+ return {text,inputTokens,outputTokens,model:c.model};
+}
+// Authentication, configuration and wallet storage are server-side. No provider key is returned.
+export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
+ return async function handle(req){
+  const origin=req.headers.origin,allowed=env.SKILL_ALLOWED_ORIGIN;
+  const baseHeaders={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
+  if(origin&&origin===allowed){
+   baseHeaders['Access-Control-Allow-Origin']=origin;baseHeaders['Access-Control-Allow-Credentials']='true';
+   baseHeaders['Access-Control-Allow-Headers']='Content-Type, Authorization';baseHeaders['Access-Control-Allow-Methods']='GET, POST, OPTIONS';
+  }
+  try{
+   const headers=baseHeaders;
+   if(origin){
+    if(!allowed||origin!==allowed)throw fail(403,'请求来源未获授权。');
+    headers['Access-Control-Allow-Origin']=origin;headers['Access-Control-Allow-Credentials']='true';
+    headers['Access-Control-Allow-Headers']='Content-Type, Authorization';headers['Access-Control-Allow-Methods']='GET, POST, OPTIONS';
+   }
+   const reply=(status,data)=>({status,headers,body:data});
+   if(req.method==='OPTIONS')return reply(204,null);
+   const actor=authenticate(req,env),db=redis||redisClient(env,fetcher);
+   if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
+   const raw=await db(['GET','skill:config']);
+   const config=raw?JSON.parse(raw):null;
+   if(req.method==='GET'){
+    const balance=actor.role==='管理端'?null:Number(await db(['EVAL',recoverScript,2,'wallet:units:'+actor.sub,'skill:hold:'+actor.sub,Date.now()]))/10000;
+    const visible=publicConfig(config);
+    if(visible&&!admin(actor)){visible.endpoint='';visible.hasKey=false;visible.policy={...visible.policy,instructions:''}}
+    return reply(200,{config:visible,canManage:admin(actor),balance});
+   }
+   if(req.method!=='POST')throw fail(405,'请求方式无效。');
+   const b=req.body;
+   if(!b||typeof b!=='object'||Array.isArray(b))throw fail(400,'请求格式无效。');
+   if(b.action==='usage'){
+    if(actor.role==='管理端'&&(!Array.isArray(actor.permissions)||!actor.permissions.includes('orders:read')))throw fail(403,'无账务查看权限。');
+    if(b.page!==undefined&&(!Number.isSafeInteger(b.page)||b.page<1))throw fail(400,'页码无效。');
+    const key=actor.role==='管理端'?'skill:usage':'skill:usage:'+actor.sub;
+    const total=Number(await db(['LLEN',key])),pages=Math.max(1,Math.ceil(total/15));
+    const page=Math.min(b.page||1,pages),start=(page-1)*15;
+    const rows=await db(['LRANGE',key,start,start+14]);
+    return reply(200,{usage:(rows||[]).map(x=>JSON.parse(x)),total,page,pages});
+   }
+   if(b.action==='config-history'){
+    if(!admin(actor))throw fail(403,'无技能管理权限。');
+    const rows=await db(['LRANGE','skill:config-history',0,49]);
+    return reply(200,{history:(rows||[]).map(x=>JSON.parse(x))});
+   }
+   if(b.action==='receipt'){
+    if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id))throw fail(400,'请求编号无效。');
+    const suffix=actor.sub+':'+b.id,receipt=await db(['GET','skill:receipt:'+suffix]);
+    if(receipt)return reply(200,{state:'complete',result:JSON.parse(receipt)});
+    const pending=await db(['GET','skill:lock:'+suffix]);
+    return reply(200,{state:pending?'pending':'unknown'});
+   }
+   if(b.action==='configure'){
+    if(!admin(actor))throw fail(403,'无技能管理权限。');
+    if(!Number.isSafeInteger(b.revision)||b.revision!==(config?.revision||0))throw fail(409,'配置已被其他管理员更新，请重新连接后再编辑。');
+    const next=validateConfig(b.config);
+    if(b.clearKey===true&&!['local-compatible','ollama'].includes(next.kind))throw fail(400,'云端渠道需要保留有效密钥。');
+    if(b.clearKey===true&&typeof b.apiKey==='string'&&b.apiKey.trim())throw fail(400,'移除密钥时不能同时提交新密钥。');
+    if(typeof b.apiKey==='string'&&b.apiKey.trim()){
+     if(b.apiKey.length>4096)throw fail(400,'密钥长度无效。');
+     next.secret=encrypt(b.apiKey.trim(),env);
+    }else if(!b.clearKey&&config&&config.kind===next.kind&&config.endpoint===next.endpoint)next.secret=config.secret;
+    if(!['local-compatible','ollama'].includes(next.kind)&&!next.secret)throw fail(400,'请配置该渠道的 API Key。');
+    next.revision=(config?.revision||0)+1;
+    const audit=JSON.stringify({revision:next.revision,actor:actor.sub,model:next.model,kind:next.kind,
+     inputRate:next.inputRate,outputRate:next.outputRate,enabled:next.policy.enabled,time:new Date().toISOString()});
+    if(Number(await db(['EVAL',configureScript,2,'skill:config','skill:config-history',b.revision,JSON.stringify(next),audit]))!==1)
+     throw fail(409,'配置已被其他管理员更新，请重新连接后再编辑。');
+    return reply(200,{config:publicConfig(next)});
+   }
+   if(b.action==='test'){
+    if(!admin(actor))throw fail(403,'无技能管理权限。');
+    if(!config)throw fail(400,'请先保存平台模型配置。');
+    const testLock='skill:test:'+actor.sub;
+    if(await db(['SET',testLock,'1','NX','EX',120])!=='OK')throw fail(409,'模型测试正在进行，请稍后重试。');
+    try{
+     const result=await callModel(config,'请生成一个用于验证连接的简短技能草稿。',env,fetcher);
+     const entry=JSON.stringify({id:actor.sub+':test-'+randomBytes(12).toString('hex'),userId:actor.sub,
+      model:config.model,kind:'connection-test',inputTokens:result.inputTokens,outputTokens:result.outputTokens,units:0,time:new Date().toISOString()});
+     await db(['LPUSH','skill:usage',entry]);
+     return reply(200,{model:config.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
+    }finally{await db(['DEL',testLock]).catch(()=>{})}
+   }
+   if(!['generate','quote'].includes(b.action)||!config)throw fail(400,'请先由管理员配置技能生成模型。');
+   if(actor.role==='管理端'&&!admin(actor)||actor.role!=='管理端'&&(!config.policy.enabled||!config.policy.roles.includes(actor.role)))throw fail(403,'当前账号无技能生成权限。');
+   if(typeof b.request!=='string'||!b.request.trim()||b.request.length>4000)throw fail(400,'技能指令无效。');
+   if(b.action==='quote'){
+    const balance=actor.role==='管理端'?null:Number(await db(['EVAL',recoverScript,2,'wallet:units:'+actor.sub,'skill:hold:'+actor.sub,Date.now()]))/10000;
+    return reply(200,{estimate:actor.role==='管理端'?0:estimatedUnits(config,b.request.trim())/10000,balance,revision:config.revision});
+   }
+   if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id))throw fail(400,'请求编号无效。');
+   if(b.revision!==config.revision)throw fail(409,'平台模型配置已更新，请重新连接后生成。');
+   const id=actor.sub+':'+b.id,receiptKey='skill:receipt:'+id,lockKey='skill:lock:'+id;
+   const previous=await db(['GET',receiptKey]);
+   if(previous)return reply(200,JSON.parse(previous));
+   const wallet='wallet:units:'+actor.sub,holdKey='skill:hold:'+actor.sub,free=actor.role==='管理端';
+   if(await db(['SET',lockKey,'1','NX','EX',180])!=='OK')throw fail(409,'本次请求正在处理中。');
+   let reserved=false;
+   try{
+    const completed=await db(['GET',receiptKey]);
+    if(completed)return reply(200,JSON.parse(completed));
+    if(!free){
+     const estimate=estimatedUnits(config,b.request.trim());
+     const now=Date.now(),hold=JSON.stringify({id,units:estimate,expires:now+180000});
+     const held=Number(await db(['EVAL',reserveScript,2,wallet,holdKey,now,estimate,hold]));
+     if(held===-1)throw fail(423,'当前账户已有技能生成任务，请等待结算。');
+     if(held!==1)throw fail(402,'共享积分不足以覆盖本次预估费用。');
+     reserved=true;
+    }
+    const counter=await db(['INCR','skill:minute:'+actor.sub+':'+Math.floor(Date.now()/60000)]);
+    if(Number(counter)===1)await db(['EXPIRE','skill:minute:'+actor.sub+':'+Math.floor(Date.now()/60000),120]);
+    if(Number(counter)>20)throw fail(429,'请求过于频繁，请稍后再试。');
+    const result=await callModel(config,b.request.trim(),env,fetcher);
+    let draft;
+    try{draft=JSON.parse(result.text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))}catch{}
+    if(!draft||!['name','description','instruction'].every(k=>typeof draft[k]==='string'&&draft[k].trim())||
+     draft.name.trim().length>80||draft.description.trim().length>500||draft.instruction.trim().length>4000||!validDraftFiles(draft.files))
+     throw fail(502,'模型未返回有效技能草稿，本次不扣平台积分。');
+    const units=free?0:costUnits(config,result.inputTokens,result.outputTokens);
+    const receipt={...result,points:units/10000,inputRate:config.inputRate,outputRate:config.outputRate};
+    const entry=JSON.stringify({id,userId:actor.sub,model:config.model,kind:'generation',revision:config.revision,
+     inputRate:config.inputRate,outputRate:config.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time:new Date().toISOString()});
+    if(free){
+     const saved=await db(['EVAL',freeRecordScript,3,receiptKey,'skill:usage','skill:usage:'+actor.sub,JSON.stringify(receipt),entry]);
+     return reply(200,JSON.parse(saved));
+    }else{
+     const settled=await db(['EVAL',settleScript,5,wallet,receiptKey,'skill:usage','skill:usage:'+actor.sub,holdKey,units,JSON.stringify(receipt),entry,id]);
+     if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请联系管理员核对用量。');
+     if(Number(settled[0])===2)return reply(200,JSON.parse(settled[1]));
+    }
+    return reply(200,receipt);
+   }finally{
+    if(reserved)await db(['EVAL',releaseScript,2,wallet,holdKey,id]).catch(()=>{});
+    await db(['DEL',lockKey]).catch(()=>{});
+   }
+  }catch(e){
+   return {status:e.status||503,headers:baseHeaders,body:{error:e.status?e.message:'技能服务暂时不可用，请联系管理员。'}};
+  }
+ };
+}

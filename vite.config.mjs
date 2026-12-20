@@ -1,5 +1,20 @@
 import {uiLanguagePlugin} from './ui-language-plugin.mjs';
 import {handleGrsai} from './server/grsai-proxy.mjs';
+import {createSkillGateway} from './server/skill-gateway.mjs';
+
+const managedSkillsDev={name:'managed-skills-dev-api',configureServer(server){
+ const handle=createSkillGateway();
+ server.middlewares.use('/api/skill-gateway',async(req,res)=>{
+  try{
+   const chunks=[];let size=0;
+   for await(const chunk of req){size+=chunk.length;if(size>65536){res.writeHead(413);res.end();return}chunks.push(chunk)}
+   const raw=Buffer.concat(chunks).toString('utf8');
+   let body;try{body=raw?JSON.parse(raw):undefined}catch{res.writeHead(400);res.end();return}
+   const result=await handle({method:req.method,headers:req.headers,body});
+   res.writeHead(result.status,result.headers);res.end(result.body===null?'':JSON.stringify(result.body));
+  }catch{res.writeHead(500);res.end()}
+ });
+}};
 
 const grsaiDev={name:'grsai-dev-api',configureServer(server){
  server.middlewares.use('/api/grsai',async(req,res)=>{
@@ -13,14 +28,16 @@ const grsaiDev={name:'grsai-dev-api',configureServer(server){
  });
 }};
 
-// Keep the first browser navigation stable by prebundling React's JSX runtimes.
 const executionTarget=process.env.SKILL_EXECUTION_URL;
 const executionProxy=executionTarget?{'/api/learning-execution':{target:executionTarget,changeOrigin:false}}:undefined;
+
+// Keep the first browser navigation stable by prebundling React's JSX runtimes.
 export default {
-  plugins: [uiLanguagePlugin(),grsaiDev],
-  worker: {format:'es'},
+  plugins: [uiLanguagePlugin(),grsaiDev,managedSkillsDev],
   server: {proxy:executionProxy},
   preview: {proxy:executionProxy},
+  worker: {format:'es'},
+  ...(process.env.VITE_CACHE_DIR?{cacheDir:process.env.VITE_CACHE_DIR}:{}),
   // Keep unrelated PostCSS configuration in parent directories out of this project.
   css: {postcss: {plugins: []}},
   optimizeDeps: {

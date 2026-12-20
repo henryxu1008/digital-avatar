@@ -7,6 +7,7 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),store=seedStore(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2','A001')});
  await page.goto(origin);await page.evaluate(store=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')},store);
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('用户管理'));await page.reload();
  const tabs=page.locator('.user-directory-tabs button');await tabs.first().waitFor();

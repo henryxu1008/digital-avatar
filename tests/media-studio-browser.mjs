@@ -43,7 +43,7 @@ try{
  await test.getByRole('button',{name:'关闭'}).last().click();
  assert.equal(await p.getByRole('img',{name:'测试生成的图片'}).count(),0);
  await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','媒体生成');
- await p.getByText(/当前身份暂无可用的图片生成模型/).waitFor();
+ await p.getByText(/暂无可用的图片生成服务/).waitFor();
  assert.equal(await p.getByRole('option',{name:/image-test/}).count(),0);
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','媒体生成');
  await p.getByLabel('生成内容',{exact:true}).fill('一张教学示意图');await p.getByLabel('API Key',{exact:true}).fill('test-key');

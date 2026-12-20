@@ -1,0 +1,43 @@
+export type ManagedSkillPolicy={enabled:boolean;roles:('教师端'|'学生端')[];instructions:string;examples:string[]};
+export type ManagedSkillConfig={kind:'cloud-compatible'|'local-compatible'|'anthropic'|'gemini'|'ollama'|'grsai';
+ endpoint:string;model:string;inputRate:string;outputRate:string;policy:ManagedSkillPolicy;hasKey:boolean;revision:number};
+export type ManagedSkillStatus={config:ManagedSkillConfig|null;canManage:boolean;balance:number|null};
+export type ManagedSkillResult={text:string;inputTokens:number;outputTokens:number;model:string;points:number;inputRate:string;outputRate:string};
+// In a separate deployment set VITE_SKILL_GATEWAY_URL to the HTTPS endpoint.
+const endpoint=import.meta.env.VITE_SKILL_GATEWAY_URL||'/api/skill-gateway';
+export class ManagedSkillError extends Error{
+ constructor(message:string,public status:number){super(message)}
+}
+async function call<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
+ const action=body&&typeof body==='object'&&'action' in body?body.action:'';
+ const timeout=AbortSignal.timeout(action==='generate'||action==='test'?105000:15000);
+ const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
+ let response:Response;
+ try{response=await fetch(endpoint,{method:body?'POST':'GET',credentials:'include',cache:'no-store',
+  headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,signal:requestSignal})}
+ catch(e){if(signal?.aborted)throw e;if(timeout.aborted)throw Error('平台服务响应超时，请查询本次结果或稍后重试。');throw Error('无法连接平台技能服务，请联系管理员。')}
+ let data;try{data=await response.json()}catch{
+  if(signal?.aborted)throw Error('请求已停止。');
+  if(timeout.aborted)throw Error('平台服务响应超时，请查询本次结果或稍后重试。');
+  throw Error('平台技能服务尚未部署或返回格式无效，请联系管理员。');
+ }
+ if(!response.ok)throw new ManagedSkillError(typeof data.error==='string'?data.error:'平台技能服务暂时不可用。',response.status);
+ return data as T;
+}
+export const managedSkillStatus=(signal?:AbortSignal)=>call<ManagedSkillStatus>(undefined,signal);
+export const generateManagedSkill=(request:string,id:string,revision:number,signal?:AbortSignal)=>
+ call<ManagedSkillResult>({action:'generate',request,id,revision},signal);
+export const managedSkillReceipt=(id:string,signal?:AbortSignal)=>
+ call<{state:'complete'|'pending'|'unknown';result?:ManagedSkillResult}>({action:'receipt',id},signal);
+export const configureManagedSkill=(config:Omit<ManagedSkillConfig,'hasKey'|'revision'>,apiKey:string,revision:number,clearKey=false)=>
+ call<{config:ManagedSkillConfig}>({action:'configure',config,apiKey,revision,clearKey});
+export type ManagedSkillUsage={id:string;userId:string;model:string;kind?:'generation'|'connection-test';revision?:number;
+ inputRate?:string;outputRate?:string;inputTokens:number;outputTokens:number;units:number;time:string};
+export const managedSkillUsage=(page:number,signal?:AbortSignal)=>
+ call<{usage:ManagedSkillUsage[];total:number;page:number;pages:number}>({action:'usage',page},signal);
+export const testManagedSkill=()=>call<{model:string;inputTokens:number;outputTokens:number}>({action:'test'});
+export type ManagedSkillConfigChange={revision:number;actor:string;model:string;kind:string;inputRate:string;outputRate:string;enabled:boolean;time:string};
+export const managedSkillConfigHistory=(signal?:AbortSignal)=>
+ call<{history:ManagedSkillConfigChange[]}>({action:'config-history'},signal);
+export const quoteManagedSkill=(request:string,signal?:AbortSignal)=>
+ call<{estimate:number;balance:number|null;revision:number}>({action:'quote',request},signal);
