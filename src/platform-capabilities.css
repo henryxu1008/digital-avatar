@@ -96,3 +96,21 @@
  .cap-service{padding:14px}
  .cap-dialog.modal{padding:16px}
 }
+
+.cap-usage-guide{margin:0 0 16px;padding:10px 14px;border:1px solid #e5e0fa;border-radius:10px;background:#f8f6ff;color:#51429a;font-size:14px}
+.cap-usage-guide summary{cursor:pointer;font-weight:600}
+.cap-usage-guide ol{margin:10px 0 2px;padding-left:22px;color:#515a73;line-height:1.7}
+.cap-skill-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:16px}
+.cap-skill-card{display:flex;flex-direction:column;min-width:0;padding:20px;border:1px solid #e3e3f1;border-radius:16px;background:linear-gradient(145deg,#fff 65%,#faf8ff);box-shadow:0 4px 16px rgba(41,59,92,.045)}
+.cap-skill-top,.cap-skill-footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cap-skill-top{justify-content:space-between;margin-bottom:15px}
+.cap-category{color:#5941bd;background:#f0ebff;border:1px solid #e0d8ff;border-radius:20px;padding:5px 10px;font-size:13px;font-weight:600}
+.cap-official{align-self:flex-start;color:#286b54;background:#e7f4ed;border-radius:6px;padding:3px 8px;font-size:13px;font-weight:600;margin-bottom:6px}
+.cap-skill-card h3{margin:0;color:#222841;font-size:19px;line-height:1.4;overflow-wrap:anywhere}
+.cap-skill-description{margin:7px 0 16px;color:#626b83;font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.cap-skill-meta{display:grid;gap:9px;margin:auto 0 15px;padding:13px 0;border-top:1px solid #e8e9f4;border-bottom:1px solid #e8e9f4;font-size:14px}
+.cap-skill-meta>div{display:flex;justify-content:space-between;gap:10px}
+.cap-skill-meta dt{color:#626b83;white-space:nowrap}
+.cap-skill-meta dd{margin:0;color:#343d56;text-align:right;overflow-wrap:anywhere}
+.cap-skill-footer button{min-height:36px;font-size:14px}
+.cap-skill-footer .cap-state-action{margin-left:auto}

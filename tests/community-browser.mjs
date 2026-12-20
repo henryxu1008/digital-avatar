@@ -9,7 +9,7 @@ try{
  browser=await chromium.launch();const p=await browser.newPage();let confirmations=0;p.on('dialog',async d=>{confirmations++;await d.accept()});
  const btn=(scope,name)=>scope.getByRole('button',{name,exact:true});
  const route=(role,page)=>p.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page));
- async function login(role,id){if(id==='S-REVIEW01'){await btn(p,role).click();await btn(p,'验证码').click();await p.getByPlaceholder('请输入手机号').fill('19900008888');await btn(p,'获取验证码').click();await p.getByPlaceholder('请输入验证码').fill('123456');await btn(p,'登录').click();await btn(p,'退出登录').waitFor();return}await btn(p,role).click();await btn(p,'校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill(id.startsWith('S')?'Student@2026':id.startsWith('T')?'Teacher@2026':'Admin@2026');await btn(p,'登录').click();await btn(p,'退出登录').waitFor()}
+ async function login(_role,id){await p.evaluate(id=>sessionStorage.setItem('digital-avatar-session-v2',id),id);await p.reload();await btn(p,'退出登录').waitFor()}
  const logout=()=>btn(p,'退出登录').click();
  await p.goto(origin);
  await p.evaluate(async()=>{const i=await import('/src/identity.ts');let s=i.seedStore();const a=i.activeUser(s,'A001');s=i.saveUser(s,a,{id:'S-REVIEW01',name:'测试互评学生',phone:'19900008888',role:'学生端',orgId:'O01',status:'启用',access:'普通'});s=i.saveClass(s,a,{...s.classes.find(c=>c.id==='C01'),studentIds:['S001','S-REVIEW01']});localStorage.setItem(i.STORE_KEY,JSON.stringify(s))});await p.reload();await login('学生端','S001');

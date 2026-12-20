@@ -39,6 +39,7 @@ import {ModelRoutingPanel} from './model-routing-panel';
 import {ModelManagement,GrsaiExportPanel} from './model-management';
 import {MediaStudio} from './media-studio';
 import {MediaUsagePanel} from './media-usage-panel';
+import {SkillCreationUsagePanel} from './skill-creation-usage-panel';
 
 import {AuditPanel} from './audit-panel';
 import {FeedbackPanel} from './feedback-panel';
@@ -458,12 +459,12 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
 
 
  {role==='管理端'&&page==='商品管理'&&<ResourceProductManagement store={store} user={user} agents={featuredAgents} setStore={setStore} notify={setToast}/>}
- {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='订单管理'&&<><div className="heading"><div><h1>订单管理</h1><p>查看服务使用、结算及历史订单。</p></div></div><TrainingGovernance store={store} user={user} setStore={setStore} notify={setToast} mode="orders"/><ServiceUsagePanel store={store} principalId={user.id} mode="admin"/><MediaUsagePanel store={store}/></>}
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='订单管理'&&<><div className="heading"><div><h1>订单管理</h1><p>查看服务使用、结算及历史订单。</p></div></div><TrainingGovernance store={store} user={user} setStore={setStore} notify={setToast} mode="orders"/><ServiceUsagePanel store={store} principalId={user.id} mode="admin"/><MediaUsagePanel store={store}/><SkillCreationUsagePanel store={store} userId={user.id} admin/></>}
 
 
- {(role==='学生端'||role==='教师端')&&page==='订单管理'&&<><ServiceUsagePanel store={store} principalId={user.id} mode="seller"/><ServiceUsagePanel store={store} principalId={user.id} onSession={openMarketSession}/></>}
+ {(role==='学生端'||role==='教师端')&&page==='订单管理'&&<><ServiceUsagePanel store={store} principalId={user.id} mode="seller"/><ServiceUsagePanel store={store} principalId={user.id} onSession={openMarketSession}/><SkillCreationUsagePanel store={store} userId={user.id}/></>}
  {(role==='学生端'||role==='教师端')&&['技能商品','订单管理'].includes(page)&&<TrainingCommerce key={page+String(courseProductTarget)} initialCourseId={courseProductTarget} store={store} user={user} page={page} setStore={setStore} notify={setToast} navigate={navigate} initialDetail={businessTarget?.page===page?businessTarget.id:undefined} initialStatus={businessTarget?.page===page?businessTarget.status:undefined} onOrder={id=>navigateBusiness('订单管理',{page:'订单管理',id})}/>}
- {role!=='管理端'&&page==='技能库'&&<>{header(page,'管理 AI 分身可调用的技能，配置并校验输入。')}<StudentSkillsPanel store={store} user={user} setStore={setStore} notify={setToast} onAvatars={openSkillAvatar} leaveGuard={avatarLeaveGuard}/></>}
+ {role!=='管理端'&&page==='技能库'&&<>{header(page,'管理 AI 分身可调用的技能，配置并校验输入。')}<StudentSkillsPanel store={store} user={user} setStore={setStore} notify={setToast} onAvatars={openSkillAvatar} onNavigate={navigate} leaveGuard={avatarLeaveGuard}/></>}
  {role!=='管理端'&&page==='记忆管理'&&<>{header(page,'查看和管理分身对本人的记忆内容。')}<MemoryPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role!=='管理端'&&page==='知识库'&&<KnowledgePanel store={store} user={user} setStore={setStore} notify={setToast} onAvatars={()=>navigate('我的分身')}/>}
  {role!=='管理端'&&page==='学习产物'&&<>{header(page,'查看和再次使用学习过程中生成的成果。')}<LearningArtifactPanel key={artifactDetailTarget||'artifact-list'} initialDetail={artifactDetailTarget} store={store} user={user} setStore={setStore} notify={setToast} onNavigate={navigate} onChat={(courseId,turnId)=>{const c=data.courses.find(c=>c.id===courseId),m=visibleCourseChats(store,user,courseId).find(m=>m.time===turnId);if(c&&m){chooseCourse(c);setMode(m.mode);setSources(m.sources);setChatTurnTarget(turnId)}else setToast('原对话已不可访问')}} onAdjustSource={(c,materials)=>{chooseCourse(c);setSources(materials);setWorkbenchPane('source')}} onQuizReport={courseId=>{if(role==='学生端'&&go('我的学情'))setStudyCourseTarget(courseId);else if(role==='教师端')setToast('教学端请在学情分析查看学生结果')}} onNote={openSavedNote} onExperiment={(courseId,runId)=>{if(go('我的实验'))setExperimentTarget({courseId,runId})}} onReview={(c,materials,item)=>{chooseCourse(c);setMode('课后复习');setSources(materials);setQuestion(('请基于以下学习成果继续讲解：'+item.title+'\n'+item.content).slice(0,2000))}}/></>}

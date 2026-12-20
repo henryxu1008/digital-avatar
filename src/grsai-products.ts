@@ -6,7 +6,8 @@ import type {GrsaiRegion} from './grsai-client.ts';
 import {productsFor,trainingPublishIssue} from './training-commerce.ts';
 import {skillsFor} from './student-skills.ts';
 import {contentBlocked} from './content-safety.ts';
-import {grsaiSkillInstruction} from './grsai-skill-text.ts';
+import {isInstructionSkill} from './grsai-skill-text.ts';
+import {productSkillInstruction} from './product-skill-snapshot.ts';
 import {productPersonality,personalityInstruction} from './avatar-personality.ts';
 import {effectivePointRates} from './model-point-pricing.ts';
 
@@ -39,11 +40,11 @@ export function exportGrsaiProducts(s:Store,u:User,region:GrsaiRegion){
 export function personalGrsaiProduct(s:Store,u:User,id:string,modelId:number,region:GrsaiRegion){
  const actor=activeUser(s,u.id),p=productsFor(s,u).find(x=>x.id===id);
  const model=s.models.find(m=>m.id===modelId&&m.enabled&&!!grsaiRegionForModel(m,region));
- const skill=p&&skillsFor(s,u).find(k=>k.id===p.skillId&&k.enabled&&k.kind==='builtin');
+ const skill=p&&skillsFor(s,u).find(k=>k.id===p.skillId&&k.enabled&&isInstructionSkill(k));
  const avatar=p&&s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
  if(!actor||!p||p.status!=='已发布'||!p.policy||p.policy.courseId!==undefined||!model||!skill||!avatar||trainingPublishIssue(s,actor,p,true))return;
  const rates=effectivePointRates(s,p.policy,model.id);if(!rates)return;
- const prompt=[personalityInstruction(productPersonality(s,u.id,p)),'服务说明：'+p.description,grsaiSkillInstruction(skill)].filter(Boolean).join('\n\n');
+ const prompt=[personalityInstruction(productPersonality(s,u.id,p)),'服务说明：'+p.description,productSkillInstruction(p,skill)].filter(Boolean).join('\n\n');
  if(prompt.length>16000||contentBlocked(s,prompt,'公开发布'))return;
  return {id:p.id,name:p.name,enabled:true,region:grsaiRegionForModel(model,region)!,model:model.name,keyEnv:'GRSAI_API_KEY',prompt,inputRate:Number(rates.inputRate),outputRate:Number(rates.outputRate)};
 }

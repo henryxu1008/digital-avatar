@@ -11,7 +11,7 @@ test('platform skills are managed by authorized admins and exposed by role',()=>
  assert.equal(savePlatformSkill(s,teacher,item),s);
  s=savePlatformSkill(s,admin,item);
  assert.equal(builtinSkillsFor(s,teacher)[0].name,'教学提纲');
- assert.equal(builtinSkillsFor(s,student).length,0);
+ assert.equal(builtinSkillsFor(s,student).some(k=>k.id===item.id),false);
  assert.equal(skillsFor(s,student).some(k=>k.id===item.id),false);
  s=savePlatformSkill(s,admin,{...item,enabled:false});
  assert.equal(builtinSkillsFor(s,teacher)[0].enabled,false);

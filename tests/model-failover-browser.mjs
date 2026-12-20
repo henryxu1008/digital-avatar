@@ -10,7 +10,7 @@ try{
  const btn=name=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await seedPublishedProduct(p);
  await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.push({id:999,provider:'备用服务',name:'backup-text',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://backup.example/v1'}});localStorage.setItem(key,JSON.stringify(s))});await p.reload();
- await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
+ await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await p.reload();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('本地模型'));
  await p.getByRole('heading',{name:'模型目录'}).waitFor();
  await p.waitForURL('**/'+encodeURIComponent('模型管理'));
