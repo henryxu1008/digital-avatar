@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sidebarFor,navigation,teacherWorkspace,parseRoute,isLegacyLocalModelRoute,routeHash} from '../src/navigation.ts';
+import {migrateAdminRolePages} from '../src/admin-roles.ts';
+test('retired service assurance has no menu, route or custom role grant',()=>{
+ assert.equal(navigation['管理端'].flatMap(g=>g.pages).some(p=>p.title==='服务保障'),false);
+ assert.equal(parseRoute(routeHash('管理端','服务保障')),null);
+ const store={adminRoles:[{id:'r',name:'旧角色',enabled:true,groups:['平台设置'],pages:['服务保障']}]};
+ const migrated=migrateAdminRolePages(store);
+ assert.deepEqual(migrated.adminRoles[0].pages,[]);
+ assert.deepEqual(migrated.adminRoles[0].groups,[]);
+});
 
 test('本地模型菜单合并到模型目录并兼容旧地址',()=>{
  const old='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('本地模型');

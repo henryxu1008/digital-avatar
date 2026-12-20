@@ -44,5 +44,11 @@ try{
  await notice.getByText('课程更新',{exact:true}).waitFor();
  await notice.getByRole('img',{name:'notice.png'}).waitFor();
  assert.equal(await notice.getByRole('img',{name:'notice.png'}).count(),1);
+ const bounds=await notice.boundingBox();assert.ok(bounds&&bounds.width>bounds.height,'Desktop notifications should be landscape');
+ await notice.getByRole('button',{name:/教学通知/}).click();
+ await notice.getByRole('heading',{name:'教学通知'}).waitFor();
+ await notice.getByRole('button',{name:/平台公告/}).click();
+ await notice.getByText('课程更新',{exact:true}).waitFor();
+ await page.keyboard.press('Escape');await notice.waitFor({state:'hidden'});
  console.log('Announcement media publishing and notification passed');
 }finally{if(browser)await browser.close();server.kill()}

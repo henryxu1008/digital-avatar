@@ -11,10 +11,10 @@ export const pagesInGroup=(group:string)=>navigation['管理端'].find(g=>g.titl
 // Older local roles have group grants only. Preserve their current access until edited.
 export const rolePages=(role:AdminRole)=>role.pages??role.groups.flatMap(pagesInGroup);
 export function migrateAdminRolePages(s:Store):Store{
- if(!s.adminRoles?.some(r=>!r.pages||r.pages.includes('本地模型')||r.pages.includes('技能与MCP')))return s;
+ if(!s.adminRoles?.some(r=>!r.pages||r.pages.includes('本地模型')||r.pages.includes('技能与MCP')||r.pages.includes('服务保障')))return s;
  return {...s,adminRoles:s.adminRoles.map(r=>{
-  const pages=[...new Set(rolePages(r).flatMap(p=>p==='技能与MCP'?['技能管理','MCP工具管理']:p==='本地模型'?[]:[p]))];
-  const groups=r.groups.filter(g=>g!=='模型管理'||pages.some(p=>groupForAdminPage(p)===g));
+  const pages=[...new Set(rolePages(r).flatMap(p=>p==='技能与MCP'?['技能管理','MCP工具管理']:p==='本地模型'||p==='服务保障'?[]:[p]))];
+  const groups=r.groups.filter(g=>g!=='模型管理'&&!(g==='平台设置'&&r.pages?.includes('服务保障'))||pages.some(p=>groupForAdminPage(p)===g));
   return {...r,pages,groups};
  })};
 }

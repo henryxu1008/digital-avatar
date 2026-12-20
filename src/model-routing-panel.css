@@ -47,3 +47,12 @@
 .smart-price-row strong{min-width:120px;overflow-wrap:anywhere}.smart-price-row .field{margin:6px 0;flex:1;max-width:180px}
 @media(max-width:1000px){.smart-order-grid{grid-template-columns:1fr}.model-allocation .routing-basics{grid-template-columns:1fr}}
 @media(max-width:600px){.model-allocation{gap:12px}.model-allocation .training-table,.model-allocation .routing-section{padding:15px}.routing-tab-list button{padding:10px 12px;font-size:13px}.model-allocation .routing-table table{min-width:520px}}
+.routing-advanced{margin-top:16px;border:1px solid var(--route-line);border-radius:12px;background:#fff}
+.routing-advanced>summary{padding:15px 18px;cursor:pointer;color:var(--route-ink);font-size:14px;font-weight:600}
+.routing-advanced[open]>div{padding:0 20px 18px;border-top:1px solid var(--route-line)}
+.routing-advanced[open] h3{margin-top:14px}
+.routing-preview-modal{width:min(660px,94vw);max-height:90dvh;overflow:auto}
+.routing-preview-modal .routing-section{border:0;box-shadow:none;padding:0}
+.routing-preview-modal .course-filters{justify-content:flex-start;flex-wrap:wrap}
+.routing-bulk{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:12px 0;color:var(--route-muted);font-size:13px}
+.routing-bulk select{max-width:100%}.routing-table input[type=checkbox]{margin:0;cursor:pointer}

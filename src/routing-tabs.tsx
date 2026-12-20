@@ -4,9 +4,7 @@ export const routingTabs=[
  {id:'basic',label:'基础配置'},
  {id:'smart',label:'智能选模'},
  {id:'assignments',label:'课程与商品'},
- {id:'scenes',label:'教学场景'},
- {id:'security',label:'安全限制'},
- {id:'preview',label:'路由验证'}
+ {id:'security',label:'安全限制'}
 ] as const;
 export type RoutingTab=typeof routingTabs[number]['id'];
 

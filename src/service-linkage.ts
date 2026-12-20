@@ -33,8 +33,3 @@ export function deleteAnnouncementDraft(s:Store,u:User,id:string):Store{
  if(!actor||!draft||draft.status!=='草稿')return s;
  return audit({...s,platformAnnouncements:(s.platformAnnouncements||[]).filter(a=>a.id!==id)},actor,'删除公告草稿 '+id);
 }
-export function saveServiceInfo(s:Store,u:User,input:Omit<ServiceInfo,'updatedAt'>):Store{
- const actor=operator(s,u,'服务保障');if(!actor||input.contact.length>300||input.locations.length>2000)return s;
- if(input.warrantyStart||input.warrantyEnd){if(!/^\d{4}-\d{2}-\d{2}$/.test(input.warrantyStart)||!/^\d{4}-\d{2}-\d{2}$/.test(input.warrantyEnd))return s;const start=new Date(input.warrantyStart+'T00:00:00Z'),end=new Date(input.warrantyEnd+'T00:00:00Z');if(!Number.isFinite(+start)||!Number.isFinite(+end))return s;start.setUTCFullYear(start.getUTCFullYear()+3);if(end<start)return s}
- return audit({...s,serviceInfo:{...input,contact:input.contact.trim(),locations:input.locations.trim(),updatedAt:new Date().toISOString()}},actor,'更新服务保障配置');
-}
