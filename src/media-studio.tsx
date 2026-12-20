@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
 import {AttachmentView,storeChatAttachment,removeChatAttachment} from './chat-attachments';
-import {mediaTasks,mediaTaskLabels,mediaUnits,mediaModelAvailable,mediaPoints,mediaSpendIssue,mediaSignature,settleMedia} from './media-billing';
+import {mediaTasks,mediaTaskLabels,mediaUnits,mediaModelAvailable,mediaPoints,mediaSpendIssue,mediaAccessIssue,mediaSignature,settleMedia} from './media-billing';
 import type {MediaTask} from './media-billing';
 import {generateMedia} from './media-client';
 import {mediaRequestDestination} from './media-protocols';
@@ -32,16 +32,17 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
  const [historyPage,setHistoryPage]=useState(1);
  const controller=useRef<AbortController|null>(null),latest=useRef(store);latest.current=store;
  useEffect(()=>()=>controller.current?.abort(),[]);
- const models=store.models.filter(m=>mediaModelAvailable(m,task)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role));
- const routed=mediaRouteModel(store,task,user.role),hasRoute=automaticRoutingEnabled(store)||!!store.modelRouting?.capabilityRoutes?.[task]?.length;
+ const accessIssue=mediaAccessIssue(store,user.id);
+ const models=accessIssue?[]:store.models.filter(m=>mediaModelAvailable(m,task)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role));
+ const routed=accessIssue?undefined:mediaRouteModel(store,task,user.role),hasRoute=automaticRoutingEnabled(store)||!!store.modelRouting?.capabilityRoutes?.[task]?.length;
  const model=modelId?models.find(m=>m.id===modelId):routed,billing=model?.mediaBilling;
- const availableTasks=mediaTasks.filter(t=>store.models.some(m=>mediaModelAvailable(m,t)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role)));
+ const availableTasks=accessIssue?[]:mediaTasks.filter(t=>store.models.some(m=>mediaModelAvailable(m,t)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role)));
  const connectionIdentity=JSON.stringify([model?.id,billing]);
  useEffect(()=>{setKey('');setConsent(false);setImageSize('');setImageQuality('')},[connectionIdentity]);
  const quantity=task==='image-generation'?1:units,rate=billing?.rates[task];
  const estimate=rate?mediaPoints(rate,quantity):undefined;
  const wallet=store.personal[user.id],balance=wallet?Math.min(wallet.points,spendablePoints(wallet.ledger)):0;
- const issue=model?mediaSpendIssue(store,user.id,model,task,quantity,prompt):models.length?'所选模型已失效，请重新选择。':'当前身份暂无可用的'+mediaTaskLabels[task]+'模型，请联系管理员检查启用状态和开放角色。';
+ const issue=accessIssue||(model?mediaSpendIssue(store,user.id,model,task,quantity,prompt):models.length?'所选模型已失效，请重新选择。':'当前身份暂无可用的'+mediaTaskLabels[task]+'模型，请联系管理员检查启用状态和开放角色。');
  const choicesAllowed=task!=='image-generation'||imageChoiceAllowed(billing?.imageChoices,imageSize,imageQuality);
  const ready=!!model&&!!billing&&!issue&&choicesAllowed&&consent&&(billing.scope==='local'||!!key.trim());
  function resetCredentials(){setKey('');setConsent(false);setNotice('')}
@@ -72,7 +73,7 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
  const pages=Math.max(1,Math.ceil(history.length/10)),currentPage=Math.min(historyPage,pages);
  return <section className="table-wrap" aria-label="媒体生成工作区"><p className="muted">使用管理员开放的模型生成媒体，费用从共享积分扣除。</p>
   <form onSubmit={e=>{e.preventDefault();void send()}}>
-   <fieldset disabled={busy}>
+   <fieldset disabled={busy||!!accessIssue}>
     <div className="training-form-grid">
      <label className="field">生成类型<select value={task} onChange={e=>{setTask(e.target.value as MediaTask);setModelId(0);resetCredentials()}}>{mediaTasks.map(t=><option key={t} value={t} disabled={t!==task&&!availableTasks.includes(t)}>{mediaTaskLabels[t]}{!availableTasks.includes(t)?'（暂无可用模型）':''}</option>)}</select></label>
      <label className="field">模型<select value={modelId||''} onChange={e=>{setModelId(+e.target.value);resetCredentials()}}><option value="">{routed?'按路由选择 · '+routed.name:hasRoute?'默认路由不可用':'自动选择可用模型'}</option>{models.map(m=><option key={m.id} value={m.id}>{m.name} · {m.provider} · {m.mediaBilling?.scope==='local'?'本地':'外部'} · {m.mediaBilling?.rates[task]} 积分 / {mediaUnits[task]}</option>)}</select></label>
@@ -90,7 +91,7 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
      {!choicesAllowed&&<p role="alert">图片参数已变更，请重新选择模型参数。</p>}
      <p className="muted">请求可能产生供应商费用。停止等待或平台结算失败时，供应商仍可能收费。</p>
      <label className="source"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>同意将生成内容发送至此接口，并按实际用量扣除积分</label></>}
-    <p className="muted">费率 {rate||'未配置'} 积分 / {mediaUnits[task]} · 预计最高 {estimate!==undefined&&Number.isFinite(estimate)?estimate.toFixed(4):'—'} 积分 · 共享余额 {balance.toFixed(4)}</p>
+    {!accessIssue&&<p className="muted">费率 {rate||'未配置'} 积分 / {mediaUnits[task]} · 预计最高 {estimate!==undefined&&Number.isFinite(estimate)?estimate.toFixed(4):'—'} 积分 · 共享余额 {balance.toFixed(4)}</p>}
     {issue&&<p role="status">{issue}</p>}
     {!issue&&billing&&!consent&&<p className="muted">确认发送内容及预计费用后，勾选同意即可生成。</p>}
     {!issue&&billing?.scope==='external'&&!key.trim()&&<p className="muted">请填写本次调用的 API Key。</p>}

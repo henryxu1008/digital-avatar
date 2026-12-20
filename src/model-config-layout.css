@@ -84,3 +84,43 @@
 .model-protocol-help{border:1px solid #e0dbfb;border-radius:10px;background:#f7f5ff;color:#47416e;padding:10px 14px;margin:8px 0 14px;font-size:13px;line-height:1.6}
 .model-protocol-help summary{cursor:pointer;color:#493b91;font-weight:600}
 .model-protocol-help p{margin:6px 0 0}
+
+.media-config{border:1px solid #dedfee;border-radius:16px;background:#fff;overflow:hidden;min-width:0;padding:0;margin:0}
+.media-config-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;background:linear-gradient(115deg,#f2f0ff,#fafaff);border-bottom:1px solid #e5e3f3}
+.media-config-header h4{margin:0;color:#262641;font-size:17px;font-weight:700}
+.media-config-header p,.media-hint{margin:4px 0 0;color:#62677f;font-size:13px;line-height:1.55}
+.media-enable{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:13px;font-weight:600;color:#493bb2;cursor:pointer}
+.media-config-body{display:grid;gap:14px;padding:20px;min-width:0}
+.media-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
+.media-config .field,.media-custom-panel .field{display:grid;gap:6px;margin:0;min-width:0;font-size:13px;font-weight:600;color:#34384f}
+.media-config .field input,.media-config .field select,.media-config .field textarea{width:100%;min-width:0;box-sizing:border-box;font-weight:400}
+.media-subheading{font-weight:700;font-size:14px;color:#3e3970;letter-spacing:.02em}
+.media-config-body>.media-subheading:not(:first-child){border-top:1px solid #e8e8f1;padding-top:17px;margin-top:2px}
+.media-config .model-protocol-help{margin:0;background:#f8f7ff}
+.media-config .muted,.media-config small,.media-custom-panel small{color:#62677f;line-height:1.5;font-size:12px;font-weight:400}
+.media-config p[role=alert],.media-custom-panel p[role=alert]{margin:0;color:#a12b35;font-size:13px}
+.media-custom-panel{display:grid;gap:14px;border:1px solid #dedaf7;border-radius:12px;background:#f8f7ff;padding:16px}
+.media-section-heading{display:grid;gap:4px;color:#3e3970}
+.media-config .cap-role-checks{gap:8px}
+.media-config .cap-role-checks label{padding:8px 12px;border-radius:9px}
+.media-config{container-type:inline-size}
+.media-enable input{appearance:none;flex:none;width:36px;height:20px;border:0;border-radius:20px;background:#b8bacb;position:relative;cursor:pointer;margin:0;transition:background .15s}
+.media-enable input::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #29265033;transition:transform .15s}
+.media-enable input:checked{background:#6254cb}
+.media-enable input:checked::after{transform:translateX(16px)}
+.media-enable input:focus-visible,.media-config summary:focus-visible{outline:2px solid #7466db;outline-offset:3px}
+.media-mapping-details{border-top:1px solid #e0def0;padding-top:12px;min-width:0}
+.media-mapping-details summary{cursor:pointer;font-size:13px;font-weight:650;color:#443b8e}
+.media-mapping-details summary span{font-size:11px;font-weight:500;color:#66618b;margin-left:5px}
+.media-mapping-details .media-subheading{margin:14px 0 8px;font-size:12px;color:#66618b}
+.media-switch-notice{display:grid;gap:12px;background:#fff8eb;border:1px solid #e9d4a7;border-radius:11px;padding:14px 16px;color:#654a22}
+.media-switch-notice strong{font-size:14px}
+.media-switch-notice p{font-size:13px;line-height:1.5;margin:4px 0 0}
+.media-switch-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.media-switch-actions button{font-size:13px;padding:8px 12px}
+.media-endpoint-preview{display:grid;gap:4px;padding:10px 12px;background:#f6f6fa;border-radius:9px;min-width:0}
+.media-endpoint-preview code{color:#403c67;font-size:12px;overflow-wrap:anywhere}
+.media-custom-panel .media-mapping-details[open]>.media-config-grid{margin-bottom:10px}
+@container(max-width:520px){.media-config-grid{grid-template-columns:1fr}.media-config-header{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.media-enable input,.media-enable input::after{transition:none}}
+@media(max-width:680px){.media-config-grid{grid-template-columns:1fr}.media-config-header{align-items:flex-start;flex-wrap:wrap;padding:14px}.media-config-body{padding:14px;gap:12px}}

@@ -40,10 +40,11 @@ export function freezeLegacySkill(s:Store,k:InstructionSource,ownerId?:string):S
 
 
 // Preserve legacy product versions before their source is removed from the catalog.
-export function freezeDeletedProductSkill(s:Store,k:InstructionSource):Store{
+export function freezeDeletedProductSkill(s:Store,k:InstructionSource,ownerId?:string):Store{
  const snapshot=snapshotProductSkill(k);if(!snapshot)return s;
  let changed=false;const personal={...s.personal};
  for(const [id,p] of Object.entries(s.personal)){
+  if(ownerId&&id!==ownerId)continue;
   if(!p.trainingProducts)continue;
   let touched=false;
   const preserve=<T extends {skillId:string;skillSnapshot?:ProductSkillSnapshot}>(v:T):T=>{

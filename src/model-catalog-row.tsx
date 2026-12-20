@@ -12,7 +12,7 @@ export function ModelCatalogRow({model,check,onEdit,onTest,onToggle,onDelete}:{
  const text=supportsText(model),connection=text?modelConnection(model):undefined;
  const media=model.mediaBilling,ready=configuredModel(model)||validMediaBilling(model,media);
  const scope=connection?connectionScope(connection):media?.scope;
- const protocol=connection?connectionLabels[connection.kind]:media?mediaProtocols[media.protocol]?.label||'未知协议':'未配置';
+ const protocol=connection?connectionLabels[connection.kind]:media?media.protocol==='custom-json'?media.custom?.name||'自定义 JSON 接口':mediaProtocols[media.protocol]?.label||'未知协议':'未配置';
  const status=!ready?text?'待配置':'待能力适配':model.enabled?'已启用':'已停用';
  const rates=Object.entries(media?.rates||{}) as [MediaTask,string][];
  return <tr className="model-catalog-row" role="row">

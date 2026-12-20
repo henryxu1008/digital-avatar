@@ -93,5 +93,10 @@ try{
  await p.getByText(/已停止等待，供应商可能已处理请求/).waitFor();
  assert.equal(await p.getByLabel('API Key',{exact:true}).inputValue(),'');
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).mediaUsage.length),1);
+ await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.modelRouting={...s.modelRouting,restrictUsers:true,allowedUserIds:['T001']};localStorage.setItem(key,JSON.stringify(s))});
+ await p.reload();await p.getByText('未列入模型调用白名单。').waitFor();
+ assert.equal(await p.getByRole('option',{name:/image-test/}).count(),0);
+ assert.equal(await btn('生成并扣费').isDisabled(),true);
+ assert.equal(await p.getByLabel('生成内容',{exact:true}).isDisabled(),true);
  console.log('Media studio browser flow passed');
 }finally{await browser?.close();server.kill()}

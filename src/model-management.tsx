@@ -18,6 +18,8 @@ import {mediaTasks,mediaTaskLabels,mediaUnits,validMediaBilling} from './media-b
 import type {MediaBilling,MediaTask} from './media-billing';
 import {mediaProtocols,protocolSupports,validImageOptions,mediaEndpointIssue,mediaRequestDestination} from './media-protocols';
 import {mediaRoles,parseMediaParameters,validMediaRoles,imageChoicesFromText,validMediaPaths} from './media-channel';
+import {defaultCustomMedia,validCustomMedia,customMediaSupports,customMediaInvalidField} from './custom-media-protocol';
+import {CustomMediaFields} from './custom-media-fields';
 import {generateMedia} from './media-client';
 import {ModelConfigTabs,ModelConfigPanel,ConfigHelp} from './model-config-layout';
 import type {ConfigSection} from './model-config-layout';
@@ -35,6 +37,8 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const [calculator,setCalculator]=useState<PricingCalculator|undefined>();
  const [media,setMedia]=useState<MediaBilling|undefined>();
  const [mediaProtocolChosen,setMediaProtocolChosen]=useState(false);
+ const [pendingMediaProtocol,setPendingMediaProtocol]=useState<MediaBilling['protocol']|null>(null);
+ const protocolCancelRef=useRef<HTMLButtonElement>(null);
  const [mediaParametersText,setMediaParametersText]=useState('');
  const [imageChoicesText,setImageChoicesText]=useState({sizes:'',qualities:''});
  const [testing,setTesting]=useState<number|null>(null),[key,setKey]=useState(''),[question,setQuestion]=useState('你好，请介绍一下你的能力。'),[result,setResult]=useState(''),[busy,setBusy]=useState(false);
@@ -52,8 +56,12 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const editSnapshot=useRef({original:'',draft:''});
  const calculatorBaseline=useRef(''),lastAppliedCalculator=useRef('');
  const showing=editing!==null||testing!==null||deleting!==null||disabling!==null;
- const close=()=>{abort.current?.abort();setEditing(null);setTesting(null);setDeleting(null);setDisabling(null);setReviewUpdate(false);setDiscardPrompt(false);setReviewWarnings([]);setReviewReferences(false);setKey('');setResult('');setBusy(false);setPreview(undefined)};
+ const close=()=>{abort.current?.abort();setPendingMediaProtocol(null);setEditing(null);setTesting(null);setDeleting(null);setDisabling(null);setReviewUpdate(false);setDiscardPrompt(false);setReviewWarnings([]);setReviewReferences(false);setKey('');setResult('');setBusy(false);setPreview(undefined)};
+ useEffect(()=>{if(pendingMediaProtocol)protocolCancelRef.current?.focus()},[pendingMediaProtocol]);
+ useEffect(()=>{if(configSection!=='connection'||!media)setPendingMediaProtocol(null)},[configSection,!!media]);
+ function cancelMediaSwitch(){setPendingMediaProtocol(null);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-media-field="protocol"]')?.focus())}
  function dismiss(){
+  if(pendingMediaProtocol){cancelMediaSwitch();return}
   if(discardPrompt){setDiscardPrompt(false);return}
   if(editing!==null&&JSON.stringify([provider,name,connection,capabilities,pointRates,providerCosts,media,calculator,mediaProtocolChosen,mediaParametersText,imageChoicesText])!==editSnapshot.current.draft){setDiscardPrompt(true);setReviewUpdate(false);return}
   close();
@@ -63,6 +71,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview]);
  const authorized=()=>{const actor=activeUser(store,user.id);return actor&&canManageAdminPage(store,actor,'模型管理')?actor:undefined};
  function edit(m?:Model){
+  setPendingMediaProtocol(null);
   const p=m?.provider||'',n=m?.name||'',c=m?modelConnection(m)||blank():blank();
   connectionDrafts.current={[c.kind]:c};scopeKinds.current={[connectionScope(c)]:c.kind};mediaDraft.current=m?.mediaBilling;mediaProtocolDraft.current=!!m?.mediaBilling;
   const caps:CapabilityDraft=m?{inputs:modelInputs(m),outputs:modelOutputs(m),tasks:declaredTasks(m),features:m.features||[],contextWindow:m.contextWindow}:{inputs:['text'],outputs:['text'],tasks:['chat'],features:[]};
@@ -90,16 +99,18 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   setReviewUpdate(false);setResult('');
  }
  function switchScope(scope:'external'|'local'){switchProtocol(scopeKinds.current[scope]||(scope==='local'?'local-compatible':'cloud-compatible'))}
- function switchMediaProtocol(protocol:MediaBilling['protocol']){
+ function switchMediaProtocol(protocol:MediaBilling['protocol'],confirmed=false){
   if(!media||mediaProtocolChosen&&protocol===media.protocol)return;
   if(mediaProtocolChosen){
-   const hasSettings=!!(media.endpoint||media.paths?.create||media.paths?.result||mediaParametersText.trim()||imageChoicesText.sizes||imageChoicesText.qualities||media.imageOptions?.size||media.imageOptions?.quality||media.voice);
-   if(hasSettings&&!window.confirm('切换协议将清除原接口地址、路径、扩展参数和图片选项。开放角色与费率保留，请重新核对。继续？'))return;
+   const hasSettings=!!(media.endpoint||media.paths?.create||media.paths?.result||mediaParametersText.trim()||imageChoicesText.sizes||imageChoicesText.qualities||media.imageOptions?.size||media.imageOptions?.quality||media.voice||media.custom);
+   if(hasSettings&&!confirmed){setPendingMediaProtocol(protocol);return}
    setMediaParametersText('');setImageChoicesText({sizes:'',qualities:''});
   }
+  setPendingMediaProtocol(null);
   setMediaProtocolChosen(true);
-  setMedia({...media,protocol,...(mediaProtocolChosen?{endpoint:'',paths:undefined,imageOptions:undefined,voice:undefined}:{} )});
+  setMedia({...media,protocol,...(mediaProtocolChosen?{endpoint:'',paths:undefined,imageOptions:undefined,voice:undefined}:{}),custom:protocol==='custom-json'?defaultCustomMedia():undefined});
   setResult('');
+  if(confirmed)requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-media-field="endpoint"]')?.focus());
  }
  function fail(section:ConfigSection,message:string,field?:string){
   setConfigSection(section);setDiscardPrompt(false);setResult(message);
@@ -110,9 +121,20 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   });
  }
  function save(confirmed=false){
+  if(pendingMediaProtocol)return;
   const actor=authorized();if(!actor)return;
   const parameters=parseMediaParameters(mediaParametersText);
   const imageChoices=imageChoicesFromText(imageChoicesText.sizes,imageChoicesText.qualities);
+  if(media&&mediaProtocolChosen&&media.protocol==='custom-json'&&(!validCustomMedia(media.custom)||mediaTasks.some(t=>capabilities.tasks.includes(t)&&!!media.rates[t]&&!customMediaSupports(media.custom!,t)))){
+   const field=customMediaInvalidField(media.custom)||(!media.custom?.unitsField?'unitsField':!media.custom?.unitsPath?'unitsPath':'output');
+   fail('connection','请检查自定义协议映射。图片 URL 仅支持图片，音视频需配置时长字段。','custom-'+field);return
+  }
+  if(media&&mediaProtocolChosen&&media.protocol==='custom-json'&&media.custom){
+   const c=media.custom;
+   if(mediaTasks.filter(t=>capabilities.tasks.includes(t)&&!!media.rates[t]).length>1&&!c.taskField){fail('connection','同一自定义接口配置多个用途时，请填写用途字段，或分别新增模型配置。','custom-taskField');return}
+   const collision=[c.modelField,c.promptField,c.taskField,c.unitsField].filter(Boolean).find(k=>Object.hasOwn(parameters||{},k));
+   if(collision){fail('connection','扩展参数与自定义映射字段「'+collision+'」重复，请保留一个。','parameters');return}
+  }
   if(media&&mediaProtocolChosen&&!validMediaPaths(media.paths,media.protocol==='gateway',media.protocol==='grsai-image')){fail('connection','接口路径无效。请填写以 / 开头的相对路径，查询路径须包含 {id}。',validMediaPaths({create:media.paths?.create},true,false)?'result-path':'create-path');return}
   if(media&&mediaProtocolChosen&&!parameters){fail('connection','扩展参数须为有效 JSON 对象，仅支持普通标量参数，禁止密钥和受保护字段。','parameters');return}
   if(media&&mediaProtocolChosen&&media.roles!==undefined&&!validMediaRoles(media.roles)){fail('connection','请至少选择一个可使用此媒体模型的角色。','role');return}
@@ -232,7 +254,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  {result&&<p role="alert">{result}</p>}<div className="modal-actions"><button onClick={close}>取消</button><button className="primary" disabled={!!references.length||!deleteModel} onClick={confirmDelete}>确认删除</button></div></>:editing!==null?<form noValidate onChange={()=>{setReviewUpdate(false);setDiscardPrompt(false);setResult('')}} onSubmit={e=>{e.preventDefault();save()}}>
  <div className="model-config-layout"><ModelConfigTabs active={configSection} onChange={section=>{if(section!==configSection){setConfigSection(section);setResult('');setReviewUpdate(false);setDiscardPrompt(false)}}}/><div className="model-config-content" key={configSection}><ModelConfigPanel id="basic" active={configSection}><div className="model-config-guide"><strong>先填写这两项</strong><p>供应商是提供服务的公司或部署单位，例如「校内模型服务」。模型标识须与接口请求中的 model 值完全一致，例如 qwen3-8b。名称可在服务商文档或模型列表中查找。</p></div><div className="model-config-field"><label className="field">供应商或部署方<input aria-describedby="provider-help" required maxLength={80} value={provider} placeholder="填写供应商或部署单位名称" onChange={e=>setProvider(e.target.value)}/></label><small id="provider-help">用于在模型目录中识别服务来源，例如「校内推理服务」。</small></div>
  <div className="model-config-field"><label className="field">模型标识<input aria-describedby="model-id-help" required maxLength={150} value={name} placeholder="服务端使用的模型 ID" onChange={e=>setName(e.target.value)}/></label><small id="model-id-help">填写服务端识别的 ID，区分大小写。可从服务商模型列表复制。</small></div>
-</ModelConfigPanel><ModelConfigPanel id="connection" active={configSection}><div className="model-config-guide"><strong>如何选择接入方式</strong><p>服务商提供的公网地址选择外部接口。校内服务器或自己运行的模型选择本地接口。接口协议按服务文档选择，例如 OpenAI 兼容协议。HTTPS 是地址的安全传输方式。地址只填基础地址，例如 https://api.example.com/v1，系统会追加请求路径。</p></div> {supportsText(capabilities)&&<><label className="field">接入类型<select value={connectionScope(connection)} onChange={e=>switchScope(e.target.value as 'external'|'local')}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
+</ModelConfigPanel><ModelConfigPanel id="connection" active={configSection}>{supportsText(capabilities)&&<><div className="model-config-guide"><strong>文本接口</strong><p>按服务文档选择协议。外部服务使用 HTTPS，校内或本机服务可选择本地接口。填写基础地址后系统会追加请求路径。</p></div><label className="field">接入类型<select value={connectionScope(connection)} onChange={e=>switchScope(e.target.value as 'external'|'local')}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
  <label className="field">接口协议<select value={connection.kind} onChange={e=>switchProtocol(e.target.value as ConnectionKind)}>{connectionKinds.filter(k=>k==='grsai'?typeof editing==='number'&&modelConnection(store.models.find(m=>m.id===editing)||{provider:''})?.kind==='grsai':connectionScope({kind:k})===connectionScope(connection)).map(k=><option key={k} value={k}>{connectionLabels[k]}</option>)}</select></label>
  <ConfigHelp>协议决定请求格式。兼容 OpenAI 的服务选 OpenAI 兼容协议，使用 Anthropic 或 Gemini 原生接口时选择对应协议。</ConfigHelp>
  {connection.kind==='grsai'?<><label className="field">Grsai 节点<select value={connection.region||'domestic'} onChange={e=>setConnection({...connection,region:e.target.value as GrsaiRegion})}><option value="domestic">国内节点</option><option value="global">全球节点</option></select></label>
@@ -241,33 +263,39 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <label className="field">{connection.kind==='ollama'?'Ollama 服务地址':'接口基础地址'}<input required type="url" value={connection.endpoint||''} placeholder={connection.kind==='ollama'?'http://localhost:11434':isLocalConnection(connection)?'http://localhost:8000/v1':'https://api.example.com/v1'} onChange={e=>setConnection({...connection,endpoint:e.target.value})}/><small className="muted">{connection.kind==='ollama'?'自动请求 /api/chat。':connection.kind==='anthropic'?'自动追加 /messages。':connection.kind==='gemini'?'填写版本基础地址，自动追加模型路径。':'自动追加 /chat/completions。'}{isLocalConnection(connection)?' 使用本机或内网地址。':' 外部地址须使用 HTTPS。'}</small></label>}
  {connection.kind!=='grsai'&&!!connection.endpoint&&!validConnection(connection)&&<p role="alert">请填写有效的{isLocalConnection(connection)?'本机或内网':'HTTPS'}基础地址。地址不能包含密钥、查询参数或完整请求路径。</p>}
  </>}
- {capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))&&<fieldset className="model-point-fields"><legend>媒体调用与计费</legend>
-  <label className="source"><input type="checkbox" checked={!!media} onChange={e=>{if(e.target.checked){setMedia(mediaDraft.current||{scope:'external',protocol:'gateway',endpoint:'',rates:{}});setMediaProtocolChosen(mediaProtocolDraft.current)}else{mediaDraft.current=media;mediaProtocolDraft.current=mediaProtocolChosen;setMedia(undefined);setMediaProtocolChosen(false)}}}/>启用媒体调用</label>
-  {media&&<><label className="field">接入类型<select value={media.scope} onChange={e=>setMedia({...media,scope:e.target.value as MediaBilling['scope']})}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
+ {capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))&&<section className="media-config">
+  <div className="media-config-header"><div><h4>媒体调用与计费</h4><p>配置媒体服务、开放范围及积分费率。</p></div>
+  <label className="media-enable"><input type="checkbox" role="switch" checked={!!media} onChange={e=>{if(e.target.checked){setMedia(mediaDraft.current||{scope:'external',protocol:'gateway',endpoint:'',rates:{}});setMediaProtocolChosen(mediaProtocolDraft.current)}else{mediaDraft.current=media;mediaProtocolDraft.current=mediaProtocolChosen;setMedia(undefined);setMediaProtocolChosen(false)}}}/>启用媒体调用</label></div>
+  {media&&<div className="media-config-body"><div className="media-subheading">01 · 接口接入</div><div className="media-config-grid"><label className="field">接入类型<select value={media.scope} onChange={e=>setMedia({...media,scope:e.target.value as MediaBilling['scope']})}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
    <label className="field">媒体接口协议<select data-media-field="protocol" value={mediaProtocolChosen?media.protocol:''} onChange={e=>switchMediaProtocol(e.target.value as MediaBilling['protocol'])}>
     <option value="" disabled>请选择服务商支持的接口协议</option>
-    {([['通用协议',['openai-image','openai-speech','gateway']],['厂商专用协议',['grsai-image']]] as const).map(([group,items])=>{
+    {([['通用协议',['openai-image','openai-speech','gateway','custom-json']],['厂商专用协议',['grsai-image']]] as const).map(([group,items])=>{
      const options=items.filter(p=>mediaProtocolChosen&&p===media.protocol||capabilities.tasks.some(t=>protocolSupports(p,t as MediaTask)));
      return options.length?<optgroup key={group} label={group}>{options.map(p=><option key={p} value={p} disabled={!capabilities.tasks.some(t=>protocolSupports(p,t as MediaTask))}>{mediaProtocols[p].label}</option>)}</optgroup>:null;
-    })}</select><small className="muted">按服务商接口文档选择协议，供应商名称在基本信息中单独填写。</small></label>
-   {!mediaProtocolChosen&&<details className="model-protocol-help"><summary>如何选择接口协议</summary><p>文档使用 /images/generations 时选择 OpenAI 兼容图片生成，使用 /audio/speech 时选择 OpenAI 兼容语音合成。自建 /jobs 网关选择媒体任务网关。厂商专用协议仅在文档明确匹配时选择。</p><p>其他协议需先适配接口或通过自建网关接入。不同模型渠道可分别新增配置。</p></details>}
+    })}</select></label></div>
+   <p className="media-hint">按服务商文档选择协议。未列出的同步 JSON 接口可选择「自定义 JSON 接口」。</p>
+   {pendingMediaProtocol&&<div className="media-switch-notice" role="alert">
+    <div><strong>切换至 {mediaProtocols[pendingMediaProtocol].label}</strong><p>将清除当前地址、路径、扩展参数及图片设置。开放角色和费率会保留，请重新核对。</p></div>
+    <div className="media-switch-actions"><button type="button" ref={protocolCancelRef} onClick={cancelMediaSwitch}>保留当前协议</button>
+     <button type="button" className="primary" onClick={()=>switchMediaProtocol(pendingMediaProtocol,true)}>确认切换</button></div>
+   </div>}
+   {!mediaProtocolChosen&&<details className="model-protocol-help"><summary>如何选择接口协议</summary><p>兼容 /images/generations 或 /audio/speech 时选择对应协议。同步 JSON 接口可映射字段。异步任务可通过自建媒体任务网关接入。厂商专用协议须与文档匹配。</p></details>}
    {mediaProtocolChosen&&<>
-   {media.protocol!=='grsai-image'&&<details className="model-protocol-help"><summary>自定义接口路径（选填）</summary>
-    <label className="field">生成路径<input data-media-field="create-path" value={media.paths?.create||''} placeholder={media.protocol==='gateway'?'/jobs':media.protocol==='openai-image'?'/images/generations':'/audio/speech'} onChange={e=>setMedia({...media,paths:{...media.paths,create:e.target.value||undefined}})}/></label>
-    {media.protocol==='gateway'&&<label className="field">任务查询路径<input data-media-field="result-path" value={media.paths?.result||''} placeholder="/jobs/{id}" onChange={e=>setMedia({...media,paths:{...media.paths, result:e.target.value||undefined}})}/></label>}
-    <p>路径相对于基础地址。查询路径须包含 {'{id}'}。请求和响应格式须与所选协议兼容。</p>
-    {!validMediaPaths(media.paths,media.protocol==='gateway',false)&&<p role="alert">路径格式无效。</p>}
-   </details>}
    {media.protocol==='openai-speech'&&<label className="field">音色标识<input required data-media-field="voice" value={media.voice||''} placeholder="例如 alloy" onChange={e=>setMedia({...media,voice:e.target.value})}/></label>}
    <label className="field">媒体接口基础地址<input required type="url" data-media-field="endpoint" value={media.endpoint} placeholder={media.scope==='local'?'http://localhost:8000':'https://api.example.com/v1'} onChange={e=>setMedia({...media,endpoint:e.target.value})}/></label>
+   {media.protocol!=='grsai-image'&&<details className="model-protocol-help"><summary>自定义接口路径（选填）</summary>
+    <label className="field">生成路径<input data-media-field="create-path" value={media.paths?.create||''} placeholder={media.protocol==='custom-json'?'/generate':media.protocol==='gateway'?'/jobs':media.protocol==='openai-image'?'/images/generations':'/audio/speech'} onChange={e=>setMedia({...media,paths:{...media.paths,create:e.target.value||undefined}})}/></label>
+    {media.protocol==='gateway'&&<label className="field">任务查询路径<input data-media-field="result-path" value={media.paths?.result||''} placeholder="/jobs/{id}" onChange={e=>setMedia({...media,paths:{...media.paths, result:e.target.value||undefined}})}/></label>}
+    <p>{media.protocol==='gateway'?'路径相对于基础地址，查询路径须包含 {id}。':'生成路径相对于基础地址。'}请求和响应格式须与所选协议兼容。</p>
+    {!validMediaPaths(media.paths,media.protocol==='gateway',false)&&<p role="alert">路径格式无效。</p>}
+   </details>}
+   {media.protocol==='custom-json'&&<CustomMediaFields value={media.custom||defaultCustomMedia()} timed={capabilities.tasks.some(t=>t==='speech-synthesis'||t==='video-generation')} multiple={mediaTasks.filter(t=>capabilities.tasks.includes(t)&&!!media.rates[t]).length>1} onChange={custom=>setMedia({...media,custom})}/>}
+   <p className="media-hint">{mediaProtocols[media.protocol]?.help}</p>
    {!!media.endpoint&&!validConnection({kind:media.scope==='local'?'local-compatible':'cloud-compatible',endpoint:media.endpoint})&&<p role="alert">外部接口须使用 HTTPS；本地接口须为本机或内网地址。请移除密钥、查询参数和片段。</p>}
-   <div className="field"><span>开放角色</span><div className="cap-role-checks">{mediaRoles.map(role=><label className="source" key={role}><input type="checkbox" data-media-field="role" checked={(media.roles??mediaRoles).includes(role)} onChange={e=>{const roles=media.roles??[...mediaRoles];setMedia({...media,roles:e.target.checked?[...roles,role]:roles.filter(r=>r!==role)})}}/>{role}</label>)}</div><small className="muted">仅向选中的师生显示此媒体模型。</small></div>
-   {media.roles!==undefined&&!validMediaRoles(media.roles)&&<p role="alert">请至少选择一个开放角色。</p>}
    <details className="model-protocol-help"><summary>高级请求参数（选填）</summary><label className="field">扩展参数 JSON<textarea data-media-field="parameters" aria-label="扩展参数 JSON" value={mediaParametersText} maxLength={8000} placeholder={'{\n  "seed": 123\n}'} onChange={e=>setMediaParametersText(e.target.value)}/></label><p>按服务商文档填写普通字符串、数字或布尔值。模型、提示词、密钥和计费控制字段由平台管理。</p>{!parseMediaParameters(mediaParametersText)&&<p role="alert">参数格式无效，请检查 JSON 和受保护字段。</p>}</details>
-   <p className="muted">{mediaProtocols[media.protocol]?.help}</p>
    {!capabilities.tasks.some(t=>protocolSupports(media.protocol,t as MediaTask))&&<p role="alert">用途已变更，请选择支持当前用途的媒体协议。</p>}
    {capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask)&&!protocolSupports(media.protocol,t as MediaTask))&&<p role="status" className="muted">当前协议不支持所选的部分媒体用途。请使用支持这些用途的网关，或为其他用途单独新增模型配置。</p>}
-   {!!media.endpoint&&!mediaEndpointIssue(media.protocol,media.endpoint)&&validMediaPaths(media.paths,media.protocol==='gateway',media.protocol==='grsai-image')&&<p className="muted">请求地址预览 · {mediaRequestDestination(media.protocol,media.endpoint,media.paths)}</p>}
+   {!!media.endpoint&&!mediaEndpointIssue(media.protocol,media.endpoint)&&validMediaPaths(media.paths,media.protocol==='gateway',media.protocol==='grsai-image')&&<div className="media-endpoint-preview"><small>请求地址预览</small><code>{mediaRequestDestination(media.protocol,media.endpoint,media.paths)}</code></div>}
    {mediaEndpointIssue(media.protocol,media.endpoint)&&<small className="muted">{mediaEndpointIssue(media.protocol,media.endpoint)}</small>}
    {(media.protocol==='grsai-image'||media.protocol==='openai-image')&&<>
     <label className="field">图片尺寸或比例（选填）<input data-media-field="size" value={media.imageOptions?.size||''} maxLength={12} placeholder={media.protocol==='grsai-image'?'默认 1024x1024':'由服务商决定，例如 1024x1024'} onChange={e=>setMedia({...media,imageOptions:{...media.imageOptions,size:e.target.value||undefined}})}/></label>
@@ -280,11 +308,13 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
      {!imageChoicesFromText(imageChoicesText.sizes,imageChoicesText.qualities)&&<p role="alert">选项格式无效或重复，每项最多填写 12 个值。</p>}
     </details>
    </>}
-   {mediaTasks.filter(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)).map(t=><label className="field" key={t}>{mediaTaskLabels[t]}（积分 / {mediaUnits[t]}）<input inputMode="decimal" data-media-field={"rate-"+t} value={media.rates[t]||''} placeholder="填写正数费率" onChange={e=>setMedia({...media,rates:{...media.rates,[t]:e.target.value}})}/></label>)}
+   <div className="media-subheading">02 · 使用范围</div><div className="field"><span>开放角色</span><div className="cap-role-checks">{mediaRoles.map(role=><label className="source" key={role}><input type="checkbox" data-media-field="role" checked={(media.roles??mediaRoles).includes(role)} onChange={e=>{const roles=media.roles??[...mediaRoles];setMedia({...media,roles:e.target.checked?[...roles,role]:roles.filter(r=>r!==role)})}}/>{role}</label>)}</div><small className="muted">仅向选中的师生显示此媒体模型。</small></div>
+   {media.roles!==undefined&&!validMediaRoles(media.roles)&&<p role="alert">请至少选择一个开放角色。</p>}
+   <div className="media-subheading">03 · 积分费率</div><div className="media-config-grid">{mediaTasks.filter(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)).map(t=><label className="field" key={t}>{mediaTaskLabels[t]}（积分 / {mediaUnits[t]}）<input inputMode="decimal" data-media-field={"rate-"+t} value={media.rates[t]||''} placeholder="填写正数费率" onChange={e=>setMedia({...media,rates:{...media.rates,[t]:e.target.value}})}/></label>)}</div>
    {mediaTasks.some(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)&&!!media.rates[t]&&!validPointRate(media.rates[t]!))&&<p role="alert">费率须大于 0，最多 4 位整数和 4 位小数。</p>}
    {Object.keys(media.rates).some(t=>!protocolSupports(media.protocol,t as MediaTask))&&<p role="status" className="muted">当前协议不支持的费率将在保存时移除。</p>}
-   <p className="muted">图片按张计费，音频和视频按实际返回的整秒数计费。至少填写一项费率。</p></>}</>}
- </fieldset>}
+   <p className="media-hint">图片按张计费，音频和视频按实际返回的整秒数计费。至少填写一项费率。</p></>}</div>}
+ </section>}
 <ConfigHelp>密钥在测试或调用时临时填写。浏览器直连需要服务允许跨域访问。</ConfigHelp></ModelConfigPanel><ModelConfigPanel id="capabilities" active={configSection}><div className="model-config-guide"><strong>按模型文档选择</strong><p>先勾选模型用途，所需的输入和输出类型会自动选中。只有模型确实支持时才开启高级能力。</p></div> <ModelCapabilityEditor value={capabilities} onChange={next=>{setCapabilities(next);if(media&&
   !next.tasks.some(t=>protocolSupports(media.protocol,t as MediaTask)))setResult('媒体用途已变更，请在接口接入中确认协议。')}}/>
 </ModelConfigPanel><ModelConfigPanel id="pricing" active={configSection}><div className="model-config-guide"><strong>两种数值的用途</strong><p>Token 是模型处理文本的计量单位。积分费率用于向用户扣积分，供应商成本用于比较调用成本。输入和输出分别计价，单位见各字段。可以手动填写，也可以在积分计算器中应用建议值。</p></div>{supportsText(capabilities)?<> {supportsText(capabilities)&&<><fieldset className="model-point-fields"><legend>积分计费</legend><p className="muted">每处理或生成 1000 个 Token 扣多少积分。例：输入填 0.1，表示 1000 个输入 Token 扣 0.1 积分。两项须一起填写，也可都留空。</p>
@@ -295,7 +325,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
 </>:<ConfigHelp>当前未选择文本对话用途。媒体按张或秒计费，请在接口接入中配置。</ConfigHelp>}</ModelConfigPanel><ModelConfigPanel id="calculator" active={configSection}>{supportsText(capabilities)?<PricingCalculatorPanel embedded local={isLocalConnection(connection)} value={calculator} costs={providerCosts.input!==''&&providerCosts.output!==''&&validProviderCosts({input:Number(providerCosts.input),output:Number(providerCosts.output)})?{input:Number(providerCosts.input),output:Number(providerCosts.output)}:undefined} rates={pointRates} currentCosts={providerCosts} onChange={(next,previous)=>{if(!calculator)calculatorBaseline.current=pricingInputKey(previous,isLocalConnection(connection));setCalculator(next)}} onApply={(r,draft)=>{lastAppliedCalculator.current=pricingInputKey(draft,isLocalConnection(connection));setPointRates(r.rates);setProviderCosts({input:String(r.costs.input),output:String(r.costs.output)});setResult('')}}/>:<ConfigHelp>计算器用于文本 Token 计费。请先在模型能力中选择对话与理解。</ConfigHelp>}</ModelConfigPanel></div></div>{(result||discardPrompt||reviewUpdate)&&<div className="model-config-feedback">{result&&<p role="alert">{result}</p>}
  {discardPrompt&&<div role="alert"><strong>放弃尚未保存的修改？</strong><p>本次填写的内容将丢失。</p></div>}
  {reviewUpdate&&<div role="alert"><strong>请确认保存</strong>{reviewWarnings.map(w=><p key={w}>{w}</p>)}{reviewReferences&&!!updateRefs.length&&<ul>{updateRefs.map((ref,i)=><li key={i}>{ref}</li>)}</ul>}</div>}</div>}
- <div className="modal-actions">{discardPrompt?<><button type="button" autoFocus onClick={()=>setDiscardPrompt(false)}>继续编辑</button><button type="button" className="danger" onClick={close}>放弃修改</button></>:reviewUpdate?<><button type="button" onClick={()=>setReviewUpdate(false)}>返回修改</button><button className="primary" type="button" onClick={()=>save(true)}>确认保存</button></>:<><button type="button" onClick={dismiss}>取消</button><button className="primary" type="submit">保存模型</button></>}</div>
+ <div className="modal-actions">{discardPrompt?<><button type="button" autoFocus onClick={()=>setDiscardPrompt(false)}>继续编辑</button><button type="button" className="danger" onClick={close}>放弃修改</button></>:reviewUpdate?<><button type="button" onClick={()=>setReviewUpdate(false)}>返回修改</button><button className="primary" type="button" onClick={()=>save(true)}>确认保存</button></>:<><button type="button" onClick={dismiss}>取消</button><button className="primary" type="submit" disabled={!!pendingMediaProtocol}>保存模型</button></>}</div>
  </form>:current&&(currentConnection||validMediaBilling(current,current.mediaBilling))?<form onSubmit={e=>{e.preventDefault();void test()}}>
  <p>{current.name}</p>
  {testModes.length>1?<label className="field">测试类型<select value={testMode} disabled={busy||testChanged} onChange={e=>{const mode=e.target.value as 'text'|MediaTask;setTestMode(mode);setQuestion(mode==='text'?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setPreview(undefined);setKey('')}}>

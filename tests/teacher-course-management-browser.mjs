@@ -12,6 +12,7 @@ try{
  await p.goto(origin);await btn('教师端').click();await btn('校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await btn('登录').click();
  await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程管理'));
+ if(process.env.COURSE_LIST_SCREENSHOT){await p.locator('.teacher-course-card').first().waitFor();await p.screenshot({path:process.env.COURSE_LIST_SCREENSHOT,fullPage:true})}
  await btn('课程详情').first().click();await p.getByRole('heading',{name:'课程教学资源'}).waitFor();if(process.env.COURSE_SCREENSHOT)await p.screenshot({path:process.env.COURSE_SCREENSHOT,fullPage:true});
  for(const [label,heading] of [['教材与资料','教材与资料'],['问答库','问答库'],['课程专属商品','技能商品'],['作业与测验','作业与测验'],['实验安排','实验安排'],['学情分析','学情分析'],['班级与学生','班级与学生']]){
   await p.locator('.teacher-course-links button').filter({hasText:label}).click();
@@ -31,11 +32,16 @@ try{
  assert.equal(await edit.getByLabel(/课程封面/).count(),0);
  assert.equal(await edit.locator('input[type=file]').count(),0);
  await edit.getByLabel('课程名称',{exact:true}).fill('课程改名浏览器测试');
- await edit.getByLabel('教学状态').selectOption('已结束');await edit.getByRole('button',{name:'保存课程信息'}).click();
+ await edit.getByLabel('计划开课日期（选填）').fill('2026-09-01');
+ await edit.getByLabel('计划结课日期（选填）').fill('2027-01-20');await edit.getByRole('button',{name:'保存课程信息'}).click();
  await edit.waitFor({state:'hidden'});await p.locator('.teacher-course-card').filter({hasText:editedName}).waitFor({state:'hidden'});
  await p.getByLabel('教学状态',{exact:true}).selectOption('全部');
  await p.locator('.teacher-course-card').filter({hasText:'课程改名浏览器测试'}).getByRole('button',{name:'课程详情'}).click();
- await p.locator('.teacher-course-banner-icon').waitFor();await btn('← 返回课程列表').click();
+ await p.locator('.teacher-course-detail .teacher-course-banner').waitFor();await btn('结课').click();
+ const closing=p.getByRole('dialog',{name:'确认结课'});await closing.getByText('当前待处理记录').waitFor();
+ await closing.getByRole('button',{name:'确认结课'}).click();await btn('重新开课').click();
+ await p.getByRole('dialog',{name:'确认重新开课'}).getByRole('button',{name:'确认重新开课'}).click();
+ await btn('← 返回课程列表').click();
  await btn('＋ 新增课程').click();const create=p.getByRole('dialog',{name:'新增课程'});
  await create.getByLabel('课程名称').fill('课程整改测试');await create.getByLabel('学年',{exact:true}).selectOption('2026–2027');
  assert.equal(await create.getByLabel('学年',{exact:true}).evaluate(el=>el.tagName),'SELECT');
@@ -55,8 +61,10 @@ try{
  await deletion.getByRole('button',{name:'确认删除'}).click();await deletion.waitFor({state:'hidden'});
  assert.equal(await p.locator('.teacher-course-card').filter({hasText:'课程整改测试'}).count(),0);
  await p.locator('.teacher-course-card').filter({hasText:'课程改名浏览器测试'}).getByRole('button',{name:'删除'}).click();
- await deletion.getByRole('alert').waitFor();assert.equal(await deletion.getByRole('button',{name:'确认删除'}).isDisabled(),true);
- await deletion.getByRole('button',{name:'取消'}).click();
+ const blocked=p.getByRole('dialog',{name:'无法删除课程'});
+ await blocked.getByRole('alert').waitFor();assert.equal(await blocked.getByRole('button',{name:'确认删除'}).count(),0);
+ await blocked.getByRole('button',{name:'查看结课检查'}).click();
+ await p.getByRole('dialog',{name:'确认结课'}).getByRole('button',{name:'取消'}).click();
  await btn('＋ 新增课程').click();await create.getByLabel('课程名称').fill('课程改名浏览器测试');
  await create.getByLabel('学年',{exact:true}).selectOption('2026–2027');await create.getByLabel('学期',{exact:true}).selectOption('第一学期');
  await create.getByRole('button',{name:'创建课程'}).click();await create.getByRole('alert').getByText(/同名课程/).waitFor();

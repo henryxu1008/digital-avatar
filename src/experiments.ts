@@ -1,8 +1,9 @@
+import {canPublishCourseWork,experimentSubmissionIssue,localDay,validTeachingDate} from './course-lifecycle.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit,isFull} from './identity.ts';
 export type ExperimentTemplate={id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;archived?:boolean};
-export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean};
+export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
 export type ExperimentQuestion={id:string;question:string;askedAt:string;answer?:string;answeredAt?:string;answeredBy?:string};
 export type ExperimentReview={passed:boolean;feedback:string;reviewedAt:string;reviewerId:string;submissionAt?:string};
 export type ExperimentEvidence={id:string;title:string;kind:string;createdAt:string;content:string;taskId?:string};
@@ -23,16 +24,30 @@ export function experimentRunsFor(s:Store,u:User){const actor=activeUser(s,u.id)
 export function assignExperiment(s:Store,u:User,courseId:number,templateId:string,dueDate:string):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;
  const template=templatesFor(s,actor,courseId).find(t=>t.id===templateId&&t.enabled),course=s.courses.find(c=>c.id===courseId),cls=s.classes.find(c=>c.id===course?.classId);
- if(!template||!course||!cls||!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))||new Date(dueDate).toISOString().slice(0,10)!==dueDate)return s;
+ if(!template||!course||!canPublishCourseWork(course)||!cls||!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))||new Date(dueDate).toISOString().slice(0,10)!==dueDate||dueDate<localDay())return s;
  if((s.experimentAssignments||[]).some(a=>!a.demo&&a.courseId===courseId&&a.templateId===templateId&&a.dueDate===dueDate))return s;
  const students=cls.studentIds.filter(id=>s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用'));if(!students.length)return s;
  const a:ExperimentAssignment={id:crypto.randomUUID(),courseId,templateId,title:template.title,references:template.references,acceptance:template.acceptance,guide:template.guide,teacherId:actor.id,createdAt:new Date().toISOString(),dueDate};
  const runs:ExperimentRun[]=students.map(studentId=>({id:crypto.randomUUID(),assignmentId:a.id,courseId,studentId,status:'待开始'}));
  return audit({...s,experimentAssignments:[a,...(s.experimentAssignments||[])],experimentRuns:[...runs,...(s.experimentRuns||[])]},actor,'安排课程实验 '+template.title)
 }
+export function pendingExperimentDeadline(s:Store,u:User,id:string){
+ const actor=activeUser(s,u.id),a=(s.experimentAssignments||[]).find(a=>a.id===id);
+ if(actor?.role!=='教师端'||!a||!courseIds(s,actor).includes(a.courseId)||!canPublishCourseWork(s.courses.find(c=>c.id===a.courseId)))return 0;
+ return experimentRunsFor(s,actor).filter(r=>r.assignmentId===id&&['待开始','进行中','需补充'].includes(r.status)).length;
+}
+export function updateExperimentDeadline(s:Store,u:User,id:string,dueDate:string):Store{
+ const actor=activeUser(s,u.id),a=(s.experimentAssignments||[]).find(a=>a.id===id);
+ if(!actor||!a||!pendingExperimentDeadline(s,actor,id)||!dueDate||!validTeachingDate(dueDate)||dueDate<localDay()||dueDate===a.dueDate)return s;
+ if((s.experimentAssignments||[]).some(x=>x.id!==id&&!x.demo&&x.courseId===a.courseId&&x.templateId===a.templateId&&x.dueDate===dueDate))return s;
+ const event={from:a.dueDate,to:dueDate,actorId:actor.id,time:new Date().toISOString()};
+ return audit({...s,experimentAssignments:(s.experimentAssignments||[]).map(x=>x.id===id?{...x,dueDate,deadlineHistory:[...(x.deadlineHistory||[]),event]}:x)},actor,'调整实验截止日期 '+a.title+' · '+dueDate);
+}
 export function studentExperimentAction(s:Store,u:User,id:string,action:'start'|'submit',result=''):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='学生端')return s;
  const run=experimentRunsFor(s,actor).find(r=>r.id===id);if(!run)return s;
+ const assignment=(s.experimentAssignments||[]).find(a=>a.id===run.assignmentId);
+ if(!assignment||experimentSubmissionIssue(s.courses.find(c=>c.id===run.courseId),assignment.dueDate))return s;
  const now=new Date().toISOString();let patch:Partial<ExperimentRun>;
  if(action==='start'&&run.status==='待开始')patch={status:'进行中',startedAt:now};
  else if(action==='submit'&&['进行中','需补充'].includes(run.status)&&result.trim()&&result.length<=10000)patch={status:'待验收',result:result.trim(),submittedAt:now,submissions:[...(run.submissions||[]),{result:result.trim(),submittedAt:now}]};

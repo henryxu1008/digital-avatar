@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {platformSkills,savePlatformSkill,builtinSkillsFor} from '../src/platform-skills.ts';
+import {platformSkills,savePlatformSkill,builtinSkillsFor,platformSkillIssue} from '../src/platform-skills.ts';
 import {skillsFor,bindSkill} from '../src/student-skills.ts';
 import {saveMcpService,availableMcpTools,saveAvatarMcp,callAuthorizedMcp,discoverMcpTools,validMcpEndpoint,validateMcpInput,mcpResultFailed} from '../src/platform-mcp.ts';
 
@@ -15,6 +15,23 @@ test('platform skills are managed by authorized admins and exposed by role',()=>
  assert.equal(skillsFor(s,student).some(k=>k.id===item.id),false);
  s=savePlatformSkill(s,admin,{...item,enabled:false});
  assert.equal(builtinSkillsFor(s,teacher)[0].enabled,false);
+});
+
+test('role removal clears only that role’s bindings and protects published products',()=>{
+ const s=seedStore(),admin=activeUser(s,'A001'),student=activeUser(s,'S001'),teacher=activeUser(s,'T001');
+ const skill=platformSkills(s).find(k=>k.id==='builtin-outline');
+ s.personal[student.id].skillBindings={[skill.id]:[101]};
+ s.personal[teacher.id].skillBindings={[skill.id]:[999]};
+ const updated={...skill,roles:['教师端']};
+ s.personal[student.id].trainingProducts=[{id:'test',skillId:skill.id,status:'已发布'}];
+ assert.match(platformSkillIssue(s,updated),/已发布/);
+ assert.equal(savePlatformSkill(s,admin,updated),s);
+ s.personal[student.id].trainingProducts=[];
+ const next=savePlatformSkill(s,admin,updated);
+ assert.equal(next.personal[student.id].skillBindings[skill.id],undefined);
+ assert.deepEqual(next.personal[teacher.id].skillBindings[skill.id],[999]);
+ assert.ok(!builtinSkillsFor(next,student).some(k=>k.id===skill.id));
+ assert.ok(builtinSkillsFor(next,teacher).some(k=>k.id===skill.id));
 });
 
 test('MCP tools require service, role and avatar authorization',async()=>{

@@ -4,25 +4,58 @@ import {classesFor,scopedState,teacherCourseQA} from './identity';
 import {trainingPublishIssue} from './training-commerce';
 import {experimentAssignmentsFor} from './experiments';
 import {courseDeletionIssue} from './course-deletion';
+import {coursePhase,courseReminder} from './course-lifecycle';
+import {CourseLifecycleDialog,CourseLifecycleHint} from './course-lifecycle-dialog';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import './teacher-courses.css';
 
-type Props={store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onDelete:(id:number)=>boolean;onNavigate:(page:string,id:number)=>void};
-export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onEdit,onDelete,onNavigate}:Props){
+type Props={store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onDelete:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onNavigate:(page:string,id:number)=>void};
+function CourseArtwork(){
+ return <svg className="teacher-course-art" viewBox="0 0 148 96" fill="none" aria-hidden="true">
+  <ellipse cx="82" cy="83" rx="54" ry="8" fill="#5140a8" opacity=".13"/>
+  <path d="m28 59 49-20 49 18-49 23z" fill="#9c89ef" stroke="#7761d6" strokeWidth="1.4" strokeLinejoin="round"/>
+  <path d="m28 59 49 21v8L28 67z" fill="#6951d0"/><path d="m77 80 49-23v8L77 88z" fill="#b6a7f6" stroke="#7761d6" strokeWidth="1.2"/>
+  <path d="m35 48 43-20 43 16-43 23z" fill="#d4caff" stroke="#927deb" strokeWidth="1.4" strokeLinejoin="round"/>
+  <path d="m35 48 43 19v8L35 56z" fill="#8c76e6"/><path d="m78 67 43-23v8L78 75z" fill="#eae4ff" stroke="#927deb" strokeWidth="1.2"/>
+  <path d="M75 26C64 15 49 15 36 21v24c14-5 27-4 39 6 11-12 25-17 40-15V12c-16-1-29 4-40 14Z" fill="#f9f7ff" stroke="#8c76e6" strokeWidth="1.7" strokeLinejoin="round"/>
+  <path d="M75 26v25M43 27c10-3 19-1 26 4m-26 2c10-3 19-1 26 4m12-9c8-7 18-11 28-11m-28 17c8-7 18-11 28-11" stroke="#b4a3f1" strokeWidth="1.6" strokeLinecap="round"/>
+  <path d="m126 18 2 5 5 2-5 2-2 5-2-5-5-2 5-2zM22 34l1.5 3.5L27 39l-3.5 1.5L22 44l-1.5-3.5L17 39l3.5-1.5z" fill="#927deb" opacity=".7"/>
+ </svg>;
+}
+function CourseMetaIcon({kind}:{kind:'term'|'class'|'files'}){
+ const paths={term:'M4 7h16v13H4zM8 4v6m8-6v6M4 12h16',class:'M3 9l9-5 9 5-9 5zM6 11v5c4 3 8 3 12 0v-5',files:'M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h7'};
+ return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]}/></svg>;
+}
+const resourceIcons:Record<string,string>={
+ '教材与资料':'M4 5h6l2 2 2-2h6v14h-6l-2 2-2-2H4zM12 7v14',
+ '问答库':'M4 5h16v11H9l-5 4zM8 9h8m-8 3h5',
+ '课程专属商品':'m12 3 9 5-9 5-9-5zM3 8v9l9 5 9-5V8M12 13v9',
+ '作业与测验':'M6 4h12v17H6zM9 9l2 2 4-4M9 15h6',
+ '实验安排':'M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M7 16h10',
+ '学情分析':'M4 20V5m0 15h16M8 16v-4m5 4V8m5 8V5',
+ '班级与学生':'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 20v-2a7 7 0 0 1 14 0v2m1-16a4 4 0 0 1 0 8m1 2a6 6 0 0 1 4 6'
+};
+function ResourceIcon({title}:{title:string}){
+ return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={resourceIcons[title]}/></svg>;
+}
+export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onEdit,onDelete,onTransition,onNavigate}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user);
  const storageKey='teacher-course-list:'+user.id;
  const [saved]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(storageKey)||'{}') as {query?:string;status?:string;page?:number}}catch{return {}}});
  const [selected,setSelected]=useState<number|null>(initialCourseId??null),[query,setQuery]=useState(saved.query||''),[statusFilter,setStatusFilter]=useState(saved.status||'全部'),[page,setPage]=useState(Math.max(1,Number(saved.page)||1));
- const [deleting,setDeleting]=useState<number|null>(null);
+ const [deleting,setDeleting]=useState<number|null>(null),[transition,setTransition]=useState<number|null>(null);
+ const transitionCourse=data.courses.find(c=>c.id===transition);
  const deleteTarget=store.courses.find(c=>c.id===deleting),deleteIssue=deleting!==null?courseDeletionIssue(store,user,deleting):undefined;
  const deleteDialog=useDialogKeyboard(deleting!==null,()=>setDeleting(null));
  useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({query,status:statusFilter,page}))}catch{}},[storageKey,query,statusFilter,page]);
  const course=data.courses.find(c=>c.id===selected);
- const visible=data.courses.filter(c=>(statusFilter==='全部'||(c.teachingStatus||'未设置')===statusFilter)&&[c.name,c.academicYear,c.semester,classes.find(b=>b.id===c.classId)?.name].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const visible=data.courses.filter(c=>(statusFilter==='全部'||coursePhase(c)===statusFilter)&&[c.name,c.academicYear,c.semester,classes.find(b=>b.id===c.classId)?.name].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(visible.length/10)),currentPage=Math.min(page,pages),rows=visible.slice((currentPage-1)*10,currentPage*10);
  const reset=()=>{setQuery('');setStatusFilter('全部');setPage(1)};
  const cls=course&&classes.find(b=>b.id===course.classId);
- const status=(c:Course)=>c.teachingStatus||'未设置';
+ const status=(c:Course)=>coursePhase(c);
+ const transitionLabel=(c:Course)=>status(c)==='未开始'?'开课':status(c)==='进行中'?'结课':'重新开课';
+ const transitionDialog=transitionCourse&&<CourseLifecycleDialog course={transitionCourse} store={store} user={user} onClose={()=>setTransition(null)} onNavigate={page=>{setTransition(null);onNavigate(page,transitionCourse.id)}} onConfirm={()=>{if(onTransition(transitionCourse.id,coursePhase(transitionCourse)==='进行中'?'已结束':'进行中'))setTransition(null)}}/>;
  const courseProducts=course?(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.policy?.courseId===course.id):[];
  const publishedService=courseProducts.find(p=>p.status==='已发布');
  const serviceIssue=publishedService&&trainingPublishIssue(store,user,publishedService);
@@ -35,45 +68,53 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
   {title:'学情分析',description:'查看授权学生学习反馈',count:cls?cls.studentIds.length+' 名学生':'班级未分配',page:'学情分析'},
   {title:'班级与学生',description:'查看课程所属班级和名单',count:cls?.name||'未分配',page:'班级与学生'}
  ]:[];
- if(course)return <div className="teacher-course-ui">
+ if(course)return <div className="teacher-course-ui teacher-course-detail">
   <button className="teacher-course-back" onClick={()=>setSelected(null)}>← 返回课程列表</button>
   <section className="teacher-course-banner">
-   <div className="teacher-course-banner-icon" aria-hidden="true">▤</div>
-   <div className="teacher-course-banner-copy"><span className="teacher-course-status">{status(course)}</span><h1>{course.name}</h1><p>{course.courseIntro||'暂无课程简介'}</p></div>
-   <button onClick={()=>onEdit(course)}>编辑信息</button>
+   <div className="teacher-course-banner-copy"><span className="teacher-course-status" data-phase={status(course)}><i aria-hidden="true"/>{status(course)}</span><h1>{course.name}</h1><p>{course.courseIntro||'暂无课程简介'}</p></div>
+   <div className="teacher-course-banner-side"><CourseArtwork/><div className="teacher-course-actions"><button onClick={()=>onEdit(course)}>编辑信息</button><button className="teacher-course-primary" onClick={()=>setTransition(course.id)}>{transitionLabel(course)}</button></div></div>
   </section>
   <section className="teacher-course-panel"><h2>课程信息</h2><dl className="teacher-course-facts">
    <div><dt>学年学期</dt><dd>{[course.academicYear,course.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div>
    <div><dt>授权班级</dt><dd>{cls?.name||'未分配'}</dd></div>
    <div><dt>授课教师</dt><dd>{course.teacher}</dd></div>
-   <div><dt>教学状态</dt><dd>{status(course)}</dd></div>
-  </dl></section>
-  <section className="teacher-course-panel"><h2>课程教学资源</h2><p className="teacher-course-muted">以下操作均进入当前课程的授权工作空间。</p>
-   <div className="teacher-course-links">{links.map(l=><button key={l.page} onClick={()=>onNavigate(l.page,course.id)}><span><strong>{l.title}</strong><small>{l.description}</small><em>{l.count}</em></span><span aria-hidden="true">→</span></button>)}</div>
+   <div><dt>教学状态</dt><dd>{status(course)}</dd></div><div><dt>计划开课</dt><dd>{course.teachingStartDate||'未设置'}</dd></div><div><dt>计划结课</dt><dd>{course.teachingEndDate||'未设置'}</dd></div>
+  </dl><CourseLifecycleHint course={course}/>
+   {!!course.teachingHistory?.length&&<details className="lifecycle-history"><summary>教学状态记录（{course.teachingHistory.length}）</summary>
+    {course.teachingHistory.slice().reverse().map((event,i)=><p key={i}>{event.from} → {event.to} · {store.users.find(u=>u.id===event.actorId)?.name||event.actorId} · {new Date(event.time).toLocaleString('zh-CN')}</p>)}
+   </details>}
   </section>
+  <section className="teacher-course-panel teacher-course-resources"><h2>课程教学资源</h2><p className="teacher-course-muted">进入当前课程的教学工作空间。</p>
+   <div className="teacher-course-links">{links.map(l=><button key={l.page} onClick={()=>onNavigate(l.page,course.id)}>
+    <span className="teacher-resource-top"><span className="teacher-resource-icon"><ResourceIcon title={l.title}/></span><span className="teacher-resource-arrow" aria-hidden="true">↗</span></span>
+    <strong>{l.title}</strong><small>{l.description}</small><em>{l.count}</em>
+   </button>)}</div>
+  </section>
+  {transitionDialog}
  </div>;
  return <div className="teacher-course-ui">
   {selected!==null&&!course&&<p role="status">该课程已不存在或已失去授权。<button onClick={()=>setSelected(null)}>返回列表</button></p>}
   <div className="teacher-course-heading"><div><h1>课程管理</h1><p>查看授权课程，维护课程信息与教学资源。</p></div><button className="teacher-course-primary" disabled={!classes.length} onClick={onCreate}>＋ 新增课程</button></div>
   {!classes.length&&<p className="teacher-course-muted">暂无授权班级，请联系管理员分配班级后创建课程。</p>}
   <section className="teacher-course-panel">
-   <div className="teacher-course-toolbar"><h2>课程列表 <span>{visible.length}</span></h2><input aria-label="搜索管理课程" placeholder="搜索课程、学期或班级" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><label className="teacher-course-filter">教学状态 <select aria-label="教学状态" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}>{['全部','未开始','进行中','已结束','未设置'].map(v=><option key={v}>{v}</option>)}</select></label></div>
+   <div className="teacher-course-toolbar"><h2>课程列表 <span>{visible.length}</span></h2><div className="teacher-course-filters"><input aria-label="搜索管理课程" placeholder="搜索课程、学期或班级" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><label className="teacher-course-filter">教学状态 <select aria-label="教学状态" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}>{['全部','未开始','进行中','已结束'].map(v=><option key={v}>{v}</option>)}</select></label></div></div>
    <div className="teacher-course-grid">{rows.map(c=><article className="teacher-course-card" key={c.id}>
-    <div className="teacher-course-card-cover"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M12 6v14M3 5c4-1 6 0 9 2 3-2 5-3 9-2v13c-4-1-6 0-9 2-3-2-5-3-9-2z"/></svg>
-     <span className="teacher-course-status">{status(c)}</span></div>
+    <div className="teacher-course-card-cover" data-phase={status(c)}><span className="teacher-course-status"><i aria-hidden="true"/>{status(c)}</span><CourseArtwork/></div>
     <div className="teacher-course-card-body"><h3>{c.name}</h3><p className="teacher-course-card-intro">{c.courseIntro||'暂无课程简介'}</p>
-     <dl><div><dt>学年学期</dt><dd>{[c.academicYear,c.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div><div><dt>授权班级</dt><dd>{classes.find(b=>b.id===c.classId)?.name||'未分配'}</dd></div><div><dt>课程资料</dt><dd>{c.materials.length} 份</dd></div></dl>
-     <div className="teacher-course-actions"><button className="teacher-course-primary" onClick={()=>setSelected(c.id)}>课程详情</button><button onClick={()=>onEdit(c)}>编辑信息</button><button className="teacher-course-delete" onClick={()=>setDeleting(c.id)}>删除</button></div>
+     <dl><div><dt><CourseMetaIcon kind="term"/>学年学期</dt><dd>{[c.academicYear,c.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div><div><dt><CourseMetaIcon kind="class"/>授权班级</dt><dd>{classes.find(b=>b.id===c.classId)?.name||'未分配'}</dd></div><div><dt><CourseMetaIcon kind="files"/>课程资料</dt><dd>{c.materials.length} 份</dd></div></dl>
+     {courseReminder(c)&&<small className="lifecycle-reminder">{courseReminder(c)}</small>}
+     <div className="teacher-course-actions"><button className="teacher-course-primary" onClick={()=>setSelected(c.id)}>课程详情</button><button onClick={()=>onEdit(c)}>编辑信息</button><button onClick={()=>setTransition(c.id)}>{transitionLabel(c)}</button><button className="teacher-course-delete" onClick={()=>setDeleting(c.id)}>删除</button></div>
     </div>
    </article>)}</div>
    {!visible.length&&<div className="teacher-course-empty">{data.courses.length?'没有匹配的课程。':'暂无授权课程。'}{data.courses.length>0&&(query||statusFilter!=='全部')&&<button onClick={reset}>清除筛选</button>}</div>}
    {pages>1&&<div className="teacher-course-pagination"><span>第 {currentPage} / {pages} 页 · 共 {visible.length} 门</span><button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>上一页</button><button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>下一页</button></div>}
   </section>
-  {deleting!==null&&<div className="overlay"><div className="modal" ref={deleteDialog} role="dialog" aria-modal="true" aria-label="删除课程">
-   <div className="modal-head"><h2>删除课程</h2><button aria-label="关闭" onClick={()=>setDeleting(null)}>×</button></div>
+  {transitionDialog}
+  {deleting!==null&&<div className="overlay"><div className="modal" ref={deleteDialog} role="dialog" aria-modal="true" aria-label={deleteIssue?'无法删除课程':'删除课程'}>
+   <div className="modal-head"><h2>{deleteIssue?'无法删除课程':'删除课程'}</h2><button aria-label="关闭" onClick={()=>setDeleting(null)}>×</button></div>
    <p>{deleteTarget?'课程「'+deleteTarget.name+'」':'课程已不存在'}</p>
    {deleteIssue?<p role="alert">{deleteIssue}</p>:<p>删除后课程将从师生课程列表移除，课程快照会保留用于审计。</p>}
-   <div className="modal-actions"><button onClick={()=>setDeleting(null)}>取消</button><button className="teacher-course-delete" disabled={!!deleteIssue||!deleteTarget} onClick={()=>{if(onDelete(deleting))setDeleting(null)}}>确认删除</button></div>
+   <div className="modal-actions">{deleteIssue?<><button onClick={()=>setDeleting(null)}>知道了</button>{deleteTarget&&coursePhase(deleteTarget)==='进行中'&&<button className="teacher-course-primary" onClick={()=>{setDeleting(null);setTransition(deleteTarget.id)}}>查看结课检查</button>}</>:<><button onClick={()=>setDeleting(null)}>取消</button><button className="teacher-course-delete" disabled={!deleteTarget} onClick={()=>{if(onDelete(deleting))setDeleting(null)}}>确认删除</button></>}</div>
   </div></div>}
  </div>;
 }

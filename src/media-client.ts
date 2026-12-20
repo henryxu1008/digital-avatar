@@ -1,6 +1,7 @@
 import type {MediaBilling,MediaTask} from './media-billing.ts';
 import {validImageOptions,mediaRequestDestination} from './media-protocols.ts';
 import {validMediaParameters,validMediaPaths} from './media-channel.ts';
+import {validCustomMedia,customMediaSupports,customMediaBody,readCustomMediaPath} from './custom-media-protocol.ts';
 
 const maxBytes=10*1024*1024;
 const maxJsonBytes=Math.ceil(maxBytes/3)*4+1024*1024;
@@ -56,11 +57,12 @@ function pause(ms:number,signal:AbortSignal){return new Promise<void>((resolve,r
 export async function generateMedia(b:MediaBilling,model:string,task:MediaTask,prompt:string,units:number,key:string,signal:AbortSignal){
  if(b.parameters!==undefined&&!validMediaParameters(b.parameters))throw Error('媒体请求参数无效。');
  if(!validMediaPaths(b.paths,b.protocol==='gateway',b.protocol==='grsai-image'))throw Error('媒体请求路径无效。');
+ if(b.protocol==='custom-json'&&(!validCustomMedia(b.custom)||!customMediaSupports(b.custom!,task)))throw Error('自定义协议不支持此媒体用途或字段配置无效。');
  const parameters=b.parameters||{};
  if(b.scope==='external'&&!key.trim())throw Error('请填写接口 API Key。');
  signal=AbortSignal.any([signal,AbortSignal.timeout(600000)]);
  const base=b.endpoint.replace(/\/+$/,'');
- const headers:Record<string,string>={'Content-Type':'application/json',...(key.trim()?{Authorization:'Bearer '+key.trim()}:{})};
+ const headers:Record<string,string>={'Content-Type':'application/json',...(key.trim()?(b.protocol==='custom-json'&&b.custom?.auth==='api-key'?{'X-API-Key':key.trim()}:{Authorization:'Bearer '+key.trim()}):{})};
  async function fetchMedia(url:string,options:RequestInit,download=false){
   try{return await fetch(url,options)}catch(e){
    if(signal.aborted)throw e;
@@ -92,6 +94,15 @@ export async function generateMedia(b:MediaBilling,model:string,task:MediaTask,p
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
   const mime=bytes[0]===137?'image/png':bytes[0]===255?'image/jpeg':'image/webp';
   return decodeBytes(bytes,mime,'image-generation',1);
+ }
+ if(b.protocol==='custom-json'){
+  const c=b.custom!;
+  const body=await request(mediaRequestDestination(b.protocol,base,b.paths),{...parameters,...customMediaBody(c,model,task,prompt,units)});
+  const value=readCustomMediaPath(body,c.dataPath);
+  if(c.output==='image-url')return imageUrl(value);
+  const mime=c.mimePath?readCustomMediaPath(body,c.mimePath):task==='image-generation'?'image/png':task==='speech-synthesis'?'audio/wav':'video/mp4';
+  const actual=task==='image-generation'?1:readCustomMediaPath(body,c.unitsPath);
+  return decodeMediaResult({dataBase64:value,mime,units:actual},task,units);
  }
  if(b.protocol==='grsai-image'){
   if(task!=='image-generation'||units!==1)throw Error('此接口仅支持单张图片生成。');
