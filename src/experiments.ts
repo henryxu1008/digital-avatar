@@ -129,3 +129,10 @@ export function archiveCourseExperimentTemplate(s:Store,u:User,id:string):Store{
  if(!row)return s;
  return audit({...s,experimentTemplates:all.map(t=>t.id===id?{...t,archived:true,enabled:false}:t)},actor,'归档课程实验模板 '+row.title);
 }
+
+/** Clear the former official catalogue once, retaining course templates and published snapshots. */
+export function clearLegacyOfficialExperiments(s:Store):Store{
+ if(s.officialExperimentsCleared)return s;
+ const templates=s.experimentTemplates??officialExperiments;
+ return {...s,experimentTemplates:templates.filter(t=>t.courseId!==undefined),officialExperimentsCleared:true};
+}
