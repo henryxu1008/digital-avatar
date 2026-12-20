@@ -10,6 +10,11 @@
 .notification-nav button span{font-size:12px;font-weight:500;border-radius:12px;padding:2px 7px;background:#fff9}
 .notification-content{padding:24px 28px;overflow:auto;overscroll-behavior:contain;min-width:0}
 .notification-content h3{font-size:19px;margin-bottom:16px}
+.notification-content-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.notification-content-head h3{margin:0}
+.notification-content-head button{border:1px solid #dcd9f4;background:#fff;color:#4932ac;border-radius:9px;padding:7px 11px;font-size:13px;white-space:nowrap}
+.notification-feedback{color:#397351;font-size:13px;margin:0 0 12px}
+.notification-item small{display:block;color:#626b80;margin-top:5px}
 .notification-item{padding:20px;border:1px solid #e1e2ee;background:#fafaff;border-radius:14px;overflow-wrap:anywhere}
 .notification-item+.notification-item{margin-top:14px}
 .notification-item h4{font-size:17px;line-height:1.45}

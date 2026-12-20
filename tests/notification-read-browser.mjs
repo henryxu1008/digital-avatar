@@ -32,5 +32,23 @@ try{
  assert.equal(await trigger.locator('span').innerText(),'1');
  await trigger.click();await dialog.getByRole('button',{name:/教学通知/}).click();
  await dialog.getByText(/发布人 教师甲/).waitFor();
+ await page.keyboard.press('Escape');
+ await page.evaluate(()=>{
+  const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key)),base=s.platformAnnouncements[0];
+  s.platformAnnouncements=Array.from({length:15},(_,i)=>({...base,id:'extra-'+i,title:'公告 '+i,readRevision:'revision-'+i,content:'公告内容 '.repeat(100)}));
+  localStorage.setItem(key,JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','S001');
+ });
+ await route('学生端','学习驾驶仓');await trigger.click();
+ const content=dialog.locator('.notification-content');
+ await content.evaluate(el=>{el.scrollTop=500});
+ await dialog.getByRole('button',{name:/教学通知/}).click();
+ assert.equal(await content.evaluate(el=>el.scrollTop),0);
+ await dialog.getByRole('button',{name:/平台公告/}).click();
+ assert.equal(await content.evaluate(el=>el.scrollTop),0);
+ await dialog.getByRole('button',{name:'全部标为已读'}).click();
+ await dialog.getByRole('status').getByText('已将本分类标为已读').waitFor();
+ await page.waitForFunction(()=>!document.querySelector('.notice-trigger span'));
+ await page.keyboard.press('Escape');await page.reload();
+ await trigger.waitFor();assert.equal(await trigger.locator('span').count(),0);
  console.log('Notification read state and teacher attribution passed');
 }finally{await browser?.close();server.kill()}
