@@ -58,3 +58,16 @@ test('首次使用自动选模，已有手动配置保持原样',()=>{
  assert.equal(automaticRoutingEnabled(s),false);
  assert.equal(resolveModelRoute(s,activeUser(s,'S001'),'通用对话').modelId,s.models[2].id);
 });
+
+test('媒体自动与手动路由均跳过当前角色无权使用的模型',()=>{
+ const s=fixture();
+ for(const [i,m] of s.models.slice(0,2).entries())Object.assign(m,{
+  tasks:['image-generation'],outputs:['image'],
+  mediaBilling:{scope:'external',protocol:'gateway',endpoint:'https://example.com/media',
+   roles:[i?'学生端':'教师端'],rates:{'image-generation':String(i+1)}}
+ });
+ assert.equal(mediaRouteModel(s,'image-generation','学生端').id,s.models[1].id);
+ s.modelRouting.automaticRouting=false;
+ s.modelRouting.capabilityRoutes={'image-generation':[s.models[0].id,s.models[1].id]};
+ assert.equal(mediaRouteModel(s,'image-generation','学生端').id,s.models[1].id);
+});
