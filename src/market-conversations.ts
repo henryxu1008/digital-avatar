@@ -18,10 +18,11 @@ import {contentBlocked} from './content-safety.ts';
 import {splitServiceCharge} from './settlement-policy.ts';
 import type {DocumentHit} from './course-file-meta.ts';
 import type {AttachmentEvidence} from './course-chat-attachment.ts';
+import {productKnowledgeMatches} from './product-knowledge.ts';
 
 export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;profilePhoto?:string;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
-export type CourseCitation={kind:'问答库'|'课程资料'|'会话附件';label:string;version:string;qaId?:string;material?:string;section?:string;attachment?:ChatAttachment};
+export type CourseCitation={kind:'问答库'|'课程资料'|'会话附件'|'知识库';label:string;version:string;qaId?:string;material?:string;section?:string;attachment?:ChatAttachment};
 export type MarketMessage={id:string;role:'用户'|'分身';text:string;attachment?:ChatAttachment;offer?:{productId:string;version:string;input:string};orderId?:string;usageId?:string;learningMode?:LearningMode;sourceVersions?:Record<string,string>;courseSource?:CourseCitation};
 export type MarketConversation={id:string;principalId:string;agentKey:string;messages:MarketMessage[];title?:string;archivedAt?:string;pendingProductId?:string;updatedAt:string};
 export type MarketEntry={key:string;name:string;intro:string;kind:'教师分身'|'学生分身'|'智能体';ownerId?:string;avatarId?:number;image?:string;providerName?:string;welcome?:string;products:TrainingProduct[]};
@@ -194,12 +195,13 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const doc=course&&documentHit&&course.materials.includes(documentHit.material)&&course.materialAssets?.[documentHit.material]?.id===documentHit.assetId&&documentHit.excerpt.trim()&&documentHit.excerpt.length<=800?documentHit:undefined;
  const outline=doc?course?.materialOutline?.[doc.material]:undefined;
  const attached=course&&evidence&&evidence.excerpt.trim()&&evidence.excerpt.length<=800?evidence:undefined;
- const source:CourseCitation|undefined=attached?{kind:'会话附件',label:attached.name+' · '+attached.section,version:''}:courseQA?{kind:'问答库',label:courseQA.qaRef.question,version:String(courseQA.qaRef.version),qaId:courseQA.qaRef.id}:doc?{kind:'课程资料',label:[outline?.book,outline?.chapter,doc.label].filter(Boolean).join(' · ')||doc.material,version:doc.assetId,material:doc.material,section:doc.label}:undefined;
+ const knowledge=entry.ownerId&&!attached&&!courseQA&&!doc?productKnowledgeMatches(s,entry.ownerId,product,input)[0]:undefined;
+ const source:CourseCitation|undefined=attached?{kind:'会话附件',label:attached.name+' · '+attached.section,version:''}:courseQA?{kind:'问答库',label:courseQA.qaRef.question,version:String(courseQA.qaRef.version),qaId:courseQA.qaRef.id}:doc?{kind:'课程资料',label:[outline?.book,outline?.chapter,doc.label].filter(Boolean).join(' · ')||doc.material,version:doc.assetId,material:doc.material,section:doc.label}:knowledge?{kind:'知识库',label:knowledge.label,version:knowledge.version}:undefined;
  const guidance=course?courseAssistantGuidance(s,course.id,product,mode):defaultSceneGuidance[mode];
- const answer=attached?'【会话附件原文 · 本地匹配】'+attached.excerpt:courseQA?'【课程问答库】'+courseQA.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:course?'【本地演示 · '+mode+'】'+guidance+' 正式模型服务尚未接入。':'【本地演示】已收到你的问题。正式模型服务尚未接入。';
- const inputTokens=estimateTokens(input+(attached?'\n'+attached.excerpt:'')),outputTokens=estimateTokens(answer);
+ const answer=attached?'【会话附件原文 · 本地匹配】'+attached.excerpt:courseQA?'【课程问答库】'+courseQA.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:knowledge?'【知识库原文 · 本地匹配】'+knowledge.text:course?'【本地演示 · '+mode+'】'+guidance+' 正式模型服务尚未接入。':'【本地演示】已收到你的问题。正式模型服务尚未接入。';
+ const inputTokens=estimateTokens(input+(attached?'\n'+attached.excerpt:'')+(knowledge?'\n'+knowledge.text:'')),outputTokens=estimateTokens(answer);
  const points=serviceCost(policy,inputTokens,outputTokens);
- return {answer,source,inputTokens,outputTokens,points,...splitServiceCharge(s,points,buyerId,ownerId)};
+ return {answer,source,knowledgeExcerpt:knowledge?.text,inputTokens,outputTokens,points,...splitServiceCharge(s,points,buyerId,ownerId)};
 }
 function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],snapshot?:NonNullable<ReturnType<typeof prepareCourseTurn>>,external?:GrsaiResult):Store{
  if(requestedSessionId&&!marketSessions(s,p).some(c=>c.id===requestedSessionId&&c.agentKey===entry.key&&!c.archivedAt))return s;

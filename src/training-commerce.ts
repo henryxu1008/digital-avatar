@@ -11,9 +11,11 @@ import {avatarBlocked} from './avatar-moderation.ts';
 import type {ServicePolicy} from './service-policy.ts';
 import {personalitySnapshot,validPersonality} from './avatar-personality.ts';
 import type {PersonalitySnapshot} from './avatar-personality.ts';
+import {productKnowledgeIssue,productKnowledgeOptions} from './product-knowledge.ts';
+import type {ProductKnowledgeGrant} from './product-knowledge.ts';
 export type TrainingProductStatus='草稿'|'待审核'|'审核未通过'|'已发布'|'已下架';
 export type CourseAssistantSettings={welcome:string;thinking:boolean;search:boolean;guidance?:Partial<Record<LearningMode,string>>};
-export type TrainingProduct={id:string;name:string;description:string;avatarId:number;skillId:string;price:string;policy?:ServicePolicy;assistantSettings?:CourseAssistantSettings;personality?:PersonalitySnapshot;status:TrainingProductStatus;updatedAt:string;reviewNote?:string;versions?:Omit<TrainingProduct,'versions'>[]};
+export type TrainingProduct={id:string;name:string;description:string;avatarId:number;skillId:string;price:string;policy?:ServicePolicy;assistantSettings?:CourseAssistantSettings;personality?:PersonalitySnapshot;knowledgeGrants?:ProductKnowledgeGrant[];status:TrainingProductStatus;updatedAt:string;reviewNote?:string;versions?:Omit<TrainingProduct,'versions'>[]};
 export type TrainingProductInput=Omit<TrainingProduct,'id'|'status'|'updatedAt'>&{id?:string};
 export type TrainingOrder={id:string;productId:string;productName:string;price:string;status:'待确认'|'待执行'|'执行中'|'已交付'|'已退款'|'异常待处理'|'已取消';createdAt:string;result?:string;taskId?:string;refundId?:string;buyerId?:string;sellerId?:string;productVersion?:string;input?:string;sourceSessionId?:string;sourceAvatarId?:number;sourceKind?:'资源广场会话'};
 function productTime(previous?:string){const last=previous?Date.parse(previous):0;return new Date(Math.max(Date.now(),Number.isFinite(last)?last+1:0)).toISOString()}
@@ -33,6 +35,8 @@ export function productsFor(s:Store,u:User){return own(s,u)?.trainingProducts||[
 export function ordersFor(s:Store,u:User){if(!own(s,u))return [];return [...(s.trainingTransactions||[]).filter(o=>o.buyerId===u.id||o.sellerId===u.id),...(own(s,u)?.trainingOrders||[])]}
 export function validCapability(s:Store,u:User,p:Pick<TrainingProduct,'avatarId'|'skillId'>){const owner=own(s,u);return !!owner?.avatars.some(a=>a.id===p.avatarId)&&skillsFor(s,u).some(k=>k.id===p.skillId&&k.enabled&&k.avatarIds.includes(p.avatarId)&&(k.kind!=='agent'||owner.avatars.some(a=>String(a.id)===k.config)))}
 export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisabledCategory=false):string|undefined{
+ const knowledgeIssue=productKnowledgeIssue(s,u,p);if(knowledgeIssue)return knowledgeIssue;
+ if(p.policy?.courseId===undefined&&(p.knowledgeGrants||[]).length&&productKnowledgeOptions(s,u,p).some(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId)&&contentBlocked(s,o.entry.content,'公开发布')))return '所选知识资料未通过公开内容安全规则。';
  const avatar=s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
  const personality=['草稿','审核未通过','已下架'].includes(p.status)&&avatar?personalitySnapshot(avatar):p.personality;
  if(personality&&!validPersonality(personality))return '商品人格版本无效，请重新提交。';
@@ -52,6 +56,7 @@ export function trainingRemovalIssue(s:Store,u:User,id:string):string|undefined{
  if((s.trainingTransactions||[]).some(o=>o.sellerId===u.id&&o.productId===id)||ordersFor(s,u).some(o=>o.productId===id))return '已有订单记录，请保留商品';
 }
 export function trainingDraftIssue(s:Store,u:User,d:TrainingProductInput):string|undefined{
+ const knowledgeIssue=productKnowledgeIssue(s,u,d);if(knowledgeIssue)return knowledgeIssue;
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id);
  if(!owner||d.id&&(!old||!['草稿','审核未通过','已下架'].includes(old.status)))return '商品不存在或当前状态不可编辑。';
  if(!d.name.trim()||d.name.trim().length>80)return '请输入 1 至 80 字的商品名称。';
@@ -62,6 +67,7 @@ export function trainingDraftIssue(s:Store,u:User,d:TrainingProductInput):string
  if(!/^\d{1,6}(?:\.\d{1,4})?$/.test(d.price.trim())||Number(d.price)<=0)return '费率须大于 0，最多 4 位整数和 4 位小数。';
 }
 export function trainingDraftSaveIssue(s:Store,u:User,d:TrainingProductInput):string|undefined{
+ const knowledgeIssue=productKnowledgeIssue(s,u,d);if(knowledgeIssue)return knowledgeIssue;
  if(d.policy?.courseId!==undefined&&assistantSettingsIssue(d.assistantSettings))return assistantSettingsIssue(d.assistantSettings);
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id);
  if(!owner||d.id&&(!old||!['草稿','审核未通过','已下架'].includes(old.status)))return '商品不存在或当前状态不可编辑。';
@@ -79,7 +85,7 @@ export function saveTrainingProduct(s:Store,u:User,d:TrainingProductInput,partia
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id),name=d.name.trim(),description=d.description.trim(),price=d.price.trim();
  if(!owner||(partial?trainingDraftSaveIssue(s,u,d):trainingDraftIssue(s,u,d)))return s;
  const prior=old?(({versions,...snapshot})=>snapshot)(old):undefined;
- const item:TrainingProduct={id:old?.id||crypto.randomUUID(),name,description,avatarId:d.avatarId,skillId:d.skillId,price:price?Number(price).toFixed(4):'',policy:d.policy,assistantSettings:d.policy?.courseId!==undefined?d.assistantSettings:undefined,status:'草稿',updatedAt:productTime(old?.updatedAt),versions:prior?[prior,...(old?.versions||[])]:undefined};
+ const item:TrainingProduct={id:old?.id||crypto.randomUUID(),name,description,avatarId:d.avatarId,skillId:d.skillId,price:price?Number(price).toFixed(4):'',policy:d.policy,assistantSettings:d.policy?.courseId!==undefined?d.assistantSettings:undefined,knowledgeGrants:d.knowledgeGrants?.map(g=>({...g})),status:'草稿',updatedAt:productTime(old?.updatedAt),versions:prior?[prior,...(old?.versions||[])]:undefined};
  return {...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:old?all.map(x=>x.id===item.id?item:x):[item,...all]}}};
 }
 function previousVersion(p:TrainingProduct){const {versions,...snapshot}=p;return [snapshot,...(versions||[])]}

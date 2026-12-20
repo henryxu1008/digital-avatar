@@ -87,6 +87,47 @@ export function updateKnowledgeText(s:Store,u:User,id:string,eid:string,input:{t
  });
  return next===s?s:audit(next,u,'编辑知识库资料 '+title);
 }
+/** Resolve the current authorized source without exposing its content to other users. */
+export function knowledgeRefreshSource(s:Store,u:User,id:string,eid:string){
+ const entry=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);
+ if(!entry)return undefined;
+ if(entry.sourceType==='课程资料'){
+  const source=knowledgeCourseSources(s,u).find(c=>c.courseId===entry.courseId&&c.name===entry.sourceMaterials[0]);
+  if(!source||entry.sourceVersions?.[source.name]===source.asset.id)return undefined;
+  return {kind:'course' as const,source};
+ }
+ if(entry.sourceType==='学习笔记'||entry.sourceType==='学习产物'){
+  const source=knowledgeSources(s,u).find(x=>x.sourceType===entry.sourceType&&x.sourceId===entry.sourceId);
+  if(!source||source.title.trim()===entry.title&&source.content.trim()===entry.content&&source.sourceVersion===entry.sourceVersion)return undefined;
+  return {kind:'personal' as const,source};
+ }
+ return undefined;
+}
+export function refreshKnowledgeEntry(s:Store,u:User,id:string,eid:string,expectedUpdatedAt:string,
+ parsed?:{assetId:string;sections:Pick<DocumentSection,'label'|'text'>[];size:number;indexLimited?:boolean}):Store{
+ const old=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);
+ const current=knowledgeRefreshSource(s,u,id,eid);
+ if(!old||old.updatedAt!==expectedUpdatedAt||!current)return s;
+ let source:Omit<KnowledgeEntry,'id'|'enabled'|'createdAt'|'updatedAt'>;
+ if(current.kind==='course'){
+  if(!parsed||parsed.assetId!==current.source.asset.id||!Number.isFinite(parsed.size)||parsed.size<1||parsed.size>25*1024*1024)return s;
+  const c=current.source,sections=splitKnowledgeSections(parsed.sections);
+  source={title:c.name,content:sections.map(x=>x.text).join('\n'),sourceType:'课程资料',sourceId:c.asset.id,
+   courseId:c.courseId,courseName:c.courseName,sourceMaterials:[c.name],sourceVersions:{[c.name]:c.asset.id},
+   sourceVersion:c.asset.publishedAt,asset:c.asset,fileType:c.asset.kind,size:parsed.size,sections,indexLimited:parsed.indexLimited};
+ }else{
+  source={...current.source,sourceMaterials:current.source.sourceMaterials,sections:splitKnowledgeSections([{label:'正文',text:current.source.content}])};
+ }
+ if(!source.title.trim()||!source.content.trim()||source.content.length>100000||!sourceAllowed(s,u,source))return s;
+ const next=changeEntries(s,u,id,k=>{
+  if(k.entries.some(e=>e.id!==eid&&e.sourceType===source.sourceType&&e.sourceId===source.sourceId&&e.title===source.title&&e.content===source.content))return null;
+  const updatedAt=new Date(Math.max(Date.now(),(Date.parse(old.updatedAt)||0)+1)).toISOString();
+  const replacement:KnowledgeEntry={...source,id:old.id,enabled:old.enabled,createdAt:old.createdAt,createdBy:old.createdBy,
+   targetAvatarId:old.targetAvatarId,hitCount:old.hitCount,updatedAt,updatedBy:u.id};
+  return k.entries.map(e=>e.id===eid?replacement:e);
+ });
+ return next===s?s:audit(next,u,'更新知识库来源 '+old.title);
+}
 export function searchKnowledge(s:Store,u:User,id:string,query:string,avatarId?:number):KnowledgeEntry[]{
  const k=knowledgeFor(s,u).find(x=>x.id===id),q=query.trim().toLowerCase();if(!k||!q)return [];
  return k.entries.filter(e=>e.enabled&&(avatarId===undefined||e.targetAvatarId===undefined||e.targetAvatarId===avatarId)&&sourceAllowed(s,u,e)&&[e.title,e.content,e.courseName,...e.sourceMaterials].join(' ').toLowerCase().includes(q));
