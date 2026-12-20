@@ -105,7 +105,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
    <section className="skill-editor-section skill-editor-sources">
     <div className="skill-section-heading"><h3>创建方式</h3><p>选择一种方式起草，也可以直接填写下方内容。</p></div>
     <div className="skill-source-options">
-   <PlatformSkillDraftAssistant store={store} user={user} onActivityChange={setAssistant} onApply={d=>{
+   <PlatformSkillDraftAssistant store={store} user={user} startOpen={!all.some(k=>k.id===draft.id)} onActivityChange={setAssistant} onApply={d=>{
     if((draft.name||draft.description||draft.instruction)&&!window.confirm('用助手草稿替换名称、用途和执行说明？其他配置将保留。'))return false;
     patch({name:d.name,description:d.description,instruction:d.instruction});
     filled('助手草稿已填入，请检查内容并保存。');

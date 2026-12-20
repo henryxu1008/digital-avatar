@@ -64,7 +64,7 @@ try{
  await dialog.getByText('高级设置',{exact:true}).click();
  assert.equal(await dialog.getByLabel('输出 JSON Schema').isVisible(),true);
  await dialog.getByText('高级设置',{exact:true}).click();
- await dialog.getByRole('button',{name:'技能创建助手'}).click();
+ assert.equal(await dialog.getByLabel('技能创建指令').isVisible(),true);
  await dialog.getByLabel('技能创建指令').fill('根据案例分析事实与推论');
  assert.equal(await dialog.getByLabel(/API Key/).count(),0);
  await dialog.getByRole('button',{name:'AI 生成草稿'}).click();
@@ -76,7 +76,7 @@ try{
  assert.equal(calls,1);
  assert.equal(JSON.stringify(s).includes('test-key'),false);
  await page.getByRole('button',{name:/新增内置技能/}).click();
- await dialog.getByRole('button',{name:'技能创建助手'}).click();
+ assert.equal(await dialog.getByLabel('技能创建指令').isVisible(),true);
  await dialog.getByLabel('技能创建指令').fill('整理课堂知识点');
  await dialog.getByRole('button',{name:'按原指令生成草稿'}).click();
  await dialog.getByRole('button',{name:'填入技能表单'}).click();
