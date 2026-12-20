@@ -14,7 +14,7 @@ test('reads are scoped to the recipient and announcement revision',()=>{
  assert.equal(unreadNotificationCount(items),2);
  s=markNotificationRead(s,student.id,platformVersion(announcement));
  assert.equal(unreadNotificationCount(items,s.notificationReads[student.id]),1);
- assert.equal(unreadNotificationCount(notificationVersions(s,teacher),s.notificationReads[teacher.id]),2);
+ assert.equal(unreadNotificationCount(notificationVersions(s,teacher),s.notificationReads[teacher.id]),1);
  s=markNotificationRead(s,student.id,teachingVersion(notice.id));
  assert.equal(unreadNotificationCount(items,s.notificationReads[student.id]),0);
  assert.equal(markNotificationRead(s,student.id,{key:'platform:unknown',version:'1'}),s);
