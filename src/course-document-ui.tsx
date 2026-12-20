@@ -9,11 +9,11 @@ import {materialSections,materialReferenceCount} from './course-materials';
 import './course-library.css';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 type Loaded=Awaited<ReturnType<typeof loadCourseFile>>;
-function PdfPage({doc,page,zoom,onError}:{doc:Loaded;page:number;zoom:number;onError:(s:string)=>void}){
+function PdfPage({doc,page,zoom,fitWidth,onError}:{doc:Loaded;page:number;zoom:number;fitWidth?:number;onError:(s:string)=>void}){
  const canvas=useRef<HTMLCanvasElement>(null);useEffect(()=>{let cancelled=false,pdf:Awaited<ReturnType<typeof openPdf>>|undefined,task:ReturnType<Awaited<ReturnType<Awaited<ReturnType<typeof openPdf>>['getPage']>>['render']>|undefined;
- (async()=>{pdf=await openPdf(doc.blob);if(cancelled){await pdf.destroy();return}const p=await pdf.getPage(page);if(cancelled||!canvas.current)return;const vp=p.getViewport({scale:Math.min(2.5,zoom)}),el=canvas.current;el.width=Math.ceil(vp.width);el.height=Math.ceil(vp.height);const ctx=el.getContext('2d');if(!ctx)throw new Error('浏览器不支持画布预览');task=p.render({canvasContext:ctx,viewport:vp});await task.promise})().catch(e=>{if(!cancelled)onError(e instanceof Error?e.message:'PDF 渲染失败')});
+ (async()=>{pdf=await openPdf(doc.blob);if(cancelled){await pdf.destroy();return}const p=await pdf.getPage(page);if(cancelled||!canvas.current)return;const baseWidth=p.getViewport({scale:1}).width,fit=fitWidth?Math.min(1,fitWidth/baseWidth):1;const vp=p.getViewport({scale:Math.min(2.5,zoom*fit)}),el=canvas.current;el.width=Math.ceil(vp.width);el.height=Math.ceil(vp.height);const ctx=el.getContext('2d');if(!ctx)throw new Error('浏览器不支持画布预览');task=p.render({canvasContext:ctx,viewport:vp});await task.promise})().catch(e=>{if(!cancelled)onError(e instanceof Error?e.message:'PDF 渲染失败')});
  return()=>{cancelled=true;task?.cancel();if(pdf)void pdf.destroy().catch(()=>{})}
- },[doc,page,zoom]);return <canvas ref={canvas} className="document-pdf-page" aria-label={'PDF 第 '+page+' 页'}/>;
+ },[doc,page,zoom,fitWidth]);return <canvas ref={canvas} className="document-pdf-page" aria-label={'PDF 第 '+page+' 页'}/>;
 }
 function SectionContent({section,zoom}:{section:DocumentSection;zoom:number}){return <div className="document-sheet" style={{fontSize:14*zoom}}>{section.rows?<div className="document-table-scroll"><table><tbody>{section.rows.map((row,i)=><tr key={i}><th>{i+1}</th>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>:section.text?<div className="document-extracted-text">{section.text}</div>:<p className="muted">此页未提取到文本；图像、图形和复杂排版需正式文档渲染服务。</p>}</div>}
 function PageJump({page,total,onPage}:{page:number;total:number;onPage:(n:number)=>void}){
@@ -22,10 +22,17 @@ function PageJump({page,total,onPage}:{page:number;total:number;onPage:(n:number
  const apply=()=>{const n=Number(value);if(Number.isInteger(n)&&n>=1&&n<=total){onPage(n);setValue(String(n));setInvalid(false)}else{setValue(String(page));setInvalid(true)}};
  return <span className="document-page-jump"><label>页码 <input aria-label="跳转页码" aria-invalid={invalid} type="number" min={1} max={total} value={value} onChange={e=>{setValue(e.target.value);setInvalid(false)}} onBlur={apply} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();apply()}}}/></label><span>/ {total}</span>{invalid&&<small role="status">请输入 1–{total} 之间的整数</small>}</span>;
 }
-export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,initialLabel,archiveInfo}:{course:Course;name:string;onClose:()=>void;onStudy?:(section?:{label:string;text:string})=>void;studyLabel?:string;initialLabel?:string;archiveInfo?:string}){
+export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,initialLabel,archiveInfo,fitToWidth=false}:{course:Course;name:string;onClose:()=>void;onStudy?:(section?:{label:string;text:string})=>void;studyLabel?:string;initialLabel?:string;archiveInfo?:string;fitToWidth?:boolean}){
  const asset=course.materialAssets?.[name];const [loaded,setLoaded]=useState<Loaded|null>(null),[error,setError]=useState(''),[page,setPage]=useState(1),[zoom,setZoom]=useState(1),[loading,setLoading]=useState(true),[attempt,setAttempt]=useState(0);
  const previewDialog=useDialogKeyboard(true,onClose);
- useEffect(()=>{let active=true;setLoaded(null);setError('');setPage(1);setZoom(1);setLoading(true);if(!asset){setLoading(false);setError('该资料尚未上传原文，请联系教师补充。');return}loadCourseFile(asset).then(d=>{if(active){setLoaded(d);if(initialLabel){const index=d.sections.findIndex(s=>s.label===initialLabel);if(index>=0)setPage(index+1)}}}).catch(e=>{if(active)setError(e instanceof Error?e.message:'文件读取失败')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[asset?.id,name,initialLabel,attempt]);
+ const [textView,setTextView]=useState(false);
+ const body=useRef<HTMLDivElement>(null),[fitWidth,setFitWidth]=useState<number>();
+ useEffect(()=>{
+  if(!fitToWidth||!body.current)return;
+  const el=body.current,measure=()=>{const style=getComputedStyle(el);setFitWidth(Math.max(1,Math.floor(el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight))))};
+  measure();const observer=new ResizeObserver(measure);observer.observe(el);return()=>observer.disconnect();
+ },[fitToWidth]);
+ useEffect(()=>{let active=true;setLoaded(null);setError('');setPage(1);setZoom(1);setTextView(false);setLoading(true);if(!asset){setLoading(false);setError('该资料尚未上传原文，请联系教师补充。');return}loadCourseFile(asset).then(d=>{if(active){setLoaded(d);if(initialLabel){const index=d.sections.findIndex(s=>s.label===initialLabel);if(index>=0)setPage(index+1)}}}).catch(e=>{if(active)setError(e instanceof Error?e.message:'文件读取失败')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[asset?.id,name,initialLabel,attempt]);
  const total=loaded?(loaded.pageCount||loaded.sections.length):0;const loc=materialLocation(course,name);const section=loaded?.sections[page-1];
  return <div className="overlay document-overlay" onClick={onClose}><div ref={previewDialog} className="modal document-modal" role="dialog" aria-modal="true" aria-label="课程资料预览" onClick={e=>e.stopPropagation()}><div className="modal-head"><div className="document-name"><h2>{name}</h2>{archiveInfo&&<p className="course-archive-badge">归档原文 · 只读 · {archiveInfo}</p>}<p className="muted">{course.name}{loc?' · '+loc.book+' / '+loc.chapter:''}{asset?.demo?' · 演示教材':''}</p></div><button aria-label="关闭预览" onClick={onClose}>×</button></div>
  {loaded&&<div className="document-toolbar">
@@ -33,9 +40,12 @@ export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,in
  <button aria-label={asset?.kind==='pptx'?'上一张':'上一页'} disabled={page<=1} onClick={()=>{setPage(p=>p-1);setError('')}}>‹</button>
  <PageJump page={page} total={total} onPage={n=>{setPage(n);setError('')}}/>
  <button aria-label={asset?.kind==='pptx'?'下一张':'下一页'} disabled={page>=total} onClick={()=>{setPage(p=>p+1);setError('')}}>›</button></>)}
+ {fitToWidth&&asset?.kind==='pdf'&&<button type="button" aria-pressed={textView} onClick={()=>{setTextView(v=>!v);setError('')}}>{textView?'页面预览':'查看提取文本'}</button>}
  {total>1&&<span className="document-toolbar-divider"/>}<button aria-label="缩小" disabled={zoom<=.5} onClick={()=>setZoom(z=>Math.max(.5,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="放大" disabled={zoom>=2} onClick={()=>setZoom(z=>Math.min(2,z+.25))}>＋</button></div>}
  {loaded&&asset?.kind!=='pdf'&&<small className="document-preview-note">真实文件的正文 / 数据预览，不保证原始版式；表格最多显示每个工作表前 2000 行、100 列。</small>}
- <div className="document-preview-body" aria-busy={loading}>{loading?<p className="muted">正在读取原文…</p>:error?<><p role="alert">{error}</p>{asset&&<button onClick={()=>setAttempt(n=>n+1)}>重新读取</button>}</>:loaded&&asset?.kind==='pdf'?<PdfPage doc={loaded} page={page} zoom={zoom} onError={setError}/>:section?<SectionContent section={section} zoom={zoom}/>:<p className="muted">暂无可读取内容</p>}</div>
+ {loaded&&asset?.kind==='xlsx'&&loaded.indexLimited&&<small className="document-preview-note" role="status">部分行或列超出解析范围，未纳入知识库检索。</small>}
+ {loaded&&fitToWidth&&asset?.kind==='pdf'&&(textView||loaded.indexLimited)&&<small className="document-preview-note">{loaded.indexLimited?'文本索引仅覆盖前 200 页，完整原文仍可翻阅。':'知识库使用提取文本进行检索，扫描图片需先进行 OCR。'}</small>}
+ <div ref={body} className="document-preview-body" aria-busy={loading}>{loading?<p className="muted">正在读取原文…</p>:error?<><p role="alert">{error}</p>{asset&&<button onClick={()=>setAttempt(n=>n+1)}>重新读取</button>}</>:loaded&&asset?.kind==='pdf'&&!textView?<PdfPage doc={loaded} page={page} zoom={zoom} fitWidth={fitWidth} onError={setError}/>:section?.text.trim()||section?.rows?<SectionContent section={section} zoom={zoom}/>:<p className="muted">{textView?'此页没有可检索文本，可能是扫描图片或超出索引范围。':'暂无可读取内容'}</p>}</div>
  {onStudy&&<div className="modal-actions"><button className="primary" disabled={!loaded||!!error||!!studyLabel&&!section?.text.trim()} onClick={()=>onStudy(section)}>{studyLabel||'AI学习'}</button></div>}</div></div>;
 }
 type Draft={original?:string;name:string;book:string;chapter:string;file?:File;requiresFile?:boolean};
