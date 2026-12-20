@@ -1,14 +1,11 @@
 import type {SkillInput} from './student-skills.ts';
+import {creationSystemMessage} from './skill-creation-policy.ts';
+import type {CreationPolicy} from './skill-creation-policy.ts';
 
-export const creationExamples=[
- '根据课程知识点生成三道练习题，每题附参考答案和解析，难度适合大学一年级。',
- '把用户提供的课堂笔记整理为知识点、易错点和复习清单，信息不足时提示补充。',
- '根据用户提供的案例，分析背景、核心问题和可行方案，区分事实与推论。'
-];
 export type InstructionDraft={name:string;description:string;instruction:string};
-export function creationMessages(request:string){
+export function creationMessages(request:string,policy?:CreationPolicy){
  return [
-  {role:'system' as const,content:'你是技能配置助手。将用户需求整理成可供对话模型执行的技能草稿。仅返回 JSON 对象，包含 name（80字以内）、description（500字以内）、instruction（4000字以内）。指令应写清任务、输入、步骤、输出和信息不足时的处理。不要生成可执行代码、密钥或外部接口配置。'},
+  {role:'system' as const,content:creationSystemMessage(policy)},
   {role:'user' as const,content:request.trim()}
  ];
 }

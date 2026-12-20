@@ -114,3 +114,12 @@
 .cap-skill-meta dd{margin:0;color:#343d56;text-align:right;overflow-wrap:anywhere}
 .cap-skill-footer button{min-height:36px;font-size:14px}
 .cap-skill-footer .cap-state-action{margin-left:auto}
+
+.creation-settings{background:linear-gradient(115deg,#fff 55%,#f7f4ff);border-color:#ded6fb}
+.creation-settings .cap-toolbar{align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.creation-settings h2{margin:4px 0;color:#292448}
+.creation-settings .muted{margin:4px 0 0;line-height:1.6}
+.creation-settings-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;color:#626b83;font-size:14px}
+.cap-delete-action{color:#b42338;border-color:#efc6cc}
+.cap-delete-action:hover:not(:disabled){background:#fff0f1;border-color:#dc8290}
+.cap-skill-footer .cap-state-action{margin-left:0}

@@ -1,11 +1,13 @@
 import {useState,useRef} from 'react';
 import type {Store,User} from './identity';
-import {platformSkills,platformSkillIssue,savePlatformSkill,platformSkillUsage} from './platform-skills';
+import {platformSkills,platformSkillIssue,savePlatformSkill,platformSkillUsage,platformSkillDeletionIssue,removePlatformSkill} from './platform-skills';
 import type {PlatformSkill} from './platform-skills';
 import {officialSkillTemplates,isOfficialSkill,officialSkillExample} from './platform-skill-templates';
 import {discoverMcpTools,requestMcp,mcpInput,validateMcpInput,mcpResultFailed,saveMcpService,validMcpEndpoint,recordMcpCall} from './platform-mcp';
 import type {McpService,McpTool} from './platform-mcp';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {SkillCreationSettings} from './skill-creation-settings';
+import {persistEditorStore} from './local-persistence';
 import './platform-capabilities.css';
 
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void};
@@ -20,18 +22,26 @@ function Dialog({title,onClose,children}:{title:string;onClose:()=>void;children
  return <div className="overlay"><div ref={ref} className="modal cap-dialog" role="dialog" aria-modal="true" aria-label={title}><div className="modal-head"><h2>{title}</h2><button aria-label="关闭" onClick={onClose}>×</button></div>{children}</div></div>;
 }
 export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
- const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[category,setCategory]=useState('全部'),[page,setPage]=useState(1),[draft,setDraft]=useState<PlatformSkill|null>(null),[original,setOriginal]=useState(''),[test,setTest]=useState<PlatformSkill|null>(null),[raw,setRaw]=useState('{}'),[result,setResult]=useState('');
+ const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[category,setCategory]=useState('全部'),[page,setPage]=useState(1),[draft,setDraft]=useState<PlatformSkill|null>(null),[original,setOriginal]=useState(''),[test,setTest]=useState<PlatformSkill|null>(null),[raw,setRaw]=useState('{}'),[result,setResult]=useState(''),[deleting,setDeleting]=useState<PlatformSkill|null>(null),[deleteError,setDeleteError]=useState('');
  const all=platformSkills(store),categories=[...new Set(all.map(k=>k.category))].sort(),shown=all.filter(k=>(status==='全部'||k.enabled===(status==='启用'))&&(category==='全部'||k.category===category)&&[k.name,k.category,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(shown.length/12)),current=Math.min(page,pages),rows=shown.slice((current-1)*12,current*12);
  const open=(k:PlatformSkill)=>{setDraft(structuredClone(k));setOriginal(JSON.stringify(k))};
  const close=()=>{if(draft&&JSON.stringify(draft)!==original&&!window.confirm('放弃未保存的技能配置？'))return;setDraft(null)};
  const patch=(v:Partial<PlatformSkill>)=>setDraft(d=>d?{...d,...v}:d);
  const issue=draft?platformSkillIssue(store,draft):'';
+ const deleteIssue=deleting?platformSkillDeletionIssue(store,deleting.id):'';
+ function confirmDelete(){
+  if(!deleting)return;const next=removePlatformSkill(store,user,deleting.id);
+  if(next===store){setDeleteError(platformSkillDeletionIssue(store,deleting.id)||'无权删除此技能。');return}
+  try{persistEditorStore(next,store)}catch(e){setDeleteError(e instanceof Error?e.message:'删除失败');return}
+  setStore(next);setDeleting(null);notify('技能已删除');
+ }
  const save=()=>{if(!draft)return;const next=savePlatformSkill(store,user,draft);if(next===store){notify('未保存，请检查权限和配置');return}setStore(next);setDraft(null);notify('内置技能已保存')};
  return <div className="cap-workspace">
   <div className="cap-overview"><div><span className="cap-eyebrow">平台能力</span><h2>内置技能目录</h2><p>维护任务指引与参数，开放给教师和学生配置到分身。</p></div><button className="primary" onClick={()=>open(newSkill())}>＋ 新增内置技能</button>
    <div className="cap-metrics"><div><small>技能总数</small><strong>{all.length}</strong></div><div><small>已启用</small><strong>{all.filter(k=>k.enabled).length}</strong></div><div><small>分身关联次数</small><strong>{all.reduce((n,k)=>n+platformSkillUsage(store,k.id),0)}</strong></div></div>
   </div>
+  <SkillCreationSettings store={store} user={user} setStore={setStore} notify={notify}/>
   <section className="cap-surface"><div className="cap-section-heading"><div><h2>技能目录</h2><p>平台维护的任务指引，可由师生挂载到分身并用于商品会话。</p></div></div>
    <details className="cap-usage-guide"><summary>如何使用官方模板</summary><ol><li>官方模板已配置任务指引与适用角色，可直接使用或编辑。</li><li>教师或学生进入「我的分身 → 配置 → 能力配置」，选择适合的技能并保存。</li><li>创建并发布关联技能的商品后，已配置的模型可使用技能指引。参数校验仅检查输入结构。</li><li>需要新技能时，点击「新增内置技能」，可从官方模板带入配置再修改。</li></ol></details>
    <div className="cap-filters"><input aria-label="搜索内置技能" placeholder="搜索名称、分类或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><select aria-label="技能分类" value={category} onChange={e=>{setCategory(e.target.value);setPage(1)}}>{['全部',...categories].map(x=><option key={x} value={x}>{x==='全部'?'全部分类':x}</option>)}</select><select aria-label="技能状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部','启用','停用'].map(x=><option key={x} value={x}>{x==='全部'?'全部状态':x}</option>)}</select>
@@ -41,7 +51,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
     {isOfficialSkill(k.id)&&<span className="cap-official">官方模板</span>}
     <h3>{k.name}</h3><p className="cap-skill-description">{k.description}</p>
     <dl className="cap-skill-meta"><div><dt>开放范围</dt><dd>{k.roles.join('、')}</dd></div><div><dt>关联分身</dt><dd>{platformSkillUsage(store,k.id)} 个</dd></div><div><dt>输入参数</dt><dd>{k.fields.length} 项</dd></div></dl>
-    <div className="cap-skill-footer"><button className="primary" onClick={()=>open(k)}>编辑技能</button><button onClick={()=>{setTest(k);setRaw(JSON.stringify(Object.fromEntries(k.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:''])),null,2));setResult('')}}>校验参数</button><button className="cap-state-action" onClick={()=>{if(!window.confirm((k.enabled?'停用':'启用')+'此技能？已关联 '+platformSkillUsage(store,k.id)+' 个分身。'))return;const next=savePlatformSkill(store,user,{...k,enabled:!k.enabled});if(next!==store){setStore(next);notify('技能状态已更新')}}}>{k.enabled?'停用':'启用'}</button></div>
+    <div className="cap-skill-footer"><button className="primary" onClick={()=>open(k)}>编辑技能</button><button onClick={()=>{setTest(k);setRaw(JSON.stringify(Object.fromEntries(k.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:''])),null,2));setResult('')}}>校验参数</button><button className="cap-state-action" onClick={()=>{if(!window.confirm((k.enabled?'停用':'启用')+'此技能？已关联 '+platformSkillUsage(store,k.id)+' 个分身。'))return;const next=savePlatformSkill(store,user,{...k,enabled:!k.enabled});if(next!==store){setStore(next);notify('技能状态已更新')}}} >{k.enabled?'停用':'启用'}</button><button className="cap-delete-action" onClick={()=>{setDeleting(k);setDeleteError('')}}>删除</button></div>
    </article>)}</div>
    {!shown.length&&<p className="cap-empty">没有符合条件的技能，请调整筛选条件。</p>}
    {pages>1&&<div className="cap-pagination"><span>第 {current} / {pages} 页</span><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</section>
@@ -57,6 +67,10 @@ export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
     {draft.fields.map((f,i)=><div className="cap-param" key={i}><input aria-label={'参数名 '+(i+1)} placeholder="英文参数名" value={f.name} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,name:e.target.value}:x)})}/><select aria-label={'参数类型 '+(i+1)} value={f.type} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,type:e.target.value as typeof f.type}:x)})}>{['string','number','boolean'].map(t=><option key={t}>{t}</option>)}</select><label><input type="checkbox" checked={f.required} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,required:e.target.checked}:x)})}/>必填</label><button onClick={()=>patch({fields:draft.fields.filter((_,j)=>i!==j)})}>移除</button></div>)}</div>
    <label className="field cap-wide">输出 JSON Schema<textarea value={draft.outputSchema} onChange={e=>patch({outputSchema:e.target.value})}/><small>保存输出结构说明，当前不会强制约束模型回复格式。</small></label></div>
    <div className="modal-actions">{issue&&<small className="cap-error" role="status">{issue}</small>}<button onClick={close}>取消</button><button className="primary" disabled={!!issue||JSON.stringify(draft)===original} onClick={save}>保存技能</button></div></Dialog>}
+  {deleting&&<Dialog title="删除内置技能" onClose={()=>setDeleting(null)}><p>确认删除「{deleting.name}」？</p><p className="muted">删除后将从平台技能目录移除，师生无法再次选择。已有历史版本会保留。</p>
+   {isOfficialSkill(deleting.id)&&<p className="cap-form-note">此技能为官方模板，删除后不会自动恢复。</p>}
+   {(deleteIssue||deleteError)&&<p className="cap-error" role="alert">{deleteIssue||deleteError}</p>}
+   <div className="modal-actions"><button onClick={()=>setDeleting(null)}>取消</button><button className="cap-delete-action" disabled={!!deleteIssue} onClick={confirmDelete}>确认删除</button></div></Dialog>}
   {test&&<Dialog title={'测试 · '+test.name} onClose={()=>setTest(null)}><label className="field">输入 JSON<textarea value={raw} onChange={e=>{setRaw(e.target.value);setResult('')}}/></label><p className="muted">此处校验输入结构。实际对话效果需在挂载后的商品会话中验证。</p>{result&&<p role="status">{result}</p>}<div className="modal-actions"><button onClick={()=>setTest(null)}>关闭</button><button className="primary" onClick={()=>{try{const v=mcpInput(raw);const bad=Object.keys(v).some(k=>!test.fields.some(f=>f.name===k))||test.fields.some(f=>f.required&&!Object.hasOwn(v,f.name)||Object.hasOwn(v,f.name)&&typeof v[f.name]!==f.type);setResult(bad?'参数缺失或类型不匹配。':'输入结构校验通过。')}catch{setResult('请输入有效 JSON 对象。')}}}>校验输入</button></div></Dialog>}
  </div>;
 }
