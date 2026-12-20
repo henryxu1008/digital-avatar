@@ -23,7 +23,11 @@ try{
  await page.goto(route('管理端','技能管理'));
  if(process.env.CAP_SCREENSHOT_DIR){await page.getByText('内置技能目录',{exact:true}).waitFor();await page.screenshot({path:path.join(process.env.CAP_SCREENSHOT_DIR,'01-skills.png')})}
  await page.getByRole('button',{name:/新增内置技能/}).click();
- const skill=page.getByRole('dialog',{name:'新增内置技能'});
+ const create=page.getByRole('dialog',{name:'新增内置技能'});
+ await create.getByLabel('技能创建指令').fill('根据主题整理教学案例。');
+ await create.getByRole('button',{name:'按原指令生成草稿'}).click();
+ await create.getByRole('button',{name:'填入技能表单'}).click();
+ const skill=page.getByRole('dialog',{name:'检查内置技能草稿'});
  await skill.getByLabel('技能名称').fill('教学案例整理');
  await skill.getByLabel('用途说明').fill('整理教学案例');
  await skill.getByLabel('执行说明').fill('根据主题整理案例。');
