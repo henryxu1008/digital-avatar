@@ -9,12 +9,12 @@ import {platformDraftModel,platformDraftSignature} from './platform-skill-draft'
 import type {GrsaiResult} from './grsai-client';
 
 export type AssistantActivity={dirty:boolean;busy:boolean};
-type Props={store:Store;user:User;onApply:(d:InstructionDraft)=>boolean;
+type Props={store:Store;user:User;startOpen?:boolean;initialRequest?:string;onApply:(d:InstructionDraft)=>boolean;
  onActivityChange:(state:AssistantActivity)=>void;
  onRecord:(modelId:number,request:string,result:GrsaiResult,signature:string)=>string};
 
-export function PlatformSkillDraftAssistant({store,user,onApply,onRecord,onActivityChange}:Props){
- const [expanded,setExpanded]=useState(false),[request,setRequest]=useState(''),[key,setKey]=useState('');
+export function PlatformSkillDraftAssistant({store,user,startOpen=false,initialRequest='',onApply,onRecord,onActivityChange}:Props){
+ const [expanded,setExpanded]=useState(startOpen),[request,setRequest]=useState(initialRequest),[key,setKey]=useState('');
  const [preview,setPreview]=useState<InstructionDraft|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const controller=useRef<AbortController|null>(null),record=useRef(onRecord);record.current=onRecord;
@@ -48,7 +48,7 @@ export function PlatformSkillDraftAssistant({store,user,onApply,onRecord,onActiv
   finally{if(controller.current===abort){controller.current=null;setBusy(false)}}
  }
  return <div className="cap-wide cap-draft-assistant">
-  <button type="button" aria-expanded={expanded} onClick={()=>{if(!busy){setExpanded(!expanded);setError('')}}}>技能创建助手{!expanded&&dirty?' · 有未填入的草稿':''}</button>
+  {!startOpen&&<button type="button" aria-expanded={expanded} onClick={()=>{if(!busy){setExpanded(!expanded);setError('')}}}>技能创建助手{!expanded&&dirty?' · 有未填入的草稿':''}</button>}
   {expanded&&<div className="cap-draft-body">
    <p className="muted">描述任务，生成名称、用途和执行说明。确认后仍可在下方编辑开放范围与参数，保存后才会发布到目录。</p>
    <label className="field">技能创建指令<textarea maxLength={4000} rows={4} disabled={busy} value={request} onChange={e=>{setRequest(e.target.value);setPreview(null);setError('')}} placeholder="例如：根据课程知识点生成练习题，并附参考答案和解析。"/></label>

@@ -24,10 +24,15 @@ try{
  if(process.env.CAP_SCREENSHOT_DIR){await page.getByText('内置技能目录',{exact:true}).waitFor();await page.screenshot({path:path.join(process.env.CAP_SCREENSHOT_DIR,'01-skills.png')})}
  await page.getByRole('button',{name:/新增内置技能/}).click();
  const skill=page.getByRole('dialog',{name:'新增内置技能'});
- await skill.getByLabel('技能名称').fill('教学案例整理');
- await skill.getByLabel('用途说明').fill('整理教学案例');
- await skill.getByLabel('执行说明').fill('根据主题整理案例。');
- await skill.getByRole('button',{name:'保存技能'}).click();
+ await skill.getByLabel('技能创建指令').fill('根据主题整理教学案例。');
+ await skill.getByRole('button',{name:'按原指令生成草稿'}).click();
+ await skill.getByRole('button',{name:'填入技能表单'}).click();
+ await page.getByRole('dialog',{name:'检查内置技能草稿'}).waitFor();
+ const review=page.getByRole('dialog',{name:'检查内置技能草稿'});
+ await review.getByLabel('技能名称').fill('教学案例整理');
+ await review.getByLabel('用途说明').fill('整理教学案例');
+ await review.getByLabel('执行说明').fill('根据主题整理案例。');
+ await review.getByRole('button',{name:'保存技能'}).click();
  await page.getByText('教学案例整理',{exact:true}).waitFor();
  await page.goto(route('管理端','MCP工具管理'));
  if(process.env.CAP_SCREENSHOT_DIR){await page.getByText('MCP 服务与工具',{exact:true}).waitFor();await page.getByText('内置技能已保存',{exact:true}).waitFor({state:'hidden'});await page.screenshot({path:path.join(process.env.CAP_SCREENSHOT_DIR,'02-mcp.png')})}

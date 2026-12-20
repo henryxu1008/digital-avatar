@@ -20,7 +20,7 @@ try{
  await dialog.getByRole('button',{name:'按原指令创建'}).click();
  await dialog.getByLabel('技能名称').fill('课堂笔记整理');
  await dialog.getByRole('button',{name:'复制草稿'}).click();
- await dialog.getByText('草稿已复制。可在管理端新增内置技能时导入。').waitFor();
+ await dialog.getByText('草稿已复制，可用于保存或分享。').waitFor();
  const copied=await page.evaluate(()=>navigator.clipboard.readText());
  assert.equal(JSON.parse(copied).name,'课堂笔记整理');
  page.once('dialog',d=>d.accept());
@@ -30,14 +30,13 @@ try{
  await page.getByRole('button',{name:/新增内置技能/}).click();
  dialog=page.getByRole('dialog',{name:'新增内置技能'});
  if(process.env.SKILL_EDITOR_SCREENSHOT)await dialog.screenshot({path:process.env.SKILL_EDITOR_SCREENSHOT});
+ await dialog.getByLabel('技能创建指令').fill(JSON.parse(copied).instruction);
+ await dialog.getByRole('button',{name:'按原指令生成草稿'}).click();
+ await dialog.getByRole('button',{name:'填入技能表单'}).click();
+ dialog=page.getByRole('dialog',{name:'检查内置技能草稿'});
+ await dialog.getByLabel('技能名称').fill('课堂笔记整理');
  const advanced=dialog.locator('details.cap-editor-advanced');
  assert.equal(await advanced.getAttribute('open'),null);
- await dialog.getByText('从技能创建助手导入草稿').click();
- await dialog.getByLabel('助手草稿 JSON').fill('{invalid');
- await dialog.getByRole('button',{name:'导入草稿'}).click();
- await dialog.getByText(/模型未返回有效的技能草稿/).waitFor();
- await dialog.getByLabel('助手草稿 JSON').fill(copied);
- await dialog.getByRole('button',{name:'导入草稿'}).click();
  assert.equal(await dialog.getByLabel('技能名称').inputValue(),'课堂笔记整理');
  await advanced.locator('summary').click();
  await dialog.getByRole('button',{name:'＋ 添加参数'}).click();

@@ -80,7 +80,7 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onCharge,onNav
  async function copyDraft(){
   if(!draft)return;
   const json=JSON.stringify(draft,null,2);
-  try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(json);setCopyStatus('草稿已复制。可在管理端新增内置技能时导入。');setCopyFallback(false)}
+  try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(json);setCopyStatus('草稿已复制，可用于保存或分享。');setCopyFallback(false)}
   catch{setCopyFallback(true);setCopyStatus('请手动复制下方草稿内容。')}
  }
  if(!allowed)return <div className="overlay"><section className="modal skill-modal" role="dialog" aria-modal="true" aria-label="技能创建助手"><p role="alert">技能创建助手已停用或开放范围已变更。</p><button aria-label="关闭技能创建助手" onClick={close}>关闭</button></section></div>;
@@ -105,7 +105,7 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onCharge,onNav
    <label className="field">技能名称<input data-skill-focus maxLength={80} value={draft.name} onChange={e=>{setDraft({...draft,name:e.target.value});setError('')}}/></label>
    <label className="field">技能用途<textarea maxLength={500} value={draft.description} onChange={e=>{setDraft({...draft,description:e.target.value});setError('')}}/></label>
    <label className="field">执行指令<textarea rows={7} maxLength={4000} value={draft.instruction} onChange={e=>{setDraft({...draft,instruction:e.target.value});setError('')}}/><small>描述模型在使用此技能时如何处理任务及输出结果。</small></label>
-   <div className="creator-examples"><button type="button" onClick={()=>void copyDraft()}>复制草稿</button><small>可供管理员导入平台技能目录。</small></div>
+   <div className="creator-examples"><button type="button" onClick={()=>void copyDraft()}>复制草稿</button><small>可复制草稿用于保存或分享。</small></div>
    {copyStatus&&<p className="muted" role="status">{copyStatus}</p>}
    {copyFallback&&<label className="field">草稿 JSON<textarea readOnly rows={5} value={JSON.stringify(draft,null,2)} onFocus={e=>e.target.select()}/></label>}
   </div>}
