@@ -1,0 +1,48 @@
+import {legacySeedStore} from './legacy-demo-store.ts';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+const origin='http://127.0.0.1:4301',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4301','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const page=await browser.newPage();
+ await page.goto(origin);
+ await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},legacySeedStore());
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('版本公告'));await page.reload();
+ if(process.env.ANNOUNCEMENT_PAGE_SCREENSHOT)await page.screenshot({path:process.env.ANNOUNCEMENT_PAGE_SCREENSHOT});
+ await page.getByRole('button',{name:'＋ 新增公告'}).click();
+ const dialog=page.getByRole('dialog',{name:'公告配置'});
+ await dialog.getByLabel('公告标题').fill('课程更新');
+ await dialog.getByLabel('公告内容').fill('请查看更新说明。');
+ await dialog.getByRole('button',{name:'关闭公告配置'}).click();
+ await dialog.getByRole('button',{name:'继续编辑'}).click();
+ assert.equal(await dialog.getByLabel('公告标题').inputValue(),'课程更新');
+ if(process.env.ANNOUNCEMENT_SCREENSHOT)await page.screenshot({path:process.env.ANNOUNCEMENT_SCREENSHOT});
+ await dialog.getByLabel('图片、音频或视频').setInputFiles({name:'notice.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+ await dialog.getByRole('button',{name:'发布公告'}).click();
+ await page.getByRole('heading',{name:/课程更新/}).waitFor();
+ await page.getByLabel('搜索公告').fill('不存在');
+ await page.getByRole('button',{name:'清除筛选'}).click();
+ await page.getByRole('button',{name:'查看',exact:true}).click();
+ await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await page.getByRole('button',{name:'停用',exact:true}).click();
+ await page.getByRole('button',{name:'取消',exact:true}).click();
+ await page.getByRole('button',{name:'＋ 新增公告'}).click();
+ await dialog.getByLabel('公告标题').fill('待补充草稿');
+ await dialog.getByRole('button',{name:'保存草稿'}).click();
+ const draftRow=page.locator('.announcement-row').filter({hasText:'待补充草稿'});
+ await draftRow.waitFor();
+ assert.equal(await draftRow.getByRole('button',{name:'发布',exact:true}).isDisabled(),true);
+ await draftRow.getByRole('button',{name:'删除草稿'}).click();
+ await page.getByRole('button',{name:'确认删除'}).click();
+ await draftRow.waitFor({state:'hidden'});
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
+ await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
+ await page.getByRole('button',{name:'消息通知'}).click();
+ const notice=page.getByRole('dialog',{name:'消息通知'});
+ await notice.getByText('课程更新',{exact:true}).waitFor();
+ await notice.getByRole('img',{name:'notice.png'}).waitFor();
+ assert.equal(await notice.getByRole('img',{name:'notice.png'}).count(),1);
+ console.log('Announcement media publishing and notification passed');
+}finally{if(browser)await browser.close();server.kill()}
