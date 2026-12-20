@@ -27,7 +27,7 @@ try{
  await btn('退出登录').click();await p.goto(origin+'/#/visitor');await btn('资源广场').click();
  await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
  await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
- await p.getByText('本商品按实际模型用量计费，已启用真实调用。').waitFor();
+ await p.getByText('平台调用状态',{exact:true}).waitFor();
  if(await p.getByLabel('使用真实模型调用').count())throw Error('模型计费不应允许关闭真实调用');
  await p.getByLabel('API Key',{exact:true}).fill('test-key');
  await p.route('https://example.com/v1/chat/completions',async route=>{

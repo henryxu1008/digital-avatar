@@ -12,7 +12,14 @@ try{
  const route=(role,page)=>p.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page));
  await p.goto(origin);await seedPublishedProduct(p);await login('学生端','S001','Student@2026');
  await route('学生端','资源广场');const card=p.locator('.directory-card').filter({hasText:'测试学习商品'});await button(card,'开始对话').click();
+ await p.route('https://example.com/v1/chat/completions',async r=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
+  if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});
+  return r.fulfill({headers,json:{choices:[{message:{content:'供需关系讲解'}}],usage:{prompt_tokens:3,completion_tokens:4}}});
+ });
+ await p.getByLabel('API Key',{exact:true}).fill('test-key');
  await p.getByLabel('会话消息').fill('解释供需关系');await button(p,'发送').click();
+ await p.getByText('供需关系讲解',{exact:true}).waitFor();
  await p.getByText('评价此商品',{exact:true}).click();await p.getByLabel('评分').selectOption('4');await p.getByLabel('评价内容').fill('讲解清晰');await button(p,'保存评价').click();await p.getByText('评价已保存。').waitFor();
  await button(p,'退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','商品管理');
  const product=p.getByRole('article').filter({hasText:'测试学习商品'});await product.getByText('商品详情与评价').click();await button(product,'处理评价').click();

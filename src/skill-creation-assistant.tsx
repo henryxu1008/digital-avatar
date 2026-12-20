@@ -81,10 +81,10 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onCharge,onNav
   {!showDraft||!draft?<div className="creator-body">
    <label className="field">技能创建指令<textarea data-skill-focus rows={6} maxLength={4000} disabled={busy} value={request} onChange={e=>{setRequest(e.target.value);setError('')}} placeholder="例如：为公共经济学课堂创建练习题生成技能，按知识点生成题目、答案和解析。"/></label>
    {policy.examples.length>0&&<div className="creator-examples"><span>试用示例</span>{policy.examples.map((ex,i)=><button key={i} disabled={busy} onClick={()=>{if(!request.trim()||request===ex||window.confirm('用示例替换当前描述？'))setRequest(ex)}}>{'示例 '+(i+1)}</button>)}</div>}
-   {model&&connection?<><p className="muted">生成模型：{model.name}。成功生成草稿后按实际 Token 扣除共享积分。停止等待或生成失败不扣平台积分，供应商仍可能收取接口费用。</p>
+   {model&&connection?<><p className="muted">平台自动匹配生成服务。成功生成草稿后按实际 Token 扣除共享积分。停止等待或生成失败不扣平台积分，供应商仍可能收取接口费用。</p>
     {quote.rates&&<p className="notice">输入 {quote.rates.inputRate} / 输出 {quote.rates.outputRate} 积分 / 1000 Token。预估 {quote.estimate?.toFixed(4)} 积分，可用 {quote.balance?.toFixed(4)} 积分。预估按 1024 输出 Token 计算，实际以供应商用量为准。</p>}
     {quote.error&&<p className="notice" role="status">{quote.error}</p>}
-    {needsKey&&<label className="field">模型 API Key（仅本次使用）<input type="password" autoComplete="off" value={key} disabled={busy} onChange={e=>setKey(e.target.value)}/></label>}</>:<p className="muted">尚无可用的通用对话模型，可先按原指令创建草稿。{quote.error}</p>}
+    {needsKey&&<label className="field">演示环境临时 API Key<input type="password" autoComplete="off" value={key} disabled={busy} onChange={e=>setKey(e.target.value)}/></label>}</>:<p className="muted">平台暂无可用的生成服务，可先按原指令创建草稿。{quote.error}</p>}
   </div>:<div className="creator-body">
    <p className="notice">{source} · 请核对任务和输出要求，保存后即可编辑。{source==='AI 生成草稿'&&charged!==null&&' 已扣 '+charged.toFixed(4)+' 积分。'}</p>
    <label className="field">技能名称<input data-skill-focus maxLength={80} value={draft.name} onChange={e=>{setDraft({...draft,name:e.target.value});setError('')}}/></label>

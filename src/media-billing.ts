@@ -19,7 +19,7 @@ export type MediaTask=typeof mediaTasks[number];
 export const mediaTaskLabels:Record<MediaTask,string>={'image-generation':'图片生成','speech-synthesis':'语音合成','video-generation':'视频生成'};
 export const mediaUnits:Record<MediaTask,string>={'image-generation':'张','speech-synthesis':'秒','video-generation':'秒'};
 export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;imageOptions?:ImageOptions;imageChoices?:ImageChoices;parameters?:MediaParameters;paths?:MediaPaths;custom?:CustomMediaProtocol;roles?:MediaRole[];rates:Partial<Record<MediaTask,string>>};
-export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment};
+export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment;productId?:string;sessionId?:string;authorShare?:number;platformRetained?:number};
 export function validMediaBilling(m:Pick<Model,'tasks'|'inputs'|'outputs'>,b?:MediaBilling){
  if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!isMediaProtocol(b.protocol))return false;
  if(b.parameters!==undefined&&!validMediaParameters(b.parameters)||b.roles!==undefined&&!validMediaRoles(b.roles))return false;

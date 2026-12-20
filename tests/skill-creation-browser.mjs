@@ -11,6 +11,7 @@ try{
  await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  const url=origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('技能库');
  await page.goto(url);
+ await page.getByRole('button',{name:'技能创建助手'}).waitFor();
  await page.evaluate(()=>{
   const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));
   s.models.push({id:999,provider:'测试',name:'test-model',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://model.example/v1'},pointRates:{inputRate:'2',outputRate:'4'}});
@@ -27,7 +28,7 @@ try{
  await page.getByRole('button',{name:'技能创建助手'}).click();
  let dialog=page.getByRole('dialog',{name:'技能创建助手'});
  await dialog.getByLabel('技能创建指令').fill('创建一个案例分析技能');
- await dialog.getByLabel('模型 API Key（仅本次使用）').fill('test-key');
+ await dialog.getByLabel('演示环境临时 API Key').fill('test-key');
  await dialog.getByRole('button',{name:'AI 生成草稿'}).click();
  await dialog.getByLabel('技能名称').waitFor();
  await dialog.getByText(/已扣 4.0000 积分/).waitFor();
@@ -48,7 +49,7 @@ try{
  dialog=page.getByRole('dialog',{name:'技能创建助手'});
  await dialog.getByLabel('技能创建指令').fill('整理课堂笔记。保留核心概念。');
  omitUsage=true;
- await dialog.getByLabel('模型 API Key（仅本次使用）').fill('test-key');
+ await dialog.getByLabel('演示环境临时 API Key').fill('test-key');
  await dialog.getByRole('button',{name:'AI 生成草稿'}).click();
  await dialog.getByRole('alert').getByText(/Token 用量/).waitFor();
  await dialog.getByRole('button',{name:'按原指令创建'}).click();

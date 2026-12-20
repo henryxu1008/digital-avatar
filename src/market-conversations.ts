@@ -94,7 +94,7 @@ export function updateMarketConversation(s:Store,p:MarketPrincipal,id:string,cha
 export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number):string|undefined{
  const buyer=principalKey(s,p);if(!buyer)return '登录状态已失效，请重新登录。';
  const entry=resolveMarketEntry(s,platform,key,p);if(!entry?.products[0]?.policy)return '商品已下架或课程授权已失效，请重新选择商品。';
- if(entry.products[0].policy.pricingMode==='model'&&modelId===undefined)return '本商品按模型计费，请在会话工作区选择可用模型后调用。';
+ if(entry.products[0].policy.pricingMode==='model'&&modelId===undefined)return '本商品需由平台匹配已配置费率的模型，请联系管理员。';
  const value=text.trim();if(!value)return '请输入消息。';
  if(value.length>2000)return '消息不能超过 2000 字。';
  if(evidence&&(!evidence.name||!evidence.excerpt.trim()||evidence.excerpt.length>800))return '附件摘录无效，请重新选择文件。';
