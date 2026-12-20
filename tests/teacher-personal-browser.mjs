@@ -14,7 +14,7 @@ try{
  const sidebar=p.getByRole('navigation',{name:'教师端导航'});
  for(const name of ['教学工作台','资源广场','我的分身','我的资源','我的账户','运营实训'])await button(sidebar,name).waitFor();
  await button(sidebar,'我的资源').click();await button(sidebar,'知识库').click();await p.getByRole('heading',{name:'知识库',exact:true}).first().waitFor();
- await button(sidebar,'我的分身').click();await button(sidebar,'分身列表').click();
+ await button(sidebar,'我的分身').click();await p.getByRole('heading',{name:'我的分身',exact:true}).first().waitFor();
  await route('我的分身');await button(p,'＋ 创建分身').click();
  const dialog=p.getByRole('dialog');
  
