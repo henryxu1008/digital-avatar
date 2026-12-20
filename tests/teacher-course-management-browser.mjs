@@ -37,7 +37,7 @@ try{
  await edit.waitFor({state:'hidden'});await p.locator('.teacher-course-card').filter({hasText:editedName}).waitFor({state:'hidden'});
  await p.getByLabel('教学状态',{exact:true}).selectOption('全部');
  await p.locator('.teacher-course-card').filter({hasText:'课程改名浏览器测试'}).getByRole('button',{name:'课程详情'}).click();
- await p.locator('.teacher-course-banner-icon').waitFor();await btn('结课').click();
+ await p.locator('.teacher-course-detail .teacher-course-banner').waitFor();await btn('结课').click();
  const closing=p.getByRole('dialog',{name:'确认结课'});await closing.getByText('当前待处理记录').waitFor();
  await closing.getByRole('button',{name:'确认结课'}).click();await btn('重新开课').click();
  await p.getByRole('dialog',{name:'确认重新开课'}).getByRole('button',{name:'确认重新开课'}).click();

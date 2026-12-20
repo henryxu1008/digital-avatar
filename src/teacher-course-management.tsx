@@ -26,6 +26,18 @@ function CourseMetaIcon({kind}:{kind:'term'|'class'|'files'}){
  const paths={term:'M4 7h16v13H4zM8 4v6m8-6v6M4 12h16',class:'M3 9l9-5 9 5-9 5zM6 11v5c4 3 8 3 12 0v-5',files:'M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h7'};
  return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]}/></svg>;
 }
+const resourceIcons:Record<string,string>={
+ '教材与资料':'M4 5h6l2 2 2-2h6v14h-6l-2 2-2-2H4zM12 7v14',
+ '问答库':'M4 5h16v11H9l-5 4zM8 9h8m-8 3h5',
+ '课程专属商品':'m12 3 9 5-9 5-9-5zM3 8v9l9 5 9-5V8M12 13v9',
+ '作业与测验':'M6 4h12v17H6zM9 9l2 2 4-4M9 15h6',
+ '实验安排':'M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M7 16h10',
+ '学情分析':'M4 20V5m0 15h16M8 16v-4m5 4V8m5 8V5',
+ '班级与学生':'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 20v-2a7 7 0 0 1 14 0v2m1-16a4 4 0 0 1 0 8m1 2a6 6 0 0 1 4 6'
+};
+function ResourceIcon({title}:{title:string}){
+ return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={resourceIcons[title]}/></svg>;
+}
 export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onEdit,onDelete,onTransition,onNavigate}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user);
  const storageKey='teacher-course-list:'+user.id;
@@ -56,12 +68,11 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
   {title:'学情分析',description:'查看授权学生学习反馈',count:cls?cls.studentIds.length+' 名学生':'班级未分配',page:'学情分析'},
   {title:'班级与学生',description:'查看课程所属班级和名单',count:cls?.name||'未分配',page:'班级与学生'}
  ]:[];
- if(course)return <div className="teacher-course-ui">
+ if(course)return <div className="teacher-course-ui teacher-course-detail">
   <button className="teacher-course-back" onClick={()=>setSelected(null)}>← 返回课程列表</button>
   <section className="teacher-course-banner">
-   <div className="teacher-course-banner-icon" aria-hidden="true">▤</div>
-   <div className="teacher-course-banner-copy"><span className="teacher-course-status">{status(course)}</span><h1>{course.name}</h1><p>{course.courseIntro||'暂无课程简介'}</p></div>
-   <div className="teacher-course-actions"><button onClick={()=>onEdit(course)}>编辑信息</button><button className="teacher-course-primary" onClick={()=>setTransition(course.id)}>{transitionLabel(course)}</button></div>
+   <div className="teacher-course-banner-copy"><span className="teacher-course-status" data-phase={status(course)}><i aria-hidden="true"/>{status(course)}</span><h1>{course.name}</h1><p>{course.courseIntro||'暂无课程简介'}</p></div>
+   <div className="teacher-course-banner-side"><CourseArtwork/><div className="teacher-course-actions"><button onClick={()=>onEdit(course)}>编辑信息</button><button className="teacher-course-primary" onClick={()=>setTransition(course.id)}>{transitionLabel(course)}</button></div></div>
   </section>
   <section className="teacher-course-panel"><h2>课程信息</h2><dl className="teacher-course-facts">
    <div><dt>学年学期</dt><dd>{[course.academicYear,course.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div>
@@ -73,8 +84,11 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
     {course.teachingHistory.slice().reverse().map((event,i)=><p key={i}>{event.from} → {event.to} · {store.users.find(u=>u.id===event.actorId)?.name||event.actorId} · {new Date(event.time).toLocaleString('zh-CN')}</p>)}
    </details>}
   </section>
-  <section className="teacher-course-panel"><h2>课程教学资源</h2><p className="teacher-course-muted">以下操作均进入当前课程的授权工作空间。</p>
-   <div className="teacher-course-links">{links.map(l=><button key={l.page} onClick={()=>onNavigate(l.page,course.id)}><span><strong>{l.title}</strong><small>{l.description}</small><em>{l.count}</em></span><span aria-hidden="true">→</span></button>)}</div>
+  <section className="teacher-course-panel teacher-course-resources"><h2>课程教学资源</h2><p className="teacher-course-muted">进入当前课程的教学工作空间。</p>
+   <div className="teacher-course-links">{links.map(l=><button key={l.page} onClick={()=>onNavigate(l.page,course.id)}>
+    <span className="teacher-resource-top"><span className="teacher-resource-icon"><ResourceIcon title={l.title}/></span><span className="teacher-resource-arrow" aria-hidden="true">↗</span></span>
+    <strong>{l.title}</strong><small>{l.description}</small><em>{l.count}</em>
+   </button>)}</div>
   </section>
   {transitionDialog}
  </div>;
