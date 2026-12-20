@@ -21,7 +21,7 @@ export function creationBillingQuote(s:Store,userId:string,messages:{role:string
  if(!user||!creationAllowed(s,userId))return {error:'技能创建助手未开放或当前账号无权限。'};
  if(!creationPolicyMatches(s,messages))return {error:'助手配置已更新，请重新生成草稿。'};
  if(messages.some(m=>contentBlocked(s,m.content,'对话输入')))return {error:'创建指令未通过内容安全规则。'};
- const route=resolveModelRoute(s,user,'通用对话');
+ const route=resolveModelRoute(s,user,'通用对话',undefined,true);
  if(route.error||route.modelId===undefined)return {error:route.error||'尚未配置模型。'};
  const rates=modelPointRates(s,route.modelId);
  if(!rates)return {error:'当前模型未配置积分费率，请联系管理员。'};

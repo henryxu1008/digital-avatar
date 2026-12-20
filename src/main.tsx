@@ -491,7 +491,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='对账管理'&&<>{header(page,'核查余额与流水差异。')}<ReconciliationPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='敏感词与策略'&&<>{header(page,'配置与测试本地内容安全规则。')}<SafetyPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
 
- {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='场景路由'&&<>{header(page,'配置模型分配、备用切换与调用限制。')}<ModelRoutingPanel key={page} store={store} user={user} setStore={setStore} notify={setToast} onModels={()=>{if(canManageAdminPage(store,user,'模型管理'))navigate('模型管理');else setToast('无模型管理权限。')}}/></>}
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='场景路由'&&<>{header(page,'配置模型分配、备用切换与调用限制。')}<ModelRoutingPanel key={page} store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={avatarLeaveGuard} onModels={()=>{if(canManageAdminPage(store,user,'模型管理'))navigate('模型管理');else setToast('无模型管理权限。')}}/></>}
 
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='测试数据重置'&&<>{header(page,'清理当前浏览器的课程测试数据。')}<CourseTestResetPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&openPages.map(p=>p===page&&<OpenPlatformPanel key={p} page={p} store={store} user={user} setStore={setStore}/>)}

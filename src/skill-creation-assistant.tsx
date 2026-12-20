@@ -21,7 +21,7 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onCharge,onNav
  const controller=useRef<AbortController|null>(null),saved=useRef(false);
  const chargeRef=useRef(onCharge);chargeRef.current=onCharge;
  const [charged,setCharged]=useState<number|null>(null);
- const route=resolveModelRoute(store,user,'通用对话');
+ const route=resolveModelRoute(store,user,'通用对话',undefined,true);
  const model=store.models.find(m=>m.id===route.modelId),connection=model&&modelConnection(model);
  const needsKey=!!connection&&!isLocalConnection(connection);
  const policy=creationPolicy(store),allowed=creationAllowed(store,user.id);

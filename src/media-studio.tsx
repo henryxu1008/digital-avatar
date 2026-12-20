@@ -6,6 +6,8 @@ import {mediaTasks,mediaTaskLabels,mediaUnits,mediaModelAvailable,mediaPoints,me
 import type {MediaTask} from './media-billing';
 import {generateMedia} from './media-client';
 import {spendablePoints} from './wallet-allocation';
+import {mediaRouteModel} from './capability-routing';
+import {automaticRoutingEnabled} from './routing-mode';
 
 async function durationOf(blob:Blob,task:MediaTask,signal:AbortSignal):Promise<number>{
  if(task==='image-generation')return 1;
@@ -25,7 +27,9 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
  const [prompt,setPrompt]=useState(''),[key,setKey]=useState(''),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const controller=useRef<AbortController|null>(null),latest=useRef(store);latest.current=store;
  useEffect(()=>()=>controller.current?.abort(),[]);
- const models=store.models.filter(m=>mediaModelAvailable(m,task)),model=models.find(m=>m.id===modelId)||models[0],billing=model?.mediaBilling;
+ const models=store.models.filter(m=>mediaModelAvailable(m,task));
+ const routed=mediaRouteModel(store,task),hasRoute=automaticRoutingEnabled(store)||!!store.modelRouting?.capabilityRoutes?.[task]?.length;
+ const model=models.find(m=>m.id===modelId)||(modelId?undefined:routed||(!hasRoute?models[0]:undefined)),billing=model?.mediaBilling;
  const connectionIdentity=JSON.stringify([model?.id,billing]);
  useEffect(()=>{setKey('');setConsent(false)},[connectionIdentity]);
  const quantity=task==='image-generation'?1:units,rate=billing?.rates[task];
@@ -59,7 +63,7 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
    <fieldset disabled={busy}>
     <div className="training-form-grid">
      <label className="field">生成类型<select value={task} onChange={e=>{setTask(e.target.value as MediaTask);setModelId(0);resetCredentials()}}>{mediaTasks.map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}</select></label>
-     <label className="field">模型<select value={model?.id||''} onChange={e=>{setModelId(+e.target.value);resetCredentials()}}>{!models.length&&<option value="">暂无可用模型</option>}{models.map(m=><option key={m.id} value={m.id}>{m.name} · {m.mediaBilling?.rates[task]} 积分 / {mediaUnits[task]}</option>)}</select></label>
+     <label className="field">模型<select value={modelId||''} onChange={e=>{setModelId(+e.target.value);resetCredentials()}}><option value="">{routed?'自动选择 · '+routed.name:hasRoute?'默认路由不可用':'自动选择可用模型'}</option>{models.map(m=><option key={m.id} value={m.id}>{m.name} · {m.mediaBilling?.rates[task]} 积分 / {mediaUnits[task]}</option>)}</select></label>
     </div>
     {task!=='image-generation'&&<label className="field">最长时长（秒）<input type="number" min="1" max="120" step="1" value={units} onChange={e=>setUnits(+e.target.value)}/></label>}
     <label className="field">{task==='speech-synthesis'?'朗读文本':'生成内容'}<textarea maxLength={2000} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder={task==='speech-synthesis'?'输入要朗读的文字':'描述希望生成的内容'}/></label>

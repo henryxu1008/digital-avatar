@@ -30,13 +30,26 @@ export function chooseSmartModel(store:Store,policy:SmartRouting,group:SmartGrou
  return models[0];
 }
 
-export type SmartDecision={group:SmartGroup;modelId?:number;source:'pinned'|'smart'|'fallback';error?:string};
+// Automatic routing uses the live catalog, so newly enabled models need no group assignment.
+export function automaticTextModels(store:Store,group:SmartGroup,localOnly=false,requirePointRates=false,preferLowCost=true):Model[]{
+ const eligible=store.models.filter(m=>smartModelEligible(m,group,localOnly)&&(!requirePointRates||validModelPointRates(m.pointRates)));
+ const cost=(m:Model)=>validProviderCosts(m.providerCosts)?3*m.providerCosts!.input+m.providerCosts!.output:Infinity;
+ return eligible.sort((a,b)=>(preferLowCost?cost(a)-cost(b)||0:0)||a.id-b.id);
+}
+
+export type SmartDecision={group:SmartGroup;modelId?:number;source:'pinned'|'smart'|'automatic'|'capability'|'fallback';fallbackToGeneral?:boolean;error?:string};
 export function smartDecision(store:Store,policy:SmartRouting|undefined,request:{text:string;hasImage:boolean},
- options:{pinnedId?:number;fallbackId?:number;localOnly?:boolean;requirePointRates?:boolean}):SmartDecision{
+ options:{pinnedId?:number;fallbackId?:number;visionId?:number;localOnly?:boolean;requirePointRates?:boolean;automatic?:boolean}):SmartDecision{
  const group=classifyConversation(request.text,request.hasImage);
+ if(options.automatic&&options.pinnedId===undefined){
+  const candidates=automaticTextModels(store,group,options.localOnly,options.requirePointRates,policy?.preferLowCost??true);
+  const chosen=candidates[0]||(group==='reasoning'?automaticTextModels(store,'general',options.localOnly,options.requirePointRates,policy?.preferLowCost??true)[0]:undefined);
+  return {group,modelId:chosen?.id,source:'automatic',...(chosen&&group==='reasoning'&&!candidates.length?{fallbackToGeneral:true}:{}),...(!chosen?{error:'没有符合本轮能力和权限要求的已启用模型。'}:{})};
+ }
  const selected=policy?.enabled&&options.pinnedId===undefined?chooseSmartModel(store,policy,group,options.localOnly,options.requirePointRates):undefined;
- const modelId=options.pinnedId??selected?.id??options.fallbackId;
- const source=options.pinnedId!==undefined?'pinned':selected?'smart':'fallback';
+ const vision=group==='vision'&&options.visionId!==undefined?store.models.find(m=>m.id===options.visionId&&smartModelEligible(m,'vision',options.localOnly)&&(!options.requirePointRates||validModelPointRates(m.pointRates))):undefined;
+ const modelId=options.pinnedId??selected?.id??vision?.id??options.fallbackId;
+ const source=options.pinnedId!==undefined?'pinned':selected?'smart':vision?'capability':'fallback';
  const model=store.models.find(m=>m.id===modelId);
  const error=request.hasImage&&(!model||!smartModelEligible(model,'vision',options.localOnly))
   ?'没有符合图片输入要求的模型，请配置图片理解模型或调整单独分配。':undefined;

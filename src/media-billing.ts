@@ -35,6 +35,7 @@ export function mediaPoints(rate:string,units:number){
 export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,units:number,prompt:string){
  const user=activeUser(s,userId);
  if(!user||!isPersonalUser(user)||!s.personal[userId])return '登录状态已失效。';
+ if(s.modelRouting?.restrictUsers&&!s.modelRouting.allowedUserIds.includes(userId))return '未列入模型调用白名单。';
  if(!mediaModelAvailable(m,task))return '模型未启用或未配置该媒体能力的计费接口。';
  if(!prompt.trim()||prompt.length>2000)return '请输入 1 至 2000 字的生成内容。';
  if(contentBlocked(s,prompt,'对话输入'))return '内容未通过安全规则。';

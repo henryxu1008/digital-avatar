@@ -16,6 +16,7 @@ import {modelConnection,isLocalConnection,configuredModel} from './model-connect
 import {productPersonality,personalityInstruction} from './avatar-personality.ts';
 import {smartDecision,supportsVision} from './smart-model-routing.ts';
 import {validModelPointRates} from './model-point-pricing.ts';
+import {capabilityCandidates} from './capability-routing.ts';
 
 export function marketRoutingDecision(s:Store,entry:MarketEntry,mode:LearningMode,request:{text:string;hasImage:boolean},useSmart=true){
  const routing=routingFor(s),courseId=entry.products[0]?.policy?.courseId;
@@ -23,7 +24,9 @@ export function marketRoutingDecision(s:Store,entry:MarketEntry,mode:LearningMod
  const platformProduct=entry.key.startsWith('service:platform:');
  const pinnedId=courseId!==undefined?routing.courseModels?.[courseId]:platformProduct?routing.productModels?.[entry.products[0]?.id]:undefined;
  const fallbackId=agent?.modelId??routing.scenes[courseId!==undefined?mode:'通用对话']??routing.defaultModelId;
- return smartDecision(s,useSmart?routing.smartRouting:undefined,request,{pinnedId,fallbackId,localOnly:courseId!==undefined&&routing.sensitiveCourseIds.includes(courseId),requirePointRates:entry.products[0]?.policy?.pricingMode==='model'});
+ const localOnly=courseId!==undefined&&routing.sensitiveCourseIds.includes(courseId);
+ const visionId=request.hasImage&&(!agent||courseId!==undefined)?capabilityCandidates(s,routing.capabilityRoutes,'vision',localOnly)[0]?.id:undefined;
+ return smartDecision(s,useSmart?routing.smartRouting:undefined,request,{pinnedId,fallbackId,visionId,localOnly,automatic:routing.automaticRouting,requirePointRates:entry.products[0]?.policy?.pricingMode==='model'});
 }
 
 export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mode:LearningMode,request?:{text:string;hasImage:boolean}){
@@ -34,9 +37,9 @@ export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mo
  if(entry.ownerId){const owner=s.users.find(u=>u.id===entry.ownerId);if(!owner||!skillsFor(s,owner).some(k=>k.id===entry.products[0]?.skillId&&k.enabled&&isInstructionSkill(k)))return []}
  const smart=routing.smartRouting;
  const decision=marketRoutingDecision(s,entry,mode,request||{text:'',hasImage:false},!!request);
- const useDecision=!!smart?.enabled&&!!request;
+ const useDecision=!!request&&(!!smart?.enabled||decision.source==='capability'||decision.source==='automatic');
  if(useDecision&&(decision.error||decision.modelId===undefined))return [];
- const selected=useDecision&&decision.source==='smart';
+ const selected=useDecision&&(decision.source==='smart'||decision.source==='capability'||decision.source==='automatic');
  const routed=decision.modelId;
  if(courseId!==undefined){if(!user)return [];const error=resolveModelRoute(s,user,mode,courseId).error;
   if(error&&error!=='尚未配置模型路由'&&!(selected&&error!=='无调用权限'&&error!=='无课程权限'&&error!=='未列入模型调用白名单'))return []}
