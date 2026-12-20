@@ -12,6 +12,8 @@ import {parseInstructionDraft} from './skill-creation';
 import {PlatformSkillDraftAssistant} from './platform-skill-draft-assistant';
 import type {AssistantActivity} from './platform-skill-draft-assistant';
 import {recordPlatformDraft} from './platform-skill-draft';
+import {SkillPackageEditor} from './skill-package-editor';
+import {makeSkillPackage} from './skill-package';
 import './platform-capabilities.css';
 
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void};
@@ -29,6 +31,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
  const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[category,setCategory]=useState('全部'),[page,setPage]=useState(1),[draft,setDraft]=useState<PlatformSkill|null>(null),[original,setOriginal]=useState(''),[test,setTest]=useState<PlatformSkill|null>(null),[raw,setRaw]=useState('{}'),[result,setResult]=useState(''),[deleting,setDeleting]=useState<PlatformSkill|null>(null),[deleteError,setDeleteError]=useState('');
  const [importText,setImportText]=useState(''),[importMessage,setImportMessage]=useState(''),[advancedOpen,setAdvancedOpen]=useState(false);
  const [assistant,setAssistant]=useState<AssistantActivity>({dirty:false,busy:false});
+ const [packageOpen,setPackageOpen]=useState(false);
  const all=platformSkills(store),categories=[...new Set(all.map(k=>k.category))].sort(),shown=all.filter(k=>(status==='全部'||k.enabled===(status==='启用'))&&(category==='全部'||k.category===category)&&[k.name,k.category,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(shown.length/12)),current=Math.min(page,pages),rows=shown.slice((current-1)*12,current*12);
  const open=(k:PlatformSkill)=>{setAssistant({dirty:false,busy:false});setDraft(structuredClone(k));setOriginal(JSON.stringify(k));setImportText('');setImportMessage('');setAdvancedOpen(k.fields.length>0||k.outputSchema!=='{"type":"object"}')};
@@ -40,7 +43,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
   try{
    const parsed=parseInstructionDraft(importText);
    if((draft.name||draft.description||draft.instruction)&&!window.confirm('导入将替换名称、用途和执行说明，继续？'))return;
-   patch({name:parsed.name,description:parsed.description,instruction:parsed.instruction});
+   patch({name:parsed.name,description:parsed.description,instruction:parsed.instruction,...(parsed.files?.length?{skillPackage:makeSkillPackage(parsed.name,parsed.description,parsed.instruction,parsed.files.map(f=>({...f,encoding:'utf8'})))}:{})});
    setImportText('');setImportMessage('草稿已填入，请检查分类和开放范围后保存。');
   }catch(e){setImportMessage(e instanceof Error?e.message:'草稿格式无效。')}
  }
@@ -81,11 +84,12 @@ export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
    </article>)}</div>
    {!shown.length&&<p className="cap-empty">没有符合条件的技能，请调整筛选条件。</p>}
    {pages>1&&<div className="cap-pagination"><span>第 {current} / {pages} 页</span><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</section>
-  {draft&&<Dialog editor title={all.some(k=>k.id===draft.id)?'编辑内置技能':'新增内置技能'} onClose={close}>
+  {draft&&packageOpen&&<SkillPackageEditor principalId={user.id} initial={{name:draft.name,description:draft.description,kind:'prompt',config:draft.instruction,skillPackage:draft.skillPackage,fields:draft.fields,outputSchema:draft.outputSchema,avatarIds:[],enabled:draft.enabled}} onClose={()=>setPackageOpen(false)} onSave={input=>{patch({name:input.name,description:input.description,instruction:input.config,skillPackage:input.skillPackage});setPackageOpen(false);return ''}}/>}
+  {draft&&!packageOpen&&<Dialog editor title={all.some(k=>k.id===draft.id)?'编辑内置技能':'新增内置技能'} onClose={close}>
    <div className="cap-form"><p className="cap-editor-intro cap-wide">定义任务和开放范围。保存后，关联分身将在后续会话使用新配置。</p>
    <PlatformSkillDraftAssistant store={store} user={user} onActivityChange={setAssistant} onApply={d=>{
     if((draft.name||draft.description||draft.instruction)&&!window.confirm('用助手草稿替换名称、用途和执行说明？其他配置将保留。'))return false;
-    patch({name:d.name,description:d.description,instruction:d.instruction});return true;
+    patch({name:d.name,description:d.description,instruction:d.instruction,...(d.files?.length?{skillPackage:makeSkillPackage(d.name,d.description,d.instruction,d.files.map(f=>({...f,encoding:'utf8'})))}:{})});return true;
    }} onRecord={(modelId,request,result,signature)=>{
     const next=recordPlatformDraft(store,user,modelId,request,result,signature);
     if(next===store)return '模型、权限或用量状态已变化，或内容未通过安全规则。';
@@ -102,6 +106,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
    <label className="field">技能名称<input maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label><label className="field">能力分类<input maxLength={40} value={draft.category} onChange={e=>patch({category:e.target.value})}/></label>
    <label className="field cap-wide">用途说明<textarea rows={2} maxLength={500} value={draft.description} onChange={e=>patch({description:e.target.value})} placeholder="简述技能适用的场景"/></label>
    <label className="field cap-wide">执行说明<textarea rows={5} maxLength={12000} value={draft.instruction} onChange={e=>patch({instruction:e.target.value})} placeholder="说明任务、处理步骤和期望输出"/><small>作为任务指引传给模型。实际回复取决于模型及会话配置。</small></label>
+   <div className="cap-wide"><button disabled={!draft.name.trim()||!draft.description.trim()||!draft.instruction.trim()||assistant.busy} onClick={()=>{if((assistant.dirty||importText.trim())&&!window.confirm('打开技能包编辑器将丢弃尚未填入的助手或导入草稿，继续？'))return;setAssistant({dirty:false,busy:false});setImportText('');setPackageOpen(true)}}>编辑技能包文件</button><small>管理 SKILL.md、参考文档和附件，支持导出 ZIP。</small></div>
    <div className="cap-wide"><strong>开放范围</strong><RoleChecks value={draft.roles} onChange={roles=>patch({roles})}/></div>
    <details className="cap-editor-advanced cap-wide" open={advancedOpen} onToggle={e=>setAdvancedOpen(e.currentTarget.open)}><summary>高级配置 <small>输入参数与输出结构</small></summary><div className="cap-toolbar"><strong>输入参数</strong><button onClick={()=>patch({fields:[...draft.fields,{name:'',type:'string',required:true}]})} disabled={draft.fields.length>=20}>＋ 添加参数</button></div>
     {draft.fields.map((f,i)=><div className="cap-param" key={i}><input aria-label={'参数名 '+(i+1)} placeholder="英文参数名" value={f.name} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,name:e.target.value}:x)})}/><select aria-label={'参数类型 '+(i+1)} value={f.type} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,type:e.target.value as typeof f.type}:x)})}>{['string','number','boolean'].map(t=><option key={t}>{t}</option>)}</select><label><input type="checkbox" checked={f.required} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,required:e.target.checked}:x)})}/>必填</label><button onClick={()=>patch({fields:draft.fields.filter((_,j)=>i!==j)})}>移除</button></div>)}

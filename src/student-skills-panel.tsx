@@ -10,6 +10,8 @@ import {creationAllowed} from './skill-creation-policy';
 import {settleCreation} from './skill-creation-billing';
 import {useSkillDialog} from './skill-dialog';
 import {officialSkillExample} from './platform-skill-templates';
+import {SkillPackageEditor} from './skill-package-editor';
+import {importSkillPackage,readSkillMain,packageLimits} from './skill-package';
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onAvatars:(avatarId?:number)=>void;onNavigate:(page:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
 const kinds:SkillKind[]=['builtin','prompt','HTTPAPI','script','agent'];
 const labels:Record<SkillKind,string>={builtin:'平台技能',prompt:'指令技能',HTTPAPI:'HTTP API',script:'脚本技能',agent:'智能体技能'};
@@ -19,6 +21,16 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const [query,setQuery]=useState(''),[kind,setKind]=useState('全部'),[detail,setDetail]=useState(''),[draft,setDraft]=useState<SkillInput|null>(null),[remove,setRemove]=useState(''),[raw,setRaw]=useState('{}'),[receipt,setReceipt]=useState<ReturnType<typeof testSkillInput>|null>(null);
  const [scope,setScope]=useState('全部'),[page,setPage]=useState(1),[tab,setTab]=useState('基本配置'),[values,setValues]=useState<Record<string,string>>({}),[advanced,setAdvanced]=useState(false),[avatarQuery,setAvatarQuery]=useState(''),[avatarPage,setAvatarPage]=useState(1),[targetQuery,setTargetQuery]=useState(''),[formError,setFormError]=useState('');
  const [creator,setCreator]=useState(false),[editorAdvanced,setEditorAdvanced]=useState(false);
+ const [packageEdit,setPackageEdit]=useState<SkillInput|null>(null);const packageImport=useRef<HTMLInputElement>(null);
+ async function importPackage(file:File|undefined){
+  if(!file)return;try{
+   if(file.size>packageLimits.zipBytes)throw Error('ZIP 超过 512 KB');
+   const skillPackage=importSkillPackage(new Uint8Array(await file.arrayBuffer())),main=readSkillMain(skillPackage);
+   if(main.description.length>500)throw Error('平台技能用途最多 500 字');
+   setDetail('');setPackageEdit({...blank(),name:main.slug,description:main.description,config:main.instruction,skillPackage});
+  }catch(e){notify(e instanceof Error?e.message:'导入失败')}finally{if(packageImport.current)packageImport.current.value=''}
+ }
+ function closePackage(){const id=packageEdit?.id;setPackageEdit(null);if(id)open(id)}
  const [newSkillId,setNewSkillId]=useState(''),[eligibleQuery,setEligibleQuery]=useState(''),[eligiblePage,setEligiblePage]=useState(1);
  const originalDraft = useRef<SkillInput | null>(null);
  function beginDraft(input: SkillInput) {
@@ -38,7 +50,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  useEffect(()=>{if(!dirty)return;const guard=()=>window.confirm('放弃未保存的技能修改？');if(leaveGuard)leaveGuard.current=guard;const before=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',before);return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null;window.removeEventListener('beforeunload',before)}},[dirty,leaveGuard]);
  const pendingDelete = skills.find(skill => skill.id === remove && skill.kind !== 'builtin');
  const selected=skills.find(k=>k.id===detail);
- useSkillDialog(creator?'creator':pendingDelete?'delete:'+pendingDelete.id:draft?'edit:'+(draft.id||'new'):selected?'detail:'+selected.id:'',()=>{if(creator){document.querySelector<HTMLButtonElement>('[aria-label="关闭技能创建助手"]')?.click()}else if(pendingDelete){setRemove('');open(pendingDelete.id)}else if(draft)closeDraft();else setDetail('')});
+ useSkillDialog(packageEdit?'':creator?'creator':pendingDelete?'delete:'+pendingDelete.id:draft?'edit:'+(draft.id||'new'):selected?'detail:'+selected.id:'',()=>{if(creator){document.querySelector<HTMLButtonElement>('[aria-label="关闭技能创建助手"]')?.click()}else if(pendingDelete){setRemove('');open(pendingDelete.id)}else if(draft)closeDraft();else setDetail('')});
  const shown=skills.filter(k=>(scope==='全部'||(scope==='平台提供'?k.kind==='builtin':k.kind!=='builtin'))&&(kind==='全部'||k.kind===kind)&&[k.name,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(shown.length/10)),current=Math.min(page,pages);
  useEffect(()=>{if(page>pages)setPage(pages)},[page,pages]);
@@ -77,6 +89,13 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const selectedReferences=(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.skillId===selected?.id);
  useEffect(()=>{if(detail&&!selected){setDetail('');notify('该技能已不存在或权限已失效')}if(remove&&!pendingDelete){setRemove('');notify('该技能已不存在或权限已失效')}if(draft?.id&&!skills.some(k=>k.id===draft.id)){setDraft(null);notify('该技能已不存在或权限已失效')}},[detail,selected?.id,remove,pendingDelete?.id,draft?.id,skills.map(k=>k.id).join('|')]);
  return <div className="note-workspace skill-workspace">
+ {packageEdit&&<SkillPackageEditor key={packageEdit.id||'new'} principalId={user.id} initial={packageEdit} onClose={closePackage} onSave={input=>{
+  const issue=skillConfigError(store,user,input);if(issue)return issue;
+  const next=saveSkill(store,user,input);if(!commit(next,'技能包已保存'))return '技能包保存失败，请检查配置或存储空间。';
+  if(!input.id){markCreated(next);setQuery('');setKind('全部');setScope('我创建的');setPage(1)}
+  setPackageEdit(null);if(input.id)open(input.id);return '';
+ }}/>}
+ <div className="skill-package-toolbar"><button type="button" onClick={()=>packageImport.current?.click()}>导入技能包 ZIP</button><input ref={packageImport} hidden type="file" accept=".zip,application/zip" onChange={e=>void importPackage(e.target.files?.[0])}/><small>支持导入和编辑包含 SKILL.md 的技能包。</small></div>
  {newSkillId&&skills.some(k=>k.id===newSkillId)&&<div className="skill-next-step" role="status"><div><strong>技能已保存</strong><span>选择分身并保存能力配置。对外提供会话时，还需创建技能商品并提交审核。</span></div><button onClick={()=>{open(newSkillId,'使用情况');setNewSkillId('')}}>选择分身</button><button aria-label="关闭保存提示" onClick={()=>setNewSkillId('')}>×</button></div>}
  <section className="table-wrap skill-library"><div className="course-list-toolbar"><div className="knowledge-add-types">{['全部','平台提供','我创建的'].map(t=><button key={t} className={scope===t?'selected':''} aria-pressed={scope===t} onClick={()=>{setScope(t);setKind('全部');setPage(1)}}>{t}</button>)}</div><div className="course-filters">{scope!=='平台提供'&&<select aria-label="技能类型筛选" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}><option value="全部">全部类型</option>{kinds.filter(k=>scope==='全部'||k!=='builtin').map(k=><option key={k} value={k}>{k==='builtin'?'平台技能':labels[k]}</option>)}</select>}<input aria-label="搜索技能" placeholder="搜索名称或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>{(query||kind!=='全部'||scope!=='全部')&&<button onClick={()=>{setQuery('');setKind('全部');setScope('全部');setPage(1)}}>清除筛选</button>}<button onClick={()=>beginDraft(blank())}>手动创建</button>{creationAllowed(store,user.id)&&<button className="primary" onClick={()=>setCreator(true)}>技能创建助手</button>}</div></div>
  <p className="muted">平台技能按管理员设置的角色范围提供。已停用技能仍显示状态，无法新增关联。可在「我的分身 → 能力配置」选择并保存。</p>
@@ -120,6 +139,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  <label className="field">输出结构（JSON Schema，object）<textarea value={draft.outputSchema} onChange={e=>patch({outputSchema:e.target.value})}/></label><small>仅记录结构说明，不强制约束模型回复。</small></details><label className="source"><input type="checkbox" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/>启用</label>{draftReferences.length>0&&<p className="notice">此技能被 {draftReferences.length} 个技能商品引用。停用后相关商品不能作为有效能力提交审核；历史订单不变。</p>}{formError&&<p className="notice" role="alert">{formError}</p>}<div className="actions"><button type="button" onClick={closeDraft}>取消</button><button className="primary" type="submit" disabled={!!draft.id&&!dirty}>保存配置</button></div></form></section></div>}
  {selected&&<div className="overlay"><section className="modal knowledge-wide-modal skill-modal" role="dialog" aria-modal="true" aria-label="技能详情"><div className="modal-head"><h2>{selected.name}</h2><button data-skill-focus aria-label="关闭技能详情" onClick={()=>setDetail('')}>×</button></div><p>{selected.description}</p><div className="knowledge-add-types">{['基本配置',...(selected.kind==='prompt'&&!selected.fields.length?[]:['参数校验']),'使用情况'].map(t=><button key={t} className={tab===t?'selected':''} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>
  {tab==='基本配置'&&officialSkillExample(selected.id)&&<p className="notice">使用示例，{officialSkillExample(selected.id)}</p>}
+ {tab==='基本配置'&&selected.kind==='prompt'&&<button type="button" onClick={()=>{const input={...selected};setDetail('');setPackageEdit(input)}}>编辑技能包文件</button>}
  {tab==='基本配置'&&<><p>{labels[selected.kind]} · {selected.kind==='builtin'?'平台提供，只读':'本人创建'} · {availability}</p><h3>输入要求</h3>{selected.fields.length?<table><thead><tr><th>参数名称</th><th>类型</th><th>是否必填</th></tr></thead><tbody>{selected.fields.map(f=><tr key={f.name}><td>{f.name}</td><td>{f.type}</td><td>{f.required?'必填':'选填'}</td></tr>)}</tbody></table>:<p>无预定义输入参数</p>}<h3>输出结构</h3><pre>{selected.outputSchema}</pre>{selected.kind==='prompt'&&<p className="muted">挂载到分身并发布商品后，商品会话将使用送审时的指令版本。</p>}{selected.kind!=='builtin'&&<><h3>执行配置</h3>{selected.kind==='script'&&<p>执行环境：{selected.backend||'Python（默认）'}</p>}<pre>{selected.kind==='agent'?avatars.find(a=>String(a.id)===selected.config)?.name||'目标分身已失效':selected.config}</pre></>}</>}
  {tab==='参数校验'&&<><p className="notice">此处仅校验输入格式，不运行技能、不扣积分、不生成产物。</p><form onSubmit={e=>{e.preventDefault();setReceipt(testSkillInput(store,user,selected.id,advanced?raw:JSON.stringify(formInput(selected.fields))))}}>
  <label className="source"><input disabled={availability!=='已启用'} type="checkbox" checked={advanced} onChange={e=>switchInputMode(e.target.checked)}/>高级输入（JSON）</label>{advanced?<label className="field">测试参数<textarea disabled={availability!=='已启用'} maxLength={20000} value={raw} onChange={e=>{setRaw(e.target.value);setReceipt(null)}}/></label>:selected.fields.length?selected.fields.map(f=><label className="field" key={f.name}>{f.name}（{f.required?'必填':'选填'}）{f.type==='boolean'?<select disabled={availability!=='已启用'} required={f.required} value={values[f.name]||''} onChange={e=>{setValues({...values,[f.name]:e.target.value});setReceipt(null)}}><option value="">请选择</option><option value="true">是</option><option value="false">否</option></select>:<input disabled={availability!=='已启用'} required={f.required} type={f.type==='number'?'number':'text'} step="any" value={values[f.name]||''} onChange={e=>{setValues({...values,[f.name]:e.target.value});setReceipt(null)}}/>}</label>):<p className="muted">此技能没有预定义参数，可直接校验空输入或使用高级输入。</p>}<button className="primary" disabled={availability!=='已启用'}>校验输入</button>{availability!=='已启用'&&<p>{availability==='目标失效'?'目标分身已失效，请重新编辑配置。':'技能已停用，请先在配置中启用。'}</p>}</form>{receipt&&<div className="notice" role="status"><b>{receipt.ok?'输入校验通过':'输入校验失败'}</b><p>{receipt.message}</p>{receipt.result&&<pre>{JSON.stringify(receipt.result,null,2)}</pre>}</div>}</>}

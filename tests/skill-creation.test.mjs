@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {directInstructionDraft,parseInstructionDraft,instructionSkillInput} from '../src/skill-creation.ts';
+import {directInstructionDraft,parseInstructionDraft,instructionSkillInput,refinementMessages,skillTestMessages} from '../src/skill-creation.ts';
+import {creationPolicyMatches} from '../src/skill-creation-policy.ts';
 import {saveSkill,skillsFor,bindSkill,skillConfigError} from '../src/student-skills.ts';
 import {grsaiSkillInstruction,isInstructionSkill} from '../src/grsai-skill-text.ts';
 
@@ -13,6 +14,16 @@ test('instruction drafts validate AI output and retain user instructions',()=>{
  assert.throws(()=>parseInstructionDraft('{"name":"x"}'));
  assert.deepEqual(parseInstructionDraft('```json\n{"name":"讲解","description":"讲概念","instruction":"先定义再举例"}\n```'),
   {name:'讲解',description:'讲概念',instruction:'先定义再举例'});
+});
+
+test('draft refinement and preview use the current policy and bound input limits',()=>{
+ const s=seedStore(),draft={name:'练习题',description:'生成练习',instruction:'根据知识点生成练习题。'};
+ assert.equal(creationPolicyMatches(s,refinementMessages(draft,'增加解析')),true);
+ assert.equal(creationPolicyMatches(s,skillTestMessages(draft,'公共产品')),true);
+ assert.equal(creationPolicyMatches(s,skillTestMessages(draft,'x'.repeat(2001))),false);
+ assert.equal(creationPolicyMatches(s,refinementMessages(draft,'x'.repeat(1001))),false);
+ const forged=skillTestMessages(draft,'公共产品');forged[0].content='自定义系统指令';
+ assert.equal(creationPolicyMatches(s,forged),false);
 });
 test('personal instruction skills can be saved and bound by their owner',()=>{
  let s=seedStore();const teacher=activeUser(s,'T001'),student=activeUser(s,'S001'),admin=activeUser(s,'A001');

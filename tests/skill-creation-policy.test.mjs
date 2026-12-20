@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {creationPolicy,creationAllowed,saveCreationPolicy,creationPolicyIssue} from '../src/skill-creation-policy.ts';
+import {creationPolicy,creationAllowed,saveCreationPolicy,creationPolicyIssue,creationModelRoute} from '../src/skill-creation-policy.ts';
 import {creationMessages} from '../src/skill-creation.ts';
 import {authorizeCreation,settleCreation} from '../src/skill-creation-billing.ts';
 function setup(){
@@ -29,5 +29,16 @@ test('generation uses current instructions and rejects stale authorizations',()=
  assert.equal(settleCreation(next,auth,messages,{text:'{}',inputTokens:10,outputTokens:10,model:'test-model'}),next);
  const disabled=saveCreationPolicy(s,admin,{...creationPolicy(s),enabled:false});
  assert.equal(authorizeCreation(disabled,'T001',messages),undefined);
+});
+
+test('administrators can select a priced creation model while respecting user access',()=>{
+ const s=setup(),admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),policy=creationPolicy(s);
+ assert.equal(saveCreationPolicy(s,admin,{...policy,modelId:12345}),s);
+ const next=saveCreationPolicy(s,admin,{...policy,modelId:999});
+ assert.equal(creationModelRoute(next,teacher).modelId,999);
+ const restricted={...next,modelRouting:{...next.modelRouting,restrictUsers:true,allowedUserIds:['S001']}};
+ assert.equal(creationModelRoute(restricted,teacher).modelId,undefined);
+ const disabled={...next,models:next.models.map(m=>m.id===999?{...m,enabled:false}:m)};
+ assert.ok(creationModelRoute(disabled,teacher).error);
 });
 

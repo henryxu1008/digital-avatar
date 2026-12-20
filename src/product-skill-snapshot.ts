@@ -1,28 +1,32 @@
 import type {Store} from './identity.ts';
 import type {StudentSkill} from './student-skills.ts';
 import {grsaiSkillInstruction,isInstructionSkill} from './grsai-skill-text.ts';
+import {packageRuntime,runtimeText,packageLimits,validPackagePath} from './skill-package.ts';
+import type {PackageRuntime} from './skill-package.ts';
 
-export type ProductSkillSnapshot={id:string;name:string;instruction:string;version:string};
-type InstructionSource=Pick<StudentSkill,'id'|'name'|'description'|'kind'|'config'>;
-function version(id:string,name:string,instruction:string){
+export type ProductSkillSnapshot={id:string;name:string;instruction:string;version:string;packageText?:PackageRuntime};
+type InstructionSource=Pick<StudentSkill,'id'|'name'|'description'|'kind'|'config'> & Partial<Pick<StudentSkill,'skillPackage'>>;
+function version(id:string,name:string,instruction:string,packageText?:PackageRuntime){
  let hash=2166136261;
- for(const ch of JSON.stringify([id,name,instruction])){hash^=ch.codePointAt(0)!;hash=Math.imul(hash,16777619)}
+ for(const ch of JSON.stringify(packageText?[id,name,instruction,packageText]:[id,name,instruction])){hash^=ch.codePointAt(0)!;hash=Math.imul(hash,16777619)}
  return (hash>>>0).toString(16).padStart(8,'0');
 }
 export function snapshotProductSkill(k:InstructionSource|undefined):ProductSkillSnapshot|undefined{
  if(!k||!isInstructionSkill(k))return;
  const instruction=grsaiSkillInstruction(k);
  if(!instruction.trim())return;
- return {id:k.id,name:k.name,instruction,version:version(k.id,k.name,instruction)};
+ const packageText=k.skillPackage?packageRuntime(k.skillPackage):undefined;
+ return {id:k.id,name:k.name,instruction,...(packageText?{packageText}:{}),version:version(k.id,k.name,instruction,packageText)};
 }
 export function validProductSkillSnapshot(p:ProductSkillSnapshot|undefined,id:string){
+ if(p?.packageText){const t=p.packageText;if(typeof t.instruction!=='string'||!t.instruction||t.instruction.length>4000||!Array.isArray(t.references)||t.references.length>=packageLimits.files||t.references.some(f=>!f||typeof f.path!=='string'||!validPackagePath(f.path)||!f.path.startsWith('references/')||typeof f.content!=='string')||t.references.reduce((n,f)=>n+f.content.length,0)>packageLimits.bytes)return false}
  return !!p&&p.id===id&&typeof p.name==='string'&&typeof p.instruction==='string'&&typeof p.version==='string'&&
   !!p.name.trim()&&p.name.length<=80&&!!p.instruction.trim()&&p.instruction.length<=12100&&
-  p.version===version(p.id,p.name,p.instruction);
+  p.version===version(p.id,p.name,p.instruction,p.packageText);
 }
-export function productSkillInstruction(p:{skillId:string;skillSnapshot?:ProductSkillSnapshot},skill:InstructionSource|undefined){
- if(p.skillSnapshot)return validProductSkillSnapshot(p.skillSnapshot,p.skillId)?p.skillSnapshot.instruction:'';
- return skill?.id===p.skillId?grsaiSkillInstruction(skill):'';
+export function productSkillInstruction(p:{skillId:string;skillSnapshot?:ProductSkillSnapshot},skill:InstructionSource|undefined,query?:string){
+ if(p.skillSnapshot){const snap=p.skillSnapshot;return validProductSkillSnapshot(snap,p.skillId)?snap.packageText&&query!==undefined?snap.name+'：'+runtimeText(snap.packageText,query):snap.instruction:''}
+ return skill?.id===p.skillId?grsaiSkillInstruction(skill,query):'';
 }
 // Older published and pending products did not store a skill version. Preserve
 // their current instruction before editing its source.

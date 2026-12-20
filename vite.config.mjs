@@ -14,11 +14,16 @@ const grsaiDev={name:'grsai-dev-api',configureServer(server){
 }};
 
 // Keep the first browser navigation stable by prebundling React's JSX runtimes.
+const executionTarget=process.env.SKILL_EXECUTION_URL;
+const executionProxy=executionTarget?{'/api/learning-execution':{target:executionTarget,changeOrigin:false}}:undefined;
 export default {
   plugins: [uiLanguagePlugin(),grsaiDev],
+  worker: {format:'es'},
+  server: {proxy:executionProxy},
+  preview: {proxy:executionProxy},
   // Keep unrelated PostCSS configuration in parent directories out of this project.
   css: {postcss: {plugins: []}},
   optimizeDeps: {
-    include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime']
+    include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime','quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync']
   }
 };

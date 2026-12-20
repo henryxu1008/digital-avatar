@@ -5,6 +5,10 @@ export type ExecutionFile={id:string;taskId:string;name:string;mime:string;size:
 export type ExecutionReceipt={id:string;backend:ExecutionBackend;workspace:'持久工作区'|'临时实例';status:'待执行'|'执行中'|'已完成'|'失败'|'已取消'|'已超时';experimentRunId?:string;createdAt:string;finishedAt?:string;error?:string;logs:string[];files:ExecutionFile[]};
 export type ExecutionSnapshot={principalId:string;backends:ExecutionBackend[];receipts:ExecutionReceipt[];capabilities?:{parameters?:boolean;cancel?:boolean;experimentLink?:boolean};submittedTaskId?:string};
 const root='/api/learning-execution';
+/** Optional per-page credential for a separately hosted execution service. */
+export function executionTransport(token:string):typeof fetch{
+ return (url,init={})=>{const headers=new Headers(init.headers);if(token.trim())headers.set('Authorization','Bearer '+token.trim());return fetch(url,{...init,headers})};
+}
 const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const token=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
 const date=(x:unknown):x is string=>typeof x==='string'&&Number.isFinite(Date.parse(x));

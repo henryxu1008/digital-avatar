@@ -3,11 +3,13 @@ import type {Store,User,Personal} from './identity.ts';
 import {activeUser} from './identity.ts';
 import {builtinSkillsFor,platformSkills} from './platform-skills.ts';
 import {freezeLegacySkill,freezeDeletedProductSkill} from './product-skill-snapshot.ts';
+import {makeSkillPackage,packageIssue,syncSkillMain,versionPackage} from './skill-package.ts';
+import type {SkillPackage} from './skill-package.ts';
 export type SkillKind='builtin'|'prompt'|'HTTPAPI'|'script'|'agent';
 export const skillBackends=['Python','JavaScript','Node.js','无头浏览器'] as const;
 export type SkillBackend=typeof skillBackends[number];
 export type SkillField={name:string;type:'string'|'number'|'boolean';required:boolean};
-export type StudentSkill={id:string;name:string;description:string;kind:SkillKind;fields:SkillField[];outputSchema:string;config:string;backend?:SkillBackend;avatarIds:number[];enabled:boolean;updatedAt:string};
+export type StudentSkill={id:string;name:string;description:string;kind:SkillKind;fields:SkillField[];outputSchema:string;config:string;backend?:SkillBackend;skillPackage?:SkillPackage;avatarIds:number[];enabled:boolean;updatedAt:string};
 export type SkillInput=Omit<StudentSkill,'id'|'updatedAt'>&{id?:string};
 function own(s:Store,u:User){const a=activeUser(s,u.id);return isPersonalUser(a)?s.personal[a.id]:undefined}
 export function skillsFor(s:Store,u:User):StudentSkill[]{const p=own(s,u);if(!p)return [];return [...builtinSkillsFor(s,u),...(p.skills||[]).map(k=>({...k,avatarIds:k.avatarIds.filter(id=>p.avatars.some(a=>a.id===id))}))]}
@@ -26,6 +28,7 @@ export function skillConfigError(s:Store,u:User,d:SkillInput):string{
  if(d.description.trim().length>500)return '技能用途不能超过500字';
  if(all.some(k=>k.id!==d.id&&k.name===name)||platformSkills(s).some(k=>k.name===name))return '技能名称已存在，请更换名称';
  if(!config||config.length>4000)return '请完善执行配置，长度不能超过4000字';
+ if(d.skillPackage){const issue=packageIssue(d.skillPackage);if(issue)return issue;if(d.kind!=='prompt')return '仅指令技能支持技能包'}
  if(!Array.isArray(d.fields)||d.fields.length>20)return '输入参数最多20项';
  if(d.fields.some(f=>!/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/.test(f.name)||['__proto__','constructor','prototype'].includes(f.name)||!['string','number','boolean'].includes(f.type)||typeof f.required!=='boolean'))return '参数名必须为1至40位英文、数字或下划线且不能以数字开头，请检查参数类型';
  if(new Set(d.fields.map(f=>f.name)).size!==d.fields.length)return '输入参数名称不能重复';
@@ -38,7 +41,11 @@ export function skillConfigError(s:Store,u:User,d:SkillInput):string{
 export function saveSkill(s:Store,u:User,d:SkillInput):Store{
  const p=own(s,u);if(!p||skillConfigError(s,u,d))return s;
  const all=p.skills||[],old=all.find(k=>k.id===d.id),name=d.name.trim(),description=d.description.trim(),config=d.config.trim();
- const k:StudentSkill={id:old?.id||crypto.randomUUID(),name,description,kind:d.kind,fields:d.fields,outputSchema:d.outputSchema,config,...(d.kind==='script'?{backend:d.backend||old?.backend||'Python'}:{}),avatarIds:(old?.avatarIds||[]).filter(id=>p.avatars.some(a=>a.id===id)),enabled:d.enabled,updatedAt:new Date().toISOString()};
+ const rawPackage=d.kind==='prompt'?(d.skillPackage||old?.skillPackage||makeSkillPackage(name,description,config)):undefined;
+ const previous=old?.kind==='prompt'?(old.skillPackage||makeSkillPackage(old.name,old.description,old.config)):undefined;
+ const skillPackage=rawPackage?versionPackage(syncSkillMain(rawPackage,description,config),previous):undefined;
+ if(skillPackage&&packageIssue(skillPackage))return s;
+ const k:StudentSkill={id:old?.id||crypto.randomUUID(),name,description,kind:d.kind,fields:d.fields,outputSchema:d.outputSchema,config,...(skillPackage?{skillPackage}:{}),...(d.kind==='script'?{backend:d.backend||old?.backend||'Python'}:{}),avatarIds:(old?.avatarIds||[]).filter(id=>p.avatars.some(a=>a.id===id)),enabled:d.enabled,updatedAt:new Date().toISOString()};
  const base=old?freezeLegacySkill(s,old,u.id):s;
  const next={...base.personal[u.id],skills:old?all.map(x=>x.id===k.id?k:x):[k,...all]};if(k.kind==='agent'&&k.enabled&&hasAvatarCallCycle(next))return s;return {...base,personal:{...base.personal,[u.id]:next}};
 }

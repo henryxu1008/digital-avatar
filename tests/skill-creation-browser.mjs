@@ -22,7 +22,9 @@ try{
  let omitUsage=false;
  await page.route('https://model.example/v1/chat/completions',async route=>{
   if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers});return}
-  await route.fulfill({status:200,headers,body:JSON.stringify({choices:[{message:{content:JSON.stringify({name:'案例分析助手',description:'分析案例',instruction:'区分事实与推论，给出建议。'})}}],...(omitUsage?{}:{usage:{prompt_tokens:1000,completion_tokens:500}})})});
+  const messages=route.request().postDataJSON().messages;
+  const preview=messages[0].content.startsWith('你正在预览用户编写的指令技能');
+  await route.fulfill({status:200,headers,body:JSON.stringify({choices:[{message:{content:preview?'事实与推论已分开。':JSON.stringify({name:'案例分析助手',description:'分析案例',instruction:'区分事实与推论，给出建议。'})}}],...(omitUsage?{}:{usage:{prompt_tokens:1000,completion_tokens:500}})})});
  });
  await page.getByRole('button',{name:'技能创建助手'}).click();
  let dialog=page.getByRole('dialog',{name:'技能创建助手'});
@@ -42,6 +44,13 @@ try{
  await dialog.getByRole('button',{name:'继续编辑草稿'}).click();
  assert.equal(await dialog.getByLabel('技能名称').inputValue(),'案例分析助手修改版');
  await dialog.getByLabel('技能名称').fill('案例分析助手');
+ await dialog.getByLabel('试用输入').fill('分析一个课堂案例');
+ await dialog.getByRole('button',{name:'试用技能'}).click();
+ await dialog.getByText('事实与推论已分开。').waitFor();
+ await dialog.getByLabel('告诉助手如何改进').fill('增加建议部分');
+ await dialog.getByRole('button',{name:'AI 优化草稿'}).click();
+ await dialog.getByLabel('告诉助手如何改进').waitFor();
+ await page.waitForFunction(()=>document.querySelector('.skill-creator textarea[placeholder*="增加难度"]')?.value==='');
  await dialog.getByRole('button',{name:'保存技能'}).click();
  await page.getByRole('button',{name:'查看技能 案例分析助手'}).waitFor();
  await page.getByRole('button',{name:'技能创建助手'}).click();
@@ -56,7 +65,7 @@ try{
  await dialog.getByRole('button',{name:'保存技能'}).click();
  await page.getByRole('button',{name:'查看技能 课堂笔记整理'}).waitFor();
  const usage=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).skillCreationUsage);
- assert.equal(usage.length,1);assert.equal(usage[0].points,4);
+ assert.equal(usage.length,3);assert.equal(usage[0].points,4);
  await page.getByRole('button',{name:'技能创建助手'}).click();
  dialog=page.getByRole('dialog',{name:'技能创建助手'});
  await dialog.getByText('费用与创建用量').click();

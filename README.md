@@ -13,6 +13,41 @@ npm run dev
 
 构建检查：`npm run build`。
 
+### 技能包与脚本试运行
+
+在技能库打开本人创建的指令技能，选择「编辑技能包文件」。管理端可在「技能管理 → 编辑技能」中打开同一编辑器。师生也可以导入包含 `SKILL.md` 的 ZIP。编辑器支持文件树、附件、导出和最近三个历史版本。
+
+选中 `scripts/` 下的 `.js` 文件，展开「JavaScript 隔离试运行」，填写 JSON 对象后运行。脚本可通过 `input` 读取输入，使用 `console.log` 输出日志，通过 `return` 返回结果。每次运行创建独立浏览器 Worker 和 QuickJS 实例，限制内存、执行时间及输出大小，不提供网络、文件系统和模块接口。
+
+JavaScript 默认在当前浏览器完成试运行。`scripts/*.py`、`scripts/*.cjs` 和 `scripts/*.browser.js` 可连接下述独立执行服务。商品会话不会自动执行脚本。技能文本及匹配的参考文档可用于模型对话，商品提交时固定版本。
+
+### 独立执行服务
+
+服务需要 Linux 容器模式的 Docker。先在专用执行主机准备镜像，服务运行时不会自动拉取镜像。
+
+```bash
+docker pull python:3.12-alpine
+docker pull node:22-alpine
+docker build -f server/skill-browser.Dockerfile -t skill-browser:1 server
+```
+
+通过环境变量 `SKILL_EXECUTION_TOKENS` 配置 JSON 对象，键为平台账号编号，值为各账号独立生成的至少 32 字符随机令牌。可选设置 `SKILL_EXECUTION_BROWSER_IMAGE=skill-browser:1` 开放浏览器运行。运行 `node server/skill-execution-service.mjs`，服务默认监听 `127.0.0.1:4315`，可通过 `PORT` 修改。不要把令牌提交到代码仓库。
+
+本地开发时设置 `SKILL_EXECUTION_URL=http://127.0.0.1:4315` 后启动 Vite。生产环境需在同一域名下将 `/api/learning-execution/` 反向代理至专用执行服务，保留原始 Host。Vercel 静态部署本身无法运行 Docker。用户在编辑器中输入本人令牌，令牌仅保留于当前页面内存。
+
+准备镜像后可执行真实容器及页面联调测试
+
+```sh
+node tests/skill-execution-docker.mjs --browser
+node tests/skill-execution-e2e.mjs --browser
+```
+
+浏览器容器使用 90 秒执行上限，其他容器使用 60 秒上限。任务结束或取消时清理容器。执行服务应部署在隔离的专用主机上，并通过受保护的反向代理提供访问。
+
+每次执行使用独立无网络容器，限制内存、CPU、进程数、输出和运行时间。Python 使用全局 `input`，可通过 `print` 输出或设置 `result`。Node.js 和浏览器脚本使用 `input`，可 `return` 结果，浏览器脚本还可使用 `playwright`。执行回执仅保存在服务内存，服务重启后清除，不提供持久工作区或文件下载。
+
+生产使用前应在专用隔离主机验证镜像和资源限制，配置 TLS、令牌轮换、访问审计与网络隔离。浏览器自动化只建议用于可信测试代码和本地页面。
+
 ### 本地数据恢复
 
 浏览器存储失败或发现数据冲突时，页面会显示提示。请先备份当前内容及浏览器中的数据，再重试或确认覆盖。提示区域可从 JSON 备份恢复，恢复会覆盖当前浏览器项目数据。备份包含账号和业务数据，请妥善保管。多个标签页同时操作账务时，请先关闭其他写入页面。

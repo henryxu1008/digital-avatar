@@ -6,6 +6,8 @@ import {creationPolicy,creationPolicyIssue,saveCreationPolicy,defaultCreationPol
 import type {CreationPolicy} from './skill-creation-policy';
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {configuredModel} from './model-connection';
+import {modelPointRates} from './model-point-pricing';
 
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void};
 export function SkillCreationSettings({store,user,setStore,notify}:Props){
@@ -38,9 +40,10 @@ export function SkillCreationSettings({store,user,setStore,notify}:Props){
    <div className="cap-form">
     <label className="cap-wide"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/> 启用技能创建助手</label>
     <div className="cap-wide"><strong>开放范围</strong><div className="cap-role-checks">{(['教师端','学生端'] as const).map(r=><label key={r}><input type="checkbox" checked={draft.roles.includes(r)} onChange={e=>setDraft({...draft,roles:e.target.checked?[...draft.roles,r]:draft.roles.filter(x=>x!==r)})}/>{r}</label>)}</div></div>
+    <label className="field cap-wide">创建与试用模型<select value={draft.modelId??''} onChange={e=>setDraft({...draft,modelId:e.target.value?Number(e.target.value):undefined})}><option value="">跟随平台通用对话路由</option>{store.models.filter(m=>m.enabled&&configuredModel(m)&&!!modelPointRates(store,m.id)).map(m=><option key={m.id} value={m.id}>{m.name} · {m.provider}</option>)}{draft.modelId!==undefined&&!store.models.some(m=>m.id===draft.modelId&&m.enabled&&configuredModel(m)&&!!modelPointRates(store,m.id))&&<option value={draft.modelId}>原模型已失效，请重新选择</option>}</select><small>选择已配置接入和积分费率的模型。云端接口仍需提供调用密钥。</small></label>
     <label className="field cap-wide">助手系统指令<textarea rows={6} maxLength={4000} value={draft.instructions} onChange={e=>setDraft({...draft,instructions:e.target.value})}/><small>用于 AI 生成草稿。平台固定要求 {creationContract} 安全规则仍然适用。</small></label>
     <label className="field cap-wide">指令示例<textarea rows={5} value={examples} onChange={e=>setExamples(e.target.value)}/><small>每行一条，最多 6 条，每条不超过 500 字。师生可点击示例填入描述。</small></label>
-    <p className="cap-form-note cap-wide">模型使用平台「场景路由 → 通用对话」配置，成功生成后按实际 Token 和模型积分费率结算。停用后师生无法使用此助手，已保存技能仍可使用。</p>
+    <p className="cap-form-note cap-wide">师生可描述任务、优化草稿、试用并保存。成功调用后按实际 Token 和模型积分费率结算。停用后已保存技能仍可使用。</p>
    </div>
    {error&&<p role="alert" className="cap-error">{error}</p>}
    <div className="modal-actions"><button onClick={()=>{if(window.confirm('将指令和示例恢复为默认值？保存后生效。')){setDraft({...draft,instructions:defaultCreationPolicy.instructions});setExamples(defaultCreationPolicy.examples.join('\n'))}}}>恢复默认指令和示例</button><button onClick={close}>取消</button>
