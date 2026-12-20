@@ -17,7 +17,8 @@ export function conversationTargets(store:Store,user:User,platform:DiscoverAgent
  const history:ConversationTarget[]=marketSessions(store,{userId:actor.id}).filter(c=>!current.has(c.agentKey)).map(c=>({key:c.agentKey,name:store.serviceUsage?.find(u=>u.sessionId===c.id)?.productName||'历史资源会话',kind:'历史会话',available:false}));
  const threads:ConversationTarget[]=marketSessions(store,{userId:actor.id}).map(c=>{
   const entry=resolveMarketEntry(store,platform,c.agentKey,{userId:actor.id});
-  return {key:threadKey(c.id),name:entry?.name||store.serviceUsage?.find(u=>u.sessionId===c.id)?.productName||'历史资源会话',kind:'历史会话',available:!!entry,detail:entry?.providerName||entry?.kind||'仅历史可读'};
+  const productName=entry?.name||store.serviceUsage?.find(u=>u.sessionId===c.id)?.productName||'历史资源会话';
+  return {key:threadKey(c.id),name:c.title||productName,kind:'历史会话',available:!!entry,detail:c.title?productName:entry?.providerName||entry?.kind||'仅历史可读'};
  });
  return [...rooms,...products,...history,...threads];
 }

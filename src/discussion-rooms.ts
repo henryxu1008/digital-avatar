@@ -5,9 +5,10 @@ import {directoryFor} from './agent-directory.ts';
 import type {DiscoverAgent} from './agent-directory.ts';
 import {contentBlocked} from './content-safety.ts';
 import {classHasTeacher,classTeacherIds} from './class-teachers.ts';
+import {marketEntries} from './market-conversations.ts';
 export type RoomAgent={id:string;addedBy:string;directoryId:string};
 export type RoomMessage={id:string;senderId:string;q:string;time:string;mentions:string[];attachment?:ChatAttachment;serviceReply?:{name:string;text:string;usageId:string;points:number}};
-export type DiscussionRoom={id:string;name:string;ownerId:string;createdAt:string;studentIds:string[];agents:RoomAgent[];roles:Record<string,string>;messages:RoomMessage[];courseId?:number;classGroupId?:string;origin:'personal'|'class'};
+export type DiscussionRoom={id:string;name:string;ownerId:string;createdAt:string;studentIds:string[];agents:RoomAgent[];productKeys?:string[];roles:Record<string,string>;messages:RoomMessage[];courseId?:number;classGroupId?:string;origin:'personal'|'class'};
 const student=(s:Store,id:string)=>{const u=activeUser(s,id);return u&&['学生端','教师端'].includes(u.role)?u:undefined};
 export function eligibleRoomStudents(s:Store,u:User,courseId?:number){
  const actor=student(s,u.id);if(!actor)return [];
@@ -48,12 +49,15 @@ export function roomsFor(s:Store,u:User,platform:DiscoverAgent[]){
 }
 export type RoomView=ReturnType<typeof roomsFor>[number];
 function write(s:Store,r:DiscussionRoom):Store{return {...s,discussionRooms:[r,...(s.discussionRooms||[]).filter(x=>x.id!==r.id)]}}
-export function createRoom(s:Store,u:User,platform:DiscoverAgent[],input:{name:string;courseId?:number;studentIds:string[];agentIds:string[];id?:string}):{store:Store;id?:string}{
+export function createRoom(s:Store,u:User,platform:DiscoverAgent[],input:{name:string;courseId?:number;studentIds:string[];agentIds:string[];productKeys?:string[];id?:string}):{store:Store;id?:string}{
  const actor=student(s,u.id),name=input.name.trim();if(!actor||name.length>80||input.courseId!==undefined&&!courseIds(s,actor).includes(input.courseId))return {store:s};
  const others=[...new Set(input.studentIds)].filter(id=>id!==actor.id),eligible=eligibleRoomStudents(s,actor,input.courseId);
  const refs=[...new Set(input.agentIds)].map(directoryId=>({id:actor.id+':'+directoryId,addedBy:actor.id,directoryId}));
- const members=[actor.id,...others];if(others.some(id=>!eligible.some(x=>x.id===id))||!others.length&&refs.length<2||members.length>100||refs.length>30)return {store:s};
- const id=input.id||crypto.randomUUID(),r:DiscussionRoom={id,name,ownerId:actor.id,courseId:input.courseId,studentIds:members,agents:refs,roles:{},createdAt:new Date().toISOString(),messages:[],origin:'personal'};
+ const productKeys=input.productKeys===undefined?undefined:[...new Set(input.productKeys)];
+ if(productKeys!==undefined&&(actor.role!=='教师端'||!name||refs.length>0||others.some(id=>eligible.find(x=>x.id===id)?.role!=='学生端')))return {store:s};
+ if(productKeys&&(productKeys.length>30||productKeys.some(key=>!marketEntries(s,platform).some(p=>p.key===key))))return {store:s};
+ const members=[actor.id,...others];if(others.some(id=>!eligible.some(x=>x.id===id))||!others.length&&refs.length+(productKeys?.length||0)<2||members.length>100||refs.length>30)return {store:s};
+ const id=input.id||crypto.randomUUID(),r:DiscussionRoom={id,name,ownerId:actor.id,courseId:input.courseId,studentIds:members,agents:refs,...(productKeys?{productKeys}:{}),roles:{},createdAt:new Date().toISOString(),messages:[],origin:'personal'};
  if(rawRooms(s).some(x=>x.id===id)||refs.some(a=>!resolveAgent(s,r,a,platform,members)))return {store:s};
  return {store:write(s,r),id};
 }
@@ -63,14 +67,25 @@ export function sendRoomMessage(s:Store,u:User,platform:DiscoverAgent[],id:strin
  return write(s,{...r,messages:[...r.messages,{id:crypto.randomUUID(),senderId:u.id,q,attachment,time:new Date().toISOString(),mentions:[...new Set(mentions)]}]});
 }
 export function editRoom(s:Store,u:User,platform:DiscoverAgent[],id:string,input:{name:string;studentIds:string[];roles:Record<string,string>}):Store{
- const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.canManage),r=rawRooms(s).find(r=>r.id===id),name=input.name.trim();if(!v||!r||!name||name.length>80)return s;
+ const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.canManage),r=rawRooms(s).find(r=>r.id===id),name=input.name.trim();if(!v||!r||r.productKeys!==undefined||!name||name.length>80)return s;
  const eligible=eligibleRoomStudents(s,u,r.courseId),ids=[...new Set([u.id,...input.studentIds])];if(ids.some(x=>x!==u.id&&!eligible.some(a=>a.id===x)))return s;
  const agents=r.agents.filter(ref=>ids.includes(ref.addedBy)&&resolveAgent(s,r,ref,platform,ids));
  const roles=Object.fromEntries(Object.entries(input.roles).filter(([k,val])=>typeof val==='string'&&val.trim()&&val.length<=60&&(ids.some(id=>k==='user:'+id)||agents.some(a=>a.id===k))));
  return write(s,{...r,name,studentIds:ids,agents,roles});
 }
+// Product-backed teacher groups can only be managed by their owner. Recheck
+// current class membership and publication status when saving.
+export function updateTeacherDiscussion(s:Store,u:User,platform:DiscoverAgent[],id:string,input:{name:string;studentIds:string[];productKeys:string[]}):Store{
+ const actor=student(s,u.id),r=rawRooms(s).find(x=>x.id===id);
+ if(!actor||actor.role!=='教师端'||!r||r.ownerId!==actor.id||r.origin!=='personal'||r.productKeys===undefined)return s;
+ const name=input.name.trim(),ids=[...new Set(input.studentIds)].filter(x=>x!==actor.id),keys=[...new Set(input.productKeys)];
+ const eligible=eligibleRoomStudents(s,actor,r.courseId).filter(x=>x.role==='学生端'),published=new Set(marketEntries(s,platform).map(p=>p.key));
+ if(!name||name.length>80||!ids.length||ids.length>99||ids.some(x=>!eligible.some(p=>p.id===x))||keys.length>30||keys.some(k=>!published.has(k)))return s;
+ const members=[actor.id,...ids],roles=Object.fromEntries(Object.entries(r.roles).filter(([key])=>members.some(m=>key==='user:'+m)));
+ return write(s,{...r,name,studentIds:members,productKeys:keys,roles});
+}
 export function setRoomAgents(s:Store,u:User,platform:DiscoverAgent[],id:string,agentIds:string[]):Store{
- const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.valid),r=rawRooms(s).find(r=>r.id===id);if(!v||!r)return s;
+ const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.valid),r=rawRooms(s).find(r=>r.id===id);if(!v||!r||r.productKeys!==undefined)return s;
  const refs=[...new Set(agentIds)].map(directoryId=>({id:u.id+':'+directoryId,addedBy:u.id,directoryId}));
  const others=r.agents.filter(a=>a.addedBy!==u.id),next=[...others,...refs];if(next.length>30||v.studentIds.length===1&&next.length<2||refs.some(a=>!resolveAgent(s,r,a,platform,v.studentIds)))return s;
  return write(s,{...r,agents:next});

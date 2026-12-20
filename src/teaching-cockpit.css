@@ -4,3 +4,59 @@
 .cockpit-notice-meta,.cockpit-withdraw{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:12px;color:#626b80}
 .cockpit-withdraw{padding:10px;background:#fff4f2;border-radius:8px;color:#853e36}
 .cockpit-withdraw button{padding:5px 10px}
+
+/* Teacher workspace */
+.teaching-home{color:#25283f}
+.teaching-home .home-welcome{padding:8px 0 22px}
+.teaching-home .home-avatar{width:52px;height:52px;font-size:21px;background:#ebe8fb;border-color:#ded9f4;color:#5946a8}
+.teaching-home .home-welcome h1{font-size:26px;letter-spacing:-.5px;color:#22243a}
+.teaching-home .home-welcome p{color:#697187}
+.teaching-home .home-points{flex-direction:row;align-items:center;gap:10px;min-width:160px;padding:10px 14px;border-radius:13px;background:#fff;border:1px solid #e4e5ee;box-shadow:0 3px 12px #25283f08}
+.teaching-home .home-points strong{color:#403889;font-size:21px}
+.teaching-home .home-points-icon{width:34px;height:34px;background:#f0edfc;color:#6251b4}
+.teaching-home .home-ai-entry.chat-workspace{height:clamp(520px,68dvh,760px);background:#fff;border:1px solid #e1e3ed;border-radius:16px;box-shadow:0 6px 22px #25283f08}
+.teaching-home .chat-workspace .home-ai-heading{background:#fff;border-bottom:1px solid #e8e9f0;padding:16px 20px}
+.teaching-home .chat-workspace .home-ai-heading h2{font-size:20px;color:#292943;letter-spacing:-.4px}
+.teaching-home .chat-session-list{background:#f8f8fc;border-color:#e6e7ef;gap:9px}
+.teaching-home .chat-session-list h3{font-size:14px;font-weight:650;color:#626b80;letter-spacing:.04em}
+.teaching-home .chat-session-list>button{border-radius:9px;font-weight:550;min-height:38px}
+.teaching-home .chat-session-list .chat-groups,.teaching-home .chat-session-list .chat-choose{background:#fff;border:1px solid #dfe1ec;color:#484b68}
+.teaching-home .chat-session-list .chat-new{background:#5248c6;border-color:#5248c6;color:#fff}
+.teaching-home .chat-session-list input{border-color:#dfe1ec}
+.teaching-home .chat-list-empty{font-size:13px;line-height:1.65;color:#71788c;padding:4px}
+.teaching-home .chat-pane-head{border-color:#e9eaf1;padding:14px 20px}
+.teaching-home .chat-pane-empty h3{font-size:19px;color:#343650;margin:14px 0 4px}
+.teaching-home .chat-pane-empty p{color:#737b90;font-size:14px;margin:0 0 16px}
+.chat-empty-mark{width:62px;height:62px;display:grid;place-items:center;border-radius:20px;background:#f1effc;color:#6856bc;border:1px solid #e4dff7}
+.chat-empty-mark svg{width:36px;height:36px}
+.chat-empty-action{border:1px solid #dcd6f6;background:#f7f5ff;color:#5140a3;border-radius:9px;padding:8px 14px;font-size:14px;font-weight:550}
+.chat-empty-action:hover{background:#ece8ff}
+.teaching-home .home-quick-sidebar{gap:12px!important}
+.teaching-home .home-quick-sidebar .home-panel{background:#fff;border:1px solid #e2e4ed;border-radius:14px;padding:15px 16px!important;box-shadow:0 3px 12px #25283f05}
+.teaching-home .home-panel-head{gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.teaching-home .home-panel-head h2{font-size:16px;font-weight:650;gap:8px;color:#292b42}
+.cockpit-icon{width:29px;height:29px;border-radius:9px;background:#f0eefb;color:#6352b4;display:grid;place-items:center;flex:none}
+.cockpit-icon svg{width:17px;height:17px}
+.teaching-home .cockpit-count{display:inline-grid;place-items:center;min-width:21px;height:21px;padding:0 5px;border-radius:7px;background:#f0eff8;color:#5e578b;font-size:12px;font-weight:600}
+.teaching-home .home-panel-head .text-link{font-size:12px;color:#594bb3}
+.teaching-home .home-panel .muted,.teaching-home .home-panel .home-empty{font-size:13px;color:#747b8d;margin:0;padding:4px 0;line-height:1.6}
+.teaching-home .home-task-row{padding:9px 0;gap:8px}
+.teaching-home .home-task-row b{font-size:14px;color:#30334a}
+.teaching-home .home-task-row small{font-size:12px;color:#737b90}
+.teaching-home .cockpit-notice{padding:10px 0;border-color:#e9eaf1}
+.cockpit-notice-title b{font-size:14px;color:#30334a;line-height:1.5}
+.cockpit-notice-preview,.cockpit-notice-short,.cockpit-notice-detail>p{font-size:13px;color:#646d83;line-height:1.55}
+.cockpit-notice-preview{display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:normal!important;margin-top:4px!important}
+.cockpit-notice-detail summary{cursor:pointer;list-style:none}
+.cockpit-notice-detail summary::-webkit-details-marker{display:none}
+.cockpit-notice-more{display:inline-block;color:#594bb3;font-size:12px;margin-top:4px}
+.cockpit-notice-more::after{content:"查看全文"}
+.cockpit-notice-detail[open] .cockpit-notice-preview{display:none!important}
+.cockpit-notice-detail[open] .cockpit-notice-more::after{content:"收起全文"}
+.cockpit-notice-detail>p,.cockpit-notice-short{margin-top:5px!important}
+.teaching-home .cockpit-notice-meta{gap:5px 9px;color:#72798b;font-size:11px;margin-top:9px}
+@media(max-width:700px){
+ .teaching-home .home-welcome{flex-wrap:wrap;gap:12px}
+ .teaching-home .home-ai-entry.chat-workspace{height:660px}
+ .teaching-home .home-points{min-width:0}
+}

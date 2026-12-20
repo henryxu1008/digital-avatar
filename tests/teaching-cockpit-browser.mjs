@@ -22,6 +22,11 @@ try{
  if(await tasks.getByRole('button',{name:'查看全部待办 →'}).count())await tasks.getByRole('button',{name:'查看全部待办 →'}).click();
  await button('批阅作业').first().click();await p.getByRole('dialog',{name:'教师批阅'}).waitFor();await p.getByRole('dialog').getByRole('button',{name:'关闭对话框',exact:true}).click();await button('← 返回教学驾驶舱').click();
  await button('发布通知 →').click();const notice=p.getByRole('dialog',{name:'发布学习通知'});await notice.waitFor();await notice.getByLabel('授权班级').selectOption('C01');assert.equal(await notice.getByRole('button',{name:'发布通知',exact:true}).isDisabled(),true);await notice.getByLabel('通知标题').fill('课堂资料通知');await notice.getByLabel('正文').fill('课堂资料已更新');await notice.getByRole('button',{name:'发布通知',exact:true}).click();await p.locator('.home-priority-notices').getByText('课堂资料已更新').waitFor();
+ await button('发布通知 →').click();await notice.getByLabel('授权班级').selectOption('C01');await notice.getByLabel('通知标题').fill('课程预习安排');const longMessage='请提前阅读课程资料并准备讨论。'.repeat(12);await notice.getByLabel('正文').fill(longMessage);await notice.getByRole('button',{name:'发布通知',exact:true}).click();
+ const detail=p.locator('.home-priority-notices .cockpit-notice-detail').first();await detail.waitFor();assert.equal(await detail.getAttribute('open'),null);
+ await detail.locator('summary').click();assert.notEqual(await detail.getAttribute('open'),null);assert.equal(await detail.locator('p').innerText(),longMessage);
+ await detail.locator('summary').click();assert.equal(await detail.getAttribute('open'),null);
+ const latestNotice=p.locator('.cockpit-notice').filter({hasText:'课程预习安排'});await latestNotice.getByRole('button',{name:'撤回'}).click();await latestNotice.getByRole('button',{name:'确认撤回'}).click();await latestNotice.waitFor({state:'hidden'});
  await button('课程管理 →').click();await p.getByRole('heading',{name:'课程管理',exact:true}).first().waitFor();
  console.log('Teaching cockpit browser flow passed');
 }finally{await browser?.close();server.kill()}
