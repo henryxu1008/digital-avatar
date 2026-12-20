@@ -34,6 +34,11 @@ try{
  assert.equal(await dialog.getByLabel('技能名称').inputValue(),'案例分析助手');
  await dialog.getByLabel('技能名称').fill('案例分析助手修改版');
  await dialog.getByRole('button',{name:'返回修改描述'}).click();
+ const description=dialog.getByLabel('技能创建指令');
+ const originalDescription=await description.inputValue();
+ await description.fill(originalDescription+' 请增加案例比较。');
+ assert.equal(await dialog.getByRole('button',{name:'继续编辑草稿'}).isDisabled(),true);
+ await description.fill(originalDescription);
  await dialog.getByRole('button',{name:'继续编辑草稿'}).click();
  assert.equal(await dialog.getByLabel('技能名称').inputValue(),'案例分析助手修改版');
  await dialog.getByLabel('技能名称').fill('案例分析助手');

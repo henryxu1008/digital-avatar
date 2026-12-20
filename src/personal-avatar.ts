@@ -87,7 +87,7 @@ export function removePersonalAvatar(s:Store,u:User,id:number):Store{
  const a=ownAvatar(s,u,id),p=s.personal[u.id];if(!a||!p||p.avatars[0]?.id===id)return s;
  if(personalAvatarRemovalIssue(s,u,id))return s;
  // Preserve knowledge, skill records, memories and historical conversations. Remove only active references.
- return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.filter(a=>a.id!==id).map(a=>({...a,childAgentIds:a.childAgentIds?.filter(n=>n!==id)})),skills:p.skills?.map(k=>({...k,avatarIds:k.avatarIds.filter(n=>n!==id),enabled:k.kind==='agent'&&Number(k.config)===id?false:k.enabled})),avatarShares:(p.avatarShares||[]).map(t=>t.avatarId===id?{...t,revokedAt:t.revokedAt||new Date().toISOString()}:t)}}};
+ return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.filter(a=>a.id!==id).map(a=>({...a,childAgentIds:a.childAgentIds?.filter(n=>n!==id)})),skillBindings:p.skillBindings?Object.fromEntries(Object.entries(p.skillBindings).map(([key,ids])=>[key,ids.filter(n=>n!==id)] as const).filter(([,ids])=>ids.length>0)):undefined,skills:p.skills?.map(k=>({...k,avatarIds:k.avatarIds.filter(n=>n!==id),enabled:k.kind==='agent'&&Number(k.config)===id?false:k.enabled})),avatarShares:(p.avatarShares||[]).map(t=>t.avatarId===id?{...t,revokedAt:t.revokedAt||new Date().toISOString()}:t)}}};
 }
 export function recordAvatarKnowledgeHits(s:Store,u:User,id:number,question:string){return mountedKnowledge(s,u,id).reduce((next,k)=>recordKnowledgeHits(next,u,k.id,question,id),s)}
 export function testAvatar(s:Store,u:User,id:number,question:string){

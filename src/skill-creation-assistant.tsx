@@ -16,6 +16,7 @@ type Props={store:Store;user:User;onClose:()=>void;onSave:(draft:SkillInput)=>st
  leaveGuard?:{current:(()=>boolean)|null}};
 export function SkillCreationAssistant({store,user,onClose,onSave,onCharge,onNavigate,leaveGuard}:Props){
  const [request,setRequest]=useState(''),[draft,setDraft]=useState<InstructionDraft|null>(null);
+ const [draftRequest,setDraftRequest]=useState('');
  const [showDraft,setShowDraft]=useState(false);
  const [key,setKey]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[source,setSource]=useState('');
  const controller=useRef<AbortController|null>(null),saved=useRef(false);
@@ -47,7 +48,7 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onCharge,onNav
   controller.current?.abort();if(leaveGuard)leaveGuard.current=null;onClose();onNavigate(page);
  }
  function replaceDraft(){return !draft||window.confirm('重新生成将覆盖当前草稿。AI 生成成功后会再次扣费，是否继续？')}
- function direct(){if(draft&&!window.confirm('按原指令创建将覆盖当前草稿，是否继续？'))return;try{setDraft(directInstructionDraft(request));setShowDraft(true);setSource('原指令草稿');setError('')}catch(e){setError(e instanceof Error?e.message:'无法创建草稿')}}
+ function direct(){if(draft&&!window.confirm('按原指令创建将覆盖当前草稿，是否继续？'))return;try{setDraft(directInstructionDraft(request));setDraftRequest(request.trim());setShowDraft(true);setSource('原指令草稿');setError('')}catch(e){setError(e instanceof Error?e.message:'无法创建草稿')}}
  async function generate(){
   if(!request.trim()){setError('请先描述希望技能完成的任务。');return}
   if(!model||!connection||needsKey&&!key.trim()){setError('请先配置可用的通用对话模型及 API Key。');return}
@@ -61,7 +62,7 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onCharge,onNav
     const parsed=parseInstructionDraft(result.text);
     const receipt=chargeRef.current(auth,messages,result);
     if(receipt.error)throw Error(receipt.error);
-    setCharged(receipt.points??null);setDraft(parsed);setShowDraft(true);setSource('AI 生成草稿');
+    setCharged(receipt.points??null);setDraft(parsed);setDraftRequest(request.trim());setShowDraft(true);setSource('AI 生成草稿');
    }
   }catch(e){if(!abort.signal.aborted)setError(e instanceof Error?e.message:'生成失败，请重试。')}
   finally{if(controller.current===abort){controller.current=null;setBusy(false)}}
@@ -91,11 +92,12 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onCharge,onNav
    <label className="field">执行指令<textarea rows={7} maxLength={4000} value={draft.instruction} onChange={e=>{setDraft({...draft,instruction:e.target.value});setError('')}}/></label>
   </div>}
   {error&&<p className="notice" role="alert">{error}</p>}
-  {!showDraft&&<div className="creator-examples"><button onClick={()=>navigate(user.role==='学生端'?'实验积分':'个人积分')}>查看积分</button><button onClick={()=>navigate('订单管理')}>查看创建用量</button></div>}
+  {!showDraft&&draft&&request.trim()!==draftRequest&&<p className="notice" role="status">任务描述已修改。请重新生成或按原指令创建，以使用最新描述。</p>}
+  {!showDraft&&<div className="creator-examples"><button disabled={busy} onClick={()=>navigate(user.role==='学生端'?'实验积分':'个人积分')}>查看积分</button><button disabled={busy} onClick={()=>navigate('订单管理')}>查看创建用量</button></div>}
   <div className="modal-actions">{showDraft&&draft?<><button onClick={()=>{setShowDraft(false);setError('')}}>返回修改描述</button><button className="primary" onClick={save}>保存技能</button></>:<>
-   {draft&&<button disabled={busy} onClick={()=>{setShowDraft(true);setError('')}}>继续编辑草稿</button>}
+   {draft&&<button disabled={busy||request.trim()!==draftRequest} onClick={()=>{setShowDraft(true);setError('')}}>继续编辑草稿</button>}
    <button disabled={busy||!request.trim()} onClick={direct}>按原指令创建</button>
-   {busy?<button onClick={()=>controller.current?.abort()}>停止等待</button>:<button className="primary" disabled={!model||!connection||!request.trim()||quote.modelId===undefined||needsKey&&!key.trim()} onClick={generate}>{draft?'重新生成草稿':'AI 生成草稿'}</button>}
+   {busy?<button onClick={()=>{controller.current?.abort();setError('已停止等待，本次不扣平台积分。供应商仍可能收取接口费用。')}}>停止等待</button>:<button className="primary" disabled={!model||!connection||!request.trim()||quote.modelId===undefined||needsKey&&!key.trim()} onClick={generate}>{draft?'重新生成草稿':'AI 生成草稿'}</button>}
   </>}</div>
  </section></div>
 }

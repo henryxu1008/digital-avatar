@@ -24,6 +24,8 @@ export function platformSkillIssue(s:Store,k:PlatformSkill):string{
  if(!/^builtin-[a-zA-Z0-9-]{1,80}$/.test(k.id)||!k.name.trim()||k.name.trim().length>80||!k.category.trim()||k.category.length>40||!k.description.trim()||k.description.length>500||!k.instruction.trim()||k.instruction.length>12000)return '请完善名称、分类、用途及执行说明。';
  if(platformSkills(s).some(x=>x.id!==k.id&&x.name===k.name.trim()))return '技能名称已存在。';
  if(!k.roles.length||k.roles.some(r=>!['教师端','学生端'].includes(r)))return '请选择开放范围。';
+ const old=platformSkills(s).find(x=>x.id===k.id),removedRoles=old?.roles.filter(r=>!k.roles.includes(r))||[];
+ if(removedRoles.length&&s.users.some(u=>removedRoles.includes(u.role as '教师端'|'学生端')&&s.personal[u.id]?.trainingProducts?.some(p=>p.skillId===k.id&&['待审核','已发布'].includes(p.status))))return '被取消开放的角色仍有审核中或已发布商品使用此技能，请先撤回或下架商品。';
  if(!Array.isArray(k.fields)||k.fields.length>20||k.fields.some(f=>!(/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/.test(f.name))||['__proto__','constructor','prototype'].includes(f.name)||!['string','number','boolean'].includes(f.type)||typeof f.required!=='boolean')||new Set(k.fields.map(f=>f.name)).size!==k.fields.length)return '输入参数名称或类型无效。';
  try{const schema=JSON.parse(k.outputSchema);if(!schema||schema.type!=='object'||Array.isArray(schema))return '输出结构须为 object JSON Schema。'}catch{return '输出结构不是有效 JSON。'}
  return '';
@@ -32,7 +34,13 @@ export function savePlatformSkill(s:Store,u:User,k:PlatformSkill):Store{
  if(!canManageAdminPage(s,u,'技能管理')||platformSkillIssue(s,k))return s;
  const all=platformSkills(s),old=all.find(x=>x.id===k.id),item={...k,name:k.name.trim(),description:k.description.trim(),category:k.category.trim(),instruction:k.instruction.trim(),roles:[...new Set(k.roles)],updatedAt:new Date().toISOString()};
  const base=old?freezeLegacySkill(s,{id:old.id,name:old.name,description:old.description,kind:'builtin',config:old.instruction}):s;
- return audit({...base,platformSkills:old?all.map(x=>x.id===k.id?item:x):[item,...all]},u,(old?'更新':'新增')+'内置技能 '+item.name);
+ const removedRoles=old?.roles.filter(r=>!item.roles.includes(r))||[];
+ const personal={...base.personal};
+ for(const account of base.users){
+  const p=personal[account.id];if(!p?.skillBindings||!removedRoles.includes(account.role as '教师端'|'学生端')||!Object.hasOwn(p.skillBindings,k.id))continue;
+  const bindings={...p.skillBindings};delete bindings[k.id];personal[account.id]={...p,skillBindings:bindings};
+ }
+ return audit({...base,personal,platformSkills:old?all.map(x=>x.id===k.id?item:x):[item,...all]},u,(old?'更新':'新增')+'内置技能 '+item.name);
 }
 export function platformSkillUsage(s:Store,id:string){return Object.values(s.personal).reduce((n,p)=>n+(p.skillBindings?.[id]||[]).filter(id=>p.avatars.some(a=>a.id===id)).length,0)}
 
