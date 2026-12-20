@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sidebarFor,navigation,teacherWorkspace} from '../src/navigation.ts';
+import {sidebarFor,navigation,teacherWorkspace,parseRoute,isLegacyLocalModelRoute,routeHash} from '../src/navigation.ts';
+
+test('本地模型菜单合并到模型目录并兼容旧地址',()=>{
+ const old='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('本地模型');
+ assert.deepEqual(sidebarFor('管理端').find(g=>g.title==='模型管理').pages.map(p=>p.title),['模型管理','场景路由']);
+ assert.equal(isLegacyLocalModelRoute(old),true);
+ assert.deepEqual(parseRoute(old),{role:'管理端',page:'模型管理'});
+ assert.equal(routeHash('管理端','本地模型'),routeHash('管理端','模型管理'));
+ assert.equal(isLegacyLocalModelRoute('#/%ZZ'),false);
+});
 test('role sidebars retain all groups without duplicates',()=>{
  for(const role of ['学生端','教师端','管理端']){
   const actual=sidebarFor(role).map(g=>g.title);

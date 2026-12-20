@@ -39,3 +39,49 @@
  .organization-toolbar small{display:block;margin-top:4px}
  .organization-table-scroll th,.organization-table-scroll td{padding:10px}
 }
+
+/* Organization hierarchy */
+.organization-page{--org-line:#e2e5ef;--org-ink:#272b44;--org-muted:#65718a;--org-accent:#5142bd;--org-soft:#efedff;display:flex;flex-direction:column;gap:20px;color:var(--org-ink);min-width:0}
+.organization-page>.heading{margin:0;gap:12px}
+.organization-page>.heading h1{font-size:26px;color:var(--org-ink);margin:0 0 5px;letter-spacing:.01em}
+.organization-page>.heading p{color:var(--org-muted);font-size:14px}
+.organization-page>.heading .primary{background:var(--org-accent);border-color:var(--org-accent);border-radius:9px;padding:10px 16px;white-space:nowrap}
+.organization-page .organization-manager{padding:22px 24px 18px;margin:0;min-width:0;background:#fff;border:1px solid var(--org-line);border-radius:16px;box-shadow:0 3px 14px #24234408}
+.organization-panel-heading h2{font-size:20px;margin:0 0 4px;color:var(--org-ink)}
+.organization-panel-heading p{font-size:13px;margin:0;color:var(--org-muted);line-height:1.6}
+.organization-page .identity-filters{align-items:center;gap:10px;padding:18px 0;margin:0;border-bottom:1px solid var(--org-line)}
+.organization-page .identity-filters input{flex:1 1 230px;max-width:440px;min-width:0}
+.organization-page .identity-filters label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--org-muted)}
+.organization-page .identity-filters select{min-width:110px}
+.organization-page .identity-filters input,.organization-page .identity-filters select{min-height:40px;border-radius:8px;border:1px solid #d8dce9}
+.organization-page .organization-toolbar{padding:16px 0 0;margin:0;font-size:14px;color:var(--org-ink);font-weight:600}
+.organization-toolbar b{display:inline-block;margin-left:4px;padding:3px 8px;border-radius:20px;background:var(--org-soft);color:var(--org-accent);font-size:12px}
+.organization-page .organization-toolbar small{color:var(--org-muted);font-size:12px}
+.organization-page .organization-toolbar button,.organization-page .actions button{border:0;background:transparent;color:var(--org-accent);padding:6px 8px;border-radius:6px;font-size:13px}
+.organization-page .organization-toolbar button:hover,.organization-page .actions button:hover:not(:disabled){background:var(--org-soft)}
+.organization-page .actions button:disabled{color:#9ba3b5;cursor:not-allowed}
+.organization-page .organization-table-scroll{margin-top:10px;border:1px solid var(--org-line);border-radius:11px;max-height:65dvh}
+.organization-page .organization-table-scroll table{min-width:790px}
+.organization-page .organization-table-scroll th{background:#f4f4fa;color:#59647b;font-size:12px;font-weight:600;padding:12px 14px}
+.organization-page .organization-table-scroll td{padding:12px 14px;color:var(--org-ink);font-size:14px;border-color:var(--org-line)}
+.organization-page .organization-table-scroll th:first-child{width:37%}
+.organization-page .organization-table-scroll th:last-child{min-width:160px}
+.organization-page .organization-tree-name{gap:8px}
+.organization-node-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:9px;background:#f0f2f8;color:#65718a}
+.organization-node-icon svg{width:19px;height:19px}
+.organization-node-icon.root{background:#eae7ff;color:#5142bd}
+.organization-node-icon.branch{background:#eef0ff;color:#5361ae}
+.organization-page .organization-toggle{width:22px;height:24px;flex-basis:22px;background:transparent;color:#59647b;border-radius:5px;font-size:16px}
+.organization-page .organization-toggle:hover{background:var(--org-soft)}
+.organization-page .organization-tree-spacer{width:22px;flex-basis:22px;color:#a1a9ba}
+.organization-page .organization-name{color:var(--org-ink);font-weight:650}
+.organization-page .organization-tree-name small{color:var(--org-muted);font-size:11px}
+.organization-page .organization-status{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;font-size:12px;font-weight:600}
+.organization-status:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+@media(max-width:700px){
+ .organization-page{gap:14px}
+ .organization-page .organization-manager{padding:15px}
+ .organization-page>.heading{flex-wrap:wrap;align-items:flex-start}
+ .organization-page .identity-filters input{flex-basis:100%;max-width:none}
+ .organization-page .organization-toolbar small{display:block;margin-top:4px}
+}

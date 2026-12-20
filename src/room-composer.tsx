@@ -16,7 +16,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts}:{store
  const latestStore=useRef(store);latestStore.current=store;
  const [text,setText]=useState(()=>drafts?.get(roomId)?.text||''),[key,setKey]=useState(()=>drafts?.get(roomId)?.key||''),[error,setError]=useState('');
  useEffect(()=>{if(!drafts)return;if(text||key||pendingFile)drafts.set(roomId,{text,key,file:pendingFile||undefined});else drafts.delete(roomId)},[drafts,roomId,text,key,pendingFile]);
- const entries=marketEntries(store,platform),entry=entries.find(e=>e.key===key);
+ const allEntries=marketEntries(store,platform),entries=allEntries.filter(e=>e.products[0]?.policy?.pricingMode!=='model'),entry=entries.find(e=>e.key===key);
  const quote=entry&&text.trim()?serviceTurnEstimate(store,entry,user.id,text.trim()):undefined;
  const available=Math.min(store.personal[user.id]?.points||0,spendablePoints(store.personal[user.id]?.ledger||[]));
  async function send(){
@@ -33,6 +33,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts}:{store
  }
  return <form className="discussion-composer room-composer" onSubmit={e=>{e.preventDefault();send()}}>
  <label className="field">调用商品（可选）<select aria-label="群聊调用商品" value={key} onChange={e=>{setKey(e.target.value);setError('')}}><option value="">仅发送群消息</option>{entries.map(p=><option key={p.key} value={p.key}>{p.name} · {p.providerName||p.kind}</option>)}</select></label>
+ {entries.length<allEntries.length&&<small className="muted">按模型计费的商品请在会话工作区调用。</small>}
  <textarea aria-label="群聊消息" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();send()}}} placeholder={entry?'输入希望商品回答的问题…':'输入群聊消息…'}/>
  <ComposerTools onFile={f=>{if(!pendingFile||window.confirm("替换当前待发送附件？"))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?"\n":"")+value;if(next.length>2000)return false;setText(next);return true}}/>
  {pendingFile&&<PendingAttachment file={pendingFile} onRemove={()=>setPendingFile(null)}/>}

@@ -1,0 +1,76 @@
+.learning-hero-art {
+  position: relative;
+  width: min(34%, 380px);
+  height: 190px;
+  flex: 0 0 auto;
+  isolation: isolate;
+  perspective: 720px;
+  pointer-events: none;
+}
+.learning-art-glow {
+  position: absolute; inset: 8% 2%;
+  background: radial-gradient(ellipse, #9c84ff70 0%, #b9a7ff38 42%, transparent 72%);
+  filter: blur(7px);
+}
+.learning-art-book-float {
+  position: absolute; width: 66%; height: 57%; left: 17%; bottom: 9%;
+  transform-style: preserve-3d;
+  animation: learning-book-float 5s ease-in-out infinite;
+}
+.learning-art-book {
+  position: absolute; inset: 0; display: flex;
+  transform: rotateX(48deg) rotateZ(-13deg);
+  transform-style: preserve-3d;
+}
+.learning-art-page {
+  position: relative; width: 50%; height: 100%;
+  background: linear-gradient(135deg,#fff 5%,#eeeaff 70%,#c5b8ff);
+  border: 1px solid #c3b4ff;
+  box-shadow: 0 5px 0 #8d75e7, 0 8px 0 #6045c3, 0 10px 13px #4e31ac45;
+  backface-visibility: hidden;
+}
+.learning-art-page i {
+  position: absolute; inset: 19% 15%; opacity: .65;
+  background: repeating-linear-gradient(to bottom,#ab9de1 0 2px,transparent 2px 9px);
+  mask-image: linear-gradient(90deg,#000 75%,transparent);
+}
+.learning-art-page.page-left {border-radius: 7px 2px 2px 7px; transform-origin: right center; transform: rotateY(17deg)}
+.learning-art-page.page-right {border-radius: 2px 7px 7px 2px; transform-origin: left center; transform: rotateY(-17deg)}
+.learning-art-core-float {
+  --core-size: 48px;
+  position: absolute; top: 25%; left: calc(50% - var(--core-size)/2);
+  width: var(--core-size); height: var(--core-size);
+  transform-style: preserve-3d;
+  animation: learning-core-float 4s ease-in-out infinite;
+}
+.learning-art-core {
+  position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+  animation: learning-core-spin 14s linear infinite;
+}
+.core-face {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  border: 1px solid #d7caff; border-radius: 3px;
+  background: linear-gradient(145deg,#ad98ff,#6946da 75%,#5332ba);
+  backface-visibility: hidden;
+}
+.core-front {transform: translateZ(calc(var(--core-size)/2))}
+.core-back {transform: rotateY(180deg) translateZ(calc(var(--core-size)/2)); background: #704ddb}
+.core-right {transform: rotateY(90deg) translateZ(calc(var(--core-size)/2)); background: linear-gradient(135deg,#795ae4,#4e2aaa)}
+.core-left {transform: rotateY(-90deg) translateZ(calc(var(--core-size)/2)); background: #9277ef}
+.core-top {transform: rotateX(90deg) translateZ(calc(var(--core-size)/2)); background: linear-gradient(135deg,#e4dbff,#a48afa)}
+.core-bottom {transform: rotateX(-90deg) translateZ(calc(var(--core-size)/2)); background: #5b39b7}
+.core-face i {width: 19px; height: 19px; border: 2px solid #f3edff; transform: rotate(45deg); box-shadow: inset 0 0 0 3px #9278ec}
+.learning-art-orbit {position: absolute; border: 1px solid #a68cfb80; border-radius: 50%}
+.orbit-back {width: 82%; height: 34%; left: 9%; top: 31%; transform: rotate(-14deg)}
+.orbit-front {width: 72%; height: 24%; left: 14%; bottom: 15%; transform: rotate(10deg); border-color: #b19af75c}
+.learning-art-spark {position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #a48bf7; box-shadow: 0 0 8px #9e82f9; animation: learning-spark 3s ease-in-out infinite}
+.spark-one {left: 13%; top: 32%}.spark-two {right: 13%; top: 22%; animation-delay: 1s}.spark-three {right: 18%; bottom: 15%; animation-delay: 2s}
+@keyframes learning-book-float {50% {transform: translateY(-4px)}}
+@keyframes learning-core-float {50% {transform: translateY(-7px)}}
+@keyframes learning-core-spin {from {transform: rotateX(-20deg) rotateY(25deg)} to {transform: rotateX(-20deg) rotateY(385deg)}}
+@keyframes learning-spark {50% {opacity: .45; transform: scale(.75)}}
+@media (prefers-reduced-motion: reduce) {
+  .learning-hero-art * {animation: none !important}
+  .learning-art-core {transform: rotateX(-20deg) rotateY(25deg)}
+}
+@media (max-width: 650px) {.learning-hero-art {display: none}}

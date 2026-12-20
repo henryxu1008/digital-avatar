@@ -95,7 +95,7 @@ function VisitorProfileEditor({store,visitor,setStore,mode,onClose,onSaved}:Prop
      {mode==='contact'?<>
       <VisitorContactChoice kind={contactType} value={contact} disabled={busy} onKindChange={kind=>{setContactType(kind);setChallenge(undefined);setCode('');setError('')}} onChange={value=>{setContact(value);setChallenge(undefined);setCode('');setError('')}}/>
       <button type="button" disabled={busy||!!cooldown} onClick={()=>void sendCode()}>{cooldown?cooldown+'s':translate('获取验证码')}</button>
-      {active&&<p role="status">{verificationIsDemo?'本地演示验证码 '+active.demoCode+'，未发送短信或邮件。':'验证码已发送，请查收短信或邮件。'}</p>}
+      {active&&<p role="status">{verificationIsDemo?'验证码 '+active.demoCode+'（未发送短信或邮件）':'验证码已发送，请查收短信或邮件。'}</p>}
       <label>{translate('验证码')}<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value)} required/></label>
      </>:<>
       <label>{translate('新密码')}<input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} required/></label>

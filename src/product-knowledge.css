@@ -1,0 +1,30 @@
+.product-knowledge-picker{border:1px solid #e1dff2;background:#faf9ff;border-radius:13px;padding:15px;margin:14px 0;min-width:0}
+.product-knowledge-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.product-knowledge-heading h3{margin:0;color:#30344c;font-size:16px}
+.product-knowledge-heading p,.product-knowledge-picker>.muted{font-size:12px;line-height:1.6;color:#626b82}
+.product-knowledge-heading span{white-space:nowrap;border-radius:20px;background:#eae6ff;color:#5446b6;font-size:12px;padding:4px 8px}
+.product-knowledge-options{max-height:240px;overflow:auto;border:1px solid #e2e2ef;border-radius:9px;background:#fff}
+.product-knowledge-options label{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid #ecebf4;cursor:pointer}
+.product-knowledge-options label:last-child{border-bottom:0}
+.product-knowledge-options label:has(input:checked){background:#f1eeff}
+.product-knowledge-options input{width:auto}
+.product-knowledge-options span,.product-knowledge-summary small{display:block;overflow-wrap:anywhere}
+.product-knowledge-options small,.product-knowledge-summary small{display:block;color:#69738a;font-size:11px;margin-top:3px}
+.product-knowledge-warning{padding:9px;border-radius:8px;background:#fff4e5;color:#844b10;font-size:12px}
+.product-knowledge-warning button{margin:5px}
+.product-knowledge-summary{margin:12px 0}
+.product-knowledge-summary>div{padding:8px 0;border-bottom:1px solid #e5e5ef}
+.product-knowledge-summary p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.product-knowledge-selected{margin-top:12px;padding:10px 12px;border:1px solid #e4dff6;border-radius:9px;background:#fff}
+.product-knowledge-selected h4{font-size:13px;color:#4a4f68;margin:0 0 5px}
+.product-knowledge-selected>div{display:flex;align-items:flex-start;gap:8px;padding:6px 0}
+.product-knowledge-selected details{flex:1;min-width:0;font-size:13px}
+.product-knowledge-selected summary,.product-knowledge-summary summary{cursor:pointer;color:#5145b3}
+.product-knowledge-selected p,.product-knowledge-summary p{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:13px;color:#434a61}
+.product-knowledge-selected button{font-size:12px;padding:4px 8px}
+.product-knowledge-stale{margin-top:8px;padding:9px;background:#fffaf2;border:1px solid #f1d9b2;border-radius:8px}
+.product-knowledge-stale small{display:block;margin-top:3px;color:#795b36}
+.product-knowledge-stale details{margin:6px 0}
+.product-knowledge-stale details p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
+.product-knowledge-stale .actions{margin-top:4px}
+.product-knowledge-stale .actions button{margin:0}

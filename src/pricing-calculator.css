@@ -1,0 +1,8 @@
+.pricing-calculator .pricing-field{min-width:0}
+.pricing-calculator .pricing-field .field{margin-bottom:.2rem}
+.pricing-calculator .pricing-field small,.pricing-steps li small{display:block;color:var(--muted,#64748b);line-height:1.5}
+.pricing-calculator .pricing-steps{margin:1rem 0;padding:.8rem 1rem;border:1px solid #dce1ed;border-radius:10px;background:rgba(100,110,190,.035)}
+.pricing-steps summary{cursor:pointer;font-weight:600}
+.pricing-steps ol{margin:.65rem 0 0;padding-left:1.4rem}
+.pricing-steps li{padding:.35rem 0 .6rem;overflow-wrap:anywhere}
+.pricing-formula{margin:.25rem 0;font-variant-numeric:tabular-nums;font-weight:500}

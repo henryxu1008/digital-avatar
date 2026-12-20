@@ -15,3 +15,64 @@
 .role-menu-option summary{cursor:pointer;color:#5141a9;margin-top:8px}
 .role-submenus{display:grid;gap:8px;padding:10px 0 2px 18px}
 @media(max-width:700px){.role-permission-layout{grid-template-columns:1fr}}
+
+/* Administrator directory */
+.admin-accounts{--aa-line:#e2e5ef;--aa-ink:#252942;--aa-muted:#66718a;--aa-accent:#5142bd;--aa-soft:#efedff;gap:22px;color:var(--aa-ink);container-type:inline-size}
+.admin-accounts>.heading{align-items:center;margin:0;gap:14px}
+.admin-accounts>.heading h1{font-size:26px;letter-spacing:.01em;margin:0 0 5px;color:var(--aa-ink)}
+.admin-accounts>.heading p{font-size:14px;color:var(--aa-muted)}
+.admin-accounts>.heading .primary{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:10px 16px;border-radius:9px;background:var(--aa-accent);border-color:var(--aa-accent)}
+.admin-accounts .admin-account-summary{gap:14px}
+.admin-accounts .admin-stat{display:flex;flex-direction:row;align-items:center;gap:15px;padding:18px 20px;border-radius:13px;background:#fff;border:1px solid var(--aa-line)}
+.admin-stat-icon{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:12px;background:#eeebff;color:#5142bd}
+.admin-stat-icon svg{width:23px;height:23px}
+.admin-stat-active .admin-stat-icon{background:#e7f5ef;color:#247859}
+.admin-stat-shield .admin-stat-icon{background:#eaf1ff;color:#365aa9}
+.admin-stat>div{display:grid;gap:3px}
+.admin-stat small{font-size:13px;color:var(--aa-muted)}
+.admin-stat strong{font-size:26px;line-height:1.15;color:var(--aa-ink);font-weight:650}
+.admin-accounts .admin-account-directory{padding:22px 24px 16px;border:1px solid var(--aa-line);border-radius:15px;background:#fff;box-shadow:0 3px 14px #24234408;min-width:0}
+.admin-directory-heading h2{display:flex;align-items:center;gap:8px;margin:0 0 3px;color:var(--aa-ink);font-size:19px}
+.admin-directory-heading h2 span{font-size:12px;font-weight:600;color:var(--aa-accent);background:var(--aa-soft);border-radius:20px;padding:3px 8px}
+.admin-directory-heading p,.admin-account-hint{margin:0;color:var(--aa-muted);font-size:13px;line-height:1.6}
+.admin-account-filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:19px 0 16px}
+.admin-account-filters>input{flex:1 1 240px;min-width:150px;max-width:420px}
+.admin-account-filters label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--aa-muted)}
+.admin-account-filters select{min-width:105px}
+.admin-account-filters input,.admin-account-filters select{border:1px solid #d8dce9;border-radius:8px;padding:9px 11px;min-height:40px;background:#fff;color:var(--aa-ink)}
+.admin-account-table-wrap{overflow-x:auto;border:1px solid var(--aa-line);border-radius:10px}
+.admin-account-table-wrap table{width:100%;border-collapse:collapse;text-align:left}
+.admin-account-table-wrap th{padding:12px 14px;background:#f5f5fa;color:#59647b;font-size:12px;font-weight:600}
+.admin-account-table-wrap td{padding:14px;color:var(--aa-ink);font-size:14px;border-bottom:1px solid var(--aa-line)}
+.admin-account-table-wrap tr:last-child td{border-bottom:0}
+.admin-account-person{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.admin-account-avatar{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--aa-soft);color:var(--aa-accent);font-weight:700;flex:none}
+.admin-account-person b{font-weight:650}
+.admin-account-person small{display:inline-block;margin-left:6px;padding:2px 6px;background:#f0f2f7;color:var(--aa-muted);font-size:11px;border-radius:5px}
+.admin-account-id{font-variant-numeric:tabular-nums;color:#59647b;overflow-wrap:anywhere}
+.admin-account-status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 9px;border-radius:20px;white-space:nowrap}
+.admin-account-status:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.admin-account-status.enabled{background:#e7f5ef;color:#247859}
+.admin-account-status.disabled{background:#f0f1f5;color:#626c80}
+.admin-account-table-wrap .actions{gap:6px;flex-wrap:nowrap}
+.admin-account-table-wrap .actions button{white-space:nowrap;font-size:13px;padding:6px 10px;border-radius:7px;color:var(--aa-accent);background:#fff;border:1px solid #dcd9ef}
+.admin-account-table-wrap .actions button:hover{background:var(--aa-soft)}
+.admin-account-empty{margin:12px 0;padding:20px;text-align:center;color:var(--aa-muted);font-size:14px}
+.admin-account-hint{margin-top:14px}
+@container (max-width:760px){
+ .admin-accounts .admin-account-directory{padding:16px}
+ .admin-account-table-wrap{border:0;overflow:visible}
+ .admin-account-table-wrap table,.admin-account-table-wrap tbody,.admin-account-table-wrap tr,.admin-account-table-wrap td{display:block;width:100%}
+ .admin-account-table-wrap thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .admin-account-table-wrap tr{border:1px solid var(--aa-line);border-radius:10px;padding:12px;margin-bottom:10px}
+ .admin-account-table-wrap td{display:flex;justify-content:space-between;align-items:center;gap:10px;border:0;padding:6px 0;overflow-wrap:anywhere}
+ .admin-account-table-wrap td:before{content:attr(data-label);font-size:12px;color:var(--aa-muted);flex:none}
+ .admin-account-table-wrap td:first-child:before{display:none}
+ .admin-account-table-wrap td:first-child{padding-bottom:10px;border-bottom:1px solid var(--aa-line);margin-bottom:4px}
+}
+@container (max-width:520px){
+ .admin-accounts .admin-account-summary{grid-template-columns:1fr;gap:8px}
+ .admin-accounts .admin-stat{padding:11px 14px}
+ .admin-account-filters>input{max-width:none;flex-basis:100%}
+ .admin-accounts>.heading{align-items:flex-start;flex-wrap:wrap}
+}

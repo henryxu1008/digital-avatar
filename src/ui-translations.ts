@@ -249,7 +249,6 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 启用|Enable
 停用|Disable
 教学状态|Teaching Status
-访客工作空间|Visitor Workspace
 保存配置|Save Configuration
 题目|Question
 不指定|Unspecified

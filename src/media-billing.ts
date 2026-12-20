@@ -1,0 +1,56 @@
+import type {Model,Store} from './identity.ts';
+import {activeUser} from './identity.ts';
+import {isPersonalUser} from './personal-access.ts';
+import {declaredTasks} from './model-capabilities.ts';
+import {validConnection} from './model-connection.ts';
+import {validPointRate} from './model-point-pricing.ts';
+import {spendablePoints} from './wallet-allocation.ts';
+import {postPoints} from './training-commerce.ts';
+import {contentBlocked} from './content-safety.ts';
+
+export const mediaTasks=['image-generation','speech-synthesis','video-generation'] as const;
+export type MediaTask=typeof mediaTasks[number];
+export const mediaTaskLabels:Record<MediaTask,string>={'image-generation':'图片生成','speech-synthesis':'语音合成','video-generation':'视频生成'};
+export const mediaUnits:Record<MediaTask,string>={'image-generation':'张','speech-synthesis':'秒','video-generation':'秒'};
+export type MediaBilling={scope:'external'|'local';protocol:'gateway'|'openai-image'|'openai-speech';endpoint:string;voice?:string;rates:Partial<Record<MediaTask,string>>};
+export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment};
+export function validMediaBilling(m:Pick<Model,'tasks'|'inputs'|'outputs'>,b?:MediaBilling){
+ if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!['gateway','openai-image','openai-speech'].includes(b.protocol))return false;
+ if(b.protocol==='openai-speech'&&(typeof b.voice!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(b.voice)))return false;
+ if(/\/(?:images\/generations|audio\/speech)\/?$/i.test(b.endpoint))return false;
+ if(!validConnection({kind:b.scope==='local'?'local-compatible':'cloud-compatible',endpoint:b.endpoint}))return false;
+ const tasks=declaredTasks(m);
+ const entries=Object.entries(b.rates);
+ return entries.length>0&&entries.every(([t,r])=>mediaTasks.includes(t as MediaTask)&&tasks.includes(t as MediaTask)&&
+  (b.protocol!=='openai-image'||t==='image-generation')&&(b.protocol!=='openai-speech'||t==='speech-synthesis')&&validPointRate(r));
+}
+export function mediaModelAvailable(m:Model,task:MediaTask){
+ return m.enabled&&validMediaBilling(m,m.mediaBilling)&&!!m.mediaBilling?.rates[task];
+}
+export const mediaSignature=(m:Model)=>JSON.stringify([m.id,m.provider,m.name,m.mediaBilling]);
+export function mediaPoints(rate:string,units:number){
+ if(!validPointRate(rate)||!Number.isFinite(units)||units<=0)return NaN;
+ return Math.round(Number(rate)*units*10000)/10000;
+}
+export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,units:number,prompt:string){
+ const user=activeUser(s,userId);
+ if(!user||!isPersonalUser(user)||!s.personal[userId])return '登录状态已失效。';
+ if(!mediaModelAvailable(m,task))return '模型未启用或未配置该媒体能力的计费接口。';
+ if(!prompt.trim()||prompt.length>2000)return '请输入 1 至 2000 字的生成内容。';
+ if(contentBlocked(s,prompt,'对话输入'))return '内容未通过安全规则。';
+ if(!Number.isSafeInteger(units)||units<1||units>(task==='image-generation'?1:120))return '数量或时长超出限制。';
+ const points=mediaPoints(m.mediaBilling!.rates[task]!,units),wallet=s.personal[userId];
+ if(!Number.isFinite(points)||Math.min(wallet.points,spendablePoints(wallet.ledger))<points)return '共享积分不足，请补充积分或减少时长。';
+}
+// Revalidate permissions, price and balance after generation and before recording a debit.
+export function settleMedia(s:Store,userId:string,modelId:number,task:MediaTask,requested:number,actual:number,prompt:string,signature:string,attachment:MediaUsage['attachment'],id:string):Store{
+ if(s.mediaUsage?.some(u=>u.id===id))return s;
+ const m=s.models.find(x=>x.id===modelId),b=m?.mediaBilling;
+ if(!m||!b||mediaSignature(m)!==signature||mediaSpendIssue(s,userId,m,task,requested,prompt))return s;
+ if(!Number.isFinite(actual)||actual<=0||actual>requested||task==='image-generation'&&actual!==1)return s;
+ const rate=b.rates[task]!,points=mediaPoints(rate,actual);
+ if(!Number.isFinite(points)||points<=0)return s;
+ const next=postPoints(s,userId,-points,'媒体生成 · '+m.name+' · '+id);
+ if(next===s)return s;
+ return {...next,mediaUsage:[{id,userId,modelId,modelName:m.name,provider:m.provider,task,units:actual,rate,points,time:new Date().toISOString(),attachment},...(s.mediaUsage||[])]};
+}

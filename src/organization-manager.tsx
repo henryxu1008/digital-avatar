@@ -12,6 +12,9 @@ import './organization-manager.css';
 const orgPath=organizationPath;
 type Dialog={type:'edit'|'detail'|'delete';id:string}|{type:'create'};
 export type OrganizationView={query:string;filter:string;expanded:string[];limit:number;scrollTop:number;scrollLeft:number};
+function OrganizationIcon({root,branch}:{root:boolean;branch:boolean}){
+ return <span className={'organization-node-icon '+(root?'root':branch?'branch':'leaf')} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{root?<><path d="m3 9 9-5 9 5-9 5-9-5Z"/><path d="M6 11v6l6 3 6-3v-6"/></>:<path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>}</svg></span>;
+}
 export function OrganizationManager({store,user,setStore,notify,onRecords,initialView}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;initialView?:OrganizationView;onRecords:(page:"用户管理"|"课程与班级",id:string,view:OrganizationView)=>void}){
  const [query,setQuery]=useState(initialView?.query||''),[filter,setFilter]=useState(initialView?.filter||'全部'),[dialog,setDialog]=useState<Dialog|null>(null);
  const [expanded,setExpanded]=useState<Set<string>>(()=>new Set(initialView?.expanded||organizationTreeRows(store).filter(r=>r.depth<(store.orgs.length>30?1:2)).map(r=>r.org.id)));
@@ -48,18 +51,19 @@ export function OrganizationManager({store,user,setStore,notify,onRecords,initia
    }
   }
   setStore(next);notify(message);setDialog(null);return true};
- return <><div className="heading"><div><h1>组织管理</h1><p>维护组织层级及用户、班级所属关系。</p></div>{full&&<button className="primary" onClick={()=>setDialog({type:'create'})}>新增组织</button>}</div>
- <section className="table-wrap organization-manager">
- <div className="identity-filters"><input aria-label="搜索组织" placeholder="搜索组织名称、编号或路径" value={query} onChange={e=>{setQuery(e.target.value);resetLimit()}}/><select aria-label="组织状态" value={filter} onChange={e=>{setFilter(e.target.value);resetLimit()}}>{['全部','启用','停用'].map(x=><option key={x}>{x}</option>)}</select>{(query||filter!=='全部')&&<button onClick={()=>{setQuery('');setFilter('全部');resetLimit()}}>清除筛选</button>}</div>
- <div className="organization-toolbar"><span>{translate(searching?'匹配组织数':'组织总数')} · {searching?matchCount:store.orgs.length}<small> · {translate('用户数和班级数均为直属统计')}</small></span>
+ return <div className="organization-page"><div className="heading"><div><h1>组织管理</h1><p>维护组织层级及用户、班级所属关系。</p></div>{full&&<button className="primary" onClick={()=>setDialog({type:'create'})}><span aria-hidden="true">＋</span> 新增组织</button>}</div>
+ <section className="organization-manager">
+ <div className="organization-panel-heading"><div><h2>组织架构</h2><p>按层级查看组织及其直属用户、班级。</p></div></div>
+ <div className="identity-filters"><input aria-label="搜索组织" placeholder="搜索组织名称、编号或路径" value={query} onChange={e=>{setQuery(e.target.value);resetLimit()}}/><label>状态<select aria-label="组织状态" value={filter} onChange={e=>{setFilter(e.target.value);resetLimit()}}>{['全部','启用','停用'].map(x=><option key={x}>{x}</option>)}</select></label>{(query||filter!=='全部')&&<button onClick={()=>{setQuery('');setFilter('全部');resetLimit()}}>清除筛选</button>}</div>
+ <div className="organization-toolbar"><span>{translate(searching?'匹配组织数':'组织总数')} <b>{searching?matchCount:store.orgs.length}</b><small> · {translate('用户数和班级数均为直属统计')}</small></span>
  {!searching&&<div><button onClick={()=>{setExpanded(new Set(tree.map(r=>r.org.id)));resetLimit()}}>{translate('展开全部')}</button><button onClick={()=>{setExpanded(new Set());resetLimit()}}>{translate('收起全部')}</button></div>}</div>
  <p className="organization-scroll-hint">{translate('左右滑动查看完整表格')}</p>
  <div className="organization-table-scroll" ref={tableRef} tabIndex={0} aria-label={translate('组织架构表，可横向滚动')}>
  <table><thead><tr><th scope="col">{translate('组织名称 / 层级')}</th><th scope="col">{translate('组织编号')}</th><th scope="col">{translate('直属用户')}</th><th scope="col">{translate('直属班级')}</th><th scope="col">{translate('状态')}</th><th scope="col">{translate('操作')}</th></tr></thead>
  <tbody>{rows.slice(0,limit).map(({org:o,depth,path,isMatch})=><tr key={o.id} data-organization-id={o.id}>
- <td><div className="organization-tree-name" style={{paddingInlineStart:Math.min(depth,8)*16}}>
+ <td><div className="organization-tree-name" style={{paddingInlineStart:Math.min(depth,8)*20}}>
  {counts.parents.has(o.id)&&!searching?<button className="organization-toggle" aria-label={translate(expanded.has(o.id)?'收起组织':'展开组织')+' '+o.name} aria-expanded={expanded.has(o.id)} onClick={()=>toggle(o.id)}>{expanded.has(o.id)?'▾':'▸'}</button>:<span className="organization-tree-spacer" aria-hidden="true">{depth?'·':'◇'}</span>}
- <div><strong className="organization-name" title={path}>{o.name}</strong><small>{depth===0?translate('根组织'):translate('组织层级')+' '+(depth+1)}{searching&&!isMatch?' · '+translate('上级路径'):''}</small></div></div></td>
+ <OrganizationIcon root={depth===0} branch={counts.parents.has(o.id)}/><div><strong className="organization-name" title={path}>{o.name}</strong><small>{depth===0?translate('根组织'):translate('组织层级')+' '+(depth+1)}{searching&&!isMatch?' · '+translate('上级路径'):''}</small></div></div></td>
  <td>{o.id}</td><td>{counts.users.get(o.id)||0}</td><td>{counts.classes.get(o.id)||0}</td><td><span className={'organization-status '+(organizationStatus(o)==='停用'?'inactive':'')}>{organizationStatus(o)}</span></td>
  <td><div className="actions"><button onClick={()=>setDialog({type:'detail',id:o.id})}>详情</button>{full&&<><button onClick={()=>setDialog({type:'edit',id:o.id})}>编辑</button><button disabled={!!organizationReferenceIssue(store,o.id)} title={organizationReferenceIssue(store,o.id)} onClick={()=>setDialog({type:'delete',id:o.id})}>删除</button></>}</div></td>
  </tr>)}</tbody></table></div>
@@ -69,7 +73,7 @@ export function OrganizationManager({store,user,setStore,notify,onRecords,initia
  {(dialog?.type==='create'||dialog?.type==='edit'&&selected)&&<OrganizationEditor key={selected?.id||'new'} store={store} initial={dialog.type==='edit'?selected:undefined} onClose={()=>setDialog(null)} onSave={o=>commit(saveOrganization(store,user,o),'组织已保存')}/>}
  {dialog?.type==='detail'&&selected&&<OrganizationDetail key={selected.id} store={store} user={user} org={selected} onRecords={page=>openRecords(page,selected.id)} onChild={id=>setDialog({type:"detail",id})} onClose={()=>setDialog(null)} onEdit={()=>setDialog({type:'edit',id:selected.id})} onDelete={()=>setDialog({type:'delete',id:selected.id})} onStatus={status=>commit(setOrganizationStatus(store,user,selected.id,status),'组织已'+status)}/>}
  {dialog?.type==='delete'&&selected&&<DeleteOrganization org={selected} issue={organizationReferenceIssue(store,selected.id)} onClose={()=>setDialog(null)} onConfirm={()=>commit(removeOrganization(store,user,selected.id),'组织已删除')}/>}
- </>;
+ </div>;
 }
 function OrganizationEditor({store,initial,onClose,onSave}:{store:Store;initial?:Org;onClose:()=>void;onSave:(o:Org)=>boolean}){
  const [draft,setDraft]=useState<Org>(()=>initial||{id:'O-'+crypto.randomUUID().slice(0,8).toUpperCase(),name:'',parentId:'O00'}),[error,setError]=useState('');

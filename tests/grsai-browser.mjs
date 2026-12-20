@@ -73,12 +73,12 @@ try{
  await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByText('模型调用设置',{exact:true}).click();await p.getByLabel('使用真实模型调用').check();
  await p.getByLabel('Grsai API Key').fill('sk-test-secret-123456');await p.getByLabel('会话消息').fill('整理课程');await btn('发送').click();
- await p.getByText('供应商测试回复',{exact:true}).waitFor();assert.equal(calls.length,1);assert.equal(calls[0].auth,'Bearer sk-test-secret-123456');
+ await p.getByRole('log',{name:'资源会话'}).getByText('供应商测试回复',{exact:true}).waitFor();assert.equal(calls.length,1);assert.equal(calls[0].auth,'Bearer sk-test-secret-123456');
  const stored=await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'));assert.ok(!stored.includes('sk-test-secret-123456'));
  const usage=JSON.parse(stored).serviceUsage[0];assert.equal(usage.estimated,false);assert.equal(usage.inputTokens,12);assert.equal(usage.outputTokens,8);assert.equal(usage.points,0.028);
  await p.getByLabel('调用模型').selectOption({label:'qwen-test · Ollama 协议'});
  assert.equal(await p.getByLabel('API Key（可选）').inputValue(),'');
- await p.getByLabel('会话消息').fill('继续整理');await btn('发送').click();await p.getByText('本地回复',{exact:true}).waitFor();
+ await p.getByLabel('会话消息').fill('继续整理');await btn('发送').click();await p.getByRole('log',{name:'资源会话'}).getByText('本地回复',{exact:true}).waitFor();
  await p.goto(origin);await btn('学生端').click();await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await btn('登录').click();
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('技能商品'));
  await btn('详情').first().click();const dialog=p.getByRole('dialog');await dialog.getByText('导出外部调用配置',{exact:true}).click();

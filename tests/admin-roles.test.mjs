@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser,saveUser,canPage,saveClass,scopedState} from '../src/identity.ts';
-import {saveAdminRole,canManageGroup,configurableGroups,accountRoleEnabled} from '../src/admin-roles.ts';
+import {saveAdminRole,canManageGroup,configurableGroups,accountRoleEnabled,migrateAdminRolePages} from '../src/admin-roles.ts';
 import {saveRouting,emptyRouting,routingFor} from '../src/model-routing.ts';
 import {savePlatformService} from '../src/platform-services.ts';
 import {createCreditCode} from '../src/credit-governance.ts';
@@ -63,17 +63,21 @@ test('an order-only role cannot create platform products',()=>{
  assert.equal(savePlatformService(s,user,[],{agentId:'',name:'越权草稿',description:'',category:'',inputRate:'',outputRate:''},false),s);
 });
 
-test('local model permissions cannot change scene routing and vice versa',()=>{
+test('retired local model page is removed without granting broader permissions',()=>{
  let s=seedStore();const root=activeUser(s,'A001'),model=s.models.find(m=>m.enabled);
  model.name='local-test';model.connection={kind:'ollama',endpoint:'http://localhost:8080'};
- s=saveAdminRole(s,root,{id:'R-LOCAL001',name:'本地配置员',groups:['模型管理'],pages:['本地模型'],enabled:true});
+ assert.equal(saveAdminRole(s,root,{id:'R-LOCAL001',name:'本地配置员',groups:['模型管理'],pages:['本地模型'],enabled:true}),s);
+ s=migrateAdminRolePages({...s,adminRoles:[...(s.adminRoles||[]),{id:'R-LOCAL001',name:'本地配置员',groups:['模型管理'],pages:['本地模型'],enabled:true}]});
+ assert.deepEqual(s.adminRoles.find(r=>r.id==='R-LOCAL001').pages,[]);
+ assert.deepEqual(s.adminRoles.find(r=>r.id==='R-LOCAL001').groups,[]);
  s=saveUser(s,root,{id:'A-LOCAL001',name:'本地账号',phone:'19900008885',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:'R-LOCAL001'});
  const local=activeUser(s,'A-LOCAL001'),config={...emptyRouting(),defaultModelId:model.id,localEndpoints:{[model.id]:'http://localhost:8080'}};
+ assert.ok(!canPage(local,'管理端','模型管理',s));
  assert.equal(saveRouting(s,local,config),s);
- s=saveRouting(s,local,config,'本地模型');
+ assert.equal(saveRouting(s,local,config,'本地模型'),s);
+ assert.equal(saveRouting(s,root,config,'本地模型'),s);
  assert.equal(routingFor(s).defaultModelId,undefined);
- assert.equal(routingFor(s).localEndpoints[model.id],'http://localhost:8080');
  s=saveRouting(s,root,{...config,localEndpoints:{}});
  assert.equal(routingFor(s).defaultModelId,model.id);
- assert.equal(routingFor(s).localEndpoints[model.id],'http://localhost:8080');
+ assert.equal(routingFor(s).localEndpoints[model.id],undefined);
 });

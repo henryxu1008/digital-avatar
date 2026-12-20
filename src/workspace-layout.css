@@ -1,0 +1,126 @@
+/* Shared canvas for all signed-in menu pages and the visitor workspace. */
+:root {
+  --workspace-max-width: 1680px;
+  --workspace-gutter: clamp(20px, 2.4vw, 40px);
+  --workspace-block-padding: 28px;
+}
+
+.layout > main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.layout > main > header,
+.visitor-market > header {
+  flex: 0 0 auto;
+}
+
+.layout > main > .content,
+.visitor-market > main {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--workspace-max-width);
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--workspace-block-padding) var(--workspace-gutter);
+}
+
+/* Fill the available viewport while allowing long pages to grow and scroll. */
+.layout > main > .content {
+  flex: 1 0 auto;
+}
+
+.visitor-market:not(.internal-service-catalog) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.visitor-market > main {
+  flex: 1 0 auto;
+}
+
+/* Keep conversations within a comfortable frame, including the empty state. */
+.visitor-market > main > .market-session-layout {
+  min-height: 0;
+  height: clamp(420px, 68dvh, 720px);
+}
+
+.visitor-market > main > .market-session-layout:has(.market-empty-chat) {
+  height: clamp(320px, 42dvh, 420px);
+}
+
+.visitor-market > main > .market-session-layout > .market-chat,
+.visitor-market > main > .market-session-layout > .market-empty-chat,
+.visitor-market > main > .market-session-layout > .market-session-list {
+  min-height: 0;
+  margin-bottom: 0;
+}
+
+.visitor-market > main > .market-session-layout > .market-chat {
+  overflow: hidden;
+}
+
+.visitor-market > main > .market-session-layout .market-chat-head,
+.visitor-market > main > .market-session-layout .market-compose {
+  flex: 0 0 auto;
+}
+
+.visitor-market > main > .market-session-layout .market-chat > details {
+  flex: 0 0 auto;
+  max-height: 42%;
+  overflow: auto;
+}
+
+.visitor-market > main > .market-session-layout .market-chat-log {
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.visitor-market > main > .market-session-layout > .market-session-list {
+  position: static;
+  height: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --workspace-gutter: 20px;
+    --workspace-block-padding: 22px;
+  }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --workspace-gutter: 14px;
+    --workspace-block-padding: 16px;
+  }
+
+}
+
+@media (max-width: 760px) {
+  .visitor-market > main > .market-session-layout,
+  .visitor-market > main > .market-session-layout:has(.market-empty-chat) {
+    height: auto;
+    min-height: 0;
+  }
+
+  .visitor-market > main > .market-session-layout > .market-chat {
+    height: clamp(360px, 68dvh, 620px);
+  }
+
+  .visitor-market > main > .market-session-layout > .market-empty-chat {
+    min-height: 240px;
+  }
+
+  .visitor-market > main > .market-session-layout > .market-session-list {
+    height: auto;
+    max-height: 260px;
+  }
+}
