@@ -2,7 +2,8 @@ import type {GrsaiMessage,GrsaiResult,GrsaiRegion} from './grsai-client';
 import {validGrsaiEndpoint,validGrsaiModel,requestGrsai} from './grsai-client.ts';
 import type {Model} from './identity';
 import {supportsText,validCapabilities} from './model-capabilities.ts';
-import {ModelRequestError,retryableStatus} from './model-errors.ts';
+import {ModelRequestError,retryableStatus,requestInterruption} from './model-errors.ts';
+import {liveRuntimeValues} from './runtime-settings.ts';
 
 export const connectionKinds=['grsai','cloud-compatible','anthropic','gemini','local-compatible','ollama'] as const;
 export type ConnectionKind=typeof connectionKinds[number];
@@ -96,9 +97,11 @@ export async function requestModelConnection(c:ModelConnection,model:string,key:
   else if(c.kind==='ollama')payload={model,stream:false,messages:messages.map((m,i)=>({...m,...(i===last?{images:[image.base64]}:{})}))};
   else payload={model,stream:false,messages:messages.map((m,i)=>({...m,content:i===last?[{type:'text',text:m.content},{type:'image_url',image_url:{url:dataUrl}}]:m.content}))};
  }
+ const timeout=AbortSignal.timeout(liveRuntimeValues().modelTimeoutSeconds*1000);
  let res:Response;
- try{res=await fetch(connectionUrl(c,model),{method:'POST',headers,body:JSON.stringify(payload),credentials:'omit',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(65000)]):AbortSignal.timeout(65000)})}
+ try{res=await fetch(connectionUrl(c,model),{method:'POST',headers,body:JSON.stringify(payload),credentials:'omit',redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout})}
  catch(e){
+  const interrupted=requestInterruption(signal,timeout);if(interrupted)throw interrupted;
   if(e instanceof Error&&e.name==='TimeoutError')throw new ModelRequestError('请求超时。服务可能已处理请求。',true,'请求超时');
   if(signal?.aborted)throw Error('已停止等待。服务可能已处理请求。');
   throw new ModelRequestError('连接失败。请检查网络、跨域及 HTTPS 限制。',true,'连接失败');
@@ -107,7 +110,7 @@ export async function requestModelConnection(c:ModelConnection,model:string,key:
   const hint=res.status===401||res.status===403?'请检查密钥及权限。':res.status===404?'请检查模型 ID 和基础地址。':res.status===429?'请求频率或额度受限，请检查供应商配额。':res.status>=500?'服务暂时异常，请检查服务状态。':'请检查接口协议和参数。';
   throw new ModelRequestError('服务返回 HTTP '+res.status+'。'+hint,retryableStatus(res.status),'HTTP '+res.status);
  }
- let body;try{body=await res.json()}catch{throw Error('服务未返回有效 JSON。')}
+ let body;try{body=await res.json()}catch{throw requestInterruption(signal,timeout)||Error('服务未返回有效 JSON。')}
  const text=c.kind==='anthropic'?body?.content?.filter((p:{type:string})=>p.type==='text').map((p:{text:string})=>p.text).join(''):
   c.kind==='gemini'?body?.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean;text?:string})=>!p.thought&&typeof p.text==='string').map((p:{text:string})=>p.text).join(''):
   c.kind==='ollama'?body?.message?.content:body?.choices?.[0]?.message?.content;

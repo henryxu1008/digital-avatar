@@ -2,6 +2,7 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {defaultRuntimeValues} from '../src/runtime-settings.ts';
 import {activeUser} from '../src/identity.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
@@ -18,12 +19,13 @@ s={...s,personal:{...s.personal,[seller.id]:{...s.personal[seller.id],learningAr
 s=saveCommunityWork(s,seller,{sourceId:'public-source',title:'公开演示作品',description:'测试简介',classShared:false});
 const workId=myCommunityWorks(s,seller)[0].id;
 s=changeCommunityWork(s,seller,workId,'submit',true);s=reviewCommunityWork(s,admin,workId,true,'通过');
+s={...s,runtimeConfig:{activeVersion:1,versions:[{version:1,reason:'初始配置',values:{...defaultRuntimeValues(),attachmentLimitMB:2}}]}};
 const origin='http://127.0.0.1:4194';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4194','--strictPort'],{stdio:'ignore'});
 let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.addInitScript(()=>{
   window.__spoken=[];window.__copied=[];
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>window.__copied.push(text)}});
@@ -44,6 +46,16 @@ try{
  await btn('资源广场').click();
  await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
+ await p.getByText(/单个文件不超过 2 MB/).waitFor();
+ await p.locator('.market-compose input[type=file]').setInputFiles({name:'过大.txt',mimeType:'text/plain',buffer:Buffer.alloc(2*1024*1024+1,65)});
+ await p.getByText(/单个文件不超过 2 MB。/).last().waitFor();
+ await p.locator('.market-compose input[type=file]').setInputFiles({name:'待发送.txt',mimeType:'text/plain',buffer:Buffer.alloc(1024*1024+1,65)});
+ await p.locator('.pending-attachment').getByText(/待发送.txt/).waitFor();
+ const settingsTab=await p.context().newPage();await settingsTab.goto(origin);
+ await settingsTab.evaluate(()=>{const k='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(k)),v=s.runtimeConfig.versions[0];s.runtimeConfig={activeVersion:2,versions:[{...v,version:2,values:{...v.values,attachmentLimitMB:1}},v]};localStorage.setItem(k,JSON.stringify(s))});
+ await p.locator('.composer-tools small').filter({hasText:/单个文件不超过 1 MB。/}).waitFor();
+ assert.equal(await btn('发送').isDisabled(),true);
+ await btn('移除').click();await settingsTab.close();
  await p.locator('.market-compose input[type=file]').setInputFiles({name:'课程笔记.txt',mimeType:'text/plain',buffer:Buffer.from('课程笔记')});
  await p.locator('.pending-attachment').getByText(/课程笔记.txt/).waitFor();await btn('移除').click();
  await p.evaluate(()=>window.__denySpeech=true);

@@ -3,7 +3,7 @@ import {attachmentIssue} from './chat-attachments';
 
 type Recognition={lang:string;interimResults:boolean;onresult:((e:{resultIndex?:number;results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((e:{error:string})=>void)|null;onend:(()=>void)|null;start:()=>void;stop:()=>void;abort:()=>void};
 type SpeechWindow=Window&{SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};
-export function ComposerTools({onInsert,onFile,disabled=false,onListeningChange}:{onInsert:(text:string)=>boolean;onFile:(file:File)=>void;disabled?:boolean;onListeningChange?:(listening:boolean)=>void}){
+export function ComposerTools({onInsert,onFile,attachmentLimitMB,disabled=false,onListeningChange}:{onInsert:(text:string)=>boolean;onFile:(file:File)=>void;attachmentLimitMB:number;disabled?:boolean;onListeningChange?:(listening:boolean)=>void}){
  const file=useRef<HTMLInputElement>(null),recognition=useRef<Recognition|null>(null),insert=useRef(onInsert);
  insert.current=onInsert;
  const [listening,setListening]=useState(false),[notice,setNotice]=useState('');
@@ -26,7 +26,7 @@ export function ComposerTools({onInsert,onFile,disabled=false,onListeningChange}
  }
  return <div className="composer-tools"><button type="button" disabled={disabled} onClick={voice} aria-pressed={listening}><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg>{listening?'停止语音':'语音输入'}</button>
  <button type="button" disabled={disabled} onClick={()=>file.current?.click()}><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m9 12 6-6a4 4 0 0 1 6 6l-8 8a6 6 0 0 1-8-8l8-8m-5 10 7-7"/></svg>上传文件</button>
- <input ref={file} type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.zip,.rar,.7z,.mp3,.wav,.m4a,.mp4,.mov" hidden onChange={e=>{const f=e.target.files?.[0];if(f){const issue=attachmentIssue(f);if(issue)setNotice(issue);else{setNotice('');onFile(f)}}e.target.value=''}}/>
- <small>单个文件不超过 10 MB。附件保存在当前浏览器。课程对话可匹配文档文本，其他商品暂不读取正文。</small>
+ <input ref={file} type="file" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.zip,.rar,.7z,.mp3,.wav,.m4a,.mp4,.mov" hidden onChange={e=>{const f=e.target.files?.[0];if(f){const issue=attachmentIssue(f,attachmentLimitMB);if(issue)setNotice(issue);else{setNotice('');onFile(f)}}e.target.value=''}}/>
+ <small>单个文件不超过 {attachmentLimitMB} MB。附件保存在当前浏览器。课程对话可匹配文档文本，其他商品暂不读取正文。</small>
  {notice&&<small role="status">{notice}</small>}</div>;
 }

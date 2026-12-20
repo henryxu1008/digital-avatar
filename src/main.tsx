@@ -6,6 +6,8 @@ import {canManageAdminPage,canManageGroup,accountRoleEnabled} from './admin-role
 import {platformAgentsFor} from './platform-agents';
 import {AdminAccounts} from './admin-accounts-ui';
 import {PlatformBrandPanel} from './platform-brand-panel';
+import {RuntimeConfigPanel} from './runtime-config-panel';
+import {applyRuntimeSettings} from './runtime-settings';
 import {getPlatformBrand} from './platform-brand';
 import {PlatformBrandMark,brandName} from './platform-brand-mark';
 import './admin-accounts.css';
@@ -138,7 +140,8 @@ const AVATAR_LOGIN_RETURN='avatar-login-return';
 function PersistentApp(){
  const [initialIssue]=useState(()=>{try{return inspectLocalStorage(window.localStorage)}catch{return 'unavailable' as const}});
  const [initialRaw]=useState(()=>{try{return localStorage.getItem(STORE_KEY)}catch{return null}});
- const [store,setStore]=useState<Store>(loadStore);
+ const [store,setStore]=useState<Store>(()=>{const s=loadStore();applyRuntimeSettings(s.runtimeConfig);return s});
+ useEffect(()=>{applyRuntimeSettings(store.runtimeConfig)},[store.runtimeConfig]);
  const uiLanguage=useLanguage();
  useEffect(()=>{
   const brand=getPlatformBrand(store);
@@ -472,6 +475,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&page==='MCP工具管理'&&canManageAdminPage(store,user,page)&&<>{header(page,'管理外部 MCP 服务与工具授权。')}<McpManagementPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&page==='模型管理'&&canManageAdminPage(store,user,page)&&<>{header(page,'管理模型及其云端或本地接入配置。')}<ModelManagement store={store} user={user} setStore={setStore} notify={setToast}/><GrsaiExportPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&page==='品牌与语言'&&<PlatformBrandPanel store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={brandLeaveGuard}/>}
+ {role==='管理端'&&page==='全局配置'&&<RuntimeConfigPanel store={store} user={user} setStore={setStore} notify={setToast} navigate={navigate} leaveGuard={brandLeaveGuard}/>}
  {role==='管理端'&&page==='管理员账号'&&<AdminAccounts store={store} user={user} setStore={setStore} notify={setToast}/>}
  {identityPages.includes(page)&&<IdentityPanel key={page+(organizationTarget?.page===page?organizationTarget.id:'')} organizationTarget={organizationTarget} organizationView={organizationTarget?.page==='组织管理'?organizationView.current:undefined} onOrganizationRecords={(target,id,view)=>{if(go(target)){organizationView.current=view;setOrganizationTarget({page:target,id})}}} onOrganizationBack={()=>{if(go('组织管理'))setOrganizationTarget({page:'组织管理',id:''})}} store={store} user={user} page={page} setStore={setStore} notify={setToast} onAdmin={()=>navigate('管理员账号')} initialClassId={teacherCourseReturn?.page==='班级与学生'?data.courses.find(c=>c.id===teacherCourseReturn.id)?.classId:undefined}/>}
  {role!=='管理端'&&page==='个人设置'&&<PersonalSettings store={store} user={user} setStore={setStore}/> }

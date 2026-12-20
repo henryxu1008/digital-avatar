@@ -1,6 +1,7 @@
 import {getPlatformBrand} from './platform-brand';
 import {PlatformBrandMark,brandName} from './platform-brand-mark';
-import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachment} from './chat-attachments';
+import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachment,attachmentIssue} from './chat-attachments';
+import {runtimeValues} from './runtime-settings';
 import {ComposerTools} from './composer-tools';
 import {useReplyReadAloud} from './reply-read-aloud';
 import {ReplyActions} from './reply-actions';
@@ -62,6 +63,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const latestStore=useRef(store);latestStore.current=store;
  const [listening,setListening]=useState(false);
  const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(draftKey)?.file||null),[sending,setSending]=useState(false);const sendingRef=useRef(false);
+ const attachmentLimitMB=runtimeValues(store.runtimeConfig).attachmentLimitMB,attachmentError=pendingFile?attachmentIssue(pendingFile,attachmentLimitMB):undefined;
  const [realMode,setRealMode]=useState(()=>resolved?.products[0]?.policy?.pricingMode==='model'),[primaryKeys,setPrimaryKeys]=useState<Record<string,string>>({}),[region,setRegion]=useState<GrsaiRegion>('domestic'),[modelId,setModelId]=useState(0);
  const [backupKeys,setBackupKeys]=useState<Record<number,{fingerprint:string;value:string}>>({});
  const abortRef=useRef<AbortController|undefined>(undefined);
@@ -138,7 +140,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
    {conversation.archivedAt?<button type="button" onClick={()=>setStore(s=>updateMarketConversation(s,principal,conversation.id,{archived:false}))}>恢复会话</button>:<p className="muted">该资源目前无法继续发送消息或确认服务。</p>}</div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
- const send=async()=>{if(sendingRef.current||listening)return;if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined);if(issue){setNotice(issue);return}
+ const send=async()=>{if(sendingRef.current||listening)return;if(attachmentError){setNotice(attachmentError);return}if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined);if(issue){setNotice(issue);return}
  const activeSessionId=conversation?.id||sessionId;
  const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence,realMode?realModel?.id:undefined):undefined;
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
@@ -177,7 +179,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const usedValid=used.id===primary.id||textFallbacks(latest,primary.id,entry.products[0]?.policy?.courseId,entry.key.startsWith('service:platform:')).some(m=>m.id===used.id&&m.name===used.name&&JSON.stringify(modelConnection(m))===JSON.stringify(modelConnection(used)));
   if(!primaryValid||!usedValid){setNotice('模型或授权已变更，本轮未结算。');return}
  }
- if(pendingFile)attachment=await storeChatAttachment(pendingFile);
+ if(pendingFile)attachment=await storeChatAttachment(pendingFile,runtimeValues(latestStore.current.runtimeConfig).attachmentLimitMB);
  if(abortRef.current?.signal.aborted){if(attachment)await removeChatAttachment(attachment.id);setNotice('已停止等待，本轮未结算。服务可能已处理请求。');return}
  const current=latestStore.current;
  if(!courseTurn&&resolveMarketEntry(current,platform,entryKey,principal)?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){if(attachment)await removeChatAttachment(attachment.id);setNotice('商品设置已更新，请重新发送。');return}
@@ -222,11 +224,12 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   {sources!==undefined&&<button type="button" onClick={()=>setSources(undefined)}>恢复全部资料</button>}
  </details>}
  {reader.notice&&<p role="status" className="muted">{reader.notice}</p>}
- <div className="market-compose">{pendingFile&&<PendingAttachment file={pendingFile} onRemove={()=>setPendingFile(null)}/>}
+ <div className="market-compose">{pendingFile&&<PendingAttachment file={pendingFile} disabled={sending} onRemove={()=>setPendingFile(null)}/>}
+ {attachmentError&&<p role="alert">{attachmentError}</p>}
  <form onSubmit={e=>{e.preventDefault();send()}}>
  <textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} disabled={sending} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!sending&&!listening&&(text.trim()||pendingFile)&&!realSendIssue&&retrievalReady&&attachmentReady&&(!quote||balance===undefined||quote.points<=balance))void send()}}} placeholder="输入你的问题…"/>
- <div className="market-compose-toolbar"><ComposerTools disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
- {sending&&realMode?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={sending||listening||!!realSendIssue||!retrievalReady||!attachmentReady||(!text.trim()&&!pendingFile)||!!quote&&balance!==undefined&&quote.points>balance}>发送</button>}</div></form>
+ <div className="market-compose-toolbar"><ComposerTools attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
+ {sending&&realMode?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={sending||listening||!!attachmentError||!!realSendIssue||!retrievalReady||!attachmentReady||(!text.trim()&&!pendingFile)||!!quote&&balance!==undefined&&quote.points>balance}>发送</button>}</div></form>
  {realSendIssue&&!sending&&<small className="muted" role="status">{realSendIssue}</small>}
  {quote&&balance!==undefined&&quote.points>balance&&<p role="alert">预计所需积分超过可用余额，请补充积分或缩短消息后重试。</p>}
  {sending&&realMode&&<small className="muted">停止等待后，供应商仍可能已处理请求并产生费用。</small>}

@@ -1,9 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
+import {liveRuntimeValues} from './runtime-settings';
 
 export type ChatAttachment={id:string;name:string;size:number;type:string};
 const allowed=/\.(png|jpe?g|gif|webp|bmp|pdf|docx?|pptx?|xlsx?|csv|txt|md|zip|rar|7z|mp3|wav|m4a|mp4|mov)$/i;
-export function attachmentIssue(file:File):string|undefined{
- if(!allowed.test(file.name)||file.name.length>200||!file.size||file.size>10*1024*1024)return '请选择支持的非空图片、文档、音视频或压缩包，文件名最多 200 字，单个文件不超过 10 MB。';
+export function attachmentIssue(file:File,limit=liveRuntimeValues().attachmentLimitMB):string|undefined{
+ if(!allowed.test(file.name)||file.name.length>200||!file.size||file.size>limit*1024*1024)return '请选择支持的非空图片、文档、音视频或压缩包，文件名最多 200 字，单个文件不超过 '+limit+' MB。';
 }
 function database():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{
  const request=indexedDB.open('digital-avatar-chat-files',1);
@@ -17,13 +18,13 @@ async function access<T>(mode:IDBTransactionMode,op:(store:IDBObjectStore)=>IDBR
   tx.onerror=tx.onabort=()=>{db.close();reject(tx.error||new Error('附件存储失败'))};
  });
 }
-export async function storeChatAttachment(file:File):Promise<ChatAttachment>{
- const issue=attachmentIssue(file);if(issue)throw new Error(issue);
+export async function storeChatAttachment(file:File,limit=liveRuntimeValues().attachmentLimitMB):Promise<ChatAttachment>{
+ const issue=attachmentIssue(file,limit);if(issue)throw new Error(issue);
  const item={id:crypto.randomUUID(),name:file.name,size:file.size,type:file.type};
  await access('readwrite',s=>s.put(file,item.id));return item;
 }
 export async function removeChatAttachment(id:string){await access('readwrite',s=>s.delete(id))}
-export function PendingAttachment({file,onRemove}:{file:File;onRemove:()=>void}){
+export function PendingAttachment({file,onRemove,disabled=false}:{file:File;onRemove:()=>void;disabled?:boolean}){
  const [url,setUrl]=useState('');
  useEffect(()=>{
   if(!/\.(png|jpe?g|gif|webp|bmp)$/i.test(file.name))return;
@@ -32,7 +33,7 @@ export function PendingAttachment({file,onRemove}:{file:File;onRemove:()=>void})
  return <div className="pending-attachment">
   {url&&<img src={url} alt="待发送图片预览"/>}
   <span>待发送 · {file.name} · {(file.size/1024).toFixed(1)} KB</span>
-  <button type="button" onClick={onRemove}>移除</button>
+  <button type="button" disabled={disabled} onClick={onRemove}>移除</button>
  </div>;
 }
 export function AttachmentView({attachment}:{attachment:ChatAttachment}){
