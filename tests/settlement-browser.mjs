@@ -48,16 +48,13 @@ try{
   await p.getByText(/演示估算 · 输入/).last().waitFor();
   const usage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.ok(usage.points>0);
   assert.equal(usage.authorShare===0,actor.id===teacher.id);
-  if(actor.id===teacher.id){
-   // Course assistants are opened from the owner's product management page.
-   await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('技能商品'));
-   await p.getByRole('row').filter({hasText:'课程专属提纲'}).getByRole('button',{name:'商品对话',exact:true}).click();
-   const dialog=p.getByRole('dialog',{name:'课程商品对话'});await dialog.getByLabel('会话消息').fill('课程问题');await dialog.getByRole('button',{name:'发送',exact:true}).click();
-   await dialog.getByRole('button',{name:'关闭对话'}).click();
-  }else{
-   await select.selectOption('course-service:'+teacher.id+':'+courseProduct);await p.getByLabel('会话消息').fill('课程问题');await p.getByRole('button',{name:'发送',exact:true}).click();
+  if(actor.id===student.id){
+   await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('AI学习工作台'));
+   await p.getByRole('button',{name:'打开课程专属商品'}).click();
+   const courseDialog=p.getByRole('dialog',{name:'课程服务会话'});
+   await courseDialog.getByLabel('会话消息').fill('课程问题');await courseDialog.getByRole('button',{name:'发送',exact:true}).click();
+   const courseUsage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.equal(courseUsage.courseId,1);assert.ok(courseUsage.points>0);
   }
-  const courseUsage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.equal(courseUsage.courseId,1);assert.ok(courseUsage.points>0);
   if(actor.id===teacher.id){
    await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('技能商品'));await p.reload();
    await p.getByRole('button',{name:'商品对话',exact:true}).click();await p.getByRole('dialog',{name:'课程商品对话'}).getByLabel('会话消息').fill('教师测试');
