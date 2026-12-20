@@ -1,0 +1,310 @@
+/* Experiment pages share the platform's light workspace palette. */
+.experiment-workspace {
+  --exp-ink: #25283b;
+  --exp-muted: #687187;
+  --exp-line: #e5e7ef;
+  --exp-accent: #5355cf;
+  --exp-soft: #f1f0fc;
+  gap: 20px;
+}
+.experiment-workspace .course-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  border: 1px solid var(--exp-line);
+  border-radius: 14px;
+  background: #fff;
+}
+.experiment-toolbar-title h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: var(--exp-ink);
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+.experiment-toolbar-title h2 span {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: var(--exp-soft);
+  color: var(--exp-accent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.experiment-toolbar-title p {
+  margin: 5px 0 0;
+  color: var(--exp-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.experiment-workspace .course-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.experiment-workspace .course-filters :is(input,select) {
+  min-height: 38px;
+  border: 1px solid #dce0ea;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  color: var(--exp-ink);
+  font-size: 13px;
+}
+.experiment-workspace .course-filters input { width: 190px; }
+.experiment-workspace .course-filters button { min-height: 38px; font-size: 13px; }
+.experiment-workspace .experiment-library-grid {
+  grid-template-columns: repeat(auto-fill,minmax(min(100%,300px),1fr));
+  gap: 16px;
+}
+.experiment-workspace .experiment-library-card {
+  min-width: 0;
+  padding: 20px;
+  gap: 10px;
+  border: 1px solid var(--exp-line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 7px #25283b06;
+  transition: border-color .18s, box-shadow .18s;
+}
+.experiment-workspace .experiment-library-card:hover {
+  border-color: #cbc9eb;
+  box-shadow: 0 5px 18px #25283b0b;
+}
+.experiment-workspace .experiment-card-head { margin-bottom: 3px; }
+.experiment-workspace .experiment-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 8px;
+  padding: 6px 9px;
+  color: var(--exp-accent);
+  background: var(--exp-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.experiment-workspace .experiment-code svg { width: 16px; height: 16px; }
+.experiment-workspace .experiment-library-card h3 {
+  color: var(--exp-ink);
+  font-size: 17px;
+  line-height: 1.45;
+  font-weight: 650;
+  margin: 2px 0 0;
+}
+.experiment-workspace .experiment-library-card p {
+  color: var(--exp-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.experiment-workspace .experiment-library-card small { color: var(--exp-muted); font-size: 12px; }
+.experiment-workspace .experiment-library-card .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  justify-content: flex-start;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #eff0f5;
+}
+.experiment-workspace .experiment-library-card .actions button,
+.experiment-workspace .experiment-actions button {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.experiment-workspace .experiment-library-card .actions button:not(.primary) {
+  background: #fff;
+  border-color: #e2e5ed;
+  color: #505b70;
+  box-shadow: none;
+}
+.experiment-workspace .experiment-library-card .actions button:not(.primary):hover {
+  color: var(--exp-accent);
+  border-color: #c9c7ed;
+  background: #f7f6ff;
+}
+.experiment-workspace .experiment-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 20px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.experiment-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.experiment-workspace .experiment-status.complete { color: #19724f; background: #e6f5ed; }
+.experiment-workspace .experiment-status.active { color: #4548af; background: #efefff; }
+.experiment-workspace .experiment-status.pending { color: #94600d; background: #fff4df; }
+.experiment-workspace .experiment-status.attention { color: #a94f29; background: #fff0e7; }
+.experiment-workspace .experiment-status.neutral { color: #606a7d; background: #f0f1f5; }
+.experiment-status-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.experiment-status-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  background: #fff;
+  border: 1px solid var(--exp-line);
+  border-radius: 20px;
+  font-size: 12px;
+  color: var(--exp-muted);
+}
+.experiment-status-filters button strong { font-size: 12px; font-weight: 650; }
+.experiment-status-filters button.selected {
+  background: var(--exp-soft);
+  border-color: #d4d2f4;
+  color: var(--exp-accent);
+}
+.experiment-workspace .table-wrap {
+  overflow: auto;
+  padding: 0;
+  border: 1px solid var(--exp-line);
+  border-radius: 14px;
+  background: #fff;
+}
+.experiment-workspace .table-wrap table { width: 100%; border-collapse: collapse; }
+.experiment-workspace .table-wrap th {
+  padding: 13px 16px;
+  background: #f6f7fa;
+  color: #626b80;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.experiment-workspace .table-wrap td {
+  padding: 15px 16px;
+  color: var(--exp-ink);
+  font-size: 13px;
+  border-top: 1px solid #eef0f5;
+}
+.experiment-workspace .table-wrap tbody tr:hover { background: #fafaff; }
+.experiment-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 42px 20px;
+  border: 1px dashed #d9dce9;
+  border-radius: 14px;
+  background: #fff;
+}
+.experiment-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--exp-soft);
+  color: var(--exp-accent);
+}
+.experiment-empty h3 { margin: 13px 0 3px; color: var(--exp-ink); font-size: 16px; }
+.experiment-empty p { margin: 0; color: var(--exp-muted); font-size: 13px; line-height: 1.6; }
+.experiment-empty button { margin-top: 16px; font-size: 13px; }
+.student-experiment-workspace .experiment-library-card .actions { justify-content: flex-end; }
+.modal.experiment-modal {
+  border-radius: 16px;
+  border: 1px solid #e5e7ef;
+  background: #fff;
+  box-shadow: 0 18px 60px #24263b24;
+}
+.modal.experiment-modal .modal-head {
+  border-bottom: 1px solid #eceef4;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+}
+.modal.experiment-modal .modal-head h2 { color: #25283b; font-size: 19px; font-weight: 650; }
+.modal.experiment-modal .field { color: #394258; font-size: 13px; font-weight: 600; }
+.modal.experiment-modal .field :is(input,select,textarea) {
+  border: 1px solid #dce0ea;
+  border-radius: 8px;
+  background: #fff;
+  color: #25283b;
+  font-weight: 400;
+}
+.modal.experiment-modal .experiment-detail-block {
+  border: 1px solid #e7e9f1;
+  background: #f8f8fc;
+  border-radius: 10px;
+}
+.modal.experiment-modal .experiment-detail-block h3 { color: #303650; font-size: 14px; }
+.modal.experiment-modal .experiment-detail-block p { color: #505b70; line-height: 1.7; }
+.experiment-form-hint {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #f1f0fc;
+  color: #535580;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.modal.experiment-modal .modal-actions { border-top: 1px solid #eceef4; padding-top: 14px; }
+@media (max-width: 700px) {
+  .experiment-workspace { gap: 14px; }
+  .experiment-workspace .course-list-toolbar { padding: 15px; }
+  .experiment-workspace .course-filters { width: 100%; }
+  .experiment-workspace .course-filters :is(input,select) { flex: 1 1 140px; min-width: 0; width: auto; }
+  .experiment-workspace .experiment-library-card { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .experiment-workspace .experiment-library-card { transition: none; }
+}
+
+.experiment-workspace .experiment-library-card:has(.experiment-more[open]) { position: relative; z-index: 2; }
+.experiment-workspace .experiment-card-actions { align-items: center; }
+.experiment-workspace .experiment-card-primary { margin-left: auto; }
+.experiment-more { position: relative; }
+.experiment-more summary {
+  list-style: none;
+  cursor: pointer;
+  color: #505b70;
+  font-size: 12px;
+  padding: 7px 8px;
+  border-radius: 7px;
+}
+.experiment-more summary::-webkit-details-marker { display: none; }
+.experiment-more summary:hover, .experiment-more[open] summary { background: #f1f0fc; color: #5355cf; }
+.experiment-more summary:focus-visible { outline: 3px solid #beb7ff; outline-offset: 2px; }
+.experiment-more > div {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 110px;
+  padding: 4px;
+  border: 1px solid #e5e7ef;
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 8px 24px #25283b16;
+}
+.experiment-workspace .experiment-more > div button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.experiment-workspace .experiment-more > div button:hover { background: #f1f0fc; }
