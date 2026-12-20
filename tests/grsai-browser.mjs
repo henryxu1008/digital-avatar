@@ -1,5 +1,6 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {activeUser} from '../src/identity.ts';
+import {emptyRouting} from '../src/model-routing.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
@@ -7,6 +8,8 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 let s=seedStore(),seller=activeUser(s,'S001'),admin=activeUser(s,'A001');
+// This flow exercises explicit model selection. Automatic routing is covered separately.
+s.modelRouting={...emptyRouting(),automaticRouting:false};
 s=saveAvatarProfile(s,seller,{name:'测试分身',intro:'整理提纲',visibility:'公开'});
 const avatarId=s.personal[seller.id].avatars.at(-1).id;
 s=bindSkill(s,seller,'builtin-outline',avatarId,true);
