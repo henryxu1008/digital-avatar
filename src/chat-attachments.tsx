@@ -36,7 +36,7 @@ export function PendingAttachment({file,onRemove,disabled=false}:{file:File;onRe
   <button type="button" disabled={disabled} onClick={onRemove}>移除</button>
  </div>;
 }
-export function AttachmentView({attachment}:{attachment:ChatAttachment}){
+export function AttachmentView({attachment,autoPreview=false}:{attachment:ChatAttachment;autoPreview?:boolean}){
  const [url,setUrl]=useState(''),[error,setError]=useState('');const live=useRef(''),active=useRef(true),loading=useRef(false);
  const blobRef=useRef<Blob|null>(null),[preview,setPreview]=useState<string|null>(null),[previewing,setPreviewing]=useState(false);
  useEffect(()=>{active.current=true;return()=>{active.current=false;if(live.current)URL.revokeObjectURL(live.current)}},[]);
@@ -48,6 +48,7 @@ export function AttachmentView({attachment}:{attachment:ChatAttachment}){
    blobRef.current=blob;const next=URL.createObjectURL(blob);live.current=next;setUrl(next);setError('');
   }catch{if(active.current)setError('附件读取失败。')}finally{loading.current=false}
  }
+ useEffect(()=>{if(autoPreview)void open()},[autoPreview,attachment.id]);
  async function previewDocument(){
   if(preview!==null){setPreview(null);return}
   if(!blobRef.current||previewing)return;
@@ -60,7 +61,7 @@ export function AttachmentView({attachment}:{attachment:ChatAttachment}){
   }catch{if(active.current)setError('无法解析此文档，请下载查看。')}
   finally{if(active.current)setPreviewing(false)}
  }
- return <div className="chat-attachment"><button type="button" onClick={open}>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</button>
+ return <div className="chat-attachment">{url?<span>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</span>:<button type="button" onClick={open}>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</button>}
   {url&&<>
    {/\.(png|jpe?g|gif|webp|bmp)$/i.test(attachment.name)&&<img src={url} alt={attachment.name}/>}
    {/\.(mp3|wav|m4a)$/i.test(attachment.name)&&<audio controls preload="metadata" src={url} aria-label={attachment.name}/>}

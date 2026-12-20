@@ -16,6 +16,7 @@ import type {CapabilityDraft} from './model-capability-editor';
 import {validModelPointRates,validProviderCosts} from './model-point-pricing';
 import {mediaTasks,mediaTaskLabels,mediaUnits,validMediaBilling} from './media-billing';
 import type {MediaBilling,MediaTask} from './media-billing';
+import {mediaProtocols,protocolSupports,validImageOptions,mediaEndpointIssue,mediaRequestDestination} from './media-protocols';
 import {generateMedia} from './media-client';
 import {ModelConfigTabs,ModelConfigPanel,ConfigHelp} from './model-config-layout';
 import type {ConfigSection} from './model-config-layout';
@@ -83,10 +84,13 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  function save(confirmed=false){
   const actor=authorized();if(!actor)return;
   const textEnabled=supportsText(capabilities);
-  const cleanMedia=media&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))?{...media,endpoint:media.endpoint.trim().replace(/\/+$/,''),rates:Object.fromEntries(Object.entries(media.rates).filter(([t,r])=>capabilities.tasks.includes(t as MediaTask)&&!!r&&(media.protocol!=='openai-image'||t==='image-generation')&&(media.protocol!=='openai-speech'||t==='speech-synthesis')))}:undefined;
+  const cleanMedia=media&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))?{...media,endpoint:media.endpoint.trim().replace(/\/+$/,''),rates:Object.fromEntries(Object.entries(media.rates).filter(([t,r])=>capabilities.tasks.includes(t as MediaTask)&&!!r&&protocolSupports(media.protocol,t as MediaTask)))}:undefined;
   if(!provider.trim()||provider.trim().length>80||!validModelName(name.trim())){fail('basic','请填写供应商和有效模型标识。模型标识仅使用字母、数字及 . _ : / -。');return}
   if(!validCapabilities(capabilities)){fail('capabilities','请选择有效用途并检查上下文窗口上限。');return}
   if(textEnabled&&!validConnection(connection)){fail('connection','请填写有效的接口基础地址。外部接口须使用 HTTPS，本地接口须使用本机或内网地址。');return}
+  if(cleanMedia&&mediaEndpointIssue(cleanMedia.protocol,cleanMedia.endpoint)){fail('connection',mediaEndpointIssue(cleanMedia.protocol,cleanMedia.endpoint));return}
+  if(cleanMedia&&!validImageOptions(cleanMedia.imageOptions)){fail('connection','图片尺寸或质量格式无效，请检查服务商支持的值。');return}
+  if(cleanMedia&&!capabilities.tasks.some(t=>protocolSupports(cleanMedia.protocol,t as MediaTask))){fail('connection','当前媒体协议不支持所选用途，请重新选择协议。');return}
   if(cleanMedia&&!validMediaBilling(capabilities,cleanMedia)){fail('connection','请填写有效的媒体接口地址和所选用途的正数积分费率。');return}
   if(!textEnabled&&!cleanMedia&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))){fail('connection','媒体模型须配置媒体调用接口和费率后保存。');return}
   const rates={inputRate:pointRates.inputRate.trim(),outputRate:pointRates.outputRate.trim()};
@@ -197,15 +201,25 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  {capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))&&<fieldset className="model-point-fields"><legend>媒体调用与计费</legend>
   <label className="source"><input type="checkbox" checked={!!media} onChange={e=>{if(e.target.checked)setMedia(mediaDraft.current||{scope:'external',protocol:'gateway',endpoint:'',rates:{}});else{mediaDraft.current=media;setMedia(undefined)}}}/>启用媒体调用</label>
   {media&&<><label className="field">接入类型<select value={media.scope} onChange={e=>setMedia({...media,scope:e.target.value as MediaBilling['scope']})}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
-   <label className="field">媒体接口协议<select value={media.protocol} onChange={e=>{const protocol=e.target.value as MediaBilling['protocol'];setMedia({...media,protocol,...(protocol==='openai-speech'?{voice:media.voice||'alloy'}:{})})}}><option value="gateway">媒体任务网关</option>{capabilities.tasks.includes('image-generation')&&<option value="openai-image">OpenAI 兼容图片生成</option>}{capabilities.tasks.includes('speech-synthesis')&&<option value="openai-speech">OpenAI 兼容语音合成</option>}</select></label>
+   <label className="field">媒体接口协议<select value={media.protocol} onChange={e=>{const protocol=e.target.value as MediaBilling['protocol'];setMedia({...media,protocol,...(protocol==='openai-speech'?{voice:media.voice||'alloy'}:{}),imageOptions:protocolSupports(protocol,'image-generation')?media.imageOptions:undefined})}}>
+    {(Object.keys(mediaProtocols) as MediaBilling['protocol'][]).filter(p=>p===media.protocol||capabilities.tasks.some(t=>protocolSupports(p,t as MediaTask))).map(p=><option key={p} value={p} disabled={!capabilities.tasks.some(t=>protocolSupports(p,t as MediaTask))}>{mediaProtocols[p].label}</option>)}</select></label>
    {media.protocol==='openai-speech'&&<label className="field">音色标识<input required value={media.voice||''} placeholder="例如 alloy" onChange={e=>setMedia({...media,voice:e.target.value})}/></label>}
-   <label className="field">媒体接口基础地址<input required type="url" value={media.endpoint} placeholder={media.scope==='local'?'http://localhost:8000':'https://api.example.com/v1'} onChange={e=>setMedia({...media,endpoint:e.target.value})}/></label>
-   <p className="muted">{media.protocol==='gateway'?'网关须实现 POST /jobs 和 GET /jobs/{id}，协议见模型接入文档。':media.protocol==='openai-image'?'自动追加 /images/generations，服务须返回 b64_json。':'自动追加 /audio/speech，服务须支持 WAV 输出。超出用户选择的时长时不扣平台积分，供应商仍可能收费。'}</p>
-   {mediaTasks.filter(t=>capabilities.tasks.includes(t)&&(media.protocol!=='openai-image'||t==='image-generation')&&(media.protocol!=='openai-speech'||t==='speech-synthesis')).map(t=><label className="field" key={t}>{mediaTaskLabels[t]}（积分 / {mediaUnits[t]}）<input inputMode="decimal" value={media.rates[t]||''} placeholder="填写正数费率" onChange={e=>setMedia({...media,rates:{...media.rates,[t]:e.target.value}})}/></label>)}
+   <label className="field">媒体接口基础地址<input required type="url" value={media.endpoint} placeholder={media.scope==='local'?'http://localhost:8000':media.protocol==='grsai-image'?'https://grsaiapi.com':'https://api.example.com/v1'} onChange={e=>setMedia({...media,endpoint:e.target.value})}/></label>
+   <p className="muted">{mediaProtocols[media.protocol]?.help}</p>
+   {!capabilities.tasks.some(t=>protocolSupports(media.protocol,t as MediaTask))&&<p role="alert">用途已变更，请选择支持当前用途的媒体协议。</p>}
+   {!!media.endpoint&&!mediaEndpointIssue(media.protocol,media.endpoint)&&<p className="muted">请求地址预览 · {mediaRequestDestination(media.protocol,media.endpoint)}</p>}
+   {mediaEndpointIssue(media.protocol,media.endpoint)&&<small className="muted">{mediaEndpointIssue(media.protocol,media.endpoint)}</small>}
+   {(media.protocol==='grsai-image'||media.protocol==='openai-image')&&<>
+    <label className="field">图片尺寸或比例（选填）<input value={media.imageOptions?.size||''} maxLength={12} placeholder={media.protocol==='grsai-image'?'默认 1024x1024':'由服务商决定，例如 1024x1024'} onChange={e=>setMedia({...media,imageOptions:{...media.imageOptions,size:e.target.value||undefined}})}/></label>
+    <label className="field">图片质量（选填）<input value={media.imageOptions?.quality||''} maxLength={24} placeholder={media.protocol==='grsai-image'?'默认 auto':'填写服务商支持的值'} onChange={e=>setMedia({...media,imageOptions:{...media.imageOptions,quality:e.target.value||undefined}})}/></label>
+    <p className="muted">尺寸和质量须符合所选模型文档。浏览器下载图片需要图片服务允许跨域。</p>
+   </>}
+   {mediaTasks.filter(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)).map(t=><label className="field" key={t}>{mediaTaskLabels[t]}（积分 / {mediaUnits[t]}）<input inputMode="decimal" value={media.rates[t]||''} placeholder="填写正数费率" onChange={e=>setMedia({...media,rates:{...media.rates,[t]:e.target.value}})}/></label>)}
+   {Object.keys(media.rates).some(t=>!protocolSupports(media.protocol,t as MediaTask))&&<p role="status" className="muted">当前协议不支持的费率将在保存时移除。</p>}
    <p className="muted">图片按张计费，音频和视频按实际返回的整秒数计费。至少填写一项费率。</p></>}
  </fieldset>}
 <ConfigHelp>密钥在测试或调用时临时填写。浏览器直连需要服务允许跨域访问。</ConfigHelp></ModelConfigPanel><ModelConfigPanel id="capabilities" active={configSection}><div className="model-config-guide"><strong>按模型文档选择</strong><p>先勾选模型用途，所需的输入和输出类型会自动选中。只有模型确实支持时才开启高级能力。</p></div> <ModelCapabilityEditor value={capabilities} onChange={next=>{setCapabilities(next);if(media&&
-  (media.protocol==='openai-image'&&!next.tasks.includes('image-generation')||media.protocol==='openai-speech'&&!next.tasks.includes('speech-synthesis')))setMedia({...media,protocol:'gateway'})}}/>
+  !next.tasks.some(t=>protocolSupports(media.protocol,t as MediaTask)))setResult('媒体用途已变更，请在接口接入中确认协议。')}}/>
 </ModelConfigPanel><ModelConfigPanel id="pricing" active={configSection}><div className="model-config-guide"><strong>两种数值的用途</strong><p>Token 是模型处理文本的计量单位。积分费率用于向用户扣积分，供应商成本用于比较调用成本。输入和输出分别计价，单位见各字段。可以手动填写，也可以在积分计算器中应用建议值。</p></div>{supportsText(capabilities)?<> {supportsText(capabilities)&&<><fieldset className="model-point-fields"><legend>积分计费</legend><p className="muted">每处理或生成 1000 个 Token 扣多少积分。例：输入填 0.1，表示 1000 个输入 Token 扣 0.1 积分。两项须一起填写，也可都留空。</p>
  <div className="training-form-grid">{(['inputRate','outputRate'] as const).map(field=><label className="field" key={field}>{field==='inputRate'?'输入':'输出'}费率（积分 / 1000 Token）<input inputMode="decimal" value={pointRates[field]} placeholder="例如 0.1" onChange={e=>setPointRates({...pointRates,[field]:e.target.value})}/></label>)}</div></fieldset>
  <fieldset className="model-point-fields"><legend>供应商成本</legend><p className="muted">可选。填写每百万 Token 的人民币成本。例如供应商报价 2 元 / 百万 Token，就填 2。美元报价先用计算器换算。此项用于智能选模。</p>
@@ -221,7 +235,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  {configuredModel(current)&&<option value="text">文本对话</option>}
  {validMediaBilling(current,current.mediaBilling)&&mediaTasks.filter(t=>!!current.mediaBilling?.rates[t]).map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}
  </select></label>
- <p className="muted">请求地址 · {testMode==='text'&&currentConnection?modelDestination(currentConnection,current.name):current.mediaBilling?.endpoint}</p>
+ <p className="muted">请求地址 · {testMode==='text'&&currentConnection?modelDestination(currentConnection,current.name):current.mediaBilling?mediaRequestDestination(current.mediaBilling.protocol,current.mediaBilling.endpoint):'未配置'}</p>
  <p className="muted">{(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')?'请求将从当前浏览器发送至配置的本地服务。localhost 指当前设备。HTTPS 页面可能无法访问 HTTP 服务。':testMode==='text'&&currentConnection?.transport==='proxy'?'测试将通过配置的代理发送密钥，可能产生费用。请确认代理可信。':'测试会向配置的云端发送问题和密钥，可能产生费用。请使用限额测试密钥。'}</p>
  {busy&&<p className="muted">停止等待后，服务仍可能已处理请求并计费。</p>}
  {testChanged&&<p role="alert">模型配置已变更。请关闭窗口并重新测试。</p>}
