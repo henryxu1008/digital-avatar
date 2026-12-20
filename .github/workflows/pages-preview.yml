@@ -13,9 +13,6 @@ permissions:
   contents: read
   pages: write
   id-token: write
-concurrency:
-  group: digital-avatar-pages
-  cancel-in-progress: true
 jobs:
   build:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirm_preview == true)
@@ -56,17 +53,28 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: digital-avatar-pages-deploy
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Refuse to deploy a superseded main commit
+      - name: Verify tested revision advances the public release
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ needs.build.outputs.release_sha }}
         run: |
+          set -eu
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          test "$current" = "$EXPECTED_SHA"
+          # Tested revisions must remain on main and must never replace a newer release.
+          on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$EXPECTED_SHA...$current" --jq .status)"
+          case "$on_main" in ahead|identical) ;; *) echo "Revision is no longer on main" >&2; exit 1 ;; esac
+          live="$(curl -fsSL --max-time 30 -H 'Cache-Control: no-cache' "https://zhonghaizhong.github.io/digital-avatar/release.json?v=$GITHUB_RUN_ID" | jq -r .commit)"
+          [[ "$live" =~ ^[0-9a-f]{40}$ ]]
+          advances="$(gh api "repos/$GITHUB_REPOSITORY/compare/$live...$EXPECTED_SHA" --jq .status)"
+          case "$advances" in ahead|identical) ;; *) echo "Refusing to replace a newer or unrelated release" >&2; exit 1 ;; esac
       - name: Deploy exact tested revision
         id: deployment
         uses: actions/deploy-pages@v4
