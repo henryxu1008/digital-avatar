@@ -48,8 +48,13 @@ try{
   await p.getByText(/演示估算 · 输入/).last().waitFor();
   const usage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.ok(usage.points>0);
   assert.equal(usage.authorShare===0,actor.id===teacher.id);
-  await select.selectOption('course-service:'+teacher.id+':'+courseProduct);await p.getByLabel('会话消息').fill('课程问题');await p.getByRole('button',{name:'发送',exact:true}).click();
-  const courseUsage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.equal(courseUsage.courseId,1);assert.ok(courseUsage.points>0);
+  if(actor.id===student.id){
+   await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('AI学习工作台'));
+   await p.getByRole('button',{name:'打开课程专属商品'}).click();
+   const courseDialog=p.getByRole('dialog',{name:'课程服务会话'});
+   await courseDialog.getByLabel('会话消息').fill('课程问题');await courseDialog.getByRole('button',{name:'发送',exact:true}).click();
+   const courseUsage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.equal(courseUsage.courseId,1);assert.ok(courseUsage.points>0);
+  }
   if(actor.id===teacher.id){
    await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('技能商品'));await p.reload();
    await p.getByRole('button',{name:'商品对话',exact:true}).click();await p.getByRole('dialog',{name:'课程商品对话'}).getByLabel('会话消息').fill('教师测试');
