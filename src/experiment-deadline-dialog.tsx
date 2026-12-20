@@ -1,0 +1,24 @@
+import {useState} from 'react';
+import type {Store,User} from './identity';
+import {pendingExperimentDeadline,updateExperimentDeadline} from './experiments';
+import {localDay} from './course-lifecycle';
+import {useDialogKeyboard} from './use-dialog-keyboard';
+
+export function ExperimentDeadlineDialog({store,user,id,onClose,onSave}:{store:Store;user:User;id:string;onClose:()=>void;onSave:(next:Store)=>void}){
+ const assignment=store.experimentAssignments?.find(a=>a.id===id),count=pendingExperimentDeadline(store,user,id);
+ const [date,setDate]=useState(assignment?.dueDate||''),[error,setError]=useState('');
+ const ref=useDialogKeyboard(true,onClose);
+ function save(){
+  const next=updateExperimentDeadline(store,user,id,date);
+  if(next===store){setError('未保存，请检查日期、课程状态或是否存在相同安排。');return}
+  onSave(next);
+ }
+ return <div className="overlay" onClick={onClose}><div className="modal" ref={ref} role="dialog" aria-modal="true" aria-label="调整实验截止日期" onClick={e=>e.stopPropagation()}>
+  <div className="modal-head"><h2>调整实验截止日期</h2><button aria-label="关闭" onClick={onClose}>×</button></div>
+  <p><strong>{assignment?.title||'实验已不存在'}</strong></p>
+  <p className="muted">当前有 {count} 条未完成记录。调整后该安排的所有学生将看到新截止日期，已有提交和验收记录保留。</p>
+  <label className="field">新截止日期<input type="date" min={localDay()} value={date} onChange={e=>{setDate(e.target.value);setError('')}}/></label>
+  {error&&<p role="alert">{error}</p>}
+  <div className="modal-actions"><button onClick={onClose}>取消</button><button className="primary" disabled={!count||!date||date<localDay()||date===assignment?.dueDate} onClick={save}>保存截止日期</button></div>
+ </div></div>;
+}

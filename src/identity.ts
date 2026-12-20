@@ -1,4 +1,5 @@
 import {validAnnouncementMedia} from './announcement-media.ts';
+import {coursePhase,canPublishCourseWork,submissionIssue,validTeachingDates} from './course-lifecycle.ts';
 import {archiveUnassignedDemoCourse} from './course-ownership.ts';
 import {canManageAdminPage,canManageGroup,accountRoleEnabled,migrateAdminRolePages} from './admin-roles.ts';
 import {pruneRetiredDemoAccounts} from './demo-account-cleanup.ts';
@@ -40,7 +41,7 @@ export type Classroom={id:string;name:string;orgId:string;teacherId:string;teach
 export const learningModes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'] as const;
 export type LearningMode=typeof learningModes[number];
 export const defaultSceneGuidance:Record<LearningMode,string>={'课前预习':'先浏览选定章节的概念、目标及陌生术语，记录预习问题。','课堂答疑':'结合选定资料核对疑问，比较定义、例子和推理过程。','课后复习':'回顾本次知识点，尝试复述原文并检查遗漏。','作业辅导':'梳理解题条件和步骤，独立完成作答后核对教材依据。','考前冲刺':'检查重点知识、薄弱环节与常见错误，完成自测后针对性复习。'};
-export type Course={id:number;name:string;classId:string;teacher:string;createdBy?:string;welcome:string;thinking:boolean;search:boolean;sceneGuidance?:Partial<Record<LearningMode,string>>;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;teachingStatus?:'未开始'|'进行中'|'已结束';materialOutline?:MaterialOutline;materialAssets?:Record<string,MaterialAsset>};
+export type Course={id:number;name:string;classId:string;teacher:string;createdBy?:string;welcome:string;thinking:boolean;search:boolean;sceneGuidance?:Partial<Record<LearningMode,string>>;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;teachingStatus?:'未开始'|'进行中'|'已结束';teachingStartDate?:string;teachingEndDate?:string;teachingHistory?:{from:'未开始'|'进行中'|'已结束';to:'未开始'|'进行中'|'已结束';actorId:string;time:string}[];materialOutline?:MaterialOutline;materialAssets?:Record<string,MaterialAsset>};
 import {snapshotQuestions,studentWork} from './assignment-items.ts';
 import type {AssignmentItem,AssignmentQuestionInput} from './assignment-items.ts';
 export type Work={items?:AssignmentItem[];id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string;kind?:'作业'|'测验';publishedAt?:string;dueAt?:string;submittedAt?:string;gradedAt?:string;resultPublishedAt?:string;referenceAnswer?:string;sourceQuestion?:{id:string;version:number;material?:string};assignmentId?:string};
@@ -132,7 +133,7 @@ export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  const u=activeUser(s,user.id);if(!u)return s;
  const before=scopedState(s,u),after=fn(before),workMap=new Map(after.works.map(w=>[w.id,w]));
  let works=s.works.map(w=>{const old=before.works.find(x=>x.id===w.id),next=workMap.get(w.id);if(!old||!next)return w;
- if(!w.items?.length&&u.role==='学生端'&&old.status==='待提交'&&next.status==='待批阅'&&next.answer.trim())return{...w,status:'待批阅' as const,answer:next.answer.trim(),submittedAt:new Date().toISOString()};
+ if(!w.items?.length&&u.role==='学生端'&&old.status==='待提交'&&next.status==='待批阅'&&next.answer.trim()&&!submissionIssue(s.courses.find(c=>c.id===w.courseId),w.dueAt))return{...w,status:'待批阅' as const,answer:next.answer.trim(),submittedAt:new Date().toISOString()};
  if(!w.items?.length&&u.role==='教师端'&&old.status==='待批阅'&&next.status==='待发布'&&Number.isFinite(next.score)&&next.score>=0&&next.score<=100)return{...w,score:next.score,comment:next.comment,status:'待发布' as const,gradedAt:new Date().toISOString()};
  if(u.role==='教师端'&&old.status==='待发布'&&next.status==='已发布')return{...w,status:'已发布' as const,resultPublishedAt:new Date().toISOString()};return w});
  if(u.role==='学生端'){
@@ -140,7 +141,7 @@ export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger.map(({ownerId,...l})=>l)}}}
  }
  if(u.role==='教师端'){
- const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,sceneGuidance:Object.fromEntries(learningModes.flatMap(m=>typeof next.sceneGuidance?.[m]==='string'?[[m,next.sceneGuidance[m]!.slice(0,500)]]:[])),materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),materialAssets:cleanMaterialAssets(next.materials,c.materialAssets),courseIntro:next.courseIntro?.slice(0,500),teachingStatus:next.teachingStatus&&['未开始','进行中','已结束'].includes(next.teachingStatus)?next.teachingStatus:undefined,academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
+ const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,sceneGuidance:Object.fromEntries(learningModes.flatMap(m=>typeof next.sceneGuidance?.[m]==='string'?[[m,next.sceneGuidance[m]!.slice(0,500)]]:[])),materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),materialAssets:cleanMaterialAssets(next.materials,c.materialAssets),courseIntro:next.courseIntro?.slice(0,500),academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
  return{...s,courses,works};
  }
  if(canManageAdminPage(s,u,'模型管理'))return{...s,models:after.models};
@@ -155,17 +156,24 @@ export function addCourse(s:Store,u:User,classId:string,name:string,metadata?:{a
  const id=Math.max(0,...(s.retiredCourseIds||[]),...s.courses.map(c=>c.id),...(s.archivedDemoCourses||[]).map(c=>c.id),...(s.archivedCourses||[]).map(c=>c.id))+1;
  return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:actor.name,createdBy:actor.id,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[],teachingStatus:'未开始',academicYear,semester,courseIntro:metadata?.courseIntro.trim().slice(0,500)}]},actor,'新增课程 '+name.trim())
 }
-export function updateCourseInformation(s:Store,u:User,id:number,input:{name:string;academicYear:string;semester:string;courseIntro:string;teachingStatus:NonNullable<Course['teachingStatus']>}):Store{
+export function updateCourseInformation(s:Store,u:User,id:number,input:{name:string;academicYear:string;semester:string;courseIntro:string;teachingStatus:NonNullable<Course['teachingStatus']>;teachingStartDate?:string;teachingEndDate?:string}):Store{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===id);
  if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(id))return s;
  const name=input.name.trim(),year=input.academicYear.trim().replace(/[-—]/g,'–');
  if(!name||name.length>80||s.courses.some(c=>c.id!==id&&c.classId===course.classId&&c.name===name))return s;
- if(!/^\d{4}–\d{4}$/.test(year)||Number(year.slice(5))!==Number(year.slice(0,4))+1||!['第一学期','第二学期'].includes(input.semester)||!['未开始','进行中','已结束'].includes(input.teachingStatus))return s;
- return audit({...s,courses:s.courses.map(c=>c.id===id?{...c,name,academicYear:year,semester:input.semester,courseIntro:input.courseIntro.trim().slice(0,500),teachingStatus:input.teachingStatus}:c)},actor,'更新课程信息 '+id);
+ if(!/^\d{4}–\d{4}$/.test(year)||Number(year.slice(5))!==Number(year.slice(0,4))+1||!['第一学期','第二学期'].includes(input.semester)||input.teachingStatus!==coursePhase(course)||!validTeachingDates(input.teachingStartDate??course.teachingStartDate??'',input.teachingEndDate??course.teachingEndDate??''))return s;
+ return audit({...s,courses:s.courses.map(c=>c.id===id?{...c,name,academicYear:year,semester:input.semester,courseIntro:input.courseIntro.trim().slice(0,500),teachingStartDate:input.teachingStartDate??c.teachingStartDate,teachingEndDate:input.teachingEndDate??c.teachingEndDate}:c)},actor,'更新课程信息 '+id);
+}
+export function setCourseTeachingStatus(s:Store,u:User,id:number,to:NonNullable<Course['teachingStatus']>):Store{
+ const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===id);
+ if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(id))return s;
+ const from=coursePhase(course);if(!((from==='未开始'&&to==='进行中')||(from==='进行中'&&to==='已结束')||(from==='已结束'&&to==='进行中')))return s;
+ const event={from,to,actorId:actor.id,time:new Date().toISOString()};
+ return audit({...s,courses:s.courses.map(c=>c.id===id?{...c,teachingStatus:to,teachingHistory:[...(c.teachingHistory||[]),event]}:c)},actor,'调整课程教学状态 '+id+' '+from+' → '+to);
 }
 export function publishAssignment(s:Store,u:User,courseId:number,title:string,question:string,meta?:{kind?:Work['kind'];dueAt?:string;referenceAnswer?:string;assignmentId?:string;sourceQuestion?:{id:string;version:number};questions?:AssignmentQuestionInput[]}):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId)||!title.trim()||title.trim().length>120||(!meta?.questions&&!question.trim())||question.length>6000)return s;
- const course=s.courses.find(x=>x.id===courseId)!,cls=s.classes.find(x=>x.id===course.classId);if(!cls)return s;
+ const course=s.courses.find(x=>x.id===courseId)!,cls=s.classes.find(x=>x.id===course.classId);if(!cls||!canPublishCourseWork(course))return s;
  const kind=meta?.kind||'作业',due=meta?.dueAt?.trim(),assignmentId=meta?.assignmentId||crypto.randomUUID();if(!['作业','测验'].includes(kind)||!assignmentId||assignmentId.length>100||s.works.some(w=>w.assignmentId===assignmentId)||due&&(!Number.isFinite(Date.parse(due))||Date.parse(due)<=Date.now())|| (meta?.referenceAnswer?.length||0)>6000)return s;
  const q=meta?.sourceQuestion?(s.quizQuestions||[]).find(q=>q.id===meta.sourceQuestion!.id&&q.version===meta.sourceQuestion!.version&&q.courseId===courseId&&q.enabled):undefined;
  if(meta?.sourceQuestion&&!q)return s;

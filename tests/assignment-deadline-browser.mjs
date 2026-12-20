@@ -1,0 +1,51 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+const origin='http://127.0.0.1:4221';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4221','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const p=await browser.newPage(),errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ const button=(name)=>p.getByRole('button',{name,exact:true});
+ const route=(name)=>origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(name);
+ await p.goto(origin);await button('教师端').click();await button('校园账号').click();
+ await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await button('登录').click();
+ await p.evaluate(async()=>{
+  const i=await import('/src/identity.ts'),e=await import('/src/experiments.ts');
+  let s=i.seedStore(),teacher=i.activeUser(s,'T001');
+  s=i.publishAssignment(s,teacher,1,'截止调整测试','题目',{dueAt:'2099-01-01T12:00:00Z'});
+  s=e.assignExperiment(s,teacher,1,'E02','2099-01-01');
+  localStorage.setItem(i.STORE_KEY,JSON.stringify(s));
+ });
+ await p.goto(route('作业与测验'));await p.reload();
+ try{await p.getByRole('row').filter({hasText:'截止调整测试'}).getByRole('button',{name:'查看详情'}).click({timeout:10000})}catch(e){console.error((await p.locator('body').innerText()).slice(-4000),errors);throw e}
+ await button('调整截止时间').click();let dialog=p.getByRole('dialog',{name:'调整任务截止时间'});
+ await dialog.getByLabel('新的截止时间（选填）').fill('2099-02-01T12:00');
+ await dialog.getByRole('button',{name:'保存截止时间'}).click();await dialog.waitFor({state:'hidden'});
+ await p.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
+ await p.goto(route('实验安排'));await p.getByRole('row').filter({hasText:'提示词与结构校验'}).getByRole('button',{name:'查看安排'}).click();
+ await button('调整截止日期').click();dialog=p.getByRole('dialog',{name:'调整实验截止日期'});
+ await dialog.getByLabel('新截止日期').fill('2099-02-01');await dialog.getByRole('button',{name:'保存截止日期'}).click();
+ await dialog.waitFor({state:'hidden'});assert.ok(await p.getByText(/截止 2099-02-01/).count());
+ await p.goto(route('作业与测验'));await button('＋ 发布作业与测验').click();
+ const publish=p.getByRole('dialog',{name:'发布作业与测验'});
+ await publish.getByLabel('作业标题').fill('切换保护测试');await publish.getByLabel('题目',{exact:true}).fill('第一题');
+ await publish.getByRole('button',{name:'设置多道题目'}).click();
+ await publish.getByRole('button',{name:'＋ 添加题目'}).click();
+ p.once('dialog',d=>d.dismiss());await publish.getByRole('button',{name:'返回单题设置'}).click();
+ assert.ok(await publish.getByRole('button',{name:'返回单题设置'}).count());
+ p.once('dialog',d=>d.accept());await publish.getByRole('button',{name:'返回单题设置'}).click();
+ try{assert.equal(await publish.getByLabel('题目',{exact:true}).inputValue({timeout:5000}),'第一题')}catch(e){console.error(await publish.innerText());throw e}
+ await publish.getByRole('button',{name:'取消'}).click();
+ await p.goto(route('课程管理'));
+ await p.locator('.teacher-course-card').filter({hasText:'人工智能导论'}).getByRole('button',{name:'结课'}).click();
+ const closing=p.getByRole('dialog',{name:'确认结课'});
+ await closing.getByRole('button',{name:'查看作业与测验'}).click();
+ await p.getByRole('heading',{name:'任务列表'}).waitFor();
+ assert.equal(await p.getByLabel('作业所属课程').inputValue(),'1');
+ await button('← 返回课程详情').click();
+ await p.getByRole('heading',{name:'课程教学资源'}).waitFor();
+ assert.deepEqual(errors,[]);console.log('Assignment and experiment deadline dialogs passed');
+}finally{if(browser)await browser.close();server.kill()}

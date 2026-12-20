@@ -36,3 +36,13 @@
 .teacher-course-pagination{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:18px;flex-wrap:wrap;color:#626b83;font-size:14px}
 .teacher-course-empty button{margin-left:12px}
 @media(max-width:600px){.teacher-course-toolbar{align-items:stretch;flex-direction:column}.teacher-course-filter{justify-content:space-between}.teacher-course-filter select{flex:1}}
+
+.teacher-course-ui .course-lifecycle-dialog{max-width:520px;width:min(92vw,520px)}
+.course-lifecycle-dialog p{line-height:1.65}
+.lifecycle-check{padding:16px;background:#f5f3ff;border:1px solid #e1dcfa;border-radius:12px;color:#343452}
+.lifecycle-check dl{margin:10px 0 0;display:grid;gap:8px}
+.lifecycle-check dl>div{display:flex;justify-content:space-between;gap:12px}
+.lifecycle-check dd{margin:0;font-weight:650}
+.lifecycle-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.teacher-course-ui .course-lifecycle-dialog .primary{background:#684be4;border-color:#684be4;color:#fff}
+.lifecycle-reminder{color:#78530b;background:#fff7df;border-radius:8px;padding:8px 12px;font-size:14px}
