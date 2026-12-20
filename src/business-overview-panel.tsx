@@ -13,15 +13,15 @@ export function BusinessOverviewPanel({store,user,weekly,navigate}:{store:Store;
  const pending=weekly?stats.leads.filter(l=>l.status==='待跟进'):stats.pendingLeads;
  const tiles=[
   ['主页访问',stats.visits.length,'访问记录'],['新增咨询',stats.leads.length,'按提交时间统计'],
-  ['待跟进',pending.length,weekly?'所选周咨询中当前待处理':'全部尚未跟进的咨询'],['模拟订单',stats.orders.length,'按订单创建时间统计'],
+  ['待跟进',pending.length,weekly?'所选周咨询中当前待处理':'全部尚未跟进的咨询'],['订单',stats.orders.length,'按订单创建时间统计'],
   ['已交付',stats.delivered,'所选订单当前状态'],['已退款',stats.refunded,'所选订单当前状态'],
   ['商品对话轮次',stats.usage.length,'按 Token 计量'],['商品收益',stats.revenue.toFixed(4),'按会话结算积分']
  ] as const;
  const shown=detail==='新增咨询'?stats.leads:detail==='待跟进'?pending:[];
- const shownOrders=detail==='模拟订单'?stats.orders:detail==='已交付'?stats.orders.filter(o=>o.status==='已交付'):detail==='已退款'?stats.orders.filter(o=>o.status==='已退款'):[];
+ const shownOrders=detail==='订单'?stats.orders:detail==='已交付'?stats.orders.filter(o=>o.status==='已交付'):detail==='已退款'?stats.orders.filter(o=>o.status==='已退款'):[];
  const shownUsage=detail==='商品对话轮次'?stats.usage:detail==='商品收益'?stats.usage.filter(x=>(x.authorShare??x.points)>0):[];
  return <div className="business-overview">
-  <div className="heading"><div><h1>{weekly?'经营周报':'经营看板'}</h1><p>{weekly?'按自然周回顾本人分身的访问、咨询与模拟订单。':'查看本人分身的经营数据与待处理事项。'}</p></div><div className="business-actions"><button onClick={()=>navigate('线索管理')}>查看线索</button><button onClick={()=>navigate('技能商品')}>技能商品</button><button onClick={()=>navigate('订单管理')}>查看订单</button></div></div>
+  <div className="heading"><div><h1>{weekly?'经营周报':'经营看板'}</h1><p>{weekly?'按自然周回顾本人分身的访问、咨询与订单。':'查看本人分身的经营数据与待处理事项。'}</p></div><div className="business-actions"><button onClick={()=>navigate('线索管理')}>查看线索</button><button onClick={()=>navigate('技能商品')}>技能商品</button><button onClick={()=>navigate('订单管理')}>查看订单</button></div></div>
   <div className="business-period">{weekly?<><button onClick={()=>{setOffset(n=>n-1);setDetail('')}}>上一周</button><b>{range.start.toLocaleDateString('zh-CN')} — {new Date(range.end.getTime()-1).toLocaleDateString('zh-CN')}</b><button disabled={offset===0} onClick={()=>{setOffset(n=>n+1);setDetail('')}}>下一周</button></>:<label>统计周期 <select value={period} onChange={e=>{setPeriod(e.target.value);setDetail('')}}>{['本周','近30天','全部时间'].map(p=><option key={p}>{p}</option>)}</select></label>}</div>
   <div className="business-tiles">{tiles.map(([label,value,sub])=>label==='主页访问'?<div key={label} className="business-tile"><span>{label}</span><strong>{value}</strong><small>按下方分身表查看来源</small></div>:<button key={label} className={'business-tile '+(detail===label?'selected':'')} aria-expanded={detail===label} onClick={()=>{setDetail(d=>d===label?'':label);setLimit(10)}}><span>{label}</span><strong>{value}</strong><small>{sub} · 查看明细</small></button>)}</div>
   <div className="business-panels">

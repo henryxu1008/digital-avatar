@@ -11,9 +11,16 @@ export function knowledgeFor(s:Store,u:User):PersonalKnowledge[]{const actor=act
 function own(s:Store,u:User){const actor=activeUser(s,u.id);return isPersonalUser(actor)?(s.personal[actor.id]||emptyPersonal()):undefined}
 function write(s:Store,u:User,bases:PersonalKnowledge[]):Store{const p=own(s,u);return p?{...s,personal:{...s.personal,[u.id]:{...p,knowledgeBases:bases}}}:s}
 export function knowledgeAvatarIds(s:Store,u:User,id:string){if(!knowledgeFor(s,u).some(k=>k.id===id))return [];const k=knowledgeFor(s,u).find(k=>k.id===id)!;return (own(s,u)?.avatars||[]).filter(a=>a.knowledgeIds===undefined?k.avatarId===a.id:a.knowledgeIds.includes(id)).map(a=>a.id)}
+export function knowledgeNameIssue(s:Store,u:User,name:string,id?:string){
+ const normalized=name.normalize('NFKC').trim().toLocaleLowerCase();
+ if(!normalized)return '请填写知识库名称。';
+ if(name.trim().length>80)return '知识库名称最多 80 字。';
+ if(knowledgeFor(s,u).some(k=>k.id!==id&&k.name.normalize('NFKC').trim().toLocaleLowerCase()===normalized))return '已有同名知识库，请更换名称。';
+}
 export function saveKnowledge(s:Store,u:User,input:{id?:string;name:string;intro:string}):Store{
  const p=own(s,u),all=knowledgeFor(s,u),old=all.find(k=>k.id===input.id),name=input.name.trim(),intro=input.intro.trim();
- if(!p||input.id&&!old||!name||name.length>80||intro.length>500)return s;
+ if(!p||input.id&&!old||knowledgeNameIssue(s,u,name,input.id)||intro.length>500)return s;
+ if(old&&old.name===name&&old.intro===intro)return s;
  const now=new Date().toISOString(),item:PersonalKnowledge={...old,id:old?.id||crypto.randomUUID(),name,intro,entries:old?.entries||[],createdAt:old?.createdAt||now,updatedAt:now};
  return audit(write(s,u,old?all.map(k=>k.id===item.id?item:k):[item,...all]),u,(old?'编辑':'创建')+'知识库 '+name);
 }
@@ -67,6 +74,59 @@ export function setKnowledgeEntryEnabled(s:Store,u:User,id:string,eid:string,ena
 }
 export function removeKnowledgeEntry(s:Store,u:User,id:string,eid:string):Store{
  const next=changeEntries(s,u,id,k=>k.entries.some(e=>e.id===eid)?k.entries.filter(e=>e.id!==eid):null);return next===s?s:audit(next,u,'删除知识库资料 '+eid)
+}
+export function updateKnowledgeText(s:Store,u:User,id:string,eid:string,input:{title:string;content:string;updatedAt:string}):Store{
+ const title=input.title.trim(),content=input.content.trim();
+ if(!title||title.length>200||!content||content.length>100000)return s;
+ const next=changeEntries(s,u,id,k=>{
+  const old=k.entries.find(e=>e.id===eid);
+  if(!old||old.sourceType!=='手工文本'||old.updatedAt!==input.updatedAt||old.title===title&&old.content===content||
+   k.entries.some(e=>e.id!==eid&&e.sourceType==='手工文本'&&e.title===title&&e.content===content))return null;
+  const updatedAt=new Date(Math.max(Date.now(),(Date.parse(old.updatedAt)||0)+1)).toISOString();
+  return k.entries.map(e=>e.id===eid?{...e,title,content,sections:splitKnowledgeSections([{label:'正文',text:content}]),updatedAt,updatedBy:u.id}:e);
+ });
+ return next===s?s:audit(next,u,'编辑知识库资料 '+title);
+}
+/** Resolve the current authorized source without exposing its content to other users. */
+export function knowledgeRefreshSource(s:Store,u:User,id:string,eid:string){
+ const entry=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);
+ if(!entry)return undefined;
+ if(entry.sourceType==='课程资料'){
+  const source=knowledgeCourseSources(s,u).find(c=>c.courseId===entry.courseId&&c.name===entry.sourceMaterials[0]);
+  if(!source||entry.sourceVersions?.[source.name]===source.asset.id)return undefined;
+  return {kind:'course' as const,source};
+ }
+ if(entry.sourceType==='学习笔记'||entry.sourceType==='学习产物'){
+  const source=knowledgeSources(s,u).find(x=>x.sourceType===entry.sourceType&&x.sourceId===entry.sourceId);
+  if(!source||source.title.trim()===entry.title&&source.content.trim()===entry.content&&source.sourceVersion===entry.sourceVersion)return undefined;
+  return {kind:'personal' as const,source};
+ }
+ return undefined;
+}
+export function refreshKnowledgeEntry(s:Store,u:User,id:string,eid:string,expectedUpdatedAt:string,
+ parsed?:{assetId:string;sections:Pick<DocumentSection,'label'|'text'>[];size:number;indexLimited?:boolean}):Store{
+ const old=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);
+ const current=knowledgeRefreshSource(s,u,id,eid);
+ if(!old||old.updatedAt!==expectedUpdatedAt||!current)return s;
+ let source:Omit<KnowledgeEntry,'id'|'enabled'|'createdAt'|'updatedAt'>;
+ if(current.kind==='course'){
+  if(!parsed||parsed.assetId!==current.source.asset.id||!Number.isFinite(parsed.size)||parsed.size<1||parsed.size>25*1024*1024)return s;
+  const c=current.source,sections=splitKnowledgeSections(parsed.sections);
+  source={title:c.name,content:sections.map(x=>x.text).join('\n'),sourceType:'课程资料',sourceId:c.asset.id,
+   courseId:c.courseId,courseName:c.courseName,sourceMaterials:[c.name],sourceVersions:{[c.name]:c.asset.id},
+   sourceVersion:c.asset.publishedAt,asset:c.asset,fileType:c.asset.kind,size:parsed.size,sections,indexLimited:parsed.indexLimited};
+ }else{
+  source={...current.source,sourceMaterials:current.source.sourceMaterials,sections:splitKnowledgeSections([{label:'正文',text:current.source.content}])};
+ }
+ if(!source.title.trim()||!source.content.trim()||source.content.length>100000||!sourceAllowed(s,u,source))return s;
+ const next=changeEntries(s,u,id,k=>{
+  if(k.entries.some(e=>e.id!==eid&&e.sourceType===source.sourceType&&e.sourceId===source.sourceId&&e.title===source.title&&e.content===source.content))return null;
+  const updatedAt=new Date(Math.max(Date.now(),(Date.parse(old.updatedAt)||0)+1)).toISOString();
+  const replacement:KnowledgeEntry={...source,id:old.id,enabled:old.enabled,createdAt:old.createdAt,createdBy:old.createdBy,
+   targetAvatarId:old.targetAvatarId,hitCount:old.hitCount,updatedAt,updatedBy:u.id};
+  return k.entries.map(e=>e.id===eid?replacement:e);
+ });
+ return next===s?s:audit(next,u,'更新知识库来源 '+old.title);
 }
 export function searchKnowledge(s:Store,u:User,id:string,query:string,avatarId?:number):KnowledgeEntry[]{
  const k=knowledgeFor(s,u).find(x=>x.id===id),q=query.trim().toLowerCase();if(!k||!q)return [];

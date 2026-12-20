@@ -43,8 +43,19 @@ test('model routing validates permissions and sensitive course local requirement
  assert.match(resolveModelRoute(s,other,'课堂答疑',1).error,/权限/);
  model.connection={kind:'ollama',endpoint:'http://localhost:8080'};
  config={...config,localEndpoints:{[model.id]:'http://localhost:8080'},restrictUsers:true,allowedUserIds:[student.id]};
- s=saveRouting(s,admin,config,'本地模型');s=saveRouting(s,admin,config);
+ assert.equal(saveRouting(s,admin,config,'本地模型'),s);s=saveRouting(s,admin,config);
  assert.deepEqual(resolveModelRoute(s,student,'课堂答疑',1),{modelId:model.id,local:true});
  assert.match(resolveModelRoute(s,teacher,'课堂答疑',1).error,/白名单/);
  assert.equal(saveRouting(s,admin,{...config,localEndpoints:{[model.id]:'https://user:secret@example.com'}},'本地模型'),s);
+});
+
+test('text routes reject image-only models and allow text chat models',()=>{
+ let s=seedStore();const admin=activeUser(s,'A001'),student=activeUser(s,'S001'),model=s.models.find(m=>m.enabled);
+ model.name='image-only';model.connection={kind:'cloud-compatible',endpoint:'https://example.com/v1'};
+ model.inputs=['text'];model.outputs=['image'];model.tasks=['image-generation'];
+ const config={...emptyRouting(),defaultModelId:model.id};
+ assert.equal(saveRouting(s,admin,config),s);
+ assert.match(resolveModelRoute({...s,modelRouting:config},student,'课堂答疑').error,/文本对话/);
+ model.outputs=['text'];model.tasks=['chat'];
+ assert.notEqual(saveRouting(s,admin,config),s);
 });

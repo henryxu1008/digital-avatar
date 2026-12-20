@@ -9,9 +9,8 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const context=await browser.newContext(),admin=await context.newPage();
- await admin.goto(origin);
- await admin.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},seedStore());
- await admin.goto(route('管理端','组织管理'));await admin.reload();
+ await admin.addInitScript(s=>{if(!sessionStorage.getItem('profile-org-test-seeded')){localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001');sessionStorage.setItem('profile-org-test-seeded','1')}},seedStore());
+ await admin.goto(route('管理端','组织管理'));
  await admin.getByRole('button',{name:'新增组织'}).click();
  const editor=admin.getByRole('dialog',{name:'新增组织'});
  await editor.getByLabel('组织名称').fill('财政学系');

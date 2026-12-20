@@ -1,0 +1,53 @@
+import type {Store,User} from './identity.ts';
+import {activeUser} from './identity.ts';
+import {knowledgeFor,knowledgeAvatarIds,knowledgeSourceIssue,knowledgeSegments} from './personal-knowledge.ts';
+import type {TrainingProduct} from './training-commerce.ts';
+import {isPersonalUser} from './personal-access.ts';
+
+export type ProductKnowledgeGrant={baseId:string;entryId:string;updatedAt:string};
+type ProductScope=Pick<TrainingProduct,'avatarId'|'policy'|'knowledgeGrants'>;
+
+/** Only explicitly selected, mounted, current and scope-compatible entries may leave the private workspace. */
+export function productKnowledgeOptions(s:Store,u:User,p:ProductScope){
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!p.avatarId)return [];
+ const courseId=p.policy?.courseId;
+ return knowledgeFor(s,actor).filter(b=>knowledgeAvatarIds(s,actor,b.id).includes(p.avatarId)).flatMap(b=>
+  b.entries.filter(e=>e.enabled&&!knowledgeSourceIssue(s,actor,e)&&
+   (e.targetAvatarId===undefined||e.targetAvatarId===p.avatarId)&&
+   (e.courseId===undefined&&!e.courseName||courseId!==undefined&&e.courseId===courseId))
+   .map(e=>({baseId:b.id,entryId:e.id,updatedAt:e.updatedAt,baseName:b.name,entry:e})));
+}
+export function productKnowledgeIssue(s:Store,u:User,p:ProductScope){
+ const grants=p.knowledgeGrants||[];
+ if(!Array.isArray(grants))return '知识库授权格式无效。';
+ if(!grants.length)return;
+ const options=productKnowledgeOptions(s,u,p),seen=new Set<string>();
+ for(const g of grants){
+  if(!g||typeof g.baseId!=='string'||typeof g.entryId!=='string'||typeof g.updatedAt!=='string')return '知识库授权格式无效。';
+  const key=g.baseId+':'+g.entryId;if(seen.has(key))return '知识库授权重复。';seen.add(key);
+  if(!options.some(o=>o.baseId===g.baseId&&o.entryId===g.entryId&&o.updatedAt===g.updatedAt))
+   return '所选知识资料已变更、停用或超出授权范围，请重新选择。';
+ }
+}
+function terms(text:string){
+ const normalized=text.normalize('NFKC').toLowerCase();
+ const words=normalized.match(/[a-z0-9_]{2,}|[\p{Script=Han}]+/gu)||[];
+ const result=new Set<string>();
+ for(const word of words){
+  if(/^[\p{Script=Han}]+$/u.test(word)){for(let i=0;i<word.length-1;i++)result.add(word.slice(i,i+2))}
+  else result.add(word);
+ }
+ return [...result].slice(0,100);
+}
+export function productKnowledgeMatches(s:Store,ownerId:string,p:ProductScope,query:string){
+ const owner=activeUser(s,ownerId),grants=p.knowledgeGrants||[];
+ if(!isPersonalUser(owner)||!grants.length)return [];
+ const needles=terms(query);if(!needles.length)return [];
+ const options=productKnowledgeOptions(s,owner,p);
+ return options.filter(o=>grants.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId&&g.updatedAt===o.updatedAt))
+  .flatMap(o=>knowledgeSegments(o.entry).map(segment=>{
+   const text=segment.text.toLowerCase(),title=o.entry.title.toLowerCase();
+   const score=needles.reduce((n,t)=>n+(text.includes(t)?1:0)+(title.includes(t)?2:0),0);
+   return {score,text:segment.text.slice(0,800),label:o.entry.title+' · '+segment.label,version:o.updatedAt};
+  })).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
+}

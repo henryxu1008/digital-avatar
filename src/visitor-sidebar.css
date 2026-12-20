@@ -1,0 +1,176 @@
+/* Visitor navigation stays beside the content on desktop. */
+.visitor-market:has(> header.visitor-workspace-header) {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-rows: minmax(100dvh, auto);
+  align-items: start;
+  min-height: 100dvh;
+}
+
+.visitor-market > header.visitor-workspace-header {
+  grid-column: 1;
+  grid-row: 1;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  height: 100dvh;
+  min-height: 0;
+  padding: 24px 14px 18px;
+  border: 0;
+  border-right: 1px solid #e0e3ef;
+  background: #fff;
+}
+
+.visitor-workspace-header .market-brand {
+  padding: 0 8px 26px;
+}
+
+.visitor-market > header.visitor-workspace-header nav {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.visitor-market > header.visitor-workspace-header nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 15px;
+}
+
+.visitor-market > header.visitor-workspace-header nav button.selected {
+  background: #eeebff;
+  color: #4937b8;
+}
+
+.visitor-market > header.visitor-workspace-header nav button.selected::after {
+  content: none;
+}
+
+.visitor-nav-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.visitor-workspace-header .visitor-header-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: auto;
+  padding: 16px 4px 0;
+  border-top: 1px solid #e4e6ef;
+}
+
+.visitor-workspace-header .visitor-language-select {
+  align-self: flex-start;
+}
+
+.visitor-workspace-header .visitor-account-menu {
+  padding: 0;
+  border: 0;
+}
+
+.visitor-workspace-header .visitor-account-trigger {
+  width: 100%;
+  padding: 7px;
+}
+
+.visitor-workspace-header .visitor-header-name {
+  display: block;
+  flex: 1;
+  text-align: left;
+}
+
+.visitor-workspace-header .visitor-account-popover {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 0;
+}
+
+.visitor-market:has(> .visitor-workspace-header) > main {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: stretch;
+  min-height: 100dvh;
+}
+
+/* On narrow screens the navigation becomes a horizontally scrollable row. */
+@media (max-width: 900px) {
+  .visitor-market:has(> header.visitor-workspace-header) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .visitor-market > header.visitor-workspace-header {
+    position: static;
+    width: 100%;
+    min-width: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    height: auto;
+    padding: 12px 16px 0;
+    border-right: 0;
+    border-bottom: 1px solid #e0e3ef;
+  }
+
+  .visitor-workspace-header .market-brand {padding: 0 0 10px}
+
+  .visitor-market > header.visitor-workspace-header nav {
+    order: 3;
+    flex: 0 0 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-direction: row;
+    gap: 4px;
+    height: auto;
+    padding: 0 0 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .visitor-market > header.visitor-workspace-header nav button {
+    flex: none;
+    min-height: 38px;
+    gap: 7px;
+    padding: 8px 10px;
+  }
+
+  .visitor-workspace-header .visitor-header-tools {
+    flex-direction: row;
+    align-items: center;
+    margin: 0;
+    padding: 0 0 10px;
+    border: 0;
+  }
+
+  .visitor-workspace-header .visitor-account-popover {
+    top: calc(100% + 6px);
+    bottom: auto;
+    left: auto;
+    min-width: 130px;
+  }
+
+  .visitor-market:has(> .visitor-workspace-header) > main {
+    min-height: 0;
+  }
+}

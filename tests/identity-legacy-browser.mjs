@@ -20,7 +20,7 @@ try {
  await visible(page.getByText('湖北经济学院',{exact:true}));
  assert.ok(await page.locator('.auth-school-name').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=36),'Institution name must be prominent on desktop');
  await visible(page.locator('.edu-visual'));
- assert.deepEqual(await page.locator('.edu-node-copy b').allTextContents(),['课程助教','知识学习','个人分身','智能体实训']);
+ assert.deepEqual(await page.locator('.edu-node-copy b').allTextContents(),['课程商品','知识学习','个人分身','智能体实训']);
  assert.equal(await page.locator('.edu-cube-side').count(),3);
  assert.equal(await page.locator('.edu-scene').evaluate(el=>getComputedStyle(el).transformStyle),'preserve-3d');
  assert.equal(await page.locator('.edu-hub-float').evaluate(el=>getComputedStyle(el).animationName),'edu-hub-float');
@@ -583,7 +583,7 @@ try {
  await outlineView.click();
  assert.equal(await page.getByLabel('甲的学习伙伴',{exact:true}).count(),0);
  assert.equal(await keyboardDetail.getByRole('button',{name:'关闭',exact:true}).count(),0);
- await page.getByRole('button',{name:'运行测试',exact:true}).click();
+ await page.getByRole('button',{name:'参数校验',exact:true}).click();
  await page.getByLabel('topic（必填）').fill('微积分');
  await page.getByRole('button',{name:'校验输入',exact:true}).click();
  await visible(page.getByText('输入校验通过',{exact:true}));
@@ -644,7 +644,7 @@ try {
  await visible(page.getByRole('heading', {name:'能力配置', exact:true}));
  await visible(page.getByRole('button', {name:'选择技能', exact:true}));
  const disabledLink=page.locator('.avatar-feature').filter({hasText:'【演示】实验报告整理'});await visible(disabledLink);await disabledLink.getByRole('button',{name:'解除关联',exact:true}).click();
- await at('学生端','技能库');const disabledCard=page.getByRole('listitem').filter({hasText:'【演示】实验报告整理'});await visible(disabledCard.getByText('未使用',{exact:true}));await disabledCard.getByRole('button',{name:/^查看技能 /}).click();await page.getByRole('button',{name:'运行测试',exact:true}).click();assert.equal(await page.getByRole('button',{name:'校验输入',exact:true}).isEnabled(),false);await page.getByRole('button',{name:'关闭技能详情',exact:true}).click();
+ await at('学生端','技能库');const disabledCard=page.getByRole('listitem').filter({hasText:'【演示】实验报告整理'});await visible(disabledCard.getByText('未使用',{exact:true}));await disabledCard.getByRole('button',{name:/^查看技能 /}).click();await page.getByRole('button',{name:'参数校验',exact:true}).click();assert.equal(await page.getByRole('button',{name:'校验输入',exact:true}).isEnabled(),false);await page.getByRole('button',{name:'关闭技能详情',exact:true}).click();
  await at('学生端','记忆管理');const seededMemory=page.locator('.memory-records');await visible(seededMemory.getByText('【演示】学习方式偏好',{exact:true}));assert.equal(await seededMemory.locator('tbody tr').count(),8);await visible(seededMemory.getByText(/原会话已结束/));await seededMemory.getByRole('row').filter({hasText:'【演示】学习方式偏好'}).getByRole('button',{name:'编辑',exact:true}).click();const seedMemoryEditor=page.getByRole('dialog',{name:'编辑记忆',exact:true});await seedMemoryEditor.getByText('原始对话来源',{exact:true}).click();await visible(seedMemoryEditor.getByText('请记住用户级：学习新概念时希望先看一个实际案例',{exact:true}));await seedMemoryEditor.getByRole('button',{name:'取消',exact:true}).click();await page.reload();await visible(seededMemory.getByText('【演示】学习方式偏好',{exact:true}));assert.equal(await seededMemory.locator('tbody tr').count(),8);await page.goto(route('学生端','学习首页'));await visible(page.getByLabel('首页学习问题'));
  await at('学生端','我的分身');await page.locator('.personal-avatar-card').filter({hasText:'甲的学习伙伴'}).getByRole('button',{name:'配置',exact:true}).click();await page.getByRole('button',{name:'能力配置',exact:true}).click();
  const memorySwitch=page.getByRole('switch',{name:'启用记忆',exact:true});await visible(memorySwitch);if(await memorySwitch.isChecked()){await memorySwitch.uncheck();await page.getByRole('button',{name:'保存配置',exact:true}).click();}await memorySwitch.check();await page.getByRole('button',{name:'保存配置',exact:true}).click();

@@ -1,15 +1,16 @@
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,Personal} from './identity.ts';
 import {activeUser} from './identity.ts';
-export type SkillKind='builtin'|'HTTPAPI'|'script'|'agent';
+import {builtinSkillsFor,platformSkills} from './platform-skills.ts';
+import {freezeLegacySkill} from './product-skill-snapshot.ts';
+export type SkillKind='builtin'|'prompt'|'HTTPAPI'|'script'|'agent';
 export const skillBackends=['Python','JavaScript','Node.js','无头浏览器'] as const;
 export type SkillBackend=typeof skillBackends[number];
 export type SkillField={name:string;type:'string'|'number'|'boolean';required:boolean};
 export type StudentSkill={id:string;name:string;description:string;kind:SkillKind;fields:SkillField[];outputSchema:string;config:string;backend?:SkillBackend;avatarIds:number[];enabled:boolean;updatedAt:string};
 export type SkillInput=Omit<StudentSkill,'id'|'updatedAt'>&{id?:string};
-const builtins:StudentSkill[]=[{id:'builtin-outline',name:'学习提纲整理',description:'结构化学习主题（本地样例）',kind:'builtin',fields:[{name:'topic',type:'string',required:true}],outputSchema:'{"type":"object"}',config:'平台内置样例',avatarIds:[],enabled:true,updatedAt:''}];
 function own(s:Store,u:User){const a=activeUser(s,u.id);return isPersonalUser(a)?s.personal[a.id]:undefined}
-export function skillsFor(s:Store,u:User):StudentSkill[]{const p=own(s,u);if(!p)return [];return [...builtins.map(b=>({...b,avatarIds:(p.skillBindings?.[b.id]||[]).filter(id=>p.avatars.some(a=>a.id===id))})),...(p.skills||[]).map(k=>({...k,avatarIds:k.avatarIds.filter(id=>p.avatars.some(a=>a.id===id))}))]}
+export function skillsFor(s:Store,u:User):StudentSkill[]{const p=own(s,u);if(!p)return [];return [...builtinSkillsFor(s,u),...(p.skills||[]).map(k=>({...k,avatarIds:k.avatarIds.filter(id=>p.avatars.some(a=>a.id===id))}))]}
 // Both explicit child calls and enabled agent skills contribute to the same graph.
 export function hasAvatarCallCycle(p:Personal):boolean{
  const valid=new Set(p.avatars.map(a=>a.id)),edges=new Map<number,number[]>();for(const a of p.avatars)edges.set(a.id,(a.childAgentIds||[]).filter(x=>valid.has(x)));
@@ -19,11 +20,11 @@ export function hasAvatarCallCycle(p:Personal):boolean{
 }
 export function skillConfigError(s:Store,u:User,d:SkillInput):string{
  const p=own(s,u),all=p?.skills||[],old=all.find(k=>k.id===d.id),name=d.name.trim(),config=d.config.trim();
- if(!p||d.id&&!old||!['HTTPAPI','script','agent'].includes(d.kind))return '无权创建或修改此技能';
+ if(!p||d.id&&!old||!['prompt','HTTPAPI','script','agent'].includes(d.kind))return '无权创建或修改此技能';
  if(old&&old.kind!==d.kind&&(old.avatarIds.some(id=>p.avatars.some(a=>a.id===id))||p.trainingProducts?.some(x=>x.skillId===old.id)))return '该技能已被分身或技能商品引用，请先解除关联，再修改技能类型';
  if(!name||name.length>80)return '请输入1至80字的技能名称';
  if(d.description.trim().length>500)return '技能用途不能超过500字';
- if(all.some(k=>k.id!==d.id&&k.name===name)||builtins.some(k=>k.name===name))return '技能名称已存在，请更换名称';
+ if(all.some(k=>k.id!==d.id&&k.name===name)||platformSkills(s).some(k=>k.name===name))return '技能名称已存在，请更换名称';
  if(!config||config.length>4000)return '请完善执行配置，长度不能超过4000字';
  if(!Array.isArray(d.fields)||d.fields.length>20)return '输入参数最多20项';
  if(d.fields.some(f=>!/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/.test(f.name)||['__proto__','constructor','prototype'].includes(f.name)||!['string','number','boolean'].includes(f.type)||typeof f.required!=='boolean'))return '参数名必须为1至40位英文、数字或下划线且不能以数字开头，请检查参数类型';
@@ -38,13 +39,19 @@ export function saveSkill(s:Store,u:User,d:SkillInput):Store{
  const p=own(s,u);if(!p||skillConfigError(s,u,d))return s;
  const all=p.skills||[],old=all.find(k=>k.id===d.id),name=d.name.trim(),description=d.description.trim(),config=d.config.trim();
  const k:StudentSkill={id:old?.id||crypto.randomUUID(),name,description,kind:d.kind,fields:d.fields,outputSchema:d.outputSchema,config,...(d.kind==='script'?{backend:d.backend||old?.backend||'Python'}:{}),avatarIds:(old?.avatarIds||[]).filter(id=>p.avatars.some(a=>a.id===id)),enabled:d.enabled,updatedAt:new Date().toISOString()};
- const next={...p,skills:old?all.map(x=>x.id===k.id?k:x):[k,...all]};if(k.kind==='agent'&&k.enabled&&hasAvatarCallCycle(next))return s;return {...s,personal:{...s.personal,[u.id]:next}};
+ const base=old?freezeLegacySkill(s,old,u.id):s;
+ const next={...base.personal[u.id],skills:old?all.map(x=>x.id===k.id?k:x):[k,...all]};if(k.kind==='agent'&&k.enabled&&hasAvatarCallCycle(next))return s;return {...base,personal:{...base.personal,[u.id]:next}};
 }
 export function bindSkill(s:Store,u:User,id:string,avatarId:number,attach:boolean):Store{
+ if(!attach&&skillUnbindBlock(s,u,id,avatarId))return s;
  const p=own(s,u),k=skillsFor(s,u).find(x=>x.id===id);if(!p||!k||!p.avatars.some(a=>a.id===avatarId)||attach&&!k.enabled||attach&&k.kind==='agent'&&(!p.avatars.some(a=>a.id===Number(k.config))||Number(k.config)===avatarId))return s;
  const ids=attach?[...new Set([...k.avatarIds,avatarId])]:k.avatarIds.filter(x=>x!==avatarId);
  if(k.kind==='builtin')return {...s,personal:{...s.personal,[u.id]:{...p,skillBindings:{...p.skillBindings,[id]:ids}}}};
  const next={...p,skills:(p.skills||[]).map(x=>x.id===id?{...x,avatarIds:ids}:x)};if(attach&&k.kind==='agent'&&hasAvatarCallCycle(next))return s;return {...s,personal:{...s.personal,[u.id]:next}};
+}
+export function skillUnbindBlock(s:Store,u:User,id:string,avatarId:number):string{
+ return own(s,u)?.trainingProducts?.some(x=>x.skillId===id&&x.avatarId===avatarId&&['待审核','已发布'].includes(x.status))
+  ?'关联商品正在审核或已发布，请先撤回或下架商品。':'';
 }
 export function skillDeletionBlock(s:Store,u:User,id:string):string{const p=own(s,u),k=p?.skills?.find(x=>x.id===id);if(!p||!k)return '仅可删除本人创建的技能';if(p.trainingProducts?.some(x=>x.skillId===id))return '技能已被技能商品引用，请先处理商品关联';if(k.avatarIds.some(x=>p.avatars.some(a=>a.id===x)))return '技能仍被分身使用，请先在分身能力配置中解除关联';return ''}
 export function removeSkill(s:Store,u:User,id:string):Store{const p=own(s,u);if(!p||skillDeletionBlock(s,u,id))return s;return {...s,personal:{...s.personal,[u.id]:{...p,skills:(p.skills||[]).filter(x=>x.id!==id)}}}}
