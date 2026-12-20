@@ -9,11 +9,11 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import './announcement-editor.css';
 import './teaching-notice-editor.css';
 
-type Props={store:Store;classes:Classroom[];initialClassId?:string;leaveGuard:RefObject<(()=>boolean)|null>;onClose:()=>void;onPublish:(classId:string,message:string,media:AnnouncementMedia[])=>boolean};
+type Props={store:Store;classes:Classroom[];initialClassId?:string;leaveGuard:RefObject<(()=>boolean)|null>;onClose:()=>void;onPublish:(classId:string,title:string,message:string,media:AnnouncementMedia[])=>boolean};
 export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,onClose,onPublish}:Props){
  const [classId,setClassId]=useState(()=>classes.find(c=>c.id===initialClassId)?.id||classes[0]?.id||'');
- const [message,setMessage]=useState(''),[files,setFiles]=useState<File[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[discard,setDiscard]=useState(false),[preview,setPreview]=useState(false),[query,setQuery]=useState('');
- const initial=useRef(classId),selected=classes.find(c=>c.id===classId),dirty=!!message.trim()||files.length>0||classId!==initial.current;
+ const [title,setTitle]=useState(''),[message,setMessage]=useState(''),[files,setFiles]=useState<File[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[discard,setDiscard]=useState(false),[preview,setPreview]=useState(false),[query,setQuery]=useState('');
+ const initial=useRef(classId),selected=classes.find(c=>c.id===classId),dirty=!!title.trim()||!!message.trim()||files.length>0||classId!==initial.current;
  const close=()=>{if(busy)return;if(dirty)setDiscard(true);else onClose()};
  const dialog=useDialogKeyboard(true,()=>discard?setDiscard(false):close());
  useEffect(()=>{
@@ -36,11 +36,11 @@ export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,on
   setFiles([...files,...next]);setError('');
  }
  async function publish(){
-  if(busy||!selected||!recipients||!message.trim())return;
+  if(busy||!selected||!recipients||!title.trim()||!message.trim())return;
   setBusy(true);setError('');const added:AnnouncementMedia[]=[];
   try{
    for(const file of files)added.push(await saveAnnouncementMedia(file));
-   if(!onPublish(classId,message,added))throw Error('发布失败，请检查班级授权及内容。');
+   if(!onPublish(classId,title,message,added))throw Error('发布失败，请检查班级授权及内容。');
   }catch(e){await Promise.all(added.map(m=>removeAnnouncementMedia(m.id).catch(()=>{})));setError(e instanceof Error?e.message:'媒体保存失败。')}
   finally{setBusy(false)}
  }
@@ -64,7 +64,8 @@ export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,on
        {!recipients&&<p role="status">该班暂无启用的学生，请先在班级与学生中维护名单。</p>}
       </div>}
      </section>
-     <section><h3>通知内容</h3><label className="field">正文<textarea rows={6} maxLength={1000} value={message} disabled={busy} placeholder="填写课程安排、作业提醒或其他教学事项" onChange={e=>setMessage(e.target.value)}/></label>
+     <section><h3>通知内容</h3><label className="field">通知标题<input value={title} maxLength={80} disabled={busy} placeholder="例如：公共经济学第三章作业提醒" onChange={e=>setTitle(e.target.value)}/></label>
+      <label className="field">正文<textarea rows={6} maxLength={1000} value={message} disabled={busy} placeholder="填写课程安排、作业提醒或其他教学事项" onChange={e=>setMessage(e.target.value)}/></label>
       <small className="announcement-count">{message.length} / 1000 字</small></section>
      <section><h3>媒体附件 <small>{files.length} / 3</small></h3>
       <label className="announcement-upload-zone"><span><b>选择图片、音频或视频</b><small>最多 3 个文件，每个不超过 10 MB</small></span>
@@ -74,14 +75,14 @@ export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,on
      </section>
     </div>
     <div className={'announcement-preview-wrap'+(!preview?' desktop-preview':'')}><div className="announcement-preview-heading">学生通知预览</div>
-     <div className="announcement-preview-card"><span className="announcement-preview-tag">教学通知</span><h3>{selected?.name||'未选择班级'} · {selected?.id||'—'}</h3>
-      <small>仅发送至所选班级 · {recipients} 人</small><p>{message.trim()||'通知内容将在这里显示。'}</p>
+     <div className="announcement-preview-card"><span className="announcement-preview-tag">教学通知</span><h3>{title.trim()||'通知标题将在这里显示'}</h3>
+      <small>{selected?.name||'未选择班级'} · {selected?.id||'—'} · {recipients} 人</small><p>{message.trim()||'通知内容将在这里显示。'}</p>
       {files.map((f,i)=><AnnouncementMediaView key={i} file={f}/>)}
      </div>
     </div>
    </div>}
   {error&&<p role="alert" className="announcement-error">{error}</p>}
   {!discard&&<div className="announcement-dialog-footer"><button disabled={busy} onClick={close}>取消</button>
-   <button className="primary" disabled={busy||!selected||!recipients||!message.trim()} onClick={()=>void publish()}>{busy?'发布中…':'发布通知'}</button></div>}
+   <button className="primary" disabled={busy||!selected||!recipients||!title.trim()||!message.trim()} onClick={()=>void publish()}>{busy?'发布中…':'发布通知'}</button></div>}
  </div></div>;
 }

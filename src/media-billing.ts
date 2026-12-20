@@ -1,4 +1,6 @@
 import type {Model,Store} from './identity.ts';
+import {isMediaProtocol,protocolSupports,validImageOptions,mediaEndpointIssue} from './media-protocols.ts';
+import type {MediaProtocol,ImageOptions} from './media-protocols.ts';
 import {activeUser} from './identity.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {declaredTasks} from './model-capabilities.ts';
@@ -7,22 +9,27 @@ import {validPointRate} from './model-point-pricing.ts';
 import {spendablePoints} from './wallet-allocation.ts';
 import {postPoints} from './training-commerce.ts';
 import {contentBlocked} from './content-safety.ts';
+import {validMediaParameters,validMediaRoles,mediaRoleAllowed,validImageChoices,validMediaPaths} from './media-channel.ts';
+import type {MediaParameters,MediaRole,ImageChoices,MediaPaths} from './media-channel.ts';
 
 export const mediaTasks=['image-generation','speech-synthesis','video-generation'] as const;
 export type MediaTask=typeof mediaTasks[number];
 export const mediaTaskLabels:Record<MediaTask,string>={'image-generation':'图片生成','speech-synthesis':'语音合成','video-generation':'视频生成'};
 export const mediaUnits:Record<MediaTask,string>={'image-generation':'张','speech-synthesis':'秒','video-generation':'秒'};
-export type MediaBilling={scope:'external'|'local';protocol:'gateway'|'openai-image'|'openai-speech';endpoint:string;voice?:string;rates:Partial<Record<MediaTask,string>>};
+export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;imageOptions?:ImageOptions;imageChoices?:ImageChoices;parameters?:MediaParameters;paths?:MediaPaths;roles?:MediaRole[];rates:Partial<Record<MediaTask,string>>};
 export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment};
 export function validMediaBilling(m:Pick<Model,'tasks'|'inputs'|'outputs'>,b?:MediaBilling){
- if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!['gateway','openai-image','openai-speech'].includes(b.protocol))return false;
+ if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!isMediaProtocol(b.protocol))return false;
+ if(b.parameters!==undefined&&!validMediaParameters(b.parameters)||b.roles!==undefined&&!validMediaRoles(b.roles))return false;
+ if(!validImageChoices(b.imageChoices))return false;
+ if(!validMediaPaths(b.paths,b.protocol==='gateway',b.protocol==='grsai-image'))return false;
  if(b.protocol==='openai-speech'&&(typeof b.voice!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(b.voice)))return false;
- if(/\/(?:images\/generations|audio\/speech)\/?$/i.test(b.endpoint))return false;
+ if(mediaEndpointIssue(b.protocol,b.endpoint)||!validImageOptions(b.imageOptions))return false;
  if(!validConnection({kind:b.scope==='local'?'local-compatible':'cloud-compatible',endpoint:b.endpoint}))return false;
  const tasks=declaredTasks(m);
  const entries=Object.entries(b.rates);
  return entries.length>0&&entries.every(([t,r])=>mediaTasks.includes(t as MediaTask)&&tasks.includes(t as MediaTask)&&
-  (b.protocol!=='openai-image'||t==='image-generation')&&(b.protocol!=='openai-speech'||t==='speech-synthesis')&&validPointRate(r));
+  protocolSupports(b.protocol,t as MediaTask)&&validPointRate(r));
 }
 export function mediaModelAvailable(m:Model,task:MediaTask){
  return m.enabled&&validMediaBilling(m,m.mediaBilling)&&!!m.mediaBilling?.rates[task];
@@ -37,6 +44,7 @@ export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,uni
  if(!user||!isPersonalUser(user)||!s.personal[userId])return '登录状态已失效。';
  if(s.modelRouting?.restrictUsers&&!s.modelRouting.allowedUserIds.includes(userId))return '未列入模型调用白名单。';
  if(!mediaModelAvailable(m,task))return '模型未启用或未配置该媒体能力的计费接口。';
+ if(!mediaRoleAllowed(m.mediaBilling?.roles,user.role))return '当前身份无权使用此模型。';
  if(!prompt.trim()||prompt.length>2000)return '请输入 1 至 2000 字的生成内容。';
  if(contentBlocked(s,prompt,'对话输入'))return '内容未通过安全规则。';
  if(!Number.isSafeInteger(units)||units<1||units>(task==='image-generation'?1:120))return '数量或时长超出限制。';
@@ -48,7 +56,7 @@ export function settleMedia(s:Store,userId:string,modelId:number,task:MediaTask,
  if(s.mediaUsage?.some(u=>u.id===id))return s;
  const m=s.models.find(x=>x.id===modelId),b=m?.mediaBilling;
  if(!m||!b||mediaSignature(m)!==signature||mediaSpendIssue(s,userId,m,task,requested,prompt))return s;
- if(!Number.isFinite(actual)||actual<=0||actual>requested||task==='image-generation'&&actual!==1)return s;
+ if(!Number.isSafeInteger(actual)||actual<=0||actual>requested||task==='image-generation'&&actual!==1)return s;
  const rate=b.rates[task]!,points=mediaPoints(rate,actual);
  if(!Number.isFinite(points)||points<=0)return s;
  const next=postPoints(s,userId,-points,'媒体生成 · '+m.name+' · '+id);

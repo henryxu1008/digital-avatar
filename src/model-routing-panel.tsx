@@ -119,7 +119,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
   if(testKind!=='conversation'){
    const policy=routingFor(source);
    if(policy.restrictUsers&&!policy.allowedUserIds.includes(u.id)){setResult('未列入模型调用白名单。');return}
-   const model=mediaRouteModel(source,testKind);
+   const model=mediaRouteModel(source,testKind,u.role);
    setResult(model?'配置命中 · '+model.name+' · '+(model.mediaBilling?.scope==='local'?'本地':'外部')+' · '+model.mediaBilling?.rates[testKind]+' 积分 / '+(testKind==='image-generation'?'张':'秒'):'没有可用的媒体模型。');return;
   }
   const courseId=testCourse?+testCourse:undefined;

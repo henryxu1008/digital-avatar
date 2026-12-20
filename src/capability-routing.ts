@@ -4,6 +4,7 @@ import {supportsVision} from './smart-model-routing.ts';
 import {mediaTasks,mediaModelAvailable} from './media-billing.ts';
 import type {MediaTask} from './media-billing.ts';
 import {automaticRoutingEnabled} from './routing-mode.ts';
+import {mediaRoleAllowed} from './media-channel.ts';
 
 export const routedCapabilities=['vision',...mediaTasks] as const;
 export type RoutedCapability=typeof routedCapabilities[number];
@@ -32,12 +33,13 @@ export function capabilityRouteIssues(s:Store,routes?:CapabilityRoutes):string[]
 export function pruneCapabilityRoutes(s:Store,routes:CapabilityRoutes):CapabilityRoutes{
  return Object.fromEntries(routedCapabilities.map(task=>[task,capabilityCandidates(s,routes,task).slice(0,4).map(m=>m.id)]).filter(([,ids])=>ids.length));
 }
-export function automaticMediaModels(s:Store,task:MediaTask):Model[]{
- return s.models.filter(m=>mediaModelAvailable(m,task))
+export function automaticMediaModels(s:Store,task:MediaTask,role?:string):Model[]{
+ return s.models.filter(m=>mediaModelAvailable(m,task)&&(!role||mediaRoleAllowed(m.mediaBilling?.roles,role)))
   .sort((a,b)=>Number(a.mediaBilling!.rates[task])-Number(b.mediaBilling!.rates[task])||a.id-b.id);
 }
-export function mediaRouteModel(s:Store,task:MediaTask):Model|undefined{
- if(automaticRoutingEnabled(s))return automaticMediaModels(s,task)[0];
+export function mediaRouteModel(s:Store,task:MediaTask,role?:string):Model|undefined{
+ const allowed=(m:Model)=>!role||mediaRoleAllowed(m.mediaBilling?.roles,role);
+ if(automaticRoutingEnabled(s))return automaticMediaModels(s,task,role)[0];
  const routes=s.modelRouting?.capabilityRoutes;
- return capabilityCandidates(s,routes,task)[0]||(!routes?.[task]?.length?s.models.find(m=>mediaModelAvailable(m,task)):undefined);
+ return capabilityCandidates(s,routes,task).find(allowed)||(!routes?.[task]?.length?s.models.find(m=>mediaModelAvailable(m,task)&&allowed(m)):undefined);
 }
