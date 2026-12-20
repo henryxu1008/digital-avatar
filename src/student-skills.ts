@@ -2,7 +2,7 @@ import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,Personal} from './identity.ts';
 import {activeUser} from './identity.ts';
 import {builtinSkillsFor,platformSkills} from './platform-skills.ts';
-import {freezeLegacySkill} from './product-skill-snapshot.ts';
+import {freezeLegacySkill,freezeDeletedProductSkill} from './product-skill-snapshot.ts';
 export type SkillKind='builtin'|'prompt'|'HTTPAPI'|'script'|'agent';
 export const skillBackends=['Python','JavaScript','Node.js','无头浏览器'] as const;
 export type SkillBackend=typeof skillBackends[number];
@@ -53,8 +53,8 @@ export function skillUnbindBlock(s:Store,u:User,id:string,avatarId:number):strin
  return own(s,u)?.trainingProducts?.some(x=>x.skillId===id&&x.avatarId===avatarId&&['待审核','已发布'].includes(x.status))
   ?'关联商品正在审核或已发布，请先撤回或下架商品。':'';
 }
-export function skillDeletionBlock(s:Store,u:User,id:string):string{const p=own(s,u),k=p?.skills?.find(x=>x.id===id);if(!p||!k)return '仅可删除本人创建的技能';if(p.trainingProducts?.some(x=>x.skillId===id))return '技能已被技能商品引用，请先处理商品关联';if(k.avatarIds.some(x=>p.avatars.some(a=>a.id===x)))return '技能仍被分身使用，请先在分身能力配置中解除关联';return ''}
-export function removeSkill(s:Store,u:User,id:string):Store{const p=own(s,u);if(!p||skillDeletionBlock(s,u,id))return s;return {...s,personal:{...s.personal,[u.id]:{...p,skills:(p.skills||[]).filter(x=>x.id!==id)}}}}
+export function skillDeletionBlock(s:Store,u:User,id:string):string{const p=own(s,u),k=p?.skills?.find(x=>x.id===id);if(!p||!k)return '仅可删除本人创建的技能';if(p.trainingProducts?.some(x=>x.skillId===id&&['待审核','已发布'].includes(x.status)))return '技能关联的商品正在审核或已发布，请先在运营实训中撤回或下架商品。';return ''}
+export function removeSkill(s:Store,u:User,id:string):Store{const p=own(s,u),k=p?.skills?.find(x=>x.id===id);if(!p||!k||skillDeletionBlock(s,u,id))return s;const base=freezeDeletedProductSkill(s,k,u.id);return {...base,personal:{...base.personal,[u.id]:{...base.personal[u.id],skills:(p.skills||[]).filter(x=>x.id!==id)}}}}
 export function skillAvailability(s:Store,u:User,k:StudentSkill):'已启用'|'已停用'|'目标失效'{
  if(k.kind==='agent'&&!own(s,u)?.avatars.some(a=>String(a.id)===k.config))return '目标失效';
  return k.enabled?'已启用':'已停用';

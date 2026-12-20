@@ -127,7 +127,7 @@ test('S-26 student skill configuration is owner scoped, builtins read only, inpu
  assert.equal(testSkillInput(s,b,k.id,'{"count":3}').ok,false);
  s=saveSkill(s,a,{...input,id:k.id,enabled:false});assert.equal(testSkillInput(s,a,k.id,'{"count":3}').ok,false);
  assert.equal(removeSkill(s,b,k.id),s);assert.equal(removeSkill(s,a,'builtin-outline'),s);
- assert.equal(removeSkill(s,a,k.id),s);s=bindSkill(s,a,k.id,avatar,false);s=removeSkill(s,a,k.id);assert.equal(skillsFor(s,a).some(x=>x.id===k.id),false);
+ s=removeSkill(s,a,k.id);assert.equal(skillsFor(s,a).some(x=>x.id===k.id),false);
 });
 
 import {productsFor,ordersFor,saveTrainingProduct,changeTrainingProduct,validCapability} from '../src/training-commerce.ts';
@@ -421,6 +421,19 @@ test('avatar capability tests read only owned mounted and enabled knowledge and 
  let {s,a,b}=setup();s=saveKnowledge(s,a,{name:'我的资料',intro:''});const k=knowledgeFor(s,a)[0];s=addKnowledgeEntry(s,a,k.id,{sourceType:'手工文本',title:'验证词',content:'验证词的真实原文'});
  assert.equal(mountedKnowledge(s,a,101).length,0);s=saveAvatarCapabilities(s,a,101,[k.id],[]);assert.equal(mountedKnowledge(s,a,101).length,1);assert.equal(testAvatar(s,a,101,'验证词').hits.length,1);assert.equal(testAvatar(s,b,101,'验证词'),undefined);
  s=saveAvatarCapabilities(s,a,101,[],[]);assert.equal(testAvatar(s,a,101,'验证词').hits.length,0);assert.equal(knowledgeFor(s,a).length,1);
+});
+
+test('removing a secondary avatar clears only its platform skill bindings',()=>{
+ let {s,a}=setup();
+ const first=s.personal[a.id].avatars[0].id;
+ s=saveAvatarProfile(s,a,{name:'第二分身',intro:'',visibility:'仅自己'});
+ const second=s.personal[a.id].avatars.at(-1).id;
+ s=bindSkill(s,a,'builtin-outline',first,true);
+ s=bindSkill(s,a,'builtin-outline',second,true);
+ assert.ok(skillsFor(s,a).find(k=>k.id==='builtin-outline').avatarIds.includes(second));
+ s=removePersonalAvatar(s,a,second);
+ assert.deepEqual(skillsFor(s,a).find(k=>k.id==='builtin-outline').avatarIds,[first]);
+ assert.deepEqual(s.personal[a.id].skillBindings['builtin-outline'],[first]);
 });
 
 import {roomsFor,createRoom,sendRoomMessage,editRoom,setRoomAgents,setRoomRole,homeRoomFor} from '../src/discussion-rooms.ts';
@@ -899,14 +912,14 @@ test('memory demonstration migration generates sourced records once without chan
 import {addDemoKnowledgeFixtures} from '../src/demo-knowledge-fixtures.ts';
 test('demo knowledge fixtures are isolated, idempotent, searchable and preserve deletion',()=>{let {s,a,b,t1}=setup();s=saveKnowledge(s,a,{name:'原有个人库',intro:''});const original=knowledgeFor(s,a)[0];assert.equal(addDemoKnowledgeFixtures(s,b),s);assert.equal(addDemoKnowledgeFixtures(s,t1),s);const next=addDemoKnowledgeFixtures(s,a);assert.equal(knowledgeFor(next,a).length,4);assert.equal(knowledgeFor(next,a)[0],original);assert.equal(next.personal[b.id],s.personal[b.id]);const k=knowledgeFor(next,a).find(x=>x.id==='demo-kb-v1-mixed');assert.ok(k.entries.length>10);assert.deepEqual(knowledgeAvatarIds(next,a,k.id),[101]);assert.equal(searchKnowledge(next,a,k.id,'检索增强生成').length,2);assert.equal(searchKnowledge(next,a,k.id,'旧版复习方法').length,0);for(const id of ['expired','unverified'])assert.equal(knowledgeEntryAllowed(next,a,k.id,'demo-kb-v1-'+id),false);assert.equal(addDemoKnowledgeFixtures(next,a),next);const removed=removeKnowledge(next,a,k.id);assert.equal(addDemoKnowledgeFixtures(removed,a),removed);assert.ok(notesFor(removed,a).some(n=>n.id==='demo-kb-v1-note'));});
 
-test('S-26 demo skill fixtures are isolated, one-time, and removable after explicit detach',()=>{
+test('S-26 demo skill fixtures are isolated, one-time, and removable with linked avatars',()=>{
  let {s,a,b}=setup();const before=s.personal[b.id];s=migrateDemoSkills(s);assert.equal(s.personal[b.id],before);assert.equal(migrateDemoSkills(s),s);
  const rows=skillsFor(s,a);assert.deepEqual(new Set(rows.map(x=>x.kind)),new Set(['builtin','HTTPAPI','script','agent']));
- const disabled=rows.find(x=>x.id==='demo-skill-disabled-v1');assert.ok(disabled);assert.equal(testSkillInput(s,a,disabled.id,'{"topic":"test"}').ok,false);assert.equal(removeSkill(s,a,disabled.id),s);
- s=bindSkill(s,a,disabled.id,101,false);s=removeSkill(s,a,disabled.id);assert.equal(migrateDemoSkills(s),s);assert.ok(!skillsFor(s,a).some(x=>x.id===disabled.id));
+ const disabled=rows.find(x=>x.id==='demo-skill-disabled-v1');assert.ok(disabled);assert.equal(testSkillInput(s,a,disabled.id,'{"topic":"test"}').ok,false);
+ s=removeSkill(s,a,disabled.id);assert.equal(migrateDemoSkills(s),s);assert.ok(!skillsFor(s,a).some(x=>x.id===disabled.id));
 });
 
-test('S-26/S-31 skill product references survive disable, restore and require removal before skill deletion',()=>{
+test('S-26/S-31 pending product protects skills while drafts allow deletion',()=>{
  let {s,a,b}=setup();const avatar=s.personal[a.id].avatars[0].id;
  const config={name:'商品关联专项',description:'仅用于验收',kind:'HTTPAPI',config:'GET /demo',fields:[],outputSchema:'{"type":"object"}',avatarIds:[],enabled:true};
  s=saveSkill(s,a,config);const k=skillsFor(s,a).find(x=>x.name===config.name);assert.ok(k);
@@ -917,9 +930,11 @@ test('S-26/S-31 skill product references survive disable, restore and require re
  assert.match(skillConfigError(s,a,{...config,id:k.id,kind:'script',config:'print(1)',backend:'Python'}),/请先解除关联/);
  s=saveSkill(s,a,{...config,id:k.id,enabled:false});assert.equal(validCapability(s,a,p),false);assert.equal(changeTrainingProduct(s,a,p.id,'submit'),s);assert.equal(productsFor(s,b).length,0);
  s=saveSkill(s,a,{...config,id:k.id,enabled:true});assert.equal(validCapability(s,a,p),true);
- s=bindSkill(s,a,k.id,avatar,false);assert.equal(removeSkill(s,a,k.id),s);
+ const pending={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],trainingProducts:s.personal[a.id].trainingProducts.map(x=>x.id===p.id?{...x,status:'待审核'}:x)}}};
+ assert.equal(removeSkill(pending,a,k.id),pending);
+ s=bindSkill(s,a,k.id,avatar,false);
  assert.match(skillConfigError(s,a,{...config,id:k.id,kind:'script',config:'print(1)',backend:'Python'}),/请先解除关联/);
- s=changeTrainingProduct(s,a,p.id,'remove');s=removeSkill(s,a,k.id);assert.ok(!skillsFor(s,a).some(x=>x.id===k.id));
+ s=removeSkill(s,a,k.id);assert.ok(!skillsFor(s,a).some(x=>x.id===k.id));
 });
 
 test('S-26 invalid agent target is distinct from a disabled valid skill and cannot be mounted or tested',()=>{

@@ -36,19 +36,32 @@ export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
   try{persistEditorStore(next,store)}catch(e){setDeleteError(e instanceof Error?e.message:'删除失败');return}
   setStore(next);setDeleting(null);notify('技能已删除');
  }
- const save=()=>{if(!draft)return;const next=savePlatformSkill(store,user,draft);if(next===store){notify('未保存，请检查权限和配置');return}setStore(next);setDraft(null);notify('内置技能已保存')};
+ const save=()=>{if(!draft)return;
+  const old=all.find(k=>k.id===draft.id),removed=old?.roles.filter(r=>!draft.roles.includes(r))||[];
+  if(removed.length&&!window.confirm('取消向'+removed.join('、')+'开放后，将解除这些角色的分身关联。是否继续？'))return;
+  const next=savePlatformSkill(store,user,draft);if(next===store){notify(issue||'未保存，请检查权限和配置');return}
+  try{persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'保存失败');return}
+  setStore(next);setDraft(null);notify('内置技能已保存')
+ };
+ function toggleSkill(k:PlatformSkill){
+  const products=Object.values(store.personal).reduce((n,p)=>n+(p.trainingProducts||[]).filter(x=>x.skillId===k.id&&['待审核','已发布'].includes(x.status)).length,0);
+  if(!window.confirm((k.enabled?'停用':'启用')+'此技能？关联分身 '+platformSkillUsage(store,k.id)+' 个，审核中或已发布商品 '+products+' 个。'+(k.enabled&&products?'停用后相关商品将无法使用。':'')))return;
+  const next=savePlatformSkill(store,user,{...k,enabled:!k.enabled});if(next===store){notify('状态未更新，请检查权限和配置');return}
+  try{persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'保存失败');return}
+  setStore(next);notify('技能状态已更新');
+ }
  return <div className="cap-workspace cap-skill-workspace">
   <section className="cap-surface cap-skill-catalog"><div className="cap-section-heading"><div><h2>内置技能目录</h2><p>维护任务指引与参数，供师生配置到分身。</p></div><button className="primary" onClick={()=>open(newSkill())}>＋ 新增内置技能</button></div>
    <div className="cap-summary" aria-label="技能统计"><span><strong>{all.length}</strong> 项技能</span><span><strong>{all.filter(k=>k.enabled).length}</strong> 项启用</span><span><strong>{all.reduce((n,k)=>n+platformSkillUsage(store,k.id),0)}</strong> 次分身关联</span></div>
    <SkillCreationSettings store={store} user={user} setStore={setStore} notify={notify}/>
-   <details className="cap-usage-guide"><summary>如何使用官方模板</summary><ol><li>官方模板已配置任务指引与适用角色，可直接使用或编辑。</li><li>教师或学生进入「我的分身 → 配置 → 能力配置」，选择适合的技能并保存。</li><li>创建并发布关联技能的商品后，已配置的模型可使用技能指引。参数校验仅检查输入结构。</li><li>需要新技能时，点击「新增内置技能」，可从官方模板带入配置再修改。</li></ol></details>
+   <details className="cap-usage-guide"><summary>如何开放平台技能</summary><ol><li>平台预设是平台提供的技能之一，可编辑用途和开放角色。</li><li>教师或学生进入「我的分身 → 配置 → 能力配置」，选择适合的技能并保存。</li><li>创建并发布关联技能的商品后，已配置的模型可使用技能指引。参数校验仅检查输入结构。</li><li>需要新技能时，点击「新增内置技能」，可从预设带入配置再修改。取消角色开放前须先处理该角色的审核中或已发布商品。</li></ol></details>
    <div className="cap-filters"><input aria-label="搜索内置技能" placeholder="搜索名称、分类或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><select aria-label="技能分类" value={category} onChange={e=>{setCategory(e.target.value);setPage(1)}}>{['全部',...categories].map(x=><option key={x} value={x}>{x==='全部'?'全部分类':x}</option>)}</select><select aria-label="技能状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部','启用','停用'].map(x=><option key={x} value={x}>{x==='全部'?'全部状态':x}</option>)}</select>
    {(query||category!=='全部'||status!=='全部')&&<button onClick={()=>{setQuery('');setCategory('全部');setStatus('全部');setPage(1)}}>清除筛选</button>}<small>共 {shown.length} 项</small></div>
    <div className="cap-skill-grid">{rows.map(k=><article className="cap-skill-card" key={k.id}>
     <div className="cap-skill-top"><div className="cap-skill-kind"><span className="cap-skill-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z"/><path d="m4 12 8 4.5 8-4.5M4 16.5l8 4.5 8-4.5"/></svg></span><span className="cap-category">{k.category}</span></div><span className={'cap-status '+(k.enabled?'on':'')}>{k.enabled?'已启用':'已停用'}</span></div>
-    <div className="cap-skill-title"><h3>{k.name}</h3>{isOfficialSkill(k.id)&&<span className="cap-official">官方模板</span>}</div><p className="cap-skill-description">{k.description}</p>
+    <div className="cap-skill-title"><h3>{k.name}</h3>{isOfficialSkill(k.id)&&<span className="cap-official">平台预设</span>}</div><p className="cap-skill-description">{k.description}</p>
     <dl className="cap-skill-meta"><div><dt>开放范围</dt><dd>{k.roles.join('、')}</dd></div><div><dt>关联分身</dt><dd>{platformSkillUsage(store,k.id)} 个</dd></div><div><dt>输入参数</dt><dd>{k.fields.length} 项</dd></div></dl>
-    <div className="cap-skill-footer"><button className="cap-edit-action" onClick={()=>open(k)}>编辑技能</button><button onClick={()=>{setTest(k);setRaw(JSON.stringify(Object.fromEntries(k.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:''])),null,2));setResult('')}}>校验参数</button><button className="cap-state-action" onClick={()=>{if(!window.confirm((k.enabled?'停用':'启用')+'此技能？已关联 '+platformSkillUsage(store,k.id)+' 个分身。'))return;const next=savePlatformSkill(store,user,{...k,enabled:!k.enabled});if(next!==store){setStore(next);notify('技能状态已更新')}}} >{k.enabled?'停用':'启用'}</button><button className="cap-delete-action" onClick={()=>{setDeleting(k);setDeleteError('')}}>删除</button></div>
+    <div className="cap-skill-footer"><button className="cap-edit-action" onClick={()=>open(k)}>编辑技能</button><button onClick={()=>{setTest(k);setRaw(JSON.stringify(Object.fromEntries(k.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:''])),null,2));setResult('')}}>校验参数</button><button className="cap-state-action" onClick={()=>toggleSkill(k)}>{k.enabled?'停用':'启用'}</button><button className="cap-delete-action" onClick={()=>{setDeleting(k);setDeleteError('')}}>删除</button></div>
    </article>)}</div>
    {!shown.length&&<p className="cap-empty">没有符合条件的技能，请调整筛选条件。</p>}
    {pages>1&&<div className="cap-pagination"><span>第 {current} / {pages} 页</span><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</section>
