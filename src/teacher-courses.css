@@ -46,3 +46,40 @@
 .lifecycle-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .teacher-course-ui .course-lifecycle-dialog .primary{background:#684be4;border-color:#684be4;color:#fff}
 .lifecycle-reminder{color:#78530b;background:#fff7df;border-radius:8px;padding:8px 12px;font-size:14px}
+
+/* Course catalog */
+.teacher-course-toolbar{gap:16px;margin-bottom:24px}
+.teacher-course-toolbar h2{display:flex;align-items:center;gap:9px}
+.teacher-course-toolbar h2 span{display:inline-grid;place-items:center;min-width:27px;height:25px;padding:0 7px;border-radius:20px;background:#f1edff;color:#5840c4;font-size:13px;font-weight:650}
+.teacher-course-filters{display:flex;align-items:center;gap:16px;flex-wrap:nowrap;margin-left:auto;min-width:0}
+.teacher-course-toolbar input{height:42px;width:250px;max-width:100%;border-color:#d9dbea;background:#fafaff}
+.teacher-course-filter select{background:#fff;border-color:#d9dbea}
+.teacher-course-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:22px;align-items:stretch}
+.teacher-course-card{max-width:420px;border-color:#e2e1ef;border-radius:18px;box-shadow:0 4px 16px #3023560b;transition:box-shadow .18s ease,border-color .18s ease}
+.teacher-course-card:hover{border-color:#c9bdf4;box-shadow:0 8px 24px #48358b14}
+.teacher-course-card-cover{height:112px;padding:20px 22px;align-items:flex-start;background:linear-gradient(112deg,#f2edff 0%,#e4ddff 53%,#d8dfff 100%);isolation:isolate}
+.teacher-course-card-cover:before{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(#8572cf15 1px,transparent 1px),linear-gradient(90deg,#8572cf15 1px,transparent 1px);background-size:19px 19px;mask-image:linear-gradient(90deg,transparent,#000)}
+.teacher-course-card-cover .teacher-course-status{position:static;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;background:#fff;color:#51419e;border:1px solid #ffffffc9;box-shadow:0 2px 6px #503f8c0b;font-weight:600}
+.teacher-course-status i{width:7px;height:7px;border-radius:50%;background:currentColor}
+.teacher-course-card-cover[data-phase="进行中"] .teacher-course-status{color:#176c55}
+.teacher-course-card-cover[data-phase="未开始"] .teacher-course-status{color:#6550b9}
+.teacher-course-card-cover[data-phase="已结束"] .teacher-course-status{color:#566278}
+.teacher-course-art{position:absolute;right:12px;bottom:0;width:148px;height:96px;filter:drop-shadow(0 4px 5px #5840b51c)}
+.teacher-course-card-body{padding:22px;min-width:0}
+.teacher-course-card-body h3{font-size:20px;font-weight:700;line-height:1.4;color:#222841}
+.teacher-course-card-intro{font-size:15px;line-height:1.65;color:#566078;margin:8px 0 18px;min-height:49px;-webkit-line-clamp:2}
+.teacher-course-card-body dl{gap:11px;margin:auto 0 18px;padding:16px 0 0;border-color:#e9e8f2}
+.teacher-course-card-body dl>div{align-items:baseline;font-size:14px;line-height:1.5}
+.teacher-course-card-body dt{display:flex;align-items:center;gap:8px;color:#626b83}
+.teacher-course-card-body dt svg{color:#7462b3;flex-shrink:0;align-self:center}
+.teacher-course-card-body dd{color:#303650;font-weight:550}
+.teacher-course-card .teacher-course-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-top:14px;border-top:1px solid #eeedf5}
+.teacher-course-card .teacher-course-actions button{min-height:36px;padding:7px 10px;font-size:14px}
+.teacher-course-card .teacher-course-actions button:not(.teacher-course-primary){border-color:transparent;background:transparent;color:#5545a1}
+.teacher-course-card .teacher-course-actions button:not(.teacher-course-primary):hover{background:#f3efff}
+.teacher-course-card .teacher-course-actions .teacher-course-delete{color:#a62e42}
+.teacher-course-card .teacher-course-actions .teacher-course-delete:hover{background:#fff0f2}
+.teacher-course-card .teacher-course-primary{padding-inline:13px}
+@media(max-width:800px){.teacher-course-filters{gap:10px}.teacher-course-card-body{padding:18px}}
+@media(max-width:600px){.teacher-course-filters{width:100%;align-items:stretch;flex-direction:column;margin-left:0}.teacher-course-toolbar input{width:100%}.teacher-course-card{max-width:none}.teacher-course-art{width:126px}}
+@media(prefers-reduced-motion:reduce){.teacher-course-card{transition:none}}

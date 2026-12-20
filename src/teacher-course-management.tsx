@@ -10,6 +10,22 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import './teacher-courses.css';
 
 type Props={store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onDelete:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onNavigate:(page:string,id:number)=>void};
+function CourseArtwork(){
+ return <svg className="teacher-course-art" viewBox="0 0 148 96" fill="none" aria-hidden="true">
+  <ellipse cx="82" cy="83" rx="54" ry="8" fill="#5140a8" opacity=".13"/>
+  <path d="m28 59 49-20 49 18-49 23z" fill="#9c89ef" stroke="#7761d6" strokeWidth="1.4" strokeLinejoin="round"/>
+  <path d="m28 59 49 21v8L28 67z" fill="#6951d0"/><path d="m77 80 49-23v8L77 88z" fill="#b6a7f6" stroke="#7761d6" strokeWidth="1.2"/>
+  <path d="m35 48 43-20 43 16-43 23z" fill="#d4caff" stroke="#927deb" strokeWidth="1.4" strokeLinejoin="round"/>
+  <path d="m35 48 43 19v8L35 56z" fill="#8c76e6"/><path d="m78 67 43-23v8L78 75z" fill="#eae4ff" stroke="#927deb" strokeWidth="1.2"/>
+  <path d="M75 26C64 15 49 15 36 21v24c14-5 27-4 39 6 11-12 25-17 40-15V12c-16-1-29 4-40 14Z" fill="#f9f7ff" stroke="#8c76e6" strokeWidth="1.7" strokeLinejoin="round"/>
+  <path d="M75 26v25M43 27c10-3 19-1 26 4m-26 2c10-3 19-1 26 4m12-9c8-7 18-11 28-11m-28 17c8-7 18-11 28-11" stroke="#b4a3f1" strokeWidth="1.6" strokeLinecap="round"/>
+  <path d="m126 18 2 5 5 2-5 2-2 5-2-5-5-2 5-2zM22 34l1.5 3.5L27 39l-3.5 1.5L22 44l-1.5-3.5L17 39l3.5-1.5z" fill="#927deb" opacity=".7"/>
+ </svg>;
+}
+function CourseMetaIcon({kind}:{kind:'term'|'class'|'files'}){
+ const paths={term:'M4 7h16v13H4zM8 4v6m8-6v6M4 12h16',class:'M3 9l9-5 9 5-9 5zM6 11v5c4 3 8 3 12 0v-5',files:'M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h7'};
+ return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[kind]}/></svg>;
+}
 export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onEdit,onDelete,onTransition,onNavigate}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user);
  const storageKey='teacher-course-list:'+user.id;
@@ -67,12 +83,11 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
   <div className="teacher-course-heading"><div><h1>课程管理</h1><p>查看授权课程，维护课程信息与教学资源。</p></div><button className="teacher-course-primary" disabled={!classes.length} onClick={onCreate}>＋ 新增课程</button></div>
   {!classes.length&&<p className="teacher-course-muted">暂无授权班级，请联系管理员分配班级后创建课程。</p>}
   <section className="teacher-course-panel">
-   <div className="teacher-course-toolbar"><h2>课程列表 <span>{visible.length}</span></h2><input aria-label="搜索管理课程" placeholder="搜索课程、学期或班级" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><label className="teacher-course-filter">教学状态 <select aria-label="教学状态" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}>{['全部','未开始','进行中','已结束'].map(v=><option key={v}>{v}</option>)}</select></label></div>
+   <div className="teacher-course-toolbar"><h2>课程列表 <span>{visible.length}</span></h2><div className="teacher-course-filters"><input aria-label="搜索管理课程" placeholder="搜索课程、学期或班级" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><label className="teacher-course-filter">教学状态 <select aria-label="教学状态" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}>{['全部','未开始','进行中','已结束'].map(v=><option key={v}>{v}</option>)}</select></label></div></div>
    <div className="teacher-course-grid">{rows.map(c=><article className="teacher-course-card" key={c.id}>
-    <div className="teacher-course-card-cover"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M12 6v14M3 5c4-1 6 0 9 2 3-2 5-3 9-2v13c-4-1-6 0-9 2-3-2-5-3-9-2z"/></svg>
-     <span className="teacher-course-status">{status(c)}</span></div>
+    <div className="teacher-course-card-cover" data-phase={status(c)}><span className="teacher-course-status"><i aria-hidden="true"/>{status(c)}</span><CourseArtwork/></div>
     <div className="teacher-course-card-body"><h3>{c.name}</h3><p className="teacher-course-card-intro">{c.courseIntro||'暂无课程简介'}</p>
-     <dl><div><dt>学年学期</dt><dd>{[c.academicYear,c.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div><div><dt>授权班级</dt><dd>{classes.find(b=>b.id===c.classId)?.name||'未分配'}</dd></div><div><dt>课程资料</dt><dd>{c.materials.length} 份</dd></div></dl>
+     <dl><div><dt><CourseMetaIcon kind="term"/>学年学期</dt><dd>{[c.academicYear,c.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div><div><dt><CourseMetaIcon kind="class"/>授权班级</dt><dd>{classes.find(b=>b.id===c.classId)?.name||'未分配'}</dd></div><div><dt><CourseMetaIcon kind="files"/>课程资料</dt><dd>{c.materials.length} 份</dd></div></dl>
      {courseReminder(c)&&<small className="lifecycle-reminder">{courseReminder(c)}</small>}
      <div className="teacher-course-actions"><button className="teacher-course-primary" onClick={()=>setSelected(c.id)}>课程详情</button><button onClick={()=>onEdit(c)}>编辑信息</button><button onClick={()=>setTransition(c.id)}>{transitionLabel(c)}</button><button className="teacher-course-delete" onClick={()=>setDeleting(c.id)}>删除</button></div>
     </div>
