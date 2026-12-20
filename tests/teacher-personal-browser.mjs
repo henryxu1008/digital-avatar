@@ -26,7 +26,8 @@ try{
  await route('个人积分');const initial=Number(await p.locator('.wallet-total strong').innerText());await p.getByRole('tab',{name:'兑换码'}).click();await p.getByRole('textbox',{name:'兑换码',exact:true}).fill('DEMO-STUDY-20');
  await button(p,'核对兑换').click();await button(p.getByRole('dialog',{name:'确认兑换'}),'确认到账').click();
  assert.equal(Number(await p.locator('.wallet-total strong').innerText()),initial+20);
- await route('AI学习工作台');await p.getByText('个人备课检索',{exact:true}).first().click();await p.getByRole('heading',{name:'个人备课检索'}).waitFor();
+ await route('AI学习工作台');await p.locator('.teach-workspace').getByRole('heading',{name:'教学工作台'}).waitFor();
+ assert.equal(await p.getByText('个人备课检索',{exact:true}).count(),0);
  await route('知识库');await p.getByRole('heading',{name:'知识库',exact:true}).first().waitFor();
  assert.deepEqual(errors,[]);console.log('Teacher personal browser flows passed');
 }finally{if(browser)await browser.close();server.kill()}

@@ -257,3 +257,51 @@
 .teaching-member form{display:flex;align-items:end;flex-wrap:wrap;gap:8px;width:100%}
 .teaching-member form label{display:flex;flex:1;min-width:120px;flex-direction:column;gap:4px}
 .teaching-member input{width:100%;box-sizing:border-box}
+
+/* Conversation entry points */
+.teaching-home .chat-session-list .chat-favorite-nav,.teacher-conversation-page .chat-favorite-nav{background:#fff;border:1px solid #dfe1ec;color:#484b68}
+.chat-favorite-nav[aria-pressed="true"]{background:#eeebff!important;color:#5142ae!important;border-color:#bcb2f0!important}
+.teacher-conversation-page{min-width:0}
+.teacher-conversation-page .back-link{margin-bottom:14px}
+.teacher-conversation-page .chat-workspace{height:clamp(520px,75dvh,900px);background:#fff;border:1px solid #e1e3ed;border-radius:16px;overflow:hidden}
+.teacher-discussion-dialog{width:min(620px,100%)}
+.teacher-discussion-name{display:flex;flex-direction:column;gap:6px;color:#4a4563;font-size:13px}
+.teacher-discussion-name input{border:1px solid #ded6f1;border-radius:8px;padding:10px 12px;font:inherit}
+.teacher-discussion-dialog .conversation-picker-list{min-height:140px}
+.teacher-discussion-dialog .conversation-dialog-actions{flex-wrap:wrap}
+
+.discussion-picker-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#565d75;font-size:13px}
+.discussion-picker-tools label,.chat-archive-filter{display:flex;align-items:center;gap:6px;cursor:pointer}
+.discussion-picker-tools input,.chat-archive-filter input{accent-color:#5248c6}
+.discussion-picker-tools select{max-width:55%;padding:6px 10px;border:1px solid #dedbed;border-radius:8px;background:#fff;color:#343650}
+.chat-session-list .chat-archive-filter{width:auto;flex:none;font-size:12px;color:#626b83;padding:0}
+.chat-session-list .chat-archive-filter input{width:15px;padding:0}
+.chat-session-actions{position:relative;flex:none;color:#5142ae;font-size:13px}
+.chat-session-actions summary{cursor:pointer;list-style:none;padding:7px 10px;border:1px solid #dedbed;border-radius:8px;background:#fff}
+.chat-session-actions summary::-webkit-details-marker{display:none}
+.chat-session-actions>div{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:flex;flex-direction:column;gap:4px;background:#fff;border:1px solid #dedbed;border-radius:9px;padding:6px;box-shadow:0 5px 18px #25283f18;white-space:nowrap}
+.chat-session-actions button{border:0;background:transparent;text-align:left;padding:7px 12px;color:#343650;border-radius:6px}
+.chat-session-actions button:hover{background:#f0edfc}
+.chat-pane-head{flex-wrap:wrap}
+.conversation-dialog form .conversation-dialog-actions{margin-top:14px}
+
+.chat-list-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.chat-mobile-list-toggle{display:none}
+@container chat-workspace (max-width:620px){
+ .chat-session-list .chat-list-heading{grid-column:1/-1}
+ .chat-session-list .chat-mobile-list-toggle{display:inline-flex;width:auto;min-height:30px;padding:4px 9px;font-size:12px;font-weight:500;background:#fff;color:#5142ae;border:1px solid #dedbed;border-radius:8px}
+ .chat-session-list[data-mobile-list-open="false"] .chat-session-search,
+ .chat-session-list[data-mobile-list-open="false"] .chat-archive-filter,
+ .chat-session-list[data-mobile-list-open="false"] .chat-session-scroll{display:none}
+ .chat-session-list .chat-session-search,.chat-session-list .chat-archive-filter,.chat-session-list .chat-session-scroll{grid-column:1/-1}
+ .chat-session-list .chat-session-scroll{max-height:130px;overflow:auto}
+ .chat-session-list .chat-archive-filter input{width:15px}
+ .chat-pane-head{padding:10px 12px;gap:8px}
+ .chat-workspace-pane>.room-composer{padding:8px 10px}
+ .chat-workspace-pane .market-chat-log{padding:10px}
+}
+
+.chat-session-search{position:relative;min-width:0}
+.chat-session-search input{padding-right:30px}
+.chat-session-search input::-webkit-search-cancel-button{display:none}
+.chat-session-search button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:#626b83;padding:3px 6px;font-size:18px;line-height:1}

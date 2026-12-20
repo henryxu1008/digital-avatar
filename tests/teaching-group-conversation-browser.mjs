@@ -25,7 +25,7 @@ try{
  await members.getByRole('button',{name:'关闭',exact:true}).click();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学驾驶舱'));await page.reload();
- await button('小组讨论').click();dialog=page.getByRole('dialog',{name:'小组讨论'});
+ await button('小组讨论').click();await page.getByRole('dialog',{name:'创建小组讨论'}).getByRole('button',{name:'已有小组'}).click();dialog=page.getByRole('dialog',{name:'小组讨论'});
  await dialog.getByRole('button',{name:/实验讨论第一组/}).click();await button('查看成员').click();
  members=page.getByRole('dialog',{name:'小组成员'});
  const studentName=store.users.find(u=>u.id==='S001').name;
@@ -42,7 +42,7 @@ try{
  await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学驾驶舱'));await page.reload();
- await button('小组讨论').click();dialog=page.getByRole('dialog',{name:'小组讨论'});
+ await button('小组讨论').click();await page.getByRole('dialog',{name:'创建小组讨论'}).getByRole('button',{name:'已有小组'}).click();dialog=page.getByRole('dialog',{name:'小组讨论'});
  await dialog.getByRole('button',{name:'管理教学分组'}).click();await page.getByRole('heading',{name:'班级分组',exact:true}).waitFor();
  console.log('Teaching group conversation browser flow passed');
 }finally{await browser?.close();server.kill()}
