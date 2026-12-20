@@ -2,6 +2,7 @@ import type {MediaTask} from './media-billing.ts';
 import type {MediaPaths} from './media-channel.ts';
 
 export const mediaProtocols={
+ 'custom-json':{label:'自定义 JSON 接口',tasks:['image-generation','speech-synthesis','video-generation'],help:'适用于一次请求直接返回 JSON 的接口。可映射字段和鉴权方式。异步任务请使用媒体任务网关。'},
  gateway:{label:'媒体任务网关',tasks:['image-generation','speech-synthesis','video-generation'],help:'默认使用 POST /jobs 和 GET /jobs/{id}，可在自定义接口路径中调整。'},
  'openai-image':{label:'OpenAI 兼容图片生成',tasks:['image-generation'],help:'默认追加 /images/generations，支持 b64_json 或 HTTPS 图片 URL。'},
  'grsai-image':{label:'Grsai 原生图片生成',tasks:['image-generation'],help:'基础地址填写节点根地址，如 https://grsaiapi.com。自动调用 /v1/api/generate 和 /v1/api/result。'},
@@ -22,7 +23,7 @@ export function mediaRequestDestination(protocol:MediaProtocol,endpoint:string,p
  const base=endpoint.trim().replace(/\/+$/,'');
  if(!base)return '';
  if(protocol==='grsai-image')return base.replace(/\/v1$/i,'')+'/v1/api/generate';
- return base+(paths?.create||(protocol==='gateway'?'/jobs':protocol==='openai-image'?'/images/generations':'/audio/speech'));
+ return base+(paths?.create||(protocol==='custom-json'?'/generate':protocol==='gateway'?'/jobs':protocol==='openai-image'?'/images/generations':'/audio/speech'));
 }
 export function mediaEndpointIssue(protocol:MediaProtocol,endpoint:string){
  const path=endpoint.trim().replace(/\/+$/,'');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore} from '../src/identity.ts';
-import {validMediaBilling,mediaPoints,mediaSpendIssue,mediaSignature,settleMedia} from '../src/media-billing.ts';
+import {validMediaBilling,mediaPoints,mediaSpendIssue,mediaAccessIssue,mediaSignature,settleMedia} from '../src/media-billing.ts';
 import {decodeMediaResult,generateMedia} from '../src/media-client.ts';
 
 function fixture(){
@@ -30,6 +30,15 @@ test('媒体结算保留费率，拒绝重复、变价和超量',()=>{
  assert.equal(settleMedia(s,'S001',m.id,'video-generation',5,6,'生成视频',signature,attachment,'other'),s);
  const changed={...s,models:s.models.map(x=>x.id===m.id?{...x,name:'changed'}:x)};
  assert.equal(settleMedia(changed,'S001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job'),changed);
+});
+
+test('白名单撤销后立即禁止调用和结算',()=>{
+ const {s,m}=fixture(),signature=mediaSignature(m);
+ const restricted={...s,modelRouting:{...s.modelRouting,restrictUsers:true,allowedUserIds:['T001']}};
+ assert.equal(mediaAccessIssue(restricted,'S001'),'未列入模型调用白名单。');
+ assert.equal(mediaAccessIssue(restricted,'T001'),undefined);
+ assert.equal(mediaSpendIssue(restricted,'S001',m,'image-generation',1,'生成图片'),'未列入模型调用白名单。');
+ assert.equal(settleMedia(restricted,'S001',m.id,'image-generation',1,1,'生成图片',signature,{id:'file',name:'a.png',type:'image/png',size:12},'job'),restricted);
 });
 test('网关任务轮询与文件格式验证',async()=>{
  const {m}=fixture(),old=globalThis.fetch,calls=[];

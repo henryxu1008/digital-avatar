@@ -6,8 +6,8 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage();page.setDefaultTimeout(15000);
- await page.goto(origin);await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
- await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await page.reload();
+ await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
  const btn=n=>page.getByRole('button',{name:n,exact:true});
  await btn('＋ 新增模型').click();const dialog=page.getByRole('dialog',{name:'模型配置'});
  await dialog.getByLabel('供应商或部署方').fill('Grsai');
@@ -20,18 +20,24 @@ try{
  assert.equal(await dialog.getByLabel('媒体接口协议').inputValue(),'');
  assert.equal(await dialog.getByLabel('媒体接口基础地址').count(),0);
  await dialog.getByText('如何选择接口协议').click();
- await dialog.getByText(/其他协议需先适配接口/).waitFor();
+ await dialog.getByText(/同步 JSON 接口可映射字段/).waitFor();
  await dialog.getByLabel('启用媒体调用').uncheck();
  await dialog.getByLabel('启用媒体调用').check();
  assert.equal(await dialog.getByLabel('媒体接口协议').inputValue(),'');
  await dialog.getByLabel('媒体接口协议').selectOption('grsai-image');
  await dialog.getByLabel('媒体接口基础地址').fill('https://provider.example.com');
- page.once('dialog',d=>d.dismiss());
  await dialog.getByLabel('媒体接口协议').selectOption('openai-image');
+ await dialog.getByRole('button',{name:'保留当前协议'}).click();
  assert.equal(await dialog.getByLabel('媒体接口协议').inputValue(),'grsai-image');
  assert.equal(await dialog.getByLabel('媒体接口基础地址').inputValue(),'https://provider.example.com');
- page.once('dialog',d=>d.accept());
  await dialog.getByLabel('媒体接口协议').selectOption('openai-image');
+ assert.equal(await dialog.getByRole('button',{name:'保存模型'}).isDisabled(),true);
+ await dialog.getByRole('tab',{name:'模型能力'}).click();
+ await dialog.getByRole('tab',{name:'接口接入'}).click();
+ assert.equal(await dialog.getByRole('button',{name:'确认切换'}).count(),0);
+ assert.equal(await dialog.getByLabel('媒体接口基础地址').inputValue(),'https://provider.example.com');
+ await dialog.getByLabel('媒体接口协议').selectOption('openai-image');
+ await dialog.getByRole('button',{name:'确认切换'}).click();
  assert.equal(await dialog.getByLabel('媒体接口基础地址').inputValue(),'');
  await dialog.getByLabel('媒体接口协议').selectOption('grsai-image');
  await dialog.getByLabel('媒体接口基础地址').fill('https://provider.example.com');

@@ -11,25 +11,33 @@ import {postPoints} from './training-commerce.ts';
 import {contentBlocked} from './content-safety.ts';
 import {validMediaParameters,validMediaRoles,mediaRoleAllowed,validImageChoices,validMediaPaths} from './media-channel.ts';
 import type {MediaParameters,MediaRole,ImageChoices,MediaPaths} from './media-channel.ts';
+import {validCustomMedia,customMediaSupports} from './custom-media-protocol.ts';
+import type {CustomMediaProtocol} from './custom-media-protocol.ts';
 
 export const mediaTasks=['image-generation','speech-synthesis','video-generation'] as const;
 export type MediaTask=typeof mediaTasks[number];
 export const mediaTaskLabels:Record<MediaTask,string>={'image-generation':'图片生成','speech-synthesis':'语音合成','video-generation':'视频生成'};
 export const mediaUnits:Record<MediaTask,string>={'image-generation':'张','speech-synthesis':'秒','video-generation':'秒'};
-export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;imageOptions?:ImageOptions;imageChoices?:ImageChoices;parameters?:MediaParameters;paths?:MediaPaths;roles?:MediaRole[];rates:Partial<Record<MediaTask,string>>};
+export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;imageOptions?:ImageOptions;imageChoices?:ImageChoices;parameters?:MediaParameters;paths?:MediaPaths;custom?:CustomMediaProtocol;roles?:MediaRole[];rates:Partial<Record<MediaTask,string>>};
 export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment};
 export function validMediaBilling(m:Pick<Model,'tasks'|'inputs'|'outputs'>,b?:MediaBilling){
  if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!isMediaProtocol(b.protocol))return false;
  if(b.parameters!==undefined&&!validMediaParameters(b.parameters)||b.roles!==undefined&&!validMediaRoles(b.roles))return false;
  if(!validImageChoices(b.imageChoices))return false;
+ if(b.protocol==='custom-json'?!validCustomMedia(b.custom):b.custom!==undefined)return false;
  if(!validMediaPaths(b.paths,b.protocol==='gateway',b.protocol==='grsai-image'))return false;
  if(b.protocol==='openai-speech'&&(typeof b.voice!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(b.voice)))return false;
  if(mediaEndpointIssue(b.protocol,b.endpoint)||!validImageOptions(b.imageOptions))return false;
  if(!validConnection({kind:b.scope==='local'?'local-compatible':'cloud-compatible',endpoint:b.endpoint}))return false;
  const tasks=declaredTasks(m);
  const entries=Object.entries(b.rates);
+ if(b.protocol==='custom-json'&&b.custom){
+  if(entries.length>1&&!b.custom.taskField)return false;
+  const fields=[b.custom.modelField,b.custom.promptField,b.custom.taskField,b.custom.unitsField].filter(Boolean);
+  if(fields.some(field=>Object.hasOwn(b.parameters||{},field)))return false;
+ }
  return entries.length>0&&entries.every(([t,r])=>mediaTasks.includes(t as MediaTask)&&tasks.includes(t as MediaTask)&&
-  protocolSupports(b.protocol,t as MediaTask)&&validPointRate(r));
+  protocolSupports(b.protocol,t as MediaTask)&&(b.protocol!=='custom-json'||customMediaSupports(b.custom!,t as MediaTask))&&validPointRate(r));
 }
 export function mediaModelAvailable(m:Model,task:MediaTask){
  return m.enabled&&validMediaBilling(m,m.mediaBilling)&&!!m.mediaBilling?.rates[task];
@@ -39,10 +47,15 @@ export function mediaPoints(rate:string,units:number){
  if(!validPointRate(rate)||!Number.isFinite(units)||units<=0)return NaN;
  return Math.round(Number(rate)*units*10000)/10000;
 }
-export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,units:number,prompt:string){
+export function mediaAccessIssue(s:Store,userId:string){
  const user=activeUser(s,userId);
  if(!user||!isPersonalUser(user)||!s.personal[userId])return '登录状态已失效。';
  if(s.modelRouting?.restrictUsers&&!s.modelRouting.allowedUserIds.includes(userId))return '未列入模型调用白名单。';
+}
+export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,units:number,prompt:string){
+ const access=mediaAccessIssue(s,userId);if(access)return access;
+ const user=activeUser(s,userId);
+ if(!user||!isPersonalUser(user)||!s.personal[userId])return '登录状态已失效。';
  if(!mediaModelAvailable(m,task))return '模型未启用或未配置该媒体能力的计费接口。';
  if(!mediaRoleAllowed(m.mediaBilling?.roles,user.role))return '当前身份无权使用此模型。';
  if(!prompt.trim()||prompt.length>2000)return '请输入 1 至 2000 字的生成内容。';
