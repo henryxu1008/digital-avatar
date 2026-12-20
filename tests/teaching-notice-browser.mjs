@@ -1,0 +1,42 @@
+import {legacySeedStore} from './legacy-demo-store.ts';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+const origin='http://127.0.0.1:4302',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4302','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(origin);
+ await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},legacySeedStore());
+ await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学驾驶舱'));await page.reload();
+ await page.getByRole('button',{name:/发布通知/}).first().click();
+ const dialog=page.getByRole('dialog',{name:'发布学习通知'});
+ const select=dialog.getByLabel('授权班级');assert.ok((await select.locator('option').first().textContent()).includes('·'));
+ await dialog.getByText(/所属组织/).waitFor();await dialog.getByText(/关联课程/).waitFor();
+ await dialog.getByLabel('正文').fill('下周课堂安排调整。');
+ await dialog.getByLabel('图片、音频或视频').setInputFiles({name:'class.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+ await dialog.getByRole('button',{name:'发布通知'}).click();await dialog.waitFor({state:'hidden'});
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
+ await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
+ await page.getByRole('button',{name:'消息通知'}).click();
+ const notices=page.getByRole('dialog',{name:'消息通知'});
+ await notices.getByRole('button',{name:/教学通知/}).click();
+ await notices.getByText('下周课堂安排调整。',{exact:true}).waitFor();
+ await notices.getByRole('img',{name:'class.png'}).waitFor();
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
+ await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学驾驶舱'));await page.reload();
+ const notice=page.locator('.cockpit-notice').filter({hasText:'下周课堂安排调整。'});
+ await notice.getByRole('button',{name:'撤回'}).click();
+ await notice.getByRole('button',{name:'取消'}).click();
+ await notice.getByRole('button',{name:'撤回'}).click();
+ await notice.getByRole('button',{name:'确认撤回'}).click();
+ await notice.waitFor({state:'hidden'});
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
+ await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
+ await page.getByRole('button',{name:'消息通知'}).click();
+ await page.getByRole('dialog',{name:'消息通知'}).getByRole('button',{name:/教学通知/}).click();
+ assert.equal(await page.getByText('下周课堂安排调整。',{exact:true}).count(),0);
+ assert.deepEqual(errors,[]);console.log('Teaching notice class selection and media delivery passed');
+}finally{if(browser)await browser.close();server.kill()}

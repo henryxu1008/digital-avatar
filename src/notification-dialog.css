@@ -1,0 +1,30 @@
+.notification-dialog{width:min(1040px,calc(100vw - 48px));height:min(680px,calc(100dvh - 48px));display:flex;flex-direction:column;overflow:hidden;border:1px solid #dedfeb;border-radius:20px;background:#fff;color:#24263d;box-shadow:0 24px 80px #18143d38}
+.notification-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 26px;border-bottom:1px solid #e6e7f0;flex:none}
+.notification-header h2,.notification-content h3,.notification-item h4{margin:0;color:#25263e}
+.notification-header p{margin:4px 0 0;color:#687087;font-size:13px}
+.notification-header button{width:36px;height:36px;padding:0;border:0;border-radius:10px;background:#f0f0f7;color:#50576e;font-size:22px;line-height:1}
+.notification-layout{display:grid;grid-template-columns:200px minmax(0,1fr);flex:1;min-height:0}
+.notification-nav{display:flex;flex-direction:column;gap:6px;padding:20px 14px;background:#f7f7fc;border-right:1px solid #e5e6f0}
+.notification-nav button{display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;border-radius:10px;background:transparent;color:#505971;padding:12px 14px;text-align:left}
+.notification-nav button[aria-pressed=true]{background:#e9e5ff;color:#4932ac;font-weight:650}
+.notification-nav button span{font-size:12px;font-weight:500;border-radius:12px;padding:2px 7px;background:#fff9}
+.notification-content{padding:24px 28px;overflow:auto;overscroll-behavior:contain;min-width:0}
+.notification-content h3{font-size:19px;margin-bottom:16px}
+.notification-item{padding:20px;border:1px solid #e1e2ee;background:#fafaff;border-radius:14px;overflow-wrap:anywhere}
+.notification-item+.notification-item{margin-top:14px}
+.notification-item h4{font-size:17px;line-height:1.45}
+.notification-item time{display:block;color:#697188;font-size:12px;margin-top:6px}
+.notification-item p{white-space:pre-wrap;line-height:1.7;color:#424a61;margin:12px 0}
+.notification-item .announcement-media-view{margin-top:12px}
+.notification-item .announcement-media-view img,.notification-item .announcement-media-view video{max-height:340px;max-width:100%;object-fit:contain;border-radius:10px}
+.notification-empty{color:#687087;background:#f7f7fc;border:1px dashed #d9dbea;border-radius:12px;padding:28px;text-align:center}
+.notification-dialog button:focus-visible{outline:2px solid #8068f4;outline-offset:2px}
+@media(max-width:650px){
+ .notification-dialog{width:calc(100vw - 24px);height:min(760px,calc(100dvh - 24px));border-radius:16px}
+ .notification-header{padding:16px}
+ .notification-layout{display:flex;flex-direction:column}
+ .notification-nav{flex-direction:row;padding:10px 12px;border-right:0;border-bottom:1px solid #e5e6f0}
+ .notification-nav button{flex:1;padding:9px 10px}
+ .notification-content{padding:16px;flex:1}
+ .notification-item{padding:14px}
+}

@@ -1,3 +1,4 @@
+import {validAnnouncementMedia} from './announcement-media.ts';
 import {archiveUnassignedDemoCourse} from './course-ownership.ts';
 import {canManageAdminPage,canManageGroup,accountRoleEnabled,migrateAdminRolePages} from './admin-roles.ts';
 import {pruneRetiredDemoAccounts} from './demo-account-cleanup.ts';
@@ -51,7 +52,7 @@ export type AgentChat={q:string;a:string;sessionId?:string;memoryEligible?:boole
 export type CourseSummaryTask={id:string;courseId:number;turnIds:number[];sources:string[];createdAt:string;content:string;status:'已完成';method:'本地原文摘录'};
 export type Personal={favoriteConversations?:string[];demoSkillFixturesV1?:boolean;demoKnowledgeV1?:true;demoMemoryFixturesV1?:boolean;demoLearningNotesSeeded?:boolean;demoArtifactsSeeded?:boolean;memoryDistillTasks?:import('./avatar-memory.ts').MemoryDistillTask[];courseSummaryTasks?:CourseSummaryTask[];reviewRecords?:Record<string,import('./study-review.ts').ReviewRecord>;avatars:Avatar[];avatarShares?:import('./personal-avatar.ts').AvatarShare[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];studioTasks?:StudioTask[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;memorySessions?:Record<string,string|undefined>;memoryProcessedRefs?:string[];skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,AgentChat[]>;courseChats?:CourseChat[]};
 export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
-export type Notice={id:number;classId:string;authorId:string;message:string};
+export type Notice={id:number;classId:string;authorId:string;message:string;createdAt?:string;withdrawnAt?:string;media?:import('./announcement-media.ts').AnnouncementMedia[]};
 export type Audit={id:string;actorId:string;action:string;time:string};
 export type LeadStatus='待跟进'|'跟进中'|'待成交'|'已成交'|'已关闭';
 export type LeadFollowup={id:string;time:string;note:string;status:LeadStatus};
@@ -124,7 +125,7 @@ export function scopedState(s:Store,u:User):State{
  const workAllowed=(w:Work)=>{const cls=allowed.find(c=>c.id===courses.find(x=>x.id===w.courseId)?.classId);return ids.has(w.courseId)&&!!cls?.studentIds.includes(w.studentId)&&(u.role!=='学生端'||w.studentId===u.id)};
  const own=s.personal[u.id]||emptyPersonal();const owners=u.role==='学生端'?[u.id]:canManageAdminPage(s,u,'积分与账务')?s.users.filter(x=>x.role==='学生端'||x.role==='教师端').map(x=>x.id):studentsFor(s,u).map(x=>x.id);
  const ledger=owners.flatMap(id=>(s.personal[id]?.ledger||[]).filter(l=>u.role!=='教师端'||!!l.classId&&classIds.has(l.classId)).map(x=>({...x,ownerId:id}))).sort((a,b)=>b.id-a.id);
- return{courses,works:s.works.filter(workAllowed).map(w=>u.role==='学生端'?studentWork(w):w),avatars:u.role!=='管理端'?own.avatars:[],models:canManageAdminPage(s,u,'模型管理')?s.models:[],points:roundPoints(u.role==='教师端'?ledger.reduce((n,l)=>n+l.amount,0):owners.reduce((n,id)=>n+(s.personal[id]?.points||0),0)),ledger,notes:u.role!=='管理端'?own.notes:[],notices:s.notices.filter(n=>classIds.has(n.classId)).map(n=>n.message)}
+ return{courses,works:s.works.filter(workAllowed).map(w=>u.role==='学生端'?studentWork(w):w),avatars:u.role!=='管理端'?own.avatars:[],models:canManageAdminPage(s,u,'模型管理')?s.models:[],points:roundPoints(u.role==='教师端'?ledger.reduce((n,l)=>n+l.amount,0):owners.reduce((n,id)=>n+(s.personal[id]?.points||0),0)),ledger,notes:u.role!=='管理端'?own.notes:[],notices:s.notices.filter(n=>!n.withdrawnAt&&classIds.has(n.classId)).map(n=>n.message)}
 }
 export function audit(s:Store,u:User,action:string):Store{return{...s,audits:[{id:crypto.randomUUID(),actorId:u.id,action,time:new Date().toISOString()},...s.audits]}}
 export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
@@ -199,8 +200,17 @@ export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId
  }
  return count?audit({...s,personal},actor,'发放实验积分 '+(course?.name||cls.name)+' / '+count+'人'):s
 }
-export function publishNotice(s:Store,u:User,classId:string,message:string):Store{if(u.role!=='教师端'||!activeUser(s,u.id)||!classesFor(s,u).some(c=>c.id===classId)||!message.trim())return s;return audit({...s,notices:[{id:Date.now(),classId,authorId:u.id,message:message.trim()},...s.notices]},u,'发布班级通知')}
-export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);if(s.users.some(u=>u.id===id)||studentIdentifierIssue(s.users,id,phone))return s;return{...s,users:[...s.users,{...u(id,'新学生',phone,'学生端','O00'),createdAt:new Date().toISOString()}],personal:{...s.personal,[id]:emptyPersonal()}}}
+export function withdrawNotice(s:Store,u:User,id:number):Store{
+ const actor=activeUser(s,u.id),notice=s.notices.find(n=>n.id===id);
+ if(!actor||actor.role!=='教师端'||!notice||notice.withdrawnAt||notice.authorId!==actor.id||!classesFor(s,actor).some(c=>c.id===notice.classId))return s;
+ return audit({...s,notices:s.notices.map(n=>n.id===id?{...n,withdrawnAt:new Date().toISOString()}:n)},actor,'撤回班级通知');
+}
+export function publishNotice(s:Store,u:User,classId:string,message:string,media:import('./announcement-media.ts').AnnouncementMedia[]=[]):Store{
+ const actor=activeUser(s,u.id),cls=actor&&classesFor(s,actor).find(c=>c.id===classId);
+ if(!actor||actor.role!=='教师端'||!cls||!s.users.some(x=>x.role==='学生端'&&x.status==='启用'&&cls.studentIds.includes(x.id))||!message.trim()||message.trim().length>1000||!validAnnouncementMedia(media))return s;
+ const id=Math.max(Date.now(),...s.notices.map(n=>n.id+1));
+ return audit({...s,notices:[{id,classId,authorId:u.id,message:message.trim(),createdAt:new Date().toISOString(),media},...s.notices]},u,'发布班级通知');
+} export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);if(s.users.some(u=>u.id===id)||studentIdentifierIssue(s.users,id,phone))return s;return{...s,users:[...s.users,{...u(id,'新学生',phone,'学生端','O00'),createdAt:new Date().toISOString()}],personal:{...s.personal,[id]:emptyPersonal()}}}
 export function saveUser(s:Store,actor:User,input:User):Store{
  if(input.role==='教师端'&&employeeNumberIssue(s.users,input.id,input.employeeNumber))return s;
  if(input.role==='学生端'&&studentIdentifierIssue(s.users,input.id,input.phone))return s;

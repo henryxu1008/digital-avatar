@@ -7,18 +7,19 @@ import type {DiscoverAgent} from './agent-directory';
 import type {Dispatch,SetStateAction} from 'react';
 import './teaching-cockpit.css';
 
-type Props={store:Store;user:User;initialRoomId?:string;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];onNotice:(classId?:string)=>void;onPage:(page:string,courseId?:number,runId?:string,status?:string)=>void;onWork:(w:Work)=>void;onFollowUp:(courseId:number,studentId:string)=>void};
-export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNotice,onPage,onWork,onFollowUp}:Props){
+type Props={store:Store;user:User;initialRoomId?:string;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];onNotice:(classId?:string)=>void;onWithdraw:(id:number)=>void;onPage:(page:string,courseId?:number,runId?:string,status?:string)=>void;onWork:(w:Work)=>void;onFollowUp:(courseId:number,studentId:string)=>void};
+export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNotice,onWithdraw,onPage,onWork,onFollowUp}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user),courses=data.courses;
  const [conversationRequest,setConversationRequest]=useState<{key:string}|undefined>();
  const [taskPage,setTaskPage]=useState(0),[allTasks,setAllTasks]=useState(false),[allCourses,setAllCourses]=useState(false);
  const [showFeedback,setShowFeedback]=useState(false),[showNotices,setShowNotices]=useState(false);
+ const [withdrawId,setWithdrawId]=useState<number|null>(null);
  const pending=data.works.filter(w=>w.status==='待批阅'),unpublished=data.works.filter(w=>w.status==='待发布');
  const feedback=studyInterventionsFor(store,user).filter(t=>!!t.feedback&&!!t.completedAt).sort((a,b)=>(b.completedAt||'').localeCompare(a.completedAt||''));
  const runs=experimentRunsFor(store,user),review=runs.filter(r=>r.status==='待验收'),assignments=experimentAssignmentsFor(store,user);
  const student=(id:string)=>store.users.find(u=>u.id===id)?.name||'学生';
  const courseName=(id:number)=>courses.find(c=>c.id===id)?.name||'授权课程';
- const notices=store.notices.filter(n=>classes.some(c=>c.id===n.classId)).sort((a,b)=>b.id-a.id);
+ const notices=store.notices.filter(n=>!n.withdrawnAt&&classes.some(c=>c.id===n.classId)).sort((a,b)=>b.id-a.id);
  const tasks=[
   ...pending.map(w=>({key:'w'+w.id,title:w.title,sub:courseName(w.courseId)+' · '+student(w.studentId),type:'待批阅',button:'批阅作业',action:()=>onWork(w)})),
   ...unpublished.map(w=>({key:'p'+w.id,title:w.title,sub:courseName(w.courseId)+' · '+student(w.studentId),type:'待发布成绩',button:'查看待发布成绩',action:()=>onPage('作业与测验',w.courseId,undefined,'待发布')})),
@@ -42,7 +43,13 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  {courses.length>3&&<button className="text-link" aria-expanded={allCourses} onClick={()=>setAllCourses(!allCourses)}>{allCourses?'收起课程':'查看全部课程 →'}</button>}</section>
  <ConversationFavorites store={store} user={user} setStore={setStore} platform={platform} onOpen={key=>setConversationRequest({key})}/>
  <section className="home-panel home-priority-notices"><div className="home-panel-head"><h2>教学通知</h2><button className="text-link" disabled={!classes.length} onClick={()=>onNotice()}>发布通知 →</button></div>
- {(showNotices?notices:notices.slice(0,2)).map(n=><p key={n.id}><b>{classes.find(c=>c.id===n.classId)?.name} · </b>{n.message}</p>)}
+ {(showNotices?notices:notices.slice(0,2)).map(n=><article className="cockpit-notice" key={n.id}>
+  <p><b>{classes.find(c=>c.id===n.classId)?.name} · </b>{n.message}</p>
+  <div className="cockpit-notice-meta">{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}{!!n.media?.length&&<span>附件 {n.media.length} 个</span>}
+   {n.authorId===user.id&&withdrawId!==n.id&&<button className="text-link" onClick={()=>setWithdrawId(n.id)}>撤回</button>}
+  </div>
+  {withdrawId===n.id&&<div className="cockpit-withdraw" role="alert"><span>撤回后学生将无法继续查看此通知。</span><button onClick={()=>setWithdrawId(null)}>取消</button><button className="danger" onClick={()=>{onWithdraw(n.id);setWithdrawId(null)}}>确认撤回</button></div>}
+ </article>)}
  {!notices.length&&<p className="muted">暂无教学通知。</p>}
  {notices.length>2&&<button className="text-link" aria-expanded={showNotices} onClick={()=>setShowNotices(!showNotices)}>{showNotices?'收起通知':'查看全部通知 →'}</button>}</section>
  <section className="home-panel home-priority-advice"><div className="home-panel-head"><h2>干预反馈 · {feedback.length}</h2>{feedback.length>0&&<button className="text-link" aria-expanded={showFeedback} onClick={()=>setShowFeedback(!showFeedback)}>{showFeedback?'收起反馈':'查看反馈 →'}</button>}</div>

@@ -256,7 +256,8 @@ test('built-in demo outline matches teacher configuration and preserves explicit
  const custom={...s,courses:[{...c,materialOutline:{},assistantIntro:''}]};assert.equal(migrateDemoCourseMetadata(custom),custom);
 });
 
-import {ticketsFor,submitTicket,updateTicket,announcementsFor,saveAnnouncement,saveServiceInfo} from '../src/service-linkage.ts';
+import {ticketsFor,submitTicket,updateTicket,announcementsFor,saveAnnouncement} from '../src/service-linkage.ts';
+import {canManageAdminPage} from '../src/admin-roles.ts';
 test('student and teacher support requests go to full admin and results return only to owner',()=>{
  const {s,a,b,t1,admin,limited}=setup();
  const input={requestId:'support-1',kind:'在线咨询',subject:'课程资料问题',description:'请协助查看资料',courseId:1};
@@ -280,7 +281,7 @@ test('student and teacher support requests go to full admin and results return o
  assert.equal(ticketsFor(next,a).length,1);
  assert.equal(ticketsFor(next,admin).length,2);
 });
-test('announcement scopes and service settings follow active full administrator policy',()=>{
+test('announcement scopes follow active administrator policy',()=>{
  const {s,a,t1,admin,limited}=setup();
  const input={title:'教学公告',content:'公告内容',audience:'教师端',status:'草稿'};
  assert.equal(saveAnnouncement(s,limited,input),s);
@@ -291,9 +292,7 @@ test('announcement scopes and service settings follow active full administrator 
  assert.equal(announcementsFor(next,a).length,0);
  next=saveAnnouncement(next,admin,{...input,id,status:'已停用'});
  assert.equal(announcementsFor(next,t1).length,0);
- assert.equal(saveServiceInfo(next,admin,{warrantyStart:'2026-12-17',warrantyEnd:'2027-12-17',contact:'',locations:''}),next);
- assert.equal(saveServiceInfo(next,limited,{warrantyStart:'2026-12-17',warrantyEnd:'2029-12-17',contact:'',locations:''}),next);
- const configured=saveServiceInfo(next,admin,{warrantyStart:'2026-12-17',warrantyEnd:'2029-12-17',contact:'',locations:''});assert.equal(configured.serviceInfo.warrantyEnd,'2029-12-17');
+ assert.equal(canManageAdminPage(next,admin,'服务保障'),false);
 });
 
 import {resolvePublishedCourseQA} from '../src/identity.ts';
