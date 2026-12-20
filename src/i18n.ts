@@ -4,14 +4,24 @@ import {extraTranslations} from './ui-translations';
 export type Language='zh'|'en';
 const storageKey='digital-avatar-ui-language';
 let language:Language='zh';
-try{if(typeof localStorage!=='undefined'&&localStorage.getItem(storageKey)==='en')language='en'}catch{}
+try{
+ if(typeof localStorage!=='undefined'){
+  const preference=localStorage.getItem(storageKey);
+  const brand=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').platformBrand;
+  language=preference==='en'||preference!=='zh'&&brand?.defaultLanguage==='en'?'en':'zh';
+ }
+}catch{}
 const listeners=new Set<()=>void>();
 const subscribe=(listener:()=>void)=>{listeners.add(listener);return()=>{listeners.delete(listener)}};
 export const getLanguage=()=>language;
 export function setLanguage(next:Language){
+ try{localStorage.setItem(storageKey,next)}catch{}
+ applyDefaultLanguage(next,true);
+}
+export function applyDefaultLanguage(next:Language,explicit=false){
+ if(!explicit){try{if(localStorage.getItem(storageKey))return}catch{}}
  if(next===language)return;
  language=next;
- try{localStorage.setItem(storageKey,next)}catch{}
  if(typeof document!=='undefined')document.documentElement.lang=next==='zh'?'zh-CN':'en';
  listeners.forEach(fn=>fn());
 }
