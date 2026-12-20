@@ -42,7 +42,7 @@ try{
  await p.getByRole('dialog').getByText('平台智能体 · 引用测试智能体').waitFor();await btn('取消').click();
  await p.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'配置'}).click();
  await p.getByRole('dialog').getByLabel('模型标识').fill('changed-model');
- await btn('保存模型').click();await btn('确认修改').waitFor();await btn('返回修改').click();
+ await btn('保存模型').click();await btn('确认保存').waitFor();await btn('返回修改').click();
  await p.getByRole('dialog').getByLabel('模型标识').fill('test-model');await btn('取消').click();
  const unused=p.getByRole('row').filter({hasText:'Anthropic 待配置模型'});
  await unused.getByRole('button',{name:'删除'}).click();await btn('确认删除').click();assert.equal(await unused.count(),0);
@@ -50,10 +50,12 @@ try{
  await p.getByRole('dialog').getByLabel('API Key',{exact:true}).fill(keyForTest());await btn('发送测试').click();await p.getByRole('status').getByText(/直连测试回复/).waitFor();assert.equal(directCalls,1);
  await p.getByRole('dialog').getByRole('button',{name:'关闭'}).last().click();
  await p.getByRole('button',{name:/新增模型/}).click();const modelDialog=p.getByRole('dialog');
+ await modelDialog.getByLabel('供应商或部署方').fill('校内');await modelDialog.getByLabel('模型标识').fill('qwen-test');
+ await modelDialog.getByRole('tab',{name:'接口接入'}).click();
  assert.equal(await modelDialog.getByLabel('接入类型').locator('option').count(),2);
  assert.equal(await modelDialog.getByLabel('接口协议').locator('option').count(),3);
  assert.equal(await modelDialog.getByLabel('接口协议').getByText(/Grsai/).count(),0);
- await modelDialog.getByLabel('供应商或部署方').fill('校内');await modelDialog.getByLabel('模型标识').fill('qwen-test');
+
  await modelDialog.getByLabel('接入类型').selectOption('local');await modelDialog.getByLabel('接口协议').selectOption('ollama');await modelDialog.getByLabel('Ollama 服务地址').fill('http://localhost:11434');
  await modelDialog.getByRole('button',{name:'保存模型'}).click();
  await p.route('http://localhost:11434/api/chat',async route=>{

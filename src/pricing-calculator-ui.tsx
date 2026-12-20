@@ -20,7 +20,7 @@ function CalculationSteps({title,steps}:{title:string;steps:PricingStep[]}){
  </li>)}</ol></details>;
 }
 
-export function PricingCalculatorPanel({local,value,costs,rates,currentCosts,onChange,onApply}:{local:boolean;value?:PricingCalculator;costs?:ProviderCosts;rates:ModelPointRates;currentCosts:{input:string;output:string};onChange:(v:PricingCalculator,previous:PricingCalculator)=>void;onApply:(v:PricingCalculation,draft:PricingCalculator)=>void}){
+export function PricingCalculatorPanel({local,value,costs,rates,currentCosts,onChange,onApply,embedded=false}:{embedded?:boolean;local:boolean;value?:PricingCalculator;costs?:ProviderCosts;rates:ModelPointRates;currentCosts:{input:string;output:string};onChange:(v:PricingCalculator,previous:PricingCalculator)=>void;onApply:(v:PricingCalculation,draft:PricingCalculator)=>void}){
  const draft={...defaultPricingCalculator(),...(costs&&!local?{currency:'CNY' as const,externalInput:String(costs.input),externalOutput:String(costs.output)}:{}),...value},result=calculatePricing(draft,local);
  const issue=pricingIssue(draft,local),current=matchesPricing(result,rates,currentCosts);
  const validSample=/^\d+$/.test(draft.sampleInput.trim())&&/^\d+$/.test(draft.sampleOutput.trim());
@@ -28,10 +28,12 @@ export function PricingCalculatorPanel({local,value,costs,rates,currentCosts,onC
  const update=(next:PricingCalculator)=>onChange(next,draft);
  function field(key:Exclude<keyof PricingCalculator,'currency'>,label:string,placeholder?:string){
   const hintId='pricing-hint-'+key;
-  return <div className="pricing-field" key={key}><label className="field">{label}<input inputMode="decimal" aria-describedby={hintId} value={draft[key]} placeholder={placeholder||'请输入'} onChange={e=>update({...draft,[key]:e.target.value})}/></label><small id={hintId}>{hints[key]}</small></div>;
+  return <div className="pricing-field" key={key}><label className="field">{label}<input inputMode="decimal" aria-describedby={hintId} value={draft[key]} placeholder={placeholder||'填写实际数值'} onChange={e=>update({...draft,[key]:e.target.value})}/></label><small id={hintId}>{hints[key]}</small></div>;
  }
- return <details className="model-point-fields pricing-calculator"><summary>模型积分计算器</summary>
-  <p className="muted">{local?'按设备月成本和实测吞吐量估算本地 Token 成本。':'按供应商报价和汇率换算积分费率。'}点击应用后写入模型表单，保存模型后生效。</p>
+ const Container=embedded?'section':'details';
+ return <Container className={"model-point-fields pricing-calculator "+(embedded?"embedded":"")}>{embedded?<h3>模型积分计算器</h3>:<summary>模型积分计算器</summary>}
+  <p className="muted">{local?'按设备月成本和实测吞吐量估算本地 Token 成本。':'按供应商报价和汇率换算积分费率。'}计算结果仅供参考。点击应用计算结果后写入积分与成本，保存模型后生效。</p>
+  <div className="model-config-guide"><strong>{local?"本地部署怎么填":"外部接口怎么填"}</strong><p>{local?"先填设备购置价、电费和运维费用，再填实际吞吐与利用率。吞吐可从压测或服务监控取得。系统会分摊月成本并换算成每百万 Token 成本。":"先从供应商报价表查输入和输出单价，选择报价币种并填写汇率。再设置每元对应积分和定价倍率，系统会计算建议费率。"}</p></div>
   {local?<><h3>设备与运行成本</h3><div className="training-form-grid">
    {field('purchase','设备购置总价（元）')}{field('residual','预计残值（元）')}{field('months','折旧月数')}
    {field('powerKw','整机平均功率（kW）')}{field('electricity','电价（元 / kWh）')}{field('hours','每月运行小时')}
@@ -44,15 +46,15 @@ export function PricingCalculatorPanel({local,value,costs,rates,currentCosts,onC
    {draft.currency==='USD'&&field('exchange','汇率（元 / 美元）','例如 7.2')}
    {field('externalInput','输入成本（原币 / 百万 Token）','例如 0.1')}{field('externalOutput','输出成本（原币 / 百万 Token）','例如 0.5')}
   </div>}
-  <div className="training-form-grid">{field('pointsPerYuan','每元对应积分')}{field('multiplier','定价倍率')}</div>
-  {result?<div role="status"><p>成本估算 · 输入 {result.costs.input} 元 / 输出 {result.costs.output} 元（每百万 Token）</p>
+  <h3>积分定价</h3><div className="training-form-grid">{field('pointsPerYuan','每元对应积分')}{field('multiplier','定价倍率')}</div>
+  {result?<div className="pricing-result" role="status"><p>成本估算 · 输入 {result.costs.input} 元 / 输出 {result.costs.output} 元（每百万 Token）</p>
    {result.monthlyCost!==undefined&&<p>预计月成本 · {result.monthlyCost.toFixed(2)} 元</p>}
    <strong>建议费率 · 输入 {result.rates.inputRate} / 输出 {result.rates.outputRate} 积分 / 1000 Token</strong>
-   <p className="muted">{current?'建议费率和成本与当前表单一致。':'建议值与当前表单不同，点击应用后可覆盖现有费率和成本。'}</p></div>:<p className="muted" role="status">{issue}</p>}
+   <p className="muted">{current?'费率和成本已与「积分与成本」一致。保存模型后生效。':'点击「应用计算结果」可写入积分与成本。请核对后保存模型。'}</p></div>:<p className="muted" role="status">{issue}</p>}
   {result&&<CalculationSteps title="费率计算过程与公式" steps={pricingSteps(draft,local,result)}/>}
   <button type="button" disabled={!result||current} onClick={()=>{if(result&&!current){update(draft);onApply(result,draft)}}}>应用计算结果</button>
   <h3>用量试算</h3><p className="muted">按建议费率估算，不会调用模型或扣除积分。</p><div className="training-form-grid">{field('sampleInput','预计输入 Token')}{field('sampleOutput','预计输出 Token')}</div>
   {sample?<p role="status">预计 {sample.points.toFixed(4)} 积分 · 成本 {sample.cost.toFixed(4)} 元 · 预计收益 {sample.profit.toFixed(4)} 元 · 利润率 {sample.margin===undefined?'—':sample.margin.toFixed(2)+'%'}</p>:result&&<p className="muted">请输入非负整数 Token 数。</p>}
   {result&&sample&&<CalculationSteps title="用量试算过程与公式" steps={usagePricingSteps(draft,result,Number(draft.sampleInput),Number(draft.sampleOutput),sample)}/>}
- </details>;
+ </Container>;
 }

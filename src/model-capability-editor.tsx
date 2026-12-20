@@ -2,6 +2,8 @@ import {modelMedia,mediaLabels,modelTasks,taskLabels,taskDescriptions,taskMedia,
 import type {ModelMedia,ModelTask,ModelFeature} from './model-capabilities';
 import './model-capability-editor.css';
 
+const featureHelp={tools:'模型可以按定义调用外部工具。',structured:'模型可以按指定格式输出，例如 JSON。',reasoning:'模型支持服务商提供的推理能力。'};
+
 export type CapabilityDraft={inputs:ModelMedia[];outputs:ModelMedia[];tasks:ModelTask[];features:ModelFeature[];contextWindow?:number};
 
 function MediaIcon({media}:{media:ModelMedia}){
@@ -48,12 +50,13 @@ export function ModelCapabilityEditor({value,onChange}:{value:CapabilityDraft;on
    </div>)}
    <small>用途所需类型自动选中。向量化和重排序分别输出向量和相关性分数。</small>
   </div>
-  <details className="model-cap-advanced"><summary>高级能力与上下文</summary>
+  <section className="model-cap-advanced"><h4>高级能力与上下文</h4><p className="model-cap-note">这些选项用于登记模型能力。仅在供应商文档明确支持时选择。</p>
    <div className="model-cap-features" role="group" aria-label="高级能力">
-    {modelFeatures.map(feature=><label key={feature}><input type="checkbox" disabled={!value.tasks.includes('chat')} checked={value.features.includes(feature)} onChange={e=>onChange({...value,features:modelFeatures.filter(f=>f===feature?e.target.checked:value.features.includes(f))})}/>{featureLabels[feature]}</label>)}
+    {modelFeatures.map(feature=><label key={feature}><input type="checkbox" disabled={!value.tasks.includes('chat')} aria-label={featureLabels[feature]} checked={value.features.includes(feature)} onChange={e=>onChange({...value,features:modelFeatures.filter(f=>f===feature?e.target.checked:value.features.includes(f))})}/><span><strong>{featureLabels[feature]}</strong><small>{featureHelp[feature]}</small></span></label>)}
    </div>
-   <label className="field">上下文窗口（Token，可选）<input type="number" min="1" max="1000000000" step="1" placeholder="填写供应商公布的上限" value={value.contextWindow??''} onChange={e=>onChange({...value,contextWindow:e.target.value===''?undefined:Number(e.target.value)})}/></label>
-  </details>
-  <p className="model-cap-note">能力用于登记。当前实际调用仅支持文本对话，其他用途及高级能力仍需对应接口适配。</p>
+   <label className="field">上下文窗口（Token，可选）<input type="number" min="1" max="1000000000" step="1" aria-describedby="context-window-help" placeholder="例如 32768" value={value.contextWindow??''} onChange={e=>onChange({...value,contextWindow:e.target.value===''?undefined:Number(e.target.value)})}/></label>
+   <small id="context-window-help">填写单次请求可容纳的 Token 上限，例如 32768。未知时可留空。</small>
+  </section>
+  <p className="model-cap-note">文本对话和已配置接口的媒体生成可调用。其他用途与高级能力需确认接口适配后使用。</p>
  </section>;
 }

@@ -12,11 +12,14 @@ try{
  await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
  await route('模型管理');await p.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'配置'}).click();
  const dialog=p.getByRole('dialog',{name:'模型配置'});
+ await dialog.getByRole('tab',{name:'积分与成本'}).click();
  await dialog.getByLabel('输入费率（积分 / 1000 Token）').fill('0.1');
  await dialog.getByLabel('输出费率（积分 / 1000 Token）').fill('0.3');
  await dialog.getByLabel('输入成本（元 / 百万 Token）').fill('2');
  await dialog.getByLabel('输出成本（元 / 百万 Token）').fill('4');
- await btn('保存模型').click();await dialog.waitFor({state:'hidden'});
+ await btn('保存模型').click();
+ if(await dialog.getByRole('button',{name:'确认保存'}).count())await dialog.getByRole('button',{name:'确认保存'}).click();
+ await dialog.waitFor({state:'hidden'});
  await route('商品管理');
  const item=p.getByRole('article').filter({hasText:'测试学习商品'});
  await item.getByRole('button',{name:'编辑',exact:true}).click();

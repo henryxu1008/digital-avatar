@@ -12,7 +12,9 @@ try{
  await page.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
  await page.goto(route('管理端','模型管理'));await btn('配置').first().click();
  const modelDialog=page.getByRole('dialog',{name:'模型配置'});
+
  await modelDialog.getByLabel('模型标识').fill('test-model');
+ await modelDialog.getByRole('tab',{name:'接口接入'}).click();
  await modelDialog.getByLabel(/接口基础地址/).fill('https://example.com/v1');
  await modelDialog.getByRole('button',{name:'保存模型'}).click();await modelDialog.waitFor({state:'hidden'});
  await page.goto(route('管理端','商品管理'));await btn('新建平台商品').click();
