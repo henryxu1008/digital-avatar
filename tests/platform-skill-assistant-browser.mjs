@@ -91,10 +91,11 @@ try{
  await dialog.getByRole('button',{name:'取消'}).click();
  await dialog.waitFor({state:'hidden'});
  await page.getByRole('button',{name:/新增内置技能/}).click();
- await dialog.getByLabel('选择平台模板').selectOption({index:1});
- assert.ok(await dialog.getByLabel('技能名称').inputValue());
- await page.waitForFunction(()=>document.activeElement?.getAttribute('placeholder')==='例如：课程案例分析');
  assert.equal(await dialog.getByLabel('选择平台模板').count(),0);
+ assert.equal(await dialog.getByLabel('技能名称').count(),0);
+ await dialog.getByLabel('技能创建指令').fill('整理课堂知识点');
+ await dialog.getByRole('button',{name:'按原指令生成草稿'}).click();
+ await dialog.getByRole('button',{name:'填入技能表单'}).click();
  await dialog.getByText('高级设置',{exact:true}).click();
  await dialog.getByRole('button',{name:/添加参数/}).click();
  assert.equal(await dialog.getByRole('button',{name:'保存技能'}).isDisabled(),true);

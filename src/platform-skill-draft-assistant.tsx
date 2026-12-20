@@ -45,11 +45,11 @@ export function PlatformSkillDraftAssistant({store,user,startOpen=false,initialR
   await generation.generate(request,status.config.revision,receive);
  }
  return <div className="cap-wide cap-draft-assistant">
-  <button type="button" className={'skill-source-card '+(expanded?'active':'')} aria-label="技能创建助手" aria-expanded={expanded} disabled={busy} onClick={()=>{setExpanded(!expanded);setError('')}}>
+  {!startOpen&&<button type="button" className={'skill-source-card '+(expanded?'active':'')} aria-label="技能创建助手" aria-expanded={expanded} disabled={busy} onClick={()=>{setExpanded(!expanded);setError('')}}>
    <span className="skill-source-icon"><SkillEditorIcon kind="spark"/></span>
    <span><strong>技能创建助手</strong><small>{!expanded&&dirty?'有尚未填入的草稿':'描述任务，由平台模型整理技能草稿'}</small></span>
    <span className="skill-source-chevron" aria-hidden="true">{expanded?'⌃':'›'}</span>
-  </button>
+  </button>}
   {expanded&&<div className="cap-draft-body">
    <p className="muted">描述任务，生成名称、用途和执行说明。确认后可继续编辑，保存后才会发布到目录。</p>
    <label className="field">技能创建指令<textarea maxLength={4000} rows={4} disabled={busy||!!pending} value={request} onChange={e=>{setRequest(e.target.value);setPreview(null);setError('')}} placeholder="例如：根据课程知识点生成练习题，并附参考答案和解析。"/></label>
