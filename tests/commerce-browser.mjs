@@ -11,7 +11,15 @@ try{
  const route=async(role,name)=>page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));
  const login=async(role,id)=>{await page.getByRole('button',{name:role,exact:true}).click();await page.getByRole('button',{name:'校园账号',exact:true}).click();await page.getByLabel('校园账号',{exact:true}).fill(id);await page.getByPlaceholder('请输入密码').fill(id.startsWith('S')?'Student@2026':'Teacher@2026');await page.getByRole('button',{name:'登录',exact:true}).click();await page.getByRole('button',{name:'退出登录'}).waitFor()};
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
- await page.goto(origin);await login('教师端','T001');await route('教师端','实验安排');
+ await page.goto(origin);
+ // The official catalogue is empty by default. Seed only the E20 integration fixture for this test.
+ await page.evaluate(async()=>{
+  const identity=await import('/src/identity.ts'),experiments=await import('/src/experiments.ts');
+  const store=experiments.clearLegacyOfficialExperiments(identity.seedStore());
+  store.experimentTemplates=[experiments.officialExperiments.find(t=>t.id==='E20')];
+  localStorage.setItem(identity.STORE_KEY,JSON.stringify(store));
+ });
+ await page.reload();await login('教师端','T001');await route('教师端','实验安排');
  await button(page,'＋ 安排实验').click();const arrange=page.getByRole('dialog',{name:'安排课程实验'});
  await arrange.getByLabel('课程',{exact:true}).selectOption('1');await arrange.getByLabel('实验项目',{exact:true}).selectOption('E20');await arrange.getByLabel('截止日期').fill('2027-01-16');await button(arrange,'确认发布').click();
  await page.getByRole('button',{name:'退出登录'}).click();await login('学生端','S001');await route('学生端','实验项目');
