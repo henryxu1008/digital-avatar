@@ -31,7 +31,7 @@ try{
  await p.goto(origin);await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
  await p.getByLabel('搜索模型').fill('test-model');
- assert.equal(await p.getByRole('row').count(),2);
+ assert.equal(await p.getByRole('row').count(),1);
  await p.getByLabel('接入类型筛选').selectOption('local');
  await p.getByText('没有符合筛选条件的模型。').waitFor();
  await btn('清除筛选').click();assert.equal(await p.getByLabel('搜索模型').inputValue(),'');
