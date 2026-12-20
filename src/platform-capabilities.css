@@ -135,7 +135,9 @@
 .cap-skill-workspace .creation-settings{padding:12px 15px;margin:0 0 16px;background:#f7f8fc;border:1px solid #e4e8f1;border-radius:11px;box-shadow:none}
 .cap-skill-workspace .creation-settings .cap-eyebrow{display:none}
 .cap-skill-workspace .creation-settings h2{margin:0;font-size:15px;color:#263149}
-.cap-skill-workspace .creation-settings .muted{display:none}
+.cap-skill-workspace .creation-settings .cap-toolbar p.muted{display:none}
+.cap-skill-workspace .creation-settings > .muted,
+.cap-skill-workspace .creation-settings > details{flex-basis:100%;margin:0}
 .cap-skill-workspace .creation-settings-meta{margin-top:5px;gap:12px;font-size:12px;color:#637087}
 .cap-skill-workspace .creation-settings{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .cap-skill-workspace .creation-settings .cap-toolbar{display:contents}
