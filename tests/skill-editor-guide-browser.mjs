@@ -1,0 +1,54 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+
+const origin='http://127.0.0.1:5384';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5384','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();
+ const context=await browser.newContext({permissions:['clipboard-read','clipboard-write']});
+ const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
+ await page.goto(origin);
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
+ await page.goto(route('教师端','技能库'));await page.reload();
+ await page.getByRole('button',{name:'技能创建助手'}).click();
+ let dialog=page.getByRole('dialog',{name:'技能创建助手'});
+ await dialog.getByLabel('技能创建指令').fill('整理课堂笔记。保留核心概念。');
+ await dialog.getByRole('button',{name:'按原指令创建'}).click();
+ await dialog.getByLabel('技能名称').fill('课堂笔记整理');
+ await dialog.getByRole('button',{name:'复制草稿'}).click();
+ await dialog.getByText('草稿已复制。可在管理端新增内置技能时导入。').waitFor();
+ const copied=await page.evaluate(()=>navigator.clipboard.readText());
+ assert.equal(JSON.parse(copied).name,'课堂笔记整理');
+ page.once('dialog',d=>d.accept());
+ await dialog.getByRole('button',{name:'关闭技能创建助手'}).click();
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
+ await page.goto(route('管理端','技能管理'));await page.reload();
+ await page.getByRole('button',{name:/新增内置技能/}).click();
+ dialog=page.getByRole('dialog',{name:'新增内置技能'});
+ if(process.env.SKILL_EDITOR_SCREENSHOT)await dialog.screenshot({path:process.env.SKILL_EDITOR_SCREENSHOT});
+ const advanced=dialog.locator('details.cap-editor-advanced');
+ assert.equal(await advanced.getAttribute('open'),null);
+ await dialog.getByText('从技能创建助手导入草稿').click();
+ await dialog.getByLabel('助手草稿 JSON').fill('{invalid');
+ await dialog.getByRole('button',{name:'导入草稿'}).click();
+ await dialog.getByText(/模型未返回有效的技能草稿/).waitFor();
+ await dialog.getByLabel('助手草稿 JSON').fill(copied);
+ await dialog.getByRole('button',{name:'导入草稿'}).click();
+ assert.equal(await dialog.getByLabel('技能名称').inputValue(),'课堂笔记整理');
+ await advanced.locator('summary').click();
+ await dialog.getByRole('button',{name:'＋ 添加参数'}).click();
+ await dialog.getByLabel('参数名 1').fill('topic');
+ await dialog.getByRole('button',{name:'保存技能'}).click();
+ await page.getByRole('heading',{name:'课堂笔记整理'}).waitFor();
+ await page.setViewportSize({width:390,height:700});
+ await page.getByRole('button',{name:/新增内置技能/}).click();
+ dialog=page.getByRole('dialog',{name:'新增内置技能'});
+ await dialog.getByRole('button',{name:'取消'}).waitFor();
+ const box=await dialog.boundingBox();assert.ok(box&&box.width<=390&&box.height<=700);
+ assert.deepEqual(errors,[]);
+ console.log('Skill editor import, clipboard and mobile flows passed');
+}finally{await browser?.close();server.kill()}
