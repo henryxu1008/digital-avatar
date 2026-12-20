@@ -64,7 +64,7 @@ export function trainingDraftIssue(s:Store,u:User,d:TrainingProductInput):string
  if(!d.description.trim()||d.description.trim().length>1000)return '请填写服务与交付说明，最多 1000 字。';
  if(!validCapability(s,u,d))return '请选择本人分身及其已挂载的有效技能。';
  if(d.policy&&!validServicePolicy(s,u,d.policy))return '请检查输入、输出费率及课程授权范围。';
- if(!/^\d{1,6}(?:\.\d{1,4})?$/.test(d.price.trim())||Number(d.price)<=0)return '费率须大于 0，最多 4 位整数和 4 位小数。';
+ if(d.policy?.pricingMode!=='model'&&(!/^\d{1,6}(?:\.\d{1,4})?$/.test(d.price.trim())||Number(d.price)<=0))return '费率须大于 0，最多 4 位整数和 4 位小数。';
 }
 export function trainingDraftSaveIssue(s:Store,u:User,d:TrainingProductInput):string|undefined{
  const knowledgeIssue=productKnowledgeIssue(s,u,d);if(knowledgeIssue)return knowledgeIssue;

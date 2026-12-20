@@ -3,6 +3,7 @@ import {brandName} from './platform-brand-mark';
 
 import {translate,useLanguage} from './i18n';
 import {brandText} from './platform-brand-text';
+import {pointRateLabel} from './model-point-pricing';
 import {useEffect,useId} from 'react';
 function HeroArtwork(){
  const id=useId().replace(/:/g,'');
@@ -30,9 +31,6 @@ import {publicHash} from './consultation';
 
 import {enabledServiceCategories} from './service-policy';
 
-function pointRateLabel(policy:{inputRate:string;outputRate:string},language:'zh'|'en'){
- return language==='en'?'Input '+policy.inputRate+' / output '+policy.outputRate+' credits / 1,000 tokens':'输入 '+policy.inputRate+' / 输出 '+policy.outputRate+' 积分 / 1000 Token';
-}
 function SearchIcon(){return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>}
 function ResourceIcon({kind,name}:{kind:string;name:string}){
  if(kind==='智能体'){

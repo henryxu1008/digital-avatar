@@ -1,3 +1,5 @@
+import {getPlatformBrand} from './platform-brand';
+import {PlatformBrandMark,brandName} from './platform-brand-mark';
 import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachment} from './chat-attachments';
 import {ComposerTools} from './composer-tools';
 import {useReplyReadAloud} from './reply-read-aloud';
@@ -31,19 +33,20 @@ import {marketEntries,resolveMarketEntry,marketSessions,appendMarketMessage,visi
 import {requestGrsai} from './grsai-client';
 import {modelConnection,isLocalConnection,connectionLabels,requestModelConnection,modelDestination} from './model-connection';
 import type {GrsaiRegion,GrsaiResult} from './grsai-client';
-import {grsaiMarketModels,grsaiMarketMessages} from './grsai-market';
+import {grsaiMarketModels,grsaiMarketMessages,marketRoutingDecision} from './grsai-market';
 import type {MarketPrincipal,MarketEntry} from './market-conversations';
 import './market-workspace.css';
 import './visitor-sidebar.css';
 import {MarketDirectory} from './market-directory';
 import {VisitorPublicWorks} from './visitor-public-works';
-import {getPlatformBrand} from './platform-brand';
-import {PlatformBrandMark,brandName} from './platform-brand-mark';
 import {VisitorAuthLayout} from './visitor-auth-layout';
 import {checkVisitorCode,contactKind,normalizeContact,sendVisitorCode,verificationIsDemo} from './visitor-verification';
 import type {VerificationChallenge} from './visitor-verification';
 import {spendablePoints} from './wallet-allocation';
 import {textFallbacks,runTextFailover,credentialFingerprint} from './model-failover';
+import {isImageAttachment,readModelImage,modelImageIssue} from './model-image-input';
+import {smartGroupLabels,supportsVision} from './smart-model-routing';
+import {effectivePointRates,modelPointRates,affordableFallback} from './model-point-pricing';
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
 type MarketDraft={text:string;product:string;file?:File;mode?:LearningMode;sources?:string[]};
@@ -59,7 +62,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const latestStore=useRef(store);latestStore.current=store;
  const [listening,setListening]=useState(false);
  const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(draftKey)?.file||null),[sending,setSending]=useState(false);const sendingRef=useRef(false);
- const [realMode,setRealMode]=useState(false),[primaryKey,setPrimaryKey]=useState<{fingerprint:string;value:string}>(),[region,setRegion]=useState<GrsaiRegion>('domestic'),[modelId,setModelId]=useState(0);
+ const [realMode,setRealMode]=useState(()=>resolved?.products[0]?.policy?.pricingMode==='model'),[primaryKeys,setPrimaryKeys]=useState<Record<string,string>>({}),[region,setRegion]=useState<GrsaiRegion>('domestic'),[modelId,setModelId]=useState(0);
  const [backupKeys,setBackupKeys]=useState<Record<number,{fingerprint:string;value:string}>>({});
  const abortRef=useRef<AbortController|undefined>(undefined);
  useEffect(()=>()=>{abortRef.current?.abort()},[]);
@@ -80,17 +83,22 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const balance='visitorId' in principal?store.visitorAccounts?.find(v=>v.id===principal.visitorId)?.points:personalWallet?Math.min(personalWallet.points,spendablePoints(personalWallet.ledger,entry?.products[0]?.policy?.courseId)):undefined;
  const buyerId='visitorId' in principal?visitorKey(principal.visitorId):principal.userId;
  const courseId=entry?.key.startsWith('course-service:')?entry.products[0]?.policy?.courseId:undefined;
- const realModels=entry?grsaiMarketModels(store,principal,entry,mode):[];
+ const routeRequest={text,hasImage:isImageAttachment(pendingFile)};
+ const realModels=entry?grsaiMarketModels(store,principal,entry,mode,routeRequest):[];
+ const routingDecision=entry&&store.modelRouting?.smartRouting?.enabled?marketRoutingDecision(store,entry,mode,routeRequest):undefined;
  const realModel=realModels.find(m=>m.id===modelId)||realModels[0];
+ const pricingPolicy=entry?.products[0]?.policy,modelPricing=pricingPolicy?.pricingMode==='model';
+ useEffect(()=>{if(modelPricing)setRealMode(true)},[modelPricing]);
+ const displayRates=pricingPolicy?effectivePointRates(store,pricingPolicy,realModel?.id):undefined;
  const connection=realModel&&modelConnection(realModel);
  const connectionSignature=JSON.stringify(connection);
- const backups=realModel?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:')):[];
+ const backups=realModel?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:')).filter(m=>(!routeRequest.hasImage||supportsVision(m))&&(!modelPricing||affordableFallback(store,realModel.id,m.id))):[];
  const effectiveConnection=connection?.kind==='grsai'&&!realModel?.connection?{...connection,region}:connection;
  const primaryFingerprint=realModel?credentialFingerprint(realModel,effectiveConnection):'';
- const apiKey=primaryKey?.fingerprint===primaryFingerprint?primaryKey.value:'';
- const realSendIssue=realMode&&(!realModel||!connection?'暂无可用模型，请检查模型配置。':!isLocalConnection(connection)&&!apiKey.trim()?'请在模型调用设置中填写主模型 API Key。':'');
+ const apiKey=primaryKeys[primaryFingerprint]||'';
+ const realSendIssue=modelPricing&&!realMode?'本商品按模型积分费率计费，请先启用真实模型调用。':
+  realMode&&(modelImageIssue(pendingFile)||(modelPricing&&!displayRates?'当前模型未配置积分费率，请联系管理员。':!realModel||!connection?(routeRequest.hasImage?'没有可用的图片理解模型，请检查模型分配和图片输入能力。':'暂无可用模型，请检查模型配置。'):!isLocalConnection(connection)&&!apiKey.trim()?'请在模型调用设置中填写主模型 API Key。':''));
  const backupSignatures=JSON.stringify(backups.map(m=>[m.id,credentialFingerprint(m)]));
- useEffect(()=>{setPrimaryKey(undefined)},[primaryFingerprint]);
  useEffect(()=>{
   const signatures=new Map<number,string>(JSON.parse(backupSignatures));
   setBackupKeys(keys=>Object.fromEntries(Object.entries(keys).filter(([id,key])=>signatures.get(+id)===key.fingerprint)));
@@ -118,7 +126,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const timer=window.setTimeout(()=>{retrieveCourseDocument(store,user,courseId,text,sources).then(result=>{if(!cancelled)setRetrieval({key:retrievalKey,...result})}).catch(()=>{if(!cancelled)setRetrieval({key:retrievalKey,unavailable:true})})},250);
   return ()=>{cancelled=true;window.clearTimeout(timer)};
  },[retrievalKey]);
- const quote=entry&&(text.trim()||pendingFile)&&retrievalReady&&attachmentReady?serviceTurnEstimate(store,entry,buyerId,text.trim()||'附件：'+pendingFile!.name,documentHit,mode,evidence):undefined;
+ const quote=entry&&(text.trim()||pendingFile)&&retrievalReady&&attachmentReady?serviceTurnEstimate(store,entry,buyerId,text.trim()||'附件：'+pendingFile!.name,documentHit,mode,evidence,realMode?realModel?.id:undefined):undefined;
  useEffect(()=>{if(nearBottom.current)goLatest()},[conversation?.messages.length]);
  useEffect(()=>{if(route&&(!('userId' in principal)||principal.userId!==route.ownerId))setStore(s=>recordVisit(s,route,visit.current))},[entryKey,setStore]);
  const submitLead=()=>{if(!route)return;const result=createLead(store,route,lead,'对话引导');if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
@@ -130,15 +138,16 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
    {conversation.archivedAt?<button type="button" onClick={()=>setStore(s=>updateMarketConversation(s,principal,conversation.id,{archived:false}))}>恢复会话</button>:<p className="muted">该资源目前无法继续发送消息或确认服务。</p>}</div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
- const send=async()=>{if(sendingRef.current||listening)return;if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence);if(issue){setNotice(issue);return}
+ const send=async()=>{if(sendingRef.current||listening)return;if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined);if(issue){setNotice(issue);return}
  const activeSessionId=conversation?.id||sessionId;
- const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence):undefined;
+ const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence,realMode?realModel?.id:undefined):undefined;
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
  sendingRef.current=true;setSending(true);let attachment;let external:GrsaiResult|undefined;
  try{if(realMode){
   if(!realModel||!connection||!isLocalConnection(connection)&&!apiKey.trim()){setNotice('请选择可用模型，云端模型需填写 API Key。');return}
   const controller=new AbortController();abortRef.current=controller;
-  const messages=grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence);
+  const image=routeRequest.hasImage&&pendingFile?await readModelImage(pendingFile):undefined;
+  const messages=grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence,realModel.id);
   const primary=realModel;
   const credential=(id:number)=>{
    if(id===primary.id)return apiKey;
@@ -148,18 +157,22 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const hasCredential=(m:typeof primary)=>isLocalConnection(modelConnection(m))||!!credential(m.id).trim();
   const request=async(m:typeof primary,signal:AbortSignal)=>{
    const latest=latestStore.current,currentEntry=resolveMarketEntry(latest,platform,entryKey,principal);
-   const primaryAllowed=currentEntry&&grsaiMarketModels(latest,principal,currentEntry,mode).some(x=>x.id===primary.id&&x.name===primary.name&&JSON.stringify(modelConnection(x))===connectionSignature);
-   const targetAllowed=m.id===primary.id||textFallbacks(latest,primary.id,entry.products[0]?.policy?.courseId,entry.key.startsWith('service:platform:')).some(x=>x.id===m.id&&x.name===m.name&&JSON.stringify(modelConnection(x))===JSON.stringify(modelConnection(m)));
+   const primaryAllowed=currentEntry&&grsaiMarketModels(latest,principal,currentEntry,mode,routeRequest).some(x=>x.id===primary.id&&x.name===primary.name&&JSON.stringify(modelConnection(x))===connectionSignature);
+   const targetAllowed=m.id===primary.id||textFallbacks(latest,primary.id,entry.products[0]?.policy?.courseId,entry.key.startsWith('service:platform:')).some(x=>(!image||supportsVision(x))&&x.id===m.id&&x.name===m.name&&JSON.stringify(modelConnection(x))===JSON.stringify(modelConnection(m)));
    if(!primaryAllowed||!targetAllowed)throw Error('模型配置或授权已变更，请重新发送。');
+   if(modelPricing&&(JSON.stringify(modelPointRates(latest,m.id))!==JSON.stringify(modelPointRates(store,m.id))||
+    m.id!==primary.id&&!affordableFallback(latest,primary.id,m.id)))throw Error('模型积分费率已变更，请重新确认后发送。');
    const c=modelConnection(m)!;
-   return c.kind==='grsai'&&!m.connection?requestGrsai({key:credential(m.id),region:m.id===primary.id?region:(c.region||'domestic'),model:m.name},messages,signal):requestModelConnection(c,m.name,credential(m.id),messages,signal);
+   return c.kind==='grsai'&&!m.connection?requestGrsai({key:credential(m.id),region:m.id===primary.id?region:(c.region||'domestic'),model:m.name},messages,signal):requestModelConnection(c,m.name,credential(m.id),messages,signal,true,image);
   };
   const outcome=backups.length?await runTextFailover([primary,...backups],hasCredential,request,store.modelRouting?.failover?.timeoutSeconds||30,controller.signal)
    :{value:await request(primary,controller.signal),model:primary,switched:false};
-  external={...outcome.value,provider:outcome.model.provider,...(outcome.switched?{fallbackFrom:primary.provider+' · '+primary.name,fallbackReason:'reason' in outcome?outcome.reason:undefined,requestMs:'elapsedMs' in outcome?outcome.elapsedMs:undefined}:{})};
+  external={...outcome.value,provider:outcome.model.provider,pricingModelId:outcome.model.id,
+   ...(modelPricing?{pointRates:modelPointRates(store,outcome.model.id)}:{}),
+   ...(outcome.switched?{fallbackFrom:primary.provider+' · '+primary.name,fallbackReason:'reason' in outcome?outcome.reason:undefined,requestMs:'elapsedMs' in outcome?outcome.elapsedMs:undefined}:{})};
   if(controller.signal.aborted)return;
   const latest=latestStore.current,latestEntry=resolveMarketEntry(latest,platform,entryKey,principal);
-  const primaryValid=latestEntry&&grsaiMarketModels(latest,principal,latestEntry,mode).some(m=>m.id===primary.id&&m.name===primary.name&&JSON.stringify(modelConnection(m))===connectionSignature);
+  const primaryValid=latestEntry&&grsaiMarketModels(latest,principal,latestEntry,mode,routeRequest).some(m=>m.id===primary.id&&m.name===primary.name&&JSON.stringify(modelConnection(m))===connectionSignature);
   const used=outcome.model;
   const usedValid=used.id===primary.id||textFallbacks(latest,primary.id,entry.products[0]?.policy?.courseId,entry.key.startsWith('service:platform:')).some(m=>m.id===used.id&&m.name===used.name&&JSON.stringify(modelConnection(m))===JSON.stringify(modelConnection(used)));
   if(!primaryValid||!usedValid){setNotice('模型或授权已变更，本轮未结算。');return}
@@ -175,12 +188,13 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  };
  return <div className="market-chat"><div className="market-chat-head"><div className="market-chat-identity"><span className="market-chat-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 5c4-1 7 0 9 3 2-3 5-4 9-3v13c-4-1-7 0-9 2-2-2-5-3-9-2zM12 8v12"/></svg></span><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
  <label className="market-auto-read"><input type="checkbox" role="switch" checked={reader.automatic} disabled={!reader.supported} onChange={e=>reader.setAutomatic(e.target.checked)}/> 自动朗读</label></div>
- <details className="table-wrap"><summary>模型调用设置</summary><fieldset disabled={sending}>
- <label className="source"><input type="checkbox" checked={realMode} onChange={e=>{setRealMode(e.target.checked);if(!e.target.checked){setPrimaryKey(undefined);setBackupKeys({})}}}/>使用真实模型调用</label>
- {realMode&&<><p className="muted">问题、会话上下文及匹配的参考资料将发送至所选模型服务。密钥仅保留在当前会话页面。</p>
- {realModel&&<label className="field">{connection?.kind==='grsai'?'Grsai API Key':isLocalConnection(connection)?'API Key（可选）':'API Key'}<input type="password" autoComplete="off" value={apiKey} onChange={e=>setPrimaryKey({fingerprint:primaryFingerprint,value:e.target.value})}/></label>}
+ <details className="table-wrap" open={modelPricing||undefined}><summary>模型调用设置</summary><fieldset disabled={sending}>
+ {modelPricing?<p className="muted">本商品按实际模型用量计费，已启用真实调用。</p>:<label className="source"><input type="checkbox" checked={realMode} onChange={e=>{setRealMode(e.target.checked);if(!e.target.checked){setPrimaryKeys({});setBackupKeys({})}}}/>使用真实模型调用</label>}
+ {realMode&&<><p className="muted">问题、会话上下文、图片及匹配的参考资料将发送至所选模型服务。密钥仅保留在当前会话页面。</p>
+ {routingDecision&&<p className="muted" role="status">{!realModel?'本轮没有可用模型，请检查配置和权限。':routingDecision.source==='smart'?'智能匹配 · '+smartGroupLabels[routingDecision.group]:routingDecision.source==='pinned'?'使用课程或商品单独指定的模型。':'使用原有场景或分身配置。'}</p>}
+ {realModel&&<label className="field">{connection?.kind==='grsai'?'Grsai API Key':isLocalConnection(connection)?'API Key（可选）':'API Key'}<input type="password" autoComplete="off" value={apiKey} onChange={e=>setPrimaryKeys(keys=>({...keys,[primaryFingerprint]:e.target.value}))}/></label>}
  {connection?.kind==='grsai'&&!realModel?.connection&&<label className="field">Grsai 节点<select value={region} onChange={e=>setRegion(e.target.value as GrsaiRegion)}><option value="domestic">国内直连</option><option value="global">全球节点</option></select></label>}
- <label className="field">调用模型<select value={realModel?.id||''} onChange={e=>setModelId(+e.target.value)}>{!realModels.length&&<option value="">无可用模型</option>}{realModels.map(m=><option key={m.id} value={m.id}>{m.name} · {connectionLabels[modelConnection(m)!.kind]}</option>)}</select></label>
+ <label className="field">调用模型<select value={realModel?.id||''} onChange={e=>setModelId(+e.target.value)}>{!realModels.length&&<option value="">无可用模型</option>}{realModels.map(m=><option key={m.id} value={m.id}>{m.name} · {connectionLabels[modelConnection(m)!.kind]}{modelPricing&&m.pointRates?' · 输入 '+m.pointRates.inputRate+' / 输出 '+m.pointRates.outputRate+' 积分 / 1000 Token':''}</option>)}</select></label>
  {effectiveConnection&&realModel&&<small className="muted">主模型请求地址 · {modelDestination(effectiveConnection,realModel.name)}</small>}
  {!!backups.length&&<><p className="muted">已启用备用切换。切换时会将本轮内容发送至备用服务，可能产生额外供应商费用。外部备用模型需分别填写密钥，未填写的模型会跳过。</p>{backups.map(m=>{
   const fingerprint=credentialFingerprint(m),c=modelConnection(m)!;
@@ -195,7 +209,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  </div>)}
  </div>
  {showLatest&&<button type="button" className="market-jump-latest" onClick={goLatest}>回到最新消息 ↓</button>}
- {(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">按 Token 计费 · 输入 {entry.products[0].policy.inputRate} / 输出 {entry.products[0].policy.outputRate} 积分 / 1000 Token。{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。发送前为本地估算，真实调用按供应商用量结算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
+ {(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">{displayRates?'按 Token 计费 · 输入 '+displayRates.inputRate+' / 输出 '+displayRates.outputRate+' 积分 / 1000 Token。':'当前模型尚未配置积分费率。'}{modelPricing&&' 按实际调用模型结算，备用模型费率不得高于主模型。'}{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。发送前为本地估算，真实调用按供应商用量结算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
  {suggestedQuestions.length>0&&<details className="market-question-suggestions"><summary>课程常见问题</summary>
   <div className="actions">{suggestedQuestions.map(q=><button key={q.id} type="button" onClick={()=>{if(text.trim()&&text!==q.question&&!window.confirm('用此问题替换当前未发送内容？'))return;setText(q.question);setNotice('');composeRef.current?.focus()}}>{q.question}</button>)}</div>
   <small className="muted">选择后可编辑，点击发送才会计费。</small>
@@ -214,6 +228,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  <div className="market-compose-toolbar"><ComposerTools disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
  {sending&&realMode?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={sending||listening||!!realSendIssue||!retrievalReady||!attachmentReady||(!text.trim()&&!pendingFile)||!!quote&&balance!==undefined&&quote.points>balance}>发送</button>}</div></form>
  {realSendIssue&&!sending&&<small className="muted" role="status">{realSendIssue}</small>}
+ {quote&&balance!==undefined&&quote.points>balance&&<p role="alert">预计所需积分超过可用余额，请补充积分或缩短消息后重试。</p>}
  {sending&&realMode&&<small className="muted">停止等待后，供应商仍可能已处理请求并产生费用。</small>}
  {courseId!==undefined&&pendingFile&&<small className="muted" role="status">{!attachmentReady?'正在读取附件正文…':!readableFile?'此格式仅保存附件，暂不参与回答。':attachmentRead?.error||(evidence?'本轮将引用附件原文摘录。':'正文已读取，未匹配到相关摘录。')}</small>}
  {!retrievalReady&&<small className="muted" role="status">正在匹配课程资料…</small>}

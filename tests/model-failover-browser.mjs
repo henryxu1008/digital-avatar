@@ -11,6 +11,10 @@ try{
  await p.goto(origin);await seedPublishedProduct(p);
  await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.push({id:999,provider:'备用服务',name:'backup-text',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://backup.example/v1'}});localStorage.setItem(key,JSON.stringify(s))});await p.reload();
  await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
+ await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('本地模型'));
+ await p.getByRole('heading',{name:'模型目录'}).waitFor();
+ await p.waitForURL('**/'+encodeURIComponent('模型管理'));
+ assert.equal(await p.getByRole('navigation').getByRole('button',{name:'本地模型',exact:true}).count(),0);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await btn('＋ 新增模型').click();
  const modelDialog=p.getByRole('dialog',{name:'模型配置'}),cap=modelDialog.getByRole('region',{name:'模型能力配置'});
  if(process.env.MODEL_CAPABILITY_SCREENSHOT){
@@ -21,8 +25,9 @@ try{
  await modelDialog.getByLabel('供应商或部署方').fill('图片服务');await modelDialog.getByLabel('模型标识').fill('image-model');
  const tasks=cap.getByRole('group',{name:'模型用途'});
  await tasks.getByLabel(/图片生成/).check();await tasks.getByLabel(/对话与理解/).uncheck();
- await modelDialog.getByLabel(/接口基础地址/).fill('https://images.example/v1');await btn('保存模型').click();
- const imageRow=p.getByRole('row').filter({hasText:'image-model'});await imageRow.getByText('待能力适配').waitFor();assert.equal(await imageRow.getByRole('button',{name:'测试'}).count(),0);
+ await modelDialog.getByLabel('启用媒体调用').check();await modelDialog.getByLabel('媒体接口协议').selectOption('openai-image');
+ await modelDialog.getByLabel('媒体接口基础地址').fill('https://images.example/v1');await modelDialog.getByLabel('图片生成（积分 / 张）').fill('2');await btn('保存模型').click();
+ const imageRow=p.getByRole('row').filter({hasText:'image-model'});await imageRow.getByText('已启用').waitFor();assert.equal(await imageRow.getByRole('button',{name:'测试'}).count(),0);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('场景路由'));
  await p.getByLabel('启用文本故障自动切换').check();await p.getByLabel('添加备用模型').selectOption('999');await btn('添加备用').click();
  await btn('移除').click();assert.equal(await btn('保存配置').isDisabled(),true);

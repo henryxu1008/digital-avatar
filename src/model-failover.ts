@@ -3,6 +3,7 @@ import type {GrsaiResult} from './grsai-client';
 import {configuredModel,modelConnection,isLocalConnection,connectionIdentity} from './model-connection.ts';
 import {routingFor} from './model-routing.ts';
 import {ModelRequestError} from './model-errors.ts';
+import {supportsText} from './model-capabilities.ts';
 
 export function credentialFingerprint(m:Model,connection=modelConnection(m)){
  return JSON.stringify([m.id,m.provider,m.name,connection?connectionIdentity(connection):null]);
@@ -15,7 +16,7 @@ export function textFallbacks(s:Store,primaryId:number,courseId?:number,platform
  const sensitive=courseId!==undefined&&r.sensitiveCourseIds.includes(courseId);
  return [...new Set(f.modelIds)].filter(id=>id!==primaryId).flatMap(id=>{
   const m=s.models.find(x=>x.id===id&&x.enabled&&configuredModel(x));
-  return m&&(!sensitive||isLocalConnection(modelConnection(m)))?[m]:[];
+  return m&&supportsText(m)&&(!sensitive||isLocalConnection(modelConnection(m)))?[m]:[];
  });
 }
 

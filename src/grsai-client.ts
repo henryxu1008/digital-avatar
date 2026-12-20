@@ -1,7 +1,7 @@
 import {ModelRequestError,retryableStatus} from './model-errors.ts';
 export type GrsaiRegion='domestic'|'global';
 export type GrsaiMessage={role:'system'|'user'|'assistant';content:string};
-export type GrsaiResult={text:string;inputTokens:number;outputTokens:number;model:string;provider?:string;fallbackFrom?:string;fallbackReason?:string;requestMs?:number};
+export type GrsaiResult={text:string;inputTokens:number;outputTokens:number;model:string;provider?:string;fallbackFrom?:string;fallbackReason?:string;requestMs?:number;pricingModelId?:number;pointRates?:import('./model-point-pricing').ModelPointRates};
 export type GrsaiConfig={key:string;region:GrsaiRegion;model:string};
 export const isGrsaiProvider=(provider:string)=>provider.trim().toLowerCase()==='grsai';
 export const validGrsaiModel=(model:string)=>/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/.test(model);

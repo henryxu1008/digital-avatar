@@ -8,6 +8,7 @@ import {skillsFor} from './student-skills.ts';
 import {contentBlocked} from './content-safety.ts';
 import {grsaiSkillInstruction} from './grsai-skill-text.ts';
 import {productPersonality,personalityInstruction} from './avatar-personality.ts';
+import {effectivePointRates} from './model-point-pricing.ts';
 
 // The external Grsai gateway supports its official endpoints only.
 export function grsaiRegionForModel(model:Model,fallback:GrsaiRegion):GrsaiRegion|undefined{
@@ -27,8 +28,9 @@ export function exportGrsaiProducts(s:Store,u:User,region:GrsaiRegion){
  return (s.platformServices||[]).flatMap(p=>{
   const agent=s.platformAgents?.find(a=>a.id===p.agentId),model=s.models.find(m=>m.id===agent?.modelId&&m.enabled&&!!grsaiRegionForModel(m,region));
   if(!p.published||!agent||!model||!agent.prompt.trim()||contentBlocked(s,p.name+' '+p.description,'公开发布'))return [];
+  const rates=effectivePointRates(s,{...p,freeCourseIds:[]},model.id);if(!rates)return [];
   const prompt=[agent.prompt,agent.knowledge].filter(Boolean).join('\n\n');if(prompt.length>16000)return [];
-  return [{id:p.id,name:p.name,enabled:true,region:grsaiRegionForModel(model,region)!,model:model.name,keyEnv:'GRSAI_API_KEY',prompt,inputRate:Number(p.inputRate),outputRate:Number(p.outputRate)}];
+  return [{id:p.id,name:p.name,enabled:true,region:grsaiRegionForModel(model,region)!,model:model.name,keyEnv:'GRSAI_API_KEY',prompt,inputRate:Number(rates.inputRate),outputRate:Number(rates.outputRate)}];
  });
 }
 
@@ -40,7 +42,8 @@ export function personalGrsaiProduct(s:Store,u:User,id:string,modelId:number,reg
  const skill=p&&skillsFor(s,u).find(k=>k.id===p.skillId&&k.enabled&&k.kind==='builtin');
  const avatar=p&&s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
  if(!actor||!p||p.status!=='已发布'||!p.policy||p.policy.courseId!==undefined||!model||!skill||!avatar||trainingPublishIssue(s,actor,p,true))return;
+ const rates=effectivePointRates(s,p.policy,model.id);if(!rates)return;
  const prompt=[personalityInstruction(productPersonality(s,u.id,p)),'服务说明：'+p.description,grsaiSkillInstruction(skill)].filter(Boolean).join('\n\n');
  if(prompt.length>16000||contentBlocked(s,prompt,'公开发布'))return;
- return {id:p.id,name:p.name,enabled:true,region:grsaiRegionForModel(model,region)!,model:model.name,keyEnv:'GRSAI_API_KEY',prompt,inputRate:Number(p.policy.inputRate),outputRate:Number(p.policy.outputRate)};
+ return {id:p.id,name:p.name,enabled:true,region:grsaiRegionForModel(model,region)!,model:model.name,keyEnv:'GRSAI_API_KEY',prompt,inputRate:Number(rates.inputRate),outputRate:Number(rates.outputRate)};
 }

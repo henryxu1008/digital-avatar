@@ -2,6 +2,7 @@ import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,isFull,audit} from './identity.ts';
 import type {TrainingProduct} from './training-commerce.ts';
+import {hasPricedModels,validModelPointRates} from './model-point-pricing.ts';
 
 export const serviceCategories=['经济学与管理学'] as const;
 export type ServiceCategorySetting={name:string;enabled:boolean};
@@ -18,13 +19,13 @@ export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean
  const next=create?[...settings,{name:value,enabled}]:settings.map(c=>c.name===value?{...c,enabled}:c);
  return audit({...s,serviceCategorySettings:next,serviceCategoryRevision:1},actor,(create?'新增':enabled?'启用':'停用')+'业务分类 '+value);
 }
-export type ServicePolicy={category:string;inputRate:string;outputRate:string;freeCourseIds:number[];courseId?:number};
+export type ServicePolicy={category:string;inputRate:string;outputRate:string;freeCourseIds:number[];courseId?:number;pricingMode?:'model'|'product'};
 export type ServiceUsage={id:string;sessionId:string;productId:string;productName:string;version:string;ownerId:string;buyerId:string;inputRate:string;outputRate:string;inputTokens:number;outputTokens:number;points:number;freeReason?:string;commission?:number;authorShare?:number;platformRetained?:number;commissionRate?:number;commissionVersion?:string;courseId?:number;learningMode?:string;assistantConfig?:{welcome:string;thinking:boolean;search:boolean;guidance:string};time:string;estimated:boolean;modelProvider?:string;modelName?:string;fallbackFrom?:string;fallbackReason?:string;requestMs?:number};
 export const validTokenRate=(v:string)=>/^\d{1,4}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0;
 export function validServicePolicy(s:Store,u:User,p:ServicePolicy,allowDisabled=false){
  const actor=activeUser(s,u.id),rate=validTokenRate;
  const categoryValid=allowDisabled?!!p.category&&p.category.length<=20:enabledServiceCategories(s).includes(p.category);
- if(!actor||!['教师端','学生端'].includes(actor.role)||!categoryValid||!rate(p.inputRate)||!rate(p.outputRate))return false;
+ if(!actor||!['教师端','学生端'].includes(actor.role)||!categoryValid||(p.pricingMode==='model'?!hasPricedModels(s):!rate(p.inputRate)||!rate(p.outputRate)))return false;
  const allowed=actor.role==='教师端'?courseIds(s,actor):[];
  return Array.isArray(p.freeCourseIds)&&p.freeCourseIds.every(id=>allowed.includes(id))&&(p.courseId===undefined||allowed.includes(p.courseId));
 }

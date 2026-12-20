@@ -36,6 +36,8 @@ import {SafetyPanel} from './safety-panel';
 import {contentBlocked} from './content-safety';
 import {ModelRoutingPanel} from './model-routing-panel';
 import {ModelManagement,GrsaiExportPanel} from './model-management';
+import {MediaUsagePanel} from './media-usage-panel';
+import {MediaStudio} from './media-studio';
 
 import {AuditPanel} from './audit-panel';
 import {FeedbackPanel} from './feedback-panel';
@@ -57,7 +59,7 @@ import {resolvePublishedCourseQA,learningModes,defaultSceneGuidance} from './ide
 import {ServicePanel,AnnouncementsPanel,ServiceInfoPanel} from './service-linkage-ui';
 import {announcementsFor} from './service-linkage';
 import './training-commerce.css';
-import {navigation,roles,firstPage,getPage,getGroup,routeHash,parseRoute,canonicalPage} from './navigation';
+import {navigation,roles,firstPage,getPage,getGroup,routeHash,parseRoute,canonicalPage,isLegacyLocalModelRoute} from './navigation';
 import type {Role} from './navigation';
 import {loadStore,STORE_KEY,SESSION_KEY,activeUser,canPage,isFull,classesFor,studentsFor,scopedState,updateScoped,addCourse,publishAssignment,grantPoints,publishNotice,registerStudent,emptyPersonal,studentGrade,studyInterventionsFor,visibleCourseChats,recordCourseChat} from './identity';
 import type {Store,User,Course,Work,Avatar,State} from './identity';
@@ -256,7 +258,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  useEffect(()=>{setSources(prev=>prev.filter(s=>course.materials.includes(s)))},[course.id,JSON.stringify(course.materials)]);
  useEffect(()=>{if(activeAgent?.courseId!==undefined&&!data.courses.some(c=>c.id===activeAgent.courseId)){setActiveAgent(null);setAgentQuestion('')}},[data.courses.map(c=>c.id).join(','),activeAgent?.id]);
  function applyRoute(p:string){setTeacherWorkspaceReturn(null);setTeacherQAReference(undefined);setTeacherQADraft(undefined);setTeacherQuizDraft(undefined);setOrganizationTarget(undefined);setCatalogKey('');setCatalogSession('');setCourseProductTarget(undefined);setCockpitReturn(false);setTeacherCourseFocus(null);setTeacherCourseReturn(null);setStudyCourseTarget(undefined);setMarketListOpen(false);setBusinessTarget(undefined);setExperimentReturn(null);setChatTurnTarget(undefined);setNoteDetailTarget(undefined);setArtifactDetailTarget(undefined);setSubmitConfirmation(null);setCategoryPath([]);setAgentQuery('');setStudyQuizTarget(undefined);setStudyStudioLaunch('');setStudyWrongTarget(false);setReviewTarget(null);setAvatarConfigId(null);setWorkbenchPreview(null);setWorkbenchPane('chat');setPointCourse('全部');setPointDirection('全部');setPointQuery('');setPointPage(1);setExperimentTarget(null);setInterventionTarget(null);setCourseDetailId(null);setStudyCourseTarget(undefined);setStudyInterventionTarget(undefined);setWorkCourseFilter('全部');setWorkStatusFilter('全部');setDenied(false);setPage(p);setPickerOpen(false);setOpenGroup(getGroup(role,p)?.title||'');setModal(null);setActiveAgent(null);setProfileOpen(false);setNoticeOpen(false)}
- useEffect(()=>{function sync(){const route=parseRoute(location.hash);if(route&&canPage(user,route.role,route.page,store)){if(lastRouteHash.current===location.hash&&avatarLeaveGuard.current)return;if(lastRouteHash.current!==location.hash&&avatarLeaveGuard.current&&!avatarLeaveGuard.current()){history.pushState(null,'',lastRouteHash.current);return}if(lastRouteHash.current!==location.hash&&!courseNavigationGuard.current()){history.pushState(null,'',lastRouteHash.current);return}lastRouteHash.current=location.hash;applyRoute(route.page)}else{setDenied(true);setModal(null);setActiveAgent(null)}}window.addEventListener('hashchange',sync);window.addEventListener('popstate',sync);sync();return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}},[user.id,user.access,user.status]);
+ useEffect(()=>{function sync(){const route=parseRoute(location.hash);if(route&&canPage(user,route.role,route.page,store)){if(lastRouteHash.current===location.hash&&avatarLeaveGuard.current)return;if(lastRouteHash.current!==location.hash&&avatarLeaveGuard.current&&!avatarLeaveGuard.current()){history.pushState(null,'',lastRouteHash.current);return}if(lastRouteHash.current!==location.hash&&!courseNavigationGuard.current()){history.pushState(null,'',lastRouteHash.current);return}if(isLegacyLocalModelRoute(location.hash))history.replaceState(history.state,'',routeHash(route.role,route.page));lastRouteHash.current=location.hash;applyRoute(route.page)}else{setDenied(true);setModal(null);setActiveAgent(null)}}window.addEventListener('hashchange',sync);window.addEventListener('popstate',sync);sync();return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}},[user.id,user.access,user.status]);
  useEffect(()=>{
   const key=sessionStorage.getItem('market-return:'+user.id);if(!key)return;
   sessionStorage.removeItem('market-return:'+user.id);
@@ -447,8 +449,9 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {page==='作业与测验'&&<>{header(page,'查看教师发布的作业、测验、提交进度及成绩。',role==='教师端'?<button className="primary" disabled={!hasCourse} onClick={()=>open('assign','发布作业与测验',{courseId:workCourseFilter!=='全部'&&data.courses.some(c=>String(c.id)===workCourseFilter)?workCourseFilter:String(course.id),kind:'作业',assignmentId:crypto.randomUUID()})}>＋ 发布作业与测验</button>:null)}<AssignmentList key={assignmentListVersion} store={store} user={user} courses={data.courses} works={data.works} courseFilter={workCourseFilter} onCourse={selectAssignmentCourse} statusFilter={workStatusFilter} onStatus={setWorkStatusFilter} onSubmit={w=>open('submit',w.title,{},w.id)} onReview={w=>open('review','教师批阅',{score:'',comment:''},w.id)} onPublish={w=>{if(window.confirm('确认发布该学生的最终成绩和评语？')){setData(d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,status:'已发布'}:x)}));setToast('成绩已发布')}}} onDetail={w=>open('detail',w.title,{},w.id)}/></>}
 
 
+ {role!=='管理端'&&page==='媒体生成'&&<><div className="heading"><div><h1>媒体生成</h1><p>生成媒体并查看个人积分使用记录。</p></div></div><MediaStudio store={store} user={user} setStore={setStore}/></>}
  {role==='管理端'&&page==='商品管理'&&<ResourceProductManagement store={store} user={user} agents={featuredAgents} setStore={setStore} notify={setToast}/>}
- {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='订单管理'&&<><div className="heading"><div><h1>订单管理</h1><p>查看服务使用、结算及历史订单。</p></div></div><TrainingGovernance store={store} user={user} setStore={setStore} notify={setToast} mode="orders"/><ServiceUsagePanel store={store} principalId={user.id} mode="admin"/></>}
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='订单管理'&&<><div className="heading"><div><h1>订单管理</h1><p>查看服务使用、结算及历史订单。</p></div></div><TrainingGovernance store={store} user={user} setStore={setStore} notify={setToast} mode="orders"/><ServiceUsagePanel store={store} principalId={user.id} mode="admin"/><MediaUsagePanel store={store}/></>}
 
 
  {(role==='学生端'||role==='教师端')&&page==='订单管理'&&<><ServiceUsagePanel store={store} principalId={user.id} mode="seller"/><ServiceUsagePanel store={store} principalId={user.id} onSession={openMarketSession}/></>}
@@ -473,7 +476,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='对账管理'&&<>{header(page,'核查余额与流水差异。')}<ReconciliationPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='敏感词与策略'&&<>{header(page,'配置与测试本地内容安全规则。')}<SafetyPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
 
- {role==='管理端'&&canManageAdminPage(store,user,page)&&['本地模型','场景路由'].includes(page)&&<>{header(page,'维护模型路由策略与本地端点。')}<ModelRoutingPanel key={page} store={store} user={user} setStore={setStore} notify={setToast} page={page} onModels={()=>{if(canManageAdminPage(store,user,'模型管理'))navigate('模型管理');else setToast('无模型管理权限。')}}/></>}
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&['本地模型','场景路由'].includes(page)&&<>{header(page,'维护模型路由策略与本地端点。')}<ModelRoutingPanel key={page} store={store} user={user} setStore={setStore} notify={setToast} onModels={()=>{if(canManageAdminPage(store,user,'模型管理'))navigate('模型管理');else setToast('无模型管理权限。')}}/></>}
 
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='测试数据重置'&&<>{header(page,'清理当前浏览器的课程测试数据。')}<CourseTestResetPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&openPages.map(p=>p===page&&<OpenPlatformPanel key={p} page={p} store={store} user={user} setStore={setStore}/>)}
