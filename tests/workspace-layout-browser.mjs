@@ -42,6 +42,16 @@ try {
   assert.ok(visitor.height>=900,'visitor content fills the available screen');
   await button('公开作品').click();
   assert.equal((await measure('.visitor-market > main')).width,visitor.width);
+  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-visitor','V001'));
+  await page.reload();
+  await button('我的会话').click();
+  const sidebar=await page.locator('.visitor-workspace-header').boundingBox();
+  const canvas=await page.locator('.visitor-market > main').boundingBox();
+  assert.ok(sidebar&&canvas&&sidebar.x+sidebar.width<=canvas.x+1&&Math.abs(sidebar.y-canvas.y)<2,'desktop navigation is beside the content');
+  const empty=await measure('.market-session-layout');
+  assert.ok(empty.height>=320&&empty.height<=420,'empty conversations have a compact height');
+  const list=await measure('.market-session-list');
+  assert.ok(Math.abs(list.height-empty.height)<2,'session sidebar stays inside the frame');
   await page.setViewportSize({width:375,height:812});
   assert.equal((await measure('.visitor-market > main')).width,375);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile page has no horizontal overflow');
