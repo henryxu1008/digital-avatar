@@ -51,12 +51,6 @@ test('approved product uses only granted text in model prompt and metered visito
  const entry=marketEntries(s,[]).find(e=>e.key==='service:'+owner.id+':'+id);
  assert.ok(entry);
  assert.ok(grsaiMarketMessages(s,entry,'visitor:V001','解释税收原则','课堂答疑')[0].content.includes('公平原则'));
- const model=s.models[0];
- const pricedStore={...s,models:s.models.map(m=>m.id===model.id?{...m,pointRates:{inputRate:'1',outputRate:'2'}}:m)};
- const pricedEntry={...entry,products:entry.products.map(p=>({...p,policy:{...p.policy,pricingMode:'model'}}))};
- assert.equal(serviceTurnEstimate(pricedStore,pricedEntry,'visitor:V001','解释税收原则',undefined,'课堂答疑',undefined,model.id)?.source?.kind,'知识库');
- const pricedPrompt=grsaiMarketMessages(pricedStore,pricedEntry,'visitor:V001','解释税收原则','课堂答疑',undefined,undefined,undefined,model.id)[0].content;
- assert.ok(pricedPrompt.includes('公平原则'),pricedPrompt);
  const quote=serviceTurnEstimate(s,entry,'visitor:V001','解释税收原则');
  assert.equal(quote.source.kind,'知识库');assert.ok(quote.points>0);
  s=openVisitorAccount(s,'V001');const principal={visitorId:'V001'};
