@@ -33,6 +33,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
  const [assistant,setAssistant]=useState<AssistantActivity>({dirty:false,busy:false});
  const [fillNotice,setFillNotice]=useState(''),[advancedOpen,setAdvancedOpen]=useState(false);
  const [importText,setImportText]=useState(''),[importMessage,setImportMessage]=useState('');
+ const [reviewing,setReviewing]=useState(false),[assistantSeed,setAssistantSeed]=useState('');
  const advancedRef=useRef<HTMLDetailsElement>(null);
  const nameRef=useRef<HTMLInputElement>(null);
  const all=platformSkills(store),categories=[...new Set(all.map(k=>k.category))].sort(),shown=all.filter(k=>(status==='全部'||k.enabled===(status==='启用'))&&(category==='全部'||k.category===category)&&[k.name,k.category,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
@@ -46,7 +47,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
   window.addEventListener('beforeunload',before);
   return()=>{window.removeEventListener('beforeunload',before);if(leaveGuard?.current===guard)leaveGuard.current=null};
  },[dirty,leaveGuard,assistant.busy]);
- const open=(k:PlatformSkill)=>{setAssistant({dirty:false,busy:false});setFillNotice('');setImportText('');setImportMessage('');setAdvancedOpen(false);setDraft(structuredClone(k));setOriginal(JSON.stringify(k))};
+ const open=(k:PlatformSkill)=>{setAssistant({dirty:false,busy:false});setFillNotice('');setImportText('');setImportMessage('');setReviewing(false);setAssistantSeed('');setAdvancedOpen(false);setDraft(structuredClone(k));setOriginal(JSON.stringify(k))};
  const close=()=>{if((assistant.busy||assistant.dirty||importText.trim()||draft&&JSON.stringify(draft)!==original)&&!window.confirm(assistant.busy?'停止等待并放弃当前配置？供应商仍可能收取接口费用。':'放弃未保存的技能配置和助手草稿？'))return;setDraft(null)};
  const patch=(v:Partial<PlatformSkill>)=>setDraft(d=>d?{...d,...v}:d);
  const filled=(message:string)=>{setFillNotice(message);requestAnimationFrame(()=>nameRef.current?.focus())};
@@ -56,7 +57,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
    const parsed=parseInstructionDraft(importText);
    if((draft.name||draft.description||draft.instruction)&&!window.confirm('导入将替换名称、用途和执行说明，继续？'))return;
    patch({name:parsed.name,description:parsed.description,instruction:parsed.instruction});
-   setImportText('');setImportMessage('草稿已填入，请检查分类和开放范围后保存。');filled('助手草稿已填入，请检查内容并保存。');
+   setImportText('');setImportMessage('草稿已填入，请检查分类和开放范围后保存。');setReviewing(true);filled('助手草稿已填入，请检查内容并保存。');
   }catch(e){setImportMessage(e instanceof Error?e.message:'草稿格式无效。')}
  }
  const issue=draft?platformSkillIssue(store,draft):'';
@@ -69,7 +70,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
   try{persistEditorStore(next,store)}catch(e){setDeleteError(e instanceof Error?e.message:'删除失败');return}
   setStore(next);setDeleting(null);notify('技能已删除');
  }
- const save=()=>{if(!draft)return;
+ const save=()=>{if(!draft||!all.some(k=>k.id===draft.id)&&!reviewing)return;
   if(assistant.busy)return;
   if((assistant.dirty||importText.trim())&&!window.confirm('仅保存下方技能表单？尚未填入的助手草稿将丢弃。'))return;
   const old=all.find(k=>k.id===draft.id),removed=old?.roles.filter(r=>!draft.roles.includes(r))||[];
@@ -102,17 +103,17 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
    {pages>1&&<div className="cap-pagination"><span>第 {current} / {pages} 页</span><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</section>
   {draft&&<Dialog editor title={all.some(k=>k.id===draft.id)?'编辑内置技能':'新增内置技能'} onClose={close}>
    <div className="skill-editor-body">
-   <section className="skill-editor-section skill-editor-sources">
-    <div className="skill-section-heading"><h3>创建方式</h3><p>选择一种方式起草，也可以直接填写下方内容。</p></div>
+   {(all.some(k=>k.id===draft.id)||!reviewing)&&<section className="skill-editor-section skill-editor-sources">
+    <div className="skill-section-heading"><h3>创建方式</h3><p>选择一种方式起草，随后检查内容和开放范围。</p></div>
     <div className="skill-source-options">
-   <PlatformSkillDraftAssistant store={store} user={user} startOpen={!all.some(k=>k.id===draft.id)} onActivityChange={setAssistant} onApply={d=>{
+    <PlatformSkillDraftAssistant store={store} user={user} startOpen={!all.some(k=>k.id===draft.id)} initialRequest={assistantSeed} onActivityChange={setAssistant} onApply={d=>{
     if((draft.name||draft.description||draft.instruction)&&!window.confirm('用助手草稿替换名称、用途和执行说明？其他配置将保留。'))return false;
     patch({name:d.name,description:d.description,instruction:d.instruction});
-    filled('助手草稿已填入，请检查内容并保存。');
+    setAssistant({dirty:false,busy:false});setReviewing(true);filled('助手草稿已填入，请检查内容并保存。');
     return true;
    }}/>
    {!all.some(k=>k.id===draft.id)&&<label className="skill-template-source"><span className="skill-source-icon"><SkillEditorIcon kind="template"/></span><span className="skill-template-text"><strong>从平台模板开始</strong><small>带入已有的技能配置</small>
-    <select aria-label="选择平台模板" disabled={assistant.busy} value="" onChange={e=>{const t=officialSkillTemplates.find(k=>k.id===e.target.value);if(!t)return;if(JSON.stringify(draft)!==original&&!window.confirm('使用模板将替换当前填写内容，继续？'))return;setDraft({...structuredClone(t),id:draft.id,name:t.name+'（自定义）',updatedAt:''});filled('已填入「'+t.name+'」模板，请检查内容并保存。')}}><option value="">选择模板并填入</option>{officialSkillTemplates.map(t=><option key={t.id} value={t.id}>{t.name} · {t.roles.join('、')}</option>)}</select>
+    <select aria-label="选择平台模板" disabled={assistant.busy} value="" onChange={e=>{const t=officialSkillTemplates.find(k=>k.id===e.target.value);if(!t)return;if(JSON.stringify(draft)!==original&&!window.confirm('使用模板将替换当前填写内容，继续？'))return;setDraft({...structuredClone(t),id:draft.id,name:t.name+'（自定义）',updatedAt:''});setReviewing(true);filled('已填入「'+t.name+'」模板，请检查内容并保存。')}}><option value="">选择模板并填入</option>{officialSkillTemplates.map(t=><option key={t.id} value={t.id}>{t.name} · {t.roles.join('、')}</option>)}</select>
    </span></label>}
     </div>
     {!all.some(k=>k.id===draft.id)&&<details className="cap-import-guide"><summary>从技能创建助手导入草稿</summary>
@@ -120,8 +121,8 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
      <label className="field">助手草稿 JSON<textarea rows={3} value={importText} onChange={e=>{setImportText(e.target.value);setImportMessage('')}} placeholder="粘贴复制的草稿内容"/></label>
      <button disabled={!importText.trim()} onClick={importDraft}>导入草稿</button>{importMessage&&<p role="status">{importMessage}</p>}
     </details>}
-   </section>
-   <div className="skill-editor-layout">
+   </section>}
+   {(all.some(k=>k.id===draft.id)||reviewing)&&<div className="skill-editor-layout">
    <section className="skill-editor-main">
     <div className="skill-section-heading"><h3>技能内容</h3><p>告诉分身这项技能做什么，以及如何完成。</p></div>
     {fillNotice&&<p className="skill-inline-note" role="status">{fillNotice}</p>}
@@ -145,12 +146,13 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
     <RoleChecks describe value={draft.roles} onChange={roles=>patch({roles})}/>
     <div className="skill-aside-guide"><strong>保存后如何使用</strong><ol><li>技能进入对应角色的技能库。</li><li>师生在分身能力配置中选择技能。</li><li>关联商品发布后可用于商品会话。</li></ol></div>
    </aside>
-   </div></div>
+   </div>}</div>
    <div className="modal-actions">
     <div className="skill-save-status" role="status">{assistant.busy?'助手正在生成，请等待或停止。':missing.length?'待填写 '+missing.join('、'):issue|| (assistant.dirty?'助手草稿尚未填入':JSON.stringify(draft)===original?'暂无修改':'配置已就绪')}
      {advancedIssue&&<button onClick={()=>{setAdvancedOpen(true);requestAnimationFrame(()=>advancedRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'}))}}>查看高级设置</button>}
     </div>
-    <button onClick={close}>取消</button><button className="primary" disabled={assistant.busy||!!issue||JSON.stringify(draft)===original} onClick={save}>保存技能</button>
+    {reviewing&&!all.some(k=>k.id===draft.id)&&<button onClick={()=>{setAssistantSeed(draft.instruction);setReviewing(false);setAssistant({dirty:false,busy:false})}}>返回创建助手</button>}
+    <button onClick={close}>取消</button>{(all.some(k=>k.id===draft.id)||reviewing)&&<button className="primary" disabled={assistant.busy||!!issue||JSON.stringify(draft)===original} onClick={save}>保存技能</button>}
    </div></Dialog>}
   {deleting&&<Dialog title="删除内置技能" onClose={()=>setDeleting(null)}><p>确认删除「{deleting.name}」？</p><p className="muted">删除后将从平台技能目录移除，师生无法再次选择。已有历史版本会保留。</p>
    {isOfficialSkill(deleting.id)&&<p className="cap-form-note">此技能为官方模板，删除后不会自动恢复。</p>}

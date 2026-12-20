@@ -10,10 +10,10 @@ import {useManagedSkillGeneration} from './use-managed-skill-generation';
 import {SkillEditorIcon} from './skill-editor-icon';
 
 export type AssistantActivity={dirty:boolean;busy:boolean};
-type Props={store:Store;user:User;startOpen?:boolean;onApply:(d:InstructionDraft)=>boolean;
+type Props={store:Store;user:User;startOpen?:boolean;initialRequest?:string;onApply:(d:InstructionDraft)=>boolean;
  onActivityChange:(state:AssistantActivity)=>void};
-export function PlatformSkillDraftAssistant({store,user,startOpen=false,onApply,onActivityChange}:Props){
- const [expanded,setExpanded]=useState(startOpen),[request,setRequest]=useState('');
+export function PlatformSkillDraftAssistant({store,user,startOpen=false,initialRequest='',onApply,onActivityChange}:Props){
+ const [expanded,setExpanded]=useState(startOpen),[request,setRequest]=useState(initialRequest);
  const [preview,setPreview]=useState<InstructionDraft|null>(null);
  const [status,setStatus]=useState<ManagedSkillStatus|null>(null),[error,setError]=useState('');
  const generation=useManagedSkillGeneration(user.id),{busy,pending}=generation;

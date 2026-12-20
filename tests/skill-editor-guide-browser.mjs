@@ -31,7 +31,7 @@ try{
  dialog=page.getByRole('dialog',{name:'新增内置技能'});
  if(process.env.SKILL_EDITOR_SCREENSHOT)await dialog.screenshot({path:process.env.SKILL_EDITOR_SCREENSHOT});
  const advanced=dialog.locator('details.skill-advanced');
- assert.equal(await advanced.getAttribute('open'),null);
+ assert.equal(await advanced.count(),0);
  await dialog.getByText('从技能创建助手导入草稿').click();
  await dialog.getByLabel('助手草稿 JSON').fill('{invalid');
  await dialog.getByRole('button',{name:'导入草稿'}).click();
@@ -39,6 +39,7 @@ try{
  await dialog.getByLabel('助手草稿 JSON').fill(copied);
  await dialog.getByRole('button',{name:'导入草稿'}).click();
  assert.equal(await dialog.getByLabel('技能名称').inputValue(),'课堂笔记整理');
+ assert.equal(await advanced.getAttribute('open'),null);
  await advanced.locator('summary').click();
  await dialog.getByRole('button',{name:'＋ 添加参数'}).click();
  await dialog.getByLabel('参数名 1').fill('topic');

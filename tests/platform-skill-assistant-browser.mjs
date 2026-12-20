@@ -50,6 +50,7 @@ try{
  await settings.getByLabel('模型标识').fill('my-model');
  await settings.getByRole('button',{name:'保存平台配置'}).click();
  await settings.getByRole('button',{name:'重新载入配置'}).click();
+ await page.waitForFunction(()=>document.querySelector('[role="dialog"] input[placeholder="填写供应商提供的模型 ID"]')?.value==='other-admin-model');
  assert.equal(await settings.getByLabel('模型标识').inputValue(),'other-admin-model');
  await settings.getByLabel('模型标识').fill('test-model');
  await settings.getByRole('button',{name:'保存平台配置'}).click();
@@ -61,14 +62,14 @@ try{
   await page.screenshot({path:process.env.SKILL_EDITOR_SCREENSHOT});
  }
  assert.equal(await dialog.getByLabel('输出 JSON Schema').isVisible(),false);
- await dialog.getByText('高级设置',{exact:true}).click();
- assert.equal(await dialog.getByLabel('输出 JSON Schema').isVisible(),true);
- await dialog.getByText('高级设置',{exact:true}).click();
  assert.equal(await dialog.getByLabel('技能创建指令').isVisible(),true);
  await dialog.getByLabel('技能创建指令').fill('根据案例分析事实与推论');
  assert.equal(await dialog.getByLabel(/API Key/).count(),0);
  await dialog.getByRole('button',{name:'AI 生成草稿'}).click();
  await dialog.getByRole('button',{name:'填入技能表单'}).click();
+ await dialog.getByText('高级设置',{exact:true}).click();
+ assert.equal(await dialog.getByLabel('输出 JSON Schema').isVisible(),true);
+ await dialog.getByText('高级设置',{exact:true}).click();
  assert.equal(await dialog.getByLabel('技能名称').inputValue(),'案例分析平台技能');
  await dialog.getByRole('button',{name:'保存技能'}).click();
  await page.getByText('案例分析平台技能',{exact:true}).waitFor();
@@ -81,7 +82,7 @@ try{
  await dialog.getByRole('button',{name:'按原指令生成草稿'}).click();
  await dialog.getByRole('button',{name:'填入技能表单'}).click();
  assert.equal(await dialog.getByLabel('执行说明').inputValue(),'整理课堂知识点');
- await dialog.getByRole('button',{name:'技能创建助手'}).click();
+ await dialog.getByRole('button',{name:'返回创建助手'}).click();
  await dialog.getByLabel('技能创建指令').fill('补充课堂案例');
  accept=false;
  await dialog.getByRole('button',{name:'取消'}).click();
@@ -93,8 +94,7 @@ try{
  await dialog.getByLabel('选择平台模板').selectOption({index:1});
  assert.ok(await dialog.getByLabel('技能名称').inputValue());
  await page.waitForFunction(()=>document.activeElement?.getAttribute('placeholder')==='例如：课程案例分析');
- assert.equal(await dialog.getByLabel('选择平台模板').inputValue(),'');
- await dialog.getByLabel('选择平台模板').selectOption({index:1});
+ assert.equal(await dialog.getByLabel('选择平台模板').count(),0);
  await dialog.getByText('高级设置',{exact:true}).click();
  await dialog.getByRole('button',{name:/添加参数/}).click();
  assert.equal(await dialog.getByRole('button',{name:'保存技能'}).isDisabled(),true);
