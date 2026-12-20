@@ -9,7 +9,7 @@ try{
  browser=await chromium.launch();const p=await browser.newPage();p.setDefaultTimeout(12000);p.on('dialog',d=>d.accept());
  const btn=name=>p.getByRole('button',{name,exact:true}),route=name=>p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent(name));
  await p.goto(origin);await seedPublishedProduct(p);
- await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
+ await btn('管理端').click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
  await route('模型管理');await p.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'配置'}).click();
  const dialog=p.getByRole('dialog',{name:'模型配置'});
  await dialog.getByRole('tab',{name:'积分与成本'}).click();
