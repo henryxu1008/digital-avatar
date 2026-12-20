@@ -1,0 +1,36 @@
+.model-catalog.table-wrap{padding:22px;background:#fff;border:1px solid #e0e2ee;border-radius:16px;box-shadow:0 3px 14px #28335408;min-width:0}
+.model-catalog .course-list-toolbar{align-items:center;margin:0 0 18px;gap:12px}
+.model-catalog .course-list-toolbar h2{margin:0 0 5px;font-size:20px;color:#242b43}
+.model-catalog .course-list-toolbar p{margin:0;color:#687188;font-size:13px}
+.model-catalog .course-filters{display:flex;align-items:center;justify-content:flex-start;gap:9px;flex-wrap:wrap;margin:0 0 18px;padding:12px;background:#f7f7fb;border:1px solid #e7e8f1;border-radius:11px}
+.model-catalog .course-filters input{flex:1 1 210px;max-width:340px;min-width:0}
+.model-catalog .course-filters select{min-width:120px;width:auto}
+.model-catalog .model-catalog-table,.model-catalog .model-catalog-table tbody{display:block;width:100%;border:0}
+.model-catalog .model-catalog-table tbody{display:grid;gap:12px}
+.model-catalog .model-catalog-row{display:grid;grid-template-columns:minmax(200px,1.15fr) minmax(230px,1fr) 140px;align-items:center;gap:20px;padding:18px;border:1px solid #e0e2ee;border-radius:13px;background:#fff;box-shadow:0 2px 6px #28335406}
+.model-catalog .model-catalog-row:hover{border-color:#c9c6ed}
+.model-catalog .model-catalog-row td{display:block;padding:0;border:0;min-width:0;width:auto;overflow-wrap:anywhere;vertical-align:initial}
+.model-catalog-name{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.model-catalog-name strong{font-size:17px;line-height:1.35;color:#252b46;overflow-wrap:anywhere;min-width:0}
+.model-catalog-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#edeaff;color:#5950c8;flex:none}
+.model-catalog-icon svg{width:21px;height:21px}
+.model-catalog-status{display:inline-flex;align-items:center;gap:5px;border-radius:20px;background:#f0f1f5;color:#626b7e;padding:4px 9px;font-size:11px;font-weight:600;white-space:nowrap}
+.model-catalog-status:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+.model-catalog-status.active{background:#e8f6ef;color:#22794d}
+.model-catalog-identity p{font-size:13px;color:#657087;margin:7px 0 9px}
+.model-catalog-tags{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px}
+.model-catalog-tags span{background:#f0edff;border:1px solid #e2dcff;border-radius:6px;padding:3px 8px;color:#5144ae;font-size:11px;font-weight:550}
+.model-catalog-row small{display:block;color:#657087;font-size:12px;line-height:1.5}
+.model-catalog-details{border-left:1px solid #e7e8f1!important;padding-left:18px!important}
+.model-catalog-details>div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:baseline;margin:4px 0;font-size:13px;line-height:1.5}
+.model-catalog-details>div span{color:#70788c;font-size:12px}
+.model-catalog-details>div strong{color:#343c55;font-weight:550}
+.model-catalog .model-catalog-actions .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;justify-content:flex-end;min-width:132px;margin:0}
+.model-catalog .model-catalog-actions button{padding:7px 11px;font-size:12px;border-radius:8px;white-space:nowrap;background:#fff;color:#4c5271;border:1px solid #dfe1ed}
+.model-catalog .model-catalog-actions .model-catalog-edit{background:#eeebff;color:#4939b1;border-color:#d8d1ff;font-weight:650}
+.model-catalog .model-catalog-actions .model-catalog-delete{color:#a33d4b}
+.model-catalog .model-catalog-actions button:hover{background:#f3f1ff;border-color:#bcb4ef}
+.model-catalog .model-catalog-actions button:focus-visible{outline:2px solid #6658d5;outline-offset:2px}
+.model-catalog .points-pagination{margin-top:16px;color:#687188;font-size:12px}
+@media(max-width:1050px){.model-catalog .model-catalog-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.model-catalog .model-catalog-actions{grid-column:1/-1;border-top:1px solid #e9e9f2;padding-top:12px}.model-catalog .model-catalog-actions .actions{display:flex;flex-wrap:wrap;min-width:0;justify-content:flex-start}}
+@media(max-width:600px){.model-catalog.table-wrap{padding:14px}.model-catalog .course-list-toolbar{align-items:flex-start;flex-wrap:wrap}.model-catalog .course-filters{padding:9px}.model-catalog .course-filters input{max-width:none;flex-basis:100%}.model-catalog .course-filters select{flex:1;min-width:0}.model-catalog .model-catalog-row{grid-template-columns:1fr;padding:14px;gap:12px}.model-catalog .model-catalog-details{border-left:0!important;padding-left:0!important;border-top:1px solid #e9e9f2!important;padding-top:8px!important}}
