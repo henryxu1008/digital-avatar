@@ -1,4 +1,6 @@
 import type {Model,Store} from './identity.ts';
+import {isMediaProtocol,protocolSupports,validImageOptions,mediaEndpointIssue} from './media-protocols.ts';
+import type {MediaProtocol,ImageOptions} from './media-protocols.ts';
 import {activeUser} from './identity.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {declaredTasks} from './model-capabilities.ts';
@@ -12,17 +14,17 @@ export const mediaTasks=['image-generation','speech-synthesis','video-generation
 export type MediaTask=typeof mediaTasks[number];
 export const mediaTaskLabels:Record<MediaTask,string>={'image-generation':'图片生成','speech-synthesis':'语音合成','video-generation':'视频生成'};
 export const mediaUnits:Record<MediaTask,string>={'image-generation':'张','speech-synthesis':'秒','video-generation':'秒'};
-export type MediaBilling={scope:'external'|'local';protocol:'gateway'|'openai-image'|'openai-speech';endpoint:string;voice?:string;rates:Partial<Record<MediaTask,string>>};
+export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;imageOptions?:ImageOptions;rates:Partial<Record<MediaTask,string>>};
 export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment};
 export function validMediaBilling(m:Pick<Model,'tasks'|'inputs'|'outputs'>,b?:MediaBilling){
- if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!['gateway','openai-image','openai-speech'].includes(b.protocol))return false;
+ if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!isMediaProtocol(b.protocol))return false;
  if(b.protocol==='openai-speech'&&(typeof b.voice!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(b.voice)))return false;
- if(/\/(?:images\/generations|audio\/speech)\/?$/i.test(b.endpoint))return false;
+ if(mediaEndpointIssue(b.protocol,b.endpoint)||!validImageOptions(b.imageOptions))return false;
  if(!validConnection({kind:b.scope==='local'?'local-compatible':'cloud-compatible',endpoint:b.endpoint}))return false;
  const tasks=declaredTasks(m);
  const entries=Object.entries(b.rates);
  return entries.length>0&&entries.every(([t,r])=>mediaTasks.includes(t as MediaTask)&&tasks.includes(t as MediaTask)&&
-  (b.protocol!=='openai-image'||t==='image-generation')&&(b.protocol!=='openai-speech'||t==='speech-synthesis')&&validPointRate(r));
+  protocolSupports(b.protocol,t as MediaTask)&&validPointRate(r));
 }
 export function mediaModelAvailable(m:Model,task:MediaTask){
  return m.enabled&&validMediaBilling(m,m.mediaBilling)&&!!m.mediaBilling?.rates[task];
@@ -47,7 +49,7 @@ export function settleMedia(s:Store,userId:string,modelId:number,task:MediaTask,
  if(s.mediaUsage?.some(u=>u.id===id))return s;
  const m=s.models.find(x=>x.id===modelId),b=m?.mediaBilling;
  if(!m||!b||mediaSignature(m)!==signature||mediaSpendIssue(s,userId,m,task,requested,prompt))return s;
- if(!Number.isFinite(actual)||actual<=0||actual>requested||task==='image-generation'&&actual!==1)return s;
+ if(!Number.isSafeInteger(actual)||actual<=0||actual>requested||task==='image-generation'&&actual!==1)return s;
  const rate=b.rates[task]!,points=mediaPoints(rate,actual);
  if(!Number.isFinite(points)||points<=0)return s;
  const next=postPoints(s,userId,-points,'媒体生成 · '+m.name+' · '+id);

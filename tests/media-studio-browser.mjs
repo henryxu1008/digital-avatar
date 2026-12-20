@@ -5,7 +5,7 @@ const origin='http://127.0.0.1:4297',server=spawn(process.execPath,['node_module
 let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
- browser=await chromium.launch();const p=await browser.newPage();p.setDefaultTimeout(15000);p.on('dialog',d=>d.accept());
+ browser=await chromium.launch();const p=await browser.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>console.error('PAGE ERROR',e));p.on('dialog',d=>d.accept());
  const btn=n=>p.getByRole('button',{name:n,exact:true});
  const route=(role,page)=>p.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page));
  async function login(role,id,password){await btn(role).click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill(password);await btn('登录').click();await btn('退出登录').waitFor()}
@@ -43,8 +43,11 @@ try{
   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});
   return r.fulfill({headers,json:{data:[{b64_json:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII='}]}});
  });
+ await p.getByLabel('生成内容',{exact:true}).fill('修改后的教学示意图');
+ assert.equal(await p.getByLabel('同意将生成内容发送至此接口，并按实际用量扣除积分').isChecked(),false);
+ await p.getByLabel('同意将生成内容发送至此接口，并按实际用量扣除积分').check();
  await btn('生成并扣费').click();await p.getByText('生成完成，已扣除 2.0000 积分。').waitFor();
  const usage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).mediaUsage[0]);assert.equal(usage.points,2);
- await p.getByRole('button',{name:/生成结果-.*\.png/}).click();await p.getByRole('link',{name:'下载附件'}).waitFor();
+ await p.getByRole('img',{name:/生成结果-.*\.png/}).waitFor();await p.getByRole('link',{name:'下载附件'}).waitFor();
  console.log('Media studio browser flow passed');
 }finally{await browser?.close();server.kill()}

@@ -3,6 +3,7 @@ import {configuredModel,connectionLabels,connectionScope,modelConnection} from '
 import {declaredTasks,mediaDescription,modelInputs,modelOutputs,supportsText,taskLabels} from './model-capabilities';
 import {mediaTaskLabels,mediaUnits,validMediaBilling} from './media-billing';
 import type {MediaTask} from './media-billing';
+import {mediaProtocols} from './media-protocols';
 import './model-catalog.css';
 
 export function ModelCatalogRow({model,check,onEdit,onTest,onToggle,onDelete}:{
@@ -11,7 +12,7 @@ export function ModelCatalogRow({model,check,onEdit,onTest,onToggle,onDelete}:{
  const text=supportsText(model),connection=text?modelConnection(model):undefined;
  const media=model.mediaBilling,ready=configuredModel(model)||validMediaBilling(model,media);
  const scope=connection?connectionScope(connection):media?.scope;
- const protocol=connection?connectionLabels[connection.kind]:media?media.protocol==='gateway'?'媒体任务网关':media.protocol==='openai-image'?'兼容图片生成':'兼容语音合成':'未配置';
+ const protocol=connection?connectionLabels[connection.kind]:media?mediaProtocols[media.protocol]?.label||'未知协议':'未配置';
  const status=!ready?text?'待配置':'待能力适配':model.enabled?'已启用':'已停用';
  const rates=Object.entries(media?.rates||{}) as [MediaTask,string][];
  return <tr className="model-catalog-row" role="row">
