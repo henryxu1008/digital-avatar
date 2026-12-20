@@ -1,0 +1,30 @@
+import type {Course,Store,User} from './identity';
+import {scopedState} from './identity';
+import {experimentRunsFor} from './experiments';
+import {coursePhase,courseReminder,pendingCourseWork} from './course-lifecycle';
+import {useDialogKeyboard} from './use-dialog-keyboard';
+
+export function CourseLifecycleDialog({course,store,user,onClose,onConfirm,onNavigate}:{course:Course;store:Store;user:User;onClose:()=>void;onConfirm:()=>void;onNavigate:(page:string)=>void}){
+ const phase=coursePhase(course),ending=phase==='进行中',reopening=phase==='已结束';
+ const action=ending?'确认结课':reopening?'确认重新开课':'确认开课';
+ const pending=pendingCourseWork(scopedState(store,user).works,experimentRunsFor(store,user),course.id);
+ const ref=useDialogKeyboard(true,onClose);
+ return <div className="overlay" onClick={onClose}><div className="modal course-lifecycle-dialog" ref={ref} role="dialog" aria-modal="true" aria-label={action} onClick={e=>e.stopPropagation()}>
+  <div className="modal-head"><h2>{ending?'结课检查':reopening?'重新开课':'开课确认'}</h2><button aria-label="关闭" onClick={onClose}>×</button></div>
+  <p><strong>{course.name}</strong> · {phase} → {ending?'已结束':'进行中'}</p>
+  {ending?<><p>结课后学生无法提交作业和实验，教师仍可批阅、验收及发布成绩。课程资料和历史记录将保留。</p>
+   <div className="lifecycle-check"><strong>当前待处理记录</strong><dl>
+    <div><dt>待提交作业与测验</dt><dd>{pending.unsubmitted}</dd></div>
+    <div><dt>待批阅 / 待发布成绩</dt><dd>{pending.grading} / {pending.unpublished}</dd></div>
+    <div><dt>未完成实验 / 待验收</dt><dd>{pending.unfinished} / {pending.acceptance}</dd></div>
+   </dl><div className="lifecycle-links">
+    {!!(pending.unsubmitted+pending.grading+pending.unpublished)&&<button onClick={()=>onNavigate('作业与测验')}>查看作业与测验</button>}
+    {!!(pending.unfinished+pending.acceptance)&&<button onClick={()=>onNavigate('实验成果')}>查看实验成果</button>}
+   </div></div><p className="teacher-course-muted">请确认学生已完成需要提交的任务。结课后可重新开课。</p></>:<p>{reopening?'重新开课后，未超过截止时间的任务可继续提交。':'开课后，授权学生可提交作业和实验。'} 已有资料和商品授权保持不变。</p>}
+  <div className="modal-actions"><button onClick={onClose}>取消</button><button className="primary" onClick={onConfirm}>{action}</button></div>
+ </div></div>
+}
+export function CourseLifecycleHint({course}:{course:Course}){
+ const reminder=courseReminder(course);
+ return reminder?<p className="lifecycle-reminder" role="status">{reminder}</p>:null;
+}

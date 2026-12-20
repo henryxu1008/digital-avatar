@@ -1,3 +1,4 @@
+import {submissionIssue} from './course-lifecycle.ts';
 import type {Store,User,Work,Course} from './identity.ts';
 import {activeUser,scopedState,audit} from './identity.ts';
 export type AssignmentType='单选题'|'多选题'|'判断题'|'填空题'|'简答题'|'其他';
@@ -24,7 +25,7 @@ function target(s:Store,u:User,id:number,role:User['role'],status:Work['status']
  const w=s.works.find(w=>w.id===id);return w?.items?.length?w:undefined;
 }
 export function submitAssignmentItems(s:Store,u:User,id:number,answers:Record<string,string>):Store{
- const w=target(s,u,id,'学生端','待提交');if(!w||!w.items||w.items.some(q=>typeof answers[q.id]!=='string'||!answers[q.id].trim()||answers[q.id].length>6000||!validItemAnswer(q,answers[q.id])))return s;
+ const w=target(s,u,id,'学生端','待提交');if(!w||submissionIssue(s.courses.find(c=>c.id===w.courseId),w.dueAt)||!w.items||w.items.some(q=>typeof answers[q.id]!=='string'||!answers[q.id].trim()||answers[q.id].length>6000||!validItemAnswer(q,answers[q.id])))return s;
  const items=w.items.map(q=>({...q,answer:answers[q.id].trim()}));return audit({...s,works:s.works.map(x=>x.id===id?{...x,items,answer:items.map(q=>formatItemAnswer(q,q.answer)).join('\n'),submittedAt:new Date().toISOString(),status:'待批阅'}:x)},u,'提交逐题答卷 '+w.title);
 }
 export type ItemGrade={awarded:number;comment:string;releaseAnswer:boolean};
