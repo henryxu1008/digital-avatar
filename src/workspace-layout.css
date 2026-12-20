@@ -67,6 +67,12 @@
   flex: 0 0 auto;
 }
 
+.visitor-market > main > .market-session-layout .market-chat > details {
+  flex: 0 0 auto;
+  max-height: 42%;
+  overflow: auto;
+}
+
 .visitor-market > main > .market-session-layout .market-chat-log {
   min-height: 0;
   max-height: none;
