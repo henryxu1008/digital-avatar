@@ -1,30 +1,10 @@
 import {getPlatformBrand} from './platform-brand';
 import {brandName} from './platform-brand-mark';
-
+import {pointRateLabel} from './model-point-pricing';
 import {translate,useLanguage} from './i18n';
 import {brandText} from './platform-brand-text';
-import {pointRateLabel} from './model-point-pricing';
-import {useEffect,useId} from 'react';
-function HeroArtwork(){
- const id=useId().replace(/:/g,'');
- return <svg className="directory-art" viewBox="0 0 440 250" fill="none" aria-hidden="true">
-  <defs>
-   <linearGradient id={id+'top'} x1="140" y1="60" x2="278" y2="134" gradientUnits="userSpaceOnUse"><stop stopColor="#e0d5ff"/><stop offset="1" stopColor="#8b72ff"/></linearGradient>
-   <linearGradient id={id+'left'} x1="150" y1="105" x2="220" y2="205" gradientUnits="userSpaceOnUse"><stop stopColor="#a892ff"/><stop offset="1" stopColor="#5033c7"/></linearGradient>
-   <linearGradient id={id+'right'} x1="280" y1="95" x2="220" y2="205" gradientUnits="userSpaceOnUse"><stop stopColor="#8775ff"/><stop offset="1" stopColor="#4026aa"/></linearGradient>
-   <radialGradient id={id+'glow'}><stop stopColor="#a897ff" stopOpacity=".48"/><stop offset="1" stopColor="#8c73ff" stopOpacity="0"/></radialGradient>
-  </defs>
-  <ellipse cx="222" cy="128" rx="204" ry="122" fill={'url(#'+id+'glow)'}/>
-  <g stroke="#c7bcff" strokeOpacity=".28"><ellipse cx="220" cy="133" rx="186" ry="66" transform="rotate(-12 220 133)"/><ellipse cx="220" cy="133" rx="165" ry="49" transform="rotate(15 220 133)"/><ellipse cx="220" cy="133" rx="128" ry="92" transform="rotate(-25 220 133)"/><path d="m45 186 351-106M72 68l307 131" strokeDasharray="3 7"/></g>
-  <path d="m151 104 69-39 69 39-69 40-69-40Z" fill={'url(#'+id+'top)'} stroke="#e1d8ff" strokeWidth="1.5"/>
-  <path d="M151 104v70l69 40v-70l-69-40Z" fill={'url(#'+id+'left)'} stroke="#c1b0ff" strokeWidth="1.5"/>
-  <path d="M289 104v70l-69 40v-70l69-40Z" fill={'url(#'+id+'right)'} stroke="#ad9cff" strokeWidth="1.5"/>
-  <g stroke="#e4dcff" strokeOpacity=".65"><path d="m165 104 55-31 55 31-55 32-55-32Z"/><path d="m163 124 45 26v46l-45-26v-46Zm69 26 45-26v46l-45 26v-46Z"/><path d="m174 140 23 13m-23-3 16 9m53-6 23-13m-23 24 16-9"/></g>
-  <g fill="#ded6ff"><circle cx="61" cy="112" r="4"/><circle cx="353" cy="74" r="5"/><circle cx="326" cy="199" r="3"/><circle cx="108" cy="185" r="3"/></g>
-  <g stroke="#d1c6ff" strokeOpacity=".8"><path d="M91 48v12m-6-6h12M378 137v10m-5-5h10M122 26v8m-4-4h8"/></g>
- </svg>
-}
-
+import {useEffect} from 'react';
+import {LearningHeroArt} from './learning-hero-art';
 import type {MarketEntry} from './market-conversations';
 import type {Store} from './identity';
 import {publicHash} from './consultation';
@@ -47,7 +27,7 @@ export function MarketDirectory({store,entries,kind,query,setKind,setQuery,onOpe
  useEffect(()=>{if(!kinds.includes(kind))setKind('全部')},[kind,kinds.join('|'),setKind]);
  const visible=entries.filter(e=>(kind==='全部'||e.products[0]?.policy?.category===kind)&&[e.name,e.intro,e.providerName,...e.products.map(p=>p.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  return <div className="resource-directory">
-  <section className="directory-banner"><div className="directory-banner-copy"><span className="directory-eyebrow"><i/> {brandName(getPlatformBrand(store))}</span><h1>{t('让 AI 成为你的学习伙伴','Your AI learning companion')}</h1><p>{t('探索已发布的学习服务，按业务分类查找知识答疑、学习规划与实践指导。','Explore published learning services for questions, planning and practical guidance.')}</p><div className="directory-hero-topics"><span>{t('知识答疑','Questions')}</span><span>{t('学习规划','Planning')}</span><span>{t('实践指导','Practice')}</span></div></div><HeroArtwork/></section>
+  <section className="directory-banner"><div className="directory-banner-copy"><span className="directory-eyebrow"><i/> {brandName(getPlatformBrand(store))}</span><h1>{t('让 AI 成为你的学习伙伴','Your AI learning companion')}</h1><p>{t('探索已发布的学习服务，按业务分类查找知识答疑、学习规划与实践指导。','Explore published learning services for questions, planning and practical guidance.')}</p><div className="directory-hero-topics"><span>{t('知识答疑','Questions')}</span><span>{t('学习规划','Planning')}</span><span>{t('实践指导','Practice')}</span></div></div><LearningHeroArt/></section>
   <section className="directory-content"><div className="directory-heading"><div><h2>{translate('资源广场')}</h2><p>{t('按业务分类筛选，或搜索名称与能力','Filter by category or search names and capabilities')}</p></div><label className="directory-search"><SearchIcon/><input aria-label={t('搜索公开资源','Search public resources')} placeholder={translate('搜索名称或能力')} value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label={t('清除搜索','Clear search')} onClick={()=>setQuery('')}>×</button>}</label></div>
    <div className="visitor-directory-filters" aria-label={t('业务分类','Categories')}>{kinds.map(k=><button key={k} aria-pressed={kind===k} className={kind===k?'active':''} onClick={()=>setKind(k)}>{translate(k)}</button>)}<span>{t('共 '+visible.length+' 项',visible.length+' items')}</span></div>
 

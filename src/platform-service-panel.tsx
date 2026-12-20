@@ -41,7 +41,7 @@ export function PlatformServicePanel({store,user,agents,setStore,notify}:{store:
   <label className="field">系统提示词<textarea required maxLength={12000} value={agentDraft.prompt} onChange={e=>agentPatch({prompt:e.target.value})}/></label>
   <label className="field">模型<select aria-label="模型" required value={store.models.some(m=>m.id===agentDraft.modelId&&m.enabled&&configuredModel(m))?agentDraft.modelId:''} onChange={e=>agentPatch({modelId:Number(e.target.value)})}><option value="">选择已配置的启用模型</option>{store.models.filter(m=>m.enabled&&configuredModel(m)).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
   <label className="field">知识资料（可选）<textarea maxLength={20000} value={agentDraft.knowledge} onChange={e=>agentPatch({knowledge:e.target.value})}/></label>
-  <label className="field">技能（可选）<select aria-label="技能（可选）" value={agentDraft.skillIds[0]||''} onChange={e=>agentPatch({skillIds:e.target.value?[e.target.value]:[]})}><option value="">不挂载</option>{platformSkillOptions.map(k=><option key={k.id} value={k.id}>{k.name}（演示）</option>)}</select></label>
+  <label className="field">技能（可选）<select aria-label="技能（可选）" value={agentDraft.skillIds[0]||''} onChange={e=>agentPatch({skillIds:e.target.value?[e.target.value]:[]})}><option value="">不挂载</option>{platformSkillOptions(store).map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select></label>
   <label className="field">开场白（可选）<input maxLength={500} value={agentDraft.welcome} onChange={e=>agentPatch({welcome:e.target.value})}/></label>
  </fieldset>}
  <label className="field">商品名称<input required maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label>

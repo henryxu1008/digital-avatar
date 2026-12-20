@@ -78,3 +78,85 @@
  .teacher-knowledge-modal>.teacher-source-layout{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
  .teacher-knowledge-modal .teacher-knowledge-nav{max-height:32dvh}
 }
+
+/* Shared content styles for all five teaching source panels. */
+.teacher-knowledge-modal .teacher-source-content{
+ background:#fcfcff;padding:28px 32px 24px;color:#30364e
+}
+.teacher-knowledge-modal .teacher-source-heading{
+ display:flex;align-items:center;gap:14px;padding:0 0 21px;margin:0 0 22px;
+ border-bottom:1px solid #e6e6f0
+}
+.teacher-content-mark{
+ display:grid;place-items:center;flex:none;width:44px;height:44px;
+ border:1px solid #e0dcfa;border-radius:13px;background:#f0edff;color:#6654ce
+}
+.teacher-content-mark svg{width:23px;height:23px}
+.teacher-source-heading h3{font-size:21px;line-height:1.35;letter-spacing:-.35px;color:#292d47}
+.teacher-source-heading p{font-size:14px;line-height:1.55;margin:4px 0 0;color:#626c85}
+.teacher-knowledge-modal .teacher-source-fields{
+ display:grid;grid-template-columns:minmax(160px,1fr) minmax(0,2fr);gap:14px
+}
+.teacher-knowledge-modal .teacher-source-fields>.field:only-child{grid-column:1/-1}
+.teacher-knowledge-modal .field{display:flex;flex-direction:column;gap:7px;font-size:14px;font-weight:600;color:#424a65;margin:0 0 16px}
+.teacher-knowledge-modal .field input,.teacher-knowledge-modal .field select,.teacher-knowledge-modal .field textarea{
+ box-sizing:border-box;width:100%;min-width:0;padding:10px 13px;min-height:42px;
+ border:1px solid #d7dbea;border-radius:10px;background:#fff;color:#30374f;
+ font-size:14px;font-weight:400;box-shadow:0 1px 2px #30365008
+}
+.teacher-knowledge-modal .field :is(input,select,textarea):focus-visible{
+ outline:2px solid #8173e3;outline-offset:2px;border-color:#8173e3
+}
+.teacher-results-heading{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;margin:9px 0 11px
+}
+.teacher-results-heading h4{margin:0;font-size:15px;font-weight:650;color:#353b55}
+.teacher-results-heading>span{font-size:12px;color:#68718a;background:#eeedf7;padding:4px 10px;border-radius:20px}
+.teacher-knowledge-modal .knowledge-source-picker{
+ border:1px solid #e1e3ef;border-radius:13px;background:#fff;overflow:hidden
+}
+.teacher-knowledge-modal .knowledge-source-item{border-color:#e9e9f2;transition:background .15s ease}
+.teacher-knowledge-modal .knowledge-source-item:hover{background:#f7f5ff}
+.teacher-knowledge-modal .knowledge-picker-row{display:flex;align-items:center;gap:12px;padding:13px 15px;cursor:pointer}
+.teacher-knowledge-modal .knowledge-picker-row input{accent-color:#6553d1;flex:none}
+.teacher-knowledge-modal .knowledge-picker-row>.teacher-content-mark{
+ flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:#f4f2ff;border-color:#e8e4fa
+}
+.teacher-knowledge-modal .knowledge-picker-row .teacher-content-mark svg{width:19px;height:19px}
+.teacher-result-text{display:flex;flex-direction:column;min-width:0;gap:4px;overflow-wrap:anywhere}
+.teacher-result-text b{font-size:15px;font-weight:600;color:#30364e;line-height:1.4}
+.teacher-result-text small{font-size:12px;color:#65708a;line-height:1.4}
+.teacher-knowledge-modal .teacher-preview-button{
+ color:#5545bd;border:1px solid #dcd7f4;background:#fff;border-radius:8px;
+ padding:6px 11px!important;min-height:32px
+}
+.teacher-knowledge-modal .teacher-preview-button:hover{background:#eeebff;border-color:#bcb1ef}
+.teacher-source-note{
+ display:flex;align-items:flex-start;gap:9px;margin:18px 0 0;padding:12px 14px;
+ border:1px solid #e5e5f2;background:#f3f3fa;border-radius:10px;
+ color:#59637c;font-size:13px;line-height:1.6
+}
+.teacher-source-note::before{
+ content:"i";display:grid;place-items:center;flex:none;width:18px;height:18px;margin-top:1px;
+ border:1px solid #aaa6d6;border-radius:50%;color:#6656bd;font-weight:650;font-size:12px
+}
+.teacher-knowledge-modal .knowledge-upload{min-height:215px;gap:10px;text-align:center}
+.teacher-knowledge-modal .note-edit-content{min-height:220px;resize:vertical;line-height:1.65}
+.teacher-knowledge-modal .knowledge-file-row{
+ border:1px solid #e4e4ef;background:#fff;border-radius:10px;padding:12px 14px;margin-top:10px
+}
+.teacher-knowledge-modal .knowledge-empty{padding:30px 16px;color:#68718a;font-size:14px}
+.teacher-knowledge-modal .knowledge-selected-sources{margin-top:16px}
+.teacher-knowledge-modal>.modal-actions{padding:16px 26px}
+@media(max-width:800px){
+ .teacher-knowledge-modal .teacher-source-content{padding:20px}
+ .teacher-knowledge-modal .teacher-source-fields{grid-template-columns:1fr;gap:0}
+}
+@media(max-width:650px){
+ .teacher-knowledge-modal .teacher-source-content{padding:16px}
+ .teacher-knowledge-modal .teacher-source-heading{gap:10px;margin-bottom:16px;padding-bottom:14px}
+ .teacher-source-heading h3{font-size:18px}
+ .teacher-source-heading p{font-size:13px}
+ .teacher-knowledge-modal .knowledge-picker-row{gap:8px;padding:10px}
+ .teacher-knowledge-modal>.modal-actions{padding:12px 14px}
+}

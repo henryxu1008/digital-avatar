@@ -1,15 +1,15 @@
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,Personal} from './identity.ts';
 import {activeUser} from './identity.ts';
+import {builtinSkillsFor,platformSkills} from './platform-skills.ts';
 export type SkillKind='builtin'|'HTTPAPI'|'script'|'agent';
 export const skillBackends=['Python','JavaScript','Node.js','无头浏览器'] as const;
 export type SkillBackend=typeof skillBackends[number];
 export type SkillField={name:string;type:'string'|'number'|'boolean';required:boolean};
 export type StudentSkill={id:string;name:string;description:string;kind:SkillKind;fields:SkillField[];outputSchema:string;config:string;backend?:SkillBackend;avatarIds:number[];enabled:boolean;updatedAt:string};
 export type SkillInput=Omit<StudentSkill,'id'|'updatedAt'>&{id?:string};
-const builtins:StudentSkill[]=[{id:'builtin-outline',name:'学习提纲整理',description:'结构化学习主题（本地样例）',kind:'builtin',fields:[{name:'topic',type:'string',required:true}],outputSchema:'{"type":"object"}',config:'平台内置样例',avatarIds:[],enabled:true,updatedAt:''}];
 function own(s:Store,u:User){const a=activeUser(s,u.id);return isPersonalUser(a)?s.personal[a.id]:undefined}
-export function skillsFor(s:Store,u:User):StudentSkill[]{const p=own(s,u);if(!p)return [];return [...builtins.map(b=>({...b,avatarIds:(p.skillBindings?.[b.id]||[]).filter(id=>p.avatars.some(a=>a.id===id))})),...(p.skills||[]).map(k=>({...k,avatarIds:k.avatarIds.filter(id=>p.avatars.some(a=>a.id===id))}))]}
+export function skillsFor(s:Store,u:User):StudentSkill[]{const p=own(s,u);if(!p)return [];return [...builtinSkillsFor(s,u),...(p.skills||[]).map(k=>({...k,avatarIds:k.avatarIds.filter(id=>p.avatars.some(a=>a.id===id))}))]}
 // Both explicit child calls and enabled agent skills contribute to the same graph.
 export function hasAvatarCallCycle(p:Personal):boolean{
  const valid=new Set(p.avatars.map(a=>a.id)),edges=new Map<number,number[]>();for(const a of p.avatars)edges.set(a.id,(a.childAgentIds||[]).filter(x=>valid.has(x)));
@@ -23,7 +23,7 @@ export function skillConfigError(s:Store,u:User,d:SkillInput):string{
  if(old&&old.kind!==d.kind&&(old.avatarIds.some(id=>p.avatars.some(a=>a.id===id))||p.trainingProducts?.some(x=>x.skillId===old.id)))return '该技能已被分身或技能商品引用，请先解除关联，再修改技能类型';
  if(!name||name.length>80)return '请输入1至80字的技能名称';
  if(d.description.trim().length>500)return '技能用途不能超过500字';
- if(all.some(k=>k.id!==d.id&&k.name===name)||builtins.some(k=>k.name===name))return '技能名称已存在，请更换名称';
+ if(all.some(k=>k.id!==d.id&&k.name===name)||platformSkills(s).some(k=>k.name===name))return '技能名称已存在，请更换名称';
  if(!config||config.length>4000)return '请完善执行配置，长度不能超过4000字';
  if(!Array.isArray(d.fields)||d.fields.length>20)return '输入参数最多20项';
  if(d.fields.some(f=>!/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/.test(f.name)||['__proto__','constructor','prototype'].includes(f.name)||!['string','number','boolean'].includes(f.type)||typeof f.required!=='boolean'))return '参数名必须为1至40位英文、数字或下划线且不能以数字开头，请检查参数类型';

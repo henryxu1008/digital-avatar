@@ -18,3 +18,8 @@ export function TeacherKnowledgeSources({value,disabled,onChange}:{value:Knowled
  </nav>;
 }
 export function teacherSourceTitle(type:KnowledgeSourceType){return sources.find(s=>s.type===type)?.label||type}
+export function TeacherSourceMark({type,fileName}:{type:KnowledgeSourceType;fileName?:string}){
+ const source=sources.find(s=>s.type===type);
+ const file=type==='课程资料'&&!!fileName;
+ return <span className="teacher-content-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={file?'M6 3h8l5 5v13H6z M14 3v6h5 M9 13h7 M9 17h5':source?.path}/></svg></span>;
+}

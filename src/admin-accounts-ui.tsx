@@ -9,6 +9,11 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void};
 type Draft={account:User;mode:'create'|'edit'|'password'};
 
+function AccountIcon({kind}:{kind:'users'|'active'|'shield'}){
+ const paths={users:<><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></>,active:<><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></>,shield:<><path d="M12 3 4 6v6c0 5 4 8 8 10 4-2 8-5 8-10V6Z"/><path d="m9 12 2 2 4-5"/></>};
+ return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[kind]}</svg>;
+}
+
 export function AdminAccounts({store,user,setStore,notify}:Props){
  const [query,setQuery]=useState(''),[scope,setScope]=useState('全部'),[status,setStatus]=useState('全部'),[draft,setDraft]=useState<Draft|null>(null);
  const actor=activeUser(store,user.id);if(!actor||!isFull(actor))return <p role="alert">仅完整管理员可以管理管理员账号。</p>;
@@ -22,12 +27,15 @@ export function AdminAccounts({store,user,setStore,notify}:Props){
   setStore(next);notify(`管理员已${nextStatus}`);
  }
  function create(){setDraft({mode:'create',account:{id:'A-'+crypto.randomUUID().slice(0,8).toUpperCase(),name:'',phone:'',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:store.adminRoles?.find(r=>r.enabled)?.id}})}
- return <div className="admin-accounts"><div className="heading"><div><h1>管理员账号</h1><p>配置管理员账号、管理范围和登录凭据。</p></div><button className="primary" onClick={create}>新增管理员</button></div>
- <div className="admin-account-summary"><div><small>管理员总数</small><strong>{accounts.length}</strong></div><div><small>启用账号</small><strong>{accounts.filter(u=>u.status==='启用').length}</strong></div><div><small>系统管理员</small><strong>{accounts.filter(u=>u.status==='启用'&&isFull(u)).length}</strong></div></div>
- <section className="table-wrap"><div className="identity-filters"><input aria-label="搜索管理员" placeholder="搜索姓名、账号或手机号" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="管理范围筛选" value={scope} onChange={e=>setScope(e.target.value)}><option>全部</option><option value="完整管理">系统管理员</option><option value="受限管理">业务角色</option></select><select aria-label="账号状态筛选" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','启用','停用'].map(v=><option key={v}>{v}</option>)}</select></div>
- <table><thead><tr><th>管理员</th><th>账号</th><th>手机号</th><th>管理角色</th><th>状态</th><th>操作</th></tr></thead><tbody>{rows.map(u=><tr key={u.id}><td>{u.name}{u.id===user.id&&<small>（本人）</small>}</td><td>{u.id}</td><td>{u.phone||'—'}</td><td>{store.adminRoles?.find(r=>r.id===u.adminRoleId)?.name||(!u.adminRoleId&&u.access==='完整管理'?'系统管理员':'历史查看角色')}</td><td>{u.status}</td><td><div className="actions"><button onClick={()=>setDraft({mode:'edit',account:{...u}})}>编辑</button><button onClick={()=>setDraft({mode:'password',account:{...u}})}>重置密码</button>{u.id!==user.id&&<button onClick={()=>toggle(u)}>{u.status==='启用'?'停用':'启用'}</button>}</div></td></tr>)}</tbody></table>
- {!rows.length&&<p className="empty">没有匹配的管理员账号。</p>}</section>
- <section><p className="muted">业务角色的菜单权限在「角色与权限」中配置。系统管理员负责维护账号与角色。</p></section>
+ return <div className="admin-accounts"><div className="heading"><div><h1>管理员账号</h1><p>管理管理员身份、角色和登录凭据。</p></div><button className="primary" onClick={create}><span aria-hidden="true">＋</span> 新增管理员</button></div>
+ <div className="admin-account-summary">
+ {([{kind:'users',label:'管理员总数',value:accounts.length},{kind:'active',label:'启用账号',value:accounts.filter(u=>u.status==='启用').length},{kind:'shield',label:'系统管理员',value:accounts.filter(u=>u.status==='启用'&&isFull(u)).length}] as const).map(item=><div key={item.kind} className={'admin-stat admin-stat-'+item.kind}><span className="admin-stat-icon"><AccountIcon kind={item.kind}/></span><div><small>{item.label}</small><strong>{item.value}</strong></div></div>)}
+ </div>
+ <section className="admin-account-directory"><div className="admin-directory-heading"><h2>账号列表 <span>{rows.length}</span></h2><p>查看和维护管理员账号</p></div>
+ <div className="admin-account-filters"><input aria-label="搜索管理员" placeholder="搜索姓名、账号或手机号" value={query} onChange={e=>setQuery(e.target.value)}/><label>管理范围<select aria-label="管理范围筛选" value={scope} onChange={e=>setScope(e.target.value)}><option>全部</option><option value="完整管理">系统管理员</option><option value="受限管理">业务角色</option></select></label><label>账号状态<select aria-label="账号状态筛选" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','启用','停用'].map(v=><option key={v}>{v}</option>)}</select></label>{(query||scope!=='全部'||status!=='全部')&&<button onClick={()=>{setQuery('');setScope('全部');setStatus('全部')}}>重置筛选</button>}</div>
+ <div className="admin-account-table-wrap"><table><thead><tr><th>管理员</th><th>账号</th><th>手机号</th><th>管理角色</th><th>状态</th><th>操作</th></tr></thead><tbody>{rows.map(u=><tr key={u.id}><td data-label="管理员"><div className="admin-account-person"><span className="admin-account-avatar" aria-hidden="true">{u.name.slice(0,1)}</span><span><b>{u.name}</b>{u.id===user.id&&<small>本人</small>}</span></div></td><td data-label="账号"><span className="admin-account-id">{u.id}</span></td><td data-label="手机号">{u.phone||'—'}</td><td data-label="管理角色">{store.adminRoles?.find(r=>r.id===u.adminRoleId)?.name||(!u.adminRoleId&&u.access==='完整管理'?'系统管理员':'历史查看角色')}</td><td data-label="状态"><span className={'admin-account-status '+(u.status==='启用'?'enabled':'disabled')}>{u.status}</span></td><td data-label="操作"><div className="actions"><button onClick={()=>setDraft({mode:'edit',account:{...u}})}>编辑</button><button onClick={()=>setDraft({mode:'password',account:{...u}})}>重置密码</button>{u.id!==user.id&&<button onClick={()=>toggle(u)}>{u.status==='启用'?'停用':'启用'}</button>}</div></td></tr>)}</tbody></table></div>
+ {!rows.length&&<p className="admin-account-empty">没有匹配的管理员账号。</p>}
+ <p className="admin-account-hint">业务角色的菜单权限可在「角色与权限」中配置。</p></section>
  {draft&&<AdminAccountDialog key={draft.mode+draft.account.id} {...{store,user,setStore,notify,draft}} onClose={()=>setDraft(null)}/>}
  </div>;
 }

@@ -29,7 +29,7 @@ try{
  await modelDialog.getByRole('tab',{name:'接口接入'}).click();
  await modelDialog.getByLabel('启用媒体调用').check();await modelDialog.getByLabel('媒体接口协议').selectOption('openai-image');
  await modelDialog.getByLabel('媒体接口基础地址').fill('https://images.example/v1');await modelDialog.getByLabel('图片生成（积分 / 张）').fill('2');await btn('保存模型').click();
- const imageRow=p.getByRole('row').filter({hasText:'image-model'});await imageRow.getByText('已启用').waitFor();assert.equal(await imageRow.getByRole('button',{name:'测试'}).count(),0);
+ const imageRow=p.getByRole('row').filter({hasText:'image-model'});await imageRow.getByText('已启用').waitFor();assert.equal(await imageRow.getByRole('button',{name:'测试'}).count(),1);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('场景路由'));
  await p.getByLabel('启用文本故障自动切换').check();await p.getByLabel('添加备用模型').selectOption('999');await btn('添加备用').click();
  await btn('移除').click();assert.equal(await btn('保存配置').isDisabled(),true);

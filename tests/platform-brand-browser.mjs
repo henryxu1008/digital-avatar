@@ -31,6 +31,7 @@ try{
  assert.equal(await page.getByLabel('中文名称').evaluate(el=>el===document.activeElement),true);
  await page.getByRole('button',{name:'撤销修改'}).click();
  assert.equal(await page.getByLabel('中文名称').inputValue(),'经济学习平台');
+ await page.screenshot({path:'../output/品牌与语言设置预览.png'});
  await page.locator('.brand-logo-field input[type=file]').setInputFiles({name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('invalid')});
  await page.getByRole('alert').filter({hasText:'PNG'}).waitFor();
  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#5949d5';x.fillRect(0,0,64,64);return c.toDataURL('image/png').split(',')[1]});

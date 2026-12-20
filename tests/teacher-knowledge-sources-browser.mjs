@@ -23,6 +23,9 @@ try{
  if(process.env.KNOWLEDGE_SCREENSHOT)await page.screenshot({path:process.env.KNOWLEDGE_SCREENSHOT});
  assert.equal(await dialog.getByRole('button',{name:'确认添加'}).isDisabled(),true);
  const initialBounds=await dialog.boundingBox();
+ const markBounds=await dialog.locator('.knowledge-picker-row .teacher-content-mark').first().boundingBox();
+ assert.ok(markBounds&&markBounds.width<=40,'Source icons should stay compact');
+ await dialog.getByRole('heading',{name:'可选资料'}).waitFor();
  await dialog.getByLabel('筛选课程').selectOption('');
  const courseCheck=dialog.getByRole('checkbox').first();
  await courseCheck.waitFor();

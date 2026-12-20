@@ -354,3 +354,6 @@ body:has(.visitor-workspace-header) #root > .language-switch{display:none}
  .market-chat-log{max-height:60dvh}
  .market-compose-toolbar .composer-tools small{font-size:11px}
 }
+.market-chat > details {flex:0 0 auto;min-height:0;max-height:38dvh;overflow:auto}
+.market-chat > .market-chat-head,.market-chat > .market-compose{flex:0 0 auto}
+.market-chat > .market-chat-log{flex:1 1 0;min-height:70px}

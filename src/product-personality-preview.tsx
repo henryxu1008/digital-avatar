@@ -31,7 +31,7 @@ export function ProductPersonalityPreview({store,user,product}:{store:Store;user
   const controller=new AbortController(),input=question.trim();abort.current=controller;setBusy(true);setError('');
   try{
    const history={id:'preview',principalId:user.id,agentKey:'preview',messages,updatedAt:''};
-   const request=grsaiMarketMessages(store,entry,user.id,input,'课堂答疑',history);
+   const request=grsaiMarketMessages(store,entry,user.id,input,'课堂答疑',history,undefined,undefined,model.id);
    const result=await requestModelConnection(connection,model.name,key,request,controller.signal,false);
    if(!controller.signal.aborted){setMessages(old=>[...old,{id:crypto.randomUUID(),role:'用户',text:input},{id:crypto.randomUUID(),role:'分身',text:result.text}].slice(-12) as MarketMessage[]);setQuestion('')}
   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'测试失败，请检查模型配置。')}

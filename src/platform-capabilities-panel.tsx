@@ -1,0 +1,93 @@
+import {useState,useRef} from 'react';
+import type {Store,User} from './identity';
+import {platformSkills,platformSkillIssue,savePlatformSkill,platformSkillUsage} from './platform-skills';
+import type {PlatformSkill} from './platform-skills';
+import {discoverMcpTools,requestMcp,mcpInput,validateMcpInput,mcpResultFailed,saveMcpService,validMcpEndpoint,recordMcpCall} from './platform-mcp';
+import type {McpService,McpTool} from './platform-mcp';
+import {useDialogKeyboard} from './use-dialog-keyboard';
+import './platform-capabilities.css';
+
+type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void};
+const roles=['教师端','学生端'] as const;
+const newSkill=():PlatformSkill=>({id:'builtin-'+crypto.randomUUID(),name:'',description:'',category:'教学辅助',instruction:'',fields:[],outputSchema:'{"type":"object"}',roles:[...roles],enabled:true,updatedAt:''});
+const newService=():McpService=>({id:'mcp-'+crypto.randomUUID(),name:'',endpoint:'',enabled:false,tools:[],updatedAt:''});
+function RoleChecks({value,onChange}:{value:PlatformSkill['roles'];onChange:(v:PlatformSkill['roles'])=>void}){
+ return <div className="cap-role-checks">{roles.map(r=><label key={r}><input type="checkbox" checked={value.includes(r)} onChange={e=>onChange(e.target.checked?[...value,r]:value.filter(x=>x!==r))}/>{r}</label>)}</div>;
+}
+function Dialog({title,onClose,children}:{title:string;onClose:()=>void;children:React.ReactNode}){
+ const ref=useDialogKeyboard(true,onClose);
+ return <div className="overlay"><div ref={ref} className="modal cap-dialog" role="dialog" aria-modal="true" aria-label={title}><div className="modal-head"><h2>{title}</h2><button aria-label="关闭" onClick={onClose}>×</button></div>{children}</div></div>;
+}
+export function PlatformSkillsPanel({store,user,setStore,notify}:Props){
+ const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[category,setCategory]=useState('全部'),[page,setPage]=useState(1),[draft,setDraft]=useState<PlatformSkill|null>(null),[original,setOriginal]=useState(''),[test,setTest]=useState<PlatformSkill|null>(null),[raw,setRaw]=useState('{}'),[result,setResult]=useState('');
+ const all=platformSkills(store),categories=[...new Set(all.map(k=>k.category))].sort(),shown=all.filter(k=>(status==='全部'||k.enabled===(status==='启用'))&&(category==='全部'||k.category===category)&&[k.name,k.category,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const pages=Math.max(1,Math.ceil(shown.length/12)),current=Math.min(page,pages),rows=shown.slice((current-1)*12,current*12);
+ const open=(k:PlatformSkill)=>{setDraft(structuredClone(k));setOriginal(JSON.stringify(k))};
+ const close=()=>{if(draft&&JSON.stringify(draft)!==original&&!window.confirm('放弃未保存的技能配置？'))return;setDraft(null)};
+ const patch=(v:Partial<PlatformSkill>)=>setDraft(d=>d?{...d,...v}:d);
+ const issue=draft?platformSkillIssue(store,draft):'';
+ const save=()=>{if(!draft)return;const next=savePlatformSkill(store,user,draft);if(next===store){notify('未保存，请检查权限和配置');return}setStore(next);setDraft(null);notify('内置技能已保存')};
+ return <div className="cap-workspace">
+  <div className="cap-overview"><div><span className="cap-eyebrow">平台能力</span><h2>内置技能目录</h2><p>维护任务指引与参数，开放给教师和学生配置到分身。</p></div><button className="primary" onClick={()=>open(newSkill())}>＋ 新增内置技能</button>
+   <div className="cap-metrics"><div><small>技能总数</small><strong>{all.length}</strong></div><div><small>已启用</small><strong>{all.filter(k=>k.enabled).length}</strong></div><div><small>分身关联次数</small><strong>{all.reduce((n,k)=>n+platformSkillUsage(store,k.id),0)}</strong></div></div>
+  </div>
+  <section className="cap-surface"><div className="cap-section-heading"><div><h2>技能列表</h2><p>修改技能会影响后续使用该技能的会话。</p></div></div>
+   <div className="cap-filters"><input aria-label="搜索内置技能" placeholder="搜索名称、分类或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><select aria-label="技能分类" value={category} onChange={e=>{setCategory(e.target.value);setPage(1)}}>{['全部',...categories].map(x=><option key={x} value={x}>{x==='全部'?'全部分类':x}</option>)}</select><select aria-label="技能状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部','启用','停用'].map(x=><option key={x} value={x}>{x==='全部'?'全部状态':x}</option>)}</select>
+   {(query||category!=='全部'||status!=='全部')&&<button onClick={()=>{setQuery('');setCategory('全部');setStatus('全部');setPage(1)}}>清除筛选</button>}<small>共 {shown.length} 项</small></div>
+   <div className="cap-table-wrap"><table><thead><tr><th>技能名称</th><th>分类</th><th>开放范围</th><th>关联分身</th><th>状态</th><th>操作</th></tr></thead><tbody>{rows.map(k=><tr key={k.id}><td><b>{k.name}</b><small>{k.description}</small></td><td>{k.category}</td><td>{k.roles.join('、')}</td><td>{platformSkillUsage(store,k.id)} 个</td><td><span className={'cap-status '+(k.enabled?'on':'')}>{k.enabled?'启用':'停用'}</span></td><td><div className="cap-actions"><button onClick={()=>open(k)}>编辑</button><button onClick={()=>{setTest(k);setRaw(JSON.stringify(Object.fromEntries(k.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:''])),null,2));setResult('')}}>校验参数</button><button onClick={()=>{if(!window.confirm((k.enabled?'停用':'启用')+'此技能？已关联 '+platformSkillUsage(store,k.id)+' 个分身。'))return;const next=savePlatformSkill(store,user,{...k,enabled:!k.enabled});if(next!==store){setStore(next);notify('技能状态已更新')}}}>{k.enabled?'停用':'启用'}</button></div></td></tr>)}</tbody></table></div>
+   {!shown.length&&<p className="cap-empty">没有符合条件的技能，请调整筛选条件。</p>}
+   {pages>1&&<div className="cap-pagination"><span>第 {current} / {pages} 页</span><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</section>
+  {draft&&<Dialog title={all.some(k=>k.id===draft.id)?'编辑内置技能':'新增内置技能'} onClose={close}>
+   <div className="cap-form"><p className="cap-form-note cap-wide">填写技能定义和开放范围。已关联的分身将在后续会话中使用保存后的配置。</p><label className="field">技能名称<input maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label><label className="field">能力分类<input maxLength={40} value={draft.category} onChange={e=>patch({category:e.target.value})}/></label>
+   <label className="field cap-wide">用途说明<textarea maxLength={500} value={draft.description} onChange={e=>patch({description:e.target.value})}/></label>
+   <label className="field cap-wide">执行说明<textarea maxLength={12000} value={draft.instruction} onChange={e=>patch({instruction:e.target.value})}/></label>
+   <div className="cap-wide"><strong>开放范围</strong><RoleChecks value={draft.roles} onChange={roles=>patch({roles})}/></div>
+   <div className="cap-wide"><div className="cap-toolbar"><strong>输入参数</strong><button onClick={()=>patch({fields:[...draft.fields,{name:'',type:'string',required:true}]})} disabled={draft.fields.length>=20}>＋ 添加参数</button></div>
+    {draft.fields.map((f,i)=><div className="cap-param" key={i}><input aria-label={'参数名 '+(i+1)} placeholder="英文参数名" value={f.name} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,name:e.target.value}:x)})}/><select aria-label={'参数类型 '+(i+1)} value={f.type} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,type:e.target.value as typeof f.type}:x)})}>{['string','number','boolean'].map(t=><option key={t}>{t}</option>)}</select><label><input type="checkbox" checked={f.required} onChange={e=>patch({fields:draft.fields.map((x,j)=>i===j?{...x,required:e.target.checked}:x)})}/>必填</label><button onClick={()=>patch({fields:draft.fields.filter((_,j)=>i!==j)})}>移除</button></div>)}</div>
+   <label className="field cap-wide">输出 JSON Schema<textarea value={draft.outputSchema} onChange={e=>patch({outputSchema:e.target.value})}/></label></div>
+   <div className="modal-actions">{issue&&<small className="cap-error" role="status">{issue}</small>}<button onClick={close}>取消</button><button className="primary" disabled={!!issue||JSON.stringify(draft)===original} onClick={save}>保存技能</button></div></Dialog>}
+  {test&&<Dialog title={'测试 · '+test.name} onClose={()=>setTest(null)}><label className="field">输入 JSON<textarea value={raw} onChange={e=>{setRaw(e.target.value);setResult('')}}/></label><p className="muted">此处校验输入结构。实际对话效果需在挂载后的商品会话中验证。</p>{result&&<p role="status">{result}</p>}<div className="modal-actions"><button onClick={()=>setTest(null)}>关闭</button><button className="primary" onClick={()=>{try{const v=mcpInput(raw);const bad=Object.keys(v).some(k=>!test.fields.some(f=>f.name===k))||test.fields.some(f=>f.required&&!Object.hasOwn(v,f.name)||Object.hasOwn(v,f.name)&&typeof v[f.name]!==f.type);setResult(bad?'参数缺失或类型不匹配。':'输入结构校验通过。')}catch{setResult('请输入有效 JSON 对象。')}}}>校验输入</button></div></Dialog>}
+ </div>;
+}
+
+export function McpManagementPanel({store,user,setStore,notify}:Props){
+ const latest=useRef(store);latest.current=store;
+ const [logLimit,setLogLimit]=useState(20);
+ const [draft,setDraft]=useState<McpService|null>(null),[original,setOriginal]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(''),[test,setTest]=useState<{service:McpService;tool:McpTool}|null>(null),[raw,setRaw]=useState('{}'),[result,setResult]=useState('');
+ const all=store.mcpServices||[],filtered=all.filter(s=>[s.name,...s.tools.map(t=>t.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const open=(s:McpService)=>{setDraft(structuredClone(s));setOriginal(JSON.stringify(s));setError('')};
+ const close=()=>{if(busy)return;if(draft&&JSON.stringify(draft)!==original&&!window.confirm('放弃未保存的 MCP 配置？'))return;setDraft(null)};
+ const patch=(v:Partial<McpService>)=>setDraft(d=>d?{...d,...v}:d);
+ const toolPatch=(name:string,v:Partial<McpTool>)=>{if(draft)patch({tools:draft.tools.map(t=>t.name===name?{...t,...v}:t)})};
+ async function discover(){if(!draft)return;setBusy(true);setError('');try{const found=await discoverMcpTools(draft.endpoint);patch({tools:found.map(t=>{const old=draft.tools.find(x=>x.name===t.name);return old&&old.description===t.description&&old.readOnly===t.readOnly&&JSON.stringify(old.inputSchema)===JSON.stringify(t.inputSchema)?{...t,enabled:old.enabled,roles:old.roles}:t})});notify('已发现 '+found.length+' 个工具，请配置授权后保存')}catch(e){setError(e instanceof Error?e.message:'连接失败，请检查地址、网络和跨域配置。')}finally{setBusy(false)}}
+ const save=()=>{if(!draft)return;const next=saveMcpService(store,user,draft);if(next===store){setError('请检查服务名称、地址和工具授权。');return}setStore(next);setDraft(null);notify('MCP 服务已保存')};
+ async function runTest(){if(!test||busy)return;
+  const currentService=latest.current.mcpServices?.find(s=>s.id===test.service.id&&s.enabled),currentTool=currentService?.tools.find(t=>t.name===test.tool.name);
+  if(!currentService||!currentTool||currentService.endpoint!==test.service.endpoint||JSON.stringify(currentTool.inputSchema)!==JSON.stringify(test.tool.inputSchema)){setResult('服务或工具配置已变更，请关闭后重新打开。');return}
+  let input;try{input=validateMcpInput(raw,currentTool.inputSchema)}catch(e){setResult(e instanceof Error?e.message:'请输入有效 JSON 对象。');return}
+  if(!window.confirm('将向该 MCP 服务发送输入并调用工具，是否继续？'))return;setBusy(true);setResult('');const start=Date.now();let status:'成功'|'失败'='失败';
+  try{const value=await requestMcp(currentService.endpoint,'tools/call',{name:currentTool.name,arguments:input});setResult(JSON.stringify(value,null,2));status=mcpResultFailed(value)?'失败':'成功'}catch(e){setResult(e instanceof Error?e.message:'调用失败')}
+  finally{const current=latest.current,next=recordMcpCall(current,user,{serviceId:test.service.id,toolName:test.tool.name},undefined,status,Date.now()-start);if(next!==current)setStore(next);setBusy(false)}
+ }
+ return <div className="cap-workspace"><div className="cap-overview"><div><span className="cap-eyebrow">外部连接</span><h2>MCP 服务与工具</h2><p>接入服务、发现工具并设置角色授权。</p></div><button className="primary" onClick={()=>open(newService())}>＋ 接入服务</button>
+   <div className="cap-metrics"><div><small>服务总数</small><strong>{all.length}</strong></div><div><small>已启用服务</small><strong>{all.filter(s=>s.enabled).length}</strong></div><div><small>已开放工具</small><strong>{all.filter(s=>s.enabled).reduce((n,s)=>n+s.tools.filter(t=>t.enabled&&t.roles.length).length,0)}</strong></div></div>
+  </div>
+  <section className="cap-surface"><div className="cap-section-heading"><div><h2>服务目录</h2><p>选择服务查看工具、授权范围和测试入口。</p></div></div>
+   <div className="cap-filters"><input aria-label="搜索 MCP 服务" placeholder="搜索服务或工具" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button onClick={()=>setQuery('')}>清除搜索</button>}<small>共 {filtered.length} 个服务</small></div>
+   {filtered.map(s=><article className="cap-service" key={s.id}><div className="cap-toolbar"><div className="cap-service-title"><h3>{s.name}</h3><p>{s.endpoint}</p></div><div className="cap-actions"><span className={'cap-status '+(s.enabled?'on':'')}>{s.enabled?'启用':'停用'}</span><button onClick={()=>open(s)}>配置</button><button onClick={()=>{if(!window.confirm((s.enabled?'停用':'启用')+'此服务？'+(s.enabled?'停用后关联分身将无法使用其工具。':'')))return;const next=saveMcpService(store,user,{...s,enabled:!s.enabled});if(next!==store){setStore(next);notify('服务状态已更新')}}}>{s.enabled?'停用':'启用'}</button></div></div>
+    <details className="cap-service-details" open={!!query||undefined}><summary>工具列表 <span>{s.tools.length} 个</span></summary>
+    {s.tools.map(t=><div className="cap-tool-row" key={t.name}><span><b>{t.name}</b><small>{t.description||'暂无说明'} · {t.roles.join('、')||'未开放'}</small></span><span className={'cap-status '+(t.enabled?'on':'')}>{t.enabled?'启用':'停用'}</span><button disabled={!s.enabled} onClick={()=>{setTest({service:s,tool:t});setRaw('{}');setResult('')}}>测试调用</button></div>)}
+    {!s.tools.length&&<p className="cap-empty">请在配置中连接并发现工具。</p>}</details></article>)}
+   {!filtered.length&&<p className="cap-empty">{all.length?'没有匹配的服务，请调整搜索条件。':'尚未接入 MCP 服务。接入后可发现并授权工具。'}</p>}</section>
+  <section className="cap-surface"><div className="cap-section-heading"><div><h2>调用记录</h2><p>最近 500 条本地记录，包含调用状态和耗时。</p></div></div>
+   {(store.mcpCallRecords||[]).slice(0,logLimit).map(r=><div className="cap-tool-row" key={r.id}><span><b>{r.ref.toolName}</b><small>{store.users.find(u=>u.id===r.actorId)?.name||r.actorId} · {r.avatarId===undefined?'管理端测试':'分身 '+r.avatarId} · {new Date(r.time).toLocaleString('zh-CN')}</small></span><span>{r.durationMs} ms</span><span className={'cap-status '+(r.status==='成功'?'on':'')}>{r.status}</span></div>)}
+   {!store.mcpCallRecords?.length&&<p className="cap-empty">暂无调用记录。</p>}{(store.mcpCallRecords?.length||0)>logLimit&&<button onClick={()=>setLogLimit(n=>n+20)}>显示更多</button>}</section>
+  {draft&&<Dialog title="MCP 服务配置" onClose={close}><fieldset disabled={busy} className="cap-form cap-fieldset"><p className="cap-form-note cap-wide">先填写服务地址并发现工具，再逐项设置启用状态与角色授权。</p><label className="field">服务名称<input value={draft.name} maxLength={80} onChange={e=>patch({name:e.target.value})}/></label><label className="field">Streamable HTTP 地址<input value={draft.endpoint} placeholder="https://example.edu/mcp" onChange={e=>{if(draft.tools.length&&!window.confirm('修改地址将清除已发现工具及授权，继续？'))return;patch({endpoint:e.target.value,tools:[]})}}/></label>
+   <div className="cap-wide cap-toolbar"><strong>工具授权</strong><button disabled={busy||!validMcpEndpoint(draft.endpoint)} onClick={()=>void discover()}>{busy?'连接中…':'连接并发现工具'}</button></div>
+   {draft.tools.map(t=><div className="cap-wide cap-tool-edit" key={t.name}><div className="cap-toolbar"><b>{t.name}</b><label><input type="checkbox" checked={t.enabled} onChange={e=>toolPatch(t.name,{enabled:e.target.checked})}/> 启用工具</label></div><small>{t.description||'暂无说明'} · {t.readOnly?'服务声明为只读':'调用前请确认影响'}</small><div className="cap-role-label">开放给</div><RoleChecks value={t.roles} onChange={roles=>toolPatch(t.name,{roles})}/></div>)}
+   <label><input type="checkbox" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/> 启用服务</label></fieldset>
+   {error&&<p role="alert" className="cap-error">{error}</p>}<p className="muted">浏览器直连仅适用于允许跨域的无凭据服务。生产环境需接入受控服务端及凭据管理。</p>
+   <div className="modal-actions"><button disabled={busy} onClick={close}>取消</button><button className="primary" disabled={busy||JSON.stringify(draft)===original||!draft.name.trim()||!validMcpEndpoint(draft.endpoint)} onClick={save}>保存服务</button></div></Dialog>}
+  {test&&<Dialog title={'测试工具 · '+test.tool.name} onClose={()=>{if(!busy)setTest(null)}}><label className="field">调用参数 JSON<textarea value={raw} onChange={e=>setRaw(e.target.value)}/></label><details><summary>输入结构</summary><pre>{JSON.stringify(test.tool.inputSchema,null,2)}</pre></details>{result&&<pre role="status">{result}</pre>}<div className="modal-actions"><button disabled={busy} onClick={()=>setTest(null)}>关闭</button><button className="primary" disabled={busy} onClick={()=>void runTest()}>{busy?'调用中…':'确认调用'}</button></div></Dialog>}
+ </div>;
+}
