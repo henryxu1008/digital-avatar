@@ -1,0 +1,13 @@
+server {
+    listen 443 ssl;
+    server_name platform.example.edu;
+    ssl_certificate /etc/letsencrypt/live/platform.example.edu/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/platform.example.edu/privkey.pem;
+    client_max_body_size 64k;
+    location / {
+        proxy_pass http://127.0.0.1:4310;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 120s;
+    }
+}

@@ -1,0 +1,22 @@
+[Unit]
+Description=Digital Avatar isolated execution service
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=digital-avatar-executor
+Group=digital-avatar-executor
+SupplementaryGroups=docker
+WorkingDirectory=/opt/digital-avatar
+EnvironmentFile=/etc/digital-avatar/execution.env
+ExecStartPre=/usr/bin/node deploy/check-config.mjs execution
+ExecStart=/usr/bin/node server/skill-execution-service.mjs
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

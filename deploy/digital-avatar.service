@@ -1,0 +1,21 @@
+[Unit]
+Description=Digital Avatar web platform
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=digital-avatar
+Group=digital-avatar
+WorkingDirectory=/opt/digital-avatar
+EnvironmentFile=/etc/digital-avatar/platform.env
+ExecStartPre=/usr/bin/node deploy/check-config.mjs web
+ExecStart=/usr/bin/node server/production.mjs
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
