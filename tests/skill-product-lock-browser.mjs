@@ -28,7 +28,7 @@ try{
  const check=dialog.getByRole('checkbox',{name:/学习提纲整理/});
  assert.equal(await check.isChecked(),true);assert.equal(await check.isDisabled(),true);
  assert.equal(await dialog.getByRole('button',{name:'移除 学习提纲整理'}).isDisabled(),true);
- assert.equal(await dialog.getByRole('button',{name:'清空可移除项'}).isDisabled(),true);
+ assert.equal(await dialog.getByRole('button',{name:'清空可移除项'}).count(),0);
  await dialog.getByRole('button',{name:'取消'}).click();
  console.log('Published skill association protection passed');
 }finally{await browser?.close();server.kill()}

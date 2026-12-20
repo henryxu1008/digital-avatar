@@ -19,22 +19,25 @@ import {mediaTasks,mediaTaskLabels} from './media-billing';
 import type {MediaTask} from './media-billing';
 
 const routingSnapshot=(r:ModelRouting)=>JSON.stringify({...r,automaticRouting:!!r.automaticRouting});
+type PreviewResult=string|{model:string;location:string;details:string[]};
 
 export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuard}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onModels:()=>void;leaveGuard?:{current:(()=>boolean)|null}}){
  const [activeTab,setActiveTab]=useState<RoutingTab>('basic');
  const [previewOpen,setPreviewOpen]=useState(false);const previewDialog=useDialogKeyboard(previewOpen,()=>setPreviewOpen(false));
+ const previewResultRef=useRef<HTMLDivElement>(null);
  const [previewSource,setPreviewSource]=useState<'saved'|'draft'>('saved');
  const [draft,setDraft]=useState<ModelRouting>(()=>structuredClone(routingFor(store)));
  const baseline=useRef(routingSnapshot(routingFor(store)));
  const [tab,setTab]=useState<'courses'|'products'>('courses'),[query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[pageNo,setPageNo]=useState(1);
  const [selectedRows,setSelectedRows]=useState<string[]>([]),[bulkModel,setBulkModel]=useState('');
  const [editing,setEditing]=useState<{id:string;name:string;model:number;sensitive:boolean}|null>(null),[backup,setBackup]=useState('');
- const [testUser,setTestUser]=useState(()=>store.users.find(u=>u.status==='启用'&&['学生端','教师端'].includes(u.role))?.id||''),[testCourse,setTestCourse]=useState(''),[testScene,setTestScene]=useState<typeof routingScenes[number]>('课堂答疑'),[result,setResult]=useState('');
+ const [testUser,setTestUser]=useState(()=>store.users.find(u=>u.status==='启用'&&['学生端','教师端'].includes(u.role))?.id||''),[testCourse,setTestCourse]=useState(''),[testScene,setTestScene]=useState<typeof routingScenes[number]>('课堂答疑'),[result,setResult]=useState<PreviewResult>('');
  const [testText,setTestText]=useState(''),[testImage,setTestImage]=useState(false);
  const [testKind,setTestKind]=useState<'conversation'|MediaTask>('conversation');
  const [testUserQuery,setTestUserQuery]=useState(''),[testCourseQuery,setTestCourseQuery]=useState('');
  const savedSnapshot=JSON.stringify([routingFor(store),store.models,store.courses.map(c=>[c.id,c.classId]),store.classes,store.users]);
  useEffect(()=>{setResult('')},[savedSnapshot,draft,previewSource]);
+ useEffect(()=>{if(result&&previewOpen)previewResultRef.current?.scrollIntoView({block:'nearest'})},[result,previewOpen]);
  const savedRouting=routingSnapshot(routingFor(store));
  useEffect(()=>{
   if(savedRouting!==baseline.current&&routingSnapshot(draft)===baseline.current){
@@ -66,6 +69,9 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  const eligibleUsers=store.users.filter(u=>u.status==='启用'&&['学生端','教师端'].includes(u.role));
  const testUsers=eligibleUsers.filter(u=>u.id===testUser||[u.name,u.id].join(' ').toLowerCase().includes(testUserQuery.trim().toLowerCase()));
  const testCourses=store.courses.filter(c=>String(c.id)===testCourse||[c.name,String(c.id)].join(' ').toLowerCase().includes(testCourseQuery.trim().toLowerCase()));
+ const validTestUser=eligibleUsers.some(u=>u.id===testUser);
+ const invalidTestCourse=testKind==='conversation'&&!!testCourse&&!store.courses.some(c=>c.id===+testCourse);
+ const invalidPreviewSource=previewSource==='draft'&&(conflict||!!validation.length);
  const rows=(tab==='courses'?store.courses.map(c=>({id:String(c.id),name:c.name,model:draft.courseModels?.[c.id]||0,sensitive:draft.sensitiveCourseIds.includes(c.id)})):
   (store.platformServices||[]).map(p=>({id:p.id,name:p.name,model:draft.productModels?.[p.id]||0,sensitive:false})));
  const filtered=rows.filter(r=>r.name.toLowerCase().includes(query.trim().toLowerCase())&&(filter==='all'||filter==='custom'&&r.model>0||filter==='default'&&!r.model||filter==='sensitive'&&r.sensitive));
@@ -120,13 +126,13 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
    const policy=routingFor(source);
    if(policy.restrictUsers&&!policy.allowedUserIds.includes(u.id)){setResult('未列入模型调用白名单。');return}
    const model=mediaRouteModel(source,testKind,u.role);
-   setResult(model?'配置命中 · '+model.name+' · '+(model.mediaBilling?.scope==='local'?'本地':'外部')+' · '+model.mediaBilling?.rates[testKind]+' 积分 / '+(testKind==='image-generation'?'张':'秒'):'没有可用的媒体模型。');return;
+   setResult(model?{model:model.name,location:model.mediaBilling?.scope==='local'?'本地':'外部',details:[model.mediaBilling?.rates[testKind]+' 积分 / '+(testKind==='image-generation'?'张':'秒')]}:'没有可用的媒体模型。');return;
   }
   const courseId=testCourse?+testCourse:undefined;
   const r=previewConversationRoute(source,u,testScene,{text:testText,hasImage:testImage},courseId);
   const backups=r.modelId!==undefined?textFallbacks(source,r.modelId,courseId,false,testImage):[];
   const routeLabel=r.source==='automatic'?(r.fallbackToGeneral?'复杂推理未匹配，使用普通问答模型':'全自动匹配：'+smartGroupLabels[r.group!]):r.source==='smart'?'智能匹配：'+smartGroupLabels[r.group!]:r.source==='capability'?'图片理解能力配置':r.source==='pinned'?'课程单独指定':'场景或默认配置';
-  setResult(r.error||('配置命中 · '+(store.models.find(m=>m.id===r.modelId)?.name||'')+' · '+(r.local?'本地':'外部')+' · '+routeLabel+' · '+(backups.length?'候选备用：'+backups.map(m=>m.name).join('、'):'无适用备用')))}
+  setResult(r.error||{model:store.models.find(m=>m.id===r.modelId)?.name||'',location:r.local?'本地':'外部',details:[routeLabel,backups.length?'候选备用：'+backups.map(m=>m.name).join('、'):'无适用备用']})}
  useEffect(()=>{if(!dirty)return;const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''};window.addEventListener('beforeunload',guard);return ()=>window.removeEventListener('beforeunload',guard)},[dirty]);
  useEffect(()=>{
   if(!leaveGuard||(!dirty&&!conflict))return;
@@ -134,7 +140,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
   leaveGuard.current=guard;return ()=>{if(leaveGuard.current===guard)leaveGuard.current=null};
  },[leaveGuard,dirty,conflict]);
  return <section className="model-allocation"><div className="course-list-toolbar"><div><h2>分配设置</h2><p className="muted">先设置默认文本模型，再按需要为课程、商品或教学场景指定模型。</p></div>
- <div className="actions"><button onClick={()=>{setResult('');setPreviewSource(dirty&&!conflict&&!validation.length?'draft':'saved');setPreviewOpen(true)}}>路由验证</button>{dirty&&!conflict&&<span className="routing-unsaved" role="status">有未保存修改</span>}{(dirty||conflict)&&<button onClick={reset}>放弃修改</button>}<button className="primary" disabled={!dirty||conflict||!!validation.length} onClick={save}>保存配置</button></div></div>
+ <div className="actions"><button onClick={()=>{setResult('');setTestKind('conversation');setTestImage(false);setPreviewSource(dirty&&!conflict&&!validation.length?'draft':'saved');setPreviewOpen(true)}}>检查模型选择</button>{dirty&&!conflict&&<span className="routing-unsaved" role="status">有未保存修改</span>}{(dirty||conflict)&&<button onClick={reset}>放弃修改</button>}<button className="primary" disabled={!dirty||conflict||!!validation.length} onClick={save}>保存配置</button></div></div>
  <section className="routing-section"><h3>选模方式</h3><label className="source"><input type="checkbox" checked={!!draft.automaticRouting} onChange={e=>patch({automaticRouting:e.target.checked})}/>全自动选模</label>
  <p className="muted">{draft.automaticRouting?'根据请求类型从已启用、已接入的模型中自动选择。新增模型会自动参与，课程与商品单独指定仍优先。媒体生成按对应类型预选模型，提交前可查看费率。':'手动指定默认模型、场景和候选顺序。'}</p></section>
  {conflict&&<p role="alert">配置已在其他页面更新，请重置后重新修改。</p>}
@@ -185,19 +191,33 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  <label className="source"><input type="checkbox" checked={!!draft.allowCourseWebSearch} onChange={e=>patch({allowCourseWebSearch:e.target.checked})}/>允许课程配置联网权限</label><p className="muted">此项控制课程的联网授权。实际检索需服务支持，敏感课程始终禁止联网检索。</p>
  <label className="source"><input type="checkbox" checked={draft.restrictUsers} onChange={e=>patch({restrictUsers:e.target.checked})}/>启用调用用户白名单</label>
  {draft.restrictUsers&&<RoutingUserEditor store={store} ids={draft.allowedUserIds} onChange={allowedUserIds=>patch({allowedUserIds})}/>}</section></RoutingPanel>
- {previewOpen&&<div className="overlay" onClick={()=>setPreviewOpen(false)}><div className="modal routing-preview-modal" ref={previewDialog} role="dialog" aria-modal="true" aria-label="路由验证" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>路由验证</h2><button aria-label="关闭" onClick={()=>setPreviewOpen(false)}>×</button></div><section className="routing-section"><h3>模拟路由</h3><p className="muted">模拟课程会话，不发送模型请求，也不验证密钥或服务连通性。</p>
- <label className="field">验证配置来源<select value={previewSource} onChange={e=>setPreviewSource(e.target.value as 'saved'|'draft')}><option value="saved">已保存配置</option><option value="draft" disabled={conflict||!!validation.length}>当前草稿{conflict||validation.length?'（请先修正问题）':''}</option></select></label>
- <div className="course-filters"><input aria-label="搜索测试用户" placeholder="搜索用户" value={testUserQuery} onChange={e=>setTestUserQuery(e.target.value)}/>
- <select aria-label="测试用户" value={eligibleUsers.some(u=>u.id===testUser)?testUser:''} onChange={e=>{setTestUser(e.target.value);setResult('')}}><option value="">选择用户</option>{testUsers.map(u=><option key={u.id} value={u.id}>{u.name} · {u.id}</option>)}</select>
- </div><label className="field">验证类型<select value={testKind} onChange={e=>{setTestKind(e.target.value as typeof testKind);setResult('')}}><option value="conversation">对话与图片理解</option>{mediaTasks.map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}</select></label>
- {testKind==='conversation'&&<><div className="course-filters">
- <input aria-label="搜索测试课程" placeholder="搜索课程" value={testCourseQuery} onChange={e=>setTestCourseQuery(e.target.value)}/>
- <select aria-label="测试课程" value={store.courses.some(c=>String(c.id)===testCourse)?testCourse:''} onChange={e=>{setTestCourse(e.target.value);setResult('')}}><option value="">无课程</option>{testCourses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
- <select aria-label="测试场景" value={testScene} onChange={e=>{setTestScene(e.target.value as typeof testScene);setResult('')}}>{routingScenes.map(s=><option key={s}>{s}</option>)}</select></div>
- <label className="field">模拟问题<textarea maxLength={2000} value={testText} placeholder="例如：请逐步推导这个公式" onChange={e=>{setTestText(e.target.value);setResult('')}}/></label>
- <label className="source"><input type="checkbox" checked={testImage} onChange={e=>{setTestImage(e.target.checked);setResult('')}}/>模拟包含图片</label>
- </>}{testKind!=='conversation'&&<p className="muted">仅模拟媒体模型选择和白名单，不检查余额或发送生成请求。</p>}
- <button disabled={!eligibleUsers.some(u=>u.id===testUser)||testKind==='conversation'&&!!testCourse&&!store.courses.some(c=>c.id===+testCourse)||previewSource==='draft'&&(conflict||!!validation.length)} onClick={check}>验证路由</button>{result&&<p role="status">{result}</p>}</section></div></div>}
+ {previewOpen&&<div className="overlay" onClick={()=>setPreviewOpen(false)}><div className="modal routing-preview-modal" ref={previewDialog} role="dialog" aria-modal="true" aria-label="检查模型选择" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><h2>检查模型选择</h2><p className="muted">模拟一次使用，查看系统会选择哪个模型。</p></div><button className="routing-preview-close" aria-label="关闭" onClick={()=>setPreviewOpen(false)}><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div><section className="routing-section">
+ <div className="routing-preview-source">当前使用 · {previewSource==='draft'?'未保存的草稿':'已保存配置'}</div>
+ <div className="routing-preview-fields">
+ <div className="field"><label htmlFor="routing-test-user">使用者</label>{store.users.length>8&&<input aria-label="搜索测试用户" placeholder="搜索姓名或账号" value={testUserQuery} onChange={e=>setTestUserQuery(e.target.value)}/>}
+ <select id="routing-test-user" data-dialog-initial-focus aria-label="测试用户" value={testUser} onChange={e=>{setTestUser(e.target.value);setResult('')}}><option value="">选择学生或教师</option>{testUser&&!validTestUser&&<option value={testUser} disabled>账号已停用或删除</option>}{testUsers.map(u=><option key={u.id} value={u.id}>{u.name} · {u.id}</option>)}</select></div>
+ {testKind==='conversation'&&<>
+ <div className="field"><label htmlFor="routing-test-course">使用课程（可选）</label>{store.courses.length>8&&<input aria-label="搜索测试课程" placeholder="搜索课程" value={testCourseQuery} onChange={e=>setTestCourseQuery(e.target.value)}/>}
+ <select id="routing-test-course" aria-label="测试课程" value={testCourse} onChange={e=>{setTestCourse(e.target.value);setResult('')}}><option value="">不指定课程</option>{invalidTestCourse&&<option value={testCourse} disabled>课程已删除</option>}{testCourses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+ <label className="field routing-preview-wide">教学场景<select aria-label="测试场景" value={testScene} onChange={e=>{setTestScene(e.target.value as typeof testScene);setResult('')}}>{routingScenes.map(s=><option key={s}>{s}</option>)}</select></label>
+ <label className="field routing-preview-wide">模拟问题<textarea maxLength={2000} value={testText} placeholder="例如：请逐步推导这个公式。留空按普通问答测试。" onChange={e=>{setTestText(e.target.value);setResult('')}}/></label>
+ </>}
+ </div>
+ <details className="routing-preview-advanced"><summary><span>高级设置</span>{(testKind!=='conversation'||testImage)&&<small>{testKind==='conversation'?'包含图片':mediaTaskLabels[testKind]}</small>}</summary>
+ <label className="field">使用哪份配置<select aria-label="验证配置来源" value={previewSource} onChange={e=>setPreviewSource(e.target.value as 'saved'|'draft')}><option value="saved">已保存配置</option><option value="draft" disabled={conflict||!!validation.length}>当前草稿{conflict||validation.length?'（请先修正问题）':''}</option></select></label>
+ <label className="field">模拟任务类型<select aria-label="验证类型" value={testKind} onChange={e=>{setTestKind(e.target.value as typeof testKind);setTestImage(false);setResult('')}}><option value="conversation">对话与图片理解</option>{mediaTasks.map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}</select></label>
+ {testKind==='conversation'?<label className="source"><input type="checkbox" checked={testImage} onChange={e=>{setTestImage(e.target.checked);setResult('')}}/>模拟用户上传图片</label>:<p className="muted">媒体任务仅检查模型选择和白名单，不检查余额。</p>}
+ <small className="muted">有未保存修改时，可选择当前草稿预览效果。</small></details>
+ {!eligibleUsers.length&&<p role="status">暂无启用的学生或教师账号可供模拟。</p>}
+ {eligibleUsers.length>0&&!validTestUser&&<p className="muted" role="status">请选择有效的学生或教师账号。</p>}
+ {invalidTestCourse&&<p className="muted" role="status">所选课程已删除，请重新选择或选择不指定课程。</p>}
+ {invalidPreviewSource&&<p className="muted" role="status">草稿已失效，请在高级设置中切换至已保存配置。</p>}
+ <div className="routing-preview-footer"><small className="muted">仅模拟，不调用模型或扣积分</small><button className="primary routing-preview-submit" disabled={!validTestUser||invalidTestCourse||invalidPreviewSource} onClick={check}>查看选模结果</button></div>
+ {result&&<div ref={previewResultRef} className={'routing-preview-result'+(typeof result==='string'?' is-error':'')} role="status">
+  {typeof result!=='string'?<><small>已选中模型</small><div className="routing-preview-model"><strong>{result.model}</strong><span>{result.location}</span></div>
+   {result.details.map((part,i)=><p key={i}>{part}</p>)}</>:<><strong>未能选中模型</strong><p>{result}</p></>}
+ </div>}
+ </section></div></div>}
  {editing&&<div className="overlay" onClick={requestClose}><div className="modal" ref={dialog} role="dialog" aria-modal="true" aria-label="设置模型分配" onClick={e=>e.stopPropagation()}><h2>设置 · {editing.name}</h2><p className="muted">选择使用的模型，或在下拉框中恢复默认规则。应用后需保存配置。</p><label className="field">指定模型<select value={editing.model||''} onChange={e=>setEditing({...editing,model:+e.target.value})}>{options}</select></label>{tab==='courses'&&<label className="source"><input type="checkbox" checked={editing.sensitive} onChange={e=>setEditing({...editing,sensitive:e.target.checked})}/>敏感课程仅使用本地模型</label>}
  {editing.sensitive&&editing.model===0&&<p role={inheritedLocal?undefined:'alert'} className="muted">{inheritedLocal?'所有场景的继承模型均为本地接口。':'部分场景未配置本地模型，请为敏感课程单独指定本地模型。'}</p>}
  {!editingExists&&<p role="alert">分配对象已删除，请关闭窗口。</p>}
