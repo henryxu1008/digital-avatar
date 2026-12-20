@@ -14,13 +14,14 @@ try{
   localStorage.setItem(key,JSON.stringify(s))});await p.reload();
  await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('场景路由'));
+ await p.getByRole('tab',{name:'智能选模'}).click();
  await p.getByLabel('按会话内容自动选择模型').check();
  await p.getByLabel('复杂推理模型').selectOption('999');
  await p.locator('.smart-order').filter({hasText:'复杂推理'}).getByRole('button',{name:'添加',exact:true}).click();
  await p.getByLabel('图片理解模型').selectOption('999');
  await p.locator('.smart-order').filter({hasText:'图片理解'}).getByRole('button',{name:'添加',exact:true}).click();
  await btn('保存配置').click();await p.getByText('模型分配已保存。',{exact:true}).waitFor();
- await p.getByText('检查已保存的配置',{exact:true}).click();
+ await p.getByRole('tab',{name:'路由验证'}).click();
  await p.getByLabel('模拟问题').fill('请推导公式');await btn('验证路由').click();
  await p.getByText(/配置命中 · vision-reason.*智能匹配/).waitFor();
  await p.getByLabel('模拟包含图片').check();await btn('验证路由').click();

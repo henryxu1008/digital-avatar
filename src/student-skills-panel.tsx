@@ -6,6 +6,7 @@ import {skillsFor,saveSkill,removeSkill,testSkillInput,skillDeletionBlock,skillB
 import type {SkillInput,StudentSkill,SkillKind,SkillBackend} from './student-skills';
 import './student-skills.css';
 import {SkillCreationAssistant} from './skill-creation-assistant';
+import {creationAllowed} from './skill-creation-policy';
 import {settleCreation} from './skill-creation-billing';
 import {useSkillDialog} from './skill-dialog';
 import {isOfficialSkill,officialSkillExample} from './platform-skill-templates';
@@ -67,7 +68,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const selectedReferences=(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.skillId===selected?.id);
  useEffect(()=>{if(detail&&!selected){setDetail('');notify('该技能已不存在或权限已失效')}if(remove&&!pendingDelete){setRemove('');notify('该技能已不存在或权限已失效')}if(draft?.id&&!skills.some(k=>k.id===draft.id)){setDraft(null);notify('该技能已不存在或权限已失效')}},[detail,selected?.id,remove,pendingDelete?.id,draft?.id,skills.map(k=>k.id).join('|')]);
  return <div className="note-workspace skill-workspace">
- <section className="table-wrap skill-library"><div className="course-list-toolbar"><div className="knowledge-add-types">{['全部','官方模板','内置技能','我创建的'].map(t=><button key={t} className={scope===t?'selected':''} aria-pressed={scope===t} onClick={()=>{setScope(t);setKind('全部');setPage(1)}}>{t}</button>)}</div><div className="course-filters">{scope!=='内置技能'&&scope!=='官方模板'&&<select aria-label="技能类型筛选" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}><option value="全部">全部类型</option>{kinds.filter(k=>scope==='全部'||(scope==='内置技能'?k==='builtin':k!=='builtin')).map(k=><option key={k} value={k}>{labels[k]}</option>)}</select>}<input aria-label="搜索技能" placeholder="搜索名称或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><button onClick={()=>beginDraft(blank())}>高级配置</button><button className="primary" onClick={()=>setCreator(true)}>技能创建助手</button></div></div>
+ <section className="table-wrap skill-library"><div className="course-list-toolbar"><div className="knowledge-add-types">{['全部','官方模板','内置技能','我创建的'].map(t=><button key={t} className={scope===t?'selected':''} aria-pressed={scope===t} onClick={()=>{setScope(t);setKind('全部');setPage(1)}}>{t}</button>)}</div><div className="course-filters">{scope!=='内置技能'&&scope!=='官方模板'&&<select aria-label="技能类型筛选" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}><option value="全部">全部类型</option>{kinds.filter(k=>scope==='全部'||(scope==='内置技能'?k==='builtin':k!=='builtin')).map(k=><option key={k} value={k}>{labels[k]}</option>)}</select>}<input aria-label="搜索技能" placeholder="搜索名称或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><button onClick={()=>beginDraft(blank())}>高级配置</button>{creationAllowed(store,user.id)&&<button className="primary" onClick={()=>setCreator(true)}>技能创建助手</button>}</div></div>
  <p className="muted">官方模板已配置用途和任务指引。可查看示例，再到「我的分身 → 能力配置」选择并保存。</p>
  <div className="skill-card-grid" role="list" aria-label="技能列表">
  {shown.slice((current-1)*10,current*10).map(k=><article key={k.id} className="skill-card" role="listitem" aria-label={k.name}>

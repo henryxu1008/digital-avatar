@@ -3,14 +3,15 @@ import {activeUser,audit} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {StudentSkill,SkillField} from './student-skills.ts';
 import {officialSkillTemplates} from './platform-skill-templates.ts';
-import {freezeLegacySkill} from './product-skill-snapshot.ts';
+import {freezeLegacySkill,freezeDeletedProductSkill} from './product-skill-snapshot.ts';
 
 export type PlatformSkill={id:string;name:string;description:string;category:string;instruction:string;fields:SkillField[];outputSchema:string;roles:('教师端'|'学生端')[];enabled:boolean;updatedAt:string};
 const seed:PlatformSkill={id:'builtin-outline',name:'学习提纲整理',description:'根据主题整理学习目标、知识点与练习建议。',category:'学习辅助',instruction:'根据用户主题整理学习目标、核心知识点、学习顺序和练习建议。信息不足时说明需要补充的内容。',fields:[{name:'topic',type:'string',required:true}],outputSchema:'{"type":"object"}',roles:['教师端','学生端'],enabled:true,updatedAt:''};
 export function platformSkills(s:Store):PlatformSkill[]{
- const saved=s.platformSkills??[seed];
+ const removed=new Set(s.removedPlatformSkillIds||[]);
+ const saved=(s.platformSkills??[seed]).filter(k=>!removed.has(k.id));
  // Add new official templates while preserving edits and disabled states already saved.
- return [...saved,...officialSkillTemplates.filter(t=>!saved.some(k=>k.id===t.id||k.name===t.name))];
+ return [...saved,...officialSkillTemplates.filter(t=>!removed.has(t.id)&&!saved.some(k=>k.id===t.id||k.name===t.name))];
 }
 export function visiblePlatformSkills(s:Store,u:User):PlatformSkill[]{
  const actor=activeUser(s,u.id);return actor&&(actor.role==='教师端'||actor.role==='学生端')?platformSkills(s).filter(k=>k.roles.includes(actor.role as '教师端'|'学生端')):[];
@@ -19,6 +20,7 @@ export function builtinSkillsFor(s:Store,u:User):StudentSkill[]{
  return visiblePlatformSkills(s,u).map(k=>({id:k.id,name:k.name,description:k.description,kind:'builtin',fields:k.fields,outputSchema:k.outputSchema,config:k.instruction,enabled:k.enabled,avatarIds:(s.personal[u.id]?.skillBindings?.[k.id]||[]).filter(id=>s.personal[u.id]?.avatars.some(a=>a.id===id)),updatedAt:k.updatedAt}));
 }
 export function platformSkillIssue(s:Store,k:PlatformSkill):string{
+ if(s.removedPlatformSkillIds?.includes(k.id))return '此技能已删除，请创建新技能。';
  if(!/^builtin-[a-zA-Z0-9-]{1,80}$/.test(k.id)||!k.name.trim()||k.name.trim().length>80||!k.category.trim()||k.category.length>40||!k.description.trim()||k.description.length>500||!k.instruction.trim()||k.instruction.length>12000)return '请完善名称、分类、用途及执行说明。';
  if(platformSkills(s).some(x=>x.id!==k.id&&x.name===k.name.trim()))return '技能名称已存在。';
  if(!k.roles.length||k.roles.some(r=>!['教师端','学生端'].includes(r)))return '请选择开放范围。';
@@ -33,3 +35,25 @@ export function savePlatformSkill(s:Store,u:User,k:PlatformSkill):Store{
  return audit({...base,platformSkills:old?all.map(x=>x.id===k.id?item:x):[item,...all]},u,(old?'更新':'新增')+'内置技能 '+item.name);
 }
 export function platformSkillUsage(s:Store,id:string){return Object.values(s.personal).reduce((n,p)=>n+(p.skillBindings?.[id]||[]).filter(id=>p.avatars.some(a=>a.id===id)).length,0)}
+
+export function platformSkillDeletionIssue(s:Store,id:string):string{
+ if(!platformSkills(s).some(k=>k.id===id))return '技能不存在或已删除。';
+ const bindings=platformSkillUsage(s,id);
+ if(bindings)return '仍有 '+bindings+' 个分身关联此技能，请先在分身能力配置中解除关联。';
+ const products=Object.values(s.personal).flatMap(p=>p.trainingProducts||[]).filter(p=>p.skillId===id&&p.status!=='已下架');
+ if(products.length)return '仍有 '+products.length+' 个当前商品引用此技能，请先更换技能或处理商品。';
+ return '';
+}
+export function removePlatformSkill(s:Store,u:User,id:string):Store{
+ if(!canManageAdminPage(s,u,'技能管理')||platformSkillDeletionIssue(s,id))return s;
+ const skill=platformSkills(s).find(k=>k.id===id)!;
+ const base=freezeDeletedProductSkill(s,{id:skill.id,name:skill.name,description:skill.description,kind:'builtin',config:skill.instruction});
+ const personal={...base.personal};
+ for(const [owner,p] of Object.entries(personal)){
+  if(p.skillBindings&&Object.hasOwn(p.skillBindings,id)){
+   const bindings={...p.skillBindings};delete bindings[id];personal[owner]={...p,skillBindings:bindings};
+  }
+ }
+ return audit({...base,personal,platformSkills:platformSkills(s).filter(k=>k.id!==id),
+  removedPlatformSkillIds:[...new Set([...(s.removedPlatformSkillIds||[]),id])]},u,'删除内置技能 '+skill.name);
+}

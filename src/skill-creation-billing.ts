@@ -1,5 +1,6 @@
 import type {Store} from './identity.ts';
 import {activeUser} from './identity.ts';
+import {creationAllowed,creationPolicyMatches,creationPolicy} from './skill-creation-policy.ts';
 import {resolveModelRoute} from './model-routing.ts';
 import {modelPointRates} from './model-point-pricing.ts';
 import {serviceCost} from './service-policy.ts';
@@ -13,11 +14,12 @@ export type SkillCreationUsage={id:string;userId:string;modelId:number;modelName
 export type CreationAuthorization={id:string;userId:string;modelId:number;signature:string};
 function pricingSignature(s:Store,id:number){
  const m=s.models.find(x=>x.id===id);
- return JSON.stringify([m?.id,m?.name,m?.provider,m?.connection,m?.pointRates]);
+ return JSON.stringify([m?.id,m?.name,m?.provider,m?.connection,m?.pointRates,creationPolicy(s).revision]);
 }
 export function creationBillingQuote(s:Store,userId:string,messages:{role:string;content:string}[],preflight=true){
  const user=activeUser(s,userId);
- if(!user||!['学生端','教师端'].includes(user.role)||!s.personal[userId])return {error:'登录状态或权限已失效。'};
+ if(!user||!creationAllowed(s,userId))return {error:'技能创建助手未开放或当前账号无权限。'};
+ if(!creationPolicyMatches(s,messages))return {error:'助手配置已更新，请重新生成草稿。'};
  if(messages.some(m=>contentBlocked(s,m.content,'对话输入')))return {error:'创建指令未通过内容安全规则。'};
  const route=resolveModelRoute(s,user,'通用对话');
  if(route.error||route.modelId===undefined)return {error:route.error||'尚未配置模型。'};

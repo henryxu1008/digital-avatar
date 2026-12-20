@@ -37,3 +37,25 @@ export function freezeLegacySkill(s:Store,k:InstructionSource,ownerId?:string):S
  }
  return changed?{...s,personal}:s;
 }
+
+
+// Preserve legacy product versions before their source is removed from the catalog.
+export function freezeDeletedProductSkill(s:Store,k:InstructionSource):Store{
+ const snapshot=snapshotProductSkill(k);if(!snapshot)return s;
+ let changed=false;const personal={...s.personal};
+ for(const [id,p] of Object.entries(s.personal)){
+  if(!p.trainingProducts)continue;
+  let touched=false;
+  const preserve=<T extends {skillId:string;skillSnapshot?:ProductSkillSnapshot}>(v:T):T=>{
+   if(v.skillId!==k.id||v.skillSnapshot)return v;
+   touched=true;return {...v,skillSnapshot:snapshot};
+  };
+  const products=p.trainingProducts.map(product=>{
+   const current=preserve(product);
+   const versions=product.versions?.map(preserve);
+   return versions&&versions.some((v,i)=>v!==product.versions![i])?{...current,versions}:current;
+  });
+  if(touched){changed=true;personal[id]={...p,trainingProducts:products}}
+ }
+ return changed?{...s,personal}:s;
+}
