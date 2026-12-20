@@ -22,6 +22,12 @@
 .cap-dialog.modal{width:min(760px,94vw);max-width:760px;max-height:90dvh;padding:22px;overflow:auto}
 .cap-dialog .modal-head{margin-bottom:16px}
 .cap-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cap-draft-assistant{border:1px solid #dedaf1;border-radius:12px;padding:12px 14px;background:#faf9ff}
+.cap-draft-assistant>button{color:#5140ba}
+.cap-draft-body{display:grid;gap:12px;margin-top:12px}
+.cap-draft-body p,.cap-draft-preview p{margin:0;line-height:1.6}
+.cap-draft-preview{display:grid;gap:8px;padding:14px;border-radius:10px;background:white;border:1px solid #e2def3;overflow-wrap:anywhere}
+.cap-draft-preview button{justify-self:start}
 .cap-wide{grid-column:1/-1}
 .cap-form .field{margin:0}
 .cap-form textarea,.cap-dialog textarea{min-height:90px;resize:vertical}
