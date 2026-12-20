@@ -3,7 +3,8 @@ import {useEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
 import type {DiscoverAgent} from './agent-directory';
-import {roomsFor} from './discussion-rooms';
+import {roomsFor,setRoomRole} from './discussion-rooms';
+import type {RoomView} from './discussion-rooms';
 import {MarketConversation} from './market-workspace';
 import {marketSessions,startMarketConversation} from './market-conversations';
 import {enabledServiceCategories} from './service-policy';
@@ -61,6 +62,47 @@ function TargetPicker({targets,categories,mode,onClose,onConfirm,onBrowse}:{targ
  </div></div>;
 }
 
+function TeachingGroupPicker({store,rooms,onClose,onOpen,onManage}:{store:Store;rooms:ReturnType<typeof roomsFor>;onClose:()=>void;onOpen:(id:string)=>void;onManage?:()=>void}){
+ const [query,setQuery]=useState('');
+ const dialog=useDialogKeyboard(true,onClose);
+ const groups=rooms.filter(r=>r.valid&&r.origin==='class').map(r=>{
+  const group=store.studentGroups?.find(g=>g.id===r.classGroupId),cls=store.classes.find(c=>c.id===group?.classId);
+  const courses=store.courses.filter(c=>c.classId===cls?.id).map(c=>c.name).join('、');
+  return {...r,className:cls?.name||'授权班级',courses};
+ });
+ const visible=groups.filter(g=>(g.name+' '+g.className+' '+g.courses).toLowerCase().includes(query.trim().toLowerCase()));
+ return <div className="conversation-dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="conversation-dialog" role="dialog" aria-modal="true" aria-labelledby="teaching-group-title" ref={dialog}>
+  <div className="conversation-dialog-head"><div><h2 id="teaching-group-title">小组讨论</h2><p>选择已授权的教学分组，进入对应讨论。</p></div><button type="button" onClick={onClose} aria-label="关闭小组讨论">×</button></div>
+  <input aria-label="搜索教学分组" placeholder="搜索分组、班级或课程" value={query} onChange={e=>setQuery(e.target.value)}/>
+  <div className="conversation-picker-list teaching-group-list">{visible.map(g=><button type="button" className="teaching-group-option" key={g.id} onClick={()=>onOpen(g.id)}>
+   <span className="conversation-option-icon"><TargetIcon kind="群聊"/></span><span className="conversation-option-copy"><b>{g.name}</b><small>{g.className} · {g.people.length} 位成员{g.courses?' · '+g.courses:''}</small></span><span aria-hidden="true">→</span>
+  </button>)}{!visible.length&&<div className="conversation-picker-empty" role="status"><b>{query?'没有匹配的分组':'暂无授权教学分组'}</b><p>{query?'请尝试其他关键词。':'教师可在班级管理中配置教学分组。'}</p>{query&&<button type="button" onClick={()=>setQuery('')}>清除搜索</button>}</div>}</div>
+  <div className="conversation-dialog-actions"><span>共 {visible.length} 个分组</span>{onManage&&<button type="button" onClick={onManage}>管理教学分组</button>}<button type="button" onClick={onClose}>关闭</button></div>
+ </div></div>;
+}
+
+function GroupMembersDialog({room,store,user,platform,setStore,onClose}:{room:RoomView;onClose:()=>void}&Shared){
+ const dialog=useDialogKeyboard(true,onClose);
+ const [editing,setEditing]=useState<string|null>(null),[value,setValue]=useState(''),[feedback,setFeedback]=useState('');
+ function save(){
+  if(!editing||!value.trim())return;
+  const key='user:'+editing,next=setRoomRole(store,user,platform,room.id,key,value);
+  if(next===store){setFeedback('角色未保存，请检查当前授权。');return}
+  setStore(s=>setRoomRole(s,user,platform,room.id,key,value));setEditing(null);setFeedback('角色分工已保存。');
+ }
+ return <div className="conversation-dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="conversation-dialog" role="dialog" aria-modal="true" aria-labelledby="group-members-title" ref={dialog}>
+  <div className="conversation-dialog-head"><div><h2 id="group-members-title">小组成员</h2><p>{room.name} · {room.people.length} 位成员</p></div><button type="button" aria-label="关闭小组成员" onClick={onClose}>×</button></div>
+  <div className="conversation-picker-list teaching-member-list">{room.people.map(p=><div className="teaching-member" key={p.id}>
+   <div><b>{p.name}</b><small>{p.role}{p.id===user.id?' · 本人':''}</small></div>
+   {room.canAssignRoles&&editing!==p.id&&<button type="button" onClick={()=>{setEditing(p.id);setValue(p.role);setFeedback('')}}>设置分工</button>}
+   {editing===p.id&&room.canAssignRoles&&<form onSubmit={e=>{e.preventDefault();save()}}><label>角色分工<input aria-label="角色分工" maxLength={60} value={value} onChange={e=>setValue(e.target.value)}/></label><button type="button" onClick={()=>setEditing(null)}>取消</button><button type="submit" className="primary" disabled={!value.trim()||value.trim()===p.role}>保存</button></form>}
+  </div>)}</div>
+  {room.canAssignRoles&&<p className="muted">分工用于展示讨论职责，成员权限由班级分组决定。</p>}
+  {feedback&&<p role="status">{feedback}</p>}
+  <div className="conversation-dialog-actions"><button type="button" onClick={onClose}>关闭</button></div>
+ </div></div>;
+}
+
 export function ConversationFavorites({store,user,setStore,platform,onOpen}:Shared&{onOpen:(key:string)=>void}){
  const keys=favoriteConversationKeys(store,user),targets=conversationTargets(store,user,platform);
  const [expanded,setExpanded]=useState(false);
@@ -71,18 +113,18 @@ export function ConversationFavorites({store,user,setStore,platform,onOpen}:Shar
  </section>;
 }
 
-export function ConversationHome({store,user,setStore,platform,initialRoomId,requestedTarget,onBrowse}:Shared&{initialRoomId?:string;requestedTarget?:ConversationRequest;onBrowse?:()=>void}){
+export function ConversationHome({store,user,setStore,platform,initialRoomId,requestedTarget,onBrowse,onManageGroups}:Shared&{initialRoomId?:string;requestedTarget?:ConversationRequest;onBrowse?:()=>void;onManageGroups?:()=>void}){
  const targets=conversationTargets(store,user,platform),rooms=roomsFor(store,user,platform).filter(r=>r.valid);
  const favorites=favoriteConversationKeys(store,user),sessions=marketSessions(store,{userId:user.id});
  const drafts=useRef(new Map<string,{text:string;product:string}>()),roomDrafts=useRef(new Map<string,{text:string;key:string}>());
  const [selection,setSelection]=useState(()=>initialRoomId&&rooms.some(r=>r.id===initialRoomId)?'room:'+initialRoomId:sessions[0]?threadKey(sessions[0].id):'');
  const [selected,setSelected]=useState<string[]>(()=>selection?[selection]:[]);
- const [picker,setPicker]=useState<'new'|'choose'|null>(null),[expanded,setExpanded]=useState(false),[notice,setNotice]=useState(''),[showHelp,setShowHelp]=useState(false);
+ const [picker,setPicker]=useState<'new'|'choose'|'groups'|null>(null),[notice,setNotice]=useState(''),[showHelp,setShowHelp]=useState(false),[showMembers,setShowMembers]=useState(false);
  const section=useRef<HTMLElement>(null),log=useRef<HTMLDivElement>(null);
  const session=selection.startsWith('thread:')?sessions.find(c=>threadKey(c.id)===selection):undefined;
  const entryKey=session?.agentKey||selection;
  const room=rooms.find(r=>'room:'+r.id===selection),target=targets.find(t=>t.key===selection);
- function activate(key:string){setSelection(key);if(key)setSelected(old=>[key,...old.filter(k=>k!==key)]);setNotice('');setShowHelp(false)}
+ function activate(key:string){setSelection(key);if(key)setSelected(old=>[key,...old.filter(k=>k!==key)]);setNotice('');setShowHelp(false);setShowMembers(false)}
  useEffect(()=>{
   if(requestedTarget&&targets.some(t=>t.key===requestedTarget.key)){
    setSelection(requestedTarget.key);setSelected(old=>[requestedTarget.key,...old.filter(k=>k!==requestedTarget.key)]);
@@ -92,7 +134,10 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  useEffect(()=>{
   const valid=new Set(targets.map(t=>t.key));
   setSelected(old=>old.every(k=>valid.has(k))?old:old.filter(k=>valid.has(k)));
-  if(selection&&!valid.has(selection))setSelection('');
+  if(selection&&!valid.has(selection)){
+   if(selection.startsWith('room:'))roomDrafts.current.delete(selection.slice(5));
+   setSelection('');setShowMembers(false);setNotice('当前会话授权已变更，请重新选择。');
+  }
  },[targets.map(t=>t.key).join('|'),selection]);
  useEffect(()=>{if(log.current)log.current.scrollTop=log.current.scrollHeight},[selection,room?.messages.length]);
  function confirm(keys:string[]){
@@ -121,23 +166,22 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  }).filter(r=>(r.t.name+' '+r.preview+' '+r.t.kind).toLowerCase().includes(query.trim().toLowerCase()))
  .sort((a,b)=>b.time.localeCompare(a.time));
  const day=(time:string)=>{const d=new Date(time);if(!Number.isFinite(d.getTime()))return '历史会话';const now=new Date(),y=new Date();y.setDate(now.getDate()-1);return d.toDateString()===now.toDateString()?'今天':d.toDateString()===y.toDateString()?'昨天':d.toLocaleDateString('zh-CN',{year:'numeric',month:'numeric',day:'numeric'})};
- const favoriteKey=session?threadKey(session.id):selection;
  const groups=[...new Set(rows.map(r=>day(r.time)))];
  return <section ref={section} className="home-ai-entry conversation-home chat-workspace">
  <div className="home-ai-heading"><div className="conversation-title"><h2>会话工作区</h2></div><button type="button" className="text-link" aria-expanded={showHelp} onClick={()=>setShowHelp(!showHelp)}>{showHelp?'收起说明':'使用说明'}</button></div>
- {showHelp&&<p className="conversation-help">新建会话会创建独立记录。选择聊天对象可一次打开多个对象并继续已有会话。会话可单独收藏，商品调用按规则扣除积分。</p>}
+ {showHelp&&<p className="conversation-help">新建会话会创建独立记录。选择聊天对象可继续已有会话。小组讨论进入已授权的教学分组。点击列表旁的星标可收藏会话，商品调用按规则扣除积分。</p>}
  <div className="chat-workspace-layout">
  <div className="chat-session-list" role="region" aria-label="会话列表">
  <h3>会话</h3>
  <button type="button" className="primary chat-new" onClick={()=>setPicker('new')}><span aria-hidden="true">＋ </span>新建会话</button>
+ <button type="button" className="chat-groups" onClick={()=>setPicker('groups')}><TargetIcon kind="群聊"/>小组讨论</button>
  <button type="button" className="chat-choose" onClick={()=>setPicker('choose')}>选择聊天对象</button>
- <button type="button" className="chat-current-favorite" disabled={!target} aria-pressed={!!target&&favorites.includes(favoriteKey)} title={!target?translate('请先选择会话'):undefined} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,favoriteKey))}><span aria-hidden="true">{target&&favorites.includes(favoriteKey)?'★':'☆'}</span>{translate(target&&favorites.includes(favoriteKey)?'取消收藏当前会话':'收藏当前会话')}</button>
  <input type="search" aria-label="搜索会话" placeholder="搜索会话" value={query} onChange={e=>setQuery(e.target.value)}/>
  <div className="chat-session-scroll">
  {groups.map(group=><div className="chat-session-group" key={group}><h4>{translate(group)}</h4>
  {rows.filter(r=>day(r.time)===group).map(r=><div className={'chat-session-row '+(selection===r.key?'active':'')} role="group" aria-label={r.t.name} key={r.key}><button type="button" className="chat-session-open" aria-pressed={selection===r.key} onClick={()=>activate(r.key)}>
  <span className="conversation-option-icon"><TargetIcon kind={r.t.kind==='群聊'?'群聊':r.t.category||'学习辅导'}/></span>
- <span className="chat-session-copy"><b>{r.t.name}</b><small>{r.preview}</small></span>
+ <span className="chat-session-copy"><b>{r.t.name}</b>{r.t.kind==='群聊'&&<span className="chat-group-label">{rooms.find(g=>'room:'+g.id===r.key)?.origin==='class'?'小组讨论':'群聊'}</span>}<small>{r.preview}</small></span>
  {r.time&&Number.isFinite(new Date(r.time).getTime())&&<time className="chat-session-time" dateTime={r.time}>{day(r.time)==='今天'?new Date(r.time).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',hour12:false}):new Date(r.time).toLocaleDateString(document.documentElement.lang,{month:'2-digit',day:'2-digit'})}</time>}
  </button><button type="button" className="chat-row-favorite" aria-label={favorites.includes(r.key)?'取消收藏':'收藏会话'} aria-pressed={favorites.includes(r.key)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,r.key))}>{favorites.includes(r.key)?'★':'☆'}</button></div>)}</div>)}
  {!rows.length&&<p className="chat-list-empty">{query?'没有匹配的会话。':'暂无会话，选择聊天对象开始交流。'}</p>}
@@ -145,14 +189,15 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  <div className="chat-workspace-pane">
  <div className="chat-pane-head"><span className="conversation-option-icon"><TargetIcon kind={room?'群聊':target?.category||'学习辅导'}/></span>
  <div><h3>{target?.name||'聊天窗口'}</h3><p>{target?(room?'授权群聊':target.available?(target.detail||target.kind):'历史记录 · 仅供查看'):'请选择聊天对象或新建会话'}</p></div>
+ {room?.origin==='class'&&<button type="button" className="chat-members-button" onClick={()=>setShowMembers(true)}>查看成员</button>}
  </div>
  {notice&&<p role="alert">{notice}</p>}
  {room?<><div ref={log} className="home-chat-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=><div key={m.id} className={m.senderId===user.id?'home-chat-user':'home-room-other'}><small>{room.people.find(p=>p.id===m.senderId)?.name||'成员'}</small><div>{m.q}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div><RoomServiceReply message={m}/></div>):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
  <RoomComposer key={room.id} store={store} user={user} platform={platform} setStore={setStore} roomId={room.id} drafts={roomDrafts.current}/></>:
  target?<div className="conversation-home-market"><MarketConversation key={selection} drafts={drafts.current} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id}/></div>:
- <><div className="chat-pane-empty"><h3>开始一次对话</h3><p>从左侧选择聊天对象，或新建会话。</p></div>
- <div className="chat-empty-compose"><textarea aria-label="会话消息" placeholder="选择聊天对象后输入消息…" disabled/><div><button type="button" disabled>添加文件</button><button type="button" disabled>语音输入</button><button type="button" className="primary" disabled>发送</button></div></div></>}
+ <div className="chat-pane-empty"><h3>开始一次对话</h3><p>从左侧选择聊天对象或授权小组。</p></div>}
  </div></div>
- {picker&&<TargetPicker targets={targets} categories={enabledServiceCategories(store)} mode={picker} onClose={()=>setPicker(null)} onConfirm={confirm} onBrowse={onBrowse?()=>{setPicker(null);onBrowse()}:undefined}/>}
+ {picker==='groups'?<TeachingGroupPicker store={store} rooms={rooms} onClose={()=>setPicker(null)} onOpen={id=>{activate('room:'+id);setPicker(null)}} onManage={user.role==='教师端'&&onManageGroups?()=>{setPicker(null);onManageGroups()}:undefined}/>:picker&&<TargetPicker targets={targets} categories={enabledServiceCategories(store)} mode={picker} onClose={()=>setPicker(null)} onConfirm={confirm} onBrowse={onBrowse?()=>{setPicker(null);onBrowse()}:undefined}/>}
+ {showMembers&&room&&<GroupMembersDialog key={room.id} room={room} store={store} user={user} platform={platform} setStore={setStore} onClose={()=>setShowMembers(false)}/>}
  </section>;
 }

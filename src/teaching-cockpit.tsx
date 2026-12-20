@@ -30,7 +30,7 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  return <div className="student-home student-home-v3 student-home-premium student-home-chat teaching-home">
  <div className="home-welcome"><div className="home-identity"><span className="home-avatar" aria-hidden="true">{user.name.slice(0,1)}</span><div><h1>你好，{user.name}{user.name.endsWith('老师')?'':'老师'}</h1><p>教学驾驶舱 · 查看教学事项，开展群聊与商品会话。</p></div></div>
  <button className="home-points" onClick={()=>onPage('个人积分')}><span className="home-points-icon">◈</span><span className="home-points-copy"><span>个人积分余额</span><strong>{(store.personal[user.id]?.points||0).toFixed(4)}</strong></span><span className="home-points-arrow">›</span></button></div>
- <div className="home-chat-layout"><ConversationHome onBrowse={()=>onPage('资源广场')} store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform} requestedTarget={conversationRequest}/>
+ <div className="home-chat-layout"><ConversationHome onManageGroups={()=>onPage('分组管理')} onBrowse={()=>onPage('资源广场')} store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform} requestedTarget={conversationRequest}/>
  <div className="home-balanced home-quick-sidebar">
  <section className="home-panel home-priority-tasks"><div className="home-panel-head"><h2>教学待办 · {tasks.length}</h2><button className="text-link" onClick={()=>onPage('作业与测验')}>作业与测验 →</button></div>
  {(allTasks?tasks.slice(currentPage*8,currentPage*8+8):tasks.slice(0,3)).map(t=><div className="home-task-row" key={t.key}><div><b>{t.title}</b><small>{t.sub} · {t.type}</small></div><button onClick={t.action}>{t.button}</button></div>)}
