@@ -1,7 +1,22 @@
 import type {MediaBilling,MediaTask} from './media-billing.ts';
-import {validImageOptions} from './media-protocols.ts';
+import {validImageOptions,mediaRequestDestination} from './media-protocols.ts';
+import {validMediaParameters,validMediaPaths} from './media-channel.ts';
 
 const maxBytes=10*1024*1024;
+const maxJsonBytes=Math.ceil(maxBytes/3)*4+1024*1024;
+async function readMediaResponse(res:Response,limit:number,label:string){
+ const tooLarge=()=>Error(label+'超过大小限制。');
+ if(Number(res.headers.get('content-length'))>limit){await res.body?.cancel().catch(()=>{});throw tooLarge()}
+ if(!res.body)throw Error(label+'响应为空。');
+ const reader=res.body.getReader(),chunks:Uint8Array[]=[];let size=0;
+ try{
+  while(true){const part=await reader.read();if(part.done)break;size+=part.value.length;
+   if(size>limit){await reader.cancel().catch(()=>{});throw tooLarge()}chunks.push(part.value)}
+ }finally{reader.releaseLock()}
+ const bytes=new Uint8Array(size);let offset=0;
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+ return bytes;
+}
 const formats:Record<string,{task:MediaTask;extension:string}>={
  'image/png':{task:'image-generation',extension:'png'},'image/jpeg':{task:'image-generation',extension:'jpg'},
  'image/webp':{task:'image-generation',extension:'webp'},'audio/mpeg':{task:'speech-synthesis',extension:'mp3'},
@@ -39,6 +54,9 @@ function pause(ms:number,signal:AbortSignal){return new Promise<void>((resolve,r
   signal.addEventListener('abort',stop,{once:true});
 })}
 export async function generateMedia(b:MediaBilling,model:string,task:MediaTask,prompt:string,units:number,key:string,signal:AbortSignal){
+ if(b.parameters!==undefined&&!validMediaParameters(b.parameters))throw Error('媒体请求参数无效。');
+ if(!validMediaPaths(b.paths,b.protocol==='gateway',b.protocol==='grsai-image'))throw Error('媒体请求路径无效。');
+ const parameters=b.parameters||{};
  if(b.scope==='external'&&!key.trim())throw Error('请填写接口 API Key。');
  signal=AbortSignal.any([signal,AbortSignal.timeout(600000)]);
  const base=b.endpoint.replace(/\/+$/,'');
@@ -52,7 +70,8 @@ export async function generateMedia(b:MediaBilling,model:string,task:MediaTask,p
  async function request(url:string,body?:unknown){
   const res=await fetchMedia(url,{method:body?'POST':'GET',headers,...(body?{body:JSON.stringify(body)}:{}),signal,credentials:'omit',redirect:'error'});
   if(!res.ok)throw Error('媒体服务返回 HTTP '+res.status+'，请检查接口、密钥或额度。');
-  try{return await res.json()}catch{throw Error('媒体服务未返回有效 JSON，请检查协议配置。')}
+  const bytes=await readMediaResponse(res,maxJsonBytes,'媒体服务响应');
+  try{return JSON.parse(new TextDecoder().decode(bytes))}catch{throw Error('媒体服务未返回有效 JSON，请检查协议配置。')}
  }
  if(!validImageOptions(b.imageOptions))throw Error('图片尺寸或质量配置无效。');
  async function imageUrl(value:unknown){
@@ -77,7 +96,7 @@ export async function generateMedia(b:MediaBilling,model:string,task:MediaTask,p
  if(b.protocol==='grsai-image'){
   if(task!=='image-generation'||units!==1)throw Error('此接口仅支持单张图片生成。');
   const root=base.replace(/\/v1$/i,'');
-  let job=await request(root+'/v1/api/generate',{model,prompt,images:[],aspectRatio:b.imageOptions?.size||'1024x1024',quality:b.imageOptions?.quality||'auto',replyType:'json'});
+  let job=await request(root+'/v1/api/generate',{...parameters,model,prompt,images:[],aspectRatio:b.imageOptions?.size||'1024x1024',quality:b.imageOptions?.quality||'auto',replyType:'json'});
   const deadline=Date.now()+600000;
   while(['queued','running','pending','processing'].includes(job?.status)){
    if(typeof job.id!=='string'||!/^[a-zA-Z0-9_-]{1,150}$/.test(job.id)||Date.now()>deadline)throw Error('图片任务标识无效或等待超时。');
@@ -89,7 +108,7 @@ export async function generateMedia(b:MediaBilling,model:string,task:MediaTask,p
  }
  if(b.protocol==='openai-image'){
   if(task!=='image-generation'||units!==1)throw Error('此接口仅支持单张图片生成。');
-  const body=await request(base+'/images/generations',{model,prompt,n:1,...(b.imageOptions?.size?{size:b.imageOptions.size}:{}),...(b.imageOptions?.quality?{quality:b.imageOptions.quality}:{})});
+  const body=await request(mediaRequestDestination(b.protocol,base,b.paths),{...parameters,model,prompt,n:1,...(b.imageOptions?.size?{size:b.imageOptions.size}:{}),...(b.imageOptions?.quality?{quality:b.imageOptions.quality}:{})});
   const image=body?.data?.[0];
   if(typeof image?.b64_json==='string'){
    const data=image.b64_json,mime=data.startsWith('/9j/')?'image/jpeg':data.startsWith('UklGR')?'image/webp':'image/png';
@@ -99,21 +118,21 @@ export async function generateMedia(b:MediaBilling,model:string,task:MediaTask,p
  }
  if(b.protocol==='openai-speech'){
   if(task!=='speech-synthesis'||!b.voice)throw Error('此接口仅支持语音合成。');
-  const res=await fetchMedia(base+'/audio/speech',{method:'POST',headers,body:JSON.stringify({model,input:prompt,voice:b.voice,response_format:'wav'}),signal,credentials:'omit',redirect:'error'});
+  const res=await fetchMedia(mediaRequestDestination(b.protocol,base,b.paths),{method:'POST',headers,body:JSON.stringify({...parameters,model,input:prompt,voice:b.voice,response_format:'wav'}),signal,credentials:'omit',redirect:'error'});
   if(!res.ok)throw Error('语音服务返回 HTTP '+res.status+'，请检查接口、密钥或额度。');
-  const blob=await res.blob();
-  if(!blob.size||blob.size>maxBytes)throw Error('语音文件为空或超过 10 MB。');
-  const head=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+  const bytes=await readMediaResponse(res,maxBytes,'语音文件');
+  if(!bytes.length)throw Error('语音文件为空。');
+  const head=bytes.slice(0,12);
   const signature=String.fromCharCode(...head);
   if(!signature.startsWith('RIFF')||signature.slice(8,12)!=='WAVE')throw Error('语音服务未返回 WAV 文件。');
-  return {blob:new Blob([blob],{type:'audio/wav'}),extension:'wav',units:undefined};
+  return {blob:new Blob([bytes],{type:'audio/wav'}),extension:'wav',units:undefined};
  }
- let job=await request(base+'/jobs',{model,task,prompt,maxUnits:units,requestId:crypto.randomUUID()});
+ let job=await request(mediaRequestDestination(b.protocol,base,b.paths),{...parameters,model,task,prompt,maxUnits:units,requestId:crypto.randomUUID()});
  const deadline=Date.now()+600000;
  while(job?.status==='queued'||job?.status==='running'){
   if(typeof job.id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(job.id)||Date.now()>deadline)throw Error('媒体任务标识无效或等待超时。');
   await pause(1500,signal);
-  job=await request(base+'/jobs/'+encodeURIComponent(job.id));
+  job=await request(base+(b.paths?.result||'/jobs/{id}').replace('{id}',encodeURIComponent(job.id)));
  }
  if(job?.status!=='succeeded')throw Error('媒体任务失败或返回状态无效。');
  return decodeMediaResult(job.result,task,units);

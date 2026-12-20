@@ -36,17 +36,22 @@ export function PendingAttachment({file,onRemove,disabled=false}:{file:File;onRe
   <button type="button" disabled={disabled} onClick={onRemove}>移除</button>
  </div>;
 }
-export function AttachmentView({attachment,autoPreview=false}:{attachment:ChatAttachment;autoPreview?:boolean}){
+export function AttachmentView({attachment,autoPreview=false,managePreview=false}:{attachment:ChatAttachment;autoPreview?:boolean;managePreview?:boolean}){
  const [url,setUrl]=useState(''),[error,setError]=useState('');const live=useRef(''),active=useRef(true),loading=useRef(false);
+ const [opening,setOpening]=useState(false);
  const blobRef=useRef<Blob|null>(null),[preview,setPreview]=useState<string|null>(null),[previewing,setPreviewing]=useState(false);
  useEffect(()=>{active.current=true;return()=>{active.current=false;if(live.current)URL.revokeObjectURL(live.current)}},[]);
  async function open(){
-  if(url||loading.current)return;loading.current=true;
+  if(url||loading.current)return;loading.current=true;setOpening(true);
   try{const blob=await access<Blob|undefined>('readonly',s=>s.get(attachment.id));
    if(!active.current)return;
    if(!blob){setError('附件不在当前浏览器中。');return}
    blobRef.current=blob;const next=URL.createObjectURL(blob);live.current=next;setUrl(next);setError('');
-  }catch{if(active.current)setError('附件读取失败。')}finally{loading.current=false}
+  }catch{if(active.current)setError('附件读取失败。')}finally{loading.current=false;if(active.current)setOpening(false)}
+ }
+ function hidePreview(){
+  if(live.current)URL.revokeObjectURL(live.current);
+  live.current='';blobRef.current=null;setUrl('');setPreview(null);setError('');
  }
  useEffect(()=>{if(autoPreview)void open()},[autoPreview,attachment.id]);
  async function previewDocument(){
@@ -61,7 +66,8 @@ export function AttachmentView({attachment,autoPreview=false}:{attachment:ChatAt
   }catch{if(active.current)setError('无法解析此文档，请下载查看。')}
   finally{if(active.current)setPreviewing(false)}
  }
- return <div className="chat-attachment">{url?<span>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</span>:<button type="button" onClick={open}>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</button>}
+ return <div className="chat-attachment">{url||managePreview?<span>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</span>:<button type="button" onClick={open}>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</button>}
+  {managePreview&&<button type="button" aria-expanded={!!url} disabled={opening} onClick={()=>url?hidePreview():void open()}>{opening?'正在读取…':url?'收起预览':'预览'}</button>}
   {url&&<>
    {/\.(png|jpe?g|gif|webp|bmp)$/i.test(attachment.name)&&<img src={url} alt={attachment.name}/>}
    {/\.(mp3|wav|m4a)$/i.test(attachment.name)&&<audio controls preload="metadata" src={url} aria-label={attachment.name}/>}

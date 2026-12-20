@@ -80,3 +80,7 @@
  .model-config-nav [role=tablist]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:auto}
  .model-config-nav button[role=tab]{justify-content:center;padding:8px 5px;font-size:12px}
 }
+
+.model-protocol-help{border:1px solid #e0dbfb;border-radius:10px;background:#f7f5ff;color:#47416e;padding:10px 14px;margin:8px 0 14px;font-size:13px;line-height:1.6}
+.model-protocol-help summary{cursor:pointer;color:#493b91;font-weight:600}
+.model-protocol-help p{margin:6px 0 0}
