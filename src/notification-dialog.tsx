@@ -19,7 +19,7 @@ export function NotificationDialog({teaching,teachingNotices,announcements,onClo
     <section className="notification-content" aria-label={category==='teaching'?'教学通知':'平台公告'}>
      <h3>{category==='teaching'?'教学通知':'平台公告'}</h3>
      {category==='teaching'?(teachingNotices?.length?teachingNotices.map(n=><article className="notification-item" key={n.id}>
-       <h4>{n.className} · 教学通知</h4>{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}
+       <h4>{n.title||'教学通知'}</h4><small>{n.className}</small>{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}
        <p>{n.message}</p>{n.media?.map(m=><AnnouncementMediaView key={m.id} item={m}/>)}
       </article>):teaching.length?teaching.map((n,i)=><article className="notification-item" key={i}><p>{n}</p></article>):<p className="notification-empty">暂无教学通知</p>):
       (announcements.length?announcements.map(a=><article className="notification-item" key={a.id}>

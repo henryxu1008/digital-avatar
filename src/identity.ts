@@ -52,7 +52,7 @@ export type AgentChat={q:string;a:string;sessionId?:string;memoryEligible?:boole
 export type CourseSummaryTask={id:string;courseId:number;turnIds:number[];sources:string[];createdAt:string;content:string;status:'已完成';method:'本地原文摘录'};
 export type Personal={favoriteConversations?:string[];demoSkillFixturesV1?:boolean;demoKnowledgeV1?:true;demoMemoryFixturesV1?:boolean;demoLearningNotesSeeded?:boolean;demoArtifactsSeeded?:boolean;memoryDistillTasks?:import('./avatar-memory.ts').MemoryDistillTask[];courseSummaryTasks?:CourseSummaryTask[];reviewRecords?:Record<string,import('./study-review.ts').ReviewRecord>;avatars:Avatar[];avatarShares?:import('./personal-avatar.ts').AvatarShare[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];studioTasks?:StudioTask[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;memorySessions?:Record<string,string|undefined>;memoryProcessedRefs?:string[];skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,AgentChat[]>;courseChats?:CourseChat[]};
 export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
-export type Notice={id:number;classId:string;authorId:string;message:string;createdAt?:string;withdrawnAt?:string;media?:import('./announcement-media.ts').AnnouncementMedia[]};
+export type Notice={id:number;classId:string;authorId:string;title?:string;message:string;createdAt?:string;withdrawnAt?:string;media?:import('./announcement-media.ts').AnnouncementMedia[]};
 export type Audit={id:string;actorId:string;action:string;time:string};
 export type LeadStatus='待跟进'|'跟进中'|'待成交'|'已成交'|'已关闭';
 export type LeadFollowup={id:string;time:string;note:string;status:LeadStatus};
@@ -205,11 +205,11 @@ export function withdrawNotice(s:Store,u:User,id:number):Store{
  if(!actor||actor.role!=='教师端'||!notice||notice.withdrawnAt||notice.authorId!==actor.id||!classesFor(s,actor).some(c=>c.id===notice.classId))return s;
  return audit({...s,notices:s.notices.map(n=>n.id===id?{...n,withdrawnAt:new Date().toISOString()}:n)},actor,'撤回班级通知');
 }
-export function publishNotice(s:Store,u:User,classId:string,message:string,media:import('./announcement-media.ts').AnnouncementMedia[]=[]):Store{
+export function publishNotice(s:Store,u:User,classId:string,title:string,message:string,media:import('./announcement-media.ts').AnnouncementMedia[]=[]):Store{
  const actor=activeUser(s,u.id),cls=actor&&classesFor(s,actor).find(c=>c.id===classId);
- if(!actor||actor.role!=='教师端'||!cls||!s.users.some(x=>x.role==='学生端'&&x.status==='启用'&&cls.studentIds.includes(x.id))||!message.trim()||message.trim().length>1000||!validAnnouncementMedia(media))return s;
+ if(!actor||actor.role!=='教师端'||!cls||!s.users.some(x=>x.role==='学生端'&&x.status==='启用'&&cls.studentIds.includes(x.id))||!title.trim()||title.trim().length>80||!message.trim()||message.trim().length>1000||!validAnnouncementMedia(media))return s;
  const id=Math.max(Date.now(),...s.notices.map(n=>n.id+1));
- return audit({...s,notices:[{id,classId,authorId:u.id,message:message.trim(),createdAt:new Date().toISOString(),media},...s.notices]},u,'发布班级通知');
+ return audit({...s,notices:[{id,classId,authorId:u.id,title:title.trim(),message:message.trim(),createdAt:new Date().toISOString(),media},...s.notices]},u,'发布班级通知');
 } export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);if(s.users.some(u=>u.id===id)||studentIdentifierIssue(s.users,id,phone))return s;return{...s,users:[...s.users,{...u(id,'新学生',phone,'学生端','O00'),createdAt:new Date().toISOString()}],personal:{...s.personal,[id]:emptyPersonal()}}}
 export function saveUser(s:Store,actor:User,input:User):Store{
  if(input.role==='教师端'&&employeeNumberIssue(s.users,input.id,input.employeeNumber))return s;

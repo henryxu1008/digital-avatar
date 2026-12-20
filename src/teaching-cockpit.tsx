@@ -44,8 +44,8 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  <ConversationFavorites store={store} user={user} setStore={setStore} platform={platform} onOpen={key=>setConversationRequest({key})}/>
  <section className="home-panel home-priority-notices"><div className="home-panel-head"><h2>教学通知</h2><button className="text-link" disabled={!classes.length} onClick={()=>onNotice()}>发布通知 →</button></div>
  {(showNotices?notices:notices.slice(0,2)).map(n=><article className="cockpit-notice" key={n.id}>
-  <p><b>{classes.find(c=>c.id===n.classId)?.name} · </b>{n.message}</p>
-  <div className="cockpit-notice-meta">{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}{!!n.media?.length&&<span>附件 {n.media.length} 个</span>}
+  <p><b>{n.title||'教学通知'}</b></p><p>{n.message}</p>
+  <div className="cockpit-notice-meta"><span>{classes.find(c=>c.id===n.classId)?.name}</span>{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}{!!n.media?.length&&<span>附件 {n.media.length} 个</span>}
    {n.authorId===user.id&&withdrawId!==n.id&&<button className="text-link" onClick={()=>setWithdrawId(n.id)}>撤回</button>}
   </div>
   {withdrawId===n.id&&<div className="cockpit-withdraw" role="alert"><span>撤回后学生将无法继续查看此通知。</span><button onClick={()=>setWithdrawId(null)}>取消</button><button className="danger" onClick={()=>{onWithdraw(n.id);setWithdrawId(null)}}>确认撤回</button></div>}

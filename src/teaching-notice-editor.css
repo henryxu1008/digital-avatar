@@ -2,3 +2,4 @@
 .teaching-class-summary b{color:#302653;font-size:16px}
 .teaching-class-summary b small{font-weight:500;color:#604bab;background:#e9e3ff;border-radius:12px;padding:3px 8px}
 .teaching-class-summary p{margin:8px 0 0;color:#535a72;font-size:13px;line-height:1.5}
+.announcement-form section .field+.field{margin-top:14px}
