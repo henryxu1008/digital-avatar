@@ -7,6 +7,8 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 let s=seedStore(),seller=activeUser(s,'S001'),admin=activeUser(s,'A001');
+// This flow exercises manual model selection. Automatic routing selects a single model.
+s.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,automaticRouting:false};
 s=saveAvatarProfile(s,seller,{name:'测试分身',intro:'整理提纲',visibility:'公开'});
 const avatarId=s.personal[seller.id].avatars.at(-1).id;
 s=bindSkill(s,seller,'builtin-outline',avatarId,true);
