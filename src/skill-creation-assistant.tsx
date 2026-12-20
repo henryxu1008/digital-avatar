@@ -18,6 +18,7 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onNavigate,lea
  const [refresh,setRefresh]=useState(0),[connectionError,setConnectionError]=useState('');
  const [quote,setQuote]=useState<{estimate:number;balance:number|null}|null>(null),[quoteError,setQuoteError]=useState(''),[quoteRefresh,setQuoteRefresh]=useState(0);
  const [error,setError]=useState(''),[charged,setCharged]=useState<number|null>(null);
+ const [copyStatus,setCopyStatus]=useState(''),[copyFallback,setCopyFallback]=useState(false);
  const generation=useManagedSkillGeneration(user.id),saved=useRef(false);
  const {busy,pending}=generation;
  const dirty=!!request.trim()||!!draft||!!pending;
@@ -71,6 +72,11 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onNavigate,lea
   await generation.generate(request,config.revision,receive);
  }
  function save(){if(!draft||!allowed)return;const issue=onSave(instructionSkillInput(draft));if(issue)setError(issue);else saved.current=true}
+ async function copyDraft(){
+  if(!draft)return;
+  try{await navigator.clipboard.writeText(JSON.stringify(draft,null,2));setCopyStatus('草稿已复制，可由管理员导入。');setCopyFallback(false)}
+  catch{setCopyFallback(true);setCopyStatus('请手动复制下方草稿内容。')}
+ }
  if(!allowed)return <div className="overlay"><div ref={dialogRef} className="modal skill-modal" role="dialog" aria-modal="true" aria-label="技能创建助手"><p role="alert">当前账号无法使用技能创建助手。</p><button onClick={close}>关闭</button></div></div>;
  return <div className="overlay"><div ref={dialogRef} className="modal knowledge-wide-modal skill-modal skill-creator" role="dialog" aria-modal="true" aria-label="技能创建助手">
   <div className="modal-head"><div><span className="creator-eyebrow">指令技能</span><h2>技能创建助手</h2></div><button aria-label="关闭技能创建助手" onClick={close}>×</button></div>
@@ -92,6 +98,9 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onNavigate,lea
    <label className="field">技能名称<input maxLength={80} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
    <label className="field">技能用途<textarea maxLength={500} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label>
    <label className="field">执行指令<textarea rows={7} maxLength={4000} value={draft.instruction} onChange={e=>setDraft({...draft,instruction:e.target.value})}/></label>
+   <div className="creator-examples"><button type="button" onClick={()=>void copyDraft()}>复制草稿</button><small>可供管理员导入平台技能目录。</small></div>
+   {copyStatus&&<p role="status">{copyStatus}</p>}
+   {copyFallback&&<label className="field">草稿 JSON<textarea readOnly rows={5} value={JSON.stringify(draft,null,2)} onFocus={e=>e.target.select()}/></label>}
   </div>}
   {error&&<p className="notice" role="alert">{error}</p>}
   {generation.message&&<p className="notice" role="status">{generation.message}</p>}

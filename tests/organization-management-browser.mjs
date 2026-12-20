@@ -9,6 +9,7 @@ try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
  await page.goto(origin);
  await page.evaluate(store=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')},seedStore());
  const route=origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('组织管理');

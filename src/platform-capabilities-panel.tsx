@@ -8,6 +8,7 @@ import type {McpService,McpTool} from './platform-mcp';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {SkillCreationSettings} from './skill-creation-settings';
 import {persistEditorStore} from './local-persistence';
+import {parseInstructionDraft} from './skill-creation';
 import {PlatformSkillDraftAssistant} from './platform-skill-draft-assistant';
 import type {AssistantActivity} from './platform-skill-draft-assistant';
 import {SkillEditorIcon} from './skill-editor-icon';
@@ -31,11 +32,12 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
  const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[category,setCategory]=useState('全部'),[page,setPage]=useState(1),[draft,setDraft]=useState<PlatformSkill|null>(null),[original,setOriginal]=useState(''),[test,setTest]=useState<PlatformSkill|null>(null),[raw,setRaw]=useState('{}'),[result,setResult]=useState(''),[deleting,setDeleting]=useState<PlatformSkill|null>(null),[deleteError,setDeleteError]=useState('');
  const [assistant,setAssistant]=useState<AssistantActivity>({dirty:false,busy:false});
  const [fillNotice,setFillNotice]=useState(''),[advancedOpen,setAdvancedOpen]=useState(false);
+ const [importText,setImportText]=useState(''),[importMessage,setImportMessage]=useState('');
  const advancedRef=useRef<HTMLDetailsElement>(null);
  const nameRef=useRef<HTMLInputElement>(null);
  const all=platformSkills(store),categories=[...new Set(all.map(k=>k.category))].sort(),shown=all.filter(k=>(status==='全部'||k.enabled===(status==='启用'))&&(category==='全部'||k.category===category)&&[k.name,k.category,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(shown.length/12)),current=Math.min(page,pages),rows=shown.slice((current-1)*12,current*12);
- const dirty=!!draft&&(JSON.stringify(draft)!==original||assistant.dirty||assistant.busy);
+ const dirty=!!draft&&(JSON.stringify(draft)!==original||assistant.dirty||assistant.busy||!!importText.trim());
  useEffect(()=>{
   if(!dirty)return;
   const guard=()=>window.confirm(assistant.busy?'模型正在生成。离开将停止等待，供应商仍可能收取接口费用。是否离开？':'离开将放弃未保存的技能配置和助手草稿。');
@@ -44,10 +46,19 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
   window.addEventListener('beforeunload',before);
   return()=>{window.removeEventListener('beforeunload',before);if(leaveGuard?.current===guard)leaveGuard.current=null};
  },[dirty,leaveGuard,assistant.busy]);
- const open=(k:PlatformSkill)=>{setAssistant({dirty:false,busy:false});setFillNotice('');setAdvancedOpen(false);setDraft(structuredClone(k));setOriginal(JSON.stringify(k))};
- const close=()=>{if((assistant.busy||assistant.dirty||draft&&JSON.stringify(draft)!==original)&&!window.confirm(assistant.busy?'停止等待并放弃当前配置？供应商仍可能收取接口费用。':'放弃未保存的技能配置和助手草稿？'))return;setDraft(null)};
+ const open=(k:PlatformSkill)=>{setAssistant({dirty:false,busy:false});setFillNotice('');setImportText('');setImportMessage('');setAdvancedOpen(false);setDraft(structuredClone(k));setOriginal(JSON.stringify(k))};
+ const close=()=>{if((assistant.busy||assistant.dirty||importText.trim()||draft&&JSON.stringify(draft)!==original)&&!window.confirm(assistant.busy?'停止等待并放弃当前配置？供应商仍可能收取接口费用。':'放弃未保存的技能配置和助手草稿？'))return;setDraft(null)};
  const patch=(v:Partial<PlatformSkill>)=>setDraft(d=>d?{...d,...v}:d);
  const filled=(message:string)=>{setFillNotice(message);requestAnimationFrame(()=>nameRef.current?.focus())};
+ function importDraft(){
+  if(!draft)return;
+  try{
+   const parsed=parseInstructionDraft(importText);
+   if((draft.name||draft.description||draft.instruction)&&!window.confirm('导入将替换名称、用途和执行说明，继续？'))return;
+   patch({name:parsed.name,description:parsed.description,instruction:parsed.instruction});
+   setImportText('');setImportMessage('草稿已填入，请检查分类和开放范围后保存。');filled('助手草稿已填入，请检查内容并保存。');
+  }catch(e){setImportMessage(e instanceof Error?e.message:'草稿格式无效。')}
+ }
  const issue=draft?platformSkillIssue(store,draft):'';
  const missing=draft?[!draft.name.trim()&&'技能名称',!draft.category.trim()&&'能力分类',!draft.description.trim()&&'用途说明',!draft.instruction.trim()&&'执行说明',!draft.roles.length&&'开放范围'].filter(Boolean):[];
  const advancedIssue=!!issue&&/参数|JSON|输出结构/.test(issue);
@@ -60,7 +71,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
  }
  const save=()=>{if(!draft)return;
   if(assistant.busy)return;
-  if(assistant.dirty&&!window.confirm('仅保存下方技能表单？尚未填入的助手草稿将丢弃。'))return;
+  if((assistant.dirty||importText.trim())&&!window.confirm('仅保存下方技能表单？尚未填入的助手草稿将丢弃。'))return;
   const old=all.find(k=>k.id===draft.id),removed=old?.roles.filter(r=>!draft.roles.includes(r))||[];
   if(removed.length&&!window.confirm('取消向'+removed.join('、')+'开放后，将解除这些角色的分身关联。是否继续？'))return;
   const next=savePlatformSkill(store,user,draft);if(next===store){notify(issue||'未保存，请检查权限和配置');return}
@@ -104,6 +115,11 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
     <select aria-label="选择平台模板" disabled={assistant.busy} value="" onChange={e=>{const t=officialSkillTemplates.find(k=>k.id===e.target.value);if(!t)return;if(JSON.stringify(draft)!==original&&!window.confirm('使用模板将替换当前填写内容，继续？'))return;setDraft({...structuredClone(t),id:draft.id,name:t.name+'（自定义）',updatedAt:''});filled('已填入「'+t.name+'」模板，请检查内容并保存。')}}><option value="">选择模板并填入</option>{officialSkillTemplates.map(t=><option key={t.id} value={t.id}>{t.name} · {t.roles.join('、')}</option>)}</select>
    </span></label>}
     </div>
+    {!all.some(k=>k.id===draft.id)&&<details className="cap-import-guide"><summary>从技能创建助手导入草稿</summary>
+     <p>在教师端或学生端的技能创建助手中复制草稿，粘贴到这里，检查后保存。</p>
+     <label className="field">助手草稿 JSON<textarea rows={3} value={importText} onChange={e=>{setImportText(e.target.value);setImportMessage('')}} placeholder="粘贴复制的草稿内容"/></label>
+     <button disabled={!importText.trim()} onClick={importDraft}>导入草稿</button>{importMessage&&<p role="status">{importMessage}</p>}
+    </details>}
    </section>
    <div className="skill-editor-layout">
    <section className="skill-editor-main">

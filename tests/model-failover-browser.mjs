@@ -51,16 +51,16 @@ try{
  });
  await p.goto(origin+'/#/visitor');await btn('资源广场').click();await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
  await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
- await p.getByText('模型调用设置',{exact:true}).click();await p.getByLabel('使用真实模型调用').check();
- await p.getByLabel('API Key',{exact:true}).fill('primary-test-key');await p.getByLabel(/备用 · 备用服务/).fill('backup-test-key');
+ await p.getByText('平台调用状态',{exact:true}).waitFor();
+ await p.getByLabel('API Key',{exact:true}).fill('primary-test-key');await p.getByText('备用服务连接',{exact:true}).click();await p.getByLabel(/备用服务 备用服务/).fill('backup-test-key');
  await p.getByLabel('会话消息').fill('测试问题');await btn('发送').click();await p.getByRole('log',{name:'资源会话'}).getByText('备用回复',{exact:true}).waitFor();
  assert.deepEqual(calls,[['example.com','Bearer primary-test-key'],['backup.example','Bearer backup-test-key']]);
  const saved=await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'));assert.ok(!saved.includes('primary-test-key')&&!saved.includes('backup-test-key'));
  assert.ok(JSON.parse(saved).serviceUsage[0].fallbackFrom);
  const other=await p.context().newPage();await other.goto(origin);
  await other.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.find(m=>m.id===999).connection.endpoint='https://changed.example/v1';localStorage.setItem(key,JSON.stringify(s))});
- await p.waitForFunction(()=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('备用 · 备用服务'))?.querySelector('input')?.value==='');
- assert.equal(await p.getByLabel(/备用 · 备用服务/).inputValue(),'');
+ await p.waitForFunction(()=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('备用服务 备用服务'))?.querySelector('input')?.value==='');
+ assert.equal(await p.getByLabel(/备用服务 备用服务/).inputValue(),'');
  assert.equal(await p.getByLabel('API Key',{exact:true}).inputValue(),'primary-test-key');
  await p.route('https://example.com/v1/chat/completions',async route=>{
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};

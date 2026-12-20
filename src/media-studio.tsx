@@ -5,27 +5,13 @@ import {AttachmentView,storeChatAttachment,removeChatAttachment} from './chat-at
 import {mediaTasks,mediaTaskLabels,mediaUnits,mediaModelAvailable,mediaPoints,mediaSpendIssue,mediaAccessIssue,mediaSignature,settleMedia} from './media-billing';
 import type {MediaTask} from './media-billing';
 import {generateMedia} from './media-client';
-import {mediaRequestDestination} from './media-protocols';
 import {spendablePoints} from './wallet-allocation';
 import {mediaRouteModel} from './capability-routing';
-import {automaticRoutingEnabled} from './routing-mode';
 import {mediaRoleAllowed,imageChoiceAllowed} from './media-channel';
+import {mediaDuration} from './media-duration';
 
-async function durationOf(blob:Blob,task:MediaTask,signal:AbortSignal):Promise<number>{
- if(task==='image-generation')return 1;
- return new Promise((resolve,reject)=>{
-  const element=document.createElement(task==='speech-synthesis'?'audio':'video'),url=URL.createObjectURL(blob);
-  const finish=(value?:number)=>{clearTimeout(timer);signal.removeEventListener('abort',abort);element.onerror=null;element.onloadedmetadata=null;element.removeAttribute('src');URL.revokeObjectURL(url);value?resolve(value):reject(Error('无法读取媒体时长。'))};
-  const abort=()=>finish();
-  const timer=setTimeout(abort,10000);
-  signal.addEventListener('abort',abort,{once:true});
-  element.onloadedmetadata=()=>finish(Number.isFinite(element.duration)&&element.duration>0?Math.ceil(element.duration):undefined);
-  element.onerror=abort;element.preload='metadata';element.src=url;
-  if(signal.aborted)abort();
- });
-}
 export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>}){
- const [task,setTask]=useState<MediaTask>(()=>mediaTasks.find(t=>store.models.some(m=>mediaModelAvailable(m,t)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role)))||'image-generation'),[modelId,setModelId]=useState(0),[units,setUnits]=useState(5);
+ const [task,setTask]=useState<MediaTask>(()=>mediaTasks.find(t=>store.models.some(m=>mediaModelAvailable(m,t)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role)))||'image-generation'),[units,setUnits]=useState(5);
  const [prompt,setPrompt]=useState(''),[key,setKey]=useState(''),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [stopping,setStopping]=useState(false);
  const [imageSize,setImageSize]=useState(''),[imageQuality,setImageQuality]=useState('');
@@ -33,16 +19,14 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
  const controller=useRef<AbortController|null>(null),latest=useRef(store);latest.current=store;
  useEffect(()=>()=>controller.current?.abort(),[]);
  const accessIssue=mediaAccessIssue(store,user.id);
- const models=accessIssue?[]:store.models.filter(m=>mediaModelAvailable(m,task)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role));
- const routed=accessIssue?undefined:mediaRouteModel(store,task,user.role),hasRoute=automaticRoutingEnabled(store)||!!store.modelRouting?.capabilityRoutes?.[task]?.length;
- const model=modelId?models.find(m=>m.id===modelId):routed,billing=model?.mediaBilling;
- const availableTasks=accessIssue?[]:mediaTasks.filter(t=>store.models.some(m=>mediaModelAvailable(m,t)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role)));
+ const model=accessIssue?undefined:mediaRouteModel(store,task,user.role),billing=model?.mediaBilling;
+ const availableTasks=accessIssue?[]:mediaTasks.filter(t=>!!mediaRouteModel(store,t,user.role));
  const connectionIdentity=JSON.stringify([model?.id,billing]);
  useEffect(()=>{setKey('');setConsent(false);setImageSize('');setImageQuality('')},[connectionIdentity]);
  const quantity=task==='image-generation'?1:units,rate=billing?.rates[task];
  const estimate=rate?mediaPoints(rate,quantity):undefined;
  const wallet=store.personal[user.id],balance=wallet?Math.min(wallet.points,spendablePoints(wallet.ledger)):0;
- const issue=accessIssue||(model?mediaSpendIssue(store,user.id,model,task,quantity,prompt):models.length?'所选模型已失效，请重新选择。':'当前身份暂无可用的'+mediaTaskLabels[task]+'模型，请联系管理员检查启用状态和开放角色。');
+ const issue=accessIssue||(model?mediaSpendIssue(store,user.id,model,task,quantity,prompt):'暂无可用的'+mediaTaskLabels[task]+'服务，请联系管理员检查模型配置和开放范围。');
  const choicesAllowed=task!=='image-generation'||imageChoiceAllowed(billing?.imageChoices,imageSize,imageQuality);
  const ready=!!model&&!!billing&&!issue&&choicesAllowed&&consent&&(billing.scope==='local'||!!key.trim());
  function resetCredentials(){setKey('');setConsent(false);setNotice('')}
@@ -54,7 +38,7 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
   try{
    const effective=task==='image-generation'?{...billing,imageOptions:{...billing.imageOptions,...(imageSize?{size:imageSize}:{}),...(imageQuality?{quality:imageQuality}:{})}}:billing;
    const result=await generateMedia(effective,model.name,task,prompt.trim(),quantity,key,abort.signal);
-   const actual=await durationOf(result.blob,task,abort.signal);
+   const actual=await mediaDuration(result.blob,task,abort.signal);
    if(abort.signal.aborted)throw Error('已停止等待。');
    if(actual>quantity||result.units!==undefined&&actual!==result.units)throw Error('返回的媒体时长与计费用量不一致，本轮不结算。');
    attachment=await storeChatAttachment(new File([result.blob],'生成结果-'+id+'.'+result.extension,{type:result.blob.type}));
@@ -75,13 +59,13 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
   <form onSubmit={e=>{e.preventDefault();void send()}}>
    <fieldset disabled={busy||!!accessIssue}>
     <div className="training-form-grid">
-     <label className="field">生成类型<select value={task} onChange={e=>{setTask(e.target.value as MediaTask);setModelId(0);resetCredentials()}}>{mediaTasks.map(t=><option key={t} value={t} disabled={t!==task&&!availableTasks.includes(t)}>{mediaTaskLabels[t]}{!availableTasks.includes(t)?'（暂无可用模型）':''}</option>)}</select></label>
-     <label className="field">模型<select value={modelId||''} onChange={e=>{setModelId(+e.target.value);resetCredentials()}}><option value="">{routed?'按路由选择 · '+routed.name:hasRoute?'默认路由不可用':'自动选择可用模型'}</option>{models.map(m=><option key={m.id} value={m.id}>{m.name} · {m.provider} · {m.mediaBilling?.scope==='local'?'本地':'外部'} · {m.mediaBilling?.rates[task]} 积分 / {mediaUnits[task]}</option>)}</select></label>
+     <label className="field">生成类型<select value={task} onChange={e=>{setTask(e.target.value as MediaTask);resetCredentials()}}>{mediaTasks.map(t=><option key={t} value={t} disabled={t!==task&&!availableTasks.includes(t)}>{mediaTaskLabels[t]}{!availableTasks.includes(t)?'（暂不可用）':''}</option>)}</select></label>
+     <p className="muted">平台根据生成类型自动匹配服务。</p>
     </div>
     {task!=='image-generation'&&<label className="field">最长时长（秒）<input type="number" min="1" max="120" step="1" value={units||''} onChange={e=>{setUnits(+e.target.value);changedInput()}}/><small className="muted">超过此时长的结果不会结算平台积分，供应商仍可能收费。{billing?.protocol==='openai-speech'?'语音时长由朗读内容决定。':''}</small></label>}
     <label className="field">{task==='speech-synthesis'?'朗读文本':'生成内容'}<textarea aria-label={task==='speech-synthesis'?'朗读文本':'生成内容'} maxLength={2000} value={prompt} onChange={e=>{setPrompt(e.target.value);changedInput()}} placeholder={task==='speech-synthesis'?'输入要朗读的文字':'描述希望生成的内容'}/></label>
-    {billing&&<><p className="muted">请求地址 · {mediaRequestDestination(billing.protocol,billing.endpoint,billing.paths)}</p>
-     <label className="field">{billing.scope==='external'?'API Key':'API Key（可选）'}<input aria-label={billing.scope==='external'?'API Key':'API Key（可选）'} type="password" autoComplete="off" value={key} onChange={e=>{setKey(e.target.value);changedInput()}}/><small className="muted">密钥仅在当前页面内存中使用，生成成功或停止等待后清除。</small></label>
+    {billing&&<>
+     {billing.scope==='external'&&<label className="field">演示环境临时 API Key<input aria-label="API Key" type="password" autoComplete="off" value={key} onChange={e=>{setKey(e.target.value);changedInput()}}/><small className="muted">当前浏览器直连模式需要临时密钥，密钥仅保留在本页。</small></label>}
      {task==='image-generation'&&<>
       {!!billing.imageChoices?.sizes?.length&&<label className="field">图片尺寸或比例<select value={imageSize} onChange={e=>{setImageSize(e.target.value);changedInput()}}><option value="">模型默认{billing.imageOptions?.size?' · '+billing.imageOptions.size:''}</option>{billing.imageChoices.sizes.map(v=><option key={v} value={v}>{v}</option>)}</select></label>}
       {!!billing.imageChoices?.qualities?.length&&<label className="field">图片质量<select value={imageQuality} onChange={e=>{setImageQuality(e.target.value);changedInput()}}><option value="">模型默认{billing.imageOptions?.quality?' · '+billing.imageOptions.quality:''}</option>{billing.imageChoices.qualities.map(v=><option key={v} value={v}>{v}</option>)}</select></label>}

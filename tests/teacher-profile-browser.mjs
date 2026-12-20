@@ -12,7 +12,13 @@ try{
  page.on('pageerror',e=>errors.push(e.message));
  const store=seedStore();store.users.push({...store.users.find(u=>u.id==='T001'),id:'T-OTHER',name:'教师乙',phone:'19900009998',employeeNumber:'E-OTHER'});
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
- await page.goto(origin);await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},store);
+ await context.addInitScript(s=>{
+  if(!localStorage.getItem('teacher-profile-test-seeded')){
+   localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));
+   localStorage.setItem('teacher-profile-test-seeded','1');
+  }
+ },store);
+ await page.goto(origin);await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(route('教师端','个人设置'));await page.reload();
  await page.getByText('工号',{exact:true}).waitFor();
  await page.getByRole('button',{name:'编辑个人信息'}).click();

@@ -9,7 +9,7 @@ try{
  browser=await chromium.launch();const p=await browser.newPage();p.setDefaultTimeout(12000);p.on('dialog',d=>d.accept());
  const btn=name=>p.getByRole('button',{name,exact:true}),route=name=>p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent(name));
  await p.goto(origin);await seedPublishedProduct(p);
- await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
+ await btn('管理端').click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
  await route('模型管理');await p.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'配置'}).click();
  const dialog=p.getByRole('dialog',{name:'模型配置'});
  await dialog.getByRole('tab',{name:'积分与成本'}).click();
@@ -27,7 +27,7 @@ try{
  await btn('退出登录').click();await p.goto(origin+'/#/visitor');await btn('资源广场').click();
  await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
  await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
- await p.getByText('本商品按实际模型用量计费，已启用真实调用。').waitFor();
+ await p.getByText('平台调用状态',{exact:true}).waitFor();
  if(await p.getByLabel('使用真实模型调用').count())throw Error('模型计费不应允许关闭真实调用');
  await p.getByLabel('API Key',{exact:true}).fill('test-key');
  await p.route('https://example.com/v1/chat/completions',async route=>{

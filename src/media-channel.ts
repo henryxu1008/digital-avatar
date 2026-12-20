@@ -1,5 +1,5 @@
 import {validImageOptions} from './media-protocols.ts';
-export const mediaRoles=['教师端','学生端'] as const;
+export const mediaRoles=['教师端','学生端','访客端'] as const;
 export type MediaRole=typeof mediaRoles[number];
 export type MediaParameters=Record<string,string|number|boolean>;
 const reserved=new Set(['model','prompt','input','voice','response_format','n','images','aspectRatio','quality','size','replyType','task','maxUnits','requestId','__proto__','prototype','constructor']);

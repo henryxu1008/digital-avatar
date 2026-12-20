@@ -8,11 +8,11 @@ try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch();const p=await browser.newPage();p.setDefaultTimeout(12000);p.on('dialog',d=>d.accept());
  const btn=name=>p.getByRole('button',{name,exact:true});
- await p.goto(origin);await seedPublishedProduct(p);
+ await p.goto(origin);await p.waitForLoadState('networkidle');await seedPublishedProduct(p);
  await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));
   s.models.push({id:999,provider:'视觉服务',name:'vision-reason',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://vision.example/v1'},inputs:['text','image'],outputs:['text'],tasks:['chat'],features:['reasoning']});
   localStorage.setItem(key,JSON.stringify(s))});await p.reload();
- await btn('管理端').click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
+ await btn('管理端').click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('场景路由'));
  await p.getByLabel('全自动选模').uncheck();
  await p.getByRole('tab',{name:'智能选模'}).click();
@@ -26,17 +26,17 @@ try{
  await price.getByRole('button',{name:'单独设置成本'}).click();
  await price.getByLabel(/输入成本/).fill('2');await price.getByLabel(/输出成本/).fill('5');
  await btn('保存配置').click();await p.getByText('模型分配已保存。',{exact:true}).waitFor();
- await btn('路由验证').click();
- await p.getByLabel('模拟问题').fill('请推导公式');await btn('验证路由').click();
- await p.getByText(/配置命中 · vision-reason.*智能匹配/).waitFor();
- await p.getByLabel('模拟包含图片').check();await btn('验证路由').click();
- await p.getByText(/配置命中 · vision-reason.*图片理解/).waitFor();
- await p.getByRole('dialog',{name:'路由验证'}).getByRole('button',{name:'关闭'}).click();
+ await btn('检查模型选择').click();
+ await p.getByLabel('模拟问题').fill('请推导公式');await btn('查看选模结果').click();
+ await p.getByRole('status').filter({hasText:/vision-reason.*智能匹配/}).waitFor();
+ await p.getByText('高级设置',{exact:true}).click();await p.getByLabel('模拟用户上传图片').check();await btn('查看选模结果').click();
+ await p.getByRole('status').filter({hasText:/vision-reason.*图片理解/}).waitFor();
+ await p.getByRole('dialog',{name:'检查模型选择'}).getByRole('button',{name:'关闭'}).click();
  await btn('退出登录').click();
  await p.goto(origin+'/#/visitor');await btn('资源广场').click();
  await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
  await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
- await p.getByText('模型调用设置',{exact:true}).click();await p.getByLabel('使用真实模型调用').check();
+ await p.getByText('平台调用状态',{exact:true}).waitFor();
  await p.getByLabel('会话消息').fill('请推导这个公式');
  await p.getByLabel('API Key',{exact:true}).fill('vision-test-key');
  const calls=[];

@@ -39,9 +39,11 @@ export function roomsFor(s:Store,u:User,platform:DiscoverAgent[]){
  const agents=r.agents.flatMap(ref=>{const a=resolveAgent(s,r,ref,platform,members);return a?[a]:[]});
  const invalid=r.origin==='personal'&&members.length===1&&agents.length<r.agents.length;
  const classGroup=r.origin==='class'?s.studentGroups?.find(g=>g.id===r.classGroupId):undefined;
+ const cls=classGroup?s.classes.find(c=>c.id===classGroup.classId):undefined;
+ const canAssignRoles=r.origin==='class'?!!cls&&actor.role==='教师端'&&classHasTeacher(cls,actor.id):r.ownerId===actor.id;
  const name=invalid?'授权已失效的群聊':classGroup?.name||r.name||agents.map(a=>a.name).join('、')||'学习讨论';
- const people=members.map(id=>({id,name:s.users.find(u=>u.id===id)!.name,role:r.roles['user:'+id]||(id===r.ownerId?'群主':'讨论成员')}));
- return [{...r,name,studentIds:members,people,agentViews:agents,valid:!invalid,messages:invalid?[]:r.messages,canManage:r.origin==='personal'&&r.ownerId===actor.id,canAddAgents:!invalid}];
+ const people=members.map(id=>({id,name:s.users.find(u=>u.id===id)!.name,role:r.roles['user:'+id]||(r.origin==='class'?(s.users.find(u=>u.id===id)?.role==='教师端'?'授课教师':'组员'):(id===r.ownerId?'群主':'讨论成员'))}));
+ return [{...r,name,studentIds:members,people,agentViews:agents,valid:!invalid,messages:invalid?[]:r.messages,canManage:r.origin==='personal'&&r.ownerId===actor.id,canAssignRoles,canAddAgents:!invalid}];
  }).sort((a,b)=>(b.messages.at(-1)?.time||b.createdAt).localeCompare(a.messages.at(-1)?.time||a.createdAt));
 }
 export type RoomView=ReturnType<typeof roomsFor>[number];
@@ -74,7 +76,10 @@ export function setRoomAgents(s:Store,u:User,platform:DiscoverAgent[],id:string,
  return write(s,{...r,agents:next});
 }
 export function setRoomRole(s:Store,u:User,platform:DiscoverAgent[],id:string,key:string,value:string):Store{
- const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.valid),r=rawRooms(s).find(r=>r.id===id);if(!v||!r||!value.trim()||value.length>60||!(v.canManage&&(v.people.some(p=>'user:'+p.id===key)||v.agentViews.some(a=>a.id===key))||key==='user:'+u.id||v.agentViews.some(a=>a.id===key&&a.addedBy===u.id)))return s;
+ const v=roomsFor(s,u,platform).find(r=>r.id===id&&r.valid),r=rawRooms(s).find(r=>r.id===id);if(!v||!r||!value.trim()||value.length>60)return s;
+ const member=v.people.some(p=>'user:'+p.id===key),agent=v.agentViews.some(a=>a.id===key);
+ const allowed=r.origin==='class'?v.canAssignRoles&&member:v.canManage&&(member||agent)||key==='user:'+u.id||v.agentViews.some(a=>a.id===key&&a.addedBy===u.id);
+ if(!allowed)return s;
  return write(s,{...r,roles:{...r.roles,[key]:value.trim()}});
 }
 export function homeRoomFor(rooms:RoomView[],u:User,ids:string[]){

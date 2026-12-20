@@ -501,4 +501,26 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 试试其他关键词或分类。|Try another keyword or category.
 资源商品发布后会显示在这里。课程商品需要课程授权及教师发布。|Published products appear here. Course products require course access and teacher publication.
 查看资源广场|View Resource Plaza
-请先选择会话|Select a conversation first`;
+请先选择会话|Select a conversation first
+小组讨论|Group Discussion
+选择已授权的教学分组，进入对应讨论。|Choose an authorized teaching group to open its discussion.
+搜索教学分组|Search Teaching Groups
+搜索分组、班级或课程|Search groups, classes or courses
+关闭小组讨论|Close Group Discussion
+没有匹配的分组|No matching groups
+请尝试其他关键词。|Try another keyword.
+暂无授权教学分组|No authorized teaching groups
+教师可在班级管理中配置教学分组。|Teachers can configure teaching groups in Class Management.
+清除搜索|Clear Search
+管理教学分组|Manage Teaching Groups
+小组成员|Group Members
+关闭小组成员|Close Group Members
+设置分工|Assign Responsibility
+角色分工|Responsibility
+角色未保存，请检查当前授权。|Could not save the responsibility. Check your access.
+角色分工已保存。|Responsibility saved.
+分工用于展示讨论职责，成员权限由班级分组决定。|Responsibilities describe discussion duties. Class groups determine member access.
+查看成员|View Members
+当前会话授权已变更，请重新选择。|Access to this conversation has changed. Please choose another.
+开始一次对话|Start a Conversation
+从左侧选择聊天对象或授权小组。|Select a chat contact or authorized group on the left.`;

@@ -189,3 +189,34 @@
  .cap-skill-catalog .cap-skill-card{padding:15px}
 }
 @media(prefers-reduced-motion:reduce){.cap-skill-catalog .cap-skill-card{transition:none}}
+
+/* Platform skill editor */
+.cap-skill-editor.modal{box-sizing:border-box;display:flex;flex-direction:column;gap:0;width:min(800px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 40px);padding:0;overflow:hidden;border:1px solid #dfe5ef;border-radius:18px;background:#fff;box-shadow:0 22px 70px rgba(26,39,70,.18)}
+.cap-skill-editor>.modal-head{flex:none;margin:0;padding:19px 24px;border-bottom:1px solid #e8edf4;align-items:center}
+.cap-skill-editor>.modal-head h2{margin:0;font-size:20px;font-weight:650;color:#202b43}
+.cap-skill-editor>.modal-head button{border:0;background:#f2f4f8;color:#52617a;min-width:34px;min-height:34px;border-radius:9px}
+.cap-skill-editor>.cap-form{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable;padding:20px 24px;gap:17px 16px}
+.cap-skill-editor .cap-editor-intro{margin:0;color:#637087;font-size:13px;line-height:1.55}
+.cap-skill-editor .field{gap:6px;font-size:14px;color:#35425a;font-weight:600}
+.cap-skill-editor .field small,.cap-skill-editor .cap-editor-advanced small{font-size:12px;color:#68758a;font-weight:400;line-height:1.5}
+.cap-skill-editor .field input,.cap-skill-editor .field select,.cap-skill-editor .field textarea{box-sizing:border-box;border:1px solid #dce3ed;border-radius:9px;background:#fff;color:#29364f;font-size:14px;font-weight:400}
+.cap-skill-editor .field input,.cap-skill-editor .field select{min-height:40px}
+.cap-skill-editor .field textarea{resize:vertical;line-height:1.55;min-height:64px}
+.cap-skill-editor .field textarea[rows="5"]{min-height:120px}
+.cap-skill-editor .cap-role-checks{margin-bottom:0}
+.cap-skill-editor .cap-role-checks label{background:#f6f8fc;border-color:#dce3ed}
+.cap-skill-editor .cap-role-checks label:has(input:checked){background:#eef1ff;border-color:#c4caf4;color:#4354a9}
+.cap-skill-editor .cap-import-guide,.cap-skill-editor .cap-editor-advanced{border:1px solid #e1e6ef;background:#f8f9fc;border-radius:11px;padding:12px 14px;color:#465673}
+.cap-skill-editor summary{cursor:pointer;font-size:14px;font-weight:600;line-height:1.5}
+.cap-skill-editor summary small{margin-left:6px}
+.cap-skill-editor .cap-import-guide p{font-size:13px;line-height:1.65;color:#637087;margin:9px 0}
+.cap-skill-editor .cap-import-guide button{margin-top:8px;min-height:34px}
+.cap-skill-editor .cap-editor-advanced>.cap-toolbar{margin-top:14px}
+.cap-skill-editor .cap-editor-advanced>.field{margin-top:14px}
+.cap-skill-editor>.modal-actions{flex:none;margin:0;padding:14px 24px;border-top:1px solid #e8edf4;background:#fff;align-items:center;flex-wrap:wrap}
+.cap-skill-editor>.modal-actions .cap-error{margin-right:auto;font-size:12px}
+@media(max-width:600px){
+ .cap-skill-editor.modal{width:calc(100vw - 20px);max-height:calc(100dvh - 20px);border-radius:13px}
+ .cap-skill-editor>.modal-head,.cap-skill-editor>.cap-form,.cap-skill-editor>.modal-actions{padding:14px}
+ .cap-skill-editor>.cap-form{grid-template-columns:minmax(0,1fr)}
+}
