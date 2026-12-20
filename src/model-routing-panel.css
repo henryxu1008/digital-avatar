@@ -1,64 +1,49 @@
-.model-allocation{--route-ink:#222841;--route-muted:#626b83;--route-line:#e8e9f4;--route-purple:#684be4;display:grid;gap:20px;color:var(--route-ink);font-size:15px}
-.model-allocation h2,.model-allocation h3{color:var(--route-ink);margin:0;line-height:1.45}
-.model-allocation h2{font-size:20px}.model-allocation h3{font-size:19px;font-weight:650}
-.model-allocation .muted,.model-allocation small{color:var(--route-muted);font-size:14px;line-height:1.65}
-.model-allocation>.course-list-toolbar{margin:0;align-items:center;gap:16px}
-.model-allocation .routing-basics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch}
-.model-allocation .training-table{margin:0;min-width:0;background:#fff;border:1px solid var(--route-line);border-radius:17px;padding:24px;box-shadow:0 4px 18px #293b5c08}
-.model-allocation .routing-kicker{font-size:13px;font-weight:600;color:#6144cc;margin-bottom:8px}
-.model-allocation .routing-default{background:linear-gradient(120deg,#f8f6ff,#fff 75%)}
-.model-allocation .training-table h3{margin-bottom:12px}
-.model-allocation .field{display:flex;flex-direction:column;gap:7px;margin:14px 0 10px;font-size:14px;font-weight:600;color:var(--route-ink)}
-.model-allocation select,.model-allocation input:not([type=checkbox]){min-height:42px;font-size:15px;max-width:100%;color:var(--route-ink)}
+.model-allocation{--route-ink:#252b42;--route-muted:#697289;--route-line:#e3e5ef;--route-accent:#5949c9;--route-soft:#f1efff;display:grid;gap:18px;color:var(--route-ink);min-width:0}
+.model-allocation h2,.model-allocation h3,.model-allocation h4{margin:0;color:var(--route-ink);line-height:1.4}
+.model-allocation h2{font-size:21px;letter-spacing:-.025em}.model-allocation h3{font-size:18px;font-weight:650}.model-allocation h4{font-size:15px;font-weight:650}
+.model-allocation .muted,.model-allocation small{color:var(--route-muted);font-size:13px;line-height:1.6}
+.model-allocation>.course-list-toolbar{position:sticky;top:0;z-index:3;background:#f8f9fd;margin:0;padding:12px 0;gap:14px;align-items:center;flex-wrap:wrap}
+.model-allocation>.course-list-toolbar p{margin:4px 0 0}.model-allocation>.course-list-toolbar .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.routing-unsaved{font-size:12px;color:#87501d;background:#fff4e8;border:1px solid #f1dec8;border-radius:20px;padding:5px 10px;white-space:nowrap}
+.routing-tab-scroll{overflow-x:auto;border-bottom:1px solid var(--route-line)}
+.routing-tab-list{display:flex;align-items:center;gap:6px;width:max-content;min-width:100%}
+.routing-tab-list button{position:relative;border:0;border-radius:8px 8px 0 0;background:transparent;color:var(--route-muted);padding:12px 17px 13px;font-size:14px;font-weight:550;white-space:nowrap;box-shadow:none}
+.routing-tab-list button[aria-selected=true]{color:var(--route-accent);background:var(--route-soft);font-weight:650}
+.routing-tab-list button[aria-selected=true]:after{content:"";position:absolute;bottom:0;left:14px;right:14px;height:2px;background:var(--route-accent);border-radius:2px}
+.routing-tab-list button:focus-visible{outline:2px solid var(--route-accent);outline-offset:-3px}
+.routing-panel[hidden]{display:none!important}.routing-panel{min-width:0}
+.model-allocation .routing-basics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.model-allocation .training-table,.model-allocation .routing-section{background:#fff;border:1px solid var(--route-line);border-radius:14px;padding:22px;margin:0;min-width:0;box-shadow:0 2px 9px #28335406}
+.model-allocation .routing-section{display:grid;gap:12px}.model-allocation .routing-section p{margin:0}
+.model-allocation .routing-kicker{display:none}.model-allocation .training-table h3{margin-bottom:10px}
+.model-allocation .field{display:flex;flex-direction:column;gap:6px;margin:12px 0 8px;font-size:13px;font-weight:600;color:var(--route-ink)}
+.model-allocation select,.model-allocation input:not([type=checkbox]){min-height:40px;font-size:14px;max-width:100%;color:var(--route-ink)}
 .model-allocation .field select{width:100%}
-.model-allocation .source{display:flex;align-items:center;gap:9px;margin:12px 0;font-size:15px;color:var(--route-ink);cursor:pointer}
-.model-allocation input[type=checkbox]{accent-color:var(--route-purple);width:17px;height:17px;flex:none}
-.model-allocation button.primary{background:var(--route-purple);border-color:var(--route-purple)}
-.model-allocation .routing-tabs{margin:18px 0 12px;gap:6px;display:inline-flex;padding:4px;border-radius:11px;background:#f3f1fa}
-.model-allocation .routing-tabs button{border:0;background:transparent;box-shadow:none;padding:8px 17px;color:#535b73}
-.model-allocation .routing-tabs button[aria-pressed=true]{background:#fff;color:#563ac8;box-shadow:0 1px 5px #38345b16;font-weight:650}
-.model-allocation .routing-filters{justify-content:flex-start;margin:8px 0 15px;gap:10px}
+.model-allocation .source{display:flex;align-items:flex-start;gap:9px;margin:12px 0;font-size:14px;color:var(--route-ink);cursor:pointer}
+.model-allocation input[type=checkbox]{accent-color:var(--route-accent);width:17px;height:17px;flex:none;margin-top:2px}
+.model-allocation button.primary{background:var(--route-accent);border-color:var(--route-accent)}
+.model-allocation button:disabled{cursor:not-allowed;opacity:.6;box-shadow:none}
+.model-allocation button.primary:disabled,.model-allocation button.primary:disabled:hover{background:#e8e5f4;border-color:#e8e5f4;color:#6b657e}
+.model-allocation .routing-tabs{gap:4px;display:inline-flex;padding:4px;border-radius:9px;background:#f2f1f8;margin:10px 0}
+.model-allocation .routing-tabs button{border:0;background:transparent;box-shadow:none;padding:7px 15px;color:#535b73}
+.model-allocation .routing-tabs button[aria-pressed=true]{background:#fff;color:var(--route-accent);box-shadow:0 1px 5px #38345b16;font-weight:650}
+.model-allocation .routing-filters,.model-allocation .course-filters{justify-content:flex-start;gap:9px;flex-wrap:wrap;margin:10px 0 14px}
 .model-allocation .routing-filters input{flex:1;max-width:340px;min-width:140px}
-.model-allocation .routing-table{padding:0;border:1px solid var(--route-line);border-radius:11px;overflow:auto;box-shadow:none}
+.model-allocation .routing-table{padding:0;border:1px solid var(--route-line);border-radius:10px;overflow:auto;box-shadow:none;margin:0}
 .model-allocation .routing-table table{width:100%;border-collapse:collapse;text-align:left}
-.model-allocation .routing-table th{background:#f6f5fc;color:#535b73;font-size:14px;font-weight:600}
-.model-allocation .routing-table th,.model-allocation .routing-table td{padding:12px 15px;vertical-align:middle}
-.model-allocation .routing-table td{font-size:15px;overflow-wrap:anywhere}
-.model-allocation .routing-table .actions button{font-size:14px;padding:7px 12px}
-.model-allocation .points-pagination{margin-top:12px;color:var(--route-muted);font-size:14px}
-.model-allocation .routing-detail{padding:0}
-.model-allocation .routing-detail summary{padding:18px 24px;cursor:pointer;color:var(--route-ink);font-weight:650;font-size:16px;list-style:none;display:flex;align-items:center;gap:12px}
-.model-allocation .routing-detail summary::-webkit-details-marker{display:none}
-.model-allocation .routing-detail summary::before{content:'›';display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:#f0edff;color:#684be4;font-size:22px;line-height:1;flex:none}
-.model-allocation .routing-detail[open] summary::before{transform:rotate(90deg)}
-.model-allocation .routing-detail summary small{font-weight:400;margin-left:auto}
-.model-allocation .routing-detail[open] summary{border-bottom:1px solid var(--route-line);margin-bottom:16px}
-.model-allocation .routing-detail[open]{padding:0 24px 20px}
-.model-allocation .routing-detail[open] summary{margin-left:-24px;margin-right:-24px}
+.model-allocation .routing-table th{background:#f5f5fa;color:#59627a;font-size:13px;font-weight:600}
+.model-allocation .routing-table th,.model-allocation .routing-table td{padding:12px 14px;vertical-align:middle}
+.model-allocation .routing-table td{font-size:14px;overflow-wrap:anywhere}
+.model-allocation .points-pagination{margin-top:12px;color:var(--route-muted);font-size:13px}
 .model-allocation [role=alert]{color:#92451f;background:#fff7ee;border:1px solid #f4dbc4;padding:12px 15px;border-radius:10px;line-height:1.6}
 .model-allocation .modal{color:var(--route-ink)}
-@media(max-width:900px){.model-allocation .routing-basics{grid-template-columns:1fr}.model-allocation .training-table{padding:18px}.model-allocation .routing-detail{padding:0}.model-allocation .routing-detail[open]{padding:0 18px 18px}.model-allocation .routing-detail summary{padding:16px 18px}.model-allocation .routing-detail[open] summary{margin-left:-18px;margin-right:-18px}}
-@media(max-width:600px){.model-allocation>.course-list-toolbar{align-items:flex-start;flex-wrap:wrap}.model-allocation .routing-detail summary{flex-wrap:wrap}.model-allocation .routing-detail summary small{margin-left:38px;width:100%}.model-allocation .routing-table table{min-width:520px}}
-.model-allocation button:disabled{cursor:not-allowed;opacity:.55;box-shadow:none}
-.model-allocation button:disabled:hover{background:inherit;color:inherit}
-.model-allocation button.primary:disabled,.model-allocation button.primary:disabled:hover{background:#e8e5f4;border-color:#e8e5f4;color:#6b657e}
-.model-allocation .routing-exceptions>.muted{margin-bottom:4px}
-.model-allocation .routing-failover .course-filters{justify-content:flex-start;margin:12px 0}
 .model-allocation .routing-failover .course-list-toolbar{margin:10px 0;gap:8px;flex-wrap:wrap}
-.model-allocation .routing-detail .source{align-items:flex-start}
-.model-allocation .routing-detail .source input{margin-top:3px}
-.model-allocation>.course-list-toolbar{position:sticky;top:0;z-index:3;background:#f8f9fd;padding:12px 0;border-bottom:1px solid #e8e9f4}
-.routing-unsaved{font-size:14px;color:#87501d;background:#fff3e5;border:1px solid #f1d9bc;border-radius:20px;padding:6px 11px;white-space:nowrap}
-.model-allocation>.course-list-toolbar .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.smart-order-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:16px 0}
-.smart-order{min-width:0;border:1px solid #e8e9f4;background:#faf9ff;border-radius:12px;padding:16px}
-.smart-order h4{font-size:16px;margin:0 0 5px;color:#222841}
-.smart-order-row,.smart-add{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
-.smart-order-row{justify-content:space-between;border-bottom:1px solid #e8e9f4;padding-bottom:8px}
-.smart-order-row span{overflow-wrap:anywhere}
-.smart-order-row button,.smart-add button{font-size:14px;padding:7px 10px}
-.smart-add select{flex:1;min-width:100px}
-@media(max-width:1100px){.smart-order-grid{grid-template-columns:1fr}}
-.smart-price-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid #e8e9f4;padding:5px 0}
-.smart-price-row strong{min-width:120px;overflow-wrap:anywhere}
-.smart-price-row .field{margin:6px 0;flex:1;max-width:180px}
+.smart-order-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.smart-order{min-width:0;border:1px solid var(--route-line,#e3e5ef);background:#fafaff;border-radius:11px;padding:15px}
+.smart-order h4{margin:0 0 5px}.smart-order-row,.smart-add{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.smart-order-row{justify-content:space-between;border-bottom:1px solid #e8e9f4;padding-bottom:8px}.smart-order-row span{overflow-wrap:anywhere}
+.smart-order-row button,.smart-add button{font-size:13px;padding:7px 10px}.smart-add select{flex:1;min-width:100px}
+.smart-price-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid #e8e9f4;padding:8px 0}
+.smart-price-row strong{min-width:120px;overflow-wrap:anywhere}.smart-price-row .field{margin:6px 0;flex:1;max-width:180px}
+@media(max-width:1000px){.smart-order-grid{grid-template-columns:1fr}.model-allocation .routing-basics{grid-template-columns:1fr}}
+@media(max-width:600px){.model-allocation{gap:12px}.model-allocation .training-table,.model-allocation .routing-section{padding:15px}.routing-tab-list button{padding:10px 12px;font-size:13px}.model-allocation .routing-table table{min-width:520px}}
