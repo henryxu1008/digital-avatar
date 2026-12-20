@@ -1,5 +1,6 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {activeUser} from '../src/identity.ts';
+import {emptyRouting} from '../src/model-routing.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
@@ -7,8 +8,8 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 let s=seedStore(),seller=activeUser(s,'S001'),admin=activeUser(s,'A001');
-// This flow exercises manual model selection. Automatic routing selects a single model.
-s.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,automaticRouting:false};
+// This flow exercises explicit model selection. Automatic routing is covered separately.
+s.modelRouting={...emptyRouting(),automaticRouting:false};
 s=saveAvatarProfile(s,seller,{name:'测试分身',intro:'整理提纲',visibility:'公开'});
 const avatarId=s.personal[seller.id].avatars.at(-1).id;
 s=bindSkill(s,seller,'builtin-outline',avatarId,true);
@@ -16,6 +17,7 @@ s=saveTrainingProduct(s,seller,{name:'测试商品',description:'整理提纲',a
 const id=productsFor(s,seller)[0].id;
 s=changeTrainingProduct(s,seller,id,'submit');s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
 s.models.push({id:999,provider:'Grsai',name:'test-model',enabled:true});
+s.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,automaticRouting:false};
 s.platformAgents=[...(s.platformAgents||[]),{id:'test-agent-ref',name:'引用测试智能体',modelId:999,intro:'',prompt:'',knowledge:'',skillIds:[],welcome:''}];
 const origin='http://127.0.0.1:4283',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4283','--strictPort'],{stdio:'ignore'});
 let browser;
