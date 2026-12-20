@@ -1,31 +1,46 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import type {ReactNode} from 'react';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {AnnouncementMediaView} from './announcement-editor';
 import type {PlatformAnnouncement} from './service-linkage';
 import type {Notice} from './identity';
+import {platformVersion,teachingVersion,unreadNotificationCount} from './notification-read';
+import type {NotificationVersion} from './notification-read';
 import './notification-dialog.css';
 
-export function NotificationDialog({teaching,teachingNotices,announcements,onClose}:{teaching:string[];teachingNotices?:(Notice&{className:string})[];announcements:PlatformAnnouncement[];onClose:()=>void}){
- const [category,setCategory]=useState<'teaching'|'platform'>(()=>announcements.length||!teaching.length?'platform':'teaching');
+function ReadItem({item,reads,onRead,children}:{item:NotificationVersion;reads:Record<string,string>;onRead:(item:NotificationVersion)=>void;children:ReactNode}){
+ const ref=useRef<HTMLElement>(null),read=reads[item.key]===item.version;
+ useEffect(()=>{
+  const el=ref.current;if(!el||read)return;
+  if(typeof IntersectionObserver==='undefined'){onRead(item);return}
+  const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){onRead(item);observer.disconnect()}});
+  observer.observe(el);return()=>observer.disconnect();
+ },[item.key,item.version,read,onRead]);
+ return <article ref={ref} className="notification-item">{children}</article>;
+}
+export function NotificationDialog({teaching,teachingNotices,announcements,reads,onRead,onClose}:{teaching:string[];teachingNotices?:(Notice&{className:string;authorName:string})[];announcements:PlatformAnnouncement[];reads:Record<string,string>;onRead:(item:NotificationVersion)=>void;onClose:()=>void}){
+ const teachingItems=teachingNotices?.map(n=>teachingVersion(n.id))||[],platformItems=announcements.map(platformVersion);
+ const teachingUnread=unreadNotificationCount(teachingItems,reads),platformUnread=unreadNotificationCount(platformItems,reads);
+ const [category,setCategory]=useState<'teaching'|'platform'>(()=>platformUnread?'platform':teachingUnread?'teaching':announcements.length||!teaching.length?'platform':'teaching');
  const dialog=useDialogKeyboard(true,onClose);
  return <div className="overlay notification-overlay" onClick={onClose}>
   <div className="notification-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label="消息通知" onClick={e=>e.stopPropagation()}>
    <div className="notification-header"><div><h2>消息通知</h2><p>查看教学通知与平台公告</p></div><button aria-label="关闭消息" onClick={onClose}>×</button></div>
    <div className="notification-layout">
     <nav className="notification-nav" aria-label="通知类别">
-     <button aria-pressed={category==='teaching'} onClick={()=>setCategory('teaching')}>教学通知 <span>{teaching.length}</span></button>
-     <button aria-pressed={category==='platform'} onClick={()=>setCategory('platform')}>平台公告 <span>{announcements.length}</span></button>
+     <button aria-pressed={category==='teaching'} onClick={()=>setCategory('teaching')}>教学通知 {teachingUnread>0&&<span>{teachingUnread}</span>}</button>
+     <button aria-pressed={category==='platform'} onClick={()=>setCategory('platform')}>平台公告 {platformUnread>0&&<span>{platformUnread}</span>}</button>
     </nav>
     <section className="notification-content" aria-label={category==='teaching'?'教学通知':'平台公告'}>
      <h3>{category==='teaching'?'教学通知':'平台公告'}</h3>
-     {category==='teaching'?(teachingNotices?.length?teachingNotices.map(n=><article className="notification-item" key={n.id}>
-       <h4>{n.title||'教学通知'}</h4><small>{n.className}</small>{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}
+     {category==='teaching'?(teachingNotices?.length?teachingNotices.map(n=><ReadItem item={teachingVersion(n.id)} reads={reads} onRead={onRead} key={n.id}>
+       <h4>{n.title||'教学通知'}</h4><small>{n.className} · 发布人 {n.authorName}</small>{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}
        <p>{n.message}</p>{n.media?.map(m=><AnnouncementMediaView key={m.id} item={m}/>)}
-      </article>):teaching.length?teaching.map((n,i)=><article className="notification-item" key={i}><p>{n}</p></article>):<p className="notification-empty">暂无教学通知</p>):
-      (announcements.length?announcements.map(a=><article className="notification-item" key={a.id}>
+      </ReadItem>):teaching.length?teaching.map((n,i)=><article className="notification-item" key={i}><p>{n}</p></article>):<p className="notification-empty">暂无教学通知</p>):
+      (announcements.length?announcements.map(a=><ReadItem item={platformVersion(a)} reads={reads} onRead={onRead} key={a.id}>
        <h4>{a.title}</h4>{a.publishedAt&&<time dateTime={a.publishedAt}>{new Date(a.publishedAt).toLocaleString()}</time>}
        <p>{a.content}</p>{a.media?.map(m=><AnnouncementMediaView key={m.id} item={m}/>)}
-      </article>):<p className="notification-empty">暂无平台公告</p>)}
+      </ReadItem>):<p className="notification-empty">暂无平台公告</p>)}
     </section>
    </div>
   </div>
