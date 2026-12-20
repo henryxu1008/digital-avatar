@@ -56,3 +56,16 @@
 .routing-preview-modal .course-filters{justify-content:flex-start;flex-wrap:wrap}
 .routing-bulk{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:12px 0;color:var(--route-muted);font-size:13px}
 .routing-bulk select{max-width:100%}.routing-table input[type=checkbox]{margin:0;cursor:pointer}
+section.routing-advanced{padding:18px}
+.routing-capability-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.routing-capability-group{padding:16px;border:1px solid var(--border,#dfe3ef);border-radius:12px;min-width:0;background:var(--surface,#fff)}
+.routing-capability-group h4{margin:0 0 10px}
+.routing-capability-group .smart-add{display:flex;gap:8px;align-items:center}
+.routing-capability-group .smart-add select{min-width:0;flex:1}
+@media(max-width:760px){.routing-capability-grid{grid-template-columns:1fr}}
+.routing-user-editor{display:grid;gap:12px;margin-top:12px}
+.routing-user-summary,.routing-user-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.routing-user-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.routing-user-filters .field{margin:0;min-width:0}
+.routing-user-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 14px;border:1px solid var(--route-line);border-radius:10px;padding:10px 14px;max-height:300px;overflow:auto}
+.routing-user-list .source{margin:0;padding:7px 0;min-width:0;overflow-wrap:anywhere}
