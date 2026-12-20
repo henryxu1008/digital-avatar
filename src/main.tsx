@@ -31,13 +31,12 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {TeachingCockpit} from './teaching-cockpit';
 import {ConversationHome,ConversationFavorites} from './conversation-home';
 import {clearConversationDrafts} from './conversation-drafts';
-import {SettlementPanel} from './settlement-panel';
+import {CreditWorkspace} from './credit-workspace';
 import {shareAccess} from './personal-avatar';
 
 
-import {CourseBudgetPanel} from './course-budget-panel';
 import {inspectLocalStorage,persistStore,validStoredData} from './local-persistence';
-import {CreditCodesPanel,ReconciliationPanel} from './credit-governance-panel';
+import {ReconciliationPanel} from './credit-governance-panel';
 import {SafetyPanel} from './safety-panel';
 import {contentBlocked} from './content-safety';
 import {ModelRoutingPanel} from './model-routing-panel';
@@ -504,7 +503,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
 
  {role!=='管理端'&&page==='我的反馈与申诉'&&<>{header(page,'提交反馈或申诉，查看处理结果。')}<FeedbackPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role!=='管理端'&&page==='服务支持'&&<>{header(page,'提交咨询、报修，查看处理记录。')}<ServicePanel store={store} user={user} setStore={setStore} notify={setToast}/><button onClick={()=>navigate('我的反馈与申诉')}>我的反馈与申诉</button></>}
- {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='额度与兑换码'&&<>{header(page,'管理本地积分兑换码及使用额度。')}<SettlementPanel store={store} user={user} setStore={setStore} notify={setToast}/><CreditCodesPanel store={store} user={user} setStore={setStore} notify={setToast}/><CourseBudgetPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='额度与兑换码'&&<CreditWorkspace store={store} user={user} setStore={setStore} notify={setToast}/>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='对账管理'&&<>{header(page,'核查余额与流水差异。')}<ReconciliationPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='敏感词与策略'&&<>{header(page,'配置与测试本地内容安全规则。')}<SafetyPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
 

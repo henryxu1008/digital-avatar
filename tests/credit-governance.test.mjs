@@ -2,7 +2,7 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {activeUser} from '../src/identity.ts';
-import {createCreditCode,toggleCreditCode,codeUses,reconciliationRows,reviewReconciliation,campusDateTime} from '../src/credit-governance.ts';
+import {createCreditCode,toggleCreditCode,setCreditCodeEnabled,codeUses,reconciliationRows,reviewReconciliation,campusDateTime} from '../src/credit-governance.ts';
 import {redeemWalletCode,studentWallet} from '../src/student-wallet.ts';
 test('managed credit codes enforce expiry, limits, permissions and idempotency',()=>{
  let s=seedStore();const admin=activeUser(s,'A001'),student=activeUser(s,'S001'),other=activeUser(s,'S002'),limited=activeUser(s,'A002');
@@ -37,4 +37,14 @@ test('expiry input uses Beijing time independent of browser timezone',()=>{
  assert.equal(campusDateTime('2027-01-01T00:00').toISOString(),'2026-12-31T16:00:00.000Z');
  assert.equal(campusDateTime('2027-02-30T12:00'),undefined);
  assert.equal(campusDateTime(''),undefined);
+});
+
+test('code status updates reject stale confirmations and expired reactivation',()=>{
+ const s=seedStore(),admin=activeUser(s,'A001');
+ const stopped=setCreditCodeEnabled(s,admin,'DEMO-STUDY-20',false,true);
+ assert.notEqual(stopped,s);
+ assert.equal(setCreditCodeEnabled(stopped,admin,'DEMO-STUDY-20',false,true),stopped);
+ assert.equal(setCreditCodeEnabled(stopped,admin,'DEMO-STUDY-20',true,true),stopped);
+ const expired={...stopped,creditCodes:stopped.creditCodes.map(c=>c.code==='DEMO-STUDY-20'?{...c,expiresAt:'2000-01-01T00:00:00Z'}:c)};
+ assert.equal(setCreditCodeEnabled(expired,admin,'DEMO-STUDY-20',true,false),expired);
 });

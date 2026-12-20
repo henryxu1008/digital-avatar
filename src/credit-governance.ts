@@ -24,9 +24,16 @@ export function createCreditCode(s:Store,u:User,input:{code:string;amount:number
  const row:CreditCode={...input,code,enabled:true,createdAt:new Date().toISOString()};
  return audit({...s,creditCodes:[row,...effectiveCodes(s)]},a,'创建积分兑换码 '+code);
 }
+export function setCreditCodeEnabled(s:Store,u:User,code:string,enabled:boolean,expected?:boolean):Store{
+ const a=activeUser(s,u.id),codes=effectiveCodes(s),current=codes.find(c=>c.code===code);
+ if(!a||!canManageAdminPage(s,a,'额度与兑换码')||!current||current.enabled===enabled||
+  expected!==undefined&&current.enabled!==expected||
+  enabled&&(!Number.isFinite(Date.parse(current.expiresAt))||Date.parse(current.expiresAt)<=Date.now()||codeUses(s,code)>=current.limit))return s;
+ return audit({...s,creditCodes:codes.map(c=>c.code===code?{...c,enabled}:c)},a,(enabled?'启用':'停用')+'兑换码 '+code);
+}
 export function toggleCreditCode(s:Store,u:User,code:string):Store{
- const a=activeUser(s,u.id),codes=effectiveCodes(s);if(!a||!canManageAdminPage(s,a,'额度与兑换码')||!codes.some(c=>c.code===code))return s;
- return audit({...s,creditCodes:codes.map(c=>c.code===code?{...c,enabled:!c.enabled}:c)},a,'切换兑换码状态 '+code);
+ const current=effectiveCodes(s).find(c=>c.code===code);
+ return current?setCreditCodeEnabled(s,u,code,!current.enabled,current.enabled):s;
 }
 export function availableCreditCode(s:Store,code:string){
  const c=effectiveCodes(s).find(c=>c.code===code.trim().toUpperCase());

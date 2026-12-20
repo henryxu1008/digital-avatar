@@ -23,7 +23,6 @@ try{
  browser=await chromium.launch();
  for(const [actor,home] of [[student,'学习首页'],[teacher,'教学驾驶舱']]){
   const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
-  await context.addInitScript(id=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2',id)},actor.id);
   await p.goto(origin);await p.evaluate(({s,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',id)},{s,id:actor.id});
   await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent(home));await p.reload();
   const select={selectOption:async key=>{
@@ -66,11 +65,21 @@ try{
  const context=await browser.newContext(),p=await context.newPage();await p.goto(origin);
  await p.evaluate(({s,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',id)},{s,id:admin.id});
  await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
- await p.getByRole('heading',{name:'平台抽成规则'}).waitFor();await p.getByLabel('平台抽成比例（%）').fill('30');await p.getByRole('button',{name:'保存抽成规则'}).click();
- await p.getByLabel('教师',{exact:true}).selectOption(teacher.id);await p.getByLabel('分配积分',{exact:true}).fill('25');p.on('dialog',d=>d.accept());await p.getByRole('button',{name:'分配积分',exact:true}).click();
- await p.getByLabel('访客',{exact:true}).selectOption('V001');await p.getByLabel('访客分配积分').fill('15');await p.getByRole('button',{name:'分配访客积分'}).click();
+ await p.locator('.cw-account').filter({hasText:teacher.name}).getByRole('checkbox').check();
+ await p.getByLabel('每人积分').fill('25');await p.getByRole('button',{name:'核对并分配'}).click();
+ await p.getByRole('dialog',{name:'确认积分分配'}).getByRole('button',{name:'确认分配'}).click();
+ await p.getByRole('button',{name:'访客',exact:true}).click();
+ await p.locator('.cw-account').filter({hasText:'V001'}).getByRole('checkbox').check();
+ await p.getByLabel('每人积分').fill('15');await p.getByRole('button',{name:'核对并分配'}).click();
+ await p.getByRole('dialog',{name:'确认积分分配'}).getByRole('button',{name:'确认分配'}).click();
+ await p.getByRole('button',{name:'发放记录',exact:true}).click();await p.getByRole('heading',{name:'发放记录'}).waitFor();
+ await p.getByRole('button',{name:'规则与预算'}).click();
+ await p.getByRole('heading',{name:'平台抽成规则'}).waitFor();await p.getByLabel('抽成比例（%）').fill('30');await p.getByRole('button',{name:'保存规则'}).click();
+ await p.getByRole('button',{name:'兑换码',exact:true}).click();
  await p.getByRole('row').filter({hasText:'DEMO-STUDY-20'}).getByRole('button',{name:'停用'}).click();
- await p.getByRole('heading',{name:'课程月度发放额度'}).locator('..').getByRole('button',{name:'设置'}).first().click();
+ await p.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
+ await p.getByRole('button',{name:'规则与预算'}).click();
+ await p.getByRole('heading',{name:'课程月度发放额度'}).locator('..').getByRole('button',{name:'设置上限'}).first().click();
  await p.getByRole('dialog',{name:'课程发放额度'}).getByLabel('月度上限').fill('500');await p.getByRole('button',{name:'保存额度'}).click();
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));assert.equal(saved.commissionPolicy.rate,30);assert.equal(saved.personal[teacher.id].points,1025);assert.equal(saved.visitorAccounts[0].points,115);
  assert.equal(saved.creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled,false);assert.equal(saved.courseGrantBudgets[0].monthlyLimit,500);
