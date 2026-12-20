@@ -23,7 +23,7 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(route('教师端','技能库'));await page.reload();
  await btn('技能创建助手').click();dialog=page.getByRole('dialog',{name:'技能创建助手'});
- await dialog.getByRole('button',{name:'示例 1'}).click();
+ await dialog.getByRole('button',{name:'整理教学案例'}).click();
  assert.equal(await dialog.getByLabel('技能创建指令').inputValue(),'整理教学案例');
  await dialog.getByRole('button',{name:'按原指令创建'}).click();
  await dialog.getByLabel('技能名称').waitFor();

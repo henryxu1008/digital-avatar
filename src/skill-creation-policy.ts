@@ -12,7 +12,7 @@ export const defaultCreationPolicy:CreationPolicy={
  '根据用户提供的案例，分析背景、核心问题和可行方案，区分事实与推论。'
  ],revision:0,updatedAt:''
 };
-export const creationContract='仅返回 JSON 对象，包含 name（80字以内）、description（500字以内）、instruction（4000字以内）。';
+export const creationContract='创建可在多次对话中复用的指令技能，不执行代码、HTTP、MCP 或其他外部操作。instruction 应说明适用场景、任务处理方法、期望输出和信息不足时如何提示用户。将用户给出的单次任务提炼为可复用规则，保留明确要求。仅返回 JSON 对象，包含 name（80字以内）、description（500字以内）、instruction（4000字以内）。';
 export function creationPolicy(s:Store):CreationPolicy{return s.skillCreationPolicy??defaultCreationPolicy}
 export function creationAllowed(s:Store,id:string){
  const u=activeUser(s,id),p=creationPolicy(s);

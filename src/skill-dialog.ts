@@ -10,7 +10,7 @@ export function useSkillDialog(key:string,onClose:()=>void){
   origin.current=null;return;
  }
  const modal=document.querySelector<HTMLElement>('.skill-workspace .skill-modal[aria-modal="true"]');if(!modal)return;
- if(!origin.current){const active=document.activeElement;if(active instanceof HTMLElement&&active.closest('.skill-library'))origin.current=active}
+ if(!origin.current){const active=document.activeElement;if(active instanceof HTMLElement&&active.closest('.skill-workspace')&&!active.closest('[role="dialog"]'))origin.current=active}
  const oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
  const controls=()=>Array.from(modal.querySelectorAll<HTMLElement>('button,input,select,textarea,summary,a[href],[tabindex]')).filter(el=>!el.hasAttribute('disabled')&&el.tabIndex>=0&&el.getClientRects().length>0);
  const initial=()=>modal.querySelector<HTMLElement>('[data-skill-focus]')||controls()[0]||modal;

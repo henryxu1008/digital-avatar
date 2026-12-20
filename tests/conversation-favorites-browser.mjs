@@ -31,9 +31,7 @@ try{
  await page.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store,id:student.id});
  await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');
- const initialFavorite=workspace.locator('.chat-session-list').getByRole('button',{name:'收藏当前会话',exact:true});
- assert.equal(await initialFavorite.isVisible(),true);
- assert.equal(await initialFavorite.isDisabled(),true);
+ assert.equal(await workspace.locator('.chat-current-favorite').count(),0);
  const checkLayout=async()=>{const a=await workspace.boundingBox(),b=await page.locator('.home-quick-sidebar').boundingBox();assert.ok(a&&b);return {a,b}};
  {const {a,b}=await checkLayout();assert.ok(b.x>=a.x+a.width-1&&Math.abs(b.y-a.y)<2,'Desktop cards should sit beside the workspace')}
  const cardOrder=await page.locator('.home-quick-sidebar .home-panel').evaluateAll(els=>els.map(e=>['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice'].find(c=>e.classList.contains(c))));
@@ -45,7 +43,7 @@ try{
  await page.setViewportSize({width:1600,height:900});
  assert.equal(await favorites.isVisible(),true);
  await workspace.getByRole('button',{name:'使用说明'}).click();
- await workspace.getByText(/会话可单独收藏/).waitFor();
+ await workspace.getByText(/点击列表旁的星标可收藏会话/).waitFor();
  await workspace.getByRole('button',{name:'收起说明'}).click();
  await workspace.getByText('开始一次对话',{exact:true}).waitFor();
  assert.equal(await workspace.getByRole('button',{name:'选择聊天对象'}).isVisible(),true);
@@ -82,8 +80,7 @@ try{
  assert.equal(await input.inputValue(),'甲的草稿');
  await workspace.getByRole('button',{name:/提纲商品乙/}).click();
  await input.fill('乙的问题');
- assert.equal(await initialFavorite.isEnabled(),true);
- await workspace.locator('.chat-session-list').getByRole('button',{name:'收藏当前会话',exact:true}).click();
+ await workspace.locator('.chat-session-row.active').getByRole('button',{name:'收藏会话'}).click();
  await favorites.getByText('提纲商品乙',{exact:true}).waitFor();
  await workspace.getByRole('button',{name:/提纲商品甲/}).click();
  assert.equal(await input.inputValue(),'甲的草稿');
@@ -108,7 +105,7 @@ try{
  await page.reload();await favorites.getByText('提纲商品乙',{exact:true}).waitFor();
  await favorites.locator('.home-task-row').filter({hasText:'提纲商品乙'}).getByRole('button',{name:'打开'}).click();
  await workspace.getByText('乙的问题',{exact:true}).waitFor();
- await workspace.locator('.chat-session-list').getByRole('button',{name:'取消收藏当前会话',exact:true}).click();
+ await workspace.locator('.chat-session-row.active').getByRole('button',{name:'取消收藏'}).click();
  assert.equal(await favorites.getByText('提纲商品乙',{exact:true}).count(),0);
  assert.deepEqual(errors,[]);
  const emptyContext=await browser.newContext({viewport:{width:1600,height:900}});

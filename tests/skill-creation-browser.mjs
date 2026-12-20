@@ -38,7 +38,7 @@ try{
  const description=dialog.getByLabel('技能创建指令');
  const originalDescription=await description.inputValue();
  await description.fill(originalDescription+' 请增加案例比较。');
- assert.equal(await dialog.getByRole('button',{name:'继续编辑草稿'}).isDisabled(),true);
+ assert.equal(await dialog.getByRole('button',{name:'继续编辑草稿'}).count(),0);
  await description.fill(originalDescription);
  await dialog.getByRole('button',{name:'继续编辑草稿'}).click();
  assert.equal(await dialog.getByLabel('技能名称').inputValue(),'案例分析助手修改版');
@@ -59,7 +59,9 @@ try{
  const usage=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).skillCreationUsage);
  assert.equal(usage.length,1);assert.equal(usage[0].points,4);
  await page.getByRole('button',{name:'技能创建助手'}).click();
- await page.getByRole('dialog',{name:'技能创建助手'}).getByRole('button',{name:'查看创建用量'}).click();
+ dialog=page.getByRole('dialog',{name:'技能创建助手'});
+ await dialog.getByText('费用与创建用量').click();
+ await dialog.getByRole('button',{name:'查看创建用量'}).click();
  await page.getByText('AI 技能创建用量',{exact:true}).waitFor();
  assert.ok(page.url().includes(encodeURIComponent('订单管理')));
  assert.deepEqual(errors,[]);
