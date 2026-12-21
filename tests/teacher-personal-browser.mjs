@@ -24,7 +24,7 @@ try{
  await p.getByText('教师备课助手',{exact:true}).first().waitFor();
  await button(p,'← 返回分身列表').click();
  const card=p.locator('.personal-avatar-card').filter({hasText:'教师备课助手'});
- assert.deepEqual(await card.getByRole('button').allTextContents(),['对话测试','配置']);
+ assert.deepEqual(await card.getByRole('button').allTextContents(),['对话测试','配置','提交审核']);
  await button(card,'对话测试').click();
  const testDialog=p.getByRole('dialog',{name:'分身对话测试'});await testDialog.waitFor();
  await button(testDialog,'关闭对话测试').click();await card.waitFor();
