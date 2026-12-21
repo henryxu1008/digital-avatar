@@ -34,5 +34,18 @@ try{
  const mobile=await dialog.boundingBox();assert.ok(mobile.x>=0&&mobile.x+mobile.width<=391);
  await nav.getByRole('button',{name:'发布设置'}).click();await dialog.getByLabel('计费方式').waitFor();
  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'创建官方分身'}).click();
+ await dialog.getByLabel('分身名称').fill('横向测试分身');
+ await dialog.getByRole('button',{name:'保存草稿'}).click();
+ await dialog.getByRole('alert').getByText(/已有同名/).waitFor();
+ await dialog.getByLabel('分身名称').fill('另一个分身');
+ await dialog.getByRole('button',{name:'保存并发布'}).click();
+ await dialog.getByRole('alert').getByText(/用途说明和任务指引/).waitFor();
+ await nav.getByRole('button',{name:'发布设置'}).click();
+ await dialog.getByLabel('计费方式').selectOption('product');
+ await dialog.getByLabel('输入费率（积分 / 1000 Token）').fill('-1');
+ await dialog.getByRole('button',{name:'保存草稿'}).click();
+ await dialog.getByRole('alert').getByText(/请检查分类和费率/).waitFor();
+ page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'取消'}).click();await dialog.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);console.log('Official dialog wide and mobile flow passed');
 }finally{await browser?.close();server.kill()}
