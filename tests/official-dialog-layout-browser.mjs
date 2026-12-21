@@ -19,11 +19,11 @@ try{
  await dialog.getByRole('button',{name:'保存并发布'}).click();await dialog.getByRole('alert').getByText('请填写分身名称。').waitFor();
  const upload=dialog.locator('input[type=file]');
  await upload.setInputFiles({name:'bad.txt',mimeType:'text/plain',buffer:Buffer.from('invalid')});
- await dialog.getByRole('alert').getByText(/PNG、JPG 或 WebP/).waitFor();
+ await dialog.getByRole('alert').getByText(/JPG、PNG 或 WebP/).waitFor();
  const image=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=100;c.height=100;return c.toDataURL('image/png').split(',')[1]});
  await upload.setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
  await dialog.getByAltText('分身头像预览').waitFor();
- await dialog.getByRole('button',{name:'移除头像'}).click();
+ await dialog.getByRole('button',{name:'使用默认头像'}).click();
  assert.equal(await dialog.getByAltText('分身头像预览').count(),0);
  await dialog.getByLabel('分身名称').fill('横向测试分身');await nav.getByRole('button',{name:'人格工程'}).click();
  await dialog.getByLabel('身份设定').fill('教学助手');await nav.getByRole('button',{name:'基本信息'}).click();

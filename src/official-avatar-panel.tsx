@@ -17,7 +17,7 @@ import {contentBlocked} from './content-safety';
 import {ManagementPagination,managementPageSlice} from './management-pagination';
 import {canManageAdminPage} from './admin-roles';
 import {persistEditorStore} from './local-persistence';
-import {useDialogKeyboard} from './use-dialog-keyboard';
+import {AvatarEditorFrame,AvatarIdentityFields,AvatarPersonalityFields} from './avatar-editor-fields';
 import {ProductFeedbackAdmin} from './product-feedback-ui';
 import './official-management.css';
 import {useManagementLeaveGuard} from './use-management-leave-guard';
@@ -50,7 +50,6 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   if(tab===3&&index!==3){setKey('');setConsent(false)}
   setTab(index);setError('');
  };
- const dialog=useDialogKeyboard(!!draft,close);
  const patch=(v:Partial<Draft>)=>{setError('');setDraft(d=>d?{...d,...v}:d)};
  const agent=(v:Partial<PlatformAgentInput>)=>{setError('');setAnswer('');setConsent(false);if(v.modelId!==undefined)setKey('');setDraft(d=>d?{...d,agent:{...d.agent,...v}}:d)};
  const commit=(next:Store,message:string)=>{
@@ -92,16 +91,6 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
  const listingStatus=(p:Product)=>!p.published?'草稿或已下架':officialAvatarUnavailableReason(store,p)?'待修复':'已发布';
  const filtered=items.filter(p=>(status==='全部'||listingStatus(p)===status)&&[p.name,p.description,p.category].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
  const unchanged=!!draft&&JSON.stringify(draft)===original.current;
- const loadImage=async(file?:File)=>{
-  if(!file)return;
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||!file.size||file.size>512000){setError('请选择 500 KB 内的 PNG、JPG 或 WebP 图片。');return}
-  setImageBusy(true);setError('');
-  try{
-   const bitmap=await createImageBitmap(file);if(!bitmap.width||!bitmap.height){bitmap.close();throw new Error('图片尺寸无效。')}bitmap.close();
-   const image=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('图片读取失败。'));reader.readAsDataURL(file)});
-   agent({image});
-  }catch(e){setError(e instanceof Error?e.message:'图片无法读取。')}finally{setImageBusy(false)}
- };
  const a=draft?.agent,model=store.models.find(m=>m.id===a?.modelId&&m.enabled&&configuredModel(m)),connection=model&&modelConnection(model);
  return <section className="official-panel">
   <div className="official-toolbar"><div><h2>官方智能分身</h2><p>配置人格、知识与技能，完成测试后发布到资源广场。</p></div><button className="primary" onClick={()=>open()}><Plus size={16}/> 创建官方分身</button></div>
@@ -114,19 +103,13 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   </article>})}</div>
   <ManagementPagination page={page} total={filtered.length} onChange={setPage}/>
   {!filtered.length&&<div className="official-empty"><Bot size={28}/><b>{items.length?'没有匹配的分身':'还没有官方分身'}</b><span>{items.length?'调整搜索条件后重试。':'创建分身并配置能力，发布后师生和访客即可使用。'}</span></div>}
-  {draft&&a&&<div className="overlay" onClick={close}><div ref={dialog} className="modal official-dialog" role="dialog" aria-modal="true" aria-label="官方智能分身配置" onClick={e=>e.stopPropagation()}>
-   <div className="official-dialog-head"><div><h2>{draft.id?'编辑官方分身':'创建官方分身'}</h2><p>配置分身能力并发布到资源广场</p></div><button className="official-close" aria-label="关闭" onClick={close} disabled={busy||imageBusy}>×</button></div>
-   <div className="official-dialog-layout">
-   <nav className="official-tabs" aria-label="分身配置分区">{tabs.map((t,i)=><button key={t} type="button" aria-label={t} disabled={busy||imageBusy} aria-pressed={tab===i} className={tab===i?'active':''} onClick={()=>changeTab(i)}><span className="official-step" aria-hidden="true">{String(i+1).padStart(2,'0')}</span><span><b>{t}</b><small>{tabDescriptions[i]}</small></span></button>)}</nav>
-   <div className="official-dialog-body" ref={bodyRef}>
-   <div className="official-section-head"><h3>{tabs[tab]}</h3><p>{tabDescriptions[tab]}</p></div>
+  {draft&&a&&<AvatarEditorFrame title={draft.id?'编辑官方分身':'创建官方分身'} subtitle="配置分身能力并发布到资源广场" label="官方智能分身配置" steps={tabs.map((name,i)=>({name,description:tabDescriptions[i]}))} active={tab} onStep={changeTab} onClose={close} locked={busy||imageBusy} bodyRef={bodyRef}
+   footer={<><span className="official-foot-status">{draft.id?(unchanged?'配置已保存':'有未保存的修改'):'新建配置'}</span><button disabled={busy||imageBusy} onClick={close}>取消</button>{items.some(p=>p.id===draft.id&&p.published)?<button className="primary" disabled={busy||imageBusy||unchanged} onClick={()=>save(true)}>保存并更新</button>:<><button disabled={busy||imageBusy||!!draft.id&&unchanged} onClick={()=>save(false)}>保存草稿</button><button className="primary" disabled={busy||imageBusy} onClick={()=>save(true)}>保存并发布</button></>}</>}>
    {error&&<p ref={errorRef} tabIndex={-1} role="alert" className="official-error">{error}</p>}
-   {tab===0&&<><div className="official-basic-grid"><div><label className="field">分身名称<input aria-required="true" maxLength={80} placeholder="例如：公共经济学学习助手" value={a.name} onChange={e=>agent({name:e.target.value})}/></label>
-    <label className="field">用途说明<textarea aria-required="true" maxLength={500} placeholder="简要说明服务对象和主要用途" value={a.intro} onChange={e=>agent({intro:e.target.value})}/></label></div>
-    <div className="official-image-field"><span>分身头像</span><div className="official-image-preview">{a.image?<img src={a.image} alt="分身头像预览"/>:<Bot size={28}/>}</div><label className="official-upload">上传头像<input type="file" accept="image/png,image/jpeg,image/webp" disabled={imageBusy||busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';void loadImage(f)}}/></label>{a.image&&<button type="button" disabled={imageBusy||busy} onClick={()=>agent({image:undefined})}>移除头像</button>}<small>PNG、JPG、WebP，最大 500 KB</small>{imageBusy&&<p role="status">正在读取图片…</p>}</div></div>
+   {tab===0&&<><AvatarIdentityFields name={a.name} intro={a.intro} image={a.image} introLabel="用途说明" nameLimit={80} introLimit={500} onChange={agent} onImage={image=>agent({image})} onBusy={setImageBusy}/>
     <label className="field">任务指引<textarea aria-required="true" maxLength={12000} placeholder="说明分身的任务、处理步骤和输出要求" value={a.prompt} onChange={e=>agent({prompt:e.target.value})}/></label>
     <label className="field">开场白<input maxLength={500} placeholder="用户进入对话时看到的问候语" value={a.welcome} onChange={e=>agent({welcome:e.target.value})}/></label></>}
-   {tab===1&&<><div className="official-personality-grid">{(['identity','values','style','boundaries'] as const).map((k,i)=><label className="field" key={k}>{['身份设定','价值观','沟通风格','行为边界'][i]}<textarea maxLength={1000} value={(a.personality||defaultSoul)[k]} onChange={e=>agent({personality:{...personalitySnapshot(a.personality||defaultSoul),[k]:e.target.value}})}/></label>)}</div><p className="official-note">人格设定会用于后续对话，平台安全规则始终有效。</p></>}
+   {tab===1&&<><AvatarPersonalityFields value={a.personality||defaultSoul} onChange={value=>agent({personality:{...personalitySnapshot(defaultSoul),...value}})}/><p className="official-note">人格设定会用于后续对话，平台安全规则始终有效。</p></>}
    {tab===2&&<><label className="field">对话模型<select aria-required="true" value={a.modelId||''} onChange={e=>agent({modelId:Number(e.target.value)})}><option value="">选择已配置模型</option>{!!a.modelId&&!store.models.some(m=>m.id===a.modelId&&m.enabled&&configuredModel(m))&&<option value={a.modelId} disabled>原模型已失效</option>}{store.models.filter(m=>m.enabled&&configuredModel(m)).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
     {!store.models.some(m=>m.enabled&&configuredModel(m))&&<p className="official-note" role="status">暂无可用模型，请先在管理端的模型管理中完成接入并启用。</p>}
     <h3>官方知识库 · 已选 {a.knowledgeIds?.length||0} / 30</h3>
@@ -151,9 +134,6 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
     {draft.pricingMode==='product'&&<p className="official-note">输入与输出费率均须大于 0，最多 4 位整数和 4 位小数。</p>}
     {draft.pricingMode==='model'&&<p className="official-note">{validModelPointRates(model?.pointRates)?'当前模型费率：输入 '+model?.pointRates?.inputRate+' / 输出 '+model?.pointRates?.outputRate+' 积分 / 1000 Token':'当前模型尚未配置有效积分费率，请在模型管理中设置或选择单独定价。'}</p>}
     <p className="muted">每轮按实际输入和输出 Token 结算。发布后资源广场可见，历史账单保留。</p></>}
-   </div>
-   </div>
-   <div className="official-dialog-foot"><span className="official-foot-status">{draft.id?(unchanged?'配置已保存':'有未保存的修改'):'新建配置'}</span><button disabled={busy||imageBusy} onClick={close}>取消</button>{items.some(p=>p.id===draft.id&&p.published)?<button className="primary" disabled={busy||imageBusy||unchanged} onClick={()=>save(true)}>保存并更新</button>:<><button disabled={busy||imageBusy||!!draft.id&&unchanged} onClick={()=>save(false)}>保存草稿</button><button className="primary" disabled={busy||imageBusy} onClick={()=>save(true)}>保存并发布</button></>}</div>
-  </div></div>}
+  </AvatarEditorFrame>}
  </section>
 }
