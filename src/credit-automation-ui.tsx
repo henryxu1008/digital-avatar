@@ -1,3 +1,4 @@
+import {randomId} from './random-id.ts';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {Store,User} from './identity';
 import {persistEditorStore} from './local-persistence';
@@ -41,6 +42,9 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
  const snapshot=useMemo(()=>automationSnapshot(store),[store]);
  const workload=useMemo(()=>automationWorkload(snapshot),[snapshot,today]);
  const issues=automationRuleIssues(draft),dirty=JSON.stringify(draft)!==baseline,conflict=JSON.stringify(saved)!==baseline;
+ const hasAwards=[...Object.values(draft.registration),...Object.values(draft.monthly),draft.teacherCourse,draft.teacherClass,draft.teacherStudent,draft.studentCourse,
+  ...Object.values(draft.courseRates),...Object.values(draft.majorRates),...draft.specials.map(x=>x.amount)].some(n=>n>0);
+ const budgetCount=Object.keys(draft.roleBudgets).length+Object.keys(draft.courseBudgets).length+(draft.monthlyBudget===undefined?0:1);
  const preview=useMemo(()=>planCreditAutomation(snapshot,draft,store.creditAutomationAwards||[]),[snapshot,draft,store.creditAutomationAwards,today]);
  const names=useMemo(()=>new Map([...snapshot.users.map(u=>[u.role+':'+u.id,u.name] as const),...snapshot.visitors.map(v=>['访客端:'+v.id,v.name] as const)]),[snapshot]);
  const name=(id:string,r:CreditRole)=>names.get(r+':'+id)||id;
@@ -117,7 +121,7 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
  const dialog=useDialogKeyboard(!!confirm,()=>setConfirm(null));
  function addSpecial(){
   if(!specialName.trim()||numberIssue(specialAmount)||Number(specialAmount)<=0||!specialStart||!specialEnd||specialEnd<specialStart){setError('请填写专项名称、有效积分和日期范围。');return}
-  const item={id:specialEdit||crypto.randomUUID(),name:specialName.trim(),role:specialRole,amount:Number(specialAmount),start:specialStart,end:specialEnd,repeat:specialRepeat};
+  const item={id:specialEdit||randomId(),name:specialName.trim(),role:specialRole,amount:Number(specialAmount),start:specialStart,end:specialEnd,repeat:specialRepeat};
   change({specials:specialEdit?draft.specials.map(x=>x.id===specialEdit?item:x):[...draft.specials,item]});
   clearSpecial();
  }
@@ -153,10 +157,13 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
      <button className="ca-primary" disabled={!!preview.issues.length||conflict} onClick={()=>setConfirm('run')}>核对并发放</button><small>确认后写入钱包</small></div>}
    </section>
    {preview.issues.map(i=><p className="ca-warning" role="alert" key={i}>{i}</p>)}
+   {draft.enabled&&!hasAwards&&<p className="ca-warning" role="status">尚未设置赠送积分。请填写账户基础赠送、教学积分或专项补贴，规则启用后才会产生发放记录。</p>}
+   {draft.enabled&&hasAwards&&draft.effectiveDate>today&&<p className="ca-note">规则将于 {draft.effectiveDate} 生效，当前不会发放。</p>}
+   <div className="ca-settings-layout">
    <section className="ca-panel"><h3>启用与时间</h3><label className="ca-check ca-switch"><input type="checkbox" checked={draft.enabled} onChange={e=>change({enabled:e.target.checked})}/><span className="ca-switch-track" aria-hidden="true"/>启用自动发放规则</label>
     <div className="ca-grid"><label className="ca-field">生效日期<input type="date" value={draft.effectiveDate} onChange={e=>change({effectiveDate:e.target.value})}/></label>
      <label className="ca-field">每月发放日<select value={draft.day} onChange={e=>change({day:Number(e.target.value)})}>{Array.from({length:28},(_,i)=><option key={i+1} value={i+1}>{i+1} 日</option>)}</select><small>北京时间，错过当月发放日可在当月补发。</small></label></div>
-    <label className="ca-check"><input type="checkbox" checked={draft.prorateNewAccounts} onChange={e=>change({prorateNewAccounts:e.target.checked})}/>新账户当月基础赠送按剩余天数折算</label>
+    <label className="ca-check"><input type="checkbox" checked={draft.prorateNewAccounts} onChange={e=>change({prorateNewAccounts:e.target.checked})}/>新账户当月基础赠送按剩余天数折算（注册赠送不折算）</label>
     <label className="ca-check"><input type="checkbox" checked={draft.includeExistingRegistration} onChange={e=>change({includeExistingRegistration:e.target.checked})}/>为生效日前已有账户补发一次注册赠送</label>
    </section>
    <section className="ca-panel"><h3>账户基础赠送</h3><p>注册赠送每个账户仅一次，月度赠送每月一次。</p>
@@ -164,7 +171,9 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
      <Amount title="注册赠送" value={draft.registration[r]} onChange={n=>change({registration:{...draft.registration,[r]:n??0}})}/>
      <Amount title="每月基础赠送" value={draft.monthly[r]} onChange={n=>change({monthly:{...draft.monthly,[r]:n??0}})}/></div>)}</div>
    </section>
-   <details className="ca-expand"><summary><span><b>教学积分</b><small>按课程、班级和修读人数分配</small></span><ChevronDown size={17}/></summary><section className="ca-panel"><p>共同授课时，相应教学积分按教师人数均分。</p>
+   </div>
+   <div className="ca-options-layout">
+   <details className="ca-expand"><summary><span><b>教学积分</b><small>按课程、班级和修读人数分配 · {Object.values({course:draft.teacherCourse,cls:draft.teacherClass,student:draft.teacherStudent,study:draft.studentCourse}).filter(n=>n>0).length+Object.keys(draft.majorRates).length+Object.keys(draft.courseRates).length} 项设置</small></span><ChevronDown size={17}/></summary><section className="ca-panel"><p>共同授课时，相应教学积分按教师人数均分。</p>
     <div className="ca-grid ca-three"><Amount title="教师 · 每门课程" value={draft.teacherCourse} onChange={n=>change({teacherCourse:n??0})}/>
      <Amount title="教师 · 每个班级" value={draft.teacherClass} onChange={n=>change({teacherClass:n??0})}/>
      <Amount title="教师 · 每名课程学生" value={draft.teacherStudent} onChange={n=>change({teacherStudent:n??0})}/>
@@ -179,7 +188,7 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
      <button disabled={!courseChoice||draft.courseRates[courseChoice]!==undefined} onClick={()=>{change({courseRates:{...draft.courseRates,[courseChoice]:draft.studentCourse}});setCourseChoice('')}}>添加课程</button></div>
     {Object.entries(draft.courseRates).map(([k,v])=><div className="ca-inline" key={k}><Amount title={groups.find(([id])=>id===k)?.[1]||k} value={v} onChange={n=>change({courseRates:{...draft.courseRates,[k]:n??0}})}/><button aria-label={'移除课程费率 '+k} onClick={()=>{const next={...draft.courseRates};delete next[k];removeWithUndo({courseRates:next})}}>移除</button></div>)}
    </section><WorkloadPanel snapshot={snapshot} teachers={workload}/></details>
-   <details ref={specialRef} className="ca-expand"><summary><span><b>专项补贴</b><small>按日期设置额外赠送</small></span><ChevronDown size={17}/></summary><section className="ca-panel"><p>为指定账户类型设置一次性或每月补贴。</p>
+   <details ref={specialRef} className="ca-expand"><summary><span><b>专项补贴</b><small>按日期设置额外赠送 · {draft.specials.length} 项</small></span><ChevronDown size={17}/></summary><section className="ca-panel"><p>为指定账户类型设置一次性或每月补贴。</p>
     <div className="ca-grid ca-three"><label className="ca-field">补贴名称<input maxLength={80} value={specialName} onChange={e=>setSpecialName(e.target.value)}/></label>
      <label className="ca-field">发放对象<select disabled={!!specialEdit} value={specialRole} onChange={e=>setSpecialRole(e.target.value as CreditRole)}>{creditRoles.map(r=><option key={r} value={r}>{label(r)}</option>)}</select></label>
      <label className="ca-field">每人积分<input type="number" min="0.0001" step="0.0001" value={specialAmount} onChange={e=>setSpecialAmount(e.target.value)}/></label>
@@ -194,13 +203,13 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
     {draft.specials.map(x=><div className="ca-list-row" key={x.id}><span>{x.name} · {label(x.role)} · {fmt(x.amount)} · {x.start} 至 {x.end} · {x.repeat==='once'?'一次':'每月'}</span>
      <div className="ca-actions"><button disabled={!!specialEdit} onClick={()=>editSpecial(x)}>编辑</button><button disabled={!!specialEdit} onClick={()=>removeWithUndo({specials:draft.specials.filter(y=>y.id!==x.id)})}>移除</button></div></div>)}
    </section></details>
-   <details ref={budgetRef} className="ca-expand"><summary><span><b>预算上限</b><small>按平台、账户类型或课程限制月度发放</small></span><ChevronDown size={17}/></summary>
+   <details ref={budgetRef} className="ca-expand"><summary><span><b>预算上限</b><small>仅限制系统自动赠送 · {budgetCount?budgetCount+' 项限制':'未设置上限'}</small></span><ChevronDown size={17}/></summary>
    <section className="ca-panel"><h3>月度自动发放预算</h3><p>超出任一预算时整次执行暂停，需调整预算。</p>
     <div className="ca-grid"><Amount title="平台月度上限" optional value={draft.monthlyBudget} hint={usageText(draft.monthlyBudget)} onChange={n=>change({monthlyBudget:n})}/>
      {creditRoles.map(r=><Amount key={r} title={label(r)+'月度上限'} optional value={draft.roleBudgets[r]} hint={usageText(draft.roleBudgets[r],r)} onChange={n=>{const next={...draft.roleBudgets};if(n===undefined)delete next[r];else next[r]=n;change({roleBudgets:next})}}/>)}</div>
     <p>统计基于本地已同步流水。服务端尚未同步的凭据请在「服务端调度」核对。</p>
    </section>
-   <section className="ca-panel"><h3>课程月度上限</h3><p>限制按课程计算的自动赠送。教师手动发放额度在「规则与预算」中单独维护。</p>
+   <section className="ca-panel"><h3>课程月度上限</h3><p>限制按课程计算的自动赠送。教师使用自身余额向学生发放不受此上限影响。</p>
     <label className="ca-field">搜索预算课程<input placeholder="课程名称或编号" value={budgetSearch} onChange={e=>{setBudgetSearch(e.target.value);setBudgetChoice('');setCourseCap(undefined)}}/></label>
     <div className="ca-inline"><select aria-label="选择预算课程" value={budgetChoice} onChange={e=>{setBudgetChoice(e.target.value);setCourseCap(undefined)}}><option value="">选择课程</option>{groups.filter(([k,n])=>draft.courseBudgets[k]===undefined&&[k,n].join(' ').toLowerCase().includes(budgetSearch.trim().toLowerCase())).map(([k,n])=><option key={k} value={k}>{n} · {k}</option>)}</select></div>
     {budgetChoice&&<div className="ca-inline"><Amount title="课程月度上限" optional placeholder="输入积分上限" value={courseCap} onChange={setCourseCap}/>
@@ -210,7 +219,7 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
     {Object.entries(draft.courseBudgets).map(([k,v])=><div className="ca-inline" key={k}><Amount title={groups.find(([id])=>id===k)?.[1]||k} value={v} hint={usageText(v,undefined,k)} onChange={n=>change({courseBudgets:{...draft.courseBudgets,[k]:n??0}})}/>
      <button aria-label={'移除课程预算 '+k} onClick={()=>{const next={...draft.courseBudgets};delete next[k];removeWithUndo({courseBudgets:next})}}>移除</button></div>)}
    </section></details>
-   <details ref={serviceRef} className="ca-expand"><summary><span><b>服务端调度</b><small>{store.creditAutomationRemote?.enabled?'请核对调度状态':'连接服务端并管理定时任务'}</small></span><ChevronDown size={17}/></summary><CreditAutomationServiceUI store={store} user={user} setStore={updateFromService} notify={notify} dirty={dirty||conflict||specialPending||budgetPending}/></details>
+   <details ref={serviceRef} className="ca-expand"><summary><span><b>服务端调度</b><small>{store.creditAutomationRemote?.enabled?'请核对调度状态':'关闭浏览器后仍需调度时使用'}</small></span><ChevronDown size={17}/></summary><CreditAutomationServiceUI store={store} user={user} setStore={updateFromService} notify={notify} dirty={dirty||conflict||specialPending||budgetPending}/></details>
    {!!preview.awards.length&&<details className="ca-expand"><summary><span><b>本期待发明细</b><small>{preview.awards.length} 笔 · {fmt(preview.total)} 积分</small></span><ChevronDown size={17}/></summary>
     <div className="ca-inline"><input aria-label="搜索待发明细" placeholder="搜索姓名、账号或来源" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/>
      <select aria-label="待发账户类型" value={role} onChange={e=>{setRole(e.target.value);setPage(0)}}><option value="">全部账户</option>{creditRoles.map(r=><option key={r} value={r}>{label(r)}</option>)}</select></div>
@@ -219,6 +228,7 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
     {!rows.length&&<div className="ca-empty"><p>没有符合筛选条件的待发积分。</p><button onClick={clearFilters}>清除筛选</button></div>}
     <div className="ca-pagination"><span>共 {rows.length} 笔</span>{pages>1&&<><button disabled={!p} onClick={()=>setPage(p-1)}>上一页</button><span>{p+1}/{pages}</span><button disabled={p===pages-1} onClick={()=>setPage(p+1)}>下一页</button></>}</div>
    </details>}
+   </div>
   </>}
   {tab==='发放记录'&&<section className="ca-panel"><div className="ca-section-head"><h3>自动发放记录</h3>
    {tab==='发放记录'&&!!records.length&&<button onClick={exportRecords}>导出筛选记录</button>}</div>
@@ -236,7 +246,7 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
    <div className="ca-pagination"><span>共 {list.length} 笔</span>{pages>1&&<><button disabled={!p} onClick={()=>setPage(p-1)}>上一页</button><span>{p+1}/{pages}</span><button disabled={p===pages-1} onClick={()=>setPage(p+1)}>下一页</button></>}</div></>}
   </section>}
   </div>
-  {dirty&&<div className="ca-savebar"><div><b>有未保存修改</b><small>{specialPending||budgetPending?'请先完成或取消正在编辑的项目。':conflict?'规则已变更，请载入最新规则。':issues.length?'请先修正填写错误。':'保存后将按新规则执行。'}</small></div>
+  {(dirty||specialPending||budgetPending)&&<div className="ca-savebar"><div><b>有未保存修改</b><small>{specialPending||budgetPending?'请先完成或取消正在编辑的项目。':conflict?'规则已变更，请载入最新规则。':issues.length?'请先修正填写错误。':'保存后将按新规则执行。'}</small></div>
    <div className="ca-actions"><button onClick={()=>setConfirm('discard')}>放弃修改</button><button className="ca-primary" disabled={!dirty||!!issues.length||conflict||specialPending||budgetPending} onClick={save}>保存规则</button></div></div>}
   {confirm&&<div className="overlay" onClick={()=>setConfirm(null)}><div ref={dialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label={confirm==='enable'?'确认启用自动发放':confirm==='discard'?'确认放弃修改':confirm==='disable'?'确认停用规则':confirm==='update'?'确认更新规则':'确认自动积分发放'} onClick={e=>e.stopPropagation()}>
    <h2>{confirm==='enable'?'启用自动发放':confirm==='discard'?'放弃未保存修改':confirm==='disable'?'停用本地规则':confirm==='update'?'更新自动发放规则':'确认自动积分发放'}</h2>

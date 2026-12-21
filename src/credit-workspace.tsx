@@ -7,7 +7,6 @@ import {type AllocationRole,type AllocationBatch} from './credit-allocation';
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {CreditCodeWorkspace} from './credit-code-workspace';
-import {CourseBudgetPanel} from './course-budget-panel';
 import {commissionPolicy,saveCommissionPolicy} from './settlement-policy';
 import {ScopeAllocationForm,DistributionJobs,useDistributionRunner} from './credit-distribution-workspace';
 import {distributionCounts} from './credit-distribution-jobs';
@@ -32,7 +31,7 @@ export function CreditWorkspace(props:Props){
   </div>
   <div hidden={tab!=='自动发放'}><CreditAutomationUI {...props}/></div>
   <div hidden={tab!=='兑换码'}><CreditCodeWorkspace {...props}/></div>
-  <div hidden={tab!=='规则与预算'}><CreditRules {...props}/><CourseBudgetPanel {...props}/></div>
+  <div hidden={tab!=='规则与预算'}><CreditRules {...props}/></div>
   <div hidden={tab!=='发放记录'}><DistributionJobs store={props.store} runner={runner}/><AllocationRecords {...props}/></div>
  </div>
 }
