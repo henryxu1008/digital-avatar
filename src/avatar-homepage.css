@@ -1,0 +1,20 @@
+.avatar-home-setting{display:flex;flex-direction:column;gap:20px;color:#25283d}
+.avatar-home-heading h2{font-size:19px;margin:0 0 5px;letter-spacing:.01em}
+.avatar-home-heading p,.avatar-home-hint{margin:0;color:#71758a;font-size:13px;line-height:1.6}
+.avatar-home-card{width:min(480px,100%);overflow:hidden;border:1px solid #e2e3ef;border-radius:16px;background:#fff;box-shadow:0 4px 18px #35305b0a}
+.avatar-home-banner{height:86px;position:relative;overflow:hidden;background:linear-gradient(115deg,#342b72,#6055bd 65%,#a49ce3)}
+.avatar-home-banner span{position:absolute;width:180px;height:180px;border:1px solid #ffffff38;border-radius:50%;right:-20px;top:-96px}
+.avatar-home-banner span:nth-child(2){right:14px;top:-82px;width:155px;height:155px}.avatar-home-banner span:nth-child(3){right:48px;top:-68px;width:130px;height:130px}
+.avatar-home-card-body{padding:0 20px 18px;position:relative}
+.avatar-home-face{width:64px;height:64px;border:3px solid white;border-radius:17px;background:#eeebfc;color:#5650ad;display:grid;place-items:center;font-size:25px;font-weight:650;margin-top:-28px;position:relative;overflow:hidden;box-shadow:0 2px 8px #30245e19}
+.avatar-home-face img{width:100%;height:100%;object-fit:cover}
+.avatar-home-description{padding:9px 0 16px;overflow-wrap:anywhere}.avatar-home-description h3{font-size:18px;margin:0 0 5px}.avatar-home-description p{font-size:13px;line-height:1.6;color:#676b81;margin:0;white-space:pre-wrap}
+.avatar-home-actions{display:flex;gap:9px;border-top:1px solid #eeedf5;padding-top:14px}.avatar-home-actions button{font-size:13px;padding:8px 17px}
+.avatar-home-dialog.modal{width:min(540px,94vw);max-width:540px;max-height:90dvh;overflow:auto}
+.avatar-home-preview{margin-top:14px}.avatar-home-preview .visitor-profile{background:#f7f6fd;border:1px solid #e8e5f5;border-radius:14px;padding:26px;text-align:center;overflow-wrap:anywhere}.avatar-home-preview .visitor-avatar{margin:auto}
+.avatar-home-dialog form{margin-top:16px}.avatar-home-dialog textarea{min-height:90px;resize:vertical}
+.avatar-home-count{text-align:right;font-size:11px;color:#73778b;margin:-5px 0 9px}
+.avatar-home-conflict{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;margin-top:12px;border-radius:9px;background:#fff5df;color:#76501a;font-size:13px}
+.avatar-home-card{box-sizing:border-box;max-width:100%}
+.avatar-home-dialog{box-sizing:border-box}
+@media(max-width:480px){.avatar-home-card-body{padding:0 14px 14px}.avatar-home-actions{flex-wrap:wrap}.avatar-home-dialog.modal{padding:15px}}

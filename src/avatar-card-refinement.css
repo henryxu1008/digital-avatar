@@ -1,0 +1,47 @@
+.personal-avatar-grid{
+ display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));
+ gap:18px;align-items:stretch;
+}
+.personal-avatar-grid .personal-avatar-card{
+ position:relative;display:flex;flex-direction:column;gap:0;min-width:0;min-height:210px;
+ padding:20px;border:1px solid #e1dff0;border-radius:16px;
+ background:linear-gradient(135deg,#f7f5ff 0%,#fff 48%);box-shadow:0 3px 14px #33275e09;
+ transition:border-color .18s ease,box-shadow .18s ease;
+}
+.personal-avatar-grid .personal-avatar-card:hover{
+ border-color:#c5b8ef;box-shadow:0 6px 20px #33275e12;
+}
+.personal-avatar-grid .personal-avatar-card-head{display:flex;align-items:center;gap:13px}
+.personal-avatar-grid .personal-avatar-face{
+ width:54px;height:54px;border-radius:15px;background:linear-gradient(135deg,#e7e1ff,#d8d0f7);
+ color:#5c45b5;box-shadow:0 0 0 3px #fff,0 0 0 4px #e8e2f6;
+}
+.personal-avatar-grid .avatar-card-identity{flex:1;min-width:0}
+.personal-avatar-grid .personal-avatar-card h3{
+ font-size:17px;font-weight:650;line-height:1.4;color:#29243f;margin:0 0 5px;
+}
+.personal-avatar-grid .avatar-card-meta{gap:5px}
+.personal-avatar-grid .avatar-main-label,.personal-avatar-grid .avatar-card-meta small{
+ display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:20px;
+ font-size:11px;line-height:16px;font-weight:500;
+}
+.personal-avatar-grid .avatar-main-label{color:#5943a9;background:#eae4fc}
+.personal-avatar-grid .avatar-card-meta small{color:#6c6680;background:#f0eef6}
+.personal-avatar-grid .avatar-card-intro{
+ margin:16px 0 15px;min-height:40px;max-height:44px;line-height:20px;
+ font-size:13px;color:#666579;overflow-wrap:anywhere;
+}
+.personal-avatar-grid .avatar-card-actions{
+ display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:auto;
+ border-top:1px solid #eeebf5;padding-top:13px;
+}
+.personal-avatar-grid .avatar-card-actions button{
+ min-height:38px;border-radius:9px;font-size:13px;font-weight:600;padding:8px 10px;
+}
+.personal-avatar-grid .avatar-card-actions button:not(.primary){
+ background:#fff;color:#5e547d;border:1px solid #ded9ed;
+}
+.personal-avatar-grid .avatar-card-actions button:not(.primary):hover{background:#f5f1ff;border-color:#bdb0e8}
+.personal-avatar-grid .avatar-card-actions button:focus-visible{outline:2px solid #7158c5;outline-offset:3px}
+.avatar-delete-section{margin-top:22px;padding-top:15px;border-top:1px solid #eeeaf4}
+@media(prefers-reduced-motion:reduce){.personal-avatar-grid .personal-avatar-card{transition:none}}
