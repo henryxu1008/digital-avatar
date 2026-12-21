@@ -30,6 +30,12 @@ try{
  await detail.getByRole('button',{name:'关闭'}).click();
  await card('人工智能实验班甲').getByLabel('更多操作').click();
  assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'删除'}).isDisabled(),true);
+ await card('人工智能实验班甲').getByRole('button',{name:'分配课程教师'}).click();
+ const assignments=page.getByRole('dialog',{name:'分配课程教师'}),firstTeacher=assignments.locator('fieldset').first().getByRole('checkbox').first();
+ await firstTeacher.uncheck();await assignments.getByRole('button',{name:'保存课程教师'}).click();await assignments.waitFor({state:'hidden'});
+ await card('人工智能实验班甲').getByLabel('更多操作').click();await card('人工智能实验班甲').getByRole('button',{name:'分配课程教师'}).click();
+ await firstTeacher.check();await assignments.getByRole('button',{name:'保存课程教师'}).click();await assignments.waitFor({state:'hidden'});
+ await card('人工智能实验班甲').getByLabel('更多操作').click();
  await card('人工智能实验班甲').getByLabel('更多操作').click();
  await card('下级测试班').getByRole('button',{name:'管理学生'}).click();
  const adminRoster=page.getByRole('dialog',{name:'管理学生'});
@@ -67,7 +73,8 @@ try{
  await edit.getByLabel('搜索授课教师').fill('T-SECOND');
  await edit.getByRole('checkbox',{name:/教师乙.*T-SECOND/}).check();
  await edit.getByRole('button',{name:'完成选择'}).click();
- await edit.getByRole('button',{name:'保存班级'}).click();await edit.waitFor({state:'hidden'});
+ await edit.getByRole('button',{name:'保存并分配课程教师'}).click();await edit.waitFor({state:'hidden'});
+ await assignments.waitFor();await assignments.getByRole('button',{name:'取消'}).click();
  await card('人工智能实验班甲').getByText(/教师甲、教师乙/).waitFor();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T-SECOND'));
  await page.goto(route('教师端','班级与学生'));await page.reload();

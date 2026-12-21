@@ -30,10 +30,14 @@ export function actionableWork(work:Work,course?:Course){
 export function experimentSubmissionIssue(course:Course|undefined,dueDate?:string){
  return submissionIssue(course,dueDate?dueDate+'T23:59:59':undefined);
 }
-export function localDay(){
- const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+export function localDay(d=new Date()){
+ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 }
 export function courseReminder(course:Course,today=localDay()){
+ const snooze=course.teachingReminderSnoozed;
+ const planned=coursePhase(course)==='未开始'?course.teachingStartDate:coursePhase(course)==='进行中'?course.teachingEndDate:undefined;
+ const kind=coursePhase(course)==='未开始'?'开课':'结课';
+ if(snooze&&snooze.kind===kind&&snooze.date===planned&&snooze.until>today)return '';
  if(coursePhase(course)==='未开始'&&course.teachingStartDate&&course.teachingStartDate<=today)return '已到计划开课日期，请确认是否开课';
  if(coursePhase(course)==='进行中'&&course.teachingEndDate&&course.teachingEndDate<=today)return '已到计划结课日期，请确认是否结课';
  return '';

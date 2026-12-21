@@ -46,3 +46,15 @@ export function AuthorizedClassField({store,classes,value,onChange}:{store:Store
   <small className="muted">{classes.length?'按组织路径分组，班级编号用于区分同名班级。':'请联系管理员分配授课班级。'}</small>}
  </div>;
 }
+
+export function AuthorizedClassesField({store,classes,value,onChange}:{store:Store;classes:Classroom[];value:string[];onChange:(value:string[])=>void}){
+ const [query,setQuery]=useState(''),[selectedOnly,setSelectedOnly]=useState(false);
+ const groups=new Map<string,Classroom[]>();
+ for(const cls of classes){const path=organizationPath(store,cls.orgId)||'组织未配置';if((!selectedOnly||value.includes(cls.id))&&[cls.name,cls.id,path,...classTeacherNames(store,cls)].join(' ').toLowerCase().includes(query.trim().toLowerCase()))groups.set(path,[...(groups.get(path)||[]),cls])}
+ const toggle=(id:string)=>onChange(value.includes(id)?value.filter(x=>x!==id):[...value,id]);
+ return <fieldset className="course-multi-class"><legend>关联班级 <span>已选 {value.length} 个</span></legend>
+  <div className="course-multi-class-tools"><input aria-label="搜索授权班级" placeholder="搜索班级、编号、组织或教师" value={query} onChange={e=>setQuery(e.target.value)}/><button type="button" aria-pressed={selectedOnly} onClick={()=>setSelectedOnly(!selectedOnly)}>{selectedOnly?'查看全部':'仅看已选'}</button></div>
+  <div className="course-multi-class-list">{[...groups].map(([path,rows])=><div key={path}><div className="course-multi-class-path">{path}</div>{rows.map(c=><label key={c.id} className="course-multi-class-option"><input type="checkbox" checked={value.includes(c.id)} onChange={()=>toggle(c.id)}/><span><strong>{c.name} · {c.id}</strong><small>授课教师：{classTeacherNames(store,c).join('、')||'未分配'} · 学生 {c.studentIds.length} 人</small></span></label>)}</div>)}{!groups.size&&<p className="muted">{classes.length?'没有匹配的班级。':'暂无授权班级，请联系管理员分配。'}</p>}</div>
+  <small className="muted">可选择多个授权班级。创建后可在班级教学计划中分别设置开课和结课日期。</small>
+ </fieldset>;
+}

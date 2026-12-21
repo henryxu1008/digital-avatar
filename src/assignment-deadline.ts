@@ -1,10 +1,10 @@
 import type {Store,User,Work} from './identity.ts';
-import {activeUser,classesFor,audit} from './identity.ts';
+import {activeUser,classesFor,courseIds,audit} from './identity.ts';
 import {canPublishCourseWork} from './course-lifecycle.ts';
 
 export function pendingAssignmentGroup(s:Store,u:User,id:number):Work[]{
  const actor=activeUser(s,u.id),work=s.works.find(w=>w.id===id);
- if(actor?.role!=='教师端'||!work||!canPublishCourseWork(s.courses.find(c=>c.id===work.courseId)))return [];
+ if(actor?.role!=='教师端'||!work||!courseIds(s,actor).includes(work.courseId)||!canPublishCourseWork(s.courses.find(c=>c.id===work.courseId)))return [];
  const course=s.courses.find(c=>c.id===work.courseId),cls=classesFor(s,actor).find(c=>c.id===course?.classId);
  if(!cls||!cls.studentIds.includes(work.studentId))return [];
  return s.works.filter(w=>w.courseId===work.courseId&&cls.studentIds.includes(w.studentId)&&w.status==='待提交'&&(work.assignmentId?w.assignmentId===work.assignmentId:w.id===work.id));

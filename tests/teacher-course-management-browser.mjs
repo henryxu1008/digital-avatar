@@ -11,8 +11,14 @@ try{
  const btn=(name)=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await btn('教师端').click();await btn('校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await btn('登录').click();
+ await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));const c=s.classes.find(c=>(c.teacherIds||[c.teacherId]).includes('T001'));s.classes.push({...c,id:'C99',name:'测试二班',studentIds:[]});s.courses.find(c=>c.id===3).teachingStartDate='2000-01-01';localStorage.setItem(key,JSON.stringify(s))});
+ await p.reload();
  await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程管理'));
  await p.locator('.teacher-course-card').first().waitFor();
+ const reminderCard=p.locator('.teacher-course-card').filter({hasText:'大模型应用开发'});
+ await reminderCard.getByRole('button',{name:'明天提醒'}).click();
+ await reminderCard.getByRole('button',{name:'明天提醒'}).waitFor({state:'hidden'});
+ await reminderCard.getByText('未开始',{exact:true}).waitFor();
  for(const width of [1440,768,375,320]){
   await p.setViewportSize({width,height:900});
   const fits=await p.locator('.teacher-course-card').evaluateAll(cards=>cards.every(card=>{
@@ -53,10 +59,23 @@ try{
  await p.getByRole('dialog',{name:'确认重新开课'}).getByRole('button',{name:'确认重新开课'}).click();
  await btn('← 返回课程列表').click();
  await btn('＋ 新增课程').click();const create=p.getByRole('dialog',{name:'新增课程'});
+ await create.getByLabel('课程名称').fill('多班创建测试');
+ await create.locator('.course-multi-class-list input[type=checkbox]').first().check();
+ await create.getByLabel('搜索授权班级').fill('C99');
+ await create.locator('.course-multi-class-list input[type=checkbox]').check();
+ await create.getByLabel(/创建后立即开课/).check();
+ await create.getByRole('button',{name:'创建课程'}).click();await create.waitFor({state:'hidden'});
+ const multi=p.locator('.teacher-course-card').filter({hasText:'多班创建测试'});await multi.getByText(/测试二班/).waitFor();
+ await multi.getByText('进行中',{exact:true}).waitFor();
+ await multi.getByRole('button',{name:'课程详情'}).click();const switchClass=p.getByLabel('切换授课班级',{exact:true});await switchClass.selectOption(await switchClass.getByRole('option',{name:/测试二班/}).getAttribute('value'));
+ await btn('← 返回课程列表').click();await btn('＋ 新增课程').click();
  await create.getByLabel('课程名称').fill('课程整改测试');await create.getByLabel('学年',{exact:true}).selectOption('2026–2027');
  assert.equal(await create.getByLabel('学年',{exact:true}).evaluate(el=>el.tagName),'SELECT');
- assert.ok(await create.locator('select[aria-label="授权班级"] optgroup').count()>0);
- await create.getByText(/所属组织：/).waitFor();
+ const classChoices=create.locator('.course-multi-class-list input[type=checkbox]');
+ assert.ok(await classChoices.count()>1);
+ await classChoices.nth(1).check();await create.getByText('已选 2 个').waitFor();
+ await create.getByRole('button',{name:'仅看已选'}).click();assert.equal(await classChoices.count(),2);
+ await classChoices.nth(1).click();assert.equal(await classChoices.count(),1);await create.getByRole('button',{name:'查看全部'}).click();
  await create.getByLabel('学年',{exact:true}).selectOption('__more__');
  await create.getByLabel('学年起始年份').selectOption('2010');
  await create.getByText('所选学年：2010–2011').waitFor();

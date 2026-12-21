@@ -1,5 +1,5 @@
 import {validAnnouncementMedia} from './announcement-media.ts';
-import {coursePhase,canPublishCourseWork,submissionIssue,validTeachingDates} from './course-lifecycle.ts';
+import {coursePhase,courseReminder,localDay,canPublishCourseWork,submissionIssue,validTeachingDates} from './course-lifecycle.ts';
 import {archiveUnassignedDemoCourse} from './course-ownership.ts';
 import {canManageAdminPage,canManageGroup,accountRoleEnabled,migrateAdminRolePages} from './admin-roles.ts';
 import {pruneRetiredDemoAccounts} from './demo-account-cleanup.ts';
@@ -15,7 +15,7 @@ import {migrateDemoLearningNotes} from './learning-notes.ts';
 import {migrateDemoAssignments} from './demo-assignments.ts';
 import {demoMaterialAssets,cleanMaterialAssets,fileKind} from './course-file-meta.ts';
 import {materialReferenceCount,archiveReferencedMaterial} from './course-materials.ts';
-import {classTeacherIds,classHasTeacher,classTeacherNames} from './class-teachers.ts';
+import {classTeacherIds,classHasTeacher} from './class-teachers.ts';
 import type {StudioTask} from './studio-tasks.ts';
 import type {MaterialAsset,DocumentHit} from './course-file-meta.ts';
 import type {SupportTicket,PlatformAnnouncement,ServiceInfo} from './service-linkage.ts';
@@ -41,7 +41,7 @@ export type Classroom={id:string;name:string;orgId:string;teacherId:string;teach
 export const learningModes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'] as const;
 export type LearningMode=typeof learningModes[number];
 export const defaultSceneGuidance:Record<LearningMode,string>={'课前预习':'先浏览选定章节的概念、目标及陌生术语，记录预习问题。','课堂答疑':'结合选定资料核对疑问，比较定义、例子和推理过程。','课后复习':'回顾本次知识点，尝试复述原文并检查遗漏。','作业辅导':'梳理解题条件和步骤，独立完成作答后核对教材依据。','考前冲刺':'检查重点知识、薄弱环节与常见错误，完成自测后针对性复习。'};
-export type Course={id:number;courseGroupId?:string;name:string;classId:string;teacher:string;createdBy?:string;welcome:string;thinking:boolean;search:boolean;sceneGuidance?:Partial<Record<LearningMode,string>>;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;teachingStatus?:'未开始'|'进行中'|'已结束';teachingStartDate?:string;teachingEndDate?:string;teachingHistory?:{from:'未开始'|'进行中'|'已结束';to:'未开始'|'进行中'|'已结束';actorId:string;time:string}[];materialOutline?:MaterialOutline;materialAssets?:Record<string,MaterialAsset>};
+export type Course={id:number;courseGroupId?:string;name:string;classId:string;teacher:string;teacherIds?:string[];createdBy?:string;welcome:string;thinking:boolean;search:boolean;sceneGuidance?:Partial<Record<LearningMode,string>>;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;teachingStatus?:'未开始'|'进行中'|'已结束';teachingStartDate?:string;teachingEndDate?:string;teachingReminderSnoozed?:{kind:'开课'|'结课';date:string;until:string};teachingHistory?:{from:'未开始'|'进行中'|'已结束';to:'未开始'|'进行中'|'已结束';actorId:string;time:string}[];materialOutline?:MaterialOutline;materialAssets?:Record<string,MaterialAsset>};
 import {snapshotQuestions,studentWork} from './assignment-items.ts';
 import type {AssignmentItem,AssignmentQuestionInput} from './assignment-items.ts';
 export type Work={items?:AssignmentItem[];id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string;kind?:'作业'|'测验';publishedAt?:string;dueAt?:string;submittedAt?:string;gradedAt?:string;resultPublishedAt?:string;referenceAnswer?:string;sourceQuestion?:{id:string;version:number;material?:string};assignmentId?:string};
@@ -119,10 +119,21 @@ export function canPage(u:User,role:Role,page:string,s?:Store){
  return ['运营驾驶舱','用户管理','用户与权限'].includes(page);
 }
 export function classesFor(s:Store,u:User){if(u.status!=='启用')return[];return s.classes.filter(c=>canManageAdminPage(s,u,'课程与班级')||u.role==='教师端'&&classHasTeacher(c,u.id)||u.role==='学生端'&&c.studentIds.includes(u.id))}
-export function courseIds(s:Store,u:User){const ids=new Set(classesFor(s,u).map(c=>c.id));return s.courses.filter(c=>ids.has(c.classId)).map(c=>c.id)}
+export function courseTeacherIds(s:Store,c:Course){
+ const cls=s.classes.find(b=>b.id===c.classId),eligible=cls?classTeacherIds(cls):[];
+ return c.teacherIds===undefined?eligible:[...new Set(c.teacherIds)].filter(id=>eligible.includes(id));
+}
+export function courseIds(s:Store,u:User){const ids=new Set(classesFor(s,u).map(c=>c.id));return s.courses.filter(c=>ids.has(c.classId)&&(u.role!=='教师端'||courseTeacherIds(s,c).includes(u.id))).map(c=>c.id)}
+export function saveCourseTeachers(s:Store,u:User,id:number,teacherIds:string[]):Store{
+ const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===id),cls=s.classes.find(c=>c.id===course?.classId);
+ if(!actor||!canManageAdminPage(s,actor,'课程与班级')||!course||!cls)return s;
+ const ids=[...new Set(teacherIds)],eligible=classTeacherIds(cls);
+ if(ids.some(id=>!eligible.includes(id)||!s.users.some(u=>u.id===id&&u.role==='教师端'&&(u.status==='启用'||courseTeacherIds(s,course).includes(id)))))return s;
+ return audit({...s,courses:s.courses.map(c=>c.id===id?{...c,teacherIds:ids}:c)},actor,'调整课程授课教师 '+course.name+' · '+cls.name);
+}
 export function studentsFor(s:Store,u:User){const ids=new Set(classesFor(s,u).flatMap(c=>c.studentIds));return s.users.filter(x=>x.role==='学生端'&&x.status==='启用'&&ids.has(x.id))}
 export function scopedState(s:Store,u:User):State{
- const allowed=classesFor(s,u),classIds=new Set(allowed.map(c=>c.id)),courses=s.courses.filter(c=>classIds.has(c.classId)).map(c=>({...c,teacher:s.users.find(x=>x.id===c.createdBy)?.name||classTeacherNames(s,allowed.find(b=>b.id===c.classId)!).join('、')||'未分配教师'})),ids=new Set(courses.map(c=>c.id));
+ const allowed=classesFor(s,u),classIds=new Set(allowed.map(c=>c.id)),visibleIds=new Set(courseIds(s,u)),courses=s.courses.filter(c=>visibleIds.has(c.id)).map(c=>({...c,teacher:courseTeacherIds(s,c).map(id=>s.users.find(x=>x.id===id)?.name||id).join('、')||'未分配教师'})),ids=new Set(courses.map(c=>c.id));
  const workAllowed=(w:Work)=>{const cls=allowed.find(c=>c.id===courses.find(x=>x.id===w.courseId)?.classId);return ids.has(w.courseId)&&!!cls?.studentIds.includes(w.studentId)&&(u.role!=='学生端'||w.studentId===u.id)};
  const own=s.personal[u.id]||emptyPersonal();const owners=u.role==='学生端'?[u.id]:canManageAdminPage(s,u,'积分与账务')?s.users.filter(x=>x.role==='学生端'||x.role==='教师端').map(x=>x.id):studentsFor(s,u).map(x=>x.id);
  const ledger=owners.flatMap(id=>(s.personal[id]?.ledger||[]).filter(l=>u.role!=='教师端'||!!l.classId&&classIds.has(l.classId)).map(x=>({...x,ownerId:id}))).sort((a,b)=>b.id-a.id);
@@ -154,7 +165,16 @@ export function addCourse(s:Store,u:User,classId:string,name:string,metadata?:{a
  if(metadata&&(!academicYear||!/^\d{4}–\d{4}$/.test(academicYear)||Number(academicYear.slice(5))!==Number(academicYear.slice(0,4))+1||!['第一学期','第二学期'].includes(semester||'')))return s;
  if(s.courses.some(c=>c.classId===classId&&c.name===name.trim()))return s;
  const id=Math.max(0,...(s.retiredCourseIds||[]),...s.courses.map(c=>c.id),...(s.archivedDemoCourses||[]).map(c=>c.id),...(s.archivedCourses||[]).map(c=>c.id))+1;
- return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:actor.name,createdBy:actor.id,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[],teachingStatus:'未开始',academicYear,semester,courseIntro:metadata?.courseIntro.trim().slice(0,500)}]},actor,'新增课程 '+name.trim())
+ return audit({...s,courses:[...s.courses,{id,classId,name:name.trim(),teacher:actor.name,teacherIds:[actor.id],createdBy:actor.id,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[],teachingStatus:'未开始',academicYear,semester,courseIntro:metadata?.courseIntro.trim().slice(0,500)}]},actor,'新增课程 '+name.trim())
+}
+/** Create a shared course with independent records for each authorized class. */
+export function addCourseForClasses(s:Store,u:User,classIds:string[],name:string,metadata:{academicYear:string;semester:string;courseIntro:string}):Store{
+ const ids=[...new Set(classIds)],allowed=new Set(classesFor(s,u).map(c=>c.id));
+ if(!ids.length||ids.length!==classIds.length||ids.some(id=>!allowed.has(id)||s.courses.some(c=>c.classId===id&&c.name===name.trim())))return s;
+ const first=addCourse(s,u,ids[0],name,metadata);if(first===s||ids.length===1)return first;
+ const anchor=first.courses[first.courses.length-1];
+ const grouped=saveCourseTeachingPlans(first,u,anchor.id,ids.slice(1).map(classId=>({classId,start:'',end:''})));
+ return grouped===first?s:grouped;
 }
 export function updateCourseInformation(s:Store,u:User,id:number,input:{name:string;academicYear:string;semester:string;courseIntro:string;teachingStatus:NonNullable<Course['teachingStatus']>;teachingStartDate?:string;teachingEndDate?:string}):Store{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===id);
@@ -167,7 +187,7 @@ export function updateCourseInformation(s:Store,u:User,id:number,input:{name:str
  if(sharedChanged&&group.some(c=>!courseIds(s,actor).includes(c.id)||s.courses.some(other=>other.id!==c.id&&other.classId===c.classId&&other.name===name)))return s;
  return audit({...s,courses:s.courses.map(c=>c.id===id||sharedChanged&&group.some(g=>g.id===c.id)?{...c,name,academicYear:year,semester:input.semester,courseIntro:input.courseIntro.trim().slice(0,500),...(c.id===id?{teachingStartDate:input.teachingStartDate??c.teachingStartDate,teachingEndDate:input.teachingEndDate??c.teachingEndDate}:{})}:c)},actor,'更新课程信息 '+id);
 }
-export type CourseTeachingPlanInput={classId:string;start:string;end:string;existingCourseId?:number;expected?:{groupId:string|null;courseId:number|null;start:string;end:string;linkedStart?:string;linkedEnd?:string}};
+export type CourseTeachingPlanInput={classId:string;start:string;end:string;startNow?:boolean;existingCourseId?:number;expected?:{groupId:string|null;courseId:number|null;start:string;end:string;linkedStart?:string;linkedEnd?:string}};
 /** Each class keeps its own course ID, lifecycle, assignments and budget. */
 export function saveCourseTeachingPlans(s:Store,u:User,id:number,plans:CourseTeachingPlanInput[]):Store{
  const actor=activeUser(s,u.id),anchor=s.courses.find(c=>c.id===id);
@@ -179,8 +199,10 @@ export function saveCourseTeachingPlans(s:Store,u:User,id:number,plans:CourseTea
   if(!allowed.has(p.classId)||seen.has(p.classId)||!validTeachingDates(p.start,p.end))return s;
   seen.add(p.classId);
   const current=members.get(p.classId);
+  if(current&&!courseIds(s,actor).includes(current.id))return s;
   if(p.expected&&(p.expected.groupId!==(anchor.courseGroupId||null)||p.expected.courseId!==(current?.id??null)||p.expected.start!==(current?.teachingStartDate||'')||p.expected.end!==(current?.teachingEndDate||'')))return s;
   const conflict=s.courses.find(c=>c.classId===p.classId&&c.name===anchor.name&&!group.some(g=>g.id===c.id));
+  if(conflict&&!courseIds(s,actor).includes(conflict.id))return s;
   if(p.expected&&p.existingCourseId!==undefined&&(!conflict||p.expected.linkedStart!==(conflict.teachingStartDate||'')||p.expected.linkedEnd!==(conflict.teachingEndDate||'')))return s;
   const linkedElsewhere=conflict?.courseGroupId&&s.courses.some(c=>c.id!==conflict.id&&c.courseGroupId===conflict.courseGroupId);
   if(conflict&&(!p.existingCourseId||conflict.id!==p.existingCourseId||linkedElsewhere||conflict.academicYear!==anchor.academicYear||conflict.semester!==anchor.semester))return s;
@@ -191,9 +213,10 @@ export function saveCourseTeachingPlans(s:Store,u:User,id:number,plans:CourseTea
  const byClass=new Map(plans.map(p=>[p.classId,p]));
  const courses=s.courses.map(c=>{const member=group.some(g=>g.id===c.id),p=byClass.get(c.classId),link=!!p&&p.existingCourseId===c.id;if(!member&&!link)return c;return {...c,courseGroupId:groupId,...(link?{name:anchor.name,academicYear:anchor.academicYear,semester:anchor.semester,courseIntro:anchor.courseIntro}:{}),...(p?{teachingStartDate:p.start,teachingEndDate:p.end}:{})}});
  for(const p of plans){if(members.has(p.classId)||p.existingCourseId!==undefined)continue;
-  courses.push({...anchor,id:nextId++,courseGroupId:groupId,classId:p.classId,teacher:actor.name,createdBy:actor.id,
+  courses.push({...anchor,id:nextId++,courseGroupId:groupId,classId:p.classId,teacher:actor.name,teacherIds:[actor.id],createdBy:actor.id,
    materials:[...anchor.materials],materialOutline:anchor.materialOutline?{...anchor.materialOutline}:undefined,
-   materialAssets:anchor.materialAssets?{...anchor.materialAssets}:undefined,teachingStatus:'未开始',teachingStartDate:p.start,teachingEndDate:p.end,teachingHistory:undefined});
+   materialAssets:anchor.materialAssets?{...anchor.materialAssets}:undefined,teachingStatus:p.startNow?'进行中':'未开始',teachingStartDate:p.start,teachingEndDate:p.end,teachingReminderSnoozed:undefined,
+   teachingHistory:p.startNow?[{from:'未开始',to:'进行中',actorId:actor.id,time:new Date().toISOString()}]:undefined});
  }
  return audit({...s,courses},actor,'更新课程班级教学计划 '+anchor.name);
 }
@@ -208,7 +231,15 @@ export function setCourseTeachingStatus(s:Store,u:User,id:number,to:NonNullable<
  if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(id))return s;
  const from=coursePhase(course);if(!((from==='未开始'&&to==='进行中')||(from==='进行中'&&to==='已结束')||(from==='已结束'&&to==='进行中')))return s;
  const event={from,to,actorId:actor.id,time:new Date().toISOString()};
- return audit({...s,courses:s.courses.map(c=>c.id===id?{...c,teachingStatus:to,teachingHistory:[...(c.teachingHistory||[]),event]}:c)},actor,'调整课程教学状态 '+id+' '+from+' → '+to);
+ return audit({...s,courses:s.courses.map(c=>c.id===id?{...c,teachingStatus:to,teachingReminderSnoozed:undefined,teachingHistory:[...(c.teachingHistory||[]),event]}:c)},actor,'调整课程教学状态 '+id+' '+from+' → '+to);
+}
+export function snoozeCourseReminder(s:Store,u:User,id:number):Store{
+ const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===id);
+ if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(id)||!courseReminder(course))return s;
+ const kind=coursePhase(course)==='未开始'?'开课':'结课',date=kind==='开课'?course.teachingStartDate:course.teachingEndDate;
+ if(!date)return s;
+ const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+ return audit({...s,courses:s.courses.map(c=>c.id===id?{...c,teachingReminderSnoozed:{kind,date,until:localDay(tomorrow)}}:c)},actor,'延后课程提醒 '+id);
 }
 export function publishAssignment(s:Store,u:User,courseId:number,title:string,question:string,meta?:{kind?:Work['kind'];dueAt?:string;referenceAnswer?:string;assignmentId?:string;sourceQuestion?:{id:string;version:number};questions?:AssignmentQuestionInput[]}):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId)||!title.trim()||title.trim().length>120||(!meta?.questions&&!question.trim())||question.length>6000)return s;
@@ -228,7 +259,7 @@ export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId
  if(actor?.role!=='教师端'||!Number.isFinite(n)||n!==amount||n<=0||n>1000000)return s;
  const cls=classesFor(s,actor).find(c=>c.id===classId);
  const course=courseId===undefined?undefined:s.courses.find(c=>c.id===courseId&&c.classId===classId);
- if(!cls||!course||typeof grantId!=='string'||!grantId.trim()||grantId!==grantId.trim()||grantId.length>100)return s;
+ if(!cls||!course||!courseIds(s,actor).includes(course.id)||typeof grantId!=='string'||!grantId.trim()||grantId!==grantId.trim()||grantId.length>100)return s;
  if(Object.values(s.personal).some(p=>p.ledger.some(l=>l.grantId===grantId||l.allocationId===grantId)))return s;
  const activeStudents=new Set(s.users.filter(x=>x.role==='学生端'&&x.status==='启用').map(x=>x.id));
  const eligible=[...new Set(cls.studentIds)].filter(id=>activeStudents.has(id)),eligibleSet=new Set(eligible);
@@ -277,7 +308,9 @@ export function saveClass(s:Store,actor:User,next:Classroom):Store{
  if(old&&next.teacherIds!==undefined&&JSON.stringify(next.teacherIds)===JSON.stringify(old.teacherIds)&&next.teacherId!==old.teacherId&&classTeacherIds(old).length<=1)teacherIds=next.teacherId?[next.teacherId]:[];
  if(!canManageAdminPage(s,actor,'课程与班级')||!old&&!/^C-[A-Z0-9-]{8,40}$/.test(next.id)||!next.name.trim()||!s.orgs.some(o=>o.id===next.orgId&&(organizationStatus(o)==='启用'||old?.orgId===o.id))||s.classes.some(c=>c.id!==next.id&&c.orgId===next.orgId&&c.name.trim()===next.name.trim())||teacherIds.some(id=>!s.users.some(x=>x.id===id&&x.role==='教师端'&&(x.status==='启用'||!!old&&classHasTeacher(old,id))))||next.studentIds.some(id=>!s.users.some(x=>x.id===id&&x.role==='学生端'&&(x.status==='启用'||old?.studentIds.includes(id)))))return s;
  const value={...next,name:next.name.trim(),teacherIds,teacherId:teacherIds.length===1?teacherIds[0]:'',studentIds:[...new Set(next.studentIds)]};
- return audit({...s,classes:old?s.classes.map(c=>c.id===next.id?value:c):[...s.classes,value]},actor,(old?'调整班级授权 ':'新增班级 ')+next.id)
+ const teachersChanged=!!old&&JSON.stringify([...classTeacherIds(old)].sort())!==JSON.stringify([...teacherIds].sort());
+ const courses=teachersChanged?s.courses.map(c=>c.classId===next.id?{...c,teacherIds:courseTeacherIds(s,c).filter(id=>teacherIds.includes(id))}:c):s.courses;
+ return audit({...s,courses,classes:old?s.classes.map(c=>c.id===next.id?value:c):[...s.classes,value]},actor,(old?'调整班级授权 ':'新增班级 ')+next.id)
 }
 
 export function teacherCourseQA(s:Store,u:User,courseId:number):CourseQA[]{

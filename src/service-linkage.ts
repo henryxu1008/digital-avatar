@@ -1,6 +1,6 @@
 import {validAnnouncementMedia} from './announcement-media.ts';
 import type {AnnouncementMedia} from './announcement-media.ts';
-import {activeUser,audit,classesFor,isFull} from './identity.ts';
+import {activeUser,audit,courseIds,isFull} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 export type SupportTicket={id:string;requestId:string;ownerId:string;kind:'在线咨询'|'预约报修';subject:string;description:string;courseId?:number;createdAt:string;status:'待受理'|'处理中'|'已解决'|'已关闭';handlerId?:string;updates:{actorId:string;message:string;status:SupportTicket['status'];time:string}[]};
@@ -10,7 +10,7 @@ const operator=(s:Store,u:User,page:string)=>{const actor=activeUser(s,u.id);ret
 export function ticketsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];return (s.supportTickets||[]).filter(t=>canManageAdminPage(s,actor,'人工受理台')||actor.role!=='管理端'&&t.ownerId===actor.id)}
 export function submitTicket(s:Store,u:User,input:{requestId:string;kind:SupportTicket['kind'];subject:string;description:string;courseId?:number}):Store{
  const actor=activeUser(s,u.id);if(!actor||!['学生端','教师端'].includes(actor.role)||!['在线咨询','预约报修'].includes(input.kind)||!input.requestId||input.requestId.length>100||!input.subject.trim()||input.subject.length>100||!input.description.trim()||input.description.length>2000)return s;
- if(input.courseId!==undefined&&!s.courses.some(c=>c.id===input.courseId&&classesFor(s,actor).some(b=>b.id===c.classId)))return s;
+ if(input.courseId!==undefined&&!courseIds(s,actor).includes(input.courseId))return s;
  if((s.supportTickets||[]).some(t=>t.ownerId===actor.id&&t.requestId===input.requestId))return s;
  const time=new Date().toISOString(),ticket:SupportTicket={...input,id:crypto.randomUUID(),ownerId:actor.id,subject:input.subject.trim(),description:input.description.trim(),createdAt:time,status:'待受理',updates:[]};
  return audit({...s,supportTickets:[ticket,...(s.supportTickets||[])]},actor,'提交服务申请 '+ticket.id);

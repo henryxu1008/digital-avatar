@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
-import {activeUser,saveCourseTeachingPlans,unlinkCourseTeachingPlan,updateCourseInformation,setCourseTeachingStatus,scopedState,publishAssignment} from '../src/identity.ts';
+import {activeUser,saveCourseTeachingPlans,unlinkCourseTeachingPlan,updateCourseInformation,setCourseTeachingStatus,snoozeCourseReminder,scopedState,publishAssignment,saveClass,saveCourseTeachers,courseIds} from '../src/identity.ts';
+import {courseReminder,localDay} from '../src/course-lifecycle.ts';
 import {courseAssetInUse} from '../src/course-materials.ts';
 
 function setup(){
@@ -27,6 +28,36 @@ test('one course has independent class schedules and lifecycle',()=>{
  const renamed=updateCourseInformation(opened,teacher,1,{name:'共同课程',academicYear:first.academicYear,semester:first.semester,courseIntro:'更新简介',teachingStatus:first.teachingStatus});
  assert.equal(renamed.courses.find(c=>c.id===second.id).name,'共同课程');
  assert.equal(renamed.courses.find(c=>c.id===second.id).teachingStartDate,'2026-10-01');
+});
+test('explicit immediate start applies only to the new class course',()=>{
+ const {s,teacher}=setup();
+ const input={...s,classes:[...s.classes,{id:'C03',name:'三班',orgId:s.classes[0].orgId,teacherId:'T001',studentIds:[]}]};
+ const next=saveCourseTeachingPlans(input,teacher,1,[{classId:'C03',start:'',end:'',startNow:true}]);
+ const created=next.courses.find(c=>c.classId==='C03');
+ assert.equal(created.teachingStatus,'进行中');assert.equal(created.teachingHistory[0].actorId,teacher.id);
+ assert.equal(next.courses.find(c=>c.id===1).teachingStatus,input.courses.find(c=>c.id===1).teachingStatus);
+});
+test('course reminders can be deferred without changing teaching status',()=>{
+ const {s,teacher,student}=setup();const input={...s,courses:s.courses.map(c=>c.id===1?{...c,teachingStatus:'未开始',teachingStartDate:'2000-01-01'}:c)};
+ assert.ok(courseReminder(input.courses.find(c=>c.id===1)));
+ assert.equal(snoozeCourseReminder(input,student,1),input);
+ const next=snoozeCourseReminder(input,teacher,1),course=next.courses.find(c=>c.id===1);
+ assert.equal(course.teachingStatus,'未开始');assert.equal(courseReminder(course),'');
+ const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+ assert.ok(courseReminder(course,localDay(tomorrow)));
+ assert.ok(courseReminder({...course,teachingStartDate:'2001-01-01'}));
+});
+test('adding a class teacher does not grant unrelated courses',()=>{
+ const {s,teacher,other,student}=setup(),admin=activeUser(s,'A001'),cls=s.classes.find(c=>c.id==='C01');
+ const next=saveClass(s,admin,{...cls,teacherIds:['T001','T002']});assert.notEqual(next,s);
+ const inClass=next.courses.filter(c=>c.classId===cls.id);assert.ok(inClass.length>1);
+ assert.ok(inClass.every(c=>!courseIds(next,other).includes(c.id)));
+ const assigned=saveCourseTeachers(next,admin,inClass[0].id,['T002']);
+ assert.ok(courseIds(assigned,other).includes(inClass[0].id));
+ assert.ok(!courseIds(assigned,other).includes(inClass[1].id));
+ assert.equal(saveCourseTeachers(assigned,teacher,inClass[0].id,['T001']),assigned);
+ assert.equal(saveCourseTeachers(assigned,admin,inClass[0].id,['S001']),assigned);
+ assert.equal(scopedState(assigned,student).courses.some(c=>c.id===inClass[0].id),true);
 });
 test('invalid, unauthorized and conflicting plans leave records unchanged',()=>{
  const {s,teacher,student}=setup();

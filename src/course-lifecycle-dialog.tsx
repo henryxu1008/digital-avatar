@@ -30,7 +30,7 @@ export function CourseLifecycleDialog({course,store,user,onClose,onConfirm,onNav
   <div className="modal-actions"><button onClick={onClose}>{changed?'关闭':'取消'}</button>{!changed&&<button className="primary" onClick={onConfirm}>{action}</button>}</div>
  </div></div>
 }
-export function CourseLifecycleHint({course}:{course:Course}){
+export function CourseLifecycleHint({course,onSnooze}:{course:Course;onSnooze?:()=>void}){
  const reminder=courseReminder(course);
- return reminder?<p className="lifecycle-reminder" role="status">{reminder}</p>:null;
+ return reminder?<div className="lifecycle-reminder course-reminder-action" role="status"><span>{reminder}</span>{onSnooze&&<button type="button" onClick={onSnooze}>明天提醒</button>}</div>:null;
 }
