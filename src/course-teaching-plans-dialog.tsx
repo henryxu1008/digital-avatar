@@ -31,20 +31,24 @@ export function CourseTeachingPlansDialog({store,user,course,onClose,onSave,onUn
   const changes=Object.values(plans).filter(p=>JSON.stringify(p)!==JSON.stringify(before[p.classId])).map(p=>{const m=snapshot.current.members[p.classId],l=p.existingCourseId!==undefined?snapshot.current.links[p.existingCourseId]:undefined;return {...p,expected:{groupId:snapshot.current.groupId,courseId:m?.id??null,start:m?.start||'',end:m?.end||'',...(l?{linkedStart:l.start,linkedEnd:l.end}:{})}}});
   if(onSave(changes))onClose();else setError('保存失败，课程计划或授权可能已变更。请取消后重新打开核对。')};
  return <div className="overlay" onClick={close}><div className="modal teaching-plans-dialog" ref={ref} role="dialog" aria-modal="true" aria-label="班级教学计划" onClick={e=>e.stopPropagation()}>
-  <div className="teaching-plans-head"><div><span>课程管理</span><h2>班级教学计划</h2><p>{course.name} · 每个班级独立安排开课与结课日期</p></div><button aria-label="关闭" onClick={close}>×</button></div>
-  <div className="teaching-plans-body"><div className="teaching-plans-intro">此处仅为「{course.name}」关联班级。其他课程请从课程管理新增。各班分别填写计划日期，开课和结课需在对应班级详情中确认。</div>
+  <div className="teaching-plans-head"><div><h2>班级教学计划</h2><p>{course.name} · 按班级设置教学日期</p></div><button aria-label="关闭" onClick={close}>×</button></div>
+  <div className="teaching-plans-body"><div className="teaching-plans-intro">各班独立设置计划日期。实际开课和结课请在对应班级课程中确认。</div>
    <div className="teaching-plans-filters"><label className="teaching-plans-search">搜索授权班级<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="输入班级名称、编号或组织"/></label><button aria-pressed={selectedOnly} onClick={()=>{setSelectedOnly(v=>!v);setQuery('')}}>{selectedOnly?'查看全部':'仅看已选'}（{Object.keys(plans).length}）</button></div>
-   <div className="teaching-plans-list">{available.map(c=>{const plan=plans[c.id],member=existing(c.id),conflict=!member?conflictFor(c.id):undefined;return <section className="teaching-plan-row" key={c.id}>
+   <div className="teaching-plans-list">{available.map(c=>{const plan=plans[c.id],member=existing(c.id),conflict=!member?conflictFor(c.id):undefined;return <section className={'teaching-plan-row'+(plan?' is-selected':'')} key={c.id}>
+    <div className="teaching-plan-identity">
     <label className="teaching-plan-choice"><input type="checkbox" checked={!!plan} disabled={!!member||!!conflict&&!canLink(conflict)} onChange={()=>conflict?link(c.id,conflict):select(c.id)}/><strong>{c.name}</strong><small>{c.id}</small>{member&&<em>{coursePhase(member)}</em>}{conflict&&<em>{conflict.teachingCancellation?'本班已有已取消课程，请先恢复':canLink(conflict)?'关联已有课程':'已有同名课程，无法关联'}</em>}</label>
     <div className="teaching-plan-org">{organizationPath(store,c.orgId)||'组织未配置'}</div>
+    </div>
+    {plan&&<div className="teaching-plan-schedule">
     {plan&&<div className="teaching-plan-dates"><label>计划开课<input type="date" value={plan.start} onChange={e=>update(c.id,'start',e.target.value)}/></label><label>计划结课<input type="date" value={plan.end} min={plan.start||undefined} onChange={e=>update(c.id,'end',e.target.value)}/></label></div>}
     {plan&&!member&&!conflict&&<label className="teaching-plan-start-now"><input type="checkbox" checked={!!plan.startNow} onChange={e=>{setError('');setPlans(p=>({...p,[c.id]:{...p[c.id],startNow:e.target.checked}}))}}/>创建该班课程后立即开课</label>}
+    </div>}
     {member&&<div className="teaching-plan-row-actions"><button disabled={dirty} title={dirty?'请先保存或放弃当前修改':undefined} onClick={()=>{onClose();onView(member.id)}}>查看本班课程</button>{group.length>1&&<button disabled={dirty} title={dirty?'请先保存或放弃当前修改':undefined} onClick={()=>unlink(member)}>解除关联</button>}
      {courseReminder(member)&&<><button disabled={dirty} onClick={()=>onSnooze(member.id)}>明天提醒</button><button disabled={dirty} onClick={()=>{const kind=coursePhase(member)==='未开始'?'开课':'结课';confirmMuteCourseReminder(kind,()=>onReminder(member.id,kind,true))}}>不再提醒</button></>}
      {member.teachingReminderMuted?.map(kind=><button key={kind} disabled={dirty} onClick={()=>onReminder(member.id,kind,false)}>恢复{kind}提醒</button>)}
     </div>}
    </section>})}{!available.length&&<p>没有匹配的授权班级。</p>}</div>
-   <p className="teaching-plans-note">新增班级将复制当前课程资料。关联同名同学期的已有课程会保留该班记录。此后各班资料、作业、学情及积分预算独立维护。{dirty&&'请先保存或取消修改，再调整提醒、查看课程或解除关联。'}</p>
+   <p className="teaching-plans-note">新增班级复制当前课程资料。关联已有课程会保留该班记录。各班资料、作业、学情及积分预算独立维护。{dirty&&' 请先保存或取消修改，再操作提醒或课程。'}</p>
    {error&&<p role="alert">{error}</p>}
   </div><div className="teaching-plans-footer"><small>已选 {Object.keys(plans).length} 个班级</small><button onClick={close}>取消</button><button className="teacher-course-primary" disabled={!dirty} onClick={submit}>保存教学计划</button></div>
  </div></div>;
