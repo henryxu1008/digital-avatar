@@ -1,11 +1,11 @@
-import type {Store,User} from './identity';
-import {activeUser,courseIds,resolvePublishedCourseQA} from './identity';
-import {matchDocumentSections} from './course-file-meta';
+import type {Store,User} from './identity.ts';
+import {activeUser,courseIds,resolvePublishedCourseQA,courseQAForCourse} from './identity.ts';
+import {matchDocumentSections} from './course-file-meta.ts';
 
 export function courseRetrievalKey(s:Store,courseId:number|undefined,question:string,selected?:string[]){
  if(courseId===undefined||!question.trim())return '';
  const c=s.courses.find(x=>x.id===courseId);
- return c?JSON.stringify([courseId,question.trim(),c.materials.filter(m=>!selected||selected.includes(m)).map(m=>[m,c.materialAssets?.[m]?.id]),(s.courseQA||[]).filter(q=>q.courseId===courseId).map(q=>[q.id,q.version,q.enabled,q.question])]):'';
+ return c?JSON.stringify([courseId,question.trim(),c.materials.filter(m=>!selected||selected.includes(m)).map(m=>[m,c.materialAssets?.[m]?.id]),courseQAForCourse(s,courseId).map(q=>[q.id,q.version,q.enabled,q.question])]):'';
 }
 
 export async function retrieveCourseDocument(s:Store,user:User,courseId:number,question:string,selected?:string[]){

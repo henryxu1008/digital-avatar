@@ -1,26 +1,115 @@
-import {courseDisplayLabel} from './course-display';
-import {useState,useRef} from 'react';
+import {useRef,useState} from 'react';
 import type {CourseQA,Store,User} from './identity';
-import {scopedState,teacherCourseQA,saveCourseQA,removeCourseQA,courseQAReferenced} from './identity';
+import {scopedState,teacherCourseQA,saveCourseQA,removeCourseQA,courseQAReferenced,canManageSharedCourseQA,normalizeCourseQAQuestion} from './identity';
+import {courseDisplayLabel} from './course-display';
 import {useDialogKeyboard} from './use-dialog-keyboard';
-type Draft={id?:string;question:string;answer:string;tags:string;enabled:boolean};
-const blank=():Draft=>({question:'',answer:'',tags:'',enabled:true});
-export function CourseQAPanel({store,user,courseId,onCourse,setStore,notify,reference,seedDraft}:{store:Store;user:User;courseId:number;onCourse:(id:number)=>void;setStore:(next:Store)=>void;notify:(msg:string)=>void;reference?:{id:string;version:number};seedDraft?:{question:string;answer:string;source:string}}){
- const courses=scopedState(store,user).courses,course=courses.find(c=>c.id===courseId)||courses[0];
- const [query,setQuery]=useState(''),[tag,setTag]=useState('全部'),[status,setStatus]=useState('全部'),[draft,setDraft]=useState<Draft|null>(()=>seedDraft&&course?{...blank(),question:seedDraft.question.slice(0,300),answer:seedDraft.answer.slice(0,5000),enabled:false}:null),[history,setHistory]=useState<CourseQA|null>(()=>reference?teacherCourseQA(store,user,courseId).find(x=>x.id===reference.id)||null:null),[error,setError]=useState(''),[page,setPage]=useState(1);
+import {teacherCourseQARequests,handleCourseQARequests} from './course-qa-requests';
+
+type Scope='course'|'class';
+type Draft={id?:string;question:string;answer:string;tags:string;enabled:boolean;scope:Scope};
+const blank=(scope:Scope):Draft=>({question:'',answer:'',tags:'',enabled:true,scope});
+
+export function CourseQAPanel({store,user,courseId,onCourse,setStore,notify,reference,seedDraft}:{store:Store;user:User;courseId:number;onCourse:(id:number)=>void;setStore:(next:Store)=>void;notify:(msg:string)=>void;reference?:{id:string;version:number};seedDraft?:{question:string;answer:string;source:string;requestIds?:string[]}}){
+ const courses=scopedState(store,user).courses;
+ const course=courses.find(c=>c.id===courseId)||courses[0];
+ const groupKey=(c:typeof courses[number])=>c.courseGroupId?'group:'+c.courseGroupId:'id:'+c.id;
+ const groups=courses.filter((c,i)=>courses.findIndex(x=>groupKey(x)===groupKey(c))===i);
+ const members=course?courses.filter(c=>groupKey(c)===groupKey(course)):[];
+ const initialReference=reference?teacherCourseQA(store,user,courseId).find(x=>x.id===reference.id):undefined;
+ const initialScope:Scope=initialReference?(initialReference.scope==='course'?'course':'class'):course&&!canManageSharedCourseQA(store,user,course.id)?'class':'course';
+ const [scope,setScope]=useState<Scope>(initialScope);
+ const [query,setQuery]=useState(''),[tag,setTag]=useState('全部'),[status,setStatus]=useState('全部');
+ const [draft,setDraft]=useState<Draft|null>(()=>seedDraft&&course?{...blank(initialScope),question:seedDraft.question.slice(0,300),answer:seedDraft.answer.slice(0,5000),enabled:false}:null);
+ const [history,setHistory]=useState<CourseQA|null>(initialReference||null);
+ const [error,setError]=useState(''),[page,setPage]=useState(1);
  const [referencedVersion,setReferencedVersion]=useState(reference?.version);
  const [draftSource,setDraftSource]=useState(seedDraft?.source||'');
  const baseline=useRef(JSON.stringify(draft)),draftCourse=useRef<number|undefined>(draft?course?.id:undefined);
- const begin=(value:Draft)=>{setError('');setDraftSource('');baseline.current=JSON.stringify(value);draftCourse.current=course?.id;setDraft(value)};
+ const requestIds=useRef<string[]>(seedDraft?.requestIds||[]);
+ const begin=(value:Draft,keepRequests=false)=>{setError('');if(!keepRequests){setDraftSource('');requestIds.current=[]}baseline.current=JSON.stringify(value);draftCourse.current=course?.id;setDraft(value)};
  const close=()=>{if(draft&&JSON.stringify(draft)!==baseline.current&&!window.confirm('放弃尚未保存的问答修改？'))return;setDraft(null)};
  const dialog=useDialogKeyboard(!!draft||!!history,()=>{if(draft)close();else setHistory(null)});
- const rows=course?teacherCourseQA(store,user,course.id):[];
+ const allRows=course?teacherCourseQA(store,user,course.id):[];
+ const rows=allRows.filter(x=>scope==='course'?x.scope==='course':x.scope!=='course');
+ const sharedEditable=!!course&&canManageSharedCourseQA(store,user,course.id);
+ const editable=scope==='class'||sharedEditable;
  const tags=[...new Set(rows.flatMap(x=>x.tags))];
  const filtered=rows.filter(x=>(status==='全部'||(x.enabled?'启用':'停用')===status)&&(tag==='全部'||x.tags.includes(tag))&&[x.question,x.answer,...x.tags].join(' ').includes(query.trim()));
- const changeCourse=(id:number)=>{onCourse(id);setQuery('');setTag('全部');setStatus('全部');setPage(1);setDraft(null);setHistory(null);setReferencedVersion(undefined)};
+ const reset=()=>{setQuery('');setTag('全部');setStatus('全部');setPage(1);setReferencedVersion(undefined)};
+ const changeCourse=(id:number)=>{onCourse(id);reset();setHistory(null)};
+ const changeScope=(value:Scope)=>{setScope(value);reset()};
  const commit=(next:Store)=>{if(next===store){notify('未保存，请检查权限、重复问题及必填内容');return false}setStore(next);notify('已保存');return true};
  const pages=Math.max(1,Math.ceil(filtered.length/10)),currentPage=Math.min(page,pages),shown=filtered.slice((currentPage-1)*10,currentPage*10);
- const edit=(x:CourseQA)=>begin({id:x.id,question:x.question,answer:x.answer,tags:x.tags.join('、'),enabled:x.enabled});
- const save=()=>{if(draft&&(!draft.question.trim()||!draft.answer.trim())){setError('请填写问题和标准答案。');return}if(draft&&rows.some(x=>x.id!==draft.id&&x.question===draft.question.trim())){setError('当前课程已存在相同问题，请编辑原问答。');return}if(!draft||!course||draftCourse.current!==course.id){notify('课程已切换或失去授权，请重新打开问答');return}if(commit(saveCourseQA(store,user,course.id,{...draft,tags:draft.tags.split(/[、，,]/)})))setDraft(null)};
- return <><div className="heading"><div><h1>问答库</h1><p>维护课程标准问答与版本。学生提问匹配已启用的问题时优先引用标准答案。</p></div>{course&&<button className="primary" onClick={()=>begin(blank())}>＋ 新增问答</button>}</div>{!course?<section className="empty">暂无授权课程</section>:<section className="table-wrap course-admin-table"><div className="course-list-toolbar"><select aria-label="问答所属课程" value={course.id} onChange={e=>changeCourse(Number(e.target.value))}>{courses.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}</select><div className="course-filters"><input aria-label="搜索问答" placeholder="搜索问题、答案或标签" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><select aria-label="问答标签" value={tag} onChange={e=>{setTag(e.target.value);setPage(1)}}><option value="全部">全部标签</option>{tags.map(t=><option key={t}>{t}</option>)}</select><select aria-label="问答状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部','启用','停用'].map(t=><option key={t}>{t}</option>)}</select></div></div><table><thead><tr><th>问题</th><th>标签</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody>{shown.map(x=><tr key={x.id}><td><strong>{x.question}</strong><p className="qa-answer-preview">{x.answer}</p></td><td>{x.tags.join('、')||'—'}</td><td>V{x.version}</td><td>{x.enabled?'启用':'停用'}</td><td><div className="actions"><button onClick={()=>edit(x)}>编辑</button><button onClick={()=>{setReferencedVersion(undefined);setHistory(x)}}>版本记录</button><button onClick={()=>commit(saveCourseQA(store,user,course.id,{...x,enabled:!x.enabled}))}>{x.enabled?'停用':'启用'}</button><button disabled={courseQAReferenced(store,user,course.id,x.id)} title={courseQAReferenced(store,user,course.id,x.id)?'已有答疑引用，请停用以保留版本':'删除问答及版本记录'} onClick={()=>{if(window.confirm('确认删除该问答及版本记录？'))commit(removeCourseQA(store,user,course.id,x.id))}}>删除</button></div></td></tr>)}</tbody></table>{pages>1&&<div className="teacher-course-pagination"><span>第 {currentPage} / {pages} 页 · 共 {filtered.length} 条</span><button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>上一页</button><button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>下一页</button></div>}{!filtered.length&&<div className="empty">{rows.length?'没有匹配的问答':'暂无课程问答，点击新增问答开始维护。'}</div>}</section>}{draft&&course&&<div className="overlay" onClick={close}><div ref={dialog} className="modal" role="dialog" aria-modal="true" aria-label="课程问答配置" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{draft.id?'编辑问答':'新增问答'}</h2><button aria-label="关闭问答配置" onClick={close}>×</button></div>{draftSource&&<p className="muted">来源：{draftSource}。请核对问题与答案，勾选启用后学生可使用。</p>}<label className="field">问题<input maxLength={300} value={draft.question} onChange={e=>setDraft({...draft,question:e.target.value})}/></label><label className="field">标准答案<textarea maxLength={5000} value={draft.answer} onChange={e=>setDraft({...draft,answer:e.target.value})}/></label><label className="field">标签（用逗号分隔）<input value={draft.tags} onChange={e=>setDraft({...draft,tags:e.target.value})}/></label><label className="source"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>启用问答</label>{error&&<p role="alert">{error}</p>}<div className="modal-actions"><button onClick={close}>取消</button><button className="primary" onClick={save}>保存</button></div></div></div>}{history&&course&&rows.some(r=>r.id===history.id)&&<div className="overlay" onClick={()=>setHistory(null)}><div ref={dialog} className="modal" role="dialog" aria-modal="true" aria-label="问答版本记录" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>版本记录</h2><button onClick={()=>setHistory(null)}>×</button></div>{[history,...history.history].sort((a,b)=>Number(b.version===referencedVersion)-Number(a.version===referencedVersion)).map(v=><div className="qa-version" key={v.version}><div><b>V{v.version}{v.version===referencedVersion?' · 对话引用版本':''}</b><small>{new Date(v.updatedAt).toLocaleString()} · {v.enabled?'启用':'停用'}</small></div><strong>{v.question}</strong><p>{v.answer}</p></div>)}<div className="modal-actions"><button onClick={()=>setHistory(null)}>关闭</button></div></div></div>}</>
+ const duplicate=draft?allRows.find(x=>x.id!==draft.id&&(x.scope==='course'?'course':'class')===draft.scope&&normalizeCourseQAQuestion(x.question)===normalizeCourseQAQuestion(draft.question)&&!!normalizeCourseQAQuestion(draft.question)):undefined;
+ const sharedMatch=draft?.scope==='class'&&!draft.id?allRows.find(x=>x.scope==='course'&&x.enabled&&normalizeCourseQAQuestion(x.question)===normalizeCourseQAQuestion(draft.question)&&!!normalizeCourseQAQuestion(draft.question)):undefined;
+ const edit=(x:CourseQA)=>begin({id:x.id,question:x.question,answer:x.answer,tags:x.tags.join('、'),enabled:x.enabled,scope});
+ const save=()=>{
+  if(!draft||!course||draftCourse.current!==course.id){notify('课程已切换或失去授权，请重新打开问答');return}
+  if(!draft.question.trim()||!draft.answer.trim()){setError('请填写问题和标准答案。');return}
+  if(duplicate){setError('当前范围已存在相同问题，请编辑原问答。');return}
+  let next=saveCourseQA(store,user,course.id,{...draft,tags:draft.tags.split(/[、，,]/)});
+  if(next!==store&&draft.enabled&&requestIds.current.length){
+   const allowed=new Set(teacherCourseQARequests(next,user,course.id,draft.scope==='course').flatMap(g=>g.ids));
+   const ids=requestIds.current.filter(id=>allowed.has(id));
+   if(ids.length)next=handleCourseQARequests(next,user,course.id,ids);
+  }
+  if(commit(next)){requestIds.current=[];setScope(draft.scope);reset();setDraft(null)}
+ };
+ const copyShared=(x:CourseQA)=>{
+  if(!course)return;
+  if(allRows.some(r=>r.scope==='course'&&r.question===x.question)){notify('课程共享库已存在相同问题');return}
+  if(window.confirm('复制到课程共享库？原班级问答将保留。'))commit(saveCourseQA(store,user,course.id,{scope:'course',question:x.question,answer:x.answer,tags:x.tags,enabled:x.enabled}));
+ };
+ return <>
+  <div className="heading"><div><h1>问答库</h1><p>维护课程共享问答，必要时为班级设置专用答案。</p></div>{course&&editable&&<button className="primary" onClick={()=>begin(blank(scope))}>＋ 新增问答</button>}</div>
+  {!course?<section className="empty">暂无授权课程</section>:<section className="table-wrap course-admin-table">
+   <div className="course-list-toolbar">
+    <select aria-label="问答所属课程" value={groupKey(course)} onChange={e=>{const c=groups.find(g=>groupKey(g)===e.target.value);if(c)changeCourse(c.id)}}>
+     {groups.map(c=><option key={groupKey(c)} value={groupKey(c)}>{c.name} · {c.academicYear||'未设置学年'} {c.semester||''}</option>)}
+    </select>
+    <div className="course-filters"><input aria-label="搜索问答" placeholder="搜索问题、答案或标签" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
+     <select aria-label="问答标签" value={tag} onChange={e=>{setTag(e.target.value);setPage(1)}}><option value="全部">全部标签</option>{tags.map(t=><option key={t}>{t}</option>)}</select>
+     <select aria-label="问答状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部','启用','停用'].map(t=><option key={t}>{t}</option>)}</select>
+    </div>
+   </div>
+   <div className="qa-scope-bar" style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap',margin:'14px 0'}}>
+    <button className={scope==='course'?'primary':''} onClick={()=>changeScope('course')}>课程共享</button>
+    <button className={scope==='class'?'primary':''} onClick={()=>changeScope('class')}>班级专用</button>
+    {scope==='class'?<select aria-label="问答所属班级" value={course.id} onChange={e=>changeCourse(Number(e.target.value))}>{members.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}</select>:<span className="muted">适用于关联班级</span>}
+   </div>
+   {scope==='course'&&!sharedEditable&&<p className="muted">当前账号未获得全部关联班级授权，课程共享问答仅可查看。</p>}
+   <table><thead><tr><th>问题</th><th>标签</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody>{shown.map(x=><tr key={x.id}>
+    <td><strong>{x.question}</strong><p className="qa-answer-preview">{x.answer}</p></td><td>{x.tags.join('、')||'—'}</td><td>V{x.version}</td><td>{x.enabled?'启用':'停用'}</td>
+    <td><div className="actions">
+     {editable&&<button onClick={()=>edit(x)}>编辑</button>}
+     <button onClick={()=>{setReferencedVersion(undefined);setHistory(x)}}>版本记录</button>
+     {editable&&<><button onClick={()=>commit(saveCourseQA(store,user,course.id,{...x,enabled:!x.enabled}))}>{x.enabled?'停用':'启用'}</button>
+      <button disabled={courseQAReferenced(store,user,course.id,x.id)} title={courseQAReferenced(store,user,course.id,x.id)?'已有答疑引用，请停用以保留版本':'删除问答及版本记录'} onClick={()=>{if(window.confirm('确认删除该问答及版本记录？'))commit(removeCourseQA(store,user,course.id,x.id))}}>删除</button></>}
+     {scope==='class'&&sharedEditable&&<button onClick={()=>copyShared(x)}>复制到共享库</button>}
+    </div></td>
+   </tr>)}</tbody></table>
+   {pages>1&&<div className="teacher-course-pagination"><span>第 {currentPage} / {pages} 页 · 共 {filtered.length} 条</span><button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>上一页</button><button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>下一页</button></div>}
+   {!filtered.length&&<div className="empty">{rows.length?'没有匹配的问答':scope==='course'?'暂无课程共享问答。已有班级问答可复制到共享库。':'暂无该班级专用问答。'}</div>}
+  </section>}
+  {draft&&course&&<div className="overlay" onClick={close}><div ref={dialog} className="modal" role="dialog" aria-modal="true" aria-label="课程问答配置" onClick={e=>e.stopPropagation()}>
+   <div className="modal-head"><h2>{draft.id?'编辑问答':'新增问答'}</h2><button aria-label="关闭问答配置" onClick={close}>×</button></div>
+   {!draft.id&&<label className="field">适用范围<select value={draft.scope} onChange={e=>{setDraft({...draft,scope:e.target.value as Scope});setError('')}}>
+    <option value="course" disabled={!sharedEditable}>课程共享</option><option value="class">班级专用</option>
+   </select></label>}
+   <p className="muted">{draft.scope==='course'?'课程共享 · 关联班级可使用':'班级专用 · '+courseDisplayLabel(store,course)+'，优先于共享问答'}</p>
+   {draftSource&&<p className="muted">来源：{draftSource}。请核对问题与答案，勾选启用后学生可使用。{requestIds.current.length>0&&'启用保存后将标记适用范围内的原疑问为已处理。'}</p>}
+   <label className="field">问题<input maxLength={300} value={draft.question} onChange={e=>setDraft({...draft,question:e.target.value})}/></label>
+   <label className="field">标准答案<textarea maxLength={5000} value={draft.answer} onChange={e=>setDraft({...draft,answer:e.target.value})}/></label>
+   <label className="field">标签（用逗号分隔）<input value={draft.tags} onChange={e=>setDraft({...draft,tags:e.target.value})}/></label>
+   <label className="source"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>启用问答</label>
+   {duplicate&&<div className="muted" role="status">已存在相同问题 · V{duplicate.version} · {duplicate.enabled?'启用':'停用'} {(!draft.id&&(!duplicate.scope||duplicate.scope==='class'||sharedEditable))&&<button onClick={()=>{if(window.confirm('打开已有问答编辑？当前草稿内容将被替换。')){const next:Draft={id:duplicate.id,scope:draft.scope,question:duplicate.question,answer:duplicate.answer,tags:duplicate.tags.join('、'),enabled:duplicate.enabled};begin(next,true)}}}>编辑已有问答</button>}</div>}
+   {sharedMatch&&!duplicate&&<p className="muted" role="status">课程共享库已有相同问题 · V{sharedMatch.version}。班级专用答案保存启用后将优先使用。</p>}
+   {error&&<p role="alert">{error}</p>}<div className="modal-actions"><button onClick={close}>取消</button><button className="primary" onClick={save}>保存</button></div>
+  </div></div>}
+  {history&&course&&allRows.some(r=>r.id===history.id)&&<div className="overlay" onClick={()=>setHistory(null)}><div ref={dialog} className="modal" role="dialog" aria-modal="true" aria-label="问答版本记录" onClick={e=>e.stopPropagation()}>
+   <div className="modal-head"><h2>版本记录</h2><button onClick={()=>setHistory(null)}>×</button></div>
+   {[history,...history.history].sort((a,b)=>Number(b.version===referencedVersion)-Number(a.version===referencedVersion)).map(v=><div className="qa-version" key={v.version}><div><b>V{v.version}{v.version===referencedVersion?' · 对话引用版本':''}</b><small>{new Date(v.updatedAt).toLocaleString()} · {v.enabled?'启用':'停用'}</small></div><strong>{v.question}</strong><p>{v.answer}</p></div>)}
+   <div className="modal-actions"><button onClick={()=>setHistory(null)}>关闭</button></div>
+  </div></div>}
+ </>;
 }

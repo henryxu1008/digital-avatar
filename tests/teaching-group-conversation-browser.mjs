@@ -16,7 +16,7 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));
  const workspace=page.locator('.conversation-home'),button=(name)=>workspace.getByRole('button',{name,exact:true});
  await button('小组讨论').click();let dialog=page.getByRole('dialog',{name:'小组讨论'});
- await dialog.getByLabel('搜索教学分组').fill('不存在的分组');await dialog.getByText('没有匹配的分组').waitFor();
+ await dialog.getByLabel('搜索讨论小组').fill('不存在的分组');await dialog.getByText('没有匹配的小组').waitFor();
  await dialog.getByRole('button',{name:'清除搜索'}).click();assert.equal(await dialog.getByRole('button',{name:'管理教学分组'}).count(),0);
  await dialog.getByRole('button',{name:/实验讨论第一组/}).click();await workspace.getByRole('heading',{name:'实验讨论第一组'}).waitFor();
  await workspace.locator('.chat-group-label').getByText('小组讨论',{exact:true}).waitFor();
@@ -38,7 +38,7 @@ try{
  await button('查看成员').click();members=page.getByRole('dialog',{name:'小组成员'});await members.getByText(/记录员 · 本人/).waitFor();
  await members.getByRole('button',{name:'关闭',exact:true}).click();
  await page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2'));s.studentGroups=[];localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s))});await page.reload();
- await button('小组讨论').click();await page.getByRole('dialog',{name:'小组讨论'}).getByText('暂无授权教学分组').waitFor();
+ await button('小组讨论').click();await page.getByRole('dialog',{name:'小组讨论'}).getByText('暂无小组').waitFor();
  await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学驾驶舱'));await page.reload();

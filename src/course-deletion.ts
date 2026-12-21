@@ -1,7 +1,7 @@
 import type {Course,Store,User} from './identity.ts';
 import {activeUser,courseIds,audit} from './identity.ts';
 
-const labels:Record<string,string>={works:'作业与测验',courseQA:'课程问答',quizQuestions:'题库',quizAttempts:'作答记录',experimentAssignments:'实验安排',experimentRuns:'实验记录',studyInterventions:'教学干预',courseMaterialArchive:'资料归档',personal:'个人学习、商品或积分记录',serviceUsage:'商品使用记录',courseGrantBudgets:'课程积分预算',trainingTransactions:'商品订单',marketConversations:'会话记录'};
+const labels:Record<string,string>={works:'作业与测验',courseQA:'课程问答',courseQARequests:'学生答疑建议',quizQuestions:'题库',quizAttempts:'作答记录',experimentAssignments:'实验安排',experimentRuns:'实验记录',studyInterventions:'教学干预',courseMaterialArchive:'资料归档',personal:'个人学习、商品或积分记录',serviceUsage:'商品使用记录',courseGrantBudgets:'课程积分预算',trainingTransactions:'商品订单',marketConversations:'会话记录'};
 const ignored=new Set(['courses','archivedCourses','archivedDemoCourses','audits','users','orgs','classes','models']);
 
 function referencesCourse(value:unknown,id:number,key=''):boolean{

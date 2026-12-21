@@ -1,0 +1,56 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {legacySeedStore} from './legacy-demo-store.ts';
+import {activeUser} from '../src/identity.ts';
+import {createRoom} from '../src/discussion-rooms.ts';
+
+let store=legacySeedStore();
+store={...store,users:[...store.users,{...store.users.find(u=>u.id==='S003'),id:'S009',name:'跨班同学',orgId:'O02',studentNumber:'202609'}],classes:store.classes.map(c=>c.id==='C02'?{...c,studentIds:[...c.studentIds,'S009']}:c),personal:{...store.personal,S009:{...store.personal.S003}}};
+store={...store,users:[...store.users,...Array.from({length:55},(_,i)=>({...store.users.find(u=>u.id==='S001'),id:'S'+(100+i),name:'测试同学'+i,studentNumber:'TEST'+i}))]};
+const student=activeUser(store,'S001'),teacher=activeUser(store,'T001');
+const taught=createRoom(store,teacher,[],{name:'教师案例组',studentIds:['S001'],agentIds:[],productKeys:[]});
+store=taught.store;
+const origin='http://127.0.0.1:4297',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4297','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
+ await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','S001')},store);
+ await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
+ const workspace=page.locator('.conversation-home');await workspace.getByRole('button',{name:'小组讨论',exact:true}).click();
+ let dialog=page.getByRole('dialog',{name:'小组讨论'});
+ await dialog.getByRole('tab',{name:/教师创建/}).click();await dialog.getByRole('button',{name:/教师案例组/}).click();
+ await workspace.getByRole('heading',{name:'教师案例组'}).waitFor();
+ await workspace.getByRole('button',{name:'新建会话'}).click();await workspace.getByLabel('会话消息').fill('尚未发送的草稿');
+ await workspace.getByRole('button',{name:'小组讨论',exact:true}).click();dialog=page.getByRole('dialog',{name:'小组讨论'});
+ await dialog.getByRole('button',{name:'创建小组'}).click();dialog=page.getByRole('dialog',{name:'创建小组讨论'});
+ await dialog.getByPlaceholder('例如：第一章案例讨论').fill('学生自建组');
+ await dialog.getByRole('button',{name:/显示更多学生/}).click();
+ await dialog.getByLabel('搜索讨论学生').fill('202609');await dialog.getByRole('checkbox',{name:/跨班同学/}).check();
+ page.once('dialog',d=>d.dismiss());await dialog.getByRole('button',{name:'创建小组'}).click();
+ assert.equal(await dialog.isVisible(),true);assert.equal(await workspace.getByLabel('会话消息').inputValue(),'尚未发送的草稿');
+ page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'创建小组'}).click();
+ await workspace.getByRole('heading',{name:'学生自建组'}).waitFor();
+ await workspace.getByLabel('群聊消息').fill('讨论内容');await workspace.getByRole('button',{name:'发送',exact:true}).click();
+ await workspace.getByRole('log',{name:'群聊记录'}).getByText('讨论内容',{exact:true}).waitFor();
+ await workspace.getByRole('button',{name:'小组讨论',exact:true}).click();dialog=page.getByRole('dialog',{name:'小组讨论'});
+ await dialog.getByRole('tab',{name:/学生创建/}).click();await dialog.getByRole('button',{name:/学生自建组/}).waitFor();
+ assert.equal(await dialog.getByRole('button',{name:/教师案例组/}).count(),0);await dialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').discussionRooms?.some(r=>r.name==='学生自建组'));
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S009'));await page.reload();
+ await workspace.getByRole('button',{name:'小组讨论',exact:true}).click();dialog=page.getByRole('dialog',{name:'小组讨论'});
+ await dialog.getByRole('button',{name:/学生自建组/}).click();await workspace.getByRole('button',{name:'查看成员'}).click();
+ dialog=page.getByRole('dialog',{name:'小组成员'});await dialog.getByRole('button',{name:'退出小组'}).click();
+ await dialog.getByRole('button',{name:'确认退出'}).click();
+ await page.waitForFunction(()=>{const r=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').discussionRooms?.find(r=>r.name==='学生自建组');return r&&!r.studentIds.includes('S009')});
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));await page.reload();
+ await workspace.getByRole('button',{name:'小组讨论',exact:true}).click();dialog=page.getByRole('dialog',{name:'小组讨论'});
+ await dialog.getByRole('button',{name:/学生自建组/}).click();await workspace.getByRole('button',{name:'成员管理'}).click();
+ dialog=page.getByRole('dialog',{name:'小组成员'});await dialog.getByRole('button',{name:'解散小组'}).click();
+ await dialog.getByRole('button',{name:'确认解散'}).click();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').discussionRooms?.some(r=>r.name==='学生自建组'&&r.closedAt));
+ assert.deepEqual(errors,[]);
+ console.log('Student discussion groups browser flow passed');
+}finally{await browser?.close();server.kill()}

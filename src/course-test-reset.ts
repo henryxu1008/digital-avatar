@@ -5,14 +5,14 @@ import {activeUser,audit,isFull} from './identity.ts';
 export function courseResetSummary(s:Store){
  const courses=s.courses.length;
  return {courses,archived:(s.archivedCourses||[]).length+(s.archivedDemoCourses||[]).length,works:s.works.length,questions:(s.quizQuestions||[]).length,attempts:(s.quizAttempts||[]).length,
-  materials:s.courses.reduce((n,c)=>n+c.materials.length,0),qa:(s.courseQA||[]).length,
+  materials:s.courses.reduce((n,c)=>n+c.materials.length,0),qa:(s.courseQA||[]).length+(s.courseQARequests||[]).length,
   experiments:(s.experimentAssignments||[]).length,
   chats:Object.values(s.personal).reduce((n,p)=>n+(p.courseChats||[]).length,0),
   personal:Object.values(s.personal).reduce((n,p)=>n+(p.learningNotes||[]).filter(x=>x.courseId!==undefined||x.chatSnapshot).length+(p.learningArtifacts||[]).filter(x=>x.courseId!==undefined).length+(p.studioTasks||[]).filter(x=>x.courseId!==undefined).length+(p.memories||[]).filter(x=>x.courseId!==undefined).length,0)};
 }
 
 export function hasCourseTestData(s:Store){
- return !!(s.courses.length||s.archivedCourses?.length||s.archivedDemoCourses?.length||s.works.length||s.courseQA?.length||s.quizQuestions?.length||s.quizAttempts?.length||s.courseMaterialArchive?.length||s.courseGrantBudgets?.length||s.studyInterventions?.length||s.experimentAssignments?.length||s.experimentRuns?.length||s.experimentTemplates?.some(t=>t.courseId!==undefined)||Object.values(s.personal).some(p=>p.courseChats?.length||p.courseSummaryTasks?.length||Object.keys(p.reviewRecords||{}).length||p.learningNotes?.some(n=>n.courseId!==undefined||n.chatSnapshot)||p.learningArtifacts?.some(a=>a.courseId!==undefined)||p.studioTasks?.some(t=>t.courseId!==undefined)||p.memories?.some(m=>m.courseId!==undefined)||Object.values(p.agentChats||{}).some(rows=>rows.some(r=>r.courseId!==undefined))));
+ return !!(s.courses.length||s.archivedCourses?.length||s.archivedDemoCourses?.length||s.works.length||s.courseQA?.length||s.courseQARequests?.length||s.quizQuestions?.length||s.quizAttempts?.length||s.courseMaterialArchive?.length||s.courseGrantBudgets?.length||s.studyInterventions?.length||s.experimentAssignments?.length||s.experimentRuns?.length||s.experimentTemplates?.some(t=>t.courseId!==undefined)||Object.values(s.personal).some(p=>p.courseChats?.length||p.courseSummaryTasks?.length||Object.keys(p.reviewRecords||{}).length||p.learningNotes?.some(n=>n.courseId!==undefined||n.chatSnapshot)||p.learningArtifacts?.some(a=>a.courseId!==undefined)||p.studioTasks?.some(t=>t.courseId!==undefined)||p.memories?.some(m=>m.courseId!==undefined)||Object.values(p.agentChats||{}).some(rows=>rows.some(r=>r.courseId!==undefined))));
 }
 
 export function resetCourseTestData(s:Store,user:User,confirmation:string):Store{
@@ -32,7 +32,7 @@ export function resetCourseTestData(s:Store,user:User,confirmation:string):Store
   trainingProducts:p.trainingProducts?.map(product=>product.policy&&(product.policy.courseId!==undefined||product.policy.freeCourseIds.length>0)&&['已发布','待审核'].includes(product.status)?{...product,status:'已下架' as const,updatedAt:new Date().toISOString()}:product),
   demoLearningNotesSeeded:true,demoArtifactsSeeded:true,demoMemoryFixturesV1:true
  }]));
- return audit({...s,courses:[],archivedCourses:[],archivedDemoCourses:[],retiredCourseIds:[...ids],works:[],courseQA:[],quizQuestions:[],quizAttempts:[],
+ return audit({...s,courses:[],archivedCourses:[],archivedDemoCourses:[],retiredCourseIds:[...ids],works:[],courseQA:[],courseQARequests:[],quizQuestions:[],quizAttempts:[],
   courseMaterialArchive:[],courseGrantBudgets:[],studyInterventions:[],experimentAssignments:[],experimentRuns:[],
   experimentTemplates:s.experimentTemplates?.filter(t=>t.courseId===undefined),demoExperimentsSeeded:true,personal},actor,
   '测试数据重置 · 课程 '+s.courses.length+' 门');
