@@ -6,6 +6,7 @@ import {sidebarFor} from './navigation';
 import {configurableGroups,saveAdminRole,pagesInGroup,rolePages} from './admin-roles';
 import type {AdminRole} from './admin-roles';
 import {translate,getLanguage} from './i18n';
+import {adminPageLabel} from './service-terminology';
 import './admin-roles.css';
 
 const systemId='builtin-full',legacyId='builtin-limited';
@@ -39,7 +40,7 @@ export function AdminRolesPanel({store,user,setStore,notify}:{store:Store;user:U
  const entries=[...roles.map(r=>({id:r.id,name:r.name,enabled:r.enabled})),{id:systemId,name:translate('系统管理员'),enabled:true},...(legacyCount?[{id:legacyId,name:translate('历史查看角色'),enabled:true}]:[]),...(draft&&!current?[{id:draft.id,name:draft.name||translate('新角色'),enabled:draft.enabled}]:[])];
  const roleName=draft?.name||(!draft?(selected===systemId?translate('系统管理员'):translate('历史查看角色')):translate('新角色'));
  const term=query.trim().toLowerCase();
- const visibleGroups=groups.filter(g=>!term||[g.title,translate(g.title),...g.pages.flatMap(p=>[p.title,translate(p.title)])].join(' ').toLowerCase().includes(term));
+ const visibleGroups=groups.filter(g=>!term||[g.title,translate(g.title),...g.pages.flatMap(p=>[p.title,translate(adminPageLabel(p.title))])].join(' ').toLowerCase().includes(term));
  const audits=store.audits.filter(a=>a.action.includes('管理员角色')).slice(0,20);
  return <div className="role-center">
   <div className="heading"><div><h1>角色与权限</h1><p>创建管理员角色，勾选可管理的菜单，随后在管理员账号中绑定。</p></div>{full&&<button className="primary role-create" onClick={create}>＋ 添加角色</button>}</div>
@@ -61,12 +62,12 @@ export function AdminRolesPanel({store,user,setStore,notify}:{store:Store;user:U
      const pages=pagesInGroup(g.title),fixed=!configurableGroups().includes(g.title);
      const chosen=draft?pages.filter(p=>selectedPages.includes(p)||p==='运营驾驶舱'):selected===systemId?pages:selected===legacyId?pages.filter(p=>['运营驾驶舱','用户管理','用户与权限'].includes(p)):[];
      const open=!!term||expanded.includes(g.title);
-     const shown=pages.filter(p=>!term||[g.title,translate(g.title),p,translate(p)].join(' ').toLowerCase().includes(term));
+     const shown=pages.filter(p=>!term||[g.title,translate(g.title),p,translate(adminPageLabel(p))].join(' ').toLowerCase().includes(term));
      return <div className={'role-tree-group'+(open?' expanded':'')} key={g.title}>
       <div className="role-tree-row"><label className="role-tree-check"><input type="checkbox" aria-label={translate(g.title)} checked={chosen.length===pages.length&&pages.length>0} ref={el=>{if(el)el.indeterminate=chosen.length>0&&chosen.length<pages.length}} disabled={!full||!draft||fixed} onChange={e=>setPermissionPages(e.target.checked?[...selectedPages,...pages]:selectedPages.filter(p=>!pages.includes(p)))}/><span>{translate(g.title)}</span></label>
        {fixed&&draft&&<small className="role-fixed-label">{g.title==='运营驾驶舱'?'默认可见':'系统保留'}</small>}
        <span className="role-tree-count">{chosen.length}/{pages.length}</span><button className="role-expand" aria-label={translate(g.title)+(open?' 收起':' 展开')} aria-expanded={open} onClick={()=>setExpanded(old=>old.includes(g.title)?old.filter(x=>x!==g.title):[...old,g.title])}><Chevron open={open}/></button></div>
-      {open&&<div className="role-tree-children">{shown.map(p=><label key={p}><input type="checkbox" aria-label={translate(g.title)+' / '+translate(p)} checked={chosen.includes(p)} disabled={!full||!draft||fixed} onChange={e=>setPermissionPages(e.target.checked?[...selectedPages,p]:selectedPages.filter(x=>x!==p))}/>{translate(p)}</label>)}</div>}
+      {open&&<div className="role-tree-children">{shown.map(p=><label key={p}><input type="checkbox" aria-label={translate(g.title)+' / '+translate(adminPageLabel(p))} checked={chosen.includes(p)} disabled={!full||!draft||fixed} onChange={e=>setPermissionPages(e.target.checked?[...selectedPages,p]:selectedPages.filter(x=>x!==p))}/>{translate(adminPageLabel(p))}</label>)}</div>}
      </div>
     })}{!visibleGroups.length&&<p className="role-no-results">没有匹配的菜单</p>}</div>
     {draft&&full&&<div className="role-save-bar"><span>{dirty?'有未保存的修改':'权限已同步'}</span><div className="actions"><button onClick={()=>choose(current?.id||systemId)}>取消</button><button className="primary" disabled={!draft.name.trim()||!dirty} onClick={save}>保存权限</button></div></div>}

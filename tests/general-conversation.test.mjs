@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {seedStore,activeUser} from '../src/identity.ts';
+import {emptyRouting} from '../src/model-routing.ts';
+import {generalRoute,generalChats,completeGeneralTurn,updateGeneralChat,generalContext} from '../src/general-conversation.ts';
+import {authorizeToken} from '../src/token-accounting.ts';
+
+function fixture(){
+ const s=seedStore();
+ s.models=[{id:901,provider:'local',name:'text',enabled:true,connection:{kind:'ollama',endpoint:'http://localhost:11434'},inputs:['text'],outputs:['text'],tasks:['chat'],pointRates:{inputRate:'1',outputRate:'2'}},
+  {id:902,provider:'local',name:'vision',enabled:true,connection:{kind:'ollama',endpoint:'http://localhost:11435'},inputs:['text','image'],outputs:['text'],tasks:['chat'],features:['reasoning'],pointRates:{inputRate:'2',outputRate:'3'}}];
+ s.modelRouting={...emptyRouting(),automaticRouting:true};
+ return {s,u:activeUser(s,'S001')};
+}
+test('通用对话自动选择具备图片能力的模型并遵守白名单',()=>{
+ const {s,u}=fixture();
+ assert.equal(generalRoute(s,u,'你好',false).model.id,901);
+ assert.equal(generalRoute(s,u,'看图',true).model.id,902);
+ s.modelRouting.restrictUsers=true;
+ assert.equal(generalRoute(s,u,'你好',false),undefined);
+});
+test('归档恢复、重命名及附件上下文',()=>{
+ const {s,u}=fixture(),result={text:'总结',inputTokens:100,outputTokens:50};
+ const completed=completeGeneralTurn(s,u,undefined,901,'总结文档',result,{id:'f',name:'notes.txt',size:4,type:'text/plain'},undefined,undefined,'文档正文');
+ let next=updateGeneralChat(completed.store,u,completed.id,{title:'学习总结',archived:true});
+ const chat=generalChats(next,u)[0];
+ assert.equal(chat.title,'学习总结');assert.ok(chat.archivedAt);
+ assert.equal(completeGeneralTurn(next,u,chat.id,901,'继续',result),undefined);
+ assert.match(generalContext(chat,'继续')[0].content,/文档正文/);
+ next=updateGeneralChat(next,u,chat.id,{archived:false});
+ assert.equal(generalChats(next,u)[0].archivedAt,undefined);
+});
+test('完成对话后保存记录、扣除积分并拒绝费率变更',()=>{
+ const {s,u}=fixture(),auth=authorizeToken(s,u,901,'通用对话','个人');
+ const result={text:'你好！',inputTokens:100,outputTokens:50};
+ const completed=completeGeneralTurn(s,u,undefined,901,'你好',result,undefined,undefined,auth);
+ assert.ok(completed);
+ assert.equal(generalChats(completed.store,u)[0].messages.length,2);
+ assert.ok(completed.store.personal[u.id].points<s.personal[u.id].points);
+ const changed=structuredClone(s);changed.models[0].pointRates.outputRate='9';
+ assert.equal(completeGeneralTurn(changed,u,undefined,901,'你好',result,undefined,undefined,auth),undefined);
+});

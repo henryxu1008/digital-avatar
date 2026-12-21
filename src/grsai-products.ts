@@ -10,6 +10,9 @@ import {isInstructionSkill} from './grsai-skill-text.ts';
 import {productSkillInstruction} from './product-skill-snapshot.ts';
 import {productPersonality,personalityInstruction} from './avatar-personality.ts';
 import {effectivePointRates} from './model-point-pricing.ts';
+import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
+import {officialSystemInstruction} from './official-system.ts';
+import {platformSkills} from './platform-skills.ts';
 
 // The external Grsai gateway supports its official endpoints only.
 export function grsaiRegionForModel(model:Model,fallback:GrsaiRegion):GrsaiRegion|undefined{
@@ -28,9 +31,13 @@ export function exportGrsaiProducts(s:Store,u:User,region:GrsaiRegion){
  const actor=activeUser(s,u.id);if(!actor||!isFull(actor)||!canManageAdminPage(s,actor,'商品管理')||!canManageAdminPage(s,actor,'API与令牌'))return;
  return (s.platformServices||[]).flatMap(p=>{
   const agent=s.platformAgents?.find(a=>a.id===p.agentId),model=s.models.find(m=>m.id===agent?.modelId&&m.enabled&&!!grsaiRegionForModel(m,region));
-  if(!p.published||!agent||!model||!agent.prompt.trim()||contentBlocked(s,p.name+' '+p.description,'公开发布'))return [];
+  // The static gateway cannot perform per-question knowledge or reference retrieval.
+  if(!p.published||officialAvatarUnavailableReason(s,p)||!agent||!model||!agent.prompt.trim()||
+   agent.knowledgeIds?.length||platformSkills(s).some(k=>agent.skillIds.includes(k.id)&&k.skillPackage?.files.some(f=>f.path.startsWith('references/')))||
+   contentBlocked(s,p.name+' '+p.description,'公开发布'))return [];
   const rates=effectivePointRates(s,{...p,freeCourseIds:[]},model.id);if(!rates)return [];
-  const prompt=[agent.prompt,agent.knowledge].filter(Boolean).join('\n\n');if(prompt.length>16000)return [];
+  const prompt=officialSystemInstruction(s,agent,p.description,'',agent.knowledge);
+  if(prompt.length>16000||contentBlocked(s,prompt,'公开发布'))return [];
   return [{id:p.id,name:p.name,enabled:true,region:grsaiRegionForModel(model,region)!,model:model.name,keyEnv:'GRSAI_API_KEY',prompt,inputRate:Number(rates.inputRate),outputRate:Number(rates.outputRate)}];
  });
 }

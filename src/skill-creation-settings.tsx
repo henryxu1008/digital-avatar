@@ -81,9 +81,9 @@ export function SkillCreationSettings({store,user,notify}:{store:Store;user:User
   catch(e){setTestResult(e instanceof Error?e.message:'测试失败。')}finally{setTesting(false)}
  }
  return <section className="cap-surface creation-settings">
-  <div className="cap-toolbar"><div><span className="cap-eyebrow">平台工具</span><h2>技能创建助手</h2><p className="muted">统一配置模型、积分费率和师生开放范围。师生使用时无需填写密钥。</p></div>
+  <div className="cap-toolbar"><div><h2>技能生成服务</h2><p className="muted">配置技能生成模型、积分费率和使用范围。</p></div>
    <div className="cap-toolbar">{status?.config&&status.canManage&&<button disabled={testing} onClick={()=>void test()}>{testing?'测试中…':'测试已保存配置'}</button>}
-    <button disabled={!status?.canManage||testing} onClick={()=>open()}>配置助手</button></div></div>
+    <button disabled={!status?.canManage||testing} onClick={()=>open()}>配置服务</button></div></div>
   {status?.config?<div className="creation-settings-meta"><span className="cap-status on">{status.config.policy.enabled?'已启用':'已停用'}</span><span>模型 · {status.config.model}</span><span>输入 {status.config.inputRate} / 输出 {status.config.outputRate} 积分 / 1000 Token</span></div>:
    <p className="muted">{error|| (status?'尚未配置平台生成模型。':'正在连接平台技能服务…')}</p>}
   {status&&!status.canManage&&<p className="muted">当前服务端会话没有技能管理权限。</p>}
@@ -98,8 +98,8 @@ export function SkillCreationSettings({store,user,notify}:{store:Store;user:User
    {history.length>0&&<div className="table-wrap"><table><thead><tr><th>版本</th><th>操作人</th><th>模型</th><th>输入 / 输出积分费率</th><th>时间</th></tr></thead>
     <tbody>{history.map(h=><tr key={h.revision}><td>{h.revision}</td><td>{h.actor}</td><td>{h.model}</td><td>{h.inputRate} / {h.outputRate}</td><td>{new Date(h.time).toLocaleString('zh-CN')}</td></tr>)}</tbody></table></div>}
   </details>}
-  {draft&&<div className="overlay"><div ref={ref} className="modal cap-dialog" role="dialog" aria-modal="true" aria-label="技能创建助手配置">
-   <div className="modal-head"><h2>平台技能生成配置</h2><button aria-label="关闭" disabled={busy} onClick={close}>×</button></div>
+  {draft&&<div className="overlay"><div ref={ref} className="modal cap-dialog" role="dialog" aria-modal="true" aria-label="技能生成服务配置">
+   <div className="modal-head"><h2>技能生成服务配置</h2><button aria-label="关闭" disabled={busy} onClick={close}>×</button></div>
    <fieldset className="cap-form" disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
     <label className="field">接口协议<select value={draft.kind} disabled={busy} onChange={e=>{setKey('');setClearKey(false);setDraft({...draft,kind:e.target.value as Config['kind'],endpoint:''});setError('')}}>
      <option value="cloud-compatible">OpenAI 兼容协议</option><option value="local-compatible">本地 OpenAI 兼容协议</option>

@@ -1,3 +1,4 @@
+import {skillMenu} from './skill-management-navigation.mjs';
 import assert from 'node:assert/strict';
 
 export async function skillStudioFlow(page,origin,key){
@@ -57,11 +58,8 @@ export async function skillStudioFlow(page,origin,key){
  assert.ok(stored.platformSkills.some(k=>k.name===draft.name&&k.enabled&&k.instruction===draft.instruction+'，增加评分说明'&&k.description==='只调整后的说明'));
  assert.deepEqual(stored.platformSkills.find(k=>k.name===draft.name).roles,['教师端']);
  assert.ok(!JSON.stringify(stored).includes(key));
- await button('高级管理').click();
- await page.getByLabel('搜索内置技能').fill(draft.name);
- page.once('dialog',dialog=>dialog.accept());
- await page.locator('.cap-skill-card').filter({hasText:draft.name}).getByRole('button',{name:'停用',exact:true}).click();
- await button('返回技能工作台').click();
+ await skillMenu(page,draft.name,'停用技能');
+ await button('确认').click();
  const card=page.locator('.scard').filter({hasText:draft.name});
  await card.getByRole('button',{name:'调试',exact:true}).click();
  assert.equal(await picker.locator('option:checked').textContent(),'OpenAI · beta');

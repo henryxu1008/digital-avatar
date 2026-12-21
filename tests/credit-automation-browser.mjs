@@ -11,17 +11,44 @@ try{
  browser=await chromium.launch();
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ await page.clock.install();
+ // Simulate an HTTP intranet browser without Web Locks.
+ await page.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined,configurable:true}));
  await page.goto(origin);
  await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},legacySeedStore());
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await page.reload();
  await page.getByRole('button',{name:'自动发放',exact:true}).click();
  await page.getByRole('heading',{name:'先设置发放规则'}).waitFor();
+ const layout=page.locator('.ca-settings-layout');
+ const desktop=await layout.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+ assert.equal(desktop,2);
+ await page.setViewportSize({width:760,height:900});
+ assert.equal(await layout.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1);
+ await page.setViewportSize({width:1440,height:900});
  await page.getByRole('tab',{name:'发放记录'}).click();
  await page.getByText('暂无发放记录',{exact:true}).waitFor();
  await page.getByRole('tab',{name:'发放记录'}).press('Home');
  await page.getByRole('tab',{name:'规则设置'}).waitFor();
  await page.locator('.ca-sub').nth(1).getByLabel('每月基础赠送').waitFor();
- const expand=name=>page.locator('.ca-expand > summary').filter({hasText:name}).click();
+ for(const name of ['教学积分','专项补贴','预算上限','服务端调度']){
+  const section=page.locator('details.ca-expand').filter({has:page.locator('summary').filter({hasText:name})});
+  assert.equal(await section.evaluate(el=>el.open),true,name+' should be open initially');
+ }
+ const expand=async name=>{
+  const summary=page.locator('.ca-expand > summary').filter({hasText:name});
+  if(!await summary.evaluate(el=>el.parentElement.open))await summary.click();
+ };
+ const teaching=page.locator('.ca-expand > summary').filter({hasText:'教学积分'});
+ await teaching.click();
+ assert.equal(await teaching.evaluate(el=>el.parentElement.open),false);
+ await page.getByRole('tab',{name:'发放记录'}).click();
+ await page.getByRole('tab',{name:'规则设置'}).click();
+ assert.equal(await teaching.evaluate(el=>el.parentElement.open),false,'manual collapse should survive tab switching');
+ await expand('教学积分');
+ await page.getByLabel('搜索专业').fill('不存在的专业');
+ await page.getByText('没有匹配的未配置专业。').waitFor();
+ assert.equal(await page.getByLabel('选择专业').isDisabled(),true);
+ await page.getByLabel('搜索专业').fill('');
  await expand('专项补贴');
  await page.locator('details.ca-expand').filter({has:page.getByText('按日期设置额外赠送')}).getByLabel('开始日期').fill('2030-01-01');
  await page.getByText('专项补贴尚未加入草稿，请先完成或取消编辑。').waitFor();
@@ -55,6 +82,8 @@ try{
  await page.getByRole('button',{name:'保存规则',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'确认启用自动发放'});
  await dialog.getByRole('button',{name:'确认启用并保存'}).click();
+ // Advance the local scheduler's one-minute interval without waiting in real time.
+ await page.clock.fastForward(60000);
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditAutomationAwards?.some(a=>a.role==='学生端'&&a.amount===12.5),null,{timeout:15000});
  await page.getByRole('tab',{name:'发放记录'}).click();
  await page.getByText('每月基础赠送',{exact:false}).first().waitFor();

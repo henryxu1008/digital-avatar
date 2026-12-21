@@ -6,6 +6,7 @@ import {activeUser,emptyPersonal} from './identity.ts';
 import {defaultSoul,personalitySnapshot} from './avatar-personality.ts';
 export {defaultSoul} from './avatar-personality.ts';
 import {knowledgeFor,searchKnowledge,knowledgeSegments,recordKnowledgeHits} from './personal-knowledge.ts';
+import {officialKnowledgeIssue,officialKnowledgeMatch} from './official-knowledge.ts';
 import {recallMemory,memorySettings,setAvatarMemoryEnabled,avatarMemoryEnabled,memorySession} from './avatar-memory.ts';
 import {skillsFor,bindSkill,hasAvatarCallCycle} from './student-skills.ts';
 export type AvatarShare={id:string;avatarId:number;expiresAt:string;limit:number;permission:'浏览'|'浏览与对话';visitors:string[];createdAt:string;revokedAt?:string};
@@ -50,12 +51,13 @@ export function saveAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:str
  const next={...p,avatars:p.avatars.map(x=>x.id===id?{...x,knowledgeIds:[...new Set(knowledgeIds)],childAgentIds:[...new Set(childAgentIds)]}:x)};if(hasAvatarCallCycle(next))return s;
  return {...s,personal:{...s.personal,[u.id]:next}};
 }
-export function saveAllAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:string[],childAgentIds:number[],skillIds:string[],memory:boolean):Store{
+export function saveAllAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:string[],childAgentIds:number[],skillIds:string[],memory:boolean,officialIds:string[]=s.personal[u.id]?.avatars.find(a=>a.id===id)?.officialKnowledgeIds||[]):Store{
  const skills=skillsFor(s,u),a=ownAvatar(s,u,id);
- if(!a||skillIds.some(k=>!skills.some(x=>x.id===k&&x.enabled&&!(x.kind==='agent'&&(Number(x.config)===id||!s.personal[u.id]?.avatars.some(a=>a.id===Number(x.config)))))))return s;
+ if(!a||officialKnowledgeIssue(s,officialIds,true)||skillIds.some(k=>!skills.some(x=>x.id===k&&x.enabled&&!(x.kind==='agent'&&(Number(x.config)===id||!s.personal[u.id]?.avatars.some(a=>a.id===Number(x.config)))))))return s;
  let next=s;for(const k of skills){if(k.enabled&&k.avatarIds.includes(id)&&!skillIds.includes(k.id)){const changed=bindSkill(next,u,k.id,id,false);if(changed===next)return s;next=changed}}
  const configured=saveAvatarCapabilities(next,u,id,knowledgeIds,childAgentIds);if(configured===next)return s;next=configured;
  for(const k of skills){if(k.enabled&&skillIds.includes(k.id)&&!k.avatarIds.includes(id)){const changed=bindSkill(next,u,k.id,id,true);if(changed===next)return s;next=changed}}
+ next={...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],avatars:next.personal[u.id].avatars.map(x=>x.id===id?{...x,officialKnowledgeIds:officialIds}:x)}}};
  return avatarMemoryEnabled(next,u,id)===memory?next:setAvatarMemoryEnabled(next,u,id,memory);
 }
 export function avatarShares(s:Store,u:User,id:number){return ownAvatar(s,u,id)?(s.personal[u.id]?.avatarShares||[]).filter(t=>t.avatarId===id):[]}
@@ -96,6 +98,7 @@ export function testAvatar(s:Store,u:User,id:number,question:string){
  const a=ownAvatar(s,u,id),q=question.trim();if(!a||!q||q.length>2000)return undefined;
  const soul={identity:a.identity||defaultSoul.identity,values:a.values||defaultSoul.values,style:a.style||defaultSoul.style,boundaries:a.boundaries||defaultSoul.boundaries};
  const bases=mountedKnowledge(s,u,id),hits=bases.flatMap(k=>searchKnowledge(s,u,k.id,q,id).map(e=>{const segment=knowledgeSegments(e).find(p=>p.text.toLowerCase().includes(q.toLowerCase()));return {name:k.name,title:e.title,label:segment?.label||'资料正文',content:(segment?.text||e.content).slice(0,500)}})).slice(0,3);
+ hits.push(...officialKnowledgeMatch(s,a.officialKnowledgeIds||[],q).map(h=>({name:'官方知识库',title:h.label,label:'检索片段',content:h.text.slice(0,500)})));
  const memories=recallMemory(s,u,id,q,memorySession(s,u,id)).map(m=>({title:m.title,content:m.content.slice(0,500)})).slice(0,3);
  const skills=skillsFor(s,u).filter(k=>k.enabled&&k.avatarIds.includes(id)).map(k=>k.name);
  return {soul,hits,memories,skills,childAgentIds:a.childAgentIds||[],memoryEnabled:avatarMemoryEnabled(s,u,id),answer:'【本地配置测试】'+a.name+' · '+soul.identity+'；沟通风格：'+soul.style+'。'+(hits.length?'命中资料：'+hits.map(h=>h.name+' / '+h.title+' / '+h.label+'：'+h.content).join('；'):'未命中挂载资料。')+(memories.length?' 命中授权记忆：'+memories.map(m=>m.title+'：'+m.content).join('；'):'')+' 正式模型及子智能体执行服务尚未接入。'};

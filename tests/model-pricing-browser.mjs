@@ -22,8 +22,12 @@ try{
  await dialog.waitFor({state:'hidden'});
  await route('商品管理');
  const item=p.getByRole('article').filter({hasText:'测试学习商品'});
- await item.getByRole('button',{name:'编辑',exact:true}).click();
- await p.getByLabel('计费方式').selectOption('model');await btn('保存并更新').click();
+ await item.getByRole('button',{name:'编辑分身',exact:true}).click();
+ const official=p.getByRole('dialog',{name:'官方智能分身配置'});
+ await official.getByLabel('分身名称').fill('测试学习商品');
+ await official.getByLabel('用途说明').fill('学习问答服务，按模型计费');
+ await official.getByRole('button',{name:'发布设置'}).click();
+ await official.getByLabel('计费方式').selectOption('model');await official.getByRole('button',{name:'保存并更新'}).click();
  await btn('退出登录').click();await p.goto(origin+'/#/visitor');await btn('资源广场').click();
  await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
  await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();

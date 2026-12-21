@@ -84,7 +84,7 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('资源广场'));await page.reload();
  await page.getByText('暂无已发布服务').waitFor();
- await page.getByRole('button',{name:'前往智能服务'}).click();
+ await page.getByRole('button',{name:'管理我的服务'}).click();
  await page.getByRole('heading',{name:'智能服务',exact:true}).first().waitFor();
  assert.deepEqual(errors,[]);console.log('User directory browser flow passed');
 }finally{await browser?.close();server.kill()}

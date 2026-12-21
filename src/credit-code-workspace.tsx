@@ -1,3 +1,4 @@
+import {randomId} from './random-id.ts';
 import {useState} from 'react';
 import type {Store,User} from './identity';
 import type {WalletKind} from './student-wallet';
@@ -58,7 +59,7 @@ export function CreditCodeWorkspace({store,user,setStore,notify}:{store:Store;us
    <h2>创建兑换码</h2><p className="muted">金额创建后不可修改，请核对兑换规则。</p>
    <form className="cw-code-form" onSubmit={e=>{e.preventDefault();save()}}>
     <label className="field">兑换码<input data-dialog-initial-focus required title="6 至 40 位字母、数字或连字符" maxLength={40} value={code} onChange={e=>{setCode(e.target.value);setError('')}}/></label>
-    <button type="button" className="cw-generate" onClick={()=>{setCode(crypto.randomUUID().replaceAll('-','').slice(0,20).toUpperCase());setError('')}}>生成兑换码</button>
+    <button type="button" className="cw-generate" onClick={()=>{setCode(randomId().replaceAll('-','').slice(0,20).toUpperCase());setError('')}}>生成兑换码</button>
     <label className="field">积分数量<input type="number" min="0.0001" max="100000" step="0.0001" required value={amount} onChange={e=>setAmount(e.target.value)}/></label>
     <label className="field">积分类型<select value={kind} onChange={e=>setKind(e.target.value as WalletKind)}>{['赠送','订阅','充值'].map(k=><option key={k}>{k}</option>)}</select></label>
     <label className="field">可兑换人数<input type="number" min="1" max="100000" step="1" required value={limit} onChange={e=>setLimit(e.target.value)}/></label>

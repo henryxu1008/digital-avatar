@@ -1,3 +1,4 @@
+import {openNewPlatformForm,openAssistantSettings} from './skill-management-navigation.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -21,9 +22,9 @@ try{
  });
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
  await page.goto(route('管理端','技能管理'));
- await page.getByRole('button',{name:'高级管理',exact:true}).click();
+ await openNewPlatformForm(page);
  if(process.env.CAP_SCREENSHOT_DIR){await page.getByText('内置技能目录',{exact:true}).waitFor();await page.screenshot({path:path.join(process.env.CAP_SCREENSHOT_DIR,'01-skills.png')})}
- await page.getByRole('button',{name:/新增内置技能/}).click();
+
  const skill=page.getByRole('dialog',{name:'新增内置技能'});
  await skill.getByLabel('技能创建指令').fill('根据主题整理教学案例。');
  await skill.getByRole('button',{name:'按原指令生成草稿'}).click();

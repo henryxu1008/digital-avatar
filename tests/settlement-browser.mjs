@@ -37,8 +37,8 @@ try{
     await p.locator('.group-list-button').filter({hasText:'课堂讨论'}).click();
     await p.getByRole('button',{name:'首页继续对话'}).click();return
    }
-   await p.getByRole('button',{name:'选择聊天对象',exact:true}).click();
-   const dialog=p.getByRole('dialog',{name:'选择聊天对象'});
+   await p.getByRole('button',{name:'选择智能服务',exact:true}).click();
+   const dialog=p.getByRole('dialog',{name:'选择智能服务'});
    await dialog.waitFor();if(!await dialog.locator('input[value="'+key+'"]').count())throw Error('Missing target '+key+' for '+actor.id+': '+await dialog.innerText());
    await dialog.locator('input[value="'+key+'"]').check();await dialog.getByRole('button',{name:'确认选择'}).click()
   }};await select.selectOption('room:'+room.id);
@@ -68,9 +68,10 @@ try{
  await p.getByRole('button',{name:'规则与预算'}).click();
  await p.getByRole('heading',{name:'平台抽成规则'}).waitFor();await p.getByLabel('抽成比例（%）').fill('30');await p.getByRole('button',{name:'保存规则'}).click();
 
- await p.getByRole('button',{name:'设置上限'}).first().click();
- await p.getByRole('dialog',{name:'课程发放额度'}).getByLabel('月度上限').fill('500');await p.getByRole('button',{name:'保存额度'}).click();
+ assert.equal(await p.getByRole('heading',{name:'课程月度发放额度'}).count(),0);
  await p.getByRole('button',{name:'积分分配'}).click();
+ // HTTP LAN browsers may omit randomUUID while retaining getRandomValues.
+ await p.evaluate(()=>Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true}));
  await p.locator('.cw-account').filter({hasText:teacher.id}).getByRole('checkbox').check();
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('25');await p.getByRole('button',{name:'核对发放'}).click();
  await p.getByRole('dialog',{name:'确认批量发放'}).getByRole('button',{name:'确认发放'}).click();
@@ -84,6 +85,6 @@ try{
  await p.getByRole('row').filter({hasText:'DEMO-STUDY-20'}).getByRole('button',{name:'停用'}).click();
  await p.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));assert.equal(saved.commissionPolicy.rate,30);assert.equal(saved.personal[teacher.id].points,1025);assert.equal(saved.visitorAccounts[0].points,115);
- assert.equal(saved.creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled,false);assert.equal(saved.courseGrantBudgets[0].monthlyLimit,500);
+ assert.equal(saved.creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled,false);
  await context.close();console.log('Settlement browser flows passed');
 }finally{if(browser)await browser.close();server.kill()}

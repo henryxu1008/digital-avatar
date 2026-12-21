@@ -401,15 +401,18 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
  </main></div>
 }
 
-export function MarketSessionList({store,platform,principal,onOpen}:{store:Store;platform:DiscoverAgent[];principal:MarketPrincipal;onOpen:(key:string,sessionId:string)=>void}){
- const [query,setQuery]=useState('');
+export function MarketSessionList({store,setStore,platform,principal,onOpen}:{store:Store;setStore:Shared['setStore'];platform:DiscoverAgent[];principal:MarketPrincipal;onOpen:(key:string,sessionId:string)=>void}){
+ const [query,setQuery]=useState(''),[archived,setArchived]=useState(false),[editing,setEditing]=useState(''),[title,setTitle]=useState('');
  const sessions=marketSessions(store,principal);
- const rows=sessions.map(c=>{
+ const rows=sessions.filter(c=>!!c.archivedAt===archived).map(c=>{
   const entry=resolveMarketEntry(store,platform,c.agentKey,principal);
   const historicalName=store.serviceUsage?.find(u=>u.sessionId===c.id)?.productName;
-  return {c,entry,name:entry?.name||historicalName||'历史资源会话'};
- }).filter(row=>row.name.toLowerCase().includes(query.trim().toLowerCase()));
- return <section className="market-session-list"><h2>我的资源会话</h2><input aria-label="搜索资源会话" placeholder="搜索服务或资源名称" value={query} onChange={e=>setQuery(e.target.value)}/>
- {rows.length?rows.map(({c,entry,name})=><div className="business-record" key={c.id}><span>{name} · {entry?'可继续对话':'仅历史可读'} · {new Date(c.updatedAt).toLocaleString('zh-CN',{hour12:false})}</span><button onClick={()=>onOpen(c.agentKey,c.id)}>{entry?'打开会话':'查看历史'}</button></div>):<p className="muted">{query.trim()?'没有匹配的会话。':'暂无会话。进入课程详情或资源广场开始对话。'}</p>}
- {query&&<button type="button" onClick={()=>setQuery('')}>清除搜索</button>}</section>
+  const resource=entry?.name||historicalName||'历史资源会话';
+  return {c,entry,resource,name:c.title||resource};
+ }).filter(row=>[row.name,row.resource,...row.c.messages.filter(m=>m.role==='用户').map(m=>m.text)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const update=(id:string,change:{title?:string;archived?:boolean})=>setStore(s=>updateMarketConversation(s,principal,id,change));
+ return <section className="market-session-list directory-session-list"><div className="directory-session-list-head"><h2>我的资源会话</h2><div className="directory-session-tabs" aria-label="会话状态"><button type="button" aria-pressed={!archived} onClick={()=>{setArchived(false);setEditing('')}}>进行中</button><button type="button" aria-pressed={archived} onClick={()=>{setArchived(true);setEditing('')}}>已归档</button></div></div><div className="directory-session-search"><input aria-label="搜索资源会话" placeholder="搜索会话名称或提问" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" onClick={()=>setQuery('')}>清除搜索</button>}</div>
+ <div className="directory-session-rows">{rows.length?rows.map(({c,entry,name,resource})=><div className="directory-session-row" key={c.id}>
+ {editing===c.id?<form className="directory-session-edit" onSubmit={e=>{e.preventDefault();if(!title.trim())return;update(c.id,{title:title.trim()});setEditing('')}}><input autoFocus aria-label="会话名称" maxLength={60} required value={title} onChange={e=>setTitle(e.target.value)}/><button type="submit" disabled={!title.trim()}>保存</button><button type="button" onClick={()=>setEditing('')}>取消</button></form>:<><div className="directory-session-copy"><strong>{name}</strong><small>{name!==resource?resource+' · ':''}{!entry?'仅历史可读 · ':''}{new Date(c.updatedAt).toLocaleString('zh-CN',{hour12:false})}</small></div><div className="directory-session-actions"><button type="button" onClick={()=>onOpen(c.agentKey,c.id)}>{archived||!entry?'查看历史':'打开会话'}</button><button type="button" onClick={()=>{setTitle(name);setEditing(c.id)}}>重命名</button><button type="button" onClick={()=>{if(archived||window.confirm('归档此会话？历史记录和计费记录将保留。'))update(c.id,{archived:!archived})}}>{archived?'恢复':'归档'}</button></div></>}
+ </div>):<p className="muted">{query.trim()?'没有匹配的会话。':archived?'暂无归档会话。':'暂无会话。选择资源后即可开始对话。'}</p>}</div></section>
 }

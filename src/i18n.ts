@@ -28,7 +28,15 @@ export function applyDefaultLanguage(next:Language,explicit=false){
 }
 export function useLanguage(){return useSyncExternalStore(subscribe,getLanguage,getLanguage)}
 
-const entries=`数字分身|Digital Avatars
+const entries=`选择智能服务|Select AI Services
+搜索智能服务|Search AI Services
+智能服务分类|AI Service Categories
+可选智能服务|Available AI Services
+暂无匹配的智能服务|No matching AI services
+从资源广场选择已发布的服务，支持多选。|Select one or more published services from the Resource Plaza.
+可直接输入问题，也可选择智能服务。聊天记录自动保留在最近会话，点击记录即可继续，星标可收藏。对话按规则扣除积分。|Enter a question directly or select an AI service. Recent conversations are saved automatically. Open a record to continue or use the star to favorite it. Usage is charged in credits.
+发送消息后会显示在这里|Conversations appear here after you send a message
+数字分身|Digital Avatars
 AI 教学实训|AI Teaching & Practice
 学生端|Student Portal
 教师端|Teacher Portal
@@ -262,7 +270,8 @@ export function translate(value:string):string{
  const label=serviceLabel(value);
  if(language==='zh')return label;
  const serviceNames:Record<string,string>={'智能服务':'Intelligent Services','服务管理':'Service Management','平台服务':'Platform Services','师生服务':'Teacher and Student Services','课程专属服务':'Course-exclusive Service','智能服务与订单':'Intelligent Services and Orders','服务对话':'Service Conversation','服务会话':'Service Conversation','服务收益':'Service Revenue','服务对话轮次':'Service Conversation Turns','前往智能服务':'Go to Intelligent Services','暂无已发布服务':'No published services yet','服务详情':'Service Details','服务名称':'Service Name','课程服务':'Course Services','课程与服务':'Courses and Services'};
- const exact=serviceNames[label]||dictionary.get(label)||dictionary.get(value);if(exact)return exact;
+ const adminNames:Record<string,string>={'资源广场管理':'Resource Marketplace Management','知识库管理':'Knowledge Base Management'};
+ const exact=adminNames[label]||serviceNames[label]||dictionary.get(label)||dictionary.get(value);if(exact)return exact;
  // Translate UI labels around dynamic values without translating user data.
  for(const [zh,en] of [['你好，','Hello, '],['搜索','Search '],['取消收藏 ','Remove favorite ']] as const){if(value.startsWith(zh))return en+value.slice(zh.length)}
  return value;
