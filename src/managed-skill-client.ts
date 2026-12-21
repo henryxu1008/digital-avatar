@@ -5,10 +5,12 @@ export type ManagedSkillStatus={config:ManagedSkillConfig|null;canManage:boolean
 export type ManagedSkillResult={text:string;inputTokens:number;outputTokens:number;model:string;points:number;inputRate:string;outputRate:string};
 // In a separate deployment set VITE_SKILL_GATEWAY_URL to the HTTPS endpoint.
 const endpoint=import.meta.env.VITE_SKILL_GATEWAY_URL||'/api/skill-gateway';
+export const staticSkillPreview=import.meta.env.VITE_STATIC_PREVIEW==='true'&&!import.meta.env.VITE_SKILL_GATEWAY_URL;
 export class ManagedSkillError extends Error{
  constructor(message:string,public status:number){super(message)}
 }
 async function call<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
+ if(staticSkillPreview)throw new ManagedSkillError('当前站点为静态版本，AI 生成服务尚未接入。请管理员部署技能网关并配置模型、身份和积分服务。',503);
  const action=body&&typeof body==='object'&&'action' in body?body.action:'';
  const timeout=AbortSignal.timeout(action==='generate'||action==='test'?105000:15000);
  const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
@@ -19,7 +21,7 @@ async function call<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
  let data;try{data=await response.json()}catch{
   if(signal?.aborted)throw Error('请求已停止。');
   if(timeout.aborted)throw Error('平台服务响应超时，请查询本次结果或稍后重试。');
-  throw Error('平台技能服务尚未部署或返回格式无效，请联系管理员。');
+  throw new ManagedSkillError('技能服务接口返回异常，请管理员检查网关地址和服务状态。',502);
  }
  if(!response.ok)throw new ManagedSkillError(typeof data.error==='string'?data.error:'平台技能服务暂时不可用。',response.status);
  return data as T;

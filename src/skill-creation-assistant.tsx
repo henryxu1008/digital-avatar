@@ -4,7 +4,7 @@ import {defaultCreationPolicy} from './skill-creation-policy';
 import {directInstructionDraft,parseInstructionDraft,instructionSkillInput} from './skill-creation';
 import type {InstructionDraft} from './skill-creation';
 import type {SkillInput} from './student-skills';
-import {managedSkillStatus,quoteManagedSkill} from './managed-skill-client';
+import {managedSkillStatus,quoteManagedSkill,staticSkillPreview} from './managed-skill-client';
 import type {ManagedSkillStatus} from './managed-skill-client';
 import {useManagedSkillGeneration} from './use-managed-skill-generation';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -85,8 +85,8 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onNavigate,lea
   {!showDraft||!draft?<div className="creator-body">
    <label className="field">技能创建指令<textarea rows={6} maxLength={4000} disabled={busy||!!pending} value={request} onChange={e=>{setRequest(e.target.value);setError('')}} placeholder="例如：为公共经济学课堂创建练习题生成技能，按知识点生成题目、答案和解析。"/></label>
    {(config?.policy.examples||defaultCreationPolicy.examples).length>0&&<div className="creator-examples"><span>试用示例</span>{(config?.policy.examples||defaultCreationPolicy.examples).map((ex,i)=><button key={i} disabled={busy||!!pending} onClick={()=>{if(!request.trim()||request===ex||window.confirm('用示例替换当前描述？'))setRequest(ex)}}>{'示例 '+(i+1)}</button>)}</div>}
-   {loading?<p className="muted">正在读取平台模型配置…</p>:remoteAllowed&&config?<p className="notice">平台自动选择模型 · {config.model}。输入 {config.inputRate} / 输出 {config.outputRate} 积分 / 1000 Token，按实际用量结算。{status?.balance!=null&&'共享积分余额 '+status.balance.toFixed(4)+'。'}生成前会临时预留预计积分，结算后返还剩余部分。</p>:<p className="notice">{connectionError||'平台技能服务尚未配置或当前账号未开放 AI 生成，请联系管理员。'} 仍可按原指令创建。</p>}
-   {connectionError&&<button disabled={busy} onClick={()=>setRefresh(x=>x+1)}>重新连接</button>}
+   {loading?<p className="muted">正在读取平台模型配置…</p>:remoteAllowed&&config?<p className="notice">平台自动选择模型 · {config.model}。输入 {config.inputRate} / 输出 {config.outputRate} 积分 / 1000 Token，按实际用量结算。{status?.balance!=null&&'共享积分余额 '+status.balance.toFixed(4)+'。'}生成前会临时预留预计积分，结算后返还剩余部分。</p>:<p className="notice">{connectionError||'平台技能服务尚未配置或当前账号未开放 AI 生成，请联系管理员。'} 你仍可填写任务描述，点击“按原指令创建”后编辑并保存技能。</p>}
+   {connectionError&&!staticSkillPreview&&<button disabled={busy} onClick={()=>setRefresh(x=>x+1)}>重新连接</button>}
    {remoteAllowed&&!!request.trim()&&!busy&&!pending&&<p className="muted" role="status">
     {quoteError?<>预估失败：{quoteError} <button onClick={()=>setQuoteRefresh(x=>x+1)}>重新估算</button></>:
      !quote?'正在估算预留积分…':quote.balance!==null&&quote.balance<quote.estimate?
@@ -106,7 +106,7 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onNavigate,lea
   {error&&<p className="notice" role="alert">{error}</p>}
   {generation.message&&<p className="notice" role="status">{generation.message}</p>}
   {!showDraft&&draft&&request.trim()!==draftRequest&&<p className="notice">任务描述已修改，请重新生成或按原指令创建。</p>}
-  {!showDraft&&<div className="creator-examples"><button disabled={busy} onClick={()=>navigate('订单管理')}>查看创建用量</button></div>}
+  {!showDraft&&<div className="creator-examples">{!staticSkillPreview&&<button disabled={busy} onClick={()=>navigate('订单管理')}>查看创建用量</button>}</div>}
   <div className="modal-actions">{showDraft&&draft?<><button onClick={()=>{setShowDraft(false);setError('')}}>返回修改描述</button><button className="primary" onClick={save}>保存技能</button></>:<>
    {draft&&<button disabled={busy||!!pending||request.trim()!==draftRequest} onClick={()=>setShowDraft(true)}>继续编辑草稿</button>}
    <button disabled={busy||!!pending||!request.trim()} onClick={direct}>按原指令创建</button>
