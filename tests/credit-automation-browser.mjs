@@ -55,6 +55,11 @@ try{
  await page.getByRole('tab',{name:'规则设置'}).click();
  assert.equal(await teaching.evaluate(el=>el.parentElement.open),false,'manual collapse should survive tab switching');
  await expand('教学积分');
+ const teachingDetails=page.locator('.ca-teaching-details');
+ assert.equal(await teachingDetails.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2,'teaching panels should be side by side');
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await teachingDetails.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1,'teaching panels should stack on narrow screens');
+ await page.setViewportSize({width:1440,height:900});
  const ruleDetail=page.locator('.ca-teaching-detail').filter({has:page.locator('summary').filter({hasText:'特殊积分规则'})});
  await ruleDetail.locator('summary').click();
  await ruleDetail.getByRole('button',{name:'添加规则'}).click();
