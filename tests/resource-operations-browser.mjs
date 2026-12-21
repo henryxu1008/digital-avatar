@@ -10,9 +10,10 @@ try{
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
  await page.goto(origin);await btn('管理端').click();await page.getByLabel('校园账号',{exact:true}).fill('A001');
  await page.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
- await page.goto(route('管理端','模型管理'));await btn('配置').first().click();
+ await page.goto(route('管理端','模型管理'));await btn('＋ 新增模型').click();
  const modelDialog=page.getByRole('dialog',{name:'模型配置'});
 
+ await modelDialog.getByLabel('供应商或部署方').fill('测试供应商');
  await modelDialog.getByLabel('模型标识').fill('test-model');
  await modelDialog.getByRole('tab',{name:'接口接入'}).click();
  await modelDialog.getByLabel(/接口基础地址/).fill('https://example.com/v1');
