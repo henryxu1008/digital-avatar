@@ -7,36 +7,68 @@ import './payments.css';
 
 type Channel='alipay'|'wechat';
 type Package={id:string;name:string;fen:number;points:number};
-type Config={channels:Record<Channel,boolean>;packages:Package[]};
+type CustomRecharge={enabled:boolean;minFen:number;maxFen:number;pointsPerYuan:number};
+type Config={channels:Record<Channel,boolean>;packages:Package[];custom:CustomRecharge};
 type Refund={status:string;reason:string;note?:string};
+type PaymentAttempt={key:string;id:string;packageId?:string;customFen?:number;channel:Channel};
 type Order={finance?:{reference:string;note:string;actor:string;created:string};providerState?:string;refund?:Refund;id:string;owner?:string;channel:Channel;fen:number;points:number;name:string;status:string;created:string;expiresAt?:number;checkout?:{url?:string;qr?:string}};
 export type PaymentLedger={orderId:string;amount:number;time:string;channel:string};
-type State={canRecordFinance?:boolean;configVersion?:string;credentialStatus?:Record<string,boolean>;page?:number;pageSize?:number;total?:number;audit?:{actor:string;event:string;time:string}[];credentialEditing?:boolean;ledger?:PaymentLedger[];ready:boolean;config?:Config;configured?:Record<Channel,boolean>;channels?:Record<Channel,boolean>;packages?:Package[];orders:Order[];balance?:number|null;owner?:string};
+type State={canRecordFinance?:boolean;configVersion?:string;credentialStatus?:Record<string,boolean>;page?:number;pageSize?:number;total?:number;audit?:{actor:string;event:string;time:string}[];credentialEditing?:boolean;ledger?:PaymentLedger[];ready:boolean;config?:Config;configured?:Record<Channel,boolean>;channels?:Record<Channel,boolean>;packages?:Package[];custom?:CustomRecharge;orders:Order[];balance?:number|null;owner?:string};
 export const remotePayments=import.meta.env.VITE_PAYMENT_SERVICE==='true'||(import.meta.env.PROD&&import.meta.env.VITE_STATIC_PREVIEW!=='true');
 const labels:Record<Channel,string>={alipay:'支付宝',wechat:'微信支付'};
 const configKey='digital-avatar-demo-payment-config',ordersKey='digital-avatar-demo-payment-orders';
-const initial:Config={channels:{alipay:true,wechat:true},packages:[{id:'basic',name:'基础充值',fen:1000,points:1000},{id:'standard',name:'标准充值',fen:5000,points:5000}]};
+const defaultCustom:CustomRecharge={enabled:true,minFen:100,maxFen:100000,pointsPerYuan:100};
+const initial:Config={channels:{alipay:true,wechat:true},packages:[{id:'basic',name:'基础充值',fen:1000,points:1000},{id:'standard',name:'标准充值',fen:5000,points:5000}],custom:defaultCustom};
 function read<T>(key:string,fallback:T):T{try{return JSON.parse(localStorage.getItem(key)||'null')??structuredClone(fallback)}catch{return structuredClone(fallback)}}
 function write(key:string,value:unknown){localStorage.setItem(key,JSON.stringify(value))}
+class PaymentError extends Error {constructor(message:string,public status:number){super(message)}}
 async function call(op:string,data:object={}):Promise<State&{order?:Order}>{
  const res=await fetch('/api/payments',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data}),signal:AbortSignal.timeout(20000)});
- const result=await res.json().catch(()=>null);if(!res.ok||!result)throw Error(result?.error||'支付服务不可用，请联系管理员。');return result;
+ const result=await res.json().catch(()=>null);if(!res.ok||!result)throw new PaymentError(result?.error||'支付服务不可用，请联系管理员。',res.status);return result;
 }
 const money=(fen:number)=>(fen/100).toFixed(2)+' 元';
+const parseFen=(value:string):number|null=>{const s=value.trim();if(!/^\d{1,6}(\.\d{1,2})?$/.test(s))return null;const [y,f='']=s.split('.');return Number(y)*100+Number(f.padEnd(2,'0'))};
 const statusLabel=(s:string)=>({pending:'待支付',credited:'已到账',paid_pending_credit:'到账处理中',creation_failed:'下单异常',closed:'已关闭',review_required:'需财务核对'} as Record<string,string>)[s]||s;
 const uid=()=>crypto.randomUUID();
 const refundStatus=(s:string)=>({requested:'待审核',forwarded:'已转交财务处理',rejected:'已拒绝',recorded:'已登记线下财务处理'} as Record<string,string>)[s]||s;
+function readAttempt(key:string):PaymentAttempt|null{
+ if(!remotePayments)return null;
+ try{const r=JSON.parse(sessionStorage.getItem(key)||'null');return r&&typeof r.id==='string'&&typeof r.key==='string'&&['alipay','wechat'].includes(r.channel)&&(typeof r.packageId==='string'||Number.isSafeInteger(r.customFen))?r:null}catch{return null}
+}
+function storeAttempt(key:string,value:PaymentAttempt|null){try{if(value)sessionStorage.setItem(key,JSON.stringify(value));else sessionStorage.removeItem(key)}catch{/* Storage may be unavailable. */}}
+function MoneyField({value,onChange,disabled}:{value:number;onChange:(v:number)=>void;disabled:boolean}){
+ const [text,setText]=useState(value?(value/100).toFixed(2):'');
+ const emitted=useRef(value);
+ useEffect(()=>{if(value!==emitted.current){emitted.current=value;setText(value?(value/100).toFixed(2):'')}},[value]);
+ return <input type="text" inputMode="decimal" disabled={disabled} value={text} onChange={e=>{
+  const next=e.target.value;if(next.length>9)return;
+  setText(next);const fen=parseFen(next)??0;emitted.current=fen;onChange(fen);
+ }} onBlur={()=>{const fen=parseFen(text);if(fen!==null)setText((fen/100).toFixed(2))}}/>;
+}
 function demoState(owner:string):State{
- const config=read(configKey,initial),orders=read<Order[]>(ordersKey,[]).filter(o=>o.owner===owner);
- return {ready:true,config,channels:config.channels,packages:config.packages,orders,configured:{alipay:true,wechat:true}};
+ const saved=read(configKey,initial),config={...saved,custom:saved.custom||defaultCustom},orders=read<Order[]>(ordersKey,[]).filter(o=>o.owner===owner);
+ return {ready:true,config,channels:config.channels,packages:config.packages,custom:config.custom,orders,configured:{alipay:true,wechat:true}};
 }
 export function VisitorRecharge({visitorId,setStore,onBalance,onLedger}:{visitorId:string;setStore:Dispatch<SetStateAction<Store>>;onBalance:(n:number|null)=>void;onLedger:(l:PaymentLedger[])=>void}){
  const [open,setOpen]=useState(false),[state,setState]=useState<State|null>(null),[pkg,setPkg]=useState(''),[channel,setChannel]=useState<Channel>('alipay');
+ const [customMode,setCustomMode]=useState(false),[amount,setAmount]=useState('');
+ const [allPackages,setAllPackages]=useState(false);
  const [order,setOrder]=useState<Order|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const request=useRef<{key:string;id:string}|null>(null),alive=useRef(true);
+ const [now,setNow]=useState(Date.now());
+ useEffect(()=>{if(!open||!order?.expiresAt)return;const delay=order.expiresAt-Date.now();if(delay<=0){setNow(Date.now());return}const timer=window.setTimeout(()=>setNow(Date.now()),delay+20);return()=>window.clearTimeout(timer)},[open,order?.expiresAt]);
+ const attemptKey='digital-avatar-payment-attempt:'+visitorId;
+ const request=useRef<PaymentAttempt|null>(readAttempt(attemptKey)),alive=useRef(true);
+ const [uncertain,setUncertain]=useState(!!request.current);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  const [refundReason,setRefundReason]=useState(''),[refundOpen,setRefundOpen]=useState(false);
  const owner='visitor:'+visitorId;
+ const rules=state?.custom,customFen=parseFen(amount);
+ const validCustom=!!rules?.enabled&&customFen!==null&&customFen>=rules.minFen&&customFen<=rules.maxFen;
+ const selectedPackage=state?.packages?.find(p=>p.id===pkg);
+ const visiblePackages=allPackages?state?.packages:(state?.packages||[]).slice(0,6);
+ const displayPackages=!allPackages&&!customMode&&selectedPackage&&!visiblePackages?.some(p=>p.id===pkg)?[...(visiblePackages||[]).slice(0,5),selectedPackage]:visiblePackages;
+ const selectedFen=customMode?(validCustom?customFen!:0):(selectedPackage?.fen||0);
+ const selectedPoints=customMode?(validCustom?Math.floor(customFen!*rules!.pointsPerYuan/100):0):(selectedPackage?.points||0);
  const close=()=>{if(!busy&&(!refundOpen||!refundReason.trim()||window.confirm('放弃尚未提交的退款原因？'))){setOpen(false);setOrder(null);setError('');setRefundOpen(false);setRefundReason('')}};
  const dialog=useDialogKeyboard(open,close);
  async function load(){
@@ -46,20 +78,26 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger}:{visitor
   return next;
  }
  useEffect(()=>{if(remotePayments){let live=true;call('state').then(s=>{if(live&&s.owner===owner){onBalance(s.balance??null);onLedger(s.ledger??[])}}).catch(()=>{});return()=>{live=false}}},[owner,onBalance,onLedger]);
- async function show(){setOpen(true);setBusy(true);setError('');setOrder(null);setState(null);setRefundOpen(false);setRefundReason('');
+ async function show(){setOpen(true);setBusy(true);setError('');setOrder(null);setState(null);setRefundOpen(false);setRefundReason('');setCustomMode(false);setAmount('');setAllPackages(false);
   try{const s=await load();setPkg(s.packages?.[0]?.id||'');setChannel(s.channels?.alipay?'alipay':'wechat')}
   catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
- async function create(){
-  if(!pkg||!state?.channels?.[channel])return;
+ async function create(retry=false){
+  if(!retry&&(!selectedFen||!selectedPoints||!state?.channels?.[channel]||uncertain))return;
+  if(retry&&!request.current)return;
   setBusy(true);setError('');
   try{
    let next:Order;
-   if(remotePayments){const key=pkg+':'+channel;if(request.current?.key!==key)request.current={key,id:uid()};const result=await call('create',{packageId:pkg,channel,requestId:request.current.id});if(!result.order)throw Error('订单创建失败');next=result.order}
-   else{const p=state.packages!.find(p=>p.id===pkg)!;next={id:'recharge:'+uid(),owner,channel,fen:p.fen,points:p.points,name:p.name,status:'pending',created:new Date().toISOString()};
+   if(remotePayments){const key=(customMode?'custom:'+selectedFen:pkg)+':'+channel;
+    if(!retry&&request.current?.key!==key)request.current={key,id:uid(),channel,...(customMode?{customFen:selectedFen}:{packageId:pkg})};
+    const r=request.current!;storeAttempt(attemptKey,r);const result=await call('create',{...(r.customFen!==undefined?{customFen:r.customFen}:{packageId:r.packageId}),channel:r.channel,requestId:r.id});if(!result.order)throw Error('订单创建失败');next=result.order}
+   else{next={id:'recharge:'+uid(),owner,channel,fen:selectedFen,points:selectedPoints,name:customMode?'自定义充值':selectedPackage!.name,status:'pending',created:new Date().toISOString()};
     write(ordersKey,[next,...read<Order[]>(ordersKey,[])]);}
-   request.current=null;setOrder(next);await load();
-  }catch(e){setError((e as Error).message)}finally{setBusy(false)}
+   request.current=null;storeAttempt(attemptKey,null);setUncertain(false);setOrder(next);await load();
+  }catch(e){
+   if(remotePayments&&request.current){if(e instanceof PaymentError&&e.status>=400&&e.status<500&&e.status!==429){request.current=null;storeAttempt(attemptKey,null);setUncertain(false)}else setUncertain(true)}
+   setError((e as Error).message)
+  }finally{setBusy(false)}
  }
  async function refresh(){
   if(!order)return;setBusy(true);setError('');
@@ -102,21 +140,29 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger}:{visitor
   <div className="payment-head"><div><h2>充值积分</h2><p>{remotePayments?'选择套餐并完成支付，到账以服务端确认为准。':'演示模式，模拟支付不会产生真实扣款。'}</p></div><button type="button" aria-label="关闭充值" onClick={close} disabled={busy}>×</button></div>
   {error&&<div role="alert" className="payment-error">{error}{!state&&<button disabled={busy} onClick={()=>void show()}>重新加载</button>}</div>}
   {busy&&<p role="status">正在处理…</p>}
-  {!order&&state&&<><h3>选择套餐</h3><div className="payment-packages">{state.packages?.map(p=><button type="button" key={p.id} disabled={busy} aria-pressed={pkg===p.id} onClick={()=>setPkg(p.id)}><b>{p.name}</b><strong>{money(p.fen)}</strong><small>{p.points} 积分</small></button>)}</div>
+  {!order&&state&&<>
+   {uncertain&&<div className="payment-note" role="alert"><b>上次下单结果尚未确认</b><p>{request.current&&labels[request.current.channel]} · {request.current?.customFen!==undefined?money(request.current.customFen):state.packages?.find(p=>p.id===request.current?.packageId)?.name||'原充值套餐'}</p><p>支付渠道可能已创建订单。请先重试原订单或核对订单记录，避免重复付款。</p>
+    <button type="button" disabled={busy} onClick={()=>void create(true)}>重试原订单</button> <button type="button" disabled={busy} onClick={()=>{if(window.confirm('请先核对订单记录。确认放弃重试并允许创建新订单？')){request.current=null;storeAttempt(attemptKey,null);setUncertain(false);setError('')}}}>放弃重试</button></div>}
+   <h3>选择充值金额</h3><div className="payment-packages">{displayPackages?.map(p=><button type="button" key={p.id} disabled={busy||uncertain} aria-pressed={!customMode&&pkg===p.id} onClick={()=>{setCustomMode(false);setPkg(p.id)}}><b>{p.name}</b><strong>{money(p.fen)}</strong><small>{p.points.toLocaleString('zh-CN')} 积分</small></button>)}
+   {rules?.enabled&&<button type="button" disabled={busy||uncertain} aria-pressed={customMode} onClick={()=>setCustomMode(true)}><b>自定义金额</b><strong>手动输入</strong><small>按平台比例兑换</small></button>}</div>
+   {(state.packages?.length||0)>6&&<button type="button" className="payment-expand" aria-expanded={allPackages} onClick={()=>setAllPackages(v=>!v)}>{allPackages?'收起套餐':'查看全部套餐'}</button>}
+   {customMode&&rules&&<div className="payment-custom-entry"><label>充值金额（元）<input type="text" inputMode="decimal" maxLength={9} autoFocus disabled={uncertain||busy} value={amount} onChange={e=>setAmount(e.target.value)} placeholder="请输入金额" aria-describedby="payment-custom-help" aria-invalid={!!amount&&!validCustom}/></label>
+    <small id="payment-custom-help">{money(rules.minFen)} 至 {money(rules.maxFen)}，最多两位小数。每元兑换 {rules.pointsPerYuan.toLocaleString('zh-CN')} 积分，到账积分向下取整。</small>
+    {!!amount&&!validCustom&&<span role="alert">请输入范围内的有效金额。</span>}</div>}
    {remotePayments&&state.orders.some(o=>o.status==='pending')&&<p className="payment-note">已有待支付订单，可在下方订单记录中继续支付。创建新订单前请确认没有重复付款。</p>}
-   <h3>支付方式</h3><div className="payment-channels">{(['alipay','wechat'] as Channel[]).map(c=><button type="button" key={c} aria-pressed={channel===c} disabled={busy||!state.channels?.[c]} onClick={()=>setChannel(c)}>{labels[c]}</button>)}</div>
+   <h3>支付方式</h3><div className="payment-channels">{(['alipay','wechat'] as Channel[]).map(c=><button type="button" key={c} aria-pressed={!!state.channels?.[c]&&channel===c} disabled={busy||uncertain||!state.channels?.[c]} onClick={()=>setChannel(c)}>{labels[c]}</button>)}</div>
    {!Object.values(state.channels||{}).some(Boolean)&&<p role="status">暂无可用支付渠道，请联系管理员。</p>}
-   <div className="payment-actions"><button type="button" onClick={close}>取消</button><button type="button" className="primary" disabled={busy||!pkg||!state.channels?.[channel]} onClick={()=>void create()}>创建支付订单</button></div></>}
+   <div className="payment-actions payment-checkout-actions"><span aria-live="polite">{selectedFen>0?<><b>应付 {money(selectedFen)}</b><small>预计到账 {selectedPoints.toLocaleString('zh-CN')} 积分</small></>:'请选择有效充值金额'}</span><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" className="primary" disabled={busy||uncertain||!selectedFen||!selectedPoints||!state.channels?.[channel]} onClick={()=>void create()}>确认充值</button></div></>}
   {order&&<div className="payment-result"><h3>{statusLabel(order.status)}</h3><p>{labels[order.channel]} · {money(order.fen)} · {order.points} 积分</p><small>订单 {order.id}</small>
-   {order.status==='pending'&&<>{remotePayments&&order.expiresAt!==undefined&&Date.now()>=order.expiresAt&&<p className="payment-note">支付入口已过期，请刷新到账状态，必要时联系管理员核对。</p>}{order.checkout?.qr&&<><img src={order.checkout.qr} alt="微信支付二维码"/><p>请使用微信扫一扫支付。</p></>}
-    {order.checkout?.url&&<a href={order.checkout.url} target="_blank" rel="noopener noreferrer">前往支付宝收银台 ↗</a>}
+   {order.status==='pending'&&<>{remotePayments&&order.expiresAt!==undefined&&now>=order.expiresAt&&<p className="payment-note">支付入口已过期，请刷新到账状态，必要时联系管理员核对。</p>}{(!order.expiresAt||now<order.expiresAt)&&order.checkout?.qr&&<><img src={order.checkout.qr} alt="微信支付二维码"/><p>请使用微信扫一扫支付。</p></>}
+    {(!order.expiresAt||now<order.expiresAt)&&order.checkout?.url&&<a href={order.checkout.url} target="_blank" rel="noopener noreferrer">前往支付宝收银台 ↗</a>}
     {!remotePayments&&<button type="button" className="primary" onClick={()=>void simulate()}>模拟支付成功</button>}
-    {remotePayments&&!order.checkout&&(!order.expiresAt||Date.now()<order.expiresAt)&&<button type="button" disabled={busy} onClick={()=>void resume()}>恢复支付</button>}
+    {remotePayments&&!order.checkout&&(!order.expiresAt||now<order.expiresAt)&&<button type="button" disabled={busy} onClick={()=>void resume()}>恢复支付</button>}
     {remotePayments&&<button type="button" disabled={busy} onClick={()=>void refresh()}>刷新到账状态</button>}</>}
    {remotePayments&&order.status==='credited'&&(order.refund?<p>退款申请 · {refundStatus(order.refund.status)}{order.refund.note?' · '+order.refund.note:''}</p>:refundOpen?<div><label>退款原因<textarea value={refundReason} maxLength={500} onChange={e=>setRefundReason(e.target.value)}/></label><button disabled={busy||!refundReason.trim()} onClick={()=>void requestRefund()}>提交申请</button><button onClick={()=>{setRefundOpen(false);setRefundReason('')}}>取消</button></div>:<button onClick={()=>setRefundOpen(true)}>申请退款</button>)}
    {order.status==='pending'&&order.providerState&&<p role="status">支付机构状态：{({NOTPAY:'未支付',USERPAYING:'支付中',WAIT_BUYER_PAY:'等待付款'} as Record<string,string>)[order.providerState]||order.providerState}</p>}
    {remotePayments&&order.status==='paid_pending_credit'&&<button disabled={busy} onClick={()=>void refresh()}>查询到账状态</button>}
-   <button type="button" disabled={busy} onClick={()=>{if(refundOpen&&refundReason.trim()&&!window.confirm('放弃尚未提交的退款原因？'))return;setOrder(null);setError('');setRefundOpen(false);setRefundReason('')}}>返回套餐</button></div>}
+   <button type="button" disabled={busy} onClick={()=>{if(refundOpen&&refundReason.trim()&&!window.confirm('放弃尚未提交的退款原因？'))return;setOrder(null);setError('');setRefundOpen(false);setRefundReason('')}}>{order.status==='credited'?'再次充值':'返回充值'}</button></div>}
   {!!state?.orders.length&&<details className="payment-history"><summary>充值订单记录（{state.total??state.orders.length}）</summary>{state.orders.map(o=><div key={o.id}><span>{new Date(o.created).toLocaleString('zh-CN')} · {labels[o.channel]} · {money(o.fen)}</span><b>{statusLabel(o.status)}</b><button type="button" disabled={busy} onClick={()=>void selectOrder(o)}>查看</button></div>)}{remotePayments&&state.total!==undefined&&state.orders.length<state.total&&<button disabled={busy} onClick={()=>void moreOrders()}>加载更多订单</button>}</details>}
  </div></div>}</>;
 }
@@ -169,7 +215,7 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
     const current=Math.min(page,Math.max(1,Math.ceil(all.length/20)));
     s={...demoState(''),orders:all.slice((current-1)*20,current*20),page:current,pageSize:20,total:all.length};
    }
-   if(!s.config)throw Error('配置不可用');setState(s);if(reset){setDraft(structuredClone(s.config));setDraftVersion(s.configVersion)}return true;
+   if(!s.config)throw Error('配置不可用');setState(s);if(reset){setDraft(structuredClone({...s.config,custom:s.config.custom||defaultCustom}));setDraftVersion(s.configVersion)}return true;
   }catch(e){setError((e as Error).message);return false}finally{setBusy(false)}
  }
  useEffect(()=>{if(allowed)void load(true,1,emptyFilter)},[allowed]);
@@ -177,6 +223,8 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
  async function save(){
   if(!dirty||busy)return;
   if(!draft.packages.length||draft.packages.some(p=>!p.name.trim()||p.name.length>40||!Number.isSafeInteger(p.fen)||p.fen<1||p.fen>10000000||!Number.isSafeInteger(p.points)||p.points<1||p.points>10000000)){setError('套餐名称不能为空，金额须为 0.01 至 100000 元，积分须为 1 至 10000000 的整数。');return}
+  const c=draft.custom;
+  if(!Number.isSafeInteger(c.minFen)||c.minFen<1||!Number.isSafeInteger(c.maxFen)||c.maxFen<c.minFen||c.maxFen>10000000||!Number.isSafeInteger(c.pointsPerYuan)||c.pointsPerYuan<1||c.pointsPerYuan>100000||Math.floor(c.minFen*c.pointsPerYuan/100)<1||Math.floor(c.maxFen*c.pointsPerYuan/100)>10000000){setError('请检查自定义金额范围和兑换比例，确保到账积分为 1 至 10000000。');return}
   setBusy(true);setError('');setMessage('');try{
    if(remotePayments)await call('save',{config:draft,version:draftVersion});else write(configKey,draft);
    if(await load(true,state?.page||1))setMessage('配置已保存。');
@@ -223,15 +271,22 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
     {remotePayments&&!state.credentialEditing&&<p>商户参数由部署管理员通过服务端环境变量配置。</p>}
     {remotePayments&&!state.ready&&<p role="status" className="payment-note">支付基础设施尚未就绪，真实充值不可用。请联系部署管理员。</p>}
    </article>
-   <article><h2>充值套餐</h2><p>金额以人民币元输入，积分为整数。已创建订单保留下单时的价格。</p>
+   <article><h2>自定义充值</h2><p>设置访客可输入的金额范围和兑换比例。到账积分向下取整，历史订单保留下单时的价格。</p>
+    <label className="payment-custom-toggle"><input type="checkbox" checked={draft.custom.enabled} disabled={busy} onChange={e=>setDraft(d=>({...d,custom:{...d.custom,enabled:e.target.checked}}))}/> 允许自定义金额</label>
+    <div className="payment-custom-settings">
+     {(['minFen','maxFen'] as const).map((key,i)=><label key={key}>{i?'最高金额（元）':'最低金额（元）'}<MoneyField disabled={busy||!draft.custom.enabled} value={draft.custom[key]} onChange={value=>setDraft(d=>({...d,custom:{...d.custom,[key]:value}}))}/></label>)}
+     <label>每元兑换积分<input type="number" min="1" max="100000" step="1" disabled={busy||!draft.custom.enabled} value={draft.custom.pointsPerYuan||''} onChange={e=>setDraft(d=>({...d,custom:{...d.custom,pointsPerYuan:Number(e.target.value)}}))}/></label>
+    </div>
+   </article>
+   <article><h2>快捷充值套餐</h2><p>金额以人民币元输入，积分为整数。已创建订单保留下单时的价格。</p>
     {draft.packages.map((p,i)=><div className="payment-package-edit" key={p.id}>
      <label>套餐名称<input value={p.name} maxLength={40} disabled={busy} onChange={e=>setDraft(d=>({...d,packages:d.packages.map((v,j)=>j===i?{...v,name:e.target.value}:v)}))}/></label>
-     <label>金额（元）<input type="number" min=".01" max="100000" step=".01" disabled={busy} value={p.fen/100||''} onChange={e=>setDraft(d=>({...d,packages:d.packages.map((v,j)=>j===i?{...v,fen:Math.round(Number(e.target.value)*100)}:v)}))}/></label>
+     <label>金额（元）<MoneyField disabled={busy} value={p.fen} onChange={value=>setDraft(d=>({...d,packages:d.packages.map((v,j)=>j===i?{...v,fen:value}:v)}))}/></label>
      <label>积分<input type="number" min="1" max="10000000" step="1" disabled={busy} value={p.points||''} onChange={e=>setDraft(d=>({...d,packages:d.packages.map((v,j)=>j===i?{...v,points:Number(e.target.value)}:v)}))}/></label>
      <button disabled={busy||draft.packages.length<=1} aria-label={'移除套餐 '+p.name} onClick={()=>setDraft(d=>({...d,packages:d.packages.filter((_,j)=>j!==i)}))}>移除</button></div>)}
     <button disabled={busy||draft.packages.length>=20} onClick={()=>setDraft(d=>({...d,packages:[...d.packages,{id:uid(),name:'新套餐',fen:1000,points:1000}]}))}>添加套餐</button>
-    <div className="payment-actions"><span role="status">{dirty?'有未保存的修改':''}</span><button disabled={busy||!dirty} onClick={()=>void restore()}>恢复已保存配置</button><button className="primary" disabled={busy||!dirty} onClick={()=>void save()}>保存配置</button></div>
    </article>
+   <div className="payment-actions payment-config-actions"><span role="status">{dirty?'渠道、金额规则或套餐有未保存的修改':'无未保存修改'}</span><button disabled={busy||!dirty} onClick={()=>void restore()}>恢复已保存配置</button><button className="primary" disabled={busy||!dirty} onClick={()=>void save()}>保存配置</button></div>
    <article><div className="payment-head"><h2>充值订单</h2><button disabled={busy} onClick={()=>void load(false,page)}>刷新订单</button></div>
     <form className="payment-filter" onSubmit={e=>{e.preventDefault();applyFilter({...filter,query:filter.query.trim()})}}>
      <label>订单号或账户<input placeholder="输入订单号或账户" maxLength={100} value={filter.query} onChange={e=>setFilter(f=>({...f,query:e.target.value}))}/></label>

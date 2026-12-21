@@ -8,13 +8,17 @@ let browser;
 try{
  for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch();const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
- const config={channels:{alipay:true,wechat:true},packages:[{id:'basic',name:'基础充值',fen:1000,points:1000}]};
+ const config={channels:{alipay:true,wechat:true},packages:[{id:'basic',name:'基础充值',fen:1000,points:1000}],custom:{enabled:true,minFen:100,maxFen:100000,pointsPerYuan:100}};
  const pending={id:'pending-order',channel:'wechat',fen:1000,points:1000,name:'基础充值',status:'pending',created:new Date().toISOString()};
  const paid={...pending,id:'paid-order',status:'credited'};let calls=[],saved=false;
  await p.route('**/api/payments',async route=>{
   const b=route.request().postDataJSON();calls.push(b);let result;
   const admin={config,configVersion:'v1',canRecordFinance:true,ready:true,credentialEditing:true,configured:{alipay:true,wechat:true},orders:[{...pending,owner:'visitor:V001'},{...paid,owner:'visitor:V001'}],page:b.page||1,pageSize:20,total:21,audit:[]};
-  if(b.op==='state')result={owner:'visitor:V001',ready:true,channels:config.channels,packages:config.packages,orders:b.page===2?[{...paid,id:'older'}]:[pending,paid],page:b.page||1,pageSize:20,total:21,balance:1000,ledger:[]};
+  if(b.op==='state')result={owner:'visitor:V001',ready:true,channels:config.channels,packages:config.packages,custom:config.custom,orders:b.page===2?[{...paid,id:'older'}]:[pending,paid],page:b.page||1,pageSize:20,total:21,balance:1000,ledger:[]};
+  else if(b.op==='create'){
+   if(!calls.slice(0,-1).some(c=>c.op==='create')){await route.fulfill({status:503,json:{error:'支付服务暂不可用'}});return}
+   result={order:{...pending,id:'custom-order',fen:b.customFen,points:b.customFen,name:'自定义充值'}};
+  }
   else if(b.op==='ledger')result={owner:'visitor:V001',page:b.page||1,pageSize:20,total:21,ledger:[{orderId:'ledger-'+(b.page||1),amount:1000,channel:'wechat',time:new Date().toISOString()}]};
   else if(b.op==='order')result={order:b.id===pending.id?pending:paid};
   else if(b.op==='check'||b.op==='reconcile')result={order:paid};
@@ -37,11 +41,20 @@ try{
  await btn('查看').nth(1).click();await btn('申请退款').click();assert.equal(await btn('提交申请').isDisabled(),true);
  await p.getByLabel('退款原因').fill('重复充值');await btn('提交申请').click();await p.getByText(/退款申请 · 待审核/).waitFor();
  await btn('关闭充值').click();
+ await btn('充值积分').click();await p.getByRole('button',{name:/自定义金额/}).click();
+ await p.getByLabel('充值金额（元）').fill('12.34');await btn('确认充值').click();
+ await btn('重试原订单').waitFor();assert.equal(await btn('确认充值').isDisabled(),true);
+ await p.reload();await btn('充值积分').click();await btn('重试原订单').click();
+ await p.getByText('订单 custom-order').waitFor();
+ const attempts=calls.filter(c=>c.op==='create');assert.equal(attempts.length,2);assert.equal(attempts[0].requestId,attempts[1].requestId);assert.equal(attempts[1].customFen,1234);
+ await btn('关闭充值').click();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('支付与充值'));
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await p.reload();
  await p.getByRole('heading',{name:'支付与充值'}).waitFor();await btn('核对支付').click();await p.getByText(/核对结果：已到账/).waitFor();
+ await p.getByLabel('最低金额（元）').fill('1.25');await p.getByLabel('最低金额（元）').blur();
  await btn('添加套餐').click();await btn('刷新订单').click();await p.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='保存配置'&&!b.disabled));
  await btn('保存配置').click();await p.getByText('配置已保存。').waitFor();assert.equal(saved,true);
+ assert.equal(calls.findLast(c=>c.op==='save').config.custom.minFen,125);
  await p.getByPlaceholder('输入订单号或账户').fill('paid-order');await btn('查询').click();await p.getByText('共 1 笔 · 第 1/1 页').waitFor();
  await btn('审核').click();await p.getByLabel('处理说明').fill('转交核对');await btn('转交财务').click();
  await btn('登记财务处理').click();await p.getByLabel('财务凭证编号').fill('FIN_123');await p.getByLabel('处理说明').fill('已完成线下核对');

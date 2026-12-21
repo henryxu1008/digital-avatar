@@ -46,6 +46,14 @@ test('payment authorization, checkout, signed callbacks and idempotent credit',a
   const saved=await api(admin,{op:'save-merchant',channel:'alipay',fields:{PAY_ALIPAY_APP_ID:'app',PAY_ALIPAY_PRIVATE_KEY:merchant.privateKey}});assert.equal(saved.status,200);assert.equal(saved.data.credentialEditing,true);assert.ok(!JSON.stringify(saved).includes('PRIVATE KEY'));
   assert.equal((await api(admin,{op:'save-merchant',channel:'alipay',fields:{PAY_ALIPAY_PRIVATE_KEY:'invalid'}})).status,400);
   const create={op:'create',channel:'alipay',packageId:'basic',requestId:'1234567890123456'};
+  const custom={op:'create',channel:'alipay',customFen:1234,requestId:'custom-request-123456'};
+  const customOrder=await api(visitor,custom);assert.equal(customOrder.status,200);assert.equal(customOrder.data.order.fen,1234);assert.equal(customOrder.data.order.points,1234);
+  assert.equal((await api(visitor,custom)).data.order.id,customOrder.data.order.id);
+  assert.equal((await api(visitor,{...custom,customFen:1235})).status,409);
+  for(const customFen of [0,99,100001,100.5,'100'])assert.equal((await api(visitor,{...custom,customFen,requestId:'invalid-custom-123456'})).status,400);
+  assert.equal((await api(visitor,{...custom,packageId:'basic',requestId:'mixed-custom-1234567'})).status,400);
+  const current=(await api(admin,{op:'admin-state'})).data;
+  assert.equal((await api(admin,{op:'save',version:current.configVersion,config:{...current.config,custom:{enabled:true,minFen:100,maxFen:100,pointsPerYuan:0}}})).status,400);
   const first=await api(visitor,create);assert.equal(first.status,200);const order=first.data.order;
   assert.match(order.checkout.url,/openapi.alipay.com/);assert.equal((await api(visitor,create)).data.order.id,order.id);
   assert.equal((await api(other,{op:'order',id:order.id})).status,404);
@@ -95,6 +103,14 @@ test('payment authorization, checkout, signed callbacks and idempotent credit',a
   const invalid=(await api(visitor,{...create,requestId:'bad-query-12345678'})).data.order;badQuery=true;
   assert.equal((await api(visitor,{op:'check',id:invalid.id})).status,502);badQuery=false;
   assert.equal((await api(visitor,{op:'state'})).data.balance,4000);
+  const settings=(await api(admin,{op:'admin-state'})).data;
+  assert.equal((await api(admin,{op:'save',version:settings.configVersion,config:{...settings.config,custom:{enabled:true,minFen:100,maxFen:50000,pointsPerYuan:25}}})).status,200);
+  const changed=await api(visitor,{...custom,customFen:199,requestId:'custom-new-rate-123456'});
+  assert.equal(changed.data.order.points,49);
+  assert.equal((await api(visitor,custom)).data.order.points,1234);
+  const updated=(await api(admin,{op:'admin-state'})).data;
+  assert.equal((await api(admin,{op:'save',version:updated.configVersion,config:{...updated.config,custom:{...updated.config.custom,enabled:false}}})).status,200);
+  assert.equal((await api(visitor,{...custom,requestId:'custom-disabled-123456'})).status,400);
  }finally{svc.close();await rm(dir,{recursive:true,force:true})}
 });
 

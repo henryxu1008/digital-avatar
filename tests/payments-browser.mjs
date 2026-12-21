@@ -14,10 +14,13 @@ try{
  await p.reload();const btn=n=>p.getByRole('button',{name:n,exact:true});
  await btn('我的账户').click();await btn('充值积分').click();
  await p.getByRole('dialog',{name:'充值积分'}).waitFor();
- await btn('微信支付').click();await btn('创建支付订单').click();await btn('模拟支付成功').click();
+ await p.getByRole('button',{name:/自定义金额/}).click();
+ await p.getByLabel('充值金额（元）').fill('0');assert.equal(await btn('确认充值').isDisabled(),true);
+ await p.getByLabel('充值金额（元）').fill('12.34');await p.getByText('预计到账 1,234 积分').waitFor();
+ await btn('微信支付').click();await btn('确认充值').click();await btn('模拟支付成功').click();
  await p.getByRole('heading',{name:'已到账'}).waitFor();await btn('关闭充值').click();
  await p.getByText('模拟充值',{exact:true}).waitFor();
- const points=await p.locator('.visitor-balance strong').innerText();assert.equal(points,'1100.0000');
+ const points=await p.locator('.visitor-balance strong').innerText();assert.equal(points,'1334.0000');
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('支付与充值'));
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await p.reload();
  await p.getByRole('heading',{name:'支付与充值'}).waitFor();
