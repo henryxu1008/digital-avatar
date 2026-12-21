@@ -27,6 +27,8 @@ try{
  if(await button(sidebar,'分身列表').count())await button(sidebar,'分身列表').click();
  await button(p.locator('.personal-avatar-card').first(),'对话测试').click();
  const dialog=p.getByRole('dialog',{name:'分身对话测试'}),input=dialog.getByRole('textbox',{name:'测试消息'});
+ await button(dialog,'介绍你的主要能力').click();assert.equal(await input.inputValue(),'介绍你的主要能力');
+ assert.equal(requests.length,0);assert.equal(await input.evaluate(el=>el===document.activeElement),true);
  await input.fill('第一问');await button(dialog,'发送').click();await dialog.getByText('测试回复',{exact:true}).waitFor();
  await input.fill('第二问');await button(dialog,'发送').click();await dialog.getByText('测试回复',{exact:true}).nth(1).waitFor();
  assert.equal(requests.length,2);assert(requests[1].messages.some(m=>m.content==='第一问'));
