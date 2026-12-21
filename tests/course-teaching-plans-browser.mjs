@@ -45,7 +45,7 @@ try{
  await button('取消').click();await dialog.waitFor({state:'hidden'});
  await button('班级教学计划').first().click();assert.ok(await button('保存教学计划').isDisabled());
  await dialog.getByRole('button',{name:/仅看已选/}).click();assert.equal(await dialog.getByRole('checkbox').count(),2);
- await dialog.getByText('测试三班',{exact:true}).locator('..').locator('..').getByRole('button',{name:'查看本班课程'}).click();
+ await dialog.locator('.teaching-plan-row').filter({hasText:'测试三班'}).getByRole('button',{name:'查看本班课程'}).click();
  await page.getByLabel('切换授课班级').waitFor();assert.match(await page.getByLabel('切换授课班级').locator('option:checked').textContent(),/测试三班/);
  await button('开课').click();const opening=page.getByRole('dialog',{name:'确认开课'});await opening.getByText(/测试三班/).waitFor();
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.classId==='C99').teachingStatus='进行中';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
