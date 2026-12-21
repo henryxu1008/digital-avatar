@@ -1,0 +1,14 @@
+.avatar-editor-dialog .official-image-field{min-width:0}
+.avatar-editor-dialog .official-image-field .avatar-image-field{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:0;min-width:0}
+.avatar-editor-dialog .official-image-field .personal-avatar-face{width:64px;height:64px;border-radius:16px}
+.avatar-editor-dialog .official-image-field .actions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.avatar-editor-dialog .official-image-field .muted{display:block;line-height:1.5}
+.avatar-editor-dialog .official-image-field button{padding:6px 9px;font-size:12px}
+.avatar-editor-dialog .official-image-field .consult-error{overflow-wrap:anywhere}
+.avatar-config-body .official-basic-grid{margin-bottom:12px}
+.avatar-config-body .official-image-field .avatar-image-field{flex-direction:column;align-items:flex-start;margin:0;min-width:0}
+.avatar-config-body .official-image-field .actions{flex-wrap:wrap}
+.avatar-config-body .official-personality-grid textarea{min-height:120px}
+@media(max-width:760px){
+ .avatar-config-body .official-basic-grid,.avatar-config-body .official-personality-grid{grid-template-columns:minmax(0,1fr)}
+}

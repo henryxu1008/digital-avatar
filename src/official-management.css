@@ -45,3 +45,55 @@
 .official-retrieval{padding:12px 16px;background:#f7f8fc;border:1px solid #e0e4ee;border-radius:12px}
 .official-retrieval summary{cursor:pointer;color:#5145b9;font-weight:600}
 .official-avatar-preview{width:48px;height:48px;object-fit:cover;border-radius:12px;vertical-align:middle;margin:0 12px 10px 0;border:1px solid #e1e3ef}
+
+/* Wide workspace with a stable frame and independently scrolling content. */
+.modal.official-dialog{
+ width:min(1120px,calc(100vw - 48px));max-width:calc(100vw - 48px);
+ height:min(780px,calc(100dvh - 48px));max-height:calc(100dvh - 48px);
+ color:#272d43;box-shadow:0 24px 70px #22283c30;
+}
+.official-dialog-head{padding:20px 26px;background:#fff;flex-shrink:0}
+.official-dialog-head h2{font-size:22px;font-weight:650}
+.official-dialog-head p{font-size:13px}
+.official-dialog .official-close{width:36px;height:36px;padding:0;border-radius:10px;font-size:22px;color:#626d83}
+.official-dialog-layout{display:grid;grid-template-columns:220px minmax(0,1fr);flex:1;min-height:0}
+.official-dialog .official-tabs{display:flex;flex-direction:column;gap:5px;padding:18px 12px;background:#f7f7fc;border:0;border-right:1px solid #e5e7f0;overflow:auto}
+.official-dialog .official-tabs button{justify-content:flex-start;text-align:left;gap:11px;padding:11px 10px;border-radius:10px;white-space:normal;min-height:56px;box-shadow:none}
+.official-dialog .official-tabs button.active{background:#ece9ff;color:#4935b5;box-shadow:inset 3px 0 #6751da}
+.official-step{display:grid;place-items:center;width:30px;height:30px;border:1px solid #dce0eb;border-radius:9px;background:white;font-size:12px;flex-shrink:0}
+.official-tabs .active .official-step{background:#5c49ce;color:white;border-color:#5c49ce}
+.official-tabs button b,.official-tabs button small{display:block}
+.official-tabs button b{font-size:14px;font-weight:600}
+.official-tabs button small{font-size:11px;font-weight:400;color:#69758c;margin-top:3px;line-height:1.35}
+.official-dialog-body{padding:24px 30px;overscroll-behavior:contain;scrollbar-gutter:stable;min-width:0}
+.official-section-head{margin-bottom:20px;padding-bottom:14px;border-bottom:1px solid #ececf4}
+.official-section-head h3{margin:0;font-size:19px;letter-spacing:-.02em}
+.official-section-head p{margin:5px 0 0;color:#69758c;font-size:13px}
+.official-basic-grid{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:20px;align-items:start}
+.official-image-field{display:grid;justify-items:start;gap:8px;padding:13px;background:#f8f8fd;border:1px solid #e4e6f0;border-radius:12px;font-size:13px;color:#526078}
+.official-image-preview{display:grid;place-items:center;width:64px;height:64px;border-radius:16px;background:#eae7ff;color:#5946c7;overflow:hidden}
+.official-image-preview img{width:100%;height:100%;object-fit:cover}
+.official-upload{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;border:1px solid #d9ddeb;border-radius:8px;padding:7px 12px;background:white;color:#5041b5;cursor:pointer}
+.official-upload:focus-within{outline:2px solid #6550d9;outline-offset:2px}
+.official-upload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.official-image-field small,.official-note{font-size:12px;color:#69758c;line-height:1.5}
+.official-personality-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px}
+.official-personality-grid textarea{min-height:120px}
+.official-dialog-body .field{min-width:0;font-size:14px;font-weight:550}
+.official-dialog-body .field input,.official-dialog-body .field textarea,.official-dialog-body .field select{width:100%;box-sizing:border-box;font-weight:400}
+.official-dialog-body .field textarea{line-height:1.55}
+.official-dialog-foot{padding:14px 26px;background:#fafaff}
+.official-foot-status{margin-right:auto;color:#69758c;font-size:12px}
+@media(max-width:760px){
+ .modal.official-dialog{width:calc(100vw - 20px);max-width:calc(100vw - 20px);height:calc(100dvh - 20px);max-height:calc(100dvh - 20px)}
+ .official-dialog-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .official-dialog .official-tabs{flex-direction:row;padding:8px;overflow-x:auto;border-right:0;border-bottom:1px solid #e5e7f0}
+ .official-dialog .official-tabs button{min-height:40px;white-space:nowrap;padding:8px;gap:6px}
+ .official-tabs button small{display:none}
+ .official-step{width:24px;height:24px}
+ .official-dialog-body{padding:16px}
+ .official-basic-grid,.official-personality-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .official-image-field{margin-bottom:16px}
+ .official-dialog-foot{padding:12px;gap:8px}
+ .official-foot-status{display:none}
+}

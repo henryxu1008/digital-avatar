@@ -24,7 +24,10 @@ try{
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('支付与充值'));
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await p.reload();
  await p.getByRole('heading',{name:'支付与充值'}).waitFor();
- await btn('添加套餐').click();await btn('保存配置').click();await p.getByText('配置已保存。').waitFor();
+ await btn('配置收款方式').first().click();await p.getByRole('dialog',{name:'配置支付宝'}).waitFor();
+ await p.getByText('PAY_ALIPAY_APP_ID',{exact:true}).waitFor();await btn('完成').click();
+ await btn('充值设置').click();await btn('添加套餐').click();await btn('保存配置').click();await p.getByText('配置已保存。').waitFor();
+ await btn('充值订单').click();
  await p.getByRole('cell',{name:'已到账',exact:true}).waitFor();assert.deepEqual(errors,[]);
  console.log('Payment browser flow passed');
 }finally{await browser?.close();server.kill()}
