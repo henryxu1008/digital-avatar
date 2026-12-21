@@ -44,9 +44,18 @@ node tests/skill-execution-docker.mjs --browser
 node tests/skill-execution-e2e.mjs --browser
 ```
 
-浏览器容器使用 90 秒执行上限，其他容器使用 60 秒上限。任务结束或取消时清理容器。执行服务应部署在隔离的专用主机上，并通过受保护的反向代理提供访问。
+浏览器容器默认使用 90 秒执行上限，其他容器默认使用 60 秒上限。任务结束或取消时清理容器。执行服务应部署在隔离的专用主机上，并通过受保护的反向代理提供访问。
 
-每次执行使用独立无网络容器，限制内存、CPU、进程数、输出和运行时间。Python 使用全局 `input`，可通过 `print` 输出或设置 `result`。Node.js 和浏览器脚本使用 `input`，可 `return` 结果，浏览器脚本还可使用 `playwright`。执行回执仅保存在服务内存，服务重启后清除，不提供持久工作区或文件下载。
+每次执行使用独立无网络容器，限制内存、CPU、进程数、输出和运行时间。Python 使用全局 `input`，可通过 `print` 输出或设置 `result`。Node.js 和浏览器脚本使用 `input`，可 `return` 结果，浏览器脚本还可使用 `playwright`。工作区随容器销毁。将产物写入当前工作目录顶层，例如 Python 的 `open("result.txt","w").write("ok")`。仅收集普通文件，跳过目录和符号链接。每次最多 16 个，默认合计 4 MiB、每人 128 MiB，超限或类型不符将整批拒绝。任务日限按 UTC 计算。
+
+#### 沙盒与产物
+
+使用 Node.js 22.16+ 和 Docker，在独立执行主机预拉取受信镜像。同源代理须保留 Host、Authorization、X-Execution-Owner 和 Idempotency-Key。静态 Pages 不提供执行服务。
+
+- 为每个账号配置不同的 `SKILL_EXECUTION_TOKENS` 令牌（至少 32 字符），将管理账号 ID 加入 `SKILL_EXECUTION_ADMINS` JSON 数组，默认无人有管理权限。管理端「沙盒与产物」连接后可运行写文件测试、查看任务、取消执行、配置配额和环境。可用 `SKILL_EXECUTION_IMAGES` 按环境替换镜像白名单，例如 `{"Python":["python:3.12-alpine"]}`。后台不能任意输入镜像或开启网络。
+- 师生在「沙盒工作区」用本人令牌连接，刷新申请后按文件批准、拒绝或撤销管理员访问。其他账号的日志和脚本不向管理员开放。撤销阻止后续读取，已下载副本无法收回。文件默认有效 7 天，到期或移入回收站即不可读，任一状态满 7 天后清除，回收站仍计入配额。
+- `SKILL_EXECUTION_DB` 默认 `./local-data/execution.sqlite`，systemd 使用 `/var/lib/digital-avatar-execution/execution.sqlite`。单进程独占，持久卷需限制访问并备份，数据库含日志、文件、配置、授权和审计。中断任务重启后标为失败，不自动重放。审计及不再关联文件的已结束任务保留 97 天。管理列表显示最近 500 条，概览趋势最多 30 天。
+- 在具备 Docker 的 Linux 主机运行 `RUN_EXECUTION_DOCKER=1 node --test tests/execution-storage.test.mjs` 验证真实容器、下载和重启。
 
 生产使用前应在专用隔离主机验证镜像和资源限制，配置 TLS、令牌轮换、访问审计与网络隔离。浏览器自动化只建议用于可信测试代码和本地页面。
 

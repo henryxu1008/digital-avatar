@@ -3,7 +3,7 @@ export const executionBackends=['JavaScript','Python','Node.js','无头浏览器
 export type ExecutionBackend=typeof executionBackends[number];
 export type ExecutionFile={id:string;taskId:string;name:string;mime:string;size:number;sha256:string};
 export type ExecutionReceipt={id:string;backend:ExecutionBackend;workspace:'持久工作区'|'临时实例';status:'待执行'|'执行中'|'已完成'|'失败'|'已取消'|'已超时';experimentRunId?:string;createdAt:string;finishedAt?:string;error?:string;logs:string[];files:ExecutionFile[]};
-export type ExecutionSnapshot={principalId:string;backends:ExecutionBackend[];receipts:ExecutionReceipt[];capabilities?:{parameters?:boolean;cancel?:boolean;experimentLink?:boolean};submittedTaskId?:string};
+export type ExecutionSnapshot={principalId:string;backends:ExecutionBackend[];receipts:ExecutionReceipt[];capabilities?:{parameters?:boolean;cancel?:boolean;experimentLink?:boolean;storage?:boolean};retention?:number;ownedFiles?:(ExecutionFile&{expires:number;trashed:number|null})[];requests?:Array<{actor:string;fileId:string;name:string;approved:number;reason:string}>;submittedTaskId?:string};
 const root='/api/learning-execution';
 /** Optional per-page credential for a separately hosted execution service. */
 export function executionTransport(token:string):typeof fetch{
@@ -17,7 +17,7 @@ const receipt=(x:unknown):x is ExecutionReceipt=>record(x)&&token(x.id)&&executi
 export function parseExecutionSnapshot(value:unknown,principalId:string):ExecutionSnapshot{
  if(!record(value)||value.principalId!==principalId||!Array.isArray(value.backends)||!value.backends.every(b=>executionBackends.includes(b as ExecutionBackend))||!Array.isArray(value.receipts)||value.receipts.length>1000||!value.receipts.every(receipt))throw Error('执行服务回执无效或身份不一致');
  const capabilities=value.capabilities;
- if(capabilities!==undefined&&(!record(capabilities)||['parameters','cancel','experimentLink'].some(k=>capabilities[k]!==undefined&&typeof capabilities[k]!=='boolean')))throw Error('执行服务能力声明无效');
+ if(capabilities!==undefined&&(!record(capabilities)||['parameters','cancel','experimentLink','storage'].some(k=>capabilities[k]!==undefined&&typeof capabilities[k]!=='boolean')))throw Error('执行服务能力声明无效');
  const ids=new Set<string>(),files=new Set<string>();for(const r of value.receipts){if(ids.has(r.id))throw Error('任务回执重复');ids.add(r.id);for(const f of r.files){if(files.has(f.id))throw Error('产物登记重复');files.add(f.id)}}
  if(value.submittedTaskId!==undefined&&(!token(value.submittedTaskId)||!ids.has(value.submittedTaskId)))throw Error('提交任务标识无效');
  return value as ExecutionSnapshot;
@@ -42,9 +42,13 @@ export async function cancelExecution(principalId:string,id:string,transport:typ
  if(!result.receipts.some(t=>t.id===id))throw Error('取消回执缺失');
  return result;
 }
-export async function loadVerifiedExecutionFile(principalId:string,id:string,transport:typeof fetch=fetch){
+export async function loadVerifiedExecutionFile(principalId:string,id:string,transport:typeof fetch=fetch,preview=false){
  const snapshot=await loadExecutionSnapshot(principalId,transport),entry=snapshot.receipts.flatMap(t=>t.files).find(f=>f.id===id);if(!entry)throw Error('产物不存在或已失去授权');
- const response=await request('/files/'+encodeURIComponent(entry.id),{headers:{Accept:'application/octet-stream'}},transport);
+ return readExecutionBytes(entry,transport,preview);
+}
+export async function readExecutionBytes(entry:ExecutionFile,transport:typeof fetch,preview=false){
+ if(!file(entry,entry.taskId))throw Error('产物元数据无效');
+ const response=await request('/files/'+encodeURIComponent(entry.id),{headers:{Accept:'application/octet-stream',...(preview?{'X-Artifact-Mode':'preview'}:{})}},transport);
  const size=Number(response.headers.get('Content-Length'));if(size!==entry.size)throw Error('产物文件大小不一致');
  if(!response.body)throw Error('产物文件不可读取');const reader=response.body.getReader(),chunks:Uint8Array[]=[];let length=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>entry.size)throw Error('产物文件大小超出登记值');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
