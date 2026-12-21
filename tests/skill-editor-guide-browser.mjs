@@ -1,3 +1,4 @@
+import {openNewPlatformForm,openAssistantSettings} from './skill-management-navigation.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -27,8 +28,7 @@ try{
  await dialog.getByRole('button',{name:'关闭技能创建助手'}).click();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
  await page.goto(route('管理端','技能管理'));await page.reload();
- await page.getByRole('button',{name:'高级管理',exact:true}).click();
- await page.getByRole('button',{name:/新增内置技能/}).click();
+ await openNewPlatformForm(page);
  dialog=page.getByRole('dialog',{name:'新增内置技能'});
  if(process.env.SKILL_EDITOR_SCREENSHOT)await dialog.screenshot({path:process.env.SKILL_EDITOR_SCREENSHOT});
  const advanced=dialog.locator('details.skill-advanced');
@@ -44,7 +44,7 @@ try{
  await dialog.getByRole('button',{name:'保存技能'}).click();
  await page.getByRole('heading',{name:'课堂笔记整理'}).waitFor();
  await page.setViewportSize({width:390,height:700});
- await page.getByRole('button',{name:/新增内置技能/}).click();
+ await openNewPlatformForm(page);
  dialog=page.getByRole('dialog',{name:'新增内置技能'});
  await dialog.getByRole('button',{name:'取消'}).waitFor();
  const box=await dialog.boundingBox();assert.ok(box&&box.width<=390&&box.height<=700);

@@ -110,3 +110,29 @@
 @media(max-width:1040px){.skill-studio .swork{grid-template-columns:1fr;height:auto}.skill-studio .swork .sass{height:540px}.skill-studio .swork .spane{min-height:530px}.skill-studio .stabs .demo{display:none}}
 @media(max-width:620px){.skill-studio .ss{padding:0 12px 14px}.skill-studio .stabs{gap:6px;justify-content:space-between}.skill-studio .stabs button{font-size:12px;gap:3px}.skill-studio .stabs b{padding:1px 4px}.skill-studio .stools{flex-wrap:wrap;gap:6px}.skill-studio .stools select{min-width:0;max-width:36%}.skill-studio .sview{display:none}.skill-studio .ssearch{width:auto;flex:1}.skill-studio .scard{padding:13px 12px 8px}.skill-studio .scard h3{font-size:14px}.skill-studio .sf-line{grid-template-columns:1fr}.skill-studio .spane .stabs{padding:0 8px}.skill-studio .spane .stabs svg{display:none}.skill-studio .sbody,.skill-studio .slog{padding:13px}.skill-studio .srow{flex-wrap:wrap}.skill-studio .sh .sa>button{padding:9px 13px}.skill-studio .swork .sass{height:475px}.skill-studio .swork .spane{min-height:0}.skill-studio .sintro h2{font-size:16px}.skill-studio .sresult,.skill-studio .reviewbox{padding:10px}}
 .skill-studio.skill-studio{display:block!important;width:100%;height:auto;overflow:visible}.skill-studio.skill-studio>.sh{margin-bottom:18px}
+
+/* Skill catalogue */
+.skill-studio .skill-list-heading{align-items:center;gap:18px;margin:5px 0 24px}
+.skill-studio .skill-list-heading>div:first-child{display:flex;align-items:center;gap:14px}
+.skill-studio .skill-heading-icon,.skill-studio .skill-empty-mark{display:grid;place-items:center;flex:none;color:#5549c7;background:#eeecff;border:1px solid #ded9ff}
+.skill-studio .skill-heading-icon{width:48px;height:48px;border-radius:15px}
+.skill-studio .skill-heading-icon svg{width:25px;height:25px}
+.skill-studio .skill-list-heading h1{font-size:26px;line-height:1.35;font-weight:700}
+.skill-studio .skill-list-heading p{margin-top:3px;color:#69738b}
+.skill-studio .skill-list-heading .sa{gap:8px}
+.skill-studio .skill-list-heading .sa>button{min-height:40px;padding:9px 15px;border-radius:10px}
+.skill-studio .skill-catalog{border:1px solid #e1e5ef;border-radius:18px;padding:0 22px 22px;box-shadow:0 5px 20px #27325a08}
+.skill-studio .skill-catalog .stabs{gap:27px;overflow-x:auto;scrollbar-width:thin}
+.skill-studio .skill-catalog .stabs button{flex:none;font-size:14px}
+.skill-studio .skill-catalog .stools{margin:18px 0;gap:10px}
+.skill-studio .skill-catalog .ssearch{width:min(360px,48%)}
+.skill-studio .skill-catalog .scard{border-radius:15px;background:linear-gradient(145deg,#fff 65%,#f9f8ff);padding:18px 18px 11px}
+.skill-studio .skill-empty{min-height:245px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;border:1px dashed #dce0ed;border-radius:14px;background:linear-gradient(180deg,#fafaff,#fff);padding:24px 16px}
+.skill-studio .skill-empty-mark{width:48px;height:48px;border-radius:15px;margin-bottom:3px;background:linear-gradient(145deg,#f1edff,#e8eaff)}
+.skill-studio .skill-empty-mark svg{width:24px;height:24px}
+.skill-studio .skill-empty h2{font-size:18px}
+.skill-studio .skill-empty p{margin-bottom:5px}
+.skill-studio .skill-settings-dialog{width:min(660px,100%);gap:16px}
+.skill-studio .skill-settings-dialog .creation-settings{margin:0;border:1px solid #e2e5ef;box-shadow:none}
+.skill-studio .skill-settings-dialog .creation-settings button{white-space:normal}
+@media(max-width:720px){.skill-studio .skill-list-heading{align-items:flex-start}.skill-studio .skill-list-heading .sa{width:100%}.skill-studio .skill-list-heading .sa>button{padding:8px 10px}.skill-studio .skill-catalog{padding:0 12px 14px}.skill-studio .skill-catalog .stabs{gap:12px}.skill-studio .skill-empty{min-height:210px}}
