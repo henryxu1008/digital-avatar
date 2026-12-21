@@ -1,0 +1,88 @@
+.visitor-conversation-workspace{
+ --vc-ink:#272940;--vc-muted:#636b82;--vc-accent:#5942c3;--vc-soft:#f1edff;
+ --vc-line:#e1e3ee;--vc-side:#f8f8fc;
+}
+.visitor-conversation-heading{margin:0 0 20px}
+.visitor-conversation-heading h1{margin:0;color:var(--vc-ink);font-size:26px;line-height:1.3;font-weight:700;letter-spacing:-.025em}
+.visitor-conversation-heading p{margin:5px 0 0;color:var(--vc-muted);font-size:14px;line-height:1.5}
+.visitor-conversation-workspace .market-session-layout{
+ display:grid;grid-template-columns:minmax(240px,285px) minmax(0,1fr);gap:0;
+ min-height:clamp(480px,calc(100dvh - 235px),850px);overflow:hidden;
+ border:1px solid var(--vc-line);border-radius:16px;background:#fff;
+ box-shadow:0 4px 18px rgba(34,30,73,.035);align-items:stretch
+}
+.visitor-conversation-workspace .market-session-list{
+ padding:18px 14px!important;background:var(--vc-side);border:0;border-right:1px solid var(--vc-line);
+ border-radius:0;min-width:0;overflow:auto;max-height:clamp(480px,calc(100dvh - 235px),850px);
+ scrollbar-width:thin;scrollbar-color:#d8d6e7 transparent
+}
+.visitor-conversation-workspace .market-list-heading{padding:2px 3px 15px}
+.visitor-conversation-workspace .market-list-heading h2{font-size:17px;font-weight:700;line-height:1.4;margin:0!important;color:var(--vc-ink)}
+.visitor-conversation-workspace .market-new-session{
+ display:flex!important;align-items:center;justify-content:center;gap:6px;width:100%;
+ min-height:39px;margin:0 0 12px!important;padding:8px 10px!important;border:1px solid var(--vc-accent)!important;
+ border-radius:9px!important;background:var(--vc-accent)!important;color:#fff!important;font-size:14px;font-weight:600
+}
+.visitor-conversation-workspace .market-new-session:hover{background:#4933a8!important}
+.visitor-conversation-workspace .market-session-search{
+ display:flex;align-items:center;gap:8px;min-height:39px;padding:0 10px;
+ border:1px solid #dce0eb;border-radius:9px;background:#fff;color:#65708a
+}
+.visitor-conversation-workspace .market-session-search:focus-within{border-color:#7864d6;box-shadow:0 0 0 2px #ebe6ff}
+.visitor-conversation-workspace .market-session-search input{width:100%;min-width:0;margin:0!important;padding:8px 0!important;border:0!important;background:transparent!important;color:var(--vc-ink);font-size:13px;outline:none}
+.visitor-conversation-workspace .market-session-search .market-search-clear{display:grid;place-items:center;width:24px!important;min-width:24px;margin:0!important;padding:3px!important;border:0;background:transparent;color:var(--vc-muted)}
+.visitor-conversation-workspace .market-session-tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:14px 0 0;padding:3px;border:1px solid #e4e4ef;border-radius:9px;background:#efeff6}
+.visitor-conversation-workspace .market-session-tabs button{
+ display:flex!important;align-items:center;justify-content:center;gap:5px;width:auto!important;margin:0!important;
+ padding:6px 5px!important;border:0!important;border-radius:6px;background:transparent!important;
+ color:var(--vc-muted);font-size:12px;font-weight:600;white-space:nowrap
+}
+.visitor-conversation-workspace .market-session-tabs button[aria-pressed=true]{background:#fff!important;color:var(--vc-accent);box-shadow:0 1px 3px #25204c18}
+.visitor-conversation-workspace .market-session-group{margin:0;padding:0;border:0;background:transparent}
+.visitor-conversation-workspace .market-session-group h3{margin:19px 5px 7px;color:var(--vc-muted);font-size:12px;font-weight:600}
+.visitor-conversation-workspace .market-session-item{position:relative;margin:2px 0}
+.visitor-conversation-workspace .market-session-item>button:first-child{
+ display:flex!important;align-items:flex-start;gap:9px;width:100%;margin:0!important;
+ padding:10px 28px 10px 9px!important;border:1px solid transparent!important;border-radius:9px!important;
+ background:transparent!important;color:var(--vc-ink);text-align:left
+}
+.visitor-conversation-workspace .market-session-item>button:first-child:hover{background:#efedf9!important}
+.visitor-conversation-workspace .market-session-item>button.selected{background:var(--vc-soft)!important;border-color:#d7ccff!important;color:#4933a6}
+.visitor-conversation-workspace .market-session-icon{width:27px;height:27px;border-radius:8px;background:#eae6fb;color:var(--vc-accent)}
+.visitor-conversation-workspace .market-session-copy{display:grid;gap:3px;min-width:0}
+.visitor-conversation-workspace .market-session-copy b,.visitor-conversation-workspace .market-session-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.visitor-conversation-workspace .market-session-copy b{font-size:14px;font-weight:650}
+.visitor-conversation-workspace .market-session-copy small,.visitor-conversation-workspace .market-session-copy time{color:var(--vc-muted);font-size:12px}
+.visitor-conversation-workspace .market-session-item .market-session-menu-trigger{
+ position:absolute;top:7px;right:3px;display:grid!important;place-items:center;width:25px!important;height:25px;
+ padding:0!important;margin:0!important;border:0!important;border-radius:7px;background:transparent!important;color:var(--vc-muted)
+}
+.visitor-conversation-workspace .market-session-menu{display:flex;justify-content:flex-end;gap:4px;padding:5px;background:#eeedf8;border-radius:8px}
+.visitor-conversation-workspace .market-session-menu button,.visitor-conversation-workspace .market-session-edit button{width:auto!important;margin:0!important;padding:5px 8px!important;font-size:12px}
+.visitor-conversation-workspace .market-list-empty{display:grid;justify-items:center;gap:5px;margin:24px 0 0;padding:16px 5px;color:var(--vc-muted);text-align:center}
+.visitor-conversation-workspace .market-list-empty svg{color:#847ab0}
+.visitor-conversation-workspace .market-list-empty p{margin:0;font-size:13px;font-weight:600;color:#555d75}
+.visitor-conversation-workspace .market-list-empty small{font-size:12px;line-height:1.5}
+.visitor-conversation-workspace .visitor-conversation-empty{display:grid;place-items:center;min-width:0;padding:32px;background:#fff}
+.visitor-conversation-empty-content{display:grid;justify-items:center;gap:10px;text-align:center;max-width:350px}
+.visitor-conversation-empty-icon{display:grid;place-items:center;width:52px;height:52px;margin-bottom:3px;border:1px solid #e2dcfa;border-radius:15px;background:#f1edff;color:#5942c3}
+.visitor-conversation-empty-content h2{margin:0;color:var(--vc-ink,#272940);font-size:21px;font-weight:700;line-height:1.4}
+.visitor-conversation-empty-content p{margin:0;color:var(--vc-muted,#636b82);font-size:14px;line-height:1.65}
+.visitor-conversation-workspace .visitor-conversation-browse{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:6px;min-height:40px;
+ padding:9px 15px;border:1px solid var(--vc-accent);border-radius:9px;background:var(--vc-accent);color:white;font-size:14px;font-weight:600
+}
+.visitor-conversation-workspace .visitor-conversation-browse:hover{background:#4933a8}
+.visitor-conversation-workspace .market-chat{border:0;border-radius:0;box-shadow:none;padding:22px;min-width:0;min-height:0}
+.visitor-conversation-workspace button:focus-visible{outline:2px solid #7159d4;outline-offset:2px}
+@media(max-width:760px){
+ .visitor-conversation-heading{margin-bottom:14px}.visitor-conversation-heading h1{font-size:22px}
+ .visitor-conversation-workspace .market-session-layout{grid-template-columns:1fr;min-height:0}
+ .visitor-conversation-workspace .market-session-list{max-height:none;overflow:visible;border-right:0;border-bottom:1px solid var(--vc-line);padding:13px 14px!important}
+ .visitor-conversation-workspace .market-list-heading{padding:0}
+ .visitor-conversation-workspace .market-list-toggle{display:block!important;width:auto!important;margin:0!important;padding:5px 8px!important;border:1px solid var(--vc-line)!important;background:#fff!important;border-radius:7px;font-size:12px;color:var(--vc-accent)}
+ .visitor-conversation-workspace .market-list-body.collapsed{display:none}
+ .visitor-conversation-workspace .market-list-body.expanded{display:block;max-height:45dvh;overflow:auto;padding-top:12px}
+ .visitor-conversation-workspace .visitor-conversation-empty{min-height:330px;padding:24px 16px}
+ .visitor-conversation-workspace .market-chat{padding:16px;min-height:400px}
+}
