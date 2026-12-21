@@ -293,6 +293,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  const course:Course=data.courses.find(c=>c.id===courseId)||data.courses[0]||{id:0,name:'暂无授权课程',classId:'',teacher:'',welcome:'暂无可学习课程，请联系教师分配班级。',thinking:false,search:false,materials:[]};
  useEffect(()=>{if(course.id!==courseId){setCourseId(course.id);setSources(course.materials);setQuestion('')}},[course.id,courseId]);
  const courseMessages=visibleCourseChats(store,user,course.id);
+ useEffect(()=>{if(user.role!=='学生端')return;setStore(current=>{let next=current;for(const c of data.courses){if(!courseMemoryEnabled(next,user,c.id))continue;const rows=reviewRows(next,user,user.id,[c.id]).filter(r=>r.point&&r.status!=='已通过自测').map(r=>({point:r.point!,ref:r.id}));next=syncCourseLearningMemories(next,user,c.id,rows)}return next})},[store,user.id]);
  const [chatTurnTarget,setChatTurnTarget]=useState<number|undefined>();
  const studyMessagesRef=useRef<HTMLDivElement>(null);useEffect(()=>{if(page==='AI学习工作台'&&chatTurnTarget===undefined){const el=studyMessagesRef.current;if(el)el.scrollTop=el.scrollHeight}},[page,course.id,courseMessages.length,chatTurnTarget]);
  const [teacherWorkspaceReturn,setTeacherWorkspaceReturn]=useState<{page:string;courseId:number}|null>(null);
