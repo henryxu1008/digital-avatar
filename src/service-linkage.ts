@@ -3,7 +3,7 @@ import type {AnnouncementMedia} from './announcement-media.ts';
 import {activeUser,audit,courseIds,isFull} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
-export type SupportTicket={id:string;requestId:string;ownerId:string;kind:'在线咨询'|'预约报修';subject:string;description:string;courseId?:number;createdAt:string;status:'待受理'|'处理中'|'已解决'|'已关闭';handlerId?:string;updates:{actorId:string;message:string;status:SupportTicket['status'];time:string}[]};
+export type SupportTicket={priority?:string;trace?:string;id:string;requestId:string;ownerId:string;kind:'在线咨询'|'预约报修';subject:string;description:string;courseId?:number;createdAt:string;status:'待受理'|'处理中'|'已解决'|'已关闭';handlerId?:string;updates:{actorId:string;message:string;status:SupportTicket['status'];time:string}[]};
 export type PlatformAnnouncement={id:string;title:string;content:string;media?:AnnouncementMedia[];audience:'全部'|'学生端'|'教师端';status:'草稿'|'已发布'|'已停用';createdAt:string;publishedAt?:string;updatedAt:string;readRevision?:string;authorId:string};
 export type ServiceInfo={warrantyStart:string;warrantyEnd:string;contact:string;locations:string;updatedAt:string};
 const operator=(s:Store,u:User,page:string)=>{const actor=activeUser(s,u.id);return actor&&canManageAdminPage(s,actor,page)?actor:null};

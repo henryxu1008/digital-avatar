@@ -1,3 +1,4 @@
+import {createOperations} from './operations.mjs';
 import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
@@ -25,14 +26,17 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
   execution=u;
  }
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
- return http.createServer(async(req,res)=>{
+ const ops=createOperations(env);
+ const server=http.createServer(async(req,res)=>{
   try{
    const url=new URL(req.url||'/',publicOrigin);
+   if(url.pathname==='/api/operations')return await ops.handle(req,res,json);
+   const classify=ops.observe(url.pathname,res);
    if(url.pathname==='/healthz')return json(res,200,{status:'ok'});
    if(url.pathname==='/api/skill-gateway'){
     const raw=await body(req);let parsed;
     if(raw.length){try{parsed=JSON.parse(raw.toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}}
-    const result=await gateway({method:req.method,headers:req.headers,body:parsed});
+    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify});
     res.writeHead(result.status,result.headers);return res.end(result.body===null?'':JSON.stringify(result.body));
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
@@ -64,6 +68,9 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
    res.end(req.method==='HEAD'?undefined:content);
   }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
  });
+ const timer=setInterval(()=>ops.collect().catch(()=>{}),60000);
+ timer.unref();server.once('close',()=>clearInterval(timer));
+ return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||4310);

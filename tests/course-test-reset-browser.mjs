@@ -12,7 +12,7 @@ try{
  await page.goto(origin);await button('管理端').click();await button('校园账号').click();
  await page.getByLabel('校园账号',{exact:true}).fill('A001');
  await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();
- await button('系统运维').click();await button('测试数据重置').click();
+ await button('系统运维').click();await button('备份与恢复').click();await button('测试数据重置').click();
  await page.getByRole('heading',{name:'课程测试数据'}).waitFor();
  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  const before=await read();assert.ok(before.courses.length>0);

@@ -43,7 +43,7 @@ g('资源与能力','▧',p('知识库治理','3.7 / 3.13.3','文件索引、检
 g('积分与账务','◇',p('积分与账务','3.12.1–3.12.3','钱包与积分流水',true),p('额度与兑换码','3.12.2 / 3.12.3','教师积分分配、平台抽成、兑换码与课程预算'),p('对账管理','3.12.4','账本差异、审计和审批冲正；不得自动修复')),
 g('内容安全','▣',p('内容审核','5.3 / 3.10.5','人工公开作品审核',true),p('敏感词与策略','5.3','分级敏感词、输入输出及发布策略'),p('申诉管理','5.3','用户申诉、人工处理与结果')),
 g('开放平台','⌘',p('API与令牌','3.9.5 / 6.4','OpenAPI、令牌、限流及调用记录',true),p('外部智能体与通道','3.9.5 / 3.9.6','H5、OpenAI兼容、Webhook与飞书Bot',true),p('校园系统集成','2.8 / 6.4','统一认证、教务、课程平台、数据中台与回执',true)),
-g('系统运维','⚙',p('服务监控','3.13.4 / 4.1–4.6','服务健康、性能、资源与告警'),p('任务与事件','2.5 / 2.6 / 2.11','异步任务、重试、检查点与TraceID'),p('日志与审计','3.13.3 / 3.13.4','登录、API、管理员聚合读取及操作记录'),p('备份与恢复','4.6 / 5.8','备份、导出、快照恢复与审计'),p('测试数据重置','测试工具','清理本浏览器课程测试数据',true),p('人工受理台','3.13.3 / S08','咨询、报修与处理进度',true)),
+g('系统运维','⚙',p('运维概览','3.13.4','服务、资源与任务概览',true),p('服务监控','3.13.4 / 4.1–4.6','服务健康、性能、资源与告警',true),p('任务与事件','2.5 / 2.6 / 2.11','异步任务、重试、检查点与TraceID',true),p('日志与审计','3.13.3 / 3.13.4','登录、API、管理员聚合读取及操作记录',true),p('备份与恢复','4.6 / 5.8','备份、导出、快照恢复与审计',true),p('测试数据重置','测试工具','清理本浏览器课程测试数据',true),p('人工受理台','3.13.3 / S08','咨询、报修与处理进度',true)),
 g('平台设置','☷',p('品牌与语言','3.10.1 / 3.10.7','平台名称、标志和默认语言',true),p('全局配置','3.13.2','运行参数目录、版本发布及回滚',true),p('版本公告','3.13.5','编辑、发布、停用及推送公告',true))
 ]};
 export function sidebarFor(role:Role):MenuItem[]{
@@ -55,7 +55,7 @@ export function sidebarFor(role:Role):MenuItem[]{
 }
 export const roles=Object.keys(navigation) as Role[];
 export const studentSupport=p('服务支持','S08 / 2.13','在线咨询、预约报修及处理记录');
-export const canonicalPage=(role:Role,title:string)=>{title=({'智能服务':'技能商品','服务管理':'商品管理','智能服务与订单':'技能商品与订单'} as Record<string,string>)[title]||title;if(role==='教师端'&&title==='实验积分')return '课程积分发放';if(role==='管理端')return ({'技能与MCP':'技能管理','本地模型':'模型管理','技能商品与订单':'商品管理','门户与分类':'商品管理','评价与反馈':'商品管理','调用管控':'商品管理','经营实训统计':'运营驾驶舱','Token计量':'订单管理'} as Record<string,string>)[title]||title;const aliases:Record<string,string>={'教师资源':'资源广场','学生资源':'资源广场','智能体广场':'资源广场','教师分身':'资源广场','学生分身':'资源广场','智能体':'资源广场','资源广场':'资源广场'};return aliases[title]||(role==='学生端'?({'学习首页':'学习驾驶仓','我的笔记':'学习笔记','我的账户':'实验积分','我的实验':'实验项目'} as Record<string,string>)[title]:undefined)||title};
+export const canonicalPage=(role:Role,title:string)=>{title=({'工单中心':'人工受理台','智能服务':'技能商品','服务管理':'商品管理','智能服务与订单':'技能商品与订单'} as Record<string,string>)[title]||title;if(role==='教师端'&&title==='实验积分')return '课程积分发放';if(role==='管理端')return ({'技能与MCP':'技能管理','本地模型':'模型管理','技能商品与订单':'商品管理','门户与分类':'商品管理','评价与反馈':'商品管理','调用管控':'商品管理','经营实训统计':'运营驾驶舱','Token计量':'订单管理'} as Record<string,string>)[title]||title;const aliases:Record<string,string>={'教师资源':'资源广场','学生资源':'资源广场','智能体广场':'资源广场','教师分身':'资源广场','学生分身':'资源广场','智能体':'资源广场','资源广场':'资源广场'};return aliases[title]||(role==='学生端'?({'学习首页':'学习驾驶仓','我的笔记':'学习笔记','我的账户':'实验积分','我的实验':'实验项目'} as Record<string,string>)[title]:undefined)||title};
 export const teacherShared=resourcePages[0];
 export function pagesFor(role:Role){return [...navigation[role].flatMap(g=>g.pages),...(role==='教师端'?[...teacherWorkspace().flatMap(g=>g.pages),p('会话工作区','3.6','独立的服务会话与小组讨论',true)]:[]),...(role!=='管理端'?[studentSupport]:[])]}
 export function firstPage(role:Role){return navigation[role][0].pages[0].title}
