@@ -67,7 +67,7 @@
 .skill-studio .botico svg{width:23px;height:23px}
 .skill-studio .sintro p,.skill-studio .sempty p{margin:7px 0 16px}
 .skill-studio .schips{display:grid;gap:8px}
-.skill-studio .schips button{justify-content:space-between;padding:11px 13px;color:#545977;border-color:#e6e6f2}
+.skill-studio .schips button{white-space:normal;overflow-wrap:anywhere;text-align:left;justify-content:space-between;padding:11px 13px;color:#545977;border-color:#e6e6f2}
 .skill-studio .schips svg{color:#8176cc}
 .skill-studio .smsg>p{background:#efedff;border-radius:11px 11px 2px 11px;padding:12px 14px;color:#443c8e;margin:16px 0 14px 22px;overflow-wrap:anywhere}
 .skill-studio .smsg>div{display:flex;align-items:flex-start;gap:9px;font-size:13px;color:#525b72;line-height:1.7}

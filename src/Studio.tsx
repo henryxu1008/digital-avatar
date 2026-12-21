@@ -1,17 +1,18 @@
-import {useState,useRef,useEffect} from 'react'
+import {creationPolicy} from './skill-creation-policy'
+import {audiences,historyLimit,parseDraft,recentVersions} from './skill-studio-policy'
+import {useState,useRef,useEffect,useMemo} from 'react'
 import {Sparkles,Plus,Upload,Search,ChevronDown,ArrowLeft,ArrowRight,ArrowUp,BookOpen,FileText,ChartNoAxesCombined,PenLine,GraduationCap,Languages,ClipboardList,Play,History,Ellipsis,Download,Copy,Archive,RotateCcw,Trash2,X,Check,ChevronRight,FlaskConical,Braces,FolderOpen,CloudUpload,Save,MessageSquareText,FileCode2,Package,Users,FilePlus2,Blocks,LayoutGrid,List,NotebookPen,FileCheck2,Bot,SquarePen} from 'lucide-react'
 import {readSkillMain,importSkillPackage,exportSkillPackage,packageIssue,fileFromBytes,validPackagePath} from './skill-package'
 import {providerLogos} from './provider-logos'
 import './studio.css'
 
-import {blank,build,directory,invoke,parseDraft,platformItem,ready} from './skill-studio'
+import {blank,build,directory,invoke,platformItem,ready} from './skill-studio'
 import type {Entry,Draft} from './skill-studio'
 import {PlatformSkillsPanel} from './platform-capabilities-panel'
 import {savePlatformSkill,platformSkills,platformSkillIssue} from './platform-skills'
 import {persistEditorStore} from './local-persistence'
 import {canManageAdminPage} from './admin-roles'
 const icons=[ChartNoAxesCombined,NotebookPen,BookOpen,FileCheck2,Languages,ClipboardList,FileText,FlaskConical]
-const prompts=['根据学生提交的经济学案例 PDF，分析价格和需求变化，生成一份包含课堂问题的教学报告。','根据课程主题生成一份 45 分钟的教案，按教学环节分配时间。','根据论文摘要整理研究方法、核心结论和研究局限。','按百分制批改学生作业，解释扣分原因并提出改进建议。']
 const uid=()=>'builtin-'+crypto.randomUUID()
 const today=()=>new Date().toLocaleDateString('zh-CN')
 const status=(r:Entry)=>r.off?'已停用':r.history.length?'已发布':'草稿'
@@ -21,8 +22,9 @@ type Props=React.ComponentProps<typeof PlatformSkillsPanel>
 type Selection=Entry & {item?:Entry;n?:number}
 export function Studio(props:Props){
  const {store,user,setStore,leaveGuard}=props
+ const [confirmed,confirmScope]=useState(false)
  const [classic,toggle]=useState(false)
- const items=directory(store)
+ const items=useMemo(()=>directory(store),[store])
  const models=canManageAdminPage(store,user,'模型管理')?store.models.filter(m=>ready(user.id,m)):[]
  const [busy,wait]=useState(false),controller=useRef<AbortController|null>(null)
  useEffect(()=>()=>controller.current?.abort(),[])
@@ -31,13 +33,13 @@ export function Studio(props:Props){
  const active=items.find(r=>r.id===current)
  const flash=(m:string)=>{toast(m);clearTimeout(timer.current);timer.current=window.setTimeout(()=>toast(''),2800)}
  const err=(m:string)=>{alert(m);flash(m)}
- const cats=[...new Set(['教学辅助','学术研究','作业评价','语言学习','办公提效','其他',...items.map(r=>r.data.category),d.category])]
- const model=models.find(m=>String(m.id)===d.model)||(!d.model?models[0]:undefined)
- const picker=<label className="smodel">{model&&providerLogos.has(model.provider)&&<img src={providerLogos.get(model.provider)}/>}<select aria-label="选择模型" value={model?.id??''} onChange={e=>update({model:e.target.value})}>{!model&&<option value="">请选择可用模型</option>}{models.map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
+ const cats=[...new Set([...items.map(r=>r.data.category),d.category])]
+ const model=models.find(m=>String(m.id)===d.model)
+ const picker=<label className="smodel">{model&&providerLogos.has(model.provider)&&<img src={providerLogos.get(model.provider)}/>}<select aria-label="选择模型" value={model?.id??''} onChange={e=>update({model:e.target.value})}>{!model&&<option value="">{d.model?'已选模型不可用，请重新选择':'请选择可用模型'}</option>}{models.map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
  function persist(id:string,r?:Entry,next=store){
   if(!canManageAdminPage(store,user,'技能管理'))return false
   const rest=(store.skillStudio||[]).filter(x=>x.id!==id)
-  const updated={...next,skillStudio:r?[r,...rest]:rest}
+  const updated={...next,skillStudio:(r?[r,...rest]:rest).map(entry=>({...entry,history:recentVersions(entry.history)}))}
   try{persistEditorStore(updated,store);setStore(updated);return true}catch(e){err(e instanceof Error?e.message:'保存失败');return false}
  }
  function commit(r:Entry,mode='draft'){
@@ -50,9 +52,9 @@ export function Studio(props:Props){
   if(next===store){err('无法保存平台技能');return false}
   return persist(r.id,{...r,updated:platformSkills(next).find(x=>x.id===r.id)!.updatedAt},next)
  }
- const update=(o:Partial<Draft>)=>{set(v=>({...v,...o}));show('');test('');alert('')}
+ const update=(o:Partial<Draft>)=>{confirmScope(false);set(v=>({...v,...o}));show('');test('');alert('')}
  function open(r:Entry|null,where='技能配置',mode='edit'){
-  const data=r?.data||blank();select(r?.id||'');set(data);go(mode);switchTab(where);type('');talk([]);show('');test('');fill(data.sample);describe('');alert('');more('');pop('');openFile('SKILL.md');editRaw('');window.scrollTo(0,0)
+  confirmScope(false);const data=r?.data||blank();select(r?.id||'');set(data);go(mode);switchTab(where);type('');talk([]);show('');test('');fill(data.sample);describe('');alert('');more('');pop('');openFile('SKILL.md');editRaw('');window.scrollTo(0,0)
  }
  const dirty=screen!=='list'&&((active?JSON.stringify(active.data)!==JSON.stringify(d):!!(d.name||d.instruction||d.desc||d.extras.length))||!!raw)
  useEffect(()=>{if(!leaveGuard||classic||(!dirty&&!busy))return
@@ -73,7 +75,7 @@ export function Studio(props:Props){
  }
  async function request(create:boolean,t:string){
   if(controller.current||raw)return
-  if(!model)return err('请先在模型管理启用文本模型并配置当前会话的供应商 Key，或选择本地模型。')
+  if(!model)return err(models.length?'请先选择要调用的模型':'请先在模型管理启用文本模型并配置当前会话的供应商 Key，或选择本地模型。')
   if(!t.trim())return err(create?'请输入需求':'请输入测试内容')
   if(!create){const issue=validate(d);if(issue)return err(issue)}
   const c=new AbortController();controller.current=c;wait(true);alert('');test('');show('')
@@ -81,9 +83,9 @@ export function Studio(props:Props){
    const answer=await invoke(user.id,model,d,t,create,c.signal)
    if(c.signal.aborted)return
    if(create){
-    const next=parseDraft(answer,{...d,model:String(model.id)},t)
+    const {next,changed}=parseDraft(answer,{...d,model:String(model.id)})
     const issue=validate(next);if(issue)return err(issue)
-    update(next);fill(next.sample);type('');talk([...chat,{user:t,reply:'已生成「'+next.name+'」，开放范围为‘'+(next.roles.join('、')||'未选择')+'’。请在发布前核对。'}]);switchTab('技能配置')
+    update(next);if(next.sample!==d.sample)fill(next.sample);type('');talk([...chat,{user:t,reply:(changed.length?'已更新'+changed.join('、'):'内容未变')+'。开放范围为'+(next.roles.join('、')||'待选择')+'，请在发布前核对。'}]);switchTab('技能配置')
    }else{show(answer);test(signature)}
   }catch(e){if(!c.signal.aborted)err(e instanceof Error?e.message:'模型调用失败')}
   finally{if(controller.current===c){controller.current=null;wait(false)}}
@@ -93,8 +95,12 @@ export function Studio(props:Props){
  const run=()=>request(false,input)
  const signature=JSON.stringify([{...d,roles:[]},input,model])
  const passed=!!model&&pass===signature
+ const previous=active?.history[0]?.data.roles||[]
+ const added=d.roles.filter(role=>!previous.includes(role))
+ const needsApproval=added.length>0&&!confirmed
  function publish(){
   const issue=validate(d);if(issue)return err(issue);if(!d.roles.length)return err('请至少选择一个开放角色')
+  if(needsApproval)return err('请确认新增的开放范围')
   if(!passed)return err('请先完成当前版本的调试')
   const n=(active?.history[0]?.n||0)+1
   if(commit({id:current||uid(),data:d,draft:false,off:false,updated:active?.updated||today(),history:[{n,note:note.trim()||'发布技能',date:today(),data:d},...active?.history||[]]},'publish')){home();flash('已发布 v'+n+'.0')}
@@ -135,7 +141,7 @@ export function Studio(props:Props){
  const steps=['技能配置','技能包','调试','发布']
  const sample=()=>fill(d.sample)
  const setting=<>
-  <div className="sf-line"><label>技能名称<input value={d.name} maxLength={48} placeholder="简洁描述技能用途" onChange={e=>update({name:e.target.value})}/></label><label>能力分类<select value={d.category} onChange={e=>update({category:e.target.value})}>{cats.map(x=><option key={x}>{x}</option>)}</select></label></div>
+  <div className="sf-line"><label>技能名称<input value={d.name} maxLength={48} placeholder="简洁描述技能用途" onChange={e=>update({name:e.target.value})}/></label><label>能力分类<input list="studio-categories" maxLength={40} value={d.category} onChange={e=>update({category:e.target.value})}/><datalist id="studio-categories">{cats.map(x=><option key={x} value={x}/>)}</datalist></label></div>
   <label>用途说明<textarea rows={2} value={d.desc} placeholder="什么情况下应该使用这项技能？" onChange={e=>update({desc:e.target.value})}/></label>
   <label>执行指令<textarea rows={8} value={d.instruction} maxLength={4000} placeholder="写明目标、执行步骤和输出格式" onChange={e=>update({instruction:e.target.value})}/></label>
   <div className="sf-line"><label>输入参数<input value={d.param} onChange={e=>update({param:e.target.value})}/></label><label>输入类型<select value={d.paramType} onChange={e=>update({paramType:e.target.value})}>{['string','number','boolean'].map(x=><option key={x}>{x}</option>)}</select></label></div>
@@ -168,17 +174,17 @@ export function Studio(props:Props){
   <div className="sass ss"><div className="asshead"><Sparkles/><strong>技能创建助手</strong><span className="demo">AI</span></div>
   <div ref={log} className="slog">
     <div className="sintro"><div className="botico"><Sparkles/></div><h2>{active?'想调整这个技能的哪些地方？':'你想创建什么技能？'}</h2><p>描述使用场景、输入材料和期望结果，我会帮你整理出可编辑的技能草稿。</p></div>
-    {!chat.length&&<div className="schips">{(d.instruction?['为结果补充 3 道课堂思考题','用表格汇总分析结果','仅教师可用，增加评分说明']:prompts).map((x,i)=><button key={x} onClick={()=>generate(x)} disabled={!!raw}><span>{d.instruction?x:['经济学案例分析','课程教案生成','文献精读助手','作业批改与反馈'][i]}</span><ArrowRight/></button>)}</div>}
+    {!chat.length&&!d.instruction&&<div className="schips">{creationPolicy(store).examples.map((example,i)=><button key={i} onClick={()=>generate(example)} disabled={!!raw}><span>{example}</span><ArrowRight/></button>)}</div>}
     {chat.map((m,i)=><div className="smsg" key={i}><p>{m.user}</p><div><Bot/><span>{m.reply}</span></div></div>)}
   </div>
-  <div className="sask"><textarea aria-label="描述技能需求" rows={4} value={text} placeholder={chat.length?'继续描述需要修改的地方…':'例如：根据学生的案例 PDF，分析供需变化，输出教学报告…'} onChange={e=>type(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!raw){e.preventDefault();generate()}}}/>
+  <div className="sask"><textarea aria-label="描述技能需求" rows={4} value={text} placeholder={chat.length?'继续描述需要修改的地方…':'描述技能用途、输入材料和期望结果…'} onChange={e=>type(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!raw){e.preventDefault();generate()}}}/>
   <div className="srow">{picker}<button className="sp" aria-label="发送需求" disabled={!text.trim()||!!raw} onClick={()=>generate()}><ArrowUp/></button></div></div>
-  <small className="sdis">{model?'需求、调试输入及文本参考资料会发送至所选模型，可能产生费用。':'请在模型管理启用文本模型并配置供应商 Key，或选择本地模型。'}</small>
+  <small className="sdis">{models.length?'需求、调试输入及文本参考资料会发送至所选模型，可能产生费用。':'请在模型管理启用文本模型并配置供应商 Key，或选择本地模型。'}</small>
   </div>
   <section className="ss spane">
    <div className="stabs">{steps.map((t,i)=>{const I=[SquarePen,Package,FlaskConical,CloudUpload][i];return <button key={t} className={tab===t?'on':''} onClick={()=>tabTo(t)}><I/>{t}</button>})}</div>
    <div className="sbody" key={tab}>
-   {tab==='技能配置'&&(screen==='create'&&!d.name&&!d.instruction&&!chat.length?<div className="sempty"><div className="sillustr"><FileText/><Sparkles/></div><h2>技能草稿将在这里生成</h2><p>从左侧选择示例，或输入自己的任务需求。</p><button onClick={()=>go('edit')}><PenLine/>手动填写</button></div>:setting)}
+   {tab==='技能配置'&&(screen==='create'&&!d.name&&!d.instruction&&!chat.length?<div className="sempty"><div className="sillustr"><FileText/><Sparkles/></div><h2>技能草稿将在这里生成</h2><p>在左侧描述任务需求，或手动填写技能信息。</p><button onClick={()=>go('edit')}><PenLine/>手动填写</button></div>:setting)}
    {tab==='技能包'&&<><div className="srow"><h3>技能包文件</h3><button onClick={()=>download(d)} disabled={!!raw}><Download/>导出 ZIP</button></div>
     <div className="filetab">{fileList.map(f=><button className={file===f.path?'on':''} key={f.path} onClick={()=>raw?err('请先应用文件修改'):openFile(f.path)}><FileCode2/>{f.path}</button>)}</div>
     <div className="sa"><button disabled={!!raw} onClick={()=>{rename('scripts/test.py');pop('file')}}><FilePlus2/>新建文件</button><button disabled={!!raw} onClick={()=>refFile.current?.click()}><Upload/>添加参考资料</button>
@@ -194,10 +200,11 @@ export function Studio(props:Props){
     {passed&&<button className="sp" onClick={()=>tabTo('发布')}>下一步，设置发布范围<ArrowRight/></button>}</>}
    {tab==='发布'&&<><div className="srow"><Glyph i={d.kind}/><div className="stitle"><h3>{d.name||'未命名技能'}</h3><p>即将发布 v{(active?.history[0]?.n||0)+1}.0</p></div></div>
     <div className="reviewbox">{[['技能信息',!validate(d)],['当前版本已调试',passed],['开放范围',d.roles.length>0]].map(([label,ok],i)=><div className="srow" key={i}><span>{label}</span>{ok?<strong><Check/>已完成</strong>:<button onClick={()=>i===2?err('请在下方勾选角色'):tabTo(steps[i?2:0])}>去设置<ChevronRight/></button>}</div>)}</div>
-    <h3>开放范围</h3><div className="sa">{['教师','学生'].map(r=><label className="srole" key={r}><input type="checkbox" checked={d.roles.includes(r)} onChange={e=>{const roles=e.target.checked?[...d.roles,r]:d.roles.filter(x=>x!==r);set({...d,roles});}}/>{r}端</label>)}</div>
+    <h3>开放范围</h3><div className="sa">{audiences.map(r=><label className="srole" key={r}><input type="checkbox" checked={d.roles.includes(r)} onChange={e=>{const roles=e.target.checked?[...d.roles,r]:d.roles.filter(x=>x!==r);confirmScope(false);set({...d,roles});}}/>{r}端</label>)}</div>
+    {added.length>0&&<label className="srole"><input type="checkbox" checked={confirmed} onChange={e=>confirmScope(e.target.checked)}/>确认新增开放给{added.join('、')}（原范围为{previous.join('、')||'未发布'}）</label>}
     <label>版本说明<textarea rows={3} value={note} placeholder="本次发布更新了什么？" onChange={e=>describe(e.target.value)}/></label>
-    <p>发布后目录会记录新版本，已有版本保留。所选角色可在当前平台数据中使用此技能。</p>
-    <button className="sp" onClick={publish} disabled={!passed||!d.roles.length}><CloudUpload/>确认发布</button></>}
+    <p>最多保留最近 {historyLimit} 个发布版本，附件较大时可能更少。所选角色可在当前平台数据中使用此技能。</p>
+    <button className="sp" onClick={publish} disabled={!passed||!d.roles.length||needsApproval}><CloudUpload/>确认发布</button></>}
    {warn&&<div className="swarn" role="alert">{warn}</div>}
    </div>
   </section></div>
