@@ -15,7 +15,7 @@ export type ModelRouting={defaultModelId?:number;scenes:Partial<Record<RoutingSc
  capabilityRoutes?:CapabilityRoutes;
  courseModels?:Record<number,number>;productModels?:Record<string,number>;failover?:{enabled:boolean;modelIds:number[];timeoutSeconds:number;platformProducts:boolean}};
 export const emptyRouting=():ModelRouting=>({scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false});
-export function routingFor(s:Store){return s.modelRouting||{...emptyRouting(),automaticRouting:true}}
+export function routingFor(s:Store):ModelRouting{return {...emptyRouting(),automaticRouting:true,...s.modelRouting}}
 export function pruneRoutingReferences(s:Store,r:ModelRouting):ModelRouting{
  const usable=(id:number)=>s.models.some(m=>m.id===id&&m.enabled&&configuredModel(m)&&supportsText(m));
  const smart=r.smartRouting?{...r.smartRouting,...Object.fromEntries(smartGroups.map(g=>[g,r.smartRouting![g].filter(id=>s.models.some(m=>m.id===id&&smartModelEligible(m,g)))]))}:undefined;
