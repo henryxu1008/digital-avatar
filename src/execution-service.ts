@@ -1,9 +1,11 @@
 // Proposed same-origin integration contract. Server authentication, isolation and execution are mandatory.
 export const executionBackends=['JavaScript','Python','Node.js','无头浏览器'] as const;
 export type ExecutionBackend=typeof executionBackends[number];
-export type ExecutionFile={id:string;taskId:string;name:string;mime:string;size:number;sha256:string};
+export type ExecutionFile={id:string;taskId:string;name:string;mime:string;size:number;sha256:string;createdAt?:string};
 export type ExecutionReceipt={id:string;backend:ExecutionBackend;workspace:'持久工作区'|'临时实例';status:'待执行'|'执行中'|'已完成'|'失败'|'已取消'|'已超时';experimentRunId?:string;createdAt:string;finishedAt?:string;error?:string;logs:string[];files:ExecutionFile[]};
-export type ExecutionSnapshot={principalId:string;backends:ExecutionBackend[];receipts:ExecutionReceipt[];capabilities?:{parameters?:boolean;cancel?:boolean;experimentLink?:boolean};submittedTaskId?:string};
+type OwnedFile=ExecutionFile&{expires:number;trashed:number|null;available:boolean};
+type FilePage={ownedFiles:OwnedFile[];nextFileCursor?:number};
+export type ExecutionSnapshot={principalId:string;backends:ExecutionBackend[];receipts:ExecutionReceipt[];capabilities?:{parameters?:boolean;cancel?:boolean;experimentLink?:boolean;storage?:boolean};retention?:number;ownedFiles?:OwnedFile[];nextFileCursor?:number;requests?:Array<{actor:string;fileId:string;name:string;approved:number;reason:string}>;submittedTaskId?:string};
 const root='/api/learning-execution';
 /** Optional per-page credential for a separately hosted execution service. */
 export function executionTransport(token:string):typeof fetch{
@@ -14,10 +16,26 @@ const token=(x:unknown):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}
 const date=(x:unknown):x is string=>typeof x==='string'&&Number.isFinite(Date.parse(x));
 const file=(x:unknown,taskId:string):x is ExecutionFile=>record(x)&&token(x.id)&&x.taskId===taskId&&typeof x.name==='string'&&x.name.length>0&&x.name.length<=180&&!/[\\/\x00-\x1f]/.test(x.name)&&typeof x.mime==='string'&&x.mime.length<=100&&typeof x.size==='number'&&Number.isSafeInteger(x.size)&&x.size>=0&&x.size<=25*1024*1024&&typeof x.sha256==='string'&&/^[a-f0-9]{64}$/.test(x.sha256);
 const receipt=(x:unknown):x is ExecutionReceipt=>record(x)&&token(x.id)&&executionBackends.includes(x.backend as ExecutionBackend)&&['持久工作区','临时实例'].includes(String(x.workspace))&&['待执行','执行中','已完成','失败','已取消','已超时'].includes(String(x.status))&&(x.experimentRunId===undefined||token(x.experimentRunId))&&date(x.createdAt)&&(x.finishedAt===undefined||date(x.finishedAt))&&(x.error===undefined||typeof x.error==='string'&&x.error.length<=2000)&&Array.isArray(x.logs)&&x.logs.length<=500&&x.logs.every(l=>typeof l==='string'&&l.length<=4000)&&Array.isArray(x.files)&&x.files.length<=100&&x.files.every(f=>file(f,x.id as string))&&(x.status==='已完成'||x.files.length===0);
+function parseFilePage(value:unknown,principalId:string):FilePage{
+ if(!record(value)||value.principalId!==principalId||!Array.isArray(value.ownedFiles)||value.ownedFiles.length>500||
+  !value.ownedFiles.every(f=>record(f)&&token(f.taskId)&&f.owner===principalId&&date(f.createdAt)&&
+   Number.isSafeInteger(f.expires)&&(f.trashed===null||Number.isSafeInteger(f.trashed))&&typeof f.available==='boolean'&&(!f.available||f.trashed===null)&&file(f,f.taskId))||
+  (value.nextFileCursor!==undefined&&(!Number.isSafeInteger(value.nextFileCursor)||Number(value.nextFileCursor)<1)))throw Error('文件列表无效或身份不一致');
+ return value as FilePage;
+}
+export async function loadFilePage(principalId:string,query:{before:number}|{id:string},transport:typeof fetch,signal?:AbortSignal){
+ const params='before'in query?'before='+query.before:'id='+encodeURIComponent(query.id);
+ const r=await request('/files?'+params,{signal},transport);
+ return parseFilePage(await r.json(),principalId);
+}
+export function availableExecutionFiles(snapshot:ExecutionSnapshot|null){
+ return snapshot?.ownedFiles?.filter(f=>f.available)??snapshot?.receipts.flatMap(t=>t.files)??[];
+}
 export function parseExecutionSnapshot(value:unknown,principalId:string):ExecutionSnapshot{
  if(!record(value)||value.principalId!==principalId||!Array.isArray(value.backends)||!value.backends.every(b=>executionBackends.includes(b as ExecutionBackend))||!Array.isArray(value.receipts)||value.receipts.length>1000||!value.receipts.every(receipt))throw Error('执行服务回执无效或身份不一致');
+ if(value.ownedFiles!==undefined)parseFilePage(value,principalId);
  const capabilities=value.capabilities;
- if(capabilities!==undefined&&(!record(capabilities)||['parameters','cancel','experimentLink'].some(k=>capabilities[k]!==undefined&&typeof capabilities[k]!=='boolean')))throw Error('执行服务能力声明无效');
+ if(capabilities!==undefined&&(!record(capabilities)||['parameters','cancel','experimentLink','storage'].some(k=>capabilities[k]!==undefined&&typeof capabilities[k]!=='boolean')))throw Error('执行服务能力声明无效');
  const ids=new Set<string>(),files=new Set<string>();for(const r of value.receipts){if(ids.has(r.id))throw Error('任务回执重复');ids.add(r.id);for(const f of r.files){if(files.has(f.id))throw Error('产物登记重复');files.add(f.id)}}
  if(value.submittedTaskId!==undefined&&(!token(value.submittedTaskId)||!ids.has(value.submittedTaskId)))throw Error('提交任务标识无效');
  return value as ExecutionSnapshot;
@@ -42,9 +60,16 @@ export async function cancelExecution(principalId:string,id:string,transport:typ
  if(!result.receipts.some(t=>t.id===id))throw Error('取消回执缺失');
  return result;
 }
-export async function loadVerifiedExecutionFile(principalId:string,id:string,transport:typeof fetch=fetch){
- const snapshot=await loadExecutionSnapshot(principalId,transport),entry=snapshot.receipts.flatMap(t=>t.files).find(f=>f.id===id);if(!entry)throw Error('产物不存在或已失去授权');
- const response=await request('/files/'+encodeURIComponent(entry.id),{headers:{Accept:'application/octet-stream'}},transport);
+export async function loadVerifiedExecutionFile(principalId:string,id:string,transport:typeof fetch=fetch,preview=false){
+ const snapshot=await loadExecutionSnapshot(principalId,transport);
+ let entry:ExecutionFile|undefined=availableExecutionFiles(snapshot).find(f=>f.id===id);
+ if(!entry&&snapshot.nextFileCursor)entry=(await loadFilePage(principalId,{id},transport)).ownedFiles.find(f=>f.id===id&&f.available);
+ if(!entry)throw Error('产物不存在或已失去授权');
+ return readExecutionBytes(entry,transport,preview);
+}
+export async function readExecutionBytes(entry:ExecutionFile,transport:typeof fetch,preview=false){
+ if(!file(entry,entry.taskId))throw Error('产物元数据无效');
+ const response=await request('/files/'+encodeURIComponent(entry.id),{headers:{Accept:'application/octet-stream',...(preview?{'X-Artifact-Mode':'preview'}:{})}},transport);
  const size=Number(response.headers.get('Content-Length'));if(size!==entry.size)throw Error('产物文件大小不一致');
  if(!response.body)throw Error('产物文件不可读取');const reader=response.body.getReader(),chunks:Uint8Array[]=[];let length=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>entry.size)throw Error('产物文件大小超出登记值');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}

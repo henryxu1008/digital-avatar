@@ -5,7 +5,7 @@ import {STORE_KEY,loadStore} from './identity';
 import {skillsFor,saveSkill,removeSkill,testSkillInput,skillDeletionBlock,skillBackends,skillConfigError,skillAvailability,bindSkill} from './student-skills';
 import type {SkillInput,StudentSkill,SkillKind,SkillBackend} from './student-skills';
 import './student-skills.css';
-import {SkillCreationAssistant} from './skill-creation-assistant';
+import {PersonalSkillStudio} from './personal-skill-studio';
 import {useSkillDialog} from './skill-dialog';
 import {officialSkillExample} from './platform-skill-templates';
 import {SkillPackageEditor} from './skill-package-editor';
@@ -18,7 +18,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const skills=skillsFor(store,user),avatars=store.personal[user.id]?.avatars||[];
  const [query,setQuery]=useState(''),[kind,setKind]=useState('全部'),[detail,setDetail]=useState(''),[draft,setDraft]=useState<SkillInput|null>(null),[remove,setRemove]=useState(''),[raw,setRaw]=useState('{}'),[receipt,setReceipt]=useState<ReturnType<typeof testSkillInput>|null>(null);
  const [scope,setScope]=useState('全部'),[page,setPage]=useState(1),[tab,setTab]=useState('基本配置'),[values,setValues]=useState<Record<string,string>>({}),[advanced,setAdvanced]=useState(false),[avatarQuery,setAvatarQuery]=useState(''),[avatarPage,setAvatarPage]=useState(1),[targetQuery,setTargetQuery]=useState(''),[formError,setFormError]=useState('');
- const [creator,setCreator]=useState(false),[editorAdvanced,setEditorAdvanced]=useState(false);
+ const [studioOpen,setStudioOpen]=useState(false),[editorAdvanced,setEditorAdvanced]=useState(false);
  const [packageEdit,setPackageEdit]=useState<SkillInput|null>(null);const packageImport=useRef<HTMLInputElement>(null);
  async function importPackage(file:File|undefined){
   if(!file)return;try{
@@ -48,7 +48,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  useEffect(()=>{if(!dirty)return;const guard=()=>window.confirm('放弃未保存的技能修改？');if(leaveGuard)leaveGuard.current=guard;const before=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',before);return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null;window.removeEventListener('beforeunload',before)}},[dirty,leaveGuard]);
  const pendingDelete = skills.find(skill => skill.id === remove && skill.kind !== 'builtin');
  const selected=skills.find(k=>k.id===detail);
- useSkillDialog(packageEdit?'':creator?'creator':pendingDelete?'delete:'+pendingDelete.id:draft?'edit:'+(draft.id||'new'):selected?'detail:'+selected.id:'',()=>{if(creator){document.querySelector<HTMLButtonElement>('[aria-label="关闭技能创建助手"]')?.click()}else if(pendingDelete){setRemove('');open(pendingDelete.id)}else if(draft)closeDraft();else setDetail('')});
+ useSkillDialog(packageEdit||studioOpen?'':pendingDelete?'delete:'+pendingDelete.id:draft?'edit:'+(draft.id||'new'):selected?'detail:'+selected.id:'',()=>{if(pendingDelete){setRemove('');open(pendingDelete.id)}else if(draft)closeDraft();else setDetail('')});
  const shown=skills.filter(k=>(scope==='全部'||(scope==='平台提供'?k.kind==='builtin':k.kind!=='builtin'))&&(kind==='全部'||k.kind===kind)&&[k.name,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(shown.length/10)),current=Math.min(page,pages);
  useEffect(()=>{if(page>pages)setPage(pages)},[page,pages]);
@@ -86,6 +86,11 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const draftReferences=(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.skillId===draft?.id);
  const selectedReferences=(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.skillId===selected?.id);
  useEffect(()=>{if(detail&&!selected){setDetail('');notify('该技能已不存在或权限已失效')}if(remove&&!pendingDelete){setRemove('');notify('该技能已不存在或权限已失效')}if(draft?.id&&!skills.some(k=>k.id===draft.id)){setDraft(null);notify('该技能已不存在或权限已失效')}},[detail,selected?.id,remove,pendingDelete?.id,draft?.id,skills.map(k=>k.id).join('|')]);
+ if(studioOpen)return <PersonalSkillStudio store={store} user={user} leaveGuard={leaveGuard} onBack={()=>setStudioOpen(false)} onSave={input=>{
+  const issue=skillConfigError(store,user,input);if(issue)return issue;
+  const next=saveSkill(store,user,input);if(!commit(next,'技能已保存'))return '保存失败，请检查当前账号或重新打开页面。';
+  markCreated(next);setStudioOpen(false);setQuery('');setKind('全部');setScope('我创建的');setPage(1);return '';
+ }}/>;
  return <div className="note-workspace skill-workspace">
  {packageEdit&&<SkillPackageEditor key={packageEdit.id||'new'} principalId={user.id} initial={packageEdit} onClose={closePackage} onSave={input=>{
   const issue=skillConfigError(store,user,input);if(issue)return issue;
@@ -95,7 +100,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  }}/>}
  <div className="skill-package-toolbar"><button type="button" onClick={()=>packageImport.current?.click()}>导入技能包 ZIP</button><input ref={packageImport} hidden type="file" accept=".zip,application/zip" onChange={e=>void importPackage(e.target.files?.[0])}/><small>支持导入和编辑包含 SKILL.md 的技能包。</small></div>
  {newSkillId&&skills.some(k=>k.id===newSkillId)&&<div className="skill-next-step" role="status"><div><strong>技能已保存</strong><span>选择分身并保存能力配置。对外提供会话时，还需创建智能服务并提交审核。</span></div><button onClick={()=>{open(newSkillId,'使用情况');setNewSkillId('')}}>选择分身</button><button aria-label="关闭保存提示" onClick={()=>setNewSkillId('')}>×</button></div>}
- <section className="table-wrap skill-library"><div className="course-list-toolbar"><div className="knowledge-add-types">{['全部','平台提供','我创建的'].map(t=><button key={t} className={scope===t?'selected':''} aria-pressed={scope===t} onClick={()=>{setScope(t);setKind('全部');setPage(1)}}>{t}</button>)}</div><div className="course-filters">{scope!=='平台提供'&&<select aria-label="技能类型筛选" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}><option value="全部">全部类型</option>{kinds.filter(k=>scope==='全部'||k!=='builtin').map(k=><option key={k} value={k}>{k==='builtin'?'平台技能':labels[k]}</option>)}</select>}<input aria-label="搜索技能" placeholder="搜索名称或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>{(query||kind!=='全部'||scope!=='全部')&&<button onClick={()=>{setQuery('');setKind('全部');setScope('全部');setPage(1)}}>清除筛选</button>}<button onClick={()=>beginDraft(blank())}>手动创建</button>{['教师端','学生端'].includes(user.role)&&<button className="primary" onClick={()=>setCreator(true)}>技能创建助手</button>}</div></div>
+ <section className="table-wrap skill-library"><div className="course-list-toolbar"><div className="knowledge-add-types">{['全部','平台提供','我创建的'].map(t=><button key={t} className={scope===t?'selected':''} aria-pressed={scope===t} onClick={()=>{setScope(t);setKind('全部');setPage(1)}}>{t}</button>)}</div><div className="course-filters">{scope!=='平台提供'&&<select aria-label="技能类型筛选" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}><option value="全部">全部类型</option>{kinds.filter(k=>scope==='全部'||k!=='builtin').map(k=><option key={k} value={k}>{k==='builtin'?'平台技能':labels[k]}</option>)}</select>}<input aria-label="搜索技能" placeholder="搜索名称或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>{(query||kind!=='全部'||scope!=='全部')&&<button onClick={()=>{setQuery('');setKind('全部');setScope('全部');setPage(1)}}>清除筛选</button>}{['教师端','学生端'].includes(user.role)&&<button className="primary" onClick={()=>setStudioOpen(true)}>创建技能</button>}</div></div>
  <p className="muted">平台技能按管理员设置的角色范围提供。已停用技能仍显示状态，无法新增关联。可在「我的分身 → 能力配置」选择并保存。</p>
  <div className="skill-card-grid" role="list" aria-label="技能列表">
  {shown.slice((current-1)*10,current*10).map(k=><article key={k.id} className="skill-card" role="listitem" aria-label={k.name}>
@@ -105,9 +110,8 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
   <div className="skill-card-footer"><button className="skill-card-view" aria-label={'查看技能 '+k.name} onClick={()=>open(k.id)}>查看详情</button></div>
  </article>)}
  </div>
- {!shown.length&&<div className="empty">{query||kind!=='全部'?'未找到匹配技能，请调整筛选条件。':scope==='我创建的'?(['教师端','学生端'].includes(user.role)?'还没有自建技能，可点击“技能创建助手”或“手动创建”。':'还没有自建技能，可点击“手动创建”。'):'暂无技能。'}</div>}
+ {!shown.length&&<div className="empty">{query||kind!=='全部'?'未找到匹配技能，请调整筛选条件。':scope==='我创建的'?'还没有自建技能，可点击“创建技能”。':'暂无技能。'}</div>}
  <div className="knowledge-pagination"><span>共 {shown.length} 项 · 第 {current} / {pages} 页</span>{pages>1&&<div className="actions"><button disabled={current<=1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current>=pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</div></section>
- {creator&&<SkillCreationAssistant store={store} user={user} onNavigate={onNavigate} leaveGuard={leaveGuard} onClose={()=>setCreator(false)} onSave={input=>{const issue=skillConfigError(store,user,input);if(issue)return issue;const next=saveSkill(store,user,input);if(!commit(next,'指令技能已保存'))return '保存失败，请检查当前账号或重新打开页面。';markCreated(next);setCreator(false);setQuery('');setKind('全部');setScope('我创建的');setPage(1);return ''}}/>}
  {pendingDelete && <div className="overlay">
    <section className="modal skill-modal skill-delete-modal" role="dialog" aria-modal="true" aria-label="删除技能确认">
      <h2>删除技能</h2>

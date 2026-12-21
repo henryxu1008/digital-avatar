@@ -1,18 +1,62 @@
-.teaching-plans-dialog{width:min(700px,calc(100vw - 32px));max-width:none;max-height:90vh;display:flex;flex-direction:column;padding:0;overflow:hidden;border-radius:20px}
-.teaching-plans-head,.teaching-plans-footer{display:flex;align-items:center;gap:12px;padding:22px 26px}
-.teaching-plans-head{justify-content:space-between;border-bottom:1px solid #e2e3ef;background:linear-gradient(120deg,#f4f1ff,#fff)}
-.teaching-plans-head span{color:#6654c7;font-size:12px;font-weight:600}.teaching-plans-head h2{margin:5px 0;color:#242541}.teaching-plans-head p,.teaching-plans-note{margin:0;color:#666c83;font-size:13px}
-.teaching-plans-head button{border:0;background:transparent;font-size:24px;color:#626780;align-self:flex-start;cursor:pointer}
-.teaching-plans-body{padding:20px 26px;overflow:auto}.teaching-plans-intro{background:#f1effc;color:#51468c;border-radius:10px;padding:12px 15px;font-size:13px;line-height:1.6}
-.teaching-plans-search,.teaching-plan-dates label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#555d75;font-weight:500}.teaching-plans-search{margin:16px 0 10px}
-.teaching-plans-filters{display:flex;align-items:flex-end;gap:10px}.teaching-plans-filters .teaching-plans-search{flex:1;min-width:0}.teaching-plans-filters button{margin-bottom:10px;min-height:40px}.teaching-plans-filters button[aria-pressed=true]{background:#eeeafa;color:#5340b7}
-.teaching-plans-dialog input:not([type=checkbox]){width:100%;box-sizing:border-box;border:1px solid #d8dbe8;background:white;color:#282d45;border-radius:9px;padding:9px 12px;font:inherit;min-height:40px}
-.teaching-plans-list{display:grid;gap:9px;max-height:42vh;overflow:auto;padding:2px}
-.teaching-plan-row{border:1px solid #e0e2ed;border-radius:12px;padding:13px 15px;background:#fff}.teaching-plan-choice{display:flex;align-items:center;gap:9px;color:#282d45}.teaching-plan-choice input{accent-color:#6654d9}.teaching-plan-choice small{color:#747b91}.teaching-plan-choice em{margin-left:auto;font-size:12px;font-style:normal;background:#eeecfc;color:#5547ae;border-radius:20px;padding:4px 9px}
-.teaching-plan-dates{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.teaching-plans-note{line-height:1.6;margin-top:12px}.teaching-plans-footer{border-top:1px solid #e2e3ef;justify-content:flex-end;padding-top:15px;padding-bottom:15px}.teaching-plans-footer small{margin-right:auto;color:#666c83}.teaching-plans-footer button{cursor:pointer}
-.teaching-plan-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:8px}.teaching-plan-row-actions button{font-size:12px;min-height:36px;padding:5px 10px}
-.teaching-plan-org{font-size:12px;color:#747b91;line-height:1.5;margin:4px 0 0 25px;overflow-wrap:anywhere}
-.teaching-plan-start-now{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:13px;color:#51468c;cursor:pointer}
-.teaching-plan-start-now input{accent-color:#6654d9}
-.course-shared-fields{border:0;padding:0;margin:0;min-width:0}.course-shared-fields:disabled{opacity:.72}
-@media(max-width:520px){.teaching-plans-head,.teaching-plans-body,.teaching-plans-footer{padding:15px}.teaching-plan-dates{grid-template-columns:1fr}}
+.modal.teaching-plans-dialog {
+ width:min(1020px,calc(100vw - 48px));max-width:none;max-height:calc(100dvh - 48px);
+ display:flex;flex-direction:column;padding:0;overflow:hidden;border-radius:20px;
+ background:#fff;border:1px solid #e1e4ef;box-shadow:0 24px 80px #20204430;color:#29334a;
+}
+.teaching-plans-head,.teaching-plans-footer {display:flex;align-items:center;gap:12px;padding:20px 26px}
+.teaching-plans-head {justify-content:space-between;border-bottom:1px solid #e9eaf2;background:#fff}
+.teaching-plans-head h2 {margin:0 0 4px;font-size:23px;letter-spacing:-.025em;color:#242c43}
+.teaching-plans-head p {margin:0;color:#647087;font-size:14px;line-height:1.5}
+.teaching-plans-head button {border:0;background:#f2f1f8;border-radius:9px;width:34px;height:34px;padding:0;font-size:22px;color:#626780}
+.teaching-plans-body {padding:18px 26px;overflow:auto;min-height:0}
+.teaching-plans-intro {color:#606b83;font-size:13px;line-height:1.6}
+.teaching-plans-search,.teaching-plan-dates label {display:flex;flex-direction:column;gap:6px;font-size:13px;color:#4c5871;font-weight:600}
+.teaching-plans-search {margin:0}
+.teaching-plans-filters {display:flex;align-items:flex-end;gap:10px;margin:16px 0 12px}
+.teaching-plans-filters .teaching-plans-search {flex:1;min-width:0}
+.teaching-plans-filters button {min-height:42px;white-space:nowrap}
+.teaching-plans-filters button[aria-pressed=true] {background:#eeeafa;color:#5340b7;border-color:#d6cff7}
+.teaching-plans-dialog input:not([type=checkbox]) {
+ width:100%;box-sizing:border-box;border:1px solid #d9ddeb;background:#fff;color:#282d45;
+ border-radius:9px;padding:9px 12px;font:inherit;font-weight:400;min-height:42px;
+}
+.teaching-plans-dialog :is(input,button):focus-visible {outline:2px solid #6853dc;outline-offset:2px}
+.teaching-plans-list {display:grid;gap:10px;max-height:52dvh;overflow:auto;padding:2px}
+.teaching-plan-row {
+ display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:start;gap:10px 22px;
+ border:1px solid #e1e4ee;border-radius:13px;padding:16px 18px;background:#fff;min-width:0;
+}
+.teaching-plan-row.is-selected {border-color:#d7d1ef;background:#faf9ff}
+.teaching-plan-identity {min-width:0}
+.teaching-plan-choice {display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#29334a;cursor:pointer}
+.teaching-plan-choice input,.teaching-plan-start-now input {width:16px;height:16px;accent-color:#6654d9;flex:none;margin:0}
+.teaching-plan-choice strong {font-size:16px;overflow-wrap:anywhere}
+.teaching-plan-choice small {color:#68738b;font-size:12px}
+.teaching-plan-choice em {font-size:12px;font-style:normal;background:#eeeafb;color:#5547ae;border-radius:20px;padding:4px 9px}
+.teaching-plan-org {font-size:12px;color:#68738b;line-height:1.6;margin:6px 0 0 24px;overflow-wrap:anywhere}
+.teaching-plan-schedule {min-width:0}
+.teaching-plan-dates {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.teaching-plan-start-now {display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:#51468c;cursor:pointer}
+.teaching-plan-row-actions {grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;padding-top:10px;border-top:1px solid #e9e7f4}
+.teaching-plan-row-actions button {font-size:12px;min-height:32px;padding:5px 10px}
+.teaching-plan-row-actions button:disabled {opacity:.55;cursor:not-allowed}
+.teaching-plans-note {margin:12px 2px 0;color:#68738b;font-size:12px;line-height:1.6}
+.teaching-plans-body [role=alert] {color:#a52d44;font-size:13px}
+.teaching-plans-footer {border-top:1px solid #e8e9f1;justify-content:flex-end;padding:14px 26px 18px;background:#fff}
+.teaching-plans-footer small {margin-right:auto;color:#666c83}
+.teaching-plans-footer button {cursor:pointer}
+.teaching-plans-footer .teacher-course-primary {background:#6049d7;color:#fff;border-color:#6049d7}
+.teaching-plans-footer button:disabled {opacity:.55;cursor:not-allowed}
+.course-shared-fields {border:0;padding:0;margin:0;min-width:0}
+.course-shared-fields:disabled {opacity:.72}
+@media(max-width:740px) {
+ .modal.teaching-plans-dialog {width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:15px}
+ .teaching-plans-head,.teaching-plans-footer,.teaching-plans-body {padding:14px 16px}
+ .teaching-plan-row {grid-template-columns:1fr;gap:10px;padding:13px}
+ .teaching-plans-list {max-height:50dvh}
+}
+@media(max-width:420px) {
+ .teaching-plan-dates {grid-template-columns:1fr}
+ .teaching-plans-filters {flex-wrap:wrap}
+ .teaching-plans-filters .teaching-plans-search {flex-basis:100%}
+}
