@@ -99,7 +99,7 @@ export function migrateDemoCourseMetadata(s:Store):Store{
 }
 export function loadStore():Store{
  try{const raw=localStorage.getItem(STORE_KEY);if(raw){const data=JSON.parse(raw) as Store;if(Array.isArray(data.users)&&Array.isArray(data.classes)&&data.personal){const migrated=migrateDemoExperiments(migrateDemoSkills(migrateDemoArtifacts(migrateDemoMemories(migrateDemoLearningNotes(migrateDemoAssignments(migrateDemoCourseMetadata(migrateAdminRolePages(pruneRetiredDemoAccounts(data))),localStorage))))));return archiveUnassignedDemoCourse(clearLegacyOfficialExperiments(migrated),seedStore().courses.find(c=>c.id===2))}}}catch{}
- const fresh=migrateDemoExperiments(migrateDemoSkills(migrateDemoArtifacts(migrateDemoMemories(migrateDemoLearningNotes(migrateDemoAssignments(seedStore()))))));return archiveUnassignedDemoCourse(clearLegacyOfficialExperiments(fresh),seedStore().courses.find(c=>c.id===2));
+ const fresh=migrateDemoExperiments(migrateDemoSkills(migrateDemoArtifacts(migrateDemoMemories(migrateDemoLearningNotes(migrateDemoAssignments({...seedStore(),models:[]}))))));return archiveUnassignedDemoCourse(clearLegacyOfficialExperiments(fresh),seedStore().courses.find(c=>c.id===2));
 }
 // Public fixture credentials for local interaction tests only. Never use as production authentication.
 export function campusTestUser(s:Store,role:Role,account:string,password:string):User|undefined{
