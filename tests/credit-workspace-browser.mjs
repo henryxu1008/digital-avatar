@@ -23,7 +23,6 @@ try{
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
  if(process.env.CREDIT_SCREENSHOT)await p.screenshot({path:process.env.CREDIT_SCREENSHOT});
  await p.getByRole('button',{name:'学生',exact:true}).click();
- await p.getByRole('button',{name:'选择人员',exact:true}).click();
  await p.getByLabel('搜索账户').fill('测试账号');await p.getByLabel('选择全部筛选结果').check();
  await p.getByRole('button',{name:'下一页'}).click();assert.equal(await p.locator('.cw-account input:checked').count(),1);
  await p.getByLabel('仅看已选').check();assert.equal(await p.locator('.cw-account input:checked').count(),10);

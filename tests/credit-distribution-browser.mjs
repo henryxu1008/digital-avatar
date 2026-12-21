@@ -15,7 +15,7 @@ try{
  await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},s);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
  await p.getByRole('button',{name:'学生',exact:true}).click();
- await p.getByRole('button',{name:'全部发放',exact:true}).click();
+ await p.getByLabel('选择全部筛选结果').check();
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('2.5');
  await p.getByRole('button',{name:'核对发放'}).click();
  const dialog=p.getByRole('dialog',{name:'确认批量发放'});

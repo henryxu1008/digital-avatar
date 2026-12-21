@@ -71,13 +71,11 @@ try{
  await p.getByRole('button',{name:'设置上限'}).first().click();
  await p.getByRole('dialog',{name:'课程发放额度'}).getByLabel('月度上限').fill('500');await p.getByRole('button',{name:'保存额度'}).click();
  await p.getByRole('button',{name:'积分分配'}).click();
- await p.getByRole('button',{name:'选择人员',exact:true}).click();
  await p.locator('.cw-account').filter({hasText:teacher.id}).getByRole('checkbox').check();
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('25');await p.getByRole('button',{name:'核对发放'}).click();
  await p.getByRole('dialog',{name:'确认批量发放'}).getByRole('button',{name:'确认发放'}).click();
  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs?.[0]?.recipients.every(r=>r.status==='success'));
  await p.getByRole('button',{name:'访客',exact:true}).click();
- await p.getByRole('button',{name:'选择人员',exact:true}).click();
  await p.locator('.cw-account').filter({hasText:'V001'}).getByRole('checkbox').check();
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('15');await p.getByRole('button',{name:'核对发放'}).click();
  await p.getByRole('dialog',{name:'确认批量发放'}).getByRole('button',{name:'确认发放'}).click();
