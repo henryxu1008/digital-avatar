@@ -14,6 +14,7 @@
     "test:browser:all": "node tests/run-browser-tests.mjs"
   },
   "dependencies": {
+    "lucide-react": "0.468.0",
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@lobehub/icons-static-svg": "1.107.0",
     "quickjs-emscripten-core": "0.32.0",

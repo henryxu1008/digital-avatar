@@ -41,6 +41,7 @@ try{
   calls++;
   await route.fulfill({json:{text:JSON.stringify({name:'案例分析平台技能',description:'分析案例',instruction:'区分事实与推论。'}),inputTokens:100,outputTokens:50,points:0,model:'test-model'}});
  });
+ await page.getByRole('button',{name:'高级管理',exact:true}).click();
  await page.getByRole('button',{name:'测试已保存配置'}).click();
  await page.getByText(/连接成功 · test-model/).waitFor();
  await page.getByText('配置变更记录',{exact:true}).click();
