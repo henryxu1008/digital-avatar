@@ -1,3 +1,4 @@
+import {skillStudioFlow} from './skill-studio-flow.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -56,6 +57,8 @@ try{
  await button('批量启用').click();
  await button('全选可操作模型').click();
  await button('确认批量启用（2）').click();
+ await skillStudioFlow(page,origin,key);
+ await page.getByRole('button',{name:/^OpenAI /}).click();
  await button('同步模型目录').click();
  await page.getByRole('dialog').getByText('alpha',{exact:false}).waitFor();
  assert.equal(await page.getByRole('dialog').locator('input:disabled').count(),2);

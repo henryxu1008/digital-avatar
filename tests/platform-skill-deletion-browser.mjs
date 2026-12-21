@@ -14,6 +14,7 @@ try{
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));sessionStorage.setItem(i.SESSION_KEY,'A001');
  });
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('技能管理'));await page.reload();
+ await page.getByRole('button',{name:'高级管理',exact:true}).click();
  const card=page.locator('.cap-skill-card').filter({hasText:'知识点讲解'});
  await card.getByRole('button',{name:'删除',exact:true}).click();
  let dialog=page.getByRole('dialog',{name:'删除内置技能'});
@@ -25,6 +26,7 @@ try{
  dialog=page.getByRole('dialog',{name:'删除内置技能'});
  await dialog.getByRole('button',{name:'确认删除'}).click();
  await unlinked.waitFor({state:'detached'});await page.reload();
+ await page.getByRole('button',{name:'高级管理',exact:true}).click();
  assert.equal(await unlinked.count(),0);
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('技能库'));await page.reload();
