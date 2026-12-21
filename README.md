@@ -136,3 +136,13 @@ node tests/skill-execution-e2e.mjs --browser
 在项目目录运行 `npm run test:browser:all`，依次验证账号、班级导入、商品审核、会话、积分和个人设置等交互。首次运行请先安装 Chromium，使用 `npx playwright install chromium`。
 
 `identity-legacy-browser.mjs` 保存旧版界面测试供查阅，已不适用于当前页面。全量回归使用其他浏览器测试脚本。
+
+### 模型管理与技能工作台的供应商密钥
+
+在管理端的「模型管理 → 供应商配置」选择保存方式。导入的模型需要确认文本对话能力并启用。技能工作台列出模型和不可用原因，允许选择缺少密钥的文本模型，并提供配置入口。
+
+- **服务端加密保存**。部署现有技能网关，设置 `SKILL_ALLOWED_ORIGIN`、`SKILL_SESSION_SECRET`、`SKILL_SESSION_ISSUER`、`SKILL_SESSION_AUDIENCE`、`SKILL_CONFIG_ENCRYPTION_KEY`、`SKILL_REDIS_URL` 和 `SKILL_REDIS_TOKEN`。加密密钥应与会话密钥分离并保持稳定。服务端登录会话的角色为管理端，`sub` 与当前账号一致，且包含 `models:manage` 权限时可使用。浏览器的模拟登录无法签发该会话。目录读取、文本模型测试和技能生成、调试由网关按固定供应商地址发起，不提供明文密钥读取接口。媒体及其他浏览器直连功能仍需本页凭据。
+- **本机加密保存**。没有可用网关时默认选用。使用 HTTPS 或 localhost，在当前浏览器设置独立解锁口令。刷新后可在供应商配置或技能工作台解锁。口令和解锁后的密钥只留在页面内存，清除站点数据会删除密文。忘记口令请重新配置。不要在不受信任的站点、共享设备或公共演示环境使用生产密钥。
+- **仅当前页面**。首次配置时可选。刷新后需重新输入。已有持久化凭据可在供应商配置中清除。
+
+GitHub Pages 本身只托管前端。若要启用服务端保存，在构建前设置 `VITE_SKILL_GATEWAY_URL` 指向受信任的 HTTPS 网关，并确保来源与登录会话配置正确。不要将任何 API Key 放入构建变量。供应商密钥与平台技能助手的统一计费配置分开管理。

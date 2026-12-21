@@ -1,3 +1,4 @@
+import providers from './providers.json' with {type:'json'};
 import {createDecipheriv,createCipheriv,createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 
 const contract='仅返回 JSON 对象，包含 name（80字以内）、description（500字以内）、instruction（4000字以内）。需要时可包含 files 数组，每项含 path 和 content，最多8项共6000字。参考文档放在 references/，模板放在 assets/，仅用户明确要求时在 scripts/ 提供待审查脚本。正文使用相对路径引用文件。禁止密钥和外部接口配置。';
@@ -35,14 +36,15 @@ function authenticate(req,env){
 }
 function admin(actor){return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('skills:manage')}
 function key(env){if(!env.SKILL_CONFIG_ENCRYPTION_KEY)throw fail(503,'服务端密钥加密尚未配置。');return hash(env.SKILL_CONFIG_ENCRYPTION_KEY)}
-function encrypt(value,env){
+function encrypt(value,env,aad){
  const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key(env),iv);
+ if(aad)cipher.setAAD(Buffer.from(aad));
  const data=Buffer.concat([cipher.update(value,'utf8'),cipher.final()]);
  return [iv,cipher.getAuthTag(),data].map(x=>x.toString('base64')).join('.');
 }
-function decrypt(value,env){
+function decrypt(value,env,aad){
  const [iv,tag,data]=value.split('.').map(x=>Buffer.from(x,'base64'));
- const cipher=createDecipheriv('aes-256-gcm',key(env),iv);cipher.setAuthTag(tag);
+ const cipher=createDecipheriv('aes-256-gcm',key(env),iv);cipher.setAuthTag(tag);if(aad)cipher.setAAD(Buffer.from(aad));
  return Buffer.concat([cipher.update(data),cipher.final()]).toString('utf8');
 }
 export function redisClient(env,fetcher=fetch){
@@ -155,22 +157,74 @@ redis.call('SET',KEYS[1],ARGV[2])
 redis.call('LPUSH',KEYS[2],ARGV[3])
 return 1
 `;
-async function callModel(c,request,env,fetcher){
- const system=c.policy.instructions+'\n'+contract, key=c.secret?decrypt(c.secret,env):'';
+// Provider endpoints are pinned to the same registry used by the catalog UI.
+async function providerAction(b,actor,env,db,fetcher){
+ if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage')||actor.sub!==b.owner)
+  throw fail(403,'需要当前账号的模型管理权限。');
+ key(env);
+ const slot=p=>'provider:v1:'+hash(JSON.stringify([actor.iss,actor.sub,p.name,p.kind,p.endpoint])).toString('hex');
+ if(b.action==='provider-status'){
+  const saved=await Promise.all(providers.map(async p=>{
+   const raw=await db(['GET',slot(p)]);
+   return raw?{name:p.name,workspace:JSON.parse(raw).workspace}:null;
+  }));
+  return {saved:saved.filter(Boolean)};
+ }
+ const p=providers.find(p=>p.name===b.provider);
+ if(!p)throw fail(400,'未知供应商。');
+ const id=slot(p);
+ if(b.action==='provider-clear'){
+  await db(['DEL',id]);return {ok:true};
+ }
+ if(b.action==='provider-save'){
+  const workspace=b.workspace??'';
+  if(typeof b.apiKey!=='string'||!b.apiKey.trim()||b.apiKey.length>4096||/[\r\n]/.test(b.apiKey)||
+    typeof workspace!=='string'||workspace&&(!p.region||! /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/i.test(workspace)))throw fail(400,'请检查密钥和业务空间。');
+  const secret=encrypt(b.apiKey.trim(),env,id);
+  if(await db(['SET',id,JSON.stringify({secret,workspace})])!=='OK')throw fail(503,'供应商配置未保存。');
+  return {ok:true};
+ }
+ const raw=await db(['GET',id]);
+ if(!raw)throw fail(409,'供应商密钥已清除，请重新配置。');
+ const {secret,workspace}=JSON.parse(raw);
+ const credential=decrypt(secret,env,id);
+ if(b.action==='provider-chat'){
+  if(typeof b.model!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(b.model)||p.kind==='gemini'&&b.model.includes('/')||
+    typeof b.system!=='string'||typeof b.input!=='string'||!b.input.trim()||b.input.length+b.system.length>100000)throw fail(400,'模型或请求内容无效。');
+  const result=await callModel({...p,model:b.model},b.input,env,fetcher,{system:b.system,credential});
+  if(result.text.includes(credential))throw fail(502,'模型响应包含敏感信息。');
+  return {text:result.text,model:b.model};
+ }
+ if(b.action!=='provider-list')throw fail(400,'不支持的供应商操作。');
+ const url=new URL((workspace?'https://'+workspace+'.'+p.region+'.maas.aliyuncs.com/api/v1':p.endpoint)+'/models');
+ if(!Number.isInteger(b.page)||b.page<1||b.page>100||typeof b.cursor!=='string'||b.cursor.length>4096)throw fail(400,'目录页码无效。');
+ if(workspace){url.searchParams.set('page_no',String(b.page));url.searchParams.set('page_size','20')}
+ else if(b.cursor)url.searchParams.set(p.kind==='gemini'?'pageToken':'after_id',b.cursor);
+ const headers=p.kind==='gemini'?{'x-goog-api-key':credential}:p.kind==='anthropic'?
+  {'x-api-key':credential,'anthropic-version':'2023-06-01'}:{Authorization:'Bearer '+credential};
+ const response=await fetcher(url,{headers,redirect:'error',signal:AbortSignal.timeout(25000)});
+ if(!response.ok)throw fail(502,'供应商目录请求失败（HTTP '+response.status+'）。');
+ const catalog=await response.json();
+ if(JSON.stringify(catalog).includes(credential))throw fail(502,'目录响应包含敏感信息。');
+ return {catalog};
+}
+async function callModel(c,request,env,fetcher,provider){
+ const system=provider?provider.system:c.policy.instructions+'\n'+contract;
+ const key=provider?provider.credential:c.secret?decrypt(c.secret,env):'';
  const headers={'Content-Type':'application/json'},messages=[{role:'system',content:system},{role:'user',content:request}];
  let url=c.endpoint,body;
  if(c.kind==='anthropic'){
   url+='/messages';headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';
-  body={model:c.model,max_tokens:1024,system,messages:[messages[1]]};
+  body={model:c.model,max_tokens:provider?4096:1024,system,messages:[messages[1]]};
  }else if(c.kind==='gemini'){
   url+='/models/'+encodeURIComponent(c.model)+':generateContent';headers['x-goog-api-key']=key;
-  body={systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:request}]}],generationConfig:{maxOutputTokens:1024}};
+  body={systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:request}]}],generationConfig:{maxOutputTokens:provider?4096:1024}};
  }else if(c.kind==='ollama'){
   url+='/api/chat';if(key)headers.Authorization='Bearer '+key;
   body={model:c.model,messages,stream:false,options:{num_predict:1024}};
  }else{
   url+='/chat/completions';if(key)headers.Authorization='Bearer '+key;
-  body={model:c.model,messages,stream:false,max_tokens:1024};
+  body={model:c.model,messages,stream:false,...(provider?{}:{max_tokens:1024})};
  }
  let res;
  try{res=await fetcher(url,{method:'POST',headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(90000)})}
@@ -180,6 +234,10 @@ async function callModel(c,request,env,fetcher){
  const text=c.kind==='anthropic'?b.content?.filter(x=>x.type==='text').map(x=>x.text).join(''):
   c.kind==='gemini'?b.candidates?.[0]?.content?.parts?.filter(x=>!x.thought).map(x=>x.text||'').join(''):
   c.kind==='ollama'?b.message?.content:b.choices?.[0]?.message?.content;
+ if(provider){
+  if(typeof text!=='string'||!text.trim()||text.length>100000)throw fail(502,'模型没有返回有效文本。');
+  return {text,model:c.model};
+ }
  const inputTokens=c.kind==='anthropic'?b.usage?.input_tokens:c.kind==='gemini'?b.usageMetadata?.promptTokenCount:c.kind==='ollama'?b.prompt_eval_count:b.usage?.prompt_tokens;
  const outputTokens=c.kind==='anthropic'?b.usage?.output_tokens:c.kind==='gemini'?b.usageMetadata?.candidatesTokenCount:c.kind==='ollama'?b.eval_count:b.usage?.completion_tokens;
  if(typeof text!=='string'||!text.trim()||text.length>100000||![inputTokens,outputTokens].every(x=>Number.isSafeInteger(x)&&x>=0))
@@ -206,6 +264,8 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    if(req.method==='OPTIONS')return reply(204,null);
    const actor=authenticate(req,env),db=redis||redisClient(env,fetcher);
    if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
+   if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('provider-'))
+    return reply(200,await providerAction(req.body,actor,env,db,fetcher));
    const raw=await db(['GET','skill:config']);
    const config=raw?JSON.parse(raw):null;
    if(req.method==='GET'){

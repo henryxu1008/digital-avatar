@@ -1,3 +1,6 @@
+import {providerFor} from './provider-catalog'
+import {lockedCopy} from './provider-storage'
+import {useProviderAccess,UnlockProvider} from './provider-access'
 import {creationPolicy} from './skill-creation-policy'
 import {audiences,historyLimit,parseDraft,recentVersions} from './skill-studio-policy'
 import {useState,useRef,useEffect,useMemo} from 'react'
@@ -6,7 +9,7 @@ import {readSkillMain,importSkillPackage,exportSkillPackage,packageIssue,fileFro
 import {providerLogos} from './provider-logos'
 import './studio.css'
 
-import {blank,build,directory,invoke,platformItem,ready} from './skill-studio'
+import {blank,build,directory,invoke,platformItem,modelBlock,ready} from './skill-studio'
 import type {Entry,Draft} from './skill-studio'
 import {PlatformSkillsPanel} from './platform-capabilities-panel'
 import {savePlatformSkill,platformSkills,platformSkillIssue} from './platform-skills'
@@ -18,14 +21,16 @@ const today=()=>new Date().toLocaleDateString('zh-CN')
 const status=(r:Entry)=>r.off?'已停用':r.history.length?'已发布':'草稿'
 const validate=(d:Draft)=>!d.name.trim()?'请填写技能名称':!d.desc.trim()?'请填写用途说明':!d.instruction.trim()?'请填写执行指令':d.param&&!/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/.test(d.param)?'参数名请用英文字母开头，只包含字母、数字和下划线':packageIssue(build(d))
 function Glyph({i=0}){const I=icons[i]||Blocks;return <span className={'sg g'+i}><I size={22}/></span>}
-type Props=React.ComponentProps<typeof PlatformSkillsPanel>
+type Props=React.ComponentProps<typeof PlatformSkillsPanel>&{openModels:()=>void}
 type Selection=Entry & {item?:Entry;n?:number}
 export function Studio(props:Props){
  const {store,user,setStore,leaveGuard}=props
  const [confirmed,confirmScope]=useState(false)
  const [classic,toggle]=useState(false)
  const items=useMemo(()=>directory(store),[store])
- const models=canManageAdminPage(store,user,'模型管理')?store.models.filter(m=>ready(user.id,m)):[]
+ const allowed=canManageAdminPage(store,user,'模型管理')
+ const refresh=useProviderAccess(allowed?user.id:'')
+ const models=allowed?store.models:[]
  const [busy,wait]=useState(false),controller=useRef<AbortController|null>(null)
  useEffect(()=>()=>controller.current?.abort(),[])
  const [screen,go]=useState('list'),[current,select]=useState(''),[d,set]=useState(()=>blank()),[tab,switchTab]=useState('技能配置'),[chat,talk]=useState<{user:string;reply:string}[]>([]),[text,type]=useState(''),[file,openFile]=useState('SKILL.md'),[input,fill]=useState(''),[output,show]=useState(''),[pass,test]=useState(''),[note,describe]=useState(''),[modal,pop]=useState(''),[name,rename]=useState(''),[warn,alert]=useState(''),[menu,more]=useState(''),[q,search]=useState(''),[cat,group]=useState('全部分类'),[scope,filter]=useState('全部'),[grid,layout]=useState(true),[notice,toast]=useState(''),[raw,editRaw]=useState(''),[sel,choose]=useState<Selection>(null!)
@@ -35,7 +40,19 @@ export function Studio(props:Props){
  const err=(m:string)=>{alert(m);flash(m)}
  const cats=[...new Set([...items.map(r=>r.data.category),d.category])]
  const model=models.find(m=>String(m.id)===d.model)
- const picker=<label className="smodel">{model&&providerLogos.has(model.provider)&&<img src={providerLogos.get(model.provider)}/>}<select aria-label="选择模型" value={model?.id??''} onChange={e=>update({model:e.target.value})}>{!model&&<option value="">{d.model?'已选模型不可用，请重新选择':'请选择可用模型'}</option>}{models.map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
+ const provider=providerFor(model)
+ const usable=!!model&&ready(user.id,model)
+ const locked=provider&&!usable&&!modelBlock(model!)&&lockedCopy(user.id,provider)
+ const picker=<label className="smodel">{model&&providerLogos.has(model.provider)&&<img src={providerLogos.get(model.provider)}/>}
+  <select aria-label="选择模型" disabled={!models.length} value={model?.id??''} onChange={e=>update({model:e.target.value})}>
+   {!model&&<option value="">{!allowed?'无模型管理权限':!models.length?'尚未添加模型':d.model?'原模型已移除，请重新选择':'请选择模型'}</option>}
+   {models.map(m=>{
+    const p=providerFor(m),reason=modelBlock(m)
+    const state=reason||(ready(user.id,m)?'':p&&lockedCopy(user.id,p)?'待解锁':'未配置密钥')
+    return <option disabled={!!reason} key={m.id} value={m.id}>{m.provider} · {m.name}{state?'（'+state+'）':''}</option>
+   })}
+  </select></label>
+ const guidance=usable?'输入内容将发送至所选模型，可能产生费用。':!allowed?'请联系具有模型管理权限的管理员。':!models.length?'请先添加文本模型。':model?modelBlock(model)||(locked?'请解锁本机密钥。':'请配置该供应商的 API Key。'):models.some(m=>!modelBlock(m))?'请选择文本模型。':'请启用模型并确认文本对话能力。'
  function persist(id:string,r?:Entry,next=store){
   if(!canManageAdminPage(store,user,'技能管理'))return false
   const rest=(store.skillStudio||[]).filter(x=>x.id!==id)
@@ -75,7 +92,7 @@ export function Studio(props:Props){
  }
  async function request(create:boolean,t:string){
   if(controller.current||raw)return
-  if(!model)return err(models.length?'请先选择要调用的模型':'请先在模型管理启用文本模型并配置当前会话的供应商 Key，或选择本地模型。')
+  if(!model||!usable)return err(guidance)
   if(!t.trim())return err(create?'请输入需求':'请输入测试内容')
   if(!create){const issue=validate(d);if(issue)return err(issue)}
   const c=new AbortController();controller.current=c;wait(true);alert('');test('');show('')
@@ -94,7 +111,7 @@ export function Studio(props:Props){
  function tabTo(t:string){if(raw)return err('请先应用或取消文件修改');switchTab(t);alert('')}
  const run=()=>request(false,input)
  const signature=JSON.stringify([{...d,roles:[]},input,model])
- const passed=!!model&&pass===signature
+ const passed=usable&&pass===signature
  const previous=active?.history[0]?.data.roles||[]
  const added=d.roles.filter(role=>!previous.includes(role))
  const needsApproval=added.length>0&&!confirmed
@@ -179,7 +196,8 @@ export function Studio(props:Props){
   </div>
   <div className="sask"><textarea aria-label="描述技能需求" rows={4} value={text} placeholder={chat.length?'继续描述需要修改的地方…':'描述技能用途、输入材料和期望结果…'} onChange={e=>type(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!raw){e.preventDefault();generate()}}}/>
   <div className="srow">{picker}<button className="sp" aria-label="发送需求" disabled={!text.trim()||!!raw} onClick={()=>generate()}><ArrowUp/></button></div></div>
-  <small className="sdis">{models.length?'需求、调试输入及文本参考资料会发送至所选模型，可能产生费用。':'请在模型管理启用文本模型并配置供应商 Key，或选择本地模型。'}</small>
+  {locked&&provider&&<UnlockProvider key={provider.name} owner={user.id} p={provider} done={refresh}/>}
+  <small className="sdis">{guidance} {allowed&&!usable&&<button type="button" onClick={props.openModels}>前往模型管理</button>}</small>
   </div>
   <section className="ss spane">
    <div className="stabs">{steps.map((t,i)=>{const I=[SquarePen,Package,FlaskConical,CloudUpload][i];return <button key={t} className={tab===t?'on':''} onClick={()=>tabTo(t)}><I/>{t}</button>})}</div>
