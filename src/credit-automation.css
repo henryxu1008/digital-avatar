@@ -106,13 +106,19 @@
 .ca-root .ca-tabs button[aria-selected=true]{background:#fff;border-color:#e2dff1;box-shadow:0 1px 3px #29234914;color:#5140bd;font-weight:600}
 .ca-content{display:grid;gap:12px;min-width:0}
 .ca-settings-layout,.ca-options-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;min-width:0}
+.ca-options-layout{align-items:stretch}
+.ca-options-layout>.ca-expand:not([open]){align-self:start}
+.ca-options-layout>.ca-expand>summary{min-height:70px;box-sizing:border-box}
+.ca-options-layout .ca-grid{align-items:start}
+.ca-options-layout .ca-field input:not([type=checkbox]),.ca-options-layout .ca-field select{
+ height:40px;min-height:40px;box-sizing:border-box;line-height:normal
+}
 .ca-settings-layout{align-items:stretch}
 .ca-settings-layout>.ca-panel{align-content:start}
 .ca-settings-layout .ca-three{grid-template-columns:1fr}
 .ca-settings-layout .ca-sub{grid-template-columns:minmax(48px,.45fr) repeat(2,minmax(0,1fr));align-items:center;gap:10px;padding:10px 12px}
 .ca-settings-layout .ca-sub h4{margin:0}
 .ca-options-layout>.ca-three,.ca-options-layout .ca-three{grid-template-columns:repeat(2,minmax(0,1fr))}
-.ca-options-layout>.ca-expand:nth-child(n+5){grid-column:1/-1}
 @media(max-width:900px){
  .ca-settings-layout,.ca-options-layout{grid-template-columns:1fr}
 }
@@ -150,7 +156,6 @@
 @media(max-width:480px){.ca-savebar{bottom:4px}.ca-savebar .ca-actions{width:100%}.ca-savebar .ca-actions button{flex:1}}
 
 /* Teaching rules */
-.ca-options-layout>.ca-expand:first-child[open]{grid-column:1/-1}
 .ca-teaching-detail{border:1px solid #e1e5f0;border-radius:10px;background:#fff;overflow:hidden}
 .ca-teaching-detail>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;list-style:none;color:#303b55}
 .ca-teaching-detail>summary::-webkit-details-marker{display:none}
@@ -172,7 +177,7 @@
 .ca-options-layout>.ca-expand:first-child>.ca-panel{container-type:inline-size}
 .ca-teaching-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 .ca-teaching-details>.ca-teaching-detail{min-width:0}
-@container (max-width:720px){
+@container (max-width:480px){
  .ca-teaching-details{grid-template-columns:1fr}
 }
 @media(max-width:760px){
