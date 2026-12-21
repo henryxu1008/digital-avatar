@@ -36,7 +36,7 @@ try{
  if(process.env.COMPOSER_SCREENSHOT)await composer.screenshot({path:process.env.COMPOSER_SCREENSHOT});
  assert.equal(await composer.getByRole('button',{name:'发送',exact:true}).isDisabled(),true);
  await composer.locator('input[type=file]').setInputFiles({name:'bad.exe',mimeType:'application/octet-stream',buffer:Buffer.from('bad')});
- await composer.getByRole('status').waitFor();
+ await composer.getByText(/请选择支持的非空图片/).waitFor();
  await composer.locator('input[type=file]').setInputFiles({name:'remove.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
  await composer.getByRole('button',{name:'移除'}).click();
  assert.equal(await composer.getByText(/remove.txt/).count(),0);
@@ -44,8 +44,8 @@ try{
  await page.waitForFunction(()=>document.querySelector('.chat-new-compose textarea')?.value==='语音问题');
  await composer.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('课程笔记')});
  await composer.getByText(/notes.txt/).waitFor();
- await composer.getByRole('button',{name:'发送',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'选择聊天对象'});
+ await workspace.getByRole('button',{name:'选择智能服务'}).click();
+ const dialog=page.getByRole('dialog',{name:'选择智能服务'});
  await dialog.getByRole('checkbox',{name:/输入测试服务/}).check();
  await dialog.getByRole('button',{name:'确认选择'}).click();
  const active=workspace.locator('.market-compose');
