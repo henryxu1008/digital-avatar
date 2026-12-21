@@ -39,18 +39,30 @@ export function ready(owner:string,m:Model){
 }
 export async function invoke(owner:string,m:Model,d:Draft,input:string,create:boolean,signal:AbortSignal){
  if(!ready(owner,m))throw Error('请在模型管理中启用文本模型并配置供应商 Key。')
- const system=create?'你是教学技能设计师。根据需求创建或修订完整技能，保留未要求修改的内容。仅输出 JSON 对象，所有值均为字符串，字段 name 技能名最多48字、category 分类最多40字、desc 用途最多500字、instruction 可执行指令最多4000字、sample 测试样例、param 英文参数名。':
+ const system=create?'你是教学技能设计师。根据需求创建或修订完整技能，保留未要求修改的内容。仅输出 JSON 对象，若明确要求调整开放范围，用 roles 数组表示，元素仅允许“教师”或“学生”，否则省略 roles。其余字段均为字符串： name 技能名最多48字、category 分类最多40字、desc 用途最多500字、instruction 可执行指令最多4000字、sample 测试样例、param 英文参数名。':
  packageRuntimeText(build(d),input)+'\n输出结构：'+(d.schema||'{"type":"object"}')
- const content=create?{需求:input,当前技能:{name:d.name,category:d.category,desc:d.desc,instruction:d.instruction,param:d.param,sample:d.sample}}:
+ const content=create?{需求:input,当前技能:{roles:d.roles,name:d.name,category:d.category,desc:d.desc,instruction:d.instruction,param:d.param,sample:d.sample}}:
  {参数:d.param,输入:input}
  const result=await requestModelConnection(modelConnection(m)!,m.name,providerKey(owner,m),[{role:'system',content:system},{role:'user',content:JSON.stringify(content)}],signal,false)
  if(!result.text.trim())throw Error('模型没有返回有效内容')
  return result.text
 }
-export function parseDraft(text:string,d:Draft):Draft{
+// Explicit single-role requests take precedence even if the model omits roles.
+// The model alone may never add access to a restricted draft.
+function requestedRoles(request:string,current:string[],suggestion:unknown):string[]{
+ const scope=request.replace(/\s+/g,'')
+ const explicit=scope.match(/(?:^|[，。；、,;]|请|改为|设为|调整为)(?:仅限?|只)(?:允许|供|面向|对)?(教师|老师|学生)(?:端)?(?:可用|使用|可见|可使用|开放|访问|可以使用|[，。；、,;]|$)/)
+ if(explicit)return [explicit[1]==='学生'?'学生':'教师']
+ if(/(?:^|[，。；、,;]|请|改为|设为|调整为)(?:师生|教师和学生|学生和教师)(?:均|都)?(?:可用|可见|可以使用|可使用)/.test(scope))return ['教师','学生']
+ if(!Array.isArray(suggestion)||!suggestion.length)return current
+ if(!suggestion.every(r=>r==='教师'||r==='学生'))throw Error('模型返回的开放范围无效，请重新生成或手动设置')
+ const narrowed=current.filter(r=>suggestion.includes(r))
+ return narrowed.length?narrowed:current
+}
+export function parseDraft(text:string,d:Draft,request:string):Draft{
  let data
  try{data=JSON.parse(text.trim().replace(/^```(json)?\s*/i,'').replace(/\s*```$/,''))}catch{throw Error('模型未返回有效 JSON，请重试或换用其他模型')}
- const next={...d}
+ const next={...d,roles:requestedRoles(request,d.roles,data?.roles)}
  for(const key of ['name','category','desc','instruction','sample','param'] as const){
   const value=data?.[key]
   if(typeof value!=='string'||!value.trim())throw Error('模型返回缺少有效字段 '+key)

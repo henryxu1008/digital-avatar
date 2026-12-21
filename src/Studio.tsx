@@ -81,9 +81,9 @@ export function Studio(props:Props){
    const answer=await invoke(user.id,model,d,t,create,c.signal)
    if(c.signal.aborted)return
    if(create){
-    const next=parseDraft(answer,{...d,model:String(model.id)})
+    const next=parseDraft(answer,{...d,model:String(model.id)},t)
     const issue=validate(next);if(issue)return err(issue)
-    update(next);fill(next.sample);type('');talk([...chat,{user:t,reply:'已生成「'+next.name+'」，请核对指令和开放范围。'}]);switchTab('技能配置')
+    update(next);fill(next.sample);type('');talk([...chat,{user:t,reply:'已生成「'+next.name+'」，开放范围为‘'+(next.roles.join('、')||'未选择')+'’。请在发布前核对。'}]);switchTab('技能配置')
    }else{show(answer);test(signature)}
   }catch(e){if(!c.signal.aborted)err(e instanceof Error?e.message:'模型调用失败')}
   finally{if(controller.current===c){controller.current=null;wait(false)}}
