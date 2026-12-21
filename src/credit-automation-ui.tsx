@@ -199,6 +199,7 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
      <Amount title="教师 · 每个班级" value={draft.teacherClass} onChange={n=>change({teacherClass:n??0})}/>
      <Amount title="教师 · 每名课程学生" value={draft.teacherStudent} onChange={n=>change({teacherStudent:n??0})}/>
      <Amount title="学生 · 每门修读课程" value={draft.studentCourse} onChange={n=>change({studentCourse:n??0})} hint="同一课程跨班去重。"/></div>
+    <div className="ca-teaching-details">
     <details ref={ruleRef} className="ca-teaching-detail"><summary><span><b>特殊积分规则</b><small>按专业或课程单独设置 · {Object.keys(draft.majorRates).length+Object.keys(draft.courseRates).length} 项</small></span><ChevronDown size={16}/></summary>
      <div className="ca-teaching-body"><p>仅在需要不同积分时添加。课程规则优先，其次专业规则，最后使用学生默认积分。</p>
       {([['course','课程',draft.courseRates],['major','专业',draft.majorRates]] as const).flatMap(([kind,title,rates])=>Object.entries(rates).map(([k,v])=><div className="ca-teaching-rule" key={kind+':'+k}>
@@ -218,7 +219,9 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
        <div className="ca-actions"><button className="ca-primary" disabled={!ruleTarget||!Number.isFinite(ruleAmount)} onClick={addRule}>添加规则</button><button onClick={clearRule}>取消</button></div></div>}
      </div>
     </details>
-   </section><WorkloadPanel snapshot={snapshot} teachers={workload} draft={draft} today={today}/></details>
+    <WorkloadPanel snapshot={snapshot} teachers={workload} draft={draft} today={today}/>
+    </div>
+   </section></details>
    <details open={expanded.special} onToggle={e=>toggleSection('special',e)} ref={specialRef} className="ca-expand"><summary><span><b>专项补贴</b><small>按日期设置额外赠送 · {draft.specials.length} 项</small></span><ChevronDown size={17}/></summary><section className="ca-panel"><p>为指定账户类型设置一次性或每月补贴。</p>
     <div className="ca-grid ca-three"><label className="ca-field">补贴名称<input maxLength={80} value={specialName} onChange={e=>setSpecialName(e.target.value)}/></label>
      <label className="ca-field">发放对象<select disabled={!!specialEdit} value={specialRole} onChange={e=>setSpecialRole(e.target.value as CreditRole)}>{creditRoles.map(r=><option key={r} value={r}>{label(r)}</option>)}</select></label>

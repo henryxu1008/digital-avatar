@@ -167,3 +167,13 @@
 .ca-teaching-line{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#45516c;overflow-wrap:anywhere}
 .ca-teaching-total{border-top:1px solid #dedfeb;padding-top:10px;color:#4939b1;font-size:15px}
 @media(max-width:480px){.ca-teaching-rule,.ca-teaching-form .ca-grid{grid-template-columns:1fr}.ca-teaching-rule button{justify-self:start}}
+
+.ca-options-layout>.ca-expand:first-child>.ca-panel{container-type:inline-size}
+.ca-teaching-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.ca-teaching-details>.ca-teaching-detail{min-width:0}
+@container (max-width:720px){
+ .ca-teaching-details{grid-template-columns:1fr}
+}
+@media(max-width:760px){
+ .ca-teaching-details{grid-template-columns:1fr}
+}
