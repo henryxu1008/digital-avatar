@@ -34,7 +34,6 @@ export function courseAssistantGuidance(s:Store,courseId:number,product:Training
  return product.assistantSettings?.guidance?.[mode]?.trim()||s.courses.find(c=>c.id===courseId)?.sceneGuidance?.[mode]?.trim()||defaultSceneGuidance[mode];
 }
 export function productsFor(s:Store,u:User){return own(s,u)?.trainingProducts||[]}
-export function ordersFor(s:Store,u:User){if(!own(s,u))return [];return [...(s.trainingTransactions||[]).filter(o=>o.buyerId===u.id||o.sellerId===u.id),...(own(s,u)?.trainingOrders||[])]}
 export function validCapability(s:Store,u:User,p:Pick<TrainingProduct,'avatarId'|'skillId'>){const owner=own(s,u);return !!owner?.avatars.some(a=>a.id===p.avatarId)&&skillsFor(s,u).some(k=>k.id===p.skillId&&k.enabled&&k.avatarIds.includes(p.avatarId)&&(k.kind!=='agent'||owner.avatars.some(a=>String(a.id)===k.config)))}
 export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisabledCategory=false):string|undefined{
  const knowledgeIssue=productKnowledgeIssue(s,u,p);if(knowledgeIssue)return knowledgeIssue;
@@ -60,7 +59,6 @@ export function trainingRemovalIssue(s:Store,u:User,id:string):string|undefined{
  if((s.pageVisits||[]).some(v=>v.ownerId===u.id&&v.productId===id)||(s.leads||[]).some(l=>l.ownerId===u.id&&l.productId===id))return '已有商品访问或咨询记录，请保留服务并下架';
  if((s.serviceUsage||[]).some(x=>x.ownerId===u.id&&x.productId===id))return '已有会话计量记录，请保留并下架';
  if((s.feedbackCases||[]).some(c=>c.ownerId===u.id&&c.productId===id))return '已有审核申诉记录，请保留服务';
- if((s.trainingTransactions||[]).some(o=>o.sellerId===u.id&&o.productId===id)||ordersFor(s,u).some(o=>o.productId===id))return '已有订单记录，请保留服务';
 }
 export function trainingDraftIssue(s:Store,u:User,d:TrainingProductInput):string|undefined{
  const knowledgeIssue=productKnowledgeIssue(s,u,d);if(knowledgeIssue)return knowledgeIssue;
@@ -134,39 +132,8 @@ export function publishedProducts(s:Store,u:User){
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
  return s.users.filter(v=>v.id!==actor.id&&isPersonalUser(v)).flatMap(v=>(s.personal[v.id]?.trainingProducts||[]).filter(p=>p.status==='已发布'&&validCapability(s,v,p)).map(p=>({ownerId:v.id,product:p})));
 }
-// New purchases are recorded as metered conversation usage.
-export function createTrainingOrder(s:Store,_u:User,_ownerId:string,_productId:string,_input:string,_requestId:string):Store{return s}
 export function postPoints(s:Store,id:string,amount:number,reason:string,refundParts?:Ledger['walletParts'],options?:{courseId?:number;walletKind?:Ledger['walletKind']}):Store{
  const p=s.personal[id];if(!p)return s;const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
  const walletParts=amount<0?sharedDebitParts(p.ledger,-amount):refundParts;
  return {...s,personal:{...s.personal,[id]:{...p,points:roundPoints(p.points+amount),ledger:[{id:time,amount,reason,walletParts,...options},...p.ledger]}}};
-}
-function orderRefundParts(s:Store,buyerId:string,id:string){
- return s.personal[buyerId]?.ledger.find(l=>l.reason==='模拟订单扣款 · '+id&&l.amount<0)?.walletParts;
-}
-function hasOrderDebit(s:Store,buyerId:string,id:string,amount:number){
- return s.personal[buyerId]?.ledger.some(l=>l.reason==='模拟订单扣款 · '+id&&Math.abs(l.amount+amount)<0.00001);
-}
-export function actTrainingOrder(s:Store,u:User,id:string,action:'confirm'|'cancel'|'deliver'|'fail'):Store{
- const actor=activeUser(s,u.id),o=s.trainingTransactions?.find(x=>x.id===id);
- if(!isPersonalUser(actor)||!o)return s;
- const buyer=activeUser(s,o.buyerId||null),seller=activeUser(s,o.sellerId||null);
- const amount=Number(o.price);if(!Number.isFinite(amount)||amount<=0)return s;
- let next=s,patch:Partial<TrainingOrder>;
- if(action==='cancel'&&o.buyerId===actor.id&&o.status==='待确认')patch={status:'已取消'};
- else if((action==='deliver'||action==='fail')&&o.sellerId===actor.id&&o.status==='待执行'){
-  if(!buyer||!seller||!s.personal[buyer.id]||!s.personal[seller.id]||!hasOrderDebit(s,buyer.id,id,amount))return s;
-  const p=s.personal[seller.id].trainingProducts?.find(x=>x.id===o.productId);
-  if(action==='deliver'&&(!p||p.status!=='已发布'||p.updatedAt!==o.productVersion||!validCapability(s,seller,p)))return s;
-  next=postPoints(s,action==='deliver'?seller.id:buyer.id,amount,(action==='deliver'?'模拟订单结算 · ':'模拟订单退款 · ')+id,action==='fail'?orderRefundParts(s,buyer.id,id):undefined);
-  patch=action==='deliver'?{status:'已交付',result:'【本地模拟交付】'+o.input}:{status:'已退款',refundId:'refund-'+id,result:'模拟履约失败，积分已退回买方。'};
- }else return s;
- return audit({...next,trainingTransactions:(s.trainingTransactions||[]).map(x=>x.id===id?{...x,...patch}:x)},actor,'模拟订单 '+id+' · '+action);
-}
-export function refundStalledTrainingOrder(s:Store,u:User,id:string,reason:string):Store{
- const actor=activeUser(s,u.id),o=s.trainingTransactions?.find(x=>x.id===id);
- if(!actor||!canManageAdminPage(s,actor,'订单管理')||!o||o.status!=='待执行'||!o.buyerId||!s.personal[o.buyerId]||!reason.trim()||reason.length>1000)return s;
- const amount=Number(o.price);if(!Number.isFinite(amount)||amount<=0||!hasOrderDebit(s,o.buyerId,id,amount))return s;
- const next=postPoints(s,o.buyerId,amount,'模拟订单人工退款 · '+id,orderRefundParts(s,o.buyerId,id));
- return audit({...next,trainingTransactions:(s.trainingTransactions||[]).map(x=>x.id===id?{...x,status:'已退款',refundId:'refund-'+id,result:'人工退款：'+reason.trim()}:x)},actor,'模拟订单人工退款 '+id+' · '+reason.trim());
 }

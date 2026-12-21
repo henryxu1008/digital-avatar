@@ -1,0 +1,86 @@
+import {useMemo,useState} from 'react';
+import {Download,Search,FileText,Layers,Wallet,ShieldCheck} from 'lucide-react';
+import type {Store} from './identity';
+import {activeUser,roundPoints} from './identity';
+import {canManageAdminPage} from './admin-roles';
+import {settlementRows,settlementPeriod} from './settlement-records';
+import type {SettlementRow} from './settlement-records';
+import {SkillCreationUsagePanel} from './skill-creation-usage-panel';
+import {useDialogKeyboard} from './use-dialog-keyboard';
+import './settlement-workbench.css';
+
+type Tab='调用记录'|'收益结算'|'模型用量'|'待核对';
+const tabs:Tab[]=['调用记录','收益结算','模型用量','待核对'];
+const kindName={service:'服务对话',token:'文本调用',media:'媒体生成'};
+const points=(n:number)=>n.toLocaleString('zh-CN',{minimumFractionDigits:4,maximumFractionDigits:4});
+const time=(s:string)=>new Date(s).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+const sum=(rows:SettlementRow[],key:'points'|'share'|'retained')=>roundPoints(rows.reduce((n,r)=>n+(r[key]||0),0));
+function exportRows(rows:SettlementRow[],admin:boolean,userId:string){
+ const cell=(v:unknown)=>{let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const lines=[['时间','类型','服务或场景','调用账号','模型','积分',...(admin?['作者','作者收益','平台留存']:['本人收益']),'记录编号'],
+  ...rows.map(r=>[time(r.time),kindName[r.kind],r.title,r.actor,r.model,points(r.points),
+   ...(admin?[r.owner||'',r.share===undefined?'':points(r.share),r.retained===undefined?'':points(r.retained)]:[r.ownerId===userId&&r.share!==undefined?points(r.share):'']),r.id])];
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(l=>l.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='服务结算记录.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+export function SettlementWorkbench({store,userId,admin=false,onSession}:{store:Store;userId:string;admin?:boolean;onSession?:(id:string)=>void}){
+ const [tab,setTab]=useState<Tab>('调用记录'),[period,setPeriod]=useState('本月'),[query,setQuery]=useState(''),[kind,setKind]=useState('全部'),[page,setPage]=useState(1),[selected,setSelected]=useState<SettlementRow|null>(null);
+ const dialog=useDialogKeyboard(!!selected,()=>setSelected(null));
+ const user=activeUser(store,userId);
+ const allowed=!!user&&(admin?canManageAdminPage(store,user,'服务结算'):['学生端','教师端'].includes(user.role));
+ const all=useMemo(()=>allowed?settlementRows(store,userId,admin):[],[store,userId,admin,allowed]);
+ const periodRows=all.filter(r=>settlementPeriod(r.time,period));
+ const service=periodRows.filter(r=>r.kind==='service');
+ const relevant=periodRows.filter(r=>tab==='调用记录'?r.kind==='service':tab==='收益结算'?r.kind==='service'&&(admin||r.ownerId===userId):tab==='模型用量'?r.kind!=='service':!!r.issue);
+ const filtered=relevant.filter(r=>(kind==='全部'||kindName[r.kind]===kind)&&[r.title,r.actor,r.owner,r.model,r.id,r.sessionId].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const pages=Math.max(1,Math.ceil(filtered.length/15)),current=Math.min(page,pages);
+ const changeTab=(t:Tab)=>{setTab(t);setQuery('');setKind('全部');setPage(1)};
+ const ownSpend=sum(service.filter(r=>r.buyerId===userId),'points'),ownShare=sum(service.filter(r=>r.ownerId===userId&&r.buyerId!==userId),'share');
+ const metrics=admin?[
+  ['服务调用',String(service.length),'次',FileText],['扣费积分',points(sum(service,'points')),'积分',Wallet],
+  ['作者收益',points(sum(service,'share')),'积分',Layers],['平台留存',points(sum(service,'retained')),'积分',ShieldCheck]
+ ] as const:[
+  ['相关调用',String(service.length),'次',FileText],['本人支出',points(ownSpend),'积分',Wallet],
+  ['本人收益',points(ownShare),'积分',Layers],['获益调用',String(service.filter(r=>r.ownerId===userId&&r.buyerId!==userId&&(r.share||0)>0).length),'次',ShieldCheck]
+ ] as const;
+ if(!allowed)return null;
+ return <div className="settlement-workbench">
+  <header className="sw-heading"><div><div className="sw-eyebrow">结算工作台</div><h1>服务结算</h1><p>查看服务调用、积分流向与模型计量。</p></div>
+   <label className="sw-period">统计周期 <select value={period} onChange={e=>{setPeriod(e.target.value);setPage(1)}}>{['本月','近30天','全部时间'].map(p=><option key={p}>{p}</option>)}</select></label>
+  </header>
+  <div className="sw-metrics">{metrics.map(([label,value,unit,Icon])=><div className="sw-metric" key={label}><div className="sw-metric-top"><span>{label}</span><Icon size={17}/></div><strong>{value}</strong><small>{unit}</small></div>)}</div>
+  <p className="sw-caption">概况统计服务对话记录 · 北京时间 · {admin?'全平台':'本人相关记录'}{service.some(r=>r.issue)&&' · 部分记录需核对分账'}</p>
+  <section className="sw-panel">
+   <div className="sw-tabs" role="tablist" aria-label="结算分类">{tabs.filter(t=>admin||t!=='待核对').map(t=><button role="tab" aria-selected={tab===t} tabIndex={tab===t?0:-1} onKeyDown={e=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();const buttons=Array.from(e.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const i=buttons.indexOf(e.currentTarget),next=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+    buttons[next].focus();buttons[next].click();
+   }} className={tab===t?'active':''} key={t} onClick={()=>changeTab(t)}>{t}{t==='待核对'&&periodRows.some(r=>r.issue)&&<span className="sw-dot"/>}</button>)}</div>
+   <div role="tabpanel" className="sw-body">
+    <div className="sw-toolbar"><div><h2>{tab}</h2><p>{tab==='调用记录'?'按次查看服务对话及扣费。':tab==='收益结算'?'查看服务收益与平台留存的分配。':tab==='模型用量'?'查看文本及媒体模型的计量记录。':'查看缺少分账信息或金额不一致的记录。'}</p></div>
+     <button className="sw-export" disabled={!filtered.length} onClick={()=>exportRows(filtered,admin,userId)}><Download size={15}/> {tab==='模型用量'?'导出表内记录':'导出明细'}</button>
+    </div>
+    <div className="sw-filters"><label className="sw-search"><Search size={16}/><input aria-label="搜索结算记录" placeholder="搜索服务、账号或模型" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/></label>
+     {tab==='模型用量'&&<select aria-label="计量类型" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}>{['全部','文本调用','媒体生成'].map(k=><option key={k}>{k}</option>)}</select>}
+     {query&&<button onClick={()=>{setQuery('');setPage(1)}}>清除搜索</button>}
+    </div>
+    {filtered.length?<><div className="sw-table-wrap"><table className="sw-table"><thead><tr><th>{tab==='模型用量'?'场景':'服务'}</th><th>{tab==='收益结算'&&admin?'服务作者':admin?'调用账号':'相关账号'}</th><th>{tab==='收益结算'?(admin?'作者收益':'本人收益'):'扣费积分'}</th><th>时间</th><th>操作</th></tr></thead>
+    <tbody>{filtered.slice((current-1)*15,current*15).map(r=><tr key={r.id}><td><b>{r.title}</b><small>{kindName[r.kind]} · {r.model}</small></td><td>{tab==='收益结算'&&admin?r.owner:r.actor}</td><td className="sw-number">{tab==='收益结算'?(r.share===undefined?'未记录':points(r.share)):points(r.points)}{tab==='收益结算'&&admin&&r.retained!==undefined&&<small>平台 {points(r.retained)}</small>}</td><td>{time(r.time)}</td><td><button className="sw-link" onClick={()=>setSelected(r)}>查看详情</button></td></tr>)}</tbody></table></div>
+     <div className="sw-pages"><span>共 {filtered.length} 条 · {current} / {pages} 页</span>{pages>1&&<><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></>}</div>
+    </>:<div className="sw-empty"><FileText size={24}/><b>{query||kind!=='全部'?'没有匹配的记录':tab==='待核对'?'暂无待核对记录':'暂无相关记录'}</b><span>{query||kind!=='全部'?'试试调整搜索条件。':'记录产生后将在这里显示。'}</span></div>}
+    {tab==='模型用量'&&<div className="sw-remote"><SkillCreationUsagePanel store={store} userId={userId} admin={admin}/><p className="sw-caption">技能创建用量来自独立服务，按服务端返回的记录展示。</p></div>}
+   </div>
+  </section>
+  {selected&&<div className="overlay" onClick={()=>setSelected(null)}><div ref={dialog} className="sw-dialog" role="dialog" aria-modal="true" aria-label="结算详情" onClick={e=>e.stopPropagation()}>
+   <div className="sw-dialog-head"><div><div className="sw-eyebrow">计量明细</div><h2>结算详情</h2></div><button aria-label="关闭详情" onClick={()=>setSelected(null)}>×</button></div>
+   <div className="sw-detail-amount"><span>{selected.title}</span><strong>{points(selected.points)} <small>积分</small></strong></div>
+   <dl className="sw-details">{[['时间',time(selected.time)],['类型',kindName[selected.kind]],['调用账号',selected.actor],['模型',selected.model],
+    ...(admin&&selected.owner?[['服务作者',selected.owner]]:[]),
+    ...((admin||selected.ownerId===userId)&&selected.share!==undefined?[['作者收益',points(selected.share)]]:[]),
+    ...(admin&&selected.retained!==undefined?[['平台留存',points(selected.retained)]]:[]),...selected.fields].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+   {selected.issue&&<p className="sw-warning">{selected.issue}</p>}
+   <div className="sw-dialog-actions">{onSession&&selected.sessionId&&(store.marketConversations||[]).some(c=>c.id===selected.sessionId&&c.principalId===userId)&&<button onClick={()=>{onSession(selected.sessionId!);setSelected(null)}}>查看会话</button>}<button onClick={()=>setSelected(null)}>关闭</button></div>
+  </div></div>}
+ </div>;
+}

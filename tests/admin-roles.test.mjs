@@ -55,9 +55,10 @@ test('new submenus do not inherit an existing group grant',()=>{
 
 test('an order-only role cannot create platform products',()=>{
  let s=seedStore();const root=activeUser(s,'A001');
- s=saveAdminRole(s,root,{id:'R-ORDER001',name:'订单专员',groups:['资源运营管理'],pages:['订单管理'],enabled:true});
+ s=saveAdminRole(s,root,{id:'R-ORDER001',name:'订单专员',groups:['资源运营管理'],pages:['服务结算'],enabled:true});
  s=saveUser(s,root,{id:'A-ORDER01',name:'订单账号',phone:'19900008886',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:'R-ORDER001'});
  const user=activeUser(s,'A-ORDER01');
+ assert.ok(canPage(user,'管理端','服务结算',s));
  assert.ok(canPage(user,'管理端','订单管理',s));
  assert.ok(!canPage(user,'管理端','商品管理',s));
  assert.equal(savePlatformService(s,user,[],{agentId:'',name:'越权草稿',description:'',category:'',inputRate:'',outputRate:''},false),s);

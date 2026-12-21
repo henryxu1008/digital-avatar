@@ -1,7 +1,7 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {createAvatarShare,avatarShares,revokeAvatarShare} from '../src/personal-avatar.ts';
 import {resolveMarketEntry,ticketMarketKey} from '../src/market-conversations.ts';
-import {settleMarketOrder} from '../src/market-conversations.ts';
+
 import {setAvatarConsultation} from '../src/personal-avatar.ts';
 import {createLead,ownLeads} from '../src/consultation.ts';
 import test from 'node:test';
@@ -11,7 +11,7 @@ import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
 import {setAvatarRestriction} from '../src/avatar-moderation.ts';
-import {marketEntries,openVisitorAccount,appendMarketMessage,confirmMarketOffer,cancelMarketOffer,marketSessions} from '../src/market-conversations.ts';
+import {marketEntries,openVisitorAccount,appendMarketMessage,marketSessions} from '../src/market-conversations.ts';
 
 function setup(role='S001',courseId){
  let s=seedStore();const seller=activeUser(s,role),admin=activeUser(s,'A001');

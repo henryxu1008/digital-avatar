@@ -19,9 +19,9 @@ try{
  await card.getByRole('button',{name:'开始对话',exact:true}).click();
  await page.getByLabel('会话消息').fill('生成学习提纲');await btn('发送').click();
  await page.getByText(/演示估算 · 输入/).waitFor();
- await route('教师端','订单管理');await page.getByRole('heading',{name:'会话使用记录'}).waitFor();
- await logout();await login('学生端','S001');await route('学生端','订单管理');
- await page.getByRole('heading',{name:'服务使用与收益'}).waitFor();
+ await route('教师端','服务结算');await page.getByRole('tab',{name:'调用记录'}).waitFor();
+ await logout();await login('学生端','S001');await route('学生端','服务结算');
+ await page.getByRole('tab',{name:'收益结算'}).waitFor();
  await page.getByText(/浏览器提纲服务/).first().waitFor();
  await route('学生端','技能商品');await page.locator('tr').filter({hasText:'申诉测试商品'}).getByRole('button',{name:'详情'}).click();
  const detail=page.getByRole('dialog',{name:'服务详情'});await detail.getByRole('button',{name:'申诉审核结果'}).click();await detail.getByLabel('申诉说明').fill('请重新核查');await detail.getByRole('button',{name:'提交申诉'}).click();await detail.getByText(/审核申诉 · 待处理/).waitFor();

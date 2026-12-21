@@ -675,7 +675,7 @@ try {
  await visible(productRow.getByText('待审核',{exact:true}));
  await productRow.getByRole('button',{name:'撤回',exact:true}).click();
  await visible(productRow.getByText('草稿',{exact:true}));
- await at('学生端','订单管理');await visible(page.getByText('暂无实训订单',{exact:true}));
+ await at('学生端','服务结算');await visible(page.getByText('暂无使用记录',{exact:true}));
  await page.goto(route('管理端','模型管理'));await visible(page.getByRole('heading',{name:'无权访问此页面',exact:true}));await page.getByRole('button',{name:'返回首页',exact:true}).click();await logout();
  await sso('学生端','S002');await at('学生端','我的分身');await visible(page.getByText('乙的实训伙伴',{exact:false}).first());assert.equal(await page.getByText('甲的学习伙伴',{exact:false}).count(),0);await logout();
  await sso('教师端','T001');await at('教师端','教材与资料');

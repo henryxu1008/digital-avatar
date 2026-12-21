@@ -9,7 +9,7 @@ export const configurableGroups=()=>navigation['管理端'].map(g=>g.title).filt
 export const groupForAdminPage=(page:string)=>navigation['管理端'].find(g=>g.pages.some(p=>p.title===page))?.title;
 export const pagesInGroup=(group:string)=>navigation['管理端'].find(g=>g.title===group)?.pages.map(p=>p.title).filter(p=>p!=='测试数据重置')||[];
 // Older local roles have group grants only. Preserve their current access until edited.
-const openAlias=(page:string)=>page==='API与令牌'?'API 中心':page==='外部智能体与通道'?'智能体与通道':page;
+const openAlias=(page:string)=>page==='订单管理'?'服务结算':page==='API与令牌'?'API 中心':page==='外部智能体与通道'?'智能体与通道':page;
 export const rolePages=(role:AdminRole)=>role.pages?.map(p=>openAlias(p))??role.groups.flatMap(pagesInGroup);
 export function migrateAdminRolePages(s:Store):Store{
  if(!s.adminRoles?.some(r=>!r.pages||r.pages.includes('本地模型')||r.pages.includes('技能与MCP')||r.pages.includes('服务保障')))return s;

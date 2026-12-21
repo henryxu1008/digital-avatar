@@ -142,7 +142,7 @@ test('S-26 student skill configuration is owner scoped, builtins read only, inpu
  s=removeSkill(s,a,k.id);assert.equal(skillsFor(s,a).some(x=>x.id===k.id),false);
 });
 
-import {productsFor,ordersFor,saveTrainingProduct,changeTrainingProduct,validCapability} from '../src/training-commerce.ts';
+import {productsFor,saveTrainingProduct,changeTrainingProduct,validCapability} from '../src/training-commerce.ts';
 test('S-31 training product draft uses own enabled bound skill and requires review',()=>{
  let {s,a,b,t1,admin}=setup();const avatar=s.personal[a.id].avatars[0].id,other=s.personal[b.id].avatars[0].id;
  const d={name:'学习提纲服务',description:'交付一份主题提纲',avatarId:avatar,skillId:'builtin-outline',price:'10.25',policy:{category:'经济学与管理学',inputRate:'10.25',outputRate:'10.25',freeCourseIds:[]}};
@@ -150,7 +150,7 @@ test('S-31 training product draft uses own enabled bound skill and requires revi
  s=bindSkill(s,a,'builtin-outline',avatar,true);
  assert.equal(saveTrainingProduct(s,a,{...d,avatarId:other}),s);assert.equal(saveTrainingProduct(s,a,{...d,price:'0'}),s);assert.equal(saveTrainingProduct(s,a,{...d,price:'1.12345'}),s);
  assert.equal(saveTrainingProduct(s,t1,d),s);assert.equal(saveTrainingProduct(s,admin,d),s);
- s=saveTrainingProduct(s,a,d);const p=productsFor(s,a)[0];assert.equal(p.status,'草稿');assert.equal(p.price,'10.2500');assert.equal(productsFor(s,b).length,0);assert.equal(ordersFor(s,a).length,0);
+ s=saveTrainingProduct(s,a,d);const p=productsFor(s,a)[0];assert.equal(p.status,'草稿');assert.equal(p.price,'10.2500');assert.equal(productsFor(s,b).length,0);assert.equal(s.trainingTransactions?.length ?? 0,0);
  assert.equal(changeTrainingProduct(s,b,p.id,'submit'),s);assert.equal(validCapability(s,a,p),true);
  s=changeTrainingProduct(s,a,p.id,'submit');assert.equal(productsFor(s,a)[0].status,'待审核');
  assert.equal(saveTrainingProduct(s,a,{...d,id:p.id}),s);assert.equal(changeTrainingProduct(s,a,p.id,'remove'),s);

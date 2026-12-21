@@ -10,7 +10,7 @@ export function SkillCreationUsagePanel({store,userId,admin=false}:{store:Store;
  const [rows,setRows]=useState<ManagedSkillUsage[]>([]),[error,setError]=useState('');
  const [loading,setLoading]=useState(true),[refresh,setRefresh]=useState(0);
  const actor=activeUser(store,userId);
- const allowed=!!actor&&(admin?canManageAdminPage(store,actor,'订单管理'):['学生端','教师端'].includes(actor.role));
+ const allowed=!!actor&&(admin?canManageAdminPage(store,actor,'服务结算'):['学生端','教师端'].includes(actor.role));
  useEffect(()=>{
   if(!allowed)return;const abort=new AbortController();setLoading(true);setError('');setRows([]);
   managedSkillUsage(page,abort.signal).then(r=>{setRows(r.usage);setPages(r.pages);setTotal(r.total);if(r.page!==page)setPage(r.page)})

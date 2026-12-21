@@ -13,13 +13,13 @@ try{
  await p.goto(origin);await login('A001','Admin@2026');
  await route('用户与权限');await button(p,'＋ 添加角色').click();
  await p.getByLabel('角色名称').fill('运营专员');
- await p.getByLabel('搜索菜单',{exact:true}).fill('订单管理');
- await p.getByRole('checkbox',{name:'资源运营管理 / 订单管理',exact:true}).waitFor();
+ await p.getByLabel('搜索菜单',{exact:true}).fill('服务结算');
+ await p.getByRole('checkbox',{name:'资源运营管理 / 服务结算',exact:true}).waitFor();
  await p.getByLabel('搜索菜单',{exact:true}).fill('');
  await p.getByRole('checkbox',{name:'资源运营管理',exact:true}).check();
  await button(p,'资源运营管理 展开').click();
  if(process.env.ROLE_SCREENSHOT)await p.screenshot({path:process.env.ROLE_SCREENSHOT,fullPage:true});
- await p.getByRole('checkbox',{name:'资源运营管理 / 订单管理',exact:true}).uncheck();
+ await p.getByRole('checkbox',{name:'资源运营管理 / 服务结算',exact:true}).uncheck();
  await button(p,'保存权限').click();
  await route('管理员账号');await button(p,'新增管理员').click();
  const dialog=p.getByRole('dialog',{name:'管理员账号设置'});
@@ -34,7 +34,7 @@ try{
  const nav=p.getByRole('navigation',{name:'管理端导航'});
  await button(nav,'资源运营管理').waitFor();
  await button(nav,'资源运营管理').click();
- assert.equal(await button(nav,'订单管理').count(),0);
+ assert.equal(await button(nav,'服务结算').count(),0);
  assert.equal(await button(nav,'模型管理').count(),0);
  await route('商品管理');await button(p,'创建官方分身').waitFor();
  await button(p,'创建官方分身').click();
@@ -42,7 +42,7 @@ try{
  await product.getByLabel('分身名称').fill('运营测试草稿');
  await button(product,'保存草稿').click();await product.waitFor({state:'hidden'});
  await route('场景路由');await p.getByRole('heading',{name:'无权访问此页面'}).waitFor();
- await route('订单管理');await p.getByRole('heading',{name:'无权访问此页面'}).waitFor();
+ await route('服务结算');await p.getByRole('heading',{name:'无权访问此页面'}).waitFor();
  const adminTab=await p.context().newPage();await adminTab.goto(origin);
  await button(adminTab,'管理端').click();await adminTab.getByLabel('校园账号',{exact:true}).fill('A001');
  await adminTab.getByPlaceholder('请输入密码').fill('Admin@2026');await button(adminTab,'登录').click();

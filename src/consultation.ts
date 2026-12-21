@@ -47,32 +47,15 @@ export function createLead(s:Store,route:PublicRoute,input:ConsultationInput,sou
 }
 function allowedOwner(s:Store,u:User){return isPersonalUser(activeUser(s,u.id))}
 export function ownLeads(s:Store,u:User){return allowedOwner(s,u)?(s.leads||[]).filter(l=>l.ownerId===u.id):[]}
-export const nextStates=(s:LeadStatus):LeadStatus[]=>s==='待跟进'?['跟进中','已关闭']:s==='跟进中'?['跟进中','待成交','已关闭']:s==='待成交'?['待成交','跟进中','已关闭']:[];
+export const nextStates=(s:LeadStatus):LeadStatus[]=>s==='待跟进'?['跟进中','已关闭']:s==='跟进中'?['跟进中','待成交','已关闭']:s==='待成交'?['待成交','已成交','跟进中','已关闭']:s==='已成交'?['待成交']:[];
 export function followLead(s:Store,u:User,id:string,status:LeadStatus,note:string):Store{
  const lead=ownLeads(s,u).find(l=>l.id===id);
  if(!lead||!nextStates(lead.status).includes(status)||!note.trim()||note.trim().length>1000)return s;
  return {...s,leads:(s.leads||[]).map(l=>l.id===id?{...l,status,followups:[{id:crypto.randomUUID(),time:new Date().toISOString(),note:note.trim(),status},...l.followups]}:l)};
 }
-export function availableLeadOrders(s:Store,u:User){
- if(!allowedOwner(s,u))return [];
- const linked=new Set((s.leads||[]).map(l=>l.orderId).filter(Boolean));
- return (s.trainingTransactions||[]).filter(o=>o.sellerId===u.id&&o.status==='已交付'&&!linked.has(o.id));
-}
-export function linkLeadOrder(s:Store,u:User,leadId:string,orderId:string):Store{
- const lead=ownLeads(s,u).find(l=>l.id===leadId);
- if(!lead||lead.status!=='待成交'||!availableLeadOrders(s,u).some(o=>o.id===orderId))return s;
- const time=new Date().toISOString();
- return {...s,leads:(s.leads||[]).map(l=>l.id===leadId?{...l,status:'已成交',orderId,followups:[{id:crypto.randomUUID(),time,note:'人工关联已交付订单 '+orderId,status:'已成交'},...l.followups]}:l)};
-}
-export function unlinkLeadOrder(s:Store,u:User,leadId:string,reason:string):Store{
- const lead=ownLeads(s,u).find(l=>l.id===leadId);
- if(!lead||lead.status!=='已成交'||!lead.orderId||!reason.trim()||reason.length>1000)return s;
- const time=new Date().toISOString();
- return {...s,leads:(s.leads||[]).map(l=>l.id===leadId?{...l,status:'待成交',orderId:undefined,followups:[{id:crypto.randomUUID(),time,note:'解除订单关联 '+lead.orderId+' · '+reason.trim(),status:'待成交'},...l.followups]}:l)};
-}
 export function leadStats(s:Store,u:User,since?:string){
  const leads=ownLeads(s,u).filter(l=>!since||l.createdAt>=since);
  const visits=allowedOwner(s,u)?(s.pageVisits||[]).filter(v=>v.ownerId===u.id&&(!since||v.time>=since)).length:0;
  const count=(status:LeadStatus)=>leads.filter(l=>l.status===status).length;
- return {leads,visits,total:leads.length,pending:count('待跟进'),following:count('跟进中'),waiting:count('待成交'),closed:count('已关闭'),won:leads.filter(l=>l.status==='已成交'&&l.orderId).length};
+ return {leads,visits,total:leads.length,pending:count('待跟进'),following:count('跟进中'),waiting:count('待成交'),closed:count('已关闭'),won:leads.filter(l=>l.status==='已成交').length};
 }

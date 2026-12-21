@@ -13,7 +13,7 @@ import {courseWebSearchPolicy} from './model-routing.ts';
 import type {DiscoverAgent} from './agent-directory.ts';
 import {avatarBlocked} from './avatar-moderation.ts';
 import {validCapability,postPoints,trainingPublishIssue,courseAssistantSettings,courseAssistantGuidance} from './training-commerce.ts';
-import type {TrainingProduct,TrainingOrder} from './training-commerce.ts';
+import type {TrainingProduct} from './training-commerce.ts';
 import {spendablePoints} from './wallet-allocation.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {contentBlocked} from './content-safety.ts';
@@ -160,35 +160,6 @@ export function completeExternalMarketTurn(s:Store,p:MarketPrincipal,platform:Di
  if(!buyer||!current||current.products[0]?.id!==entry.products[0]?.id||current.products[0]?.updatedAt!==entry.products[0]?.updatedAt||
   serviceSendIssue(s,p,platform,entry.key,input,undefined,'课堂答疑',undefined,result.pricingModelId,!!result.pointRates)||sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===entry.key&&!c.archivedAt))return s;
  return consumeServiceTurn(s,p,current,buyer,input,sessionId,attachment,undefined,'课堂答疑',undefined,undefined,result);
-}
-// Historical fixed-price offers cannot create new charges.
-export function confirmMarketOffer(s:Store,_p:MarketPrincipal,_platform:DiscoverAgent[],_sessionId:string,_messageId:string):Store{return s}
-
-// This local adapter records a single terminal outcome. A production executor
-// must perform this transition transactionally on the server.
-export function settleMarketOrder(s:Store,id:string,outcome:{ok:true;result:string}|{ok:false;error:string}):Store{
- const o=s.trainingTransactions?.find(x=>x.id===id&&x.sourceKind==='资源广场会话');
- if(!o||o.status!=='待执行'||!o.buyerId||!o.sellerId)return s;
- const amount=Number(o.price);if(!Number.isFinite(amount)||amount<=0)return s;
- const visitor=(s.visitorAccounts||[]).find(v=>visitorKey(v.id)===o.buyerId);
- const buyer=s.personal[o.buyerId],seller=s.personal[o.sellerId];
- if(!seller||(!visitor&&!buyer))return s;
- const debit=visitor?visitor.ledger.find(l=>l.orderId===id&&l.amount<0):buyer.ledger.find(l=>l.reason==='模拟订单扣款 · '+id&&l.amount<0);
- if(!debit||Math.abs(debit.amount+amount)>0.00001)return s;
- const failed=!outcome.ok||contentBlocked(s,outcome.result,'对话输出');
- const result=failed?'模拟履约失败，积分已退回买方。':outcome.ok?outcome.result:'';
- let next=s;
- if(failed){
-  if(visitor)next={...s,visitorAccounts:(s.visitorAccounts||[]).map(v=>v.id===visitor.id?{...v,points:Math.round((v.points+amount)*10000)/10000,ledger:[{orderId:id,amount,time:now()},...v.ledger]}:v)};
-  else next=postPoints(next,o.buyerId,amount,'模拟订单退款 · '+id,'walletParts' in debit?debit.walletParts:undefined);
- }else next=postPoints(next,o.sellerId,amount,'模拟订单结算 · '+id);
- return {...next,trainingTransactions:(next.trainingTransactions||[]).map(x=>x.id===id?{...x,status:failed?'已退款':'已交付',result,...(failed?{refundId:'refund-'+id}:{})}:x),marketConversations:(next.marketConversations||[]).map(c=>c.id===o.sourceSessionId?{...c,updatedAt:now(),messages:[...c.messages,{id:crypto.randomUUID(),role:'分身',text:result,orderId:id}]}:c)};
-}
-
-export function cancelMarketOffer(s:Store,p:MarketPrincipal,sessionId:string,messageId:string):Store{
- const c=marketSessions(s,p).find(x=>x.id===sessionId),m=c?.messages.find(x=>x.id===messageId&&x.offer&&!x.orderId);
- if(!c||!m||c.messages.some(x=>x.id===messageId+'-cancel'))return s;
- return {...s,marketConversations:(s.marketConversations||[]).map(x=>x.id===c.id?{...x,messages:[...x.messages,{id:messageId+'-cancel',role:'分身',text:'已取消本次服务，未扣除积分。'}]}:x)};
 }
 
 export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,sessionId?:string,useModelRates=false){

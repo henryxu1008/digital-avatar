@@ -106,7 +106,7 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onNavigate,lea
   {error&&<p className="notice" role="alert">{error}</p>}
   {generation.message&&<p className="notice" role="status">{generation.message}</p>}
   {!showDraft&&draft&&request.trim()!==draftRequest&&<p className="notice">任务描述已修改，请重新生成或按原指令创建。</p>}
-  {!showDraft&&<div className="creator-examples">{!staticSkillPreview&&<button disabled={busy} onClick={()=>navigate('订单管理')}>查看创建用量</button>}</div>}
+  {!showDraft&&<div className="creator-examples">{!staticSkillPreview&&<button disabled={busy} onClick={()=>navigate('服务结算')}>查看创建用量</button>}</div>}
   <div className="modal-actions">{showDraft&&draft?<><button onClick={()=>{setShowDraft(false);setError('')}}>返回修改描述</button><button className="primary" onClick={save}>保存技能</button></>:<>
    {draft&&<button disabled={busy||!!pending||request.trim()!==draftRequest} onClick={()=>setShowDraft(true)}>继续编辑草稿</button>}
    <button disabled={busy||!!pending||!request.trim()} onClick={direct}>按原指令创建</button>
