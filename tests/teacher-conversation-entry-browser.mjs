@@ -30,8 +30,8 @@ try{
  await page.getByRole('heading',{name:/教学待办/}).waitFor();
  await page.getByRole('heading',{name:/所授课程/}).waitFor();
  assert.equal(await page.getByRole('dialog').count(),0);await workspace.getByRole('heading',{name:'最近会话'}).waitFor();
- await btn('选择聊天对象').click();let dialog=page.getByRole('dialog',{name:'选择聊天对象'});
- await dialog.getByLabel('搜索聊天对象').fill('案例分析');await dialog.getByRole('checkbox',{name:/案例分析商品/}).check();
+ await btn('选择智能服务').click();let dialog=page.getByRole('dialog',{name:'选择智能服务'});
+ await dialog.getByLabel('搜索智能服务').fill('案例分析');await dialog.getByRole('checkbox',{name:/案例分析商品/}).check();
  await dialog.getByRole('button',{name:'确认选择'}).click();
  await workspace.getByLabel('会话消息').fill('请解释案例');await btn('发送').click();
  await workspace.getByRole('log',{name:'资源会话'}).getByText('请解释案例',{exact:true}).waitFor();
@@ -52,11 +52,11 @@ try{
  await workspace.getByRole('log',{name:'资源会话'}).getByText('请解释案例',{exact:true}).waitFor();
  await btn('新建会话').click();
  assert.equal(await page.getByRole('dialog').count(),0);
- await btn('选择聊天对象').first().click();dialog=page.getByRole('dialog',{name:'选择聊天对象'});
+ await btn('选择智能服务').first().click();dialog=page.getByRole('dialog',{name:'选择智能服务'});
  await dialog.getByRole('checkbox',{name:/案例分析商品/}).check();await dialog.getByRole('button',{name:'确认选择'}).click();
  assert.equal(await workspace.getByLabel('会话消息').inputValue(),'');
  assert.equal(await workspace.getByRole('log',{name:'资源会话'}).getByText('请解释案例',{exact:true}).count(),0);
- await btn('选择聊天对象').click();dialog=page.getByRole('dialog',{name:'选择聊天对象'});
+ await btn('选择智能服务').click();dialog=page.getByRole('dialog',{name:'选择智能服务'});
  await dialog.getByRole('checkbox',{name:/案例分析商品/}).check();await dialog.getByRole('button',{name:'确认选择'}).click();
  await btn('小组讨论').click();dialog=page.getByRole('dialog',{name:'创建小组讨论'});
  await dialog.getByLabel('讨论名称').fill('案例讨论组');await dialog.getByLabel('搜索讨论学生').fill('S001');

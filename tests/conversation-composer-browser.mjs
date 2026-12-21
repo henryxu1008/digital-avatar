@@ -44,8 +44,8 @@ try{
  await page.waitForFunction(()=>document.querySelector('.chat-new-compose textarea')?.value==='语音问题');
  await composer.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('课程笔记')});
  await composer.getByText(/notes.txt/).waitFor();
- await workspace.getByRole('button',{name:'选择聊天对象'}).click();
- const dialog=page.getByRole('dialog',{name:'选择聊天对象'});
+ await workspace.getByRole('button',{name:'选择智能服务'}).click();
+ const dialog=page.getByRole('dialog',{name:'选择智能服务'});
  await dialog.getByRole('checkbox',{name:/输入测试服务/}).check();
  await dialog.getByRole('button',{name:'确认选择'}).click();
  const active=workspace.locator('.market-compose');

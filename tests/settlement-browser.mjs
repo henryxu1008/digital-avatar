@@ -37,8 +37,8 @@ try{
     await p.locator('.group-list-button').filter({hasText:'课堂讨论'}).click();
     await p.getByRole('button',{name:'首页继续对话'}).click();return
    }
-   await p.getByRole('button',{name:'选择聊天对象',exact:true}).click();
-   const dialog=p.getByRole('dialog',{name:'选择聊天对象'});
+   await p.getByRole('button',{name:'选择智能服务',exact:true}).click();
+   const dialog=p.getByRole('dialog',{name:'选择智能服务'});
    await dialog.waitFor();if(!await dialog.locator('input[value="'+key+'"]').count())throw Error('Missing target '+key+' for '+actor.id+': '+await dialog.innerText());
    await dialog.locator('input[value="'+key+'"]').check();await dialog.getByRole('button',{name:'确认选择'}).click()
   }};await select.selectOption('room:'+room.id);

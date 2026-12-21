@@ -33,8 +33,8 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home');
  await workspace.getByLabel('选择模型').selectOption('998');
- await workspace.getByRole('button',{name:'选择聊天对象'}).click();
- const dialog=page.getByRole('dialog',{name:'选择聊天对象'});
+ await workspace.getByRole('button',{name:'选择智能服务'}).click();
+ const dialog=page.getByRole('dialog',{name:'选择智能服务'});
  await dialog.getByRole('checkbox',{name:/模型测试服务/}).check();
  await dialog.getByRole('button',{name:'确认选择'}).click();
  await workspace.getByLabel('会话消息').fill('解释概念');
