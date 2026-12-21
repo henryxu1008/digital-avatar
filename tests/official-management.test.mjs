@@ -9,6 +9,7 @@ import {marketEntries,serviceTurnEstimate} from '../src/market-conversations.ts'
 import {saveAvatarProfile,saveAllAvatarCapabilities,testAvatar} from '../src/personal-avatar.ts';
 import {productKnowledgeOptions,productKnowledgeMatches,productKnowledgeIssue} from '../src/product-knowledge.ts';
 import {grsaiMarketMessages} from '../src/grsai-market.ts';
+import {officialAvatarUnavailableReason} from '../src/official-avatar-readiness.ts';
 
 function setup(){
  let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
@@ -51,4 +52,29 @@ test('teachers can mount only public official knowledge and explicitly grant ent
  s=changeOfficialEntry(s,admin,base,{type:'toggle',id:option.entryId});
  assert.ok(productKnowledgeIssue(s,teacher,{...p,knowledgeGrants:[grant]}));
  assert.deepEqual(productKnowledgeMatches(s,teacher.id,{...p,knowledgeGrants:[grant]},'税收原则'),[]);
+});
+test('repair preserves content versions and existing grants',()=>{
+ let {s,admin,teacher,base}=setup();
+ s=saveAvatarProfile(s,teacher,{name:'教学分身',intro:'讲解',visibility:'仅自己'});
+ const id=s.personal[teacher.id].avatars.at(-1).id;
+ s=saveAllAvatarCapabilities(s,teacher,id,[],[],[],false,[base]);
+ const p={avatarId:id,policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}};
+ const option=productKnowledgeOptions(s,teacher,p)[0];
+ const grant={baseId:option.baseId,entryId:option.entryId,updatedAt:option.updatedAt};
+ const before=s.officialKnowledge[0].entries[0].updatedAt;
+ s=changeOfficialEntry(s,admin,base,{type:'repair'});
+ assert.equal(s.officialKnowledge[0].entries[0].updatedAt,before);
+ assert.equal(productKnowledgeIssue(s,teacher,{...p,knowledgeGrants:[grant]}),undefined);
+ assert.match(productKnowledgeMatches(s,teacher.id,{...p,knowledgeGrants:[grant]},'税收原则')[0].text,/公平/);
+});
+test('published official listing becomes unavailable when its model loses pricing',()=>{
+ let {s,admin,base}=setup();
+ s={...s,models:s.models.map(m=>({...m,pointRates:{inputRate:'1',outputRate:'2'}}))};
+ const agent={name:'经济助手',intro:'讲解',prompt:'解释概念',modelId:77,knowledge:'',skillIds:[],knowledgeIds:[base],welcome:'你好',personality:personalitySnapshot(defaultSoul)};
+ s=saveOfficialAvatar(s,admin,[],{agentId:'',name:agent.name,description:agent.intro,category:'经济学与管理学',inputRate:'',outputRate:'',pricingMode:'model'},agent,true);
+ const listing=s.platformServices[0];
+ assert.ok(listing);assert.equal(officialAvatarUnavailableReason(s,listing),undefined);
+ s={...s,models:s.models.map(m=>({...m,pointRates:undefined}))};
+ assert.match(officialAvatarUnavailableReason(s,listing),/费率/);
+ assert.equal(marketEntries(s,[{id:listing.agentId,name:agent.name,intro:'',welcome:'',category:'',tags:[],glyph:'',tone:'violet'}]).length,0);
 });

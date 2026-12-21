@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {BookOpen,Database,Plus} from 'lucide-react';
 import type {Course,Store,User} from './identity';
-import {saveOfficialKnowledge,changeOfficialEntry,removeOfficialKnowledge,repairPersonalKnowledgeIndex,testOfficialKnowledge} from './official-knowledge';
+import {saveOfficialKnowledge,changeOfficialEntry,removeOfficialKnowledge,repairPersonalKnowledgeIndex,testOfficialKnowledge,officialKnowledgeImpact} from './official-knowledge';
 import type {OfficialKnowledge} from './official-knowledge';
 import {splitKnowledgeSections} from './personal-knowledge';
 import {prepareCourseFile,loadCourseFile,discardCourseFile,checkCourseFiles} from './course-files';
@@ -10,6 +10,7 @@ import type {MaterialAsset} from './course-file-meta';
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {canManageAdminPage} from './admin-roles';
+import {ManagementPagination,managementPageSlice} from './management-pagination';
 import './official-management.css';
 
 export function OfficialKnowledgePanel({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void}){
@@ -17,50 +18,64 @@ export function OfficialKnowledgePanel({store,user,setStore,notify}:{store:Store
  const [entry,setEntry]=useState(false),[title,setTitle]=useState(''),[content,setContent]=useState(''),[file,setFile]=useState<File>(),[mode,setMode]=useState<'text'|'file'>('text'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState<MaterialAsset>();
  const [textPreview,setContentPreview]=useState<{title:string;content:string}>();
  const [editId,setEditId]=useState(''),[searchTest,setSearchTest]=useState(''),[testQuery,setTestQuery]=useState('');
+ const baseline=useRef(''),working=useRef(false);
+ const [page,setPage]=useState(0);
  const latest=useRef(store);latest.current=store;
  const bases=store.officialKnowledge||[],base=bases.find(k=>k.id===selected);
  const [fileStates,setFileStates]=useState<Record<string,string>>({});
  const assetKey=JSON.stringify(base?.entries.flatMap(e=>e.asset?[e.asset]:[])||[]);
  useEffect(()=>{let live=true;const assets:MaterialAsset[]=JSON.parse(assetKey);if(assets.length)void checkCourseFiles(assets).then(result=>{if(live)setFileStates(result)}).catch(()=>{if(live)setFileStates({})});else setFileStates({});return()=>{live=false}},[assetKey]);
- const close=()=>{if(busy)return;if((draft||entry)&&!window.confirm('放弃当前未保存的修改？'))return;setDraft(null);setEntry(false);setError('')};
+ const dirty=draft?JSON.stringify(draft)!==baseline.current:entry?JSON.stringify({title,content,mode,editId})!==baseline.current||!!file:false;
+ const close=()=>{if(working.current)return;if(dirty&&!window.confirm('放弃当前未保存的修改？'))return;setDraft(null);setEntry(false);setError('')};
  const dialog=useDialogKeyboard(!!draft||entry,close);
  const commit=(next:Store,message:string)=>{
   if(next===latest.current){setError('操作未完成，请检查名称是否重复、资料内容和权限。');return false}
   try{persistEditorStore(next,latest.current);setStore(next);notify(message);setError('');return true}catch(e){setError(e instanceof Error?e.message:'保存失败');notify('保存失败');return false}
  };
- const edit=(k?:OfficialKnowledge)=>{setError('');setDraft(k?{id:k.id,name:k.name,intro:k.intro,visibility:k.visibility,enabled:k.enabled}:{name:'',intro:'',visibility:'公开使用',enabled:true})};
- const add=()=>{setEditId('');setTitle('');setContent('');setFile(undefined);setMode('text');setError('');setEntry(true)};
+ const edit=(k?:OfficialKnowledge)=>{const value=k?{id:k.id,name:k.name,intro:k.intro,visibility:k.visibility,enabled:k.enabled}:{name:'',intro:'',visibility:'公开使用' as const,enabled:true};baseline.current=JSON.stringify(value);setError('');setDraft(value)};
+ const add=()=>{baseline.current=JSON.stringify({title:'',content:'',mode:'text',editId:''});setEditId('');setTitle('');setContent('');setFile(undefined);setMode('text');setError('');setEntry(true)};
+ const confirmImpact=(id:string,action:string)=>{
+  const impact=officialKnowledgeImpact(latest.current,id);
+  if(!impact.publishedOfficial&&!impact.publishedPersonal)return true;
+  return window.confirm(action+'将影响 '+impact.publishedOfficial+' 个官方分身和 '+impact.publishedPersonal+' 个师生商品。官方分身会使用最新配置，变更的已授权资料需由师生重新确认。继续？');
+ };
  const addEntry=async()=>{
-  if(!base||busy)return;
+  if(!base||working.current)return;
   if(mode==='text'&&(!title.trim()||!content.trim())||mode==='file'&&!file){setError('请填写标题和正文，或选择文件。');return}
-  setBusy(true);let asset:MaterialAsset|undefined;
+  if(!confirmImpact(base.id,editId?'更新资料':'添加资料'))return;
+  working.current=true;setBusy(true);let asset:MaterialAsset|undefined;
   try{
    let sections=splitKnowledgeSections([{label:'正文',text:content}]),indexLimited=false;
-   if(mode==='file'){asset=await prepareCourseFile(file!);const data=await loadCourseFile(asset);sections=data.sections;indexLimited=!!data.indexLimited}
+   if(mode==='file'){const previous=base.entries.find(e=>e.id===editId)?.asset;if(previous&&!file!.name.toLowerCase().endsWith('.'+previous.kind))throw new Error('替换文件须与原文件格式一致。');asset=await prepareCourseFile(file!);const data=await loadCourseFile(asset);sections=data.sections;indexLimited=!!data.indexLimited}
    const current=latest.current,old=base.entries.find(e=>e.id===editId)?.asset,next=changeOfficialEntry(current,user,base.id,editId&&asset?{type:'replace',id:editId,sections,asset,indexLimited}:editId?{type:'edit',id:editId,title,content}:{type:'add',title:mode==='file'?file!.name:title,sections,asset,indexLimited});
-   if(!commit(next,'资料已添加'))throw new Error('资料未保存，请检查内容是否为空或名称重复。');
+   if(!commit(next,editId?'资料已更新':'资料已添加'))throw new Error('资料未保存，请检查文件是否可解析、正文是否超过 10 万字或名称是否重复。');
    setEntry(false);
    if(old&&asset)void discardCourseFile(old).catch(()=>{});
-  }catch(e){if(asset)await discardCourseFile(asset).catch(()=>{});setError(e instanceof Error?e.message:'资料处理失败')}finally{setBusy(false)}
+  }catch(e){if(asset)await discardCourseFile(asset).catch(()=>{});setError(e instanceof Error?e.message:'资料处理失败')}finally{working.current=false;setBusy(false)}
  };
  const removeBase=(k:OfficialKnowledge)=>{if(!window.confirm('删除此官方知识库及其资料？已挂载的知识库须先解除关联。'))return;if(commit(removeOfficialKnowledge(store,user,k.id),'知识库已删除')){setSelected('');k.entries.forEach(e=>{if(e.asset)void discardCourseFile(e.asset).catch(()=>{})})}};
- const removeEntry=(id:string)=>{if(!base||!window.confirm('删除此资料？挂载该知识库的分身将无法检索此资料。'))return;const asset=base.entries.find(e=>e.id===id)?.asset;if(commit(changeOfficialEntry(store,user,base.id,{type:'remove',id}),'资料已删除')&&asset)void discardCourseFile(asset).catch(()=>{})};
+ const removeEntry=(id:string)=>{if(!base||!window.confirm('删除此资料后无法恢复。确认删除？')||!confirmImpact(base.id,'删除资料'))return;const asset=base.entries.find(e=>e.id===id)?.asset;if(commit(changeOfficialEntry(store,user,base.id,{type:'remove',id}),'资料已删除')&&asset)void discardCourseFile(asset).catch(()=>{})};
  if(!canManageAdminPage(store,user,'知识库治理'))return <p>当前账号无知识库管理权限。</p>;
  const privateBases=Object.entries(store.personal).flatMap(([owner,p])=>(p.knowledgeBases||[]).map(k=>({owner,k})));
+ const filteredBases=bases.filter(k=>k.name.toLowerCase().includes(query.trim().toLowerCase()));
+ const filteredEntries=(base?.entries||[]).filter(e=>e.title.toLowerCase().includes(query.trim().toLowerCase()));
+ const filteredPrivate=privateBases.filter(({owner,k})=>(owner+' '+k.name).toLowerCase().includes(query.trim().toLowerCase()));
  return <section className="official-panel">
   <div className="official-toolbar"><div><h1>知识库管理</h1><p>维护官方知识资料，查看授权范围内的知识库状态。</p></div></div>
-  <div className="official-tabs">{['官方知识库','授权治理'].map(t=><button key={t} className={tab===t?'active':''} aria-pressed={tab===t} onClick={()=>{setTab(t);setSelected('');setQuery('');setError('')}}>{t}</button>)}</div>
+  <div className="official-tabs">{['官方知识库','授权治理'].map(t=><button key={t} className={tab===t?'active':''} aria-pressed={tab===t} onClick={()=>{setTab(t);setPage(0);setSelected('');setQuery('');setError('')}}>{t}</button>)}</div>
   {tab==='官方知识库'&&!base&&<><div className="official-toolbar"><div><h2>官方知识库</h2><p>创建可供官方分身挂载的知识库。</p></div><button className="primary" onClick={()=>edit()}><Plus size={16}/> 新建知识库</button></div>
-   <div className="official-filters"><input aria-label="搜索官方知识库" placeholder="搜索知识库名称" value={query} onChange={e=>setQuery(e.target.value)}/><small>共 {bases.length} 个</small></div>
-   <div className="official-grid">{bases.filter(k=>k.name.toLowerCase().includes(query.trim().toLowerCase())).map(k=><article className="official-card" key={k.id}><div className="official-card-top"><span className="official-icon"><BookOpen size={22}/></span><span className={'official-status '+(k.enabled?'live':'')}>{k.enabled?'已启用':'已停用'}</span></div><h3>{k.name}</h3><p>{k.intro||'暂无简介'}</p><div className="official-meta">{k.visibility} · {k.entries.length} 份资料</div><div className="official-actions"><button onClick={()=>setSelected(k.id)}>查看资料</button><button onClick={()=>edit(k)}>编辑</button><button onClick={()=>removeBase(k)}>删除</button></div></article>)}</div>
-   {!bases.filter(k=>k.name.toLowerCase().includes(query.trim().toLowerCase())).length&&<div className="official-empty"><BookOpen size={28}/><b>暂无匹配的官方知识库</b><span>新建知识库后添加资料。</span></div>}</>}
-  {tab==='官方知识库'&&base&&<><div className="official-toolbar"><div><button onClick={()=>{setSelected('');setError('')}}>← 返回知识库</button><h2>{base.name}</h2><p>{base.intro} · {base.visibility} · {base.enabled?'已启用':'已停用'}</p></div><div className="official-actions"><button onClick={()=>edit(base)}>编辑信息</button><button className="primary" onClick={add}><Plus size={16}/> 添加资料</button></div></div>
-   <details className="official-retrieval"><summary>测试知识检索</summary><div className="official-filters"><input aria-label="检索测试问题" placeholder="输入问题或关键词" value={searchTest} onChange={e=>setSearchTest(e.target.value)}/><button disabled={!searchTest.trim()} onClick={()=>setTestQuery(searchTest.trim())}>检索</button></div>{testQuery&&<div>{testOfficialKnowledge(store,user,[base.id],testQuery).map(h=><p key={h.entryId+h.label}><b>{h.label}</b><br/>{h.text}</p>)}{!testOfficialKnowledge(store,user,[base.id],testQuery).length&&<p className="muted">未命中启用资料。</p>}</div>}</details>
-   <div className="official-filters"><input aria-label="搜索资料" placeholder="搜索资料名称" value={query} onChange={e=>setQuery(e.target.value)}/><button onClick={()=>commit(changeOfficialEntry(store,user,base.id,{type:'repair'}),'索引已重建')}>重建索引</button></div>
-   <div className="official-grid">{base.entries.filter(e=>e.title.toLowerCase().includes(query.toLowerCase())).map(e=><article className="official-card" key={e.id}><div className="official-card-top"><span className="official-icon"><Database size={20}/></span><span className={'official-status '+(e.enabled?'live':'')}>{e.enabled?'已启用':'已停用'}</span></div><h3>{e.title}</h3><p>{e.asset&&fileStates[e.asset.id]!=='ready'?'原文待检查 · ':''}{e.sections.length} 个文本片段 · {new Date(e.updatedAt).toLocaleDateString()}</p><div className="official-actions"><button onClick={()=>{setEditId(e.id);setTitle(e.title);setContent(e.content);setFile(undefined);setMode(e.asset?"file":"text");setError("");setEntry(true)}}>替换 / 编辑</button><button disabled={!!e.asset&&fileStates[e.asset.id]!=='ready'} onClick={()=>e.asset?setPreview(e.asset):setContentPreview({title:e.title,content:e.content})}>预览</button><button onClick={()=>commit(changeOfficialEntry(store,user,base.id,{type:'toggle',id:e.id}),'资料状态已更新')}>{e.enabled?'停用':'启用'}</button><button onClick={()=>removeEntry(e.id)}>删除</button></div></article>)}</div>
-   {!base.entries.length&&<div className="official-empty">暂无资料，请添加文本或文件。</div>}</>}
-  {tab==='授权治理'&&<><div className="official-toolbar"><div><h2>个人知识库状态</h2><p>仅展示授权治理所需的元数据，资料内容由创建者管理。</p></div></div><div className="official-filters"><input aria-label="搜索账号或知识库" placeholder="搜索账号或知识库" value={query} onChange={e=>setQuery(e.target.value)}/></div>
-   <div className="official-grid">{privateBases.filter(({owner,k})=>(owner+' '+k.name).toLowerCase().includes(query.toLowerCase())).map(({owner,k})=><article className="official-card" key={owner+k.id}><span className="official-status">个人私有</span><h3>{k.name}</h3><p>账号 {owner} · {k.entries.length} 份资料</p><div className="official-actions"><button onClick={()=>{if(window.confirm('重建此知识库的本地文本索引？'))commit(repairPersonalKnowledgeIndex(store,user,owner,k.id),'索引已重建')}}>重建索引</button></div></article>)}</div>{!privateBases.length&&<div className="official-empty">暂无个人知识库记录。</div>}</>}
+   <div className="official-filters"><input aria-label="搜索官方知识库" placeholder="搜索知识库名称" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><small>共 {filteredBases.length} 个</small></div>
+   <div className="official-grid">{managementPageSlice(filteredBases,page).map(k=><article className="official-card" key={k.id}><div className="official-card-top"><span className="official-icon"><BookOpen size={22}/></span><span className={'official-status '+(k.enabled?'live':'')}>{k.enabled?'已启用':'已停用'}</span></div><h3>{k.name}</h3><p>{k.intro||'暂无简介'}</p><div className="official-meta">{k.visibility} · {k.entries.length} 份资料 · 挂载 {officialKnowledgeImpact(store,k.id).mountedOfficial+officialKnowledgeImpact(store,k.id).mountedPersonal} 个分身</div><div className="official-actions"><button onClick={()=>{setSelected(k.id);setPage(0)}}>查看资料</button><button onClick={()=>edit(k)}>编辑</button><button disabled={!officialKnowledgeImpact(store,k.id).canDelete} title={!officialKnowledgeImpact(store,k.id).canDelete?'请先解除分身关联':'删除知识库及全部资料'} onClick={()=>removeBase(k)}>删除</button></div></article>)}</div>
+   <ManagementPagination page={page} total={filteredBases.length} onChange={setPage}/>
+   {!filteredBases.length&&<div className="official-empty"><BookOpen size={28}/><b>{bases.length?'暂无匹配的官方知识库':'还没有官方知识库'}</b><span>{bases.length?'调整搜索条件后重试。上方可清除搜索内容。':'新建知识库后添加资料。'}</span></div>}</>}
+  {tab==='官方知识库'&&base&&<><div className="official-toolbar"><div><button onClick={()=>{setSelected('');setQuery('');setSearchTest('');setTestQuery('');setError('')}}>← 返回知识库</button><h2>{base.name}</h2><p>{base.intro} · {base.visibility} · {base.enabled?'已启用':'已停用'}</p></div><div className="official-actions"><button onClick={()=>edit(base)}>编辑信息</button><button className="primary" onClick={add}><Plus size={16}/> 添加资料</button></div></div>
+   <details className="official-retrieval"><summary>测试知识检索</summary><div className="official-filters"><input aria-label="检索测试问题" placeholder="输入问题或关键词" value={searchTest} onChange={e=>{setSearchTest(e.target.value);setTestQuery('')}}/><button disabled={!searchTest.trim()} onClick={()=>setTestQuery(searchTest.trim())}>检索</button></div>{testQuery&&<div>{testOfficialKnowledge(store,user,[base.id],testQuery).map(h=><p key={h.entryId+h.label}><b>{h.label}</b><br/>{h.text}</p>)}{!testOfficialKnowledge(store,user,[base.id],testQuery).length&&<p className="muted">未命中启用资料。</p>}</div>}</details>
+   <div className="official-filters"><input aria-label="搜索资料" placeholder="搜索资料名称" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><button disabled={!base.entries.length} title="重建文本索引并保留资料版本" onClick={()=>commit(changeOfficialEntry(store,user,base.id,{type:'repair'}),'索引已重建')}>重建索引</button>{base.indexRebuiltAt&&<small>上次重建 {new Date(base.indexRebuiltAt).toLocaleString()}</small>}</div>
+   <div className="official-grid">{managementPageSlice(filteredEntries,page).map(e=><article className="official-card" key={e.id}><div className="official-card-top"><span className="official-icon"><Database size={20}/></span><span className={'official-status '+(e.enabled?'live':'')}>{e.enabled?'已启用':'已停用'}</span></div><h3>{e.title}</h3><p>{e.asset&&fileStates[e.asset.id]!=='ready'?'原文待检查 · ':''}{e.sections.length} 个文本片段 · {new Date(e.updatedAt).toLocaleDateString()}</p><div className="official-actions"><button onClick={()=>{baseline.current=JSON.stringify({title:e.title,content:e.content,mode:e.asset?"file":"text",editId:e.id});setEditId(e.id);setTitle(e.title);setContent(e.content);setFile(undefined);setMode(e.asset?"file":"text");setError("");setEntry(true)}}>{e.asset?'替换文件':'编辑文本'}</button><button disabled={!!e.asset&&fileStates[e.asset.id]!=='ready'} onClick={()=>e.asset?setPreview(e.asset):setContentPreview({title:e.title,content:e.content})}>预览</button><button onClick={()=>{if(confirmImpact(base.id,e.enabled?'停用资料':'启用资料'))commit(changeOfficialEntry(store,user,base.id,{type:'toggle',id:e.id}),'资料状态已更新')}}>{e.enabled?'停用':'启用'}</button><button onClick={()=>removeEntry(e.id)}>删除</button></div></article>)}</div>
+   <ManagementPagination page={page} total={filteredEntries.length} onChange={setPage}/>
+   {!filteredEntries.length&&<div className="official-empty">{base.entries.length?'暂无匹配资料，请调整搜索。':'暂无资料，请添加文本或文件。'}</div>}</>}
+  {tab==='授权治理'&&<><div className="official-toolbar"><div><h2>个人知识库状态</h2><p>仅展示授权治理所需的元数据，资料内容由创建者管理。</p></div></div><div className="official-filters"><input aria-label="搜索账号或知识库" placeholder="搜索账号或知识库" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></div>
+   <div className="official-grid">{managementPageSlice(filteredPrivate,page).map(({owner,k})=><article className="official-card" key={owner+k.id}><span className="official-status">个人私有</span><h3>{k.name}</h3><p>账号 {owner} · {k.entries.length} 份资料</p><div className="official-actions"><button onClick={()=>{if(window.confirm('重建此知识库的本地文本索引？'))commit(repairPersonalKnowledgeIndex(store,user,owner,k.id),'索引已重建')}}>重建索引</button></div></article>)}</div><ManagementPagination page={page} total={filteredPrivate.length} onChange={setPage}/>{!filteredPrivate.length&&<div className="official-empty">{privateBases.length?'暂无匹配的个人知识库。':'暂无个人知识库记录。'}</div>}</>}
   {error&&!draft&&!entry&&<p role="alert" className="official-error">{error}</p>}
   {(draft||entry)&&<div className="overlay" onClick={close}><div ref={dialog} className="modal official-dialog compact" role="dialog" aria-modal="true" aria-label={entry?'添加资料':'知识库信息'} onClick={e=>e.stopPropagation()}>
    <div className="official-dialog-head"><h2>{entry?(editId?'编辑资料':'添加资料'):draft?.id?'编辑知识库':'新建知识库'}</h2><button aria-label="关闭" onClick={close} disabled={busy}>×</button></div>
@@ -71,7 +86,7 @@ export function OfficialKnowledgePanel({store,user,setStore,notify}:{store:Store
    {entry&&<>{!editId&&<div className="official-tabs">{(['text','file'] as const).map(m=><button key={m} className={mode===m?'active':''} onClick={()=>setMode(m)}>{m==='text'?'手动录入':'上传文件'}</button>)}</div>}
     {mode==='text'?<><label className="field">资料标题<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)}/></label><label className="field">正文<textarea rows={8} maxLength={100000} value={content} onChange={e=>setContent(e.target.value)}/></label></>:<label className="field">PDF、DOCX、PPTX、XLSX（25 MB 内）<input type="file" accept=".pdf,.docx,.pptx,.xlsx" onChange={e=>setFile(e.target.files?.[0])}/></label>}</>}
    {error&&<p role="alert" className="official-error">{error}</p>}</div>
-   <div className="official-dialog-foot"><button disabled={busy} onClick={close}>取消</button><button className="primary" disabled={busy} onClick={()=>draft?(()=>{if(commit(saveOfficialKnowledge(store,user,draft),'知识库已保存'))setDraft(null)})():void addEntry()}>{busy?'处理中…':'保存'}</button></div>
+   <div className="official-dialog-foot"><button disabled={busy} onClick={close}>取消</button><button className="primary" disabled={busy||!dirty||!!draft&&!draft.name.trim()||entry&&(mode==='text'?(!title.trim()||!content.trim()):!file)} onClick={()=>draft?(()=>{if(draft.id&&!confirmImpact(draft.id,'更新知识库信息'))return;if(commit(saveOfficialKnowledge(store,user,draft),'知识库已保存'))setDraft(null)})():void addEntry()}>{busy?'处理中…':entry?(editId?'保存资料':'添加资料'):draft?.id?'保存修改':'保存'}</button></div>
   </div></div>}
   {preview&&<CourseDocumentPreview course={{name:'官方知识库',materials:[preview.originalName],materialAssets:{[preview.originalName]:preview}} as Course} name={preview.originalName} onClose={()=>setPreview(undefined)} fitToWidth/>}
   {textPreview&&<TextPreview value={textPreview} onClose={()=>setContentPreview(undefined)}/>}

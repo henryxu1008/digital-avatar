@@ -22,8 +22,7 @@ import type {DocumentHit} from './course-file-meta.ts';
 import type {AttachmentEvidence} from './course-chat-attachment.ts';
 import {productKnowledgeMatches} from './product-knowledge.ts';
 import {officialKnowledgeIssue,officialKnowledgeMatch} from './official-knowledge.ts';
-import {platformSkills} from './platform-skills.ts';
-import {configuredModel} from './model-connection.ts';
+import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
 
 export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;profilePhoto?:string;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
@@ -51,7 +50,7 @@ export function marketEntries(s:Store,platform:DiscoverAgent[]):MarketEntry[]{
  const official:MarketEntry[]=(s.platformServices||[]).flatMap(p=>{
   const a=platform.find(a=>a.id===p.agentId&&!a.ownerId&&a.courseId===undefined);
   const config=s.platformAgents?.find(x=>x.id===p.agentId);
-  if(!p.published||!a||config&&(!s.models.some(m=>m.id===config.modelId&&m.enabled&&configuredModel(m))||officialKnowledgeIssue(s,config.knowledgeIds||[],true)||config.skillIds.some(id=>!platformSkills(s).some(k=>k.id===id&&k.enabled)))||contentBlocked(s,[p.name,p.description,config?.prompt||'',...Object.values(config?.personality||{})].join(' '),'公开发布'))return [];
+  if(!a||officialAvatarUnavailableReason(s,p))return [];
   const product:TrainingProduct={id:p.id,name:p.name,description:p.description,avatarId:0,skillId:p.agentId,price:p.inputRate,status:'已发布',updatedAt:p.version,policy:{category:p.category,inputRate:p.inputRate,outputRate:p.outputRate,pricingMode:p.pricingMode,freeCourseIds:[]}};
   return [{key:'service:platform:'+p.id,name:p.name,intro:p.description,kind:'智能体' as const,image:config?.image||a.image,products:[product],providerName:config?.name||a.name,welcome:config?.welcome||a.welcome}];
  });

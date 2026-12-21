@@ -8,7 +8,7 @@ try{
  browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.setDefaultTimeout(10000);
  const btn=name=>page.getByRole('button',{name,exact:true});
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
- await page.goto(origin);await btn('管理端').click();await page.getByLabel('校园账号',{exact:true}).fill('A001');
+ await page.goto(origin);await btn('管理端').click();await btn('校园账号').click();await page.getByLabel('校园账号',{exact:true}).fill('A001');
  await page.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
  await page.goto(route('管理端','模型管理'));await btn('＋ 新增模型').click();
  const modelDialog=page.getByRole('dialog',{name:'模型配置'});

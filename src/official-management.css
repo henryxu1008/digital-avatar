@@ -38,3 +38,10 @@
 .official-answer{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f7fc;padding:14px;border-radius:10px;line-height:1.6}
 .official-error{color:#a92e40;background:#fff2f3;border-radius:8px;padding:10px}
 @media(max-width:600px){.official-toolbar{align-items:flex-start;flex-wrap:wrap}.official-dialog-head,.official-dialog-body,.official-dialog-foot{padding:14px}.official-dialog-foot{flex-wrap:wrap}}
+.official-status.warning{background:#fff0d8;color:#80520b}
+.official-pagination{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;color:#65718a;font-size:13px}
+.official-pagination span{margin-right:auto}
+.official-avatar-image{width:42px;height:42px;object-fit:cover;border-radius:12px}
+.official-retrieval{padding:12px 16px;background:#f7f8fc;border:1px solid #e0e4ee;border-radius:12px}
+.official-retrieval summary{cursor:pointer;color:#5145b9;font-weight:600}
+.official-avatar-preview{width:48px;height:48px;object-fit:cover;border-radius:12px;vertical-align:middle;margin:0 12px 10px 0;border:1px solid #e1e3ef}

@@ -19,12 +19,22 @@ try{
  dialog=page.getByRole('dialog',{name:'添加资料'});
  await dialog.getByLabel('资料标题').fill('税收原则');
  await dialog.getByLabel('正文').fill('税收原则包括公平原则和效率原则。');
- await dialog.getByRole('button',{name:'保存',exact:true}).click();
+ await dialog.getByRole('button',{name:'添加资料',exact:true}).click();
  await page.getByText('税收原则',{exact:true}).waitFor();
+ await page.getByText('测试知识检索',{exact:true}).click();
+ await page.getByLabel('检索测试问题').fill('税收原则');
+ await page.getByRole('button',{name:'检索',exact:true}).click();
+ await page.getByText('税收原则包括公平原则和效率原则。').waitFor();
+ await page.getByRole('button',{name:'重建索引'}).click();
+ await page.getByLabel('搜索资料').fill('不存在的资料');
+ await page.getByText('暂无匹配资料，请调整搜索。').waitFor();
+ await page.getByLabel('搜索资料').fill('');
  await page.evaluate(()=>{const k='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(k));s.models=[{id:77,name:'local-model',provider:'Local',enabled:true,connection:{kind:'ollama',endpoint:'http://localhost:11434'},inputs:['text'],outputs:['text'],tasks:['chat']}];localStorage.setItem(k,JSON.stringify(s))});
  await page.goto(route('管理端','商品管理'));await page.reload();
  await page.getByRole('button',{name:'创建官方分身'}).click();
  dialog=page.getByRole('dialog',{name:'官方智能分身配置'});
+ await dialog.getByRole('button',{name:'保存并发布'}).click();
+ await dialog.getByRole('alert').getByText('请填写分身名称。').waitFor();
  await dialog.getByLabel('分身名称').fill('公共经济助手');
  await dialog.getByLabel('用途说明').fill('讲解公共经济学');
  await dialog.getByLabel('任务指引').fill('解释税收原则。');
@@ -37,6 +47,13 @@ try{
  await dialog.getByLabel('输出费率').fill('2');
  await dialog.getByRole('button',{name:'保存并发布'}).click();
  await page.getByRole('heading',{name:'公共经济助手'}).waitFor();
+ await page.getByRole('button',{name:'编辑分身'}).click();
+ dialog=page.getByRole('dialog',{name:'官方智能分身配置'});
+ assert.equal(await dialog.getByRole('button',{name:'保存并更新'}).isDisabled(),true);
+ await dialog.getByLabel('用途说明').fill('修改后的说明');
+ page.once('dialog',d=>d.accept());
+ await dialog.getByRole('button',{name:'取消',exact:true}).click();
+ await dialog.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);
  console.log('Official knowledge and avatar management browser flow passed');
 }finally{await browser?.close();server.kill()}

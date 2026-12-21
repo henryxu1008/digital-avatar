@@ -10,6 +10,7 @@ import type {PersonalitySnapshot} from './avatar-personality.ts';
 import {validPersonality} from './avatar-personality.ts';
 import {officialKnowledgeIssue} from './official-knowledge.ts';
 import {contentBlocked} from './content-safety.ts';
+import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
 
 export type PlatformAgentConfig={id:string;name:string;intro:string;prompt:string;modelId:number;knowledge:string;skillIds:string[];welcome:string;personality?:PersonalitySnapshot;knowledgeIds?:string[];image?:string};
 export type PlatformAgentInput=Omit<PlatformAgentConfig,'id'>;
@@ -29,7 +30,9 @@ export function saveOfficialAvatar(s:Store,u:User,presets:DiscoverAgent[],produc
  const config:PlatformAgentConfig={...input,id,name:input.name.trim(),intro:input.intro.trim(),skillIds:[...new Set(input.skillIds)]};
  const next=audit({...s,platformAgents:[config,...(s.platformAgents||[]).filter(a=>a.id!==id)]},actor,'保存官方智能分身 '+config.name);
  const saved=savePlatformService(next,actor,platformAgentsFor(next,presets),{...product,agentId:id},publish);
- return saved===next?s:saved;
+ if(saved===next)return s;
+ const listing=saved.platformServices?.find(p=>p.agentId===id);
+ return publish&&(!listing||officialAvatarUnavailableReason(saved,listing))?s:saved;
 }
 export function platformAgentsFor(s:Store,presets:DiscoverAgent[]):DiscoverAgent[]{
  const ids=new Set(presets.map(a=>a.id));
