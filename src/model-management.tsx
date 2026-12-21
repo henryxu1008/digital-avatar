@@ -1,3 +1,6 @@
+import {newModels} from './provider-catalog';
+import {ProviderPanel} from './provider-panel';
+import {providerKey} from './provider-catalog';
 import {useEffect,useRef,useState} from 'react';
 import {ModelCatalogRow} from './model-catalog-row';
 import type {Model,Store,User} from './identity';
@@ -202,10 +205,10 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   const controller=new AbortController();abort.current=controller;setBusy(true);setResult('');setPreview(undefined);
   try{
    if(testMode==='text'&&c){
-    const r=await testModelConnection(c,m.name,key,question,controller.signal);
+    const r=await testModelConnection(c,m.name,key||shared,question,controller.signal);
     if(!controller.signal.aborted)setResult(r.text+'\n模型 · '+r.model);
    }else if(testMode!=='text'&&m.mediaBilling&&validMediaBilling(m,m.mediaBilling)){
-    const r=await generateMedia(m.mediaBilling,m.name,testMode,question,testMode==='image-generation'?1:5,key,controller.signal);
+    const r=await generateMedia(m.mediaBilling,m.name,testMode,question,testMode==='image-generation'?1:5,key||shared,controller.signal);
     if(!controller.signal.aborted){setPreview({url:URL.createObjectURL(r.blob),task:testMode});setResult('媒体测试成功。')}
    }else throw Error('当前媒体接口未配置。');
    if(!controller.signal.aborted)setChecks(d=>({...d,[m.id]:{snapshot:JSON.stringify(m),ok:true,time:new Date().toLocaleTimeString()}}));
@@ -214,6 +217,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   finally{if(!controller.signal.aborted)setBusy(false)}
  }
  const current=store.models.find(m=>m.id===testing),currentConnection=current&&modelConnection(current);
+ const shared=providerKey(user.id,current,testMode!=='text');
  const testModes:('text'|MediaTask)[]=current?[
   ...(configuredModel(current)?['text' as const]:[]),
   ...(validMediaBilling(current,current.mediaBilling)?mediaTasks.filter(t=>!!current.mediaBilling?.rates[t]):[])
@@ -232,7 +236,15 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  });
  const pages=Math.max(1,Math.ceil(filtered.length/12)),currentPage=Math.min(page,pages);
  const resetFilters=()=>{setQuery('');setScope('all');setStatusFilter('all');setPage(1)};
- return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">为每个模型配置接入方式，保存后可测试连接。</p></div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
+ return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">选择厂商批量导入，也可单独新增模型。</p></div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
+ <ProviderPanel owner={user.id} onImport={(p,names)=>{
+  const actor=authorized();if(!actor)return;
+  const added=newModels(store.models,store.nextModelId||1,p,names);
+  if(!added.length){notify('这些模型已存在。');return}
+  setStore(audit({...store,nextModelId:added[added.length-1].id+1,models:[...store.models,...added]},actor,'导入 '+p.name+' 模型 '+added.length+' 个'));
+  resetFilters();setPage(Math.floor(store.models.length/12)+1);
+  notify('已导入 '+added.length+' 个模型，跳过 '+(names.length-added.length)+' 个重复项。');
+ }}/>
  <div className="course-filters"><input aria-label="搜索模型" placeholder="搜索模型或供应商" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
  <select aria-label="接入类型筛选" value={scope} onChange={e=>{setScope(e.target.value);setPage(1)}}><option value="all">全部接入类型</option><option value="external">外部接口</option><option value="local">本地接口</option></select>
  <select aria-label="模型状态筛选" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}><option value="all">全部状态</option><option value="pending">待配置</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select>
@@ -336,12 +348,12 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <p className="muted">{(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')?'请求将从当前浏览器发送至配置的本地服务。localhost 指当前设备。HTTPS 页面可能无法访问 HTTP 服务。':testMode==='text'&&currentConnection?.transport==='proxy'?'测试将通过配置的代理发送密钥，可能产生费用。请确认代理可信。':'测试会向配置的云端发送问题和密钥，可能产生费用。请使用限额测试密钥。'}</p>
  {busy&&<p className="muted">停止等待后，服务仍可能已处理请求并计费。</p>}
  {testChanged&&<p role="alert">模型配置已变更。请关闭窗口并重新测试。</p>}
- <label className="field">API Key{(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')?'（可选）':''}<input type="password" autoComplete="off" disabled={busy||testChanged} required={!(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')} value={key} onChange={e=>{setKey(e.target.value);setResult('');setPreview(undefined)}}/></label>
+ {shared&&<p className="muted">已使用供应商密钥，留空即可测试。</p>}<label className="field">API Key{(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')?'（可选）':''}<input type="password" autoComplete="off" disabled={busy||testChanged} required={!shared&&!(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')} value={key} onChange={e=>{setKey(e.target.value);setResult('');setPreview(undefined)}}/></label>
  <label className="field">{testMode==='text'?'测试问题':'生成内容'}<textarea required disabled={busy||testChanged} maxLength={2000} value={question} onChange={e=>{setQuestion(e.target.value);setResult('');setPreview(undefined)}}/></label>
  {testMode!=='text'&&<p className="muted">测试将生成真实媒体，可能产生供应商费用。{testMode==='image-generation'?'请求生成 1 张图片。':current.mediaBilling?.protocol==='openai-speech'?'语音长度由输入内容决定。':'请求的音视频时长上限为 5 秒。'}此测试不扣平台积分。</p>}
  {preview&&(preview.task==='image-generation'?<img src={preview.url} alt="测试生成的图片" style={{maxWidth:'100%',maxHeight:240}}/>:preview.task==='speech-synthesis'?<audio controls src={preview.url}/>:<video controls src={preview.url} style={{maxWidth:'100%',maxHeight:240}}/>)}
  {result&&<pre role="status" style={{whiteSpace:'pre-wrap'}}>{result}</pre>}
- <div className="modal-actions"><button type="button" onClick={close}>{busy?'停止并关闭':'关闭'}</button><button type="submit" className="primary" disabled={busy||testChanged||!question.trim()||!(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')&&!key.trim()}>{busy?'测试中…':'发送测试'}</button></div>
+ <div className="modal-actions"><button type="button" onClick={close}>{busy?'停止并关闭':'关闭'}</button><button type="submit" className="primary" disabled={busy||testChanged||!question.trim()||!(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')&&!(key||shared).trim()}>{busy?'测试中…':'发送测试'}</button></div>
  </form>:<><p role="alert">模型已删除或接入配置已失效。</p><div className="modal-actions"><button onClick={close}>关闭</button></div></>}</div></div>}
  </section>
 }
