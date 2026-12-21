@@ -11,6 +11,16 @@ export type DistributionRecipient={id:string;name:string;status:'pending'|'succe
 export type DistributionJob={id:string;role:AllocationRole;amount:number;note?:string;scopeLabel:string;actorId:string;createdAt:string;updatedAt:string;sequence:number;batchIds:string[];recipients:DistributionRecipient[]};
 export type DistributionRequest={id:string;role:AllocationRole;amount:number;note?:string;scopeLabel:string;recipientIds:string[]};
 
+/** Surface recent identical requests so an operator can confirm an intentional repeat. */
+export function recentMatchingDistribution(s:Store,r:DistributionRequest,now=Date.now()):DistributionJob|undefined{
+ const ids=new Set(r.recipientIds);
+ return (s.creditDistributionJobs||[]).find(j=>{
+  const age=now-Date.parse(j.createdAt);
+  return age>=0&&age<=24*60*60*1000&&j.role===r.role&&j.amount===r.amount&&
+   j.recipients.length===ids.size&&j.recipients.every(x=>ids.has(x.id));
+ });
+}
+
 export function scopedDistributionRecipients(s:Store,role:AllocationRole,scope:DistributionScope){
  const recipients=allocationRecipients(s,role);
  if(scope.kind==='all')return recipients;

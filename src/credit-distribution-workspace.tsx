@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import type {Store,User} from './identity';
 import {roundPoints} from './identity';
 import {allocationRecipients,type AllocationRole} from './credit-allocation';
-import {createDistributionJob,distributionCounts,DISTRIBUTION_BATCH_SIZE,processDistributionBatch,retryDistributionFailures,scopedDistributionRecipients,type DistributionJob,type DistributionRequest} from './credit-distribution-jobs';
+import {createDistributionJob,distributionCounts,DISTRIBUTION_BATCH_SIZE,processDistributionBatch,retryDistributionFailures,scopedDistributionRecipients,recentMatchingDistribution,type DistributionJob,type DistributionRequest} from './credit-distribution-jobs';
 import {organizationTreeRows,organizationPath,organizationPathItems} from './organization-tree';
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -58,7 +58,9 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
  const [role,setRole]=useState<AllocationRole>('教师端'),[org,setOrg]=useState(''),[cls,setCls]=useState(''),[query,setQuery]=useState('');
  const [switchRole,setSwitchRole]=useState<AllocationRole|null>(null);
  const [selected,setSelected]=useState<Set<string>>(new Set()),[onlySelected,setOnlySelected]=useState(false),[page,setPage]=useState(0);
+ const [clearedSelection,setClearedSelection]=useState<Set<string>|null>(null);
  const [amount,setAmount]=useState(''),[note,setNote]=useState(''),[pending,setPending]=useState<DistributionRequest|null>(null),[error,setError]=useState(''),[previewPage,setPreviewPage]=useState(0);
+ const [repeatConfirmed,setRepeatConfirmed]=useState(false);
  const confirming=useRef(false),allBox=useRef<HTMLInputElement>(null),dialog=useDialogKeyboard(!!pending,()=>setPending(null));
  const switchDialog=useDialogKeyboard(!!switchRole,()=>setSwitchRole(null));
  const accounts=useMemo(()=>allocationRecipients(store,role),[store,role]);
@@ -70,35 +72,38 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
   return accounts.filter(a=>(!org||orgPaths.get(a.orgId)?.some(o=>o.id===org))&&(!classIds||classIds.has(a.id))&&
    (!term||[a.name,a.id,a.number,...(orgPaths.get(a.orgId)||[]).map(o=>o.name)].join(' ').toLowerCase().includes(term)));
  },[accounts,store,role,cls,org,query,orgPaths]);
- const visible=onlySelected?filtered.filter(a=>selected.has(a.id)):filtered;
+ const visible=onlySelected?accounts.filter(a=>selected.has(a.id)):filtered;
  const selectedInFilter=filtered.filter(a=>selected.has(a.id)).length;
  const missing=[...selected].filter(id=>!byId.has(id)).length;
  const pageSize=10,last=Math.max(0,Math.ceil(visible.length/pageSize)-1),current=Math.min(page,last);
  const validAmount=/^\d+(?:\.\d{1,4})?$/.test(amount.trim())&&Number(amount)>0&&Number(amount)<=1000000;
+ const matchingJob=useMemo(()=>pending?recentMatchingDistribution(store,pending):undefined,[store,pending]);
+ const pendingMissing=!!pending&&pending.recipientIds.some(id=>!byId.has(id));
  useEffect(()=>{if(allBox.current)allBox.current.indeterminate=selectedInFilter>0&&selectedInFilter<filtered.length},[selectedInFilter,filtered.length,onlySelected]);
  function changeRole(r:AllocationRole){
   if(r===role)return;
-  if(selected.size){setSwitchRole(r);return}
+  if(selected.size||amount||note){setSwitchRole(r);return}
   applyRole(r);
  }
  function applyRole(r:AllocationRole){
-  setRole(r);setOrg('');setCls('');setQuery('');setSelected(new Set());setOnlySelected(false);setPage(0);setError('');
+  setRole(r);setOrg('');setCls('');setQuery('');setSelected(new Set());setClearedSelection(null);setOnlySelected(false);setPage(0);setError('');
   setSwitchRole(null);
  }
  function toggleAll(){
+  setClearedSelection(null);
   setSelected(prev=>{const next=new Set(prev),remove=filtered.every(a=>prev.has(a.id));for(const a of filtered){if(remove)next.delete(a.id);else next.add(a.id)}return next});
  }
- function toggle(id:string){setSelected(prev=>{const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next})}
+ function toggle(id:string){setClearedSelection(null);setSelected(prev=>{const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next})}
  function preview(){
   if(!selected.size||!validAmount)return;
   if(missing){setError('部分已选账户已停用，请在已选名单中移除后重试。');return}
-  confirming.current=false;setError('');setPreviewPage(0);
-  setPending({id:crypto.randomUUID(),role,amount:Number(amount),note:note.trim(),scopeLabel:'手动选择 '+selected.size+' 人',recipientIds:[...selected]});
+  confirming.current=false;setError('');setPreviewPage(0);setRepeatConfirmed(false);
+  setPending({id:crypto.randomUUID(),role,amount:Number(amount),note:note.trim(),scopeLabel:'筛选与勾选 · '+selected.size+' 人',recipientIds:[...selected]});
  }
  function confirm(){
-  if(!pending||confirming.current)return;
+  if(!pending||confirming.current||pendingMissing||matchingJob&&!repeatConfirmed||runner.runningId)return;
   confirming.current=true;
-  try{runner.start(pending);setPending(null);setAmount('');setNote('');setSelected(new Set());setOnlySelected(false);setPage(0)}
+  try{runner.start(pending);setPending(null);setAmount('');setNote('');setSelected(new Set());setClearedSelection(null);setOnlySelected(false);setPage(0)}
   catch(e){confirming.current=false;setError(e instanceof Error?e.message:'发放失败，请重试。')}
  }
  const previewIds=pending?.recipientIds||[],previewLast=Math.max(0,Math.ceil(previewIds.length/20)-1);
@@ -106,14 +111,14 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
   <section className="cw-panel cw-scope-panel">
    <div className="cw-section-head"><div><h2>选择发放对象</h2><p>筛选账户后可全选筛选结果，也可逐个勾选。</p></div></div>
    <div className="cw-segment" aria-label="账户类型">{roles.map(r=><button key={r} aria-pressed={role===r} onClick={()=>changeRole(r)}>{roleLabel(r)}</button>)}</div>
-   <div className="cw-filters">
+   {!onlySelected&&<div className="cw-filters">
     <label>搜索账户<input placeholder="姓名、账号或工学号" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
     {role!=='访客端'&&<><label>所属组织<select value={org} onChange={e=>{setOrg(e.target.value);setPage(0)}}><option value="">全部组织</option>{organizationTreeRows(store).map(({org:o,depth})=><option key={o.id} value={o.id}>{'　'.repeat(depth)}{o.name}</option>)}</select></label>
     <label>关联班级<select value={cls} onChange={e=>{setCls(e.target.value);setPage(0)}}><option value="">全部班级</option>{store.classes.map(c=><option key={c.id} value={c.id}>{c.name} · {organizationPath(store,c.orgId)} · {c.id}</option>)}</select></label></>}
-   </div>
+   </div>}
    <div className="cw-list-head cw-selection-head">
     {!onlySelected?<label><input ref={allBox} type="checkbox" checked={!!filtered.length&&selectedInFilter===filtered.length} disabled={!filtered.length} onChange={toggleAll}/>选择全部筛选结果</label>:<span>已选账户</span>}
-    <label><input type="checkbox" checked={onlySelected} disabled={!selected.size&&!onlySelected} onChange={e=>{setOnlySelected(e.target.checked);if(e.target.checked){setQuery('');setOrg('');setCls('')}setPage(0)}}/>仅看已选</label>
+    <label><input type="checkbox" checked={onlySelected} disabled={!selected.size&&!onlySelected} onChange={e=>{setOnlySelected(e.target.checked);setPage(0)}}/>仅看已选</label>
     <span>共 {points(visible.length)} 人</span>
    </div>
    <div className="cw-accounts">{visible.slice(current*pageSize,(current+1)*pageSize).map(a=><label className="cw-account" key={a.id}>
@@ -121,10 +126,10 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
     <span className="cw-person"><b>{a.name}</b><small>{a.number} · {a.id}</small></span>
     <span className="cw-org">{(orgPaths.get(a.orgId)||[]).map(o=>o.name).join(' / ')||'—'}</span>
    </label>)}</div>
-   {!visible.length&&<div className="cw-empty">暂无符合条件的账户。</div>}
-   <div className="cw-pagination"><span>已选 {points(selected.size)} 人{missing>0&&' · '+missing+' 人已失效'}</span><div>{selected.size>0&&<button onClick={()=>{setSelected(new Set());setOnlySelected(false);setPage(0)}}>清空选择</button>}{last>0&&<><button disabled={!current} onClick={()=>setPage(current-1)}>上一页</button><span>{current+1} / {last+1}</span><button disabled={current===last} onClick={()=>setPage(current+1)}>下一页</button></>}</div></div>
+   {!visible.length&&<div className="cw-empty">暂无符合条件的账户。{!onlySelected&&(query||org||cls)&&<button className="cw-quiet" onClick={()=>{setQuery('');setOrg('');setCls('');setPage(0)}}>清除筛选</button>}</div>}
+   <div className="cw-pagination"><span>已选 {points(selected.size)} 人{!onlySelected&&selected.size>selectedInFilter&&' · 部分已选账户在当前筛选外'}{missing>0&&' · '+missing+' 人已失效'}</span><div>{selected.size>0&&<button onClick={()=>{setClearedSelection(new Set(selected));setSelected(new Set());setOnlySelected(false);setPage(0)}}>清空选择</button>}{clearedSelection&&<button onClick={()=>{setSelected(new Set(clearedSelection));setClearedSelection(null)}}>撤销清空</button>}{last>0&&<><button disabled={!current} onClick={()=>setPage(current-1)}>上一页</button><span>{current+1} / {last+1}</span><button disabled={current===last} onClick={()=>setPage(current+1)}>下一页</button></>}</div></div>
    {missing>0&&<p className="cw-error" role="alert">部分已选账户已停用或不存在。 <button onClick={()=>setSelected(prev=>new Set([...prev].filter(id=>byId.has(id))))}>移除失效账户</button></p>}
-   <p className="cw-scope-hint">全选包含所有分页的筛选结果。切换筛选条件会保留已选账户，切换账户类型会清空选择。</p>
+   <p className="cw-scope-hint">全选包含所有分页的筛选结果。切换筛选条件会保留已选账户，切换账户类型需确认清空选择。</p>
    {error&&!pending&&<p role="alert" className="cw-error">{error}</p>}
   </section>
   <section className="cw-panel cw-summary"><h2>发放额度</h2><p>积分进入账户共享余额。</p>
@@ -136,7 +141,7 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
    {runner.runningId&&<small>正在分批发放，请保持页面打开。</small>}
   </section>
   {switchRole&&<div className="overlay" onClick={()=>setSwitchRole(null)}><div ref={switchDialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="切换账户类型" onClick={e=>e.stopPropagation()}>
-   <h2>切换账户类型</h2><p>切换至{roleLabel(switchRole)}将清空已选的 {points(selected.size)} 位人员。</p>
+   <h2>切换账户类型</h2><p>切换至{roleLabel(switchRole)}将清空已选的 {points(selected.size)} 位人员。已填写的积分和备注将保留，请核对。</p>
    <div className="modal-actions"><button onClick={()=>setSwitchRole(null)}>取消</button><button className="cw-primary" onClick={()=>applyRole(switchRole)}>确认切换</button></div>
   </div></div>}
   {pending&&<div className="overlay" onClick={()=>setPending(null)}><div ref={dialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="确认批量发放" onClick={e=>e.stopPropagation()}>
@@ -144,8 +149,11 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
    <div className="cw-totals"><div><span>账户类型</span><b>{roleLabel(pending.role)}</b></div><div><span>人数</span><b>{points(previewIds.length)}</b></div><div><span>每人积分</span><b>{points(pending.amount)}</b></div><div><span>发放总额</span><strong>{points(roundPoints(pending.amount*previewIds.length))}</strong></div></div>
    <div className="cw-preview-names">{previewIds.slice(previewPage*20,(previewPage+1)*20).map(id=><div key={id}>{byId.get(id)?.name||'账户已失效'} · {id}</div>)}</div>
    {previewLast>0&&<div className="cw-pagination"><span>名单 {previewPage+1} / {previewLast+1}</span><div><button disabled={!previewPage} onClick={()=>setPreviewPage(previewPage-1)}>上一页</button><button disabled={previewPage===previewLast} onClick={()=>setPreviewPage(previewPage+1)}>下一页</button></div></div>}
-   {pending.note&&<p>备注 · {pending.note}</p>}{error&&<p className="cw-error" role="alert">{error}</p>}
-   <div className="modal-actions"><button onClick={()=>setPending(null)}>取消</button><button className="cw-primary" onClick={confirm}>确认发放</button></div>
+   {pending.note&&<p>备注 · {pending.note}</p>}
+   {pendingMissing&&<p className="cw-error" role="alert">部分账户已停用，请取消后重新核对名单。</p>}
+   {matchingJob&&<div className="cw-inline-warning" role="alert"><p>24 小时内已有相同人员和额度的发放任务，请先核对发放记录。</p><label><input type="checkbox" checked={repeatConfirmed} onChange={e=>setRepeatConfirmed(e.target.checked)}/>确认需要再次发放</label></div>}
+   {error&&<p className="cw-error" role="alert">{error}</p>}
+   <div className="modal-actions"><button onClick={()=>setPending(null)}>取消</button><button className="cw-primary" disabled={pendingMissing||!!matchingJob&&!repeatConfirmed||!!runner.runningId} onClick={confirm}>确认发放</button></div>
   </div></div>}
  </div>;
 }

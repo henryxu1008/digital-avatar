@@ -27,6 +27,10 @@ try{
  await p.getByRole('button',{name:'下一页'}).click();assert.equal(await p.locator('.cw-account input:checked').count(),1);
  await p.getByLabel('仅看已选').check();assert.equal(await p.locator('.cw-account input:checked').count(),10);
  await p.getByLabel('仅看已选').uncheck();
+ assert.equal(await p.getByLabel('搜索账户').inputValue(),'测试账号');
+ await p.getByRole('button',{name:'清空选择'}).click();
+ await p.getByRole('button',{name:'撤销清空'}).click();
+ assert.equal(await p.locator('.cw-account input:checked').count(),10);
  await p.getByRole('button',{name:'清空选择'}).click();
  await p.getByLabel('搜索账户').fill('学生');await p.getByLabel('选择全部筛选结果').check();
 
@@ -40,6 +44,13 @@ try{
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal(saved.personal['S-EXTRA'].points,12.5);assert.equal(saved.creditAllocationBatches[0].total,25);
  assert.equal(saved.creditAllocationBatches[0].note,'实训补充');
+ await p.getByLabel('选择全部筛选结果').check();
+ await p.getByRole('spinbutton',{name:'每人积分'}).fill('12.5');
+ await p.getByRole('button',{name:'核对发放'}).click();
+ assert.equal(await dialog.getByRole('button',{name:'确认发放'}).isDisabled(),true);
+ await dialog.getByLabel('确认需要再次发放').check();
+ assert.equal(await dialog.getByRole('button',{name:'确认发放'}).isEnabled(),true);
+ await dialog.getByRole('button',{name:'取消'}).click();
  await p.getByRole('button',{name:'发放记录',exact:true}).click();
  await p.getByLabel('搜索记录').fill('不存在的备注');await p.getByText('暂无符合条件的发放记录。').waitFor();
  await p.getByRole('button',{name:'清除筛选'}).click();

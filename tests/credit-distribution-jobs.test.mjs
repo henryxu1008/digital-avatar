@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {activeUser} from '../src/identity.ts';
-import {createDistributionJob,processDistributionBatch,retryDistributionFailures,distributionCounts,scopedDistributionRecipients} from '../src/credit-distribution-jobs.ts';
+import {createDistributionJob,processDistributionBatch,retryDistributionFailures,distributionCounts,scopedDistributionRecipients,recentMatchingDistribution} from '../src/credit-distribution-jobs.ts';
 
 function largeStore(){
  const s=seedStore(),student=s.users.find(u=>u.id==='S001');
@@ -42,4 +42,13 @@ test('scope and authorization reject invalid requests',()=>{
  const next=createDistributionJob(s,admin,request);
  assert.throws(()=>processDistributionBatch(next,student,'scope-job'));
  assert.throws(()=>retryDistributionFailures(next,student,'scope-job'));
+});
+
+test('recent matching distributions detect reordered recipients and changed notes',()=>{
+ const s=seedStore(),admin=activeUser(s,'A001');
+ const request={id:'repeat-check',role:'学生端',amount:3,scopeLabel:'测试',recipientIds:['S001'],note:'第一次'};
+ const next=createDistributionJob(s,admin,request),job=next.creditDistributionJobs[0],time=Date.parse(job.createdAt);
+ assert.equal(recentMatchingDistribution(next,{...request,id:'new',note:'第二次'},time)?.id,job.id);
+ assert.equal(recentMatchingDistribution(next,{...request,amount:4},time),undefined);
+ assert.equal(recentMatchingDistribution(next,request,time+86400001),undefined);
 });
