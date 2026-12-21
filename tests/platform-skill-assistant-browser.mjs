@@ -1,4 +1,4 @@
-import {openNewPlatformForm,openAssistantSettings} from './skill-management-navigation.mjs';
+import {openNewPlatformForm,openAssistantSettings,openSkillManagement} from './skill-management-navigation.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -49,8 +49,8 @@ try{
  await page.getByText(/连接成功 · test-model/).waitFor();
  await page.getByText('配置变更记录',{exact:true}).click();
  await page.getByText('暂无配置变更记录。').waitFor();
- await page.getByRole('button',{name:'配置助手'}).click();
- const settings=page.getByRole('dialog',{name:'技能创建助手配置'});
+ await page.getByRole('button',{name:'配置服务'}).click();
+ const settings=page.getByRole('dialog',{name:'技能生成服务配置'});
  await settings.getByLabel('模型标识').fill('my-model');
  await settings.getByRole('button',{name:'保存平台配置'}).click();
  await settings.getByRole('button',{name:'重新载入配置'}).click();
@@ -59,7 +59,7 @@ try{
  await settings.getByLabel('模型标识').fill('test-model');
  await settings.getByRole('button',{name:'保存平台配置'}).click();
  await settings.waitFor({state:'hidden'});
- await page.getByRole('button',{name:'关闭设置'}).click();
+ await openSkillManagement(page);
  await openNewPlatformForm(page);
  const dialog=page.getByRole('dialog',{name:'新增内置技能'});
  if(process.env.SKILL_EDITOR_SCREENSHOT){

@@ -17,9 +17,8 @@ try{
  assert.ok(await page.locator('.scard').count()>0);
  await page.getByRole('button',{name:'列表视图'}).click();assert.ok(await page.locator('.sgrid.rows').count());
  await page.setViewportSize({width:390,height:760});
- await page.getByRole('button',{name:'助手设置'}).click();
- await page.getByRole('dialog',{name:'技能助手设置'}).waitFor();
- await page.getByRole('button',{name:'关闭设置'}).click();
+ assert.equal(await page.getByRole('button',{name:'助手设置'}).count(),0);
+ assert.equal(await page.getByRole('button',{name:'高级管理',exact:true}).count(),0);
  await page.getByRole('button',{name:'创建技能',exact:true}).click();
  await page.getByRole('heading',{name:'创建技能',exact:true}).waitFor();
  console.log('Skill catalogue layout, filtering, settings and mobile navigation passed');

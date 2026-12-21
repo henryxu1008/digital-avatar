@@ -3,7 +3,15 @@ export async function openNewPlatformForm(page){
  await page.getByRole('button',{name:'使用表单配置'}).click();
 }
 export async function openAssistantSettings(page){
- await page.getByRole('button',{name:'助手设置',exact:true}).click();
+ const origin=new URL(page.url()).origin;
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
+ await page.reload();
+ await page.getByText('技能生成服务',{exact:true}).first().click();
+}
+export async function openSkillManagement(page){
+ const origin=new URL(page.url()).origin;
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('技能管理'));
+ await page.reload();
 }
 export async function skillMenu(page,name,action){
  const card=page.locator('.scard').filter({has:page.getByRole('heading',{name,exact:true})});

@@ -1,4 +1,4 @@
-import {openAssistantSettings} from './skill-management-navigation.mjs';
+import {openAssistantSettings,openSkillManagement} from './skill-management-navigation.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
  await page.goto(route('管理端','技能管理'));await page.reload();
  await openAssistantSettings(page);
- await btn('配置助手').click();let dialog=page.getByRole('dialog',{name:'技能创建助手配置'});
+ await btn('配置服务').click();let dialog=page.getByRole('dialog',{name:'技能生成服务配置'});
  await dialog.getByLabel('助手指令').fill('按课程要求编写技能草稿。');
  await dialog.getByLabel('示例（每行一条）').fill('整理教学案例\n设计练习');
  await dialog.getByLabel('学生端').uncheck();await dialog.getByRole('button',{name:'保存平台配置'}).click();
@@ -47,7 +47,7 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
  await page.goto(route('管理端','技能管理'));await page.reload();
  await openAssistantSettings(page);
- await btn('配置助手').click();dialog=page.getByRole('dialog',{name:'技能创建助手配置'});
+ await btn('配置服务').click();dialog=page.getByRole('dialog',{name:'技能生成服务配置'});
  await dialog.getByLabel('启用师生技能创建').uncheck();await dialog.getByRole('button',{name:'保存平台配置'}).click();
  await dialog.waitFor({state:'hidden'});
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));

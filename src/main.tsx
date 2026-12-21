@@ -1,3 +1,4 @@
+import {SkillCreationSettings} from './skill-creation-settings';
 import {Operations} from './operations';
 import {useBackupPlan} from './operations-tools';
 import {Studio} from './Studio';
@@ -544,7 +545,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&page==='记忆治理'&&<>{header(page,'管理记忆引擎配置及授权范围内的记忆记录。')}<MemoryGovernance store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&page==='技能管理'&&canManageAdminPage(store,user,page)&&<Studio openModels={()=>go('模型管理')} key={user.id} store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={avatarLeaveGuard}/>}
  {role==='管理端'&&page==='MCP工具管理'&&canManageAdminPage(store,user,page)&&<>{header(page,'管理外部 MCP 服务与工具授权。')}<McpManagementPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
- {role==='管理端'&&page==='模型管理'&&canManageAdminPage(store,user,page)&&<>{header(page,'管理模型及其云端或本地接入配置。')}<ModelManagement store={store} user={user} setStore={setStore} notify={setToast}/><GrsaiExportPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
+ {role==='管理端'&&page==='模型管理'&&canManageAdminPage(store,user,page)&&<>{header(page,'管理模型及其云端或本地接入配置。')}<ModelManagement store={store} user={user} setStore={setStore} notify={setToast}/><GrsaiExportPanel store={store} user={user} setStore={setStore} notify={setToast}/>{canManageAdminPage(store,user,'技能管理')&&<details className="skill-service-settings"><summary>技能生成服务</summary><SkillCreationSettings store={store} user={user} setStore={setStore} notify={setToast}/></details>}</>}
  {role==='管理端'&&page==='品牌与语言'&&<PlatformBrandPanel store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={brandLeaveGuard}/>}
  {role==='管理端'&&page==='全局配置'&&<RuntimeConfigPanel store={store} user={user} setStore={setStore} notify={setToast} navigate={navigate} leaveGuard={brandLeaveGuard}/>}
  {role==='管理端'&&page==='管理员账号'&&<AdminAccounts store={store} user={user} setStore={setStore} notify={setToast}/>}

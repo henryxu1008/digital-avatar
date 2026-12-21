@@ -4,7 +4,7 @@ import {useProviderAccess,UnlockProvider} from './provider-access'
 import {creationPolicy} from './skill-creation-policy'
 import {audiences,historyLimit,parseDraft,recentVersions} from './skill-studio-policy'
 import {useState,useRef,useEffect,useMemo} from 'react'
-import {Sparkles,Plus,Upload,Search,ChevronDown,ArrowLeft,ArrowRight,ArrowUp,BookOpen,FileText,ChartNoAxesCombined,PenLine,GraduationCap,Languages,ClipboardList,Play,History,Ellipsis,Download,Copy,Archive,RotateCcw,Trash2,X,Check,ChevronRight,FlaskConical,Braces,FolderOpen,CloudUpload,Save,MessageSquareText,FileCode2,Package,Users,FilePlus2,Blocks,LayoutGrid,List,NotebookPen,FileCheck2,Bot,SquarePen,Settings2,SlidersHorizontal} from 'lucide-react'
+import {Sparkles,Plus,Upload,Search,ChevronDown,ArrowLeft,ArrowRight,ArrowUp,BookOpen,FileText,ChartNoAxesCombined,PenLine,GraduationCap,Languages,ClipboardList,Play,History,Ellipsis,Download,Copy,Archive,RotateCcw,Trash2,X,Check,ChevronRight,FlaskConical,Braces,FolderOpen,CloudUpload,Save,MessageSquareText,FileCode2,Package,Users,FilePlus2,Blocks,LayoutGrid,List,NotebookPen,FileCheck2,Bot,SquarePen,SlidersHorizontal} from 'lucide-react'
 import {readSkillMain,importSkillPackage,exportSkillPackage,packageIssue,fileFromBytes,validPackagePath} from './skill-package'
 import {providerLogos} from './provider-logos'
 import './studio.css'
@@ -12,8 +12,6 @@ import './studio.css'
 import {blank,build,directory,invoke,platformItem,modelBlock,ready} from './skill-studio'
 import type {Entry,Draft} from './skill-studio'
 import {PlatformSkillsPanel} from './platform-capabilities-panel'
-import {SkillCreationSettings} from './skill-creation-settings'
-import {useDialogKeyboard} from './use-dialog-keyboard'
 import {savePlatformSkill,platformSkills,platformSkillIssue,removePlatformSkill,platformSkillDeletionIssue} from './platform-skills'
 import {persistEditorStore} from './local-persistence'
 import {canManageAdminPage} from './admin-roles'
@@ -28,8 +26,7 @@ type Selection=Entry & {item?:Entry;n?:number}
 export function Studio(props:Props){
  const {store,user,setStore,leaveGuard}=props
  const [confirmed,confirmScope]=useState(false)
- const [editor,setEditor]=useState(''),[settings,setSettings]=useState(false)
- const settingsRef=useDialogKeyboard(settings,()=>setSettings(false))
+ const [editor,setEditor]=useState('')
  const items=useMemo(()=>directory(store),[store])
  const allowed=canManageAdminPage(store,user,'模型管理')
  const refresh=useProviderAccess(allowed?user.id:'')
@@ -172,7 +169,7 @@ export function Studio(props:Props){
  <input ref={refFile} type="file" hidden onChange={e=>{load(e.target.files?.[0],true);e.target.value=''}}/>
  {screen==='list'?<>
   <div className="sh skill-list-heading"><div><div className="skill-heading-icon"><Blocks/></div><div><h1>技能管理</h1><p>创建、发布和维护师生可使用的平台技能。</p></div></div>
-  <div className="sa"><button className="skill-settings-button" onClick={()=>setSettings(true)}><Settings2/>助手设置</button><button onClick={()=>upload.current?.click()}><Upload/>导入技能包</button><button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建技能</button></div></div>
+  <div className="sa"><button onClick={()=>upload.current?.click()}><Upload/>导入技能包</button><button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建技能</button></div></div>
   <section className="ss skill-catalog">
    <div className="stabs">{['全部','已发布','草稿','已停用'].map((x,i)=><button className={scope===x?'on':''} onClick={()=>filter(x)} key={x}>{i?x:'全部技能'} <b>{items.filter(r=>!i||status(r)===x||i===2&&r.draft).length}</b></button>)}</div>
    <div className="stools"><label className="ssearch"><Search/><input placeholder="搜索技能名称或用途" value={q} onChange={e=>search(e.target.value)}/></label>
@@ -191,7 +188,7 @@ export function Studio(props:Props){
   <div className="sh edit"><div className="sa"><button aria-label="返回技能管理" onClick={leave}><ArrowLeft/></button><div><h1>{current?'编辑技能':screen==='create'?'创建技能':'技能工作台'}</h1><p>{d.name||'未命名技能'} · {dirty?'尚未保存':active?'已保存到本地':'新草稿'}</p></div></div>
   <div className="sa"><button onClick={()=>save()}><Save/>保存草稿</button><button className="sp" onClick={()=>tabTo(tab==='调试'?'发布':'调试')}>{tab==='调试'?<><CloudUpload/>准备发布</>:<><Play/>调试技能</>}</button></div></div>
   <div className="swork">
-  <div className="sass ss"><div className="asshead"><Sparkles/><strong>技能创建助手</strong><span className="demo">AI</span></div>
+  <div className="sass ss"><div className="asshead"><Sparkles/><strong>创作对话</strong><span className="demo">AI</span></div>
   <div ref={log} className="slog">
     <div className="sintro"><div className="botico"><Sparkles/></div><h2>{active?'想调整这个技能的哪些地方？':'你想创建什么技能？'}</h2><p>描述使用场景、输入材料和期望结果，我会帮你整理出可编辑的技能草稿。</p></div>
     {!chat.length&&!d.instruction&&<div className="schips">{creationPolicy(store).examples.map((example,i)=><button key={i} onClick={()=>generate(example)} disabled={!!raw}><span>{example}</span><ArrowRight/></button>)}</div>}
@@ -235,7 +232,6 @@ export function Studio(props:Props){
  <p>{modal==='leave'?'尚有未保存的编辑内容，要保留为草稿吗？':modal==='restore'?'将 v'+sel.n+'.0 载入编辑器，保存后替换当前草稿。已发布的版本不受影响。':modal==='remove'?(platformSkillDeletionIssue(store,sel.id)||'删除「'+sel.data.name+'」后无法恢复，已有服务历史记录将保留。'):modal==='off'?'「'+sel.data.name+'」'+(sel.off?'将恢复上一次发布的版本。':'将停止向师生开放，历史版本保留。'):'删除「'+sel.data.name+'」后无法恢复。'}</p>
  <div className="sa"><button onClick={()=>pop('')}>取消</button><button disabled={modal==='remove'&&!!platformSkillDeletionIssue(store,sel.id)} onClick={confirm}>{modal==='leave'?'放弃修改':'确认'}</button>{modal==='leave'&&<button className="sp" onClick={()=>save(true)}>保存并离开</button>}</div></>}
  </div></div>}
- {settings&&<div className="smask"><div ref={settingsRef} className="sdialog skill-settings-dialog" role="dialog" aria-modal="true" aria-label="技能助手设置"><div className="srow"><h2>技能助手设置</h2><button aria-label="关闭设置" onClick={()=>setSettings(false)}><X/></button></div><SkillCreationSettings {...props}/></div></div>}
  {notice&&<div className="stoast" role="status">{notice}</div>}
  </div>{editor&&<PlatformSkillsPanel {...props} editId={editor} onCloseEditor={()=>setEditor('')}/>} {busy&&<div className="skill-studio"><div className="smask"><div className="sdialog" role="status">正在调用 {model?.name}… <button onClick={()=>{controller.current?.abort();controller.current=null;wait(false)}}>取消请求</button></div></div></div>}</>
 }

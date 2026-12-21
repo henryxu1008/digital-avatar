@@ -132,7 +132,9 @@
 .skill-studio .skill-empty-mark svg{width:24px;height:24px}
 .skill-studio .skill-empty h2{font-size:18px}
 .skill-studio .skill-empty p{margin-bottom:5px}
-.skill-studio .skill-settings-dialog{width:min(660px,100%);gap:16px}
-.skill-studio .skill-settings-dialog .creation-settings{margin:0;border:1px solid #e2e5ef;box-shadow:none}
-.skill-studio .skill-settings-dialog .creation-settings button{white-space:normal}
 @media(max-width:720px){.skill-studio .skill-list-heading{align-items:flex-start}.skill-studio .skill-list-heading .sa{width:100%}.skill-studio .skill-list-heading .sa>button{padding:8px 10px}.skill-studio .skill-catalog{padding:0 12px 14px}.skill-studio .skill-catalog .stabs{gap:12px}.skill-studio .skill-empty{min-height:210px}}
+
+.skill-service-settings{margin:18px 0;border:1px solid #dfe3ee;border-radius:14px;background:#fff;padding:14px 18px}
+.skill-service-settings>summary{cursor:pointer;font-weight:600;color:#35405c}
+.skill-service-settings[open]>summary{margin-bottom:12px}
+.skill-service-settings .creation-settings{margin:0;border:0;box-shadow:none;padding:8px 0}
