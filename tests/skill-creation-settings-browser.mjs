@@ -31,16 +31,16 @@ try{
  await dialog.waitFor({state:'hidden'});
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(route('学生端','技能库'));await page.reload();
- await page.getByRole('heading',{name:'技能库'}).waitFor();await btn('技能创建助手').click();
- let studentDialog=page.getByRole('dialog',{name:'技能创建助手'});
+ await page.getByRole('heading',{name:'技能库'}).waitFor();await btn('创建技能').click();
+ let studentDialog=page.locator('.personal-skill-studio');
  await studentDialog.getByText(/当前账号未开放 AI 生成/).waitFor();
  assert.equal(await studentDialog.getByRole('button',{name:'AI 生成草稿'}).isDisabled(),true);
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(route('教师端','技能库'));await page.reload();
- await btn('技能创建助手').click();dialog=page.getByRole('dialog',{name:'技能创建助手'});
- await dialog.getByRole('button',{name:'示例 1'}).click();
- assert.equal(await dialog.getByLabel('技能创建指令').inputValue(),'整理教学案例');
- await dialog.getByRole('button',{name:'按原指令创建'}).click();
+ await btn('创建技能').click();dialog=page.locator('.personal-skill-studio');
+ await dialog.getByRole('button',{name:/整理教学案例/}).click();
+ assert.equal(await dialog.getByLabel('描述技能需求').inputValue(),'整理教学案例');
+ await dialog.getByRole('button',{name:'填入执行指令'}).click();
  await dialog.getByLabel('技能名称').waitFor();
  await dialog.getByRole('button',{name:'保存技能'}).click();
  await page.getByText('整理教学案例',{exact:true}).first().waitFor();
@@ -52,8 +52,8 @@ try{
  await dialog.waitFor({state:'hidden'});
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(route('教师端','技能库'));await page.reload();
- await page.getByRole('heading',{name:'技能库'}).waitFor();await btn('技能创建助手').click();
- await page.getByRole('dialog',{name:'技能创建助手'}).getByText(/当前账号未开放 AI 生成/).waitFor();
+ await page.getByRole('heading',{name:'技能库'}).waitFor();await btn('创建技能').click();
+ await page.locator('.personal-skill-studio').getByText(/当前账号未开放 AI 生成/).waitFor();
  console.log('Skill creation administration and role access passed');
 }finally{await browser?.close();server.kill()}
 

@@ -1,0 +1,17 @@
+.skill-studio .personal-studio-editor{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:17px}
+.skill-studio .personal-studio-fields{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.skill-studio .personal-studio-fields .srow{flex-wrap:wrap;justify-content:flex-start}
+.skill-studio .personal-studio-fields .srow>input,.skill-studio .personal-studio-fields .srow>select{width:auto;flex:1;min-width:85px}
+.skill-studio .personal-studio-editor label span input[type=checkbox]{width:auto;vertical-align:middle}
+.skill-studio .personal-studio-editor summary{cursor:pointer;color:var(--vio);font-weight:600}
+.skill-studio .personal-studio-editor:disabled{opacity:.68}
+.skill-studio .swarn:focus{outline:2px solid #b12938;outline-offset:3px}
+.skill-studio .personal-studio-mobile-nav{display:none}
+@media(max-width:1040px){
+ .skill-studio .personal-studio-mobile-nav{display:flex;gap:8px;margin-bottom:12px}
+ .skill-studio .personal-studio-mobile-nav button{flex:1}
+ .skill-studio .personal-studio-panels[data-pane=对话] .spane,.skill-studio .personal-studio-panels[data-pane=编辑] .sass{display:none}
+ .skill-studio .personal-studio-panels .swork{display:block;height:auto}
+ .skill-studio .personal-studio-panels .spane{min-height:400px}
+ .skill-studio .personal-studio-panels .sbody{overflow:visible}
+}

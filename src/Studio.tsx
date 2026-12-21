@@ -8,6 +8,7 @@ import {Sparkles,Plus,Upload,Search,ChevronDown,ArrowLeft,ArrowRight,ArrowUp,Boo
 import {readSkillMain,importSkillPackage,exportSkillPackage,packageIssue,fileFromBytes,validPackagePath} from './skill-package'
 import {providerLogos} from './provider-logos'
 import './studio.css'
+import {SkillStudioHeading,SkillStudioColumns} from './skill-studio-layout'
 
 import {blank,build,directory,invoke,platformItem,modelBlock,ready} from './skill-studio'
 import type {Entry,Draft} from './skill-studio'
@@ -185,9 +186,8 @@ export function Studio(props:Props){
     {!matches.length&&<div className="skill-empty"><div className="skill-empty-mark"><Blocks/></div><h2>{items.length?'没有匹配的技能':'还没有平台技能'}</h2><p>{items.length?'试试调整搜索词或筛选条件。':'创建技能后，可设置开放范围并发布给师生使用。'}</p>{items.length?<button onClick={home}>清除筛选</button>:<button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建第一个技能</button>}</div>}
   </section>
  </>:<>
-  <div className="sh edit"><div className="sa"><button aria-label="返回技能管理" onClick={leave}><ArrowLeft/></button><div><h1>{current?'编辑技能':screen==='create'?'创建技能':'技能工作台'}</h1><p>{d.name||'未命名技能'} · {dirty?'尚未保存':active?'已保存到本地':'新草稿'}</p></div></div>
-  <div className="sa"><button onClick={()=>save()}><Save/>保存草稿</button><button className="sp" onClick={()=>tabTo(tab==='调试'?'发布':'调试')}>{tab==='调试'?<><CloudUpload/>准备发布</>:<><Play/>调试技能</>}</button></div></div>
-  <div className="swork">
+  <SkillStudioHeading title={current?'编辑技能':screen==='create'?'创建技能':'技能工作台'} subtitle={`${d.name||'未命名技能'} · ${dirty?'尚未保存':active?'已保存到本地':'新草稿'}`} onBack={leave} backLabel="返回技能管理" actions={<><button onClick={()=>save()}><Save/>保存草稿</button><button className="sp" onClick={()=>tabTo(tab==='调试'?'发布':'调试')}>{tab==='调试'?<><CloudUpload/>准备发布</>:<><Play/>调试技能</>}</button></>}/>
+  <SkillStudioColumns>
   <div className="sass ss"><div className="asshead"><Sparkles/><strong>创作对话</strong><span className="demo">AI</span></div>
   <div ref={log} className="slog">
     <div className="sintro"><div className="botico"><Sparkles/></div><h2>{active?'想调整这个技能的哪些地方？':'你想创建什么技能？'}</h2><p>描述使用场景、输入材料和期望结果，我会帮你整理出可编辑的技能草稿。</p></div>
@@ -225,7 +225,7 @@ export function Studio(props:Props){
     <button className="sp" onClick={publish} disabled={!passed||!d.roles.length||needsApproval}><CloudUpload/>确认发布</button></>}
    {warn&&<div className="swarn" role="alert">{warn}</div>}
    </div>
-  </section></div>
+  </section></SkillStudioColumns>
  </>}
  {modal&&<div className="smask" onClick={()=>pop('')}><div className="sdialog" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="srow"><h2>{{history:'版本记录',restore:'恢复历史版本',off:sel?.off?'恢复发布':'停用技能',delete:'删除草稿',remove:'删除技能',leave:'离开编辑器',file:'新建文件'}[modal]}</h2><button aria-label="关闭" onClick={()=>pop('')}><X/></button></div>
  {modal==='history'?<><p>{sel.data.name}</p>{!sel.history.length&&<p>还没有发布记录，完成调试并发布后会生成第一个版本。</p>}{sel.history.map((v,i)=><div key={v.n} className="sver"><div className="srow"><strong>v{v.n}.0 {i===0?'· 最新发布':''}</strong><small>{v.date}</small></div><p>{v.note}</p><details><summary>查看执行指令</summary><pre>{v.data.instruction}</pre></details><div className="sa"><button onClick={()=>download(v.data)}>导出版本</button><button onClick={()=>{choose({...sel,...v,item:sel});pop('restore')}}>恢复为草稿</button></div></div>)}</>:modal==='file'?<><label>技能包内路径<input value={name} onChange={e=>rename(e.target.value)}/></label><p>支持 scripts/、references/ 和 assets/ 目录。</p><button className="sp" onClick={addFile}>创建文件</button></>:<>
