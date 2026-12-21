@@ -11,11 +11,17 @@ type ProductScope=Pick<TrainingProduct,'avatarId'|'policy'|'knowledgeGrants'>;
 export function productKnowledgeOptions(s:Store,u:User,p:ProductScope){
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!p.avatarId)return [];
  const courseId=p.policy?.courseId;
- return knowledgeFor(s,actor).filter(b=>knowledgeAvatarIds(s,actor,b.id).includes(p.avatarId)).flatMap(b=>
+ const personal=knowledgeFor(s,actor).filter(b=>knowledgeAvatarIds(s,actor,b.id).includes(p.avatarId)).flatMap(b=>
   b.entries.filter(e=>e.enabled&&!knowledgeSourceIssue(s,actor,e)&&
    (e.targetAvatarId===undefined||e.targetAvatarId===p.avatarId)&&
    (e.courseId===undefined&&!e.courseName||courseId!==undefined&&e.courseId===courseId))
    .map(e=>({baseId:b.id,entryId:e.id,updatedAt:e.updatedAt,baseName:b.name,entry:e})));
+ const avatar=s.personal[actor.id]?.avatars.find(a=>a.id===p.avatarId);
+ const official=(s.officialKnowledge||[]).filter(b=>b.enabled&&b.visibility==='公开使用'&&avatar?.officialKnowledgeIds?.includes(b.id)).flatMap(b=>b.entries.filter(e=>e.enabled).map(e=>({
+  baseId:'official:'+b.id,entryId:e.id,updatedAt:e.updatedAt,baseName:b.name,
+  entry:{id:e.id,title:e.title,content:e.content,sourceType:'手工文本' as const,sourceMaterials:[],enabled:e.enabled,createdAt:e.createdAt,updatedAt:e.updatedAt,sections:e.sections}
+ })));
+ return [...personal,...official];
 }
 export function productKnowledgeIssue(s:Store,u:User,p:ProductScope){
  const grants=p.knowledgeGrants||[];

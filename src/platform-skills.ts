@@ -46,12 +46,16 @@ export function savePlatformSkill(s:Store,u:User,k:PlatformSkill):Store{
  }
  return audit({...base,personal,platformSkills:old?all.map(x=>x.id===k.id?item:x):[item,...all]},u,(old?'更新':'新增')+'内置技能 '+item.name);
 }
-export function platformSkillUsage(s:Store,id:string){return Object.values(s.personal).reduce((n,p)=>n+(p.skillBindings?.[id]||[]).filter(id=>p.avatars.some(a=>a.id===id)).length,0)}
+export function platformSkillOfficialUsage(s:Store,id:string){
+ const agents=(s.platformAgents||[]).filter(a=>a.skillIds.includes(id));
+ return {agents:agents.length,published:(s.platformServices||[]).filter(p=>p.published&&agents.some(a=>a.id===p.agentId)).length};
+}
+export function platformSkillUsage(s:Store,id:string){return platformSkillOfficialUsage(s,id).agents+Object.values(s.personal).reduce((n,p)=>n+(p.skillBindings?.[id]||[]).filter(id=>p.avatars.some(a=>a.id===id)).length,0)}
 
 export function platformSkillDeletionIssue(s:Store,id:string):string{
  if(!platformSkills(s).some(k=>k.id===id))return '技能不存在或已删除。';
  const bindings=platformSkillUsage(s,id);
- if(bindings)return '仍有 '+bindings+' 个分身关联此技能，请先在分身能力配置中解除关联。';
+ if(bindings)return '仍有 '+bindings+' 个分身关联此技能，请先在对应分身的能力配置中解除关联。';
  const products=Object.values(s.personal).flatMap(p=>p.trainingProducts||[]).filter(p=>p.skillId===id&&p.status!=='已下架');
  if(products.length)return '仍有 '+products.length+' 个当前服务引用此技能，请先更换技能或处理服务。';
  return '';

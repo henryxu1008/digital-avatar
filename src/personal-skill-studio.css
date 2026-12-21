@@ -7,6 +7,28 @@
 .skill-studio .personal-studio-editor:disabled{opacity:.68}
 .skill-studio .swarn:focus{outline:2px solid #b12938;outline-offset:3px}
 .skill-studio .personal-studio-mobile-nav{display:none}
+.skill-studio.personal-skill-studio{--ink:#202640;--sub:#69738b;--line:#e0e4ef;--vio:#5146c9;background:#f5f6fa;border-radius:18px;padding:16px}
+.skill-studio.personal-skill-studio .sh{background:#fff;border:1px solid var(--line);border-radius:15px;padding:14px 18px;margin-bottom:16px;box-shadow:0 2px 8px #262a5008}
+.skill-studio.personal-skill-studio .swork .ss{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 14px #292d5508}
+.skill-studio.personal-skill-studio .asshead{color:var(--ink);background:#fff}
+.skill-studio.personal-skill-studio .sintro h2{font-size:21px;letter-spacing:-.02em}
+.skill-studio.personal-skill-studio .sintro p{margin:5px 0 20px}
+.skill-studio .skill-example-list{display:grid;gap:9px}
+.skill-studio .skill-example-list h3{font-size:14px;margin:0 0 2px}
+.skill-studio .skill-example-list .skill-example-hint{font-size:12px;margin:-5px 0 2px}
+.skill-studio .skill-example-notice{color:#4039a1;margin-top:12px}
+.skill-studio .skill-example-list button{width:100%;white-space:normal;text-align:left;justify-content:flex-start;gap:11px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.skill-studio .skill-example-list button:hover,.skill-studio .skill-example-list button.selected{background:#f3f1ff;border-color:#b4acf1}
+.skill-studio .skill-example-icon{width:38px;height:38px;display:grid;place-items:center;background:#eeebff;color:var(--vio);border-radius:10px;flex:none}
+.skill-studio .skill-example-icon svg{width:19px;height:19px}
+.skill-studio .skill-example-copy{display:grid;gap:3px;flex:1;min-width:0}
+.skill-studio .skill-example-copy strong{font-size:14px;color:var(--ink)}
+.skill-studio .skill-example-copy small{font-weight:400;color:var(--sub);line-height:1.5}
+.skill-studio .skill-example-list button>svg{color:var(--vio);width:15px}
+.skill-studio .skill-required{color:#b93648}
+.skill-studio.personal-skill-studio .sbody{padding:24px 26px}
+.skill-studio.personal-skill-studio .sbody input:not([type=checkbox]),.skill-studio.personal-skill-studio .sbody textarea{background:#fafbfe;border-color:#d8deeb}
+.skill-studio.personal-skill-studio .sask{background:#fafaff}
 @media(max-width:1040px){
  .skill-studio .personal-studio-mobile-nav{display:flex;gap:8px;margin-bottom:12px}
  .skill-studio .personal-studio-mobile-nav button{flex:1}
