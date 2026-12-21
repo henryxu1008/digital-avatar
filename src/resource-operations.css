@@ -25,7 +25,87 @@
   background: #eeeaff;
   border-color: #b9adf6;
 }
+.service-admin .service-admin-heading { margin-bottom: 22px; }
+.service-admin .service-admin-heading h1 { letter-spacing: -.035em; }
+.service-admin .service-admin-tabs {
+  gap: 4px;
+  border-bottom: 1px solid #e1e3ed;
+  margin: 0 0 22px;
+}
+.service-admin .service-admin-tabs button {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 0 16px; border: 0;
+  border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0;
+  background: transparent; color: #59647a; font-weight: 550;
+}
+.service-admin .service-admin-tabs button:hover { background: #f1effb; color: #4940b2; }
+.service-admin .service-admin-tabs button[aria-pressed="true"] {
+  color: #4935bd; background: #f1effb; border-bottom-color: #6550db;
+}
+.service-admin .service-category-panel {
+  background: #fff; border: 1px solid #e0e3ee; border-radius: 16px;
+  padding: clamp(18px, 2.2vw, 30px);
+  box-shadow: 0 4px 18px rgba(39, 37, 79, .035);
+}
+.service-admin .training-table {
+  border: 1px solid #e0e3ee; border-radius: 16px;
+  background: #fff; box-shadow: 0 4px 18px rgba(39, 37, 79, .035);
+}
+.service-admin .training-table h2 { color: #202b41; letter-spacing: -.02em; }
+.service-category-heading, .service-category-title {
+  display: flex; align-items: center; gap: 12px;
+}
+.service-category-heading { justify-content: space-between; flex-wrap: wrap; }
+.service-category-icon, .service-category-row-icon {
+  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center;
+  color: #5946c4; background: #efedfc; border-radius: 12px;
+  width: 42px; height: 42px;
+}
+.service-category-title h2 { margin: 0 0 4px; font-size: 20px; color: #202b41; }
+.service-category-title p, .service-category-note { margin: 0; color: #657087; font-size: 13px; line-height: 1.6; }
+.service-category-count {
+  padding: 6px 11px; border: 1px solid #e7e6f1; border-radius: 20px;
+  background: #f7f6fc; color: #554c86; font-size: 12px; white-space: nowrap;
+}
+.service-category-form {
+  display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px;
+  margin: 22px 0; padding: 16px; border: 1px solid #e9e7f4;
+  border-radius: 12px; background: #f8f7fd;
+}
+.service-category-form .field { flex: 0 1 420px; min-width: 0; margin: 0; color: #39445c; }
+.service-category-form input { width: 100%; box-sizing: border-box; }
+.service-category-form .service-category-add {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 0 16px; background: #5944d3; color: white; border-color: #5944d3;
+}
+.service-category-add:disabled { opacity: .55; cursor: not-allowed; }
+.service-category-form [role="alert"] { flex-basis: 100%; margin: 0; color: #a52d44; font-size: 13px; }
+.service-category-list { border: 1px solid #e5e7f0; border-radius: 12px; overflow: hidden; }
+.service-category-list-label {
+  padding: 11px 16px; color: #5a647a; background: #f5f5fa;
+  font-size: 13px; font-weight: 600;
+}
+.service-category-row {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+  border-top: 1px solid #ececf4;
+}
+.service-category-row-icon { width: 32px; height: 32px; border-radius: 9px; }
+.service-category-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; color: #29344b; }
+.service-category-name small { display: block; color: #657087; font-size: 12px; font-weight: 400; margin-top: 3px; }
+.service-category-status { font-size: 12px; color: #626b7d; background: #f0f1f5; border-radius: 20px; padding: 4px 9px; white-space: nowrap; }
+.service-category-status.active { color: #167451; background: #e7f4ed; }
+.service-category-row button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.service-category-actions { display: flex; gap: 6px; align-items: center; }
+.service-category-actions .service-category-delete { display: inline-flex; align-items: center; gap: 4px; color: #a33246; }
+.service-category-row button:disabled { opacity: .55; cursor: not-allowed; }
+.service-category-note { margin-top: 12px; }
+.service-admin button:focus-visible, .service-admin input:focus-visible { outline: 2px solid #6550db; outline-offset: 2px; }
 @media (max-width: 650px) {
   .platform-agent-fields { padding: 10px; }
   .training-commerce .course-list-toolbar { flex-wrap: wrap; gap: 10px; }
+  .service-admin .service-admin-tabs button { padding: 0 9px; gap: 5px; }
+  .service-category-row { gap: 8px; padding: 10px; }
+  .service-category-row { flex-wrap: wrap; }
+  .service-category-actions { margin-left: auto; }
+  .service-category-form .service-category-add { width: 100%; }
 }

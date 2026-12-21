@@ -9,6 +9,18 @@ export type ServiceCategorySetting={name:string;enabled:boolean};
 export const serviceCategorySettings=(s:Store):ServiceCategorySetting[]=>
  s.serviceCategoryRevision===1&&s.serviceCategorySettings?s.serviceCategorySettings:serviceCategories.map(name=>({name,enabled:true}));
 export const enabledServiceCategories=(s:Store)=>serviceCategorySettings(s).filter(c=>c.enabled).map(c=>c.name);
+// Include drafts and historical product versions so deleting a category cannot orphan them.
+export function serviceCategoryReferences(s:Store,name:string):number{
+ return (s.platformServices||[]).filter(p=>p.category===name).length+
+  s.users.reduce((n,u)=>n+(s.personal[u.id]?.trainingProducts||[]).filter(p=>
+   p.policy?.category===name||p.versions?.some(v=>v.policy?.category===name)).length,0);
+}
+export function deleteServiceCategory(s:Store,u:User,name:string):Store{
+ const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),item=settings.find(c=>c.name===name);
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||serviceCategoryReferences(s,name)>0||
+  item.enabled&&!settings.some(c=>c.name!==name&&c.enabled))return s;
+ return audit({...s,serviceCategorySettings:settings.filter(c=>c.name!==name),serviceCategoryRevision:1},actor,'删除业务分类 '+name);
+}
 export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean,create=false):Store{
  const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),value=name.trim();
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!value||value.length>20||['全部','未分类','群聊'].includes(value))return s;

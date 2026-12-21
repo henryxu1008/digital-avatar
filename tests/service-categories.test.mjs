@@ -2,7 +2,7 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {activeUser} from '../src/identity.ts';
-import {enabledServiceCategories,serviceCategorySettings,updateServiceCategory,validServicePolicy} from '../src/service-policy.ts';
+import {deleteServiceCategory,enabledServiceCategories,serviceCategoryReferences,serviceCategorySettings,updateServiceCategory,validServicePolicy} from '../src/service-policy.ts';
 
 test('administrators configure shared service categories',()=>{
  let store=seedStore();
@@ -27,4 +27,16 @@ test('administrators configure shared service categories',()=>{
  assert.ok(serviceCategorySettings(store).some(c=>c.name===policy.category&&!c.enabled));
  assert.equal(validServicePolicy(store,teacher,policy),false);
  assert.equal(validServicePolicy(store,teacher,policy,true),true);
+});
+
+test('category deletion preserves references and the last enabled category',()=>{
+ let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
+ assert.equal(deleteServiceCategory(s,admin,'经济学与管理学'),s);
+ s=updateServiceCategory(s,admin,'临时分类',true,true);
+ assert.equal(deleteServiceCategory(s,teacher,'临时分类'),s);
+ const referenced={...s,platformServices:[{id:'p1',category:'临时分类',published:false}]};
+ assert.equal(serviceCategoryReferences(referenced,'临时分类'),1);
+ assert.equal(deleteServiceCategory(referenced,admin,'临时分类'),referenced);
+ const deleted=deleteServiceCategory(s,admin,'临时分类');
+ assert.ok(!serviceCategorySettings(deleted).some(c=>c.name==='临时分类'));
 });

@@ -33,7 +33,16 @@ try{
  await dialog.getByLabel('输出费率（积分 / 1000 Token）').fill('2');
  await dialog.getByRole('button',{name:'保存并发布'}).click();await dialog.waitFor({state:'hidden'});
  await page.getByText(/经济学教学服务 · 已发布/).waitFor();
- await btn('分类设置').click();await page.getByLabel('新增分类').fill('金融分析');await btn('添加分类').click();
+ await btn('分类设置').click();
+ assert.equal(await btn('添加分类').isDisabled(),true);
+ assert.equal(await page.getByRole('button',{name:'停用 经济学与管理学'}).isDisabled(),true);
+ await page.getByLabel('新增分类').fill('经济学与管理学');await btn('添加分类').click();
+ await page.getByRole('alert').filter({hasText:'未使用'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'删除 经济学与管理学'}).isDisabled(),true);
+ await page.getByLabel('新增分类').fill('临时分类');await btn('添加分类').click();
+ await page.getByRole('button',{name:'删除 临时分类'}).click();
+ await page.getByRole('button',{name:'删除 临时分类'}).waitFor({state:'hidden'});
+ await page.getByLabel('新增分类').fill('金融分析');await btn('添加分类').click();
  await page.getByRole('button',{name:'停用 金融分析'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'停用 经济学与管理学'}).isEnabled(),true);
  await page.getByRole('button',{name:'停用 经济学与管理学'}).click();
