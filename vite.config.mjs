@@ -33,6 +33,7 @@ const executionProxy=executionTarget?{'/api/learning-execution':{target:executio
 
 // Keep the first browser navigation stable by prebundling React's JSX runtimes.
 export default {
+  ...(process.env.MEMORY_DB?{define:{'import.meta.env.VITE_MEMORY_SERVICE':JSON.stringify('true')}}:{}),
   plugins: [uiLanguagePlugin(),grsaiDev,managedSkillsDev],
   resolve: {dedupe:['react','react-dom']},
   server: {proxy:executionProxy},

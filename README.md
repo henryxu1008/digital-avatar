@@ -152,3 +152,7 @@ GitHub Pages 本身只托管前端。若要启用服务端保存，在构建前�
 ## 系统运维
 
 [监测接口、签名权限、依赖检测与本机备份范围](docs/system-operations.md)
+
+### 记忆管理与治理
+
+[部署、模型接入、权限与验证](docs/memory-service.md)。正式构建通过已认证的模型网关连接 SQLite 记忆服务。

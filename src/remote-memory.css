@@ -1,0 +1,29 @@
+.odev.mm .otabs{margin-bottom:0;overflow:auto}
+.odev.mm .otabs button{padding:9px 4px 12px;font-size:14px}
+.odev.mm .otabs .chosen{color:var(--v);border-width:3px}
+.mm .mm-line{padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.mm .mm-line>div:first-child{flex:1;min-width:0}
+.odev.mm .mm-entry{display:flex;width:100%;text-align:left;padding:16px 0;gap:12px;background:none;border-radius:0;border:0;border-bottom:1px solid var(--line);white-space:normal}
+.mm .mm-copy{flex:1;min-width:0}
+.mm .mm-copy b,.mm .mm-copy small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mm .mm-copy b{font-size:14px;margin-bottom:4px}
+.mm .mm-pill{background:#efedff;color:#6156d4;font-size:12px;padding:3px 9px;border-radius:7px}
+.mm .mm-ring{width:148px;margin:23px auto;aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
+.mm .mm-ring>div{width:112px;aspect-ratio:1;background:white;border-radius:50%;display:grid;align-content:center;text-align:center}
+.mm .mm-ring b{font-size:28px;line-height:1.3}
+.mm .mm-legend{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13px}
+.mm .mm-legend i{width:9px;height:9px;border-radius:3px}
+.mm .mm-legend b{margin-left:auto}
+.mm .mm-legend small{width:43px;text-align:right}
+.mm .mm-note,.mm .mm-answer,.mm .mm-user{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px 16px;border-radius:12px;background:#f3f1ff;color:#5146b4}
+.odev.mm .mm-switch{width:40px;height:23px;border:0;border-radius:18px;padding:3px;background:#bcc0d2;justify-content:flex-start}
+.mm .mm-switch:before{content:'';width:17px;height:17px;border-radius:50%;background:white}
+.odev.mm .mm-switch[aria-checked=true]{background:#7263e6;justify-content:flex-end}
+.odev.mm .mm-danger,.mm [role=alert]{color:#b52e49}
+.odev.mm .mm-chat{display:grid;gap:16px}
+.mm .mm-messages{min-height:180px;max-height:46vh;overflow:auto}
+.mm .mm-user,.mm .mm-answer{max-width:85%;margin:10px 0;width:fit-content}
+.mm .mm-user{margin-left:auto}.mm .mm-answer{background:#f6f7fc;color:inherit}
+.mm .odrawer label{display:grid;gap:9px}.mm .odrawer{overflow-wrap:anywhere}
+.modal.mm-window{width:min(1100px,98vw);max-height:94vh;overflow:auto}
+@media(max-width:680px){.mm .mm-pill{display:none}.odev.mm .otabs{gap:12px}.odev.mm .mm-line{align-items:flex-start}}
