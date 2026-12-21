@@ -10,7 +10,7 @@ export async function skillStudioFlow(page,origin,key){
   assert.equal(req.headers().authorization,'Bearer '+key);
   const {model,messages}=req.postDataJSON();
   requests.push({model,messages});
-  const content=requests.length===1?JSON.stringify(draft):'模型实际响应内容';
+  const content=model==='alpha'?JSON.stringify({...draft,roles:['教师','学生']}):'模型实际响应内容';
   await r.fulfill({json:{model,choices:[{message:{content}}]}});
  };
  await page.route(route,handler);
@@ -20,6 +20,14 @@ export async function skillStudioFlow(page,origin,key){
  await picker.selectOption({label:'OpenAI · alpha'});
  await button('经济学案例分析').click();
  await page.locator('input[placeholder="简洁描述技能用途"]').waitFor();
+ const send=async (text,count)=>{
+  await page.getByLabel('描述技能需求').fill(text);
+  await button('发送需求').click();
+  await page.locator('.smsg').nth(count-1).waitFor();
+ };
+ await send('仅教师可用，增加评分说明',2);
+ await send('用表格汇总分析结果',3);
+ assert.deepEqual(JSON.parse(requests[2].messages[1].content).当前技能.roles,['教师']);
  await button('保存草稿').click();
  await page.getByText('草稿已保存到本地').waitFor();
  const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
@@ -28,14 +36,17 @@ export async function skillStudioFlow(page,origin,key){
  await button('调试技能').click();
  await button('运行调试').click();
  await page.getByText('模型实际响应内容',{exact:true}).waitFor();
- assert.deepEqual(requests.map(x=>x.model),['alpha','beta']);
- assert.ok(requests[1].messages[0].content.includes(draft.instruction));
- assert.ok(requests[1].messages[1].content.includes(draft.sample));
+ assert.deepEqual(requests.map(x=>x.model),['alpha','alpha','alpha','beta']);
+ assert.ok(requests[3].messages[0].content.includes(draft.instruction));
+ assert.ok(requests[3].messages[1].content.includes(draft.sample));
  await button('下一步，设置发布范围').click();
+ assert.equal(await page.getByRole('checkbox',{name:'教师端'}).isChecked(),true);
+ assert.equal(await page.getByRole('checkbox',{name:'学生端'}).isChecked(),false);
  await button('确认发布').click();
  await button('创建技能').waitFor();
  const stored=await state();
  assert.ok(stored.platformSkills.some(k=>k.name===draft.name&&k.enabled&&k.instruction===draft.instruction));
+ assert.deepEqual(stored.platformSkills.find(k=>k.name===draft.name).roles,['教师端']);
  assert.ok(!JSON.stringify(stored).includes(key));
  const card=page.locator('.scard').filter({hasText:draft.name});
  await card.getByRole('button',{name:'调试',exact:true}).click();
@@ -54,6 +65,14 @@ export async function skillStudioFlow(page,origin,key){
  assert.equal(saved.platformSkills.find(k=>k.name===draft.name).instruction,draft.instruction);
  assert.ok(saved.skillStudio.some(r=>r.draft&&r.data.instruction==='尚未发布的修改'));
  await button('返回技能管理').click();
+ await card.getByRole('button',{name:'编辑',exact:true}).click();
+ await picker.selectOption({label:'OpenAI · alpha'});
+ await send('仅学生可用',1);
+ await button('发布').click();
+ assert.equal(await page.getByRole('checkbox',{name:'学生端'}).isChecked(),true);
+ assert.equal(await page.getByRole('checkbox',{name:'教师端'}).isChecked(),false);
+ await button('返回技能管理').click();
+ await button('放弃修改').click();
  await page.unroute(route,handler);
  await page.goto(origin+'/#/管理端/模型管理');
 }
