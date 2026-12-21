@@ -25,15 +25,17 @@ function ReadItem({item,reads,onRead,children}:{item:NotificationVersion;reads:R
  },[item.key,item.version,read]);
  return <article ref={ref} className="notification-item">{children}</article>;
 }
-export function NotificationDialog({teaching,teachingNotices,announcements,reads,onRead,onReadAll,onClose}:{teaching:string[];teachingNotices?:(Notice&{className:string;authorName:string})[];announcements:PlatformAnnouncement[];reads:Record<string,string>;onRead:(item:NotificationVersion)=>void;onReadAll:(items:NotificationVersion[])=>void;onClose:()=>void}){
+export function NotificationDialog({teaching,teachingNotices,announcements,reads,onRead,onReadAll,onClose,teachingTarget}:{teaching:string[];teachingNotices?:(Notice&{className:string;authorName:string})[];announcements:PlatformAnnouncement[];reads:Record<string,string>;onRead:(item:NotificationVersion)=>void;onReadAll:(items:NotificationVersion[])=>void;onClose:()=>void;teachingTarget?:number}){
  const teachingItems=teachingNotices?.map(n=>teachingVersion(n.id))||[],platformItems=announcements.map(platformVersion);
  const teachingUnread=unreadNotificationCount(teachingItems,reads),platformUnread=unreadNotificationCount(platformItems,reads);
- const [category,setCategory]=useState<'teaching'|'platform'>(()=>platformUnread?'platform':teachingUnread?'teaching':announcements.length||!teaching.length?'platform':'teaching');
+ const [category,setCategory]=useState<'teaching'|'platform'>(()=>teachingTarget!==undefined?'teaching':platformUnread?'platform':teachingUnread?'teaching':announcements.length||!teaching.length?'platform':'teaching');
  const [feedback,setFeedback]=useState('');
  const select=(next:'teaching'|'platform')=>{setCategory(next);setFeedback('')};
  const markAll=()=>{onReadAll(category==='teaching'?teachingItems:platformItems);setFeedback('已将本分类标为已读')};
  const orderedAnnouncements=[...announcements].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
  const dialog=useDialogKeyboard(true,onClose);
+ const content=useRef<HTMLElement>(null);
+ useEffect(()=>{if(teachingTarget!==undefined&&category==='teaching')content.current?.querySelector('[data-notice-id="'+teachingTarget+'"]')?.scrollIntoView({block:'nearest'})},[teachingTarget,category]);
  return <div className="overlay notification-overlay" onClick={onClose}>
   <div className="notification-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label="消息通知" onClick={e=>e.stopPropagation()}>
    <div className="notification-header"><div><h2>消息通知</h2><p>查看教学通知与平台公告</p></div><button aria-label="关闭消息" onClick={onClose}>×</button></div>
@@ -42,12 +44,12 @@ export function NotificationDialog({teaching,teachingNotices,announcements,reads
      <button aria-pressed={category==='teaching'} onClick={()=>select('teaching')}>教学通知 {teachingUnread>0&&<span>{teachingUnread}</span>}</button>
      <button aria-pressed={category==='platform'} onClick={()=>select('platform')}>平台公告 {platformUnread>0&&<span>{platformUnread}</span>}</button>
     </nav>
-    <section key={category} className="notification-content" aria-label={category==='teaching'?'教学通知':'平台公告'}>
+    <section ref={content} key={category} className="notification-content" aria-label={category==='teaching'?'教学通知':'平台公告'}>
      <div className="notification-content-head"><h3>{category==='teaching'?'教学通知':'平台公告'}</h3>
       {(category==='teaching'?teachingUnread:platformUnread)>0&&<button onClick={markAll}>全部标为已读</button>}</div>
      {feedback&&<p className="notification-feedback" role="status">{feedback}</p>}
      {category==='teaching'?(teachingNotices?.length?teachingNotices.map(n=><ReadItem item={teachingVersion(n.id)} reads={reads} onRead={onRead} key={n.id}>
-       <h4>{n.title||'教学通知'}</h4><small>{n.className} · 发布人 {n.authorName}</small>{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}
+       <h4 data-notice-id={n.id}>{n.title||'教学通知'}</h4><small>{n.className} · 发布人 {n.authorName}</small>{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}
        <p>{n.message}</p>{n.media?.map(m=><AnnouncementMediaView key={m.id} item={m}/>)}
       </ReadItem>):teaching.length?teaching.map((n,i)=><article className="notification-item" key={i}><p>{n}</p></article>):<p className="notification-empty">暂无教学通知</p>):
       (orderedAnnouncements.length?orderedAnnouncements.map(a=><ReadItem item={platformVersion(a)} reads={reads} onRead={onRead} key={a.id}>
