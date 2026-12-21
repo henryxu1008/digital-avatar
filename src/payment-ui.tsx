@@ -1,11 +1,12 @@
 import {useEffect,useState,useRef} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import {createPortal} from 'react-dom';
-import {Check, PencilLine, X} from 'lucide-react';
+import {Check, PencilLine, X, Wallet, CreditCard, Settings2, ReceiptText, ShieldCheck} from 'lucide-react';
 import type {Store,User} from './identity';
 import {canManageAdminPage} from './admin-roles';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import './payments.css';
+import './payment-admin.css';
 
 type Channel='alipay'|'wechat';
 type Package={id:string;name:string;fen:number;points:number};
@@ -191,18 +192,34 @@ const merchantFields:Record<Channel,[string,string,boolean][]>={
 };
 function MerchantEditor({channel,configured,onClose,onSaved}:{channel:Channel;configured?:Record<string,boolean>;onClose:()=>void;onSaved:()=>Promise<void>}){
  const [fields,setFields]=useState<Record<string,string>>({}),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const close=()=>{if(!busy&&(!Object.values(fields).some(v=>v.trim())||window.confirm('放弃尚未保存的商户配置？')))onClose()};
+ const dialog=useDialogKeyboard(true,close);
  async function save(){setBusy(true);setError('');try{await call('save-merchant',{channel,fields});setFields({});await onSaved();onClose()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- return <div className="payment-result"><h3>配置{labels[channel]}商户</h3><p>仅填写需要新增或替换的字段。已保存的密钥不会回显。</p>
+ return createPortal(<div className="overlay payment-overlay"><div ref={dialog} className="modal payment-dialog merchant-dialog" role="dialog" aria-modal="true" aria-label={'配置'+labels[channel]}>
+  <div className="payment-head"><div><h2>配置{labels[channel]}</h2><p>仅填写需要新增或替换的字段。已保存的密钥不会回显。</p></div><button className="payment-close" aria-label="关闭配置" disabled={busy} onClick={close}><X size={18}/></button></div>
+  <div className="merchant-fields">
   {merchantFields[channel].map(([key,label,pem])=><label className="payment-merchant-field" key={key}>{label} <small>{configured?.[key]?'已配置':'未配置'}</small>
    {pem?<textarea spellCheck={false} autoComplete="off" value={fields[key]||''} onChange={e=>setFields(f=>({...f,[key]:e.target.value}))} placeholder="粘贴 PEM 内容"/>:
-   <input type={key.endsWith('_KEY')?'password':'text'} autoComplete="off" value={fields[key]||''} onChange={e=>setFields(f=>({...f,[key]:e.target.value}))}/>}</label>)}
+   <input type={key.endsWith('_KEY')?'password':'text'} autoComplete="off" value={fields[key]||''} onChange={e=>setFields(f=>({...f,[key]:e.target.value}))}/>}</label>)}</div>
   {error&&<p role="alert" className="payment-error">{error}</p>}
-  <div className="payment-actions"><button disabled={busy} onClick={()=>{if(!Object.values(fields).some(v=>v.trim())||window.confirm('放弃尚未保存的商户配置？'))onClose()}}>取消</button><button className="primary" disabled={busy||!Object.values(fields).some(v=>v.trim())} onClick={()=>void save()}>保存商户配置</button></div></div>;
+  <div className="payment-actions"><button disabled={busy} onClick={close}>取消</button><button className="primary" disabled={busy||!Object.values(fields).some(v=>v.trim())} onClick={()=>void save()}>保存商户配置</button></div></div></div>,document.body);
+}
+function MerchantSetupGuide({channel,onClose}:{channel:Channel;onClose:()=>void}){
+ const dialog=useDialogKeyboard(true,onClose);
+ return createPortal(<div className="overlay payment-overlay"><div ref={dialog} className="modal payment-dialog merchant-dialog" role="dialog" aria-modal="true" aria-label={'配置'+labels[channel]}>
+  <div className="payment-head"><div><h2>配置{labels[channel]}</h2><p>当前环境未开放在线商户配置。</p></div><button className="payment-close" aria-label="关闭配置" onClick={onClose}><X size={18}/></button></div>
+  <div className="merchant-guide"><h3>服务端配置</h3><p>请由部署管理员在支付服务环境中设置以下参数。密钥仅保存在服务端。</p>
+   <dl>{merchantFields[channel].map(([key,label])=><div key={key}><dt>{label}</dt><dd><code>{key}</code></dd></div>)}</dl>
+   <p>如需在管理端编辑商户参数，请先部署支付服务，配置 HTTPS 的 PLATFORM_ORIGIN 和 32 字节 Base64 编码的 PAYMENT_CONFIG_KEY。支付回调也需可从公网访问。</p>
+   {!remotePayments&&<p className="payment-note">当前为演示模式，配置和启用渠道不会发起真实收款。</p>}
+  </div><div className="payment-actions"><button className="primary" onClick={onClose}>完成</button></div>
+ </div></div>,document.body);
 }
 type OrderFilter={query:string;status:string};
 const emptyFilter:OrderFilter={query:'',status:''};
 export function PaymentAdmin({store,user}:{store:Store;user:User}){
  const allowed=canManageAdminPage(store,user,'支付与充值');
+ const [tab,setTab]=useState<'channels'|'rules'|'orders'>('channels');
  const [merchant,setMerchant]=useState<Channel|null>(null),[review,setReview]=useState<Order|null>(null),[reviewNote,setReviewNote]=useState('');
  const [finance,setFinance]=useState<Order|null>(null),[reference,setReference]=useState(''),[financeNote,setFinanceNote]=useState(''),[confirmed,setConfirmed]=useState(false);
  const [state,setState]=useState<State|null>(null),[draft,setDraft]=useState<Config>(initial),[error,setError]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
@@ -259,21 +276,23 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
  async function restore(){if(!state?.config)return;if(dirty&&!window.confirm('放弃尚未保存的渠道和套餐修改？'))return;setMessage('');if(await load(true,state.page||1))setMessage('已重新加载保存的配置。')}
  if(!allowed)return <p role="alert">没有支付管理权限。</p>;
  const page=state?.page||1,total=state?.total??state?.orders.length??0,pages=Math.max(1,Math.ceil(total/(state?.pageSize||20)));
- return <section className="payment-admin"><header><h1>支付与充值</h1><p>管理收款渠道、充值套餐和订单。</p></header>
-  {!remotePayments&&<p className="payment-note">演示配置仅保存在当前浏览器，不会发起真实收款。</p>}
+ return <section className="payment-admin"><header className="payment-admin-header"><div><div className="payment-eyebrow">财务管理</div><h1>支付与充值</h1><p>管理收款方式、积分兑换和充值订单。</p></div><div className="payment-environment"><ShieldCheck size={16}/>{remotePayments?'支付服务':'演示环境'}</div></header>
+  {!remotePayments&&<p className="payment-demo-note">演示配置保存在当前浏览器，不会发起真实收款。</p>}
+  <nav className="payment-admin-nav" aria-label="支付管理分区">{([['channels','收款方式',Wallet],['rules','充值设置',Settings2],['orders','充值订单',ReceiptText]] as const).map(([key,label,Icon])=><button type="button" key={key} aria-current={tab===key?'page':undefined} onClick={()=>{setTab(key);setError('');setMessage('')}}><Icon size={17}/>{label}</button>)}</nav>
   {error&&<div role="alert" className="payment-error">{error}{!state&&<button disabled={busy} onClick={()=>void load(true,1,emptyFilter)}>重新加载</button>}</div>}
   {message&&<p role="status">{message}</p>}
   {!state&&busy&&<p role="status">正在加载支付配置…</p>}
   {state&&<>
-   <article><h2>收款渠道</h2><p>开启渠道后，访客可使用已完成服务端配置的支付方式。</p>
-    {(['alipay','wechat'] as Channel[]).map(c=><div className="payment-channel-row" key={c}><span><b>{labels[c]}</b><small>{remotePayments?(state.configured?.[c]?'商户参数已配置':'商户参数未配置'):'演示渠道'}</small></span>
-     <label><input type="checkbox" aria-label={labels[c]+'启用'} disabled={busy} checked={draft.channels[c]} onChange={e=>setDraft(d=>({...d,channels:{...d.channels,[c]:e.target.checked}}))}/> 启用</label>
-     {remotePayments&&state.credentialEditing&&<button disabled={busy||!!merchant} onClick={()=>setMerchant(c)}>配置商户</button>}</div>)}
-    {merchant&&<MerchantEditor key={merchant} channel={merchant} configured={state.credentialStatus} onClose={()=>setMerchant(null)} onSaved={refreshMerchant}/>}
-    {remotePayments&&!state.credentialEditing&&<p>商户参数由部署管理员通过服务端环境变量配置。</p>}
+   {tab==='channels'&&<article className="payment-channel-panel"><div className="payment-section-heading"><div><h2>收款方式</h2><p>配置商户信息，并控制访客可用的支付方式。</p></div></div>
+    <div className="payment-provider-grid">{(['alipay','wechat'] as Channel[]).map(c=><div className="payment-provider" key={c}>
+     <div className="payment-provider-top"><span className={'payment-provider-icon '+c}>{c==='alipay'?<CreditCard size={23}/>:<Wallet size={23}/>}</span><span className={'payment-provider-status '+(remotePayments&&state.configured?.[c]?'configured':'')}>{!remotePayments?'演示渠道':state.configured?.[c]?'已配置':'待配置'}</span></div>
+     <h3>{labels[c]}</h3><p>{c==='alipay'?'支付宝商户收款':'微信商户收款'}</p>
+     <div className="payment-provider-actions"><button type="button" disabled={busy} onClick={()=>setMerchant(c)}>配置收款方式</button><label><input type="checkbox" aria-label={labels[c]+'启用'} disabled={busy} checked={draft.channels[c]} onChange={e=>setDraft(d=>({...d,channels:{...d.channels,[c]:e.target.checked}}))}/> 启用</label></div>
+    </div>)}</div>
     {remotePayments&&!state.ready&&<p role="status" className="payment-note">支付基础设施尚未就绪，真实充值不可用。请联系部署管理员。</p>}
-   </article>
-   <article><h2>自定义充值</h2><p>设置访客可输入的金额范围和兑换比例。到账积分向下取整，历史订单保留下单时的价格。</p>
+   </article>}
+   {merchant&&(remotePayments&&state.credentialEditing?<MerchantEditor key={merchant} channel={merchant} configured={state.credentialStatus} onClose={()=>setMerchant(null)} onSaved={refreshMerchant}/>:<MerchantSetupGuide channel={merchant} onClose={()=>setMerchant(null)}/>)}
+   {tab==='rules'&&<><article><h2>自定义充值</h2><p>设置访客输入的金额范围和积分兑换比例。</p>
     <label className="payment-custom-toggle"><input type="checkbox" checked={draft.custom.enabled} disabled={busy} onChange={e=>setDraft(d=>({...d,custom:{...d.custom,enabled:e.target.checked}}))}/> 允许自定义金额</label>
     <div className="payment-custom-settings">
      {(['minFen','maxFen'] as const).map((key,i)=><label key={key}>{i?'最高金额（元）':'最低金额（元）'}<MoneyField disabled={busy||!draft.custom.enabled} value={draft.custom[key]} onChange={value=>setDraft(d=>({...d,custom:{...d.custom,[key]:value}}))}/></label>)}
@@ -287,9 +306,9 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
      <label>积分<input type="number" min="1" max="10000000" step="1" disabled={busy} value={p.points||''} onChange={e=>setDraft(d=>({...d,packages:d.packages.map((v,j)=>j===i?{...v,points:Number(e.target.value)}:v)}))}/></label>
      <button disabled={busy||draft.packages.length<=1} aria-label={'移除套餐 '+p.name} onClick={()=>setDraft(d=>({...d,packages:d.packages.filter((_,j)=>j!==i)}))}>移除</button></div>)}
     <button disabled={busy||draft.packages.length>=20} onClick={()=>setDraft(d=>({...d,packages:[...d.packages,{id:uid(),name:'新套餐',fen:1000,points:1000}]}))}>添加套餐</button>
-   </article>
-   <div className="payment-actions payment-config-actions"><span role="status">{dirty?'渠道、金额规则或套餐有未保存的修改':'无未保存修改'}</span><button disabled={busy||!dirty} onClick={()=>void restore()}>恢复已保存配置</button><button className="primary" disabled={busy||!dirty} onClick={()=>void save()}>保存配置</button></div>
-   <article><div className="payment-head"><h2>充值订单</h2><button disabled={busy} onClick={()=>void load(false,page)}>刷新订单</button></div>
+   </article></>}
+   {dirty&&<div className="payment-actions payment-config-actions"><span role="status">有未保存的配置</span><button disabled={busy} onClick={()=>void restore()}>放弃修改</button><button className="primary" disabled={busy} onClick={()=>void save()}>保存配置</button></div>}
+   {tab==='orders'&&<><article><div className="payment-head"><h2>充值订单</h2><button disabled={busy} onClick={()=>void load(false,page)}>刷新订单</button></div>
     <form className="payment-filter" onSubmit={e=>{e.preventDefault();applyFilter({...filter,query:filter.query.trim()})}}>
      <label>订单号或账户<input placeholder="输入订单号或账户" maxLength={100} value={filter.query} onChange={e=>setFilter(f=>({...f,query:e.target.value}))}/></label>
      <label>订单状态<select value={filter.status} onChange={e=>setFilter(f=>({...f,status:e.target.value}))}><option value="">全部状态</option>{['pending','credited','paid_pending_credit','creation_failed','closed','review_required'].map(v=><option key={v} value={v}>{statusLabel(v)}</option>)}</select></label>
@@ -305,7 +324,7 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
      <div className="payment-actions"><button disabled={busy} onClick={()=>{setFinance(null);setReference('');setFinanceNote('');setConfirmed(false)}}>取消</button>
       <button className="primary" disabled={busy||!confirmed||!/^[-A-Za-z0-9_]{3,100}$/.test(reference.trim())||!financeNote.trim()} onClick={()=>void recordFinance()}>保存财务记录</button></div></div>}
    </article>
-   {!!state.audit?.length&&<article><h2>最近操作记录</h2><div className="payment-table"><table><thead><tr><th>时间</th><th>操作人</th><th>操作</th></tr></thead><tbody>{state.audit.map((a,i)=><tr key={i}><td>{new Date(a.time).toLocaleString('zh-CN')}</td><td>{a.actor}</td><td>{a.event}</td></tr>)}</tbody></table></div></article>}
+   {!!state.audit?.length&&<article><details className="payment-audit"><summary>最近操作记录</summary><div className="payment-table"><table><thead><tr><th>时间</th><th>操作人</th><th>操作</th></tr></thead><tbody>{state.audit.map((a,i)=><tr key={i}><td>{new Date(a.time).toLocaleString('zh-CN')}</td><td>{a.actor}</td><td>{a.event}</td></tr>)}</tbody></table></div></details></article>}</>}
   </>}
  </section>;
 }
