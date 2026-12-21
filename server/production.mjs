@@ -1,3 +1,4 @@
+import {createOperations} from './operations.mjs';
 import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
@@ -26,10 +27,13 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
   execution=u;
  }
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
+ const ops=createOperations(env);
  const automation=createCreditAutomationService({env});
  const server=http.createServer(async(req,res)=>{
   try{
    const url=new URL(req.url||'/',publicOrigin);
+   if(url.pathname==='/api/operations')return await ops.handle(req,res,json);
+   const classify=ops.observe(url.pathname,res);
    if(url.pathname==='/healthz')return json(res,200,{status:'ok'});
    if(url.pathname==='/api/credit-automation'){
     if(!automation)return json(res,503,{error:'自动调度服务尚未配置'});
@@ -38,7 +42,7 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
    if(url.pathname==='/api/skill-gateway'){
     const raw=await body(req);let parsed;
     if(raw.length){try{parsed=JSON.parse(raw.toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}}
-    const result=await gateway({method:req.method,headers:req.headers,body:parsed});
+    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify});
     res.writeHead(result.status,result.headers);return res.end(result.body===null?'':JSON.stringify(result.body));
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
@@ -70,6 +74,8 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
    res.end(req.method==='HEAD'?undefined:content);
   }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
  });
+ const timer=setInterval(()=>ops.collect().catch(()=>{}),60000);
+ timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());
  server.on('close',()=>automation?.stop());
  return server;

@@ -1,4 +1,5 @@
 import {avatarBlocked} from './avatar-moderation.ts';
+import {contentBlocked} from './content-safety.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Avatar,Store,User} from './identity.ts';
 import {activeUser,emptyPersonal} from './identity.ts';
@@ -26,6 +27,7 @@ export function saveAvatarProfile(s:Store,u:User,input:{id?:number;name:string;i
  const actor=owner(s,u);if(!actor)return s;const p=s.personal[actor.id]||emptyPersonal(),old=input.id!==undefined?ownAvatar(s,u,input.id):undefined;
  if(input.visibility==='公开'&&old?.visibility!=='公开'||!old&&input.visibility!=='仅自己')return s;
  const name=input.name.trim(),intro=input.intro.trim();if(input.id!==undefined&&!old||!name||name.length>60||intro.length>300||!validAvatarImage(input.image)||!['仅自己','授权访问','公开'].includes(input.visibility))return s;
+ if(input.visibility==='公开'&&contentBlocked(s,name+' '+intro,'公开发布'))return s;
  const id=old?.id||Math.max(Date.now(),...p.avatars.map(a=>a.id+1));
  const item:Avatar={...defaultSoul,...old,id,name,intro,visibility:input.visibility,image:input.image||undefined,consultation:input.visibility==='公开'&&!!(input.consultation??old?.consultation),createdAt:old?.createdAt||new Date().toISOString()};
  const settings=p.memorySettings||{enabled:false,disabledAvatarIds:[]};

@@ -17,7 +17,7 @@ const defaults={enabled:true,roles:['教师端','学生端'],instructions:'你�
 const kinds=['cloud-compatible','local-compatible','anthropic','gemini','ollama','grsai'];
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const hash=s=>createHash('sha256').update(s).digest();
-function authenticate(req,env){
+export function authenticate(req,env){
  const token=(req.headers.authorization||'').replace(/^Bearer /,'')||
   (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('skill_session='))?.slice(14);
  if(!env.SKILL_SESSION_SECRET||!env.SKILL_SESSION_ISSUER||!env.SKILL_SESSION_AUDIENCE||!token)throw fail(401,'需要平台服务端登录会话。');
@@ -158,7 +158,7 @@ redis.call('LPUSH',KEYS[2],ARGV[3])
 return 1
 `;
 // Provider endpoints are pinned to the same registry used by the catalog UI.
-async function providerAction(b,actor,env,db,fetcher){
+async function providerAction(b,actor,env,db,fetcher,onModel){
  if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage')||actor.sub!==b.owner)
   throw fail(403,'需要当前账号的模型管理权限。');
  key(env);
@@ -191,6 +191,7 @@ async function providerAction(b,actor,env,db,fetcher){
  if(b.action==='provider-chat'){
   if(typeof b.model!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(b.model)||p.kind==='gemini'&&b.model.includes('/')||
     typeof b.system!=='string'||typeof b.input!=='string'||!b.input.trim()||b.input.length+b.system.length>100000)throw fail(400,'模型或请求内容无效。');
+  onModel?.(p.name);
   const result=await callModel({...p,model:b.model},b.input,env,fetcher,{system:b.system,credential});
   if(result.text.includes(credential))throw fail(502,'模型响应包含敏感信息。');
   return {text:result.text,model:b.model};
@@ -265,7 +266,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    const actor=authenticate(req,env),db=redis||redisClient(env,fetcher);
    if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('provider-'))
-    return reply(200,await providerAction(req.body,actor,env,db,fetcher));
+    return reply(200,await providerAction(req.body,actor,env,db,fetcher,req.onModel));
    const raw=await db(['GET','skill:config']);
    const config=raw?JSON.parse(raw):null;
    if(req.method==='GET'){
@@ -322,6 +323,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
     const testLock='skill:test:'+actor.sub;
     if(await db(['SET',testLock,'1','NX','EX',120])!=='OK')throw fail(409,'模型测试正在进行，请稍后重试。');
     try{
+     req.onModel?.();
      const result=await callModel(config,'请生成一个用于验证连接的简短技能草稿。',env,fetcher);
      const entry=JSON.stringify({id:actor.sub+':test-'+randomBytes(12).toString('hex'),userId:actor.sub,
       model:config.model,kind:'connection-test',inputTokens:result.inputTokens,outputTokens:result.outputTokens,units:0,time:new Date().toISOString()});
@@ -358,6 +360,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
     const counter=await db(['INCR','skill:minute:'+actor.sub+':'+Math.floor(Date.now()/60000)]);
     if(Number(counter)===1)await db(['EXPIRE','skill:minute:'+actor.sub+':'+Math.floor(Date.now()/60000),120]);
     if(Number(counter)>20)throw fail(429,'请求过于频繁，请稍后再试。');
+    req.onModel?.();
     const result=await callModel(config,b.request.trim(),env,fetcher);
     let draft;
     try{draft=JSON.parse(result.text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))}catch{}

@@ -157,3 +157,7 @@ node tests/skill-execution-e2e.mjs --browser
 - **仅当前页面**。首次配置时可选。刷新后需重新输入。已有持久化凭据可在供应商配置中清除。
 
 GitHub Pages 本身只托管前端。若要启用服务端保存，在构建前设置 `VITE_SKILL_GATEWAY_URL` 指向受信任的 HTTPS 网关，并确保来源与登录会话配置正确。不要将任何 API Key 放入构建变量。供应商密钥与平台技能助手的统一计费配置分开管理。
+
+## 系统运维
+
+[监测接口、签名权限、依赖检测与本机备份范围](docs/system-operations.md)
