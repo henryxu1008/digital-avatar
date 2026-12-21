@@ -9,6 +9,7 @@ export function ServicePolicyFields({store,user,value,onChange,lockedCourseId}:{
  const courses=user.role==='教师端'?store.courses.filter(c=>courseIds(store,user).includes(c.id)):[];
  const categories=enabledServiceCategories(store);
  return <><label className="field">业务分类<select required value={categories.includes(value.category)?value.category:''} onChange={e=>onChange({...value,category:e.target.value})}>{!categories.includes(value.category)&&<option value="">请选择启用分类</option>}{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+ {!categories.length&&<p role="alert">暂无启用分类，请联系管理员启用分类后再发布服务。</p>}
  {courses.length>0&&<>{lockedCourseId!==undefined?<p className="muted">发布范围 · 课程专属 · {courses.find(c=>c.id===lockedCourseId)?.name||'授权已失效'}</p>:<label className="field">发布范围<select value={value.courseId??''} onChange={e=>onChange({...value,courseId:e.target.value?Number(e.target.value):undefined,freeCourseIds:[]})}><option value="">公开服务（需审核）</option>{courses.map(c=><option key={c.id} value={c.id}>课程专属 · {courseDisplayLabel(store,c)}</option>)}</select></label>}
  </>}
  <label className="field">计费方式<select value={value.pricingMode||'product'} onChange={e=>onChange({...value,pricingMode:e.target.value as 'model'|'product'})}>

@@ -45,16 +45,16 @@ export function ServiceCategoryPanel({store,user,setStore,notify}:{store:Store;u
   </form>
   <div className="service-category-list" aria-label="分类列表">
    <div className="service-category-list-label">分类列表</div>
-   {settings.map(c=>{const references=serviceCategoryReferences(store,c.name),blocked=references>0||c.enabled&&enabled===1;return <div className="service-category-row" key={c.name}>
+    {settings.map(c=>{const references=serviceCategoryReferences(store,c.name),blocked=references>0;return <div className="service-category-row" key={c.name}>
     <span className="service-category-row-icon"><Tag size={17} strokeWidth={1.7}/></span>
     <span className="service-category-name">{c.name}{references>0&&<small>已关联 {references} 项服务</small>}</span>
     <span className={'service-category-status '+(c.enabled?'active':'')}>{c.enabled?'已启用':'已停用'}</span>
     <div className="service-category-actions">
-     <button type="button" disabled={c.enabled&&enabled===1} title={c.enabled&&enabled===1?'至少保留一个启用分类':undefined} aria-label={(c.enabled?'停用 ':'启用 ')+c.name} onClick={()=>save(c.name,!c.enabled)}>{c.enabled?'停用':'启用'}</button>
-     <button type="button" className="service-category-delete" disabled={blocked} title={references?'分类已关联服务，请停用分类':blocked?'至少保留一个启用分类':'删除分类'} aria-label={'删除 '+c.name} onClick={()=>remove(c.name)}><Trash2 size={14}/> 删除</button>
+     <button type="button" aria-label={(c.enabled?'停用 ':'启用 ')+c.name} onClick={()=>save(c.name,!c.enabled)}>{c.enabled?'停用':'启用'}</button>
+     <button type="button" className="service-category-delete" disabled={blocked} title={references?'分类已关联服务，请停用分类':'删除分类'} aria-label={'删除 '+c.name} onClick={()=>remove(c.name)}><Trash2 size={14}/> 删除</button>
     </div>
    </div>})}
   </div>
-  <p className="service-category-note">至少保留一个启用分类。已关联服务的分类可停用，未关联的分类可删除。</p>
+  <p className="service-category-note">{enabled===0?'当前没有启用分类，新服务发布前请先启用或添加分类。':'分类可随时停用。'}已关联服务的分类可停用，未关联的分类可删除。</p>
  </section>;
 }
