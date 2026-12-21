@@ -12,6 +12,16 @@ try{
  await p.goto(origin);await btn('教师端').click();await btn('校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await btn('登录').click();
  await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程管理'));
+ await p.locator('.teacher-course-card').first().waitFor();
+ for(const width of [1440,768,375,320]){
+  await p.setViewportSize({width,height:900});
+  const fits=await p.locator('.teacher-course-card').evaluateAll(cards=>cards.every(card=>{
+   const bounds=card.getBoundingClientRect();
+   return [...card.querySelectorAll('.teacher-course-actions > button, .teacher-course-more-trigger')].every(button=>{const b=button.getBoundingClientRect();return b.left>=bounds.left&&b.right<=bounds.right});
+  }));
+  assert.ok(fits,'Course actions should fit at viewport width '+width);
+ }
+ await p.setViewportSize({width:1440,height:900});
  if(process.env.COURSE_LIST_SCREENSHOT){await p.locator('.teacher-course-card').first().waitFor();await p.screenshot({path:process.env.COURSE_LIST_SCREENSHOT,fullPage:true})}
  await btn('课程详情').first().click();await p.getByRole('heading',{name:'课程教学资源'}).waitFor();if(process.env.COURSE_SCREENSHOT)await p.screenshot({path:process.env.COURSE_SCREENSHOT,fullPage:true});
  for(const [label,heading] of [['教材与资料','教材与资料'],['问答库','问答库'],['课程专属服务','智能服务'],['作业与测验','作业与测验'],['实验安排','实验安排'],['学情分析','学情分析'],['班级与学生','班级与学生']]){
@@ -26,7 +36,7 @@ try{
  await p.getByText('没有匹配的课程。').waitFor();await btn('清除筛选').click();
  await p.getByLabel('教学状态',{exact:true}).selectOption('进行中');
  const editedName=await p.locator('.teacher-course-card h3').first().innerText();
- await btn('编辑信息').first().click();const edit=p.getByRole('dialog',{name:'编辑课程信息'});
+ await btn('更多课程操作').first().click();await btn('编辑信息').first().click();const edit=p.getByRole('dialog',{name:'编辑课程信息'});
  await edit.getByLabel(/课程简介/).fill('尚未保存的简介');
  p.once('dialog',d=>d.dismiss());await edit.getByRole('button',{name:'取消'}).click();await edit.waitFor();
  assert.equal(await edit.getByLabel(/课程封面/).count(),0);
@@ -52,15 +62,18 @@ try{
  await create.getByText('所选学年：2010–2011').waitFor();
  await create.getByLabel('学期',{exact:true}).selectOption('第一学期');await create.getByRole('button',{name:'创建课程'}).click();
  await create.waitFor({state:'hidden'});await p.getByText('课程整改测试',{exact:true}).waitFor();
- await p.locator('.teacher-course-card').filter({hasText:'课程整改测试'}).getByRole('button',{name:'编辑信息'}).click();
+ const openCardAction=async(name,action)=>{const card=p.locator('.teacher-course-card').filter({hasText:name});const more=card.getByRole('button',{name:'更多课程操作'});await more.click();assert.equal(await more.getAttribute('aria-expanded'),'true');await card.getByRole('button',{name:action,exact:true}).click()};
+ const testMore=p.locator('.teacher-course-card').filter({hasText:'课程整改测试'}).getByRole('button',{name:'更多课程操作'});
+ await testMore.click();await p.keyboard.press('Escape');assert.equal(await testMore.getAttribute('aria-expanded'),'false');
+ await openCardAction('课程整改测试','编辑信息');
  const historical=p.getByRole('dialog',{name:'编辑课程信息'});
  assert.equal(await historical.getByLabel('学年起始年份').inputValue(),'2010');
  await historical.getByRole('button',{name:'取消'}).click();
- await p.locator('.teacher-course-card').filter({hasText:'课程整改测试'}).getByRole('button',{name:'删除'}).click();
+ await openCardAction('课程整改测试','删除');
  const deletion=p.getByRole('dialog',{name:'删除课程'});
  await deletion.getByRole('button',{name:'确认删除'}).click();await deletion.waitFor({state:'hidden'});
  assert.equal(await p.locator('.teacher-course-card').filter({hasText:'课程整改测试'}).count(),0);
- await p.locator('.teacher-course-card').filter({hasText:'课程改名浏览器测试'}).getByRole('button',{name:'删除'}).click();
+ await openCardAction('课程改名浏览器测试','删除');
  const blocked=p.getByRole('dialog',{name:'无法删除课程'});
  await blocked.getByRole('alert').waitFor();assert.equal(await blocked.getByRole('button',{name:'确认删除'}).count(),0);
  await blocked.getByRole('button',{name:'查看结课检查'}).click();
