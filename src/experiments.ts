@@ -2,7 +2,6 @@ import {canPublishCourseWork,experimentSubmissionIssue,localDay,validTeachingDat
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit,isFull,grantPoints,roundPoints} from './identity.ts';
-import {canGrantCourse} from './course-grant-budget.ts';
 import {spendablePoints} from './wallet-allocation.ts';
 export type ExperimentTemplate={id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;archived?:boolean;rewardPoints?:number};
 export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;rewardPoints?:number;deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
@@ -89,7 +88,6 @@ function rewardFundingIssue(s:Store,teacherId:string,courseId:number,amount:numb
  if(!Number.isFinite(amount)||amount<0||amount>1000000||roundPoints(amount)!==amount)return '实验奖励配置无效，请联系管理员。';
  const wallet=s.personal[teacherId],total=roundPoints(amount*count);
  if(!wallet||Math.min(wallet.points,spendablePoints(wallet.ledger))<total)return '发布教师的可用积分不足，请补充积分后再操作。';
- if(!canGrantCourse(s,courseId,amount,count))return '课程本月发放额度不足，请联系管理员调整额度。';
 }
 export function experimentRewardIssue(s:Store,a:ExperimentAssignment):string|undefined{
  const amount=a.rewardPoints||0;if(!amount)return;

@@ -45,6 +45,7 @@ import {shareAccess} from './personal-avatar';
 
 import {inspectLocalStorage,persistStore,validStoredData} from './local-persistence';
 import {runLocalAutomation} from './credit-automation-store';
+import {withCreditAutomationLock} from './credit-automation-lock';
 import {ReconciliationPanel} from './credit-governance-panel';
 import {SafetyPanel} from './safety-panel';
 import {contentBlocked} from './content-safety';
@@ -183,9 +184,9 @@ function PersistentApp(){
  useEffect(()=>{
   let stopped=false;
   async function check(){
-   if(stopped||!navigator.locks)return;
-   await navigator.locks.request('digital-avatar-credit-automation',{ifAvailable:true},lock=>{
-    if(!lock||stopped||blocked.current)return;
+   if(stopped)return;
+   await withCreditAutomationLock(()=>{
+    if(stopped||blocked.current)return;
     const current=automationStore.current;
     if(!current.creditAutomationRule?.enabled||current.creditAutomationRemote?.enabled||!current.creditAutomationActorId)return;
     const actor=current.users.find(u=>u.id===current.creditAutomationActorId);
