@@ -54,7 +54,6 @@
 .payment-dialog .payment-packages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .payment-dialog .payment-packages button{position:relative;min-width:0;min-height:108px;display:flex;justify-content:center;color:#292c43;background:#fff;box-shadow:none;border:1px solid #dedfed}
 .payment-dialog .payment-packages button[aria-pressed=true]{background:#f2efff;border-color:#6553d9;box-shadow:0 0 0 1px #6553d9}
-.payment-dialog .payment-packages button[aria-pressed=true]::after{content:'✓';position:absolute;top:10px;right:10px;color:#5444cf;font-weight:700}
 .payment-dialog .payment-packages b{color:#34324c;padding-right:16px;font-size:14px}
 .payment-dialog .payment-packages strong{color:#37258f;font-size:21px;line-height:1.3}
 .payment-dialog .payment-packages small{color:#59627a;font-size:13px}
@@ -73,3 +72,47 @@
 .payment-dialog .payment-channels button[aria-pressed=true]{border-color:#6553d9;background:#eeebff;color:#4332a0;box-shadow:0 0 0 1px #6553d9}
 .payment-dialog .payment-custom-entry input[aria-invalid=true]{border-color:#bd4038}
 @media(max-width:600px){.payment-dialog .payment-packages{grid-template-columns:repeat(2,minmax(0,1fr))}.payment-custom-settings{grid-template-columns:1fr}.payment-checkout-actions>span{width:100%}}
+
+/* Keep the checkout independent of the account balance card's light-on-dark styles. */
+.overlay.payment-overlay{position:fixed;inset:0;z-index:1000;display:grid;grid-template-columns:minmax(0,640px);place-content:center;place-items:center;padding:16px;background:rgba(24,25,43,.42);backdrop-filter:blur(1px)}
+.modal.payment-dialog{width:100%;max-width:640px;max-height:calc(100dvh - 32px);padding:26px!important;border:1px solid #e2e3ed;border-radius:18px!important;background:#fff;color:#282b40;box-shadow:0 20px 60px rgba(26,24,55,.18)}
+.payment-dialog .payment-head{align-items:flex-start;padding-bottom:19px;border-bottom:1px solid #e9eaf1}
+.payment-dialog .payment-head h2{font-size:23px;font-weight:700;line-height:1.3;color:#23263a;letter-spacing:-.02em}
+.payment-dialog .payment-head p{margin:5px 0 0;font-size:13px;color:#626b80;line-height:1.5}
+.payment-dialog .payment-close{display:grid;place-items:center;min-width:32px;width:32px;height:32px;padding:0;border:1px solid #e3e5ee;border-radius:9px;background:#fff;color:#596176}
+.payment-dialog .payment-close:hover{background:#f4f4fa;color:#25273a}
+.payment-dialog .payment-section{margin-top:21px}
+.payment-dialog .payment-section h3{margin:0 0 10px;font-size:15px;font-weight:650;line-height:1.4;color:#292c43}
+.payment-dialog .payment-packages{gap:9px}
+.payment-dialog .payment-packages button{min-height:104px;align-items:flex-start;justify-content:center;gap:4px;padding:13px 12px;border:1px solid #dfe2ed;border-radius:12px;background:#fff;text-align:left;color:#292c43;box-shadow:none}
+.payment-dialog .payment-packages button:hover:not(:disabled){border-color:#9d92de;background:#faf9ff}
+.payment-dialog .payment-packages button[aria-pressed=true]{background:#f5f2ff;border-color:#7058d8;box-shadow:inset 0 0 0 1px #7058d8}
+.payment-dialog .payment-option-check{position:absolute;top:11px;right:10px;display:grid;place-items:center;width:17px;height:17px;border:1px solid #cbd0df;border-radius:50%;color:#fff;background:#fff}
+.payment-dialog button[aria-pressed=true] .payment-option-check{background:#654bd0;border-color:#654bd0}
+.payment-dialog .payment-packages b{padding-right:18px;color:#42465c;font-size:13px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.payment-dialog .payment-packages strong{display:flex;align-items:center;gap:5px;color:#282348;font-size:20px;font-weight:700;line-height:1.35;font-variant-numeric:tabular-nums}
+.payment-dialog .payment-custom-option strong{font-size:16px;color:#5039ad}
+.payment-dialog .payment-packages small{color:#616a80;font-size:12px;line-height:1.4}
+.payment-dialog .payment-channels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.payment-dialog .payment-channels button{display:flex;align-items:center;gap:9px;min-height:46px;padding:8px 11px;background:#fff;border:1px solid #dfe2ed;color:#32364c;border-radius:10px;font-size:14px;font-weight:600;text-align:left;box-shadow:none}
+.payment-dialog .payment-channel-icon{display:grid;place-items:center;width:27px;height:27px;border-radius:7px;font-size:13px;font-weight:700}
+.payment-dialog .payment-channel-icon.alipay{background:#e5f2ff;color:#1268bc}
+.payment-dialog .payment-channel-icon.wechat{background:#e4f5e9;color:#16803b}
+.payment-dialog .payment-channel-radio{margin-left:auto;width:15px;height:15px;flex:none;border:1px solid #bdc3d4;border-radius:50%;background:white}
+.payment-dialog .payment-channels button[aria-pressed=true]{border-color:#7058d8;background:#f7f4ff;color:#4934a6;box-shadow:inset 0 0 0 1px #7058d8}
+.payment-dialog .payment-channels button[aria-pressed=true] .payment-channel-radio{border:4px solid #654bd0}
+.payment-dialog .payment-checkout-actions{margin-top:22px;padding-top:16px;border-top:1px solid #e5e7ef;align-items:center}
+.payment-dialog .payment-checkout-actions>span{gap:2px;color:#30334a;line-height:1.3}
+.payment-dialog .payment-checkout-actions b{color:#25223d;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.payment-dialog .payment-checkout-actions small{color:#626b80;font-size:12px}
+.payment-dialog .payment-checkout-actions button{min-height:40px;padding:9px 15px;color:#4e5066;border:1px solid #dce0eb;background:#fff}
+.payment-dialog .payment-checkout-actions .primary{color:#fff;background:#5940c6;border-color:#5940c6;font-weight:600;box-shadow:0 2px 5px #4934a626}
+.payment-dialog .payment-checkout-actions .primary:hover:not(:disabled){background:#4831ae}
+@media(max-width:520px){
+ .modal.payment-dialog{padding:18px!important;border-radius:15px!important}
+ .payment-dialog .payment-packages{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .payment-dialog .payment-packages button{min-height:92px}
+ .payment-dialog .payment-checkout-actions>span{width:100%;margin:0 0 7px}
+ .payment-dialog .payment-checkout-actions button{flex:1}
+}
+@media(max-width:340px){.payment-dialog .payment-packages,.payment-dialog .payment-channels{grid-template-columns:1fr}}

@@ -1,5 +1,7 @@
 import {useEffect,useState,useRef} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
+import {createPortal} from 'react-dom';
+import {Check, PencilLine, X} from 'lucide-react';
 import type {Store,User} from './identity';
 import {canManageAdminPage} from './admin-roles';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -136,23 +138,23 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger}:{visitor
   setOrder(paid);await load();
  }
  return <><button type="button" className="payment-recharge-button" onClick={()=>void show()}>充值积分</button>
- {open&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><div ref={dialog} className="modal payment-dialog" role="dialog" aria-modal="true" aria-label="充值积分">
-  <div className="payment-head"><div><h2>充值积分</h2><p>{remotePayments?'选择套餐并完成支付，到账以服务端确认为准。':'演示模式，模拟支付不会产生真实扣款。'}</p></div><button type="button" aria-label="关闭充值" onClick={close} disabled={busy}>×</button></div>
+ {open&&createPortal(<div className="overlay payment-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><div ref={dialog} className="modal payment-dialog" role="dialog" aria-modal="true" aria-label="充值积分">
+  <div className="payment-head"><div><h2>充值积分</h2><p>{remotePayments?'选择金额和支付方式，到账后可在账户流水查看。':'演示支付 · 不会产生真实扣款'}</p></div><button type="button" className="payment-close" aria-label="关闭充值" onClick={close} disabled={busy}><X size={18}/></button></div>
   {error&&<div role="alert" className="payment-error">{error}{!state&&<button disabled={busy} onClick={()=>void show()}>重新加载</button>}</div>}
   {busy&&<p role="status">正在处理…</p>}
   {!order&&state&&<>
    {uncertain&&<div className="payment-note" role="alert"><b>上次下单结果尚未确认</b><p>{request.current&&labels[request.current.channel]} · {request.current?.customFen!==undefined?money(request.current.customFen):state.packages?.find(p=>p.id===request.current?.packageId)?.name||'原充值套餐'}</p><p>支付渠道可能已创建订单。请先重试原订单或核对订单记录，避免重复付款。</p>
     <button type="button" disabled={busy} onClick={()=>void create(true)}>重试原订单</button> <button type="button" disabled={busy} onClick={()=>{if(window.confirm('请先核对订单记录。确认放弃重试并允许创建新订单？')){request.current=null;storeAttempt(attemptKey,null);setUncertain(false);setError('')}}}>放弃重试</button></div>}
-   <h3>选择充值金额</h3><div className="payment-packages">{displayPackages?.map(p=><button type="button" key={p.id} disabled={busy||uncertain} aria-pressed={!customMode&&pkg===p.id} onClick={()=>{setCustomMode(false);setPkg(p.id)}}><b>{p.name}</b><strong>{money(p.fen)}</strong><small>{p.points.toLocaleString('zh-CN')} 积分</small></button>)}
-   {rules?.enabled&&<button type="button" disabled={busy||uncertain} aria-pressed={customMode} onClick={()=>setCustomMode(true)}><b>自定义金额</b><strong>手动输入</strong><small>按平台比例兑换</small></button>}</div>
+   <div className="payment-section"><h3>充值金额</h3><div className="payment-packages">{displayPackages?.map(p=><button type="button" key={p.id} disabled={busy||uncertain} aria-pressed={!customMode&&pkg===p.id} onClick={()=>{setCustomMode(false);setPkg(p.id)}}><span className="payment-option-check" aria-hidden="true">{!customMode&&pkg===p.id&&<Check size={12} strokeWidth={3}/>}</span><b>{p.name}</b><strong>{money(p.fen)}</strong><small>{p.points.toLocaleString('zh-CN')} 积分</small></button>)}
+   {rules?.enabled&&<button type="button" className="payment-custom-option" disabled={busy||uncertain} aria-pressed={customMode} onClick={()=>setCustomMode(true)}><span className="payment-option-check" aria-hidden="true">{customMode&&<Check size={12} strokeWidth={3}/>}</span><b>自定义金额</b><strong><PencilLine size={17}/> 输入金额</strong><small>按平台比例兑换</small></button>}</div>
    {(state.packages?.length||0)>6&&<button type="button" className="payment-expand" aria-expanded={allPackages} onClick={()=>setAllPackages(v=>!v)}>{allPackages?'收起套餐':'查看全部套餐'}</button>}
    {customMode&&rules&&<div className="payment-custom-entry"><label>充值金额（元）<input type="text" inputMode="decimal" maxLength={9} autoFocus disabled={uncertain||busy} value={amount} onChange={e=>setAmount(e.target.value)} placeholder="请输入金额" aria-describedby="payment-custom-help" aria-invalid={!!amount&&!validCustom}/></label>
     <small id="payment-custom-help">{money(rules.minFen)} 至 {money(rules.maxFen)}，最多两位小数。每元兑换 {rules.pointsPerYuan.toLocaleString('zh-CN')} 积分，到账积分向下取整。</small>
-    {!!amount&&!validCustom&&<span role="alert">请输入范围内的有效金额。</span>}</div>}
+    {!!amount&&!validCustom&&<span role="alert">请输入范围内的有效金额。</span>}</div>}</div>
    {remotePayments&&state.orders.some(o=>o.status==='pending')&&<p className="payment-note">已有待支付订单，可在下方订单记录中继续支付。创建新订单前请确认没有重复付款。</p>}
-   <h3>支付方式</h3><div className="payment-channels">{(['alipay','wechat'] as Channel[]).map(c=><button type="button" key={c} aria-pressed={!!state.channels?.[c]&&channel===c} disabled={busy||uncertain||!state.channels?.[c]} onClick={()=>setChannel(c)}>{labels[c]}</button>)}</div>
+   <div className="payment-section"><h3>支付方式</h3><div className="payment-channels">{(['alipay','wechat'] as Channel[]).map(c=><button type="button" key={c} aria-pressed={!!state.channels?.[c]&&channel===c} disabled={busy||uncertain||!state.channels?.[c]} onClick={()=>setChannel(c)}><span className={'payment-channel-icon '+c} aria-hidden="true">{c==='alipay'?'支':'微'}</span>{labels[c]}<span className="payment-channel-radio" aria-hidden="true"/></button>)}</div></div>
    {!Object.values(state.channels||{}).some(Boolean)&&<p role="status">暂无可用支付渠道，请联系管理员。</p>}
-   <div className="payment-actions payment-checkout-actions"><span aria-live="polite">{selectedFen>0?<><b>应付 {money(selectedFen)}</b><small>预计到账 {selectedPoints.toLocaleString('zh-CN')} 积分</small></>:'请选择有效充值金额'}</span><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" className="primary" disabled={busy||uncertain||!selectedFen||!selectedPoints||!state.channels?.[channel]} onClick={()=>void create()}>确认充值</button></div></>}
+   <div className="payment-actions payment-checkout-actions"><span aria-live="polite">{selectedFen>0?<><small>应付金额</small><b>{money(selectedFen)}</b><small>预计到账 {selectedPoints.toLocaleString('zh-CN')} 积分</small></>:'请选择有效充值金额'}</span><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" className="primary" disabled={busy||uncertain||!selectedFen||!selectedPoints||!state.channels?.[channel]} onClick={()=>void create()}>确认充值</button></div></>}
   {order&&<div className="payment-result"><h3>{statusLabel(order.status)}</h3><p>{labels[order.channel]} · {money(order.fen)} · {order.points} 积分</p><small>订单 {order.id}</small>
    {order.status==='pending'&&<>{remotePayments&&order.expiresAt!==undefined&&now>=order.expiresAt&&<p className="payment-note">支付入口已过期，请刷新到账状态，必要时联系管理员核对。</p>}{(!order.expiresAt||now<order.expiresAt)&&order.checkout?.qr&&<><img src={order.checkout.qr} alt="微信支付二维码"/><p>请使用微信扫一扫支付。</p></>}
     {(!order.expiresAt||now<order.expiresAt)&&order.checkout?.url&&<a href={order.checkout.url} target="_blank" rel="noopener noreferrer">前往支付宝收银台 ↗</a>}
@@ -164,7 +166,7 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger}:{visitor
    {remotePayments&&order.status==='paid_pending_credit'&&<button disabled={busy} onClick={()=>void refresh()}>查询到账状态</button>}
    <button type="button" disabled={busy} onClick={()=>{if(refundOpen&&refundReason.trim()&&!window.confirm('放弃尚未提交的退款原因？'))return;setOrder(null);setError('');setRefundOpen(false);setRefundReason('')}}>{order.status==='credited'?'再次充值':'返回充值'}</button></div>}
   {!!state?.orders.length&&<details className="payment-history"><summary>充值订单记录（{state.total??state.orders.length}）</summary>{state.orders.map(o=><div key={o.id}><span>{new Date(o.created).toLocaleString('zh-CN')} · {labels[o.channel]} · {money(o.fen)}</span><b>{statusLabel(o.status)}</b><button type="button" disabled={busy} onClick={()=>void selectOrder(o)}>查看</button></div>)}{remotePayments&&state.total!==undefined&&state.orders.length<state.total&&<button disabled={busy} onClick={()=>void moreOrders()}>加载更多订单</button>}</details>}
- </div></div>}</>;
+ </div></div>,document.body)}</>;
 }
 export function PaymentLedgerPanel({visitorId,revision}:{visitorId:string;revision:PaymentLedger[]}){
  const [page,setPage]=useState(1),[total,setTotal]=useState(0),[rows,setRows]=useState<PaymentLedger[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(''),[refresh,setRefresh]=useState(0);
