@@ -52,7 +52,15 @@ export function pendingExperimentDeadline(s:Store,u:User,id:string){
  if(actor?.role!=='教师端'||!a||!courseIds(s,actor).includes(a.courseId)||!canPublishCourseWork(s.courses.find(c=>c.id===a.courseId)))return 0;
  return experimentRunsFor(s,actor).filter(r=>r.assignmentId===id&&['待开始','进行中','需补充'].includes(r.status)).length;
 }
+export function experimentDeadlineIssue(s:Store,u:User,id:string,dueDate:string):string|undefined{
+ const a=(s.experimentAssignments||[]).find(a=>a.id===id);
+ if(!a||!pendingExperimentDeadline(s,u,id))return '该安排已无待完成学生，或当前账号无调整权限。';
+ if(!dueDate||!validTeachingDate(dueDate)||dueDate<localDay())return '请选择今天或之后的有效日期。';
+ if(dueDate===a.dueDate)return '请选择与当前截止日期不同的日期。';
+ if((s.experimentAssignments||[]).some(x=>x.id!==id&&!x.demo&&x.courseId===a.courseId&&x.templateId===a.templateId&&x.dueDate===dueDate))return '该课程已有相同项目和截止日期的安排。';
+}
 export function updateExperimentDeadline(s:Store,u:User,id:string,dueDate:string):Store{
+ if(experimentDeadlineIssue(s,u,id,dueDate))return s;
  const actor=activeUser(s,u.id),a=(s.experimentAssignments||[]).find(a=>a.id===id);
  if(!actor||!a||!pendingExperimentDeadline(s,actor,id)||!dueDate||!validTeachingDate(dueDate)||dueDate<localDay()||dueDate===a.dueDate)return s;
  if((s.experimentAssignments||[]).some(x=>x.id!==id&&!x.demo&&x.courseId===a.courseId&&x.templateId===a.templateId&&x.dueDate===dueDate))return s;
@@ -94,6 +102,14 @@ export function experimentRewardReceipt(s:Store,run:ExperimentRun){
  const row=s.personal[run.studentId]?.ledger.find(l=>l.grantId==='exp-reward:'+run.id&&l.amount>0);
  return row?{amount:row.amount,time:row.id}:undefined;
 }
+export function experimentReviewRewardIssue(s:Store,a:ExperimentAssignment,run:ExperimentRun):string|undefined{
+ if(!a.rewardPoints)return;
+ const course=s.courses.find(c=>c.id===a.courseId),cls=s.classes.find(c=>c.id===course?.classId);
+ const student=activeUser(s,run.studentId);
+ if(student?.role!=='学生端'||!cls?.studentIds.includes(run.studentId))return '学生已停用或不在当前课程班级，暂时无法发放奖励，请联系管理员核对。';
+ if(experimentRewardReceipt(s,run))return '该实验奖励已有到账记录，请先核对积分流水。';
+ return experimentRewardIssue(s,a);
+}
 export function reviewExperiment(s:Store,u:User,id:string,passed:boolean,feedback:string):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端')return s;
  const run=experimentRunsFor(s,actor).find(r=>r.id===id&&r.status==='待验收');
@@ -101,7 +117,7 @@ export function reviewExperiment(s:Store,u:User,id:string,passed:boolean,feedbac
  const assignment=(s.experimentAssignments||[]).find(a=>a.id===run.assignmentId);if(!assignment)return s;
  let next=s;
  if(passed&&assignment.rewardPoints){
-  if(experimentRewardIssue(s,assignment))return s;
+  if(experimentReviewRewardIssue(s,assignment,run))return s;
   const course=s.courses.find(c=>c.id===assignment.courseId),teacher=activeUser(s,assignment.teacherId);
   if(!course||!teacher)return s;
   const grantId='exp-reward:'+run.id;

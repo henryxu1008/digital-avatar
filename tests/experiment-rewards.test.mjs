@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {clearLegacyOfficialExperiments,saveExperimentTemplate,assignExperiment,studentExperimentAction,reviewExperiment,experimentRewardIssue,experimentRewardReceipt,experimentScheduleIssue} from '../src/experiments.ts';
+import {clearLegacyOfficialExperiments,saveExperimentTemplate,assignExperiment,studentExperimentAction,reviewExperiment,experimentRewardIssue,experimentRewardReceipt,experimentScheduleIssue,experimentDeadlineIssue,updateExperimentDeadline,experimentReviewRewardIssue} from '../src/experiments.ts';
 import {saveCourseGrantBudget} from '../src/course-grant-budget.ts';
 
 function fixture(){
@@ -59,4 +59,27 @@ test('scheduling reports duplicate dates, missing students and total funding lim
  assert.match(experimentScheduleIssue(limited,teacher,1,assignment.templateId,'2099-02-01'),/额度/);
  const enough=saveCourseGrantBudget(limited,admin,1,25);
  assert.equal(experimentScheduleIssue(enough,teacher,1,assignment.templateId,'2099-02-01'),undefined);
+});
+
+test('deadline changes reject invalid, unchanged and duplicate dates and retain history',()=>{
+ const {s,teacher,student,assignment,template}=fixture();
+ // An unfinished student record is required to adjust the deadline.
+ const pending={...s,experimentRuns:s.experimentRuns.map(r=>({...r,status:'进行中'}))};
+ const second=assignExperiment(pending,teacher,1,template.id,'2099-02-01');
+ for(const date of ['', '2099-02-30',assignment.dueDate,'2099-02-01']){
+  assert.ok(experimentDeadlineIssue(second,teacher,assignment.id,date));
+  assert.equal(updateExperimentDeadline(second,teacher,assignment.id,date),second);
+ }
+ assert.ok(experimentDeadlineIssue(second,student,assignment.id,'2099-03-01'));
+ const changed=updateExperimentDeadline(second,teacher,assignment.id,'2099-03-01');
+ assert.equal(changed.experimentAssignments.find(a=>a.id===assignment.id).deadlineHistory.length,1);
+});
+
+test('reward review explains inactive students and prevents duplicate receipts',()=>{
+ const {s,teacher,student,assignment,run}=fixture();
+ const disabled={...s,users:s.users.map(u=>u.id===student.id?{...u,status:'停用'}:u)};
+ assert.match(experimentReviewRewardIssue(disabled,assignment,run),/学生已停用/);
+ assert.equal(reviewExperiment(disabled,teacher,run.id,true,'通过'),disabled);
+ const accepted=reviewExperiment(s,teacher,run.id,true,'通过');
+ assert.match(experimentReviewRewardIssue(accepted,assignment,run),/已有到账/);
 });
