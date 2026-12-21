@@ -22,8 +22,12 @@ try{
  await p.getByLabel(/分身名称/).fill('教师备课助手');
  await button(p,'创建并配置').click();
  await p.getByText('教师备课助手',{exact:true}).first().waitFor();
- await button(p,'开始对话').first().click();
- await p.getByRole('heading',{name:'智能服务',exact:true}).first().waitFor();
+ await button(p,'← 返回分身列表').click();
+ const card=p.locator('.personal-avatar-card').filter({hasText:'教师备课助手'});
+ assert.deepEqual(await card.getByRole('button').allTextContents(),['对话测试','配置']);
+ await button(card,'对话测试').click();
+ const testDialog=p.getByRole('dialog',{name:'分身对话测试'});await testDialog.waitFor();
+ await button(testDialog,'关闭对话测试').click();await card.waitFor();
  await route('个人积分');const initial=Number(await p.locator('.wallet-total strong').innerText());await p.getByRole('tab',{name:'兑换码'}).click();await p.getByRole('textbox',{name:'兑换码',exact:true}).fill('DEMO-STUDY-20');
  await button(p,'核对兑换').click();await button(p.getByRole('dialog',{name:'确认兑换'}),'确认到账').click();
  assert.equal(Number(await p.locator('.wallet-total strong').innerText()),initial+20);

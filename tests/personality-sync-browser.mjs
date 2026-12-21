@@ -22,7 +22,7 @@ try{
  const route=async(role,name)=>{await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));await page.reload()};
  await route('学生端','我的分身');
  await page.locator('.personal-avatar-card').first().getByRole('button',{name:'配置'}).click();
- await page.getByRole('button',{name:'人格工程'}).click();
+ await page.getByRole('button',{name:'人格'}).click();
  await page.getByLabel('沟通风格').fill('简洁举例');await page.getByRole('button',{name:'保存配置'}).click();
  const dialog=page.getByRole('dialog',{name:'确认人格同步'});
  await dialog.getByRole('checkbox',{name:/已发布商品/}).waitFor();await dialog.getByRole('button',{name:'确认保存并同步'}).click();

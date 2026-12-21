@@ -9,12 +9,14 @@ import {createLead,publicProfile,recordVisit,followLead,nextStates,leadStats,pub
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import type {PublicRoute,ConsultationInput} from './consultation';
 import {claimAvatarShare,shareAccess} from './personal-avatar';
+import {useLanguage} from './i18n';
 type SetStore=React.Dispatch<React.SetStateAction<Store>>;
 const time=(s:string)=>new Date(s).toLocaleString('zh-CN',{hour12:false});
 const statuses:('全部'|LeadStatus)[]=['全部','待跟进','跟进中','待成交','已成交','已关闭'];
 const makeInput=():ConsultationInput=>({requestId:crypto.randomUUID(),name:'',contactType:'手机号',contact:'',need:'',consent:false});
 export function AvatarProfileView({profile,onConsult,preview=false,accessText,onChat,onShare}:{profile:{id:number;name:string;intro:string;image?:string;consultation?:boolean};onConsult?:()=>void;preview?:boolean;accessText?:string;onChat?:()=>void;onShare?:()=>void}){
- return <><div className="visitor-profile"><span className="visitor-avatar">{profile.image?<img src={profile.image} alt={profile.name+'头像'}/>:profile.name.slice(0,1)||'AI'}</span><span className="visitor-kicker">AI数字分身</span><h1>{profile.name}</h1><p>{profile.intro||'暂无分身简介'}</p><div className="avatar-profile-actions">{onChat&&<button className="primary" onClick={onChat}>开始对话</button>}{onShare&&<button onClick={onShare}>分享主页</button>}{profile.consultation&&(onConsult?<button className="primary" onClick={onConsult}>服务咨询</button>:preview?<button disabled>服务咨询（预览）</button>:null)}</div></div>{accessText&&<section className="visitor-section"><p className="muted">{accessText}</p></section>}</>
+ const language=useLanguage(),t=(zh:string,en:string)=>language==='en'?en:zh;
+ return <><div className="visitor-profile"><span className="visitor-avatar">{profile.image?<img src={profile.image} alt={profile.name+t('头像',' avatar')}/>:profile.name.slice(0,1)||'AI'}</span><span className="visitor-kicker">{t('AI数字分身','AI avatar')}</span><h1>{profile.name}</h1><p>{profile.intro||t('暂无分身简介','No avatar description yet')}</p><div className="avatar-profile-actions">{onChat&&<button className="primary" onClick={onChat}>{t('开始对话','Start conversation')}</button>}{onShare&&<button onClick={onShare}>{t('分享主页','Share profile')}</button>}{profile.consultation&&(onConsult?<button className="primary" onClick={onConsult}>{t('服务咨询','Service inquiry')}</button>:preview?<button disabled>{t('服务咨询（预览）','Service inquiry (preview)')}</button>:null)}</div></div>{accessText&&<section className="visitor-section"><p className="muted">{accessText}</p></section>}</>
 }
 export function PublicAvatarPage({store,route,setStore,visitorId,embedded=false,onChat,onShare,onPlatform,platformHref='#/login/学生端',platformLabel='进入平台'}:{store:Store;route:PublicRoute;setStore:SetStore;visitorId?:string;embedded?:boolean;onChat?:()=>void;onShare?:()=>void;onPlatform?:()=>void;platformHref?:string;platformLabel?:string}){
  const [,refreshExpiry]=useState(0);useEffect(()=>{if(!route.ticket)return;const timer=window.setInterval(()=>refreshExpiry(n=>n+1),1000);return()=>window.clearInterval(timer)},[route.ticket]);
