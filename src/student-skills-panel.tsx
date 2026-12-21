@@ -10,6 +10,8 @@ import {useSkillDialog} from './skill-dialog';
 import {officialSkillExample} from './platform-skill-templates';
 import {SkillPackageEditor} from './skill-package-editor';
 import {importSkillPackage,readSkillMain,packageLimits} from './skill-package';
+import {Trash2} from 'lucide-react';
+import {SkillDetailConfig,SkillDetailPackage} from './skill-detail-content';
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onAvatars:(avatarId?:number)=>void;onNavigate:(page:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
 const kinds:SkillKind[]=['builtin','prompt','HTTPAPI','script','agent'];
 const labels:Record<SkillKind,string>={builtin:'平台技能',prompt:'指令技能',HTTPAPI:'HTTP API',script:'脚本技能',agent:'智能体技能'};
@@ -17,7 +19,8 @@ const blank=():SkillInput=>({name:'',description:'',kind:'prompt',fields:[],outp
 export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavigate,leaveGuard}:Props){
  const skills=skillsFor(store,user),avatars=store.personal[user.id]?.avatars||[];
  const [query,setQuery]=useState(''),[kind,setKind]=useState('全部'),[detail,setDetail]=useState(''),[draft,setDraft]=useState<SkillInput|null>(null),[remove,setRemove]=useState(''),[raw,setRaw]=useState('{}'),[receipt,setReceipt]=useState<ReturnType<typeof testSkillInput>|null>(null);
- const [scope,setScope]=useState('全部'),[page,setPage]=useState(1),[tab,setTab]=useState('基本配置'),[values,setValues]=useState<Record<string,string>>({}),[advanced,setAdvanced]=useState(false),[avatarQuery,setAvatarQuery]=useState(''),[avatarPage,setAvatarPage]=useState(1),[targetQuery,setTargetQuery]=useState(''),[formError,setFormError]=useState('');
+ const [scope,setScope]=useState('全部'),[page,setPage]=useState(1),[tab,setTab]=useState('技能配置'),[values,setValues]=useState<Record<string,string>>({}),[advanced,setAdvanced]=useState(false),[avatarQuery,setAvatarQuery]=useState(''),[avatarPage,setAvatarPage]=useState(1),[targetQuery,setTargetQuery]=useState(''),[formError,setFormError]=useState('');
+ const [studioInitial,setStudioInitial]=useState<SkillInput|null>(null);
  const [studioOpen,setStudioOpen]=useState(false),[editorAdvanced,setEditorAdvanced]=useState(false);
  const [packageEdit,setPackageEdit]=useState<SkillInput|null>(null);const packageImport=useRef<HTMLInputElement>(null);
  async function importPackage(file:File|undefined){
@@ -52,7 +55,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const shown=skills.filter(k=>(scope==='全部'||(scope==='平台提供'?k.kind==='builtin':k.kind!=='builtin'))&&(kind==='全部'||k.kind===kind)&&[k.name,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(shown.length/10)),current=Math.min(page,pages);
  useEffect(()=>{if(page>pages)setPage(pages)},[page,pages]);
- const open=(id:string,t='基本配置')=>{setDetail(id);setTab(t);setRaw('{}');setValues({});setAdvanced(false);setReceipt(null);setAvatarQuery('');setAvatarPage(1);setEligibleQuery('');setEligiblePage(1);setDraft(null)};
+ const open=(id:string,t='技能配置')=>{setDetail(id);setTab(t);setRaw('{}');setValues({});setAdvanced(false);setReceipt(null);setAvatarQuery('');setAvatarPage(1);setEligibleQuery('');setEligiblePage(1);setDraft(null)};
  function markCreated(next:Store){
   const previous=new Set(skills.map(k=>k.id));
   const created=skillsFor(next,user).find(k=>!previous.has(k.id));
@@ -86,10 +89,13 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const draftReferences=(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.skillId===draft?.id);
  const selectedReferences=(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.skillId===selected?.id);
  useEffect(()=>{if(detail&&!selected){setDetail('');notify('该技能已不存在或权限已失效')}if(remove&&!pendingDelete){setRemove('');notify('该技能已不存在或权限已失效')}if(draft?.id&&!skills.some(k=>k.id===draft.id)){setDraft(null);notify('该技能已不存在或权限已失效')}},[detail,selected?.id,remove,pendingDelete?.id,draft?.id,skills.map(k=>k.id).join('|')]);
- if(studioOpen)return <PersonalSkillStudio store={store} user={user} leaveGuard={leaveGuard} onBack={()=>setStudioOpen(false)} onSave={input=>{
+ if(studioOpen)return <PersonalSkillStudio store={store} user={user} initial={studioInitial||undefined} leaveGuard={leaveGuard} onBack={()=>{setStudioOpen(false);if(studioInitial?.id)open(studioInitial.id);setStudioInitial(null)}} onSave={input=>{
   const issue=skillConfigError(store,user,input);if(issue)return issue;
+  const previous=skills.find(k=>k.id===input.id);
+  if(previous?.enabled&&!input.enabled&&store.personal[user.id]?.trainingProducts?.some(p=>p.skillId===input.id&&['待审核','已发布'].includes(p.status))&&!window.confirm('停用后关联的待审核和已发布服务将无法使用。确定停用？'))return '已取消停用。';
   const next=saveSkill(store,user,input);if(!commit(next,'技能已保存'))return '保存失败，请检查当前账号或重新打开页面。';
-  markCreated(next);setStudioOpen(false);setQuery('');setKind('全部');setScope('我创建的');setPage(1);return '';
+  if(input.id){setStudioOpen(false);setStudioInitial(null);open(input.id);return ''}
+  markCreated(next);setStudioInitial(null);setStudioOpen(false);setQuery('');setKind('全部');setScope('我创建的');setPage(1);return '';
  }}/>;
  return <div className="note-workspace skill-workspace">
  {packageEdit&&<SkillPackageEditor key={packageEdit.id||'new'} principalId={user.id} initial={packageEdit} onClose={closePackage} onSave={input=>{
@@ -100,7 +106,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  }}/>}
  <div className="skill-package-toolbar"><button type="button" onClick={()=>packageImport.current?.click()}>导入技能包 ZIP</button><input ref={packageImport} hidden type="file" accept=".zip,application/zip" onChange={e=>void importPackage(e.target.files?.[0])}/><small>支持导入和编辑包含 SKILL.md 的技能包。</small></div>
  {newSkillId&&skills.some(k=>k.id===newSkillId)&&<div className="skill-next-step" role="status"><div><strong>技能已保存</strong><span>选择分身并保存能力配置。对外提供会话时，还需创建智能服务并提交审核。</span></div><button onClick={()=>{open(newSkillId,'使用情况');setNewSkillId('')}}>选择分身</button><button aria-label="关闭保存提示" onClick={()=>setNewSkillId('')}>×</button></div>}
- <section className="table-wrap skill-library"><div className="course-list-toolbar"><div className="knowledge-add-types">{['全部','平台提供','我创建的'].map(t=><button key={t} className={scope===t?'selected':''} aria-pressed={scope===t} onClick={()=>{setScope(t);setKind('全部');setPage(1)}}>{t}</button>)}</div><div className="course-filters">{scope!=='平台提供'&&<select aria-label="技能类型筛选" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}><option value="全部">全部类型</option>{kinds.filter(k=>scope==='全部'||k!=='builtin').map(k=><option key={k} value={k}>{k==='builtin'?'平台技能':labels[k]}</option>)}</select>}<input aria-label="搜索技能" placeholder="搜索名称或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>{(query||kind!=='全部'||scope!=='全部')&&<button onClick={()=>{setQuery('');setKind('全部');setScope('全部');setPage(1)}}>清除筛选</button>}{['教师端','学生端'].includes(user.role)&&<button className="primary" onClick={()=>setStudioOpen(true)}>创建技能</button>}</div></div>
+ <section className="table-wrap skill-library"><div className="course-list-toolbar"><div className="knowledge-add-types">{['全部','平台提供','我创建的'].map(t=><button key={t} className={scope===t?'selected':''} aria-pressed={scope===t} onClick={()=>{setScope(t);setKind('全部');setPage(1)}}>{t}</button>)}</div><div className="course-filters">{scope!=='平台提供'&&<select aria-label="技能类型筛选" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}><option value="全部">全部类型</option>{kinds.filter(k=>scope==='全部'||k!=='builtin').map(k=><option key={k} value={k}>{k==='builtin'?'平台技能':labels[k]}</option>)}</select>}<input aria-label="搜索技能" placeholder="搜索名称或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>{(query||kind!=='全部'||scope!=='全部')&&<button onClick={()=>{setQuery('');setKind('全部');setScope('全部');setPage(1)}}>清除筛选</button>}{['教师端','学生端'].includes(user.role)&&<button className="primary" onClick={()=>{setStudioInitial(null);setStudioOpen(true)}}>创建技能</button>}</div></div>
  <p className="muted">平台技能按管理员设置的角色范围提供。已停用技能仍显示状态，无法新增关联。可在「我的分身 → 能力配置」选择并保存。</p>
  <div className="skill-card-grid" role="list" aria-label="技能列表">
  {shown.slice((current-1)*10,current*10).map(k=><article key={k.id} className="skill-card" role="listitem" aria-label={k.name}>
@@ -114,13 +120,13 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  <div className="knowledge-pagination"><span>共 {shown.length} 项 · 第 {current} / {pages} 页</span>{pages>1&&<div className="actions"><button disabled={current<=1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current>=pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</div></section>
  {pendingDelete && <div className="overlay">
    <section className="modal skill-modal skill-delete-modal" role="dialog" aria-modal="true" aria-label="删除技能确认">
-     <h2>删除技能</h2>
-     <p>确定删除“{pendingDelete.name}”？删除后无法恢复。</p>
+     <div className="skill-delete-heading"><span aria-hidden="true"><Trash2 size={20}/></span><h2>删除技能</h2></div>
+     <p>确定删除「{pendingDelete.name}」？删除后无法恢复。</p>
      {pendingDelete.avatarIds.length>0&&<p className="notice">将同时解除与 {pendingDelete.avatarIds.length} 个分身的技能关联。</p>}
      {!!store.personal[user.id]?.trainingProducts?.some(p=>p.skillId===pendingDelete.id)&&<p className="muted">草稿、审核未通过或已下架服务需重新选择有效技能。已有历史记录保留。</p>}
      <div className="modal-actions">
        <button data-skill-focus onClick={() => {setRemove('');open(pendingDelete.id)}}>取消</button>
-       <button onClick={() => {
+       <button className="skill-delete-confirm" onClick={() => {
          if (commit(removeSkill(store, user, pendingDelete.id), '技能已删除')) {
            setRemove('');
            setDetail('');
@@ -139,11 +145,13 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  <div className="course-list-toolbar"><h3>输入参数</h3><button type="button" disabled={draft.fields.length>=20} onClick={()=>patch({fields:[...draft.fields,{name:'',type:'string',required:true}]})}>＋ 参数</button></div>
  {draft.fields.map((f,i)=><div className="course-filters skill-param-row" key={i}><input aria-label={'参数名称 '+(i+1)} placeholder="参数名" value={f.name} onChange={e=>patch({fields:draft.fields.map((x,j)=>j===i?{...x,name:e.target.value}:x)})}/><select aria-label={'参数类型 '+(i+1)} value={f.type} onChange={e=>patch({fields:draft.fields.map((x,j)=>j===i?{...x,type:e.target.value as 'string'|'number'|'boolean'}:x)})}>{['string','number','boolean'].map(t=><option key={t}>{t}</option>)}</select><label className="source"><input type="checkbox" checked={f.required} onChange={e=>patch({fields:draft.fields.map((x,j)=>j===i?{...x,required:e.target.checked}:x)})}/>必填</label><button type="button" onClick={()=>patch({fields:draft.fields.filter((_,j)=>j!==i)})}>删除参数</button></div>)}
  <label className="field">输出结构（JSON Schema，object）<textarea value={draft.outputSchema} onChange={e=>patch({outputSchema:e.target.value})}/></label><small>仅记录结构说明，不强制约束模型回复。</small></details><label className="source"><input type="checkbox" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/>启用</label>{draftReferences.length>0&&<p className="notice">此技能被 {draftReferences.length} 个智能服务引用。停用后相关服务不能作为有效能力提交审核；历史订单不变。</p>}{formError&&<p className="notice" role="alert">{formError}</p>}<div className="actions"><button type="button" onClick={closeDraft}>取消</button><button className="primary" type="submit" disabled={!!draft.id&&!dirty}>保存配置</button></div></form></section></div>}
- {selected&&<div className="overlay"><section className="modal knowledge-wide-modal skill-modal" role="dialog" aria-modal="true" aria-label="技能详情"><div className="modal-head"><h2>{selected.name}</h2><button data-skill-focus aria-label="关闭技能详情" onClick={()=>setDetail('')}>×</button></div><p>{selected.description}</p><div className="knowledge-add-types">{['基本配置',...(selected.kind==='prompt'&&!selected.fields.length?[]:['参数校验']),'使用情况'].map(t=><button key={t} className={tab===t?'selected':''} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t}</button>)}</div>
- {tab==='基本配置'&&officialSkillExample(selected.id)&&<p className="notice">使用示例，{officialSkillExample(selected.id)}</p>}
- {tab==='基本配置'&&selected.kind==='prompt'&&<button type="button" onClick={()=>{const input={...selected};setDetail('');setPackageEdit(input)}}>编辑技能包文件</button>}
- {tab==='基本配置'&&<><p>{labels[selected.kind]} · {selected.kind==='builtin'?'平台提供，只读':'本人创建'} · {availability}</p><h3>输入要求</h3>{selected.fields.length?<table><thead><tr><th>参数名称</th><th>类型</th><th>是否必填</th></tr></thead><tbody>{selected.fields.map(f=><tr key={f.name}><td>{f.name}</td><td>{f.type}</td><td>{f.required?'必填':'选填'}</td></tr>)}</tbody></table>:<p>无预定义输入参数</p>}<h3>输出结构</h3><pre>{selected.outputSchema}</pre>{selected.kind==='prompt'&&<p className="muted">挂载到分身并发布服务后，服务会话将使用送审时的指令版本。</p>}{selected.kind!=='builtin'&&<><h3>执行配置</h3>{selected.kind==='script'&&<p>执行环境：{selected.backend||'Python（默认）'}</p>}<pre>{selected.kind==='agent'?avatars.find(a=>String(a.id)===selected.config)?.name||'目标分身已失效':selected.config}</pre></>}</>}
- {tab==='参数校验'&&<><p className="notice">此处仅校验输入格式，不运行技能、不扣积分、不生成产物。</p><form onSubmit={e=>{e.preventDefault();setReceipt(testSkillInput(store,user,selected.id,advanced?raw:JSON.stringify(formInput(selected.fields))))}}>
+ {selected&&<div className="overlay"><section className="modal skill-modal skill-detail-modal" role="dialog" aria-modal="true" aria-label="技能详情"><div className="modal-head"><div><span className="creator-eyebrow">技能详情</span><h2>{selected.name}</h2></div><button data-skill-focus aria-label="关闭技能详情" onClick={()=>setDetail('')}>×</button></div>
+ <div className="skill-detail-tabs" aria-label="技能详情分类">{['技能配置',...(selected.kind==='prompt'?['技能包']:[]),...(selected.kind==='prompt'?['调试']:['参数校验']),'使用情况'].map(t=><button key={t} className={tab===t?'selected':''} aria-pressed={tab===t} onClick={()=>{setTab(t);setReceipt(null)}}>{t}</button>)}</div>
+ <div className="skill-detail-body">
+ {tab==='技能配置'&&<>{officialSkillExample(selected.id)&&<p className="notice">使用示例，{officialSkillExample(selected.id)}</p>}
+ <SkillDetailConfig skill={selected} availability={availability} legacyLabel={labels[selected.kind]} targetName={avatars.find(a=>String(a.id)===selected.config)?.name}/></>}
+ {tab==='技能包'&&<SkillDetailPackage key={selected.id} skill={selected}/>}
+  {(tab==='参数校验'||tab==='调试')&&<><h3>参数校验</h3><p className="notice">此处仅校验输入格式，不运行技能、不扣积分、不生成产物。</p><form onSubmit={e=>{e.preventDefault();setReceipt(testSkillInput(store,user,selected.id,advanced?raw:JSON.stringify(formInput(selected.fields))))}}>
  <label className="source"><input disabled={availability!=='已启用'} type="checkbox" checked={advanced} onChange={e=>switchInputMode(e.target.checked)}/>高级输入（JSON）</label>{advanced?<label className="field">测试参数<textarea disabled={availability!=='已启用'} maxLength={20000} value={raw} onChange={e=>{setRaw(e.target.value);setReceipt(null)}}/></label>:selected.fields.length?selected.fields.map(f=><label className="field" key={f.name}>{f.name}（{f.required?'必填':'选填'}）{f.type==='boolean'?<select disabled={availability!=='已启用'} required={f.required} value={values[f.name]||''} onChange={e=>{setValues({...values,[f.name]:e.target.value});setReceipt(null)}}><option value="">请选择</option><option value="true">是</option><option value="false">否</option></select>:<input disabled={availability!=='已启用'} required={f.required} type={f.type==='number'?'number':'text'} step="any" value={values[f.name]||''} onChange={e=>{setValues({...values,[f.name]:e.target.value});setReceipt(null)}}/>}</label>):<p className="muted">此技能没有预定义参数，可直接校验空输入或使用高级输入。</p>}<button className="primary" disabled={availability!=='已启用'}>校验输入</button>{availability!=='已启用'&&<p>{availability==='目标失效'?'目标分身已失效，请重新编辑配置。':'技能已停用，请先在配置中启用。'}</p>}</form>{receipt&&<div className="notice" role="status"><b>{receipt.ok?'输入校验通过':'输入校验失败'}</b><p>{receipt.message}</p>{receipt.result&&<pre>{JSON.stringify(receipt.result,null,2)}</pre>}</div>}</>}
  {tab === '使用情况' && <>
    <h3>使用分身</h3>
@@ -165,6 +173,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
    {availability==='已启用'&&!avatars.length&&<button onClick={()=>onAvatars()}>前往创建分身</button>}
    {selectedReferences.length>0&&<><h3>智能服务引用</h3><p className="muted">共 {selectedReferences.length} 个，服务配置在运营实训中管理。</p><div className="skill-reference-list">{selectedReferences.map(p=><div className="course-list-toolbar" key={p.id}><span>{p.name}</span><small>{p.status}</small></div>)}</div></>}
  </>}
- {selected.kind!=='builtin'&&deletionBlock&&<div className="notice" role="status"><p>{deletionBlock}</p><button onClick={()=>{setDetail('');onNavigate('技能商品')}}>前往智能服务</button></div>}<div className="modal-actions">{selected.kind!=='builtin'&&<><button disabled={!!deletionBlock} title={deletionBlock||'删除技能'} onClick={()=>{setDetail('');setRemove(selected.id)}}>删除</button><button className="primary" onClick={()=>edit(selected)}>编辑配置</button></>}</div></section></div>}
+ </div>
+ {selected.kind!=='builtin'&&deletionBlock&&<div className="notice" role="status"><p>{deletionBlock}</p><button onClick={()=>{setDetail('');onNavigate('技能商品')}}>前往智能服务</button></div>}<div className="modal-actions">{selected.kind==='prompt'&&<button onClick={()=>{const input={...selected};setDetail('');setPackageEdit(input)}}>编辑技能包文件</button>}{selected.kind!=='builtin'&&<><button disabled={!!deletionBlock} title={deletionBlock||'删除技能'} onClick={()=>{setDetail('');setRemove(selected.id)}}>删除</button><button className="primary" onClick={()=>{if(selected.kind==='prompt'){setStudioInitial({...selected});setDetail('');setStudioOpen(true)}else edit(selected)}}>编辑配置</button></>}</div></section></div>}
  </div>
 }

@@ -9,33 +9,38 @@ import {parseInstructionDraft,instructionSkillInput} from './skill-creation';
 import {managedSkillStatus,quoteManagedSkill} from './managed-skill-client';
 import type {ManagedSkillStatus,ManagedSkillResult} from './managed-skill-client';
 import {useManagedSkillGeneration} from './use-managed-skill-generation';
-import {makeSkillPackage,packageIssue,exportSkillPackage,fileFromBytes,validPackagePath,packageLimits} from './skill-package';
+import {makeSkillPackage,syncSkillMain,packageIssue,exportSkillPackage,fileFromBytes,validPackagePath,packageLimits} from './skill-package';
 import type {PackageFile} from './skill-package';
 import './personal-skill-studio.css';
 
-type Props={store:Store;user:User;onBack:()=>void;onSave:(input:SkillInput)=>string;leaveGuard?:{current:(()=>boolean)|null}};
+type Props={store:Store;user:User;initial?:SkillInput;onBack:()=>void;onSave:(input:SkillInput)=>string;leaveGuard?:{current:(()=>boolean)|null}};
 const empty=():SkillInput=>({name:'',description:'',kind:'prompt',config:'',fields:[],outputSchema:'{"type":"object"}',avatarIds:[],enabled:true});
 const tabs=['技能配置','技能包','调试'] as const;
 const exampleIcons=[BookOpenText,FileSearch,Layers3];
 
-export function PersonalSkillStudio({store,user,onBack,onSave,leaveGuard}:Props){
- const [draft,setDraft]=useState<SkillInput>(empty),[tab,setTab]=useState<typeof tabs[number]>('技能配置');
+export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard}:Props){
+ const [draft,setDraft]=useState<SkillInput>(()=>initial?structuredClone(initial):empty()),[tab,setTab]=useState<typeof tabs[number]>('技能配置');
  const [mobilePane,setMobilePane]=useState<'对话'|'编辑'>('对话');
  const [text,setText]=useState(''),[chat,setChat]=useState<{user:string;reply:string}[]>([]),[error,setError]=useState('');
  const [loadedExample,setLoadedExample]=useState(''),[exampleNotice,setExampleNotice]=useState('');
  const [status,setStatus]=useState<ManagedSkillStatus|null>(null),[loading,setLoading]=useState(true),[connection,setConnection]=useState(''),[refresh,setRefresh]=useState(0);
  const [quote,setQuote]=useState<{estimate:number;balance:number|null;revision:number;request:string}|null>(null),[quoteError,setQuoteError]=useState(''),[quoteRefresh,setQuoteRefresh]=useState(0);
- const [extras,setExtras]=useState<PackageFile[]>([]),[file,setFile]=useState('SKILL.md'),[testInput,setTestInput]=useState('{}'),[result,setResult]=useState('');
+ const [extras,setExtras]=useState<PackageFile[]>(()=>initial?.skillPackage?.files.filter(f=>f.path!=='SKILL.md')||[]),[file,setFile]=useState('SKILL.md'),[testInput,setTestInput]=useState('{}'),[result,setResult]=useState('');
  const [adding,setAdding]=useState(false),[testPassed,setTestPassed]=useState(false);
  const fileInput=useRef<HTMLInputElement>(null),log=useRef<HTMLDivElement>(null),alertRef=useRef<HTMLDivElement>(null),saved=useRef(false);
  const generation=useManagedSkillGeneration(user.id);
  const config=status?.config,allowed=!!config?.policy.enabled&&(user.role==='教师端'||user.role==='学生端')&&config.policy.roles.includes(user.role);
  const examples=skillExampleCards(config?.policy.examples);
  const selectedExample=professionalSkillExamples.some(x=>x.request===text.trim());
- const dirty=!!(draft.name||draft.description||draft.config||draft.fields.length||draft.outputSchema!==empty().outputSchema||!draft.enabled||extras.length||text.trim()||chat.length||generation.pending);
+ const baseline=useRef(JSON.stringify([draft,extras]));
+ const dirty=JSON.stringify([draft,extras])!==baseline.current||!!(text.trim()||chat.length||generation.pending);
  const locked=generation.busy||!!generation.pending||adding;
  const canGenerate=!!(allowed&&config&&text.trim()&&quote?.request===text&&quote.revision===config.revision&&(quote.balance===null||quote.balance>=quote.estimate)&&!locked);
- const currentPackage=makeSkillPackage(draft.name||'skill',draft.description,draft.config,extras);
+ function buildPackage(){const original=initial?.skillPackage;if(!original)return makeSkillPackage(draft.name||'skill',draft.description,draft.config,extras);
+  const main=syncSkillMain(original,draft.description,draft.config).files.find(f=>f.path==='SKILL.md');
+  return main?{...original,files:[main,...extras]}:makeSkillPackage(draft.name||'skill',draft.description,draft.config,extras);
+ }
+ const currentPackage=buildPackage();
  const files=currentPackage.files,chosen=files.find(f=>f.path===file)||files[0];
  useEffect(()=>{const abort=new AbortController();setLoading(true);setConnection('');
   managedSkillStatus(abort.signal).then(setStatus).catch(e=>{if(!abort.signal.aborted){setStatus(null);setConnection(e.message)}}).finally(()=>{if(!abort.signal.aborted)setLoading(false)});return()=>abort.abort();
@@ -54,7 +59,7 @@ export function PersonalSkillStudio({store,user,onBack,onSave,leaveGuard}:Props)
   return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null;window.removeEventListener('beforeunload',before)};
  },[dirty,generation.busy,generation.pending,adding,leaveGuard]);
  function patch(next:Partial<SkillInput>){setDraft(d=>({...d,...next}));setError('');setResult('');setTestPassed(false);setExampleNotice('')}
- function receive(r:ManagedSkillResult){try{const d=parseInstructionDraft(r.text);setDraft(instructionSkillInput(d));setExtras((d.files||[]).map(f=>({...f,encoding:'utf8'})));setFile('SKILL.md');setLoadedExample('');setExampleNotice('');setChat(c=>[...c,{user:text||'恢复的生成请求',reply:`已生成「${d.name}」草稿，已扣 ${r.points.toFixed(4)} 积分。请在技能配置中核对。`}]);setText('');setTab('技能配置');setMobilePane('编辑');setError('');setRefresh(n=>n+1)}catch(e){setError(e instanceof Error?e.message:'草稿解析失败')}}
+ function receive(r:ManagedSkillResult){try{const d=parseInstructionDraft(r.text);setDraft(prev=>({...instructionSkillInput(d),id:prev.id,enabled:prev.enabled,avatarIds:prev.avatarIds}));setExtras((d.files||[]).map(f=>({...f,encoding:'utf8'})));setFile('SKILL.md');setLoadedExample('');setExampleNotice('');setChat(c=>[...c,{user:text||'恢复的生成请求',reply:`已生成「${d.name}」草稿，已扣 ${r.points.toFixed(4)} 积分。请在技能配置中核对。`}]);setText('');setTab('技能配置');setMobilePane('编辑');setError('');setRefresh(n=>n+1)}catch(e){setError(e instanceof Error?e.message:'草稿解析失败')}}
  function chooseExample(request:string){
   if(locked)return;
   const index=professionalSkillExamples.findIndex(x=>x.request===request),example=exampleSkillDrafts[index];
@@ -74,7 +79,7 @@ export function PersonalSkillStudio({store,user,onBack,onSave,leaveGuard}:Props)
   else patch({name:draft.name||text.trim().split(/[，。！？\n]/)[0].slice(0,24),description:draft.description||text.trim().slice(0,120),config:text.trim()});
   setLoadedExample('');setChat(c=>[...c,{user:text,reply:'已将原指令填入配置，可继续编辑。'}]);setText('');setTab('技能配置');setMobilePane('编辑');
  }
- function save(){if(locked)return;const pkg=makeSkillPackage(draft.name,draft.description,draft.config,extras);const input={...draft,skillPackage:pkg};
+ function save(){if(locked)return;const pkg=buildPackage();const input={...draft,skillPackage:pkg};
   const issue=skillConfigError(store,user,input)||(!draft.description.trim()?'请填写技能用途':'')||packageIssue(pkg);if(issue){setTab('技能配置');setMobilePane('编辑');setError(issue);return}
   if(text.trim()&&!window.confirm('左侧还有未提交的需求描述。仅保存右侧技能配置？'))return;
   const issueSave=onSave(input);if(issueSave)setError(issueSave);else saved.current=true;
@@ -91,7 +96,7 @@ export function PersonalSkillStudio({store,user,onBack,onSave,leaveGuard}:Props)
   setExtras(next);setFile(path);setError('');
  }catch(e){setError(e instanceof Error?e.message:'添加失败')}finally{setAdding(false);if(fileInput.current)fileInput.current.value=''}}
  return <div className="skill-studio personal-skill-studio">
-  <SkillStudioHeading title="创建技能" subtitle="创作工作台 · 个人技能" backLabel="返回技能库" onBack={()=>{if(!adding&&leave())onBack()}} actions={<button className="sp" disabled={locked} onClick={save}><Save/>保存技能</button>}/>
+  <SkillStudioHeading title={initial?'编辑技能':'创建技能'} subtitle="创作工作台 · 个人技能" backLabel="返回技能库" onBack={()=>{if(!adding&&leave())onBack()}} actions={<button className="sp" disabled={locked} onClick={save}><Save/>保存技能</button>}/>
   <nav className="personal-studio-mobile-nav" aria-label="工作台面板">{(['对话','编辑'] as const).map(p=><button key={p} className={mobilePane===p?'sp':''} aria-pressed={mobilePane===p} onClick={()=>setMobilePane(p)}>{p==='对话'?'创作对话':'技能编辑'}</button>)}</nav>
   <div className="personal-studio-panels" data-pane={mobilePane}>
   <SkillStudioColumns>

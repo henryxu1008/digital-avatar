@@ -22,6 +22,14 @@ try{
  await dialog.getByLabel('图片、音频或视频').setInputFiles({name:'notice.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
  await dialog.getByRole('button',{name:'发布公告'}).click();
  await page.getByRole('heading',{name:/课程更新/}).waitFor();
+ if(process.env.ANNOUNCEMENT_LIST_SCREENSHOT)await page.screenshot({path:process.env.ANNOUNCEMENT_LIST_SCREENSHOT});
+ const row=page.locator('.announcement-row').filter({hasText:'课程更新'});
+ await row.getByText('全部师生').waitFor();
+ await row.getByText('1 个附件').waitFor();
+ await page.setViewportSize({width:390,height:844});
+ const rowBox=await row.boundingBox();assert.ok(rowBox&&rowBox.width<=390,'Announcement row should fit mobile viewport');
+ await row.getByRole('button',{name:'查看',exact:true}).waitFor();
+ await page.setViewportSize({width:1280,height:720});
  await page.getByLabel('搜索公告').fill('不存在');
  await page.getByRole('button',{name:'清除筛选'}).click();
  await page.getByRole('button',{name:'查看',exact:true}).click();
