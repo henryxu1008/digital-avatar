@@ -54,7 +54,8 @@ try{
  await p.getByRole('button',{name:'发放记录',exact:true}).click();
  await p.getByLabel('搜索记录').fill('不存在的备注');await p.getByText('暂无符合条件的发放记录。').waitFor();
  await p.getByRole('button',{name:'清除筛选'}).click();
- await p.getByLabel('开始日期').fill('2099-01-01');await p.getByText('暂无符合条件的发放记录。').waitFor();
+ const recordsPanel=p.locator('section.cw-panel').filter({has:p.getByRole('heading',{name:'发放记录',exact:true})});
+ await recordsPanel.getByLabel('开始日期').fill('2099-01-01');await p.getByText('暂无符合条件的发放记录。').waitFor();
  await p.getByRole('button',{name:'清除筛选'}).click();await p.getByRole('button',{name:'查看详情'}).first().click();
  await p.getByRole('dialog',{name:'发放详情'}).getByText(/学生乙/).waitFor();
  await p.getByRole('dialog',{name:'发放详情'}).getByText(/实训补充/).waitFor();
