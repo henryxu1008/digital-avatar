@@ -1,0 +1,56 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {legacySeedStore} from './legacy-demo-store.ts';
+import {saveOfficialKnowledge} from '../src/official-knowledge.ts';
+import {saveKnowledge} from '../src/personal-knowledge.ts';
+
+const origin='http://127.0.0.1:4393';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4393','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ let s=legacySeedStore();
+ s=saveOfficialKnowledge(s,s.users.find(u=>u.id==='A001'),{name:'官方税收知识',intro:'公共资料',visibility:'公开使用',enabled:true});
+ s=saveKnowledge(s,s.users.find(u=>u.id==='S001'),{name:'个人税收知识',intro:'个人资料'});
+ s.mcpServices=[{id:'mcp-course',name:'教务服务',endpoint:'https://mcp.example.edu/mcp',enabled:true,updatedAt:'',tools:[{name:'course_lookup',description:'查询课程',inputSchema:{type:'object'},enabled:true,roles:['学生端'],readOnly:true}]}];
+ browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(origin);
+ await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','S001')},s);
+ await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的分身'));await page.reload();
+ await page.getByRole('button',{name:'配置',exact:true}).first().click();
+ await page.getByRole('button',{name:'能力配置',exact:true}).click();
+ assert.equal(await page.getByRole('heading',{name:'官方知识库',exact:true}).count(),0);
+ await page.getByRole('button',{name:'选择知识库'}).click();
+ const kb=page.getByRole('dialog',{name:'选择知识库'});
+ await kb.getByLabel('资源来源').selectOption('官方知识库');
+ await kb.getByLabel(/官方税收知识/).check();
+ page.once('dialog',d=>d.dismiss());await page.keyboard.press('Escape');
+ await kb.waitFor();assert.equal(await kb.getByRole('checkbox',{name:/官方税收知识/}).isChecked(),true);
+ await kb.getByLabel('资源来源').selectOption('个人知识库');
+ await kb.getByLabel(/个人税收知识/).check();
+ await kb.getByRole('button',{name:'确认选择'}).click();
+ await page.getByRole('button',{name:'选择技能'}).click();
+ const skills=page.getByRole('dialog',{name:'选择技能库'});
+ await skills.getByLabel(/学习提纲整理/).check();
+ await skills.getByRole('button',{name:'确认选择'}).click();
+ await page.getByRole('button',{name:'保存配置'}).click();
+ await page.getByRole('button',{name:'选择 MCP 工具'}).click();
+ const mcp=page.getByRole('dialog',{name:'选择 MCP 工具'});
+ await mcp.getByLabel(/course_lookup/).check();
+ await mcp.getByRole('button',{name:'确认选择'}).click();
+ assert.equal(await page.getByRole('button',{name:'保存配置',exact:true}).isEnabled(),true);
+ await page.getByRole('button',{name:'取消修改'}).click();
+ assert.equal(await page.getByRole('button',{name:'保存配置',exact:true}).isDisabled(),true);
+ await page.getByRole('button',{name:'选择 MCP 工具'}).click();
+ await mcp.getByLabel(/course_lookup/).check();
+ await mcp.getByRole('button',{name:'确认选择'}).click();
+ await page.getByRole('button',{name:'保存配置',exact:true}).click();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).personal.S001);
+ assert.equal(saved.avatars[0].knowledgeIds.length,1);
+ assert.equal(saved.avatars[0].officialKnowledgeIds.length,1);
+ assert.equal(saved.skillBindings['builtin-outline'].length,1);
+ assert.equal(saved.avatars[0].mcpTools[0].toolName,'course_lookup');
+ assert.deepEqual(errors,[]);
+ console.log('Unified capability selection and persistence passed');
+}finally{await browser?.close();server.kill()}

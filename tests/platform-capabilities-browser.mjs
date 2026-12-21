@@ -60,7 +60,8 @@ try{
  await page.getByRole('button',{name:'选择 MCP 工具'}).click();
  const picker=page.getByRole('dialog',{name:'选择 MCP 工具'});
  await picker.getByRole('checkbox',{name:/course_lookup/}).check();
- await picker.getByRole('button',{name:'保存工具关联'}).click();
+ await picker.getByRole('button',{name:'确认选择'}).click();
+ await page.getByRole('button',{name:'保存配置',exact:true}).click();
  await page.getByRole('button',{name:'测试 course_lookup'}).click();
  const test=page.getByRole('dialog',{name:'测试 MCP 工具'});
  page.once('dialog',d=>d.accept());
