@@ -1,0 +1,59 @@
+import type {Store,User} from './identity.ts';
+import {activeUser} from './identity.ts';
+import type {ChatAttachment} from './chat-attachments';
+import {routingFor} from './model-routing.ts';
+import {smartDecision,supportsVision} from './smart-model-routing.ts';
+import {capabilityCandidates} from './capability-routing.ts';
+import {conversationModels} from './conversation-models.ts';
+import {modelConnection,isLocalConnection} from './model-connection.ts';
+import {authorizeToken,settleToken} from './token-accounting.ts';
+import type {TokenAuthorization} from './token-accounting.ts';
+import type {GrsaiResult} from './grsai-client.ts';
+import {contentBlocked} from './content-safety.ts';
+
+export type GeneralChat={id:string;title:string;updatedAt:string;archivedAt?:string;messages:{id:string;role:'user'|'assistant';text:string;attachment?:ChatAttachment;usageId?:string;documentText?:string}[]};
+export const generalKey=(id:string)=>'general:'+id;
+export function generalContext(chat:GeneralChat|undefined,text:string,documentText?:string,documentName?:string){
+ const withDocument=(body:string,doc?:string,name?:string)=>doc?body+'\n\n附件「'+(name||'文档')+'」正文（供参考）\n'+doc:body;
+ const previous=(chat?.messages||[]).slice(-24).map(m=>({role:m.role,content:withDocument(m.text,m.documentText,m.attachment?.name)}));
+ // Keep complete turns within the context budget.
+ while(previous.length>=2&&previous.reduce((n,m)=>n+m.content.length,0)>48000)previous.splice(0,2);
+ return [...previous,{role:'user' as const,content:withDocument(text,documentText,documentName)}];
+}
+export function generalChats(s:Store,u:User):GeneralChat[]{
+ const actor=activeUser(s,u.id);
+ return actor&&['学生端','教师端'].includes(actor.role)?s.personal[actor.id]?.generalChats||[]:[];
+}
+export function generalRoute(s:Store,u:User,text:string,hasImage:boolean,preferredId?:number){
+ const actor=activeUser(s,u.id),r=routingFor(s);
+ if(!actor||!['学生端','教师端'].includes(actor.role)||r.restrictUsers&&!r.allowedUserIds.includes(u.id))return;
+ const allowed=conversationModels(s,{userId:u.id},undefined,hasImage);
+ const vision=hasImage?capabilityCandidates(s,r.capabilityRoutes,'vision')[0]?.id:undefined;
+ const decision=smartDecision(s,r.smartRouting,{text,hasImage},{pinnedId:preferredId,fallbackId:r.scenes['通用对话']??r.defaultModelId,visionId:vision,requirePointRates:true,automatic:r.automaticRouting});
+ const model=allowed.find(m=>m.id===decision.modelId&&m.enabled&&(!hasImage||supportsVision(m)));
+ if(!model||decision.error)return;
+ const connection=modelConnection(model);
+ if(!connection)return;
+ return {model,connection,local:isLocalConnection(connection)};
+}
+export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:number,text:string,result:GrsaiResult,attachment?:ChatAttachment,preferredId?:number,authorization?:TokenAuthorization,documentText?:string){
+ const route=generalRoute(s,u,text,!!attachment&&/\.(png|jpe?g|webp|gif|bmp)$/i.test(attachment.name),preferredId);
+ if(!route||route.model.id!==modelId||contentBlocked(s,text,'对话输入'))return;
+ const chats=generalChats(s,u),old=id?chats.find(c=>c.id===id):undefined;
+ if(id&&(!old||old.archivedAt))return;
+ const auth=authorization||authorizeToken(s,u,modelId,'通用对话','个人');
+ if(!auth||auth.modelId!==modelId||auth.account!=='个人'||auth.scene!=='通用对话')return;
+ const next=settleToken(s,u,auth,result);
+ if(next===s)return;
+ const time=new Date().toISOString(),chat:GeneralChat={id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),updatedAt:time,
+  messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text,attachment,documentText},{id:crypto.randomUUID(),role:'assistant',text:result.text,usageId:auth.id}]};
+ return {id:chat.id,store:{...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
+}
+
+export function updateGeneralChat(s:Store,u:User,id:string,change:{title?:string;archived?:boolean}):Store{
+ const chats=generalChats(s,u),old=chats.find(c=>c.id===id);
+ if(!old||change.title!==undefined&&(!change.title.trim()||change.title.trim().length>60))return s;
+ const next={...old,...(change.title!==undefined?{title:change.title.trim()}:{}),
+  ...(change.archived!==undefined?{archivedAt:change.archived?new Date().toISOString():undefined}:{})};
+ return {...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:chats.map(c=>c.id===id?next:c)}}};
+}
