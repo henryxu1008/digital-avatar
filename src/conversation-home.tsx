@@ -63,15 +63,15 @@ function TargetPicker({targets,categories,onClose,onConfirm,onBrowse,resourcesOn
  function toggle(key:string,checked:boolean){setKeys(old=>checked?[...new Set([...old,key])]:old.filter(k=>k!==key))}
  return <div className="conversation-dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
  <div className="conversation-dialog conversation-target-dialog" role="dialog" aria-modal="true" aria-labelledby="conversation-picker-title" ref={dialog}>
- <div className="conversation-dialog-head"><div><h2 id="conversation-picker-title">选择聊天对象</h2><p>从资源广场选择聊天对象，可一次选择多个。</p></div><button type="button" onClick={onClose} aria-label="关闭选择">×</button></div>
- <input aria-label="搜索聊天对象" placeholder="搜索服务名称、能力或分类" value={query} onChange={e=>setQuery(e.target.value)}/>
- <div className="conversation-filter" aria-label="聊天对象分类">{filters.map(f=><button type="button" key={f} className={filter===f?'selected':''} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{translate(f)}</button>)}</div>
- <div className="conversation-picker-list" aria-label="可选聊天对象">{visible.map(t=><label className={'conversation-option '+(keys.includes(t.key)?'selected':'')} key={t.key}>
+ <div className="conversation-dialog-head"><div><h2 id="conversation-picker-title">选择智能服务</h2><p>从资源广场选择已发布的服务，支持多选。</p></div><button type="button" onClick={onClose} aria-label="关闭选择">×</button></div>
+ <input aria-label="搜索智能服务" placeholder="搜索服务名称、能力或分类" value={query} onChange={e=>setQuery(e.target.value)}/>
+ <div className="conversation-filter" aria-label="智能服务分类">{filters.map(f=><button type="button" key={f} className={filter===f?'selected':''} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{translate(f)}</button>)}</div>
+ <div className="conversation-picker-list" aria-label="可选智能服务">{visible.map(t=><label className={'conversation-option '+(keys.includes(t.key)?'selected':'')} key={t.key}>
  <span className="conversation-option-icon"><TargetIcon kind={category(t)}/></span>
  <span className="conversation-option-copy"><b>{t.name}</b><small>{translate(category(t))}{t.kind==='课程商品'?' · 课程专属':''}</small>{t.description&&<span className="conversation-option-description">{t.description}</span>}</span>
  <input type="checkbox" name="conversation-target" value={t.key} checked={keys.includes(t.key)} onChange={e=>toggle(t.key,e.target.checked)}/>
  </label>)}{!visible.length&&<div className="conversation-picker-empty" role="status">
- <b>{translate(query||filter!=='全部'?'暂无匹配的聊天对象':'暂无可用的已发布服务')}</b>
+ <b>{translate(query||filter!=='全部'?'暂无匹配的智能服务':'暂无可用的已发布服务')}</b>
  <p>{translate(query||filter!=='全部'?'试试其他关键词或分类。':resourcesOnly?'已通过审核并发布到资源广场的服务会显示在这里。':'智能服务发布后会显示在这里。课程服务需要课程授权及教师发布。')}</p>
  {(query||filter!=='全部')&&<button type="button" onClick={()=>{setQuery('');setFilter('全部')}}>{translate('清除筛选')}</button>}
  {!options.length&&onBrowse&&<button type="button" onClick={onBrowse}>{translate('查看资源广场')}</button>}
@@ -231,7 +231,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  const groups=[...new Set(rows.map(r=>day(r.time)))];
  return <section ref={section} className="home-ai-entry conversation-home chat-workspace">
  <div className="home-ai-heading"><div className="conversation-title"><h2>会话工作区</h2></div><button type="button" className="text-link" aria-expanded={showHelp} onClick={()=>setShowHelp(!showHelp)}>{showHelp?'收起说明':'使用说明'}</button></div>
- {showHelp&&<p className="conversation-help">新建会话会打开空白工作区。选择聊天对象后开始交流，已产生的聊天记录会自动保留在最近会话。点击记录即可继续，星标可收藏。服务调用按规则扣除积分。</p>}
+ {showHelp&&<p className="conversation-help">可直接输入问题，也可选择智能服务。聊天记录自动保留在最近会话，点击记录即可继续，星标可收藏。对话按规则扣除积分。</p>}
  <div className="chat-workspace-layout">
  <div className="chat-session-list" role="region" aria-label="会话列表" data-mobile-list-open={mobileListOpen}>
  <div className="chat-list-heading"><h3>会话</h3><button type="button" className="chat-mobile-list-toggle" aria-expanded={mobileListOpen} onClick={()=>setMobileListOpen(!mobileListOpen)}>{mobileListOpen?'收起列表':'搜索与历史'}</button></div>
@@ -239,7 +239,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  <nav className="chat-list-nav" aria-label="会话操作">
  <button type="button" className="chat-favorite-nav" aria-label="查看收藏会话" aria-pressed={favoritesOnly} onClick={openFavorites}><Star size={17} aria-hidden="true"/>收藏会话</button>
  <button type="button" className="chat-groups" onClick={()=>setPicker(user.role==='教师端'?'create-group':'groups')}><UsersRound size={17} aria-hidden="true"/>小组讨论</button>
- <button type="button" className="chat-choose" onClick={()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker('choose')}}><MessagesSquare size={17} aria-hidden="true"/>选择聊天对象<ChevronRight className="chat-nav-chevron" size={14} aria-hidden="true"/></button>
+ <button type="button" className="chat-choose" onClick={()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker('choose')}}><MessagesSquare size={17} aria-hidden="true"/>选择智能服务<ChevronRight className="chat-nav-chevron" size={14} aria-hidden="true"/></button>
  </nav>
  <label className="chat-model-select"><span className="chat-sidebar-label"><SlidersHorizontal size={14} aria-hidden="true"/>选择模型</span><select aria-label="选择模型" disabled={modelBusy||!availableModels.length&&modelId===undefined} value={modelId??''} onChange={e=>setModelId(e.target.value?Number(e.target.value):undefined)}>
  <option value="">平台自动选择</option>{modelId!==undefined&&!availableModels.some(m=>m.id===modelId)&&<option value={modelId}>所选模型已不可用</option>}
@@ -255,7 +255,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  <span className="chat-session-copy"><b>{r.t.name}</b>{r.archived&&<span className="chat-group-label">已归档</span>}{r.t.kind==='群聊'&&<span className="chat-group-label">{rooms.find(g=>'room:'+g.id===r.key)?.origin==='class'||rooms.find(g=>'room:'+g.id===r.key)?.productKeys!==undefined?'小组讨论':'群聊'}</span>}<small>{r.preview}</small></span>
  {r.time&&Number.isFinite(new Date(r.time).getTime())&&<time className="chat-session-time" dateTime={r.time}>{day(r.time)==='今天'?new Date(r.time).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',hour12:false}):new Date(r.time).toLocaleDateString(document.documentElement.lang,{month:'2-digit',day:'2-digit'})}</time>}
  </button><button type="button" className="chat-row-favorite" aria-label={favorites.includes(r.key)?'取消收藏':'收藏会话'} aria-pressed={favorites.includes(r.key)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,r.key))}>{favorites.includes(r.key)?'★':'☆'}</button></div>)}</div>)}
- {!rows.length&&<div className="chat-list-empty" role="status"><MessageSquareText size={21} aria-hidden="true"/><b>{query?'没有匹配的会话':favoritesOnly?'暂无收藏会话':'暂无最近会话'}</b><span>{query?'试试其他关键词':favoritesOnly?'在会话旁点击星标即可收藏':'选择聊天对象开始交流'}</span></div>}
+ {!rows.length&&<div className="chat-list-empty" role="status"><MessageSquareText size={21} aria-hidden="true"/><b>{query?'没有匹配的会话':favoritesOnly?'暂无收藏会话':'暂无最近会话'}</b><span>{query?'试试其他关键词':favoritesOnly?'在会话旁点击星标即可收藏':'发送消息后会显示在这里'}</span></div>}
  </div></div>
  <div className="chat-workspace-pane">
  <div className="chat-pane-head"><span className="conversation-option-icon"><TargetIcon kind={room?'群聊':target?.category||'学习辅导'}/></span>

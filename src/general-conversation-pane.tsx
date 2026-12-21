@@ -12,7 +12,6 @@ import {contentBlocked} from './content-safety';
 import {authorizeToken} from './token-accounting';
 import {canReadCourseAttachment,readCourseAttachment} from './course-chat-attachment';
 import {ArrowDown} from 'lucide-react';
-import {spendablePoints} from './wallet-allocation';
 
 export function GeneralConversationPane({store,user,setStore,id,preferredModelId,onBusyChange,onCreated,draft,setDraft,file,setFile,listening,setListening,focusOnMount=false}:{
  store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;id?:string;preferredModelId?:number;
@@ -24,9 +23,6 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  const [showLatest,setShowLatest]=useState(false);
  const latest=useRef(store);latest.current=store;
  const controller=useRef<AbortController|null>(null),running=useRef(false);
- const route=generalRoute(store,user,draft,isImageAttachment(file),preferredModelId);
- const wallet=store.personal[user.id],balance=wallet?Math.min(wallet.points,spendablePoints(wallet.ledger)):0;
- const hasConnection=!!route&&(route.local||!!providerKey(user.id,route.model)||!!serverModel(user.id,route.model));
  const limit=runtimeValues(store.runtimeConfig).attachmentLimitMB;
  useEffect(()=>{onBusyChange(busy);return()=>onBusyChange(false)},[busy,onBusyChange]);
  useEffect(()=>()=>controller.current?.abort(),[]);
@@ -87,10 +83,6 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    {file&&<PendingAttachment file={file} disabled={busy} onRemove={()=>setFile(null)}/>}
    <div className="chat-new-toolbar"><ComposerTools compact attachmentLimitMB={limit} disabled={busy} accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.pptx,.xlsx,.csv,.txt,.md" helpText="支持图片和可解析文档。图片仅用于当前轮，文档最多发送前 12000 字。历史上下文长度有限。" onListeningChange={setListening} onFile={f=>{if(!file||window.confirm('替换当前待发送附件？')){setError('');setFile(f)}}} onInsert={v=>{const next=draft+(draft.trim()?'\n':'')+v;if(next.length>2000)return false;setDraft(next);return true}}/>
    {busy?<button type="button" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="primary" disabled={listening||!draft.trim()&&!file}>发送 <span aria-hidden="true">↗</span></button>}</div>
-   <p className="chat-compose-hint">{route?'本轮模型 · '+route.model.name:'平台自动匹配模型'}{route?.model.pointRates&&' · 输入 '+route.model.pointRates.inputRate+' / 输出 '+route.model.pointRates.outputRate+' 积分 / 1000 Token'} · 可用 {(balance||0).toFixed(4)} 积分</p>
-   <p className="chat-compose-hint">Enter 发送，Shift + Enter 换行</p>
-   {!route&&<p className="muted" role="status">暂无符合当前权限、能力和费率要求的模型，请联系管理员。</p>}
-   {route&&!hasConnection&&<p className="muted" role="status">当前模型缺少可用密钥，请联系管理员。</p>}
    {busy&&<p role="status" className="muted">正在生成回复，请稍候…</p>}
    {error&&<p role="alert">{error}</p>}
   </form>}
