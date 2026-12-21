@@ -308,3 +308,14 @@
   box-shadow: none;
 }
 .experiment-workspace .experiment-more > div button:hover { background: #f1f0fc; }
+
+.modal.experiment-editor { width: min(680px, calc(100vw - 28px)); max-height: min(88vh, 900px); overflow-y: auto; }
+.experiment-editor .experiment-editor-intro { color: #687187; font-size: 13px; line-height: 1.6; margin: -4px 0 18px; }
+.experiment-editor .field { margin-bottom: 14px; }
+.experiment-editor .field textarea { resize: vertical; min-height: 58px; line-height: 1.6; }
+.experiment-editor .field :is(input,textarea)::placeholder { color: #8992a5; font-weight: 400; }
+.experiment-reward-field { padding: 14px 16px; margin: 16px 0; border: 1px solid #e3e2f4; border-radius: 12px; background: #f7f6ff; }
+.experiment-reward-field .field { max-width: 250px; margin-bottom: 5px; }
+.experiment-reward-field small { color: #626982; font-size: 12px; line-height: 1.6; display: block; }
+.experiment-reward-badge { align-self: flex-start; background: #f0efff; color: #494bb5; border-radius: 20px; padding: 4px 9px; font-size: 12px; }
+.experiment-reward-warning { padding: 10px 12px; color: #934817; background: #fff3e8; border: 1px solid #f2d5ba; border-radius: 8px; font-size: 13px; }

@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {seedStore,activeUser} from '../src/identity.ts';
+import {clearLegacyOfficialExperiments,saveExperimentTemplate,assignExperiment,studentExperimentAction,reviewExperiment,experimentRewardIssue} from '../src/experiments.ts';
+import {saveCourseGrantBudget} from '../src/course-grant-budget.ts';
+
+function fixture(){
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const teacher=activeUser(s,'T001'),student=activeUser(s,'S001'),admin=activeUser(s,'A001');
+ s=saveExperimentTemplate(s,teacher,{courseId:1,title:'奖励实验',references:'教材',guide:'完成操作',acceptance:'提交结果',enabled:true,rewardPoints:12.5});
+ const template=s.experimentTemplates.find(t=>t.title==='奖励实验');
+ s=assignExperiment(s,teacher,1,template.id,'2099-01-31');
+ const assignment=s.experimentAssignments[0],run=s.experimentRuns.find(r=>r.studentId===student.id);
+ s=studentExperimentAction(s,student,run.id,'start');
+ s=studentExperimentAction(s,student,run.id,'submit','实验结果');
+ return {s,teacher,student,admin,template,assignment,run};
+}
+test('reward is snapshotted and paid once from the publishing teacher on acceptance',()=>{
+ const {s,teacher,student,template,assignment,run}=fixture();
+ assert.equal(assignment.rewardPoints,12.5);
+ const changed=saveExperimentTemplate(s,teacher,{...template,rewardPoints:99});
+ assert.equal(changed.experimentAssignments[0].rewardPoints,12.5);
+ const returned=reviewExperiment(changed,teacher,run.id,false,'请补充');
+ assert.equal(returned.personal[student.id].points,s.personal[student.id].points);
+ const resubmitted=studentExperimentAction(returned,student,run.id,'submit','补充结果');
+ const accepted=reviewExperiment(resubmitted,teacher,run.id,true,'通过');
+ assert.equal(accepted.experimentRuns.find(r=>r.id===run.id).status,'已验收');
+ assert.equal(accepted.personal[student.id].points,s.personal[student.id].points+12.5);
+ assert.equal(accepted.personal[teacher.id].points,s.personal[teacher.id].points-12.5);
+ assert.equal(accepted.personal[student.id].ledger.filter(l=>l.grantId==='exp-reward:'+run.id).length,1);
+ assert.match(accepted.personal[student.id].ledger.find(l=>l.grantId==='exp-reward:'+run.id).reason,/实验验收奖励/);
+ assert.equal(reviewExperiment(accepted,teacher,run.id,true,'重复确认'),accepted);
+});
+test('insufficient balance or course budget leaves review and ledgers unchanged',()=>{
+ const {s,teacher,admin,assignment,run}=fixture();
+ const limited=saveCourseGrantBudget(s,admin,1,0);
+ assert.match(experimentRewardIssue(limited,assignment),/额度/);
+ assert.equal(reviewExperiment(limited,teacher,run.id,true,'通过'),limited);
+ const empty={...s,personal:{...s.personal,[teacher.id]:{...s.personal[teacher.id],points:0,ledger:[]}}};
+ assert.match(experimentRewardIssue(empty,assignment),/积分不足/);
+ assert.equal(reviewExperiment(empty,teacher,run.id,true,'通过'),empty);
+ assert.equal(assignExperiment(empty,teacher,1,assignment.templateId,'2099-02-01'),empty);
+});
+test('invalid reward values are rejected',()=>{
+ const {s,teacher,template}=fixture();
+ for(const rewardPoints of [-1,Infinity,NaN,1000001,0.00001])
+  assert.equal(saveExperimentTemplate(s,teacher,{...template,rewardPoints}),s);
+});
