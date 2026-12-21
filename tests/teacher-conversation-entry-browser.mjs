@@ -27,6 +27,7 @@ try{
  await page.goto(route('教学驾驶舱'));await page.reload();
  const workspace=page.locator('.conversation-home'),btn=(name,scope=workspace)=>scope.getByRole('button',{name,exact:true});
  await btn('新建会话').click();await page.waitForURL('**/*'+encodeURIComponent('会话工作区'));
+ await page.getByRole('dialog',{name:'创建新会话'}).getByRole('button',{name:'关闭选择'}).click();
  await btn('选择聊天对象').click();let dialog=page.getByRole('dialog',{name:'选择聊天对象'});
  await dialog.getByLabel('搜索聊天对象').fill('案例分析');await dialog.getByRole('checkbox',{name:/案例分析商品/}).check();
  await dialog.getByRole('button',{name:'确认选择'}).click();
@@ -44,7 +45,7 @@ try{
  await page.getByRole('button',{name:'← 返回教学驾驶舱'}).click();
  await workspace.getByLabel('会话消息').waitFor();assert.equal(await workspace.getByLabel('会话消息').inputValue(),'跨页面草稿');
  await btn('新建会话').click();await page.waitForURL('**/*'+encodeURIComponent('会话工作区'));
- await btn('新建会话').click();dialog=page.getByRole('dialog',{name:'创建新会话'});
+ dialog=page.getByRole('dialog',{name:'创建新会话'});
  await dialog.getByRole('radio',{name:/案例分析商品/}).check();await dialog.getByRole('button',{name:'创建会话'}).click();
  assert.equal(await workspace.getByLabel('会话消息').inputValue(),'');
  assert.equal(await workspace.getByText('请解释案例',{exact:true}).count(),0);

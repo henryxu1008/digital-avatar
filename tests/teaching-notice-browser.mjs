@@ -31,10 +31,10 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学驾驶舱'));await page.reload();
  const notice=page.locator('.cockpit-notice').filter({hasText:'下周课堂安排调整。'});
- await notice.getByRole('button',{name:'撤回'}).click();
- await notice.getByRole('button',{name:'取消'}).click();
- await notice.getByRole('button',{name:'撤回'}).click();
- await notice.getByRole('button',{name:'确认撤回'}).click();
+ await notice.locator('summary').click();await notice.getByRole('button',{name:'撤回通知'}).click();
+ const withdrawal=page.getByRole('dialog',{name:'确认撤回通知'});await withdrawal.getByRole('button',{name:'取消'}).click();
+ await notice.locator('summary').click();await notice.getByRole('button',{name:'撤回通知'}).click();
+ await withdrawal.getByRole('button',{name:'确认撤回'}).click();
  await notice.waitFor({state:'hidden'});
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();

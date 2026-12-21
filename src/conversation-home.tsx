@@ -118,22 +118,24 @@ function GroupMembersDialog({room,store,user,platform,setStore,onClose,onEdit}:{
 
 export function ConversationFavorites({store,user,setStore,platform,onOpen}:Shared&{onOpen:(key:string)=>void}){
  const keys=favoriteConversationKeys(store,user),targets=conversationTargets(store,user,platform);
- const [expanded,setExpanded]=useState(false);
+ const [expanded,setExpanded]=useState(false),[page,setPage]=useState(0);
+ const pages=Math.max(1,Math.ceil(keys.length/5)),current=Math.min(page,pages-1);
  return <section className="home-panel conversation-favorites"><div className="home-panel-head"><h2><span aria-hidden="true">☆ </span>收藏会话 <span>{keys.length}</span></h2></div>
- {keys.length? <>{(expanded?keys:keys.slice(0,3)).map(key=>{const target=targets.find(t=>t.key===key);return <div className="home-task-row" key={key}><div><b>{target?.name||'会话已不可用'}</b><small>{target?.kind==='历史会话'?'服务会话':target?.kind||'权限或资源状态已变更'}</small></div>
+ {keys.length? <>{(expanded?keys.slice(current*5,current*5+5):keys.slice(0,3)).map(key=>{const target=targets.find(t=>t.key===key);return <div className="home-task-row" key={key}><div><b>{target?.name||'会话已不可用'}</b><small>{target?.kind==='历史会话'?'服务会话':target?.kind||'权限或资源状态已变更'}</small></div>
  {target&&<button type="button" onClick={()=>onOpen(key)}>打开</button>}<button type="button" className="favorite-remove" onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,key))} aria-label={'取消收藏 '+(target?.name||'不可用会话')}>取消收藏</button></div>})}
- {keys.length>3&&<button type="button" className="text-link" onClick={()=>setExpanded(!expanded)}>{expanded?'收起':'查看全部'} ↓</button>}</>:<p className="home-empty">在会话工作区收藏后，可从这里快速打开。</p>}
+ {keys.length>3&&<button type="button" className="text-link" aria-expanded={expanded} onClick={()=>{setExpanded(!expanded);setPage(0)}}>{expanded?'收起':'查看全部'} ↓</button>}
+ {expanded&&pages>1&&<div className="cockpit-pagination"><button disabled={!current} onClick={()=>setPage(current-1)}>上一页</button><span>{current+1} / {pages}</span><button disabled={current>=pages-1} onClick={()=>setPage(current+1)}>下一页</button></div>}</>:<p className="home-empty">在会话工作区收藏后，可从这里快速打开。</p>}
  </section>;
 }
 
-export function ConversationHome({store,user,setStore,platform,initialRoomId,requestedTarget,onBrowse,onManageGroups,onNewPage,standalone=false}:Shared&{initialRoomId?:string;requestedTarget?:ConversationRequest;onBrowse?:()=>void;onManageGroups?:()=>void;onNewPage?:()=>void;standalone?:boolean}){
+export function ConversationHome({store,user,setStore,platform,initialRoomId,requestedTarget,onBrowse,onManageGroups,onNewPage,standalone=false,initialNewPicker=false}:Shared&{initialRoomId?:string;requestedTarget?:ConversationRequest;onBrowse?:()=>void;onManageGroups?:()=>void;onNewPage?:()=>void;standalone?:boolean;initialNewPicker?:boolean}){
  const targets=conversationTargets(store,user,platform),rooms=roomsFor(store,user,platform).filter(r=>r.valid);
  const favorites=favoriteConversationKeys(store,user),sessions=marketSessions(store,{userId:user.id});
  const drafts=conversationDrafts(user.id);
  const freshWorkspace=useRef(standalone);
  const [selection,setSelection]=useState(()=>{const latest=sessions.find(c=>!c.archivedAt);return standalone?'':initialRoomId&&rooms.some(r=>r.id===initialRoomId)?'room:'+initialRoomId:latest?threadKey(latest.id):''});
  const [selected,setSelected]=useState<string[]>(()=>selection?[selection]:[]);
- const [picker,setPicker]=useState<'new'|'choose'|'groups'|'create-group'|'edit-group'|'rename'|null>(null),[notice,setNotice]=useState(''),[showHelp,setShowHelp]=useState(false),[showMembers,setShowMembers]=useState(false),[favoritesOnly,setFavoritesOnly]=useState(false),[showArchived,setShowArchived]=useState(false);
+ const [picker,setPicker]=useState<'new'|'choose'|'groups'|'create-group'|'edit-group'|'rename'|null>(initialNewPicker?'new':null),[notice,setNotice]=useState(''),[showHelp,setShowHelp]=useState(false),[showMembers,setShowMembers]=useState(false),[favoritesOnly,setFavoritesOnly]=useState(false),[showArchived,setShowArchived]=useState(false);
  const [mobileListOpen,setMobileListOpen]=useState(false);
  const section=useRef<HTMLElement>(null),log=useRef<HTMLDivElement>(null);
  const session=selection.startsWith('thread:')?sessions.find(c=>threadKey(c.id)===selection):undefined;

@@ -37,6 +37,7 @@
 .student-home-premium .home-panel-head h2{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:650;color:#29263f;margin:0}
 .student-home-premium .home-panel-head .home-icon{color:#6c56c6;flex:none}
 .student-home-premium .home-panel-head h2 span{font-size:12px;font-weight:550;color:#77718f}
+.student-home .home-panel-count{display:inline-grid;place-items:center;min-width:21px;height:21px;padding:0 5px;border-radius:7px;background:#f0eff8;color:#5e578b;font-size:12px;font-weight:600}
 .student-home-premium .home-task-links{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-left:auto}
 .student-home-premium .text-link{color:#6a52ba;font-weight:500;font-size:12px}
 .student-home-premium .home-task-row,.student-home-premium .course-home-row{padding:13px 0;gap:12px;border-bottom:1px solid #f0edf5}
@@ -106,3 +107,12 @@
 @container (min-width:1350px){.student-home-chat .home-chat-layout{grid-template-columns:minmax(0,1fr) minmax(320px,25%)}}
 @container (max-width:850px){.student-home-chat .home-chat-layout{grid-template-columns:minmax(0,1fr)}.student-home-chat .home-ai-entry{height:clamp(520px,70dvh,780px)}.student-home-chat .home-quick-sidebar{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (max-width:500px){.student-home-chat .home-quick-sidebar{grid-template-columns:minmax(0,1fr)}.student-home-chat .home-ai-entry{padding:12px;height:clamp(500px,72dvh,650px)}.home-chat-participants{flex-wrap:wrap;gap:5px}.home-participant-label{padding:0}.student-home-chat .home-selected-agents{flex-basis:100%}.home-chat-history{padding:10px}.home-chat-empty h3{font-size:15px}.home-chat-suggestions{gap:5px;margin-top:12px}.home-chat-suggestions button{font-size:11px}.home-chat-user{max-width:95%}}
+
+.student-home-chat .home-priority-tasks,.student-home-chat .home-priority-notices{max-height:none;overflow:visible}
+.student-task-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;border-top:1px solid #eeeaf5;padding-top:7px}
+.student-notice-preview{padding:10px 0;border-bottom:1px solid #eeeaf5;overflow-wrap:anywhere}
+.student-notice-preview:last-child{border-bottom:0}
+.student-notice-preview b{display:block;font-size:14px;color:#30334a;line-height:1.5}
+.student-notice-preview p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:#646d83;line-height:1.55;margin:4px 0}
+.student-notice-preview small{display:block;color:#72798b;font-size:11px}
+.student-notice-preview .text-link{margin-top:4px}
