@@ -3,29 +3,60 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {activeUser} from '../src/identity.ts';
 import {businessOverview,weekRange} from '../src/business-overview.ts';
+import {saveAvatarProfile} from '../src/personal-avatar.ts';
+import {bindSkill} from '../src/student-skills.ts';
+import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
+import {recordProductVisit} from '../src/product-attribution.ts';
+import {createLead} from '../src/consultation.ts';
 
-test('business overview respects ownership, date boundaries and visit-only sources',()=>{
- const s=seedStore(),u=activeUser(s,'S001'),start=new Date('2026-12-14T00:00:00Z'),end=new Date('2026-12-21T00:00:00Z');
- s.pageVisits=[{id:'a',ownerId:u.id,avatarId:1,time:start.toISOString()},{id:'b',ownerId:u.id,avatarId:1,time:end.toISOString()},{id:'c',ownerId:'S002',avatarId:2,time:start.toISOString()}];
- const result=businessOverview(s,u,start,end);
- assert.equal(result.visits.length,1);assert.equal(result.sources.length,1);assert.equal(result.sources[0].visits,1);assert.equal(result.sources[0].leads,0);
- assert.equal(businessOverview(s,activeUser(s,'T001'),start,end).visits.length,0);
+function fixture(){
+ let s=seedStore();const u=activeUser(s,'S001'),admin=activeUser(s,'A001');
+ s=saveAvatarProfile(s,u,{name:'分析分身',intro:'分析案例',visibility:'仅自己'});
+ const avatarId=s.personal[u.id].avatars.at(-1).id;
+ s=bindSkill(s,u,'builtin-outline',avatarId,true);
+ s=saveTrainingProduct(s,u,{name:'分析服务',description:'分析案例',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
+ const id=productsFor(s,u).at(-1).id;
+ s=changeTrainingProduct(s,u,id,'submit');s=reviewTrainingProduct(s,admin,u.id,id,true,'通过');
+ assert.equal(productsFor(s,u).find(p=>p.id===id).status,'已发布');
+ return {s,u,id,avatarId};
+}
+
+test('product visits require a published public product and exclude owners and duplicate events',()=>{
+ const {s,u,id,avatarId}=fixture();
+ assert.equal(recordProductVisit(s,u.id,id,avatarId,'self',u.id),s);
+ assert.equal(recordProductVisit(s,u.id,'missing',avatarId,'bad','T001'),s);
+ assert.equal(recordProductVisit(s,u.id,id,avatarId+1,'bad','T001'),s);
+ const next=recordProductVisit(s,u.id,id,avatarId,'visit','T001');
+ assert.equal(recordProductVisit(next,u.id,id,avatarId,'visit','T001'),next);
+ assert.equal(businessOverview(next,u).visits.length,1);
 });
+
+test('statistics separate products, owners, courses, dates and unlinked history',()=>{
+ const {s,u,id,avatarId}=fixture(),start=new Date('2026-12-14T00:00:00Z'),end=new Date('2026-12-21T00:00:00Z'),time=start.toISOString();
+ const p=productsFor(s,u).find(p=>p.id===id);
+ s.personal[u.id].trainingProducts.push({...p,id:'other',name:'另一商品'},{...p,id:'draft',status:'草稿'},{...p,id:'course',policy:{...p.policy,courseId:1}});
+ s.pageVisits=[{id:'a',ownerId:u.id,avatarId,productId:id,time},{id:'b',ownerId:u.id,avatarId,productId:'other',time},{id:'legacy',ownerId:u.id,avatarId,time},{id:'end',ownerId:u.id,avatarId,productId:id,time:end.toISOString()}];
+ s.serviceUsage=[{id:'1',ownerId:u.id,productId:id,buyerId:'T001',authorShare:1.25,time},{id:'2',ownerId:u.id,productId:'other',buyerId:'T001',authorShare:2,time},{id:'3',ownerId:u.id,productId:id,buyerId:'S002',courseId:1,authorShare:9,time},{id:'4',ownerId:'S002',productId:id,buyerId:'T001',authorShare:9,time},{id:'5',ownerId:u.id,productId:'draft',buyerId:'T001',authorShare:9,time},{id:'6',ownerId:u.id,productId:id,buyerId:'S002',authorShare:9,time:end.toISOString()}];
+ const stats=businessOverview(s,u,start,end);
+ assert.equal(stats.visits.length,2);assert.equal(stats.usage.length,2);assert.equal(stats.users,1);assert.equal(stats.revenue,3.25);
+ assert.equal(stats.rows.find(r=>r.product.id===id).revenue,1.25);
+ assert.equal(stats.products.some(p=>p.id==='draft'||p.id==='course'),false);
+ assert.equal(businessOverview(s,activeUser(s,'A001'),start,end).usage.length,0);
+});
+
 test('weekly range uses Monday and exclusive next Monday',()=>{
  const {start,end}=weekRange(0,new Date(2026,11,20,12));
  assert.equal(start.getDay(),1);assert.equal(start.getDate(),14);assert.equal(end.getDate(),21);
 });
-test('pending work remains visible when its consultation predates the selected period',()=>{
- const s=seedStore(),u=activeUser(s,'S001');
- s.leads=[{id:'old',requestId:'r',ownerId:u.id,avatarId:1,avatarName:'分身',name:'客户',contactType:'微信',contact:'test_a',need:'需求',source:'分身主页',createdAt:'2020-01-01T00:00:00Z',consentAt:'2020-01-01T00:00:00Z',status:'待跟进',followups:[]}];
- const stats=businessOverview(s,u,new Date('2026-12-01T00:00:00Z'));
- assert.equal(stats.leads.length,0);assert.deepEqual(stats.pendingLeads.map(l=>l.id),['old']);
-});
-test('service earnings count only the owner and selected period, including free usage',()=>{
- const s=seedStore(),u=activeUser(s,'T001'),start=new Date('2026-12-14T00:00:00Z'),end=new Date('2026-12-21T00:00:00Z');
- const row={id:'a',ownerId:u.id,time:start.toISOString(),points:1.2345};
- s.serviceUsage=[row,{...row,id:'b',points:0,freeReason:'授课班级免费'},{...row,id:'c',ownerId:'S001'},{...row,id:'d',time:end.toISOString()}];
- const stats=businessOverview(s,u,start,end);
- assert.equal(stats.usage.length,2);assert.equal(stats.revenue,1.2345);
- assert.equal(businessOverview(s,activeUser(s,'A002'),start,end).usage.length,0);
+
+test('consultations are attributed only to the selected published product',()=>{
+ const {s,u,id,avatarId}=fixture(),route={ownerId:u.id,avatarId};
+ // Existing public profiles can still receive consultations.
+ s.personal[u.id].avatars=s.personal[u.id].avatars.map(a=>a.id===avatarId?{...a,visibility:'公开',consultation:true}:a);
+ const input={requestId:'r1',name:'测试用户',contactType:'电子邮箱',contact:'test@example.com',need:'咨询需求',consent:true};
+ assert.ok(createLead(s,route,input,'对话引导','missing').error);
+ const linked=createLead(s,route,input,'对话引导',id);assert.ok(linked.id,linked.error);
+ const general=createLead(linked.store,route,{...input,requestId:'r2'},'分身主页');
+ const stats=businessOverview(general.store,u);
+ assert.equal(stats.leads.length,1);assert.equal(stats.leads[0].productId,id);
 });

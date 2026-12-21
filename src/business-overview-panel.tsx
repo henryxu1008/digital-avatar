@@ -4,34 +4,59 @@ import {businessOverview,weekRange} from './business-overview';
 import './business-overview.css';
 
 export type BusinessTarget={page:string;status?:string;id?:string};
+type Detail='访问'|'使用人数'|'对话'|'收益'|'咨询'|'订单';
+const dateTime=(value:string)=>new Date(value).toLocaleString('zh-CN',{hour12:false});
+
 export function BusinessOverviewPanel({store,user,weekly,navigate}:{store:Store;user:User;weekly:boolean;navigate:(p:string,target?:BusinessTarget)=>void}){
- const [period,setPeriod]=useState('本周'),[offset,setOffset]=useState(0),[detail,setDetail]=useState(''),[limit,setLimit]=useState(10);
- const detailRef=useRef<HTMLElement>(null);
- useEffect(()=>{if(detail&&detailRef.current){detailRef.current.focus({preventScroll:true});detailRef.current.scrollIntoView({block:'nearest'})}},[detail]);
+ const [period,setPeriod]=useState('本周'),[offset,setOffset]=useState(0),[productId,setProductId]=useState(''),[detail,setDetail]=useState<Detail|null>(null),[detailProduct,setDetailProduct]=useState(''),[limit,setLimit]=useState(10);
+ const detailRef=useRef<HTMLElement>(null),returnFocus=useRef<HTMLElement|null>(null),scrollDetail=useRef(false);
  const range=weekRange(offset),start=weekly?range.start:period==='本周'?weekRange().start:period==='近30天'?new Date(Date.now()-30*86400000):undefined;
- const end=weekly?range.end:undefined,stats=businessOverview(store,user,start,end);
- const pending=weekly?stats.leads.filter(l=>l.status==='待跟进'):stats.pendingLeads;
- const tiles=[
-  ['主页访问',stats.visits.length,'访问记录'],['新增咨询',stats.leads.length,'按提交时间统计'],
-  ['待跟进',pending.length,weekly?'所选周咨询中当前待处理':'全部尚未跟进的咨询'],['订单',stats.orders.length,'按订单创建时间统计'],
-  ['已交付',stats.delivered,'所选订单当前状态'],['已退款',stats.refunded,'所选订单当前状态'],
-  ['商品对话轮次',stats.usage.length,'按 Token 计量'],['商品收益',stats.revenue.toFixed(4),'按会话结算积分']
- ] as const;
- const shown=detail==='新增咨询'?stats.leads:detail==='待跟进'?pending:[];
- const shownOrders=detail==='订单'?stats.orders:detail==='已交付'?stats.orders.filter(o=>o.status==='已交付'):detail==='已退款'?stats.orders.filter(o=>o.status==='已退款'):[];
- const shownUsage=detail==='商品对话轮次'?stats.usage:detail==='商品收益'?stats.usage.filter(x=>(x.authorShare??x.points)>0):[];
- return <div className="business-overview">
-  <div className="heading"><div><h1>{weekly?'经营周报':'经营看板'}</h1><p>{weekly?'按自然周回顾本人分身的访问、咨询与订单。':'查看本人分身的经营数据与待处理事项。'}</p></div><div className="business-actions"><button onClick={()=>navigate('线索管理')}>查看线索</button><button onClick={()=>navigate('技能商品')}>智能服务</button><button onClick={()=>navigate('订单管理')}>查看订单</button></div></div>
-  <div className="business-period">{weekly?<><button onClick={()=>{setOffset(n=>n-1);setDetail('')}}>上一周</button><b>{range.start.toLocaleDateString('zh-CN')} — {new Date(range.end.getTime()-1).toLocaleDateString('zh-CN')}</b><button disabled={offset===0} onClick={()=>{setOffset(n=>n+1);setDetail('')}}>下一周</button></>:<label>统计周期 <select value={period} onChange={e=>{setPeriod(e.target.value);setDetail('')}}>{['本周','近30天','全部时间'].map(p=><option key={p}>{p}</option>)}</select></label>}</div>
-  <div className="business-tiles">{tiles.map(([label,value,sub])=>label==='主页访问'?<div key={label} className="business-tile"><span>{label}</span><strong>{value}</strong><small>按下方分身表查看来源</small></div>:<button key={label} className={'business-tile '+(detail===label?'selected':'')} aria-expanded={detail===label} onClick={()=>{setDetail(d=>d===label?'':label);setLimit(10)}}><span>{label==='商品对话轮次'?'服务对话轮次':label==='商品收益'?'服务收益':label}</span><strong>{value}</strong><small>{sub} · 查看明细</small></button>)}</div>
-  <div className="business-panels">
-   <section><h2>分身访问与咨询</h2>{stats.sources.length?<div className="table-wrap"><table><thead><tr><th>来源分身</th><th>访问次数</th><th>咨询数</th></tr></thead><tbody>{stats.sources.map(s=><tr key={s.id}><td>{s.name}</td><td>{s.visits}</td><td>{s.leads}</td></tr>)}</tbody></table></div>:<p className="muted">所选周期暂无访问或咨询记录。</p>}</section>
-   <section><h2>经营进度</h2><div className="business-progress">{[['跟进中',stats.following],['待成交',stats.leads.filter(l=>l.status==='待成交').length],['当前商品草稿',stats.products.filter(p=>p.status==='草稿').length],['当前待审核商品',stats.products.filter(p=>p.status==='待审核').length]].map(([label,n])=><div key={label}><span>{label==='当前商品草稿'?'当前服务草稿':label==='当前待审核商品'?'当前待审核服务':label}</span><b>{n}</b></div>)}</div><p className="muted">服务数量为当前快照，订单履约以现有模拟记录为准。</p></section>
+ const stats=businessOverview(store,user,start,weekly?range.end:period==='本周'?weekRange().end:undefined);
+ const rows=stats.rows.filter(r=>!productId||r.product.id===productId);
+ const visits=rows.flatMap(r=>r.visits.map(v=>({...v,name:r.product.name}))),usage=rows.flatMap(r=>r.usage),leads=rows.flatMap(r=>r.leads),orders=rows.flatMap(r=>r.orders);
+ const users=new Set(usage.map(x=>x.buyerId).filter(Boolean)),revenue=rows.reduce((n,r)=>n+r.revenue,0);
+ const names=new Map(rows.map(r=>[r.product.id,r.product.name]));
+ const metrics:[Detail,string,string][]=[['访问',String(visits.length),'资源广场商品入口'],['使用人数',String(users.size),'按使用者去重'],['对话',String(usage.length),'有效服务调用轮次'],['收益',revenue.toFixed(4),'结算分成 · 积分']];
+ const detailRows=rows.filter(r=>!detailProduct||r.product.id===detailProduct);
+ const detailIds=new Set(detailRows.map(r=>r.product.id));
+ const detailVisits=visits.filter(v=>!!v.productId&&detailIds.has(v.productId)).sort((a,b)=>b.time.localeCompare(a.time));
+ const detailUsage=usage.filter(v=>detailIds.has(v.productId)).sort((a,b)=>b.time.localeCompare(a.time));
+ const detailLeads=leads.filter(v=>!!v.productId&&detailIds.has(v.productId)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ const detailOrders=orders.filter(v=>detailIds.has(v.productId)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ const detailUsers=new Set(detailUsage.map(x=>x.buyerId).filter(Boolean));
+ const detailOptions:Detail[]=['访问','使用人数','对话','收益',...(detailLeads.length?['咨询' as const]:[]),...(detailOrders.length?['订单' as const]:[])];
+ useEffect(()=>{if(detail&&scrollDetail.current&&detailRef.current){scrollDetail.current=false;detailRef.current.focus({preventScroll:true});detailRef.current.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'nearest'})}},[detail,detailProduct]);
+ function selectDetail(value:Detail,id:string,trigger:HTMLElement){
+  returnFocus.current=trigger;
+  if(detail===value&&detailProduct===id){detailRef.current?.focus({preventScroll:true});detailRef.current?.scrollIntoView({block:'nearest'});return}
+  scrollDetail.current=true;setDetailProduct(id);setDetail(value);setLimit(10);
+ }
+ function closeDetail(){setDetail(null);setDetailProduct('');returnFocus.current?.focus()}
+ function changePeriod(value:string){setPeriod(value);setDetail(null);setDetailProduct('')}
+ const title=detail==='访问'?'商品访问明细':detail==='使用人数'?'使用者明细':detail==='对话'?'服务对话明细':detail==='收益'?'收益明细':detail==='咨询'?'商品咨询明细':'商品订单明细';
+ const records=detail==='访问'?detailVisits.map(v=>({id:v.id,text:v.name,sub:dateTime(v.time)})):
+  detail==='使用人数'?[...detailUsers].map((id,i)=>({id,text:'使用者 '+(i+1),sub:detailUsage.filter(x=>x.buyerId===id).length+' 轮对话'})):
+  detail==='对话'||detail==='收益'?detailUsage.map(x=>({id:x.id,text:names.get(x.productId)||x.productName,sub:dateTime(x.time)+' · '+(detail==='收益'?(x.authorShare===undefined?'历史分成未记录':x.authorShare.toFixed(4)+' 积分'):x.inputTokens+' / '+x.outputTokens+' Token')})):
+  detail==='咨询'?detailLeads.map(l=>({id:l.id,text:names.get(l.productId||'')||'商品咨询',sub:l.status+' · '+dateTime(l.createdAt)})):
+  detailOrders.map(o=>({id:o.id,text:o.productName,sub:o.status+' · '+dateTime(o.createdAt)}));
+ return <div className="business-overview product-overview">
+  <div className="product-overview-heading"><div><div className="product-overview-kicker">资源运营</div><h1>{weekly?'经营周报':'经营看板'}</h1><p>查看发布到资源广场的商品表现与积分收益。</p></div><button type="button" onClick={()=>navigate('技能商品')}>管理智能服务</button></div>
+  <div className="product-overview-toolbar">
+   {weekly?<div className="product-week-picker"><button onClick={()=>{setOffset(n=>n-1);setDetail(null)}}>上一周</button><strong>{range.start.toLocaleDateString('zh-CN')} — {new Date(range.end.getTime()-1).toLocaleDateString('zh-CN')}</strong><button disabled={offset===0} onClick={()=>{setOffset(n=>n+1);setDetail(null)}}>下一周</button></div>:
+    <label>统计周期<select value={period} onChange={e=>changePeriod(e.target.value)}>{['本周','近30天','全部时间'].map(p=><option key={p}>{p}</option>)}</select></label>}
+   <label>商品<select aria-label="商品" value={productId} onChange={e=>{setProductId(e.target.value);setDetail(null)}}><option value="">全部商品</option>{stats.products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
   </div>
-  {detail&&<section id="business-detail" ref={detailRef} tabIndex={-1} aria-label={(detail==='商品对话轮次'?'服务对话轮次':detail==='商品收益'?'服务收益':detail)+'明细'}><div className="business-actions"><h2>{detail==='商品对话轮次'?'服务对话轮次':detail==='商品收益'?'服务收益':detail}明细</h2><button onClick={()=>setDetail('')}>收起</button></div>
-   {shown.length?shown.slice(0,limit).map(l=><div className="business-record" key={l.id}><span>{l.name} · {l.avatarName} · {l.status} · {new Date(l.createdAt).toLocaleDateString('zh-CN')}</span><button onClick={()=>navigate('线索管理',{page:'线索管理',id:l.id})}>查看线索</button></div>):shownOrders.length?shownOrders.slice(0,limit).map(o=><div className="business-record" key={o.id}><span>{o.productName} · {o.status} · {o.id}</span><button onClick={()=>navigate('订单管理',{page:'订单管理',id:o.id})}>查看订单</button></div>):shownUsage.length?shownUsage.slice(0,limit).map(x=><div className="business-record" key={x.id}><span>{x.productName} · 输入 {x.inputTokens} / 输出 {x.outputTokens} Token · {detail==='商品收益'?(x.authorShare??x.points).toFixed(4)+' 收益积分':x.points.toFixed(4)+' 扣费积分'} · {new Date(x.time).toLocaleString('zh-CN')}</span></div>):<div><p className="muted">所选周期暂无对应记录。</p>{detail!=='商品对话轮次'&&detail!=='商品收益'&&<button onClick={()=>navigate(detail==='新增咨询'||detail==='待跟进'?'线索管理':'订单管理')}>查看{detail==='新增咨询'||detail==='待跟进'?'线索管理':'订单管理'}</button>}</div>}
-   {(shown.length>limit||shownOrders.length>limit||shownUsage.length>limit)&&<button onClick={()=>setLimit(n=>n+10)}>显示更多</button>}
+  <div className="product-metric-grid">{metrics.map(([key,value,caption])=><button key={key} type="button" className={'product-metric '+(detail===key&&!detailProduct?'active':'')} aria-expanded={detail===key&&!detailProduct} onClick={e=>{if(detail===key&&!detailProduct){closeDetail();return}selectDetail(key,'',e.currentTarget)}}><span>{key==='访问'?'商品访问量':key==='对话'?'对话轮次':key==='收益'?'收益积分':key}</span><strong>{value}</strong><small>{caption}</small></button>)}</div>
+  {detail&&<section ref={detailRef} tabIndex={-1} className="product-detail" aria-label={title}><div className="product-section-heading"><div><h2>{title}</h2><p>{detailProduct?names.get(detailProduct):productId?names.get(productId):'当前筛选范围内的全部商品'}</p></div><button type="button" onClick={closeDetail}>收起</button></div>
+   <div className="product-detail-tabs" aria-label="明细类型">{detailOptions.map(d=><button type="button" key={d} aria-pressed={detail===d} onClick={()=>{setDetail(d);setLimit(10)}}>{d}</button>)}</div>
+   {detailProduct&&<button type="button" onClick={()=>{setDetailProduct('');setLimit(10)}}>查看当前范围全部商品</button>}
+   {records.length?<div className="product-detail-records">{records.slice(0,limit).map(r=><div key={r.id}><span><strong>{r.text}</strong><small>{r.sub}</small></span>{detail==='咨询'&&<button type="button" onClick={()=>navigate('线索管理',{page:'线索管理',id:r.id})}>查看线索</button>}{detail==='订单'&&<button type="button" onClick={()=>navigate('订单管理',{page:'订单管理',id:r.id})}>查看订单</button>}</div>)}</div>:<p className="product-detail-empty">所选范围暂无对应记录。</p>}
+   {records.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+10)}>显示更多</button>}
   </section>}
-  <p className="muted business-foot">统计基于当前浏览器中本人业务记录。周期按访问、咨询或订单创建时间筛选，状态为当前状态。正式跨设备统计及履约服务仍待接入。</p>
- </div>
+  <section className="product-performance"><div className="product-section-heading"><div><h2>商品表现</h2><p>包含已发布及曾发布的商品，历史记录保留。</p></div><span>{rows.length} 个商品</span></div>
+   {rows.length?<div className="product-table-wrap"><table><thead><tr><th>商品</th><th>状态</th><th>访问</th><th>使用人数</th><th>对话</th><th>收益积分</th><th>操作</th></tr></thead><tbody>{rows.map(r=><tr key={r.product.id}><td data-label="商品"><strong>{r.product.name}</strong></td><td data-label="状态"><span className={'product-state '+(r.product.status==='已发布'?'published':'')}>{r.product.status}</span></td><td data-label="访问">{r.visits.length}</td><td data-label="使用人数">{r.users}</td><td data-label="对话">{r.usage.length}</td><td data-label="收益积分">{r.revenue.toFixed(4)}</td><td data-label="操作"><button type="button" aria-label={'查看 '+r.product.name+' 明细'} onClick={e=>selectDetail('对话',r.product.id,e.currentTarget)}>查看明细</button></td></tr>)}</tbody></table></div>:
+    <div className="product-overview-empty"><strong>暂无已发布商品</strong><p>商品发布到资源广场后，会在这里显示运营数据。</p></div>}
+  </section>
+  <p className="product-overview-note">访问按从资源广场进入商品会话统计，使用人数按产生有效调用的账号去重。未关联商品的历史记录和课程专属服务不计入。数据保存在当前浏览器。</p>
+ </div>;
 }
