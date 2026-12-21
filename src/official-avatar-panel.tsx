@@ -26,10 +26,14 @@ import type {ManagementLeaveGuard} from './use-management-leave-guard';
 type Product=NonNullable<Store['platformServices']>[number];
 type Draft={id?:string;agent:PlatformAgentInput;description:string;category:string;inputRate:string;outputRate:string;pricingMode:'model'|'product'};
 const tabs=['基本信息','人格工程','能力配置','对话测试','发布设置'] as const;
+const tabDescriptions=['名称、用途与任务指引','身份、风格与行为边界','模型、知识库与技能','验证当前配置的回答','分类与积分费率'];
 export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuard}:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void;leaveGuard?:ManagementLeaveGuard}){
  const [draft,setDraft]=useState<Draft|null>(null),[tab,setTab]=useState(0),[query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[error,setError]=useState(''),[question,setQuestion]=useState(''),[key,setKey]=useState(''),[consent,setConsent]=useState(false),[answer,setAnswer]=useState(''),[busy,setBusy]=useState(false);
  const items=store.platformServices||[],categories=enabledServiceCategories(store);
  const original=useRef(''),request=useRef<AbortController|null>(null);
+ const bodyRef=useRef<HTMLDivElement>(null),errorRef=useRef<HTMLParagraphElement>(null);
+ useEffect(()=>{if(bodyRef.current)bodyRef.current.scrollTop=0},[tab]);
+ useEffect(()=>{if(error&&errorRef.current){errorRef.current.focus();errorRef.current.scrollIntoView({block:'nearest'})}},[error,tab]);
  const [imageBusy,setImageBusy]=useState(false);
  const [page,setPage]=useState(0);
  const [knowledgeQuery,setKnowledgeQuery]=useState(''),[skillQuery,setSkillQuery]=useState('');
@@ -101,15 +105,17 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   <ManagementPagination page={page} total={filtered.length} onChange={setPage}/>
   {!filtered.length&&<div className="official-empty"><Bot size={28}/><b>{items.length?'没有匹配的分身':'还没有官方分身'}</b><span>{items.length?'调整搜索条件后重试。':'创建分身并配置能力，发布后师生和访客即可使用。'}</span></div>}
   {draft&&a&&<div className="overlay" onClick={close}><div ref={dialog} className="modal official-dialog" role="dialog" aria-modal="true" aria-label="官方智能分身配置" onClick={e=>e.stopPropagation()}>
-   <div className="official-dialog-head"><div><h2>{draft.id?'编辑官方分身':'创建官方分身'}</h2><p>配置能力并验证后发布到资源广场</p></div><button aria-label="关闭" onClick={close} disabled={busy||imageBusy}>×</button></div>
-   <div className="official-tabs">{tabs.map((t,i)=><button key={t} disabled={busy||imageBusy} aria-pressed={tab===i} className={tab===i?'active':''} onClick={()=>{setTab(i);setError('')}}>{t}</button>)}</div>
-   <div className="official-dialog-body">
-   {tab===0&&<><label className="field">分身名称<input maxLength={80} value={a.name} onChange={e=>agent({name:e.target.value})}/></label>
-    <label className="field">用途说明<textarea maxLength={500} value={a.intro} onChange={e=>agent({intro:e.target.value})}/></label>
+   <div className="official-dialog-head"><div><h2>{draft.id?'编辑官方分身':'创建官方分身'}</h2><p>配置分身能力并发布到资源广场</p></div><button className="official-close" aria-label="关闭" onClick={close} disabled={busy||imageBusy}>×</button></div>
+   <div className="official-dialog-layout">
+   <nav className="official-tabs" aria-label="分身配置分区">{tabs.map((t,i)=><button key={t} type="button" aria-label={t} disabled={busy||imageBusy} aria-pressed={tab===i} className={tab===i?'active':''} onClick={()=>{setTab(i);setError('')}}><span className="official-step" aria-hidden="true">{String(i+1).padStart(2,'0')}</span><span><b>{t}</b><small>{tabDescriptions[i]}</small></span></button>)}</nav>
+   <div className="official-dialog-body" ref={bodyRef}>
+   <div className="official-section-head"><h3>{tabs[tab]}</h3><p>{tabDescriptions[tab]}</p></div>
+   {tab===0&&<><div className="official-basic-grid"><div><label className="field">分身名称<input maxLength={80} placeholder="例如：公共经济学学习助手" value={a.name} onChange={e=>agent({name:e.target.value})}/></label>
+    <label className="field">用途说明<textarea maxLength={500} placeholder="简要说明服务对象和主要用途" value={a.intro} onChange={e=>agent({intro:e.target.value})}/></label></div>
+    <div className="official-image-field"><span>分身头像</span><div className="official-image-preview">{a.image?<img src={a.image} alt="分身头像预览"/>:<Bot size={28}/>}</div><label className="official-upload">上传头像<input type="file" accept="image/png,image/jpeg,image/webp" disabled={imageBusy||busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';void loadImage(f)}}/></label>{a.image&&<button type="button" disabled={imageBusy||busy} onClick={()=>agent({image:undefined})}>移除头像</button>}<small>PNG、JPG、WebP，最大 500 KB</small>{imageBusy&&<p role="status">正在读取图片…</p>}</div></div>
     <label className="field">任务指引<textarea maxLength={12000} placeholder="说明分身的任务、处理步骤和输出要求" value={a.prompt} onChange={e=>agent({prompt:e.target.value})}/></label>
-    <label className="field">开场白<input maxLength={500} value={a.welcome} onChange={e=>agent({welcome:e.target.value})}/></label>
-    <label className="field">分身头像（可选，500 KB 内）<input type="file" accept="image/png,image/jpeg,image/webp" disabled={imageBusy||busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';void loadImage(f)}}/></label>{a.image&&<img className="official-avatar-preview" src={a.image} alt="分身头像预览"/>}{a.image&&<button disabled={imageBusy||busy} onClick={()=>agent({image:undefined})}>移除头像</button>}{imageBusy&&<p role="status">正在读取图片…</p>}</>}
-   {tab===1&&<>{(['identity','values','style','boundaries'] as const).map((k,i)=><label className="field" key={k}>{['身份设定','价值观','沟通风格','行为边界'][i]}<textarea maxLength={1000} value={(a.personality||defaultSoul)[k]} onChange={e=>agent({personality:{...personalitySnapshot(a.personality||defaultSoul),[k]:e.target.value}})}/></label>)}<p className="muted">人格设定会用于后续对话，平台安全规则始终有效。</p></>}
+    <label className="field">开场白<input maxLength={500} placeholder="用户进入对话时看到的问候语" value={a.welcome} onChange={e=>agent({welcome:e.target.value})}/></label></>}
+   {tab===1&&<><div className="official-personality-grid">{(['identity','values','style','boundaries'] as const).map((k,i)=><label className="field" key={k}>{['身份设定','价值观','沟通风格','行为边界'][i]}<textarea maxLength={1000} value={(a.personality||defaultSoul)[k]} onChange={e=>agent({personality:{...personalitySnapshot(a.personality||defaultSoul),[k]:e.target.value}})}/></label>)}</div><p className="official-note">人格设定会用于后续对话，平台安全规则始终有效。</p></>}
    {tab===2&&<><label className="field">对话模型<select value={a.modelId||''} onChange={e=>agent({modelId:Number(e.target.value)})}><option value="">选择已配置模型</option>{!!a.modelId&&!store.models.some(m=>m.id===a.modelId&&m.enabled&&configuredModel(m))&&<option value={a.modelId} disabled>原模型已失效</option>}{store.models.filter(m=>m.enabled&&configuredModel(m)).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
     <h3>官方知识库 · 已选 {a.knowledgeIds?.length||0} / 30</h3>
     <p className="muted">公开分身只能使用公开知识库。搜索不会取消已选项。</p>
@@ -131,9 +137,10 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
     <label className="field">计费方式<select value={draft.pricingMode} onChange={e=>patch({pricingMode:e.target.value as Draft['pricingMode']})}><option value="product">分身商品单独定价</option><option value="model" disabled={!hasPricedModels(store)}>使用模型积分费率</option></select></label>
     {draft.pricingMode==='product'&&(['inputRate','outputRate'] as const).map((k,i)=><label className="field" key={k}>{i?'输出':'输入'}费率（积分 / 1000 Token）<input inputMode="decimal" value={draft[k]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
     <p className="muted">每轮按实际输入和输出 Token 结算。发布后资源广场可见，历史账单保留。</p></>}
-   {error&&<p role="alert" className="official-error">{error}</p>}
+   {error&&<p ref={errorRef} tabIndex={-1} role="alert" className="official-error">{error}</p>}
    </div>
-   <div className="official-dialog-foot"><button disabled={busy||imageBusy} onClick={close}>取消</button>{items.some(p=>p.id===draft.id&&p.published)?<button className="primary" disabled={busy||imageBusy||unchanged} onClick={()=>save(true)}>保存并更新</button>:<><button disabled={busy||imageBusy||!!draft.id&&unchanged} onClick={()=>save(false)}>保存草稿</button><button className="primary" disabled={busy||imageBusy} onClick={()=>save(true)}>保存并发布</button></>}</div>
+   </div>
+   <div className="official-dialog-foot"><span className="official-foot-status">{draft.id?(unchanged?'配置已保存':'有未保存的修改'):'新建配置'}</span><button disabled={busy||imageBusy} onClick={close}>取消</button>{items.some(p=>p.id===draft.id&&p.published)?<button className="primary" disabled={busy||imageBusy||unchanged} onClick={()=>save(true)}>保存并更新</button>:<><button disabled={busy||imageBusy||!!draft.id&&unchanged} onClick={()=>save(false)}>保存草稿</button><button className="primary" disabled={busy||imageBusy} onClick={()=>save(true)}>保存并发布</button></>}</div>
   </div></div>}
  </section>
 }
