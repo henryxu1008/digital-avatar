@@ -12,7 +12,7 @@ try{
  const btn=name=>page.getByRole('button',{name,exact:true});
  const route=async(role,name)=>page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));
  const logout=async()=>{await btn('退出登录').click();await btn('校园账号').waitFor()};
- await login('管理端','A001');await route('管理端','商品管理');await btn('师生服务').click();await page.locator('.business-record').filter({hasText:'浏览器提纲服务'}).getByRole('button',{name:'审核',exact:true}).click();await page.getByLabel('审核意见').fill('合规');await btn('审核发布').click();
+ await login('管理端','A001');await route('管理端','商品管理');await btn('师生商品审核').click();await page.locator('.business-record').filter({hasText:'浏览器提纲服务'}).getByRole('button',{name:'审核',exact:true}).click();await page.getByLabel('审核意见').fill('合规');await btn('审核发布').click();
  await page.locator('.business-record').filter({hasText:'申诉测试商品'}).getByRole('button',{name:'审核',exact:true}).click();await page.getByLabel('审核意见').fill('请补充说明');await btn('驳回').click();
  await logout();await login('教师端','T001');await route('教师端','资源广场');
  const card=page.locator('.directory-card').filter({hasText:'浏览器提纲服务'});

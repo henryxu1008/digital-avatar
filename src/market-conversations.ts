@@ -21,6 +21,8 @@ import {splitServiceCharge} from './settlement-policy.ts';
 import type {DocumentHit} from './course-file-meta.ts';
 import type {AttachmentEvidence} from './course-chat-attachment.ts';
 import {productKnowledgeMatches} from './product-knowledge.ts';
+import {officialKnowledgeIssue,officialKnowledgeMatch} from './official-knowledge.ts';
+import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
 
 export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;profilePhoto?:string;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
@@ -48,9 +50,9 @@ export function marketEntries(s:Store,platform:DiscoverAgent[]):MarketEntry[]{
  const official:MarketEntry[]=(s.platformServices||[]).flatMap(p=>{
   const a=platform.find(a=>a.id===p.agentId&&!a.ownerId&&a.courseId===undefined);
   const config=s.platformAgents?.find(x=>x.id===p.agentId);
-  if(!p.published||!a||config&&!s.models.some(m=>m.id===config.modelId&&m.enabled)||contentBlocked(s,p.name+' '+p.description,'公开发布'))return [];
+  if(!a||officialAvatarUnavailableReason(s,p))return [];
   const product:TrainingProduct={id:p.id,name:p.name,description:p.description,avatarId:0,skillId:p.agentId,price:p.inputRate,status:'已发布',updatedAt:p.version,policy:{category:p.category,inputRate:p.inputRate,outputRate:p.outputRate,pricingMode:p.pricingMode,freeCourseIds:[]}};
-  return [{key:'service:platform:'+p.id,name:p.name,intro:p.description,kind:'智能体' as const,image:a.image,products:[product],providerName:a.name,welcome:a.welcome}];
+  return [{key:'service:platform:'+p.id,name:p.name,intro:p.description,kind:'智能体' as const,image:config?.image||a.image,products:[product],providerName:config?.name||a.name,welcome:config?.welcome||a.welcome}];
  });
  return [...personal,...official];
 }
@@ -199,7 +201,8 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const doc=course&&documentHit&&course.materials.includes(documentHit.material)&&course.materialAssets?.[documentHit.material]?.id===documentHit.assetId&&documentHit.excerpt.trim()&&documentHit.excerpt.length<=800?documentHit:undefined;
  const outline=doc?course?.materialOutline?.[doc.material]:undefined;
  const attached=course&&evidence&&evidence.excerpt.trim()&&evidence.excerpt.length<=800?evidence:undefined;
- const knowledge=entry.ownerId&&!attached&&!courseQA&&!doc?productKnowledgeMatches(s,entry.ownerId,product,input)[0]:undefined;
+ const official=s.platformAgents?.find(a=>a.id===product.skillId);
+ const knowledge=!attached&&!courseQA&&!doc?(entry.ownerId?productKnowledgeMatches(s,entry.ownerId,product,input)[0]:officialKnowledgeMatch(s,official?.knowledgeIds||[],input)[0]):undefined;
  const source:CourseCitation|undefined=attached?{kind:'会话附件',label:attached.name+' · '+attached.section,version:''}:courseQA?{kind:'问答库',label:courseQA.qaRef.question,version:String(courseQA.qaRef.version),qaId:courseQA.qaRef.id}:doc?{kind:'课程资料',label:[outline?.book,outline?.chapter,doc.label].filter(Boolean).join(' · ')||doc.material,version:doc.assetId,material:doc.material,section:doc.label}:knowledge?{kind:'知识库',label:knowledge.label,version:knowledge.version}:undefined;
  const guidance=course?courseAssistantGuidance(s,course.id,product,mode):defaultSceneGuidance[mode];
  const baseAnswer=attached?'【会话附件原文 · 本地匹配】'+attached.excerpt:courseQA?'【课程问答库】'+courseQA.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:knowledge?'【知识库原文 · 本地匹配】'+knowledge.text:course?'【本地演示 · '+mode+'】'+guidance+' 正式模型服务尚未接入。':'【本地演示】已收到你的问题。正式模型服务尚未接入。';
