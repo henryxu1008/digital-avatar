@@ -4,7 +4,7 @@ import {dirname,isAbsolute,resolve} from 'node:path';
 
 const digest=s=>createHash('sha256').update(s).digest();
 const roles=['教师端','学生端','访客端'];
-const validNumber=n=>Number.isFinite(n)&&n>=0&&n<=100000000&&Math.round(n*10000)/10000===n;
+const safePoints=n=>Number.isFinite(n)&&n>=0&&Number.isSafeInteger(Math.round(n*10000))&&Math.round(n*10000)/10000===n;
 function validSnapshot(s){
  if(!s||!['users','visitors','classes','courses'].every(k=>Array.isArray(s[k])&&s[k].length<=100000))return false;
  const id=x=>typeof x==='string'&&x.length>0&&x.length<=200;
@@ -21,7 +21,8 @@ function validAwards(a){
  return Array.isArray(a)&&a.length<=500000&&a.every(x=>x&&typeof x.id==='string'&&x.id.startsWith('auto:')&&x.id.length<=1000&&
   typeof x.accountId==='string'&&roles.includes(x.role)&&['registration','monthly','special'].includes(x.kind)&&Number.isSafeInteger(Math.round(x.amount*10000))&&x.amount>0&&Math.round(x.amount*10000)/10000===x.amount&&
   Number.isFinite(Date.parse(x.createdAt))&&typeof x.ruleVersion==='string'&&typeof x.period==='string'&&Array.isArray(x.lines)&&
-  x.lines.every(l=>l&&typeof l.label==='string'&&l.label.length<=500&&validNumber(l.amount)&&(l.courseKey===undefined||typeof l.courseKey==='string')))&&
+  x.lines.every(l=>l&&typeof l.label==='string'&&l.label.length<=500&&safePoints(l.amount)&&(l.courseKey===undefined||typeof l.courseKey==='string'))&&
+  x.lines.reduce((n,l)=>n+Math.round(l.amount*10000),0)===Math.round(x.amount*10000))&&
   new Set(a.map(x=>x.id)).size===a.length;
 }
 
@@ -31,7 +32,7 @@ export function createCreditAutomationService({env=process.env,clock=()=>new Dat
  if(!token&&!file)return null;
  if(!token||token.length<32||!file||!isAbsolute(file))throw Error('自动发放需要至少 32 字符的管理令牌和绝对状态文件路径');
  const target=resolve(file),expected=digest(token);
- let state,engine,queue=Promise.resolve(),timer;
+ let state,engine,queue=Promise.resolve(),timer,runtimeError;
  const serial=fn=>{const result=queue.then(fn);queue=result.catch(()=>{});return result};
  async function load(){
   if(state)return;
@@ -51,7 +52,7 @@ export function createCreditAutomationService({env=process.env,clock=()=>new Dat
   if(issues.length){if(JSON.stringify(issues)!==JSON.stringify(state.issues))await persist({...state,issues,lastChecked:now.toISOString()});return}
   if(plan.awards.length||state.issues?.length)await persist({...state,awards:[...plan.awards,...state.awards],issues:[],lastRun:now.toISOString()});
  }
- function status(){return {configured:true,revision:state.revision,enabled:!!state.rule?.enabled,updatedAt:state.updatedAt,lastRun:state.lastRun,issues:state.issues||[],awards:state.awards}}
+ function status(){return {configured:true,revision:state.revision,enabled:!!state.rule?.enabled,updatedAt:state.updatedAt,lastRun:state.lastRun,issues:[...(state.issues||[]),...(runtimeError?['调度执行失败，请检查服务日志和状态文件权限。']:[])],awards:state.awards}}
  async function handle(req){
   const supplied=req.headers.authorization||'',match=/^Bearer (.+)$/.exec(supplied);
   if(!match||!timingSafeEqual(digest(match[1]),expected))return {status:401,data:{error:'需要有效的自动发放管理令牌'}};
@@ -65,8 +66,12 @@ export function createCreditAutomationService({env=process.env,clock=()=>new Dat
   return serial(async()=>{
    await load();
    if(req.method==='GET')return {status:200,data:status()};
-   if(body?.action!=='publish')return {status:400,data:{error:'未知操作'}};
+   if(!['publish','pause'].includes(body?.action))return {status:400,data:{error:'未知操作'}};
    if(body.revision!==state.revision)return {status:409,data:{error:'服务端配置已更新，请重新读取状态'}};
+   if(body.action==='pause'){
+    if(state.rule?.enabled)await persist({...state,rule:{...state.rule,enabled:false},revision:randomUUID(),issues:[],updatedAt:clock().toISOString()});
+    return {status:200,data:status()};
+   }
    if(!validSnapshot(body.snapshot)||!validAwards(body.awards))return {status:400,data:{error:'账户、课程或发放记录格式无效'}};
    let issues;try{issues=engine.automationRuleIssues(body.rule)}catch{return {status:400,data:{error:'规则格式无效'}}}
    if(issues.length)return {status:400,data:{error:issues.join(' ')}};
@@ -77,7 +82,10 @@ export function createCreditAutomationService({env=process.env,clock=()=>new Dat
    await tick();return {status:200,data:status()};
   });
  }
- function start(){if(timer)return;void serial(tick).catch(()=>{});timer=setInterval(()=>void serial(tick).catch(()=>{}),60000);timer.unref()}
+ function scheduledCheck(){
+  void serial(async()=>{try{await tick();runtimeError=false}catch(e){if(!runtimeError)console.error('自动积分调度失败，请检查状态文件和服务配置。');runtimeError=true}}).catch(()=>{});
+ }
+ function start(){if(timer)return;scheduledCheck();timer=setInterval(scheduledCheck,60000);timer.unref()}
  function stop(){if(timer)clearInterval(timer);timer=undefined}
  return {handle,start,stop,tick:()=>serial(tick)};
 }

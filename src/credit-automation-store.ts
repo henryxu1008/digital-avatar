@@ -31,15 +31,15 @@ export function applyAutomationAwards(s:Store,u:User,awards:AutomationAward[]):S
  if(new Set(pending.map(a=>a.id)).size!==pending.length)throw Error('发放记录编号重复。');
  const personal={...s.personal},visitors=(s.visitorAccounts||[]).map(v=>({...v})),users=new Map(s.users.map(x=>[x.id,x]));
  for(const a of pending){
-  if(!a.id.startsWith('auto:')||!Number.isFinite(a.amount)||a.amount<=0||roundPoints(a.amount)!==a.amount||!Number.isFinite(Date.parse(a.createdAt)))throw Error('发放记录无效。');
+  if(!a.id.startsWith('auto:')||!Number.isFinite(a.amount)||a.amount<=0||!Number.isSafeInteger(Math.round(a.amount*10000))||roundPoints(a.amount)!==a.amount||!Number.isFinite(Date.parse(a.createdAt)))throw Error('发放记录无效。');
   if(a.role==='访客端'){
    const v=visitors.find(x=>x.id===a.accountId&&x.status!=='停用');
-   if(!v||!Number.isFinite(v.points+a.amount)||v.points+a.amount>Number.MAX_SAFE_INTEGER/10000)throw Error('访客账户已停用或余额异常。');
+   if(!v||!Number.isFinite(v.points)||v.points<0||!Number.isFinite(v.points+a.amount)||v.points+a.amount>Number.MAX_SAFE_INTEGER/10000)throw Error('访客账户已停用或余额异常。');
    if(v.ledger.some(l=>l.orderId===a.id))continue;
    v.points=roundPoints(v.points+a.amount);v.ledger=[{orderId:a.id,amount:a.amount,time:a.createdAt},...v.ledger];
   }else{
    const user=users.get(a.accountId),p=personal[a.accountId]||emptyPersonal();
-   if(!user||user.status!=='启用'||user.role!==a.role||!Number.isFinite(p.points+a.amount)||p.points+a.amount>Number.MAX_SAFE_INTEGER/10000)throw Error('账户已停用或余额异常。');
+   if(!user||user.status!=='启用'||user.role!==a.role||!Number.isFinite(p.points)||p.points<0||!Number.isFinite(p.points+a.amount)||p.points+a.amount>Number.MAX_SAFE_INTEGER/10000)throw Error('账户已停用或余额异常。');
    if(p.ledger.some(l=>l.allocationId===a.id))continue;
    const id=p.ledger.reduce((n,l)=>Math.max(n,l.id+1),Date.now());
    personal[a.accountId]={...p,points:roundPoints(p.points+a.amount),ledger:[{id,amount:a.amount,reason:'自动积分 · '+a.lines.map(l=>l.label).join('、').slice(0,200),walletKind:'赠送',allocationId:a.id},...p.ledger]};

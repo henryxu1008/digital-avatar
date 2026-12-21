@@ -92,6 +92,10 @@ export function planCreditAutomation(s:AutomationSnapshot,r:CreditAutomationRule
  function add(accountId:string,role:CreditRole,kind:AutomationAward['kind'],bucket:string,lines:AutomationLine[]){
   const id='auto:'+kind+':'+encodeURIComponent(bucket)+':'+role+':'+encodeURIComponent(accountId);
   const amount=rounded(lines.reduce((n,l)=>n+l.amount,0));
+  if(!Number.isSafeInteger(Math.round(amount*10000))||amount<0){
+   if(!issues.includes('发放金额超出安全范围，请调整费率。'))issues.push('发放金额超出安全范围，请调整费率。');
+   return;
+  }
   if(amount<=0||prior.has(id))return;
   prior.add(id);awards.push({id,accountId,role,kind,period,amount,lines:lines.filter(l=>l.amount>0),createdAt:now.toISOString(),ruleVersion:r.version});
  }
@@ -108,18 +112,25 @@ export function planCreditAutomation(s:AutomationSnapshot,r:CreditAutomationRule
    const lines:AutomationLine[]=[{label:'每月基础赠送',amount:base}];
    if(u.role==='教师端'){
     const taught=taughtBy.get(u.id)||[];
-    const groups=new Map<string,{share:number;course:typeof courses[number]}>(),classShares=new Map<string,{share:number;course:typeof courses[number]}>(),studentShares=new Map<string,{share:number;course:typeof courses[number]}>();
+    const groups=new Map<string,{share:number;course:typeof courses[number]}>(),classShares=new Map<string,{share:number;courses:Map<string,typeof courses[number]>}>(),studentShares=new Map<string,{share:number;course:typeof courses[number]}>();
     for(const c of taught){
      const cl=classes.get(c.classId)!,teachers=new Set(cl.teacherIds??(cl.teacherId?[cl.teacherId]:[])),share=1/Math.max(1,teachers.size);
      if(!groups.has(key(c))||groups.get(key(c))!.share<share)groups.set(key(c),{share,course:c});
-     if(!classShares.has(cl.id)||classShares.get(cl.id)!.share<share)classShares.set(cl.id,{share,course:c});
+     const classShare=classShares.get(cl.id)||{share,courses:new Map<string,typeof c>()};
+     classShare.courses.set(key(c),c);classShares.set(cl.id,classShare);
      for(const id of new Set(cl.studentIds))if(studentIds.has(id)){
-      const relation=key(c)+'|'+id;
+      const relation=JSON.stringify([key(c),id]);
       if(!studentShares.has(relation)||studentShares.get(relation)!.share<share)studentShares.set(relation,{share,course:c});
      }
     }
     for(const [group,{share,course}] of groups)lines.push({label:'授课课程 '+course.name,amount:rounded(r.teacherCourse*share),courseKey:group});
-    for(const [id,{share,course}] of classShares)lines.push({label:'授课班级 '+id,amount:rounded(r.teacherClass*share),courseKey:key(course)});
+    for(const [id,{share,courses:classCourses}] of classShares){
+     const keys=[...classCourses.keys()].sort(),ticks=Math.round(r.teacherClass*share*10000);
+     for(let i=0;i<keys.length;i++){
+      const part=Math.floor(ticks/keys.length)+(i<ticks%keys.length?1:0),course=classCourses.get(keys[i])!;
+      lines.push({label:'授课班级 '+id+' · '+course.name,amount:part/10000,courseKey:keys[i]});
+     }
+    }
     const studentGroups=new Map<string,{count:number;share:number;course:typeof courses[number]}>();
     for(const {share,course} of studentShares.values()){
      const group=key(course),entry=studentGroups.get(group)||{count:0,share:0,course};
@@ -139,6 +150,7 @@ export function planCreditAutomation(s:AutomationSnapshot,r:CreditAutomationRule
    add(u.id,u.role,'special',x.id+(x.repeat==='monthly'?':'+period:''),[{label:x.name,amount:x.amount}]);
  }
  const total=rounded(awards.reduce((n,a)=>n+a.amount,0)),roleTotals:AutomationPlan['roleTotals']={};
+ if(!Number.isSafeInteger(Math.round(total*10000)))issues.push('本次发放总额超出安全范围，请调整费率或缩小范围。');
  for(const a of awards)roleTotals[a.role]=rounded((roleTotals[a.role]||0)+a.amount);
  const thisMonth=existing.filter(a=>Number.isFinite(Date.parse(a.createdAt))&&campusDate(new Date(a.createdAt)).slice(0,7)===period);
  const used=rounded(thisMonth.reduce((n,a)=>n+a.amount,0));

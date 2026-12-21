@@ -36,5 +36,7 @@
 .ca-pagination{justify-content:flex-end;flex-wrap:wrap;font-size:13px;color:#596780}
 .ca-root .ca-warning{padding:12px;border:1px solid #f0cbaa;border-radius:9px;background:#fff5eb;color:#94420e}
 .ca-root .ca-note{color:#65718a;font-size:13px}
+.ca-root .ca-error-text{color:#a53b2a;font-size:12px}
+.ca-root input[aria-invalid=true]{border-color:#c64b36;background:#fff8f6}
 @media(max-width:760px){.ca-stats,.ca-grid,.ca-three{grid-template-columns:repeat(2,minmax(0,1fr))}.ca-panel{padding:14px}}
 @media(max-width:480px){.ca-grid,.ca-three{grid-template-columns:1fr}.ca-header{align-items:flex-start}.ca-actions{flex-wrap:wrap}}

@@ -14,7 +14,7 @@ import {distributionCounts} from './credit-distribution-jobs';
 import {CreditAutomationUI} from './credit-automation-ui';
 import './credit-workspace.css';
 
-type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void};
+type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
 const roles:AllocationRole[]=['教师端','学生端','访客端'];
 const roleLabel=(r:AllocationRole)=>r.replace('端','');
 const points=(n:number)=>n.toLocaleString('zh-CN',{maximumFractionDigits:4});
