@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
+    "@lobehub/icons-static-svg": "1.107.0",
     "quickjs-emscripten-core": "0.32.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

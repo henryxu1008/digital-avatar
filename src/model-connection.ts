@@ -78,7 +78,7 @@ export async function requestModelConnection(c:ModelConnection,model:string,key:
  const system=messages.filter(m=>m.role==='system').map(m=>m.content).join('\n\n');
  const turns=messages.filter(m=>m.role!=='system');
  if(c.kind==='anthropic'){
-  headers['x-api-key']=key.trim();headers['anthropic-version']='2023-06-01';
+  headers['x-api-key']=key.trim();headers['anthropic-version']='2023-06-01';headers['anthropic-dangerous-direct-browser-access']='true';
   headers['anthropic-dangerous-direct-browser-access']='true';
   payload={model,max_tokens:1024,...(system?{system}:{}),messages:turns.map(m=>({role:m.role,content:m.content}))};
  }else if(c.kind==='gemini'){
