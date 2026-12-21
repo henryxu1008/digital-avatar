@@ -50,15 +50,16 @@ try{
  await btn('关闭充值').click();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('支付与充值'));
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await p.reload();
- await p.getByRole('heading',{name:'支付与充值'}).waitFor();await btn('核对支付').click();await p.getByText(/核对结果：已到账/).waitFor();
+ await p.getByRole('heading',{name:'支付与充值'}).waitFor();await btn('充值订单').click();await btn('核对支付').click();await p.getByText(/核对结果：已到账/).waitFor();
+ await btn('充值设置').click();
  await p.getByLabel('最低金额（元）').fill('1.25');await p.getByLabel('最低金额（元）').blur();
- await btn('添加套餐').click();await btn('刷新订单').click();await p.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='保存配置'&&!b.disabled));
+ await btn('添加套餐').click();await p.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='保存配置'&&!b.disabled));
  await btn('保存配置').click();await p.getByText('配置已保存。').waitFor();assert.equal(saved,true);
  assert.equal(calls.findLast(c=>c.op==='save').config.custom.minFen,125);
- await p.getByPlaceholder('输入订单号或账户').fill('paid-order');await btn('查询').click();await p.getByText('共 1 笔 · 第 1/1 页').waitFor();
+ await btn('充值订单').click();await btn('刷新订单').click();await p.getByPlaceholder('输入订单号或账户').fill('paid-order');await btn('查询').click();await p.getByText('共 1 笔 · 第 1/1 页').waitFor();
  await btn('审核').click();await p.getByLabel('处理说明').fill('转交核对');await btn('转交财务').click();
  await btn('登记财务处理').click();await p.getByLabel('财务凭证编号').fill('FIN_123');await p.getByLabel('处理说明').fill('已完成线下核对');
  await p.getByLabel('已核对外部退款结果和钱包账本').check();await btn('保存财务记录').click();await p.getByText('财务处理记录已登记。').waitFor();
- await btn('配置商户').first().click();await p.getByText('配置支付宝商户').waitFor();await btn('取消').click();
+ await btn('收款方式').click();await btn('配置收款方式').first().click();await p.getByRole('dialog',{name:'配置支付宝'}).waitFor();await btn('取消').click();
  assert.deepEqual(errors,[]);console.log('Remote payment UI flow passed');
 }finally{await browser?.close();server.kill()}

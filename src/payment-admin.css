@@ -1,0 +1,40 @@
+.payment-admin{max-width:1120px;margin:0 auto;padding:clamp(16px,3vw,36px);color:#252b40;box-sizing:border-box}
+.payment-admin .payment-admin-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}
+.payment-eyebrow{font-size:12px;font-weight:650;color:#6554ad;letter-spacing:.08em;margin-bottom:6px}
+.payment-admin h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.035em;line-height:1.2;margin:0;color:#20263a}
+.payment-admin header p{font-size:14px;margin:6px 0 0;color:#626b80}
+.payment-environment{display:flex;align-items:center;gap:7px;border:1px solid #e0e2ec;border-radius:20px;padding:7px 11px;color:#59637a;font-size:12px;white-space:nowrap;background:#fff}
+.payment-demo-note{font-size:13px;color:#655b84;margin:0 0 16px;line-height:1.5}
+.payment-admin-nav{display:flex;gap:6px;border-bottom:1px solid #e0e2ec;margin-bottom:20px;overflow-x:auto}
+.payment-admin .payment-admin-nav button{display:flex;align-items:center;gap:7px;white-space:nowrap;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#626b80;padding:12px 14px;font-size:14px;font-weight:600}
+.payment-admin .payment-admin-nav button[aria-current=page]{color:#5140b5;border-bottom-color:#6552cf}
+.payment-admin article{padding:clamp(16px,2.5vw,26px);border:1px solid #e0e3ed;background:#fff;border-radius:16px;box-shadow:0 3px 12px #28345608;margin:0 0 16px}
+.payment-admin h2{font-size:20px;font-weight:700;letter-spacing:-.025em;color:#252b40}
+.payment-section-heading p,.payment-admin article>p{margin:5px 0 16px;color:#626b80;font-size:14px}
+.payment-provider-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.payment-provider{border:1px solid #e1e4ee;border-radius:14px;padding:18px;background:#fcfcff;min-width:0}
+.payment-provider-top,.payment-provider-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.payment-provider-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#e7f2ff;color:#1769b0}
+.payment-provider-icon.wechat{background:#e5f5ea;color:#19753c}
+.payment-provider-status{font-size:12px;color:#62597d;background:#f0eef8;padding:4px 9px;border-radius:20px;white-space:nowrap}
+.payment-provider-status.configured{color:#176740;background:#e4f3e9}
+.payment-provider h3{font-size:18px;line-height:1.3;margin:14px 0 3px;color:#262b40}
+.payment-provider p{margin:0 0 16px;color:#626b80;font-size:13px}
+.payment-provider-actions{border-top:1px solid #e8e9f1;padding-top:14px;flex-wrap:wrap}
+.payment-provider-actions label{display:flex;align-items:center;gap:7px;font-size:14px;color:#424b62;cursor:pointer}
+.payment-provider-actions input,.payment-custom-toggle input{accent-color:#5d49c8;width:16px;height:16px}
+.payment-admin .payment-provider-actions button{font-weight:600;color:#5140a8;background:white}
+.payment-admin .payment-provider-actions button:hover,.payment-admin-nav button:hover{background:#f3f1fc}
+.payment-admin .payment-config-actions{bottom:12px;box-shadow:0 5px 20px #24203b15}
+.payment-admin .payment-custom-settings{margin:12px 0 2px}
+.payment-audit summary{font-weight:650;color:#343950;cursor:pointer}
+.payment-audit .payment-table{margin-top:12px}
+.merchant-dialog .merchant-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.merchant-dialog .payment-merchant-field{min-width:0}
+.merchant-dialog .payment-merchant-field small{color:#68728a}
+.merchant-guide h3{margin:20px 0 5px;font-size:16px}
+.merchant-guide p{font-size:14px;line-height:1.6;color:#59637a}
+.merchant-guide dl{margin:12px 0;padding:4px 12px;border:1px solid #e3e5ef;border-radius:10px;background:#fafaff}
+.merchant-guide dl>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;padding:9px 0;border-bottom:1px solid #e6e7f0;font-size:13px}
+.merchant-guide dl>div:last-child{border:0}.merchant-guide dd{margin:0;overflow-wrap:anywhere;color:#50458c}
+@media(max-width:650px){.payment-provider-grid,.merchant-dialog .merchant-fields{grid-template-columns:1fr}.payment-admin .payment-admin-header{align-items:flex-start}.payment-admin .payment-admin-nav button{padding:10px 9px}.payment-admin .payment-custom-settings{grid-template-columns:1fr}.payment-admin .payment-package-edit{grid-template-columns:1fr 1fr}.payment-admin .payment-package-edit label:first-child{grid-column:1/-1}}
