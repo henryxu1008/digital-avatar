@@ -139,3 +139,8 @@
 .teach-generated-list{display:grid;gap:8px;margin:12px 0;white-space:normal}
 .teach-generated-list>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px;background:#fff;border-radius:8px}
 .teach-generated-list button{flex:none}
+.teach-request-panel{border-top:1px solid var(--teach-line);margin-top:20px;padding-top:18px}
+.teach-request-panel .source{font-size:13px;margin:10px 0}
+.teach-request{display:grid;gap:7px;padding:12px 0;border-bottom:1px solid var(--teach-line);overflow-wrap:anywhere}
+.teach-request small{color:var(--teach-muted)}
+.teach-request .actions{display:flex;gap:6px;flex-wrap:wrap}

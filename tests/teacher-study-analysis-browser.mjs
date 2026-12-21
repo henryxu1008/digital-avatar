@@ -1,0 +1,51 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {legacySeedStore} from './legacy-demo-store.ts';
+const origin='http://127.0.0.1:4251';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4251','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ const s=legacySeedStore(),c=s.courses.find(c=>c.id===1);
+ s.quizAttempts=[{id:'a1',studentId:'S001',courseId:1,questionId:'q1',version:1,point:'公共产品',material:c.materials[0],
+  question:'公共产品的特征？',options:['非排他性','排他性'],selected:1,correct:0,explanation:'具有非排他性',createdAt:new Date().toISOString()}];
+ browser=await chromium.launch();const page=await browser.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
+ await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
+ await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));await page.reload();
+ await page.getByRole('button',{name:'待复习',exact:true}).click();
+ await page.getByLabel('搜索学生学情').fill('S001');
+ await page.getByRole('button',{name:'查看学情'}).first().click();
+ const detail=page.getByRole('dialog',{name:'学生学情详情'});await detail.waitFor();
+ await detail.getByRole('button',{name:'定向复习'}).click();
+ const compose=page.getByRole('dialog',{name:'发起教学干预'});await compose.waitFor();
+ assert.ok((await compose.getByLabel('学习建议').inputValue()).includes('公共产品'));
+ await compose.getByRole('button',{name:'发布'}).click();
+ await compose.waitFor({state:'hidden'});
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ assert.equal(saved.studyInterventions[0].studentId,'S001');
+ await page.getByRole('button',{name:'返回学情分析',exact:false}).click();
+ await page.getByRole('heading',{name:'学习数据概览'}).waitFor();
+ assert.equal(await page.getByLabel('授课课程').inputValue(),'1');
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
+ await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的学情'));await page.reload();
+ await page.getByRole('button',{name:'去处理',exact:true}).first().click();
+ const feedback=page.getByRole('dialog',{name:'教师定向学习建议'});
+ await feedback.getByLabel('学习结果或仍有疑问').fill('仍有疑问');
+ await feedback.getByRole('button',{name:'提交反馈',exact:true}).click();
+ await feedback.getByText('学习反馈：仍有疑问').waitFor();
+ await feedback.getByRole('button',{name:'关闭教师建议'}).click();
+ await feedback.waitFor({state:'hidden'});
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
+ await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学干预'));await page.reload();
+ await page.getByRole('button',{name:'继续定向答疑'}).click();
+ const follow=page.getByRole('dialog',{name:'发起教学干预'});
+ await follow.getByLabel('学习建议').fill('继续复习相关概念');
+ await follow.getByRole('button',{name:'发布'}).click();
+ await follow.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'查看后续'}).click();
+ assert.equal(await page.getByRole('button',{name:'继续定向答疑'}).count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('Teacher analysis, filtered detail and contextual intervention passed');
+}finally{await browser?.close();server.kill()}

@@ -143,6 +143,7 @@ try{
  await page.route('**/api/skill-gateway',async route=>{
   if(route.request().method()==='GET')return route.fulfill({json:{config:null,canManage:true,balance:null}});
   const b=route.request().postDataJSON();
+  if(b.action==='course-ai-status')return route.fulfill({json:{config:null}});
   if(b.action==='provider-status')return route.fulfill({json:{saved:saved?[{name:'OpenAI',workspace:''}]:[]}});
   if(b.action==='provider-save'){assert.equal(b.apiKey,key);saved=true;return route.fulfill({json:{ok:true}})}
   assert.equal(b.apiKey,undefined);

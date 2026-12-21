@@ -1,6 +1,7 @@
 import {VisitorRecharge,PaymentLedgerPanel,remotePayments} from './payment-ui';
 import type {PaymentLedger} from './payment-ui';
 import {MemoryChatEntry} from './remote-memory';
+import {courseQAForCourse} from './identity';
 import {remoteMemory} from './memory-client';
 import {providerKey} from './provider-catalog';
 import {getPlatformBrand} from './platform-brand';
@@ -115,7 +116,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const signatures=new Map<number,string>(JSON.parse(backupSignatures));
   setBackupKeys(keys=>Object.fromEntries(Object.entries(keys).filter(([id,key])=>signatures.get(+id)===key.fingerprint)));
  },[backupSignatures]);
- const suggestedQuestions=courseId===undefined?[]:(store.courseQA||[]).filter(q=>q.courseId===courseId&&q.enabled).slice(0,6);
+ const suggestedQuestions=courseId===undefined?[]:courseQAForCourse(store,courseId).filter(q=>q.enabled).slice(0,6);
  const course=store.courses.find(c=>c.id===courseId);
  const [attachmentRead,setAttachmentRead]=useState<{file:File;sections?:DocumentSection[];error?:string}>();
  const readableFile=!!pendingFile&&canReadCourseAttachment(pendingFile.name);

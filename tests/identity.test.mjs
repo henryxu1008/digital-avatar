@@ -67,6 +67,7 @@ test('follow-up interventions retain authorized student and parent',()=>{
  assert.equal(sendStudyIntervention(s,t1,{...input,studentId:'全部',parentId:parent.id}),s);
  s=sendStudyIntervention(s,t1,{...input,message:'继续答疑',parentId:parent.id});
  assert.equal(studyInterventionsFor(s,a)[0].parentId,parent.id);
+ assert.equal(sendStudyIntervention(s,t1,{...input,message:'重复后续',parentId:parent.id}),s);
 });
 test('teaching intervention is course scoped and student feedback is isolated',()=>{let {s,t1,t2,a,b}=setup();const input={courseId:1,studentId:'S001',kind:'复习资料',message:'复习第一章',material:s.courses.find(c=>c.id===1).materials[0]};assert.equal(sendStudyIntervention(s,t2,input),s);assert.equal(sendStudyIntervention(s,a,input),s);assert.equal(sendStudyIntervention(s,t1,{...input,studentId:'S002'}),s);assert.equal(sendStudyIntervention(s,t1,{...input,material:'未授权资料'}),s);s=sendStudyIntervention(s,t1,input);const record=studyInterventionsFor(s,a)[0];assert.ok(record);assert.equal(studyInterventionsFor(s,b).length,0);assert.equal(studyInterventionsFor(s,t2).length,0);assert.equal(completeStudyIntervention(s,b,record.id,'完成'),s);s=completeStudyIntervention(s,a,record.id,'已复习，仍有一个问题');assert.equal(studyInterventionsFor(s,t1)[0].feedback,'已复习，仍有一个问题');assert.ok(studyInterventionsFor(s,a)[0].completedAt);assert.equal(completeStudyIntervention(s,a,record.id,'重复反馈'),s);s=sendStudyIntervention(s,t1,{...input,studentId:'全部'});assert.equal(studyInterventionsFor(s,t1).length,3)});
 

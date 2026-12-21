@@ -149,7 +149,7 @@ export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAg
  if(!turn.evidence&&turn.documentHit&&course.materialAssets?.[turn.documentHit.material]?.id!==turn.documentHit.assetId)return s;
  const buyer=activeUser(turn.store,turn.buyerId);
  const qa=buyer&&resolvePublishedCourseQA(turn.store,buyer,courseId,turn.text);
- if(!turn.evidence&&qa&&!(s.courseQA||[]).some(q=>q.id===qa.qaRef.id&&q.courseId===courseId&&q.enabled))return s;
+ if(!turn.evidence&&qa&&(!buyer||resolvePublishedCourseQA(s,buyer,courseId,turn.text)?.qaRef.id!==qa.qaRef.id))return s;
  if(contentBlocked(s,turn.text,'对话输入'))return s;
  if(turn.sessionId&&!marketSessions(s,p).some(c=>c.id===turn.sessionId&&c.agentKey===turn.entry.key&&!c.archivedAt))return s;
  return consumeServiceTurn(s,p,turn.entry,turn.buyerId,turn.text,turn.sessionId,attachment,turn.documentHit,turn.mode,turn.selectedSources,turn,external);

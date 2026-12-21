@@ -5,10 +5,10 @@ import {createSkillGateway} from '../server/skill-gateway.mjs';
 
 const env={SKILL_SESSION_SECRET:'test-session-secret',SKILL_SESSION_ISSUER:'test-issuer',
  SKILL_SESSION_AUDIENCE:'skill',SKILL_CONFIG_ENCRYPTION_KEY:'test-encryption-secret',SKILL_ALLOWED_ORIGIN:'https://app.example'};
-function token(role,sub,permissions=[]){
+function token(role,sub,permissions=[],courseIds=[]){
  const head=Buffer.from(JSON.stringify({alg:'HS256'})).toString('base64url');
  const payload=Buffer.from(JSON.stringify({iss:env.SKILL_SESSION_ISSUER,aud:env.SKILL_SESSION_AUDIENCE,
-  exp:Math.floor(Date.now()/1000)+300,role,sub,permissions})).toString('base64url');
+  exp:Math.floor(Date.now()/1000)+300,role,sub,permissions,courseIds})).toString('base64url');
  return head+'.'+payload+'.'+createHmac('sha256',env.SKILL_SESSION_SECRET).update(head+'.'+payload).digest('base64url');
 }
 function memory(){
@@ -69,6 +69,36 @@ function request(role,sub,body,permissions=[]){
  return {method:body?'POST':'GET',headers:{authorization:'Bearer '+token(role,sub,permissions)},
   body:body?.action==='generate'?{revision:1,...body}:body?.action==='configure'?{revision:0,...body}:body};
 }
+
+test('course AI uses administrator credentials, signed course access and idempotent token settlement',async()=>{
+ const {db,data}=memory();let calls=0,valid=true;
+ const handle=createSkillGateway({env,redis:db,fetcher:async(url,options)=>{
+  calls++;assert.equal(url,'https://model.example/v1/chat/completions');assert.equal(options.headers.Authorization,'Bearer platform-secret');
+  return Response.json({choices:[{message:{content:JSON.stringify({answer:'教师确认的答案',citations:valid?['Q1']:['BAD'],insufficient:false})}}],
+   usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const configuration={action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'};
+ assert.equal((await handle(request('学生端','S001',configuration))).status,403);
+ const saved=await handle(request('管理端','A001',configuration,['models:manage']));
+ assert.equal(saved.status,200);assert.equal(data.get('course-ai:config:9').includes('platform-secret'),false);
+ const signed=(ids,body)=>({method:'POST',headers:{authorization:'Bearer '+token('学生端','S001',[],ids)},body});
+ const body={action:'course-ai-chat',modelId:9,revision:1,courseId:1,id:'course-request-12345678',input:JSON.stringify({question:'问题',sources:[{id:'Q1'}]})};
+ data.set('wallet:units:S001','100000');
+ assert.equal((await handle(signed([],body))).status,403);
+ const first=await handle(signed([1],body));
+ assert.equal(first.status,200);assert.equal(first.body.points,4);
+ assert.equal(data.get('wallet:units:S001'),'60000');
+ assert.equal((await handle(signed([1],body))).body.points,4);assert.equal(calls,1);
+ valid=false;
+ const bad=await handle(signed([1],{...body,id:'course-request-12345679'}));
+ assert.equal(bad.status,502);assert.equal(data.get('wallet:units:S001'),'60000');
+ const prior=JSON.parse(data.get('course-ai:config:9'));
+ const disabled=await handle(request('管理端','A001',{...configuration,revision:1,enabled:false,config:{...config,model:'changed-model'},apiKey:'changed-key'},['models:manage']));
+ assert.equal(disabled.status,200);
+ const savedConfig=JSON.parse(data.get('course-ai:config:9'));
+ assert.equal(savedConfig.model,prior.model);assert.equal(savedConfig.secret,prior.secret);assert.equal(savedConfig.enabled,false);
+ assert.equal((await handle(signed([1],{...body,id:'course-request-12345670'}))).status,409);
+});
 test('generated files survive and unsafe paths are rejected before settlement',async()=>{
  const {db,data}=memory();let files=[{path:'references/guide.md',content:'参考资料'}];
  const handle=createSkillGateway({env,redis:db,fetcher:async()=>Response.json({
