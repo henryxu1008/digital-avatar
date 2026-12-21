@@ -1,3 +1,4 @@
+import {createPaymentService} from './payments.mjs';
 import {createOperations} from './operations.mjs';
 import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
@@ -29,9 +30,16 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  const ops=createOperations(env);
  const automation=createCreditAutomationService({env});
+ let payments;const paymentService=()=>payments??=createPaymentService({env});
  const server=http.createServer(async(req,res)=>{
   try{
    const url=new URL(req.url||'/',publicOrigin);
+   if(url.pathname.startsWith('/api/payments')){
+    const service=await paymentService();if(!service)return json(res,503,{error:'支付服务尚未配置'});
+    const raw=await body(req),result=await service.handle({method:req.method,path:url.pathname,headers:req.headers,raw:raw.toString('utf8')});
+    if(result.text!==undefined){res.writeHead(result.status,{'Content-Type':result.type+'; charset=utf-8','Cache-Control':'no-store'});return res.end(result.text)}
+    return json(res,result.status,result.data);
+   }
    if(url.pathname==='/api/operations')return await ops.handle(req,res,json);
    const classify=ops.observe(url.pathname,res);
    if(url.pathname==='/healthz')return json(res,200,{status:'ok'});
@@ -77,7 +85,7 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  const timer=setInterval(()=>ops.collect().catch(()=>{}),60000);
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());
- server.on('close',()=>automation?.stop());
+ server.on('close',()=>{automation?.stop();payments?.then(p=>p?.close()).catch(()=>{})});
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
