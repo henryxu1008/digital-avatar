@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import type {Course,Store} from './identity';
+import {courseQAForCourse} from './identity';
 import type {CourseCitation as Citation} from './market-conversations';
 import {CourseDocumentPreview} from './course-document-ui';
 
@@ -7,7 +8,7 @@ export function CourseCitation({citation,course,store}:{citation:Citation;course
  const [preview,setPreview]=useState(false);
  const material=citation.material;
  const available=!!course&&!!material&&course.materials.includes(material)&&course.materialAssets?.[material]?.id===citation.version;
- const qa=course&&citation.qaId?(store.courseQA||[]).find(q=>q.id===citation.qaId&&q.courseId===course.id&&q.enabled):undefined;
+ const qa=course&&citation.qaId?courseQAForCourse(store,course.id).find(q=>q.id===citation.qaId&&q.enabled):undefined;
  const revision=qa&&[qa,...qa.history].find(v=>String(v.version)===citation.version&&v.enabled);
  const label='来源 · '+citation.kind+' · '+citation.label;
  if(citation.kind==='问答库'&&revision)return <details className="course-citation"><summary>{label} · V{citation.version}</summary><strong>{revision.question}</strong><p>{revision.answer}</p></details>;
