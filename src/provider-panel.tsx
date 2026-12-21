@@ -1,62 +1,111 @@
 import {useEffect,useRef,useState} from 'react';
+import type {Model} from './identity';
 import {configureProvider,hasProviderKey,listModels,parseNames,providers} from './provider-catalog';
 import type {Provider} from './provider-catalog';
+import {useDialogKeyboard} from './use-dialog-keyboard';
 import './provider-panel.css';
 
-export function ProviderPanel({owner,onImport}:{owner:string;onImport:(p:Provider,names:string[])=>void}){
- const [provider,select]=useState(providers[0]);
- return <details className="provider-panel">
-  <summary>供应商接入与批量导入</summary>
-  <label className="field">模型厂商<select value={provider.name} onChange={e=>select(providers[e.target.selectedIndex])}>
-   {providers.map(p=><option key={p.name}>{p.name}</option>)}
-  </select></label>
-  <ProviderForm key={provider.name} owner={owner} p={provider} onImport={onImport}/>
- </details>
+type Context={owner:string;models:Model[]};
+const badges=['AI','A','✦','D','通','通','K','智','方','硅','M','𝕏','OR'];
+function Badge({name}:{name:string}){
+ const index=providers.findIndex(p=>p.name===name);
+ return <span aria-hidden="true" className={'vendor-logo vendor-'+index}>{badges[index]||name.slice(0,1)||'▦'}</span>
 }
-function ProviderForm({owner,p,onImport}:{owner:string;p:Provider;onImport:(p:Provider,names:string[])=>void}){
+export function ProviderList({owner,models,value,onChange}:Context&{value:string;onChange:(v:string)=>void}){
+ const [query,setQuery]=useState('');
+ const counts=new Map<string,number>();
+ for(const m of models)counts.set(m.provider,(counts.get(m.provider)||0)+1);
+ const items=[...new Set([...providers.map(p=>p.name),...counts.keys()])];
+ const visible=items.filter(n=>n.toLowerCase().includes(query.trim().toLowerCase()));
+ return <div className="vendor-list" aria-label="供应商列表">
+  <h3>模型供应商</h3>
+  <select aria-label="选择供应商" value={value} onChange={e=>onChange(e.target.value)}>
+   <option value="">全部模型（{models.length}）</option>
+   {items.map(n=><option key={n}>{n}</option>)}
+  </select>
+  <input placeholder="搜索供应商" aria-label="搜索供应商" value={query} onChange={e=>setQuery(e.target.value)}/>
+  <div className="vendor-scroll">
+   {['',...visible].map(n=>{
+    const p=providers.find(item=>item.name===n);
+    return <button key={n} aria-pressed={value===n} onClick={()=>onChange(n)}>
+     <Badge name={n}/><span>{n||'全部模型'}</span>
+     {p&&hasProviderKey(owner,p)&&<i aria-label="已配置密钥"/>}
+     <small>{n?counts.get(n)||0:models.length}</small>
+    </button>
+   })}
+   {!visible.length&&<p className="muted">未找到供应商</p>}
+  </div>
+ </div>
+}
+type PanelProps=Context&{p:Provider;onImport:(p:Provider,names:string[])=>void;onChange:()=>void};
+export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
  const [draft,setDraft]=useState(''),[message,report]=useState(''),[busy,setBusy]=useState(false);
  const [names,setNames]=useState<string[]>([]),[filter,search]=useState(''),[selected,pick]=useState<string[]>([]),[manual,write]=useState('');
+ const [mode,show]=useState<''|'sync'|'manual'|'key'>('');
  const request=useRef<AbortController|null>(null);
  useEffect(()=>()=>request.current?.abort(),[]);
  const ready=hasProviderKey(owner,p);
+ const known=new Set(models.filter(m=>m.connection?.kind===p.kind&&m.connection.endpoint?.replace(/\/+$/,'')===p.endpoint).map(m=>m.name));
  const visible=names.filter(n=>n.toLowerCase().includes(filter.trim().toLowerCase()));
+ const available=visible.filter(n=>!known.has(n));
+ function close(){
+  request.current?.abort();setBusy(false);show('');setDraft('');report('');pick([]);search('');write('');setNames([]);
+ }
+ const dialog=useDialogKeyboard(!!mode,close);
  function configure(value:string){
-  configureProvider(owner,p,value);setDraft('');setNames([]);pick([]);search('');write('');
-  report(value?'已设置，可同步目录或直接测试已导入的模型。':'已清除密钥。');
+  configureProvider(owner,p,value);setDraft('');onChange();
  }
  async function sync(){
+  if(draft.trim())configure(draft.trim());
+  if(!hasProviderKey(owner,p))return;
   const controller=new AbortController();request.current=controller;
-  setBusy(true);report('');setNames([]);pick([]);search('');
+  show('sync');setBusy(true);report('');setNames([]);pick([]);search('');
   try{
    const ids=await listModels(owner,p,AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]));
-   setNames(ids);report(ids.length?'已读取 '+ids.length+' 个模型。':'目录为空，可手动填写模型 ID。');
-  }catch(e){report(e instanceof Error?e.message:'读取失败。')}
-  finally{setBusy(false)}
+   if(controller.signal.aborted)return;
+   setNames(ids);if(!ids.length)report('目录为空，可手动填写模型 ID。');
+  }catch(e){if(!controller.signal.aborted)report(e instanceof Error?e.message:'读取失败。')}
+  finally{if(!controller.signal.aborted)setBusy(false)}
  }
  function submit(){
   try{
-   const ids=[...new Set([...selected,...parseNames(manual,p)])];
+   const ids=mode==='manual'?parseNames(manual,p):selected;
    if(!ids.length)return report('请选择模型或填写模型 ID。');
-   onImport(p,ids);write('');pick([]);report('');
+   onImport(p,ids);close();
   }catch(e){report(e instanceof Error?e.message:'导入失败。')}
  }
- return <>
-  <p className="muted">{p.endpoint} · {ready?'已配置':'未配置'}。Key 仅供当前账号在本页复用，刷新或退出后清除。</p>
-  <div className="provider-actions">
-   <input type="password" aria-label="供应商 API Key" autoComplete="off" placeholder={ready?'输入新 Key 可替换':'输入 API Key'} maxLength={4096} disabled={busy} value={draft} onChange={e=>setDraft(e.target.value)}/>
-   <button disabled={busy||!draft.trim()} onClick={()=>configure(draft.trim())}>{ready?'替换密钥':'设置密钥'}</button>
-   {ready&&<button disabled={busy} onClick={()=>configure('')}>清除密钥</button>}
-   <button disabled={!ready||busy||!!draft} onClick={sync}>{busy?'正在同步…':'同步模型目录'}</button>
+ const title=mode==='key'?'管理密钥':mode==='manual'?'批量添加模型':'同步模型目录';
+ const input=<input type="password" aria-label="供应商 API Key" autoComplete="off" placeholder={ready?'输入新密钥':'输入 '+p.name+' API Key'} maxLength={4096} value={draft} onChange={e=>setDraft(e.target.value)}/>;
+ return <div className="vendor-connect">
+  <div className="vendor-line"><Badge name={p.name}/><strong>{p.name}</strong>
+   <span className={'model-catalog-status'+(ready?' active':'')}>{ready?'已配置密钥':'未配置密钥'}</span>
+   <button onClick={()=>show('manual')}>手动添加</button>
   </div>
-  {message&&<p role="status">{message}</p>}
-  {!!names.length&&<>
-   <div className="provider-actions"><input placeholder="筛选模型 ID" value={filter} onChange={e=>search(e.target.value)}/>
-    <button onClick={()=>pick([...new Set([...selected,...visible])])}>全选当前结果</button>
-    <button onClick={()=>pick([])}>取消全选</button></div>
-   <div className="provider-options">{visible.map(id=><label key={id}><input type="checkbox" checked={selected.includes(id)} onChange={e=>pick(e.target.checked?[...selected,id]:selected.filter(v=>v!==id))}/>{id}</label>)}</div>
-  </>}
-  <label className="field">手动补充模型 ID<textarea rows={2} value={manual} placeholder="多个 ID 用逗号或换行分隔" onChange={e=>write(e.target.value)}/></label>
-  <p className="muted">目录可见不代表有调用权限。新模型默认停用，按对话模板创建。请核对能力、接口和费率后启用，已有配置保留。</p>
-  <button className="primary" disabled={busy||!!draft||(!selected.length&&!manual.trim())} onClick={submit}>导入模型（已选 {selected.length}）</button>
- </>
+  <p>{p.endpoint}</p>
+  <div className="vendor-key">
+   {ready?<button onClick={()=>show('key')}>管理密钥</button>:input}
+   <button className="primary" disabled={!ready&&!draft.trim()} onClick={sync}>{ready?'同步模型目录':'配置并同步'}</button>
+  </div>
+  <small>同一供应商共用一个 Key，刷新或退出后清除。</small>
+  {mode&&<div className="overlay" onClick={close}><div className="modal vendor-modal" ref={dialog} role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()}>
+   <div className="modal-head"><h2>{title} · {p.name}</h2><button aria-label="关闭" onClick={close}>×</button></div>
+   {mode==='key'?<>
+    <label className="field">替换 API Key{input}</label>
+    <p>清除后已导入的模型会保留。</p>
+    <div className="modal-actions"><button onClick={()=>{configure('');close()}}>清除密钥</button><button className="primary" disabled={!draft.trim()} onClick={()=>{configure(draft.trim());close()}}>替换密钥</button></div>
+   </>:<>
+    {mode==='manual'?<label className="field">模型 ID<textarea rows={5} autoComplete="off" data-dialog-initial-focus placeholder="每行一个模型 ID，也可用逗号分隔" value={manual} onChange={e=>write(e.target.value)}/></label>:busy?<p role="status">正在读取模型目录…</p>:!!names.length&&<>
+     <input data-dialog-initial-focus aria-label="筛选模型" placeholder="按模型 ID 搜索" value={filter} onChange={e=>search(e.target.value)}/>
+     <div className="vendor-line"><span>共 {visible.length} 个 · 已选 {selected.length} 个</span>
+     <button onClick={()=>pick([...new Set([...selected,...available])])}>全选当前结果</button><button onClick={()=>pick([])}>取消全选</button></div>
+     <div className="vendor-choices">{visible.map(id=><label key={id}><input type="checkbox" disabled={known.has(id)} checked={known.has(id)||selected.includes(id)} onChange={e=>pick(e.target.checked?[...selected,id]:selected.filter(v=>v!==id))}/>{id}{known.has(id)&&<small>已导入</small>}</label>)}
+     {!visible.length&&<p>没有匹配的模型</p>}</div>
+    </>}
+    {message&&<p role="alert">{message}</p>}
+    {!busy&&<><p>新模型按对话模板导入，默认停用。请核对能力和费率后启用。</p>
+    <div className="modal-actions">{mode==='sync'&&<button onClick={()=>{show('manual');report('')}}>手动添加</button>}<button onClick={close}>取消</button>
+    <button className="primary" disabled={mode==='sync'?!selected.length:!manual.trim()} onClick={submit}>导入模型</button></div></>}
+   </>}
+  </div></div>}
+ </div>
 }

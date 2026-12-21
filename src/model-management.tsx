@@ -1,5 +1,5 @@
-import {newModels} from './provider-catalog';
-import {ProviderPanel} from './provider-panel';
+import {newModels,providers} from './provider-catalog';
+import {ProviderPanel,ProviderList} from './provider-panel';
 import {providerKey} from './provider-catalog';
 import {useEffect,useRef,useState} from 'react';
 import {ModelCatalogRow} from './model-catalog-row';
@@ -183,7 +183,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   const id=old?.id??Math.max(store.nextModelId||1,...store.models.map(m=>m.id+1));
   const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia),...(textEnabled?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(providerCosts.input!==''&&providerCosts.output!==''?{providerCosts:costs}:{}),...(calculator?{pricingCalculator:calculator}:{})};
   setStore(audit({...store,...(!old?{nextModelId:id+1}:{}),models:old?store.models.map(m=>m.id===old.id?model:m):[...store.models,model]},actor,(old?'更新':'新增')+'模型 '+model.name));
-  setQuery('');setScope('all');setStatusFilter('all');setPage(Math.floor((old?store.models.findIndex(m=>m.id===id):store.models.length)/12)+1);
+  chooseVendor('');setQuery('');setScope('all');setStatusFilter('all');setPage(Math.floor((old?store.models.findIndex(m=>m.id===id):store.models.length)/12)+1);
   close();notify('模型配置已保存。');
  }
  function toggle(m:Model,confirmed=false){
@@ -227,7 +227,11 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const deleteModel=store.models.find(m=>m.id===deleting),references=deleting===null?[]:modelReferences(store,deleting);
  const disableModel=store.models.find(m=>m.id===disabling),disableRefs=disabling===null?[]:modelReferences(store,disabling);
  const updateRefs=typeof editing==='number'?modelReferences(store,editing):[];
- const filtered=store.models.filter(m=>{
+ const [vendor,chooseVendor]=useState(store.models.length?'':providers[0].name);
+ const [,updateKeys]=useState(0);
+ const selectedProvider=providers.find(p=>p.name===vendor);
+ const visibleModels=store.models.filter(m=>!vendor||m.provider===vendor);
+ const filtered=visibleModels.filter(m=>{
   const c=modelConnection(m),ready=configuredModel(m)||validMediaBilling(m,m.mediaBilling);
   const modelScope=!supportsText(m)&&m.mediaBilling?m.mediaBilling.scope:c?connectionScope(c):undefined;
   return (scope==='all'||modelScope===scope)&&
@@ -236,16 +240,19 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  });
  const pages=Math.max(1,Math.ceil(filtered.length/12)),currentPage=Math.min(page,pages);
  const resetFilters=()=>{setQuery('');setScope('all');setStatusFilter('all');setPage(1)};
- return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">选择厂商批量导入，也可单独新增模型。</p></div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
- <ProviderPanel owner={user.id} onImport={(p,names)=>{
+ return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">共 {store.models.length} 个模型 · {store.models.filter(m=>m.enabled).length} 个已启用</p></div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
+ <div className="vendor-layout">
+ <ProviderList owner={user.id} models={store.models} value={vendor} onChange={v=>{chooseVendor(v);resetFilters()}}/>
+ <div className="vendor-main">
+ {selectedProvider?<ProviderPanel key={vendor} p={selectedProvider} models={store.models} onChange={()=>updateKeys(n=>n+1)} owner={user.id} onImport={(p,names)=>{
   const actor=authorized();if(!actor)return;
   const added=newModels(store.models,store.nextModelId||1,p,names);
   if(!added.length){notify('这些模型已存在。');return}
   setStore(audit({...store,nextModelId:added[added.length-1].id+1,models:[...store.models,...added]},actor,'导入 '+p.name+' 模型 '+added.length+' 个'));
-  resetFilters();setPage(Math.floor(store.models.length/12)+1);
+  resetFilters();setPage(Math.floor(visibleModels.length/12)+1);
   notify('已导入 '+added.length+' 个模型，跳过 '+(names.length-added.length)+' 个重复项。');
- }}/>
- <div className="course-filters"><input aria-label="搜索模型" placeholder="搜索模型或供应商" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
+ }}/>:<div className="vendor-overview"><strong>{vendor||'全部模型'}</strong><span>选择供应商可配置密钥、同步模型</span></div>}
+ {visibleModels.length>0?<><div className="course-filters"><input aria-label="搜索模型" placeholder="搜索模型或供应商" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
  <select aria-label="接入类型筛选" value={scope} onChange={e=>{setScope(e.target.value);setPage(1)}}><option value="all">全部接入类型</option><option value="external">外部接口</option><option value="local">本地接口</option></select>
  <select aria-label="模型状态筛选" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}><option value="all">全部状态</option><option value="pending">待配置</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select>
  {(query||scope!=='all'||statusFilter!=='all')&&<button onClick={resetFilters}>清除筛选</button>}</div>
@@ -256,6 +263,8 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  </tbody></table>
  {!filtered.length&&<p className="empty">{store.models.length?'没有符合筛选条件的模型。':'暂无模型，请新增模型。'}</p>}
  {!!filtered.length&&<div className="points-pagination"><span>共 {filtered.length} 个模型{pages>1&&(' · 第 '+currentPage+'/'+pages+' 页')}</span>{pages>1&&<><button disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>上一页</button><button disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>下一页</button></>}</div>}
+ </>:<div className="vendor-empty"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M16 3 30 10 16 17 2 10Z M2 16l14 7 14-7M2 22l14 7 14-7"/></svg><strong>暂无已导入的模型</strong><p>{selectedProvider?'同步供应商目录，或手动添加模型 ID。':'点击新增模型配置接入方式。'}</p></div>}
+ </div></div>
  {showing&&<div className="overlay" onClick={dismiss}><div className={'modal '+(editing!==null?'model-config-modal':'')} ref={dialog} role="dialog" aria-modal="true" aria-label={disabling!==null?'停用模型':deleting!==null?'删除模型':editing!==null?'模型配置':'测试模型'} onClick={e=>e.stopPropagation()}>
  <div className="modal-head"><h2>{disabling!==null?'停用模型':deleting!==null?'删除模型':editing==='new'?'新增模型':editing!==null?'配置模型':'测试模型'}</h2><button onClick={dismiss} aria-label="关闭">×</button></div>
  {disabling!==null?<><p>确定停用模型「{disableModel?.name||'已移除模型'}」？</p>
