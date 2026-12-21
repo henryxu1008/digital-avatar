@@ -22,19 +22,22 @@ try{
  await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},s);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
  if(process.env.CREDIT_SCREENSHOT)await p.screenshot({path:process.env.CREDIT_SCREENSHOT});
- await p.getByRole('button',{name:'指定账户',exact:true}).click();
  await p.getByRole('button',{name:'学生',exact:true}).click();
- await p.getByLabel('搜索账户').fill('测试账号');await p.getByLabel('选择筛选结果').check();
+ await p.getByRole('button',{name:'选择人员',exact:true}).click();
+ await p.getByLabel('搜索账户').fill('测试账号');await p.getByLabel('选择全部筛选结果').check();
  await p.getByRole('button',{name:'下一页'}).click();assert.equal(await p.locator('.cw-account input:checked').count(),1);
- await p.getByLabel('仅看已选').check();await p.getByRole('button',{name:'清空选择'}).click();
- await p.getByLabel('搜索账户').fill('学生');await p.getByLabel('选择筛选结果').check();
- await p.getByLabel('仅看已选').check();
+ await p.getByLabel('仅看已选').check();assert.equal(await p.locator('.cw-account input:checked').count(),10);
+ await p.getByLabel('仅看已选').uncheck();
+ await p.getByRole('button',{name:'清空选择'}).click();
+ await p.getByLabel('搜索账户').fill('学生');await p.getByLabel('选择全部筛选结果').check();
+
  await p.getByRole('button',{name:'教师',exact:true}).click();
  await p.getByRole('dialog',{name:'切换账户类型'}).getByRole('button',{name:'取消'}).click();
  await p.getByRole('textbox',{name:/发放备注/}).fill('实训补充');
- await p.getByRole('spinbutton',{name:'每人积分'}).fill('12.5');await p.getByRole('button',{name:'核对并分配'}).click();
- const dialog=p.getByRole('dialog',{name:'确认积分分配'});await dialog.getByRole('button',{name:'取消'}).click();
- await p.getByRole('button',{name:'核对并分配'}).click();await dialog.getByRole('button',{name:'确认分配'}).click();
+ await p.getByRole('spinbutton',{name:'每人积分'}).fill('12.5');await p.getByRole('button',{name:'核对发放'}).click();
+ const dialog=p.getByRole('dialog',{name:'确认批量发放'});await dialog.getByRole('button',{name:'取消'}).click();
+ await p.getByRole('button',{name:'核对发放'}).click();await dialog.getByRole('button',{name:'确认发放'}).click();
+ await p.waitForFunction(()=>{const j=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs?.[0];return j&&j.recipients.every(r=>r.status==='success')});
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal(saved.personal['S-EXTRA'].points,12.5);assert.equal(saved.creditAllocationBatches[0].total,25);
  assert.equal(saved.creditAllocationBatches[0].note,'实训补充');
@@ -73,5 +76,20 @@ try{
  const budget=p.getByRole('dialog',{name:'课程发放额度'});await budget.getByRole('button',{name:'载入最新额度'}).click();
  assert.equal(await budget.getByLabel('月度上限').inputValue(),'200');await budget.getByRole('button',{name:'取消'}).click();
  await q.close();
+ // Retrying requires confirmation and never credits successful recipients again.
+ await p.evaluate(()=>{
+  const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),j=s.creditDistributionJobs[0];
+  s.creditDistributionJobs.unshift({...j,id:'retry-browser-test',sequence:0,batchIds:[],recipients:j.recipients.map((r,i)=>({...r,status:i===0?'failed':'success',...(i===0?{error:'测试失败'}:{})}))});
+  localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));
+ });
+ await p.reload();await p.getByRole('button',{name:'发放记录',exact:true}).click();
+ await p.getByRole('button',{name:'重试失败'}).click();
+ const retry=p.getByRole('dialog',{name:'确认继续发放'});await retry.getByRole('button',{name:'取消'}).click();
+ await p.getByRole('button',{name:'重试失败'}).click();await retry.getByRole('button',{name:'确认重试'}).click();
+ await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs[0].recipients.every(r=>r.status==='success'));
+ const retried=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const retryIds=retried.creditDistributionJobs[0].recipients;
+ assert.equal(retried.personal[retryIds[0].id].points,saved.personal[retryIds[0].id].points+12.5);
+ assert.equal(retried.personal[retryIds[1].id].points,saved.personal[retryIds[1].id].points);
  assert.deepEqual(errors,[]);console.log('Batch allocation workspace browser flows passed');
 }finally{if(browser)await browser.close();server.kill()}
