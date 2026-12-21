@@ -23,7 +23,7 @@ try{
  const row=p.getByRole('row').filter({hasText:'CAMPUS-25'});await btn(row,'停用').click();
  const confirm=p.getByRole('dialog',{name:'确认兑换码状态'});await btn(confirm,'取消').click();
  await btn(row,'停用').click();await btn(confirm,'确认停用').click();await btn(row,'启用').click();await btn(confirm,'确认启用').click();
- await btn(p,'规则与预算').click();await p.locator('.cw-advanced > summary').click();
+ await btn(p,'规则与预算').click();
  await btn(p,'设置上限').first().click();const budget=p.getByRole('dialog',{name:'课程发放额度'});await budget.getByLabel('月度上限').fill('100');await btn(budget,'保存额度').click();await budget.waitFor({state:'hidden'});
  await btn(p,'调整上限').first().click();await btn(budget,'移除上限').click();await btn(budget,'返回').click();
  await btn(budget,'移除上限').click();await btn(budget,'确认移除').click();await budget.waitFor({state:'hidden'});

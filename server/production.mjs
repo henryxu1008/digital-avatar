@@ -5,6 +5,7 @@ import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createSkillGateway} from './skill-gateway.mjs';
 import {handleGrsai} from './grsai-proxy.mjs';
+import {createCreditAutomationService} from './credit-automation.mjs';
 import verification from '../api/verification.mjs';
 
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
@@ -27,12 +28,17 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  }
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  const ops=createOperations(env);
+ const automation=createCreditAutomationService({env});
  const server=http.createServer(async(req,res)=>{
   try{
    const url=new URL(req.url||'/',publicOrigin);
    if(url.pathname==='/api/operations')return await ops.handle(req,res,json);
    const classify=ops.observe(url.pathname,res);
    if(url.pathname==='/healthz')return json(res,200,{status:'ok'});
+   if(url.pathname==='/api/credit-automation'){
+    if(!automation)return json(res,503,{error:'自动调度服务尚未配置'});
+    const result=await automation.handle(req);return json(res,result.status,result.data);
+   }
    if(url.pathname==='/api/skill-gateway'){
     const raw=await body(req);let parsed;
     if(raw.length){try{parsed=JSON.parse(raw.toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}}
@@ -70,6 +76,8 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  });
  const timer=setInterval(()=>ops.collect().catch(()=>{}),60000);
  timer.unref();server.once('close',()=>clearInterval(timer));
+ server.on('listening',()=>automation?.start());
+ server.on('close',()=>automation?.stop());
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

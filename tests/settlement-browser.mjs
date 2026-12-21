@@ -67,7 +67,7 @@ try{
  await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
  await p.getByRole('button',{name:'规则与预算'}).click();
  await p.getByRole('heading',{name:'平台抽成规则'}).waitFor();await p.getByLabel('抽成比例（%）').fill('30');await p.getByRole('button',{name:'保存规则'}).click();
- await p.locator('.cw-advanced > summary').click();
+
  await p.getByRole('button',{name:'设置上限'}).first().click();
  await p.getByRole('dialog',{name:'课程发放额度'}).getByLabel('月度上限').fill('500');await p.getByRole('button',{name:'保存额度'}).click();
  await p.getByRole('button',{name:'积分分配'}).click();

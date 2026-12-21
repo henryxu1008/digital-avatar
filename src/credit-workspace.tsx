@@ -11,14 +11,15 @@ import {CourseBudgetPanel} from './course-budget-panel';
 import {commissionPolicy,saveCommissionPolicy} from './settlement-policy';
 import {ScopeAllocationForm,DistributionJobs,useDistributionRunner} from './credit-distribution-workspace';
 import {distributionCounts} from './credit-distribution-jobs';
+import {CreditAutomationUI} from './credit-automation-ui';
 import './credit-workspace.css';
 
-type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void};
+type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
 const roles:AllocationRole[]=['教师端','学生端','访客端'];
 const roleLabel=(r:AllocationRole)=>r.replace('端','');
 const points=(n:number)=>n.toLocaleString('zh-CN',{maximumFractionDigits:4});
 const date=(s:string)=>Number.isFinite(Date.parse(s))?new Date(s).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'时间未记录';
-const tabs=['积分分配','兑换码','规则与预算','发放记录'] as const;
+const tabs=['积分分配','自动发放','兑换码','规则与预算','发放记录'] as const;
 
 export function CreditWorkspace(props:Props){
  const [tab,setTab]=useState<typeof tabs[number]>('积分分配');
@@ -29,8 +30,9 @@ export function CreditWorkspace(props:Props){
   <div hidden={tab!=='积分分配'}>
    <ScopeAllocationForm store={props.store} runner={runner}/>
   </div>
+  <div hidden={tab!=='自动发放'}><CreditAutomationUI {...props}/></div>
   <div hidden={tab!=='兑换码'}><CreditCodeWorkspace {...props}/></div>
-  <div hidden={tab!=='规则与预算'}><CreditRules {...props}/><details className="cw-advanced"><summary>高级设置 · 课程月度预算</summary><CourseBudgetPanel {...props}/></details></div>
+  <div hidden={tab!=='规则与预算'}><CreditRules {...props}/><CourseBudgetPanel {...props}/></div>
   <div hidden={tab!=='发放记录'}><DistributionJobs store={props.store} runner={runner}/><AllocationRecords {...props}/></div>
  </div>
 }
