@@ -55,6 +55,11 @@ try{
  await page.getByRole('tab',{name:'规则设置'}).click();
  assert.equal(await teaching.evaluate(el=>el.parentElement.open),false,'manual collapse should survive tab switching');
  await expand('教学积分');
+ const teacherStudent=await page.getByLabel('教师 · 每名课程学生',{exact:true}).boundingBox();
+ const studentCourse=await page.getByLabel(/学生 · 每门修读课程/).boundingBox();
+ assert.ok(teacherStudent&&studentCourse);
+ assert.equal(teacherStudent.y,studentCourse.y,'teaching inputs should align despite the hint');
+ assert.equal(teacherStudent.height,studentCourse.height,'teaching inputs should have equal heights');
  const teachingDetails=page.locator('.ca-teaching-details');
  assert.equal(await teachingDetails.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2,'teaching panels should be side by side');
  await page.setViewportSize({width:390,height:844});

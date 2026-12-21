@@ -25,6 +25,7 @@
 .ca-sub{background:#f7f7fc;border-radius:10px;padding:14px;display:grid;gap:10px;align-content:start}
 .ca-field{display:grid;gap:5px;color:#37435e;font-size:13px;font-weight:600;min-width:0}
 .ca-field small{font-weight:400}.ca-field input,.ca-field select{width:100%;min-width:0}
+.ca-grid>.ca-field{align-self:start;align-content:start}
 .ca-schedule-fields{align-items:start}
 .ca-settings-layout>.ca-panel:first-child{container-type:inline-size}
 .ca-schedule-fields>.ca-field{align-content:start;grid-template-rows:auto 42px auto}
