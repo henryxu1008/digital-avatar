@@ -101,7 +101,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const backups=realModel?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:'),routeRequest.hasImage,modelPricing):[];
  const effectiveConnection=connection?.kind==='grsai'&&!realModel?.connection?{...connection,region}:connection;
  const primaryFingerprint=realModel?credentialFingerprint(realModel,effectiveConnection):'';
- const manualKey=primaryKeys[primaryFingerprint]||'',apiKey=manualKey||providerKey(buyerId,realModel);
+ const manualKey=primaryKeys[primaryFingerprint]||'',apiKey=manualKey.trim()||providerKey(buyerId,realModel);
  const realSendIssue=modelPricing&&!realMode?'本商品按模型积分费率计费，请先启用真实模型调用。':
   realMode&&(modelImageIssue(pendingFile)||(modelPricing&&!displayRates?'当前模型未配置积分费率，请联系管理员。':!realModel||!connection?(routeRequest.hasImage?'暂无可用的图片理解服务，请联系管理员。':'暂无可用服务，请联系管理员检查平台配置。'):!isLocalConnection(connection)&&!apiKey.trim()?'当前演示环境需要在平台调用状态中填写临时 API Key。':''));
  const backupSignatures=JSON.stringify(backups.map(m=>[m.id,credentialFingerprint(m)]));
@@ -158,7 +158,8 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const credential=(id:number)=>{
    if(id===primary.id)return apiKey;
    const model=backups.find(m=>m.id===id),key=backupKeys[id];
-   return model&&key?.fingerprint===credentialFingerprint(model)?key.value:providerKey(buyerId,model);
+   const override=model&&key?.fingerprint===credentialFingerprint(model)?key.value.trim():'';
+   return override||providerKey(buyerId,model);
   };
   const hasCredential=(m:typeof primary)=>isLocalConnection(modelConnection(m))||!!credential(m.id).trim();
   const request=async(m:typeof primary,signal:AbortSignal)=>{
