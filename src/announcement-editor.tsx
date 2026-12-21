@@ -7,6 +7,7 @@ import type {PlatformAnnouncement} from './service-linkage';
 import {announcementMediaKind,announcementMediaLimit,loadAnnouncementMedia,removeAnnouncementMedia,saveAnnouncementMedia} from './announcement-media';
 import type {AnnouncementMedia} from './announcement-media';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {CalendarDays, Paperclip, UsersRound} from 'lucide-react';
 import './announcement-editor.css';
 
 export function AnnouncementMediaView({item,file}:{item?:AnnouncementMedia;file?:File}){
@@ -97,7 +98,6 @@ function Editor({initial,viewOnly,store,user,onClose,onSaved,leaveGuard}:{initia
   {confirmClose?<div className="announcement-discard"><h3>放弃未保存的修改？</h3><p>本次编辑的内容和新增媒体将不会保存。</p><div className="announcement-actions"><button onClick={()=>setConfirmClose(false)}>继续编辑</button><button className="danger" onClick={onClose}>放弃修改</button></div></div>:
    <div className="announcement-dialog-body">
     {!view&&<div className="announcement-mobile-toggle"><button onClick={()=>setMobilePreview(!mobilePreview)}>{mobilePreview?'返回编辑':'查看预览'}</button></div>}
-    {!view&&<div className="announcement-mobile-toggle"><button onClick={()=>setMobilePreview(!mobilePreview)}>{mobilePreview?'返回编辑':'查看预览'}</button></div>}
     {!view&&<div className={'announcement-form'+(mobilePreview?' mobile-hidden':'')}>
      <section><h3>公告内容</h3><label className="field">公告标题<input maxLength={100} value={draft.title} placeholder="例如：课程服务更新说明" onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
       <label className="field">公告内容<textarea maxLength={5000} rows={6} value={draft.content} placeholder="说明更新内容、影响范围和需要师生注意的事项" onChange={e=>setDraft({...draft,content:e.target.value})}/></label>
@@ -154,9 +154,13 @@ export function AnnouncementsPanel({store,user,setStore,notify,leaveGuard}:Props
   {!shown.length?<div className="announcement-empty"><div className="announcement-empty-icon"><Icon kind="notice"/></div><b>{rows.length?'暂无匹配公告':'暂无公告'}</b><p>{rows.length?'试试其他关键词或状态。':'新增公告后，可附加图片、音频或视频。'}</p>
    {(query||filter!=='全部')&&<button onClick={()=>{setQuery('');setFilter('全部')}}>清除筛选</button>}</div>:
    <div className="announcement-list">{shown.map(a=><article key={a.id} className="announcement-row">
-    <div className="announcement-row-content"><h3>{a.title} <span className={'announcement-badge status-'+(a.status==='已发布'?'published':a.status==='草稿'?'draft':'off')}>{a.status}</span></h3>
-     <p>{a.content.slice(0,100)}{a.content.length>100?'…':''}</p><small>{a.audience} · {a.media?.length||0} 个媒体 · {dateLabel(a.publishedAt)}</small></div>
-    <div className="announcement-actions"><button onClick={()=>open(a,true)}>查看</button><button onClick={()=>open(a)}>编辑</button>
+    <div className="announcement-row-content"><div className="announcement-row-heading"><h3>{a.title}</h3><span className={'announcement-badge status-'+(a.status==='已发布'?'published':a.status==='草稿'?'draft':'off')}>{a.status}</span></div>
+     <p>{a.content||'尚未填写公告内容'}</p><div className="announcement-meta">
+      <span><UsersRound size={14}/>{a.audience==='全部'?'全部师生':a.audience==='学生端'?'学生':'教师'}</span>
+      {!!a.media?.length&&<span><Paperclip size={14}/>{a.media.length} 个附件</span>}
+      <span><CalendarDays size={14}/>{a.publishedAt?'发布于 '+dateLabel(a.publishedAt):'更新于 '+dateLabel(a.updatedAt)}</span>
+     </div></div>
+    <div className="announcement-actions"><button onClick={()=>open(a,true)}>查看</button><button className="announcement-edit" onClick={()=>open(a)}>编辑</button>
      {a.status==='草稿'&&<button onClick={()=>setAction({item:a,status:'删除'})}>删除草稿</button>}
      <button disabled={!a.content.trim()} title={!a.content.trim()?'请先编辑并填写公告内容':undefined} onClick={()=>setAction({item:a,status:a.status==='已发布'?'已停用':'已发布'})}>{a.status==='已发布'?'停用':a.status==='已停用'?'重新发布':'发布'}</button></div>
    </article>)}</div>}
