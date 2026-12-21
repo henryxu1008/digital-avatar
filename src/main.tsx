@@ -41,6 +41,7 @@ import {shareAccess} from './personal-avatar';
 
 
 import {inspectLocalStorage,persistStore,validStoredData} from './local-persistence';
+import {runLocalAutomation} from './credit-automation-store';
 import {ReconciliationPanel} from './credit-governance-panel';
 import {SafetyPanel} from './safety-panel';
 import {contentBlocked} from './content-safety';
@@ -174,6 +175,26 @@ function PersistentApp(){
  const [issue,setIssue]=useState(blocked.current);
  const allowUnload=useRef(false),restoreInput=useRef<HTMLInputElement>(null);const [restoreError,setRestoreError]=useState('');
  const mark=(value:typeof blocked.current)=>{blocked.current=value;setIssue(value)};
+ const automationStore=useRef(store);automationStore.current=store;
+ useEffect(()=>{
+  let stopped=false;
+  async function check(){
+   if(stopped||!navigator.locks)return;
+   await navigator.locks.request('digital-avatar-credit-automation',{ifAvailable:true},lock=>{
+    if(!lock||stopped||blocked.current)return;
+    const current=automationStore.current;
+    if(!current.creditAutomationRule?.enabled||current.creditAutomationRemote?.enabled||!current.creditAutomationActorId)return;
+    const actor=current.users.find(u=>u.id===current.creditAutomationActorId);
+    if(!actor||localStorage.getItem(STORE_KEY)!==JSON.stringify(current))return;
+    try{const next=runLocalAutomation(current,actor);if(next===current)return;
+     persistEditorStore(next,current);automationStore.current=next;setStore(next);
+    }catch{/* Budget, permissions and storage failures leave wallets unchanged. */}
+   });
+  }
+  const first=window.setTimeout(()=>void check().catch(()=>{}),1500);
+  const timer=window.setInterval(()=>void check().catch(()=>{}),60000);
+  return()=>{stopped=true;window.clearTimeout(first);window.clearInterval(timer)};
+ },[]);
  useEffect(()=>{if(blocked.current)return;try{
   if(localStorage.getItem(STORE_KEY)!==lastStored.current){mark('conflict');return}
   if(persistStore(window.localStorage,store)){lastStored.current=JSON.stringify(store);return}
@@ -528,7 +549,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
 
  {role!=='管理端'&&page==='我的反馈与申诉'&&<>{header(page,'提交反馈或申诉，查看处理结果。')}<FeedbackPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role!=='管理端'&&page==='服务支持'&&<>{header(page,'提交咨询、报修，查看处理记录。')}<ServicePanel store={store} user={user} setStore={setStore} notify={setToast}/><button onClick={()=>navigate('我的反馈与申诉')}>我的反馈与申诉</button></>}
- {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='额度与兑换码'&&<CreditWorkspace store={store} user={user} setStore={setStore} notify={setToast}/>}
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='额度与兑换码'&&<CreditWorkspace store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={avatarLeaveGuard}/>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='对账管理'&&<>{header(page,'核查余额与流水差异。')}<ReconciliationPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='敏感词与策略'&&<>{header(page,'配置与测试本地内容安全规则。')}<SafetyPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
 
@@ -575,4 +596,3 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
 }
 function LocalizedRoot(){const language=useLanguage();useEffect(()=>{document.documentElement.lang=language==='zh'?'zh-CN':'en'},[language]);return <><LanguageSwitch/><PersistentApp/></>}
 createRoot(document.getElementById('root')!).render(<LocalizedRoot/>);
-

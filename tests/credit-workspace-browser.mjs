@@ -78,7 +78,6 @@ try{
  await p.getByLabel('抽成比例（%）').fill('30');await q.getByLabel('抽成比例（%）').fill('40');
  await q.getByRole('button',{name:'保存规则'}).click();
  await p.getByRole('button',{name:'载入最新规则'}).click();assert.equal(await p.getByLabel('抽成比例（%）').inputValue(),'40');
- await p.locator('.cw-advanced > summary').click();await q.locator('.cw-advanced > summary').click();
  await p.getByRole('button',{name:'设置上限'}).first().click();
  await q.getByRole('button',{name:'设置上限'}).first().click();
  await q.getByRole('dialog',{name:'课程发放额度'}).getByLabel('月度上限').fill('200');
