@@ -41,6 +41,7 @@ import {TeachingCockpit} from './teaching-cockpit';
 import {ConversationHome} from './conversation-home';
 import {clearConversationDrafts} from './conversation-drafts';
 import {CreditWorkspace} from './credit-workspace';
+import {PaymentAdmin} from './payment-ui';
 import {shareAccess} from './personal-avatar';
 
 
@@ -558,6 +559,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
 
  {role!=='管理端'&&page==='我的反馈与申诉'&&<>{header(page,'提交反馈或申诉，查看处理结果。')}<FeedbackPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role!=='管理端'&&page==='服务支持'&&<>{header(page,'提交咨询、报修，查看处理记录。')}<ServicePanel store={store} user={user} setStore={setStore} notify={setToast}/><button onClick={()=>navigate('我的反馈与申诉')}>我的反馈与申诉</button></>}
+ {role==='管理端'&&page==='支付与充值'&&canManageAdminPage(store,user,page)&&<PaymentAdmin store={store} user={user}/>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='额度与兑换码'&&<CreditWorkspace store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={avatarLeaveGuard}/>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='对账管理'&&<>{header(page,'核查余额与流水差异。')}<ReconciliationPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='敏感词与策略'&&<>{header(page,'配置与测试本地内容安全规则。')}<SafetyPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
