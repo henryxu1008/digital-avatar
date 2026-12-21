@@ -1,3 +1,4 @@
+import {memoryModel} from './provider-catalog';
 import {useState} from 'react';
 import type {Model,Store} from './identity';
 import {configuredModel} from './model-connection';
@@ -24,7 +25,7 @@ export function CatalogBatch({models,store,apply}:{models:Model[];store:Store;ap
   }
   const enabled=action==='批量启用';
   if(m.enabled===enabled)return {m,reason:enabled?'已启用':'已停用'};
-  if(enabled&&!configuredModel(m)&&!validMediaBilling(m,m.mediaBilling))return {m,reason:'请先确认能力和接口'};
+  if(enabled&&!configuredModel(m)&&!memoryModel(m)&&!validMediaBilling(m,m.mediaBilling))return {m,reason:'请先确认能力和接口'};
   const refs=modelReferences(store,m.id);
   return {m,next:{...m,enabled},reason:refs.length?'影响 '+refs.length+' 项引用':'可操作'};
  }):[];

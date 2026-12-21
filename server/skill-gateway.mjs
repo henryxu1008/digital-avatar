@@ -1,3 +1,4 @@
+import {memoryModels} from './memory-models.mjs';
 import providers from './providers.json' with {type:'json'};
 import {createDecipheriv,createCipheriv,createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 
@@ -157,12 +158,13 @@ redis.call('SET',KEYS[1],ARGV[2])
 redis.call('LPUSH',KEYS[2],ARGV[3])
 return 1
 `;
+const providerSlot=(actor,p)=>'provider:v1:'+hash(JSON.stringify([actor.iss,actor.sub,p.name,p.kind,p.endpoint])).toString('hex');
 // Provider endpoints are pinned to the same registry used by the catalog UI.
 async function providerAction(b,actor,env,db,fetcher,onModel){
  if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage')||actor.sub!==b.owner)
   throw fail(403,'需要当前账号的模型管理权限。');
  key(env);
- const slot=p=>'provider:v1:'+hash(JSON.stringify([actor.iss,actor.sub,p.name,p.kind,p.endpoint])).toString('hex');
+ const slot=p=>providerSlot(actor,p);
  if(b.action==='provider-status'){
   const saved=await Promise.all(providers.map(async p=>{
    const raw=await db(['GET',slot(p)]);
@@ -247,6 +249,7 @@ async function callModel(c,request,env,fetcher,provider){
 }
 // Authentication, configuration and wallet storage are server-side. No provider key is returned.
 export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
+ let memory;
  return async function handle(req){
   const origin=req.headers.origin,allowed=env.SKILL_ALLOWED_ORIGIN;
   const baseHeaders={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
@@ -265,6 +268,19 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    if(req.method==='OPTIONS')return reply(204,null);
    const actor=authenticate(req,env),db=redis||redisClient(env,fetcher);
    if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
+   if(req.method==='POST'&&req.body?.action==='memory'){
+    if(!env.MEMORY_DB)throw fail(503,'未设置 MEMORY_DB，记忆服务未启用');
+    const {openMemory}=await import('./memory-service.mjs');
+    memory??=openMemory(env.MEMORY_DB,env.SKILL_SESSION_ISSUER,env.SKILL_SESSION_AUDIENCE);
+    const credential=async(sub,p)=>{
+     const id=providerSlot({iss:actor.iss,sub},p),raw=await db(['GET',id]);
+     if(!raw)throw fail(409,'记忆模型的供应商未保存服务端密钥或密钥已移除');
+     const {secret,workspace}=JSON.parse(raw);
+     return {token:decrypt(secret,env,id),workspace};
+    };
+    const infer=memoryModels({credential,callModel,env,fetcher,onModel:req.onModel});
+    return reply(200,await memory(actor,req.body,infer));
+   }
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('provider-'))
     return reply(200,await providerAction(req.body,actor,env,db,fetcher,req.onModel));
    const raw=await db(['GET','skill:config']);

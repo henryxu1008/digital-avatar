@@ -1,3 +1,4 @@
+import {memoryModel} from './provider-catalog';
 import {featureLabels} from './model-capabilities';
 import type {Model} from './identity';
 import {configuredModel,connectionLabels,connectionScope,modelConnection} from './model-connection';
@@ -11,7 +12,7 @@ export function ModelCatalogRow({model,check,onEdit,onTest,onToggle,onDelete}:{
  model:Model;check?:{snapshot:string;ok:boolean;time:string};onEdit:()=>void;onTest:()=>void;onToggle:()=>void;onDelete:()=>void;
 }){
  const text=supportsText(model),connection=modelConnection(model);
- const media=model.mediaBilling,ready=configuredModel(model)||validMediaBilling(model,media);
+ const media=model.mediaBilling,testable=configuredModel(model)||validMediaBilling(model,media),ready=testable||memoryModel(model);
  const scope=connection?connectionScope(connection):media?.scope;
  const protocol=!text&&media?media.protocol==='custom-json'?media.custom?.name||'自定义 JSON 接口':mediaProtocols[media.protocol]?.label||'未知协议':connection?connectionLabels[connection.kind]:'未配置';
  const pending=!declaredTasks(model).length;
@@ -37,7 +38,7 @@ export function ModelCatalogRow({model,check,onEdit,onTest,onToggle,onDelete}:{
   </td>
   <td className="model-catalog-actions" role="cell">
    <div className="actions"><button className="model-catalog-edit" onClick={onEdit}>配置</button>
-    {ready&&<button onClick={onTest}>测试</button>}
+    {testable&&<button onClick={onTest}>测试</button>}
     {(ready||model.enabled)&&<button onClick={onToggle}>{model.enabled?'停用':'启用'}</button>}
     <button className="model-catalog-delete" onClick={onDelete}>删除</button>
    </div>
