@@ -40,7 +40,7 @@ try{
  await workspace.getByLabel('会话消息').fill('解释概念');
  await workspace.getByRole('button',{name:'发送',exact:true}).click();
  await workspace.getByRole('button',{name:'停止等待'}).waitFor();
- assert.equal(await workspace.getByLabel('选择模型').isDisabled(),true);
+ await page.waitForFunction(()=>document.querySelector('select[aria-label="选择模型"]')?.disabled===true);
  const leaveDialog=page.waitForEvent('dialog');
  const newClick=workspace.getByRole('button',{name:'新建会话'}).click();
  const warning=await leaveDialog;assert.match(warning.message(),/正在生成/);await warning.dismiss();await newClick;
@@ -50,7 +50,7 @@ try{
  const logoutWarning=await logoutDialog;assert.match(logoutWarning.message(),/正在生成/);await logoutWarning.dismiss();await logoutClick;
  release();
  await workspace.getByText('模型回复',{exact:true}).waitFor();
- assert.equal(await workspace.getByLabel('选择模型').isEnabled(),true);
+ await page.waitForFunction(()=>document.querySelector('select[aria-label="选择模型"]')?.disabled===false);
  assert.equal(called.model,'selected-model');
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal(saved.serviceUsage[0].points,1.5);

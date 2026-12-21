@@ -9,6 +9,10 @@ User=digital-avatar-executor
 Group=digital-avatar-executor
 SupplementaryGroups=docker
 WorkingDirectory=/opt/digital-avatar
+StateDirectory=digital-avatar-execution
+StateDirectoryMode=0700
+UMask=0077
+Environment=SKILL_EXECUTION_DB=/var/lib/digital-avatar-execution/execution.sqlite
 EnvironmentFile=/etc/digital-avatar/execution.env
 ExecStartPre=/usr/bin/node deploy/check-config.mjs execution
 ExecStart=/usr/bin/node server/skill-execution-service.mjs

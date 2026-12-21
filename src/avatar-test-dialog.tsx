@@ -8,13 +8,14 @@ import {isLocalConnection,requestModelConnection} from './model-connection';
 import {contentBlocked} from './content-safety';
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {ArrowUp,Coins,Cpu,MessageSquareText,ShieldAlert,Sparkles,X} from 'lucide-react';
 import './avatar-test-dialog.css';
 
 type Message={role:'user'|'assistant';content:string;cost?:number};
 export function AvatarTestDialog({store,user,avatar,setStore,onClose}:{store:Store;user:User;avatar:Avatar;setStore:Dispatch<SetStateAction<Store>>;onClose:()=>void}){
  const [messages,setMessages]=useState<Message[]>([]),[input,setInput]=useState(''),[key,setKey]=useState(''),[error,setError]=useState(''),[sending,setSending]=useState(false);
  const latest=useRef(store);latest.current=store;
- const abort=useRef<AbortController|null>(null),log=useRef<HTMLDivElement>(null);
+ const abort=useRef<AbortController|null>(null),log=useRef<HTMLDivElement>(null),composer=useRef<HTMLTextAreaElement>(null);
  const quote=avatarTestQuote(store,user,avatar.id);
  const close=()=>{if(sending&&!window.confirm('正在等待模型回复，确定关闭测试？'))return;abort.current?.abort();onClose()};
  const dialog=useDialogKeyboard(true,close);
@@ -50,19 +51,25 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose}:{store:Sto
  }
  return <div className="avatar-test-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}>
   <div className="avatar-test-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label="分身对话测试">
-   <header className="avatar-test-header"><div><small>分身工作室 · 对话测试</small><h2>{avatar.name}</h2></div><button aria-label="关闭对话测试" onClick={close}>×</button></header>
-   <div className="avatar-test-meter"><span>{quote.model?.name||'模型未配置'}</span><span>可用积分 {quote.balance?.toFixed(4)??'—'}</span></div>
-   {quote.error&&<p role="status" className="avatar-test-error">{quote.error}</p>}
+   <header className="avatar-test-header">
+    <div className="avatar-test-identity"><div className="avatar-test-face">{avatar.image?<img src={avatar.image} alt=""/>:<span>{avatar.name.trim().slice(0,1)||'AI'}</span>}</div><div className="avatar-test-title"><small>分身工作室 <span> / </span> 对话测试</small><h2>{avatar.name}</h2></div></div>
+    <button className="avatar-test-close" aria-label="关闭对话测试" onClick={close}><X size={19}/></button>
+   </header>
+   <div className="avatar-test-meter"><span className="avatar-test-model"><Cpu size={15}/><span>{quote.model?.name||'模型待配置'}</span></span><span className="avatar-test-balance"><Coins size={15}/> 可用积分 <b>{quote.balance?.toFixed(4)??'—'}</b></span></div>
+   {quote.error&&<div role="status" className="avatar-test-notice"><ShieldAlert size={17}/><span>{quote.error}</span></div>}
    {quote.connection&&!isLocalConnection(quote.connection)&&<label className="avatar-test-key">模型访问密钥<input type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} placeholder="仅在本次弹窗内使用"/></label>}
    <div className="avatar-test-log" ref={log} role="log" aria-label="测试聊天记录">
-    {!messages.length&&<div className="avatar-test-empty"><b>开始测试对话</b><p>输入问题，体验当前分身的回复。每轮按模型 Token 用量扣除积分。</p></div>}
-    {messages.map((m,i)=><div key={i} className={'avatar-test-message '+m.role}><div>{m.content}</div>{m.cost!==undefined&&<small>扣除 {m.cost.toFixed(4)} 积分</small>}</div>)}
-    {sending&&<p role="status">正在等待回复…</p>}
+    {!messages.length&&<div className="avatar-test-empty"><div className="avatar-test-emblem" aria-hidden="true"><MessageSquareText size={30} strokeWidth={1.6}/><Sparkles className="avatar-test-spark" size={15}/></div><b>开始测试对话</b><p>输入问题，体验当前分身的回答与表达风格。</p>
+     <div className="avatar-test-starters" aria-label="快捷提问">{['介绍你的主要能力','举一个相关案例'].map(q=><button key={q} type="button" onClick={()=>{setInput(q);composer.current?.focus()}}>{q}</button>)}</div>
+    </div>}
+    {messages.map((m,i)=><div key={i} className={'avatar-test-message '+m.role}><small className="avatar-test-speaker">{m.role==='user'?'我':avatar.name}</small><div>{m.content}</div>{m.cost!==undefined&&<small>本轮扣除 {m.cost.toFixed(4)} 积分</small>}</div>)}
+    {sending&&<p className="avatar-test-wait" role="status">正在等待回复…</p>}
    </div>
    <form className="avatar-test-compose" onSubmit={e=>{e.preventDefault();void send()}}>
     {error&&<p className="avatar-test-error" role="alert">{error}</p>}
-    <textarea aria-label="测试消息" data-dialog-initial-focus value={input} maxLength={2000} placeholder="输入消息，Shift + Enter 换行" onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/>
-    <div><small>按实际 Token 用量计费</small><button className="primary" disabled={sending||!input.trim()||!quote.model}>{sending?'发送中…':'发送'}</button></div>
+    <div className="avatar-test-input-box"><textarea ref={composer} aria-label="测试消息" data-dialog-initial-focus value={input} maxLength={2000} placeholder="输入你的问题…" onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/>
+     <div className="avatar-test-compose-tools"><small>按实际 Token 用量计费 <span>·</span> Shift + Enter 换行</small><button className="primary avatar-test-send" disabled={sending||!input.trim()||!quote.model}><ArrowUp size={16}/>{sending?'发送中…':'发送'}</button></div>
+    </div>
    </form>
   </div>
  </div>;

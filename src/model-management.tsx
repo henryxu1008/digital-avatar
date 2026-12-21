@@ -1,3 +1,4 @@
+import {memoryModel} from './provider-catalog';
 import {useProviderAccess} from './provider-access';
 import {modelTasks,modelFeatures,featureLabels} from './model-capabilities';
 import {CatalogBatch} from './catalog-batch';
@@ -198,7 +199,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   const changesReferences=!!old&&modelReferences(store,old.id).length>0&&(old.name!==name.trim()||old.provider!==provider.trim()||JSON.stringify(supportsText(old)?modelConnection(old):undefined)!==JSON.stringify(textEnabled?clean:undefined)||JSON.stringify({inputs:modelInputs(old),outputs:modelOutputs(old),tasks:declaredTasks(old),features:old.features||[],contextWindow:old.contextWindow})!==JSON.stringify(capabilities));
   if(!confirmed&&(changesReferences||warnings.length)){setReviewReferences(changesReferences);setReviewWarnings([...(changesReferences?['修改将影响以下引用。请确认新的模型和接口配置。']:[]),...warnings]);setReviewUpdate(true);setDiscardPrompt(false);setResult('');return}
   const id=old?.id??Math.max(store.nextModelId||1,...store.models.map(m=>m.id+1));
-  const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia),...(textEnabled||managed?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(providerCosts.input!==''&&providerCosts.output!==''?{providerCosts:costs}:{}),...(calculator?{pricingCalculator:calculator}:{})};
+  const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia||preset?.kind==='cloud-compatible'&&capabilities.tasks.some(t=>t==='embedding'||t==='rerank')),...(textEnabled||managed?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(providerCosts.input!==''&&providerCosts.output!==''?{providerCosts:costs}:{}),...(calculator?{pricingCalculator:calculator}:{})};
   setStore(audit({...store,...(!old?{nextModelId:id+1}:{}),models:old?store.models.map(m=>m.id===old.id?model:m):[...store.models,model]},actor,(old?'更新':'新增')+'模型 '+model.name));
   if(!old||old.provider!==model.provider)chooseVendor('');
   resetFilters();setPage(Math.floor((old?(old.provider===model.provider?visibleModels:store.models).findIndex(m=>m.id===id):store.models.length)/12)+1);
@@ -207,7 +208,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  function toggle(m:Model,confirmed=false){
   const actor=authorized();if(!actor)return;
   if(m.enabled&&!confirmed){setDisabling(m.id);return}
-  if(!m.enabled&&!configuredModel(m)&&!validMediaBilling(m,m.mediaBilling)){notify('请先完成模型接入配置。');return}
+  if(!m.enabled&&!configuredModel(m)&&!memoryModel(m)&&!validMediaBilling(m,m.mediaBilling)){notify('请先完成模型接入配置。');return}
   setStore(audit({...store,models:store.models.map(x=>x.id===m.id?{...x,enabled:!x.enabled}:x)},actor,(m.enabled?'停用':'启用')+'模型 '+m.name));
   if(confirmed)close();notify(m.enabled?'模型已停用。':'模型已启用。');
  }
@@ -262,7 +263,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const selectedProvider=providers.find(p=>p.name===vendor);
  const visibleModels=store.models.filter(m=>!vendor||m.provider===vendor);
  const filtered=visibleModels.filter(m=>{
-  const c=modelConnection(m),ready=configuredModel(m)||validMediaBilling(m,m.mediaBilling);
+  const c=modelConnection(m),ready=configuredModel(m)||memoryModel(m)||validMediaBilling(m,m.mediaBilling);
   const modelScope=!supportsText(m)&&m.mediaBilling?m.mediaBilling.scope:c?connectionScope(c):undefined;
   return matches(m,cap)&&(scope==='all'||modelScope===scope)&&
    (statusFilter==='all'||statusFilter==='unknown'&&!declaredTasks(m).length||statusFilter==='pending'&&!ready||statusFilter==='enabled'&&ready&&m.enabled||statusFilter==='disabled'&&ready&&!m.enabled)&&

@@ -17,6 +17,7 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 StateDirectory=digital-avatar
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

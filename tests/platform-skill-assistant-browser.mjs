@@ -1,3 +1,4 @@
+import {openNewPlatformForm,openAssistantSettings,openSkillManagement} from './skill-management-navigation.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -43,13 +44,13 @@ try{
   calls++;
   await route.fulfill({json:{text:JSON.stringify({name:'案例分析平台技能',description:'分析案例',instruction:'区分事实与推论。'}),inputTokens:100,outputTokens:50,points:0,model:'test-model'}});
  });
- await page.getByRole('button',{name:'高级管理',exact:true}).click();
+ await openAssistantSettings(page);
  await page.getByRole('button',{name:'测试已保存配置'}).click();
  await page.getByText(/连接成功 · test-model/).waitFor();
  await page.getByText('配置变更记录',{exact:true}).click();
  await page.getByText('暂无配置变更记录。').waitFor();
- await page.getByRole('button',{name:'配置助手'}).click();
- const settings=page.getByRole('dialog',{name:'技能创建助手配置'});
+ await page.getByRole('button',{name:'配置服务'}).click();
+ const settings=page.getByRole('dialog',{name:'技能生成服务配置'});
  await settings.getByLabel('模型标识').fill('my-model');
  await settings.getByRole('button',{name:'保存平台配置'}).click();
  await settings.getByRole('button',{name:'重新载入配置'}).click();
@@ -58,7 +59,8 @@ try{
  await settings.getByLabel('模型标识').fill('test-model');
  await settings.getByRole('button',{name:'保存平台配置'}).click();
  await settings.waitFor({state:'hidden'});
- await page.getByRole('button',{name:/新增内置技能/}).click();
+ await openSkillManagement(page);
+ await openNewPlatformForm(page);
  const dialog=page.getByRole('dialog',{name:'新增内置技能'});
  if(process.env.SKILL_EDITOR_SCREENSHOT){
   await page.setViewportSize({width:1440,height:900});
@@ -79,7 +81,7 @@ try{
  const s=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal(calls,1);
  assert.equal(JSON.stringify(s).includes('test-key'),false);
- await page.getByRole('button',{name:/新增内置技能/}).click();
+ await openNewPlatformForm(page);
  assert.equal(await dialog.getByLabel('技能创建指令').isVisible(),true);
  await dialog.getByLabel('技能创建指令').fill('整理课堂知识点');
  await dialog.getByRole('button',{name:'按原指令生成草稿'}).click();
@@ -93,7 +95,7 @@ try{
  accept=true;
  await dialog.getByRole('button',{name:'取消'}).click();
  await dialog.waitFor({state:'hidden'});
- await page.getByRole('button',{name:/新增内置技能/}).click();
+ await openNewPlatformForm(page);
  assert.equal(await dialog.getByLabel('选择平台模板').count(),0);
  assert.equal(await dialog.getByLabel('技能名称').count(),0);
  await dialog.getByLabel('技能创建指令').fill('整理课堂知识点');
