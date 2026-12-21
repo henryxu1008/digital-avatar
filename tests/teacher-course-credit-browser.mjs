@@ -1,0 +1,63 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {legacySeedStore as seed} from './legacy-demo-store.ts';
+import {emptyPersonal} from '../src/identity.ts';
+import {saveCourseGrantBudget} from '../src/course-grant-budget.ts';
+
+const origin='http://127.0.0.1:4241';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4241','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ let s=seed();const student=s.users.find(u=>u.id==='S001');s.users.push({...student,id:'S-COURSE',name:'测试学生',studentNumber:'2026000999'});s.personal['S-COURSE']=emptyPersonal();s.classes.find(c=>c.id==='C01').studentIds.push('S-COURSE');s=saveCourseGrantBudget(s,s.users.find(u=>u.id==='A001'),1,30);
+ browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.goto(origin);
+ await p.waitForFunction(()=>localStorage.getItem('digital-avatar-demo-v2')!==null);
+ await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
+ await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程积分发放'));await p.reload();
+ const before=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ await p.getByLabel('授课课程').selectOption('1');
+ assert.equal(await p.getByLabel('授课课程').locator('option[value="2"]').count(),0);
+ await p.getByLabel('搜索学生').fill('测试学生');
+ await p.getByLabel('选择筛选结果').check();
+ await p.getByRole('button',{name:'仅看已选'}).click();
+ assert.equal(await p.locator('.tc-list input:checked').count(),1);
+ await p.getByRole('button',{name:'查看全部'}).click();
+ await p.getByLabel('授课课程').selectOption('3');
+ const switchDialog=p.getByRole('dialog',{name:'切换课程'});
+ await switchDialog.getByRole('button',{name:'取消'}).click();
+ assert.equal(await p.getByLabel('授课课程').inputValue(),'1');
+ await p.getByLabel('授课课程').selectOption('3');
+ await switchDialog.getByRole('button',{name:'确认切换'}).click();
+ assert.equal(await p.getByLabel('授课课程').inputValue(),'3');
+ await p.getByLabel('授课课程').selectOption('1');
+ await p.getByLabel('选择筛选结果').check();
+ await p.getByRole('spinbutton',{name:'每人积分'}).fill('20');
+ await p.getByRole('alert').filter({hasText:/超出课程月度/}).waitFor({timeout:1500});
+ assert.equal(await p.getByRole('button',{name:'核对发放'}).isDisabled(),true);
+ await p.getByRole('spinbutton',{name:'每人积分'}).fill('10');
+ await p.getByRole('button',{name:'核对发放'}).click();
+ const dialog=p.getByRole('dialog',{name:'确认课程积分发放'});
+ const other=await p.context().newPage();await other.goto(origin);
+ await other.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courseGrantBudgets[0].monthlyLimit=25;localStorage.setItem(key,JSON.stringify(s))});
+ await dialog.getByRole('alert').filter({hasText:/已变化/}).waitFor();
+ assert.equal(await dialog.getByRole('button',{name:'确认发放'}).isDisabled(),true);
+ await dialog.getByRole('button',{name:'返回核对'}).click();await other.close();
+ await p.getByRole('button',{name:'核对发放'}).click();await dialog.getByRole('button',{name:'确认发放'}).click();
+ const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ assert.equal(saved.personal.T001.points,s.personal.T001.points-20);
+ assert.equal(saved.personal.S001.points,s.personal.S001.points+10);
+ assert.equal(saved.personal['S-COURSE'].points,s.personal['S-COURSE'].points+10);
+ assert.deepEqual(saved.personal.S002,before.personal.S002);
+ await p.getByRole('button',{name:'发放记录'}).click();
+ await p.getByLabel('搜索记录').fill('不存在的学生');
+ assert.equal(await p.getByRole('button',{name:'导出筛选记录'}).isDisabled(),true);
+ await p.getByRole('button',{name:'清除筛选'}).click();
+ const download=p.waitForEvent('download');await p.getByRole('button',{name:'导出筛选记录'}).click();
+ assert.equal((await download).suggestedFilename(),'课程积分发放记录.csv');
+ await p.getByRole('button',{name:'查看明细'}).click();
+ await p.getByRole('dialog',{name:'发放明细'}).getByRole('button',{name:'关闭'}).click();
+ assert.deepEqual(errors,[]);console.log('Teacher course credit browser flow passed');
+}finally{if(browser)await browser.close();server.kill()}
+

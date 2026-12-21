@@ -22,6 +22,7 @@ try{
  await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},s);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
  if(process.env.CREDIT_SCREENSHOT)await p.screenshot({path:process.env.CREDIT_SCREENSHOT});
+ await p.getByRole('button',{name:'指定账户',exact:true}).click();
  await p.getByRole('button',{name:'学生',exact:true}).click();
  await p.getByLabel('搜索账户').fill('测试账号');await p.getByLabel('选择筛选结果').check();
  await p.getByRole('button',{name:'下一页'}).click();assert.equal(await p.locator('.cw-account input:checked').count(),1);
@@ -30,8 +31,8 @@ try{
  await p.getByLabel('仅看已选').check();
  await p.getByRole('button',{name:'教师',exact:true}).click();
  await p.getByRole('dialog',{name:'切换账户类型'}).getByRole('button',{name:'取消'}).click();
- await p.getByLabel('发放备注').fill('实训补充');
- await p.getByLabel('每人积分').fill('12.5');await p.getByRole('button',{name:'核对并分配'}).click();
+ await p.getByRole('textbox',{name:/发放备注/}).fill('实训补充');
+ await p.getByRole('spinbutton',{name:'每人积分'}).fill('12.5');await p.getByRole('button',{name:'核对并分配'}).click();
  const dialog=p.getByRole('dialog',{name:'确认积分分配'});await dialog.getByRole('button',{name:'取消'}).click();
  await p.getByRole('button',{name:'核对并分配'}).click();await dialog.getByRole('button',{name:'确认分配'}).click();
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
@@ -64,6 +65,7 @@ try{
  await p.getByLabel('抽成比例（%）').fill('30');await q.getByLabel('抽成比例（%）').fill('40');
  await q.getByRole('button',{name:'保存规则'}).click();
  await p.getByRole('button',{name:'载入最新规则'}).click();assert.equal(await p.getByLabel('抽成比例（%）').inputValue(),'40');
+ await p.locator('.cw-advanced > summary').click();await q.locator('.cw-advanced > summary').click();
  await p.getByRole('button',{name:'设置上限'}).first().click();
  await q.getByRole('button',{name:'设置上限'}).first().click();
  await q.getByRole('dialog',{name:'课程发放额度'}).getByLabel('月度上限').fill('200');

@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {Store,User} from './identity';
 import {canManageAdminPage} from './admin-roles';
-import {managedSkillStatus,configureManagedSkill,testManagedSkill,managedSkillConfigHistory,ManagedSkillError} from './managed-skill-client';
+import {managedSkillStatus,configureManagedSkill,testManagedSkill,managedSkillConfigHistory,ManagedSkillError,staticSkillPreview} from './managed-skill-client';
 import type {ManagedSkillStatus,ManagedSkillConfig,ManagedSkillConfigChange} from './managed-skill-client';
 import {defaultCreationPolicy} from './skill-creation-policy';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -87,7 +87,7 @@ export function SkillCreationSettings({store,user,notify}:{store:Store;user:User
   {status?.config?<div className="creation-settings-meta"><span className="cap-status on">{status.config.policy.enabled?'已启用':'已停用'}</span><span>模型 · {status.config.model}</span><span>输入 {status.config.inputRate} / 输出 {status.config.outputRate} 积分 / 1000 Token</span></div>:
    <p className="muted">{error|| (status?'尚未配置平台生成模型。':'正在连接平台技能服务…')}</p>}
   {status&&!status.canManage&&<p className="muted">当前服务端会话没有技能管理权限。</p>}
-  {error&&!draft&&<button onClick={()=>setRefresh(x=>x+1)}>重新连接</button>}
+  {error&&!draft&&!staticSkillPreview&&<button onClick={()=>setRefresh(x=>x+1)}>重新连接</button>}
   {testResult&&<p className="muted" role="status">{testResult}</p>}
   {status?.canManage&&<details className="cap-usage-guide" onToggle={e=>setHistoryOpen(e.currentTarget.open)}>
    <summary>配置变更记录</summary>

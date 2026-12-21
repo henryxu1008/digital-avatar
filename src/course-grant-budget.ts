@@ -9,7 +9,13 @@ export function campusMonth(date:Date){
 }
 export function courseGrantUsage(s:Store,courseId:number,now=new Date()){
  const month=campusMonth(now);
- const used=roundPoints(Object.values(s.personal).flatMap(p=>p.ledger).filter(l=>l.courseId===courseId&&l.grantId&&l.amount>0&&l.id>1000000000000&&Number.isFinite(new Date(l.id).getTime())&&campusMonth(new Date(l.id))===month).reduce((n,l)=>n+l.amount,0));
+ const used=roundPoints(Object.values(s.personal).flatMap(p=>p.ledger).filter(l=>{
+  if(l.courseId!==courseId||!l.grantId||l.amount<=0)return false;
+  // Ledger IDs can advance beyond wall-clock time to stay unique.
+  const recorded=l.grantTime?Date.parse(l.grantTime):NaN;
+  const timestamp=Number.isFinite(recorded)?recorded:l.id>1000000000000?l.id:NaN;
+  return Number.isFinite(new Date(timestamp).getTime())&&campusMonth(new Date(timestamp))===month;
+ }).reduce((n,l)=>n+l.amount,0));
  const limit=s.courseGrantBudgets?.find(b=>b.courseId===courseId)?.monthlyLimit;
  return {month,used,limit,remaining:limit===undefined?undefined:roundPoints(Math.max(0,limit-used))};
 }

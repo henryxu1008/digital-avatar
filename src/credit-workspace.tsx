@@ -9,6 +9,8 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {CreditCodeWorkspace} from './credit-code-workspace';
 import {CourseBudgetPanel} from './course-budget-panel';
 import {commissionPolicy,saveCommissionPolicy} from './settlement-policy';
+import {ScopeAllocationForm,DistributionJobs,useDistributionRunner} from './credit-distribution-workspace';
+import {distributionCounts} from './credit-distribution-jobs';
 import './credit-workspace.css';
 
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void};
@@ -20,13 +22,22 @@ const tabs=['积分分配','兑换码','规则与预算','发放记录'] as cons
 
 export function CreditWorkspace(props:Props){
  const [tab,setTab]=useState<typeof tabs[number]>('积分分配');
+ const [mode,setMode]=useState<'scope'|'manual'>('scope');
+ const runner=useDistributionRunner(props);
  return <div className="credit-workspace">
   <header className="cw-heading"><div><h1>额度与兑换码</h1><p>分配账户积分，管理兑换码与结算规则。</p></div></header>
   <nav className="cw-tabs" aria-label="额度管理分区">{tabs.map(t=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
-  <div hidden={tab!=='积分分配'}><AllocationForm {...props}/></div>
+  <div hidden={tab!=='积分分配'}>
+   <div className="cw-segment cw-mode" aria-label="发放方式">
+    <button aria-pressed={mode==='scope'} onClick={()=>setMode('scope')}>范围发放</button>
+    <button aria-pressed={mode==='manual'} onClick={()=>setMode('manual')}>指定账户</button>
+   </div>
+   <div hidden={mode!=='scope'}><ScopeAllocationForm store={props.store} runner={runner}/></div>
+   <div hidden={mode!=='manual'}><AllocationForm {...props}/></div>
+  </div>
   <div hidden={tab!=='兑换码'}><CreditCodeWorkspace {...props}/></div>
-  <div hidden={tab!=='规则与预算'}><CreditRules {...props}/><CourseBudgetPanel {...props}/></div>
-  <div hidden={tab!=='发放记录'}><AllocationRecords {...props}/></div>
+  <div hidden={tab!=='规则与预算'}><CreditRules {...props}/><details className="cw-advanced"><summary>高级设置 · 课程月度预算</summary><CourseBudgetPanel {...props}/></details></div>
+  <div hidden={tab!=='发放记录'}><DistributionJobs store={props.store} runner={runner}/><AllocationRecords {...props}/></div>
  </div>
 }
 
@@ -151,7 +162,12 @@ function CreditRules({store,user,setStore,notify}:Props){
 }
 
 function allBatches(store:Store):AllocationBatch[]{
- const batches=[...(store.creditAllocationBatches||[])];
+ const jobs=store.creditDistributionJobs||[],chunkIds=new Set(jobs.flatMap(j=>j.batchIds));
+ const batches:AllocationBatch[]=[...(store.creditAllocationBatches||[]).filter(b=>!chunkIds.has(b.id))];
+ for(const j of jobs){
+  const successful=j.recipients.filter(r=>r.status==='success');
+  if(successful.length)batches.push({id:j.id,role:j.role,amount:j.amount,recipients:successful.map(({id,name})=>({id,name})),actorId:j.actorId,time:j.createdAt,total:roundPoints(distributionCounts(j).success*j.amount),note:j.note});
+ }
  for(const u of store.users){
   if(u.role!=='教师端')continue;
   for(const l of store.personal[u.id]?.ledger||[]){
