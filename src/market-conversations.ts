@@ -2,7 +2,7 @@ import {captureMarketMemory,recallOwnServiceMemory,recallCourseMemory} from './a
 import {demoVisitorCredential} from './visitor-auth.ts';
 import {validServicePolicy,serviceFreeReason,estimateTokens,serviceCost} from './service-policy.ts';
 import type {GrsaiResult} from './grsai-client';
-import {effectivePointRates} from './model-point-pricing.ts';
+import {effectivePointRates,modelPointRates} from './model-point-pricing.ts';
 import type {ChatAttachment} from './chat-attachments';
 import type {VisitorCredential} from './visitor-auth.ts';
 import {shareAccess} from './personal-avatar.ts';
@@ -92,7 +92,7 @@ export function updateMarketConversation(s:Store,p:MarketPrincipal,id:string,cha
  const next={...current,...(title!==undefined?{title}:{}),...(change.archived!==undefined?{archivedAt:change.archived?(current.archivedAt||now()):undefined}:{})};
  return {...s,marketConversations:(s.marketConversations||[]).map(c=>c.id===id?next:c)};
 }
-export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number):string|undefined{
+export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,useModelRates=false):string|undefined{
  const buyer=principalKey(s,p);if(!buyer)return '登录状态已失效，请重新登录。';
  const entry=resolveMarketEntry(s,platform,key,p);if(!entry?.products[0]?.policy)return '服务已下架或课程授权已失效，请重新选择服务。';
  if(entry.products[0].policy.pricingMode==='model'&&modelId===undefined)return '本服务需由平台匹配已配置费率的模型，请联系管理员。';
@@ -101,7 +101,7 @@ export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgen
  if(evidence&&(!evidence.name||!evidence.excerpt.trim()||evidence.excerpt.length>800))return '附件摘录无效，请重新选择文件。';
  if(contentBlocked(s,value,'对话输入'))return '消息未通过内容安全规则，请调整后重试。';
  if(evidence&&contentBlocked(s,evidence.excerpt,'对话输入'))return '附件摘录未通过内容安全规则，本次不会扣费。';
- const quote=serviceTurnEstimate(s,entry,buyer,value,documentHit,mode,evidence,modelId);
+ const quote=serviceTurnEstimate(s,entry,buyer,value,documentHit,mode,evidence,modelId,undefined,useModelRates);
  if(!quote||!Number.isFinite(quote.points)||quote.points<0)return '服务计费配置不可用，请联系服务提供者。';
  if(contentBlocked(s,quote.answer,'对话输出'))return '当前回复未通过内容安全规则，本次不会扣费。请调整问题后重试。';
  const visitor='visitorId' in p?s.visitorAccounts?.find(v=>v.id===p.visitorId):undefined;
@@ -126,9 +126,9 @@ export function appendMarketMessage(s:Store,p:MarketPrincipal,platform:DiscoverA
 
 // Capture the configuration when Send is pressed. Completion rechecks current
 // access and balances while retaining the configuration used for this turn.
-export function prepareCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,sessionId?:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],evidence?:AttachmentEvidence,modelId?:number){
+export function prepareCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,sessionId?:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],evidence?:AttachmentEvidence,modelId?:number,useModelRates=false){
  const buyerId=principalKey(s,p),entry=resolveMarketEntry(s,platform,key,p),value=text.trim();
- if(!buyerId||!key.startsWith('course-service:')||entry?.products[0]?.policy?.courseId===undefined||!learningModes.includes(mode)||serviceSendIssue(s,p,platform,key,value,documentHit,mode,evidence,modelId))return;
+ if(!buyerId||!key.startsWith('course-service:')||entry?.products[0]?.policy?.courseId===undefined||!learningModes.includes(mode)||serviceSendIssue(s,p,platform,key,value,documentHit,mode,evidence,modelId,useModelRates))return;
  if(documentHit&&selectedSources&&!selectedSources.includes(documentHit.material))return;
  if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===key&&!c.archivedAt))return;
  return {id:crypto.randomUUID(),store:s,entry,buyerId,text:value,sessionId,documentHit,mode,selectedSources,evidence,modelId};
@@ -156,7 +156,7 @@ export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAg
 export function completeExternalMarketTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],entry:MarketEntry,input:string,sessionId:string|undefined,attachment:ChatAttachment|undefined,result:GrsaiResult):Store{
  const current=resolveMarketEntry(s,platform,entry.key,p),buyer=principalKey(s,p);
  if(!buyer||!current||current.products[0]?.id!==entry.products[0]?.id||current.products[0]?.updatedAt!==entry.products[0]?.updatedAt||
-  serviceSendIssue(s,p,platform,entry.key,input,undefined,'课堂答疑',undefined,result.pricingModelId)||sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===entry.key&&!c.archivedAt))return s;
+  serviceSendIssue(s,p,platform,entry.key,input,undefined,'课堂答疑',undefined,result.pricingModelId,!!result.pointRates)||sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===entry.key&&!c.archivedAt))return s;
  return consumeServiceTurn(s,p,current,buyer,input,sessionId,attachment,undefined,'课堂答疑',undefined,undefined,result);
 }
 // Historical fixed-price offers cannot create new charges.
@@ -189,10 +189,10 @@ export function cancelMarketOffer(s:Store,p:MarketPrincipal,sessionId:string,mes
  return {...s,marketConversations:(s.marketConversations||[]).map(x=>x.id===c.id?{...x,messages:[...x.messages,{id:messageId+'-cancel',role:'分身',text:'已取消本次服务，未扣除积分。'}]}:x)};
 }
 
-export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,sessionId?:string){
+export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,sessionId?:string,useModelRates=false){
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  if(!product||!policy)return;
- const rates=effectivePointRates(s,policy,modelId);if(!rates)return;
+ const rates=useModelRates?modelPointRates(s,modelId):effectivePointRates(s,policy,modelId);if(!rates)return;
  const buyer=activeUser(s,buyerId);
  const courseQA=policy.courseId!==undefined&&buyer?resolvePublishedCourseQA(s,buyer,policy.courseId,input):undefined;
  const course=policy.courseId!==undefined&&buyer&&courseIds(s,buyer).includes(policy.courseId)?s.courses.find(c=>c.id===policy.courseId):undefined;
@@ -214,10 +214,11 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  const configStore=snapshot?.store||s;
  const pricingModelId=external?.pricingModelId??snapshot?.modelId;
- const quote=serviceTurnEstimate(configStore,entry,buyerId,input,documentHit,mode,snapshot?.evidence,pricingModelId,requestedSessionId);
+ const useModelRates=!!external?.pointRates;
+ const quote=serviceTurnEstimate(configStore,entry,buyerId,input,documentHit,mode,snapshot?.evidence,pricingModelId,requestedSessionId,useModelRates);
  if(!product||!policy||!quote)return s;
- const rates=effectivePointRates(s,policy,pricingModelId);
- if(!rates||policy.pricingMode==='model'&&(!external?.pointRates||JSON.stringify(rates)!==JSON.stringify(external.pointRates)))return s;
+ const rates=useModelRates?modelPointRates(s,pricingModelId):effectivePointRates(s,policy,pricingModelId);
+ if(!rates||policy.pricingMode==='model'&&!external?.pointRates||useModelRates&&JSON.stringify(rates)!==JSON.stringify(external?.pointRates))return s;
  if(external&&(!external.text.trim()||!Number.isSafeInteger(external.inputTokens)||external.inputTokens<0||!Number.isSafeInteger(external.outputTokens)||external.outputTokens<0))return s;
  const answer=external?.text||quote.answer,inputTokens=external?.inputTokens??quote.inputTokens,outputTokens=external?.outputTokens??quote.outputTokens;
  const points=external?serviceCost({...policy,...rates},inputTokens,outputTokens):quote.points;

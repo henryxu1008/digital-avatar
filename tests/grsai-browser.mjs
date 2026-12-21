@@ -16,7 +16,7 @@ s=bindSkill(s,seller,'builtin-outline',avatarId,true);
 s=saveTrainingProduct(s,seller,{name:'测试商品',description:'整理提纲',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
 const id=productsFor(s,seller)[0].id;
 s=changeTrainingProduct(s,seller,id,'submit');s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
-s.models.push({id:999,provider:'Grsai',name:'test-model',enabled:true});
+s.models.push({id:999,provider:'Grsai',name:'test-model',enabled:true,pointRates:{inputRate:'2',outputRate:'4'}});
 s.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,automaticRouting:false};
 s.platformAgents=[...(s.platformAgents||[]),{id:'test-agent-ref',name:'引用测试智能体',modelId:999,intro:'',prompt:'',knowledge:'',skillIds:[],welcome:''}];
 const origin='http://127.0.0.1:4283',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4283','--strictPort'],{stdio:'ignore'});
@@ -61,7 +61,7 @@ try{
  assert.equal(await modelDialog.getByLabel('接口协议').getByText(/Grsai/).count(),0);
 
  await modelDialog.getByLabel('接入类型').selectOption('local');await modelDialog.getByLabel('接口协议').selectOption('ollama');await modelDialog.getByLabel('Ollama 服务地址').fill('http://localhost:11434');
- await modelDialog.getByRole('button',{name:'保存模型'}).click();
+ await modelDialog.getByRole('tab',{name:'积分与成本'}).click();await modelDialog.getByLabel('输入费率（积分 / 1000 Token）').fill('1');await modelDialog.getByLabel('输出费率（积分 / 1000 Token）').fill('2');await modelDialog.getByRole('button',{name:'保存模型'}).click();
  await p.route('http://localhost:11434/api/chat',async route=>{
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type','access-control-allow-methods':'POST,OPTIONS'};
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});

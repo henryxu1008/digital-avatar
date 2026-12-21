@@ -46,6 +46,7 @@ try{
  await btn('资源广场').click();
  await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
+ await p.getByLabel('输入工具说明').click();
  await p.getByText(/单个文件不超过 2 MB/).waitFor();
  await p.locator('.market-compose input[type=file]').setInputFiles({name:'过大.txt',mimeType:'text/plain',buffer:Buffer.alloc(2*1024*1024+1,65)});
  await p.getByText(/单个文件不超过 2 MB。/).last().waitFor();

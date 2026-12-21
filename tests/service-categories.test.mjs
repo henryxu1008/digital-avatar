@@ -29,9 +29,18 @@ test('administrators configure shared service categories',()=>{
  assert.equal(validServicePolicy(store,teacher,policy,true),true);
 });
 
-test('category deletion preserves references and the last enabled category',()=>{
+test('all categories may be disabled and new publishing requires an enabled category',()=>{
+ const s=seedStore(),admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
+ const stopped=updateServiceCategory(s,admin,'经济学与管理学',false);
+ assert.deepEqual(enabledServiceCategories(stopped),[]);
+ assert.equal(validServicePolicy(stopped,teacher,{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}),false);
+ assert.equal(validServicePolicy(stopped,teacher,{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]},true),true);
+ assert.deepEqual(enabledServiceCategories(updateServiceCategory(stopped,admin,'经济学与管理学',true)),['经济学与管理学']);
+});
+
+test('category deletion preserves references and permits removing the last unused category',()=>{
  let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
- assert.equal(deleteServiceCategory(s,admin,'经济学与管理学'),s);
+ assert.deepEqual(serviceCategorySettings(deleteServiceCategory(s,admin,'经济学与管理学')),[]);
  s=updateServiceCategory(s,admin,'临时分类',true,true);
  assert.equal(deleteServiceCategory(s,teacher,'临时分类'),s);
  const referenced={...s,platformServices:[{id:'p1',category:'临时分类',published:false}]};

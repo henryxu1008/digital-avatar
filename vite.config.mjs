@@ -34,6 +34,7 @@ const executionProxy=executionTarget?{'/api/learning-execution':{target:executio
 // Keep the first browser navigation stable by prebundling React's JSX runtimes.
 export default {
   plugins: [uiLanguagePlugin(),grsaiDev,managedSkillsDev],
+  resolve: {dedupe:['react','react-dom']},
   server: {proxy:executionProxy},
   preview: {proxy:executionProxy},
   worker: {format:'es'},
@@ -41,6 +42,6 @@ export default {
   // Keep unrelated PostCSS configuration in parent directories out of this project.
   css: {postcss: {plugins: []}},
   optimizeDeps: {
-    include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime','quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync']
+    include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime','lucide-react','quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync']
   }
 };

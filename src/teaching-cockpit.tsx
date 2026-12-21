@@ -9,8 +9,8 @@ import {TeachingNoticeList} from './teaching-notice-list';
 import {HomeIcon,HomePanelHeading,HomeWelcome} from './home-dashboard-ui';
 import './teaching-cockpit.css';
 
-type Props={store:Store;user:User;initialRoomId?:string;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];onNotice:(classId?:string)=>void;onWithdraw:(id:number)=>void;onPage:(page:string,courseId?:number,runId?:string,status?:string)=>void;onWork:(w:Work)=>void;onFollowUp:(courseId:number,studentId:string)=>void;onNewConversation:()=>void};
-export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNotice,onWithdraw,onPage,onWork,onFollowUp,onNewConversation}:Props){
+type Props={store:Store;user:User;initialRoomId?:string;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];leaveGuard?:{current:(()=>boolean)|null};onNotice:(classId?:string)=>void;onWithdraw:(id:number)=>void;onPage:(page:string,courseId?:number,runId?:string,status?:string)=>void;onWork:(w:Work)=>void;onFollowUp:(courseId:number,studentId:string)=>void};
+export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNotice,onWithdraw,onPage,onWork,onFollowUp,leaveGuard}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user),courses=data.courses;
  const noticeClasses=classes.filter(c=>c.studentIds.some(id=>store.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用')));
  const [taskPage,setTaskPage]=useState(0),[allTasks,setAllTasks]=useState(false),[allCourses,setAllCourses]=useState(false);
@@ -33,7 +33,7 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  const feedbackPages=Math.max(1,Math.ceil(feedback.length/8)),currentFeedbackPage=Math.min(feedbackPage,feedbackPages-1);
  return <div className="student-home student-home-v3 student-home-premium student-home-chat teaching-home">
  <HomeWelcome user={user} greetingName={user.name.endsWith('老师')?user.name:user.name+'老师'} points={store.personal[user.id]?.points||0} pointsLabel="个人积分余额" onPoints={()=>onPage('个人积分')}/>
- <div className="home-chat-layout"><ConversationHome onNewPage={onNewConversation} onManageGroups={()=>onPage('分组管理')} onBrowse={()=>onPage('资源广场')} store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform}/>
+ <div className="home-chat-layout"><ConversationHome leaveGuard={leaveGuard} onManageGroups={()=>onPage('分组管理')} onBrowse={()=>onPage('资源广场')} store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform}/>
  <div className="home-balanced home-quick-sidebar">
  <section className="home-panel home-priority-tasks"><HomePanelHeading title="教学待办" icon={<HomeIcon kind="task"/>} count={tasks.length} action={<button className="text-link" onClick={()=>onPage('作业与测验')}>作业与测验 →</button>}/>
  {(allTasks?tasks.slice(currentPage*8,currentPage*8+8):tasks.slice(0,3)).map(t=><div className="home-task-row" key={t.key}><div><b>{t.title}</b><small>{t.sub} · {t.type}</small></div><button onClick={t.action}>{t.button}</button></div>)}

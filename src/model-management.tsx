@@ -9,6 +9,8 @@ import {ModelCatalogRow} from './model-catalog-row';
 import type {Model,Store,User} from './identity';
 import {activeUser,audit} from './identity';
 import {canManageAdminPage} from './admin-roles';
+import {authorizeToken,settleToken} from './token-accounting';
+import {persistEditorStore} from './local-persistence';
 import {connectionKinds,connectionLabels,connectionScope,isLocalConnection,modelConnection,configuredModel,connectionIdentity,modelDestination,validConnection,validModelName,testModelConnection} from './model-connection';
 import type {ConnectionKind,ModelConnection} from './model-connection';
 import {exportGrsaiProducts} from './grsai-products';
@@ -35,6 +37,7 @@ import {calculatePricing,defaultPricingCalculator,matchesPricing,pricingInputKey
 
 const blank=():ModelConnection=>({kind:'cloud-compatible',endpoint:''});
 export function ModelManagement({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void}){
+ const latestStore=useRef(store);latestStore.current=store;
  const [editing,setEditing]=useState<number|'new'|null>(null),[provider,setProvider]=useState(''),[name,setName]=useState(''),[connection,setConnection]=useState<ModelConnection>(blank);
  const [configSection,setConfigSection]=useState<ConfigSection>('basic');
  const [capabilities,setCapabilities]=useState<CapabilityDraft>({inputs:['text'],outputs:['text'],tasks:['chat'],features:[]});
@@ -220,8 +223,15 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   const controller=new AbortController();abort.current=controller;setBusy(true);setResult('');setPreview(undefined);
   try{
    if(testMode==='text'&&c){
+    const auth=authorizeToken(store,user,m.id,'模型连接测试','平台');
+    if(!auth)throw Error('请先配置模型的输入和输出积分费率。');
     const r=!key&&serverModel(user.id,m)?await serverChat(user.id,m,'',question,controller.signal):await testModelConnection(c,m.name,key||shared,question,controller.signal);
-    if(!controller.signal.aborted)setResult(r.text+'\n模型 · '+r.model);
+    if(!controller.signal.aborted){
+     const current=latestStore.current,next=settleToken(current,user,auth,r);
+     if(next===current)throw Error('本轮未结算，请检查模型配置。');
+     persistEditorStore(next,current);setStore(next);
+     setResult(r.text+'\n模型 · '+r.model+' · 平台用量已记录');
+    }
    }else if(testMode!=='text'&&m.mediaBilling&&validMediaBilling(m,m.mediaBilling)){
     const r=await generateMedia(m.mediaBilling,m.name,testMode,question,testMode==='image-generation'?1:5,key||shared,controller.signal);
     if(!controller.signal.aborted){setPreview({url:URL.createObjectURL(r.blob),task:testMode});setResult('媒体测试成功。')}

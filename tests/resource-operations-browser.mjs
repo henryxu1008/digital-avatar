@@ -35,7 +35,9 @@ try{
  await page.getByText(/经济学教学服务 · 已发布/).waitFor();
  await btn('分类设置').click();
  assert.equal(await btn('添加分类').isDisabled(),true);
- assert.equal(await page.getByRole('button',{name:'停用 经济学与管理学'}).isDisabled(),true);
+ await page.getByRole('button',{name:'停用 经济学与管理学'}).click();
+ await page.getByText(/当前没有启用分类/).waitFor();
+ await page.getByRole('button',{name:'启用 经济学与管理学'}).click();
  await page.getByLabel('新增分类').fill('经济学与管理学');await btn('添加分类').click();
  await page.getByRole('alert').filter({hasText:'未使用'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'删除 经济学与管理学'}).isDisabled(),true);
@@ -46,7 +48,10 @@ try{
  await page.getByRole('button',{name:'停用 金融分析'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'停用 经济学与管理学'}).isEnabled(),true);
  await page.getByRole('button',{name:'停用 经济学与管理学'}).click();
- assert.equal(await page.getByRole('button',{name:'停用 金融分析'}).isEnabled(),false);
+ assert.equal(await page.getByRole('button',{name:'停用 金融分析'}).isEnabled(),true);
+ await page.getByRole('button',{name:'停用 金融分析'}).click();
+ await page.getByText(/当前没有启用分类/).waitFor();
+ await page.getByRole('button',{name:'启用 金融分析'}).click();
  await page.getByRole('button',{name:'启用 经济学与管理学'}).click();
  await btn('平台服务').click();await btn('编辑').click();await dialog.getByRole('button',{name:'调整智能体配置'}).click();
  assert.equal(await dialog.getByLabel('智能体名称').inputValue(),'经济学助手');

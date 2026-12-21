@@ -18,6 +18,7 @@ import {productPersonality,personalityInstruction} from './avatar-personality.ts
 import {smartDecision,supportsVision,automaticTextModels} from './smart-model-routing.ts';
 import {validModelPointRates} from './model-point-pricing.ts';
 import {capabilityCandidates} from './capability-routing.ts';
+import {conversationModels} from './conversation-models.ts';
 
 export function marketRoutingDecision(s:Store,entry:MarketEntry,mode:LearningMode,request:{text:string;hasImage:boolean},useSmart=true){
  const routing=routingFor(s),courseId=entry.products[0]?.policy?.courseId;
@@ -30,12 +31,13 @@ export function marketRoutingDecision(s:Store,entry:MarketEntry,mode:LearningMod
  return smartDecision(s,useSmart?routing.smartRouting:undefined,request,{pinnedId,fallbackId,visionId,localOnly,automatic:routing.automaticRouting,requirePointRates:entry.products[0]?.policy?.pricingMode==='model'});
 }
 
-export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mode:LearningMode,request?:{text:string;hasImage:boolean}){
+export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mode:LearningMode,request?:{text:string;hasImage:boolean},preferredId?:number){
  const courseId=entry.products[0]?.policy?.courseId,routing=routingFor(s);
  const sensitive=courseId!==undefined&&routing.sensitiveCourseIds.includes(courseId);
  const user='userId' in p?activeUser(s,p.userId):undefined;
  if(routing.restrictUsers&&(!user||!routing.allowedUserIds.includes(user.id)))return [];
  if(entry.ownerId){const owner=s.users.find(u=>u.id===entry.ownerId);if(!owner||!skillsFor(s,owner).some(k=>k.id===entry.products[0]?.skillId&&k.enabled&&isInstructionSkill(k)))return []}
+ if(preferredId!==undefined)return conversationModels(s,p,entry,!!request?.hasImage).filter(m=>m.id===preferredId);
  const smart=routing.smartRouting;
  const decision=marketRoutingDecision(s,entry,mode,request||{text:'',hasImage:false},!!request);
  const useDecision=!!request&&(!!smart?.enabled||decision.source==='capability'||decision.source==='automatic');

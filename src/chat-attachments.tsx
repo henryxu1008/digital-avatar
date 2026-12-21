@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {liveRuntimeValues} from './runtime-settings';
 
+function attachmentSize(bytes:number){return bytes<1024?bytes+' B':bytes<1024*1024?(bytes/1024).toFixed(1)+' KB':(bytes/(1024*1024)).toFixed(1)+' MB'}
 export type ChatAttachment={id:string;name:string;size:number;type:string};
 const allowed=/\.(png|jpe?g|gif|webp|bmp|pdf|docx?|pptx?|xlsx?|csv|txt|md|zip|rar|7z|mp3|wav|m4a|mp4|mov)$/i;
 export function attachmentIssue(file:File,limit=liveRuntimeValues().attachmentLimitMB):string|undefined{
@@ -32,7 +33,7 @@ export function PendingAttachment({file,onRemove,disabled=false}:{file:File;onRe
  },[file]);
  return <div className="pending-attachment">
   {url&&<img src={url} alt="待发送图片预览"/>}
-  <span>待发送 · {file.name} · {(file.size/1024).toFixed(1)} KB</span>
+  <span>待发送 · {file.name} · {attachmentSize(file.size)}</span>
   <button type="button" disabled={disabled} onClick={onRemove}>移除</button>
  </div>;
 }
@@ -66,7 +67,7 @@ export function AttachmentView({attachment,autoPreview=false,managePreview=false
   }catch{if(active.current)setError('无法解析此文档，请下载查看。')}
   finally{if(active.current)setPreviewing(false)}
  }
- return <div className="chat-attachment">{url||managePreview?<span>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</span>:<button type="button" onClick={open}>{attachment.name} · {(attachment.size/1024).toFixed(1)} KB</button>}
+ return <div className="chat-attachment">{url||managePreview?<span>{attachment.name} · {attachmentSize(attachment.size)}</span>:<button type="button" onClick={open}>{attachment.name} · {attachmentSize(attachment.size)}</button>}
   {managePreview&&<button type="button" aria-expanded={!!url} disabled={opening} onClick={()=>url?hidePreview():void open()}>{opening?'正在读取…':url?'收起预览':'预览'}</button>}
   {url&&<>
    {/\.(png|jpe?g|gif|webp|bmp)$/i.test(attachment.name)&&<img src={url} alt={attachment.name}/>}

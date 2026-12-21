@@ -65,7 +65,7 @@ export function connectionUrl(c:ModelConnection,model?:string){
 // Browser tests send data only to the explicitly configured endpoint. Keys are never persisted.
 export async function testModelConnection(c:ModelConnection,model:string,key:string,question:string,signal?:AbortSignal):Promise<GrsaiResult>{
  if(!validConnection(c)||!validModelName(model)||!question.trim())throw Error('请检查模型名称、接入地址和测试问题。');
- return requestModelConnection(c,model,key,[{role:'user',content:question}],signal,false);
+ return requestModelConnection(c,model,key,[{role:'user',content:question}],signal,true);
 }
 export type ModelImage={mime:'image/png'|'image/jpeg'|'image/webp';base64:string};
 export async function requestModelConnection(c:ModelConnection,model:string,key:string,messages:GrsaiMessage[],signal?:AbortSignal,requireUsage=true,image?:ModelImage):Promise<GrsaiResult>{
@@ -119,6 +119,6 @@ export async function requestModelConnection(c:ModelConnection,model:string,key:
  const output=c.kind==='anthropic'?body?.usage?.output_tokens:c.kind==='gemini'?
   (Number.isSafeInteger(body?.usageMetadata?.candidatesTokenCount)?body.usageMetadata.candidatesTokenCount+(body.usageMetadata.thoughtsTokenCount||0):undefined):
   c.kind==='ollama'?body.eval_count:body?.usage?.completion_tokens;
- if(requireUsage&&(!Number.isSafeInteger(input)||input<0||!Number.isSafeInteger(output)||output<0))throw Error('服务未返回有效 Token 用量，本轮不结算。');
+ if(requireUsage&&(!Number.isSafeInteger(input)||input<0||!Number.isSafeInteger(output)||output<0||input+output<=0))throw Error('服务未返回有效 Token 用量，本轮不结算。');
  return {text,inputTokens:Number.isSafeInteger(input)&&input>=0?input:0,outputTokens:Number.isSafeInteger(output)&&output>=0?output:0,model:typeof body.model==='string'?body.model:model};
 }

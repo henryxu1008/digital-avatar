@@ -17,8 +17,7 @@ export function serviceCategoryReferences(s:Store,name:string):number{
 }
 export function deleteServiceCategory(s:Store,u:User,name:string):Store{
  const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),item=settings.find(c=>c.name===name);
- if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||serviceCategoryReferences(s,name)>0||
-  item.enabled&&!settings.some(c=>c.name!==name&&c.enabled))return s;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||serviceCategoryReferences(s,name)>0)return s;
  return audit({...s,serviceCategorySettings:settings.filter(c=>c.name!==name),serviceCategoryRevision:1},actor,'删除业务分类 '+name);
 }
 export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean,create=false):Store{
@@ -26,7 +25,6 @@ export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!value||value.length>20||['全部','未分类','群聊'].includes(value))return s;
  const old=settings.find(c=>c.name===value);
  if(create?!!old:!old)return s;
- if(!enabled&&!settings.some(c=>c.name!==value&&c.enabled))return s;
  if(old?.enabled===enabled)return s;
  const next=create?[...settings,{name:value,enabled}]:settings.map(c=>c.name===value?{...c,enabled}:c);
  return audit({...s,serviceCategorySettings:next,serviceCategoryRevision:1},actor,(create?'新增':enabled?'启用':'停用')+'业务分类 '+value);

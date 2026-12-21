@@ -47,6 +47,7 @@ export function PlatformServicePanel({store,user,agents,setStore,notify}:{store:
  <label className="field">服务名称<input required maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label>
  <label className="field">服务说明<textarea required maxLength={1000} value={draft.description} onChange={e=>patch({description:e.target.value})}/></label>
  <label className="field">业务分类<select required value={draft.category} onChange={e=>patch({category:e.target.value})}>{!categories.includes(draft.category)&&<option value="">请选择启用分类</option>}{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+ {!categories.length&&<p role="alert">暂无启用分类，请先在分类设置中启用或添加分类后再发布。</p>}
  <label className="field">计费方式<select value={draft.pricingMode} onChange={e=>patch({pricingMode:e.target.value as 'model'|'product'})}><option value="product">服务单独定价</option><option value="model" disabled={!hasPricedModels(store)}>使用模型积分费率</option></select></label>
  {!hasPricedModels(store)&&<p className="muted">暂无已启用且配置积分费率的文本模型。请先在模型目录完成配置。</p>}
  {draft.pricingMode==='model'?<p className="muted">按每轮实际调用模型的积分费率结算。</p>:<>{(['inputRate','outputRate'] as const).map(k=><label className="field" key={k}>{k==='inputRate'?'输入':'输出'}费率（积分 / 1000 Token）<input required inputMode="decimal" aria-invalid={!!draft[k]&&!validTokenRate(draft[k])} value={draft[k]} onChange={e=>patch({[k]:e.target.value})}/></label>)}

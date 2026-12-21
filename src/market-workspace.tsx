@@ -53,7 +53,7 @@ import {effectivePointRates,modelPointRates,affordableFallback} from './model-po
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
 type MarketDraft={text:string;product:string;file?:File;mode?:LearningMode;sources?:string[]};
-export function MarketConversation({store,setStore,platform,principal,entryKey,drafts,initialText,sessionId}:{principal:MarketPrincipal;entryKey:string;sessionId?:string;initialText?:string;drafts?:Map<string,MarketDraft>}&Shared){
+export function MarketConversation({store,setStore,platform,principal,entryKey,drafts,initialText,sessionId,preferredModelId,onBusyChange}:{principal:MarketPrincipal;entryKey:string;sessionId?:string;initialText?:string;preferredModelId?:number;onBusyChange?:(busy:boolean)=>void;drafts?:Map<string,MarketDraft>}&Shared){
  const resolved=resolveMarketEntry(store,platform,entryKey,principal);
  const entry=resolved?.products.length?resolved:undefined;
  const draftKey=sessionId||entryKey; const conversation=marketSessions(store,principal).find(c=>c.agentKey===entryKey&&(sessionId?c.id===sessionId:!c.archivedAt));
@@ -66,6 +66,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const latestStore=useRef(store);latestStore.current=store;
  const [listening,setListening]=useState(false);
  const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(draftKey)?.file||null),[sending,setSending]=useState(false);const sendingRef=useRef(false);
+ useEffect(()=>{onBusyChange?.(sending);return()=>onBusyChange?.(false)},[sending,onBusyChange]);
  const mediaIntent=!pendingFile?marketMediaIntent(text):undefined;
  const confirmMedia=!!mediaIntent&&mediaConfirmText===text.trim();
  const attachmentLimitMB=runtimeValues(store.runtimeConfig).attachmentLimitMB,attachmentError=pendingFile?attachmentIssue(pendingFile,attachmentLimitMB):undefined;
@@ -91,19 +92,19 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const buyerId='visitorId' in principal?visitorKey(principal.visitorId):principal.userId;
  const courseId=entry?.key.startsWith('course-service:')?entry.products[0]?.policy?.courseId:undefined;
  const routeRequest={text,hasImage:isImageAttachment(pendingFile)};
- const realModels=entry?grsaiMarketModels(store,principal,entry,mode,routeRequest):[];
+ const realModels=entry?grsaiMarketModels(store,principal,entry,mode,routeRequest,preferredModelId):[];
  const realModel=realModels[0];
  const pricingPolicy=entry?.products[0]?.policy,modelPricing=pricingPolicy?.pricingMode==='model';
- const realMode=!!modelPricing||store.models.some(m=>m.enabled&&configuredModel(m));
- const displayRates=pricingPolicy?effectivePointRates(store,pricingPolicy,realModel?.id):undefined;
+ const realMode=preferredModelId!==undefined||modelPricing||store.models.some(m=>m.enabled&&configuredModel(m));
+ const displayRates=pricingPolicy?(modelPricing?modelPointRates(store,realModel?.id):effectivePointRates(store,pricingPolicy,realModel?.id)):undefined;
  const connection=realModel&&modelConnection(realModel);
  const connectionSignature=JSON.stringify(connection);
- const backups=realModel?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:'),routeRequest.hasImage,modelPricing):[];
+ const backups=realModel&&preferredModelId===undefined?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:'),routeRequest.hasImage,modelPricing):[];
  const effectiveConnection=connection?.kind==='grsai'&&!realModel?.connection?{...connection,region}:connection;
  const primaryFingerprint=realModel?credentialFingerprint(realModel,effectiveConnection):'';
  const manualKey=primaryKeys[primaryFingerprint]||'',apiKey=manualKey.trim()||providerKey(buyerId,realModel);
  const realSendIssue=modelPricing&&!realMode?'本服务按模型积分费率计费，请先启用真实模型调用。':
-  realMode&&(modelImageIssue(pendingFile)||(modelPricing&&!displayRates?'当前模型未配置积分费率，请联系管理员。':!realModel||!connection?(routeRequest.hasImage?'暂无可用的图片理解服务，请联系管理员。':'暂无可用服务，请联系管理员检查平台配置。'):!isLocalConnection(connection)&&!apiKey.trim()?'当前演示环境需要在平台调用状态中填写临时 API Key。':''));
+  realMode&&(modelImageIssue(pendingFile)||(preferredModelId!==undefined&&!realModel?'所选模型不适用于本服务、当前授权或附件。请在左侧选择平台自动选择，或更换模型。':modelPricing&&!displayRates?'当前模型未配置积分费率，请联系管理员。':!realModel||!connection?(routeRequest.hasImage?'暂无可用的图片理解服务，请联系管理员。':'暂无可用服务，请联系管理员检查平台配置。'):!isLocalConnection(connection)&&!apiKey.trim()?'当前演示环境需要在平台调用状态中填写临时 API Key。':''));
  const backupSignatures=JSON.stringify(backups.map(m=>[m.id,credentialFingerprint(m)]));
  useEffect(()=>{
   const signatures=new Map<number,string>(JSON.parse(backupSignatures));
@@ -132,7 +133,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const timer=window.setTimeout(()=>{retrieveCourseDocument(store,user,courseId,text,sources).then(result=>{if(!cancelled)setRetrieval({key:retrievalKey,...result})}).catch(()=>{if(!cancelled)setRetrieval({key:retrievalKey,unavailable:true})})},250);
   return ()=>{cancelled=true;window.clearTimeout(timer)};
  },[retrievalKey]);
- const quote=!mediaIntent&&entry&&(text.trim()||pendingFile)&&retrievalReady&&attachmentReady?serviceTurnEstimate(store,entry,buyerId,text.trim()||'附件：'+pendingFile!.name,documentHit,mode,evidence,realMode?realModel?.id:undefined,conversation?.id):undefined;
+ const quote=!mediaIntent&&entry&&(text.trim()||pendingFile)&&retrievalReady&&attachmentReady?serviceTurnEstimate(store,entry,buyerId,text.trim()||'附件：'+pendingFile!.name,documentHit,mode,evidence,realMode?realModel?.id:undefined,conversation?.id,modelPricing):undefined;
  useEffect(()=>{if(nearBottom.current)goLatest()},[conversation?.messages.length]);
  useEffect(()=>{if(route&&(!('userId' in principal)||principal.userId!==route.ownerId))setStore(s=>recordVisit(s,route,visit.current))},[entryKey,setStore]);
  const submitLead=()=>{if(!route)return;const result=createLead(store,route,lead,'对话引导');if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
@@ -144,9 +145,9 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
    {conversation.archivedAt?<button type="button" onClick={()=>setStore(s=>updateMarketConversation(s,principal,conversation.id,{archived:false}))}>恢复会话</button>:<p className="muted">该资源目前无法继续发送消息或确认服务。</p>}</div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
- const send=async()=>{if(sendingRef.current||listening)return;if(mediaIntent){setMediaConfirmText(text.trim());setNotice('');return}if(attachmentError){setNotice(attachmentError);return}if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined);if(issue){setNotice(issue);return}
+ const send=async()=>{if(sendingRef.current||listening)return;if(mediaIntent){setMediaConfirmText(text.trim());setNotice('');return}if(attachmentError){setNotice(attachmentError);return}if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined,modelPricing);if(issue){setNotice(issue);return}
  const activeSessionId=conversation?.id||sessionId;
- const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence,realMode?realModel?.id:undefined):undefined;
+ const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence,realMode?realModel?.id:undefined,modelPricing):undefined;
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
  sendingRef.current=true;setSending(true);let attachment;let external:GrsaiResult|undefined;
  try{if(realMode){
@@ -164,7 +165,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const hasCredential=(m:typeof primary)=>isLocalConnection(modelConnection(m))||!!credential(m.id).trim();
   const request=async(m:typeof primary,signal:AbortSignal)=>{
    const latest=latestStore.current,currentEntry=resolveMarketEntry(latest,platform,entryKey,principal);
-   const primaryAllowed=currentEntry&&grsaiMarketModels(latest,principal,currentEntry,mode,routeRequest).some(x=>x.id===primary.id&&x.name===primary.name&&JSON.stringify(modelConnection(x))===connectionSignature);
+   const primaryAllowed=currentEntry&&grsaiMarketModels(latest,principal,currentEntry,mode,routeRequest,preferredModelId).some(x=>x.id===primary.id&&x.name===primary.name&&JSON.stringify(modelConnection(x))===connectionSignature);
    const targetAllowed=m.id===primary.id||textFallbacks(latest,primary.id,entry.products[0]?.policy?.courseId,entry.key.startsWith('service:platform:'),!!image,modelPricing).some(x=>x.id===m.id&&x.name===m.name&&JSON.stringify(modelConnection(x))===JSON.stringify(modelConnection(m)));
    if(!primaryAllowed||!targetAllowed)throw Error('模型配置或授权已变更，请重新发送。');
    if(modelPricing&&(JSON.stringify(modelPointRates(latest,m.id))!==JSON.stringify(modelPointRates(store,m.id))||
@@ -179,7 +180,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
    ...(outcome.switched?{fallbackFrom:primary.provider+' · '+primary.name,fallbackReason:'reason' in outcome?outcome.reason:undefined,requestMs:'elapsedMs' in outcome?outcome.elapsedMs:undefined}:{})};
   if(controller.signal.aborted)return;
   const latest=latestStore.current,latestEntry=resolveMarketEntry(latest,platform,entryKey,principal);
-  const primaryValid=latestEntry&&grsaiMarketModels(latest,principal,latestEntry,mode,routeRequest).some(m=>m.id===primary.id&&m.name===primary.name&&JSON.stringify(modelConnection(m))===connectionSignature);
+  const primaryValid=latestEntry&&grsaiMarketModels(latest,principal,latestEntry,mode,routeRequest,preferredModelId).some(m=>m.id===primary.id&&m.name===primary.name&&JSON.stringify(modelConnection(m))===connectionSignature);
   const used=outcome.model;
   const usedValid=used.id===primary.id||textFallbacks(latest,primary.id,entry.products[0]?.policy?.courseId,entry.key.startsWith('service:platform:'),!!image,modelPricing).some(m=>m.id===used.id&&m.name===used.name&&JSON.stringify(modelConnection(m))===JSON.stringify(modelConnection(used)));
   if(!primaryValid||!usedValid){setNotice('模型或授权已变更，本轮未结算。');return}
@@ -196,7 +197,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  return <div className="market-chat"><div className="market-chat-head"><div className="market-chat-identity"><span className="market-chat-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 5c4-1 7 0 9 3 2-3 5-4 9-3v13c-4-1-7 0-9 2-2-2-5-3-9-2zM12 8v12"/></svg></span><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
  <label className="market-auto-read"><input type="checkbox" role="switch" checked={reader.automatic} disabled={!reader.supported} onChange={e=>reader.setAutomatic(e.target.checked)}/> 自动朗读</label></div>
  {!mediaIntent&&(realMode?<section className="table-wrap"><strong>平台调用状态</strong><fieldset disabled={sending}>
- <p className="muted" role="status">{realModel?'平台已自动匹配本轮服务。':'暂无符合权限和能力要求的服务，请联系管理员。'}</p>
+ <p className="muted" role="status">{realModel?(preferredModelId!==undefined?'本轮使用所选模型：':'平台匹配模型：')+realModel.provider+' · '+realModel.name:'暂无符合权限和能力要求的服务，请调整模型选择或联系管理员。'}</p>
  {realModel&&<p className="muted">当前演示环境通过浏览器直连模型。外部服务需要临时密钥，密钥仅保留在当前页面。</p>}
  {realModel&&connection&&!isLocalConnection(connection)&&<label className="field">{connection.kind==='grsai'?'Grsai API Key':'API Key'}<input type="password" autoComplete="off" value={manualKey} placeholder={apiKey&&!manualKey?"使用供应商密钥":""} onChange={e=>setPrimaryKeys(keys=>({...keys,[primaryFingerprint]:e.target.value}))}/></label>}
  {!!backups.length&&<details><summary>备用服务连接</summary><p className="muted">启用备用后，失败时可能向备用服务发送本轮内容。供应商可能产生费用。</p>{backups.map(m=>{
@@ -213,22 +214,22 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  {showLatest&&<button type="button" className="market-jump-latest" onClick={goLatest}>回到最新消息 ↓</button>}
  {(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">{displayRates?'按 Token 计费 · 输入 '+displayRates.inputRate+' / 输出 '+displayRates.outputRate+' 积分 / 1000 Token。':'当前模型尚未配置积分费率。'}{modelPricing&&' 按实际调用模型结算，备用模型费率不得高于主模型。'}{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。发送前为本地估算，真实调用按供应商用量结算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
  {suggestedQuestions.length>0&&<details className="market-question-suggestions"><summary>课程常见问题</summary>
-  <div className="actions">{suggestedQuestions.map(q=><button key={q.id} type="button" onClick={()=>{if(text.trim()&&text!==q.question&&!window.confirm('用此问题替换当前未发送内容？'))return;setText(q.question);setNotice('');composeRef.current?.focus()}}>{q.question}</button>)}</div>
+  <div className="actions">{suggestedQuestions.map(q=><button key={q.id} type="button" disabled={sending} onClick={()=>{if(text.trim()&&text!==q.question&&!window.confirm('用此问题替换当前未发送内容？'))return;setText(q.question);setNotice('');composeRef.current?.focus()}}>{q.question}</button>)}</div>
   <small className="muted">选择后可编辑，点击发送才会计费。</small>
  </details>}
- {courseId!==undefined&&<div className="market-course-mode"><label>学习场景 <select aria-label="学习场景" value={mode} onChange={e=>setMode(e.target.value as LearningMode)}>{learningModes.map(m=><option key={m}>{m}</option>)}</select></label><small className="muted">{courseAssistantGuidance(store,courseId,entry.products[0],mode)}</small>
-  <small className="muted">本地演示 · 深度思考配置 {courseAssistantSettings(store,courseId,entry.products[0]).thinking?'开启':'关闭'} · {courseAssistantSettings(store,courseId,entry.products[0]).search?courseWebSearchPolicy(store,courseId).reason:'联网关闭'}。Grsai 文本调用不执行联网检索或深度思考开关。</small></div>}
+ {courseId!==undefined&&<div className="market-course-mode"><label>学习场景 <select aria-label="学习场景" disabled={sending} value={mode} onChange={e=>setMode(e.target.value as LearningMode)}>{learningModes.map(m=><option key={m}>{m}</option>)}</select></label><small className="muted">{courseAssistantGuidance(store,courseId,entry.products[0],mode)}</small>
+  <small className="muted">当前文本调用未执行联网检索或深度思考开关。{courseAssistantSettings(store,courseId,entry.products[0]).search?courseWebSearchPolicy(store,courseId).reason:''}</small></div>}
  {course&&course.materials.length>0&&<details className="market-course-sources"><summary>课程资料来源 · {course.materials.filter(m=>!sources||sources.includes(m)).length} / {course.materials.length}</summary>
   <small className="muted">选择本轮可检索资料。已发布课程问答始终可用。</small>
-  {course.materials.map(m=><label key={m}><input type="checkbox" checked={!sources||sources.includes(m)} onChange={e=>{const selected=sources||course.materials;setSources(e.target.checked?[...selected,m]:selected.filter(x=>x!==m))}}/> {course.materialOutline?.[m]?.book?course.materialOutline[m].book+' · '+course.materialOutline[m].chapter+' · ':''}{m}</label>)}
-  {sources!==undefined&&<button type="button" onClick={()=>setSources(undefined)}>恢复全部资料</button>}
+  {course.materials.map(m=><label key={m}><input type="checkbox" disabled={sending} checked={!sources||sources.includes(m)} onChange={e=>{const selected=sources||course.materials;setSources(e.target.checked?[...selected,m]:selected.filter(x=>x!==m))}}/> {course.materialOutline?.[m]?.book?course.materialOutline[m].book+' · '+course.materialOutline[m].chapter+' · ':''}{m}</label>)}
+  {sources!==undefined&&<button type="button" disabled={sending} onClick={()=>setSources(undefined)}>恢复全部资料</button>}
  </details>}
  {reader.notice&&<p role="status" className="muted">{reader.notice}</p>}
  <div className="market-compose">{pendingFile&&<PendingAttachment file={pendingFile} disabled={sending} onRemove={()=>setPendingFile(null)}/>}
  {attachmentError&&<p role="alert">{attachmentError}</p>}
  <form onSubmit={e=>{e.preventDefault();send()}}>
  <textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} disabled={sending} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!sending&&!listening&&(text.trim()||pendingFile)&&(mediaIntent||!realSendIssue&&retrievalReady&&attachmentReady&&(!quote||balance===undefined||quote.points<=balance)))void send()}}} placeholder="输入你的问题…"/>
- <div className="market-compose-toolbar"><ComposerTools attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
+ <div className="market-compose-toolbar"><ComposerTools compact attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
  {confirmMedia?null:sending&&realMode?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={sending||listening||!!attachmentError||!mediaIntent&&(!!realSendIssue||!retrievalReady||!attachmentReady||!!quote&&balance!==undefined&&quote.points>balance)||(!text.trim()&&!pendingFile)}>{mediaIntent?'查看生成费用':'发送'}</button>}</div></form>
  {confirmMedia&&mediaIntent&&<MarketMediaConfirm key={text.trim()} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entryKey} sessionId={conversation?.id||sessionId} task={mediaIntent} text={text.trim()} onCancel={()=>setMediaConfirmText('')} onDone={()=>{setMediaConfirmText('');setText('');setNotice('');composeRef.current?.focus()}}/>}
  {realSendIssue&&!mediaIntent&&!sending&&<small className="muted" role="status">{realSendIssue}</small>}
@@ -237,7 +238,6 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  {courseId!==undefined&&pendingFile&&<small className="muted" role="status">{!attachmentReady?'正在读取附件正文…':!readableFile?'此格式仅保存附件，暂不参与回答。':attachmentRead?.error||(evidence?'本轮将引用附件原文摘录。':'正文已读取，未匹配到相关摘录。')}</small>}
  {!retrievalReady&&<small className="muted" role="status">正在匹配课程资料…</small>}
  {retrieval?.key===retrievalKey&&retrieval.unavailable&&<small className="muted" role="status">部分课程资料在当前浏览器不可用，本次仅使用可访问的资料。</small>}
- {quote&&balance!==undefined&&quote.points>balance&&<p role="alert">可用积分不足，请调整输入或切换其他服务。</p>}
  <small className="muted">Enter 发送 · Shift + Enter 换行 · {text.length}/2000</small>
  <ProductFeedbackForm store={store} setStore={setStore} principal={principal} ownerId={entry.ownerId||'platform'} productId={entry.products[0].id}/>
  {canConsult&&(receipt?<p role="status">咨询已登记 · {receipt}</p>:consult?<form className="market-consult" onSubmit={e=>{e.preventDefault();submitLead()}}>

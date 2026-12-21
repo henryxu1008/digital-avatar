@@ -22,7 +22,7 @@ try{
   assert.equal(req.headers().authorization,'Bearer '+key);
   const model=req.postDataJSON()?.model;
   if(model)calls.push(model);
-  await route.fulfill({json:model?{model,choices:[{message:{content:'ok'}}]}:{data:[{id:'alpha'},{id:'beta'},{id:'alpha'}]}});
+  await route.fulfill({json:model?{model,choices:[{message:{content:'ok'}}],usage:{prompt_tokens:10,completion_tokens:5}}:{data:[{id:'alpha'},{id:'beta'},{id:'alpha'}]}});
  });
  await page.getByRole('button',{name:/^OpenAI /}).click();
  await button('供应商配置').click();
@@ -44,10 +44,11 @@ try{
   assert.equal(await drawer.getByRole('tab').count(),3);
   await drawer.getByRole('checkbox',{name:/对话与理解/}).check();
   await drawer.getByRole('tab',{name:'计费设置'}).click();
+  await drawer.getByLabel('输入费率（积分 / 1000 Token）').fill('1');await drawer.getByLabel('输出费率（积分 / 1000 Token）').fill('2');
   await drawer.getByText('积分计算器',{exact:true}).first().click();
   await drawer.getByRole('tab',{name:'基本信息'}).click();
   await drawer.getByText('https://api.openai.com/v1',{exact:true}).waitFor();
-  await button('保存模型').click();
+  await button('保存模型').click();await button('确认保存').click();
   await item.getByText('已停用',{exact:true}).waitFor();
   await item.getByRole('button',{name:'测试'}).click();
   await button('发送测试').click();
