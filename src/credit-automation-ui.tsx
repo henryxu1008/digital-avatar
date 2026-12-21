@@ -303,7 +303,7 @@ function WorkloadPanel({snapshot,teachers,draft,today}:{snapshot:AutomationSnaps
  return <details className="ca-teaching-detail"><summary><span><b>计算预览</b><small>选择账户，查看教学积分的计算明细</small></span><ChevronDown size={16}/></summary>
   <div className="ca-teaching-body"><p>按当前草稿和有效授课关系试算，仅展示教学积分，不包含基础赠送和专项补贴。</p>
    <div className="ca-grid"><label className="ca-field">账户类型<select value={role} onChange={e=>{setRole(e.target.value as typeof role);setAccount('');setQuery('')}}><option>教师端</option><option>学生端</option></select></label>
-    <label className="ca-field">搜索账户<input placeholder="姓名、账号或专业" value={query} onChange={e=>{setQuery(e.target.value);setAccount('')}}/></label>
+    <label className="ca-field">搜索预览对象<input placeholder="姓名、账号或专业" value={query} onChange={e=>{setQuery(e.target.value);setAccount('')}}/></label>
     <label className="ca-field">选择预览账户<select value={account} onChange={e=>setAccount(e.target.value)}><option value="">请选择账户</option>{accounts.map(u=><option key={u.id} value={u.id}>{u.name} · {u.id}</option>)}</select></label></div>
    {!accounts.length&&<p>暂无匹配的启用账户。</p>}
    {selected&&<div className="ca-teaching-preview">
