@@ -60,3 +60,7 @@
  .avatar-test-compose-tools small{max-width:70%}
 }
 @media(prefers-reduced-motion:reduce){.avatar-test-input-box{transition:none}}
+
+.avatar-test-skill{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 26px 0;font-size:12px;color:#655a78;flex:none}
+.avatar-test-skill select{min-width:150px;max-width:100%;padding:6px 10px;border:1px solid #ded8ee;border-radius:8px;background:#fff;color:#443765}
+.avatar-test-skill small{color:#716589}

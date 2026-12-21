@@ -9,6 +9,8 @@ import {knowledgeFor,searchKnowledge,knowledgeSegments,recordKnowledgeHits} from
 import {officialKnowledgeIssue,officialKnowledgeMatch} from './official-knowledge.ts';
 import {recallMemory,memorySettings,setAvatarMemoryEnabled,avatarMemoryEnabled,memorySession} from './avatar-memory.ts';
 import {skillsFor,bindSkill,hasAvatarCallCycle} from './student-skills.ts';
+import {saveAvatarMcp} from './platform-mcp.ts';
+import type {McpRef} from './platform-mcp.ts';
 export type AvatarShare={id:string;avatarId:number;expiresAt:string;limit:number;permission:'浏览'|'浏览与对话';visitors:string[];createdAt:string;revokedAt?:string};
 export function avatarShareStatus(t:AvatarShare,now=Date.now()):'已撤销'|'已过期'|'名额已满'|'有效'{const expiry=Date.parse(t.expiresAt);return t.revokedAt?'已撤销':!Number.isFinite(expiry)||expiry<=now?'已过期':t.visitors.length>=t.limit?'名额已满':'有效'}
 export const avatarVisibilityOptions=[
@@ -51,13 +53,14 @@ export function saveAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:str
  const next={...p,avatars:p.avatars.map(x=>x.id===id?{...x,knowledgeIds:[...new Set(knowledgeIds)],childAgentIds:[...new Set(childAgentIds)]}:x)};if(hasAvatarCallCycle(next))return s;
  return {...s,personal:{...s.personal,[u.id]:next}};
 }
-export function saveAllAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:string[],childAgentIds:number[],skillIds:string[],memory:boolean,officialIds:string[]=s.personal[u.id]?.avatars.find(a=>a.id===id)?.officialKnowledgeIds||[]):Store{
+export function saveAllAvatarCapabilities(s:Store,u:User,id:number,knowledgeIds:string[],childAgentIds:number[],skillIds:string[],memory:boolean,officialIds:string[]=s.personal[u.id]?.avatars.find(a=>a.id===id)?.officialKnowledgeIds||[],mcpRefs?:McpRef[]):Store{
  const skills=skillsFor(s,u),a=ownAvatar(s,u,id);
  if(!a||officialKnowledgeIssue(s,officialIds,true)||skillIds.some(k=>!skills.some(x=>x.id===k&&x.enabled&&!(x.kind==='agent'&&(Number(x.config)===id||!s.personal[u.id]?.avatars.some(a=>a.id===Number(x.config)))))))return s;
  let next=s;for(const k of skills){if(k.enabled&&k.avatarIds.includes(id)&&!skillIds.includes(k.id)){const changed=bindSkill(next,u,k.id,id,false);if(changed===next)return s;next=changed}}
  const configured=saveAvatarCapabilities(next,u,id,knowledgeIds,childAgentIds);if(configured===next)return s;next=configured;
  for(const k of skills){if(k.enabled&&skillIds.includes(k.id)&&!k.avatarIds.includes(id)){const changed=bindSkill(next,u,k.id,id,true);if(changed===next)return s;next=changed}}
  next={...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],avatars:next.personal[u.id].avatars.map(x=>x.id===id?{...x,officialKnowledgeIds:officialIds}:x)}}};
+ if(mcpRefs){const updated=saveAvatarMcp(next,u,id,mcpRefs);if(updated===next)return s;next=updated}
  return avatarMemoryEnabled(next,u,id)===memory?next:setAvatarMemoryEnabled(next,u,id,memory);
 }
 export function avatarShares(s:Store,u:User,id:number){return ownAvatar(s,u,id)?(s.personal[u.id]?.avatarShares||[]).filter(t=>t.avatarId===id):[]}

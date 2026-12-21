@@ -98,3 +98,17 @@ test('a skill mounted on an official avatar cannot be deleted',()=>{
  assert.match(platformSkillDeletionIssue(s,skill.id),/分身/);
  assert.equal(removePlatformSkill(s,admin,skill.id),s);
 });
+
+test('capability save applies authorized MCP references atomically',()=>{
+ let {s,teacher}=setup();
+ s=saveAvatarProfile(s,teacher,{name:'工具分身',intro:'',visibility:'仅自己'});
+ const id=s.personal[teacher.id].avatars.at(-1).id;
+ s={...s,mcpServices:[{id:'mcp-test',name:'教务',endpoint:'https://mcp.example.edu/mcp',enabled:true,updatedAt:'',tools:[
+  {name:'lookup',description:'查询',inputSchema:{type:'object'},enabled:true,roles:['教师端'],readOnly:true},
+  {name:'restricted',description:'受限',inputSchema:{type:'object'},enabled:true,roles:['学生端'],readOnly:true}
+ ]}]};
+ const ref={serviceId:'mcp-test',toolName:'lookup'};
+ const next=saveAllAvatarCapabilities(s,teacher,id,[],[],[],false,[],[ref]);
+ assert.deepEqual(next.personal[teacher.id].avatars.find(a=>a.id===id).mcpTools,[ref]);
+ assert.equal(saveAllAvatarCapabilities(s,teacher,id,[],[],[],true,[],[{...ref,toolName:'restricted'}]),s);
+});

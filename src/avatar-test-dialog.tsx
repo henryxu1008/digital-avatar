@@ -3,6 +3,8 @@ import type {Dispatch,SetStateAction} from 'react';
 import type {Avatar,Store,User} from './identity';
 import {STORE_KEY,loadStore} from './identity';
 import {defaultSoul,testAvatar} from './personal-avatar';
+import {skillsFor} from './student-skills';
+import {isInstructionSkill,grsaiSkillInstruction} from './grsai-skill-text';
 import {avatarTestQuote,avatarTestEstimate,settleAvatarTest} from './avatar-test-billing';
 import {isLocalConnection,requestModelConnection} from './model-connection';
 import {contentBlocked} from './content-safety';
@@ -14,6 +16,8 @@ import './avatar-test-dialog.css';
 type Message={role:'user'|'assistant';content:string;cost?:number};
 export function AvatarTestDialog({store,user,avatar,setStore,onClose}:{store:Store;user:User;avatar:Avatar;setStore:Dispatch<SetStateAction<Store>>;onClose:()=>void}){
  const [messages,setMessages]=useState<Message[]>([]),[input,setInput]=useState(''),[key,setKey]=useState(''),[error,setError]=useState(''),[sending,setSending]=useState(false);
+ const [skillId,setSkillId]=useState('');
+ const availableSkills=skillsFor(store,user).filter(k=>k.enabled&&k.avatarIds.includes(avatar.id)&&isInstructionSkill(k));
  const latest=useRef(store);latest.current=store;
  const abort=useRef<AbortController|null>(null),log=useRef<HTMLDivElement>(null),composer=useRef<HTMLTextAreaElement>(null);
  const quote=avatarTestQuote(store,user,avatar.id);
@@ -29,8 +33,10 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose}:{store:Sto
   if(contentBlocked(latest.current,text,'对话输入')){setError('消息未通过内容安全规则。');return}
   const test=testAvatar(latest.current,user,avatar.id,text),a=latest.current.personal[user.id]?.avatars.find(x=>x.id===avatar.id);
   if(!test||!a){setError('分身权限已变更。');return}
+  const skill=skillsFor(latest.current,user).find(k=>k.id===skillId&&k.enabled&&k.avatarIds.includes(avatar.id)&&isInstructionSkill(k));
+  if(skillId&&!skill){setError('所选技能已停用或解除关联，请重新选择。');return}
   const system=[a.identity||defaultSoul.identity,a.values||defaultSoul.values,a.style||defaultSoul.style,a.boundaries||defaultSoul.boundaries,
-   ...test.hits.map(h=>h.title+'：'+h.content),...test.memories.map(m=>m.title+'：'+m.content)].join('\n');
+   skill?grsaiSkillInstruction(skill,text):'',...test.hits.map(h=>h.title+'：'+h.content),...test.memories.map(m=>m.title+'：'+m.content)].join('\n');
   if(q.balance<avatarTestEstimate(q.rates,[system,...messages.map(m=>m.content),text].join('\n'))){setError('可用积分不足以覆盖预估费用。');return}
   const controller=new AbortController();abort.current=controller;setSending(true);setError('');
   const authorization={id:crypto.randomUUID(),signature:q.signature};
@@ -57,6 +63,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose}:{store:Sto
    </header>
    <div className="avatar-test-meter"><span className="avatar-test-model"><Cpu size={15}/><span>{quote.model?.name||'模型待配置'}</span></span><span className="avatar-test-balance"><Coins size={15}/> 可用积分 <b>{quote.balance?.toFixed(4)??'—'}</b></span></div>
    {quote.error&&<div role="status" className="avatar-test-notice"><ShieldAlert size={17}/><span>{quote.error}</span></div>}
+   {(availableSkills.length>0||skillId)&&<label className="avatar-test-skill">本轮测试技能<select aria-label="本轮测试技能" value={skillId} disabled={sending} onChange={e=>{setSkillId(e.target.value);setError('')}}><option value="">不指定技能</option>{skillId&&!availableSkills.some(k=>k.id===skillId)&&<option value={skillId} disabled>已失效，请重新选择</option>}{availableSkills.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select><small>仅对后续发送的消息使用所选技能。</small></label>}
    {quote.connection&&!isLocalConnection(quote.connection)&&<label className="avatar-test-key">模型访问密钥<input type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} placeholder="仅在本次弹窗内使用"/></label>}
    <div className="avatar-test-log" ref={log} role="log" aria-label="测试聊天记录">
     {!messages.length&&<div className="avatar-test-empty"><div className="avatar-test-emblem" aria-hidden="true"><MessageSquareText size={30} strokeWidth={1.6}/><Sparkles className="avatar-test-spark" size={15}/></div><b>开始测试对话</b><p>输入问题，体验当前分身的回答与表达风格。</p>
