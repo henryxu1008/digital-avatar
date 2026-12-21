@@ -1,0 +1,69 @@
+[
+  {
+    "name": "OpenAI",
+    "endpoint": "https://api.openai.com/v1",
+    "kind": "cloud-compatible"
+  },
+  {
+    "name": "Anthropic",
+    "endpoint": "https://api.anthropic.com/v1",
+    "kind": "anthropic"
+  },
+  {
+    "name": "Google Gemini",
+    "endpoint": "https://generativelanguage.googleapis.com/v1beta",
+    "kind": "gemini"
+  },
+  {
+    "name": "DeepSeek",
+    "endpoint": "https://api.deepseek.com/v1",
+    "kind": "cloud-compatible"
+  },
+  {
+    "name": "阿里云百炼（北京）",
+    "endpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "kind": "cloud-compatible",
+    "region": "cn-beijing"
+  },
+  {
+    "name": "阿里云百炼（新加坡）",
+    "endpoint": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    "kind": "cloud-compatible",
+    "region": "ap-southeast-1"
+  },
+  {
+    "name": "月之暗面 Kimi",
+    "endpoint": "https://api.moonshot.cn/v1",
+    "kind": "cloud-compatible"
+  },
+  {
+    "name": "智谱 GLM",
+    "endpoint": "https://open.bigmodel.cn/api/paas/v4",
+    "kind": "cloud-compatible"
+  },
+  {
+    "name": "火山方舟",
+    "endpoint": "https://ark.cn-beijing.volces.com/api/v3",
+    "kind": "cloud-compatible"
+  },
+  {
+    "name": "硅基流动",
+    "endpoint": "https://api.siliconflow.cn/v1",
+    "kind": "cloud-compatible"
+  },
+  {
+    "name": "Mistral",
+    "endpoint": "https://api.mistral.ai/v1",
+    "kind": "cloud-compatible"
+  },
+  {
+    "name": "xAI",
+    "endpoint": "https://api.x.ai/v1",
+    "kind": "cloud-compatible"
+  },
+  {
+    "name": "OpenRouter",
+    "endpoint": "https://openrouter.ai/api/v1",
+    "kind": "cloud-compatible"
+  }
+]

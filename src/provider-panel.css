@@ -83,3 +83,6 @@
 .model-catalog .course-list-toolbar{padding-right:8px}
 .vendor-connect .vendor-key .primary{background:#5449cf;color:#fff}
 .vendor-connect .vendor-key .primary:hover{background:#473dc0}
+.provider-unlock{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.provider-unlock input{flex:1;min-width:100px}
+.provider-unlock small{width:100%;color:#ad3445}

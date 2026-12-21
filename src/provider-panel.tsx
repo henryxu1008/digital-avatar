@@ -1,3 +1,6 @@
+import {UnlockProvider} from './provider-access'
+import {lockedCopy,seal,removeCopy} from './provider-storage'
+import {serverAvailable,stored,changeStored} from './provider-catalog'
 import {connectionLabels} from './model-connection';
 import {providerLogos} from './provider-logos';
 import {discoverySummary} from './provider-metadata';
@@ -49,8 +52,15 @@ export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
  const [status,setStatus]=useState('');
  const request=useRef<AbortController|null>(null);
  useEffect(()=>()=>request.current?.abort(),[]);
- const ready=hasProviderKey(owner,p);
+ const ready=hasProviderKey(owner,p),local=lockedCopy(owner,p),remote=stored(owner,p);
+ const [choice,choose]=useState(''),[password,setPassword]=useState('');
+ const storage=remote?'server':choice||(local?'local':serverAvailable(owner)?'server':'local');
+ const [saving,saveBusy]=useState(false);
+
  const [space,setSpace]=useState(()=>workspaceFor(owner,p));
+ function openKey(){
+  setSpace(workspaceFor(owner,p));choose(storage);show('key')
+ }
  const invalidSpace=!!space.trim()&&!/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/i.test(space.trim());
  const pending=new Set(pendingImports(models,p,hints.current).map(m=>m.name));
  const known=new Set(models.filter(m=>m.connection?.kind===p.kind&&m.connection.endpoint?.replace(/\/+$/,'')===p.endpoint).map(m=>m.name));
@@ -58,14 +68,32 @@ export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
  const visible=names.filter(n=>n.toLowerCase().includes(filter.trim().toLowerCase()));
  const available=visible.filter(n=>!known.has(n));
  function close(){
-  request.current?.abort();setSpace(workspaceFor(owner,p));setBusy(false);show('');setDraft('');report('');pick([]);search('');write('');setNames([]);
+  if(saving&&mode==='key')return;setPassword('');choose('');request.current?.abort();setSpace(workspaceFor(owner,p));setBusy(false);show('');setDraft('');report('');pick([]);search('');write('');setNames([]);
  }
  const dialog=useDialogKeyboard(!!mode,close);
- function configure(value:string){
-  configureProvider(owner,p,value,space.trim());setDraft('');onChange();
+ async function saveKey(andSync=false,clear=false){
+  const value=draft.trim(),workspace=space.trim()
+  saveBusy(true);report('')
+  try{
+   if(clear){
+    if(remote)await changeStored(owner,p,'','')
+    if(local)removeCopy(owner,p)
+    configureProvider(owner,p,'')
+   }else if(storage==='server'){
+    await changeStored(owner,p,value,workspace)
+    if(local)removeCopy(owner,p)
+   }else{
+    if(storage==='local')await seal(owner,p,password,value,workspace)
+    configureProvider(owner,p,value,workspace)
+   }
+   setPassword('');setDraft('');choose('');onChange()
+   setStatus(clear?'密钥已清除':storage==='server'?'已保存到服务端':storage==='local'?'已在本机加密保存':'仅当前页面有效')
+   if(andSync)await sync()
+   else show('')
+  }catch(e){report(e instanceof Error?e.message:'保存失败')}
+  finally{saveBusy(false)}
  }
  async function sync(testOnly=false){
-  if(draft.trim())configure(draft.trim());
   if(!hasProviderKey(owner,p))return;
   const controller=new AbortController();request.current=controller;
   if(!testOnly)show('sync');
@@ -89,12 +117,13 @@ export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
  const input=<input type="password" aria-label="供应商 API Key" autoComplete="off" placeholder={ready?'输入新密钥':'输入 '+p.name+' API Key'} maxLength={4096} value={draft} onChange={e=>setDraft(e.target.value)}/>;
  return <div className="vendor-connect">
   <div className="vendor-line"><Badge name={p.name}/><strong>{p.name}</strong>
-   <span className={'model-catalog-status'+(ready?' active':'')}>{ready?'已配置密钥':'未配置密钥'}</span>
-   {ready&&<button disabled={busy} onClick={()=>show('key')}>供应商配置</button>}
+   <span className={'model-catalog-status'+(ready?' active':'')}>{remote?'已保存到服务端':local?ready?'本机已解锁':'本机待解锁':ready?'本页已配置':'未配置密钥'}</span>
+   {ready&&<button disabled={busy} onClick={()=>openKey()}>供应商配置</button>}
   </div>
   <p>{connectionLabels[p.kind]} · {p.endpoint}</p>
+  {local&&!ready&&<UnlockProvider owner={owner} p={p} done={()=>{setSpace(workspaceFor(owner,p));onChange()}}/>}
   <div className="vendor-key">
-   <button className="primary" disabled={busy} onClick={()=>ready?sync():show('key')}>{ready?'同步模型目录':'供应商配置'}</button>
+   <button className="primary" disabled={busy} onClick={()=>ready?sync():openKey()}>{ready?'同步模型目录':'供应商配置'}</button>
    <button disabled={busy} onClick={()=>show('manual')}>手动添加</button>
    {ready&&<button disabled={busy} onClick={()=>sync(true)}>{busy?'检测中…':'测试连接'}</button>}
   </div>
@@ -106,11 +135,17 @@ export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
     {p.region&&<><label className="field">业务空间 ID（可选）<input value={space} maxLength={63} onChange={e=>setSpace(e.target.value)} placeholder="填写后查询百炼详细模型目录"/></label>
     <p>{invalidSpace?'请填写有效的业务空间 ID。':space.trim()?'目录服务：'+space.trim()+'.'+p.region+'.maas.aliyuncs.com':'留空使用兼容目录，部分模型可能没有能力信息。'}</p></>}
     <label className="field">{ready?'替换 API Key':'API Key'}{input}</label>
-    <p>此密钥仅在当前账号的本页内共享，刷新或退出后清除。测试连接只读取模型目录。</p>
+    <label className="field">保存方式<select aria-label="保存方式" value={storage} disabled={saving} onChange={e=>{choose(e.target.value);setPassword('')}}>
+     {serverAvailable(owner)&&<option value="server">服务端加密保存</option>}
+     {!remote&&<option value="local">本机加密保存</option>}
+     {!remote&&!local&&<option value="session">仅当前页面</option>}
+    </select></label>
+    {storage==='local'?<><label className="field">设置解锁口令<input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><p>密钥仅加密保存在本浏览器。口令至少 12 个字符，刷新后用口令解锁。忘记口令需重新配置，清除站点数据会删除密文。</p></>:<p>{storage==='server'?'绑定当前服务端账号，刷新后可同步目录、测试文本模型并创建和调试技能。':'当前未使用服务端保存，刷新即失效。可选择本机加密保存。'}</p>}
+    {message&&<p role="alert">{message}</p>}
     <div className="modal-actions">
-     {ready&&<button onClick={()=>{configure('');setStatus('');close()}}>清除密钥</button>}
-     <button disabled={invalidSpace||!draft.trim()} onClick={()=>{configure(draft.trim());setStatus('');close()}}>仅保存到本页</button>
-     <button className="primary" disabled={invalidSpace||!draft.trim()||busy} onClick={()=>sync()}>配置并同步</button>
+     {(ready||local)&&<button disabled={saving} onClick={()=>saveKey(false,true)}>清除密钥</button>}
+     <button disabled={saving||invalidSpace||!draft.trim()} onClick={()=>saveKey()}>保存配置</button>
+     <button className="primary" disabled={saving||invalidSpace||!draft.trim()||busy} onClick={()=>saveKey(true)}>配置并同步</button>
     </div>
    </>:<>
     {mode==='manual'?<label className="field">模型 ID<textarea rows={5} autoComplete="off" data-dialog-initial-focus placeholder="每行一个模型 ID，也可用逗号分隔" value={manual} onChange={e=>write(e.target.value)}/></label>:busy?<p role="status">正在读取模型目录…</p>:!!names.length&&<>
