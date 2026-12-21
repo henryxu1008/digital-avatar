@@ -47,7 +47,7 @@ export function routingReferenceIssues(s:Store,r:ModelRouting):string[]{
  if(r.failover?.modelIds.some(id=>!usable(id)))issues.push('备用模型已失效');
  }
  if(Object.entries(r.courseModels||{}).some(([id,m])=>!s.courses.some(c=>c.id===+id)||!usable(m)))issues.push('课程分配中存在失效引用');
- if(Object.entries(r.productModels||{}).some(([id,m])=>!s.platformServices?.some(p=>p.id===id)||!usable(m)))issues.push('商品分配中存在失效引用');
+ if(Object.entries(r.productModels||{}).some(([id,m])=>!s.platformServices?.some(p=>p.id===id)||!usable(m)))issues.push('服务分配中存在失效引用');
  if(r.sensitiveCourseIds.some(id=>!s.courses.some(c=>c.id===id)))issues.push('敏感课程中存在已删除课程');
  if(r.allowedUserIds.some(id=>!s.users.some(u=>u.id===id&&u.status==='启用'&&['学生端','教师端'].includes(u.role))))issues.push('白名单中存在已停用或无调用资格的用户');
  return issues;

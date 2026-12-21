@@ -35,12 +35,12 @@ try{
  await p.getByLabel('启用文本故障自动切换').check();await p.getByLabel('添加备用模型').selectOption('999');await btn('添加备用').click();
  await btn('移除').click();assert.equal(await btn('保存配置').isDisabled(),true);
  await p.getByLabel('添加备用模型').selectOption('999');await btn('添加备用').click();
- await p.getByRole('tab',{name:'课程与商品'}).click();
+ await p.getByRole('tab',{name:'课程与服务'}).click();
  await btn('设置').first().click();const allocation=p.getByRole('dialog',{name:'设置模型分配'});
  await allocation.getByLabel('指定模型').selectOption('999');await allocation.getByLabel('敏感课程仅使用本地模型').check();
  assert.equal(await allocation.getByRole('button',{name:'应用到草稿'}).isDisabled(),true);
  await allocation.getByRole('button',{name:'取消'}).click();
- await p.getByRole('tab',{name:'基础配置'}).click();await p.getByLabel('允许平台商品使用备用模型').check();await btn('保存配置').click();
+ await p.getByRole('tab',{name:'基础配置'}).click();await p.getByLabel('允许平台服务使用备用模型').check();await btn('保存配置').click();
  await p.getByText('模型分配已保存。',{exact:true}).waitFor();await btn('退出登录').click();
  const calls=[];
  for(const [host,status] of [['example.com',503],['backup.example',200]])await p.route('https://'+host+'/v1/chat/completions',async route=>{

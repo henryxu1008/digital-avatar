@@ -29,7 +29,7 @@ export function marketMediaInput(text:string){
 }
 export function marketMediaQuote(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,task:MediaTask,units:number,prompt:string,sessionId?:string){
  const buyer=principalKey(s,p),entry=resolveMarketEntry(s,platform,key,p),product=entry?.products[0];
- if(!buyer||!entry||!product?.policy)return {error:'商品已下架或登录状态已失效。'};
+ if(!buyer||!entry||!product?.policy)return {error:'服务已下架或登录状态已失效。'};
  if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===key&&!c.archivedAt))return {error:'会话已归档或无权限。'};
  if(s.modelRouting?.restrictUsers&&!s.modelRouting.allowedUserIds.includes(buyer))return {error:'当前账号无模型调用权限。'};
  const role='userId' in p?activeUser(s,p.userId)?.role:'访客端';

@@ -36,10 +36,10 @@ try{
  await button(nav,'资源运营管理').click();
  assert.equal(await button(nav,'订单管理').count(),0);
  assert.equal(await button(nav,'模型管理').count(),0);
- await route('商品管理');await button(p,'新建平台商品').waitFor();
- await button(p,'新建平台商品').click();
- const product=p.getByRole('dialog',{name:'平台商品配置'});
- await product.getByLabel('商品名称').fill('运营测试草稿');
+ await route('商品管理');await button(p,'新建平台服务').waitFor();
+ await button(p,'新建平台服务').click();
+ const product=p.getByRole('dialog',{name:'平台服务配置'});
+ await product.getByLabel('服务名称').fill('运营测试草稿');
  await button(product,'保存草稿').click();await product.waitFor({state:'hidden'});
  await route('场景路由');await p.getByRole('heading',{name:'无权访问此页面'}).waitFor();
  await route('订单管理');await p.getByRole('heading',{name:'无权访问此页面'}).waitFor();

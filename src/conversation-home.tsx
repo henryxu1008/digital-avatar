@@ -58,16 +58,16 @@ function TargetPicker({targets,categories,mode,onClose,onConfirm,onBrowse,resour
  function toggle(key:string,checked:boolean){setKeys(old=>mode==='new'?[key]:checked?[...new Set([...old,key])]:old.filter(k=>k!==key))}
  return <div className="conversation-dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
  <div className="conversation-dialog" role="dialog" aria-modal="true" aria-labelledby="conversation-picker-title" ref={dialog}>
- <div className="conversation-dialog-head"><div><h2 id="conversation-picker-title">{mode==='new'?'创建新会话':'选择聊天对象'}</h2><p>{mode==='new'?'选择一个已发布商品，开始独立的新会话。':'从资源广场选择聊天对象，可一次选择多个。'}</p></div><button type="button" onClick={onClose} aria-label="关闭选择">×</button></div>
- <input aria-label="搜索聊天对象" placeholder="搜索商品名称、能力或分类" value={query} onChange={e=>setQuery(e.target.value)}/>
+ <div className="conversation-dialog-head"><div><h2 id="conversation-picker-title">{mode==='new'?'创建新会话':'选择聊天对象'}</h2><p>{mode==='new'?'选择一个已发布服务，开始独立的新会话。':'从资源广场选择聊天对象，可一次选择多个。'}</p></div><button type="button" onClick={onClose} aria-label="关闭选择">×</button></div>
+ <input aria-label="搜索聊天对象" placeholder="搜索服务名称、能力或分类" value={query} onChange={e=>setQuery(e.target.value)}/>
  <div className="conversation-filter" aria-label="聊天对象分类">{filters.map(f=><button type="button" key={f} className={filter===f?'selected':''} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{translate(f)}</button>)}</div>
  <div className="conversation-picker-list" aria-label="可选聊天对象">{visible.map(t=><label className={'conversation-option '+(keys.includes(t.key)?'selected':'')} key={t.key}>
  <span className="conversation-option-icon"><TargetIcon kind={category(t)}/></span>
  <span className="conversation-option-copy"><b>{t.name}</b><small>{translate(category(t))}{t.kind==='课程商品'?' · 课程专属':''}</small>{t.description&&<span className="conversation-option-description">{t.description}</span>}</span>
  <input type={mode==='new'?'radio':'checkbox'} name="conversation-target" value={t.key} checked={keys.includes(t.key)} onChange={e=>toggle(t.key,e.target.checked)}/>
  </label>)}{!visible.length&&<div className="conversation-picker-empty" role="status">
- <b>{translate(query||filter!=='全部'?'暂无匹配的聊天对象':'暂无可用的已发布商品')}</b>
- <p>{translate(query||filter!=='全部'?'试试其他关键词或分类。':resourcesOnly?'已通过审核并发布到资源广场的商品会显示在这里。':'资源商品发布后会显示在这里。课程商品需要课程授权及教师发布。')}</p>
+ <b>{translate(query||filter!=='全部'?'暂无匹配的聊天对象':'暂无可用的已发布服务')}</b>
+ <p>{translate(query||filter!=='全部'?'试试其他关键词或分类。':resourcesOnly?'已通过审核并发布到资源广场的服务会显示在这里。':'智能服务发布后会显示在这里。课程服务需要课程授权及教师发布。')}</p>
  {(query||filter!=='全部')&&<button type="button" onClick={()=>{setQuery('');setFilter('全部')}}>{translate('清除筛选')}</button>}
  {!options.length&&onBrowse&&<button type="button" onClick={onBrowse}>{translate('查看资源广场')}</button>}
  </div>}</div>
@@ -120,7 +120,7 @@ export function ConversationFavorites({store,user,setStore,platform,onOpen}:Shar
  const keys=favoriteConversationKeys(store,user),targets=conversationTargets(store,user,platform);
  const [expanded,setExpanded]=useState(false);
  return <section className="home-panel conversation-favorites"><div className="home-panel-head"><h2><span aria-hidden="true">☆ </span>收藏会话 <span>{keys.length}</span></h2></div>
- {keys.length? <>{(expanded?keys:keys.slice(0,3)).map(key=>{const target=targets.find(t=>t.key===key);return <div className="home-task-row" key={key}><div><b>{target?.name||'会话已不可用'}</b><small>{target?.kind==='历史会话'?'商品会话':target?.kind||'权限或资源状态已变更'}</small></div>
+ {keys.length? <>{(expanded?keys:keys.slice(0,3)).map(key=>{const target=targets.find(t=>t.key===key);return <div className="home-task-row" key={key}><div><b>{target?.name||'会话已不可用'}</b><small>{target?.kind==='历史会话'?'服务会话':target?.kind||'权限或资源状态已变更'}</small></div>
  {target&&<button type="button" onClick={()=>onOpen(key)}>打开</button>}<button type="button" className="favorite-remove" onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,key))} aria-label={'取消收藏 '+(target?.name||'不可用会话')}>取消收藏</button></div>})}
  {keys.length>3&&<button type="button" className="text-link" onClick={()=>setExpanded(!expanded)}>{expanded?'收起':'查看全部'} ↓</button>}</>:<p className="home-empty">在会话工作区收藏后，可从这里快速打开。</p>}
  </section>;
@@ -192,7 +192,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,req
  const groups=[...new Set(rows.map(r=>day(r.time)))];
  return <section ref={section} className="home-ai-entry conversation-home chat-workspace">
  <div className="home-ai-heading"><div className="conversation-title"><h2>会话工作区</h2></div><button type="button" className="text-link" aria-expanded={showHelp} onClick={()=>setShowHelp(!showHelp)}>{showHelp?'收起说明':'使用说明'}</button></div>
- {showHelp&&<p className="conversation-help">新建会话可建立独立记录。选择聊天对象可从资源广场商品开始对话。小组讨论可邀请授权学生和资源商品。点击列表旁的星标可收藏会话，商品调用按规则扣除积分。</p>}
+ {showHelp&&<p className="conversation-help">新建会话可建立独立记录。选择聊天对象可从资源广场服务开始对话。小组讨论可邀请授权学生和智能服务。点击列表旁的星标可收藏会话，服务调用按规则扣除积分。</p>}
  <div className="chat-workspace-layout">
  <div className="chat-session-list" role="region" aria-label="会话列表" data-mobile-list-open={mobileListOpen}>
  <div className="chat-list-heading"><h3>会话</h3><button type="button" className="chat-mobile-list-toggle" aria-expanded={mobileListOpen} onClick={()=>setMobileListOpen(!mobileListOpen)}>{mobileListOpen?'收起列表':'搜索与历史'}</button></div>

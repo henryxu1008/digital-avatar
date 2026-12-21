@@ -48,22 +48,22 @@ export function GatewayClientPanel({page}:{page:typeof openPages[number]}){
  <button className="primary" disabled={busy||!validBase(base)}>连接网关</button></form>:<>
  <div className="op-actions"><button disabled={busy} onClick={()=>void perform(refresh)}>刷新网关状态</button><a href={validBase(base)+'/openapi.json'} target="_blank" rel="noopener noreferrer">查看网关 OpenAPI</a><button onClick={disconnect}>断开连接</button></div>
  {page==='API与令牌'&&<>
- <details className="op-card"><summary>管理商用商品目录</summary><p className="muted">导入平台或商品作者导出的配置。默认按商品编号合并，停用商品可立即阻止新调用。</p>
- <form className="op-form" onSubmit={e=>{e.preventDefault();if(!catalogFile||busy||!window.confirm(syncMode==='replace'?'确定替换整个目录？未包含的商品将停止调用。':'确定合并商品配置？同编号商品将更新。'))return;
-  void perform(async()=>{if(catalogFile.size>8*1024*1024)throw Error('配置文件超过 8 MB。');let products;try{products=JSON.parse(await catalogFile.text())}catch{throw Error('请选择有效的 JSON 商品配置。')}
+ <details className="op-card"><summary>管理商用服务目录</summary><p className="muted">导入平台或服务作者导出的配置。默认按服务编号合并，停用服务可立即阻止新调用。</p>
+ <form className="op-form" onSubmit={e=>{e.preventDefault();if(!catalogFile||busy||!window.confirm(syncMode==='replace'?'确定替换整个目录？未包含的服务将停止调用。':'确定合并服务配置？同编号服务将更新。'))return;
+  void perform(async()=>{if(catalogFile.size>8*1024*1024)throw Error('配置文件超过 8 MB。');let products;try{products=JSON.parse(await catalogFile.text())}catch{throw Error('请选择有效的 JSON 服务配置。')}
    const r=await request('/admin/products/sync','POST',{products,mode:syncMode});if(r.code!==200)throw Error(r.body.error||'同步失败');setResult('目录现有 '+r.body.count+' 个商品。');setCatalogFile(null);setFileVersion(v=>v+1);setProductIds([]);setProductId('');await refresh();
   });
- }}><label>商用商品配置 JSON<input key={fileVersion} type="file" accept=".json,application/json" required onChange={e=>setCatalogFile(e.target.files?.[0]||null)}/></label>
- <label>同步方式<select value={syncMode} onChange={e=>setSyncMode(e.target.value as 'merge'|'replace')}><option value="merge">合并同编号商品</option><option value="replace">替换整个目录</option></select></label><button disabled={busy||!catalogFile}>同步商品目录</button></form>
- {state?.products?.map(p=><div className="op-receipt" key={p.id}><span>{p.name} · {p.model} · {p.enabled?'启用':'停用'}</span><button disabled={busy} onClick={()=>{if(window.confirm('确定变更该商品的网关调用状态？'))void manage('/admin/products/'+p.id+'/'+(p.enabled?'disable':'enable'))}}>{p.enabled?'停用':'启用'}</button></div>)}
+ }}><label>商用服务配置 JSON<input key={fileVersion} type="file" accept=".json,application/json" required onChange={e=>setCatalogFile(e.target.files?.[0]||null)}/></label>
+ <label>同步方式<select value={syncMode} onChange={e=>setSyncMode(e.target.value as 'merge'|'replace')}><option value="merge">合并同编号服务</option><option value="replace">替换整个目录</option></select></label><button disabled={busy||!catalogFile}>同步服务目录</button></form>
+ {state?.products?.map(p=><div className="op-receipt" key={p.id}><span>{p.name} · {p.model} · {p.enabled?'启用':'停用'}</span><button disabled={busy} onClick={()=>{if(window.confirm('确定变更该服务的网关调用状态？'))void manage('/admin/products/'+p.id+'/'+(p.enabled?'disable':'enable'))}}>{p.enabled?'停用':'启用'}</button></div>)}
  {state?.productAttempts?.map(a=><div className="op-receipt" key={a.id}><span>{a.productId} · {a.status}<small>{a.requestKey}</small></span><button disabled={busy||a.status!=='待核查'&&a.status!=='处理中'} onClick={()=>{const note=window.prompt('核对上游用量后填写处理说明');if(note?.trim())void manage('/admin/product-attempts/'+a.id+'/review',{note})}}>核查记录</button></div>)}
- <details><summary>网关商品计量记录</summary><pre>{JSON.stringify(state?.productUsage||[],null,2)}</pre></details></details>
+ <details><summary>网关服务计量记录</summary><pre>{JSON.stringify(state?.productUsage||[],null,2)}</pre></details></details>
  <form className="op-form" onSubmit={e=>{e.preventDefault();void manage('/admin/tokens',{name,scopes:selectedScopes,limit,hours,agentIds,productIds,campusKinds:allowedCampus})}}>
  <h3>网关访问令牌</h3><label>客户端名称<input required maxLength={60} value={name} onChange={e=>setName(e.target.value)}/></label>
  <fieldset><legend>权限范围</legend>{scopes.map(s=><label key={s} className="op-check"><input type="checkbox" checked={selectedScopes.includes(s)} onChange={e=>setSelectedScopes(old=>e.target.checked?[...old,s]:old.filter(x=>x!==s))}/>{s}</label>)}</fieldset>
  {selectedScopes.includes('agents:invoke')&&<fieldset><legend>允许调用的智能体</legend>{state?.agents.filter(a=>a.enabled!==false).map(a=><label key={a.id} className="op-check"><input type="checkbox" checked={agentIds.includes(a.id)} onChange={e=>setAgentIds(old=>e.target.checked?[...old,a.id]:old.filter(x=>x!==a.id))}/>{a.id}</label>)}{!state?.agents.length&&<p className="muted">请先由运维登记上游。</p>}</fieldset>}
  {selectedScopes.includes('campus:write')&&<fieldset><legend>允许同步的系统</legend>{campusKinds.map(k=><label key={k} className="op-check"><input type="checkbox" checked={allowedCampus.includes(k)} onChange={e=>setAllowedCampus(old=>e.target.checked?[...old,k]:old.filter(x=>x!==k))}/>{k}</label>)}</fieldset>}
- {selectedScopes.includes('products:invoke')&&<fieldset><legend>允许调用的商用商品</legend>{state?.products?.filter(p=>p.enabled).map(p=><label key={p.id} className="op-check"><input type="checkbox" checked={productIds.includes(p.id)} onChange={e=>setProductIds(old=>e.target.checked?[...old,p.id]:old.filter(x=>x!==p.id))}/>{p.name} · {p.id}</label>)}{!state?.products?.some(p=>p.enabled)&&<p className="muted">请先由运维登记启用的商用商品。</p>}</fieldset>}
+ {selectedScopes.includes('products:invoke')&&<fieldset><legend>允许调用的商用服务</legend>{state?.products?.filter(p=>p.enabled).map(p=><label key={p.id} className="op-check"><input type="checkbox" checked={productIds.includes(p.id)} onChange={e=>setProductIds(old=>e.target.checked?[...old,p.id]:old.filter(x=>x!==p.id))}/>{p.name} · {p.id}</label>)}{!state?.products?.some(p=>p.enabled)&&<p className="muted">请先由运维登记启用的商用服务。</p>}</fieldset>}
  <div className="op-fields"><label>每分钟上限<input type="number" min="1" max="1000" required value={limit} onChange={e=>setLimit(+e.target.value)}/></label><label>有效期（小时）<input type="number" min="1" max="8760" required value={hours} onChange={e=>setHours(+e.target.value)}/></label></div>
  <button className="primary" disabled={busy||!selectedScopes.length||selectedScopes.includes('agents:invoke')&&!agentIds.length||selectedScopes.includes('campus:write')&&!allowedCampus.length||selectedScopes.includes('products:invoke')&&!productIds.length}>创建网关令牌</button></form>
  {state?.tokens.map(t=><div className="op-receipt" key={t.id}><span>{t.name} · {t.revoked?'已撤销':'启用'} · {t.scopes.join(', ')}</span><button disabled={busy||t.revoked} onClick={()=>{if(window.confirm('确定撤销网关令牌？'))void manage('/admin/tokens/'+t.id+'/revoke')}}>撤销</button></div>)}
@@ -74,11 +74,11 @@ export function GatewayClientPanel({page}:{page:typeof openPages[number]}){
   const id=requestId||crypto.randomUUID();setRequestId(id);
   const r=await request('/api/v1/products/'+encodeURIComponent(productId)+'/chat','POST',{requestId:id,messages:[{role:'user',content:question}]},clientToken);
   setResult(JSON.stringify({code:r.code,...r.body},null,2));await refresh();
- })}}><h3>商用商品调用测试</h3><p className="muted">调用会消耗上游余额。相同请求编号和内容重复提交会返回原结果。</p>
- <label>商品<select required value={productId} onChange={e=>{setProductId(e.target.value);setRequestId('')}}><option value="">选择商品</option>{state?.products?.filter(p=>p.enabled).map(p=><option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}</select></label>
- <label>商品问题<input required maxLength={8000} value={question} onChange={e=>{setQuestion(e.target.value);setRequestId('')}}/></label>
+ })}}><h3>商用服务调用测试</h3><p className="muted">调用会消耗上游余额。相同请求编号和内容重复提交会返回原结果。</p>
+ <label>服务<select required value={productId} onChange={e=>{setProductId(e.target.value);setRequestId('')}}><option value="">选择服务</option>{state?.products?.filter(p=>p.enabled).map(p=><option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}</select></label>
+ <label>服务问题<input required maxLength={8000} value={question} onChange={e=>{setQuestion(e.target.value);setRequestId('')}}/></label>
  <label>请求编号<input placeholder="首次提交自动生成" value={requestId} onChange={e=>setRequestId(e.target.value)}/></label>
- <button disabled={busy||!clientToken||!productId||!question.trim()}>调用网关商品</button></form>
+ <button disabled={busy||!clientToken||!productId||!question.trim()}>调用网关服务</button></form>
  </>}
  {page==='外部智能体与通道'&&<>
  <form className="op-form" onSubmit={e=>{e.preventDefault();void manage('/admin/channels',{name,kind})}}>

@@ -29,7 +29,7 @@ function CourseMetaIcon({kind}:{kind:'term'|'class'|'files'}){
 const resourceIcons:Record<string,string>={
  '教材与资料':'M4 5h6l2 2 2-2h6v14h-6l-2 2-2-2H4zM12 7v14',
  '问答库':'M4 5h16v11H9l-5 4zM8 9h8m-8 3h5',
- '课程专属商品':'m12 3 9 5-9 5-9-5zM3 8v9l9 5 9-5V8M12 13v9',
+ '课程专属服务':'m12 3 9 5-9 5-9-5zM3 8v9l9 5 9-5V8M12 13v9',
  '作业与测验':'M6 4h12v17H6zM9 9l2 2 4-4M9 15h6',
  '实验安排':'M9 3h6m-5 0v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M7 16h10',
  '学情分析':'M4 20V5m0 15h16M8 16v-4m5 4V8m5 8V5',
@@ -62,7 +62,7 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
  const links=course?[
   {title:'教材与资料',description:'维护教材章节和课程学习资料',count:course.materials.length+' 份',page:'教材与资料'},
   {title:'问答库',description:'维护课程问答及版本',count:teacherCourseQA(store,user,course.id).filter(q=>q.enabled).length+' 条启用',page:'问答库'},
-  {title:'课程专属商品',description:serviceIssue?'课程 AI 助教不可用：'+serviceIssue+'。请进入商品页处理。':publishedService?'课程 AI 助教：'+publishedService.name+' · 由本人分身和技能提供':'通过课程专属商品配置 AI 助教，绑定本人分身和技能后供授权学生使用',count:serviceIssue?'需处理':publishedService?'已发布':courseProducts.length?courseProducts.length+' 项未发布':'尚未配置',page:'技能商品'},
+  {title:'课程专属服务',description:serviceIssue?'课程 AI 助教不可用：'+serviceIssue+'。请进入服务页处理。':publishedService?'课程 AI 助教：'+publishedService.name+' · 由本人分身和技能提供':'通过课程专属服务配置 AI 助教，绑定本人分身和技能后供授权学生使用',count:serviceIssue?'需处理':publishedService?'已发布':courseProducts.length?courseProducts.length+' 项未发布':'尚未配置',page:'技能商品'},
   {title:'作业与测验',description:'发布任务、批阅和查看成绩',count:new Set(data.works.filter(w=>w.courseId===course.id).map(w=>w.assignmentId||w.id)).size+' 项记录',page:'作业与测验'},
   {title:'实验安排',description:'安排本课程实验和指导',count:experimentAssignmentsFor(store,user).filter(a=>a.courseId===course.id).length+' 项',page:'实验安排'},
   {title:'学情分析',description:'查看授权学生学习反馈',count:cls?cls.studentIds.length+' 名学生':'班级未分配',page:'学情分析'},

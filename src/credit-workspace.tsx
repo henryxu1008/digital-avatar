@@ -141,7 +141,7 @@ function CreditRules({store,user,setStore,notify}:Props){
   try{persistEditorStore(next,store);setStore(next);setDraft(null);notify('抽成规则已更新')}
   catch(e){notify(e instanceof Error?e.message:'保存失败，请重试。')}
  }
- return <section className="cw-panel"><h2>平台抽成规则</h2><p>按实际计量积分结算。本人使用商品仍扣费，作者不获得自有收益。</p>
+ return <section className="cw-panel"><h2>平台抽成规则</h2><p>按实际计量积分结算。本人使用服务仍扣费，作者不获得自有收益。</p>
   <form className="cw-rule-form" onSubmit={e=>{e.preventDefault();save()}}>
    <label>抽成比例（%）<input required type="number" min="0" max="100" step="0.01" value={rate} disabled={conflict} onChange={e=>setDraft({rate:e.target.value,version:draft?.version??policy.version})}/></label>
    <button className="cw-primary" disabled={conflict||rate.trim()===''||Number(rate)===policy.rate}>保存规则</button>

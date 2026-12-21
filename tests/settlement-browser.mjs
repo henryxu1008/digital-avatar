@@ -46,7 +46,7 @@ try{
   await select.selectOption('room:'+room.id);assert.equal(await p.getByLabel('群聊消息').inputValue(),'保留草稿');
   await select.selectOption('service:'+teacher.id+':'+id);assert.equal(await p.getByLabel('会话消息').inputValue(),'商品草稿');await select.selectOption('room:'+room.id);
   await p.getByLabel('群聊消息').fill('大家好');await p.getByRole('button',{name:'发送',exact:true}).click();await p.getByRole('log',{name:'群聊记录'}).getByText('大家好',{exact:true}).waitFor();
-  await p.getByLabel('群聊调用商品').selectOption('service:'+teacher.id+':'+id);await p.getByLabel('群聊消息').fill('群内整理提纲');
+  await p.getByLabel('群聊调用服务').selectOption('service:'+teacher.id+':'+id);await p.getByLabel('群聊消息').fill('群内整理提纲');
   await p.getByText(/问题和回复对群成员可见/).waitFor();await p.getByRole('button',{name:'扣费并发送'}).click();await p.getByText(/本轮扣除/).waitFor();
   await select.selectOption('service:'+teacher.id+':'+id);await p.getByLabel('会话消息').fill('整理提纲');await p.getByRole('button',{name:'发送',exact:true}).click();
   await p.getByText(/演示估算 · 输入/).last().waitFor();
@@ -56,8 +56,8 @@ try{
   const courseUsage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.equal(courseUsage.courseId,1);assert.ok(courseUsage.points>0)}
   if(actor.id===teacher.id){
    await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('技能商品'));await p.reload();
-   await p.getByRole('button',{name:'商品对话',exact:true}).click();await p.getByRole('dialog',{name:'课程商品对话'}).getByLabel('会话消息').fill('教师测试');
-   await p.getByRole('dialog',{name:'课程商品对话'}).getByRole('button',{name:'发送',exact:true}).click();
+   await p.getByRole('button',{name:'服务对话',exact:true}).click();await p.getByRole('dialog',{name:'课程服务对话'}).getByLabel('会话消息').fill('教师测试');
+   await p.getByRole('dialog',{name:'课程服务对话'}).getByRole('button',{name:'发送',exact:true}).click();
    const charged=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.equal(charged.buyerId,teacher.id);assert.ok(charged.points>0);assert.equal(charged.authorShare,0);
   }
   assert.deepEqual(errors,[]);await context.close();

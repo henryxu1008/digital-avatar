@@ -30,8 +30,8 @@ export function CourseTestResetPanel({store,user,setStore,notify}:{store:Store;u
  return <section className="table-wrap course-reset-panel">
   <h2>课程测试数据</h2><p className="muted">仅作用于当前浏览器的网站数据。重置后无法在页面撤销。</p>
   <div className="metrics">{[['课程',summary.courses],['归档课程',summary.archived],['资料',summary.materials],['作业与测验',summary.works],['题库 / 作答',summary.questions+' / '+summary.attempts],['课程问答',summary.qa],['课程对话',summary.chats],['实验安排',summary.experiments],['个人课程成果等',summary.personal]].map(([label,count])=><div className="metric" key={label}><small>{label}</small><strong>{count}</strong></div>)}</div>
-  <h3>清理范围</h3><p>清空课程及归档、教材资料、作业测验、题库、课程问答、实验安排与记录、课程相关笔记、产物、对话和记忆。关联课程的已发布或待审核商品将下架。</p>
-  <h3>保留数据</h3><p>登录账号、组织、班级及学生名单、个人独立资源、商品订单、积分余额与账本、操作审计。</p>
+  <h3>清理范围</h3><p>清空课程及归档、教材资料、作业测验、题库、课程问答、实验安排与记录、课程相关笔记、产物、对话和记忆。关联课程的已发布或待审核服务将下架。</p>
+  <h3>保留数据</h3><p>登录账号、组织、班级及学生名单、个人独立资源、服务订单、积分余额与账本、操作审计。</p>
   <p className="muted">可先导出 JSON 快照。快照含账号及业务信息，请妥善保管；上传的文件原文不包含在 JSON 中，请另行保存。</p>
   {!confirming?<div className="actions"><button onClick={backup}>导出 JSON 快照</button><button className="danger" disabled={!hasCourseTestData(store)} onClick={()=>{setConfirming(true);setError('')}}>重置课程数据</button></div>:
    <div role="group" aria-label="确认重置课程"><h3>确认重置</h3><p>此操作会影响当前浏览器中所有账号的课程数据。请输入「重置课程」继续。</p>

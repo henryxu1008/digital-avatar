@@ -21,7 +21,7 @@ test('bindings and current products block deletion, archived versions retain the
  delete s.personal.S001.skillBindings;
  const p={id:'test',skillId:k.id,status:'已发布',versions:[{id:'test',skillId:k.id,status:'已发布'}]};
  s.personal.S001.trainingProducts=[p];
- assert.match(platformSkillDeletionIssue(s,k.id),/商品/);assert.equal(removePlatformSkill(s,admin,k.id),s);
+ assert.match(platformSkillDeletionIssue(s,k.id),/服务/);assert.equal(removePlatformSkill(s,admin,k.id),s);
  p.status='已下架';const next=removePlatformSkill(s,admin,k.id);
  const archived=next.personal.S001.trainingProducts[0];
  assert.ok(validProductSkillSnapshot(archived.skillSnapshot,k.id));

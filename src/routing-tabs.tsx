@@ -3,7 +3,7 @@ import type {KeyboardEvent,ReactNode} from 'react';
 export const routingTabs=[
  {id:'basic',label:'基础配置'},
  {id:'smart',label:'智能选模'},
- {id:'assignments',label:'课程与商品'},
+ {id:'assignments',label:'课程与服务'},
  {id:'security',label:'安全限制'}
 ] as const;
 export type RoutingTab=typeof routingTabs[number]['id'];

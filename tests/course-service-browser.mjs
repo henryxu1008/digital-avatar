@@ -22,7 +22,7 @@ try{
  async function login(role,id,password){await btn(role).click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill(password);await btn('登录').click()}
  const route=(role,page)=>p.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page));
  await login('教师端','T001','Teacher@2026');await route('教师端','课程管理');await p.waitForLoadState('networkidle');await btn('课程详情').first().click();await p.getByRole('heading',{name:'课程教学资源'}).waitFor();
- try{await p.locator('.teacher-course-links button').filter({hasText:'课程专属商品'}).click()}catch(e){console.log((await p.locator('body').innerText()).slice(-3500));throw e}
+ try{await p.locator('.teacher-course-links button').filter({hasText:'课程专属服务'}).click()}catch(e){console.log((await p.locator('body').innerText()).slice(-3500));throw e}
  await btn('发布至课程').click();
  await btn('助教设置').click();
  const settings=p.getByRole('dialog',{name:'课程 AI 助教设置'});
@@ -33,20 +33,20 @@ try{
  await settings.getByLabel('课后复习').fill('先复述重点，再检查遗漏。');
  await settings.getByRole('button',{name:'保存设置'}).click();
  await settings.waitFor({state:'hidden'});
- await btn('商品对话').click();
- const dialog=p.getByRole('dialog',{name:'课程商品对话'});await dialog.getByLabel('会话消息').fill('什么是人工智能?');await dialog.getByRole('button',{name:'发送'}).click();await dialog.getByText('【课程问答库】课程问答测试答案').waitFor();
+ await btn('服务对话').click();
+ const dialog=p.getByRole('dialog',{name:'课程服务对话'});await dialog.getByLabel('会话消息').fill('什么是人工智能?');await dialog.getByRole('button',{name:'发送'}).click();await dialog.getByText('【课程问答库】课程问答测试答案').waitFor();
  await dialog.getByText('欢迎来到人工智能课程').waitFor();
  await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
- assert.equal(await btn('＋ 创建课程专属商品').count(),0);
+ assert.equal(await btn('＋ 创建课程专属服务').count(),0);
  try{await btn('← 返回课程详情').click()}catch(e){console.log((await p.locator('body').innerText()).slice(-2200));throw e}await p.getByRole('heading',{name:'课程教学资源'}).waitFor();
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','我的课程');
- await btn('课程详情').first().click();await btn('开始商品对话').click();
+ await btn('课程详情').first().click();await btn('开始服务对话').click();
  const studentDialog=p.getByRole('dialog',{name:'课程服务会话'});
  await studentDialog.getByText('课程常见问题').click();
  await studentDialog.getByRole('button',{name:'什么是人工智能？'}).click();
  assert.equal(await p.getByLabel('会话消息').inputValue(),'什么是人工智能？');
  await p.keyboard.press('Escape');await studentDialog.waitFor({state:'hidden'});
- await btn('开始商品对话').click();assert.equal(await p.getByLabel('会话消息').inputValue(),'什么是人工智能？');
+ await btn('开始服务对话').click();assert.equal(await p.getByLabel('会话消息').inputValue(),'什么是人工智能？');
  await btn('发送').click();
  await p.getByText('【课程问答库】课程问答测试答案').waitFor();assert.deepEqual(errors,[]);
  await studentDialog.getByLabel('学习场景').selectOption('课后复习');
@@ -66,7 +66,7 @@ try{
  await studentDialog.locator('input[type=file]').setInputFiles({name:'课堂笔记.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-demo')});
  await studentDialog.getByText(/待发送 · 课堂笔记.pdf/).waitFor();
  await p.keyboard.press('Escape');await studentDialog.waitFor({state:'hidden'});
- await btn('开始商品对话').click();await studentDialog.getByText(/待发送 · 课堂笔记.pdf/).waitFor();
+ await btn('开始服务对话').click();await studentDialog.getByText(/待发送 · 课堂笔记.pdf/).waitFor();
  await studentDialog.getByRole('button',{name:'发送'}).click();
  await studentDialog.getByRole('button',{name:/课堂笔记.pdf ·/}).click();
  await studentDialog.getByRole('link',{name:'下载附件'}).waitFor();

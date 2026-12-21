@@ -101,7 +101,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const effectiveConnection=connection?.kind==='grsai'&&!realModel?.connection?{...connection,region}:connection;
  const primaryFingerprint=realModel?credentialFingerprint(realModel,effectiveConnection):'';
  const apiKey=primaryKeys[primaryFingerprint]||'';
- const realSendIssue=modelPricing&&!realMode?'本商品按模型积分费率计费，请先启用真实模型调用。':
+ const realSendIssue=modelPricing&&!realMode?'本服务按模型积分费率计费，请先启用真实模型调用。':
   realMode&&(modelImageIssue(pendingFile)||(modelPricing&&!displayRates?'当前模型未配置积分费率，请联系管理员。':!realModel||!connection?(routeRequest.hasImage?'暂无可用的图片理解服务，请联系管理员。':'暂无可用服务，请联系管理员检查平台配置。'):!isLocalConnection(connection)&&!apiKey.trim()?'当前演示环境需要在平台调用状态中填写临时 API Key。':''));
  const backupSignatures=JSON.stringify(backups.map(m=>[m.id,credentialFingerprint(m)]));
  useEffect(()=>{
@@ -185,7 +185,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  if(pendingFile)attachment=await storeChatAttachment(pendingFile,runtimeValues(latestStore.current.runtimeConfig).attachmentLimitMB);
  if(abortRef.current?.signal.aborted){if(attachment)await removeChatAttachment(attachment.id);setNotice('已停止等待，本轮未结算。服务可能已处理请求。');return}
  const current=latestStore.current;
- if(!courseTurn&&resolveMarketEntry(current,platform,entryKey,principal)?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){if(attachment)await removeChatAttachment(attachment.id);setNotice('商品设置已更新，请重新发送。');return}
+ if(!courseTurn&&resolveMarketEntry(current,platform,entryKey,principal)?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){if(attachment)await removeChatAttachment(attachment.id);setNotice('服务设置已更新，请重新发送。');return}
  const next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,activeSessionId,attachment,external):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,activeSessionId,attachment,documentHit,mode,sources);
  if(next===current){if(attachment)await removeChatAttachment(attachment.id);setNotice(courseTurn?'课程授权、资料、余额或安全策略已变更，本次未扣费。请重新发送。':serviceSendIssue(current,principal,platform,entryKey,message)||'发送失败，请检查会话状态。');return}
  nearBottom.current=true;setShowLatest(false);setStore(next);setNotice('');setText('');setProduct('');setPendingFile(null);composeRef.current?.focus();
@@ -205,7 +205,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  <div ref={logRef} onScroll={trackScroll} tabIndex={0} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">{entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？'}</div>
  {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment} autoPreview={m.role==='分身'} />}</div>
  {m.role==='分身'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>}{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<><small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>{usage.fallbackFrom&&<small className="muted">已从 {usage.fallbackFrom} 切换至 {usage.modelProvider} · {usage.modelName} · {usage.fallbackReason}</small>}</>})()}
- {m.offer&&<small className="muted">历史固定价格服务已停用，请按当前商品规则重新对话。</small>}
+ {m.offer&&<small className="muted">历史固定价格服务已停用，请按当前服务规则重新对话。</small>}
  </div>)}
  </div>
  {showLatest&&<button type="button" className="market-jump-latest" onClick={goLatest}>回到最新消息 ↓</button>}
@@ -398,7 +398,7 @@ export function MarketSessionList({store,platform,principal,onOpen}:{store:Store
   const historicalName=store.serviceUsage?.find(u=>u.sessionId===c.id)?.productName;
   return {c,entry,name:entry?.name||historicalName||'历史资源会话'};
  }).filter(row=>row.name.toLowerCase().includes(query.trim().toLowerCase()));
- return <section className="market-session-list"><h2>我的资源会话</h2><input aria-label="搜索资源会话" placeholder="搜索商品或资源名称" value={query} onChange={e=>setQuery(e.target.value)}/>
+ return <section className="market-session-list"><h2>我的资源会话</h2><input aria-label="搜索资源会话" placeholder="搜索服务或资源名称" value={query} onChange={e=>setQuery(e.target.value)}/>
  {rows.length?rows.map(({c,entry,name})=><div className="business-record" key={c.id}><span>{name} · {entry?'可继续对话':'仅历史可读'} · {new Date(c.updatedAt).toLocaleString('zh-CN',{hour12:false})}</span><button onClick={()=>onOpen(c.agentKey,c.id)}>{entry?'打开会话':'查看历史'}</button></div>):<p className="muted">{query.trim()?'没有匹配的会话。':'暂无会话。进入课程详情或资源广场开始对话。'}</p>}
  {query&&<button type="button" onClick={()=>setQuery('')}>清除搜索</button>}</section>
 }

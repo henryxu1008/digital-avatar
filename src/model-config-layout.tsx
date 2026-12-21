@@ -5,7 +5,7 @@ export const configSections=[
  {id:'basic',label:'基本信息',description:'填写便于识别的供应商和模型标识。'},
  {id:'connection',label:'接口接入',description:'选择服务所在位置，填写对应的接口协议和地址。'},
  {id:'capabilities',label:'模型能力',description:'按服务实际支持的用途和输入输出类型选择。'},
- {id:'pricing',label:'积分与成本',description:'设置商品使用的积分费率，或填写供应商成本。'},
+ {id:'pricing',label:'积分与成本',description:'设置服务使用的积分费率，或填写供应商成本。'},
  {id:'calculator',label:'积分计算器',description:'根据外部报价或本地运行成本计算建议费率。'}
 ] as const;
 export type ConfigSection=typeof configSections[number]['id'];

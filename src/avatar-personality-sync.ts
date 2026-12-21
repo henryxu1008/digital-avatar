@@ -62,14 +62,14 @@ export function personalityRollbackIssue(s:Store,u:User,id:string):string|undefi
  if((s.personalityChanges||[]).slice(0,index).some(c=>c.ownerId===u.id&&c.avatarId===change.avatarId&&!c.rolledBackAt))return '分身已有后续同步记录，请先处理最新记录。';
  if(!samePersonality(personalitySnapshot(avatar),change.after))return '分身人格已有后续修改。';
  if(personalityRisk(s,change.before))return '原版本已触发当前安全规则。';
- if(change.products.some(ref=>!(s.personal[u.id]?.trainingProducts||[]).some(p=>p.id===ref.id&&p.avatarId===change.avatarId&&p.status==='已发布'&&p.updatedAt===ref.afterVersion)))return '关联商品状态或版本已有变化。';
+ if(change.products.some(ref=>!(s.personal[u.id]?.trainingProducts||[]).some(p=>p.id===ref.id&&p.avatarId===change.avatarId&&p.status==='已发布'&&p.updatedAt===ref.afterVersion)))return '关联服务状态或版本已有变化。';
 }
 export function personalityReviewIssue(s:Store,row:PersonalityReview):string|undefined{
  const owner=activeUser(s,row.ownerId),avatar=owner&&ownAvatar(s,owner,row.avatarId);
  if(row.status!=='待处理')return '复核已结束。';
  if(!avatar)return '提交人或分身已不可用。';
  if(personalitySnapshot(avatar).version!==row.baseVersion)return '分身人格已有后续修改，请重新提交。';
- if(row.products.some(r=>!personalityProducts(s,row.ownerId,row.avatarId).some(p=>p.id===r.id&&p.updatedAt===r.updatedAt)))return '关联商品已有变更，请重新提交。';
+ if(row.products.some(r=>!personalityProducts(s,row.ownerId,row.avatarId).some(p=>p.id===r.id&&p.updatedAt===r.updatedAt)))return '关联服务已有变更，请重新提交。';
  if(personalityRisk(s,row.candidate))return '当前仍触发安全规则，暂不可通过。';
  if(samePersonality(personalitySnapshot(avatar),row.candidate)&&!row.products.some(r=>personalityProducts(s,row.ownerId,row.avatarId).some(p=>p.id===r.id&&!samePersonality(productPersonality(s,row.ownerId,p),row.candidate))))return '配置已经一致，无需重复同步。';
 }

@@ -9,7 +9,7 @@ export function modelReferences(s:Store,id:number):string[]{
  const refs:string[]=[];
  const agents=(s.platformAgents||[]).filter(a=>a.modelId===id);
  for(const a of agents)refs.push('平台智能体 · '+a.name);
- for(const p of s.platformServices||[])if(agents.some(a=>a.id===p.agentId))refs.push('平台商品 · '+p.name+(p.published?'（已发布）':'（草稿）'));
+ for(const p of s.platformServices||[])if(agents.some(a=>a.id===p.agentId))refs.push('平台服务 · '+p.name+(p.published?'（已发布）':'（草稿）'));
  const r=s.modelRouting;
  if(r?.defaultModelId===id)refs.push('场景路由 · 默认模型');
  for(const scene of routingScenes)if(r?.scenes[scene]===id)refs.push('场景路由 · '+scene);
@@ -17,7 +17,7 @@ export function modelReferences(s:Store,id:number):string[]{
  if(r?.smartRouting)for(const group of smartGroups)if(r.smartRouting[group].includes(id))refs.push('智能选择 · '+smartGroupLabels[group]);
  for(const task of routedCapabilities)if(r?.capabilityRoutes?.[task]?.includes(id))refs.push('能力分配 · '+capabilityLabels[task]);
  for(const [courseId,modelId] of Object.entries(r?.courseModels||{}))if(modelId===id)refs.push('课程分配 · '+(s.courses.find(c=>c.id===+courseId)?.name||courseId));
- for(const [productId,modelId] of Object.entries(r?.productModels||{}))if(modelId===id)refs.push('商品分配 · '+(s.platformServices?.find(p=>p.id===productId)?.name||productId));
+ for(const [productId,modelId] of Object.entries(r?.productModels||{}))if(modelId===id)refs.push('服务分配 · '+(s.platformServices?.find(p=>p.id===productId)?.name||productId));
  return refs;
 }
 export function removeModel(s:Store,u:User,id:number):Store{

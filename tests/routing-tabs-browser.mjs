@@ -43,7 +43,7 @@ try{
  await imageGroup.getByRole('button',{name:'添加',exact:true}).click();
  if(process.env.ROUTING_PREVIEW_SCREENSHOT)await page.locator('.model-allocation').screenshot({path:process.env.ROUTING_PREVIEW_SCREENSHOT});
  await tab('基础配置').focus();await page.keyboard.press('ArrowRight');assert.equal(await tab('智能选模').getAttribute('aria-selected'),'true');
- await tab('课程与商品').click();await button('设置').first().click();
+ await tab('课程与服务').click();await button('设置').first().click();
  const edit=page.getByRole('dialog',{name:'设置模型分配'});assert.equal(await edit.getByRole('button',{name:'应用到草稿'}).isDisabled(),true);await edit.getByRole('button',{name:'取消'}).click();
  await button('选择本页').click();await button('取消选择本页').click();assert.equal(await button('应用到草稿').count(),0);await button('选择本页').click();await page.getByLabel('批量分配模型').selectOption({index:2});await button('应用到草稿').click();
  await button('选择本页').click();await page.getByLabel('批量分配模型').selectOption('inherit');await button('应用到草稿').click();

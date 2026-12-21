@@ -22,7 +22,7 @@ export function AssistantFields({value,onChange,store,courseId}:{value:CourseAss
    </label>)}
    <small className="muted">留空使用课程默认策略。修改后随助教版本保存。</small>
   </details>
-  <small className="muted">开关随商品版本保存。当前本地演示未接入模型或联网服务，暂不执行深度思考和联网检索。</small>
+  <small className="muted">开关随服务版本保存。当前本地演示未接入模型或联网服务，暂不执行深度思考和联网检索。</small>
  </fieldset>;
 }
 
@@ -36,7 +36,7 @@ export function PublishedAssistantEditor({store,user,product,onSave,onClose}:{st
   <form onSubmit={e=>{e.preventDefault();if(onSave(updateCourseAssistant(store,user,product.id,name,settings)))onClose()}}>
    <label className="field">助教名称<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
    <AssistantFields value={settings} onChange={setSettings} store={store} courseId={courseId}/>
-   <p className="muted">名称与商品名称同步。保存后新消息使用新版本，历史记录保留。</p>
+   <p className="muted">名称与服务名称同步。保存后新消息使用新版本，历史记录保留。</p>
    <div className="modal-actions"><button type="button" onClick={close}>取消</button><button className="primary" disabled={!name.trim()||!settings.welcome.trim()||name.trim()===product.name&&JSON.stringify(settings)===JSON.stringify(courseAssistantSettings(store,courseId,product))}>保存设置</button></div>
   </form>
  </div></div>;

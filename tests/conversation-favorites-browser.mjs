@@ -118,7 +118,7 @@ try{
  await emptyPage.locator('.conversation-home').getByRole('button',{name:'选择聊天对象'}).click();
  const emptyDialog=emptyPage.getByRole('dialog',{name:'选择聊天对象'});
  await emptyDialog.getByRole('button',{name:'经济学与管理学'}).waitFor();
- await emptyDialog.getByText('暂无可用的已发布商品').waitFor();
+ await emptyDialog.getByText('暂无可用的已发布服务').waitFor();
  assert.equal(await emptyDialog.getByRole('button',{name:'确认选择'}).isDisabled(),true);
  await emptyDialog.getByRole('button',{name:'查看资源广场'}).click();
  await emptyPage.getByRole('heading',{name:'资源广场',exact:true}).first().waitFor();

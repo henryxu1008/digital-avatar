@@ -20,8 +20,8 @@ export function PersonalitySyncDialog({store,user,avatarId,soul,onClose,commit,o
  const avatarChanged=!samePersonality(base,candidate);
  function save(){
   const next=syncAvatarPersonality(store,user,avatarId,soul,ids,base.version);
-  if(next===store){setError('未保存，请检查安全规则及最新商品状态。');return}
-  if(commit(next,'人格已保存并同步所选商品')){onSaved(next);onClose()}
+  if(next===store){setError('未保存，请检查安全规则及最新服务状态。');return}
+  if(commit(next,'人格已保存并同步所选服务')){onSaved(next);onClose()}
  }
  function submit(){
   const next=requestPersonalityReview(store,user,avatarId,soul,ids,base.version);
@@ -30,13 +30,13 @@ export function PersonalitySyncDialog({store,user,avatarId,soul,onClose,commit,o
  }
  return <div className="overlay" onClick={onClose}><div ref={ref} className="modal training-modal" role="dialog" aria-modal="true" aria-label="确认人格同步" onClick={e=>e.stopPropagation()}>
  <div className="modal-head"><h2>确认人格同步</h2><button onClick={onClose} aria-label="关闭">×</button></div>
- <p>确认后，分身人格将保存。勾选的已发布商品会从下一轮对话开始使用新版本。</p>
- <p className="muted">未勾选商品和待审核商品保留原版本。历史会话及计费记录保留。</p>
- <h3>关联的已发布商品（{products.length}）</h3>
+ <p>确认后，分身人格将保存。勾选的已发布服务会从下一轮对话开始使用新版本。</p>
+ <p className="muted">未勾选服务和待审核服务保留原版本。历史会话及计费记录保留。</p>
+ <h3>关联的已发布服务（{products.length}）</h3>
  {products.length?<><button onClick={()=>setIds(ids.length===products.length?[]:products.map(p=>p.id))}>{ids.length===products.length?'取消全选':'全选'}</button>
- <div className="personality-sync-list">{products.map(p=><label key={p.id}><input type="checkbox" checked={ids.includes(p.id)} onChange={e=>setIds(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/><span>{p.name}<small>{p.policy?.courseId!==undefined?'课程专属':'公开商品'} · {productPersonality(store,user.id,p).version}</small></span></label>)}</div></>:<p className="muted">暂无已发布商品，可直接保存分身人格。</p>}
- {!!(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.avatarId===avatarId&&p.status==='待审核').length&&<p className="muted">待审核商品继续使用送审时的人格版本。</p>}
- <p className="muted">本次人格版本 · {candidate.version} · 将更新 {changed.length} 件商品</p>
+ <div className="personality-sync-list">{products.map(p=><label key={p.id}><input type="checkbox" checked={ids.includes(p.id)} onChange={e=>setIds(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/><span>{p.name}<small>{p.policy?.courseId!==undefined?'课程专属':'公开服务'} · {productPersonality(store,user.id,p).version}</small></span></label>)}</div></>:<p className="muted">暂无已发布服务，可直接保存分身人格。</p>}
+ {!!(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.avatarId===avatarId&&p.status==='待审核').length&&<p className="muted">待审核服务继续使用送审时的人格版本。</p>}
+ <p className="muted">本次人格版本 · {candidate.version} · 将更新 {changed.length} 件服务</p>
  <details className="personality-preview"><summary>查看本次人格配置</summary><PersonalitySummary personality={candidate}/></details>
  {risk&&<p role="alert" className="consult-error">人格内容触发平台安全规则，暂不能保存或同步。请修改内容，或提交至管理端内容审核复核。</p>}
  {risk&&existingReview&&<p role="status">此版本已提交复核，请在下方人格同步与复核记录中查看或撤回。</p>}
@@ -50,10 +50,10 @@ export function PersonalityHistory({store,user,avatarId,commit,onRestored,onLoad
  const reviews=(store.personalityReviews||[]).filter(r=>r.ownerId===user.id&&r.avatarId===avatarId);
  if(!changes.length&&!reviews.length)return null;
  return <details className="personality-preview"><summary>人格同步与复核记录</summary>
- {changes.map(c=><div key={c.id}><p>{new Date(c.time).toLocaleString('zh-CN')} · {c.before.version} → {c.after.version} · {c.products.length} 件商品 {c.rolledBackAt?'· 已回退':''}</p>
- {!c.rolledBackAt&&<><button disabled={!!personalityRollbackIssue(store,user,c.id)} onClick={()=>{if(!window.confirm((dirty?'当前未保存的人格修改将被替换。':'')+'回退此版本及本次同步的商品人格？'))return;const next=rollbackAvatarPersonality(store,user,c.id);if(commit(next,'人格版本已回退'))onRestored(next)}}>回退此版本</button>{personalityRollbackIssue(store,user,c.id)&&<small className="muted"> {personalityRollbackIssue(store,user,c.id)}</small>}</>}</div>)}
- {reviews.map(r=><div key={r.id}><p>安全复核 · {r.status} · {new Date(r.createdAt).toLocaleString('zh-CN')}{r.reviewNote?' · '+r.reviewNote:''}</p><details><summary>查看提交内容</summary><PersonalitySummary personality={r.candidate}/></details><div className="actions"><button onClick={()=>{if(dirty&&!window.confirm('载入提交内容将替换当前未保存的人格修改，是否继续？'))return;const {identity,values,style,boundaries}=r.candidate;onLoadDraft({identity,values,style,boundaries})}}>载入编辑</button>{r.status==='待处理'&&<button onClick={()=>{if(window.confirm('撤回此复核申请？已发布商品保持原版本。'))commit(cancelPersonalityReview(store,user,r.id),'已撤回复核申请')}}>撤回复核</button>}</div></div>)}
- <p className="muted">分身或关联商品已发生后续变更时，旧版本无法直接回退。</p></details>;
+ {changes.map(c=><div key={c.id}><p>{new Date(c.time).toLocaleString('zh-CN')} · {c.before.version} → {c.after.version} · {c.products.length} 件服务 {c.rolledBackAt?'· 已回退':''}</p>
+ {!c.rolledBackAt&&<><button disabled={!!personalityRollbackIssue(store,user,c.id)} onClick={()=>{if(!window.confirm((dirty?'当前未保存的人格修改将被替换。':'')+'回退此版本及本次同步的服务人格？'))return;const next=rollbackAvatarPersonality(store,user,c.id);if(commit(next,'人格版本已回退'))onRestored(next)}}>回退此版本</button>{personalityRollbackIssue(store,user,c.id)&&<small className="muted"> {personalityRollbackIssue(store,user,c.id)}</small>}</>}</div>)}
+ {reviews.map(r=><div key={r.id}><p>安全复核 · {r.status} · {new Date(r.createdAt).toLocaleString('zh-CN')}{r.reviewNote?' · '+r.reviewNote:''}</p><details><summary>查看提交内容</summary><PersonalitySummary personality={r.candidate}/></details><div className="actions"><button onClick={()=>{if(dirty&&!window.confirm('载入提交内容将替换当前未保存的人格修改，是否继续？'))return;const {identity,values,style,boundaries}=r.candidate;onLoadDraft({identity,values,style,boundaries})}}>载入编辑</button>{r.status==='待处理'&&<button onClick={()=>{if(window.confirm('撤回此复核申请？已发布服务保持原版本。'))commit(cancelPersonalityReview(store,user,r.id),'已撤回复核申请')}}>撤回复核</button>}</div></div>)}
+ <p className="muted">分身或关联服务已发生后续变更时，旧版本无法直接回退。</p></details>;
 }
 
 export function PersonalityReviewQueue({store,user,setStore,notify}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(m:string)=>void}){
@@ -70,7 +70,7 @@ export function PersonalityReviewQueue({store,user,setStore,notify}:{store:Store
  {!rows.length&&<p className="muted">暂无复核记录。</p>}
  {rows.map(r=><article key={r.id} className="business-record"><div><b>{store.users.find(u=>u.id===r.ownerId)?.name||r.ownerId} · {store.personal[r.ownerId]?.avatars.find(a=>a.id===r.avatarId)?.name||'分身已删除'}</b><p>{r.status} · {new Date(r.createdAt).toLocaleString('zh-CN')}</p>
  <details><summary>查看提交的人格配置</summary><PersonalitySummary personality={r.candidate}/></details>
- <p className="muted">拟同步 {r.products.length} 件商品{r.reviewNote?' · '+r.reviewNote:''}</p>
+ <p className="muted">拟同步 {r.products.length} 件服务{r.reviewNote?' · '+r.reviewNote:''}</p>
  {!!r.products.length&&<ul>{r.products.map(p=><li key={p.id}>{store.personal[r.ownerId]?.trainingProducts?.find(x=>x.id===p.id)?.name||p.id}</li>)}</ul>}
  {r.status==='待处理'&&<><label className="field">审核意见<textarea maxLength={1000} value={notes[r.id]||''} onChange={e=>setNotes(v=>({...v,[r.id]:e.target.value}))}/></label>
  {personalityReviewIssue(store,r)&&<p role="status">{personalityReviewIssue(store,r)}</p>}

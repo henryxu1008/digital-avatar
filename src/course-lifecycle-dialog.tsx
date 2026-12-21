@@ -20,7 +20,7 @@ export function CourseLifecycleDialog({course,store,user,onClose,onConfirm,onNav
    </dl><div className="lifecycle-links">
     {!!(pending.unsubmitted+pending.grading+pending.unpublished)&&<button onClick={()=>onNavigate('作业与测验')}>查看作业与测验</button>}
     {!!(pending.unfinished+pending.acceptance)&&<button onClick={()=>onNavigate('实验成果')}>查看实验成果</button>}
-   </div></div><p className="teacher-course-muted">请确认学生已完成需要提交的任务。结课后可重新开课。</p></>:<p>{reopening?'重新开课后，未超过截止时间的任务可继续提交。':'开课后，授权学生可提交作业和实验。'} 已有资料和商品授权保持不变。</p>}
+   </div></div><p className="teacher-course-muted">请确认学生已完成需要提交的任务。结课后可重新开课。</p></>:<p>{reopening?'重新开课后，未超过截止时间的任务可继续提交。':'开课后，授权学生可提交作业和实验。'} 已有资料和服务授权保持不变。</p>}
   <div className="modal-actions"><button onClick={onClose}>取消</button><button className="primary" onClick={onConfirm}>{action}</button></div>
  </div></div>
 }

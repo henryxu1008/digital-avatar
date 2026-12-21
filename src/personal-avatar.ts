@@ -80,7 +80,7 @@ export function claimAvatarShare(s:Store,ownerId:string,id:number,ticket:string,
 export function personalAvatarRemovalIssue(s:Store,u:User,id:number):string|undefined{
  const p=s.personal[u.id];if(!ownAvatar(s,u,id)||!p)return '分身不存在或无权操作。';
  if(p.avatars[0]?.id===id)return '主分身不可删除。';
- if((p.trainingProducts||[]).some(x=>x.avatarId===id&&x.status!=='已下架'))return '请先在技能商品中处理关联的草稿、待审核或已发布商品。';
+ if((p.trainingProducts||[]).some(x=>x.avatarId===id&&x.status!=='已下架'))return '请先在智能服务中处理关联的草稿、待审核或已发布服务。';
  if((s.personalityReviews||[]).some(r=>r.ownerId===u.id&&r.avatarId===id&&r.status==='待处理'))return '请先撤回待处理的人格复核。';
 }
 export function removePersonalAvatar(s:Store,u:User,id:number):Store{

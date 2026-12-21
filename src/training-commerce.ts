@@ -41,13 +41,13 @@ export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisab
  if(p.policy?.courseId===undefined&&(p.knowledgeGrants||[]).length&&productKnowledgeOptions(s,u,p).some(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId)&&contentBlocked(s,o.entry.content,'公开发布')))return '所选知识资料未通过公开内容安全规则。';
  const avatar=s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
  const personality=['草稿','审核未通过','已下架'].includes(p.status)&&avatar?personalitySnapshot(avatar):p.personality;
- if(personality&&!validPersonality(personality))return '商品人格版本无效，请重新提交。';
+ if(personality&&!validPersonality(personality))return '服务人格版本无效，请重新提交。';
  if(p.policy?.courseId!==undefined&&assistantSettingsIssue(p.assistantSettings))return assistantSettingsIssue(p.assistantSettings);
- if(!p.name.trim()||p.name.trim().length>80||!p.description.trim()||p.description.length>1000)return '请补齐商品名称和服务与交付说明';
+ if(!p.name.trim()||p.name.trim().length>80||!p.description.trim()||p.description.length>1000)return '请补齐服务名称和服务与交付说明';
  if(!validCapability(s,u,p)||avatarBlocked(s,u.id,p.avatarId))return '关联分身或技能已失效';
  const skill=skillsFor(s,u).find(k=>k.id===p.skillId);
  const skillVersion=p.skillSnapshot||snapshotProductSkill(skill);
- if(!skillVersion||!validProductSkillSnapshot(skillVersion,p.skillId))return '当前商品仅支持可执行的指令技能，请选择有效的指令技能并重新提交。';
+ if(!skillVersion||!validProductSkillSnapshot(skillVersion,p.skillId))return '当前服务仅支持可执行的指令技能，请选择有效的指令技能并重新提交。';
  if(contentBlocked(s,skillVersion.instruction,'公开发布'))return '技能指令未通过公开内容安全规则。';
  if(!p.policy||!validServicePolicy(s,u,p.policy,allowDisabledCategory))return '业务分类、计费规则或授权范围无效';
  if(p.policy.courseId===undefined&&contentBlocked(s,p.name+' '+p.description,'公开发布'))return '公开内容未通过安全规则';
@@ -56,17 +56,17 @@ export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisab
  return undefined;
 }
 export function trainingRemovalIssue(s:Store,u:User,id:string):string|undefined{
- if(!productsFor(s,u).some(p=>p.id===id))return '商品不存在或无权访问';
+ if(!productsFor(s,u).some(p=>p.id===id))return '服务不存在或无权访问';
  if((s.serviceUsage||[]).some(x=>x.ownerId===u.id&&x.productId===id))return '已有会话计量记录，请保留并下架';
- if((s.feedbackCases||[]).some(c=>c.ownerId===u.id&&c.productId===id))return '已有审核申诉记录，请保留商品';
- if((s.trainingTransactions||[]).some(o=>o.sellerId===u.id&&o.productId===id)||ordersFor(s,u).some(o=>o.productId===id))return '已有订单记录，请保留商品';
+ if((s.feedbackCases||[]).some(c=>c.ownerId===u.id&&c.productId===id))return '已有审核申诉记录，请保留服务';
+ if((s.trainingTransactions||[]).some(o=>o.sellerId===u.id&&o.productId===id)||ordersFor(s,u).some(o=>o.productId===id))return '已有订单记录，请保留服务';
 }
 export function trainingDraftIssue(s:Store,u:User,d:TrainingProductInput):string|undefined{
  const knowledgeIssue=productKnowledgeIssue(s,u,d);if(knowledgeIssue)return knowledgeIssue;
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id);
- if(!owner||d.id&&(!old||!['草稿','审核未通过','已下架'].includes(old.status)))return '商品不存在或当前状态不可编辑。';
- if(!d.name.trim()||d.name.trim().length>80)return '请输入 1 至 80 字的商品名称。';
- if(all.some(x=>x.id!==d.id&&x.name===d.name.trim()))return '商品名称已存在，请更换名称。';
+ if(!owner||d.id&&(!old||!['草稿','审核未通过','已下架'].includes(old.status)))return '服务不存在或当前状态不可编辑。';
+ if(!d.name.trim()||d.name.trim().length>80)return '请输入 1 至 80 字的服务名称。';
+ if(all.some(x=>x.id!==d.id&&x.name===d.name.trim()))return '服务名称已存在，请更换名称。';
  if(!d.description.trim()||d.description.trim().length>1000)return '请填写服务与交付说明，最多 1000 字。';
  if(!validCapability(s,u,d))return '请选择本人分身及其已挂载的有效技能。';
  if(d.policy&&!validServicePolicy(s,u,d.policy))return '请检查输入、输出费率及课程授权范围。';
@@ -76,9 +76,9 @@ export function trainingDraftSaveIssue(s:Store,u:User,d:TrainingProductInput):st
  const knowledgeIssue=productKnowledgeIssue(s,u,d);if(knowledgeIssue)return knowledgeIssue;
  if(d.policy?.courseId!==undefined&&assistantSettingsIssue(d.assistantSettings))return assistantSettingsIssue(d.assistantSettings);
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id);
- if(!owner||d.id&&(!old||!['草稿','审核未通过','已下架'].includes(old.status)))return '商品不存在或当前状态不可编辑。';
- if(!d.name.trim()||d.name.trim().length>80)return '请输入 1 至 80 字的商品名称。';
- if(all.some(x=>x.id!==d.id&&x.name===d.name.trim()))return '商品名称已存在，请更换名称。';
+ if(!owner||d.id&&(!old||!['草稿','审核未通过','已下架'].includes(old.status)))return '服务不存在或当前状态不可编辑。';
+ if(!d.name.trim()||d.name.trim().length>80)return '请输入 1 至 80 字的服务名称。';
+ if(all.some(x=>x.id!==d.id&&x.name===d.name.trim()))return '服务名称已存在，请更换名称。';
  if(d.description.length>1000)return '服务与交付说明最多 1000 字。';
  if(d.avatarId&&(!owner.avatars.some(a=>a.id===d.avatarId)||avatarBlocked(s,u.id,d.avatarId))||d.skillId&&!validCapability(s,u,d))return '请选择本人有效分身及其挂载技能。';
  const p=d.policy;
@@ -115,19 +115,19 @@ export function changeTrainingProduct(s:Store,u:User,id:string,action:'submit'|'
  if(action==='unpublish'&&item.status!=='已发布')return s;
  if(action==='remove'&&(!['草稿','审核未通过','已下架'].includes(item.status)||trainingRemovalIssue(s,u,id)))return s;
  const next:Store={...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:action==='remove'?all.filter(x=>x.id!==id):all.map(x=>x.id===id?{...x,...((action==='submit'&&['审核未通过','已下架'].includes(x.status)||action==='unpublish')?{versions:previousVersion(x)}:{}),...(action==='submit'?{reviewNote:undefined,personality,skillSnapshot}:{}),status:action==='submit'?(x.policy?.courseId!==undefined?'已发布':'待审核'):action==='unpublish'?'已下架':'草稿',updatedAt:productTime(x.updatedAt)}:x)}}};
- return audit(next,activeUser(s,u.id)!,({submit:'提交',withdraw:'撤回',remove:'删除',unpublish:'下架'} as const)[action]+'技能商品 '+item.name+' · '+id);
+ return audit(next,activeUser(s,u.id)!,({submit:'提交',withdraw:'撤回',remove:'删除',unpublish:'下架'} as const)[action]+'智能服务 '+item.name+' · '+id);
 }
 
 export function reviewTrainingProduct(s:Store,u:User,ownerId:string,id:string,approved:boolean,note:string):Store{
  const actor=activeUser(s,u.id),owner=s.personal[ownerId],p=owner?.trainingProducts?.find(x=>x.id===id);
  const seller=s.users.find(x=>x.id===ownerId&&isPersonalUser(x));
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!seller||!p||p.status!=='待审核'||!note.trim()||note.length>1000||approved&&(seller.status!=='启用'||trainingPublishIssue(s,seller,p)))return s;
- return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(x=>x.id===id?{...x,status:approved?'已发布':'审核未通过',reviewNote:note.trim(),updatedAt:productTime(x.updatedAt)}:x)}}},actor,(approved?'审核发布':'审核驳回')+'技能商品 '+id);
+ return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(x=>x.id===id?{...x,status:approved?'已发布':'审核未通过',reviewNote:note.trim(),updatedAt:productTime(x.updatedAt)}:x)}}},actor,(approved?'审核发布':'审核驳回')+'智能服务 '+id);
 }
 export function adminUnpublishTrainingProduct(s:Store,u:User,ownerId:string,id:string,reason:string):Store{
  const actor=activeUser(s,u.id),owner=s.personal[ownerId],item=owner?.trainingProducts?.find(p=>p.id===id);
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!owner||!item||item.status!=='已发布'||!reason.trim()||reason.length>1000)return s;
- return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(p=>p.id===id?{...p,versions:previousVersion(p),status:'已下架',reviewNote:reason.trim(),updatedAt:productTime(p.updatedAt)}:p)}}},actor,'下架技能商品 '+id+' · '+reason.trim());
+ return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(p=>p.id===id?{...p,versions:previousVersion(p),status:'已下架',reviewNote:reason.trim(),updatedAt:productTime(p.updatedAt)}:p)}}},actor,'下架智能服务 '+id+' · '+reason.trim());
 }
 export function publishedProducts(s:Store,u:User){
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];

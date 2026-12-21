@@ -3,7 +3,7 @@ export type PageSpec={title:string;clause:string;scope:string;ready?:boolean};
 export type MenuItem={title:string;icon:string;pages:PageSpec[]};
 const p=(title:string,clause:string,scope:string,ready=false):PageSpec=>({title,clause,scope,ready});
 const g=(title:string,icon:string,...pages:PageSpec[]):MenuItem=>({title,icon,pages});
-export const resourcePages=[p('资源广场','3.10.1 / 3.10.4','搜索并使用已发布商品',true)];
+export const resourcePages=[p('资源广场','3.10.1 / 3.10.4','搜索并使用已发布的智能服务',true)];
 const navigationShared=()=>[
 g('资源广场','◈',...resourcePages),
 g('我的分身','◉',p('我的分身','3.6','个人分身管理',true),p('群聊','3.6.5','授权成员与分身讨论',true)),
@@ -14,13 +14,13 @@ export const teacherWorkspace=()=>[g('AI学习工作台','✧',p('AI学习工作
 export const navigation:Record<Role,MenuItem[]>={
 '学生端':[
 g('学习驾驶仓','⌂',p('学习驾驶仓','3.1.3 / 3.5.5','课程、学习建议、通知、待办与积分',true)),
-g('我的课程','▤',p('我的课程','3.1.1','课程、书籍章节与课程专属商品',true),p('作业与测验','3.3.3 / 3.5.3','在线作答、提交、成绩及反馈',true),p('我的学情','3.1.3','学习推荐及作业成绩反馈；错题、知识点掌握率与干预待实现',true)),
+g('我的课程','▤',p('我的课程','3.1.1','课程、书籍章节与课程专属服务',true),p('作业与测验','3.3.3 / 3.5.3','在线作答、提交、成绩及反馈',true),p('我的学情','3.1.3','学习推荐及作业成绩反馈；错题、知识点掌握率与干预待实现',true)),
 g('AI学习工作台','✧',p('AI学习工作台','3.1 / 3.2 / 3.3 / 3.4','来源、对话、Studio 三栏学习',true)),
 g('资源广场','◈',...resourcePages),
 g('我的分身','◉',p('我的分身','3.6.1–3.6.4','个人分身、人格、主页、分享、协作及音色；当前基本配置',true),p('群聊','3.6.5','多用户、多分身讨论与角色协作')),
 g('我的资源','▧',p('知识库','3.7.1–3.7.5','知识库、文件、解析索引、引用与授权'),p('技能库','3.9.1–3.9.4','个人技能配置、挂载与输入校验'),p('记忆管理','3.8.1 / 3.8.3','用户级、分身级、会话级记忆及开关'),p('学习笔记','3.2.4 / 3.7.5','个人笔记与主动授权入库',true),p('学习产物','3.3 / 3.9.4','生成任务、资源、预览、下载和复用'),p('媒体生成','3.3','图片、语音与视频生成及积分记录',true)),
 g('实验实训','▣',p('实验项目','3.11.1 / 3.11.2 / 3.11.3','本人已安排实验、指导、执行、成果及反馈'),p('沙盒工作区','3.9.2–3.9.4','四类执行后端、任务回执与产物')),
-g('运营实训','▥',p('经营看板','3.10.6','主页访问、线索、订单及履约统计',true),p('线索管理','3.10.6','访客咨询、线索查询、详情及跟进状态',true),p('技能商品','3.10.6','SKU、定价及发布'),p('订单管理','3.10.6','实训订单、履约与失败退款'),p('经营周报','3.10.6','自然周访问、咨询、订单及退款统计',true)),
+g('运营实训','▥',p('经营看板','3.10.6','主页访问、线索、订单及履约统计',true),p('线索管理','3.10.6','访客咨询、线索查询、详情及跟进状态',true),p('技能商品','3.10.6','智能服务配置、计费及发布'),p('订单管理','3.10.6','实训订单、履约与失败退款'),p('经营周报','3.10.6','自然周访问、咨询、订单及退款统计',true)),
 g('社区与作品','◇',p('社区动态','3.10.5','公开作品、收藏、互动',true),p('我的作品','3.10.5','作品发布、审核、互评及管理',true)),
 g('我的账户','◎',p('实验积分','3.12.1–3.12.3','积分余额、流水及计量',true),p('我的反馈与申诉','5.5','提交反馈申诉及查看处理结果',true),p('个人设置','3.4.3 / 3.8.3 / 3.10.7','身份、组织及语言偏好；音色、隐私、全站双语待开放',true) )
 ],
@@ -37,7 +37,7 @@ g('实验积分','◇',p('实验积分','3.11.3 / 3.12.2','课程班级额度、
 g('运营驾驶舱','⌂',p('运营驾驶舱','3.13.4','平台业务指标、待办及运行概况；当前基础概览',true)),
 g('用户与权限','◎',p('管理员账号','3.13.3 / 5.1','管理员账号、权限范围、启停及密码管理',true),p('用户管理','3.13.3','身份目录、详情、新增、编辑、启停及管理范围；批量操作待完善',true),p('组织管理','2.8 / 2.3','组织、用户及班级关联；正式同步待接入',true),p('用户与权限','1.3 / 5.1','三端角色、权限及资源范围；当前角色说明',true)),
 g('教学管理','▤',p('课程与班级','2.8 / 3.11.3','课程班级及师生关联、授权调整；教务同步待开放',true),p('官方实验项目','3.11.1','20项实验模板、指导书及验收'),p('实训统计','3.11.2','上机人数、次数与资源使用')),
-g('资源运营管理','◈',p('商品管理','3.10.1 / 3.10.6','平台商品、师生商品审核及分类设置',true),p('订单管理','3.10.6','订单、履约、退款与使用记录',true)),
+g('资源运营管理','◈',p('商品管理','3.10.1 / 3.10.6','平台服务、师生服务审核及分类设置',true),p('订单管理','3.10.6','订单、履约、退款与使用记录',true)),
 g('模型管理','✧',p('模型管理','2.3 / 3.13.1 / 2.4','外部及本地模型目录、接入配置、测试与启停',true),p('场景路由','3.13.1 / 2.4','默认模型、路由、用户白名单及敏感课程策略')),
 g('资源与能力','▧',p('知识库治理','3.7 / 3.13.3','文件索引、检索状态及异常修复'),p('记忆治理','3.8.2 / 3.8.3','记忆引擎、向量模型与授权治理'),p('技能管理','3.9.1','平台内置技能目录与开放范围',true),p('MCP工具管理','3.9.1 / 3.9.5','MCP 服务与工具授权',true),p('沙盒与产物','3.9.2–3.9.4','自托管后端、任务回执、授权产物')),
 g('积分与账务','◇',p('积分与账务','3.12.1–3.12.3','钱包与积分流水',true),p('额度与兑换码','3.12.2 / 3.12.3','教师积分分配、平台抽成、兑换码与课程预算'),p('对账管理','3.12.4','账本差异、审计和审批冲正；不得自动修复')),
@@ -55,9 +55,9 @@ export function sidebarFor(role:Role):MenuItem[]{
 }
 export const roles=Object.keys(navigation) as Role[];
 export const studentSupport=p('服务支持','S08 / 2.13','在线咨询、预约报修及处理记录');
-export const canonicalPage=(role:Role,title:string)=>{if(role==='管理端')return ({'技能与MCP':'技能管理','本地模型':'模型管理','技能商品与订单':'商品管理','门户与分类':'商品管理','评价与反馈':'商品管理','调用管控':'商品管理','经营实训统计':'运营驾驶舱','Token计量':'订单管理'} as Record<string,string>)[title]||title;const aliases:Record<string,string>={'教师资源':'资源广场','学生资源':'资源广场','智能体广场':'资源广场','教师分身':'资源广场','学生分身':'资源广场','智能体':'资源广场','资源广场':'资源广场'};return aliases[title]||(role==='学生端'?({'学习首页':'学习驾驶仓','我的笔记':'学习笔记','我的账户':'实验积分','我的实验':'实验项目'} as Record<string,string>)[title]:undefined)||title};
+export const canonicalPage=(role:Role,title:string)=>{title=({'智能服务':'技能商品','服务管理':'商品管理','智能服务与订单':'技能商品与订单'} as Record<string,string>)[title]||title;if(role==='管理端')return ({'技能与MCP':'技能管理','本地模型':'模型管理','技能商品与订单':'商品管理','门户与分类':'商品管理','评价与反馈':'商品管理','调用管控':'商品管理','经营实训统计':'运营驾驶舱','Token计量':'订单管理'} as Record<string,string>)[title]||title;const aliases:Record<string,string>={'教师资源':'资源广场','学生资源':'资源广场','智能体广场':'资源广场','教师分身':'资源广场','学生分身':'资源广场','智能体':'资源广场','资源广场':'资源广场'};return aliases[title]||(role==='学生端'?({'学习首页':'学习驾驶仓','我的笔记':'学习笔记','我的账户':'实验积分','我的实验':'实验项目'} as Record<string,string>)[title]:undefined)||title};
 export const teacherShared=resourcePages[0];
-export function pagesFor(role:Role){return [...navigation[role].flatMap(g=>g.pages),...(role==='教师端'?[...teacherWorkspace().flatMap(g=>g.pages),p('会话工作区','3.6','独立的商品会话与小组讨论',true)]:[]),...(role!=='管理端'?[studentSupport]:[])]}
+export function pagesFor(role:Role){return [...navigation[role].flatMap(g=>g.pages),...(role==='教师端'?[...teacherWorkspace().flatMap(g=>g.pages),p('会话工作区','3.6','独立的服务会话与小组讨论',true)]:[]),...(role!=='管理端'?[studentSupport]:[])]}
 export function firstPage(role:Role){return navigation[role][0].pages[0].title}
 export function getPage(role:Role,title:string){return pagesFor(role).find(p=>p.title===canonicalPage(role,title))}
 export function getGroup(role:Role,title:string){return sidebarFor(role).find(g=>g.pages.some(p=>p.title===canonicalPage(role,title)))}

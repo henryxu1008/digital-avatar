@@ -74,7 +74,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
  };
  function toggleSkill(k:PlatformSkill){
   const products=Object.values(store.personal).reduce((n,p)=>n+(p.trainingProducts||[]).filter(x=>x.skillId===k.id&&['待审核','已发布'].includes(x.status)).length,0);
-  if(!window.confirm((k.enabled?'停用':'启用')+'此技能？关联分身 '+platformSkillUsage(store,k.id)+' 个，审核中或已发布商品 '+products+' 个。'+(k.enabled&&products?'停用后相关商品将无法使用。':'')))return;
+  if(!window.confirm((k.enabled?'停用':'启用')+'此技能？关联分身 '+platformSkillUsage(store,k.id)+' 个，审核中或已发布服务 '+products+' 个。'+(k.enabled&&products?'停用后相关服务将无法使用。':'')))return;
   const next=savePlatformSkill(store,user,{...k,enabled:!k.enabled});if(next===store){notify('状态未更新，请检查权限和配置');return}
   try{persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'保存失败');return}
   setStore(next);notify('技能状态已更新');
@@ -83,7 +83,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
   <section className="cap-surface cap-skill-catalog"><div className="cap-section-heading"><div><h2>内置技能目录</h2><p>维护任务指引与参数，供师生配置到分身。</p></div><button className="primary" onClick={()=>open(newSkill())}>＋ 新增内置技能</button></div>
    <div className="cap-summary" aria-label="技能统计"><span><strong>{all.length}</strong> 项技能</span><span><strong>{all.filter(k=>k.enabled).length}</strong> 项启用</span><span><strong>{all.reduce((n,k)=>n+platformSkillUsage(store,k.id),0)}</strong> 次分身关联</span></div>
    <SkillCreationSettings store={store} user={user} setStore={setStore} notify={notify}/>
-   <details className="cap-usage-guide"><summary>如何开放平台技能</summary><ol><li>平台预设是平台提供的技能之一，可编辑用途和开放角色。</li><li>教师或学生进入「我的分身 → 配置 → 能力配置」，选择适合的技能并保存。</li><li>创建并发布关联技能的商品后，已配置的模型可使用技能指引。参数校验仅检查输入结构。</li><li>需要新技能时，点击「新增内置技能」，由助手起草并检查后保存。取消角色开放前须先处理该角色的审核中或已发布商品。</li></ol></details>
+   <details className="cap-usage-guide"><summary>如何开放平台技能</summary><ol><li>平台预设是平台提供的技能之一，可编辑用途和开放角色。</li><li>教师或学生进入「我的分身 → 配置 → 能力配置」，选择适合的技能并保存。</li><li>创建并发布关联技能的服务后，已配置的模型可使用技能指引。参数校验仅检查输入结构。</li><li>需要新技能时，点击「新增内置技能」，由助手起草并检查后保存。取消角色开放前须先处理该角色的审核中或已发布服务。</li></ol></details>
    <div className="cap-filters"><input aria-label="搜索内置技能" placeholder="搜索名称、分类或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><select aria-label="技能分类" value={category} onChange={e=>{setCategory(e.target.value);setPage(1)}}>{['全部',...categories].map(x=><option key={x} value={x}>{x==='全部'?'全部分类':x}</option>)}</select><select aria-label="技能状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}>{['全部','启用','停用'].map(x=><option key={x} value={x}>{x==='全部'?'全部状态':x}</option>)}</select>
    {(query||category!=='全部'||status!=='全部')&&<button onClick={()=>{setQuery('');setCategory('全部');setStatus('全部');setPage(1)}}>清除筛选</button>}<small>共 {shown.length} 项</small></div>
    <div className="cap-skill-grid">{rows.map(k=><article className="cap-skill-card" key={k.id}>
@@ -130,7 +130,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
     <div className="skill-aside-heading"><span className="skill-source-icon"><SkillEditorIcon kind="scope"/></span><h3>开放范围</h3></div>
     <p>选择哪些角色可以在技能库中使用此技能，至少选择一项。</p>
     <RoleChecks describe value={draft.roles} onChange={roles=>patch({roles})}/>
-    <div className="skill-aside-guide"><strong>保存后如何使用</strong><ol><li>技能进入对应角色的技能库。</li><li>师生在分身能力配置中选择技能。</li><li>关联商品发布后可用于商品会话。</li></ol></div>
+    <div className="skill-aside-guide"><strong>保存后如何使用</strong><ol><li>技能进入对应角色的技能库。</li><li>师生在分身能力配置中选择技能。</li><li>关联服务发布后可用于服务会话。</li></ol></div>
    </aside>
    </div>}</div>
    <div className="modal-actions">
@@ -145,7 +145,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
    {isOfficialSkill(deleting.id)&&<p className="cap-form-note">此技能为官方模板，删除后不会自动恢复。</p>}
    {(deleteIssue||deleteError)&&<p className="cap-error" role="alert">{deleteIssue||deleteError}</p>}
    <div className="modal-actions"><button onClick={()=>setDeleting(null)}>取消</button><button className="cap-delete-action" disabled={!!deleteIssue} onClick={confirmDelete}>确认删除</button></div></Dialog>}
-  {test&&<Dialog title={'测试 · '+test.name} onClose={()=>setTest(null)}><label className="field">输入 JSON<textarea value={raw} onChange={e=>{setRaw(e.target.value);setResult('')}}/></label><p className="muted">此处校验输入结构。实际对话效果需在挂载后的商品会话中验证。</p>{result&&<p role="status">{result}</p>}<div className="modal-actions"><button onClick={()=>setTest(null)}>关闭</button><button className="primary" onClick={()=>{try{const v=mcpInput(raw);const bad=Object.keys(v).some(k=>!test.fields.some(f=>f.name===k))||test.fields.some(f=>f.required&&!Object.hasOwn(v,f.name)||Object.hasOwn(v,f.name)&&typeof v[f.name]!==f.type);setResult(bad?'参数缺失或类型不匹配。':'输入结构校验通过。')}catch{setResult('请输入有效 JSON 对象。')}}}>校验输入</button></div></Dialog>}
+  {test&&<Dialog title={'测试 · '+test.name} onClose={()=>setTest(null)}><label className="field">输入 JSON<textarea value={raw} onChange={e=>{setRaw(e.target.value);setResult('')}}/></label><p className="muted">此处校验输入结构。实际对话效果需在挂载后的服务会话中验证。</p>{result&&<p role="status">{result}</p>}<div className="modal-actions"><button onClick={()=>setTest(null)}>关闭</button><button className="primary" onClick={()=>{try{const v=mcpInput(raw);const bad=Object.keys(v).some(k=>!test.fields.some(f=>f.name===k))||test.fields.some(f=>f.required&&!Object.hasOwn(v,f.name)||Object.hasOwn(v,f.name)&&typeof v[f.name]!==f.type);setResult(bad?'参数缺失或类型不匹配。':'输入结构校验通过。')}catch{setResult('请输入有效 JSON 对象。')}}}>校验输入</button></div></Dialog>}
  </div>;
 }
 

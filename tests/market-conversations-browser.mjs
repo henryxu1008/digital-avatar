@@ -130,7 +130,7 @@ try{
  assert.equal(await p.getByLabel('搜索会话').isVisible(),false);
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
  await btn('资源广场').click();await p.getByLabel('搜索公开资源').fill('不存在的资源');
- await p.getByText('暂无已发布商品').waitFor();await btn('清除筛选').click();
+ await p.getByText('暂无已发布服务').waitFor();await btn('清除筛选').click();
  assert.equal(await p.getByLabel('搜索公开资源').inputValue(),'');
  await p.setViewportSize({width:1440,height:900});
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();

@@ -37,7 +37,7 @@ export function SmartRoutingEditor({value,models,onChange,onModels}:{value?:Smar
  }
  return <section className="training-table smart-routing-editor"><div className="routing-kicker">按需设置</div><h3>智能模型选择</h3>
   <label className="source"><input type="checkbox" checked={policy.enabled} onChange={e=>onChange({...policy,enabled:e.target.checked})}/>按会话内容自动选择模型</label>
-  <p className="muted">课程和平台商品的单独分配优先。其余会话按图片、推理或普通问答匹配，默认按列表顺序选择。图片未匹配时尝试图片理解能力配置，其他情况沿用场景或默认模型。敏感课程仅匹配本地模型。</p>
+  <p className="muted">课程和平台服务的单独分配优先。其余会话按图片、推理或普通问答匹配，默认按列表顺序选择。图片未匹配时尝试图片理解能力配置，其他情况沿用场景或默认模型。敏感课程仅匹配本地模型。</p>
   {policy.enabled&&<><div className="smart-order-grid">{smartGroups.map(group=><ModelOrder key={group} group={group} policy={policy} models={models} onChange={next=>updateGroup(group,next)}/>)}</div>
    {onModels&&<button onClick={onModels}>前往模型目录</button>}
    <label className="source"><input type="checkbox" checked={!!policy.preferLowCost} onChange={e=>onChange({...policy,preferLowCost:e.target.checked})}/>同组内优先选择预计费用较低的模型</label>

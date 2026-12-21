@@ -21,7 +21,7 @@ try{
  await page.route('**/mock/v1/chat/completions',async route=>{sent=route.request().postDataJSON();await route.fulfill({json:{choices:[{message:{content:'测试回复'}}]}})});
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('技能商品'));await page.reload();
  await page.locator('tr').filter({hasText:'测试商品'}).getByRole('button',{name:'编辑'}).click();
- const dialog=page.getByRole('dialog',{name:'编辑技能商品'});
+ const dialog=page.getByRole('dialog',{name:'编辑智能服务'});
  await dialog.getByText('查看继承人格与测试对话').click();
  await dialog.getByLabel('测试问题').fill('解释税收');
  await dialog.getByRole('button',{name:'发送测试'}).click();await dialog.getByText('测试回复').waitFor();

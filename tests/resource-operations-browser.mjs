@@ -17,16 +17,16 @@ try{
  await modelDialog.getByRole('tab',{name:'接口接入'}).click();
  await modelDialog.getByLabel(/接口基础地址/).fill('https://example.com/v1');
  await modelDialog.getByRole('button',{name:'保存模型'}).click();await modelDialog.waitFor({state:'hidden'});
- await page.goto(route('管理端','商品管理'));await btn('新建平台商品').click();
- const dialog=page.getByRole('dialog',{name:'平台商品配置'});
- await dialog.getByLabel('商品名称').fill('经济学教学服务');await dialog.getByRole('button',{name:'保存草稿'}).click();await dialog.waitFor({state:'hidden'});await btn('编辑').click();
+ await page.goto(route('管理端','商品管理'));await btn('新建平台服务').click();
+ const dialog=page.getByRole('dialog',{name:'平台服务配置'});
+ await dialog.getByLabel('服务名称').fill('经济学教学服务');await dialog.getByRole('button',{name:'保存草稿'}).click();await dialog.waitFor({state:'hidden'});await btn('编辑').click();
  await dialog.getByLabel('智能体',{exact:true}).selectOption('__new');
  await dialog.getByLabel('智能体名称').fill('经济学助手');
  await dialog.getByLabel('用途说明').fill('解释经济学概念');
  await dialog.getByLabel('系统提示词').fill('用教学案例解释供需');
  await dialog.getByLabel('知识资料（可选）').fill('供需知识');
  await dialog.getByLabel('开场白（可选）').fill('你好，请提问');
- await dialog.getByLabel('商品名称').fill('经济学教学服务');
+ await dialog.getByLabel('服务名称').fill('经济学教学服务');
  await dialog.getByLabel('服务说明').fill('解释经济学概念');
  await dialog.getByLabel('输入费率（积分 / 1000 Token）').fill('1');
  await dialog.getByLabel('输出费率（积分 / 1000 Token）').fill('2');
@@ -38,12 +38,12 @@ try{
  await page.getByRole('button',{name:'停用 经济学与管理学'}).click();
  assert.equal(await page.getByRole('button',{name:'停用 金融分析'}).isEnabled(),false);
  await page.getByRole('button',{name:'启用 经济学与管理学'}).click();
- await btn('平台商品').click();await btn('编辑').click();await dialog.getByRole('button',{name:'调整智能体配置'}).click();
+ await btn('平台服务').click();await btn('编辑').click();await dialog.getByRole('button',{name:'调整智能体配置'}).click();
  assert.equal(await dialog.getByLabel('智能体名称').inputValue(),'经济学助手');
  await dialog.getByRole('button',{name:'取消'}).click();
  await page.goto(origin+'/#/visitor');await page.getByRole('heading',{name:'资源广场'}).waitFor();
  const card=page.locator('.directory-card').filter({hasText:'经济学教学服务'});await card.waitFor();
- await card.getByText('商品详情',{exact:true}).click();await card.getByText('暂无评价').waitFor();
+ await card.getByText('服务详情',{exact:true}).click();await card.getByText('暂无评价').waitFor();
  await page.goto(route('管理端','商品管理'));await btn('退出登录').click();
  await page.evaluate(async()=>{
   const i=await import('/src/identity.ts'),m=await import('/src/market-conversations.ts'),a=await import('/src/platform-agents.ts');

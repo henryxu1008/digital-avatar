@@ -41,30 +41,30 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts}:{store
     const result=await requestModelConnection(connection,model.name,apiKey,grsaiMarketMessages(store,entry,user.id,message,'课堂答疑',undefined,undefined,undefined,model.id),controller.signal,true);
     external={...result,provider:model.provider,pricingModelId:model.id,...(entry.products[0]?.policy?.pricingMode==='model'?{pointRates:modelPointRates(store,model.id)}:{})};
     const latest=latestStore.current,updated=marketEntries(latest,platform).find(e=>e.key===key),allowed=updated&&grsaiMarketModels(latest,{userId:user.id},updated,'课堂答疑',{text:message,hasImage:false})[0];
-    if(!allowed||allowed.id!==model.id||allowed.name!==model.name||JSON.stringify(modelConnection(allowed))!==JSON.stringify(connection)||updated?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){setError('商品或模型配置已变更，本轮未结算。');return}
+    if(!allowed||allowed.id!==model.id||allowed.name!==model.name||JSON.stringify(modelConnection(allowed))!==JSON.stringify(connection)||updated?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){setError('服务或模型配置已变更，本轮未结算。');return}
    }
    if(pendingFile)attachment=await storeChatAttachment(pendingFile,runtimeValues(latestStore.current.runtimeConfig).attachmentLimitMB);
    if(controller.signal.aborted){if(attachment)await removeChatAttachment(attachment.id);return}
    const current=latestStore.current,next=key?sendRoomServiceMessage(current,user,platform,roomId,message,key,attachment,external):sendRoomMessage(current,user,platform,roomId,message,[],attachment);
   if(next===current&&attachment)await removeChatAttachment(attachment.id);
-  if(next===current){setError('发送失败，请检查群聊权限、商品状态、内容及积分余额。');return}
+  if(next===current){setError('发送失败，请检查群聊权限、服务状态、内容及积分余额。');return}
   setStore(next);setText('');setKey('');setError('');setPendingFile(null);
   }catch(e){if(attachment)await removeChatAttachment(attachment.id);setError(controller.signal.aborted?'已停止等待，本轮未结算。服务可能已处理请求。':e instanceof Error?e.message:'发送失败。')}finally{abortRef.current=null;sendingRef.current=false;setSending(false)}
  }
  return <form className="discussion-composer room-composer" onSubmit={e=>{e.preventDefault();send()}}>
- {(entries.length>0||!!key)&&<label className="field">调用商品（可选）<select aria-label="群聊调用商品" disabled={sending} value={key} onChange={e=>{setKey(e.target.value);setError('')}}><option value="">仅发送群消息</option>{key&&!entry&&<option value={key}>商品已不可用</option>}{entries.map(p=><option key={p.key} value={p.key}>{p.name} · {p.providerName||p.kind}</option>)}</select></label>}
- {!entries.length&&!key&&room?.productKeys!==undefined&&room.canManage&&<small className="muted">本组尚未加入可用商品，可在“查看成员”中编辑小组。</small>}
+ {(entries.length>0||!!key)&&<label className="field">调用服务（可选）<select aria-label="群聊调用服务" disabled={sending} value={key} onChange={e=>{setKey(e.target.value);setError('')}}><option value="">仅发送群消息</option>{key&&!entry&&<option value={key}>服务已不可用</option>}{entries.map(p=><option key={p.key} value={p.key}>{p.name} · {p.providerName||p.kind}</option>)}</select></label>}
+ {!entries.length&&!key&&room?.productKeys!==undefined&&room.canManage&&<small className="muted">本组尚未加入可用服务，可在“查看成员”中编辑小组。</small>}
  {key&&realMode&&connection&&!isLocalConnection(connection)&&<label className="field">临时 API Key（演示环境）<input type="password" autoComplete="off" value={apiKey} onChange={e=>setCredential({fingerprint,value:e.target.value})} disabled={sending}/></label>}
  {key&&realMode&&!model&&<p role="alert">暂无符合要求的平台模型，请联系管理员。</p>}
- <textarea aria-label="群聊消息" maxLength={2000} disabled={sending} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();send()}}} placeholder={entry?'输入希望商品回答的问题…':'输入群聊消息…'}/>
+ <textarea aria-label="群聊消息" maxLength={2000} disabled={sending} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();send()}}} placeholder={entry?'输入希望服务回答的问题…':'输入群聊消息…'}/>
  <ComposerTools attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm("替换当前待发送附件？"))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?"\n":"")+value;if(next.length>2000)return false;setText(next);return true}}/>
  {pendingFile&&<PendingAttachment file={pendingFile} disabled={sending} onRemove={()=>setPendingFile(null)}/>}
  {attachmentError&&<p role="alert">{attachmentError}</p>}
- {entry&&<small className="muted">商品仅接收本次输入。附件随群消息共享。</small>}
+ {entry&&<small className="muted">服务仅接收本次输入。附件随群消息共享。</small>}
  {entry&&!realMode&&<small className="muted">当前为演示回复，平台配置可用模型后将调用模型。</small>}
  <div className="discussion-send-row"><small className="muted">{entry?`问题和回复对群成员可见 · 由你支付积分${quote?' · 预计 '+quote.points.toFixed(4)+' 积分':''} · 共享可用 ${available.toFixed(4)}`:'群消息对成员可见 · Ctrl / Command + Enter 发送'}</small>{sending?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={listening||!!attachmentError||(!text.trim()&&!pendingFile)||!!key&&!entry||!!quote&&quote.points>available}>{entry?'扣费并发送':'发送'}</button>}</div>
- {quote&&quote.points>available&&<p role="alert">共享积分不足，请先补充积分或取消调用商品。</p>}{error&&<p role="alert">{error}</p>}
- {key&&!entry&&<p role="alert">所选商品已不可用。请选择其他商品或选择仅发送群消息。</p>}
+ {quote&&quote.points>available&&<p role="alert">共享积分不足，请先补充积分或取消调用服务。</p>}{error&&<p role="alert">{error}</p>}
+ {key&&!entry&&<p role="alert">所选服务已不可用。请选择其他服务或选择仅发送群消息。</p>}
  </form>
 }
 export function RoomServiceReply({message}:{message:RoomMessage}){

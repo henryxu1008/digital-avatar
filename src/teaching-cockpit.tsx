@@ -38,7 +38,7 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  ];
  const pages=Math.max(1,Math.ceil(tasks.length/8)),currentPage=Math.min(taskPage,pages-1);
  return <div className="student-home student-home-v3 student-home-premium student-home-chat teaching-home">
- <div className="home-welcome"><div className="home-identity"><span className="home-avatar" aria-hidden="true">{user.name.slice(0,1)}</span><div><h1>你好，{user.name}{user.name.endsWith('老师')?'':'老师'}</h1><p>教学驾驶舱 · 查看教学事项，开展群聊与商品会话。</p></div></div>
+ <div className="home-welcome"><div className="home-identity"><span className="home-avatar" aria-hidden="true">{user.name.slice(0,1)}</span><div><h1>你好，{user.name}{user.name.endsWith('老师')?'':'老师'}</h1><p>教学驾驶舱 · 查看教学事项，开展群聊与服务会话。</p></div></div>
  <button className="home-points" onClick={()=>onPage('个人积分')}><span className="home-points-icon">◈</span><span className="home-points-copy"><span>个人积分余额</span><strong>{(store.personal[user.id]?.points||0).toFixed(4)}</strong></span><span className="home-points-arrow">›</span></button></div>
  <div className="home-chat-layout"><ConversationHome onNewPage={onNewConversation} onManageGroups={()=>onPage('分组管理')} onBrowse={()=>onPage('资源广场')} store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform} requestedTarget={conversationRequest}/>
  <div className="home-balanced home-quick-sidebar">

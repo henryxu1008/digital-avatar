@@ -1,7 +1,7 @@
 export const runtimeCatalog=[
  {key:'modelTimeoutSeconds',name:'模型请求超时',group:'模型调用',unit:'秒',type:'integer',min:15,max:120,step:1,defaultValue:65,description:'浏览器等待单次模型请求的最长时间。启用故障转移时，等待时间取两个超时设置中的较短值。'},
  {key:'attachmentLimitMB',name:'对话附件大小',group:'对话与资源',unit:'MB',type:'integer',min:1,max:10,step:1,defaultValue:10,description:'每个对话附件的大小上限，最高不超过 10 MB。课程资料使用独立限制。'},
- {key:'directoryPageSize',name:'资源广场每页数量',group:'对话与资源',unit:'项',type:'integer',min:6,max:48,step:1,defaultValue:12,description:'资源广场每页展示的商品数量。搜索与分类结果同样分页。'}
+ {key:'directoryPageSize',name:'资源广场每页数量',group:'对话与资源',unit:'项',type:'integer',min:6,max:48,step:1,defaultValue:12,description:'资源广场每页展示的服务数量。搜索与分类结果同样分页。'}
 ] as const;
 export type RuntimeKey=typeof runtimeCatalog[number]['key'];
 export type RuntimeValues=Record<RuntimeKey,number>;

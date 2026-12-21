@@ -28,7 +28,7 @@ export function platformSkillIssue(s:Store,k:PlatformSkill):string{
  if(k.skillPackage){const issue=packageIssue(k.skillPackage);if(issue)return issue;if(k.instruction.length>4000)return '技能包正文最多 4000 字。'}
  if(!k.roles.length||k.roles.some(r=>!['教师端','学生端'].includes(r)))return '请选择开放范围。';
  const old=platformSkills(s).find(x=>x.id===k.id),removedRoles=old?.roles.filter(r=>!k.roles.includes(r))||[];
- if(removedRoles.length&&s.users.some(u=>removedRoles.includes(u.role as '教师端'|'学生端')&&s.personal[u.id]?.trainingProducts?.some(p=>p.skillId===k.id&&['待审核','已发布'].includes(p.status))))return '被取消开放的角色仍有审核中或已发布商品使用此技能，请先撤回或下架商品。';
+ if(removedRoles.length&&s.users.some(u=>removedRoles.includes(u.role as '教师端'|'学生端')&&s.personal[u.id]?.trainingProducts?.some(p=>p.skillId===k.id&&['待审核','已发布'].includes(p.status))))return '被取消开放的角色仍有审核中或已发布服务使用此技能，请先撤回或下架服务。';
  if(!Array.isArray(k.fields)||k.fields.length>20||k.fields.some(f=>!(/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/.test(f.name))||['__proto__','constructor','prototype'].includes(f.name)||!['string','number','boolean'].includes(f.type)||typeof f.required!=='boolean')||new Set(k.fields.map(f=>f.name)).size!==k.fields.length)return '输入参数名称或类型无效。';
  try{const schema=JSON.parse(k.outputSchema);if(!schema||schema.type!=='object'||Array.isArray(schema))return '输出结构须为 object JSON Schema。'}catch{return '输出结构不是有效 JSON。'}
  return '';
@@ -53,7 +53,7 @@ export function platformSkillDeletionIssue(s:Store,id:string):string{
  const bindings=platformSkillUsage(s,id);
  if(bindings)return '仍有 '+bindings+' 个分身关联此技能，请先在分身能力配置中解除关联。';
  const products=Object.values(s.personal).flatMap(p=>p.trainingProducts||[]).filter(p=>p.skillId===id&&p.status!=='已下架');
- if(products.length)return '仍有 '+products.length+' 个当前商品引用此技能，请先更换技能或处理商品。';
+ if(products.length)return '仍有 '+products.length+' 个当前服务引用此技能，请先更换技能或处理服务。';
  return '';
 }
 export function removePlatformSkill(s:Store,u:User,id:string):Store{

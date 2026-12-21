@@ -264,11 +264,21 @@
 .teacher-conversation-page{min-width:0}
 .teacher-conversation-page .back-link{margin-bottom:14px}
 .teacher-conversation-page .chat-workspace{height:clamp(520px,75dvh,900px);background:#fff;border:1px solid #e1e3ed;border-radius:16px;overflow:hidden}
-.teacher-discussion-dialog{width:min(620px,100%)}
+.teacher-discussion-dialog{width:min(900px,100%);height:min(740px,calc(100dvh - 32px));max-height:calc(100dvh - 32px);gap:18px;padding:26px 30px}
 .teacher-discussion-name{display:flex;flex-direction:column;gap:6px;color:#4a4563;font-size:13px}
 .teacher-discussion-name input{border:1px solid #ded6f1;border-radius:8px;padding:10px 12px;font:inherit}
-.teacher-discussion-dialog .conversation-picker-list{min-height:140px}
+.teacher-discussion-dialog .conversation-picker-list{flex:1;min-height:0;max-height:none;align-content:start;padding:2px 3px 2px 0}
+.teacher-discussion-dialog>.conversation-dialog-head,.teacher-discussion-dialog>.teacher-discussion-name,.teacher-discussion-dialog>.conversation-filter,.teacher-discussion-dialog>.discussion-picker-tools,.teacher-discussion-dialog>.discussion-student-filters,.teacher-discussion-dialog>.discussion-filter-hint,.teacher-discussion-dialog>.conversation-dialog-actions{flex:none}
+.discussion-student-filters{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1.5fr);gap:14px}
+.discussion-student-filters label{display:flex;flex-direction:column;gap:6px;color:#4a4563;font-size:13px}
+.discussion-student-filters select,.discussion-student-filters input{width:100%;min-width:0;box-sizing:border-box;border:1px solid #ded6f1;border-radius:8px;background:#fff;color:#30284b;padding:10px 12px;font:inherit;font-size:14px}
+.teacher-discussion-dialog .discussion-filter-hint{margin-top:-10px;font-size:12px}
 .teacher-discussion-dialog .conversation-dialog-actions{flex-wrap:wrap}
+@media(max-width:600px){
+ .teacher-discussion-dialog{padding:16px;gap:12px}
+ .discussion-student-filters{grid-template-columns:1fr;gap:8px}
+ .teacher-discussion-dialog .discussion-filter-hint{margin-top:-5px}
+}
 
 .discussion-picker-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#565d75;font-size:13px}
 .discussion-picker-tools label,.chat-archive-filter{display:flex;align-items:center;gap:6px;cursor:pointer}

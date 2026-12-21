@@ -93,15 +93,15 @@ export function updateMarketConversation(s:Store,p:MarketPrincipal,id:string,cha
 }
 export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number):string|undefined{
  const buyer=principalKey(s,p);if(!buyer)return '登录状态已失效，请重新登录。';
- const entry=resolveMarketEntry(s,platform,key,p);if(!entry?.products[0]?.policy)return '商品已下架或课程授权已失效，请重新选择商品。';
- if(entry.products[0].policy.pricingMode==='model'&&modelId===undefined)return '本商品需由平台匹配已配置费率的模型，请联系管理员。';
+ const entry=resolveMarketEntry(s,platform,key,p);if(!entry?.products[0]?.policy)return '服务已下架或课程授权已失效，请重新选择服务。';
+ if(entry.products[0].policy.pricingMode==='model'&&modelId===undefined)return '本服务需由平台匹配已配置费率的模型，请联系管理员。';
  const value=text.trim();if(!value)return '请输入消息。';
  if(value.length>2000)return '消息不能超过 2000 字。';
  if(evidence&&(!evidence.name||!evidence.excerpt.trim()||evidence.excerpt.length>800))return '附件摘录无效，请重新选择文件。';
  if(contentBlocked(s,value,'对话输入'))return '消息未通过内容安全规则，请调整后重试。';
  if(evidence&&contentBlocked(s,evidence.excerpt,'对话输入'))return '附件摘录未通过内容安全规则，本次不会扣费。';
  const quote=serviceTurnEstimate(s,entry,buyer,value,documentHit,mode,evidence,modelId);
- if(!quote||!Number.isFinite(quote.points)||quote.points<0)return '商品计费配置不可用，请联系商品提供者。';
+ if(!quote||!Number.isFinite(quote.points)||quote.points<0)return '服务计费配置不可用，请联系服务提供者。';
  if(contentBlocked(s,quote.answer,'对话输出'))return '当前回复未通过内容安全规则，本次不会扣费。请调整问题后重试。';
  const visitor='visitorId' in p?s.visitorAccounts?.find(v=>v.id===p.visitorId):undefined;
  const wallet=s.personal[buyer],courseId=entry.products[0].policy.courseId;

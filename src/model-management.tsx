@@ -170,7 +170,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   if(typeof editing==='number'&&!old){setResult('模型已被删除，请关闭窗口后重新操作。');return}
   if(old&&JSON.stringify(old)!==editSnapshot.current.original){setResult('模型已在其他页面更新，请关闭窗口后重新打开配置。');return}
   const warnings:string[]=[];
-  if(old&&JSON.stringify(old.pointRates||{inputRate:'',outputRate:''})!==JSON.stringify(rates))warnings.push('模型积分费率已修改，后续按模型计费的商品将使用新费率。');
+  if(old&&JSON.stringify(old.pointRates||{inputRate:'',outputRate:''})!==JSON.stringify(rates))warnings.push('模型积分费率已修改，后续按模型计费的服务将使用新费率。');
   if(old&&JSON.stringify(old.mediaBilling)!==JSON.stringify(cleanMedia))warnings.push('媒体配置、开放角色或费率已修改，将影响后续媒体生成。');
   if(cleanMedia){const unavailable=mediaTasks.filter(t=>capabilities.tasks.includes(t)&&!cleanMedia.rates[t]);if(unavailable.length&&(!old||JSON.stringify(old.mediaBilling)!==JSON.stringify(cleanMedia)))warnings.push('以下用途尚未配置可用协议或费率：'+unavailable.map(t=>mediaTaskLabels[t]).join('、')+'。保存后这些用途无法生成。')}
   if(textEnabled&&calculator&&pricingInputKey(calculator,isLocalConnection(connection))!==(lastAppliedCalculator.current||calculatorBaseline.current)&&
@@ -308,7 +308,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
      {!imageChoicesFromText(imageChoicesText.sizes,imageChoicesText.qualities)&&<p role="alert">选项格式无效或重复，每项最多填写 12 个值。</p>}
     </details>
    </>}
-   <div className="media-subheading">02 · 使用范围</div><div className="field"><span>开放角色</span><div className="cap-role-checks">{mediaRoles.map(role=><label className="source" key={role}><input type="checkbox" data-media-field="role" checked={(media.roles??mediaRoles).includes(role)} onChange={e=>{const roles=media.roles??[...mediaRoles];setMedia({...media,roles:e.target.checked?[...roles,role]:roles.filter(r=>r!==role)})}}/>{role}</label>)}</div><small className="muted">仅向选中的角色开放此媒体服务。访客通过已发布商品使用。</small></div>
+   <div className="media-subheading">02 · 使用范围</div><div className="field"><span>开放角色</span><div className="cap-role-checks">{mediaRoles.map(role=><label className="source" key={role}><input type="checkbox" data-media-field="role" checked={(media.roles??mediaRoles).includes(role)} onChange={e=>{const roles=media.roles??[...mediaRoles];setMedia({...media,roles:e.target.checked?[...roles,role]:roles.filter(r=>r!==role)})}}/>{role}</label>)}</div><small className="muted">仅向选中的角色开放此媒体服务。访客通过已发布服务使用。</small></div>
    {media.roles!==undefined&&!validMediaRoles(media.roles)&&<p role="alert">请至少选择一个开放角色。</p>}
    <div className="media-subheading">03 · 积分费率</div><div className="media-config-grid">{mediaTasks.filter(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)).map(t=><label className="field" key={t}>{mediaTaskLabels[t]}（积分 / {mediaUnits[t]}）<input inputMode="decimal" data-media-field={"rate-"+t} value={media.rates[t]||''} placeholder="填写正数费率" onChange={e=>setMedia({...media,rates:{...media.rates,[t]:e.target.value}})}/></label>)}</div>
    {mediaTasks.some(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)&&!!media.rates[t]&&!validPointRate(media.rates[t]!))&&<p role="alert">费率须大于 0，最多 4 位整数和 4 位小数。</p>}
@@ -349,10 +349,10 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
 export function GrsaiExportPanel({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void}){
  const [region,setRegion]=useState<GrsaiRegion>('domestic');
  if(!exportGrsaiProducts(store,user,region)?.length)return null;
- function download(){const products=exportGrsaiProducts(store,user,region);if(!products)return;if(!products.length){notify('暂无符合条件的 Grsai 商品。');return}
-  if(!window.confirm('导出文件包含商品提示词和知识内容，请仅交给可信运维人员。继续？'))return;
+ function download(){const products=exportGrsaiProducts(store,user,region);if(!products)return;if(!products.length){notify('暂无符合条件的 Grsai 服务。');return}
+  if(!window.confirm('导出文件包含服务提示词和知识内容，请仅交给可信运维人员。继续？'))return;
   const url=URL.createObjectURL(new Blob([JSON.stringify(products,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='grsai-products.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  setStore(audit(store,user,'导出 Grsai 商用商品配置'));notify('已导出商品配置。');
+  setStore(audit(store,user,'导出 Grsai 商用服务配置'));notify('已导出服务配置。');
  }
- return <section className="table-wrap"><h2>Grsai 商用商品导出</h2><label className="field">旧模型默认节点<select value={region} onChange={e=>setRegion(e.target.value as GrsaiRegion)}><option value="domestic">国内节点</option><option value="global">全球节点</option></select></label><button onClick={download}>导出商用商品配置</button></section>
+ return <section className="table-wrap"><h2>Grsai 商用服务导出</h2><label className="field">旧模型默认节点<select value={region} onChange={e=>setRegion(e.target.value as GrsaiRegion)}><option value="domestic">国内节点</option><option value="global">全球节点</option></select></label><button onClick={download}>导出商用服务配置</button></section>
 }

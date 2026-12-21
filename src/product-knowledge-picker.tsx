@@ -13,8 +13,8 @@ export function ProductKnowledgePicker({store,user,product,onChange}:{store:Stor
  const valid=(g:ProductKnowledgeGrant)=>options.some(o=>o.baseId===g.baseId&&o.entryId===g.entryId&&o.updatedAt===g.updatedAt);
  const stale=grants.filter(g=>!valid(g));
  const remove=(baseId:string,entryId:string)=>onChange(grants.filter(g=>g.baseId!==baseId||g.entryId!==entryId));
- return <section className="product-knowledge-picker" aria-label="商品知识资料授权">
-  <div className="product-knowledge-heading"><div><h3>商品知识资料</h3><p>选中的资料可用于本商品对话。公开商品审核人员可查看授权文本，命中片段可能发送给所配置的模型服务。</p></div><span>已选 {grants.length} 项</span></div>
+ return <section className="product-knowledge-picker" aria-label="服务知识资料授权">
+  <div className="product-knowledge-heading"><div><h3>服务知识资料</h3><p>选中的资料可用于本服务对话。公开服务审核人员可查看授权文本，命中片段可能发送给所配置的模型服务。</p></div><span>已选 {grants.length} 项</span></div>
   {!product.avatarId?<p className="muted">请先关联分身，再选择该分身已挂载的知识资料。</p>:<>
    {!!stale.length&&<div className="product-knowledge-warning" role="alert">有 {stale.length} 项授权已失效或版本变更。请核对后重新授权或移除。
     {stale.map(g=>{const current=options.find(o=>o.baseId===g.baseId&&o.entryId===g.entryId);
@@ -35,7 +35,7 @@ export function ProductKnowledgePicker({store,user,product,onChange}:{store:Stor
      }}/><span><b>{o.entry.title}</b><small>{o.baseName} · {o.entry.sourceType}</small></span></label>;
     })}{!matches.length&&<p className="muted">没有匹配资料，请调整关键词。</p>}</div>
     {pages>1&&<div className="knowledge-pagination"><small>第 {current}/{pages} 页</small><div className="actions"><button type="button" disabled={current<=1} onClick={()=>setPage(current-1)}>上一页</button><button type="button" disabled={current>=pages} onClick={()=>setPage(current+1)}>下一页</button></div></div>}
-   </>:<p className="muted">暂无符合范围的资料。请先在分身能力配置中挂载知识库。课程资料仅可用于对应课程商品。</p>}
+   </>:<p className="muted">暂无符合范围的资料。请先在分身能力配置中挂载知识库。课程资料仅可用于对应课程服务。</p>}
   </>}
   {!!grants.some(valid)&&<div className="product-knowledge-selected"><h4>本次授权选择</h4>
    {grants.filter(valid).map(g=>{const o=options.find(o=>o.baseId===g.baseId&&o.entryId===g.entryId)!;
@@ -43,7 +43,7 @@ export function ProductKnowledgePicker({store,user,product,onChange}:{store:Stor
      <button type="button" aria-label={'移除授权 '+o.entry.title} onClick={()=>remove(g.baseId,g.entryId)}>移除</button></div>;
    })}
   </div>}
-  <p className="muted">勾选即授权该版本用于此商品。资料更新后需重新选择并发布，未选择的资料不会参与会话。</p>
+  <p className="muted">勾选即授权该版本用于此服务。资料更新后需重新选择并发布，未选择的资料不会参与会话。</p>
  </section>;
 }
 export function ProductKnowledgeSummary({store,user,product,review=false}:{store:Store;user:User;product:TrainingProductInput;review?:boolean}){

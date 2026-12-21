@@ -14,5 +14,5 @@ export function saveProductFeedback(s:Store,p:MarketPrincipal,ownerId:string,pro
 export function resolveProductFeedback(s:Store,u:User,id:string,resolution:string):Store{
  const actor=activeUser(s,u.id),text=resolution.trim();
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!text||text.length>1000||!s.productFeedback?.some(x=>x.id===id))return s;
- return audit({...s,productFeedback:s.productFeedback.map(x=>x.id===id?{...x,resolution:text}:x)},actor,'处理商品评价 '+id);
+ return audit({...s,productFeedback:s.productFeedback.map(x=>x.id===id?{...x,resolution:text}:x)},actor,'处理服务评价 '+id);
 }

@@ -43,7 +43,7 @@ export function ProductPersonalityPreview({store,user,product}:{store:Store;user
  {!models.length?<p className="muted">暂无适用模型。请检查管理员模型配置及技能类型。</p>:<>
  <p className="muted">测试对话由平台自动匹配已开放的模型。</p>
  {connection&&!isLocalConnection(connection)&&<><label className="field">API Key<input type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)} disabled={busy}/></label>
- <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy}/> 同意将人格、商品说明和测试问题发送至所选模型服务，可能产生供应商费用。</label></>}
+ <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} disabled={busy}/> 同意将人格、服务说明和测试问题发送至所选模型服务，可能产生供应商费用。</label></>}
  {!!messages.length&&<div className="personality-test-log" role="log" aria-label="人格测试会话">{messages.map(m=><p key={m.id} role={m.role==='分身'?'status':undefined}><b>{m.role}</b> · {m.text}</p>)}<button type="button" disabled={busy} onClick={()=>setMessages([])}>清空测试会话</button></div>}
  <label className="field">测试问题<textarea maxLength={2000} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="例如：请用一个案例解释本课程的核心概念。" disabled={busy}/></label>
  <button type="button" disabled={busy||!question.trim()||!!connection&&!isLocalConnection(connection)&&(!key.trim()||!consent)} onClick={()=>void test()}>{busy?'正在测试…':'发送测试'}</button>
