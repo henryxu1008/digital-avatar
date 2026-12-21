@@ -1,6 +1,9 @@
 import type {Course,Store} from './identity';
 import type {MaterialAsset} from './course-file-meta';
 export type ArchivedCourseMaterial={courseId:number;name:string;asset:MaterialAsset;location?:MaterialLocation;archivedAt:string};
+export function courseAssetInUse(s:Store,id:string){
+ return [...s.courses,...(s.archivedCourses||[]),...(s.archivedDemoCourses||[])].some(c=>Object.values(c.materialAssets||{}).some(a=>a.id===id))||(s.courseMaterialArchive||[]).some(a=>a.asset.id===id);
+}
 export function archiveReferencedMaterial(s:Store,c:Course,name:string):ArchivedCourseMaterial[]{
  const existing=s.courseMaterialArchive||[],asset=c.materialAssets?.[name];
  if(!asset||!materialReferenceCount(s,c.id,name)||existing.some(a=>a.courseId===c.id&&a.asset.id===asset.id))return existing;

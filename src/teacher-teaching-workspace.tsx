@@ -1,3 +1,4 @@
+import {courseDisplayLabel} from './course-display';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Course,Store,User} from './identity';
@@ -141,7 +142,7 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  function toggleGroup(names:string[]){setSources(old=>names.every(n=>old.includes(n))?old.filter(n=>!names.includes(n)):[...new Set([...old,...names])])}
  return <div className="teach-workspace">
   <header className="teach-heading"><div className="teach-heading-title"><span className="teach-heading-icon"><TeachIcon name="book"/></span><div><h1>教学工作台</h1><p>围绕授权课程备课、整理问答与开展教学辅助。</p></div></div>
-   <div className="teach-course-context"><label><span>授课课程</span><select aria-label="教学工作台课程" disabled={busy} value={course.id} onChange={e=>onCourse(Number(e.target.value))}>{courses.map(c=><option key={c.id} value={c.id}>{c.name} · {store.classes.find(k=>k.id===c.classId)?.name||'未分班'}</option>)}</select></label>
+   <div className="teach-course-context"><label><span>授课课程</span><select aria-label="教学工作台课程" disabled={busy} value={course.id} onChange={e=>onCourse(Number(e.target.value))}>{courses.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}</select></label>
    <span className="teach-class">授课班级 · {cls?.name||'未分配'}</span></div></header>
   <div className="teach-grid">
    <section className="teach-panel teach-sources"><h2>课程与资料</h2><p className="teach-hint">勾选本次使用的资料 · 已选 {sources.length} / 可用 {availableSources.length}</p>
