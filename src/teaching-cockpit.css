@@ -1,25 +1,16 @@
 .cockpit-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap}
-.cockpit-notice{padding:12px 0;border-bottom:1px solid #e4e6ef;overflow-wrap:anywhere}
-.cockpit-notice p{white-space:pre-wrap;margin:0;line-height:1.6}
 .cockpit-notice-meta,.cockpit-withdraw{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:12px;color:#626b80}
 /* Shared dashboard and conversation styles apply to both roles. */
 .chat-empty-mark{width:62px;height:62px;display:grid;place-items:center;border-radius:20px;background:#f1effc;color:#6856bc;border:1px solid #e4dff7}
 .chat-empty-mark svg{width:36px;height:36px}
 .chat-empty-action{border:1px solid #dcd6f6;background:#f7f5ff;color:#5140a3;border-radius:9px;padding:8px 14px;font-size:14px;font-weight:550}
 .chat-empty-action:hover{background:#ece8ff}
-.teaching-home .cockpit-notice{padding:14px 0;border-color:#e9eaf1}
-.teaching-home .cockpit-notice:first-child{padding-top:4px}
-.teaching-home .cockpit-notice:last-child{border-bottom:0;padding-bottom:4px}
-.cockpit-notice-title{font-size:14px;font-weight:650;color:#30334a;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0 0 6px}
-.cockpit-notice-preview{font-size:13px;color:#646d83;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal!important}
-.cockpit-notice-actions{display:flex;align-items:center;justify-content:space-between;margin-top:5px}
-.cockpit-notice-actions .text-link,.cockpit-notice-all{font-size:12px;color:#594bb3}
+.cockpit-notice-all{font-size:12px;color:#594bb3}
 .cockpit-notice-menu{position:relative}
 .cockpit-notice-menu summary{list-style:none;cursor:pointer;color:#626b80;border-radius:6px;padding:0 7px;font-size:19px;line-height:24px}
 .cockpit-notice-menu summary::-webkit-details-marker{display:none}
 .cockpit-notice-menu[open] summary,.cockpit-notice-menu summary:hover{background:#f1effb;color:#594bb3}
 .cockpit-notice-menu button{position:absolute;right:0;top:100%;z-index:5;white-space:nowrap;background:#fff;border:1px solid #e2e4ed;border-radius:8px;box-shadow:0 4px 12px #25283f16;padding:7px 12px;color:#a74747}
-.teaching-home .cockpit-notice-meta{justify-content:flex-start;align-items:flex-start;flex-direction:column;gap:2px;color:#72798b;font-size:11px;margin-top:5px;line-height:1.5}
 .cockpit-notice-all{margin-top:8px}
 .teaching-notice-reader{width:min(640px,calc(100vw - 32px));max-height:85dvh;overflow:auto}
 .teaching-notice-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;margin:18px 0}
