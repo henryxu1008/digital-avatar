@@ -5,6 +5,7 @@ import {Check, PencilLine, X} from 'lucide-react';
 import type {Store,User} from './identity';
 import {canManageAdminPage} from './admin-roles';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {translate as t,getLanguage} from './i18n';
 import './payments.css';
 
 type Channel='alipay'|'wechat';
@@ -51,7 +52,7 @@ function demoState(owner:string):State{
  const saved=read(configKey,initial),config={...saved,custom:saved.custom||defaultCustom},orders=read<Order[]>(ordersKey,[]).filter(o=>o.owner===owner);
  return {ready:true,config,channels:config.channels,packages:config.packages,custom:config.custom,orders,configured:{alipay:true,wechat:true}};
 }
-export function VisitorRecharge({visitorId,setStore,onBalance,onLedger}:{visitorId:string;setStore:Dispatch<SetStateAction<Store>>;onBalance:(n:number|null)=>void;onLedger:(l:PaymentLedger[])=>void}){
+export function VisitorRecharge({visitorId,setStore,onBalance,onLedger,onBalanceError,balanceRefresh=0}:{visitorId:string;setStore:Dispatch<SetStateAction<Store>>;onBalance:(n:number|null)=>void;onLedger:(l:PaymentLedger[])=>void;onBalanceError?:(message:string)=>void;balanceRefresh?:number}){
  const [open,setOpen]=useState(false),[state,setState]=useState<State|null>(null),[pkg,setPkg]=useState(''),[channel,setChannel]=useState<Channel>('alipay');
  const [customMode,setCustomMode]=useState(false),[amount,setAmount]=useState('');
  const [allPackages,setAllPackages]=useState(false);
@@ -76,10 +77,10 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger}:{visitor
  async function load(){
   const next=remotePayments?await call('state'):demoState(owner);
   if(remotePayments&&next.owner!==owner)throw Error('服务端登录身份与当前访客不一致。');
-  setState(next);if(remotePayments&&alive.current){onBalance(next.balance??null);onLedger(next.ledger??[])}
+  setState(next);if(remotePayments&&alive.current){onBalance(next.balance??null);onLedger(next.ledger??[]);onBalanceError?.(next.balance==null?'余额暂不可用，请重试。':'')}
   return next;
  }
- useEffect(()=>{if(remotePayments){let live=true;call('state').then(s=>{if(live&&s.owner===owner){onBalance(s.balance??null);onLedger(s.ledger??[])}}).catch(()=>{});return()=>{live=false}}},[owner,onBalance,onLedger]);
+ useEffect(()=>{if(remotePayments){let live=true;call('state').then(s=>{if(s.owner!==owner)throw Error('服务端登录身份与当前访客不一致。');if(live){onBalance(s.balance??null);onLedger(s.ledger??[]);onBalanceError?.(s.balance==null?'余额暂不可用，请重试。':'')}}).catch(e=>{if(live)onBalanceError?.(e instanceof Error?e.message:'余额加载失败，请重试。')});return()=>{live=false}}},[owner,onBalance,onLedger,onBalanceError,balanceRefresh]);
  async function show(){setOpen(true);setBusy(true);setError('');setOrder(null);setState(null);setRefundOpen(false);setRefundReason('');setCustomMode(false);setAmount('');setAllPackages(false);
   try{const s=await load();setPkg(s.packages?.[0]?.id||'');setChannel(s.channels?.alipay?'alipay':'wechat')}
   catch(e){setError((e as Error).message)}finally{setBusy(false)}
@@ -137,7 +138,7 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger}:{visitor
    {...v,points:Math.round((v.points+paid.points)*10000)/10000,ledger:[{orderId:paid.id,amount:paid.points,time:new Date().toISOString()},...v.ledger]}:v)}));
   setOrder(paid);await load();
  }
- return <><button type="button" className="payment-recharge-button" onClick={()=>void show()}>充值积分</button>
+ return <><button type="button" className="payment-recharge-button" onClick={()=>void show()}>{t('充值积分')}</button>
  {open&&createPortal(<div className="overlay payment-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><div ref={dialog} className="modal payment-dialog" role="dialog" aria-modal="true" aria-label="充值积分">
   <div className="payment-head"><div><h2>充值积分</h2><p>{remotePayments?'选择金额和支付方式，到账后可在账户流水查看。':'演示支付 · 不会产生真实扣款'}</p></div><button type="button" className="payment-close" aria-label="关闭充值" onClick={close} disabled={busy}><X size={18}/></button></div>
   {error&&<div role="alert" className="payment-error">{error}{!state&&<button disabled={busy} onClick={()=>void show()}>重新加载</button>}</div>}
@@ -170,19 +171,20 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger}:{visitor
 }
 export function PaymentLedgerPanel({visitorId,revision}:{visitorId:string;revision:PaymentLedger[]}){
  const [page,setPage]=useState(1),[total,setTotal]=useState(0),[rows,setRows]=useState<PaymentLedger[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(''),[refresh,setRefresh]=useState(0);
+ const [pageSize,setPageSize]=useState(20);
  useEffect(()=>{
   let live=true;setBusy(true);setError('');
   call('ledger',{page}).then(s=>{
    if(!live)return;if(s.owner!=='visitor:'+visitorId)throw Error('服务端登录身份与当前访客不一致。');
-   setRows(s.ledger||[]);setTotal(s.total||0);if(s.page&&s.page!==page)setPage(s.page);
+   setRows(s.ledger||[]);setTotal(s.total||0);setPageSize(s.pageSize&&s.pageSize>0?s.pageSize:20);if(s.page&&s.page!==page)setPage(s.page);
   }).catch(e=>{if(live){setError(e.message);setRows([])}}).finally(()=>{if(live)setBusy(false)});
   return()=>{live=false};
  },[visitorId,page,revision,refresh]);
- const pages=Math.max(1,Math.ceil(total/20));
- return <div className="visitor-account-ledger"><div className="payment-head"><h2>充值流水</h2><button disabled={busy} onClick={()=>setRefresh(n=>n+1)}>刷新流水</button></div>
-  {error&&<p role="alert" className="payment-error">{error}</p>}{busy&&<p role="status">正在加载流水…</p>}
-  {!busy&&!error&&(rows.length?<div className="visitor-table-wrap"><table className="visitor-ledger"><thead><tr><th>时间</th><th>渠道</th><th>变动积分</th><th>订单号</th></tr></thead><tbody>{rows.map(l=><tr key={l.orderId}><td>{new Date(l.time).toLocaleString('zh-CN',{hour12:false})}</td><td>{labels[l.channel as Channel]||l.channel}</td><td>+{l.amount.toFixed(4)}</td><td>{l.orderId}</td></tr>)}</tbody></table></div>:<p>暂无充值流水。</p>)}
-  <div className="payment-pagination"><span>共 {total} 条 · 第 {page}/{pages} 页</span><button disabled={busy||page<=1} onClick={()=>setPage(p=>p-1)}>上一页</button><button disabled={busy||page>=pages} onClick={()=>setPage(p=>p+1)}>下一页</button></div>
+ const pages=Math.max(1,Math.ceil(total/pageSize));
+ return <div className="visitor-account-ledger"><div className="payment-head"><h2>{t('充值流水')}</h2><button disabled={busy} onClick={()=>setRefresh(n=>n+1)}>{t('刷新流水')}</button></div>
+  {error&&<p role="alert" className="payment-error">{error}</p>}{busy&&<p role="status">{t('正在加载流水…')}</p>}
+  {!busy&&!error&&(rows.length?<div className="visitor-table-wrap"><table className="visitor-ledger"><thead><tr><th>{t('时间')}</th><th>{t('渠道')}</th><th>{t('变动积分')}</th><th>{t('订单号')}</th></tr></thead><tbody>{rows.map(l=><tr key={l.orderId}><td>{new Date(l.time).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB',{hour12:false})}</td><td>{t(labels[l.channel as Channel]||l.channel)}</td><td>{l.amount>0?'+':''}{l.amount.toFixed(4)}</td><td>{l.orderId}</td></tr>)}</tbody></table></div>:<p>{t('暂无充值流水。')}</p>)}
+  {!error&&pages>1&&<div className="payment-pagination"><span>{getLanguage()==='zh'?`共 ${total} 条 · 第 ${page}/${pages} 页`:`${total} records · Page ${page}/${pages}`}</span><button disabled={busy||page<=1} onClick={()=>setPage(p=>p-1)}>{t('上一页')}</button><button disabled={busy||page>=pages} onClick={()=>setPage(p=>p+1)}>{t('下一页')}</button></div>}
  </div>;
 }
 const merchantFields:Record<Channel,[string,string,boolean][]>={

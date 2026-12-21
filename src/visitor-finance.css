@@ -1,0 +1,146 @@
+/* Financial pages share the workspace edges. Reading content stays comfortably sized. */
+.visitor-market > main > section.visitor-finance-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.visitor-finance-page > .visitor-page-heading:first-child {
+  margin: 0 0 24px;
+}
+.visitor-finance-page > .visitor-page-heading:first-child h1 {
+  margin: 0;
+  font-size: clamp(24px, 2vw, 28px);
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+.visitor-finance-page > .visitor-page-heading:first-child p {
+  margin: 6px 0 0;
+  line-height: 1.6;
+}
+.visitor-finance-page .visitor-account-summary {
+  grid-template-columns: minmax(0, 1.8fr) minmax(280px, .9fr);
+  gap: 24px;
+}
+.visitor-finance-page .visitor-account-summary .visitor-profile-panel,
+.visitor-finance-page .visitor-account-ledger,
+.visitor-finance-page .training-table,
+.visitor-finance-page .payment-ledger-panel {
+  padding: 24px;
+  border: 1px solid #e1e3ef;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 3px 12px #25204a08;
+  min-width: 0;
+}
+.visitor-finance-page .visitor-profile-fields {
+  max-width: 850px;
+  gap: 16px 32px;
+}
+.visitor-finance-page .visitor-account-summary .visitor-balance {
+  border-radius: 16px;
+  padding: 24px;
+}
+.visitor-finance-page .visitor-balance-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  font-size: 13px;
+}
+.visitor-finance-page .visitor-balance-error button {
+  color: #fff;
+  background: #ffffff20;
+  border: 1px solid #ffffff70;
+}
+.visitor-finance-page .visitor-account-ledger {
+  margin-top: 24px;
+}
+.visitor-finance-page .payment-head > button {
+  min-width: 0;
+  height: auto;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.visitor-finance-page .training-table > h2,
+.visitor-finance-page .visitor-account-ledger > h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  line-height: 1.45;
+}
+.visitor-finance-page .training-table > p.muted {
+  max-width: 78ch;
+  line-height: 1.6;
+}
+.visitor-finance-page .service-usage-empty {
+  margin: 16px 0 0;
+  padding: 24px 20px;
+  border-radius: 10px;
+  background: #f6f5fc;
+  text-align: center;
+}
+.visitor-finance-page .service-usage-empty p { margin: 0 0 10px; }
+.visitor-finance-page .visitor-table-wrap,
+.visitor-finance-page .table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.visitor-finance-page .visitor-ledger-filters,
+.visitor-finance-page .visitor-ledger-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.visitor-finance-page .visitor-ledger-filters { margin: 12px 0 16px; }
+.visitor-finance-page .visitor-ledger-filters input {
+  flex: 1 1 220px;
+  max-width: 380px;
+  min-width: 0;
+}
+.visitor-finance-page .visitor-ledger-pagination {
+  justify-content: flex-end;
+  margin-top: 16px;
+  color: #626b83;
+  font-size: 14px;
+}
+.visitor-finance-page .visitor-ledger .ledger-income { color: #237052; font-weight: 600; }
+.visitor-finance-page .visitor-ledger .ledger-expense { color: #7541a2; font-weight: 600; }
+.visitor-finance-page .visitor-ledger-source {
+  display: block;
+  color: #555f78;
+  font-size: 13px;
+  margin-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+.visitor-finance-page .visitor-ledger td { overflow-wrap: anywhere; }
+.visitor-finance-page .visitor-ledger th,
+.visitor-finance-page .visitor-ledger td { text-align: left; }
+.visitor-finance-page > .visitor-page-heading:not(:first-child) {
+  margin: 28px 0 16px;
+}
+
+@media (max-width: 760px) {
+  .visitor-finance-page .visitor-account-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .visitor-finance-page .visitor-account-summary .visitor-profile-panel,
+  .visitor-finance-page .visitor-account-summary .visitor-balance,
+  .visitor-finance-page .visitor-account-ledger,
+  .visitor-finance-page .training-table,
+  .visitor-finance-page .payment-ledger-panel {
+    padding: 16px;
+    border-radius: 12px;
+  }
+  .visitor-finance-page .visitor-account-ledger { margin-top: 16px; }
+  .visitor-finance-page > .visitor-page-heading:first-child { margin-bottom: 16px; }
+}

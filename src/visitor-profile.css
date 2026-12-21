@@ -16,7 +16,7 @@
 @media(max-width:560px){.visitor-profile-panel{padding:15px}.visitor-profile-fields{grid-template-columns:1fr;gap:12px}.visitor-profile-panel-head{flex-wrap:wrap}}
 
 .visitor-market main>.visitor-account-page{
- max-width:1120px;margin:0 auto;padding:0;border:0;background:transparent;box-shadow:none
+ width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none
 }
 .visitor-account-page>.visitor-page-heading{margin-bottom:22px}
 .visitor-account-summary{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(240px,1fr);gap:18px;align-items:stretch}

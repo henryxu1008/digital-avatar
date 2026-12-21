@@ -523,4 +523,47 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 查看成员|View Members
 当前会话授权已变更，请重新选择。|Access to this conversation has changed. Please choose another.
 开始一次对话|Start a Conversation
-从左侧选择聊天对象或授权小组。|Select a chat contact or authorized group on the left.`;
+从左侧选择聊天对象或授权小组。|Select a chat contact or authorized group on the left.
+积分流水|Credit Ledger
+搜索积分流水|Search Credit Ledger
+搜索记录来源或编号|Search by source or reference
+积分变动类型|Credit Change Type
+收入|Credit
+支出|Debit
+变动积分|Credit Change
+关联记录|Related Record
+会话扣费|Conversation Charge
+历史订单|Order History
+模拟充值|Simulated Recharge
+管理端分配|Admin Allocation
+初始余额|Opening Balance
+其他变动|Other Change
+查看会话计量|View Usage Details
+查看订单|View Order
+没有匹配的积分流水。|No matching credit records.
+暂无积分流水。充值或使用服务后可查看积分变动。|No credit records yet. Recharges and service usage will appear here.
+返回我的账户|Back to My Account
+重新加载余额|Reload Balance
+查看会话扣费明细及历史订单的交付、退款记录。|Review conversation charges and historical order delivery and refund records.
+查看积分余额、充值与积分流水。|View your credit balance, recharge and transaction history.
+会话使用记录|Conversation Usage
+搜索计量记录|Search Usage Records
+搜索服务或会话编号|Search services or conversation IDs
+积分余额|Credit Balance
+充值积分|Recharge Credits
+用于资源服务调用|For resource service usage
+余额暂不可用，请重试。|Balance is unavailable. Please retry.
+余额加载失败，请重试。|Could not load the balance. Please retry.
+没有匹配的使用记录|No matching usage records
+暂无使用记录|No usage records yet
+浏览资源广场|Browse Resource Plaza
+查看会话|View Conversation
+会话不可用|Conversation unavailable
+充值流水|Recharge History
+刷新流水|Refresh History
+暂无充值流水。|No recharge records yet.
+正在加载流水…|Loading history…
+输入 / 输出 Token|Input / Output Tokens
+扣费积分|Credits Charged
+搜索服务或会话编号|Search services or conversation IDs
+真实调用使用供应商返回的 Token，演示记录使用估算值。每次调用的输入、输出和扣费均记录在这里。|Live calls use provider-reported tokens. Demo records use estimates. Input, output and charges are recorded here.`;
