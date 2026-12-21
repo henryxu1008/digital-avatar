@@ -23,7 +23,7 @@ try{
  await button('校园账号').click();await page.getByLabel('校园账号',{exact:true}).fill('S001');await page.getByPlaceholder('请输入密码').fill('wrong-password');await button('登录').click();
  await page.getByText('账号或密码错误，或当前角色未获授权',{exact:true}).waitFor();
  await page.getByPlaceholder('请输入密码').fill('Student@2026');await button('登录').click();await button('退出登录').waitFor();
- await page.getByRole('heading',{name:'你好，学生甲'}).waitFor();await page.getByRole('button',{name:'选择聊天对象',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'你好，学生甲'}).waitFor();await page.getByRole('button',{name:'选择智能服务',exact:true}).waitFor();
  await page.reload();await page.getByRole('heading',{name:'你好，学生甲'}).waitFor();
  await page.goto(route('管理端','用户管理'));assert.equal(await page.getByRole('navigation',{name:'管理端导航'}).count(),0);
  await button('退出登录').click();await button('校园账号').waitFor();
@@ -31,7 +31,7 @@ try{
  await page.reload(); await login('管理端','A-TEST','StrongPassword123');
  await page.goto(route('管理端','额度与兑换码'));assert.equal(await page.getByRole('heading',{name:'平台抽成规则'}).count(),0);
  await button('退出登录').click();await login('教师端','T001','Teacher@2026');
- await page.getByRole('heading',{name:/你好，.*老师/}).first().waitFor();await page.getByRole('button',{name:'选择聊天对象',exact:true}).waitFor();
+ await page.getByRole('heading',{name:/你好，.*老师/}).first().waitFor();await page.getByRole('button',{name:'选择智能服务',exact:true}).waitFor();
  await button('退出登录').click();await page.goto(origin+'/#/visitor');await page.getByRole('heading',{name:'资源广场'}).waitFor();
  assert.deepEqual(errors,[]);console.log('Current identity and role browser flows passed');
 }finally{await browser?.close();server.kill()}

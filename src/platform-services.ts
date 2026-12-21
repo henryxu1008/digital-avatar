@@ -21,7 +21,9 @@ export function savePlatformService(s:Store,u:User,agents:DiscoverAgent[],d:Omit
 export function removePlatformService(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id),item=s.platformServices?.find(x=>x.id===id);
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||item.published||(s.serviceUsage||[]).some(x=>x.ownerId==='platform'&&x.productId===id))return s;
- return audit({...s,platformServices:(s.platformServices||[]).filter(x=>x.id!==id)},actor,'删除未使用的平台服务 '+item.name);
+ const services=(s.platformServices||[]).filter(x=>x.id!==id);
+ const agents=services.some(x=>x.agentId===item.agentId)?s.platformAgents:(s.platformAgents||[]).filter(a=>a.id!==item.agentId);
+ return audit({...s,platformServices:services,platformAgents:agents},actor,'删除未使用的平台服务 '+item.name);
 }
 export function unpublishPlatformService(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id);if(!actor||!canManageAdminPage(s,actor,'商品管理')||!s.platformServices?.some(x=>x.id===id&&x.published))return s;

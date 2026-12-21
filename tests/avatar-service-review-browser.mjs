@@ -34,14 +34,14 @@ try{
  await button(list,'编辑').click();await dialog.getByLabel('服务与交付说明').fill('根据案例整理学习提纲、知识点与练习建议。');
  await button(dialog,'提交审核').click();await button(card,'服务与审核').waitFor();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await route('管理端','商品管理');
- await button(page,'师生服务').click();
+ await button(page,'师生商品审核').click();
  const row=page.locator('.business-record').filter({hasText:'案例学习服务'});await button(row,'审核').click();
  const review=page.getByRole('dialog',{name:'服务审核'});await review.getByLabel('审核意见').fill('请补充适用对象');await button(review,'驳回').click();
  s=await state();assert.equal(s.personal.S001.trainingProducts[0].status,'审核未通过');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));await route('学生端','我的分身');
  await button(card,'服务与审核').click();await list.getByText('处理意见 · 请补充适用对象').waitFor();
  await button(list,'编辑').click();await dialog.getByLabel('服务与交付说明').fill('面向初学者整理案例与练习建议。');await button(dialog,'提交审核').click();
- await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await route('管理端','商品管理');await button(page,'师生服务').click();
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await route('管理端','商品管理');await button(page,'师生商品审核').click();
  await button(row,'审核').click();await review.getByLabel('审核意见').fill('配置及内容审核通过');await button(review,'审核发布').click();
  s=await state();assert.equal(s.personal.S001.trainingProducts[0].status,'已发布');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));await route('教师端','资源广场');

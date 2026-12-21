@@ -34,7 +34,10 @@ try{
  });
  await page.getByRole('button',{name:'创建技能'}).click();
  let studio=page.locator('.personal-skill-studio');
- await studio.getByRole('heading',{name:'创建技能'}).waitFor();
+ await studio.getByRole('heading',{name:'创建技能',exact:true}).waitFor();
+ assert.equal(await studio.getByRole('button',{name:/课程测评设计/}).count(),1);
+ assert.equal(await studio.getByRole('button',{name:/学术文献精读/}).count(),1);
+ assert.equal(await studio.getByRole('button',{name:/公共政策案例研判/}).count(),1);
  assert.equal(await page.getByRole('button',{name:'手动创建'}).count(),0);
  assert.equal(await studio.getByRole('button',{name:'保存技能'}).count(),1);
  await studio.getByRole('button',{name:'保存技能'}).click();
@@ -109,6 +112,18 @@ try{
  await studio.getByLabel('执行指令').fill('整理并归纳重点');
  await studio.getByRole('button',{name:'保存技能'}).click();
  await page.getByRole('button',{name:'查看技能 移动端技能'}).waitFor();
+ await page.getByRole('button',{name:'创建技能'}).click();
+ studio=page.locator('.personal-skill-studio');
+ await studio.getByRole('button',{name:/学术文献精读/}).click();
+ assert.equal(await studio.getByLabel('技能名称').inputValue(),'学术文献精读');
+ assert.match(await studio.getByLabel('执行指令').inputValue(),/不编造引文/);
+ await studio.getByRole('button',{name:'创作对话',exact:true}).click();
+ page.once('dialog',d=>d.dismiss());
+ await studio.getByRole('button',{name:/公共政策案例研判/}).click();
+ await studio.getByRole('button',{name:'技能编辑',exact:true}).click();
+ assert.equal(await studio.getByLabel('技能名称').inputValue(),'学术文献精读');
+ await studio.getByRole('button',{name:'保存技能'}).click();
+ await page.getByRole('button',{name:'查看技能 学术文献精读'}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('Personal skill studio AI, direct and recovery flows passed');
 }finally{await browser?.close();server.kill()}

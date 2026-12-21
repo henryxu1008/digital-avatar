@@ -5,16 +5,13 @@ import {resolveModelRoute} from './model-routing.ts';
 import {configuredModel,isLocalConnection,modelConnection} from './model-connection.ts';
 import {modelPointRates} from './model-point-pricing.ts';
 import {validPackagePath} from './skill-package.ts';
+import {professionalSkillExamples} from './professional-skill-examples.ts';
 
 export type CreationPolicy={enabled:boolean;roles:('教师端'|'学生端')[];instructions:string;examples:string[];modelId?:number;revision:number;updatedAt:string};
 export const defaultCreationPolicy:CreationPolicy={
  enabled:true,roles:['教师端','学生端'],
  instructions:'你是技能配置助手。将用户需求整理成可供对话模型执行的技能草稿。指令应写清任务、输入、步骤、输出和信息不足时的处理。按需生成参考文件，用户明确要求时可生成供审查的脚本。不要生成密钥或外部接口配置。',
- examples:[
- '根据课程知识点生成三道练习题，每题附参考答案和解析，难度适合大学一年级。',
- '把用户提供的课堂笔记整理为知识点、易错点和复习清单，信息不足时提示补充。',
- '根据用户提供的案例，分析背景、核心问题和可行方案，区分事实与推论。'
- ],revision:0,updatedAt:''
+ examples:professionalSkillExamples.map(x=>x.request),revision:0,updatedAt:''
 };
 export const creationContract='创建可复用的技能包。instruction 应说明适用场景、任务处理方法、期望输出和信息不足时如何提示用户。将单次任务提炼为可复用规则。仅返回 JSON 对象，包含 name（80字以内）、description（500字以内）、instruction（4000字以内）。需要辅助文件时可返回 files 数组，每项含 path 和 content，最多8项共6000字。使用 references/ 存放参考文档，assets/ 存放模板，用户明确要求时可在 scripts/ 提供待审查的脚本。正文用相对路径引用文件。禁止密钥和外部接口配置。';
 export function creationPolicy(s:Store):CreationPolicy{return s.skillCreationPolicy??defaultCreationPolicy}

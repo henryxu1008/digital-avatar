@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
 import {clearLegacyOfficialExperiments,saveExperimentTemplate,assignExperiment,studentExperimentAction,reviewExperiment,experimentRewardIssue,experimentRewardReceipt,experimentScheduleIssue,experimentDeadlineIssue,updateExperimentDeadline,experimentReviewRewardIssue} from '../src/experiments.ts';
-import {saveCourseGrantBudget} from '../src/course-grant-budget.ts';
 
 function fixture(){
  let s=clearLegacyOfficialExperiments(seedStore());
@@ -33,11 +32,11 @@ test('reward is snapshotted and paid once from the publishing teacher on accepta
  assert.equal(experimentRewardReceipt(returned,run),undefined);
  assert.equal(reviewExperiment(accepted,teacher,run.id,true,'重复确认'),accepted);
 });
-test('insufficient balance or course budget leaves review and ledgers unchanged',()=>{
+test('legacy course limits are ignored and insufficient balance blocks rewards',()=>{
  const {s,teacher,admin,assignment,run}=fixture();
- const limited=saveCourseGrantBudget(s,admin,1,0);
- assert.match(experimentRewardIssue(limited,assignment),/额度/);
- assert.equal(reviewExperiment(limited,teacher,run.id,true,'通过'),limited);
+ const limited={...s,courseGrantBudgets:[{courseId:1,monthlyLimit:0,updatedAt:new Date().toISOString()}]};
+ assert.equal(experimentRewardIssue(limited,assignment),undefined);
+ assert.equal(reviewExperiment(limited,teacher,run.id,true,'通过').experimentRuns.find(r=>r.id===run.id).status,'已验收');
  const empty={...s,personal:{...s.personal,[teacher.id]:{...s.personal[teacher.id],points:0,ledger:[]}}};
  assert.match(experimentRewardIssue(empty,assignment),/积分不足/);
  assert.equal(reviewExperiment(empty,teacher,run.id,true,'通过'),empty);
@@ -49,15 +48,15 @@ test('invalid reward values are rejected',()=>{
   assert.equal(saveExperimentTemplate(s,teacher,{...template,rewardPoints}),s);
 });
 
-test('scheduling reports duplicate dates, missing students and total funding limits',()=>{
+test('scheduling checks duplicate dates and students without legacy course limits',()=>{
  const {s,teacher,admin,assignment}=fixture();
  assert.match(experimentScheduleIssue(s,teacher,1,assignment.templateId,assignment.dueDate),/已安排/);
  const noStudents={...s,classes:s.classes.map(c=>c.id==='C01'?{...c,studentIds:[]}:c)};
  assert.match(experimentScheduleIssue(noStudents,teacher,1,assignment.templateId,'2099-02-01'),/暂无启用的学生/);
  const twoStudents={...s,users:[...s.users,{...activeUser(s,'S001'),id:'S999'}],classes:s.classes.map(c=>c.id==='C01'?{...c,studentIds:['S001','S999']}:c)};
- const limited=saveCourseGrantBudget(twoStudents,admin,1,20);
- assert.match(experimentScheduleIssue(limited,teacher,1,assignment.templateId,'2099-02-01'),/额度/);
- const enough=saveCourseGrantBudget(limited,admin,1,25);
+ const limited={...twoStudents,courseGrantBudgets:[{courseId:1,monthlyLimit:0,updatedAt:new Date().toISOString()}]};
+ assert.equal(experimentScheduleIssue(limited,teacher,1,assignment.templateId,'2099-02-01'),undefined);
+ const enough=limited;
  assert.equal(experimentScheduleIssue(enough,teacher,1,assignment.templateId,'2099-02-01'),undefined);
 });
 

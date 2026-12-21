@@ -14,7 +14,7 @@ try {
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('技能库'));
  await page.getByRole('button',{name:'创建技能'}).click();
  const dialog=page.locator('.personal-skill-studio');
- await dialog.getByRole('heading',{name:'创建技能'}).waitFor();
+ await dialog.getByRole('heading',{name:'创建技能',exact:true}).waitFor();
  assert.equal(await dialog.getByLabel('技能类型').count(),0);
  assert.equal(await dialog.getByLabel('请求方法').count(),0);
  await dialog.getByLabel('技能名称').fill('课堂概念讲解');

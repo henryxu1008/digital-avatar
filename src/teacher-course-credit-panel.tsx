@@ -1,3 +1,4 @@
+import {randomId} from './random-id.ts';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {activeUser,classesFor,courseIds as authorizedCourseIds,grantPoints,roundPoints,type Store,type User} from './identity';
 import {campusMonth,courseGrantUsage} from './course-grant-budget';
@@ -47,8 +48,7 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
  const valid=/^\d+(?:\.\d{1,4})?$/.test(amount.trim())&&Number(amount)>0&&Number(amount)<=1000000;
  const total=valid?roundPoints(Number(amount)*selected.length):0;
  const wallet=store.personal[user.id],available=Math.min(wallet?.points||0,spendablePoints(wallet?.ledger||[]));
- const budget=useMemo(()=>course?courseGrantUsage(store,course.id):undefined,[store,course,month]);
- const overBudget=budget?.remaining!==undefined&&total>budget.remaining;
+ const usage=useMemo(()=>course?courseGrantUsage(store,course.id):undefined,[store,course,month]);
  const records=useMemo(()=>teacherGrantRecords(store,user),[store,user]);
  const recordCourses=[...new Map(records.map(r=>[String(r.courseId??r.courseName),r.courseName])).entries()];
  const recordTerm=recordQuery.trim().toLowerCase();
@@ -59,7 +59,7 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
  const recordPages=Math.max(1,Math.ceil(filteredRecords.length/pageSize)),rp=Math.min(recordPage,recordPages-1);
  function reviewFingerprint(ids:string[]){
   const byId=new Map(students.map(u=>[u.id,u]));
-  return JSON.stringify([actor?.id,course?.id,cls?.id,available,budget?.month,budget?.used,budget?.limit,
+  return JSON.stringify([actor?.id,course?.id,cls?.id,available,
    ids.map(id=>{const u=byId.get(id);return u?[id,u.name,u.studentNumber]:[id,null]})]);
  }
  const reviewChanged=!!pending&&pending.fingerprint!==reviewFingerprint(pending.ids);
@@ -72,8 +72,8 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
   setSelected(old=>all?old.filter(id=>!ids.has(id)):[...new Set([...old,...ids])]);
  }
  function preview(){
-  if(!course||!cls||!valid||!selected.length||stale.length||total>available||overBudget)return;
-  saving.current=false;setError('');setPending({id:crypto.randomUUID(),courseId:course.id,classId:cls.id,ids:[...selected],amount:Number(amount),fingerprint:reviewFingerprint(selected)});
+  if(!course||!cls||!valid||!selected.length||stale.length||total>available)return;
+  saving.current=false;setError('');setPending({id:randomId(),courseId:course.id,classId:cls.id,ids:[...selected],amount:Number(amount),fingerprint:reviewFingerprint(selected)});
  }
  function confirm(){
   if(!pending||saving.current||reviewChanged)return;
@@ -82,7 +82,7 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
   saving.current=true;
   try{
    const next=grantPoints(store,user,pending.classId,pending.amount,pending.courseId,pending.id,pending.ids);
-   if(next===store)throw new Error('发放未完成，请核对课程授权、共享余额及月度额度。');
+   if(next===store)throw new Error('发放未完成，请核对课程授权和共享余额。');
    persistEditorStore(next,store);setStore(next);close();setSelected([]);setAmount('');setQuery('');setSelectedOnly(false);setPage(0);
    notify('积分已发放，师生流水已更新');
   }catch(e){saving.current=false;setError(e instanceof DOMException&&e.name==='QuotaExceededError'?'浏览器存储空间不足，发放未保存。请先备份并释放空间。':e instanceof Error?e.message:'保存失败，请重试。')}
@@ -103,7 +103,7 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
     <label>授课课程<select value={courseId} onChange={e=>changeCourse(e.target.value)}><option value="">请选择课程</option>{courses.map(c=><option key={c.id} value={c.id}>{c.name} · {classes.find(b=>b.id===c.classId)?.name} · {c.id}</option>)}</select></label>
     {!courses.length&&<p>暂无授权课程，请联系管理员核对授课关系。</p>}
     {courseId&&!course&&<p role="alert">所选课程已失去授权，请重新选择。</p>}
-    {course&&cls&&<><div className="tc-context"><span>关联班级</span><b>{cls.name}</b><span>本月已发放 {fmt(budget?.used||0)}</span><span>{budget?.remaining===undefined?'月度额度未设上限':'月度剩余 '+fmt(budget.remaining)}</span></div>
+    {course&&cls&&<><div className="tc-context"><span>关联班级</span><b>{cls.name}</b><span>本月已发放 {fmt(usage?.used||0)}</span></div>
      <label>搜索学生<input placeholder="姓名、学号或账号" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
      <div className="tc-list-head"><label><input type="checkbox" checked={all} ref={el=>{if(el)el.indeterminate=some&&!all}} disabled={!filtered.length} onChange={selectFiltered}/>选择筛选结果</label><span>共 {filtered.length} 人</span></div>
      <div className="tc-list">{filtered.slice(p*pageSize,(p+1)*pageSize).map(u=><label key={u.id}><input type="checkbox" checked={selectedSet.has(u.id)} onChange={()=>toggle(u.id)}/><b>{u.name}</b><small>{u.studentNumber||u.id} · {u.id}</small></label>)}
@@ -117,11 +117,10 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
    <section className="tc-panel"><h2>发放额度</h2><label>每人积分<input type="number" min="0.0001" max="1000000" step="0.0001" placeholder="输入积分数量" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
     {amount&&!valid&&<p role="alert">请输入大于零且不超过 1000000 的数值，最多四位小数。</p>}
     <div className="tc-summary"><div><span>发放人数</span><b>{selected.length} 人</b></div><div><span>发放总额</span><strong>{fmt(total)}</strong></div><div><span>预计共享余额</span><b>{fmt(Math.max(0,roundPoints(available-total)))}</b></div>
-     {budget?.remaining!==undefined&&<div><span>预计月度剩余</span><b>{fmt(Math.max(0,roundPoints(budget.remaining-total)))}</b></div>}</div>
+    </div>
     {total>available&&<p role="alert">共享余额不足，请减少人数或金额。</p>}
-    {overBudget&&<p role="alert">超出课程月度剩余额度，请调整发放数量。</p>}
     {!!stale.length&&<p role="alert">有 {stale.length} 名学生已失去授权。<button onClick={()=>setSelected(selected.filter(id=>validIds.has(id)))}>移除不可用学生</button></p>}
-    <button className="tc-primary" disabled={!course||!selected.length||!valid||total>available||overBudget||!!stale.length} onClick={preview}>核对发放</button>
+    <button className="tc-primary" disabled={!course||!selected.length||!valid||total>available||!!stale.length} onClick={preview}>核对发放</button>
    </section>
   </div>:<section className="tc-panel"><div className="tc-record-head"><div><h2>我的发放记录</h2><p>仅显示本人发放的积分流水。</p></div><button disabled={!filteredRecords.length} onClick={exportRecords}>导出筛选记录</button></div>
    <div className="tc-record-filters"><label>课程<select value={recordCourse} onChange={e=>{setRecordCourse(e.target.value);setRecordPage(0)}}><option value="">全部课程</option>{recordCourses.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
@@ -136,7 +135,7 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
    {pending?<><h2>确认课程积分发放</h2><p>{courses.find(c=>c.id===pending.courseId)?.name||'课程已撤权'} · {classes.find(c=>c.id===pending.classId)?.name||'班级已撤权'}</p>
     <div className="tc-summary"><div><span>接收人数</span><b>{pending.ids.length}</b></div><div><span>每人积分</span><b>{fmt(pending.amount)}</b></div><div><span>扣除共享积分</span><strong>{fmt(roundPoints(pending.amount*pending.ids.length))}</strong></div></div>
     <p>确认后立即入账。请核对接收范围。</p><div className="tc-detail-list">{pending.ids.slice(0,10).map(id=><div key={id}>{students.find(u=>u.id===id)?.name||id}</div>)}{pending.ids.length>10&&<small>另有 {pending.ids.length-10} 人</small>}</div>
-    {reviewChanged&&<p role="alert">课程授权、学生名单、余额或预算已变化，请返回重新核对。</p>}
+    {reviewChanged&&<p role="alert">课程授权、学生名单或余额已变化，请返回重新核对。</p>}
     {error&&<p role="alert">{error}</p>}<div className="modal-actions"><button onClick={close}>{reviewChanged?'返回核对':'取消'}</button><button className="tc-primary" disabled={reviewChanged} onClick={confirm}>确认发放</button></div></>:
     nextCourse!==null?<><h2>切换课程</h2><p>切换后将清空当前学生选择和积分数量。</p><div className="modal-actions"><button onClick={close}>取消</button><button className="tc-primary" onClick={()=>applyCourse(nextCourse)}>确认切换</button></div></>:
     <><h2>发放明细</h2>{currentRecord?<><p>{time(currentRecord.ledger.id,currentRecord.ledger.grantTime)} · {currentRecord.courseName} · {currentRecord.className}</p>

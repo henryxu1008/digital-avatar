@@ -9,3 +9,7 @@ export function serviceLabel(value:string):string{
  };
  return labels[value]||value;
 }
+/** Stable permission keys retain their original names in storage. */
+export function adminPageLabel(value:string):string{
+ return ({'商品管理':'资源广场管理','知识库治理':'知识库管理','人工受理台':'工单中心','场景路由':'模型分配'} as Record<string,string>)[value]||value;
+}
