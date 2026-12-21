@@ -25,7 +25,19 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
 }
 export function experimentAssignmentsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];if(actor.role==='管理端')return canManageAdminPage(s,actor,'实训统计')?s.experimentAssignments||[]:[];const allowed=new Set(courseIds(s,actor));return (s.experimentAssignments||[]).filter(a=>allowed.has(a.courseId)&&(actor.role!=='学生端'||(s.experimentRuns||[]).some(r=>r.assignmentId===a.id&&r.studentId===actor.id)))}
 export function experimentRunsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];const assignments=new Set(experimentAssignmentsFor(s,actor).map(a=>a.id));return (s.experimentRuns||[]).filter(r=>assignments.has(r.assignmentId)&&(actor.role==='学生端'?r.studentId===actor.id:canManageAdminPage(s,actor,'实训统计')||actor.role==='教师端'&&s.classes.some(c=>c.id===s.courses.find(k=>k.id===r.courseId)?.classId&&c.studentIds.includes(r.studentId))))}
+export function experimentScheduleIssue(s:Store,u:User,courseId:number,templateId:string,dueDate:string):string|undefined{
+ const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===courseId);
+ if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId)||!course||!canPublishCourseWork(course))return '课程未开放安排实验或授权已失效。';
+ const template=templatesFor(s,actor,courseId).find(t=>t.id===templateId&&t.enabled);
+ if(!template)return '实验项目已停用或不可用于该课程。';
+ const cls=s.classes.find(c=>c.id===course.classId);
+ if(!cls||!cls.studentIds.some(id=>s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用')))return '班级暂无启用的学生，请先核对班级名单。';
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))||new Date(dueDate).toISOString().slice(0,10)!==dueDate||dueDate<localDay())return '请选择今天或之后的有效截止日期。';
+ if((s.experimentAssignments||[]).some(a=>!a.demo&&a.courseId===courseId&&a.templateId===templateId&&a.dueDate===dueDate))return '该课程已安排相同项目和截止日期，请先查看已有安排。';
+ return experimentPublishRewardIssue(s,actor,courseId,template);
+}
 export function assignExperiment(s:Store,u:User,courseId:number,templateId:string,dueDate:string):Store{
+ if(experimentScheduleIssue(s,u,courseId,templateId,dueDate))return s;
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;
  const template=templatesFor(s,actor,courseId).find(t=>t.id===templateId&&t.enabled),course=s.courses.find(c=>c.id===courseId),cls=s.classes.find(c=>c.id===course?.classId);
  if(!template||!course||!canPublishCourseWork(course)||!cls||!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))||new Date(dueDate).toISOString().slice(0,10)!==dueDate||dueDate<localDay())return s;
@@ -69,7 +81,7 @@ function rewardFundingIssue(s:Store,teacherId:string,courseId:number,amount:numb
  if(!Number.isFinite(amount)||amount<0||amount>1000000||roundPoints(amount)!==amount)return '实验奖励配置无效，请联系管理员。';
  const wallet=s.personal[teacherId],total=roundPoints(amount*count);
  if(!wallet||Math.min(wallet.points,spendablePoints(wallet.ledger))<total)return '发布教师的可用积分不足，请补充积分后再操作。';
- if(!canGrantCourse(s,courseId,amount,count))return '课程本月发放额度不足，请调整额度后再操作。';
+ if(!canGrantCourse(s,courseId,amount,count))return '课程本月发放额度不足，请联系管理员调整额度。';
 }
 export function experimentRewardIssue(s:Store,a:ExperimentAssignment):string|undefined{
  const amount=a.rewardPoints||0;if(!amount)return;
@@ -77,6 +89,10 @@ export function experimentRewardIssue(s:Store,a:ExperimentAssignment):string|und
  const teacher=activeUser(s,a.teacherId),wallet=s.personal[a.teacherId];
  if(teacher?.role!=='教师端'||!wallet||!courseIds(s,teacher).includes(a.courseId))return '发布教师的课程授权已失效，暂时无法发放奖励。';
  return rewardFundingIssue(s,teacher.id,a.courseId,amount,1);
+}
+export function experimentRewardReceipt(s:Store,run:ExperimentRun){
+ const row=s.personal[run.studentId]?.ledger.find(l=>l.grantId==='exp-reward:'+run.id&&l.amount>0);
+ return row?{amount:row.amount,time:row.id}:undefined;
 }
 export function reviewExperiment(s:Store,u:User,id:string,passed:boolean,feedback:string):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端')return s;

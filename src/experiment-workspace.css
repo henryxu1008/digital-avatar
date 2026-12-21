@@ -319,3 +319,32 @@
 .experiment-reward-field small { color: #626982; font-size: 12px; line-height: 1.6; display: block; }
 .experiment-reward-badge { align-self: flex-start; background: #f0efff; color: #494bb5; border-radius: 20px; padding: 4px 9px; font-size: 12px; }
 .experiment-reward-warning { padding: 10px 12px; color: #934817; background: #fff3e8; border: 1px solid #f2d5ba; border-radius: 8px; font-size: 13px; }
+
+.experiment-editor .experiment-enabled-field { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; }
+.experiment-editor .experiment-enabled-field input {
+  appearance: none;
+  width: 34px;
+  height: 20px;
+  border: 1px solid #c9cedb;
+  border-radius: 20px;
+  background: #d9dce6;
+  position: relative;
+  cursor: pointer;
+}
+.experiment-editor .experiment-enabled-field input::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  top: 2px;
+  left: 2px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .15s;
+}
+.experiment-editor .experiment-enabled-field input:checked { background: #5355cf; border-color: #5355cf; }
+.experiment-editor .experiment-enabled-field input:checked::after { transform: translateX(14px); }
+.experiment-editor .experiment-enabled-field input:focus-visible { outline: 3px solid #beb7ff; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .experiment-editor .experiment-enabled-field input::after { transition: none; }
+}

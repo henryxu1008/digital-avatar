@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {clearLegacyOfficialExperiments,saveExperimentTemplate,assignExperiment,studentExperimentAction,reviewExperiment,experimentRewardIssue} from '../src/experiments.ts';
+import {clearLegacyOfficialExperiments,saveExperimentTemplate,assignExperiment,studentExperimentAction,reviewExperiment,experimentRewardIssue,experimentRewardReceipt,experimentScheduleIssue} from '../src/experiments.ts';
 import {saveCourseGrantBudget} from '../src/course-grant-budget.ts';
 
 function fixture(){
@@ -29,6 +29,8 @@ test('reward is snapshotted and paid once from the publishing teacher on accepta
  assert.equal(accepted.personal[teacher.id].points,s.personal[teacher.id].points-12.5);
  assert.equal(accepted.personal[student.id].ledger.filter(l=>l.grantId==='exp-reward:'+run.id).length,1);
  assert.match(accepted.personal[student.id].ledger.find(l=>l.grantId==='exp-reward:'+run.id).reason,/实验验收奖励/);
+ assert.equal(experimentRewardReceipt(accepted,run).amount,12.5);
+ assert.equal(experimentRewardReceipt(returned,run),undefined);
  assert.equal(reviewExperiment(accepted,teacher,run.id,true,'重复确认'),accepted);
 });
 test('insufficient balance or course budget leaves review and ledgers unchanged',()=>{
@@ -45,4 +47,16 @@ test('invalid reward values are rejected',()=>{
  const {s,teacher,template}=fixture();
  for(const rewardPoints of [-1,Infinity,NaN,1000001,0.00001])
   assert.equal(saveExperimentTemplate(s,teacher,{...template,rewardPoints}),s);
+});
+
+test('scheduling reports duplicate dates, missing students and total funding limits',()=>{
+ const {s,teacher,admin,assignment}=fixture();
+ assert.match(experimentScheduleIssue(s,teacher,1,assignment.templateId,assignment.dueDate),/已安排/);
+ const noStudents={...s,classes:s.classes.map(c=>c.id==='C01'?{...c,studentIds:[]}:c)};
+ assert.match(experimentScheduleIssue(noStudents,teacher,1,assignment.templateId,'2099-02-01'),/暂无启用的学生/);
+ const twoStudents={...s,users:[...s.users,{...activeUser(s,'S001'),id:'S999'}],classes:s.classes.map(c=>c.id==='C01'?{...c,studentIds:['S001','S999']}:c)};
+ const limited=saveCourseGrantBudget(twoStudents,admin,1,20);
+ assert.match(experimentScheduleIssue(limited,teacher,1,assignment.templateId,'2099-02-01'),/额度/);
+ const enough=saveCourseGrantBudget(limited,admin,1,25);
+ assert.equal(experimentScheduleIssue(enough,teacher,1,assignment.templateId,'2099-02-01'),undefined);
 });
