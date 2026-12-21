@@ -19,6 +19,7 @@ import {providerKey} from './provider-catalog';
 import {spendablePoints} from './wallet-allocation';
 import {persistEditorStore} from './local-persistence';
 import {contentBlocked} from './content-safety';
+import {MediaStudio} from './media-studio';
 import './teacher-teaching-workspace.css';
 
 type Props={store:Store;user:User;course:Course;courses:Course[];onCourse:(id:number)=>void;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onTool:(page:string,id:number)=>void;onNote:(id:string)=>void;onQA:(id:string,version:number)=>void;onCreateQA:(draft:{question:string;answer:string;source:string})=>void;onCreateQuiz:(draft:{question:string;material:string;explanation:string;point?:string;options?:string[];correct?:number})=>void};
@@ -58,6 +59,7 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  const [sources,setSources]=useState(initial.sources),[mode,setMode]=useState<typeof modes[number]>(initial.mode);
  const [sourceQuery,setSourceQuery]=useState('');
  const [feedback,setFeedback]=useState('');
+ const [mediaOpen,setMediaOpen]=useState(false);
  const [historyQuery,setHistoryQuery]=useState(''),[historyMode,setHistoryMode]=useState('全部'),[historyLimit,setHistoryLimit]=useState(20);
  const [question,setQuestion]=useState(initial.question),[busy,setBusy]=useState(false),[preview,setPreview]=useState<{name:string;label?:string}|null>(null);
  const [citation,setCitation]=useState<DocumentHit|undefined>(initial.citation);const questionRef=useRef<HTMLTextAreaElement>(null);
@@ -269,14 +271,23 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
    <section className="teach-panel teach-tools"><h2>教学工具</h2>
     <button className="teach-tool teach-outline-tool" disabled={busy||(!sources.length&&!savedDraft)} onClick={()=>void outline()}><span className="teach-tool-icon"><TeachIcon name="outline"/></span><span><b>{savedDraft?'继续编辑教案提纲':'生成教案提纲'}</b><small>{savedDraft?'恢复本次浏览器会话中未保存的提纲':sources.length?'摘录所选原文，整理可编辑草稿':'请先勾选课程资料'}</small></span></button>
     {[['配置自测题','AI出题','维护并发布课程自测题','quiz'],['整理课程问答','问答库','维护学生可用的标准答案','qa'],[pendingWorks?'批阅作业':'查看作业','作业与测验',pendingWorks?'待批阅 '+pendingWorks+' 份':courseWorks.length?'查看本课程作业与成绩':'暂无作业，可查看课程作业列表','check'],['查看课程学情','学情分析','查看学习记录与自测表现','chart'],['定向复习资料','教学干预',activeStudents.length?'向学生或班级发送复习内容':'暂无授权学生，请先维护班级名单','target']].map(([label,page,desc,icon])=><button className="teach-tool teach-tool-link" key={page} disabled={page==='教学干预'&&!activeStudents.length} onClick={()=>onTool(page,course.id)}><span className="teach-tool-icon"><TeachIcon name={icon}/></span><span><b>{label}</b><small>{desc}</small></span><span className="teach-tool-arrow" aria-hidden="true">›</span></button>)}
+    <button className="teach-tool teach-tool-link" onClick={()=>setMediaOpen(true)}><span className="teach-tool-icon"><TeachIcon name="outline"/></span><span><b>生成教学媒体</b><small>按需生成课程配图、音频或视频</small></span><span className="teach-tool-arrow" aria-hidden="true">›</span></button>
     <h2 className="teach-recent-title">最近备课笔记</h2>
     {notes.length?notes.map(n=><button key={n.id} className="teach-note" onClick={()=>onNote(n.id)}>{n.title}</button>):<p className="teach-hint">暂无本课程备课笔记。</p>}
     {!!notes.length&&<button onClick={()=>onTool('学习笔记',course.id)}>查看备课笔记 →</button>}
    </section>
   </div>
   {preview&&<CourseDocumentPreview course={course} name={preview.name} initialLabel={preview.label} onClose={()=>setPreview(null)} studyLabel="引用本页提问" onStudy={section=>citeSection(preview.name,section)}/>}
+  {mediaOpen&&<TeachingMediaDialog store={store} user={user} course={course} setStore={setStore} onClose={()=>setMediaOpen(false)} onView={()=>{setMediaOpen(false);onTool('学习产物',course.id)}}/>}
   {draft&&<TeachingDraftDialog draft={draft} onChange={changeDraft} onClose={()=>setDraft(null)} onDiscard={()=>{setDraft(null);setSavedDraft(null)}} onSave={saveDraft}/>}
  </div>;
+}
+
+function TeachingMediaDialog({store,user,course,setStore,onClose,onView}:{store:Store;user:User;course:Course;setStore:Dispatch<SetStateAction<Store>>;onClose:()=>void;onView:()=>void}){
+ const [busy,setBusy]=useState(false);
+ const close=()=>{if(!busy)onClose()};
+ const ref=useDialogKeyboard(true,close);
+ return <div className="overlay"><div className="modal teach-draft-modal" ref={ref} role="dialog" aria-modal="true" aria-label="生成教学媒体"><div className="modal-head"><h2>生成教学媒体</h2><button disabled={busy} onClick={close} aria-label="关闭">×</button></div><p className="teach-hint">关联课程 · {course.name}</p><MediaStudio store={store} user={user} setStore={setStore} courseId={course.id} onViewArtifacts={()=>{if(!busy)onView()}} onBusyChange={setBusy}/></div></div>;
 }
 
 function TeachingDraftDialog({draft,onChange,onClose,onDiscard,onSave}:{draft:{title:string;content:string};onChange:(d:{title:string;content:string})=>void;onClose:()=>void;onDiscard:()=>void;onSave:()=>void}){

@@ -1,7 +1,7 @@
 import type {Model,Store} from './identity.ts';
 import {isMediaProtocol,protocolSupports,validImageOptions,mediaEndpointIssue} from './media-protocols.ts';
 import type {MediaProtocol,ImageOptions} from './media-protocols.ts';
-import {activeUser} from './identity.ts';
+import {activeUser,courseIds} from './identity.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {declaredTasks} from './model-capabilities.ts';
 import {validConnection} from './model-connection.ts';
@@ -19,7 +19,7 @@ export type MediaTask=typeof mediaTasks[number];
 export const mediaTaskLabels:Record<MediaTask,string>={'image-generation':'图片生成','speech-synthesis':'语音合成','video-generation':'视频生成'};
 export const mediaUnits:Record<MediaTask,string>={'image-generation':'张','speech-synthesis':'秒','video-generation':'秒'};
 export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;imageOptions?:ImageOptions;imageChoices?:ImageChoices;parameters?:MediaParameters;paths?:MediaPaths;custom?:CustomMediaProtocol;roles?:MediaRole[];rates:Partial<Record<MediaTask,string>>};
-export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment;productId?:string;sessionId?:string;authorShare?:number;platformRetained?:number};
+export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment;courseId?:number;productId?:string;sessionId?:string;authorShare?:number;platformRetained?:number};
 export function validMediaBilling(m:Pick<Model,'tasks'|'inputs'|'outputs'>,b?:MediaBilling){
  if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!isMediaProtocol(b.protocol))return false;
  if(b.parameters!==undefined&&!validMediaParameters(b.parameters)||b.roles!==undefined&&!validMediaRoles(b.roles))return false;
@@ -65,8 +65,10 @@ export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,uni
  if(!Number.isFinite(points)||Math.min(wallet.points,spendablePoints(wallet.ledger))<points)return '共享积分不足，请补充积分或减少时长。';
 }
 // Revalidate permissions, price and balance after generation and before recording a debit.
-export function settleMedia(s:Store,userId:string,modelId:number,task:MediaTask,requested:number,actual:number,prompt:string,signature:string,attachment:MediaUsage['attachment'],id:string):Store{
+export function settleMedia(s:Store,userId:string,modelId:number,task:MediaTask,requested:number,actual:number,prompt:string,signature:string,attachment:MediaUsage['attachment'],id:string,courseId?:number):Store{
  if(s.mediaUsage?.some(u=>u.id===id))return s;
+ const actor=activeUser(s,userId);
+ if(courseId!==undefined&&(!actor||actor.role!=='教师端'||!courseIds(s,actor).includes(courseId)))return s;
  const m=s.models.find(x=>x.id===modelId),b=m?.mediaBilling;
  if(!m||!b||mediaSignature(m)!==signature||mediaSpendIssue(s,userId,m,task,requested,prompt))return s;
  if(!Number.isSafeInteger(actual)||actual<=0||actual>requested||task==='image-generation'&&actual!==1)return s;
@@ -74,5 +76,5 @@ export function settleMedia(s:Store,userId:string,modelId:number,task:MediaTask,
  if(!Number.isFinite(points)||points<=0)return s;
  const next=postPoints(s,userId,-points,'媒体生成 · '+m.name+' · '+id);
  if(next===s)return s;
- return {...next,mediaUsage:[{id,userId,modelId,modelName:m.name,provider:m.provider,task,units:actual,rate,points,time:new Date().toISOString(),attachment},...(s.mediaUsage||[])]};
+ return {...next,mediaUsage:[{id,userId,modelId,modelName:m.name,provider:m.provider,task,units:actual,rate,points,time:new Date().toISOString(),attachment,...(courseId!==undefined?{courseId}:{})},...(s.mediaUsage||[])]};
 }

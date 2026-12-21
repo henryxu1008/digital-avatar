@@ -4,13 +4,13 @@ export type MenuItem={title:string;icon:string;pages:PageSpec[]};
 const p=(title:string,clause:string,scope:string,ready=false):PageSpec=>({title,clause,scope,ready});
 const g=(title:string,icon:string,...pages:PageSpec[]):MenuItem=>({title,icon,pages});
 export const resourcePages=[p('资源广场','3.10.1 / 3.10.4','搜索并使用已发布的智能服务',true)];
-const navigationShared=()=>[
+const navigationShared=(includeMedia=true)=>[
 g('资源广场','◈',...resourcePages),
 g('我的分身','◉',p('我的分身','3.6','个人分身管理',true),p('群聊','3.6.5','授权成员与分身讨论',true)),
-g('我的资源','▧',p('知识库','3.7','个人知识库',true),p('技能库','3.9','个人技能',true),p('记忆管理','3.8','个人记忆',true),p('学习笔记','3.2.4','备课笔记',true),p('学习产物','3.3','教学产物',true),p('媒体生成','3.3','图片、语音与视频生成及积分记录',true),p('沙盒工作区','3.9','脚本与任务',true)),
+g('我的资源','▧',p('知识库','3.7','个人知识库',true),p('技能库','3.9','个人技能',true),p('记忆管理','3.8','个人记忆',true),p('学习笔记','3.2.4','备课笔记',true),p('学习产物','3.3','教学产物',true),...(includeMedia?[p('媒体生成','3.3','图片、语音与视频生成及积分记录',true)]:[]),p('沙盒工作区','3.9','脚本与任务',true)),
 g('我的账户','◎',p('个人积分','3.12','个人钱包与流水',true),p('我的反馈与申诉','5.5','提交反馈申诉及查看处理结果',true),p('个人设置','3.4','个人信息及偏好',true))
 ];
-export const teacherWorkspace=()=>[g('AI学习工作台','✧',p('AI学习工作台','3.1 / 3.2 / 3.3 / 3.4','课程与个人工作空间',true)),...navigationShared(),g('运营实训','▥',p('经营看板','3.10.6','本人分身经营数据',true),p('线索管理','3.10.6','本人授权咨询与跟进',true),p('技能商品','3.10.6','本人授权技能服务的发布与审核',true),p('订单管理','3.10.6','本人相关服务订单',true),p('经营周报','3.10.6','本人经营周报',true))];
+export const teacherWorkspace=()=>[g('AI学习工作台','✧',p('AI学习工作台','3.1 / 3.2 / 3.3 / 3.4','课程与个人工作空间',true)),...navigationShared(false),g('运营实训','▥',p('经营看板','3.10.6','本人分身经营数据',true),p('线索管理','3.10.6','本人授权咨询与跟进',true),p('技能商品','3.10.6','本人授权技能服务的发布与审核',true),p('订单管理','3.10.6','本人相关服务订单',true),p('经营周报','3.10.6','本人经营周报',true))];
 export const navigation:Record<Role,MenuItem[]>={
 '学生端':[
 g('学习驾驶仓','⌂',p('学习驾驶仓','3.1.3 / 3.5.5','课程、学习建议、通知、待办与积分',true)),
@@ -62,7 +62,7 @@ export function firstPage(role:Role){return navigation[role][0].pages[0].title}
 export function getPage(role:Role,title:string){return pagesFor(role).find(p=>p.title===canonicalPage(role,title))}
 export function getGroup(role:Role,title:string){return sidebarFor(role).find(g=>g.pages.some(p=>p.title===canonicalPage(role,title)))}
 export function routeHash(role:Role,page:string){return '#/'+encodeURIComponent(role)+'/'+encodeURIComponent(canonicalPage(role,page))}
-export function parseRoute(hash:string):{role:Role;page:string}|null{try{const parts=hash.replace(/^#\//,'').split('/').map(decodeURIComponent);const role=parts[0] as Role;const page=canonicalPage(role,parts[1]||'');return parts.length===2&&roles.includes(role)&&getPage(role,page)?{role,page}:null}catch{return null}}
+export function parseRoute(hash:string):{role:Role;page:string}|null{try{const parts=hash.replace(/^#\//,'').split('/').map(decodeURIComponent);const role=parts[0] as Role;const page=role==='教师端'&&parts[1]==='媒体生成'?'AI学习工作台':canonicalPage(role,parts[1]||'');return parts.length===2&&roles.includes(role)&&getPage(role,page)?{role,page}:null}catch{return null}}
 export function isLegacyLocalModelRoute(hash:string){
  try{const parts=hash.replace(/^#\//,'').split('/').map(decodeURIComponent);return parts.length===2&&parts[0]==='管理端'&&parts[1]==='本地模型'}catch{return false}
 }

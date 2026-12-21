@@ -2,6 +2,7 @@ import {providerKey} from './provider-catalog';
 import {useEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
+import {activeUser,courseIds} from './identity';
 import {AttachmentView,storeChatAttachment,removeChatAttachment} from './chat-attachments';
 import {mediaTasks,mediaTaskLabels,mediaUnits,mediaModelAvailable,mediaPoints,mediaSpendIssue,mediaAccessIssue,mediaSignature,settleMedia} from './media-billing';
 import type {MediaTask} from './media-billing';
@@ -11,7 +12,7 @@ import {mediaRouteModel} from './capability-routing';
 import {mediaRoleAllowed,imageChoiceAllowed} from './media-channel';
 import {mediaDuration} from './media-duration';
 
-export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>}){
+export function MediaStudio({store,user,setStore,courseId,onViewArtifacts,onBusyChange}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;courseId?:number;onViewArtifacts?:()=>void;onBusyChange?:(busy:boolean)=>void}){
  const [task,setTask]=useState<MediaTask>(()=>mediaTasks.find(t=>store.models.some(m=>mediaModelAvailable(m,t)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role)))||'image-generation'),[units,setUnits]=useState(5);
  const [prompt,setPrompt]=useState(''),[key,setKey]=useState(''),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [stopping,setStopping]=useState(false);
@@ -19,7 +20,9 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
  const [historyPage,setHistoryPage]=useState(1);
  const controller=useRef<AbortController|null>(null),latest=useRef(store);latest.current=store;
  useEffect(()=>()=>controller.current?.abort(),[]);
- const accessIssue=mediaAccessIssue(store,user.id);
+ useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false)},[busy,onBusyChange]);
+ const actor=activeUser(store,user.id);
+ const accessIssue=mediaAccessIssue(store,user.id)||(courseId!==undefined&&(!actor||actor.role!=='教师端'||!courseIds(store,actor).includes(courseId))?'课程授权已失效，请返回教学工作台。':undefined);
  const model=accessIssue?undefined:mediaRouteModel(store,task,user.role),billing=model?.mediaBilling;
  const effectiveKey=key||providerKey(user.id,model,true);
  const availableTasks=accessIssue?[]:mediaTasks.filter(t=>!!mediaRouteModel(store,t,user.role));
@@ -45,7 +48,7 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
    if(actual>quantity||result.units!==undefined&&actual!==result.units)throw Error('返回的媒体时长与计费用量不一致，本轮不结算。');
    attachment=await storeChatAttachment(new File([result.blob],'生成结果-'+id+'.'+result.extension,{type:result.blob.type}));
    if(abort.signal.aborted)throw Error('已停止等待。');
-   const current=latest.current,next=settleMedia(current,user.id,model.id,task,quantity,actual,prompt.trim(),signature,attachment,id);
+   const current=latest.current,next=settleMedia(current,user.id,model.id,task,quantity,actual,prompt.trim(),signature,attachment,id,courseId);
    if(next===current)throw Error('模型配置、权限或积分已变更，本轮未扣分。');
    setStore(next);setPrompt('');setKey('');setHistoryPage(1);setNotice('生成完成，已扣除 '+mediaPoints(rate!,actual).toFixed(4)+' 积分。');
   }catch(e){
@@ -55,7 +58,7 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
    if(abort.signal.aborted)setKey('');
   }finally{controller.current=null;setBusy(false);setStopping(false);setConsent(false)}
  }
- const history=(store.mediaUsage||[]).filter(u=>u.userId===user.id);
+ const history=(store.mediaUsage||[]).filter(u=>u.userId===user.id&&(courseId===undefined||u.courseId===courseId));
  const pages=Math.max(1,Math.ceil(history.length/10)),currentPage=Math.min(historyPage,pages);
  return <section className="table-wrap" aria-label="媒体生成工作区"><p className="muted">使用管理员开放的模型生成媒体，费用从共享积分扣除。</p>
   <form onSubmit={e=>{e.preventDefault();void send()}}>
@@ -86,7 +89,7 @@ export function MediaStudio({store,user,setStore}:{store:Store;user:User;setStor
    {busy&&<p className="muted">停止等待后，供应商仍可能产生费用。</p>}
    {notice&&<p role="status">{notice}</p>}
   </form>
-  <h3>生成记录</h3>{history.length?history.slice((currentPage-1)*10,currentPage*10).map((h,i)=><article className="training-table" key={h.id}><strong>{h.modelName} · {mediaTaskLabels[h.task]}</strong><p className="muted">{h.units} {mediaUnits[h.task]} × {h.rate} · 扣除 {h.points.toFixed(4)} 积分 · {new Date(h.time).toLocaleString('zh-CN')}</p><AttachmentView attachment={h.attachment} autoPreview={currentPage===1&&i===0} managePreview/></article>):<p className="muted">暂无生成记录。</p>}
+  {onViewArtifacts?<button type="button" disabled={busy} onClick={onViewArtifacts}>查看教学产物 →</button>:<><h3>生成记录</h3>{history.length?history.slice((currentPage-1)*10,currentPage*10).map((h,i)=><article className="training-table" key={h.id}><strong>{h.modelName} · {mediaTaskLabels[h.task]}</strong><p className="muted">{h.units} {mediaUnits[h.task]} × {h.rate} · 扣除 {h.points.toFixed(4)} 积分 · {new Date(h.time).toLocaleString('zh-CN')}</p><AttachmentView attachment={h.attachment} autoPreview={currentPage===1&&i===0} managePreview/></article>):<p className="muted">暂无生成记录。</p>}</>}
   {pages>1&&<div className="points-pagination"><span>第 {currentPage}/{pages} 页</span><button disabled={currentPage===1} onClick={()=>setHistoryPage(currentPage-1)}>上一页</button><button disabled={currentPage===pages} onClick={()=>setHistoryPage(currentPage+1)}>下一页</button></div>}
  </section>;
 }
