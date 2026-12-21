@@ -3,6 +3,7 @@ import {avatarBlocked} from './avatar-moderation.ts';
 import type {Store,User,Lead,LeadStatus,PageVisit} from './identity';
 import {shareAccess} from './personal-avatar.ts';
 import {isPersonalUser} from './personal-access.ts';
+import {publishedMarketplaceProduct} from './product-attribution.ts';
 export type PublicRoute={ownerId:string;avatarId:number;ticket?:string};
 export type ConsultationInput={requestId:string;name:string;contactType:Lead['contactType'];contact:string;need:string;consent:boolean};
 export const publicHash=(ownerId:string,avatarId:number)=>'#/avatar/'+encodeURIComponent(ownerId)+'/'+String(avatarId);
@@ -33,14 +34,15 @@ export function validateConsultation(input:ConsultationInput):string{
  if(!input.requestId)return '请求无效，请重新打开表单。';
  return '';
 }
-export function createLead(s:Store,route:PublicRoute,input:ConsultationInput,source:Lead['source']='分身主页'):{store:Store;id?:string;error?:string}{
+export function createLead(s:Store,route:PublicRoute,input:ConsultationInput,source:Lead['source']='分身主页',productId?:string):{store:Store;id?:string;error?:string}{
  const profile=publicProfile(s,route);
  if(!profile?.consultation)return {store:s,error:'服务咨询暂不可用。'};
+ if(productId&&!publishedMarketplaceProduct(s,route.ownerId,productId,route.avatarId))return {store:s,error:'该商品已下架或不可咨询。'};
  const error=validateConsultation(input);if(error)return {store:s,error};
  const existing=(s.leads||[]).find(l=>l.ownerId===route.ownerId&&l.avatarId===route.avatarId&&l.requestId===input.requestId);
  if(existing)return {store:s,id:existing.id};
  const now=new Date().toISOString();
- const l:Lead={id:'L-'+crypto.randomUUID().slice(0,12),requestId:input.requestId,ownerId:route.ownerId,avatarId:route.avatarId,avatarName:profile.name,name:input.name.trim()||'未填写称呼',contactType:input.contactType,contact:input.contact.trim(),need:input.need.trim(),source,createdAt:now,consentAt:now,status:'待跟进',followups:[]};
+ const l:Lead={id:'L-'+crypto.randomUUID().slice(0,12),requestId:input.requestId,ownerId:route.ownerId,avatarId:route.avatarId,avatarName:profile.name,...(productId?{productId}:{}),name:input.name.trim()||'未填写称呼',contactType:input.contactType,contact:input.contact.trim(),need:input.need.trim(),source,createdAt:now,consentAt:now,status:'待跟进',followups:[]};
  return {store:{...s,leads:[l,...(s.leads||[])]},id:l.id};
 }
 function allowedOwner(s:Store,u:User){return isPersonalUser(activeUser(s,u.id))}
