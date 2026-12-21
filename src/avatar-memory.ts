@@ -13,9 +13,10 @@ export function setMemorySettings(s:Store,u:User,enabled:boolean,avatarId?:numbe
  const old=memorySettings(s,u),settings=avatarId===undefined?{...old,enabled}:{...old,disabledAvatarIds:enabled?old.disabledAvatarIds.filter(id=>id!==avatarId):[...new Set([...old.disabledAvatarIds,avatarId])]};
  return {...s,personal:{...s.personal,[u.id]:{...p,memorySettings:settings}}};
 }
+export function sensitiveMemory(text:string){return /(密码|口令|身份证|银行卡|验证码|密钥|secret|password|token|\d{7,})/i.test(text)}
 export function saveMemory(s:Store,u:User,input:{id?:string;scope:MemoryScope;avatarId?:number;sessionId?:string;title:string;content:string;enabled:boolean}):Store{
  const p=personal(s,u),all=memoriesFor(s,u),old=all.find(m=>m.id===input.id),title=input.title.trim(),content=input.content.trim();
- if(!p||input.id&&!old||!title||title.length>120||!content||content.length>4000||!['用户级','分身级','会话级'].includes(input.scope))return s;
+ if(!p||input.id&&!old||!title||title.length>120||!content||content.length>4000||sensitiveMemory(title+' '+content)||!['用户级','分身级','会话级'].includes(input.scope))return s;
  const avatarId=input.scope==='用户级'?undefined:input.avatarId,sessionId=input.scope==='会话级'?input.sessionId?.trim():undefined;
  if(input.scope!=='用户级'&&!p.avatars.some(a=>a.id===avatarId)||input.scope==='会话级'&&(!sessionId||sessionId.length>100))return s;
  if(all.some(m=>m.id!==input.id&&m.scope===input.scope&&m.avatarId===avatarId&&m.sessionId===sessionId&&m.title===title&&m.content===content))return s;
@@ -48,7 +49,7 @@ export function setCourseMemoryEnabled(s:Store,u:User,cid:number,enabled:boolean
 }
 export function editMemoryContent(s:Store,u:User,id:string,title:string,content:string):Store{
  const p=personal(s,u),old=memoriesFor(s,u).find(m=>m.id===id);title=title.trim();content=content.trim();
- if(!p||!old||!title||title.length>120||!content||content.length>4000)return s;
+ if(!p||!old||!title||title.length>120||!content||content.length>4000||sensitiveMemory(title+' '+content))return s;
  return {...s,personal:{...s.personal,[u.id]:{...p,memories:p.memories!.map(m=>m.id===id?{...m,title,content,updatedAt:new Date().toISOString()}:m)}}};
 }
 type Candidate={scope:MemoryScope;avatarId?:number;courseId?:number;sessionId?:string;title:string;content:string;source:'受控会话提取'|'学习记录';sourceRef:string;learningPoint?:string};
@@ -125,7 +126,8 @@ export function governMemory(s:Store,u:User,studentId:string,id:string,action:'v
 /** Resolve only sources belonging to this active student, never other accounts. */
 export function memoryConversationSources(s:Store,u:User,m:AvatarMemory){
  const p=personal(s,u);if(!p||!memoriesFor(s,u).some(x=>x.id===m.id))return [];
- return (m.sourceRefs||[m.sourceRef]).flatMap(ref=>{const match=ref?.match(/^chat:(\d+):([^:]+):(\d+)$/);if(!match)return [];
+ return (m.sourceRefs||[m.sourceRef]).flatMap(ref=>{const market=ref?.match(/^market:([^:]+):([^:]+)$/);if(market){const c=s.marketConversations?.find(c=>c.id===market[1]&&c.principalId===u.id);const m=c?.messages.find(m=>m.id===market[2]&&m.role==='用户');return m?[{ref:ref!,name:'个人服务会话',question:m.text}]:[]}
+ const match=ref?.match(/^chat:(\d+):([^:]+):(\d+)$/);if(!match)return [];
  const id=Number(match[1]),session=match[2],index=Number(match[3]),turn=(p.agentChats?.['personal-'+id]||[]).filter(t=>t.sessionId===session&&t.memoryEligible===true)[index];
  return turn?[{ref:ref!,name:p.avatars.find(a=>a.id===id)?.name||'原分身已删除',question:turn.q}]:[]});
 }
@@ -138,4 +140,25 @@ export function captureCurrentSessionMemory(s:Store,u:User,id:number):Store{
  const index=turns.length-1,request=parseMemoryRequest(turns[index]?.q||'');
  if(request?.scope!=='会话级')return s;const {content}=request;
  return putCandidate(s,u,{scope:'会话级',avatarId:id,sessionId:session,title:'用户明确要求记住的信息',content,source:'受控会话提取',sourceRef:'chat:'+id+':'+session+':'+index});
+}
+
+/** Capture only explicit requests in the owner's own published service conversation. */
+export function captureMarketMemory(s:Store,u:User,avatarId:number,sessionId:string,messageId:string):Store{
+ const p=personal(s,u),c=s.marketConversations?.find(c=>c.id===sessionId&&c.principalId===u.id&&!c.archivedAt);
+ const parts=c?.agentKey.split(':')||[],product=p?.trainingProducts?.find(x=>x.id===parts[2]&&x.avatarId===avatarId&&x.status==='已发布');
+ const message=c?.messages.find(m=>m.id===messageId&&m.role==='用户');
+ if(!p||!c||parts[0]!=='service'||parts[1]!==u.id||!product||!message||!avatarMemoryEnabled(s,u,avatarId))return s;
+ const request=parseMemoryRequest(message.text);if(!request)return s;
+ return putCandidate(s,u,{scope:request.scope,avatarId:request.scope==='用户级'?undefined:avatarId,sessionId:request.scope==='会话级'?sessionId:undefined,title:'用户明确要求记住的信息',content:request.content,source:'受控会话提取',sourceRef:'market:'+sessionId+':'+messageId});
+}
+
+/** Private memories are only available to the owner using their own avatar. */
+export function recallOwnServiceMemory(s:Store,buyerId:string,ownerId:string|undefined,avatarId:number|undefined,sessionId?:string):AvatarMemory[]{
+ if(!ownerId||buyerId!==ownerId||avatarId===undefined)return [];
+ const u=activeUser(s,buyerId);if(!u||!avatarMemoryEnabled(s,u,avatarId))return [];
+ const activeSession=!!sessionId&&!!s.marketConversations?.some(c=>c.id===sessionId&&c.principalId===buyerId&&!c.archivedAt&&c.agentKey.startsWith('service:'+ownerId+':')&&pAvatarMatches(s,ownerId,c.agentKey,avatarId));
+ return memoriesFor(s,u).filter(m=>m.enabled&&!m.suppressed&&m.courseId===undefined&&(m.scope==='用户级'||m.avatarId===avatarId&&(m.scope==='分身级'||m.scope==='会话级'&&activeSession&&m.sessionId===sessionId))).slice(0,3);
+}
+function pAvatarMatches(s:Store,ownerId:string,key:string,avatarId:number){
+ const parts=key.split(':');return !!s.personal[ownerId]?.trainingProducts?.some(p=>p.id===parts[2]&&p.avatarId===avatarId&&p.status==='已发布');
 }

@@ -1,3 +1,4 @@
+import {captureMarketMemory,recallOwnServiceMemory,recallCourseMemory} from './avatar-memory.ts';
 import {demoVisitorCredential} from './visitor-auth.ts';
 import {validServicePolicy,serviceFreeReason,estimateTokens,serviceCost} from './service-policy.ts';
 import type {GrsaiResult} from './grsai-client';
@@ -188,7 +189,7 @@ export function cancelMarketOffer(s:Store,p:MarketPrincipal,sessionId:string,mes
  return {...s,marketConversations:(s.marketConversations||[]).map(x=>x.id===c.id?{...x,messages:[...x.messages,{id:messageId+'-cancel',role:'分身',text:'已取消本次服务，未扣除积分。'}]}:x)};
 }
 
-export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number){
+export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,sessionId?:string){
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  if(!product||!policy)return;
  const rates=effectivePointRates(s,policy,modelId);if(!rates)return;
@@ -201,8 +202,10 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const knowledge=entry.ownerId&&!attached&&!courseQA&&!doc?productKnowledgeMatches(s,entry.ownerId,product,input)[0]:undefined;
  const source:CourseCitation|undefined=attached?{kind:'会话附件',label:attached.name+' · '+attached.section,version:''}:courseQA?{kind:'问答库',label:courseQA.qaRef.question,version:String(courseQA.qaRef.version),qaId:courseQA.qaRef.id}:doc?{kind:'课程资料',label:[outline?.book,outline?.chapter,doc.label].filter(Boolean).join(' · ')||doc.material,version:doc.assetId,material:doc.material,section:doc.label}:knowledge?{kind:'知识库',label:knowledge.label,version:knowledge.version}:undefined;
  const guidance=course?courseAssistantGuidance(s,course.id,product,mode):defaultSceneGuidance[mode];
- const answer=attached?'【会话附件原文 · 本地匹配】'+attached.excerpt:courseQA?'【课程问答库】'+courseQA.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:knowledge?'【知识库原文 · 本地匹配】'+knowledge.text:course?'【本地演示 · '+mode+'】'+guidance+' 正式模型服务尚未接入。':'【本地演示】已收到你的问题。正式模型服务尚未接入。';
- const inputTokens=estimateTokens(input+(attached?'\n'+attached.excerpt:'')+(knowledge?'\n'+knowledge.text:'')),outputTokens=estimateTokens(answer);
+ const baseAnswer=attached?'【会话附件原文 · 本地匹配】'+attached.excerpt:courseQA?'【课程问答库】'+courseQA.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:knowledge?'【知识库原文 · 本地匹配】'+knowledge.text:course?'【本地演示 · '+mode+'】'+guidance+' 正式模型服务尚未接入。':'【本地演示】已收到你的问题。正式模型服务尚未接入。';
+ const memories=policy.courseId!==undefined&&buyer?recallCourseMemory(s,buyer,policy.courseId):recallOwnServiceMemory(s,buyerId,entry.ownerId,entry.avatarId,sessionId);
+ const answer=baseAnswer+(memories.length?'\n【本人记忆参考】'+memories.map(m=>m.content).join('；'):'');
+ const inputTokens=estimateTokens(input+(memories.length?'\n'+memories.map(m=>m.content).join('；'):'')+(attached?'\n'+attached.excerpt:'')+(knowledge?'\n'+knowledge.text:'')),outputTokens=estimateTokens(answer);
  const points=serviceCost({...policy,...rates},inputTokens,outputTokens);
  return {answer,source,knowledgeExcerpt:knowledge?.text,inputTokens,outputTokens,points,rates,...splitServiceCharge(s,points,buyerId,ownerId)};
 }
@@ -211,7 +214,7 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  const configStore=snapshot?.store||s;
  const pricingModelId=external?.pricingModelId??snapshot?.modelId;
- const quote=serviceTurnEstimate(configStore,entry,buyerId,input,documentHit,mode,snapshot?.evidence,pricingModelId);
+ const quote=serviceTurnEstimate(configStore,entry,buyerId,input,documentHit,mode,snapshot?.evidence,pricingModelId,requestedSessionId);
  if(!product||!policy||!quote)return s;
  const rates=effectivePointRates(s,policy,pricingModelId);
  if(!rates||policy.pricingMode==='model'&&(!external?.pointRates||JSON.stringify(rates)!==JSON.stringify(external.pointRates)))return s;
@@ -237,5 +240,7 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const sourceVersions=course?Object.fromEntries(course.materials.filter(m=>(!selectedSources||selectedSources.includes(m))&&course.materialAssets?.[m]).map(m=>[m,course.materialAssets![m].id])):undefined;
  const source=quote.source?.kind==='会话附件'&&attachment?{...quote.source,version:attachment.id,attachment}:quote.source;
  const row:MarketConversation={...old,id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input,attachment,sourceVersions},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id,courseSource:source,learningMode:courseId!==undefined?mode:undefined}]};
- return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:rates.inputRate,outputRate:rates.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:!external,modelProvider:external?(external.provider||'Grsai'):undefined,modelName:external?.model,fallbackFrom:external?.fallbackFrom,fallbackReason:external?.fallbackReason,requestMs:external?.requestMs},...(next.serviceUsage||[])],marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
+ next={...next,marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
+ if(entry.ownerId===buyerId&&entry.avatarId!==undefined&&courseId===undefined){const actor=activeUser(next,buyerId);if(actor)next=captureMarketMemory(next,actor,entry.avatarId,sessionId,row.messages[row.messages.length-2].id)}
+ return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:rates.inputRate,outputRate:rates.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:!external,modelProvider:external?(external.provider||'Grsai'):undefined,modelName:external?.model,fallbackFrom:external?.fallbackFrom,fallbackReason:external?.fallbackReason,requestMs:external?.requestMs},...(next.serviceUsage||[])]};
 }
