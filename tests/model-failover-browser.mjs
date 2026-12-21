@@ -9,7 +9,7 @@ try{
  browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage();p.setDefaultTimeout(12000);p.on('dialog',d=>d.accept());
  const btn=name=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await seedPublishedProduct(p);
- await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.push({id:999,provider:'备用服务',name:'backup-text',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://backup.example/v1'}});localStorage.setItem(key,JSON.stringify(s))});await p.reload();
+ await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.push({id:999,provider:'OpenAI',name:'backup-text',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://api.openai.com/v1'}});localStorage.setItem(key,JSON.stringify(s))});await p.reload();
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await p.reload();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('本地模型'));
  await p.getByRole('heading',{name:'模型目录'}).waitFor();
@@ -43,7 +43,7 @@ try{
  await p.getByRole('tab',{name:'基础配置'}).click();await p.getByLabel('允许平台服务使用备用模型').check();await btn('保存配置').click();
  await p.getByText('模型分配已保存。',{exact:true}).waitFor();await btn('退出登录').click();
  const calls=[];
- for(const [host,status] of [['example.com',503],['backup.example',200]])await p.route('https://'+host+'/v1/chat/completions',async route=>{
+ for(const [host,status] of [['example.com',503],['api.openai.com',200]])await p.route('https://'+host+'/v1/chat/completions',async route=>{
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
   calls.push([host,route.request().headers().authorization]);
@@ -52,15 +52,27 @@ try{
  await p.goto(origin+'/#/visitor');await btn('资源广场').click();await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
  await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByText('平台调用状态',{exact:true}).waitFor();
- await p.getByLabel('API Key',{exact:true}).fill('primary-test-key');await p.getByText('备用服务连接',{exact:true}).click();await p.getByLabel(/备用服务 备用服务/).fill('backup-test-key');
+ await p.evaluate(async()=>{
+  const {configureProvider,providers}=await import('/src/provider-catalog.ts');
+  const {visitorKey}=await import('/src/market-conversations.ts');
+  configureProvider(visitorKey(sessionStorage.getItem('digital-avatar-visitor')),providers.find(p=>p.name==='OpenAI'),'shared-test-key');
+ });
+ await p.getByLabel('API Key',{exact:true}).fill('primary-test-key');await p.getByText('备用服务连接',{exact:true}).click();await p.getByLabel(/备用服务 OpenAI/).fill('backup-test-key');
  await p.getByLabel('会话消息').fill('测试问题');await btn('发送').click();await p.getByRole('log',{name:'资源会话'}).getByText('备用回复',{exact:true}).waitFor();
- assert.deepEqual(calls,[['example.com','Bearer primary-test-key'],['backup.example','Bearer backup-test-key']]);
- const saved=await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'));assert.ok(!saved.includes('primary-test-key')&&!saved.includes('backup-test-key'));
+ assert.deepEqual(calls,[['example.com','Bearer primary-test-key'],['api.openai.com','Bearer backup-test-key']]);
+ const override=p.getByLabel(/备用服务 OpenAI/);
+ await override.fill('');
+ await p.getByLabel('会话消息').fill('恢复供应商密钥');await btn('发送').click();
+ await p.getByRole('log',{name:'资源会话'}).getByText('备用回复',{exact:true}).nth(1).waitFor();
+ assert.deepEqual(calls.slice(2),[['example.com','Bearer primary-test-key'],['api.openai.com','Bearer shared-test-key']]);
+ assert.equal(await override.inputValue(),'');
+ await override.fill('another-test-key');
+ const saved=await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'));assert.ok(!saved.includes('primary-test-key')&&!saved.includes('backup-test-key')&&!saved.includes('shared-test-key'));
  assert.ok(JSON.parse(saved).serviceUsage[0].fallbackFrom);
  const other=await p.context().newPage();await other.goto(origin);
  await other.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.find(m=>m.id===999).connection.endpoint='https://changed.example/v1';localStorage.setItem(key,JSON.stringify(s))});
- await p.waitForFunction(()=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('备用服务 备用服务'))?.querySelector('input')?.value==='');
- assert.equal(await p.getByLabel(/备用服务 备用服务/).inputValue(),'');
+ await p.waitForFunction(()=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('备用服务 OpenAI'))?.querySelector('input')?.value==='');
+ assert.equal(await p.getByLabel(/备用服务 OpenAI/).inputValue(),'');
  assert.equal(await p.getByLabel('API Key',{exact:true}).inputValue(),'primary-test-key');
  await p.route('https://example.com/v1/chat/completions',async route=>{
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};

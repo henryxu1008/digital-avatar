@@ -1,3 +1,4 @@
+import {providerKey} from './provider-catalog';
 import {getPlatformBrand} from './platform-brand';
 import {PlatformBrandMark,brandName} from './platform-brand-mark';
 import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachment,attachmentIssue} from './chat-attachments';
@@ -100,7 +101,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const backups=realModel?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:'),routeRequest.hasImage,modelPricing):[];
  const effectiveConnection=connection?.kind==='grsai'&&!realModel?.connection?{...connection,region}:connection;
  const primaryFingerprint=realModel?credentialFingerprint(realModel,effectiveConnection):'';
- const apiKey=primaryKeys[primaryFingerprint]||'';
+ const manualKey=primaryKeys[primaryFingerprint]||'',apiKey=manualKey.trim()||providerKey(buyerId,realModel);
  const realSendIssue=modelPricing&&!realMode?'本服务按模型积分费率计费，请先启用真实模型调用。':
   realMode&&(modelImageIssue(pendingFile)||(modelPricing&&!displayRates?'当前模型未配置积分费率，请联系管理员。':!realModel||!connection?(routeRequest.hasImage?'暂无可用的图片理解服务，请联系管理员。':'暂无可用服务，请联系管理员检查平台配置。'):!isLocalConnection(connection)&&!apiKey.trim()?'当前演示环境需要在平台调用状态中填写临时 API Key。':''));
  const backupSignatures=JSON.stringify(backups.map(m=>[m.id,credentialFingerprint(m)]));
@@ -157,7 +158,8 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const credential=(id:number)=>{
    if(id===primary.id)return apiKey;
    const model=backups.find(m=>m.id===id),key=backupKeys[id];
-   return model&&key?.fingerprint===credentialFingerprint(model)?key.value:'';
+   const override=model&&key?.fingerprint===credentialFingerprint(model)?key.value.trim():'';
+   return override||providerKey(buyerId,model);
   };
   const hasCredential=(m:typeof primary)=>isLocalConnection(modelConnection(m))||!!credential(m.id).trim();
   const request=async(m:typeof primary,signal:AbortSignal)=>{
@@ -196,7 +198,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  {!mediaIntent&&(realMode?<section className="table-wrap"><strong>平台调用状态</strong><fieldset disabled={sending}>
  <p className="muted" role="status">{realModel?'平台已自动匹配本轮服务。':'暂无符合权限和能力要求的服务，请联系管理员。'}</p>
  {realModel&&<p className="muted">当前演示环境通过浏览器直连模型。外部服务需要临时密钥，密钥仅保留在当前页面。</p>}
- {realModel&&connection&&!isLocalConnection(connection)&&<label className="field">{connection.kind==='grsai'?'Grsai API Key':'API Key'}<input type="password" autoComplete="off" value={apiKey} onChange={e=>setPrimaryKeys(keys=>({...keys,[primaryFingerprint]:e.target.value}))}/></label>}
+ {realModel&&connection&&!isLocalConnection(connection)&&<label className="field">{connection.kind==='grsai'?'Grsai API Key':'API Key'}<input type="password" autoComplete="off" value={manualKey} placeholder={apiKey&&!manualKey?"使用供应商密钥":""} onChange={e=>setPrimaryKeys(keys=>({...keys,[primaryFingerprint]:e.target.value}))}/></label>}
  {!!backups.length&&<details><summary>备用服务连接</summary><p className="muted">启用备用后，失败时可能向备用服务发送本轮内容。供应商可能产生费用。</p>{backups.map(m=>{
  const fingerprint=credentialFingerprint(m),c=modelConnection(m)!;
  return isLocalConnection(c)?null:<label className="field" key={m.id}>备用服务 {m.provider} API Key<input type="password" autoComplete="off" value={backupKeys[m.id]?.fingerprint===fingerprint?backupKeys[m.id].value:''} onChange={e=>setBackupKeys(k=>({...k,[m.id]:{fingerprint,value:e.target.value}}))}/></label>

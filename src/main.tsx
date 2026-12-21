@@ -1,4 +1,5 @@
 import {courseDisplayLabel} from './course-display';
+import {clearProviderKeys} from './provider-catalog';
 import {notificationVersions,notificationReadsFor,markNotificationRead,markNotificationsRead,unreadNotificationCount} from './notification-read';
 import {withdrawNotice} from './identity';
 import {CourseTestResetPanel} from './course-test-reset-panel';
@@ -246,6 +247,7 @@ function App({store,setStore}:{store:Store;setStore:React.Dispatch<React.SetStat
  return <Workspace key={user.id} store={store} user={user} setStore={setStore} onLogout={signOut}/>;
 }
 function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStore:React.Dispatch<React.SetStateAction<Store>>;onLogout:()=>void}){
+ useEffect(()=>()=>clearProviderKeys(),[]);
  const brandLeaveGuard=useRef<(()=>boolean)|null>(null);
  const featuredAgents=platformAgentsFor(store,presetPlatformAgents);
  const role=user.role;const avatarLeaveGuard=useRef<(()=>boolean)|null>(null);const courseNavigationGuard=useRef<()=>boolean>(()=>true);const lastRouteHash=useRef(location.hash);const data=scopedState(store,user);const platformNotices=announcementsFor(store,user).filter(a=>a.status==='已发布');const noticeReads=notificationReadsFor(store,user.id);const unreadNotices=unreadNotificationCount(notificationVersions(store,user),noticeReads);

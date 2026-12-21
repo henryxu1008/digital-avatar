@@ -1,3 +1,4 @@
+import {providerKey} from './provider-catalog';
 import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachment,attachmentIssue} from './chat-attachments';
 import {runtimeValues} from './runtime-settings';
 import {ComposerTools} from './composer-tools';
@@ -26,7 +27,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts}:{store
  const [credential,setCredential]=useState({fingerprint:'',value:''});
  const model=entry?grsaiMarketModels(store,{userId:user.id},entry,'课堂答疑',{text,hasImage:false})[0]:undefined;
  const connection=model&&modelConnection(model),realMode=!!entry&&(entry.products[0]?.policy?.pricingMode==='model'||store.models.some(m=>m.enabled&&configuredModel(m)));
- const fingerprint=JSON.stringify([model?.id,model?.name,connection]),apiKey=credential.fingerprint===fingerprint?credential.value:'';
+ const fingerprint=JSON.stringify([model?.id,model?.name,connection]),manualKey=credential.fingerprint===fingerprint?credential.value:'',apiKey=manualKey||providerKey(user.id,model);
  const attachmentLimitMB=runtimeValues(store.runtimeConfig).attachmentLimitMB,attachmentError=pendingFile?attachmentIssue(pendingFile,attachmentLimitMB):undefined;
  const quote=entry&&text.trim()?serviceTurnEstimate(store,entry,user.id,text.trim(),undefined,'课堂答疑',undefined,realMode?model?.id:undefined):undefined;
  const available=Math.min(store.personal[user.id]?.points||0,spendablePoints(store.personal[user.id]?.ledger||[]));
@@ -54,7 +55,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts}:{store
  return <form className="discussion-composer room-composer" onSubmit={e=>{e.preventDefault();send()}}>
  {(entries.length>0||!!key)&&<label className="field">调用服务（可选）<select aria-label="群聊调用服务" disabled={sending} value={key} onChange={e=>{setKey(e.target.value);setError('')}}><option value="">仅发送群消息</option>{key&&!entry&&<option value={key}>服务已不可用</option>}{entries.map(p=><option key={p.key} value={p.key}>{p.name} · {p.providerName||p.kind}</option>)}</select></label>}
  {!entries.length&&!key&&room?.productKeys!==undefined&&room.canManage&&<small className="muted">本组尚未加入可用服务，可在“查看成员”中编辑小组。</small>}
- {key&&realMode&&connection&&!isLocalConnection(connection)&&<label className="field">临时 API Key（演示环境）<input type="password" autoComplete="off" value={apiKey} onChange={e=>setCredential({fingerprint,value:e.target.value})} disabled={sending}/></label>}
+ {key&&realMode&&connection&&!isLocalConnection(connection)&&<label className="field">临时 API Key（演示环境）<input type="password" autoComplete="off" value={manualKey} placeholder={apiKey&&!manualKey?"使用供应商密钥":""} onChange={e=>setCredential({fingerprint,value:e.target.value})} disabled={sending}/></label>}
  {key&&realMode&&!model&&<p role="alert">暂无符合要求的平台模型，请联系管理员。</p>}
  <textarea aria-label="群聊消息" maxLength={2000} disabled={sending} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();send()}}} placeholder={entry?'输入希望服务回答的问题…':'输入群聊消息…'}/>
  <ComposerTools attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm("替换当前待发送附件？"))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?"\n":"")+value;if(next.length>2000)return false;setText(next);return true}}/>
