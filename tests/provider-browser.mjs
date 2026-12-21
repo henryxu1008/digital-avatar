@@ -26,6 +26,11 @@ try{
  await page.getByRole('button',{name:/^OpenAI /}).click();
  await button('供应商配置').click();
  await page.getByLabel('供应商 API Key').fill(key);
+ const logos=page.locator('.vendor-scroll img');
+ assert.ok(await logos.count()>=13);
+ await logos.evaluateAll(nodes=>Promise.all(nodes.map(n=>n.decode())));
+ assert.ok(await logos.evaluateAll(nodes=>nodes.every(n=>n.naturalWidth>0)));
+ await page.locator('.vendor-modal img').evaluate(n=>n.decode());
  await button('配置并同步').click();
  await button('全选当前结果').click();
  await button('导入模型').click();
@@ -55,6 +60,22 @@ try{
  await page.getByRole('dialog').getByText('alpha',{exact:false}).waitFor();
  assert.equal(await page.getByRole('dialog').locator('input:disabled').count(),2);
  await button('取消').click();
+ await page.getByRole('button',{name:/^OpenRouter /}).click();
+ await page.route('https://openrouter.ai/api/v1/models',route=>route.fulfill({json:{data:[
+  {id:'vendor/unseen-483',architecture:{input_modalities:['text','image','audio'],output_modalities:['text']},supported_parameters:['tools','reasoning','structured_outputs'],context_length:32000},
+  {id:'vendor/second-184',architecture:{input_modalities:['text'],output_modalities:['image']}}
+ ]}}));
+ await button('供应商配置').click();
+ await page.getByLabel('供应商 API Key').fill('synthetic-other-key');
+ await button('配置并同步').click();
+ await button('全选当前结果').click();
+ await button('导入模型').click();
+ await page.getByLabel('按能力筛选').selectOption('image');
+ assert.equal(await page.getByRole('row').count(),1);
+ const vision=page.getByRole('row').filter({hasText:'vendor/unseen-483'});
+ for(const label of ['视觉理解','工具调用','推理模式','结构化输出','音频理解'])await vision.getByText(label,{exact:true}).waitFor();
+ await page.getByLabel('按能力筛选').selectOption('image-generation');
+ await page.getByRole('row').filter({hasText:'vendor/second-184'}).waitFor();
  await page.setViewportSize({width:390,height:840});
  const picker=page.getByLabel('选择供应商');
  await picker.selectOption({label:'Google Gemini'});

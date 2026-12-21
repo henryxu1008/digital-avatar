@@ -1,18 +1,18 @@
 import {connectionLabels} from './model-connection';
-import {taskLabels} from './model-capabilities';
-import type {ModelTask} from './model-capabilities';
+import {providerLogos} from './provider-logos';
+import {discoverySummary} from './provider-metadata';
+import type {Discovery} from './provider-metadata';
 import {useEffect,useRef,useState} from 'react';
 import type {Model} from './identity';
-import {configureProvider,hasProviderKey,listModels,parseNames,providers} from './provider-catalog';
+import {configureProvider,hasProviderKey,pendingImports,workspaceFor,listModels,parseNames,providers} from './provider-catalog';
 import type {Provider} from './provider-catalog';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import './provider-panel.css';
 
 type Context={owner:string;models:Model[]};
-const badges=['AI','A','✦','D','通','通','K','智','方','硅','M','𝕏','OR'];
 function Badge({name}:{name:string}){
- const index=providers.findIndex(p=>p.name===name);
- return <span aria-hidden="true" className={'vendor-logo vendor-'+index}>{badges[index]||name.slice(0,1)||'▦'}</span>
+ const logo=providerLogos.get(name);
+ return <span aria-hidden="true" className="vendor-logo">{logo?<img src={logo} alt=""/>:name.slice(0,1)||'▦'}</span>
 }
 export function ProviderList({owner,models,value,onChange}:Context&{value:string;onChange:(v:string)=>void}){
  const [query,setQuery]=useState('');
@@ -40,25 +40,29 @@ export function ProviderList({owner,models,value,onChange}:Context&{value:string
   </div>
  </div>
 }
-type PanelProps=Context&{p:Provider;onImport:(p:Provider,names:string[],hints:Map<string,ModelTask>)=>void;onChange:()=>void};
+type PanelProps=Context&{p:Provider;onImport:(p:Provider,names:string[],hints:Map<string,Discovery>)=>void;onChange:()=>void};
 export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
  const [draft,setDraft]=useState(''),[message,report]=useState(''),[busy,setBusy]=useState(false);
  const [names,setNames]=useState<string[]>([]),[filter,search]=useState(''),[selected,pick]=useState<string[]>([]),[manual,write]=useState('');
  const [mode,show]=useState<''|'sync'|'manual'|'key'>('');
- const hints=useRef(new Map<string,ModelTask>());
+ const hints=useRef(new Map<string,Discovery>());
  const [status,setStatus]=useState('');
  const request=useRef<AbortController|null>(null);
  useEffect(()=>()=>request.current?.abort(),[]);
  const ready=hasProviderKey(owner,p);
+ const [space,setSpace]=useState(()=>workspaceFor(owner,p));
+ const invalidSpace=!!space.trim()&&!/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/i.test(space.trim());
+ const pending=new Set(pendingImports(models,p,hints.current).map(m=>m.name));
  const known=new Set(models.filter(m=>m.connection?.kind===p.kind&&m.connection.endpoint?.replace(/\/+$/,'')===p.endpoint).map(m=>m.name));
+ for(const name of pending)known.delete(name);
  const visible=names.filter(n=>n.toLowerCase().includes(filter.trim().toLowerCase()));
  const available=visible.filter(n=>!known.has(n));
  function close(){
-  request.current?.abort();setBusy(false);show('');setDraft('');report('');pick([]);search('');write('');setNames([]);
+  request.current?.abort();setSpace(workspaceFor(owner,p));setBusy(false);show('');setDraft('');report('');pick([]);search('');write('');setNames([]);
  }
  const dialog=useDialogKeyboard(!!mode,close);
  function configure(value:string){
-  configureProvider(owner,p,value);setDraft('');onChange();
+  configureProvider(owner,p,value,space.trim());setDraft('');onChange();
  }
  async function sync(testOnly=false){
   if(draft.trim())configure(draft.trim());
@@ -86,36 +90,38 @@ export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
  return <div className="vendor-connect">
   <div className="vendor-line"><Badge name={p.name}/><strong>{p.name}</strong>
    <span className={'model-catalog-status'+(ready?' active':'')}>{ready?'已配置密钥':'未配置密钥'}</span>
-   {ready&&<button onClick={()=>show('key')}>供应商配置</button>}
+   {ready&&<button disabled={busy} onClick={()=>show('key')}>供应商配置</button>}
   </div>
   <p>{connectionLabels[p.kind]} · {p.endpoint}</p>
   <div className="vendor-key">
-   <button className="primary" onClick={()=>ready?sync():show('key')}>{ready?'同步模型目录':'供应商配置'}</button>
-   <button onClick={()=>show('manual')}>手动添加</button>
+   <button className="primary" disabled={busy} onClick={()=>ready?sync():show('key')}>{ready?'同步模型目录':'供应商配置'}</button>
+   <button disabled={busy} onClick={()=>show('manual')}>手动添加</button>
    {ready&&<button disabled={busy} onClick={()=>sync(true)}>{busy?'检测中…':'测试连接'}</button>}
   </div>
   {status&&<p role="status">{status}</p>}
   {mode&&<div className="overlay" onClick={close}><div className="modal vendor-modal" ref={dialog} role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()}>
-   <div className="modal-head"><h2>{title} · {p.name}</h2><button aria-label="关闭" onClick={close}>×</button></div>
+   <div className="modal-head"><h2><Badge name={p.name}/>{title} · {p.name}</h2><button aria-label="关闭" onClick={close}>×</button></div>
    {mode==='key'?<>
     <div className="managed-summary"><dl><dt>服务节点</dt><dd>{p.name}</dd><dt>协议</dt><dd>{connectionLabels[p.kind]}</dd><dt>基础地址</dt><dd>{p.endpoint}</dd></dl></div>
+    {p.region&&<><label className="field">业务空间 ID（可选）<input value={space} maxLength={63} onChange={e=>setSpace(e.target.value)} placeholder="填写后查询百炼详细模型目录"/></label>
+    <p>{invalidSpace?'请填写有效的业务空间 ID。':space.trim()?'目录服务：'+space.trim()+'.'+p.region+'.maas.aliyuncs.com':'留空使用兼容目录，部分模型可能没有能力信息。'}</p></>}
     <label className="field">{ready?'替换 API Key':'API Key'}{input}</label>
     <p>此密钥仅在当前账号的本页内共享，刷新或退出后清除。测试连接只读取模型目录。</p>
     <div className="modal-actions">
      {ready&&<button onClick={()=>{configure('');setStatus('');close()}}>清除密钥</button>}
-     <button disabled={!draft.trim()} onClick={()=>{configure(draft.trim());setStatus('');close()}}>仅保存到本页</button>
-     <button className="primary" disabled={!draft.trim()||busy} onClick={()=>sync()}>配置并同步</button>
+     <button disabled={invalidSpace||!draft.trim()} onClick={()=>{configure(draft.trim());setStatus('');close()}}>仅保存到本页</button>
+     <button className="primary" disabled={invalidSpace||!draft.trim()||busy} onClick={()=>sync()}>配置并同步</button>
     </div>
    </>:<>
     {mode==='manual'?<label className="field">模型 ID<textarea rows={5} autoComplete="off" data-dialog-initial-focus placeholder="每行一个模型 ID，也可用逗号分隔" value={manual} onChange={e=>write(e.target.value)}/></label>:busy?<p role="status">正在读取模型目录…</p>:!!names.length&&<>
      <input data-dialog-initial-focus aria-label="筛选模型" placeholder="按模型 ID 搜索" value={filter} onChange={e=>search(e.target.value)}/>
      <div className="vendor-line"><span>共 {visible.length} 个 · 已选 {selected.length} 个</span>
      <button onClick={()=>pick([...new Set([...selected,...available])])}>全选当前结果</button><button onClick={()=>pick([])}>取消全选</button></div>
-     <div className="vendor-choices">{visible.map(id=><label key={id}><input type="checkbox" disabled={known.has(id)} checked={known.has(id)||selected.includes(id)} onChange={e=>pick(e.target.checked?[...selected,id]:selected.filter(v=>v!==id))}/>{id}{known.has(id)&&<small>已导入</small>}{!known.has(id)&&<small>{hints.current.has(id)?taskLabels[hints.current.get(id)!]:'待确认能力'}</small>}</label>)}
+     <div className="vendor-choices">{visible.map(id=><label key={id}><input type="checkbox" disabled={known.has(id)} checked={known.has(id)||selected.includes(id)} onChange={e=>pick(e.target.checked?[...selected,id]:selected.filter(v=>v!==id))}/>{id}{known.has(id)&&<small>已导入</small>}{!known.has(id)&&<small>{pending.has(id)?'补齐能力 · ':''}{discoverySummary(hints.current.get(id))}</small>}</label>)}
      {!visible.length&&<p>没有匹配的模型</p>}</div>
     </>}
     {message&&<p role="alert">{message}</p>}
-    {!busy&&<><p>新模型默认停用。目录未明确提供的能力需手动确认。</p>
+    {!busy&&<><p>新模型默认停用。目录可见不代表有调用权限，缺少能力信息时需手动确认。</p>
     <div className="modal-actions">{mode==='sync'&&<button onClick={()=>{show('manual');report('')}}>手动添加</button>}<button onClick={close}>取消</button>
     <button className="primary" disabled={mode==='sync'?!selected.length:!manual.trim()} onClick={submit}>导入模型</button></div></>}
    </>}

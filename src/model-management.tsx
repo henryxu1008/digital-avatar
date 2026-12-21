@@ -1,5 +1,6 @@
+import {modelTasks,modelFeatures,featureLabels} from './model-capabilities';
 import {CatalogBatch} from './catalog-batch';
-import {newModels,providers} from './provider-catalog';
+import {backfillModels,newModels,providers} from './provider-catalog';
 import {ProviderPanel,ProviderList} from './provider-panel';
 import {providerKey} from './provider-catalog';
 import {useEffect,useRef,useState} from 'react';
@@ -242,17 +243,20 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const updateRefs=typeof editing==='number'?modelReferences(store,editing):[];
  const [vendor,chooseVendor]=useState(store.models.length?'':providers[0].name);
  const [,updateKeys]=useState(0);
+ const [cap,filterCap]=useState('');
+ const filters=[...modelTasks.map(t=>[t,taskLabels[t]]),['image','视觉理解'],['video','视频理解'],['audio','音频理解'],...modelFeatures.map(t=>[t,featureLabels[t]])];
+ const matches=(m:Model,k:string)=>!k||declaredTasks(m).some(t=>t===k)||!!m.features?.some(f=>f===k)||supportsText(m)&&!!m.inputs?.some(t=>t===k);
  const selectedProvider=providers.find(p=>p.name===vendor);
  const visibleModels=store.models.filter(m=>!vendor||m.provider===vendor);
  const filtered=visibleModels.filter(m=>{
   const c=modelConnection(m),ready=configuredModel(m)||validMediaBilling(m,m.mediaBilling);
   const modelScope=!supportsText(m)&&m.mediaBilling?m.mediaBilling.scope:c?connectionScope(c):undefined;
-  return (scope==='all'||modelScope===scope)&&
+  return matches(m,cap)&&(scope==='all'||modelScope===scope)&&
    (statusFilter==='all'||statusFilter==='unknown'&&!declaredTasks(m).length||statusFilter==='pending'&&!ready||statusFilter==='enabled'&&ready&&m.enabled||statusFilter==='disabled'&&ready&&!m.enabled)&&
    [m.name,m.provider,c?connectionLabels[c.kind]:''].join(' ').toLowerCase().includes(query.trim().toLowerCase());
  });
  const pages=Math.max(1,Math.ceil(filtered.length/12)),currentPage=Math.min(page,pages);
- const resetFilters=()=>{setQuery('');setScope('all');setStatusFilter('all');setPage(1)};
+ const resetFilters=()=>{filterCap('');setQuery('');setScope('all');setStatusFilter('all');setPage(1)};
  const connectionFields=editing!==null?<> {!managed&&supportsText(capabilities)&&<><div className="model-config-guide"><strong>文本接口</strong><p>按服务文档选择协议。外部服务使用 HTTPS，校内或本机服务可选择本地接口。填写基础地址后系统会追加请求路径。</p></div><label className="field">接入类型<select value={connectionScope(connection)} onChange={e=>switchScope(e.target.value as 'external'|'local')}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
  <label className="field">接口协议<select value={connection.kind} onChange={e=>switchProtocol(e.target.value as ConnectionKind)}>{connectionKinds.filter(k=>k==='grsai'?typeof editing==='number'&&modelConnection(store.models.find(m=>m.id===editing)||{provider:''})?.kind==='grsai':connectionScope({kind:k})===connectionScope(connection)).map(k=><option key={k} value={k}>{connectionLabels[k]}</option>)}</select></label>
  <ConfigHelp>协议决定请求格式。兼容 OpenAI 的服务选 OpenAI 兼容协议，使用 Anthropic 或 Gemini 原生接口时选择对应协议。</ConfigHelp>
@@ -323,16 +327,21 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  {selectedProvider?<ProviderPanel key={vendor} p={selectedProvider} models={store.models} onChange={()=>updateKeys(n=>n+1)} owner={user.id} onImport={(p,names,hints)=>{
   const actor=authorized();if(!actor)return;
   const added=newModels(store.models,store.nextModelId||1,p,names,hints);
-  if(!added.length){notify('这些模型已存在。');return}
-  setStore(audit({...store,nextModelId:added[added.length-1].id+1,models:[...store.models,...added]},actor,'导入 '+p.name+' 模型 '+added.length+' 个'));
-  resetFilters();setPage(Math.floor(visibleModels.length/12)+1);
-  notify('已导入 '+added.length+' 个模型，跳过 '+(names.length-added.length)+' 个重复项。');
+  const updated=backfillModels(store.models,p,names,hints);
+  if(!added.length&&!updated.length){notify('这些模型已存在。');return}
+  const byId=new Map(updated.map(m=>[m.id,m]));
+  const result='新增 '+added.length+' 个，补齐能力 '+updated.length+' 个，跳过 '+(names.length-added.length-updated.length)+' 个。';
+  setStore(audit({...store,nextModelId:added.length?added[added.length-1].id+1:store.nextModelId,
+   models:[...store.models.map(m=>byId.get(m.id)??m),...added]},actor,'同步 '+p.name+' · '+result));
+  resetFilters();setPage(Math.floor((added.length?visibleModels.length:visibleModels.findIndex(m=>byId.has(m.id)))/12)+1);
+  notify(result);
  }}/>:<div className="vendor-overview"><strong>{vendor||'全部模型'}</strong><span>选择供应商可配置密钥、同步模型</span></div>}
  {visibleModels.length>0?<><div className="course-filters"><input aria-label="搜索模型" placeholder={vendor?"搜索当前供应商模型":"搜索模型或供应商"} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
+ <select aria-label="按能力筛选" value={cap} onChange={e=>{filterCap(e.target.value);setPage(1)}}><option value="">全部能力</option>{filters.map(([k,label])=><option key={k} value={k}>{label}（{visibleModels.filter(m=>matches(m,k)).length}）</option>)}</select>
  <select aria-label="接入类型筛选" value={scope} onChange={e=>{setScope(e.target.value);setPage(1)}}><option value="all">全部接入类型</option><option value="external">外部接口</option><option value="local">本地接口</option></select>
  <select aria-label="模型状态筛选" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}><option value="all">全部状态</option><option value="unknown">待确认能力</option><option value="pending">待配置</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select>
- {(query||scope!=='all'||statusFilter!=='all')&&<button onClick={resetFilters}>清除筛选</button>}</div>
- {filtered.length>0&&<CatalogBatch key={JSON.stringify([vendor,query,scope,statusFilter])} store={store} models={filtered} apply={(changes,label)=>{
+ {(cap||query||scope!=='all'||statusFilter!=='all')&&<button onClick={resetFilters}>清除筛选</button>}</div>
+ {filtered.length>0&&<CatalogBatch key={JSON.stringify([vendor,query,scope,statusFilter,cap])} store={store} models={filtered} apply={(changes,label)=>{
    const actor=authorized();if(!actor)return;
    const byId=new Map(changes.map(m=>[m.id,m]));
    setStore(audit({...store,models:store.models.map(m=>byId.get(m.id)||m)},actor,label+' · '+changes.map(m=>m.id).join(',')));

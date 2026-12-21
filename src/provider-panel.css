@@ -11,7 +11,14 @@
 .vendor-scroll small{margin-left:auto;font-variant-numeric:tabular-nums;color:#6c7690}
 .vendor-scroll i{width:6px;height:6px;background:#24a276;border-radius:50%}
 .vendor-logo{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:#e9e6ff;color:#5547c2;font-weight:700;font-size:12px}
-.vendor-0,.vendor-11{background:#242938;color:white}.vendor-1,.vendor-9{background:#fcece3;color:#b9532e}.vendor-2,.vendor-3,.vendor-6,.vendor-8{background:#e6efff;color:#3365d4}.vendor-7,.vendor-10{background:#fff1cf;color:#a46109}
+.vendor-logo{background:#fff;border:1px solid #e6e7ef;color:#383c56}
+.vendor-logo img{display:block;width:78%;height:78%;object-fit:contain}
+.vendor-modal .modal-head h2{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere}
+.vendor-main .model-catalog-tags span{font-size:12px}
+.vendor-main .course-filters input{flex:1 1 150px}
+.vendor-main .course-filters select{font-size:13px}
+.vendor-main .model-catalog-actions button{padding:7px 4px}
+.vendor-main .model-catalog-row .model-catalog-name strong{overflow-wrap:anywhere}
 .vendor-connect{background:#f8f8fd;border:1px solid #e3e3f1;padding:18px;border-radius:12px;margin-bottom:18px}
 .vendor-line,.vendor-key,.vendor-overview{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .vendor-line .vendor-logo{width:34px;height:34px;font-size:15px}

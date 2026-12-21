@@ -1,7 +1,8 @@
+import {featureLabels} from './model-capabilities';
 import type {Model} from './identity';
 import {configuredModel,connectionLabels,connectionScope,modelConnection} from './model-connection';
 import {declaredTasks,mediaDescription,modelInputs,modelOutputs,supportsText,taskLabels} from './model-capabilities';
-import {mediaTaskLabels,mediaUnits,validMediaBilling} from './media-billing';
+import {mediaTasks,mediaTaskLabels,mediaUnits,validMediaBilling} from './media-billing';
 import type {MediaTask} from './media-billing';
 import {mediaProtocols} from './media-protocols';
 import './model-catalog.css';
@@ -12,15 +13,19 @@ export function ModelCatalogRow({model,check,onEdit,onTest,onToggle,onDelete}:{
  const text=supportsText(model),connection=modelConnection(model);
  const media=model.mediaBilling,ready=configuredModel(model)||validMediaBilling(model,media);
  const scope=connection?connectionScope(connection):media?.scope;
- const protocol=connection?connectionLabels[connection.kind]:media?media.protocol==='custom-json'?media.custom?.name||'自定义 JSON 接口':mediaProtocols[media.protocol]?.label||'未知协议':'未配置';
+ const protocol=!text&&media?media.protocol==='custom-json'?media.custom?.name||'自定义 JSON 接口':mediaProtocols[media.protocol]?.label||'未知协议':connection?connectionLabels[connection.kind]:'未配置';
  const pending=!declaredTasks(model).length;
- const status=pending?'待确认能力':!ready?text?'待配置':'待能力适配':model.enabled?'已启用':'已停用';
+ const status=pending?'待确认能力':!ready?text||mediaTasks.some(t=>declaredTasks(model).includes(t))?'待配置':'仅展示能力':model.enabled?'已启用':'已停用';
  const rates=Object.entries(media?.rates||{}) as [MediaTask,string][];
  return <tr className="model-catalog-row" role="row">
   <td className="model-catalog-identity" role="cell">
    <div className="model-catalog-name"><span className="model-catalog-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg></span><strong>{model.name}</strong><span className={'model-catalog-status '+(ready&&model.enabled?'active':'')}>{status}</span></div>
    <p>{model.provider}</p>
-   <div className="model-catalog-tags">{declaredTasks(model).map(task=><span key={task}>{taskLabels[task]}</span>)}</div>
+   <div className="model-catalog-tags">{declaredTasks(model).map(task=><span key={task}>{taskLabels[task]}</span>)}
+   {model.inputs?.includes('image')&&<span>视觉理解</span>}
+   {model.inputs?.includes('video')&&<span>视频理解</span>}
+   {model.inputs?.includes('audio')&&text&&<span>音频理解</span>}
+   {model.features?.map(f=><span key={f}>{featureLabels[f]}</span>)}</div>
    <small>{pending?'请先确认用途与输入输出':modelInputs(model).length||modelOutputs(model).length?mediaDescription(model):'未登记输入输出类型'}</small>
   </td>
   <td className="model-catalog-details" role="cell">
