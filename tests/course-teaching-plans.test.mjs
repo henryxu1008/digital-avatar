@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
-import {activeUser,saveCourseTeachingPlans,unlinkCourseTeachingPlan,updateCourseInformation,setCourseTeachingStatus,snoozeCourseReminder,scopedState,publishAssignment,saveClass,saveCourseTeachers,courseIds} from '../src/identity.ts';
+import {activeUser,saveCourseTeachingPlans,unlinkCourseTeachingPlan,updateCourseInformation,setCourseTeachingStatus,snoozeCourseReminder,setCourseReminderMuted,cancelCoursePlan,restoreCoursePlan,cancelledCoursesFor,scopedState,publishAssignment,saveClass,saveCourseTeachers,courseIds} from '../src/identity.ts';
 import {courseReminder,localDay} from '../src/course-lifecycle.ts';
 import {courseAssetInUse} from '../src/course-materials.ts';
 
@@ -46,6 +46,49 @@ test('course reminders can be deferred without changing teaching status',()=>{
  const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
  assert.ok(courseReminder(course,localDay(tomorrow)));
  assert.ok(courseReminder({...course,teachingStartDate:'2001-01-01'}));
+});
+test('course reminders can be muted and restored per class without changing access or status',()=>{
+ const {s,teacher,student}=setup();
+ const input={...s,courses:s.courses.map(c=>c.id===1?{...c,teachingStatus:'未开始',teachingStartDate:'2000-01-01'}:c)};
+ assert.equal(setCourseReminderMuted(input,student,1,'开课',true),input);
+ const muted=setCourseReminderMuted(input,teacher,1,'开课',true),course=muted.courses.find(c=>c.id===1);
+ assert.deepEqual(course.teachingReminderMuted,['开课']);assert.equal(course.teachingStatus,'未开始');
+ assert.equal(courseReminder({...course,teachingStartDate:'2001-01-01'},'2030-01-01'),'');
+ assert.deepEqual(courseIds(muted,student),courseIds(input,student));
+ assert.equal(setCourseReminderMuted(muted,teacher,1,'开课',true),muted);
+ const restored=setCourseReminderMuted(muted,teacher,1,'开课',false);
+ assert.ok(courseReminder(restored.courses.find(c=>c.id===1)));
+ const started=setCourseTeachingStatus(muted,teacher,1,'进行中');
+ assert.equal(started.courses.find(c=>c.id===1).teachingReminderMuted,undefined);
+});
+test('cancel and restore a planned class without losing history or granting access to other teachers',()=>{
+ const {s,teacher,other,student}=setup();
+ const input={...s,courses:s.courses.map(c=>c.id===1?{...c,teachingStatus:'未开始',teachingStartDate:'2000-01-01'}:c)};
+ assert.equal(cancelCoursePlan(input,student,1,'无需上课'),input);
+ assert.equal(cancelCoursePlan(input,other,1,'无需上课'),input);
+ assert.equal(cancelCoursePlan(input,teacher,1,'  '),input);
+ const cancelled=cancelCoursePlan(input,teacher,1,'本学期不开设');
+ assert.ok(cancelled.courses.find(c=>c.id===1).teachingCancellation);
+ assert.deepEqual(cancelled.works,input.works);
+ assert.ok(!courseIds(cancelled,student).includes(1));assert.ok(!courseIds(cancelled,teacher).includes(1));
+ assert.equal(courseReminder(cancelled.courses.find(c=>c.id===1)),'');
+ assert.equal(publishAssignment(cancelled,teacher,1,'越权','题目'),cancelled);
+ assert.ok(cancelledCoursesFor(cancelled,teacher).some(c=>c.id===1));assert.equal(cancelledCoursesFor(cancelled,other).some(c=>c.id===1),false);
+ assert.equal(restoreCoursePlan(cancelled,other,1),cancelled);
+ const restored=restoreCoursePlan(cancelled,teacher,1);
+ assert.ok(courseIds(restored,student).includes(1));assert.equal(restored.courses.find(c=>c.id===1).teachingCancellation,undefined);
+ assert.deepEqual(restored.works,input.works);
+});
+test('cancelled class stays isolated when the shared course is renamed and restores with current metadata',()=>{
+ const {s,teacher}=setup();
+ const input={...s,classes:[...s.classes,{id:'C03',name:'三班',orgId:s.classes[0].orgId,teacherId:teacher.id,studentIds:[]}]};
+ const grouped=saveCourseTeachingPlans(input,teacher,1,[{classId:'C03',start:'2027-01-01',end:''}]);
+ const second=grouped.courses.find(c=>c.classId==='C03'),first=grouped.courses.find(c=>c.id===1);
+ const cancelled=cancelCoursePlan(grouped,teacher,second.id,'本班无需上课');
+ const renamed=updateCourseInformation(cancelled,teacher,first.id,{name:'新的课程名称',academicYear:first.academicYear,semester:first.semester,courseIntro:'新简介',teachingStatus:first.teachingStatus});
+ assert.notEqual(renamed,cancelled);assert.equal(renamed.courses.find(c=>c.id===second.id).name,second.name);
+ const restored=restoreCoursePlan(renamed,teacher,second.id),record=restored.courses.find(c=>c.id===second.id);
+ assert.equal(record.name,'新的课程名称');assert.equal(record.teachingStartDate,'2027-01-01');assert.equal(record.courseGroupId,first.courseGroupId);
 });
 test('adding a class teacher does not grant unrelated courses',()=>{
  const {s,teacher,other,student}=setup(),admin=activeUser(s,'A001'),cls=s.classes.find(c=>c.id==='C01');

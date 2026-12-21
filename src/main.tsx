@@ -28,7 +28,7 @@ import {ServiceUsagePanel} from './service-usage-panel';
 import {courseServiceEntry} from './market-conversations';
 import {updateCourseInformation,saveCourseTeachingPlans,unlinkCourseTeachingPlan,addCourseForClasses} from './identity';
 import {coursePhase,validTeachingDates,submissionIssue,canPublishCourseWork,actionableWork,experimentSubmissionIssue} from './course-lifecycle';
-import {setCourseTeachingStatus,snoozeCourseReminder} from './identity';
+import {setCourseTeachingStatus,snoozeCourseReminder,setCourseReminderMuted,cancelCoursePlan,restoreCoursePlan} from './identity';
 import {TeacherCourseManagement} from './teacher-course-management';
 import {deleteCourse} from './course-deletion';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -474,7 +474,10 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  onPlans={(id,plans)=>{const next=saveCourseTeachingPlans(store,user,id,plans);if(next===store){setToast('教学计划未保存，请检查班级授权、日期或同名课程');return false}setStore(next);setToast('班级教学计划已保存');return true}}
  onUnlink={id=>{const next=unlinkCourseTeachingPlan(store,user,id);if(next===store){setToast('解除失败，请检查课程授权');return false}setStore(next);setToast('已解除关联，班级课程记录已保留');return true}}
  onTransition={(id,to)=>{const next=setCourseTeachingStatus(store,user,id,to);if(next===store){setToast('状态未更新，请检查课程授权');return false}setStore(next);setToast(to==='已结束'?'课程已结课':'课程已开课');return true}}
- onSnooze={id=>{const next=snoozeCourseReminder(store,user,id);if(next!==store){setStore(next);setToast('已延后至明天提醒')}}}
+ onSnooze={id=>{const next=snoozeCourseReminder(store,user,id);if(next!==store){setStore(next);setToast('已延后至明天提醒')}else setToast('提醒未延后，课程状态或授权可能已变更')}}
+ onReminder={(id,kind,muted)=>{const next=setCourseReminderMuted(store,user,id,kind,muted);if(next!==store){setStore(next);setToast(muted?'已关闭本班'+kind+'提醒，可在课程详情恢复':'已恢复本班'+kind+'提醒')}else setToast('提醒设置未更新，请检查课程权限')}}
+ onCancelCourse={(id,reason)=>{const next=cancelCoursePlan(store,user,id,reason);if(next===store)return false;setStore(next);setToast('已取消本班安排，历史记录已保留');return true}}
+ onRestoreCourse={id=>{const next=restoreCoursePlan(store,user,id);if(next===store)return false;setStore(next);setToast('本班课程已恢复');return true}}
  onDelete={id=>{const next=deleteCourse(store,user,id);if(next===store){setToast('课程无法删除，请检查关联记录和权限');return false}setStore(next);setToast('课程已删除，审计快照已保留');return true}}
  onNavigate={(p,id)=>{if(p==='技能商品'){if(!go(p))return;setCourseProductTarget(id);setTeacherCourseReturn({id,page:p});return}if(!go(p))return;setTeacherCourseReturn({id,page:p});setCourseId(id);if(p==='作业与测验'){setWorkCourseFilter(String(id));setWorkStatusFilter('全部')}if(p==='实验安排'||p==='实验成果')setExperimentTarget({courseId:id});if(p==='学情分析')setStudyCourseTarget(id)}}/>}
  {page==='教材与资料'&&role==='教师端'&&<TeacherCourseFiles key={course.id} store={store} user={user} courseId={course.id} onCourse={selectTeacherCourse} setStore={setStore} notify={setToast}/>}

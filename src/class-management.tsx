@@ -77,7 +77,7 @@ function ClassDetail({store,user,cls,onClose}:{store:Store;user:User;cls:Classro
  </div>
  <div className="class-detail-sections">
   <section><h3>关联课程 <span>{courses.length}</span></h3>
-   {courses.length?<ul>{courses.map(c=><li key={c.id}><b>{c.name}</b><small>授课教师：{courseTeacherIds(store,c).map(id=>store.users.find(u=>u.id===id)?.name||id).join('、')||'未分配'}</small></li>)}</ul>:<p className="class-detail-empty">暂无关联课程</p>}
+   {courses.length?<ul>{courses.map(c=><li key={c.id}><b>{c.name}{c.teachingCancellation?' · 已取消':''}</b><small>授课教师：{courseTeacherIds(store,c).map(id=>store.users.find(u=>u.id===id)?.name||id).join('、')||'未分配'}</small></li>)}</ul>:<p className="class-detail-empty">暂无关联课程</p>}
   </section>
   <section><h3>授权学生 <span>{cls.studentIds.length}</span></h3>
    {members.length?<ul>{members.map(u=><li key={u.id}><b>{u.name}</b><small>{u.studentNumber?'学号 '+u.studentNumber+' · ':''}{u.id}{u.status==='停用'?' · 已停用':''}</small></li>)}</ul>:<p className="class-detail-empty">{cls.studentIds.length?'学生资料暂不可用':'暂无授权学生'}</p>}
@@ -102,7 +102,7 @@ function CourseTeacherAssignments({store,cls,onClose,onSave}:{store:Store;cls:Cl
   <p>{cls.name} · {cls.id}</p><p className="muted">按课程选择本班授课教师。调整后教师仅能维护获分配的课程，班级名单权限保持独立。</p>
   <div className="class-course-assignment-filters"><input aria-label="搜索课程" placeholder="搜索课程或学期" value={query} onChange={e=>setQuery(e.target.value)}/><button type="button" aria-pressed={unassigned} onClick={()=>setUnassigned(!unassigned)}>{unassigned?'查看全部':'仅看未分配'}</button></div>
   <small className="muted">共 {courses.length} 门课程 · {courses.filter(c=>!(draft[c.id]||[]).length).length} 门未分配</small>
-  <div className="class-course-assignment-list">{visible.map(c=><fieldset key={c.id}><legend>{c.name} · {c.academicYear||'未设置学年'} {c.semester}</legend>
+  <div className="class-course-assignment-list">{visible.map(c=><fieldset key={c.id}><legend>{c.name} · {c.academicYear||'未设置学年'} {c.semester}{c.teachingCancellation?' · 已取消':''}</legend>
    <small>{c.teacherIds===undefined?'当前沿用班级教师，保存调整后按课程授权。':`已选 ${(draft[c.id]||[]).length} 位教师`}</small>
    {classTeacherIds(cls).map(id=>{const teacher=store.users.find(u=>u.id===id),checked=(draft[c.id]||[]).includes(id);return <label key={id}><input type="checkbox" checked={checked} disabled={(!teacher||teacher.status!=='启用')&&!checked} onChange={e=>setDraft(d=>({...d,[c.id]:e.target.checked?[...(d[c.id]||[]),id]:(d[c.id]||[]).filter(x=>x!==id)}))}/>{teacher?.name||id} · {teacher?.employeeNumber||id}</label>})}
    {!classTeacherIds(cls).length&&<small>请先编辑班级并添加授课教师。</small>}
