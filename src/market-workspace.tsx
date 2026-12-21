@@ -23,7 +23,8 @@ import {VisitorProfilePanel} from './visitor-profile-panel';
 import {ProfilePhoto} from './profile-photo-field';
 import {VisitorContactChoice} from './visitor-contact-choice';
 import type {VisitorContactKind} from './visitor-contact-choice';
-import {createLead,publicProfile,recordVisit} from './consultation';
+import {createLead,publicProfile} from './consultation';
+import {recordMarketplaceEntry} from './product-attribution';
 import type {ConsultationInput} from './consultation';
 import type {Dispatch,SetStateAction} from 'react';
 import {learningModes} from './identity';
@@ -83,7 +84,6 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  useEffect(()=>{
   if(product&&!entry?.products.some(p=>p.id===product)){setProduct('');setNotice('所选服务已变更或下架，请重新选择。')}
  },[entry,product]);
- const visit=useRef(crypto.randomUUID());
  const logRef=useRef<HTMLDivElement>(null),nearBottom=useRef(true);
  const [showLatest,setShowLatest]=useState(false);
  const trackScroll=()=>{const log=logRef.current;if(!log)return;nearBottom.current=log.scrollHeight-log.scrollTop-log.clientHeight<72;setShowLatest(!nearBottom.current)};
@@ -141,8 +141,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  },[retrievalKey]);
  const quote=!mediaIntent&&entry&&(text.trim()||pendingFile)&&retrievalReady&&attachmentReady?serviceTurnEstimate(store,entry,buyerId,text.trim()||'附件：'+pendingFile!.name,documentHit,mode,evidence,realMode?realModel?.id:undefined,conversation?.id,modelPricing):undefined;
  useEffect(()=>{if(nearBottom.current)goLatest()},[conversation?.messages.length]);
- useEffect(()=>{if(route&&(!('userId' in principal)||principal.userId!==route.ownerId))setStore(s=>recordVisit(s,route,visit.current))},[entryKey,setStore]);
- const submitLead=()=>{if(!route)return;const result=createLead(store,route,lead,'对话引导');if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
+ const submitLead=()=>{if(!route)return;const productId=entryKey.startsWith('service:')?entry?.products[0]?.id:undefined;const result=createLead(store,route,lead,'对话引导',productId);if(result.error){setNotice(result.error);return}if(result.id){setStore(result.store);setReceipt(result.id);setConsult(false);setNotice('')}};
  if(!entry||conversation?.archivedAt){
   if(conversation)return <div className="market-chat"><div className="market-chat-head"><h2>历史会话</h2><p>{conversation.archivedAt?'会话已归档，恢复后可继续对话。':'资源已下架或授权已失效，历史记录仅供查看。'}</p></div>
    <div ref={logRef} onScroll={trackScroll} tabIndex={0} className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment} autoPreview={m.role==='分身'} />}</div>
@@ -328,7 +327,7 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
    finishLogin(visitorId);
   }catch(e){setError(e instanceof Error?e.message:'登录失败')}finally{setBusy(false)}
  }
- function finishLogin(visitorId:string){sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');history.replaceState({...history.state,visitorView:{page,entryKey}},'');setAuthMode('browse');setPassword('');setRepeat('');setError('')}
+ function finishLogin(visitorId:string){const pending=sessionStorage.getItem('visitor-market-return');if(pending){const selected=entries.find(e=>e.key===pending);setStore(s=>recordMarketplaceEntry(s,selected,visitorKey(visitorId)))}sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');history.replaceState({...history.state,visitorView:{page,entryKey}},'');setAuthMode('browse');setPassword('');setRepeat('');setError('')}
  async function sendCode(){
   if(sending||cooldown)return;
   setError('');
@@ -355,7 +354,7 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   }catch(e){setError(e instanceof Error?e.message:'注册失败')}finally{setBusy(false)}
  }
  function showAuth(mode:'browse'|'login'|'register'){setAuthMode(mode);setError('');setPassword('');setRepeat('');setChallenge(undefined);setCode('');if(mode==='login'){setLoginMethod('账号密码');setAccount('V001')}if(mode==='register'){setEmail('');setContactType('sms')}}
- function chat(e:MarketEntry){setSelectedSession('');rememberView('我的会话',e.key);setEntryKey(e.key);setPage('我的会话')}
+ function chat(e:MarketEntry){if(!visitor)return;const viewer=visitorKey(visitor.id);setStore(s=>recordMarketplaceEntry(s,e,viewer));setSelectedSession('');rememberView('我的会话',e.key);setEntryKey(e.key);setPage('我的会话')}
  function navigate(p:string){setSelectedSession('');rememberView(p);setFocusedOrder('');setFocusedUsage('');setPage(p);setAccountMenu(false);setEntryKey('');if(p==='我的会话')setSessionQuery('')}
  function openLedgerRecord(kind:'orderId'|'usageId',id:string){
   navigate('服务记录');
