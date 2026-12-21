@@ -1,3 +1,4 @@
+import {remoteMemory} from './memory-client.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User} from './identity.ts';
@@ -6,7 +7,7 @@ export type MemoryScope='用户级'|'分身级'|'会话级';
 export type AvatarMemory={id:string;scope:MemoryScope;avatarId?:number;sessionId?:string;title:string;content:string;createdAt:string;updatedAt:string;enabled:boolean;courseId?:number;source?:'手动录入'|'受控会话提取'|'学习记录';sourceRef?:string;learningPoint?:string;sourceRefs?:string[];suppressed?:boolean};
 export type MemorySettings={enabled:boolean;disabledAvatarIds:number[];enabledCourseIds?:number[]};
 function personal(s:Store,u:User){const actor=activeUser(s,u.id);return isPersonalUser(actor)?s.personal[actor.id]:undefined}
-export function memoriesFor(s:Store,u:User):AvatarMemory[]{return personal(s,u)?.memories||[]}
+export function memoriesFor(s:Store,u:User):AvatarMemory[]{return remoteMemory?[]:personal(s,u)?.memories||[]}
 export function memorySettings(s:Store,u:User):MemorySettings{return personal(s,u)?.memorySettings||{enabled:false,disabledAvatarIds:[]}}
 export function setMemorySettings(s:Store,u:User,enabled:boolean,avatarId?:number):Store{
  const p=personal(s,u);if(!p||avatarId!==undefined&&!p.avatars.some(a=>a.id===avatarId))return s;
@@ -34,14 +35,14 @@ export function recallMemory(s:Store,u:User,avatarId:number,query:string,session
 }
 
 /** Preserve the effective privacy state when retiring the old global switch. */
-export function avatarMemoryEnabled(s:Store,u:User,id:number){const p=personal(s,u),m=memorySettings(s,u);return !!p?.avatars.some(a=>a.id===id)&&m.enabled&&!m.disabledAvatarIds.includes(id)}
+export function avatarMemoryEnabled(s:Store,u:User,id:number){const p=personal(s,u),m=memorySettings(s,u);return !remoteMemory&&!!p?.avatars.some(a=>a.id===id)&&m.enabled&&!m.disabledAvatarIds.includes(id)}
 export function setAvatarMemoryEnabled(s:Store,u:User,id:number,enabled:boolean):Store{
  const p=personal(s,u);if(!p?.avatars.some(a=>a.id===id))return s;const old=memorySettings(s,u);
  const disabled=new Set(old.enabled?old.disabledAvatarIds:p.avatars.map(a=>a.id));
  if(enabled)disabled.delete(id);else disabled.add(id);
  return {...s,personal:{...s.personal,[u.id]:{...p,memorySettings:{...old,enabled:true,disabledAvatarIds:[...disabled]},memorySessions:!enabled?{...p.memorySessions,[String(id)]:undefined}:p.memorySessions}}};
 }
-export function courseMemoryEnabled(s:Store,u:User,cid:number){return !!personal(s,u)&&courseIds(s,u).includes(cid)&&!!memorySettings(s,u).enabledCourseIds?.includes(cid)}
+export function courseMemoryEnabled(s:Store,u:User,cid:number){return !remoteMemory&&!!personal(s,u)&&courseIds(s,u).includes(cid)&&!!memorySettings(s,u).enabledCourseIds?.includes(cid)}
 export function setCourseMemoryEnabled(s:Store,u:User,cid:number,enabled:boolean):Store{
  const p=personal(s,u);if(!p||!courseIds(s,u).includes(cid))return s;const old=memorySettings(s,u),ids=new Set(old.enabledCourseIds||[]);
  if(enabled)ids.add(cid);else ids.delete(cid);

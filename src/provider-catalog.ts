@@ -1,3 +1,4 @@
+import {validCapabilities} from './model-capabilities.ts';
 import type {ModelConnection} from './model-connection';
 import {discover} from './provider-metadata.ts';
 import type {Discovery} from './provider-metadata';
@@ -141,4 +142,10 @@ export function backfillModels(models:Model[],p:Provider,names:string[],hints:Ma
   const info=hints.get(m.name)!;
   return {...m,...info,contextWindow:m.contextWindow??info.contextWindow};
  });
+}
+
+// Embedding and reranking are independently usable without a text or media route.
+export function memoryModel(m:Model){
+ return providerFor(m)?.kind==='cloud-compatible'&&validModelName(m.name)&&validCapabilities(m)&&
+  !!m.tasks?.some(t=>t==='embedding'||t==='rerank');
 }
