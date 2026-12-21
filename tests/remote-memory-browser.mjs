@@ -11,7 +11,7 @@ const web=await createServer({server:{host:'127.0.0.1',port,strictPort:true},def
  plugins:[{name:'signed-memory-fixture',enforce:'pre',configureServer(server){
   server.middlewares.use('/api/skill-gateway',async(req,res)=>{
    const chunks=[];for await(const c of req)chunks.push(c);
-   const result=await f.handle({headers:req.headers,method:req.method,body:JSON.parse(Buffer.concat(chunks))});
+   const result=await f.handle({headers:req.headers,method:req.method,body:chunks.length?JSON.parse(Buffer.concat(chunks)):undefined});
    res.writeHead(result.status,result.headers);res.end(JSON.stringify(result.body));
   });
  }}]});
