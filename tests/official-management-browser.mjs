@@ -1,0 +1,42 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+const origin='http://127.0.0.1:4391';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4391','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2','A001')});
+ const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
+ await page.goto(route('管理端','知识库治理'));
+ await page.getByRole('button',{name:'新建知识库'}).click();
+ let dialog=page.getByRole('dialog',{name:'知识库信息'});
+ await dialog.getByLabel('知识库名称').fill('公共经济知识');
+ await dialog.getByRole('button',{name:'保存',exact:true}).click();
+ await page.getByRole('button',{name:'查看资料'}).click();
+ await page.getByRole('button',{name:'添加资料'}).click();
+ dialog=page.getByRole('dialog',{name:'添加资料'});
+ await dialog.getByLabel('资料标题').fill('税收原则');
+ await dialog.getByLabel('正文').fill('税收原则包括公平原则和效率原则。');
+ await dialog.getByRole('button',{name:'保存',exact:true}).click();
+ await page.getByText('税收原则',{exact:true}).waitFor();
+ await page.evaluate(()=>{const k='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(k));s.models=[{id:77,name:'local-model',provider:'Local',enabled:true,connection:{kind:'ollama',endpoint:'http://localhost:11434'},inputs:['text'],outputs:['text'],tasks:['chat']}];localStorage.setItem(k,JSON.stringify(s))});
+ await page.goto(route('管理端','商品管理'));await page.reload();
+ await page.getByRole('button',{name:'创建官方分身'}).click();
+ dialog=page.getByRole('dialog',{name:'官方智能分身配置'});
+ await dialog.getByLabel('分身名称').fill('公共经济助手');
+ await dialog.getByLabel('用途说明').fill('讲解公共经济学');
+ await dialog.getByLabel('任务指引').fill('解释税收原则。');
+ await dialog.getByRole('button',{name:'能力配置'}).click();
+ await dialog.getByLabel('对话模型').selectOption('77');
+ await dialog.getByLabel(/公共经济知识/).check();
+ await dialog.getByRole('button',{name:'发布设置'}).click();
+ await dialog.getByLabel('计费方式').selectOption('product');
+ await dialog.getByLabel('输入费率').fill('1');
+ await dialog.getByLabel('输出费率').fill('2');
+ await dialog.getByRole('button',{name:'保存并发布'}).click();
+ await page.getByRole('heading',{name:'公共经济助手'}).waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('Official knowledge and avatar management browser flow passed');
+}finally{await browser?.close();server.kill()}

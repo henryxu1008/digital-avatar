@@ -262,7 +262,8 @@ export function translate(value:string):string{
  const label=serviceLabel(value);
  if(language==='zh')return label;
  const serviceNames:Record<string,string>={'智能服务':'Intelligent Services','服务管理':'Service Management','平台服务':'Platform Services','师生服务':'Teacher and Student Services','课程专属服务':'Course-exclusive Service','智能服务与订单':'Intelligent Services and Orders','服务对话':'Service Conversation','服务会话':'Service Conversation','服务收益':'Service Revenue','服务对话轮次':'Service Conversation Turns','前往智能服务':'Go to Intelligent Services','暂无已发布服务':'No published services yet','服务详情':'Service Details','服务名称':'Service Name','课程服务':'Course Services','课程与服务':'Courses and Services'};
- const exact=serviceNames[label]||dictionary.get(label)||dictionary.get(value);if(exact)return exact;
+ const adminNames:Record<string,string>={'资源广场管理':'Resource Marketplace Management','知识库管理':'Knowledge Base Management'};
+ const exact=adminNames[label]||serviceNames[label]||dictionary.get(label)||dictionary.get(value);if(exact)return exact;
  // Translate UI labels around dynamic values without translating user data.
  for(const [zh,en] of [['你好，','Hello, '],['搜索','Search '],['取消收藏 ','Remove favorite ']] as const){if(value.startsWith(zh))return en+value.slice(zh.length)}
  return value;

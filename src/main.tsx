@@ -27,6 +27,7 @@ import {StudentTaskPanel,StudentNoticePanel} from './student-dashboard-panels';
 import {MarketDirectory} from './market-directory';
 import {marketEntries,marketSessions} from './market-conversations';
 import {ResourceProductManagement} from './resource-product-management';
+import {OfficialKnowledgePanel} from './official-knowledge-panel';
 import {ServiceUsagePanel} from './service-usage-panel';
 import {courseServiceEntry} from './market-conversations';
 import {updateCourseInformation,saveCourseTeachingPlans,unlinkCourseTeachingPlan,addCourseForClasses} from './identity';
@@ -355,7 +356,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  const pageSpec=getPage(role,page);const pageGroup=getGroup(role,page);
  const childLabels:Record<string,string>={'我的课程':'课程列表','我的分身':'分身列表','课程管理':'课程列表','作业与测验':'作业管理','用户与权限':'角色与权限','模型管理':'模型目录','积分与账务':'钱包与流水'};
  const teacherLabels:Record<string,string>={'AI学习工作台':'教学工作台','学习笔记':'备课笔记','学习产物':'教学产物','实验积分':'教学积分'};
- const displayLabel=(title:string)=>translate(role==='管理端'&&title==='人工受理台'?'工单中心':role==='管理端'&&title==='场景路由'?'模型分配':role==='教师端'?teacherLabels[title]||title:title);
+ const displayLabel=(title:string)=>translate(role==='管理端'?({'人工受理台':'工单中心','场景路由':'模型分配','商品管理':'资源广场管理','知识库治理':'知识库管理'} as Record<string,string>)[title]||title:role==='教师端'?teacherLabels[title]||title:title);
  const childLabel=(title:string,group:string)=>displayLabel(title==='场景路由'?'模型分配':title!==group?title:childLabels[title]||title);
  const courseDraftStart=useRef('');
  const [courseFormError,setCourseFormError]=useState('');
@@ -529,6 +530,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
 
 
  {role==='管理端'&&page==='商品管理'&&<ResourceProductManagement store={store} user={user} agents={featuredAgents} setStore={setStore} notify={setToast}/>}
+ {role==='管理端'&&page==='知识库治理'&&canManageAdminPage(store,user,page)&&<OfficialKnowledgePanel store={store} user={user} setStore={setStore} notify={setToast}/>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='订单管理'&&<><div className="heading"><div><h1>订单管理</h1><p>查看服务使用、结算及历史订单。</p></div></div><TrainingGovernance store={store} user={user} setStore={setStore} notify={setToast} mode="orders"/><ServiceUsagePanel store={store} principalId={user.id} mode="admin"/><MediaUsagePanel store={store}/><SkillCreationUsagePanel store={store} userId={user.id} admin/><TokenUsagePanel store={store} userId={user.id} admin/></>}
 
 
