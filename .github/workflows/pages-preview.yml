@@ -1,7 +1,8 @@
-name: Prototype Pages Preview
+name: CI and Pages
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
     inputs:
       confirm_preview:
@@ -11,28 +12,29 @@ on:
         default: false
 permissions:
   contents: read
-  pages: write
-  id-token: write
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirm_preview == true)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       release_sha: ${{ steps.release.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
       - name: Verify exact source revision
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/configure-pages@v5
-      - run: npm install --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-node22-
+      - run: npm ci --no-audit --no-fund --prefer-offline
       - run: node --experimental-strip-types --test tests/*.test.mjs
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser:all
       - run: npm run build -- --base=./
         env:
           VITE_VERIFICATION_API_URL: ${{ vars.VITE_VERIFICATION_API_URL }}
@@ -49,10 +51,52 @@ jobs:
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           find dist -name '*.map' -type f -delete
       - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: dist
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-node22-
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Identify Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: browser-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      - name: Install Chromium and system dependencies
+        if: steps.browser-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install system dependencies for cached Chromium
+        if: steps.browser-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Run browser shard ${{ matrix.shard }}/4
+        run: node tests/run-browser-tests.mjs --shard=${{ matrix.shard }}/4
+
   deploy:
-    needs: build
+    needs: [build, browser]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name == 'push' || inputs.confirm_preview == true)
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     concurrency:
       group: digital-avatar-pages-deploy
