@@ -70,7 +70,7 @@ try{
  await page.goto(route('学生端','订单管理'));await btn('查看会话').first().waitFor();await btn('查看会话').first().click();
  await page.getByRole('log',{name:'资源会话'}).waitFor();
  await btn('← 返回资源广场').click();await btn('我的资源会话').click();
- const records=page.locator('.market-session-list .business-record');assert.equal(await records.count(),2);
+ const records=page.locator('.directory-session-row');assert.equal(await records.count(),2);
  await records.nth(1).getByRole('button',{name:'打开会话'}).click();await page.getByRole('log',{name:'资源会话'}).getByText('第一段问题').waitFor();
  assert.equal(await page.getByRole('log',{name:'资源会话'}).getByText('第二段问题').count(),0);
  assert.deepEqual(errors,[]);console.log('Resource operations browser flow passed');
