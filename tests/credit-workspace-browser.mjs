@@ -79,12 +79,8 @@ try{
  await p.getByLabel('抽成比例（%）').fill('30');await q.getByLabel('抽成比例（%）').fill('40');
  await q.getByRole('button',{name:'保存规则'}).click();
  await p.getByRole('button',{name:'载入最新规则'}).click();assert.equal(await p.getByLabel('抽成比例（%）').inputValue(),'40');
- await p.getByRole('button',{name:'设置上限'}).first().click();
- await q.getByRole('button',{name:'设置上限'}).first().click();
- await q.getByRole('dialog',{name:'课程发放额度'}).getByLabel('月度上限').fill('200');
- await q.getByRole('button',{name:'保存额度'}).click();
- const budget=p.getByRole('dialog',{name:'课程发放额度'});await budget.getByRole('button',{name:'载入最新额度'}).click();
- assert.equal(await budget.getByLabel('月度上限').inputValue(),'200');await budget.getByRole('button',{name:'取消'}).click();
+ assert.equal(await p.getByRole('button',{name:'设置上限'}).count(),0);
+ assert.equal(await q.getByRole('button',{name:'设置上限'}).count(),0);
  await q.close();
  // Retrying requires confirmation and never credits successful recipients again.
  await p.evaluate(()=>{

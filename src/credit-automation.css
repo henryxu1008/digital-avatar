@@ -97,6 +97,20 @@
 .ca-root .ca-tabs button{min-width:100px;padding:8px 17px;border:1px solid transparent;border-radius:8px;min-height:36px;background:transparent;color:#596780;font-size:14px}
 .ca-root .ca-tabs button[aria-selected=true]{background:#fff;border-color:#e2dff1;box-shadow:0 1px 3px #29234914;color:#5140bd;font-weight:600}
 .ca-content{display:grid;gap:12px;min-width:0}
+.ca-settings-layout,.ca-options-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;min-width:0}
+.ca-settings-layout{align-items:stretch}
+.ca-settings-layout>.ca-panel{align-content:start}
+.ca-settings-layout .ca-three{grid-template-columns:1fr}
+.ca-settings-layout .ca-sub{grid-template-columns:minmax(48px,.45fr) repeat(2,minmax(0,1fr));align-items:center;gap:10px;padding:10px 12px}
+.ca-settings-layout .ca-sub h4{margin:0}
+.ca-options-layout>details[open]{grid-column:1/-1}
+@media(max-width:900px){
+ .ca-settings-layout,.ca-options-layout{grid-template-columns:1fr}
+}
+@media(max-width:480px){
+ .ca-settings-layout .ca-sub{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ca-settings-layout .ca-sub h4{grid-column:1/-1}
+}
 .ca-overview{padding:20px 24px;gap:16px;border-radius:13px}
 .ca-overview-numbers{margin-top:16px}
 .ca-overview-action{justify-items:end;min-width:0}

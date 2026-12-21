@@ -1,3 +1,4 @@
+import {randomId} from './random-id.ts';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {Store,User} from './identity';
 import {roundPoints} from './identity';
@@ -98,7 +99,9 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
   if(!selected.size||!validAmount)return;
   if(missing){setError('部分已选账户已停用，请在已选名单中移除后重试。');return}
   confirming.current=false;setError('');setPreviewPage(0);setRepeatConfirmed(false);
-  setPending({id:crypto.randomUUID(),role,amount:Number(amount),note:note.trim(),scopeLabel:'筛选与勾选 · '+selected.size+' 人',recipientIds:[...selected]});
+  try{
+   setPending({id:randomId(),role,amount:Number(amount),note:note.trim(),scopeLabel:'筛选与勾选 · '+selected.size+' 人',recipientIds:[...selected]});
+  }catch(e){setError(e instanceof Error?e.message:'无法打开核对窗口，请重试。')}
  }
  function confirm(){
   if(!pending||confirming.current||pendingMissing||matchingJob&&!repeatConfirmed||runner.runningId)return;

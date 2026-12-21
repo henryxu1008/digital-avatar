@@ -1,3 +1,4 @@
+import {randomId} from './random-id.ts';
 import {activeUser,audit,emptyPersonal,roundPoints,type Store,type User} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import {defaultCreditAutomation,automationRuleIssues,planCreditAutomation,type AutomationSnapshot,type CreditAutomationRule,type AutomationAward} from './credit-automation-engine.ts';
@@ -21,7 +22,7 @@ export function saveAutomationRule(s:Store,u:User,rule:CreditAutomationRule,expe
  if(automationRule(s).version!==expected)throw Error('规则已更新，请重新载入后修改。');
  const issues=automationRuleIssues(rule);
  if(issues.length)throw Error(issues.join(' '));
- return audit({...s,creditAutomationActorId:a.id,creditAutomationRule:{...rule,version:crypto.randomUUID()}},a,'更新自动积分发放规则');
+ return audit({...s,creditAutomationActorId:a.id,creditAutomationRule:{...rule,version:randomId()}},a,'更新自动积分发放规则');
 }
 // Validate the entire set before changing wallets. Stable award IDs also protect imports from retries.
 export function applyAutomationAwards(s:Store,u:User,awards:AutomationAward[]):Store{

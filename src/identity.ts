@@ -1,3 +1,4 @@
+import {randomId} from './random-id.ts';
 import {validAnnouncementMedia} from './announcement-media.ts';
 import {coursePhase,courseReminder,localDay,canPublishCourseWork,submissionIssue,validTeachingDates} from './course-lifecycle.ts';
 import {archiveUnassignedDemoCourse} from './course-ownership.ts';
@@ -5,7 +6,6 @@ import {canManageAdminPage,canManageGroup,accountRoleEnabled,migrateAdminRolePag
 import {pruneRetiredDemoAccounts} from './demo-account-cleanup.ts';
 import {normalizeStudentNumber,studentNumberIssue,studentIdentifierIssue} from './student-number.ts';
 import {normalizeEmployeeNumber,employeeNumberIssue} from './employee-number.ts';
-import {canGrantCourse} from './course-grant-budget.ts';
 import {contentBlocked} from './content-safety.ts';
 import {migrateDemoMemories} from './demo-memories.ts';
 import {spendablePoints,sharedDebitParts} from './wallet-allocation.ts';
@@ -157,7 +157,7 @@ export function scopedState(s:Store,u:User):State{
  const ledger=owners.flatMap(id=>(s.personal[id]?.ledger||[]).filter(l=>u.role!=='教师端'||!!l.classId&&classIds.has(l.classId)).map(x=>({...x,ownerId:id}))).sort((a,b)=>b.id-a.id);
  return{courses,works:s.works.filter(workAllowed).map(w=>u.role==='学生端'?studentWork(w):w),avatars:u.role!=='管理端'?own.avatars:[],models:canManageAdminPage(s,u,'模型管理')?s.models:[],points:roundPoints(u.role==='教师端'?ledger.reduce((n,l)=>n+l.amount,0):owners.reduce((n,id)=>n+(s.personal[id]?.points||0),0)),ledger,notes:u.role!=='管理端'?own.notes:[],notices:s.notices.filter(n=>!n.withdrawnAt&&classIds.has(n.classId)).map(n=>n.message)}
 }
-export function audit(s:Store,u:User,action:string):Store{return{...s,audits:[{id:crypto.randomUUID(),actorId:u.id,action,time:new Date().toISOString()},...s.audits]}}
+export function audit(s:Store,u:User,action:string):Store{return{...s,audits:[{id:randomId(),actorId:u.id,action,time:new Date().toISOString()},...s.audits]}}
 export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  const u=activeUser(s,user.id);if(!u)return s;
  const before=scopedState(s,u),after=fn(before),workMap=new Map(after.works.map(w=>[w.id,w]));
@@ -226,7 +226,7 @@ export function saveCourseTeachingPlans(s:Store,u:User,id:number,plans:CourseTea
   if(conflict&&(!p.existingCourseId||conflict.id!==p.existingCourseId||linkedElsewhere||conflict.academicYear!==anchor.academicYear||conflict.semester!==anchor.semester))return s;
   if(!conflict&&p.existingCourseId!==undefined)return s;
  }
- const groupId=anchor.courseGroupId||crypto.randomUUID();
+ const groupId=anchor.courseGroupId||randomId();
  let nextId=Math.max(0,...(s.retiredCourseIds||[]),...s.courses.map(c=>c.id),...(s.archivedDemoCourses||[]).map(c=>c.id),...(s.archivedCourses||[]).map(c=>c.id))+1;
  const byClass=new Map(plans.map(p=>[p.classId,p]));
  const courses=s.courses.map(c=>{const member=group.some(g=>g.id===c.id),p=byClass.get(c.classId),link=!!p&&p.existingCourseId===c.id;if(!member&&!link)return c;return {...c,courseGroupId:groupId,...(link?{name:anchor.name,academicYear:anchor.academicYear,semester:anchor.semester,courseIntro:anchor.courseIntro}:{}),...(p?{teachingStartDate:p.start,teachingEndDate:p.end}:{})}});
@@ -271,7 +271,7 @@ export function setCourseReminderMuted(s:Store,u:User,id:number,kind:'开课'|'�
 export function publishAssignment(s:Store,u:User,courseId:number,title:string,question:string,meta?:{kind?:Work['kind'];dueAt?:string;referenceAnswer?:string;assignmentId?:string;sourceQuestion?:{id:string;version:number};questions?:AssignmentQuestionInput[]}):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId)||!title.trim()||title.trim().length>120||(!meta?.questions&&!question.trim())||question.length>6000)return s;
  const course=s.courses.find(x=>x.id===courseId)!,cls=s.classes.find(x=>x.id===course.classId);if(!cls||!canPublishCourseWork(course))return s;
- const kind=meta?.kind||'作业',due=meta?.dueAt?.trim(),assignmentId=meta?.assignmentId||crypto.randomUUID();if(!['作业','测验'].includes(kind)||!assignmentId||assignmentId.length>100||s.works.some(w=>w.assignmentId===assignmentId)||due&&(!Number.isFinite(Date.parse(due))||Date.parse(due)<=Date.now())|| (meta?.referenceAnswer?.length||0)>6000)return s;
+ const kind=meta?.kind||'作业',due=meta?.dueAt?.trim(),assignmentId=meta?.assignmentId||randomId();if(!['作业','测验'].includes(kind)||!assignmentId||assignmentId.length>100||s.works.some(w=>w.assignmentId===assignmentId)||due&&(!Number.isFinite(Date.parse(due))||Date.parse(due)<=Date.now())|| (meta?.referenceAnswer?.length||0)>6000)return s;
  const q=meta?.sourceQuestion?(s.quizQuestions||[]).find(q=>q.id===meta.sourceQuestion!.id&&q.version===meta.sourceQuestion!.version&&q.courseId===courseId&&q.enabled):undefined;
  if(meta?.sourceQuestion&&!q)return s;
  const items=meta?.questions?snapshotQuestions(s,course,meta.questions):undefined;if(meta?.questions&&!items)return s;
@@ -292,7 +292,6 @@ export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId
  const eligible=[...new Set(cls.studentIds)].filter(id=>activeStudents.has(id)),eligibleSet=new Set(eligible);
  if(recipientIds&&recipientIds.some(id=>!eligibleSet.has(id)))return s;
  const recipients=recipientIds?[...new Set(recipientIds)]:eligible;
- if(courseId!==undefined&&!canGrantCourse(s,courseId,n,recipients.length))return s;
  const total=roundPoints(n*recipients.length),teacher=s.personal[actor.id];
  if(!recipients.length||!teacher||Math.min(teacher.points,spendablePoints(teacher.ledger))<total)return s;
  const parts=sharedDebitParts(teacher.ledger,total);if(!parts)return s;
@@ -316,7 +315,7 @@ export function publishNotice(s:Store,u:User,classId:string,title:string,message
  if(!actor||actor.role!=='教师端'||!cls||!s.users.some(x=>x.role==='学生端'&&x.status==='启用'&&cls.studentIds.includes(x.id))||!title.trim()||title.trim().length>80||!message.trim()||message.trim().length>1000||!validAnnouncementMedia(media))return s;
  const id=Math.max(Date.now(),...s.notices.map(n=>n.id+1));
  return audit({...s,notices:[{id,classId,authorId:u.id,title:title.trim(),message:message.trim(),createdAt:new Date().toISOString(),media},...s.notices]},u,'发布班级通知');
-} export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+crypto.randomUUID().slice(0,8);if(s.users.some(u=>u.id===id)||studentIdentifierIssue(s.users,id,phone))return s;return{...s,users:[...s.users,{...u(id,'新学生',phone,'学生端','O00'),createdAt:new Date().toISOString()}],personal:{...s.personal,[id]:emptyPersonal()}}}
+} export function registerStudent(s:Store,phone:string):Store{if(!/^1990000\d{4}$/.test(phone)||s.users.some(u=>u.phone===phone))return s;const id='S-'+randomId().slice(0,8);if(s.users.some(u=>u.id===id)||studentIdentifierIssue(s.users,id,phone))return s;return{...s,users:[...s.users,{...u(id,'新学生',phone,'学生端','O00'),createdAt:new Date().toISOString()}],personal:{...s.personal,[id]:emptyPersonal()}}}
 export function saveUser(s:Store,actor:User,input:User):Store{
  if(input.role==='教师端'&&employeeNumberIssue(s.users,input.id,input.employeeNumber))return s;
  if(input.role==='学生端'&&studentIdentifierIssue(s.users,input.id,input.phone))return s;
@@ -354,7 +353,7 @@ export function saveCourseQA(s:Store,u:User,courseId:number,input:{id?:string;qu
  const all=s.courseQA||[],previous=input.id?all.find(x=>x.id===input.id&&x.courseId===courseId):undefined;
  if(input.id&&!previous||all.some(x=>x.courseId===courseId&&x.id!==input.id&&x.question===question))return s;
  const history=previous?[{version:previous.version,question:previous.question,answer:previous.answer,tags:previous.tags,enabled:previous.enabled,updatedAt:previous.updatedAt,updatedBy:previous.updatedBy},...previous.history]:[];
- const record:CourseQA={id:previous?.id||crypto.randomUUID(),courseId,question,answer,tags,enabled:input.enabled,updatedAt:new Date().toISOString(),updatedBy:actor.id,version:(previous?.version||0)+1,history};
+ const record:CourseQA={id:previous?.id||randomId(),courseId,question,answer,tags,enabled:input.enabled,updatedAt:new Date().toISOString(),updatedBy:actor.id,version:(previous?.version||0)+1,history};
  return audit({...s,courseQA:previous?all.map(x=>x.id===record.id?record:x):[record,...all]},actor,(previous?'更新':'新增')+'课程问答 '+courseId)
 }
 export function courseQAReferenced(s:Store,u:User,courseId:number,id:string):boolean{
@@ -383,7 +382,7 @@ export function sendStudyIntervention(s:Store,u:User,input:{courseId:number;stud
  if(input.parentId&&!studyInterventionsFor(s,actor).some(t=>t.id===input.parentId&&t.courseId===course.id&&t.studentId===input.studentId&&!!t.completedAt))return s;
  const targets=cls.studentIds.filter(id=>(input.studentId==='全部'||id===input.studentId)&&s.users.some(x=>x.id===id&&x.status==='启用'&&x.role==='学生端'));
  if(!targets.length)return s;
- const records:StudyIntervention[]=targets.map(studentId=>({id:crypto.randomUUID(),courseId:course.id,studentId,teacherId:actor.id,kind:input.kind,message,material:input.material||undefined,parentId:input.parentId,createdAt:new Date().toISOString()}));
+ const records:StudyIntervention[]=targets.map(studentId=>({id:randomId(),courseId:course.id,studentId,teacherId:actor.id,kind:input.kind,message,material:input.material||undefined,parentId:input.parentId,createdAt:new Date().toISOString()}));
  return audit({...s,studyInterventions:[...records,...(s.studyInterventions||[])]},actor,'发布教学干预 '+course.name+' / '+targets.length+'人')
 }
 export function completeStudyIntervention(s:Store,u:User,id:string,feedback:string):Store{
