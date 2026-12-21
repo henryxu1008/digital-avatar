@@ -1,12 +1,14 @@
+import {GatewayApplications} from './gateway-applications'
+import type {PlatformSkill} from './platform-skills'
 import {useState} from 'react';
 import type {FormEvent} from 'react';
 import {apiRoutes,campusKinds,campusFields,openPages} from './open-platform';
 import type {CampusKind} from './open-platform';
 
-type Token={id:string;name:string;scopes:string[];limit:number;expiresAt:number;revoked:boolean};
+type Token={appId?:string;suffix?:string;id:string;name:string;scopes:string[];limit:number;expiresAt:number;revoked:boolean};
 type Channel={id:string;name:string;kind:string;enabled:boolean};
 type Receipt={id:string;eventId:string;status:string;trace:string};
-type GatewayState={tokens:Token[];channels:Channel[];events:Receipt[];batches:{id:string;kind:string;batchId:string;count:number;trace:string}[];agents:{id:string;model?:string;enabled?:boolean}[];products?:{id:string;name:string;enabled?:boolean;model?:string}[];productUsage?:unknown[];productAttempts?:{id:string;requestKey:string;productId:string;status:string}[];logs:unknown[]};
+type GatewayState={tokens:Token[];channels:Channel[];events:Receipt[];batches:{id:string;kind:string;batchId:string;count:number;trace:string}[];agents:{id:string;model?:string;enabled?:boolean}[];products?:{id:string;name:string;enabled?:boolean;model?:string}[];productUsage?:unknown[];productAttempts?:{id:string;requestKey:string;productId:string;status:string}[];logs:{time:number;trace:string;subject:string;action:string;code:number}[]};
 const scopes=[...apiRoutes.map(r=>r.scope),'agents:invoke','campus:write','products:invoke'];
 const mappingTemplate=(kind:CampusKind)=>JSON.stringify(Object.fromEntries(campusFields[kind].map(f=>[f,f])),null,2);
 function validBase(value:string){
@@ -22,7 +24,7 @@ async function signedEvent(secret:string,timestamp:number,eventId:string,payload
  const sig=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(timestamp+'.'+eventId+'.'+payload));
  return Array.from(new Uint8Array(sig),b=>b.toString(16).padStart(2,'0')).join('');
 }
-export function GatewayClientPanel({page}:{page:typeof openPages[number]}){
+export function GatewayClientPanel({page,section,published=[],go=()=>{}}:{page:typeof openPages[number];section?:string;published?:PlatformSkill[];go?:(s:string)=>void}){
  const [base,setBase]=useState('http://127.0.0.1:4175'),[admin,setAdmin]=useState(''),[connected,setConnected]=useState(false);
  const [state,setState]=useState<GatewayState>(),[result,setResult]=useState(''),[busy,setBusy]=useState(false),[secret,setSecret]=useState('');
  const [name,setName]=useState(''),[selectedScopes,setSelectedScopes]=useState<string[]>(['courses:read']),[limit,setLimit]=useState(60),[hours,setHours]=useState(24);
@@ -35,19 +37,20 @@ export function GatewayClientPanel({page}:{page:typeof openPages[number]}){
  async function request(path:string,method='GET',data?:unknown,credential=admin,extra:Record<string,string>={}){
   const origin=validBase(base);if(!origin)throw Error('网关地址须为 HTTPS 或本机 HTTP 根地址。');
   const response=await fetch(origin+path,{method,redirect:'error',credentials:'omit',headers:{...(credential?{Authorization:'Bearer '+credential}:{}),...(data!==undefined?{'Content-Type':'application/json'}:{}),...extra},body:data===undefined?undefined:typeof data==='string'?data:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
-  const body=await response.json();return {code:response.status,body};
+  const body=await response.json();return {code:response.status,body,trace:response.headers.get('X-Trace-ID')||''};
  }
  async function refresh(){const r=await request('/admin/state');if(r.code!==200)throw Error('网关拒绝访问 · '+r.code);setState(r.body as GatewayState)}
  async function perform(action:()=>Promise<void>){if(busy)return;setBusy(true);setResult('');try{await action()}catch(e){setResult(e instanceof Error?e.message:'网关请求失败')}finally{setBusy(false)}}
  async function connect(e:FormEvent){e.preventDefault();await perform(async()=>{await refresh();setConnected(true);setResult('网关已连接。')})}
  async function manage(path:string,data:unknown={}){await perform(async()=>{const r=await request(path,'POST',data);const {value,secret:secretValue,...safe}=r.body;setResult(JSON.stringify({code:r.code,...safe},null,2));if(value){setSecret(value);setClientToken(value)}if(secretValue){setSecret(secretValue);setChannelKey(secretValue);if(r.body.channel)setChannel(r.body.channel.id)}await refresh()})}
  function disconnect(){setConnected(false);setState(undefined);setAdmin('');setSecret('');setClientToken('');setChannelKey('');setResult('')}
- return <details className="op-card gateway-panel"><summary>连接服务端网关</summary><p className="muted">可连接已部署的网关进行真实 HTTP 调用。管理员凭据仅保留在当前页面内存。</p>
+ return <details open={!!section} className="op-card gateway-panel"><summary>连接服务端网关</summary><p className="muted">可连接已部署的网关进行真实 HTTP 调用。管理员凭据仅保留在当前页面内存。</p>
  {!connected?<form className="op-form" onSubmit={connect}><label>网关根地址<input required value={base} onChange={e=>setBase(e.target.value)}/></label>
  <label>网关管理员凭据<input type="password" autoComplete="off" required value={admin} onChange={e=>setAdmin(e.target.value)}/></label>
  <button className="primary" disabled={busy||!validBase(base)}>连接网关</button></form>:<>
  <div className="op-actions"><button disabled={busy} onClick={()=>void perform(refresh)}>刷新网关状态</button><a href={validBase(base)+'/openapi.json'} target="_blank" rel="noopener noreferrer">查看网关 OpenAPI</a><button onClick={disconnect}>断开连接</button></div>
- {page==='API与令牌'&&<>
+ {section&&state&&<GatewayApplications section={section} state={state} published={published} base={validBase(base)} go={go} request={request} refresh={refresh}/>}
+ {!section&&page==='API与令牌'&&<>
  <details className="op-card"><summary>管理商用服务目录</summary><p className="muted">导入平台或服务作者导出的配置。默认按服务编号合并，停用服务可立即阻止新调用。</p>
  <form className="op-form" onSubmit={e=>{e.preventDefault();if(!catalogFile||busy||!window.confirm(syncMode==='replace'?'确定替换整个目录？未包含的服务将停止调用。':'确定合并服务配置？同编号服务将更新。'))return;
   void perform(async()=>{if(catalogFile.size>8*1024*1024)throw Error('配置文件超过 8 MB。');let products;try{products=JSON.parse(await catalogFile.text())}catch{throw Error('请选择有效的 JSON 服务配置。')}
@@ -66,7 +69,7 @@ export function GatewayClientPanel({page}:{page:typeof openPages[number]}){
  {selectedScopes.includes('products:invoke')&&<fieldset><legend>允许调用的商用服务</legend>{state?.products?.filter(p=>p.enabled).map(p=><label key={p.id} className="op-check"><input type="checkbox" checked={productIds.includes(p.id)} onChange={e=>setProductIds(old=>e.target.checked?[...old,p.id]:old.filter(x=>x!==p.id))}/>{p.name} · {p.id}</label>)}{!state?.products?.some(p=>p.enabled)&&<p className="muted">请先由运维登记启用的商用服务。</p>}</fieldset>}
  <div className="op-fields"><label>每分钟上限<input type="number" min="1" max="1000" required value={limit} onChange={e=>setLimit(+e.target.value)}/></label><label>有效期（小时）<input type="number" min="1" max="8760" required value={hours} onChange={e=>setHours(+e.target.value)}/></label></div>
  <button className="primary" disabled={busy||!selectedScopes.length||selectedScopes.includes('agents:invoke')&&!agentIds.length||selectedScopes.includes('campus:write')&&!allowedCampus.length||selectedScopes.includes('products:invoke')&&!productIds.length}>创建网关令牌</button></form>
- {state?.tokens.map(t=><div className="op-receipt" key={t.id}><span>{t.name} · {t.revoked?'已撤销':'启用'} · {t.scopes.join(', ')}</span><button disabled={busy||t.revoked} onClick={()=>{if(window.confirm('确定撤销网关令牌？'))void manage('/admin/tokens/'+t.id+'/revoke')}}>撤销</button></div>)}
+ {state?.tokens.filter(t=>!t.appId).map(t=><div className="op-receipt" key={t.id}><span>{t.name} · {t.revoked?'已撤销':'启用'} · {t.scopes.join(', ')}</span><button disabled={busy||t.revoked} onClick={()=>{if(window.confirm('确定撤销网关令牌？'))void manage('/admin/tokens/'+t.id+'/revoke')}}>撤销</button></div>)}
  <form className="op-form" onSubmit={e=>{e.preventDefault();void perform(async()=>{const r=await request(route,'GET',undefined,clientToken);setResult(JSON.stringify({code:r.code,...(Array.isArray(r.body)?{data:r.body}:r.body)},null,2));await refresh()})}}>
  <h3>网关请求测试</h3><label>访问令牌<input type="password" required value={clientToken} onChange={e=>setClientToken(e.target.value)}/></label>
  <label>接口<select value={route} onChange={e=>setRoute(e.target.value)}>{apiRoutes.map(r=><option key={r.path} value={r.path}>GET {r.path}</option>)}</select></label><button disabled={busy}>发送网关请求</button></form>

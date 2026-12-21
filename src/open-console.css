@@ -1,0 +1,85 @@
+.odev{--v:#544acc;--line:#e6e7f0;--mut:#787e96;font-size:14px;color:#252c47;line-height:1.6;min-width:0;display:grid;gap:18px;padding-bottom:24px;grid-template-columns:minmax(0,1fr)}
+.odev *{box-sizing:border-box}
+.odev h1,.odev h2,.odev h3,.odev p{margin:0;letter-spacing:0}
+.odev h1{font-size:25px}.odev h2{font-size:17px}.odev h3{font-size:15px}.odev p,.odev small{color:var(--mut);font-size:13px;overflow-wrap:anywhere}.odev small{display:block;font-size:12px}
+.odev svg:not(.oplot svg){flex:none;width:16px;height:16px;stroke-width:1.8}
+.odev .obar,.odev .oactions,.odev .oenv,.odev .oseg,.odev .opath,.odev .osearch,.odev .osteps,.odev footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.odev .obar{justify-content:space-between}
+.odev button,.odev input,.odev select,.odev textarea{font:inherit;border:1px solid #dfe1ee;background:white;color:#383f5b;border-radius:9px;padding:9px 12px;line-height:1.5;min-width:0;max-width:100%;font-size:13px;box-shadow:none}
+.odev button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;white-space:nowrap;font-weight:550;transition:.15s}
+.odev button:hover{background:#f6f5ff;color:var(--v);border-color:#ccc7ff}
+.odev button.opr{background:var(--v);border-color:var(--v);padding:9px 16px;color:white}
+.odev button.opr:hover{background:#4238af}.odev button:disabled{opacity:.47;cursor:not-allowed}
+.odev button.ol{color:var(--v);background:transparent;border:0;padding:5px 7px}
+.odev .oenv,.odev .osearch{border:1px solid var(--line);border-radius:9px;gap:4px;background:white;padding-left:12px;color:var(--v)}
+.odev .oenv select,.odev .osearch input{background:transparent;border:0;padding-left:3px;width:auto}
+.odev .osearch{color:#999fb3}.odev .osearch input{width:218px}
+.odev section{display:block;border:1px solid var(--line);border-radius:15px;padding:21px;background:white;box-shadow:0 3px 12px #35386904;min-width:0;margin:0}
+.odev .ometrics,.odev .otwo,.odev .ocards,.odev .oapi,.odev .orow{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.odev .ometrics section{padding:16px 20px;color:#555d78;font-size:14px}
+.odev .ometrics strong{display:block;font:700 29px/1.5 Inter,Arial,sans-serif;color:#202743;margin:3px 0;letter-spacing:-.5px}
+.odev .oicon{width:38px;height:38px;display:inline-grid;place-items:center;flex:none;background:#efedff;color:#5e52d9;border-radius:11px}
+.odev .oicon svg{width:20px;height:20px}.odev .i1{background:#eaf4ff;color:#3388da}.odev .i2{background:#e4f8f1;color:#0c9c76}.odev .i3{background:#fff3e2;color:#d18a24}
+.odev .otwo{grid-template-columns:1.95fr 1fr}
+.odev .oseg{padding:3px;background:#f4f5fa;gap:0;border-radius:9px}
+.odev .oseg button{border:none;background:transparent;padding:5px 12px;color:var(--mut);font-size:12px}
+.odev .oseg .active{color:var(--v);background:white;box-shadow:0 1px 4px #1d20541a;border-radius:7px}
+.odev .olegend{font-size:12px;color:var(--mut);margin:18px 0 13px}
+.odev .olegend i,.odev .otag:before{display:inline-block;width:8px;height:8px;background:var(--v);border-radius:50%;margin-right:7px;content:""}
+.odev .oplot svg{display:block;width:100%;height:auto;overflow:visible}
+.odev .oplot text{font-size:12px;fill:#8b91a7}
+.odev .oshort{display:grid;gap:6px;margin-top:13px}
+.odev .oshort button{width:100%;border:none;text-align:left;justify-content:flex-start;gap:13px;padding:10px 5px;font-size:14px}
+.odev .oshort button>svg{margin-left:auto;color:#999fb5}
+.odev .oshort small{font-weight:400;margin-top:2px}
+.odev .owrap{overflow-x:auto;margin-top:15px}
+.odev table{border-collapse:collapse;white-space:nowrap;width:100%;min-width:665px;font-size:13px;background:white;table-layout:auto}
+.odev th,.odev td{padding:12px 13px;text-align:left;border:none;border-bottom:1px solid #f0f1f7;color:#454c68}
+.odev th{background:#f7f8fc;color:#747b93;font-weight:500;padding:10px 13px}
+.odev tr:last-child td{border:0}.odev tbody tr:hover{background:#fafaff;cursor:pointer}
+.odev code{font:13px ui-monospace,Consolas,monospace;color:#616780;overflow-wrap:anywhere}
+.odev .otag{display:inline-flex;align-items:center;background:#e8f8f1;color:#10845f;font-size:12px;border-radius:20px;padding:3px 10px;white-space:nowrap}
+.odev .otag:before{background:currentColor;width:6px;height:6px}
+.odev .otag.off{background:#fff2e7;color:#ba6b19}
+.odev .oend{text-align:center}.odev .oempty{padding:45px;text-align:center}.odev .opager{justify-content:flex-end;margin-top:15px}
+.odev .ocards,.odev .orow{grid-template-columns:1fr 1fr}
+.odev .ocards section{display:grid;gap:13px}.odev .ocards .oactions{border-top:1px solid var(--line);padding-top:15px}
+.odev .oapi{grid-template-columns:235px minmax(0,1fr);align-items:start}
+.odev .oapi section:first-child{padding:16px 12px}
+.odev .oapi section:first-child h2{margin:3px 10px 15px}
+.odev .oapi section:first-child button{border:none;width:100%;justify-content:flex-start;padding:13px 10px;margin:2px 0}
+.odev .oapi section:first-child small{margin-left:auto;font-size:10px;color:#9196ae}
+.odev button.chosen{color:var(--v);background:#f1efff}
+.odev .opath,.odev .oinfo{padding:12px 15px;color:#4b4caf;background:#f3f3ff;border-radius:10px;font-size:13px;overflow-wrap:anywhere}
+.odev .opath{margin:20px 0}.odev .opath button{margin-left:auto}
+.odev .otabs{display:flex;gap:17px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.odev .otabs button{background:transparent;border:0;border-radius:0;padding:10px 5px;border-bottom:2px solid transparent}
+.odev .otabs .chosen{border-color:var(--v)}
+.odev .oform{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.odev .oform label{display:grid;gap:7px;font-size:13px;font-weight:550}
+.odev .oform input,.odev .oform select,.odev textarea{width:100%;font-weight:400}
+.odev .oform input:focus,.odev textarea:focus{outline:2px solid #aba6ff}
+.odev pre{margin:0;border-radius:10px;padding:17px;background:#252942;color:#dddefe;font:13px/1.7 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.odev .omask{position:fixed;inset:0;z-index:1600;background:#181b393c;display:flex;justify-content:flex-end;align-items:stretch}
+.odev .odrawer{background:white;width:min(540px,100vw);padding:0 26px 24px;overflow:auto;box-shadow:-10px 0 40px #1a1d4212;display:flex;flex-direction:column;gap:23px}
+.odev .odrawer>*{flex:none}
+.odev .ohead{padding:21px 0;border-bottom:1px solid var(--line)}.odev .ohead h2{font-size:20px}
+.odev .osteps{justify-content:space-between;margin:0 0 8px;font-size:13px;color:#9298aa}
+.odev .osteps b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#f1f2f7;margin-right:7px}
+.odev .current{color:var(--v)}.odev .current b{color:white;background:var(--v)}
+.odev footer{justify-content:flex-end;position:sticky;bottom:-24px;background:white;border-top:1px solid var(--line);margin-top:auto;padding:17px 0}
+.odev .ogrant,.odev .okey{border:1px solid var(--line);padding:12px 14px;border-radius:10px}
+.odev .ogrant.granted{border-color:#bcb6ff;background:#faf9ff}
+.odev .ogrant label{display:flex;align-items:center;gap:9px;cursor:pointer}
+.odev .ogrant small{margin-left:auto;font-weight:400}
+.odev .ogrant input{accent-color:var(--v);width:16px;height:16px;margin:0}
+.odev .oskills{display:grid;gap:10px;margin:13px 0 2px 26px}.odev .oskills label{font-weight:400}
+.odev .omask.center{align-items:center;justify-content:center;z-index:1700}
+.odev .oconfirm{padding:26px;width:min(420px,92vw);background:white;border-radius:15px}.odev .oconfirm p{margin:18px 0}
+.odev .onote{position:fixed;bottom:36px;left:50%;transform:translateX(-50%);z-index:2000;padding:11px 19px;border-radius:9px;background:#282841;color:white}
+@media(max-width:1120px){.odev .ometrics{grid-template-columns:1fr 1fr}.odev .otwo{grid-template-columns:1fr}.odev .oshort{grid-template-columns:1fr 1fr}.odev .oapi{grid-template-columns:1fr}.odev .oapi section:first-child button{width:auto}}
+@media(max-width:700px){.odev .orow,.odev .ocards,.odev .oshort{grid-template-columns:1fr}.odev .ometrics section{padding:12px}.odev section{padding:14px}.odev .ometrics strong{font-size:21px}.odev .oicon{width:30px;height:30px}.odev .odrawer{padding:0 15px 20px}.odev .osteps{font-size:11px}.odev .osteps b{width:19px;height:19px}.odev .ometrics,.odev .otwo{gap:8px}}
+.odev .gateway-panel>section,.odev .gateway-panel>.ometrics,.odev .gateway-panel>.oactions{margin-top:16px}
+.odev .gateway-panel .oform>div{min-width:0}
+.odev .gateway-panel .oform .ogrant input{width:16px}
+.odev .gateway-panel .oform code{white-space:normal}

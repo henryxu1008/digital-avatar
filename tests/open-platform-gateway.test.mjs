@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createHash,createHmac} from 'node:crypto';
+import {createHash,createHmac,randomUUID} from 'node:crypto';
 import {createGateway} from '../server/open-platform-gateway.mjs';
 test('HTTP gateway enforces scopes, rate limits, signed events, sync idempotency and proxy boundaries',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'platform-gateway-')),admin='test-admin-'+('a'.repeat(32)),dataFile=join(dir,'state.json'),sourceFile=join(dir,'source.json'),agentsFile=join(dir,'agents.json');
@@ -47,4 +47,41 @@ test('HTTP gateway enforces scopes, rate limits, signed events, sync idempotency
   assert.equal((await call('/api/v1/campus/'+encodeURIComponent('统一认证')+'/sync',{method:'POST',token:agentToken,data:batch})).code,403);
   const state=await call('/admin/state');assert.equal(state.body.channels[0].key,undefined);assert.equal(state.body.tokens[0].digest,undefined);
  }finally{await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true})}
+});
+
+test('applications bind skill snapshots, filter courses and share quota across keys',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'application-test-')),admin='admin-'+randomUUID(),dataFile=join(dir,'state.json'),sourceFile=join(dir,'source.json'),agentsFile=join(dir,'agents.json');
+ writeFileSync(sourceFile,JSON.stringify({organizations:[{id:'O1',name:'第一学院'}],classes:[{id:'c1',orgId:'O1'},{id:'c2',orgId:'O2'}],courses:[{id:1,name:'课程一',classId:'c1'},{id:2,name:'课程二',classId:'c2'}]}));
+ writeFileSync(agentsFile,JSON.stringify([{id:'a1',url:'https://example.invalid/chat',model:'example'}]));
+ let clock=Date.UTC(2026,11,21),messages;
+ const gateway=createGateway({adminToken:admin,dataFile,sourceFile,agentsFile,now:()=>clock,fetchImpl:async(_,opts)=>{
+  messages=JSON.parse(opts.body).messages;return Response.json({choices:[{message:{content:'执行结果'}}]});
+ }});
+ await new Promise(resolve=>gateway.listen(0,'127.0.0.1',resolve));
+ t.after(async()=>{await new Promise(resolve=>gateway.close(resolve));rmSync(dir,{recursive:true,force:true})});
+ async function call(path,data,token=admin){
+  const r=await fetch('http://127.0.0.1:'+gateway.address().port+path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+token},body:data&&JSON.stringify(data)});
+  return {status:r.status,...{data:await r.json()}};
+ }
+ const path='/admin/applications',run='/api/v1/skills/builtin-analysis/execute';
+ const form={name:'教学助手',owner:'教务处',orgId:'O1',limit:2,daily:3,scopes:['skills:execute','courses:read','usage:read'],skills:[{name:'分析',id:'builtin-analysis',instruction:'比较',agentId:'a1'}]};
+ assert.equal((await call(path,{...form,orgId:'unknown'})).status,400);
+ const {id}=(await call(path,form)).data;
+ const key=async name=>(await call(path+'/keys',{name,id,days:1})).data;
+ const first=await key('first'),second=await key('second');
+ assert.ok(first.value&&second.value);
+ assert.ok(!readFileSync(dataFile,'utf8').includes(first.value));
+ assert.equal((await call('/api/v1/skills/other/execute',{input:'材料'},first.value)).status,403);
+ const courses=(await call('/api/v1/courses',null,first.value)).data;
+ assert.deepEqual(courses.map(c=>c.id),[1]);
+ assert.equal((await call(run,{input:'材料'},second.value)).data.output,'执行结果');
+ assert.deepEqual(messages,[{role:'system',content:'比较'},{role:'user',content:'材料'}]);
+ assert.equal((await call('/api/v1/usage',null,first.value)).status,429);
+ clock+=61000;
+ assert.equal((await call('/api/v1/usage',null,second.value)).data.count,3);
+ assert.equal((await call(run,{input:'材料'},first.value)).status,429);
+ await call('/admin/tokens/'+first.id+'/revoke',{});
+ assert.equal((await call(run,{input:'材料'},first.value)).status,401);
+ await call(path+'/status',{id,enabled:false});
+ assert.equal((await call(run,{input:'材料'},second.value)).status,403);
 });

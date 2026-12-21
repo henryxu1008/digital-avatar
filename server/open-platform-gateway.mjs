@@ -1,3 +1,4 @@
+import {applicationService} from './gateway-applications.mjs';
 import http from 'node:http';
 import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {readFileSync,writeFileSync,renameSync,mkdirSync} from 'node:fs';
@@ -35,10 +36,12 @@ export function createGateway({adminToken,dataFile,sourceFile,agentsFile,product
  const inFlight=new Set();state.productUsage||=[];state.productAttempts||=[];
  const persist=()=>saveFile(dataFile,state);
  const log=(trace,subject,action,code)=>{state.logs.unshift({time:now(),trace,subject,action,code});state.logs=state.logs.slice(0,5000);persist()};
+ const apps=applicationService({state,agents,source,now,log,persist,fetchImpl,allowLocalAgents});
  const authorize=(req,scope,resource)=>{
   const header=req.headers.authorization||'',value=header.startsWith('Bearer ')?header.slice(7):'';
   const token=state.tokens.find(t=>equal(t.digest,hash(value)));
   if(!token||token.revoked||token.expiresAt<=now())return {code:401};
+  if(token.appId)return apps.authorize(token,scope,resource);
   if(!token.scopes.includes(scope))return {code:403};
   if(scope==='agents:invoke'&&!token.agentIds?.includes(resource)||scope==='campus:write'&&!token.campusKinds?.includes(resource)||scope==='products:invoke'&&!token.productIds?.includes(resource))return {code:403};
   const recent=(state.rates[token.id]||[]).filter(t=>t>now()-60000);
@@ -70,6 +73,9 @@ export function createGateway({adminToken,dataFile,sourceFile,agentsFile,product
     const post=(summary,security,parameters=[])=>({post:{summary,security,parameters,requestBody:{required:true,content:{'application/json':{schema:{type:'object'}}}},responses:{'200':{description:'处理成功'},'400':{description:'请求无效'},'401':{description:'凭据或签名无效'},'403':{description:'权限不足'},'409':{description:'重复编号内容冲突'},'429':{description:'超过限额'}}}});
     const param=name=>({name,in:'path',required:true,schema:{type:'string'}});
     paths['/api/v1/agents/{id}/chat/completions']=post('兼容智能体对话',[{bearer:[]}],[param('id')]);
+    paths['/api/v1/skills/{id}/execute']=post('执行应用已授权的技能快照',[{bearer:[]}],[param('id')]);
+    paths['/api/v1/skills/{id}/execute'].post.requestBody.content['application/json'].schema={type:'object',required:['input'],properties:{input:{type:'string',maxLength:16000}}};
+    paths['/api/v1/usage']={get:{summary:'查询应用当日用量',security:[{bearer:[]}],responses:{200:{description:'UTC 当日用量，包含本次调用'}}}};
     paths['/api/v1/products/{id}/chat']=post('调用授权商用商品',[{bearer:[]}],[param('id')]);
     paths['/api/v1/campus/{kind}/sync']=post('校园镜像同步',[{bearer:[]}],[param('kind')]);
     paths['/api/v1/inbound/{id}']=post('签名事件入站',[],[param('id'),...['X-Event-ID','X-Timestamp','X-Signature'].map(name=>({name,in:'header',required:true,schema:{type:'string'}}))]);
@@ -77,8 +83,9 @@ export function createGateway({adminToken,dataFile,sourceFile,agentsFile,product
    }
    if(path.startsWith('/admin/')){
     if(!equal(req.headers.authorization,'Bearer '+adminToken)){log(trace,'admin','鉴权失败',401);return reply(401,{error:'管理员凭据无效'})}
-    if(path==='/admin/state'&&req.method==='GET'){const {productCatalog,productUsage,productAttempts,...safe}=state;return reply(200,{...safe,tokens:state.tokens.map(({digest,...t})=>t),channels:state.channels.map(({key,...c})=>c),agents:agents.map(({id,model,enabled})=>({id,model,enabled})),products:products.map(({id,name,enabled,model,region})=>({id,name,enabled,model,region})),productUsage:productUsage.slice(0,100).map(({productId,tokenId,time,usage,requestKey})=>({productId,tokenId,time,usage,requestId:requestKey.split(':').slice(1).join(':')})),productAttempts:productAttempts.filter(x=>!['成功','已核查'].includes(x.status)).slice(0,100).map(({id,requestKey,productId,time,status})=>({id,requestKey,productId,time,status})),rates:undefined,logs:state.logs.slice(0,100)})}
+    if(path==='/admin/state'&&req.method==='GET'){const {productCatalog,productUsage,productAttempts,...safe}=state;return reply(200,{...safe,organizations:pickRows(source,"organizations"),tokens:state.tokens.map(({digest,...t})=>t),channels:state.channels.map(({key,...c})=>c),agents:agents.map(({id,model,enabled})=>({id,model,enabled})),products:products.map(({id,name,enabled,model,region})=>({id,name,enabled,model,region})),productUsage:productUsage.slice(0,100).map(({productId,tokenId,time,usage,requestKey})=>({productId,tokenId,time,usage,requestId:requestKey.split(':').slice(1).join(':')})),productAttempts:productAttempts.filter(x=>!['成功','已核查'].includes(x.status)).slice(0,100).map(({id,requestKey,productId,time,status})=>({id,requestKey,productId,time,status})),rates:undefined,logs:state.logs.slice(0,100)})}
     const input=req.method==='POST'?json(await body(req,path==='/admin/products/sync'?8*1024*1024:65536)):{};
+    if(path.startsWith('/admin/applications')&&req.method==='POST')return apps.manage(path,input,trace,reply);
     if(path==='/admin/products/sync'&&req.method==='POST'){
      const mode=input.mode||'merge';
      if(!['merge','replace'].includes(mode)||!validProducts(input.products)||input.products.some(p=>p.keyEnv!=='GRSAI_API_KEY'))return reply(400,{error:'商品配置无效，密钥环境变量须为 GRSAI_API_KEY'});
@@ -134,10 +141,20 @@ export function createGateway({adminToken,dataFile,sourceFile,agentsFile,product
     if(kind&&req.method==='POST'&&kinds.includes(kind))return syncCampus(kind,input,trace,reply);
     return reply(404,{error:'管理接口不存在'});
    }
+   const skill=path.match(/^\/api\/v1\/skills\/([^/]+)\/execute$/);
+   if(skill&&req.method==='POST'){
+    const input=json(await body(req)),a=authorize(req,'skills:execute',skill[1]);
+    if(a.code!==200){log(trace,a.token?.appId||'client','拒绝技能调用',a.code);return reply(a.code,{error:'请检查应用授权、密钥和额度'})}
+    return await apps.execute(a.app,skill[1],input.input,trace,reply);
+   }
+   if(path==='/api/v1/usage'&&req.method==='GET'){
+    const a=authorize(req,'usage:read');log(trace,a.token?.appId||'client','查询应用用量',a.code);
+    return reply(a.code,a.code===200?{...a.app.usage,limit:a.app.daily}:{error:'请检查应用授权、密钥和额度'});
+   }
    const resource=path.match(/^\/api\/v1\/(courses|classes|organizations|users|materials|results)$/);
    if(resource&&req.method==='GET'){
     const key=resource[1],a=authorize(req,key+':read');log(trace,a.token?.id||'client','GET '+path,a.code);
-    return reply(a.code,a.code===200?pickRows(source,key):{error:'请求未获授权或超过限额'});
+    return reply(a.code,a.code===200?(a.app?apps.courses(a.app,pickRows(source,key)):pickRows(source,key)):{error:'请求未获授权或超过限额'});
    }
    const inbound=path.match(/^\/api\/v1\/inbound\/([^/]+)$/);
    if(inbound&&req.method==='POST'){

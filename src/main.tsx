@@ -4,8 +4,9 @@ import {clearProviderKeys} from './provider-catalog';
 import {notificationVersions,notificationReadsFor,markNotificationRead,markNotificationsRead,unreadNotificationCount} from './notification-read';
 import {withdrawNotice} from './identity';
 import {CourseTestResetPanel} from './course-test-reset-panel';
-import {OpenPlatformPanel,ExternalPortal} from './open-platform-panel';
-import {openPages} from './open-platform';
+import {ExternalPortal} from './open-platform-panel';
+import {OpenConsole} from './open-console';
+import {pages as openPages} from './open-sandbox';
 import {AcademicYearField,AuthorizedClassesField,currentAcademicYear} from './course-form-fields';
 import {canManageAdminPage,canManageGroup,accountRoleEnabled} from './admin-roles';
 import {platformAgentsFor} from './platform-agents';
@@ -531,7 +532,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='场景路由'&&<>{header(page,'配置模型分配、备用切换与调用限制。')}<ModelRoutingPanel key={page} store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={avatarLeaveGuard} onModels={()=>{if(canManageAdminPage(store,user,'模型管理'))navigate('模型管理');else setToast('无模型管理权限。')}}/></>}
 
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='测试数据重置'&&<>{header(page,'清理当前浏览器的课程测试数据。')}<CourseTestResetPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
- {role==='管理端'&&canManageAdminPage(store,user,page)&&openPages.map(p=>p===page&&<OpenPlatformPanel key={p} page={p} store={store} user={user} setStore={setStore}/>)}
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&openPages.includes(page)&&<OpenConsole key={user.id} page={page} go={go} store={store} user={user} setStore={setStore}/>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='日志与审计'&&<>{header(page,'查看平台记录的业务操作及处理轨迹。')}<AuditPanel store={store} user={user}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='申诉管理'&&<>{header(page,'处理师生反馈与申诉。')}<FeedbackPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='人工受理台'&&<>{header(page,'受理师生咨询及报修，反馈处理结果。')}<ServicePanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
