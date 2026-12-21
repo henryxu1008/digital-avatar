@@ -21,6 +21,7 @@ try{
  });
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
  await page.goto(route('管理端','技能管理'));
+ await page.getByRole('button',{name:'高级管理',exact:true}).click();
  if(process.env.CAP_SCREENSHOT_DIR){await page.getByText('内置技能目录',{exact:true}).waitFor();await page.screenshot({path:path.join(process.env.CAP_SCREENSHOT_DIR,'01-skills.png')})}
  await page.getByRole('button',{name:/新增内置技能/}).click();
  const skill=page.getByRole('dialog',{name:'新增内置技能'});
