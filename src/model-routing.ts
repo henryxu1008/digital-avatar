@@ -1,7 +1,6 @@
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
-import {activeUser,isFull,audit} from './identity.ts';
-import {classHasTeacher} from './class-teachers.ts';
+import {activeUser,isFull,audit,courseIds} from './identity.ts';
 import {modelConnection,isLocalConnection,validConnection,configuredModel} from './model-connection.ts';
 import {supportsText} from './model-capabilities.ts';
 import {smartGroups,smartModelEligible,smartDecision,supportsVision,automaticTextModels} from './smart-model-routing.ts';
@@ -76,7 +75,7 @@ export function saveRouting(s:Store,u:User,input:ModelRouting,page:'场景路由
 export function resolveModelRoute(s:Store,u:User,scene:RoutingScene,courseId?:number,requirePointRates=false):{modelId?:number;local:boolean;error?:string}{
  const actor=activeUser(s,u.id),r=routingFor(s),local=courseId!==undefined&&r.sensitiveCourseIds.includes(courseId);
  if(!actor||!['学生端','教师端'].includes(actor.role))return {local,error:'无调用权限'};
- if(courseId!==undefined&&!s.courses.some(c=>c.id===courseId&&s.classes.some(b=>b.id===c.classId&&(actor.role==='教师端'?classHasTeacher(b,actor.id):b.studentIds.includes(actor.id)))))return {local,error:'无课程权限'};
+ if(courseId!==undefined&&!courseIds(s,actor).includes(courseId))return {local,error:'无课程权限'};
  if(r.restrictUsers&&!r.allowedUserIds.includes(actor.id))return {local,error:'未列入模型调用白名单'};
  const pinned=courseId===undefined?undefined:r.courseModels?.[courseId];
  const id=pinned??(r.automaticRouting?automaticTextModels(s,'general',local,requirePointRates,r.smartRouting?.preferLowCost??true)[0]?.id:r.scenes[scene]??r.defaultModelId);

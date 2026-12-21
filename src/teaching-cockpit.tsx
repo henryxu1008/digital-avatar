@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {scopedState,classesFor,studyInterventionsFor} from './identity';
 import type {Store,User,Work} from './identity';
 import {experimentRunsFor,experimentAssignmentsFor} from './experiments';
-import {ConversationHome,ConversationFavorites} from './conversation-home';
+import {ConversationHome} from './conversation-home';
 import type {DiscoverAgent} from './agent-directory';
 import type {Dispatch,SetStateAction} from 'react';
 import {TeachingNoticeList} from './teaching-notice-list';
@@ -13,7 +13,6 @@ type Props={store:Store;user:User;initialRoomId?:string;setStore:Dispatch<SetSta
 export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNotice,onWithdraw,onPage,onWork,onFollowUp,onNewConversation}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user),courses=data.courses;
  const noticeClasses=classes.filter(c=>c.studentIds.some(id=>store.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用')));
- const [conversationRequest,setConversationRequest]=useState<{key:string}|undefined>();
  const [taskPage,setTaskPage]=useState(0),[allTasks,setAllTasks]=useState(false),[allCourses,setAllCourses]=useState(false);
  const [showFeedback,setShowFeedback]=useState(false);
  const [coursePage,setCoursePage]=useState(0),[feedbackPage,setFeedbackPage]=useState(0);
@@ -34,7 +33,7 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  const feedbackPages=Math.max(1,Math.ceil(feedback.length/8)),currentFeedbackPage=Math.min(feedbackPage,feedbackPages-1);
  return <div className="student-home student-home-v3 student-home-premium student-home-chat teaching-home">
  <HomeWelcome user={user} greetingName={user.name.endsWith('老师')?user.name:user.name+'老师'} points={store.personal[user.id]?.points||0} pointsLabel="个人积分余额" onPoints={()=>onPage('个人积分')}/>
- <div className="home-chat-layout"><ConversationHome onNewPage={onNewConversation} onManageGroups={()=>onPage('分组管理')} onBrowse={()=>onPage('资源广场')} store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform} requestedTarget={conversationRequest}/>
+ <div className="home-chat-layout"><ConversationHome onNewPage={onNewConversation} onManageGroups={()=>onPage('分组管理')} onBrowse={()=>onPage('资源广场')} store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform}/>
  <div className="home-balanced home-quick-sidebar">
  <section className="home-panel home-priority-tasks"><HomePanelHeading title="教学待办" icon={<HomeIcon kind="task"/>} count={tasks.length} action={<button className="text-link" onClick={()=>onPage('作业与测验')}>作业与测验 →</button>}/>
  {(allTasks?tasks.slice(currentPage*8,currentPage*8+8):tasks.slice(0,3)).map(t=><div className="home-task-row" key={t.key}><div><b>{t.title}</b><small>{t.sub} · {t.type}</small></div><button onClick={t.action}>{t.button}</button></div>)}
@@ -46,7 +45,6 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  {!courses.length&&<p className="muted">暂无授权课程。</p>}
  {courses.length>3&&<button className="text-link" aria-expanded={allCourses} onClick={()=>{setAllCourses(!allCourses);setCoursePage(0)}}>{allCourses?'收起课程':'查看全部课程 →'}</button>}
  {allCourses&&coursePages>1&&<div className="cockpit-pagination"><button disabled={!currentCoursePage} onClick={()=>setCoursePage(currentCoursePage-1)}>上一页</button><span>{currentCoursePage+1} / {coursePages}</span><button disabled={currentCoursePage>=coursePages-1} onClick={()=>setCoursePage(currentCoursePage+1)}>下一页</button></div>}</section>
- <ConversationFavorites store={store} user={user} setStore={setStore} platform={platform} onOpen={key=>setConversationRequest({key})}/>
  <section className="home-panel home-priority-notices"><HomePanelHeading title="教学通知" icon={<HomeIcon kind="bell"/>} action={<button className="text-link" disabled={!noticeClasses.length} onClick={()=>onNotice(noticeClasses[0].id)}>发布通知 →</button>}/>
  {!noticeClasses.length&&<p className="muted">暂无有启用学生的授权班级，请先维护班级名单。</p>}
  <TeachingNoticeList notices={notices} store={store} user={user} onWithdraw={onWithdraw}/></section>

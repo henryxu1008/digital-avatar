@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,saveClass,classesFor,courseIds,scopedState} from '../src/identity.ts';
+import {seedStore,activeUser,saveClass,classesFor,courseIds,scopedState,saveCourseTeachers} from '../src/identity.ts';
 import {classTeacherIds,classHasTeacher} from '../src/class-teachers.ts';
 import {classRosterAccess,classDeletionIssue} from '../src/class-roster.ts';
 import {directoryRows,directoryClasses} from '../src/user-directory.ts';
@@ -18,13 +18,16 @@ test('multiple assigned teachers share class access without a primary teacher',(
  assert.equal(saved.teacherId,'');
  for(const teacher of [first,second]){
   assert.ok(classesFor(next,teacher).some(c=>c.id===cls.id));
-  assert.ok(courseIds(next,teacher).includes(1));
-  assert.ok(scopedState(next,teacher).courses.some(c=>c.id===1));
+  assert.equal(courseIds(next,teacher).includes(1),teacher.id===first.id);
+  assert.equal(scopedState(next,teacher).courses.some(c=>c.id===1),teacher.id===first.id);
   assert.ok(classRosterAccess(next,teacher,cls.id));
-  assert.notEqual(resolveModelRoute(next,teacher,'通用对话',1).error,'无课程权限');
+  if(teacher.id===first.id)assert.notEqual(resolveModelRoute(next,teacher,'通用对话',1).error,'无课程权限');
+  else assert.equal(resolveModelRoute(next,teacher,'通用对话',1).error,'无课程权限');
   const row=directoryRows(next).find(r=>r.id===teacher.id);
   assert.ok(directoryClasses(next,row).some(c=>c.id===cls.id));
  }
+ const assigned=saveCourseTeachers(next,admin,1,[first.id,second.id]);
+ assert.ok(courseIds(assigned,second).includes(1));
  assert.ok(classDeletionIssue(next,cls.id));
  const removed=saveClass(next,admin,{...saved,teacherIds:[second.id]});
  assert.equal(classRosterAccess(removed,first,cls.id),undefined);

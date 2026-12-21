@@ -13,7 +13,7 @@ try{
  assert.equal(await p.locator('.teaching-full-details').count(),0);
  assert.equal(await p.getByText('教学数据与全部事项',{exact:true}).count(),0);
  const cardOrder=await p.locator('.home-quick-sidebar .home-panel').evaluateAll(els=>els.map(e=>['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice'].find(c=>e.classList.contains(c))));
- assert.deepEqual(cardOrder,['home-priority-tasks','home-priority-courses','conversation-favorites','home-priority-notices','home-priority-advice']);
+ assert.deepEqual(cardOrder,['home-priority-tasks','home-priority-courses','home-priority-notices','home-priority-advice']);
  const tasks=p.locator('.home-priority-tasks');
  if(await tasks.getByRole('button',{name:'查看全部待办 →'}).count())await tasks.getByRole('button',{name:'查看全部待办 →'}).click();
  await button('回复答疑').first().click();await p.getByText('实验步骤有疑问',{exact:true}).waitFor();await button('回复问题').click();assert.equal(await button('发送答复').isDisabled(),true);await p.getByLabel('教师答复').fill('先核对第一步');await button('发送答复').click();await p.getByText('教师回复：先核对第一步',{exact:true}).waitFor();await button('关闭实验详情').click();await button('← 返回教学驾驶舱').click();

@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import type {Notice,Store} from './identity';
 import {HomeIcon,HomePanelHeading} from './home-dashboard-ui';
+import {DashboardNoticeCard} from './dashboard-notice-card';
 
 export type StudentHomeTask={key:string;title:string;description:string;action:string;run:()=>void};
 
@@ -22,11 +23,7 @@ export function StudentTaskPanel({tasks,onAssignments,onExperiments}:{tasks:Stud
 export function StudentNoticePanel({notices,store,onOpen}:{notices:Notice[];store:Store;onOpen:(id?:number)=>void}){
  return <section className="home-panel home-priority-notices">
   <HomePanelHeading title="教学通知" icon={<HomeIcon kind="bell"/>} count={notices.length} action={notices.length>0&&<button className="text-link" onClick={()=>onOpen(0)}>查看全部 →</button>}/>
-  {notices.slice(0,2).map(n=><article className="student-notice-preview" key={n.id}>
-   <b>{n.title||'教学通知'}</b><p>{n.message}</p>
-   <small>{store.classes.find(c=>c.id===n.classId)?.name||'授权班级'} · {store.users.find(u=>u.id===n.authorId)?.name||'教师'}</small>
-   <button className="text-link" onClick={()=>onOpen(n.id)}>查看全文 →</button>
-  </article>)}
+  <div className="student-notice-list">{notices.slice(0,3).map(n=><DashboardNoticeCard key={n.id} notice={n} store={store} onRead={()=>onOpen(n.id)}/>)}</div>
   {!notices.length&&<p className="home-empty">暂无教学通知</p>}
  </section>;
 }

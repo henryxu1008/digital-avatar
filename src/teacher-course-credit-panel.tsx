@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {activeUser,classesFor,grantPoints,roundPoints,type Store,type User} from './identity';
+import {activeUser,classesFor,courseIds as authorizedCourseIds,grantPoints,roundPoints,type Store,type User} from './identity';
 import {campusMonth,courseGrantUsage} from './course-grant-budget';
 import {spendablePoints} from './wallet-allocation';
 import {persistEditorStore} from './local-persistence';
@@ -33,7 +33,8 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
  const actor=activeUser(store,user.id);
  const classes=useMemo(()=>actor?.role==='教师端'?classesFor(store,actor):[],[store,actor]);
  const classIds=new Set(classes.map(c=>c.id));
- const courses=store.courses.filter(c=>classIds.has(c.classId));
+ const allowedCourseIds=new Set(authorizedCourseIds(store,user));
+ const courses=store.courses.filter(c=>classIds.has(c.classId)&&allowedCourseIds.has(c.id));
  const course=courses.find(c=>String(c.id)===courseId),cls=classes.find(c=>c.id===course?.classId);
  const students=useMemo(()=>{
   const ids=new Set(cls?.studentIds||[]);

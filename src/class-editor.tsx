@@ -6,7 +6,7 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {classTeacherIds} from './class-teachers';
 import {OrganizationPicker} from './organization-picker';
 
-export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:Classroom;onClose:()=>void;onSave:(c:Classroom)=>boolean}){
+export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:Classroom;onClose:()=>void;onSave:(c:Classroom,assignCourses?:boolean)=>boolean}){
  const [draft,setDraft]=useState(()=>({...initial,teacherIds:classTeacherIds(initial)})),[error,setError]=useState(''),[conflict,setConflict]=useState(false),[teacherQuery,setTeacherQuery]=useState('');
  const [teacherOpen,setTeacherOpen]=useState(false);
  const teacherListId=useId();
@@ -28,7 +28,7 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  const visibleTeachers=teachers.filter(u=>(u.name+' '+u.id+' '+(u.employeeNumber||'')).toLowerCase().includes(teacherQuery.trim().toLowerCase()));
  const teacherChanged=!creating&&JSON.stringify(classTeacherIds(draft).sort())!==JSON.stringify(classTeacherIds(baseline.current).sort()),orgChanged=!creating&&draft.orgId!==baseline.current.orgId;
  function reload(){const latest=store.classes.find(c=>c.id===initial.id);if(!latest)return;baseline.current=latest;setDraft({...latest,teacherIds:classTeacherIds(latest)});setError('');setConflict(false)}
- function save(){
+ function save(assignCourses=false){
   if(!draft.name.trim()){setError('请填写班级名称。');return}
   if(!store.orgs.some(o=>o.id===draft.orgId&&(organizationStatus(o)==='启用'||!creating&&o.id===baseline.current.orgId))){setError('请选择有效的所属组织。');return}
   if(draft.teacherIds.some(id=>!teachers.some(t=>t.id===id))){setError('部分已选教师资料已失效，请移除后重新选择。');return}
@@ -36,7 +36,7 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
   const latest=store.classes.find(c=>c.id===draft.id);
   if(!creating&&(!latest||metadata(latest)!==metadata(baseline.current))){setConflict(!!latest);setError(latest?'班级资料已被其他操作更新，请重新加载后编辑。':'该班级已被删除，请关闭窗口。');return}
   if(latest&&(JSON.stringify(classTeacherIds(draft).sort())!==JSON.stringify(classTeacherIds(latest).sort())||draft.orgId!==latest.orgId)&&!window.confirm('授课教师变更会调整本班管理权限，组织变更会影响可选学生范围。现有学生名单将保留。确定保存？'))return;
-  if(!onSave({...draft,studentIds:latest?.studentIds||draft.studentIds,name:draft.name.trim()}))setError('保存失败，请检查班级授权和权限。');
+  if(!onSave({...draft,studentIds:latest?.studentIds||draft.studentIds,name:draft.name.trim()},assignCourses))setError('保存失败，请检查班级授权和权限。');
  }
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><div className="modal" ref={dialog} role="dialog" aria-modal="true" aria-label={creating?'新增班级':'编辑班级'}>
  <div className="modal-head"><h2>{creating?'新增班级':'编辑班级'}</h2><button type="button" onClick={close} aria-label="关闭">×</button></div>
@@ -53,9 +53,10 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  <button type="button" className="class-teacher-done" onClick={()=>{setTeacherOpen(false);teacherTrigger.current?.focus()}}>完成选择</button></div>}
  </div>
  <p className="muted">学生名单可在管理端「课程与班级」或授课教师的「班级与学生」中维护。</p>
- {teacherChanged&&<p role="status">{classTeacherIds(baseline.current).some(id=>!draft.teacherIds.includes(id))?'已移除的教师将失去本班管理权限。':''}{draft.teacherIds.length?'所选教师均可管理本班及关联课程。':'未分配教师期间，本班课程将无人维护。'}</p>}
+ {teacherChanged&&<p role="status">{classTeacherIds(baseline.current).some(id=>!draft.teacherIds.includes(id))?'已移除的教师将失去本班管理权限。':''}{draft.teacherIds.length?'新增教师可管理班级名单。已有课程需单独分配授课教师。':'未分配教师期间，本班课程将无人维护。'}</p>}
  {orgChanged&&<p role="status">组织变更后保留现有学生，教师可新增学生的范围随之调整。</p>}
  {error&&<p role="alert">{translate(error)}</p>}{conflict&&<button type="button" onClick={reload}>重新加载班级</button>}
- <div className="modal-actions"><button type="button" onClick={close}>取消</button><button type="submit" className="primary" disabled={!dirty}>{creating?'创建班级':'保存班级'}</button></div>
+ <div className="modal-actions"><button type="button" onClick={close}>取消</button><button type="submit" className={teacherChanged&&store.courses.some(c=>c.classId===initial.id)?'':'primary'} disabled={!dirty}>{creating?'创建班级':'保存班级'}</button>
+ {teacherChanged&&store.courses.some(c=>c.classId===initial.id)&&<button type="button" className="primary" onClick={()=>save(true)}>保存并分配课程教师</button>}</div>
  </form></div></div>;
 }

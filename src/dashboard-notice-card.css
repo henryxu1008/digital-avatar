@@ -1,0 +1,29 @@
+.dashboard-notice-card{
+ position:relative;min-width:0;padding:13px 14px 11px;box-sizing:border-box;
+ background:linear-gradient(120deg,#faf9ff 0%,#fff 68%);border:1px solid #e5e1f1;
+ border-radius:12px;box-shadow:0 2px 7px #35266208;overflow-wrap:anywhere;
+}
+.dashboard-notice-card:focus-within{border-color:#b8a9ea}
+.dashboard-notice-top{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}
+.dashboard-notice-top .cockpit-notice-title{
+ flex:1;min-width:0;margin:0;color:#30284a;font-size:14px;font-weight:650;line-height:1.5;
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.dashboard-notice-card .cockpit-notice-preview{
+ margin:6px 0 10px;color:#64647b;font-size:13px;line-height:1.55;
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;
+}
+.dashboard-notice-meta{display:flex;flex-wrap:wrap;gap:5px 12px;color:#747087;font-size:11px;line-height:1.5}
+.dashboard-notice-meta span,.dashboard-notice-meta time{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.dashboard-notice-meta svg{flex:none;color:#8174aa}
+.dashboard-notice-footer{border-top:1px solid #ece8f5;margin-top:10px;padding-top:7px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.dashboard-notice-footer time{display:inline-flex;align-items:center;gap:4px;color:#747087;font-size:11px}
+.dashboard-notice-footer time svg{color:#8174aa;flex:none}
+.dashboard-notice-read{border:0;background:transparent;color:#6048b5;font-size:12px;font-weight:600;padding:3px 0 3px 6px;cursor:pointer}
+.dashboard-notice-read:hover{text-decoration:underline;color:#493395}
+.dashboard-notice-top .cockpit-notice-menu{flex:none}
+.teaching-notice-list{display:grid;gap:9px}
+.teaching-home .dashboard-notice-card.cockpit-notice{padding:13px 14px 11px;border:1px solid #e5e1f1}
+.student-notice-list{display:grid;gap:9px}
+.student-home-chat .home-quick-sidebar .home-priority-notices{max-height:none;overflow:visible}
+.teaching-home .home-quick-sidebar .home-priority-notices{max-height:none;overflow:visible}

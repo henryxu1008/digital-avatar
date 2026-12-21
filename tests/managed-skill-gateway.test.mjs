@@ -186,3 +186,37 @@ test('paginates usage without exposing other accounts and removes optional local
  const refused=await handle(request('管理端','A001',{action:'configure',config,revision:2,clearKey:true},['skills:manage']));
  assert.equal(refused.status,400);
 });
+
+test('provider credentials survive restart, stay bound to the account and never enter responses',async()=>{
+ const {db,data}=memory(),owner='A001',apiKey='synthetic-test-credential';
+ const fetcher=async(url,options)=>{
+  assert.equal(options.headers.Authorization,'Bearer '+apiKey);
+  assert.equal(options.redirect,'error');
+  if(options.method==='POST'){
+   assert.equal(String(url),'https://api.openai.com/v1/chat/completions');
+   assert.equal(JSON.parse(options.body).model,'demo');
+   return Response.json({choices:[{message:{content:'output'}}]});
+  }
+  assert.equal(String(url),'https://api.openai.com/v1/models');
+  return Response.json({data:[{id:'demo'}]});
+ };
+ // Construct a new gateway for every call to exclude in-process credential caching.
+ const send=async(action,payload={},sub=owner,permissions=['models:manage'])=>{
+  const handle=createSkillGateway({env,db,redis:db,fetcher});
+  const r=await handle(request('管理端',sub,{action:'provider-'+action,owner:sub,provider:'OpenAI',...payload},permissions));
+  assert.ok(!JSON.stringify(r).includes(apiKey));
+  return r;
+ };
+ assert.equal((await send('save',{apiKey},owner,[])).status,403);
+ assert.equal((await send('save',{apiKey,provider:'other'})).status,400);
+ assert.equal((await send('save',{apiKey})).status,200);
+ assert.ok(!JSON.stringify([...data]).includes(apiKey));
+ assert.equal((await send('status')).body.saved[0].name,'OpenAI');
+ assert.deepEqual((await send('status',{},'A002')).body.saved,[]);
+ assert.equal((await send('status',{owner},'A002')).status,403);
+ assert.deepEqual((await send('list',{cursor:'',page:1})).body.catalog.data,[{id:'demo'}]);
+ const chat={model:'demo',input:'input',system:'system',endpoint:'https://example.invalid'};
+ assert.equal((await send('chat',chat)).body.text,'output');
+ assert.equal((await send('clear')).status,200);
+ assert.equal((await send('chat',chat)).status,409);
+});

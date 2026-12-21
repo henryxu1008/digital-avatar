@@ -38,9 +38,12 @@ try{
    if(conflict){conflict=false;config={...config,revision:2,model:'other-admin-model'};await route.fulfill({status:409,json:{error:'配置已被其他管理员更新，请重新连接后再编辑。'}});return}
    config={...config,...body.config,revision:config.revision+1};await route.fulfill({json:{config}});return;
   }
+  if(body.action==='provider-status'){await route.fulfill({json:{saved:[]}});return}
+  assert.equal(body.action,'generate');
   calls++;
   await route.fulfill({json:{text:JSON.stringify({name:'案例分析平台技能',description:'分析案例',instruction:'区分事实与推论。'}),inputTokens:100,outputTokens:50,points:0,model:'test-model'}});
  });
+ await page.getByRole('button',{name:'高级管理',exact:true}).click();
  await page.getByRole('button',{name:'测试已保存配置'}).click();
  await page.getByText(/连接成功 · test-model/).waitFor();
  await page.getByText('配置变更记录',{exact:true}).click();

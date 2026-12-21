@@ -30,7 +30,12 @@ export function CourseLifecycleDialog({course,store,user,onClose,onConfirm,onNav
   <div className="modal-actions"><button onClick={onClose}>{changed?'关闭':'取消'}</button>{!changed&&<button className="primary" onClick={onConfirm}>{action}</button>}</div>
  </div></div>
 }
-export function CourseLifecycleHint({course}:{course:Course}){
+export function confirmMuteCourseReminder(kind:'开课'|'结课',onMute:()=>void){
+ if(window.confirm('关闭本班课程的'+kind+'提醒？课程关联和教学状态保持不变，可在课程详情恢复。若本班无需上这门课，请取消本班安排。'))onMute();
+}
+export function CourseLifecycleHint({course,onSnooze,onReminder,onCancelClass}:{course:Course;onSnooze?:()=>void;onReminder?:(kind:'开课'|'结课',muted:boolean)=>void;onCancelClass?:()=>void}){
  const reminder=courseReminder(course);
- return reminder?<p className="lifecycle-reminder" role="status">{reminder}</p>:null;
+ const kind=coursePhase(course)==='未开始'?'开课':'结课';
+ return <>{reminder&&<div className="lifecycle-reminder course-reminder-action" role="status"><span>{reminder}</span>{onSnooze&&<button type="button" onClick={onSnooze}>明天提醒</button>}{onReminder&&<button type="button" onClick={()=>confirmMuteCourseReminder(kind,()=>onReminder(kind,true))}>不再提醒</button>}{kind==='开课'&&onCancelClass&&<button type="button" onClick={onCancelClass}>本班无需上课</button>}</div>}
+ {onReminder&&course.teachingReminderMuted?.map(k=><div className="lifecycle-reminder course-reminder-action" key={k}><span>本班已关闭{k}提醒</span><button type="button" onClick={()=>onReminder(k,false)}>恢复{k}提醒</button></div>)}</>;
 }

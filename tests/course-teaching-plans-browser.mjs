@@ -32,6 +32,17 @@ try{
  await page.setViewportSize({width:1440,height:900});await button('班级教学计划').first().click();await dialog.getByPlaceholder('输入班级名称、编号或组织').fill('C99');
  await dialog.getByRole('checkbox').check();await dialog.getByText('关联已有课程',{exact:true}).waitFor();
  page.once('dialog',d=>d.accept());await button('保存教学计划').click();await dialog.waitFor({state:'hidden'});
+ await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.classId==='C99').teachingStartDate='2000-01-01';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
+ await button('班级教学计划').first().click();
+ const classRow=dialog.locator('.teaching-plan-row').filter({hasText:'测试三班'});
+ const plannedStart=classRow.getByLabel('计划开课');await plannedStart.fill('2001-01-01');
+ assert.ok(await classRow.getByRole('button',{name:'不再提醒'}).isDisabled());
+ await plannedStart.fill('2000-01-01');
+ page.once('dialog',d=>d.accept());await classRow.getByRole('button',{name:'不再提醒'}).click();
+ await classRow.getByRole('button',{name:'恢复开课提醒'}).click();
+ await classRow.getByRole('button',{name:'明天提醒'}).click();
+ await classRow.getByRole('button',{name:'明天提醒'}).waitFor({state:'hidden'});
+ await button('取消').click();await dialog.waitFor({state:'hidden'});
  await button('班级教学计划').first().click();assert.ok(await button('保存教学计划').isDisabled());
  await dialog.getByRole('button',{name:/仅看已选/}).click();assert.equal(await dialog.getByRole('checkbox').count(),2);
  await dialog.getByText('测试三班',{exact:true}).locator('..').locator('..').getByRole('button',{name:'查看本班课程'}).click();

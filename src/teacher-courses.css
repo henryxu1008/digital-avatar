@@ -120,6 +120,9 @@
 .teacher-course-card .teacher-course-actions[data-grouped=true]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .teacher-course-card .teacher-course-actions[data-grouped=true]>button{width:100%;min-width:0;min-height:42px;padding:8px 6px}
 .teacher-course-card .lifecycle-reminder{margin:0 0 12px;line-height:1.5}
+.course-reminder-action{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:13px}
+.course-reminder-action>span{flex:1 1 100%}
+.teacher-course-ui .course-reminder-action button{min-height:30px;padding:4px 9px;border:1px solid #dfc98e;background:#fffaf0;color:#78530b;font-size:12px;flex:none}
 .teacher-course-class-switch{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;font-size:14px;font-weight:600}
 .teacher-course-class-switch select{max-width:100%;min-height:38px;border:1px solid #dcd7f1;border-radius:8px;background:#fff;color:#403761;padding:6px 10px;font:inherit}
 .teacher-course-class-switch small{font-size:12px;font-weight:400;opacity:.85}

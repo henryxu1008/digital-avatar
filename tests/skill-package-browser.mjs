@@ -50,6 +50,7 @@ try{
  await dialog.getByRole('button',{name:'恢复到草稿'}).waitFor();await page.keyboard.press('Escape');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
  await page.goto(route('管理端','技能管理'));await page.reload();
+ await page.getByRole('button',{name:'高级管理',exact:true}).click();
  await page.getByRole('button',{name:'编辑技能',exact:true}).first().click();
  await page.getByRole('button',{name:'编辑技能包文件'}).click();
  await page.getByRole('dialog',{name:'技能包编辑器'}).waitFor();await page.keyboard.press('Escape');

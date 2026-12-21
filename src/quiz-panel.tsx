@@ -5,11 +5,11 @@ import type {Store,User} from './identity';
 import {scopedState} from './identity';
 import {teacherQuestions,saveQuestion,studentQuestions,submitQuiz,visibleQuizAttempts,quizSummary} from './course-quiz';
 import type {QuizInput} from './course-quiz';
-type Props={store:Store;user:User;courseId:number;setStore:(s:Store)=>void;notify:(s:string)=>void;seedDraft?:{question:string;material:string;explanation:string}};
+type Props={store:Store;user:User;courseId:number;setStore:(s:Store)=>void;notify:(s:string)=>void;seedDraft?:{question:string;material:string;explanation:string;point?:string;options?:string[];correct?:number}};
 const blank=():QuizInput=>({point:'',material:'',question:'',options:['','','',''],correct:0,explanation:'',enabled:false});
 export function TeacherQuiz({store,user,courseId,setStore,notify,seedDraft}:Props){
  const course=scopedState(store,user).courses.find(c=>c.id===courseId);
- const [draft,setDraft]=useState<QuizInput|null>(()=>seedDraft&&course?.materials.includes(seedDraft.material)?{...blank(),...seedDraft,correct:-1,question:seedDraft.question.slice(0,500),explanation:seedDraft.explanation.slice(0,1000)}:null),[query,setQuery]=useState('');
+ const [draft,setDraft]=useState<QuizInput|null>(()=>seedDraft&&course?.materials.includes(seedDraft.material)?{...blank(),...seedDraft,correct:seedDraft.correct??-1,question:seedDraft.question.slice(0,500),explanation:seedDraft.explanation.slice(0,1000)}:null),[query,setQuery]=useState('');
  const baseline=useRef(JSON.stringify(draft)),[source,setSource]=useState(seedDraft?.material||'');
  const begin=(value:QuizInput)=>{baseline.current=JSON.stringify(value);setSource('');setDraft(value)};
  const close=()=>{if(draft&&JSON.stringify(draft)!==baseline.current&&!window.confirm('放弃尚未保存的题目修改？'))return;setDraft(null)};

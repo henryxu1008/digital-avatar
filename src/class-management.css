@@ -88,6 +88,17 @@
 .class-detail-sections ul{list-style:none;padding:0 15px;margin:0;max-height:300px;overflow:auto}
 .class-detail-sections li{padding:11px 0;line-height:1.5}
 .class-detail-sections li+li{border-top:1px solid #eeeef5}
+.class-course-assignment-list{display:grid;gap:10px;max-height:48vh;overflow:auto;padding:3px}
+.class-course-assignment-list fieldset{min-width:0;border:1px solid #dedcef;border-radius:10px;background:#faf9ff;padding:10px 12px}
+.class-course-assignment-list legend{font-weight:600;font-size:14px;padding:0 5px}
+.class-course-assignment-list label{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 0;cursor:pointer}
+.class-course-assignment-list input{accent-color:#684be4}
+.class-course-assignment-filters{display:flex;gap:8px;margin:12px 0 7px}
+.class-course-assignment-filters input{flex:1;min-width:0}
+.class-course-assignment-filters button{white-space:nowrap}
+.class-course-assignment-filters button[aria-pressed=true]{background:#eee9ff;color:#5840b9}
+.class-course-assignment-list fieldset>small{color:#656b82;font-size:12px}
+.class-course-assignment-modal .modal-actions small{margin-right:auto;color:#656b82}
 .class-detail-sections .class-detail-empty{margin:0;padding:16px 15px;color:#666d82;font-size:13px}
 @media(max-width:640px){
  .class-detail-header{padding:18px}

@@ -1,6 +1,6 @@
 import type {Store,User} from './identity.ts';
 import type {ChatAttachment} from './chat-attachments';
-import {activeUser,classesFor,courseIds} from './identity.ts';
+import {activeUser,classesFor,courseIds,courseTeacherIds} from './identity.ts';
 import {directoryFor} from './agent-directory.ts';
 import type {DiscoverAgent} from './agent-directory.ts';
 import {contentBlocked} from './content-safety.ts';
@@ -12,8 +12,10 @@ export type DiscussionRoom={id:string;name:string;ownerId:string;createdAt:strin
 const student=(s:Store,id:string)=>{const u=activeUser(s,id);return u&&['学生端','教师端'].includes(u.role)?u:undefined};
 export function eligibleRoomStudents(s:Store,u:User,courseId?:number){
  const actor=student(s,u.id);if(!actor)return [];
+ if(courseId!==undefined&&!courseIds(s,actor).includes(courseId))return [];
+ const course=courseId===undefined?undefined:s.courses.find(c=>c.id===courseId);
  const cls=classesFor(s,actor).filter(b=>courseId===undefined||s.courses.some(c=>c.id===courseId&&c.classId===b.id));
- return s.users.filter(x=>x.id!==u.id&&x.status==='启用'&&cls.some(c=>x.role==='学生端'&&c.studentIds.includes(x.id)||x.role==='教师端'&&classHasTeacher(c,x.id)));
+ return s.users.filter(x=>x.id!==u.id&&x.status==='启用'&&cls.some(c=>x.role==='学生端'&&c.studentIds.includes(x.id)||x.role==='教师端'&&(course?courseTeacherIds(s,course).includes(x.id):classHasTeacher(c,x.id))));
 }
 function rawRooms(s:Store):DiscussionRoom[]{
  const explicit=s.discussionRooms||[],ids=new Set(explicit.map(r=>r.id));

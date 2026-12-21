@@ -27,6 +27,7 @@ try{
  await dialog.getByRole('button',{name:'关闭技能创建助手'}).click();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
  await page.goto(route('管理端','技能管理'));await page.reload();
+ await page.getByRole('button',{name:'高级管理',exact:true}).click();
  await page.getByRole('button',{name:/新增内置技能/}).click();
  dialog=page.getByRole('dialog',{name:'新增内置技能'});
  if(process.env.SKILL_EDITOR_SCREENSHOT)await dialog.screenshot({path:process.env.SKILL_EDITOR_SCREENSHOT});

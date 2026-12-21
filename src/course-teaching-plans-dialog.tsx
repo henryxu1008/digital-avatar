@@ -1,14 +1,15 @@
 import {useRef,useState} from 'react';
 import type {Course,Store,User,CourseTeachingPlanInput} from './identity';
-import {classesFor} from './identity';
-import {coursePhase,validTeachingDates} from './course-lifecycle';
+import {classesFor,courseIds} from './identity';
+import {coursePhase,courseReminder,validTeachingDates} from './course-lifecycle';
+import {confirmMuteCourseReminder} from './course-lifecycle-dialog';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {organizationPath} from './organization-tree';
 import './course-teaching-plans.css';
 
-type Props={store:Store;user:User;course:Course;onClose:()=>void;onSave:(plans:CourseTeachingPlanInput[])=>boolean;onUnlink:(id:number)=>boolean;onView:(id:number)=>void};
-export function CourseTeachingPlansDialog({store,user,course,onClose,onSave,onUnlink,onView}:Props){
- const classes=classesFor(store,user),group=course.courseGroupId?store.courses.filter(c=>c.courseGroupId===course.courseGroupId):[course];
+type Props={store:Store;user:User;course:Course;onClose:()=>void;onSave:(plans:CourseTeachingPlanInput[])=>boolean;onUnlink:(id:number)=>boolean;onView:(id:number)=>void;onSnooze:(id:number)=>void;onReminder:(id:number,kind:'开课'|'结课',muted:boolean)=>void};
+export function CourseTeachingPlansDialog({store,user,course,onClose,onSave,onUnlink,onView,onSnooze,onReminder}:Props){
+ const classes=classesFor(store,user),authorized=new Set(courseIds(store,user)),group=course.courseGroupId?store.courses.filter(c=>c.courseGroupId===course.courseGroupId&&authorized.has(c.id)):[course];
  const [plans,setPlans]=useState<Record<string,CourseTeachingPlanInput>>(()=>Object.fromEntries(group.filter(c=>classes.some(b=>b.id===c.classId)).map(c=>[c.classId,{classId:c.classId,start:c.teachingStartDate||'',end:c.teachingEndDate||''}])));
  const initial=useRef(JSON.stringify(plans));
  const snapshot=useRef({groupId:course.courseGroupId||null,members:Object.fromEntries(group.map(c=>[c.classId,{id:c.id,start:c.teachingStartDate||'',end:c.teachingEndDate||''}])),links:Object.fromEntries(store.courses.filter(c=>classes.some(b=>b.id===c.classId)).map(c=>[c.id,{start:c.teachingStartDate||'',end:c.teachingEndDate||''}]))});
@@ -20,7 +21,7 @@ export function CourseTeachingPlansDialog({store,user,course,onClose,onSave,onUn
  const select=(id:string)=>{setError('');setPlans(p=>{const next={...p};if(next[id])delete next[id];else next[id]={classId:id,start:'',end:''};return next})};
  const existing=(id:string)=>group.find(c=>c.classId===id);
  const conflictFor=(id:string)=>store.courses.find(x=>x.classId===id&&x.name===course.name&&!group.some(g=>g.id===x.id));
- const canLink=(c:Course)=>(!c.courseGroupId||!store.courses.some(x=>x.id!==c.id&&x.courseGroupId===c.courseGroupId))&&c.academicYear===course.academicYear&&c.semester===course.semester;
+ const canLink=(c:Course)=>authorized.has(c.id)&&(!c.courseGroupId||!store.courses.some(x=>x.id!==c.id&&x.courseGroupId===c.courseGroupId))&&c.academicYear===course.academicYear&&c.semester===course.semester;
  const link=(id:string,c:Course)=>{setError('');setPlans(p=>{const next={...p};if(next[id])delete next[id];else next[id]={classId:id,start:c.teachingStartDate||'',end:c.teachingEndDate||'',existingCourseId:c.id};return next})};
  const unlink=(c:Course)=>{if(!window.confirm('解除后该班课程将独立显示，原有资料、作业和学情均保留。确认解除关联？'))return;if(onUnlink(c.id))onClose();else setError('解除失败，请检查课程授权。')};
  const available=classes.filter(c=>(!selectedOnly||!!plans[c.id])&&[c.name,c.id,organizationPath(store,c.orgId)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
@@ -31,15 +32,19 @@ export function CourseTeachingPlansDialog({store,user,course,onClose,onSave,onUn
   if(onSave(changes))onClose();else setError('保存失败，课程计划或授权可能已变更。请取消后重新打开核对。')};
  return <div className="overlay" onClick={close}><div className="modal teaching-plans-dialog" ref={ref} role="dialog" aria-modal="true" aria-label="班级教学计划" onClick={e=>e.stopPropagation()}>
   <div className="teaching-plans-head"><div><span>课程管理</span><h2>班级教学计划</h2><p>{course.name} · 每个班级独立安排开课与结课日期</p></div><button aria-label="关闭" onClick={close}>×</button></div>
-  <div className="teaching-plans-body"><div className="teaching-plans-intro">选择授课班级后分别填写计划日期。开课和结课需在对应班级的课程详情中确认，日期仅用于提醒。</div>
+  <div className="teaching-plans-body"><div className="teaching-plans-intro">此处仅为「{course.name}」关联班级。其他课程请从课程管理新增。各班分别填写计划日期，开课和结课需在对应班级详情中确认。</div>
    <div className="teaching-plans-filters"><label className="teaching-plans-search">搜索授权班级<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="输入班级名称、编号或组织"/></label><button aria-pressed={selectedOnly} onClick={()=>{setSelectedOnly(v=>!v);setQuery('')}}>{selectedOnly?'查看全部':'仅看已选'}（{Object.keys(plans).length}）</button></div>
    <div className="teaching-plans-list">{available.map(c=>{const plan=plans[c.id],member=existing(c.id),conflict=!member?conflictFor(c.id):undefined;return <section className="teaching-plan-row" key={c.id}>
-    <label className="teaching-plan-choice"><input type="checkbox" checked={!!plan} disabled={!!member||!!conflict&&!canLink(conflict)} onChange={()=>conflict?link(c.id,conflict):select(c.id)}/><strong>{c.name}</strong><small>{c.id}</small>{member&&<em>{coursePhase(member)}</em>}{conflict&&<em>{canLink(conflict)?'关联已有课程':'已有同名课程，无法关联'}</em>}</label>
+    <label className="teaching-plan-choice"><input type="checkbox" checked={!!plan} disabled={!!member||!!conflict&&!canLink(conflict)} onChange={()=>conflict?link(c.id,conflict):select(c.id)}/><strong>{c.name}</strong><small>{c.id}</small>{member&&<em>{coursePhase(member)}</em>}{conflict&&<em>{conflict.teachingCancellation?'本班已有已取消课程，请先恢复':canLink(conflict)?'关联已有课程':'已有同名课程，无法关联'}</em>}</label>
     <div className="teaching-plan-org">{organizationPath(store,c.orgId)||'组织未配置'}</div>
     {plan&&<div className="teaching-plan-dates"><label>计划开课<input type="date" value={plan.start} onChange={e=>update(c.id,'start',e.target.value)}/></label><label>计划结课<input type="date" value={plan.end} min={plan.start||undefined} onChange={e=>update(c.id,'end',e.target.value)}/></label></div>}
-    {member&&<div className="teaching-plan-row-actions"><button disabled={dirty} title={dirty?'请先保存或放弃当前修改':undefined} onClick={()=>{onClose();onView(member.id)}}>查看本班课程</button>{group.length>1&&<button disabled={dirty} title={dirty?'请先保存或放弃当前修改':undefined} onClick={()=>unlink(member)}>解除关联</button>}</div>}
+    {plan&&!member&&!conflict&&<label className="teaching-plan-start-now"><input type="checkbox" checked={!!plan.startNow} onChange={e=>{setError('');setPlans(p=>({...p,[c.id]:{...p[c.id],startNow:e.target.checked}}))}}/>创建该班课程后立即开课</label>}
+    {member&&<div className="teaching-plan-row-actions"><button disabled={dirty} title={dirty?'请先保存或放弃当前修改':undefined} onClick={()=>{onClose();onView(member.id)}}>查看本班课程</button>{group.length>1&&<button disabled={dirty} title={dirty?'请先保存或放弃当前修改':undefined} onClick={()=>unlink(member)}>解除关联</button>}
+     {courseReminder(member)&&<><button disabled={dirty} onClick={()=>onSnooze(member.id)}>明天提醒</button><button disabled={dirty} onClick={()=>{const kind=coursePhase(member)==='未开始'?'开课':'结课';confirmMuteCourseReminder(kind,()=>onReminder(member.id,kind,true))}}>不再提醒</button></>}
+     {member.teachingReminderMuted?.map(kind=><button key={kind} disabled={dirty} onClick={()=>onReminder(member.id,kind,false)}>恢复{kind}提醒</button>)}
+    </div>}
    </section>})}{!available.length&&<p>没有匹配的授权班级。</p>}</div>
-   <p className="teaching-plans-note">新增班级将复制当前课程资料。关联同名同学期的已有课程会保留该班记录。此后各班资料、作业、学情及积分预算独立维护。{dirty&&'请先保存或取消修改，再查看课程或解除关联。'}</p>
+   <p className="teaching-plans-note">新增班级将复制当前课程资料。关联同名同学期的已有课程会保留该班记录。此后各班资料、作业、学情及积分预算独立维护。{dirty&&'请先保存或取消修改，再调整提醒、查看课程或解除关联。'}</p>
    {error&&<p role="alert">{error}</p>}
   </div><div className="teaching-plans-footer"><small>已选 {Object.keys(plans).length} 个班级</small><button onClick={close}>取消</button><button className="teacher-course-primary" disabled={!dirty} onClick={submit}>保存教学计划</button></div>
  </div></div>;
