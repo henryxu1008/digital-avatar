@@ -1,0 +1,37 @@
+.sand .demo{padding:3px 10px;color:#6656ce;background:#f1efff;font-size:12px;border-radius:7px}
+.sand .otabs{overflow:auto;margin:0;gap:22px}
+.sand .otabs button{font-size:14px;padding:7px 2px 13px}
+.sand .otabs button.chosen{color:var(--v);font-weight:650}
+.sand .otwo{grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr)}
+.sand .split{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:17px;min-height:175px;margin:10px auto}
+.sand .donut{aspect-ratio:1;border-radius:50%;background:#eff0f6;padding:12%;max-width:165px}
+.sand .donut div{display:grid;place-content:center;text-align:center;background:white;border-radius:50%;height:100%}
+.sand .donut strong{font:700 23px Arial}
+.sand .legend{display:flex;align-items:center;gap:7px;font-size:13px;margin:9px 0;color:#636b84}
+.sand .legend i{width:9px;height:9px;border-radius:50%}
+.sand .legend b{margin-left:auto;color:#2c3351}
+.sand .sline{padding:12px 0;border-bottom:1px solid #eef0f6;font-size:13px}
+.sand .bad{color:#bf4450;background:#fff0f1}
+.sand .ometrics section{cursor:pointer}
+.sand .ometrics section:hover{border-color:#bfb7ff}
+.sand .odrawer{gap:17px}
+.sand .odrawer.wide{width:min(735px,100vw)}
+.sand .odrawer label{display:grid;gap:9px}
+.sand .odrawer summary{cursor:pointer;color:var(--v)}
+.sand .paper{padding:25px;display:grid;gap:19px;border:1px solid #e5e2f6;border-top:4px solid #564bcd;border-radius:10px}
+.sand .paper h2{font-size:23px}
+.sand .paper h3{color:#544acc}
+.sand .line{display:grid;grid-template-columns:80px 1fr 65px;gap:14px;align-items:center;font-size:13px}
+.sand .line div{height:13px;border-radius:3px}
+.sand .sheet table{min-width:395px}
+.sand .sheet tr:last-child{background:#f5f4fe;font-weight:bold}
+.sand .onote{z-index:4500}
+.sand .omask{z-index:3400}
+.sand .otabs button{white-space:nowrap}
+@media(max-width:1060px){.sand .otwo{grid-template-columns:1fr}.sand .split{max-width:405px}}
+@media(max-width:680px){.sand .otabs{gap:14px}.sand .otabs button{font-size:13px}.sand .split{gap:12px}.sand .odrawer .oactions{gap:6px}}
+.sand .sline b{max-width:68%;overflow-wrap:anywhere}
+.sand .odrawer pre{max-height:50vh;overflow:auto;background:#f6f6fb;color:#30344e}
+.sand .odrawer h3{overflow-wrap:anywhere}
+.sand [role=alert]{color:#b13847}
+.sand td b{display:block;white-space:normal;max-width:250px;overflow-wrap:anywhere}
