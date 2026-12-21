@@ -35,7 +35,9 @@ export function createGateway({adminToken,dataFile,sourceFile,agentsFile,product
  if(!validProducts(products))throw Error('商用商品配置无效');
  const inFlight=new Set();state.productUsage||=[];state.productAttempts||=[];
  const persist=()=>saveFile(dataFile,state);
- const log=(trace,subject,action,code)=>{state.logs.unshift({time:now(),trace,subject,action,code});state.logs=state.logs.slice(0,5000);persist()};
+ // Retries share their original trace. Assign each legacy entry its own stable identity.
+ for(const entry of state.logs)entry.id??=randomUUID();
+ const log=(trace,subject,action,code)=>{state.logs.unshift({id:randomUUID(),time:now(),trace,subject,action,code});state.logs=state.logs.slice(0,5000);persist()};
  const apps=applicationService({state,agents,source,now,log,persist,fetchImpl,allowLocalAgents});
  const authorize=(req,scope,resource)=>{
   const header=req.headers.authorization||'',value=header.startsWith('Bearer ')?header.slice(7):'';
@@ -84,7 +86,9 @@ export function createGateway({adminToken,dataFile,sourceFile,agentsFile,product
    if(path.startsWith('/admin/')){
     if(!equal(req.headers.authorization,'Bearer '+adminToken)){log(trace,'admin','鉴权失败',401);return reply(401,{error:'管理员凭据无效'})}
     if(path==='/admin/state'&&req.method==='GET'){const {productCatalog,productUsage,productAttempts,...safe}=state;return reply(200,{...safe,organizations:pickRows(source,"organizations"),tokens:state.tokens.map(({digest,...t})=>t),channels:state.channels.map(({key,...c})=>c),agents:agents.map(({id,model,enabled})=>({id,model,enabled})),products:products.map(({id,name,enabled,model,region})=>({id,name,enabled,model,region})),productUsage:productUsage.slice(0,100).map(({productId,tokenId,time,usage,requestKey})=>({productId,tokenId,time,usage,requestId:requestKey.split(':').slice(1).join(':')})),productAttempts:productAttempts.filter(x=>!['成功','已核查'].includes(x.status)).slice(0,100).map(({id,requestKey,productId,time,status})=>({id,requestKey,productId,time,status})),rates:undefined,logs:state.logs.slice(0,100)})}
-    const input=req.method==='POST'?json(await body(req,path==='/admin/products/sync'?8*1024*1024:65536)):{};
+    // 100 skill snapshots of 12,000 UTF-16 units can exceed 7 MB after JSON escaping.
+    const bulk=path==='/admin/products/sync'||path==='/admin/applications';
+    const input=req.method==='POST'?json(await body(req,bulk?8*1024*1024:undefined)):{};
     if(path.startsWith('/admin/applications')&&req.method==='POST')return apps.manage(path,input,trace,reply);
     if(path==='/admin/products/sync'&&req.method==='POST'){
      const mode=input.mode||'merge';

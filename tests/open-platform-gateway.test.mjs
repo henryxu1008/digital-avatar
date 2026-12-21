@@ -35,6 +35,17 @@ test('HTTP gateway enforces scopes, rate limits, signed events, sync idempotency
   let event=await call('/api/v1/inbound/'+c.id,{method:'POST',token:'',data:payload,headers});assert.equal(event.code,200);
   event=await call('/api/v1/inbound/'+c.id,{method:'POST',token:'',data:payload,headers});assert.equal(event.body.duplicate,true);
   assert.equal((await call('/api/v1/inbound/'+c.id,{method:'POST',token:'',data:'{"type":"tampered"}',headers})).code,401);
+  const failedBody=JSON.stringify({simulateFailure:true}),failedId='evt-failure';
+  const signed=createHmac('sha256',key).update(timestamp+'.'+failedId+'.'+failedBody).digest('hex');
+  const failed=await call('/api/v1/inbound/'+c.id,{method:'POST',token:'',data:failedBody,
+   headers:{...headers,'X-Event-ID':failedId,'X-Signature':signed}});
+  assert.equal(failed.code,503);
+  const receipt=failed.body.receipt;
+  assert.equal((await call('/admin/events/'+receipt.id+'/retry',{method:'POST',data:{}})).code,200);
+  const entries=(await call('/admin/state')).body.logs.filter(l=>l.trace===receipt.trace);
+  assert.deepEqual(entries.map(l=>l.code),[200,503]);
+  assert.ok(entries.every(l=>l.id));
+  assert.notEqual(entries[0].id,entries[1].id);
   const batch={batchId:'batch1',contract:'v1',mapping:{'用户编号':'id','角色':'role'},records:[{id:'S1',role:'学生端'}]},sync='/admin/campus/'+encodeURIComponent('统一认证')+'/sync';
   assert.equal((await call(sync,{method:'POST',data:batch})).code,200);
   assert.equal((await call(sync,{method:'POST',data:batch})).body.duplicate,true);
@@ -66,6 +77,14 @@ test('applications bind skill snapshots, filter courses and share quota across k
  const path='/admin/applications',run='/api/v1/skills/builtin-analysis/execute';
  const form={name:'教学助手',owner:'教务处',orgId:'O1',limit:2,daily:3,scopes:['skills:execute','courses:read','usage:read'],skills:[{name:'分析',id:'builtin-analysis',instruction:'比较',agentId:'a1'}]};
  assert.equal((await call(path,{...form,orgId:'unknown'})).status,400);
+ const longForm={...form,name:'多技能应用',skills:Array.from({length:6},(_,i)=>({
+  ...form.skills[0],id:'builtin-long-'+i,instruction:'中'.repeat(4000)
+ }))};
+ assert.ok(Buffer.byteLength(JSON.stringify(longForm))>65536);
+ assert.equal((await call(path,longForm)).status,200);
+ const saved=(await call('/admin/state')).data.applications.find(a=>a.name===longForm.name);
+ assert.deepEqual(saved.skills,longForm.skills);
+ assert.equal((await call(path+'/keys',longForm)).status,413);
  const {id}=(await call(path,form)).data;
  const key=async name=>(await call(path+'/keys',{name,id,days:1})).data;
  const first=await key('first'),second=await key('second');

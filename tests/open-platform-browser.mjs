@@ -9,7 +9,11 @@ const origin='http://127.0.0.1:4218',server=spawn(process.execPath,['node_module
 const dir=mkdtempSync(join(tmpdir(),'platform-browser-')),admin='browser-admin-'+('x'.repeat(32));
 const agentsFile=join(dir,'agents.json');
 writeFileSync(agentsFile,JSON.stringify([{id:'teaching',model:'demo-model',url:'https://demo.invalid/chat'}]));
-const gateway=createGateway({adminToken:admin,agentsFile,fetchImpl:async()=>Response.json({choices:[{message:{content:'技能执行回归结果'}}]}),dataFile:join(dir,'state.json'),origins:[origin]});
+const gateway=createGateway({adminToken:admin,agentsFile,fetchImpl:async()=>{
+ // Deliberately exceed the generic 15-second request deadline.
+ await new Promise(resolve=>setTimeout(resolve,16000));
+ return Response.json({choices:[{message:{content:'技能执行回归结果'}}]});
+},dataFile:join(dir,'state.json'),origins:[origin]});
 await new Promise(r=>gateway.listen(0,'127.0.0.1',r));
 let browser;
 try{
@@ -48,7 +52,7 @@ try{
  await p.getByLabel('输入内容').fill('解释机会成本');
  p.once('dialog',d=>d.accept());
  await button('发送技能执行请求').click();
- await p.getByText(/技能执行回归结果/).waitFor();
+ await p.getByText(/技能执行回归结果/).waitFor({timeout:35000});
  await button('用量查询').click();
  await button('发送用量查询请求').click();await p.getByText(/"status": 200/).waitFor();
  assert.equal(await p.evaluate(value=>JSON.stringify([localStorage,sessionStorage]).includes(value),key),false);

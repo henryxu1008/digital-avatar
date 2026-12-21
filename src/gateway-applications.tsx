@@ -5,7 +5,7 @@ import {pages} from './open-sandbox'
 
 type Skill={id:string;name:string;instruction:string;agentId:string}
 type App={id?:string;name:string;owner:string;orgId:string;limit:number;daily:number;enabled:boolean;scopes:string[];agentIds:string[];skills:Skill[];usage?:{day:string;count:number}}
-type Log={subject:string;trace:string;time:number;action:string;code:number}
+type Log={id:string;subject:string;trace:string;time:number;action:string;code:number}
 type Snapshot={applications?:App[];organizations?:{id:string;name:string}[];tokens:{id:string;appId?:string;name:string;revoked:boolean;expiresAt:number;suffix?:string}[];logs:Log[];agents:{id:string;enabled?:boolean}[]}
 type Props={section:string;state:Snapshot;published:PlatformSkill[];base:string;go:(s:string)=>void;refresh:()=>Promise<void>;request:(path:string,method?:string,data?:unknown,credential?:string)=>Promise<{code:number;body:any;trace:string}>}
 const operations=[
@@ -54,7 +54,7 @@ export function GatewayApplications({section,state,published,base,go,refresh,req
  const logs=state.logs.filter(l=>(l.action+l.trace+l.subject).toLowerCase().includes(query.toLowerCase()))
  const activity=<section><div className="obar"><h2>网关审计 · 最近 100 条</h2><input placeholder="操作、对象 ID 或追踪 ID" value={query} onChange={e=>search(e.target.value)}/></div>
  <div className="owrap"><table><thead><tr>{['时间','操作','对象','状态','追踪 ID'].map(x=><th key={x}>{x}</th>)}</tr></thead>
- <tbody>{logs.slice(0,section===pages[0]?5:100).map(l=><tr key={l.trace}><td>{new Date(l.time).toLocaleString()}</td><td>{l.action}</td><td>{apps.find(a=>a.id===l.subject)?.name||l.subject}</td><td>{l.code}</td><td><code>{l.trace}</code></td></tr>)}</tbody></table></div>{!logs.length&&<p>暂无记录</p>}</section>
+ <tbody>{logs.slice(0,section===pages[0]?5:100).map(l=><tr key={l.id}><td>{new Date(l.time).toLocaleString()}</td><td>{l.action}</td><td>{apps.find(a=>a.id===l.subject)?.name||l.subject}</td><td>{l.code}</td><td><code>{l.trace}</code></td></tr>)}</tbody></table></div>{!logs.length&&<p>暂无记录</p>}</section>
  if(!state.applications)return <p>当前网关尚未支持应用管理，请更新网关服务。原接口仍可通过原有工具使用。</p>
  if(section===pages[5])return activity
  if(section===pages[0])return <><div className="ometrics">{([

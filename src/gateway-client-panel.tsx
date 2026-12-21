@@ -8,7 +8,7 @@ import type {CampusKind} from './open-platform';
 type Token={appId?:string;suffix?:string;id:string;name:string;scopes:string[];limit:number;expiresAt:number;revoked:boolean};
 type Channel={id:string;name:string;kind:string;enabled:boolean};
 type Receipt={id:string;eventId:string;status:string;trace:string};
-type GatewayState={tokens:Token[];channels:Channel[];events:Receipt[];batches:{id:string;kind:string;batchId:string;count:number;trace:string}[];agents:{id:string;model?:string;enabled?:boolean}[];products?:{id:string;name:string;enabled?:boolean;model?:string}[];productUsage?:unknown[];productAttempts?:{id:string;requestKey:string;productId:string;status:string}[];logs:{time:number;trace:string;subject:string;action:string;code:number}[]};
+type GatewayState={tokens:Token[];channels:Channel[];events:Receipt[];batches:{id:string;kind:string;batchId:string;count:number;trace:string}[];agents:{id:string;model?:string;enabled?:boolean}[];products?:{id:string;name:string;enabled?:boolean;model?:string}[];productUsage?:unknown[];productAttempts?:{id:string;requestKey:string;productId:string;status:string}[];logs:{id:string;time:number;trace:string;subject:string;action:string;code:number}[]};
 const scopes=[...apiRoutes.map(r=>r.scope),'agents:invoke','campus:write','products:invoke'];
 const mappingTemplate=(kind:CampusKind)=>JSON.stringify(Object.fromEntries(campusFields[kind].map(f=>[f,f])),null,2);
 function validBase(value:string){
@@ -36,7 +36,9 @@ export function GatewayClientPanel({page,section,published=[],go=()=>{}}:{page:t
  const [campus,setCampus]=useState<CampusKind>('统一认证'),[batch,setBatch]=useState('batch-1'),[contract,setContract]=useState('v1'),[records,setRecords]=useState('[]'),[mapping,setMapping]=useState(()=>mappingTemplate('统一认证'));
  async function request(path:string,method='GET',data?:unknown,credential=admin,extra:Record<string,string>={}){
   const origin=validBase(base);if(!origin)throw Error('网关地址须为 HTTPS 或本机 HTTP 根地址。');
-  const response=await fetch(origin+path,{method,redirect:'error',credentials:'omit',headers:{...(credential?{Authorization:'Bearer '+credential}:{}),...(data!==undefined?{'Content-Type':'application/json'}:{}),...extra},body:data===undefined?undefined:typeof data==='string'?data:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
+  // The skill gateway allows 60 seconds for upstream execution, plus transport time here.
+  const timeoutMs=method==='POST'&&/^\/api\/v1\/skills\/[^/]+\/execute$/.test(path)?70000:15000;
+  const response=await fetch(origin+path,{method,redirect:'error',credentials:'omit',headers:{...(credential?{Authorization:'Bearer '+credential}:{}),...(data!==undefined?{'Content-Type':'application/json'}:{}),...extra},body:data===undefined?undefined:typeof data==='string'?data:JSON.stringify(data),signal:AbortSignal.timeout(timeoutMs)});
   const body=await response.json();return {code:response.status,body,trace:response.headers.get('X-Trace-ID')||''};
  }
  async function refresh(){const r=await request('/admin/state');if(r.code!==200)throw Error('网关拒绝访问 · '+r.code);setState(r.body as GatewayState)}
