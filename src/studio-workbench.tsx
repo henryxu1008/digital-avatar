@@ -1,3 +1,5 @@
+import {useDialogKeyboard} from './use-dialog-keyboard';
+import {studentQuestions} from './course-quiz';
 import {useEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Course,Store,User} from './identity';
@@ -66,9 +68,34 @@ export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Prop
  return <><div className="studio-task-list">{tasks.map(t=><div className="studio-task-row" key={t.id}><div><b>{t.batchId.startsWith('demo-artifact-v1-')?'【演示】':''}{t.kind}</b><small>{t.courseName} · {t.materials.length}份来源 · {t.status}</small>{t.error&&<small className="studio-task-error">{t.error}</small>}</div>{t.status==='已完成'&&t.artifactId&&artifactsFor(store,user).some(a=>a.id===t.artifactId)&&<button onClick={()=>setDetail(t.artifactId!)}>查看</button>}{studioRetryAllowed(t)&&<button onClick={()=>setStore(s=>startStudioTask(s,user,t.id))}>重试</button>}</div>)}{!tasks.length&&<p className="muted studio-task-empty">暂无生成记录</p>}</div>{item?.studio&&<div className="overlay" onClick={()=>setDetail(null)}><div className="modal experiment-modal" role="dialog" aria-label="学习产物详情" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{item.title}</h2><button aria-label="关闭产物" onClick={()=>setDetail(null)}>×</button></div><StudioArtifactView onNote={onNote} item={item} store={store} user={user} setStore={setStore} notify={notify}/><div className="modal-actions"><ArtifactDownload item={item} store={store} user={user} notify={notify}/></div></div></div>}</>
 }
 export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,onCourseQuiz,initialQuiz=false,onNote}:Props&{course:Course;sources:string[];mode:string;onCourseQuiz:()=>void;initialQuiz?:boolean}){
- const [draft,setDraft]=useState<{kinds:StudioKind[];goal:string;difficulty:StudioTask['difficulty'];batchId:string}|null>(()=>initialQuiz?{kinds:['自测题'],goal:'',difficulty:'基础',batchId:crypto.randomUUID()}:null);
- const selected=sources.filter(m=>course.materials.includes(m)),ready=selected.length>0&&selected.every(m=>!!course.materialAssets?.[m]);
- const open=(kind:StudioKind)=>setDraft({kinds:[kind],goal:'',difficulty:'基础',batchId:crypto.randomUUID()});
- return <><div className="wb-panel-heading"><h2>Studio 创作</h2></div><div className="wb-studio-scroll"><div className="wb-studio-actions">{studioKinds.map(k=><button className="studio" key={k} onClick={()=>open(k)} disabled={k==='音频播客'||!ready&&k!=='自测题'} title={k==='音频播客'?'音频生成服务尚未接入':undefined}><span className="studio-icon" aria-hidden="true">{icons[k]}</span><span>{k}{k==='音频播客'&&<small>（暂不可用）</small>}</span><span aria-hidden="true">›</span></button>)}</div>{!ready&&<p className="muted">请勾选已发布原文的资料。</p>}<div className="wb-generation-heading"><h3>本次生成</h3></div><StudioTaskList onNote={onNote} store={store} user={user} setStore={setStore} notify={notify} courseId={course.id}/></div>
- {draft&&<div className="overlay" onClick={()=>setDraft(null)}><div className="modal" role="dialog" aria-label="生成学习资源" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>生成学习资源</h2><button aria-label="关闭生成" onClick={()=>setDraft(null)}>×</button></div><p className="muted">{course.name} · {mode}</p><label className="field">学习来源</label><div className="studio-selected-sources">{selected.map(m=><div key={m}>{m}</div>)}</div><p className="muted">当前使用原文学习模板，不调用AI模型。</p><div className="studio-kind-choice">{studioKinds.map(k=><label key={k} className="source"><input type="checkbox" disabled={k==='音频播客'} checked={draft.kinds.includes(k)} onChange={e=>setDraft(d=>d&&({...d,kinds:e.target.checked?[...d.kinds,k]:d.kinds.filter(x=>x!==k)}))}/>{k}{k==='音频播客'?'（暂不可用）':''}</label>)}</div><label className="field">学习目标（可选）<input maxLength={300} value={draft.goal} onChange={e=>setDraft({...draft,goal:e.target.value})}/></label><label className="field">难度<select value={draft.difficulty} onChange={e=>setDraft({...draft,difficulty:e.target.value as StudioTask['difficulty']})}><option>基础</option><option>进阶</option><option>综合</option></select></label><p className="muted">目标、难度与场景保存为任务参数；本地模板不执行AI难度策略。</p><div className="modal-actions">{draft.kinds.includes("自测题")&&<button onClick={()=>{setDraft(null);onCourseQuiz()}}>练习教师发布的自测题</button>}<button onClick={()=>setDraft(null)}>取消</button><button className="primary" disabled={!ready||!draft.kinds.length} onClick={()=>{const next=createStudioTasks(store,user,{courseId:course.id,kinds:draft.kinds,materials:selected,mode,goal:draft.goal,difficulty:draft.difficulty,batchId:draft.batchId});if(next===store){notify('任务未创建，请检查授权与来源');return}setStore(s=>createStudioTasks(s,user,{courseId:course.id,kinds:draft.kinds,materials:selected,mode,goal:draft.goal,difficulty:draft.difficulty,batchId:draft.batchId}));setDraft(null);notify('已提交生成任务')}}>生成</button></div></div></div>}</>
+ const availableKinds=studioKinds.filter(k=>k!=='音频播客');
+ const [draft,setDraft]=useState<StudioKind|null>(initialQuiz?'自测题':null);
+ const dialog=useDialogKeyboard(!!draft,()=>setDraft(null));
+ const selected=[...new Set(sources.filter(m=>course.materials.includes(m)))];
+ const ready=selected.length>0&&selected.every(m=>!!course.materialAssets?.[m]);
+ const published=studentQuestions(store,user,course.id).some(q=>!!q.material&&selected.includes(q.material));
+ const generate=()=>{
+  if(!draft||!ready)return;
+  const input={courseId:course.id,kinds:[draft],materials:selected,mode,goal:'',difficulty:'基础' as const,batchId:crypto.randomUUID()};
+  const next=createStudioTasks(store,user,input);
+  if(next===store){notify('任务未创建，请检查授权与来源');return}
+  setStore(s=>createStudioTasks(s,user,input));setDraft(null);notify('已提交生成任务');
+ };
+ return <><div className="wb-panel-heading"><h2>Studio 创作</h2></div>
+ <div className="wb-studio-scroll">
+ <p className="study-studio-intro">从所选课程原文整理学习资源。</p>
+ <div className="wb-studio-actions">{availableKinds.map(k=><button type="button" className="studio" key={k} onClick={()=>setDraft(k)} disabled={!ready&&!(k==='自测题'&&published)}><span className="studio-icon" aria-hidden="true">{icons[k]}</span><span>{k}</span><span aria-hidden="true">›</span></button>)}</div>
+ {!ready&&<p className="muted" role="status">请选择已上传原文的课程资料后生成。</p>}
+ <div className="wb-generation-heading"><h3>生成记录</h3></div>
+ <StudioTaskList onNote={onNote} store={store} user={user} setStore={setStore} notify={notify} courseId={course.id}/>
+ </div>
+ {draft&&<div className="overlay" onClick={()=>setDraft(null)}><div ref={dialog} className="modal study-generation-dialog" role="dialog" aria-modal="true" aria-label="生成学习资源" onClick={e=>e.stopPropagation()}>
+ <div className="modal-head"><h2>生成{draft}</h2><button aria-label="关闭生成" onClick={()=>setDraft(null)}>×</button></div>
+ <p className="muted">{course.name} · {mode}</p>
+ <div className="field">学习来源 · {selected.length} 份</div>
+ <div className="studio-selected-sources">{selected.length?selected.map(m=><div key={m}>{m}</div>):<p>尚未选择资料</p>}</div>
+ <p className="muted">根据所选原文整理，生成后可查看和下载。请核对原文内容。</p>
+ {!ready&&<p role="status">所选资料缺少原文，请返回学习来源调整选择。</p>}
+ <div className="modal-actions">{draft==='自测题'&&published&&<button onClick={()=>{setDraft(null);onCourseQuiz()}}>练习教师发布的自测题</button>}<button onClick={()=>setDraft(null)}>取消</button><button className="primary" disabled={!ready} onClick={generate}>生成</button></div>
+ </div></div>}</>
 }
