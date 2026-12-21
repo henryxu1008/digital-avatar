@@ -78,13 +78,20 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
   run('DELETE FROM tasks WHERE finishedAt<? AND NOT EXISTS(SELECT 1 FROM files WHERE taskId=tasks.id)',new Date(now()-97*day).toISOString());
   run('DELETE FROM history WHERE time<?',now()-97*day);
  }
+ function ownerFiles(id,before=null,fileId=null){
+  if(before!==null&&(!Number.isSafeInteger(before)||before<1))fail(400,'文件游标无效');
+  const rows=all('SELECT '+selector+',rowid AS cursor,(SELECT finishedAt FROM tasks WHERE id=files.taskId) AS createdAt FROM files WHERE owner=?'
+   +(before?' AND rowid<?':'')+(fileId?' AND id=?':'')+' ORDER BY rowid DESC LIMIT 501',id,...(before?[before]:[]),...(fileId?[fileId]:[]));
+  const nextFileCursor=rows.length>500?rows[499].cursor:undefined;
+  return {principalId:id,nextFileCursor,ownedFiles:rows.slice(0,500).map(({cursor,...f})=>({...f,available:valid(f)}))};
+ }
  function snapshot(id,submittedTaskId){
   const rows=all('SELECT '+taskColumns+',logs FROM tasks WHERE owner=? ORDER BY (id=?) DESC,rowid DESC LIMIT 100',id,submittedTaskId||'');
   const receipts=rows.map(({owner,error,finishedAt,logs,...t})=>({...t,workspace:'临时实例',logs:JSON.parse(logs),
    ...(finishedAt?{finishedAt}:{}),...(error?{error}:{}),files:all('SELECT '+selector+' FROM files WHERE taskId=? AND trashed IS NULL AND expires>?',t.id,now())}));
-  return {principalId:id,backends:envs().filter(e=>e.enabled).map(e=>e.name),
+  return {...ownerFiles(id),backends:envs().filter(e=>e.enabled).map(e=>e.name),
    capabilities:{parameters:true,cancel:true,experimentLink:false,storage:true},receipts,submittedTaskId,
-   retention:policy().days,ownedFiles:all('SELECT '+selector+' FROM files WHERE owner=? ORDER BY rowid DESC LIMIT 500',id),
+   retention:policy().days,
    requests:all('SELECT g.*,f.name FROM grants g JOIN files f ON f.id=g.fileId WHERE f.owner=? AND f.expires>? AND f.trashed IS NULL',id,now())};
  }
  function dashboard(id){
@@ -181,6 +188,7 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
    const file=path.match(/^files\/([a-zA-Z0-9_-]+)(?:\/(request|approve|revoke|trash|restore|renew))?$/);
    const meta=()=>one('SELECT '+selector+' FROM files WHERE id=?',file[1]);
    if(req.method==='GET'){
+    if(path==='files')return reply(200,ownerFiles(id,url.searchParams.has('before')?Number(url.searchParams.get('before')):null,url.searchParams.get('id')));
     if(path==='snapshot')return reply(200,snapshot(id));
     if(path==='admin/state')return reply(200,dashboard(id));
     if(file&&!file[2]){

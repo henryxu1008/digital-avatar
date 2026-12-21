@@ -10,7 +10,7 @@ import {createSkillExecutionHandler,dockerArguments} from '../server/skill-execu
 import {parseOutput} from '../server/execution-output.mjs';
 
 const tokens={A001:'a'.repeat(40),T001:'t'.repeat(40),S001:'s'.repeat(40)};
-const task={workspace:'临时实例',backend:'Node.js',script:'require("node:fs").writeFileSync("report.txt","中文")'};
+const task={workspace:'临时实例',backend:'Node.js',script:'require("node:fs").writeFile("report.txt","中文",err=>{if(err)throw err})'};
 function temporary(t){
  const path=mkdtempSync(join(tmpdir(),'execution-'));
  t.after(()=>rmSync(path,{recursive:true,force:true}));
@@ -98,4 +98,51 @@ test('Docker → HTTP download → persistent restart',{skip:!docker,timeout:180
  assert.equal(await (await api(path)).text(),'中文');
  api=await restart();
  assert.equal(await (await api(path)).text(),'中文');
+});
+
+for(const backend of ['Node.js','JavaScript'])test(backend+' waits for nested async writes and resolves workspace modules',t=>{
+ const wrapper=dockerArguments(backend,'fixture','').at(-1).replace('/tmp',temporary(t));
+ const script=`
+  const fs=require('node:fs');
+  fs.writeFileSync('report.json',JSON.stringify({value:'complete'}));
+  const {value}=require('./report.json');
+  fs.writeFile('report.txt',value,err=>{
+   if(err)throw err;
+   fs.appendFile('report.txt','!',err=>{if(err)throw err});
+  });
+ `;
+ const output=execFileSync(process.execPath,['-e',wrapper],{input:JSON.stringify({script,collect:4096}),encoding:'utf8'});
+ const {outputs}=parseOutput(output,4096);
+ assert.equal(outputs.length,2);
+ assert.equal(outputs.find(f=>f.name==='report.txt').bytes.toString(),'complete!');
+});
+
+test('retained owner files survive receipt and file page boundaries',async t=>{
+ const {availableExecutionFiles,loadVerifiedExecutionFile,loadExecutionSnapshot,loadFilePage}=await import('../src/execution-service.ts');
+ let time=Date.now(),number=0;
+ const api=await service(t,{now:()=>time,runner(_,done){
+  number++;
+  const outputs=Array.from({length:number<=32?16:0},(_,i)=>({name:number+'-'+i+'.txt',bytes:Buffer.from('retained')}));
+  done({status:'已完成',outputs});
+ }})();
+ const first=(await (await api('tasks','T001',task)).json()).receipts[0];
+ for(let i=1;i<100;i++)assert.equal((await api('tasks','T001',task,'t'+i)).status,200);
+ time+=86400000;
+ assert.equal((await api('tasks','T001',task,'next')).status,200);
+ const transport=url=>api(url.replace('/api/learning-execution/',''));
+ const snapshot=await loadExecutionSnapshot('T001',transport);
+ assert.equal(snapshot.receipts.length,100);
+ assert.ok(!snapshot.receipts.some(t=>t.id===first.id));
+ assert.equal(availableExecutionFiles(snapshot).length,500);
+ const next=await loadFilePage('T001',{before:snapshot.nextFileCursor},transport);
+ assert.equal(next.ownedFiles.length,12);
+ for(const file of [first.files[0],first.files[15]]){
+  const result=await loadVerifiedExecutionFile('T001',file.id,transport);
+  assert.equal(new TextDecoder().decode(result.bytes),'retained');
+  assert.equal((await (await api('files?id='+file.id,'S001')).json()).ownedFiles.length,0);
+ }
+ await api('files/'+first.files[0].id+'/trash','T001',{});
+ await assert.rejects(loadVerifiedExecutionFile('T001',first.files[0].id,transport),/失去授权/);
+ time+=7*86400000;
+ assert.equal(availableExecutionFiles(await loadExecutionSnapshot('T001',transport)).length,0);
 });

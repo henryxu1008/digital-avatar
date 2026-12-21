@@ -21,10 +21,15 @@ ${pythonCollect}
 const node=`const fs=require('node:fs');const data=JSON.parse(fs.readFileSync(0,'utf8'));
 ${nodeSetup}
 (async()=>{const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
-const fn=new AsyncFunction('input','playwright',data.script);
-const result=await fn(data.parameters||{},process.env.SKILL_BROWSER==='1'?require('/opt/skill-runner/node_modules/playwright'):undefined);
+const workspaceRequire=require('node:module').createRequire(require('node:path').resolve('skill.cjs'));
+const fn=new AsyncFunction('input','playwright','require',data.script);
+const result=await fn(data.parameters||{},process.env.SKILL_BROWSER==='1'?require('/opt/skill-runner/node_modules/playwright'):undefined,workspaceRequire);
 if(result!==undefined)console.log(JSON.stringify({result}));
+// Returning from the function does not finish callback-based writes.
+// Emit only once, as draining the output pipe can trigger beforeExit again.
+if(data.collect)process.once('beforeExit',()=>{
 ${nodeCollect}
+});
 })().catch(e=>{console.error(String(e));process.exitCode=1});`;
 
 // Only fixed images and arguments are passed to Docker. User code travels on stdin.

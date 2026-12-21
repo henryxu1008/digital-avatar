@@ -7,7 +7,9 @@ import {readFile} from 'node:fs/promises';
 import {createSkillExecutionHandler} from '../server/skill-execution-service.mjs';
 
 const tokens={A001:'a'.repeat(40),T001:'t'.repeat(40)};
-const handler=createSkillExecutionHandler({tokens,admins:['A001'],runner(_,done){
+let time=Date.now();
+const handler=createSkillExecutionHandler({tokens,admins:['A001'],now:()=>time,runner(input,done){
+ if(input.script==='pass')return done({status:'已完成'});
  done({status:'已完成',outputs:[{name:'report.txt',bytes:Buffer.from('预览内容校验')}]});
 }});
 const server=createServer(handler);
@@ -34,6 +36,13 @@ try{
  const res=await fetch(api+root+'/tasks',{method:'POST',headers:{Authorization:'Bearer '+tokens.T001,'Idempotency-Key':'test'},
  body:JSON.stringify({script:'print(1)',backend:'Python',workspace:'临时实例'})});
  assert.equal(res.status,200);
+ // Move the retained report beyond the most recent 100 receipts.
+ time+=86400000;
+ for(let i=0;i<100;i++){
+  const r=await fetch(api+root+'/tasks',{method:'POST',headers:{Authorization:'Bearer '+tokens.T001,'Idempotency-Key':'old-'+i},
+   body:JSON.stringify({script:'pass',backend:'Python',workspace:'临时实例'})});
+  assert.equal(r.status,200);await r.arrayBuffer();
+ }
  web=await vite({server:{host:'127.0.0.1',port:5497,strictPort:true,proxy:{[root]:{target:api,changeOrigin:false}}}});
  await web.listen();browser=await chromium.launch();
  const admin=await open('A001','管理端/沙盒与产物');
@@ -43,6 +52,10 @@ try{
  await button(admin,'申请查看').click();
  await admin.getByText('待审批',{exact:true}).waitFor();
  const owner=await open('T001','教师端/沙盒工作区');
+ const files=owner.locator('details').filter({hasText:'我的文件与有效期'});
+ await files.locator('summary').click();
+ await button(files,'预览文本').click();
+ await files.getByText('预览内容校验',{exact:true}).waitFor();
  await button(owner,'允许预览与下载').click();
  await button(owner,'撤销授权').waitFor();
  await button(admin,'刷新').click();
@@ -74,6 +87,15 @@ try{
  await button(admin,'运行测试').click();
  await button(admin,'开始测试').click();
  await admin.getByRole('table').getByText('已完成',{exact:true}).waitFor();
+ await owner.goto('http://127.0.0.1:5497/#/教师端/学习产物');
+ await owner.locator('summary').filter({hasText:'沙盒执行服务连接'}).click();
+ await owner.getByLabel('本人执行服务令牌').fill(tokens.T001);
+ await button(owner,'连接执行服务').click();
+ await button(owner.getByRole('row').filter({hasText:'report.txt'}),'查看').click();
+ const dialog=owner.getByRole('dialog',{name:'沙盒产物详情'});
+ await button(dialog,'预览文本').click();
+ await dialog.getByText('预览内容校验',{exact:true}).waitFor();
+ assert.equal(await button(dialog,'查看执行回执').count(),0);
 } catch(error){
  for(const p of pages)console.error((await p.locator('body').innerText()).slice(-650));
  throw error;

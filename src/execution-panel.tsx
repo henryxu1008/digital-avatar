@@ -1,14 +1,21 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {executionBackends,loadExecutionSnapshot,submitExecution,loadVerifiedExecutionFile,readExecutionBytes,cancelExecution,executionTransport} from './execution-service';
+import {executionBackends,loadFilePage,loadExecutionSnapshot,submitExecution,loadVerifiedExecutionFile,readExecutionBytes,cancelExecution,executionTransport} from './execution-service';
 import './sandbox-workspace.css';
 import type {ExecutionBackend,ExecutionFile,ExecutionReceipt,ExecutionSnapshot} from './execution-service';
 export function useExecutionService(principalId:string,transport:typeof fetch=fetch){
  const [snapshot,setSnapshot]=useState<ExecutionSnapshot|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[revision,setRevision]=useState(0);
+ const [filePages,setFilePages]=useState(1);
+ useEffect(()=>{setSnapshot(null);setFilePages(1)},[principalId,transport]);
  const refresh=()=>setRevision(x=>x+1);
  useEffect(()=>{let active=true,timer:ReturnType<typeof setTimeout>|undefined;const controller=new AbortController();
- const load=async()=>{try{const s=await loadExecutionSnapshot(principalId,transport,controller.signal);if(!active)return;setSnapshot(s);setError('');if(s.receipts.some(t=>t.status==='待执行'||t.status==='执行中'))timer=setTimeout(load,2000)}catch(e){if(active){setSnapshot(null);setError(e instanceof Error?e.message:'执行服务不可用')}}finally{if(active)setLoading(false)}};
- setSnapshot(null);setError('');setLoading(true);void load();return()=>{active=false;controller.abort();if(timer)clearTimeout(timer)}},[principalId,revision,transport]);
- return {snapshot:snapshot?.principalId===principalId?snapshot:null,error,loading,refresh};
+ const load=async()=>{try{const s=await loadExecutionSnapshot(principalId,transport,controller.signal);
+ for(let i=1;active&&s.ownedFiles&&s.nextFileCursor&&i<filePages;i++){
+  const page=await loadFilePage(principalId,{before:s.nextFileCursor},transport,controller.signal);
+  s.ownedFiles.push(...page.ownedFiles);s.nextFileCursor=page.nextFileCursor;
+ }
+ if(!active)return;setSnapshot(s);setError('');if(s.receipts.some(t=>t.status==='待执行'||t.status==='执行中'))timer=setTimeout(load,2000)}catch(e){if(active){setSnapshot(null);setError(e instanceof Error?e.message:'执行服务不可用')}}finally{if(active)setLoading(false)}};
+ setError('');setLoading(true);void load();return()=>{active=false;controller.abort();if(timer)clearTimeout(timer)}},[principalId,revision,transport,filePages]);
+ return {snapshot:snapshot?.principalId===principalId?snapshot:null,error,loading,refresh,moreFiles:()=>setFilePages(n=>n+1)};
 }
 export function ExecutionFileView({file,principalId,notify,transport=fetch,managed=false}:{managed?:boolean;file:ExecutionFile;principalId:string;notify:(s:string)=>void;transport?:typeof fetch}){
  const [busy,setBusy]=useState(false),[preview,setPreview]=useState<string|null>(null),[error,setError]=useState('');
@@ -78,12 +85,14 @@ function SandboxBody({principalId,notify,experiment}:{principalId:string;notify:
  }
  return <div className="sandbox-workspace">
  <details className="profile-panel"><summary>执行服务连接</summary><p className="muted">使用独立执行服务时输入本人令牌。令牌仅在当前页面内存中保留。</p><label className="field">执行服务令牌<input type="password" autoComplete="off" maxLength={512} value={tokenDraft} disabled={busy||cancelBusy} onChange={e=>setTokenDraft(e.target.value)}/></label><div className="actions"><button disabled={busy||cancelBusy||!tokenDraft.trim()} onClick={()=>{setToken(tokenDraft.trim());setTokenDraft('')}}>连接服务</button>{token&&<button disabled={busy||cancelBusy} onClick={()=>{setToken('');setTokenDraft('')}}>断开连接</button>}</div></details>
- {snapshot?.ownedFiles?.length?<details className="profile-panel"><summary>我的文件与有效期（最近 500 份）</summary>
+ {snapshot?.ownedFiles?.length?<details className="profile-panel"><summary>我的文件与有效期</summary>
  <p>更新有效期或移入回收站会撤销已有授权。到期或删除满 7 天后永久清理。</p>
  {snapshot.ownedFiles.map(f=><div className="actions" key={f.id}><span>{f.name} · {f.trashed!==null?'回收站':new Date(f.expires).toLocaleString()+' 到期'}</span>
+ {f.available&&<ExecutionFileView file={f} principalId={principalId} transport={transport} notify={notify}/>}
  {f.trashed!==null?<button onClick={()=>void grant(f.id,'','restore')}>恢复</button>:<>
  <button onClick={()=>{if(confirm('从现在起保留 '+snapshot.retention+' 天并清空授权？'))void grant(f.id,'','renew')}}>更新有效期</button>
- <button onClick={()=>{if(confirm('将文件移入回收站并撤销授权？'))void grant(f.id,'','trash')}}>移入回收站</button></>}</div>)}</details>:null}
+ <button onClick={()=>{if(confirm('将文件移入回收站并撤销授权？'))void grant(f.id,'','trash')}}>移入回收站</button></>}</div>)}
+ {snapshot.nextFileCursor&&<button disabled={service.loading} onClick={service.moreFiles}>加载更早的文件</button>}</details>:null}
  {snapshot?.capabilities?.storage&&<section className="profile-panel"><div className="actions"><h3>产物授权</h3><button disabled={service.loading} onClick={service.refresh}>刷新申请</button></div>
  <p className="muted">将文件写在脚本的当前目录，成功后自动保存符合策略的文件（最多 16 个，不含子目录）。</p>
  {!snapshot.requests?.length&&<p>暂无查看申请</p>}
