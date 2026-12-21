@@ -52,6 +52,16 @@ try {
   assert.ok(empty.height>=320&&empty.height<=420,'empty conversations have a compact height');
   const list=await measure('.market-session-list');
   assert.ok(Math.abs(list.height-empty.height)<2,'session sidebar stays inside the frame');
+  const conversationFrame=await page.locator('.visitor-conversation-workspace').boundingBox();
+  for(const name of ['服务记录','我的账户']){
+    await button(name).click();
+    const frame=await page.locator('.visitor-finance-page').boundingBox();
+    assert.ok(frame&&conversationFrame&&Math.abs(frame.x-conversationFrame.x)<2&&Math.abs(frame.width-conversationFrame.width)<2,name+' aligns with the shared workspace');
+  }
+  await button('服务记录').click();
+  await button('浏览资源广场').click();
+  await page.getByRole('heading',{name:'资源广场',exact:true}).waitFor();
+  await button('我的账户').click();
   await page.setViewportSize({width:375,height:812});
   assert.equal((await measure('.visitor-market > main')).width,375);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile page has no horizontal overflow');

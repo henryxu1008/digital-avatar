@@ -162,6 +162,7 @@ import {PersonalityReviewQueue} from './personality-sync-ui';
 import {roomsFor,createRoom,sendRoomMessage,homeRoomFor} from './discussion-rooms';
 import './agent-directory.css';
 import './workspace-layout.css';
+import './visitor-finance.css';
 const presetPlatformAgents:DiscoverAgent[]=[
 {id:'finance',name:'金融知识研习助手',category:'专业学习',intro:'辅助理解金融学基础概念，梳理课程重点及案例。',tags:['金融','案例分析'],glyph:'金',tone:'teal'},
 {id:'prompt',name:'提示词工程导师',category:'工程实训',intro:'帮助设计、测试及优化提示词，学习结构化输出方法。',tags:['提示词','智能体'],glyph:'研',tone:'violet'},
