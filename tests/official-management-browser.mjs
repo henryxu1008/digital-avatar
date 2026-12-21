@@ -41,6 +41,9 @@ try{
  await dialog.getByRole('button',{name:'能力配置'}).click();
  await dialog.getByLabel('对话模型').selectOption('77');
  await dialog.getByLabel(/公共经济知识/).check();
+ await dialog.getByLabel('搜索官方知识库').fill('无匹配名称');
+ assert.equal(await dialog.getByLabel(/公共经济知识/).isChecked(),true);
+ await dialog.getByLabel('搜索官方知识库').fill('');
  await dialog.getByRole('button',{name:'发布设置'}).click();
  await dialog.getByLabel('计费方式').selectOption('product');
  await dialog.getByLabel('输入费率').fill('1');
@@ -51,6 +54,10 @@ try{
  dialog=page.getByRole('dialog',{name:'官方智能分身配置'});
  assert.equal(await dialog.getByRole('button',{name:'保存并更新'}).isDisabled(),true);
  await dialog.getByLabel('用途说明').fill('修改后的说明');
+ page.once('dialog',d=>d.dismiss());
+ await page.evaluate(()=>{location.hash='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('知识库治理')});
+ await page.waitForURL(route('管理端','商品管理'));
+ await dialog.getByLabel('用途说明').waitFor();
  page.once('dialog',d=>d.accept());
  await dialog.getByRole('button',{name:'取消',exact:true}).click();
  await dialog.waitFor({state:'hidden'});

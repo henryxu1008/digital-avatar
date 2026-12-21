@@ -1,6 +1,6 @@
 import {useState,useRef,useEffect} from 'react';
 import type {Store,User} from './identity';
-import {platformSkills,platformSkillIssue,savePlatformSkill,platformSkillUsage,platformSkillDeletionIssue,removePlatformSkill} from './platform-skills';
+import {platformSkills,platformSkillIssue,savePlatformSkill,platformSkillUsage,platformSkillOfficialUsage,platformSkillDeletionIssue,removePlatformSkill} from './platform-skills';
 import type {PlatformSkill} from './platform-skills';
 import {isOfficialSkill,officialSkillExample} from './platform-skill-templates';
 import {discoverMcpTools,requestMcp,mcpInput,validateMcpInput,mcpResultFailed,saveMcpService,validMcpEndpoint,recordMcpCall} from './platform-mcp';
@@ -67,6 +67,8 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
   if(assistant.busy)return;
   if((assistant.dirty)&&!window.confirm('仅保存下方技能表单？尚未填入的助手草稿将丢弃。'))return;
   const old=all.find(k=>k.id===draft.id),removed=old?.roles.filter(r=>!draft.roles.includes(r))||[];
+  const official=platformSkillOfficialUsage(store,draft.id);
+  if(old&&official.published&&(old.enabled!==draft.enabled||old.instruction!==draft.instruction||JSON.stringify(old.skillPackage)!==JSON.stringify(draft.skillPackage))&&!window.confirm('此技能关联 '+official.published+' 个已发布官方分身。保存后将影响其后续会话，停用会使分身暂不可用。继续？'))return;
   if(removed.length&&!window.confirm('取消向'+removed.join('、')+'开放后，将解除这些角色的分身关联。是否继续？'))return;
   const next=savePlatformSkill(store,user,draft);if(next===store){notify(issue||'未保存，请检查权限和配置');return}
   try{persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'保存失败');return}
@@ -74,7 +76,8 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard}:Prop
  };
  function toggleSkill(k:PlatformSkill){
   const products=Object.values(store.personal).reduce((n,p)=>n+(p.trainingProducts||[]).filter(x=>x.skillId===k.id&&['待审核','已发布'].includes(x.status)).length,0);
-  if(!window.confirm((k.enabled?'停用':'启用')+'此技能？关联分身 '+platformSkillUsage(store,k.id)+' 个，审核中或已发布服务 '+products+' 个。'+(k.enabled&&products?'停用后相关服务将无法使用。':'')))return;
+  const official=platformSkillOfficialUsage(store,k.id);
+  if(!window.confirm((k.enabled?'停用':'启用')+'此技能？关联分身 '+platformSkillUsage(store,k.id)+' 个，其中已发布官方分身 '+official.published+' 个，审核中或已发布师生服务 '+products+' 个。'+(k.enabled&&(products||official.published)?'停用后相关服务将无法使用。':'')))return;
   const next=savePlatformSkill(store,user,{...k,enabled:!k.enabled});if(next===store){notify('状态未更新，请检查权限和配置');return}
   try{persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'保存失败');return}
   setStore(next);notify('技能状态已更新');

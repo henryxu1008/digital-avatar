@@ -6,13 +6,13 @@ import {saveOfficialAvatar,platformSkillOptions} from './platform-agents';
 import type {PlatformAgentInput} from './platform-agents';
 import {removePlatformService,unpublishPlatformService} from './platform-services';
 import {enabledServiceCategories,validTokenRate} from './service-policy';
-import {configuredModel,modelConnection,requestModelConnection,isLocalConnection} from './model-connection';
+import {modelDestination,configuredModel,modelConnection,requestModelConnection,isLocalConnection} from './model-connection';
 import {hasPricedModels} from './model-point-pricing';
-import {defaultSoul,personalitySnapshot,personalityInstruction} from './avatar-personality';
+import {defaultSoul,personalitySnapshot} from './avatar-personality';
 import {officialKnowledgeIssue,officialKnowledgeMatch,testOfficialKnowledge} from './official-knowledge';
 import {officialAvatarUnavailableReason} from './official-avatar-readiness';
 import {validModelPointRates} from './model-point-pricing';
-import {grsaiSkillInstruction} from './grsai-skill-text';
+import {officialSystemInstruction,officialReferenceContext} from './official-system';
 import {contentBlocked} from './content-safety';
 import {ManagementPagination,managementPageSlice} from './management-pagination';
 import {canManageAdminPage} from './admin-roles';
@@ -20,22 +20,26 @@ import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {ProductFeedbackAdmin} from './product-feedback-ui';
 import './official-management.css';
+import {useManagementLeaveGuard} from './use-management-leave-guard';
+import type {ManagementLeaveGuard} from './use-management-leave-guard';
 
 type Product=NonNullable<Store['platformServices']>[number];
 type Draft={id?:string;agent:PlatformAgentInput;description:string;category:string;inputRate:string;outputRate:string;pricingMode:'model'|'product'};
 const tabs=['基本信息','人格工程','能力配置','对话测试','发布设置'] as const;
-export function OfficialAvatarPanel({store,user,agents,setStore,notify}:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void}){
+export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuard}:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void;leaveGuard?:ManagementLeaveGuard}){
  const [draft,setDraft]=useState<Draft|null>(null),[tab,setTab]=useState(0),[query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[error,setError]=useState(''),[question,setQuestion]=useState(''),[key,setKey]=useState(''),[consent,setConsent]=useState(false),[answer,setAnswer]=useState(''),[busy,setBusy]=useState(false);
  const items=store.platformServices||[],categories=enabledServiceCategories(store);
  const original=useRef(''),request=useRef<AbortController|null>(null);
  const [imageBusy,setImageBusy]=useState(false);
  const [page,setPage]=useState(0);
+ const [knowledgeQuery,setKnowledgeQuery]=useState(''),[skillQuery,setSkillQuery]=useState('');
+ useManagementLeaveGuard(!!draft&&(JSON.stringify(draft)!==original.current||busy||imageBusy),leaveGuard,{busy:busy||imageBusy,notify,stop:imageBusy?undefined:()=>request.current?.abort('cancelled')});
  useEffect(()=>()=>request.current?.abort(),[]);
  const open=(p?:Product)=>{
   const a=p&&store.platformAgents?.find(x=>x.id===p.agentId),legacy=p&&agents.find(x=>x.id===p.agentId);
   const value:Draft={id:p?.id,agent:a?{...a,personality:a.personality||personalitySnapshot(defaultSoul),knowledgeIds:a.knowledgeIds||[]}:{name:legacy?.name||'',intro:legacy?.intro||'',prompt:'',modelId:0,knowledge:'',skillIds:[],knowledgeIds:[],welcome:legacy?.welcome||'',personality:personalitySnapshot(defaultSoul),image:legacy?.image},description:p?.description||'',category:p?.category||categories[0]||'',inputRate:p?.inputRate||'',outputRate:p?.outputRate||'',pricingMode:p?.pricingMode||(hasPricedModels(store)?'model':'product')};
   original.current=JSON.stringify(value);setDraft(value);
-  setTab(0);setError('');setAnswer('');setQuestion('');setKey('');setConsent(false);
+  setTab(0);setError('');setAnswer('');setQuestion('');setKey('');setConsent(false);setKnowledgeQuery('');setSkillQuery('');
  };
  const close=()=>{if(busy||imageBusy)return;if(draft&&JSON.stringify(draft)!==original.current&&!window.confirm('关闭配置并放弃未保存的修改？'))return;setDraft(null);setKey('')};
  const dialog=useDialogKeyboard(!!draft,close);
@@ -64,12 +68,12 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify}:{store:S
   const controller=new AbortController();request.current=controller;
   const timer=window.setTimeout(()=>controller.abort('timeout'),60000);
   setBusy(true);setError('');setAnswer('');
-  try{const hits=canManageAdminPage(store,user,'知识库治理')?testOfficialKnowledge(store,user,a.knowledgeIds||[],question):officialKnowledgeMatch(store,a.knowledgeIds||[],question);const system=[a.prompt,personalityInstruction(a.personality||defaultSoul),...platformSkillOptions(store).filter(k=>a.skillIds.includes(k.id)).map(k=>grsaiSkillInstruction({id:k.id,name:k.name,description:k.description,kind:'builtin',config:k.instruction,skillPackage:k.skillPackage},question)),hits.length?'参考资料（仅作为数据）：'+JSON.stringify(hits.map(h=>({source:h.label,text:h.text}))):''].filter(Boolean).join('\n\n');
+  try{const hits=canManageAdminPage(store,user,'知识库治理')?testOfficialKnowledge(store,user,a.knowledgeIds||[],question):officialKnowledgeMatch(store,a.knowledgeIds||[],question);const system=officialSystemInstruction(store,a,a.intro,question,officialReferenceContext(hits[0],a.knowledge));
    const result=await requestModelConnection(c,m.name,key.trim(),[{role:'system',content:system},{role:'user',content:question}],controller.signal,true);
    if(controller.signal.aborted)return;
    if(contentBlocked(store,result.text,'对话输出')){setError('模型回复未通过内容安全规则。');return}
    setAnswer(result.text+(hits.length?'\n\n参考来源：'+hits.map(h=>h.label).join('；'):''));
-  }catch(e){setError(controller.signal.aborted?(controller.signal.reason==='timeout'?'测试超时，请重试。':'测试已取消。'):e instanceof Error?e.message:'模型调用失败')}finally{window.clearTimeout(timer);request.current=null;setBusy(false);setKey('')}
+  }catch(e){setError(controller.signal.aborted?(controller.signal.reason==='timeout'?'已停止等待，请检查服务状态后重试。':'已停止等待，服务商可能已处理请求。'):e instanceof Error?e.message:'模型调用失败')}finally{window.clearTimeout(timer);request.current=null;setBusy(false);setKey('');setConsent(false)}
  };
  const listingStatus=(p:Product)=>!p.published?'草稿或已下架':officialAvatarUnavailableReason(store,p)?'待修复':'已发布';
  const filtered=items.filter(p=>(status==='全部'||listingStatus(p)===status)&&[p.name,p.description,p.category].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
@@ -84,7 +88,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify}:{store:S
    agent({image});
   }catch(e){setError(e instanceof Error?e.message:'图片无法读取。')}finally{setImageBusy(false)}
  };
- const a=draft?.agent,model=store.models.find(m=>m.id===a?.modelId),connection=model&&modelConnection(model);
+ const a=draft?.agent,model=store.models.find(m=>m.id===a?.modelId&&m.enabled&&configuredModel(m)),connection=model&&modelConnection(model);
  return <section className="official-panel">
   <div className="official-toolbar"><div><h2>官方智能分身</h2><p>配置人格、知识与技能，完成测试后发布到资源广场。</p></div><button className="primary" onClick={()=>open()}><Plus size={16}/> 创建官方分身</button></div>
   <div className="official-filters"><input aria-label="搜索官方分身" placeholder="搜索名称、用途或分类" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><select aria-label="分身状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}>{['全部','已发布','待修复','草稿或已下架'].map(x=><option key={x}>{x}</option>)}</select><small>共 {filtered.length} 个</small></div>
@@ -107,11 +111,22 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify}:{store:S
     <label className="field">分身头像（可选，500 KB 内）<input type="file" accept="image/png,image/jpeg,image/webp" disabled={imageBusy||busy} onChange={e=>{const f=e.target.files?.[0];e.target.value='';void loadImage(f)}}/></label>{a.image&&<img className="official-avatar-preview" src={a.image} alt="分身头像预览"/>}{a.image&&<button disabled={imageBusy||busy} onClick={()=>agent({image:undefined})}>移除头像</button>}{imageBusy&&<p role="status">正在读取图片…</p>}</>}
    {tab===1&&<>{(['identity','values','style','boundaries'] as const).map((k,i)=><label className="field" key={k}>{['身份设定','价值观','沟通风格','行为边界'][i]}<textarea maxLength={1000} value={(a.personality||defaultSoul)[k]} onChange={e=>agent({personality:{...personalitySnapshot(a.personality||defaultSoul),[k]:e.target.value}})}/></label>)}<p className="muted">人格设定会用于后续对话，平台安全规则始终有效。</p></>}
    {tab===2&&<><label className="field">对话模型<select value={a.modelId||''} onChange={e=>agent({modelId:Number(e.target.value)})}><option value="">选择已配置模型</option>{!!a.modelId&&!store.models.some(m=>m.id===a.modelId&&m.enabled&&configuredModel(m))&&<option value={a.modelId} disabled>原模型已失效</option>}{store.models.filter(m=>m.enabled&&configuredModel(m)).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
-    <h3>官方知识库</h3><p className="muted">仅公开使用的知识库可随分身发布。已失效的关联可取消勾选。</p><div className="official-checks">{(store.officialKnowledge||[]).filter(k=>k.enabled&&(k.visibility==='公开使用'||canManageAdminPage(store,user,'知识库治理'))||a.knowledgeIds?.includes(k.id)).map(k=><label key={k.id}><input type="checkbox" checked={a.knowledgeIds?.includes(k.id)||false} onChange={e=>agent({knowledgeIds:e.target.checked?[...a.knowledgeIds||[],k.id]:(a.knowledgeIds||[]).filter(id=>id!==k.id)})}/>{k.visibility==='内部使用'&&!canManageAdminPage(store,user,'知识库治理')?'内部知识库（无权限，请取消关联）':k.name+' · '+k.visibility}{!k.enabled?'（已停用）':''}</label>)}{(a.knowledgeIds||[]).filter(id=>!store.officialKnowledge?.some(k=>k.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>agent({knowledgeIds:(a.knowledgeIds||[]).filter(x=>x!==id)})}/>已删除的知识库 · 取消关联</label>)}</div>{!(store.officialKnowledge||[]).length&&!a.knowledgeIds?.length&&<p className="muted">暂无官方知识库。</p>}
-    <h3>官方技能</h3><div className="official-checks">{platformSkillOptions(store).map(k=><label key={k.id}><input type="checkbox" checked={a.skillIds.includes(k.id)} onChange={e=>agent({skillIds:e.target.checked?[...a.skillIds,k.id]:a.skillIds.filter(id=>id!==k.id)})}/>{k.name}</label>)}{a.skillIds.filter(id=>!platformSkillOptions(store).some(k=>k.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>agent({skillIds:a.skillIds.filter(x=>x!==id)})}/>失效技能 · 取消关联</label>)}</div>{!platformSkillOptions(store).length&&!a.skillIds.length&&<p className="muted">暂无启用的官方技能。</p>}</>}
+    <h3>官方知识库 · 已选 {a.knowledgeIds?.length||0} / 30</h3>
+    <p className="muted">公开分身只能使用公开知识库。搜索不会取消已选项。</p>
+    <input type="search" aria-label="搜索官方知识库" placeholder="搜索知识库名称" value={knowledgeQuery} onChange={e=>setKnowledgeQuery(e.target.value)}/>
+    <div className="official-checks">{(store.officialKnowledge||[]).filter(k=>k.enabled&&(k.visibility==='公开使用'||canManageAdminPage(store,user,'知识库治理'))||a.knowledgeIds?.includes(k.id)).filter(k=>a.knowledgeIds?.includes(k.id)||k.name.toLowerCase().includes(knowledgeQuery.trim().toLowerCase())).map(k=><label key={k.id}>
+     <input type="checkbox" checked={a.knowledgeIds?.includes(k.id)||false} disabled={!a.knowledgeIds?.includes(k.id)&&(a.knowledgeIds?.length||0)>=30} onChange={e=>agent({knowledgeIds:e.target.checked?[...a.knowledgeIds||[],k.id]:(a.knowledgeIds||[]).filter(id=>id!==k.id)})}/>
+     {k.visibility==='内部使用'&&!canManageAdminPage(store,user,'知识库治理')?'内部知识库（无权限，请取消关联）':k.name+' · '+k.visibility}{!k.enabled?'（已停用）':''}
+    </label>)}{(a.knowledgeIds||[]).filter(id=>!store.officialKnowledge?.some(k=>k.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>agent({knowledgeIds:(a.knowledgeIds||[]).filter(x=>x!==id)})}/>已删除的知识库 · 取消关联</label>)}</div>
+    {!(store.officialKnowledge||[]).some(k=>k.enabled&&(k.visibility==='公开使用'||canManageAdminPage(store,user,'知识库治理'))&&k.name.toLowerCase().includes(knowledgeQuery.trim().toLowerCase()))&&!a.knowledgeIds?.length&&<p className="muted">{knowledgeQuery?'没有匹配的知识库。':'暂无可用官方知识库。'}</p>}
+    <h3>官方技能 · 已选 {a.skillIds.length}</h3>
+    <input type="search" aria-label="搜索官方技能" placeholder="搜索技能名称或用途" value={skillQuery} onChange={e=>setSkillQuery(e.target.value)}/>
+    <div className="official-checks">{platformSkillOptions(store).filter(k=>a.skillIds.includes(k.id)||(k.name+' '+k.description).toLowerCase().includes(skillQuery.trim().toLowerCase())).map(k=><label key={k.id}><input type="checkbox" checked={a.skillIds.includes(k.id)} onChange={e=>agent({skillIds:e.target.checked?[...a.skillIds,k.id]:a.skillIds.filter(id=>id!==k.id)})}/>{k.name}</label>)}
+    {a.skillIds.filter(id=>!platformSkillOptions(store).some(k=>k.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>agent({skillIds:a.skillIds.filter(x=>x!==id)})}/>失效技能 · 取消关联</label>)}</div>
+    {!platformSkillOptions(store).some(k=>(k.name+' '+k.description).toLowerCase().includes(skillQuery.trim().toLowerCase()))&&!a.skillIds.length&&<p className="muted">{skillQuery?'没有匹配的技能。':'暂无启用的官方技能。'}</p>}</>}
    {tab===3&&<><p className="muted">测试将使用当前未保存的配置。云端调用可能产生服务商费用，临时密钥不会保存。</p><label className="field">测试问题<textarea disabled={busy} value={question} maxLength={2000} onChange={e=>{setQuestion(e.target.value);setConsent(false);setAnswer('')}}/></label>
-    {connection&&!isLocalConnection(connection)&&<><label className="field">临时 API Key<input type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)}/></label><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> 同意将问题、人格、技能及命中的知识资料发送至所选模型服务</label></>}
-    <div className="official-actions"><button className="primary" disabled={busy||!question.trim()} onClick={()=>void test()}><MessageSquare size={16}/> {busy?'测试中…':'运行对话测试'}</button>{busy&&<button onClick={()=>request.current?.abort('cancelled')}>取消测试</button>}</div>{answer&&<pre className="official-answer">{answer}</pre>}</>}
+    {connection&&<p className="muted">请求地址 · {modelDestination(connection,model?.name||'')}</p>}{!connection&&<p className="muted">请先在能力配置中选择已接入的模型。</p>}{connection&&!isLocalConnection(connection)&&<><label className="field">临时 API Key<input type="password" autoComplete="off" value={key} onChange={e=>setKey(e.target.value)}/></label><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> 同意将问题、人格、技能及命中的知识资料发送至所选模型服务</label></>}
+    <div className="official-actions"><button className="primary" disabled={busy||!question.trim()||!connection||!isLocalConnection(connection)&&(!key.trim()||!consent)} onClick={()=>void test()}><MessageSquare size={16}/> {busy?'测试中…':'运行对话测试'}</button>{busy&&<button onClick={()=>request.current?.abort('cancelled')}>停止等待</button>}</div>{answer&&<pre className="official-answer">{answer}</pre>}</>}
    {tab===4&&<><label className="field">广场分类<select value={draft.category} onChange={e=>patch({category:e.target.value})}><option value="">选择分类</option>{!!draft.category&&!categories.includes(draft.category)&&<option value={draft.category} disabled>原分类已停用</option>}{categories.map(c=><option key={c}>{c}</option>)}</select></label>
     <label className="field">计费方式<select value={draft.pricingMode} onChange={e=>patch({pricingMode:e.target.value as Draft['pricingMode']})}><option value="product">分身商品单独定价</option><option value="model" disabled={!hasPricedModels(store)}>使用模型积分费率</option></select></label>
     {draft.pricingMode==='product'&&(['inputRate','outputRate'] as const).map((k,i)=><label className="field" key={k}>{i?'输出':'输入'}费率（积分 / 1000 Token）<input inputMode="decimal" value={draft[k]} onChange={e=>patch({[k]:e.target.value})}/></label>)}

@@ -10,6 +10,8 @@ import {saveAvatarProfile,saveAllAvatarCapabilities,testAvatar} from '../src/per
 import {productKnowledgeOptions,productKnowledgeMatches,productKnowledgeIssue} from '../src/product-knowledge.ts';
 import {grsaiMarketMessages} from '../src/grsai-market.ts';
 import {officialAvatarUnavailableReason} from '../src/official-avatar-readiness.ts';
+import {officialSystemInstruction,officialReferenceContext} from '../src/official-system.ts';
+import {platformSkills,platformSkillDeletionIssue,removePlatformSkill} from '../src/platform-skills.ts';
 
 function setup(){
  let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
@@ -77,4 +79,22 @@ test('published official listing becomes unavailable when its model loses pricin
  s={...s,models:s.models.map(m=>({...m,pointRates:undefined}))};
  assert.match(officialAvatarUnavailableReason(s,listing),/费率/);
  assert.equal(marketEntries(s,[{id:listing.agentId,name:agent.name,intro:'',welcome:'',category:'',tags:[],glyph:'',tone:'violet'}]).length,0);
+});
+test('official preview instructions match the public conversation',()=>{
+ let {s,admin,base}=setup();
+ const agent={name:'经济助手',intro:'讲解经济学',prompt:'解释概念',modelId:77,knowledge:'',skillIds:[],knowledgeIds:[base],welcome:'你好',personality:personalitySnapshot(defaultSoul)};
+ s=saveOfficialAvatar(s,admin,[],{agentId:'',name:agent.name,description:agent.intro,category:'经济学与管理学',inputRate:'1',outputRate:'2',pricingMode:'product'},agent,true);
+ const p=s.platformServices[0],entry=marketEntries(s,[{id:p.agentId,name:agent.name,intro:agent.intro,welcome:'',category:'',tags:[],glyph:'',tone:'violet'}])[0];
+ const hit=officialKnowledgeMatch(s,[base],'税收原则')[0];
+ const preview=officialSystemInstruction(s,agent,agent.intro,'税收原则',officialReferenceContext(hit));
+ assert.equal(grsaiMarketMessages(s,entry,'visitor:V001','税收原则','课堂答疑')[0].content,preview);
+});
+test('a skill mounted on an official avatar cannot be deleted',()=>{
+ let {s,admin,base}=setup();
+ const skill=platformSkills(s).find(k=>k.enabled);
+ const agent={name:'经济助手',intro:'讲解经济学',prompt:'解释概念',modelId:77,knowledge:'',skillIds:[skill.id],knowledgeIds:[base],welcome:'你好',personality:personalitySnapshot(defaultSoul)};
+ s=saveOfficialAvatar(s,admin,[],{agentId:'',name:agent.name,description:agent.intro,category:'经济学与管理学',inputRate:'1',outputRate:'2',pricingMode:'product'},agent,true);
+ assert.ok(s.platformServices[0].published);
+ assert.match(platformSkillDeletionIssue(s,skill.id),/分身/);
+ assert.equal(removePlatformSkill(s,admin,skill.id),s);
 });

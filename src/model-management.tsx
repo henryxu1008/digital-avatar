@@ -427,11 +427,12 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
 
 export function GrsaiExportPanel({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void}){
  const [region,setRegion]=useState<GrsaiRegion>('domestic');
- if(!exportGrsaiProducts(store,user,region)?.length)return null;
+ const available=exportGrsaiProducts(store,user,region);
+ if(!available||!store.platformServices?.length)return null;
  function download(){const products=exportGrsaiProducts(store,user,region);if(!products)return;if(!products.length){notify('暂无符合条件的 Grsai 服务。');return}
   if(!window.confirm('导出文件包含服务提示词和知识内容，请仅交给可信运维人员。继续？'))return;
   const url=URL.createObjectURL(new Blob([JSON.stringify(products,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='grsai-products.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   setStore(audit(store,user,'导出 Grsai 商用服务配置'));notify('已导出服务配置。');
  }
- return <section className="table-wrap"><h2>Grsai 商用服务导出</h2><label className="field">旧模型默认节点<select value={region} onChange={e=>setRegion(e.target.value as GrsaiRegion)}><option value="domestic">国内节点</option><option value="global">全球节点</option></select></label><button onClick={download}>导出商用服务配置</button></section>
+ return <section className="table-wrap"><h2>Grsai 商用服务导出</h2><p className="muted">静态网关支持不依赖知识库和动态参考文件的官方分身。其他分身请通过平台会话使用。</p><label className="field">旧模型默认节点<select value={region} onChange={e=>setRegion(e.target.value as GrsaiRegion)}><option value="domestic">国内节点</option><option value="global">全球节点</option></select></label>{available.length?<button onClick={download}>导出商用服务配置（{available.length} 个）</button>:<p className="muted">当前没有符合导出条件的服务。</p>}</section>
 }

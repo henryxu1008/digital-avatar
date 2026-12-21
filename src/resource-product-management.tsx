@@ -7,7 +7,8 @@ import {Boxes,GraduationCap,Tags} from 'lucide-react';
 import {OfficialAvatarPanel} from './official-avatar-panel';
 import {TrainingGovernance} from './training-market';
 import {ServiceCategoryPanel} from './service-category-panel';
-export function ResourceProductManagement(props:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void}){
+import type {ManagementLeaveGuard} from './use-management-leave-guard';
+export function ResourceProductManagement(props:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void;leaveGuard?:ManagementLeaveGuard}){
  const [tab,setTab]=useState('官方智能分身');
  if(!canManageAdminPage(props.store,props.user,'商品管理'))return <p>当前账号无资源广场管理权限。</p>;
  const tabs=[{name:'官方智能分身',icon:Boxes},{name:'师生商品审核',icon:GraduationCap},{name:'广场分类',icon:Tags}];
