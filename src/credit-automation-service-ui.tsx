@@ -76,6 +76,11 @@ export function CreditAutomationServiceUI({store,user,setStore,notify,dirty}:{st
   }catch(e){setError((remotePaused?'服务端已暂停，本地状态尚未保存。':'停用结果未确认，请刷新服务端状态。')+(e instanceof Error?e.message:''))}
   finally{setBusy(false);setAction(null)}
  }
+ if(import.meta.env.VITE_STATIC_PREVIEW==='true')return <section className="ca-panel">
+  <h3>服务端定时调度</h3>
+  <p>当前为静态预览站点，无法连接调度服务。浏览器打开期间可使用本地自动发放。</p>
+  <p>需要关闭浏览器后继续调度时，请在已部署调度服务的站点配置并同步凭据。</p>
+ </section>;
  return <div className="ca-root"><section className="ca-panel"><h3>服务端定时调度</h3>
   <p>配置服务后，服务端每分钟检查到期规则并生成持久化发放凭据。当前钱包保存在浏览器，凭据需同步后才能在钱包中看到。</p>
   <label className="ca-field">调度管理令牌<input type="password" disabled={busy} autoComplete="off" value={token} placeholder="输入服务端配置的管理令牌" onChange={e=>{setToken(e.target.value);setStatus(null);setError('')}}/><small>令牌仅保留在当前页面内存中。</small></label>

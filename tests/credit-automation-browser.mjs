@@ -30,7 +30,25 @@ try{
  await page.getByRole('tab',{name:'发放记录'}).press('Home');
  await page.getByRole('tab',{name:'规则设置'}).waitFor();
  await page.locator('.ca-sub').nth(1).getByLabel('每月基础赠送').waitFor();
- const expand=name=>page.locator('.ca-expand > summary').filter({hasText:name}).click();
+ for(const name of ['教学积分','专项补贴','预算上限','服务端调度']){
+  const section=page.locator('details.ca-expand').filter({has:page.locator('summary').filter({hasText:name})});
+  assert.equal(await section.evaluate(el=>el.open),true,name+' should be open initially');
+ }
+ const expand=async name=>{
+  const summary=page.locator('.ca-expand > summary').filter({hasText:name});
+  if(!await summary.evaluate(el=>el.parentElement.open))await summary.click();
+ };
+ const teaching=page.locator('.ca-expand > summary').filter({hasText:'教学积分'});
+ await teaching.click();
+ assert.equal(await teaching.evaluate(el=>el.parentElement.open),false);
+ await page.getByRole('tab',{name:'发放记录'}).click();
+ await page.getByRole('tab',{name:'规则设置'}).click();
+ assert.equal(await teaching.evaluate(el=>el.parentElement.open),false,'manual collapse should survive tab switching');
+ await expand('教学积分');
+ await page.getByLabel('搜索专业').fill('不存在的专业');
+ await page.getByText('没有匹配的未配置专业。').waitFor();
+ assert.equal(await page.getByLabel('选择专业').isDisabled(),true);
+ await page.getByLabel('搜索专业').fill('');
  await expand('专项补贴');
  await page.locator('details.ca-expand').filter({has:page.getByText('按日期设置额外赠送')}).getByLabel('开始日期').fill('2030-01-01');
  await page.getByText('专项补贴尚未加入草稿，请先完成或取消编辑。').waitFor();
