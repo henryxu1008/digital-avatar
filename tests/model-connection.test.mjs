@@ -51,9 +51,11 @@ test('敏感课程只接受明确配置为本地的模型',()=>{
 test('本地测试可无密钥，真实调用缺少用量时拒绝结算',async()=>{
  const original=globalThis.fetch;
  try{
-  globalThis.fetch=async(url,options)=>{assert.equal(url,'http://localhost:11434/api/chat');assert.equal(options.headers.Authorization,undefined);return new Response(JSON.stringify({message:{content:'回复'}}))};
+  globalThis.fetch=async(url,options)=>{assert.equal(url,'http://localhost:11434/api/chat');assert.equal(options.headers.Authorization,undefined);return new Response(JSON.stringify({message:{content:'回复'},prompt_eval_count:3,eval_count:4}))};
   const c={kind:'ollama',endpoint:'http://localhost:11434'};
   assert.equal((await testModelConnection(c,'qwen','' ,'你好')).text,'回复');
+  globalThis.fetch=async()=>new Response(JSON.stringify({message:{content:'回复'}}));
+  await assert.rejects(testModelConnection(c,'qwen','','你好'),/Token/);
   await assert.rejects(requestModelConnection(c,'qwen','',[{role:'user',content:'你好'}]),/Token/);
  }finally{globalThis.fetch=original}
 });

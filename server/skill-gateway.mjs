@@ -194,7 +194,7 @@ async function providerAction(b,actor,env,db,fetcher,onModel){
   onModel?.(p.name);
   const result=await callModel({...p,model:b.model},b.input,env,fetcher,{system:b.system,credential});
   if(result.text.includes(credential))throw fail(502,'模型响应包含敏感信息。');
-  return {text:result.text,model:b.model};
+  return {text:result.text,model:b.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens};
  }
  if(b.action!=='provider-list')throw fail(400,'不支持的供应商操作。');
  const url=new URL((workspace?'https://'+workspace+'.'+p.region+'.maas.aliyuncs.com/api/v1':p.endpoint)+'/models');
@@ -240,8 +240,8 @@ async function callModel(c,request,env,fetcher,provider){
   return {text,model:c.model};
  }
  const inputTokens=c.kind==='anthropic'?b.usage?.input_tokens:c.kind==='gemini'?b.usageMetadata?.promptTokenCount:c.kind==='ollama'?b.prompt_eval_count:b.usage?.prompt_tokens;
- const outputTokens=c.kind==='anthropic'?b.usage?.output_tokens:c.kind==='gemini'?b.usageMetadata?.candidatesTokenCount:c.kind==='ollama'?b.eval_count:b.usage?.completion_tokens;
- if(typeof text!=='string'||!text.trim()||text.length>100000||![inputTokens,outputTokens].every(x=>Number.isSafeInteger(x)&&x>=0))
+ const outputTokens=c.kind==='anthropic'?b.usage?.output_tokens:c.kind==='gemini'?(Number.isSafeInteger(b.usageMetadata?.candidatesTokenCount)?b.usageMetadata.candidatesTokenCount+(b.usageMetadata.thoughtsTokenCount||0):undefined):c.kind==='ollama'?b.eval_count:b.usage?.completion_tokens;
+ if(typeof text!=='string'||!text.trim()||text.length>100000||![inputTokens,outputTokens].every(x=>Number.isSafeInteger(x)&&x>=0)||inputTokens+outputTokens<=0)
   throw fail(502,'模型未返回有效文本和实际 Token 用量，无法结算。');
  return {text,inputTokens,outputTokens,model:c.model};
 }
@@ -326,7 +326,8 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
      req.onModel?.();
      const result=await callModel(config,'请生成一个用于验证连接的简短技能草稿。',env,fetcher);
      const entry=JSON.stringify({id:actor.sub+':test-'+randomBytes(12).toString('hex'),userId:actor.sub,
-      model:config.model,kind:'connection-test',inputTokens:result.inputTokens,outputTokens:result.outputTokens,units:0,time:new Date().toISOString()});
+      model:config.model,kind:'connection-test',account:'平台',inputRate:config.inputRate,outputRate:config.outputRate,
+      inputTokens:result.inputTokens,outputTokens:result.outputTokens,units:costUnits(config,result.inputTokens,result.outputTokens),time:new Date().toISOString()});
      await db(['LPUSH','skill:usage',entry]);
      return reply(200,{model:config.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
     }finally{await db(['DEL',testLock]).catch(()=>{})}
@@ -336,7 +337,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    if(typeof b.request!=='string'||!b.request.trim()||b.request.length>4000)throw fail(400,'技能指令无效。');
    if(b.action==='quote'){
     const balance=actor.role==='管理端'?null:Number(await db(['EVAL',recoverScript,2,'wallet:units:'+actor.sub,'skill:hold:'+actor.sub,Date.now()]))/10000;
-    return reply(200,{estimate:actor.role==='管理端'?0:estimatedUnits(config,b.request.trim())/10000,balance,revision:config.revision});
+    return reply(200,{estimate:estimatedUnits(config,b.request.trim())/10000,balance,revision:config.revision});
    }
    if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id))throw fail(400,'请求编号无效。');
    if(b.revision!==config.revision)throw fail(409,'平台模型配置已更新，请重新连接后生成。');
@@ -367,10 +368,10 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
     if(!draft||!['name','description','instruction'].every(k=>typeof draft[k]==='string'&&draft[k].trim())||
      draft.name.trim().length>80||draft.description.trim().length>500||draft.instruction.trim().length>4000||!validDraftFiles(draft.files))
      throw fail(502,'模型未返回有效技能草稿，本次不扣平台积分。');
-    const units=free?0:costUnits(config,result.inputTokens,result.outputTokens);
-    const receipt={...result,points:units/10000,inputRate:config.inputRate,outputRate:config.outputRate};
+    const units=costUnits(config,result.inputTokens,result.outputTokens);
+    const receipt={...result,points:free?0:units/10000,inputRate:config.inputRate,outputRate:config.outputRate};
     const entry=JSON.stringify({id,userId:actor.sub,model:config.model,kind:'generation',revision:config.revision,
-     inputRate:config.inputRate,outputRate:config.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time:new Date().toISOString()});
+     account:free?'平台':'个人',inputRate:config.inputRate,outputRate:config.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time:new Date().toISOString()});
     if(free){
      const saved=await db(['EVAL',freeRecordScript,3,receiptKey,'skill:usage','skill:usage:'+actor.sub,JSON.stringify(receipt),entry]);
      return reply(200,JSON.parse(saved));

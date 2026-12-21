@@ -16,9 +16,10 @@ import type {ConversationTarget} from './conversation-favorites';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {TeacherDiscussionCreate} from './teacher-discussion-create';
 import {conversationDrafts} from './conversation-drafts';
+import {conversationModels} from './conversation-models';
 import './conversation-home.css';
 
-type Shared={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[]};
+type Shared={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];leaveGuard?:{current:(()=>boolean)|null}};
 type Filter=string;
 
 function RenameConversation({session,onClose,onSave}:{session:MarketSession;onClose:()=>void;onSave:(title:string)=>void}){
@@ -115,12 +116,25 @@ function GroupMembersDialog({room,store,user,platform,setStore,onClose,onEdit}:{
  </div></div>;
 }
 
-export function ConversationHome({store,user,setStore,platform,initialRoomId,onBrowse,onManageGroups,onNewPage,standalone=false}:Shared&{initialRoomId?:string;onBrowse?:()=>void;onManageGroups?:()=>void;onNewPage?:()=>void;standalone?:boolean}){
+export function ConversationHome({store,user,setStore,platform,initialRoomId,onBrowse,onManageGroups,standalone=false,leaveGuard}:Shared&{initialRoomId?:string;onBrowse?:()=>void;onManageGroups?:()=>void;standalone?:boolean}){
  const targets=conversationTargets(store,user,platform),rooms=roomsFor(store,user,platform).filter(r=>r.valid);
  const favorites=favoriteConversationKeys(store,user),sessions=marketSessions(store,{userId:user.id});
  const drafts=conversationDrafts(user.id);
  const freshWorkspace=useRef(standalone);
+ const [newDraft,setNewDraft]=useState('');
+ const [modelId,setModelId]=useState<number|undefined>(()=>{
+  try{const saved=sessionStorage.getItem('conversation-model:'+user.id);if(saved&&/^\d+$/.test(saved)&&Number.isSafeInteger(Number(saved)))return Number(saved)}catch{}
+  return undefined;
+ });
+ const [modelBusy,setModelBusy]=useState(false);
+ useEffect(()=>{try{if(modelId===undefined)sessionStorage.removeItem('conversation-model:'+user.id);else sessionStorage.setItem('conversation-model:'+user.id,String(modelId))}catch{}},[modelId,user.id]);
+ const availableModels=conversationModels(store,{userId:user.id});
+ const [transferredDraft,setTransferredDraft]=useState<{key:string;text:string}|null>(null);
+ const [focusNew,setFocusNew]=useState(0);
+ const newComposer=useRef<HTMLTextAreaElement>(null);
+ useEffect(()=>{if(focusNew)newComposer.current?.focus()},[focusNew]);
  const [selection,setSelection]=useState(()=>{const latest=sessions.find(c=>!c.archivedAt);return standalone?'':initialRoomId&&rooms.some(r=>r.id===initialRoomId)?'room:'+initialRoomId:latest?threadKey(latest.id):''});
+ useEffect(()=>{if(transferredDraft&&selection===transferredDraft.key)setTransferredDraft(null)},[transferredDraft,selection]);
  const [selected,setSelected]=useState<string[]>(()=>selection?[selection]:[]);
  const [picker,setPicker]=useState<'choose'|'groups'|'create-group'|'edit-group'|'rename'|null>(null),[notice,setNotice]=useState(''),[showHelp,setShowHelp]=useState(false),[showMembers,setShowMembers]=useState(false),[favoritesOnly,setFavoritesOnly]=useState(false),[showArchived,setShowArchived]=useState(false);
  const [mobileListOpen,setMobileListOpen]=useState(false);
@@ -128,10 +142,15 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  const session=selection.startsWith('thread:')?sessions.find(c=>threadKey(c.id)===selection):undefined;
  const entryKey=session?.agentKey||selection;
  const room=rooms.find(r=>'room:'+r.id===selection),target=targets.find(t=>t.key===selection);
- function activate(key:string,keepFilter=false){freshWorkspace.current=false;setSelection(key);if(key)setSelected(old=>[key,...old.filter(k=>k!==key)]);if(!keepFilter){setFavoritesOnly(false);setQuery('')}setNotice('');setShowHelp(false);setShowMembers(false);setMobileListOpen(false)}
+ const canLeaveRequest=()=>!modelBusy||window.confirm('当前回复正在生成。离开将停止等待，服务商可能已产生费用。是否继续？');
+ useEffect(()=>{if(!modelBusy||!leaveGuard)return;const guard=()=>window.confirm('当前回复正在生成。离开将停止等待，服务商可能已产生费用。是否继续？');leaveGuard.current=guard;return()=>{if(leaveGuard.current===guard)leaveGuard.current=null}},[modelBusy,leaveGuard]);
+ useEffect(()=>{if(!modelBusy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[modelBusy]);
+ function activate(key:string,keepFilter=false){if(key!==selection&&!canLeaveRequest())return;freshWorkspace.current=false;setSelection(key);if(key)setSelected(old=>[key,...old.filter(k=>k!==key)]);if(!keepFilter){setFavoritesOnly(false);setQuery('')}setNotice('');setShowHelp(false);setShowMembers(false);setMobileListOpen(false)}
  function newConversation(){
-  if(onNewPage){onNewPage();return}
+  if(!canLeaveRequest())return;
+  if(!selection&&newDraft.trim()&&!window.confirm('当前新会话有未发送内容，是否清空并重新开始？'))return;
   freshWorkspace.current=true;
+  setNewDraft('');setTransferredDraft(null);setFocusNew(n=>n+1);
   setSelected(old=>old.filter(k=>{
    const c=sessions.find(s=>threadKey(s.id)===k);
    return !c||c.messages.length>0||favorites.includes(k)||drafts.products.has(c.id);
@@ -156,16 +175,17 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  },[targets.map(t=>t.key).join('|'),selection]);
  useEffect(()=>{if(log.current)log.current.scrollTop=log.current.scrollHeight},[selection,room?.messages.length]);
  function confirm(keys:string[]){
+  if(!canLeaveRequest())return;
   let next=store;const opened:string[]=[];
   for(const key of keys){
    if(key.startsWith('room:')){opened.push(key);continue}
-   const existing=picker==='choose'&&!freshWorkspace.current?marketSessions(next,{userId:user.id}).find(c=>c.agentKey===key&&!c.archivedAt):undefined;
+   const existing=picker==='choose'&&!freshWorkspace.current&&!newDraft.trim()?marketSessions(next,{userId:user.id}).find(c=>c.agentKey===key&&!c.archivedAt):undefined;
    if(existing){opened.push(threadKey(existing.id));continue}
    const result=startMarketConversation(next,{userId:user.id},platform,key);
    if(result.id){next=result.store;opened.push(threadKey(result.id))}
   }
   if(next!==store)setStore(next);
-  if(opened.length){freshWorkspace.current=false;setSelection(opened[0]);setSelected(old=>[...new Set([...opened,...old])]);setFavoritesOnly(false);setQuery('');setNotice('');setShowHelp(false);setMobileListOpen(false)}
+  if(opened.length){if(newDraft.trim()){setTransferredDraft({key:opened[0],text:newDraft});setNewDraft('')}freshWorkspace.current=false;setSelection(opened[0]);setSelected(old=>[...new Set([...opened,...old])]);setFavoritesOnly(false);setQuery('');setNotice('');setShowHelp(false);setMobileListOpen(false)}
   else setNotice('所选对象已不可用，请重新选择。');
   setPicker(null);
  }
@@ -196,6 +216,10 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  <button type="button" className="chat-favorite-nav" aria-label="查看收藏会话" aria-pressed={favoritesOnly} onClick={openFavorites}><span aria-hidden="true">☆</span> 收藏会话</button>
  <button type="button" className="chat-groups" onClick={()=>setPicker(user.role==='教师端'?'create-group':'groups')}><TargetIcon kind="群聊"/>小组讨论</button>
  <button type="button" className="chat-choose" onClick={()=>setPicker('choose')}>选择聊天对象</button>
+ <label className="chat-model-select">选择模型<select aria-label="选择模型" disabled={modelBusy||!availableModels.length&&modelId===undefined} value={modelId??''} onChange={e=>setModelId(e.target.value?Number(e.target.value):undefined)}>
+ <option value="">平台自动选择</option>{modelId!==undefined&&!availableModels.some(m=>m.id===modelId)&&<option value={modelId}>所选模型已不可用</option>}
+ {availableModels.map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select>
+ <small>{modelBusy?'本轮处理中，完成后可切换模型。':modelId===undefined?(availableModels.length?'由平台匹配模型':'暂无可手动选择的已定价模型，请联系管理员。'):availableModels.find(m=>m.id===modelId)?.pointRates?('模型费率 · 输入 '+availableModels.find(m=>m.id===modelId)!.pointRates!.inputRate+' / 输出 '+availableModels.find(m=>m.id===modelId)!.pointRates!.outputRate+' 积分 / 1000 Token。实际扣费以服务计费规则为准。'):'所选模型已不可用，请重新选择。'}</small></label>
  <div className="chat-session-search"><input type="search" aria-label={favoritesOnly?'搜索收藏':'搜索会话'} placeholder={favoritesOnly?'搜索收藏':'搜索会话'} value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label="清除会话搜索" onClick={()=>setQuery('')}>×</button>}</div>
  {!favoritesOnly&&sessions.some(c=>c.archivedAt)&&<label className="chat-archive-filter"><input type="checkbox" checked={showArchived} onChange={e=>{setShowArchived(e.target.checked);if(!e.target.checked&&session?.archivedAt)setSelection('')}}/> 显示已归档</label>}
  <div className="chat-session-scroll">
@@ -210,16 +234,19 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  </div></div>
  <div className="chat-workspace-pane">
  <div className="chat-pane-head"><span className="conversation-option-icon"><TargetIcon kind={room?'群聊':target?.category||'学习辅导'}/></span>
- <div><h3>{target?.name||'聊天窗口'}</h3><p>{target?(room?'授权群聊':target.available?(target.detail||target.kind):'历史记录 · 仅供查看'):'请选择聊天对象或新建会话'}</p></div>
+ <div><h3>{target?.name||'聊天窗口'}</h3>{target&&<p>{room?'授权群聊':target.available?(target.detail||target.kind):'历史记录 · 仅供查看'}</p>}</div>
  {target&&selection&&<button type="button" className="chat-favorite-current" aria-label={favorites.includes(selection)?'取消收藏当前会话':'收藏当前会话'} aria-pressed={favorites.includes(selection)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,selection))}>{favorites.includes(selection)?'★ 已收藏':'☆ 收藏'}</button>}
  {room&&<button type="button" className="chat-members-button" onClick={()=>setShowMembers(true)}>查看成员</button>}
- {session&&!session.archivedAt&&<details className="chat-session-actions"><summary>会话管理</summary><div><button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setPicker('rename')}}>重命名</button><button type="button" onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setStore(s=>updateMarketConversation(s,{userId:user.id},session.id,{archived:true}));setSelection('');setNotice('会话已归档，可通过显示已归档查看。')}}>归档会话</button></div></details>}
+ {session&&!session.archivedAt&&<details className="chat-session-actions"><summary>会话管理</summary><div><button type="button" disabled={modelBusy} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setPicker('rename')}}>重命名</button><button type="button" disabled={modelBusy} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setStore(s=>updateMarketConversation(s,{userId:user.id},session.id,{archived:true}));setSelection('');setNotice('会话已归档，可通过显示已归档查看。')}}>归档会话</button></div></details>}
  </div>
  {notice&&<p role="alert">{notice}</p>}
  {room?<><div ref={log} className="home-chat-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=><div key={m.id} className={m.senderId===user.id?'home-chat-user':'home-room-other'}><small>{room.people.find(p=>p.id===m.senderId)?.name||'成员'}</small><div>{m.q}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div><RoomServiceReply message={m}/></div>):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
- <RoomComposer key={room.id} store={store} user={user} platform={platform} setStore={setStore} roomId={room.id} drafts={drafts.rooms}/></>:
- target?<div className="conversation-home-market"><MarketConversation key={selection} drafts={drafts.products} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id}/></div>:
- <div className="chat-pane-empty"><span className="chat-empty-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M9 17a6 6 0 0 1 6-6h17a6 6 0 0 1 6 6v10a6 6 0 0 1-6 6H20l-7 5v-6a6 6 0 0 1-4-6z"/><path d="M16 20h15m-15 6h9"/></svg></span><h3>开始一次对话</h3><p>选择智能服务后开始聊天，之前的记录可在最近会话中找回。</p><button type="button" className="chat-empty-action" onClick={()=>setPicker('choose')}>浏览聊天对象</button></div>}
+ <RoomComposer key={room.id} store={store} user={user} platform={platform} setStore={setStore} roomId={room.id} drafts={drafts.rooms} preferredModelId={modelId} onBusyChange={setModelBusy}/></>:
+ target?<div className="conversation-home-market"><MarketConversation key={selection} initialText={transferredDraft?.key===selection?transferredDraft.text:undefined} drafts={drafts.products} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id} preferredModelId={modelId} onBusyChange={setModelBusy}/></div>:
+ <div className="chat-new-workspace">
+  <div className="chat-new-history" role="log" aria-label="聊天记录"/>
+  <form className="chat-new-compose" onSubmit={e=>{e.preventDefault();if(newDraft.trim())setPicker('choose')}}><textarea ref={newComposer} aria-label="会话消息" maxLength={2000} value={newDraft} onChange={e=>setNewDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(newDraft.trim())setPicker('choose')}}} placeholder="输入你的问题…"/><div><button type="submit" className="primary" disabled={!newDraft.trim()}>发送</button></div></form>
+ </div>}
  </div></div>
  {picker==='rename'&&session?<RenameConversation key={session.id} session={session} onClose={()=>setPicker(null)} onSave={title=>{setStore(s=>updateMarketConversation(s,{userId:user.id},session.id,{title}));setPicker(null)}}/>:(picker==='create-group'||picker==='edit-group'&&room)?<TeacherDiscussionCreate key={picker==='edit-group'?room?.id:'new'} room={picker==='edit-group'?room:undefined} store={store} user={user} platform={platform} setStore={setStore} onClose={()=>setPicker(null)} onExisting={()=>setPicker('groups')} onCreated={id=>{activate('room:'+id);setPicker(null)}}/>:picker==='groups'?<TeachingGroupPicker store={store} rooms={rooms} onClose={()=>setPicker(null)} onOpen={id=>{activate('room:'+id);setPicker(null)}} onManage={user.role==='教师端'&&onManageGroups?()=>{setPicker(null);onManageGroups()}:undefined} onCreate={user.role==='教师端'?()=>setPicker('create-group'):undefined}/>: picker==='choose'&&<TargetPicker targets={targets} categories={enabledServiceCategories(store)} resourcesOnly={user.role==='教师端'} onClose={()=>setPicker(null)} onConfirm={confirm} onBrowse={onBrowse?()=>{setPicker(null);onBrowse()}:undefined}/>}
  {showMembers&&room&&<GroupMembersDialog key={room.id} room={room} store={store} user={user} platform={platform} setStore={setStore} onEdit={room.canManage&&room.productKeys!==undefined&&user.role==='教师端'?()=>{setShowMembers(false);setPicker('edit-group')}:undefined} onClose={()=>setShowMembers(false)}/>}

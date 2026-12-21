@@ -45,7 +45,9 @@ try{
  await workspace.getByRole('button',{name:'使用说明'}).click();
  await workspace.getByText(/点击记录即可继续，星标可收藏/).waitFor();
  await workspace.getByRole('button',{name:'收起说明'}).click();
- await workspace.getByText('开始一次对话',{exact:true}).waitFor();
+ await workspace.getByRole('log',{name:'聊天记录'}).waitFor();
+ assert.equal(await workspace.getByText('开始一次对话',{exact:true}).count(),0);
+ assert.equal(await workspace.getByRole('button',{name:'发送',exact:true}).isDisabled(),true);
  assert.equal(await workspace.getByRole('button',{name:'选择聊天对象'}).isVisible(),true);
  const choose=async()=>{await workspace.getByRole('button',{name:'选择聊天对象'}).click();return page.getByRole('dialog',{name:'选择聊天对象'})};
  let dialog=await choose();
@@ -99,12 +101,14 @@ try{
  await workspace.getByRole('log',{name:'资源会话'}).getByText('乙的问题',{exact:true}).waitFor();
  await workspace.getByRole('button',{name:/新建会话/}).click();
  assert.equal(await page.getByRole('dialog').count(),0);
+ assert.equal(await workspace.getByLabel('会话消息').inputValue(),'');
+ await workspace.getByLabel('会话消息').fill('另一段会话');
  await workspace.getByRole('heading',{name:'最近会话'}).waitFor();
  await workspace.getByRole('button',{name:'选择聊天对象'}).first().click();
  dialog=page.getByRole('dialog',{name:'选择聊天对象'});
  await dialog.getByRole('checkbox',{name:/提纲商品乙/}).check();
  await dialog.getByRole('button',{name:'确认选择'}).click();
- await input.waitFor();assert.equal(await input.inputValue(),'');
+ await input.waitFor();assert.equal(await input.inputValue(),'另一段会话');
  assert.equal(await workspace.getByRole('log',{name:'资源会话'}).getByText('乙的问题',{exact:true}).count(),0);
  await input.fill('另一段会话');await workspace.getByRole('button',{name:'发送',exact:true}).click();
  await workspace.getByRole('log',{name:'资源会话'}).getByText('另一段会话',{exact:true}).waitFor();

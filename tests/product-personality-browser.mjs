@@ -14,11 +14,11 @@ try{
   s=a.saveSoul(s,u,id,{identity:'经济学教师',values:'尊重证据',style:'案例讲解',boundaries:'拒绝代考'});
   s=k.bindSkill(s,u,'builtin-outline',id,true);
   s=c.saveTrainingProduct(s,u,{name:'测试商品',description:'整理提纲',avatarId:id,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});
-  s.models=[{id:1,name:'test-model',provider:'本地',enabled:true,connection:{kind:'local-compatible',endpoint:origin+'/mock/v1'}}];
+  s.models=[{id:1,name:'test-model',provider:'本地',enabled:true,pointRates:{inputRate:'2',outputRate:'4'},connection:{kind:'local-compatible',endpoint:origin+'/mock/v1'}}];
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',u.id);
  },origin);
  let sent;
- await page.route('**/mock/v1/chat/completions',async route=>{sent=route.request().postDataJSON();await route.fulfill({json:{choices:[{message:{content:'测试回复'}}]}})});
+ await page.route('**/mock/v1/chat/completions',async route=>{sent=route.request().postDataJSON();await route.fulfill({json:{choices:[{message:{content:'测试回复'}}],usage:{prompt_tokens:1000,completion_tokens:500}}})});
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('技能商品'));await page.reload();
  await page.locator('tr').filter({hasText:'测试商品'}).getByRole('button',{name:'编辑'}).click();
  const dialog=page.getByRole('dialog',{name:'编辑智能服务'});
@@ -30,5 +30,7 @@ try{
  await dialog.getByText('测试回复').last().waitFor();
  assert.ok(sent.messages.some(m=>m.role==='assistant'&&m.content==='测试回复'));
  await dialog.getByRole('button',{name:'清空测试会话'}).click();
+ const usage=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).tokenUsage.filter(x=>x.scene==='服务人格测试'));
+ assert.equal(usage.length,2);assert.equal(usage[0].points,4);
  assert.deepEqual(errors,[]);console.log('Product personality preview passed');
 }finally{await browser?.close();server.kill()}

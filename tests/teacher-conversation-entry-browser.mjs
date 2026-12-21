@@ -26,7 +26,9 @@ try{
  const route=p=>origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(p);
  await page.goto(route('教学驾驶舱'));await page.reload();
  const workspace=page.locator('.conversation-home'),btn=(name,scope=workspace)=>scope.getByRole('button',{name,exact:true});
- await btn('新建会话').click();await page.waitForURL('**/*'+encodeURIComponent('会话工作区'));
+ await btn('新建会话').click();assert.equal(page.url(),route('教学驾驶舱'));
+ await page.getByRole('heading',{name:/教学待办/}).waitFor();
+ await page.getByRole('heading',{name:/所授课程/}).waitFor();
  assert.equal(await page.getByRole('dialog').count(),0);await workspace.getByRole('heading',{name:'最近会话'}).waitFor();
  await btn('选择聊天对象').click();let dialog=page.getByRole('dialog',{name:'选择聊天对象'});
  await dialog.getByLabel('搜索聊天对象').fill('案例分析');await dialog.getByRole('checkbox',{name:/案例分析商品/}).check();
@@ -42,9 +44,13 @@ try{
  await workspace.locator('.chat-session-row').getByRole('button',{name:/案例复盘/}).click();
  await btn('恢复会话').click();await workspace.getByLabel('会话消息').waitFor();
  await workspace.getByLabel('会话消息').fill('跨页面草稿');
- await page.getByRole('button',{name:'← 返回教学驾驶舱'}).click();
- await workspace.getByLabel('会话消息').waitFor();assert.equal(await workspace.getByLabel('会话消息').inputValue(),'跨页面草稿');
- await btn('新建会话').click();await page.waitForURL('**/*'+encodeURIComponent('会话工作区'));
+ await workspace.locator('.chat-session-row').getByRole('button',{name:/案例复盘/}).click();
+ assert.equal(await workspace.getByLabel('会话消息').inputValue(),'跨页面草稿');
+ await btn('新建会话').click();assert.equal(page.url(),route('教学驾驶舱'));
+ assert.equal(await workspace.getByLabel('会话消息').inputValue(),'');
+ await workspace.locator('.chat-session-row').getByRole('button',{name:/案例复盘/}).click();
+ await workspace.getByRole('log',{name:'资源会话'}).getByText('请解释案例',{exact:true}).waitFor();
+ await btn('新建会话').click();
  assert.equal(await page.getByRole('dialog').count(),0);
  await btn('选择聊天对象').first().click();dialog=page.getByRole('dialog',{name:'选择聊天对象'});
  await dialog.getByRole('checkbox',{name:/案例分析商品/}).check();await dialog.getByRole('button',{name:'确认选择'}).click();
