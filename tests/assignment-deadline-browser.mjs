@@ -40,7 +40,9 @@ try{
  try{assert.equal(await publish.getByLabel('题目',{exact:true}).inputValue({timeout:5000}),'第一题')}catch(e){console.error(await publish.innerText());throw e}
  await publish.getByRole('button',{name:'取消'}).click();
  await p.goto(route('课程管理'));
- await p.locator('.teacher-course-card').filter({hasText:'人工智能导论'}).getByRole('button',{name:'结课'}).click();
+ const courseCard=p.locator('.teacher-course-card').filter({hasText:'人工智能导论'});
+ await courseCard.getByRole('button',{name:'更多课程操作'}).click();
+ await courseCard.getByRole('button',{name:'结课',exact:true}).click();
  const closing=p.getByRole('dialog',{name:'确认结课'});
  await closing.getByRole('button',{name:'查看作业与测验'}).click();
  await p.getByRole('heading',{name:'任务列表'}).waitFor();

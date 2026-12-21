@@ -15,13 +15,12 @@ try{
  await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},s);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
  await p.getByRole('button',{name:'学生',exact:true}).click();
- await p.getByText('所属组织',{exact:true}).check();
- await p.getByLabel('选择组织').selectOption(student.orgId);
+ await p.getByRole('button',{name:'全部发放',exact:true}).click();
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('2.5');
- await p.getByRole('button',{name:'核对发放范围'}).click();
+ await p.getByRole('button',{name:'核对发放'}).click();
  const dialog=p.getByRole('dialog',{name:'确认批量发放'});
  await dialog.getByRole('button',{name:'取消'}).click();
- await p.getByRole('button',{name:'核对发放范围'}).click();
+ await p.getByRole('button',{name:'核对发放'}).click();
  await dialog.getByRole('button',{name:'确认发放'}).click();
  await p.waitForFunction(()=>{const j=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs?.[0];return j&&j.recipients.every(r=>r.status==='success')},{},{timeout:30000});
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));

@@ -1,9 +1,9 @@
-import {useMemo,useRef,useState} from 'react';
+import {useState} from 'react';
 import type {Store,User} from './identity';
 import {roundPoints} from './identity';
-import {allocationIssue,allocationRecipients,allocateCreditBatch,type AllocationRole,type AllocationRequest,type AllocationBatch} from './credit-allocation';
-import {organizationPath,organizationPathItems,organizationTreeRows} from './organization-tree';
-import {classTeacherIds} from './class-teachers';
+import {type AllocationRole,type AllocationBatch} from './credit-allocation';
+
+
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {CreditCodeWorkspace} from './credit-code-workspace';
@@ -22,123 +22,16 @@ const tabs=['积分分配','兑换码','规则与预算','发放记录'] as cons
 
 export function CreditWorkspace(props:Props){
  const [tab,setTab]=useState<typeof tabs[number]>('积分分配');
- const [mode,setMode]=useState<'scope'|'manual'>('scope');
  const runner=useDistributionRunner(props);
  return <div className="credit-workspace">
   <header className="cw-heading"><div><h1>额度与兑换码</h1><p>分配账户积分，管理兑换码与结算规则。</p></div></header>
   <nav className="cw-tabs" aria-label="额度管理分区">{tabs.map(t=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
   <div hidden={tab!=='积分分配'}>
-   <div className="cw-segment cw-mode" aria-label="发放方式">
-    <button aria-pressed={mode==='scope'} onClick={()=>setMode('scope')}>范围发放</button>
-    <button aria-pressed={mode==='manual'} onClick={()=>setMode('manual')}>指定账户</button>
-   </div>
-   <div hidden={mode!=='scope'}><ScopeAllocationForm store={props.store} runner={runner}/></div>
-   <div hidden={mode!=='manual'}><AllocationForm {...props}/></div>
+   <ScopeAllocationForm store={props.store} runner={runner}/>
   </div>
   <div hidden={tab!=='兑换码'}><CreditCodeWorkspace {...props}/></div>
   <div hidden={tab!=='规则与预算'}><CreditRules {...props}/><details className="cw-advanced"><summary>高级设置 · 课程月度预算</summary><CourseBudgetPanel {...props}/></details></div>
   <div hidden={tab!=='发放记录'}><DistributionJobs store={props.store} runner={runner}/><AllocationRecords {...props}/></div>
- </div>
-}
-
-function AllocationForm({store,user,setStore,notify}:Props){
- const [role,setRole]=useState<AllocationRole>('教师端'),[query,setQuery]=useState(''),[org,setOrg]=useState(''),[cls,setCls]=useState('');
- const [selected,setSelected]=useState<string[]>([]),[amount,setAmount]=useState(''),[page,setPage]=useState(0);
- const [selectedOnly,setSelectedOnly]=useState(false),[note,setNote]=useState(''),[switchTo,setSwitchTo]=useState<AllocationRole|null>(null);
- const [pending,setPending]=useState<AllocationRequest|null>(null);
- const saving=useRef(false),dialog=useDialogKeyboard(!!pending,()=>setPending(null));
- const switchDialog=useDialogKeyboard(!!switchTo,()=>setSwitchTo(null));
- const recipients=useMemo(()=>allocationRecipients(store,role),[store,role]);
- const selectedIds=useMemo(()=>new Set(selected),[selected]);
- const recipientIds=useMemo(()=>new Set(recipients.map(r=>r.id)),[recipients]);
- const paths=useMemo(()=>new Map([...new Set(recipients.map(r=>r.orgId))].map(id=>[id,organizationPathItems(store,id)])),[store,recipients]);
- const classroom=store.classes.find(c=>String(c.id)===cls),term=query.trim().toLowerCase();
- const filtered=recipients.filter(r=>{
-  const path=paths.get(r.orgId)||[];
-  return (!selectedOnly||selectedIds.has(r.id))&&(!org||path.some(o=>o.id===org))&&(!classroom||(role==='教师端'?classTeacherIds(classroom).includes(r.id):classroom.studentIds.includes(r.id)))&&
-   (!term||[r.name,r.id,r.number,path.map(o=>o.name).join(' ')].join(' ').toLowerCase().includes(term));
- });
- const size=10,maxPage=Math.max(0,Math.ceil(filtered.length/size)-1),currentPage=Math.min(page,maxPage);
- const visible=filtered.slice(currentPage*size,(currentPage+1)*size);
- const allSelected=filtered.length>0&&filtered.every(r=>selectedIds.has(r.id));
- const unavailable=selected.filter(id=>!recipientIds.has(id));
- const validAmount=/^\d+(?:\.\d{1,4})?$/.test(amount.trim())&&Number(amount)>0&&Number(amount)<=1000000;
- const total=validAmount?roundPoints(Number(amount)*selected.length):0;
- function applyRole(r:AllocationRole){
-  setRole(r);setSelected([]);setQuery('');setOrg('');setCls('');setPage(0);setSelectedOnly(false);setSwitchTo(null);setNote('');
- }
- function switchRole(r:AllocationRole){
-  if(r===role)return;
-  if(selected.length||note.trim()){setSwitchTo(r);return}
-  applyRole(r);
- }
- function toggle(id:string){
-  if(selected.includes(id))setSelected(selected.filter(x=>x!==id));
-  else if(selected.length>=1000)notify('单次最多选择 1000 个账户');
-  else setSelected([...selected,id]);
- }
- function selectAll(){
-  if(allSelected){const ids=new Set(filtered.map(r=>r.id));setSelected(selected.filter(id=>!ids.has(id)));return}
-  const next=[...new Set([...selected,...filtered.map(r=>r.id)])];
-  if(next.length>1000){notify('单次最多选择 1000 个账户，请缩小筛选范围');return}
-  setSelected(next);
- }
- function preview(){
-  const req={id:crypto.randomUUID(),role,recipientIds:selected,amount:Number(amount),note:note.trim()};
-  const issue=allocationIssue(store,user,req);
-  if(!validAmount||issue){notify(issue||'请输入有效积分数量');return}
-  saving.current=false;setPending(req);
- }
- function confirm(){
-  if(!pending||saving.current)return;
-  const issue=allocationIssue(store,user,pending);
-  if(issue){notify(issue);setPending(null);return}
-  saving.current=true;
-  try{
-   const next=allocateCreditBatch(store,user,pending);
-   if(next===store)throw new Error('分配未完成，请核对账户。');
-   persistEditorStore(next,store);setStore(next);setPending(null);setSelected([]);setAmount('');setNote('');setSelectedOnly(false);setPage(0);notify('积分已分配');
-  }catch(e){saving.current=false;notify(e instanceof Error?e.message:'保存失败，请重试');}
- }
- const pendingNames=pending?.recipientIds.map(id=>{const r=recipients.find(r=>r.id===id);return r?r.name+' · '+r.id:id})||[];
- return <div className="cw-allocation">
-  <div className="cw-panel cw-recipient-panel">
-   <div className="cw-section-head"><div><h2>选择账户</h2><p>可跨筛选条件保留选择，单次最多 1000 个账户。</p></div></div>
-   <div className="cw-segment" aria-label="账户类型">{roles.map(r=><button key={r} aria-pressed={role===r} onClick={()=>switchRole(r)}>{roleLabel(r)}</button>)}</div>
-   <div className="cw-filters">
-    <label>搜索账户<input placeholder="姓名、账号或工学号" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
-    {role!=='访客端'&&<><label>所属组织<select value={org} onChange={e=>{setOrg(e.target.value);setCls('');setPage(0)}}><option value="">全部组织</option>{organizationTreeRows(store).map(({org:o,depth})=><option key={o.id} value={o.id}>{'　'.repeat(depth)}{o.name}</option>)}</select></label>
-    <label>关联班级<select value={cls} onChange={e=>{setCls(e.target.value);setPage(0)}}><option value="">全部班级</option>{store.classes.filter(c=>!org||organizationPathItems(store,c.orgId).some(o=>o.id===org)).map(c=><option key={c.id} value={String(c.id)}>{c.name} · {c.id}</option>)}</select></label></>}
-   </div>
-   <div className="cw-list-head">{selectedOnly?<b>已选账户</b>:<label><input type="checkbox" checked={allSelected} disabled={!filtered.length} ref={el=>{if(el)el.indeterminate=!allSelected&&filtered.some(r=>selectedIds.has(r.id))}} onChange={selectAll}/> 选择筛选结果</label>}
-    <label><input type="checkbox" checked={selectedOnly} disabled={!selected.length&&!selectedOnly} onChange={e=>{setSelectedOnly(e.target.checked);setQuery('');setOrg('');setCls('');setPage(0)}}/> 仅看已选</label><span>共 {filtered.length} 个账户</span></div>
-   <div className="cw-accounts">{visible.map(r=><label className="cw-account" key={r.id}>
-    <input type="checkbox" checked={selectedIds.has(r.id)} onChange={()=>toggle(r.id)}/>
-    <span className="cw-avatar">{r.name.slice(0,1)}</span><span className="cw-person"><strong>{r.name}</strong><small>{r.number}{r.number!==r.id?' · '+r.id:''}</small></span>
-    <span className="cw-org">{r.orgId?organizationPath(store,r.orgId):'访客账户'}<small>总余额 {points(r.balance)} 积分</small></span>
-   </label>)}{!visible.length&&<div className="cw-empty">{selectedOnly?'暂无可显示的已选账户。':'没有匹配的账户，请调整筛选条件。'}</div>}</div>
-   {unavailable.length>0&&<div className="cw-inline-warning">有 {unavailable.length} 个已选账户已不可用。<button onClick={()=>setSelected(selected.filter(id=>!unavailable.includes(id)))}>移除不可用账户</button></div>}
-   <div className="cw-pagination"><span>已选 {selected.length} 个</span>{maxPage>0&&<div><button disabled={!currentPage} onClick={()=>setPage(currentPage-1)}>上一页</button><span>{currentPage+1} / {maxPage+1}</span><button disabled={currentPage===maxPage} onClick={()=>setPage(currentPage+1)}>下一页</button></div>}</div>
-  </div>
-  <div className="cw-panel cw-summary"><h2>分配额度</h2><p>管理员直接发放到共享余额，供会话使用。</p>
-   <label>每人积分<input type="number" min="0.0001" max="1000000" step="0.0001" placeholder="输入积分数量" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
-   {amount&&!validAmount&&<small className="cw-error">请输入大于零且不超过 1000000 的数值，最多四位小数。</small>}
-   <label>发放备注（选填）<input maxLength={200} placeholder="如：课程实训补充" value={note} onChange={e=>setNote(e.target.value)}/></label>
-   <div className="cw-totals"><div><span>所选账户</span><b>{selected.length} 个</b></div><div><span>分配总额</span><strong>{points(total)} <small>积分</small></strong></div></div>
-   <button className="cw-primary" disabled={!selected.length||!validAmount||!!unavailable.length} onClick={preview}>核对并分配</button>
-   {selected.length>0&&<button className="cw-quiet" onClick={()=>{setSelected([]);setSelectedOnly(false);setPage(0)}}>清空选择</button>}
-  </div>
-  {pending&&<div className="overlay" onClick={()=>setPending(null)}><div ref={dialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="确认积分分配" onClick={e=>e.stopPropagation()}>
-   <h2>确认积分分配</h2><p>请核对账户和积分数量。确认后将立即入账。</p>
-   <div className="cw-totals"><div><span>账户类型</span><b>{roleLabel(pending.role)}</b></div><div><span>每人积分</span><b>{points(pending.amount)}</b></div><div><span>人数</span><b>{pendingNames.length}</b></div><div><span>总额</span><strong>{points(roundPoints(pending.amount*pendingNames.length))}</strong></div></div>
-   <div className="cw-preview-names">{pendingNames.join('、')}</div>
-   {pending.note&&<p className="cw-note">备注 · {pending.note}</p>}
-   <div className="modal-actions"><button onClick={()=>setPending(null)}>取消</button><button className="cw-primary" onClick={confirm}>确认分配</button></div>
-  </div></div>}
-  {switchTo&&<div className="overlay" onClick={()=>setSwitchTo(null)}><div ref={switchDialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="切换账户类型" onClick={e=>e.stopPropagation()}>
-   <h2>切换账户类型</h2><p>切换至{roleLabel(switchTo)}将清空当前选择和备注。已选 {selected.length} 个账户。</p>
-   <div className="modal-actions"><button onClick={()=>setSwitchTo(null)}>取消</button><button className="cw-primary" onClick={()=>applyRole(switchTo)}>确认切换</button></div>
-  </div></div>}
  </div>
 }
 
