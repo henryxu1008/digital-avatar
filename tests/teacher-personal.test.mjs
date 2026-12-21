@@ -12,8 +12,8 @@ import {navigation,parseRoute,routeHash} from '../src/navigation.ts';
 
 test('teacher personal workspace is independent of teaching permissions and other accounts',()=>{
  let s=seedStore();const teacher=activeUser(s,'T001'),other=activeUser(s,'T002'),student=activeUser(s,'S001'),admin=activeUser(s,'A001');
- for(const p of ['AI学习工作台','我的分身','群聊','知识库','技能库','记忆管理','学习笔记','学习产物','沙盒工作区','个人积分','实验积分'])assert.equal(parseRoute(routeHash('教师端',p))?.page,p);
- assert.equal(navigation['教师端'].find(g=>g.title==='实验积分').pages[0].title,'实验积分');
+ for(const p of ['AI学习工作台','我的分身','群聊','知识库','技能库','记忆管理','学习笔记','学习产物','沙盒工作区','个人积分','实验积分'])assert.equal(parseRoute(routeHash('教师端',p))?.page,p==='实验积分'?'课程积分发放':p);
+ assert.equal(navigation['教师端'].find(g=>g.title==='积分管理').pages[0].title,'课程积分发放');
  s=saveAvatarProfile(s,teacher,{name:'备课分身',intro:'个人助手',visibility:'仅自己'});
  const id=s.personal[teacher.id].avatars[0].id;
  assert.equal(scopedState(s,teacher).avatars[0].id,id);
