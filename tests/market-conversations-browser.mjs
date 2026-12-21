@@ -96,11 +96,11 @@ try{
  const menu=name=>btn(name+'的会话操作');
  await menu('公开提纲助手').click();await btn('重命名').click();
  await p.getByLabel('会话名称').fill('课程复习会话');await btn('保存').click();
- await btn('新建对话').click();
+ await btn('新建会话').click();
  await menu('公开提纲助手').click();
  p.once('dialog',d=>d.accept());await btn('归档').click();
- await btn('归档会话').click();await menu('公开提纲助手').click();await p.locator('.market-session-list').getByRole('button',{name:'恢复会话',exact:true}).click();
- await btn('返回最近会话').click();
+ await btn('已归档').click();await menu('公开提纲助手').click();await p.locator('.market-session-list').getByRole('button',{name:'恢复会话',exact:true}).click();
+ await btn('最近会话').click();
  await p.locator('.market-session-item > button:first-child').filter({hasText:'课程复习会话'}).click();
  const points=await p.evaluate(()=>(JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage||[]).reduce((sum,x)=>sum+x.points,0));
  await btn('服务记录').click();await p.getByRole('heading',{name:'会话使用记录'}).waitFor();
