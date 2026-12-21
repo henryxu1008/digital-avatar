@@ -1,3 +1,4 @@
+import {CatalogBatch} from './catalog-batch';
 import {newModels,providers} from './provider-catalog';
 import {ProviderPanel,ProviderList} from './provider-panel';
 import {providerKey} from './provider-catalog';
@@ -75,7 +76,8 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const authorized=()=>{const actor=activeUser(store,user.id);return actor&&canManageAdminPage(store,actor,'模型管理')?actor:undefined};
  function edit(m?:Model){
   setPendingMediaProtocol(null);
-  const p=m?.provider||'',n=m?.name||'',c=m?modelConnection(m)||blank():blank();
+  const p=m?.provider||'',n=m?.name||'',inherited=providers.find(item=>item.name===p&&m?.mediaBilling?.endpoint===item.endpoint),
+  c=m?modelConnection(m)||(inherited?{kind:inherited.kind,endpoint:inherited.endpoint}:blank()):blank();
   connectionDrafts.current={[c.kind]:c};scopeKinds.current={[connectionScope(c)]:c.kind};mediaDraft.current=m?.mediaBilling;mediaProtocolDraft.current=!!m?.mediaBilling;
   const caps:CapabilityDraft=m?{inputs:modelInputs(m),outputs:modelOutputs(m),tasks:declaredTasks(m),features:m.features||[],contextWindow:m.contextWindow}:{inputs:['text'],outputs:['text'],tasks:['chat'],features:[]};
   const rates=m?.pointRates||{inputRate:'',outputRate:''};
@@ -94,7 +96,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   setProviderCosts(costs);
   setPointRates(rates);
   setCapabilities(caps);
-  setConfigSection('basic');setProvider(p);setName(n);setConnection(c);setEditing(m?.id??'new');setResult('');
+  setConfigSection(m&&!declaredTasks(m).length?'capabilities':'basic');setProvider(p);setName(n);setConnection(c);setEditing(m?.id??'new');setResult('');
  }
  function switchProtocol(kind:ConnectionKind){
   connectionDrafts.current[connection.kind]=connection;scopeKinds.current[connectionScope(connection)]=connection.kind;
@@ -115,9 +117,19 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   setResult('');
   if(confirmed)requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-media-field="endpoint"]')?.focus());
  }
+ const original=store.models.find(m=>m.id===editing);
+ const preset=providers.find(p=>p.name===original?.provider&&(
+  original.connection?.endpoint===p.endpoint&&original.connection.kind===p.kind||
+  !original.connection&&original.mediaBilling?.endpoint===p.endpoint));
+ const managed=!!preset;
  function fail(section:ConfigSection,message:string,field?:string){
+  if(managed&&section==='connection')section='capabilities';
+  if(managed&&section==='calculator')section='pricing';
   setConfigSection(section);setDiscardPrompt(false);setResult(message);
   requestAnimationFrame(()=>{
+   if(managed&&section==='capabilities'){
+    const advanced=document.querySelector<HTMLDetailsElement>('.vendor-advanced');if(advanced)advanced.open=true;
+   }
    const target=field?document.querySelector<HTMLElement>('#model-panel-'+section+' [data-media-field="'+field+'"]'):null;
    if(target){let parent=target.parentElement;while(parent){if(parent instanceof HTMLDetailsElement)parent.open=true;parent=parent.parentElement}target.focus()}
    else document.getElementById('model-tab-'+section)?.focus();
@@ -181,9 +193,10 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   const changesReferences=!!old&&modelReferences(store,old.id).length>0&&(old.name!==name.trim()||old.provider!==provider.trim()||JSON.stringify(supportsText(old)?modelConnection(old):undefined)!==JSON.stringify(textEnabled?clean:undefined)||JSON.stringify({inputs:modelInputs(old),outputs:modelOutputs(old),tasks:declaredTasks(old),features:old.features||[],contextWindow:old.contextWindow})!==JSON.stringify(capabilities));
   if(!confirmed&&(changesReferences||warnings.length)){setReviewReferences(changesReferences);setReviewWarnings([...(changesReferences?['修改将影响以下引用。请确认新的模型和接口配置。']:[]),...warnings]);setReviewUpdate(true);setDiscardPrompt(false);setResult('');return}
   const id=old?.id??Math.max(store.nextModelId||1,...store.models.map(m=>m.id+1));
-  const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia),...(textEnabled?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(providerCosts.input!==''&&providerCosts.output!==''?{providerCosts:costs}:{}),...(calculator?{pricingCalculator:calculator}:{})};
+  const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia),...(textEnabled||managed?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(providerCosts.input!==''&&providerCosts.output!==''?{providerCosts:costs}:{}),...(calculator?{pricingCalculator:calculator}:{})};
   setStore(audit({...store,...(!old?{nextModelId:id+1}:{}),models:old?store.models.map(m=>m.id===old.id?model:m):[...store.models,model]},actor,(old?'更新':'新增')+'模型 '+model.name));
-  chooseVendor('');setQuery('');setScope('all');setStatusFilter('all');setPage(Math.floor((old?store.models.findIndex(m=>m.id===id):store.models.length)/12)+1);
+  if(!old||old.provider!==model.provider)chooseVendor('');
+  resetFilters();setPage(Math.floor((old?(old.provider===model.provider?visibleModels:store.models).findIndex(m=>m.id===id):store.models.length)/12)+1);
   close();notify('模型配置已保存。');
  }
  function toggle(m:Model,confirmed=false){
@@ -235,47 +248,12 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   const c=modelConnection(m),ready=configuredModel(m)||validMediaBilling(m,m.mediaBilling);
   const modelScope=!supportsText(m)&&m.mediaBilling?m.mediaBilling.scope:c?connectionScope(c):undefined;
   return (scope==='all'||modelScope===scope)&&
-   (statusFilter==='all'||statusFilter==='pending'&&!ready||statusFilter==='enabled'&&ready&&m.enabled||statusFilter==='disabled'&&ready&&!m.enabled)&&
+   (statusFilter==='all'||statusFilter==='unknown'&&!declaredTasks(m).length||statusFilter==='pending'&&!ready||statusFilter==='enabled'&&ready&&m.enabled||statusFilter==='disabled'&&ready&&!m.enabled)&&
    [m.name,m.provider,c?connectionLabels[c.kind]:''].join(' ').toLowerCase().includes(query.trim().toLowerCase());
  });
  const pages=Math.max(1,Math.ceil(filtered.length/12)),currentPage=Math.min(page,pages);
  const resetFilters=()=>{setQuery('');setScope('all');setStatusFilter('all');setPage(1)};
- return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">共 {store.models.length} 个模型 · {store.models.filter(m=>m.enabled).length} 个已启用</p></div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
- <div className="vendor-layout">
- <ProviderList owner={user.id} models={store.models} value={vendor} onChange={v=>{chooseVendor(v);resetFilters()}}/>
- <div className="vendor-main">
- {selectedProvider?<ProviderPanel key={vendor} p={selectedProvider} models={store.models} onChange={()=>updateKeys(n=>n+1)} owner={user.id} onImport={(p,names)=>{
-  const actor=authorized();if(!actor)return;
-  const added=newModels(store.models,store.nextModelId||1,p,names);
-  if(!added.length){notify('这些模型已存在。');return}
-  setStore(audit({...store,nextModelId:added[added.length-1].id+1,models:[...store.models,...added]},actor,'导入 '+p.name+' 模型 '+added.length+' 个'));
-  resetFilters();setPage(Math.floor(visibleModels.length/12)+1);
-  notify('已导入 '+added.length+' 个模型，跳过 '+(names.length-added.length)+' 个重复项。');
- }}/>:<div className="vendor-overview"><strong>{vendor||'全部模型'}</strong><span>选择供应商可配置密钥、同步模型</span></div>}
- {visibleModels.length>0?<><div className="course-filters"><input aria-label="搜索模型" placeholder="搜索模型或供应商" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
- <select aria-label="接入类型筛选" value={scope} onChange={e=>{setScope(e.target.value);setPage(1)}}><option value="all">全部接入类型</option><option value="external">外部接口</option><option value="local">本地接口</option></select>
- <select aria-label="模型状态筛选" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}><option value="all">全部状态</option><option value="pending">待配置</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select>
- {(query||scope!=='all'||statusFilter!=='all')&&<button onClick={resetFilters}>清除筛选</button>}</div>
- <table className="model-catalog-table" aria-label="模型目录"><tbody>
- {filtered.slice((currentPage-1)*12,currentPage*12).map(m=><ModelCatalogRow key={m.id} model={m} check={checks[m.id]}
-  onEdit={()=>edit(m)} onTest={()=>{testSnapshot.current=JSON.stringify(m);setTesting(m.id);setTestMode(configuredModel(m)?'text':mediaTasks.find(t=>!!m.mediaBilling?.rates[t])!);setQuestion(configuredModel(m)?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setKey('');setPreview(undefined)}}
-  onToggle={()=>toggle(m)} onDelete={()=>{setDeleting(m.id);setResult('')}}/>)}
- </tbody></table>
- {!filtered.length&&<p className="empty">{store.models.length?'没有符合筛选条件的模型。':'暂无模型，请新增模型。'}</p>}
- {!!filtered.length&&<div className="points-pagination"><span>共 {filtered.length} 个模型{pages>1&&(' · 第 '+currentPage+'/'+pages+' 页')}</span>{pages>1&&<><button disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>上一页</button><button disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>下一页</button></>}</div>}
- </>:<div className="vendor-empty"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M16 3 30 10 16 17 2 10Z M2 16l14 7 14-7M2 22l14 7 14-7"/></svg><strong>暂无已导入的模型</strong><p>{selectedProvider?'同步供应商目录，或手动添加模型 ID。':'点击新增模型配置接入方式。'}</p></div>}
- </div></div>
- {showing&&<div className="overlay" onClick={dismiss}><div className={'modal '+(editing!==null?'model-config-modal':'')} ref={dialog} role="dialog" aria-modal="true" aria-label={disabling!==null?'停用模型':deleting!==null?'删除模型':editing!==null?'模型配置':'测试模型'} onClick={e=>e.stopPropagation()}>
- <div className="modal-head"><h2>{disabling!==null?'停用模型':deleting!==null?'删除模型':editing==='new'?'新增模型':editing!==null?'配置模型':'测试模型'}</h2><button onClick={dismiss} aria-label="关闭">×</button></div>
- {disabling!==null?<><p>确定停用模型「{disableModel?.name||'已移除模型'}」？</p>
- <p className="muted">停用后，服务将无法继续调用此模型，已配置的备用模型可能接替。</p>
- {!!disableRefs.length&&<ul>{disableRefs.map((ref,i)=><li key={i}>{ref}</li>)}</ul>}
- <div className="modal-actions"><button onClick={close}>取消</button><button className="primary" disabled={!disableModel?.enabled} onClick={()=>disableModel&&toggle(disableModel,true)}>确认停用</button></div></>:deleting!==null?<><p>确定删除模型「{deleteModel?.name||'已移除模型'}」？</p>
- {references.length?<><p role="alert">此模型仍被以下配置引用，请先更换模型。</p><ul>{references.map(ref=><li key={ref}>{ref}</li>)}</ul></>:<p className="muted">删除后无法恢复，相关连接配置也将移除。</p>}
- {result&&<p role="alert">{result}</p>}<div className="modal-actions"><button onClick={close}>取消</button><button className="primary" disabled={!!references.length||!deleteModel} onClick={confirmDelete}>确认删除</button></div></>:editing!==null?<form noValidate onChange={()=>{setReviewUpdate(false);setDiscardPrompt(false);setResult('')}} onSubmit={e=>{e.preventDefault();save()}}>
- <div className="model-config-layout"><ModelConfigTabs active={configSection} onChange={section=>{if(section!==configSection){setConfigSection(section);setResult('');setReviewUpdate(false);setDiscardPrompt(false)}}}/><div className="model-config-content" key={configSection}><ModelConfigPanel id="basic" active={configSection}><div className="model-config-guide"><strong>先填写这两项</strong><p>供应商是提供服务的公司或部署单位，例如「校内模型服务」。模型标识须与接口请求中的 model 值完全一致，例如 qwen3-8b。名称可在服务商文档或模型列表中查找。</p></div><div className="model-config-field"><label className="field">供应商或部署方<input aria-describedby="provider-help" required maxLength={80} value={provider} placeholder="填写供应商或部署单位名称" onChange={e=>setProvider(e.target.value)}/></label><small id="provider-help">用于在模型目录中识别服务来源，例如「校内推理服务」。</small></div>
- <div className="model-config-field"><label className="field">模型标识<input aria-describedby="model-id-help" required maxLength={150} value={name} placeholder="服务端使用的模型 ID" onChange={e=>setName(e.target.value)}/></label><small id="model-id-help">填写服务端识别的 ID，区分大小写。可从服务商模型列表复制。</small></div>
-</ModelConfigPanel><ModelConfigPanel id="connection" active={configSection}>{supportsText(capabilities)&&<><div className="model-config-guide"><strong>文本接口</strong><p>按服务文档选择协议。外部服务使用 HTTPS，校内或本机服务可选择本地接口。填写基础地址后系统会追加请求路径。</p></div><label className="field">接入类型<select value={connectionScope(connection)} onChange={e=>switchScope(e.target.value as 'external'|'local')}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
+ const connectionFields=editing!==null?<> {!managed&&supportsText(capabilities)&&<><div className="model-config-guide"><strong>文本接口</strong><p>按服务文档选择协议。外部服务使用 HTTPS，校内或本机服务可选择本地接口。填写基础地址后系统会追加请求路径。</p></div><label className="field">接入类型<select value={connectionScope(connection)} onChange={e=>switchScope(e.target.value as 'external'|'local')}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
  <label className="field">接口协议<select value={connection.kind} onChange={e=>switchProtocol(e.target.value as ConnectionKind)}>{connectionKinds.filter(k=>k==='grsai'?typeof editing==='number'&&modelConnection(store.models.find(m=>m.id===editing)||{provider:''})?.kind==='grsai':connectionScope({kind:k})===connectionScope(connection)).map(k=><option key={k} value={k}>{connectionLabels[k]}</option>)}</select></label>
  <ConfigHelp>协议决定请求格式。兼容 OpenAI 的服务选 OpenAI 兼容协议，使用 Anthropic 或 Gemini 原生接口时选择对应协议。</ConfigHelp>
  {connection.kind==='grsai'?<><label className="field">Grsai 节点<select value={connection.region||'domestic'} onChange={e=>setConnection({...connection,region:e.target.value as GrsaiRegion})}><option value="domestic">国内节点</option><option value="global">全球节点</option></select></label>
@@ -286,7 +264,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  </>}
  {capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))&&<section className="media-config">
   <div className="media-config-header"><div><h4>媒体调用与计费</h4><p>配置媒体服务、开放范围及积分费率。</p></div>
-  <label className="media-enable"><input type="checkbox" role="switch" checked={!!media} onChange={e=>{if(e.target.checked){setMedia(mediaDraft.current||{scope:'external',protocol:'gateway',endpoint:'',rates:{}});setMediaProtocolChosen(mediaProtocolDraft.current)}else{mediaDraft.current=media;mediaProtocolDraft.current=mediaProtocolChosen;setMedia(undefined);setMediaProtocolChosen(false)}}}/>启用媒体调用</label></div>
+  <label className="media-enable"><input type="checkbox" role="switch" checked={!!media} onChange={e=>{if(e.target.checked){setMedia(mediaDraft.current||{scope:'external',protocol:'gateway',endpoint:preset?.endpoint||'',rates:{}});setMediaProtocolChosen(mediaProtocolDraft.current)}else{mediaDraft.current=media;mediaProtocolDraft.current=mediaProtocolChosen;setMedia(undefined);setMediaProtocolChosen(false)}}}/>启用媒体调用</label></div>
   {media&&<div className="media-config-body"><div className="media-subheading">01 · 接口接入</div><div className="media-config-grid"><label className="field">接入类型<select value={media.scope} onChange={e=>setMedia({...media,scope:e.target.value as MediaBilling['scope']})}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
    <label className="field">媒体接口协议<select data-media-field="protocol" value={mediaProtocolChosen?media.protocol:''} onChange={e=>switchMediaProtocol(e.target.value as MediaBilling['protocol'])}>
     <option value="" disabled>请选择服务商支持的接口协议</option>
@@ -336,14 +314,72 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
    {Object.keys(media.rates).some(t=>!protocolSupports(media.protocol,t as MediaTask))&&<p role="status" className="muted">当前协议不支持的费率将在保存时移除。</p>}
    <p className="media-hint">图片按张计费，音频和视频按实际返回的整秒数计费。至少填写一项费率。</p></>}</div>}
  </section>}
-<ConfigHelp>密钥在测试或调用时临时填写。浏览器直连需要服务允许跨域访问。</ConfigHelp></ModelConfigPanel><ModelConfigPanel id="capabilities" active={configSection}><div className="model-config-guide"><strong>按模型文档选择</strong><p>先勾选模型用途，所需的输入和输出类型会自动选中。只有模型确实支持时才开启高级能力。</p></div> <ModelCapabilityEditor value={capabilities} onChange={next=>{setCapabilities(next);if(media&&
+<ConfigHelp>仅同一供应商的匹配地址可复用密钥。自定义地址需单独提供密钥。</ConfigHelp></>:null;
+ const calculatorFields=editing!==null?<> {supportsText(capabilities)?<PricingCalculatorPanel embedded local={isLocalConnection(connection)} value={calculator} costs={providerCosts.input!==''&&providerCosts.output!==''&&validProviderCosts({input:Number(providerCosts.input),output:Number(providerCosts.output)})?{input:Number(providerCosts.input),output:Number(providerCosts.output)}:undefined} rates={pointRates} currentCosts={providerCosts} onChange={(next,previous)=>{if(!calculator)calculatorBaseline.current=pricingInputKey(previous,isLocalConnection(connection));setCalculator(next)}} onApply={(r,draft)=>{lastAppliedCalculator.current=pricingInputKey(draft,isLocalConnection(connection));setPointRates(r.rates);setProviderCosts({input:String(r.costs.input),output:String(r.costs.output)});setResult('')}}/>:<ConfigHelp>计算器用于文本 Token 计费。请先在模型能力中选择对话与理解。</ConfigHelp>}</>:null;
+ return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">共 {store.models.length} 个模型 · {store.models.filter(m=>m.enabled).length} 个已启用 · {store.models.filter(m=>!declaredTasks(m).length).length} 个待确认能力</p></div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
+ <div className="vendor-layout">
+ <ProviderList owner={user.id} models={store.models} value={vendor} onChange={v=>{chooseVendor(v);resetFilters()}}/>
+ <div className="vendor-main">
+ {selectedProvider?<ProviderPanel key={vendor} p={selectedProvider} models={store.models} onChange={()=>updateKeys(n=>n+1)} owner={user.id} onImport={(p,names,hints)=>{
+  const actor=authorized();if(!actor)return;
+  const added=newModels(store.models,store.nextModelId||1,p,names,hints);
+  if(!added.length){notify('这些模型已存在。');return}
+  setStore(audit({...store,nextModelId:added[added.length-1].id+1,models:[...store.models,...added]},actor,'导入 '+p.name+' 模型 '+added.length+' 个'));
+  resetFilters();setPage(Math.floor(visibleModels.length/12)+1);
+  notify('已导入 '+added.length+' 个模型，跳过 '+(names.length-added.length)+' 个重复项。');
+ }}/>:<div className="vendor-overview"><strong>{vendor||'全部模型'}</strong><span>选择供应商可配置密钥、同步模型</span></div>}
+ {visibleModels.length>0?<><div className="course-filters"><input aria-label="搜索模型" placeholder={vendor?"搜索当前供应商模型":"搜索模型或供应商"} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
+ <select aria-label="接入类型筛选" value={scope} onChange={e=>{setScope(e.target.value);setPage(1)}}><option value="all">全部接入类型</option><option value="external">外部接口</option><option value="local">本地接口</option></select>
+ <select aria-label="模型状态筛选" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}><option value="all">全部状态</option><option value="unknown">待确认能力</option><option value="pending">待配置</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select>
+ {(query||scope!=='all'||statusFilter!=='all')&&<button onClick={resetFilters}>清除筛选</button>}</div>
+ {filtered.length>0&&<CatalogBatch key={JSON.stringify([vendor,query,scope,statusFilter])} store={store} models={filtered} apply={(changes,label)=>{
+   const actor=authorized();if(!actor)return;
+   const byId=new Map(changes.map(m=>[m.id,m]));
+   setStore(audit({...store,models:store.models.map(m=>byId.get(m.id)||m)},actor,label+' · '+changes.map(m=>m.id).join(',')));
+   notify(label+'完成，共 '+changes.length+' 个模型。');
+ }}/>}
+ <table className="model-catalog-table"  aria-label="模型目录"><tbody>
+ {filtered.slice((currentPage-1)*12,currentPage*12).map(m=><ModelCatalogRow key={m.id} model={m} check={checks[m.id]}
+  onEdit={()=>edit(m)} onTest={()=>{testSnapshot.current=JSON.stringify(m);setTesting(m.id);setTestMode(configuredModel(m)?'text':mediaTasks.find(t=>!!m.mediaBilling?.rates[t])!);setQuestion(configuredModel(m)?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setKey('');setPreview(undefined)}}
+  onToggle={()=>toggle(m)} onDelete={()=>{setDeleting(m.id);setResult('')}}/>)}
+ </tbody></table>
+ {!filtered.length&&<p className="empty">{store.models.length?'没有符合筛选条件的模型。':'暂无模型，请新增模型。'}</p>}
+ {!!filtered.length&&<div className="points-pagination"><span>共 {filtered.length} 个模型{pages>1&&(' · 第 '+currentPage+'/'+pages+' 页')}</span>{pages>1&&<><button disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>上一页</button><button disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>下一页</button></>}</div>}
+ </>:<div className="vendor-empty"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M16 3 30 10 16 17 2 10Z M2 16l14 7 14-7M2 22l14 7 14-7"/></svg><strong>暂无已导入的模型</strong><p>{selectedProvider?'同步供应商目录，或手动添加模型 ID。':'点击新增模型配置接入方式。'}</p></div>}
+ </div></div>
+ {showing&&<div className="overlay" onClick={dismiss}><div className={'modal '+(editing!==null?'model-config-modal'+(managed?' managed-drawer':''):'')} ref={dialog} role="dialog" aria-modal="true" aria-label={disabling!==null?'停用模型':deleting!==null?'删除模型':editing!==null?'模型配置':'测试模型'} onClick={e=>e.stopPropagation()}>
+ <div className="modal-head"><h2>{disabling!==null?'停用模型':deleting!==null?'删除模型':editing==='new'?'新增模型':editing!==null?'配置模型':'测试模型'}</h2><button onClick={dismiss} aria-label="关闭">×</button></div>
+ {disabling!==null?<><p>确定停用模型「{disableModel?.name||'已移除模型'}」？</p>
+ <p className="muted">停用后，服务将无法继续调用此模型，已配置的备用模型可能接替。</p>
+ {!!disableRefs.length&&<ul>{disableRefs.map((ref,i)=><li key={i}>{ref}</li>)}</ul>}
+ <div className="modal-actions"><button onClick={close}>取消</button><button className="primary" disabled={!disableModel?.enabled} onClick={()=>disableModel&&toggle(disableModel,true)}>确认停用</button></div></>:deleting!==null?<><p>确定删除模型「{deleteModel?.name||'已移除模型'}」？</p>
+ {references.length?<><p role="alert">此模型仍被以下配置引用，请先更换模型。</p><ul>{references.map(ref=><li key={ref}>{ref}</li>)}</ul></>:<p className="muted">删除后无法恢复，相关连接配置也将移除。</p>}
+ {result&&<p role="alert">{result}</p>}<div className="modal-actions"><button onClick={close}>取消</button><button className="primary" disabled={!!references.length||!deleteModel} onClick={confirmDelete}>确认删除</button></div></>:editing!==null?<form noValidate onChange={()=>{setReviewUpdate(false);setDiscardPrompt(false);setResult('')}} onSubmit={e=>{e.preventDefault();save()}}>
+ <div className="model-config-layout"><ModelConfigTabs managed={managed} active={configSection} onChange={section=>{if(section!==configSection){setConfigSection(section);setResult('');setReviewUpdate(false);setDiscardPrompt(false)}}}/><div className="model-config-content" key={configSection}><ModelConfigPanel id="basic" active={configSection}>{preset?<div className="managed-summary">
+ <strong>{name}</strong><dl>
+ <dt>供应商</dt><dd>{provider}</dd><dt>模型 ID</dt><dd>{name}</dd>
+ <dt>接口协议</dt><dd>{connectionLabels[preset.kind]}</dd><dt>基础地址</dt><dd>{preset.endpoint}</dd>
+ <dt>启用状态</dt><dd>{original?.enabled?'已启用':'已停用'}</dd>
+ <dt>模型用途</dt><dd>{capabilities.tasks.map(t=>taskLabels[t]).join('、')||'待确认'}</dd></dl>
+ <ConfigHelp>接入信息继承自供应商。启用和停用请在目录操作。</ConfigHelp>
+ </div>:<><div className="model-config-guide"><strong>先填写这两项</strong><p>供应商是提供服务的公司或部署单位，例如「校内模型服务」。模型标识须与接口请求中的 model 值完全一致，例如 qwen3-8b。名称可在服务商文档或模型列表中查找。</p></div><div className="model-config-field"><label className="field">供应商或部署方<input aria-describedby="provider-help" required maxLength={80} value={provider} placeholder="填写供应商或部署单位名称" onChange={e=>setProvider(e.target.value)}/></label><small id="provider-help">用于在模型目录中识别服务来源，例如「校内推理服务」。</small></div>
+ <div className="model-config-field"><label className="field">模型标识<input aria-describedby="model-id-help" required maxLength={150} value={name} placeholder="服务端使用的模型 ID" onChange={e=>setName(e.target.value)}/></label><small id="model-id-help">填写服务端识别的 ID，区分大小写。可从服务商模型列表复制。</small></div>
+</>}</ModelConfigPanel>
+ {!managed&&<ModelConfigPanel id="connection" active={configSection}>{connectionFields}</ModelConfigPanel>}
+ <ModelConfigPanel id="capabilities" active={configSection}><div className="model-config-guide"><strong>按模型文档选择</strong><p>先勾选模型用途，所需的输入和输出类型会自动选中。只有模型确实支持时才开启高级能力。</p></div> <ModelCapabilityEditor value={capabilities} onChange={next=>{setCapabilities(next);if(media&&
   !next.tasks.some(t=>protocolSupports(media.protocol,t as MediaTask)))setResult('媒体用途已变更，请在接口接入中确认协议。')}}/>
-</ModelConfigPanel><ModelConfigPanel id="pricing" active={configSection}><div className="model-config-guide"><strong>两种数值的用途</strong><p>Token 是模型处理文本的计量单位。积分费率用于向用户扣积分，供应商成本用于比较调用成本。输入和输出分别计价，单位见各字段。可以手动填写，也可以在积分计算器中应用建议值。</p></div>{supportsText(capabilities)?<> {supportsText(capabilities)&&<><fieldset className="model-point-fields"><legend>积分计费</legend><p className="muted">每处理或生成 1000 个 Token 扣多少积分。例：输入填 0.1，表示 1000 个输入 Token 扣 0.1 积分。两项须一起填写，也可都留空。</p>
+
+ {managed&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))&&<details className="vendor-advanced"><summary>高级设置 · 媒体调用与计费</summary>{connectionFields}</details>}
+ </ModelConfigPanel>
+ <ModelConfigPanel id="pricing" active={configSection}><div className="model-config-guide"><strong>两种数值的用途</strong><p>Token 是模型处理文本的计量单位。积分费率用于向用户扣积分，供应商成本用于比较调用成本。输入和输出分别计价，单位见各字段。可以手动填写，也可以在积分计算器中应用建议值。</p></div>{supportsText(capabilities)?<> {supportsText(capabilities)&&<><fieldset className="model-point-fields"><legend>积分计费</legend><p className="muted">每处理或生成 1000 个 Token 扣多少积分。例：输入填 0.1，表示 1000 个输入 Token 扣 0.1 积分。两项须一起填写，也可都留空。</p>
  <div className="training-form-grid">{(['inputRate','outputRate'] as const).map(field=><label className="field" key={field}>{field==='inputRate'?'输入':'输出'}费率（积分 / 1000 Token）<input inputMode="decimal" value={pointRates[field]} placeholder="例如 0.1" onChange={e=>setPointRates({...pointRates,[field]:e.target.value})}/></label>)}</div></fieldset>
  <fieldset className="model-point-fields"><legend>供应商成本</legend><p className="muted">可选。填写每百万 Token 的人民币成本。例如供应商报价 2 元 / 百万 Token，就填 2。美元报价先用计算器换算。此项用于智能选模。</p>
  <div className="training-form-grid">{(['input','output'] as const).map(field=><label className="field" key={field}>{field==='input'?'输入':'输出'}成本（元 / 百万 Token）<input type="number" min="0" step="any" value={providerCosts[field]} placeholder="未填写" onChange={e=>setProviderCosts({...providerCosts,[field]:e.target.value})}/></label>)}</div></fieldset>
  </>}
-</>:<ConfigHelp>当前未选择文本对话用途。媒体按张或秒计费，请在接口接入中配置。</ConfigHelp>}</ModelConfigPanel><ModelConfigPanel id="calculator" active={configSection}>{supportsText(capabilities)?<PricingCalculatorPanel embedded local={isLocalConnection(connection)} value={calculator} costs={providerCosts.input!==''&&providerCosts.output!==''&&validProviderCosts({input:Number(providerCosts.input),output:Number(providerCosts.output)})?{input:Number(providerCosts.input),output:Number(providerCosts.output)}:undefined} rates={pointRates} currentCosts={providerCosts} onChange={(next,previous)=>{if(!calculator)calculatorBaseline.current=pricingInputKey(previous,isLocalConnection(connection));setCalculator(next)}} onApply={(r,draft)=>{lastAppliedCalculator.current=pricingInputKey(draft,isLocalConnection(connection));setPointRates(r.rates);setProviderCosts({input:String(r.costs.input),output:String(r.costs.output)});setResult('')}}/>:<ConfigHelp>计算器用于文本 Token 计费。请先在模型能力中选择对话与理解。</ConfigHelp>}</ModelConfigPanel></div></div>{(result||discardPrompt||reviewUpdate)&&<div className="model-config-feedback">{result&&<p role="alert">{result}</p>}
+</>:<ConfigHelp>当前未选择文本对话用途。媒体按张或秒计费，请在媒体调用设置中配置。</ConfigHelp>}
+ {managed&&supportsText(capabilities)&&<details className="vendor-advanced"><summary>积分计算器</summary>{calculatorFields}</details>}
+ </ModelConfigPanel>
+ {!managed&&<ModelConfigPanel id="calculator" active={configSection}>{calculatorFields}</ModelConfigPanel>}</div></div>{(result||discardPrompt||reviewUpdate)&&<div className="model-config-feedback">{result&&<p role="alert">{result}</p>}
  {discardPrompt&&<div role="alert"><strong>放弃尚未保存的修改？</strong><p>本次填写的内容将丢失。</p></div>}
  {reviewUpdate&&<div role="alert"><strong>请确认保存</strong>{reviewWarnings.map(w=><p key={w}>{w}</p>)}{reviewReferences&&!!updateRefs.length&&<ul>{updateRefs.map((ref,i)=><li key={i}>{ref}</li>)}</ul>}</div>}</div>}
  <div className="modal-actions">{discardPrompt?<><button type="button" autoFocus onClick={()=>setDiscardPrompt(false)}>继续编辑</button><button type="button" className="danger" onClick={close}>放弃修改</button></>:reviewUpdate?<><button type="button" onClick={()=>setReviewUpdate(false)}>返回修改</button><button className="primary" type="button" onClick={()=>save(true)}>确认保存</button></>:<><button type="button" onClick={dismiss}>取消</button><button className="primary" type="submit" disabled={!!pendingMediaProtocol}>保存模型</button></>}</div>

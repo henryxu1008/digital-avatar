@@ -1,4 +1,6 @@
 import type {ModelConnection} from './model-connection';
+import type {ModelTask} from './model-capabilities';
+import {taskMedia} from './model-capabilities.ts';
 import type {Model} from './identity';
 import {validModelName} from './model-connection.ts';
 
@@ -40,7 +42,7 @@ export function parseNames(raw:string,p:Provider){
  if(names.some(n=>!validModelName(n)||p.kind==='gemini'&&n.includes('/')))throw Error('请检查模型 ID，可用逗号或换行分隔。');
  return names;
 }
-export async function listModels(owner:string,p:Provider,signal:AbortSignal){
+export async function listModels(owner:string,p:Provider,signal:AbortSignal,hints=new Map<string,ModelTask>()){
  const key=keys.get(slot(owner,p));
  if(!key)throw Error('请先设置密钥。');
  const headers:Record<string,string>=p.kind==='gemini'?{'x-goog-api-key':key}:p.kind==='anthropic'?
@@ -64,17 +66,23 @@ export async function listModels(owner:string,p:Provider,signal:AbortSignal){
    const id=p.kind==='gemini'?row?.name:row?.id;
    if(typeof id!=='string'||id===key||key.length>=8&&id.includes(key))continue;
    const name=p.kind==='gemini'?id.replace(/^models\//,''):id;
-   if(validModelName(name)&&!(p.kind==='gemini'&&name.includes('/')))names.add(name);
+   if(validModelName(name)&&!(p.kind==='gemini'&&name.includes('/'))){
+    names.add(name);
+    const actions=row.supportedGenerationMethods;
+    if(p.kind==='gemini'&&Array.isArray(actions)&&actions.includes('embedContent')&&!actions.includes('generateContent'))hints.set(name,'embedding');
+    if(Array.isArray(row.architecture?.output_modalities)&&row.architecture.output_modalities.length===1&&row.architecture.output_modalities[0]==='text'&&row.architecture.input_modalities?.includes('text'))hints.set(name,'chat');
+   }
   }
   cursor=p.kind==='gemini'?body.nextPageToken:p.kind==='anthropic'&&body.has_more?body.last_id:'';
  }while(cursor);
  return [...names].sort();
 }
-export function newModels(existing:Model[],next:number,p:Provider,names:string[]){
+export function newModels(existing:Model[],next:number,p:Provider,names:string[],hints=new Map<string,ModelTask>()){
  const connection:ModelConnection={kind:p.kind,endpoint:p.endpoint};
  const used=new Set(existing.filter(m=>m.connection?.kind===p.kind&&m.connection.endpoint?.replace(/\/+$/,'')===p.endpoint).map(m=>m.name));
  let id=Math.max(next,...existing.map(m=>m.id+1));
- return [...new Set(names)].filter(name=>!used.has(name)).map((name):Model=>({
-  id:id++,provider:p.name,name,connection,enabled:false,inputs:['text'],outputs:['text'],tasks:['chat'],features:[]
- }));
+ return [...new Set(names)].filter(name=>!used.has(name)).map((name):Model=>{
+  const task=hints.get(name);
+  return {id:id++,provider:p.name,name,connection,enabled:false,inputs:task?[...taskMedia[task].inputs]:[],outputs:task?[...taskMedia[task].outputs]:[],tasks:task?[task]:[],features:[]};
+ });
 }

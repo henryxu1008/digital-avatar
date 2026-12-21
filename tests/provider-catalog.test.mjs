@@ -44,3 +44,20 @@ test('原生目录分页、去重和权限错误',async t=>{
  t.mock.method(globalThis,'fetch',async()=>new Response('private',{status:403}));
  await assert.rejects(listModels('admin',providers[1],new AbortController().signal),/目录权限/);
 });
+
+test('缺少明确证据时不把导入的模型当成对话模型',async t=>{
+ t.after(clearProviderKeys);
+ const p=providers.find(row=>row.kind==='gemini');
+ configureProvider('owner',p,'synthetic-key');
+ t.mock.method(globalThis,'fetch',async()=>Response.json({models:[
+  {name:'models/unknown',supportedGenerationMethods:['generateContent']},
+  {name:'models/vector',supportedGenerationMethods:['embedContent']}
+ ]}));
+ const hints=new Map();
+ const names=await listModels('owner',p,new AbortController().signal,hints);
+ const [unknown,vector]=newModels([],1,p,names,hints);
+ assert.deepEqual(unknown.tasks,[]);
+ assert.equal(unknown.enabled,false);
+ assert.deepEqual(vector.tasks,['embedding']);
+ assert.deepEqual(vector.outputs,[]);
+});

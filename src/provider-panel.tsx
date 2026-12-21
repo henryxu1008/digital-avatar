@@ -1,3 +1,6 @@
+import {connectionLabels} from './model-connection';
+import {taskLabels} from './model-capabilities';
+import type {ModelTask} from './model-capabilities';
 import {useEffect,useRef,useState} from 'react';
 import type {Model} from './identity';
 import {configureProvider,hasProviderKey,listModels,parseNames,providers} from './provider-catalog';
@@ -37,11 +40,13 @@ export function ProviderList({owner,models,value,onChange}:Context&{value:string
   </div>
  </div>
 }
-type PanelProps=Context&{p:Provider;onImport:(p:Provider,names:string[])=>void;onChange:()=>void};
+type PanelProps=Context&{p:Provider;onImport:(p:Provider,names:string[],hints:Map<string,ModelTask>)=>void;onChange:()=>void};
 export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
  const [draft,setDraft]=useState(''),[message,report]=useState(''),[busy,setBusy]=useState(false);
  const [names,setNames]=useState<string[]>([]),[filter,search]=useState(''),[selected,pick]=useState<string[]>([]),[manual,write]=useState('');
  const [mode,show]=useState<''|'sync'|'manual'|'key'>('');
+ const hints=useRef(new Map<string,ModelTask>());
+ const [status,setStatus]=useState('');
  const request=useRef<AbortController|null>(null);
  useEffect(()=>()=>request.current?.abort(),[]);
  const ready=hasProviderKey(owner,p);
@@ -55,54 +60,62 @@ export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
  function configure(value:string){
   configureProvider(owner,p,value);setDraft('');onChange();
  }
- async function sync(){
+ async function sync(testOnly=false){
   if(draft.trim())configure(draft.trim());
   if(!hasProviderKey(owner,p))return;
   const controller=new AbortController();request.current=controller;
-  show('sync');setBusy(true);report('');setNames([]);pick([]);search('');
+  if(!testOnly)show('sync');
+  hints.current=new Map();setStatus('');setBusy(true);report('');setNames([]);pick([]);search('');
   try{
-   const ids=await listModels(owner,p,AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]));
+   const ids=await listModels(owner,p,AbortSignal.any([controller.signal,AbortSignal.timeout(30000)]),hints.current);
    if(controller.signal.aborted)return;
+   if(testOnly){setStatus('目录连接成功 · 返回 '+ids.length+' 个模型');return}
    setNames(ids);if(!ids.length)report('目录为空，可手动填写模型 ID。');
-  }catch(e){if(!controller.signal.aborted)report(e instanceof Error?e.message:'读取失败。')}
+  }catch(e){if(!controller.signal.aborted)(testOnly?setStatus:report)(e instanceof Error?e.message:'读取失败。')}
   finally{if(!controller.signal.aborted)setBusy(false)}
  }
  function submit(){
   try{
    const ids=mode==='manual'?parseNames(manual,p):selected;
    if(!ids.length)return report('请选择模型或填写模型 ID。');
-   onImport(p,ids);close();
+   onImport(p,ids,mode==='manual'?new Map():hints.current);close();
   }catch(e){report(e instanceof Error?e.message:'导入失败。')}
  }
- const title=mode==='key'?'管理密钥':mode==='manual'?'批量添加模型':'同步模型目录';
+ const title=mode==='key'?'供应商配置':mode==='manual'?'批量添加模型':'同步模型目录';
  const input=<input type="password" aria-label="供应商 API Key" autoComplete="off" placeholder={ready?'输入新密钥':'输入 '+p.name+' API Key'} maxLength={4096} value={draft} onChange={e=>setDraft(e.target.value)}/>;
  return <div className="vendor-connect">
   <div className="vendor-line"><Badge name={p.name}/><strong>{p.name}</strong>
    <span className={'model-catalog-status'+(ready?' active':'')}>{ready?'已配置密钥':'未配置密钥'}</span>
-   <button onClick={()=>show('manual')}>手动添加</button>
+   {ready&&<button onClick={()=>show('key')}>供应商配置</button>}
   </div>
-  <p>{p.endpoint}</p>
+  <p>{connectionLabels[p.kind]} · {p.endpoint}</p>
   <div className="vendor-key">
-   {ready?<button onClick={()=>show('key')}>管理密钥</button>:input}
-   <button className="primary" disabled={!ready&&!draft.trim()} onClick={sync}>{ready?'同步模型目录':'配置并同步'}</button>
+   <button className="primary" onClick={()=>ready?sync():show('key')}>{ready?'同步模型目录':'供应商配置'}</button>
+   <button onClick={()=>show('manual')}>手动添加</button>
+   {ready&&<button disabled={busy} onClick={()=>sync(true)}>{busy?'检测中…':'测试连接'}</button>}
   </div>
-  <small>同一供应商共用一个 Key，刷新或退出后清除。</small>
+  {status&&<p role="status">{status}</p>}
   {mode&&<div className="overlay" onClick={close}><div className="modal vendor-modal" ref={dialog} role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()}>
    <div className="modal-head"><h2>{title} · {p.name}</h2><button aria-label="关闭" onClick={close}>×</button></div>
    {mode==='key'?<>
-    <label className="field">替换 API Key{input}</label>
-    <p>清除后已导入的模型会保留。</p>
-    <div className="modal-actions"><button onClick={()=>{configure('');close()}}>清除密钥</button><button className="primary" disabled={!draft.trim()} onClick={()=>{configure(draft.trim());close()}}>替换密钥</button></div>
+    <div className="managed-summary"><dl><dt>服务节点</dt><dd>{p.name}</dd><dt>协议</dt><dd>{connectionLabels[p.kind]}</dd><dt>基础地址</dt><dd>{p.endpoint}</dd></dl></div>
+    <label className="field">{ready?'替换 API Key':'API Key'}{input}</label>
+    <p>此密钥仅在当前账号的本页内共享，刷新或退出后清除。测试连接只读取模型目录。</p>
+    <div className="modal-actions">
+     {ready&&<button onClick={()=>{configure('');setStatus('');close()}}>清除密钥</button>}
+     <button disabled={!draft.trim()} onClick={()=>{configure(draft.trim());setStatus('');close()}}>仅保存到本页</button>
+     <button className="primary" disabled={!draft.trim()||busy} onClick={()=>sync()}>配置并同步</button>
+    </div>
    </>:<>
     {mode==='manual'?<label className="field">模型 ID<textarea rows={5} autoComplete="off" data-dialog-initial-focus placeholder="每行一个模型 ID，也可用逗号分隔" value={manual} onChange={e=>write(e.target.value)}/></label>:busy?<p role="status">正在读取模型目录…</p>:!!names.length&&<>
      <input data-dialog-initial-focus aria-label="筛选模型" placeholder="按模型 ID 搜索" value={filter} onChange={e=>search(e.target.value)}/>
      <div className="vendor-line"><span>共 {visible.length} 个 · 已选 {selected.length} 个</span>
      <button onClick={()=>pick([...new Set([...selected,...available])])}>全选当前结果</button><button onClick={()=>pick([])}>取消全选</button></div>
-     <div className="vendor-choices">{visible.map(id=><label key={id}><input type="checkbox" disabled={known.has(id)} checked={known.has(id)||selected.includes(id)} onChange={e=>pick(e.target.checked?[...selected,id]:selected.filter(v=>v!==id))}/>{id}{known.has(id)&&<small>已导入</small>}</label>)}
+     <div className="vendor-choices">{visible.map(id=><label key={id}><input type="checkbox" disabled={known.has(id)} checked={known.has(id)||selected.includes(id)} onChange={e=>pick(e.target.checked?[...selected,id]:selected.filter(v=>v!==id))}/>{id}{known.has(id)&&<small>已导入</small>}{!known.has(id)&&<small>{hints.current.has(id)?taskLabels[hints.current.get(id)!]:'待确认能力'}</small>}</label>)}
      {!visible.length&&<p>没有匹配的模型</p>}</div>
     </>}
     {message&&<p role="alert">{message}</p>}
-    {!busy&&<><p>新模型按对话模板导入，默认停用。请核对能力和费率后启用。</p>
+    {!busy&&<><p>新模型默认停用。目录未明确提供的能力需手动确认。</p>
     <div className="modal-actions">{mode==='sync'&&<button onClick={()=>{show('manual');report('')}}>手动添加</button>}<button onClick={close}>取消</button>
     <button className="primary" disabled={mode==='sync'?!selected.length:!manual.trim()} onClick={submit}>导入模型</button></div></>}
    </>}
