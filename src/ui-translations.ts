@@ -766,4 +766,14 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 班级|Class
 覆盖已达标|Coverage target met
 覆盖未达标|Coverage target not met
-年度覆盖|Annual coverage`;
+年度覆盖|Annual coverage
+参与学生与进度|Participants and progress
+已到账|Credited
+已验收|Approved
+教师初验|Teacher review
+暂无参与学生|No participating students yet
+查看成果|View submission
+积分 ·|credits ·
+验收进度|Approval progress
+实验安排详情|Experiment assignment details
+`;
