@@ -609,4 +609,61 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 自主实验终验|Independent experiment review
 退回修改|Return for revision
 退回补充|Return for additions
-通过并结算|Approve and settle`;
+通过并结算|Approve and settle
+从平台开放的音色中选择。|Choose from voices available on the platform.
+使用浏览器语音，不扣平台积分。|Browser speech does not use platform credits.
+切换来源将清除尚未提交的录音和名称，继续？|Switching sources clears the unsubmitted recording and name. Continue?
+声音服务未启用，暂时无法创建私人音色。|Voice service is disabled. Private voices cannot be created right now.
+声音来源|Voice source
+官方音色暂不可用，请联系管理员启用声音服务。|Official voices are unavailable. Ask an administrator to enable the voice service.
+当前选择 ·|Current selection ·
+我的声音|My voices
+正在加载官方音色…|Loading official voices…
+浏览器朗读|Browser speech
+管理员尚未开放官方音色。|Official voices have not been enabled by the administrator.
+管理我的声音库|Manage my voice library
+还没有私人音色。|No private voices yet.
+选择一种来源查看可用音色。|Choose a source to view available voices.
+选择当前分身的声音来源，试听后保存。|Choose a voice source for this avatar, preview it and save.
+选择本人声音库中的音色，可用于多个分身。|Choose a voice from your library to reuse across avatars.
+音色已失效|Voice unavailable
+人格设定不能覆盖平台安全及教学规则。保存时可选择将人格变更提交至师生商品审核。安全规则命中时请先修改。|Personality settings cannot override platform safety or teaching rules. When saving, you may submit changes to the review process for teacher and student products. Revise any content flagged by safety rules first.
+删除分身将保留个人声音库、知识库、技能、记忆和历史记录。|Deleting the avatar preserves your voice library, knowledge bases, skills, memories and history.
+删除此分身？个人声音库、知识库、技能和历史记录将保留。|Delete this avatar? Your voice library, knowledge bases, skills and history will be retained.
+提交商品人格变更|Submit product personality changes
+暂时无法清除分身的声音选择记录。个人声音库会保留，仍要删除分身？|The avatar's voice selection could not be cleared. Your voice library will be retained. Delete the avatar anyway?
+正在删除…|Deleting…
+部分已发布商品使用不同的人格版本，可提交变更审核。|Some published products use a different personality version. You can submit the changes for review.
+仅本人可管理，资源广场不会自动公开。|Only you can manage these voices. They are not automatically published to the resource marketplace.
+例如：我的教学声音|For example: My teaching voice
+保存名称|Save name
+保存本人授权的私人音色，可在多个个人分身中选择使用。|Save authorized private voices for reuse across your personal avatars.
+停止录音 ·|Stop recording ·
+声音库暂不可用。|Voice library is temporarily unavailable.
+开始录音|Start recording
+当前音色 ·|Current voice ·
+录制本人声音后即可保存并复用。|Record your own voice to save and reuse it.
+录制私人音色|Record a private voice
+录制音色|Record voice
+录音至少需要 5 秒，请重新录制。|Record at least 5 seconds. Please try again.
+我的声音库|My voice library
+我确认这是本人声音，同意将录音发送至平台配置的声音服务。|I confirm this is my own voice and consent to sending the recording to the platform's configured voice service.
+放弃尚未保存的修改？|Discard unsaved changes?
+正在加载声音库…|Loading voice library…
+永久删除此私人音色？使用它的所有分身将恢复浏览器朗读。|Permanently delete this private voice? All avatars using it will return to browser speech.
+生成并保存 ·|Generate and save ·
+生成试听 ·|Generate preview ·
+私人音色|Private voice
+私人音色 ·|Private voice ·
+等待麦克风授权…|Waiting for microphone permission…
+管理员尚未开放私人音色创建。|Private voice creation has not been enabled by the administrator.
+试听|Preview
+试听文本|Preview text
+试听私人音色|Preview private voice
+请本人在安静环境朗读，录制 5 至 30 秒。|Read aloud in a quiet place and record your own voice for 5–30 seconds.
+还没有私人音色|No private voices yet
+重命名|Rename
+重命名音色|Rename voice
+重新录音|Record again
+重试|Retry
+音色名称|Voice name`;

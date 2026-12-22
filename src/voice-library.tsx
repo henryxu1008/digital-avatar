@@ -1,0 +1,136 @@
+import {useEffect,useRef,useState} from 'react';
+import {AudioLines,Mic,Plus,Volume2, Pencil,Trash2} from 'lucide-react';
+import {invalidateVoiceSelection,recordingBase64,voiceRequest} from './avatar-voice-client';
+import type {VoiceCatalog,VoiceClone} from './avatar-voice-client';
+import './voice-library.css';
+
+type Guard={current:(()=>boolean)|null};
+type Mode={type:'create'}|{type:'rename'|'preview';voice:VoiceClone};
+const reading='你好，欢迎来到数字分身平台。我会结合课程资料，清晰地解释知识点，陪伴你完成学习计划。';
+const message=(e:unknown)=>e instanceof Error?e.message:'声音操作失败，请重试。';
+
+export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
+ const [catalog,setCatalog]=useState<VoiceCatalog>(),[voices,setVoices]=useState<VoiceClone[]>([]);
+ const [loading,setLoading]=useState(true),[failure,setFailure]=useState(''),[notice,setNotice]=useState('');
+ const [mode,setMode]=useState<Mode|null>(null),[name,setName]=useState(''),[text,setText]=useState(reading);
+ const [busy,setBusy]=useState(false),[recording,setRecording]=useState(false),[starting,setStarting]=useState(false);
+ const [seconds,setSeconds]=useState(0),[sample,setSample]=useState<Blob>(),[sampleUrl,setSampleUrl]=useState(''),[audio,setAudio]=useState('');
+ const [consent,setConsent]=useState(false),[error,setError]=useState('');
+ const recorder=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),timer=useRef<ReturnType<typeof setInterval>|null>(null);
+ const alive=useRef(true),urls=useRef(new Set<string>()),pending=useRef(false);
+ const dialog=useRef<HTMLElement|null>(null),closeRef=useRef<()=>boolean>(()=>true);
+ const makeUrl=(blob:Blob)=>{const u=URL.createObjectURL(blob);urls.current.add(u);return u};
+ const revoke=(u:string)=>{if(u){URL.revokeObjectURL(u);urls.current.delete(u)}};
+ const stopTracks=()=>{if(timer.current)clearInterval(timer.current);timer.current=null;stream.current?.getTracks().forEach(t=>t.stop());stream.current=null};
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(recorder.current?.state==='recording')recorder.current.stop();stopTracks();for(const u of urls.current)URL.revokeObjectURL(u);urls.current.clear()}},[]);
+ async function load(){
+  setLoading(true);setFailure('');
+  try{const c=await voiceRequest<VoiceCatalog>();const l=await voiceRequest<{clones:VoiceClone[]}>({action:'library'});setCatalog(c);setVoices(l.clones)}
+  catch(e){setFailure(message(e));setCatalog(undefined);setVoices([])}
+  finally{setLoading(false)}
+ }
+ useEffect(()=>{void load()},[]);
+ const reset=()=>{revoke(sampleUrl);revoke(audio);setSampleUrl('');setAudio('');setSample(undefined);setSeconds(0);setConsent(false);setName('');setText(reading);setError('')};
+ const close=()=>{if(busy||recording||starting)return false;
+  if((sample||consent||mode?.type==='create'&&!!name.trim()||mode?.type==='rename'&&name!==mode.voice.name)&&!window.confirm('放弃尚未保存的修改？'))return false;
+  reset();if(mode?.type==='preview')setNotice('');setMode(null);return true};
+ closeRef.current=close;
+ useEffect(()=>{
+  if(!mode)return;
+  const previous=document.activeElement as HTMLElement|null;
+  const frame=requestAnimationFrame(()=>dialog.current?.querySelector<HTMLElement>('input:not([type="checkbox"]), textarea, button')?.focus());
+  const keydown=(e:KeyboardEvent)=>{
+   if(e.key==='Escape'){e.preventDefault();closeRef.current();return}
+   if(e.key!=='Tab'||!dialog.current)return;
+   const items=[...dialog.current.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),audio[controls]')];
+   if(!items.length)return;
+   if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1)?.focus()}
+   else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus()}
+  };
+  document.addEventListener('keydown',keydown);
+  return()=>{cancelAnimationFrame(frame);document.removeEventListener('keydown',keydown);previous?.focus()};
+ },[mode]);
+ useEffect(()=>{if(!mode&&!busy)return;leaveGuard.current=()=>close();return()=>{leaveGuard.current=null}},[mode,busy,recording,starting,sample,consent,name]);
+ useEffect(()=>{if(!mode)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[mode]);
+ const open=(m:Mode)=>{reset();setNotice('');setName(m.type==='rename'?m.voice.name:'');setMode(m)};
+ async function start(){
+  if(pending.current)return;
+  if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){setError('当前浏览器不支持录音，请使用 HTTPS 和支持麦克风的浏览器。');return}
+  pending.current=true;setStarting(true);setError('');
+  try{
+   const media=await navigator.mediaDevices.getUserMedia({audio:true});
+   if(!alive.current){media.getTracks().forEach(t=>t.stop());return}
+   stream.current=media;const mime=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
+   const r=new MediaRecorder(media,mime?{mimeType:mime}:undefined);recorder.current=r;const chunks:BlobPart[]=[];
+   r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   r.onerror=()=>{stopTracks();setRecording(false);setError('录音失败，请检查麦克风。')};
+   r.onstop=()=>{stopTracks();if(!alive.current)return;setRecording(false);
+    const blob=new Blob(chunks,{type:r.mimeType.split(';')[0]||'audio/webm'});
+    if(!blob.size||blob.size>3*1024*1024){setError('录音为空或超过 3 MB，请重新录制。');return}
+    setSample(blob);setSampleUrl(makeUrl(blob))};
+   revoke(sampleUrl);setSampleUrl('');setSample(undefined);setConsent(false);setSeconds(0);r.start();setRecording(true);
+   const began=Date.now();timer.current=setInterval(()=>{const elapsed=Math.floor((Date.now()-began)/1000);setSeconds(elapsed);if(elapsed>=30&&r.state==='recording')r.stop()},250);
+  }catch(e){stopTracks();setRecording(false);setError(e instanceof DOMException&&e.name==='NotAllowedError'?'请在浏览器中允许麦克风权限。':'无法启动录音，请检查麦克风。')}
+  finally{pending.current=false;if(alive.current)setStarting(false)}
+ }
+ async function submit(){
+  if(!mode||pending.current)return;pending.current=true;setBusy(true);setError('');
+  try{
+   if(mode.type==='create'&&sample&&consent&&name.trim()&&seconds>=5){
+    const r=await voiceRequest<{points:number}>({action:'library-clone',name:name.trim(),consent:true,mime:sample.type,audioBase64:await recordingBase64(sample),requestId:crypto.randomUUID()});
+    invalidateVoiceSelection();reset();setMode(null);setNotice('私人音色已保存，扣除 '+r.points+' 积分。');await load();
+   }else if(mode.type==='rename'&&name.trim()){
+    await voiceRequest({action:'library-rename',id:mode.voice.id,name:name.trim()});
+    invalidateVoiceSelection();reset();setMode(null);setNotice('音色名称已更新。');await load();
+   }else if(mode.type==='preview'&&text.trim()){
+    const r=await voiceRequest<{mime:string;audioBase64:string;points:number}>({action:'library-preview',id:mode.voice.id,text:text.trim(),requestId:crypto.randomUUID()});
+    const bytes=Uint8Array.from(atob(r.audioBase64),c=>c.charCodeAt(0));revoke(audio);setAudio(makeUrl(new Blob([bytes],{type:r.mime})));
+    setNotice('试听已生成，扣除 '+r.points+' 积分。');
+   }
+  }catch(e){setError(message(e))}finally{pending.current=false;setBusy(false)}
+ }
+ async function remove(v:VoiceClone){
+  if(pending.current||!window.confirm('永久删除此私人音色？使用它的所有分身将恢复浏览器朗读。'))return;
+  pending.current=true;setBusy(true);setFailure('');setNotice('');
+  try{await voiceRequest({action:'library-delete',id:v.id});invalidateVoiceSelection();setNotice('私人音色已删除。');await load()}
+  catch(e){setFailure(message(e))}finally{pending.current=false;setBusy(false)}
+ }
+ const editable=!busy&&!recording&&!starting;
+ return <section className="personal-voice-library">
+  <div className="heading"><h1>我的声音库</h1><p>保存本人授权的私人音色，可在多个个人分身中选择使用。</p></div>
+  <div className="voice-library-toolbar"><div><h2>私人音色 <span>{voices.length}</span></h2><p>仅本人可管理，资源广场不会自动公开。</p></div>
+   {catalog?.cloneEnabled&&<button className="primary" disabled={busy} onClick={()=>open({type:'create'})}><Plus size={17}/> 录制音色</button>}</div>
+  {loading&&<p role="status">正在加载声音库…</p>}
+  {failure&&<div className="voice-notice" role="alert"><span>声音库暂不可用。{failure}</span>{!failure.includes('静态站点')&&<button onClick={()=>void load()}>重试</button>}</div>}
+  {notice&&mode?.type!=='preview'&&<p role="status" className="voice-notice">{notice}</p>}
+  {!loading&&!failure&&!voices.length&&<div className="voice-library-empty"><AudioLines size={26}/><strong>还没有私人音色</strong><p>{catalog?.cloneEnabled?'录制本人声音后即可保存并复用。':'管理员尚未开放私人音色创建。'}</p></div>}
+  <div className="voice-library-grid">{voices.map(v=><article key={v.id} className="voice-library-item">
+   <span className="voice-source-icon"><Mic size={20}/></span><div><h3>{v.name}</h3><small>私人音色 · {new Date(v.created).toLocaleDateString('zh-CN')}</small></div>
+   <div className="voice-actions"><button disabled={busy||catalog?.enabled===false} onClick={()=>open({type:'preview',voice:v})}><Volume2 size={15}/> 试听</button>
+    <button disabled={busy} onClick={()=>open({type:'rename',voice:v})}><Pencil size={15}/> 重命名</button>
+    <button disabled={busy} onClick={()=>void remove(v)}><Trash2 size={15}/> 删除</button></div>
+  </article>)}</div>
+  {mode&&<div className="voice-library-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&editable)close()}}>
+   <section ref={dialog} className="voice-library-dialog" role="dialog" aria-modal="true" aria-label={mode.type==='create'?'录制私人音色':mode.type==='rename'?'重命名音色':'试听私人音色'}>
+    <div className="voice-library-toolbar"><h2>{mode.type==='create'?'录制私人音色':mode.type==='rename'?'重命名音色':'试听私人音色'}</h2>
+     <button aria-label="关闭" disabled={!editable} onClick={()=>close()}>×</button></div>
+    {mode.type==='create'&&<>
+     <p>请本人在安静环境朗读，录制 5 至 30 秒。</p><blockquote>{reading}</blockquote>
+     <div className="voice-actions">{recording?<button onClick={()=>recorder.current?.stop()}>停止录音 · {seconds}s</button>:
+      <button disabled={busy||starting} onClick={()=>void start()}>{starting?'等待麦克风授权…':sample?'重新录音':'开始录音'}</button>}</div>
+     {sampleUrl&&!recording&&<audio controls src={sampleUrl}/>}
+     {sample&&seconds<5&&<small>录音至少需要 5 秒，请重新录制。</small>}
+     <label className="field">音色名称<input maxLength={60} value={name} disabled={busy} onChange={e=>setName(e.target.value)} placeholder="例如：我的教学声音"/></label>
+     <label className="voice-consent"><input type="checkbox" checked={consent} disabled={!editable} onChange={e=>setConsent(e.target.checked)}/>我确认这是本人声音，同意将录音发送至平台配置的声音服务。</label>
+    </>}
+    {mode.type==='rename'&&<label className="field">音色名称<input maxLength={60} value={name} disabled={busy} onChange={e=>setName(e.target.value)}/></label>}
+    {mode.type==='preview'&&<><p>当前音色 · {mode.voice.name}</p><label className="field">试听文本<textarea maxLength={500} rows={3} value={text} disabled={busy} onChange={e=>{setText(e.target.value);revoke(audio);setAudio('')}}/></label>
+     {audio&&<audio controls src={audio}/>}</>}
+    {error&&<p className="voice-notice" role="alert">{error}</p>}
+    {mode.type==='preview'&&notice&&<p role="status">{notice}</p>}
+    <div className="voice-actions"><button disabled={!editable} onClick={()=>close()}>关闭</button>
+     <button className="primary" disabled={!editable||(mode.type==='create'?(!sample||seconds<5||!consent||!name.trim()):mode.type==='rename'?!name.trim():!text.trim()||!!audio)} onClick={()=>void submit()}>
+      {busy?'处理中…':mode.type==='create'?'生成并保存 · '+catalog?.clonePoints+' 积分':mode.type==='rename'?'保存名称':'生成试听 · '+catalog?.previewPoints+' 积分'}</button></div>
+   </section></div>}
+ </section>;
+}

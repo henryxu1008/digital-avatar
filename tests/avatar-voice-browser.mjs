@@ -9,7 +9,7 @@ try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  for(const [id,role] of [['S001','学生端'],['T001','教师端']]){
-  const context=await browser.newContext(),page=await context.newPage(),calls=[];let failDelete=id==='T001',selected=id==='T001'?{kind:'preset',id:'retired'}:null,
+  const context=await browser.newContext(),page=await context.newPage(),calls=[];let selected=id==='T001'?{kind:'preset',id:'retired'}:null,
    clones=id==='T001'?[{id:'private1',name:'已有私人音色',created:'2026-12-22'}]:[];
   await page.addInitScript(({id})=>{
    sessionStorage.setItem('digital-avatar-session-v2',id);
@@ -29,7 +29,11 @@ try{
    else if(body.action==='select'){selected=body.kind==='default'?null:{kind:body.kind,id:body.id};result={selected}}
    else if(body.action==='clone'){assert.equal(body.consent,true);const v={id:'c1',name:body.name,created:'2026-12-22',points:2};clones=[v];result=v}
    else if(body.action==='preview')result={mime:'audio/wav',audioBase64:Buffer.from('RIFF0000WAVE').toString('base64'),points:0.1};
-   else if(body.action==='delete'){if(failDelete){failDelete=false;return route.fulfill({status:502,json:{error:'渠道暂时不可用'}})}clones=[];selected=null;result={deleted:true}}
+   else if(body.action==='library')result={clones};
+   else if(body.action==='library-clone'){assert.equal(body.consent,true);const v={id:'library1',name:body.name,created:'2026-12-22',points:2};clones=[v,...clones];result=v}
+   else if(body.action==='library-preview')result={mime:'audio/wav',audioBase64:Buffer.from('RIFF0000WAVE').toString('base64'),points:0.1};
+   else if(body.action==='library-rename'){clones=clones.map(v=>v.id===body.id?{...v,name:body.name}:v);result={updated:true}}
+   else if(body.action==='library-delete'){clones=clones.filter(v=>v.id!==body.id);selected=null;result={deleted:true}}
    else throw Error('Unexpected request');
    await route.fulfill({json:result});
   });
@@ -66,19 +70,36 @@ try{
    const create=page.getByRole('button',{name:/生成私人音色/});
    assert.equal(await create.isDisabled(),true);
    await page.getByRole('checkbox',{name:/我确认这是本人声音/}).check();
-   await create.click();await page.getByText(/声音已创建/).waitFor();
+   await create.click();await page.getByText(/声音已保存至我的声音库/).waitFor();
    await page.getByRole('button',{name:'保存音色'}).click();
    assert.equal(selected.kind,'clone');
+   await page.getByRole('button',{name:'管理我的声音库'}).click();
+   await page.getByRole('heading',{name:'我的声音库'}).waitFor();
+   await page.getByRole('button',{name:'重命名'}).click();
+   await page.getByRole('dialog').getByLabel('音色名称').fill('教学声音');
+   await page.getByRole('button',{name:'保存名称'}).click();
+   await page.getByRole('heading',{name:'教学声音'}).waitFor();
    page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'删除',exact:true}).click();
    await page.getByText('私人音色已删除。').waitFor();
+   await page.getByRole('button',{name:'录制音色'}).click();
+   const dialog=page.getByRole('dialog',{name:'录制私人音色'});
+   await dialog.getByRole('button',{name:'开始录音'}).click();
+   await dialog.getByRole('button',{name:/停止录音/}).waitFor();await page.waitForTimeout(5200);
+   await dialog.getByRole('button',{name:/停止录音/}).click();
+   await dialog.getByLabel('音色名称').fill('资源库声音');
+   await dialog.getByRole('checkbox',{name:/我确认这是本人声音/}).check();
+   await dialog.getByRole('button',{name:/生成并保存/}).click();
+   await page.getByRole('heading',{name:'资源库声音'}).waitFor();
+   await page.getByRole('button',{name:'试听',exact:true}).click();
+   await page.getByRole('dialog').getByRole('button',{name:/生成试听/}).click();
+   await page.getByText(/试听已生成/).waitFor();
+   await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).last().click();
    assert(calls.some(c=>c?.action==='clone'));
   }else{
    await page.getByRole('button',{name:'基本信息',exact:true}).click();
    page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'删除分身'}).click();
-   await page.getByText(/音色清理未完成，分身未删除/).waitFor();
-   page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'删除分身'}).click();
    await page.getByRole('button',{name:'＋ 创建分身'}).waitFor();
-   assert(calls.some(c=>c?.action==='delete'&&c.id==='private1'));
+   assert(!calls.some(c=>c?.action==='delete'||c?.action==='library-delete'));
    assert(calls.some(c=>c?.action==='select'&&c.kind==='default'));
   }
   await context.close();
