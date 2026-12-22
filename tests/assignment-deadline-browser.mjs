@@ -25,7 +25,7 @@ try{
  await button('调整截止时间').click();let dialog=p.getByRole('dialog',{name:'调整任务截止时间'});
  await dialog.getByLabel('新的截止时间（选填）').fill('2099-02-01T12:00');
  await dialog.getByRole('button',{name:'保存截止时间'}).click();await dialog.waitFor({state:'hidden'});
- await p.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
+ await p.getByRole('dialog',{name:'实验指导'}).getByRole('button',{name:'关闭实验指导',exact:true}).click();
  await p.goto(route('实验安排'));await p.getByRole('row').filter({hasText:'提示词与结构校验'}).getByRole('button',{name:'查看安排'}).click();
  await button('调整截止日期').click();dialog=p.getByRole('dialog',{name:'调整实验截止日期'});
  await dialog.getByLabel('新截止日期').fill('2099-02-01');await dialog.getByRole('button',{name:'保存截止日期'}).click();
