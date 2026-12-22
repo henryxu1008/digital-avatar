@@ -20,7 +20,8 @@ export function settlementRows(store:Store,userId:string,admin:boolean):Settleme
    issue:incomplete?'历史记录缺少分账明细':mismatch?'分账合计与扣费不一致':undefined,
    fields:[['记录编号',r.id],['服务版本',r.version],['会话编号',r.sessionId],['输入 / 输出 Token',r.inputTokens+' / '+r.outputTokens],
     ['输入 / 输出费率',r.inputRate+' / '+r.outputRate+' 积分 / 1000 Token'],['计量来源',r.estimated?'演示估算':'供应商用量'],
-    ...(r.commissionRate===undefined?[]:[['平台抽成',r.commissionRate+'%'] as [string,string]]),
+    ...(r.pricingMultiplier?[['服务费率倍数',r.pricingMultiplier+' 倍'],['平台基础费',(r.basePoints??0).toFixed(4)+' 积分']] as [string,string][]:[]),
+    ...(r.commissionRate===undefined?[]:[['平台抽成',r.commissionRate+'%'+(r.pricingMultiplier?' · 加价部分':'') ] as [string,string]]),
     ...(r.fallbackFrom?[['自动切换',r.fallbackFrom+(r.fallbackReason?' · '+r.fallbackReason:'')] as [string,string]]:[])]};
  });
  const tokens: SettlementRow[]=(store.tokenUsage||[]).filter(r=>admin||r.account==='个人'&&r.userId===userId).map(r=>({

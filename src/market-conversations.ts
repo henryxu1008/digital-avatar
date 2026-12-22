@@ -1,6 +1,6 @@
 import {captureMarketMemory,recallOwnServiceMemory,recallCourseMemory} from './avatar-memory.ts';
 import {demoVisitorCredential} from './visitor-auth.ts';
-import {validServicePolicy,serviceFreeReason,estimateTokens,serviceCost} from './service-policy.ts';
+import {validServicePolicy,serviceFreeReason,estimateTokens} from './service-policy.ts';
 import type {GrsaiResult} from './grsai-client';
 import {effectivePointRates,modelPointRates} from './model-point-pricing.ts';
 import type {ChatAttachment} from './chat-attachments';
@@ -17,7 +17,8 @@ import type {TrainingProduct} from './training-commerce.ts';
 import {spendablePoints} from './wallet-allocation.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {contentBlocked} from './content-safety.ts';
-import {splitServiceCharge} from './settlement-policy.ts';
+import {creatorCharge,splitCreatorCharge} from './creator-pricing.ts';
+import {usesModelRates} from './service-policy.ts';
 import type {DocumentHit} from './course-file-meta.ts';
 import type {AttachmentEvidence} from './course-chat-attachment.ts';
 import {productKnowledgeMatches} from './product-knowledge.ts';
@@ -97,7 +98,7 @@ export function updateMarketConversation(s:Store,p:MarketPrincipal,id:string,cha
 export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,useModelRates=false):string|undefined{
  const buyer=principalKey(s,p);if(!buyer)return '登录状态已失效，请重新登录。';
  const entry=resolveMarketEntry(s,platform,key,p);if(!entry?.products[0]?.policy)return '服务已下架或课程授权已失效，请重新选择服务。';
- if(entry.products[0].policy.pricingMode==='model'&&modelId===undefined)return '本服务需由平台匹配已配置费率的模型，请联系管理员。';
+ if(usesModelRates(entry.products[0].policy)&&modelId===undefined)return '本服务需由平台匹配已配置费率的模型，请联系管理员。';
  const value=text.trim();if(!value)return '请输入消息。';
  if(value.length>2000)return '消息不能超过 2000 字。';
  if(evidence&&(!evidence.name||!evidence.excerpt.trim()||evidence.excerpt.length>800))return '附件摘录无效，请重新选择文件。';
@@ -180,8 +181,8 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const memories=policy.courseId!==undefined&&buyer?recallCourseMemory(s,buyer,policy.courseId):recallOwnServiceMemory(s,buyerId,entry.ownerId,entry.avatarId,sessionId);
  const answer=baseAnswer+(memories.length?'\n【本人记忆参考】'+memories.map(m=>m.content).join('；'):'');
  const inputTokens=estimateTokens(input+(memories.length?'\n'+memories.map(m=>m.content).join('；'):'')+(attached?'\n'+attached.excerpt:'')+(knowledge?'\n'+knowledge.text:'')),outputTokens=estimateTokens(answer);
- const points=serviceCost({...policy,...rates},inputTokens,outputTokens);
- return {answer,source,knowledgeExcerpt:knowledge?.text,inputTokens,outputTokens,points,rates,...splitServiceCharge(s,points,buyerId,ownerId)};
+ const {points,basePoints}=creatorCharge(policy,rates,inputTokens,outputTokens);
+ return {answer,source,knowledgeExcerpt:knowledge?.text,inputTokens,outputTokens,points,basePoints,rates,...splitCreatorCharge(s,policy,points,basePoints,buyerId,ownerId)};
 }
 function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],snapshot?:NonNullable<ReturnType<typeof prepareCourseTurn>>,external?:GrsaiResult):Store{
  if(requestedSessionId&&!marketSessions(s,p).some(c=>c.id===requestedSessionId&&c.agentKey===entry.key&&!c.archivedAt))return s;
@@ -192,11 +193,11 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const quote=serviceTurnEstimate(configStore,entry,buyerId,input,documentHit,mode,snapshot?.evidence,pricingModelId,requestedSessionId,useModelRates);
  if(!product||!policy||!quote)return s;
  const rates=useModelRates?modelPointRates(s,pricingModelId):effectivePointRates(s,policy,pricingModelId);
- if(!rates||policy.pricingMode==='model'&&!external?.pointRates||useModelRates&&JSON.stringify(rates)!==JSON.stringify(external?.pointRates))return s;
+ if(!rates||usesModelRates(policy)&&!external?.pointRates||useModelRates&&JSON.stringify(rates)!==JSON.stringify(external?.pointRates))return s;
  if(external&&(!external.text.trim()||!Number.isSafeInteger(external.inputTokens)||external.inputTokens<0||!Number.isSafeInteger(external.outputTokens)||external.outputTokens<0))return s;
  const answer=external?.text||quote.answer,inputTokens=external?.inputTokens??quote.inputTokens,outputTokens=external?.outputTokens??quote.outputTokens;
- const points=external?serviceCost({...policy,...rates},inputTokens,outputTokens):quote.points;
- const {commission,authorShare,platformRetained,commissionRate,commissionVersion}=external?splitServiceCharge(configStore,points,buyerId,ownerId):quote;
+ const {points,basePoints}=creatorCharge(policy,rates,inputTokens,outputTokens);
+ const {commission,authorShare,platformRetained,commissionRate,commissionVersion}=external?splitCreatorCharge(configStore,policy,points,basePoints,buyerId,ownerId):quote;
  if(contentBlocked(s,answer,'对话输出'))return s;
  const visitor='visitorId' in p?s.visitorAccounts?.find(v=>v.id===p.visitorId):undefined;
  const wallet=s.personal[buyerId];
@@ -217,5 +218,5 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const row:MarketConversation={...old,id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input,attachment,sourceVersions},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id,courseSource:source,learningMode:courseId!==undefined?mode:undefined}]};
  next={...next,marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
  if(entry.ownerId===buyerId&&entry.avatarId!==undefined&&courseId===undefined){const actor=activeUser(next,buyerId);if(actor)next=captureMarketMemory(next,actor,entry.avatarId,sessionId,row.messages[row.messages.length-2].id)}
- return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:rates.inputRate,outputRate:rates.outputRate,inputTokens,outputTokens,points,commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:!external,modelProvider:external?(external.provider||'Grsai'):undefined,modelName:external?.model,fallbackFrom:external?.fallbackFrom,fallbackReason:external?.fallbackReason,requestMs:external?.requestMs},...(next.serviceUsage||[])]};
+ return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:rates.inputRate,outputRate:rates.outputRate,inputTokens,outputTokens,points,...(policy.pricingMode==='markup'?{basePoints,pricingMultiplier:policy.multiplier}:{}),commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:!external,modelProvider:external?(external.provider||'Grsai'):undefined,modelName:external?.model,fallbackFrom:external?.fallbackFrom,fallbackReason:external?.fallbackReason,requestMs:external?.requestMs},...(next.serviceUsage||[])]};
 }
