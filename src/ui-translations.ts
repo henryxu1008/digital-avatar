@@ -777,4 +777,10 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 积分 ·|credits ·
 验收进度|Approval progress
 实验安排详情|Experiment assignment details
-`;
+
+创建声音|Create voice
+取消录音|Cancel recording
+我确认这是本人声音，同意将录音发送至平台配置的声音服务并生成私人音色。|I confirm this is my own voice and consent to sending the recording to the platform's voice service to create a private voice.
+正在生成并保存私人音色，请稍候…|Generating and saving your private voice. Please wait…
+请本人在安静环境朗读，录制 5 至 30 秒。朗读结束后将尝试自动停止，也可手动停止。随后生成并保存私人音色，成功后扣除|Read aloud in a quiet place for 5–30 seconds. Recording will attempt to stop automatically after you finish, or you can stop it manually. Your private voice will then be generated and saved. Credits are charged on success ·
+重试生成|Retry generation`;
