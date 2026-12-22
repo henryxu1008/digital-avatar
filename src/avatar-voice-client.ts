@@ -34,10 +34,14 @@ export async function recordingBase64(blob:Blob){
  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
  return btoa(binary);
 }
-export async function previewVoice(avatarId:number,choice:NonNullable<VoiceChoice>,text:string,signal?:AbortSignal){
- const result=await voiceRequest<{mime:string;audioBase64:string;points:number}>({
-  action:'preview',avatarId,...choice,text,requestId:crypto.randomUUID()
- },signal);
+async function requestSpeech(body:object,signal?:AbortSignal){
+ const result=await voiceRequest<{mime:string;audioBase64:string;points:number}>({...body,requestId:crypto.randomUUID()},signal);
  const bytes=Uint8Array.from(atob(result.audioBase64),c=>c.charCodeAt(0));
  return {blob:new Blob([bytes],{type:result.mime}),points:result.points};
+}
+export function previewVoice(avatarId:number,choice:NonNullable<VoiceChoice>,text:string,signal?:AbortSignal){
+ return requestSpeech({action:'preview',avatarId,...choice,text},signal);
+}
+export function previewOfficialVoice(id:string,text:string,signal?:AbortSignal){
+ return requestSpeech({action:'official-preview',id,text},signal);
 }

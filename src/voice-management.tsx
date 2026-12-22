@@ -20,6 +20,10 @@ async function call<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
  let data;try{data=await r.json()}catch{throw Error('声音管理服务响应无效，请检查部署。')}
  if(!r.ok)throw Object.assign(Error(data.error||'声音管理服务暂不可用。'),{status:r.status});return data as T;
 }
+export async function getAdminVoicePresets(signal?:AbortSignal){
+ const r=await call<{config:Config|null}> (undefined,signal);
+ return {enabled:!!r.config?.enabled,presets:(r.config?.presets||[]).filter(p=>p.enabled).map(({id,name,description})=>({id,name,description}))};
+}
 export function VoiceManagement({leaveGuard}:{leaveGuard:{current:(()=>boolean)|null}}){
  const [config,setConfig]=useState<Config|null>(null),[draft,setDraft]=useState<Draft>(initial),[history,setHistory]=useState<History[]>([]);
  const [key,setKey]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[connected,setConnected]=useState(false);

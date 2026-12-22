@@ -52,5 +52,15 @@ try{
  assert.equal(await page.getByLabel('渠道音色 ID').count(),0);
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'取消修改'}).click();
  assert.equal(await page.getByLabel('渠道音色 ID').inputValue(),'voice123');
+ await page.evaluate(async()=>{
+  const React=(await import('/node_modules/.vite/deps/react.js')).default;
+  const {createRoot}=(await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+  const {OfficialVoiceSelect}=await import('/src/official-voice-select.tsx');
+  const el=document.createElement('div');document.body.replaceChildren(el);
+  createRoot(el).render(React.createElement(OfficialVoiceSelect,{onChange:id=>{el.dataset.selected=id||''}}));
+ });
+ // The management mock returns the saved catalog for GET.
+ await page.getByLabel('官方音色',{exact:true}).selectOption(saved.presets[0].id);
+ assert.equal(await page.locator('body > div').last().getAttribute('data-selected'),saved.presets[0].id);
  console.log('Voice management configuration and test flow passed');
 }finally{await browser?.close();server.kill()}
