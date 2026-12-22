@@ -1,0 +1,73 @@
+import {useMemo,useState} from 'react';
+import {BarChart3,BookOpen,ClipboardCheck,Layers3,Search,ShieldCheck,Users} from 'lucide-react';
+import type {Classroom,Course,Store} from './identity';
+import type {ExperimentAssignment,ExperimentRun} from './experiments';
+import {buildPracticeGroups,countPractice} from './practice-statistics-data';
+import {translate} from './i18n';
+import './practice-statistics.css';
+
+type View='overview'|'details'|'resources'|'reviews';
+type Props={store:Store;courses:Course[];classes:Classroom[];assignments:ExperimentAssignment[];runs:ExperimentRun[];canReview:boolean;selfReviewCount:number;reviewQueue:React.ReactNode;onOpenRun:(id:string)=>void;onFinalize:(id:string)=>void};
+const statuses=['待开始','进行中','待验收','待平台终验','需补充','已验收'] as const;
+const size=20;
+export function PracticeStatistics({store,courses,classes,assignments,runs,canReview,selfReviewCount,reviewQueue,onOpenRun,onFinalize}:Props){
+ const [view,setView]=useState<View>('overview'),[year,setYear]=useState(''),[groupKey,setGroupKey]=useState(''),[query,setQuery]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(0);
+ const groups=useMemo(()=>buildPracticeGroups(courses,classes,assignments,runs),[courses,classes,assignments,runs]);
+ const years=[...new Set(groups.map(g=>g.year))].sort((a,b)=>b.localeCompare(a));
+ const yearGroups=groups.filter(g=>!year||(g.year||'__unknown')===year);
+ const selected=yearGroups.find(g=>g.key===groupKey);
+ const visibleGroups=selected?[selected]:yearGroups;
+ const records=visibleGroups.flatMap(g=>g.records),jobs=visibleGroups.flatMap(g=>g.assignments);
+ const totals=countPractice(jobs,records);
+ const q=query.trim().toLocaleLowerCase();
+ const userName=(id:string)=>store.users.find(u=>u.id===id)?.name||id;
+ const matches=(...values:(string|undefined)[])=>values.some(v=>v?.toLocaleLowerCase().includes(q));
+ const groupFor=(id:number)=>groups.find(g=>g.classes.some(c=>c.course.id===id));
+ const className=(id:number)=>{const c=courses.find(c=>c.id===id);return classes.find(x=>x.id===c?.classId)?.name||c?.classId||'—'};
+ const matchingGroups=visibleGroups.filter(g=>!q||matches(g.name,g.year,...g.classes.map(c=>c.classroom?.name||c.course.classId)));
+ const matchingRecords=records.filter(r=>(!status||r.status===status)&&(!q||matches(userName(r.studentId),r.studentId,jobs.find(a=>a.id===r.assignmentId)?.title,groupFor(r.courseId)?.name,className(r.courseId))));
+ const reviewRuns=runs.filter(r=>r.status==='待平台终验');
+ const resetPage=()=>setPage(0);
+ const changeView=(next:View)=>{setView(next);setQuery('');setStatus('');resetPage()};
+ const drill=(key:string)=>{setGroupKey(key);changeView('details')};
+ const scopedCount=view==='details'?matchingRecords.length:matchingGroups.length;
+ const pageCount=Math.max(1,Math.ceil(scopedCount/size)),safePage=Math.min(page,pageCount-1);
+ const paging=<div className="practice-paging"><span>{scopedCount} · {safePage+1} / {pageCount}</span>{pageCount>1&&<><button disabled={safePage===0} onClick={()=>setPage(safePage-1)}>上一页</button><button disabled={safePage>=pageCount-1} onClick={()=>setPage(safePage+1)}>下一页</button></>}</div>;
+ const empty=<div className="practice-empty"><BookOpen size={22}/><strong>暂无匹配的实训记录</strong><span>调整筛选条件，或由教师在课程中安排实验。</span>{(q||status||groupKey||year)&&<button onClick={()=>{setQuery('');setStatus('');setGroupKey('');setYear('');resetPage()}}>清除筛选</button>}</div>;
+ return <section className="practice-statistics">
+  <div className="practice-heading"><div className="practice-heading-icon"><BarChart3 size={22}/></div><div><h2>实训统计</h2><p>按学年查看课程实训进展与资源保障。</p></div></div>
+  <div className="practice-tabs" role="tablist" aria-label="实训统计视图">
+   {([['overview','课程概览'],['details','实训明细'],['resources','资源保障'],...(canReview?[['reviews','待终验']]:[])] as [View,string][]).map(([id,label])=><button key={id} role="tab" aria-selected={view===id} className={view===id?'active':''} onClick={()=>changeView(id)}>{translate(label)}{id==='reviews'&&reviewRuns.length+selfReviewCount>0&&<span>{reviewRuns.length+selfReviewCount}</span>}</button>)}
+  </div>
+  {view==='reviews'?<div className="practice-review">
+   <section className="practice-surface"><h3>课程成果终验</h3><p>教师初验通过的成果在此终验，通过后按规则结算奖励。</p>
+    {reviewRuns.length?reviewRuns.map(r=><div className="practice-review-row" key={r.id}><span>{assignments.find(a=>a.id===r.assignmentId)?.title} · {userName(r.studentId)} · {groupFor(r.courseId)?.name}</span><button className="primary" onClick={()=>onFinalize(r.id)}>平台终验</button></div>):<div className="practice-empty">暂无待平台终验的成果</div>}
+   </section>{reviewQueue}
+  </div>:<>
+   <div className="practice-filters">
+    <label>学年<select value={year} onChange={e=>{setYear(e.target.value);setGroupKey('');resetPage()}}><option value="">全部学年</option>{years.map(y=><option key={y} value={y||'__unknown'}>{y||'未设置学年'}</option>)}</select></label>
+    <label>课程<select value={groupKey} onChange={e=>{setGroupKey(e.target.value);resetPage()}}><option value="">全部课程</option>{yearGroups.map(g=><option key={g.key} value={g.key}>{g.name} · {g.year||translate('未设置学年')} · {g.classes.length}</option>)}</select></label>
+    {view!=='resources'&&<label className="practice-search"><Search size={16}/><input aria-label="搜索实训记录" placeholder="搜索课程、班级或学生" value={query} onChange={e=>{setQuery(e.target.value);resetPage()}}/></label>}
+    {view==='details'&&<label>状态<select value={status} onChange={e=>{setStatus(e.target.value);resetPage()}}><option value="">全部状态</option>{statuses.map(s=><option key={s} value={s}>{translate(s)}</option>)}</select></label>}
+   </div>
+   <div className="practice-metrics">
+    {([['参与学生',totals.participants,Users],['已验收人次',totals.accepted,ClipboardCheck],['至少两次验收人数',totals.twice,Layers3],['待验收人次',totals.pending,BookOpen]] as const).map(([label,value,Icon])=><div className="practice-metric" key={label}><Icon size={18}/><span>{translate(label)}</span><strong>{value}</strong></div>)}
+   </div>
+   <p className="practice-note">人数按账户去重。已验收按实验任务计次，同一任务多次提交只计一次。统计不含演示和自主练习。</p>
+   {view==='overview'&&<section className="practice-surface"><div className="practice-section-title"><h3>课程覆盖</h3><span>{matchingGroups.length}</span></div>
+    {matchingGroups.length?<><div className="practice-table"><table><thead><tr><th>课程</th><th>学年</th><th>班级</th><th>实验安排</th><th>参与学生</th><th>已验收</th><th>至少两次验收</th><th>操作</th></tr></thead>
+     <tbody>{matchingGroups.slice(safePage*size,(safePage+1)*size).map(g=><tr key={g.key}><td><strong>{g.name}</strong></td><td>{g.year||'未设置学年'}</td><td>{new Set(g.classes.map(c=>c.course.classId)).size}</td><td>{g.counts.assignments}</td><td>{g.counts.participants}</td><td>{g.counts.accepted}</td><td>{g.counts.twice}</td><td><button onClick={()=>drill(g.key)}>查看明细</button></td></tr>)}</tbody></table></div>{paging}</>:empty}
+   </section>}
+   {view==='details'&&selected&&<details className="practice-surface practice-breakdown"><summary>班级统计</summary><div className="practice-table"><table><thead><tr><th>班级</th><th>实验安排</th><th>参与学生</th><th>已验收</th><th>至少两次验收人数</th></tr></thead><tbody>{selected.classes.map(c=><tr key={c.course.id}><td>{c.classroom?.name||c.course.classId}</td><td>{c.counts.assignments}</td><td>{c.counts.participants}</td><td>{c.counts.accepted}</td><td>{c.counts.twice}</td></tr>)}</tbody></table></div></details>}{view==='details'&&<section className="practice-surface"><div className="practice-section-title"><h3>学生任务明细</h3><span>{matchingRecords.length}</span></div>
+    {matchingRecords.length?<><div className="practice-table"><table><thead><tr><th>实验项目</th><th>课程</th><th>班级</th><th>学生</th><th>状态</th><th>操作</th></tr></thead>
+     <tbody>{matchingRecords.slice(safePage*size,(safePage+1)*size).map(r=><tr key={r.id}><td>{jobs.find(a=>a.id===r.assignmentId)?.title||'—'}</td><td>{groupFor(r.courseId)?.name||'—'}</td><td>{className(r.courseId)}</td><td>{userName(r.studentId)}</td><td><span className="practice-status">{translate(r.status)}</span></td><td><button onClick={()=>onOpenRun(r.id)}>查看记录</button></td></tr>)}</tbody></table></div>{paging}</>:empty}
+   </section>}
+   {view==='resources'&&<section className="practice-surface"><div className="practice-section-title"><h3>资源保障依据</h3><ShieldCheck size={19}/></div>
+    <p>年度覆盖参考每门课程至少 70 人、每人至少两次验收。并发能力需要独立压测验证。</p>
+    {visibleGroups.length?<div className="practice-table"><table><thead><tr><th>课程</th><th>参与学生</th><th>至少两次验收</th><th>成果附件任务</th><th>实验提问</th><th>年度覆盖</th><th>70 人并发</th></tr></thead>
+     <tbody>{visibleGroups.map(g=><tr key={g.key}><td>{g.name} · {g.year||translate('未设置学年')}</td><td>{g.counts.participants}</td><td>{g.counts.twice}</td><td>{g.counts.attachments}</td><td>{g.counts.questions}</td><td>{g.year?(g.counts.twice>=70?translate("覆盖已达标"):translate("覆盖未达标")):translate("未设置学年")}</td><td><span className="practice-status">未验证</span></td></tr>)}</tbody></table></div>:empty}
+    <p className="practice-note">并发和实际上机时长暂无独立测量数据。附件与提问数量来自课程实验记录。</p>
+   </section>}
+  </>}
+ </section>
+}
