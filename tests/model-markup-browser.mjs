@@ -19,8 +19,8 @@ try {
  await dialog.getByLabel('模型标识').fill('markup-test');
  await dialog.getByRole('tab',{name:'接口接入'}).click();
  await dialog.getByLabel('接口基础地址').fill('https://example.com/v1');
- await dialog.getByRole('tab',{name:'积分与成本'}).click();
- await dialog.getByRole('tabpanel',{name:'积分与成本'}).getByText('1 元 = 200 积分',{exact:true}).waitFor();
+ await dialog.getByRole('tab',{name:'计费设置'}).click();
+ await dialog.getByRole('tabpanel',{name:'计费设置'}).getByText('1 元 = 200 积分',{exact:true}).waitFor();
  await dialog.getByLabel('输入成本（元 / 百万 Token）').fill('0.72');
  await dialog.getByLabel('输出成本（元 / 百万 Token）').fill('3.6');
  await dialog.getByLabel(/溢价比例/).fill('20');
@@ -32,9 +32,17 @@ try {
  assert.deepEqual(model.providerCosts,{input:0.72,output:3.6});
  assert.equal(model.pricingCalculator.pointsPerYuan,'200');
 
- const pricing=dialog.getByRole('tabpanel',{name:'积分与成本'});
+ const pricing=dialog.getByRole('tabpanel',{name:'计费设置'});
  await page.getByRole('row').filter({hasText:'markup-test'}).getByRole('button',{name:'配置'}).click();
- await dialog.getByRole('tab',{name:'积分与成本'}).click();
+ await dialog.getByRole('tab',{name:'接口接入'}).click();
+ await dialog.getByLabel('接入类型').selectOption('local');
+ await dialog.getByRole('tab',{name:'计费设置'}).click();
+ assert.equal(await dialog.getByLabel('输入成本（元 / 百万 Token）').inputValue(),'');
+ assert.equal(await dialog.getByLabel('输出成本（元 / 百万 Token）').inputValue(),'');
+ await dialog.getByRole('tab',{name:'接口接入'}).click();
+ await dialog.getByLabel('接入类型').selectOption('external');
+ await dialog.getByRole('tab',{name:'计费设置'}).click();
+ assert.equal(await dialog.getByLabel('输入成本（元 / 百万 Token）').inputValue(),'0.72');
  await pricing.getByLabel('报价币种').selectOption('USD');
  await dialog.getByRole('alert').getByText(/切换币种将清空/).waitFor();
  assert.equal(await button('保存模型').isDisabled(),true);

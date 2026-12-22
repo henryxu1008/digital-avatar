@@ -44,9 +44,8 @@ try{
   assert.equal(await drawer.getByRole('tab').count(),3);
   await drawer.getByRole('checkbox',{name:/对话与理解/}).check();
   await drawer.getByRole('tab',{name:'计费设置'}).click();
- await drawer.getByText('高级 · 手动积分费率',{exact:true}).click();await drawer.getByRole('button',{name:'切换为手动定价'}).click();
-  await drawer.getByLabel('输入费率（积分 / 1000 Token）').fill('1');await drawer.getByLabel('输出费率（积分 / 1000 Token）').fill('2');
-  await drawer.getByText('积分计算器',{exact:true}).first().click();
+  await drawer.getByLabel(/溢价比例/).fill('0');
+  await drawer.getByLabel('输入成本（元 / 百万 Token）').fill('10');await drawer.getByLabel('输出成本（元 / 百万 Token）').fill('20');
   await drawer.getByRole('tab',{name:'基本信息'}).click();
   await drawer.getByText('https://api.openai.com/v1',{exact:true}).waitFor();
   await button('保存模型').click();await button('确认保存').click();

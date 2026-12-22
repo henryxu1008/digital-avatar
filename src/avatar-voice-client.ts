@@ -1,0 +1,43 @@
+export type VoiceChoice={kind:'preset'|'clone';id:string}|null;
+export type VoicePreset={id:string;name:string;description:string};
+export type VoiceClone={id:string;name:string;created:string};
+export type VoiceCatalog={presets:VoicePreset[];clonePoints:number;previewPoints:number;cloneEnabled?:boolean;enabled?:boolean};
+export type VoiceList={clones:VoiceClone[];selected:VoiceChoice;selectionUnavailable?:boolean};
+type VoiceSelection={catalog:VoiceCatalog;list:VoiceList};
+const selections=new Map<string,{expires:number;promise:Promise<VoiceSelection>}>();
+export function invalidateVoiceSelection(){selections.clear()}
+export function getVoiceSelection(avatarId:number):Promise<VoiceSelection>{
+ let session='';try{session=sessionStorage.getItem('digital-avatar-session-v2')||''}catch{/* Storage may be unavailable. */}
+ const key=session+':'+avatarId,now=Date.now(),old=selections.get(key);
+ if(old&&old.expires>now)return old.promise;
+ const promise=(async()=>({catalog:await voiceRequest<VoiceCatalog>(),list:await voiceRequest<VoiceList>({action:'list',avatarId})}))();
+ for(const [k,v] of selections)if(v.expires<=now)selections.delete(k);
+ if(selections.size>=100)selections.clear();selections.set(key,{expires:now+5000,promise});
+ void promise.catch(()=>{if(selections.get(key)?.promise===promise)selections.delete(key)});
+ return promise;
+}
+const endpoint=import.meta.env.VITE_VOICE_API_URL||'/api/avatar-voice';
+export async function voiceRequest<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
+ if(import.meta.env.VITE_STATIC_PREVIEW==='true'&&!import.meta.env.VITE_VOICE_API_URL)
+  throw Error('当前静态站点未接入声音服务，请联系管理员部署声音网关。');
+ const timeout=AbortSignal.timeout(105000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
+ let response:Response;
+ try{response=await fetch(endpoint,{method:body?'POST':'GET',credentials:'include',cache:'no-store',
+  ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),signal:combined})}
+ catch(e){if(signal?.aborted)throw e;throw Error('无法连接声音服务，请检查网络和平台配置。')}
+ let data;try{data=await response.json()}catch{throw Error('当前环境未接入声音服务，请联系管理员部署声音网关。')}
+ if(!response.ok)throw Error(data.error||'声音服务暂不可用。');
+ return data as T;
+}
+export async function recordingBase64(blob:Blob){
+ const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';
+ for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ return btoa(binary);
+}
+export async function previewVoice(avatarId:number,choice:NonNullable<VoiceChoice>,text:string,signal?:AbortSignal){
+ const result=await voiceRequest<{mime:string;audioBase64:string;points:number}>({
+  action:'preview',avatarId,...choice,text,requestId:crypto.randomUUID()
+ },signal);
+ const bytes=Uint8Array.from(atob(result.audioBase64),c=>c.charCodeAt(0));
+ return {blob:new Blob([bytes],{type:result.mime}),points:result.points};
+}

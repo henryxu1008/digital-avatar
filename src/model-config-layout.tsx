@@ -5,13 +5,12 @@ export const configSections=[
  {id:'basic',label:'基本信息',description:'填写便于识别的供应商和模型标识。'},
  {id:'connection',label:'接口接入',description:'选择服务所在位置，填写对应的接口协议和地址。'},
  {id:'capabilities',label:'模型能力',description:'按服务实际支持的用途和输入输出类型选择。'},
- {id:'pricing',label:'积分与成本',description:'设置服务使用的积分费率，或填写供应商成本。'},
- {id:'calculator',label:'积分计算器',description:'根据外部报价或本地运行成本计算建议费率。'}
+ {id:'pricing',label:'计费设置',description:'按成本和溢价自动换算输入、输出积分费率。'},
 ] as const;
 export type ConfigSection=typeof configSections[number]['id'];
 
 export function ModelConfigTabs({active,onChange,managed=false}:{managed?:boolean;active:ConfigSection;onChange:(id:ConfigSection)=>void}){
- const tabs=managed?configSections.filter(s=>s.id!=='connection'&&s.id!=='calculator'):configSections;
+ const tabs=managed?configSections.filter(s=>s.id!=='connection'):configSections;
  function navigate(e:KeyboardEvent<HTMLButtonElement>,index:number){
   let next=index;
   if(e.key==='ArrowDown'||e.key==='ArrowRight')next=(index+1)%tabs.length;
@@ -24,7 +23,7 @@ export function ModelConfigTabs({active,onChange,managed=false}:{managed?:boolea
  }
  return <nav className="model-config-nav" aria-label="模型配置分区">
   <span className="model-config-nav-caption">配置分区</span>
-  <div role="tablist" aria-label="模型配置分区" aria-orientation={managed?"horizontal":"vertical"}>
+  <div role="tablist" aria-label="模型配置分区" aria-orientation="vertical">
    {tabs.map((section,index)=><button key={section.id} id={'model-tab-'+section.id} type="button" role="tab"
     aria-selected={active===section.id} aria-controls={'model-panel-'+section.id} tabIndex={active===section.id?0:-1}
     onKeyDown={e=>navigate(e,index)} onClick={()=>onChange(section.id)}>

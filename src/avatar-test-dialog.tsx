@@ -3,6 +3,7 @@ import type {Dispatch,SetStateAction} from 'react';
 import type {Avatar,Store,User} from './identity';
 import {STORE_KEY,loadStore} from './identity';
 import {defaultSoul,testAvatar} from './personal-avatar';
+import {AvatarVoiceReadButton} from './avatar-voice-read';
 import {skillsFor} from './student-skills';
 import {isInstructionSkill,grsaiSkillInstruction} from './grsai-skill-text';
 import {avatarTestQuote,avatarTestEstimate,settleAvatarTest} from './avatar-test-billing';
@@ -69,7 +70,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose}:{store:Sto
     {!messages.length&&<div className="avatar-test-empty"><div className="avatar-test-emblem" aria-hidden="true"><MessageSquareText size={30} strokeWidth={1.6}/><Sparkles className="avatar-test-spark" size={15}/></div><b>开始测试对话</b><p>输入问题，体验当前分身的回答与表达风格。</p>
      <div className="avatar-test-starters" aria-label="快捷提问">{['介绍你的主要能力','举一个相关案例'].map(q=><button key={q} type="button" onClick={()=>{setInput(q);composer.current?.focus()}}>{q}</button>)}</div>
     </div>}
-    {messages.map((m,i)=><div key={i} className={'avatar-test-message '+m.role}><small className="avatar-test-speaker">{m.role==='user'?'我':avatar.name}</small><div>{m.content}</div>{m.cost!==undefined&&<small>本轮扣除 {m.cost.toFixed(4)} 积分</small>}</div>)}
+    {messages.map((m,i)=><div key={i} className={'avatar-test-message '+m.role}><small className="avatar-test-speaker">{m.role==='user'?'我':avatar.name}</small><div>{m.content}</div>{m.cost!==undefined&&<small>本轮扣除 {m.cost.toFixed(4)} 积分</small>}{m.role==='assistant'&&<AvatarVoiceReadButton avatarId={avatar.id} text={m.content}/>}</div>)}
     {sending&&<p className="avatar-test-wait" role="status">正在等待回复…</p>}
    </div>
    <form className="avatar-test-compose" onSubmit={e=>{e.preventDefault();void send()}}>
