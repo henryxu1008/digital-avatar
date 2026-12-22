@@ -63,13 +63,19 @@ test('voice cloning, selection, preview and deletion are isolated and charged on
   assert.equal((await service.handle(request(),clone)).id,voice.id);assert.equal(calls.length,1);
   assert.equal(values.get('wallet:units:S001'),80000);
   await assert.rejects(service.handle(request('T001','教师端'),{action:'select',avatarId:101,kind:'clone',id:voice.id}),e=>e.status===404);
-  await assert.rejects(service.handle(request(),{action:'select',avatarId:102,kind:'clone',id:voice.id}),e=>e.status===404);
+  await service.handle(request(),{action:'select',avatarId:102,kind:'clone',id:voice.id});
+  assert.equal((await service.handle(request(),{action:'library'})).clones[0].id,voice.id);
+  assert.equal((await service.handle(request('T001','教师端'),{action:'library'})).clones.length,0);
+  await assert.rejects(service.handle(request('T001','教师端'),{action:'library-delete',id:voice.id}),e=>e.status===404);
+  await service.handle(request(),{action:'library-rename',id:voice.id,name:'更新后的声音'});
+  assert.equal((await service.handle(request(),{action:'library'})).clones[0].name,'更新后的声音');
   await service.handle(request(),{action:'select',avatarId:101,kind:'clone',id:voice.id});
   const list=await service.handle(request(),{action:'list',avatarId:101});assert.equal(list.selected.id,voice.id);
   const preview=await service.handle(request(),{action:'preview',avatarId:101,kind:'clone',id:voice.id,text:'你好',requestId:'00000000-0000-4000-8000-000000000002'});
   assert.equal(preview.mime,'audio/wav');assert.equal(values.get('wallet:units:S001'),79000);
-  await service.handle(request(),{action:'delete',avatarId:101,id:voice.id});
+  await service.handle(request(),{action:'library-delete',id:voice.id});
   assert.equal((await service.handle(request(),{action:'list',avatarId:101})).selected,null);
+  assert.equal((await service.handle(request(),{action:'list',avatarId:102})).selected,null);
  }finally{service.close()}
 });
 test('voice service fails closed for missing auth, invalid audio and foreign origins',async()=>{
@@ -81,5 +87,21 @@ test('voice service fails closed for missing auth, invalid audio and foreign ori
   await assert.rejects(service.handle(request('A001','管理端'),clone),e=>e.status===403);
   await assert.rejects(service.handle(request(),{...clone,audioBase64:Buffer.from('not audio').toString('base64')}),e=>e.status===400);
   assert.equal(values.get('wallet:units:S001'),100000);
+ }finally{service.close()}
+});
+
+test('account library creation can be reused without transferring ownership',async()=>{
+ const {service,values}=setup();
+ try{
+  const voice=await service.handle(request('T001','教师端'),{...clone,action:'library-clone'});
+  assert.equal(values.get('wallet:units:T001'),80000);
+  await service.handle(request('T001','教师端'),{action:'select',avatarId:201,kind:'clone',id:voice.id});
+  await service.handle(request('T001','教师端'),{action:'select',avatarId:202,kind:'clone',id:voice.id});
+  await service.handle(request('T001','教师端'),{action:'select',avatarId:201,kind:'default'});
+  assert.equal((await service.handle(request('T001','教师端'),{action:'library'})).clones.length,1);
+  const preview=await service.handle(request('T001','教师端'),{action:'library-preview',id:voice.id,text:'试听',requestId:'00000000-0000-4000-8000-000000000002'});
+  assert.equal(preview.mime,'audio/wav');
+  await service.handle(request('T001','教师端'),{action:'library-delete',id:voice.id});
+  assert.equal((await service.handle(request('T001','教师端'),{action:'list',avatarId:202})).selected,null);
  }finally{service.close()}
 });

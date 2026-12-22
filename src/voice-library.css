@@ -1,0 +1,21 @@
+.personal-voice-library{display:grid;gap:18px;min-width:0}
+.voice-library-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.voice-library-toolbar h2,.voice-library-toolbar p,.voice-library-item h3,.voice-library-dialog h2,.voice-library-dialog p{margin:0}
+.voice-library-toolbar p,.voice-library-item small,.voice-library-dialog p{color:#626b82;font-size:13px;line-height:1.6}
+.voice-library-toolbar h2 span{font-size:13px;color:#5948c6;background:#ece9ff;padding:3px 9px;border-radius:20px}
+.voice-library-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:14px}
+.voice-library-item,.voice-library-empty{background:#fff;border:1px solid #dfe3ee;border-radius:15px;padding:20px}
+.voice-library-item{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;align-items:center}
+.voice-library-item h3{font-size:17px;overflow-wrap:anywhere}
+.voice-library-item .voice-actions{grid-column:1/-1;border-top:1px solid #eceef4;padding-top:12px}
+.voice-library-item button,.voice-library-dialog button{display:inline-flex;align-items:center;gap:6px}
+.voice-library-empty{display:grid;justify-items:center;gap:8px;padding:42px 16px;color:#5146a4;background:#f9f8ff}
+.voice-library-empty p{margin:0;color:#626b82}
+.voice-library-overlay{position:fixed;inset:0;z-index:1000;background:#20243c75;display:grid;place-items:center;padding:16px}
+.voice-library-dialog{display:grid;gap:15px;width:min(520px,100%);max-height:90dvh;overflow:auto;box-sizing:border-box;padding:24px;background:#fff;border:1px solid #e0e3ee;border-radius:17px;box-shadow:0 20px 70px #17193830}
+.voice-library-dialog audio{width:100%}
+.voice-library-dialog blockquote{margin:0;padding:14px;background:#f5f3ff;border-left:3px solid #8877dc;border-radius:0 8px 8px 0;line-height:1.7}
+.voice-library-toolbar button svg{vertical-align:middle}
+.voice-library-dialog .field{margin:0}
+.voice-library-dialog .voice-actions:last-child{justify-content:flex-end;border-top:1px solid #eceef4;padding-top:14px}
+@media(max-width:600px){.voice-library-dialog{padding:16px}.voice-library-item{padding:15px}}
