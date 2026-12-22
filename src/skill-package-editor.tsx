@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SkillInput} from './student-skills';
-import {exportSkillPackage,fileFromBytes,makeSkillPackage,packageFileBytes,packageIssue,packageLimits,readSkillMain,validPackagePath} from './skill-package';
+import {exportSkillPackage,fileFromBytes,makeSkillPackage,packageFileBytes,packageFileContent,packageIssue,packageLimits,readSkillMain,validPackagePath,storeSkillPackage} from './skill-package';
+import {externalizeSkillFiles} from './skill-asset-storage';
 import type {PackageFile,SkillPackage} from './skill-package';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {runSkillScript} from './skill-script-runner';
@@ -69,29 +70,30 @@ export function SkillPackageEditor({initial,onClose,onSave,principalId,categorie
  }
  async function loadFile(f:File|undefined){
   if(!f)return;try{
-   if(f.size>packageLimits.fileBytes)throw Error('单文件超过 128 KB');
+   if(f.size>packageLimits.fileBytes)throw Error('单文件超过 10 MB');
    const p=(path.trim()?path.trim().replace(/\/$/,'')+'/':'')+f.name;
    if(!validPackagePath(p)||pkg.files.some(x=>x.path.toLowerCase()===p.toLowerCase()))throw Error('文件路径无效或已存在');
-   const next={...pkg,files:[...pkg.files,fileFromBytes(p,new Uint8Array(await f.arrayBuffer()))]};
+   const [added]=await externalizeSkillFiles([fileFromBytes(p,new Uint8Array(await f.arrayBuffer()))]);
+   const next={...pkg,files:[...pkg.files,added]};
    const issue=packageIssue(next);if(issue)throw Error(issue);setPkg(next);setSelected(p);setPath('');setError('');
   }catch(e){setError(e instanceof Error?e.message:'上传失败')}finally{if(upload.current)upload.current.value=''}
  }
  function normalized(){const p=structuredClone(pkg);p.slug=readSkillMain(p).slug;const issue=packageIssue(p);if(issue)throw Error(issue);return p}
- function save(){try{const p=normalized(),main=readSkillMain(p);if(main.description.length>500)throw Error('技能用途最多 500 字');const issue=onSave({...initial,...(categories?{category:category||undefined}:{}),name:name.trim(),description:main.description,config:main.instruction,skillPackage:p});if(issue)setError(issue)}catch(e){setError(e instanceof Error?e.message:'保存失败')}}
+ async function save(){try{const p=await storeSkillPackage(normalized()),main=readSkillMain(p);if(main.description.length>500)throw Error('技能用途最多 500 字');const issue=onSave({...initial,...(categories?{category:category||undefined}:{}),name:name.trim(),description:main.description,config:main.instruction,skillPackage:p});if(issue)setError(issue)}catch(e){setError(e instanceof Error?e.message:'保存失败')}}
  const dialog=useDialogKeyboard(true,close);
  return <div className="overlay"><div ref={dialog} className="modal skill-modal skill-package-editor" role="dialog" aria-modal="true" aria-label="技能包编辑器">
   <div className="modal-head"><div><h2>技能包编辑器</h2><p className="muted">编辑技能说明和辅助文件。脚本可按运行环境试运行。</p></div><button aria-label="关闭技能包编辑器" onClick={close}>×</button></div>
   <label className="field">技能显示名称<input data-skill-focus maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
   {categories&&<label className="field">个人分类<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">未分类</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>}
   <div className="package-layout"><aside className="package-tree"><strong>文件</strong><FileTree files={pkg.files} selected={selected} onSelect={p=>{setSelected(p);setRenaming(false);setPath('')}}/></aside>
-   <div className="package-file"><h3>{selected}</h3>{file?.encoding==='utf8'?<textarea aria-label="文件内容" rows={15} value={file.content} onChange={e=>update(e.target.value)}/>:<p>此文件为二进制资源。<button onClick={()=>file&&download(packageFileBytes(file),file.path.split('/').at(-1)!,'application/octet-stream')}>下载文件</button></p>}
+   <div className="package-file"><h3>{selected}</h3>{file?.encoding==='utf8'?<textarea aria-label="文件内容" rows={15} value={packageFileContent(file)} onChange={e=>update(e.target.value)}/>:<p>此文件为二进制资源。<button onClick={()=>file&&download(packageFileBytes(file),file.path.split('/').at(-1)!,'application/octet-stream')}>下载文件</button></p>}
     {selected!=='SKILL.md'&&<div className="actions"><button onClick={()=>{setRenaming(true);setPath(selected)}}>重命名</button><button onClick={()=>{if(window.confirm('删除此文件？')){setPkg(p=>({...p,files:p.files.filter(f=>f.path!==selected)}));setSelected('SKILL.md');setRenaming(false);setPath('')}}}>删除文件</button></div>}
-    {file?.encoding==='utf8'&&selected.startsWith('scripts/')&&selected.endsWith('.js')&&!selected.endsWith('.browser.js')&&<SkillScriptPreview key={selected} script={file.content}/>}
-    {file?.encoding==='utf8'&&principalId&&selected.startsWith('scripts/')&&(/\.(py|cjs)$/.test(selected)||selected.endsWith('.browser.js'))&&<RemoteSkillPreview key={selected} principalId={principalId} script={file.content} backend={selected.endsWith('.py')?'Python':selected.endsWith('.browser.js')?'无头浏览器':'Node.js'}/>}
+    {file?.encoding==='utf8'&&selected.startsWith('scripts/')&&selected.endsWith('.js')&&!selected.endsWith('.browser.js')&&<SkillScriptPreview key={selected} script={packageFileContent(file)}/>}
+    {file?.encoding==='utf8'&&principalId&&selected.startsWith('scripts/')&&(/\.(py|cjs)$/.test(selected)||selected.endsWith('.browser.js'))&&<RemoteSkillPreview key={selected} principalId={principalId} script={packageFileContent(file)} backend={selected.endsWith('.py')?'Python':selected.endsWith('.browser.js')?'无头浏览器':'Node.js'}/>}
    </div></div>
   <div className="package-add"><label className="field">{renaming?'新文件路径':'新文件路径或上传目录'}<input value={path} onChange={e=>setPath(e.target.value)} placeholder="references/guide.md"/></label>
    <button disabled={!path.trim()} onClick={add}>{renaming?'确认重命名':'新建文本文件'}</button>{renaming?<button onClick={()=>{setRenaming(false);setPath('')}}>取消</button>:<><button onClick={()=>upload.current?.click()}>上传文件</button><input hidden type="file" ref={upload} onChange={e=>void loadFile(e.target.files?.[0])}/></>}</div>
-  <small className="muted">最多 30 个文件，单文件 128 KB，技能包 256 KB。SKILL.md 正文最多 4000 字。</small>
+  <small className="muted">最多 100 个文件，单文件 10 MB，解压后总计 30 MB。SKILL.md 正文最多 4000 字。</small>
   {!!pkg.versions?.length&&<details><summary>历史版本 · {pkg.versions.length}</summary>{pkg.versions.map(v=><div className="actions" key={v.number}><span>版本 {v.number} · {new Date(v.time).toLocaleString('zh-CN')}</span><button onClick={()=>{if(window.confirm('将此版本恢复到当前草稿？')){setPkg(p=>({...p,slug:v.slug,files:structuredClone(v.files)}));setSelected('SKILL.md');setError('')}}}>恢复到草稿</button></div>)}</details>}
   {error&&<p role="alert" className="notice">{error}</p>}
   <div className="modal-actions"><button onClick={()=>{try{const p=normalized();download(exportSkillPackage(p),p.slug+'.zip','application/zip')}catch(e){setError(e instanceof Error?e.message:'导出失败')}}}>导出 ZIP</button><button onClick={close}>取消</button><button className="primary" disabled={!name.trim()} onClick={save}>保存技能包</button></div>

@@ -10,7 +10,8 @@ import {parseInstructionDraft,instructionSkillInput} from './skill-creation';
 import {managedSkillStatus,quoteManagedSkill} from './managed-skill-client';
 import type {ManagedSkillStatus,ManagedSkillResult} from './managed-skill-client';
 import {useManagedSkillGeneration} from './use-managed-skill-generation';
-import {makeSkillPackage,syncSkillMain,packageIssue,exportSkillPackage,fileFromBytes,validPackagePath,packageLimits} from './skill-package';
+import {makeSkillPackage,syncSkillMain,packageIssue,exportSkillPackage,fileFromBytes,validPackagePath,packageLimits,packageFileContent,storeSkillPackage} from './skill-package';
+import {externalizeSkillFiles} from './skill-asset-storage';
 import type {PackageFile} from './skill-package';
 import './personal-skill-studio.css';
 
@@ -80,10 +81,11 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
   else patch({name:draft.name||text.trim().split(/[，。！？\n]/)[0].slice(0,24),description:draft.description||text.trim().slice(0,120),config:text.trim()});
   setLoadedExample('');setChat(c=>[...c,{user:text,reply:'已将原指令填入配置，可继续编辑。'}]);setText('');setTab('技能配置');setMobilePane('编辑');
  }
- function save(){if(locked)return;const pkg=buildPackage();const input={...draft,skillPackage:pkg};
+ async function save(){if(locked)return;setAdding(true);try{const pkg=await storeSkillPackage(buildPackage());const input={...draft,skillPackage:pkg};
   const issue=skillConfigError(store,user,input)||(!draft.description.trim()?'请填写技能用途':'')||packageIssue(pkg);if(issue){setTab('技能配置');setMobilePane('编辑');setError(issue);return}
   if(text.trim()&&!window.confirm('左侧还有未提交的需求描述。仅保存右侧技能配置？'))return;
   const issueSave=onSave(input);if(issueSave)setError(issueSave);else saved.current=true;
+  }catch(e){setError(e instanceof Error?e.message:'保存失败')}finally{setAdding(false)}
  }
  function validate(){setTestPassed(false);const input={...draft,enabled:true,name:draft.name||'临时调试技能',skillPackage:currentPackage};
   const issue=skillConfigError(store,user,input)||packageIssue(currentPackage);if(issue){setResult(issue);return}
@@ -91,9 +93,9 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
   const checked=id?testSkillInput(temp,user,id,testInput):null;setTestPassed(!!checked?.ok);setResult(checked?.message||'无法校验，请检查技能配置。');
  }
  function download(){try{const bytes=exportSkillPackage(currentPackage);const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/zip'}));const a=document.createElement('a');a.href=url;a.download=(currentPackage.slug||'skill')+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(e instanceof Error?e.message:'导出失败')}}
- async function addFile(f?:File){if(!f||locked)return;setAdding(true);try{if(f.size>packageLimits.fileBytes)throw Error('文件不能超过 128 KB');const path='references/'+f.name;
+ async function addFile(f?:File){if(!f||locked)return;setAdding(true);try{if(f.size>packageLimits.fileBytes)throw Error('文件不能超过 10 MB');const path='references/'+f.name;
   if(!validPackagePath(path)||files.some(x=>x.path.toLowerCase()===path.toLowerCase()))throw Error('文件名无效或已存在');
-  const next=[...extras,fileFromBytes(path,new Uint8Array(await f.arrayBuffer()))];const issue=packageIssue(makeSkillPackage(draft.name||'skill',draft.description,draft.config||'待填写',next));if(issue)throw Error(issue);
+  const [added]=await externalizeSkillFiles([fileFromBytes(path,new Uint8Array(await f.arrayBuffer()))]);const next=[...extras,added];const issue=packageIssue(makeSkillPackage(draft.name||'skill',draft.description,draft.config||'待填写',next));if(issue)throw Error(issue);
   setExtras(next);setFile(path);setError('');
  }catch(e){setError(e instanceof Error?e.message:'添加失败')}finally{setAdding(false);if(fileInput.current)fileInput.current.value=''}}
  return <div className="skill-studio personal-skill-studio">
@@ -130,7 +132,7 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
       <div className="filetab">{files.map(f=><button key={f.path} aria-pressed={file===f.path} className={file===f.path?'on':''} onClick={()=>setFile(f.path)}><FileCode2/>{f.path}</button>)}</div>
       <div className="sa"><button onClick={()=>fileInput.current?.click()}><Upload/>添加参考文件</button><input ref={fileInput} type="file" hidden onChange={e=>void addFile(e.target.files?.[0])}/>
        {chosen.path!=='SKILL.md'&&<button onClick={()=>{setExtras(x=>x.filter(f=>f.path!==chosen.path));setFile('SKILL.md')}}>移除文件</button>}</div>
-      {chosen.path==='SKILL.md'?<pre>{chosen.content}</pre>:chosen.encoding==='utf8'?<label>文件内容<textarea rows={12} value={chosen.content} onChange={e=>setExtras(x=>x.map(f=>f.path===chosen.path?{...f,content:e.target.value}:f))}/></label>:<p>二进制附件已保留。</p>}</>}
+      {chosen.path==='SKILL.md'?<pre>{packageFileContent(chosen)}</pre>:chosen.encoding==='utf8'?<label>文件内容<textarea rows={12} value={packageFileContent(chosen)} onChange={e=>setExtras(x=>x.map(f=>f.path===chosen.path?{...f,content:e.target.value}:f))}/></label>:<p>二进制附件已保留。</p>}</>}
      {tab==='调试'&&<><h2>参数校验</h2><p>检查输入参数格式。此操作不会执行技能或扣除积分。</p><label>测试输入（JSON 对象）<textarea rows={7} maxLength={20000} value={testInput} onChange={e=>{setTestInput(e.target.value);setResult('');setTestPassed(false)}}/></label><div className="sa"><button onClick={()=>{setTestInput(JSON.stringify(Object.fromEntries(draft.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:'示例文本']).filter(([key])=>!!key)),null,2));setResult('');setTestPassed(false)}}>填入参数示例</button><button className="sp" onClick={validate}><FlaskConical/>校验输入</button></div>{result&&<div className="sresult" role="status">{testPassed?'校验通过':'校验未通过'} · {result}</div>}</>}
      </fieldset>
     </div>
