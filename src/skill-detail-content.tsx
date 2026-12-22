@@ -10,7 +10,7 @@ export function SkillDetailConfig({skill,availability,legacyLabel,targetName}:{s
   <div className="skill-detail-meta"><span>{legacyLabel}</span><span>{skill.kind==='builtin'?'平台提供':'本人创建'}</span><span>{availability}</span></div>
   <section><h3>用途说明</h3><p>{skill.description||'尚未填写用途说明'}</p></section>
   {legacy&&<p className="skill-detail-note"><Info size={16}/>历史类型仅支持保存配置和输入校验，暂不能用于服务会话。</p>}
-  {skill.kind!=='builtin'&&<section><h3>{skill.kind==='prompt'?'执行指令':'执行配置'}</h3>
+  {<section><h3>{skill.kind==='prompt'||skill.kind==='builtin'?'执行指令':'执行配置'}</h3>
    {skill.kind==='script'&&<p>执行环境 · {skill.backend||'Python（默认）'}</p>}
    <div className="skill-detail-instruction">{skill.kind==='agent'?targetName||'目标分身已失效':skill.config||'尚未配置'}</div>
   </section>}
