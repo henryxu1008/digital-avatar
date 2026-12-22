@@ -183,3 +183,42 @@
  .skill-detail-package-grid{grid-template-columns:1fr}
  .skill-detail-package-grid nav{flex-direction:row;flex-wrap:wrap}
 }
+
+/* Skill library */
+.skill-library-shell{background:#fff;border:1px solid #e4e6ef;border-radius:18px;padding:clamp(18px,2.2vw,32px);box-shadow:0 5px 24px rgba(36,42,83,.035);min-width:0}
+.skill-library-head,.skill-library-heading,.skill-library-actions,.skill-library-toolbar,.skill-library-filters,.skill-library-tabs,.skill-library-search{display:flex;align-items:center}
+.skill-library-head,.skill-library-toolbar{justify-content:space-between;gap:16px;flex-wrap:wrap}
+.skill-library-head{padding-bottom:24px;border-bottom:1px solid #eceef5}
+.skill-library-heading{gap:14px;min-width:0}
+.skill-library-symbol,.skill-library-empty-icon{display:grid;place-items:center;flex-shrink:0;color:#5753cf;background:#f0efff}
+.skill-library-symbol{width:46px;height:46px;border-radius:14px}
+.skill-library-heading h1{font-size:clamp(22px,2vw,28px);line-height:1.25;letter-spacing:-.035em;margin:0;color:#222842;font-weight:700}
+.skill-library-heading p{font-size:13px;line-height:1.6;color:#69738a;margin:4px 0 0}
+.skill-library-actions,.skill-library-filters{gap:9px;flex-wrap:wrap}
+.skill-library-actions button,.skill-library-secondary{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.skill-library-shell .skill-library-secondary{background:#fff;color:#48536e;border:1px solid #dce0ec;border-radius:9px;padding:10px 14px}
+.skill-library-shell .skill-library-secondary:hover{background:#f7f7fd;border-color:#bbb9e9}
+.skill-library-shell .skill-library-create{border-radius:9px;padding:10px 16px;background:#5148c8;color:white}
+.skill-library-shell .skill-library-create:hover{background:#423ab4}
+.skill-library-toolbar{padding:20px 0 8px}
+.skill-library-tabs{gap:3px;background:#f1f2f8;padding:4px;border-radius:10px;flex-wrap:wrap}
+.skill-library-tabs button{border:0;background:transparent;color:#657089;padding:8px 13px;border-radius:7px;font-size:13px;font-weight:550;white-space:nowrap}
+.skill-library-tabs button.selected{background:#fff;color:#5148c8;box-shadow:0 1px 4px #24285818}
+.skill-library-search{gap:8px;border:1px solid #dce0ec;border-radius:9px;padding:0 11px;color:#788198;background:#fff;min-width:0}
+.skill-library-search:focus-within{border-color:#7770db;box-shadow:0 0 0 3px #5753cf18}
+.skill-library-search input{border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;min-width:0;width:190px;padding:10px 0!important;font-size:13px}
+.skill-library-filters select{border:1px solid #dce0ec;border-radius:9px;background:#fff;color:#46516a;padding:9px 11px;font-size:13px;max-width:160px}
+.skill-library-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:9px;padding:42px 16px 48px;min-height:200px}
+.skill-library-empty-icon{width:48px;height:48px;border-radius:15px;margin-bottom:3px}
+.skill-library-empty h2{margin:0;font-size:17px;font-weight:650;color:#303650}
+.skill-library-empty p{font-size:13px;line-height:1.65;color:#717b92;margin:0;max-width:420px}
+.skill-library-empty button{margin-top:5px}
+.skill-library-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0 0;color:#717b92;font-size:12px}
+.skill-library-shell button:focus-visible,.skill-library-shell select:focus-visible{outline:2px solid #6259d4;outline-offset:3px}
+@media(max-width:700px){.skill-library-head,.skill-library-toolbar{align-items:flex-start}.skill-library-actions,.skill-library-filters{width:100%}.skill-library-search{flex:1}.skill-library-search input{width:100%}.skill-library-shell{border-radius:13px}.skill-library-empty{padding:30px 8px}}
+
+.skill-library-error{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:10px 13px;border:1px solid #f0d5be;border-radius:9px;background:#fff7ed;color:#854d22;font-size:13px}
+.skill-library-error button,.skill-library-search .skill-search-clear{border:0;background:transparent;color:inherit;padding:4px 7px}
+.skill-library-search .skill-search-clear{font-size:18px;line-height:1;border-radius:5px}
+.skill-library-search .skill-search-clear:hover{background:#f0efff;color:#5148c8}
+.skill-library-secondary:disabled{opacity:.6;cursor:wait}
