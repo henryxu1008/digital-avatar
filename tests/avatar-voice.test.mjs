@@ -54,6 +54,20 @@ function setup(){
 }
 const wav=Buffer.from('RIFF0000WAVE').toString('base64');
 const clone={action:'clone',avatarId:101,name:'我的声音',consent:true,mime:'audio/wav',audioBase64:wav,requestId:'00000000-0000-4000-8000-000000000001'};
+
+test('official speech uses enabled platform presets and charges the requesting account',async()=>{
+ const {service,values,calls}=setup();
+ const body={action:'official-preview',id:'teacher',text:'你好',requestId:'00000000-0000-4000-8000-000000000010'};
+ try{
+  const result=await service.handle(request(),body);
+  assert.equal(result.mime,'audio/wav');
+  assert.equal(values.get('wallet:units:S001'),99000);
+  assert.equal(JSON.parse(calls[0].options.body).voiceId,'voice1');
+  await assert.rejects(service.handle(request(),{...body,id:'private-id',requestId:'00000000-0000-4000-8000-000000000011'}),e=>e.status===400);
+  assert.equal(values.get('wallet:units:S001'),99000);
+ }finally{service.close()}
+});
+
 test('voice cloning, selection, preview and deletion are isolated and charged once',async()=>{
  const {service,values,calls}=setup();
  try{

@@ -48,7 +48,17 @@ try{
   await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent('我的分身'));await page.reload();
   await page.getByRole('button',{name:'＋ 创建分身'}).click();
   await page.getByRole('dialog',{name:'创建分身'}).getByLabel('分身名称').fill(role+'声音测试');
+  if(id==='S001'){
+   const dialog=page.getByRole('dialog',{name:'创建分身'});
+   await dialog.getByRole('button',{name:'声音设置'}).click();
+   await dialog.getByLabel('分身音色').selectOption('preset:p1');
+  }
   await page.getByRole('dialog',{name:'创建分身'}).getByRole('button',{name:'创建并配置'}).click();
+  if(id==='S001'){
+   await page.getByRole('button',{name:'声音设置',exact:true}).waitFor();
+   assert(calls.some(c=>c?.action==='select'&&c.kind==='preset'&&c.id==='p1'));
+   selected=null;
+  }
   if(id==='T001'){
    await page.getByRole('button',{name:'← 返回分身列表'}).click();
    await page.getByRole('button',{name:'＋ 创建分身'}).click();
