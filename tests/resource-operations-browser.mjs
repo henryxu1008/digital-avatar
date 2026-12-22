@@ -49,6 +49,9 @@ try{
  await rootRow.getByRole('button',{name:'添加子分类'}).click();
  await page.getByLabel('新增子分类').fill('公共经济学');await page.locator('.service-category-form').getByRole('button',{name:'添加子分类'}).click();
  await page.getByRole('button',{name:'停用 公共经济学'}).waitFor();
+ await page.locator('.service-category-row').filter({has:page.getByRole('button',{name:'停用 公共经济学'})}).getByRole('button',{name:'添加子分类'}).click();
+ await page.getByLabel('新增子分类').fill('税收学');await page.locator('.service-category-form').getByRole('button',{name:'添加子分类'}).click();
+ await page.getByRole('button',{name:'停用 税收学'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'删除 经济学与管理学'}).isDisabled(),true);
  assert.equal(await page.getByRole('button',{name:'停用 经济学与管理学'}).isEnabled(),true);
  await page.getByRole('button',{name:'停用 经济学与管理学'}).click();
@@ -62,11 +65,13 @@ try{
  assert.equal(await dialog.getByLabel('分身名称').inputValue(),'经济学教学服务');
  await dialog.getByRole('button',{name:'发布设置'}).click();
  await dialog.getByLabel('广场分类').selectOption('经济学与管理学');
- await dialog.getByLabel(/二级分类/).selectOption('公共经济学');
+ await dialog.getByLabel(/第 2 级分类/).selectOption('公共经济学');
+ await dialog.getByLabel(/第 3 级分类/).selectOption('税收学');
  await dialog.getByRole('button',{name:'保存并更新'}).click();await dialog.waitFor({state:'hidden'});
  await page.goto(origin+'/#/visitor');await page.getByRole('heading',{name:'资源广场'}).waitFor();
  const card=page.locator('.directory-card').filter({hasText:'经济学教学服务'});await card.waitFor();
- await btn('经济学与管理学').click();await btn('公共经济学').click();await card.waitFor();
+ await btn('经济学与管理学').click();await btn('公共经济学').click();await btn('税收学').click();await card.waitFor();
+ await btn('官方').click();await card.waitFor();await btn('全部来源').click();
  await card.getByText('服务详情',{exact:true}).click();await card.getByText('暂无评价').waitFor();
  await page.goto(route('管理端','商品管理'));await btn('退出登录').click();
  await page.evaluate(async()=>{

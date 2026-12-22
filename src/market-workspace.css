@@ -425,3 +425,8 @@ body:has(.visitor-workspace-header) #root > .language-switch{display:none}
 .lead-metric-filter.active{border-color:#7965e5;background:#f2efff}
 .lead-metric-filter:focus-visible,.directory-consult-button:focus-visible{outline:2px solid #7965e5;outline-offset:3px}
 .directory-card-footer{flex-wrap:wrap}
+
+.resource-directory .directory-source-filters {border-bottom:1px solid #e4e1f1;padding-bottom:12px}
+.visitor-market .resource-directory .visitor-directory-filters>span:first-child {margin-left:0;min-width:52px;font-size:13px;font-weight:600}
+.visitor-market .resource-directory .visitor-directory-filters>span[aria-live] {margin-left:auto}
+.directory-category-path {display:block;color:#665a88;overflow-wrap:anywhere;font-size:12px;margin:0 0 6px}

@@ -20,3 +20,6 @@ export async function courseAIGateway<T>(action:string,params:object,signal?:Abo
 export async function courseAIConfig(modelId:number,signal?:AbortSignal){
  return (await courseAIGateway<{config:CourseAIConfig|null}>('course-ai-status',{modelId},signal)).config;
 }
+export async function courseAIAvailable(signal?:AbortSignal){
+ return courseAIGateway<{managed:boolean;configs:CourseAIConfig[]}>('course-ai-available',{},signal);
+}

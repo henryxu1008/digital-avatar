@@ -2,7 +2,7 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {activeUser} from '../src/identity.ts';
-import {deleteServiceCategory,enabledServiceCategories,moveServiceCategory,renameServiceCategory,serviceCategoryPath,serviceCategoryReferences,serviceCategorySettings,updateServiceCategory,validServicePolicy} from '../src/service-policy.ts';
+import {deleteServiceCategory,enabledServiceCategories,moveServiceCategory,reparentServiceCategory,renameServiceCategory,serviceCategoryPath,serviceCategoryReferences,serviceCategorySettings,updateServiceCategory,validServicePolicy} from '../src/service-policy.ts';
 
 test('administrators configure shared service categories',()=>{
  let store=seedStore();
@@ -57,7 +57,17 @@ test('optional second-level categories respect parent status, references and ord
  assert.equal(updateServiceCategory(s,admin,'公共经济学',true,true,'不存在'),s);
  s=updateServiceCategory(s,admin,'公共经济学',true,true,root);
  s=updateServiceCategory(s,admin,'金融学',true,true,root);
- assert.equal(updateServiceCategory(s,admin,'三级分类',true,true,'公共经济学'),s);
+ const deeper=updateServiceCategory(s,admin,'税收学',true,true,'公共经济学');
+ assert.notEqual(deeper,s);
+ const deepest=updateServiceCategory(deeper,admin,'税制研究',true,true,'税收学');
+ assert.deepEqual(serviceCategoryPath(deepest,'税制研究'),[root,'公共经济学','税收学','税制研究']);
+ assert.ok(enabledServiceCategories(deepest).includes('税制研究'));
+ assert.equal(reparentServiceCategory(deepest,admin,root,'税制研究'),deepest);
+ const moved=reparentServiceCategory(deepest,admin,'税收学','金融学');
+ assert.deepEqual(serviceCategoryPath(moved,'税制研究'),[root,'金融学','税收学','税制研究']);
+ const disabled=updateServiceCategory(deepest,admin,'公共经济学',false);
+ assert.ok(!enabledServiceCategories(disabled).includes('税制研究'));
+ assert.equal(updateServiceCategory(disabled,admin,'新分类',true,true,'税制研究'),disabled);
  assert.equal(updateServiceCategory(s,admin,'公共经济学',true,true),s);
  assert.deepEqual(serviceCategoryPath(s,'公共经济学'),[root,'公共经济学']);
  assert.equal(deleteServiceCategory(s,admin,root),s);

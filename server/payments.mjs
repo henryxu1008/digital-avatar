@@ -206,6 +206,10 @@ export async function createPaymentService({env=process.env,redis,fetcher=fetch,
    if(method!=='POST')throw fail(405,'请求方式无效');
    if(!headers.authorization&&(!env.PLATFORM_ORIGIN||headers.origin!==new URL(env.PLATFORM_ORIGIN).origin))throw fail(403,'请求来源无效');
    const actor=paymentActor(headers,env);let b;try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error()}catch{throw fail(400,'请求格式无效')}
+   if(b.op==='pricing-basis'){
+    if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage'))throw fail(403,'需要模型管理权限');
+    return {status:200,data:{pointsPerYuan:read().custom.pointsPerYuan}};
+   }
    const admin=actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('payments:manage');
    if(b.op==='admin-state'||b.op==='save'||b.op==='review-refund'||b.op==='save-merchant'||b.op==='retry-credit'||b.op==='reconcile'||b.op==='record-refund'){
     if(!admin)throw fail(403,'需要支付管理权限');

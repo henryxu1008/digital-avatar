@@ -70,6 +70,31 @@ function request(role,sub,body,permissions=[]){
   body:body?.action==='generate'?{revision:1,...body}:body?.action==='configure'?{revision:0,...body}:body};
 }
 
+test('platform catalog automatically supplies course and skill models without separate credentials',async()=>{
+ const {db,data}=memory();
+ const handle=createSkillGateway({env,redis:db});
+ const manager=body=>handle(request('管理端','A001',body,['models:manage','skills:manage']));
+ const models=[{id:17,provider:'OpenAI',name:'gpt-test',inputRate:'2',outputRate:'4'}];
+ assert.equal((await handle(request('学生端','S001',{action:'platform-model-sync',models}))).status,403);
+ assert.equal((await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'platform-secret'})).status,200);
+ assert.equal((await manager({action:'platform-model-sync',models})).body.count,1);
+ const course=JSON.parse(data.get('course-ai:config:17')),skill=JSON.parse(data.get('skill:config'));
+ assert.equal(course.model,'gpt-test');assert.equal(skill.model,'gpt-test');
+ assert.equal(JSON.stringify([course,skill]).includes('platform-secret'),false);
+ const student=body=>handle(request('学生端','S001',body));
+ const available=await student({action:'course-ai-available'});
+ assert.equal(available.body.managed,true);assert.equal(available.body.configs[0].modelId,17);
+ assert.equal((await student({action:'quote',request:'整理知识点'})).status,200);
+ assert.equal((await manager({action:'course-ai-configure',modelId:17})).status,409);
+ assert.equal((await manager({action:'platform-model-sync',models})).status,200);
+ assert.equal(JSON.parse(data.get('skill:config')).revision,skill.revision);
+ assert.equal((await manager({action:'platform-model-sync',models:[]})).status,200);
+ assert.equal((await student({action:'course-ai-status',modelId:17})).body.config,null);
+ assert.equal((await student({action:'quote',request:'整理知识点'})).status,403);
+ assert.equal((await manager({action:'platform-model-sync',models})).status,200);
+ assert.equal(JSON.parse(data.get('skill:config')).policy.enabled,true);
+});
+
 test('course AI uses administrator credentials, signed course access and idempotent token settlement',async()=>{
  const {db,data}=memory();let calls=0,valid=true;
  const handle=createSkillGateway({env,redis:db,fetcher:async(url,options)=>{
