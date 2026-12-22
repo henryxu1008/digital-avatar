@@ -78,5 +78,19 @@ try {
  await selfDialog.getByRole('button',{name:'保存进度'}).click();
  await selfDialog.getByRole('button',{name:'完成练习'}).click();
  await btn(/我的记录/).click();await p.getByText('已完成',{exact:true}).waitFor();
+ await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','官方实验项目');
+ await btn('＋ 新增项目').click();
+ const officialEditor=p.getByRole('dialog',{name:'配置实验项目'});
+ const scope=officialEditor.getByRole('switch',{name:'仅教师安排'});
+ assert.equal(await scope.isChecked(),false);
+ await scope.check();await officialEditor.getByText(/学生不能自行开始新练习/).waitFor();
+ await officialEditor.getByLabel('项目名称',{exact:true}).fill('仅教师安排测试');
+ await officialEditor.getByLabel('参考资料',{exact:true}).fill('教材');
+ await officialEditor.getByLabel('实验指导',{exact:true}).fill('操作');
+ await officialEditor.getByLabel('验收标准',{exact:true}).fill('结果');
+ await officialEditor.getByRole('button',{name:'保存项目'}).click();
+ await p.getByRole('heading',{name:'仅教师安排测试'}).waitFor();
+ await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','实验项目');
+ await btn('自主练习').click();assert.equal(await p.getByRole('heading',{name:'仅教师安排测试'}).count(),0);
  console.log('Experiment workspace browser flow passed');
 } finally {await browser?.close();server.kill()}
