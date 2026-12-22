@@ -127,6 +127,10 @@ try {
  const adminCard=p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'});
  await adminCard.getByRole('button',{name:'进度与奖励'}).click();
  const activity=p.getByRole('dialog',{name:'进度与奖励'});await activity.getByText(/暂无教师领取/).waitFor();
+ const stats=activity.locator('.project-progress-stats'),records=activity.locator('.project-progress-records');
+ const statsBox=await stats.boundingBox(),recordsBox=await records.boundingBox();assert.ok(recordsBox.y>=statsBox.y+statsBox.height);
+ await p.setViewportSize({width:390,height:844});assert.equal(await activity.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+ await p.setViewportSize({width:1440,height:900});
  await activity.getByRole('button',{name:'关闭',exact:true}).click();
  const filters=p.locator('.experiment-catalog-status');
  await adminCard.getByText('发布管理',{exact:true}).click();p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'下架'}).click();
@@ -186,7 +190,7 @@ try {
  assert.ok(balances.personal.T001.ledger.some(l=>l.reason.includes('平台实验指导奖励 · 仅教师安排测试')&&l.amount===50));
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','官方实验项目');
  await p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'}).getByRole('button',{name:'进度与奖励'}).click();
- const paidActivity=p.getByRole('dialog',{name:'进度与奖励'});await paidActivity.getByText(/教师奖励 50 积分 · 已到账/).waitFor();await paidActivity.getByText('奖励已到账',{exact:true}).waitFor();
+ const paidActivity=p.getByRole('dialog',{name:'进度与奖励'});await paidActivity.getByText('教师奖励已到账',{exact:true}).waitFor();await paidActivity.getByText('奖励已到账',{exact:true}).waitFor();
  await paidActivity.getByLabel('验收状态').selectOption('待平台终验');await paidActivity.getByText('暂无符合筛选条件的记录',{exact:true}).waitFor();
  await paidActivity.getByRole('button',{name:'关闭',exact:true}).click();
  await btn('＋ 新增项目').click();
