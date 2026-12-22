@@ -28,7 +28,10 @@ try{
  await p.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
  await p.goto(route('实验安排'));await p.getByRole('row').filter({hasText:'提示词与结构校验'}).getByRole('button',{name:'查看安排'}).click();
  await button('调整截止日期').click();dialog=p.getByRole('dialog',{name:'调整实验截止日期'});
- await dialog.getByLabel('新截止日期').fill('2099-02-01');await dialog.getByRole('button',{name:'保存截止日期'}).click();
+ const box=await dialog.boundingBox();assert.ok(box&&box.width<=440&&box.height<340,'Compact deadline dialog');
+ await p.setViewportSize({width:375,height:667});
+ const mobile=await dialog.boundingBox();assert.ok(mobile&&mobile.x>=0&&mobile.x+mobile.width<=375&&mobile.height<667,'Mobile deadline dialog fits');
+ await p.setViewportSize({width:1280,height:900}); await dialog.getByLabel('新截止日期').fill('2099-02-01');await dialog.getByRole('button',{name:'保存截止日期'}).click();
  await dialog.waitFor({state:'hidden'});assert.ok(await p.getByText(/截止 2099-02-01/).count());
  await p.getByRole('dialog',{name:'实验安排详情'}).getByRole('button',{name:'关闭',exact:true}).click();
  await p.goto(route('作业与测验'));await button('＋ 发布作业与测验').click();

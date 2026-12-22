@@ -1,4 +1,12 @@
 export const extraTranslations=`
+仅影响|Only affects
+条未完成记录，已提交和验收记录保持不变。| unfinished records. Submitted and reviewed records remain unchanged.
+保存截止日期|Save deadline
+实验已不存在|Experiment no longer exists
+截止日期尚未保存，确定放弃修改？|The deadline has not been saved. Discard changes?
+新截止日期|New deadline
+调整实验截止日期|Adjust experiment deadline
+
 管理各场景的匹配词与风险等级。|Manage matching terms and risk levels by context.
 公开作品暂不可用|Public works unavailable
 正在加载公开作品|Loading public works
@@ -1005,4 +1013,22 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 无法验证官方音色，请检查声音服务后重试，或清除音色选择。|The official voice could not be verified. Check the voice service and retry, or clear the selection.
 官方音色已停用或不可用。|The official voice is disabled or unavailable.
 分身已创建，音色未保存，请在声音设置中重新选择。|The avatar was created, but its voice was not saved. Select it again in voice settings.
-创建中…|Creating…`;
+创建中…|Creating…
+下载|Download
+成果附件|Submission attachments
+支持文档、图片或 ZIP。最多 5 个，单个 5 MB，总计 20 MB。|Documents, images or ZIP files are supported. Up to 5 files, 5 MB each and 20 MB total.
+移除附件|Remove attachment
+选择成果附件|Choose submission attachments
+选择附件|Choose attachments
+附件保存在当前浏览器，跨设备查看需接入服务端存储。|Attachments are stored in this browser. Cross-device access requires server storage.
+已提交附件|Attachments submitted
+文字说明与附件至少提供一项，请确认内容可供授课教师和平台验收人员查看。|Provide text or attachments, and confirm they may be shared with the teacher and platform reviewers.
+正在保存…|Saving…
+见附件|See attachments
+提交审核|Submit for review
+最多上传 5 个附件。|Upload up to 5 attachments.
+请选择支持的非空文档、图片或 ZIP 文件，单个不超过 5 MB。|Choose a supported nonempty document, image or ZIP file up to 5 MB.
+附件总大小不能超过 20 MB。|The total attachment size cannot exceed 20 MB.
+附件或实验权限无效。|Invalid attachment or experiment permissions.
+无权访问该附件。|You do not have access to this attachment.
+本浏览器中未找到该附件。|This attachment was not found in this browser.`;
