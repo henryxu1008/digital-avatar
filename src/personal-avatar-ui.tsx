@@ -73,7 +73,7 @@ export function PersonalAvatarList({store,user,setStore,notify,onChat,onConfig,l
  <div className="personal-avatar-grid">{avatars.map((a,i)=><AvatarOverviewCard key={a.id} avatar={a} primary={i===0} store={store} user={user} onTest={()=>setTestId(a.id)} onConfig={()=>onConfig(a.id)} onReview={()=>setReviewId(a.id)}/>)}</div>
  {!avatars.length&&<section className="empty">尚未创建分身，创建第一个分身后将自动设为主分身。</section>}
  {testId!==null&&avatars.some(a=>a.id===testId)&&<AvatarTestDialog store={store} user={user} avatar={avatars.find(a=>a.id===testId)!} setStore={setStore} onClose={()=>setTestId(null)}/>}
- {reviewId!==null&&avatars.some(a=>a.id===reviewId)&&<AvatarServiceWorkspace store={store} user={user} avatar={avatars.find(a=>a.id===reviewId)!} commit={commit} onClose={()=>setReviewId(null)} onConfigure={()=>{setReviewId(null);onConfig(reviewId)}}/>}
+ {reviewId!==null&&avatars.some(a=>a.id===reviewId)&&<AvatarServiceWorkspace store={store} user={user} avatar={avatars.find(a=>a.id===reviewId)!} commit={commit} onClose={()=>setReviewId(null)} onConfigure={()=>{setReviewId(null);onConfig(reviewId,true)}}/>}
  {creating&&<PersonalAvatarCreateDialog store={store} user={user} setStore={setStore} notify={notify} leaveGuard={leaveGuard} onClose={()=>setCreating(false)} onCreated={id=>{setCreating(false);onConfig(id,true)}}/>}</>
 }
 const tabs=['基本信息','人格','能力配置','主页'] as const;

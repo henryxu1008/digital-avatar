@@ -12,6 +12,8 @@ try{
  await page.evaluate(async()=>{
   const i=await import('/src/identity.ts'),k=await import('/src/student-skills.ts');
   let s=i.seedStore();const u=i.activeUser(s,'S001'),id=s.personal.S001.avatars[0].id;
+  const model=s.models.find(m=>m.enabled);
+  model.name='test-model';model.connection={kind:'cloud-compatible',endpoint:'https://example.com/v1'};model.pointRates={inputRate:'0.1',outputRate:'0.3'};
   s=k.bindSkill(s,u,'builtin-outline',id,true);
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','S001');
  });
@@ -20,13 +22,32 @@ try{
  const state=()=>page.evaluate(async()=>{const {STORE_KEY}=await import('/src/identity.ts');return JSON.parse(localStorage.getItem(STORE_KEY))});
  await route('学生端','我的分身');
  const card=page.locator('.avatar-overview-card').first();await card.waitFor();
- await button(card,'提交审核').click();const dialog=page.getByRole('dialog',{name:'提交智能服务审核'});
+ await button(card,'提交审核').click();const dialog=page.getByRole('dialog',{name:/提交智能服务审核|编辑智能服务/});
+ const desktop=await dialog.boundingBox();assert.ok(desktop&&desktop.width>900&&desktop.height<900);
+ const columns=await dialog.locator('.service-editor-column').evaluateAll(nodes=>nodes.map(n=>({x:n.getBoundingClientRect().x,y:n.getBoundingClientRect().y})));
+ assert.ok(columns[1].x>columns[0].x&&Math.abs(columns[1].y-columns[0].y)<2);
+ await page.setViewportSize({width:390,height:844});
+ const mobile=await dialog.boundingBox();assert.ok(mobile&&mobile.width<=390);
+ assert.ok(await dialog.locator('.avatar-service-editor-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await button(dialog,'保存草稿').waitFor();await button(dialog,'提交审核').waitFor();
+ await page.setViewportSize({width:1280,height:900});
+ await dialog.getByRole('radio',{name:/跟随平台模型费率/}).check();
+ await dialog.getByText('查看平台模型费率',{exact:true}).click();
+ await dialog.getByText(/test-model · 提问 0.1/).waitFor();
  await dialog.getByLabel('服务名称').fill('案例学习服务');
  await dialog.getByLabel('关联技能').selectOption('builtin-outline');
+ await dialog.getByLabel('服务与交付说明').fill('');
+ await button(dialog,'提交审核').click();
+ await dialog.getByRole('alert').getByText(/服务说明/).waitFor();
  await dialog.getByLabel('服务与交付说明').fill('根据案例整理学习提纲与练习建议。');
- await dialog.getByLabel('计费方式').selectOption('product');
- await dialog.getByLabel('输入费率（积分 / 1000 Token）').fill('1');
- await dialog.getByLabel('输出费率（积分 / 1000 Token）').fill('2');
+ await dialog.getByRole('radio',{name:/自行设置服务费率/}).check();
+ await button(dialog,'填入示例费率（1 / 2）').click();
+ await dialog.getByText('约消耗 2.5000 积分。',{exact:false}).waitFor();
+ await dialog.getByLabel('提问费率',{exact:true}).fill('1');
+ await dialog.getByLabel('回答费率',{exact:true}).fill('2');
+ await dialog.getByText('约消耗 2.5000 积分。',{exact:false}).waitFor();
+ await dialog.getByText('Token 是什么？',{exact:true}).click();
+ await dialog.getByText(/和字数不完全相同/).waitFor();
  await button(dialog,'提交审核').click();await button(card,'服务与审核').waitFor();
  let s=await state();assert.equal(s.personal.S001.trainingProducts[0].status,'待审核');
  await button(card,'服务与审核').click();const list=page.getByRole('dialog',{name:'分身服务与审核'});await list.getByText('待审核',{exact:true}).waitFor();
@@ -53,5 +74,15 @@ try{
  page.once('dialog',d=>d.accept());await button(list,'删除').click();
  page.once('dialog',d=>d.accept());await button(list,'下架服务').click();await list.getByText('已下架',{exact:true}).waitFor();
  await button(list,'关闭').click();assert.deepEqual(errors,[]);
+ await page.evaluate(async()=>{
+  const {STORE_KEY,activeUser}=await import('/src/identity.ts'),{bindSkill}=await import('/src/student-skills.ts');
+  const s=JSON.parse(localStorage.getItem(STORE_KEY)),u=activeUser(s,'S001'),id=s.personal.S001.avatars[0].id;
+  localStorage.setItem(STORE_KEY,JSON.stringify(bindSkill(s,u,'builtin-outline',id,false)));
+ });
+ await page.reload();await button(card,'服务与审核').click();await button(list,'创建新服务').click();
+ await dialog.getByLabel('服务名称').fill('待配置服务');
+ await button(dialog,'保存草稿并配置技能').click();
+ await page.getByRole('button',{name:'能力配置',exact:true}).waitFor();
+ const saved=await state();assert.ok(saved.personal.S001.trainingProducts.some(p=>p.name==='待配置服务'&&p.status==='草稿'&&!p.skillId));
  console.log('Avatar service submission and admin approval passed');
 }finally{await browser?.close();server.kill()}

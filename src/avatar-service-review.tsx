@@ -9,6 +9,8 @@ import {ServicePolicyFields,blankPolicy} from './service-policy-fields';
 import {ProductKnowledgePicker} from './product-knowledge-picker';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {pointRateLabel} from './model-point-pricing';
+import {hasPricedModels} from './model-point-pricing';
+import {enabledServiceCategories,validTokenRate} from './service-policy';
 import './avatar-service-review.css';
 
 export function avatarServices(store:Store,user:User,id:number){
@@ -71,15 +73,26 @@ function AvatarServiceReview({store,user,avatar,onClose,onConfigure,commit,produ
  const errorRef=useRef<HTMLParagraphElement>(null);
  useEffect(()=>{if(error)errorRef.current?.focus()},[error]);
  const [initial]=useState(()=>JSON.stringify(draft));
+ const policy=draft.policy||blankPolicy(store);
+ const missing=[
+  ...(!draft.name.trim()?['服务名称']:[]),
+  ...(!draft.description.trim()?['服务说明']:[]),
+  ...(!available.some(k=>k.id===draft.skillId)?['关联技能']:[]),
+  ...(!enabledServiceCategories(store).includes(policy.category)?['业务分类']:[]),
+  ...(policy.pricingMode==='model'?!hasPricedModels(store)?['平台模型费率']:[]:
+   !validTokenRate(policy.inputRate)||!validTokenRate(policy.outputRate)?['提问和回答费率']:[])
+ ];
  const close=()=>{if(JSON.stringify(draft)!==initial&&!window.confirm('放弃尚未保存的服务修改？'))return;(onBack||onClose)()};
  const dialog=useDialogKeyboard(true,close);
  const patch=(value:Partial<TrainingProductInput>)=>{setError('');setDraft(d=>({...d,...value}))};
- function save(submit:boolean){
+ function save(submit:boolean,configure=false){
   if(productId&&(!target||target.updatedAt!==version)){setError('服务已在其他页面更新，请返回列表后重新打开。');return}
-  const value={...draft,avatarId:avatar.id,price:draft.policy?.inputRate||'',policy:{...(draft.policy||blankPolicy(store)),courseId:undefined,freeCourseIds:[]}};
+  const normalizedPolicy={...policy,...(policy.pricingMode==='model'?{inputRate:'',outputRate:''}:{}),courseId:undefined,freeCourseIds:[]};
+  const value={...draft,avatarId:avatar.id,skillId:configure?'':draft.skillId,price:normalizedPolicy.inputRate,policy:normalizedPolicy};
   const issue=trainingDraftSaveIssue(store,user,value);
   if(issue){setError(issue);return}
   if(submit){
+   if(missing.length){setError('提交前请完善：'+missing.join('、')+'。');return}
    const publishIssue=trainingPublishIssue(store,user,{...value,id:value.id||'preview',status:'草稿',updatedAt:new Date().toISOString()});
    if(publishIssue){setError(publishIssue);return}
   }
@@ -88,24 +101,38 @@ function AvatarServiceReview({store,user,avatar,onClose,onConfigure,commit,produ
   const product=productsFor(saved,user).find(p=>value.id?p.id===value.id:!productsFor(store,user).some(old=>old.id===p.id));
   const next=submit&&product?changeTrainingProduct(saved,user,product.id,'submit'):saved;
   if(submit&&(!product||next===saved)){setError('提交失败，请检查服务配置后重试。');return}
-  if(commit(next,submit?'已提交审核，审核通过后发布至资源广场':'服务草稿已保存'))onClose();
+  if(commit(next,submit?'已提交审核，审核通过后发布至资源广场':'服务草稿已保存')){
+   if(configure)onConfigure();else onClose();
+  }
  }
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}>
-  <div ref={dialog} className="modal avatar-review-dialog" role="dialog" aria-modal="true" aria-label="提交智能服务审核">
-   <div className="modal-head"><div><h2>{target?'编辑智能服务':'提交智能服务审核'}</h2><p className="muted">关联分身 · {avatar.name}</p></div><button aria-label="关闭审核窗口" onClick={close}>×</button></div>
-    <form onSubmit={e=>{e.preventDefault();save(true)}}>
+  <div ref={dialog} className="modal avatar-review-dialog avatar-service-editor" role="dialog" aria-modal="true" aria-label={target?'编辑智能服务':'提交智能服务审核'}>
+   <div className="modal-head"><div><h2>{target?'编辑智能服务':'提交智能服务审核'}</h2><p className="muted">关联分身 · {avatar.name}</p></div><button type="button" aria-label="关闭审核窗口" onClick={close}>×</button></div>
+   <form noValidate onSubmit={e=>{e.preventDefault();save(true)}}>
+    <div className="avatar-service-editor-body">
+     <div className="service-editor-intro"><strong>将分身发布为资源广场商品</strong><p>技能决定分身能完成的任务，知识资料可选。配置计费后提交审核，通过后才会出现在资源广场。</p></div>
      {target?.status==='审核未通过'&&<p className="notice">上次审核未通过 · {target.reviewNote||'请检查服务配置后重新提交。'}</p>}
-     <p className="muted">将分身封装为公开智能服务。请选择技能、计费规则和可授权资料，管理员审核通过后发布。</p>
-     <label className="field">服务名称<input data-dialog-initial-focus maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label>
-     <label className="field">关联技能<select value={draft.skillId} onChange={e=>patch({skillId:e.target.value})}><option value="">选择已挂载的指令技能</option>{available.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select></label>
-     {!available.length&&<div className="notice"><p>请先在分身配置中挂载可用的指令技能。</p><button type="button" onClick={()=>{if(JSON.stringify(draft)!==initial&&!window.confirm('放弃尚未保存的服务修改并前往配置？'))return;onConfigure()}}>前往配置</button></div>}
-     <ServicePolicyFields store={store} user={user} value={draft.policy||blankPolicy(store)} publicOnly onChange={policy=>patch({policy:{...policy,courseId:undefined,freeCourseIds:[]}})}/>
-     <ProductKnowledgePicker store={store} user={user} product={draft} onChange={knowledgeGrants=>patch({knowledgeGrants})}/>
-     <label className="field">服务与交付说明<textarea maxLength={1000} value={draft.description} onChange={e=>patch({description:e.target.value})} placeholder="说明服务用途、输入要求和预期成果"/></label>
-     {blocked&&<p role="alert">该分身已被限制对外发布。</p>}
-     {error&&<p ref={errorRef} tabIndex={-1} role="alert" className="consult-error">{error}</p>}
-     <div className="modal-actions"><button type="button" onClick={close}>{onBack?'返回服务列表':'取消'}</button><button type="button" disabled={blocked} onClick={()=>save(false)}>保存草稿</button><button type="submit" className="primary" disabled={blocked||!available.length}>提交审核</button></div>
-    </form>
+     <div className="service-editor-columns">
+      <div className="service-editor-column">
+       <section className="service-editor-section"><h3><span>01</span> 服务内容</h3><p className="service-editor-hint">告诉使用者这个服务能做什么，并选择已挂载的技能。</p>
+        <label className="field">服务名称<input aria-label="服务名称" data-dialog-initial-focus maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label>
+        <label className="field">关联技能<select aria-label="关联技能" aria-describedby="service-skill-help" value={draft.skillId} onChange={e=>patch({skillId:e.target.value})}><option value="">选择已挂载的指令技能</option>{available.map(k=><option key={k.id} value={k.id}>{k.name}</option>)}</select><small id="service-skill-help">技能提供执行任务的指令，例如分析案例或生成练习。</small></label>
+        {!available.length&&<div className="service-editor-warning"><p>当前分身尚未挂载可用的指令技能。保存草稿后可配置技能，再从「服务与审核」继续编辑。</p><button type="button" disabled={blocked} onClick={()=>save(false,true)}>保存草稿并配置技能</button></div>}
+        <label className="field">服务与交付说明<textarea aria-label="服务与交付说明" aria-describedby="service-description-help" maxLength={1000} rows={5} value={draft.description} onChange={e=>patch({description:e.target.value})} placeholder="说明适用场景、需要提供的内容及预期结果"/><small id="service-description-help">会展示在资源广场，最多 1000 字。</small></label>
+       </section>
+       <div className="service-editor-knowledge"><ProductKnowledgePicker store={store} user={user} product={draft} onChange={knowledgeGrants=>patch({knowledgeGrants})}/></div>
+      </div>
+      <div className="service-editor-column">
+       <section className="service-editor-section"><h3><span>02</span> 发布与计费</h3><p className="service-editor-hint">分类帮助用户在资源广场查找服务，费率决定每轮对话的积分消耗。</p>
+        <ServicePolicyFields store={store} user={user} value={draft.policy||blankPolicy(store)} publicOnly friendlyPricing onChange={policy=>patch({policy:{...policy,courseId:undefined,freeCourseIds:[]}})}/>
+       </section>
+      </div>
+     </div>
+    </div>
+    {error&&<p ref={errorRef} tabIndex={-1} role="alert" className="consult-error service-editor-error">{error}</p>}
+    {blocked?<p className="service-editor-readiness" role="alert">该分身已被限制对外发布。</p>:<p className="service-editor-readiness" aria-live="polite">{missing.length?'提交前待完善 · '+missing.join('、'):'基础信息已填写，可提交审核。'}</p>}
+    <div className="modal-actions"><button type="button" onClick={close}>{onBack?'返回服务列表':'取消'}</button><button type="button" disabled={blocked} onClick={()=>save(false)}>保存草稿</button><button type="submit" className="primary" disabled={blocked||!available.length}>提交审核</button></div>
+   </form>
   </div>
  </div>;
 }
