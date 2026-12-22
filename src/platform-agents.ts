@@ -12,13 +12,14 @@ import {officialKnowledgeIssue} from './official-knowledge.ts';
 import {contentBlocked} from './content-safety.ts';
 import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
 
-export type PlatformAgentConfig={id:string;name:string;intro:string;prompt:string;modelId:number;knowledge:string;skillIds:string[];welcome:string;personality?:PersonalitySnapshot;knowledgeIds?:string[];image?:string};
+export type PlatformAgentConfig={id:string;name:string;intro:string;prompt:string;modelId:number;knowledge:string;skillIds:string[];welcome:string;personality?:PersonalitySnapshot;knowledgeIds?:string[];image?:string;voicePresetId?:string};
 export type PlatformAgentInput=Omit<PlatformAgentConfig,'id'>;
 export const platformSkillOptions=(s:Store)=>platformSkills(s).filter(k=>k.enabled);
 /** Save the official avatar and its market listing together, keeping listing IDs stable. */
 export function saveOfficialAvatar(s:Store,u:User,presets:DiscoverAgent[],product:Omit<PlatformService,'id'|'version'|'published'>&{id?:string},input:PlatformAgentInput,publish:boolean):Store{
  const actor=activeUser(s,u.id),old=s.platformServices?.find(p=>p.id===product.id);
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||product.id&&!old||!input.name.trim()||input.name.length>80||input.intro.length>500||input.prompt.length>12000||input.knowledge.length>20000||input.welcome.length>500||
+  input.voicePresetId!==undefined&&!/^[A-Za-z0-9_-]{1,120}$/.test(input.voicePresetId)||
   publish&&(!input.intro.trim()||!input.prompt.trim()||!validPersonality(input.personality)||contentBlocked(s,[input.name,input.intro,input.prompt,input.welcome,...Object.values(input.personality||{})].join(' '),'公开发布'))||
   input.personality&&!validPersonality(input.personality)||
   (input.modelId||publish)&&!s.models.some(m=>m.id===input.modelId&&m.enabled&&(!publish||configuredModel(m)))||

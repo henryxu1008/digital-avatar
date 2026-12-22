@@ -120,6 +120,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   if(req.method==='POST'&&b?.action==='library-clone')b={...b,action:'clone',avatarId:0};
   else if(req.method==='POST'&&b?.action==='library-delete')b={...b,action:'delete',avatarId:0};
   else if(req.method==='POST'&&b?.action==='library-preview')b={...b,action:'preview',avatarId:0,kind:'clone'};
+  else if(req.method==='POST'&&b?.action==='official-preview')b={...b,action:'preview',avatarId:0,kind:'preset'};
   else if(!avatarId(b?.avatarId))throw fail(400,'请求参数无效。');
   if(req.method!=='POST'||!b)throw fail(400,'请求参数无效。');
   const db=storage();

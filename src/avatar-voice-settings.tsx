@@ -9,7 +9,7 @@ const key=(v:VoiceChoice)=>v?v.kind+':'+v.id:'default';
 type VoiceSource='official'|'personal';
 const sourceOf=(v:VoiceChoice):VoiceSource=>v?.kind==='clone'?'personal':'official';
 const mimeTypes=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'];
-export function AvatarVoiceSettings({avatarId,guard,onManageVoices}:{avatarId:number;guard:{current:(()=>boolean)|null};onManageVoices?:()=>void}){
+export function AvatarVoiceSettings({avatarId,guard,onManageVoices,requestRecord=false}:{avatarId:number;guard:{current:(()=>boolean)|null};onManageVoices?:()=>void;requestRecord?:boolean}){
  const [catalog,setCatalog]=useState<VoiceCatalog>(),[list,setList]=useState<VoiceList>(),[choice,setChoice]=useState<VoiceChoice>(null);
  const [error,setError]=useState(''),[loadError,setLoadError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [recording,setRecording]=useState(false),[starting,setStarting]=useState(false),[seconds,setSeconds]=useState(0),[sample,setSample]=useState<Blob>(),[sampleUrl,setSampleUrl]=useState('');
@@ -28,11 +28,13 @@ export function AvatarVoiceSettings({avatarId,guard,onManageVoices}:{avatarId:nu
   (async()=>{try{
    const c=await voiceRequest<VoiceCatalog>(undefined,controller.signal);
    const l=await voiceRequest<VoiceList>({action:'list',avatarId},controller.signal);
-   if(!controller.signal.aborted){setCatalog(c);setList(l);setChoice(l.selected);setSource(l.selected?sourceOf(l.selected):'official')}
+   if(!controller.signal.aborted){setCatalog(c);setList(l);setChoice(l.selected);
+    setSource(requestRecord&&c.cloneEnabled?'personal':l.selected?sourceOf(l.selected):'official');
+    if(requestRecord&&c.cloneEnabled&&c.enabled!==false)setRecordPanel(true)}
   }catch(e){if(!controller.signal.aborted)setLoadError(e instanceof Error?e.message:'加载声音失败。')}
   finally{if(!controller.signal.aborted)setLoading(false)}})();
   return()=>controller.abort();
- },[avatarId,reload]);
+ },[avatarId,reload,requestRecord]);
  const changed=key(choice)!==key(list?.selected||null);
  const hasDraft=changed||!!sample||!!name.trim()||recording||starting;
  useEffect(()=>{

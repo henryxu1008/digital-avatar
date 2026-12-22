@@ -19,6 +19,8 @@ import {ManagementPagination,managementPageSlice} from './management-pagination'
 import {canManageAdminPage} from './admin-roles';
 import {persistEditorStore} from './local-persistence';
 import {AvatarEditorFrame,AvatarIdentityFields,AvatarPersonalityFields} from './avatar-editor-fields';
+import {OfficialVoiceSelect} from './official-voice-select';
+import {getAdminVoicePresets} from './voice-management';
 import {ProductFeedbackAdmin} from './product-feedback-ui';
 import './official-management.css';
 import {useManagementLeaveGuard} from './use-management-leave-guard';
@@ -57,7 +59,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   if(next===store){setError('操作未完成，请检查必填信息、模型、开放范围、分类和费率。');notify('操作未完成，请检查配置和权限');return false}
   try{persistEditorStore(next,store);setStore(next);notify(message);return true}catch(e){setError(e instanceof Error?e.message:'保存失败');notify('保存失败');return false}
  };
- const save=(publish:boolean)=>{
+ const save=async(publish:boolean)=>{
   if(!draft||busy||imageBusy)return;
   const reject=(index:number,message:string)=>{changeTab(index);setError(message)};
   if(!draft.agent.name.trim()){reject(0,'请填写分身名称。');return}
@@ -72,6 +74,13 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   if(!publish&&(draft.category&&!categories.includes(draft.category)||draft.pricingMode==='product'&&(!!draft.inputRate&&!validTokenRate(draft.inputRate)||!!draft.outputRate&&!validTokenRate(draft.outputRate)))){reject(4,'请检查分类和费率。费率须大于 0，最多 4 位整数和 4 位小数。');return}
   if(publish&&contentBlocked(store,[draft.agent.name,draft.agent.intro,draft.agent.prompt,draft.agent.welcome,...Object.values(draft.agent.personality||defaultSoul)].join(' '),'公开发布')){reject(0,'配置未通过公开内容安全规则，请检查名称、用途、任务指引及人格设定。');return}
   if(!publish&&items.some(p=>p.id===draft.id&&p.published)&&!window.confirm('保存草稿将下架当前公开版本，继续？'))return;
+  if(publish&&draft.agent.voicePresetId){
+   setBusy(true);
+   try{const catalog=await getAdminVoicePresets(AbortSignal.timeout(15000));
+    if(!catalog.enabled||!catalog.presets.some(p=>p.id===draft.agent.voicePresetId)){reject(2,'所选官方音色已停用或移除，请重新选择或清除。');return}
+   }catch{reject(2,'无法验证官方音色，请检查声音服务后重试，或清除音色选择。');return}
+   finally{setBusy(false)}
+  }
   const next=saveOfficialAvatar(store,user,agents,{id:draft.id,agentId:'',name:draft.agent.name,description:draft.agent.intro,category:draft.category,inputRate:draft.inputRate,outputRate:draft.outputRate,pricingMode:draft.pricingMode},{...draft.agent,personality:personalitySnapshot(draft.agent.personality||defaultSoul)},publish);
   if(commit(next,publish?'官方分身已发布':'官方分身草稿已保存')){setDraft(null);setKey('')}
  };
@@ -111,7 +120,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
     <label className="field">任务指引<textarea aria-required="true" maxLength={12000} placeholder="说明分身的任务、处理步骤和输出要求" value={a.prompt} onChange={e=>agent({prompt:e.target.value})}/></label>
     <label className="field">开场白<input maxLength={500} placeholder="用户进入对话时看到的问候语" value={a.welcome} onChange={e=>agent({welcome:e.target.value})}/></label></>}
    {tab===1&&<><AvatarPersonalityFields value={a.personality||defaultSoul} onChange={value=>agent({personality:{...personalitySnapshot(defaultSoul),...value}})}/><p className="official-note">人格设定会用于后续对话，平台安全规则始终有效。</p></>}
-   {tab===2&&<><label className="field">对话模型<select aria-required="true" value={a.modelId||''} onChange={e=>agent({modelId:Number(e.target.value)})}><option value="">选择已配置模型</option>{!!a.modelId&&!store.models.some(m=>m.id===a.modelId&&m.enabled&&configuredModel(m))&&<option value={a.modelId} disabled>原模型已失效</option>}{store.models.filter(m=>m.enabled&&configuredModel(m)).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
+   {tab===2&&<><OfficialVoiceSelect value={a.voicePresetId} onChange={voicePresetId=>agent({voicePresetId})}/><label className="field">对话模型<select aria-required="true" value={a.modelId||''} onChange={e=>agent({modelId:Number(e.target.value)})}><option value="">选择已配置模型</option>{!!a.modelId&&!store.models.some(m=>m.id===a.modelId&&m.enabled&&configuredModel(m))&&<option value={a.modelId} disabled>原模型已失效</option>}{store.models.filter(m=>m.enabled&&configuredModel(m)).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
     {!store.models.some(m=>m.enabled&&configuredModel(m))&&<p className="official-note" role="status">暂无可用模型，请先在管理端的模型管理中完成接入并启用。</p>}
     <h3>官方知识库 · 已选 {a.knowledgeIds?.length||0} / 30</h3>
     <p className="muted">发布时只能使用启用的公开知识库。搜索不会取消已选项。</p>

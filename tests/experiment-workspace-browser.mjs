@@ -75,6 +75,8 @@ try {
  await route('学生端','我的实验');
  await p.getByRole('heading',{name:'课程知识库资料整理'}).waitFor();
  assert.equal(await p.locator('.experiment-library-card').count(),1);
+ const taskCardBox=await p.locator('.experiment-task-card').boundingBox();
+ assert.ok(taskCardBox&&taskCardBox.width<=420,'单个实验任务应保持小卡片宽度');
  await p.getByText('通过奖励 12.5 积分',{exact:true}).waitFor();
  await p.setViewportSize({width:390,height:844});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
@@ -164,14 +166,14 @@ try {
  await route('教师端','实验项目库');
  await p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'}).getByRole('button',{name:'查看安排'}).click();
  const claimed=p.getByRole('dialog',{name:'实验安排详情'});await claimed.getByRole('heading',{name:'参与学生与进度'}).waitFor();
- const assignmentBox=await claimed.boundingBox(),stepsBox=await claimed.getByRole('heading',{name:'实验步骤'}).boundingBox(),progressBox=await claimed.getByRole('heading',{name:'参与学生与进度'}).boundingBox();
- assert.ok(assignmentBox.width>800&&progressBox.x>stepsBox.x,'实验安排在桌面端横向分栏');
+ const assignmentBox=await claimed.boundingBox();
+ assert.ok(assignmentBox.width<=760,'查看安排使用紧凑弹窗');
+ assert.equal(await claimed.getByRole('heading',{name:'实验步骤'}).count(),0,'安排详情不重复展示实验指导');
  assert.equal(await claimed.getByRole('progressbar',{name:'验收进度'}).getAttribute('aria-valuenow'),'0');
  if(process.env.EXPERIMENT_ASSIGNMENT_SCREENSHOT)await p.screenshot({path:process.env.EXPERIMENT_ASSIGNMENT_SCREENSHOT});
  await p.setViewportSize({width:390,height:844});
  assert.equal(await claimed.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'小屏弹窗无横向溢出');
- const narrowSteps=await claimed.getByRole('heading',{name:'实验步骤'}).boundingBox(),narrowProgress=await claimed.getByRole('heading',{name:'参与学生与进度'}).boundingBox();
- assert.ok(narrowProgress.y>narrowSteps.y,'小屏弹窗自动转为纵向');
+ await claimed.getByRole('heading',{name:'参与学生与进度'}).waitFor();
  await p.setViewportSize({width:1440,height:900});
  await claimed.getByRole('button',{name:'调整参与名单'}).click();
  const roster=p.getByRole('dialog',{name:'调整参与名单'});assert.equal(await roster.getByRole('button',{name:'保存名单'}).isDisabled(),true);
