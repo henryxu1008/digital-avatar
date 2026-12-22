@@ -2,6 +2,8 @@ import {validModelPointRates} from './model-point-pricing.ts';
 import type {ModelPointRates,ProviderCosts} from './model-point-pricing.ts';
 
 export type PricingCalculator={
+ localCostSource?:'quote'|'estimate';
+ localQuoteInput?:string;localQuoteOutput?:string;
  currency:'CNY'|'USD';exchange:string;pointsPerYuan:string;multiplier:string;
  externalInput:string;externalOutput:string;
  purchase:string;residual:string;months:string;powerKw:string;electricity:string;hours:string;
@@ -15,6 +17,34 @@ export const defaultPricingCalculator=():PricingCalculator=>({
 });
 export type PricingCalculation={costs:ProviderCosts;rates:ModelPointRates;monthlyCost?:number};
 const pricingNumber=(s:string)=>typeof s==='string'&&/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s.trim())?Number(s):NaN;
+export function localCostIssue(d:PricingCalculator):{field:keyof PricingCalculator;message:string}|undefined{
+ const n=pricingNumber;
+ for(const field of ['purchase','residual','months','powerKw','electricity','hours','maintenance','utilization','inputTps','outputTps','inputShare'] as const){
+  if(!Number.isFinite(n(d[field])))return {field,message:'请填写有效的非负数字。'};
+ }
+ if(n(d.residual)>n(d.purchase))return {field:'residual',message:'预计残值不能超过设备购置总价。'};
+ if(n(d.months)<=0)return {field:'months',message:'折旧月数须大于 0。'};
+ if(n(d.hours)<=0||n(d.hours)>744)return {field:'hours',message:'每月运行小时须大于 0 且不超过 744。'};
+ if(n(d.utilization)<=0||n(d.utilization)>100)return {field:'utilization',message:'有效利用率须大于 0 且不超过 100%。'};
+ if(n(d.inputTps)<=0)return {field:'inputTps',message:'输入吞吐须大于 0。'};
+ if(n(d.outputTps)<=0)return {field:'outputTps',message:'输出吞吐须大于 0。'};
+ if(n(d.inputShare)<=0||n(d.inputShare)>=100)return {field:'inputShare',message:'输入成本分摊须大于 0 且小于 100%。'};
+ if((n(d.purchase)-n(d.residual))/n(d.months)+n(d.powerKw)*n(d.hours)*n(d.electricity)+n(d.maintenance)<=0)
+  return {field:'purchase',message:'月成本须大于 0，请检查设备、电费和运维数据。'};
+}
+export function estimateLocalCosts(d:PricingCalculator):{costs:ProviderCosts;monthlyCost:number}|undefined{
+ const n=pricingNumber,purchase=n(d.purchase),residual=n(d.residual),months=n(d.months),power=n(d.powerKw),
+  electricity=n(d.electricity),hours=n(d.hours),maintenance=n(d.maintenance),util=n(d.utilization)/100,
+  ti=n(d.inputTps),to=n(d.outputTps),share=n(d.inputShare)/100;
+ if(![purchase,residual,months,power,electricity,hours,maintenance,util,ti,to,share].every(Number.isFinite)||
+  purchase<0||residual<0||residual>purchase||months<=0||power<0||hours<=0||hours>744||maintenance<0||
+  util<=0||util>1||ti<=0||to<=0||share<=0||share>=1)return;
+ const monthlyCost=(purchase-residual)/months+power*hours*electricity+maintenance;
+ const activeSeconds=hours*3600*util;
+ const costs={input:monthlyCost*share/(ti*activeSeconds)*1000000,output:monthlyCost*(1-share)/(to*activeSeconds)*1000000};
+ if(!Number.isFinite(monthlyCost)||![costs.input,costs.output].every(v=>Number.isFinite(v)&&v>0))return;
+ return {costs,monthlyCost};
+}
 export function pricingInputKey(d:PricingCalculator,local:boolean){
  const common=[d.pointsPerYuan,d.multiplier];
  return JSON.stringify([local,...common,...(local?[d.purchase,d.residual,d.months,d.powerKw,d.electricity,d.hours,d.maintenance,d.utilization,d.inputTps,d.outputTps,d.inputShare]:
@@ -49,15 +79,8 @@ export function calculatePricing(d:PricingCalculator,local:boolean):PricingCalcu
  if(!Number.isFinite(ratio)||ratio<=0||!Number.isFinite(multiplier)||multiplier<=0)return;
  let input:number,output:number,monthlyCost:number|undefined;
  if(local){
-  const purchase=num(d.purchase),residual=num(d.residual),months=num(d.months),power=num(d.powerKw),electricity=num(d.electricity),
-   hours=num(d.hours),maintenance=num(d.maintenance),util=num(d.utilization)/100,ti=num(d.inputTps),to=num(d.outputTps),share=num(d.inputShare)/100;
-  if(![purchase,residual,months,power,electricity,hours,maintenance,util,ti,to,share].every(Number.isFinite)||
-   purchase<0||residual<0||residual>purchase||months<=0||power<0||electricity<0||hours<=0||hours>744||maintenance<0||
-   util<=0||util>1||ti<=0||to<=0||share<=0||share>=1)return;
-  monthlyCost=(purchase-residual)/months+power*hours*electricity+maintenance;
-  const activeSeconds=hours*3600*util;
-  input=monthlyCost*share/(ti*activeSeconds)*1000000;
-  output=monthlyCost*(1-share)/(to*activeSeconds)*1000000;
+  const estimate=estimateLocalCosts(d);if(!estimate)return;
+  ({input,output}=estimate.costs);monthlyCost=estimate.monthlyCost;
  }else{
   const fx=d.currency==='CNY'?1:num(d.exchange);
   input=num(d.externalInput)*fx;output=num(d.externalOutput)*fx;
