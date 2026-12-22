@@ -67,3 +67,5 @@
 .ee-version p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
 
 .ee-publish-note{margin:0;color:#6252ab;background:#f3f0ff;border-radius:9px;padding:10px 13px;font-size:13px;line-height:1.6}
+
+.ee-settings .ee-switch-setting{grid-column:1/-1}

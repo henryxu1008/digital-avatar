@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
 import {clearLegacyOfficialExperiments,saveExperimentTemplate,templatesFor,assignExperiment,archiveCourseExperimentTemplate,studentExperimentAction,reviewExperiment,finalizeExperimentReview,experimentClaimInfo} from '../src/experiments.ts';
-import {selfExperimentCatalog,selfExperimentRuns,startSelfExperiment,saveSelfExperiment,discardSelfExperiment} from '../src/self-experiments.ts';
+import {selfExperimentCatalog,selfExperimentRuns,startSelfExperiment,saveSelfExperiment,discardSelfExperiment,selfExperimentReviewQueue,finalizeSelfExperiment} from '../src/self-experiments.ts';
 
 const fields={title:'独立实验',references:'教材',guide:'操作步骤',acceptance:'提交结果',enabled:true};
 test('teacher owns independent templates and can reuse them across authorized courses',()=>{
@@ -38,7 +38,7 @@ test('self practice uses only enabled official projects and stays private withou
  const other={...student,id:'S002',name:'学生乙'};s={...s,users:[...s.users,other]};
  assert.deepEqual(selfExperimentCatalog(s,student).map(t=>t.id),[official.id]);
  assert.equal(startSelfExperiment(s,student,personal.id),s);
- assert.equal(startSelfExperiment(s,teacher,official.id),s);
+ assert.notEqual(startSelfExperiment(s,teacher,official.id),s);
  const started=startSelfExperiment(s,student,official.id),run=selfExperimentRuns(started,student)[0];
  assert.equal(startSelfExperiment(started,student,official.id),started);
  assert.equal(selfExperimentRuns(started,other).length,0);
@@ -180,4 +180,29 @@ test('official roster edits are bounded, audited and locked after work starts',(
  const nextRun=edited.experimentRuns.find(r=>r.assignmentId===a.id);
  const started=studentExperimentAction(edited,other,nextRun.id,'start');
  assert.equal(updateExperimentRoster(started,teacher,a.id,[student.id]),started);
+});
+
+test('open projects reward independent teachers and students only after platform review once',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:false,selfStudentRewardPoints:12.5,selfTeacherRewardPoints:25});
+ const t=s.experimentTemplates.find(x=>x.title===fields.title);
+ s=startSelfExperiment(s,student,t.id);s=startSelfExperiment(s,teacher,t.id);
+ const sr=selfExperimentRuns(s,student)[0],tr=selfExperimentRuns(s,teacher)[0];
+ const initial=s.personal[student.id].points,teacherPoints=s.personal[teacher.id].points;
+ s=saveSelfExperiment(s,student,sr.id,'学生成果',true);s=saveSelfExperiment(s,teacher,tr.id,'教师成果',true);
+ assert.equal(selfExperimentRuns(s,student)[0].status,'待平台终验');
+ assert.equal(s.personal[student.id].points,initial);
+ assert.equal(selfExperimentReviewQueue(s,teacher).length,0);
+ assert.equal(finalizeSelfExperiment(s,teacher,sr.id,true,'通过'),s);
+ s=finalizeSelfExperiment(s,admin,sr.id,false,'补充证据');
+ assert.equal(selfExperimentRuns(s,student)[0].status,'需补充');
+ s=saveSelfExperiment(s,student,sr.id,'补充成果',true);
+ s=finalizeSelfExperiment(s,admin,sr.id,true,'通过');
+ s=finalizeSelfExperiment(s,admin,tr.id,true,'通过');
+ assert.equal(s.personal[student.id].points,initial+12.5);
+ assert.equal(s.personal[teacher.id].points,teacherPoints+25);
+ assert.equal(finalizeSelfExperiment(s,admin,sr.id,true,'重复'),s);
+ assert.equal(startSelfExperiment(s,student,t.id),s);
+ assert.equal(startSelfExperiment(s,teacher,t.id),s);
 });
