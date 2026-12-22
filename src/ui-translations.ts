@@ -767,6 +767,7 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 覆盖已达标|Coverage target met
 覆盖未达标|Coverage target not met
 年度覆盖|Annual coverage
+查看安排|View assignment
 参与学生与进度|Participants and progress
 已到账|Credited
 已验收|Approved

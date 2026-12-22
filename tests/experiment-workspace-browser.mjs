@@ -83,7 +83,7 @@ try {
  await p.setViewportSize({width:1440,height:900});await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验成果');
  await btn('教师初验').first().click();const review=p.getByRole('dialog',{name:'教师初验'});await review.getByLabel('验收意见').fill('成果符合要求');await review.getByRole('button',{name:'初验通过并提交终验'}).click();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
- await btn('平台终验').first().click();const platformReview=p.getByRole('dialog',{name:'平台终验'});await platformReview.getByLabel('终验意见').fill('平台核验通过');await platformReview.getByRole('button',{name:'终验通过并结算'}).click();
+ await p.getByRole('tab',{name:/待终验/}).click();await btn('平台终验').first().click();const platformReview=p.getByRole('dialog',{name:'平台终验'});await platformReview.getByLabel('终验意见').fill('平台核验通过');await platformReview.getByRole('button',{name:'终验通过并结算'}).click();
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','我的实验');await p.getByText('已到账 12.5 积分',{exact:true}).waitFor();
  await btn('查看结果').click();await runDialog.getByRole('button',{name:'查看积分流水'}).click();await p.getByRole('heading',{name:'实验积分',exact:true}).first().waitFor();
  const paid=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).personal.S001.ledger.filter(l=>l.reason.startsWith('实验验收奖励')));assert.equal(paid.length,1);assert.equal(paid[0].amount,12.5);
@@ -153,6 +153,8 @@ try {
  await btn('自主练习').click();assert.equal(await p.getByRole('heading',{name:'仅教师安排测试'}).count(),0);
  await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验项目库');
  const officialCard=p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'});
+ assert.equal(await officialCard.getByText('更多操作',{exact:true}).count(),0);
+ assert.equal(await officialCard.getByRole('button',{name:'复制项目'}).count(),0);
  await officialCard.getByRole('button',{name:'领取并安排'}).click();
  const arrangeDialog=p.getByRole('dialog',{name:'安排课程实验'});
  await arrangeDialog.getByLabel('截止日期').fill('2099-04-01');
@@ -160,7 +162,7 @@ try {
  await arrangeDialog.getByRole('button',{name:/全选班级/}).click();
  await arrangeDialog.getByRole('button',{name:'确认发布'}).click();
  await route('教师端','实验项目库');
- await p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'}).getByRole('button',{name:'查看我的安排'}).click();
+ await p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'}).getByRole('button',{name:'查看安排'}).click();
  const claimed=p.getByRole('dialog',{name:'实验安排详情'});await claimed.getByRole('heading',{name:'参与学生与进度'}).waitFor();
  const assignmentBox=await claimed.boundingBox(),stepsBox=await claimed.getByRole('heading',{name:'实验步骤'}).boundingBox(),progressBox=await claimed.getByRole('heading',{name:'参与学生与进度'}).boundingBox();
  assert.ok(assignmentBox.width>800&&progressBox.x>stepsBox.x,'实验安排在桌面端横向分栏');
@@ -226,7 +228,7 @@ try {
  const studentSelf=p.getByRole('dialog',{name:'自主练习记录'});
  await studentSelf.getByLabel('练习记录').fill('学生独立成果');await studentSelf.getByRole('button',{name:'提交平台终验'}).click();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
- for(let i=0;i<2;i++){await btn('自主实验终验').first().click();const review=p.getByRole('dialog',{name:'自主实验终验'});await review.getByLabel('终验意见').fill('核验通过');await review.getByRole('button',{name:'通过并结算'}).click()}
+ await p.getByRole('tab',{name:/待终验/}).click();for(let i=0;i<2;i++){await btn('自主实验终验').first().click();const review=p.getByRole('dialog',{name:'自主实验终验'});await review.getByLabel('终验意见').fill('核验通过');await review.getByRole('button',{name:'通过并结算'}).click()}
  const openBalances=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.ok(openBalances.personal.S001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
  assert.ok(openBalances.personal.T001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
