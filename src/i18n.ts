@@ -1,5 +1,7 @@
+import {formatLocalized} from './localized-messages';
 import {useSyncExternalStore} from 'react';
 import {extraTranslations} from './ui-translations';
+import {routingTranslations} from './routing-translations';
 import {serviceLabel} from './service-terminology';
 
 export type Language='zh'|'en';
@@ -26,6 +28,8 @@ export function applyDefaultLanguage(next:Language,explicit=false){
  if(typeof document!=='undefined')document.documentElement.lang=next==='zh'?'zh-CN':'en';
  listeners.forEach(fn=>fn());
 }
+export function joinLabel(...parts:string[]){return parts.join(language==='en'?' ':'')}
+export function formatMessage(key:string,values:Record<string,string|number>){return formatLocalized(language,key,values)}
 export function useLanguage(){return useSyncExternalStore(subscribe,getLanguage,getLanguage)}
 
 const entries=`选择智能服务|Select AI Services
@@ -264,15 +268,28 @@ AI出题|AI Question Builder
 该学号与其他学生的账号或手机号冲突。|This student number conflicts with another student’s account or phone.
 入学年份须为 2000 至 2100 之间的整数。|Enter a whole admission year between 2000 and 2100.
 未保存，请检查个人信息是否有效或已发生变化。|Unable to save. Check your information for changes or invalid values.`;
-const dictionary=new Map((entries+'\n'+extraTranslations).split('\n').map(line=>{const i=line.indexOf('|');return [line.slice(0,i),line.slice(i+1)]}));
+const dictionary=new Map((entries+'\n'+extraTranslations+'\n'+routingTranslations).split('\n').map(line=>{const i=line.indexOf('|');return [line.slice(0,i),line.slice(i+1)]}));
 
+const missingTranslations=new Set<string>();
+export const getMissingTranslations=()=>[...missingTranslations];
 export function translate(value:string):string{
  const label=serviceLabel(value);
  if(language==='zh')return label;
  const serviceNames:Record<string,string>={'智能服务':'Intelligent Services','服务管理':'Service Management','平台服务':'Platform Services','师生服务':'Teacher and Student Services','课程专属服务':'Course-exclusive Service','智能服务与订单':'Intelligent Services and Orders','服务对话':'Service Conversation','服务会话':'Service Conversation','服务收益':'Service Revenue','服务对话轮次':'Service Conversation Turns','前往智能服务':'Go to Intelligent Services','暂无已发布服务':'No published services yet','服务详情':'Service Details','服务名称':'Service Name','课程服务':'Course Services','课程与服务':'Courses and Services'};
  const adminNames:Record<string,string>={'资源广场管理':'Resource Marketplace Management','知识库管理':'Knowledge Base Management'};
  const exact=adminNames[label]||serviceNames[label]||dictionary.get(label)||dictionary.get(value);if(exact)return exact;
+ const trimmed=value.trim();
+ if(trimmed!==value){const translated=dictionary.get(trimmed);if(translated)return value.slice(0,value.indexOf(trimmed))+translated+value.slice(value.indexOf(trimmed)+trimmed.length)}
  // Translate UI labels around dynamic values without translating user data.
  for(const [zh,en] of [['你好，','Hello, '],['搜索','Search '],['取消收藏 ','Remove favorite ']] as const){if(value.startsWith(zh))return en+value.slice(zh.length)}
+ const suffixes: [string,string][]=[[' 的模型已失效',' model is unavailable'],['的模型已失效、重复或不适用',' has an unavailable, duplicate or ineligible model']];
+ for(const [suffix,translated] of suffixes){
+  if(value.endsWith(suffix)){const prefix=value.slice(0,-suffix.length).trim();const label=dictionary.get(prefix);if(label)return label+translated}
+ }
+ try{
+  if(typeof localStorage!=='undefined'&&localStorage.getItem('digital-avatar-i18n-audit')==='1'&&/[\u3400-\u9fff]/.test(value)&&!missingTranslations.has(value)){
+   missingTranslations.add(value);console.warn('[i18n] Missing English translation:',value);
+  }
+ }catch{}
  return value;
 }

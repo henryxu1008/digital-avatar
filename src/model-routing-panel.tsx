@@ -1,3 +1,4 @@
+import {translate as tr, formatMessage} from './i18n';
 import {useEffect,useRef,useState} from 'react';
 import {RoutingTabs,RoutingPanel} from './routing-tabs';
 import type {RoutingTab} from './routing-tabs';
@@ -98,7 +99,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
   if(conflict||validation.length)return;
   if(!draft.automaticRouting&&draft.defaultModelId!==routingFor(store).defaultModelId){
    const inherited=store.courses.filter(c=>!draft.courseModels?.[c.id]&&routingScenes.some(scene=>!draft.scenes[scene])).length;
-   if(!window.confirm('更改默认模型可能影响 '+inherited+' 门在部分场景使用默认模型的课程。确定保存？'))return;
+   if(!window.confirm(formatMessage('routingDefaultWarning',{count:inherited})))return;
   }
   const next=saveRouting(store,user,draft,'场景路由');if(next===store){notify('保存失败，请检查模型及授权配置。');return}
   baseline.current=routingSnapshot(routingFor(next));setDraft(structuredClone(routingFor(next)));setStore(next);setResult('');setSelectedRows([]);setBulkModel('');notify('模型分配已保存。');
@@ -126,13 +127,13 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
    const policy=routingFor(source);
    if(policy.restrictUsers&&!policy.allowedUserIds.includes(u.id)){setResult('未列入模型调用白名单。');return}
    const model=mediaRouteModel(source,testKind,u.role);
-   setResult(model?{model:model.name,location:model.mediaBilling?.scope==='local'?'本地':'外部',details:[model.mediaBilling?.rates[testKind]+' 积分 / '+(testKind==='image-generation'?'张':'秒')]}:'没有可用的媒体模型。');return;
+   setResult(model?{model:model.name,location:model.mediaBilling?.scope==='local'?'本地':'外部',details:[formatMessage('routingMediaRate',{rate:model.mediaBilling?.rates[testKind]??'',unit:tr(testKind==='image-generation'?'张':'秒')})]}:'没有可用的媒体模型。');return;
   }
   const courseId=testCourse?+testCourse:undefined;
   const r=previewConversationRoute(source,u,testScene,{text:testText,hasImage:testImage},courseId);
   const backups=r.modelId!==undefined?textFallbacks(source,r.modelId,courseId,false,testImage):[];
-  const routeLabel=r.source==='automatic'?(r.fallbackToGeneral?'复杂推理未匹配，使用普通问答模型':'全自动匹配：'+smartGroupLabels[r.group!]):r.source==='smart'?'智能匹配：'+smartGroupLabels[r.group!]:r.source==='capability'?'图片理解能力配置':r.source==='pinned'?'课程单独指定':'场景或默认配置';
-  setResult(r.error||{model:store.models.find(m=>m.id===r.modelId)?.name||'',location:r.local?'本地':'外部',details:[routeLabel,backups.length?'候选备用：'+backups.map(m=>m.name).join('、'):'无适用备用']})}
+  const routeLabel=r.source==='automatic'?(r.fallbackToGeneral?'复杂推理未匹配，使用普通问答模型':formatMessage('routingAutomatic',{group:tr(smartGroupLabels[r.group!])})):r.source==='smart'?formatMessage('routingSmart',{group:tr(smartGroupLabels[r.group!])}):r.source==='capability'?'图片理解能力配置':r.source==='pinned'?'课程单独指定':'场景或默认配置';
+  setResult(r.error||{model:store.models.find(m=>m.id===r.modelId)?.name||'',location:r.local?'本地':'外部',details:[routeLabel,backups.length?formatMessage('routingBackups',{names:backups.map(m=>m.name).join(', ')}):'无适用备用']})}
  useEffect(()=>{if(!dirty)return;const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''};window.addEventListener('beforeunload',guard);return ()=>window.removeEventListener('beforeunload',guard)},[dirty]);
  useEffect(()=>{
   if(!leaveGuard||(!dirty&&!conflict))return;
@@ -144,18 +145,18 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  <section className="routing-section"><h3>选模方式</h3><label className="source"><input type="checkbox" checked={!!draft.automaticRouting} onChange={e=>patch({automaticRouting:e.target.checked})}/>全自动选模</label>
  <p className="muted">{draft.automaticRouting?'根据请求类型从已启用、已接入的模型中自动选择。新增模型会自动参与，课程与服务单独指定仍优先。媒体生成按对应类型预选模型，提交前可查看费率。':'手动指定默认模型、场景和候选顺序。'}</p></section>
  {conflict&&<p role="alert">配置已在其他页面更新，请重置后重新修改。</p>}
- {!!validation.length&&<div role="alert"><strong>保存前请处理以下问题</strong><ul>{validation.map(i=><li key={i}>{i}</li>)}</ul></div>}
- {!!blockedSensitive.length&&<div role="alert"><p>有 {blockedSensitive.length} 门敏感课程尚未在所有场景使用本地模型。相关调用将被拒绝。</p><button onClick={()=>{setActiveTab('assignments');setTab('courses');setQuery('');setFilter('sensitive');setPageNo(1);setSelectedRows([]);setBulkModel('')}}>查看敏感课程</button></div>}
+ {!!validation.length&&<div role="alert"><strong>保存前请处理以下问题</strong><ul>{validation.map(i=><li key={i}>{tr(i)}</li>)}</ul></div>}
+ {!!blockedSensitive.length&&<div role="alert"><p>{formatMessage('routingSensitiveWarning',{count:blockedSensitive.length})}</p><button onClick={()=>{setActiveTab('assignments');setTab('courses');setQuery('');setFilter('sensitive');setPageNo(1);setSelectedRows([]);setBulkModel('')}}>查看敏感课程</button></div>}
  {!!issues.length&&<div><button onClick={()=>{if(window.confirm('移除失效引用后，部分课程或服务可能恢复继承，备用切换也可能关闭。仅修改草稿，是否继续？'))setDraft(d=>pruneRoutingReferences(store,d))}}>从草稿移除失效配置</button></div>}
  <RoutingTabs active={activeTab} onChange={setActiveTab}/>
  <RoutingPanel id="basic" active={activeTab}>{draft.automaticRouting?<section className="routing-section"><h3>自动选择规则</h3>
  <label className="source"><input type="checkbox" checked={draft.smartRouting?.preferLowCost??true} onChange={e=>patch({smartRouting:{...(draft.smartRouting||emptySmartRouting()),preferLowCost:e.target.checked}})}/>优先选择已填写成本较低的文本模型</label>
  <p className="muted">{(draft.smartRouting?.preferLowCost??true)?'按模型目录中的输入与输出成本以 3∶1 估算。未填写成本的模型排在已填写的模型之后。':'文本模型按目录编号顺序选择。'}媒体生成按所选类型的积分费率预选。</p>
  <label className="source"><input type="checkbox" checked={!!failover.platformProducts} onChange={e=>setFail({platformProducts:e.target.checked})}/>允许平台服务自动故障切换</label>
- <p className="muted">课程文本请求失败时自动尝试其他符合条件的模型。超时可能已产生费用。敏感课程仅使用本地模型，媒体请求提交后不自动重试。</p>
+ <p className="muted">{tr("课程文本请求失败时自动尝试其他符合条件的模型。超时可能已产生费用。敏感课程仅使用本地模型，媒体请求提交后不自动重试。")}</p>
  {!models.length&&<p role="status">暂无已接入的文本模型。{canManageAdminPage(store,user,'模型管理')&&<button onClick={openModels}>前往模型目录</button>}</p>}</section>:<>
  <div className="routing-basics"><section className="training-table routing-default"><div className="routing-kicker">01 · 基础设置</div><h3>默认文本模型</h3><label className="field">文本默认模型<select value={draft.defaultModelId||''} onChange={e=>changeDefault(+e.target.value||undefined)}><option value="">请选择默认模型</option>{draft.defaultModelId&&!models.some(m=>m.id===draft.defaultModelId)&&<option value={draft.defaultModelId}>已失效模型</option>}{models.map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
- <p className="muted">课程没有单独指定模型或教学场景模型时，使用此模型。平台服务默认使用服务绑定的模型。</p>
+ <p className="muted">{tr("课程没有单独指定模型或教学场景模型时，使用此模型。平台服务默认使用服务绑定的模型。")}</p>
  {!models.length&&<p role="status">暂无可用文本模型。{canManageAdminPage(store,user,'模型管理')&&<button onClick={openModels}>前往模型目录</button>}</p>}</section>
  <section className="training-table routing-failover"><div className="routing-kicker">02 · 可选设置</div><h3>故障自动切换</h3><label className="source"><input type="checkbox" disabled={!failover.enabled&&!models.some(m=>m.id!==draft.defaultModelId)} checked={failover.enabled} onChange={e=>setFail({enabled:e.target.checked})}/>启用文本故障自动切换</label>
  <p className="muted">连接失败、超时、限流或服务端异常时依次尝试备用模型。超时请求可能已产生费用。</p>{!failover.enabled&&!models.some(m=>m.id!==draft.defaultModelId)&&<p className="muted">需要另一个可用模型才能启用备用切换。{canManageAdminPage(store,user,'模型管理')&&<button onClick={openModels}>前往模型目录</button>}</p>}
@@ -165,16 +166,16 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  <button disabled={!backup||+backup===draft.defaultModelId||!models.some(m=>m.id===+backup)||failover.modelIds.includes(+backup)} onClick={()=>{setFail({modelIds:[...failover.modelIds,+backup]});setBackup('')}}>添加备用</button></div>}
  <small className="muted">最多设置 3 个备用。默认模型不会出现在备用候选中。</small>
  <label className="field">单次等待时间<select value={failover.timeoutSeconds} onChange={e=>setFail({timeoutSeconds:+e.target.value})}>{[15,30,60].map(n=><option key={n} value={n}>{n} 秒</option>)}</select></label>
- <label className="source"><input type="checkbox" checked={failover.platformProducts} onChange={e=>setFail({platformProducts:e.target.checked})}/>允许平台服务使用备用模型</label><small className="muted">备用模型的回答可能不同。敏感课程仅使用本地模型，个人广场服务不自动切换。</small></>}</section></div><details className="routing-advanced"><summary>教学场景高级设置</summary><div><h3>教学场景设置</h3><p className="muted">课程单独指定优先于场景设置，场景未指定时使用默认模型。</p>{routingScenes.map(scene=><label className="field" key={scene}>{scene}<select value={draft.scenes[scene]||''} onChange={e=>{const scenes={...draft.scenes};if(e.target.value)scenes[scene]=+e.target.value;else delete scenes[scene];patch({scenes})}}><option value="">使用默认文本模型</option>{models.map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>)}</div></details>
+ <label className="source"><input type="checkbox" checked={failover.platformProducts} onChange={e=>setFail({platformProducts:e.target.checked})}/>允许平台服务使用备用模型</label><small className="muted">备用模型的回答可能不同。敏感课程仅使用本地模型，个人广场服务不自动切换。</small></>}</section></div><details className="routing-advanced"><summary>教学场景高级设置</summary><div><h3>教学场景设置</h3><p className="muted">课程单独指定优先于场景设置，场景未指定时使用默认模型。</p>{routingScenes.map(scene=><label className="field" key={scene}>{tr(scene)}<select value={draft.scenes[scene]||''} onChange={e=>{const scenes={...draft.scenes};if(e.target.value)scenes[scene]=+e.target.value;else delete scenes[scene];patch({scenes})}}><option value="">使用默认文本模型</option>{models.map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>)}</div></details>
  <CapabilityRouteEditor value={draft.capabilityRoutes} models={store.models} onChange={capabilityRoutes=>patch({capabilityRoutes})}/></>}
  </RoutingPanel>
  <RoutingPanel id="smart" active={activeTab}>{draft.automaticRouting?<section className="routing-section"><h3>自动匹配能力</h3><div className="smart-order-grid">{smartGroups.map(group=>{
   const candidates=automaticTextModels(store,group,false,false,draft.smartRouting?.preferLowCost??true);
-  return <div className="smart-order" key={group}><h4>{smartGroupLabels[group]}</h4><p className="muted">符合条件 {candidates.length} 个模型。</p>
+  return <div className="smart-order" key={group}><h4>{tr(smartGroupLabels[group])}</h4><p className="muted">符合条件 {formatMessage('routingCandidateCount',{count:candidates.length})}</p>
    {candidates.length?<details><summary>查看候选顺序</summary><ol>{candidates.map(m=><li key={m.id}>{m.provider} · {m.name}</li>)}</ol></details>:<small className="muted">{group==='reasoning'?'无推理模型时使用普通问答模型。':'请先接入符合能力要求的模型。'}</small>}</div>
  })}</div><h3>媒体生成</h3><div className="smart-order-grid">{mediaTasks.map(task=>{
   const candidates=automaticMediaModels(store,task);
-  return <div className="smart-order" key={task}><h4>{mediaTaskLabels[task]}</h4><p className="muted">{candidates.length?'预选 · '+candidates[0].name:'暂无可用模型'}</p>
+  return <div className="smart-order" key={task}><h4>{tr(mediaTaskLabels[task])}</h4><p className="muted">{candidates.length?'预选 · '+candidates[0].name:'暂无可用模型'}</p>
    {!!candidates.length&&<details><summary>查看候选顺序</summary><ol>{candidates.map(m=><li key={m.id}>{m.provider} · {m.name} · {m.mediaBilling?.rates[task]} 积分 / {task==='image-generation'?'张':'秒'}</li>)}</ol></details>}</div>
  })}</div><p className="muted">自动读取模型目录。复杂推理无匹配时使用普通问答模型，图片理解需要支持传图的模型。媒体按积分费率从低到高预选。</p>
  {canManageAdminPage(store,user,'模型管理')&&<button onClick={openModels}>前往模型目录</button>}</section>:<SmartRoutingEditor value={draft.smartRouting} models={store.models} onChange={smartRouting=>patch({smartRouting})} onModels={canManageAdminPage(store,user,'模型管理')?openModels:undefined}/>}</RoutingPanel>
@@ -185,7 +186,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  <button disabled={!bulkAllowed} onClick={applyBulk}>应用到草稿</button><button onClick={()=>{setSelectedRows([]);setBulkModel('')}}>清空选择</button>
  {bulkModel&&!bulkChanges&&<small className="muted">所选项目已使用该配置。</small>}
  {sensitiveSelected&&bulkModel&&!bulkLocalSafe&&<small>敏感课程须使用本地模型，继承配置也须全部指向本地模型。</small>}</>}</div>
- <div className="table-wrap routing-table"><table><thead><tr><th>选择</th><th>名称</th><th>使用模型</th><th>分配方式</th><th>操作</th></tr></thead><tbody>{visibleRows.map(r=><tr key={r.id}><td><input type="checkbox" aria-label={'选择 '+r.name} checked={selectedValid.includes(r.id)} onChange={e=>setSelectedRows(ids=>e.target.checked?[...new Set([...ids,r.id])]:ids.filter(id=>id!==r.id))}/></td><td>{r.name}{r.sensitive&&<small className="muted"> · 仅本地</small>}</td><td>{r.model?(store.models.find(m=>m.id===r.model)?.name||'模型已失效'):tab==='courses'?'沿用教学场景或默认模型':'服务绑定模型'}</td><td>{r.model?'单独指定':'继承配置'}</td><td><div className="actions"><button onClick={()=>setEditing(r)}>设置</button></div></td></tr>)}</tbody></table></div>
+ <div className="table-wrap routing-table"><table><thead><tr><th>选择</th><th>名称</th><th>使用模型</th><th>分配方式</th><th>操作</th></tr></thead><tbody>{visibleRows.map(r=><tr key={r.id}><td><input type="checkbox" aria-label={'选择 '+r.name} checked={selectedValid.includes(r.id)} onChange={e=>setSelectedRows(ids=>e.target.checked?[...new Set([...ids,r.id])]:ids.filter(id=>id!==r.id))}/></td><td>{r.name}{r.sensitive&&<small className="muted"> {tr("· 仅本地")}</small>}</td><td>{r.model?(store.models.find(m=>m.id===r.model)?.name||'模型已失效'):tab==='courses'?'沿用教学场景或默认模型':'服务绑定模型'}</td><td>{r.model?'单独指定':'继承配置'}</td><td><div className="actions"><button onClick={()=>setEditing(r)}>设置</button></div></td></tr>)}</tbody></table></div>
  {!filtered.length&&<p className="muted">{rows.length?'暂无匹配记录。':tab==='courses'?'暂无课程。':'暂无平台服务。'} {(query||filter!=='all')&&<button onClick={()=>{setQuery('');setFilter('all');setPageNo(1)}}>清除筛选</button>}</p>}<div className="points-pagination">共 {filtered.length} 条 {pages>1&&<><button disabled={currentPage===1} onClick={()=>setPageNo(currentPage-1)}>上一页</button><span>{currentPage}/{pages}</span><button disabled={currentPage===pages} onClick={()=>setPageNo(currentPage+1)}>下一页</button></>}</div></section></RoutingPanel>
  <RoutingPanel id="security" active={activeTab}><section className="routing-section"><h3>安全与调用限制</h3><p className="muted">敏感课程在「课程与服务」中设置，只允许本地模型。</p>
  <label className="source"><input type="checkbox" checked={!!draft.allowCourseWebSearch} onChange={e=>patch({allowCourseWebSearch:e.target.checked})}/>允许课程配置联网权限</label><p className="muted">此项控制课程的联网授权。实际检索需服务支持，敏感课程始终禁止联网检索。</p>
@@ -199,23 +200,23 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  {testKind==='conversation'&&<>
  <div className="field"><label htmlFor="routing-test-course">使用课程（可选）</label>{store.courses.length>8&&<input aria-label="搜索测试课程" placeholder="搜索课程" value={testCourseQuery} onChange={e=>setTestCourseQuery(e.target.value)}/>}
  <select id="routing-test-course" aria-label="测试课程" value={testCourse} onChange={e=>{setTestCourse(e.target.value);setResult('')}}><option value="">不指定课程</option>{invalidTestCourse&&<option value={testCourse} disabled>课程已删除</option>}{testCourses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
- <label className="field routing-preview-wide">教学场景<select aria-label="测试场景" value={testScene} onChange={e=>{setTestScene(e.target.value as typeof testScene);setResult('')}}>{routingScenes.map(s=><option key={s}>{s}</option>)}</select></label>
+ <label className="field routing-preview-wide">教学场景<select aria-label="测试场景" value={testScene} onChange={e=>{setTestScene(e.target.value as typeof testScene);setResult('')}}>{routingScenes.map(s=><option key={s} value={s}>{tr(s)}</option>)}</select></label>
  <label className="field routing-preview-wide">模拟问题<textarea maxLength={2000} value={testText} placeholder="例如：请逐步推导这个公式。留空按普通问答测试。" onChange={e=>{setTestText(e.target.value);setResult('')}}/></label>
  </>}
  </div>
- <details className="routing-preview-advanced"><summary><span>高级设置</span>{(testKind!=='conversation'||testImage)&&<small>{testKind==='conversation'?'包含图片':mediaTaskLabels[testKind]}</small>}</summary>
+ <details className="routing-preview-advanced"><summary><span>高级设置</span>{(testKind!=='conversation'||testImage)&&<small>{testKind==='conversation'?'包含图片':tr(mediaTaskLabels[testKind])}</small>}</summary>
  <label className="field">使用哪份配置<select aria-label="验证配置来源" value={previewSource} onChange={e=>setPreviewSource(e.target.value as 'saved'|'draft')}><option value="saved">已保存配置</option><option value="draft" disabled={conflict||!!validation.length}>当前草稿{conflict||validation.length?'（请先修正问题）':''}</option></select></label>
- <label className="field">模拟任务类型<select aria-label="验证类型" value={testKind} onChange={e=>{setTestKind(e.target.value as typeof testKind);setTestImage(false);setResult('')}}><option value="conversation">对话与图片理解</option>{mediaTasks.map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}</select></label>
+ <label className="field">模拟任务类型<select aria-label="验证类型" value={testKind} onChange={e=>{setTestKind(e.target.value as typeof testKind);setTestImage(false);setResult('')}}><option value="conversation">对话与图片理解</option>{mediaTasks.map(t=><option key={t} value={t}>{tr(mediaTaskLabels[t])}</option>)}</select></label>
  {testKind==='conversation'?<label className="source"><input type="checkbox" checked={testImage} onChange={e=>{setTestImage(e.target.checked);setResult('')}}/>模拟用户上传图片</label>:<p className="muted">媒体任务仅检查模型选择和白名单，不检查余额。</p>}
- <small className="muted">有未保存修改时，可选择当前草稿预览效果。</small></details>
+ <small className="muted">{tr("有未保存修改时，可选择当前草稿预览效果。")}</small></details>
  {!eligibleUsers.length&&<p role="status">暂无启用的学生或教师账号可供模拟。</p>}
  {eligibleUsers.length>0&&!validTestUser&&<p className="muted" role="status">请选择有效的学生或教师账号。</p>}
  {invalidTestCourse&&<p className="muted" role="status">所选课程已删除，请重新选择或选择不指定课程。</p>}
  {invalidPreviewSource&&<p className="muted" role="status">草稿已失效，请在高级设置中切换至已保存配置。</p>}
  <div className="routing-preview-footer"><small className="muted">仅模拟，不调用模型或扣积分</small><button className="primary routing-preview-submit" disabled={!validTestUser||invalidTestCourse||invalidPreviewSource} onClick={check}>查看选模结果</button></div>
  {result&&<div ref={previewResultRef} className={'routing-preview-result'+(typeof result==='string'?' is-error':'')} role="status">
-  {typeof result!=='string'?<><small>已选中模型</small><div className="routing-preview-model"><strong>{result.model}</strong><span>{result.location}</span></div>
-   {result.details.map((part,i)=><p key={i}>{part}</p>)}</>:<><strong>未能选中模型</strong><p>{result}</p></>}
+  {typeof result!=='string'?<><small>已选中模型</small><div className="routing-preview-model"><strong>{result.model}</strong><span>{tr(result.location)}</span></div>
+   {result.details.map((part,i)=><p key={i}>{tr(part)}</p>)}</>:<><strong>未能选中模型</strong><p>{tr(result)}</p></>}
  </div>}
  </section></div></div>}
  {editing&&<div className="overlay" onClick={requestClose}><div className="modal" ref={dialog} role="dialog" aria-modal="true" aria-label="设置模型分配" onClick={e=>e.stopPropagation()}><h2>设置 · {editing.name}</h2><p className="muted">选择使用的模型，或在下拉框中恢复默认规则。应用后需保存配置。</p><label className="field">指定模型<select value={editing.model||''} onChange={e=>setEditing({...editing,model:+e.target.value})}>{options}</select></label>{tab==='courses'&&<label className="source"><input type="checkbox" checked={editing.sensitive} onChange={e=>setEditing({...editing,sensitive:e.target.checked})}/>敏感课程仅使用本地模型</label>}

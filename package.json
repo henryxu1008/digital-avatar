@@ -12,7 +12,8 @@
     "test:payments": "node --test tests/payments.test.mjs",
     "test:identity": "node --experimental-strip-types --test tests/identity.test.mjs",
     "test:browser": "node tests/identity-browser.mjs",
-    "test:browser:all": "node tests/run-browser-tests.mjs"
+    "test:browser:all": "node tests/run-browser-tests.mjs",
+    "check:localization": "node tests/localization-audit.mjs"
   },
   "dependencies": {
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",

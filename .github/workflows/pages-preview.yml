@@ -23,6 +23,8 @@ jobs:
       release_sha: ${{ steps.release.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Verify exact source revision
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-node@v4
@@ -35,6 +37,7 @@ jobs:
           restore-keys: npm-${{ runner.os }}-node22-
       - run: npm ci --no-audit --no-fund --prefer-offline
       - run: node --experimental-strip-types --test tests/*.test.mjs
+      - run: npm run check:localization -- --changed
       - run: npm run build -- --base=./
         env:
           VITE_VERIFICATION_API_URL: ${{ vars.VITE_VERIFICATION_API_URL }}

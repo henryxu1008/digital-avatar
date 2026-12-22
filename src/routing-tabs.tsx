@@ -1,3 +1,4 @@
+import {translate as tr} from './i18n';
 import type {KeyboardEvent,ReactNode} from 'react';
 
 export const routingTabs=[
@@ -21,7 +22,7 @@ export function RoutingTabs({active,onChange}:{active:RoutingTab;onChange:(tab:R
  }
  return <div className="routing-tab-scroll"><div className="routing-tab-list" role="tablist" aria-label="路由配置分区">
   {routingTabs.map((tab,index)=><button key={tab.id} id={'routing-tab-'+tab.id} role="tab" type="button" aria-selected={active===tab.id}
-   aria-controls={'routing-panel-'+tab.id} tabIndex={active===tab.id?0:-1} onKeyDown={e=>navigate(e,index)} onClick={()=>onChange(tab.id)}>{tab.label}</button>)}
+   aria-controls={'routing-panel-'+tab.id} tabIndex={active===tab.id?0:-1} onKeyDown={e=>navigate(e,index)} onClick={()=>onChange(tab.id)}>{tr(tab.label)}</button>)}
  </div></div>;
 }
 
