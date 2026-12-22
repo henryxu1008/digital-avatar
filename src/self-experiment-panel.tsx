@@ -14,7 +14,7 @@ export function SelfExperimentPanel({store,user,setStore,notify,onDirtyChange}:{
  const dialogRef=useDialogKeyboard(!!active,close);
  const open=(id:string,value:string)=>{setSelected(id);setResult(value);setBaseline(value)};
  function start(id:string){
-  const existing=runs.find(r=>r.templateId===id&&r.status==='进行中');
+  const existing=runs.find(r=>r.templateId===id&&(r.status==='进行中'||r.status==='需补充'));
   if(existing){open(existing.id,existing.result);return}
   const next=startSelfExperiment(store,user,id);
   if(next===store){notify('项目已停用或无法开始练习');return}
@@ -31,32 +31,32 @@ export function SelfExperimentPanel({store,user,setStore,notify,onDirtyChange}:{
   if(!active)return;
   const next=saveSelfExperiment(store,user,active.id,result,complete);
   if(next===store){notify('请填写有效的练习记录');return}
-  setStore(next);setBaseline(result.trim());notify(complete?'自主练习已完成':'练习进度已保存');
+  setStore(next);setBaseline(result.trim());notify(complete?(active.rewardPoints?'已提交平台终验':'自主练习已完成'):'练习进度已保存');
   if(complete)setSelected(null);
   else setResult(result.trim());
  }
  const matches=(text:string)=>text.toLowerCase().includes(query.trim().toLowerCase());
  const visible=catalog.filter(t=>matches(t.title+' '+t.references)),records=runs.filter(r=>matches(r.title+' '+r.references));
  return <div className="self-experiment-panel">
-  <div className="course-list-toolbar"><div className="experiment-toolbar-title"><h2>自主练习</h2><p>自由练习已开放的官方项目，记录仅本人可见。</p></div>
+  <div className="course-list-toolbar"><div className="experiment-toolbar-title"><h2>自主练习</h2><p>领取开放的官方项目并完成练习。有奖励的成果提交平台终验。</p></div>
    <input aria-label="搜索自主练习" placeholder="搜索项目名称或资料" value={query} onChange={e=>setQuery(e.target.value)}/>
   </div>
   <div className="self-experiment-tabs" aria-label="自主练习分类">{(['项目','我的记录'] as const).map(t=><button key={t} aria-pressed={tab===t} className={tab===t?'primary':''} onClick={()=>setTab(t)}>{t} · {t==='项目'?catalog.length:runs.length}</button>)}</div>
   {tab==='项目'?<div className="experiment-library-grid">{visible.map(t=><article className="experiment-library-card" key={t.id}>
-   <div className="experiment-card-head"><span className="experiment-code">官方项目</span></div><h3>{t.title}</h3><p>{t.references}</p>
-   <div className="actions experiment-card-actions"><button className="primary" onClick={()=>start(t.id)}>{runs.some(r=>r.templateId===t.id&&r.status==='进行中')?'继续练习':'开始练习'}</button></div>
+   <div className="experiment-card-head"><span className="experiment-code">官方项目</span></div><h3>{t.title}</h3><p>{t.references}</p><small className="muted">完成奖励 {(user.role==='教师端'?t.selfTeacherRewardPoints:t.selfStudentRewardPoints)||0} 积分</small>
+   <div className="actions experiment-card-actions"><button className="primary" disabled={runs.some(r=>r.templateId===t.id&&r.status==='待平台终验')||!!(user.role==='教师端'?t.selfTeacherRewardPoints:t.selfStudentRewardPoints)&&runs.some(r=>r.templateId===t.id&&r.status==='已完成')} onClick={()=>start(t.id)}>{runs.some(r=>r.templateId===t.id&&r.status==='待平台终验')?'等待终验':runs.some(r=>r.templateId===t.id&&(r.status==='进行中'||r.status==='需补充'))?'继续练习':'开始练习'}</button></div>
   </article>)}</div>:<div className="experiment-library-grid">{records.map(r=><article className="experiment-library-card" key={r.id}>
    <div className="experiment-card-head"><span className="status">{r.status}</span></div><h3>{r.title}</h3><p>更新于 {new Date(r.updatedAt).toLocaleString('zh-CN')}</p>
-   <div className="actions experiment-card-actions"><button onClick={()=>open(r.id,r.result)}>{r.status==='进行中'?'继续练习':'查看记录'}</button></div>
+   <div className="actions experiment-card-actions"><button onClick={()=>open(r.id,r.result)}>{r.status==='进行中'||r.status==='需补充'?'继续练习':'查看记录'}</button></div>
   </article>)}</div>}
  {!(tab==='项目'?visible.length:records.length)&&<section className="experiment-empty"><h3>{query?'没有匹配的练习':tab==='项目'?'暂无开放的官方项目':'暂无练习记录'}</h3><p>{query?'试试其他关键词。':tab==='项目'?'平台开放官方实验后可在这里开始自主练习。':'从项目列表开始练习后，记录会显示在这里。'}</p>
   {query?<button onClick={()=>setQuery('')}>清除搜索</button>:tab==='我的记录'?<button onClick={()=>setTab('项目')}>查看项目</button>:null}</section>}
  {active&&<div className="overlay" onClick={close}><div className="modal experiment-modal" ref={dialogRef} role="dialog" aria-modal="true" aria-label="自主练习记录" onClick={e=>e.stopPropagation()}>
   <div className="modal-head"><h2>{active.title}</h2><button aria-label="关闭自主练习" onClick={close}>×</button></div>
-  <p className="muted">{active.status} · 自主练习不计课程成绩或验收奖励。</p>
-  <div className="experiment-detail-block"><h3>参考资料</h3><p>{active.references}</p><h3>实验指导</h3><p>{active.guide}</p><h3>自查标准</h3><p>{active.acceptance}</p></div>
-  <label className="field">练习记录<textarea data-dialog-initial-focus aria-label="练习记录" maxLength={10000} readOnly={active.status==='已完成'} value={result} onChange={e=>setResult(e.target.value)}/></label>
-  <div className="modal-actions"><button onClick={close}>关闭</button>{active.status==='进行中'&&<><button className="self-discard" onClick={discard}>放弃练习</button><button disabled={result===baseline} onClick={()=>save(false)}>保存进度</button><button className="primary" disabled={!result.trim()} onClick={()=>save(true)}>完成练习</button></>}</div>
+  <p className="muted">{active.status} · 完成奖励 {active.rewardPoints||0} 积分。{active.rewardPoints?'平台终验通过后发放一次。':'本次不发放积分。'}</p>
+  {active.feedback&&<p className="experiment-form-hint">平台意见　{active.feedback}</p>}<div className="experiment-detail-block"><h3>参考资料</h3><p>{active.references}</p><h3>实验指导</h3><p>{active.guide}</p><h3>自查标准</h3><p>{active.acceptance}</p></div>
+  <label className="field">练习记录<textarea data-dialog-initial-focus aria-label="练习记录" maxLength={10000} readOnly={active.status==='已完成'||active.status==='待平台终验'} value={result} onChange={e=>setResult(e.target.value)}/></label>
+  <div className="modal-actions"><button onClick={close}>关闭</button>{(active.status==='进行中'||active.status==='需补充')&&<>{active.status==='进行中'&&!active.reviews?.length&&<button className="self-discard" onClick={discard}>放弃练习</button>}<button disabled={result===baseline} onClick={()=>save(false)}>保存进度</button><button className="primary" disabled={!result.trim()} onClick={()=>save(true)}>{active.rewardPoints?'提交平台终验':'完成练习'}</button></>}</div>
  </div></div>}
  </div>;
 }

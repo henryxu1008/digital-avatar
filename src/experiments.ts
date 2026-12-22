@@ -4,8 +4,8 @@ import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit,isFull,grantPoints,roundPoints} from './identity.ts';
 import {spendablePoints} from './wallet-allocation.ts';
 export type OfficialExperimentStatus='草稿'|'已发布'|'已下架'|'已归档';
-export type ExperimentVersion={version:number;publishedAt:string;title:string;references:string;guide:string;acceptance:string;teacherOnly:boolean;rewardPoints:number;teacherRewardPoints:number;claimLimit?:number;studentsPerTeacher?:number};
-export type ExperimentTemplate={lifecycle?:OfficialExperimentStatus;versions?:ExperimentVersion[];ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number;teacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number};
+export type ExperimentVersion={version:number;publishedAt:string;title:string;references:string;guide:string;acceptance:string;teacherOnly:boolean;rewardPoints:number;teacherRewardPoints:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number};
+export type ExperimentTemplate={lifecycle?:OfficialExperimentStatus;versions?:ExperimentVersion[];ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number;teacherRewardPoints?:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number};
 export type ExperimentAssignment={templateVersion?:number;id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;rewardPoints?:number;platformRewards?:boolean;teacherRewardPoints?:number;studentLimit?:number;rosterHistory?:{actorId:string;time:string;added:string[];removed:string[]}[];deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
 export type ExperimentQuestion={id:string;question:string;askedAt:string;answer?:string;answeredAt?:string;answeredBy?:string};
 export type ExperimentReview={stage?:'teacher'|'platform';passed:boolean;feedback:string;reviewedAt:string;reviewerId:string;submissionAt?:string};
@@ -22,7 +22,7 @@ export function templatesFor(s:Store,u:User,courseId?:number){
  const legacy=all.filter(t=>!t.ownerId&&t.courseId!==undefined&&!t.archived&&courseIds(s,actor).includes(t.courseId)&&(courseId===undefined||t.courseId===courseId));
  return [...official,...personal,...legacy];
 }
-export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;teacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number;lifecycle?:OfficialExperimentStatus}):Store{
+export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;teacherRewardPoints?:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number;lifecycle?:OfficialExperimentStatus}):Store{
  const actor=activeUser(s,u.id);if(!actor)return s;const all=s.experimentTemplates||officialExperiments,old=all.find(t=>t.id===input.id);
  if(input.id&&!old||old&&(old.courseId!==input.courseId||old.archived))return s;
  if(old?.ownerId){
@@ -40,6 +40,9 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
  if(!title||(lifecycle!=='草稿'&&(!references||!acceptance||!guide))||title.length>100||[references,acceptance,guide].some(x=>x.length>4000))return s;
  const rewardPoints=input.rewardPoints??0;
  if(!Number.isFinite(rewardPoints)||rewardPoints<0||rewardPoints>1000000||roundPoints(rewardPoints)!==rewardPoints)return s;
+ const selfStudentRewardPoints=official?(input.selfStudentRewardPoints??old?.selfStudentRewardPoints??0):0;
+ const selfTeacherRewardPoints=official?(input.selfTeacherRewardPoints??old?.selfTeacherRewardPoints??0):0;
+ if([selfStudentRewardPoints,selfTeacherRewardPoints].some(n=>!Number.isFinite(n)||n<0||n>1000000||roundPoints(n)!==n))return s;
  const teacherRewardPoints=official?(input.teacherRewardPoints??old?.teacherRewardPoints??0):0;
  if(official&&[input.claimLimit,input.studentsPerTeacher].some(n=>n!==undefined&&(!Number.isSafeInteger(n)||n<0||n>1000000)))return s;
  const claimLimit=official?(input.claimLimit===undefined?old?.claimLimit:input.claimLimit||undefined):undefined;
@@ -47,9 +50,9 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
  if(!Number.isFinite(teacherRewardPoints)||teacherRewardPoints<0||teacherRewardPoints>1000000||roundPoints(teacherRewardPoints)!==teacherRewardPoints)return s;
  if([claimLimit,studentsPerTeacher].some(n=>n!==undefined&&(!Number.isSafeInteger(n)||n<1||n>1000000)))return s;
  if(official&&old&&claimLimit!==undefined&&claimLimit<experimentClaimInfo(s,old,actor.id).used)return s;
- const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,teacherOnly:actor.role==='教师端'?old?.teacherOnly:(input.teacherOnly??old?.teacherOnly??false),rewardPoints,teacherRewardPoints,claimLimit,studentsPerTeacher,archived:old?.archived,...(official&&lifecycle?{lifecycle,enabled:lifecycle==='已发布',archived:false}:{}),...(old?.versions?{versions:old.versions}:{})};
+ const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,teacherOnly:actor.role==='教师端'?old?.teacherOnly:(input.teacherOnly??old?.teacherOnly??false),rewardPoints,teacherRewardPoints,selfStudentRewardPoints,selfTeacherRewardPoints,claimLimit,studentsPerTeacher,archived:old?.archived,...(official&&lifecycle?{lifecycle,enabled:lifecycle==='已发布',archived:false}:{}),...(old?.versions?{versions:old.versions}:{})};
  if(official&&lifecycle==='已发布'){
-  const snapshot={title,references,guide,acceptance,teacherOnly:!!row.teacherOnly,rewardPoints,teacherRewardPoints,claimLimit,studentsPerTeacher};
+  const snapshot={title,references,guide,acceptance,teacherOnly:!!row.teacherOnly,rewardPoints,teacherRewardPoints,selfStudentRewardPoints,selfTeacherRewardPoints,claimLimit,studentsPerTeacher};
   const last=old?.versions?.at(-1);
   if(!last||Object.entries(snapshot).some(([key,value])=>last[key as keyof ExperimentVersion]!==value)){
    row.versions=[...(old?.versions||[]),{...snapshot,version:(last?.version||0)+1,publishedAt:new Date().toISOString()}];
@@ -179,13 +182,13 @@ export function experimentRewardReceipt(s:Store,run:ExperimentRun){
  const row=s.personal[run.studentId]?.ledger.find(l=>l.grantId==='exp-reward:'+run.id&&l.amount>0);
  return row?{amount:row.amount,time:row.id}:undefined;
 }
-function platformRewardIssue(s:Store,userId:string,amount:number,grantId:string):string|undefined{
+export function platformRewardIssue(s:Store,userId:string,amount:number,grantId:string):string|undefined{
  const user=activeUser(s,userId),wallet=s.personal[userId];
  if(!user||!wallet)return '奖励接收账户不可用，请联系管理员。';
  if(!Number.isFinite(amount)||amount<0||amount>1000000||roundPoints(amount)!==amount||roundPoints(wallet.points+amount)>Number.MAX_SAFE_INTEGER/10000)return '奖励积分或账户余额无效。';
  if(Object.values(s.personal).some(p=>p.ledger.some(l=>l.grantId===grantId)))return '该奖励已有到账记录，请先核对积分流水。';
 }
-function creditPlatformReward(s:Store,userId:string,amount:number,grantId:string,reason:string):Store{
+export function creditPlatformReward(s:Store,userId:string,amount:number,grantId:string,reason:string):Store{
  if(!amount||platformRewardIssue(s,userId,amount,grantId))return s;
  const wallet=s.personal[userId],stamp=wallet.ledger.reduce((n,l)=>Math.max(n,l.id+1),Date.now());
  return {...s,personal:{...s.personal,[userId]:{...wallet,points:roundPoints(wallet.points+amount),ledger:[{id:stamp,amount,reason,grantId,walletKind:'赠送'},...wallet.ledger]}}};

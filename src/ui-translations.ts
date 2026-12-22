@@ -566,4 +566,47 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 输入 / 输出 Token|Input / Output Tokens
 扣费积分|Credits Charged
 搜索服务或会话编号|Search services or conversation IDs
-真实调用使用供应商返回的 Token，演示记录使用估算值。每次调用的输入、输出和扣费均记录在这里。|Live calls use provider-reported tokens. Demo records use estimates. Input, output and charges are recorded here.`;
+真实调用使用供应商返回的 Token，演示记录使用估算值。每次调用的输入、输出和扣费均记录在这里。|Live calls use provider-reported tokens. Demo records use estimates. Input, output and charges are recorded here.
+· 安排学生|· Assigned students
+学生经教师初验和平台终验通过后发放一次。|Awarded once after teacher and platform approval.
+学生自主完成奖励|Student independent completion reward
+学生自主提交并通过平台终验后，每人每项目一次。|Awarded once per project after platform approval of a student's independent submission.
+师生可自主领取|Teachers and students can claim independently
+教师亲自完成并通过平台终验后，每人每项目一次。|Awarded once per project after platform approval of a teacher's own submission.
+教师和学生均可自主领取完成，奖励分别设置。|Teachers and students can complete projects independently. Set their rewards separately.
+教师安排 · 指导奖励|Teacher assignment · Guidance reward
+教师安排 · 每位学生奖励|Teacher assignment · Reward per student
+教师指导奖励积分|Teacher guidance reward credits
+教师自主完成奖励|Teacher independent completion reward
+教师领取后安排学生，学生不能自主领取。|Teachers claim and assign the project. Students cannot claim it independently.
+积分 · 教师指导|credits · Teacher guidance
+限制每次安排的学生人数，留空表示不限。|Limit students per assignment. Leave blank for no limit.
+限教师安排次数，每位教师限领一次。已领取|Limits teacher assignments. Each teacher may claim once. Claimed
+学生自主奖励|Student independent reward
+安排学生奖励|Assigned student reward
+教师指导奖励|Teacher guidance reward
+教师自主奖励|Teacher independent reward
+自主实验终验已保存|Independent experiment review saved
+自主领取|Claim independently
+· 完成奖励|· Completion reward
+完成奖励|Completion reward
+平台意见|Platform feedback
+平台终验通过后发放一次。|Awarded once after platform approval.
+提交平台终验|Submit for platform review
+本次不发放积分。|No credits are awarded for this attempt.
+积分。|credits.
+等待终验|Awaiting final review
+领取开放的官方项目并完成练习。有奖励的成果提交平台终验。|Claim an open official project and complete it. Submissions with rewards require platform review.
+· 奖励|· Reward
+关闭自主实验终验|Close independent experiment review
+已注销用户|Deleted user
+提交成果|Submit results
+教师和学生自主提交的奖励申请由平台验收，通过后按提交时的规则发放一次。|The platform reviews independent reward requests from teachers and students and awards credits once under the submitted rules.
+暂无待终验的自主实验|No independent experiments awaiting review
+终验意见|Final review feedback
+终验意见尚未保存，确定关闭？|Final review feedback has not been saved. Close anyway?
+终验结论|Final review decision
+自主实验终验|Independent experiment review
+退回修改|Return for revision
+退回补充|Return for additions
+通过并结算|Approve and settle`;
