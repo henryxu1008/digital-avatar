@@ -1,4 +1,12 @@
 export const extraTranslations=`
+仅影响|Only affects
+条未完成记录，已提交和验收记录保持不变。| unfinished records. Submitted and reviewed records remain unchanged.
+保存截止日期|Save deadline
+实验已不存在|Experiment no longer exists
+截止日期尚未保存，确定放弃修改？|The deadline has not been saved. Discard changes?
+新截止日期|New deadline
+调整实验截止日期|Adjust experiment deadline
+
 管理各场景的匹配词与风险等级。|Manage matching terms and risk levels by context.
 公开作品暂不可用|Public works unavailable
 正在加载公开作品|Loading public works
