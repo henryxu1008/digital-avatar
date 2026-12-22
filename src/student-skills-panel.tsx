@@ -109,8 +109,8 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  }}/>}
  {newSkillId&&skills.some(k=>k.id===newSkillId)&&<div className="skill-next-step" role="status"><div><strong>技能已保存</strong><span>{skills.find(k=>k.id===newSkillId)?.enabled?'可在分身的能力配置中关联技能。':'技能当前已停用，启用后才能关联分身。'}</span></div>{skills.find(k=>k.id===newSkillId)?.enabled&&<button onClick={()=>{open(newSkillId,'使用情况');setNewSkillId('')}}>选择分身</button>}<button aria-label="关闭保存提示" onClick={()=>setNewSkillId('')}>×</button></div>}
  <section className="skill-library skill-library-shell" aria-label="技能库">
-  <section className="skill-library-hero">
-   <div className="skill-library-hero-copy"><h1>技能库</h1><p>整理和管理技能，为分身配置可复用的任务能力。</p>
+  <section className="knowledge-hero skill-library-hero">
+   <div className="knowledge-hero-copy skill-library-hero-copy"><h1>技能库</h1><p>整理和管理技能，为分身配置可复用的任务能力。</p>
     <div className="skill-library-actions">
      {['教师端','学生端'].includes(user.role)&&<button type="button" className="primary skill-library-create" onClick={()=>{setStudioInitial(null);setStudioOpen(true)}}><Plus size={17}/>创建技能</button>}
      <button type="button" className="skill-library-secondary" disabled={importing} onClick={()=>packageImport.current?.click()}><Upload size={16}/>{importing?'正在导入…':'导入技能包 ZIP'}</button>
