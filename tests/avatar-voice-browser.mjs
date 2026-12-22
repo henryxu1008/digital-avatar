@@ -55,6 +55,8 @@ try{
   await page.getByText(/预览已生成/).waitFor();
   assert.equal(selected.id,'p1');
   if(id==='S001'){
+   await page.getByRole('button',{name:/我的声音/}).click();
+   await page.getByText('还没有私人音色。').waitFor();
    await page.getByRole('button',{name:'录制私人音色'}).click();
    await page.getByRole('button',{name:'开始录音'}).click();
    await page.getByRole('button',{name:/停止录音/}).waitFor();
@@ -95,7 +97,9 @@ try{
   });
   await page.getByText(/声音服务暂不可用/).waitFor();
   assert.equal(await page.getByRole('button',{name:'录制私人音色'}).count(),0);
-  assert.equal(await page.getByRole('button',{name:/浏览器朗读/}).isEnabled(),true);
+  await page.getByRole('button',{name:/我的声音/}).click();
+  await page.getByText('声音服务未启用，暂时无法创建私人音色。').waitFor();
+  assert.equal(await page.getByRole('button',{name:'浏览器朗读 · 不扣积分'}).isEnabled(),true);
   assert.equal(await page.getByRole('button',{name:'重试连接'}).count(),1);
   assert.equal(await page.locator('.avatar-voice-settings').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
   await page.close();
