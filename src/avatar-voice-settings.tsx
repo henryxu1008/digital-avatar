@@ -9,7 +9,7 @@ const key=(v:VoiceChoice)=>v?v.kind+':'+v.id:'default';
 type VoiceSource='official'|'personal'|'browser';
 const sourceOf=(v:VoiceChoice):VoiceSource=>v?.kind==='preset'?'official':v?.kind==='clone'?'personal':'browser';
 const mimeTypes=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'];
-export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{current:(()=>boolean)|null}}){
+export function AvatarVoiceSettings({avatarId,guard,onManageVoices}:{avatarId:number;guard:{current:(()=>boolean)|null};onManageVoices?:()=>void}){
  const [catalog,setCatalog]=useState<VoiceCatalog>(),[list,setList]=useState<VoiceList>(),[choice,setChoice]=useState<VoiceChoice>(null);
  const [error,setError]=useState(''),[loadError,setLoadError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [recording,setRecording]=useState(false),[starting,setStarting]=useState(false),[seconds,setSeconds]=useState(0),[sample,setSample]=useState<Blob>(),[sampleUrl,setSampleUrl]=useState('');
@@ -81,7 +81,7 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
    action:'clone',avatarId,name:name.trim(),consent:true,mime:sample.type,audioBase64:await recordingBase64(sample),requestId:crypto.randomUUID()
   },signal);
   invalidateVoiceSelection();setList(old=>old?{...old,clones:[result,...old.clones]}:old);changeChoice({kind:'clone',id:result.id});
-  clearSample();setName('');setNotice('声音已创建，扣除 '+result.points+' 积分。保存选择后用于当前分身。');
+  clearSample();setName('');setNotice('声音已保存至我的声音库，扣除 '+result.points+' 积分。保存选择后用于当前分身。');
  });
  const save=()=>run(async signal=>{
   const result=await voiceRequest<{selected:VoiceChoice}>({action:'select',avatarId,...(choice||{kind:'default'})},signal);
@@ -92,15 +92,6 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
   const result=await previewVoice(avatarId,choice,text.trim(),signal);
   revoke(audioUrl);setAudioUrl(urlFor(result.blob));setNotice('预览已生成，扣除 '+result.points+' 积分。');
  });
- const remove=(id:string)=>{if(!window.confirm('删除此私人音色？删除后无法恢复，关联选择将重置。'))return;
-  void run(async signal=>{
-   await voiceRequest({action:'delete',avatarId,id},signal);
-   invalidateVoiceSelection();
-   setList(old=>old?{clones:old.clones.filter(v=>v.id!==id),selected:old.selected?.kind==='clone'&&old.selected.id===id?null:old.selected}:old);
-   if(choice?.kind==='clone'&&choice.id===id)changeChoice(null);
-   revoke(audioUrl);setAudioUrl('');setNotice('私人音色已删除。');
-  });
- };
  const changeChoice=(v:VoiceChoice)=>{stopSpeech();setChoice(v);setSource(sourceOf(v));revoke(audioUrl);setAudioUrl('');setNotice('')};
  const browseSource=(next:VoiceSource)=>{
   if(next===source)return;
@@ -142,14 +133,14 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
   </div>
   <div className="voice-workspace">
    <section className="voice-card voice-selection"><div className="voice-card-title"><div><h3>{source==='official'?'官方音色':source==='personal'?'我的声音':'浏览器朗读'}</h3>
-    <p>{source==='official'?'从平台开放的音色中选择。':source==='personal'?'私人音色仅供本人当前分身使用。':'使用浏览器语音，不扣平台积分。'}</p></div></div>
+    <p>{source==='official'?'从平台开放的音色中选择。':source==='personal'?'选择本人声音库中的音色，可用于多个分身。':'使用浏览器语音，不扣平台积分。'}</p></div></div>
     <fieldset disabled={locked}><legend className="sr-only">可用音色</legend>
      {source==='browser'&&<label className="voice-option"><input type="radio" name="voice-choice" checked={!choice} disabled={!catalog} onChange={()=>changeChoice(null)}/>
       <span className="voice-option-icon"><Volume2 size={18}/></span><span className="voice-option-copy"><strong>默认浏览器朗读</strong><small>浏览器语音 · 不扣积分</small></span></label>}
      {source==='official'&&catalog?.presets.map(p=><label className="voice-option" key={p.id}><input type="radio" disabled={catalog.enabled===false} name="voice-choice" checked={key(choice)==='preset:'+p.id} onChange={()=>changeChoice({kind:'preset',id:p.id})}/>
       <span className="voice-option-icon"><AudioLines size={18}/></span><span className="voice-option-copy"><strong>{p.name}</strong><small>官方音色{p.description?' · '+p.description:''}</small></span></label>)}
-     {source==='personal'&&list?.clones.map(v=><div className="voice-private" key={v.id}><label className="voice-option"><input type="radio" disabled={catalog?.enabled===false} name="voice-choice" checked={key(choice)==='clone:'+v.id} onChange={()=>changeChoice({kind:'clone',id:v.id})}/>
-      <span className="voice-option-icon"><Mic size={18}/></span><span className="voice-option-copy"><strong>{v.name}</strong><small>私人音色</small></span></label><button disabled={locked} onClick={()=>remove(v.id)}>删除</button></div>)}
+     {source==='personal'&&list?.clones.map(v=><label className="voice-option" key={v.id}><input type="radio" disabled={catalog?.enabled===false} name="voice-choice" checked={key(choice)==='clone:'+v.id} onChange={()=>changeChoice({kind:'clone',id:v.id})}/>
+      <span className="voice-option-icon"><Mic size={18}/></span><span className="voice-option-copy"><strong>{v.name}</strong><small>私人音色</small></span></label>)}
     </fieldset>
     {source==='official'&&!catalog?.presets.length&&<div className="voice-empty">{loading?'正在加载官方音色…':!catalog||catalog.enabled===false?'官方音色暂不可用，请联系管理员启用声音服务。':'管理员尚未开放官方音色。'}</div>}
     {source==='personal'&&!list?.clones.length&&<div className="voice-empty">{!catalog||catalog.enabled===false?'声音服务未启用，暂时无法创建私人音色。':'还没有私人音色。'}</div>}
@@ -159,6 +150,7 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
      if(recordPanel&&(sample||name.trim())&&!window.confirm('关闭并清除未提交的录音和名称？'))return;
      if(recordPanel){clearSample();setName('')}setRecordPanel(v=>!v);
     }}><Mic size={17}/> 录制私人音色 <ChevronDown size={16} className={recordPanel?'is-open':''}/></button>}
+    {source==='personal'&&onManageVoices&&<button disabled={locked} onClick={onManageVoices}>管理我的声音库</button>}
    </section>
    <section className="voice-card voice-preview"><div className="voice-card-title"><span className="voice-option-icon"><Headphones size={18}/></span>
     <div><h3>试听</h3><p>当前选择 · {chosenName||'音色已失效'}</p></div></div>

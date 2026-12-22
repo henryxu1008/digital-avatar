@@ -92,7 +92,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   }catch(e){if(e.status)throw e;throw fail(502,'声音服务响应格式无效。')}
  }
  function ownVoice(actor,id,avatar){
-  return safeId(id)&&storage().prepare('SELECT * FROM voices WHERE id=? AND owner=? AND avatar=?').get(id,actor.sub,avatar);
+  return safeId(id)&&storage().prepare('SELECT * FROM voices WHERE id=? AND owner=?').get(id,actor.sub);
  }
  function resolveVoice(config,actor,b){
   if(b.kind==='preset')return config.presets.find(p=>p.id===b.id)?.providerId;
@@ -107,11 +107,25 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   if(!config)throw fail(503,'声音服务尚未配置，请联系管理员接入声音渠道、预制音色和积分费率。');
   if(req.method==='GET')return {enabled,presets:enabled?config.presets.map(({id,name,description})=>({id,name,description})):[],cloneEnabled:enabled&&config.cloneEnabled,
    clonePoints:config.cloneRate/10000,previewPoints:config.previewRate/10000};
-  if(req.method!=='POST'||!b||!avatarId(b.avatarId))throw fail(400,'请求参数无效。');
+  if(req.method==='POST'&&b?.action==='library'){
+   const db=storage();
+   return {clones:db.prepare('SELECT id,name,created FROM voices WHERE owner=? ORDER BY created DESC').all(actor.sub)};
+  }
+  if(req.method==='POST'&&b?.action==='library-rename'){
+   if(!ownVoice(actor,b.id)||typeof b.name!=='string'||!b.name.trim()||b.name.length>60)throw fail(400,'请输入有效的私人音色名称。');
+   storage().prepare('UPDATE voices SET name=? WHERE owner=? AND id=?').run(b.name.trim(),actor.sub,b.id);
+   return {updated:true};
+  }
+  // Library voices belong to the account and can be selected by any of its avatars.
+  if(req.method==='POST'&&b?.action==='library-clone')b={...b,action:'clone',avatarId:0};
+  else if(req.method==='POST'&&b?.action==='library-delete')b={...b,action:'delete',avatarId:0};
+  else if(req.method==='POST'&&b?.action==='library-preview')b={...b,action:'preview',avatarId:0,kind:'clone'};
+  else if(!avatarId(b?.avatarId))throw fail(400,'请求参数无效。');
+  if(req.method!=='POST'||!b)throw fail(400,'请求参数无效。');
   const db=storage();
   if(!enabled&&!['list','delete'].includes(b.action)&&!(b.action==='select'&&b.kind==='default'))throw fail(403,'管理员已停用声音服务。');
   if(b.action==='list'){
-   const clones=db.prepare('SELECT id,name,created FROM voices WHERE owner=? AND avatar=? ORDER BY created DESC').all(actor.sub,b.avatarId);
+   const clones=db.prepare('SELECT id,name,created FROM voices WHERE owner=? ORDER BY created DESC').all(actor.sub);
    const selected=db.prepare('SELECT kind,id FROM selections WHERE owner=? AND avatar=?').get(actor.sub,b.avatarId);
    return {clones,selected:selected||null,selectionUnavailable:!!selected&&(!enabled||!resolveVoice(config,actor,{...selected,avatarId:b.avatarId}))};
   }
@@ -125,7 +139,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    const voice=ownVoice(actor,b.id,b.avatarId);if(!voice)throw fail(404,'声音不存在或无权删除。');
    await upstream(config,'/voices/'+encodeURIComponent(voice.provider),'DELETE');
    db.prepare('DELETE FROM voices WHERE id=? AND owner=?').run(b.id,actor.sub);
-   db.prepare("DELETE FROM selections WHERE owner=? AND avatar=? AND kind='clone' AND id=?").run(actor.sub,b.avatarId,b.id);
+   db.prepare("DELETE FROM selections WHERE owner=? AND kind='clone' AND id=?").run(actor.sub,b.id);
    return {deleted:true};
   }
   if(!['clone','preview'].includes(b.action)||typeof b.requestId!=='string'||!/^[0-9a-f-]{36}$/i.test(b.requestId))throw fail(400,'请求编号无效。');
