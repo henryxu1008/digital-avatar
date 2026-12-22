@@ -162,3 +162,16 @@
     max-height: 260px;
   }
 }
+
+/* Keep wide data tables scrollable inside their panels on narrow screens. */
+.layout > main > .content .table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 720px) {
+  .layout {
+    overflow-x: clip;
+  }
+}
