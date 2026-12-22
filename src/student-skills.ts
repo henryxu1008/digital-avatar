@@ -1,4 +1,5 @@
 import {isPersonalUser} from './personal-access.ts';
+import {personalSkillCategories} from './personal-skill-categories.ts';
 import type {Store,User,Personal} from './identity.ts';
 import {activeUser} from './identity.ts';
 import {builtinSkillsFor,platformSkills} from './platform-skills.ts';
@@ -9,7 +10,7 @@ export type SkillKind='builtin'|'prompt'|'HTTPAPI'|'script'|'agent';
 export const skillBackends=['Python','JavaScript','Node.js','无头浏览器'] as const;
 export type SkillBackend=typeof skillBackends[number];
 export type SkillField={name:string;type:'string'|'number'|'boolean';required:boolean};
-export type StudentSkill={id:string;name:string;description:string;kind:SkillKind;fields:SkillField[];outputSchema:string;config:string;backend?:SkillBackend;skillPackage?:SkillPackage;avatarIds:number[];enabled:boolean;updatedAt:string};
+export type StudentSkill={id:string;name:string;description:string;category?:string;kind:SkillKind;fields:SkillField[];outputSchema:string;config:string;backend?:SkillBackend;skillPackage?:SkillPackage;avatarIds:number[];enabled:boolean;updatedAt:string};
 export type SkillInput=Omit<StudentSkill,'id'|'updatedAt'>&{id?:string};
 function own(s:Store,u:User){const a=activeUser(s,u.id);return isPersonalUser(a)?s.personal[a.id]:undefined}
 export function skillsFor(s:Store,u:User):StudentSkill[]{const p=own(s,u);if(!p)return [];return [...builtinSkillsFor(s,u),...(p.skills||[]).map(k=>({...k,avatarIds:k.avatarIds.filter(id=>p.avatars.some(a=>a.id===id))}))]}
@@ -23,6 +24,7 @@ export function hasAvatarCallCycle(p:Personal):boolean{
 export function skillConfigError(s:Store,u:User,d:SkillInput):string{
  const p=own(s,u),all=p?.skills||[],old=all.find(k=>k.id===d.id),name=d.name.trim(),config=d.config.trim();
  if(!p||d.id&&!old||!['prompt','HTTPAPI','script','agent'].includes(d.kind))return '无权创建或修改此技能';
+ if(d.category&&!personalSkillCategories(s,u).includes(d.category))return '请选择本人维护的技能分类';
  if(old&&old.kind!==d.kind&&(old.avatarIds.some(id=>p.avatars.some(a=>a.id===id))||p.trainingProducts?.some(x=>x.skillId===old.id)))return '该技能已被分身或智能服务引用，请先解除关联，再修改技能类型';
  if(!name||name.length>80)return '请输入1至80字的技能名称';
  if(d.description.trim().length>500)return '技能用途不能超过500字';
@@ -45,7 +47,7 @@ export function saveSkill(s:Store,u:User,d:SkillInput):Store{
  const previous=old?.kind==='prompt'?(old.skillPackage||makeSkillPackage(old.name,old.description,old.config)):undefined;
  const skillPackage=rawPackage?versionPackage(syncSkillMain(rawPackage,description,config),previous):undefined;
  if(skillPackage&&packageIssue(skillPackage))return s;
- const k:StudentSkill={id:old?.id||crypto.randomUUID(),name,description,kind:d.kind,fields:d.fields,outputSchema:d.outputSchema,config,...(skillPackage?{skillPackage}:{}),...(d.kind==='script'?{backend:d.backend||old?.backend||'Python'}:{}),avatarIds:(old?.avatarIds||[]).filter(id=>p.avatars.some(a=>a.id===id)),enabled:d.enabled,updatedAt:new Date().toISOString()};
+ const k:StudentSkill={id:old?.id||crypto.randomUUID(),name,description,category:d.category||undefined,kind:d.kind,fields:d.fields,outputSchema:d.outputSchema,config,...(skillPackage?{skillPackage}:{}),...(d.kind==='script'?{backend:d.backend||old?.backend||'Python'}:{}),avatarIds:(old?.avatarIds||[]).filter(id=>p.avatars.some(a=>a.id===id)),enabled:d.enabled,updatedAt:new Date().toISOString()};
  const base=old?freezeLegacySkill(s,old,u.id):s;
  const next={...base.personal[u.id],skills:old?all.map(x=>x.id===k.id?k:x):[k,...all]};if(k.kind==='agent'&&k.enabled&&hasAvatarCallCycle(next))return s;return {...base,personal:{...base.personal,[u.id]:next}};
 }
