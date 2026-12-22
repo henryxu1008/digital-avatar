@@ -33,18 +33,25 @@ import {generateMedia} from './media-client';
 import {ModelConfigTabs,ModelConfigPanel,ConfigHelp} from './model-config-layout';
 import type {ConfigSection} from './model-config-layout';
 import {PricingCalculatorPanel} from './pricing-calculator-ui';
+import {ModelMarkupEditor,markupDraft,markupCosts} from './model-markup-editor';
+import {calculateMarkupRates,markupPercent,markupIssue} from './model-markup-pricing';
+import {usePlatformPointBasis} from './platform-point-basis';
 import type {PricingCalculator} from './pricing-calculator';
 import {calculatePricing,defaultPricingCalculator,matchesPricing,pricingInputKey} from './pricing-calculator';
 
 const blank=():ModelConnection=>({kind:'cloud-compatible',endpoint:''});
 export function ModelManagement({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void}){
  const latestStore=useRef(store);latestStore.current=store;
+ const pointBasis=usePlatformPointBasis();
  const [editing,setEditing]=useState<number|'new'|null>(null),[provider,setProvider]=useState(''),[name,setName]=useState(''),[connection,setConnection]=useState<ModelConnection>(blank);
  const [configSection,setConfigSection]=useState<ConfigSection>('basic');
  const [capabilities,setCapabilities]=useState<CapabilityDraft>({inputs:['text'],outputs:['text'],tasks:['chat'],features:[]});
  const [pointRates,setPointRates]=useState({inputRate:'',outputRate:''});
+ const [pricingMethod,setPricingMethod]=useState<'auto'|'manual'>('auto');
+ const [pendingCurrency,setPendingCurrency]=useState<'CNY'|'USD'|null>(null);
  const [providerCosts,setProviderCosts]=useState({input:'',output:''});
  const [calculator,setCalculator]=useState<PricingCalculator|undefined>();
+ const [calculatorEdit,setCalculatorEdit]=useState<PricingCalculator|undefined>();
  const [media,setMedia]=useState<MediaBilling|undefined>();
  const [mediaProtocolChosen,setMediaProtocolChosen]=useState(false);
  const [pendingMediaProtocol,setPendingMediaProtocol]=useState<MediaBilling['protocol']|null>(null);
@@ -64,16 +71,16 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const scopeKinds=useRef<Partial<Record<'external'|'local',ConnectionKind>>>({}),mediaDraft=useRef<MediaBilling|undefined>(undefined);
  const mediaProtocolDraft=useRef(false);
  const editSnapshot=useRef({original:'',draft:''});
- const calculatorBaseline=useRef(''),lastAppliedCalculator=useRef('');
+ const calculatorBaseline=useRef(''),lastAppliedCalculator=useRef(''),calculatorDirty=useRef(false);
  const showing=editing!==null||testing!==null||deleting!==null||disabling!==null;
- const close=()=>{abort.current?.abort();setPendingMediaProtocol(null);setEditing(null);setTesting(null);setDeleting(null);setDisabling(null);setReviewUpdate(false);setDiscardPrompt(false);setReviewWarnings([]);setReviewReferences(false);setKey('');setResult('');setBusy(false);setPreview(undefined)};
+ const close=()=>{setPendingCurrency(null);abort.current?.abort();setPendingMediaProtocol(null);setEditing(null);setTesting(null);setDeleting(null);setDisabling(null);setReviewUpdate(false);setDiscardPrompt(false);setReviewWarnings([]);setReviewReferences(false);setKey('');setResult('');setBusy(false);setPreview(undefined)};
  useEffect(()=>{if(pendingMediaProtocol)protocolCancelRef.current?.focus()},[pendingMediaProtocol]);
  useEffect(()=>{if(configSection!=='connection'||!media)setPendingMediaProtocol(null)},[configSection,!!media]);
  function cancelMediaSwitch(){setPendingMediaProtocol(null);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-media-field="protocol"]')?.focus())}
  function dismiss(){
   if(pendingMediaProtocol){cancelMediaSwitch();return}
   if(discardPrompt){setDiscardPrompt(false);return}
-  if(editing!==null&&JSON.stringify([provider,name,connection,capabilities,pointRates,providerCosts,media,calculator,mediaProtocolChosen,mediaParametersText,imageChoicesText])!==editSnapshot.current.draft){setDiscardPrompt(true);setReviewUpdate(false);return}
+  if(editing!==null&&JSON.stringify([provider,name,connection,capabilities,pointRates,providerCosts,media,calculator,calculatorEdit,mediaProtocolChosen,mediaParametersText,imageChoicesText,pricingMethod])!==editSnapshot.current.draft){setDiscardPrompt(true);setReviewUpdate(false);return}
   close();
  }
  const dialog=useDialogKeyboard(showing,dismiss);
@@ -89,12 +96,13 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   const rates=m?.pointRates||{inputRate:'',outputRate:''};
   const costs=m?.providerCosts?{input:String(m.providerCosts.input),output:String(m.providerCosts.output)}:{input:'',output:''};
   const local=isLocalConnection(c);
+  const method=m?.pricingMethod||(m?.pointRates?'manual':'auto');setPricingMethod(method);
   const initialCalculator={...defaultPricingCalculator(),...(m?.providerCosts&&!local?{currency:'CNY' as const,externalInput:String(m.providerCosts.input),externalOutput:String(m.providerCosts.output)}:{}),...m?.pricingCalculator};
-  calculatorBaseline.current=pricingInputKey(initialCalculator,local);lastAppliedCalculator.current='';
+  calculatorBaseline.current=pricingInputKey(initialCalculator,local);lastAppliedCalculator.current='';calculatorDirty.current=false;
   const parameterText=m?.mediaBilling?.parameters&&Object.keys(m.mediaBilling.parameters).length?JSON.stringify(m.mediaBilling.parameters,null,2):'';
   const choicesText={sizes:m?.mediaBilling?.imageChoices?.sizes?.join(', ')||'',qualities:m?.mediaBilling?.imageChoices?.qualities?.join(', ')||''};
-  editSnapshot.current={original:m?JSON.stringify(m):'',draft:JSON.stringify([p,n,c,caps,rates,costs,m?.mediaBilling,m?.pricingCalculator,!!m?.mediaBilling,parameterText,choicesText])};
-  setCalculator(m?.pricingCalculator);
+  editSnapshot.current={original:m?JSON.stringify(m):'',draft:JSON.stringify([p,n,c,caps,rates,costs,m?.mediaBilling,m?.pricingCalculator,m?.pricingCalculator,!!m?.mediaBilling,parameterText,choicesText,method])};
+  setCalculator(m?.pricingCalculator);setCalculatorEdit(m?.pricingCalculator);
   setMedia(m?.mediaBilling);
   setMediaProtocolChosen(!!m?.mediaBilling);
   setMediaParametersText(parameterText);
@@ -136,13 +144,13 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
    if(managed&&section==='capabilities'){
     const advanced=document.querySelector<HTMLDetailsElement>('.vendor-advanced');if(advanced)advanced.open=true;
    }
-   const target=field?document.querySelector<HTMLElement>('#model-panel-'+section+' [data-media-field="'+field+'"]'):null;
+   const target=field?document.querySelector<HTMLElement>('#model-panel-'+section+' [data-media-field="'+field+'"], #model-panel-'+section+' [data-markup-field="'+field+'"]'):null;
    if(target){let parent=target.parentElement;while(parent){if(parent instanceof HTMLDetailsElement)parent.open=true;parent=parent.parentElement}target.focus()}
    else document.getElementById('model-tab-'+section)?.focus();
   });
  }
  function save(confirmed=false){
-  if(pendingMediaProtocol)return;
+  if(pendingMediaProtocol||pendingCurrency)return;
   const actor=authorized();if(!actor)return;
   const parameters=parseMediaParameters(mediaParametersText);
   const imageChoices=imageChoicesFromText(imageChoicesText.sizes,imageChoicesText.qualities);
@@ -174,10 +182,19 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   if(cleanMedia&&!capabilities.tasks.some(t=>protocolSupports(cleanMedia.protocol,t as MediaTask))){fail('connection','当前媒体协议不支持所选用途，请重新选择协议。');return}
   if(cleanMedia&&!validMediaBilling(capabilities,cleanMedia)){fail('connection','请填写有效的媒体接口地址和所选用途的正数积分费率。');return}
   if(!textEnabled&&!cleanMedia&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))){fail('connection','媒体模型须配置媒体调用接口和费率后保存。');return}
-  const rates={inputRate:pointRates.inputRate.trim(),outputRate:pointRates.outputRate.trim()};
+  const pricingDraft=markupDraft(calculator,providerCosts);
+  const autoCosts=markupCosts(pricingDraft,isLocalConnection(connection),providerCosts);
+  const autoRates=calculateMarkupRates(autoCosts,pointBasis.basis,markupPercent(pricingDraft.multiplier));
+  const hasAutoInput=isLocalConnection(connection)?!!(providerCosts.input||providerCosts.output):!!(pricingDraft.externalInput||pricingDraft.externalOutput);
+  if(textEnabled&&pricingMethod==='auto'&&hasAutoInput&&!autoRates){
+   const local=isLocalConnection(connection),issue=markupIssue(local?providerCosts.input:pricingDraft.externalInput,local?providerCosts.output:pricingDraft.externalOutput,!local&&pricingDraft.currency==='USD'?pricingDraft.exchange:undefined,markupPercent(pricingDraft.multiplier),pointBasis.basis);
+   fail('pricing',pointBasis.error||issue?.message||'请检查成本和溢价。',issue?.field);return
+  }
+  const rates=pricingMethod==='auto'&&textEnabled?(autoRates||{inputRate:'',outputRate:''}):{inputRate:pointRates.inputRate.trim(),outputRate:pointRates.outputRate.trim()};
   if((rates.inputRate||rates.outputRate)&&!validModelPointRates(rates)){fail('pricing','请同时填写有效的输入和输出积分费率，或全部留空。费率须大于 0，最多 4 位整数和 4 位小数。');return}
-  const costs={input:Number(providerCosts.input),output:Number(providerCosts.output)};
-  if((providerCosts.input!==''||providerCosts.output!=='')&&(!providerCosts.input||!providerCosts.output||!validProviderCosts(costs))){fail('pricing','供应商成本须同时填写非负数字，或全部留空。');return}
+  const savedCosts=pricingMethod==='auto'&&textEnabled&&autoRates?{input:String(Number(autoCosts.input.toFixed(6))),output:String(Number(autoCosts.output.toFixed(6)))}:providerCosts;
+  const costs={input:Number(savedCosts.input),output:Number(savedCosts.output)};
+  if((savedCosts.input!==''||savedCosts.output!=='')&&(!savedCosts.input||!savedCosts.output||!validProviderCosts(costs))){fail('pricing','供应商成本须同时填写非负数字，或全部留空。');return}
   if(textEnabled&&connection.kind==='grsai'&&provider.trim().toLowerCase()!=='grsai'){fail('connection','已有专用接口须保留对应供应商。也可选择通用接入方式。');return}
   if(textEnabled&&connection.kind==='grsai'&&!validGrsaiModel(name.trim())){fail('basic','Grsai 模型标识无效。');return}
   if(textEnabled&&connection.kind==='gemini'&&name.includes('/')){fail('basic','请填写 Gemini 模型 ID，不包含 models/ 前缀。');return}
@@ -194,12 +211,12 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   if(old&&JSON.stringify(old.pointRates||{inputRate:'',outputRate:''})!==JSON.stringify(rates))warnings.push('模型积分费率已修改，后续按模型计费的服务将使用新费率。');
   if(old&&JSON.stringify(old.mediaBilling)!==JSON.stringify(cleanMedia))warnings.push('媒体配置、开放角色或费率已修改，将影响后续媒体生成。');
   if(cleanMedia){const unavailable=mediaTasks.filter(t=>capabilities.tasks.includes(t)&&!cleanMedia.rates[t]);if(unavailable.length&&(!old||JSON.stringify(old.mediaBilling)!==JSON.stringify(cleanMedia)))warnings.push('以下用途尚未配置可用协议或费率：'+unavailable.map(t=>mediaTaskLabels[t]).join('、')+'。保存后这些用途无法生成。')}
-  if(textEnabled&&calculator&&pricingInputKey(calculator,isLocalConnection(connection))!==(lastAppliedCalculator.current||calculatorBaseline.current)&&
-   !matchesPricing(calculatePricing(calculator,isLocalConnection(connection)),rates,providerCosts))warnings.push('计算器参数已修改，建议值尚未应用。继续保存将使用当前填写的费率和成本。');
+  if(textEnabled&&calculatorDirty.current&&calculatorEdit&&pricingInputKey(calculatorEdit,isLocalConnection(connection))!==(lastAppliedCalculator.current||calculatorBaseline.current)&&
+   !matchesPricing(calculatePricing(calculatorEdit,isLocalConnection(connection)),rates,providerCosts))warnings.push('计算器参数已修改，建议值尚未应用。继续保存将使用当前填写的费率和成本。');
   const changesReferences=!!old&&modelReferences(store,old.id).length>0&&(old.name!==name.trim()||old.provider!==provider.trim()||JSON.stringify(supportsText(old)?modelConnection(old):undefined)!==JSON.stringify(textEnabled?clean:undefined)||JSON.stringify({inputs:modelInputs(old),outputs:modelOutputs(old),tasks:declaredTasks(old),features:old.features||[],contextWindow:old.contextWindow})!==JSON.stringify(capabilities));
   if(!confirmed&&(changesReferences||warnings.length)){setReviewReferences(changesReferences);setReviewWarnings([...(changesReferences?['修改将影响以下引用。请确认新的模型和接口配置。']:[]),...warnings]);setReviewUpdate(true);setDiscardPrompt(false);setResult('');return}
   const id=old?.id??Math.max(store.nextModelId||1,...store.models.map(m=>m.id+1));
-  const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia||preset?.kind==='cloud-compatible'&&capabilities.tasks.some(t=>t==='embedding'||t==='rerank')),...(textEnabled||managed?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(providerCosts.input!==''&&providerCosts.output!==''?{providerCosts:costs}:{}),...(calculator?{pricingCalculator:calculator}:{})};
+  const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia||preset?.kind==='cloud-compatible'&&capabilities.tasks.some(t=>t==='embedding'||t==='rerank')),...(textEnabled||managed?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(textEnabled?{pricingMethod}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(savedCosts.input!==''&&savedCosts.output!==''?{providerCosts:costs}:{}),...(textEnabled&&pricingMethod==='auto'&&autoRates?{pricingCalculator:{...pricingDraft,pointsPerYuan:String(pointBasis.basis)}}:calculator?{pricingCalculator:calculator}:{})};
   setStore(audit({...store,...(!old?{nextModelId:id+1}:{}),models:old?store.models.map(m=>m.id===old.id?model:m):[...store.models,model]},actor,(old?'更新':'新增')+'模型 '+model.name));
   if(!old||old.provider!==model.provider)chooseVendor('');
   resetFilters();setPage(Math.floor((old?(old.provider===model.provider?visibleModels:store.models).findIndex(m=>m.id===id):store.models.length)/12)+1);
@@ -333,7 +350,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
    <p className="media-hint">图片按张计费，音频和视频按实际返回的整秒数计费。至少填写一项费率。</p></>}</div>}
  </section>}
 <ConfigHelp>仅同一供应商的匹配地址可复用密钥。自定义地址需单独提供密钥。</ConfigHelp></>:null;
- const calculatorFields=editing!==null?<> {supportsText(capabilities)?<PricingCalculatorPanel embedded local={isLocalConnection(connection)} value={calculator} costs={providerCosts.input!==''&&providerCosts.output!==''&&validProviderCosts({input:Number(providerCosts.input),output:Number(providerCosts.output)})?{input:Number(providerCosts.input),output:Number(providerCosts.output)}:undefined} rates={pointRates} currentCosts={providerCosts} onChange={(next,previous)=>{if(!calculator)calculatorBaseline.current=pricingInputKey(previous,isLocalConnection(connection));setCalculator(next)}} onApply={(r,draft)=>{lastAppliedCalculator.current=pricingInputKey(draft,isLocalConnection(connection));setPointRates(r.rates);setProviderCosts({input:String(r.costs.input),output:String(r.costs.output)});setResult('')}}/>:<ConfigHelp>计算器用于文本 Token 计费。请先在模型能力中选择对话与理解。</ConfigHelp>}</>:null;
+ const calculatorFields=editing!==null?<> {supportsText(capabilities)?<PricingCalculatorPanel embedded fixedPoints={pointBasis.basis} local={isLocalConnection(connection)} value={calculatorEdit} costs={providerCosts.input!==''&&providerCosts.output!==''&&validProviderCosts({input:Number(providerCosts.input),output:Number(providerCosts.output)})?{input:Number(providerCosts.input),output:Number(providerCosts.output)}:undefined} rates={pointRates} currentCosts={providerCosts} onChange={(next,previous)=>{if(!calculatorEdit)calculatorBaseline.current=pricingInputKey(previous,isLocalConnection(connection));calculatorDirty.current=true;setCalculatorEdit(next)}} onApply={(r,draft)=>{calculatorDirty.current=false;setCalculator(draft);setCalculatorEdit(draft);lastAppliedCalculator.current=pricingInputKey(draft,isLocalConnection(connection));setPointRates(r.rates);setProviderCosts({input:String(r.costs.input),output:String(r.costs.output)});setPricingMethod('auto');setResult('')}}/>:<ConfigHelp>计算器用于文本 Token 计费。请先在模型能力中选择对话与理解。</ConfigHelp>}</>:null;
  return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">共 {store.models.length} 个模型 · {store.models.filter(m=>m.enabled).length} 个已启用 · {store.models.filter(m=>!declaredTasks(m).length).length} 个待确认能力</p></div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
  <div className="vendor-layout">
  <ProviderList owner={user.id} models={store.models} value={vendor} onChange={v=>{chooseVendor(v);resetFilters()}}/>
@@ -355,7 +372,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <select aria-label="接入类型筛选" value={scope} onChange={e=>{setScope(e.target.value);setPage(1)}}><option value="all">全部接入类型</option><option value="external">外部接口</option><option value="local">本地接口</option></select>
  <select aria-label="模型状态筛选" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}><option value="all">全部状态</option><option value="unknown">待确认能力</option><option value="pending">待配置</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select>
  {(cap||query||scope!=='all'||statusFilter!=='all')&&<button onClick={resetFilters}>清除筛选</button>}</div>
- {filtered.length>0&&<CatalogBatch key={JSON.stringify([vendor,query,scope,statusFilter,cap])} store={store} models={filtered} apply={(changes,label)=>{
+ {filtered.length>0&&<CatalogBatch key={JSON.stringify([vendor,query,scope,statusFilter,cap])} pointBasis={pointBasis.basis} store={store} models={filtered} apply={(changes,label)=>{
    const actor=authorized();if(!actor)return;
    const byId=new Map(changes.map(m=>[m.id,m]));
    setStore(audit({...store,models:store.models.map(m=>byId.get(m.id)||m)},actor,label+' · '+changes.map(m=>m.id).join(',')));
@@ -378,7 +395,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <div className="modal-actions"><button onClick={close}>取消</button><button className="primary" disabled={!disableModel?.enabled} onClick={()=>disableModel&&toggle(disableModel,true)}>确认停用</button></div></>:deleting!==null?<><p>确定删除模型「{deleteModel?.name||'已移除模型'}」？</p>
  {references.length?<><p role="alert">此模型仍被以下配置引用，请先更换模型。</p><ul>{references.map(ref=><li key={ref}>{ref}</li>)}</ul></>:<p className="muted">删除后无法恢复，相关连接配置也将移除。</p>}
  {result&&<p role="alert">{result}</p>}<div className="modal-actions"><button onClick={close}>取消</button><button className="primary" disabled={!!references.length||!deleteModel} onClick={confirmDelete}>确认删除</button></div></>:editing!==null?<form noValidate onChange={()=>{setReviewUpdate(false);setDiscardPrompt(false);setResult('')}} onSubmit={e=>{e.preventDefault();save()}}>
- <div className="model-config-layout"><ModelConfigTabs managed={managed} active={configSection} onChange={section=>{if(section!==configSection){setConfigSection(section);setResult('');setReviewUpdate(false);setDiscardPrompt(false)}}}/><div className="model-config-content" key={configSection}><ModelConfigPanel id="basic" active={configSection}>{preset?<div className="managed-summary">
+ <div className="model-config-layout"><ModelConfigTabs managed={managed} active={configSection} onChange={section=>{if(section!==configSection){setPendingCurrency(null);setConfigSection(section);setResult('');setReviewUpdate(false);setDiscardPrompt(false)}}}/><div className="model-config-content" key={configSection}><ModelConfigPanel id="basic" active={configSection}>{preset?<div className="managed-summary">
  <strong>{name}</strong><dl>
  <dt>供应商</dt><dd>{provider}</dd><dt>模型 ID</dt><dd>{name}</dd>
  <dt>接口协议</dt><dd>{connectionLabels[preset.kind]}</dd><dt>基础地址</dt><dd>{preset.endpoint}</dd>
@@ -394,18 +411,22 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
 
  {managed&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))&&<details className="vendor-advanced"><summary>高级设置 · 媒体调用与计费</summary>{connectionFields}</details>}
  </ModelConfigPanel>
- <ModelConfigPanel id="pricing" active={configSection}><div className="model-config-guide"><strong>两种数值的用途</strong><p>Token 是模型处理文本的计量单位。积分费率用于向用户扣积分，供应商成本用于比较调用成本。输入和输出分别计价，单位见各字段。可以手动填写，也可以在积分计算器中应用建议值。</p></div>{supportsText(capabilities)?<> {supportsText(capabilities)&&<><fieldset className="model-point-fields"><legend>积分计费</legend><p className="muted">每处理或生成 1000 个 Token 扣多少积分。例：输入填 0.1，表示 1000 个输入 Token 扣 0.1 积分。两项须一起填写，也可都留空。</p>
- <div className="training-form-grid">{(['inputRate','outputRate'] as const).map(field=><label className="field" key={field}>{field==='inputRate'?'输入':'输出'}费率（积分 / 1000 Token）<input inputMode="decimal" value={pointRates[field]} placeholder="例如 0.1" onChange={e=>setPointRates({...pointRates,[field]:e.target.value})}/></label>)}</div></fieldset>
- <fieldset className="model-point-fields"><legend>供应商成本</legend><p className="muted">可选。填写每百万 Token 的人民币成本。例如供应商报价 2 元 / 百万 Token，就填 2。美元报价先用计算器换算。此项用于智能选模。</p>
- <div className="training-form-grid">{(['input','output'] as const).map(field=><label className="field" key={field}>{field==='input'?'输入':'输出'}成本（元 / 百万 Token）<input type="number" min="0" step="any" value={providerCosts[field]} placeholder="未填写" onChange={e=>setProviderCosts({...providerCosts,[field]:e.target.value})}/></label>)}</div></fieldset>
- </>}
-</>:<ConfigHelp>当前未选择文本对话用途。媒体按张或秒计费，请在媒体调用设置中配置。</ConfigHelp>}
- {managed&&supportsText(capabilities)&&<details className="vendor-advanced"><summary>积分计算器</summary>{calculatorFields}</details>}
- </ModelConfigPanel>
+ <ModelConfigPanel id="pricing" active={configSection}>{supportsText(capabilities)?<>
+  {pricingMethod==='auto'?<>
+   <ModelMarkupEditor pendingCurrency={pendingCurrency} setPendingCurrency={setPendingCurrency} local={isLocalConnection(connection)} draft={markupDraft(calculator,providerCosts)} basis={pointBasis.basis} basisLoading={pointBasis.loading} basisError={pointBasis.error} onRefresh={pointBasis.refresh} localCosts={providerCosts} onLocalCosts={setProviderCosts} onChange={next=>{setCalculator(next);if(!calculatorDirty.current)setCalculatorEdit(next)}}/>
+   <details className="vendor-advanced"><summary>高级 · 手动积分费率</summary><p className="muted">仅在需要独立指定积分费率时使用。</p><button type="button" onClick={()=>{const d=markupDraft(calculator,providerCosts),r=calculateMarkupRates(markupCosts(d,isLocalConnection(connection),providerCosts),pointBasis.basis,markupPercent(d.multiplier));if(r)setPointRates(r);setPendingCurrency(null);setPricingMethod('manual')}}>切换为手动定价</button></details>
+  </>:<>
+   <p className="muted">当前使用手动积分费率。已有模型价格会保持不变，切换后按成本与溢价重新计算。</p>
+   <div className="training-form-grid">{(['inputRate','outputRate'] as const).map(field=><label className="field" key={field}>{field==='inputRate'?'输入':'输出'}费率（积分 / 1000 Token）<input inputMode="decimal" value={pointRates[field]} placeholder="例如 0.1" onChange={e=>setPointRates({...pointRates,[field]:e.target.value})}/></label>)}</div>
+   <div className="training-form-grid">{(['input','output'] as const).map(field=><label className="field" key={field}>{field==='input'?'输入':'输出'}成本（元 / 百万 Token）<input type="number" min="0" step="any" value={providerCosts[field]} placeholder="未填写" onChange={e=>setProviderCosts({...providerCosts,[field]:e.target.value})}/></label>)}</div>
+   <button type="button" onClick={()=>{if(!isLocalConnection(connection)){const next={...markupDraft(calculator,providerCosts),currency:'CNY' as const,externalInput:providerCosts.input,externalOutput:providerCosts.output};setCalculator(next);setCalculatorEdit(next)};setPricingMethod('auto')}}>使用成本加溢价</button>
+  </>}
+  {managed&&<details className="vendor-advanced"><summary>积分计算器</summary>{calculatorFields}</details>}
+ </>:<ConfigHelp>当前未选择文本对话用途。媒体按张或秒计费，请在媒体调用设置中配置。</ConfigHelp>}</ModelConfigPanel>
  {!managed&&<ModelConfigPanel id="calculator" active={configSection}>{calculatorFields}</ModelConfigPanel>}</div></div>{(result||discardPrompt||reviewUpdate)&&<div className="model-config-feedback">{result&&<p role="alert">{result}</p>}
  {discardPrompt&&<div role="alert"><strong>放弃尚未保存的修改？</strong><p>本次填写的内容将丢失。</p></div>}
  {reviewUpdate&&<div role="alert"><strong>请确认保存</strong>{reviewWarnings.map(w=><p key={w}>{w}</p>)}{reviewReferences&&!!updateRefs.length&&<ul>{updateRefs.map((ref,i)=><li key={i}>{ref}</li>)}</ul>}</div>}</div>}
- <div className="modal-actions">{discardPrompt?<><button type="button" autoFocus onClick={()=>setDiscardPrompt(false)}>继续编辑</button><button type="button" className="danger" onClick={close}>放弃修改</button></>:reviewUpdate?<><button type="button" onClick={()=>setReviewUpdate(false)}>返回修改</button><button className="primary" type="button" onClick={()=>save(true)}>确认保存</button></>:<><button type="button" onClick={dismiss}>取消</button><button className="primary" type="submit" disabled={!!pendingMediaProtocol}>保存模型</button></>}</div>
+ <div className="modal-actions">{discardPrompt?<><button type="button" autoFocus onClick={()=>setDiscardPrompt(false)}>继续编辑</button><button type="button" className="danger" onClick={close}>放弃修改</button></>:reviewUpdate?<><button type="button" onClick={()=>setReviewUpdate(false)}>返回修改</button><button className="primary" type="button" onClick={()=>save(true)}>确认保存</button></>:<><button type="button" onClick={dismiss}>取消</button><button className="primary" type="submit" disabled={!!pendingMediaProtocol||!!pendingCurrency}>保存模型</button></>}</div>
  </form>:current&&(currentConnection||validMediaBilling(current,current.mediaBilling))?<form onSubmit={e=>{e.preventDefault();void test()}}>
  <p>{current.name}</p>
  {testModes.length>1?<label className="field">测试类型<select value={testMode} disabled={busy||testChanged} onChange={e=>{const mode=e.target.value as 'text'|MediaTask;setTestMode(mode);setQuestion(mode==='text'?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setPreview(undefined);setKey('')}}>

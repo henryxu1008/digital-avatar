@@ -20,8 +20,8 @@ function CalculationSteps({title,steps}:{title:string;steps:PricingStep[]}){
  </li>)}</ol></details>;
 }
 
-export function PricingCalculatorPanel({local,value,costs,rates,currentCosts,onChange,onApply,embedded=false}:{embedded?:boolean;local:boolean;value?:PricingCalculator;costs?:ProviderCosts;rates:ModelPointRates;currentCosts:{input:string;output:string};onChange:(v:PricingCalculator,previous:PricingCalculator)=>void;onApply:(v:PricingCalculation,draft:PricingCalculator)=>void}){
- const draft={...defaultPricingCalculator(),...(costs&&!local?{currency:'CNY' as const,externalInput:String(costs.input),externalOutput:String(costs.output)}:{}),...value},result=calculatePricing(draft,local);
+export function PricingCalculatorPanel({local,value,costs,rates,currentCosts,onChange,onApply,embedded=false,fixedPoints}:{embedded?:boolean;fixedPoints:number|undefined;local:boolean;value?:PricingCalculator;costs?:ProviderCosts;rates:ModelPointRates;currentCosts:{input:string;output:string};onChange:(v:PricingCalculator,previous:PricingCalculator)=>void;onApply:(v:PricingCalculation,draft:PricingCalculator)=>void}){
+ const draft={...defaultPricingCalculator(),...(costs&&!local?{currency:'CNY' as const,externalInput:String(costs.input),externalOutput:String(costs.output)}:{}),...value,pointsPerYuan:fixedPoints===undefined?'':String(fixedPoints)},result=calculatePricing(draft,local);
  const issue=pricingIssue(draft,local),current=matchesPricing(result,rates,currentCosts);
  const validSample=/^\d+$/.test(draft.sampleInput.trim())&&/^\d+$/.test(draft.sampleOutput.trim());
  const sample=result&&validSample?estimatePricingUsage(draft,result,Number(draft.sampleInput),Number(draft.sampleOutput)):undefined;
@@ -33,7 +33,7 @@ export function PricingCalculatorPanel({local,value,costs,rates,currentCosts,onC
  const Container=embedded?'section':'details';
  return <Container className={"model-point-fields pricing-calculator "+(embedded?"embedded":"")}>{embedded?<h3>模型积分计算器</h3>:<summary>模型积分计算器</summary>}
   <p className="muted">{local?'按设备月成本和实测吞吐量估算本地 Token 成本。':'按供应商报价和汇率换算积分费率。'}计算结果仅供参考。点击应用计算结果后写入积分与成本，保存模型后生效。</p>
-  <div className="model-config-guide"><strong>{local?"本地部署怎么填":"外部接口怎么填"}</strong><p>{local?"先填设备购置价、电费和运维费用，再填实际吞吐与利用率。吞吐可从压测或服务监控取得。系统会分摊月成本并换算成每百万 Token 成本。":"先从供应商报价表查输入和输出单价，选择报价币种并填写汇率。再设置每元对应积分和定价倍率，系统会计算建议费率。"}</p></div>
+  <div className="model-config-guide"><strong>{local?"本地部署怎么填":"外部接口怎么填"}</strong><p>{local?"先填设备购置价、电费和运维费用，再填实际吞吐与利用率。吞吐可从压测或服务监控取得。系统会分摊月成本并换算成每百万 Token 成本。":"先从供应商报价表查输入和输出单价，选择报价币种并填写汇率。使用平台兑换比例和定价倍率，系统会计算建议费率。"}</p></div>
   {local?<><h3>设备与运行成本</h3><div className="training-form-grid">
    {field('purchase','设备购置总价（元）')}{field('residual','预计残值（元）')}{field('months','折旧月数')}
    {field('powerKw','整机平均功率（kW）')}{field('electricity','电价（元 / kWh）')}{field('hours','每月运行小时')}
@@ -46,7 +46,7 @@ export function PricingCalculatorPanel({local,value,costs,rates,currentCosts,onC
    {draft.currency==='USD'&&field('exchange','汇率（元 / 美元）','例如 7.2')}
    {field('externalInput','输入成本（原币 / 百万 Token）','例如 0.1')}{field('externalOutput','输出成本（原币 / 百万 Token）','例如 0.5')}
   </div>}
-  <h3>积分定价</h3><div className="training-form-grid">{field('pointsPerYuan','每元对应积分')}{field('multiplier','定价倍率')}</div>
+  <h3>积分定价</h3><div className="training-form-grid"><div className="pricing-field"><strong>平台兑换比例</strong><small>{fixedPoints===undefined?'暂不可用':'1 元 = '+fixedPoints+' 积分'}</small></div>{field('multiplier','定价倍率')}</div>
   {result?<div className="pricing-result" role="status"><p>成本估算 · 输入 {result.costs.input} 元 / 输出 {result.costs.output} 元（每百万 Token）</p>
    {result.monthlyCost!==undefined&&<p>预计月成本 · {result.monthlyCost.toFixed(2)} 元</p>}
    <strong>建议费率 · 输入 {result.rates.inputRate} / 输出 {result.rates.outputRate} 积分 / 1000 Token</strong>
