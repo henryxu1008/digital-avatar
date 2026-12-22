@@ -8,6 +8,8 @@
 
 该项目原有数据与登录保存在浏览器 localStorage。GitHub Pages 只能托管静态文件，无法安全保存密钥、验证身份或提供跨设备共享余额。此功能需要将 `api/skill-gateway.mjs` 和 `server/skill-gateway.mjs` 部署到支持 Node 的服务端（例如 Vercel），并接入可信登录和共享积分服务。静态站点可通过构建变量 `VITE_SKILL_GATEWAY_URL` 指向 HTTPS 网关地址。
 
+通用会话也使用该网关的共享模型目录。管理员须将供应商密钥保存到服务端，启用模型并配置积分费率。师生登录须由可信身份服务签发网关会话，且共享钱包须有可用积分。网关版本与前端需同步部署。当前通用共享通道支持文本和文档正文，图片输入暂不支持。
+
 服务端环境变量如下，均仅配置在服务端，禁止使用 VITE_ 前缀存放密钥。
 
 - `SKILL_SESSION_SECRET`、`SKILL_SESSION_ISSUER`、`SKILL_SESSION_AUDIENCE` 用于验证身份服务签发的 HS256 JWT。令牌需含 `sub`、`role`（管理端、教师端或学生端）、`exp`、`iss`、`aud`。管理员还需由可信身份服务授予 `skills:manage` 或 `orders:read` 权限。通过 HttpOnly、Secure 的 `skill_session` Cookie 提供短期会话。跨站部署需正确配置 SameSite 和浏览器 Cookie 策略。不要依据浏览器中的演示账号直接签发权限。
