@@ -17,6 +17,7 @@ import {modelConnection,isLocalConnection,configuredModel} from './model-connect
 import {productPersonality,personalityInstruction} from './avatar-personality.ts';
 import {smartDecision,supportsVision,automaticTextModels} from './smart-model-routing.ts';
 import {validModelPointRates} from './model-point-pricing.ts';
+import {usesModelRates} from './service-policy.ts';
 import {capabilityCandidates} from './capability-routing.ts';
 import {conversationModels} from './conversation-models.ts';
 import {officialSystemInstruction} from './official-system.ts';
@@ -29,7 +30,7 @@ export function marketRoutingDecision(s:Store,entry:MarketEntry,mode:LearningMod
  const fallbackId=agent?.modelId??routing.scenes[courseId!==undefined?mode:'通用对话']??routing.defaultModelId;
  const localOnly=courseId!==undefined&&routing.sensitiveCourseIds.includes(courseId);
  const visionId=request.hasImage&&(!agent||courseId!==undefined)?capabilityCandidates(s,routing.capabilityRoutes,'vision',localOnly)[0]?.id:undefined;
- return smartDecision(s,useSmart?routing.smartRouting:undefined,request,{pinnedId,fallbackId,visionId,localOnly,automatic:routing.automaticRouting,requirePointRates:entry.products[0]?.policy?.pricingMode==='model'});
+ return smartDecision(s,useSmart?routing.smartRouting:undefined,request,{pinnedId,fallbackId,visionId,localOnly,automatic:routing.automaticRouting,requirePointRates:usesModelRates(entry.products[0]?.policy)});
 }
 
 export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mode:LearningMode,request?:{text:string;hasImage:boolean},preferredId?:number){
@@ -38,7 +39,7 @@ export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mo
  const user='userId' in p?activeUser(s,p.userId):undefined;
  if(routing.restrictUsers&&(!user||!routing.allowedUserIds.includes(user.id)))return [];
  if(entry.ownerId){const owner=s.users.find(u=>u.id===entry.ownerId);if(!owner||!skillsFor(s,owner).some(k=>k.id===entry.products[0]?.skillId&&k.enabled&&isInstructionSkill(k)))return []}
- if(preferredId!==undefined)return conversationModels(s,p,entry,!!request?.hasImage).filter(m=>m.id===preferredId);
+ if(preferredId!==undefined)return conversationModels(s,p,entry,!!request?.hasImage).filter(m=>m.id===preferredId&&(!usesModelRates(entry.products[0]?.policy)||validModelPointRates(m.pointRates)));
  const smart=routing.smartRouting;
  const decision=marketRoutingDecision(s,entry,mode,request||{text:'',hasImage:false},!!request);
  const useDecision=!!request&&(!!smart?.enabled||decision.source==='capability'||decision.source==='automatic');
@@ -49,13 +50,13 @@ export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mo
   if(error&&error!=='尚未配置模型路由'&&!(selected&&error!=='无调用权限'&&error!=='无课程权限'&&error!=='未列入模型调用白名单'))return []}
  const eligible=s.models.filter(m=>{
   const c=modelConnection(m);
-  return m.enabled&&!!c&&configuredModel(m)&&(entry.products[0]?.policy?.pricingMode!=='model'||validModelPointRates(m.pointRates))&&(!request?.hasImage||supportsVision(m))&&
+  return m.enabled&&!!c&&configuredModel(m)&&(!usesModelRates(entry.products[0]?.policy)||validModelPointRates(m.pointRates))&&(!request?.hasImage||supportsVision(m))&&
    (!sensitive||isLocalConnection(c))&&(routed===undefined||m.id===routed);
  });
  if(routed!==undefined)return eligible;
  // Legacy installations may have no default route. Select one eligible
  // platform model deterministically, respecting local and pricing constraints.
- const fallback=automaticTextModels(s,request?.hasImage?'vision':'general',sensitive,entry.products[0]?.policy?.pricingMode==='model')
+ const fallback=automaticTextModels(s,request?.hasImage?'vision':'general',sensitive,usesModelRates(entry.products[0]?.policy))
   .find(m=>eligible.some(e=>e.id===m.id));
  return fallback?[fallback]:[];
 }

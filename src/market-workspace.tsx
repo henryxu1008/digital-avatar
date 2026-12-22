@@ -55,6 +55,8 @@ import {spendablePoints} from './wallet-allocation';
 import {textFallbacks,runTextFailover,credentialFingerprint} from './model-failover';
 import {isImageAttachment,readModelImage,modelImageIssue} from './model-image-input';
 import {effectivePointRates,modelPointRates,affordableFallback} from './model-point-pricing';
+import {usesModelRates} from './service-policy';
+import {retailPointRates} from './creator-pricing';
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
 type MarketDraft={text:string;product:string;file?:File;mode?:LearningMode;sources?:string[]};
@@ -95,9 +97,10 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const routeRequest={text,hasImage:isImageAttachment(pendingFile)};
  const realModels=entry?grsaiMarketModels(store,principal,entry,mode,routeRequest,preferredModelId):[];
  const realModel=realModels[0];
- const pricingPolicy=entry?.products[0]?.policy,modelPricing=pricingPolicy?.pricingMode==='model';
+ const pricingPolicy=entry?.products[0]?.policy,modelPricing=usesModelRates(pricingPolicy);
  const realMode=preferredModelId!==undefined||modelPricing||store.models.some(m=>m.enabled&&configuredModel(m));
- const displayRates=pricingPolicy?(modelPricing?modelPointRates(store,realModel?.id):effectivePointRates(store,pricingPolicy,realModel?.id)):undefined;
+ const baseRates=pricingPolicy?effectivePointRates(store,pricingPolicy,realModel?.id):undefined;
+ const displayRates=pricingPolicy&&baseRates?retailPointRates(pricingPolicy,baseRates):undefined;
  const connection=realModel&&modelConnection(realModel);
  const connectionSignature=JSON.stringify(connection);
  const backups=realModel&&preferredModelId===undefined?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:'),routeRequest.hasImage,modelPricing):[];
@@ -212,7 +215,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  </div>)}
  </div>
  {showLatest&&<button type="button" className="market-jump-latest" onClick={goLatest}>回到最新消息 ↓</button>}
- {(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">{displayRates?'按 Token 计费 · 输入 '+displayRates.inputRate+' / 输出 '+displayRates.outputRate+' 积分 / 1000 Token。':'当前模型尚未配置积分费率。'}{modelPricing&&' 按实际调用模型结算，备用模型费率不得高于主模型。'}{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。发送前为本地估算，真实调用按供应商用量结算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
+ {(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">{displayRates?'按 Token 计费 · 输入 '+displayRates.inputRate+' / 输出 '+displayRates.outputRate+' 积分 / 1000 Token。':'当前模型尚未配置积分费率。'}{pricingPolicy?.pricingMode==='markup'&&' 已包含 '+pricingPolicy.multiplier+' 倍定价。'}{modelPricing&&' 按实际调用模型结算，备用模型费率不得高于主模型。'}{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。发送前为本地估算，真实调用按供应商用量结算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
  {suggestedQuestions.length>0&&<details className="market-question-suggestions"><summary>课程常见问题</summary>
   <div className="actions">{suggestedQuestions.map(q=><button key={q.id} type="button" disabled={sending} onClick={()=>{if(text.trim()&&text!==q.question&&!window.confirm('用此问题替换当前未发送内容？'))return;setText(q.question);setNotice('');composeRef.current?.focus()}}>{q.question}</button>)}</div>
   <small className="muted">选择后可编辑，点击发送才会计费。</small>

@@ -12,7 +12,7 @@ export function SettlementPanel({store,user,setStore,notify}:{store:Store;user:U
  const actor=activeUser(store,user.id);if(!actor||!canManageAdminPage(store,actor,'额度与兑换码'))return null;
  const teachers=store.users.filter(u=>u.role==='教师端'&&u.status==='启用'),policy=commissionPolicy(store);
  function save(next:Store,message:string){if(next===store){notify('操作未完成，请检查金额、权限或当前配置');return false}setStore(next);notify(message);return true}
- return <><section className="training-table"><h2>平台抽成规则</h2><p className="muted">所有服务按实际计量积分结算。本人使用仍扣费，作者不获得自有收益。</p>
+ return <><section className="training-table"><h2>平台抽成规则</h2><p className="muted">倍数定价服务对加价部分抽成，原有定价服务对总扣费抽成。本人使用仍扣费，作者不获得自有收益。</p>
  <form onSubmit={e=>{e.preventDefault();if(save(saveCommissionPolicy(store,user,Number(rate)),'抽成规则已更新'))setRate(String(Number(rate)))}}>
  <label className="field">平台抽成比例（%）<input required type="number" min="0" max="100" step="0.01" value={rate} onChange={e=>setRate(e.target.value)}/></label>
  <p className="muted">当前 {policy.rate}% · 新规则仅影响后续调用。</p><button className="primary" disabled={rate.trim()===''||Number(rate)===policy.rate}>保存抽成规则</button></form></section>

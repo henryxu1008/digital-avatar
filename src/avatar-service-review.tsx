@@ -10,7 +10,7 @@ import {ProductKnowledgePicker} from './product-knowledge-picker';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {pointRateLabel} from './model-point-pricing';
 import {hasPricedModels} from './model-point-pricing';
-import {enabledServiceCategories,validTokenRate} from './service-policy';
+import {enabledServiceCategories,validTokenRate,usesModelRates,validMarkupMultiplier} from './service-policy';
 import './avatar-service-review.css';
 
 export function avatarServices(store:Store,user:User,id:number){
@@ -67,7 +67,7 @@ function AvatarServiceReview({store,user,avatar,onClose,onConfigure,commit,produ
  const [draft,setDraft]=useState<TrainingProductInput>(()=>{
   if(target)return {id:target.id,name:target.name,description:target.description,avatarId:avatar.id,skillId:target.skillId,price:target.price,knowledgeGrants:target.knowledgeGrants,policy:{...(target.policy||blankPolicy(store)),courseId:undefined,freeCourseIds:[]}};
   let name=avatar.name;for(let i=1;productsFor(store,user).some(p=>p.name===name);i++)name=avatar.name.slice(0,65)+' 服务 '+i;
-  return {name,description:avatar.intro,avatarId:avatar.id,skillId:available.length===1?available[0].id:'',price:'',policy:blankPolicy(store)};
+  return {name,description:avatar.intro,avatarId:avatar.id,skillId:available.length===1?available[0].id:'',price:'',policy:{...blankPolicy(store),pricingMode:'markup',multiplier:'1.1',inputRate:'',outputRate:''}};
  });
  const [error,setError]=useState('');
  const errorRef=useRef<HTMLParagraphElement>(null);
@@ -79,7 +79,7 @@ function AvatarServiceReview({store,user,avatar,onClose,onConfigure,commit,produ
   ...(!draft.description.trim()?['服务说明']:[]),
   ...(!available.some(k=>k.id===draft.skillId)?['关联技能']:[]),
   ...(!enabledServiceCategories(store).includes(policy.category)?['业务分类']:[]),
-  ...(policy.pricingMode==='model'?!hasPricedModels(store)?['平台模型费率']:[]:
+  ...(usesModelRates(policy)?[...(!hasPricedModels(store)?['平台模型费率']:[]),...(policy.pricingMode==='markup'&&!validMarkupMultiplier(policy.multiplier)?['有效费率倍数']:[])]:
    !validTokenRate(policy.inputRate)||!validTokenRate(policy.outputRate)?['提问和回答费率']:[])
  ];
  const close=()=>{if(JSON.stringify(draft)!==initial&&!window.confirm('放弃尚未保存的服务修改？'))return;(onBack||onClose)()};
@@ -87,7 +87,7 @@ function AvatarServiceReview({store,user,avatar,onClose,onConfigure,commit,produ
  const patch=(value:Partial<TrainingProductInput>)=>{setError('');setDraft(d=>({...d,...value}))};
  function save(submit:boolean,configure=false){
   if(productId&&(!target||target.updatedAt!==version)){setError('服务已在其他页面更新，请返回列表后重新打开。');return}
-  const normalizedPolicy={...policy,...(policy.pricingMode==='model'?{inputRate:'',outputRate:''}:{}),courseId:undefined,freeCourseIds:[]};
+  const normalizedPolicy={...policy,...(usesModelRates(policy)?{inputRate:'',outputRate:''}:{}),courseId:undefined,freeCourseIds:[]};
   const value={...draft,avatarId:avatar.id,skillId:configure?'':draft.skillId,price:normalizedPolicy.inputRate,policy:normalizedPolicy};
   const issue=trainingDraftSaveIssue(store,user,value);
   if(issue){setError(issue);return}

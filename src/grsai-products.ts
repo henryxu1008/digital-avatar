@@ -10,6 +10,7 @@ import {isInstructionSkill} from './grsai-skill-text.ts';
 import {productSkillInstruction} from './product-skill-snapshot.ts';
 import {productPersonality,personalityInstruction} from './avatar-personality.ts';
 import {effectivePointRates} from './model-point-pricing.ts';
+import {retailPointRates} from './creator-pricing.ts';
 import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
 import {officialSystemInstruction} from './official-system.ts';
 import {platformSkills} from './platform-skills.ts';
@@ -50,7 +51,9 @@ export function personalGrsaiProduct(s:Store,u:User,id:string,modelId:number,reg
  const skill=p&&skillsFor(s,u).find(k=>k.id===p.skillId&&k.enabled&&isInstructionSkill(k));
  const avatar=p&&s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
  if(!actor||!p||p.status!=='已发布'||!p.policy||p.policy.courseId!==undefined||!model||!skill||!avatar||trainingPublishIssue(s,actor,p,true))return;
- const rates=effectivePointRates(s,p.policy,model.id);if(!rates)return;
+ const baseRates=effectivePointRates(s,p.policy,model.id);if(!baseRates)return;
+ const rates=retailPointRates(p.policy,baseRates);
+ if(Number(rates.inputRate)>9999||Number(rates.outputRate)>9999)return;
  const prompt=[personalityInstruction(productPersonality(s,u.id,p)),'服务说明：'+p.description,productSkillInstruction(p,skill)].filter(Boolean).join('\n\n');
  if(prompt.length>16000||contentBlocked(s,prompt,'公开发布'))return;
  return {id:p.id,name:p.name,enabled:true,region:grsaiRegionForModel(model,region)!,model:model.name,keyEnv:'GRSAI_API_KEY',prompt,inputRate:Number(rates.inputRate),outputRate:Number(rates.outputRate)};

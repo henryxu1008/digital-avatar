@@ -15,6 +15,8 @@ import {spendablePoints} from './wallet-allocation';
 import {grsaiMarketModels,grsaiMarketMessages} from './grsai-market';
 import {modelConnection,isLocalConnection,configuredModel,requestModelConnection} from './model-connection';
 import {modelPointRates,effectivePointRates} from './model-point-pricing';
+import {usesModelRates} from './service-policy';
+import {retailPointRates} from './creator-pricing';
 
 export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferredModelId,onBusyChange}:{store:Store;user:User;platform:DiscoverAgent[];setStore:Dispatch<SetStateAction<Store>>;roomId:string;preferredModelId?:number;onBusyChange?:(busy:boolean)=>void;drafts?:Map<string,{text:string;key:string;file?:File}>}){
  const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(roomId)?.file||null),[sending,setSending]=useState(false),[listening,setListening]=useState(false);const sendingRef=useRef(false),abortRef=useRef<AbortController|null>(null);
@@ -27,11 +29,12 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  const allEntries=marketEntries(store,platform),entries=allEntries.filter(e=>room?.productKeys?room.productKeys.includes(e.key):true),entry=entries.find(e=>e.key===key);
  const [credential,setCredential]=useState({fingerprint:'',value:''});
  const model=entry?grsaiMarketModels(store,{userId:user.id},entry,'课堂答疑',{text,hasImage:false},preferredModelId)[0]:undefined;
- const connection=model&&modelConnection(model),realMode=!!entry&&(preferredModelId!==undefined||entry.products[0]?.policy?.pricingMode==='model'||store.models.some(m=>m.enabled&&configuredModel(m)));
+ const connection=model&&modelConnection(model),realMode=!!entry&&(preferredModelId!==undefined||usesModelRates(entry.products[0]?.policy)||store.models.some(m=>m.enabled&&configuredModel(m)));
  const fingerprint=JSON.stringify([model?.id,model?.name,connection]),manualKey=credential.fingerprint===fingerprint?credential.value:'',apiKey=manualKey||providerKey(user.id,model);
  const attachmentLimitMB=runtimeValues(store.runtimeConfig).attachmentLimitMB,attachmentError=pendingFile?attachmentIssue(pendingFile,attachmentLimitMB):undefined;
- const modelPricing=entry?.products[0]?.policy?.pricingMode==='model';
- const policy=entry?.products[0]?.policy,rates=policy?effectivePointRates(store,policy,model?.id):undefined;
+ const modelPricing=usesModelRates(entry?.products[0]?.policy);
+ const policy=entry?.products[0]?.policy,baseRates=policy?effectivePointRates(store,policy,model?.id):undefined;
+ const rates=policy&&baseRates?retailPointRates(policy,baseRates):undefined;
  const quote=entry&&text.trim()?serviceTurnEstimate(store,entry,user.id,text.trim(),undefined,'课堂答疑',undefined,realMode?model?.id:undefined,undefined,modelPricing):undefined;
  const available=Math.min(store.personal[user.id]?.points||0,spendablePoints(store.personal[user.id]?.ledger||[]));
  async function send(){
