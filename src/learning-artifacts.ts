@@ -6,14 +6,15 @@ import {activeUser,courseIds} from './identity.ts';
 import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 import {visibleQuizAttempts,quizSummary} from './course-quiz.ts';
 import {experimentRunsFor,experimentAssignmentsFor,studentExperimentAction} from './experiments.ts';
+import type {ExperimentAttachment} from './experiments.ts';
 export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|StudioKind;sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{answers:Record<number,string>;mastered:number[];updatedAt?:string;quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[]}};
 export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
-const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+r.result,...(r.evidence||[]).map(e=>'关联成果：'+e.title+'（'+e.kind+'）'),...(r.feedback?[(r.reviews?.at(-1)?.stage==='platform'?'平台终验意见：':r.status==='待验收'?'上次教师反馈：':'教师初验意见：')+r.feedback]:[])].join('\n');
+const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+(r.result||'无文字说明'),...(r.attachments||[]).map(a=>'附件：'+a.name),...(r.evidence||[]).map(e=>'关联成果：'+e.title+'（'+e.kind+'）'),...(r.feedback?[(r.reviews?.at(-1)?.stage==='platform'?'平台终验意见：':r.status==='待验收'?'上次教师反馈：':'教师初验意见：')+r.feedback]:[])].join('\n');
 export function artifactsFor(s:Store,u:User):LearningArtifact[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
  const rows=(s.personal[actor.id]?.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId))&&(!a.sourceVersions||Object.entries(a.sourceVersions).every(([name,id])=>s.courses.find(c=>c.id===a.courseId)?.materialAssets?.[name]?.id===id)));
  const runs=new Map(experimentRunsFor(s,actor).map(r=>[r.id,r]));const seen=new Set<string>();
- return rows.flatMap(a=>{if(a.kind!=='实验成果')return [a];const r=runs.get(a.sourceId);if(!r||seen.has(r.id)||!r.submittedAt||!r.result)return [];seen.add(r.id);return [{...a,content:experimentContent(r)}]});
+ return rows.flatMap(a=>{if(a.kind!=='实验成果')return [a];const r=runs.get(a.sourceId);if(!r||seen.has(r.id)||!r.submittedAt||(!r.result&&!r.attachments?.length))return [];seen.add(r.id);return [{...a,content:experimentContent(r)}]});
 }
 export function artifactSources(s:Store,u:User):ArtifactSource[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
@@ -21,7 +22,7 @@ export function artifactSources(s:Store,u:User):ArtifactSource[]{
  const notes:ArtifactSource[]=notesFor(s,actor).filter(n=>noteSourceAllowed(s,actor,n)).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions}));
  const quizzes:ArtifactSource[]=actor.role==='学生端'?courses.flatMap(c=>{const rows=visibleQuizAttempts(s,actor,c.id);if(!rows.length)return [];const summary=quizSummary(rows);return [{kind:'自测报告',sourceId:String(c.id),courseId:c.id,courseName:c.name,title:c.name+' · 自测报告',materials:[...new Set(rows.flatMap(a=>a.material?[a.material]:[]))],content:['按各题最近一次作答统计','已答题目：'+summary.answered,'正确题目：'+summary.correct,'当前错题：'+summary.wrong.length,...summary.points.map(p=>p.point+'：'+p.correct+'/'+p.total),...summary.wrong.map(a=>'错题：'+a.question+'\n我的答案：'+a.options[a.selected]+'\n正确答案：'+a.options[a.correct]+'\n解析：'+a.explanation)].join('\n')}]}) : [];
  const assignments=actor.role==='学生端'?experimentAssignmentsFor(s,actor):[];
- const experiments:ArtifactSource[]=(actor.role==='学生端'?experimentRunsFor(s,actor):[]).flatMap(r=>{const a=assignments.find(x=>x.id===r.assignmentId);if(!a||!r.result||!r.submittedAt)return [];return [{kind:'实验成果',sourceId:r.id,title:(a.demo?'【演示】':'')+a.title,courseId:r.courseId,courseName:courses.find(c=>c.id===r.courseId)?.name,materials:[],content:experimentContent(r)}]});
+ const experiments:ArtifactSource[]=(actor.role==='学生端'?experimentRunsFor(s,actor):[]).flatMap(r=>{const a=assignments.find(x=>x.id===r.assignmentId);if(!a||(!r.result&&!r.attachments?.length)||!r.submittedAt)return [];return [{kind:'实验成果',sourceId:r.id,title:(a.demo?'【演示】':'')+a.title,courseId:r.courseId,courseName:courses.find(c=>c.id===r.courseId)?.name,materials:[],content:experimentContent(r)}]});
  return [...notes,...quizzes,...experiments];
 }
 export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],sourceId:string):Store{
@@ -58,12 +59,14 @@ export function experimentEvidenceOptions(s:Store,u:User,runId:string){
  if(!run||u.role!=='学生端')return [];
  return artifactsFor(s,u).filter(a=>a.kind!=='实验成果'&&(!a.courseId||a.courseId===run.courseId));
 }
-export function submitExperimentWithArtifacts(s:Store,u:User,runId:string,result:string,artifactIds:string[]):Store{
+export function submitExperimentWithArtifacts(s:Store,u:User,runId:string,result:string,artifactIds:string[],attachments:ExperimentAttachment[]=[]):Store{
  const ids=[...new Set(artifactIds)];
  if(ids.length>5)return s;
+ const run=experimentRunsFor(s,u).find(r=>r.id===runId);
+ if(!run||new Set(attachments.map(a=>a.id)).size!==attachments.length)return s;
  const available=experimentEvidenceOptions(s,u,runId);
  if(ids.some(id=>!available.some(a=>a.id===id)))return s;
- const next=studentExperimentAction(s,u,runId,'submit',result);
+ const next=studentExperimentAction(s,u,runId,'submit',result,attachments);
  if(next===s)return s;
  const evidence=ids.map(id=>{const a=available.find(x=>x.id===id)!;return {id:a.id,title:a.title,kind:a.kind,createdAt:a.createdAt,taskId:a.taskId,content:a.content.length>12000?a.content.slice(0,12000)+'\n（内容过长，仅保留前12000字符）':a.content}});
  const updated={...next,experimentRuns:(next.experimentRuns||[]).map(r=>r.id===runId?{...r,evidence,submissions:r.submissions?.map((sub,i,all)=>i===all.length-1?{...sub,evidence}:sub)}:r)};
