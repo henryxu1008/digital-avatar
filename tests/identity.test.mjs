@@ -1,3 +1,6 @@
+import {officialExperiments as assignmentFixtureTemplates} from '../src/experiments.ts';
+// These legacy fixtures exercise teacher-assigned experiments.
+for(const t of assignmentFixtureTemplates)t.teacherOnly=true;
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 
 import {saveAvatarProfile as createTestAvatar} from '../src/personal-avatar.ts';

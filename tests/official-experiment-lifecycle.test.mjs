@@ -6,7 +6,7 @@ import {clearLegacyOfficialExperiments,saveExperimentTemplate,officialExperiment
 test('official lifecycle preserves published snapshots and limits access',()=>{
  let s=clearLegacyOfficialExperiments(seedStore());
  const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
- const fields={title:'生命周期实验',references:'教材',guide:'操作步骤',acceptance:'提交结果',enabled:false};
+ const fields={teacherOnly:true,title:'生命周期实验',references:'教材',guide:'操作步骤',acceptance:'提交结果',enabled:false};
  s=saveExperimentTemplate(s,admin,{...fields,references:'',guide:'',acceptance:'',lifecycle:'草稿'});
  let project=officialCatalogForManagement(s,admin).find(t=>t.title===fields.title);
  assert.equal(officialExperimentStatus(project),'草稿');

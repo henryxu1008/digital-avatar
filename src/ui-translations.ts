@@ -666,4 +666,22 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 重命名音色|Rename voice
 重新录音|Record again
 重试|Retry
-音色名称|Voice name`;
+音色名称|Voice name
+完成奖励积分|Completion reward credits
+教师和学生均可自主领取，每人每项目仅限一次。|Teachers and students can claim independently, once per person per project.
+师生统一奖励，平台终验通过后发放一次。0 表示无奖励。|A shared reward for teachers and students, paid once after platform approval. Zero means no reward.
+总领取次数|Total claims
+师生共用名额，每人只能领取一次。留空表示不限。已领取|Teachers and students share the limit. Each person can claim once. Leave blank for unlimited. Claimed
+请检查奖励积分和领取名额|Check reward credits and claim limits
+仅教师安排 · 安排学生|Teacher assigned · Student reward
+师生自主领取 · 完成奖励|Independent claims · Completion reward
+积分 · 总领取|credits · Total claims
+积分 · 已领取|credits · Claimed
+名额已满|No slots available
+已放弃|Abandoned
+确定放弃这次练习？放弃后本项目不能再次领取，名额不再释放。|Abandon this practice? You cannot claim this project again and the slot will remain used.
+领取并开始|Claim and start
+学生通过教师初验和平台终验后发放一次。0 表示无奖励。|Paid once after teacher and platform approval. Zero means no reward.
+次|times
+验收通过后由发布教师余额支付。0 表示无奖励。|Paid from the publishing teacher’s balance after approval. Zero means no reward.
+`;

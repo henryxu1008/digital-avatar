@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import type {Store,User} from './identity';
-import {selfExperimentCatalog,selfExperimentRuns,startSelfExperiment,saveSelfExperiment,discardSelfExperiment} from './self-experiments';
+import {selfExperimentCatalog,selfExperimentRuns,startSelfExperiment,saveSelfExperiment,discardSelfExperiment,openExperimentClaimInfo} from './self-experiments';
+import {openExperimentReward} from './experiments';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 
 export function SelfExperimentPanel({store,user,setStore,notify,onDirtyChange}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onDirtyChange?:(dirty:boolean)=>void}){
@@ -22,7 +23,7 @@ export function SelfExperimentPanel({store,user,setStore,notify,onDirtyChange}:{
   if(run)open(run.id,run.result);
  }
  function discard(){
-  if(!active||!window.confirm('确定放弃这次练习？已保存和未保存的练习记录都会删除。'))return;
+  if(!active||!window.confirm('确定放弃这次练习？放弃后本项目不能再次领取，名额不再释放。'))return;
   const next=discardSelfExperiment(store,user,active.id);
   if(next===store){notify('无法放弃该练习');return}
   setStore(next);setSelected(null);notify('练习已放弃');
@@ -42,10 +43,10 @@ export function SelfExperimentPanel({store,user,setStore,notify,onDirtyChange}:{
    <input aria-label="搜索自主练习" placeholder="搜索项目名称或资料" value={query} onChange={e=>setQuery(e.target.value)}/>
   </div>
   <div className="self-experiment-tabs" aria-label="自主练习分类">{(['项目','我的记录'] as const).map(t=><button key={t} aria-pressed={tab===t} className={tab===t?'primary':''} onClick={()=>setTab(t)}>{t} · {t==='项目'?catalog.length:runs.length}</button>)}</div>
-  {tab==='项目'?<div className="experiment-library-grid">{visible.map(t=><article className="experiment-library-card" key={t.id}>
-   <div className="experiment-card-head"><span className="experiment-code">官方项目</span></div><h3>{t.title}</h3><p>{t.references}</p><small className="muted">完成奖励 {(user.role==='教师端'?t.selfTeacherRewardPoints:t.selfStudentRewardPoints)||0} 积分</small>
-   <div className="actions experiment-card-actions"><button className="primary" disabled={runs.some(r=>r.templateId===t.id&&r.status==='待平台终验')||!!(user.role==='教师端'?t.selfTeacherRewardPoints:t.selfStudentRewardPoints)&&runs.some(r=>r.templateId===t.id&&r.status==='已完成')} onClick={()=>start(t.id)}>{runs.some(r=>r.templateId===t.id&&r.status==='待平台终验')?'等待终验':runs.some(r=>r.templateId===t.id&&(r.status==='进行中'||r.status==='需补充'))?'继续练习':'开始练习'}</button></div>
-  </article>)}</div>:<div className="experiment-library-grid">{records.map(r=><article className="experiment-library-card" key={r.id}>
+  {tab==='项目'?<div className="experiment-library-grid">{visible.map(t=>{const claim=openExperimentClaimInfo(store,t,user.id),own=claim.own;return <article className="experiment-library-card" key={t.id}>
+   <div className="experiment-card-head"><span className="experiment-code">官方项目</span></div><h3>{t.title}</h3><p>{t.references}</p><small className="muted">完成奖励 {openExperimentReward(t)} 积分 · 已领取 {claim.used}{claim.limit?'/'+claim.limit:' 人'}</small>
+   <div className="actions experiment-card-actions"><button className="primary" disabled={!!own&&own.status!=='进行中'&&own.status!=='需补充'||!own&&claim.full} onClick={()=>start(t.id)}>{own?.status==='待平台终验'?'等待终验':own?.status==='已完成'?'已完成':own?.status==='已放弃'?'已放弃':own?'继续练习':claim.full?'名额已满':'领取并开始'}</button></div>
+  </article>})}</div>:<div className="experiment-library-grid">{records.map(r=><article className="experiment-library-card" key={r.id}>
    <div className="experiment-card-head"><span className="status">{r.status}</span></div><h3>{r.title}</h3><p>更新于 {new Date(r.updatedAt).toLocaleString('zh-CN')}</p>
    <div className="actions experiment-card-actions"><button onClick={()=>open(r.id,r.result)}>{r.status==='进行中'||r.status==='需补充'?'继续练习':'查看记录'}</button></div>
   </article>)}</div>}

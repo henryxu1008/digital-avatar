@@ -84,7 +84,7 @@ try {
  await p.reload();await route('学生端','实验项目');
  await btn('自主练习').click();
  const selfCard=p.locator('.experiment-library-card').filter({hasText:'自主练习示例'});
- await selfCard.getByRole('button',{name:'开始练习'}).click();
+ await selfCard.getByRole('button',{name:'领取并开始'}).click();
  const selfDialog=p.getByRole('dialog',{name:'自主练习记录'});
  await selfDialog.getByLabel('练习记录').fill('自主操作记录');
  await selfDialog.getByRole('button',{name:'保存进度'}).click();
@@ -180,29 +180,30 @@ try {
  await paidActivity.getByRole('button',{name:'关闭',exact:true}).click();
  await btn('＋ 新增项目').click();
  const openEditor=p.getByRole('dialog',{name:'配置实验项目'}),openScope=openEditor.getByRole('switch',{name:'仅教师安排'});
- await openScope.check();assert.equal(await openEditor.getByLabel('学生自主完成奖励').count(),0);
+ await openScope.check();assert.equal(await openEditor.getByLabel('完成奖励积分',{exact:true}).count(),0);
  await openScope.uncheck();
  await openEditor.getByLabel('项目名称',{exact:true}).fill('开放奖励测试');
  await openEditor.getByLabel('参考资料',{exact:true}).fill('教材');
  await openEditor.getByLabel('实验指导',{exact:true}).fill('操作');
  await openEditor.getByLabel('验收标准',{exact:true}).fill('提交结果');
- await openEditor.getByLabel('学生自主完成奖励').fill('12');
- await openEditor.getByLabel('教师自主完成奖励').fill('24');
+ assert.equal(await openEditor.getByLabel('每位学生奖励积分').count(),0);
+ await openEditor.getByLabel('完成奖励积分',{exact:true}).fill('12');
+ await openEditor.getByLabel('总领取次数').fill('2');
  await openEditor.getByRole('button',{name:'发布项目'}).click();
  await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验项目库');
  await btn('自主领取').click();
- await p.locator('.experiment-library-card').filter({hasText:'开放奖励测试'}).getByRole('button',{name:'开始练习'}).click();
+ await p.locator('.experiment-library-card').filter({hasText:'开放奖励测试'}).getByRole('button',{name:'领取并开始'}).click();
  const teacherSelf=p.getByRole('dialog',{name:'自主练习记录'});
  await teacherSelf.getByLabel('练习记录').fill('教师独立成果');
  await teacherSelf.getByRole('button',{name:'提交平台终验'}).click();
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','实验项目');await btn('自主练习').click();
- await p.locator('.experiment-library-card').filter({hasText:'开放奖励测试'}).getByRole('button',{name:'开始练习'}).click();
+ await p.locator('.experiment-library-card').filter({hasText:'开放奖励测试'}).getByRole('button',{name:'领取并开始'}).click();
  const studentSelf=p.getByRole('dialog',{name:'自主练习记录'});
  await studentSelf.getByLabel('练习记录').fill('学生独立成果');await studentSelf.getByRole('button',{name:'提交平台终验'}).click();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
  for(let i=0;i<2;i++){await btn('自主实验终验').first().click();const review=p.getByRole('dialog',{name:'自主实验终验'});await review.getByLabel('终验意见').fill('核验通过');await review.getByRole('button',{name:'通过并结算'}).click()}
  const openBalances=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.ok(openBalances.personal.S001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
- assert.ok(openBalances.personal.T001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===24));
+ assert.ok(openBalances.personal.T001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
  console.log('Experiment workspace browser flow passed');
 } finally {await browser?.close();server.kill()}
