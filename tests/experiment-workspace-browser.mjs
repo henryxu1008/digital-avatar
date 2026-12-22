@@ -1,8 +1,9 @@
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:4219';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4219','--strictPort'],{stdio:'ignore'});
+const port=String(42000+Math.floor(Math.random()*10000));
+const origin='http://127.0.0.1:'+port;
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'ignore'});
 let browser;
 try {
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
@@ -160,7 +161,16 @@ try {
  await arrangeDialog.getByRole('button',{name:'确认发布'}).click();
  await route('教师端','实验项目库');
  await p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'}).getByRole('button',{name:'查看我的安排'}).click();
- const claimed=p.getByRole('dialog',{name:'实验指导'});await claimed.getByText('参与学生与验收进度').waitFor();
+ const claimed=p.getByRole('dialog',{name:'实验安排详情'});await claimed.getByRole('heading',{name:'参与学生与进度'}).waitFor();
+ const assignmentBox=await claimed.boundingBox(),stepsBox=await claimed.getByRole('heading',{name:'实验步骤'}).boundingBox(),progressBox=await claimed.getByRole('heading',{name:'参与学生与进度'}).boundingBox();
+ assert.ok(assignmentBox.width>800&&progressBox.x>stepsBox.x,'实验安排在桌面端横向分栏');
+ assert.equal(await claimed.getByRole('progressbar',{name:'验收进度'}).getAttribute('aria-valuenow'),'0');
+ if(process.env.EXPERIMENT_ASSIGNMENT_SCREENSHOT)await p.screenshot({path:process.env.EXPERIMENT_ASSIGNMENT_SCREENSHOT});
+ await p.setViewportSize({width:390,height:844});
+ assert.equal(await claimed.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'小屏弹窗无横向溢出');
+ const narrowSteps=await claimed.getByRole('heading',{name:'实验步骤'}).boundingBox(),narrowProgress=await claimed.getByRole('heading',{name:'参与学生与进度'}).boundingBox();
+ assert.ok(narrowProgress.y>narrowSteps.y,'小屏弹窗自动转为纵向');
+ await p.setViewportSize({width:1440,height:900});
  await claimed.getByRole('button',{name:'调整参与名单'}).click();
  const roster=p.getByRole('dialog',{name:'调整参与名单'});assert.equal(await roster.getByRole('button',{name:'保存名单'}).isDisabled(),true);
  await roster.getByRole('button',{name:'取消'}).click();await claimed.getByRole('button',{name:'关闭',exact:true}).click();

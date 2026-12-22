@@ -103,3 +103,55 @@
 .experiment-guide-body {overflow:visible;scrollbar-gutter:auto}
 .experiment-guide-history {margin:0 28px 20px;padding:12px 16px;border:1px solid #e2e4ef;border-radius:12px;background:#fff;color:#46516a;font-size:14px}
 .experiment-guide-history summary {cursor:pointer;font-weight:600}
+
+.modal.experiment-modal.experiment-assignment-dialog {
+ width:min(1120px,94vw);
+ max-width:1120px;
+}
+.experiment-assignment-dialog .experiment-guide-heading {
+ align-items:center;
+ padding:22px 28px;
+}
+.experiment-assignment-dialog .experiment-guide-scroll {background:#f6f7fb}
+.experiment-assignment-dialog .experiment-guide-body {
+ grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);
+ gap:18px;
+}
+.experiment-assignment-dialog .experiment-guide-main {
+ min-height:240px;
+ padding:22px;
+}
+.experiment-assignment-dialog .experiment-guide-card {padding:17px 19px}
+.experiment-assignment-dialog .experiment-guide-section-heading {margin-bottom:12px}
+.experiment-assignment-progress {
+ min-width:0;
+ padding:18px 19px;
+ border:1px solid #dedff0;
+ border-radius:14px;
+ background:#fff;
+}
+.experiment-assignment-count {display:flex;align-items:baseline;gap:8px;color:#626780;font-size:13px}
+.experiment-assignment-count strong {font-size:26px;line-height:1.2;color:#4938a6;font-variant-numeric:tabular-nums}
+.experiment-assignment-count small {font-size:17px;font-weight:500;color:#73768c}
+.experiment-assignment-meter {height:6px;margin:10px 0 14px;border-radius:20px;background:#e9e7f6;overflow:hidden}
+.experiment-assignment-meter i {display:block;height:100%;border-radius:inherit;background:#6553cc}
+.experiment-assignment-participants {max-height:260px;overflow:auto;scrollbar-gutter:stable}
+.experiment-assignment-person {padding:11px 0;border-top:1px solid #e9eaf2}
+.experiment-assignment-person>div:first-child {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.experiment-assignment-person strong {font-size:14px;color:#292b45;overflow-wrap:anywhere}
+.experiment-assignment-status {padding:3px 8px;border-radius:20px;background:#f0eefb;color:#5e50a8;font-size:12px;white-space:nowrap}
+.experiment-assignment-status.passed {background:#e4f5ed;color:#26704d}
+.experiment-assignment-person-actions {display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.experiment-assignment-person-actions button {min-height:30px;padding:4px 10px;font-size:12px;border-radius:8px}
+.experiment-assignment-muted {margin:10px 0;color:#73768c;font-size:13px}
+.experiment-assignment-reward {display:flex;align-items:center;gap:7px;margin-top:12px;padding:10px;border-radius:9px;background:#f1efff;color:#50409c;font-size:12px}
+.experiment-assignment-reward svg {flex:none}
+.experiment-assignment-history {margin-top:18px;border-top:1px solid #e5e6ef;padding-top:14px;font-size:13px;color:#555b75}
+.experiment-assignment-history summary {cursor:pointer;font-weight:600}
+.experiment-assignment-history p {margin:8px 0 0}
+@media(max-width:720px) {
+ .modal.experiment-modal.experiment-assignment-dialog {width:calc(100vw - 24px)}
+ .experiment-assignment-dialog .experiment-guide-heading {padding:16px;align-items:flex-start}
+ .experiment-assignment-dialog .experiment-guide-body {grid-template-columns:minmax(0,1fr);gap:12px}
+ .experiment-assignment-dialog .experiment-guide-main {min-height:0;padding:15px}
+}

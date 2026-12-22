@@ -426,3 +426,17 @@
 }
 .experiment-catalog-status {display:grid;gap:7px}
 .experiment-catalog-status p {margin:0;color:#68738a;font-size:13px;line-height:1.6}
+@media (min-width:1000px) {
+ .experiment-workspace .experiment-library-grid {grid-template-columns:minmax(0,1fr)}
+ .experiment-workspace .experiment-project-card {
+  display:grid;
+  grid-template-columns:minmax(0,1.7fr) minmax(190px,.8fr) minmax(180px,.75fr);
+  grid-template-areas:"top top top" "intro facts rewards" "actions actions actions";
+  align-items:start;gap:16px 22px;
+ }
+ .experiment-project-card .project-card-top {grid-area:top}
+ .experiment-project-card .project-card-intro {grid-area:intro}
+ .experiment-project-card .project-card-facts {grid-area:facts;border-top:0;padding-top:0}
+ .experiment-project-card .project-card-rewards {grid-area:rewards}
+ .experiment-workspace .experiment-project-card .project-card-actions {grid-area:actions;margin:0}
+}
