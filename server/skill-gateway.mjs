@@ -93,7 +93,7 @@ if raw then
 end
 return tonumber(redis.call('GET',KEYS[1]) or '0')
 `;
-const reserveScript=`
+export const reserveScript=`
 -- skill-reserve
 local raw=redis.call('GET',KEYS[2])
 if raw then
@@ -108,7 +108,7 @@ redis.call('DECRBY',KEYS[1],ARGV[2])
 redis.call('SET',KEYS[2],ARGV[3])
 return 1
 `;
-const releaseScript=`
+export const releaseScript=`
 -- skill-release
 local raw=redis.call('GET',KEYS[2])
 if raw then
@@ -120,7 +120,7 @@ if raw then
 end
 return 1
 `;
-const settleScript=`
+export const settleScript=`
 -- skill-settle
 local previous=redis.call('GET',KEYS[2])
 if previous then return {2,previous} end

@@ -1,5 +1,6 @@
 import {SettlementWorkbench} from './settlement-workbench';
 import {hydrateSkillAssets,exportSkillAssetBackup,restoreSkillAssetBackup} from './skill-asset-storage';
+import {VoiceManagement} from './voice-management';
 import {SandboxAdmin} from './sandbox-admin';
 import {Operations} from './operations';
 import {useBackupPlan} from './operations-tools';
@@ -604,6 +605,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
 
  {role==='管理端'&&page==='商品管理'&&<ResourceProductManagement leaveGuard={avatarLeaveGuard} store={store} user={user} agents={featuredAgents} setStore={setStore} notify={setToast}/>}
  {role==='管理端'&&page==='知识库治理'&&canManageAdminPage(store,user,page)&&<OfficialKnowledgePanel leaveGuard={avatarLeaveGuard} store={store} user={user} setStore={setStore} notify={setToast}/>}
+ {role==='管理端'&&page==='声音库管理'&&canManageAdminPage(store,user,page)&&<VoiceManagement leaveGuard={avatarLeaveGuard}/>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='服务结算'&&<SettlementWorkbench store={store} userId={user.id} admin/>}
 
 
