@@ -1,7 +1,7 @@
 import type {CourseChat,Store,User} from './identity';
 import {activeUser,courseIds,courseQAForCourse} from './identity';
 import {resolveModelRoute} from './model-routing';
-import {studentModelReady} from './student-ai-client';
+import {studentModelReady,selectedStudentModel} from './student-ai-client';
 import type {CourseAIConfig} from './course-ai-gateway';
 import {useEffect,useRef,useState} from 'react';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -34,7 +34,7 @@ export function useStudentAIQuote(){
 }
 
 export function StudentAIControls({store,user,courseId,scene,preference,onPreference,sending,onStop,shared,checking,onRefresh}:{store:Store;user:User;courseId:number;scene:string;preference:'auto'|'local';onPreference:(v:'auto'|'local')=>void;sending:boolean;onStop:()=>void;shared:CourseAIConfig|null;checking:boolean;onRefresh:()=>void}){
- const route=resolveModelRoute(store,user,scene as '课堂答疑',courseId,true),model=store.models.find(m=>m.id===route.modelId);
+ const route=resolveModelRoute(store,user,scene as '课堂答疑',courseId,true),model=selectedStudentModel(store,user,scene as '课堂答疑',courseId,shared);
  const ready=!!model&&studentModelReady(model,shared);
  return <div className="study-scene-bar">
   <label>答疑方式 <select aria-label="答疑方式" value={preference} disabled={sending} onChange={e=>onPreference(e.target.value as 'auto'|'local')}>

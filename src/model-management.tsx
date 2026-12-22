@@ -6,6 +6,7 @@ import {backfillModels,newModels,providers} from './provider-catalog';
 import {ProviderPanel,ProviderList} from './provider-panel';
 import {providerKey,serverModel,serverChat} from './provider-catalog';
 import {useEffect,useRef,useState} from 'react';
+import {platformModelSnapshot,platformProviderState,syncPlatformModels} from './platform-model-sync';
 import {ModelCatalogRow} from './model-catalog-row';
 import type {Model,Store,User} from './identity';
 import {activeUser,audit} from './identity';
@@ -256,7 +257,24 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const updateRefs=typeof editing==='number'?modelReferences(store,editing):[];
  const [vendor,chooseVendor]=useState(store.models.length?'':providers[0].name);
  useProviderAccess(user.id);
- const [,updateKeys]=useState(0);
+ const [keysVersion,updateKeys]=useState(0);
+ const providerState=platformProviderState(user.id);
+ const syncSnapshot=JSON.stringify(platformModelSnapshot(store,user.id));
+ const [syncError,setSyncError]=useState(''),[syncRetry,setSyncRetry]=useState(0);
+ const syncedSnapshot=useRef<string|undefined>(undefined);
+ useEffect(()=>{
+  if(providerState==='unavailable'||!canManageAdminPage(store,user,'模型管理'))return;
+  const signature=JSON.stringify([syncSnapshot,providerState,keysVersion,syncRetry]);
+  const initial=syncedSnapshot.current===undefined;
+  if(initial&&syncSnapshot==='[]')return;
+  if(syncedSnapshot.current===signature)return;
+  let active=true;
+  const timer=window.setTimeout(()=>{
+   syncPlatformModels(JSON.parse(syncSnapshot),initial).then(()=>{if(active){syncedSnapshot.current=signature;setSyncError('')}})
+    .catch(e=>{if(active)setSyncError(e instanceof Error?e.message:'模型目录同步失败。')});
+  },400);
+  return()=>{active=false;window.clearTimeout(timer)};
+ },[user.id,providerState,syncSnapshot,keysVersion,syncRetry]);
  const [cap,filterCap]=useState('');
  const filters=[...modelTasks.map(t=>[t,taskLabels[t]]),['image','视觉理解'],['video','视频理解'],['audio','音频理解'],...modelFeatures.map(t=>[t,featureLabels[t]])];
  const matches=(m:Model,k:string)=>!k||declaredTasks(m).some(t=>t===k)||!!m.features?.some(f=>f===k)||supportsText(m)&&!!m.inputs?.some(t=>t===k);
@@ -334,7 +352,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  </section>}
 <ConfigHelp>仅同一供应商的匹配地址可复用密钥。自定义地址需单独提供密钥。</ConfigHelp></>:null;
  const calculatorFields=editing!==null?<> {supportsText(capabilities)?<PricingCalculatorPanel embedded local={isLocalConnection(connection)} value={calculator} costs={providerCosts.input!==''&&providerCosts.output!==''&&validProviderCosts({input:Number(providerCosts.input),output:Number(providerCosts.output)})?{input:Number(providerCosts.input),output:Number(providerCosts.output)}:undefined} rates={pointRates} currentCosts={providerCosts} onChange={(next,previous)=>{if(!calculator)calculatorBaseline.current=pricingInputKey(previous,isLocalConnection(connection));setCalculator(next)}} onApply={(r,draft)=>{lastAppliedCalculator.current=pricingInputKey(draft,isLocalConnection(connection));setPointRates(r.rates);setProviderCosts({input:String(r.costs.input),output:String(r.costs.output)});setResult('')}}/>:<ConfigHelp>计算器用于文本 Token 计费。请先在模型能力中选择对话与理解。</ConfigHelp>}</>:null;
- return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">共 {store.models.length} 个模型 · {store.models.filter(m=>m.enabled).length} 个已启用 · {store.models.filter(m=>!declaredTasks(m).length).length} 个待确认能力</p></div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
+ return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">共 {store.models.length} 个模型 · {store.models.filter(m=>m.enabled).length} 个已启用 · {store.models.filter(m=>!declaredTasks(m).length).length} 个待确认能力</p><p className="muted">课程答疑和技能创建自动使用已启用、具备文本能力和积分费率的服务端模型。</p>{syncError&&<p role="alert">模型目录同步失败 · {syncError} <button onClick={()=>setSyncRetry(n=>n+1)}>重试同步</button></p>}</div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
  <div className="vendor-layout">
  <ProviderList owner={user.id} models={store.models} value={vendor} onChange={v=>{chooseVendor(v);resetFilters()}}/>
  <div className="vendor-main">

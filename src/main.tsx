@@ -1,5 +1,5 @@
 import {SettlementWorkbench} from './settlement-workbench';
-import {SkillCreationSettings} from './skill-creation-settings';
+
 import {SandboxAdmin} from './sandbox-admin';
 import {Operations} from './operations';
 import {useBackupPlan} from './operations-tools';
@@ -54,11 +54,10 @@ import {withCreditAutomationLock} from './credit-automation-lock';
 import {ReconciliationPanel} from './credit-governance-panel';
 import {SafetyPanel} from './safety-panel';
 import {StudentAIControls,StudentAICitations,useStudentAIQuote} from './student-ai-ui';
-import {CourseAIAdmin} from './course-ai-admin';
-import {courseAIConfig} from './course-ai-gateway';
+
 import type {CourseAIConfig} from './course-ai-gateway';
 import {studentAICandidates,studentAIMessages,commitStudentAIAnswer} from './student-ai-qa';
-import {requestStudentAI,studentModelReady} from './student-ai-client';
+import {requestStudentAI,studentModelReady,loadStudentAIConfig,selectedStudentModel} from './student-ai-client';
 import {resolveModelRoute} from './model-routing';
 import {teachingContext,teachingQuote} from './teaching-intelligence';
 import {modelPointRates} from './model-point-pricing';
@@ -314,10 +313,10 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  useEffect(()=>{
   const controller=new AbortController();setSharedAI(null);setStudyAIChecking(false);
   if(user.role!=='学生端')return()=>controller.abort();
-  const route=resolveModelRoute(store,user,mode as '课堂答疑',courseId,true),model=store.models.find(m=>m.id===route.modelId);
-  if(model){
+  const route=resolveModelRoute(store,user,mode as '课堂答疑',courseId,true);
+  if(route.modelId!==undefined){
    setStudyAIChecking(true);
-   courseAIConfig(model.id,controller.signal).then(c=>{if(!controller.signal.aborted)setSharedAI(c)})
+   loadStudentAIConfig(store,user,mode as '课堂答疑',courseId,controller.signal).then(c=>{if(!controller.signal.aborted)setSharedAI(c)})
     .catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setStudyAIChecking(false)});
   }
   return()=>controller.abort();
@@ -423,8 +422,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  async function send(){
   if(studySendingRef.current)return;
   const q=question.trim();
-  const route=resolveModelRoute(store,user,mode as '课堂答疑',course.id,true);
-  const model=store.models.find(m=>m.id===route.modelId);
+  const model=selectedStudentModel(store,user,mode as '课堂答疑',course.id,sharedAI);
   if(studyAIMode==='local'||!model||!studentModelReady(model,sharedAI)||resolvePublishedCourseQA(store,user,course.id,q)){await sendLocal();return}
   if(!q||q.length>2000||!hasCourse||!sources.length||sources.some(m=>!course.materials.includes(m))){setToast('请填写问题并选择有效课程资料');return}
   if(contentBlocked(store,q,'对话输入')){setToast('内容未通过当前安全规则，请调整后重试');return}
@@ -618,7 +616,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&page==='记忆治理'&&canManageAdminPage(store,user,page)&&(remoteMemory?<RemoteMemory key={user.id} user={user} store={store}/>:<>{header(page,'管理记忆引擎配置及授权范围内的记忆记录。')}<MemoryGovernance store={store} user={user} setStore={setStore} notify={setToast}/></>)}
  {role==='管理端'&&page==='技能管理'&&canManageAdminPage(store,user,page)&&<Studio openModels={()=>go('模型管理')} key={user.id} store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={avatarLeaveGuard}/>}
  {role==='管理端'&&page==='MCP工具管理'&&canManageAdminPage(store,user,page)&&<>{header(page,'管理外部 MCP 服务与工具授权。')}<McpManagementPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
- {role==='管理端'&&page==='模型管理'&&canManageAdminPage(store,user,page)&&<>{header(page,'管理模型及其云端或本地接入配置。')}<ModelManagement store={store} user={user} setStore={setStore} notify={setToast}/><CourseAIAdmin store={store} notify={setToast}/><GrsaiExportPanel store={store} user={user} setStore={setStore} notify={setToast}/>{canManageAdminPage(store,user,'技能管理')&&<details className="skill-service-settings"><summary>技能生成服务</summary><SkillCreationSettings store={store} user={user} setStore={setStore} notify={setToast}/></details>}</>}
+ {role==='管理端'&&page==='模型管理'&&canManageAdminPage(store,user,page)&&<>{header(page,'管理模型及其云端或本地接入配置。')}<ModelManagement store={store} user={user} setStore={setStore} notify={setToast}/><GrsaiExportPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&page==='品牌与语言'&&<PlatformBrandPanel store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={brandLeaveGuard}/>}
  {role==='管理端'&&page==='全局配置'&&<RuntimeConfigPanel store={store} user={user} setStore={setStore} notify={setToast} navigate={navigate} leaveGuard={brandLeaveGuard}/>}
  {role==='管理端'&&page==='管理员账号'&&<AdminAccounts store={store} user={user} setStore={setStore} notify={setToast}/>}
