@@ -1,0 +1,94 @@
+.modal.experiment-modal.experiment-dialog {
+ width:min(1040px,calc(100vw - 40px));max-width:1040px;max-height:min(90dvh,920px);
+ padding:0;display:flex;flex-direction:column;overflow:hidden;
+ border:1px solid #dfe2ed;border-radius:18px;background:#fff;
+ box-shadow:0 24px 72px #20203d30,0 3px 12px #25244912;
+}
+.experiment-dialog-header {
+ display:flex;align-items:flex-start;gap:14px;flex:none;padding:22px 26px;
+ background:linear-gradient(115deg,#f1efff,#faf9ff 62%,#fff);
+ border-bottom:1px solid #e5e4f0;
+}
+.experiment-dialog-mark {
+ display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:13px;
+ color:#fff;background:linear-gradient(145deg,#7163df,#5041b8);
+}
+.experiment-dialog-header>div {flex:1;min-width:0}
+.experiment-dialog-header h2 {margin:0;color:#24283e;font-size:22px;line-height:1.35;overflow-wrap:anywhere}
+.experiment-dialog-header p {margin:5px 0 0;color:#626b82;font-size:13px;line-height:1.5}
+.experiment-dialog-header .experiment-dialog-close {
+ display:grid;place-items:center;width:34px;height:34px;flex:none;padding:0;
+ border:1px solid #dedfec;border-radius:9px;background:#fff;color:#535c73;
+}
+.experiment-dialog-header .experiment-dialog-close:hover {background:#efedff;color:#5144b5}
+.experiment-dialog-body {min-height:0;overflow:auto;padding:22px 26px;background:#f7f8fc;scrollbar-gutter:stable}
+.experiment-dialog-grid {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(245px,.8fr);gap:18px;align-items:start}
+.experiment-dialog-main,.experiment-dialog-aside {
+ min-width:0;padding:18px;border:1px solid #e1e5ef;border-radius:13px;background:#fff;
+}
+.experiment-dialog-aside {display:grid;gap:13px}
+.experiment-dialog-main h3,.experiment-dialog-aside h3,.experiment-dialog-section-title h3 {
+ margin:0;color:#30364d;font-size:16px;font-weight:650;line-height:1.4;
+}
+.experiment-dialog-section-title {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:15px}
+.experiment-dialog-section-title span {font-size:12px;color:#626b82;background:#f0effb;padding:4px 9px;border-radius:20px}
+.experiment-dialog-note,.experiment-dialog-empty {
+ margin:0;padding:12px 14px;border-radius:10px;background:#f1f0fc;color:#535580;font-size:13px;line-height:1.65;
+}
+.experiment-dialog-empty {padding:30px 16px;text-align:center;background:#f7f8fc;border:1px dashed #dce0ec}
+.experiment-dialog-empty p {margin:5px 0;color:#626b82}
+.modal.experiment-dialog .experiment-dialog-actions {
+ flex:none;margin:0;padding:14px 26px;border-top:1px solid #e5e6ef;background:#fff;
+}
+.experiment-dialog-actions button {min-height:38px;padding:8px 16px;border-radius:9px}
+.experiment-dialog .project-activity-stats {grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:8px}
+.experiment-dialog .project-activity-stats>div {background:#f7f6ff;padding:10px;border-radius:10px}
+.experiment-dialog .project-activity-stats strong {font-size:16px;overflow-wrap:anywhere}
+.experiment-dialog .project-activity-list section {background:#fff}
+.experiment-dialog .field {margin:0}
+.experiment-guide-extra:empty {display:none}
+.experiment-guide-extra:not(:empty) {padding:0 28px 20px;background:#f8f8fc}
+.experiment-guide-extra .experiment-detail-block {background:#fff;border:1px solid #e2e4ef;border-radius:13px;padding:18px}
+.experiment-workspace .experiment-project-card {gap:13px}
+.experiment-workspace .experiment-project-card .project-card-intro p {font-size:13px;line-height:1.6}
+.experiment-workspace .experiment-project-card .project-card-actions {justify-content:flex-start;gap:7px}
+.experiment-workspace .experiment-project-card .project-card-actions .experiment-card-primary {margin-left:0}
+.experiment-workspace .experiment-project-card .project-card-actions .primary {order:-1}
+.experiment-workspace .project-card-rewards {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.experiment-workspace .project-card-rewards>div+div {border:0;padding:0}
+.experiment-workspace .project-card-rewards strong {font-size:16px}
+.experiment-workspace .experiment-task-card {
+ display:flex;flex-direction:column;gap:12px;padding:20px;background:#fff;
+ border:1px solid #e1e5ef;border-radius:16px;box-shadow:0 2px 8px #25283b08;
+}
+.experiment-workspace .experiment-task-card h3 {font-size:18px;margin:0;overflow-wrap:anywhere}
+.experiment-workspace .experiment-task-summary {
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+ color:#657086;font-size:13px;line-height:1.65;margin:0;
+}
+.experiment-workspace .experiment-task-meta {font-size:12px;color:#626d82;margin:0}
+.experiment-task-reward {align-self:flex-start;background:#f0edff;color:#5144ad;border-radius:20px;padding:5px 10px;font-size:12px;font-weight:600}
+.experiment-text-section {min-width:0;margin-bottom:18px}
+.experiment-text-section h3 {font-size:15px;font-weight:650;color:#30364d;margin:0 0 8px}
+.experiment-text-section>div,.experiment-evidence p {
+ color:#4e5970;font-size:14px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.experiment-evidence {padding:10px 12px;border:1px solid #e1e5ef;border-radius:9px;margin:8px 0}
+.experiment-evidence summary {cursor:pointer;font-size:13px;font-weight:600;color:#4e4b95}
+.experiment-dialog-main .experiment-detail-block {border:0;padding:0;background:transparent}
+.experiment-dialog-main .experiment-detail-block h3 {margin:12px 0 6px}
+.experiment-dialog-main .experiment-detail-block p {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
+.experiment-dialog-aside .field textarea {min-height:120px;resize:vertical}
+.experiment-dialog :is(input,select,textarea,button):focus-visible,
+.experiment-project-card :is(button,summary):focus-visible {outline:2px solid #8e80e8;outline-offset:2px}
+@media(max-width:720px) {
+ .modal.experiment-modal.experiment-dialog {width:calc(100vw - 24px);max-height:92dvh;border-radius:15px}
+ .experiment-dialog-header {padding:15px;gap:10px}
+ .experiment-dialog-mark {width:36px;height:36px;border-radius:10px}
+ .experiment-dialog-header h2 {font-size:18px}
+ .experiment-dialog-body {padding:13px}
+ .experiment-dialog-grid {grid-template-columns:minmax(0,1fr);gap:10px}
+ .experiment-dialog-main,.experiment-dialog-aside {padding:14px}
+ .modal.experiment-dialog .experiment-dialog-actions {padding:12px 15px}
+ .experiment-guide-extra:not(:empty) {padding:0 14px 14px}
+}
