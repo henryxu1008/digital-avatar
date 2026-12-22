@@ -51,6 +51,12 @@ try{
   await button('保存模型').click();await button('确认保存').click();
   await item.getByText('已停用',{exact:true}).waitFor();
   await item.getByRole('button',{name:'测试'}).click();
+  const testDialog=page.getByRole('dialog',{name:'测试模型'});
+  await testDialog.getByText('已使用供应商密钥，无需重复输入。').waitFor();
+  assert.equal(await testDialog.getByLabel('API Key',{exact:true}).count(),0);
+  await testDialog.getByRole('button',{name:'使用其他密钥'}).click();
+  assert.ok(await testDialog.getByRole('button',{name:'发送测试'}).isDisabled());
+  await testDialog.getByRole('button',{name:'取消临时密钥'}).click();
   await button('发送测试').click();
   await page.getByRole('dialog').getByText(/ok/).waitFor();
   await button('关闭').last().click();
@@ -131,7 +137,12 @@ try{
  await button('创建技能').click();
  assert.equal(await page.getByLabel('选择模型').count(),0);
  await page.getByText('平台自动选择',{exact:true}).waitFor();
- await button('前往模型管理').click();
+ await button('调试技能').click();
+ await page.getByPlaceholder('输入一段测试材料').fill('测试公共产品的特点');
+ await button('运行调试').click();
+ await page.locator('.swarn').getByText(/暂无可用模型/).waitFor();
+ await page.locator('.sbody').getByRole('button',{name:'前往模型管理'}).waitFor();
+ await page.locator('.sbody').getByRole('button',{name:'前往模型管理'}).click();
  await page.getByRole('button',{name:/^OpenAI /}).click();
  let saved=false;
  await page.route('**/api/skill-gateway',async route=>{

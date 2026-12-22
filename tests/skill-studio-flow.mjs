@@ -41,6 +41,11 @@ export async function skillStudioFlow(page,origin,key){
  const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.ok(!(await state()).platformSkills?.some(k=>k.name===draft.name));
  await button('调试技能').click();
+ await page.getByPlaceholder('输入一段测试材料').fill('');
+ assert.ok(await button('运行调试').isDisabled());
+ await page.getByText('请输入测试材料，或点击“填入示例”后运行调试。').waitFor();
+ await button('填入示例').click();
+ assert.ok(await button('运行调试').isEnabled());
  await button('运行调试').click();
  await page.getByText('模型实际响应内容',{exact:true}).waitFor();
  assert.deepEqual(requests.map(x=>x.model),['alpha','alpha','alpha','alpha']);
