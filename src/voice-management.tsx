@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {AudioLines,Mic,Plus,Volume2,Trash2,ShieldCheck} from 'lucide-react';
+import {Mic,Plus,Volume2,Trash2,ShieldCheck} from 'lucide-react';
 import {invalidateVoiceSelection} from './avatar-voice-client';
 import './voice-management.css';
 
@@ -59,8 +59,7 @@ export function VoiceManagement({leaveGuard}:{leaveGuard:{current:(()=>boolean)|
   setBusy(true);setError('');setNotice('');clearAudio();try{const r=await call<{mime:string;audioBase64:string}>({action:'test',id:testId});
    const bytes=Uint8Array.from(atob(r.audioBase64),c=>c.charCodeAt(0));audioRef.current=URL.createObjectURL(new Blob([bytes],{type:r.mime}));setAudio(audioRef.current);setNotice('渠道测试成功，请播放试听。')}
   catch(e){setError(e instanceof Error?e.message:'测试失败。')}finally{setBusy(false)}}
- return <div className="voice-admin"><div className="voice-admin-head"><div className="voice-admin-icon"><AudioLines size={26}/></div>
-  <div><h1>声音库管理</h1><p>配置平台声音渠道、官方预制音色及师生使用费率。</p></div>
+ return <div className="voice-admin"><div className="heading voice-admin-intro"><h1>声音库管理</h1><p>配置平台声音渠道、官方预制音色及师生使用费率。</p></div><div className="voice-admin-head">
   <span className={'voice-admin-status '+(config?.enabled?'on':'')}>{config?.enabled?'服务已启用':'服务未启用'}</span>
   {connected&&<button disabled={busy||loading} onClick={()=>{if(!dirty||window.confirm('刷新将放弃未保存的修改，继续？')){clearAudio();void load()}}}>刷新配置</button>}</div>
   {loading&&<p role="status">正在加载配置…</p>}

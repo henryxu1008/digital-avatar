@@ -1,5 +1,6 @@
 .voice-admin{display:grid;gap:18px;max-width:1500px;margin:0 auto;min-width:0}
-.voice-admin-head{display:flex;align-items:center;gap:16px;padding:24px;border:1px solid #e1ddf4;border-radius:17px;background:linear-gradient(110deg,#f8f7ff,#efedff)}
+.voice-admin .voice-admin-intro{margin:0}
+.voice-admin-head{display:flex;align-items:center;justify-content:flex-end;gap:16px;flex-wrap:wrap}
 .voice-admin-head h1,.voice-admin-card h2,.voice-admin p{margin:0}
 .voice-admin-head p,.voice-admin-card p{color:#6b7288;font-size:14px;line-height:1.6;margin-top:5px}
 .voice-admin-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:#e4dfff;color:#5145c6;flex:none}
