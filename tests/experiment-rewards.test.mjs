@@ -17,6 +17,19 @@ function fixture(){
  s=studentExperimentAction(s,student,run.id,'submit','实验结果');
  return {s,teacher,student,admin,template,assignment,run};
 }
+
+test('submissions accept text or attachments and preserve previous attempts',()=>{
+ const {s,teacher,student,run}=fixture();
+ const returned=reviewExperiment(s,teacher,run.id,false,'请补充附件');
+ assert.equal(studentExperimentAction(returned,student,run.id,'submit',''),returned);
+ const attachment={id:'test-file',name:'报告.pdf',size:1024,type:'application/pdf'};
+ assert.equal(studentExperimentAction(returned,student,run.id,'submit','',[{...attachment,size:6*1024*1024}]),returned);
+ const submitted=studentExperimentAction(returned,student,run.id,'submit','',[attachment]);
+ const record=submitted.experimentRuns.find(r=>r.id===run.id);
+ assert.equal(record.status,'待验收');assert.equal(record.result,'');
+ assert.deepEqual(record.attachments,[attachment]);assert.deepEqual(record.submissions.at(-1).attachments,[attachment]);
+ assert.equal(record.submissions[0].result,'实验结果');
+});
 test('reward is snapshotted and paid once from the publishing teacher on acceptance',()=>{
  const {s,teacher,student,template,assignment,run}=fixture();
  assert.equal(assignment.rewardPoints,12.5);
