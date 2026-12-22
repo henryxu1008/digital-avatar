@@ -4,6 +4,7 @@ import {canFinalizeExperiment,experimentReviewRewardIssue,finalizeExperimentRevi
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {ExperimentDialogHeader} from './experiment-dialog-header';
 import {ExperimentTextSection} from './experiment-text-section';
+import {ExperimentAttachmentList} from './experiment-attachment-controls';
 
 export function ExperimentFinalReviewDialog({store,user,id,onClose,onSave}:{store:Store;user:User;id:string;onClose:()=>void;onSave:(s:Store)=>void}){
  const [passed,setPassed]=useState(true),[feedback,setFeedback]=useState('');
@@ -21,7 +22,8 @@ export function ExperimentFinalReviewDialog({store,user,id,onClose,onSave}:{stor
    <div className="experiment-dialog-body experiment-dialog-grid">
     <main className="experiment-dialog-main">
      <ExperimentTextSection title="验收标准" text={a.acceptance}/>
-     <ExperimentTextSection title="学生提交" text={run.result}/>
+     <ExperimentTextSection title="学生提交" text={run.result||'见附件'}/>
+     <ExperimentAttachmentList store={store} user={user} runId={run.id} attachments={run.attachments}/>
      {run.evidence?.map(e=><details className="experiment-evidence" key={e.id}><summary>{e.title} · {e.kind}</summary><p>{e.content}</p></details>)}
      <ExperimentTextSection title="教师初验意见" text={name(initial?.reviewerId)+' · '+(initial?.feedback||'暂无初验意见')}/>
     </main>

@@ -29,5 +29,5 @@ try{
  await button(detail,'创建模拟订单').click();await button(detail,'确认并执行').click();await button(detail,'模拟失败退款').click();await button(detail,'重放完成事件').last().click();
  await detail.getByText('账本核对 · 一致',{exact:true}).waitFor();await button(detail,'填入实验成果').click();
  const submit=page.getByRole('dialog',{name:'提交实验成果'});await submit.waitFor();assert.match(await submit.getByLabel('操作记录与成果说明').inputValue(),/E20 本地隔离模拟账本/);
- await button(submit,'提交').click();await page.getByText('成果已提交',{exact:true}).waitFor();console.log('E20 browser flow passed');
+ await button(submit,'提交审核').click();await page.getByText('成果已提交',{exact:true}).waitFor();console.log('E20 browser flow passed');
 }finally{if(browser)await browser.close();server.kill()}
