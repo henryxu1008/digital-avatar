@@ -61,6 +61,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const [imageChoicesText,setImageChoicesText]=useState({sizes:'',qualities:''});
  const [testing,setTesting]=useState<number|null>(null),[key,setKey]=useState(''),[question,setQuestion]=useState('你好，请介绍一下你的能力。'),[result,setResult]=useState(''),[busy,setBusy]=useState(false);
  const [testMode,setTestMode]=useState<'text'|MediaTask>('text'),[preview,setPreview]=useState<{url:string;task:MediaTask}|undefined>();
+ const [otherKey,setOtherKey]=useState(false);
  const [deleting,setDeleting]=useState<number|null>(null);
  const [disabling,setDisabling]=useState<number|null>(null),[reviewUpdate,setReviewUpdate]=useState(false);
  const [discardPrompt,setDiscardPrompt]=useState(false),[reviewWarnings,setReviewWarnings]=useState<string[]>([]),[reviewReferences,setReviewReferences]=useState(false);
@@ -74,7 +75,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const editSnapshot=useRef({original:'',draft:''});
  const calculatorBaseline=useRef(''),lastAppliedCalculator=useRef(''),calculatorDirty=useRef(false);
  const showing=editing!==null||testing!==null||deleting!==null||disabling!==null;
- const close=()=>{setPendingCurrency(null);abort.current?.abort();setPendingMediaProtocol(null);setEditing(null);setTesting(null);setDeleting(null);setDisabling(null);setReviewUpdate(false);setDiscardPrompt(false);setReviewWarnings([]);setReviewReferences(false);setKey('');setResult('');setBusy(false);setPreview(undefined)};
+ const close=()=>{setPendingCurrency(null);abort.current?.abort();setPendingMediaProtocol(null);setEditing(null);setTesting(null);setDeleting(null);setDisabling(null);setReviewUpdate(false);setDiscardPrompt(false);setReviewWarnings([]);setReviewReferences(false);setKey('');setOtherKey(false);setResult('');setBusy(false);setPreview(undefined)};
  useEffect(()=>{if(pendingMediaProtocol)protocolCancelRef.current?.focus()},[pendingMediaProtocol]);
  useEffect(()=>{if(configSection!=='connection'||!media)setPendingMediaProtocol(null)},[configSection,!!media]);
  function cancelMediaSwitch(){setPendingMediaProtocol(null);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-media-field="protocol"]')?.focus())}
@@ -263,6 +264,11 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const current=store.models.find(m=>m.id===testing),currentConnection=current&&modelConnection(current);
  const shared=providerKey(user.id,current,testMode!=='text');
  const remoteTest=testMode==='text'&&serverModel(user.id,current);
+ const savedKey=!!(shared||remoteTest);
+ const testProvider=providers.find(p=>p.name===current?.provider);
+ const localTest=testMode==='text'?isLocalConnection(currentConnection):current?.mediaBilling?.scope==='local';
+ const showKey=otherKey||(!savedKey&&!testProvider&&!localTest);
+ const configureTestProvider=()=>{if(!testProvider)return;chooseVendor(testProvider.name);resetFilters();close();requestAnimationFrame(()=>document.querySelector('.vendor-main')?.scrollIntoView({block:'start',behavior:'smooth'}))};
  const testModes:('text'|MediaTask)[]=current?[
   ...(configuredModel(current)?['text' as const]:[]),
   ...(validMediaBilling(current,current.mediaBilling)?mediaTasks.filter(t=>!!current.mediaBilling?.rates[t]):[])
@@ -447,7 +453,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <div className="modal-actions">{discardPrompt?<><button type="button" autoFocus onClick={()=>setDiscardPrompt(false)}>继续编辑</button><button type="button" className="danger" onClick={close}>放弃修改</button></>:reviewUpdate?<><button type="button" onClick={()=>setReviewUpdate(false)}>返回修改</button><button className="primary" type="button" onClick={()=>save(true)}>确认保存</button></>:<><button type="button" onClick={dismiss}>取消</button><button className="primary" type="submit" disabled={!!pendingMediaProtocol||!!pendingCurrency}>保存模型</button></>}</div>
  </form>:current&&(currentConnection||validMediaBilling(current,current.mediaBilling))?<form onSubmit={e=>{e.preventDefault();void test()}}>
  <p>{current.name}</p>
- {testModes.length>1?<label className="field">测试类型<select value={testMode} disabled={busy||testChanged} onChange={e=>{const mode=e.target.value as 'text'|MediaTask;setTestMode(mode);setQuestion(mode==='text'?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setPreview(undefined);setKey('')}}>
+ {testModes.length>1?<label className="field">测试类型<select value={testMode} disabled={busy||testChanged} onChange={e=>{const mode=e.target.value as 'text'|MediaTask;setTestMode(mode);setQuestion(mode==='text'?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setPreview(undefined);setKey('');setOtherKey(false)}}>
  {configuredModel(current)&&<option value="text">文本对话</option>}
  {validMediaBilling(current,current.mediaBilling)&&mediaTasks.filter(t=>!!current.mediaBilling?.rates[t]).map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}
  </select></label>:<p className="muted">测试类型 · {testMode==='text'?'文本对话':mediaTaskLabels[testMode]}</p>}
@@ -455,12 +461,15 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <p className="muted">{(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')?'请求将从当前浏览器发送至配置的本地服务。localhost 指当前设备。HTTPS 页面可能无法访问 HTTP 服务。':testMode==='text'&&currentConnection?.transport==='proxy'?'测试将通过配置的代理发送密钥，可能产生费用。请确认代理可信。':'测试会向配置的云端发送问题和密钥，可能产生费用。请使用限额测试密钥。'}</p>
  {busy&&<p className="muted">停止等待后，服务仍可能已处理请求并计费。</p>}
  {testChanged&&<p role="alert">模型配置已变更。请关闭窗口并重新测试。</p>}
- {(shared||remoteTest)&&<p className="muted">已使用供应商密钥，留空即可测试。</p>}<label className="field">API Key{(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')?'（可选）':''}<input type="password" autoComplete="off" disabled={busy||testChanged} required={!shared&&!remoteTest&&!(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')} value={key} onChange={e=>{setKey(e.target.value);setResult('');setPreview(undefined)}}/></label>
+ {savedKey&&!otherKey&&<p role="status" className="muted">已使用供应商密钥，无需重复输入。</p>}
+ {!savedKey&&!localTest&&testProvider&&!otherKey&&<p role="status" className="muted">未识别到可复用的供应商密钥。<button type="button" onClick={configureTestProvider}>前往供应商配置</button></p>}
+ {!localTest&&(savedKey||testProvider)&&<button type="button" disabled={busy} onClick={()=>{setOtherKey(!otherKey);setKey('');setResult('');setPreview(undefined)}}>{otherKey?'取消临时密钥':'使用其他密钥'}</button>}
+ {showKey&&<label className="field">{otherKey?'临时 API Key':'API Key'}{localTest?'（可选）':''}<input type="password" autoComplete="off" disabled={busy||testChanged} required={!localTest} value={key} onChange={e=>{setKey(e.target.value);setResult('');setPreview(undefined)}}/>{otherKey&&<small className="muted">仅用于本次测试，关闭窗口后清除。</small>}</label>}
  <label className="field">{testMode==='text'?'测试问题':'生成内容'}<textarea required disabled={busy||testChanged} maxLength={2000} value={question} onChange={e=>{setQuestion(e.target.value);setResult('');setPreview(undefined)}}/></label>
  {testMode!=='text'&&<p className="muted">测试将生成真实媒体，可能产生供应商费用。{testMode==='image-generation'?'请求生成 1 张图片。':current.mediaBilling?.protocol==='openai-speech'?'语音长度由输入内容决定。':'请求的音视频时长上限为 5 秒。'}此测试不扣平台积分。</p>}
  {preview&&(preview.task==='image-generation'?<img src={preview.url} alt="测试生成的图片" style={{maxWidth:'100%',maxHeight:240}}/>:preview.task==='speech-synthesis'?<audio controls src={preview.url}/>:<video controls src={preview.url} style={{maxWidth:'100%',maxHeight:240}}/>)}
  {result&&<pre role="status" style={{whiteSpace:'pre-wrap'}}>{result}</pre>}
- <div className="modal-actions"><button type="button" onClick={close}>{busy?'停止并关闭':'关闭'}</button><button type="submit" className="primary" disabled={busy||testChanged||!question.trim()||!(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')&&!remoteTest&&!(key||shared).trim()}>{busy?'测试中…':'发送测试'}</button></div>
+ <div className="modal-actions"><button type="button" onClick={close}>{busy?'停止并关闭':'关闭'}</button><button type="submit" className="primary" disabled={busy||testChanged||!question.trim()||!localTest&&(showKey?!key.trim():!savedKey)}>{busy?'测试中…':'发送测试'}</button></div>
  </form>:<><p role="alert">模型已删除或接入配置已失效。</p><div className="modal-actions"><button onClick={close}>关闭</button></div></>}</div></div>}
  </section>
 }
