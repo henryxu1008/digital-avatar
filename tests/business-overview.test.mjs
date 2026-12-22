@@ -49,14 +49,10 @@ test('weekly range uses Monday and exclusive next Monday',()=>{
  assert.equal(start.getDay(),1);assert.equal(start.getDate(),14);assert.equal(end.getDate(),21);
 });
 
-test('consultations are attributed only to the selected published product',()=>{
+test('legacy avatar consultation cannot create product attribution',()=>{
  const {s,u,id,avatarId}=fixture(),route={ownerId:u.id,avatarId};
- // Existing public profiles can still receive consultations.
  s.personal[u.id].avatars=s.personal[u.id].avatars.map(a=>a.id===avatarId?{...a,visibility:'公开',consultation:true}:a);
- const input={requestId:'r1',name:'测试用户',contactType:'电子邮箱',contact:'test@example.com',need:'咨询需求',consent:true};
- assert.ok(createLead(s,route,input,'对话引导','missing').error);
- const linked=createLead(s,route,input,'对话引导',id);assert.ok(linked.id,linked.error);
- const general=createLead(linked.store,route,{...input,requestId:'r2'},'分身主页');
- const stats=businessOverview(general.store,u);
- assert.equal(stats.leads.length,1);assert.equal(stats.leads[0].productId,id);
+ const input={requestId:'r1',name:'测试',contactType:'电子邮箱',contact:'test@example.com',need:'咨询',consent:true};
+ assert.ok(createLead(s,route,input,'对话引导',id).error);
+ assert.equal(businessOverview(s,u).leads.length,0);
 });

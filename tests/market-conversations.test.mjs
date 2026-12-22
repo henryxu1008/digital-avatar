@@ -105,17 +105,12 @@ test('course service is private, metered and restricted to enrolled students',as
  const revoked={...s,classes:s.classes.map(c=>({...c,studentIds:c.studentIds.filter(id=>id!==enrolled.id)}))};
  assert.equal(appendMarketMessage(revoked,{userId:enrolled.id},[],key,'继续'),revoked);
 });
-test('teacher consultation is opt-in and private to owner',()=>{
- let {s,seller,avatarId}=setup('T001'); s={...s,personal:{...s.personal,[seller.id]:{...s.personal[seller.id],avatars:s.personal[seller.id].avatars.map(a=>a.id===avatarId?{...a,visibility:'公开'}:a)}}};
- s=setAvatarConsultation(s,seller,avatarId,true);
- const route={ownerId:seller.id,avatarId},input={requestId:'lead-1',name:'测试',contactType:'电子邮箱',contact:'test@example.com',need:'咨询服务',consent:false};
- assert.ok(createLead(s,route,input,'对话引导').error);
- const result=createLead(s,route,{...input,consent:true},'对话引导');
- assert.ok(result.id);assert.equal(ownLeads(result.store,seller).length,1);
- assert.equal(ownLeads(result.store,activeUser(s,'S001')).length,0);
- assert.equal(createLead(result.store,route,{...input,consent:true},'对话引导').id,result.id);
+test('teacher avatar cannot accept new consultations through legacy entry',()=>{
+ const {s,seller,avatarId}=setup('T001');
+ const published={...s,personal:{...s.personal,[seller.id]:{...s.personal[seller.id],avatars:s.personal[seller.id].avatars.map(a=>a.id===avatarId?{...a,visibility:'公开',consultation:true}:a)}}};
+ const input={requestId:'lead-1',name:'测试',contactType:'电子邮箱',contact:'test@example.com',need:'咨询服务',consent:true};
+ assert.ok(createLead(published,{ownerId:seller.id,avatarId},input,'对话引导').error);
 });
-
 test('ticket conversations require current dialogue permission and stop on revocation',()=>{
  let s=seedStore();const owner=activeUser(s,'S001'),visitor=activeUser(s,'S002');
  const avatarId=s.personal[owner.id].avatars[0].id;

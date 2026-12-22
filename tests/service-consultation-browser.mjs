@@ -1,0 +1,61 @@
+import {legacySeedStore} from './legacy-demo-store.ts';
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {activeUser,SESSION_KEY} from '../src/identity.ts';
+import {bindSkill} from '../src/student-skills.ts';
+import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
+let s=legacySeedStore();const seller=activeUser(s,'S001'),admin=activeUser(s,'A001'),avatar=s.personal[seller.id].avatars[0].id;
+s=bindSkill(s,seller,'builtin-outline',avatar,true);
+s=saveTrainingProduct(s,seller,{name:'公开咨询服务',description:'提纲辅导',avatarId:avatar,skillId:'builtin-outline',price:'1',consultationEnabled:true,policy:{category:'经济学与管理学',inputRate:'1',outputRate:'1',freeCourseIds:[]}});
+const id=productsFor(s,seller)[0].id;
+s=changeTrainingProduct(s,seller,id,'submit');s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
+const origin='http://127.0.0.1:4196';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4196','--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ browser=await chromium.launch();const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(origin+'/#/visitor');await page.evaluate(data=>localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(data)),s);await page.reload();
+ const card=page.locator('.directory-card').filter({hasText:'公开咨询服务'});
+ await card.getByRole('button',{name:'服务咨询'}).click();
+ const dialog=page.getByRole('dialog',{name:'服务咨询'});
+ await dialog.getByLabel('您的称呼').fill('测试访客');await dialog.getByLabel('联系方式',{exact:true}).fill('test@example.com');
+ await dialog.getByLabel('咨询需求').fill('希望了解提纲服务');await dialog.getByRole('checkbox').check();
+ await dialog.getByRole('button',{name:'提交咨询'}).click();await dialog.getByRole('status').waitFor();
+ const lead=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).leads[0]);
+ assert.equal(lead.productId,id);assert.equal(lead.ownerId,seller.id);assert.equal(lead.source,'智能服务卡片');
+ assert.ok((await dialog.getByRole('status').textContent()).includes(lead.id));
+ await dialog.getByRole('button',{name:'完成'}).click();
+ await card.getByRole('button',{name:'服务咨询'}).click();
+ const original=await page.evaluate(()=>{
+  const key='digital-avatar-demo-v2',old=localStorage.getItem(key),data=JSON.parse(old);
+  data.personal.S001.trainingProducts[0].status='已下架';
+  const next=JSON.stringify(data);localStorage.setItem(key,next);
+  window.dispatchEvent(new StorageEvent('storage',{key,oldValue:old,newValue:next}));
+  return old;
+ });
+ await dialog.getByRole('alert').waitFor();
+ assert.equal(await dialog.getByRole('button',{name:'提交咨询'}).isDisabled(),true);
+ await dialog.getByRole('button',{name:'关闭咨询'}).click();
+ await page.evaluate(old=>{
+  const key='digital-avatar-demo-v2',previous=localStorage.getItem(key);localStorage.setItem(key,old);
+  window.dispatchEvent(new StorageEvent('storage',{key,oldValue:previous,newValue:old}));
+ },original);
+ await page.evaluate(({key,id})=>sessionStorage.setItem(key,id),{key:SESSION_KEY,id:seller.id});
+ await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('线索管理'));
+ await page.reload();
+ await page.getByRole('button',{name:'待跟进',exact:false}).first().click();
+ await page.getByRole('button',{name:'查看详情'}).click();
+ const detail=page.getByRole('dialog',{name:'线索详情'});
+ await detail.getByLabel('跟进内容').fill('已联系');
+ await detail.getByRole('button',{name:'保存跟进'}).click();
+ await detail.getByLabel('更新状态').selectOption('已完成');
+ await detail.getByLabel('跟进内容').fill('咨询已解答');
+ await detail.getByRole('button',{name:'保存跟进'}).click();
+ await detail.getByRole('button',{name:'关闭详情'}).click();
+ await page.getByRole('button',{name:'已完成',exact:false}).first().click();
+ await page.getByRole('button',{name:'查看详情'}).waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('Public service consultation browser flow passed');
+}finally{if(browser)await browser.close();server.kill()}
