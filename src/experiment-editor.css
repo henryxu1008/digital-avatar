@@ -1,0 +1,63 @@
+
+.experiment-editor-wide{
+ width:min(1040px,calc(100vw - 40px));max-width:none;max-height:min(90vh,900px);
+ padding:0;overflow:hidden;border:1px solid #e0e1ed;border-radius:18px;
+ background:#fff;box-shadow:0 24px 80px #25224830;
+}
+.experiment-editor-wide form{display:flex;flex-direction:column;max-height:min(90vh,900px);min-height:0}
+.ee-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:22px 28px 18px;border-bottom:1px solid #e8e9f1;background:linear-gradient(110deg,#f7f5ff,#fff 75%)}
+.ee-eyebrow{font-size:12px;font-weight:650;letter-spacing:.08em;color:#6555c7;margin-bottom:5px}
+.ee-header h2{font-size:23px;line-height:1.35;color:#272b43;margin:0}
+.ee-header p{font-size:13px;color:#67718a;margin:6px 0 0;line-height:1.5}
+.ee-close{width:34px;height:34px;padding:0;font-size:23px;line-height:1;border:0;background:#eeecfa;color:#514a83}
+.ee-body{overflow-y:auto;min-height:0;padding:20px 28px 24px;display:flex;flex-direction:column;gap:20px}
+.ee-section h3{display:flex;align-items:center;gap:9px;margin:0 0 13px;font-size:15px;color:#30364e}
+.ee-section h3 span{font-size:11px;letter-spacing:.04em;color:#6656cb;background:#f0edff;padding:4px 7px;border-radius:6px}
+.ee-basics,.ee-content-grid,.ee-settings{display:grid;gap:16px}
+.ee-with-course{grid-template-columns:1.5fr 1fr}
+.ee-content-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:stretch}
+.ee-side{display:grid;gap:14px;min-width:0}
+.ee-field{display:flex;flex-direction:column;gap:6px;min-width:0;color:#38415a;font-size:13px;font-weight:600}
+.ee-field b{color:#7059d6;font-weight:700}
+.ee-field i{font-size:11px;font-style:normal;font-weight:400;color:#69748a}
+.ee-field small,.ee-setting small{font-size:12px;font-weight:400;color:#67718a;line-height:1.5}
+.experiment-editor-wide .ee-field input,.experiment-editor-wide .ee-field select,.experiment-editor-wide .ee-field textarea{
+ width:100%;min-width:0;border:1px solid #d9ddea;border-radius:9px;background:#fff;color:#303850;padding:10px 12px;font-size:14px;font-weight:400;
+}
+.experiment-editor-wide .ee-field textarea{resize:vertical;line-height:1.55;min-height:76px}
+.ee-guide textarea{flex:1;min-height:215px!important}
+.ee-field em{font-size:11px;font-style:normal;font-weight:400;color:#79839a;text-align:right}
+.ee-settings{grid-template-columns:1fr 1fr;padding:15px 17px;background:#f6f5fc;border:1px solid #e5e1f5;border-radius:12px;align-items:start}
+.ee-setting{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ee-setting .ee-field input{max-width:210px}
+.ee-switch{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;color:#38415a}
+.ee-switch input{appearance:none;width:34px;height:20px;border-radius:20px;background:#a1a9b9;position:relative;cursor:pointer;margin:0;flex:none}
+.ee-switch input:checked{background:#6155d5}
+.ee-switch input::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s}
+.ee-switch input:checked::after{transform:translateX(14px)}
+.ee-error{color:#a83e47!important}
+.ee-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 28px;border-top:1px solid #e8e9f1;background:#fff}
+.ee-footer-note{font-size:12px;color:#69748a}
+.ee-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.ee-actions .ee-archive{color:#8f5260;border-color:transparent;background:transparent}
+.ee-actions button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+@media(max-width:680px){
+ .experiment-editor-wide{width:calc(100vw - 20px);max-height:94vh;border-radius:13px}
+ .experiment-editor-wide form{max-height:94vh}
+ .ee-header,.ee-body,.ee-footer{padding-left:16px;padding-right:16px}
+ .ee-with-course,.ee-content-grid,.ee-settings{grid-template-columns:1fr}
+ .ee-guide textarea{min-height:135px!important}
+ .ee-footer{flex-wrap:wrap}
+ .ee-actions{margin-left:auto}
+}
+@media(prefers-reduced-motion:reduce){.ee-switch input::after{transition:none}}
+
+/* Keep the editor sections flat within the dialog. */
+.experiment-editor-wide .ee-section{margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.experiment-editor-wide .ee-settings{margin:0;box-shadow:none}
+.experiment-editor-wide .ee-field input:focus-visible,
+.experiment-editor-wide .ee-field select:focus-visible,
+.experiment-editor-wide .ee-field textarea:focus-visible{outline:2px solid #9185ed;outline-offset:1px}
+
+.self-experiment-tabs{display:flex;gap:8px;margin:0 0 16px}
+.self-experiment-panel .experiment-empty{margin-top:16px}
