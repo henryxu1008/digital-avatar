@@ -720,5 +720,9 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 声音服务已停用，已有私人音色可在声音库中管理。|Voice service is disabled. Existing private voices can be managed in your voice library.
 请先选择可用音色。|Select an available voice first.
 请联系管理员配置声音服务。|Contact an administrator to configure the voice service.
-永久删除此私人音色？使用它的所有分身将需要重新选择音色。|Permanently delete this private voice? All avatars using it will need a new voice.`;
-
+永久删除此私人音色？使用它的所有分身将需要重新选择音色。|Permanently delete this private voice? All avatars using it will need a new voice.
+教师奖励已到账|Teacher reward credited
+教师奖励待全部通过|Teacher reward pending approval of all students
+无教师奖励|No teacher reward
+暂无学生记录|No student records yet
+`;
