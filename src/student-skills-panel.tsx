@@ -9,8 +9,9 @@ import {PersonalSkillStudio} from './personal-skill-studio';
 import {useSkillDialog} from './skill-dialog';
 import {officialSkillExample} from './platform-skill-templates';
 import {skillCategorySettings} from './skill-categories';
-import {personalSkillCategories} from './personal-skill-categories';
+import {classifyPersonalSkill,personalSkillCategories} from './personal-skill-categories';
 import {PersonalSkillCategoryManager} from './personal-skill-category-manager';
+import {PersonalSkillClassifyDialog} from './personal-skill-classify-dialog';
 import {SkillPackageEditor} from './skill-package-editor';
 import {importSkillPackage,readSkillMain,packageLimits} from './skill-package';
 import {Trash2, Layers3, Plus, Upload, Search, PackageOpen, RotateCcw} from 'lucide-react';
@@ -25,6 +26,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const [scope,setScope]=useState('全部'),[page,setPage]=useState(1),[tab,setTab]=useState('技能配置'),[values,setValues]=useState<Record<string,string>>({}),[advanced,setAdvanced]=useState(false),[avatarQuery,setAvatarQuery]=useState(''),[avatarPage,setAvatarPage]=useState(1),[targetQuery,setTargetQuery]=useState(''),[formError,setFormError]=useState('');
  const [category,setCategory]=useState('全部');
  const [personalCategory,setPersonalCategory]=useState('全部'),[categoryManager,setCategoryManager]=useState(false);
+ const [classifying,setClassifying]=useState('');
  const personalCategories=personalSkillCategories(store,user);
  useEffect(()=>{if(scope==='平台提供'||kind==='builtin'||personalCategory!=='全部'&&personalCategory!=='未分类'&&!personalCategories.includes(personalCategory)){setPersonalCategory('全部');setPage(1)}},[scope,kind,personalCategory,personalCategories.join('|')]);
  const visibleCategories=new Set(skills.filter(k=>k.kind==='builtin'&&k.category).map(k=>k.category!));
@@ -111,6 +113,10 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  }}/>;
  return <div className="note-workspace skill-workspace">
  {categoryManager&&<PersonalSkillCategoryManager store={store} user={user} onChange={commit} onClose={()=>{setCategoryManager(false);setPersonalCategory('全部');setPage(1)}}/>}
+ {classifying&&skills.find(k=>k.id===classifying&&k.kind!=='builtin')&&<PersonalSkillClassifyDialog
+  key={classifying} name={skills.find(k=>k.id===classifying)!.name} current={skills.find(k=>k.id===classifying)!.category||''} categories={personalCategories}
+  onClose={()=>{const id=classifying;setClassifying('');if(skills.some(k=>k.id===id))open(id)}}
+  onSave={c=>{const next=classifyPersonalSkill(store,user,classifying,c);if(!commit(next,'个人分类已更新'))return false;const id=classifying;setClassifying('');setPersonalCategory('全部');setPage(1);open(id);return true}}/>}
  {packageEdit&&<SkillPackageEditor key={packageEdit.id||'new'} principalId={user.id} categories={personalCategories} initial={packageEdit} onClose={closePackage} onSave={input=>{
   const issue=skillConfigError(store,user,input);if(issue)return issue;
   const next=saveSkill(store,user,input);if(!commit(next,'技能包已保存'))return '技能包保存失败，请检查配置或存储空间。';
@@ -211,6 +217,6 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
    {selectedReferences.length>0&&<><h3>智能服务引用</h3><p className="muted">共 {selectedReferences.length} 个，服务配置在运营实训中管理。</p><div className="skill-reference-list">{selectedReferences.map(p=><div className="course-list-toolbar" key={p.id}><span>{p.name}</span><small>{p.status}</small></div>)}</div></>}
  </>}
  </div>
- {selected.kind!=='builtin'&&deletionBlock&&<div className="notice" role="status"><p>{deletionBlock}</p><button onClick={()=>{setDetail('');onNavigate('技能商品')}}>前往智能服务</button></div>}<div className="modal-actions">{selected.kind==='prompt'&&<button onClick={()=>{const input={...selected};setDetail('');setPackageEdit(input)}}>编辑技能包文件</button>}{selected.kind!=='builtin'&&<><button disabled={!!deletionBlock} title={deletionBlock||'删除技能'} onClick={()=>{setDetail('');setRemove(selected.id)}}>删除</button><button className="primary" onClick={()=>{if(selected.kind==='prompt'){setStudioInitial({...selected});setDetail('');setStudioOpen(true)}else edit(selected)}}>编辑配置</button></>}</div></section></div>}
+ {selected.kind!=='builtin'&&deletionBlock&&<div className="notice" role="status"><p>{deletionBlock}</p><button onClick={()=>{setDetail('');onNavigate('技能商品')}}>前往智能服务</button></div>}<div className="modal-actions">{selected.kind==='prompt'&&<button onClick={()=>{const input={...selected};setDetail('');setPackageEdit(input)}}>编辑技能包文件</button>}{selected.kind!=='builtin'&&<>{personalCategories.length>0&&<button onClick={()=>{setClassifying(selected.id);setDetail('')}}>调整分类</button>}<button disabled={!!deletionBlock} title={deletionBlock||'删除技能'} onClick={()=>{setDetail('');setRemove(selected.id)}}>删除</button><button className="primary" onClick={()=>{if(selected.kind==='prompt'){setStudioInitial({...selected});setDetail('');setStudioOpen(true)}else edit(selected)}}>编辑配置</button></>}</div></section></div>}
  </div>
 }

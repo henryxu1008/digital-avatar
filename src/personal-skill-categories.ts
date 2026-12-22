@@ -17,3 +17,19 @@ export function changePersonalSkillCategory(s:Store,u:User,action:'add'|'rename'
  const skills=action==='rename'?p.skills?.map(k=>k.category===name?{...k,category:value}:k):p.skills;
  return {...s,personal:{...s.personal,[u.id]:{...p,skillCategories:categories,skills}}};
 }
+
+export function movePersonalSkillCategory(s:Store,u:User,name:string,delta:-1|1):Store{
+ const actor=activeUser(s,u.id),p=s.personal[u.id];if(!isPersonalUser(actor)||!p)return s;
+ const cats=personalSkillCategories(s,actor),i=cats.indexOf(name),j=i+delta;
+ if(i<0||j<0||j>=cats.length)return s;
+ [cats[i],cats[j]]=[cats[j],cats[i]];
+ return {...s,personal:{...s.personal,[u.id]:{...p,skillCategories:cats}}};
+}
+
+// Classification is personal organization and does not change the skill package.
+export function classifyPersonalSkill(s:Store,u:User,id:string,category:string):Store{
+ const actor=activeUser(s,u.id),p=s.personal[u.id];if(!isPersonalUser(actor)||!p)return s;
+ const skill=p.skills?.find(k=>k.id===id);
+ if(!skill||category&&!personalSkillCategories(s,actor).includes(category)||(skill.category||'')===category)return s;
+ return {...s,personal:{...s.personal,[u.id]:{...p,skills:p.skills!.map(k=>k.id===id?{...k,category:category||undefined}:k)}}};
+}

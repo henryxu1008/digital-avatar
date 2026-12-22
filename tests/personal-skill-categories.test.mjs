@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {activeUser} from '../src/identity.ts';
-import {changePersonalSkillCategory,personalSkillCategories} from '../src/personal-skill-categories.ts';
+import {changePersonalSkillCategory,movePersonalSkillCategory,classifyPersonalSkill,personalSkillCategories} from '../src/personal-skill-categories.ts';
 import {saveSkill,skillConfigError} from '../src/student-skills.ts';
 
 test('personal categories are isolated, rename skills and protect references',()=>{
@@ -18,4 +18,13 @@ test('personal categories are isolated, rename skills and protect references',()
  s=changePersonalSkillCategory(s,teacher,'rename','备课','教学');
  assert.equal(s.personal.T001.skills.find(k=>k.name==='个人备课').category,'教学');
  assert.deepEqual(personalSkillCategories(s,student),[]);
+ s=changePersonalSkillCategory(s,teacher,'add','练习');
+ const moved=movePersonalSkillCategory(s,teacher,'练习',-1);
+ assert.deepEqual(personalSkillCategories(moved,teacher),['练习','教学']);
+ const skill=moved.personal.T001.skills.find(k=>k.name==='个人备课');
+ assert.equal(classifyPersonalSkill(moved,student,skill.id,'练习'),moved);
+ assert.equal(classifyPersonalSkill(moved,teacher,skill.id,'不存在'),moved);
+ const classified=classifyPersonalSkill(moved,teacher,skill.id,'练习');
+ assert.deepEqual(classified.personal.T001.skills.find(k=>k.id===skill.id),{...skill,category:'练习'});
+ assert.equal(changePersonalSkillCategory(classified,teacher,'delete','练习'),classified);
 });
