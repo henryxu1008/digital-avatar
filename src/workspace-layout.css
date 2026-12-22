@@ -31,6 +31,44 @@
   flex: 1 0 auto;
 }
 
+/* Page roots share the canvas width. Keep dialogs and inner reading/form widths intact. */
+.layout > main > .content > :where(div, section, article, form, details):not(.overlay):not(.modal) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin-inline: 0;
+}
+
+/* Align the header with the same canvas at wide viewport sizes. */
+.layout > main > header {
+  padding-inline: max(var(--workspace-gutter), calc((100% - var(--workspace-max-width)) / 2 + var(--workspace-gutter)));
+  flex-wrap: wrap;
+}
+
+/* The signed-in language control participates in the header layout so it never
+   covers account actions, including on narrow screens or at high zoom. */
+.layout > main > header .top-right {
+  margin-left: auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.layout > main > header .language-switch {
+  position: static;
+  flex: 0 0 auto;
+}
+
+/* The payment page is a page shell, with its own cards inside. */
+.layout > main > .content > .payment-admin {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .visitor-market:not(.internal-service-catalog) {
   display: flex;
   flex-direction: column;
