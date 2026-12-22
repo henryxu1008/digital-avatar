@@ -14,8 +14,8 @@ export function ResourceProductManagement(props:{store:Store;user:User;agents:Di
  const tabs=[{name:'官方智能分身',icon:Boxes},{name:'师生商品审核',icon:GraduationCap},{name:'广场分类',icon:Tags}];
  return <div className="training-commerce service-admin"><div className="heading service-admin-heading"><div><h1>资源广场管理</h1><p>创建官方智能分身，审核师生商品，维护广场分类。</p></div></div>
  <div className="tabs service-admin-tabs" aria-label="资源广场管理分栏">{tabs.map(({name:t,icon:Icon})=><button type="button" key={t} aria-pressed={tab===t} className={tab===t?'selected':''} onClick={()=>setTab(t)}><Icon size={17} strokeWidth={1.8}/>{t}</button>)}</div>
- <div hidden={tab!=='官方智能分身'}><OfficialAvatarPanel {...props}/></div>
- <div hidden={tab!=='师生商品审核'}><TrainingGovernance {...props} mode="products"/></div>
- <div hidden={tab!=='广场分类'}><ServiceCategoryPanel {...props}/></div>
+ <div className="service-admin-panel" hidden={tab!=='官方智能分身'}><OfficialAvatarPanel {...props}/></div>
+ <div className="service-admin-panel" hidden={tab!=='师生商品审核'}><TrainingGovernance {...props} mode="products"/></div>
+ <div className="service-admin-panel" hidden={tab!=='广场分类'}><ServiceCategoryPanel {...props}/></div>
  </div>;
 }
