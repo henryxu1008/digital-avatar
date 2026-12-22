@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {seedStore,activeUser} from '../src/identity.ts';
+import {clearLegacyOfficialExperiments,saveExperimentTemplate,templatesFor,assignExperiment,archiveCourseExperimentTemplate} from '../src/experiments.ts';
+import {selfExperimentCatalog,selfExperimentRuns,startSelfExperiment,saveSelfExperiment,discardSelfExperiment} from '../src/self-experiments.ts';
+
+const fields={title:'独立实验',references:'教材',guide:'操作步骤',acceptance:'提交结果',enabled:true};
+test('teacher owns independent templates and can reuse them across authorized courses',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const teacher=activeUser(s,'T001'),admin=activeUser(s,'A001'),student=activeUser(s,'S001');
+ const second={...teacher,id:'T002',name:'教师乙'};s={...s,users:[...s.users,second]};
+ assert.equal(saveExperimentTemplate(s,student,fields),s);
+ const created=saveExperimentTemplate(s,teacher,fields),personal=created.experimentTemplates.find(t=>t.title===fields.title);
+ assert.equal(personal.ownerId,teacher.id);assert.equal(personal.courseId,undefined);
+ assert.ok(templatesFor(created,teacher).some(t=>t.id===personal.id));
+ assert.ok(!templatesFor(created,second).some(t=>t.id===personal.id));
+ assert.ok(!templatesFor(created,admin).some(t=>t.id===personal.id));
+ assert.equal(saveExperimentTemplate(created,second,{...personal,title:'篡改'}),created);
+ assert.equal(saveExperimentTemplate(created,admin,{...personal,title:'篡改'}),created);
+ assert.equal(archiveCourseExperimentTemplate(created,second,personal.id),created);
+ const assigned=assignExperiment(created,teacher,1,personal.id,'2099-01-31');
+ assert.notEqual(assigned,created);
+ assert.equal(assigned.experimentAssignments[0].templateId,personal.id);
+ assert.equal(assigned.experimentAssignments[0].courseId,1);
+ const reused=assignExperiment(assigned,teacher,3,personal.id,'2099-02-01');assert.notEqual(reused,assigned);assert.equal(reused.experimentAssignments[0].courseId,3);
+ assert.equal(clearLegacyOfficialExperiments({...created,officialExperimentsCleared:false}).experimentTemplates.some(t=>t.id===personal.id),true);
+ const archived=archiveCourseExperimentTemplate(assigned,teacher,personal.id);
+ assert.ok(!templatesFor(archived,teacher).some(t=>t.id===personal.id));
+ assert.equal(archived.experimentAssignments[0].title,fields.title);
+});
+test('self practice uses only enabled official projects and stays private without points',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ s=saveExperimentTemplate(s,admin,{...fields,title:'官方实验'});
+ const official=s.experimentTemplates.find(t=>t.title==='官方实验');
+ s=saveExperimentTemplate(s,teacher,fields);
+ const personal=s.experimentTemplates.find(t=>t.ownerId===teacher.id);
+ const other={...student,id:'S002',name:'学生乙'};s={...s,users:[...s.users,other]};
+ assert.deepEqual(selfExperimentCatalog(s,student).map(t=>t.id),[official.id]);
+ assert.equal(startSelfExperiment(s,student,personal.id),s);
+ assert.equal(startSelfExperiment(s,teacher,official.id),s);
+ const started=startSelfExperiment(s,student,official.id),run=selfExperimentRuns(started,student)[0];
+ assert.equal(startSelfExperiment(started,student,official.id),started);
+ assert.equal(selfExperimentRuns(started,other).length,0);
+ assert.equal(saveSelfExperiment(started,other,run.id,'越权'),started);
+ assert.equal(saveSelfExperiment(started,student,run.id,'',true),started);
+ const saved=saveSelfExperiment(started,student,run.id,'操作记录');
+ assert.equal(discardSelfExperiment(saved,other,run.id),saved);
+ const discarded=discardSelfExperiment(saved,student,run.id);assert.equal(selfExperimentRuns(discarded,student).length,0);
+ const completed=saveSelfExperiment(saved,student,run.id,'完成记录',true);
+ assert.equal(selfExperimentRuns(completed,student)[0].status,'已完成');
+ assert.equal(saveSelfExperiment(completed,student,run.id,'修改'),completed);
+ assert.equal(discardSelfExperiment(completed,student,run.id),completed);
+ assert.deepEqual(completed.personal,s.personal);
+});
+
+test('official archive requires management permission and preserves published snapshots',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
+ s=saveExperimentTemplate(s,admin,fields);
+ const template=s.experimentTemplates.find(t=>t.title===fields.title);
+ assert.equal(archiveCourseExperimentTemplate(s,teacher,template.id),s);
+ const assigned=assignExperiment(s,teacher,1,template.id,'2099-01-31');
+ assert.notEqual(assigned,s);
+ const archived=archiveCourseExperimentTemplate(assigned,admin,template.id);
+ assert.ok(!templatesFor(archived,admin).some(t=>t.id===template.id));
+ assert.equal(archived.experimentAssignments[0].title,fields.title);
+});

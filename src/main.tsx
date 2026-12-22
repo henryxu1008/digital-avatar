@@ -1,5 +1,5 @@
 import {SettlementWorkbench} from './settlement-workbench';
-
+import {hydrateSkillAssets,exportSkillAssetBackup,restoreSkillAssetBackup} from './skill-asset-storage';
 import {SandboxAdmin} from './sandbox-admin';
 import {Operations} from './operations';
 import {useBackupPlan} from './operations-tools';
@@ -221,8 +221,10 @@ function PersistentApp(){
   if(persistStore(window.localStorage,store)){lastStored.current=JSON.stringify(store);return}
  }catch{}mark('write')},[store]);
  useEffect(()=>{
-  function changed(e:StorageEvent){if(e.key!==STORE_KEY&&e.key!==null)return;
+  async function changed(e:StorageEvent){if(e.key!==STORE_KEY&&e.key!==null)return;
    if(blocked.current||!e.newValue||!validStoredData(e.newValue)){mark('conflict');return}
+   try{await hydrateSkillAssets(e.newValue)}catch{mark('conflict');return}
+   if(localStorage.getItem(STORE_KEY)!==e.newValue)return;
    lastStored.current=e.newValue;setStore(loadStore());
   }
   window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed);
@@ -237,17 +239,19 @@ function PersistentApp(){
   if((blocked.current==='invalid'||blocked.current==='conflict')&&!window.confirm('继续将用当前页面数据覆盖浏览器中的数据。请先备份需要保留的内容。确定覆盖？'))return;
   try{if(persistStore(window.localStorage,store)){lastStored.current=JSON.stringify(store);mark(null);return}}catch{}mark('write');
  }
- function downloadBackup(stored=false){
+ async function downloadBackup(stored=false){
   let raw=JSON.stringify(store,null,2);
   if(stored){try{raw=localStorage.getItem(STORE_KEY)||raw}catch{}}
+  try{raw=await exportSkillAssetBackup(raw)}catch(e){setRestoreError(e instanceof Error?e.message:'备份技能附件失败');return}
   const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=stored?'digital-avatar-stored-backup.json':'digital-avatar-current-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  async function restoreBackup(file?:File){
   if(!file)return;setRestoreError('');
   try{
-   if(file.size>10*1024*1024)throw Error('备份文件过大。');
-   const raw=await file.text();if(!validStoredData(raw))throw Error('备份格式无效，未恢复。');
+   if(file.size>512*1024*1024)throw Error('备份文件过大。');
+   const backup=await file.text();if(!validStoredData(backup))throw Error('备份格式无效，未恢复。');
    if(!window.confirm('恢复将覆盖浏览器中的项目数据。请先备份当前内容。确定恢复？'))return;
+   const raw=await restoreSkillAssetBackup(backup);
    localStorage.setItem(STORE_KEY,raw);allowUnload.current=true;location.reload();
   }catch(e){setRestoreError(e instanceof Error?e.message:'恢复失败，请检查浏览器存储空间。')}
   finally{if(restoreInput.current)restoreInput.current.value=''}
@@ -296,7 +300,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  useEffect(()=>()=>clearProviderKeys(),[]);
  const brandLeaveGuard=useRef<(()=>boolean)|null>(null);
  const featuredAgents=platformAgentsFor(store,presetPlatformAgents);
- const role=user.role;const avatarLeaveGuard=useRef<(()=>boolean)|null>(null);const courseNavigationGuard=useRef<()=>boolean>(()=>true);const lastRouteHash=useRef(location.hash);const data=scopedState(store,user);const platformNotices=announcementsFor(store,user).filter(a=>a.status==='已发布');const noticeReads=notificationReadsFor(store,user.id);const unreadNotices=unreadNotificationCount(notificationVersions(store,user),noticeReads);
+ const role=user.role;const avatarLeaveGuard=useRef<(()=>boolean)|null>(null);const experimentLeaveGuard=useRef<(()=>boolean)|null>(null);const courseNavigationGuard=useRef<()=>boolean>(()=>true);const lastRouteHash=useRef(location.hash);const data=scopedState(store,user);const platformNotices=announcementsFor(store,user).filter(a=>a.status==='已发布');const noticeReads=notificationReadsFor(store,user.id);const unreadNotices=unreadNotificationCount(notificationVersions(store,user),noticeReads);
  const setData=(fn:(d:State)=>State)=>setStore(s=>updateScoped(s,user,fn));
  const initial=parseRoute(location.hash);
  const [page,setPage]=useState(()=>initial&&canPage(user,initial.role,initial.page,store)?initial.page:firstPage(role));
@@ -397,7 +401,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  const [courseFormError,setCourseFormError]=useState('');
  const courseDialogRef=useDialogKeyboard(modal?.type==='course'||modal?.type==='courseInfo'?modal.type:false,()=>closeModal());
  const courseDirty=(modal?.type==='course'||modal?.type==='courseInfo')&&JSON.stringify(draft)!==courseDraftStart.current;
- courseNavigationGuard.current=()=>(!courseDirty||window.confirm('课程修改尚未保存，确认离开？'))&&(!brandLeaveGuard.current||brandLeaveGuard.current());
+ courseNavigationGuard.current=()=>(!courseDirty||window.confirm('课程修改尚未保存，确认离开？'))&&(!brandLeaveGuard.current||brandLeaveGuard.current())&&(!experimentLeaveGuard.current||experimentLeaveGuard.current());
  useEffect(()=>{if(!courseDirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[courseDirty]);
 
  function switchAssignmentMode(){
@@ -638,7 +642,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='申诉管理'&&<>{header(page,'处理师生反馈与申诉。')}<FeedbackPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
 
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='版本公告'&&<>{header(page,'按角色配置、发布或停用公告。')}<AnnouncementsPanel store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={brandLeaveGuard}/></>}
- {((role==='学生端'&&['实验项目','我的实验'].includes(page))||(role==='教师端'&&['实验项目库','实验安排','实验成果'].includes(page))||(role==='管理端'&&['官方实验项目','实训统计'].includes(page)))&&<>{header(page,role==='学生端'?'查看教师安排的实验，完成实验任务并提交成果。':role==='教师端'?'维护项目、安排课程实验与验收学生成果。':'维护官方实验项目并查看实训业务记录。')}<ExperimentPanel initialStatus={experimentTarget?.status} key={page+'-'+(experimentTarget?.courseId||'')+'-'+(experimentTarget?.templateId||'')+'-'+(experimentTarget?.runId||'')} store={store} user={user} page={page} initialCourse={experimentTarget?.courseId} initialTemplate={experimentTarget?.templateId} initialRun={experimentTarget?.runId} setStore={setStore} notify={setToast} onOperate={(assignment,runId)=>{const c=data.courses.find(c=>c.id===assignment.courseId);if(!c||!myExperimentRuns.some(r=>r.id===runId&&r.assignmentId===assignment.id)){setToast('实验或课程授权已失效');return}const target=({'E01':'AI学习工作台','E05':'AI学习工作台','E03':'知识库','E12':'我的分身','E17':'沙盒工作区'} as Record<string,string>)[assignment.templateId];if(!target||!go(target))return;if(target==='AI学习工作台'){setCourseId(c.id);setSources(c.materials);setQuestion('');setMode('课堂答疑');if(assignment.templateId==='E05')setWorkbenchPane('source')}setExperimentReturn({courseId:c.id,runId,page:target,title:assignment.title})}} onArrange={(templateId,courseId)=>{navigate('实验安排');setExperimentTarget({templateId,courseId})}} onWallet={()=>navigate('实验积分')} onMine={courseId=>{navigate('我的实验');setExperimentTarget({courseId})}}/></>}
+ {((role==='学生端'&&['实验项目','我的实验'].includes(page))||(role==='教师端'&&['实验项目库','实验安排','实验成果'].includes(page))||(role==='管理端'&&['官方实验项目','实训统计'].includes(page)))&&<>{header(page,role==='学生端'?'查看教师安排的实验，完成实验任务并提交成果。':role==='教师端'?'维护项目、安排课程实验与验收学生成果。':'维护官方实验项目并查看实训业务记录。')}<ExperimentPanel leaveGuardRef={experimentLeaveGuard} initialStatus={experimentTarget?.status} key={page+'-'+(experimentTarget?.courseId||'')+'-'+(experimentTarget?.templateId||'')+'-'+(experimentTarget?.runId||'')} store={store} user={user} page={page} initialCourse={experimentTarget?.courseId} initialTemplate={experimentTarget?.templateId} initialRun={experimentTarget?.runId} setStore={setStore} notify={setToast} onOperate={(assignment,runId)=>{const c=data.courses.find(c=>c.id===assignment.courseId);if(!c||!myExperimentRuns.some(r=>r.id===runId&&r.assignmentId===assignment.id)){setToast('实验或课程授权已失效');return}const target=({'E01':'AI学习工作台','E05':'AI学习工作台','E03':'知识库','E12':'我的分身','E17':'沙盒工作区'} as Record<string,string>)[assignment.templateId];if(!target||!go(target))return;if(target==='AI学习工作台'){setCourseId(c.id);setSources(c.materials);setQuestion('');setMode('课堂答疑');if(assignment.templateId==='E05')setWorkbenchPane('source')}setExperimentReturn({courseId:c.id,runId,page:target,title:assignment.title})}} onArrange={(templateId,courseId)=>{navigate('实验安排');setExperimentTarget({templateId,courseId})}} onWallet={()=>navigate('实验积分')} onMine={courseId=>{navigate('我的实验');setExperimentTarget({courseId})}}/></>}
  {role==='教师端'&&page==='分组管理'&&<>{header(page,'维护授权班级的学生分组及成员。')}<ClassGroupPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&page==='沙盒与产物'&&canManageAdminPage(store,user,page)&&<SandboxAdmin key={user.id} userId={user.id} notify={setToast}/>}
  {role!=='管理端'&&page==='沙盒工作区'&&(()=>{const run=experimentReturn?.page==='沙盒工作区'&&myExperimentRuns.find(r=>r.id===experimentReturn.runId&&r.courseId===experimentReturn.courseId&&['进行中','需补充'].includes(r.status));const assignment=run&&experimentAssignmentsFor(store,user).find(a=>a.id===run.assignmentId&&a.templateId==='E17');return <>{header(page,'编写和运行脚本，查看任务回执及产物。')}<SandboxPanel principalId={user.id} notify={setToast} experiment={run&&assignment?{runId:run.id,title:assignment.title,onBack:()=>{if(go('实验项目'))setExperimentTarget({runId:run.id,courseId:run.courseId})}}:undefined}/></>})()}
@@ -673,4 +677,13 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  </div>
 }
 function LocalizedRoot(){const language=useLanguage();useEffect(()=>{document.documentElement.lang=language==='zh'?'zh-CN':'en'},[language]);return <PersistentApp/>}
-createRoot(document.getElementById('root')!).render(<LocalizedRoot/>);
+const root=createRoot(document.getElementById('root')!);
+async function startApp(){
+ try{
+  let raw:string|null=null;try{raw=localStorage.getItem(STORE_KEY)}catch{/* Existing storage diagnostics handle this. */}
+  await hydrateSkillAssets(raw);root.render(<LocalizedRoot/>);
+ }catch(e){
+  root.render(<main role="alert" style={{padding:24}}><h2>技能附件读取失败</h2><p>{e instanceof Error?e.message:'请检查浏览器存储权限。'}</p><p>原有数据尚未覆盖，请恢复浏览器存储或重新加载。</p><button onClick={()=>location.reload()}>重新加载</button></main>);
+ }
+}
+void startApp();

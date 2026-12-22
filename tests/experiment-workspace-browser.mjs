@@ -28,8 +28,17 @@ try {
  assert.equal(await p.locator('.experiment-library-card').count(),1);
  if(process.env.EXPERIMENT_SCREENSHOT)await p.screenshot({path:process.env.EXPERIMENT_SCREENSHOT});
  await btn('＋ 新增项目').click();const editor=p.getByRole('dialog',{name:'配置实验项目'});
+ if(process.env.EXPERIMENT_EDITOR_SCREENSHOT)await p.screenshot({path:process.env.EXPERIMENT_EDITOR_SCREENSHOT});
+ assert.equal(await editor.getByRole('button',{name:'保存项目'}).isDisabled(),true);
+ const bounds=await editor.boundingBox();assert.ok(bounds.width>=900);
+ const guideBox=await editor.getByLabel('实验指导',{exact:true}).boundingBox(),referenceBox=await editor.getByLabel('参考资料',{exact:true}).boundingBox();
+ assert.ok(referenceBox.x>guideBox.x+guideBox.width-2);
+ await p.setViewportSize({width:390,height:844});
+ assert.equal(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+ await p.setViewportSize({width:1440,height:900});
+ assert.equal(await editor.getByLabel('所属课程').count(),0);
  await editor.getByLabel('项目名称',{exact:true}).fill('奖励配置测试');await editor.getByLabel('参考资料',{exact:true}).fill('教材');await editor.getByLabel('实验指导',{exact:true}).fill('完成操作');await editor.getByLabel('验收标准',{exact:true}).fill('提交结果');
- await editor.getByLabel(/完成奖励积分/).fill('8.5');await editor.getByRole('button',{name:'保存项目'}).click();await p.getByRole('heading',{name:'奖励配置测试'}).waitFor();
+ await editor.getByLabel(/完成奖励积分/).fill('-1');assert.equal(await editor.getByRole('button',{name:'保存项目'}).isDisabled(),true);await editor.getByRole('alert').waitFor();await editor.getByLabel(/完成奖励积分/).fill('8.5');await editor.getByRole('button',{name:'保存项目'}).click();await p.getByRole('heading',{name:'奖励配置测试'}).waitFor(); const personal=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).experimentTemplates.find(t=>t.title==='奖励配置测试'));assert.equal(personal.ownerId,'T001');assert.equal(personal.courseId,undefined);
  await p.locator('.experiment-library-card').filter({hasText:'课程知识库资料整理'}).getByRole('button',{name:'安排实验'}).click();
  await p.getByRole('dialog',{name:'安排课程实验'}).waitFor();
  assert.equal(await p.getByRole('button',{name:'确认发布'}).isDisabled(),true);
@@ -54,5 +63,20 @@ try {
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','我的实验');await p.getByText('已到账 12.5 积分',{exact:true}).waitFor();
  await btn('查看结果').click();await runDialog.getByRole('button',{name:'查看积分流水'}).click();await p.getByRole('heading',{name:'实验积分',exact:true}).first().waitFor();
  const paid=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).personal.S001.ledger.filter(l=>l.reason.startsWith('实验验收奖励')));assert.equal(paid.length,1);assert.equal(paid[0].amount,12.5);
+ await p.evaluate(async()=>{
+  const i=await import('/src/identity.ts'),e=await import('/src/experiments.ts');
+  const s=JSON.parse(localStorage.getItem(i.STORE_KEY)),admin=i.activeUser(s,'A001');
+  const next=e.saveExperimentTemplate(s,admin,{title:'自主练习示例',references:'教材',guide:'记录操作',acceptance:'核对结果',enabled:true});
+  localStorage.setItem(i.STORE_KEY,JSON.stringify(next));
+ });
+ await p.reload();await route('学生端','实验项目');
+ await btn('自主练习').click();
+ const selfCard=p.locator('.experiment-library-card').filter({hasText:'自主练习示例'});
+ await selfCard.getByRole('button',{name:'开始练习'}).click();
+ const selfDialog=p.getByRole('dialog',{name:'自主练习记录'});
+ await selfDialog.getByLabel('练习记录').fill('自主操作记录');
+ await selfDialog.getByRole('button',{name:'保存进度'}).click();
+ await selfDialog.getByRole('button',{name:'完成练习'}).click();
+ await btn(/我的记录/).click();await p.getByText('已完成',{exact:true}).waitFor();
  console.log('Experiment workspace browser flow passed');
 } finally {await browser?.close();server.kill()}
