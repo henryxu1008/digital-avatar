@@ -13,7 +13,7 @@ import {classifyPersonalSkill,personalSkillCategories} from './personal-skill-ca
 import {PersonalSkillCategoryManager} from './personal-skill-category-manager';
 import {PersonalSkillClassifyDialog} from './personal-skill-classify-dialog';
 import {SkillPackageEditor} from './skill-package-editor';
-import {importSkillPackage,readSkillMain,packageLimits} from './skill-package';
+import {importSkillPackage,readSkillMain,packageLimits,storeSkillPackage} from './skill-package';
 import {Trash2, Layers3, Plus, Upload, Search, PackageOpen, RotateCcw} from 'lucide-react';
 import {SkillIllustration} from './skill-visuals';
 import {SkillDetailConfig,SkillDetailPackage} from './skill-detail-content';
@@ -40,8 +40,8 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const searchInput=useRef<HTMLInputElement>(null);
  async function importPackage(file:File|undefined){
   if(!file||importing)return;setImporting(true);setImportError('');try{
-   if(file.size>packageLimits.zipBytes)throw Error('ZIP 超过 512 KB');
-   const skillPackage=importSkillPackage(new Uint8Array(await file.arrayBuffer())),main=readSkillMain(skillPackage);
+   if(file.size>packageLimits.zipBytes)throw Error('ZIP 超过 10 MB');
+   const skillPackage=await storeSkillPackage(importSkillPackage(new Uint8Array(await file.arrayBuffer()))),main=readSkillMain(skillPackage);
    if(main.description.length>500)throw Error('技能用途最多 500 字');
    setDetail('');setPackageEdit({...blank(),name:main.slug,description:main.description,config:main.instruction,skillPackage});
   }catch(e){setImportError(e instanceof Error?e.message:'导入失败，请检查 ZIP 文件后重试。')}finally{setImporting(false);if(packageImport.current)packageImport.current.value=''}
