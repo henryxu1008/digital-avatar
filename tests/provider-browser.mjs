@@ -44,6 +44,7 @@ try{
   assert.equal(await drawer.getByRole('tab').count(),3);
   await drawer.getByRole('checkbox',{name:/对话与理解/}).check();
   await drawer.getByRole('tab',{name:'计费设置'}).click();
+ await drawer.getByText('高级 · 手动积分费率',{exact:true}).click();await drawer.getByRole('button',{name:'切换为手动定价'}).click();
   await drawer.getByLabel('输入费率（积分 / 1000 Token）').fill('1');await drawer.getByLabel('输出费率（积分 / 1000 Token）').fill('2');
   await drawer.getByText('积分计算器',{exact:true}).first().click();
   await drawer.getByRole('tab',{name:'基本信息'}).click();

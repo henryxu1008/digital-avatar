@@ -20,9 +20,15 @@ try{
  await dialog.getByLabel('输出成本（原币 / 百万 Token）').fill('0.5');
  await dialog.getByText('费率计算过程与公式',{exact:true}).waitFor();
  await dialog.getByText('用量试算过程与公式',{exact:true}).waitFor();
+
+ await dialog.getByRole('tab',{name:'积分与成本'}).click();
+ assert.equal(await dialog.locator('.model-markup-result').count(),0);
+ await btn('保存模型').click();
+ await dialog.getByRole('alert').getByText(/建议值尚未应用/).waitFor();
+ await btn('返回修改').click();await dialog.getByRole('tab',{name:'积分计算器'}).click();
  await btn('应用计算结果').click();
  await dialog.getByRole('tab',{name:'积分与成本'}).click();
- assert.equal(await dialog.getByLabel('输入费率（积分 / 1000 Token）').inputValue(),'0.1080');
+ await dialog.getByText(/输入 0.1080 · 输出 0.5400/).waitFor();
  await dialog.getByRole('tab',{name:'积分计算器'}).click();
  assert.equal(await btn('应用计算结果').isDisabled(),true);
  await btn('保存模型').click();await dialog.waitFor({state:'hidden'});
@@ -33,7 +39,7 @@ try{
  await dialog.getByLabel('电价（元 / kWh）').fill('0.8');await dialog.getByLabel('每月运维成本（元）').fill('424');
  await dialog.getByLabel('活跃时输入吞吐（Token / 秒）').fill('1000');await dialog.getByLabel('活跃时输出吞吐（Token / 秒）').fill('100');
  await dialog.getByText('每月设备折旧',{exact:true}).waitFor();await dialog.getByText('有效运行时间',{exact:true}).waitFor();
- await btn('应用计算结果').click();await dialog.getByRole('tab',{name:'积分与成本'}).click();assert.equal(await dialog.getByLabel('输出费率（积分 / 1000 Token）').inputValue(),'1.6204');await dialog.getByRole('tab',{name:'积分计算器'}).click();
+ await btn('应用计算结果').click();await dialog.getByRole('tab',{name:'积分与成本'}).click();await dialog.locator('.model-markup-result').getByText(/输出 1.6204 积分/).waitFor();await dialog.getByRole('tab',{name:'积分计算器'}).click();
  await dialog.getByLabel('有效利用率（%）').fill('60');
  assert.equal(await btn('应用计算结果').isEnabled(),true);
  await dialog.getByRole('tab',{name:'接口接入'}).click();await dialog.getByLabel('接口基础地址').fill('http://localhost:8000/v1');await btn('保存模型').click();await dialog.getByRole('alert').getByText(/建议值尚未应用/).waitFor();

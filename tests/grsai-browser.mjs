@@ -61,7 +61,8 @@ try{
  assert.equal(await modelDialog.getByLabel('接口协议').getByText(/Grsai/).count(),0);
 
  await modelDialog.getByLabel('接入类型').selectOption('local');await modelDialog.getByLabel('接口协议').selectOption('ollama');await modelDialog.getByLabel('Ollama 服务地址').fill('http://localhost:11434');
- await modelDialog.getByRole('tab',{name:'积分与成本'}).click();await modelDialog.getByLabel('输入费率（积分 / 1000 Token）').fill('1');await modelDialog.getByLabel('输出费率（积分 / 1000 Token）').fill('2');await modelDialog.getByRole('button',{name:'保存模型'}).click();
+ await modelDialog.getByRole('tab',{name:'积分与成本'}).click(); await modelDialog.getByText('高级 · 手动积分费率',{exact:true}).click();await modelDialog.getByRole('button',{name:'切换为手动定价'}).click();
+await modelDialog.getByLabel('输入费率（积分 / 1000 Token）').fill('1');await modelDialog.getByLabel('输出费率（积分 / 1000 Token）').fill('2');await modelDialog.getByRole('button',{name:'保存模型'}).click();
  await p.route('http://localhost:11434/api/chat',async route=>{
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type','access-control-allow-methods':'POST,OPTIONS'};
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});

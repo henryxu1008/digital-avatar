@@ -1,0 +1,65 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+
+const origin='http://127.0.0.1:4307';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4307','--strictPort'],{stdio:'ignore'});
+let browser;
+try {
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
+ browser=await chromium.launch();const page=await browser.newPage();page.setDefaultTimeout(15000);
+ await page.addInitScript(()=>localStorage.setItem('digital-avatar-demo-payment-config',JSON.stringify({custom:{pointsPerYuan:200}})));
+ const button=name=>page.getByRole('button',{name,exact:true});
+ await page.goto(origin);await button('管理端').click();await button('校园账号').click();
+ await page.getByLabel('校园账号',{exact:true}).fill('A001');await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
+ await button('＋ 新增模型').click();
+ const dialog=page.getByRole('dialog',{name:'模型配置'});
+ await dialog.getByLabel('供应商或部署方').fill('定价测试');
+ await dialog.getByLabel('模型标识').fill('markup-test');
+ await dialog.getByRole('tab',{name:'接口接入'}).click();
+ await dialog.getByLabel('接口基础地址').fill('https://example.com/v1');
+ await dialog.getByRole('tab',{name:'积分与成本'}).click();
+ await dialog.getByRole('tabpanel',{name:'积分与成本'}).getByText('1 元 = 200 积分',{exact:true}).waitFor();
+ await dialog.getByLabel('输入成本（元 / 百万 Token）').fill('0.72');
+ await dialog.getByLabel('输出成本（元 / 百万 Token）').fill('3.6');
+ await dialog.getByLabel(/溢价比例/).fill('20');
+ await dialog.locator('.model-markup-result').getByText(/输入 0.1728 · 输出 0.8640/).waitFor();
+ await button('保存模型').click();await dialog.waitFor({state:'hidden'});
+ const model=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).models.find(m=>m.name==='markup-test'));
+ assert.equal(model.pricingMethod,'auto');
+ assert.deepEqual(model.pointRates,{inputRate:'0.1728',outputRate:'0.8640'});
+ assert.deepEqual(model.providerCosts,{input:0.72,output:3.6});
+ assert.equal(model.pricingCalculator.pointsPerYuan,'200');
+
+ const pricing=dialog.getByRole('tabpanel',{name:'积分与成本'});
+ await page.getByRole('row').filter({hasText:'markup-test'}).getByRole('button',{name:'配置'}).click();
+ await dialog.getByRole('tab',{name:'积分与成本'}).click();
+ await pricing.getByLabel('报价币种').selectOption('USD');
+ await dialog.getByRole('alert').getByText(/切换币种将清空/).waitFor();
+ assert.equal(await button('保存模型').isDisabled(),true);
+ await dialog.getByRole('button',{name:'取消切换'}).click();
+ assert.equal(await pricing.getByLabel('输入成本（元 / 百万 Token）').inputValue(),'0.72');
+ await pricing.getByLabel('报价币种').selectOption('USD');
+ await dialog.getByRole('button',{name:'切换并清空'}).click();
+ assert.equal(await pricing.getByLabel('输入成本（美元 / 百万 Token）').inputValue(),'');
+ await pricing.getByLabel('汇率（元 / 美元）').fill('7.2');
+ await pricing.getByLabel('输入成本（美元 / 百万 Token）').fill('0.1');
+ await pricing.getByLabel('输出成本（美元 / 百万 Token）').fill('-1');
+ await dialog.getByRole('status').getByText(/输出成本/).waitFor();
+ await button('保存模型').click();
+ await dialog.getByRole('alert').getByText(/输出成本/).waitFor();
+ assert.equal(await pricing.getByLabel('输出成本（美元 / 百万 Token）').evaluate(e=>document.activeElement===e),true);
+ await pricing.getByLabel('输出成本（美元 / 百万 Token）').fill('0.5');
+ await dialog.locator('.model-markup-result').getByText(/输入 0.1728 · 输出 0.8640/).waitFor();
+ await button('保存模型').click();await dialog.waitFor({state:'hidden'});
+ await button('批量计费').click();const batch=page.getByRole('dialog',{name:'批量计费'});
+ await batch.getByLabel(/溢价比例/).fill('30');await button('全选可操作模型').click();
+ assert.equal(await button('确认批量计费（1）').isEnabled(),true);
+ await batch.getByLabel(/溢价比例/).fill('40');
+ assert.equal(await batch.getByRole('button',{name:/确认批量计费/}).isDisabled(),true);
+ await button('全选可操作模型').click();await button('确认批量计费（1）').click();
+ const repriced=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).models.find(m=>m.name==='markup-test'));
+ assert.deepEqual(repriced.pointRates,{inputRate:'0.2016',outputRate:'1.0080'});
+ console.log('Automatic markup pricing and platform basis passed');
+} finally {await browser?.close();server.kill()}

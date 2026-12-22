@@ -45,7 +45,7 @@ try{
  await dialog.getByLabel('输出成本（原币 / 百万 Token）').fill('0.5');
  if(shotDir)await dialog.screenshot({path:path.join(shotDir,'模型配置-积分计算器.png')});
  await btn('应用计算结果').click();await tab('积分与成本').click();
- assert.equal(await dialog.getByLabel('输入费率（积分 / 1000 Token）').inputValue(),'0.1080');
+ await dialog.getByText(/输入 0.1080 · 输出 0.5400/).waitFor();
  await tab('模型能力').click();assert.equal(await dialog.getByLabel('工具调用',{exact:true}).isChecked(),true);
  await tab('基本信息').click();assert.equal(await dialog.getByLabel('模型标识').inputValue(),'example-model');
  await tab('积分与成本').click();
@@ -54,7 +54,7 @@ try{
  await page.setViewportSize({width:390,height:740});
  assert.equal(await tab('基本信息').isVisible(),true);
  await tab('接口接入').click();assert.equal(await dialog.getByLabel('接口基础地址').inputValue(),'https://api.example.com/v1');
- await tab('积分计算器').click();assert.equal(await dialog.getByLabel('汇率（元 / 美元）').inputValue(),'7.2');
+ await tab('积分计算器').click();assert.equal(await dialog.locator('.model-config-panel:not([hidden])').getByLabel('汇率（元 / 美元）').inputValue(),'7.2');
  if(shotDir)await dialog.screenshot({path:path.join(shotDir,'模型配置-移动端.png')});
  await btn('保存模型').click();await dialog.waitFor({state:'hidden'});
  await page.setViewportSize({width:1280,height:900});await page.getByLabel('搜索模型').fill('test-model');

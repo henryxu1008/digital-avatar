@@ -6,3 +6,9 @@
 .pricing-steps ol{margin:.65rem 0 0;padding-left:1.4rem}
 .pricing-steps li{padding:.35rem 0 .6rem;overflow-wrap:anywhere}
 .pricing-formula{margin:.25rem 0;font-variant-numeric:tabular-nums;font-weight:500}
+.model-markup-editor{display:grid;gap:16px;min-width:0}
+.model-markup-editor .field small,.model-markup-result small{font-size:12px;color:#69738a;line-height:1.6;font-weight:400}
+.model-markup-editor .field strong{padding:10px 12px;border:1px solid #e2e3ee;border-radius:8px;background:#f7f7fc;color:#4d48aa}
+.model-markup-result{display:grid;gap:6px;padding:15px;border:1px solid #dcd8fa;border-radius:11px;background:#f4f2ff;color:#3e397f}
+
+.markup-currency-confirm{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid #e6c7a1;border-radius:10px;background:#fff8ef;color:#77521f;font-size:13px}
