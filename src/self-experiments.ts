@@ -13,7 +13,7 @@ export function selfExperimentRuns(s:Store,u:User){
 }
 export function selfExperimentCatalog(s:Store,u:User):ExperimentTemplate[]{
  const actor=activeUser(s,u.id);
- return actor?.role==='学生端'?templatesFor(s,actor).filter(t=>t.enabled&&!t.ownerId&&t.courseId===undefined):[];
+ return actor?.role==='学生端'?templatesFor(s,actor).filter(t=>t.enabled&&!t.teacherOnly&&!t.ownerId&&t.courseId===undefined):[];
 }
 export function startSelfExperiment(s:Store,u:User,templateId:string):Store{
  const actor=activeUser(s,u.id),template=selfExperimentCatalog(s,u).find(t=>t.id===templateId);
