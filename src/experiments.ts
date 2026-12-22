@@ -4,8 +4,8 @@ import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit,isFull,grantPoints,roundPoints} from './identity.ts';
 import {spendablePoints} from './wallet-allocation.ts';
 export type OfficialExperimentStatus='草稿'|'已发布'|'已下架'|'已归档';
-export type ExperimentVersion={version:number;publishedAt:string;title:string;references:string;guide:string;acceptance:string;teacherOnly:boolean;rewardPoints:number;teacherRewardPoints:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number};
-export type ExperimentTemplate={lifecycle?:OfficialExperimentStatus;versions?:ExperimentVersion[];ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number;teacherRewardPoints?:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number};
+export type ExperimentVersion={version:number;publishedAt:string;title:string;references:string;guide:string;acceptance:string;teacherOnly:boolean;rewardPoints:number;teacherRewardPoints:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;openRewardPoints?:number;openClaimLimit?:number;claimLimit?:number;studentsPerTeacher?:number};
+export type ExperimentTemplate={lifecycle?:OfficialExperimentStatus;versions?:ExperimentVersion[];ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number;teacherRewardPoints?:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;openRewardPoints?:number;openClaimLimit?:number;claimLimit?:number;studentsPerTeacher?:number};
 export type ExperimentAssignment={templateVersion?:number;id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;rewardPoints?:number;platformRewards?:boolean;teacherRewardPoints?:number;studentLimit?:number;rosterHistory?:{actorId:string;time:string;added:string[];removed:string[]}[];deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
 export type ExperimentQuestion={id:string;question:string;askedAt:string;answer?:string;answeredAt?:string;answeredBy?:string};
 export type ExperimentReview={stage?:'teacher'|'platform';passed:boolean;feedback:string;reviewedAt:string;reviewerId:string;submissionAt?:string};
@@ -22,7 +22,7 @@ export function templatesFor(s:Store,u:User,courseId?:number){
  const legacy=all.filter(t=>!t.ownerId&&t.courseId!==undefined&&!t.archived&&courseIds(s,actor).includes(t.courseId)&&(courseId===undefined||t.courseId===courseId));
  return [...official,...personal,...legacy];
 }
-export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;teacherRewardPoints?:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number;lifecycle?:OfficialExperimentStatus}):Store{
+export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;teacherRewardPoints?:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;openRewardPoints?:number;openClaimLimit?:number;claimLimit?:number;studentsPerTeacher?:number;lifecycle?:OfficialExperimentStatus}):Store{
  const actor=activeUser(s,u.id);if(!actor)return s;const all=s.experimentTemplates||officialExperiments,old=all.find(t=>t.id===input.id);
  if(input.id&&!old||old&&(old.courseId!==input.courseId||old.archived))return s;
  if(old?.ownerId){
@@ -38,21 +38,29 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
  if(lifecycle&&(!['草稿','已发布','已下架'].includes(lifecycle)||old?.archived))return s;
  if(lifecycle==='草稿'&&old&&officialExperimentStatus(old)!=='草稿')return s;
  if(!title||(lifecycle!=='草稿'&&(!references||!acceptance||!guide))||title.length>100||[references,acceptance,guide].some(x=>x.length>4000))return s;
- const rewardPoints=input.rewardPoints??0;
+ const openOfficial=official&&!(input.teacherOnly??old?.teacherOnly??false);
+ const safePoints=(n:number)=>Number.isFinite(n)&&n>=0&&n<=1000000&&roundPoints(n)===n?n:0;
+ const rewardPoints=openOfficial?safePoints(input.rewardPoints??0):input.rewardPoints??0;
  if(!Number.isFinite(rewardPoints)||rewardPoints<0||rewardPoints>1000000||roundPoints(rewardPoints)!==rewardPoints)return s;
+ const unified=official;
+ const openRewardPoints=unified?(input.openRewardPoints??old?.openRewardPoints??(old?.selfStudentRewardPoints||old?.selfTeacherRewardPoints||0)):undefined;
+ const openClaimLimit=official?(input.openClaimLimit??old?.openClaimLimit??0):0;
+ if(openRewardPoints!==undefined&&(!Number.isFinite(openRewardPoints)||openRewardPoints<0||openRewardPoints>1000000||roundPoints(openRewardPoints)!==openRewardPoints)||!Number.isSafeInteger(openClaimLimit)||openClaimLimit<0||openClaimLimit>1000000)return s;
+ const openUsed=new Set((s.selfExperimentRuns||[]).filter(r=>r.templateId===old?.id).map(r=>r.studentId)).size;
+ if(official&&!(input.teacherOnly??old?.teacherOnly??false)&&openClaimLimit>0&&openClaimLimit<openUsed)return s;
  const selfStudentRewardPoints=official?(input.selfStudentRewardPoints??old?.selfStudentRewardPoints??0):0;
  const selfTeacherRewardPoints=official?(input.selfTeacherRewardPoints??old?.selfTeacherRewardPoints??0):0;
  if([selfStudentRewardPoints,selfTeacherRewardPoints].some(n=>!Number.isFinite(n)||n<0||n>1000000||roundPoints(n)!==n))return s;
- const teacherRewardPoints=official?(input.teacherRewardPoints??old?.teacherRewardPoints??0):0;
- if(official&&[input.claimLimit,input.studentsPerTeacher].some(n=>n!==undefined&&(!Number.isSafeInteger(n)||n<0||n>1000000)))return s;
- const claimLimit=official?(input.claimLimit===undefined?old?.claimLimit:input.claimLimit||undefined):undefined;
- const studentsPerTeacher=official?(input.studentsPerTeacher===undefined?old?.studentsPerTeacher:input.studentsPerTeacher||undefined):undefined;
+ const teacherRewardPoints=official?(openOfficial?safePoints(input.teacherRewardPoints??old?.teacherRewardPoints??0):input.teacherRewardPoints??old?.teacherRewardPoints??0):0;
+ if(official&&!openOfficial&&[input.claimLimit,input.studentsPerTeacher].some(n=>n!==undefined&&(!Number.isSafeInteger(n)||n<0||n>1000000)))return s;
+ const claimLimit=official?(openOfficial&&(!Number.isSafeInteger(input.claimLimit)||Number(input.claimLimit)<0||Number(input.claimLimit)>1000000)?undefined:input.claimLimit===undefined?old?.claimLimit:input.claimLimit||undefined):undefined;
+ const studentsPerTeacher=official?(openOfficial&&(!Number.isSafeInteger(input.studentsPerTeacher)||Number(input.studentsPerTeacher)<0||Number(input.studentsPerTeacher)>1000000)?undefined:input.studentsPerTeacher===undefined?old?.studentsPerTeacher:input.studentsPerTeacher||undefined):undefined;
  if(!Number.isFinite(teacherRewardPoints)||teacherRewardPoints<0||teacherRewardPoints>1000000||roundPoints(teacherRewardPoints)!==teacherRewardPoints)return s;
  if([claimLimit,studentsPerTeacher].some(n=>n!==undefined&&(!Number.isSafeInteger(n)||n<1||n>1000000)))return s;
- if(official&&old&&claimLimit!==undefined&&claimLimit<experimentClaimInfo(s,old,actor.id).used)return s;
- const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,teacherOnly:actor.role==='教师端'?old?.teacherOnly:(input.teacherOnly??old?.teacherOnly??false),rewardPoints,teacherRewardPoints,selfStudentRewardPoints,selfTeacherRewardPoints,claimLimit,studentsPerTeacher,archived:old?.archived,...(official&&lifecycle?{lifecycle,enabled:lifecycle==='已发布',archived:false}:{}),...(old?.versions?{versions:old.versions}:{})};
+ if(official&&!openOfficial&&old&&claimLimit!==undefined&&claimLimit<experimentClaimInfo(s,old,actor.id).used)return s;
+ const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,teacherOnly:actor.role==='教师端'?old?.teacherOnly:(input.teacherOnly??old?.teacherOnly??false),rewardPoints,teacherRewardPoints,selfStudentRewardPoints,selfTeacherRewardPoints,openRewardPoints,openClaimLimit:unified?openClaimLimit||undefined:undefined,claimLimit,studentsPerTeacher,archived:old?.archived,...(official&&lifecycle?{lifecycle,enabled:lifecycle==='已发布',archived:false}:{}),...(old?.versions?{versions:old.versions}:{})};
  if(official&&lifecycle==='已发布'){
-  const snapshot={title,references,guide,acceptance,teacherOnly:!!row.teacherOnly,rewardPoints,teacherRewardPoints,selfStudentRewardPoints,selfTeacherRewardPoints,claimLimit,studentsPerTeacher};
+  const snapshot={title,references,guide,acceptance,teacherOnly:!!row.teacherOnly,rewardPoints,teacherRewardPoints,selfStudentRewardPoints,selfTeacherRewardPoints,openRewardPoints,openClaimLimit:openClaimLimit||undefined,claimLimit,studentsPerTeacher};
   const last=old?.versions?.at(-1);
   if(!last||Object.entries(snapshot).some(([key,value])=>last[key as keyof ExperimentVersion]!==value)){
    row.versions=[...(old?.versions||[]),{...snapshot,version:(last?.version||0)+1,publishedAt:new Date().toISOString()}];
@@ -62,6 +70,7 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
 }
 export function experimentAssignmentsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];if(actor.role==='管理端')return canManageAdminPage(s,actor,'实训统计')?s.experimentAssignments||[]:[];const allowed=new Set(courseIds(s,actor));return (s.experimentAssignments||[]).filter(a=>allowed.has(a.courseId)&&(actor.role!=='教师端'||!a.platformRewards||a.teacherId===actor.id)&&(actor.role!=='学生端'||(s.experimentRuns||[]).some(r=>r.assignmentId===a.id&&r.studentId===actor.id)))}
 export function experimentRunsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];const assignments=new Set(experimentAssignmentsFor(s,actor).map(a=>a.id));return (s.experimentRuns||[]).filter(r=>assignments.has(r.assignmentId)&&(actor.role==='学生端'?r.studentId===actor.id:canManageAdminPage(s,actor,'实训统计')||actor.role==='教师端'&&s.classes.some(c=>c.id===s.courses.find(k=>k.id===r.courseId)?.classId&&c.studentIds.includes(r.studentId))))}
+export function openExperimentReward(t:ExperimentTemplate){return t.openRewardPoints??(t.selfStudentRewardPoints||t.selfTeacherRewardPoints||0)}
 export function experimentClaimInfo(s:Store,t:ExperimentTemplate,teacherId:string){
  const official=!t.ownerId&&t.courseId===undefined;
  const claims=official?(s.experimentAssignments||[]).filter(a=>!a.demo&&a.templateId===t.id):[];
@@ -78,6 +87,7 @@ export function experimentScheduleIssue(s:Store,u:User,courseId:number,templateI
  if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId)||!course||!canPublishCourseWork(course))return '课程未开放安排实验或授权已失效。';
  const template=templatesFor(s,actor,courseId).find(t=>t.id===templateId&&t.enabled);
  if(!template)return '实验项目已停用或不可用于该课程。';
+ if(!template.ownerId&&template.courseId===undefined&&!template.teacherOnly)return '开放项目由师生自主领取，请前往自主领取。';
  const claim=experimentClaimInfo(s,template,actor.id);
  if(claim.official&&claim.claimed)return '你已领取该官方项目，请在实验安排中查看。';
  if(claim.full)return '该项目的教师领取名额已用完。';

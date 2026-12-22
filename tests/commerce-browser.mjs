@@ -16,7 +16,7 @@ try{
  await page.evaluate(async()=>{
   const identity=await import('/src/identity.ts'),experiments=await import('/src/experiments.ts');
   const store=experiments.clearLegacyOfficialExperiments(identity.seedStore());
-  store.experimentTemplates=[experiments.officialExperiments.find(t=>t.id==='E20')];
+  store.experimentTemplates=[{...experiments.officialExperiments.find(t=>t.id==='E20'),teacherOnly:true}];
   localStorage.setItem(identity.STORE_KEY,JSON.stringify(store));
  });
  await page.reload();await login('教师端','T001');await route('教师端','实验安排');

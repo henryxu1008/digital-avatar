@@ -1,11 +1,11 @@
 import type {Store,User} from './identity.ts';
 import {activeUser,audit} from './identity.ts';
-import {templatesFor,canFinalizeExperiment,platformRewardIssue,creditPlatformReward} from './experiments.ts';
+import {templatesFor,canFinalizeExperiment,platformRewardIssue,creditPlatformReward,openExperimentReward} from './experiments.ts';
 import type {ExperimentTemplate} from './experiments.ts';
 
 export type SelfExperimentRun={
  id:string;studentId:string;participantRole?:'学生端'|'教师端';templateId:string;title:string;references:string;guide:string;acceptance:string;
- startedAt:string;updatedAt:string;status:'进行中'|'待平台终验'|'需补充'|'已完成';result:string;completedAt?:string;
+ startedAt:string;updatedAt:string;status:'进行中'|'待平台终验'|'需补充'|'已完成'|'已放弃';result:string;completedAt?:string;
  rewardPoints?:number;feedback?:string;reviews?:{reviewerId:string;passed:boolean;feedback:string;time:string}[];
 };
 export function selfExperimentRuns(s:Store,u:User){
@@ -16,12 +16,17 @@ export function selfExperimentCatalog(s:Store,u:User):ExperimentTemplate[]{
  const actor=activeUser(s,u.id);
  return actor&&(actor.role==='学生端'||actor.role==='教师端')?templatesFor(s,actor).filter(t=>t.enabled&&!t.teacherOnly&&!t.ownerId&&t.courseId===undefined):[];
 }
+export function openExperimentClaimInfo(s:Store,t:ExperimentTemplate,userId:string){
+ const records=(s.selfExperimentRuns||[]).filter(r=>r.templateId===t.id);
+ const used=new Set(records.map(r=>r.studentId)).size,limit=t.openClaimLimit||undefined;
+ return {used,limit,full:!!limit&&used>=limit,own:records.find(r=>r.studentId===userId)};
+}
 export function startSelfExperiment(s:Store,u:User,templateId:string):Store{
  const actor=activeUser(s,u.id),template=selfExperimentCatalog(s,u).find(t=>t.id===templateId);
  if(!actor||(actor.role!=='学生端'&&actor.role!=='教师端')||!template)return s;
- const rewardPoints=(actor.role==='教师端'?template.selfTeacherRewardPoints:template.selfStudentRewardPoints)||0;
+ const rewardPoints=openExperimentReward(template);
  const prior=selfExperimentRuns(s,actor).filter(r=>r.templateId===templateId);
- if(prior.some(r=>r.status!=='已完成')||rewardPoints>0&&prior.length>0)return s;
+ if(prior.length||openExperimentClaimInfo(s,template,actor.id).full)return s;
  const now=new Date().toISOString();
  const run:SelfExperimentRun={id:crypto.randomUUID(),studentId:actor.id,participantRole:actor.role,templateId,title:template.title,references:template.references,guide:template.guide,acceptance:template.acceptance,rewardPoints,startedAt:now,updatedAt:now,status:'进行中',result:''};
  return {...s,selfExperimentRuns:[run,...(s.selfExperimentRuns||[])]};
@@ -51,5 +56,5 @@ export function finalizeSelfExperiment(s:Store,u:User,id:string,passed:boolean,f
 export function discardSelfExperiment(s:Store,u:User,id:string):Store{
  const run=selfExperimentRuns(s,u).find(r=>r.id===id&&r.status==='进行中'&&!r.reviews?.length);
  if(!run)return s;
- return {...s,selfExperimentRuns:(s.selfExperimentRuns||[]).filter(r=>r.id!==id)};
+ return {...s,selfExperimentRuns:(s.selfExperimentRuns||[]).map(r=>r.id===id?{...r,status:'已放弃',updatedAt:new Date().toISOString()}:r)};
 }

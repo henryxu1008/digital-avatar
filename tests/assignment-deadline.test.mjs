@@ -1,3 +1,6 @@
+import {officialExperiments as assignmentFixtureTemplates} from '../src/experiments.ts';
+// These legacy fixtures exercise teacher-assigned experiments.
+for(const t of assignmentFixtureTemplates)t.teacherOnly=true;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser,publishAssignment,setCourseTeachingStatus} from '../src/identity.ts';

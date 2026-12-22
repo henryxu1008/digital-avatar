@@ -15,6 +15,7 @@ try{
  await p.evaluate(async()=>{
   const i=await import('/src/identity.ts'),e=await import('/src/experiments.ts');
   let s=i.seedStore(),teacher=i.activeUser(s,'T001');
+  s.experimentTemplates=e.officialExperiments.map(t=>({...t,teacherOnly:true}));
   s=i.publishAssignment(s,teacher,1,'截止调整测试','题目',{dueAt:'2099-01-01T12:00:00Z'});
   s=e.assignExperiment(s,teacher,1,'E02','2099-01-01');
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));

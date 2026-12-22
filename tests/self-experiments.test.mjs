@@ -46,7 +46,7 @@ test('self practice uses only enabled official projects and stays private withou
  assert.equal(saveSelfExperiment(started,student,run.id,'',true),started);
  const saved=saveSelfExperiment(started,student,run.id,'操作记录');
  assert.equal(discardSelfExperiment(saved,other,run.id),saved);
- const discarded=discardSelfExperiment(saved,student,run.id);assert.equal(selfExperimentRuns(discarded,student).length,0);
+ const discarded=discardSelfExperiment(saved,student,run.id);assert.equal(selfExperimentRuns(discarded,student)[0].status,'已放弃');assert.equal(startSelfExperiment(discarded,student,official.id),discarded);
  const completed=saveSelfExperiment(saved,student,run.id,'完成记录',true);
  assert.equal(selfExperimentRuns(completed,student)[0].status,'已完成');
  assert.equal(saveSelfExperiment(completed,student,run.id,'修改'),completed);
@@ -57,7 +57,7 @@ test('self practice uses only enabled official projects and stays private withou
 test('official archive requires management permission and preserves published snapshots',()=>{
  let s=clearLegacyOfficialExperiments(seedStore());
  const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
- s=saveExperimentTemplate(s,admin,fields);
+ s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:true});
  const template=s.experimentTemplates.find(t=>t.title===fields.title);
  assert.equal(archiveCourseExperimentTemplate(s,teacher,template.id),s);
  const assigned=assignExperiment(s,teacher,1,template.id,'2099-01-31');
@@ -185,7 +185,7 @@ test('official roster edits are bounded, audited and locked after work starts',(
 test('open projects reward independent teachers and students only after platform review once',()=>{
  let s=clearLegacyOfficialExperiments(seedStore());
  const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
- s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:false,selfStudentRewardPoints:12.5,selfTeacherRewardPoints:25});
+ s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:false,openRewardPoints:12.5,openClaimLimit:2});
  const t=s.experimentTemplates.find(x=>x.title===fields.title);
  s=startSelfExperiment(s,student,t.id);s=startSelfExperiment(s,teacher,t.id);
  const sr=selfExperimentRuns(s,student)[0],tr=selfExperimentRuns(s,teacher)[0];
@@ -201,8 +201,35 @@ test('open projects reward independent teachers and students only after platform
  s=finalizeSelfExperiment(s,admin,sr.id,true,'通过');
  s=finalizeSelfExperiment(s,admin,tr.id,true,'通过');
  assert.equal(s.personal[student.id].points,initial+12.5);
- assert.equal(s.personal[teacher.id].points,teacherPoints+25);
+ assert.equal(s.personal[teacher.id].points,teacherPoints+12.5);
  assert.equal(finalizeSelfExperiment(s,admin,sr.id,true,'重复'),s);
  assert.equal(startSelfExperiment(s,student,t.id),s);
  assert.equal(startSelfExperiment(s,teacher,t.id),s);
+});
+
+test('open projects share a unique-person claim limit and keep abandoned claims',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ const other={...student,id:'S002',name:'学生乙'};s={...s,users:[...s.users,other]};
+ s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:false,openRewardPoints:0,openClaimLimit:2});
+ const t=s.experimentTemplates.find(x=>x.title===fields.title);
+ const first=startSelfExperiment(s,student,t.id);assert.notEqual(first,s);
+ const second=startSelfExperiment(first,teacher,t.id);assert.notEqual(second,first);
+ assert.equal(startSelfExperiment(second,other,t.id),second);
+ assert.equal(startSelfExperiment(second,student,t.id),second);
+ assert.equal(saveExperimentTemplate(second,admin,{...t,openClaimLimit:1}),second);
+ const run=selfExperimentRuns(second,student)[0],abandoned=discardSelfExperiment(second,student,run.id);
+ assert.equal(selfExperimentRuns(abandoned,student)[0].status,'已放弃');
+ assert.equal(startSelfExperiment(abandoned,student,t.id),abandoned);
+ assert.equal(startSelfExperiment(abandoned,other,t.id),abandoned);
+ const unlimited=saveExperimentTemplate(abandoned,admin,{...t,openClaimLimit:0});
+ assert.notEqual(startSelfExperiment(unlimited,other,t.id),unlimited);
+});
+
+test('open official projects cannot be assigned by a teacher',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:false,openRewardPoints:10,openClaimLimit:3});
+ const t=s.experimentTemplates.find(x=>x.title===fields.title);
+ assert.equal(assignExperiment(s,teacher,1,t.id,'2099-03-01',[student.id]),s);
 });
