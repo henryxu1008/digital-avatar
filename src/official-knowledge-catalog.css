@@ -1,0 +1,11 @@
+.knowledge-catalog-tabs{display:flex;gap:8px;border-bottom:1px solid #e3e1ed;padding:0 0 8px}
+.knowledge-catalog-tabs button{background:transparent;border:1px solid transparent;color:#625d73;border-radius:8px;padding:9px 16px;font-weight:600}
+.knowledge-catalog-tabs button[aria-pressed=true]{background:#eeebff;color:#5141b3;border-color:#dcd5ff}
+.official-knowledge-catalog .knowledge-card{border:1px solid #e0dfeb;border-radius:14px;background:#fff}
+.official-knowledge-catalog .knowledge-card-head small,.official-catalog-hint{color:#716c82;font-size:13px}
+.official-knowledge-catalog .knowledge-card-metrics span{font-size:13px}
+.official-catalog-entries{display:grid;gap:8px}
+.official-catalog-entries button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:14px 16px;background:#fff;border:1px solid #e0dfeb;border-radius:10px;color:#30294a}
+.official-catalog-entries button small{color:#6550bb;white-space:nowrap}
+.official-catalog-document{padding:20px;background:#fff;border:1px solid #e0dfeb;border-radius:12px}
+.official-catalog-document p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;color:#39344b}
