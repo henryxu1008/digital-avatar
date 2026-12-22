@@ -1,0 +1,105 @@
+.modal.experiment-modal.experiment-guide-dialog {
+ width:min(1060px, 94vw);
+ max-width:1060px;
+ max-height:min(90dvh, 920px);
+ padding:0;
+ display:flex;
+ flex-direction:column;
+ overflow:hidden;
+ border:1px solid #dfe2ef;
+ border-radius:20px;
+ background:#fff;
+ box-shadow:0 26px 80px #20203d38, 0 4px 16px #25244912;
+}
+.experiment-guide-heading {
+ display:flex;
+ align-items:flex-start;
+ gap:16px;
+ flex:none;
+ padding:25px 28px;
+ background:linear-gradient(115deg,#f3f0ff 0%,#fafaff 58%,#fff 100%);
+ border-bottom:1px solid #e5e3f2;
+}
+.experiment-guide-mark {
+ display:grid;
+ place-items:center;
+ width:48px;
+ height:48px;
+ flex:none;
+ border-radius:15px;
+ color:#fff;
+ background:linear-gradient(145deg,#7464e8,#4d3eb7);
+ box-shadow:0 5px 12px #6354c72b;
+}
+.experiment-guide-heading-copy {flex:1;min-width:0}
+.experiment-guide-heading-copy>span {font-size:12px;font-weight:650;letter-spacing:.06em;color:#6252b6}
+.experiment-guide-heading-copy h2 {margin:4px 0 0;font-size:clamp(20px,2.3vw,27px);line-height:1.35;color:#24263e;overflow-wrap:anywhere}
+.experiment-guide-heading-copy p {margin:6px 0 0;font-size:13px;color:#626780}
+.experiment-guide-heading .experiment-guide-close {
+ width:34px;height:34px;flex:none;display:grid;place-items:center;
+ border:1px solid #e0dfee;border-radius:10px;background:#fff;color:#555a75;font-size:23px;line-height:1;padding:0;
+}
+.experiment-guide-heading .experiment-guide-close:hover {background:#efedff;color:#4f3eb1}
+.experiment-guide-body {
+ display:grid;
+ grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);
+ gap:20px;
+ padding:24px 28px;
+ overflow:auto;
+ min-height:0;
+ align-items:start;
+ background:#f8f8fc;
+ scrollbar-gutter:stable;
+}
+.experiment-guide-main,.experiment-guide-card {
+ min-width:0;
+ padding:20px;
+ background:#fff;
+ border:1px solid #e2e4ef;
+ border-radius:14px;
+}
+.experiment-guide-main {min-height:180px}
+.experiment-guide-aside {display:grid;gap:14px;min-width:0}
+.experiment-guide-section-heading {display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.experiment-guide-section-heading>span {
+ width:32px;height:32px;display:grid;place-items:center;flex:none;
+ border-radius:9px;background:#eeebff;color:#5b49be;
+}
+.experiment-guide-section-heading h3,.experiment-guide-reward h3 {margin:0;font-size:16px;line-height:1.4;color:#292b45;font-weight:650}
+.experiment-guide-text {
+ color:#46516a;font-size:14px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.experiment-guide-main .experiment-guide-text {font-size:15px;line-height:1.9}
+.experiment-guide-reward {
+ display:flex;align-items:center;gap:12px;padding:15px 17px;
+ border:1px solid #ded8ff;border-radius:13px;background:#eeebff;color:#5544bb;
+}
+.experiment-guide-reward>span {display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#fff}
+.experiment-guide-reward h3 {font-size:14px;color:#453690}
+.experiment-guide-reward p {margin:3px 0 0;font-size:13px;color:#51478a}
+.modal.experiment-guide-dialog .experiment-guide-actions {
+ flex:none;
+ display:flex;
+ justify-content:flex-end;
+ flex-wrap:wrap;
+ gap:10px;
+ padding:16px 28px;
+ margin:0;
+ background:#fff;
+ border-top:1px solid #e5e6ef;
+}
+.experiment-guide-actions button {min-height:38px;border-radius:9px;padding:7px 18px}
+@media(max-width:720px) {
+ .modal.experiment-modal.experiment-guide-dialog {width:calc(100vw - 24px);max-height:92dvh;border-radius:16px}
+ .experiment-guide-heading {gap:11px;padding:17px}
+ .experiment-guide-mark {width:38px;height:38px;border-radius:11px}
+ .experiment-guide-body {grid-template-columns:minmax(0,1fr);gap:12px;padding:14px}
+ .experiment-guide-main,.experiment-guide-card {padding:15px}
+ .experiment-guide-main {min-height:0}
+ .modal.experiment-guide-dialog .experiment-guide-actions {padding:12px 16px}
+}
+
+.experiment-guide-scroll {min-height:0;overflow:auto;background:#f8f8fc}
+.experiment-guide-body {overflow:visible;scrollbar-gutter:auto}
+.experiment-guide-history {margin:0 28px 20px;padding:12px 16px;border:1px solid #e2e4ef;border-radius:12px;background:#fff;color:#46516a;font-size:14px}
+.experiment-guide-history summary {cursor:pointer;font-weight:600}

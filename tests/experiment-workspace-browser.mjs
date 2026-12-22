@@ -80,6 +80,13 @@ try {
  await btn(/我的记录/).click();await p.getByText('已完成',{exact:true}).waitFor();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','官方实验项目');
  await btn('＋ 新增项目').click();
+ const temporary=p.getByRole('dialog',{name:'配置实验项目'});
+ await temporary.getByLabel('项目名称',{exact:true}).fill('待删除草稿');
+ await temporary.getByRole('button',{name:'保存草稿'}).click();
+ await p.locator('.experiment-library-card').filter({hasText:'待删除草稿'}).getByRole('button',{name:'编辑项目'}).click();
+ p.once('dialog',d=>d.accept());await temporary.getByRole('button',{name:'删除草稿'}).click();
+ await p.getByRole('heading',{name:'待删除草稿'}).waitFor({state:'hidden'});
+ await btn('＋ 新增项目').click();
  const officialEditor=p.getByRole('dialog',{name:'配置实验项目'});
  const scope=officialEditor.getByRole('switch',{name:'仅教师安排'});
  assert.equal(await scope.isChecked(),false);
@@ -94,6 +101,23 @@ try {
  await officialEditor.getByLabel('每位教师可选学生上限').fill('1');
  await officialEditor.getByRole('button',{name:'发布项目'}).click();
  await p.getByRole('heading',{name:'仅教师安排测试'}).waitFor();
+ const adminCard=p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'});
+ const filters=p.locator('.experiment-catalog-status');
+ p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'下架'}).click();
+ await filters.getByRole('button',{name:/^已下架/}).click();
+ await adminCard.getByRole('button',{name:'编辑项目'}).click();
+ const edit=p.getByRole('dialog',{name:'配置实验项目'});
+ await edit.getByText(/版本 1/).click();
+ p.once('dialog',d=>d.accept());await edit.getByRole('button',{name:'归档项目'}).click();
+ await filters.getByRole('button',{name:/^已归档/}).click();
+ await adminCard.getByRole('button',{name:'查看指导'}).click();
+ await p.getByRole('dialog',{name:'实验指导'}).getByRole('heading',{name:'仅教师安排测试'}).waitFor();
+ await p.keyboard.press('Escape');
+ p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'恢复项目'}).click();
+ await filters.getByRole('button',{name:/^已下架/}).click();
+ p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'重新发布'}).click();
+ await filters.getByRole('button',{name:/^全部/}).click();
+
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','实验项目');
  await btn('自主练习').click();assert.equal(await p.getByRole('heading',{name:'仅教师安排测试'}).count(),0);
  await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验项目库');
