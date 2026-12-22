@@ -20,6 +20,12 @@ try{
     start(){this.state='recording'}
     stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['recording'],{type:'audio/webm'})});this.onstop?.()}
    };
+   window.AudioContext=class{
+    constructor(){this.state='running';this.started=Date.now()}
+    createAnalyser(){const started=this.started;return {fftSize:1024,getFloatTimeDomainData(a){a.fill(Date.now()-started<1800?0.04:0)}}}
+    createMediaStreamSource(){return {connect(){}}}
+    close(){this.state='closed';return Promise.resolve()}
+   };
   },{id});
   await page.route('**/api/avatar-voice',async route=>{
    const body=route.request().postDataJSON();calls.push(body);
@@ -81,15 +87,20 @@ try{
    await page.getByRole('heading',{name:'教学声音'}).waitFor();
    page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'删除',exact:true}).click();
    await page.getByText('私人音色已删除。').waitFor();
-   await page.getByRole('button',{name:'录制音色'}).click();
+   await page.getByRole('button',{name:'创建声音'}).click();
    const dialog=page.getByRole('dialog',{name:'录制私人音色'});
-   await dialog.getByRole('button',{name:'开始录音'}).click();
-   await dialog.getByRole('button',{name:/停止录音/}).waitFor();await page.waitForTimeout(5200);
-   await dialog.getByRole('button',{name:/停止录音/}).click();
+   const start=dialog.getByRole('button',{name:'开始录音'});
+   assert.equal(await start.isDisabled(),true);
    await dialog.getByLabel('音色名称').fill('资源库声音');
    await dialog.getByRole('checkbox',{name:/我确认这是本人声音/}).check();
-   await dialog.getByRole('button',{name:/生成并保存/}).click();
-   await page.getByRole('heading',{name:'资源库声音'}).waitFor();
+   await start.click();
+   await dialog.getByRole('button',{name:'取消录音'}).click();
+   await start.waitFor();
+   assert(!calls.some(c=>c?.action==='library-clone'));
+   await start.click();
+   await dialog.getByRole('button',{name:/停止录音/}).waitFor();
+   await page.getByRole('heading',{name:'资源库声音'}).waitFor({timeout:15000});
+   assert(calls.some(c=>c?.action==='library-clone'));
    await page.getByRole('button',{name:'试听',exact:true}).click();
    await page.getByRole('dialog').getByRole('button',{name:/生成试听/}).click();
    await page.getByText(/试听已生成/).waitFor();
@@ -124,6 +135,15 @@ try{
   assert.equal(await page.getByRole('button',{name:/生成试听/}).count(),0);
   assert.equal(await page.getByRole('button',{name:'重试连接'}).count(),1);
   assert.equal(await page.locator('.avatar-voice-settings').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+  await page.evaluate(async()=>{
+   const React=(await import('/node_modules/.vite/deps/react.js')).default;
+   const {createRoot}=(await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+   const {VoiceLibraryPanel}=await import('/src/voice-library.tsx');
+   const el=document.createElement('div');document.body.replaceChildren(el);
+   createRoot(el).render(React.createElement(VoiceLibraryPanel,{leaveGuard:{current:null}}));
+  });
+  await page.getByText(/声音库暂不可用/).waitFor();
+  assert.equal(await page.getByRole('button',{name:'创建声音'}).isDisabled(),true);
   await page.close();
  }
  console.log('Teacher/student voice settings and consent flow passed');
