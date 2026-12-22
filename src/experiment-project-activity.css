@@ -1,0 +1,82 @@
+/* Project activity uses a compact overview and full-width records. */
+.modal.experiment-modal.project-progress-dialog {
+ width:min(940px,calc(100vw - 40px));
+ max-height:min(88dvh,860px);
+}
+.project-progress-dialog .project-progress-body {
+ display:flex;flex-direction:column;gap:22px;
+ padding:22px 26px;background:#f7f8fc;scrollbar-gutter:auto;
+}
+.project-progress-dialog h3,.project-progress-dialog h4 {margin:0;color:#292e46;line-height:1.4}
+.project-progress-dialog h3 {font-size:17px;font-weight:650}
+.project-progress-overview {display:grid;gap:12px}
+.project-progress-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.project-progress-stat {
+ display:flex;align-items:center;gap:11px;min-width:0;
+ padding:14px 12px;border:1px solid #e1e4ef;border-radius:12px;background:#fff;
+}
+.project-progress-icon {
+ display:grid;place-items:center;flex:none;width:36px;height:36px;
+ color:#594ac3;background:#efedff;border-radius:10px;
+}
+.project-progress-stat>div {display:grid;gap:3px;min-width:0}
+.project-progress-stat>div>span {color:#626b82;font-size:12px;line-height:1.4}
+.project-progress-stat strong {color:#33315d;font-size:19px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.project-progress-stat:last-child strong {font-size:14px}
+.project-progress-records {
+ min-width:0;padding:18px;border:1px solid #e1e4ef;border-radius:14px;background:#fff;
+}
+.project-progress-toolbar,.project-progress-card-heading,.project-progress-row {
+ display:flex;justify-content:space-between;align-items:center;gap:12px;
+}
+.project-progress-toolbar {flex-wrap:wrap;margin-bottom:15px}
+.project-progress-toolbar h3 {display:flex;align-items:center;gap:8px}
+.project-progress-toolbar h3 span {
+ border-radius:20px;padding:3px 9px;background:#f0eefb;color:#5549a7;font-size:12px;font-weight:600;
+}
+.project-progress-filter {display:flex;align-items:center;gap:8px;color:#626b82;font-size:13px}
+.project-progress-filter select {min-width:112px;min-height:36px;margin:0;border-radius:8px;background:#fff}
+.project-progress-list {display:grid;gap:10px}
+.project-progress-card {
+ min-width:0;border:1px solid #e2e5ef;border-radius:11px;background:#fff;overflow:hidden;
+}
+.project-progress-card-heading {align-items:flex-start;padding:14px 15px;background:#f8f8fd;flex-wrap:wrap}
+.project-progress-card-heading>div {min-width:0}
+.project-progress-card-heading h4 {font-size:15px;font-weight:650;overflow-wrap:anywhere}
+.project-progress-card-heading h4 span,.project-progress-card-heading p span {color:#8991a7}
+.project-progress-card-heading p {margin:4px 0 0;color:#626b82;font-size:12px;line-height:1.6}
+.project-progress-reward,.project-progress-status {
+ display:inline-flex;align-items:center;flex:none;padding:4px 9px;border-radius:20px;
+ font-size:12px;line-height:1.4;background:#eeedf8;color:#55527c;
+}
+.project-progress-row {
+ margin:0 15px;padding:11px 0;border-top:1px solid #eceef4;flex-wrap:wrap;
+}
+.project-progress-row>div {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.project-progress-row strong {font-size:14px;color:#30364d}
+.project-progress-status.is-complete {background:#e7f5ed;color:#226b45}
+.project-progress-status.is-pending {background:#fff1d7;color:#855408}
+.project-progress-row-actions small {color:#626b82;font-size:12px}
+.project-progress-row-actions button {min-height:34px;padding:6px 12px;border-radius:8px}
+.project-progress-no-runs {margin:0;padding:12px 15px;color:#626b82;font-size:13px}
+.project-progress-empty {
+ display:grid;justify-items:center;gap:6px;padding:24px 12px;
+ border:1px dashed #dce0ec;border-radius:10px;background:#f8f9fd;text-align:center;color:#656d83;
+}
+.project-progress-empty svg {color:#7163c7;margin-bottom:2px}
+.project-progress-empty strong {color:#383d57;font-size:15px}
+.project-progress-empty p,.project-progress-note {margin:0;font-size:13px;line-height:1.6;color:#626b82}
+.project-progress-note {padding:0 2px}
+.project-progress-dialog :is(button,select):focus-visible {outline:2px solid #7768d6;outline-offset:2px}
+@media(max-width:720px) {
+ .modal.experiment-modal.project-progress-dialog {width:calc(100vw - 24px);max-height:92dvh}
+ .project-progress-dialog .project-progress-body {padding:15px;gap:16px}
+ .project-progress-stats {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .project-progress-stat {padding:10px;gap:8px}
+ .project-progress-icon {width:30px;height:30px}
+ .project-progress-records {padding:12px}
+}
+@media(max-width:380px) {
+ .project-progress-stat {align-items:flex-start;flex-direction:column}
+ .project-progress-filter {width:100%;justify-content:space-between}
+}
