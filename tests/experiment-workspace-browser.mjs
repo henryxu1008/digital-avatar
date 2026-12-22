@@ -26,6 +26,17 @@ try {
  await route('教师端','实验项目库');
  await p.getByRole('heading',{name:'课程知识库资料整理'}).waitFor();
  assert.equal(await p.locator('.experiment-library-card').count(),1);
+ await btn('查看指导').click();
+ const guide=p.getByRole('dialog',{name:'实验指导'});
+ const guideBounds=await guide.boundingBox(),stepsBounds=await guide.locator('.experiment-guide-main').boundingBox(),asideBounds=await guide.locator('.experiment-guide-aside').boundingBox();
+ assert.ok(guideBounds.width>=900);assert.ok(asideBounds.x>stepsBounds.x);
+ if(process.env.EXPERIMENT_GUIDE_SCREENSHOT)await p.screenshot({path:process.env.EXPERIMENT_GUIDE_SCREENSHOT});
+ await p.setViewportSize({width:390,height:844});
+ assert.equal(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+ const mobileSteps=await guide.locator('.experiment-guide-main').boundingBox(),mobileAside=await guide.locator('.experiment-guide-aside').boundingBox();
+ assert.ok(mobileAside.y>mobileSteps.y);
+ await p.setViewportSize({width:1440,height:900});
+ await guide.getByRole('button',{name:'关闭',exact:true}).click();
  if(process.env.EXPERIMENT_SCREENSHOT)await p.screenshot({path:process.env.EXPERIMENT_SCREENSHOT});
  await btn('＋ 新增项目').click();const editor=p.getByRole('dialog',{name:'配置实验项目'});
  if(process.env.EXPERIMENT_EDITOR_SCREENSHOT)await p.screenshot({path:process.env.EXPERIMENT_EDITOR_SCREENSHOT});
@@ -118,7 +129,7 @@ try {
  const activity=p.getByRole('dialog',{name:'进度与奖励'});await activity.getByText(/暂无教师领取/).waitFor();
  await activity.getByRole('button',{name:'关闭',exact:true}).click();
  const filters=p.locator('.experiment-catalog-status');
- p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'下架'}).click();
+ await adminCard.getByText('发布管理',{exact:true}).click();p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'下架'}).click();
  await filters.getByRole('button',{name:/^已下架/}).click();
  await adminCard.getByRole('button',{name:'编辑项目'}).click();
  const edit=p.getByRole('dialog',{name:'配置实验项目'});
@@ -130,7 +141,7 @@ try {
  await p.keyboard.press('Escape');
  p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'恢复项目'}).click();
  await filters.getByRole('button',{name:/^已下架/}).click();
- p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'重新发布'}).click();
+ await adminCard.getByText('发布管理',{exact:true}).click();p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'重新发布'}).click();
  await filters.getByRole('button',{name:/^全部/}).click();
 
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','实验项目');
