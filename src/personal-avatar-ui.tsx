@@ -1,4 +1,7 @@
 import {remoteMemory} from './memory-client';
+import {AvatarVoiceSettings} from './avatar-voice-settings';
+import {voiceRequest,invalidateVoiceSelection} from './avatar-voice-client';
+import type {VoiceList} from './avatar-voice-client';
 import {MemoryChatEntry} from './remote-memory';
 import {PersonalitySyncDialog,PersonalityHistory} from './personality-sync-ui';
 import {AvatarEditorFrame,AvatarIdentityFields,AvatarPersonalityFields} from './avatar-editor-fields';
@@ -76,9 +79,9 @@ export function PersonalAvatarList({store,user,setStore,notify,onChat,onConfig,l
  {reviewId!==null&&avatars.some(a=>a.id===reviewId)&&<AvatarServiceWorkspace store={store} user={user} avatar={avatars.find(a=>a.id===reviewId)!} commit={commit} onClose={()=>setReviewId(null)} onConfigure={()=>{setReviewId(null);onConfig(reviewId,true)}}/>}
  {creating&&<PersonalAvatarCreateDialog store={store} user={user} setStore={setStore} notify={notify} leaveGuard={leaveGuard} onClose={()=>setCreating(false)} onCreated={id=>{setCreating(false);onConfig(id,true)}}/>}</>
 }
-const tabs=['基本信息','人格','能力配置','主页'] as const;
+const tabs=['基本信息','人格','能力配置','声音设置','主页'] as const;
 type Tab=typeof tabs[number];
-const tabEnglish:Record<Tab,string>={'基本信息':'Basic information','人格':'Personality','能力配置':'Capabilities','主页':'Profile'};
+const tabEnglish:Record<Tab,string>={'基本信息':'Basic information','人格':'Personality','能力配置':'Capabilities','声音设置':'Voice settings','主页':'Profile'};
 type Option={id:string;name:string;description:string;source?:string;disabled?:boolean;locked?:boolean};
 const equalIds=(a:string[],b:string[])=>[...a].sort().join('|')===[...b].sort().join('|');
 function ResourcePicker({title,options,selected,onConfirm,onClose}:{title:string;options:Option[];selected:string[];onConfirm:(ids:string[])=>void;onClose:()=>void}){
@@ -106,7 +109,7 @@ export function PersonalAvatarConfig({store,user,setStore,notify,avatar,onBack,o
  const mcpDirty=!equalIds(mcpRefs.map(mcpRefKey),(a.mcpTools||[]).map(mcpRefKey));
  const capabilityDirty=mcpDirty||!equalIds(officialIds,a.officialKnowledgeIds||[])||!equalIds(bases,savedBases)||!equalIds(children.map(String),savedChildren.map(String))||!equalIds(selectedSkills,savedSkills)||memory!==savedMemory;
  const dirty=basicDirty||soulDirty||capabilityDirty;
- const [formError,setFormError]=useState(''),[imageBusy,setImageBusy]=useState(false),[syncOpen,setSyncOpen]=useState(false);
+ const [formError,setFormError]=useState(''),[imageBusy,setImageBusy]=useState(false),[syncOpen,setSyncOpen]=useState(false),[voiceDeleting,setVoiceDeleting]=useState(false);
  const basicVersion=JSON.stringify(basicSaved),soulVersion=JSON.stringify(soulSaved);
  const basicVersionRef=useRef(basicVersion),soulVersionRef=useRef(soulVersion);
  useEffect(()=>{if(basicVersionRef.current===basicVersion)return;const previous=basicVersionRef.current;basicVersionRef.current=basicVersion;const old=JSON.parse(previous);const changed=basic.name!==old.name||basic.intro!==old.intro||basic.visibility!==old.visibility||basic.image!==old.image;setBasic(basicSaved);if(changed&&!(basic.name.trim()===basicSaved.name&&basic.intro.trim()===basicSaved.intro&&basic.visibility===basicSaved.visibility&&basic.image===basicSaved.image)){setFormError('分身信息已在其他页面更新，请重新确认后修改。')}},[basicVersion]);
@@ -116,11 +119,32 @@ export function PersonalAvatarConfig({store,user,setStore,notify,avatar,onBack,o
  useEffect(()=>{if(resourceVersionRef.current===resourceVersion)return;resourceVersionRef.current=resourceVersion;if(capabilityDirty){notify('资源或能力配置已更新，当前修改已保留，请重新确认选择。');return}setBases(savedBases);setOfficialIds(a.officialKnowledgeIds||[]);setChildren(savedChildren);setSelectedSkills(savedSkills);setMemory(savedMemory);setMcpRefs(a.mcpTools||[])},[resourceVersion]);
  const reset=()=>{setFormError('');setBasic(basicSaved);setSoul(soulSaved);setBases(savedBases);setOfficialIds(a.officialKnowledgeIds||[]);setChildren(savedChildren);setSelectedSkills(savedSkills);setMemory(savedMemory);setMcpRefs(a.mcpTools||[])};
  const homeNavigationGuard=useRef<(()=>boolean)|null>(null);
- const allowLeave=()=>{if(imageBusy){notify('头像正在处理，请稍后再离开。');return false}if(homeNavigationGuard.current&&!homeNavigationGuard.current())return false;return !dirty||window.confirm('当前配置尚未保存，是否放弃修改？')};
- useEffect(()=>{if(leaveGuard)leaveGuard.current=allowLeave;const before=(e:BeforeUnloadEvent)=>{if(dirty||imageBusy){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',before);return()=>{if(leaveGuard)leaveGuard.current=null;window.removeEventListener('beforeunload',before)}},[dirty,imageBusy,leaveGuard]);
+ const voiceNavigationGuard=useRef<(()=>boolean)|null>(null);
+ const allowLeave=()=>{if(imageBusy||voiceDeleting){notify(voiceDeleting?'正在清理分身音色，请稍候。':'头像正在处理，请稍后再离开。');return false}if(homeNavigationGuard.current&&!homeNavigationGuard.current())return false;if(voiceNavigationGuard.current&&!voiceNavigationGuard.current())return false;return !dirty||window.confirm('当前配置尚未保存，是否放弃修改？')};
+ useEffect(()=>{if(leaveGuard)leaveGuard.current=allowLeave;const before=(e:BeforeUnloadEvent)=>{if(dirty||imageBusy||voiceDeleting){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',before);return()=>{if(leaveGuard)leaveGuard.current=null;window.removeEventListener('beforeunload',before)}},[dirty,imageBusy,voiceDeleting,leaveGuard]);
  const switchTab=(t:Tab)=>{if(t!==tab&&allowLeave()){if(dirty)reset();setFormError('');setTab(t)}};
  const leave=(fn:()=>void)=>{if(allowLeave()){if(leaveGuard)leaveGuard.current=null;fn()}};
  const commit=(next:Store,label='配置已保存')=>{if(next===store){notify('未保存，请检查输入及权限');return false}try{const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(store)&&JSON.stringify(loadStore())!==JSON.stringify(store)){setStore(loadStore());notify('数据已在其他页面更新，请重新确认后操作。');return false}persistEditorStore(next,store)}catch{notify('浏览器存储空间不足，配置未保存');return false}setStore(next);notify(label);return true};
+ const deleteAvatar=async()=>{
+  if(voiceDeleting||personalAvatarRemovalIssue(store,user,id))return;
+  const raw=localStorage.getItem(STORE_KEY);
+  if(raw&&raw!==JSON.stringify(store)&&JSON.stringify(loadStore())!==JSON.stringify(store)){setStore(loadStore());notify('分身数据已在其他页面更新，请重新确认后删除。');return}
+  if(!window.confirm('删除此分身？关联的私人音色也将永久删除，知识库、技能和历史记录保留。'))return;
+  setVoiceDeleting(true);
+  try{
+   let voices:VoiceList|undefined;
+   try{voices=await voiceRequest<VoiceList>({action:'list',avatarId:id},AbortSignal.timeout(10000))}
+   catch{if(!window.confirm('无法确认服务端是否存在关联音色。继续仅删除本地分身可能留下私人音色记录。仍要继续？'))return}
+   if(voices){
+    for(const v of voices.clones)await voiceRequest({action:'delete',avatarId:id,id:v.id});
+    await voiceRequest({action:'select',avatarId:id,kind:'default'});
+    invalidateVoiceSelection();
+   }
+   if(commit(removePersonalAvatar(store,user,id),'已删除分身')){if(leaveGuard)leaveGuard.current=null;onBack()}
+   else if(voices?.clones.length)notify('部分音色已清理，但分身未删除。请刷新后重试。');
+  }catch(e){notify('音色清理未完成，分身未删除。部分音色可能已删除，请重试。'+(e instanceof Error?e.message:''))}
+  finally{setVoiceDeleting(false)}
+ };
  const saveBasic=()=>{setFormError('');if(!basic.name.trim()){setFormError('请填写分身名称');return}const next=saveAvatarProfile(store,user,{id,name:basic.name,intro:basic.intro,visibility:basic.visibility,image:basic.image});if(commit(next)){const v=next.personal[user.id].avatars.find(x=>x.id===id)!;setBasic({name:v.name,intro:v.intro,visibility:v.visibility,image:v.image,consultation:!!v.consultation})}};
  const savePersonality=()=>{setFormError('');const fields={identity:'身份设定',values:'价值观',style:'沟通风格',boundaries:'行为边界'};const invalid=(Object.keys(fields) as (keyof typeof fields)[]).find(k=>!soul[k].trim());if(invalid){setFormError('请填写'+fields[invalid]);return}setSyncOpen(true)};
  const restoreSoul=(next:Store)=>{const v=next.personal[user.id].avatars.find(x=>x.id===id);if(v)setSoul({identity:v.identity||defaultSoul.identity,values:v.values||defaultSoul.values,style:v.style||defaultSoul.style,boundaries:v.boundaries||defaultSoul.boundaries})};
@@ -136,7 +160,7 @@ export function PersonalAvatarConfig({store,user,setStore,notify,avatar,onBack,o
  const showSelection=(options:Option[],ids:string[],empty:string)=>{const selected=options.filter(x=>ids.includes(x.id)),visible=selected.slice(0,selected.length>3?2:3);return <div className="avatar-selected-summary avatar-resource-summary">{selected.length?<>{visible.map(x=><span key={x.id} title={[x.source,x.description].filter(Boolean).join(" · ")}>{x.name}{x.disabled?"（已失效）":""}</span>)}{selected.length>visible.length&&<small>另有 {selected.length-visible.length} 个</small>}</>:<small>{empty}</small>}</div>};
  const actions=(changed:boolean,save:()=>void)=><div className="modal-actions">{formError&&<p className="consult-error" role="alert">{formError}</p>}<button disabled={!changed||imageBusy} onClick={reset}>取消修改</button><button className="primary" disabled={!changed||imageBusy} onClick={save}>保存配置</button></div>;
  return <div className="avatar-config"><button className="back-link" onClick={()=>leave(onBack)}>← 返回分身列表</button><section className="avatar-config-head"><AvatarFace a={a}/><div><h2>{a.name}</h2><div className="avatar-card-meta">{avatars[0]?.id===id&&<span className="avatar-main-label">主分身</span>}<small>{avatarVisibilityLabel(a.visibility)}</small></div><p className="muted">{a.intro||'暂无简介'}</p></div><button className="primary" onClick={()=>leave(()=>setTesting(true))}>对话测试</button></section>{testing&&<AvatarTestDialog store={store} user={user} avatar={a} setStore={setStore} onClose={()=>setTesting(false)}/>}<div className="tabs avatar-config-tabs">{tabs.map(t=><button key={t} className={tab===t?'selected':''} onClick={()=>switchTab(t)}>{language==='en'?tabEnglish[t]:t}</button>)}</div><section className="avatar-config-body">
- {tab==='基本信息'&&<><AvatarIdentityFields name={basic.name} intro={basic.intro} image={basic.image} onChange={v=>{setBasic(d=>({...d,...v}));setFormError('')}} onImage={image=>setBasic(d=>({...d,image}))} onBusy={setImageBusy}/><p className="muted">分身用于个人配置。面向资源广场展示时，请创建智能服务并提交平台审核。</p>{actions(basicDirty,saveBasic)}{avatars[0]?.id!==id&&<div className="avatar-delete-section"><p className="muted">删除分身将保留知识库、技能、记忆和历史记录。</p><button disabled={!!personalAvatarRemovalIssue(store,user,id)} onClick={()=>{if(window.confirm("删除此分身？")&&commit(removePersonalAvatar(store,user,id),"已删除分身")){if(leaveGuard)leaveGuard.current=null;onBack()}}}>删除分身</button>{personalAvatarRemovalIssue(store,user,id)&&<small>{personalAvatarRemovalIssue(store,user,id)}</small>}</div>}</>}
+ {tab==='基本信息'&&<><AvatarIdentityFields name={basic.name} intro={basic.intro} image={basic.image} onChange={v=>{setBasic(d=>({...d,...v}));setFormError('')}} onImage={image=>setBasic(d=>({...d,image}))} onBusy={setImageBusy}/><p className="muted">分身用于个人配置。面向资源广场展示时，请创建智能服务并提交平台审核。</p>{actions(basicDirty,saveBasic)}{avatars[0]?.id!==id&&<div className="avatar-delete-section"><p className="muted">删除分身将清理关联私人音色，保留知识库、技能、记忆和历史记录。</p><button disabled={voiceDeleting||!!personalAvatarRemovalIssue(store,user,id)} onClick={()=>void deleteAvatar()}>{voiceDeleting?'正在清理音色…':'删除分身'}</button>{personalAvatarRemovalIssue(store,user,id)&&<small>{personalAvatarRemovalIssue(store,user,id)}</small>}</div>}</>}
  {tab==='人格'&&<><div className="avatar-section-title"><h2>人格</h2><p className="muted">定义分身的角色、价值观、沟通方式和行为原则。</p></div><AvatarPersonalityFields value={soul} onChange={value=>{setFormError('');setSoul(value)}}/><p className="muted">人格设定不能覆盖平台安全及教学规则。保存时可选择同步至已发布服务。安全规则命中时可提交内容审核。</p>{actions(soulDirty,savePersonality)}{!soulDirty&&needsPersonalitySync&&<div className="actions"><span className="muted">部分已发布服务仍使用旧人格。</span><button onClick={savePersonality}>同步已发布服务</button></div>}<PersonalityHistory store={store} user={user} avatarId={id} commit={commit} onRestored={restoreSoul} onLoadDraft={p=>{setFormError('');setSoul(p)}} dirty={soulDirty}/>{syncOpen&&<PersonalitySyncDialog store={store} user={user} avatarId={id} soul={soul} onClose={()=>setSyncOpen(false)} commit={commit} onSaved={restoreSoul}/>}</>}
  {tab==='能力配置'&&<><div className="avatar-section-title"><h2>能力配置</h2><p className="muted">为当前分身配置知识、技能、记忆及协作能力。</p></div><div className="avatar-feature-grid avatar-capability-grid">
  <section className="avatar-feature"><div className="avatar-capability-heading"><h2>知识库</h2><small>已选 {bases.length+officialIds.length} 个</small></div><p>选择个人知识库或平台开放的官方知识库，为当前分身提供参考资料。</p>{showSelection(kbOptions,selectedKb,'暂未关联知识库')}<div className="actions"><button onClick={()=>leave(onKnowledge)}>管理个人知识库</button><button onClick={()=>setPicker('知识库')}>选择知识库</button></div></section>
@@ -145,6 +169,7 @@ export function PersonalAvatarConfig({store,user,setStore,notify,avatar,onBack,o
  {remoteMemory?<section className="avatar-feature"><h2>记忆能力</h2><p>在记忆对话中管理当前分身可用的记忆。</p><MemoryChatEntry key={id} user={user} store={store} avatarId={id}/></section>: <section className="avatar-feature"><div className="avatar-capability-heading"><h2>记忆能力</h2></div><p>开启后，在对话中发送“请记住：我喜欢案例学习”，结束会话后生成记录；关闭后保留已有记录，不再召回。</p><div className="avatar-selected-summary avatar-memory-summary"><label className="avatar-switch"><input type="checkbox" role="switch" aria-label="启用记忆" checked={memory} onChange={e=>setMemory(e.target.checked)}/>启用记忆</label><small>{memory?'保存配置后生效；本地原型仅提取明确的记忆请求':'关闭后不再提取或召回，已有记录保留'}</small></div></section>}
  <section className="avatar-feature"><div className="avatar-capability-heading"><h2>子智能体调用</h2><small>已选 {children.length} 个</small></div><p>配置其他分身协作，实际多级执行待接入。</p>{showSelection(childOptions,children.map(String),'暂未关联其他分身')}<div className="actions"><button onClick={()=>setPicker('分身')}>选择分身</button></div></section></div>{actions(capabilityDirty,()=>{const next=saveAllAvatarCapabilities(store,user,id,bases,children,selectedSkills,memory,officialIds,mcpDirty?mcpRefs:undefined);if(commit(next)){setBases(mountedKnowledge(next,user,id).map(k=>k.id));setSelectedSkills(skillsFor(next,user).filter(k=>k.enabled&&k.avatarIds.includes(id)).map(k=>k.id));setChildren(next.personal[user.id].avatars.find(x=>x.id===id)?.childAgentIds||[]);setMemory(avatarMemoryEnabled(next,user,id));setMcpRefs(next.personal[user.id].avatars.find(x=>x.id===id)?.mcpTools||[])}})}
  {picker&&<ResourcePicker key={picker} title={'选择'+picker} options={picker==='知识库'?kbOptions:picker==='技能库'?skillOptions:childOptions} selected={picker==='知识库'?selectedKb:picker==='技能库'?selectedSkills:children.map(String)} onClose={()=>setPicker(null)} onConfirm={ids=>{if(picker==='知识库'){setBases(ids.filter(k=>k.startsWith('personal:')).map(k=>k.slice(9)));setOfficialIds(ids.filter(k=>k.startsWith('official:')).map(k=>k.slice(9)))}else if(picker==='技能库')setSelectedSkills(ids);else setChildren(ids.map(Number));setPicker(null)}}/>}</>}
+ {tab==='声音设置'&&<AvatarVoiceSettings key={id} avatarId={id} guard={voiceNavigationGuard}/>}
  {tab==='主页'&&<AvatarHomepage store={store} user={user} avatar={a} commit={commit} navigationGuard={homeNavigationGuard}/>}
  </section></div>
 }

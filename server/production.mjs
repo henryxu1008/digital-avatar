@@ -7,6 +7,8 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createSkillGateway} from './skill-gateway.mjs';
 import {handleGrsai} from './grsai-proxy.mjs';
 import {createCreditAutomationService} from './credit-automation.mjs';
+import {createAvatarVoiceService} from './avatar-voice.mjs';
+import {createVoiceConfigStore} from './voice-config.mjs';
 import verification from '../api/verification.mjs';
 
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
@@ -14,9 +16,9 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
  '.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg',
  '.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.woff2':'font/woff2','.ico':'image/x-icon','.pdf':'application/pdf'};
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
-async function body(req){
+async function body(req,limit=65536){
  let size=0;const chunks=[];
- for await(const chunk of req){size+=chunk.length;if(size>65536)throw Object.assign(Error('请求过大'),{status:413});chunks.push(chunk)}
+ for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(Error('请求过大'),{status:413});chunks.push(chunk)}
  return Buffer.concat(chunks);
 }
 export function createProductionServer({env=process.env,dist=root,gateway=createSkillGateway({env}),grsai=handleGrsai,verify=verification.fetch}={}){
@@ -29,6 +31,7 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  }
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  const ops=createOperations(env);
+ const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
  const automation=createCreditAutomationService({env});
  let payments;const paymentService=()=>payments??=createPaymentService({env});
  const server=http.createServer(async(req,res)=>{
@@ -41,6 +44,25 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
     return json(res,result.status,result.data);
    }
    if(url.pathname==='/api/operations')return await ops.handle(req,res,json);
+   if(url.pathname==='/api/voice-management'){
+    if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
+    voiceConfig.authorize(req);
+    if(req.method==='GET')return json(res,200,{config:voiceConfig.publicConfig(voiceConfig.read()),history:voiceConfig.history(),privateCount:voiceConfig.privateCount()});
+    let b;try{b=JSON.parse((await body(req)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
+    if(b?.action==='save')return json(res,200,{config:voiceConfig.save(voiceConfig.authorize(req),b),history:voiceConfig.history()});
+    if(b?.action==='test')return json(res,200,await voices.testPreset(b.id));
+    if(b?.action==='catalog')return json(res,200,await voices.availablePresets());
+    return json(res,400,{error:'操作无效'});
+   }
+   if(url.pathname==='/api/avatar-voice'){
+    if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
+    let parsed;
+    if(req.method==='POST'){
+     const raw=await body(req,4*1024*1024+32768);
+     try{parsed=JSON.parse(raw.toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
+    }
+    return json(res,200,await voices.handle(req,parsed));
+   }
    const classify=ops.observe(url.pathname,res);
    if(url.pathname==='/healthz')return json(res,200,{status:'ok'});
    if(url.pathname==='/api/credit-automation'){
@@ -85,7 +107,7 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  const timer=setInterval(()=>ops.collect().catch(()=>{}),60000);
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());
- server.on('close',()=>{automation?.stop();payments?.then(p=>p?.close()).catch(()=>{})});
+ server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close();payments?.then(p=>p?.close()).catch(()=>{})});
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

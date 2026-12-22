@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {createAvatarVoiceService} from '../server/avatar-voice.mjs';
+
+const env={PLATFORM_ORIGIN:'https://platform.example.edu',SKILL_SESSION_SECRET:'test-secret',
+ SKILL_SESSION_ISSUER:'test',SKILL_SESSION_AUDIENCE:'platform',VOICE_PROVIDER:'gateway',
+ VOICE_GATEWAY_URL:'https://voice.example.edu',VOICE_GATEWAY_KEY:'server-key',VOICE_DB:':memory:',
+ VOICE_PRESETS_JSON:JSON.stringify([{id:'teacher',name:'教学音色',description:'自然',providerId:'voice1'}]),
+ VOICE_CLONE_POINTS:'2',VOICE_PREVIEW_POINTS:'0.1'};
+function request(sub='S001',role='学生端'){
+ const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+ const head=encode({alg:'HS256'}),body=encode({iss:'test',aud:'platform',sub,role,exp:Math.floor(Date.now()/1000)+300});
+ const token=head+'.'+body+'.'+createHmac('sha256',env.SKILL_SESSION_SECRET).update(head+'.'+body).digest('base64url');
+ return {method:'POST',headers:{origin:env.PLATFORM_ORIGIN,authorization:'Bearer '+token}};
+}
+function setup(){
+ const values=new Map([['wallet:units:S001',100000],['wallet:units:T001',100000]]),calls=[];
+ const redis=async command=>{
+  const [op,a,b,c,...rest]=command;
+  if(op==='GET')return values.get(a)??null;
+  if(op==='SET'){if(command.includes('NX')&&values.has(a))return null;values.set(a,b);return 'OK'}
+  if(op==='DEL'){values.delete(a);return 1}
+  if(op==='INCR'){const n=Number(values.get(a)||0)+1;values.set(a,n);return n}
+  if(op==='EXPIRE')return 1;
+  if(op==='EVAL'){
+   const script=a,keys=command.slice(3,3+Number(b)),args=command.slice(3+Number(b));
+   if(script.includes('skill-reserve')){
+    const [wallet,hold]=keys;if(values.has(hold))return -1;
+    const units=Number(args[1]);if(Number(values.get(wallet)||0)<units)return 0;
+    values.set(wallet,Number(values.get(wallet))-units);values.set(hold,args[2]);return 1;
+   }
+   if(script.includes('skill-release')){
+    const [wallet,hold]=keys,raw=values.get(hold);
+    if(raw&&JSON.parse(raw).id===args[0]){values.set(wallet,Number(values.get(wallet))+JSON.parse(raw).units);values.delete(hold)}return 1;
+   }
+   if(script.includes('skill-settle')){
+    const [wallet,receipt,,,hold]=keys,raw=values.get(hold);if(!raw)return [0,'0'];
+    const held=JSON.parse(raw);if(held.id!==args[3])return [0,'0'];
+    values.set(wallet,Number(values.get(wallet))+held.units-Number(args[0]));values.delete(hold);values.set(receipt,args[1]);return [1,'0'];
+   }
+  }
+  throw Error('Unexpected Redis command '+op);
+ };
+ const fetcher=async(url,options)=>{
+  calls.push({url,options});
+  if(options.method==='DELETE')return new Response(null,{status:204});
+  const body=JSON.parse(options.body);
+  if(url.endsWith('/voices/clone'))return Response.json({voiceId:'clone123'});
+  if(url.endsWith('/speech'))return Response.json({mime:'audio/wav',audioBase64:Buffer.from('RIFF0000WAVE').toString('base64')});
+  throw Error('Unexpected upstream '+body);
+ };
+ return {service:createAvatarVoiceService({env,redis,fetcher}),values,calls};
+}
+const wav=Buffer.from('RIFF0000WAVE').toString('base64');
+const clone={action:'clone',avatarId:101,name:'我的声音',consent:true,mime:'audio/wav',audioBase64:wav,requestId:'00000000-0000-4000-8000-000000000001'};
+test('voice cloning, selection, preview and deletion are isolated and charged once',async()=>{
+ const {service,values,calls}=setup();
+ try{
+  const catalog=await service.handle({...request(),method:'GET'});assert.equal(catalog.presets[0].name,'教学音色');
+  await assert.rejects(service.handle(request(),{...clone,consent:false}),e=>e.status===400);
+  const voice=await service.handle(request(),clone);assert.equal(voice.points,2);
+  assert.equal((await service.handle(request(),clone)).id,voice.id);assert.equal(calls.length,1);
+  assert.equal(values.get('wallet:units:S001'),80000);
+  await assert.rejects(service.handle(request('T001','教师端'),{action:'select',avatarId:101,kind:'clone',id:voice.id}),e=>e.status===404);
+  await assert.rejects(service.handle(request(),{action:'select',avatarId:102,kind:'clone',id:voice.id}),e=>e.status===404);
+  await service.handle(request(),{action:'select',avatarId:101,kind:'clone',id:voice.id});
+  const list=await service.handle(request(),{action:'list',avatarId:101});assert.equal(list.selected.id,voice.id);
+  const preview=await service.handle(request(),{action:'preview',avatarId:101,kind:'clone',id:voice.id,text:'你好',requestId:'00000000-0000-4000-8000-000000000002'});
+  assert.equal(preview.mime,'audio/wav');assert.equal(values.get('wallet:units:S001'),79000);
+  await service.handle(request(),{action:'delete',avatarId:101,id:voice.id});
+  assert.equal((await service.handle(request(),{action:'list',avatarId:101})).selected,null);
+ }finally{service.close()}
+});
+test('voice service fails closed for missing auth, invalid audio and foreign origins',async()=>{
+ const {service,values}=setup();
+ try{
+  await assert.rejects(service.handle({method:'GET',headers:{} }),e=>e.status===401);
+  const foreign=request();foreign.headers.origin='https://other.example';
+  await assert.rejects(service.handle(foreign,clone),e=>e.status===403);
+  await assert.rejects(service.handle(request('A001','管理端'),clone),e=>e.status===403);
+  await assert.rejects(service.handle(request(),{...clone,audioBase64:Buffer.from('not audio').toString('base64')}),e=>e.status===400);
+  assert.equal(values.get('wallet:units:S001'),100000);
+ }finally{service.close()}
+});
