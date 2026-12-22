@@ -20,7 +20,7 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  const feedback=studyInterventionsFor(store,user).filter(t=>!!t.feedback&&!!t.completedAt).sort((a,b)=>(b.completedAt||'').localeCompare(a.completedAt||''));
  const runs=experimentRunsFor(store,user),review=runs.filter(r=>r.status==='待验收'),assignments=experimentAssignmentsFor(store,user);
  const student=(id:string)=>store.users.find(u=>u.id===id)?.name||'学生';
- const courseName=(id:number)=>courses.find(c=>c.id===id)?.name||'授权课程';
+ const courseName=(id:number|undefined)=>id===undefined?'未关联课程':courses.find(c=>c.id===id)?.name||'授权课程';
  const notices=store.notices.filter(n=>!n.withdrawnAt&&classes.some(c=>c.id===n.classId)).sort((a,b)=>b.id-a.id);
  const tasks=[
   ...pending.map(w=>({key:'w'+w.id,title:w.title,sub:courseName(w.courseId)+' · '+student(w.studentId),type:'待批阅',button:'批阅作业',action:()=>onWork(w)})),

@@ -45,7 +45,7 @@ export function courseReminder(course:Course,today=localDay()){
  if(coursePhase(course)==='进行中'&&course.teachingEndDate&&course.teachingEndDate<=today)return '已到计划结课日期，请确认是否结课';
  return '';
 }
-export function pendingCourseWork(works:Work[],runs:{courseId:number;status:string}[],id:number){
+export function pendingCourseWork(works:Work[],runs:{courseId?:number;status:string}[],id:number){
  const tasks=works.filter(w=>w.courseId===id),experiments=runs.filter(r=>r.courseId===id);
  return {unsubmitted:tasks.filter(w=>w.status==='待提交').length,grading:tasks.filter(w=>w.status==='待批阅').length,
   unpublished:tasks.filter(w=>w.status==='待发布').length,acceptance:experiments.filter(r=>['待验收','待平台终验'].includes(r.status)).length,

@@ -934,6 +934,65 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 继续创建|Continue creating
 请联系管理员在「资源与能力 → 声音库管理」配置声音渠道并开放私人音色。静态站点还需要部署声音网关。|Ask an administrator to configure a voice provider and enable private voices under Resources and capabilities → Voice library management. Static sites also require a deployed voice gateway.
 重新检查|Check again
+不关联课程|No course
+人，发布后仅所选学生收到任务。| students. Only selected students will receive the task.
+仅显示已选|Show selected only
+从当前课程授权班级中选择，发布后仅所选学生收到任务。|Select from authorized classes for this course. Only selected students will receive the task.
+全选班级|Select entire class
+全选筛选结果|Select all results
+全部所选学生通过验收后，平台向领取教师发放|After all selected students pass final review, the platform awards the teacher
+关联课程（选填）|Link a course (optional)
+关闭安排窗口|Close scheduling dialog
+名单与设置已就绪，可确认发布。|The roster and settings are ready to publish.
+安排实验|Schedule experiment
+实验设置|Experiment settings
+搜索参与学生|Search participating students
+搜索姓名、学号、账号或手机号|Search by name, student number, account or phone
+暂无匹配的已选学生。|No matching selected students.
+暂无启用的授权学生。|No active authorized students are available.
+每位学生|Per student
+每位教师最多选择|Each teacher may select up to
+清除学生搜索|Clear student search
+班级人数超过可选上限|Class size exceeds the selection limit
+由平台发放，验收通过后到账。|The platform pays after final approval.
+直接选择授权范围内的学生，无需关联课程或班级。|Select authorized students directly. A course or class is optional.
+确认发布|Confirm publication
+积分一次。| credits once.
+积分预览|Credit preview
+请选择实验项目|Select an experiment
+请选择实验项目后确认参与名单。|Select an experiment before confirming participants.
+选择全部可选学生|Select all eligible students
+选择实验与参与学生，确认后发布任务。|Choose an experiment and students, then publish the tasks.
+预计学生奖励|Estimated student rewards
+验收通过后从发布教师余额扣除。可用余额|After approval, credits are deducted from the publishing teacher's balance. Available balance
+未关联课程|No linked course
+发布教师|Publishing teacher
+实验覆盖|Experiment coverage
+查看课程及独立实验的进展与验收记录。|View progress and reviews for course-linked and independent experiments.
+调整筛选条件，或由教师安排实验。|Adjust the filters or ask a teacher to schedule an experiment.
+创建实验项目后，可关联课程或直接选择学生。|Create an experiment, then link a course or select students directly.
+切换课程会清空已选学生，确定切换？|Changing the course clears selected students. Continue?
+切换项目会清空已选学生，确定切换？|Changing the experiment clears selected students. Continue?
+将选择|This will select
+名学生，确定继续？| students. Continue?
+清除可移除项|Clear removable entries
+恢复原名单|Restore original roster
+已有记录，保留任务|Activity exists. Task retained.
+截止前可添加授权学生。已有学习、答疑或成果记录的任务不可移除。|Authorized students can be added before the deadline. Tasks with learning, Q&A or submission activity cannot be removed.
+学生奖励预计|Estimated student rewards
+积分，终验通过后结算。| credits, settled after final approval.
+移除后，未开始学生的对应任务将撤销。确定保存名单？|Removing students revokes their unstarted tasks. Save this roster?
+已有学习或答疑记录的学生不可移除，请保留其任务。|Students with learning or Q&A activity must remain on the roster.
+实验已全部验收，无法调整名单。|All tasks have been approved. The roster can no longer be changed.
+新增|Added
+人 · 移除| students · Removed
+先保存实验项目，安排时可直接选择学生，也可关联课程并设置截止日期。|Save the experiment first, then select students directly or link a course and set a deadline.
+查看任务|View task
+显示更多|Show more
+所选人数将超过上限|The selection would exceed the limit
+显示更多（|Show more (
+· 已有记录|· Activity recorded
+保存后剩余学生均已验收，将结算教师指导奖励。|Saving will settle the teacher reward because all remaining students have been approved.
 不指定官方音色|No official voice
 分身声音|Avatar voice
 原选音色|Previously selected voice

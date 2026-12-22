@@ -52,8 +52,8 @@ try {
  await editor.getByLabel('项目名称',{exact:true}).fill('奖励配置测试');await editor.getByLabel('参考资料',{exact:true}).fill('教材');await editor.getByLabel('实验指导',{exact:true}).fill('完成操作');await editor.getByLabel('验收标准',{exact:true}).fill('提交结果');
  await editor.getByLabel(/完成奖励积分/).fill('-1');assert.equal(await editor.getByRole('button',{name:'保存项目'}).isDisabled(),true);await editor.getByRole('alert').waitFor();await editor.getByLabel(/完成奖励积分/).fill('8.5');await editor.getByRole('button',{name:'保存项目'}).click();await p.getByRole('heading',{name:'奖励配置测试'}).waitFor(); const personal=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).experimentTemplates.find(t=>t.title==='奖励配置测试'));assert.equal(personal.ownerId,'T001');assert.equal(personal.courseId,undefined);
  await p.locator('.experiment-library-card').filter({hasText:'课程知识库资料整理'}).getByRole('button',{name:'安排实验'}).click();
- await p.getByRole('dialog',{name:'安排课程实验'}).waitFor();
- const wide=p.getByRole('dialog',{name:'安排课程实验'});
+ await p.getByRole('dialog',{name:'安排实验'}).waitFor();
+ const wide=p.getByRole('dialog',{name:'安排实验'});
  const modalBox=await wide.boundingBox(),configBox=await wide.locator('.ea-config').boundingBox(),rosterBox=await wide.locator('.ea-roster').boundingBox();
  assert.ok(modalBox.width>=900);assert.ok(rosterBox.x>configBox.x+configBox.width);
  if(process.env.EXPERIMENT_ARRANGE_SCREENSHOT)await p.screenshot({path:process.env.EXPERIMENT_ARRANGE_SCREENSHOT});
@@ -67,7 +67,7 @@ try {
  await p.getByRole('button',{name:'全选'}).click();await p.getByLabel('截止日期').fill('2099-01-31');await p.getByRole('alert').getByText(/已安排相同项目/).waitFor();
  assert.equal(await p.getByRole('button',{name:'确认发布'}).isDisabled(),true);
  await p.getByLabel('截止日期').fill('2099-02-01');assert.equal(await p.getByRole('button',{name:'确认发布'}).isEnabled(),true);
- await p.getByLabel('截止日期').fill('2099-01-31');p.once('dialog',d=>d.dismiss());await p.keyboard.press('Escape');await p.getByRole('dialog',{name:'安排课程实验'}).waitFor();p.once('dialog',d=>d.accept());await p.getByRole('button',{name:'取消'}).click();
+ await p.getByLabel('截止日期').fill('2099-01-31');p.once('dialog',d=>d.dismiss());await p.keyboard.press('Escape');await p.getByRole('dialog',{name:'安排实验'}).waitFor();p.once('dialog',d=>d.accept());await p.getByRole('button',{name:'取消'}).click();
  await route('教师端','实验安排');await p.getByRole('heading',{name:'已发布安排'}).waitFor();
  await route('教师端','实验成果');await p.getByRole('heading',{name:'成果记录'}).waitFor();
  await btn('待验收 0').click();assert.equal(await btn('待验收 0').getAttribute('aria-pressed'),'true');
@@ -81,7 +81,7 @@ try {
  await p.setViewportSize({width:390,height:844});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
  await btn('开始实验').click();const runDialog=p.getByRole('dialog',{name:'实验详情'});await runDialog.waitFor();
- await runDialog.getByRole('button',{name:'关闭',exact:true}).click();await btn('提交审核').click();const submission=p.getByRole('dialog',{name:'提交实验成果'});await submission.getByLabel('操作记录与成果说明').fill('已核对资料与来源。');await submission.getByRole('button',{name:'提交审核',exact:true}).click();await runDialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await runDialog.getByRole('button',{name:'关闭',exact:true}).click();await btn('提交审核').click();const submission=p.getByRole('dialog',{name:'提交实验成果'});await submission.getByLabel('操作记录与成果说明').fill('已核对资料与来源。');await submission.getByRole('button',{name:'提交审核',exact:true}).click();await submission.waitFor({state:'hidden'});await runDialog.getByRole('button',{name:'关闭',exact:true}).click();
  await p.setViewportSize({width:1440,height:900});await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验成果');
  await btn('教师初验').first().click();const review=p.getByRole('dialog',{name:'教师初验'});await review.getByLabel('验收意见').fill('成果符合要求');await review.getByRole('button',{name:'初验通过并提交终验'}).click();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
@@ -158,7 +158,7 @@ try {
  assert.equal(await officialCard.getByText('更多操作',{exact:true}).count(),0);
  assert.equal(await officialCard.getByRole('button',{name:'复制项目'}).count(),0);
  await officialCard.getByRole('button',{name:'领取并安排'}).click();
- const arrangeDialog=p.getByRole('dialog',{name:'安排课程实验'});
+ const arrangeDialog=p.getByRole('dialog',{name:'安排实验'});await arrangeDialog.getByLabel('课程',{exact:true}).selectOption('1');
  await arrangeDialog.getByLabel('截止日期').fill('2099-04-01');
  assert.equal(await arrangeDialog.getByRole('button',{name:'确认发布'}).isDisabled(),true);
  await arrangeDialog.getByRole('button',{name:/全选班级/}).click();

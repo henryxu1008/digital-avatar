@@ -25,7 +25,7 @@ export function ExperimentEditor({draft,onChange,teacher,official,versions,claim
   <div ref={dialogRef} className="modal experiment-editor-wide" role="dialog" aria-modal="true" aria-label="配置实验项目" onClick={e=>e.stopPropagation()}>
    <form noValidate onSubmit={e=>{e.preventDefault();if(ready)onSave(official?(draft.lifecycle||'草稿'):undefined)}}>
     <div className="ee-header">
-     <div><div className="ee-eyebrow">实验项目库</div><h2 id="experiment-editor-title">{draft.id?'编辑实验项目':'新增实验项目'}</h2><p>{official?'编写官方模板，发布后供教师安排或按权限开放自主练习。':'先保存实验项目，安排时再选择授权课程和截止日期。'}</p></div>
+     <div><div className="ee-eyebrow">实验项目库</div><h2 id="experiment-editor-title">{draft.id?'编辑实验项目':'新增实验项目'}</h2><p>{official?'编写官方模板，发布后供教师安排或按权限开放自主练习。':'先保存实验项目，安排时可直接选择学生，也可关联课程并设置截止日期。'}</p></div>
      <button type="button" className="ee-close" aria-label="关闭项目编辑" onClick={onClose}>×</button>
     </div>
     <div className="ee-body">

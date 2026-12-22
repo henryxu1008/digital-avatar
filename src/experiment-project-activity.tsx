@@ -45,7 +45,7 @@ export function ExperimentProjectActivity({store,user,project,onClose,onReview}:
      const teacherPaid=store.personal[a.teacherId]?.ledger.some(l=>l.grantId==='exp-teacher-reward:'+a.id);
      return <article className="project-progress-card" key={a.id}>
       <div className="project-progress-card-heading">
-       <div><h4>{name(a.teacherId)} <span>·</span> {store.courses.find(c=>c.id===a.courseId)?.name||'课程'}</h4>
+       <div><h4>{name(a.teacherId)} <span>·</span> {store.courses.find(c=>c.id===a.courseId)?.name||(a.courseId===undefined?'未关联课程':'课程')}</h4>
         <p>截止 {a.dueDate} <span>·</span> 教师奖励 {a.teacherRewardPoints||0} 积分</p></div>
        <span className="project-progress-reward">{a.teacherRewardPoints?(teacherPaid?'教师奖励已到账':'教师奖励待全部通过'):'无教师奖励'}</span>
       </div>

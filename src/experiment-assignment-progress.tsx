@@ -17,7 +17,7 @@ export function ExperimentAssignmentProgress({participants,teacherReward,onOpen,
   <div className="experiment-assignment-participants">
    {participants.length?participants.map(p=><div className="experiment-assignment-person" key={p.id}>
     <div><strong>{p.name}</strong><span className={'experiment-assignment-status'+(p.status==='已验收'?' passed':'')}>{p.status}</span></div>
-    <div className="experiment-assignment-person-actions"><button type="button" onClick={()=>onOpen(p.id)}>查看成果</button>{p.canReview&&<button type="button" className="primary" onClick={()=>onReview(p.id)}>教师初验</button>}</div>
+    <div className="experiment-assignment-person-actions"><button type="button" onClick={()=>onOpen(p.id)}>{p.status==='待开始'?'查看任务':'查看成果'}</button>{p.canReview&&<button type="button" className="primary" onClick={()=>onReview(p.id)}>教师初验</button>}</div>
    </div>):<p className="experiment-assignment-muted">暂无参与学生</p>}
   </div>
   {teacherReward&&teacherReward.points>0&&<div className="experiment-assignment-reward"><CheckCircle2 size={16} aria-hidden="true"/><span>教师奖励 {teacherReward.points} 积分 · {teacherReward.paid?'已到账':'全部学生通过后发放'}</span></div>}

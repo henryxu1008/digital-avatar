@@ -14,7 +14,7 @@ import './learning-artifact.css';
 import {AttachmentView} from './chat-attachments';
 import {mediaTaskLabels,mediaUnits} from './media-billing';
 import type {LearningArtifact} from './learning-artifacts';
-type Props={initialDetail?:string;store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onReview:(c:Course,materials:string[],item:LearningArtifact)=>void;onExperiment:(courseId:number,runId:string)=>void;onNote:(noteId:string)=>void;onAdjustSource:(c:Course,materials:string[])=>void;onQuizReport:(courseId:number)=>void;onChat:(courseId:number,turnId:number)=>void;onNavigate:(page:string)=>void};
+type Props={initialDetail?:string;store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onReview:(c:Course,materials:string[],item:LearningArtifact)=>void;onExperiment:(courseId:number|undefined,runId:string)=>void;onNote:(noteId:string)=>void;onAdjustSource:(c:Course,materials:string[])=>void;onQuizReport:(courseId:number)=>void;onChat:(courseId:number,turnId:number)=>void;onNavigate:(page:string)=>void};
 const pageSize=10;
 const types=['沙盒文件','自测报告','学习笔记快照','实验成果',...studioKinds];
 const actionFor=(a:LearningArtifact)=>a.kind==='自测题'?'开始练习':a.kind==='记忆闪卡'?'开始复习':a.kind==='思维导图'?'查看导图':a.kind==='课件PPT'?'查看课件':'查看';
