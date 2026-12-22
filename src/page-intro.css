@@ -1,0 +1,157 @@
+/* Shared introduction for pages with a title. Section headings and dialogs stay unchanged. */
+:is(.layout > main > .content, .visitor-market > main) :is(
+  .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+  .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
+  .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header, .cw-heading,
+  .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head, .visitor-conversation-heading, .visitor-page-heading, .public-works-heading, .public-work-reader-heading, .directory-banner
+):has(h1) {
+  box-sizing: border-box;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  min-height: 166px;
+  margin: 0 0 20px;
+  padding: 24px clamp(170px, 19%, 290px) 24px 30px;
+  border: 1px solid #e0ddf7;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 87% 5%, #e1dcff 0, transparent 45%), linear-gradient(110deg, #fff 0%, #f7f5ff 62%, #eeeaff 100%);
+  box-shadow: 0 4px 16px #5147a009;
+}
+
+:is(.layout > main > .content, .visitor-market > main) :is(
+  .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+  .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
+  .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header, .cw-heading,
+  .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head, .visitor-conversation-heading, .visitor-page-heading, .public-works-heading, .public-work-reader-heading, .directory-banner
+):has(h1)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: clamp(14px, 3%, 48px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: clamp(130px, 17%, 260px);
+  height: 142px;
+  background: url("./page-intro-art.svg") center / contain no-repeat;
+  pointer-events: none;
+}
+
+:is(.layout > main > .content, .visitor-market > main) :is(
+  .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+  .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
+  .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header, .cw-heading,
+  .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head, .visitor-conversation-heading, .visitor-page-heading, .public-works-heading, .public-work-reader-heading, .directory-banner
+):has(h1) h1 {
+  margin: 0 0 6px;
+  color: #252842;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.5px;
+}
+
+:is(.layout > main > .content, .visitor-market > main) :is(
+  .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+  .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
+  .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header, .cw-heading,
+  .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head, .visitor-conversation-heading, .visitor-page-heading, .public-works-heading, .public-work-reader-heading, .directory-banner
+):has(h1) p {
+  margin: 0;
+  color: #69718a;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+:is(.layout > main > .content, .visitor-market > main) :is(.teach-heading, .study-workbench-heading, .skill-list-heading, .skill-library-head, .runtime-hero, .directory-banner) :is(.teach-heading-icon, .study-heading-icon, .skill-heading-icon, .skill-library-symbol, .runtime-hero-icon, .runtime-hero-art, .learning-hero-art) {
+  display: none;
+}
+
+:is(.layout > main > .content, .visitor-market > main) :is(.teach-heading-title, .study-workbench-title, .skill-list-heading > div, .runtime-heading) {
+  color: #252842;
+}
+
+:is(.layout > main > .content, .visitor-market > main) .runtime-hero .runtime-summary {
+  width: 100%;
+}
+
+@media (max-width: 850px) {
+  :is(.layout > main > .content, .visitor-market > main) :is(
+    .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+    .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
+    .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header, .cw-heading,
+    .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head, .visitor-conversation-heading, .visitor-page-heading, .public-works-heading, .public-work-reader-heading, .directory-banner
+  ):has(h1) {
+    padding: 20px 150px 20px 20px;
+    min-height: 140px;
+  }
+}
+
+@media (max-width: 650px) {
+  :is(.layout > main > .content, .visitor-market > main) :is(
+    .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+    .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
+    .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header, .cw-heading,
+    .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head, .visitor-conversation-heading, .visitor-page-heading, .public-works-heading, .public-work-reader-heading, .directory-banner
+  ):has(h1) {
+    padding: 18px;
+    min-height: 0;
+    border-radius: 14px;
+  }
+  :is(.layout > main > .content, .visitor-market > main) :is(
+    .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+    .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
+    .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header, .cw-heading,
+    .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head, .visitor-conversation-heading, .visitor-page-heading, .public-works-heading, .public-work-reader-heading, .directory-banner
+  ):has(h1)::after {
+    display: none;
+  }
+  :is(.layout > main > .content, .visitor-market > main) :is(
+    .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+    .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
+    .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header, .cw-heading,
+    .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head, .visitor-conversation-heading, .visitor-page-heading, .public-works-heading, .public-work-reader-heading, .directory-banner
+  ):has(h1) h1 {
+    font-size: 22px;
+  }
+}
+/* Long course names must stay inside the copy area beside the illustration. */
+:is(.layout > main > .content, .visitor-market > main) .study-workbench-heading .study-course-select {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+:is(.layout > main > .content, .visitor-market > main) .study-workbench-heading .study-course-select select {
+  box-sizing: border-box;
+  width: min(340px, 100%);
+  min-width: 0;
+  max-width: 100%;
+}
+
+:is(.layout > main > .content, .visitor-market > main) :is(
+  .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+  .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
+  .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header, .cw-heading,
+  .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head,
+  .visitor-conversation-heading, .visitor-page-heading, .public-works-heading, .public-work-reader-heading, .directory-banner
+):has(h1) :is(h1, p) {
+  overflow-wrap: anywhere;
+}
+/* Keep course selectors and their labels within the introduction at every width. */
+:is(.layout > main > .content, .visitor-market > main) :is(.heading, .teach-heading, .study-workbench-heading):has(h1) {
+  min-width: 0;
+}
+
+:is(.layout > main > .content, .visitor-market > main) :is(.heading, .teach-heading, .study-workbench-heading):has(h1) :is(select, input, .teach-course-context, .teach-course-context label) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:is(.layout > main > .content, .visitor-market > main) .teach-course-context label {
+  flex-wrap: wrap;
+}
