@@ -3,8 +3,8 @@ import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit,isFull,grantPoints,roundPoints} from './identity.ts';
 import {spendablePoints} from './wallet-allocation.ts';
-export type ExperimentTemplate={ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number};
-export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;rewardPoints?:number;deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
+export type ExperimentTemplate={ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number;teacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number};
+export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;rewardPoints?:number;platformRewards?:boolean;teacherRewardPoints?:number;studentLimit?:number;rosterHistory?:{actorId:string;time:string;added:string[];removed:string[]}[];deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
 export type ExperimentQuestion={id:string;question:string;askedAt:string;answer?:string;answeredAt?:string;answeredBy?:string};
 export type ExperimentReview={passed:boolean;feedback:string;reviewedAt:string;reviewerId:string;submissionAt?:string};
 export type ExperimentEvidence={id:string;title:string;kind:string;createdAt:string;content:string;taskId?:string};
@@ -20,7 +20,7 @@ export function templatesFor(s:Store,u:User,courseId?:number){
  const legacy=all.filter(t=>!t.ownerId&&t.courseId!==undefined&&!t.archived&&courseIds(s,actor).includes(t.courseId)&&(courseId===undefined||t.courseId===courseId));
  return [...official,...personal,...legacy];
 }
-export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number}):Store{
+export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;teacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number}):Store{
  const actor=activeUser(s,u.id);if(!actor)return s;const all=s.experimentTemplates||officialExperiments,old=all.find(t=>t.id===input.id);
  if(input.id&&!old||old&&(old.courseId!==input.courseId||old.archived))return s;
  if(old?.ownerId){
@@ -34,36 +34,88 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
  if(!title||!references||!acceptance||!guide||title.length>100||[references,acceptance,guide].some(x=>x.length>4000))return s;
  const rewardPoints=input.rewardPoints??0;
  if(!Number.isFinite(rewardPoints)||rewardPoints<0||rewardPoints>1000000||roundPoints(rewardPoints)!==rewardPoints)return s;
- const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,teacherOnly:actor.role==='教师端'?old?.teacherOnly:(input.teacherOnly??old?.teacherOnly??false),rewardPoints,archived:old?.archived};
+ const official=input.courseId===undefined&&!old?.ownerId&&actor.role==='管理端';
+ const teacherRewardPoints=official?(input.teacherRewardPoints??old?.teacherRewardPoints??0):0;
+ if(official&&[input.claimLimit,input.studentsPerTeacher].some(n=>n!==undefined&&(!Number.isSafeInteger(n)||n<0||n>1000000)))return s;
+ const claimLimit=official?(input.claimLimit===undefined?old?.claimLimit:input.claimLimit||undefined):undefined;
+ const studentsPerTeacher=official?(input.studentsPerTeacher===undefined?old?.studentsPerTeacher:input.studentsPerTeacher||undefined):undefined;
+ if(!Number.isFinite(teacherRewardPoints)||teacherRewardPoints<0||teacherRewardPoints>1000000||roundPoints(teacherRewardPoints)!==teacherRewardPoints)return s;
+ if([claimLimit,studentsPerTeacher].some(n=>n!==undefined&&(!Number.isSafeInteger(n)||n<1||n>1000000)))return s;
+ if(official&&old&&claimLimit!==undefined&&claimLimit<experimentClaimInfo(s,old,actor.id).used)return s;
+ const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,teacherOnly:actor.role==='教师端'?old?.teacherOnly:(input.teacherOnly??old?.teacherOnly??false),rewardPoints,teacherRewardPoints,claimLimit,studentsPerTeacher,archived:old?.archived};
  return audit({...s,experimentTemplates:old?all.map(t=>t.id===row.id?row:t):[...all,row]},actor,'保存实验项目 '+title)
 }
-export function experimentAssignmentsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];if(actor.role==='管理端')return canManageAdminPage(s,actor,'实训统计')?s.experimentAssignments||[]:[];const allowed=new Set(courseIds(s,actor));return (s.experimentAssignments||[]).filter(a=>allowed.has(a.courseId)&&(actor.role!=='学生端'||(s.experimentRuns||[]).some(r=>r.assignmentId===a.id&&r.studentId===actor.id)))}
+export function experimentAssignmentsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];if(actor.role==='管理端')return canManageAdminPage(s,actor,'实训统计')?s.experimentAssignments||[]:[];const allowed=new Set(courseIds(s,actor));return (s.experimentAssignments||[]).filter(a=>allowed.has(a.courseId)&&(actor.role!=='教师端'||!a.platformRewards||a.teacherId===actor.id)&&(actor.role!=='学生端'||(s.experimentRuns||[]).some(r=>r.assignmentId===a.id&&r.studentId===actor.id)))}
 export function experimentRunsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];const assignments=new Set(experimentAssignmentsFor(s,actor).map(a=>a.id));return (s.experimentRuns||[]).filter(r=>assignments.has(r.assignmentId)&&(actor.role==='学生端'?r.studentId===actor.id:canManageAdminPage(s,actor,'实训统计')||actor.role==='教师端'&&s.classes.some(c=>c.id===s.courses.find(k=>k.id===r.courseId)?.classId&&c.studentIds.includes(r.studentId))))}
-export function experimentScheduleIssue(s:Store,u:User,courseId:number,templateId:string,dueDate:string):string|undefined{
+export function experimentClaimInfo(s:Store,t:ExperimentTemplate,teacherId:string){
+ const official=!t.ownerId&&t.courseId===undefined;
+ const claims=official?(s.experimentAssignments||[]).filter(a=>!a.demo&&a.templateId===t.id):[];
+ const teachers=new Set(claims.map(a=>a.teacherId));
+ return {official,used:teachers.size,claimed:teachers.has(teacherId),full:official&&t.claimLimit!==undefined&&teachers.size>=t.claimLimit,remaining:t.claimLimit===undefined?undefined:Math.max(0,t.claimLimit-teachers.size)};
+}
+export function experimentEligibleStudents(s:Store,courseId:number){
+ const course=s.courses.find(c=>c.id===courseId),cls=s.classes.find(c=>c.id===course?.classId);
+ const ids=new Set(cls?.studentIds||[]);
+ return s.users.filter(u=>ids.has(u.id)&&u.role==='学生端'&&u.status==='启用');
+}
+export function experimentScheduleIssue(s:Store,u:User,courseId:number,templateId:string,dueDate:string,studentIds?:string[]):string|undefined{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===courseId);
  if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId)||!course||!canPublishCourseWork(course))return '课程未开放安排实验或授权已失效。';
  const template=templatesFor(s,actor,courseId).find(t=>t.id===templateId&&t.enabled);
  if(!template)return '实验项目已停用或不可用于该课程。';
+ const claim=experimentClaimInfo(s,template,actor.id);
+ if(claim.official&&claim.claimed)return '你已领取该官方项目，请在实验安排中查看。';
+ if(claim.full)return '该项目的教师领取名额已用完。';
  const cls=s.classes.find(c=>c.id===course.classId);
- if(!cls||!cls.studentIds.some(id=>s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用')))return '班级暂无启用的学生，请先核对班级名单。';
+ const eligible=experimentEligibleStudents(s,courseId);
+ if(!eligible.length)return '班级暂无启用的学生，请先核对班级名单。';
+ const selected=studentIds===undefined?eligible.map(x=>x.id):[...new Set(studentIds)];
+ if(!selected.length)return '请至少选择一名参与学生。';
+ if(claim.official&&template.studentsPerTeacher!==undefined&&selected.length>template.studentsPerTeacher)return '所选学生超过每位教师可安排的人数上限。';
+ if(selected.some(id=>!eligible.some(x=>x.id===id)))return '所选学生不在该课程授权班级内或已停用，请重新选择。';
  if(!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))||new Date(dueDate).toISOString().slice(0,10)!==dueDate||dueDate<localDay())return '请选择今天或之后的有效截止日期。';
- if((s.experimentAssignments||[]).some(a=>!a.demo&&a.courseId===courseId&&a.templateId===templateId&&a.dueDate===dueDate))return '该课程已安排相同项目和截止日期，请先查看已有安排。';
- return experimentPublishRewardIssue(s,actor,courseId,template);
+ const duplicate=(s.experimentAssignments||[]).filter(a=>!a.demo&&a.courseId===courseId&&a.templateId===templateId&&a.dueDate===dueDate);
+ if(duplicate.some(a=>(s.experimentRuns||[]).some(r=>r.assignmentId===a.id&&selected.includes(r.studentId))))return '该课程已安排相同项目和截止日期，所选学生已有安排，请先查看已有安排。';
+ return claim.official?undefined:experimentPublishRewardIssue(s,actor,courseId,template,selected.length);
 }
-export function assignExperiment(s:Store,u:User,courseId:number,templateId:string,dueDate:string):Store{
- if(experimentScheduleIssue(s,u,courseId,templateId,dueDate))return s;
+export function assignExperiment(s:Store,u:User,courseId:number,templateId:string,dueDate:string,studentIds?:string[]):Store{
+ if(experimentScheduleIssue(s,u,courseId,templateId,dueDate,studentIds))return s;
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return s;
  const template=templatesFor(s,actor,courseId).find(t=>t.id===templateId&&t.enabled),course=s.courses.find(c=>c.id===courseId),cls=s.classes.find(c=>c.id===course?.classId);
  if(!template||!course||!canPublishCourseWork(course)||!cls||!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))||new Date(dueDate).toISOString().slice(0,10)!==dueDate||dueDate<localDay())return s;
- if((s.experimentAssignments||[]).some(a=>!a.demo&&a.courseId===courseId&&a.templateId===templateId&&a.dueDate===dueDate))return s;
- const students=[...new Set(cls.studentIds)].filter(id=>s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用'));if(!students.length||experimentPublishRewardIssue(s,actor,courseId,template))return s;
- const a:ExperimentAssignment={id:crypto.randomUUID(),courseId,templateId,title:template.title,references:template.references,acceptance:template.acceptance,guide:template.guide,teacherId:actor.id,createdAt:new Date().toISOString(),dueDate,rewardPoints:template.rewardPoints||0};
+
+ const eligible=experimentEligibleStudents(s,courseId).map(x=>x.id);const students=studentIds===undefined?eligible:[...new Set(studentIds)];if(!students.length||students.some(id=>!eligible.includes(id))||experimentPublishRewardIssue(s,actor,courseId,template,students.length))return s;
+ const a:ExperimentAssignment={id:crypto.randomUUID(),courseId,templateId,title:template.title,references:template.references,acceptance:template.acceptance,guide:template.guide,teacherId:actor.id,createdAt:new Date().toISOString(),dueDate,rewardPoints:template.rewardPoints||0,...(!template.ownerId&&template.courseId===undefined?{platformRewards:true,teacherRewardPoints:template.teacherRewardPoints||0,studentLimit:template.studentsPerTeacher}:{})};
  const runs:ExperimentRun[]=students.map(studentId=>({id:crypto.randomUUID(),assignmentId:a.id,courseId,studentId,status:'待开始'}));
  return audit({...s,experimentAssignments:[a,...(s.experimentAssignments||[])],experimentRuns:[...runs,...(s.experimentRuns||[])]},actor,'安排课程实验 '+template.title)
 }
+/** Adjust an official claim only before any participant has started. */
+export function experimentRosterIssue(s:Store,u:User,id:string,ids?:string[]):string|undefined{
+ const actor=activeUser(s,u.id),a=(s.experimentAssignments||[]).find(x=>x.id===id);
+ if(actor?.role!=='教师端'||!a||!a.platformRewards||a.teacherId!==actor.id||!courseIds(s,actor).includes(a.courseId))return '无权调整该安排。';
+ if(!canPublishCourseWork(s.courses.find(c=>c.id===a.courseId))||a.dueDate<localDay())return '课程已关闭或实验已截止，无法调整名单。';
+ const runs=(s.experimentRuns||[]).filter(r=>r.assignmentId===id);
+ if(runs.some(r=>r.status!=='待开始'))return '已有学生开始实验，名单已锁定。';
+ if(ids===undefined)return;
+ const unique=[...new Set(ids)],eligible=new Set(experimentEligibleStudents(s,a.courseId).map(x=>x.id));
+ if(!unique.length)return '请至少保留一名参与学生。';
+ if(a.studentLimit!==undefined&&unique.length>a.studentLimit)return '所选学生超过领取时的参与人数上限。';
+ if(unique.some(x=>!eligible.has(x)))return '所选学生不在授权班级内或已停用。';
+ if(runs.some(r=>!unique.includes(r.studentId)&&(r.questions?.length||r.submissions?.length||r.evidence?.length)))return '拟移除的学生已有答疑或成果记录，请保留该学生。';
+ if((s.experimentAssignments||[]).some(x=>x.id!==id&&!x.demo&&x.courseId===a.courseId&&x.templateId===a.templateId&&x.dueDate===a.dueDate&&(s.experimentRuns||[]).some(r=>r.assignmentId===x.id&&unique.includes(r.studentId))))return '部分学生已有相同项目和截止日期的安排。';
+ if(unique.length===runs.length&&runs.every(r=>unique.includes(r.studentId)))return '参与名单未变更。';
+}
+export function updateExperimentRoster(s:Store,u:User,id:string,ids:string[]):Store{
+ if(experimentRosterIssue(s,u,id,ids))return s;
+ const actor=activeUser(s,u.id)!,runs=(s.experimentRuns||[]).filter(r=>r.assignmentId===id);
+ const selected=[...new Set(ids)],added=selected.filter(x=>!runs.some(r=>r.studentId===x)),removed=runs.filter(r=>!selected.includes(r.studentId)).map(r=>r.studentId);
+ const a=(s.experimentAssignments||[]).find(x=>x.id===id)!;
+ return audit({...s,experimentAssignments:(s.experimentAssignments||[]).map(x=>x.id===id?{...x,rosterHistory:[...(x.rosterHistory||[]),{actorId:actor.id,time:new Date().toISOString(),added,removed}]}:x),
+ experimentRuns:[...(s.experimentRuns||[]).filter(r=>r.assignmentId!==id||selected.includes(r.studentId)),...added.map(studentId=>({id:crypto.randomUUID(),assignmentId:id,courseId:a.courseId,studentId,status:'待开始' as const}))]},actor,'调整实验参与名单 '+a.title);
+}
 export function pendingExperimentDeadline(s:Store,u:User,id:string){
  const actor=activeUser(s,u.id),a=(s.experimentAssignments||[]).find(a=>a.id===id);
- if(actor?.role!=='教师端'||!a||!courseIds(s,actor).includes(a.courseId)||!canPublishCourseWork(s.courses.find(c=>c.id===a.courseId)))return 0;
+ if(actor?.role!=='教师端'||!a||a.platformRewards&&a.teacherId!==actor.id||!courseIds(s,actor).includes(a.courseId)||!canPublishCourseWork(s.courses.find(c=>c.id===a.courseId)))return 0;
  return experimentRunsFor(s,actor).filter(r=>r.assignmentId===id&&['待开始','进行中','需补充'].includes(r.status)).length;
 }
 export function experimentDeadlineIssue(s:Store,u:User,id:string,dueDate:string):string|undefined{
@@ -92,12 +144,12 @@ export function studentExperimentAction(s:Store,u:User,id:string,action:'start'|
  else return s;
  return {...s,experimentRuns:(s.experimentRuns||[]).map(r=>r.id===id?{...r,...patch}:r)}
 }
-export function experimentPublishRewardIssue(s:Store,teacher:User,courseId:number,t:ExperimentTemplate):string|undefined{
+export function experimentPublishRewardIssue(s:Store,teacher:User,courseId:number,t:ExperimentTemplate,selectedCount?:number):string|undefined{
  const amount=t.rewardPoints||0;if(!amount)return;
  const course=s.courses.find(c=>c.id===courseId),cls=s.classes.find(c=>c.id===course?.classId);
  if(!cls)return '未找到课程班级，无法发放奖励。';
  const count=new Set(cls.studentIds.filter(id=>s.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用'))).size;
- return rewardFundingIssue(s,teacher.id,courseId,amount,count);
+ return rewardFundingIssue(s,teacher.id,courseId,amount,selectedCount??count);
 }
 function rewardFundingIssue(s:Store,teacherId:string,courseId:number,amount:number,count:number):string|undefined{
  if(!Number.isFinite(amount)||amount<0||amount>1000000||roundPoints(amount)!==amount)return '实验奖励配置无效，请联系管理员。';
@@ -115,21 +167,52 @@ export function experimentRewardReceipt(s:Store,run:ExperimentRun){
  const row=s.personal[run.studentId]?.ledger.find(l=>l.grantId==='exp-reward:'+run.id&&l.amount>0);
  return row?{amount:row.amount,time:row.id}:undefined;
 }
+function platformRewardIssue(s:Store,userId:string,amount:number,grantId:string):string|undefined{
+ const user=activeUser(s,userId),wallet=s.personal[userId];
+ if(!user||!wallet)return '奖励接收账户不可用，请联系管理员。';
+ if(!Number.isFinite(amount)||amount<0||amount>1000000||roundPoints(amount)!==amount||roundPoints(wallet.points+amount)>Number.MAX_SAFE_INTEGER/10000)return '奖励积分或账户余额无效。';
+ if(Object.values(s.personal).some(p=>p.ledger.some(l=>l.grantId===grantId)))return '该奖励已有到账记录，请先核对积分流水。';
+}
+function creditPlatformReward(s:Store,userId:string,amount:number,grantId:string,reason:string):Store{
+ if(!amount||platformRewardIssue(s,userId,amount,grantId))return s;
+ const wallet=s.personal[userId],stamp=wallet.ledger.reduce((n,l)=>Math.max(n,l.id+1),Date.now());
+ return {...s,personal:{...s.personal,[userId]:{...wallet,points:roundPoints(wallet.points+amount),ledger:[{id:stamp,amount,reason,grantId,walletKind:'赠送'},...wallet.ledger]}}};
+}
+export function lastStudentForTeacherReward(s:Store,a:ExperimentAssignment,run:ExperimentRun){
+ const runs=(s.experimentRuns||[]).filter(r=>r.assignmentId===a.id);
+ return runs.length>0&&runs.every(r=>r.id===run.id||r.status==='已验收');
+}
 export function experimentReviewRewardIssue(s:Store,a:ExperimentAssignment,run:ExperimentRun):string|undefined{
- if(!a.rewardPoints)return;
+ if(!a.rewardPoints&&!a.teacherRewardPoints)return;
  const course=s.courses.find(c=>c.id===a.courseId),cls=s.classes.find(c=>c.id===course?.classId);
  const student=activeUser(s,run.studentId);
  if(student?.role!=='学生端'||!cls?.studentIds.includes(run.studentId))return '学生已停用或不在当前课程班级，暂时无法发放奖励，请联系管理员核对。';
  if(experimentRewardReceipt(s,run))return '该实验奖励已有到账记录，请先核对积分流水。';
+ if(a.platformRewards){
+  if(a.rewardPoints){const issue=platformRewardIssue(s,run.studentId,a.rewardPoints,'exp-reward:'+run.id);if(issue)return issue}
+  if(a.teacherRewardPoints&&lastStudentForTeacherReward(s,a,run)){if(activeUser(s,a.teacherId)?.role!=='教师端')return '领取教师账户不可用，请联系管理员。';return platformRewardIssue(s,a.teacherId,a.teacherRewardPoints,'exp-teacher-reward:'+a.id);}
+  return;
+ }
  return experimentRewardIssue(s,a);
 }
 export function reviewExperiment(s:Store,u:User,id:string,passed:boolean,feedback:string):Store{
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端')return s;
  const run=experimentRunsFor(s,actor).find(r=>r.id===id&&r.status==='待验收');
  if(!run||!feedback.trim()||feedback.length>2000)return s;
- const assignment=(s.experimentAssignments||[]).find(a=>a.id===run.assignmentId);if(!assignment)return s;
+ const assignment=(s.experimentAssignments||[]).find(a=>a.id===run.assignmentId);if(!assignment||assignment.platformRewards&&assignment.teacherId!==actor.id)return s;
  let next=s;
- if(passed&&assignment.rewardPoints){
+ if(passed&&assignment.platformRewards){
+  if(experimentReviewRewardIssue(s,assignment,run))return s;
+  if(assignment.rewardPoints){
+   next=creditPlatformReward(next,run.studentId,assignment.rewardPoints,'exp-reward:'+run.id,'平台实验验收奖励 · '+assignment.title);
+   if(next===s)return s;
+  }
+  if(assignment.teacherRewardPoints&&lastStudentForTeacherReward(s,assignment,run)){
+   const paid=creditPlatformReward(next,assignment.teacherId,assignment.teacherRewardPoints,'exp-teacher-reward:'+assignment.id,'平台实验指导奖励 · '+assignment.title);
+   if(paid===next)return s;
+   next=paid;
+  }
+ }else if(passed&&assignment.rewardPoints){
   if(experimentReviewRewardIssue(s,assignment,run))return s;
   const course=s.courses.find(c=>c.id===assignment.courseId),teacher=activeUser(s,assignment.teacherId);
   if(!course||!teacher)return s;
@@ -143,9 +226,8 @@ export function reviewExperiment(s:Store,u:User,id:string,passed:boolean,feedbac
   }};
  }
  const now=new Date().toISOString();
- return audit({...next,experimentRuns:(next.experimentRuns||[]).map(r=>r.id===id?{...r,status:passed?'已验收':'需补充',feedback:feedback.trim(),reviewedAt:now,reviewerId:actor.id,reviews:[...(r.reviews||[]),{passed,feedback:feedback.trim(),reviewedAt:now,reviewerId:actor.id,submissionAt:r.submittedAt}]}:r)},actor,'实验成果人工验收')
+ return audit({...next,experimentRuns:(next.experimentRuns||[]).map(r=>r.id===id?{...r,status:passed?'已验收':'需补充',feedback:feedback.trim(),reviewedAt:now,reviewerId:actor.id,reviews:[...(r.reviews||[]),{passed,feedback:feedback.trim(),reviewedAt:now,reviewerId:actor.id,submissionAt:r.submittedAt}]}:r)},actor,'实验成果人工验收');
 }
-
 /** Only initialize the built-in local demonstration workspace. Never replace existing assignments or runs. */
 export function migrateDemoExperiments(s:Store):Store{
  if(s.experimentAssignments?.length||s.experimentRuns?.length||s.demoExperimentsSeeded)return s;

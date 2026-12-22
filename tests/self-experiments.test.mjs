@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {clearLegacyOfficialExperiments,saveExperimentTemplate,templatesFor,assignExperiment,archiveCourseExperimentTemplate} from '../src/experiments.ts';
+import {clearLegacyOfficialExperiments,saveExperimentTemplate,templatesFor,assignExperiment,archiveCourseExperimentTemplate,studentExperimentAction,reviewExperiment,experimentClaimInfo} from '../src/experiments.ts';
 import {selfExperimentCatalog,selfExperimentRuns,startSelfExperiment,saveSelfExperiment,discardSelfExperiment} from '../src/self-experiments.ts';
 
 const fields={title:'独立实验',references:'教材',guide:'操作步骤',acceptance:'提交结果',enabled:true};
@@ -91,4 +91,93 @@ test('teacher-only official projects can be assigned but cannot be started indep
  assert.ok(!selfExperimentCatalog(stopped,student).some(t=>t.id===project.id));
  assert.equal(assignExperiment(stopped,teacher,1,project.id,'2099-02-01'),stopped);
  assert.equal(stopped.experimentAssignments[0].title,fields.title);
+});
+
+test('teacher assigns only selected authorized students and cannot claim twice',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ const second={...student,id:'S002',name:'学生乙',studentNumber:'2026010999'};
+ const course=s.courses.find(c=>c.id===1);
+ s={...s,users:[...s.users,second],classes:s.classes.map(c=>c.id===course.classId?{...c,studentIds:[...c.studentIds,second.id]}:c)};
+ s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:true});
+ const t=s.experimentTemplates.find(t=>t.title===fields.title);
+ assert.equal(assignExperiment(s,teacher,1,t.id,'2099-03-01',[]),s);
+ assert.equal(assignExperiment(s,teacher,1,t.id,'2099-03-01',['outside']),s);
+ const first=assignExperiment(s,teacher,1,t.id,'2099-03-01',[student.id]);
+ assert.deepEqual(first.experimentRuns.filter(r=>r.assignmentId===first.experimentAssignments[0].id).map(r=>r.studentId),[student.id]);
+ assert.equal(assignExperiment(first,teacher,1,t.id,'2099-03-01',[student.id]),first);
+ const next=assignExperiment(first,teacher,1,t.id,'2099-03-01',[second.id]);
+ assert.equal(next,first);
+});
+
+test('official claims enforce distinct teachers and per-teacher student limits',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ const t2={...teacher,id:'T002',name:'教师乙'},t3={...teacher,id:'T003',name:'教师丙'},s2={...student,id:'S002',name:'学生乙'};
+ const course=s.courses.find(c=>c.id===1),teachers=[teacher.id,t2.id,t3.id];
+ s={...s,users:[...s.users,t2,t3,s2],courses:s.courses.map(c=>c.id===1?{...c,teacherIds:teachers}:c),
+  classes:s.classes.map(c=>c.id===course.classId?{...c,teacherIds:teachers,studentIds:[...c.studentIds,s2.id]}:c),
+  personal:{...s.personal,[t2.id]:{...s.personal[teacher.id]},[t3.id]:{...s.personal[teacher.id]},[s2.id]:{...s.personal[student.id]}}};
+ s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:true,claimLimit:2,studentsPerTeacher:1,rewardPoints:20,teacherRewardPoints:50});
+ const t=s.experimentTemplates.find(t=>t.title===fields.title);
+ assert.equal(assignExperiment(s,teacher,1,t.id,'2099-03-01',[student.id,s2.id]),s);
+ const first=assignExperiment(s,teacher,1,t.id,'2099-03-01',[student.id]);
+ assert.notEqual(first,s);
+ assert.equal(assignExperiment(first,teacher,1,t.id,'2099-04-01',[s2.id]),first);
+ const second=assignExperiment(first,t2,1,t.id,'2099-03-01',[s2.id]);
+ assert.notEqual(second,first);
+ assert.equal(experimentClaimInfo(second,t,t3.id).remaining,0);
+ assert.equal(saveExperimentTemplate(second,admin,{...t,claimLimit:1}),second);
+ assert.equal(assignExperiment(second,t3,1,t.id,'2099-03-01',[student.id]),second);
+});
+
+test('platform pays students on approval and teacher once after all selected students pass',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ const other={...student,id:'S002',name:'学生乙'},course=s.courses.find(c=>c.id===1);
+ s={...s,users:[...s.users,other],personal:{...s.personal,[other.id]:{...s.personal[student.id]}},
+ classes:s.classes.map(c=>c.id===course.classId?{...c,studentIds:[...c.studentIds,other.id]}:c)};
+ s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:true,rewardPoints:20,teacherRewardPoints:50});
+ const t=s.experimentTemplates.find(t=>t.title===fields.title);
+ const teacherBalance=s.personal[teacher.id].points,studentBalance=s.personal[student.id].points;
+ s=assignExperiment(s,teacher,1,t.id,'2099-03-01',[student.id,other.id]);
+ const runs=s.experimentRuns.filter(r=>r.assignmentId===s.experimentAssignments[0].id);
+ for(const run of runs){const u=run.studentId===student.id?student:other;s=studentExperimentAction(s,u,run.id,'start');s=studentExperimentAction(s,u,run.id,'submit','成果');}
+ const first=reviewExperiment(s,teacher,runs[0].id,true,'通过');
+ assert.equal(first.personal[teacher.id].points,teacherBalance);
+ assert.equal(first.personal[runs[0].studentId].points,studentBalance+20);
+ const returned=reviewExperiment(first,teacher,runs[1].id,false,'补充');
+ assert.equal(returned.personal[teacher.id].points,teacherBalance);
+ const submitted=studentExperimentAction(returned,runs[1].studentId===student.id?student:other,runs[1].id,'submit','补充成果');
+ const complete=reviewExperiment(submitted,teacher,runs[1].id,true,'通过');
+ assert.equal(complete.personal[teacher.id].points,teacherBalance+50);
+ assert.equal(complete.personal[teacher.id].ledger.filter(l=>l.grantId==='exp-teacher-reward:'+s.experimentAssignments[0].id).length,1);
+ assert.equal(reviewExperiment(complete,teacher,runs[1].id,true,'重复'),complete);
+});import {experimentAssignmentsFor,experimentRosterIssue,updateExperimentRoster,pendingExperimentDeadline,updateExperimentDeadline} from '../src/experiments.ts';
+
+test('official roster edits are bounded, audited and locked after work starts',()=>{
+ let s=clearLegacyOfficialExperiments(seedStore());
+ const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ const other={...student,id:'S002',name:'学生乙'},peer={...teacher,id:'T002',name:'教师乙'},course=s.courses.find(c=>c.id===1);
+ s={...s,users:[...s.users,other,peer],personal:{...s.personal,[other.id]:{...s.personal[student.id]},[peer.id]:{...s.personal[teacher.id]}},
+ courses:s.courses.map(c=>c.id===1?{...c,teacherIds:[teacher.id,peer.id]}:c),
+ classes:s.classes.map(c=>c.id===course.classId?{...c,teacherIds:[teacher.id,peer.id],studentIds:[...c.studentIds,other.id]}:c)};
+ s=saveExperimentTemplate(s,admin,{...fields,teacherOnly:true,studentsPerTeacher:1,teacherRewardPoints:50});
+ const t=s.experimentTemplates.find(t=>t.title===fields.title);
+ s=assignExperiment(s,teacher,1,t.id,'2099-03-01',[student.id]);
+ const a=s.experimentAssignments[0],run=s.experimentRuns.find(r=>r.assignmentId===a.id);
+ assert.ok(!experimentAssignmentsFor(s,peer).some(x=>x.id===a.id));
+ assert.equal(pendingExperimentDeadline(s,peer,a.id),0);
+ assert.equal(updateExperimentDeadline(s,peer,a.id,'2099-04-01'),s);
+ assert.equal(updateExperimentRoster(s,peer,a.id,[other.id]),s);
+ assert.equal(updateExperimentRoster(s,teacher,a.id,[student.id,other.id]),s);
+ assert.equal(updateExperimentRoster(s,teacher,a.id,[]),s);
+ const edited=updateExperimentRoster(s,teacher,a.id,[other.id]);
+ assert.notEqual(edited,s);
+ assert.deepEqual(edited.experimentAssignments[0].rosterHistory[0].added,[other.id]);
+ assert.deepEqual(edited.experimentAssignments[0].rosterHistory[0].removed,[student.id]);
+ assert.ok(!edited.experimentRuns.some(r=>r.id===run.id));
+ const nextRun=edited.experimentRuns.find(r=>r.assignmentId===a.id);
+ const started=studentExperimentAction(edited,other,nextRun.id,'start');
+ assert.equal(updateExperimentRoster(started,teacher,a.id,[student.id]),started);
 });
