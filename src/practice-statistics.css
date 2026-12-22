@@ -1,0 +1,44 @@
+.practice-statistics{display:grid;gap:18px;color:var(--text,#253047);min-width:0}
+.practice-heading{display:flex;align-items:center;gap:13px}
+.practice-heading-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#eeecff;color:#5749d9}
+.practice-heading h2,.practice-heading p,.practice-surface h3,.practice-surface p{margin:0}
+.practice-heading h2{font-size:21px;letter-spacing:-.025em}
+.practice-heading p,.practice-surface p,.practice-note{color:#64718a;font-size:13px;line-height:1.6}
+.practice-tabs{display:flex;gap:8px;border-bottom:1px solid #dce2ed;overflow-x:auto}
+.practice-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:11px 15px;color:#596782;white-space:nowrap;font-weight:550}
+.practice-tabs button.active{color:#5143d9;border-bottom-color:#6254e8}
+.practice-tabs button span,.practice-section-title span{margin-left:7px;border-radius:20px;padding:2px 7px;background:#eeecff;color:#5143d9;font-size:12px}
+.practice-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.practice-filters label{display:grid;gap:5px;font-size:13px;color:#58657e;min-width:150px}
+.practice-filters select,.practice-filters input{min-height:40px;border:1px solid #d6deeb;border-radius:9px;background:var(--surface,#fff);color:inherit;padding:8px 11px;max-width:100%}
+.practice-filters .practice-search{display:flex;align-items:center;gap:8px;border:1px solid #d6deeb;border-radius:9px;padding:0 10px;color:#71809a;background:var(--surface,#fff);min-width:210px}
+.practice-search input{border:0;padding:8px 0;outline:none;min-width:0;width:100%;background:transparent}
+.practice-search:focus-within{outline:2px solid #8b81ff;outline-offset:1px}
+.practice-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.practice-metric{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:17px 19px;border:1px solid #dce2ed;border-radius:13px;background:var(--surface,#fff)}
+.practice-metric svg{grid-column:2;grid-row:1;color:#6658e5}
+.practice-metric span{grid-column:1;grid-row:1;font-size:13px;color:#596782}
+.practice-metric strong{grid-column:1/-1;font-size:27px;line-height:1.1;font-weight:650;letter-spacing:-.035em}
+.practice-note{margin:0}
+.practice-surface{border:1px solid #dce2ed;border-radius:14px;padding:19px;background:var(--surface,#fff);min-width:0;display:grid;gap:13px}
+.practice-section-title{display:flex;align-items:center;justify-content:space-between}
+.practice-section-title h3{font-size:17px}
+.practice-table{overflow-x:auto}
+.practice-table table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+.practice-table th{background:#f3f4f9;color:#58657e;font-weight:550;font-size:12px}
+.practice-table td,.practice-table th{padding:12px 13px;border-bottom:1px solid #e5e9f1}
+.practice-table td{font-size:14px}
+.practice-table tr:last-child td{border-bottom:0}
+.practice-table button,.practice-paging button,.practice-empty button{border:1px solid #d8deea;border-radius:8px;background:transparent;color:#5145c5;padding:6px 10px;white-space:nowrap}
+.practice-status{display:inline-block;border-radius:20px;background:#f0effb;color:#5145a8;padding:4px 9px;font-size:12px}
+.practice-paging{display:flex;justify-content:flex-end;align-items:center;gap:9px;color:#68758c;font-size:13px}
+.practice-paging button:disabled{opacity:.45;cursor:default}
+.practice-empty{display:grid;justify-items:center;gap:8px;text-align:center;padding:28px 12px;color:#68758c;font-size:13px}
+.practice-empty strong{color:#35415a;font-size:15px}
+.practice-review{display:grid;gap:15px}
+.practice-review-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #e4e8f0}
+.practice-breakdown summary{cursor:pointer;color:#5145c5;font-weight:550}
+.practice-breakdown[open] summary{margin-bottom:12px}
+@media(max-width:800px){.practice-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.practice-filters label,.practice-filters .practice-search{flex:1 1 180px}.practice-surface{padding:13px}}
+@media(max-width:440px){.practice-metric{padding:12px}.practice-tabs button{padding:10px}.practice-review-row{align-items:start;flex-direction:column}}
+
