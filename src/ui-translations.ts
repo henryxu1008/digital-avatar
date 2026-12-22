@@ -726,6 +726,47 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 无教师奖励|No teacher reward
 暂无学生记录|No student records yet
 
+70 人并发|70 concurrent users
+人数按账户去重。已验收按实验任务计次，同一任务多次提交只计一次。统计不含演示和自主练习。|People are counted once per account. Accepted tasks are counted once regardless of resubmissions. Demo and independent practice records are excluded.
+全部学年|All academic years
+参与学生|Participating students
+学年|Academic year
+学生任务明细|Student task details
+实训统计|Practice Statistics
+实训统计视图|Practice statistics views
+实验提问|Experiment questions
+已验收|Accepted
+平台终验|Platform final review
+年度覆盖参考每门课程至少 70 人、每人至少两次验收。并发能力需要独立压测验证。|Annual coverage targets at least 70 students per course and two accepted tasks per student. Concurrency requires separate load testing.
+并发和实际上机时长暂无独立测量数据。附件与提问数量来自课程实验记录。|Concurrency and actual computer usage time have no independent measurements yet. Attachment and question counts come from course experiment records.
+成果附件任务|Tasks with evidence
+按学年查看课程实训进展与资源保障。|Review course practice progress and resource evidence by academic year.
+搜索实训记录|Search practice records
+搜索课程、班级或学生|Search courses, classes or students
+教师初验通过的成果在此终验，通过后按规则结算奖励。|Review work approved by teachers here. Rewards are settled according to the applicable rules after approval.
+暂无匹配的实训记录|No matching practice records
+暂无待平台终验的成果|No work awaiting platform review
+未设置学年|Academic year not set
+未验证|Not verified
+查看明细|View details
+查看记录|View record
+班级统计|Class statistics
+至少两次验收|At least two acceptances
+至少两次验收人数|Students with at least two acceptances
+课程成果终验|Course work final review
+课程覆盖|Course coverage
+调整筛选条件，或由教师在课程中安排实验。|Adjust the filters or ask a teacher to assign a course experiment.
+资源保障依据|Resource evidence
+课程概览|Course overview
+实训明细|Practice details
+资源保障|Resource assurance
+待终验|Awaiting review
+待验收人次|Pending reviews
+实验安排|Experiment assignments
+班级|Class
+覆盖已达标|Coverage target met
+覆盖未达标|Coverage target not met
+年度覆盖|Annual coverage
 参与学生与进度|Participants and progress
 已到账|Credited
 已验收|Approved
