@@ -13,8 +13,15 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
- for(const [user,pageName] of [['S001','学习驾驶仓'],['T001','会话工作区']]){
+ for(const [user,pageName,cloud] of [['S001','学习驾驶仓'],['T001','会话工作区'],['S001','学习驾驶仓',true]]){
+  if(cloud)store.models[0]={...store.models[0],provider:'阿里云百炼（北京）',connection:{kind:'cloud-compatible',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1'}};
   const page=await browser.newPage();let payload;
+  if(cloud)await page.route('**/api/skill-gateway',async route=>{
+   const body=route.request().postDataJSON();
+   if(body.action==='course-ai-available')return route.fulfill({json:{managed:true,configs:[{modelId:901,model:'test-model',revision:1,enabled:true,inputRate:'1',outputRate:'2'}]}});
+   assert.equal(body.action,'general-ai-chat');payload=body;
+   return route.fulfill({json:{model:'test-model',text:'测试回复',inputTokens:100,outputTokens:50}});
+  });
   await page.route('http://localhost:9876/v1/chat/completions',async route=>{
    payload=route.request().postDataJSON();
    await route.fulfill({json:{model:'test-model',choices:[{message:{content:'测试回复'}}],usage:{prompt_tokens:100,completion_tokens:50}}});
@@ -26,7 +33,7 @@ try{
   await workspace.getByLabel('会话消息').fill('请解释公共经济学');
   await workspace.getByRole('button',{name:/发送/}).click();
   await workspace.getByText('测试回复',{exact:true}).waitFor();
-  assert.equal(payload.model,'test-model');
+  assert.equal(cloud?payload.modelId:payload.model,cloud?901:'test-model');
   await workspace.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('公共产品具有非排他性。')});
   await workspace.getByLabel('会话消息').fill('总结附件');
   await workspace.getByRole('button',{name:/发送/}).click();
