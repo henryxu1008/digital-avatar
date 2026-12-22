@@ -7,6 +7,7 @@ import {makeSkillPackage,syncSkillMain,packageRuntimeText} from './skill-package
 import {configuredModel,isLocalConnection,modelConnection,requestModelConnection} from './model-connection'
 import {supportsText,declaredTasks} from './model-capabilities'
 import {providerKey,providerFor,serverChat,serverModel} from './provider-catalog'
+import {automaticTextModels} from './smart-model-routing'
 
 export type Draft={name:string;category:string;desc:string;instruction:string;sample:string;roles:string[];model:string;kind:number;param:string;paramType:string;extras:PackageFile[];slug?:string;main?:PackageFile;fields?:PlatformSkill['fields'];schema?:string}
 export type Version={n:number;data:Draft;date:string;note:string}
@@ -47,6 +48,10 @@ export function modelBlock(m:Model){
 }
 export function ready(owner:string,m:Model){
  return !modelBlock(m)&&(isLocalConnection(modelConnection(m))||!!providerKey(owner,m)||!!serverModel(owner,m))
+}
+export function automaticStudioModel(store:Store,owner:string){
+ return automaticTextModels(store,'general',false,true,store.modelRouting?.smartRouting?.preferLowCost??true)
+  .find(m=>ready(owner,m));
 }
 export async function invoke(owner:string,m:Model,d:Draft,input:string,create:boolean,signal:AbortSignal){
  if(!ready(owner,m))throw Error('请在模型管理中启用文本模型并配置供应商 Key。')

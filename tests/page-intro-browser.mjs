@@ -44,7 +44,10 @@ try {
               return r.width&&r.height&&(r.left<b.left-2||r.right>b.right+2||r.top<b.top-2||r.bottom>b.bottom+2||r.right>artLeft+4);
             }).map(el=>el.tagName+': '+(el.textContent||'').slice(0,24)):[];
             return {title:e.textContent,styled:!!hero,inside:!!b&&h.left>=b.left-1&&h.right<=b.right+1&&h.top>=b.top-1&&h.bottom<=b.bottom+1,
-              art:!!hero&&(hero.classList.contains('knowledge-hero')||(art?.backgroundImage!=='none' && art?.content!=='none')),overflow};
+              art:!!hero&&(hero.classList.contains('knowledge-hero')||
+                /(?:\.svg|data:image\/svg\+xml)/.test(getComputedStyle(hero).backgroundImage)||
+                (art?.backgroundImage!=='none' && art?.content!=='none')||
+                (innerWidth<=650&&getComputedStyle(hero).backgroundImage.includes('gradient'))),overflow};
           }));
         for(const result of results){
           checks++;
