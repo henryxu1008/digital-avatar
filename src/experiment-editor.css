@@ -61,3 +61,9 @@
 
 .self-experiment-tabs{display:flex;gap:8px;margin:0 0 16px}
 .self-experiment-panel .experiment-empty{margin-top:16px}
+
+.ee-version{border:1px solid #e2e4ef;border-radius:9px;padding:10px 13px;margin-bottom:8px;color:#46516a;font-size:13px}
+.ee-version summary{cursor:pointer;font-weight:600}
+.ee-version p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+
+.ee-publish-note{margin:0;color:#6252ab;background:#f3f0ff;border-radius:9px;padding:10px 13px;font-size:13px;line-height:1.6}

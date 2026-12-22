@@ -80,6 +80,13 @@ try {
  await btn(/我的记录/).click();await p.getByText('已完成',{exact:true}).waitFor();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','官方实验项目');
  await btn('＋ 新增项目').click();
+ const temporary=p.getByRole('dialog',{name:'配置实验项目'});
+ await temporary.getByLabel('项目名称',{exact:true}).fill('待删除草稿');
+ await temporary.getByRole('button',{name:'保存草稿'}).click();
+ await p.locator('.experiment-library-card').filter({hasText:'待删除草稿'}).getByRole('button',{name:'编辑项目'}).click();
+ p.once('dialog',d=>d.accept());await temporary.getByRole('button',{name:'删除草稿'}).click();
+ await p.getByRole('heading',{name:'待删除草稿'}).waitFor({state:'hidden'});
+ await btn('＋ 新增项目').click();
  const officialEditor=p.getByRole('dialog',{name:'配置实验项目'});
  const scope=officialEditor.getByRole('switch',{name:'仅教师安排'});
  assert.equal(await scope.isChecked(),false);
@@ -88,8 +95,45 @@ try {
  await officialEditor.getByLabel('参考资料',{exact:true}).fill('教材');
  await officialEditor.getByLabel('实验指导',{exact:true}).fill('操作');
  await officialEditor.getByLabel('验收标准',{exact:true}).fill('结果');
- await officialEditor.getByRole('button',{name:'保存项目'}).click();
+ await officialEditor.getByRole('button',{name:'保存草稿'}).click();
  await p.getByRole('heading',{name:'仅教师安排测试'}).waitFor();
+ const officialCard=p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'});
+ await officialCard.getByRole('button',{name:'查看指导'}).click();
+ const guide=p.getByRole('dialog',{name:'实验指导'});
+ await guide.waitFor();
+ const guideBounds=await guide.boundingBox();assert.ok(guideBounds.width>=900);
+ const steps=await guide.getByRole('heading',{name:'实验步骤'}).boundingBox();
+ const refs=await guide.getByRole('heading',{name:'参考资料'}).boundingBox();
+ assert.ok(refs.x>steps.x+steps.width);
+ await p.setViewportSize({width:390,height:844});
+ const mobile=await guide.boundingBox();assert.ok(mobile.width<=390);
+ assert.equal(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+ await guide.getByRole('button',{name:'关闭实验指导'}).click();
+ await guide.waitFor({state:'hidden'});
+ await p.setViewportSize({width:1440,height:900});
+
+ const filters=p.locator('.experiment-catalog-status');
+ await filters.getByRole('button',{name:/^草稿/}).click();await officialCard.waitFor();
+ await officialCard.getByRole('button',{name:'编辑项目'}).click();
+ const edit=p.getByRole('dialog',{name:'配置实验项目'});
+ await edit.getByRole('button',{name:'发布项目'}).click();
+ await filters.getByRole('button',{name:/^已发布/}).click();await officialCard.waitFor();
+ p.once('dialog',d=>d.accept());await officialCard.getByRole('button',{name:'下架'}).click();
+ await filters.getByRole('button',{name:/^已下架/}).click();await officialCard.waitFor();
+ await officialCard.getByRole('button',{name:'编辑项目'}).click();
+ await edit.getByText(/版本 1/).click();
+ p.once('dialog',d=>d.accept());await edit.getByRole('button',{name:'归档项目'}).click();
+ await filters.getByRole('button',{name:/^已归档/}).click();await officialCard.waitFor();
+ await officialCard.getByRole('button',{name:'查看指导'}).click();
+ await p.getByRole('dialog',{name:'实验指导'}).getByRole('heading',{name:'仅教师安排测试'}).waitFor();
+ await p.keyboard.press('Escape');
+
+ p.once('dialog',d=>d.accept());await officialCard.getByRole('button',{name:'恢复项目'}).click();
+ await filters.getByRole('button',{name:/^已下架/}).click();await officialCard.waitFor();
+ p.once('dialog',d=>d.accept());await officialCard.getByRole('button',{name:'重新发布'}).click();
+ await filters.getByRole('button',{name:/^全部/}).click();await officialCard.waitFor();
+
+
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','实验项目');
  await btn('自主练习').click();assert.equal(await p.getByRole('heading',{name:'仅教师安排测试'}).count(),0);
  console.log('Experiment workspace browser flow passed');

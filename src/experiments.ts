@@ -3,8 +3,10 @@ import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit,isFull,grantPoints,roundPoints} from './identity.ts';
 import {spendablePoints} from './wallet-allocation.ts';
-export type ExperimentTemplate={ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number};
-export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;rewardPoints?:number;deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
+export type OfficialExperimentStatus='草稿'|'已发布'|'已下架'|'已归档';
+export type ExperimentVersion={version:number;publishedAt:string;title:string;references:string;guide:string;acceptance:string;teacherOnly:boolean;rewardPoints:number};
+export type ExperimentTemplate={lifecycle?:OfficialExperimentStatus;versions?:ExperimentVersion[];ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number};
+export type ExperimentAssignment={templateVersion?:number;id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;rewardPoints?:number;deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
 export type ExperimentQuestion={id:string;question:string;askedAt:string;answer?:string;answeredAt?:string;answeredBy?:string};
 export type ExperimentReview={passed:boolean;feedback:string;reviewedAt:string;reviewerId:string;submissionAt?:string};
 export type ExperimentEvidence={id:string;title:string;kind:string;createdAt:string;content:string;taskId?:string};
@@ -20,7 +22,7 @@ export function templatesFor(s:Store,u:User,courseId?:number){
  const legacy=all.filter(t=>!t.ownerId&&t.courseId!==undefined&&!t.archived&&courseIds(s,actor).includes(t.courseId)&&(courseId===undefined||t.courseId===courseId));
  return [...official,...personal,...legacy];
 }
-export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number}):Store{
+export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;lifecycle?:OfficialExperimentStatus}):Store{
  const actor=activeUser(s,u.id);if(!actor)return s;const all=s.experimentTemplates||officialExperiments,old=all.find(t=>t.id===input.id);
  if(input.id&&!old||old&&(old.courseId!==input.courseId||old.archived))return s;
  if(old?.ownerId){
@@ -31,10 +33,22 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
   if(!canManageAdminPage(s,actor,'官方实验项目'))return s;
  }else if(actor.role!=='教师端'&&!canManageAdminPage(s,actor,'官方实验项目'))return s;
  const title=input.title.trim(),references=input.references.trim(),acceptance=input.acceptance.trim(),guide=input.guide.trim();
- if(!title||!references||!acceptance||!guide||title.length>100||[references,acceptance,guide].some(x=>x.length>4000))return s;
+ const official=actor.role==='管理端'&&input.courseId===undefined&&!old?.ownerId;
+ const lifecycle=official?input.lifecycle:undefined;
+ if(lifecycle&&(!['草稿','已发布','已下架'].includes(lifecycle)||old?.archived))return s;
+ if(lifecycle==='草稿'&&old&&officialExperimentStatus(old)!=='草稿')return s;
+ const draft=lifecycle==='草稿';
+ if(!title||(!draft&&(!references||!acceptance||!guide))||title.length>100||[references,acceptance,guide].some(x=>x.length>4000))return s;
  const rewardPoints=input.rewardPoints??0;
  if(!Number.isFinite(rewardPoints)||rewardPoints<0||rewardPoints>1000000||roundPoints(rewardPoints)!==rewardPoints)return s;
- const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,teacherOnly:actor.role==='教师端'?old?.teacherOnly:(input.teacherOnly??old?.teacherOnly??false),rewardPoints,archived:old?.archived};
+ const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,teacherOnly:actor.role==='教师端'?old?.teacherOnly:(input.teacherOnly??old?.teacherOnly??false),rewardPoints,archived:old?.archived,...(official&&lifecycle?{lifecycle,enabled:lifecycle==='已发布',archived:false}:{}),...(old?.versions?{versions:old.versions}:{})};
+ if(official&&lifecycle==='已发布'){
+  const snapshot={title,references,guide,acceptance,teacherOnly:!!row.teacherOnly,rewardPoints};
+  const last=old?.versions?.at(-1);
+  if(!last||Object.entries(snapshot).some(([key,value])=>last[key as keyof ExperimentVersion]!==value)){
+   row.versions=[...(old?.versions||[]),{...snapshot,version:(last?.version||0)+1,publishedAt:new Date().toISOString()}];
+  }
+ }
  return audit({...s,experimentTemplates:old?all.map(t=>t.id===row.id?row:t):[...all,row]},actor,'保存实验项目 '+title)
 }
 export function experimentAssignmentsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];if(actor.role==='管理端')return canManageAdminPage(s,actor,'实训统计')?s.experimentAssignments||[]:[];const allowed=new Set(courseIds(s,actor));return (s.experimentAssignments||[]).filter(a=>allowed.has(a.courseId)&&(actor.role!=='学生端'||(s.experimentRuns||[]).some(r=>r.assignmentId===a.id&&r.studentId===actor.id)))}
@@ -57,7 +71,7 @@ export function assignExperiment(s:Store,u:User,courseId:number,templateId:strin
  if(!template||!course||!canPublishCourseWork(course)||!cls||!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)||!Number.isFinite(Date.parse(dueDate))||new Date(dueDate).toISOString().slice(0,10)!==dueDate||dueDate<localDay())return s;
  if((s.experimentAssignments||[]).some(a=>!a.demo&&a.courseId===courseId&&a.templateId===templateId&&a.dueDate===dueDate))return s;
  const students=[...new Set(cls.studentIds)].filter(id=>s.users.some(x=>x.id===id&&x.role==='学生端'&&x.status==='启用'));if(!students.length||experimentPublishRewardIssue(s,actor,courseId,template))return s;
- const a:ExperimentAssignment={id:crypto.randomUUID(),courseId,templateId,title:template.title,references:template.references,acceptance:template.acceptance,guide:template.guide,teacherId:actor.id,createdAt:new Date().toISOString(),dueDate,rewardPoints:template.rewardPoints||0};
+ const a:ExperimentAssignment={templateVersion:template.versions?.at(-1)?.version,id:crypto.randomUUID(),courseId,templateId,title:template.title,references:template.references,acceptance:template.acceptance,guide:template.guide,teacherId:actor.id,createdAt:new Date().toISOString(),dueDate,rewardPoints:template.rewardPoints||0};
  const runs:ExperimentRun[]=students.map(studentId=>({id:crypto.randomUUID(),assignmentId:a.id,courseId,studentId,status:'待开始'}));
  return audit({...s,experimentAssignments:[a,...(s.experimentAssignments||[])],experimentRuns:[...runs,...(s.experimentRuns||[])]},actor,'安排课程实验 '+template.title)
 }
@@ -213,7 +227,32 @@ export function archiveExperimentTemplate(s:Store,u:User,id:string):Store{
   row.courseId!==undefined?actor.role==='教师端'&&courseIds(s,actor).includes(row.courseId):
   canManageAdminPage(s,actor,'官方实验项目');
  if(!allowed)return s;
- return audit({...s,experimentTemplates:all.map(t=>t.id===id?{...t,archived:true,enabled:false}:t)},actor,'归档实验项目 '+row.title);
+ return audit({...s,experimentTemplates:all.map(t=>t.id===id?{...t,archived:true,enabled:false,...(!t.ownerId&&t.courseId===undefined?{lifecycle:'已归档' as const}:{})}:t)},actor,'归档实验项目 '+row.title);
+}
+export function officialExperimentStatus(t:ExperimentTemplate):OfficialExperimentStatus{
+ return t.archived?'已归档':t.lifecycle||(t.enabled?'已发布':'已下架');
+}
+export function officialCatalogForManagement(s:Store,u:User):ExperimentTemplate[]{
+ const actor=activeUser(s,u.id);
+ if(!actor||!canManageAdminPage(s,actor,'官方实验项目'))return [];
+ return (s.experimentTemplates||officialExperiments).filter(t=>t.courseId===undefined&&!t.ownerId);
+}
+/** Restored projects remain offline until explicitly published. */
+export function restoreOfficialExperiment(s:Store,u:User,id:string):Store{
+ const actor=activeUser(s,u.id);
+ if(!actor||!canManageAdminPage(s,actor,'官方实验项目'))return s;
+ const all=s.experimentTemplates||officialExperiments,row=all.find(t=>t.id===id&&t.archived&&t.courseId===undefined&&!t.ownerId);
+ if(!row)return s;
+ return audit({...s,experimentTemplates:all.map(t=>t.id===id?{...t,archived:false,enabled:false,lifecycle:'已下架' as const}:t)},actor,'恢复官方实验项目 '+row.title);
+}
+/** Only never-published official drafts without dependent records may be deleted. */
+export function deleteOfficialExperimentDraft(s:Store,u:User,id:string):Store{
+ const actor=activeUser(s,u.id);
+ if(!actor||!canManageAdminPage(s,actor,'官方实验项目'))return s;
+ const all=s.experimentTemplates||officialExperiments,row=all.find(t=>t.id===id);
+ if(!row||row.ownerId||row.courseId!==undefined||officialExperimentStatus(row)!=='草稿'||row.enabled||row.versions?.length||
+  (s.experimentAssignments||[]).some(a=>a.templateId===id)||(s.selfExperimentRuns||[]).some(r=>r.templateId===id))return s;
+ return audit({...s,experimentTemplates:all.filter(t=>t.id!==id)},actor,'删除官方实验草稿 '+row.title);
 }
 export const archiveCourseExperimentTemplate=archiveExperimentTemplate;
 /** Clear the former official catalogue once, retaining course templates and published snapshots. */

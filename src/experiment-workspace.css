@@ -348,3 +348,6 @@
 @media (prefers-reduced-motion: reduce) {
   .experiment-editor .experiment-enabled-field input::after { transition: none; }
 }
+
+.experiment-catalog-status {display:grid;gap:7px}
+.experiment-catalog-status p {margin:0;color:#68738a;font-size:13px;line-height:1.6}

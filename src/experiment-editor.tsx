@@ -1,25 +1,26 @@
 import type {RefObject} from 'react';
+import type {OfficialExperimentStatus,ExperimentVersion} from './experiments';
 
 export type ExperimentEditorDraft={
- id?:string;courseId?:number;title:string;references:string;guide:string;
+ lifecycle?:OfficialExperimentStatus;id?:string;courseId?:number;title:string;references:string;guide:string;
  acceptance:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;
 };
 
 type Props={
  draft:ExperimentEditorDraft;onChange:(draft:ExperimentEditorDraft)=>void;
- teacher:boolean;courses:{id:number;label:string}[];rewardValid:boolean;
- dialogRef:RefObject<HTMLDivElement|null>;onClose:()=>void;onSave:()=>void;onArchive?:()=>void;
+ teacher:boolean;official?:boolean;versions?:ExperimentVersion[];courses:{id:number;label:string}[];rewardValid:boolean;
+ dialogRef:RefObject<HTMLDivElement|null>;onClose:()=>void;onSave:(status?:OfficialExperimentStatus)=>void;onArchive?:()=>void;onDelete?:()=>void;
 };
 
-export function ExperimentEditor({draft,onChange,teacher,courses,rewardValid,dialogRef,onClose,onSave,onArchive}:Props){
+export function ExperimentEditor({draft,onChange,teacher,official,versions,courses,rewardValid,dialogRef,onClose,onSave,onArchive,onDelete}:Props){
  const patch=(value:Partial<ExperimentEditorDraft>)=>onChange({...draft,...value});
  const missing=[!draft.title.trim(),!draft.references.trim(),!draft.guide.trim(),!draft.acceptance.trim()].filter(Boolean).length;
  const ready=!missing&&rewardValid;
  return <div className="overlay" onClick={onClose}>
   <div ref={dialogRef} className="modal experiment-editor-wide" role="dialog" aria-modal="true" aria-label="配置实验项目" onClick={e=>e.stopPropagation()}>
-   <form noValidate onSubmit={e=>{e.preventDefault();if(ready)onSave()}}>
+   <form noValidate onSubmit={e=>{e.preventDefault();if(ready)onSave(official?(draft.lifecycle||'草稿'):undefined)}}>
     <div className="ee-header">
-     <div><div className="ee-eyebrow">实验项目库</div><h2 id="experiment-editor-title">{draft.id?'编辑实验项目':'新增实验项目'}</h2><p>先保存实验项目，安排时再选择授权课程和截止日期。</p></div>
+     <div><div className="ee-eyebrow">实验项目库</div><h2 id="experiment-editor-title">{draft.id?'编辑实验项目':'新增实验项目'}</h2><p>{official?'编写官方模板，发布后供教师安排或按权限开放自主练习。':'先保存实验项目，安排时再选择授权课程和截止日期。'}</p></div>
      <button type="button" className="ee-close" aria-label="关闭项目编辑" onClick={onClose}>×</button>
     </div>
     <div className="ee-body">
@@ -27,9 +28,7 @@ export function ExperimentEditor({draft,onChange,teacher,courses,rewardValid,dia
       <h3><span>01</span> 基本信息</h3>
       <div className={'ee-basics'+(teacher&&draft.courseId?' ee-with-course':'')}>
        <label className="ee-field"><span>项目名称 <b>*</b></span><input data-dialog-initial-focus aria-label="项目名称" aria-required="true" maxLength={100} placeholder="例如：知识库资料入库实验" value={draft.title} onChange={e=>patch({title:e.target.value})}/></label>
-       {teacher&&draft.courseId!==undefined&&<label className="ee-field"><span>原关联课程</span><select aria-label="原关联课程" disabled value={draft.courseId||''} onChange={e=>patch({courseId:e.target.value?Number(e.target.value):undefined})}>
-        <option value="">请选择课程</option>{courses.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}
-       </select></label>}
+       {teacher&&draft.courseId!==undefined&&<div className="ee-field"><span>原关联课程</span><small>{courses.find(c=>c.id===draft.courseId)?.label||'课程授权已失效'}</small></div>}
       </div>
      </section>
      <section className="ee-section">
@@ -59,15 +58,21 @@ export function ExperimentEditor({draft,onChange,teacher,courses,rewardValid,dia
       </div>:<div className="ee-setting ee-switch-setting">
        <label className="ee-switch"><input type="checkbox" role="switch" checked={!!draft.teacherOnly} onChange={e=>patch({teacherOnly:e.target.checked})}/><span>仅教师安排</span></label>
        <small>{draft.teacherOnly?'教师可安排给学生，学生不能自行开始新练习。已开始的自主练习可继续。':'教师可安排给学生，学生也可自主开始练习。'}</small>
-       {draft.id&&<label className="ee-switch"><input type="checkbox" role="switch" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/><span>启用项目</span></label>}
-       {draft.id&&<small>{draft.enabled?"停用后停止新安排和自主练习，已有记录保留。":"已停用，已有实验记录保留。"}</small>}
+       {!official&&draft.id&&<label className="ee-switch"><input type="checkbox" role="switch" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/><span>启用项目</span></label>}
+       {!official&&draft.id&&<small>{draft.enabled?"停用后停止新安排和自主练习，已有记录保留。":"已停用，已有实验记录保留。"}</small>}
       </div>}
      </section>
+     {official&&draft.lifecycle==='已发布'&&<p className="ee-publish-note">保存修改会生成新的发布版本，仅影响后续安排和新练习。</p>}
+     {official&&!!versions?.length&&<section className="ee-section"><h3>发布版本记录</h3>{[...versions].reverse().map(v=><details className="ee-version" key={v.version}><summary>版本 {v.version} · {new Date(v.publishedAt).toLocaleString('zh-CN')}</summary><p>{v.title}</p><p>参考资料　{v.references}</p><p>实验指导　{v.guide}</p><p>验收标准　{v.acceptance}</p><p>{v.teacherOnly?'仅教师安排':'允许自主练习'} · 奖励 {v.rewardPoints} 积分</p></details>)}</section>}
     </div>
     <div className="ee-footer">
-     <div className="ee-footer-note" aria-live="polite">{missing?('还有 '+missing+' 项必填内容待填写'):!rewardValid?'请检查奖励积分':'必填内容已完成'}</div>
-     <div className="ee-actions">{onArchive&&<button type="button" className="ee-archive" onClick={onArchive}>归档项目</button>}
-      <button type="button" onClick={onClose}>取消</button><button type="submit" className="primary" disabled={!ready}>保存项目</button>
+     <div className="ee-footer-note" aria-live="polite">{official&&draft.lifecycle==='草稿'?'草稿仅需填写项目名称即可保存':missing?('还有 '+missing+' 项必填内容待填写'):!rewardValid?'请检查奖励积分':'必填内容已完成'}</div>
+     <div className="ee-actions">{onDelete&&<button type="button" className="ee-archive" onClick={onDelete}>删除草稿</button>}{onArchive&&<button type="button" className="ee-archive" onClick={onArchive}>归档项目</button>}
+      <button type="button" onClick={onClose}>取消</button>
+      {official&&draft.lifecycle!=='已发布'?<>
+       <button type="button" disabled={!draft.title.trim()||!rewardValid||(draft.lifecycle==='已下架'&&!ready)} onClick={()=>onSave(draft.lifecycle==='已下架'?'已下架':'草稿')}>{draft.lifecycle==='已下架'?'保存修改':'保存草稿'}</button>
+       <button type="button" className="primary" disabled={!ready} onClick={()=>onSave('已发布')}>{draft.lifecycle==='已下架'?'重新发布':'发布项目'}</button>
+      </>:<button type="submit" className="primary" disabled={!ready}>保存项目</button>}
      </div>
     </div>
    </form>
