@@ -1,3 +1,4 @@
+import {enforceServerSafety} from './content-safety.mjs';
 import {memoryModels} from './memory-models.mjs';
 import providers from './providers.json' with {type:'json'};
 import {createDecipheriv,createCipheriv,createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
@@ -411,6 +412,8 @@ async function providerAction(b,actor,env,db,fetcher,onModel){
  return {catalog};
 }
 async function callModel(c,request,env,fetcher,provider,systemOverride,turns){
+ if(Array.isArray(turns)){for(const turn of turns)if(typeof turn.content==='string')enforceServerSafety(env,turn.content,'对话输入')}
+ else if(typeof request==='string')enforceServerSafety(env,request,'对话输入');
  const system=systemOverride||(provider?provider.system:c.policy.instructions+'\n'+contract);
  const key=provider?provider.credential:c.secret?decrypt(c.secret,env):'';
  const headers={'Content-Type':'application/json'},messages=[{role:'system',content:system},...(turns||[{role:'user',content:request}])];
@@ -436,6 +439,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns){
  const text=c.kind==='anthropic'?b.content?.filter(x=>x.type==='text').map(x=>x.text).join(''):
   c.kind==='gemini'?b.candidates?.[0]?.content?.parts?.filter(x=>!x.thought).map(x=>x.text||'').join(''):
   c.kind==='ollama'?b.message?.content:b.choices?.[0]?.message?.content;
+ if(typeof text==='string')enforceServerSafety(env,text,'对话输出');
  if(key&&typeof text==='string'&&text.includes(key))throw fail(502,'模型响应包含敏感信息。');
  if(provider){
   if(typeof text!=='string'||!text.trim()||text.length>100000)throw fail(502,'模型没有返回有效文本。');

@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {createProductionServer} from '../server/production.mjs';
+test('course sharing, peer review and favorites use server ownership and current rosters',async()=>{
+ const env={CONTENT_PUBLICATION_DB:':memory:',CONTENT_SAFETY_DB:':memory:',PLATFORM_ORIGIN:'https://example.org',SKILL_SESSION_SECRET:'secret',SKILL_SESSION_ISSUER:'issuer',SKILL_SESSION_AUDIENCE:'aud'};
+ const sign=(sub,role,permissions=[])=>{const a=Buffer.from(JSON.stringify({alg:'HS256'})).toString('base64url'),b=Buffer.from(JSON.stringify({iss:'issuer',aud:'aud',sub,role,permissions,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url');return a+'.'+b+'.'+createHmac('sha256','secret').update(a+'.'+b).digest('base64url')};
+ const admin=sign('A001','管理端',['courses:manage','content:review']),teacher=sign('T001','教师端'),outsider=sign('T002','教师端'),owner=sign('S001','学生端'),reviewer=sign('S002','学生端'),other=sign('S003','学生端');
+ const server=createProductionServer({env});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base='http://127.0.0.1:'+server.address().port+'/api/';
+ const call=(path,token,data,actor)=>fetch(base+path,{method:data?'POST':'GET',headers:{Origin:'https://example.org',Authorization:'Bearer '+token,...(actor?{'X-Community-Actor':actor}:{}),...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
+ const action=(data,t,a)=>call('community-learning',t,data,a);
+ const view=(v,t)=>call('community-learning?view='+v,t);
+ const result=async r=>(await r.json()).result;
+ try{
+  const roster={action:'roster',courseId:1,studentIds:['S001','S002'],teacherIds:['T001'],expectedRevision:0};
+  assert.equal((await action(roster,teacher)).status,403);
+  assert.equal((await action(roster,admin,'S001')).status,403);
+  assert.equal((await action(roster,admin)).status,200);
+  assert.equal((await action(roster,admin)).status,409);
+  const snap=await result(await action({action:'snapshot',sourceId:'artifact-1',kind:'学习笔记快照',content:'学习内容',courseId:1},owner));
+  const share={action:'share',id:'work-1',enabled:true,consent:true,snapshotId:snap.id,title:'课程作品',description:'简介'};
+  assert.equal((await action(share,reviewer)).status,403);
+  assert.equal((await action(share,owner)).status,200);
+  assert.equal((await (await view('class',teacher)).json()).works.length,1);
+  assert.equal((await (await view('class',outsider)).json()).works.length,0);
+  assert.equal((await view('class',reviewer)).status,403);
+  const assign={action:'assign',workId:'work-1',reviewerId:'S002',criteria:'核对论证'};
+  assert.equal((await action(assign,outsider)).status,403);
+  const task=await result(await action(assign,teacher));
+  assert.equal((await action(assign,teacher)).status,409);
+  assert.equal((await (await view('peer',other)).json()).tasks.length,0);
+  assert.equal((await (await view('peer',reviewer)).json()).tasks.length,1);
+  assert.equal((await action({action:'feedback',id:task.id,score:90,feedback:'论证清晰'},owner)).status,403);
+  assert.equal((await action({action:'feedback',id:task.id,score:90,feedback:'论证清晰'},reviewer)).status,200);
+  assert.equal((await (await view('peer',owner)).json()).tasks[0].score,90);
+  assert.equal((await action({...share,snapshotId:snap.id},owner)).status,200);
+  const pub=await result(await call('community-publications',owner,{action:'submit',id:'work-1',expectedRevision:0,consent:true,snapshotId:snap.id,work:{sourceId:'artifact-1',kind:'学习笔记快照',content:'学习内容',courseId:1,title:'课程作品',description:'简介'}}));
+  assert.equal((await call('community-publications',admin,{action:'review',id:'work-1',expectedRevision:pub.serverRevision,approved:true,reason:'通过'})).status,200);
+  assert.equal((await action({action:'favorite',id:'work-1',enabled:true},reviewer)).status,200);
+  assert.deepEqual((await (await view('favorites',reviewer)).json()).ids,['work-1']);
+  assert.equal((await action({...roster,studentIds:['S001'],expectedRevision:1},admin)).status,200);
+  assert.equal((await (await view('peer',reviewer)).json()).tasks.length,0);
+  assert.equal((await action({action:'share',id:'work-1',enabled:false},owner)).status,200);
+  assert.equal((await (await view('class',teacher)).json()).works.length,0);
+ }finally{await new Promise(r=>server.close(r))}
+});
+
+test('trusted source registration is required in strict mode and revocation hides downstream shares',async()=>{
+ const key='a'.repeat(40);
+ const env={CONTENT_PUBLICATION_DB:':memory:',CONTENT_SAFETY_DB:':memory:',CONTENT_REQUIRE_VERIFIED_SOURCES:'true',LEARNING_SOURCE_REGISTRY_KEY:key,PLATFORM_ORIGIN:'https://example.org',SKILL_SESSION_SECRET:'secret',SKILL_SESSION_ISSUER:'issuer',SKILL_SESSION_AUDIENCE:'aud'};
+ const sign=(sub,role,permissions=[])=>{const a=Buffer.from(JSON.stringify({alg:'HS256'})).toString('base64url'),b=Buffer.from(JSON.stringify({iss:'issuer',aud:'aud',sub,role,permissions,exp:Math.floor(Date.now()/1000)+3600})).toString('base64url');return a+'.'+b+'.'+createHmac('sha256','secret').update(a+'.'+b).digest('base64url')};
+ const admin=sign('A001','管理端',['courses:manage','content:review']),student=sign('S001','学生端'),teacher=sign('T001','教师端');
+ const server=createProductionServer({env});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base='http://127.0.0.1:'+server.address().port+'/api/';
+ const post=(path,t,data,origin=true)=>fetch(base+path,{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',...(origin?{Origin:'https://example.org'}:{})},body:JSON.stringify(data)});
+ const get=(path,t)=>fetch(base+path,{headers:t?{Authorization:'Bearer '+t}:{}});
+ const result=async r=>(await r.json()).result;
+ const source={sourceId:'artifact-1',kind:'学习笔记快照',content:'课程内容',courseId:1};
+ const registry={...source,ownerId:'S001',enabled:true,expectedRevision:0};
+ try{
+  assert.equal((await post('community-learning',student,{action:'snapshot',...source})).status,403);
+  assert.equal((await post('learning-source-registry',key,registry)).status,403);
+  assert.equal((await post('learning-source-registry',student,registry,false)).status,401);
+  const registered=await result(await post('learning-source-registry',key,registry,false));
+  assert.equal(registered.revision,1);
+  const snap=await result(await post('community-learning',student,{action:'snapshot',...source}));
+  assert.ok(snap.id);
+  assert.equal((await post('community-learning',admin,{action:'roster',courseId:1,studentIds:['S001'],teacherIds:['T001'],expectedRevision:0})).status,200);
+  assert.equal((await post('community-learning',student,{action:'share',id:'w1',enabled:true,consent:true,snapshotId:snap.id,title:'作品',description:'简介'})).status,200);
+  const work={...source,title:'作品',description:'简介'};
+  await post('community-publications',student,{action:'submit',id:'w1',expectedRevision:0,consent:true,snapshotId:snap.id,work});
+  assert.equal((await post('community-publications',admin,{action:'review',id:'w1',expectedRevision:1,approved:true,reason:'通过'})).status,200);
+  assert.equal((await (await get('community-publications')).json()).works.length,1);
+  assert.equal((await (await get('community-learning?view=class',teacher)).json()).works.length,1);
+  assert.equal((await post('learning-source-registry',key,{...registry,enabled:false,expectedRevision:1},false)).status,200);
+  assert.equal((await (await get('community-publications')).json()).works.length,0);
+  assert.equal((await (await get('community-learning?view=class',teacher)).json()).works.length,0);
+  assert.equal((await post('community-learning',student,{action:'snapshot',...source})).status,403);
+ }finally{await new Promise(r=>server.close(r))}
+});

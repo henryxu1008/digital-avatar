@@ -1,3 +1,6 @@
+import {communityLearning} from './community-learning.mjs';
+import {communityPublications} from './community-publications.mjs';
+import {serverSafety} from './content-safety.mjs';
 import {createPaymentService} from './payments.mjs';
 import {createOperations} from './operations.mjs';
 import http from 'node:http';
@@ -44,6 +47,45 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
     return json(res,result.status,result.data);
    }
    if(url.pathname==='/api/operations')return await ops.handle(req,res,json);
+   if(url.pathname==='/api/learning-source-registry'){
+    if(req.method!=='POST')return json(res,405,{error:'请求方式无效'});
+    if(req.headers.origin)return json(res,403,{error:'仅允许可信服务调用。'});
+    let parsed;try{parsed=JSON.parse((await body(req,1024*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
+    return json(res,200,{result:communityLearning(env).registry(req,parsed)});
+   }
+   if(url.pathname==='/api/community-learning'){
+    if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
+    const service=communityLearning(env),actor=service.authorize(req);
+    if(req.headers['x-community-actor']&&req.headers['x-community-actor']!==actor.sub)return json(res,403,{error:'服务端会话与当前账号不一致。'});
+    if(req.method==='GET'){
+     const kind=url.searchParams.get('view'),course=Number(url.searchParams.get('course'));
+     return json(res,200,{...service.view(actor,kind,course),actorId:actor.sub});
+    }
+    let parsed;try{parsed=JSON.parse((await body(req,1024*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
+    if(['favorite','share'].includes(parsed?.action))communityPublications(env).initialize();
+    return json(res,200,{actorId:actor.sub,result:service.execute(actor,parsed,key=>communityPublications(env).isVisible(key),key=>communityPublications(env).record(key))});
+   }
+   if(url.pathname==='/api/community-publications'){
+    if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
+    const service=communityPublications(env);
+    if(req.method==='GET'){
+     const work=url.searchParams.get('comments');
+     if(work!==null)return json(res,200,{comments:service.comments(work)});
+     const view=url.searchParams.get('view')||'public';
+     const actor=view==='public'?undefined:service.authorize(req);
+     return json(res,200,{works:service.list(view,actor),...(actor?{actorId:actor.sub}:{})});
+    }
+    const actor=service.authorize(req);if(req.headers['x-community-actor']&&req.headers['x-community-actor']!==actor.sub)return json(res,403,{error:'服务端会话与当前账号不一致。'});let parsed;
+    try{parsed=JSON.parse((await body(req,512*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
+    return json(res,200,{result:service.execute(actor,parsed)});
+   }
+   if(url.pathname==='/api/content-safety'){
+    if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
+    const safety=serverSafety(env),actor=safety.authorize(req);
+    if(req.method==='GET'){const v=url.searchParams.get('version');if(v!==null&&(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))))return json(res,400,{error:'版本编号无效'});return json(res,200,{versions:safety.versions(),current:safety.read(),...(v!==null?{snapshot:safety.readVersion(Number(v))}:{})})}
+    let parsed;try{parsed=JSON.parse((await body(req,2*1024*1024)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
+    const current=safety.save(actor,parsed);return json(res,200,{versions:safety.versions(),current});
+   }
    if(url.pathname==='/api/voice-management'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
     voiceConfig.authorize(req);
@@ -88,7 +130,7 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
    if(url.pathname==='/api/grsai'||url.pathname==='/api/verification'){
     const raw=await body(req),request=new Request(publicOrigin+url.pathname,{method:req.method,headers:req.headers,
      ...(!['GET','HEAD','OPTIONS'].includes(req.method)?{body:raw}:{})});
-    const response=await (url.pathname==='/api/grsai'?grsai(request):verify(request));
+    const response=await (url.pathname==='/api/grsai'?grsai(request,{env}):verify(request));
     res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(Buffer.from(await response.arrayBuffer()));
    }
    if(url.pathname.startsWith('/api/'))return json(res,404,{error:'接口不存在'});

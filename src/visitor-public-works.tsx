@@ -1,4 +1,6 @@
-import {useState} from 'react';
+import {useState,useEffect} from 'react';
+import {publicationServerMode,loadPublications} from './community-publication-client';
+import type {CommunityWork} from './community';
 import {guestPublicWorks} from './community';
 import type {Store} from './identity';
 import './visitor-public-works.css';
@@ -9,7 +11,15 @@ function WorkIcon(){
 
 export function VisitorPublicWorks({store,selected,onSelect,onBack,onBrowse}:{store:Store;selected:string;onSelect:(id:string)=>void;onBack:()=>void;onBrowse:()=>void}){
  const [query,setQuery]=useState('');
- const works=guestPublicWorks(store);
+ const [published,setPublished]=useState<CommunityWork[]>([]),[state,setState]=useState<'loading'|'ready'|'error'>('loading'),[retry,setRetry]=useState(0);
+ useEffect(()=>{
+  if(!publicationServerMode)return;
+  let active=true;setState('loading');
+  loadPublications('public').then(rows=>{if(active){setPublished(rows);setState('ready')}}).catch(()=>{if(active){setPublished([]);setState('error')}});
+  return ()=>{active=false};
+ },[retry,selected]);
+ const works=guestPublicWorks(publicationServerMode?{...store,communityWorks:published}:store);
+ if(publicationServerMode&&state!=='ready')return <section className="public-work-empty" role="status"><h2>{state==='loading'?'正在加载公开作品':'公开作品暂不可用'}</h2>{state==='error'&&<button onClick={()=>setRetry(n=>n+1)}>重试</button>}</section>;
  const work=works.find(w=>w.id===selected);
  if(selected)return <section className="public-work-reader">
   <button className="public-work-back" onClick={onBack}>← 返回公开作品</button>

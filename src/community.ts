@@ -4,7 +4,7 @@ import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,isFull,audit} from './identity.ts';
 import {artifactsFor} from './learning-artifacts.ts';
 
-export type CommunityWork={id:string;ownerId:string;sourceId:string;title:string;description:string;content:string;kind?:string;courseId?:number;classShared:boolean;status:'草稿'|'待审核'|'已公开'|'审核未通过'|'已撤回';updatedAt:string;reviewReason?:string;reviewedAt?:string;reviewerId?:string;history:{status:string;time:string;reason?:string}[]};
+export type CommunityWork={snapshotId?:string;sourceRevoked?:boolean;serverManaged?:boolean;serverRevision?:number;publicationBlocked?:boolean;id:string;ownerId:string;sourceId:string;title:string;description:string;content:string;kind?:string;courseId?:number;classShared:boolean;status:'草稿'|'待审核'|'已公开'|'审核未通过'|'已撤回';updatedAt:string;reviewReason?:string;reviewedAt?:string;reviewerId?:string;history:{status:string;time:string;reason?:string}[]};
 export type CommunityInteraction={id:string;workId:string;userId:string;kind:'收藏'|'评论';text?:string;time:string};
 export type PeerReview={id:string;workId:string;courseId:number;reviewerId:string;teacherId:string;criteria:string;createdAt:string;score?:number;feedback?:string;submittedAt?:string;cancelledAt?:string};
 export type CommunityData={communityWorks?:CommunityWork[];communityInteractions?:CommunityInteraction[];peerReviews?:PeerReview[]};
@@ -21,6 +21,7 @@ export function communitySourceAvailable(s:Store,w:CommunityWork){
  return owner?.role==='学生端'&&artifactsFor(s,owner).some(a=>a.id===w.sourceId);
 }
 export function communityPublishIssue(s:Store,w:CommunityWork):string|undefined{
+ if(w.serverManaged)return w.publicationBlocked?'作品内容触发公开发布安全规则，请作者修改后重新提交。':undefined;
  if(!communitySourceAvailable(s,w))return '原学习产物或作者授权已失效，请重新选择有效产物。';
  if(contentBlocked(s,w.title+' '+w.description+' '+w.content,'公开发布'))return '作品内容触发公开发布安全规则，请作者修改后重新提交。';
 }
