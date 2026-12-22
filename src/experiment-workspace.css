@@ -362,5 +362,67 @@
 .experiment-participant-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #e8e8f2}
 .experiment-participant-row button{font-size:12px;padding:5px 9px}
 
+/* Project catalogue cards */
+.experiment-workspace .experiment-project-card {
+ display:flex; flex-direction:column; gap:15px; padding:20px;
+ border:1px solid #e1e5ef; border-radius:16px; background:#fff;
+ box-shadow:0 2px 5px #20274408,0 8px 24px #20274405;
+}
+.project-card-top,.project-card-kind,.project-card-facts>div,.project-row-actions {
+ display:flex; align-items:center; gap:8px;
+}
+.project-card-top {justify-content:space-between}
+.project-card-kind {font-size:12px;font-weight:600;color:#5058a0}
+.project-card-icon {
+ width:35px;height:35px;display:grid;place-items:center;border-radius:11px;
+ background:linear-gradient(145deg,#e9e8ff,#f3f0ff);color:#5955c5;
+}
+.project-card-icon svg {width:19px;height:19px}
+.project-card-intro {min-width:0}
+.experiment-workspace .project-card-intro h3 {font-size:18px;line-height:1.45;font-weight:650;letter-spacing:-.025em;margin:0 0 7px}
+.experiment-workspace .project-card-intro p {
+ margin:0;color:#667187;font-size:13px;line-height:1.65;overflow-wrap:anywhere;
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}
+.project-card-intro p span {color:#7b8498;margin-right:5px}
+.project-card-facts {display:grid;gap:8px;padding-top:13px;border-top:1px solid #edf0f5}
+.project-card-facts>div {justify-content:space-between;gap:12px;font-size:13px}
+.project-card-facts span,.project-card-rewards span,.project-activity-stats span {color:#697489}
+.project-card-facts strong {font-weight:550;color:#343d52;text-align:right}
+.project-card-rewards {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;
+ background:#f6f5fd;border:1px solid #e9e6fb;border-radius:11px;padding:12px;
+}
+.project-card-rewards>div {display:flex;flex-direction:column;gap:3px}
+.project-card-rewards>div+div {border-left:1px solid #dedcf1;padding-left:12px}
+.project-card-rewards span {font-size:12px}
+.project-card-rewards strong {font-size:19px;color:#4845ad;font-weight:650;line-height:1.25}
+.project-card-rewards small {font-size:11px;font-weight:500;color:#68649b}
+.experiment-workspace .project-card-actions {margin-top:auto;padding-top:12px;align-items:center;gap:7px}
+.experiment-workspace .project-card-actions .experiment-card-primary {margin-left:auto}
+.project-row-actions {flex-wrap:wrap;justify-content:flex-end}
+.project-activity {width:min(760px,calc(100vw - 28px))}
+.project-activity-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:9px;margin:16px 0}
+.project-activity-stats>div {display:flex;flex-direction:column;gap:5px;border:1px solid #e5e5f1;background:#f8f7ff;border-radius:10px;padding:11px}
+.project-activity-stats span {font-size:12px}
+.project-activity-stats strong {color:#4543a8;font-size:17px}
+.project-activity-list {display:grid;gap:10px}
+.project-activity-list section {border:1px solid #e5e7ef;border-radius:11px;padding:12px}
+.project-activity-list h3 {font-size:15px;margin:0}
+.project-activity-list p {font-size:12px;margin:5px 0}
+@media(max-width:480px) {
+ .experiment-workspace .experiment-project-card {padding:16px}
+ .project-activity-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+.experiment-workspace .experiment-project-card .project-card-actions {
+ width:100%; box-sizing:border-box; border-top:1px solid #e9ecf4;
+}
+.experiment-workspace .experiment-project-card .project-card-actions .primary {
+ background:#5553cb; border-color:#5553cb; color:#fff;
+}
+.experiment-workspace .experiment-project-card .project-card-actions .primary:hover {
+ background:#4745b5; border-color:#4745b5;
+}
 .experiment-catalog-status {display:grid;gap:7px}
 .experiment-catalog-status p {margin:0;color:#68738a;font-size:13px;line-height:1.6}

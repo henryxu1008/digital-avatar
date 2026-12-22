@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {clearLegacyOfficialExperiments,saveExperimentTemplate,templatesFor,assignExperiment,archiveCourseExperimentTemplate,studentExperimentAction,reviewExperiment,experimentClaimInfo} from '../src/experiments.ts';
+import {clearLegacyOfficialExperiments,saveExperimentTemplate,templatesFor,assignExperiment,archiveCourseExperimentTemplate,studentExperimentAction,reviewExperiment,finalizeExperimentReview,experimentClaimInfo} from '../src/experiments.ts';
 import {selfExperimentCatalog,selfExperimentRuns,startSelfExperiment,saveSelfExperiment,discardSelfExperiment} from '../src/self-experiments.ts';
 
 const fields={title:'独立实验',references:'教材',guide:'操作步骤',acceptance:'提交结果',enabled:true};
@@ -143,13 +143,13 @@ test('platform pays students on approval and teacher once after all selected stu
  s=assignExperiment(s,teacher,1,t.id,'2099-03-01',[student.id,other.id]);
  const runs=s.experimentRuns.filter(r=>r.assignmentId===s.experimentAssignments[0].id);
  for(const run of runs){const u=run.studentId===student.id?student:other;s=studentExperimentAction(s,u,run.id,'start');s=studentExperimentAction(s,u,run.id,'submit','成果');}
- const first=reviewExperiment(s,teacher,runs[0].id,true,'通过');
+ const first=finalizeExperimentReview(reviewExperiment(s,teacher,runs[0].id,true,'通过'),admin,runs[0].id,true,'终验通过');
  assert.equal(first.personal[teacher.id].points,teacherBalance);
  assert.equal(first.personal[runs[0].studentId].points,studentBalance+20);
  const returned=reviewExperiment(first,teacher,runs[1].id,false,'补充');
  assert.equal(returned.personal[teacher.id].points,teacherBalance);
  const submitted=studentExperimentAction(returned,runs[1].studentId===student.id?student:other,runs[1].id,'submit','补充成果');
- const complete=reviewExperiment(submitted,teacher,runs[1].id,true,'通过');
+ const complete=finalizeExperimentReview(reviewExperiment(submitted,teacher,runs[1].id,true,'通过'),admin,runs[1].id,true,'终验通过');
  assert.equal(complete.personal[teacher.id].points,teacherBalance+50);
  assert.equal(complete.personal[teacher.id].ledger.filter(l=>l.grantId==='exp-teacher-reward:'+s.experimentAssignments[0].id).length,1);
  assert.equal(reviewExperiment(complete,teacher,runs[1].id,true,'重复'),complete);

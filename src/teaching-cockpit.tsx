@@ -25,7 +25,7 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  const tasks=[
   ...pending.map(w=>({key:'w'+w.id,title:w.title,sub:courseName(w.courseId)+' · '+student(w.studentId),type:'待批阅',button:'批阅作业',action:()=>onWork(w)})),
   ...unpublished.map(w=>({key:'p'+w.id,title:w.title,sub:courseName(w.courseId)+' · '+student(w.studentId),type:'待发布成绩',button:'查看待发布成绩',action:()=>onPage('作业与测验',w.courseId,undefined,'待发布')})),
-  ...review.map(r=>({key:'r'+r.id,title:assignments.find(a=>a.id===r.assignmentId)?.title||'实验成果',sub:courseName(r.courseId)+' · '+student(r.studentId),type:'待验收',button:'查看验收',action:()=>onPage('实验成果',r.courseId,r.id)})),
+  ...review.map(r=>({key:'r'+r.id,title:assignments.find(a=>a.id===r.assignmentId)?.title||'实验成果',sub:courseName(r.courseId)+' · '+student(r.studentId),type:'待验收',button:'教师初验',action:()=>onPage('实验成果',r.courseId,r.id)})),
   ...runs.filter(r=>r.status!=='待验收'&&r.questions?.some(q=>!q.answer)).map(r=>({key:'q'+r.id,title:assignments.find(a=>a.id===r.assignmentId)?.title||'实验答疑',sub:courseName(r.courseId)+' · '+student(r.studentId),type:'待答疑',button:'回复答疑',action:()=>onPage('实验成果',r.courseId,r.id,r.status)}))
  ];
  const pages=Math.max(1,Math.ceil(tasks.length/8)),currentPage=Math.min(taskPage,pages-1);

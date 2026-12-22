@@ -59,7 +59,9 @@ try {
  await btn('开始实验').click();const runDialog=p.getByRole('dialog',{name:'实验详情'});await runDialog.waitFor();
  await runDialog.getByRole('button',{name:'提交成果'}).click();const submission=p.getByRole('dialog',{name:'提交实验成果'});await submission.getByLabel('操作记录与成果说明').fill('已核对资料与来源。');await submission.getByRole('button',{name:'提交',exact:true}).click();await runDialog.getByRole('button',{name:'关闭',exact:true}).click();
  await p.setViewportSize({width:1440,height:900});await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验成果');
- await btn('验收').first().click();const review=p.getByRole('dialog',{name:'实验成果验收'});await review.getByLabel('验收意见').fill('成果符合要求');await review.getByRole('button',{name:'通过并发放'}).click();
+ await btn('教师初验').first().click();const review=p.getByRole('dialog',{name:'教师初验'});await review.getByLabel('验收意见').fill('成果符合要求');await review.getByRole('button',{name:'初验通过并提交终验'}).click();
+ await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
+ await btn('平台终验').first().click();const platformReview=p.getByRole('dialog',{name:'平台终验'});await platformReview.getByLabel('终验意见').fill('平台核验通过');await platformReview.getByRole('button',{name:'终验通过并结算'}).click();
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','我的实验');await p.getByText('已到账 12.5 积分',{exact:true}).waitFor();
  await btn('查看结果').click();await runDialog.getByRole('button',{name:'查看积分流水'}).click();await p.getByRole('heading',{name:'实验积分',exact:true}).first().waitFor();
  const paid=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).personal.S001.ledger.filter(l=>l.reason.startsWith('实验验收奖励')));assert.equal(paid.length,1);assert.equal(paid[0].amount,12.5);
@@ -102,6 +104,9 @@ try {
  await officialEditor.getByRole('button',{name:'发布项目'}).click();
  await p.getByRole('heading',{name:'仅教师安排测试'}).waitFor();
  const adminCard=p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'});
+ await adminCard.getByRole('button',{name:'进度与奖励'}).click();
+ const activity=p.getByRole('dialog',{name:'进度与奖励'});await activity.getByText(/暂无教师领取/).waitFor();
+ await activity.getByRole('button',{name:'关闭',exact:true}).click();
  const filters=p.locator('.experiment-catalog-status');
  p.once('dialog',d=>d.accept());await adminCard.getByRole('button',{name:'下架'}).click();
  await filters.getByRole('button',{name:/^已下架/}).click();
@@ -146,12 +151,21 @@ try {
  await assignedDialog.getByRole('button',{name:'关闭',exact:true}).click();
  await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验成果');
  const resultRow=p.getByRole('row').filter({hasText:'仅教师安排测试'});
- await resultRow.getByRole('button',{name:'验收'}).click();
- const finalReview=p.getByRole('dialog',{name:'实验成果验收'});
- await finalReview.getByLabel('验收意见').fill('通过');
- await finalReview.getByRole('button',{name:'通过并发放'}).click();
+ await resultRow.getByRole('button',{name:'教师初验'}).click();
+ const initialReview=p.getByRole('dialog',{name:'教师初验'});
+ await initialReview.getByLabel('验收意见').fill('通过');
+ await initialReview.getByRole('button',{name:'初验通过并提交终验'}).click();
+ await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','官方实验项目');
+ await p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'}).getByRole('button',{name:'进度与奖励'}).click();
+ const pendingActivity=p.getByRole('dialog',{name:'进度与奖励'});await pendingActivity.getByRole('button',{name:'平台终验'}).click();
+ const finalReview=p.getByRole('dialog',{name:'平台终验'});await finalReview.getByLabel('终验意见').fill('通过');
+ await finalReview.getByRole('button',{name:'终验通过并结算'}).click();
  const balances=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.ok(balances.personal.S001.ledger.some(l=>l.reason.includes('平台实验验收奖励 · 仅教师安排测试')&&l.amount===20));
  assert.ok(balances.personal.T001.ledger.some(l=>l.reason.includes('平台实验指导奖励 · 仅教师安排测试')&&l.amount===50));
+ await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','官方实验项目');
+ await p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'}).getByRole('button',{name:'进度与奖励'}).click();
+ const paidActivity=p.getByRole('dialog',{name:'进度与奖励'});await paidActivity.getByText(/教师奖励 50 积分 · 已到账/).waitFor();await paidActivity.getByText('奖励已到账',{exact:true}).waitFor();
+ await paidActivity.getByLabel('验收状态').selectOption('待平台终验');await paidActivity.getByText('暂无符合筛选条件的记录',{exact:true}).waitFor();
  console.log('Experiment workspace browser flow passed');
 } finally {await browser?.close();server.kill()}

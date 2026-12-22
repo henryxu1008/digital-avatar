@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {seedStore,activeUser,addCourse,setCourseTeachingStatus,updateCourseInformation,publishAssignment,updateScoped} from '../src/identity.ts';
 import {coursePhase,submissionIssue,validTeachingDates,courseReminder,pendingCourseWork,studentWorkStatus,actionableWork,experimentSubmissionIssue} from '../src/course-lifecycle.ts';
 import {submitAssignmentItems,gradeAssignmentItems} from '../src/assignment-items.ts';
-import {assignExperiment,studentExperimentAction,reviewExperiment} from '../src/experiments.ts';
+import {assignExperiment,studentExperimentAction,reviewExperiment,finalizeExperimentReview} from '../src/experiments.ts';
 
 test('course transitions are authorized, sequential and audited',()=>{
  const s=seedStore(),teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
@@ -64,7 +64,7 @@ test('experiment submissions stop at closure and teacher can still review',()=>{
  assert.equal(assignExperiment(s,teacher,1,'E03','2000-01-01'),s);
  assert.equal(assignExperiment(ended,teacher,1,'E03','2099-12-31'),ended);
  assert.equal(studentExperimentAction(ended,student,run.id,'submit','修改'),ended);
- const reviewed=reviewExperiment(ended,teacher,run.id,true,'合格');
+ const reviewed=finalizeExperimentReview(reviewExperiment(ended,teacher,run.id,true,'合格'),activeUser(ended,'A001'),run.id,true,'终验合格');
  assert.equal(reviewed.experimentRuns.find(r=>r.id===run.id).status,'已验收');
 });
 

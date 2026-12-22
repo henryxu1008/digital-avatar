@@ -53,10 +53,10 @@ export function ExperimentEditor({draft,onChange,teacher,official,versions,claim
      <section className="ee-settings">
       <div className="ee-setting"><label className="ee-field"><span> {teacher?'学生完成奖励':'每位学生奖励'} <i>选填</i></span>
        <input type="number" aria-label={teacher?"完成奖励积分":"每位学生奖励积分"} min="0" max="1000000" step="0.0001" placeholder="0" value={draft.rewardPoints??''} aria-invalid={!rewardValid} onChange={e=>patch({rewardPoints:e.target.value===''?undefined:Number(e.target.value)})}/>
-      </label><small> {teacher?'验收通过后由发布教师余额支付。':'学生经教师验收通过后由平台发放一次；自主练习不发奖励。'} 0 表示无奖励。</small>
+      </label><small> {teacher?'验收通过后由发布教师余额支付。':'学生经教师初验和平台终验通过后由平台发放一次；自主练习不发奖励。'} 0 表示无奖励。</small>
       {!rewardValid&&<small role="alert" className="ee-error">请输入 0 至 1000000，最多四位小数。</small>}</div>
       {!teacher&&<>
-       <div className="ee-setting"><label className="ee-field"><span>每位教师奖励积分</span><input type="number" aria-label="每位教师奖励积分" min="0" max="1000000" step="0.0001" placeholder="0" value={draft.teacherRewardPoints??''} onChange={e=>patch({teacherRewardPoints:Number(e.target.value)})}/></label><small>该教师安排的全部学生通过验收后，平台一次性发放。</small></div>
+       <div className="ee-setting"><label className="ee-field"><span>每位教师奖励积分</span><input type="number" aria-label="每位教师奖励积分" min="0" max="1000000" step="0.0001" placeholder="0" value={draft.teacherRewardPoints??''} onChange={e=>patch({teacherRewardPoints:Number(e.target.value)})}/></label><small>该教师安排的全部学生终验通过后，平台一次性发放。</small></div>
        <div className="ee-setting"><label className="ee-field"><span>教师领取次数上限</span><input type="number" aria-label="教师领取次数上限" min="0" max="1000000" step="1" placeholder="不限" value={draft.claimLimit||''} onChange={e=>patch({claimLimit:Number(e.target.value)})}/></label><small>每位教师限领一次，留空表示不限。已领取 {claimUsed} 次。</small>{!claimValid&&<small role="alert" className="ee-error">上限不能低于已领取次数。</small>}</div>
        <div className="ee-setting"><label className="ee-field"><span>每位教师可选学生上限</span><input type="number" aria-label="每位教师可选学生上限" min="0" max="1000000" step="1" placeholder="不限" value={draft.studentsPerTeacher||''} onChange={e=>patch({studentsPerTeacher:Number(e.target.value)})}/></label><small>限制每次领取可指定的人数，留空表示不限。</small></div>
        {!rulesValid&&<small role="alert" className="ee-error">请填写有效的积分和整数名额。</small>}
