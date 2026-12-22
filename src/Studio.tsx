@@ -5,7 +5,8 @@ import {creationPolicy} from './skill-creation-policy'
 import {audiences,historyLimit,parseDraft,recentVersions} from './skill-studio-policy'
 import {useState,useRef,useEffect,useMemo} from 'react'
 import {Sparkles,Plus,Upload,Search,ChevronDown,ArrowLeft,ArrowRight,ArrowUp,BookOpen,FileText,ChartNoAxesCombined,PenLine,GraduationCap,Languages,ClipboardList,Play,History,Ellipsis,Download,Copy,Archive,RotateCcw,Trash2,X,Check,ChevronRight,FlaskConical,Braces,FolderOpen,CloudUpload,Save,MessageSquareText,FileCode2,Package,Users,FilePlus2,Blocks,LayoutGrid,List,NotebookPen,FileCheck2,Bot,SquarePen,SlidersHorizontal} from 'lucide-react'
-import {readSkillMain,exportSkillPackage,packageIssue,fileFromBytes,validPackagePath} from './skill-package'
+import {readSkillMain,exportSkillPackage,packageIssue,fileFromBytes,validPackagePath,packageLimits,packageFileContent} from './skill-package'
+import {externalizeSkillFiles} from './skill-asset-storage'
 import {providerLogos} from './provider-logos'
 import './studio.css'
 import {SkillStudioHeading,SkillStudioColumns} from './skill-studio-layout'
@@ -140,15 +141,15 @@ export function Studio(props:Props){
  async function load(f:File|undefined){
   if(!f)return
   try{
-   if(f.size>524288)throw Error('文件过大，请选择 512 KB 以内的文件')
+   if(f.size>packageLimits.fileBytes)throw Error('文件过大，请选择 10 MB 以内的文件')
    const bytes=new Uint8Array(await f.arrayBuffer())
-   const path='references/'+f.name;if(!validPackagePath(path)||d.extras.some(x=>x.path===path))throw Error('文件名无效或已存在');const extras=[...d.extras,fileFromBytes(path,bytes)];const issue=packageIssue(build({...d,extras}));if(issue)throw Error(issue);update({extras});openFile(path)
+   const path='references/'+f.name;if(!validPackagePath(path)||d.extras.some(x=>x.path===path))throw Error('文件名无效或已存在');const [added]=await externalizeSkillFiles([fileFromBytes(path,bytes)]);const extras=[...d.extras,added];const issue=packageIssue(build({...d,extras}));if(issue)throw Error(issue);update({extras});openFile(path)
   }catch(e){err(e instanceof Error?e.message:"文件处理失败")}
  }
  const fileList=build(d).files,chosen=fileList.find(x=>x.path===file)||fileList[0]
- function applyFile(){
+ async function applyFile(){
   try{const content=raw.slice(1);if(file==='SKILL.md'){const main=readSkillMain({slug:'',files:[{path:file,encoding:'utf8',content}]});update({main:{path:file,encoding:"utf8",content},slug:main.slug,desc:main.description,instruction:main.instruction})}
-   else update({extras:d.extras.map(x=>x.path===file?{...x,content}:x)})
+   else {const extras=await externalizeSkillFiles(d.extras.map(x=>x.path===file?{...x,content}:x));const issue=packageIssue(build({...d,extras}));if(issue)return err(issue);update({extras})}
    editRaw('');flash('文件修改已应用')
   }catch(e){err(e instanceof Error?e.message:"文件处理失败")}
  }
@@ -217,7 +218,7 @@ export function Studio(props:Props){
     <div className="filetab">{fileList.map(f=><button className={file===f.path?'on':''} key={f.path} onClick={()=>raw?err('请先应用文件修改'):openFile(f.path)}><FileCode2/>{f.path}</button>)}</div>
     <div className="sa"><button disabled={!!raw} onClick={()=>{rename('scripts/test.py');pop('file')}}><FilePlus2/>新建文件</button><button disabled={!!raw} onClick={()=>refFile.current?.click()}><Upload/>添加参考资料</button>
     {file!=='SKILL.md'&&<button disabled={!!raw} onClick={()=>{update({extras:d.extras.filter(f=>f.path!==file)});openFile('SKILL.md')}}>移除文件</button>}</div>
-    {chosen.encoding==='utf8'?<textarea className="scode" aria-label="文件内容" rows={14} spellCheck={false} value={raw?raw.slice(1):chosen.content} onChange={e=>editRaw(' '+e.target.value)}/>:<p>二进制附件，导出时保留原文件。</p>}
+    {chosen.encoding==='utf8'?<textarea className="scode" aria-label="文件内容" rows={14} spellCheck={false} value={raw?raw.slice(1):packageFileContent(chosen)} onChange={e=>editRaw(' '+e.target.value)}/>:<p>二进制附件，导出时保留原文件。</p>}
     {raw&&<div className="sa"><button onClick={()=>editRaw('')}>取消修改</button><button className="sp" onClick={applyFile}>应用文件修改</button></div>}
     <p>SKILL.md 的描述和正文与配置联动。脚本只编辑，不执行。ZIP 不包含平台发布记录和开放范围。</p></>}
    {tab==='调试'&&<><div className="srow"><h3>测试输入</h3><button disabled={!d.sample} onClick={()=>{sample();show('');test('')}}>填入示例</button></div>

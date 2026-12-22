@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {zipSync,strToU8} from 'fflate';
-import {makeSkillPackage,readSkillMain,packageIssue,exportSkillPackage,importSkillPackage,packageRuntimeText,syncSkillMain,versionPackage} from '../src/skill-package.ts';
+import {makeSkillPackage,readSkillMain,packageIssue,exportSkillPackage,importSkillPackage,packageRuntimeText,syncSkillMain,versionPackage,packageLimits} from '../src/skill-package.ts';
 import {seedStore,activeUser} from '../src/identity.ts';
 import {saveSkill,skillsFor} from '../src/student-skills.ts';
 import {snapshotProductSkill,productSkillInstruction,validProductSkillSnapshot} from '../src/product-skill-snapshot.ts';
@@ -10,6 +10,19 @@ import {parseInstructionDraft,instructionSkillInput} from '../src/skill-creation
 
 const reference={path:'references/guide.md',encoding:'utf8',content:'公共产品具有非排他性。'};
 const make=()=>makeSkillPackage('public-economics','解释公共经济学','阅读 references/guide.md 后回答。',[reference,{path:'assets/template.bin',encoding:'base64',content:'AAEC'}]);
+
+test('expanded package limits enforce file count, individual and total size',()=>{
+ assert.deepEqual(packageLimits,{files:100,bytes:30*1024*1024,fileBytes:10*1024*1024,zipBytes:10*1024*1024});
+ const p=makeSkillPackage('large','用途','执行说明');
+ const files=Array.from({length:100},(_,i)=>({path:'assets/'+i+'.txt',encoding:'utf8',content:'x'}));
+ assert.equal(packageIssue({...p,files:[...p.files,...files.slice(0,99)]}),'');
+ assert.ok(packageIssue({...p,files:[...p.files,...files]}));
+ const large='x'.repeat(packageLimits.fileBytes+1);
+ assert.ok(packageIssue({...p,files:[...p.files,{path:'assets/large.txt',encoding:'utf8',content:large}]}));
+ const chunk=large.slice(0,8*1024*1024);
+ assert.ok(packageIssue({...p,files:[...p.files,...files.slice(0,4).map(f=>({...f,content:chunk}))]}));
+ assert.throws(()=>importSkillPackage(new Uint8Array(packageLimits.zipBytes+1)),/10 MB/);
+});
 
 test('skill packages round trip with binary assets and bounded text references',()=>{
  const p=make();assert.equal(packageIssue(p),'');

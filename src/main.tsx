@@ -1,4 +1,5 @@
 import {SettlementWorkbench} from './settlement-workbench';
+import {hydrateSkillAssets,exportSkillAssetBackup,restoreSkillAssetBackup} from './skill-asset-storage';
 import {SkillCreationSettings} from './skill-creation-settings';
 import {SandboxAdmin} from './sandbox-admin';
 import {Operations} from './operations';
@@ -222,8 +223,10 @@ function PersistentApp(){
   if(persistStore(window.localStorage,store)){lastStored.current=JSON.stringify(store);return}
  }catch{}mark('write')},[store]);
  useEffect(()=>{
-  function changed(e:StorageEvent){if(e.key!==STORE_KEY&&e.key!==null)return;
+  async function changed(e:StorageEvent){if(e.key!==STORE_KEY&&e.key!==null)return;
    if(blocked.current||!e.newValue||!validStoredData(e.newValue)){mark('conflict');return}
+   try{await hydrateSkillAssets(e.newValue)}catch{mark('conflict');return}
+   if(localStorage.getItem(STORE_KEY)!==e.newValue)return;
    lastStored.current=e.newValue;setStore(loadStore());
   }
   window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed);
@@ -238,17 +241,19 @@ function PersistentApp(){
   if((blocked.current==='invalid'||blocked.current==='conflict')&&!window.confirm('继续将用当前页面数据覆盖浏览器中的数据。请先备份需要保留的内容。确定覆盖？'))return;
   try{if(persistStore(window.localStorage,store)){lastStored.current=JSON.stringify(store);mark(null);return}}catch{}mark('write');
  }
- function downloadBackup(stored=false){
+ async function downloadBackup(stored=false){
   let raw=JSON.stringify(store,null,2);
   if(stored){try{raw=localStorage.getItem(STORE_KEY)||raw}catch{}}
+  try{raw=await exportSkillAssetBackup(raw)}catch(e){setRestoreError(e instanceof Error?e.message:'备份技能附件失败');return}
   const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=stored?'digital-avatar-stored-backup.json':'digital-avatar-current-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  async function restoreBackup(file?:File){
   if(!file)return;setRestoreError('');
   try{
-   if(file.size>10*1024*1024)throw Error('备份文件过大。');
-   const raw=await file.text();if(!validStoredData(raw))throw Error('备份格式无效，未恢复。');
+   if(file.size>512*1024*1024)throw Error('备份文件过大。');
+   const backup=await file.text();if(!validStoredData(backup))throw Error('备份格式无效，未恢复。');
    if(!window.confirm('恢复将覆盖浏览器中的项目数据。请先备份当前内容。确定恢复？'))return;
+   const raw=await restoreSkillAssetBackup(backup);
    localStorage.setItem(STORE_KEY,raw);allowUnload.current=true;location.reload();
   }catch(e){setRestoreError(e instanceof Error?e.message:'恢复失败，请检查浏览器存储空间。')}
   finally{if(restoreInput.current)restoreInput.current.value=''}
@@ -675,4 +680,13 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  </div>
 }
 function LocalizedRoot(){const language=useLanguage();useEffect(()=>{document.documentElement.lang=language==='zh'?'zh-CN':'en'},[language]);return <PersistentApp/>}
-createRoot(document.getElementById('root')!).render(<LocalizedRoot/>);
+const root=createRoot(document.getElementById('root')!);
+async function startApp(){
+ try{
+  let raw:string|null=null;try{raw=localStorage.getItem(STORE_KEY)}catch{/* Existing storage diagnostics handle this. */}
+  await hydrateSkillAssets(raw);root.render(<LocalizedRoot/>);
+ }catch(e){
+  root.render(<main role="alert" style={{padding:24}}><h2>技能附件读取失败</h2><p>{e instanceof Error?e.message:'请检查浏览器存储权限。'}</p><p>原有数据尚未覆盖，请恢复浏览器存储或重新加载。</p><button onClick={()=>location.reload()}>重新加载</button></main>);
+ }
+}
+void startApp();

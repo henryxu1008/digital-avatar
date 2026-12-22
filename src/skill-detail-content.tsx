@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import type {StudentSkill} from './student-skills';
-import {makeSkillPackage} from './skill-package';
+import {makeSkillPackage,packageFileContent} from './skill-package';
 import {FileCode2,Info} from 'lucide-react';
 
 const types={string:'文本',number:'数字',boolean:'布尔值'};
@@ -27,6 +27,6 @@ export function SkillDetailPackage({skill}:{skill:StudentSkill}){
  const file=pkg.files.find(f=>f.path===path)||pkg.files[0];
  return <div className="skill-detail-package"><p className="muted">查看技能包文件。SKILL.md 与技能配置同步。</p>
   <div className="skill-detail-package-grid"><nav aria-label="技能包文件">{pkg.files.map(f=><button key={f.path} aria-pressed={file?.path===f.path} onClick={()=>setPath(f.path)}><FileCode2 size={15}/>{f.path}</button>)}</nav>
-  <div className="skill-detail-file"><strong>{file?.path}</strong>{file?.encoding==='utf8'?<pre>{file.content}</pre>:<p>二进制附件已保留，无法在此预览。</p>}</div></div>
+  <div className="skill-detail-file"><strong>{file?.path}</strong>{file?.encoding==='utf8'?<pre>{packageFileContent(file)}</pre>:<p>二进制附件已保留，无法在此预览。</p>}</div></div>
  </div>;
 }
