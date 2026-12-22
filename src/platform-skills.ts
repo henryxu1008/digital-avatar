@@ -20,7 +20,7 @@ export function visiblePlatformSkills(s:Store,u:User):PlatformSkill[]{
  const actor=activeUser(s,u.id);return actor&&(actor.role==='教师端'||actor.role==='学生端')?platformSkills(s).filter(k=>k.roles.includes(actor.role as '教师端'|'学生端')):[];
 }
 export function builtinSkillsFor(s:Store,u:User):StudentSkill[]{
- return visiblePlatformSkills(s,u).map(k=>({id:k.id,name:k.name,description:k.description,kind:'builtin',fields:k.fields,outputSchema:k.outputSchema,config:k.instruction,skillPackage:k.skillPackage,enabled:k.enabled,avatarIds:(s.personal[u.id]?.skillBindings?.[k.id]||[]).filter(id=>s.personal[u.id]?.avatars.some(a=>a.id===id)),updatedAt:k.updatedAt}));
+ return visiblePlatformSkills(s,u).map(k=>({id:k.id,name:k.name,description:k.description,category:k.category,kind:'builtin',fields:k.fields,outputSchema:k.outputSchema,config:k.instruction,skillPackage:k.skillPackage,enabled:k.enabled,avatarIds:(s.personal[u.id]?.skillBindings?.[k.id]||[]).filter(id=>s.personal[u.id]?.avatars.some(a=>a.id===id)),updatedAt:k.updatedAt}));
 }
 export function platformSkillIssue(s:Store,k:PlatformSkill):string{
  const existing=platformSkills(s).find(x=>x.id===k.id);

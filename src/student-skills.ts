@@ -9,7 +9,7 @@ export type SkillKind='builtin'|'prompt'|'HTTPAPI'|'script'|'agent';
 export const skillBackends=['Python','JavaScript','Node.js','无头浏览器'] as const;
 export type SkillBackend=typeof skillBackends[number];
 export type SkillField={name:string;type:'string'|'number'|'boolean';required:boolean};
-export type StudentSkill={id:string;name:string;description:string;kind:SkillKind;fields:SkillField[];outputSchema:string;config:string;backend?:SkillBackend;skillPackage?:SkillPackage;avatarIds:number[];enabled:boolean;updatedAt:string};
+export type StudentSkill={id:string;name:string;description:string;category?:string;kind:SkillKind;fields:SkillField[];outputSchema:string;config:string;backend?:SkillBackend;skillPackage?:SkillPackage;avatarIds:number[];enabled:boolean;updatedAt:string};
 export type SkillInput=Omit<StudentSkill,'id'|'updatedAt'>&{id?:string};
 function own(s:Store,u:User){const a=activeUser(s,u.id);return isPersonalUser(a)?s.personal[a.id]:undefined}
 export function skillsFor(s:Store,u:User):StudentSkill[]{const p=own(s,u);if(!p)return [];return [...builtinSkillsFor(s,u),...(p.skills||[]).map(k=>({...k,avatarIds:k.avatarIds.filter(id=>p.avatars.some(a=>a.id===id))}))]}

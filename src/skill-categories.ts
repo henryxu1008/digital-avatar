@@ -18,14 +18,15 @@ export function skillCategoryReferences(s:Store,name:string){
 }
 function permitted(s:Store,u:User){const a=activeUser(s,u.id);return a&&canManageAdminPage(s,a,'技能管理')?a:undefined}
 function validName(name:string){return !!name&&name.length<=40&&!reserved.includes(name)}
+const sameName=(a:string,b:string)=>a.trim().toLocaleLowerCase()===b.trim().toLocaleLowerCase();
 export function addSkillCategory(s:Store,u:User,name:string):Store{
  const actor=permitted(s,u),rows=skillCategorySettings(s),value=name.trim();
- if(!actor||!validName(value)||rows.some(c=>c.name===value))return s;
+ if(!actor||!validName(value)||rows.some(c=>sameName(c.name,value)))return s;
  return audit({...s,skillCategories:[...rows,{name:value,enabled:true}]},actor,'新增技能分类 '+value);
 }
 export function renameSkillCategory(s:Store,u:User,name:string,nextName:string):Store{
  const actor=permitted(s,u),rows=skillCategorySettings(s),value=nextName.trim();
- if(!actor||!validName(value)||!rows.some(c=>c.name===name)||rows.some(c=>c.name===value))return s;
+ if(!actor||!validName(value)||value===name||!rows.some(c=>c.name===name)||rows.some(c=>c.name!==name&&sameName(c.name,value)))return s;
  const draft=(d:NonNullable<Store['skillStudio']>[number]['data'])=>d.category===name?{...d,category:value}:d;
  return audit({...s,skillCategories:rows.map(c=>c.name===name?{...c,name:value}:c),
   platformSkills:platformSkills(s).map(k=>k.category===name?{...k,category:value}:k),

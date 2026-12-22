@@ -137,7 +137,7 @@ export function Studio(props:Props){
    const bytes=new Uint8Array(await f.arrayBuffer())
    if(ref){const path='references/'+f.name;if(!validPackagePath(path)||d.extras.some(x=>x.path===path))throw Error('文件名无效或已存在');const extras=[...d.extras,fileFromBytes(path,bytes)];const issue=packageIssue(build({...d,extras}));if(issue)throw Error(issue);update({extras});openFile(path);return}
    const pkg=importSkillPackage(bytes),main=readSkillMain(pkg)
-   open(null,'技能包');set({...blank(),name:main.slug,main:pkg.files.find(f=>f.path==='SKILL.md'),slug:main.slug,desc:main.description,instruction:main.instruction,extras:pkg.files.filter(x=>x.path!=='SKILL.md')});flash('已读取技能包，请核对并保存')
+   open(null,'技能包');set({...blank(),category:enabledCats[0]||'',name:main.slug,main:pkg.files.find(f=>f.path==='SKILL.md'),slug:main.slug,desc:main.description,instruction:main.instruction,extras:pkg.files.filter(x=>x.path!=='SKILL.md')});flash('已读取技能包，请核对并保存')
   }catch(e){err(e instanceof Error?e.message:"文件处理失败")}
  }
  const fileList=build(d).files,chosen=fileList.find(x=>x.path===file)||fileList[0]

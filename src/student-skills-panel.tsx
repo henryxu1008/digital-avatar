@@ -8,6 +8,7 @@ import './student-skills.css';
 import {PersonalSkillStudio} from './personal-skill-studio';
 import {useSkillDialog} from './skill-dialog';
 import {officialSkillExample} from './platform-skill-templates';
+import {skillCategorySettings} from './skill-categories';
 import {SkillPackageEditor} from './skill-package-editor';
 import {importSkillPackage,readSkillMain,packageLimits} from './skill-package';
 import {Trash2, Layers3, Plus, Upload, Search, PackageOpen, RotateCcw} from 'lucide-react';
@@ -20,6 +21,10 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const skills=skillsFor(store,user),avatars=store.personal[user.id]?.avatars||[];
  const [query,setQuery]=useState(''),[kind,setKind]=useState('全部'),[detail,setDetail]=useState(''),[draft,setDraft]=useState<SkillInput|null>(null),[remove,setRemove]=useState(''),[raw,setRaw]=useState('{}'),[receipt,setReceipt]=useState<ReturnType<typeof testSkillInput>|null>(null);
  const [scope,setScope]=useState('全部'),[page,setPage]=useState(1),[tab,setTab]=useState('技能配置'),[values,setValues]=useState<Record<string,string>>({}),[advanced,setAdvanced]=useState(false),[avatarQuery,setAvatarQuery]=useState(''),[avatarPage,setAvatarPage]=useState(1),[targetQuery,setTargetQuery]=useState(''),[formError,setFormError]=useState('');
+ const [category,setCategory]=useState('全部');
+ const visibleCategories=new Set(skills.filter(k=>k.kind==='builtin'&&k.category).map(k=>k.category!));
+ const categories=[...new Set([...skillCategorySettings(store).map(c=>c.name),...visibleCategories])].filter(c=>visibleCategories.has(c));
+ useEffect(()=>{if(scope==='我创建的'||kind!=='全部'&&kind!=='builtin'||category!=='全部'&&!categories.includes(category)){setCategory('全部');setPage(1)}},[scope,kind,category,categories.join('|')]);
  const [studioInitial,setStudioInitial]=useState<SkillInput|null>(null);
  const [studioOpen,setStudioOpen]=useState(false),[editorAdvanced,setEditorAdvanced]=useState(false);
  const [packageEdit,setPackageEdit]=useState<SkillInput|null>(null);const packageImport=useRef<HTMLInputElement>(null);
@@ -54,7 +59,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const pendingDelete = skills.find(skill => skill.id === remove && skill.kind !== 'builtin');
  const selected=skills.find(k=>k.id===detail);
  useSkillDialog(packageEdit||studioOpen?'':pendingDelete?'delete:'+pendingDelete.id:draft?'edit:'+(draft.id||'new'):selected?'detail:'+selected.id:'',()=>{if(pendingDelete){setRemove('');open(pendingDelete.id)}else if(draft)closeDraft();else setDetail('')});
- const shown=skills.filter(k=>(scope==='全部'||(scope==='平台提供'?k.kind==='builtin':k.kind!=='builtin'))&&(kind==='全部'||k.kind===kind)&&[k.name,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const shown=skills.filter(k=>(scope==='全部'||(scope==='平台提供'?k.kind==='builtin':k.kind!=='builtin'))&&(kind==='全部'||k.kind===kind)&&(category==='全部'||k.kind==='builtin'&&k.category===category)&&[k.name,k.description,k.category].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(shown.length/10)),current=Math.min(page,pages);
  useEffect(()=>{if(page>pages)setPage(pages)},[page,pages]);
  const open=(id:string,t='技能配置')=>{setDetail(id);setTab(t);setRaw('{}');setValues({});setAdvanced(false);setReceipt(null);setAvatarQuery('');setAvatarPage(1);setEligibleQuery('');setEligiblePage(1);setDraft(null)};
@@ -122,21 +127,22 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
    <div className="skill-library-filters">
     <div className="skill-library-search"><Search size={16} aria-hidden="true"/><input ref={searchInput} aria-label="搜索技能" placeholder="搜索名称或用途" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>{query&&<button type="button" className="skill-search-clear" aria-label="清除搜索" onClick={()=>{setQuery('');setPage(1);searchInput.current?.focus()}}>×</button>}</div>
     {scope!=='平台提供'&&<select aria-label="技能类型筛选" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}><option value="全部">全部类型</option>{kinds.filter(k=>scope==='全部'||k!=='builtin').map(k=><option key={k} value={k}>{k==='builtin'?'平台技能':labels[k]}</option>)}</select>}
+    {scope!=='我创建的'&&(kind==='全部'||kind==='builtin')&&categories.length>0&&<select aria-label="平台技能分类筛选" value={category} onChange={e=>{setCategory(e.target.value);setPage(1)}}><option value="全部">全部平台分类</option>{categories.map(c=><option key={c}>{c}</option>)}</select>}
    </div>
   </div>
    <div className="skill-card-grid" role="list" aria-label="技能列表">
  {shown.slice((current-1)*10,current*10).map(k=><article key={k.id} className="skill-card" role="listitem" aria-label={k.name}>
-  <div className="skill-card-top"><span className="skill-kind">{k.kind==='builtin'?'平台提供':labels[k.kind]+' · 本人创建'}</span><span className={'skill-state '+(skillAvailability(store,user,k)==='已启用'?'is-enabled':'is-unavailable')}>{skillAvailability(store,user,k)}</span></div>
+  <div className="skill-card-top"><span className="skill-kind">{k.kind==='builtin'?'平台提供'+(k.category?' · '+k.category:''):labels[k.kind]+' · 本人创建'}</span><span className={'skill-state '+(skillAvailability(store,user,k)==='已启用'?'is-enabled':'is-unavailable')}>{skillAvailability(store,user,k)}</span></div>
   <div className="skill-card-content"><h3 title={k.name}>{k.name}</h3><p title={k.description||'未填写用途'}>{k.description||'未填写用途'}</p></div>
   <div className="skill-card-meta"><div><span>使用分身</span>{k.avatarIds.length?<button className="skill-usage-link" onClick={()=>open(k.id,'使用情况')}>{k.avatarIds.length} 个分身</button>:<strong>未使用</strong>}</div><div><span>更新时间</span><strong>{k.updatedAt?new Date(k.updatedAt).toLocaleDateString('zh-CN'):'—'}</strong></div></div>
   <div className="skill-card-footer"><button className="skill-card-view" aria-label={'查看技能 '+k.name} onClick={()=>open(k.id)}>查看详情</button></div>
  </article>)}
  </div>
  {!shown.length&&<div className="skill-library-empty" role="status">
-   <span className="skill-library-empty-icon" aria-hidden="true">{query||kind!=='全部'?<Search size={23}/>:<PackageOpen size={24}/>}</span>
-   <h2>{query||kind!=='全部'?'没有匹配的技能':scope==='平台提供'?'暂无平台技能':scope==='我创建的'?'还没有自建技能':'技能库暂无内容'}</h2>
-   <p>{query||kind!=='全部'?'试试其他关键词，或清除筛选条件。':scope==='平台提供'?'平台提供的技能会按角色授权显示在这里。':'创建技能或导入包含 SKILL.md 的 ZIP 技能包。'}</p>
-   {(!!query||kind!=='全部')&&<button type="button" className="skill-library-secondary" onClick={()=>{setQuery('');setKind('全部');setPage(1)}}><RotateCcw size={15}/>清除筛选</button>}
+   <span className="skill-library-empty-icon" aria-hidden="true">{query||kind!=='全部'||category!=='全部'?<Search size={23}/>:<PackageOpen size={24}/>}</span>
+   <h2>{query||kind!=='全部'||category!=='全部'?'没有匹配的技能':scope==='平台提供'?'暂无平台技能':scope==='我创建的'?'还没有自建技能':'技能库暂无内容'}</h2>
+   <p>{query||kind!=='全部'||category!=='全部'?'试试其他关键词，或清除筛选条件。':scope==='平台提供'?'平台提供的技能会按角色授权显示在这里。':'创建技能或导入包含 SKILL.md 的 ZIP 技能包。'}</p>
+   {(!!query||kind!=='全部'||category!=='全部')&&<button type="button" className="skill-library-secondary" onClick={()=>{setQuery('');setKind('全部');setCategory('全部');setPage(1)}}><RotateCcw size={15}/>清除筛选</button>}
   </div>}
  {shown.length>0&&<div className="skill-library-pagination"><span>共 {shown.length} 项{pages>1&&' · 第 '+current+' / '+pages+' 页'}</span>{pages>1&&<div className="actions"><button disabled={current<=1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current>=pages} onClick={()=>setPage(current+1)}>下一页</button></div>}</div>}</section>
  {pendingDelete && <div className="overlay">
