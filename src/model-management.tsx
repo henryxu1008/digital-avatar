@@ -61,6 +61,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const [testing,setTesting]=useState<number|null>(null),[key,setKey]=useState(''),[question,setQuestion]=useState('你好，请介绍一下你的能力。'),[result,setResult]=useState(''),[busy,setBusy]=useState(false);
  const [testMode,setTestMode]=useState<'text'|MediaTask>('text'),[preview,setPreview]=useState<{url:string;task:MediaTask}|undefined>();
  const [otherKey,setOtherKey]=useState(false);
+ const [providerShortcut,setProviderShortcut]=useState(0);
  const [deleting,setDeleting]=useState<number|null>(null);
  const [disabling,setDisabling]=useState<number|null>(null),[reviewUpdate,setReviewUpdate]=useState(false);
  const [discardPrompt,setDiscardPrompt]=useState(false),[reviewWarnings,setReviewWarnings]=useState<string[]>([]),[reviewReferences,setReviewReferences]=useState(false);
@@ -269,7 +270,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const testProvider=providers.find(p=>p.name===current?.provider);
  const localTest=testMode==='text'?isLocalConnection(currentConnection):current?.mediaBilling?.scope==='local';
  const showKey=otherKey||(!savedKey&&!testProvider&&!localTest);
- const configureTestProvider=()=>{if(!testProvider)return;chooseVendor(testProvider.name);resetFilters();close();requestAnimationFrame(()=>document.querySelector('.vendor-main')?.scrollIntoView({block:'start',behavior:'smooth'}))};
+ const configureTestProvider=()=>{if(!testProvider)return;chooseVendor(testProvider.name);setProviderShortcut(n=>n+1);resetFilters();close()};
  const testModes:('text'|MediaTask)[]=current?[
   ...(configuredModel(current)?['text' as const]:[]),
   ...(validMediaBilling(current,current.mediaBilling)?mediaTasks.filter(t=>!!current.mediaBilling?.rates[t]):[])
@@ -378,9 +379,9 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
 
  return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">共 {store.models.length} 个模型 · {store.models.filter(m=>m.enabled).length} 个已启用 · {store.models.filter(m=>!declaredTasks(m).length).length} 个待确认能力</p><p className="muted">课程答疑和技能创建自动使用已启用、具备文本能力和积分费率的服务端模型。</p>{syncError&&<p role="alert">模型目录同步失败 · {syncError} <button onClick={()=>setSyncRetry(n=>n+1)}>重试同步</button></p>}</div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
  <div className="vendor-layout">
- <ProviderList owner={user.id} models={store.models} value={vendor} onChange={v=>{chooseVendor(v);resetFilters()}}/>
+ <ProviderList owner={user.id} models={store.models} value={vendor} onChange={v=>{chooseVendor(v);setProviderShortcut(0);resetFilters()}}/>
  <div className="vendor-main">
- {selectedProvider?<ProviderPanel key={vendor} p={selectedProvider} models={store.models} onChange={()=>updateKeys(n=>n+1)} owner={user.id} onImport={(p,names,hints)=>{
+ {selectedProvider?<ProviderPanel key={vendor+':'+providerShortcut} startWithKey={providerShortcut>0} p={selectedProvider} models={store.models} onChange={()=>updateKeys(n=>n+1)} owner={user.id} onImport={(p,names,hints)=>{
   const actor=authorized();if(!actor)return;
   const added=newModels(store.models,store.nextModelId||1,p,names,hints);
   const updated=backfillModels(store.models,p,names,hints);
