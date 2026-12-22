@@ -3,7 +3,12 @@ import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
 import {generalChats,generalRoute,completeGeneralTurn,generalContext} from './general-conversation';
 import {requestModelConnection} from './model-connection';
-import {providerKey,serverModel,serverChat} from './provider-catalog';
+import {courseAIAvailable,courseAIGateway} from './course-ai-gateway';
+import type {CourseAIConfig} from './course-ai-gateway';
+import {studentModelReady} from './student-ai-client';
+import {automaticTextModels} from './smart-model-routing';
+import {routingFor} from './model-routing';
+import type {GrsaiResult} from './grsai-client';
 import {ComposerTools} from './composer-tools';
 import {AttachmentView,PendingAttachment,attachmentIssue,storeChatAttachment,removeChatAttachment} from './chat-attachments';
 import {isImageAttachment,readModelImage,modelImageIssue} from './model-image-input';
@@ -37,17 +42,29 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
   if(issue){setError(issue);return}
   const text=draft.trim()||(file?(isImageAttachment(file)?'请描述这张图片。':'请总结附件。'):'');
   if(contentBlocked(store,text,'对话输入')){setError('消息未通过内容安全规则，请调整后重试。');return}
-  const selected=generalRoute(store,user,text,isImageAttachment(file),preferredModelId);
+  const imageRequested=isImageAttachment(file);
+  let selected=generalRoute(store,user,text,imageRequested,preferredModelId);
   if(!selected){setError('暂无符合本轮能力、权限及积分费率要求的模型，请联系管理员。');return}
-  const {model,connection,local}=selected,key=providerKey(user.id,model),remote=serverModel(user.id,model);
-  if(!local&&!key&&!remote){setError('当前模型缺少可用的服务端密钥，请联系管理员。');return}
   if(!(store.personal[user.id]?.points>0)){setError('可用积分不足。');return}
-  const authorization=authorizeToken(store,user,model.id,'通用对话','个人');
-  if(!authorization){setError('当前模型或可用积分无法授权本轮调用。');return}
   running.current=true;setBusy(true);setError('');
   const abort=new AbortController();controller.current=abort;
   let attachment:Awaited<ReturnType<typeof storeChatAttachment>>|undefined;
   try{
+   let shared:CourseAIConfig|undefined;
+   // Local development can call a local model directly. Shared cloud models use the gateway.
+   if(!(import.meta.env.DEV&&selected.local)){
+    const available=await courseAIAvailable(abort.signal),policy=routingFor(store);
+    const candidates=preferredModelId===undefined&&policy.automaticRouting
+     ?automaticTextModels(store,'general',false,true,policy.smartRouting?.preferLowCost??true).map(m=>generalRoute(store,user,text,imageRequested,m.id)).filter((r):r is NonNullable<typeof r>=>!!r)
+     :[selected];
+    for(const candidate of candidates){const config=available.configs.find(c=>studentModelReady(candidate.model,c));
+     if(config){selected=candidate;shared=config;break}}
+    if(!shared)throw Error('平台模型尚未同步到服务端，请联系管理员检查网关及供应商密钥保存状态。');
+    if(imageRequested)throw Error('当前共享网关暂不支持图片输入，请使用文本或联系管理员。');
+   }
+   const {model,connection}=selected;
+   const authorization=authorizeToken(store,user,model.id,'通用对话','个人');
+   if(!authorization)throw Error('当前模型或可用积分无法授权本轮调用。');
    let documentText:string|undefined;
    if(file&&!isImageAttachment(file)){
     const sections=await readCourseAttachment(file);
@@ -59,14 +76,13 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    }
    const messages=generalContext(chat,text,documentText,file?.name);
    const image=file&&isImageAttachment(file)?await readModelImage(file):undefined;
-   if(remote&&image)throw Error('当前服务端密钥通道暂不支持图片，请联系管理员配置支持图片的通道。');
-   const result=remote?await serverChat(user.id,model,'请根据用户的问题提供准确、有帮助的回答。',messages.map(m=>m.role+': '+m.content).join('\n'),abort.signal):
-    await requestModelConnection(connection,model.name,key,messages,abort.signal,true,image);
+   const result=shared?await courseAIGateway<GrsaiResult>('general-ai-chat',{modelId:model.id,revision:shared.revision,id:authorization.id,messages},abort.signal):
+    await requestModelConnection(connection,model.name,'',messages,abort.signal,true,image);
    if(file)attachment=await storeChatAttachment(file,limit);
    if(abort.signal.aborted)throw Error('已停止等待。');
-   const current=latest.current,updated=generalRoute(current,user,text,!!image,preferredModelId);
+   const current=latest.current,updated=generalRoute(current,user,text,!!image,preferredModelId??model.id);
    if(!updated||updated.model.id!==model.id||updated.model.name!==model.name||JSON.stringify(updated.connection)!==JSON.stringify(connection))throw Error('模型配置或授权已变更，请重新发送。');
-   const completed=completeGeneralTurn(current,user,id,model.id,text,result,attachment,preferredModelId,authorization,documentText);
+   const completed=completeGeneralTurn(current,user,id,model.id,text,result,attachment,preferredModelId??model.id,authorization,documentText);
    if(!completed)throw Error('本轮无法结算，请检查积分、模型费率和内容安全规则。');
    latest.current=completed.store;setStore(completed.store);setDraft('');setFile(null);onCreated(completed.id);
   }catch(e){if(attachment)await removeChatAttachment(attachment.id);setError(abort.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。')}
