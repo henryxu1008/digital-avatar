@@ -925,4 +925,25 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 正在检查声音服务…|Checking voice service…
 继续创建|Continue creating
 请联系管理员在「资源与能力 → 声音库管理」配置声音渠道并开放私人音色。静态站点还需要部署声音网关。|Ask an administrator to configure a voice provider and enable private voices under Resources and capabilities → Voice library management. Static sites also require a deployed voice gateway.
-重新检查|Check again`;
+重新检查|Check again
+不指定官方音色|No official voice
+分身声音|Avatar voice
+原选音色|Previously selected voice
+原选音色不可用，请重新选择或清除。|The previous voice is unavailable. Select another voice or clear it.
+官方音色|Official voice
+已失效|Unavailable
+暂无启用的官方音色，请在声音库管理中添加。|No official voices are enabled. Add one in voice library management.
+请先在声音库管理中启用声音服务。|Enable the voice service in voice library management first.
+选择声音库管理中已启用的官方音色。官方分身不使用师生的私人音色。|Choose an enabled official voice. Official avatars cannot use teachers' or students' private voices.
+（加载中）|(Loading)
+分身音色|Avatar voice
+创建后录制新的私人音色|Record a new private voice after creation
+声音服务已停用，可先创建分身。|The voice service is disabled. You can still create the avatar.
+暂不设置|Set later
+暂无官方音色。|No official voices available.
+选择平台提供的官方音色，或使用本人声音库中的私人音色。也可以创建分身后录制新音色。|Choose an official voice or a private voice from your library. You can also record a new voice after creating the avatar.
+所选官方音色已停用或移除，请重新选择或清除。|The selected official voice was disabled or removed. Select another voice or clear it.
+无法验证官方音色，请检查声音服务后重试，或清除音色选择。|The official voice could not be verified. Check the voice service and retry, or clear the selection.
+官方音色已停用或不可用。|The official voice is disabled or unavailable.
+分身已创建，音色未保存，请在声音设置中重新选择。|The avatar was created, but its voice was not saved. Select it again in voice settings.
+创建中…|Creating…`;
