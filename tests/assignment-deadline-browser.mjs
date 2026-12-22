@@ -29,6 +29,7 @@ try{
  await button('调整截止日期').click();dialog=p.getByRole('dialog',{name:'调整实验截止日期'});
  await dialog.getByLabel('新截止日期').fill('2099-02-01');await dialog.getByRole('button',{name:'保存截止日期'}).click();
  await dialog.waitFor({state:'hidden'});assert.ok(await p.getByText(/截止 2099-02-01/).count());
+ await p.getByRole('dialog',{name:'实验指导'}).getByRole('button',{name:'关闭',exact:true}).click();
  await p.goto(route('作业与测验'));await button('＋ 发布作业与测验').click();
  const publish=p.getByRole('dialog',{name:'发布作业与测验'});
  await publish.getByLabel('作业标题').fill('切换保护测试');await publish.getByLabel('题目',{exact:true}).fill('第一题');
