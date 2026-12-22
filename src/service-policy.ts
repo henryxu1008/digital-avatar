@@ -52,13 +52,15 @@ export function moveServiceCategory(s:Store,u:User,name:string,direction:-1|1):S
  const next=[...rows],a=next.indexOf(item),b=next.indexOf(other);[next[a],next[b]]=[next[b],next[a]];
  return audit({...s,serviceCategoryRevision:1,serviceCategorySettings:next},actor,'调整业务分类顺序 '+name);
 }
-export type ServicePolicy={category:string;inputRate:string;outputRate:string;freeCourseIds:number[];courseId?:number;pricingMode?:'model'|'product'};
-export type ServiceUsage={id:string;sessionId:string;productId:string;productName:string;version:string;ownerId:string;buyerId:string;inputRate:string;outputRate:string;inputTokens:number;outputTokens:number;points:number;freeReason?:string;commission?:number;authorShare?:number;platformRetained?:number;commissionRate?:number;commissionVersion?:string;courseId?:number;learningMode?:string;assistantConfig?:{welcome:string;thinking:boolean;search:boolean;guidance:string};time:string;estimated:boolean;modelProvider?:string;modelName?:string;fallbackFrom?:string;fallbackReason?:string;requestMs?:number};
+export type ServicePolicy={category:string;inputRate:string;outputRate:string;freeCourseIds:number[];courseId?:number;pricingMode?:'model'|'product'|'markup';multiplier?:string};
+export type ServiceUsage={id:string;sessionId:string;productId:string;productName:string;version:string;ownerId:string;buyerId:string;inputRate:string;outputRate:string;inputTokens:number;outputTokens:number;points:number;basePoints?:number;pricingMultiplier?:string;freeReason?:string;commission?:number;authorShare?:number;platformRetained?:number;commissionRate?:number;commissionVersion?:string;courseId?:number;learningMode?:string;assistantConfig?:{welcome:string;thinking:boolean;search:boolean;guidance:string};time:string;estimated:boolean;modelProvider?:string;modelName?:string;fallbackFrom?:string;fallbackReason?:string;requestMs?:number};
 export const validTokenRate=(v:string)=>/^\d{1,4}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0;
+export const validMarkupMultiplier=(v?:string)=>!!v&&/^\d{1,3}(?:\.\d{1,4})?$/.test(v)&&Number(v)>=1&&Number(v)<=100;
+export const usesModelRates=(p?:Pick<ServicePolicy,'pricingMode'>)=>p?.pricingMode==='model'||p?.pricingMode==='markup';
 export function validServicePolicy(s:Store,u:User,p:ServicePolicy,allowDisabled=false){
  const actor=activeUser(s,u.id),rate=validTokenRate;
  const categoryValid=allowDisabled?!!p.category&&p.category.length<=20:enabledServiceCategories(s).includes(p.category);
- if(!actor||!['教师端','学生端'].includes(actor.role)||!categoryValid||(p.pricingMode==='model'?!hasPricedModels(s):!rate(p.inputRate)||!rate(p.outputRate)))return false;
+ if(!actor||!['教师端','学生端'].includes(actor.role)||!categoryValid||(usesModelRates(p)?!hasPricedModels(s)||p.pricingMode==='markup'&&!validMarkupMultiplier(p.multiplier):!rate(p.inputRate)||!rate(p.outputRate)))return false;
  const allowed=actor.role==='教师端'?courseIds(s,actor):[];
  return Array.isArray(p.freeCourseIds)&&p.freeCourseIds.every(id=>allowed.includes(id))&&(p.courseId===undefined||allowed.includes(p.courseId));
 }

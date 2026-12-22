@@ -80,3 +80,16 @@
  .service-editor-columns{grid-template-columns:1fr;gap:12px}
  .service-editor-section{padding:14px}
 }
+
+.creator-pricing{margin:12px 0}
+.creator-pricing-preview{border:1px solid #ded8f4;border-radius:14px;background:linear-gradient(135deg,#f8f6ff,#fff);padding:16px;color:#34344e}
+.creator-pricing-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.creator-pricing-heading b{font-size:16px}
+.creator-pricing-heading span{font-size:12px;color:#5943bb;background:#ece7ff;border-radius:20px;padding:4px 10px}
+.creator-pricing-preview p,.creator-pricing-preview>small{font-size:12px;line-height:1.6;color:#626982}
+.creator-pricing-preview .field{margin:10px 0 4px}
+.creator-pricing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.creator-pricing-grid>div{background:#fff;border:1px solid #e6e2f2;border-radius:9px;padding:10px;display:grid;gap:3px}
+.creator-pricing-grid small{color:#626982;font-size:12px}
+.creator-pricing-grid b{font-size:18px;font-variant-numeric:tabular-nums}
+.creator-pricing-grid .creator-pricing-income{background:#eee9ff;border-color:#d4c9ff;color:#4932ae}
