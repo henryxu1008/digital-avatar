@@ -666,4 +666,35 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 重命名音色|Rename voice
 重新录音|Record again
 重试|Retry
-音色名称|Voice name`;
+音色名称|Voice name
+影响范围|Impact scope
+日期设置|Date settings
+条未完成记录。保存后所有学生将看到新截止日期，已有提交和验收记录保留。| incomplete records. Saving updates the deadline for all students and preserves existing submissions and reviews.
+全部学生通过后发放|Issued after all students pass
+教师奖励|Teacher reward
+本次通过后发放|Issued after this approval
+终验处理|Final review
+退回后学生可补充并重新初验。通过后按项目规则结算奖励。|Returned work can be revised and reviewed again by the teacher. Approval settles rewards under the project rules.
+任务信息|Task information
+初验通过后进入平台终验。退回后学生可补充并重新提交。|After the teacher approves, the platform performs the final review. Returned work can be revised and resubmitted.
+发布管理|Publication controls
+截止日期 ·|Deadline ·
+提交内容将交给授课教师初验。选择产物后，请确认其内容可与教师共享。|Your submission goes to the course teacher for initial review. Confirm that selected work can be shared with the teacher.
+提交说明|Submission guidance
+教学演示记录|Teaching demonstration record
+验收流程|Review process
+切换验收状态查看其他记录。|Change the review status to see other records.
+教师初验后由平台终验。学生终验通过后发放奖励，全部参与学生通过后向领取教师发放一次。|The platform performs the final review after the teacher's initial review. Students receive rewards on final approval. The teacher receives one reward after all participants pass.
+教师领取并安排学生后，记录会显示在这里。|Records appear here after a teacher claims the project and assigns students.
+暂无教师领取|No teacher claims yet
+项目概览|Project overview
+领取与验收记录|Claims and review records
+暂无参考资料|No reference materials
+本人实验库|My experiment library
+积分奖励|Credit rewards
+项目归属|Project ownership
+仅可在学生开始实验前调整。保存后同步学生任务，已有记录保留。|The roster can be changed before students start. Saving synchronizes student tasks and preserves existing records.
+调整说明|Adjustment guidance
+终验说明|Final review guidance
+通过后按提交时的规则发放奖励。退回后可由参与者补充成果。|Approval issues rewards according to the rules at submission time. Returned work can be revised by the participant.
+暂无符合筛选条件的记录|No records match the filter`;
