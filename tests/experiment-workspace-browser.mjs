@@ -228,7 +228,7 @@ try {
  const studentSelf=p.getByRole('dialog',{name:'自主练习记录'});
  await studentSelf.getByLabel('练习记录').fill('学生独立成果');await studentSelf.getByRole('button',{name:'提交平台终验'}).click();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
- for(let i=0;i<2;i++){await btn('自主实验终验').first().click();const review=p.getByRole('dialog',{name:'自主实验终验'});await review.getByLabel('终验意见').fill('核验通过');await review.getByRole('button',{name:'通过并结算'}).click()}
+ await p.getByRole('tab',{name:/待终验/}).click();for(let i=0;i<2;i++){await btn('自主实验终验').first().click();const review=p.getByRole('dialog',{name:'自主实验终验'});await review.getByLabel('终验意见').fill('核验通过');await review.getByRole('button',{name:'通过并结算'}).click()}
  const openBalances=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.ok(openBalances.personal.S001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
  assert.ok(openBalances.personal.T001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
