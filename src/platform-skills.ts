@@ -6,6 +6,7 @@ import {officialSkillTemplates} from './platform-skill-templates.ts';
 import {freezeLegacySkill,freezeDeletedProductSkill} from './product-skill-snapshot.ts';
 import {makeSkillPackage,packageIssue,syncSkillMain,versionPackage} from './skill-package.ts';
 import type {SkillPackage} from './skill-package.ts';
+import {enabledSkillCategories} from './skill-categories.ts';
 
 export type PlatformSkill={id:string;name:string;description:string;category:string;instruction:string;skillPackage?:SkillPackage;fields:SkillField[];outputSchema:string;roles:('教师端'|'学生端')[];enabled:boolean;updatedAt:string};
 const seed:PlatformSkill={id:'builtin-outline',name:'学习提纲整理',description:'根据主题整理学习目标、知识点与练习建议。',category:'学习辅助',instruction:'根据用户主题整理学习目标、核心知识点、学习顺序和练习建议。信息不足时说明需要补充的内容。',fields:[{name:'topic',type:'string',required:true}],outputSchema:'{"type":"object"}',roles:['教师端','学生端'],enabled:true,updatedAt:''};
@@ -19,9 +20,11 @@ export function visiblePlatformSkills(s:Store,u:User):PlatformSkill[]{
  const actor=activeUser(s,u.id);return actor&&(actor.role==='教师端'||actor.role==='学生端')?platformSkills(s).filter(k=>k.roles.includes(actor.role as '教师端'|'学生端')):[];
 }
 export function builtinSkillsFor(s:Store,u:User):StudentSkill[]{
- return visiblePlatformSkills(s,u).map(k=>({id:k.id,name:k.name,description:k.description,kind:'builtin',fields:k.fields,outputSchema:k.outputSchema,config:k.instruction,skillPackage:k.skillPackage,enabled:k.enabled,avatarIds:(s.personal[u.id]?.skillBindings?.[k.id]||[]).filter(id=>s.personal[u.id]?.avatars.some(a=>a.id===id)),updatedAt:k.updatedAt}));
+ return visiblePlatformSkills(s,u).map(k=>({id:k.id,name:k.name,description:k.description,category:k.category,kind:'builtin',fields:k.fields,outputSchema:k.outputSchema,config:k.instruction,skillPackage:k.skillPackage,enabled:k.enabled,avatarIds:(s.personal[u.id]?.skillBindings?.[k.id]||[]).filter(id=>s.personal[u.id]?.avatars.some(a=>a.id===id)),updatedAt:k.updatedAt}));
 }
 export function platformSkillIssue(s:Store,k:PlatformSkill):string{
+ const existing=platformSkills(s).find(x=>x.id===k.id);
+ if(!enabledSkillCategories(s).includes(k.category.trim())&&!(existing&&existing.category===k.category&&!k.enabled))return '请选择已启用的技能分类，请先在分类管理中添加或启用。';
  if(s.removedPlatformSkillIds?.includes(k.id))return '此技能已删除，请创建新技能。';
  if(!/^builtin-[a-zA-Z0-9-]{1,80}$/.test(k.id)||!k.name.trim()||k.name.trim().length>80||!k.category.trim()||k.category.length>40||!k.description.trim()||k.description.length>500||!k.instruction.trim()||k.instruction.length>12000)return '请完善名称、分类、用途及执行说明。';
  if(platformSkills(s).some(x=>x.id!==k.id&&x.name===k.name.trim()))return '技能名称已存在。';

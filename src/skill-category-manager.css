@@ -1,0 +1,14 @@
+.modal.skill-category-dialog {
+ width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - 32px);
+ display:flex;flex-direction:column;gap:14px;overflow:auto;
+}
+.skill-category-dialog .modal-head p {margin:4px 0 0}
+.skill-category-form {display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.skill-category-form .field {flex:1 1 200px;margin:0}
+.skill-category-rows {border:1px solid #e1e3ef;border-radius:12px;overflow:auto;max-height:48vh}
+.skill-category-row {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid #e7e8f2;flex-wrap:wrap}
+.skill-category-row:last-child {border-bottom:0}
+.skill-category-row small {display:block;color:#68738a;margin-top:3px}
+.skill-category-actions {display:flex;gap:5px;flex-wrap:wrap}
+.skill-category-actions button {padding:5px 9px;font-size:12px}
+.skill-category-actions button:disabled {opacity:.45;cursor:not-allowed}

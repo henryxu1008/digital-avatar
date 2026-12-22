@@ -5,7 +5,7 @@ import type {LearningMode} from './identity.ts';
 import {skillsFor} from './student-skills.ts';
 import {spendablePoints,sharedDebitParts} from './wallet-allocation.ts';
 import {isPersonalUser} from './personal-access.ts';
-import {validServicePolicy,validTokenRate,enabledServiceCategories} from './service-policy.ts';
+import {validServicePolicy,validTokenRate,enabledServiceCategories,usesModelRates,validMarkupMultiplier} from './service-policy.ts';
 import {contentBlocked} from './content-safety.ts';
 import {avatarBlocked} from './avatar-moderation.ts';
 import type {ServicePolicy} from './service-policy.ts';
@@ -69,7 +69,7 @@ export function trainingDraftIssue(s:Store,u:User,d:TrainingProductInput):string
  if(!d.description.trim()||d.description.trim().length>1000)return '请填写服务与交付说明，最多 1000 字。';
  if(!validCapability(s,u,d))return '请选择本人分身及其已挂载的有效技能。';
  if(d.policy&&!validServicePolicy(s,u,d.policy))return '请检查输入、输出费率及课程授权范围。';
- if(d.policy?.pricingMode!=='model'&&(!/^\d{1,6}(?:\.\d{1,4})?$/.test(d.price.trim())||Number(d.price)<=0))return '费率须大于 0，最多 4 位整数和 4 位小数。';
+ if(!usesModelRates(d.policy)&&(!/^\d{1,6}(?:\.\d{1,4})?$/.test(d.price.trim())||Number(d.price)<=0))return '费率须大于 0，最多 4 位整数和 4 位小数。';
 }
 export function trainingDraftSaveIssue(s:Store,u:User,d:TrainingProductInput):string|undefined{
  const knowledgeIssue=productKnowledgeIssue(s,u,d);if(knowledgeIssue)return knowledgeIssue;
@@ -81,6 +81,7 @@ export function trainingDraftSaveIssue(s:Store,u:User,d:TrainingProductInput):st
  if(d.description.length>1000)return '服务与交付说明最多 1000 字。';
  if(d.avatarId&&(!owner.avatars.some(a=>a.id===d.avatarId)||avatarBlocked(s,u.id,d.avatarId))||d.skillId&&!validCapability(s,u,d))return '请选择本人有效分身及其挂载技能。';
  const p=d.policy;
+ if(p?.pricingMode==='markup'&&p.multiplier&&!validMarkupMultiplier(p.multiplier))return '费率倍数须为 1 至 100，最多 4 位小数。';
  if(p&&(p.category&&!enabledServiceCategories(s).includes(p.category)||p.inputRate&&!validTokenRate(p.inputRate)||p.outputRate&&!validTokenRate(p.outputRate)))return '请检查业务分类及已填写的费率。';
  if(p&&(!Array.isArray(p.freeCourseIds)||p.freeCourseIds.some(id=>!courseIdsForDraft(s,u).includes(id))))return '课程授权已失效。';
  if(p?.courseId!==undefined&&!courseIdsForDraft(s,u).includes(p.courseId))return '课程授权已失效。';

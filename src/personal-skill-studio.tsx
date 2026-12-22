@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowRight,ArrowUp,BookOpenText,Bot,Download,FileCode2,FileSearch,FlaskConical,Layers3,Package,Save,Sparkles,SquarePen,Upload} from 'lucide-react';
 import type {Store,User} from './identity';
 import type {SkillInput} from './student-skills';
+import {personalSkillCategories} from './personal-skill-categories';
 import {saveSkill,skillConfigError,testSkillInput} from './student-skills';
 import {SkillStudioHeading,SkillStudioColumns} from './skill-studio-layout';
 import {skillExampleCards,professionalSkillExamples,exampleSkillDrafts} from './professional-skill-examples';
@@ -59,7 +60,7 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
   return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null;window.removeEventListener('beforeunload',before)};
  },[dirty,generation.busy,generation.pending,adding,leaveGuard]);
  function patch(next:Partial<SkillInput>){setDraft(d=>({...d,...next}));setError('');setResult('');setTestPassed(false);setExampleNotice('')}
- function receive(r:ManagedSkillResult){try{const d=parseInstructionDraft(r.text);setDraft(prev=>({...instructionSkillInput(d),id:prev.id,enabled:prev.enabled,avatarIds:prev.avatarIds}));setExtras((d.files||[]).map(f=>({...f,encoding:'utf8'})));setFile('SKILL.md');setLoadedExample('');setExampleNotice('');setChat(c=>[...c,{user:text||'恢复的生成请求',reply:`已生成「${d.name}」草稿，已扣 ${r.points.toFixed(4)} 积分。请在技能配置中核对。`}]);setText('');setTab('技能配置');setMobilePane('编辑');setError('');setRefresh(n=>n+1)}catch(e){setError(e instanceof Error?e.message:'草稿解析失败')}}
+ function receive(r:ManagedSkillResult){try{const d=parseInstructionDraft(r.text);setDraft(prev=>({...instructionSkillInput(d),id:prev.id,category:prev.category,enabled:prev.enabled,avatarIds:prev.avatarIds}));setExtras((d.files||[]).map(f=>({...f,encoding:'utf8'})));setFile('SKILL.md');setLoadedExample('');setExampleNotice('');setChat(c=>[...c,{user:text||'恢复的生成请求',reply:`已生成「${d.name}」草稿，已扣 ${r.points.toFixed(4)} 积分。请在技能配置中核对。`}]);setText('');setTab('技能配置');setMobilePane('编辑');setError('');setRefresh(n=>n+1)}catch(e){setError(e instanceof Error?e.message:'草稿解析失败')}}
  function chooseExample(request:string){
   if(locked)return;
   const index=professionalSkillExamples.findIndex(x=>x.request===request),example=exampleSkillDrafts[index];
@@ -116,6 +117,7 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
      <fieldset className="personal-studio-editor" disabled={locked}>
      {tab==='技能配置'&&<><h2>技能信息</h2><p>填写技能用途和执行指令，保存后可在本人分身的能力配置中使用。</p>
       <label><span>技能名称 <b className="skill-required">*</b></span><input maxLength={80} value={draft.name} placeholder="例如：课程测评设计" onChange={e=>patch({name:e.target.value})}/></label>
+      <label><span>个人分类</span><select value={draft.category||''} onChange={e=>patch({category:e.target.value})}><option value="">未分类</option>{personalSkillCategories(store,user).map(c=><option key={c}>{c}</option>)}</select></label>
       <label><span>用途说明 <b className="skill-required">*</b></span><textarea rows={3} maxLength={500} value={draft.description} placeholder="说明适用场景和主要能力" onChange={e=>patch({description:e.target.value})}/></label>
       <label><span>执行指令 <b className="skill-required">*</b></span><textarea rows={9} maxLength={4000} value={draft.config} placeholder="说明处理步骤、约束和输出要求" onChange={e=>patch({config:e.target.value})}/></label>
       <label><span><input type="checkbox" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/> 保存后启用</span></label>

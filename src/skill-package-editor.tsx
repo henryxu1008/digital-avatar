@@ -53,11 +53,12 @@ function FileTree({files,selected,onSelect,prefix=''}:{files:PackageFile[];selec
 function download(data:Uint8Array,name:string,type:string){
  const url=URL.createObjectURL(new Blob([new Uint8Array(data)],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export function SkillPackageEditor({initial,onClose,onSave,principalId}:{initial:SkillInput;onClose:()=>void;onSave:(s:SkillInput)=>string;principalId?:string}){
+export function SkillPackageEditor({initial,onClose,onSave,principalId,categories}:{initial:SkillInput;onClose:()=>void;onSave:(s:SkillInput)=>string;principalId?:string;categories?:string[]}){
+ const [category,setCategory]=useState(initial.category||'');
  const [pkg,setPkg]=useState<SkillPackage>(()=>structuredClone(initial.skillPackage||makeSkillPackage(initial.name,initial.description,initial.config)));
  const [name,setName]=useState(initial.name),[selected,setSelected]=useState('SKILL.md'),[path,setPath]=useState(''),[renaming,setRenaming]=useState(false),[error,setError]=useState('');
  const upload=useRef<HTMLInputElement>(null),original=useRef(JSON.stringify([initial.name,pkg]));
- const file=pkg.files.find(f=>f.path===selected),dirty=JSON.stringify([name,pkg])!==original.current;
+ const file=pkg.files.find(f=>f.path===selected),dirty=JSON.stringify([name,pkg])!==original.current||category!==(initial.category||'');
  function close(){if(!dirty||window.confirm('放弃未保存的技能包修改？'))onClose()}
  function update(content:string){setPkg(p=>({...p,files:p.files.map(f=>f.path===selected?{...f,content}:f)}));setError('')}
  function add(){
@@ -76,11 +77,12 @@ export function SkillPackageEditor({initial,onClose,onSave,principalId}:{initial
   }catch(e){setError(e instanceof Error?e.message:'上传失败')}finally{if(upload.current)upload.current.value=''}
  }
  function normalized(){const p=structuredClone(pkg);p.slug=readSkillMain(p).slug;const issue=packageIssue(p);if(issue)throw Error(issue);return p}
- function save(){try{const p=normalized(),main=readSkillMain(p);if(main.description.length>500)throw Error('平台技能用途最多 500 字');const issue=onSave({...initial,name:name.trim(),description:main.description,config:main.instruction,skillPackage:p});if(issue)setError(issue)}catch(e){setError(e instanceof Error?e.message:'保存失败')}}
+ function save(){try{const p=normalized(),main=readSkillMain(p);if(main.description.length>500)throw Error('技能用途最多 500 字');const issue=onSave({...initial,...(categories?{category:category||undefined}:{}),name:name.trim(),description:main.description,config:main.instruction,skillPackage:p});if(issue)setError(issue)}catch(e){setError(e instanceof Error?e.message:'保存失败')}}
  const dialog=useDialogKeyboard(true,close);
  return <div className="overlay"><div ref={dialog} className="modal skill-modal skill-package-editor" role="dialog" aria-modal="true" aria-label="技能包编辑器">
   <div className="modal-head"><div><h2>技能包编辑器</h2><p className="muted">编辑技能说明和辅助文件。脚本可按运行环境试运行。</p></div><button aria-label="关闭技能包编辑器" onClick={close}>×</button></div>
   <label className="field">技能显示名称<input data-skill-focus maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
+  {categories&&<label className="field">个人分类<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">未分类</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>}
   <div className="package-layout"><aside className="package-tree"><strong>文件</strong><FileTree files={pkg.files} selected={selected} onSelect={p=>{setSelected(p);setRenaming(false);setPath('')}}/></aside>
    <div className="package-file"><h3>{selected}</h3>{file?.encoding==='utf8'?<textarea aria-label="文件内容" rows={15} value={file.content} onChange={e=>update(e.target.value)}/>:<p>此文件为二进制资源。<button onClick={()=>file&&download(packageFileBytes(file),file.path.split('/').at(-1)!,'application/octet-stream')}>下载文件</button></p>}
     {selected!=='SKILL.md'&&<div className="actions"><button onClick={()=>{setRenaming(true);setPath(selected)}}>重命名</button><button onClick={()=>{if(window.confirm('删除此文件？')){setPkg(p=>({...p,files:p.files.filter(f=>f.path!==selected)}));setSelected('SKILL.md');setRenaming(false);setPath('')}}}>删除文件</button></div>}

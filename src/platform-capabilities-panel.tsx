@@ -12,6 +12,7 @@ import type {AssistantActivity} from './platform-skill-draft-assistant';
 import {SkillEditorIcon} from './skill-editor-icon';
 import {SkillPackageEditor} from './skill-package-editor';
 import {makeSkillPackage} from './skill-package';
+import {enabledSkillCategories} from './skill-categories';
 import './platform-capabilities.css';
 import './skill-editor.css';
 
@@ -39,7 +40,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard,editI
  const nameRef=useRef<HTMLInputElement>(null);
  const all=platformSkills(store),categories=[...new Set(all.map(k=>k.category))].sort(),shown=all.filter(k=>(status==='全部'||k.enabled===(status==='启用'))&&(category==='全部'||k.category===category)&&[k.name,k.category,k.description].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(shown.length/12)),current=Math.min(page,pages),rows=shown.slice((current-1)*12,current*12);
- useEffect(()=>{if(editId){if(editId==='new')open(newSkill());else {const k=all.find(x=>x.id===editId);if(k)open(k);else onCloseEditor?.()}}},[editId]);
+ useEffect(()=>{if(editId){if(editId==='new')open({...newSkill(),category:enabledSkillCategories(store)[0]||''});else {const k=all.find(x=>x.id===editId);if(k)open(k);else onCloseEditor?.()}}},[editId]);
  const dirty=!!draft&&(JSON.stringify(draft)!==original||assistant.dirty||assistant.busy);
  useEffect(()=>{
   if(!dirty)return;
@@ -115,7 +116,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard,editI
     {fillNotice&&<p className="skill-inline-note" role="status">{fillNotice}</p>}
     {isOfficialSkill(draft.id)&&<p className="skill-inline-note">模板示例，{officialSkillExample(draft.id)}</p>}
    <div className="skill-field-row">
-   <label className="field">技能名称<input ref={nameRef} required placeholder="例如：课程案例分析" maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label><label className="field">能力分类<input required placeholder="例如：教学辅助" maxLength={40} value={draft.category} onChange={e=>patch({category:e.target.value})}/></label>
+   <label className="field">技能名称<input ref={nameRef} required placeholder="例如：课程案例分析" maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label><label className="field">能力分类<select required value={enabledSkillCategories(store).includes(draft.category)?draft.category:''} onChange={e=>patch({category:e.target.value})}><option value="">请选择启用分类</option>{enabledSkillCategories(store).map(c=><option key={c}>{c}</option>)}</select></label>
    </div>
    <label className="field">用途说明<textarea required rows={3} placeholder="简要说明适合什么场景，能帮助用户完成什么任务。" maxLength={500} value={draft.description} onChange={e=>patch({description:e.target.value})}/></label>
    <label className="field">执行说明<textarea required rows={6} placeholder="例如：先提炼案例背景，再分析核心问题，最后给出有依据的建议。信息不足时先询问用户。" maxLength={12000} value={draft.instruction} onChange={e=>patch({instruction:e.target.value})}/><small>模型会参考这段说明完成任务。可写步骤、输出要求和信息不足时的处理方式。</small></label>
