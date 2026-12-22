@@ -725,4 +725,14 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 教师奖励待全部通过|Teacher reward pending approval of all students
 无教师奖励|No teacher reward
 暂无学生记录|No student records yet
+
+参与学生与进度|Participants and progress
+已到账|Credited
+已验收|Approved
+教师初验|Teacher review
+暂无参与学生|No participating students yet
+查看成果|View submission
+积分 ·|credits ·
+验收进度|Approval progress
+实验安排详情|Experiment assignment details
 `;
