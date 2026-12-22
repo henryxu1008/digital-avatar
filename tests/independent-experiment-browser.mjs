@@ -34,7 +34,8 @@ try{
  await detail.getByRole('button',{name:'提交成果'}).click();
  const submit=p.getByRole('dialog',{name:'提交实验成果'});
  await submit.getByLabel('操作记录与成果说明').fill('完成独立实验');
- await submit.getByRole('button',{name:'提交',exact:true}).click();
+ await submit.getByRole('button',{name:'提交审核',exact:true}).click();
+ await submit.waitFor({state:'hidden'});
  await detail.getByRole('button',{name:'关闭',exact:true}).click();
  await button('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验安排');
  await p.getByRole('row').filter({hasText:'独立实验浏览器测试'}).getByRole('button',{name:'查看安排'}).click();

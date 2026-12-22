@@ -81,7 +81,7 @@ try {
  await p.setViewportSize({width:390,height:844});
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
  await btn('开始实验').click();const runDialog=p.getByRole('dialog',{name:'实验详情'});await runDialog.waitFor();
- await runDialog.getByRole('button',{name:'关闭',exact:true}).click();await btn('提交审核').click();const submission=p.getByRole('dialog',{name:'提交实验成果'});await submission.getByLabel('操作记录与成果说明').fill('已核对资料与来源。');await submission.getByRole('button',{name:'提交审核',exact:true}).click();await runDialog.getByRole('button',{name:'关闭',exact:true}).click();
+ await runDialog.getByRole('button',{name:'关闭',exact:true}).click();await btn('提交审核').click();const submission=p.getByRole('dialog',{name:'提交实验成果'});await submission.getByLabel('操作记录与成果说明').fill('已核对资料与来源。');await submission.getByRole('button',{name:'提交审核',exact:true}).click();await submission.waitFor({state:'hidden'});await runDialog.getByRole('button',{name:'关闭',exact:true}).click();
  await p.setViewportSize({width:1440,height:900});await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验成果');
  await btn('教师初验').first().click();const review=p.getByRole('dialog',{name:'教师初验'});await review.getByLabel('验收意见').fill('成果符合要求');await review.getByRole('button',{name:'初验通过并提交终验'}).click();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
