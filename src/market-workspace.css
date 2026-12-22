@@ -396,6 +396,7 @@ body:has(.visitor-workspace-header) #root > .language-switch{display:none}
 .visitor-market .resource-directory-workspace .visitor-directory-filters{margin:18px 0 14px}
 .visitor-market .resource-directory.resource-directory-workspace{gap:0}
 .resource-directory-workspace .directory-rating{color:#6554a4;font-size:13px;margin:0 0 10px}
+.resource-directory .directory-subcategories {padding-left:12px;border-left:2px solid #e3def9}
 .directory-session-list{border:1px solid #e0ddef;border-radius:14px;max-height:460px;overflow:auto}
 .directory-session-list-head,.directory-session-search,.directory-session-row,.directory-session-actions,.directory-session-edit,.directory-session-tabs{display:flex;align-items:center;gap:8px}
 .directory-session-list-head,.directory-session-row{justify-content:space-between}

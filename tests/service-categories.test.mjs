@@ -2,7 +2,7 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {activeUser} from '../src/identity.ts';
-import {deleteServiceCategory,enabledServiceCategories,serviceCategoryReferences,serviceCategorySettings,updateServiceCategory,validServicePolicy} from '../src/service-policy.ts';
+import {deleteServiceCategory,enabledServiceCategories,moveServiceCategory,renameServiceCategory,serviceCategoryPath,serviceCategoryReferences,serviceCategorySettings,updateServiceCategory,validServicePolicy} from '../src/service-policy.ts';
 
 test('administrators configure shared service categories',()=>{
  let store=seedStore();
@@ -48,4 +48,31 @@ test('category deletion preserves references and permits removing the last unuse
  assert.equal(deleteServiceCategory(referenced,admin,'临时分类'),referenced);
  const deleted=deleteServiceCategory(s,admin,'临时分类');
  assert.ok(!serviceCategorySettings(deleted).some(c=>c.name==='临时分类'));
+});
+
+test('optional second-level categories respect parent status, references and ordering',()=>{
+ let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
+ const root='经济学与管理学';
+ assert.equal(updateServiceCategory(s,teacher,'公共经济学',true,true,root),s);
+ assert.equal(updateServiceCategory(s,admin,'公共经济学',true,true,'不存在'),s);
+ s=updateServiceCategory(s,admin,'公共经济学',true,true,root);
+ s=updateServiceCategory(s,admin,'金融学',true,true,root);
+ assert.equal(updateServiceCategory(s,admin,'三级分类',true,true,'公共经济学'),s);
+ assert.equal(updateServiceCategory(s,admin,'公共经济学',true,true),s);
+ assert.deepEqual(serviceCategoryPath(s,'公共经济学'),[root,'公共经济学']);
+ assert.equal(deleteServiceCategory(s,admin,root),s);
+ const policy={category:'公共经济学',inputRate:'1',outputRate:'2',freeCourseIds:[]};
+ assert.equal(validServicePolicy(s,teacher,policy),true);
+ s=moveServiceCategory(s,admin,'金融学',-1);
+ assert.deepEqual(serviceCategorySettings(s).filter(c=>c.parent===root).map(c=>c.name),['金融学','公共经济学']);
+ const stopped=updateServiceCategory(s,admin,root,false);
+ assert.deepEqual(enabledServiceCategories(stopped),[]);
+ assert.equal(validServicePolicy(stopped,teacher,policy),false);
+ assert.equal(updateServiceCategory(stopped,admin,'新分类',true,true,root),stopped);
+ assert.equal(validServicePolicy(stopped,teacher,policy,true),true);
+ const referenced={...s,platformServices:[{id:'p',category:'公共经济学',published:true}]};
+ assert.equal(renameServiceCategory(referenced,admin,'公共经济学','新名称'),referenced);
+ assert.equal(deleteServiceCategory(referenced,admin,'公共经济学'),referenced);
+ const renamed=renameServiceCategory(referenced,admin,root,'经管');
+ assert.deepEqual(serviceCategoryPath(renamed,'公共经济学'),['经管','公共经济学']);
 });

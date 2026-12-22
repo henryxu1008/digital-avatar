@@ -5,10 +5,17 @@ import type {TrainingProduct} from './training-commerce.ts';
 import {hasPricedModels,validModelPointRates} from './model-point-pricing.ts';
 
 export const serviceCategories=['经济学与管理学'] as const;
-export type ServiceCategorySetting={name:string;enabled:boolean};
+export type ServiceCategorySetting={name:string;enabled:boolean;parent?:string};
 export const serviceCategorySettings=(s:Store):ServiceCategorySetting[]=>
  s.serviceCategoryRevision===1&&s.serviceCategorySettings?s.serviceCategorySettings:serviceCategories.map(name=>({name,enabled:true}));
-export const enabledServiceCategories=(s:Store)=>serviceCategorySettings(s).filter(c=>c.enabled).map(c=>c.name);
+export const enabledServiceCategories=(s:Store)=>{
+ const rows=serviceCategorySettings(s);
+ return rows.filter(c=>!c.parent&&c.enabled).flatMap(root=>[root.name,...rows.filter(c=>c.parent===root.name&&c.enabled).map(c=>c.name)]);
+};
+export function serviceCategoryPath(s:Store,name:string):string[]{
+ const rows=serviceCategorySettings(s),item=rows.find(c=>c.name===name);
+ return item?.parent?[item.parent,name]:[name];
+}
 // Include drafts and historical product versions so deleting a category cannot orphan them.
 export function serviceCategoryReferences(s:Store,name:string):number{
  return (s.platformServices||[]).filter(p=>p.category===name).length+
@@ -17,17 +24,33 @@ export function serviceCategoryReferences(s:Store,name:string):number{
 }
 export function deleteServiceCategory(s:Store,u:User,name:string):Store{
  const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),item=settings.find(c=>c.name===name);
- if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||serviceCategoryReferences(s,name)>0)return s;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||settings.some(c=>c.parent===name)||serviceCategoryReferences(s,name)>0)return s;
  return audit({...s,serviceCategorySettings:settings.filter(c=>c.name!==name),serviceCategoryRevision:1},actor,'删除业务分类 '+name);
 }
-export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean,create=false):Store{
+export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean,create=false,parent?:string):Store{
  const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),value=name.trim();
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!value||value.length>20||['全部','未分类','群聊'].includes(value))return s;
  const old=settings.find(c=>c.name===value);
+ if(create&&parent&&!settings.some(c=>c.name===parent&&!c.parent&&c.enabled))return s;
+ if(!create&&enabled&&old?.parent&&!settings.some(c=>c.name===old.parent&&!c.parent&&c.enabled))return s;
  if(create?!!old:!old)return s;
  if(old?.enabled===enabled)return s;
- const next=create?[...settings,{name:value,enabled}]:settings.map(c=>c.name===value?{...c,enabled}:c);
+ const next=create?[...settings,{name:value,enabled,...(parent?{parent}:{})}]:settings.map(c=>c.name===value?{...c,enabled}:c);
  return audit({...s,serviceCategorySettings:next,serviceCategoryRevision:1},actor,(create?'新增':enabled?'启用':'停用')+'业务分类 '+value);
+}
+export function renameServiceCategory(s:Store,u:User,name:string,newName:string):Store{
+ const actor=activeUser(s,u.id),rows=serviceCategorySettings(s),value=newName.trim();
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!rows.some(c=>c.name===name)||!value||value.length>20||
+  ['全部','未分类','群聊'].includes(value)||rows.some(c=>c.name===value)||serviceCategoryReferences(s,name)>0)return s;
+ return audit({...s,serviceCategoryRevision:1,serviceCategorySettings:rows.map(c=>({...c,name:c.name===name?value:c.name,...(c.parent===name?{parent:value}:{})}))},actor,'重命名业务分类 '+name+' → '+value);
+}
+export function moveServiceCategory(s:Store,u:User,name:string,direction:-1|1):Store{
+ const actor=activeUser(s,u.id),rows=serviceCategorySettings(s),item=rows.find(c=>c.name===name);
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item)return s;
+ const siblings=rows.filter(c=>c.parent===item.parent),index=siblings.findIndex(c=>c.name===name),other=siblings[index+direction];
+ if(!other)return s;
+ const next=[...rows],a=next.indexOf(item),b=next.indexOf(other);[next[a],next[b]]=[next[b],next[a]];
+ return audit({...s,serviceCategoryRevision:1,serviceCategorySettings:next},actor,'调整业务分类顺序 '+name);
 }
 export type ServicePolicy={category:string;inputRate:string;outputRate:string;freeCourseIds:number[];courseId?:number;pricingMode?:'model'|'product'};
 export type ServiceUsage={id:string;sessionId:string;productId:string;productName:string;version:string;ownerId:string;buyerId:string;inputRate:string;outputRate:string;inputTokens:number;outputTokens:number;points:number;freeReason?:string;commission?:number;authorShare?:number;platformRetained?:number;commissionRate?:number;commissionVersion?:string;courseId?:number;learningMode?:string;assistantConfig?:{welcome:string;thinking:boolean;search:boolean;guidance:string};time:string;estimated:boolean;modelProvider?:string;modelName?:string;fallbackFrom?:string;fallbackReason?:string;requestMs?:number};

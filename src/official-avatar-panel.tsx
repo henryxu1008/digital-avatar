@@ -6,6 +6,7 @@ import {saveOfficialAvatar,platformSkillOptions} from './platform-agents';
 import type {PlatformAgentInput} from './platform-agents';
 import {removePlatformService,unpublishPlatformService} from './platform-services';
 import {enabledServiceCategories,validTokenRate} from './service-policy';
+import {ServiceCategorySelect} from './service-category-select';
 import {modelDestination,configuredModel,modelConnection,requestModelConnection,isLocalConnection} from './model-connection';
 import {hasPricedModels} from './model-point-pricing';
 import {defaultSoul,personalitySnapshot} from './avatar-personality';
@@ -128,7 +129,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
    {tab===3&&<><p className="muted">测试将使用当前未保存的配置。云端调用可能产生服务商费用，临时密钥不会保存。</p><label className="field">测试问题<textarea disabled={busy} value={question} maxLength={2000} onChange={e=>{setQuestion(e.target.value);setConsent(false);setAnswer('');setError('')}}/></label>
     {connection&&<p className="muted">请求地址 · {modelDestination(connection,model?.name||'')}</p>}{!connection&&<p className="muted">请先在能力配置中选择已接入的模型。</p>}{connection&&!isLocalConnection(connection)&&<><label className="field">临时 API Key<input type="password" autoComplete="off" disabled={busy} value={key} onChange={e=>{setKey(e.target.value);setConsent(false)}}/></label><label><input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)}/> 同意将问题、人格、技能及命中的知识资料发送至所选模型服务</label></>}
     <div className="official-actions"><button className="primary" disabled={busy||!question.trim()||!connection||!isLocalConnection(connection)&&(!key.trim()||!consent)} onClick={()=>void test()}><MessageSquare size={16}/> {busy?'测试中…':'运行对话测试'}</button>{busy&&<button onClick={()=>request.current?.abort('cancelled')}>停止等待</button>}</div>{answer&&<pre className="official-answer">{answer}</pre>}</>}
-   {tab===4&&<><label className="field">广场分类<select value={draft.category} onChange={e=>patch({category:e.target.value})}><option value="">选择分类</option>{!!draft.category&&!categories.includes(draft.category)&&<option value={draft.category} disabled>原分类已停用</option>}{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+   {tab===4&&<><ServiceCategorySelect store={store} value={draft.category} label="广场分类" onChange={category=>patch({category})}/>
     <label className="field">计费方式<select value={draft.pricingMode} onChange={e=>patch({pricingMode:e.target.value as Draft['pricingMode']})}><option value="product">分身商品单独定价</option><option value="model" disabled={!hasPricedModels(store)}>使用模型积分费率</option></select></label>
     {draft.pricingMode==='product'&&(['inputRate','outputRate'] as const).map((k,i)=><label className="field" key={k}>{i?'输出':'输入'}费率（积分 / 1000 Token）<input inputMode="decimal" value={draft[k]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
     {draft.pricingMode==='product'&&<p className="official-note">输入与输出费率均须大于 0，最多 4 位整数和 4 位小数。</p>}

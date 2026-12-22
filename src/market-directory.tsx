@@ -11,7 +11,7 @@ import type {MarketEntry} from './market-conversations';
 import type {Store} from './identity';
 import {publicHash} from './consultation';
 
-import {enabledServiceCategories} from './service-policy';
+import {enabledServiceCategories,serviceCategoryPath} from './service-policy';
 
 function SearchIcon(){return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>}
 function ResourceIcon({kind,name}:{kind:string;name:string}){
@@ -25,19 +25,27 @@ function ResourceIcon({kind,name}:{kind:string;name:string}){
 }
 export function MarketDirectory({store,entries,kind,query,setKind,setQuery,onOpen,onManage,onManageLabel='前往智能服务',sessionOpen,onToggleSessions,sessionPanel,workspace=false}:{store:Store;entries:MarketEntry[];kind:string;query:string;setKind:(v:string)=>void;setQuery:(v:string)=>void;onOpen:(e:MarketEntry)=>void;onManage?:()=>void;onManageLabel?:string;sessionOpen?:boolean;onToggleSessions?:()=>void;sessionPanel?:ReactNode;workspace?:boolean}){
  const language=useLanguage(),t=(zh:string,en:string)=>brandText(language,zh,en);
+ const [subcategory,setSubcategory]=useState('');
  const publishedKinds=entries.flatMap(e=>e.products[0]?.policy?.category?[e.products[0].policy.category]:[]);
- const kinds=[...new Set(['全部',...(workspace?[]:enabledServiceCategories(store)),...publishedKinds])];
+ const available=[...new Set([...(workspace?[]:enabledServiceCategories(store)),...publishedKinds])];
+ const kinds=[...new Set(['全部',...available.map(c=>serviceCategoryPath(store,c)[0])])];
+ const children=kind==='全部'?[]:available.filter(c=>serviceCategoryPath(store,c).length===2&&serviceCategoryPath(store,c)[0]===kind);
+ const selectedChild=children.includes(subcategory)?subcategory:'';
  useEffect(()=>{if(!kinds.includes(kind))setKind('全部')},[kind,kinds.join('|'),setKind]);
- const visible=entries.filter(e=>(kind==='全部'||e.products[0]?.policy?.category===kind)&&[e.name,e.intro,e.providerName,...e.products.flatMap(p=>[p.name,p.policy?.category])].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const visible=entries.filter(e=>{const category=e.products[0]?.policy?.category||'',path=serviceCategoryPath(store,category);return (kind==='全部'||path[0]===kind)&&(!selectedChild||category===selectedChild)&&[e.name,e.intro,e.providerName,...e.products.flatMap(p=>[p.name,...serviceCategoryPath(store,p.policy?.category||'')])].join(' ').toLowerCase().includes(query.trim().toLowerCase())});
  const size=runtimeValues(store.runtimeConfig).directoryPageSize;
  const [page,setPage]=useState(1),pages=Math.max(1,Math.ceil(visible.length/size)),currentPage=Math.min(page,pages);
- useEffect(()=>setPage(1),[query,kind,size]);
+ useEffect(()=>setPage(1),[query,kind,selectedChild,size]);
  const shown=visible.slice((currentPage-1)*size,currentPage*size);
  return <div className={'resource-directory'+(workspace?' resource-directory-workspace':'')}>
   {!workspace&&<section className="directory-banner"><div className="directory-banner-copy"><span className="directory-eyebrow"><i/> {brandName(getPlatformBrand(store))}</span><h1>{t('让 AI 成为你的学习伙伴','Your AI learning companion')}</h1><p>{t('探索已发布的学习服务，按业务分类查找知识答疑、学习规划与实践指导。','Explore published learning services for questions, planning and practical guidance.')}</p><div className="directory-hero-topics"><span>{t('知识答疑','Questions')}</span><span>{t('学习规划','Planning')}</span><span>{t('实践指导','Practice')}</span></div></div><LearningHeroArt/></section>}
   <section className="directory-content"><div className="directory-heading"><div><h2>{translate('资源广场')}</h2><p>{t('按业务分类筛选，或搜索名称与能力','Filter by category or search names and capabilities')}</p></div><div className="directory-tools">{onToggleSessions&&<button type="button" className="directory-session-trigger" aria-expanded={!!sessionOpen} aria-controls="directory-session-panel" onClick={onToggleSessions}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l1.5-3A8 8 0 1 1 20 11Z"/></svg>{t('我的资源会话','My resource conversations')}</button>}<div className="directory-search" role="search"><SearchIcon/><input aria-label={t('搜索公开资源','Search public resources')} placeholder={translate('搜索名称或能力')} value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label={t('清除搜索','Clear search')} onClick={()=>setQuery('')}>×</button>}</div></div></div>
    {onToggleSessions&&<div id="directory-session-panel" hidden={!sessionOpen} className="directory-session-panel">{sessionOpen&&sessionPanel}</div>}
-   <div className="visitor-directory-filters" aria-label={t('业务分类','Categories')}>{(!workspace||kinds.length>1)&&kinds.map(k=><button type="button" key={k} aria-pressed={kind===k} className={kind===k?'active':''} onClick={()=>setKind(k)}>{translate(k)}</button>)}<span aria-live="polite">{t('共 '+visible.length+' 项',visible.length+' items')}</span></div>
+   <div className="visitor-directory-filters" aria-label={t('业务分类','Categories')}>{(!workspace||kinds.length>1)&&kinds.map(k=><button type="button" key={k} aria-pressed={kind===k} className={kind===k?'active':''} onClick={()=>{setKind(k);setSubcategory('')}}>{translate(k)}</button>)}<span aria-live="polite">{t('共 '+visible.length+' 项',visible.length+' items')}</span></div>
+   {children.length>0&&<div className="visitor-directory-filters directory-subcategories" aria-label={t('二级分类','Subcategories')}>
+    <button type="button" aria-pressed={!selectedChild} className={!selectedChild?'active':''} onClick={()=>setSubcategory('')}>{t('全部细分','All subcategories')}</button>
+    {children.map(c=><button type="button" key={c} aria-pressed={selectedChild===c} className={selectedChild===c?'active':''} onClick={()=>setSubcategory(c)}>{translate(c)}</button>)}
+   </div>}
 
    <div className="directory-grid">{shown.map((e,i)=><article className={'directory-card tone-'+(e.kind==='教师分身'?'teacher':e.kind==='学生分身'?'student':'agent')} key={e.key}>
     <div className="directory-card-top"><div className="directory-icon"><ResourceIcon kind={e.kind} name={e.name}/></div><span className="directory-kind">{translate(e.products[0]?.policy?.category||'公开服务')}</span></div>
@@ -45,7 +53,7 @@ export function MarketDirectory({store,entries,kind,query,setKind,setQuery,onOpe
     {e.products[0]?.policy&&<div className="directory-services"><span>{pointRateLabel(e.products[0].policy,language)}</span></div>}{workspace?(()=>{const rows=(store.productFeedback||[]).filter(x=>x.ownerId===(e.ownerId||'platform')&&x.productId===e.products[0]?.id);return rows.length?<small className="directory-rating">{t('评价 '+(rows.reduce((n,x)=>n+x.rating,0)/rows.length).toFixed(1)+' / 5 · '+rows.length+' 条','Rating '+(rows.reduce((n,x)=>n+x.rating,0)/rows.length).toFixed(1)+' / 5 · '+rows.length+' reviews')}</small>:null})():<details className="directory-product-details"><summary>{t('服务详情','Service details')}</summary><p>{e.intro}</p>{(()=>{const rows=(store.productFeedback||[]).filter(x=>x.ownerId===(e.ownerId||'platform')&&x.productId===e.products[0]?.id);const rating=rows.length?(rows.reduce((n,x)=>n+x.rating,0)/rows.length).toFixed(1):'';return <p>{rows.length?t('评价 '+rating+' / 5 · '+rows.length+' 条','Rating '+rating+' / 5 · '+rows.length+' reviews'):t('暂无评价','No reviews yet')}</p>})()}</details>}<div className="directory-card-footer"><button type="button" onClick={()=>onOpen(e)}>{translate('开始对话')} <span aria-hidden="true">↗</span></button></div>
    </article>)}</div>
    {pages>1&&<div className="runtime-pagination"><button disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>{t('上一页','Previous')}</button><span>{t('第 '+currentPage+' / '+pages+' 页','Page '+currentPage+' of '+pages)}</span><button disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>{t('下一页','Next')}</button></div>}
-   {!visible.length&&<div className="directory-empty"><div className="directory-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 13h6"/></svg></div><b>{entries.length?t('暂无匹配的公开资源','No matching public resources'):translate('暂无已发布商品')}</b><p>{entries.length?translate('试试其他关键词或业务分类。'):t('公开发布的服务会显示在这里，供你浏览和对话。','Published public services will appear here for browsing and conversations.')}</p>{(query||kind!=='全部')&&<button onClick={()=>{setQuery('');setKind('全部')}}>{t('清除筛选','Clear filters')}</button>}{!entries.length&&!query&&kind==='全部'&&onManage&&<button onClick={onManage}>{translate(onManageLabel)}</button>}</div>}
+   {!visible.length&&<div className="directory-empty"><div className="directory-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 13h6"/></svg></div><b>{entries.length?t('暂无匹配的公开资源','No matching public resources'):translate('暂无已发布商品')}</b><p>{entries.length?translate('试试其他关键词或业务分类。'):t('公开发布的服务会显示在这里，供你浏览和对话。','Published public services will appear here for browsing and conversations.')}</p>{(query||kind!=='全部')&&<button onClick={()=>{setQuery('');setKind('全部');setSubcategory('')}}>{t('清除筛选','Clear filters')}</button>}{!entries.length&&!query&&kind==='全部'&&onManage&&<button onClick={onManage}>{translate(onManageLabel)}</button>}</div>}
   </section>
  </div>
 }

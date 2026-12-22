@@ -45,8 +45,14 @@ try{
  await page.getByRole('button',{name:'删除 临时分类'}).waitFor({state:'hidden'});
  await page.getByLabel('新增分类').fill('金融分析');await btn('添加分类').click();
  await page.getByRole('button',{name:'停用 金融分析'}).waitFor();
+ const rootRow=page.locator('.service-category-row').filter({hasText:'经济学与管理学'});
+ await rootRow.getByRole('button',{name:'添加子分类'}).click();
+ await page.getByLabel('新增子分类').fill('公共经济学');await page.locator('.service-category-form').getByRole('button',{name:'添加子分类'}).click();
+ await page.getByRole('button',{name:'停用 公共经济学'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'删除 经济学与管理学'}).isDisabled(),true);
  assert.equal(await page.getByRole('button',{name:'停用 经济学与管理学'}).isEnabled(),true);
  await page.getByRole('button',{name:'停用 经济学与管理学'}).click();
+ assert.equal(await page.getByRole('button',{name:'停用 公共经济学'}).isDisabled(),true);
  assert.equal(await page.getByRole('button',{name:'停用 金融分析'}).isEnabled(),true);
  await page.getByRole('button',{name:'停用 金融分析'}).click();
  await page.getByText(/当前没有启用分类/).waitFor();
@@ -54,9 +60,13 @@ try{
  await page.getByRole('button',{name:'启用 经济学与管理学'}).click();
  await btn('官方智能分身').click();await btn('编辑分身').click();
  assert.equal(await dialog.getByLabel('分身名称').inputValue(),'经济学教学服务');
- await dialog.getByRole('button',{name:'取消'}).click();
+ await dialog.getByRole('button',{name:'发布设置'}).click();
+ await dialog.getByLabel('广场分类').selectOption('经济学与管理学');
+ await dialog.getByLabel(/二级分类/).selectOption('公共经济学');
+ await dialog.getByRole('button',{name:'保存并更新'}).click();await dialog.waitFor({state:'hidden'});
  await page.goto(origin+'/#/visitor');await page.getByRole('heading',{name:'资源广场'}).waitFor();
  const card=page.locator('.directory-card').filter({hasText:'经济学教学服务'});await card.waitFor();
+ await btn('经济学与管理学').click();await btn('公共经济学').click();await card.waitFor();
  await card.getByText('服务详情',{exact:true}).click();await card.getByText('暂无评价').waitFor();
  await page.goto(route('管理端','商品管理'));await btn('退出登录').click();
  await page.evaluate(async()=>{
