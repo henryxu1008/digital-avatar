@@ -32,6 +32,10 @@ export function buildPracticeGroups(courses:Course[],classes:Classroom[],assignm
   group.classes.push({course,classroom:classes.find(c=>c.id===course.classId),counts:countPractice(own,records)});
   group.assignments.push(...own);group.records.push(...records);
  }
+ const independent=assignments.filter(a=>a.courseId===undefined&&!a.demo);
+ if(independent.length){const ids=new Set(independent.map(a=>a.id)),records=runs.filter(r=>r.courseId===undefined&&ids.has(r.assignmentId));
+  groups.set('__independent',{key:'__independent',name:'未关联课程',year:'',classes:[],assignments:independent,records,counts:countPractice(independent,records)});
+ }
  for(const group of groups.values()){
   group.counts=countPractice(group.assignments,group.records);
   group.classes.sort((a,b)=>(a.classroom?.name||a.course.classId).localeCompare(b.classroom?.name||b.course.classId,'zh-CN'));

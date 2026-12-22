@@ -925,4 +925,41 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 正在检查声音服务…|Checking voice service…
 继续创建|Continue creating
 请联系管理员在「资源与能力 → 声音库管理」配置声音渠道并开放私人音色。静态站点还需要部署声音网关。|Ask an administrator to configure a voice provider and enable private voices under Resources and capabilities → Voice library management. Static sites also require a deployed voice gateway.
-重新检查|Check again`;
+重新检查|Check again
+不关联课程|No course
+人，发布后仅所选学生收到任务。| students. Only selected students will receive the task.
+仅显示已选|Show selected only
+从当前课程授权班级中选择，发布后仅所选学生收到任务。|Select from authorized classes for this course. Only selected students will receive the task.
+全选班级|Select entire class
+全选筛选结果|Select all results
+全部所选学生通过验收后，平台向领取教师发放|After all selected students pass final review, the platform awards the teacher
+关联课程（选填）|Link a course (optional)
+关闭安排窗口|Close scheduling dialog
+名单与设置已就绪，可确认发布。|The roster and settings are ready to publish.
+安排实验|Schedule experiment
+实验设置|Experiment settings
+搜索参与学生|Search participating students
+搜索姓名、学号、账号或手机号|Search by name, student number, account or phone
+暂无匹配的已选学生。|No matching selected students.
+暂无启用的授权学生。|No active authorized students are available.
+每位学生|Per student
+每位教师最多选择|Each teacher may select up to
+清除学生搜索|Clear student search
+班级人数超过可选上限|Class size exceeds the selection limit
+由平台发放，验收通过后到账。|The platform pays after final approval.
+直接选择授权范围内的学生，无需关联课程或班级。|Select authorized students directly. A course or class is optional.
+确认发布|Confirm publication
+积分一次。| credits once.
+积分预览|Credit preview
+请选择实验项目|Select an experiment
+请选择实验项目后确认参与名单。|Select an experiment before confirming participants.
+选择全部可选学生|Select all eligible students
+选择实验与参与学生，确认后发布任务。|Choose an experiment and students, then publish the tasks.
+预计学生奖励|Estimated student rewards
+验收通过后从发布教师余额扣除。可用余额|After approval, credits are deducted from the publishing teacher's balance. Available balance
+未关联课程|No linked course
+发布教师|Publishing teacher
+实验覆盖|Experiment coverage
+查看课程及独立实验的进展与验收记录。|View progress and reviews for course-linked and independent experiments.
+调整筛选条件，或由教师安排实验。|Adjust the filters or ask a teacher to schedule an experiment.
+创建实验项目后，可关联课程或直接选择学生。|Create an experiment, then link a course or select students directly.`;

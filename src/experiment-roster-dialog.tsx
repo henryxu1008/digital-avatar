@@ -1,7 +1,7 @@
 import {ExperimentDialogHeader} from './experiment-dialog-header';
 import {useState} from 'react';
 import type {Store,User} from './identity';
-import {experimentEligibleStudents,experimentRosterIssue,updateExperimentRoster} from './experiments';
+import {experimentEligibleStudents,independentExperimentStudents,experimentRosterIssue,updateExperimentRoster} from './experiments';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 
 export function ExperimentRosterDialog({store,user,id,onClose,onSave}:{store:Store;user:User;id:string;onClose:()=>void;onSave:(next:Store)=>void}){
@@ -11,7 +11,7 @@ export function ExperimentRosterDialog({store,user,id,onClose,onSave}:{store:Sto
  const changed=JSON.stringify([...selected].sort())!==JSON.stringify([...original].sort());
  const close=()=>{if(!changed||window.confirm('名单尚未保存，确定放弃修改？'))onClose()};
  const ref=useDialogKeyboard(true,close);
- const eligible=assignment?experimentEligibleStudents(store,assignment.courseId):[];
+ const eligible=assignment?(assignment.courseId===undefined?independentExperimentStudents(store,user):experimentEligibleStudents(store,assignment.courseId)):[];
  const unavailable=selected.filter(id=>!eligible.some(u=>u.id===id));
  const visible=eligible.filter(u=>(!onlySelected||selected.includes(u.id))&&[u.name,u.id,u.studentNumber,u.phone].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const issue=experimentRosterIssue(store,user,id,selected);
