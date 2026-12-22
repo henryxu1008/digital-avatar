@@ -1,6 +1,20 @@
 .avatar-voice-settings{display:grid;gap:18px;min-width:0;padding:clamp(16px,2.2vw,30px);background:#f7f8fc;border:1px solid #e2e5ef;border-radius:18px;color:#272c43}
 .voice-intro,.voice-card-title{display:flex;align-items:center;gap:12px}
-.voice-intro{padding:2px 0 6px}
+.voice-intro{padding:2px 0 6px;justify-content:flex-start;text-align:left}
+.voice-intro>div{min-width:0;flex:1}
+.voice-source-heading h3,.voice-source-heading p{margin:0}
+.voice-source-heading h3{font-size:16px}
+.voice-source-heading p,.voice-empty{color:#626b82;font-size:13px;line-height:1.6}
+.voice-sources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:-8px}
+.voice-sources .voice-source{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:12px;min-width:0;padding:15px;border:1px solid #dfe3ee;border-radius:13px;background:#fff;color:#272c43;white-space:normal}
+.voice-source-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:#f1f2f8;color:#626b82}
+.voice-source>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.voice-source strong{font-size:15px;font-weight:650}
+.voice-source small{font-size:12px;color:#626b82;line-height:1.5}
+.voice-sources .voice-source.is-selected{border-color:#8070db;background:#f2efff;box-shadow:0 0 0 1px #8070db}
+.voice-source.is-selected .voice-source-icon{background:#e4dfff;color:#5041b5}
+.voice-source-check{margin-left:auto;flex:none;color:#5948c6}
+.voice-empty{padding:16px;border:1px dashed #d9ddec;border-radius:10px;background:#fafbff}
 .voice-intro-icon,.voice-option-icon{display:grid;place-items:center;flex:none;color:#5948c6;background:#ece9ff;border-radius:12px}
 .voice-intro-icon{width:44px;height:44px}
 .voice-option-icon{width:34px;height:34px;border-radius:9px}
@@ -34,4 +48,5 @@
 .voice-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#f0edff;border:1px solid #ded7f5;border-radius:10px;font-size:13px;color:#514275;line-height:1.6}
 .voice-record{max-width:760px;width:100%;box-sizing:border-box}
 @media(max-width:850px){.voice-workspace{grid-template-columns:1fr}.voice-card{padding:16px}.avatar-voice-settings{gap:12px}}
+@media(max-width:600px){.voice-sources{grid-template-columns:1fr;gap:8px}.voice-sources .voice-source{padding:10px 12px}}
 @media(prefers-reduced-motion:reduce){.voice-option,.voice-expand svg:last-child{transition:none}}
