@@ -149,9 +149,16 @@
 .experiment-assignment-history {margin-top:18px;border-top:1px solid #e5e6ef;padding-top:14px;font-size:13px;color:#555b75}
 .experiment-assignment-history summary {cursor:pointer;font-weight:600}
 .experiment-assignment-history p {margin:8px 0 0}
+.modal.experiment-modal.experiment-assignment-dialog {
+ width:min(740px,94vw); max-width:740px;
+}
+.experiment-assignment-overview {display:grid;gap:14px;padding:20px 24px}
+.experiment-assignment-overview .experiment-assignment-participants {max-height:none;overflow:visible}
+.experiment-assignment-overview .experiment-assignment-history {margin:0;padding:14px 16px;border:1px solid #e2e4ef;border-radius:12px;background:#fff}
 @media(max-width:720px) {
  .modal.experiment-modal.experiment-assignment-dialog {width:calc(100vw - 24px)}
  .experiment-assignment-dialog .experiment-guide-heading {padding:16px;align-items:flex-start}
  .experiment-assignment-dialog .experiment-guide-body {grid-template-columns:minmax(0,1fr);gap:12px}
  .experiment-assignment-dialog .experiment-guide-main {min-height:0;padding:15px}
+ .experiment-assignment-overview {padding:14px;gap:10px}
 }

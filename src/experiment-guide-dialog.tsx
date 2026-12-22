@@ -4,15 +4,16 @@ import './experiment-guide-dialog.css';
 
 type Guide={title:string;references:string;guide:string;acceptance:string;rewardPoints?:number};
 
-export function ExperimentGuideHeading({title,context,onClose,eyebrow='实验项目 · 实验指导'}:{title:string;context?:string;onClose:()=>void;eyebrow?:string}){
+export function ExperimentGuideHeading({title,context,onClose,eyebrow='实验项目 · 实验指导',closeLabel='关闭实验指导'}:{title:string;context?:string;onClose:()=>void;eyebrow?:string;closeLabel?:string}){
  return <div className="experiment-guide-heading">
   <span className="experiment-guide-mark" aria-hidden="true"><FlaskConical size={24}/></span>
   <div className="experiment-guide-heading-copy"><span>{eyebrow}</span><h2>{title}</h2>{context&&<p>{context}</p>}</div>
-  <button type="button" className="experiment-guide-close" aria-label="关闭实验指导" data-dialog-initial-focus onClick={onClose}>×</button>
+  <button type="button" className="experiment-guide-close" aria-label={closeLabel} data-dialog-initial-focus onClick={onClose}>×</button>
  </div>;
 }
 
-export function ExperimentGuideContent({detail,progress,history}:{detail:Guide;progress?:ReactNode;history?:ReactNode}){
+export function ExperimentGuideContent({detail,progress,history,assignment=false}:{detail:Guide;progress?:ReactNode;history?:ReactNode;assignment?:boolean}){
+ if(assignment)return <div className="experiment-assignment-overview">{progress}{history}</div>;
  return <div className="experiment-guide-body">
   <section className="experiment-guide-main" aria-labelledby="experiment-guide-steps">
    <div className="experiment-guide-section-heading"><span aria-hidden="true"><ListOrdered size={19}/></span><h3 id="experiment-guide-steps">实验步骤</h3></div>
