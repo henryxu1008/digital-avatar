@@ -42,7 +42,7 @@ export function SelfExperimentPanel({store,user,setStore,notify,onDirtyChange}:{
  const matches=(text:string)=>text.toLowerCase().includes(query.trim().toLowerCase());
  const visible=catalog.filter(t=>matches(t.title+' '+t.references)),records=runs.filter(r=>matches(r.title+' '+r.references));
  return <div className="self-experiment-panel">
-  <div className="course-list-toolbar"><div className="experiment-toolbar-title"><h2>自主练习</h2><p>领取开放的官方项目并完成练习。有奖励的成果提交平台终验。</p></div>
+  <div className="course-list-toolbar"><div className="experiment-toolbar-title"><h2>{user.role==='教师端'?'自主实验':'自主练习'}</h2><p>领取开放的官方项目并完成练习。有奖励的成果提交平台终验。</p></div>
    <input aria-label="搜索自主练习" placeholder="搜索项目名称或资料" value={query} onChange={e=>setQuery(e.target.value)}/>
   </div>
   <div className="self-experiment-tabs" aria-label="自主练习分类">{(['项目','我的记录'] as const).map(t=><button key={t} aria-pressed={tab===t} className={tab===t?'primary':''} onClick={()=>setTab(t)}>{t} · {t==='项目'?catalog.length:runs.length}</button>)}</div>
