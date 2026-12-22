@@ -1,3 +1,5 @@
+import {CommunityRosterSync} from './community-roster-sync';
+import {publicationServerMode} from './community-publication-client';
 import {useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User,Classroom} from './identity';
@@ -12,7 +14,7 @@ import {ClassRosterEditor} from './class-roster-editor';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {classTeacherIds,classTeacherNames} from './class-teachers';
 
-type Dialog={type:'detail'|'roster'|'edit'|'delete'|'courseTeachers';id:string}|{type:'create';id:string};
+type Dialog={type:'detail'|'roster'|'edit'|'delete'|'courseTeachers'|'sharing';id:string}|{type:'create';id:string};
 export function ClassManagement({store,user,setStore,notify,page,initialClassId,initialOrg,onBack}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;page:string;initialClassId?:string;initialOrg?:string;onBack?:()=>void}){
  const admin=canManageAdminPage(store,user,'课程与班级');
  const [query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||'全部组织'),[includeChildren,setIncludeChildren]=useState(!initialOrg),[dialog,setDialog]=useState<Dialog|null>(initialClassId?{type:'detail',id:initialClassId}:null);
@@ -44,6 +46,7 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
  <div className="class-card-actions"><button type="button" onClick={()=>setDialog({type:'detail',id:c.id})}>查看详情</button>
  {admin&&<><button type="button" className="primary" onClick={()=>setDialog({type:'edit',id:c.id})}>编辑班级</button>
  <details className="class-card-more"><summary aria-label="更多操作" title="更多操作">···</summary><div>
+  {publicationServerMode&&<button type="button" disabled={!classCourses(c.id).length} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setDialog({type:'sharing',id:c.id})}}>同步课程共享授权</button>}
   <button type="button" disabled={!classCourses(c.id).length} title={!classCourses(c.id).length?'请先创建课程':undefined} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setDialog({type:'courseTeachers',id:c.id})}}>分配课程教师</button>
   <button type="button" disabled={!!classDeletionIssue(store,c.id)} onClick={e=>{e.currentTarget.closest('details')?.removeAttribute('open');setDialog({type:'delete',id:c.id})}}>删除</button>
   {classDeletionIssue(store,c.id)&&<small>{classDeletionIssue(store,c.id)}</small>}
@@ -51,6 +54,7 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
  {classRosterAccess(store,user,c.id)&&<button type="button" className={admin?'':'primary'} onClick={()=>setDialog({type:'roster',id:c.id})}>管理学生</button>}</div>
  </article>)}</div>{!rows.length&&<section className="empty">{allowed.length?'没有匹配的班级':'当前账号没有授权班级'}</section>}
  {editor&&<ClassEditor key={editor.id} store={store} initial={editor} onClose={()=>setDialog(null)} onSave={(c,assignCourses)=>{const ok=commit(saveClass(store,user,c),'班级已保存');if(ok&&assignCourses)setDialog({type:'courseTeachers',id:c.id});return ok}}/>}
+ {dialog?.type==='sharing'&&selected&&admin&&<CommunityRosterSync store={store} cls={selected} user={user} notify={notify} onClose={()=>setDialog(null)}/>}
  {dialog?.type==='roster'&&selected&&<ClassRosterEditor key={selected.id} store={store} user={user} classId={selected.id} onClose={()=>setDialog(null)} onSave={s=>commit(s,'学生名单已保存')}/>}
  {dialog?.type==='detail'&&selected&&<ClassDetail store={store} user={user} cls={selected} onClose={()=>setDialog(null)}/>}
  {dialog?.type==='courseTeachers'&&selected&&admin&&<CourseTeacherAssignments store={store} cls={selected} onClose={()=>setDialog(null)} onSave={changes=>{let next=store;for(const [id,ids] of changes){const updated=saveCourseTeachers(next,user,id,ids);if(updated===next){notify('保存失败，请检查教师授权');return false}next=updated}setStore(next);notify('课程授课教师已保存');setDialog(null);return true}}/>}

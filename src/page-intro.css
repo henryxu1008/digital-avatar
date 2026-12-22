@@ -1,7 +1,7 @@
 /* Page introductions share the knowledge library's surface and illustration.
    Dialogs and section headings retain their own layouts. */
 :is(.layout > main > .content, .visitor-market > main) :is(
-  .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
+  .safety-overview, .heading, .study-workbench-heading, .study-page-heading, .product-overview-heading,
   .teacher-course-heading, .course-library-heading, .teach-heading, .teacher-credit > header,
   .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header,
   .cw-heading, .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head,

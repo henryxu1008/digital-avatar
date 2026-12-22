@@ -1,4 +1,139 @@
-export const extraTranslations=`联系方式|Contact Information
+export const extraTranslations=`
+管理各场景的匹配词与风险等级。|Manage matching terms and risk levels by context.
+公开作品暂不可用|Public works unavailable
+正在加载公开作品|Loading public works
+
+同步课程共享授权|Sync course sharing access
+会话令牌（已有登录会话可留空）|Session token (optional when signed in)
+作品公开审核|Public work review
+作品服务未连接|Work service disconnected
+作品版本已变化，请关闭后重新查看。|The work has changed. Close and reopen it.
+保存草稿后，可在作品详情中单独授权班级分享。|Save the draft first, then authorize class sharing in the work details.
+学习来源已撤销，请重新选择有效产物。|The learning source was revoked. Select a valid artifact.
+服务端会话令牌|Server session token
+正在加载作品服务…|Loading work service…
+正在加载评论…|Loading comments…
+评论加载失败。|Failed to load comments.
+请使用平台服务端会话，或输入对应账号的会话令牌。|Use your platform session or enter the account's session token.
+请检查原产物和公开授权。|Check the original artifact and public consent.
+连接并重试|Connect and retry
+· 将当前班级学生和所选课程教师同步至服务端，供作品分享与互评校验。|· Sync class students and selected course teachers for sharing and peer review authorization.
+· 移除|· Removed
+人 · 新增| people · Added
+授权变更预览|Access changes preview
+撤销后，该课程的班级分享和互评将立即停止访问。确定撤销？|Revoking immediately removes access to class sharing and peer review for this course. Continue?
+撤销服务端授权|Revoke server access
+暂无课程|No courses
+查看名单变更|View roster changes
+确认同步|Confirm sync
+管理员会话令牌（已有服务端登录可留空）|Admin session token (optional when signed in to the server)
+请核对名单。移除后，对应账号将失去该课程的作品互评访问权限。|Review the roster. Removed accounts lose access to peer reviews for this course.
+请重新连接以加载最新授权。|Reconnect to load the latest access permissions.
+课程共享授权已同步|Course sharing access synced
+课程共享授权已撤销|Course sharing access revoked
+连接并核对|Connect and review
+重新连接|Reconnect
+· 匹配|· Matched
+个版本| versions
+会话令牌|Session token
+低于拦截等级|Below blocking threshold
+使用当前已保存的规则模拟检查，不会发布或发送测试文本。|Simulate a check with saved rules. Test text is never published or sent.
+使用文字包含匹配，忽略大小写及全半角差异。相同场景不可重复添加。|Matches contained text, ignoring case and character width. Duplicate terms in the same context are prohibited.
+保存中…|Saving…
+保存策略|Save policy
+停用场景将跳过该场景的词库拦截。词库规则和其他场景配置保持不变。|Disabling a context skips its keyword blocking. Rules and other contexts remain unchanged.
+内容安全功能|Content safety features
+匹配词列表|Match terms
+单次最多新增 500 条，词库总数最多 5000 条。|Add up to 500 terms at once, with a maximum of 5,000 terms.
+可新增|Can add
+启用规则|Enable rule
+启用，最低拦截等级|Enabled, minimum blocking level
+场景审核策略|Context review policies
+场景已停用|Context disabled
+场景已启用|Context enabled
+场景策略|Context policies
+审核策略|Review policy
+已加载服务端配置|Server configuration loaded
+已拦截|Blocked
+已连接，可重新加载最新版本。|Connected. Reload to get the latest version.
+当前填写的内容将丢失。|Your current entries will be lost.
+当前有未保存的内容，确定离开此页面？|You have unsaved changes. Leave this page?
+当前版本|Current version
+待新增预览|New terms preview
+恢复|Restore
+批量新增|Bulk add
+批量新增敏感词|Bulk add sensitive terms
+搜索敏感词|Search sensitive terms
+搜索版本、操作或操作人|Search versions, actions or actors
+搜索版本记录|Search version history
+撤销修改|Discard changes
+放弃导入|Discard import
+放弃未保存的修改？|Discard unsaved changes?
+放弃本次导入？|Discard this import?
+敏感词库|Sensitive terms
+敏感词规则（|Sensitive term rules (
+新增敏感词|Add sensitive term
+最低拦截等级|Minimum blocking level
+服务端会话令牌|Server session token
+服务端保存失败，请重新加载配置。|Server save failed. Reload the configuration.
+服务端配置|Server configuration
+未保存，请检查权限、重复规则或配置是否已变化。|Not saved. Check permissions, duplicate rules or configuration changes.
+本机配置 · 当前页面的规则保存在浏览器中。统一生效需接入内容安全服务。|Local configuration · Rules are stored in this browser. Connect the content safety service for shared enforcement.
+条 · 无效| invalid
+条 · 重复| duplicates
+条规则| rules
+每次规则或策略变更都会保留配置快照，恢复操作会生成新版本。|Each change saves a snapshot. Restoring creates a new version.
+每行一个匹配词，最多新增 500 条。|Enter one term per line, up to 500 terms.
+每行输入一个匹配词|Enter one term per line
+没有匹配的版本记录。|No matching version records.
+没有匹配的规则|No matching rules
+添加匹配词后，可在审核策略中配置拦截等级。|Add terms, then configure blocking levels in the review policy.
+清空|Clear
+版本 v|Version v
+版本不存在。|Version not found.
+版本记录|Version history
+相同场景的重复词将跳过。|Duplicate terms in the same context will be skipped.
+确认导入|Confirm import
+等|Equal
+等待连接|Awaiting connection
+策略测试|Policy test
+风险|Risk
+风险 ·|Risk ·
+风险等级|Risk level
+高风险规则|High-risk rules
+维护分级敏感词，按场景配置拦截策略并验证效果。|Manage graded terms, configure blocking policies by context and verify results.
+系统|System
+继续编辑|Continue editing
+编辑敏感词|Edit sensitive term
+行| lines
+行，每条最多 100 个字符。| lines, up to 100 characters per term.
+规则总数|Total rules
+触发拦截|Blocking triggered
+设置匹配词的等级和生效场景。|Set the term's risk level and applicable context.
+设置各场景的最低拦截等级。高于或等于该等级的规则将拦截内容。|Set the minimum blocking level for each context. Rules at or above it block content.
+该场景已存在此匹配词，请编辑已有规则。|This term already exists in this context. Edit the existing rule.
+请修正第|Correct row
+请先保存或撤销审核策略修改。|Save or discard review policy changes first.
+请先连接内容安全服务。|Connect the content safety service first.
+请输入具有内容安全管理权限的服务端会话令牌。|Enter a server session token with content safety management permission.
+调整筛选条件后重试。|Adjust filters and try again.
+输入需要匹配的文字|Enter text to match
+输入需要验证的内容|Enter content to verify
+运行测试|Run test
+还没有敏感词规则|No sensitive term rules yet
+连接并加载|Connect and load
+适用场景|Applicable context
+通过检查|Passed check
+配置已变化，请关闭后重新导入。|Configuration changed. Close and import again.
+配置已变化，请关闭后重新编辑。|Configuration changed. Close and edit again.
+配置已变化，请重新操作。|Configuration changed. Try again.
+配置版本 v|Configuration version v
+配置版本已变化，请重新运行测试。|Configuration version changed. Run the test again.
+重新加载|Reload
+重新加载将放弃未保存的策略修改，继续？|Reloading discards unsaved policy changes. Continue?
+重置筛选|Reset filters
+预览导入|Preview import
+联系方式|Contact Information
 任选一种|Choose one
 输入手机号|Enter phone number
 输入邮箱|Enter email
