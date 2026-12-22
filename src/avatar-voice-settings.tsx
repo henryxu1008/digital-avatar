@@ -1,11 +1,13 @@
 import {useEffect,useRef,useState} from 'react';
-import {AudioLines,ChevronDown,Headphones,Mic,Volume2} from 'lucide-react';
+import {AudioLines,ChevronDown,Headphones,Mic,Volume2,Library,UserRound,Monitor,Check} from 'lucide-react';
 import {previewVoice,recordingBase64,voiceRequest,invalidateVoiceSelection} from './avatar-voice-client';
 import type {VoiceCatalog,VoiceChoice,VoiceList} from './avatar-voice-client';
 import './avatar-voice-settings.css';
 
 const reading='你好，欢迎来到数字分身平台。我会认真倾听你的问题，结合课程资料，清晰地解释知识点，并陪伴你完成学习计划。';
 const key=(v:VoiceChoice)=>v?v.kind+':'+v.id:'default';
+type VoiceSource='official'|'personal'|'browser';
+const sourceOf=(v:VoiceChoice):VoiceSource=>v?.kind==='preset'?'official':v?.kind==='clone'?'personal':'browser';
 const mimeTypes=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'];
 export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{current:(()=>boolean)|null}}){
  const [catalog,setCatalog]=useState<VoiceCatalog>(),[list,setList]=useState<VoiceList>(),[choice,setChoice]=useState<VoiceChoice>(null);
@@ -14,6 +16,7 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
  const [consent,setConsent]=useState(false),[name,setName]=useState(''),[text,setText]=useState(reading),[audioUrl,setAudioUrl]=useState('');
  const [speaking,setSpeaking]=useState(false);
  const [recordPanel,setRecordPanel]=useState(false);
+ const [source,setSource]=useState<VoiceSource>('official');
  const recorder=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),timer=useRef<ReturnType<typeof setInterval>|null>(null);
  const utterance=useRef<SpeechSynthesisUtterance|null>(null);
  const urls=useRef(new Set<string>()),alive=useRef(true),request=useRef<AbortController|null>(null),startingRef=useRef(false);
@@ -28,7 +31,7 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
   (async()=>{try{
    const c=await voiceRequest<VoiceCatalog>(undefined,controller.signal);
    const l=await voiceRequest<VoiceList>({action:'list',avatarId},controller.signal);
-   if(!controller.signal.aborted){setCatalog(c);setList(l);setChoice(l.selected)}
+   if(!controller.signal.aborted){setCatalog(c);setList(l);setChoice(l.selected);setSource(l.selected?sourceOf(l.selected):'official')}
   }catch(e){if(!controller.signal.aborted)setLoadError(e instanceof Error?e.message:'加载声音失败。')}
   finally{if(!controller.signal.aborted)setLoading(false)}})();
   return()=>controller.abort();
@@ -98,7 +101,13 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
    revoke(audioUrl);setAudioUrl('');setNotice('私人音色已删除。');
   });
  };
- const changeChoice=(v:VoiceChoice)=>{stopSpeech();setChoice(v);revoke(audioUrl);setAudioUrl('');setNotice('')};
+ const changeChoice=(v:VoiceChoice)=>{stopSpeech();setChoice(v);setSource(sourceOf(v));revoke(audioUrl);setAudioUrl('');setNotice('')};
+ const browseSource=(next:VoiceSource)=>{
+  if(next===source)return;
+  if(recordPanel&&(sample||name.trim())&&!window.confirm('切换来源将清除尚未提交的录音和名称，继续？'))return;
+  if(recordPanel){clearSample();setName('');setRecordPanel(false)}
+  if(next==='browser'&&catalog)changeChoice(null);else setSource(next);
+ };
  function browserPreview(){
   if(speaking){stopSpeech();return}
   if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){setError('当前浏览器不支持本地朗读。');return}
@@ -109,9 +118,14 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
  }
  const locked=busy||recording||starting;
  const validChoice=!!choice&&(choice.kind==='preset'?catalog?.presets.some(p=>p.id===choice.id):list?.clones.some(p=>p.id===choice.id));
+ const chosenName=choice?.kind==='preset'?catalog?.presets.find(p=>p.id===choice.id)?.name:
+  choice?.kind==='clone'?list?.clones.find(p=>p.id===choice.id)?.name:'默认浏览器朗读';
+ const sources=[{id:'official' as const,label:'官方音色',detail:'平台提供的预制声音',Icon:Library},
+  {id:'personal' as const,label:'我的声音',detail:'录制本人声音',Icon:UserRound},
+  {id:'browser' as const,label:'浏览器朗读',detail:'使用浏览器语音，免费',Icon:Monitor}];
  return <section className="avatar-voice-settings">
-  <header className="voice-intro"><span className="voice-intro-icon"><AudioLines size={22}/></span>
-   <div><h2>声音设置</h2><p>为当前分身设置朗读声音，私人音色仅本人可用。</p></div></header>
+  <div className="voice-intro"><span className="voice-intro-icon"><AudioLines size={22}/></span>
+   <div><h2>声音设置</h2><p>选择当前分身的声音来源，试听后保存。</p></div></div>
   {loading&&<p className="voice-notice" role="status">正在加载声音配置…</p>}
   {!loading&&!catalog&&<div className="voice-notice" role="status"><span>{loadError.includes('静态站点')?'声音服务尚未接入':'声音服务暂不可用'}，当前可使用浏览器朗读。</span>
    {!loadError.includes('静态站点')&&<button onClick={()=>setReload(v=>v+1)}>重试连接</button>}</div>}
@@ -119,25 +133,35 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
   {list?.selectionUnavailable&&catalog?.enabled!==false&&<p className="voice-notice" role="status">原选音色已停用或移除，请重新选择并保存音色。</p>}
   {error&&<div role="alert" className="voice-notice">{error}</div>}
   {notice&&<p role="status" className="voice-notice">{notice}</p>}
+  <div className="voice-source-heading"><h3>声音来源</h3><p>选择一种来源查看可用音色。</p></div>
+  <div className="voice-sources" aria-label="声音来源">
+   {sources.map(({id,label,detail,Icon})=><button key={id} type="button" className={'voice-source '+(source===id?'is-selected':'')}
+    aria-pressed={source===id} disabled={locked} onClick={()=>browseSource(id)}>
+    <span className="voice-source-icon"><Icon size={20}/></span><span><strong>{label}</strong><small>{detail}</small></span>
+    {source===id&&<Check className="voice-source-check" size={16}/>}</button>)}
+  </div>
   <div className="voice-workspace">
-   <section className="voice-card voice-selection"><div className="voice-card-title"><div><h3>选择音色</h3><p>选择后保存，即可用于当前分身。</p></div></div>
-    <fieldset disabled={locked||!catalog}><legend className="sr-only">可用音色</legend>
-     <label className="voice-option"><input type="radio" name="voice-choice" checked={!choice} onChange={()=>changeChoice(null)}/>
-      <span className="voice-option-icon"><Volume2 size={18}/></span><span className="voice-option-copy"><strong>默认浏览器朗读</strong><small>浏览器语音 · 不扣积分</small></span></label>
-     {catalog?.presets.map(p=><label className="voice-option" key={p.id}><input type="radio" disabled={catalog.enabled===false} name="voice-choice" checked={key(choice)==='preset:'+p.id} onChange={()=>changeChoice({kind:'preset',id:p.id})}/>
+   <section className="voice-card voice-selection"><div className="voice-card-title"><div><h3>{source==='official'?'官方音色':source==='personal'?'我的声音':'浏览器朗读'}</h3>
+    <p>{source==='official'?'从平台开放的音色中选择。':source==='personal'?'私人音色仅供本人当前分身使用。':'使用浏览器语音，不扣平台积分。'}</p></div></div>
+    <fieldset disabled={locked}><legend className="sr-only">可用音色</legend>
+     {source==='browser'&&<label className="voice-option"><input type="radio" name="voice-choice" checked={!choice} disabled={!catalog} onChange={()=>changeChoice(null)}/>
+      <span className="voice-option-icon"><Volume2 size={18}/></span><span className="voice-option-copy"><strong>默认浏览器朗读</strong><small>浏览器语音 · 不扣积分</small></span></label>}
+     {source==='official'&&catalog?.presets.map(p=><label className="voice-option" key={p.id}><input type="radio" disabled={catalog.enabled===false} name="voice-choice" checked={key(choice)==='preset:'+p.id} onChange={()=>changeChoice({kind:'preset',id:p.id})}/>
       <span className="voice-option-icon"><AudioLines size={18}/></span><span className="voice-option-copy"><strong>{p.name}</strong><small>官方音色{p.description?' · '+p.description:''}</small></span></label>)}
-     {list?.clones.map(v=><div className="voice-private" key={v.id}><label className="voice-option"><input type="radio" disabled={catalog?.enabled===false} name="voice-choice" checked={key(choice)==='clone:'+v.id} onChange={()=>changeChoice({kind:'clone',id:v.id})}/>
+     {source==='personal'&&list?.clones.map(v=><div className="voice-private" key={v.id}><label className="voice-option"><input type="radio" disabled={catalog?.enabled===false} name="voice-choice" checked={key(choice)==='clone:'+v.id} onChange={()=>changeChoice({kind:'clone',id:v.id})}/>
       <span className="voice-option-icon"><Mic size={18}/></span><span className="voice-option-copy"><strong>{v.name}</strong><small>私人音色</small></span></label><button disabled={locked} onClick={()=>remove(v.id)}>删除</button></div>)}
     </fieldset>
+    {source==='official'&&!catalog?.presets.length&&<div className="voice-empty">{loading?'正在加载官方音色…':!catalog||catalog.enabled===false?'官方音色暂不可用，请联系管理员启用声音服务。':'管理员尚未开放官方音色。'}</div>}
+    {source==='personal'&&!list?.clones.length&&<div className="voice-empty">{!catalog||catalog.enabled===false?'声音服务未启用，暂时无法创建私人音色。':'还没有私人音色。'}</div>}
     {changed&&<div className="voice-actions"><button className="primary" disabled={!catalog||locked||!!choice&&!validChoice} onClick={()=>void save()}>保存音色</button>
      <button disabled={locked} onClick={()=>changeChoice(list?.selected||null)}>取消修改</button></div>}
-    {catalog?.enabled!==false&&catalog?.cloneEnabled&&<button className="voice-expand" aria-expanded={recordPanel} disabled={locked} onClick={()=>{
+    {source==='personal'&&catalog?.enabled!==false&&catalog?.cloneEnabled&&<button className="voice-expand" aria-expanded={recordPanel} disabled={locked} onClick={()=>{
      if(recordPanel&&(sample||name.trim())&&!window.confirm('关闭并清除未提交的录音和名称？'))return;
      if(recordPanel){clearSample();setName('')}setRecordPanel(v=>!v);
     }}><Mic size={17}/> 录制私人音色 <ChevronDown size={16} className={recordPanel?'is-open':''}/></button>}
    </section>
    <section className="voice-card voice-preview"><div className="voice-card-title"><span className="voice-option-icon"><Headphones size={18}/></span>
-    <div><h3>试听</h3><p>试听当前选中的音色。</p></div></div>
+    <div><h3>试听</h3><p>当前选择 · {chosenName||'音色已失效'}</p></div></div>
     <label className="field">试听文本<textarea rows={3} maxLength={500} disabled={locked} value={text} onChange={e=>{stopSpeech();setText(e.target.value);revoke(audioUrl);setAudioUrl('');setNotice('')}}/></label>
     {choice?<button className="primary" disabled={locked||catalog?.enabled===false||!validChoice||!text.trim()} onClick={()=>void preview()}>{catalog?'生成试听 · '+catalog.previewPoints+' 积分':'生成试听'}</button>:
      <button className="primary" disabled={locked||!text.trim()} onClick={browserPreview}>{speaking?'停止朗读':'浏览器朗读 · 不扣积分'}</button>}
@@ -145,7 +169,7 @@ export function AvatarVoiceSettings({avatarId,guard}:{avatarId:number;guard:{cur
     {choice&&<small>生成成功后扣除所示积分。</small>}
    </section>
   </div>
-  {recordPanel&&catalog?.cloneEnabled&&catalog.enabled!==false&&<section className="voice-card voice-record"><h3>录制私人音色</h3>
+  {source==='personal'&&recordPanel&&catalog?.cloneEnabled&&catalog.enabled!==false&&<section className="voice-card voice-record"><h3>录制私人音色</h3>
    <p>请本人在安静环境朗读下方文字，录制 5 至 30 秒。</p><blockquote>{reading}</blockquote>
    <div className="voice-actions">{recording?<button onClick={()=>{if(recorder.current?.state==='recording')recorder.current.stop()}}>停止录音 · {seconds}s</button>:
     <button disabled={busy||starting} onClick={()=>void start()}>{starting?'等待麦克风授权…':sample?'重新录音':'开始录音'}</button>}
