@@ -90,7 +90,7 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
   }catch(e){setError(message(e))}finally{pending.current=false;setBusy(false)}
  }
  async function remove(v:VoiceClone){
-  if(pending.current||!window.confirm('永久删除此私人音色？使用它的所有分身将恢复浏览器朗读。'))return;
+  if(pending.current||!window.confirm('永久删除此私人音色？使用它的所有分身将需要重新选择音色。'))return;
   pending.current=true;setBusy(true);setFailure('');setNotice('');
   try{await voiceRequest({action:'library-delete',id:v.id});invalidateVoiceSelection();setNotice('私人音色已删除。');await load()}
   catch(e){setFailure(message(e))}finally{pending.current=false;setBusy(false)}

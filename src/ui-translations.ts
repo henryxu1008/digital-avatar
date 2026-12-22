@@ -716,5 +716,9 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 学生通过教师初验和平台终验后发放一次。0 表示无奖励。|Paid once after teacher and platform approval. Zero means no reward.
 次|times
 验收通过后由发布教师余额支付。0 表示无奖励。|Paid from the publishing teacher’s balance after approval. Zero means no reward.
-`;
+
+声音服务已停用，已有私人音色可在声音库中管理。|Voice service is disabled. Existing private voices can be managed in your voice library.
+请先选择可用音色。|Select an available voice first.
+请联系管理员配置声音服务。|Contact an administrator to configure the voice service.
+永久删除此私人音色？使用它的所有分身将需要重新选择音色。|Permanently delete this private voice? All avatars using it will need a new voice.`;
 
