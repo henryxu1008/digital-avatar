@@ -5,7 +5,7 @@ import type {VoiceCatalog,VoiceClone} from './avatar-voice-client';
 import './voice-library.css';
 
 type Guard={current:(()=>boolean)|null};
-type Mode={type:'create'}|{type:'rename'|'preview';voice:VoiceClone};
+type Mode={type:'create'|'setup'}|{type:'rename'|'preview';voice:VoiceClone};
 const reading='你好，欢迎来到数字分身平台。我会结合课程资料，清晰地解释知识点，陪伴你完成学习计划。';
 const message=(e:unknown)=>e instanceof Error?e.message:'声音操作失败，请重试。';
 
@@ -27,8 +27,8 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(recorder.current?.state==='recording')recorder.current.stop();stopTracks();for(const u of urls.current)URL.revokeObjectURL(u);urls.current.clear()}},[]);
  async function load(){
   setLoading(true);setFailure('');
-  try{const c=await voiceRequest<VoiceCatalog>();const l=await voiceRequest<{clones:VoiceClone[]}>({action:'library'});setCatalog(c);setVoices(l.clones)}
-  catch(e){setFailure(message(e));setCatalog(undefined);setVoices([])}
+  try{const c=await voiceRequest<VoiceCatalog>();const l=await voiceRequest<{clones:VoiceClone[]}>({action:'library'});setCatalog(c);setVoices(l.clones);return !!c.cloneEnabled}
+  catch(e){setFailure(message(e));setCatalog(undefined);setVoices([]);return false}
   finally{setLoading(false)}
  }
  useEffect(()=>{void load()},[]);
@@ -123,7 +123,7 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
  return <section className="personal-voice-library">
   <div className="heading"><h1>我的声音库</h1><p>保存本人授权的私人音色，可在多个个人分身中选择使用。</p></div>
   <div className="voice-library-toolbar"><div><h2>私人音色 <span>{voices.length}</span></h2><p>仅本人可管理，资源广场不会自动公开。</p></div>
-   <button className="primary" disabled={busy||loading||!catalog?.cloneEnabled} onClick={()=>open({type:'create'})}><Plus size={17}/> 创建声音</button></div>
+   <button className="primary" disabled={busy} onClick={()=>open({type:catalog?.cloneEnabled?'create':'setup'})}><Plus size={17}/> 创建声音</button></div>
   {loading&&<p role="status">正在加载声音库…</p>}
   {failure&&<div className="voice-notice" role="alert"><span>声音库暂不可用。{failure}</span>{!failure.includes('静态站点')&&<button onClick={()=>void load()}>重试</button>}</div>}
   {notice&&mode?.type!=='preview'&&<p role="status" className="voice-notice">{notice}</p>}
@@ -135,9 +135,14 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
     <button disabled={busy} onClick={()=>void remove(v)}><Trash2 size={15}/> 删除</button></div>
   </article>)}</div>
   {mode&&<div className="voice-library-overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&editable)close()}}>
-   <section ref={dialog} className="voice-library-dialog" role="dialog" aria-modal="true" aria-label={mode.type==='create'?'录制私人音色':mode.type==='rename'?'重命名音色':'试听私人音色'}>
-    <div className="voice-library-toolbar"><h2>{mode.type==='create'?'录制私人音色':mode.type==='rename'?'重命名音色':'试听私人音色'}</h2>
+   <section ref={dialog} className="voice-library-dialog" role="dialog" aria-modal="true" aria-label={mode.type==='setup'?'声音服务状态':mode.type==='create'?'录制私人音色':mode.type==='rename'?'重命名音色':'试听私人音色'}>
+    <div className="voice-library-toolbar"><h2>{mode.type==='setup'?'声音服务状态':mode.type==='create'?'录制私人音色':mode.type==='rename'?'重命名音色':'试听私人音色'}</h2>
      <button aria-label="关闭" disabled={!editable} onClick={()=>close()}>×</button></div>
+    {mode.type==='setup'&&<>
+     <p role="status">{loading?'正在检查声音服务…':catalog?.cloneEnabled?'声音服务已就绪，可以创建私人音色。':failure?'声音服务尚未连接，暂时无法录制并生成私人音色。':'管理员尚未开放私人音色创建。'}</p>
+     {!loading&&!catalog?.cloneEnabled&&<p>请联系管理员在「资源与能力 → 声音库管理」配置声音渠道并开放私人音色。静态站点还需要部署声音网关。</p>}
+     {!loading&&failure&&!failure.includes('静态站点')&&<div className="voice-actions"><button onClick={()=>void load()}>重新检查</button></div>}
+    </>}
     {mode.type==='create'&&<>
      <label className="field">音色名称<input maxLength={60} value={name} disabled={!editable||!!sample} onChange={e=>setName(e.target.value)} placeholder="例如：我的教学声音"/></label>
      <p>请本人在安静环境朗读，录制 5 至 30 秒。朗读结束后将尝试自动停止，也可手动停止。随后生成并保存私人音色，成功后扣除 {catalog?.clonePoints} 积分。</p><blockquote>{reading}</blockquote>
@@ -155,7 +160,7 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
     {mode.type==='preview'&&notice&&<p role="status">{notice}</p>}
     {busy&&mode.type==='create'&&<p role="status">正在生成并保存私人音色，请稍候…</p>}
     <div className="voice-actions"><button disabled={!editable} onClick={()=>close()}>关闭</button>
-     {mode.type==='create'?(sample&&seconds>=5&&error&&<button className="primary" disabled={!editable||!consent||!name.trim()} onClick={()=>void generateVoice(sample,name.trim())}>重试生成</button>):
+     {mode.type==='setup'?(catalog?.cloneEnabled&&<button className="primary" onClick={()=>open({type:'create'})}>继续创建</button>):mode.type==='create'?(sample&&seconds>=5&&error&&<button className="primary" disabled={!editable||!consent||!name.trim()} onClick={()=>void generateVoice(sample,name.trim())}>重试生成</button>):
       <button className="primary" disabled={!editable||(mode.type==='rename'?!name.trim():!text.trim()||!!audio)} onClick={()=>void submit()}>
        {busy?'处理中…':mode.type==='rename'?'保存名称':'生成试听 · '+catalog?.previewPoints+' 积分'}</button>}</div>
    </section></div>}
