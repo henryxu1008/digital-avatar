@@ -227,7 +227,9 @@ try {
  await openEditor.getByLabel('总领取次数').fill('2');
  await openEditor.getByRole('button',{name:'发布项目'}).click();
  await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验项目库');
- await btn('自主领取').click();
+ await btn('教学实验项目').waitFor();
+ assert.equal(await p.locator('.experiment-library-card').filter({hasText:'开放奖励测试'}).count(),0);
+ await btn('自主实验').click();await p.getByRole('heading',{name:'自主实验'}).waitFor();
  await p.locator('.experiment-library-card').filter({hasText:'开放奖励测试'}).getByRole('button',{name:'领取并开始'}).click();
  const teacherSelf=p.getByRole('dialog',{name:'自主练习记录'});
  await teacherSelf.getByLabel('练习记录').fill('教师独立成果');

@@ -1031,4 +1031,8 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 附件总大小不能超过 20 MB。|The total attachment size cannot exceed 20 MB.
 附件或实验权限无效。|Invalid attachment or experiment permissions.
 无权访问该附件。|You do not have access to this attachment.
-本浏览器中未找到该附件。|This attachment was not found in this browser.`;
+本浏览器中未找到该附件。|This attachment was not found in this browser.
+教学实验项目|Teaching experiment projects
+自主实验|Independent experiments
+管理个人实验项目，查看官方教学项目并安排课程实验。|Manage personal projects, browse official teaching projects and schedule course experiments.
+`;
