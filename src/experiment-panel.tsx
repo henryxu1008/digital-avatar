@@ -82,7 +82,7 @@ export function ExperimentPanel({store,user,setStore,notify,page,initialCourse,o
  const draftCourse=data.courses.find(c=>String(c.id)===arrange?.courseId);
  const eligibleTemplates=templatesFor(store,user,draftCourse?.id).filter(t=>t.enabled&&(!!t.ownerId||t.courseId!==undefined||t.teacherOnly)&&(draftCourse?true:t.courseId===undefined));
  const chosenTemplate=eligibleTemplates.find(t=>t.id===arrange?.templateId);
- const publishRewardIssue=chosenTemplate&&draftCourse&&(chosenTemplate.ownerId||chosenTemplate.courseId!==undefined)?experimentPublishRewardIssue(store,user,draftCourse.id,chosenTemplate,arrange?.studentIds.length||0):undefined;
+ const publishRewardIssue=chosenTemplate&&(chosenTemplate.ownerId||chosenTemplate.courseId!==undefined)?experimentPublishRewardIssue(store,user,draftCourse?.id,chosenTemplate,arrange?.studentIds.length||0):undefined;
  const eligibleStudents=arrange?(draftCourse?experimentEligibleStudents(store,draftCourse.id):independentExperimentStudents(store,user)):[];
  const visibleStudents=eligibleStudents.filter(u=>(!selectedParticipantsOnly||arrange?.studentIds.includes(u.id))&&[u.name,u.id,u.studentNumber,u.phone].join(' ').toLowerCase().includes(participantQuery.trim().toLowerCase()));
  const rewardStudents=arrange?.studentIds.length||0;
@@ -152,7 +152,7 @@ export function ExperimentPanel({store,user,setStore,notify,page,initialCourse,o
   </div>
   <div className="modal-actions experiment-guide-actions">
    <button type="button" onClick={()=>setDetail(null)}>关闭</button>
-   {teacher&&'dueDate' in detail&&(detail.platformRewards||detail.courseId===undefined)&&!experimentRosterIssue(store,user,detail.id)&&<button type="button" onClick={()=>setRosterId(detail.id)}>调整参与名单</button>}
+   {teacher&&'dueDate' in detail&&detail.teacherId===user.id&&!experimentRosterIssue(store,user,detail.id)&&<button type="button" onClick={()=>setRosterId(detail.id)}>调整参与名单</button>}
    {teacher&&'dueDate' in detail&&pendingExperimentDeadline(store,user,detail.id)>0&&<button type="button" onClick={()=>setDeadlineId(detail.id)}>调整截止日期</button>}
    {guideRun?.status==='待开始'&&!runIssue(guideRun)&&<button type="button" className="primary" onClick={()=>{setDetail(null);studentAction(guideRun)}}>开始实验</button>}
   </div>
@@ -171,8 +171,8 @@ export function ExperimentPanel({store,user,setStore,notify,page,initialCourse,o
  projects={eligibleTemplates.map(t=>{const claim=experimentClaimInfo(store,t,user.id);return {id:t.id,label:t.title+(claim.claimed?' · 已领取':claim.full?' · 名额已满':''),disabled:claim.official&&(claim.claimed||claim.full)}})}
  students={eligibleStudents} visibleStudents={visibleStudents} studentLimit={chosenTemplate?.studentsPerTeacher}
  query={participantQuery} selectedOnly={selectedParticipantsOnly}
- onCourse={courseId=>{const keep=templatesFor(store,user,courseId?Number(courseId):undefined).some(t=>t.id===arrange.templateId&&t.enabled&&(!!t.ownerId||t.courseId!==undefined||t.teacherOnly)&&(!!courseId||t.courseId===undefined));setParticipantQuery('');setSelectedParticipantsOnly(false);setArrange({...arrange,courseId,templateId:keep?arrange.templateId:'',studentIds:[]})}}
- onProject={templateId=>{setParticipantQuery('');setSelectedParticipantsOnly(false);setArrange({...arrange,templateId,studentIds:[]})}}
+ onCourse={courseId=>{if(arrange.studentIds.length&&!window.confirm('切换课程会清空已选学生，确定切换？'))return;const keep=templatesFor(store,user,courseId?Number(courseId):undefined).some(t=>t.id===arrange.templateId&&t.enabled&&(!!t.ownerId||t.courseId!==undefined||t.teacherOnly)&&(!!courseId||t.courseId===undefined));setParticipantQuery('');setSelectedParticipantsOnly(false);setArrange({...arrange,courseId,templateId:keep?arrange.templateId:'',studentIds:[]})}}
+ onProject={templateId=>{if(arrange.studentIds.length&&!window.confirm('切换项目会清空已选学生，确定切换？'))return;setParticipantQuery('');setSelectedParticipantsOnly(false);setArrange({...arrange,templateId,studentIds:[]})}}
  onDate={dueDate=>setArrange({...arrange,dueDate})} onStudents={studentIds=>setArrange({...arrange,studentIds})}
  onQuery={setParticipantQuery} onSelectedOnly={setSelectedParticipantsOnly}
  reward={chosenTemplate&&(chosenTemplate.rewardPoints||chosenTemplate.teacherRewardPoints)?{student:chosenTemplate.rewardPoints||0,teacher:chosenTemplate.teacherRewardPoints||0,platform:!chosenTemplate.ownerId&&chosenTemplate.courseId===undefined,available:rewardAvailable}:undefined}

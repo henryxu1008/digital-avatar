@@ -962,4 +962,26 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 实验覆盖|Experiment coverage
 查看课程及独立实验的进展与验收记录。|View progress and reviews for course-linked and independent experiments.
 调整筛选条件，或由教师安排实验。|Adjust the filters or ask a teacher to schedule an experiment.
-创建实验项目后，可关联课程或直接选择学生。|Create an experiment, then link a course or select students directly.`;
+创建实验项目后，可关联课程或直接选择学生。|Create an experiment, then link a course or select students directly.
+切换课程会清空已选学生，确定切换？|Changing the course clears selected students. Continue?
+切换项目会清空已选学生，确定切换？|Changing the experiment clears selected students. Continue?
+将选择|This will select
+名学生，确定继续？| students. Continue?
+清除可移除项|Clear removable entries
+恢复原名单|Restore original roster
+已有记录，保留任务|Activity exists. Task retained.
+截止前可添加授权学生。已有学习、答疑或成果记录的任务不可移除。|Authorized students can be added before the deadline. Tasks with learning, Q&A or submission activity cannot be removed.
+学生奖励预计|Estimated student rewards
+积分，终验通过后结算。| credits, settled after final approval.
+移除后，未开始学生的对应任务将撤销。确定保存名单？|Removing students revokes their unstarted tasks. Save this roster?
+已有学习或答疑记录的学生不可移除，请保留其任务。|Students with learning or Q&A activity must remain on the roster.
+实验已全部验收，无法调整名单。|All tasks have been approved. The roster can no longer be changed.
+新增|Added
+人 · 移除| students · Removed
+先保存实验项目，安排时可直接选择学生，也可关联课程并设置截止日期。|Save the experiment first, then select students directly or link a course and set a deadline.
+查看任务|View task
+显示更多|Show more
+所选人数将超过上限|The selection would exceed the limit
+显示更多（|Show more (
+· 已有记录|· Activity recorded
+保存后剩余学生均已验收，将结算教师指导奖励。|Saving will settle the teacher reward because all remaining students have been approved.`;

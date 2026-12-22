@@ -13,7 +13,7 @@ try{
  await p.evaluate(async()=>{
   const i=await import('/src/identity.ts'),e=await import('/src/experiments.ts');
   let s=e.clearLegacyOfficialExperiments(i.seedStore());
-  s={...s,classes:s.classes.map(c=>({...c,studentIds:c.studentIds.filter(id=>id!=='S001')}))};
+  s={...s,users:[...s.users,{...i.activeUser(s,'S001'),id:'S999',name:'补充学生',studentNumber:'S999'}],personal:{...s.personal,S999:{...s.personal.S001,points:0,ledger:[]}},classes:s.classes.map(c=>({...c,studentIds:c.studentIds.filter(id=>id!=='S001')}))};
   s=e.saveExperimentTemplate(s,i.activeUser(s,'T001'),{title:'独立实验浏览器测试',references:'资料',guide:'操作',acceptance:'结果',enabled:true,rewardPoints:5});
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));
  });await p.reload();
@@ -36,7 +36,12 @@ try{
  await submit.getByLabel('操作记录与成果说明').fill('完成独立实验');
  await submit.getByRole('button',{name:'提交',exact:true}).click();
  await detail.getByRole('button',{name:'关闭',exact:true}).click();
- await button('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验成果');
+ await button('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','实验安排');
+ await p.getByRole('row').filter({hasText:'独立实验浏览器测试'}).getByRole('button',{name:'查看安排'}).click();
+ const arrangement=p.getByRole('dialog',{name:'实验安排详情'});await arrangement.getByRole('button',{name:'调整参与名单'}).click();
+ const roster=p.getByRole('dialog',{name:'调整参与名单'});assert.equal(await roster.getByLabel(/学生甲/).isDisabled(),true);
+ await roster.getByLabel(/补充学生/).check();await roster.getByRole('button',{name:'保存名单'}).click();
+ await p.getByRole('dialog',{name:'实验安排详情'}).getByRole('button',{name:'关闭',exact:true}).click();await route('教师端','实验成果');
  await button('教师初验').click();const review=p.getByRole('dialog',{name:'教师初验'});
  await review.getByLabel('验收意见').fill('符合要求');await review.getByRole('button',{name:'初验通过并提交终验'}).click();
  await button('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');

@@ -1,5 +1,5 @@
 import {BookOpen,CalendarDays,Check,Coins,FlaskConical,Search,UsersRound,X} from 'lucide-react';
-import type {RefObject} from 'react';
+import {useEffect,useState,type RefObject} from 'react';
 import './experiment-arrange-dialog.css';
 
 type Choice={id:string;label:string;disabled?:boolean};
@@ -16,6 +16,8 @@ type Props={
 
 export function ExperimentArrangeDialog(p:Props){
  const {value:v}=p;
+ const [visibleLimit,setVisibleLimit]=useState(50);
+ useEffect(()=>setVisibleLimit(50),[p.query,p.selectedOnly,v.courseId,v.templateId]);
  const limit=p.studentLimit||0;
  const missing=!v.templateId?'请选择实验项目':!v.studentIds.length?'请至少选择一名学生':!v.dueDate?'请选择截止日期':'';
  const selectable=v.courseId?p.students:p.visibleStudents;const allSelected=selectable.length>0&&selectable.every(u=>v.studentIds.includes(u.id));const combinedCount=new Set([...v.studentIds,...selectable.map(u=>u.id)]).size;
@@ -53,16 +55,17 @@ export function ExperimentArrangeDialog(p:Props){
        <div className="ea-search"><Search size={17} aria-hidden="true"/><input aria-label="搜索参与学生" placeholder="搜索姓名、学号、账号或手机号" value={p.query} onChange={e=>p.onQuery(e.target.value)}/>{p.query&&<button type="button" aria-label="清除学生搜索" onClick={()=>p.onQuery('')}><X size={14}/></button>}</div>
        <div className="ea-roster-tools">
         <label><input type="checkbox" checked={p.selectedOnly} onChange={e=>p.onSelectedOnly(e.target.checked)}/> 仅显示已选</label>
-        <div><button type="button" disabled={!selectable.length||!!limit&&combinedCount>limit||allSelected} title={limit&&p.students.length>limit?'班级人数超过可选上限':'选择全部可选学生'} onClick={()=>p.onStudents([...new Set([...v.studentIds,...selectable.map(u=>u.id)])])}>{v.courseId?'全选班级':'全选筛选结果'}</button>
+        <div><button type="button" disabled={!selectable.length||!!limit&&combinedCount>limit||allSelected} title={limit&&combinedCount>limit?'所选人数将超过上限':'选择全部可选学生'} onClick={()=>{if(selectable.length>50&&!window.confirm('将选择 '+selectable.length+' 名学生，确定继续？'))return;p.onStudents([...new Set([...v.studentIds,...selectable.map(u=>u.id)])])}}>{v.courseId?'全选班级':'全选筛选结果'}</button>
          <button type="button" disabled={!v.studentIds.length} onClick={()=>p.onStudents([])}>清空</button></div>
        </div>
        <div className="ea-student-list">
-        {p.visibleStudents.map(u=>{const checked=v.studentIds.includes(u.id);return <label key={u.id} className={'ea-student'+(checked?' is-selected':'')}>
+        {p.visibleStudents.slice(0,visibleLimit).map(u=>{const checked=v.studentIds.includes(u.id);return <label key={u.id} className={'ea-student'+(checked?' is-selected':'')}>
          <input type="checkbox" checked={checked} disabled={!checked&&!!limit&&v.studentIds.length>=limit} onChange={e=>p.onStudents(e.target.checked?[...v.studentIds,u.id]:v.studentIds.filter(id=>id!==u.id))}/>
          <span className="ea-student-avatar" aria-hidden="true">{u.name.slice(0,1)}</span>
          <span className="ea-student-name"><strong>{u.name}</strong><small>{u.studentNumber||u.id}</small></span>
          {checked&&<Check size={16} className="ea-check" aria-hidden="true"/>}
         </label>})}
+        {p.visibleStudents.length>visibleLimit&&<button type="button" onClick={()=>setVisibleLimit(n=>n+50)}>显示更多（{visibleLimit}/{p.visibleStudents.length}）</button>}
         {!p.visibleStudents.length&&<p className="ea-empty">{!p.students.length?'暂无启用的授权学生。':p.selectedOnly?'暂无匹配的已选学生。':'没有匹配的学生。'}</p>}
        </div>
       </>}
