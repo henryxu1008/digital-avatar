@@ -141,9 +141,9 @@ export function ExperimentPanel({store,user,setStore,notify,page,initialCourse,o
  {teacher&&page==='实验成果'&&allRuns.some(r=>assignmentOf(r)?.demo)&&<p className="muted">列表含教学演示记录（已单独标识），用于查看师生交互，不代表真实验收通过。</p>}
  {detail&&visibleDetail&&<div className="overlay" onClick={()=>setDetail(null)}>
  <div ref={detailRef} className={'modal experiment-modal experiment-guide-dialog'+('dueDate' in detail?' experiment-assignment-dialog':'')} role="dialog" aria-modal="true" aria-label={'dueDate' in detail?'实验安排详情':'实验指导'} onClick={e=>e.stopPropagation()}>
-  <ExperimentGuideHeading title={detail.title} eyebrow={'dueDate' in detail?'实验安排 · 查看安排':undefined} context={'dueDate' in detail?courseName(detail.courseId)+" · 截止 "+detail.dueDate:undefined} onClose={()=>setDetail(null)}/>
+  <ExperimentGuideHeading title={detail.title} eyebrow={'dueDate' in detail?'实验安排 · 查看安排':undefined} closeLabel={'dueDate' in detail?'关闭实验安排':'关闭实验指导'} context={'dueDate' in detail?courseName(detail.courseId)+" · 截止 "+detail.dueDate:undefined} onClose={()=>setDetail(null)}/>
   <div className="experiment-guide-scroll">
-   <ExperimentGuideContent detail={detail}
+   <ExperimentGuideContent detail={detail} assignment={teacher&&'dueDate' in detail}
     progress={teacher&&'dueDate' in detail?<ExperimentAssignmentProgress
      participants={allRuns.filter(r=>r.assignmentId===detail.id).map(r=>({id:r.id,name:userName(r.studentId),status:r.status,canReview:r.status==='待验收'&&detail.teacherId===user.id}))}
      teacherReward={detail.teacherRewardPoints?{points:detail.teacherRewardPoints,paid:!!store.personal[detail.teacherId]?.ledger.some(l=>l.grantId==='exp-teacher-reward:'+detail.id)}:undefined}
