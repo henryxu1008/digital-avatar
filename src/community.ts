@@ -8,7 +8,7 @@ export type CommunityWork={id:string;ownerId:string;sourceId:string;title:string
 export type CommunityInteraction={id:string;workId:string;userId:string;kind:'收藏'|'评论';text?:string;time:string};
 export type PeerReview={id:string;workId:string;courseId:number;reviewerId:string;teacherId:string;criteria:string;createdAt:string;score?:number;feedback?:string;submittedAt?:string;cancelledAt?:string};
 export type CommunityData={communityWorks?:CommunityWork[];communityInteractions?:CommunityInteraction[];peerReviews?:PeerReview[]};
-const now=()=>new Date().toISOString();
+const now=(previous?:string)=>new Date(Math.max(Date.now(),previous?(Date.parse(previous)||0)+1:0)).toISOString();
 const student=(s:Store,u:User)=>{const a=activeUser(s,u.id);return a?.role==='学生端'?a:undefined};
 const works=(s:Store)=>s.communityWorks||[];
 const interactions=(s:Store)=>s.communityInteractions||[];
@@ -20,10 +20,14 @@ export function communitySourceAvailable(s:Store,w:CommunityWork){
  const owner=activeUser(s,w.ownerId);
  return owner?.role==='学生端'&&artifactsFor(s,owner).some(a=>a.id===w.sourceId);
 }
-export function guestPublicWorks(s:Store){
- return works(s).filter(w=>w.status==='已公开'&&communitySourceAvailable(s,w));
+export function communityPublishIssue(s:Store,w:CommunityWork):string|undefined{
+ if(!communitySourceAvailable(s,w))return '原学习产物或作者授权已失效，请重新选择有效产物。';
+ if(contentBlocked(s,w.title+' '+w.description+' '+w.content,'公开发布'))return '作品内容触发公开发布安全规则，请作者修改后重新提交。';
 }
-export function publicCommunityWorks(s:Store,u:User){return student(s,u)?works(s).filter(w=>w.status==='已公开'&&communitySourceAvailable(s,w)):[]}
+export function guestPublicWorks(s:Store){
+ return works(s).filter(w=>w.status==='已公开'&&!communityPublishIssue(s,w));
+}
+export function publicCommunityWorks(s:Store,u:User){return student(s,u)?works(s).filter(w=>w.status==='已公开'&&!communityPublishIssue(s,w)):[]}
 export function saveCommunityWork(s:Store,u:User,input:{id?:string;sourceId:string;title:string;description:string;classShared:boolean}):Store{
  const actor=student(s,u);if(!actor)return s;
  const old=works(s).find(w=>w.id===input.id&&w.ownerId===actor.id);
@@ -32,15 +36,15 @@ export function saveCommunityWork(s:Store,u:User,input:{id?:string;sourceId:stri
  const source=artifactsFor(s,actor).find(a=>a.id===input.sourceId),title=input.title.trim(),description=input.description.trim();
  if(!source||!title||title.length>80||!description||description.length>1000||input.classShared&&!courseAllowed(s,actor,source.courseId))return s;
  const fixed=old&&reviews(s).some(r=>r.workId===old.id);
- const w:CommunityWork={id:old?.id||crypto.randomUUID(),ownerId:actor.id,sourceId:source.id,title,description,content:fixed?old.content:source.content,kind:fixed?old.kind:source.kind,courseId:source.courseId,classShared:input.classShared,status:'草稿',updatedAt:now(),history:old?.history||[]};
+ const w:CommunityWork={id:old?.id||crypto.randomUUID(),ownerId:actor.id,sourceId:source.id,title,description,content:fixed?old.content:source.content,kind:fixed?old.kind:source.kind,courseId:source.courseId,classShared:input.classShared,status:'草稿',updatedAt:now(old?.updatedAt),history:old?.history||[]};
  return {...s,communityWorks:old?works(s).map(x=>x.id===old.id?w:x):[w,...works(s)]};
 }
 export function changeCommunityWork(s:Store,u:User,id:string,action:'submit'|'withdraw',consent=false):Store{
  const w=myCommunityWorks(s,u).find(w=>w.id===id);if(!w)return s;
- if(action==='submit'&&contentBlocked(s,w.title+' '+w.description+' '+w.content,'公开发布'))return s;
+ if(action==='submit'&&communityPublishIssue(s,w))return s;
  if(action==='submit'&&(!consent||!['草稿','审核未通过','已撤回'].includes(w.status)||!artifactsFor(s,u).some(a=>a.id===w.sourceId)))return s;
  if(action==='withdraw'&&!['待审核','已公开'].includes(w.status))return s;
- const status=action==='submit'?'待审核':'已撤回',time=now();
+ const status=action==='submit'?'待审核':'已撤回',time=now(w.updatedAt);
  return update(s,{...w,status,reviewReason:undefined,reviewedAt:undefined,reviewerId:undefined,updatedAt:time,history:[...w.history,{status,time}]});
 }
 export function deleteCommunityDraft(s:Store,u:User,id:string):Store{
@@ -51,19 +55,19 @@ export function deleteCommunityDraft(s:Store,u:User,id:string):Store{
 export function setClassSharing(s:Store,u:User,id:string,enabled:boolean):Store{
  const w=myCommunityWorks(s,u).find(w=>w.id===id);
  if(!w||w.classShared===enabled||enabled&&(!courseAllowed(s,u,w.courseId)||!communitySourceAvailable(s,w)))return s;
- return update(s,{...w,classShared:enabled,updatedAt:now()});
+ return update(s,{...w,classShared:enabled,updatedAt:now(w.updatedAt)});
 }
 export function revokeClassSharing(s:Store,u:User,id:string):Store{
  return setClassSharing(s,u,id,false);
 }
-export function reviewCommunityWork(s:Store,u:User,id:string,approved:boolean,reason:string):Store{
+export function reviewCommunityWork(s:Store,u:User,id:string,approved:boolean,reason:string,expectedVersion?:string):Store{
  const actor=activeUser(s,u.id),w=works(s).find(w=>w.id===id);reason=reason.trim();
- if(!actor||!canManageAdminPage(s,actor,'内容审核')||!w||w.status!=='待审核'||!reason||reason.length>1000||approved&&!communitySourceAvailable(s,w))return s;
+ if(!actor||!canManageAdminPage(s,actor,'内容审核')||!w||w.status!=='待审核'||expectedVersion!==undefined&&w.updatedAt!==expectedVersion||!reason||reason.length>1000||approved&&!!communityPublishIssue(s,w))return s;
  if(approved&&contentBlocked(s,w.title+' '+w.description+' '+w.content,'公开发布'))return s;
- const time=now(),status=approved?'已公开':'审核未通过';
+ const time=now(w.updatedAt),status=approved?'已公开':'审核未通过';
  return audit(update(s,{...w,status,reviewReason:reason,reviewedAt:time,reviewerId:actor.id,updatedAt:time,history:[...w.history,{status,time,reason}]}),actor,'作品公开审核 '+w.id+' '+status);
 }
-export function communityReviewQueue(s:Store,u:User){const a=activeUser(s,u.id);return a&&canManageAdminPage(s,a,'内容审核')?works(s).filter(w=>w.history.some(h=>h.status==='待审核')):[]}
+export function communityReviewQueue(s:Store,u:User){const a=activeUser(s,u.id);return a&&canManageAdminPage(s,a,'内容审核')?works(s).filter(w=>w.status!=='草稿'&&w.history.some(h=>h.status==='待审核')):[]}
 export function communityActivity(s:Store,u:User,workId:string){
  if(!publicCommunityWorks(s,u).some(w=>w.id===workId))return {comments:[],saved:false};
  const rows=interactions(s).filter(i=>i.workId===workId);

@@ -1,3 +1,4 @@
+import {saveSafetyRule} from '../src/content-safety.ts';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,4 +51,23 @@ test('draft deletion, task cancellation, comment ownership and revoked sources',
  const hidden={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],learningArtifacts:[]}}};
  assert.equal(publicCommunityWorks(hidden,b).length,0);assert.equal(teacherPeerWorks(hidden,t).length,0);
  s=setClassSharing(s,a,id,false);assert.equal(visiblePeerReviews(s,b).length,0);s=setClassSharing(s,a,id,true);assert.equal(visiblePeerReviews(s,b).length,1);
+});
+
+test('private drafts stay hidden and new safety rules pause public visibility',()=>{
+ let s=seedStore();const owner=activeUser(s,'S001'),admin=activeUser(s,'A001');
+ s={...s,personal:{...s.personal,[owner.id]:{...s.personal[owner.id],learningArtifacts:[{id:'src',kind:'学习笔记快照',sourceId:'n',title:'记录',content:'私密测试内容',materials:[],createdAt:'2026-12-18T00:00:00Z'}]}}};
+ const input={sourceId:'src',title:'作品',description:'介绍',classShared:false};
+ s=saveCommunityWork(s,owner,input);const id=myCommunityWorks(s,owner)[0].id;
+ s=changeCommunityWork(s,owner,id,'submit',true);
+ const version=myCommunityWorks(s,owner)[0].updatedAt;
+ s=reviewCommunityWork(s,admin,id,false,'请修改',version);
+ s=saveCommunityWork(s,owner,{...input,id,title:'私人草稿'});
+ assert.equal(communityReviewQueue(s,admin).length,0);
+ s=changeCommunityWork(s,owner,id,'submit',true);
+ assert.equal(reviewCommunityWork(s,admin,id,true,'通过',version),s);
+ s=reviewCommunityWork(s,admin,id,true,'通过');
+ assert.equal(guestPublicWorks(s).length,1);
+ const guarded=saveSafetyRule(s,admin,{term:'私密测试内容',scope:'公开发布',enabled:true});
+ assert.equal(guestPublicWorks(guarded).length,0);
+ assert.equal(publicCommunityWorks(guarded,owner).length,0);
 });

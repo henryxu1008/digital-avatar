@@ -15,9 +15,11 @@ import {productKnowledgeIssue,productKnowledgeOptions} from './product-knowledge
 import type {ProductKnowledgeGrant} from './product-knowledge.ts';
 import {snapshotProductSkill,validProductSkillSnapshot} from './product-skill-snapshot.ts';
 import type {ProductSkillSnapshot} from './product-skill-snapshot.ts';
+export type PersonalityRevision={candidate:PersonalitySnapshot;status:'待审核'|'审核未通过';submittedAt:string;note?:string};
+export type PersonalityRevisionRecord={candidate:PersonalitySnapshot;status:'已通过'|'审核未通过'|'已撤回'|'已替换';submittedAt:string;reviewedAt:string;note?:string};
 export type TrainingProductStatus='草稿'|'待审核'|'审核未通过'|'已发布'|'已下架';
 export type CourseAssistantSettings={welcome:string;thinking:boolean;search:boolean;guidance?:Partial<Record<LearningMode,string>>};
-export type TrainingProduct={consultationEnabled?:boolean;id:string;name:string;description:string;avatarId:number;skillId:string;price:string;policy?:ServicePolicy;assistantSettings?:CourseAssistantSettings;personality?:PersonalitySnapshot;skillSnapshot?:ProductSkillSnapshot;knowledgeGrants?:ProductKnowledgeGrant[];status:TrainingProductStatus;updatedAt:string;reviewNote?:string;versions?:Omit<TrainingProduct,'versions'>[]};
+export type TrainingProduct={consultationEnabled?:boolean;id:string;name:string;description:string;avatarId:number;skillId:string;price:string;policy?:ServicePolicy;assistantSettings?:CourseAssistantSettings;personality?:PersonalitySnapshot;personalityRevision?:PersonalityRevision;personalityRevisionHistory?:PersonalityRevisionRecord[];skillSnapshot?:ProductSkillSnapshot;knowledgeGrants?:ProductKnowledgeGrant[];status:TrainingProductStatus;updatedAt:string;reviewNote?:string;versions?:Omit<TrainingProduct,'versions'>[]};
 export type TrainingProductInput=Omit<TrainingProduct,'id'|'status'|'updatedAt'>&{id?:string};
 export type TrainingOrder={id:string;productId:string;productName:string;price:string;status:'待确认'|'待执行'|'执行中'|'已交付'|'已退款'|'异常待处理'|'已取消';createdAt:string;result?:string;taskId?:string;refundId?:string;buyerId?:string;sellerId?:string;productVersion?:string;input?:string;sourceSessionId?:string;sourceAvatarId?:number;sourceKind?:'资源广场会话'};
 function productTime(previous?:string){const last=previous?Date.parse(previous):0;return new Date(Math.max(Date.now(),Number.isFinite(last)?last+1:0)).toISOString()}
@@ -39,7 +41,7 @@ export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisab
  const knowledgeIssue=productKnowledgeIssue(s,u,p);if(knowledgeIssue)return knowledgeIssue;
  if(p.policy?.courseId===undefined&&(p.knowledgeGrants||[]).length&&productKnowledgeOptions(s,u,p).some(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId)&&contentBlocked(s,o.entry.content,'公开发布')))return '所选知识资料未通过公开内容安全规则。';
  const avatar=s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
- const personality=['草稿','审核未通过','已下架'].includes(p.status)&&avatar?personalitySnapshot(avatar):p.personality;
+ const personality=['草稿','审核未通过','已下架'].includes(p.status)&&avatar?personalitySnapshot(avatar):p.personality||(avatar?personalitySnapshot(avatar):undefined);
  if(personality&&!validPersonality(personality))return '服务人格版本无效，请重新提交。';
  if(p.policy?.courseId!==undefined&&assistantSettingsIssue(p.assistantSettings))return assistantSettingsIssue(p.assistantSettings);
  if(!p.name.trim()||p.name.trim().length>80||!p.description.trim()||p.description.length>1000)return '请补齐服务名称和服务与交付说明';
@@ -50,7 +52,7 @@ export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisab
  if(contentBlocked(s,skillVersion.instruction,'公开发布'))return '技能指令未通过公开内容安全规则。';
  if(!p.policy||!validServicePolicy(s,u,p.policy,allowDisabledCategory))return '业务分类、计费规则或授权范围无效';
  if(p.policy.courseId===undefined&&contentBlocked(s,p.name+' '+p.description,'公开发布'))return '公开内容未通过安全规则';
- if(personality&&contentBlocked(s,[personality.identity,personality.values,personality.style,personality.boundaries].join(' '),'公开发布'))return '人格配置未通过内容安全规则。';
+ if(personality&&(['公开发布','对话输入','对话输出'] as const).some(scope=>contentBlocked(s,[personality.identity,personality.values,personality.style,personality.boundaries].join(' '),scope)))return '人格配置未通过内容安全规则。';
  if(p.policy.courseId!==undefined&&(s.users.filter(v=>isPersonalUser(v)).some(v=>(s.personal[v.id]?.trainingProducts||[]).some(x=>x.id!==p.id&&x.policy?.courseId===p.policy?.courseId&&x.status==='已发布'))))return '该课程已有已发布的课程服务，请先下架原服务';
  return undefined;
 }
@@ -91,8 +93,12 @@ export function saveTrainingProduct(s:Store,u:User,d:TrainingProductInput,partia
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id),name=d.name.trim(),description=d.description.trim(),price=d.price.trim();
  if(!owner||(partial?trainingDraftSaveIssue(s,u,d):trainingDraftIssue(s,u,d)))return s;
  const prior=old?(({versions,...snapshot})=>snapshot)(old):undefined;
- const item:TrainingProduct={consultationEnabled:d.consultationEnabled,id:old?.id||crypto.randomUUID(),name,description,avatarId:d.avatarId,skillId:d.skillId,price:price?Number(price).toFixed(4):'',policy:d.policy,assistantSettings:d.policy?.courseId!==undefined?d.assistantSettings:undefined,knowledgeGrants:d.knowledgeGrants?.map(g=>({...g})),status:'草稿',updatedAt:productTime(old?.updatedAt),versions:prior?[prior,...(old?.versions||[])]:undefined};
+ const item:TrainingProduct={personalityRevisionHistory:old?.personalityRevisionHistory,consultationEnabled:d.consultationEnabled,id:old?.id||crypto.randomUUID(),name,description,avatarId:d.avatarId,skillId:d.skillId,price:price?Number(price).toFixed(4):'',policy:d.policy,assistantSettings:d.policy?.courseId!==undefined?d.assistantSettings:undefined,knowledgeGrants:d.knowledgeGrants?.map(g=>({...g})),status:'草稿',updatedAt:productTime(old?.updatedAt),versions:prior?[prior,...(old?.versions||[])]:undefined};
  return {...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:old?all.map(x=>x.id===item.id?item:x):[item,...all]}}};
+}
+function closePendingPersonality(p:TrainingProduct):Partial<TrainingProduct>{
+ const r=p.personalityRevision;if(!r)return {};
+ return {personalityRevision:undefined,personalityRevisionHistory:[{...r,status:r.status==='待审核'?'已撤回':'审核未通过',reviewedAt:new Date().toISOString()},...(p.personalityRevisionHistory||[])]};
 }
 function previousVersion(p:TrainingProduct){const {versions,...snapshot}=p;return [snapshot,...(versions||[])]}
 export function updateCourseAssistant(s:Store,u:User,id:string,name:string,settings:CourseAssistantSettings):Store{
@@ -114,20 +120,20 @@ export function changeTrainingProduct(s:Store,u:User,id:string,action:'submit'|'
  if(action==='withdraw'&&item.status!=='待审核')return s;
  if(action==='unpublish'&&item.status!=='已发布')return s;
  if(action==='remove'&&(!['草稿','审核未通过','已下架'].includes(item.status)||trainingRemovalIssue(s,u,id)))return s;
- const next:Store={...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:action==='remove'?all.filter(x=>x.id!==id):all.map(x=>x.id===id?{...x,...((action==='submit'&&['审核未通过','已下架'].includes(x.status)||action==='unpublish')?{versions:previousVersion(x)}:{}),...(action==='submit'?{reviewNote:undefined,personality,skillSnapshot}:{}),status:action==='submit'?(x.policy?.courseId!==undefined?'已发布':'待审核'):action==='unpublish'?'已下架':'草稿',updatedAt:productTime(x.updatedAt)}:x)}}};
+ const next:Store={...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:action==='remove'?all.filter(x=>x.id!==id):all.map(x=>x.id===id?{...x,...((action==='submit'&&['审核未通过','已下架'].includes(x.status)||action==='unpublish')?{versions:previousVersion(x)}:{}),...(action==='unpublish'?closePendingPersonality(x):{}),...(action==='submit'?{reviewNote:undefined,personality,skillSnapshot}:{}),status:action==='submit'?(x.policy?.courseId!==undefined?'已发布':'待审核'):action==='unpublish'?'已下架':'草稿',updatedAt:productTime(x.updatedAt)}:x)}}};
  return audit(next,activeUser(s,u.id)!,({submit:'提交',withdraw:'撤回',remove:'删除',unpublish:'下架'} as const)[action]+'智能服务 '+item.name+' · '+id);
 }
 
-export function reviewTrainingProduct(s:Store,u:User,ownerId:string,id:string,approved:boolean,note:string):Store{
+export function reviewTrainingProduct(s:Store,u:User,ownerId:string,id:string,approved:boolean,note:string,expectedVersion?:string):Store{
  const actor=activeUser(s,u.id),owner=s.personal[ownerId],p=owner?.trainingProducts?.find(x=>x.id===id);
  const seller=s.users.find(x=>x.id===ownerId&&isPersonalUser(x));
- if(!actor||!canManageAdminPage(s,actor,'商品管理')||!seller||!p||p.status!=='待审核'||!note.trim()||note.length>1000||approved&&(seller.status!=='启用'||trainingPublishIssue(s,seller,p)))return s;
- return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(x=>x.id===id?{...x,status:approved?'已发布':'审核未通过',reviewNote:note.trim(),updatedAt:productTime(x.updatedAt)}:x)}}},actor,(approved?'审核发布':'审核驳回')+'智能服务 '+id);
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!seller||!p||p.status!=='待审核'||expectedVersion!==undefined&&p.updatedAt!==expectedVersion||!note.trim()||note.length>1000||approved&&(seller.status!=='启用'||trainingPublishIssue(s,seller,p)))return s;
+ return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(x=>x.id===id?{...x,...(approved&&!x.personality?{personality:personalitySnapshot(s.personal[ownerId].avatars.find(a=>a.id===x.avatarId)||{})}:{}),status:approved?'已发布':'审核未通过',reviewNote:note.trim(),updatedAt:productTime(x.updatedAt)}:x)}}},actor,(approved?'审核发布':'审核驳回')+'智能服务 '+id);
 }
 export function adminUnpublishTrainingProduct(s:Store,u:User,ownerId:string,id:string,reason:string):Store{
  const actor=activeUser(s,u.id),owner=s.personal[ownerId],item=owner?.trainingProducts?.find(p=>p.id===id);
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!owner||!item||item.status!=='已发布'||!reason.trim()||reason.length>1000)return s;
- return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(p=>p.id===id?{...p,versions:previousVersion(p),status:'已下架',reviewNote:reason.trim(),updatedAt:productTime(p.updatedAt)}:p)}}},actor,'下架智能服务 '+id+' · '+reason.trim());
+ return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(p=>p.id===id?{...p,...closePendingPersonality(p),versions:previousVersion(p),status:'已下架',reviewNote:reason.trim(),updatedAt:productTime(p.updatedAt)}:p)}}},actor,'下架智能服务 '+id+' · '+reason.trim());
 }
 export function publishedProducts(s:Store,u:User){
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
@@ -137,4 +143,20 @@ export function postPoints(s:Store,id:string,amount:number,reason:string,refundP
  const p=s.personal[id];if(!p)return s;const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
  const walletParts=amount<0?sharedDebitParts(p.ledger,-amount):refundParts;
  return {...s,personal:{...s.personal,[id]:{...p,points:roundPoints(p.points+amount),ledger:[{id:time,amount,reason,walletParts,...options},...p.ledger]}}};
+}
+
+export function reviewProductPersonality(s:Store,admin:User,ownerId:string,id:string,approved:boolean,note:string,expectedSubmittedAt:string):Store{
+ const actor=activeUser(s,admin.id),seller=s.users.find(u=>u.id===ownerId&&isPersonalUser(u)),owner=s.personal[ownerId];
+ const item=owner?.trainingProducts?.find(p=>p.id===id),revision=item?.personalityRevision;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!seller||!owner||!item||item.status!=='已发布'||revision?.status!=='待审核'||revision.submittedAt!==expectedSubmittedAt||!note.trim()||note.length>1000)return s;
+ if(approved&&(seller.status!=='启用'||trainingPublishIssue(s,seller,{...item,personality:revision.candidate})||!validPersonality(revision.candidate)))return s;
+ const {versions,...snapshot}=item;
+ const record:PersonalityRevisionRecord={...revision,status:approved?'已通过':'审核未通过',reviewedAt:new Date().toISOString(),note:note.trim()};
+ const next:TrainingProduct=approved?{...item,personality:revision.candidate,personalityRevision:undefined,personalityRevisionHistory:[record,...(item.personalityRevisionHistory||[])],versions:[snapshot,...(versions||[])],updatedAt:productTime(item.updatedAt)}:{...item,personalityRevision:{...revision,status:'审核未通过',note:note.trim()},updatedAt:productTime(item.updatedAt)};
+ return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(p=>p.id===id?next:p)}}},actor,(approved?'通过':'驳回')+'商品人格变更 '+id+' · '+note.trim());
+}
+export function withdrawProductPersonality(s:Store,u:User,id:string,expectedSubmittedAt?:string):Store{
+ const actor=activeUser(s,u.id),owner=own(s,u),item=owner?.trainingProducts?.find(p=>p.id===id);
+ if(!actor||!owner||item?.personalityRevision?.status!=='待审核'||expectedSubmittedAt!==undefined&&item.personalityRevision.submittedAt!==expectedSubmittedAt)return s;
+ return audit({...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:owner.trainingProducts!.map(p=>p.id===id?{...p,personalityRevision:undefined,personalityRevisionHistory:[{...p.personalityRevision!,status:'已撤回',reviewedAt:new Date().toISOString()},...(p.personalityRevisionHistory||[])],updatedAt:productTime(p.updatedAt)}:p)}}},actor,'撤回商品人格变更 '+id);
 }

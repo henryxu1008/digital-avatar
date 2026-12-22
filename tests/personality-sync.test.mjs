@@ -4,11 +4,12 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {activeUser} from '../src/identity.ts';
 import {saveAvatarProfile,saveSoul,removePersonalAvatar,personalAvatarRemovalIssue} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
-import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
+import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor,reviewProductPersonality as reviewRevision,withdrawProductPersonality} from '../src/training-commerce.ts';
 import {personalitySnapshot,productPersonality} from '../src/avatar-personality.ts';
-import {syncAvatarPersonality,rollbackAvatarPersonality,requestPersonalityReview,reviewPersonality,cancelPersonalityReview,personalityRollbackIssue,personalityReviewIssue} from '../src/avatar-personality-sync.ts';
+import {syncAvatarPersonality,rollbackAvatarPersonality,cancelPersonalityReview,personalityRollbackIssue} from '../src/avatar-personality-sync.ts';
 import {saveSafetyRule,removeSafetyRule} from '../src/content-safety.ts';
 
+const reviewProductPersonality=(s,u,owner,id,approved,note,version=s.personal[owner].trainingProducts.find(p=>p.id===id)?.personalityRevision?.submittedAt)=>reviewRevision(s,u,owner,id,approved,note,version);
 function setup(){
  let s=seedStore();const owner=activeUser(s,'T001'),admin=activeUser(s,'A001'),student=activeUser(s,'S001');
  s=saveAvatarProfile(s,owner,{name:'教师人格',intro:'辅导',visibility:'仅自己'});
@@ -37,56 +38,66 @@ test('linked products and pending reviews prevent orphaning an avatar',()=>{
  s=changeTrainingProduct(s,owner,product.id,'remove');
  s=saveSafetyRule(s,admin,{term:'限制词',scope:'公开发布',enabled:true});
  const base=personalitySnapshot(s.personal[owner.id].avatars.find(a=>a.id===id)).version;
- s=requestPersonalityReview(s,owner,id,{...soul,identity:'限制词'},[],base);
+ s={...s,personalityReviews:[{id:'legacy',ownerId:owner.id,avatarId:id,candidate:personalitySnapshot({...soul,identity:'限制词'}),baseVersion:base,products:[],createdAt:new Date().toISOString(),status:'待处理'}]};
  assert.match(personalAvatarRemovalIssue(s,owner,id),/撤回/);
  assert.equal(removePersonalAvatar(s,owner,id),s);
- s=cancelPersonalityReview(s,owner,s.personalityReviews[0].id);
+ s=cancelPersonalityReview(s,owner,'legacy');
  assert.notEqual(removePersonalAvatar(s,owner,id),s);
 });
-test('confirmed sync updates only selected published products and rollback preserves history',()=>{
- let {s,owner,admin,avatarId,soul,ids,version}=setup();
- const nextSoul={...soul,style:'简明举例'};
- assert.equal(syncAvatarPersonality(s,owner,avatarId,nextSoul,[ids[2]],version),s);
- assert.equal(syncAvatarPersonality(s,owner,avatarId,nextSoul,[ids[0]],'stale'),s);
- assert.equal(syncAvatarPersonality(s,admin,avatarId,nextSoul,[ids[0]],version),s);
- const next=syncAvatarPersonality(s,owner,avatarId,nextSoul,[ids[0]],version);
- const product=id=>productsFor(next,owner).find(p=>p.id===id);
- assert.deepEqual(product(ids[0]).personality,personalitySnapshot(nextSoul));
- assert.deepEqual(product(ids[1]).personality,personalitySnapshot(soul));
- assert.deepEqual(product(ids[2]).personality,personalitySnapshot(soul));
- assert.equal(product(ids[0]).versions[0].personality.style,soul.style);
- const change=next.personalityChanges[0];assert.equal(change.products.length,1);
- const back=rollbackAvatarPersonality(next,owner,change.id);
- assert.deepEqual(productsFor(back,owner).find(p=>p.id===ids[0]).personality,personalitySnapshot(soul));
- assert.ok(back.personalityChanges[0].rolledBackAt);
- assert.equal(rollbackAvatarPersonality(back,owner,change.id),back);
- assert.equal(rollbackAvatarPersonality(next,admin,change.id),next);
- // A previously unselected product can be synchronized later.
- const later=syncAvatarPersonality(next,owner,avatarId,nextSoul,[ids[1]],personalitySnapshot(nextSoul).version);
- assert.equal(productPersonality(later,owner.id,productsFor(later,owner).find(p=>p.id===ids[1])).style,'简明举例');
- assert.equal(rollbackAvatarPersonality(later,owner,change.id),later);
- assert.match(personalityRollbackIssue(later,owner,change.id),/后续同步/);
-});
-test('blocked changes enter review, remain inactive and require authorized review after rules allow',()=>{
+
+test('published personality changes require product review and preserve live version',()=>{
  let {s,owner,admin,student,avatarId,soul,ids,version}=setup();
- s=saveSafetyRule(s,admin,{term:'限制词',scope:'公开发布',enabled:true});
+ const candidate={...soul,style:'简明举例'};
+ assert.equal(syncAvatarPersonality(s,owner,avatarId,candidate,[ids[2]],version),s);
+ const next=syncAvatarPersonality(s,owner,avatarId,candidate,[ids[0]],version);
+ const product=(store,id)=>productsFor(store,owner).find(p=>p.id===id);
+ assert.deepEqual(product(next,ids[0]).personality,personalitySnapshot(soul));
+ assert.deepEqual(product(next,ids[0]).personalityRevision.candidate,personalitySnapshot(candidate));
+ assert.equal(product(next,ids[1]).personalityRevision,undefined);
+ assert.equal(reviewProductPersonality(next,student,owner.id,ids[0],true,'通过'),next);
+ assert.equal(reviewProductPersonality(next,admin,owner.id,ids[0],true,''),next);
+ assert.equal(reviewProductPersonality(next,admin,owner.id,ids[0],true,'通过','stale'),next);
+ const approved=reviewProductPersonality(next,admin,owner.id,ids[0],true,'通过');
+ assert.deepEqual(product(approved,ids[0]).personality,personalitySnapshot(candidate));
+ assert.equal(product(approved,ids[0]).versions[0].personality.style,soul.style);
+ assert.equal(reviewProductPersonality(approved,admin,owner.id,ids[0],true,'重复'),approved);
+ const rejected=reviewProductPersonality(next,admin,owner.id,ids[0],false,'修改边界');
+ assert.equal(product(rejected,ids[0]).personalityRevision.status,'审核未通过');
+ assert.deepEqual(product(rejected,ids[0]).personality,personalitySnapshot(soul));
+ assert.equal(withdrawProductPersonality(rejected,owner,ids[0]),rejected);
+ const withdrawn=withdrawProductPersonality(next,owner,ids[0]);
+ assert.equal(product(withdrawn,ids[0]).personalityRevision,undefined);
+ assert.equal(product(withdrawn,ids[0]).personalityRevisionHistory[0].status,'已撤回');
+ const back=rollbackAvatarPersonality(next,owner,next.personalityChanges[0].id);
+ assert.equal(product(back,ids[0]).personalityRevision,undefined);
+ assert.deepEqual(product(back,ids[0]).personality,personalitySnapshot(soul));
+});
+
+test('blocked personality cannot be submitted or approved',()=>{
+ let {s,owner,admin,avatarId,soul,ids,version}=setup();
  const candidate={...soul,identity:'包含限制词的身份'};
+ const pending=syncAvatarPersonality(s,owner,avatarId,candidate,[ids[0]],version);
+ s=saveSafetyRule(s,admin,{term:'限制词',scope:'公开发布',enabled:true});
  assert.equal(syncAvatarPersonality(s,owner,avatarId,candidate,[ids[0]],version),s);
- s=requestPersonalityReview(s,owner,avatarId,candidate,[ids[0]],version);
- const id=s.personalityReviews[0].id;
- assert.match(personalityReviewIssue(s,s.personalityReviews[0]),/安全规则/);
- assert.equal(cancelPersonalityReview(s,student,id),s);
- const withdrawn=cancelPersonalityReview(s,owner,id);
- assert.equal(withdrawn.personalityReviews[0].status,'已撤回');
- assert.equal(reviewPersonality(withdrawn,admin,id,false,'拒绝'),withdrawn);
- assert.notEqual(requestPersonalityReview(withdrawn,owner,avatarId,candidate,[ids[0]],version),withdrawn);
- assert.equal(requestPersonalityReview(s,owner,avatarId,candidate,[ids[0]],version),s);
- assert.equal(reviewPersonality(s,student,id,true,'通过'),s);
- assert.equal(reviewPersonality(s,admin,id,true,'通过'),s);
- s=removeSafetyRule(s,admin,s.safetyRules[0].id);
- s=reviewPersonality(s,admin,id,true,'已核查规则');
- assert.equal(s.personalityReviews[0].status,'已通过');
- assert.equal(productsFor(s,owner).find(p=>p.id===ids[0]).personality.identity,candidate.identity);
- assert.equal(productsFor(s,owner).find(p=>p.id===ids[1]).personality.identity,soul.identity);
- assert.equal(reviewPersonality(s,admin,id,false,'重复'),s);
+ const guarded=saveSafetyRule(pending,admin,{term:'限制词',scope:'公开发布',enabled:true});
+ assert.equal(reviewProductPersonality(guarded,admin,owner.id,ids[0],true,'通过'),guarded);
+ assert.notEqual(reviewProductPersonality(guarded,admin,owner.id,ids[0],false,'安全规则'),guarded);
+});
+
+test('replacement, withdrawal and unpublishing preserve revision history',()=>{
+ let {s,owner,admin,avatarId,soul,ids,version}=setup();
+ const first={...soul,style:'第一版'},second={...soul,style:'第二版'};
+ const staged=syncAvatarPersonality(s,owner,avatarId,first,[ids[0]],version);
+ const p=store=>productsFor(store,owner).find(x=>x.id===ids[0]);
+ const old=p(staged).personalityRevision.submittedAt;
+ const replaced=syncAvatarPersonality(staged,owner,avatarId,second,[ids[0]],personalitySnapshot(first).version);
+ assert.equal(p(replaced).personalityRevisionHistory[0].status,'已替换');
+ assert.equal(reviewProductPersonality(replaced,admin,owner.id,ids[0],true,'通过',old),replaced);
+ assert.equal(withdrawProductPersonality(replaced,owner,ids[0],old),replaced);
+ const back=rollbackAvatarPersonality(replaced,owner,replaced.personalityChanges[0].id);
+ assert.deepEqual(p(back).personalityRevision.candidate,personalitySnapshot(first));
+ const down=changeTrainingProduct(replaced,owner,ids[0],'unpublish');
+ assert.equal(p(down).personalityRevision,undefined);
+ assert.equal(p(down).personalityRevisionHistory[0].status,'已撤回');
+ assert.equal(reviewProductPersonality(down,admin,owner.id,ids[0],true,'通过',p(replaced).personalityRevision.submittedAt),down);
 });

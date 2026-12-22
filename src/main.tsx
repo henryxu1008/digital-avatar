@@ -155,7 +155,7 @@ import {categoryTree,selectedTrail} from './agent-category-tree';
 import {AgentPicker,DirectoryFilters,AgentAvatar} from './agent-directory-ui';
 import {DiscussionRooms} from './discussion-room-ui';
 import {CommunityPanel} from './community-panel';
-import {PersonalityReviewQueue} from './personality-sync-ui';
+
 import {roomsFor,createRoom,sendRoomMessage,homeRoomFor} from './discussion-rooms';
 import './agent-directory.css';
 import './workspace-layout.css';
@@ -394,10 +394,10 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  const identityPages=['用户管理','组织管理','用户与权限','课程与班级','班级与学生'];
  const saveStore=(next:Store)=>{if(next===store){setToast('操作未保存：请检查授权、班级成员或输入内容');return false}setStore(next);return true};
  const pageSpec=getPage(role,page);const pageGroup=getGroup(role,page);
- const childLabels:Record<string,string>={'我的课程':'课程列表','我的分身':'分身列表','课程管理':'课程列表','作业与测验':'作业管理','用户与权限':'角色与权限','模型管理':'模型目录','积分与账务':'钱包与流水'};
+ const childLabels:Record<string,string>={'内容审核':'作品公开审核','我的课程':'课程列表','我的分身':'分身列表','课程管理':'课程列表','作业与测验':'作业管理','用户与权限':'角色与权限','模型管理':'模型目录','积分与账务':'钱包与流水'};
  const teacherLabels:Record<string,string>={'AI学习工作台':'教学工作台','学习笔记':'备课笔记','学习产物':'教学产物','实验积分':'教学积分'};
- const displayLabel=(title:string)=>translate(role==='管理端'?({'人工受理台':'工单中心','场景路由':'模型分配','商品管理':'资源广场管理','知识库治理':'知识库管理'} as Record<string,string>)[title]||title:role==='教师端'?teacherLabels[title]||title:title);
- const childLabel=(title:string,group:string)=>displayLabel(title==='场景路由'?'模型分配':title!==group?title:childLabels[title]||title);
+ const displayLabel=(title:string)=>translate(role==='管理端'?({'内容审核':'作品公开审核','人工受理台':'工单中心','场景路由':'模型分配','商品管理':'资源广场管理','知识库治理':'知识库管理'} as Record<string,string>)[title]||title:role==='教师端'?teacherLabels[title]||title:title);
+ const childLabel=(title:string,group:string)=>displayLabel(title==='场景路由'?'模型分配':title==='内容审核'?'作品公开审核':title!==group?title:childLabels[title]||title);
  const courseDraftStart=useRef('');
  const [courseFormError,setCourseFormError]=useState('');
  const courseDialogRef=useDialogKeyboard(modal?.type==='course'||modal?.type==='courseInfo'?modal.type:false,()=>closeModal());
@@ -648,7 +648,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='教师端'&&page==='分组管理'&&<>{header(page,'维护授权班级的学生分组及成员。')}<ClassGroupPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
  {role==='管理端'&&page==='沙盒与产物'&&canManageAdminPage(store,user,page)&&<SandboxAdmin key={user.id} userId={user.id} notify={setToast}/>}
  {role!=='管理端'&&page==='沙盒工作区'&&(()=>{const run=experimentReturn?.page==='沙盒工作区'&&myExperimentRuns.find(r=>r.id===experimentReturn.runId&&r.courseId===experimentReturn.courseId&&['进行中','需补充'].includes(r.status));const assignment=run&&experimentAssignmentsFor(store,user).find(a=>a.id===run.assignmentId&&a.templateId==='E17');return <>{header(page,'编写和运行脚本，查看任务回执及产物。')}<SandboxPanel principalId={user.id} notify={setToast} experiment={run&&assignment?{runId:run.id,title:assignment.title,onBack:()=>{if(go('实验项目'))setExperimentTarget({runId:run.id,courseId:run.courseId})}}:undefined}/></>})()}
- {role==='管理端'&&page==='内容审核'&&<PersonalityReviewQueue store={store} user={user} setStore={setStore} notify={setToast}/>}
+
  {((role==='学生端'&&['社区动态','我的作品'].includes(page))||(role==='教师端'&&page==='作品互评')||(role==='管理端'&&page==='内容审核'))&&<CommunityPanel key={role+page} store={store} user={user} setStore={setStore} notify={setToast} page={page} navigate={navigate}/>}
  {pageSpec&&!pageSpec.ready&&!(role==='教师端'&&['服务支持','教材与资料','问答库','学情分析','教学干预','AI出题','实验项目库','实验安排','实验成果','分组管理'].includes(page))&&!identityPages.includes(page)&&!(role==='学生端'&&['我的学情','个人设置','服务支持','实验项目','我的实验','学习产物','沙盒工作区','知识库','记忆管理','技能库','技能商品','服务结算','群聊'].includes(page))&&!(role==='管理端'&&['官方实验项目','实训统计','门户与分类','记忆治理','技能商品与订单','经营实训统计','申诉管理','评价与反馈','日志与审计','分身管理','场景路由','敏感词与策略','额度与兑换码','对账管理'].includes(page))&&<>{header(page,role+' · '+(pageGroup?.title||page))}<section className="planned-page"><span className="planned-status">待开放</span><h2>{page}</h2><p>{pageSpec.scope}</p><div className="planned-meta"><div><small>所属模块</small><strong>{pageGroup?.title}</strong></div><div><small>对应需求</small><strong>{pageSpec.clause}</strong></div></div><p className="muted">此功能暂未开放。</p></section>{pageGroup&&pageGroup.pages.length>1&&<section><h2>同模块页面</h2><div className="module-links">{pageGroup.pages.filter(p=>p.title!==page).map(p=><button key={p.title} onClick={()=>navigate(p.title)}>{childLabel(p.title,pageGroup.title)}<span>→</span></button>)}</div></section>}</>}
  </>}</div></main>{noticeOpen&&role!=='管理端'&&<NotificationDialog teachingTarget={noticeTarget} teaching={data.notices} teachingNotices={store.notices.filter(n=>!n.withdrawnAt&&allowedClasses.some(c=>c.id===n.classId)).map(n=>({...n,className:allowedClasses.find(c=>c.id===n.classId)?.name||n.classId,authorName:store.users.find(u=>u.id===n.authorId)?.name||n.authorId}))} reads={noticeReads} onRead={item=>setStore(s=>markNotificationRead(s,user.id,item))} onReadAll={items=>setStore(s=>markNotificationsRead(s,user.id,items))} announcements={platformNotices} onClose={()=>{setNoticeOpen(false);setNoticeTarget(undefined)}}/> }{profileOpen&&<div className="overlay" onClick={()=>setProfileOpen(false)}><div className="modal" role="dialog" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>个人账户</h2><button onClick={()=>setProfileOpen(false)}>×</button></div><p>{user.name} · {user.id}</p><p>{translate(role)} · {translate(user.access)}</p>{role==='学生端'&&<><p>入学年份及年级：{user.admissionYear?user.admissionYear+'级 · '+studentGrade(user):'未配置'}</p><p>专业方向：{user.major||'未配置'}</p></>}<p>所属组织：{store.orgs.find(o=>o.id===user.orgId)?.name}</p><p>授权班级：{allowedClasses.map(c=>c.name).join('、')||'无'}</p><div className="modal-actions"><button onClick={()=>setProfileOpen(false)}>关闭</button><button onClick={onLogout}>退出登录</button></div></div></div>}{toast&&<div role="status" className="toast">{toast}</div>}
