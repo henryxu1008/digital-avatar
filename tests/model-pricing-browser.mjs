@@ -13,6 +13,7 @@ try{
  await route('模型管理');await p.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'配置'}).click();
  const dialog=p.getByRole('dialog',{name:'模型配置'});
  await dialog.getByRole('tab',{name:'积分与成本'}).click();
+ await dialog.getByText('高级 · 手动积分费率',{exact:true}).click();await dialog.getByRole('button',{name:'切换为手动定价'}).click();
  await dialog.getByLabel('输入费率（积分 / 1000 Token）').fill('0.1');
  await dialog.getByLabel('输出费率（积分 / 1000 Token）').fill('0.3');
  await dialog.getByLabel('输入成本（元 / 百万 Token）').fill('2');
