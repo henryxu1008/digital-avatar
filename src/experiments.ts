@@ -3,7 +3,7 @@ import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit,isFull,grantPoints,roundPoints} from './identity.ts';
 import {spendablePoints} from './wallet-allocation.ts';
-export type ExperimentTemplate={ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;archived?:boolean;rewardPoints?:number};
+export type ExperimentTemplate={ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number};
 export type ExperimentAssignment={id:string;courseId:number;templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;rewardPoints?:number;deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
 export type ExperimentQuestion={id:string;question:string;askedAt:string;answer?:string;answeredAt?:string;answeredBy?:string};
 export type ExperimentReview={passed:boolean;feedback:string;reviewedAt:string;reviewerId:string;submissionAt?:string};
@@ -14,12 +14,13 @@ export function templatesFor(s:Store,u:User,courseId?:number){
  const actor=activeUser(s,u.id);if(!actor)return [];
  const all=s.experimentTemplates||officialExperiments;
  const official=all.filter(t=>t.courseId===undefined&&!t.ownerId&&!t.archived&&(canManageAdminPage(s,actor,'官方实验项目')||t.enabled));
- if(actor.role!=='教师端')return actor.role==='学生端'||canManageAdminPage(s,actor,'官方实验项目')?official:[];
+ if(actor.role==='学生端')return official.filter(t=>t.enabled&&!t.teacherOnly);
+ if(actor.role!=='教师端')return canManageAdminPage(s,actor,'官方实验项目')?official:[];
  const personal=all.filter(t=>t.ownerId===actor.id&&!t.archived);
  const legacy=all.filter(t=>!t.ownerId&&t.courseId!==undefined&&!t.archived&&courseIds(s,actor).includes(t.courseId)&&(courseId===undefined||t.courseId===courseId));
  return [...official,...personal,...legacy];
 }
-export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;rewardPoints?:number}):Store{
+export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId?:number;title:string;references:string;acceptance:string;guide:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number}):Store{
  const actor=activeUser(s,u.id);if(!actor)return s;const all=s.experimentTemplates||officialExperiments,old=all.find(t=>t.id===input.id);
  if(input.id&&!old||old&&(old.courseId!==input.courseId||old.archived))return s;
  if(old?.ownerId){
@@ -33,7 +34,7 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
  if(!title||!references||!acceptance||!guide||title.length>100||[references,acceptance,guide].some(x=>x.length>4000))return s;
  const rewardPoints=input.rewardPoints??0;
  if(!Number.isFinite(rewardPoints)||rewardPoints<0||rewardPoints>1000000||roundPoints(rewardPoints)!==rewardPoints)return s;
- const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,rewardPoints,archived:old?.archived};
+ const row:ExperimentTemplate={ownerId:old?.ownerId||( !old&&actor.role==='教师端'&&input.courseId===undefined?actor.id:undefined),id:old?.id||'EXP-'+crypto.randomUUID(),courseId:input.courseId,title,references,acceptance,guide,enabled:input.enabled,teacherOnly:actor.role==='教师端'?old?.teacherOnly:(input.teacherOnly??old?.teacherOnly??false),rewardPoints,archived:old?.archived};
  return audit({...s,experimentTemplates:old?all.map(t=>t.id===row.id?row:t):[...all,row]},actor,'保存实验项目 '+title)
 }
 export function experimentAssignmentsFor(s:Store,u:User){const actor=activeUser(s,u.id);if(!actor)return [];if(actor.role==='管理端')return canManageAdminPage(s,actor,'实训统计')?s.experimentAssignments||[]:[];const allowed=new Set(courseIds(s,actor));return (s.experimentAssignments||[]).filter(a=>allowed.has(a.courseId)&&(actor.role!=='学生端'||(s.experimentRuns||[]).some(r=>r.assignmentId===a.id&&r.studentId===actor.id)))}
