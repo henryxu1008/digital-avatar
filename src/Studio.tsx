@@ -1,17 +1,14 @@
-import {providerFor} from './provider-catalog'
-import {lockedCopy} from './provider-storage'
-import {useProviderAccess,UnlockProvider} from './provider-access'
+import {useProviderAccess} from './provider-access'
 import {creationPolicy} from './skill-creation-policy'
 import {audiences,historyLimit,parseDraft,recentVersions} from './skill-studio-policy'
 import {useState,useRef,useEffect,useMemo} from 'react'
 import {Sparkles,Plus,Upload,Search,ChevronDown,ArrowLeft,ArrowRight,ArrowUp,BookOpen,FileText,ChartNoAxesCombined,PenLine,GraduationCap,Languages,ClipboardList,Play,History,Ellipsis,Download,Copy,Archive,RotateCcw,Trash2,X,Check,ChevronRight,FlaskConical,Braces,FolderOpen,CloudUpload,Save,MessageSquareText,FileCode2,Package,Users,FilePlus2,Blocks,LayoutGrid,List,NotebookPen,FileCheck2,Bot,SquarePen,SlidersHorizontal} from 'lucide-react'
 import {readSkillMain,exportSkillPackage,packageIssue,fileFromBytes,validPackagePath,packageLimits,packageFileContent} from './skill-package'
 import {externalizeSkillFiles} from './skill-asset-storage'
-import {providerLogos} from './provider-logos'
 import './studio.css'
 import {SkillStudioHeading,SkillStudioColumns} from './skill-studio-layout'
 
-import {blank,build,directory,invoke,platformItem,modelBlock,ready} from './skill-studio'
+import {blank,build,directory,invoke,platformItem,automaticStudioModel} from './skill-studio'
 import type {Entry,Draft} from './skill-studio'
 import {PlatformSkillsPanel} from './platform-capabilities-panel'
 import {savePlatformSkill,platformSkills,platformSkillIssue,removePlatformSkill,platformSkillDeletionIssue} from './platform-skills'
@@ -37,8 +34,7 @@ export function Studio(props:Props){
  const [editor,setEditor]=useState('')
  const items=useMemo(()=>directory(store),[store])
  const allowed=canManageAdminPage(store,user,'模型管理')
- const refresh=useProviderAccess(allowed?user.id:'')
- const models=allowed?store.models:[]
+ useProviderAccess(allowed?user.id:'')
  const [busy,wait]=useState(false),controller=useRef<AbortController|null>(null)
  useEffect(()=>()=>controller.current?.abort(),[])
  const [screen,go]=useState('list'),[current,select]=useState(''),[d,set]=useState(()=>blank()),[tab,switchTab]=useState('技能配置'),[chat,talk]=useState<{user:string;reply:string}[]>([]),[text,type]=useState(''),[file,openFile]=useState('SKILL.md'),[input,fill]=useState(''),[output,show]=useState(''),[pass,test]=useState(''),[note,describe]=useState(''),[modal,pop]=useState(''),[name,rename]=useState(''),[warn,alert]=useState(''),[menu,more]=useState(''),[q,search]=useState(''),[cat,group]=useState('全部分类'),[scope,filter]=useState('全部'),[grid,layout]=useState(true),[notice,toast]=useState(''),[raw,editRaw]=useState(''),[sel,choose]=useState<Selection>(null!)
@@ -48,20 +44,10 @@ export function Studio(props:Props){
  const err=(m:string)=>{alert(m);flash(m)}
  const enabledCats=enabledSkillCategories(store)
  const cats=[...new Set([...skillCategorySettings(store).map(c=>c.name),...items.map(r=>r.data.category)].filter(Boolean))]
- const model=models.find(m=>String(m.id)===d.model)
- const provider=providerFor(model)
- const usable=!!model&&ready(user.id,model)
- const locked=provider&&!usable&&!modelBlock(model!)&&lockedCopy(user.id,provider)
- const picker=<label className="smodel">{model&&providerLogos.has(model.provider)&&<img src={providerLogos.get(model.provider)}/>}
-  <select aria-label="选择模型" disabled={!models.length} value={model?.id??''} onChange={e=>update({model:e.target.value})}>
-   {!model&&<option value="">{!allowed?'无模型管理权限':!models.length?'尚未添加模型':d.model?'原模型已移除，请重新选择':'请选择模型'}</option>}
-   {models.map(m=>{
-    const p=providerFor(m),reason=modelBlock(m)
-    const state=reason||(ready(user.id,m)?'':p&&lockedCopy(user.id,p)?'待解锁':'未配置密钥')
-    return <option disabled={!!reason} key={m.id} value={m.id}>{m.provider} · {m.name}{state?'（'+state+'）':''}</option>
-   })}
-  </select></label>
- const guidance=usable?'输入内容将发送至所选模型，可能产生费用。':!allowed?'请联系具有模型管理权限的管理员。':!models.length?'请先添加文本模型。':model?modelBlock(model)||(locked?'请解锁本机密钥。':'请配置该供应商的 API Key。'):models.some(m=>!modelBlock(m))?'请选择文本模型。':'请启用模型并确认文本对话能力。'
+ const model=allowed?automaticStudioModel(store,user.id):undefined
+ const usable=!!model
+ const picker=<span className="smodel" role="status"><Sparkles size={15}/>平台自动选择{model?' · '+model.name:''}</span>
+ const guidance=usable?'平台自动匹配可用文本模型，调用可能产生费用。':!allowed?'请联系具有模型管理权限的管理员。':'暂无可用模型，请检查模型启用状态、积分费率和供应商凭据。'
  function persist(id:string,r?:Entry,next=store){
   if(!canManageAdminPage(store,user,'技能管理'))return false
   const rest=(store.skillStudio||[]).filter(x=>x.id!==id)
@@ -109,7 +95,7 @@ export function Studio(props:Props){
    const answer=await invoke(user.id,model,d,t,create,c.signal)
    if(c.signal.aborted)return
    if(create){
-    const {next,changed}=parseDraft(answer,{...d,model:String(model.id)})
+    const {next,changed}=parseDraft(answer,d)
     const issue=validate(next);if(issue)return err(issue)
     update(next);if(next.sample!==d.sample)fill(next.sample);type('');talk([...chat,{user:t,reply:(changed.length?'已更新'+changed.join('、'):'内容未变')+'。开放范围为'+(next.roles.join('、')||'待选择')+'，请在发布前核对。'}]);switchTab('技能配置')
    }else{show(answer);test(signature)}
@@ -207,7 +193,6 @@ export function Studio(props:Props){
   </div>
   <div className="sask"><textarea aria-label="描述技能需求" rows={4} value={text} placeholder={chat.length?'继续描述需要修改的地方…':'描述技能用途、输入材料和期望结果…'} onChange={e=>type(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!raw){e.preventDefault();generate()}}}/>
   <div className="srow">{picker}<button className="sp" aria-label="发送需求" disabled={!text.trim()||!!raw} onClick={()=>generate()}><ArrowUp/></button></div></div>
-  {locked&&provider&&<UnlockProvider key={provider.name} owner={user.id} p={provider} done={refresh}/>}
   <small className="sdis">{guidance} {allowed&&!usable&&<button type="button" onClick={props.openModels}>前往模型管理</button>}</small>
   </div>
   <section className="ss spane">
@@ -223,9 +208,9 @@ export function Studio(props:Props){
     <p>SKILL.md 的描述和正文与配置联动。脚本只编辑，不执行。ZIP 不包含平台发布记录和开放范围。</p></>}
    {tab==='调试'&&<><div className="srow"><h3>测试输入</h3><button disabled={!d.sample} onClick={()=>{sample();show('');test('')}}>填入示例</button></div>
     <label>{d.param} · {d.paramType}<textarea value={input} rows={4} placeholder="输入一段测试材料" onChange={e=>{fill(e.target.value);show('');test('')}}/></label>
-    <div className="srow">{picker}<button className="sp" onClick={run}><Play/>运行调试</button></div>
+    <div className="srow">{picker}<button className="sp" disabled={!usable||!input.trim()||!!raw} onClick={run}><Play/>运行调试</button></div>
     <div className="sresult"><div className="srow"><h3>运行结果</h3>{passed&&<span className="sstat live">调用成功</span>}</div>
-    {output?<><pre>{output}</pre><details><summary>查看本次执行指令</summary><pre>{d.instruction}</pre></details></>:<p>调试会调用所选模型，发送指令、输入和匹配的 Markdown 或 TXT 参考资料，不执行脚本。</p>}</div>
+    {output?<><pre>{output}</pre><details><summary>查看本次执行指令</summary><pre>{d.instruction}</pre></details></>:<p>调试会自动调用可用模型，发送指令、输入和匹配的 Markdown 或 TXT 参考资料，不执行脚本。</p>}</div>
     {passed&&<button className="sp" onClick={()=>tabTo('发布')}>下一步，设置发布范围<ArrowRight/></button>}</>}
    {tab==='发布'&&<><div className="srow"><Glyph i={d.kind}/><div className="stitle"><h3>{d.name||'未命名技能'}</h3><p>即将发布 v{(active?.history[0]?.n||0)+1}.0</p></div></div>
     <div className="reviewbox">{[['技能信息',!validate(d)],['当前版本已调试',passed],['开放范围',d.roles.length>0]].map(([label,ok],i)=><div className="srow" key={i}><span>{label}</span>{ok?<strong><Check/>已完成</strong>:<button onClick={()=>i===2?err('请在下方勾选角色'):tabTo(steps[i?2:0])}>去设置<ChevronRight/></button>}</div>)}</div>

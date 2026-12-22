@@ -3,19 +3,21 @@ import type {OfficialExperimentStatus,ExperimentVersion} from './experiments';
 
 export type ExperimentEditorDraft={
  lifecycle?:OfficialExperimentStatus;id?:string;courseId?:number;title:string;references:string;guide:string;
- acceptance:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;
+ acceptance:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;teacherRewardPoints?:number;claimLimit?:number;studentsPerTeacher?:number;
 };
 
 type Props={
  draft:ExperimentEditorDraft;onChange:(draft:ExperimentEditorDraft)=>void;
- teacher:boolean;official?:boolean;versions?:ExperimentVersion[];courses:{id:number;label:string}[];rewardValid:boolean;
+ teacher:boolean;official?:boolean;versions?:ExperimentVersion[];claimUsed:number;courses:{id:number;label:string}[];rewardValid:boolean;
  dialogRef:RefObject<HTMLDivElement|null>;onClose:()=>void;onSave:(status?:OfficialExperimentStatus)=>void;onArchive?:()=>void;onDelete?:()=>void;
 };
 
-export function ExperimentEditor({draft,onChange,teacher,official,versions,courses,rewardValid,dialogRef,onClose,onSave,onArchive,onDelete}:Props){
+export function ExperimentEditor({draft,onChange,teacher,official,versions,claimUsed,courses,rewardValid,dialogRef,onClose,onSave,onArchive,onDelete}:Props){
  const patch=(value:Partial<ExperimentEditorDraft>)=>onChange({...draft,...value});
  const missing=[!draft.title.trim(),!draft.references.trim(),!draft.guide.trim(),!draft.acceptance.trim()].filter(Boolean).length;
- const ready=!missing&&rewardValid;
+ const rulesValid=[draft.teacherRewardPoints??0].every(n=>Number.isFinite(n)&&n>=0&&n<=1000000&&Math.round(n*10000)/10000===n)&&[draft.claimLimit??0,draft.studentsPerTeacher??0].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000);
+ const claimValid=!draft.claimLimit||draft.claimLimit>=claimUsed;
+ const ready=!missing&&rewardValid&&rulesValid&&claimValid;
  return <div className="overlay" onClick={onClose}>
   <div ref={dialogRef} className="modal experiment-editor-wide" role="dialog" aria-modal="true" aria-label="配置实验项目" onClick={e=>e.stopPropagation()}>
    <form noValidate onSubmit={e=>{e.preventDefault();if(ready)onSave(official?(draft.lifecycle||'草稿'):undefined)}}>
@@ -49,10 +51,16 @@ export function ExperimentEditor({draft,onChange,teacher,official,versions,cours
       </div>
      </section>
      <section className="ee-settings">
-      <div className="ee-setting"><label className="ee-field"><span>完成奖励积分 <i>选填</i></span>
-       <input type="number" aria-label="完成奖励积分" min="0" max="1000000" step="0.0001" placeholder="0" value={draft.rewardPoints??''} aria-invalid={!rewardValid} onChange={e=>patch({rewardPoints:e.target.value===''?undefined:Number(e.target.value)})}/>
-      </label><small>验收通过后每人发放一次，由发布教师余额支付。0 表示无奖励。</small>
+      <div className="ee-setting"><label className="ee-field"><span> {teacher?'学生完成奖励':'每位学生奖励'} <i>选填</i></span>
+       <input type="number" aria-label={teacher?"完成奖励积分":"每位学生奖励积分"} min="0" max="1000000" step="0.0001" placeholder="0" value={draft.rewardPoints??''} aria-invalid={!rewardValid} onChange={e=>patch({rewardPoints:e.target.value===''?undefined:Number(e.target.value)})}/>
+      </label><small> {teacher?'验收通过后由发布教师余额支付。':'学生经教师验收通过后由平台发放一次；自主练习不发奖励。'} 0 表示无奖励。</small>
       {!rewardValid&&<small role="alert" className="ee-error">请输入 0 至 1000000，最多四位小数。</small>}</div>
+      {!teacher&&<>
+       <div className="ee-setting"><label className="ee-field"><span>每位教师奖励积分</span><input type="number" aria-label="每位教师奖励积分" min="0" max="1000000" step="0.0001" placeholder="0" value={draft.teacherRewardPoints??''} onChange={e=>patch({teacherRewardPoints:Number(e.target.value)})}/></label><small>该教师安排的全部学生通过验收后，平台一次性发放。</small></div>
+       <div className="ee-setting"><label className="ee-field"><span>教师领取次数上限</span><input type="number" aria-label="教师领取次数上限" min="0" max="1000000" step="1" placeholder="不限" value={draft.claimLimit||''} onChange={e=>patch({claimLimit:Number(e.target.value)})}/></label><small>每位教师限领一次，留空表示不限。已领取 {claimUsed} 次。</small>{!claimValid&&<small role="alert" className="ee-error">上限不能低于已领取次数。</small>}</div>
+       <div className="ee-setting"><label className="ee-field"><span>每位教师可选学生上限</span><input type="number" aria-label="每位教师可选学生上限" min="0" max="1000000" step="1" placeholder="不限" value={draft.studentsPerTeacher||''} onChange={e=>patch({studentsPerTeacher:Number(e.target.value)})}/></label><small>限制每次领取可指定的人数，留空表示不限。</small></div>
+       {!rulesValid&&<small role="alert" className="ee-error">请填写有效的积分和整数名额。</small>}
+      </>}
       {teacher?<div className="ee-setting ee-switch-setting"><label className="ee-switch"><input type="checkbox" role="switch" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/><span>允许安排实验</span></label>
        <small>关闭后不再供新安排选用，已有实验记录保留。</small>
       </div>:<div className="ee-setting ee-switch-setting">
@@ -70,7 +78,7 @@ export function ExperimentEditor({draft,onChange,teacher,official,versions,cours
      <div className="ee-actions">{onDelete&&<button type="button" className="ee-archive" onClick={onDelete}>删除草稿</button>}{onArchive&&<button type="button" className="ee-archive" onClick={onArchive}>归档项目</button>}
       <button type="button" onClick={onClose}>取消</button>
       {official&&draft.lifecycle!=='已发布'?<>
-       <button type="button" disabled={!draft.title.trim()||!rewardValid||(draft.lifecycle==='已下架'&&!ready)} onClick={()=>onSave(draft.lifecycle==='已下架'?'已下架':'草稿')}>{draft.lifecycle==='已下架'?'保存修改':'保存草稿'}</button>
+       <button type="button" disabled={!draft.title.trim()||!rewardValid||!rulesValid||!claimValid||(draft.lifecycle==='已下架'&&!ready)} onClick={()=>onSave(draft.lifecycle==='已下架'?'已下架':'草稿')}>{draft.lifecycle==='已下架'?'保存修改':'保存草稿'}</button>
        <button type="button" className="primary" disabled={!ready} onClick={()=>onSave('已发布')}>{draft.lifecycle==='已下架'?'重新发布':'发布项目'}</button>
       </>:<button type="submit" className="primary" disabled={!ready}>保存项目</button>}
      </div>

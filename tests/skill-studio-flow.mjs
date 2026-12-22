@@ -17,14 +17,14 @@ export async function skillStudioFlow(page,origin,key){
   assert.equal(req.headers().authorization,'Bearer '+key);
   const {model,messages}=req.postDataJSON();
   requests.push({model,messages});
-  const content=model==='alpha'?JSON.stringify(replies.shift()):'模型实际响应内容';
+  const content=messages[0].content.includes('changes')?JSON.stringify(replies.shift()):'模型实际响应内容';
   await r.fulfill({json:{model,choices:[{message:{content}}]}});
  };
  await page.route(route,handler);
  await page.goto(origin+'/#/管理端/技能管理');
  await button('创建技能').click();
- const picker=page.getByLabel('选择模型').first();
- await picker.selectOption({label:'OpenAI · alpha'});
+ assert.equal(await page.getByLabel('选择模型').count(),0);
+ await page.getByText('平台自动选择 · alpha',{exact:true}).first().waitFor();
  await page.getByLabel('描述技能需求').fill('创建一个师生都能用的供需讨论练习');
  await button('发送需求').click();
  await page.locator('input[placeholder="简洁描述技能用途"]').waitFor();
@@ -40,11 +40,10 @@ export async function skillStudioFlow(page,origin,key){
  await page.getByText('草稿已保存到本地').waitFor();
  const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.ok(!(await state()).platformSkills?.some(k=>k.name===draft.name));
- await picker.selectOption({label:'OpenAI · beta'});
  await button('调试技能').click();
  await button('运行调试').click();
  await page.getByText('模型实际响应内容',{exact:true}).waitFor();
- assert.deepEqual(requests.map(x=>x.model),['alpha','alpha','alpha','beta']);
+ assert.deepEqual(requests.map(x=>x.model),['alpha','alpha','alpha','alpha']);
  assert.ok(requests[3].messages[0].content.includes(draft.instruction));
  assert.ok(requests[3].messages[1].content.includes(draft.sample));
  await button('下一步，设置发布范围').click();
@@ -62,7 +61,7 @@ export async function skillStudioFlow(page,origin,key){
  await button('确认').click();
  const card=page.locator('.scard').filter({hasText:draft.name});
  await card.getByRole('button',{name:'调试',exact:true}).click();
- assert.equal(await picker.locator('option:checked').textContent(),'OpenAI · beta');
+ await page.getByText('平台自动选择 · alpha',{exact:true}).first().waitFor();
  assert.equal(await page.getByPlaceholder('输入一段测试材料').inputValue(),draft.sample);
  await page.route(route,r=>r.fulfill({status:503,json:{error:{message:'service unavailable'}}}),{times:1});
  await button('运行调试').click();
@@ -80,7 +79,6 @@ export async function skillStudioFlow(page,origin,key){
  assert.ok(saved.skillStudio.some(r=>r.draft&&r.data.instruction==='尚未发布的修改'));
  await button('返回技能管理').click();
  await card.getByRole('button',{name:'编辑',exact:true}).click();
- await picker.selectOption({label:'OpenAI · alpha'});
  await send('把这个技能改成仅学生可用',1);
  await button('发布').click();
  assert.equal(await page.getByRole('checkbox',{name:'学生端'}).isChecked(),true);

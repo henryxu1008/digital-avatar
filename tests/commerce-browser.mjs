@@ -21,7 +21,7 @@ try{
  });
  await page.reload();await login('教师端','T001');await route('教师端','实验安排');
  await button(page,'＋ 安排实验').click();const arrange=page.getByRole('dialog',{name:'安排课程实验'});
- await arrange.getByLabel('课程',{exact:true}).selectOption('1');await arrange.getByLabel('实验项目',{exact:true}).selectOption('E20');await arrange.getByLabel('截止日期').fill('2027-01-16');await button(arrange,'确认发布').click();
+ await arrange.getByLabel('课程',{exact:true}).selectOption('1');await arrange.getByLabel('实验项目',{exact:true}).selectOption('E20');await arrange.getByLabel('截止日期').fill('2027-01-16');await button(arrange,'全选班级').click();await button(arrange,'确认发布').click();
  await page.getByRole('button',{name:'退出登录'}).click();await login('学生端','S001');await route('学生端','实验项目');
  await page.getByLabel('搜索实验').fill('E20');const card=page.locator('.experiment-library-card').filter({hasText:'E20'});await button(card,'开始实验').click();
  const detail=page.getByRole('dialog',{name:'实验详情'});assert.equal(await button(detail,'填入实验成果').isEnabled(),false);

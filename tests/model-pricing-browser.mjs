@@ -12,12 +12,12 @@ try{
  await btn('管理端').click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
  await route('模型管理');await p.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'配置'}).click();
  const dialog=p.getByRole('dialog',{name:'模型配置'});
- await dialog.getByRole('tab',{name:'积分与成本'}).click();
- await dialog.getByText('高级 · 手动积分费率',{exact:true}).click();await dialog.getByRole('button',{name:'切换为手动定价'}).click();
- await dialog.getByLabel('输入费率（积分 / 1000 Token）').fill('0.1');
- await dialog.getByLabel('输出费率（积分 / 1000 Token）').fill('0.3');
+ await dialog.getByRole('tab',{name:'计费设置'}).click();
  await dialog.getByLabel('输入成本（元 / 百万 Token）').fill('2');
  await dialog.getByLabel('输出成本（元 / 百万 Token）').fill('4');
+ await dialog.getByLabel(/溢价比例/).fill('0');
+ await dialog.getByLabel('输入成本（元 / 百万 Token）').fill('1');
+ await dialog.getByLabel('输出成本（元 / 百万 Token）').fill('3');
  await btn('保存模型').click();
  if(await dialog.getByRole('button',{name:'确认保存'}).count())await dialog.getByRole('button',{name:'确认保存'}).click();
  await dialog.waitFor({state:'hidden'});
@@ -43,6 +43,6 @@ try{
  await p.getByLabel('会话消息').fill('你好');await p.locator('.market-selected-service').getByText(/输入 0.1 \/ 输出 0.3 积分/).waitFor();
  await btn('发送').click();await p.getByText('计费回答',{exact:true}).waitFor();
  const usage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);
- assert.equal(usage.points,0.0036);assert.equal(usage.inputRate,'0.1');
+ assert.equal(usage.points,0.0036);assert.equal(usage.inputRate,'0.1000');
  console.log('Model pricing browser flow passed');
 }finally{await browser?.close();server.kill()}

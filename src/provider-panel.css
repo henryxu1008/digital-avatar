@@ -67,19 +67,10 @@
 .vendor-modal .managed-summary{margin:12px 0 18px;padding:4px 15px}
 .vendor-modal .vendor-choices small{max-width:46%;white-space:normal}
 .vendor-modal .modal-actions{flex-wrap:wrap}
-.model-catalog .managed-drawer.modal{position:absolute;inset:0 0 0 auto;width:min(715px,100vw);height:100dvh;max-height:none;border-radius:16px 0 0 16px;box-shadow:-12px 0 44px #26305220}
-.managed-drawer>form,.managed-drawer .model-config-layout{flex:1}
-.managed-drawer .model-config-layout{display:flex;flex-direction:column}
-.managed-drawer .model-config-nav{padding:0 20px;border:0;border-bottom:1px solid #e5e6f0;background:white;flex:none}
-.managed-drawer .model-config-nav [role=tablist]{display:flex;justify-content:space-between;gap:4px}
-.managed-drawer .model-config-nav button[role=tab]{flex:1;justify-content:center;border:0;border-bottom:3px solid transparent;border-radius:0;padding:16px 4px;font-size:14px}
-.managed-drawer .model-config-nav button[aria-selected=true]{color:#5144ca;border-color:#584bd3;background:#f8f7ff}
-.managed-drawer .model-config-nav-caption,.managed-drawer .model-config-tab-number,.managed-drawer .model-config-nav p,.managed-drawer .model-config-panel-heading{display:none}
-.managed-drawer .model-config-content{flex:1;min-height:0}
 .vendor-advanced{border:1px solid #e2e1f1;border-radius:11px;padding:14px;min-width:0}
 .vendor-advanced summary{font-weight:600;color:#5144ba;cursor:pointer}
 .vendor-advanced[open] summary{margin-bottom:16px}
-@media(max-width:600px){.model-catalog .managed-drawer.modal{border-radius:0}.managed-drawer .model-config-nav{padding:0 8px}.managed-drawer .model-config-content{padding:14px}.batch-actions>button{padding:7px 8px}}
+@media(max-width:600px){.batch-actions>button{padding:7px 8px}}
 .model-catalog .course-list-toolbar{padding-right:8px}
 .vendor-connect .vendor-key .primary{background:#5449cf;color:#fff}
 .vendor-connect .vendor-key .primary:hover{background:#473dc0}

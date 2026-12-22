@@ -17,7 +17,7 @@ s=saveTrainingProduct(s,seller,{name:'测试商品',description:'整理提纲',a
 const id=productsFor(s,seller)[0].id;
 s=changeTrainingProduct(s,seller,id,'submit');s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
 s.models.push({id:999,provider:'Grsai',name:'test-model',enabled:true,pointRates:{inputRate:'2',outputRate:'4'}});
-s.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,automaticRouting:false};
+s.modelRouting={defaultModelId:999,scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,automaticRouting:false};
 s.platformAgents=[...(s.platformAgents||[]),{id:'test-agent-ref',name:'引用测试智能体',modelId:999,intro:'',prompt:'',knowledge:'',skillIds:[],welcome:''}];
 const origin='http://127.0.0.1:4283',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4283','--strictPort'],{stdio:'ignore'});
 let browser;
@@ -46,8 +46,12 @@ try{
  await p.getByRole('dialog').getByText('平台智能体 · 引用测试智能体').waitFor();await btn('取消').click();
  await p.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'配置'}).click();
  await p.getByRole('dialog').getByLabel('模型标识').fill('changed-model');
+ await p.getByRole('dialog').getByRole('tab',{name:'计费设置'}).click();
+ await p.getByRole('dialog').getByLabel('输入成本（元 / 百万 Token）').fill('10');
+ await p.getByRole('dialog').getByLabel('输出成本（元 / 百万 Token）').fill('20');
  await btn('保存模型').click();await btn('确认保存').waitFor();await btn('返回修改').click();
- await p.getByRole('dialog').getByLabel('模型标识').fill('test-model');await btn('取消').click();
+ await p.getByRole('dialog').getByRole('tab',{name:'基本信息'}).click();
+ await btn('取消').click();await btn('放弃修改').click();
  const unused=p.getByRole('row').filter({hasText:'Anthropic 待配置模型'});
  await unused.getByRole('button',{name:'删除'}).click();await btn('确认删除').click();assert.equal(await unused.count(),0);
  await p.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'测试'}).click();
@@ -61,8 +65,8 @@ try{
  assert.equal(await modelDialog.getByLabel('接口协议').getByText(/Grsai/).count(),0);
 
  await modelDialog.getByLabel('接入类型').selectOption('local');await modelDialog.getByLabel('接口协议').selectOption('ollama');await modelDialog.getByLabel('Ollama 服务地址').fill('http://localhost:11434');
- await modelDialog.getByRole('tab',{name:'积分与成本'}).click(); await modelDialog.getByText('高级 · 手动积分费率',{exact:true}).click();await modelDialog.getByRole('button',{name:'切换为手动定价'}).click();
-await modelDialog.getByLabel('输入费率（积分 / 1000 Token）').fill('1');await modelDialog.getByLabel('输出费率（积分 / 1000 Token）').fill('2');await modelDialog.getByRole('button',{name:'保存模型'}).click();
+ await modelDialog.getByRole('tab',{name:'计费设置'}).click();
+ await modelDialog.getByLabel(/溢价比例/).fill('0');await modelDialog.getByLabel('输入成本（元 / 百万 Token）').fill('10');await modelDialog.getByLabel('输出成本（元 / 百万 Token）').fill('20');await modelDialog.getByRole('button',{name:'保存模型'}).click();
  await p.route('http://localhost:11434/api/chat',async route=>{
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type','access-control-allow-methods':'POST,OPTIONS'};
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});

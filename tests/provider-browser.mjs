@@ -44,9 +44,8 @@ try{
   assert.equal(await drawer.getByRole('tab').count(),3);
   await drawer.getByRole('checkbox',{name:/对话与理解/}).check();
   await drawer.getByRole('tab',{name:'计费设置'}).click();
- await drawer.getByText('高级 · 手动积分费率',{exact:true}).click();await drawer.getByRole('button',{name:'切换为手动定价'}).click();
-  await drawer.getByLabel('输入费率（积分 / 1000 Token）').fill('1');await drawer.getByLabel('输出费率（积分 / 1000 Token）').fill('2');
-  await drawer.getByText('积分计算器',{exact:true}).first().click();
+  await drawer.getByLabel(/溢价比例/).fill('0');
+  await drawer.getByLabel('输入成本（元 / 百万 Token）').fill('10');await drawer.getByLabel('输出成本（元 / 百万 Token）').fill('20');
   await drawer.getByRole('tab',{name:'基本信息'}).click();
   await drawer.getByText('https://api.openai.com/v1',{exact:true}).waitFor();
   await button('保存模型').click();await button('确认保存').click();
@@ -120,15 +119,8 @@ try{
  await page.goto(origin+'/#/管理端/技能管理');
  await page.reload();
  await button('创建技能').click();
- const select=page.getByLabel('选择模型').first();
- await select.selectOption({label:'OpenAI · alpha（待解锁）'});
- await page.getByLabel('解锁口令',{exact:true}).fill('wrong');
- await button('解锁密钥').click();
- await page.getByText(/解锁失败/).waitFor();
- await page.getByLabel('解锁口令',{exact:true}).fill(password);
- await button('解锁密钥').click();
- await button('解锁密钥').waitFor({state:'hidden'});
- assert.equal(await select.locator('option:checked').textContent(),'OpenAI · alpha');
+ assert.equal(await page.getByLabel('选择模型').count(),0);
+ await page.getByText('平台自动选择',{exact:true}).waitFor();
  await button('调试技能').click();
  await page.goto(origin+'/#/管理端/模型管理');
  await page.getByRole('button',{name:/^OpenAI /}).click();
@@ -137,7 +129,8 @@ try{
  await button('同步模型目录').waitFor({state:'hidden'});
  await page.goto(origin+'/#/管理端/技能管理');
  await button('创建技能').click();
- await select.selectOption({label:'OpenAI · alpha（未配置密钥）'});
+ assert.equal(await page.getByLabel('选择模型').count(),0);
+ await page.getByText('平台自动选择',{exact:true}).waitFor();
  await button('前往模型管理').click();
  await page.getByRole('button',{name:/^OpenAI /}).click();
  let saved=false;
@@ -165,7 +158,7 @@ try{
  await page.goto(origin+'/#/管理端/技能管理');
  await page.reload();
  await button('创建技能').click();
- await select.selectOption({label:'OpenAI · alpha'});
+ await page.getByText('平台自动选择 · alpha',{exact:true}).waitFor();
  await page.getByLabel('描述技能需求').fill('测试');
  await button('发送需求').click();
  await page.getByPlaceholder('简洁描述技能用途').waitFor();
