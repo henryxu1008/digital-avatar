@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
-import {clearLegacyOfficialExperiments,saveExperimentTemplate,assignExperiment,studentExperimentAction,reviewExperiment,experimentRewardIssue,experimentRewardReceipt,experimentScheduleIssue,experimentDeadlineIssue,updateExperimentDeadline,experimentReviewRewardIssue} from '../src/experiments.ts';
+import {clearLegacyOfficialExperiments,saveExperimentTemplate,assignExperiment,studentExperimentAction,reviewExperiment,finalizeExperimentReview,experimentRewardIssue,experimentRewardReceipt,experimentScheduleIssue,experimentDeadlineIssue,updateExperimentDeadline,experimentReviewRewardIssue} from '../src/experiments.ts';
+
+
+function reviewAndFinalize(s,teacher,admin,id,passed,feedback){const initial=reviewExperiment(s,teacher,id,passed,feedback);return passed?finalizeExperimentReview(initial,admin,id,true,'平台通过'):initial}
 
 function fixture(){
  let s=clearLegacyOfficialExperiments(seedStore());
@@ -22,7 +25,10 @@ test('reward is snapshotted and paid once from the publishing teacher on accepta
  const returned=reviewExperiment(changed,teacher,run.id,false,'请补充');
  assert.equal(returned.personal[student.id].points,s.personal[student.id].points);
  const resubmitted=studentExperimentAction(returned,student,run.id,'submit','补充结果');
- const accepted=reviewExperiment(resubmitted,teacher,run.id,true,'通过');
+ const initial=reviewExperiment(resubmitted,teacher,run.id,true,'通过');
+ assert.equal(initial.experimentRuns.find(r=>r.id===run.id).status,'待平台终验');
+ assert.equal(initial.personal[student.id].points,s.personal[student.id].points);
+ const accepted=finalizeExperimentReview(initial,activeUser(s,'A001'),run.id,true,'平台通过');
  assert.equal(accepted.experimentRuns.find(r=>r.id===run.id).status,'已验收');
  assert.equal(accepted.personal[student.id].points,s.personal[student.id].points+12.5);
  assert.equal(accepted.personal[teacher.id].points,s.personal[teacher.id].points-12.5);
@@ -36,10 +42,11 @@ test('legacy course limits are ignored and insufficient balance blocks rewards',
  const {s,teacher,admin,assignment,run}=fixture();
  const limited={...s,courseGrantBudgets:[{courseId:1,monthlyLimit:0,updatedAt:new Date().toISOString()}]};
  assert.equal(experimentRewardIssue(limited,assignment),undefined);
- assert.equal(reviewExperiment(limited,teacher,run.id,true,'通过').experimentRuns.find(r=>r.id===run.id).status,'已验收');
+ assert.equal(reviewAndFinalize(limited,teacher,admin,run.id,true,'通过').experimentRuns.find(r=>r.id===run.id).status,'已验收');
  const empty={...s,personal:{...s.personal,[teacher.id]:{...s.personal[teacher.id],points:0,ledger:[]}}};
  assert.match(experimentRewardIssue(empty,assignment),/积分不足/);
- assert.equal(reviewExperiment(empty,teacher,run.id,true,'通过'),empty);
+ const initial=reviewExperiment(empty,teacher,run.id,true,'通过');
+ assert.equal(finalizeExperimentReview(initial,admin,run.id,true,'通过'),initial);
  assert.equal(assignExperiment(empty,teacher,1,assignment.templateId,'2099-02-01'),empty);
 });
 test('invalid reward values are rejected',()=>{
@@ -78,7 +85,24 @@ test('reward review explains inactive students and prevents duplicate receipts',
  const {s,teacher,student,assignment,run}=fixture();
  const disabled={...s,users:s.users.map(u=>u.id===student.id?{...u,status:'停用'}:u)};
  assert.match(experimentReviewRewardIssue(disabled,assignment,run),/学生已停用/);
- assert.equal(reviewExperiment(disabled,teacher,run.id,true,'通过'),disabled);
- const accepted=reviewExperiment(s,teacher,run.id,true,'通过');
+ const initial=reviewExperiment(disabled,teacher,run.id,true,'通过');
+ assert.equal(finalizeExperimentReview(initial,activeUser(s,'A001'),run.id,true,'通过'),initial);
+ const accepted=reviewAndFinalize(s,teacher,activeUser(s,'A001'),run.id,true,'通过');
  assert.match(experimentReviewRewardIssue(accepted,assignment,run),/已有到账/);
+});
+
+test('platform return requires a fresh teacher review and never pays before final approval',()=>{
+ const {s,teacher,student,admin,run}=fixture();
+ const initial=reviewExperiment(s,teacher,run.id,true,'初验通过');
+ assert.equal(finalizeExperimentReview(initial,teacher,run.id,true,'无权限'),initial);
+ const returned=finalizeExperimentReview(initial,admin,run.id,false,'请补充测试证据');
+ assert.equal(returned.experimentRuns.find(r=>r.id===run.id).status,'需补充');
+ assert.equal(returned.personal[student.id].points,s.personal[student.id].points);
+ const submitted=studentExperimentAction(returned,student,run.id,'submit','补充测试证据');
+ assert.equal(finalizeExperimentReview(submitted,admin,run.id,true,'通过'),submitted);
+ const reviewed=reviewExperiment(submitted,teacher,run.id,true,'重新初验通过');
+ const accepted=finalizeExperimentReview(reviewed,admin,run.id,true,'终验通过');
+ assert.equal(accepted.experimentRuns.find(r=>r.id===run.id).status,'已验收');
+ assert.equal(accepted.personal[student.id].points,s.personal[student.id].points+12.5);
+ assert.equal(finalizeExperimentReview(accepted,admin,run.id,true,'重复'),accepted);
 });

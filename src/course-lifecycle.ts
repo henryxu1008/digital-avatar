@@ -48,6 +48,6 @@ export function courseReminder(course:Course,today=localDay()){
 export function pendingCourseWork(works:Work[],runs:{courseId:number;status:string}[],id:number){
  const tasks=works.filter(w=>w.courseId===id),experiments=runs.filter(r=>r.courseId===id);
  return {unsubmitted:tasks.filter(w=>w.status==='待提交').length,grading:tasks.filter(w=>w.status==='待批阅').length,
-  unpublished:tasks.filter(w=>w.status==='待发布').length,acceptance:experiments.filter(r=>r.status==='待验收').length,
+  unpublished:tasks.filter(w=>w.status==='待发布').length,acceptance:experiments.filter(r=>['待验收','待平台终验'].includes(r.status)).length,
   unfinished:experiments.filter(r=>['待开始','进行中','需补充'].includes(r.status)).length};
 }
