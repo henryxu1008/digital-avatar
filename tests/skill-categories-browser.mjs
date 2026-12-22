@@ -39,5 +39,19 @@ try{
  await page.getByLabel('搜索技能').fill('不存在的技能');
  await page.getByRole('button',{name:'清除筛选'}).click();
  assert.equal(await filter.inputValue(),'全部');
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('技能管理'));await page.reload();
+ await button('导入技能包').click();
+ const importer=page.getByRole('dialog',{name:'导入技能包'});
+ const submit=importer.getByRole('button',{name:'导入并编辑'});
+ assert.equal(await submit.isDisabled(),true);
+ const zip=await page.evaluate(async()=>{const p=await import('/src/skill-package.ts');return Array.from(p.exportSkillPackage(p.makeSkillPackage('practice','练习用途','先分析材料再生成练习。')))});
+ await importer.locator('input[type=file]').setInputFiles({name:'practice.zip',mimeType:'application/zip',buffer:Buffer.from(zip)});
+ assert.equal(await submit.isDisabled(),true);
+ await importer.getByLabel('技能分类').selectOption('实训指导');
+ await submit.click();
+ await button('技能配置').click();
+ assert.equal(await page.getByLabel('能力分类').inputValue(),'实训指导');
+ assert.equal(await page.getByLabel('技能名称').inputValue(),'practice');
  assert.deepEqual(errors,[]);console.log('Skill category management browser flow passed');
 }finally{await browser?.close();server.kill()}

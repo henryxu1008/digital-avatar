@@ -5,7 +5,7 @@ import {creationPolicy} from './skill-creation-policy'
 import {audiences,historyLimit,parseDraft,recentVersions} from './skill-studio-policy'
 import {useState,useRef,useEffect,useMemo} from 'react'
 import {Sparkles,Plus,Upload,Search,ChevronDown,ArrowLeft,ArrowRight,ArrowUp,BookOpen,FileText,ChartNoAxesCombined,PenLine,GraduationCap,Languages,ClipboardList,Play,History,Ellipsis,Download,Copy,Archive,RotateCcw,Trash2,X,Check,ChevronRight,FlaskConical,Braces,FolderOpen,CloudUpload,Save,MessageSquareText,FileCode2,Package,Users,FilePlus2,Blocks,LayoutGrid,List,NotebookPen,FileCheck2,Bot,SquarePen,SlidersHorizontal} from 'lucide-react'
-import {readSkillMain,importSkillPackage,exportSkillPackage,packageIssue,fileFromBytes,validPackagePath} from './skill-package'
+import {readSkillMain,exportSkillPackage,packageIssue,fileFromBytes,validPackagePath} from './skill-package'
 import {providerLogos} from './provider-logos'
 import './studio.css'
 import {SkillStudioHeading,SkillStudioColumns} from './skill-studio-layout'
@@ -18,6 +18,8 @@ import {persistEditorStore} from './local-persistence'
 import {canManageAdminPage} from './admin-roles'
 import {enabledSkillCategories,skillCategorySettings} from './skill-categories'
 import {SkillCategoryManager} from './skill-category-manager'
+import {SkillPackageImportDialog} from './skill-package-import-dialog'
+import type {SkillPackage} from './skill-package'
 const icons=[ChartNoAxesCombined,NotebookPen,BookOpen,FileCheck2,Languages,ClipboardList,FileText,FlaskConical]
 const uid=()=>'builtin-'+crypto.randomUUID()
 const today=()=>new Date().toLocaleDateString('zh-CN')
@@ -30,6 +32,7 @@ export function Studio(props:Props){
  const {store,user,setStore,leaveGuard}=props
  const [confirmed,confirmScope]=useState(false)
  const [categoryManager,setCategoryManager]=useState(false)
+ const [importDialog,setImportDialog]=useState(false)
  const [editor,setEditor]=useState('')
  const items=useMemo(()=>directory(store),[store])
  const allowed=canManageAdminPage(store,user,'模型管理')
@@ -38,7 +41,7 @@ export function Studio(props:Props){
  const [busy,wait]=useState(false),controller=useRef<AbortController|null>(null)
  useEffect(()=>()=>controller.current?.abort(),[])
  const [screen,go]=useState('list'),[current,select]=useState(''),[d,set]=useState(()=>blank()),[tab,switchTab]=useState('技能配置'),[chat,talk]=useState<{user:string;reply:string}[]>([]),[text,type]=useState(''),[file,openFile]=useState('SKILL.md'),[input,fill]=useState(''),[output,show]=useState(''),[pass,test]=useState(''),[note,describe]=useState(''),[modal,pop]=useState(''),[name,rename]=useState(''),[warn,alert]=useState(''),[menu,more]=useState(''),[q,search]=useState(''),[cat,group]=useState('全部分类'),[scope,filter]=useState('全部'),[grid,layout]=useState(true),[notice,toast]=useState(''),[raw,editRaw]=useState(''),[sel,choose]=useState<Selection>(null!)
- const upload=useRef<HTMLInputElement>(null),refFile=useRef<HTMLInputElement>(null),log=useRef<HTMLDivElement>(null),timer=useRef(0)
+ const refFile=useRef<HTMLInputElement>(null),log=useRef<HTMLDivElement>(null),timer=useRef(0)
  const active=items.find(r=>r.id===current)
  const flash=(m:string)=>{toast(m);clearTimeout(timer.current);timer.current=window.setTimeout(()=>toast(''),2800)}
  const err=(m:string)=>{alert(m);flash(m)}
@@ -130,14 +133,16 @@ export function Studio(props:Props){
  function download(data:Draft){
   try{const pkg=build(data),issue=validate(data);if(issue)return err(issue);const bytes=exportSkillPackage(pkg),url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/zip'})),a=document.createElement('a');a.href=url;a.download=pkg.slug+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);more('')}catch(e){err(e instanceof Error?e.message:"文件处理失败")}
  }
- async function load(f:File|undefined,ref=false){
+ function importPackage(pkg:SkillPackage,category:string){
+  const main=readSkillMain(pkg)
+  open(null,'技能包');set({...blank(),category,name:main.slug,main:pkg.files.find(f=>f.path==='SKILL.md'),slug:main.slug,desc:main.description,instruction:main.instruction,extras:pkg.files.filter(x=>x.path!=='SKILL.md')});setImportDialog(false);flash('已读取技能包，请核对并保存')
+ }
+ async function load(f:File|undefined){
   if(!f)return
   try{
    if(f.size>524288)throw Error('文件过大，请选择 512 KB 以内的文件')
    const bytes=new Uint8Array(await f.arrayBuffer())
-   if(ref){const path='references/'+f.name;if(!validPackagePath(path)||d.extras.some(x=>x.path===path))throw Error('文件名无效或已存在');const extras=[...d.extras,fileFromBytes(path,bytes)];const issue=packageIssue(build({...d,extras}));if(issue)throw Error(issue);update({extras});openFile(path);return}
-   const pkg=importSkillPackage(bytes),main=readSkillMain(pkg)
-   open(null,'技能包');set({...blank(),category:enabledCats[0]||'',name:main.slug,main:pkg.files.find(f=>f.path==='SKILL.md'),slug:main.slug,desc:main.description,instruction:main.instruction,extras:pkg.files.filter(x=>x.path!=='SKILL.md')});flash('已读取技能包，请核对并保存')
+   const path='references/'+f.name;if(!validPackagePath(path)||d.extras.some(x=>x.path===path))throw Error('文件名无效或已存在');const extras=[...d.extras,fileFromBytes(path,bytes)];const issue=packageIssue(build({...d,extras}));if(issue)throw Error(issue);update({extras});openFile(path)
   }catch(e){err(e instanceof Error?e.message:"文件处理失败")}
  }
  const fileList=build(d).files,chosen=fileList.find(x=>x.path===file)||fileList[0]
@@ -170,11 +175,11 @@ export function Studio(props:Props){
   <div className="sf-line"><label>输入参数<input value={d.param} onChange={e=>update({param:e.target.value})}/></label><label>输入类型<select value={d.paramType} onChange={e=>update({paramType:e.target.value})}>{['string','number','boolean'].map(x=><option key={x}>{x}</option>)}</select></label></div>
  </>;
  return <><div className="skill-studio" inert={busy} onClick={()=>more('')}>
- <input ref={upload} type="file" hidden accept=".zip" onChange={e=>{load(e.target.files?.[0]);e.target.value=''}}/>
- <input ref={refFile} type="file" hidden onChange={e=>{load(e.target.files?.[0],true);e.target.value=''}}/>
+ <input ref={refFile} type="file" hidden onChange={e=>{load(e.target.files?.[0]);e.target.value=''}}/>
  {screen==='list'?<>
   <div className="sh skill-list-heading"><div><div className="skill-heading-icon"><Blocks/></div><div><h1>技能管理</h1><p>创建、发布和维护师生可使用的平台技能。</p></div></div>
-  <div className="sa"><button onClick={()=>setCategoryManager(true)}><SlidersHorizontal/>分类管理</button><button onClick={()=>upload.current?.click()}><Upload/>导入技能包</button><button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建技能</button></div></div>
+  <div className="sa"><button onClick={()=>setCategoryManager(true)}><SlidersHorizontal/>分类管理</button><button onClick={()=>setImportDialog(true)}><Upload/>导入技能包</button><button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建技能</button></div></div>
+  {importDialog&&<SkillPackageImportDialog categories={enabledCats} onClose={()=>setImportDialog(false)} onManage={()=>{setImportDialog(false);setCategoryManager(true)}} onImport={importPackage}/>}
   {categoryManager&&<SkillCategoryManager store={store} user={user} setStore={setStore} notify={flash} onClose={()=>{setCategoryManager(false);group('全部分类')}}/>}
   <section className="ss skill-catalog">
    <div className="stabs">{['全部','已发布','草稿','已停用'].map((x,i)=><button className={scope===x?'on':''} onClick={()=>filter(x)} key={x}>{i?x:'全部技能'} <b>{items.filter(r=>!i||status(r)===x||i===2&&r.draft).length}</b></button>)}</div>
