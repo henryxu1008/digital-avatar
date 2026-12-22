@@ -255,6 +255,51 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel){
  }
 }
 const providerSlot=(actor,p)=>'provider:v1:'+hash(JSON.stringify([actor.iss,actor.sub,p.name,p.kind,p.endpoint])).toString('hex');
+// General conversations use the platform catalog without exposing provider credentials.
+async function generalAIChat(b,actor,env,db,fetcher,onModel){
+ if(!['学生端','教师端'].includes(actor.role))throw fail(403,'需要师生账号。');
+ if(!Number.isSafeInteger(b.modelId)||b.modelId<1||!Number.isSafeInteger(b.revision)||
+  typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||!Array.isArray(b.messages)||!b.messages.length||b.messages.length>25||
+  b.messages.some(m=>!m||!['user','assistant'].includes(m.role)||typeof m.content!=='string'||!m.content.trim())||
+  b.messages.at(-1).role!=='user'||b.messages.reduce((n,m)=>n+m.content.length,0)>65000)throw fail(400,'对话请求无效。');
+ const indexRaw=await db(['GET','platform-models:v1:'+hash(actor.iss).toString('hex')]);
+ const index=indexRaw?JSON.parse(indexRaw):null,listed=index?.configs?.find(c=>c.modelId===b.modelId);
+ if(!listed?.enabled||listed.revision!==b.revision)throw fail(409,'平台模型未同步或配置已更新，请联系管理员。');
+ const slot='course-ai:config:'+b.modelId,raw=await db(['GET',slot]),config=raw?JSON.parse(raw):null;
+ if(!config?.enabled||!config.managedFingerprint||config.managedIssuer!==hash(actor.iss).toString('hex')||config.revision!==b.revision||config.model!==listed.model||
+  !validRate(config.inputRate)||!validRate(config.outputRate))throw fail(409,'平台模型配置已失效。');
+ const id=actor.sub+':'+b.id,receiptKey='general-ai:receipt:'+id,lockKey='general-ai:lock:'+id;
+ const digest=hash(JSON.stringify([b.modelId,b.revision,b.messages])).toString('hex');
+ const previous=await db(['GET',receiptKey]);
+ if(previous){const receipt=JSON.parse(previous);if(receipt.digest!==digest)throw fail(409,'请求编号已被使用。');return receipt}
+ if(await db(['SET',lockKey,'1','NX','EX',180])!=='OK')throw fail(409,'请求正在处理中。');
+ const wallet='wallet:units:'+actor.sub,holdKey='skill:hold:'+actor.sub;
+ const system='请根据用户的问题提供准确、有帮助的回答。';
+ let reserved=false;
+ try{
+  const unitsFor=(i,o)=>Math.max(1,Math.round((i*Number(config.inputRate)+o*Number(config.outputRate))*10));
+  const now=Date.now(),estimate=unitsFor(Buffer.byteLength(system+JSON.stringify(b.messages),'utf8')+256,1024);
+  const held=Number(await db(['EVAL',reserveScript,2,wallet,holdKey,now,estimate,JSON.stringify({id,units:estimate,expires:now+180000})]));
+  if(held===-1)throw fail(423,'当前账户已有模型任务，请稍后重试。');
+  if(held!==1)throw fail(402,'共享积分不足以覆盖本次预估费用。');
+  reserved=true;
+  const minute='general-ai:minute:'+actor.sub+':'+Math.floor(now/60000),count=Number(await db(['INCR',minute]));
+  if(count===1)await db(['EXPIRE',minute,120]);
+  if(count>20)throw fail(429,'请求过于频繁，请稍后重试。');
+  onModel?.();
+  const result=await callModel(config,'',env,fetcher,undefined,system,b.messages);
+  const latest=await db(['GET',slot]);
+  if(!latest||JSON.parse(latest).revision!==config.revision)throw fail(409,'平台模型配置已更新，本次不扣平台积分。');
+  const units=unitsFor(result.inputTokens,result.outputTokens),receipt={...result,digest,points:units/10000,inputRate:config.inputRate,outputRate:config.outputRate};
+  const entry=JSON.stringify({id,userId:actor.sub,model:config.model,kind:'general-chat',account:'个人',inputRate:config.inputRate,outputRate:config.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time:new Date().toISOString()});
+  const settled=await db(['EVAL',settleScript,5,wallet,receiptKey,'skill:usage','skill:usage:'+actor.sub,holdKey,units,JSON.stringify(receipt),entry,id]);
+  if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
+  return Number(settled[0])===2?JSON.parse(settled[1]):receipt;
+ }finally{
+  if(reserved)await db(['EVAL',releaseScript,2,wallet,holdKey,id]).catch(()=>{});
+  await db(['DEL',lockKey]).catch(()=>{});
+ }
+}
 // Publish the administrator's enabled catalog to the shared gateway. Credentials
 // remain on the server and are resolved from the existing provider registration.
 async function syncPlatformModels(b,actor,env,db){
@@ -284,12 +329,12 @@ async function syncPlatformModels(b,actor,env,db){
  const configs=[];
  for(const m of models){
   const slot='course-ai:config:'+m.id,raw=await db(['GET',slot]),old=raw?JSON.parse(raw):null;
-  if(old?.managedFingerprint===m.fingerprint&&old.enabled){
+  if(old?.managedFingerprint===m.fingerprint&&old.managedIssuer===hash(actor.iss).toString('hex')&&old.enabled){
    configs.push({modelId:m.id,model:m.model,revision:old.revision,enabled:true,inputRate:m.inputRate,outputRate:m.outputRate});
    continue;
   }
   const {id,provider,fingerprint,credential,...connection}=m;
-  const next={...connection,secret:encrypt(credential,env),enabled:true,revision:(old?.revision||0)+1,managedFingerprint:fingerprint};
+  const next={...connection,secret:encrypt(credential,env),enabled:true,revision:(old?.revision||0)+1,managedFingerprint:fingerprint,managedIssuer:hash(actor.iss).toString('hex')};
   await db(['SET',slot,JSON.stringify(next)]);
   configs.push({modelId:m.id,model:m.model,revision:next.revision,enabled:true,inputRate:m.inputRate,outputRate:m.outputRate});
  }
@@ -365,17 +410,17 @@ async function providerAction(b,actor,env,db,fetcher,onModel){
  if(JSON.stringify(catalog).includes(credential))throw fail(502,'目录响应包含敏感信息。');
  return {catalog};
 }
-async function callModel(c,request,env,fetcher,provider,systemOverride){
+async function callModel(c,request,env,fetcher,provider,systemOverride,turns){
  const system=systemOverride||(provider?provider.system:c.policy.instructions+'\n'+contract);
  const key=provider?provider.credential:c.secret?decrypt(c.secret,env):'';
- const headers={'Content-Type':'application/json'},messages=[{role:'system',content:system},{role:'user',content:request}];
+ const headers={'Content-Type':'application/json'},messages=[{role:'system',content:system},...(turns||[{role:'user',content:request}])];
  let url=c.endpoint,body;
  if(c.kind==='anthropic'){
   url+='/messages';headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';
-  body={model:c.model,max_tokens:provider?4096:1024,system,messages:[messages[1]]};
+  body={model:c.model,max_tokens:provider?4096:1024,system,messages:messages.slice(1)};
  }else if(c.kind==='gemini'){
   url+='/models/'+encodeURIComponent(c.model)+':generateContent';headers['x-goog-api-key']=key;
-  body={systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:request}]}],generationConfig:{maxOutputTokens:provider?4096:1024}};
+  body={systemInstruction:{parts:[{text:system}]},contents:messages.slice(1).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),generationConfig:{maxOutputTokens:provider?4096:1024}};
  }else if(c.kind==='ollama'){
   url+='/api/chat';if(key)headers.Authorization='Bearer '+key;
   body={model:c.model,messages,stream:false,options:{num_predict:1024}};
@@ -425,6 +470,8 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
    if(req.method==='POST'&&req.body?.action==='platform-model-sync')
     return reply(200,await syncPlatformModels(req.body,actor,env,db));
+   if(req.method==='POST'&&req.body?.action==='general-ai-chat')
+    return reply(200,await generalAIChat(req.body,actor,env,db,fetcher,req.onModel));
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('course-ai-'))
     return reply(200,await courseAIAction(req.body,actor,env,db,fetcher,req.onModel));
    if(req.method==='POST'&&req.body?.action==='memory'){

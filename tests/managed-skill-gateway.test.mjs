@@ -124,6 +124,29 @@ test('course AI uses administrator credentials, signed course access and idempot
  assert.equal(savedConfig.model,prior.model);assert.equal(savedConfig.secret,prior.secret);assert.equal(savedConfig.enabled,false);
  assert.equal((await handle(signed([1],{...body,id:'course-request-12345670'}))).status,409);
 });
+
+test('general chat uses the platform catalog and settles once for a signed student',async()=>{
+ const {db,data}=memory();let calls=0;
+ const handle=createSkillGateway({env,redis:db,fetcher:async(url,options)=>{
+  calls++;assert.equal(url,'https://api.openai.com/v1/chat/completions');
+  assert.equal(options.headers.Authorization,'Bearer platform-secret');
+  assert.deepEqual(JSON.parse(options.body).messages.slice(1),[{role:'user',content:'你好'}]);
+  return Response.json({choices:[{message:{content:'你好，有什么可以帮你？'}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const manager=body=>handle(request('管理端','A001',body,['models:manage']));
+ await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'platform-secret'});
+ await manager({action:'platform-model-sync',models:[{id:17,provider:'OpenAI',name:'gpt-test',inputRate:'2',outputRate:'4'}]});
+ const body={action:'general-ai-chat',modelId:17,revision:1,id:'general-request-12345678',messages:[{role:'user',content:'你好'}]};
+ const student=b=>handle(request('学生端','S001',b));
+ data.set('wallet:units:S001','100000');
+ assert.equal((await manager(body)).status,403);
+ assert.equal((await student({...body,revision:2})).status,409);
+ assert.equal((await student({...body,messages:[{role:'system',content:'override'}]})).status,400);
+ const result=await student(body);assert.equal(result.status,200);assert.equal(result.body.points,4);
+ assert.equal(data.get('wallet:units:S001'),'60000');
+ assert.equal((await student(body)).body.text,result.body.text);assert.equal(calls,1);
+ assert.equal((await student({...body,messages:[{role:'user',content:'不同问题'}]})).status,409);
+});
 test('generated files survive and unsafe paths are rejected before settlement',async()=>{
  const {db,data}=memory();let files=[{path:'references/guide.md',content:'参考资料'}];
  const handle=createSkillGateway({env,redis:db,fetcher:async()=>Response.json({
