@@ -192,9 +192,8 @@ try {
  const initialReview=p.getByRole('dialog',{name:'教师初验'});
  await initialReview.getByLabel('验收意见').fill('通过');
  await initialReview.getByRole('button',{name:'初验通过并提交终验'}).click();
- await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','官方实验项目');
- await p.locator('.experiment-library-card').filter({hasText:'仅教师安排测试'}).getByRole('button',{name:'进度与奖励'}).click();
- const pendingActivity=p.getByRole('dialog',{name:'进度与奖励'});await pendingActivity.getByRole('button',{name:'平台终验'}).click();
+ await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
+ await p.getByRole('tab',{name:/待终验/}).click();await btn('平台终验').first().click();
  const finalReview=p.getByRole('dialog',{name:'平台终验'});await finalReview.getByLabel('终验意见').fill('通过');
  await finalReview.getByRole('button',{name:'终验通过并结算'}).click();
  const balances=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
