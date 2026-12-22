@@ -120,7 +120,8 @@ try{
   assert.equal(await page.getByRole('button',{name:'录制私人音色'}).count(),0);
   await page.getByRole('button',{name:/我的声音/}).click();
   await page.getByText('声音服务未启用，暂时无法创建私人音色。').waitFor();
-  assert.equal(await page.getByRole('button',{name:'浏览器朗读 · 不扣积分'}).isEnabled(),true);
+  assert.equal(await page.getByRole('button',{name:/浏览器朗读/}).count(),0);
+  assert.equal(await page.getByRole('button',{name:/生成试听/}).count(),0);
   assert.equal(await page.getByRole('button',{name:'重试连接'}).count(),1);
   assert.equal(await page.locator('.avatar-voice-settings').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
   await page.close();

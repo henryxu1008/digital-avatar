@@ -1,31 +1,28 @@
 import {useEffect,useRef,useState} from 'react';
-import {AudioLines,ChevronDown,Headphones,Mic,Volume2,Library,UserRound,Monitor,Check} from 'lucide-react';
+import {AudioLines,ChevronDown,Headphones,Mic,Library,UserRound,Check} from 'lucide-react';
 import {previewVoice,recordingBase64,voiceRequest,invalidateVoiceSelection} from './avatar-voice-client';
 import type {VoiceCatalog,VoiceChoice,VoiceList} from './avatar-voice-client';
 import './avatar-voice-settings.css';
 
 const reading='你好，欢迎来到数字分身平台。我会认真倾听你的问题，结合课程资料，清晰地解释知识点，并陪伴你完成学习计划。';
 const key=(v:VoiceChoice)=>v?v.kind+':'+v.id:'default';
-type VoiceSource='official'|'personal'|'browser';
-const sourceOf=(v:VoiceChoice):VoiceSource=>v?.kind==='preset'?'official':v?.kind==='clone'?'personal':'browser';
+type VoiceSource='official'|'personal';
+const sourceOf=(v:VoiceChoice):VoiceSource=>v?.kind==='clone'?'personal':'official';
 const mimeTypes=['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4'];
 export function AvatarVoiceSettings({avatarId,guard,onManageVoices}:{avatarId:number;guard:{current:(()=>boolean)|null};onManageVoices?:()=>void}){
  const [catalog,setCatalog]=useState<VoiceCatalog>(),[list,setList]=useState<VoiceList>(),[choice,setChoice]=useState<VoiceChoice>(null);
  const [error,setError]=useState(''),[loadError,setLoadError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [recording,setRecording]=useState(false),[starting,setStarting]=useState(false),[seconds,setSeconds]=useState(0),[sample,setSample]=useState<Blob>(),[sampleUrl,setSampleUrl]=useState('');
  const [consent,setConsent]=useState(false),[name,setName]=useState(''),[text,setText]=useState(reading),[audioUrl,setAudioUrl]=useState('');
- const [speaking,setSpeaking]=useState(false);
  const [recordPanel,setRecordPanel]=useState(false);
  const [source,setSource]=useState<VoiceSource>('official');
  const recorder=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),timer=useRef<ReturnType<typeof setInterval>|null>(null);
- const utterance=useRef<SpeechSynthesisUtterance|null>(null);
  const urls=useRef(new Set<string>()),alive=useRef(true),request=useRef<AbortController|null>(null),startingRef=useRef(false);
  const [reload,setReload]=useState(0);
  const urlFor=(blob:Blob)=>{const url=URL.createObjectURL(blob);urls.current.add(url);return url};
  const revoke=(url:string)=>{if(url){URL.revokeObjectURL(url);urls.current.delete(url)}};
  const stopTracks=()=>{if(timer.current)clearInterval(timer.current);timer.current=null;stream.current?.getTracks().forEach(t=>t.stop());stream.current=null};
- const stopSpeech=()=>{if(utterance.current&&'speechSynthesis' in window)window.speechSynthesis.cancel();utterance.current=null;setSpeaking(false)};
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current?.abort();if(utterance.current&&'speechSynthesis' in window)window.speechSynthesis.cancel();utterance.current=null;if(recorder.current?.state==='recording')recorder.current.stop();stopTracks();for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear()}},[]);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;request.current?.abort();if(recorder.current?.state==='recording')recorder.current.stop();stopTracks();for(const url of urls.current)URL.revokeObjectURL(url);urls.current.clear()}},[]);
  useEffect(()=>{
   const controller=new AbortController();setLoading(true);setError('');setLoadError('');setCatalog(undefined);setList(undefined);
   (async()=>{try{
@@ -92,35 +89,26 @@ export function AvatarVoiceSettings({avatarId,guard,onManageVoices}:{avatarId:nu
   const result=await previewVoice(avatarId,choice,text.trim(),signal);
   revoke(audioUrl);setAudioUrl(urlFor(result.blob));setNotice('预览已生成，扣除 '+result.points+' 积分。');
  });
- const changeChoice=(v:VoiceChoice)=>{stopSpeech();setChoice(v);setSource(sourceOf(v));revoke(audioUrl);setAudioUrl('');setNotice('')};
+ const changeChoice=(v:VoiceChoice)=>{setChoice(v);setSource(sourceOf(v));revoke(audioUrl);setAudioUrl('');setNotice('')};
  const browseSource=(next:VoiceSource)=>{
   if(next===source)return;
   if(recordPanel&&(sample||name.trim())&&!window.confirm('切换来源将清除尚未提交的录音和名称，继续？'))return;
   if(recordPanel){clearSample();setName('');setRecordPanel(false)}
-  if(next==='browser'&&catalog)changeChoice(null);else setSource(next);
+  setSource(next);
  };
- function browserPreview(){
-  if(speaking){stopSpeech();return}
-  if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){setError('当前浏览器不支持本地朗读。');return}
-  const u=new SpeechSynthesisUtterance(text.trim());u.lang='zh-CN';utterance.current=u;
-  u.onend=()=>{if(utterance.current===u){utterance.current=null;setSpeaking(false)}};
-  u.onerror=()=>{if(utterance.current===u){utterance.current=null;setSpeaking(false);setError('浏览器朗读失败，请检查语音设置。')}};
-  try{window.speechSynthesis.speak(u);setSpeaking(true)}catch{utterance.current=null;setError('无法启动浏览器朗读。')}
- }
  const locked=busy||recording||starting;
  const validChoice=!!choice&&(choice.kind==='preset'?catalog?.presets.some(p=>p.id===choice.id):list?.clones.some(p=>p.id===choice.id));
  const chosenName=choice?.kind==='preset'?catalog?.presets.find(p=>p.id===choice.id)?.name:
-  choice?.kind==='clone'?list?.clones.find(p=>p.id===choice.id)?.name:'默认浏览器朗读';
+  choice?.kind==='clone'?list?.clones.find(p=>p.id===choice.id)?.name:undefined;
  const sources=[{id:'official' as const,label:'官方音色',detail:'平台提供的预制声音',Icon:Library},
-  {id:'personal' as const,label:'我的声音',detail:'录制本人声音',Icon:UserRound},
-  {id:'browser' as const,label:'浏览器朗读',detail:'使用浏览器语音，免费',Icon:Monitor}];
+  {id:'personal' as const,label:'我的声音',detail:'录制本人声音',Icon:UserRound}];
  return <section className="avatar-voice-settings">
   <div className="voice-intro"><span className="voice-intro-icon"><AudioLines size={22}/></span>
    <div><h2>声音设置</h2><p>选择当前分身的声音来源，试听后保存。</p></div></div>
   {loading&&<p className="voice-notice" role="status">正在加载声音配置…</p>}
-  {!loading&&!catalog&&<div className="voice-notice" role="status"><span>{loadError.includes('静态站点')?'声音服务尚未接入':'声音服务暂不可用'}，当前可使用浏览器朗读。</span>
+  {!loading&&!catalog&&<div className="voice-notice" role="status"><span>{loadError.includes('静态站点')?'声音服务尚未接入':'声音服务暂不可用'}。{'请联系管理员配置声音服务。'}</span>
    {!loadError.includes('静态站点')&&<button onClick={()=>setReload(v=>v+1)}>重试连接</button>}</div>}
-  {catalog?.enabled===false&&<p className="voice-notice" role="status">声音服务已停用。浏览器朗读仍可使用，已有私人音色可删除。</p>}
+  {catalog?.enabled===false&&<p className="voice-notice" role="status">声音服务已停用，已有私人音色可在声音库中管理。</p>}
   {list?.selectionUnavailable&&catalog?.enabled!==false&&<p className="voice-notice" role="status">原选音色已停用或移除，请重新选择并保存音色。</p>}
   {error&&<div role="alert" className="voice-notice">{error}</div>}
   {notice&&<p role="status" className="voice-notice">{notice}</p>}
@@ -132,11 +120,9 @@ export function AvatarVoiceSettings({avatarId,guard,onManageVoices}:{avatarId:nu
     {source===id&&<Check className="voice-source-check" size={16}/>}</button>)}
   </div>
   <div className="voice-workspace">
-   <section className="voice-card voice-selection"><div className="voice-card-title"><div><h3>{source==='official'?'官方音色':source==='personal'?'我的声音':'浏览器朗读'}</h3>
-    <p>{source==='official'?'从平台开放的音色中选择。':source==='personal'?'选择本人声音库中的音色，可用于多个分身。':'使用浏览器语音，不扣平台积分。'}</p></div></div>
+   <section className="voice-card voice-selection"><div className="voice-card-title"><div><h3>{source==='official'?'官方音色':'我的声音'}</h3>
+    <p>{source==='official'?'从平台开放的音色中选择。':'选择本人声音库中的音色，可用于多个分身。'}</p></div></div>
     <fieldset disabled={locked}><legend className="sr-only">可用音色</legend>
-     {source==='browser'&&<label className="voice-option"><input type="radio" name="voice-choice" checked={!choice} disabled={!catalog} onChange={()=>changeChoice(null)}/>
-      <span className="voice-option-icon"><Volume2 size={18}/></span><span className="voice-option-copy"><strong>默认浏览器朗读</strong><small>浏览器语音 · 不扣积分</small></span></label>}
      {source==='official'&&catalog?.presets.map(p=><label className="voice-option" key={p.id}><input type="radio" disabled={catalog.enabled===false} name="voice-choice" checked={key(choice)==='preset:'+p.id} onChange={()=>changeChoice({kind:'preset',id:p.id})}/>
       <span className="voice-option-icon"><AudioLines size={18}/></span><span className="voice-option-copy"><strong>{p.name}</strong><small>官方音色{p.description?' · '+p.description:''}</small></span></label>)}
      {source==='personal'&&list?.clones.map(v=><label className="voice-option" key={v.id}><input type="radio" disabled={catalog?.enabled===false} name="voice-choice" checked={key(choice)==='clone:'+v.id} onChange={()=>changeChoice({kind:'clone',id:v.id})}/>
@@ -153,10 +139,11 @@ export function AvatarVoiceSettings({avatarId,guard,onManageVoices}:{avatarId:nu
     {source==='personal'&&onManageVoices&&<button disabled={locked} onClick={onManageVoices}>管理我的声音库</button>}
    </section>
    <section className="voice-card voice-preview"><div className="voice-card-title"><span className="voice-option-icon"><Headphones size={18}/></span>
-    <div><h3>试听</h3><p>当前选择 · {chosenName||'音色已失效'}</p></div></div>
-    <label className="field">试听文本<textarea rows={3} maxLength={500} disabled={locked} value={text} onChange={e=>{stopSpeech();setText(e.target.value);revoke(audioUrl);setAudioUrl('');setNotice('')}}/></label>
-    {choice?<button className="primary" disabled={locked||catalog?.enabled===false||!validChoice||!text.trim()} onClick={()=>void preview()}>{catalog?'生成试听 · '+catalog.previewPoints+' 积分':'生成试听'}</button>:
-     <button className="primary" disabled={locked||!text.trim()} onClick={browserPreview}>{speaking?'停止朗读':'浏览器朗读 · 不扣积分'}</button>}
+    <div><h3>试听</h3><p>{chosenName?'当前选择 · '+chosenName:'请先选择可用音色。'}</p></div></div>
+    {choice&&validChoice&&catalog?.enabled!==false&&<>
+     <label className="field">试听文本<textarea rows={3} maxLength={500} disabled={locked} value={text} onChange={e=>{setText(e.target.value);revoke(audioUrl);setAudioUrl('');setNotice('')}}/></label>
+     <button className="primary" disabled={locked||!text.trim()} onClick={()=>void preview()}>{catalog?'生成试听 · '+catalog.previewPoints+' 积分':'生成试听'}</button>
+    </>}
     {audioUrl&&<audio controls src={audioUrl}/>}
     {choice&&<small>生成成功后扣除所示积分。</small>}
    </section>

@@ -5,7 +5,7 @@
 .voice-source-heading h3,.voice-source-heading p{margin:0}
 .voice-source-heading h3{font-size:16px}
 .voice-source-heading p,.voice-empty{color:#626b82;font-size:13px;line-height:1.6}
-.voice-sources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:-8px}
+.voice-sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:-8px}
 .voice-sources .voice-source{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:12px;min-width:0;padding:15px;border:1px solid #dfe3ee;border-radius:13px;background:#fff;color:#272c43;white-space:normal}
 .voice-source-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:#f1f2f8;color:#626b82}
 .voice-source>span:nth-child(2){display:grid;gap:3px;min-width:0}
