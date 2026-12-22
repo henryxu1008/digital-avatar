@@ -133,6 +133,11 @@ try{
  await button('供应商配置').click();
  await button('清除密钥').click();
  await button('同步模型目录').waitFor({state:'hidden'});
+ await page.getByRole('row').filter({hasText:'alpha'}).getByRole('button',{name:'测试'}).click();
+ await page.getByRole('dialog',{name:'测试模型'}).getByRole('button',{name:'前往供应商配置'}).click();
+ await page.getByRole('dialog',{name:'供应商配置',exact:true}).waitFor();
+ await page.getByRole('dialog',{name:'供应商配置',exact:true}).getByLabel('供应商 API Key').waitFor();
+ await page.getByRole('dialog',{name:'供应商配置',exact:true}).getByRole('button',{name:'关闭'}).click();
  await page.goto(origin+'/#/管理端/技能管理');
  await button('创建技能').click();
  assert.equal(await page.getByLabel('选择模型').count(),0);

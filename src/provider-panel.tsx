@@ -43,11 +43,11 @@ export function ProviderList({owner,models,value,onChange}:Context&{value:string
   </div>
  </div>
 }
-type PanelProps=Context&{p:Provider;onImport:(p:Provider,names:string[],hints:Map<string,Discovery>)=>void;onChange:()=>void};
-export function ProviderPanel({owner,p,models,onImport,onChange}:PanelProps){
+type PanelProps=Context&{p:Provider;startWithKey?:boolean;onImport:(p:Provider,names:string[],hints:Map<string,Discovery>)=>void;onChange:()=>void};
+export function ProviderPanel({owner,p,models,onImport,onChange,startWithKey=false}:PanelProps){
  const [draft,setDraft]=useState(''),[message,report]=useState(''),[busy,setBusy]=useState(false);
  const [names,setNames]=useState<string[]>([]),[filter,search]=useState(''),[selected,pick]=useState<string[]>([]),[manual,write]=useState('');
- const [mode,show]=useState<''|'sync'|'manual'|'key'>('');
+ const [mode,show]=useState<''|'sync'|'manual'|'key'>(startWithKey?'key':'');
  const hints=useRef(new Map<string,Discovery>());
  const [status,setStatus]=useState('');
  const request=useRef<AbortController|null>(null);
