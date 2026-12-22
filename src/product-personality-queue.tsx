@@ -1,3 +1,4 @@
+import './product-personality-queue.css';
 import {useState} from 'react';
 import type {Store,User} from './identity';
 import {canManageAdminPage} from './admin-roles';
@@ -22,7 +23,7 @@ export function ProductPersonalityQueue({store,user,setStore,notify}:{store:Stor
   if(next===store){notify('审核未保存，请重新检查商品版本、权限及安全规则。');return}
   setStore(next);setSelected('');setNote('');notify(approved?'人格变更已通过，线上版本已更新':'人格变更已驳回，线上版本保持不变');
  };
- return <section className="training-table"><div className="service-review-heading"><h2>商品人格变更 · {rows.length} 待审</h2><p>审核通过前，商品继续使用已发布版本。</p></div>
+ return <div className="product-personality-queue"><div className="service-review-heading"><h2>商品人格变更 · {rows.length} 待审</h2><p>审核通过前，商品继续使用已发布版本。</p></div>
  {rows.length>0&&<div className="course-filters"><input aria-label="搜索人格变更" placeholder="搜索商品、作者或账号" value={query} onChange={e=>{setQuery(e.target.value);setLimit(20)}}/>{query&&<button onClick={()=>{setQuery('');setLimit(20)}}>清除搜索</button>}</div>}
  {filtered.slice(0,limit).map(({owner,product:p})=><div className="business-record" key={owner.id+p.id}><span>{p.name} · {owner.name} · {new Date(p.personalityRevision!.submittedAt).toLocaleString('zh-CN')}</span><button onClick={()=>{setSelected(owner.id+'-'+p.id);setVersion(p.personalityRevision!.submittedAt);setNote('')}}>审核变更</button></div>)}
  {!filtered.length&&<p className="muted">{query?'没有匹配的变更申请。':'暂无待审核的人格变更。'}</p>}
@@ -31,5 +32,5 @@ export function ProductPersonalityQueue({store,user,setStore,notify}:{store:Stor
  <details><summary>查看当前线上人格</summary><PersonalitySummary personality={productPersonality(store,current.owner.id,current.product)}/></details><h3>拟发布人格</h3><PersonalitySummary personality={current.product.personalityRevision!.candidate}/>
  {stale&&<p role="alert">申请版本已变化，请关闭后重新查看。</p>}{issue&&<p role="alert">{issue}</p>}
  <label className="field">审核意见<textarea maxLength={1000} value={note} onChange={e=>setNote(e.target.value)}/></label><div className="modal-actions"><button onClick={close}>取消</button><button disabled={!note.trim()||stale} onClick={()=>review(false)}>驳回</button><button className="primary" disabled={!note.trim()||!!issue||stale} onClick={()=>review(true)}>通过变更</button></div>
- </div></div>}</section>;
+ </div></div>}</div>;
 }
