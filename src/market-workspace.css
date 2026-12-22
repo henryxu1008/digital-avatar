@@ -411,3 +411,17 @@ body:has(.visitor-workspace-header) #root > .language-switch{display:none}
 .directory-session-actions,.directory-session-edit{flex-wrap:wrap}
 .directory-session-edit{width:100%}
 @media(max-width:650px){.directory-session-actions{width:100%}.directory-session-list{max-height:55dvh}.directory-session-list-head{align-items:flex-start}}
+
+/* Service inquiries remain secondary to starting a conversation. */
+.directory-card-footer .directory-consult-button,
+.visitor-market .directory-card-footer .directory-consult-button{
+ background:transparent;color:#5440bb;border:1px solid #d8d1f2;
+}
+.directory-card-footer .directory-consult-button:hover,
+.visitor-market .directory-card-footer .directory-consult-button:hover{
+ background:#f0ecff;color:#45309f;
+}
+.lead-metric-filter{text-align:left;cursor:pointer;font:inherit}
+.lead-metric-filter.active{border-color:#7965e5;background:#f2efff}
+.lead-metric-filter:focus-visible,.directory-consult-button:focus-visible{outline:2px solid #7965e5;outline-offset:3px}
+.directory-card-footer{flex-wrap:wrap}

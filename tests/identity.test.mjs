@@ -30,7 +30,16 @@ test('teacher cannot read students personal or other-class usage ledger',()=>{le
 
 import {publicHash,parsePublic,publicProfile,createLead,recordVisit,ownLeads,followLead,leadStats} from '../src/consultation.ts';
 test('public profile only exposes public fields; private, revoked and disabled profiles fail',()=>{const {s,a,admin}=setup(),route=parsePublic(publicHash(a.id,101));assert.equal(publicProfile(s,route),null);let p=updateScoped(s,a,d=>({...d,avatars:d.avatars.map(x=>({...x,visibility:'公开',consultation:true}))}));assert.deepEqual(Object.keys(publicProfile(p,route)).sort(),['consultation','id','intro','name']);p=saveUser(p,admin,{...a,status:'停用'});assert.equal(publicProfile(p,route),null)});
-test('consultation validates consent and test contact, is idempotent and restricted to owning student',()=>{let {s,a,b,t1}=setup();const route={ownerId:a.id,avatarId:101};const input={requestId:'test-01',name:'访客甲',contactType:'手机号',contact:'19900009998',need:'咨询品牌策划',consent:true};assert.ok(createLead(s,route,input).error);s=updateScoped(s,a,d=>({...d,avatars:d.avatars.map(x=>({...x,visibility:'公开',consultation:true}))}));assert.ok(createLead(s,route,{...input,consent:false}).error);assert.ok(createLead(s,route,{...input,contact:'13812345678'}).error);let result=createLead(s,route,input);assert.ok(result.id);s=result.store;assert.equal(createLead(s,route,input).id,result.id);assert.equal(createLead(s,route,input).store,s);assert.equal(ownLeads(s,a).length,1);assert.equal(ownLeads(s,b).length,0);assert.equal(ownLeads(s,t1).length,0);assert.equal(followLead(s,b,result.id,'跟进中','无权操作'),s);assert.equal(followLead(s,a,result.id,'已成交','无成交订单'),s);s=followLead(s,a,result.id,'跟进中','已沟通需求');s=followLead(s,a,result.id,'待成交','待确认商品');assert.equal(ownLeads(s,a)[0].followups.length,2);assert.equal(leadStats(s,a).won,0);assert.equal(followLead(s,a,result.id,'已关闭',''),s);s=followLead(s,a,result.id,'已关闭','客户取消');assert.equal(leadStats(s,a).closed,1);s=updateScoped(s,a,d=>({...d,avatars:d.avatars.map(x=>({...x,consultation:false}))}));assert.ok(createLead(s,route,{...input,requestId:'test-02'}).error)});
+test('legacy avatar consultation is closed and historical leads remain private',()=>{
+ const {s,a,b,t1}=setup(),route={ownerId:a.id,avatarId:101},input={requestId:'legacy',name:'测试',contactType:'电子邮箱',contact:'test@example.com',need:'咨询',consent:true};
+ const published=updateScoped(s,a,d=>({...d,avatars:d.avatars.map(x=>({...x,visibility:'公开',consultation:true}))}));
+ assert.equal(publicProfile(published,route).consultation,false);
+ assert.ok(createLead(published,route,input).error);
+ const history={...published,leads:[{id:'legacy',requestId:'old',ownerId:a.id,avatarId:101,avatarName:'旧分身',name:'测试',contactType:'电子邮箱',contact:'test@example.com',need:'咨询',source:'分身主页',createdAt:new Date().toISOString(),consentAt:new Date().toISOString(),status:'待跟进',followups:[]}]};
+ assert.equal(ownLeads(history,a).length,1);assert.equal(ownLeads(history,b).length,0);assert.equal(ownLeads(history,t1).length,0);
+ assert.equal(followLead(history,b,'legacy','跟进中','无权'),history);
+ assert.equal(ownLeads(followLead(history,a,'legacy','跟进中','已联系'),a)[0].status,'跟进中');
+});
 test('public visits count only for available profiles and deduplicate repeated event',()=>{let {s,a,b}=setup();const route={ownerId:a.id,avatarId:101};assert.equal(recordVisit(s,route,'event1'),s);s=updateScoped(s,a,d=>({...d,avatars:d.avatars.map(x=>({...x,visibility:'公开'}))}));s=recordVisit(s,route,'event1');assert.equal(recordVisit(s,route,'event1'),s);assert.equal(leadStats(s,a).visits,1);assert.equal(leadStats(s,b).visits,0)});
 
 import {campusTestUser} from '../src/identity.ts';
@@ -563,14 +572,13 @@ test('avatar visibility labels preserve persisted values, share profiles never e
 });
 
 import {setAvatarConsultation,saveAllAvatarCapabilities} from '../src/personal-avatar.ts';
-test('consultation toggle is owner-only, public-only, preserves past leads and does not reopen on visibility changes',()=>{
- let {s,a,b}=setup();const route={ownerId:a.id,avatarId:101},profile={id:101,name:'甲的学习伙伴',intro:'',visibility:'公开'};
- assert.equal(setAvatarConsultation(s,a,101,true),s);s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],avatars:s.personal[a.id].avatars.map(x=>x.id===101?{...x,visibility:'公开'}:x)}}};assert.equal(publicProfile(s,route).consultation,false);assert.equal(setAvatarConsultation(s,b,101,true),s);
- s=setAvatarConsultation(s,a,101,true);assert.equal(publicProfile(s,route).consultation,true);
- const input={requestId:'toggle-test',name:'测试访客',contactType:'电子邮箱',contact:'test@example.com',need:'测试咨询',consent:true};const result=createLead(s,route,input);assert.ok(result.id);s=result.store;
- s=saveAvatarProfile(s,a,{...profile,intro:'新简介'});assert.equal(publicProfile(s,route).consultation,true);
- s=setAvatarConsultation(s,a,101,false);assert.equal(publicProfile(s,route).consultation,false);assert.ok(createLead(s,route,{...input,requestId:'disabled'}).error);assert.equal(ownLeads(s,a).length,1);
- s=setAvatarConsultation(s,a,101,true);s=saveAvatarProfile(s,a,{...profile,visibility:'授权访问'});assert.equal(ownAvatar(s,a,101).consultation,false);assert.equal(setAvatarConsultation(s,a,101,true),s);assert.equal(saveAvatarProfile(s,a,profile),s);s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],avatars:s.personal[a.id].avatars.map(x=>x.id===101?{...x,visibility:'公开'}:x)}}};assert.equal(publicProfile(s,route).consultation,false);assert.equal(ownLeads(s,a).length,1);
+test('legacy consultation toggle does not reopen avatar consultation',()=>{
+ const {s,a,b}=setup(),route={ownerId:a.id,avatarId:101};
+ assert.equal(setAvatarConsultation(s,b,101,true),s);
+ const published=updateScoped(s,a,d=>({...d,avatars:d.avatars.map(x=>({...x,visibility:'公开'}))}));
+ const toggled=setAvatarConsultation(published,a,101,true);
+ assert.equal(publicProfile(toggled,route).consultation,false);
+ assert.ok(createLead(toggled,route,{requestId:'x',name:'测试',contactType:'电子邮箱',contact:'test@example.com',need:'咨询',consent:true}).error);
 });
 test('save capabilities as a unit with invalid selections rejected and no partial writes',()=>{
  let {s,a,b}=setup();s=saveKnowledge(s,a,{name:'能力资源',intro:''});const k=knowledgeFor(s,a)[0];
