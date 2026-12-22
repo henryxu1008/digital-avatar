@@ -2,7 +2,7 @@ import type {RefObject} from 'react';
 
 export type ExperimentEditorDraft={
  id?:string;courseId?:number;title:string;references:string;guide:string;
- acceptance:string;enabled:boolean;rewardPoints?:number;
+ acceptance:string;enabled:boolean;teacherOnly?:boolean;rewardPoints?:number;
 };
 
 type Props={
@@ -54,9 +54,14 @@ export function ExperimentEditor({draft,onChange,teacher,courses,rewardValid,dia
        <input type="number" aria-label="完成奖励积分" min="0" max="1000000" step="0.0001" placeholder="0" value={draft.rewardPoints??''} aria-invalid={!rewardValid} onChange={e=>patch({rewardPoints:e.target.value===''?undefined:Number(e.target.value)})}/>
       </label><small>验收通过后每人发放一次，由发布教师余额支付。0 表示无奖励。</small>
       {!rewardValid&&<small role="alert" className="ee-error">请输入 0 至 1000000，最多四位小数。</small>}</div>
-      <div className="ee-setting ee-switch-setting"><label className="ee-switch"><input type="checkbox" role="switch" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/><span>{teacher?'允许安排实验':'允许教师选用'}</span></label>
+      {teacher?<div className="ee-setting ee-switch-setting"><label className="ee-switch"><input type="checkbox" role="switch" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/><span>允许安排实验</span></label>
        <small>关闭后不再供新安排选用，已有实验记录保留。</small>
-      </div>
+      </div>:<div className="ee-setting ee-switch-setting">
+       <label className="ee-switch"><input type="checkbox" role="switch" checked={!!draft.teacherOnly} onChange={e=>patch({teacherOnly:e.target.checked})}/><span>仅教师安排</span></label>
+       <small>{draft.teacherOnly?'教师可安排给学生，学生不能自行开始新练习。已开始的自主练习可继续。':'教师可安排给学生，学生也可自主开始练习。'}</small>
+       {draft.id&&<label className="ee-switch"><input type="checkbox" role="switch" checked={draft.enabled} onChange={e=>patch({enabled:e.target.checked})}/><span>启用项目</span></label>}
+       {draft.id&&<small>{draft.enabled?"停用后停止新安排和自主练习，已有记录保留。":"已停用，已有实验记录保留。"}</small>}
+      </div>}
      </section>
     </div>
     <div className="ee-footer">
