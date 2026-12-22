@@ -16,6 +16,8 @@ import {PlatformSkillsPanel} from './platform-capabilities-panel'
 import {savePlatformSkill,platformSkills,platformSkillIssue,removePlatformSkill,platformSkillDeletionIssue} from './platform-skills'
 import {persistEditorStore} from './local-persistence'
 import {canManageAdminPage} from './admin-roles'
+import {enabledSkillCategories,skillCategorySettings} from './skill-categories'
+import {SkillCategoryManager} from './skill-category-manager'
 const icons=[ChartNoAxesCombined,NotebookPen,BookOpen,FileCheck2,Languages,ClipboardList,FileText,FlaskConical]
 const uid=()=>'builtin-'+crypto.randomUUID()
 const today=()=>new Date().toLocaleDateString('zh-CN')
@@ -27,6 +29,7 @@ type Selection=Entry & {item?:Entry;n?:number}
 export function Studio(props:Props){
  const {store,user,setStore,leaveGuard}=props
  const [confirmed,confirmScope]=useState(false)
+ const [categoryManager,setCategoryManager]=useState(false)
  const [editor,setEditor]=useState('')
  const items=useMemo(()=>directory(store),[store])
  const allowed=canManageAdminPage(store,user,'模型管理')
@@ -39,7 +42,8 @@ export function Studio(props:Props){
  const active=items.find(r=>r.id===current)
  const flash=(m:string)=>{toast(m);clearTimeout(timer.current);timer.current=window.setTimeout(()=>toast(''),2800)}
  const err=(m:string)=>{alert(m);flash(m)}
- const cats=[...new Set([...items.map(r=>r.data.category),d.category])]
+ const enabledCats=enabledSkillCategories(store)
+ const cats=[...new Set([...skillCategorySettings(store).map(c=>c.name),...items.map(r=>r.data.category)].filter(Boolean))]
  const model=models.find(m=>String(m.id)===d.model)
  const provider=providerFor(model)
  const usable=!!model&&ready(user.id,model)
@@ -72,7 +76,7 @@ export function Studio(props:Props){
  }
  const update=(o:Partial<Draft>)=>{confirmScope(false);set(v=>({...v,...o}));show('');test('');alert('')}
  function open(r:Entry|null,where='技能配置',mode='edit'){
-  confirmScope(false);const data=r?.data||blank();select(r?.id||'');set(data);go(mode);switchTab(where);type('');talk([]);show('');test('');fill(data.sample);describe('');alert('');more('');pop('');openFile('SKILL.md');editRaw('');window.scrollTo(0,0)
+  confirmScope(false);const data=r?.data||{...blank(),category:enabledCats[0]||''};select(r?.id||'');set(data);go(mode);switchTab(where);type('');talk([]);show('');test('');fill(data.sample);describe('');alert('');more('');pop('');openFile('SKILL.md');editRaw('');window.scrollTo(0,0)
  }
  const dirty=screen!=='list'&&((active?JSON.stringify(active.data)!==JSON.stringify(d):!!(d.name||d.instruction||d.desc||d.extras.length))||!!raw)
  useEffect(()=>{if(!leaveGuard||(!dirty&&!busy))return
@@ -160,7 +164,7 @@ export function Studio(props:Props){
  const steps=['技能配置','技能包','调试','发布']
  const sample=()=>fill(d.sample)
  const setting=<>
-  <div className="sf-line"><label>技能名称<input value={d.name} maxLength={48} placeholder="简洁描述技能用途" onChange={e=>update({name:e.target.value})}/></label><label>能力分类<input list="studio-categories" maxLength={40} value={d.category} onChange={e=>update({category:e.target.value})}/><datalist id="studio-categories">{cats.map(x=><option key={x} value={x}/>)}</datalist></label></div>
+  <div className="sf-line"><label>技能名称<input value={d.name} maxLength={48} placeholder="简洁描述技能用途" onChange={e=>update({name:e.target.value})}/></label><label>能力分类<select value={enabledCats.includes(d.category)?d.category:''} onChange={e=>update({category:e.target.value})}><option value="">请选择启用分类</option>{enabledCats.map(x=><option key={x}>{x}</option>)}</select></label></div>
   <label>用途说明<textarea rows={2} value={d.desc} placeholder="什么情况下应该使用这项技能？" onChange={e=>update({desc:e.target.value})}/></label>
   <label>执行指令<textarea rows={8} value={d.instruction} maxLength={4000} placeholder="写明目标、执行步骤和输出格式" onChange={e=>update({instruction:e.target.value})}/></label>
   <div className="sf-line"><label>输入参数<input value={d.param} onChange={e=>update({param:e.target.value})}/></label><label>输入类型<select value={d.paramType} onChange={e=>update({paramType:e.target.value})}>{['string','number','boolean'].map(x=><option key={x}>{x}</option>)}</select></label></div>
@@ -170,7 +174,8 @@ export function Studio(props:Props){
  <input ref={refFile} type="file" hidden onChange={e=>{load(e.target.files?.[0],true);e.target.value=''}}/>
  {screen==='list'?<>
   <div className="sh skill-list-heading"><div><div className="skill-heading-icon"><Blocks/></div><div><h1>技能管理</h1><p>创建、发布和维护师生可使用的平台技能。</p></div></div>
-  <div className="sa"><button onClick={()=>upload.current?.click()}><Upload/>导入技能包</button><button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建技能</button></div></div>
+  <div className="sa"><button onClick={()=>setCategoryManager(true)}><SlidersHorizontal/>分类管理</button><button onClick={()=>upload.current?.click()}><Upload/>导入技能包</button><button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建技能</button></div></div>
+  {categoryManager&&<SkillCategoryManager store={store} user={user} setStore={setStore} notify={flash} onClose={()=>{setCategoryManager(false);group('全部分类')}}/>}
   <section className="ss skill-catalog">
    <div className="stabs">{['全部','已发布','草稿','已停用'].map((x,i)=><button className={scope===x?'on':''} onClick={()=>filter(x)} key={x}>{i?x:'全部技能'} <b>{items.filter(r=>!i||status(r)===x||i===2&&r.draft).length}</b></button>)}</div>
    <div className="stools"><label className="ssearch"><Search/><input placeholder="搜索技能名称或用途" value={q} onChange={e=>search(e.target.value)}/></label>
