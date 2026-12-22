@@ -143,7 +143,16 @@ try{
    createRoot(el).render(React.createElement(VoiceLibraryPanel,{leaveGuard:{current:null}}));
   });
   await page.getByText(/声音库暂不可用/).waitFor();
-  assert.equal(await page.getByRole('button',{name:'创建声音'}).isDisabled(),true);
+  const createVoice=page.getByRole('button',{name:'创建声音'});
+  assert.equal(await createVoice.isEnabled(),true);
+  await createVoice.click();
+  const setup=page.getByRole('dialog',{name:'声音服务状态'});
+  await setup.getByText('声音服务尚未连接，暂时无法录制并生成私人音色。').waitFor();
+  await page.unroute('**/api/avatar-voice');
+  await page.route('**/api/avatar-voice',r=>r.fulfill({json:r.request().postDataJSON()?{clones:[]}:{enabled:true,cloneEnabled:true,presets:[],clonePoints:2,previewPoints:0.1}}));
+  await setup.getByRole('button',{name:'重新检查'}).click();
+  await setup.getByRole('button',{name:'继续创建'}).click();
+  await page.getByRole('dialog',{name:'录制私人音色'}).waitFor();
   await page.close();
  }
  console.log('Teacher/student voice settings and consent flow passed');

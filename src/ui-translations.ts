@@ -918,4 +918,11 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 我确认这是本人声音，同意将录音发送至平台配置的声音服务并生成私人音色。|I confirm this is my own voice and consent to sending the recording to the platform's voice service to create a private voice.
 正在生成并保存私人音色，请稍候…|Generating and saving your private voice. Please wait…
 请本人在安静环境朗读，录制 5 至 30 秒。朗读结束后将尝试自动停止，也可手动停止。随后生成并保存私人音色，成功后扣除|Read aloud in a quiet place for 5–30 seconds. Recording will attempt to stop automatically after you finish, or you can stop it manually. Your private voice will then be generated and saved. Credits are charged on success ·
-重试生成|Retry generation`;
+重试生成|Retry generation
+声音服务尚未连接，暂时无法录制并生成私人音色。|The voice service is not connected. Recording and private voice generation are currently unavailable.
+声音服务已就绪，可以创建私人音色。|The voice service is ready. You can create a private voice.
+声音服务状态|Voice service status
+正在检查声音服务…|Checking voice service…
+继续创建|Continue creating
+请联系管理员在「资源与能力 → 声音库管理」配置声音渠道并开放私人音色。静态站点还需要部署声音网关。|Ask an administrator to configure a voice provider and enable private voices under Resources and capabilities → Voice library management. Static sites also require a deployed voice gateway.
+重新检查|Check again`;
