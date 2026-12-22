@@ -24,7 +24,7 @@ try{
   await page.route('**/api/avatar-voice',async route=>{
    const body=route.request().postDataJSON();calls.push(body);
    let result;
-   if(!body)result={presets:[{id:'p1',name:'教学音色',description:'清晰自然'}],clonePoints:2,previewPoints:0.1};
+   if(!body)result={enabled:true,cloneEnabled:true,presets:[{id:'p1',name:'教学音色',description:'清晰自然'}],clonePoints:2,previewPoints:0.1};
    else if(body.action==='list')result={clones,selected,selectionUnavailable:selected?.id==='retired'};
    else if(body.action==='select'){selected=body.kind==='default'?null:{kind:body.kind,id:body.id};result={selected}}
    else if(body.action==='clone'){assert.equal(body.consent,true);const v={id:'c1',name:body.name,created:'2026-12-22',points:2};clones=[v];result=v}
@@ -47,6 +47,7 @@ try{
   }
   await page.getByRole('button',{name:'声音设置',exact:true}).click();
   if(id==='T001')await page.getByText('原选音色已停用或移除，请重新选择并保存音色。').waitFor();
+  assert.equal(await page.getByRole('button',{name:'开始录音'}).count(),0);
   await page.getByRole('radio',{name:/教学音色/}).check();
   await page.getByRole('button',{name:'保存音色'}).click();
   await page.getByText('分身声音设置已保存。').waitFor();
@@ -54,6 +55,7 @@ try{
   await page.getByText(/预览已生成/).waitFor();
   assert.equal(selected.id,'p1');
   if(id==='S001'){
+   await page.getByRole('button',{name:'录制私人音色'}).click();
    await page.getByRole('button',{name:'开始录音'}).click();
    await page.getByRole('button',{name:/停止录音/}).waitFor();
    await page.waitForTimeout(5200);
@@ -78,6 +80,25 @@ try{
    assert(calls.some(c=>c?.action==='select'&&c.kind==='default'));
   }
   await context.close();
+ }
+ // A disconnected service must not expose unusable recording controls.
+ {
+  const page=await browser.newPage({viewport:{width:375,height:850}});
+  await page.route('**/api/avatar-voice',r=>r.fulfill({status:503,json:{error:'服务未配置'}}));
+  await page.goto(origin);
+  await page.evaluate(async()=>{
+   const React=(await import('/node_modules/.vite/deps/react.js')).default;
+   const {createRoot}=(await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+   const {AvatarVoiceSettings}=await import('/src/avatar-voice-settings.tsx');
+   const el=document.createElement('div');document.body.replaceChildren(el);
+   createRoot(el).render(React.createElement(AvatarVoiceSettings,{avatarId:1,guard:{current:null}}));
+  });
+  await page.getByText(/声音服务暂不可用/).waitFor();
+  assert.equal(await page.getByRole('button',{name:'录制私人音色'}).count(),0);
+  assert.equal(await page.getByRole('button',{name:/浏览器朗读/}).isEnabled(),true);
+  assert.equal(await page.getByRole('button',{name:'重试连接'}).count(),1);
+  assert.equal(await page.locator('.avatar-voice-settings').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+  await page.close();
  }
  console.log('Teacher/student voice settings and consent flow passed');
 }finally{if(browser)await browser.close();server.kill()}
