@@ -1,4 +1,34 @@
 export const extraTranslations=`
+· 平台用量已记录|· Platform usage recorded
+个已发布模型。可恢复其启用状态和费率，无需重新输入密钥。同步前请先选择使用哪份配置。|published models. Restore their enabled status and rates without re-entering keys. Choose a configuration before syncing.
+使用本地目录同步|Sync local catalog
+发送测试后查看结果|Send a test to view the result
+同步到师生端|Sync to teachers and students
+启用并同步到师生端|Enable and sync to teachers and students
+响应模型 ·|Response model ·
+复制回复|Copy response
+当前模型|Current model
+恢复已发布模型|Restore published models
+无法读取已发布模型目录，同步暂缓。|Unable to load the published model catalog. Sync is paused.
+服务端保存了|The server has
+本地目录与已发布目录不同|Local and published catalogs differ
+查看请求地址|View request address
+模型回复和生成的媒体将在这里显示。|Model responses and generated media appear here.
+模型已启用，可重新同步到师生端。|The model is enabled and can be synced again.
+模型目录已同步。|Model catalog synced.
+正在同步…|Syncing…
+正在等待模型响应…|Waiting for the model response…
+测试成功仅代表接口可用。启用并同步后，师生才能使用。|A successful test confirms connectivity. Enable and sync to make the model available to teachers and students.
+测试结果|Test result
+测试配置|Test configuration
+选择能力并输入测试内容。|Select a capability and enter test content.
+个模型|models
+尚未选择模型|No models selected
+当前结果|Current results
+待导入|Pending import
+搜索模型 ID|Search model IDs
+搜索模型 ID，勾选需要导入的模型。|Search model IDs and select models to import.
+确认本次选择的模型。|Confirm the models selected for import.
 仅影响|Only affects
 条未完成记录，已提交和验收记录保持不变。| unfinished records. Submitted and reviewed records remain unchanged.
 保存截止日期|Save deadline
