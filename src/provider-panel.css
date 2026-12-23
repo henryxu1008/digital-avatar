@@ -67,6 +67,47 @@
 .vendor-modal .managed-summary{margin:12px 0 18px;padding:4px 15px}
 .vendor-modal .vendor-choices small{max-width:46%;white-space:normal}
 .vendor-modal .modal-actions{flex-wrap:wrap}
+
+.vendor-sync-modal.modal{width:min(1040px,94vw);max-width:1040px;height:min(700px,88dvh);max-height:88dvh;display:flex;flex-direction:column;overflow:hidden;padding:0;border:1px solid #dedff0;border-radius:18px;background:#fff;box-shadow:0 24px 72px #20254226}
+.vendor-sync-modal>.modal-head{padding:20px 24px;margin:0;border-bottom:1px solid #e8e8f2;flex:none}
+.vendor-sync-modal .modal-head h2{margin:0;font-size:20px;color:#292c46}
+.vendor-sync-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,27%);gap:18px;flex:1;min-height:0;padding:20px 24px}
+.vendor-sync-catalog,.vendor-sync-selection{min-width:0;min-height:0;display:flex;flex-direction:column;border:1px solid #e3e4ef;border-radius:13px;padding:16px;background:#fff}
+.vendor-sync-selection{background:#f8f7ff;border-color:#e3dfff}
+.vendor-sync-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:13px}
+.vendor-sync-heading h3{font-size:16px;color:#30334e;margin:0}
+.vendor-sync-heading p,.vendor-sync-footer p{font-size:12px;color:#6b728a;margin:5px 0 0;line-height:1.5}
+.vendor-sync-heading>span{font-size:12px;color:#574ab3;white-space:nowrap;background:#eeebff;padding:4px 9px;border-radius:20px}
+.vendor-sync-catalog>input{width:100%;min-width:0;padding:10px 12px;border:1px solid #dce0ed;border-radius:9px}
+.vendor-sync-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;color:#68718a;font-size:12px}
+.vendor-sync-toolbar button,.vendor-clear-selection{font-size:12px;padding:6px 10px;border-radius:8px}
+.vendor-sync-toolbar button:disabled{opacity:.55;cursor:default}
+.vendor-sync-modal .vendor-choices{flex:1;min-height:0;max-height:none;overflow:auto;border:1px solid #e8e8f1;border-radius:10px;scrollbar-width:thin}
+.vendor-sync-modal .vendor-choices label{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(95px,34%);gap:10px;padding:11px 12px;cursor:pointer;align-items:center}
+.vendor-sync-modal .vendor-choices label:hover,.vendor-sync-modal .vendor-choices label.is-selected{background:#f3f0ff}
+.vendor-sync-modal .vendor-choices input{width:16px;height:16px;margin:0;accent-color:#6254cf}
+.vendor-sync-modal .vendor-choices .vendor-model-id{font-size:13px;color:#30354e;overflow-wrap:anywhere}
+.vendor-sync-modal .vendor-choices small{margin:0;max-width:none;white-space:normal;font-size:11px;line-height:1.45;color:#64708a;overflow-wrap:anywhere}
+.vendor-clear-selection{align-self:flex-start;margin-bottom:10px}
+.vendor-selected-list{overflow:auto;min-height:0;scrollbar-width:thin}
+.vendor-selected-list>div{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:8px 0;border-bottom:1px solid #e6e2f5;font-size:12px;overflow-wrap:anywhere}
+.vendor-selected-list button{padding:3px 7px;flex:none}
+.vendor-selection-empty{border:1px dashed #dcd8ee;border-radius:9px;padding:18px 8px;text-align:center;color:#727991;font-size:12px}
+.vendor-sync-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 24px;border-top:1px solid #e8e8f2;flex:none}
+.vendor-sync-footer p{margin:0;max-width:55%}
+.vendor-sync-footer .modal-actions{margin:0;padding:0;display:flex;gap:8px;flex:none}
+.vendor-sync-modal>[role=alert]{margin:0 24px;color:#a33c47}
+@media(max-width:700px){
+ .vendor-sync-modal.modal{height:92dvh;max-height:92dvh}
+ .vendor-sync-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:8px;padding:12px}
+ .vendor-sync-catalog,.vendor-sync-selection{padding:10px}
+ .vendor-sync-selection .vendor-selected-list{max-height:75px}
+ .vendor-sync-selection .vendor-sync-heading{margin-bottom:5px}
+ .vendor-sync-selection .vendor-sync-heading p{display:none}
+ .vendor-sync-footer{padding:10px 12px;flex-wrap:wrap}
+ .vendor-sync-footer p{max-width:none}
+ .vendor-sync-footer .modal-actions{margin-left:auto}
+}
 .vendor-advanced{border:1px solid #e2e1f1;border-radius:11px;padding:14px;min-width:0}
 .vendor-advanced summary{font-weight:600;color:#5144ba;cursor:pointer}
 .vendor-advanced[open] summary{margin-bottom:16px}

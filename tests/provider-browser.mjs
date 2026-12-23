@@ -35,7 +35,7 @@ try{
  await page.getByLabel('保存方式').selectOption('session');
  await button('配置并同步').click();
  await button('全选当前结果').click();
- await button('导入模型').click();
+ await page.getByRole('button',{name:/^导入模型/}).click();
  for(const name of ['alpha','beta']){
   const item=page.getByRole('row').filter({hasText:name});
   await item.getByText('待确认能力').waitFor();
@@ -81,7 +81,7 @@ try{
  await page.getByLabel('保存方式').selectOption('session');
  await button('配置并同步').click();
  await button('全选当前结果').click();
- await button('导入模型').click();
+ await page.getByRole('button',{name:/^导入模型/}).click();
  await page.getByLabel('按能力筛选').selectOption('image');
  assert.equal(await page.getByRole('row').count(),1);
  const vision=page.getByRole('row').filter({hasText:'vendor/unseen-483'});
@@ -100,7 +100,7 @@ try{
  await page.keyboard.press('Escape');
  await button('手动添加').click();
  await page.getByRole('dialog').locator('textarea').fill('demo-a,demo-b,demo-a');
- await button('导入模型').click();
+ await page.getByRole('button',{name:/^导入模型/}).click();
  assert.equal(await page.getByRole('row').count(),2);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await picker.selectOption({label:'OpenAI'});
@@ -153,6 +153,7 @@ try{
  await page.route('**/api/skill-gateway',async route=>{
   if(route.request().method()==='GET')return route.fulfill({json:{config:null,canManage:true,balance:null}});
   const b=route.request().postDataJSON();
+  if(b.action==='platform-model-catalog')return route.fulfill({json:{models:[]}});
   if(b.action==='course-ai-status')return route.fulfill({json:{config:null}});
   if(b.action==='provider-status')return route.fulfill({json:{saved:saved?[{name:'OpenAI',workspace:''}]:[]}});
   if(b.action==='provider-save'){assert.equal(b.apiKey,key);saved=true;return route.fulfill({json:{ok:true}})}

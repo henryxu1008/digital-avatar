@@ -359,6 +359,35 @@ async function syncPlatformModels(b,actor,env,db){
  await db(['SET',indexKey,JSON.stringify({ids,configs,actor:actor.sub,time:new Date().toISOString()})]);
  return {count:models.length};
 }
+// Return only the public connection metadata of the published catalog.
+// Provider credentials remain encrypted on the server.
+async function publishedModelCatalog(actor,db){
+ if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage'))
+  throw fail(403,'需要模型管理权限。');
+ const issuer=hash(actor.iss).toString('hex');
+ const raw=await db(['GET','platform-models:v1:'+issuer]);
+ if(!raw)return {models:[]};
+ const index=JSON.parse(raw),models=[],providerEndpoints=new Map();
+ for(const p of providers){
+  let endpoint=p.endpoint;
+  if(p.region){
+   const saved=await db(['GET',providerSlot(actor,p)]);
+   const workspace=saved?JSON.parse(saved).workspace:'';
+   if(workspace)endpoint='https://'+workspace+'.'+p.region+'.maas.aliyuncs.com/api/v1';
+  }
+  providerEndpoints.set(JSON.stringify([p.kind,endpoint]),p);
+ }
+ for(const id of index.ids||[]){
+  const value=await db(['GET','course-ai:config:'+id]),c=value?JSON.parse(value):null;
+  if(!c?.enabled||!c.managedFingerprint||c.managedIssuer!==issuer)continue;
+  const p=providerEndpoints.get(JSON.stringify([c.kind,c.endpoint]));
+  if(p){
+   models.push({id,provider:p.name,name:c.model,enabled:true,connection:{kind:p.kind,endpoint:p.endpoint},
+    tasks:['chat'],inputs:['text'],outputs:['text'],pointRates:{inputRate:c.inputRate,outputRate:c.outputRate}});
+  }
+ }
+ return {models};
+}
 // Provider endpoints are pinned to the same registry used by the catalog UI.
 async function providerAction(b,actor,env,db,fetcher,onModel){
  if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage')||actor.sub!==b.owner)
@@ -441,10 +470,8 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns){
   c.kind==='ollama'?b.message?.content:b.choices?.[0]?.message?.content;
  if(typeof text==='string')enforceServerSafety(env,text,'对话输出');
  if(key&&typeof text==='string'&&text.includes(key))throw fail(502,'模型响应包含敏感信息。');
- if(provider){
-  if(typeof text!=='string'||!text.trim()||text.length>100000)throw fail(502,'模型没有返回有效文本。');
-  return {text,model:c.model};
- }
+ // Provider-backed tests also settle against actual usage. Return the same
+ // validated usage fields as managed model requests.
  const inputTokens=c.kind==='anthropic'?b.usage?.input_tokens:c.kind==='gemini'?b.usageMetadata?.promptTokenCount:c.kind==='ollama'?b.prompt_eval_count:b.usage?.prompt_tokens;
  const outputTokens=c.kind==='anthropic'?b.usage?.output_tokens:c.kind==='gemini'?(Number.isSafeInteger(b.usageMetadata?.candidatesTokenCount)?b.usageMetadata.candidatesTokenCount+(b.usageMetadata.thoughtsTokenCount||0):undefined):c.kind==='ollama'?b.eval_count:b.usage?.completion_tokens;
  if(typeof text!=='string'||!text.trim()||text.length>100000||![inputTokens,outputTokens].every(x=>Number.isSafeInteger(x)&&x>=0)||inputTokens+outputTokens<=0)
@@ -474,6 +501,8 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
    if(req.method==='POST'&&req.body?.action==='platform-model-sync')
     return reply(200,await syncPlatformModels(req.body,actor,env,db));
+   if(req.method==='POST'&&req.body?.action==='platform-model-catalog')
+    return reply(200,await publishedModelCatalog(actor,db));
    if(req.method==='POST'&&req.body?.action==='general-ai-chat')
     return reply(200,await generalAIChat(req.body,actor,env,db,fetcher,req.onModel));
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('course-ai-'))

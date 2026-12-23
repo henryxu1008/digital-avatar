@@ -128,7 +128,7 @@ export function ProviderPanel({owner,p,models,onImport,onChange,startWithKey=fal
    {ready&&<button disabled={busy} onClick={()=>sync(true)}>{busy?'检测中…':'测试连接'}</button>}
   </div>
   {status&&<p role="status">{status}</p>}
-  {mode&&<div className="overlay" onClick={close}><div className="modal vendor-modal" ref={dialog} role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()}>
+  {mode&&<div className="overlay" onClick={close}><div className={'modal vendor-modal'+(mode==='sync'?' vendor-sync-modal':'')} ref={dialog} role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()}>
    <div className="modal-head"><h2><Badge name={p.name}/>{title} · {p.name}</h2><button aria-label="关闭" onClick={close}>×</button></div>
    {mode==='key'?<>
     <div className="managed-summary"><dl><dt>服务节点</dt><dd>{p.name}</dd><dt>协议</dt><dd>{connectionLabels[p.kind]}</dd><dt>基础地址</dt><dd>{p.endpoint}</dd></dl></div>
@@ -147,18 +147,41 @@ export function ProviderPanel({owner,p,models,onImport,onChange,startWithKey=fal
      <button disabled={saving||invalidSpace||!draft.trim()} onClick={()=>saveKey()}>保存配置</button>
      <button className="primary" disabled={saving||invalidSpace||!draft.trim()||busy} onClick={()=>saveKey(true)}>配置并同步</button>
     </div>
+   </>:mode==='sync'?<>
+    <div className="vendor-sync-body">
+     <section className="vendor-sync-catalog">
+      <div className="vendor-sync-heading"><div><h3>模型目录</h3><p>搜索模型 ID，勾选需要导入的模型。</p></div><span>{names.length} 个模型</span></div>
+      <input data-dialog-initial-focus aria-label="筛选模型" placeholder="搜索模型 ID" value={filter} onChange={e=>search(e.target.value)}/>
+      <div className="vendor-sync-toolbar"><span>当前结果 {visible.length} 个</span>
+       <button disabled={!available.length||available.every(id=>selected.includes(id))} onClick={()=>pick([...new Set([...selected,...available])])}>全选当前结果</button>
+      </div>
+      {busy?<p role="status">正在读取模型目录…</p>:<div className="vendor-choices">
+       {visible.map(id=><label key={id} className={selected.includes(id)?'is-selected':''}>
+        <input type="checkbox" disabled={known.has(id)} checked={known.has(id)||selected.includes(id)} onChange={e=>pick(e.target.checked?[...selected,id]:selected.filter(v=>v!==id))}/>
+        <span className="vendor-model-id">{id}</span>
+        <small>{known.has(id)?'已导入':(pending.has(id)?'补齐能力 · ':'')+discoverySummary(hints.current.get(id))}</small>
+       </label>)}
+       {!visible.length&&<p>没有匹配的模型</p>}
+      </div>}
+     </section>
+     <section className="vendor-sync-selection">
+      <div className="vendor-sync-heading"><div><h3>待导入</h3><p>确认本次选择的模型。</p></div><span>{selected.length} 个</span></div>
+      {selected.length?<><button className="vendor-clear-selection" onClick={()=>pick([])}>取消全选</button>
+       <div className="vendor-selected-list">{selected.map(id=><div key={id}><span>{id}</span><button aria-label={'移除 '+id} onClick={()=>pick(selected.filter(v=>v!==id))}>×</button></div>)}</div>
+      </>:<div className="vendor-selection-empty">尚未选择模型</div>}
+     </section>
+    </div>
+    {message&&<p role="alert">{message}</p>}
+    <div className="vendor-sync-footer"><p>新模型默认停用。目录可见不代表有调用权限，缺少能力信息时需手动确认。</p>
+     <div className="modal-actions"><button onClick={()=>{show('manual');report('')}}>手动添加</button><button onClick={close}>取消</button>
+      <button className="primary" disabled={busy||!selected.length} onClick={submit}>导入模型{selected.length?'（'+selected.length+'）':''}</button></div>
+    </div>
    </>:<>
-    {mode==='manual'?<label className="field">模型 ID<textarea rows={5} autoComplete="off" data-dialog-initial-focus placeholder="每行一个模型 ID，也可用逗号分隔" value={manual} onChange={e=>write(e.target.value)}/></label>:busy?<p role="status">正在读取模型目录…</p>:!!names.length&&<>
-     <input data-dialog-initial-focus aria-label="筛选模型" placeholder="按模型 ID 搜索" value={filter} onChange={e=>search(e.target.value)}/>
-     <div className="vendor-line"><span>共 {visible.length} 个 · 已选 {selected.length} 个</span>
-     <button onClick={()=>pick([...new Set([...selected,...available])])}>全选当前结果</button><button onClick={()=>pick([])}>取消全选</button></div>
-     <div className="vendor-choices">{visible.map(id=><label key={id}><input type="checkbox" disabled={known.has(id)} checked={known.has(id)||selected.includes(id)} onChange={e=>pick(e.target.checked?[...selected,id]:selected.filter(v=>v!==id))}/>{id}{known.has(id)&&<small>已导入</small>}{!known.has(id)&&<small>{pending.has(id)?'补齐能力 · ':''}{discoverySummary(hints.current.get(id))}</small>}</label>)}
-     {!visible.length&&<p>没有匹配的模型</p>}</div>
-    </>}
+    <label className="field">模型 ID<textarea rows={5} autoComplete="off" data-dialog-initial-focus placeholder="每行一个模型 ID，也可用逗号分隔" value={manual} onChange={e=>write(e.target.value)}/></label>
     {message&&<p role="alert">{message}</p>}
     {!busy&&<><p>新模型默认停用。目录可见不代表有调用权限，缺少能力信息时需手动确认。</p>
-    <div className="modal-actions">{mode==='sync'&&<button onClick={()=>{show('manual');report('')}}>手动添加</button>}<button onClick={close}>取消</button>
-    <button className="primary" disabled={mode==='sync'?!selected.length:!manual.trim()} onClick={submit}>导入模型</button></div></>}
+    <div className="modal-actions"><button onClick={close}>取消</button>
+    <button className="primary" disabled={!manual.trim()} onClick={submit}>导入模型</button></div></>}
    </>}
   </div></div>}
  </div>
