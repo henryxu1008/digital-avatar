@@ -1,12 +1,14 @@
 import {memoryModel} from './provider-catalog';
+import {ModelTestResponse} from './model-test-response';
+import './model-test-workspace.css';
 import {useProviderAccess} from './provider-access';
 import {modelTasks,modelFeatures,featureLabels} from './model-capabilities';
 import {CatalogBatch} from './catalog-batch';
-import {backfillModels,newModels,providers} from './provider-catalog';
+import {backfillModels,newModels,providers,providerFor,stored} from './provider-catalog';
 import {ProviderPanel,ProviderList} from './provider-panel';
 import {providerKey,serverModel,serverChat} from './provider-catalog';
 import {useEffect,useRef,useState} from 'react';
-import {platformModelSnapshot,platformProviderState,syncPlatformModels} from './platform-model-sync';
+import {platformModelSnapshot,platformProviderState,syncPlatformModels,publishedModelCatalog} from './platform-model-sync';
 import {ModelCatalogRow} from './model-catalog-row';
 import type {Model,Store,User} from './identity';
 import {activeUser,audit} from './identity';
@@ -60,7 +62,9 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const [imageChoicesText,setImageChoicesText]=useState({sizes:'',qualities:''});
  const [testing,setTesting]=useState<number|null>(null),[key,setKey]=useState(''),[question,setQuestion]=useState('你好，请介绍一下你的能力。'),[result,setResult]=useState(''),[busy,setBusy]=useState(false);
  const [testMode,setTestMode]=useState<'text'|MediaTask>('text'),[preview,setPreview]=useState<{url:string;task:MediaTask}|undefined>();
+ const [testResponse,setTestResponse]=useState<{text:string;model:string}|undefined>(),[copyStatus,setCopyStatus]=useState('');
  const [otherKey,setOtherKey]=useState(false);
+ const [publishing,setPublishing]=useState(false);
  const [providerShortcut,setProviderShortcut]=useState(0);
  const [deleting,setDeleting]=useState<number|null>(null);
  const [disabling,setDisabling]=useState<number|null>(null),[reviewUpdate,setReviewUpdate]=useState(false);
@@ -74,7 +78,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const mediaProtocolDraft=useRef(false);
  const editSnapshot=useRef({original:'',draft:''});
  const showing=editing!==null||testing!==null||deleting!==null||disabling!==null;
- const close=()=>{setPendingCurrency(null);abort.current?.abort();setPendingMediaProtocol(null);setEditing(null);setTesting(null);setDeleting(null);setDisabling(null);setReviewUpdate(false);setDiscardPrompt(false);setReviewWarnings([]);setReviewReferences(false);setKey('');setOtherKey(false);setResult('');setBusy(false);setPreview(undefined)};
+ const close=()=>{setPendingCurrency(null);abort.current?.abort();setPendingMediaProtocol(null);setEditing(null);setTesting(null);setDeleting(null);setDisabling(null);setReviewUpdate(false);setDiscardPrompt(false);setReviewWarnings([]);setReviewReferences(false);setKey('');setOtherKey(false);setResult('');setBusy(false);setPreview(undefined);setTestResponse(undefined);setCopyStatus('')};
  useEffect(()=>{if(pendingMediaProtocol)protocolCancelRef.current?.focus()},[pendingMediaProtocol]);
  useEffect(()=>{if(configSection!=='connection'||!media)setPendingMediaProtocol(null)},[configSection,!!media]);
  function cancelMediaSwitch(){setPendingMediaProtocol(null);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-media-field="protocol"]')?.focus())}
@@ -233,6 +237,28 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   setStore(audit({...store,models:store.models.map(x=>x.id===m.id?{...x,enabled:!x.enabled}:x)},actor,(m.enabled?'停用':'启用')+'模型 '+m.name));
   if(confirmed)close();notify(m.enabled?'模型已停用。':'模型已启用。');
  }
+ // Testing a connection does not publish it. Publish the saved provider
+ // credential and the configured rates, never the temporary test key.
+ async function publishTestedModel(){
+  if(catalogGuard!=='ready'){setResult('请先处理模型目录同步状态。');return}
+  const current=latestStore.current,m=current.models.find(x=>x.id===testing),actor=activeUser(current,user.id);
+  if(publishing||!m||!actor||!canManageAdminPage(current,actor,'模型管理'))return;
+  const p=providerFor(m);
+  if(!p||!stored(actor.id,p)){setResult('请先将此供应商密钥保存到服务端，再发布模型。');return}
+  if(!configuredModel(m)||!validModelPointRates(m.pointRates)){setResult('请先配置文本接入及有效的输入、输出积分费率。');return}
+  const next=m.enabled?current:audit({...current,models:current.models.map(x=>x.id===m.id?{...x,enabled:true}:x)},actor,'启用模型 '+m.name);
+  setPublishing(true);setResult('');
+  try{
+   if(next!==current){
+    persistEditorStore(next,current);
+    testSnapshot.current=JSON.stringify(next.models.find(x=>x.id===m.id));
+    latestStore.current=next;setStore(next)
+   }
+   await syncPlatformModels(platformModelSnapshot(next,actor.id));
+   setResult('模型已启用并同步，师生可使用此模型。');
+  }catch(e){setResult('同步未完成，请重试。'+(e instanceof Error?e.message:''))}
+  finally{setPublishing(false)}
+ }
  function confirmDelete(){
   if(deleting===null||!authorized())return;
   const next=removeModel(store,user,deleting);
@@ -242,7 +268,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  async function test(){
   const m=store.models.find(x=>x.id===testing),c=m&&modelConnection(m);if(!m||busy||!authorized()||(testMode==='text'&&!c))return;
   if(JSON.stringify(m)!==testSnapshot.current){setKey('');setResult('模型配置已变更，请关闭后重新打开测试。');return}
-  const controller=new AbortController();abort.current=controller;setBusy(true);setResult('');setPreview(undefined);
+  const controller=new AbortController();abort.current=controller;setBusy(true);setResult('');setPreview(undefined);setTestResponse(undefined);setCopyStatus('');
   try{
    if(testMode==='text'&&c){
     const auth=authorizeToken(store,user,m.id,'模型连接测试','平台');
@@ -252,7 +278,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
      const current=latestStore.current,next=settleToken(current,user,auth,r);
      if(next===current)throw Error('本轮未结算，请检查模型配置。');
      persistEditorStore(next,current);setStore(next);
-     setResult(r.text+'\n模型 · '+r.model+' · 平台用量已记录');
+     setTestResponse({text:r.text,model:r.model});
     }
    }else if(testMode!=='text'&&m.mediaBilling&&validMediaBilling(m,m.mediaBilling)){
     const r=await generateMedia(m.mediaBilling,m.name,testMode,question,testMode==='image-generation'?1:5,key||shared,controller.signal);
@@ -276,7 +302,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   ...(validMediaBilling(current,current.mediaBilling)?mediaTasks.filter(t=>!!current.mediaBilling?.rates[t]):[])
  ]:[];
  const testChanged=testing!==null&&(!current||JSON.stringify(current)!==testSnapshot.current);
- useEffect(()=>{if(testChanged){abort.current?.abort();setKey('');setResult('');setPreview(undefined);setBusy(false)}},[testChanged]);
+ useEffect(()=>{if(testChanged){abort.current?.abort();setKey('');setResult('');setTestResponse(undefined);setPreview(undefined);setBusy(false)}},[testChanged]);
  const deleteModel=store.models.find(m=>m.id===deleting),references=deleting===null?[]:modelReferences(store,deleting);
  const disableModel=store.models.find(m=>m.id===disabling),disableRefs=disabling===null?[]:modelReferences(store,disabling);
  const updateRefs=typeof editing==='number'?modelReferences(store,editing):[];
@@ -286,9 +312,49 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const providerState=platformProviderState(user.id);
  const syncSnapshot=JSON.stringify(platformModelSnapshot(store,user.id));
  const [syncError,setSyncError]=useState(''),[syncRetry,setSyncRetry]=useState(0);
+ const [published,setPublished]=useState<Model[]|null>(null);
+ const [catalogGuard,setCatalogGuard]=useState<'loading'|'ready'|'conflict'|'error'>('loading');
+ const [catalogRetry,setCatalogRetry]=useState(0);
+ useEffect(()=>{
+  const controller=new AbortController();
+  publishedModelCatalog(controller.signal).then(r=>{
+   if(!controller.signal.aborted&&Array.isArray(r.models))setPublished(r.models);
+   else if(!controller.signal.aborted)setCatalogGuard('error');
+  }).catch(()=>{if(!controller.signal.aborted)setCatalogGuard('error')});
+  return()=>controller.abort();
+ },[user.id,catalogRetry]);
+ useEffect(()=>{
+  if(catalogGuard!=='loading'||published===null||providerState==='unavailable')return;
+  const signature=(items:{id:number;provider:string;name:string;inputRate:string;outputRate:string}[])=>
+   JSON.stringify(items.map(m=>[m.id,m.provider,m.name,Number(m.inputRate),Number(m.outputRate)]).sort((a,b)=>Number(a[0])-Number(b[0])));
+  const remote=published.map(m=>({id:m.id,provider:m.provider,name:m.name,inputRate:m.pointRates?.inputRate||'',outputRate:m.pointRates?.outputRate||''}));
+  setCatalogGuard(!remote.length||signature(remote)===signature(platformModelSnapshot(store,user.id))?'ready':'conflict');
+ },[published,providerState,catalogGuard,store,user.id]);
+ async function resolveCatalog(usePublished:boolean){
+  if(!published||!window.confirm(usePublished?'恢复已发布模型的启用状态和费率？现有其他模型会保留。':'使用当前本地模型覆盖已发布目录？师生端将随之更新。'))return;
+  try{
+   const current=latestStore.current;
+   let next=current;
+   if(usePublished){
+    const models=[...current.models];
+    for(const remote of published){
+     const i=models.findIndex(m=>m.id===remote.id);
+     if(i<0){models.push(remote);continue}
+     const local=models[i],lc=modelConnection(local),rc=modelConnection(remote);
+     if(local.name!==remote.name||local.provider!==remote.provider||!lc||!rc||connectionIdentity(lc)!==connectionIdentity(rc))
+      throw Error('模型编号 '+remote.id+' 的本地配置与已发布模型冲突，请先备份本地目录。');
+     models[i]={...local,enabled:true,pointRates:remote.pointRates};
+    }
+    next={...current,models,nextModelId:Math.max(current.nextModelId||1,...models.map(m=>m.id+1))};
+    persistEditorStore(next,current);latestStore.current=next;setStore(next);
+   }
+   await syncPlatformModels(platformModelSnapshot(next,user.id));
+   setCatalogGuard('ready');setSyncError('');notify('模型目录已同步。');
+  }catch(e){setSyncError(e instanceof Error?e.message:'同步失败，请重试。')}
+ }
  const syncedSnapshot=useRef<string|undefined>(undefined);
  useEffect(()=>{
-  if(providerState==='unavailable'||!canManageAdminPage(store,user,'模型管理'))return;
+  if(catalogGuard!=='ready'||providerState==='unavailable'||!canManageAdminPage(store,user,'模型管理'))return;
   const signature=JSON.stringify([syncSnapshot,providerState,keysVersion,syncRetry]);
   const initial=syncedSnapshot.current===undefined;
   if(initial&&syncSnapshot==='[]')return;
@@ -299,7 +365,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
     .catch(e=>{if(active)setSyncError(e instanceof Error?e.message:'模型目录同步失败。')});
   },400);
   return()=>{active=false;window.clearTimeout(timer)};
- },[user.id,providerState,syncSnapshot,keysVersion,syncRetry]);
+ },[user.id,providerState,syncSnapshot,keysVersion,syncRetry,catalogGuard]);
  const [cap,filterCap]=useState('');
  const filters=[...modelTasks.map(t=>[t,taskLabels[t]]),['image','视觉理解'],['video','视频理解'],['audio','音频理解'],...modelFeatures.map(t=>[t,featureLabels[t]])];
  const matches=(m:Model,k:string)=>!k||declaredTasks(m).some(t=>t===k)||!!m.features?.some(f=>f===k)||supportsText(m)&&!!m.inputs?.some(t=>t===k);
@@ -378,7 +444,14 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
 <ConfigHelp>仅同一供应商的匹配地址可复用密钥。自定义地址需单独提供密钥。</ConfigHelp></>:null;
 
  return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">共 {store.models.length} 个模型 · {store.models.filter(m=>m.enabled).length} 个已启用 · {store.models.filter(m=>!declaredTasks(m).length).length} 个待确认能力</p><p className="muted">课程答疑和技能创建自动使用已启用、具备文本能力和积分费率的服务端模型。</p>{syncError&&<p role="alert">模型目录同步失败 · {syncError} <button onClick={()=>setSyncRetry(n=>n+1)}>重试同步</button></p>}</div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
- <div className="vendor-layout">
+   {catalogGuard==='conflict'&&<div className="model-catalog-recovery" role="status">
+    <strong>本地目录与已发布目录不同</strong>
+    <p>服务端保存了 {published?.length||0} 个已发布模型。可恢复其启用状态和费率，无需重新输入密钥。同步前请先选择使用哪份配置。</p>
+    <div className="actions"><button className="primary" onClick={()=>void resolveCatalog(true)}>恢复已发布模型</button>
+     <button onClick={()=>void resolveCatalog(false)}>使用本地目录同步</button></div>
+   </div>}
+   {catalogGuard==='error'&&<p role="alert">无法读取已发布模型目录，同步暂缓。 <button onClick={()=>{setPublished(null);setCatalogGuard('loading');setCatalogRetry(n=>n+1)}}>重新检查</button></p>}
+   <div className="vendor-layout">
  <ProviderList owner={user.id} models={store.models} value={vendor} onChange={v=>{chooseVendor(v);setProviderShortcut(0);resetFilters()}}/>
  <div className="vendor-main">
  {selectedProvider?<ProviderPanel key={vendor+':'+providerShortcut} startWithKey={providerShortcut>0} p={selectedProvider} models={store.models} onChange={()=>updateKeys(n=>n+1)} owner={user.id} onImport={(p,names,hints)=>{
@@ -413,7 +486,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  {!!filtered.length&&<div className="points-pagination"><span>共 {filtered.length} 个模型{pages>1&&(' · 第 '+currentPage+'/'+pages+' 页')}</span>{pages>1&&<><button disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>上一页</button><button disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>下一页</button></>}</div>}
  </>:<div className="vendor-empty"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="M16 3 30 10 16 17 2 10Z M2 16l14 7 14-7M2 22l14 7 14-7"/></svg><strong>暂无已导入的模型</strong><p>{selectedProvider?'同步供应商目录，或手动添加模型 ID。':'点击新增模型配置接入方式。'}</p></div>}
  </div></div>
- {showing&&<div className="overlay" onClick={dismiss}><div className={'modal '+(editing!==null?'model-config-modal'+(managed?' managed-drawer':''):'')} ref={dialog} role="dialog" aria-modal="true" aria-label={disabling!==null?'停用模型':deleting!==null?'删除模型':editing!==null?'模型配置':'测试模型'} onClick={e=>e.stopPropagation()}>
+ {showing&&<div className="overlay" onClick={dismiss}><div className={'modal '+(editing!==null?'model-config-modal'+(managed?' managed-drawer':''):testing!==null?'model-test-modal':'')} ref={dialog} role="dialog" aria-modal="true" aria-label={disabling!==null?'停用模型':deleting!==null?'删除模型':editing!==null?'模型配置':'测试模型'} onClick={e=>e.stopPropagation()}>
  <div className="modal-head"><h2>{disabling!==null?'停用模型':deleting!==null?'删除模型':editing==='new'?'新增模型':editing!==null?'配置模型':'测试模型'}</h2><button onClick={dismiss} aria-label="关闭">×</button></div>
  {disabling!==null?<><p>确定停用模型「{disableModel?.name||'已移除模型'}」？</p>
  <p className="muted">停用后，服务将无法继续调用此模型，已配置的备用模型可能接替。</p>
@@ -444,25 +517,44 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  {discardPrompt&&<div role="alert"><strong>放弃尚未保存的修改？</strong><p>本次填写的内容将丢失。</p></div>}
  {reviewUpdate&&<div role="alert"><strong>请确认保存</strong>{reviewWarnings.map(w=><p key={w}>{w}</p>)}{reviewReferences&&!!updateRefs.length&&<ul>{updateRefs.map((ref,i)=><li key={i}>{ref}</li>)}</ul>}</div>}</div>}
  <div className="modal-actions">{discardPrompt?<><button type="button" autoFocus onClick={()=>setDiscardPrompt(false)}>继续编辑</button><button type="button" className="danger" onClick={close}>放弃修改</button></>:reviewUpdate?<><button type="button" onClick={()=>setReviewUpdate(false)}>返回修改</button><button className="primary" type="button" onClick={()=>save(true)}>确认保存</button></>:<><button type="button" onClick={dismiss}>取消</button><button className="primary" type="submit" disabled={!!pendingMediaProtocol||!!pendingCurrency}>保存模型</button></>}</div>
- </form>:current&&(currentConnection||validMediaBilling(current,current.mediaBilling))?<form onSubmit={e=>{e.preventDefault();void test()}}>
- <p>{current.name}</p>
- {testModes.length>1?<label className="field">测试类型<select value={testMode} disabled={busy||testChanged} onChange={e=>{const mode=e.target.value as 'text'|MediaTask;setTestMode(mode);setQuestion(mode==='text'?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setPreview(undefined);setKey('');setOtherKey(false)}}>
+ </form>:current&&(currentConnection||validMediaBilling(current,current.mediaBilling))?<form className="model-test-workspace" onSubmit={e=>{e.preventDefault();void test()}}>
+ <div className="model-test-columns">
+ <section className="model-test-input">
+ <div className="model-test-section-title"><h3>测试配置</h3><p>选择能力并输入测试内容。</p></div>
+ <div className="model-test-model"><small>当前模型</small><strong>{current.name}</strong><span>{current.provider}</span></div>
+ {testModes.length>1?<label className="field">测试类型<select value={testMode} disabled={busy||testChanged} onChange={e=>{const mode=e.target.value as 'text'|MediaTask;setTestMode(mode);setQuestion(mode==='text'?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setTestResponse(undefined);setPreview(undefined);setKey('');setOtherKey(false)}}>
  {configuredModel(current)&&<option value="text">文本对话</option>}
  {validMediaBilling(current,current.mediaBilling)&&mediaTasks.filter(t=>!!current.mediaBilling?.rates[t]).map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}
  </select></label>:<p className="muted">测试类型 · {testMode==='text'?'文本对话':mediaTaskLabels[testMode]}</p>}
- <p className="muted">请求地址 · {testMode==='text'&&currentConnection?modelDestination(currentConnection,current.name):current.mediaBilling?mediaRequestDestination(current.mediaBilling.protocol,current.mediaBilling.endpoint,current.mediaBilling.paths):'未配置'}</p>
- <p className="muted">{(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')?'请求将从当前浏览器发送至配置的本地服务。localhost 指当前设备。HTTPS 页面可能无法访问 HTTP 服务。':testMode==='text'&&currentConnection?.transport==='proxy'?'测试将通过配置的代理发送密钥，可能产生费用。请确认代理可信。':'测试会向配置的云端发送问题和密钥，可能产生费用。请使用限额测试密钥。'}</p>
+ <details className="model-test-endpoint"><summary>查看请求地址</summary><code>{testMode==='text'&&currentConnection?modelDestination(currentConnection,current.name):current.mediaBilling?mediaRequestDestination(current.mediaBilling.protocol,current.mediaBilling.endpoint,current.mediaBilling.paths):'未配置'}</code></details>
+ <p className="model-test-notice">{(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')?'请求将从当前浏览器发送至配置的本地服务。localhost 指当前设备。HTTPS 页面可能无法访问 HTTP 服务。':testMode==='text'&&currentConnection?.transport==='proxy'?'测试将通过配置的代理发送密钥，可能产生费用。请确认代理可信。':'测试会向配置的云端发送问题和密钥，可能产生费用。请使用限额测试密钥。'}</p>
  {busy&&<p className="muted">停止等待后，服务仍可能已处理请求并计费。</p>}
  {testChanged&&<p role="alert">模型配置已变更。请关闭窗口并重新测试。</p>}
  {savedKey&&!otherKey&&<p role="status" className="muted">已使用供应商密钥，无需重复输入。</p>}
  {!savedKey&&!localTest&&testProvider&&!otherKey&&<p role="status" className="muted">未识别到可复用的供应商密钥。<button type="button" onClick={configureTestProvider}>前往供应商配置</button></p>}
- {!localTest&&(savedKey||testProvider)&&<button type="button" disabled={busy} onClick={()=>{setOtherKey(!otherKey);setKey('');setResult('');setPreview(undefined)}}>{otherKey?'取消临时密钥':'使用其他密钥'}</button>}
- {showKey&&<label className="field">{otherKey?'临时 API Key':'API Key'}{localTest?'（可选）':''}<input type="password" autoComplete="off" disabled={busy||testChanged} required={!localTest} value={key} onChange={e=>{setKey(e.target.value);setResult('');setPreview(undefined)}}/>{otherKey&&<small className="muted">仅用于本次测试，关闭窗口后清除。</small>}</label>}
- <label className="field">{testMode==='text'?'测试问题':'生成内容'}<textarea required disabled={busy||testChanged} maxLength={2000} value={question} onChange={e=>{setQuestion(e.target.value);setResult('');setPreview(undefined)}}/></label>
+ {!localTest&&(savedKey||testProvider)&&<button type="button" disabled={busy} onClick={()=>{setOtherKey(!otherKey);setKey('');setResult('');setTestResponse(undefined);setPreview(undefined)}}>{otherKey?'取消临时密钥':'使用其他密钥'}</button>}
+ {showKey&&<label className="field">{otherKey?'临时 API Key':'API Key'}{localTest?'（可选）':''}<input type="password" autoComplete="off" disabled={busy||testChanged} required={!localTest} value={key} onChange={e=>{setKey(e.target.value);setResult('');setTestResponse(undefined);setPreview(undefined)}}/>{otherKey&&<small className="muted">仅用于本次测试，关闭窗口后清除。</small>}</label>}
+ <label className="field">{testMode==='text'?'测试问题':'生成内容'}<textarea required disabled={busy||testChanged} maxLength={2000} value={question} onChange={e=>{setQuestion(e.target.value);setResult('');setTestResponse(undefined);setCopyStatus('');setPreview(undefined)}}/></label>
  {testMode!=='text'&&<p className="muted">测试将生成真实媒体，可能产生供应商费用。{testMode==='image-generation'?'请求生成 1 张图片。':current.mediaBilling?.protocol==='openai-speech'?'语音长度由输入内容决定。':'请求的音视频时长上限为 5 秒。'}此测试不扣平台积分。</p>}
- {preview&&(preview.task==='image-generation'?<img src={preview.url} alt="测试生成的图片" style={{maxWidth:'100%',maxHeight:240}}/>:preview.task==='speech-synthesis'?<audio controls src={preview.url}/>:<video controls src={preview.url} style={{maxWidth:'100%',maxHeight:240}}/>)}
- {result&&<pre role="status" style={{whiteSpace:'pre-wrap'}}>{result}</pre>}
- <div className="modal-actions"><button type="button" onClick={close}>{busy?'停止并关闭':'关闭'}</button><button type="submit" className="primary" disabled={busy||testChanged||!question.trim()||!localTest&&(showKey?!key.trim():!savedKey)}>{busy?'测试中…':'发送测试'}</button></div>
+ </section>
+ <section className="model-test-output" aria-label="测试结果">
+  <div className="model-test-output-head"><div className="model-test-section-title"><h3>测试结果</h3><p>模型回复和生成的媒体将在这里显示。</p></div>
+   {testResponse&&<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(testResponse.text);setCopyStatus('已复制')}catch{setCopyStatus('复制失败，请手动选择文本')}}}>{copyStatus||'复制回复'}</button>}</div>
+  <div className="model-test-result-scroll" aria-live="polite">
+   {busy?<div className="model-test-placeholder" role="status">正在等待模型响应…</div>:<>
+    {testResponse&&<><div className="model-test-result-meta">响应模型 · {testResponse.model} · 平台用量已记录</div><ModelTestResponse text={testResponse.text}/></>}
+    {preview&&(preview.task==='image-generation'?<img src={preview.url} alt="测试生成的图片"/>:preview.task==='speech-synthesis'?<audio controls src={preview.url}/>:<video controls src={preview.url}/>)}
+    {result&&<p role="status" className="model-test-result-message">{result}</p>}
+    {!testResponse&&!preview&&!result&&<div className="model-test-placeholder">发送测试后查看结果</div>}
+   </>}
+  </div>
+  {testMode==='text'&&testResponse&&<div className="model-test-publish">
+   <p className="muted">{current.enabled?'模型已启用，可重新同步到师生端。':'测试成功仅代表接口可用。启用并同步后，师生才能使用。'}</p>
+   <button type="button" disabled={publishing||testChanged||busy} onClick={()=>void publishTestedModel()}>{publishing?'正在同步…':current.enabled?'同步到师生端':'启用并同步到师生端'}</button>
+  </div>}
+ </section>
+ </div>
+ <div className="modal-actions model-test-actions"><button type="button" onClick={close}>{busy?'停止并关闭':'关闭'}</button><button type="submit" className="primary" disabled={busy||testChanged||!question.trim()||!localTest&&(showKey?!key.trim():!savedKey)}>{busy?'测试中…':'发送测试'}</button></div>
  </form>:<><p role="alert">模型已删除或接入配置已失效。</p><div className="modal-actions"><button onClick={close}>关闭</button></div></>}</div></div>}
  </section>
 }

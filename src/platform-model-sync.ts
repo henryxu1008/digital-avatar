@@ -1,7 +1,11 @@
-import type {Store} from './identity';
+import type {Model,Store} from './identity';
 import {providerFor,stored,serverAvailable,providers} from './provider-catalog';
 import {automaticTextModels} from './smart-model-routing';
 import {courseAIGateway} from './course-ai-gateway';
+
+export function publishedModelCatalog(signal?:AbortSignal){
+ return courseAIGateway<{models:Model[]}>('platform-model-catalog',{},signal);
+}
 
 // Only server-stored provider credentials can be shared with other accounts.
 export function platformModelSnapshot(store:Store,owner:string){

@@ -78,6 +78,12 @@ test('platform catalog automatically supplies course and skill models without se
  assert.equal((await handle(request('学生端','S001',{action:'platform-model-sync',models}))).status,403);
  assert.equal((await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'platform-secret'})).status,200);
  assert.equal((await manager({action:'platform-model-sync',models})).body.count,1);
+ const catalog=await manager({action:'platform-model-catalog'});
+ assert.equal(catalog.status,200);
+ assert.equal(catalog.body.models[0].name,'gpt-test');
+ assert.equal(catalog.body.models[0].pointRates.inputRate,'2');
+ assert.equal(JSON.stringify(catalog.body).includes('platform-secret'),false);
+ assert.equal((await handle(request('学生端','S001',{action:'platform-model-catalog'}))).status,403);
  const course=JSON.parse(data.get('course-ai:config:17')),skill=JSON.parse(data.get('skill:config'));
  assert.equal(course.model,'gpt-test');assert.equal(skill.model,'gpt-test');
  assert.equal(JSON.stringify([course,skill]).includes('platform-secret'),false);
@@ -273,7 +279,7 @@ test('provider credentials survive restart, stay bound to the account and never 
   if(options.method==='POST'){
    assert.equal(String(url),'https://api.openai.com/v1/chat/completions');
    assert.equal(JSON.parse(options.body).model,'demo');
-   return Response.json({choices:[{message:{content:'output'}}]});
+   return Response.json({choices:[{message:{content:'output'}}],usage:{prompt_tokens:12,completion_tokens:8}});
   }
   assert.equal(String(url),'https://api.openai.com/v1/models');
   return Response.json({data:[{id:'demo'}]});
@@ -294,7 +300,10 @@ test('provider credentials survive restart, stay bound to the account and never 
  assert.equal((await send('status',{owner},'A002')).status,403);
  assert.deepEqual((await send('list',{cursor:'',page:1})).body.catalog.data,[{id:'demo'}]);
  const chat={model:'demo',input:'input',system:'system',endpoint:'https://example.invalid'};
- assert.equal((await send('chat',chat)).body.text,'output');
+ const response=await send('chat',chat);
+ assert.equal(response.body.text,'output');
+ assert.equal(response.body.inputTokens,12);
+ assert.equal(response.body.outputTokens,8);
  assert.equal((await send('clear')).status,200);
  assert.equal((await send('chat',chat)).status,409);
 });

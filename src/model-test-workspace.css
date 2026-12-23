@@ -1,0 +1,48 @@
+.model-test-modal.modal{width:min(1080px,95vw);max-width:1080px;height:min(740px,90dvh);max-height:90dvh;padding:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #dfe2ee;border-radius:18px;background:#fff;box-shadow:0 24px 72px #20254226}
+.model-test-modal>.modal-head{padding:18px 24px;margin:0;border-bottom:1px solid #e6e8f1;flex:none}
+.model-test-modal>.modal-head h2{margin:0;font-size:20px;color:#292e45}
+.model-test-workspace{display:flex;flex-direction:column;flex:1;min-height:0}
+.model-test-columns{display:grid;grid-template-columns:minmax(260px,34%) minmax(0,1fr);gap:18px;flex:1;min-height:0;padding:20px 24px}
+.model-test-input,.model-test-output{min-width:0;min-height:0;border:1px solid #e1e4ef;border-radius:13px;padding:16px}
+.model-test-input{display:flex;flex-direction:column;gap:10px;overflow:auto;background:#fafaff}
+.model-test-output{display:flex;flex-direction:column;background:#fff}
+.model-test-section-title h3{font-size:16px;margin:0;color:#30354d}
+.model-test-section-title p{font-size:12px;color:#68728a;margin:4px 0 0;line-height:1.5}
+.model-test-model{display:grid;gap:4px;padding:12px;background:#efedff;border:1px solid #e1dcff;border-radius:10px;overflow-wrap:anywhere}
+.model-test-model small,.model-test-model span{font-size:12px;color:#646a83}
+.model-test-model strong{font-size:15px;color:#423b87}
+.model-test-input .field{display:flex;flex-direction:column;gap:6px;margin:0;font-size:13px}
+.model-test-input textarea{width:100%;min-height:105px;resize:vertical}
+.model-test-input>button{align-self:flex-start;font-size:12px}
+.model-test-endpoint{font-size:12px;color:#626c86;overflow-wrap:anywhere}
+.model-test-endpoint summary{cursor:pointer}
+.model-test-endpoint code{display:block;margin-top:6px;white-space:normal}
+.model-test-notice{font-size:12px;line-height:1.55;color:#655d80;background:#f1effb;border-radius:8px;padding:10px;margin:0}
+.model-test-input p.muted,.model-test-input [role=alert]{font-size:12px;margin:0;line-height:1.5}
+.model-test-output-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:14px}
+.model-test-output-head button{font-size:12px;white-space:nowrap;padding:7px 10px}
+.model-test-result-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border:1px solid #e8eaf3;border-radius:10px;padding:16px;scrollbar-width:thin}
+.model-test-placeholder{display:grid;place-items:center;min-height:120px;color:#758098;font-size:13px;text-align:center}
+.model-test-result-meta{font-size:12px;color:#53627c;background:#f3f4fa;border-radius:7px;padding:8px 10px;margin-bottom:14px;overflow-wrap:anywhere}
+.model-test-response{color:#343b52;font-size:14px;line-height:1.75;overflow-wrap:anywhere}
+.model-test-response h4{font-size:16px;color:#30334e;margin:16px 0 5px}
+.model-test-response p,.model-test-response ul,.model-test-response ol{margin:7px 0}
+.model-test-response ul,.model-test-response ol{padding-left:22px}
+.model-test-response pre{overflow:auto;background:#f3f4fa;border-radius:8px;padding:12px;white-space:pre}
+.model-test-response code{font-size:12px;background:#f1f0f8;border-radius:4px;padding:2px 4px}
+.model-test-response hr{border:0;border-top:1px solid #e7e8f1;margin:14px 0}
+.model-test-result-scroll img,.model-test-result-scroll video,.model-test-result-scroll audio{max-width:100%;max-height:100%}
+.model-test-result-message{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:#5b627b}
+.model-test-actions.modal-actions{margin:0;padding:14px 24px;border-top:1px solid #e6e8f1;display:flex;justify-content:flex-end;gap:9px;flex:none}
+.model-test-publish,.model-catalog-recovery{padding:12px 14px;border:1px solid #dedbf5;border-radius:10px;background:#f5f3ff}
+.model-test-publish{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap}
+.model-test-publish p,.model-catalog-recovery p{margin:0;line-height:1.5}
+.model-catalog-recovery{display:grid;gap:10px;margin-bottom:16px}
+@media(max-width:700px){
+ .model-test-modal.modal{height:92dvh;max-height:92dvh;border-radius:14px}
+ .model-test-columns{grid-template-columns:1fr;grid-template-rows:auto minmax(180px,1fr);overflow:auto;gap:10px;padding:12px}
+ .model-test-input,.model-test-output{padding:12px}
+ .model-test-input{overflow:visible}
+ .model-test-input textarea{min-height:75px}
+ .model-test-actions.modal-actions{padding:10px 12px}
+}
