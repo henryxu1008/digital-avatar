@@ -40,6 +40,7 @@ try{
    config={...config,...body.config,revision:config.revision+1};await route.fulfill({json:{config}});return;
   }
   if(body.action==='provider-status'){await route.fulfill({json:{saved:[]}});return}
+  if(body.action==='platform-model-catalog'){await route.fulfill({json:{models:[]}});return}
   assert.equal(body.action,'generate');
   calls++;
   await route.fulfill({json:{text:JSON.stringify({name:'案例分析平台技能',description:'分析案例',instruction:'区分事实与推论。'}),inputTokens:100,outputTokens:50,points:0,model:'test-model'}});

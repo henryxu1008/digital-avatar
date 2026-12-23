@@ -540,7 +540,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <section className="model-test-output" aria-label="测试结果">
   <div className="model-test-output-head"><div className="model-test-section-title"><h3>测试结果</h3><p>模型回复和生成的媒体将在这里显示。</p></div>
    {testResponse&&<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(testResponse.text);setCopyStatus('已复制')}catch{setCopyStatus('复制失败，请手动选择文本')}}}>{copyStatus||'复制回复'}</button>}</div>
-  <div className="model-test-result-scroll" aria-live="polite">
+  <div className="model-test-result-scroll" role="status" aria-live="polite">
    {busy?<div className="model-test-placeholder" role="status">正在等待模型响应…</div>:<>
     {testResponse&&<><div className="model-test-result-meta">响应模型 · {testResponse.model} · 平台用量已记录</div><ModelTestResponse text={testResponse.text}/></>}
     {preview&&(preview.task==='image-generation'?<img src={preview.url} alt="测试生成的图片"/>:preview.task==='speech-synthesis'?<audio controls src={preview.url}/>:<video controls src={preview.url}/>)}
