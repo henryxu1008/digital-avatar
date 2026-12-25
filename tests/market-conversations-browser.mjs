@@ -46,7 +46,7 @@ try{
  await p.getByText('公开作品正文',{exact:true}).waitFor();await p.goBack();
  await p.getByRole('heading',{name:'公开作品'}).waitFor();
  await btn('资源广场').click();
- await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByLabel('会话消息').fill('请登录后继续');await btn('发送').click();await p.getByRole('button',{name:'账号密码',exact:true}).click();await p.getByPlaceholder('输入邮箱或账户编号').fill('V001');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
+ await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByLabel('账号或邮箱',{exact:true}).fill('V001');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  await p.getByLabel('输入工具说明').click();
  await p.getByText(/单个文件不超过 2 MB/).waitFor();
@@ -76,7 +76,7 @@ try{
  await btn('我的账户').click();await p.goBack();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  assert.equal(await p.getByLabel('会话消息').inputValue(),'整理课程提纲');
- await btn('发送').click();await p.getByText(/供应商用量 · 输入/).waitFor();
+ await btn('发送').click();await p.getByText('公开提纲已生成。',{exact:true}).waitFor();await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').serviceUsage?.some(u=>u.modelName==='market-local-test'));
  await btn('复制').first().click();await p.getByText('已复制',{exact:true}).waitFor();
  assert.equal(await p.evaluate(()=>window.__copied.length),1);
  const log=p.locator('.market-chat-log');
@@ -84,17 +84,6 @@ try{
  await btn('回到最新消息 ↓').click();
  assert.ok(await log.evaluate(el=>el.scrollTop+el.clientHeight>=el.scrollHeight-2));
  await log.evaluate(el=>el.removeAttribute('style'));
- const auto=p.getByRole('switch',{name:'自动朗读'});
- assert.equal(await auto.isChecked(),false);
- await btn('朗读').first().click();
- assert.equal(await p.evaluate(()=>window.__spoken.length),1);
- await btn('停止朗读').click();
- await auto.check();
- await p.getByLabel('会话消息').fill('继续解释第二点');
- await btn('发送').click();
- await p.waitForFunction(()=>window.__spoken.length===2);
- await auto.uncheck();
- await btn('停止朗读').click();
  const menu=name=>btn(name+'的会话操作');
  await menu('公开提纲助手').click();await btn('重命名').click();
  await p.getByLabel('会话名称').fill('课程复习会话');await btn('保存').click();

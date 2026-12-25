@@ -33,8 +33,8 @@ try{
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的作品'));await p.reload();
  await connect(student);
  await button(p,'＋ 创建作品').click();let d=p.getByRole('dialog',{name:'作品编辑'});
- await d.getByRole('button',{name:/课程成果/}).click();await d.getByLabel('作品名称').fill('服务端作品');await d.getByLabel('作品简介').fill('作品简介');await button(d,'保存草稿').click();
- await button(p,'查看详情').click();d=p.getByRole('dialog',{name:'作品详情'});await d.getByRole('checkbox').check();await button(d,'提交公开审核').click();await d.waitFor({state:'hidden'});
+ await d.getByRole('button',{name:/课程成果/}).click();await d.getByLabel('作品名称').fill('服务端作品');await d.getByLabel('作品简介').fill('作品简介');await button(d,'保存草稿').click();await d.waitFor({state:'hidden'});
+ await p.locator('.community-card').filter({hasText:'服务端作品'}).getByRole('button',{name:'查看详情'}).click();d=p.getByRole('dialog',{name:'作品详情'});await d.getByRole('checkbox').check();await button(d,'提交公开审核').click();await d.waitFor({state:'hidden'});
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('内容审核'));await p.reload();await connect(admin);
  await button(p,'查看详情').click();d=p.getByRole('dialog',{name:'作品详情'});await d.getByLabel('审核决定').selectOption('通过');await d.getByLabel('审核理由').fill('内容符合要求');await button(d,'确认审核').click();await d.waitFor({state:'hidden'});
  const list=await (await fetch(apiOrigin+'/api/community-publications')).json();assert.equal(list.works.length,1);

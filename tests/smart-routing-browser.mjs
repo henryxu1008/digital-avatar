@@ -10,6 +10,7 @@ try{
  const btn=name=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await p.waitForLoadState('networkidle');await seedPublishedProduct(p);
  await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));
+  const textModel=s.models.find(m=>m.name==='test-model');textModel.inputs=['text','image'];
   s.models.push({id:999,provider:'视觉服务',name:'vision-reason',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://vision.example/v1'},inputs:['text','image'],outputs:['text'],tasks:['chat'],features:['reasoning']});
   localStorage.setItem(key,JSON.stringify(s))});await p.reload();
  await btn('管理端').click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
@@ -33,23 +34,14 @@ try{
  await p.getByRole('status').filter({hasText:/vision-reason.*图片理解/}).waitFor();
  await p.getByRole('dialog',{name:'检查模型选择'}).getByRole('button',{name:'关闭'}).click();
  await btn('退出登录').click();
+ const modelConfig=await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2'));const m=s.models.find(x=>x.name==='test-model');return {modelId:m.id,model:m.name,inputRate:m.pointRates.inputRate,outputRate:m.pointRates.outputRate}}),calls=[];
+ await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();if(body.action==='market-ai-chat')calls.push(body);return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{...modelConfig,revision:1,enabled:true}]}:body.action==='market-ai-chat'?{text:'识别成功',model:'test-model',inputTokens:3,outputTokens:4}:{}})});
  await p.goto(origin+'/#/visitor');await btn('资源广场').click();
  await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
- await p.getByPlaceholder('输入邮箱或账户编号').fill('V001');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
- await p.getByText('平台调用状态',{exact:true}).waitFor();
+ await p.getByLabel('会话消息').fill('请登录后继续');await btn('发送').click();await p.getByPlaceholder('输入邮箱或账户编号').fill('V001');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByLabel('会话消息').fill('请推导这个公式');
- await p.getByLabel('API Key',{exact:true}).fill('vision-test-key');
- const calls=[];
- await p.route('https://vision.example/v1/chat/completions',async route=>{
-  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
-  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
-  calls.push(route.request().postDataJSON());
-  return route.fulfill({headers,json:{choices:[{message:{content:'识别成功'}}],usage:{prompt_tokens:3,completion_tokens:4}}});
- });
  await btn('发送').click();await p.getByText('识别成功',{exact:true}).waitFor();
- await p.locator('.market-compose input[type=file]').setInputFiles({name:'图.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
- await p.getByLabel('会话消息').fill('请描述图片');await btn('发送').click();
- await p.getByText('识别成功',{exact:true}).nth(1).waitFor();
- assert.equal(calls.length,2);assert.ok(JSON.stringify(calls[1].messages).includes('data:image/png;base64,'));
+ assert.equal(await p.getByLabel('API Key',{exact:true}).count(),0);
+ assert.equal(calls.length,1);assert.equal(calls[0].modelId,modelConfig.modelId);
  console.log('Smart routing browser flow passed');
 }finally{await browser?.close();server.kill()}

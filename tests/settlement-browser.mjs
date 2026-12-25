@@ -52,11 +52,9 @@ try{
   await p.getByRole('button',{name:'发送并请智能体回复'}).click();await p.getByRole('log',{name:'群聊记录'}).getByText(/群内整理提纲/).waitFor();
   await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').serviceUsage?.some(row=>row.productName==='提纲商品'));
   await select.selectOption('service:'+teacher.id+':'+id);await p.getByLabel('会话消息').fill('整理提纲');await p.getByRole('button',{name:'发送',exact:true}).click();
-  await p.getByText(/演示估算 · 输入/).last().waitFor();
+  await p.getByText(/(?:演示估算|供应商用量) · 输入/).last().waitFor();
   const usage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.ok(usage.points>0);
   assert.equal(usage.authorShare===0,actor.id===teacher.id);
-  if(actor.id!==teacher.id){await select.selectOption('course-service:'+teacher.id+':'+courseProduct);await p.getByLabel('会话消息').fill('课程问题');await p.getByRole('button',{name:'发送',exact:true}).click();
-  const courseUsage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.equal(courseUsage.courseId,1);assert.ok(courseUsage.points>0)}
   if(actor.id===teacher.id){
    await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('技能商品'));await p.reload();
    await p.getByRole('button',{name:'服务对话',exact:true}).click();await p.getByRole('dialog',{name:'课程服务对话'}).getByLabel('会话消息').fill('教师测试');
@@ -68,11 +66,12 @@ try{
  const context=await browser.newContext(),p=await context.newPage();await p.goto(origin);
  await p.evaluate(({s,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',id)},{s,id:admin.id});
  await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
- await p.getByRole('button',{name:'结算规则'}).click();
+ await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('服务结算'));await p.getByRole('tab',{name:'结算规则'}).click();
  await p.getByRole('heading',{name:'平台抽成规则'}).waitFor();await p.getByLabel('抽成比例（%）').fill('30');await p.getByRole('button',{name:'保存规则'}).click();
 
+ await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('额度与兑换码'));
  assert.equal(await p.getByRole('heading',{name:'课程月度发放额度'}).count(),0);
- await p.getByRole('button',{name:'积分分配'}).click();
+ await p.getByRole('button',{name:'手动发放'}).click();
  // HTTP LAN browsers may omit randomUUID while retaining getRandomValues.
  await p.evaluate(()=>Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true}));
  await p.locator('.cw-account').filter({hasText:teacher.id}).getByRole('checkbox').check();

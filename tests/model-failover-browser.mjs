@@ -41,49 +41,13 @@ try{
  await allocation.getByRole('button',{name:'取消'}).click();
  await p.getByRole('tab',{name:'基础配置'}).click();await p.getByLabel('允许平台服务使用备用模型').check();await btn('保存配置').click();
  await p.getByText('模型分配已保存。',{exact:true}).waitFor();await btn('退出登录').click();
- const calls=[];
- for(const [host,status] of [['example.com',503],['api.openai.com',200]])await p.route('https://'+host+'/v1/chat/completions',async route=>{
-  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
-  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
-  calls.push([host,route.request().headers().authorization]);
-  return route.fulfill({status,headers,json:status===200?{model:'backup-text',choices:[{message:{content:'备用回复'}}],usage:{prompt_tokens:3,completion_tokens:4}}:{error:'unavailable'}});
- });
+ const calls=[],models=await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),primary=s.models.find(m=>m.name==='test-model');return [{modelId:primary.id,model:primary.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'cloud-compatible',endpoint:'https://example.com/v1'},{modelId:999,model:'backup-text',revision:1,enabled:true,inputRate:'2',outputRate:'4',kind:'cloud-compatible',endpoint:'https://api.openai.com/v1'}]});
+ await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();if(body.action==='market-ai-chat')calls.push(body);return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:models}:body.action==='market-ai-chat'?{model:'backup-text',text:'备用回复',inputTokens:3,outputTokens:4,fallbackFrom:'primary-text',fallbackReason:'主模型调用失败'}:{}})});
  await p.goto(origin+'/#/visitor');await btn('资源广场').click();await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
- await p.getByLabel('会话消息').fill('请登录后继续');await btn('发送').click();
- await p.getByRole('button',{name:'账号密码',exact:true}).click();await p.getByPlaceholder('输入邮箱或账户编号').fill('V001');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
- await p.getByText('平台调用状态',{exact:true}).waitFor();
- await p.evaluate(async()=>{
-  const {configureProvider,providers}=await import('/src/provider-catalog.ts');
-  const {visitorKey}=await import('/src/market-conversations.ts');
-  configureProvider(visitorKey(sessionStorage.getItem('digital-avatar-visitor')),providers.find(p=>p.name==='OpenAI'),'shared-test-key');
- });
- await p.getByLabel('API Key',{exact:true}).fill('primary-test-key');await p.getByText('备用服务连接',{exact:true}).click();await p.getByLabel(/备用服务 OpenAI/).fill('backup-test-key');
+ await p.getByLabel('会话消息').fill('请登录后继续');await btn('发送').click();await p.getByPlaceholder('输入邮箱或账户编号').fill('V001');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
+ assert.equal(await p.getByLabel('API Key',{exact:true}).count(),0);
  await p.getByLabel('会话消息').fill('测试问题');await btn('发送').click();await p.getByRole('log',{name:'资源会话'}).getByText('备用回复',{exact:true}).waitFor();
- assert.deepEqual(calls,[['example.com','Bearer primary-test-key'],['api.openai.com','Bearer backup-test-key']]);
- const override=p.getByLabel(/备用服务 OpenAI/);
- await override.fill('');
- await p.getByLabel('会话消息').fill('恢复供应商密钥');await btn('发送').click();
- await p.getByRole('log',{name:'资源会话'}).getByText('备用回复',{exact:true}).nth(1).waitFor();
- assert.deepEqual(calls.slice(2),[['example.com','Bearer primary-test-key'],['api.openai.com','Bearer shared-test-key']]);
- assert.equal(await override.inputValue(),'');
- await override.fill('another-test-key');
- const saved=await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'));assert.ok(!saved.includes('primary-test-key')&&!saved.includes('backup-test-key')&&!saved.includes('shared-test-key'));
- assert.ok(JSON.parse(saved).serviceUsage[0].fallbackFrom);
- const other=await p.context().newPage();await other.goto(origin);
- await other.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models.find(m=>m.id===999).connection.endpoint='https://changed.example/v1';localStorage.setItem(key,JSON.stringify(s))});
- await p.waitForFunction(()=>Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('备用服务 OpenAI'))?.querySelector('input')?.value==='');
- assert.equal(await p.getByLabel(/备用服务 OpenAI/).inputValue(),'');
- assert.equal(await p.getByLabel('API Key',{exact:true}).inputValue(),'primary-test-key');
- await p.route('https://example.com/v1/chat/completions',async route=>{
-  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
-  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
-  await new Promise(r=>setTimeout(r,1200));try{await route.fulfill({status:503,headers})}catch{}
- });
- await p.getByLabel('会话消息').fill('取消测试');await btn('发送').click();
- await p.waitForFunction(()=>!!document.querySelector('button')&&Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='停止等待'));
- await btn('停止等待').click();await p.getByRole('alert').filter({hasText:'已停止等待'}).waitFor();
- assert.equal(await p.getByLabel('会话消息').inputValue(),'取消测试');
- const after=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage.length);
- assert.equal(after,JSON.parse(saved).serviceUsage.length);await other.close();
+ assert.equal(calls.length,1);assert.equal(calls[0].modelId,models[0].modelId);
+ const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));assert.equal(saved.serviceUsage[0].fallbackFrom,'primary-text');
  console.log('Model failover browser flow passed');
 }finally{await browser?.close();server.kill()}

@@ -51,7 +51,7 @@ try{
  await dialog.getByLabel('确认需要再次发放').check();
  assert.equal(await dialog.getByRole('button',{name:'确认发放'}).isEnabled(),true);
  await dialog.getByRole('button',{name:'取消'}).click();
- await p.getByRole('button',{name:'发放记录',exact:true}).click();
+ await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await p.reload();await p.getByRole('button',{name:'发放记录',exact:true}).click();
  await p.getByLabel('搜索记录').fill('不存在的备注');await p.getByText('暂无符合条件的发放记录。').waitFor();
  await p.getByRole('button',{name:'清除筛选'}).click();
  const recordsPanel=p.locator('section.cw-panel').filter({has:p.getByRole('heading',{name:'发放记录',exact:true})});
@@ -75,7 +75,8 @@ try{
  await row(p).getByText('已停用').waitFor();
  await p.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled),false);
- await p.getByRole('button',{name:'结算规则'}).click();await q.getByRole('button',{name:'结算规则'}).click();
+ await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('服务结算'));await q.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('服务结算'));
+ await p.getByRole('tab',{name:'结算规则'}).click();await q.getByRole('tab',{name:'结算规则'}).click();
  await p.getByLabel('抽成比例（%）').fill('30');await q.getByLabel('抽成比例（%）').fill('40');
  await q.getByRole('button',{name:'保存规则'}).click();
  await p.getByRole('button',{name:'载入最新规则'}).click();assert.equal(await p.getByLabel('抽成比例（%）').inputValue(),'40');
@@ -85,10 +86,10 @@ try{
  // Retrying requires confirmation and never credits successful recipients again.
  await p.evaluate(()=>{
   const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),j=s.creditDistributionJobs[0];
-  s.creditDistributionJobs.unshift({...j,id:'retry-browser-test',sequence:0,batchIds:[],recipients:j.recipients.map((r,i)=>({...r,status:i===0?'failed':'success',...(i===0?{error:'测试失败'}:{})}))});
+  s.creditDistributionJobs.unshift({...j,id:'retry-browser-test',sequence:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),batchIds:[],recipients:j.recipients.map((r,i)=>({...r,status:i===0?'failed':'success',...(i===0?{error:'测试失败'}:{})}))});
   localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));
  });
- await p.reload();await p.getByRole('button',{name:'发放记录',exact:true}).click();
+ await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await p.reload();await p.getByRole('button',{name:'发放记录',exact:true}).click();
  await p.getByRole('button',{name:'重试失败'}).click();
  const retry=p.getByRole('dialog',{name:'确认继续发放'});await retry.getByRole('button',{name:'取消'}).click();
  await p.getByRole('button',{name:'重试失败'}).click();await retry.getByRole('button',{name:'确认重试'}).click();
