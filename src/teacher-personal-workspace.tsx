@@ -1,3 +1,4 @@
+import {ModelTestResponse} from './model-test-response';
 import {useState} from 'react';
 import type {Store,User} from './identity';
 import {knowledgeFor,searchKnowledge,recordKnowledgeHits} from './personal-knowledge';
@@ -16,5 +17,5 @@ export function TeacherPersonalWorkspace({store,user,setStore,notify,onKnowledge
 
 export function PersonalConversation({name,messages,onSend,onClose}:{name:string;messages:{q:string;a:string}[];onSend:(q:string)=>boolean;onClose:()=>void}){
  const [q,setQ]=useState('');
- return <div className="overlay" onClick={onClose}><div className="modal" role="dialog" aria-modal="true" aria-label={'与 '+name+' 对话'} onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>与 {name} 对话</h2><button onClick={onClose}>关闭</button></div><div className="messages" role="log">{messages.length?messages.map((m,i)=><div key={i}><div className="question">{m.q}</div><div className="answer">{m.a}</div></div>):<p className="muted">输入问题开始本地配置测试。</p>}</div><form onSubmit={e=>{e.preventDefault();if(onSend(q)){setQ('')}}}><textarea aria-label="对话问题" maxLength={2000} value={q} onChange={e=>setQ(e.target.value)}/><div className="modal-actions"><button className="primary" disabled={!q.trim()}>发送</button></div></form><small className="muted">本地配置测试不调用正式模型。</small></div></div>
+ return <div className="overlay" onClick={onClose}><div className="modal" role="dialog" aria-modal="true" aria-label={'与 '+name+' 对话'} onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>与 {name} 对话</h2><button onClick={onClose}>关闭</button></div><div className="messages" role="log">{messages.length?messages.map((m,i)=><div key={i}><div className="question">{m.q}</div><div className="answer"><ModelTestResponse text={m.a}/></div></div>):<p className="muted">输入问题开始本地配置测试。</p>}</div><form onSubmit={e=>{e.preventDefault();if(onSend(q)){setQ('')}}}><textarea aria-label="对话问题" maxLength={2000} value={q} onChange={e=>setQ(e.target.value)}/><div className="modal-actions"><button className="primary" disabled={!q.trim()}>发送</button></div></form><small className="muted">本地配置测试不调用正式模型。</small></div></div>
 }

@@ -219,7 +219,7 @@ aside{overflow:hidden;min-height:0}.brand,.nav-label,.side-note{flex-shrink:0}.m
 .student-experiment-workspace .experiment-library-card{min-height:176px}
 .student-experiment-workspace .experiment-library-card .actions{justify-content:flex-end;align-items:center}
 .student-experiment-workspace .experiment-library-card .actions button{min-height:32px;white-space:nowrap}
-.student-experiment-workspace .experiment-library-card .actions button:first-child:not(.primary){margin-right:auto}
+.student-experiment-workspace .experiment-library-card .actions button:first-child:not(.primary){margin-right:0}
 .student-experiment-workspace .experiment-library-card small{overflow-wrap:anywhere}
 .experiment-modal .experiment-detail-block details{border:1px solid #e5e8f1;border-radius:8px;padding:9px 11px;margin:8px 0}
 .experiment-modal .experiment-detail-block details summary{cursor:pointer;color:#39435b;font-size:13px;overflow-wrap:anywhere}
@@ -239,3 +239,5 @@ aside{overflow:hidden;min-height:0}.brand,.nav-label,.side-note{flex-shrink:0}.m
 .workspace-menu-panel button{text-align:left;border:0;padding:8px}
 .workspace-menu-panel button[aria-current=page]{background:#f0edff;color:#5549cd}
 @media(max-width:720px){.workspace-menu-panel{position:fixed;top:auto;left:12px;right:12px;grid-template-columns:repeat(3,minmax(0,1fr));max-height:65vh;overflow:auto}}
+.home-course-teacher{display:flex!important;align-items:center;gap:6px}
+.home-course-teacher-avatar{display:grid;place-items:center;flex:none;width:20px;height:20px;overflow:hidden;border-radius:50%;background:#eeeaff;color:#5844b5;font-size:10px;font-weight:700}

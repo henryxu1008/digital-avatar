@@ -46,6 +46,20 @@ test('class deletion preserves all associations and historical records',()=>{
  const removed=removeClass(s,admin,empty.id);assert.ok(!removed.classes.some(c=>c.id===empty.id));assert.match(removed.audits[0].action,/删除班级/);
 });
 
+test('unlinked course snapshots do not prevent deleting an otherwise empty class',()=>{
+ const base=seedStore(),admin=activeUser(base,'A001'),id='C-ORPHAN';
+ const cls={id,name:'未关联班级',orgId:'O01',teacherId:'',studentIds:[]};
+ const old={...base.courses[0],id:99999,classId:id,courseGroupId:undefined};
+ const s={...base,classes:[...base.classes,cls],courses:[...base.courses,old]};
+ assert.equal(classDeletionIssue(s,id),undefined);
+ const removed=removeClass(s,admin,id);
+ assert.ok(!removed.classes.some(c=>c.id===id));assert.ok(!removed.courses.some(c=>c.id===old.id));
+ assert.deepEqual(removed.archivedCourses.find(c=>c.id===old.id),old);
+ const referenced={...s,works:[...s.works,{...s.works[0],id:99999,courseId:old.id}]};
+ assert.match(classDeletionIssue(referenced,id),/作业与测验/);
+ assert.equal(removeClass(referenced,admin,id),referenced);
+});
+
 test('existing disabled students can be retained, and removed students cannot be restored by a pending import',()=>{
  let s=seedStore();const admin=activeUser(s,'A001'),teacher=activeUser(s,'T001');
  s={...s,users:s.users.map(u=>u.id==='S001'?{...u,status:'停用'}:u)};

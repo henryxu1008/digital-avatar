@@ -9,7 +9,7 @@ export function snapshotQuestions(s:Store,c:Course,input:AssignmentQuestionInput
  const items:AssignmentItem[]=[];
  for(const x of input){
  if(!Number.isFinite(x.max)||Math.abs(x.max*100-Math.round(x.max*100))>1e-7||x.max<0.01||x.max>100||x.material&&!c.materials.includes(x.material)|| (x.referenceAnswer?.length||0)>6000||(x.explanation?.length||0)>2000)return;
- const q=x.sourceQuestion?(s.quizQuestions||[]).find(q=>q.id===x.sourceQuestion!.id&&q.version===x.sourceQuestion!.version&&q.courseId===c.id&&q.enabled):undefined;
+ const q=x.sourceQuestion?(s.quizQuestions||[]).find(q=>q.id===x.sourceQuestion!.id&&q.version===x.sourceQuestion!.version&&q.enabled&&(q.courseId===c.id||!!c.courseGroupId&&(q.courseGroupId===c.courseGroupId||s.courses.some(source=>source.id===q.courseId&&source.courseGroupId===c.courseGroupId)))):undefined;
  if(x.sourceQuestion&&!q||!q&&(!x.question.trim()||x.question.length>6000))return;
  const type:AssignmentType=q?'单选题':x.type||'简答题';if(!['单选题','多选题','判断题','填空题','简答题','其他'].includes(type))return;
  const options=q?q.options.slice():type==='判断题'?['正确','错误']:['单选题','多选题'].includes(type)?(x.options||[]).map(o=>o.trim()).filter(Boolean):undefined;if(options&&(options.length<2||options.length>20||new Set(options).size!==options.length||options.some(o=>o.length>200)))return;

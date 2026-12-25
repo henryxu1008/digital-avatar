@@ -4,6 +4,7 @@ import type {Store,User} from './identity';
 import {generalChats,generalRoute,completeGeneralTurn,generalContext} from './general-conversation';
 import {requestModelConnection} from './model-connection';
 import {courseAIAvailable,courseAIGateway} from './course-ai-gateway';
+import {creditsChanged} from './account-credits-client';
 import type {CourseAIConfig} from './course-ai-gateway';
 import {studentModelReady} from './student-ai-client';
 import {automaticTextModels} from './smart-model-routing';
@@ -17,14 +18,23 @@ import {contentBlocked} from './content-safety';
 import {authorizeToken} from './token-accounting';
 import {canReadCourseAttachment,readCourseAttachment} from './course-chat-attachment';
 import {ArrowDown} from 'lucide-react';
+import {ModelTestResponse} from './model-test-response';
+import {conversationReviewModels,requestsIndependentReview} from './conversation-review';
+import type {TokenAuthorization} from './token-accounting';
+import type {useReplyReadAloud} from './reply-read-aloud';
+import {ReplyActions} from './reply-actions';
+import {ProfilePhoto} from './profile-photo-field';
 
-export function GeneralConversationPane({store,user,setStore,id,preferredModelId,onBusyChange,onCreated,draft,setDraft,file,setFile,listening,setListening,focusOnMount=false}:{
+export function GeneralConversationPane({store,user,setStore,id,preferredModelId,onBusyChange,onCreated,draft,setDraft,file,setFile,listening,setListening,reader,focusOnMount=false}:{
  store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;id?:string;preferredModelId?:number;
- onBusyChange:(busy:boolean)=>void;onCreated:(id:string)=>void;
+ onBusyChange:(busy:boolean)=>void;onCreated:(id:string,remaining:{text:string;file:File|null})=>void;reader:ReturnType<typeof useReplyReadAloud>;
  draft:string;setDraft:(s:string)=>void;file:File|null;setFile:(f:File|null)=>void;listening:boolean;setListening:(v:boolean)=>void;focusOnMount?:boolean;
 }){
  const chat=generalChats(store,user).find(c=>c.id===id);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [outgoing,setOutgoing]=useState<{text:string;file:File|null}|null>(null);
+ const [failed,setFailed]=useState<{id:string;text:string;file:File|null;error:string}[]>([]);
+ const currentDraft=useRef({text:draft,file});currentDraft.current={text:draft,file};
  const [showLatest,setShowLatest]=useState(false);
  const latest=useRef(store);latest.current=store;
  const controller=useRef<AbortController|null>(null),running=useRef(false);
@@ -35,7 +45,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  const composer=useRef<HTMLTextAreaElement>(null);
  useEffect(()=>{if(focusOnMount)composer.current?.focus()},[focusOnMount]);
  const latestMessage=()=>{if(log.current){log.current.scrollTop=log.current.scrollHeight;setShowLatest(false)}};
- useEffect(()=>{latestMessage()},[chat?.messages.length,busy]);
+ useEffect(()=>{latestMessage()},[chat?.messages.length,busy,outgoing,failed.length]);
  async function send(){
   if(running.current||listening||!draft.trim()&&!file)return;
   const issue=file&&(attachmentIssue(file,limit)||modelImageIssue(file)||(!isImageAttachment(file)&&!canReadCourseAttachment(file.name)?'请选择支持的图片或文档。':undefined));
@@ -47,15 +57,31 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
   if(!selected){setError('暂无符合本轮能力、权限及积分费率要求的模型，请联系管理员。');return}
   if(!(store.personal[user.id]?.points>0)){setError('可用积分不足。');return}
   running.current=true;setBusy(true);setError('');
+  const sentFile=file;
+  setOutgoing({text,file:sentFile});setDraft('');setFile(null);
   const abort=new AbortController();controller.current=abort;
   let attachment:Awaited<ReturnType<typeof storeChatAttachment>>|undefined;
   try{
+   // Attachment parsing and gateway discovery are independent. Start both together.
+   const prepareDocument=async()=>{
+    if(!file||isImageAttachment(file))return undefined;
+    const sections=await readCourseAttachment(file);
+    const body=sections.map(s=>s.label+'\n'+s.text).join('\n\n').trim();
+    if(!sections.some(s=>s.text.trim()))throw Error('未提取到文档正文，请检查文件或先识别扫描文字。');
+    if(contentBlocked(latest.current,body,'对话输入'))throw Error('附件正文未通过内容安全规则。');
+    return body;
+   };
+   const needsGateway=!(import.meta.env.DEV&&selected.local);
+   const [available,documentBody]=await Promise.all([
+    needsGateway?courseAIAvailable(abort.signal):Promise.resolve(undefined),prepareDocument()
+   ]);
    let shared:CourseAIConfig|undefined;
    // Local development can call a local model directly. Shared cloud models use the gateway.
-   if(!(import.meta.env.DEV&&selected.local)){
-    const available=await courseAIAvailable(abort.signal),policy=routingFor(store);
-    const candidates=preferredModelId===undefined&&policy.automaticRouting
-     ?automaticTextModels(store,'general',false,true,policy.smartRouting?.preferLowCost??true).map(m=>generalRoute(store,user,text,imageRequested,m.id)).filter((r):r is NonNullable<typeof r>=>!!r)
+   if(needsGateway&&available){
+    const policy=routingFor(store);
+    const selectedId=selected.model.id;
+    const candidates=preferredModelId===undefined
+     ?[selected,...automaticTextModels(store,'general',false,true,policy.smartRouting?.preferLowCost??true).filter(m=>m.id!==selectedId).map(m=>generalRoute(store,user,text,imageRequested,m.id)).filter((r):r is NonNullable<typeof r>=>!!r)]
      :[selected];
     for(const candidate of candidates){const config=available.configs.find(c=>studentModelReady(candidate.model,c));
      if(config){selected=candidate;shared=config;break}}
@@ -66,40 +92,68 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    const authorization=authorizeToken(store,user,model.id,'通用对话','个人');
    if(!authorization)throw Error('当前模型或可用积分无法授权本轮调用。');
    let documentText:string|undefined;
-   if(file&&!isImageAttachment(file)){
-    const sections=await readCourseAttachment(file);
-    const body=sections.map(s=>s.label+'\n'+s.text).join('\n\n').trim();
-    if(!sections.some(s=>s.text.trim()))throw Error('未提取到文档正文，请检查文件或先识别扫描文字。');
-    if(contentBlocked(latest.current,body,'对话输入'))throw Error('附件正文未通过内容安全规则。');
-    if(body.length>12000&&!window.confirm('文档较长，本轮仅发送前 12000 字。是否继续？'))return;
-    documentText=body.slice(0,12000);
+   if(documentBody!==undefined){
+    if(documentBody.length>12000&&!window.confirm('文档较长，本轮仅发送前 12000 字。是否继续？'))throw Error('已取消发送，请恢复消息后调整附件。');
+    documentText=documentBody.slice(0,12000);
    }
    const messages=generalContext(chat,text,documentText,file?.name);
    const image=file&&isImageAttachment(file)?await readModelImage(file):undefined;
    const result=shared?await courseAIGateway<GrsaiResult>('general-ai-chat',{modelId:model.id,revision:shared.revision,id:authorization.id,messages},abort.signal):
     await requestModelConnection(connection,model.name,'',messages,abort.signal,true,image);
+   let review:{authorization:TokenAuthorization;result:GrsaiResult}|undefined,reviewNote:string|undefined;
+   if(requestsIndependentReview(text)&&!image&&!abort.signal.aborted){
+    const current=latest.current;
+    const candidates=conversationReviewModels(current,model);
+    const reviewer=candidates.find(m=>shared?available?.configs.some(c=>studentModelReady(m,c)):true);
+    const routed=reviewer&&generalRoute(current,user,text,false,reviewer.id);
+    const reviewAuth=routed&&authorizeToken(current,user,routed.model.id,'通用对话复核','个人');
+    const reviewConfig=reviewer&&shared?available?.configs.find(c=>studentModelReady(reviewer,c)):undefined;
+    if(routed&&reviewAuth&&(!shared||reviewConfig)){
+     try{
+      const history=messages.slice(-23);
+      const reviewMessages=[...history,{role:'assistant' as const,content:result.text.slice(0,8000)},{role:'user' as const,content:'请独立核查上述回答的准确性和完整性，纠正错误并直接给出最终回答。'}];
+      while(reviewMessages.length>3&&reviewMessages.reduce((n,m)=>n+m.content.length,0)>64000)reviewMessages.splice(0,Math.min(2,reviewMessages.length-3));
+      const reviewed=reviewConfig?await courseAIGateway<GrsaiResult>('general-ai-chat',{modelId:routed.model.id,revision:reviewConfig.revision,id:reviewAuth.id,messages:reviewMessages},abort.signal):
+       await requestModelConnection(routed.connection,routed.model.name,'',reviewMessages,abort.signal,true);
+      review={authorization:reviewAuth,result:reviewed};
+     }catch{reviewNote='独立复核未完成，以下为首次回答。请核对积分用量后再重试。'}
+    }else reviewNote='暂无可用的独立复核模型或积分不足，以下为首次回答。';
+   }
    if(file)attachment=await storeChatAttachment(file,limit);
-   if(abort.signal.aborted)throw Error('已停止等待。');
+   if(abort.signal.aborted&&!reviewNote)throw Error('已停止等待。');
    const current=latest.current,updated=generalRoute(current,user,text,!!image,preferredModelId??model.id);
    if(!updated||updated.model.id!==model.id||updated.model.name!==model.name||JSON.stringify(updated.connection)!==JSON.stringify(connection))throw Error('模型配置或授权已变更，请重新发送。');
-   const completed=completeGeneralTurn(current,user,id,model.id,text,result,attachment,preferredModelId??model.id,authorization,documentText);
+   const completed=completeGeneralTurn(current,user,id,model.id,text,result,attachment,preferredModelId??model.id,authorization,documentText,review,reviewNote);
    if(!completed)throw Error('本轮无法结算，请检查积分、模型费率和内容安全规则。');
-   latest.current=completed.store;setStore(completed.store);setDraft('');setFile(null);onCreated(completed.id);
-  }catch(e){if(attachment)await removeChatAttachment(attachment.id);setError(abort.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。')}
-  finally{running.current=false;controller.current=null;setBusy(false)}
+   latest.current=completed.store;setStore(completed.store);onCreated(completed.id,currentDraft.current);
+  }catch(e){if(attachment)await removeChatAttachment(attachment.id);
+   const message=abort.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。';
+   setFailed(old=>[...old,{id:crypto.randomUUID(),text,file:sentFile,error:message}]);
+  }
+  finally{setOutgoing(null);running.current=false;controller.current=null;setBusy(false);creditsChanged()}
+ }
+ function restore(item:typeof failed[number]){
+  const current=currentDraft.current;
+  if(current.file&&item.file){setError('输入框已有附件，请先移除后恢复消息。');return}
+  if((current.text+(current.text?'\n':'')+item.text).length>2000){setError('恢复后消息将超过字数限制，请先缩短草稿。');return}
+  setDraft(current.text?current.text+'\n'+item.text:item.text);if(item.file)setFile(item.file);
+  setFailed(old=>old.filter(x=>x.id!==item.id));setError('');composer.current?.focus();
  }
  return <div className="chat-new-workspace">
   <div ref={log} className="chat-new-history market-chat-log" role="log" aria-label="聊天记录" tabIndex={0} onScroll={()=>{const el=log.current;if(el)setShowLatest(el.scrollHeight-el.scrollTop-el.clientHeight>96)}}>
-   {chat?.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div>{m.usageId&&(()=>{const usage=store.tokenUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.points.toFixed(4)} 积分</small>})()}</div>)}
-   {!chat&&<p className="home-chat-empty">输入问题，平台将自动匹配可用模型。</p>}
+   {chat?.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {m.usageId&&(()=>{const usage=store.tokenUsage?.find(x=>x.id===m.usageId);const review=store.tokenUsage?.find(x=>x.id===m.reviewUsageId);return usage&&<small className="muted">输入 {usage.inputTokens+(review?.inputTokens||0)} / 输出 {usage.outputTokens+(review?.outputTokens||0)} Token · {(usage.points+(review?.points||0)).toFixed(4)} 积分{review?' · 已独立复核':''}</small>})()}</div>)}
+   {failed.map(m=><div key={m.id} className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{m.text}{m.file&&<small>附件：{m.file.name}</small>}</div><div className="chat-send-failed" role="alert"><span>{m.error}</span><button type="button" onClick={()=>restore(m)}>恢复到输入框</button></div></div>)}
+   {outgoing&&<><div className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{outgoing.text}{outgoing.file&&<small>附件：{outgoing.file.name}</small>}</div></div>
+    <div className="market-message"><div className="market-bubble chat-generating" role="status"><span className="chat-generating-dots" aria-hidden="true"><i/><i/><i/></span>正在生成回复</div></div></>}
+   {!chat&&!outgoing&&!failed.length&&<p className="home-chat-empty">输入问题，开始智能对话。</p>}
   </div>
   {showLatest&&<button type="button" className="market-jump-latest" onClick={latestMessage}><ArrowDown size={14}/> 回到最新消息</button>}
   {chat?.archivedAt?<p className="muted">会话已归档，恢复后可继续发送。</p>:<form className="chat-new-compose" onSubmit={e=>{e.preventDefault();void send()}}>
-   <textarea ref={composer} aria-label="会话消息" maxLength={2000} disabled={busy} value={draft} onChange={e=>{setError('');setDraft(e.target.value)}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}} placeholder="输入你的问题…"/>
+   <textarea ref={composer} aria-label="会话消息" maxLength={2000} value={draft} onChange={e=>{setError('');setDraft(e.target.value)}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}} placeholder={busy?'可以继续准备下一条消息…':'输入你的问题…'}/>
+   {requestsIndependentReview(draft)&&<small className="muted">平台将尝试调用第二个模型独立复核，两个模型分别按实际用量计费。</small>}
    {file&&<PendingAttachment file={file} disabled={busy} onRemove={()=>setFile(null)}/>}
    <div className="chat-new-toolbar"><ComposerTools compact attachmentLimitMB={limit} disabled={busy} accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.pptx,.xlsx,.csv,.txt,.md" helpText="支持图片和可解析文档。图片仅用于当前轮，文档最多发送前 12000 字。历史上下文长度有限。" onListeningChange={setListening} onFile={f=>{if(!file||window.confirm('替换当前待发送附件？')){setError('');setFile(f)}}} onInsert={v=>{const next=draft+(draft.trim()?'\n':'')+v;if(next.length>2000)return false;setDraft(next);return true}}/>
    {busy?<button type="button" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="primary" disabled={listening||!draft.trim()&&!file}>发送 <span aria-hidden="true">↗</span></button>}</div>
-   {busy&&<p role="status" className="muted">正在生成回复，请稍候…</p>}
    {error&&<p role="alert">{error}</p>}
   </form>}
  </div>

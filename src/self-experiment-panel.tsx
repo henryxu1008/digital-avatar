@@ -1,3 +1,4 @@
+import {FileText} from 'lucide-react';
 import {ExperimentTaskCard} from './experiment-task-card';
 import {ExperimentDialogHeader} from './experiment-dialog-header';
 import {ExperimentTextSection} from './experiment-text-section';
@@ -42,13 +43,19 @@ export function SelfExperimentPanel({store,user,setStore,notify,onDirtyChange}:{
  const matches=(text:string)=>text.toLowerCase().includes(query.trim().toLowerCase());
  const visible=catalog.filter(t=>matches(t.title+' '+t.references)),records=runs.filter(r=>matches(r.title+' '+r.references));
  return <div className="self-experiment-panel">
-  <div className="course-list-toolbar"><div className="experiment-toolbar-title"><h2>{user.role==='教师端'?'自主实验':'自主练习'}</h2><p>领取开放的官方项目并完成练习。有奖励的成果提交平台终验。</p></div>
-   <input aria-label="搜索自主练习" placeholder="搜索项目名称或资料" value={query} onChange={e=>setQuery(e.target.value)}/>
+  <div className="course-list-toolbar">
+   <div className="experiment-toolbar-title"><h2>{user.role==='教师端'?'自主实验':'自主练习'} <span>{tab==='项目'?visible.length:records.length}</span></h2>
+    <p>领取开放的官方项目，保存练习进度并查看验收结果。</p></div>
+   <div className="course-filters">
+    <select aria-label="自主实验视图" value={tab} onChange={e=>setTab(e.target.value as '项目'|'我的记录')}>
+     <option value="项目">项目 · {catalog.length}</option><option value="我的记录">我的记录 · {runs.length}</option>
+    </select>
+    <input aria-label="搜索自主练习" placeholder="搜索项目名称或资料" value={query} onChange={e=>setQuery(e.target.value)}/>
+   </div>
   </div>
-  <div className="self-experiment-tabs" aria-label="自主练习分类">{(['项目','我的记录'] as const).map(t=><button key={t} aria-pressed={tab===t} className={tab===t?'primary':''} onClick={()=>setTab(t)}>{t} · {t==='项目'?catalog.length:runs.length}</button>)}</div>
-  {tab==="项目"?<div className="experiment-library-grid">{visible.map(t=>{const claim=openExperimentClaimInfo(store,t,user.id),own=claim.own;return <ExperimentTaskCard key={t.id} kind="官方项目" title={t.title} summary={t.references} reward={'完成奖励 '+openExperimentReward(t)+' 积分 · 已领取 '+claim.used+(claim.limit?'/'+claim.limit:' 人')}><button className="primary" disabled={!!own&&own.status!=='进行中'&&own.status!=='需补充'||!own&&claim.full} onClick={()=>start(t.id)}>{own?.status==='待平台终验'?'等待终验':own?.status==='已完成'?'已完成':own?.status==='已放弃'?'已放弃':own?'继续练习':claim.full?'名额已满':'领取并开始'}</button></ExperimentTaskCard>})}</div>:<div className="experiment-library-grid">{records.map(r=><ExperimentTaskCard key={r.id} kind="自主练习" status={r.status} title={r.title} meta={"更新于 "+new Date(r.updatedAt).toLocaleString("zh-CN")}><button onClick={()=>open(r.id,r.result)}>{r.status==='进行中'||r.status==='需补充'?'继续练习':'查看记录'}</button></ExperimentTaskCard>)}</div>} {!(tab==='项目'?visible.length:records.length)&&<section className="experiment-empty"><h3>{query?'没有匹配的练习':tab==='项目'?'暂无开放的官方项目':'暂无练习记录'}</h3><p>{query?'试试其他关键词。':tab==='项目'?'平台开放官方实验后可在这里开始自主练习。':'从项目列表开始练习后，记录会显示在这里。'}</p>
+  {(tab==="项目"?visible.length:records.length)>0&&(tab==="项目"?<div className="experiment-library-grid">{visible.map(t=>{const claim=openExperimentClaimInfo(store,t,user.id),own=claim.own;return <ExperimentTaskCard key={t.id} kind="官方项目" status={own?.status|| (claim.full?'名额已满':'可领取')} title={t.title} summary={t.references} reward={'完成奖励 '+openExperimentReward(t)+' 积分 · 已领取 '+claim.used+(claim.limit?'/'+claim.limit:' 人')}><button className="primary" disabled={!!own&&own.status!=='进行中'&&own.status!=='需补充'||!own&&claim.full} onClick={()=>start(t.id)}>{own?.status==='待平台终验'?'等待终验':own?.status==='已完成'?'已完成':own?.status==='已放弃'?'已放弃':own?'继续练习':claim.full?'名额已满':'领取并开始'}</button></ExperimentTaskCard>})}</div>:<div className="experiment-library-grid">{records.map(r=><ExperimentTaskCard key={r.id} kind="自主练习" status={r.status} title={r.title} meta={"更新于 "+new Date(r.updatedAt).toLocaleString("zh-CN")}><button onClick={()=>open(r.id,r.result)}>{r.status==='进行中'||r.status==='需补充'?'继续练习':'查看记录'}</button></ExperimentTaskCard>)}</div>)} {!(tab==='项目'?visible.length:records.length)&&<section className="experiment-empty"><span className="experiment-empty-icon" aria-hidden="true"><FileText size={20}/></span><h3>{query?'没有匹配的练习':tab==='项目'?'暂无开放的官方项目':'暂无练习记录'}</h3><p>{query?'试试其他关键词。':tab==='项目'?'平台开放官方实验后可在这里开始自主练习。':'从项目列表开始练习后，记录会显示在这里。'}</p>
 
-  {query?<button onClick={()=>setQuery('')}>清除搜索</button>:tab==='我的记录'?<button onClick={()=>setTab('项目')}>查看项目</button>:null}</section>}
+  {query?<button className="primary" onClick={()=>setQuery('')}>清除搜索</button>:tab==='我的记录'?<button className="primary" onClick={()=>setTab('项目')}>查看项目</button>:null}</section>}
  {active&&<div className="overlay" onClick={close}><div className="modal experiment-modal experiment-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-label="自主练习记录" onClick={e=>e.stopPropagation()}>
  <ExperimentDialogHeader title={active.title} subtitle={"自主练习 · "+active.status} onClose={close}/>
  <div className="experiment-dialog-body experiment-dialog-grid">

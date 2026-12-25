@@ -11,10 +11,14 @@ function referencesCourse(value:unknown,id:number,key=''):boolean{
  return false;
 }
 
+export function courseReferenceLabels(s:Store,id:number){
+ return [...new Set(Object.entries(s).filter(([key,value])=>!ignored.has(key)&&referencesCourse(value,id)).map(([key])=>labels[key]||'其他关联记录'))];
+}
+
 export function courseDeletionIssue(s:Store,u:User,id:number):string|undefined{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===id);
  if(!actor||actor.role!=='教师端'||!course||!courseIds(s,actor).includes(id))return '课程不存在或无权删除。';
- const linked=Object.entries(s).filter(([key,value])=>!ignored.has(key)&&referencesCourse(value,id)).map(([key])=>labels[key]||'其他关联记录');
+ const linked=courseReferenceLabels(s,id);
  return linked.length?'课程已有'+[...new Set(linked)].join('、')+'，需保留历史记录。'+(course.teachingStatus==='未开始'?'可取消本班安排以停止学生访问，或调整日期、关闭提醒。':'进行中的课程可通过结课检查结束教学。'):undefined;
 }
 

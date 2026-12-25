@@ -13,6 +13,7 @@ try{
  await page.goto(origin);await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},seedStore());
  await page.goto(route('教师端','AI学习工作台'));await page.reload();
  const wb=page.locator('.teach-workspace');try{await wb.getByRole('heading',{name:'教学工作台'}).waitFor({timeout:10000})}catch(e){console.error((await page.locator('body').innerText()).slice(0,2500),errors);throw e}
+ const openTools=async(workspace=wb)=>{const toggle=workspace.locator('.teach-tools-toggle');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click()};
  await page.setViewportSize({width:1920,height:1080});
  const workspaceBox=await wb.boundingBox(),chatBox=await wb.locator('.teach-chat').boundingBox();
  assert.ok(workspaceBox&&workspaceBox.y>=20);
@@ -24,7 +25,7 @@ try{
  await wb.getByLabel('教学工作台课程').selectOption('3');
  await wb.getByText('未上传原文').first().waitFor();
  assert.equal(await wb.locator('.teach-source-row input:enabled').count(),0);
- assert.equal(await wb.getByRole('button',{name:'生成教案提纲'}).isDisabled(),true);
+ await openTools();assert.equal(await wb.getByRole('button',{name:'生成教案提纲'}).isDisabled(),true);await wb.getByLabel('收起教学工具').click();
  await wb.getByLabel('教学工作台课程').selectOption('1');
  const checks=wb.locator('.teach-source-row input');assert.ok(await checks.count());
  const search=wb.getByLabel('搜索课程资料');await search.fill('不存在的章节');await wb.getByText('没有匹配的资料，请调整搜索词。').waitFor();
@@ -38,7 +39,7 @@ try{
  await wb.getByRole('button',{name:'清空选择'}).click();assert.equal(await checks.first().isChecked(),false);
  await wb.getByRole('button',{name:'全选'}).click();assert.equal(await checks.first().isChecked(),true);
  for(const check of await checks.all())await check.uncheck();
- assert.equal(await wb.getByRole('button',{name:'生成教案提纲'}).isDisabled(),true);
+ await openTools();assert.equal(await wb.getByRole('button',{name:'生成教案提纲'}).isDisabled(),true);await wb.getByLabel('收起教学工具').click();
  for(const check of await checks.all())await check.check();
  await wb.locator('.teach-source-row button').first().click();
  const preview=page.getByRole('dialog',{name:'课程资料预览'});await preview.waitFor();await preview.getByRole('button',{name:'引用本页提问'}).click();
@@ -78,31 +79,31 @@ try{
  for(const letter of ['A','B','C','D'])await seededQuiz.getByLabel('选项 '+letter).fill('选项 '+letter);
  await seededQuiz.getByRole('button',{name:'保存',exact:true}).click();await seededQuiz.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'← 返回教学工作台'}).click();await wb.waitFor();
- await wb.getByRole('button',{name:'生成教案提纲'}).click();
+ await openTools();await wb.getByRole('button',{name:'生成教案提纲'}).click();
  const draft=page.getByRole('dialog',{name:'编辑教案提纲'});await draft.waitFor();
  await draft.getByLabel('标题').fill('测试教学提纲');await draft.getByRole('button',{name:'稍后编辑'}).click();
  await wb.getByRole('button',{name:'清空选择'}).click();await wb.getByRole('button',{name:/继续编辑教案提纲/}).click();await draft.waitFor();await draft.getByRole('button',{name:'稍后编辑'}).click();
  await wb.getByRole('button',{name:'全选'}).click();
  await wb.getByLabel('教学工作台课程').selectOption('3');await wb.getByLabel('教学工作台课程').selectOption('1');
- await wb.getByRole('button',{name:/继续编辑教案提纲/}).click();await draft.waitFor();assert.equal(await draft.getByLabel('标题').inputValue(),'测试教学提纲');
+ await openTools();await wb.getByRole('button',{name:/继续编辑教案提纲/}).click();await draft.waitFor();assert.equal(await draft.getByLabel('标题').inputValue(),'测试教学提纲');
  await draft.getByRole('button',{name:'保存至备课笔记'}).click();await draft.waitFor({state:'hidden'});
- await wb.getByRole('button',{name:'测试教学提纲'}).click();await page.getByRole('heading',{name:'测试教学提纲'}).first().waitFor();
+ await openTools();await wb.getByRole('button',{name:'测试教学提纲'}).click();await page.getByRole('heading',{name:'测试教学提纲'}).first().waitFor();
  await page.getByRole('dialog',{name:'笔记详情'}).getByRole('button',{name:'返回教学工作台'}).click();await wb.waitFor();
  await page.goto(route('教师端','AI学习工作台'));
  await wb.getByRole('button',{name:/管理教材与资料/}).click();await page.getByLabel('资料所属课程').count();
  await page.goto(route('教师端','AI学习工作台'));
- await wb.getByRole('button',{name:/查看备课笔记/}).click();await page.getByText('我的笔记',{exact:false}).first().waitFor();
+ await openTools();await wb.getByRole('button',{name:/查看备课笔记/}).click();await page.getByText('我的笔记',{exact:false}).first().waitFor();
  await page.getByLabel('笔记所属课程').waitFor();
  await page.goto(route('教师端','AI学习工作台'));
- await wb.getByRole('button',{name:/批阅作业|查看作业/}).click();await page.getByRole('heading',{name:'作业与测验'}).first().waitFor();
+ await openTools();await wb.getByRole('button',{name:/批阅作业|查看作业/}).click();await page.getByRole('heading',{name:'作业与测验'}).first().waitFor();
  await page.getByRole('button',{name:'← 返回教学工作台'}).click();await wb.waitFor();
- await wb.getByRole('button',{name:/查看课程学情/}).click();await page.getByRole('heading',{name:'学情分析'}).first().waitFor();
+ await openTools();await wb.getByRole('button',{name:/查看课程学情/}).click();await page.getByRole('heading',{name:'学情分析'}).first().waitFor();
  await page.getByRole('button',{name:'← 返回教学工作台'}).click();await wb.waitFor();
- await wb.getByRole('button',{name:/定向复习资料/}).click();await page.getByRole('heading',{name:'教学干预'}).first().waitFor();
+ await openTools();await wb.getByRole('button',{name:/定向复习资料/}).click();await page.getByRole('heading',{name:'教学干预'}).first().waitFor();
  await page.getByRole('dialog',{name:'发起教学干预'}).getByRole('button',{name:'取消'}).click();
  await page.getByRole('button',{name:'← 返回教学工作台'}).click();await wb.waitFor();
  await page.goto(route('教师端','AI学习工作台'));
- await wb.getByRole('button',{name:/配置自测题/}).click();await page.getByLabel('出题所属课程').waitFor();
+ await openTools();await wb.getByRole('button',{name:/配置自测题/}).click();await page.getByLabel('出题所属课程').waitFor();
  await page.getByRole('button',{name:/新增题目/}).click();const quiz=page.getByRole('dialog',{name:'配置自测题'});
  await quiz.getByLabel('知识点').fill('测试知识点');await quiz.getByLabel('题目',{exact:true}).fill('测试测验题');
  await quiz.getByLabel('关联资料').selectOption({label:'第一章 人工智能概述.pdf'});
@@ -110,14 +111,14 @@ try{
  await quiz.getByLabel('答案解析').fill('答案 A 的解析');await quiz.getByLabel('发布给授权学生').check();
  await quiz.getByRole('button',{name:'保存',exact:true}).click();await quiz.waitFor({state:'hidden'});
  await page.goto(route('教师端','AI学习工作台'));
- await wb.getByRole('button',{name:/整理课程问答/}).click();
+ await openTools();await wb.getByRole('button',{name:/整理课程问答/}).click();
  await page.getByRole('button',{name:/新增问答/}).click();const qa=page.getByRole('dialog',{name:'课程问答配置'});
  await qa.getByLabel('问题',{exact:true}).fill('什么是测试概念');await qa.getByLabel('标准答案').fill('这是教师发布的课程标准答案。');
  await qa.getByRole('button',{name:'保存',exact:true}).click();await qa.waitFor({state:'hidden'});
  await page.goto(route('教师端','AI学习工作台'));await wb.getByLabel('教学问题').fill('什么是测试概念');
  await wb.getByRole('button',{name:'发送',exact:true}).click();await wb.getByText(/这是教师发布的课程标准答案/).waitFor();
  await wb.getByRole('button',{name:/查看课程问答/}).click();const versions=page.getByRole('dialog',{name:'问答版本记录'});await versions.waitFor();await versions.getByText(/对话引用版本/).waitFor();await versions.getByRole('button',{name:'关闭',exact:true}).click();await page.getByRole('button',{name:/新增问答/}).waitFor();
- await page.goto(route('教师端','AI学习工作台'));await wb.getByRole('button',{name:/定向复习资料/}).click();
+ await page.goto(route('教师端','AI学习工作台'));await openTools();await wb.getByRole('button',{name:/定向复习资料/}).click();
  await page.getByRole('heading',{name:'教学干预'}).first().waitFor();
  const intervention=page.getByRole('dialog',{name:'发起教学干预'});await intervention.waitFor();
  await intervention.getByLabel('学生',{exact:true}).selectOption('S001');await intervention.getByLabel('学习建议',{exact:true}).fill('请复习测试章节');
@@ -127,7 +128,8 @@ try{
  await page.getByLabel('学习问题').fill('什么是测试概念');await page.getByRole('button',{name:'发送',exact:true}).click();
  await page.getByText(/这是教师发布的课程标准答案/).first().waitFor();
  await page.getByRole('button',{name:'课后复习',exact:true}).click();await page.getByRole('button',{name:/进行知识点自测/}).click();
- await page.getByText('测试测验题',{exact:true}).first().waitFor();
+ try{await page.getByText('测试测验题',{exact:true}).first().waitFor({timeout:8000})}
+ catch(e){console.error('自测页面', (await page.locator('body').innerText()).slice(-3500));throw e}
  await page.getByLabel('A. 答案 A').check();await page.getByRole('button',{name:'提交答案'}).click();
  await page.getByText('回答正确',{exact:true}).waitFor();
  await page.goto(route('学生端','我的学情'));await page.getByRole('button',{name:/教师建议/}).click();
@@ -158,6 +160,7 @@ try{
  await emptyPage.goto(route('教师端','AI学习工作台'));await emptyPage.reload();
  const emptyWorkspace=emptyPage.locator('.teach-workspace');
  await emptyWorkspace.getByRole('heading',{name:'教学工作台'}).waitFor();
+ await openTools(emptyWorkspace);
  assert.equal(await emptyWorkspace.getByRole('button',{name:/定向复习资料/}).isDisabled(),true);
  await emptyWorkspace.getByText('暂无授权学生，请先维护班级名单').waitFor();await emptyPage.close();
  assert.deepEqual(errors,[]);console.log('Teacher teaching workspace and student QA linkage passed');

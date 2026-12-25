@@ -37,7 +37,6 @@
 .teacher-course-empty button{margin-left:12px}
 @media(max-width:600px){.teacher-course-toolbar{align-items:stretch;flex-direction:column}.teacher-course-filter{justify-content:space-between}.teacher-course-filter select{flex:1}}
 
-.teacher-course-ui .course-lifecycle-dialog{max-width:520px;width:min(92vw,520px)}
 .course-lifecycle-dialog p{line-height:1.65}
 .lifecycle-check{padding:16px;background:#f5f3ff;border:1px solid #e1dcfa;border-radius:12px;color:#343452}
 .lifecycle-check dl{margin:10px 0 0;display:grid;gap:8px}
@@ -160,3 +159,58 @@
 @container (max-width:760px){.teacher-course-detail .teacher-course-banner{grid-template-columns:1fr;padding:24px;gap:16px}.teacher-course-detail .teacher-course-banner-side{justify-items:start}.teacher-course-detail .teacher-course-banner-side .teacher-course-art{display:none}.teacher-course-detail .teacher-course-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-course-detail .teacher-course-facts>div{border:0;border-bottom:1px solid #e8e7f2}.teacher-course-detail .teacher-course-facts>div:nth-child(odd){border-right:1px solid #e8e7f2}.teacher-course-detail .teacher-course-facts>div:nth-last-child(-n+2){border-bottom:0}.teacher-course-detail .teacher-course-links{grid-template-columns:repeat(2,minmax(0,1fr))}.teacher-course-detail .teacher-course-panel{padding:20px}}
 @container (max-width:440px){.teacher-course-detail .teacher-course-links{grid-template-columns:1fr}.teacher-course-detail .teacher-course-facts>div{padding:12px}.teacher-course-detail .teacher-course-banner h1{font-size:25px}}
 @media(prefers-reduced-motion:reduce){.teacher-course-detail .teacher-course-links button{transition:none}}
+
+/* Course detail header */
+.teacher-course-ui.teacher-course-detail .teacher-course-banner:has(h1){display:grid;grid-template-columns:minmax(0,1fr) 155px;align-items:center;gap:14px 24px;padding:24px 28px;min-height:0;margin:0;overflow:visible;isolation:auto;border:1px solid #e0ddf2;border-radius:18px;background:linear-gradient(110deg,#fff 0%,#f8f6ff 65%,#ede8ff 100%);box-shadow:0 4px 16px #5147a00b;color:#252842}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner:before{display:none}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner-copy{min-width:0}
+.teacher-course-title-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner h1{margin:0;color:#252842;font-size:27px;line-height:1.35}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-status{background:#eee9ff;color:#5543a4;border:0;padding:4px 10px;font-size:13px}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-status[data-phase="进行中"]{background:#e3f3ec;color:#21674f}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-status[data-phase="已结束"]{background:#e9edf3;color:#536078}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner p{margin:8px 0 0;color:#59637a;font-size:14px;line-height:1.65;max-width:900px}
+.teacher-course-intro-clamped{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.teacher-course-ui .teacher-course-intro-toggle{border:0;background:transparent;min-height:28px;padding:2px 0;font-size:13px;color:#5843b2}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner-side{display:grid;place-items:center;min-width:0}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner-side .teacher-course-art{display:block;width:145px;height:94px;filter:none}
+.teacher-course-banner-toolbar{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:14px 20px;flex-wrap:wrap;border-top:1px solid #e1ddf2;padding-top:15px}
+.teacher-course-banner-toolbar .teacher-course-class-switch{margin:0;color:#41445e;gap:9px}
+.teacher-course-banner-toolbar .teacher-course-class-switch small{color:#69718a;opacity:1;font-weight:400}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-actions{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-actions button:not(.teacher-course-primary){background:#fff;color:#514198;border:1px solid #dcd7ef}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-actions .teacher-course-primary{background:#6250d6;border-color:#6250d6;color:#fff}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-actions .teacher-course-primary:hover{background:#503dbb}
+
+/* Keep the three primary course actions aligned on every course card. */
+.teacher-course-card .teacher-course-actions,
+.teacher-course-card .teacher-course-actions[data-grouped=true]{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch
+}
+.teacher-course-card .teacher-course-actions>button,
+.teacher-course-card .teacher-course-actions>button.teacher-course-plan-action{
+ grid-column:auto;grid-row:auto;width:100%;min-width:0;min-height:40px;padding:7px 3px;font-size:13px
+}
+.teacher-course-card .teacher-course-actions>button.teacher-course-link-action{
+ border:1px solid #dcd7f1;background:#faf9ff;color:#514198
+}
+.teacher-course-card-title{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.teacher-course-card-title h3{min-width:0}
+.teacher-course-card-title .teacher-course-more{position:relative;flex:none}
+.teacher-course-card-title .teacher-course-more-trigger{width:30px;min-height:30px;padding:0;border:0;background:transparent;color:#6250a9}
+.teacher-course-card-title .teacher-course-more-panel{top:calc(100% + 5px);bottom:auto}
+.teacher-course-card:has(.teacher-course-more-panel){position:relative;z-index:2}
+@container (max-width:290px){
+ .teacher-course-card .teacher-course-actions>button,
+ .teacher-course-card .teacher-course-actions>button.teacher-course-plan-action{font-size:12px;padding:6px 2px;white-space:normal}
+}
+.teacher-course-banner .teacher-course-more{position:relative}
+.teacher-course-banner .teacher-course-more .teacher-course-more-trigger{display:grid;place-items:center;width:40px;padding:0}
+.teacher-course-banner .teacher-course-more-panel{top:calc(100% + 7px);bottom:auto;min-width:155px;z-index:10}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-more-panel button:not(.teacher-course-primary){border:0;background:transparent;text-align:left;min-height:36px;padding:7px 12px;color:#403761}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-more-panel button:hover{background:#f1edff}
+.teacher-course-ui.teacher-course-detail .teacher-course-banner .teacher-course-more-panel .teacher-course-delete{color:#a62e42}
+@container (max-width:760px){.teacher-course-ui.teacher-course-detail .teacher-course-banner:has(h1){grid-template-columns:minmax(0,1fr);padding:20px}.teacher-course-ui.teacher-course-detail .teacher-course-banner-side{display:none}.teacher-course-banner-toolbar{align-items:flex-start;flex-direction:column}.teacher-course-banner-toolbar .teacher-course-class-switch small{flex-basis:100%}}
+/* Override the shared page introduction layout for this contextual toolbar. */
+.layout > main > .content .teacher-course-ui.teacher-course-detail .teacher-course-banner:has(h1){display:grid;grid-template-columns:minmax(0,1fr) 155px;align-items:center;justify-content:normal;gap:14px 24px;padding:24px 28px;background:linear-gradient(110deg,#fff 0%,#f8f6ff 65%,#ede8ff 100%)}
+@container (max-width:760px){.layout > main > .content .teacher-course-ui.teacher-course-detail .teacher-course-banner:has(h1){grid-template-columns:minmax(0,1fr);padding:20px}}

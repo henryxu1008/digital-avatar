@@ -14,15 +14,14 @@ try{
  await d.getByLabel('供应商或部署方').fill('测试供应商');await d.getByLabel('模型标识').fill('image-test');
  await d.getByRole('tab',{name:'模型能力'}).click();
  await d.getByRole('checkbox',{name:/对话与理解/}).uncheck();await d.getByRole('checkbox',{name:/图片生成/}).check();
- await d.getByRole('tab',{name:'接口接入'}).click();
- await d.getByLabel('启用媒体调用').check();await d.getByLabel('媒体接口协议').selectOption('openai-image');
- await d.getByLabel('媒体接口基础地址').fill('https://example.com/v1');await d.getByLabel('图片生成（积分 / 张）').fill('2');
- await d.getByLabel('教师端',{exact:true}).uncheck();
+ await d.getByLabel('媒体接口协议').selectOption('openai-image');
+ await d.getByLabel('媒体接口基础地址').fill('https://example.com/v1');await d.getByRole('tab',{name:'计费设置'}).click();await d.getByLabel('图片生成（积分 / 张）').fill('2');
+ assert.equal(await d.getByLabel('教师端',{exact:true}).count(),0);await d.getByRole('tab',{name:'模型能力'}).click();
  await d.getByText('自定义接口路径（选填）').click();await d.getByLabel('生成路径').fill('/custom/images');
  await d.getByText('允许用户调整图片参数（选填）').click();
  await d.getByLabel('可选尺寸').fill('1024x1024, 1536x1024');
  await d.getByLabel('可选质量').fill('auto, high');
- await d.getByLabel('启用媒体调用').uncheck();await d.getByLabel('启用媒体调用').check();
+ await d.getByRole('checkbox',{name:/图片生成/}).uncheck();assert.equal(await d.getByLabel('媒体接口协议').count(),0);await d.getByRole('checkbox',{name:/图片生成/}).check();
  assert.equal(await d.getByLabel('媒体接口基础地址').inputValue(),'https://example.com/v1');assert.equal(await d.getByLabel('图片生成（积分 / 张）').inputValue(),'2');
  await btn('保存模型').click();await d.waitFor({state:'hidden'});
  await p.getByLabel('搜索模型').fill('image-test');await p.getByLabel('接入类型筛选').selectOption('external');await p.getByLabel('模型状态筛选').selectOption('enabled');
@@ -45,12 +44,10 @@ try{
  await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','媒体生成');
  const workspace=p.locator('.teach-workspace');await workspace.waitFor();
  assert.equal(await p.locator('aside').getByText('媒体生成',{exact:true}).count(),0);
- await workspace.getByRole('button',{name:/生成教学媒体/}).click();
- const media=p.getByRole('dialog',{name:'生成教学媒体'});await media.getByText(/暂无可用的图片生成服务/).waitFor();
- assert.equal(await media.getByRole('option',{name:/image-test/}).count(),0);
- await media.getByRole('button',{name:'关闭'}).click();
- await p.evaluate(()=>{const k='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(k));s.models.find(m=>m.name==='image-test').mediaBilling.roles=['教师端','学生端'];localStorage.setItem(k,JSON.stringify(s))});
- await p.reload();await workspace.getByRole('button',{name:/生成教学媒体/}).click();
+ async function openMedia(){const ws=p.locator('.teach-workspace'),tools=ws.getByRole('button',{name:'教学工具',exact:true});if(await tools.count())await tools.click();await ws.getByRole('button',{name:/生成教学媒体/}).click()}
+ await openMedia();
+ const media=p.getByRole('dialog',{name:'生成教学媒体'});
+ await media.getByLabel('生成内容',{exact:true}).waitFor();
  await media.getByLabel('生成内容',{exact:true}).fill('课程教学配图');await media.getByLabel('API Key',{exact:true}).fill('test-key');
  await media.getByLabel('同意将生成内容发送至此接口，并按实际用量扣除积分').check();
  await media.getByRole('button',{name:'生成并扣费'}).click();await media.getByText('生成完成，已扣除 2.0000 积分。').waitFor();
@@ -60,6 +57,12 @@ try{
  const mediaArtifacts=p.getByLabel('教学媒体产物');await mediaArtifacts.getByText(/图片生成 · image-test/).waitFor();
  await mediaArtifacts.getByRole('button',{name:'预览'}).click();await mediaArtifacts.getByRole('img').waitFor();
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','媒体生成');
+ await p.getByRole('heading',{name:'无权访问此页面'}).waitFor();
+ assert.equal(await p.getByLabel('生成内容',{exact:true}).count(),0);
+ await btn('返回首页').click();
+ assert.equal(await p.locator('aside').getByText('媒体生成',{exact:true}).count(),0);
+ await btn('退出登录').click();await login('教师端','T001','Teacher@2026');await route('教师端','媒体生成');
+ await openMedia();
  await p.getByLabel('生成内容',{exact:true}).fill('一张教学示意图');await p.getByLabel('API Key',{exact:true}).fill('test-key');
  await p.getByLabel('同意将生成内容发送至此接口，并按实际用量扣除积分').check();
  await p.getByLabel('API Key',{exact:true}).fill('replacement-key');
@@ -90,9 +93,14 @@ try{
  assert.equal(attempts,2);assert.equal(await p.getByLabel('API Key',{exact:true}).inputValue(),'');
  assert.equal(payload.size,'1536x1024');assert.equal(payload.quality,'high');
  const usage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).mediaUsage[0]);assert.equal(usage.points,2);
- await p.getByRole('img',{name:/生成结果-.*\.png/}).waitFor();await p.getByRole('link',{name:'下载附件'}).waitFor();
- await btn('收起预览').click();assert.equal(await p.getByRole('img',{name:/生成结果-.*\.png/}).count(),0);
- await btn('预览').click();await p.getByRole('img',{name:/生成结果-.*\.png/}).waitFor();
+ await p.getByRole('dialog',{name:'生成教学媒体'}).getByRole('button',{name:/查看教学产物/}).click();
+ const artifacts=p.getByLabel('教学媒体产物');
+ await artifacts.getByRole('button',{name:'预览'}).first().click();
+ await artifacts.getByRole('img',{name:/生成结果-.*\.png/}).waitFor();
+ await artifacts.getByRole('link',{name:'下载附件'}).waitFor();
+ await artifacts.getByRole('button',{name:'收起预览'}).first().click();
+ await route('教师端','媒体生成');
+ await openMedia();
  await p.route('https://example.com/v1/custom/images',async r=>{
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});
@@ -107,8 +115,8 @@ try{
  await p.getByText(/已停止等待，供应商可能已处理请求/).waitFor();
  assert.equal(await p.getByLabel('API Key',{exact:true}).inputValue(),'');
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).mediaUsage.length),2);
- await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.modelRouting={...s.modelRouting,restrictUsers:true,allowedUserIds:['T001']};localStorage.setItem(key,JSON.stringify(s))});
- await p.reload();await p.getByText('未列入模型调用白名单。').waitFor();
+ await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.modelRouting={...s.modelRouting,restrictUsers:true,allowedUserIds:['A001']};localStorage.setItem(key,JSON.stringify(s))});
+ await p.reload();await openMedia();await p.getByText('未列入模型调用白名单。').waitFor();
  assert.equal(await p.getByRole('option',{name:/image-test/}).count(),0);
  assert.equal(await btn('生成并扣费').isDisabled(),true);
  assert.equal(await p.getByLabel('生成内容',{exact:true}).isDisabled(),true);

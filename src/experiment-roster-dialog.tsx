@@ -1,7 +1,8 @@
 import {ExperimentDialogHeader} from './experiment-dialog-header';
+import {ProfilePhoto} from './profile-photo-field';
 import {useEffect,useState} from 'react';
 import type {Store,User} from './identity';
-import {experimentEligibleStudents,independentExperimentStudents,experimentRunRosterLocked,experimentRosterIssue,updateExperimentRoster} from './experiments';
+import {experimentClassOptions,experimentEligibleStudents,independentExperimentStudents,experimentRunRosterLocked,experimentRosterIssue,updateExperimentRoster} from './experiments';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 
 export function ExperimentRosterDialog({store,user,id,onClose,onSave}:{store:Store;user:User;id:string;onClose:()=>void;onSave:(next:Store)=>void}){
@@ -13,7 +14,8 @@ export function ExperimentRosterDialog({store,user,id,onClose,onSave}:{store:Sto
  const changed=JSON.stringify([...selected].sort())!==JSON.stringify([...original].sort());
  const close=()=>{if(!changed||window.confirm('名单尚未保存，确定放弃修改？'))onClose()};
  const ref=useDialogKeyboard(true,close);
- const eligible=assignment?(assignment.courseId===undefined?independentExperimentStudents(store,user):experimentEligibleStudents(store,assignment.courseId)):[];
+ const groups=assignment?.classIds?experimentClassOptions(store,user,assignment.courseId).filter(g=>assignment.classIds!.includes(g.id)):[];
+ const eligible=assignment?(assignment.classIds?[...new Map(groups.flatMap(g=>g.students).map(u=>[u.id,u])).values()]:assignment.courseId===undefined?independentExperimentStudents(store,user):experimentEligibleStudents(store,assignment.courseId)):[];
  const unavailable=selected.filter(id=>!eligible.some(u=>u.id===id));
  const visible=eligible.filter(u=>(!onlySelected||selected.includes(u.id))&&[u.name,u.id,u.studentNumber,u.phone].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const issue=experimentRosterIssue(store,user,id,selected);
@@ -26,7 +28,7 @@ export function ExperimentRosterDialog({store,user,id,onClose,onSave}:{store:Sto
    <input data-dialog-initial-focus aria-label="搜索参与学生" placeholder="搜索姓名、学号、账号或手机号" value={query} onChange={e=>setQuery(e.target.value)}/>
    <label className="experiment-selected-filter"><input type="checkbox" checked={onlySelected} onChange={e=>setOnlySelected(e.target.checked)}/> 仅显示已选</label>
    {unavailable.map(id=><p key={id}>已失去授权的学生 {store.users.find(u=>u.id===id)?.name||id} {locked.has(id)?<small>已有记录，保留任务</small>:<button onClick={()=>toggle(id,false)}>移除</button>}</p>)}
-   <div className="experiment-participants-list">{visible.slice(0,visibleLimit).map(u=><label key={u.id}><input type="checkbox" checked={selected.includes(u.id)} disabled={locked.has(u.id)||!selected.includes(u.id)&&limit!==undefined&&selected.length>=limit} onChange={e=>toggle(u.id,e.target.checked)}/><span>{u.name} <small>{u.studentNumber||u.id}{locked.has(u.id)?' · 已有记录':''}</small></span></label>)}{visible.length>visibleLimit&&<button onClick={()=>setVisibleLimit(n=>n+50)}>显示更多（{visibleLimit}/{visible.length}）</button>}</div>
+   <div className="experiment-participants-list">{(groups.length?groups:[{id:'all',label:'',students:eligible}]).map(g=>{const members=visible.slice(0,visibleLimit).filter(u=>g.students.some(x=>x.id===u.id));return members.length>0&&<div key={g.id} className="experiment-roster-group">{g.label&&<h4>{g.label}</h4>}{members.map(u=><label key={u.id}><input type="checkbox" checked={selected.includes(u.id)} disabled={locked.has(u.id)||!selected.includes(u.id)&&limit!==undefined&&selected.length>=limit} onChange={e=>toggle(u.id,e.target.checked)}/><ProfilePhoto className="experiment-person-avatar" photo={u.profilePhoto} name={u.name}/><span>{u.name} <small>{u.studentNumber||u.id}{locked.has(u.id)?' · 已有记录':''}</small></span></label>)}</div>})}{visible.length>visibleLimit&&<button onClick={()=>setVisibleLimit(n=>n+50)}>显示更多（{visibleLimit}/{visible.length}）</button>}</div>
    {!visible.length&&<p className="muted">没有匹配的学生。</p>}
   </section></div><aside className="experiment-dialog-aside"><h3>调整说明</h3><p className="experiment-dialog-note">截止前可添加授权学生。已有学习、答疑或成果记录的任务不可移除。</p>{willSettle&&<p className="experiment-dialog-note">保存后剩余学生均已验收，将结算教师指导奖励。</p>}</aside></div>
   {changed&&<p className="experiment-form-hint">新增 {selected.filter(id=>!original.includes(id)).length} 人 · 移除 {original.filter(id=>!selected.includes(id)).length} 人</p>}

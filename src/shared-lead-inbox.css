@@ -1,0 +1,10 @@
+.shared-lead-inbox{margin-top:18px;padding:20px;border:1px solid #e0e2ed;border-radius:15px;background:#fff}
+.shared-lead-inbox h2,.shared-lead-inbox .course-list-toolbar p{margin:0 0 5px}
+.shared-lead-inbox details{margin:12px 0;color:#626b82;font-size:13px}
+.shared-lead-inbox summary{cursor:pointer}
+.shared-lead-list{display:grid;gap:10px;margin-top:14px}
+.shared-lead-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:14px;border:1px solid #e5e7ef;border-radius:10px;overflow-wrap:anywhere}
+.shared-lead-row small{display:block;color:#69738a;margin-top:4px}
+.shared-lead-row p{margin:8px 0 0;white-space:pre-wrap}
+.shared-lead-row label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+@media(max-width:600px){.shared-lead-row{flex-direction:column}}

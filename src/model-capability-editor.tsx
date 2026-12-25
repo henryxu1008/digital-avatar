@@ -16,7 +16,7 @@ function MediaIcon({media}:{media:ModelMedia}){
  return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[media]}</svg>;
 }
 
-export function ModelCapabilityEditor({value,onChange}:{value:CapabilityDraft;onChange:(v:CapabilityDraft)=>void}){
+export function ModelCapabilityEditor({value,onChange,mediaConfiguration}:{value:CapabilityDraft;onChange:(v:CapabilityDraft)=>void;mediaConfiguration?:React.ReactNode}){
  const required=(direction:'inputs'|'outputs',tasks=value.tasks)=>new Set(tasks.flatMap(t=>taskMedia[t][direction]));
  function toggleTask(task:ModelTask){
   const tasks=modelTasks.filter(t=>t===task?!value.tasks.includes(t):value.tasks.includes(t));
@@ -50,6 +50,7 @@ export function ModelCapabilityEditor({value,onChange}:{value:CapabilityDraft;on
    </div>)}
    <small>用途所需类型自动选中。向量化和重排序分别输出向量和相关性分数。</small>
   </div>
+  {mediaConfiguration}
   <section className="model-cap-advanced"><h4>高级能力与上下文</h4><p className="model-cap-note">这些选项用于登记模型能力。仅在供应商文档明确支持时选择。</p>
    <div className="model-cap-features" role="group" aria-label="高级能力">
     {modelFeatures.map(feature=><label key={feature}><input type="checkbox" disabled={!value.tasks.includes('chat')} aria-label={featureLabels[feature]} checked={value.features.includes(feature)} onChange={e=>onChange({...value,features:modelFeatures.filter(f=>f===feature?e.target.checked:value.features.includes(f))})}/><span><strong>{featureLabels[feature]}</strong><small>{featureHelp[feature]}</small></span></label>)}

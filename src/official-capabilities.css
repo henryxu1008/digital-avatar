@@ -1,0 +1,5 @@
+.official-capability-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+.official-capability-grid .avatar-feature{min-width:0;display:flex;flex-direction:column;gap:10px}
+.official-capability-grid .avatar-feature p{margin:0}
+.official-capability-grid .actions{margin-top:auto}
+@media(max-width:760px){.official-capability-grid{grid-template-columns:minmax(0,1fr)}}

@@ -6,7 +6,7 @@
   .official-toolbar, .skill-list-heading, .skill-library-head, .sw-heading, .payment-admin-header,
   .cw-heading, .brand-settings-heading, .runtime-hero, .obar, .knowledge-detail-head,
   .visitor-conversation-heading, .visitor-page-heading, .public-works-heading,
-  .public-work-reader-heading, .directory-banner, .sh.edit, .course-list-toolbar,
+  .public-work-reader-heading, .sh.edit, .course-list-toolbar,
   .course-detail-banner, .teacher-course-banner, .content > section.table-wrap
 ):has(h1):not(.overlay *, [role="dialog"] *) {
   box-sizing: border-box;
@@ -57,7 +57,7 @@
   .study-course-select { max-width: 100%; flex-wrap: wrap; }
   .study-course-select select { width: min(340px, 100%); }
   .teach-heading-icon, .study-heading-icon, .skill-heading-icon, .skill-library-symbol,
-  .runtime-hero-icon, .runtime-hero-art, .learning-hero-art, .course-detail-icon,
+  .runtime-hero-icon, .runtime-hero-art, .course-detail-icon,
   .teacher-course-art { display: none; }
 
   @media (max-width: 850px) {

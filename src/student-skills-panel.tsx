@@ -15,7 +15,7 @@ import {PersonalSkillClassifyDialog} from './personal-skill-classify-dialog';
 import {SkillPackageEditor} from './skill-package-editor';
 import {importSkillPackage,readSkillMain,packageLimits,storeSkillPackage} from './skill-package';
 import {Trash2, Layers3, Plus, Upload, Search, PackageOpen, RotateCcw} from 'lucide-react';
-import {SkillIllustration} from './skill-visuals';
+import {SkillLibraryHeader} from './skill-library-header';
 import {SkillDetailConfig,SkillDetailPackage} from './skill-detail-content';
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onAvatars:(avatarId?:number)=>void;onNavigate:(page:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
 const kinds:SkillKind[]=['builtin','prompt','HTTPAPI','script','agent'];
@@ -126,16 +126,12 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  }}/>}
  {newSkillId&&skills.some(k=>k.id===newSkillId)&&<div className="skill-next-step" role="status"><div><strong>技能已保存</strong><span>{skills.find(k=>k.id===newSkillId)?.enabled?'可在分身的能力配置中关联技能。':'技能当前已停用，启用后才能关联分身。'}</span></div>{skills.find(k=>k.id===newSkillId)?.enabled&&<button onClick={()=>{open(newSkillId,'使用情况');setNewSkillId('')}}>选择分身</button>}<button aria-label="关闭保存提示" onClick={()=>setNewSkillId('')}>×</button></div>}
  <section className="skill-library skill-library-shell" aria-label="技能库">
-  <section className="knowledge-hero skill-library-hero">
-   <div className="knowledge-hero-copy skill-library-hero-copy"><h1>技能库</h1><p>整理和管理技能，为分身配置可复用的任务能力。</p>
-    <div className="skill-library-actions">
+  <SkillLibraryHeader title="技能库" description="整理和管理技能，为分身配置可复用的任务能力。">
      {['教师端','学生端'].includes(user.role)&&<button type="button" className="primary skill-library-create" onClick={()=>{setStudioInitial(null);setStudioOpen(true)}}><Plus size={17}/>创建技能</button>}
      <button type="button" className="skill-library-secondary" disabled={importing} onClick={()=>packageImport.current?.click()}><Upload size={16}/>{importing?'正在导入…':'导入技能包 ZIP'}</button>
      <button type="button" className="skill-library-secondary" onClick={()=>setCategoryManager(true)}>个人分类管理</button>
      <input ref={packageImport} hidden type="file" accept=".zip,application/zip" onChange={e=>void importPackage(e.target.files?.[0])}/>
-    </div>
-   </div><SkillIllustration/>
-  </section>
+  </SkillLibraryHeader>
   {importError&&<div className="skill-library-error" role="alert"><span>{importError}</span><button type="button" onClick={()=>setImportError('')} aria-label="关闭导入提示">关闭</button></div>}
   <nav className="skill-library-tabs" aria-label="技能来源">{['全部','平台提供','我创建的'].map(t=><button type="button" key={t} className={scope===t?'selected':''} aria-pressed={scope===t} onClick={()=>{if(t!==scope){setScope(t);setKind('全部');setCategory('全部');setPersonalCategory('全部');setPage(1)}}}>{t}</button>)}</nav>
   <div className="skill-library-toolbar">

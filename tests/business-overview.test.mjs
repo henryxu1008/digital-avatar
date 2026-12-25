@@ -6,7 +6,7 @@ import {businessOverview,weekRange} from '../src/business-overview.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
-import {recordProductVisit} from '../src/product-attribution.ts';
+import {recordProductVisit,recordSharedServiceVisit,serviceShareHash,parseServiceShare} from '../src/product-attribution.ts';
 import {createLead} from '../src/consultation.ts';
 
 function fixture(){
@@ -55,4 +55,17 @@ test('legacy avatar consultation cannot create product attribution',()=>{
  const input={requestId:'r1',name:'测试',contactType:'电子邮箱',contact:'test@example.com',need:'咨询',consent:true};
  assert.ok(createLead(s,route,input,'对话引导',id).error);
  assert.equal(businessOverview(s,u).leads.length,0);
+});
+
+test('shared service links count real opens once and exclude owners and unavailable products',()=>{
+ const {s,u,id,avatarId}=fixture();
+ const key='service:'+u.id+':'+id;
+ const entry={key,ownerId:u.id,avatarId,products:[{id}]};
+ assert.equal(parseServiceShare(serviceShareHash(key)),key);
+ assert.equal(parseServiceShare('#/service/%ZZ'),null);
+ assert.equal(recordSharedServiceVisit(s,entry,'self',u.id),s);
+ assert.equal(recordSharedServiceVisit(s,{...entry,avatarId:avatarId+1},'bad','T001'),s);
+ const next=recordSharedServiceVisit(s,entry,'shared','T001');
+ assert.equal(recordSharedServiceVisit(next,entry,'shared','T001'),next);
+ assert.equal(businessOverview(next,u).visits[0].source,'分享链接');
 });

@@ -1,3 +1,4 @@
+import {serviceSharing} from './service-sharing.mjs';
 import {communityLearning} from './community-learning.mjs';
 import {communityPublications} from './community-publications.mjs';
 import {serverSafety} from './content-safety.mjs';
@@ -11,6 +12,7 @@ import {createSkillGateway} from './skill-gateway.mjs';
 import {handleGrsai} from './grsai-proxy.mjs';
 import {createCreditAutomationService} from './credit-automation.mjs';
 import {createAvatarVoiceService} from './avatar-voice.mjs';
+import {createAccountCredits} from './account-credits.mjs';
 import {createVoiceConfigStore} from './voice-config.mjs';
 import verification from '../api/verification.mjs';
 
@@ -35,11 +37,45 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
+ const accountCredits=createAccountCredits({env});
  const automation=createCreditAutomationService({env});
  let payments;const paymentService=()=>payments??=createPaymentService({env});
+ const shareLimits=new Map();
  const server=http.createServer(async(req,res)=>{
   try{
    const url=new URL(req.url||'/',publicOrigin);
+   if(url.pathname==='/api/service-sharing'){
+    const svc=serviceSharing(env),view=url.searchParams.get('view');
+    if(req.method==='GET'&&view==='status')return json(res,200,{configured:svc.configured()});
+    if(!svc.configured())return json(res,503,{error:'服务端分享尚未配置。'});
+    if(req.headers.origin&&req.headers.origin!==publicOrigin)return json(res,403,{error:'请求来源无效。'});
+    if(req.method==='GET'){
+     if(view==='public'){const item=svc.publicItem(url.searchParams.get('key'));return item?json(res,200,{item}):json(res,404,{error:'服务已下架。'})}
+     const actor=svc.authorize(req);
+     return json(res,200,{actorId:actor.sub,rows:svc.list(actor,view==='review')});
+    }
+    if(req.method!=='POST')return json(res,405,{error:'请求方式无效。'});
+    let b;try{b=JSON.parse((await body(req,256*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效。'})}
+    if(b.action==='visit'||b.action==='lead'){
+     if(!req.headers.origin&&!req.headers.authorization)return json(res,403,{error:'请求来源无效。'});
+     const remote=req.socket.remoteAddress||'unknown',now=Date.now(),bucket=shareLimits.get(remote);
+     if(!bucket||now-bucket.start>60000)shareLimits.set(remote,{start:now,count:1});
+     else if(++bucket.count>60)return json(res,429,{error:'请求过于频繁。'});
+     if(shareLimits.size>10000)for(const [k,v] of shareLimits)if(now-v.start>60000)shareLimits.delete(k);
+     if(b.action==='visit'){
+      let actor;try{actor=svc.authorize(req)}catch{}
+      return json(res,200,svc.visit(b.key,b.event,actor));
+     }
+     let actor;try{actor=svc.authorize(req)}catch{}
+     return json(res,200,svc.lead(b.key,b,actor));
+    }
+    const actor=svc.authorize(req);return json(res,200,{actorId:actor.sub,result:svc.execute(actor,b)});
+   }
+   if(url.pathname==='/api/account-credits'){
+    if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效。'});
+    let parsed;if(req.method==='POST'){try{parsed=JSON.parse((await body(req,256*1024)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效。'})}}
+    return json(res,200,await accountCredits(req,parsed));
+   }
    if(url.pathname.startsWith('/api/payments')){
     const service=await paymentService();if(!service)return json(res,503,{error:'支付服务尚未配置'});
     const raw=await body(req),result=await service.handle({method:req.method,path:url.pathname,headers:req.headers,raw:raw.toString('utf8')});
@@ -57,13 +93,14 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
     const service=communityLearning(env),actor=service.authorize(req);
     if(req.headers['x-community-actor']&&req.headers['x-community-actor']!==actor.sub)return json(res,403,{error:'服务端会话与当前账号不一致。'});
+    service.initialize();
     if(req.method==='GET'){
      const kind=url.searchParams.get('view'),course=Number(url.searchParams.get('course'));
      return json(res,200,{...service.view(actor,kind,course),actorId:actor.sub});
     }
     let parsed;try{parsed=JSON.parse((await body(req,1024*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
-    if(['favorite','share'].includes(parsed?.action))communityPublications(env).initialize();
-    return json(res,200,{actorId:actor.sub,result:service.execute(actor,parsed,key=>communityPublications(env).isVisible(key),key=>communityPublications(env).record(key))});
+    if(parsed?.action==='favorite')communityPublications(env).initialize();
+    return json(res,200,{actorId:actor.sub,result:service.execute(actor,parsed,key=>communityPublications(env).isVisible(key))});
    }
    if(url.pathname==='/api/community-publications'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
@@ -91,8 +128,12 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
     voiceConfig.authorize(req);
     if(req.method==='GET')return json(res,200,{config:voiceConfig.publicConfig(voiceConfig.read()),history:voiceConfig.history(),privateCount:voiceConfig.privateCount()});
     let b;try{b=JSON.parse((await body(req)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
-    if(b?.action==='save')return json(res,200,{config:voiceConfig.save(voiceConfig.authorize(req),b),history:voiceConfig.history()});
+if(b?.action==='save'){
+ const actor=voiceConfig.authorize(req);await voices.validateModel(actor,b);
+ return json(res,200,{config:voiceConfig.save(actor,b),history:voiceConfig.history()});
+}
     if(b?.action==='test')return json(res,200,await voices.testPreset(b.id));
+    if(b?.action==='test-draft')return json(res,200,await voices.testDraft(voiceConfig.authorize(req),b));
     if(b?.action==='catalog')return json(res,200,await voices.availablePresets());
     return json(res,400,{error:'操作无效'});
    }
@@ -149,7 +190,7 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  const timer=setInterval(()=>ops.collect().catch(()=>{}),60000);
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());
- server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close();payments?.then(p=>p?.close()).catch(()=>{})});
+ server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close();serviceSharing(env).close();payments?.then(p=>p?.close()).catch(()=>{})});
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

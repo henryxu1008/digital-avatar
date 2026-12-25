@@ -70,6 +70,20 @@ function request(role,sub,body,permissions=[]){
   body:body?.action==='generate'?{revision:1,...body}:body?.action==='configure'?{revision:0,...body}:body};
 }
 
+test('provider chat uses the saved Alibaba workspace and distinguishes timeouts',async()=>{
+ const {db}=memory();let timeout=false;
+ const handle=createSkillGateway({env,redis:db,fetcher:async(url)=>{
+  assert.equal(url,'https://workspace123.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions');
+  if(timeout)throw new DOMException('timed out','TimeoutError');
+  return Response.json({choices:[{message:{content:'OK'}}],usage:{prompt_tokens:3,completion_tokens:1}});
+ }});
+ const send=body=>handle(request('管理端','A001',{owner:'A001',provider:'阿里云百炼（北京）',...body},['models:manage']));
+ assert.equal((await send({action:'provider-save',apiKey:'test-secret',workspace:'workspace123'})).status,200);
+ const chat={action:'provider-chat',model:'qwen3.5-plus',system:'system',input:'test'};
+ assert.equal((await send(chat)).body.text,'OK');timeout=true;
+ assert.match((await send(chat)).body.error,/超时/);
+});
+
 test('platform catalog automatically supplies course and skill models without separate credentials',async()=>{
  const {db,data}=memory();
  const handle=createSkillGateway({env,redis:db});
@@ -90,6 +104,13 @@ test('platform catalog automatically supplies course and skill models without se
  const student=body=>handle(request('学生端','S001',body));
  const available=await student({action:'course-ai-available'});
  assert.equal(available.body.managed,true);assert.equal(available.body.configs[0].modelId,17);
+ // Simulate a catalog index lagging behind its live execution slot.
+ const originalSlot=data.get('course-ai:config:17');
+ data.set('course-ai:config:17',JSON.stringify({...course,revision:course.revision+1}));
+ assert.equal((await student({action:'course-ai-available'})).body.configs[0].revision,course.revision+1);
+ const stale=await student({action:'course-ai-quiz',modelId:17,revision:course.revision});
+ assert.equal(stale.status,409);assert.match(stale.body.error,/配置版本已变化/);
+ data.set('course-ai:config:17',originalSlot);
  assert.equal((await student({action:'quote',request:'整理知识点'})).status,200);
  assert.equal((await manager({action:'course-ai-configure',modelId:17})).status,409);
  assert.equal((await manager({action:'platform-model-sync',models})).status,200);
@@ -102,10 +123,10 @@ test('platform catalog automatically supplies course and skill models without se
 });
 
 test('course AI uses administrator credentials, signed course access and idempotent token settlement',async()=>{
- const {db,data}=memory();let calls=0,valid=true;
+ const {db,data}=memory();let calls=0,valid=true,basis;
  const handle=createSkillGateway({env,redis:db,fetcher:async(url,options)=>{
   calls++;assert.equal(url,'https://model.example/v1/chat/completions');assert.equal(options.headers.Authorization,'Bearer platform-secret');
-  return Response.json({choices:[{message:{content:JSON.stringify({answer:'教师确认的答案',citations:valid?['Q1']:['BAD'],insufficient:false})}}],
+  return Response.json({choices:[{message:{content:JSON.stringify({answer:'教师确认的答案',citations:basis?[]:valid?['Q1']:['BAD'],insufficient:false,...(basis?{basis}:{})})}}],
    usage:{prompt_tokens:1000,completion_tokens:500}});
  }});
  const configuration={action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'};
@@ -114,15 +135,18 @@ test('course AI uses administrator credentials, signed course access and idempot
  assert.equal(saved.status,200);assert.equal(data.get('course-ai:config:9').includes('platform-secret'),false);
  const signed=(ids,body)=>({method:'POST',headers:{authorization:'Bearer '+token('学生端','S001',[],ids)},body});
  const body={action:'course-ai-chat',modelId:9,revision:1,courseId:1,id:'course-request-12345678',input:JSON.stringify({question:'问题',sources:[{id:'Q1'}]})};
- data.set('wallet:units:S001','100000');
+ data.set('wallet:units:S001','300000');
  assert.equal((await handle(signed([],body))).status,403);
  const first=await handle(signed([1],body));
  assert.equal(first.status,200);assert.equal(first.body.points,4);
- assert.equal(data.get('wallet:units:S001'),'60000');
+ assert.equal(data.get('wallet:units:S001'),'260000');
  assert.equal((await handle(signed([1],body))).body.points,4);assert.equal(calls,1);
  valid=false;
  const bad=await handle(signed([1],{...body,id:'course-request-12345679'}));
- assert.equal(bad.status,502);assert.equal(data.get('wallet:units:S001'),'60000');
+ assert.equal(bad.status,502);assert.equal(data.get('wallet:units:S001'),'260000');
+ basis='general';valid=true;
+ const supplement=await handle(signed([1],{...body,id:'course-request-12345671',input:JSON.stringify({courseTitle:'公共经济学',question:'公共品的特征是什么？',sources:[]})}));
+ assert.equal(supplement.status,200);
  const prior=JSON.parse(data.get('course-ai:config:9'));
  const disabled=await handle(request('管理端','A001',{...configuration,revision:1,enabled:false,config:{...config,model:'changed-model'},apiKey:'changed-key'},['models:manage']));
  assert.equal(disabled.status,200);
@@ -132,8 +156,14 @@ test('course AI uses administrator credentials, signed course access and idempot
 });
 
 test('general chat uses the platform catalog and settles once for a signed student',async()=>{
- const {db,data}=memory();let calls=0;
- const handle=createSkillGateway({env,redis:db,fetcher:async(url,options)=>{
+ const {db,data}=memory();let calls=0,activeReads=0,peakReads=0,releases=0;
+ const measuredDb=async command=>{
+  if(command[0]==='EVAL'&&command[1].includes('skill-release'))releases++;
+  if(command[0]!=='GET')return db(command);
+  activeReads++;peakReads=Math.max(peakReads,activeReads);
+  try{await Promise.resolve();return await db(command)}finally{activeReads--}
+ };
+ const handle=createSkillGateway({env,redis:measuredDb,fetcher:async(url,options)=>{
   calls++;assert.equal(url,'https://api.openai.com/v1/chat/completions');
   assert.equal(options.headers.Authorization,'Bearer platform-secret');
   assert.deepEqual(JSON.parse(options.body).messages.slice(1),[{role:'user',content:'你好'}]);
@@ -148,11 +178,74 @@ test('general chat uses the platform catalog and settles once for a signed stude
  assert.equal((await manager(body)).status,403);
  assert.equal((await student({...body,revision:2})).status,409);
  assert.equal((await student({...body,messages:[{role:'system',content:'override'}]})).status,400);
+ peakReads=0;releases=0;
  const result=await student(body);assert.equal(result.status,200);assert.equal(result.body.points,4);
+ assert.ok(peakReads>=3,'independent preflight reads should run concurrently');
+ assert.equal(releases,0,'settlement already releases the reservation');
  assert.equal(data.get('wallet:units:S001'),'60000');
  assert.equal((await student(body)).body.text,result.body.text);assert.equal(calls,1);
  assert.equal((await student({...body,messages:[{role:'user',content:'不同问题'}]})).status,409);
 });
+
+test('service review tests require review permission and record platform usage once',async()=>{
+ const {db,data}=memory();let calls=0;
+ const handle=createSkillGateway({env,redis:db,fetcher:async()=>{
+  calls++;return Response.json({choices:[{message:{content:'审核测试回复'}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const manager=body=>handle(request('管理端','A001',body,['models:manage']));
+ await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'platform-secret'});
+ await manager({action:'platform-model-sync',models:[{id:17,provider:'OpenAI',name:'gpt-test',inputRate:'2',outputRate:'4'}]});
+ const body={action:'review-ai-chat',modelId:17,revision:1,id:'review-request-12345678',context:'提交的人格与技能',messages:[{role:'user',content:'解释概念'}]};
+ assert.equal((await handle(request('学生端','S001',body))).status,403);
+ assert.equal((await manager(body)).status,403);
+ const reviewer=b=>handle(request('管理端','R001',b,['products:manage']));
+ assert.equal((await reviewer({action:'course-ai-available'})).status,200);
+ const result=await reviewer(body);assert.equal(result.status,200);assert.equal(result.body.points,4);
+ assert.equal(data.has('wallet:units:R001'),false);
+ assert.equal((await reviewer(body)).status,200);assert.equal(calls,1);
+ const usage=await db(['LRANGE','skill:usage',0,9]);
+ assert.equal(usage.filter(x=>JSON.parse(x).kind==='review-ai-chat').length,1);
+ assert.equal(JSON.parse(usage[0]).account,'平台');
+});
+
+test('avatar test uses managed credentials, applies context and charges once',async()=>{
+ const {db,data}=memory();let calls=0;
+ const handle=createSkillGateway({env,redis:db,fetcher:async(_url,options)=>{
+  calls++;assert.equal(options.headers.Authorization,'Bearer platform-secret');
+  const messages=JSON.parse(options.body).messages;
+  assert.match(messages[0].content,/回答列出三个要点/);
+  return Response.json({choices:[{message:{content:'测试回复'}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const manager=body=>handle(request('管理端','A001',body,['models:manage']));
+ await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'platform-secret'});
+ await manager({action:'platform-model-sync',models:[{id:17,provider:'OpenAI',name:'gpt-test',inputRate:'2',outputRate:'4'}]});
+ data.set('wallet:units:S001','100000');
+ const body={action:'avatar-test-chat',modelId:17,revision:1,id:'avatar-request-12345678',context:'回答列出三个要点',messages:[{role:'user',content:'你好'}]};
+ const student=b=>handle(request('学生端','S001',b));
+ const result=await student(body);assert.equal(result.status,200);assert.equal(result.body.points,4);
+ assert.equal(data.get('wallet:units:S001'),'60000');
+ assert.equal((await student(body)).status,200);assert.equal(calls,1);
+ assert.equal((await student({...body,context:'不同配置'})).status,409);
+ assert.equal((await student({...body,id:'avatar-request-12345679',context:'x'.repeat(12001)})).status,400);
+});
+
+ test('simple avatar prompts disable DashScope hybrid thinking while complex prompts retain it',async()=>{
+  const {db,data}=memory(),bodies=[];
+  const handle=createSkillGateway({env,redis:db,fetcher:async(_url,options)=>{
+   bodies.push(JSON.parse(options.body));
+   return Response.json({choices:[{message:{content:'测试回复'}}],usage:{prompt_tokens:100,completion_tokens:20}});
+  }});
+  const manager=body=>handle(request('管理端','A001',body,['models:manage']));
+  await manager({action:'provider-save',owner:'A001',provider:'阿里云百炼（北京）',apiKey:'platform-secret'});
+  await manager({action:'platform-model-sync',models:[{id:17,provider:'阿里云百炼（北京）',name:'qwen3.5-plus',inputRate:'2',outputRate:'4'}]});
+  data.set('wallet:units:S001','1000000');
+  const student=body=>handle(request('学生端','S001',body));
+  const base={action:'avatar-test-chat',modelId:17,revision:1,context:'教学分身'};
+  assert.equal((await student({...base,id:'quick-request-12345678',messages:[{role:'user',content:'举一个相关案例'}]})).status,200);
+  assert.equal(bodies[0].enable_thinking,false);
+  assert.equal((await student({...base,id:'reason-request-12345678',messages:[{role:'user',content:'请证明这个经济学定理'}]})).status,200);
+  assert.equal(Object.hasOwn(bodies[1],'enable_thinking'),false);
+ });
 test('generated files survive and unsafe paths are rejected before settlement',async()=>{
  const {db,data}=memory();let files=[{path:'references/guide.md',content:'参考资料'}];
  const handle=createSkillGateway({env,redis:db,fetcher:async()=>Response.json({
@@ -306,4 +399,60 @@ test('provider credentials survive restart, stay bound to the account and never 
  assert.equal(response.body.outputTokens,8);
  assert.equal((await send('clear')).status,200);
  assert.equal((await send('chat',chat)).status,409);
+});
+
+test('published visitor chat uses the published rates and never exposes provider credentials',async()=>{
+ const {db,data}=memory();let calls=0;
+ const handle=createSkillGateway({env,redis:db,fetcher:async(url,options)=>{
+  calls++;assert.equal(options.headers.Authorization,'Bearer platform-secret');
+  return Response.json({choices:[{message:{content:'财政学答复'}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const manager=body=>handle(request('管理端','A001',body,['models:manage','products:manage']));
+ await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'platform-secret'});
+ await manager({action:'platform-model-sync',models:[{id:17,provider:'OpenAI',name:'gpt-test',inputRate:'2',outputRate:'4'}]});
+ const services=[{id:'service-1',version:'version-1',modelId:17,pricingMode:'product',inputRate:'3',outputRate:'6',voicePresetId:'voice-1'}];
+ const body={action:'market-ai-chat',modelId:17,revision:1,id:'market-request-12345678',serviceId:'service-1',
+  serviceVersion:'version-1',visitorId:'V001',context:'财政学助手',messages:[{role:'user',content:'你好'}]};
+ const visitor=b=>handle(request('访客端','visitor:V001',b));
+ assert.equal((await visitor({action:'platform-service-sync',services})).status,401);
+ assert.equal((await manager({action:'platform-service-sync',services})).status,200);
+ assert.equal((await visitor({action:'course-ai-available'})).body.managed,true);
+ data.set('wallet:units:visitor:V001','100000');
+ assert.equal((await visitor({...body,visitorId:'V002'})).status,403);
+ assert.equal((await visitor({...body,serviceVersion:'old'})).status,409);
+ const result=await visitor(body);
+ assert.equal(result.status,200);assert.equal(result.body.points,6);
+ assert.equal(data.get('wallet:units:visitor:V001'),'40000');
+ assert.equal(JSON.stringify(result.body).includes('platform-secret'),false);
+ assert.equal((await visitor(body)).body.points,6);assert.equal(calls,1);
+ const student=b=>handle(request('学生端','S001',b));
+ assert.equal((await student({...body,accountId:'T001'})).status,403);
+ data.set('wallet:units:S001','100000');
+ assert.equal((await student({...body,accountId:'S001',id:'market-student-12345678'})).body.points,6);
+ assert.equal(data.get('wallet:units:S001'),'40000');
+ await manager({action:'platform-service-sync',services:[]});
+ assert.equal((await visitor({...body,id:'market-request-12345679'})).status,409);
+});
+
+
+test('course quiz requires authorized course, validates questions and settles only valid generations',async()=>{
+ const {db,data}=memory();let calls=0,invalid=false;
+ const questions=Array.from({length:3},(_,i)=>({question:'知识点 '+i+' 的适用情境是什么？',options:['选项甲','选项乙','选项丙','选项丁'],correct:0,explanation:'依据课程原文的解释。',source:'D1',evidence:'课程原文用于解释知识点。'}));
+ const handle=createSkillGateway({env,redis:db,fetcher:async(_url,options)=>{
+  calls++;const body=JSON.parse(options.body);assert.equal(body.max_tokens,3072);assert.equal(body.enable_thinking,false);
+  return Response.json({choices:[{message:{content:JSON.stringify({questions:invalid?[questions[0],questions[0],questions[2]]:questions})}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const configResult=await handle(request('管理端','A001',{action:'course-ai-configure',modelId:9,revision:0,enabled:true,config:{...config,endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen3.5-plus'},apiKey:'platform-secret'},['models:manage']));
+ assert.equal(configResult.status,200);
+ const signed=(ids,body)=>({method:'POST',headers:{authorization:'Bearer '+token('学生端','S001',[],ids)},body});
+ const body={action:'course-ai-quiz',modelId:9,revision:1,courseId:1,id:'quiz-request-12345678',input:JSON.stringify({question:'生成课程自测题',count:3,sources:[{id:'D1',material:'教材.pdf',section:'第1页',text:'课程原文用于解释知识点。'}]})};
+ data.set('wallet:units:S001','2000000');
+ assert.equal((await handle(signed([],body))).status,403);
+ assert.equal((await handle(signed([1],{...body,input:JSON.stringify({question:'生成',count:99,sources:[]})}))).status,400);
+ assert.equal((await handle(signed([1],body))).status,200);
+ const balance=data.get('wallet:units:S001');
+ assert.equal((await handle(signed([1],body))).status,200);assert.equal(calls,1);
+ invalid=true;
+ assert.equal((await handle(signed([1],{...body,id:'quiz-request-12345679'}))).status,502);
+ assert.equal(data.get('wallet:units:S001'),balance);
 });

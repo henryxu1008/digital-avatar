@@ -15,7 +15,7 @@ export function PersonalCreateVoice({choice,onChange,recordAfter,onRecordAfter}:
  const value=choice?choice.kind+':'+choice.id:'';
  const change=(v:string)=>{const split=v.indexOf(':');onChange(split<0?null:{kind:v.slice(0,split) as 'preset'|'clone',id:v.slice(split+1)});onRecordAfter(false)};
  return <section><p>选择平台提供的官方音色，或使用本人声音库中的私人音色。也可以创建分身后录制新音色。</p>
-  <label className="field">分身音色<select value={value} disabled={!catalog||catalog.enabled===false||recordAfter} onChange={e=>change(e.target.value)}>
+  <label className="field">分身音色<select value={value} disabled={!catalog||recordAfter} onChange={e=>change(e.target.value)}>
    <option value="">暂不设置</option>
    {!!catalog?.presets.length&&<optgroup label="官方音色">{catalog.presets.map(v=><option key={v.id} value={'preset:'+v.id}>{v.name}</option>)}</optgroup>}
    {!!clones.length&&<optgroup label="我的声音">{clones.map(v=><option key={v.id} value={'clone:'+v.id}>{v.name}</option>)}</optgroup>}
@@ -24,6 +24,6 @@ export function PersonalCreateVoice({choice,onChange,recordAfter,onRecordAfter}:
   {error&&<p role="status" className="muted">{error} <button type="button" onClick={()=>retry(n=>n+1)}>重试</button></p>}
   {catalog?.enabled===false&&<p className="muted">声音服务已停用，可先创建分身。</p>}
   {catalog?.enabled!==false&&!catalog?.presets.length&&catalog&&<p className="muted">暂无官方音色。</p>}
-  {catalog?.enabled!==false&&catalog?.cloneEnabled&&<label><input type="checkbox" checked={recordAfter} onChange={e=>{onRecordAfter(e.target.checked);if(e.target.checked)onChange(null)}}/> 创建后录制新的私人音色</label>}
+  {catalog?.cloneEnabled&&<label><input type="checkbox" checked={recordAfter} onChange={e=>{onRecordAfter(e.target.checked);if(e.target.checked)onChange(null)}}/> 创建后录制新的私人音色</label>}
  </section>;
 }

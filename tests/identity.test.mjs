@@ -27,12 +27,12 @@ test('teachers are scoped to assigned classes and cannot read private notes or a
 test('student scoped edits preserve other user and cannot edit course material',()=>{const {s,a,b}=setup();const next=updateScoped(s,a,d=>({...d,notes:['new note',...d.notes],courses:d.courses.map(c=>({...c,materials:[]})),points:d.points-1,ledger:[{id:99,amount:-1,reason:'demo'},...d.ledger]}));assert.equal(next.personal[a.id].points,99);assert.equal(next.personal[b.id].points,100);assert.deepEqual(next.personal[b.id],s.personal[b.id]);assert.deepEqual(next.courses,s.courses);assert.equal(updateScoped(s,a,d=>({...d,points:-1})),s)});
 test('teacher assignment distributes to authorized members only and grades flow back',()=>{let {s,a,b,t1,t2}=setup();assert.equal(publishAssignment(s,t1,2,'bad','bad'),s);s=publishAssignment(s,t1,1,'新作业','题目');const rows=s.works.filter(w=>w.title==='新作业');assert.deepEqual(rows.map(w=>w.studentId),['S001','S003']);assert.equal(scopedState(s,b).works.some(w=>w.title==='新作业'),false);const w=rows[0];s=updateScoped(s,a,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,answer:'作答',status:'待批阅'}:x)}));assert.equal(s.works.find(x=>x.id===w.id).status,'待批阅');const prev=s;s=updateScoped(s,t2,d=>({...d,works:[...d.works,{...w,status:'已发布',score:100}]}));assert.deepEqual(s.works,prev.works);s=updateScoped(s,t1,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,score:88,comment:'评语',status:'待发布'}:x)}));s=updateScoped(s,t1,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,status:'已发布'}:x)}));assert.equal(scopedState(s,a).works.find(x=>x.id===w.id).score,88)});
 test('teacher cannot issue points or notifications to other classes',()=>{let {s,a,b,c,t1}=setup();assert.equal(grantPoints(s,t1,'C02',20,2,'unauthorized'),s);assert.equal(publishNotice(s,t1,'C02','标题','bad'),s);s=grantPoints(s,t1,'C01',20.1256,1,'identity-grant');assert.equal(scopedState(s,a).points,120.1256);assert.equal(scopedState(s,c).points,120.1256);assert.equal(scopedState(s,b).points,100);s=publishNotice(s,t1,'C01','班级标题','班级通知');assert.ok(scopedState(s,a).notices.includes('班级通知'));assert.ok(!scopedState(s,b).notices.includes('班级通知'))});
-test('admin membership withdrawal changes scope and protected old role access',()=>{let {s,a,t1,t2,admin,limited}=setup();const cls=s.classes[0];assert.equal(saveClass(s,limited,{...cls,studentIds:[]}),s);s=saveClass(s,admin,{...cls,teacherId:t2.id,studentIds:['S003']});assert.equal(scopedState(s,a).courses.length,0);assert.equal(scopedState(s,a).works.length,0);assert.equal(scopedState(s,t1).courses.length,0);assert.equal(scopedState(s,t2).courses.some(c=>c.id===1),false);s=saveCourseTeachers(s,admin,1,[t2.id]);assert.ok(scopedState(s,t2).courses.some(c=>c.id===1));assert.equal(grantPoints(s,t1,'C01',20,1,'withdrawn'),s);assert.equal(scopedState(s,a).avatars[0].name,'甲的学习伙伴')});
+test('admin membership withdrawal changes scope and protected old role access',()=>{let {s,a,t1,t2,admin,limited}=setup();const cls=s.classes[0];assert.equal(saveClass(s,limited,{...cls,studentIds:[]}),s);s=saveClass(s,admin,{...cls,teacherId:t2.id,studentIds:['S003']});assert.equal(scopedState(s,a).courses.length,0);assert.equal(scopedState(s,a).works.length,0);assert.equal(scopedState(s,t1).courses.length,0);assert.ok(scopedState(s,t2).courses.some(c=>c.id===1));assert.equal(grantPoints(s,t1,'C01',20,1,'withdrawn'),s);assert.equal(scopedState(s,a).avatars[0].name,'甲的学习伙伴')});
 test('account disable, restricted mutation, duplicate identity and new registration',()=>{let {s,a,admin,limited}=setup();assert.equal(saveUser(s,limited,{...a,name:'changed'}),s);assert.equal(saveUser(s,admin,{...a,phone:s.users[1].phone}),s);assert.equal(saveUser(s,admin,{...admin,status:'停用'}),s);s=saveUser(s,admin,{...a,status:'停用'});assert.equal(activeUser(s,a.id),undefined);assert.equal(updateScoped(s,a,d=>({...d,notes:['bad']})),s);assert.equal(registerStudent(s,'19900000002'),s);assert.equal(registerStudent(s,'13812345678'),s);s=registerStudent(s,'19900009999');const u=s.users.find(x=>x.phone==='19900009999');assert.ok(u);assert.equal(scopedState(s,u).courses.length,0);assert.equal(scopedState(s,u).avatars.length,0);assert.equal(scopedState(s,u).points,0)});
 test('teacher cannot read students personal or other-class usage ledger',()=>{let {s,a,t1,t2,admin}=setup();s=saveClass(s,admin,{...s.classes[1],studentIds:['S002','S001']});s=updateScoped(s,a,d=>({...d,points:d.points-3,ledger:[{id:91,amount:-1,reason:'私用'},{id:92,amount:-1,reason:'课程甲',classId:'C01',courseId:1},{id:93,amount:-1,reason:'课程乙',classId:'C02',courseId:2},...d.ledger]}));assert.ok(scopedState(s,t1).ledger.some(l=>l.reason==='课程甲'));assert.ok(!scopedState(s,t1).ledger.some(l=>['私用','课程乙'].includes(l.reason)));assert.ok(scopedState(s,t2).ledger.some(l=>l.reason==='课程乙'));assert.ok(!scopedState(s,t2).ledger.some(l=>['私用','课程甲'].includes(l.reason)));assert.ok(scopedState(s,admin).ledger.some(l=>l.reason==='私用'))});
 
 import {publicHash,parsePublic,publicProfile,createLead,recordVisit,ownLeads,followLead,leadStats} from '../src/consultation.ts';
-test('public profile only exposes public fields; private, revoked and disabled profiles fail',()=>{const {s,a,admin}=setup(),route=parsePublic(publicHash(a.id,101));assert.equal(publicProfile(s,route),null);let p=updateScoped(s,a,d=>({...d,avatars:d.avatars.map(x=>({...x,visibility:'公开',consultation:true}))}));assert.deepEqual(Object.keys(publicProfile(p,route)).sort(),['consultation','id','intro','name']);p=saveUser(p,admin,{...a,status:'停用'});assert.equal(publicProfile(p,route),null)});
+test('public profile only exposes public fields; private, revoked and disabled profiles fail',()=>{const {s,a,admin}=setup(),route=parsePublic(publicHash(a.id,101));assert.equal(publicProfile(s,route),null);let p=updateScoped(s,a,d=>({...d,avatars:d.avatars.map(x=>({...x,visibility:'公开',consultation:true}))}));assert.deepEqual(Object.keys(publicProfile(p,route)).sort(),['consultation','id','intro','name','providerKind','providerName']);p=saveUser(p,admin,{...a,status:'停用'});assert.equal(publicProfile(p,route),null)});
 test('legacy avatar consultation is closed and historical leads remain private',()=>{
  const {s,a,b,t1}=setup(),route={ownerId:a.id,avatarId:101},input={requestId:'legacy',name:'测试',contactType:'电子邮箱',contact:'test@example.com',need:'咨询',consent:true};
  const published=updateScoped(s,a,d=>({...d,avatars:d.avatars.map(x=>({...x,visibility:'公开',consultation:true}))}));
@@ -52,7 +52,7 @@ import {studentGrade} from '../src/identity.ts';
 test('third-year student fixture shows academic year and only assigned courses',()=>{const {s,a,b}=setup();assert.equal(studentGrade(a,2026),'大三');assert.equal(studentGrade(a,2027),'大四');assert.equal(a.admissionYear,2024);const courses=scopedState(s,a).courses;assert.equal(courses.length,3);assert.ok(courses.every(c=>c.academicYear==='2026–2027'&&c.semester==='第一学期'&&c.courseIntro));assert.deepEqual(scopedState(s,b).courses.map(c=>c.id),[2])});
 
 import {addCourse,teacherCourseQA,saveCourseQA,removeCourseQA} from '../src/identity.ts';
-import {addCourseForClasses,saveCourseTeachers} from '../src/identity.ts';
+import {addCourseForClasses} from '../src/identity.ts';
 test('multi-class course creation is authorized and atomic',()=>{
  const {s,t1}=setup();s.classes.push({...classesFor(s,t1)[0],id:'C99',name:'测试二班',studentIds:[]});
  const ids=classesFor(s,t1).map(c=>c.id),meta={academicYear:'2026–2027',semester:'第一学期',courseIntro:'简介'};
@@ -667,7 +667,7 @@ test('formal deductions retain historical score and review progress is independe
  next=saveReviewProgress(next,a,r.id,'start','2026-12-17T08:00:00Z');
  assert.equal(reviewRows(next,a,a.id,[1]).find(x=>x.id===r.id).status,'复习中');
  next=saveReviewProgress(next,a,r.id,'finish','2026-12-17T08:01:00Z');
- assert.equal(reviewRows(next,a,a.id,[1]).find(x=>x.id===r.id).status,'已复习');
+ assert.equal(reviewRows(next,a,a.id,[1]).find(x=>x.id===r.id).status,r.testIds.length?'待自测验证':'已完成复习');
  assert.equal(next.works,original);assert.equal(next.works.find(w=>w.id===4).score,55);
 });
 test('self-test corrections retain history and renewed wrong answers reopen review',()=>{
@@ -677,6 +677,7 @@ test('self-test corrections retain history and renewed wrong answers reopen revi
  s={...s,quizAttempts:s.quizAttempts.map(x=>({...x,createdAt:'2026-12-17T08:00:00Z'}))};
  const row=reviewRows(s,a,a.id,[1]).find(r=>r.quizId===q.id);assert.ok(row);assert.equal(row.status,'待复习');
  s=saveReviewProgress(s,a,row.id,'start','2026-12-17T08:01:00Z');
+ s=saveReviewProgress(s,a,row.id,'finish','2026-12-17T08:01:30Z');assert.equal(reviewRows(s,a,a.id,[1]).find(x=>x.id===row.id).status,'待自测验证');
  s=submitQuiz(s,a,1,q.id,q.version,q.correct,'review-correct');
  s={...s,quizAttempts:s.quizAttempts.map(x=>x.id==='review-correct'?{...x,createdAt:'2026-12-17T08:02:00Z'}:x)};
  assert.equal(reviewRows(s,a,a.id,[1]).find(x=>x.id===row.id).status,'已通过自测');
@@ -698,6 +699,24 @@ test('studio correction retains original wrong attempt and records verification 
  assert.equal(studyEvidence(next,t1,a.id,1).attempts.filter(r=>r.questionId===row.quizId).length,2);
  assert.equal(next.works,works);
 });
+test('focused studio retest records only the selected question and preserves other answers',()=>{
+ const {s,a}=setup(),course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
+ let next=createStudioTasks(s,a,{courseId:1,kinds:['自测题'],materials:[material],mode:'课后复习',goal:'',difficulty:'基础',batchId:'focused-partial-history'});
+ const task=studioTasksFor(next,a)[0];next=startStudioTask(next,a,task.id);
+ const output=deriveStudioOutput(task,[{name:material,assetId:asset.id,sections:[{label:'第 1 页',text:'Artificial intelligence studies reasoning and learning.'}]}]);
+ const first=output.quiz[0];output.quiz=[first,{...first,question:'第二题'}];
+ next=completeStudioTask(next,a,task.id,output);const item=artifactsFor(next,a).find(x=>x.taskId===task.id);
+ const wrong=first.options.find(x=>x!==first.answer);
+ next=updateStudioProgress(next,a,item.id,{answers:{0:wrong,1:first.answer}});
+ next=updateStudioProgress(next,a,item.id,{answers:{0:first.answer},partial:true});
+ const progress=artifactsFor(next,a).find(x=>x.id===item.id).studyProgress;
+ assert.deepEqual(progress.answers,{0:first.answer,1:first.answer});
+ assert.deepEqual(progress.quizHistory.at(-1).answers,{0:first.answer});
+ const evidence=studyEvidence(next,a,a.id,1).attempts.filter(x=>x.questionId.startsWith('studio:'+item.id+':'));
+ assert.equal(evidence.filter(x=>x.questionId.endsWith(':0')).length,2);
+ assert.equal(evidence.filter(x=>x.questionId.endsWith(':1')).length,1);
+});
+
 test('disabled or revised teacher quiz cannot serve as the original version retest',()=>{
  let {s,a,t1}=setup();const q=teacherQuestions(s,t1,1)[0];s=submitQuiz(s,a,1,q.id,q.version,(q.correct+1)%q.options.length,'original-version-wrong');
  const row=reviewRows(s,a,a.id,[1]).find(r=>r.quizId===q.id);assert.deepEqual(row.testIds,[q.id]);
@@ -1067,4 +1086,20 @@ test('sandbox capability negotiation, terminal states, exact receipt and authori
  await assert.rejects(cancelExecution('S001','T1',async()=>Response.json({...snapshot,capabilities:{cancel:false}})),/不可取消/);
  await assert.rejects(cancelExecution('S001','T1',async()=>Response.json({...snapshot,receipts:[{...task,status:'已完成'}]})),/不可取消/);
  assert.equal(writes,1);
+});
+
+import {deleteStudioTask} from '../src/studio-tasks.ts';
+test('deleting a studio record removes only its own artifact and refuses active or foreign tasks',()=>{
+ const {s,a,b}=setup(),course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
+ let next=createStudioTasks(s,a,{courseId:1,kinds:['记忆闪卡'],materials:[material],mode:'课前预习',goal:'',difficulty:'基础',batchId:'delete-record'});
+ const task=studioTasksFor(next,a).find(t=>t.batchId==='delete-record');
+ next=startStudioTask(next,a,task.id);
+ assert.equal(deleteStudioTask(next,a,task.id),next);
+ const output=deriveStudioOutput(task,[{name:material,assetId:asset.id,sections:[{label:'第1页',text:'Artificial intelligence studies reasoning and learning.'}]}]);
+ next=completeStudioTask(next,a,task.id,output);
+ assert.equal(deleteStudioTask(next,b,task.id),next);
+ const removed=deleteStudioTask(next,a,task.id);
+ assert.notEqual(removed,next);assert.equal(studioTasksFor(removed,a).some(t=>t.id===task.id),false);
+ assert.equal(artifactsFor(removed,a).some(x=>x.taskId===task.id),false);
+ assert.equal(deleteStudioTask(removed,a,task.id),removed);
 });

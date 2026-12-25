@@ -10,10 +10,23 @@ try{
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
  await p.goto(origin);await button(p,'学生端').click();await button(p,'校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await button(p,'登录').click();
- const requests=[];let fail=false;
- await p.route('http://127.0.0.1:4329/v1/chat/completions',async route=>{
-  requests.push(route.request().postDataJSON());
-  await route.fulfill({status:fail?500:200,contentType:'application/json',body:JSON.stringify({choices:[{message:{content:'测试回复'}}],usage:{prompt_tokens:10,completion_tokens:20}})});
+ const requests=[];let fail=false,releaseFirst;
+ const firstGate=new Promise(resolve=>{releaseFirst=resolve});
+ const voiceCalls=[];
+ await p.route('**/api/avatar-voice',async route=>{
+  const body=route.request().postDataJSON();
+  if(!body)return route.fulfill({json:{presets:[{id:'official-1',name:'清晰声音',description:'清晰'}],enabled:true,previewPoints:1}});
+  if(body.action==='list')return route.fulfill({json:{selected:{kind:'preset',id:'official-1'},clones:[]}});
+  voiceCalls.push(body);
+  await route.fulfill({json:{mime:'audio/wav',audioBase64:'UklGRg==',points:1}});
+ });
+ await p.addInitScript(()=>{HTMLMediaElement.prototype.play=function(){return Promise.resolve()}});
+ await p.route('**/api/skill-gateway',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.action==='course-ai-available')return route.fulfill({json:{managed:true,configs:[{modelId:987,model:'test-model',revision:1,enabled:true,inputRate:'1',outputRate:'2'}]}});
+  assert.equal(body.action,'avatar-test-chat');requests.push(body);
+  if(requests.length===1)await firstGate;
+  await route.fulfill({status:fail?500:200,json:fail?{error:'模型调用失败'}:{text:'测试回复\n\n1. **核心观点**\n   - 解释内容\n2. **应用案例**',model:'test-model',inputTokens:10,outputTokens:20}});
  });
  const initial=await p.evaluate(async()=>{
   const {STORE_KEY}=await import('/src/identity.ts');const s=JSON.parse(localStorage.getItem(STORE_KEY));
@@ -35,14 +48,30 @@ try{
  const dialog=p.getByRole('dialog',{name:'分身对话测试'}),input=dialog.getByRole('textbox',{name:'测试消息'});
  await button(dialog,'介绍你的主要能力').click();assert.equal(await input.inputValue(),'介绍你的主要能力');
  assert.equal(requests.length,0);assert.equal(await input.evaluate(el=>el===document.activeElement),true);
- await dialog.getByLabel('本轮测试技能').selectOption({label:'测试技能'});
- await input.fill('第一问');await button(dialog,'发送').click();await dialog.getByText('测试回复',{exact:true}).waitFor();
+ assert.equal(await dialog.getByLabel('本轮测试技能').count(),0);
+ assert.equal(await dialog.getByPlaceholder('仅在本次弹窗内使用').count(),0);
+ await input.fill('第一问');await button(dialog,'发送').click();
+ await dialog.getByText('第一问',{exact:true}).waitFor();
+ assert.equal(await input.inputValue(),'');
+ await dialog.getByText(/模型正在生成回复/).waitFor();releaseFirst();
+ await dialog.getByText('测试回复',{exact:true}).waitFor();
+ assert.equal(await dialog.locator('.response-markdown ol li ul li').count(),1);
+ assert.equal(await dialog.getByText('核心观点',{exact:true}).count(),1);
  await input.fill('第二问');await button(dialog,'发送').click();await dialog.getByText('测试回复',{exact:true}).nth(1).waitFor();
- assert(requests[0].messages[0].content.includes('回答必须列出三个要点'));
+ assert(requests[0].context.includes('回答必须列出三个要点'));
  assert.equal(requests.length,2);assert(requests[1].messages.some(m=>m.content==='第一问'));
  fail=true;await input.fill('失败测试');await button(dialog,'发送').click();await dialog.getByRole('alert').waitFor();
  const result=await p.evaluate(async()=>{const {STORE_KEY}=await import('/src/identity.ts');const p=JSON.parse(localStorage.getItem(STORE_KEY)).personal.S001;return {points:p.points,entries:p.ledger.filter(l=>l.reason.startsWith('分身对话测试'))}});
  assert.equal(result.entries.length,2);assert.equal(Math.round((initial-result.points)*10000),1000);assert.equal(result.entries[0].amount,-0.05);
+ await dialog.getByText('关联声音 · 清晰声音').waitFor();
+ await button(dialog,'开启语音播放').click();
+ await dialog.locator('input[type=file]').setInputFiles({name:'资料.txt',mimeType:'text/plain',buffer:Buffer.from('财政支出资料正文')});
+ await dialog.getByText(/待发送 · 资料.txt/).waitFor();
+ fail=false;await input.fill('总结附件');await button(dialog,'发送').click();
+ await dialog.getByText('测试回复',{exact:true}).nth(2).waitFor();
+ assert(requests.at(-1).messages.at(-1).content.includes('财政支出资料正文'));
+ await p.waitForTimeout(500);
+ assert(voiceCalls.some(c=>c.action==='preview'&&c.avatarId&&c.id==='official-1'));
  await button(dialog,'关闭对话测试').click();assert.equal(await dialog.count(),0);
  console.log('Avatar test dialogue, context and billing passed');
 }finally{if(browser)await browser.close();server.kill()}

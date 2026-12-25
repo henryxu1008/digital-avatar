@@ -15,6 +15,14 @@ try{
  await page.getByRole('heading',{name:'没有匹配的技能'}).waitFor();
  await page.getByRole('button',{name:'清除筛选'}).click();
  assert.ok(await page.locator('.scard').count()>0);
+ await page.setViewportSize({width:1600,height:900});
+ const first=page.locator('.scard').first(),original=await first.boundingBox(),name=await first.locator('h3').innerText();
+ await page.getByPlaceholder('搜索技能名称或用途').fill(name);
+ await page.locator('.scard').first().waitFor();
+ const filtered=await page.locator('.scard').first().boundingBox();
+ assert.ok(original&&filtered&&Math.abs(original.width-filtered.width)<1,'Filtering must not stretch skill cards');
+ await page.getByPlaceholder('搜索技能名称或用途').fill('');
+
  await page.getByRole('button',{name:'列表视图'}).click();assert.ok(await page.locator('.sgrid.rows').count());
  await page.setViewportSize({width:390,height:760});
  assert.equal(await page.getByRole('button',{name:'助手设置'}).count(),0);

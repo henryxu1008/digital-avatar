@@ -21,7 +21,9 @@ try{
  });
  await p.goto(origin);await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
  await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('AI学习工作台'));await p.reload();
- const wb=p.locator('.teach-workspace');await wb.getByLabel('教学助手处理方式').selectOption('model');
+ const wb=p.locator('.teach-workspace');await wb.getByLabel('教学问题').waitFor();
+ assert.equal(await wb.getByLabel('教学助手处理方式').count(),0);
+ assert.equal(await wb.getByText('临时 API Key').count(),0);
  await wb.getByLabel('教学问题').fill('根据所选资料生成一道练习题');
  await wb.getByRole('button',{name:'发送',exact:true}).click();
  try{await wb.getByText('教学解释',{exact:true}).waitFor({timeout:10000})}catch(e){console.error('Calls:',calls,'Feedback:',await wb.locator('.teach-feedback').allTextContents(),errors);throw e}

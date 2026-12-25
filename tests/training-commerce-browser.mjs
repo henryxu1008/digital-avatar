@@ -12,8 +12,8 @@ try{
  const btn=name=>page.getByRole('button',{name,exact:true});
  const route=async(role,name)=>page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));
  const logout=async()=>{await btn('退出登录').click();await btn('校园账号').waitFor()};
- await login('管理端','A001');await route('管理端','商品管理');await btn('师生商品审核').click();await page.locator('.business-record').filter({hasText:'浏览器提纲服务'}).getByRole('button',{name:'审核',exact:true}).click();await page.getByLabel('审核意见').fill('合规');await btn('审核发布').click();
- await page.locator('.business-record').filter({hasText:'申诉测试商品'}).getByRole('button',{name:'审核',exact:true}).click();await page.getByLabel('审核意见').fill('请补充说明');await btn('驳回').click();
+ await login('管理端','A001');await route('管理端','商品管理');await btn('师生商品审核').click();await page.locator('.service-review-card').filter({hasText:'浏览器提纲服务'}).getByRole('button',{name:'审核',exact:true}).click();await page.getByLabel('审核意见').fill('合规');await btn('审核发布').click();
+ await page.locator('.service-review-card').filter({hasText:'申诉测试商品'}).getByRole('button',{name:'审核',exact:true}).click();await page.getByLabel('审核意见').fill('请补充说明');await btn('驳回').click();
  await logout();await login('教师端','T001');await route('教师端','资源广场');
  const card=page.locator('.directory-card').filter({hasText:'浏览器提纲服务'});
  await card.getByRole('button',{name:'开始对话',exact:true}).click();
@@ -21,16 +21,20 @@ try{
  await page.getByText(/演示估算 · 输入/).waitFor();
  await route('教师端','服务结算');await page.getByRole('tab',{name:'调用记录'}).waitFor();
  await logout();await login('学生端','S001');await route('学生端','服务结算');
- await page.getByRole('tab',{name:'收益结算'}).waitFor();
+ await page.getByRole('tab',{name:'收益分账'}).waitFor();
  await page.getByText(/浏览器提纲服务/).first().waitFor();
  await route('学生端','技能商品');await page.locator('tr').filter({hasText:'申诉测试商品'}).getByRole('button',{name:'详情'}).click();
  const detail=page.getByRole('dialog',{name:'服务详情'});await detail.getByRole('button',{name:'申诉审核结果'}).click();await detail.getByLabel('申诉说明').fill('请重新核查');await detail.getByRole('button',{name:'提交申诉'}).click();await detail.getByText(/审核申诉 · 待处理/).waitFor();
 
  await detail.getByRole('button',{name:'关闭详情'}).click();
- await page.getByRole('button',{name:/新建智能服务/}).click();
- const draft=page.getByRole('dialog',{name:'新建智能服务'});
+ assert.equal(await page.getByRole('button',{name:/新建智能服务/}).count(),0);
+ await route('学生端','我的分身');
+ await page.locator('.avatar-overview-card').first().getByRole('button',{name:/服务与审核|提交审核/}).click();
+ if(await page.getByRole('button',{name:'创建新服务'}).isVisible())await page.getByRole('button',{name:'创建新服务'}).click();
+ const draft=page.getByRole('dialog',{name:'提交智能服务审核'});
  await draft.getByLabel('服务名称').fill('未完成商品');await draft.getByRole('button',{name:'保存草稿'}).click();
  await draft.waitFor({state:'hidden'});
+ await route('学生端','技能商品');
  const row=page.locator('tr').filter({hasText:'未完成商品'});await row.waitFor();
  assert.equal(await row.getByRole('button',{name:'提交审核'}).isDisabled(),true);
  assert.equal(await row.getByRole('button',{name:'详情'}).count(),0);

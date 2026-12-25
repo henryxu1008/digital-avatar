@@ -1,4 +1,5 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import {canManageSharedCourseQA,courseIds,normalizeCourseQAQuestion,teacherCourseQA} from './identity';
 import type {Store,User} from './identity';
 import {ownCourseQARequest,submitCourseQARequest,withdrawCourseQARequest,teacherCourseQARequests,handleCourseQARequests,normalizeCourseQuestion} from './course-qa-requests';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -25,22 +26,23 @@ export function CourseQARequestButton({store,user,courseId,turnTime,question,set
  </>;
 }
 
-export function CourseQARequestPanel({store,user,courseId,setStore,notify,onCreate}:{store:Store;user:User;courseId:number;setStore:(s:Store)=>void;notify:(s:string)=>void;onCreate:(draft:{question:string;answer:string;source:string;requestIds?:string[];courseId?:number})=>void}){
+export function CourseQARequestPanel({store,user,courseId,setStore,notify,onAIDraft,launchToken,disabled=false}:{store:Store;user:User;courseId:number;setStore:(s:Store)=>void;notify:(s:string)=>void;onAIDraft:(question:string,requestIds:string[])=>void;launchToken:number;disabled?:boolean}){
  const [linked,setLinked]=useState(false),[limit,setLimit]=useState(5);
+ const lastLaunch=useRef(launchToken);
+ const course=store.courses.find(c=>c.id===courseId),allowedCourses=new Set(courseIds(store,user));
+ const hasLinkedCourses=!!course?.courseGroupId&&store.courses.some(c=>c.id!==courseId&&c.courseGroupId===course.courseGroupId&&allowedCourses.has(c.id));
  const groups=teacherCourseQARequests(store,user,courseId,linked);
+ useEffect(()=>{if(!launchToken||launchToken===lastLaunch.current)return;lastLaunch.current=launchToken;const group=groups[0];if(!group){notify('当前课程暂无待处理的学生疑问。');return}onAIDraft(group.question,group.ids)},[launchToken]);
  return <section className="teach-request-panel">
-  <h2>学生提交的疑问</h2>
-  <p className="teach-hint">仅汇总学生主动提交的问题，按相同文字合并。</p>
-  <label className="source"><input type="checkbox" checked={linked} onChange={e=>{setLinked(e.target.checked);setLimit(5)}}/> 汇总已授权关联班级</label>
-  {!groups.length?<p className="teach-hint">暂无待处理疑问。</p>:groups.slice(0,limit).map(g=><div className="teach-request" key={g.ids[0]}>
-   <strong>{g.question}</strong><small>{g.count} 位学生 · {g.classCount} 个班级</small>
-   <div className="actions"><button onClick={()=>{
-    const rows=(store.courseQARequests||[]).filter(r=>g.ids.includes(r.id));
-    const target=rows.find(r=>r.courseId===courseId)?.courseId||rows[0]?.courseId||courseId;
-    onCreate({question:g.question,answer:'',source:'学生主动提交的疑问',requestIds:g.ids,courseId:target});
-   }}>整理问答</button>
-    <button onClick={()=>{if(window.confirm('标记这些疑问为已处理？此操作不会发布答案。')){const next=handleCourseQARequests(store,user,courseId,g.ids);if(next!==store){setStore(next);notify('已标记处理')}}}}>标记已处理</button></div>
-  </div>)}
-  {groups.length>limit&&<button onClick={()=>setLimit(n=>n+10)}>查看更多疑问</button>}
+  <header className="teach-request-head"><span className="teach-request-kicker">课程互动</span><div className="teach-request-title-row"><h2>学生疑问</h2><span className="teach-request-count"><b>{groups.length}</b> 条待整理</span></div><p className="teach-hint">相同问题自动合并；AI结合所选资料拟答，教师审核后再入库。</p></header>
+  {hasLinkedCourses&&<label className="teach-request-scope"><span><b>合并同课程组班级</b><small>仅统计你有授课权限的班级</small></span><span className="teach-request-switch"><input aria-label="合并同课程组班级的学生疑问" type="checkbox" checked={linked} onChange={e=>{setLinked(e.target.checked);setLimit(5)}}/><i aria-hidden="true"/></span></label>}
+  {!groups.length?<div className="teach-request-empty"><span aria-hidden="true">✓</span><b>暂无待处理疑问</b><small>学生提交问题后会集中显示在这里</small></div>:<div className="teach-request-list">{groups.slice(0,limit).map((g,index)=><article className="teach-request" key={g.ids[0]}>
+   <div className="teach-request-top"><span>问题 {index+1}</span><span>{g.count} 位学生 <i>·</i> {g.classCount} 个班级</span></div>
+   {(()=>{const rows=(store.courseQARequests||[]).filter(r=>g.ids.includes(r.id)),target=rows.find(r=>r.courseId===courseId)?.courseId||rows[0]?.courseId||courseId,shared=canManageSharedCourseQA(store,user,target),existing=teacherCourseQA(store,user,target).find(row=>(row.scope==='course'?'course':'class')===(shared?'course':'class')&&normalizeCourseQAQuestion(row.question)===normalizeCourseQAQuestion(g.question));return existing?<small className={'teach-request-existing'+(existing.enabled?' is-enabled':'')}>{existing.enabled?'已有启用答案':'已有草稿'}</small>:null})()}
+   <h3>{g.question}</h3>
+   <div className="teach-request-actions"><button className="teach-request-primary" disabled={disabled} onClick={()=>onAIDraft(g.question,g.ids)}>在会话中拟答</button>
+    <button className="teach-request-secondary" onClick={()=>{if(window.confirm('标记这些疑问为已处理？此操作不会发布答案。')){const next=handleCourseQARequests(store,user,courseId,g.ids);if(next!==store){setStore(next);notify('已标记处理')}}}}>标记已处理</button></div>
+  </article>)}</div>}
+  {groups.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+10)}>查看更多疑问</button>}
  </section>;
 }

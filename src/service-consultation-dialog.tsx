@@ -10,12 +10,12 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {useLanguage} from './i18n';
 import {brandText} from './platform-brand-text';
 
-export type ConsultationSelection={ownerId:string;productId:string;version:string;name:string;ownerName:string};
+export type ConsultationSelection={ownerId:string;productId:string;version:string;name:string;ownerName:string;source?:'智能服务卡片'|'分享链接'};
 const blank=():ConsultationInput=>({requestId:crypto.randomUUID(),name:'',contactType:'电子邮箱',contact:'',need:'',consent:false});
 export function ServiceConsultationDialog({store,setStore,selection,actorId,onClose}:{
  store:Store;setStore:Dispatch<SetStateAction<Store>>;selection:ConsultationSelection;actorId?:string;onClose:()=>void;
 }){
- const {ownerId,productId,version,name,ownerName}=selection;
+ const {ownerId,productId,version,name,ownerName,source}=selection;
  const language=useLanguage(),t=(zh:string,en:string)=>brandText(language,zh,en);
  const errorEnglish:Record<string,string>={
   '请先确认联系方式的使用授权。':'Please consent to the use of your contact details.',
@@ -53,7 +53,7 @@ export function ServiceConsultationDialog({store,setStore,selection,actorId,onCl
  function submit(e:React.FormEvent){
   e.preventDefault();if(pending||receipt)return;if(changed){setError('服务已变更，请关闭后重新打开咨询。');return}
   const issue=validateConsultation(input);if(issue){setError(issue);return}
-  const metadata={id:'L-'+crypto.randomUUID(),time:new Date().toISOString(),version};
+  const metadata={id:'L-'+crypto.randomUUID(),time:new Date().toISOString(),version,source};
   const result=createServiceLead(store,ownerId,productId,input,actorId,metadata);
   if(result.error||!result.id){setError(result.error||'提交失败，请重试。');return}
   setPending(input.requestId);setStore(s=>createServiceLead(s,ownerId,productId,input,actorId,metadata).store);setError('');

@@ -1,0 +1,26 @@
+
+.overlay:has(>.service-reviews-dialog){padding:16px;grid-template-columns:minmax(0,1fr)}
+.service-reviews-dialog{box-sizing:border-box;width:min(600px,100%);max-height:86vh;display:flex;flex-direction:column;background:#fff;border:1px solid #e2e4ee;border-radius:20px;box-shadow:0 24px 72px #25223c30;overflow:hidden;color:#293149}
+.sr-dialog-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:23px 26px 19px;border-bottom:1px solid #e9eaf2}
+.sr-dialog-heading>div{min-width:0}
+.sr-dialog-heading span{font-size:12px;font-weight:600;color:#6657b7;letter-spacing:.025em}
+.sr-dialog-heading h2{margin:5px 0 0;font-size:23px;line-height:1.35;color:#252c44;overflow-wrap:anywhere}
+.sr-dialog-heading button{display:grid;place-items:center;width:34px;height:34px;padding:0;flex:none;background:#f6f6fb;border:1px solid #e5e6f0;color:#616b83;border-radius:10px}
+.service-reviews-body{padding:22px 26px 26px;overflow-y:auto;min-height:0}
+.sr-score-summary{display:flex;align-items:center;gap:18px;padding:17px 19px;background:#f8f7ff;border:1px solid #e7e2fc;border-radius:13px}
+.sr-score-number{font-size:34px;line-height:1.15;font-weight:700;color:#483aa6;letter-spacing:-.04em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sr-score-number small{font-size:15px;letter-spacing:0;color:#777e95;font-weight:500}
+.sr-rating-stars{display:inline-flex;align-items:center;gap:3px;color:#765cdb}
+.sr-score-count{display:block;margin-top:4px;color:#67718a;font-size:12px}
+.sr-list-title{display:flex;justify-content:space-between;align-items:center;margin:24px 0 11px}
+.sr-list-title h3{margin:0;font-size:16px;color:#303850}
+.sr-list-title span{color:#707a91;font-size:12px}
+.sr-review-list{display:grid;gap:10px}
+.sr-review-item{padding:16px 18px;border:1px solid #e5e7f0;border-radius:12px;background:#fff}
+.sr-review-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sr-review-heading time{color:#737c92;font-size:12px}
+.sr-review-item p{margin:10px 0 0;color:#374159;font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.sr-review-resolution{margin-top:10px;padding:9px 12px;background:#f6f7fb;border-radius:8px;color:#647089;font-size:12px}
+.sr-review-empty{display:grid;justify-items:center;gap:8px;padding:28px 12px;background:#f8f8fc;border:1px dashed #dfe1ed;border-radius:12px;color:#69738a;text-align:center;font-size:13px}
+.service-reviews-dialog button:focus-visible{outline:2px solid #705bd8;outline-offset:3px}
+@media(max-width:480px){.sr-dialog-heading{padding:16px}.service-reviews-body{padding:16px}.sr-score-summary{padding:12px}.sr-review-item{padding:12px}}

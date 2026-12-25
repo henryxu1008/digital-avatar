@@ -1,8 +1,9 @@
 import type {Store,User} from './identity.ts';
-import {activeUser,audit,organizationDescendants} from './identity.ts';
+import {activeUser,audit,organizationDescendants,noticeClassIds} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import {matchStudentIdentifiers} from './student-number.ts';
 import {classHasTeacher,classTeacherIds} from './class-teachers.ts';
+import {courseReferenceLabels} from './course-deletion.ts';
 
 export function classRosterAccess(s:Store,u:User,id:string){
  const actor=activeUser(s,u.id),cls=s.classes.find(c=>c.id===id);
@@ -69,11 +70,16 @@ export function classDeletionIssue(s:Store,id:string):string|undefined{
  const cls=s.classes.find(c=>c.id===id);if(!cls)return '班级不存在。';
  if(classTeacherIds(cls).length)return '班级已分配教师，请先解除教师关联。';
  if(cls.studentIds.length)return '班级仍有授权学生，请先调整名单。';
- if(s.courses.some(c=>c.classId===id))return '班级已关联课程，无法删除。';
- if(s.notices.some(n=>n.classId===id)||(s.studentGroups||[]).some(g=>g.classId===id)||(s.classImports||[]).some(r=>r.classId===id)||Object.values(s.personal).some(p=>p.ledger.some(l=>l.classId===id)))return '班级已有通知、分组、导入或积分记录，需保留历史。';
+ const courses=s.courses.filter(c=>c.classId===id);
+ if(courses.some(c=>c.courseGroupId&&!c.teachingCancellation))return '班级仍有关联课程，请先由教师解除关联。';
+ const references=[...new Set(courses.flatMap(c=>courseReferenceLabels(s,c.id)))];
+ if(references.length)return '班级历史课程已有'+references.join('、')+'，需保留班级记录。';
+ if(s.notices.some(n=>noticeClassIds(n).includes(id))||(s.studentGroups||[]).some(g=>g.classId===id)||(s.classImports||[]).some(r=>r.classId===id)||Object.values(s.personal).some(p=>p.ledger.some(l=>l.classId===id)))return '班级已有通知、分组、导入或积分记录，需保留历史。';
 }
 export function removeClass(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id),cls=s.classes.find(c=>c.id===id);
  if(!actor||!canManageAdminPage(s,actor,'课程与班级')||!cls||classDeletionIssue(s,id))return s;
- return audit({...s,classes:s.classes.filter(c=>c.id!==id)},actor,'删除班级 '+cls.name+' · '+id);
+ const snapshot=s.courses.filter(c=>c.classId===id),archivedIds=new Set((s.archivedCourses||[]).map(c=>c.id));
+ return audit({...s,classes:s.classes.filter(c=>c.id!==id),courses:s.courses.filter(c=>c.classId!==id),
+  archivedCourses:[...(s.archivedCourses||[]),...snapshot.filter(c=>!archivedIds.has(c.id))]},actor,'删除班级 '+cls.name+' · '+id);
 }

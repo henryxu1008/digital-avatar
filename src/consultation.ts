@@ -14,7 +14,7 @@ export function publicProfile(s:Store,route:PublicRoute,visitorId?:string){
  const access=route.ticket?shareAccess(s,route.ownerId,route.avatarId,route.ticket,visitorId):undefined;
  const a=route.ticket?access?.avatar:owner?s.personal[owner.id]?.avatars.find(a=>a.id===route.avatarId&&a.visibility==='公开'):undefined;
  if(!a)return null;
- return {id:a.id,name:a.name,intro:a.intro,...(a.image?{image:a.image}:{}),consultation:false};
+ return {id:a.id,...(!route.ticket?{providerKind:owner?.role==='教师端'?'教师分身' as const:owner?.role==='学生端'?'学生分身' as const:'个人分身' as const,providerName:owner?.name}:{}),name:a.name,intro:a.intro,...(a.image?{image:a.image}:{}),consultation:false};
 }
 export function recordVisit(s:Store,route:PublicRoute,id:string):Store{
  if(!publicProfile(s,route)||(s.pageVisits||[]).some(v=>v.id===id))return s;

@@ -33,12 +33,12 @@ export function createCommunityPublicationService(env=process.env){
   sql.prepare('INSERT INTO community_events(work,actor,action,time) VALUES(?,?,?,?)').run(w.id,actor.sub,action,time);
   return row;
  }
- function publicRow(w){return {...w,sourceId:'',snapshotId:undefined,classShared:false,history:[],reviewReason:undefined,reviewedAt:undefined,reviewerId:undefined}}
+ function publicRow(w){return {...w,sourceId:'',snapshotId:undefined,history:[],reviewReason:undefined,reviewedAt:undefined,reviewerId:undefined}}
  function list(view,actor){
   const rows=storage().prepare('SELECT data FROM community_publications ORDER BY rowid DESC').all().map(r=>JSON.parse(r.data));
   if(view==='public')return rows.filter(visible).map(publicRow);
   if(view==='review'){if(!canReview(actor))throw fail(403,'无作品审核权限。');return rows.map(w=>({...w,sourceRevoked:!verified(w),publicationBlocked:!verified(w)||!safe(w)}))}
-  if(view==='workspace'&&actor.role==='学生端')return rows.filter(w=>w.ownerId===actor.sub||visible(w)).map(w=>w.ownerId===actor.sub?{...w,publicationBlocked:!safe(w)}:publicRow(w));
+  if(view==='workspace'&&['学生端','教师端'].includes(actor.role))return rows.filter(w=>w.ownerId===actor.sub||visible(w)).map(w=>w.ownerId===actor.sub?{...w,publicationBlocked:!safe(w)}:publicRow(w));
   throw fail(403,'无访问权限。');
  }
  function comments(work,actor){
@@ -52,22 +52,20 @@ export function createCommunityPublicationService(env=process.env){
   try{
    const w=read(b.id),time=new Date().toISOString();let result;
    if(b.action==='submit'){
-    if(actor.role!=='学生端'||w&&w.ownerId!==actor.sub)throw fail(403,'无提交权限。');
+    if(!['学生端','教师端'].includes(actor.role)||w&&w.ownerId!==actor.sub)throw fail(403,'无提交权限。');
     if(w&&(!['审核未通过','已撤回'].includes(w.status)||b.expectedRevision!==w.serverRevision))throw fail(409,'作品状态已变化，请刷新。');
     if(!w&&b.expectedRevision!==0)throw fail(409,'作品版本无效。');
     const x=b.work,snap=communityLearning(env).snapshot(b.snapshotId,actor.sub);
-    const shared=communityLearning(env).shareRecord(b.id);
-    if(shared&&(shared.ownerId!==actor.sub||shared.classShared&&shared.snapshotId!==snap?.id))throw fail(409,'班级分享使用其他快照，请新建作品。');
-    if(!snap||!x||snap.sourceId!==x.sourceId||snap.content!==x.content||snap.kind!==x.kind||snap.courseId!==x.courseId)throw fail(403,'请先保存本人学习产物快照。');
+    if(!snap||!x||snap.sourceId!==x.sourceId||snap.sourceType!==x.sourceType||JSON.stringify(snap.sourceFileNames||[])!==JSON.stringify(x.sourceFileNames||[])||snap.content!==x.content||snap.kind!==x.kind||snap.courseId!==x.courseId)throw fail(403,'请先保存本人学习内容快照。');
     if(b.consent!==true||!x||!id(x.sourceId)||!text(x.title,80)||!text(x.description,1000)||!text(x.content,100000)||
      x.courseId!==undefined&&(!Number.isSafeInteger(x.courseId)||x.courseId<1)||x.kind!==undefined&&!text(x.kind,80))throw fail(400,'作品内容或授权无效。');
-    const candidate={id:b.id,ownerId:actor.sub,sourceId:x.sourceId,snapshotId:snap.id,title:x.title.trim(),description:x.description.trim(),content:x.content,
-     ...(x.kind?{kind:x.kind}:{}),...(x.courseId?{courseId:x.courseId}:{}),classShared:false,status:'待审核',
+    const candidate={id:b.id,ownerId:actor.sub,sourceId:x.sourceId,...(x.sourceType?{sourceType:x.sourceType}:{}),...(x.sourceFileNames?.length?{sourceFileNames:x.sourceFileNames}:{}),snapshotId:snap.id,title:x.title.trim(),description:x.description.trim(),content:x.content,
+     ...(x.kind?{kind:x.kind}:{}),...(x.courseId?{courseId:x.courseId}:{}),status:'待审核',
      history:[...(w?.history||[]),{status:'待审核',time}]};
     if(!safe(candidate))throw fail(422,'作品未通过公开内容安全规则。');
     result=write(candidate,actor,'提交公开审核');
    }else if(b.action==='withdraw'){
-    if(!w||w.ownerId!==actor.sub||actor.role!=='学生端')throw fail(403,'无撤回权限。');
+    if(!w||w.ownerId!==actor.sub||!['学生端','教师端'].includes(actor.role))throw fail(403,'无撤回权限。');
     if(!['待审核','已公开'].includes(w.status)||b.expectedRevision!==w.serverRevision)throw fail(409,'作品状态已变化，请刷新。');
     result=write({...w,status:'已撤回',history:[...w.history,{status:'已撤回',time}]},actor,'撤回公开');
    }else if(b.action==='review'){
@@ -79,7 +77,7 @@ export function createCommunityPublicationService(env=process.env){
     result=write({...w,status,reviewReason:reason,reviewedAt:time,reviewerId:actor.sub,history:[...w.history,{status,time,reason}]},actor,status);
    }else if(b.action==='comment'){
     const target=read(b.id);
-    if(actor.role!=='学生端'||!target||!visible(target))throw fail(403,'作品暂不可评论。');
+    if(!['学生端','教师端'].includes(actor.role)||!target||!visible(target))throw fail(403,'作品暂不可评论。');
     if(!id(b.commentId)||!text(b.text,1000))throw fail(400,'评论内容无效。');
     if(serverSafety(env).blocked(b.text,'社区评论'))throw fail(422,'评论未通过内容安全规则。');
     const existing=sql.prepare('SELECT owner,data FROM community_comments WHERE id=?').get(b.commentId);
@@ -94,7 +92,7 @@ export function createCommunityPublicationService(env=process.env){
    }else if(b.action==='delete-comment'){
     if(!id(b.commentId))throw fail(400,'评论编号无效。');
     const row=sql.prepare('SELECT owner,work FROM community_comments WHERE id=?').get(b.commentId);
-    if(!row||row.owner!==actor.sub||row.work!==b.id||actor.role!=='学生端')throw fail(403,'无删除权限。');
+    if(!row||row.owner!==actor.sub||row.work!==b.id||!['学生端','教师端'].includes(actor.role))throw fail(403,'无删除权限。');
     sql.prepare('DELETE FROM community_comments WHERE id=?').run(b.commentId);
     sql.prepare('INSERT INTO community_events(work,actor,action,time) VALUES(?,?,?,?)').run(b.id,actor.sub,'删除评论',time);result={deleted:true};
    }else throw fail(400,'操作无效。');

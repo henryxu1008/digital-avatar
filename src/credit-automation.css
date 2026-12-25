@@ -107,6 +107,7 @@
 .ca-content{display:grid;gap:12px;min-width:0}
 .ca-settings-layout,.ca-options-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;min-width:0}
 .ca-options-layout{align-items:stretch}
+.ca-options-layout>.ca-expand:first-child{grid-column:1/-1}
 .ca-options-layout>.ca-expand:not([open]){align-self:start}
 .ca-options-layout>.ca-expand>summary{min-height:70px;box-sizing:border-box}
 .ca-options-layout .ca-grid{align-items:start}
@@ -155,31 +156,28 @@
 .ca-savebar .ca-actions{flex-wrap:wrap}
 @media(max-width:480px){.ca-savebar{bottom:4px}.ca-savebar .ca-actions{width:100%}.ca-savebar .ca-actions button{flex:1}}
 
-/* Teaching rules */
-.ca-teaching-detail{border:1px solid #e1e5f0;border-radius:10px;background:#fff;overflow:hidden}
-.ca-teaching-detail>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;list-style:none;color:#303b55}
-.ca-teaching-detail>summary::-webkit-details-marker{display:none}
-.ca-teaching-detail>summary b,.ca-teaching-detail>summary small{display:block}
-.ca-teaching-detail>summary b{font-size:14px;font-weight:600}
-.ca-teaching-detail>summary small{margin-top:2px;font-weight:400}
-.ca-teaching-detail>summary svg{color:#737f99;flex:none}
-.ca-teaching-detail[open]>summary{background:#f8f8fc;border-bottom:1px solid #e9ebf3}
-.ca-teaching-detail[open]>summary svg{transform:rotate(180deg)}
-.ca-teaching-body{display:grid;gap:12px;padding:14px}
-.ca-teaching-body>button{justify-self:start}
-.ca-teaching-rule{display:grid;grid-template-columns:minmax(90px,1fr) minmax(110px,1fr) auto;align-items:end;gap:12px;border-bottom:1px solid #e8eaf2;padding-bottom:10px}
-.ca-teaching-rule>div:first-child{display:grid;gap:3px;align-self:center;overflow-wrap:anywhere}
-.ca-teaching-form,.ca-teaching-preview{display:grid;gap:12px;padding:14px;background:#f7f7fc;border-radius:10px;min-width:0}
-.ca-teaching-line{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#45516c;overflow-wrap:anywhere}
-.ca-teaching-total{border-top:1px solid #dedfeb;padding-top:10px;color:#4939b1;font-size:15px}
-@media(max-width:480px){.ca-teaching-rule,.ca-teaching-form .ca-grid{grid-template-columns:1fr}.ca-teaching-rule button{justify-self:start}}
-
-.ca-options-layout>.ca-expand:first-child>.ca-panel{container-type:inline-size}
-.ca-teaching-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
-.ca-teaching-details>.ca-teaching-detail{min-width:0}
-@container (max-width:480px){
- .ca-teaching-details{grid-template-columns:1fr}
+/* Rule settings: three primary sections on wide content areas. */
+.ca-content {container:ca-layout / inline-size}
+.ca-settings-layout {grid-template-columns:1fr;align-items:start}
+.ca-settings-layout .ca-teaching-panel>.ca-panel {container-type:inline-size}
+.ca-settings-layout .ca-teaching-panel .ca-three {grid-template-columns:repeat(2,minmax(0,1fr))}
+.ca-options-layout {grid-template-columns:1fr}
+@container ca-layout (min-width:760px) {
+ .ca-settings-layout {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ca-settings-layout>.ca-teaching-panel {grid-column:1/-1}
+ .ca-settings-layout .ca-teaching-panel .ca-three {grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-@media(max-width:760px){
- .ca-teaching-details{grid-template-columns:1fr}
+@container ca-layout (min-width:1080px) {
+ .ca-settings-layout {align-items:stretch}
+ .ca-settings-layout {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ca-settings-layout>.ca-teaching-panel {grid-column:auto}
+ .ca-settings-layout .ca-teaching-panel .ca-three {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ca-settings-layout .ca-sub {grid-template-columns:48px repeat(2,minmax(0,1fr));align-items:center;gap:8px;padding:8px 10px}
+ .ca-settings-layout .ca-sub h4 {grid-column:auto}
+ .ca-settings-layout>.ca-panel,.ca-settings-layout>.ca-teaching-panel>.ca-panel {gap:8px}
+ .ca-settings-layout .ca-sub .ca-field {gap:3px;font-size:12px}
+ .ca-settings-layout .ca-sub .ca-field input {min-height:36px;height:36px;box-sizing:border-box}
+}
+@container ca-layout (max-width:480px) {
+ .ca-settings-layout .ca-teaching-panel .ca-three {grid-template-columns:1fr}
 }

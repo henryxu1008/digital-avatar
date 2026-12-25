@@ -1,6 +1,7 @@
 import type {Course,Store} from './identity';
 import {courseDisplayLabel} from './course-display';
 import './student-workbench.css';
+import './student-workspace-layout.css';
 
 const paths={
  book:'M4 5.5c3-1 5.5-.5 8 1.5 2.5-2 5-2.5 8-1.5v13c-3-1-5.5-.5-8 1.5-2.5-2-5-2.5-8-1.5z M12 7v13',

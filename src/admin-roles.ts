@@ -9,15 +9,16 @@ export const configurableGroups=()=>navigation['管理端'].map(g=>g.title).filt
 export const groupForAdminPage=(page:string)=>navigation['管理端'].find(g=>g.pages.some(p=>p.title===page))?.title;
 export const pagesInGroup=(group:string)=>navigation['管理端'].find(g=>g.title===group)?.pages.map(p=>p.title).filter(p=>p!=='测试数据重置')||[];
 // Older local roles have group grants only. Preserve their current access until edited.
-const openAlias=(page:string)=>page==='订单管理'?'服务结算':page==='API与令牌'?'API 中心':page==='外部智能体与通道'?'智能体与通道':page;
-export const rolePages=(role:AdminRole)=>role.pages?.map(p=>openAlias(p))??role.groups.flatMap(pagesInGroup);
+const openAlias=(page:string)=>({'订单管理':'服务结算','API与令牌':'API 中心','外部智能体与通道':'智能体与通道','积分账户':'积分与账务','积分发放':'额度与兑换码'} as Record<string,string>)[page]||page;
+export const rolePages=(role:AdminRole)=>role.pages?.map(p=>openAlias(p))??role.groups.flatMap(g=>g==='资源运营管理'?[...pagesInGroup(g),'服务结算']:pagesInGroup(g));
 export function migrateAdminRolePages(s:Store):Store{
- if(!s.adminRoles?.some(r=>!r.pages||r.pages.includes('本地模型')||r.pages.includes('技能与MCP')||r.pages.includes('服务保障')))return s;
- return {...s,adminRoles:s.adminRoles.map(r=>{
+ if(!s.adminRoles)return s;
+ const roles=s.adminRoles.map(r=>{
   const pages=[...new Set(rolePages(r).flatMap(p=>p==='技能与MCP'?['技能管理','MCP工具管理']:p==='本地模型'||p==='服务保障'?[]:[p]))];
-  const groups=r.groups.filter(g=>g!=='模型管理'&&!(g==='平台设置'&&r.pages?.includes('服务保障'))||pages.some(p=>groupForAdminPage(p)===g));
+  const groups=[...new Set(pages.map(p=>groupForAdminPage(p)).filter((g):g is string=>!!g))];
   return {...r,pages,groups};
- })};
+ });
+ return JSON.stringify(roles)===JSON.stringify(s.adminRoles)?s:{...s,adminRoles:roles};
 }
 export function accountRoleEnabled(s:Store,u:User){
  const current=activeUser(s,u.id);

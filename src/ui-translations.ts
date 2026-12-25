@@ -1,4 +1,67 @@
 export const extraTranslations=`
+官方声音库|Official Voice Library
+正在加载官方音色…|Loading official voices…
+暂无可用官方音色，请联系管理员。|No official voices are available. Contact your administrator.
+语音合成计入积分|Speech synthesis uses credits
+开启后自动朗读新回复，按语音合成规则计费。|Automatically reads new replies. Speech synthesis charges apply.
+你好，欢迎使用智能对话。|Hello, welcome to intelligent chat.
+重新加载|Reload
+智能对话|Intelligent Chat
+开启语音播放|Enable Voice Playback
+关闭语音播放|Disable Voice Playback
+开启声音|Enable sound
+关闭声音|Disable sound
+该分身尚未配置可播放声音|This avatar has no playable voice configured
+声音|Voice
+选择声音|Select Voice
+系统默认|System Default
+使用浏览器提供的声音。|Uses voices provided by your browser.
+当前浏览器不支持朗读。|This browser does not support speech playback.
+试听声音|Preview Voice
+充值订单|Recharge Orders
+查询充值支付状态，处理入账与退款申请。|Review recharge payments, crediting and refund requests.
+刷新订单|Refresh Orders
+订单号或账户|Order ID or Account
+输入订单号或账户|Enter order ID or account
+订单状态|Order Status
+查询|Search
+订单列表|Order List
+订单 / 时间|Order / Time
+账户|Account
+渠道|Channel
+金额|Amount
+退款申请|Refund Request
+核对支付|Verify Payment
+重试入账|Retry Credit
+登记财务处理|Record Finance Action
+凭证|Reference
+没有匹配的订单|No matching orders
+暂无充值订单|No recharge orders yet
+请调整筛选条件后重试。|Adjust the filters and try again.
+用户发起充值后，订单会显示在这里。|Orders will appear here when users initiate a recharge.
+待支付|Pending Payment
+到账处理中|Credit Pending
+下单异常|Order Error
+已关闭|Closed
+需财务核对|Finance Review Required
+暂无已关联课程。请教师在「课程管理 → 班级教学计划」关联并保存后，再分配课程教师。|No linked courses. Ask the teacher to link and save the class in Course Management → Class Teaching Plan first.
+班级存在课程或历史记录，需保留。|This class has course or historical records that must be retained.
+已关联课程|Linked courses
+暂无已关联课程|No linked courses
+待确认班级关联|Class link pending
+确认班级关联|Confirm class link
+待确认班级|Class pending confirmation
+将关联已有历史记录|Existing history will be linked
+勾选并保存后，班级才关联本课程。各班独立设置计划日期。|Select and save to link a class to this course. Each class has its own schedule.
+课程组关联|Course group links
+独立课程|Independent courses
+独立课程未加入跨班课程组。点击「查看详情」核对；未开课的课程可由教师取消本班安排。|Independent courses are outside shared course groups. Open details to review. Teachers can cancel a class arrangement before it starts.
+本班课程|Class courses
+已加入课程组|In a course group
+独立课程|Independent course
+暂无本班课程|No courses for this class
+已有独立课程 · 待加入本课程组|Existing independent course · Not yet in this group
+已有已取消课程，请先恢复|This class has a cancelled course. Restore it first.
 · 平台用量已记录|· Platform usage recorded
 个已发布模型。可恢复其启用状态和费率，无需重新输入密钥。同步前请先选择使用哪份配置。|published models. Restore their enabled status and rates without re-entering keys. Choose a configuration before syncing.
 使用本地目录同步|Sync local catalog
@@ -41,12 +104,10 @@ export const extraTranslations=`
 公开作品暂不可用|Public works unavailable
 正在加载公开作品|Loading public works
 
-同步课程共享授权|Sync course sharing access
 会话令牌（已有登录会话可留空）|Session token (optional when signed in)
 作品公开审核|Public work review
 作品服务未连接|Work service disconnected
 作品版本已变化，请关闭后重新查看。|The work has changed. Close and reopen it.
-保存草稿后，可在作品详情中单独授权班级分享。|Save the draft first, then authorize class sharing in the work details.
 学习来源已撤销，请重新选择有效产物。|The learning source was revoked. Select a valid artifact.
 服务端会话令牌|Server session token
 正在加载作品服务…|Loading work service…
@@ -55,20 +116,13 @@ export const extraTranslations=`
 请使用平台服务端会话，或输入对应账号的会话令牌。|Use your platform session or enter the account's session token.
 请检查原产物和公开授权。|Check the original artifact and public consent.
 连接并重试|Connect and retry
-· 将当前班级学生和所选课程教师同步至服务端，供作品分享与互评校验。|· Sync class students and selected course teachers for sharing and peer review authorization.
 · 移除|· Removed
 人 · 新增| people · Added
-授权变更预览|Access changes preview
-撤销后，该课程的班级分享和互评将立即停止访问。确定撤销？|Revoking immediately removes access to class sharing and peer review for this course. Continue?
 撤销服务端授权|Revoke server access
 暂无课程|No courses
-查看名单变更|View roster changes
 确认同步|Confirm sync
 管理员会话令牌（已有服务端登录可留空）|Admin session token (optional when signed in to the server)
-请核对名单。移除后，对应账号将失去该课程的作品互评访问权限。|Review the roster. Removed accounts lose access to peer reviews for this course.
 请重新连接以加载最新授权。|Reconnect to load the latest access permissions.
-课程共享授权已同步|Course sharing access synced
-课程共享授权已撤销|Course sharing access revoked
 连接并核对|Connect and review
 重新连接|Reconnect
 · 匹配|· Matched

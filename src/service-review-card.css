@@ -1,0 +1,21 @@
+.service-review-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}
+.service-review-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:17px;border:1px solid #dfe3ef;border-radius:14px;background:#fff;box-shadow:0 2px 8px #26345508;box-sizing:border-box}
+.service-review-card-head{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.service-review-card-icon{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:#eeebfc;color:#5e4dc0}
+.service-review-card-title{flex:1;min-width:0}
+.service-review-card-title h3{margin:1px 0 0;font-size:16px;line-height:1.45;color:#252d43;overflow-wrap:anywhere}
+.service-review-card-title small,.service-review-card-footer small{color:#727b91;font-size:12px}
+.service-review-badge{flex:none;border-radius:20px;padding:4px 8px;font-size:11px;font-weight:600;white-space:nowrap}
+.service-review-badge.pending{background:#fff1d8;color:#895612}
+.service-review-badge.published{background:#e1f4eb;color:#216848}
+.service-review-badge.rejected{background:#fce8e8;color:#9d3c42}
+.service-review-badge.inactive{background:#eef0f5;color:#5f677b}
+.service-review-card-description{margin:0;color:#566077;font-size:13px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.service-review-card-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#626c82;font-size:12px}
+.service-review-card-meta span{display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.service-review-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid #edf0f6}
+.service-review-card-footer button{flex:none}
+.service-review-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.service-review-card-actions button{display:inline-flex;align-items:center;gap:5px}
+@media(max-width:1050px){.service-review-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.service-review-grid{grid-template-columns:1fr}.service-review-card{padding:14px}}

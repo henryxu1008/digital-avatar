@@ -1,4 +1,5 @@
 import {useEffect,useId,useRef,useState} from 'react';
+import type {ReactNode} from 'react';
 import {Archive,ArrowRight,MessageSquare,MessageSquareText,Plus,Search,X} from 'lucide-react';
 import './visitor-conversation.css';
 import type {MarketConversation,MarketEntry} from './market-conversations';
@@ -20,7 +21,7 @@ export function VisitorConversationEmpty({unavailable,hasHistory,onBrowse}:{unav
   </div>
  </div>;
 }
-export function VisitorSessionList({sessions,entries,query,onQuery,selectedId,onSelect,onUpdate,onNew,canNew}:{sessions:MarketConversation[];entries:MarketEntry[];query:string;onQuery:(q:string)=>void;selectedId?:string;onSelect:(c:MarketConversation)=>void;onUpdate:(id:string,change:{title?:string;archived?:boolean})=>void;onNew?:()=>void;canNew:boolean}){
+export function VisitorSessionList({sessions,entries,query,onQuery,selectedId,onSelect,onUpdate,onNew,canNew,feedback}:{feedback?:ReactNode;sessions:MarketConversation[];entries:MarketEntry[];query:string;onQuery:(q:string)=>void;selectedId?:string;onSelect:(c:MarketConversation)=>void;onUpdate:(id:string,change:{title?:string;archived?:boolean})=>void;onNew?:()=>void;canNew:boolean}){
  const [archived,setArchived]=useState(false),[editing,setEditing]=useState(''),[title,setTitle]=useState(''),[menu,setMenu]=useState('');
  const root=useRef<HTMLElement>(null),bodyId=useId();
  const [expanded,setExpanded]=useState(()=>!window.matchMedia('(max-width:760px)').matches);
@@ -32,9 +33,9 @@ export function VisitorSessionList({sessions,entries,query,onQuery,selectedId,on
   return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)};
  },[menu]);
  const rows=sessions.filter(c=>!!c.archivedAt===archived).map(c=>{
-  const resource=entries.find(e=>e.key===c.agentKey)?.name||'已下架资源';
+  const entry=entries.find(e=>e.key===c.agentKey),resource=entry?.name||'已下架资源';
   const name=c.title||resource,summary=c.messages.filter(m=>m.role==='用户').at(-1)?.text||'尚未发送消息';
-  return {c,name,resource,summary};
+  return {c,name,resource,image:entry?.image,summary};
  }).filter(r=>(r.name+' '+r.resource+' '+r.c.messages.map(m=>m.text).join(' ')).toLowerCase().includes(query.trim().toLowerCase()))
   .sort((a,b)=>Date.parse(b.c.updatedAt)-Date.parse(a.c.updatedAt));
  return <aside ref={root} className="market-session-list" aria-label="会话列表"><div className="market-list-heading"><h2>会话列表</h2><button className="market-list-toggle" type="button" aria-expanded={expanded} aria-controls={bodyId} onClick={()=>setExpanded(!expanded)}>{expanded?'收起列表':'展开列表'}</button></div>
@@ -45,10 +46,10 @@ export function VisitorSessionList({sessions,entries,query,onQuery,selectedId,on
    <button type="button" aria-pressed={!archived} onClick={()=>{setArchived(false);setEditing('');setMenu('')}}><MessageSquare size={15} aria-hidden="true"/>最近会话</button>
    <button type="button" aria-pressed={archived} onClick={()=>{setArchived(true);setEditing('');setMenu('')}}><Archive size={15} aria-hidden="true"/>已归档</button>
   </div>
-  {(['今天','昨天','更早'] as const).map(group=>{const items=rows.filter(r=>dayGroup(r.c.updatedAt)===group);return items.length>0&&<section key={group} className="market-session-group"><h3>{group}</h3>{items.map(({c,name,summary})=><div className="market-session-item" key={c.id}>
+  {(['今天','昨天','更早'] as const).map(group=>{const items=rows.filter(r=>dayGroup(r.c.updatedAt)===group);return items.length>0&&<section key={group} className="market-session-group"><h3>{group}</h3>{items.map(({c,name,summary,image})=><div className="market-session-item" key={c.id}>
    {editing===c.id?<form className="market-session-edit" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setEditing('')}}} onSubmit={e=>{e.preventDefault();if(title.trim()){onUpdate(c.id,{title});setEditing('')}}}><input aria-label="会话名称" autoFocus maxLength={60} value={title} onChange={e=>setTitle(e.target.value)}/><button disabled={!title.trim()}>保存</button><button type="button" onClick={()=>setEditing('')}>取消</button></form>:<>
    <button type="button" aria-current={selectedId===c.id?'true':undefined} className={selectedId===c.id?'selected':''} onClick={()=>{setMenu('');setExpanded(false);onSelect(c)}}>
-    <span className="market-session-icon" aria-hidden="true"><MessageSquare size={15}/></span><span className="market-session-copy"><b>{name}</b><small>{summary}</small>
+    <span className={'market-session-icon '+(image?'has-avatar':'')} aria-hidden="true">{image?<img src={image} alt=""/>:<MessageSquare size={15}/>}</span><span className="market-session-copy"><b>{name}</b><small>{summary}</small>
     <time dateTime={c.updatedAt}>{group==='更早'?new Date(c.updatedAt).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'}):new Date(c.updatedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})}</time></span>
    </button>
    <button className="market-session-menu-trigger" type="button" aria-label={name+'的会话操作'} aria-expanded={menu===c.id} onClick={()=>setMenu(menu===c.id?'':c.id)}>⋯</button>
@@ -59,5 +60,6 @@ export function VisitorSessionList({sessions,entries,query,onQuery,selectedId,on
   </div>)}</section>})}
   {!rows.length&&<div className="market-list-empty"><MessageSquare size={20} aria-hidden="true"/><p>{query?'没有匹配的会话':archived?'暂无归档会话':'暂无会话记录'}</p><small>{query?'试试其他关键词。':archived?'归档的会话会显示在这里。':'开始对话后，记录会自动保存。'}</small></div>}
   </div>
+  {feedback&&<div className="market-sidebar-feedback">{feedback}</div>}
  </aside>;
 }

@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {legacySeedStore} from './legacy-demo-store.ts';
+import {activeUser} from '../src/identity.ts';
+import {saveQuestion,submitQuiz} from '../src/course-quiz.ts';
+import {focusReviews} from '../src/focus-review.ts';
+
+let store=legacySeedStore();
+const teacher=activeUser(store,'T001'),student=activeUser(store,'S001');
+const material=store.courses.find(c=>c.id===1).materials[0];
+const input={point:'公共物品',material,question:'公共物品有什么特征？',options:['非排他性','排他性'],correct:0,explanation:'公共物品具有非排他性。',enabled:true};
+store=saveQuestion(store,teacher,1,input);
+const original=store.quizQuestions.find(q=>q.question===input.question);
+store=submitQuiz(store,student,1,original.id,original.version,1,'stale-attempt');
+assert.equal(focusReviews(store,student,1,[material])[0].hasPublished,true);
+store=saveQuestion(store,teacher,1,{...input,id:original.id,question:'更新后的题目'});
+store=saveQuestion(store,teacher,1,{...input,question:'同一知识点的其他题目'});
+const row=focusReviews(store,student,1,[material]).find(r=>r.quizId===original.id);
+assert.ok(row);
+assert.deepEqual(row.testIds,[]);
+assert.equal(row.hasPublished,false);
+assert.equal(row.canGenerate,true);
+console.log('Stale original quiz is not replaced by another question');

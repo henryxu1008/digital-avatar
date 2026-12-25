@@ -1,0 +1,55 @@
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {seedStore,STORE_KEY} from '../src/identity.ts';
+import {saveOfficialKnowledge,changeOfficialEntry} from '../src/official-knowledge.ts';
+import {saveKnowledge,addKnowledgeEntry} from '../src/personal-knowledge.ts';
+
+const port=String(42000+Math.floor(Math.random()*10000)),origin='http://127.0.0.1:'+port;
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ let store=seedStore();
+ const admin=store.users.find(u=>u.id==='A001');
+ store=saveOfficialKnowledge(store,admin,{name:'公共经济学资料库',intro:'课程案例与教学参考资料。',visibility:'公开使用',enabled:true});
+ const officialId=store.officialKnowledge[0].id;
+ store=changeOfficialEntry(store,admin,officialId,{type:'add',title:'官方教材',sections:[{label:'正文',text:'课程案例'}]});
+ for(let i=1;i<=26;i++)store=saveOfficialKnowledge(store,admin,{name:'官方资料 '+i,intro:'',visibility:'内部使用',enabled:true});
+ const teacher=store.users.find(u=>u.id==='T001');
+ store=saveKnowledge(store,teacher,{name:'个人教学资料',intro:''});
+ const personalId=store.personal.T001.knowledgeBases[0].id;
+ store=addKnowledgeEntry(store,teacher,personalId,{sourceType:'手工文本',title:'私有标题',content:'私有正文内容'});
+ browser=await chromium.launch();
+ const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(({store,key})=>{localStorage.setItem(key,JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')},{store,key:STORE_KEY});
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('知识库治理'));
+ await page.getByLabel('搜索官方知识库').fill('公共经济学资料库');
+ await page.getByRole('heading',{name:'公共经济学资料库'}).waitFor();
+ const card=page.locator('.okw-card').filter({hasText:'公共经济学资料库'});
+ assert.equal(await card.count(),1);
+ assert.ok((await card.boundingBox()).width<500);
+ if(process.env.KNOWLEDGE_SCREENSHOT)await page.screenshot({path:process.env.KNOWLEDGE_SCREENSHOT});
+ await card.getByRole('button',{name:'编辑'}).click();
+ await page.getByRole('dialog',{name:'知识库信息'}).getByRole('button',{name:'取消'}).click();
+ await card.getByRole('button',{name:'查看资料'}).click();
+ await page.getByRole('button',{name:/返回知识库/}).click();
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await page.locator('.okw-grid').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+ await page.getByRole('button',{name:'官方运维'}).click();
+ await page.getByRole('heading',{name:'官方知识库运维'}).waitFor();
+ await page.getByRole('button',{name:'下一页'}).click();
+ await page.getByLabel('搜索官方知识库').fill('个人教学');
+ await page.getByText('没有匹配的知识库').waitFor();
+ await page.getByLabel('搜索官方知识库').fill('公共经济学资料库');
+ assert.equal(await page.getByText('私有正文内容').count(),0);
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'重建索引'}).click();
+ await page.getByLabel('索引状态筛选').selectOption('recorded');
+ assert.equal(await page.getByText('公共经济学资料库',{exact:true}).count(),1);
+ await page.getByLabel('索引状态筛选').selectOption('unrecorded');
+ await page.getByText('没有匹配的知识库').waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('Official knowledge workspace browser flow passed');
+}finally{if(browser)await browser.close();server.kill()}

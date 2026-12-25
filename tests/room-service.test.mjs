@@ -17,7 +17,9 @@ test('group product turns charge the sender, share only the current turn and enf
  const id=productsFor(s,owner)[0].id;s=changeTrainingProduct(s,owner,id,'submit');s=reviewTrainingProduct(s,admin,owner.id,id,true,'通过');
  const key='service:'+owner.id+':'+id,room=createRoom(s,owner,[],{name:'讨论',studentIds:[peer.id],agentIds:[]});s=room.store;
  s=appendMarketMessage(s,{userId:owner.id},[],key,'私人问题');
- const before=s.personal[owner.id].points,own=sendRoomServiceMessage(s,owner,[],room.id,'群内问题',key),usage=own.serviceUsage[0];
+ const before=s.personal[owner.id].points,posted=sendRoomMessage(s,owner,[],room.id,'群内问题'),postedRoom=roomsFor(posted,owner,[]).find(r=>r.id===room.id),postedMessage=postedRoom.messages.at(-1);
+ assert.equal(postedRoom.messages.length,1);assert.equal(postedMessage.q,'群内问题');assert.equal(postedMessage.serviceReply,undefined);
+ const own=sendRoomServiceMessage(posted,owner,[],room.id,'群内问题',key,undefined,undefined,[],'讨论上下文\n当前提问：群内问题',postedMessage.id),reply=roomsFor(own,owner,[]).find(r=>r.id===room.id).messages[0].serviceReply,usage=own.serviceUsage.find(x=>x.id===reply?.usageId);
  assert.equal(usage.authorShare,0);assert.equal(own.personal[owner.id].points,roundPoints(before-usage.points));
  const messages=roomsFor(own,peer,[]).find(r=>r.id===room.id).messages;
  assert.equal(messages.length,1);assert.equal(messages[0].q,'群内问题');assert.equal(messages[0].serviceReply.usageId,usage.id);

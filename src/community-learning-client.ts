@@ -1,8 +1,6 @@
 
-import type {CommunityWork,PeerReview} from './community';
-export type LearningRoster={courseId:number;studentIds:string[];teacherIds:string[];revision:number};
-export type SharedPeer=PeerReview&{work:CommunityWork};
-export type LearningView={works?:CommunityWork[];tasks?:SharedPeer[];rosters?:LearningRoster[];ids?:string[];roster?:LearningRoster|null;actorId:string};
+import type {CommunityWork} from './community';
+export type LearningView={works?:CommunityWork[];ids?:string[];actorId:string};
 async function request(user:string,token:string,path:string,body?:unknown):Promise<any>{
  const response=await fetch('/api/community-learning'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
   headers:{'X-Community-Actor':user,...(token?{Authorization:'Bearer '+token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},
@@ -16,7 +14,7 @@ export async function learningView(user:string,token:string,view:string,course?:
  return request(user,token,'?view='+encodeURIComponent(view)+(course?'&course='+course:''));
 }
 export async function learningAction(user:string,token:string,body:unknown):Promise<any>{return (await request(user,token,'',body)).result}
-export async function saveLearningSnapshot(user:string,token:string,w:{sourceId:string;content:string;kind?:string;courseId?:number}):Promise<string>{
- const result=await learningAction(user,token,{action:'snapshot',sourceId:w.sourceId,content:w.content,kind:w.kind,courseId:w.courseId});
+export async function saveLearningSnapshot(user:string,token:string,w:{sourceId:string;sourceType?:'学习产物'|'学习笔记'|'附件';sourceFileNames?:string[];content:string;kind?:string;courseId?:number}):Promise<string>{
+ const result=await learningAction(user,token,{action:'snapshot',sourceId:w.sourceId,sourceType:w.sourceType,sourceFileNames:w.sourceFileNames,content:w.content,kind:w.kind,courseId:w.courseId});
  return result.id;
 }

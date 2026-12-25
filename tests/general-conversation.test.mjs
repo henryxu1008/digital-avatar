@@ -4,6 +4,7 @@ import {seedStore,activeUser} from '../src/identity.ts';
 import {emptyRouting} from '../src/model-routing.ts';
 import {generalRoute,generalChats,completeGeneralTurn,updateGeneralChat,generalContext} from '../src/general-conversation.ts';
 import {authorizeToken} from '../src/token-accounting.ts';
+import {conversationReviewModels,requestsIndependentReview} from '../src/conversation-review.ts';
 
 function fixture(){
  const s=seedStore();
@@ -39,4 +40,20 @@ test('完成对话后保存记录、扣除积分并拒绝费率变更',()=>{
  assert.ok(completed.store.personal[u.id].points<s.personal[u.id].points);
  const changed=structuredClone(s);changed.models[0].pointRates.outputRate='9';
  assert.equal(completeGeneralTurn(changed,u,undefined,901,'你好',result,undefined,undefined,auth),undefined);
+});
+
+test('按需选择独立复核模型并分别结算',()=>{
+ const {s,u}=fixture(),text='请交叉验证这个结论';
+ assert.equal(requestsIndependentReview('你好'),false);
+ assert.equal(requestsIndependentReview(text),true);
+ assert.equal(conversationReviewModels(s,s.models[0])[0].id,902);
+ const first=authorizeToken(s,u,901,'通用对话','个人');
+ const second=authorizeToken(s,u,902,'通用对话复核','个人');
+ const result={text:'首次回答',inputTokens:100,outputTokens:50};
+ const review={authorization:second,result:{text:'复核后的回答',inputTokens:120,outputTokens:60}};
+ const completed=completeGeneralTurn(s,u,undefined,901,text,result,undefined,undefined,first,undefined,review);
+ assert.equal(completed.store.tokenUsage.length,2);
+ const answer=generalChats(completed.store,u)[0].messages[1];
+ assert.equal(answer.text,'复核后的回答');
+ assert.equal(answer.reviewUsageId,second.id);
 });

@@ -1,12 +1,22 @@
 import type {Store,User} from './identity.ts';
-import {activeUser} from './identity.ts';
+import {activeUser,courseIds} from './identity.ts';
 import {knowledgeFor,knowledgeAvatarIds,knowledgeSourceIssue,knowledgeSegments} from './personal-knowledge.ts';
 import type {TrainingProduct} from './training-commerce.ts';
 import {isPersonalUser} from './personal-access.ts';
 
-export type ProductKnowledgeGrant={baseId:string;entryId:string;updatedAt:string};
+export type ProductKnowledgeGrant={baseId:string;entryId:string;updatedAt:string;publicReleaseConfirmedAt?:string};
 type ProductScope=Pick<TrainingProduct,'avatarId'|'policy'|'knowledgeGrants'>;
 
+/** A teacher may request public review of an authorized source course document. */
+export function productPublicReleaseOptions(s:Store,u:User,p:ProductScope){
+ const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||p.policy?.courseId!==undefined||!p.avatarId)return [];
+ const courses=new Set(courseIds(s,actor));
+ return knowledgeFor(s,actor).filter(b=>knowledgeAvatarIds(s,actor,b.id).includes(p.avatarId)).flatMap(b=>
+  b.entries.filter(e=>e.enabled&&e.sourceType==='课程资料'&&e.courseId!==undefined&&courses.has(e.courseId)&&
+   (e.targetAvatarId===undefined||e.targetAvatarId===p.avatarId)&&!knowledgeSourceIssue(s,actor,e)&&
+   e.sourceMaterials.length>0&&e.sourceMaterials.every(m=>!!e.sourceVersions?.[m]&&s.courses.find(c=>c.id===e.courseId)?.materialAssets?.[m]?.id===e.sourceVersions?.[m]))
+   .map(e=>({baseId:b.id,entryId:e.id,updatedAt:e.updatedAt,baseName:b.name,entry:e})));
+}
 /** Only explicitly selected, mounted, current and scope-compatible entries may leave the private workspace. */
 export function productKnowledgeOptions(s:Store,u:User,p:ProductScope){
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!p.avatarId)return [];
@@ -19,9 +29,28 @@ export function productKnowledgeOptions(s:Store,u:User,p:ProductScope){
  const avatar=s.personal[actor.id]?.avatars.find(a=>a.id===p.avatarId);
  const official=(s.officialKnowledge||[]).filter(b=>b.enabled&&b.visibility==='公开使用'&&avatar?.officialKnowledgeIds?.includes(b.id)).flatMap(b=>b.entries.filter(e=>e.enabled).map(e=>({
   baseId:'official:'+b.id,entryId:e.id,updatedAt:e.updatedAt,baseName:b.name,
-  entry:{id:e.id,title:e.title,content:e.content,sourceType:'手工文本' as const,sourceMaterials:[],enabled:e.enabled,createdAt:e.createdAt,updatedAt:e.updatedAt,sections:e.sections}
+  entry:{id:e.id,title:e.title,content:e.content,sourceType:'手工文本' as const,sourceMaterials:[],enabled:e.enabled,createdAt:e.createdAt,updatedAt:e.updatedAt,sections:e.sections,asset:e.asset}
  })));
- return [...personal,...official];
+ const released=productPublicReleaseOptions(s,actor,p).filter(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId&&g.updatedAt===o.updatedAt&&!!g.publicReleaseConfirmedAt&&Number.isFinite(Date.parse(g.publicReleaseConfirmedAt))));
+ return [...personal,...official,...released];
+}
+/** Explain mounted libraries even when none of their entries can be published here. */
+export function productMountedKnowledge(s:Store,u:User,p:ProductScope){
+ const actor=activeUser(s,u.id),avatar=actor&&s.personal[actor.id]?.avatars.find(a=>a.id===p.avatarId);
+ if(!actor||!isPersonalUser(actor)||!avatar)return [];
+ const options=productKnowledgeOptions(s,actor,p);
+ const personal=knowledgeFor(s,actor).filter(b=>knowledgeAvatarIds(s,actor,b.id).includes(avatar.id)).map(b=>({
+  id:b.id,name:b.name,reason:!b.entries.length?'尚未添加资料':!b.entries.some(e=>e.enabled)?'资料均已停用':
+   b.entries.some(e=>e.enabled&&!!knowledgeSourceIssue(s,actor,e))?'部分资料的来源授权已失效或待核实':
+   '资料受课程或分身范围限制'
+ }));
+ const official=(s.officialKnowledge||[]).filter(b=>avatar.officialKnowledgeIds?.includes(b.id)).map(b=>({
+  id:'official:'+b.id,name:b.name,reason:!b.enabled?'知识库已停用':b.visibility!=='公开使用'?'仅限内部使用':
+   !b.entries.length?'尚未添加资料':'资料均已停用'
+ }));
+ return [...personal,...official].map(b=>{const count=options.filter(o=>o.baseId===b.id).length;
+  return {id:b.id,name:b.name,count,reason:count?'':b.reason};
+ });
 }
 export function productKnowledgeIssue(s:Store,u:User,p:ProductScope){
  const grants=p.knowledgeGrants||[];

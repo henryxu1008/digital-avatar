@@ -426,24 +426,38 @@
 }
 .experiment-catalog-status {display:grid;gap:7px}
 .experiment-catalog-status p {margin:0;color:#68738a;font-size:13px;line-height:1.6}
-@media (min-width:1000px) {
- .experiment-workspace[data-view="library"] .experiment-library-grid {grid-template-columns:minmax(0,1fr)}
- .experiment-workspace .experiment-project-card {
-  display:grid;
-  grid-template-columns:minmax(0,1.7fr) minmax(190px,.8fr) minmax(180px,.75fr);
-  grid-template-areas:"top top top" "intro facts rewards" "actions actions actions";
-  align-items:start;gap:16px 22px;
- }
- .experiment-project-card .project-card-top {grid-area:top}
- .experiment-project-card .project-card-intro {grid-area:intro}
- .experiment-project-card .project-card-facts {grid-area:facts;border-top:0;padding-top:0}
- .experiment-project-card .project-card-rewards {grid-area:rewards}
- .experiment-workspace .experiment-project-card .project-card-actions {grid-area:actions;margin:0}
+/* Keep individual catalogue cards compact on desktop and mobile. */
+.experiment-workspace .experiment-library-grid {
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),360px));
+ gap:16px;align-items:stretch;
+}
+.experiment-workspace .experiment-project-card {
+ min-width:0;display:flex;flex-direction:column;gap:14px;padding:20px;
+}
+.experiment-workspace .experiment-library-grid > .experiment-library-card {
+ width:100%;max-width:360px;box-sizing:border-box;justify-self:start;
+}
+.experiment-workspace .project-card-intro h3,
+.experiment-workspace .experiment-task-card h3 {color:#202842;overflow-wrap:anywhere}
+.experiment-workspace .project-card-facts {gap:8px}
+.experiment-workspace .project-card-facts strong {overflow-wrap:anywhere;min-width:0}
+.experiment-workspace .project-card-rewards {margin-top:auto}
+.experiment-workspace .project-card-actions,
+.experiment-workspace .experiment-task-card .actions {
+ width:100%;box-sizing:border-box;border-top:1px solid #e9ecf4;
+ padding-top:12px;justify-content:flex-start;
+}
+.experiment-workspace .project-card-actions .primary,
+.experiment-workspace .experiment-task-card .actions .primary {order:-1}
+.experiment-workspace .experiment-task-card .actions {margin-top:auto}
+@media(max-width:480px) {
+ .experiment-workspace .experiment-project-card,
+ .experiment-workspace .experiment-task-card {padding:16px}
 }
 
 .student-experiment-workspace .experiment-library-grid {
- grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));
- gap:14px;
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),360px));
+ gap:16px;
 }
 .student-experiment-workspace .experiment-task-card {
  min-height:0; padding:16px; gap:9px; border-radius:13px;
@@ -459,4 +473,30 @@
 }
 @media(max-width:480px) {
  .student-experiment-workspace .experiment-library-grid {grid-template-columns:minmax(0,1fr)}
+}
+/* Keep student task actions together in their workflow order. */
+.student-experiment-workspace .experiment-task-card .experiment-card-actions {
+ justify-content:flex-start;gap:6px;
+}
+.student-experiment-workspace .experiment-task-card .experiment-card-actions button {
+ order:0;margin:0;
+}
+.student-experiment-workspace .experiment-task-card .actions.experiment-card-actions button.primary {
+ order:0;
+}
+/* Self-directed projects use the same spacing and card scale as course tasks. */
+.experiment-workspace .self-experiment-panel {display:grid;gap:20px;min-width:0}
+.experiment-workspace .self-experiment-panel .experiment-empty {margin:0}
+.experiment-workspace .self-experiment-panel .experiment-library-grid {
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),360px));gap:16px;
+}
+.experiment-workspace .self-experiment-panel .experiment-task-card {
+ min-height:0;padding:16px;gap:9px;border-radius:13px;
+}
+.experiment-workspace .self-experiment-panel .experiment-task-card h3 {font-size:16px;line-height:1.45}
+.experiment-workspace .self-experiment-panel .experiment-card-actions {justify-content:flex-start;gap:6px}
+@media(max-width:480px) {
+ .experiment-workspace .self-experiment-panel .experiment-library-grid {grid-template-columns:minmax(0,1fr)}
+ .experiment-workspace .self-experiment-panel .course-filters {width:100%}
+ .experiment-workspace .self-experiment-panel .course-filters :is(input,select) {max-width:100%;min-width:0}
 }

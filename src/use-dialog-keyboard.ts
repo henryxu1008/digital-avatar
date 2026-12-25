@@ -19,7 +19,7 @@ export function useDialogKeyboard(open:boolean|string,onClose:()=>void){
   if(first)first.focus();else{root.tabIndex=-1;root.focus()}
   function handle(e:KeyboardEvent){
    const target=e.target instanceof Element?e.target.closest('[role="dialog"]'):null;
-   if(target&&target!==root&&root.contains(target))return;
+   if(target&&target!==root)return;
    if(e.key==='Escape'){if(e.target instanceof Element&&e.target.closest('[data-escape-scope="open"]'))return;e.preventDefault();e.stopPropagation();close.current();return}
    if(e.key!=='Tab')return;
    const items=controls(),first=items[0],last=items[items.length-1];

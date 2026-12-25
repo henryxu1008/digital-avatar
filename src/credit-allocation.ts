@@ -10,9 +10,9 @@ export type AllocationBatch={
 export type AllocationRequest={id:string;role:AllocationRole;recipientIds:string[];amount:number;note?:string};
 
 export function allocationRecipients(s:Store,role:AllocationRole){
- if(role==='访客端')return (s.visitorAccounts||[]).filter(v=>v.status!=='停用').map(v=>({id:v.id,name:v.name,orgId:'',number:v.id,balance:v.points}));
+ if(role==='访客端')return (s.visitorAccounts||[]).filter(v=>v.status!=='停用').map(v=>({id:v.id,name:v.name,profilePhoto:v.profilePhoto,orgId:'',number:v.id,balance:v.points}));
  return s.users.filter(u=>u.role===role&&u.status==='启用')
-  .map(u=>({id:u.id,name:u.name,orgId:u.orgId,number:role==='教师端'?u.employeeNumber||u.id:u.studentNumber||u.id,balance:s.personal[u.id]?.points??0}));
+  .map(u=>({id:u.id,name:u.name,profilePhoto:u.profilePhoto,orgId:u.orgId,number:role==='教师端'?u.employeeNumber||u.id:u.studentNumber||u.id,balance:s.personal[u.id]?.points??0}));
 }
 export function allocationIssue(s:Store,u:User,r:AllocationRequest):string{
  const actor=activeUser(s,u.id);

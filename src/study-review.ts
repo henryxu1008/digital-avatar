@@ -6,7 +6,7 @@ import {studentQuestions} from './course-quiz.ts';
 import {artifactsFor} from './learning-artifacts.ts';
 import type {QuizAttempt} from './course-quiz.ts';
 export type ReviewRecord={startedAt:string;reviewedAt?:string};
-export type ReviewStatus='待复习'|'复习中'|'已复习'|'已通过自测';
+export type ReviewStatus='待复习'|'复习中'|'已完成复习'|'待自测验证'|'已通过自测';
 export type ReviewRow={id:string;courseId:number;material?:string;point?:string;title:string;source:'作业与测验'|'自主自测';sourceTitle:string;answer:string;reference?:string;explanation:string;grade?:string;workId?:number;workItemId?:string;quizId?:string;quizVersion?:number;studioArtifactId?:string;status:ReviewStatus;testIds:string[]};
 export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):ReviewRow[]{
  const v=activeUser(s,viewer.id),u=activeUser(s,studentId);
@@ -20,7 +20,7 @@ export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):R
  const r=records[id],start=r?.startedAt||since;
  if(start&&testIds.length&&testIds.every(qid=>{const q=questions.find(q=>q.id===qid),a=latest(qid,quizVersion??q?.version);return !!a&&a.createdAt>=start&&a.selected===a.correct}))return '已通过自测';
  if(r?.reviewedAt&&testIds.some(qid=>{const a=latest(qid,quizVersion??questions.find(q=>q.id===qid)?.version);return !!a&&a.createdAt>r.reviewedAt!&&a.selected!==a.correct}))return '待复习';
- return r?.reviewedAt?'已复习':r?'复习中':'待复习';
+ return r?.reviewedAt?(testIds.length?'待自测验证':'已完成复习'):r?'复习中':'待复习';
  };
  for(const a of assignmentMistakes(works.filter(w=>w.courseId===cid))){
  const q=a.item,id='work:'+a.id;
@@ -38,7 +38,8 @@ export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):R
  rows.push({id,courseId:cid,material:a.material,point:a.point,title:a.question,source:'自主自测',sourceTitle:a.point,answer:a.options[a.selected],reference:a.options[a.correct],explanation:a.explanation,quizId:a.questionId,quizVersion:a.version,studioArtifactId,status:state,testIds});
  }
  }
- return rows.sort((a,b)=>Number(a.status==='已通过自测')-Number(b.status==='已通过自测')||Number(a.status==='已复习')-Number(b.status==='已复习'));
+ const order:Record<ReviewStatus,number>={'待复习':0,'复习中':1,'待自测验证':2,'已完成复习':3,'已通过自测':4};
+ return rows.sort((a,b)=>order[a.status]-order[b.status]);
 }
 export function saveReviewProgress(s:Store,user:User,id:string,action:'start'|'finish',now=new Date().toISOString()):Store{
  const u=activeUser(s,user.id);if(u?.role!=='学生端'||!Number.isFinite(Date.parse(now)))return s;

@@ -1,0 +1,11 @@
+
+.overlay.studio-delete-overlay {position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:16px;background:rgba(28,32,52,.43)}
+.modal.studio-delete-dialog {width:min(420px,calc(100vw - 32px));max-width:420px;border-radius:16px;padding:20px;box-sizing:border-box}
+.studio-delete-dialog .modal-head h2 {font-size:19px;margin:0}
+.studio-delete-dialog p {font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.studio-delete-dialog .muted {font-size:13px;color:#657089}
+.studio-delete-dialog .studio-delete-confirm {background:#b83235;color:white;border-color:#b83235}
+.studio-delete-dialog .studio-delete-confirm:hover {background:#99272b}
+.studio-task-row:has(.studio-delete-trigger) {flex-wrap:wrap}
+.studio-task-row .studio-delete-trigger {color:#a73339;border-color:#efd5d7}
+.studio-task-row .studio-delete-trigger:disabled {opacity:.5;cursor:not-allowed}

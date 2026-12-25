@@ -16,7 +16,7 @@ s=saveTrainingProduct(s,seller,{name:'公开提纲助手',description:'生成提
 const id=productsFor(s,seller)[0].id;
 s=changeTrainingProduct(s,seller,id,'submit');s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
 s={...s,personal:{...s.personal,[seller.id]:{...s.personal[seller.id],learningArtifacts:[{id:'public-source',kind:'学习笔记快照',sourceId:'note',title:'记录',content:'公开作品正文',courseId:1,materials:[],createdAt:'2026-12-18T00:00:00Z'}]}}};
-s=saveCommunityWork(s,seller,{sourceId:'public-source',title:'公开演示作品',description:'测试简介',classShared:false});
+s=saveCommunityWork(s,seller,{sourceId:'public-source',title:'公开演示作品',description:'测试简介'});
 const workId=myCommunityWorks(s,seller)[0].id;
 s=changeCommunityWork(s,seller,workId,'submit',true);s=reviewCommunityWork(s,admin,workId,true,'通过');
 s={...s,runtimeConfig:{activeVersion:1,versions:[{version:1,reason:'初始配置',values:{...defaultRuntimeValues(),attachmentLimitMB:2}}]}};

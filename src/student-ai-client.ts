@@ -5,12 +5,17 @@ import {courseAIGateway,courseAIAvailable,courseAIConfig} from './course-ai-gate
 import type {CourseAIConfig} from './course-ai-gateway';
 import {resolveModelRoute,routingFor} from './model-routing';
 import {automaticTextModels} from './smart-model-routing';
+import {validModelPointRates} from './model-point-pricing';
 
 export async function loadStudentAIConfig(store:Store,user:User,scene:Parameters<typeof resolveModelRoute>[2],courseId:number,signal:AbortSignal){
  const route=resolveModelRoute(store,user,scene,courseId,true);
- if(route.error||route.modelId===undefined)return null;
+ if(route.error||route.modelId===undefined)throw Error(route.error||"尚未配置模型路由");
  const available=await courseAIAvailable(signal);
- if(!available.managed)return courseAIConfig(route.modelId,signal);
+ if(!available.managed){
+  const config=await courseAIConfig(route.modelId,signal);
+  if(config||route.local&&import.meta.env?.DEV)return config;
+  throw Error("平台尚未发布该课程模型，请联系管理员检查模型配置。");
+ }
  const policy=routingFor(store);
  const candidates=policy.automaticRouting&&!policy.courseModels?.[courseId]&&!route.local
   ?automaticTextModels(store,'general',false,true,policy.smartRouting?.preferLowCost??true)
@@ -19,7 +24,9 @@ export async function loadStudentAIConfig(store:Store,user:User,scene:Parameters
   const config=available.configs.find(c=>studentModelReady(m,c));
   if(config)return config;
  }
- return null;
+ if(route.local&&import.meta.env?.DEV)return null;
+ if(!available.configs.some(c=>c.enabled))throw Error("平台尚未发布可用模型，请联系管理员检查模型配置。");
+ throw Error("本机模型目录与平台已发布配置不一致，请联系管理员同步模型目录后重试。");
 }
 export function selectedStudentModel(store:Store,user:User,scene:Parameters<typeof resolveModelRoute>[2],courseId:number,shared?:CourseAIConfig|null){
  const route=resolveModelRoute(store,user,scene,courseId,true);
@@ -32,12 +39,14 @@ export function selectedStudentModel(store:Store,user:User,scene:Parameters<type
 export function studentModelReady(model:Model,shared?:CourseAIConfig|null){
  const c=modelConnection(model);
  return !!c&&(!!shared?.enabled&&shared.modelId===model.id&&shared.model===model.name&&
-  shared.inputRate===model.pointRates?.inputRate&&shared.outputRate===model.pointRates?.outputRate||
+  validModelPointRates(model.pointRates)&&validModelPointRates(shared)&&
+  Number(shared.inputRate)===Number(model.pointRates?.inputRate)&&Number(shared.outputRate)===Number(model.pointRates?.outputRate)||
   !!import.meta.env?.DEV&&isLocalConnection(c)&&!shared);
 }
-export async function requestStudentAI(model:Model,messages:GrsaiMessage[],signal:AbortSignal,context:{courseId:number;id:string;shared?:CourseAIConfig|null}):Promise<GrsaiResult>{
+export async function requestStudentAI(model:Model,messages:GrsaiMessage[],signal:AbortSignal,context:{courseId:number;authorizedCourseIds:number[];id:string;shared?:CourseAIConfig|null}):Promise<GrsaiResult>{
  const c=modelConnection(model);if(!c)throw Error('模型接口尚未配置');
  if(isLocalConnection(c)&&import.meta.env?.DEV&&!context.shared)return requestModelConnection(c,model.name,'',messages,signal,true);
  if(!studentModelReady(model,context.shared))throw Error('暂无可用的平台模型，请联系管理员检查模型目录');
- return courseAIGateway<GrsaiResult>('course-ai-chat',{modelId:model.id,revision:context.shared!.revision,courseId:context.courseId,id:context.id,input:messages.filter(m=>m.role==='user').map(m=>m.content).join('\n')},signal);
+ return courseAIGateway<GrsaiResult>('course-ai-chat',{modelId:model.id,revision:context.shared!.revision,courseId:context.courseId,id:context.id,input:messages.filter(m=>m.role==='user').map(m=>m.content).join('\n'),
+  ...(import.meta.env.DEV?{localDemoCourseIds:context.authorizedCourseIds}:{})},signal);
 }

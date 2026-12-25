@@ -25,13 +25,14 @@ try{
  const arrange=p.getByRole('dialog',{name:'安排实验'});
  assert.equal(await arrange.getByLabel('课程',{exact:true}).inputValue(),'');
  await arrange.getByLabel('截止日期').fill('2099-01-31');
+ await arrange.locator('.ea-class-option').filter({hasText:'其他授权学生'}).getByRole('checkbox').check();
  await arrange.getByLabel(/学生甲/).check();
  await arrange.getByRole('button',{name:'确认发布'}).click();
  await button('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','我的实验');
  const task=p.locator('.experiment-library-card').filter({hasText:'独立实验浏览器测试'});
  await task.getByRole('button',{name:'开始实验'}).click();
  const detail=p.getByRole('dialog',{name:'实验详情'});
- await detail.getByRole('button',{name:'提交成果'}).click();
+ assert.equal(await detail.count(),0);await task.getByRole('button',{name:'提交审核'}).click();
  const submit=p.getByRole('dialog',{name:'提交实验成果'});
  await submit.getByLabel('操作记录与成果说明').fill('完成独立实验');
  await submit.getByRole('button',{name:'提交审核',exact:true}).click();

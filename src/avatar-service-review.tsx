@@ -6,7 +6,7 @@ import {avatarBlocked} from './avatar-moderation';
 import {productsFor,saveTrainingProduct,changeTrainingProduct,trainingDraftSaveIssue,trainingPublishIssue,trainingRemovalIssue} from './training-commerce';
 import type {TrainingProduct,TrainingProductInput} from './training-commerce';
 import {ServicePolicyFields,blankPolicy} from './service-policy-fields';
-import {ProductKnowledgePicker} from './product-knowledge-picker';
+import {ProductKnowledgePicker,confirmPublicKnowledgeRelease} from './product-knowledge-picker';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {pointRateLabel} from './model-point-pricing';
 import {hasPricedModels} from './model-point-pricing';
@@ -65,9 +65,9 @@ function AvatarServiceReview({store,user,avatar,onClose,onConfigure,commit,produ
  const blocked=avatarBlocked(store,user.id,avatar.id);
  const [version]=useState(target?.updatedAt);
  const [draft,setDraft]=useState<TrainingProductInput>(()=>{
-  if(target)return {id:target.id,name:target.name,description:target.description,avatarId:avatar.id,skillId:target.skillId,price:target.price,knowledgeGrants:target.knowledgeGrants,policy:{...(target.policy||blankPolicy(store)),courseId:undefined,freeCourseIds:[]}};
+  if(target)return {id:target.id,name:target.name,description:target.description,avatarId:avatar.id,skillId:target.skillId,price:target.price,knowledgeGrants:target.knowledgeGrants,consultationEnabled:target.consultationEnabled!==false,policy:{...(target.policy||blankPolicy(store)),courseId:undefined,freeCourseIds:[]}};
   let name=avatar.name;for(let i=1;productsFor(store,user).some(p=>p.name===name);i++)name=avatar.name.slice(0,65)+' 服务 '+i;
-  return {name,description:avatar.intro,avatarId:avatar.id,skillId:available.length===1?available[0].id:'',price:'',policy:{...blankPolicy(store),pricingMode:'markup',multiplier:'1.1',inputRate:'',outputRate:''}};
+  return {name,description:avatar.intro,avatarId:avatar.id,consultationEnabled:true,skillId:available.length===1?available[0].id:'',price:'',policy:{...blankPolicy(store),pricingMode:'markup',multiplier:'1.1',inputRate:'',outputRate:''}};
  });
  const [error,setError]=useState('');
  const errorRef=useRef<HTMLParagraphElement>(null);
@@ -95,6 +95,7 @@ function AvatarServiceReview({store,user,avatar,onClose,onConfigure,commit,produ
    if(missing.length){setError('提交前请完善：'+missing.join('、')+'。');return}
    const publishIssue=trainingPublishIssue(store,user,{...value,id:value.id||'preview',status:'草稿',updatedAt:new Date().toISOString()});
    if(publishIssue){setError(publishIssue);return}
+   if(!confirmPublicKnowledgeRelease(value))return;
   }
   const saved=saveTrainingProduct(store,user,value,true);
   if(saved===store){setError('草稿保存失败，请检查服务配置。');return}
@@ -125,6 +126,7 @@ function AvatarServiceReview({store,user,avatar,onClose,onConfigure,commit,produ
       <div className="service-editor-column">
        <section className="service-editor-section"><h3><span>02</span> 发布与计费</h3><p className="service-editor-hint">分类帮助用户在资源广场查找服务，费率决定每轮对话的积分消耗。</p>
         <ServicePolicyFields store={store} user={user} value={draft.policy||blankPolicy(store)} publicOnly friendlyPricing onChange={policy=>patch({policy:{...policy,courseId:undefined,freeCourseIds:[]}})}/>
+        <label className="source"><input type="checkbox" checked={draft.consultationEnabled===true} onChange={e=>patch({consultationEnabled:e.target.checked})}/><span>开放服务咨询<br/><small>其他用户可在资源广场和分享页提交联系方式及咨询需求，记录进入线索管理。</small></span></label>
        </section>
       </div>
      </div>

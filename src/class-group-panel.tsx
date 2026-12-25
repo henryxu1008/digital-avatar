@@ -1,23 +1,32 @@
 import {useState} from 'react';
 import type {Store,User} from './identity';
-import {classesFor} from './identity';
-import {classGroupsFor,saveStudentGroup,removeStudentGroup} from './class-groups';
-type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void};
-export function ClassGroupPanel({store,user,setStore,notify}:Props){
- const classes=classesFor(store,user);
- const [classId,setClassId]=useState(classes[0]?.id||''),[query,setQuery]=useState(''),[draft,setDraft]=useState<{id?:string;name:string;studentIds:string[]}|null>(null),[memberQuery,setMemberQuery]=useState(''),[detail,setDetail]=useState<string|null>(null);
- const cls=classes.find(c=>c.id===classId)||classes[0];
- if(!cls)return <section className="empty">暂无授权班级</section>;
- const groups=classGroupsFor(store,user,cls.id),students=store.users.filter(u=>cls.studentIds.includes(u.id)&&u.role==='学生端'&&u.status==='启用');
- const grouped=new Set(groups.flatMap(g=>g.studentIds));
- const visible=groups.filter(g=>g.name.includes(query.trim())||g.studentIds.some(id=>students.some(u=>u.id===id&&(u.id+' '+u.name).includes(query.trim()))));
- const selected=groups.find(g=>g.id===detail);
- const commit=(next:Store)=>{if(next===store){notify('未保存：请检查班级权限、组名及重复成员');return false}setStore(next);notify('已保存');return true};
- const open=(id?:string)=>{const g=groups.find(g=>g.id===id);setDraft(g?{id:g.id,name:g.name,studentIds:[...g.studentIds]}:{name:'',studentIds:[]});setMemberQuery('')};
- return <div className="experiment-workspace"><div className="course-list-toolbar"><h2>班级分组</h2><div className="course-filters"><select aria-label="分组所属班级" value={cls.id} onChange={e=>{setClassId(e.target.value);setDetail(null);setDraft(null);setQuery('')}}>{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><input aria-label="搜索分组" placeholder="搜索组名或成员" value={query} onChange={e=>setQuery(e.target.value)}/><button className="primary" disabled={!students.length} onClick={()=>open()}>＋ 新增分组</button></div></div>
- <div className="metrics"><div className="metric"><span>授权学生</span><strong>{students.length}</strong></div><div className="metric"><span>已分组</span><strong>{grouped.size}</strong></div><div className="metric"><span>未分组</span><strong>{students.length-grouped.size}</strong></div><div className="metric"><span>分组数量</span><strong>{groups.length}</strong></div></div>
- <section className="table-wrap"><table><thead><tr><th>分组名称</th><th>成员数量</th><th>成员摘要</th><th>操作</th></tr></thead><tbody>{visible.map(g=><tr key={g.id}><td>{g.name}</td><td>{g.studentIds.length}</td><td>{g.studentIds.slice(0,3).map(id=>students.find(u=>u.id===id)?.name||id).join('、')}{g.studentIds.length>3?' 等':''}</td><td><div className="actions"><button onClick={()=>setDetail(g.id)}>详情</button><button onClick={()=>open(g.id)}>编辑</button><button onClick={()=>{if(window.confirm('确认删除分组？仅解除分组关系，不删除学生及课程记录。'))commit(removeStudentGroup(store,user,cls.id,g.id))}}>删除</button></div></td></tr>)}</tbody></table>{!visible.length&&<p className="empty">暂无符合条件的分组</p>}</section>
- {selected&&<div className="overlay" onClick={()=>setDetail(null)}><div className="modal" role="dialog" aria-label="分组详情" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{selected.name}</h2><button onClick={()=>setDetail(null)}>×</button></div><div className="class-member-list">{selected.studentIds.map(id=><div className="class-course-line" key={id}><b>{students.find(u=>u.id===id)?.name||id}</b><small>{id}</small></div>)}</div><div className="modal-actions"><button onClick={()=>setDetail(null)}>关闭</button></div></div></div>}
- {draft&&<div className="overlay" onClick={()=>setDraft(null)}><div className="modal experiment-modal" role="dialog" aria-label="配置班级分组" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{draft.id?'编辑分组':'新增分组'}</h2><button onClick={()=>setDraft(null)}>×</button></div><label className="field">分组名称<input maxLength={60} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label><div className="course-list-toolbar"><h3>选择成员（{draft.studentIds.length}）</h3><input aria-label="搜索可选成员" placeholder="姓名或账号" value={memberQuery} onChange={e=>setMemberQuery(e.target.value)}/></div><div className="class-member-list">{students.filter(u=>(u.id+' '+u.name).includes(memberQuery.trim())).map(u=>{const other=groups.find(g=>g.id!==draft.id&&g.studentIds.includes(u.id));return <label className="source" key={u.id}><input type="checkbox" disabled={!!other} checked={draft.studentIds.includes(u.id)} onChange={e=>setDraft({...draft,studentIds:e.target.checked?[...draft.studentIds,u.id]:draft.studentIds.filter(id=>id!==u.id)})}/>{u.name} · {u.id}{other?' · '+other.name:''}</label>})}</div><p className="muted">同一班级的学生只加入一个教学分组；群聊授权与同步服务尚未接入。</p><div className="modal-actions"><button onClick={()=>setDraft(null)}>取消</button><button className="primary" onClick={()=>{if(commit(saveStudentGroup(store,user,{...draft,classId:cls.id})))setDraft(null)}}>保存</button></div></div></div>}
- </div>
+import {ProfilePhoto} from './profile-photo-field';
+
+type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onOpenDiscussion?:(id:string)=>void};
+
+export function ClassGroupPanel({store,user,onOpenDiscussion}:Props){
+ const [query,setQuery]=useState('');
+ const discussions=(store.discussionRooms||[])
+  .filter(room=>room.ownerId===user.id&&room.origin==='personal'&&!room.closedAt)
+  .map(room=>{
+   const members=room.studentIds.filter(id=>id!==user.id).map(id=>store.users.find(person=>person.id===id)).filter((person):person is User=>!!person);
+   return {room,members,lastMessage:room.messages.at(-1)};
+  })
+  .filter(({room,members})=>[room.name,...members.flatMap(person=>[person.name,person.id])].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  .sort((a,b)=>(b.room.messages.at(-1)?.time||b.room.createdAt).localeCompare(a.room.messages.at(-1)?.time||a.room.createdAt));
+
+ return <section className="session-link-page" aria-labelledby="session-link-title">
+  <header className="session-link-header">
+   <div className="session-link-heading-block"><span className="session-link-eyebrow">协作空间 · 会话工作区</span><div className="session-link-heading-line"><h2 id="session-link-title">讨论分组</h2><span className="session-link-total">{discussions.length} 个</span></div><p>每个分组对应一个讨论会话，成员和消息在会话工作区管理。</p></div>
+   <label className="session-link-search"><span aria-hidden="true">⌕</span><input aria-label="搜索讨论会话" placeholder="搜索会话或成员" value={query} onChange={event=>setQuery(event.target.value)}/></label>
+  </header>
+  <div className="session-link-list" aria-live="polite">
+   {discussions.length?discussions.map(({room,members,lastMessage})=><article className="session-link-card" key={room.id}>
+    <div className="session-link-card-head"><div className="session-link-mark" aria-hidden="true">组</div><div className="session-link-heading"><div className="session-link-title-row"><h3>{room.name||'未命名讨论'}</h3><span className="session-link-state"><i/>会话已关联</span></div><div className="session-link-meta"><span>{members.length} 位成员</span><span>{room.messages.length} 条消息</span><time dateTime={room.createdAt}>创建于 {new Date(room.createdAt).toLocaleString(document.documentElement.lang,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}</time></div></div></div>
+    <section className="session-link-members"><h4>参与成员 <span>{members.length}</span></h4>{members.length?<div className="session-link-member-list">{members.map(person=><span className="session-link-member" key={person.id}><ProfilePhoto className="session-link-member-avatar" photo={person.profilePhoto} name={person.name}/><span>{person.name}</span></span>)}</div>:<p>暂无其他成员</p>}</section>
+    {lastMessage&&<section className="session-link-last-message"><h4>最近消息</h4><p>{lastMessage.q||'发送了附件'}{lastMessage.attachment&&<small> · 含附件</small>}</p></section>}
+    <footer className="session-link-card-foot"><span>分组成员与会话内容保持关联</span><button className="session-link-open" type="button" onClick={()=>onOpenDiscussion?.(room.id)} disabled={!onOpenDiscussion}>进入会话 <span aria-hidden="true">↗</span></button></footer>
+   </article>):<div className="session-link-empty"><span className="session-link-empty-icon" aria-hidden="true">组</span><h3>{query?'没有找到匹配的分组':'还没有讨论分组'}</h3><p>{query?'试试其他分组名称或成员姓名。':'在会话工作区创建小组讨论后，会自动成为分组并显示在这里。'}</p></div>}
+  </div>
+ </section>;
 }

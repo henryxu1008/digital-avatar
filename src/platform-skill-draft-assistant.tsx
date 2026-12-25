@@ -53,7 +53,7 @@ export function PlatformSkillDraftAssistant({store,user,startOpen=false,initialR
   {expanded&&<div className="cap-draft-body">
    <p className="muted">描述任务，生成名称、用途和执行说明。确认后可继续编辑，保存后才会发布到目录。</p>
    <label className="field">技能创建指令<textarea maxLength={4000} rows={4} disabled={busy||!!pending} value={request} onChange={e=>{setRequest(e.target.value);setPreview(null);setError('')}} placeholder="例如：根据课程知识点生成练习题，并附参考答案和解析。"/></label>
-   {status?.config&&status.canManage?<p className="muted">平台自动选择模型 · {status.config.model}。管理端不扣共享积分。</p>:<p className="muted">平台模型尚未就绪，或当前服务端会话没有管理权限。可按原指令生成草稿。</p>}
+   {status?.config&&status.canManage?<p className="muted">平台自动选择模型 · {status.config.model}。管理端不扣账户积分。</p>:<p className="muted">平台模型尚未就绪，或当前服务端会话没有管理权限。可按原指令生成草稿。</p>}
    {error&&<p role="alert" className="cap-error">{error}</p>}
    {generation.message&&<p role="status" className="muted">{generation.message}</p>}
    {preview&&<div className="cap-draft-preview"><strong>草稿预览 · {preview.name}</strong><p>{preview.description}</p><p>{preview.instruction}</p>

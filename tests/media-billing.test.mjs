@@ -17,19 +17,21 @@ test('媒体费率、范围和余额校验',()=>{
  assert.equal(validMediaBilling(m,{...m.mediaBilling,endpoint:'http://example.com'}),false);
  assert.equal(validMediaBilling(m,{...m.mediaBilling,protocol:'openai-image'}),false);
  assert.equal(mediaPoints('0.1',7),0.7);
- assert.equal(mediaSpendIssue(s,'S001',m,'image-generation',1,'生成图片'),undefined);
- assert.ok(mediaSpendIssue(s,'S001',m,'video-generation',121,'生成视频'));
+ assert.equal(mediaSpendIssue(s,'T001',m,'image-generation',1,'生成图片'),undefined);
+ assert.ok(mediaSpendIssue(s,'T001',m,'video-generation',121,'生成视频'));
+ assert.equal(mediaSpendIssue(s,'S001',m,'image-generation',1,'生成图片'),'当前身份无法使用教学媒体生成。');
  assert.ok(mediaSpendIssue(s,'A001',m,'image-generation',1,'生成图片'));
 });
 test('媒体结算保留费率，拒绝重复、变价和超量',()=>{
  const {s,m}=fixture(),attachment={id:'file',name:'a.png',type:'image/png',size:12},signature=mediaSignature(m);
- const next=settleMedia(s,'S001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job');
+ const next=settleMedia(s,'T001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job');
  assert.equal(next.mediaUsage[0].points,2);
- assert.equal(next.personal.S001.points,s.personal.S001.points-2);
- assert.equal(settleMedia(next,'S001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job'),next);
- assert.equal(settleMedia(s,'S001',m.id,'video-generation',5,6,'生成视频',signature,attachment,'other'),s);
+ assert.equal(next.personal.T001.points,s.personal.T001.points-2);
+ assert.equal(settleMedia(next,'T001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job'),next);
+ assert.equal(settleMedia(s,'S001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'student-job'),s);
+ assert.equal(settleMedia(s,'T001',m.id,'video-generation',5,6,'生成视频',signature,attachment,'other'),s);
  const changed={...s,models:s.models.map(x=>x.id===m.id?{...x,name:'changed'}:x)};
- assert.equal(settleMedia(changed,'S001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job'),changed);
+ assert.equal(settleMedia(changed,'T001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job'),changed);
 });
 
 test('白名单撤销后立即禁止调用和结算',()=>{

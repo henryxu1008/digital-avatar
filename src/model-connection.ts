@@ -68,7 +68,7 @@ export async function testModelConnection(c:ModelConnection,model:string,key:str
  return requestModelConnection(c,model,key,[{role:'user',content:question}],signal,true);
 }
 export type ModelImage={mime:'image/png'|'image/jpeg'|'image/webp';base64:string};
-export async function requestModelConnection(c:ModelConnection,model:string,key:string,messages:GrsaiMessage[],signal?:AbortSignal,requireUsage=true,image?:ModelImage):Promise<GrsaiResult>{
+export async function requestModelConnection(c:ModelConnection,model:string,key:string,messages:GrsaiMessage[],signal?:AbortSignal,requireUsage=true,image?:ModelImage,maxOutputTokens=1024):Promise<GrsaiResult>{
  if(!validConnection(c)||!validModelName(model)||!messages.length)throw Error('模型接入配置无效。');
  if(!isLocalConnection(c)&&!key.trim())throw Error('云端测试需要 API Key。');
  if(image&&(c.kind==='grsai'||!messages.some(m=>m.role==='user')))throw Error('此接口无法处理图片输入。');
@@ -80,12 +80,13 @@ export async function requestModelConnection(c:ModelConnection,model:string,key:
  if(c.kind==='anthropic'){
   headers['x-api-key']=key.trim();headers['anthropic-version']='2023-06-01';headers['anthropic-dangerous-direct-browser-access']='true';
   headers['anthropic-dangerous-direct-browser-access']='true';
-  payload={model,max_tokens:1024,...(system?{system}:{}),messages:turns.map(m=>({role:m.role,content:m.content}))};
+  payload={model,max_tokens:maxOutputTokens,...(system?{system}:{}),messages:turns.map(m=>({role:m.role,content:m.content}))};
  }else if(c.kind==='gemini'){
   headers['x-goog-api-key']=key.trim();
   payload={...(system?{systemInstruction:{parts:[{text:system}]}}:{}),
-   contents:turns.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))};
+   contents:turns.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),...(maxOutputTokens!==1024?{generationConfig:{maxOutputTokens}}:{})};
  }else if(key.trim())headers.Authorization='Bearer '+key.trim();
+ if(!image&&maxOutputTokens!==1024&&c.kind!=='anthropic'&&c.kind!=='gemini')payload=c.kind==='ollama'?{model,messages,stream:false,options:{num_predict:maxOutputTokens}}:{model,messages,stream:false,max_tokens:maxOutputTokens};
  if(image){
   const last=messages.map(m=>m.role).lastIndexOf('user');
   const turns=messages.filter(m=>m.role!=='system');

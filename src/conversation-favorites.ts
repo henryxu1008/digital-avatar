@@ -6,22 +6,22 @@ import {marketEntries,marketSessions,courseServiceEntry,resolveMarketEntry} from
 import {isPersonalUser} from './personal-access.ts';
 import {generalChats,generalKey} from './general-conversation.ts';
 
-export type ConversationTarget={key:string;name:string;kind:'群聊'|'资源商品'|'课程商品'|'历史会话';available:boolean;detail?:string;description?:string;category?:string};
+export type ConversationTarget={key:string;name:string;kind:'群聊'|'资源商品'|'课程商品'|'历史会话';available:boolean;detail?:string;description?:string;category?:string;image?:string};
 export const threadKey=(id:string)=>'thread:'+id;
 
 export function conversationTargets(store:Store,user:User,platform:DiscoverAgent[]):ConversationTarget[]{
  const actor=activeUser(store,user.id);if(!isPersonalUser(actor))return [];
  const rooms:ConversationTarget[]=roomsFor(store,actor,platform).filter(r=>r.valid).map(r=>({key:'room:'+r.id,name:r.name,kind:'群聊',available:true}));
  const entries=marketEntries(store,platform),courses=courseIds(store,actor).flatMap(id=>{const entry=courseServiceEntry(store,actor,id);return entry?[entry]:[]});
- const products:ConversationTarget[]=[...entries.map(p=>({key:p.key,name:p.name,kind:'资源商品' as const,available:true,detail:p.providerName,description:p.intro,category:p.products[0]?.policy?.category})),...courses.map(p=>({key:p.key,name:p.name,kind:'课程商品' as const,available:true,detail:p.providerName,description:p.intro,category:p.products[0]?.policy?.category}))];
+ const products:ConversationTarget[]=[...entries.map(p=>({key:p.key,name:p.name,kind:'资源商品' as const,available:true,detail:p.providerName,description:p.intro,category:p.products[0]?.policy?.category,image:p.image})),...courses.map(p=>({key:p.key,name:p.name,kind:'课程商品' as const,available:true,detail:p.providerName,description:p.intro,category:p.products[0]?.policy?.category,image:p.image}))];
  const current=new Set([...rooms,...products].map(t=>t.key));
  const history:ConversationTarget[]=marketSessions(store,{userId:actor.id}).filter(c=>!current.has(c.agentKey)).map(c=>({key:c.agentKey,name:store.serviceUsage?.find(u=>u.sessionId===c.id)?.productName||'历史资源会话',kind:'历史会话',available:false}));
  const threads:ConversationTarget[]=marketSessions(store,{userId:actor.id}).map(c=>{
   const entry=resolveMarketEntry(store,platform,c.agentKey,{userId:actor.id});
   const productName=entry?.name||store.serviceUsage?.find(u=>u.sessionId===c.id)?.productName||'历史资源会话';
-  return {key:threadKey(c.id),name:c.title||productName,kind:'历史会话',available:!!entry,detail:c.title?productName:entry?.providerName||entry?.kind||'仅历史可读'};
+  return {key:threadKey(c.id),name:c.title||productName,kind:'历史会话',available:!!entry,detail:c.title?productName:entry?.providerName||entry?.kind||'仅历史可读',image:entry?.image};
  });
- const general:ConversationTarget[]=generalChats(store,actor).map(c=>({key:generalKey(c.id),name:c.title,kind:'历史会话',available:true,detail:'通用对话'}));
+ const general:ConversationTarget[]=generalChats(store,actor).map(c=>({key:generalKey(c.id),name:c.title,kind:'历史会话',available:true,detail:'智能对话'}));
  return [...rooms,...products,...history,...threads,...general];
 }
 

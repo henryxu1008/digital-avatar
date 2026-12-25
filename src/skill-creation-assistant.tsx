@@ -85,12 +85,12 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onNavigate,lea
   {!showDraft||!draft?<div className="creator-body">
    <label className="field">技能创建指令<textarea rows={6} maxLength={4000} disabled={busy||!!pending} value={request} onChange={e=>{setRequest(e.target.value);setError('')}} placeholder="例如：为公共经济学课堂创建练习题生成技能，按知识点生成题目、答案和解析。"/></label>
    {(config?.policy.examples||defaultCreationPolicy.examples).length>0&&<div className="creator-examples"><span>试用示例</span>{(config?.policy.examples||defaultCreationPolicy.examples).map((ex,i)=><button key={i} disabled={busy||!!pending} onClick={()=>{if(!request.trim()||request===ex||window.confirm('用示例替换当前描述？'))setRequest(ex)}}>{'示例 '+(i+1)}</button>)}</div>}
-   {loading?<p className="muted">正在读取平台模型配置…</p>:remoteAllowed&&config?<p className="notice">平台自动选择模型 · {config.model}。输入 {config.inputRate} / 输出 {config.outputRate} 积分 / 1000 Token，按实际用量结算。{status?.balance!=null&&'共享积分余额 '+status.balance.toFixed(4)+'。'}生成前会临时预留预计积分，结算后返还剩余部分。</p>:<p className="notice">{connectionError||'平台技能服务尚未配置或当前账号未开放 AI 生成，请联系管理员。'} 你仍可填写任务描述，点击“按原指令创建”后编辑并保存技能。</p>}
+   {loading?<p className="muted">正在读取平台模型配置…</p>:remoteAllowed&&config?<p className="notice">平台自动选择模型 · {config.model}。输入 {config.inputRate} / 输出 {config.outputRate} 积分 / 1000 Token，按实际用量结算。{status?.balance!=null&&'可用积分余额 '+status.balance.toFixed(4)+'。'}生成前会临时预留预计积分，结算后返还剩余部分。</p>:<p className="notice">{connectionError||'平台技能服务尚未配置或当前账号未开放 AI 生成，请联系管理员。'} 你仍可填写任务描述，点击“按原指令创建”后编辑并保存技能。</p>}
    {connectionError&&!staticSkillPreview&&<button disabled={busy} onClick={()=>setRefresh(x=>x+1)}>重新连接</button>}
    {remoteAllowed&&!!request.trim()&&!busy&&!pending&&<p className="muted" role="status">
     {quoteError?<>预估失败：{quoteError} <button onClick={()=>setQuoteRefresh(x=>x+1)}>重新估算</button></>:
      !quote?'正在估算预留积分…':quote.balance!==null&&quote.balance<quote.estimate?
-      <>共享积分不足，预计需预留 {quote.estimate.toFixed(4)} 积分。 <button onClick={()=>setQuoteRefresh(x=>x+1)}>刷新余额</button></>:
+      <>可用积分不足，预计需预留 {quote.estimate.toFixed(4)} 积分。 <button onClick={()=>setQuoteRefresh(x=>x+1)}>刷新余额</button></>:
       '预计预留 '+quote.estimate.toFixed(4)+' 积分，实际扣费以生成用量为准。'}
    </p>}
   </div>:<div className="creator-body">

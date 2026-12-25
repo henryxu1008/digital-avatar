@@ -1,3 +1,4 @@
+import {CourseAvatarDialog} from './course-avatar-dialog';
 import {useState,useEffect,useRef} from 'react';
 import type {Course,Store,User,CourseTeachingPlanInput} from './identity';
 import {CourseTeachingPlansDialog} from './course-teaching-plans-dialog';
@@ -12,8 +13,8 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {organizationPath} from './organization-tree';
 import './teacher-courses.css';
 
-type Props={store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onPlans:(id:number,plans:CourseTeachingPlanInput[])=>boolean;onUnlink:(id:number)=>boolean;onDelete:(id:number)=>boolean;onCancelCourse:(id:number,reason:string)=>boolean;onRestoreCourse:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onSnooze:(id:number)=>void;onReminder:(id:number,kind:'开课'|'结课',muted:boolean)=>void;onNavigate:(page:string,id:number)=>void};
-function CourseCardMore({onEdit,onTransition,onDelete,onCancel,transitionLabel}:{onEdit:()=>void;onTransition:()=>void;onDelete:()=>void;onCancel?:()=>void;transitionLabel:string}){
+type Props={onLinkAvatar:(ids:number[],avatarId:number|null)=>boolean;store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onPlans:(id:number,plans:CourseTeachingPlanInput[])=>boolean;onUnlink:(id:number)=>boolean;onDelete:(id:number)=>boolean;onCancelCourse:(id:number,reason:string)=>boolean;onRestoreCourse:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onSnooze:(id:number)=>void;onReminder:(id:number,kind:'开课'|'结课',muted:boolean)=>void;onNavigate:(page:string,id:number)=>void};
+function CourseCardMore({onEdit,onTransition,onDelete,onCancel,transitionLabel,detail=false}:{onEdit:()=>void;onTransition?:()=>void;onDelete:()=>void;onCancel?:()=>void;transitionLabel?:string;detail?:boolean}){
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
@@ -26,7 +27,7 @@ function CourseCardMore({onEdit,onTransition,onDelete,onCancel,transitionLabel}:
  const run=(action:()=>void)=>{setOpen(false);action()};
  return <div className="teacher-course-more" ref={root}>
   <button type="button" ref={trigger} className="teacher-course-more-trigger" aria-label="更多课程操作" aria-expanded={open} onClick={()=>setOpen(!open)}><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
-  {open&&<div className="teacher-course-more-panel"><button type="button" onClick={()=>run(onEdit)}>编辑信息</button><button type="button" onClick={()=>run(onTransition)}>{transitionLabel}</button>{onCancel&&<button type="button" onClick={()=>run(onCancel)}>取消本班安排</button>}<button type="button" className="teacher-course-delete" onClick={()=>run(onDelete)}>删除</button></div>}
+  {open&&<div className="teacher-course-more-panel"><button type="button" onClick={()=>run(onEdit)}>编辑信息</button>{onTransition&&<button type="button" onClick={()=>run(onTransition)}>{transitionLabel}</button>}{onCancel&&<button type="button" onClick={()=>run(onCancel)}>取消本班安排</button>}<button type="button" className="teacher-course-delete" onClick={()=>run(onDelete)}>{detail?'删除本班课程':'删除'}</button></div>}
  </div>;
 }
 function CourseArtwork(){
@@ -57,18 +58,22 @@ const resourceIcons:Record<string,string>={
 function ResourceIcon({title}:{title:string}){
  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={resourceIcons[title]}/></svg>;
 }
-export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onEdit,onPlans,onUnlink,onDelete,onCancelCourse,onRestoreCourse,onTransition,onSnooze,onReminder,onNavigate}:Props){
+export function TeacherCourseManagement({onLinkAvatar,store,user,initialCourseId,onCreate,onEdit,onPlans,onUnlink,onDelete,onCancelCourse,onRestoreCourse,onTransition,onSnooze,onReminder,onNavigate}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user);
  const storageKey='teacher-course-list:'+user.id;
  const [saved]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(storageKey)||'{}') as {query?:string;status?:string;page?:number}}catch{return {}}});
  const [selected,setSelected]=useState<number|null>(initialCourseId??null),[query,setQuery]=useState(saved.query||''),[statusFilter,setStatusFilter]=useState(saved.status||'全部'),[page,setPage]=useState(Math.max(1,Number(saved.page)||1));
  const [deleting,setDeleting]=useState<number|null>(null),[transition,setTransition]=useState<number|null>(null),[planning,setPlanning]=useState<number|null>(null);
+ const [introExpanded,setIntroExpanded]=useState(false);
+ const [linking,setLinking]=useState<number|null>(null);
  const [courseAction,setCourseAction]=useState<{id:number;mode:'cancel'|'restore'}|null>(null);
  const actionCourse=courseAction?.mode==='restore'?cancelledCoursesFor(store,user).find(c=>c.id===courseAction.id):data.courses.find(c=>c.id===courseAction?.id);
  useEffect(()=>{if(courseAction&&!actionCourse)setCourseAction(null)},[courseAction,actionCourse]);
  const cancellationDialog=courseAction&&actionCourse&&<CourseCancellationDialog key={courseAction.id+courseAction.mode} course={actionCourse} store={store} mode={courseAction.mode} onClose={()=>setCourseAction(null)} onConfirm={reason=>{const ok=courseAction.mode==='cancel'?onCancelCourse(courseAction.id,reason):onRestoreCourse(courseAction.id);if(ok)setSelected(null);return ok}}/>;
  const planCourse=data.courses.find(c=>c.id===planning);
  const planDialog=planCourse&&<CourseTeachingPlansDialog key={planCourse.id} store={store} user={user} course={planCourse} onClose={()=>setPlanning(null)} onSave={plans=>onPlans(planCourse.id,plans)} onUnlink={onUnlink} onView={setSelected} onSnooze={onSnooze} onReminder={onReminder}/>;
+ const linkCourse=data.courses.find(c=>c.id===linking);
+ const linkDialog=linkCourse&&<CourseAvatarDialog key={linkCourse.id} store={store} user={user} initial={linkCourse.id} courses={linkCourse.courseGroupId?data.courses.filter(c=>c.courseGroupId===linkCourse.courseGroupId):[linkCourse]} onClose={()=>setLinking(null)} onLink={onLinkAvatar}/>;
  const transitionCourse=data.courses.find(c=>c.id===transition);
  const deleteTarget=store.courses.find(c=>c.id===deleting),deleteIssue=deleting!==null?courseDeletionIssue(store,user,deleting):undefined;
  const deleteDialog=useDialogKeyboard(deleting!==null,()=>setDeleting(null));
@@ -101,20 +106,30 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
   {title:'学情分析',description:'查看授权学生学习反馈',count:cls?cls.studentIds.length+' 名学生':'班级未分配',page:'学情分析'},
   {title:'班级与学生',description:'查看课程所属班级和名单',count:cls?.name||'未分配',page:'班级与学生'}
  ]:[];
+ if(course&&!course.courseGroupId)return <div className="teacher-course-ui teacher-course-detail">
+  <button className="teacher-course-back" onClick={()=>setSelected(null)}>← 返回课程列表</button>
+  <section className="teacher-course-panel"><h1>{course.name}</h1><p>此历史记录尚未确认班级关联，学生端暂不显示。</p>
+   <button className="teacher-course-primary" onClick={()=>setPlanning(course.id)}>确认班级关联</button></section>{planDialog}
+ </div>;
  if(course)return <div className="teacher-course-ui teacher-course-detail">
   <button className="teacher-course-back" onClick={()=>setSelected(null)}>← 返回课程列表</button>
   <section className="teacher-course-banner">
-   <div className="teacher-course-banner-copy"><span className="teacher-course-status" data-phase={status(course)}><i aria-hidden="true"/>{status(course)}</span><h1>{course.name}</h1><p>{course.courseIntro||'暂无课程简介'}</p>
-    {groupFor(course).length>1&&<label className="teacher-course-class-switch">当前班级 <select aria-label="切换授课班级" value={course.id} onChange={e=>setSelected(Number(e.target.value))}>{groupFor(course).map(c=>{const b=classes.find(x=>x.id===c.classId);return <option key={c.id} value={c.id}>{b?.name||c.classId} · {status(c)}</option>})}</select><small>下方操作仅对所选班级生效</small></label>}
+   <div className="teacher-course-banner-copy"><div className="teacher-course-title-row"><h1>{course.name}</h1><span className="teacher-course-status" data-phase={status(course)}><i aria-hidden="true"/>{status(course)}</span></div>
+    <p className={introExpanded?'':'teacher-course-intro-clamped'}>{course.courseIntro||'暂无课程简介'}</p>
+    {(course.courseIntro?.length||0)>110&&<button type="button" className="teacher-course-intro-toggle" aria-expanded={introExpanded} onClick={()=>setIntroExpanded(!introExpanded)}>{introExpanded?'收起简介':'展开简介'}</button>}
    </div>
-   <div className="teacher-course-banner-side"><CourseArtwork/><div className="teacher-course-actions"><button onClick={()=>setPlanning(course.id)}>班级教学计划</button><button onClick={()=>onEdit(course)}>编辑信息</button><button className="teacher-course-primary" onClick={()=>setTransition(course.id)}>{transitionLabel(course)}</button>{coursePhase(course)==='未开始'&&!courseReminder(course)&&<button onClick={()=>setCourseAction({id:course.id,mode:'cancel'})}>取消本班安排</button>}<button className="teacher-course-delete" onClick={()=>setDeleting(course.id)}>删除本班课程</button></div></div>
+   <div className="teacher-course-banner-side"><CourseArtwork/></div>
+   <div className="teacher-course-banner-toolbar">
+    <div className="teacher-course-class-switch"><span>授课班级</span>{groupFor(course).length>1?<select aria-label="切换授课班级" value={course.id} onChange={e=>setSelected(Number(e.target.value))}>{groupFor(course).map(c=>{const b=classes.find(x=>x.id===c.classId);return <option key={c.id} value={c.id}>{b?.name||c.classId} · {status(c)}</option>})}</select>:<strong>{cls?.name||course.classId}</strong>}<small>操作仅对当前班级生效</small></div>
+    <div className="teacher-course-actions"><button type="button" className="teacher-course-primary" onClick={()=>setTransition(course.id)}>{transitionLabel(course)}</button><button type="button" onClick={()=>setPlanning(course.id)}>班级教学计划</button><CourseCardMore detail onEdit={()=>onEdit(course)} onDelete={()=>setDeleting(course.id)} onCancel={coursePhase(course)==='未开始'?()=>setCourseAction({id:course.id,mode:'cancel'}):undefined}/></div>
+   </div>
   </section>
   <section className="teacher-course-panel"><h2>课程信息</h2><dl className="teacher-course-facts">
    <div><dt>学年学期</dt><dd>{[course.academicYear,course.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div>
    <div><dt>授课班级</dt><dd>{cls?.name||course.classId} · {course.classId}</dd></div>
    <div><dt>授课教师</dt><dd>{courseTeacherIds(store,course).map(id=>store.users.find(u=>u.id===id)?.name||id).join('、')||'未分配'}</dd></div>
    <div><dt>教学状态</dt><dd>{status(course)}</dd></div><div><dt>计划开课</dt><dd>{course.teachingStartDate||'未设置'}</dd></div><div><dt>计划结课</dt><dd>{course.teachingEndDate||'未设置'}</dd></div>
-  </dl><CourseLifecycleHint course={course} onSnooze={()=>onSnooze(course.id)} onReminder={(kind,muted)=>onReminder(course.id,kind,muted)} onCancelClass={()=>setCourseAction({id:course.id,mode:'cancel'})}/>
+  </dl><CourseLifecycleHint course={course} onSnooze={()=>onSnooze(course.id)} onReminder={(kind,muted)=>onReminder(course.id,kind,muted)}/>
    {!!course.teachingHistory?.length&&<details className="lifecycle-history"><summary>教学状态记录（{course.teachingHistory.length}）</summary>
     {course.teachingHistory.slice().reverse().map((event,i)=><p key={i}>{event.from} → {event.to} · {store.users.find(u=>u.id===event.actorId)?.name||event.actorId} · {new Date(event.time).toLocaleString('zh-CN')}</p>)}
    </details>}
@@ -125,7 +140,7 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
     <strong>{l.title}</strong><small>{l.description}</small><em>{l.count}</em>
    </button>)}</div>
   </section>
-  {transitionDialog}{planDialog}{deleteContent}{cancellationDialog}
+  {transitionDialog}{planDialog}{deleteContent}{cancellationDialog}{linkDialog}
  </div>;
  return <div className="teacher-course-ui">
   {selected!==null&&!course&&<p role="status">该课程已不存在或已失去授权。<button onClick={()=>setSelected(null)}>返回列表</button></p>}
@@ -134,11 +149,11 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
   <section className="teacher-course-panel">
    <div className="teacher-course-toolbar"><h2>课程列表 <span>{grouped.length}</span></h2><div className="teacher-course-filters"><input aria-label="搜索管理课程" placeholder="搜索课程、学期或班级" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/><label className="teacher-course-filter">教学状态 <select aria-label="教学状态" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}>{['全部','未开始','进行中','已结束'].map(v=><option key={v}>{v}</option>)}</select></label></div></div>
    <div className="teacher-course-grid">{rows.map(c=><article className="teacher-course-card" key={c.id}>
-    <div className="teacher-course-card-cover" data-phase={status(c)}><span className="teacher-course-status"><i aria-hidden="true"/>{new Set(groupFor(c).map(status)).size>1?'分班安排':status(c)}</span><CourseArtwork/></div>
-    <div className="teacher-course-card-body"><h3>{c.name}</h3><p className="teacher-course-card-intro">{c.courseIntro||'暂无课程简介'}</p>
-     <dl><div><dt><CourseMetaIcon kind="term"/>学年学期</dt><dd>{[c.academicYear,c.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div><div><dt><CourseMetaIcon kind="class"/>授课班级</dt><dd>{groupFor(c).map(g=>classes.find(b=>b.id===g.classId)?.name||g.classId).join('、')}</dd></div><div><dt><CourseMetaIcon kind="files"/>{groupFor(c).length>1?'课程资料':'本班资料'}</dt><dd>{groupFor(c).length>1?'各班独立维护':c.materials.length+' 份'}</dd></div></dl>
-     {groupFor(c).length>1?groupFor(c).some(g=>courseReminder(g))&&<div className="lifecycle-reminder course-reminder-action"><span>{groupFor(c).filter(g=>courseReminder(g)).length} 个班级已到计划日期</span><button type="button" onClick={()=>setPlanning(c.id)}>查看计划</button></div>:courseReminder(c)&&<div className="lifecycle-reminder course-reminder-action"><span>{courseReminder(c)}</span><button type="button" onClick={()=>setTransition(c.id)}>{transitionLabel(c)}</button><button type="button" onClick={()=>onSnooze(c.id)}>明天提醒</button><button type="button" onClick={()=>{const kind=coursePhase(c)==='未开始'?'开课':'结课';confirmMuteCourseReminder(kind,()=>onReminder(c.id,kind,true))}}>不再提醒</button>{coursePhase(c)==='未开始'&&<button type="button" onClick={()=>setCourseAction({id:c.id,mode:'cancel'})}>本班无需上课</button>}</div>}
-     <div className="teacher-course-actions" data-grouped={groupFor(c).length>1}><button type="button" className="teacher-course-primary" onClick={()=>setSelected(c.id)}>课程详情</button><button type="button" className="teacher-course-plan-action" onClick={()=>setPlanning(c.id)}>班级教学计划</button>{groupFor(c).length===1&&<CourseCardMore onEdit={()=>onEdit(c)} onTransition={()=>setTransition(c.id)} onDelete={()=>setDeleting(c.id)} onCancel={coursePhase(c)==='未开始'?()=>setCourseAction({id:c.id,mode:'cancel'}):undefined} transitionLabel={transitionLabel(c)}/>}</div>
+    <div className="teacher-course-card-cover" data-phase={status(c)}><span className="teacher-course-status"><i aria-hidden="true"/>{!c.courseGroupId?'待确认班级关联':new Set(groupFor(c).map(status)).size>1?'分班安排':status(c)}</span><CourseArtwork/></div>
+    <div className="teacher-course-card-body"><div className="teacher-course-card-title"><h3>{c.name}</h3>{groupFor(c).length===1&&c.courseGroupId&&<CourseCardMore onEdit={()=>onEdit(c)} onTransition={()=>setTransition(c.id)} onDelete={()=>setDeleting(c.id)} onCancel={coursePhase(c)==='未开始'?()=>setCourseAction({id:c.id,mode:'cancel'}):undefined} transitionLabel={transitionLabel(c)}/>}</div><p className="teacher-course-card-intro">{c.courseIntro||'暂无课程简介'}</p>
+     <dl><div><dt><CourseMetaIcon kind="term"/>学年学期</dt><dd>{new Set(groupFor(c).map(g=>[g.academicYear,g.semester].filter(Boolean).join(' · '))).size>1?'各班独立设置':[c.academicYear,c.semester].filter(Boolean).join(' · ')||'未设置'}</dd></div><div><dt><CourseMetaIcon kind="class"/>{c.courseGroupId?'授课班级':'待确认班级'}</dt><dd>{groupFor(c).map(g=>classes.find(b=>b.id===g.classId)?.name||g.classId).join('、')}</dd></div>{c.courseGroupId&&<div><dt><CourseMetaIcon kind="files"/>{groupFor(c).length>1?'课程资料':'本班资料'}</dt><dd>{groupFor(c).length>1?'各班独立维护':c.materials.length+' 份'}</dd></div>}</dl>
+     {!c.courseGroupId?<p className="teacher-course-muted">历史记录待确认，关联后班级和学生端才会显示。</p>:groupFor(c).length>1?groupFor(c).some(g=>courseReminder(g))&&<div className="lifecycle-reminder course-reminder-action"><span>{groupFor(c).filter(g=>courseReminder(g)).length} 个班级已到计划日期</span><button type="button" onClick={()=>setPlanning(c.id)}>查看计划</button></div>:courseReminder(c)&&<div className="lifecycle-reminder course-reminder-action"><span>{courseReminder(c)}</span><button type="button" onClick={()=>setTransition(c.id)}>{transitionLabel(c)}</button><button type="button" onClick={()=>onSnooze(c.id)}>明天提醒</button><button type="button" onClick={()=>{const kind=coursePhase(c)==='未开始'?'开课':'结课';confirmMuteCourseReminder(kind,()=>onReminder(c.id,kind,true))}}>不再提醒</button>{coursePhase(c)==='未开始'&&<button type="button" onClick={()=>setCourseAction({id:c.id,mode:'cancel'})}>本班无需上课</button>}</div>}
+     <div className="teacher-course-actions" data-grouped={groupFor(c).length>1}>{c.courseGroupId?<><button type="button" className="teacher-course-primary" onClick={()=>setSelected(c.id)}>课程详情</button><button type="button" className="teacher-course-plan-action" onClick={()=>setPlanning(c.id)}>班级教学计划</button><button type="button" className="teacher-course-link-action" onClick={()=>setLinking(c.id)}>{c.courseAvatar?'管理分身':'关联分身'}</button></>:<button type="button" className="teacher-course-primary" onClick={()=>setPlanning(c.id)}>确认班级关联</button>}</div>
     </div>
    </article>)}</div>
    {!visible.length&&<div className="teacher-course-empty">{data.courses.length?'没有匹配的课程。':'暂无授权课程。'}{data.courses.length>0&&(query||statusFilter!=='全部')&&<button onClick={reset}>清除筛选</button>}</div>}
@@ -152,6 +167,6 @@ export function TeacherCourseManagement({store,user,initialCourseId,onCreate,onE
     <button onClick={()=>setCourseAction({id:c.id,mode:'restore'})}>恢复本班课程</button>
    </div>)}
   </details>}
-  {transitionDialog}{planDialog}{deleteContent}{cancellationDialog}
+  {transitionDialog}{planDialog}{deleteContent}{cancellationDialog}{linkDialog}
  </div>;
 }

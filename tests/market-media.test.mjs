@@ -40,6 +40,7 @@ test('商品会话自动路由、按实际用量结算并分账',()=>{
  assert.equal(settleMarketMedia(next,p,[],key,'image-generation',1,1,text,undefined,q.signature,attachment,'job'),next);
  const changed={...s,models:s.models.map(m=>m.id===q.model.id?{...m,enabled:false}:m)};
  assert.equal(settleMarketMedia(changed,p,[],key,'image-generation',1,1,text,undefined,q.signature,attachment,'other'),changed);
- const denied={...s,models:s.models.map(m=>m.id===q.model.id?{...m,mediaBilling:{...m.mediaBilling,roles:['学生端']}}:m)};
+ // Model roles are platform-wide; the account whitelist controls access.
+ const denied={...s,modelRouting:{...s.modelRouting,restrictUsers:true,allowedUserIds:[]}};
  assert.ok(marketMediaQuote(denied,p,[],key,'image-generation',1,text).error);
 });

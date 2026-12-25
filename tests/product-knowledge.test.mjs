@@ -5,7 +5,7 @@ import {activeUser} from '../src/identity.ts';
 import {saveAvatarProfile,saveAvatarCapabilities} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveKnowledge,knowledgeFor,addKnowledgeEntry,setKnowledgeEntryEnabled,updateKnowledgeText} from '../src/personal-knowledge.ts';
-import {productKnowledgeOptions,productKnowledgeIssue,productKnowledgeMatches} from '../src/product-knowledge.ts';
+import {productKnowledgeOptions,productMountedKnowledge,productPublicReleaseOptions,productKnowledgeIssue,productKnowledgeMatches} from '../src/product-knowledge.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor,trainingPublishIssue} from '../src/training-commerce.ts';
 import {marketEntries,serviceTurnEstimate,openVisitorAccount,startMarketConversation,appendMarketMessage} from '../src/market-conversations.ts';
 import {grsaiMarketMessages} from '../src/grsai-market.ts';
@@ -42,6 +42,25 @@ test('knowledge is private until explicitly granted, mounted and current',()=>{
  assert.deepEqual(productKnowledgeMatches(unmounted,owner.id,selected,'税收原则'),[]);
 });
 
+test('mounted libraries remain visible when no entries are eligible for the service',()=>{
+ const {s,owner,base,product}=setup();
+ assert.deepEqual(productMountedKnowledge(s,owner,product),[{id:base.id,name:base.name,count:1,reason:''}]);
+ const disabled={...s,personal:{...s.personal,[owner.id]:{...s.personal[owner.id],knowledgeBases:s.personal[owner.id].knowledgeBases.map(b=>b.id===base.id?{...b,entries:b.entries.map(e=>({...e,enabled:false}))}:b)}}};
+ assert.deepEqual(productMountedKnowledge(disabled,owner,product),[{id:base.id,name:base.name,count:0,reason:'资料均已停用'}]);
+});
+
+test('submission retains mounted library names for review without granting empty libraries',()=>{
+ let {s,owner,base,product}=setup();
+ s={...s,personal:{...s.personal,[owner.id]:{...s.personal[owner.id],knowledgeBases:s.personal[owner.id].knowledgeBases.map(b=>b.id===base.id?{...b,entries:[]}:b)}}};
+ s=saveTrainingProduct(s,owner,product);
+ const id=productsFor(s,owner)[0].id;
+ s=changeTrainingProduct(s,owner,id,'submit');
+ const submitted=productsFor(s,owner)[0];
+ assert.equal(submitted.status,'待审核');
+ assert.deepEqual(submitted.knowledgeMountSnapshot,[{id:base.id,name:base.name}]);
+ assert.deepEqual(productKnowledgeMatches(s,owner.id,submitted,'公共经济学'),[]);
+});
+
 test('approved product uses only granted text in model prompt and metered visitor conversation',()=>{
  let {s,owner,admin,grant,product}=setup();
  s=saveTrainingProduct(s,owner,{...product,knowledgeGrants:[grant]});
@@ -70,4 +89,18 @@ test('course-derived entries cannot be granted to public or unrelated course pro
  assert.deepEqual(productKnowledgeMatches(s,owner.id,selected,'税收原则'),[]);
  assert.ok(productKnowledgeIssue(s,owner,{...selected,policy:{...product.policy,courseId:2}}));
  assert.equal(productKnowledgeIssue(s,owner,{...selected,policy:{...product.policy,courseId:1}}),undefined);
+});
+
+test('a teacher can explicitly request public review of a current course document',()=>{
+ let {s,owner,base,entry,grant,product}=setup();
+ const course=s.courses.find(c=>c.id===1),material=course.materials[0],asset=course.materialAssets[material];
+ s={...s,personal:{...s.personal,[owner.id]:{...s.personal[owner.id],knowledgeBases:knowledgeFor(s,owner).map(b=>b.id===base.id?{...b,entries:b.entries.map(e=>e.id===entry.id?{...e,sourceType:'课程资料',courseId:1,courseName:course.name,sourceMaterials:[material],sourceVersions:{[material]:asset.id}}:e)}:b)}}};
+ assert.equal(productPublicReleaseOptions(s,owner,product).length,1);
+ assert.ok(productKnowledgeIssue(s,owner,{...product,knowledgeGrants:[grant]}));
+ const released={...product,knowledgeGrants:[{...grant,publicReleaseConfirmedAt:new Date().toISOString()}]};
+ assert.equal(productKnowledgeIssue(s,owner,released),undefined);
+ assert.ok(productKnowledgeMatches(s,owner.id,released,'税收原则').length);
+ const revoked={...s,courses:s.courses.map(c=>c.id===1?{...c,materialAssets:{}}:c)};
+ assert.ok(productKnowledgeIssue(revoked,owner,released));
+ assert.equal(productPublicReleaseOptions(s,activeUser(s,'S001'),product).length,0);
 });

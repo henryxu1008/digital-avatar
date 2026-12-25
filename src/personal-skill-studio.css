@@ -29,6 +29,9 @@
 .skill-studio.personal-skill-studio .sbody{padding:24px 26px}
 .skill-studio.personal-skill-studio .sbody input:not([type=checkbox]),.skill-studio.personal-skill-studio .sbody textarea{background:#fafbfe;border-color:#d8deeb}
 .skill-studio.personal-skill-studio .sask{background:#fafaff}
+@media(min-width:1041px){
+ .skill-studio.personal-skill-studio .swork{height:max(540px,calc(100dvh - 310px))}
+}
 @media(max-width:1040px){
  .skill-studio .personal-studio-mobile-nav{display:flex;gap:8px;margin-bottom:12px}
  .skill-studio .personal-studio-mobile-nav button{flex:1}

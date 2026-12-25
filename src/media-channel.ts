@@ -17,7 +17,8 @@ export function validMediaRoles(value:unknown):value is MediaRole[]{
  return Array.isArray(value)&&value.length>0&&new Set(value).size===value.length&&value.every(x=>mediaRoles.includes(x));
 }
 export function mediaRoleAllowed(roles:MediaRole[]|undefined,role:string){
- return validMediaRoles(roles??[...mediaRoles])&&(roles??mediaRoles).some(r=>r===role);
+ // New models are open by default. Honor explicit restrictions on legacy models.
+ return (roles===undefined||validMediaRoles(roles))&&(roles??mediaRoles).some(r=>r===role);
 }
 export type ImageChoices={sizes?:string[];qualities?:string[]};
 export type MediaPaths={create?:string;result?:string};

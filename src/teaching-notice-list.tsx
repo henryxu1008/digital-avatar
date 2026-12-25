@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import type {Notice,User,Store} from './identity';
+import {noticeClassIds} from './identity';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {AnnouncementMediaView} from './announcement-editor';
 import {DashboardNoticeCard,noticeTime} from './dashboard-notice-card';
@@ -9,7 +10,7 @@ export function TeachingNoticeList({notices,store,user,onWithdraw}:{notices:Noti
  const active=notices.find(n=>n.id===selected),pending=notices.find(n=>n.id===confirm&&n.authorId===user.id);
  const close=()=>{setSelected(null);setConfirm(null);setExpanded(false)};
  const dialog=useDialogKeyboard(!!(active||pending||expanded),close);
- const className=(n:Notice)=>store.classes.find(c=>c.id===n.classId)?.name||'授权班级';
+ const className=(n:Notice)=>noticeClassIds(n).map(id=>store.classes.find(c=>c.id===id)?.name||'授权班级').join('、');
  const author=(n:Notice)=>store.users.find(u=>u.id===n.authorId)?.name||n.authorId;
  return <>
  <div className="teaching-notice-list">

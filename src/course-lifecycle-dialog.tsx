@@ -3,6 +3,8 @@ import {useRef} from 'react';
 import {scopedState} from './identity';
 import {experimentRunsFor} from './experiments';
 import {coursePhase,courseReminder,pendingCourseWork} from './course-lifecycle';
+import {ArrowRight,BookOpen,GraduationCap,Info,X} from 'lucide-react';
+import './course-lifecycle-dialog.css';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {organizationPath} from './organization-tree';
 
@@ -14,11 +16,11 @@ export function CourseLifecycleDialog({course,store,user,onClose,onConfirm,onNav
  const pending=pendingCourseWork(scopedState(store,user).works,experimentRunsFor(store,user),course.id);
  const ref=useDialogKeyboard(true,onClose);
  return <div className="overlay" onClick={onClose}><div className="modal course-lifecycle-dialog" ref={ref} role="dialog" aria-modal="true" aria-label={changed?'教学状态已变更':action} onClick={e=>e.stopPropagation()}>
-  <div className="modal-head"><h2>{changed?'教学状态已变更':ending?'结课检查':reopening?'重新开课':'开课确认'}</h2><button aria-label="关闭" onClick={onClose}>×</button></div>
-  <p><strong>{course.name}</strong> · {cls?.name||course.classId}（{course.classId}）</p>
-  {cls&&<p className="teacher-course-muted">{organizationPath(store,cls.orgId)||'组织未配置'}</p>}
-  {changed?<p role="alert">该班教学状态已变更为「{phase}」，请关闭后重新检查。</p>:<><p>{phase} → {ending?'已结束':'进行中'}</p>
-  {ending?<><p>结课后学生无法提交作业和实验，教师仍可批阅、验收及发布成绩。课程资料和历史记录将保留。</p>
+  <header className="lifecycle-dialog-header"><span className="lifecycle-dialog-icon"><GraduationCap size={22}/></span><div><small>教学状态</small><h2>{changed?'教学状态已变更':ending?'结课检查':reopening?'重新开课':'开课确认'}</h2></div><button type="button" className="lifecycle-close" aria-label="关闭" onClick={onClose}><X size={19}/></button></header>
+  <div className="lifecycle-dialog-body">
+   <div className="lifecycle-course-context"><span className="lifecycle-context-icon"><BookOpen size={19}/></span><div><strong>{course.name} · {cls?.name||course.classId}</strong><small>{cls?organizationPath(store,cls.orgId)||'组织未配置':'组织未配置'} · {course.classId}</small></div></div>
+  {changed?<p className="lifecycle-impact" role="alert">该班教学状态已变更为「{phase}」，请关闭后重新检查。</p>:<><div className="lifecycle-transition"><span>状态变更</span><div><b>{phase}</b><ArrowRight size={17} aria-label="变更为"/><b className="lifecycle-next">{ending?'已结束':'进行中'}</b></div></div>
+  {ending?<><div className="lifecycle-impact"><Info size={17}/><p>结课后学生无法提交作业和实验，教师仍可批阅、验收及发布成绩。课程资料和历史记录将保留。</p></div>
    <div className="lifecycle-check"><strong>当前待处理记录</strong><dl>
     <div><dt>待提交作业与测验</dt><dd>{pending.unsubmitted}</dd></div>
     <div><dt>待批阅 / 待发布成绩</dt><dd>{pending.grading} / {pending.unpublished}</dd></div>
@@ -26,8 +28,9 @@ export function CourseLifecycleDialog({course,store,user,onClose,onConfirm,onNav
    </dl><div className="lifecycle-links">
     {!!(pending.unsubmitted+pending.grading+pending.unpublished)&&<button onClick={()=>onNavigate('作业与测验')}>查看作业与测验</button>}
     {!!(pending.unfinished+pending.acceptance)&&<button onClick={()=>onNavigate('实验成果')}>查看实验成果</button>}
-   </div></div><p className="teacher-course-muted">请确认学生已完成需要提交的任务。结课后可重新开课。</p></>:<p>{reopening?'重新开课后，未超过截止时间的任务可继续提交。':'开课后，授权学生可提交作业和实验。'} 已有资料和服务授权保持不变。</p>}</>}
-  <div className="modal-actions"><button onClick={onClose}>{changed?'关闭':'取消'}</button>{!changed&&<button className="primary" onClick={onConfirm}>{action}</button>}</div>
+   </div></div><p className="lifecycle-footnote">请确认学生已完成需要提交的任务。结课后可重新开课。</p></>:<div className="lifecycle-impact"><Info size={17}/><p>{reopening?'重新开课后，未超过截止时间的任务可继续提交。':'开课后，授权学生可提交作业和实验。'} 已有资料和服务授权保持不变。</p></div>}</>}
+  </div>
+  <footer className="lifecycle-dialog-footer"><button type="button" onClick={onClose}>{changed?'关闭':'取消'}</button>{!changed&&<button type="button" className="primary" onClick={onConfirm}>{action}</button>}</footer>
  </div></div>
 }
 export function confirmMuteCourseReminder(kind:'开课'|'结课',onMute:()=>void){

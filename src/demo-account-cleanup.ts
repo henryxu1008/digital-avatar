@@ -25,7 +25,6 @@ export function pruneRetiredDemoAccounts(s:Store):Store{
   pageVisits:s.pageVisits?.filter(x=>!removedUsers.has(x.ownerId)),
   marketConversations:s.marketConversations?.filter(x=>!removedPrincipal(x.principalId)&&![...removedUsers].some(id=>x.agentKey.startsWith('service:'+id+':')||x.agentKey.startsWith('ticket:'+id+':')||x.agentKey.startsWith('course-service:'+id+':'))),
   communityWorks,communityInteractions:s.communityInteractions?.filter(x=>!removedUsers.has(x.userId)&&(!s.communityWorks||workIds.has(x.workId))),
-  peerReviews:s.peerReviews?.filter(x=>!removedUsers.has(x.reviewerId)&&!removedUsers.has(x.teacherId)),
   quizAttempts:s.quizAttempts?.filter(x=>!removedUsers.has(x.studentId)),
   experimentRuns:s.experimentRuns?.filter(x=>!removedUsers.has(x.studentId)),
   studyInterventions:s.studyInterventions?.filter(x=>!removedUsers.has(x.studentId)&&!removedUsers.has(x.teacherId)),

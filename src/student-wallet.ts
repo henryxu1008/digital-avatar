@@ -16,7 +16,7 @@ export function studentWallet(s:Store,u:User){
  if(!p)return null;
  const allocation=walletAllocation(p.ledger),allowed=courseIds(s,actor!),ids=new Set([...allowed,...p.ledger.flatMap(l=>(l.courseId??l.grantCourseId)?[(l.courseId??l.grantCourseId)!]:[])]);
  const courses=[...ids].map(id=>{const rows=p.ledger.filter(l=>l.courseId===id);const granted=roundPoints(rows.filter(l=>l.grantId&&l.amount>0).reduce((n,l)=>n+l.amount,0));const used=allocation.courseUsed.get(id)||0;return {id,name:s.courses.find(c=>c.id===id)?.name||'历史课程',granted,used,remaining:allocation.courses.get(id)||0,authorized:allowed.includes(id)}});
- return {balance:p.points,shared:allocation.shared,earnings:allocation.earnings,balances:walletBreakdown(p.ledger),ledger:p.ledger,courses,redeemed:p.ledger.flatMap(l=>l.redeemCode?[l.redeemCode]:[])};
+ return {balance:p.points,available:allocation.total,earnings:allocation.earnings,balances:walletBreakdown(p.ledger),ledger:p.ledger,courses,redeemed:p.ledger.flatMap(l=>l.redeemCode?[l.redeemCode]:[])};
 }
 export function walletCodeFor(s:Store,code:string){return availableCreditCode(s,code)}
 export function redeemWalletCode(s:Store,u:User,code:string):Store{

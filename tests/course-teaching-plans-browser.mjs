@@ -30,7 +30,7 @@ try{
  await page.setViewportSize({width:375,height:812});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  page.once('dialog',d=>d.accept());await button('解除关联').click();await dialog.waitFor({state:'hidden'});
  await page.setViewportSize({width:1440,height:900});await button('班级教学计划').first().click();await dialog.getByPlaceholder('输入班级名称、编号或组织').fill('C99');
- await dialog.getByRole('checkbox').check();await dialog.getByText('关联已有课程',{exact:true}).waitFor();
+ await dialog.getByRole('checkbox').check();await dialog.getByText('将关联已有课程',{exact:true}).waitFor();
  page.once('dialog',d=>d.accept());await button('保存教学计划').click();await dialog.waitFor({state:'hidden'});
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.classId==='C99').teachingStartDate='2000-01-01';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
  await button('班级教学计划').first().click();

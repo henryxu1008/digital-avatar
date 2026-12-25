@@ -32,12 +32,15 @@ export function createCreditAutomationService({env=process.env,clock=()=>new Dat
  if(!token&&!file)return null;
  if(!token||token.length<32||!file||!isAbsolute(file))throw Error('自动发放需要至少 32 字符的管理令牌和绝对状态文件路径');
  const target=resolve(file),expected=digest(token);
- let state,engine,queue=Promise.resolve(),timer,runtimeError;
+ let state,engine,queue=Promise.resolve();
  const serial=fn=>{const result=queue.then(fn);queue=result.catch(()=>{});return result};
  async function load(){
   if(state)return;
   engine=await import('../src/credit-automation-engine.ts');
-  try{const loaded=JSON.parse(await readFile(target,'utf8'));if(loaded.schema!==1||!validAwards(loaded.awards)||loaded.snapshot&&!validSnapshot(loaded.snapshot)||loaded.rule&&engine.automationRuleIssues(loaded.rule).length)throw Error('自动发放状态文件无效');state=loaded}
+  try{const loaded=JSON.parse(await readFile(target,'utf8'));if(loaded.schema!==1||!validAwards(loaded.awards)||loaded.snapshot&&!validSnapshot(loaded.snapshot)||loaded.rule&&engine.automationRuleIssues(engine.withoutRetiredCreditSettings(loaded.rule)).length)throw Error('自动发放状态文件无效');
+   // Retire scheduling without discarding receipts needed for reconciliation.
+   if(loaded.rule?.enabled)await persist({...loaded,rule:{...loaded.rule,enabled:false},revision:randomUUID(),updatedAt:clock().toISOString()});else state=loaded;
+  }
   catch(e){if(e.code!=='ENOENT')throw e;state={schema:1,revision:'',awards:[],issues:[]}}
  }
  async function persist(next){
@@ -45,14 +48,7 @@ export function createCreditAutomationService({env=process.env,clock=()=>new Dat
   const tmp=target+'.'+randomUUID()+'.tmp';
   await writeFile(tmp,JSON.stringify(next),{mode:0o600});await rename(tmp,target);state=next;
  }
- async function tick(){
-  await load();if(!state.rule?.enabled||!state.snapshot)return;
-  const now=clock(),plan=engine.planCreditAutomation(state.snapshot,state.rule,state.awards,now);
-  const issues=plan.issues;
-  if(issues.length){if(JSON.stringify(issues)!==JSON.stringify(state.issues))await persist({...state,issues,lastChecked:now.toISOString()});return}
-  if(plan.awards.length||state.issues?.length)await persist({...state,awards:[...plan.awards,...state.awards],issues:[],lastRun:now.toISOString()});
- }
- function status(){return {configured:true,revision:state.revision,enabled:!!state.rule?.enabled,updatedAt:state.updatedAt,lastRun:state.lastRun,issues:[...(state.issues||[]),...(runtimeError?['调度执行失败，请检查服务日志和状态文件权限。']:[])],awards:state.awards}}
+ function status(){return {configured:true,revision:state.revision,enabled:!!state.rule?.enabled,updatedAt:state.updatedAt,lastRun:state.lastRun,issues:state.issues||[],awards:state.awards}}
  async function handle(req){
   const supplied=req.headers.authorization||'',match=/^Bearer (.+)$/.exec(supplied);
   if(!match||!timingSafeEqual(digest(match[1]),expected))return {status:401,data:{error:'需要有效的自动发放管理令牌'}};
@@ -66,26 +62,15 @@ export function createCreditAutomationService({env=process.env,clock=()=>new Dat
   return serial(async()=>{
    await load();
    if(req.method==='GET')return {status:200,data:status()};
-   if(!['publish','pause'].includes(body?.action))return {status:400,data:{error:'未知操作'}};
+  if(body?.action!=='pause')return {status:410,data:{error:'服务端调度已停用，请核对历史凭据。'}};
    if(body.revision!==state.revision)return {status:409,data:{error:'服务端配置已更新，请重新读取状态'}};
    if(body.action==='pause'){
     if(state.rule?.enabled)await persist({...state,rule:{...state.rule,enabled:false},revision:randomUUID(),issues:[],updatedAt:clock().toISOString()});
     return {status:200,data:status()};
    }
-   if(!validSnapshot(body.snapshot)||!validAwards(body.awards))return {status:400,data:{error:'账户、课程或发放记录格式无效'}};
-   let issues;try{issues=engine.automationRuleIssues(body.rule)}catch{return {status:400,data:{error:'规则格式无效'}}}
-   if(issues.length)return {status:400,data:{error:issues.join(' ')}};
-   const known=new Map(state.awards.map(a=>[a.id,a]));
-   if(body.awards.some(a=>known.has(a.id)&&known.get(a.id).amount!==a.amount))return {status:409,data:{error:'本地与服务端同编号金额不同，请核对账本'}};
-   for(const a of body.awards)if(!known.has(a.id))known.set(a.id,a);
-   await persist({...state,revision:randomUUID(),snapshot:body.snapshot,rule:body.rule,awards:[...known.values()],issues:[],updatedAt:clock().toISOString()});
-   await tick();return {status:200,data:status()};
   });
  }
- function scheduledCheck(){
-  void serial(async()=>{try{await tick();runtimeError=false}catch(e){if(!runtimeError)console.error('自动积分调度失败，请检查状态文件和服务配置。');runtimeError=true}}).catch(()=>{});
- }
- function start(){if(timer)return;scheduledCheck();timer=setInterval(scheduledCheck,60000);timer.unref()}
- function stop(){if(timer)clearInterval(timer);timer=undefined}
- return {handle,start,stop,tick:()=>serial(tick)};
+ function start(){void serial(load).catch(()=>console.error('历史积分调度状态读取失败，请检查状态文件。'))}
+ function stop(){}
+ return {handle,start,stop};
 }

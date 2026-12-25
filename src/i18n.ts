@@ -93,6 +93,7 @@ AI工作台|AI Workspace
 我的反馈与申诉|Feedback & Appeals
 作业与测验|Assignments & Quizzes
 作业管理|Assignment Management
+题库管理|Question Bank
 我的学情|Learning Progress
 学情分析|Learning Analytics
 教学干预|Teaching Interventions

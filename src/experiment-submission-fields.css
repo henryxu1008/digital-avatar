@@ -1,0 +1,23 @@
+.experiment-submission-fields{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(220px,.75fr);gap:18px;align-items:start}
+.experiment-submission-form,.experiment-submission-reference{display:grid;gap:14px;min-width:0}
+.experiment-submission-reference{align-content:start;align-items:start;height:auto}
+.experiment-submission-section,.experiment-submission-reference section,.experiment-submission-fields .experiment-attachment-picker{
+ border:1px solid #e0e3ef;border-radius:14px;background:#fff;padding:18px;min-width:0;
+}
+.experiment-submission-fields h3{display:flex;align-items:center;gap:9px;margin:0;color:#30354e;font-size:16px;font-weight:650;line-height:1.4}
+.experiment-submission-fields h3 svg{color:#6452cd;flex:none}
+.experiment-submission-fields h3 em{font-style:normal;font-size:11px;font-weight:500;color:#666980;background:#f0eff7;padding:3px 8px;border-radius:20px}
+.experiment-submission-section>p,.experiment-submission-reference p,.experiment-submission-label>span{font-size:13px;line-height:1.65;color:#626d84;margin:7px 0 0}
+.experiment-submission-label{display:grid;gap:8px;margin-top:5px}
+.experiment-submission-label textarea{box-sizing:border-box;width:100%;min-height:128px;resize:vertical;border:1px solid #d8ddeb;border-radius:10px;background:#fcfcff;padding:12px;color:#30364d;font:inherit;font-size:14px;line-height:1.6}
+.experiment-submission-label small{justify-self:end;color:#747c92;font-size:12px}
+.experiment-submission-fields .experiment-attachment-picker{gap:8px}
+.experiment-submission-fields .experiment-attachment-picker .field{margin-top:5px}
+.experiment-submission-fields input[type=file]::file-selector-button{border:1px solid #dad7ed;border-radius:8px;background:#f4f1ff;color:#51439e;padding:7px 12px;margin-right:10px;cursor:pointer}
+.experiment-submission-reference section{padding:17px}
+.experiment-submission-reference .experiment-submission-criteria{white-space:pre-wrap;overflow-wrap:anywhere;color:#46536a;line-height:1.75}
+.experiment-submission-reference .experiment-submission-tip{background:#f1efff;border-color:#ded9fa}
+.experiment-submission-options{display:grid;gap:7px;max-height:180px;overflow:auto;margin-top:10px}
+.experiment-submission-options label{display:flex;align-items:center;gap:8px;padding:9px;border:1px solid #e3e4ef;border-radius:8px;font-size:13px;color:#46516a;overflow-wrap:anywhere}
+.experiment-submission-empty{margin-top:10px;padding:10px 12px;border-radius:8px;background:#f6f7fb;color:#69748b;font-size:13px}
+@media(max-width:720px){.experiment-submission-fields{grid-template-columns:minmax(0,1fr)}.experiment-submission-section,.experiment-submission-reference section,.experiment-submission-fields .experiment-attachment-picker{padding:14px}.experiment-submission-reference{grid-row:1}}

@@ -22,10 +22,11 @@ export function TeacherStudyAnalysis({store,user,initialCourse,onIntervention}:{
    const evidence=studyEvidence(store,user,id,c.id),quiz=quizSummary(evidence.attempts);
    const reviews=reviewRows(store,user,id,[c.id]),pending=reviews.filter(r=>r.status==='待复习'||r.status==='复习中').length;
    const passed=reviews.filter(r=>r.status==='已通过自测').length;
-   const reviewed=reviews.filter(r=>r.status==='已复习').length;
+   const confirmed=reviews.filter(r=>r.status==='已完成复习').length;
+   const verification=reviews.filter(r=>r.status==='待自测验证').length;
    const works=data.works.filter(w=>w.courseId===c.id&&w.studentId===id),published=works.filter(w=>w.status==='已发布');
    const last=Math.max(0,...evidence.events.map(e=>Date.parse(e.time)).filter(Number.isFinite));
-   return {key:c.id+':'+id,c,id,name:store.users.find(u=>u.id===id)?.name||id,evidence,quiz,reviews,pending,passed,reviewed,published,
+   return {key:c.id+':'+id,c,id,name:store.users.find(u=>u.id===id)?.name||id,evidence,quiz,reviews,pending,passed,confirmed,verification,published,
     last,waiting:works.filter(w=>w.status==='待提交').length};
   })),[store,user.id,courseId]);
  const filtered=rows.filter(r=>(r.name+' '+r.id+' '+r.c.name).toLowerCase().includes(query.trim().toLowerCase())&&
@@ -38,17 +39,17 @@ export function TeacherStudyAnalysis({store,user,initialCourse,onIntervention}:{
  const percent=(r:typeof rows[number])=>r.quiz.answered?Math.round(r.quiz.correct/r.quiz.answered*100)+'%':'—';
  const reset=()=>{setQuery('');setView('全部');setSort('待复习优先');setPage(1)};
  return <div className="tsa">
-  <div className="tsa-toolbar"><div><span className="tsa-eyebrow">教学分析</span><h2>学习数据概览</h2><p>基于授权课程的已发布成绩、提问和自测记录。</p></div>
-   <label>授课课程<select value={courseId} onChange={e=>{setCourseId(e.target.value);setPage(1);setSelected(null)}}><option value="全部">全部课程</option>{data.courses.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}</select></label>
+  <div className="tsa-toolbar"><div><h2>学习数据概览</h2><p>汇总学生课程表现，快速发现需要关注的学习进展。</p></div>
+   <label className="tsa-course-select"><span>分析范围</span><select value={courseId} onChange={e=>{setCourseId(e.target.value);setPage(1);setSelected(null)}}><option value="全部">全部授课课程</option>{data.courses.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}</select></label>
   </div>
   <div className="tsa-metrics">
-   {[['授课学生',new Set(rows.map(r=>r.id)).size,'当前课程范围'],['已发布成绩',published.length,'按已发布记录统计'],['平均作业分',avg===null?'—':avg.toFixed(1),'不代表知识点掌握率'],['待复习',rows.reduce((n,r)=>n+r.pending,0),'错题与复习任务']].map(([label,value,caption])=>
-    <div key={label}><span>{label}</span><strong>{value}</strong><small>{caption}</small></div>)}
+   {[['授课学生',new Set(rows.map(r=>r.id)).size,'当前分析范围内的学生','学'],['已发布成绩',published.length,'按已发布记录统计','分'],['平均作业分',avg===null?'—':avg.toFixed(1),'仅统计已发布成绩','均'],['待复习',rows.reduce((n,r)=>n+r.pending,0),'错题与复习任务','复']].map(([label,value,caption,mark])=>
+    <article className="tsa-stat-card" key={label}><span className="tsa-stat-mark">{mark}</span><div><small>{label}</small><strong>{value}</strong><p>{caption}</p></div></article>)}
   </div>
-  <section className="tsa-panel"><div className="tsa-panel-head"><div><h2>学生学习概况</h2><p>查看记录后，可向对应学生发起定向干预。</p></div>
-   <div className="tsa-filters"><input aria-label="搜索学生学情" placeholder="搜索姓名、账号或课程" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
+  <section className="tsa-panel"><div className="tsa-panel-head"><div className="tsa-panel-title"><h2>学生学习概况</h2><p>查看课程记录，识别学习需求并发起定向支持。</p></div>
+   <div className="tsa-filters"><label className="tsa-search"><span aria-hidden="true">⌕</span><input aria-label="搜索学生学情" placeholder="搜索学生、学号或课程" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/></label>
     <select aria-label="学情排序" value={sort} onChange={e=>{setSort(e.target.value as typeof sort);setPage(1)}}>{['待复习优先','最近活动','姓名'].map(s=><option key={s}>{s}</option>)}</select></div></div>
-   <div className="tsa-tabs">{(['全部','待复习','有记录'] as const).map(v=><button key={v} aria-pressed={view===v} onClick={()=>{setView(v);setPage(1)}}>{v}</button>)}<span>共 {filtered.length} 条</span></div>
+   <div className="tsa-list-toolbar"><div className="tsa-tabs">{(['全部','待复习','有记录'] as const).map(v=><button key={v} aria-pressed={view===v} onClick={()=>{setView(v);setPage(1)}}>{v}{v==='待复习'&&<small>{rows.reduce((n,r)=>n+r.pending,0)}</small>}</button>)}</div><span className="tsa-result-count">{filtered.length} 位学生</span></div>
    {filtered.length?<div className="tsa-table"><table><thead><tr><th>学生</th><th>课程 / 班级</th><th>提问</th><th>已发布成绩</th><th>自测正确率</th><th>待复习</th><th>最近活动</th><th>操作</th></tr></thead>
     <tbody>{filtered.slice((current-1)*10,current*10).map(r=><tr key={r.key}><td><b>{r.name}</b><small>{r.id}</small></td><td>{r.c.name}<small>{courseDisplayLabel(store,r.c)}</small></td>
      <td>{r.evidence.questions}</td><td>{r.published.length}</td><td>{percent(r)}</td><td>{r.pending?<span className="tsa-pending">{r.pending} 项</span>:'—'}</td><td>{date(r.last)}</td>
@@ -57,14 +58,19 @@ export function TeacherStudyAnalysis({store,user,initialCourse,onIntervention}:{
    {pages>1&&<div className="tsa-pagination"><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><span>{current} / {pages}</span><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></div>}
   </section>
   {detail&&<div className="overlay" onClick={()=>setSelected(null)}><div className="modal tsa-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label="学生学情详情" onClick={e=>e.stopPropagation()}>
-   <div className="modal-head"><h2>{detail.name} · 学情详情</h2><button aria-label="关闭学情详情" onClick={()=>setSelected(null)}>×</button></div>
-   <p className="muted">{courseDisplayLabel(store,detail.c)} · {detail.id}</p>
-   <h3>知识点自测</h3>{detail.quiz.points.length?<div className="tsa-detail-list">{detail.quiz.points.map(p=><div key={p.point}><span>{p.point}</span><b>{p.correct}/{p.total} 正确</b>
-    {p.correct<p.total&&<button onClick={()=>{setSelected(null);onIntervention(detail.c.id,detail.id,{point:p.point,material:detail.evidence.attempts.find(a=>a.point===p.point&&!!a.material&&detail.c.materials.includes(a.material))?.material})}}>定向复习</button>}</div>)}</div>:<p className="muted">暂无自测记录。</p>}
-   <h3>已发布成绩</h3>{detail.published.length?<div className="tsa-detail-list">{detail.published.map(w=><div key={w.id}><span>{w.title}</span><b>{w.score} 分</b></div>)}</div>:<p className="muted">暂无已发布成绩。</p>}
-   <h3>复习进展</h3><p>待复习或复习中 {detail.pending} 项 · 已复习 {detail.reviewed} 项 · 已通过自测 {detail.passed} 项</p>
-   <p className="muted">自测正确率仅反映已答题目。教师无法在此查看学生私人对话。</p>
-   <div className="modal-actions"><button onClick={()=>setSelected(null)}>关闭</button><button className="primary" onClick={()=>{setSelected(null);onIntervention(detail.c.id,detail.id)}}>定向干预</button></div>
+   <div className="tsa-dialog-head"><div><span className="tsa-eyebrow">学生学习档案</span><h2>{detail.name}<small>学情详情</small></h2><p>{courseDisplayLabel(store,detail.c)} <i>·</i> 学号 {detail.id}</p></div><button aria-label="关闭学情详情" onClick={()=>setSelected(null)}>×</button></div>
+   <div className="tsa-detail-metrics"><article><span>自测正确率</span><b>{detail.quiz.answered?Math.round(detail.quiz.correct/detail.quiz.answered*100)+'%':'—'}</b><small>{detail.quiz.answered?`${detail.quiz.correct}/${detail.quiz.answered} 题正确`:'暂无作答记录'}</small></article><article><span>已发布成绩</span><b>{detail.published.length}</b><small>项课程成绩</small></article><article><span>待复习</span><b>{detail.pending}</b><small>项复习任务</small></article></div>
+   <section className="tsa-detail-section"><div className="tsa-detail-section-head"><div><span>01</span><h3>知识点自测</h3></div><small>{detail.quiz.answered?`共 ${detail.quiz.points.length} 个知识点`:'尚无自测记录'}</small></div>
+    {detail.quiz.points.length?<div className="tsa-detail-list">{detail.quiz.points.map(p=><article key={p.point}><div className="tsa-detail-copy"><b>{p.point}</b><small>已答 {p.total} 题 · 正确 {p.correct} 题</small></div><div className="tsa-detail-result"><strong>{Math.round(p.correct/p.total*100)}%</strong><span>正确率</span></div>{p.correct<p.total&&<button onClick={()=>{setSelected(null);onIntervention(detail.c.id,detail.id,{point:p.point,material:detail.evidence.attempts.find(a=>a.point===p.point&&!!a.material&&detail.c.materials.includes(a.material))?.material})}}>安排复习 <span aria-hidden="true">→</span></button>}</article>)}</div>:<div className="tsa-detail-empty"><span>✓</span><div><b>等待首次自测</b><small>学生完成课程自测后，知识点表现会显示在这里。</small></div></div>}
+   </section>
+   <section className="tsa-detail-section"><div className="tsa-detail-section-head"><div><span>02</span><h3>已发布成绩</h3></div><small>{detail.published.length?`${detail.published.length} 项成绩`:'成绩仅展示已发布内容'}</small></div>
+    {detail.published.length?<div className="tsa-detail-scores">{detail.published.map(w=><article key={w.id}><span className="tsa-score-icon">得</span><div><b>{w.title}</b><small>课程作业</small></div><strong>{w.score}<small>分</small></strong></article>)}</div>:<div className="tsa-detail-empty"><span>—</span><div><b>暂无已发布成绩</b><small>成绩发布后会汇总显示在这里。</small></div></div>}
+   </section>
+   <section className="tsa-detail-section tsa-review-progress"><div className="tsa-detail-section-head"><div><span>03</span><h3>复习进展</h3></div><small>{detail.pending+detail.confirmed+detail.verification+detail.passed} 项任务</small></div>
+    <div className="tsa-review-stats"><div><b>{detail.pending}</b><span>待复习</span></div><div><b>{detail.confirmed}</b><span>学生已确认</span></div><div><b>{detail.verification}</b><span>待自测验证</span></div><div><b>{detail.passed}</b><span>已通过自测</span></div></div>
+    <p className="tsa-detail-note">学生确认完成属于自我报告；通过关联自测后才记为已验证。自测正确率仅反映已答题目，教师无法查看学生私人对话。</p>
+   </section>
+   <div className="tsa-dialog-footer"><button onClick={()=>setSelected(null)}>关闭</button><button className="primary" onClick={()=>{setSelected(null);onIntervention(detail.c.id,detail.id)}}>发起定向干预 <span aria-hidden="true">→</span></button></div>
   </div></div>}
  </div>;
 }

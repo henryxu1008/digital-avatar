@@ -16,6 +16,7 @@ store=saveTrainingProduct(store,teacher,{name:'模型测试服务',description:'
 const id=productsFor(store,teacher).find(p=>p.name==='模型测试服务').id;
 store=changeTrainingProduct(store,teacher,id,'submit');
 store=reviewTrainingProduct(store,admin,teacher.id,id,true,'通过');
+store.models.forEach(m=>{m.enabled=false});
 store.models.push({id:998,provider:'校内',name:'selected-model',enabled:true,connection:{kind:'local-compatible',endpoint:'http://localhost:9876/v1'},pointRates:{inputRate:'2',outputRate:'4'}});
 const origin='http://127.0.0.1:4217',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4217','--strictPort'],{stdio:'ignore'});
 let browser;
@@ -32,7 +33,8 @@ try{
  await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','S001')},store);
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home');
- await workspace.getByLabel('选择模型').selectOption('998');
+ assert.equal(await workspace.getByLabel('选择模型').count(),0);
+ await page.evaluate(()=>sessionStorage.setItem('conversation-model:S001','12345'));
  await workspace.getByRole('button',{name:'选择智能服务'}).click();
  const dialog=page.getByRole('dialog',{name:'选择智能服务'});
  await dialog.getByRole('checkbox',{name:/模型测试服务/}).check();
@@ -40,7 +42,7 @@ try{
  await workspace.getByLabel('会话消息').fill('解释概念');
  await workspace.getByRole('button',{name:'发送',exact:true}).click();
  await workspace.getByRole('button',{name:'停止等待'}).waitFor();
- await page.waitForFunction(()=>document.querySelector('select[aria-label="选择模型"]')?.disabled===true);
+ assert.equal(await workspace.getByLabel('选择模型').count(),0);
  const leaveDialog=page.waitForEvent('dialog');
  const newClick=workspace.getByRole('button',{name:'新建会话'}).click();
  const warning=await leaveDialog;assert.match(warning.message(),/正在生成/);await warning.dismiss();await newClick;
@@ -50,22 +52,21 @@ try{
  const logoutWarning=await logoutDialog;assert.match(logoutWarning.message(),/正在生成/);await logoutWarning.dismiss();await logoutClick;
  release();
  await workspace.getByText('模型回复',{exact:true}).waitFor();
- await page.waitForFunction(()=>document.querySelector('select[aria-label="选择模型"]')?.disabled===false);
+
  assert.equal(called.model,'selected-model');
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal(saved.serviceUsage[0].points,1.5);
  assert.equal(saved.serviceUsage[0].inputRate,'1');
  assert.equal(saved.serviceUsage[0].outputRate,'1');
  await page.reload();
- await page.locator('.conversation-home').getByLabel('选择模型').waitFor();
- assert.equal(await page.locator('.conversation-home').getByLabel('选择模型').inputValue(),'998');
+ assert.equal(await page.locator('.conversation-home').getByLabel('选择模型').count(),0);
+ assert.equal(await page.evaluate(()=>sessionStorage.getItem('conversation-model:S001')),null);
  await page.evaluate(()=>{
   const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));
   s.models.find(m=>m.id===998).enabled=false;
   const newValue=JSON.stringify(s);localStorage.setItem(key,newValue);
   window.dispatchEvent(new StorageEvent('storage',{key,newValue}));
  });
- await page.locator('.conversation-home').getByText('所选模型已不可用，请重新选择。').waitFor();
- await page.locator('.conversation-home').getByLabel('选择模型').selectOption('');
- console.log('Selected model and actual token billing browser flow passed');
+ assert.equal(await page.locator('.conversation-home').getByLabel('选择模型').count(),0);
+ console.log('Automatic model selection and token billing browser flow passed');
 }finally{await browser?.close();server.kill()}

@@ -12,7 +12,6 @@ try{
  await p.getByRole('button',{name:'＋ 新增模型'}).click();const d=p.getByRole('dialog',{name:'模型配置'});
  await d.getByLabel('供应商或部署方').fill('测试渠道');await d.getByLabel('模型标识').fill('custom-image');
  await d.getByRole('tab',{name:'模型能力'}).click();await d.getByRole('checkbox',{name:/对话与理解/}).uncheck();await d.getByRole('checkbox',{name:/图片生成/}).check();
- await d.getByRole('tab',{name:'接口接入'}).click();await d.getByLabel('启用媒体调用').check();
  await d.getByLabel('媒体接口协议').selectOption('custom-json');await d.getByLabel('媒体接口基础地址').fill('https://example.com/v1');
  await d.getByLabel('协议名称').fill('供应商图片接口');
  await d.getByLabel('鉴权方式').selectOption('api-key');await d.getByText('请求与响应字段映射').click();await d.getByLabel('模型字段').fill('engine');
@@ -21,7 +20,8 @@ try{
  await p.waitForFunction(()=>document.activeElement?.getAttribute('data-media-field')==='custom-promptField');
  assert.equal(await d.locator('.media-mapping-details').evaluate(e=>e.open),true);
  await d.getByLabel('内容字段').fill('input');await d.getByLabel('文件数据路径').fill('result.file');
- await d.getByLabel('图片生成（积分 / 张）').fill('2');
+ await d.getByRole('tab',{name:'计费设置'}).click();await d.getByLabel('图片生成（积分 / 张）').fill('2');
+ await d.getByRole('tab',{name:'模型能力'}).click();
  await d.getByText('高级请求参数（选填）').click();await d.getByLabel('扩展参数 JSON').fill('{"input":"override"}');
  await d.getByRole('button',{name:'保存模型'}).click();
  await p.waitForFunction(()=>document.activeElement?.getAttribute('data-media-field')==='parameters');

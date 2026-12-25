@@ -1,7 +1,7 @@
 import {useEffect,useState,useRef} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import {createPortal} from 'react-dom';
-import {Check, PencilLine, X, Wallet, CreditCard, Settings2, ReceiptText, ShieldCheck} from 'lucide-react';
+import {Check, PencilLine, X, Wallet, CreditCard, Settings2, ReceiptText, ShieldCheck, RefreshCw, Search, Inbox} from 'lucide-react';
 import type {Store,User} from './identity';
 import {canManageAdminPage} from './admin-roles';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -310,14 +310,25 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
     <button disabled={busy||draft.packages.length>=20} onClick={()=>setDraft(d=>({...d,packages:[...d.packages,{id:uid(),name:'新套餐',fen:1000,points:1000}]}))}>添加套餐</button>
    </article></>}
    {dirty&&<div className="payment-actions payment-config-actions"><span role="status">有未保存的配置</span><button disabled={busy} onClick={()=>void restore()}>放弃修改</button><button className="primary" disabled={busy} onClick={()=>void save()}>保存配置</button></div>}
-   {tab==='orders'&&<><article><div className="payment-head"><h2>充值订单</h2><button disabled={busy} onClick={()=>void load(false,page)}>刷新订单</button></div>
-    <form className="payment-filter" onSubmit={e=>{e.preventDefault();applyFilter({...filter,query:filter.query.trim()})}}>
-     <label>订单号或账户<input placeholder="输入订单号或账户" maxLength={100} value={filter.query} onChange={e=>setFilter(f=>({...f,query:e.target.value}))}/></label>
-     <label>订单状态<select value={filter.status} onChange={e=>setFilter(f=>({...f,status:e.target.value}))}><option value="">全部状态</option>{['pending','credited','paid_pending_credit','creation_failed','closed','review_required'].map(v=><option key={v} value={v}>{statusLabel(v)}</option>)}</select></label>
-     <button disabled={busy} className="primary">查询</button><button type="button" disabled={busy} onClick={()=>{setFilter(emptyFilter);applyFilter(emptyFilter)}}>清除</button>
+   {tab==='orders'&&<><article className="payment-orders-panel">
+    <div className="payment-orders-heading">
+     <div className="payment-orders-title"><span className="payment-orders-icon"><ReceiptText size={21}/></span><div><h2>{t('充值订单')}</h2><p>{t('查询充值支付状态，处理入账与退款申请。')}</p></div></div>
+     <button type="button" className="payment-orders-refresh" disabled={busy} onClick={()=>{setMessage('');void load(false,page)}}><RefreshCw size={15} className={busy?'payment-orders-spinning':''}/>{t('刷新订单')}</button>
+    </div>
+    <form className="payment-orders-filter" onSubmit={e=>{e.preventDefault();applyFilter({...filter,query:filter.query.trim()})}}>
+     <label>{t('订单号或账户')}<span className="payment-orders-search"><Search size={16}/><input placeholder={t('输入订单号或账户')} maxLength={100} value={filter.query} onChange={e=>setFilter(f=>({...f,query:e.target.value}))}/></span></label>
+     <label>{t('订单状态')}<select value={filter.status} onChange={e=>setFilter(f=>({...f,status:e.target.value}))}><option value="">{t('全部状态')}</option>{['pending','credited','paid_pending_credit','creation_failed','closed','review_required'].map(v=><option key={v} value={v}>{t(statusLabel(v))}</option>)}</select></label>
+     <div className="payment-orders-filter-actions"><button disabled={busy} className="primary">{t('查询')}</button>{(filter.query||filter.status||applied.query||applied.status)&&<button type="button" disabled={busy} onClick={()=>{setFilter(emptyFilter);applyFilter(emptyFilter)}}>{t('重置')}</button>}</div>
     </form>
-    {state.orders.length?<div className="payment-table"><table><thead><tr><th>订单 / 时间</th><th>账户</th><th>渠道</th><th>金额</th><th>积分</th><th>状态</th><th>退款申请</th></tr></thead><tbody>{state.orders.map(o=><tr key={o.id}><td>{o.id}<small>{new Date(o.created).toLocaleString('zh-CN')}</small></td><td>{o.owner}</td><td>{labels[o.channel]}</td><td>{money(o.fen)}</td><td>{o.points}</td><td>{statusLabel(o.status)}{remotePayments&&['pending','creation_failed'].includes(o.status)&&<button disabled={busy} onClick={()=>void reconcile(o.id)}>核对支付</button>}{remotePayments&&o.status==='paid_pending_credit'&&<button disabled={busy} onClick={()=>void retryCredit(o.id)}>重试入账</button>}</td><td>{o.refund?refundStatus(o.refund.status):'—'}{remotePayments&&o.refund?.status==='requested'&&<button disabled={busy} onClick={()=>{setReview(o);setReviewNote('');setFinance(null)}}>审核</button>}{remotePayments&&state.canRecordFinance&&o.refund?.status==='forwarded'&&<button disabled={busy} onClick={()=>{setFinance(o);setReview(null);setReference('');setFinanceNote('');setConfirmed(false)}}>登记财务处理</button>}{o.finance&&<small>凭证 {o.finance.reference}</small>}</td></tr>)}</tbody></table></div>:<p>没有匹配的充值订单。</p>}
-    <div className="payment-pagination"><span>共 {total} 笔 · 第 {page}/{pages} 页</span><button disabled={busy||page<=1} onClick={()=>void load(false,page-1)}>上一页</button><button disabled={busy||page>=pages} onClick={()=>void load(false,page+1)}>下一页</button></div>
+    <div className="payment-orders-results" aria-busy={busy}>
+     <div className="payment-orders-results-head"><h3>{t('订单列表')}</h3><span>{getLanguage()==='zh'? `共 ${total} 笔` : `${total} orders`}</span></div>
+     {state.orders.length?<div className="payment-table payment-orders-table"><table><thead><tr>{['订单 / 时间','账户','渠道','金额','积分','状态','退款申请'].map(v=><th key={v}>{t(v)}</th>)}</tr></thead><tbody>{state.orders.map(o=><tr key={o.id}>
+      <td><strong>{o.id}</strong><small>{new Date(o.created).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB',{hour12:false})}</small></td><td>{o.owner||'—'}</td><td>{t(labels[o.channel])}</td><td>{getLanguage()==='zh'?money(o.fen):'¥'+(o.fen/100).toFixed(2)}</td><td>{o.points.toLocaleString()}</td>
+      <td><span className={'payment-order-status status-'+o.status}>{t(statusLabel(o.status))}</span>{remotePayments&&['pending','creation_failed'].includes(o.status)&&<button disabled={busy} onClick={()=>void reconcile(o.id)}>{t('核对支付')}</button>}{remotePayments&&o.status==='paid_pending_credit'&&<button disabled={busy} onClick={()=>void retryCredit(o.id)}>{t('重试入账')}</button>}</td>
+      <td>{o.refund?t(refundStatus(o.refund.status)):'—'}{remotePayments&&o.refund?.status==='requested'&&<button disabled={busy} onClick={()=>{setReview(o);setReviewNote('');setFinance(null)}}>{t('审核')}</button>}{remotePayments&&state.canRecordFinance&&o.refund?.status==='forwarded'&&<button disabled={busy} onClick={()=>{setFinance(o);setReview(null);setReference('');setFinanceNote('');setConfirmed(false)}}>{t('登记财务处理')}</button>}{o.finance&&<small>{t('凭证')} {o.finance.reference}</small>}</td>
+     </tr>)}</tbody></table></div>:<div className="payment-orders-empty" role="status"><span><Inbox size={23}/></span><strong>{t(applied.query||applied.status?'没有匹配的订单':'暂无充值订单')}</strong><p>{t(applied.query||applied.status?'请调整筛选条件后重试。':'用户发起充值后，订单会显示在这里。')}</p></div>}
+     {total>0&&<div className="payment-pagination"><span>{getLanguage()==='zh'? `第 ${page}/${pages} 页` : `Page ${page}/${pages}`}</span>{pages>1&&<><button disabled={busy||page<=1} onClick={()=>void load(false,page-1)}>{t('上一页')}</button><button disabled={busy||page>=pages} onClick={()=>void load(false,page+1)}>{t('下一页')}</button></>}</div>}
+    </div>
     {review&&<div className="payment-result"><h3>审核退款申请</h3><p>订单 {review.id} · {review.refund?.reason}</p><p>处理说明仅供管理人员查看。转交后由财务在线下核对支付和钱包账本。</p><label>处理说明<textarea value={reviewNote} maxLength={500} onChange={e=>setReviewNote(e.target.value)}/></label><div className="payment-actions"><button disabled={busy} onClick={()=>{setReview(null);setReviewNote('')}}>取消</button><button disabled={busy||!reviewNote.trim()} onClick={()=>void reviewRefund('rejected')}>拒绝</button><button className="primary" disabled={busy||!reviewNote.trim()} onClick={()=>void reviewRefund('forwarded')}>转交财务</button></div></div>}
     {finance&&<div className="payment-result"><h3>登记线下财务处理</h3><p>订单 {finance.id}。此操作仅记录凭证，资金和积分须由财务在外部系统处理。</p>
      <label className="payment-merchant-field">财务凭证编号<input value={reference} maxLength={100} onChange={e=>setReference(e.target.value)}/></label>

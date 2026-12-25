@@ -14,6 +14,9 @@ test('教学资料按问题排序，模型引用仅限所选原文',()=>{
  assert.equal(parsed.quizzes[0].material,'第一章.pdf');
  const messages=teachingMessages('备课','准备课程',hits,[]);
  assert.ok(messages[1].content.includes('非竞争性'));assert.ok(teachingQuote(messages,{inputRate:'1',outputRate:'2'})>0);
+ const combined=teachingMessages('答疑','公共产品的非竞争性',hits,[],{question:'什么是非竞争性？',answer:'消费不减少他人可用量。'});
+ const context=JSON.parse(combined[1].content);
+ assert.ok(context.materials.length);assert.equal(context.publishedQA.answer,'消费不减少他人可用量。');
  assert.equal(parseTeachingResult('普通文本',hits).answer,'普通文本');
 });
 

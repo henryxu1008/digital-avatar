@@ -60,3 +60,10 @@ test('service visits are scoped, deduplicated and grouped by published service',
  const withdrawn=changeTrainingProduct(s,seller,id,'unpublish');
  assert.equal(recordServiceVisit(withdrawn,seller.id,id,'visit-2'),withdrawn);
 });
+
+test('shared link inquiries retain their source and duplicate submissions preserve it',()=>{
+ const {s,seller,id}=setup();
+ const result=createServiceLead(s,seller.id,id,input,undefined,{id:'L-share',time:new Date().toISOString(),source:'分享链接'});
+ assert.equal(ownLeads(result.store,seller)[0].source,'分享链接');
+ assert.equal(createServiceLead(result.store,seller.id,id,input).store,result.store);
+});

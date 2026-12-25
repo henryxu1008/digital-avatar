@@ -18,6 +18,8 @@ export function ModelCatalogRow({model,check,onEdit,onTest,onToggle,onDelete}:{
  const pending=!declaredTasks(model).length;
  const status=pending?'待确认能力':!ready?text||mediaTasks.some(t=>declaredTasks(model).includes(t))?'待配置':'仅展示能力':model.enabled?'已启用':'已停用';
  const rates=Object.entries(media?.rates||{}) as [MediaTask,string][];
+ const tokenRates=media?.protocol==='qwen-audio-tts'?media.tokenRates:undefined;
+ const validTokenRates=!!tokenRates&&validMediaBilling(model,media);
  return <tr className="model-catalog-row" role="row">
   <td className="model-catalog-identity" role="cell">
    <div className="model-catalog-name"><span className="model-catalog-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg></span><strong>{model.name}</strong><span className={'model-catalog-status '+(ready&&model.enabled?'active':'')}>{status}</span></div>
@@ -32,7 +34,7 @@ export function ModelCatalogRow({model,check,onEdit,onTest,onToggle,onDelete}:{
   <td className="model-catalog-details" role="cell">
    <div><span>接入方式</span><strong>{scope==='local'?'本地接口':scope==='external'?'外部接口':'未配置'}</strong></div>
    <div><span>接口协议</span><strong>{protocol}</strong></div>
-   <div><span>积分费率</span><strong>{text?(model.pointRates?'输入 '+model.pointRates.inputRate+' / 输出 '+model.pointRates.outputRate+' 积分 / 千 Token':'文本费率未配置'):rates.length?'按媒体用量计费':'未配置'}</strong></div>
+   <div><span>积分费率</span><strong>{text?(model.pointRates?'输入 '+model.pointRates.inputRate+' / 输出 '+model.pointRates.outputRate+' 积分 / 千 Token':'文本费率未配置'):tokenRates?(validTokenRates?'输入 '+tokenRates.inputRate+' / 输出 '+tokenRates.outputRate+' 积分 / 千 Token':'Token 费率待完善'):rates.length?'按媒体用量计费':'未配置'}</strong></div>
    {rates.map(([task,rate])=><small key={task}>{mediaTaskLabels[task]} · {rate} 积分 / {mediaUnits[task]}</small>)}
    {check?.snapshot===JSON.stringify(model)&&<small>{check.ok?'本页测试通过':'本页测试失败'} · {check.time}</small>}
   </td>

@@ -3,7 +3,9 @@ import {handleGrsai} from './server/grsai-proxy.mjs';
 import {createSkillGateway} from './server/skill-gateway.mjs';
 
 const managedSkillsDev={name:'managed-skills-dev-api',configureServer(server){
- const handle=createSkillGateway();
+ // The browser demo runs on the local Vite origin, while production keeps
+ // its explicitly configured origin allowlist.
+ const handle=createSkillGateway({env:{...process.env,SKILL_ALLOWED_ORIGIN:process.env.SKILL_ALLOWED_ORIGIN||'http://127.0.0.1:5175'}});
  server.middlewares.use('/api/skill-gateway',async(req,res)=>{
   try{
    const chunks=[];let size=0;
@@ -36,7 +38,7 @@ export default {
   ...(process.env.MEMORY_DB?{define:{'import.meta.env.VITE_MEMORY_SERVICE':JSON.stringify('true')}}:{}),
   plugins: [uiLanguagePlugin(),grsaiDev,managedSkillsDev],
   resolve: {dedupe:['react','react-dom']},
-  server: {proxy:executionProxy},
+  server: {proxy:executionProxy,...(process.argv.some(arg=>arg.replaceAll('\\','/').endsWith('/voice-demo.mjs'))?{hmr:false}:{})},
   preview: {proxy:executionProxy},
   worker: {format:'es'},
   ...(process.env.VITE_CACHE_DIR?{cacheDir:process.env.VITE_CACHE_DIR}:{}),
