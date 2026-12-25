@@ -21,14 +21,14 @@ try{
   await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(pageName));await page.reload();
   const workspace=page.locator('.conversation-home');
   await workspace.locator('.conversation-voice-menu summary').click();
-  await workspace.getByRole('button',{name:'试听声音'}).click();
+  await workspace.getByRole('button',{name:/试听/}).click();
   await workspace.getByText('语音账户需要核对').waitFor();
   assert.equal(await workspace.getByText('共享积分不足。',{exact:true}).count(),0);
   await workspace.getByRole('button',{name:'刷新账户'}).click();
   await workspace.getByText('已请求刷新账户，请稍后重试朗读。').waitFor();
   await workspace.getByRole('button',{name:'关闭提示'}).click();
   assert.equal(await workspace.locator('.voice-notice').count(),0);
-  legacy=false;await workspace.locator('.conversation-voice-menu summary').click();await workspace.getByRole('button',{name:'试听声音'}).click();
+  legacy=false;await workspace.locator('.conversation-voice-menu summary').click();await workspace.getByRole('button',{name:/试听/}).click();
   await workspace.getByText('语音积分暂不可用').waitFor();assert.equal(requests,2);
   await page.close();
  }

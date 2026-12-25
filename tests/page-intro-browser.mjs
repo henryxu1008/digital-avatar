@@ -64,7 +64,7 @@ try {
   await visitorHero.waitFor();
   assert.match(await visitorHero.evaluate(e=>getComputedStyle(e).backgroundImage),/gradient/);
   await page.locator('.visitor-market > header').getByRole('button',{name:'登录',exact:true}).click();
-  await page.getByPlaceholder('输入演示密码').fill('Visitor@2026');
+  await page.getByPlaceholder('请输入密码').fill('Visitor@2026');
   await button('登录访客端').click();
   await page.getByRole('navigation',{name:'访客导航'}).waitFor();
   for(const name of ['我的会话','服务记录','我的账户','公开作品']){

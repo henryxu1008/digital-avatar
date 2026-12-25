@@ -33,10 +33,10 @@ try{
   const workspace=page.locator('.conversation-home');
   await workspace.getByRole('heading',{name:'智能对话',exact:true}).waitFor();
   await workspace.locator('.conversation-voice-menu summary').click();
-  await workspace.getByLabel('选择声音').selectOption('official-b');
+  await workspace.getByRole('radio',{name:/官方男声/}).click();
   assert.equal(await workspace.locator('.conversation-voice-menu summary').innerText(),'官方男声');
   assert.equal(await workspace.getByText('沉稳',{exact:true}).count(),1);
-  await workspace.getByRole('button',{name:'试听声音'}).click();
+  await workspace.getByRole('button',{name:/试听当前声音/}).click();
   await page.waitForFunction(()=>window.played.length===1);
   assert.equal(requests[0].id,'official-b');
   assert.equal(requests[0].action,'official-preview');
@@ -50,7 +50,7 @@ try{
   await workspace.getByRole('button',{name:'关闭语音播放'}).click();
   await page.reload();
   await workspace.locator('.conversation-voice-menu summary').click();
-  assert.equal(await workspace.getByLabel('选择声音').inputValue(),'official-b');
+  assert.equal(await workspace.getByRole('radio',{name:/官方男声/}).getAttribute('aria-checked'),'true');
   await page.close();
  }
  console.log('Student and teacher official voice controls passed');

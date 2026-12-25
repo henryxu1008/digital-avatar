@@ -21,7 +21,7 @@ try{
  await p.evaluate(s=>localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s)),s);await p.reload();
  const btn=name=>p.getByRole('button',{name,exact:true});
  await btn('资源广场').click();await p.locator('article').filter({hasText:'图示服务'}).getByRole('button',{name:'开始对话'}).click();
- await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
+ await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
  let calls=0;await p.route('https://media.example/v1/images/generations',async r=>{
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
   if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});

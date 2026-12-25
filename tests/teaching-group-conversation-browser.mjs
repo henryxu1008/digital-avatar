@@ -46,6 +46,6 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学驾驶舱'));await page.reload();
  await button('小组讨论').click();await page.getByRole('dialog',{name:'创建小组讨论'}).getByRole('button',{name:'已有小组'}).click();dialog=page.getByRole('dialog',{name:'小组讨论'});
- await dialog.getByRole('button',{name:'管理教学分组'}).click();await page.getByRole('heading',{name:'班级分组',exact:true}).waitFor();
+ await dialog.getByRole('button',{name:'管理教学分组'}).click();await page.getByRole('heading',{name:'讨论分组',exact:true}).waitFor();
  console.log('Teaching group conversation browser flow passed');
 }finally{await browser?.close();server.kill()}

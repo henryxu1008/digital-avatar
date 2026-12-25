@@ -81,7 +81,7 @@ try{
  await btn('退出登录').click();calls.length=0;
  await p.goto(origin+'/#/visitor');
  await btn('资源广场').click();await p.locator('article').filter({hasText:'测试商品'}).getByRole('button',{name:'开始对话'}).click();
- await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
+ await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByText('平台调用状态',{exact:true}).waitFor();
  await p.getByLabel('Grsai API Key').fill('sk-test-secret-123456');await p.getByLabel('会话消息').fill('整理课程');await btn('发送').click();
  await p.getByRole('log',{name:'资源会话'}).getByText('供应商测试回复',{exact:true}).waitFor();assert.equal(calls.length,1);assert.equal(calls[0].auth,'Bearer sk-test-secret-123456');

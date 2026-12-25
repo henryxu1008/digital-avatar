@@ -49,7 +49,7 @@ try{
   return route.fulfill({status,headers,json:status===200?{model:'backup-text',choices:[{message:{content:'备用回复'}}],usage:{prompt_tokens:3,completion_tokens:4}}:{error:'unavailable'}});
  });
  await p.goto(origin+'/#/visitor');await btn('资源广场').click();await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
- await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
+ await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByText('平台调用状态',{exact:true}).waitFor();
  await p.evaluate(async()=>{
   const {configureProvider,providers}=await import('/src/provider-catalog.ts');
