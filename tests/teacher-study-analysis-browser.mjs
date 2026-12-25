@@ -10,10 +10,11 @@ try{
  const s=legacySeedStore(),c=s.courses.find(c=>c.id===1);
  s.quizAttempts=[{id:'a1',studentId:'S001',courseId:1,questionId:'q1',version:1,point:'公共产品',material:c.materials[0],
   question:'公共产品的特征？',options:['非排他性','排他性'],selected:1,correct:0,explanation:'具有非排他性',createdAt:new Date().toISOString()}];
- browser=await chromium.launch();const page=await browser.newPage(),errors=[];
+ browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
  await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));await page.reload();
+ await page.getByRole('button',{name:'学生学情',exact:true}).click();
  await page.getByRole('button',{name:/待复习/}).click();
  await page.getByLabel('搜索学生学情').fill('S001');
  await page.getByRole('button',{name:'查看学情'}).first().click();

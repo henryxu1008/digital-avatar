@@ -27,11 +27,12 @@ import {persistEditorStore} from './local-persistence';
 import {contentBlocked} from './content-safety';
 import {requestTeachingAI} from './teaching-ai-client';
 import {teacherAIStudyInsightPrompt} from './teacher-ai-study-insight';
+import type {ClassStudyDays} from './class-study-analysis';
 import {exportTeachingOutlinePpt,printTeachingOutlinePdf} from './teaching-outline-export';
 import {Eye,FileText} from 'lucide-react';
 import './teacher-teaching-workspace.css';
 
-type Props={store:Store;user:User;course:Course;courses:Course[];onCourse:(id:number)=>void;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onTool:(page:string,id:number)=>void;onNote:(id:string)=>void;onQA:(id:string,version:number)=>void;onCreateQA:(draft:{question:string;answer:string;source:string;requestIds?:string[];courseId?:number})=>void;onCreateQuiz:(draft:{question:string;material:string;explanation:string;point?:string;options?:string[];correct?:number})=>void};
+type Props={store:Store;user:User;course:Course;initialStudyInsightDays?:ClassStudyDays;courses:Course[];onCourse:(id:number)=>void;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onTool:(page:string,id:number)=>void;onNote:(id:string)=>void;onQA:(id:string,version:number)=>void;onCreateQA:(draft:{question:string;answer:string;source:string;requestIds?:string[];courseId?:number})=>void;onCreateQuiz:(draft:{question:string;material:string;explanation:string;point?:string;options?:string[];correct?:number})=>void};
 const modes=['备课','出题','答疑','批阅','学情分析'] as const;
 const reviewPromptPrefix='请基于已选课程资料整理定向复习建议：';
 const scene:Record<typeof modes[number],string>={备课:'课前预习',出题:'考前冲刺',答疑:'课堂答疑',批阅:'作业辅导',学情分析:'学情分析'};
@@ -61,7 +62,7 @@ function teachingAnswer(m:{mode:string;a:string;qaRef?:unknown;documentRef?:unkn
  return m.qaRef||m.documentRef?m.a+'\n\n'+guidance[selected]:'未匹配到课程原文或已发布问答。请补充具体知识点，或检查所选资料。\n\n'+guidance[selected];
 }
 
-export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,setStore,notify,onTool,onNote,onQA,onCreateQA,onCreateQuiz}:Props){
+export function TeacherTeachingWorkspace({store,user,course,initialStudyInsightDays,courses,onCourse,setStore,notify,onTool,onNote,onQA,onCreateQA,onCreateQuiz}:Props){
  const storageKey='teacher-workspace:'+user.id+':'+course.id;
  const [initial]=useState(()=>{
   try{const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(saved)return {
@@ -134,7 +135,9 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  function moreHistory(){const el=messagesRef.current;if(el)historyAnchor.current={height:el.scrollHeight,top:el.scrollTop};setHistoryLimit(n=>n+20)}
  const cls=store.classes.find(c=>c.id===course.classId);
  const activeStudents=(cls?.studentIds||[]).filter(id=>store.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用'));
- const studyInsight=teacherAIStudyInsightPrompt(store,user,course);
+ const studyInsight=teacherAIStudyInsightPrompt(store,user,course,initialStudyInsightDays??7);
+ const insightOpened=useRef(false);
+ useEffect(()=>{if(initialStudyInsightDays!==undefined&&!insightOpened.current){insightOpened.current=true;openStudyInsight()}},[initialStudyInsightDays]);
  const courseWorks=scopedState(store,user).works.filter(w=>w.courseId===course.id);
  const pendingWorks=courseWorks.filter(w=>w.status==='待批阅').length;
  const pendingWorkRows=courseWorks.filter(w=>w.status==='待批阅');
