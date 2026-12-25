@@ -107,6 +107,22 @@ AI出题|AI Question Builder
 用户与权限|Users & Permissions
 角色与权限|Roles & Permissions
 教学管理|Teaching Management
+有待发布修改|Unpublished changes
+请输入测试材料，或恢复测试示例。|Enter test material or restore the sample.
+保存修改会保留草稿，发布后更新师生使用的版本。|Saving changes keeps the draft; publishing updates the version used by teachers and students.
+保存草稿可稍后继续编辑。|Save a draft to continue editing later.
+保存并返回|Save and Return
+保存草稿并返回|Save Draft and Return
+恢复测试示例|Restore Test Sample
+已提供可编辑的测试材料。运行调试会调用模型，可能产生积分费用。|Editable test material is provided. Running a test calls the model and may use credits.
+删除已发布技能|Delete Published Skill
+删除草稿|Delete Draft
+仅丢弃「|Discard only “
+」尚未发布的修改。已发布版本和师生使用权限会保留。|” unpublished changes. The published version and teacher and student access will remain.
+删除已发布技能「|Delete published skill “
+」后将停止提供此技能，已有服务历史记录将保留。|” to stop offering it. Existing service history will remain.
+删除草稿「|Delete draft “
+」后无法恢复。|”. This cannot be undone.
 智能体管理|Agent Management
 模型管理|Model Management
 模型目录|Model Catalog
