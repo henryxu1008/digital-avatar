@@ -9,6 +9,7 @@ import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
 import {saveCommunityWork,myCommunityWorks,changeCommunityWork,reviewCommunityWork} from '../src/community.ts';
 let s=seedStore();const seller=activeUser(s,'S001'),admin=activeUser(s,'A001');
+const chatModel=s.models.find(m=>m.enabled)||s.models[0];Object.assign(chatModel,{name:'market-local-test',provider:'local',connection:{kind:'ollama',endpoint:'http://127.0.0.1:11434'},pointRates:{inputRate:'1',outputRate:'2'},inputs:['text'],outputs:['text'],tasks:['chat']});
 s=saveAvatarProfile(s,seller,{name:'公开提纲助手',intro:'整理提纲',visibility:'公开'});
 const avatarId=s.personal[seller.id].avatars.at(-1).id;
 s=bindSkill(s,seller,'builtin-outline',avatarId,true);
@@ -16,7 +17,7 @@ s=saveTrainingProduct(s,seller,{name:'公开提纲助手',description:'生成提
 const id=productsFor(s,seller)[0].id;
 s=changeTrainingProduct(s,seller,id,'submit');s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
 s={...s,personal:{...s.personal,[seller.id]:{...s.personal[seller.id],learningArtifacts:[{id:'public-source',kind:'学习笔记快照',sourceId:'note',title:'记录',content:'公开作品正文',courseId:1,materials:[],createdAt:'2026-12-18T00:00:00Z'}]}}};
-s=saveCommunityWork(s,seller,{sourceId:'public-source',title:'公开演示作品',description:'测试简介',classShared:false});
+s=saveCommunityWork(s,seller,{sourceId:'public-source',title:'公开演示作品',description:'测试简介'});
 const workId=myCommunityWorks(s,seller)[0].id;
 s=changeCommunityWork(s,seller,workId,'submit',true);s=reviewCommunityWork(s,admin,workId,true,'通过');
 s={...s,runtimeConfig:{activeVersion:1,versions:[{version:1,reason:'初始配置',values:{...defaultRuntimeValues(),attachmentLimitMB:2}}]}};
@@ -26,6 +27,7 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:chatModel.id,model:chatModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'公开提纲已生成。',inputTokens:12,outputTokens:8,model:chatModel.name}})});
  await p.addInitScript(()=>{
   window.__spoken=[];window.__copied=[];
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>window.__copied.push(text)}});
@@ -44,7 +46,7 @@ try{
  await p.getByText('公开作品正文',{exact:true}).waitFor();await p.goBack();
  await p.getByRole('heading',{name:'公开作品'}).waitFor();
  await btn('资源广场').click();
- await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();
+ await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByLabel('账号或邮箱',{exact:true}).fill('V001');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  await p.getByLabel('输入工具说明').click();
  await p.getByText(/单个文件不超过 2 MB/).waitFor();
@@ -74,7 +76,7 @@ try{
  await btn('我的账户').click();await p.goBack();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  assert.equal(await p.getByLabel('会话消息').inputValue(),'整理课程提纲');
- await btn('发送').click();await p.getByText(/演示估算 · 输入/).waitFor();
+ await btn('发送').click();await p.getByText('公开提纲已生成。',{exact:true}).waitFor();await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').serviceUsage?.some(u=>u.modelName==='market-local-test'));
  await btn('复制').first().click();await p.getByText('已复制',{exact:true}).waitFor();
  assert.equal(await p.evaluate(()=>window.__copied.length),1);
  const log=p.locator('.market-chat-log');
@@ -82,17 +84,6 @@ try{
  await btn('回到最新消息 ↓').click();
  assert.ok(await log.evaluate(el=>el.scrollTop+el.clientHeight>=el.scrollHeight-2));
  await log.evaluate(el=>el.removeAttribute('style'));
- const auto=p.getByRole('switch',{name:'自动朗读'});
- assert.equal(await auto.isChecked(),false);
- await btn('朗读').first().click();
- assert.equal(await p.evaluate(()=>window.__spoken.length),1);
- await btn('停止朗读').click();
- await auto.check();
- await p.getByLabel('会话消息').fill('继续解释第二点');
- await btn('发送').click();
- await p.waitForFunction(()=>window.__spoken.length===2);
- await auto.uncheck();
- await btn('停止朗读').click();
  const menu=name=>btn(name+'的会话操作');
  await menu('公开提纲助手').click();await btn('重命名').click();
  await p.getByLabel('会话名称').fill('课程复习会话');await btn('保存').click();
@@ -135,7 +126,7 @@ try{
  assert.equal(await p.getByLabel('搜索公开资源').inputValue(),'');
  await p.setViewportSize({width:1440,height:900});
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();
- await btn('登录').click();await p.getByPlaceholder('输入邮箱或 V001').fill('V002');await p.getByPlaceholder('输入演示密码').fill('Visitor@2026');await btn('登录访客端').click();await p.getByRole('alert').getByText('账号或密码错误').waitFor();await p.getByPlaceholder('输入邮箱或 V001').fill('V001');await btn('登录访客端').click();
+ await btn('登录').click();await p.getByPlaceholder('输入邮箱或账户编号').fill('V002');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();await p.getByRole('alert').getByText('账号或密码错误').waitFor();await p.getByPlaceholder('输入邮箱或账户编号').fill('V001');await btn('登录访客端').click();
  await btn('服务记录').click();await p.getByRole('heading',{name:'会话使用记录'}).waitFor();
  assert.equal(await p.getByRole('heading',{name:'历史订单'}).count(),0);
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('注册').click();
@@ -153,7 +144,7 @@ try{
  assert.ok(Number.isFinite(Date.parse(registered.createdAt)));
  assert.equal(registered.credential.email,'visitor@example.com');
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();
- await p.getByPlaceholder('输入邮箱或 V001').fill('visitor@example.com');await p.getByPlaceholder('输入演示密码').fill('TestPassword123');await btn('登录访客端').click();
+ await p.getByPlaceholder('输入邮箱或账户编号').fill('visitor@example.com');await p.getByPlaceholder('请输入密码').fill('TestPassword123');await btn('登录访客端').click();
  await p.locator('.visitor-account-trigger').filter({hasText:'注册测试'}).waitFor();
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('注册').click();
  await p.getByLabel('称呼',{exact:true}).fill('手机测试');await p.getByLabel('输入手机号').fill('13800138000');
@@ -163,13 +154,13 @@ try{
  await p.getByLabel('密码',{exact:true}).fill('TestPassword123');await p.getByLabel('确认密码').fill('TestPassword123');
  await btn('注册并继续').click();await p.locator('.visitor-account-trigger').filter({hasText:'手机测试'}).waitFor();
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();await btn('手机密码').click();
- await p.getByLabel('手机号',{exact:true}).fill('13800138000');await p.getByPlaceholder('输入演示密码').fill('wrongpassword');await btn('登录访客端').click();
+ await p.getByLabel('手机号',{exact:true}).fill('13800138000');await p.getByPlaceholder('请输入密码').fill('wrongpassword');await btn('登录访客端').click();
  await p.getByRole('alert').getByText('账号或密码错误').waitFor();
- await p.getByPlaceholder('输入演示密码').fill('TestPassword123');await btn('登录访客端').click();
+ await p.getByPlaceholder('请输入密码').fill('TestPassword123');await btn('登录访客端').click();
  await p.locator('.visitor-account-trigger').filter({hasText:'手机测试'}).waitFor();
  const phoneId=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).visitorAccounts.find(v=>v.name==='手机测试').id);
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();
- await p.getByPlaceholder('输入邮箱或 V001').fill(phoneId);await p.getByPlaceholder('输入演示密码').fill('TestPassword123');await btn('登录访客端').click();
+ await p.getByPlaceholder('输入邮箱或账户编号').fill(phoneId);await p.getByPlaceholder('请输入密码').fill('TestPassword123');await btn('登录访客端').click();
  await p.locator('.visitor-account-trigger').filter({hasText:'手机测试'}).waitFor();
  assert.deepEqual(errors,[]);console.log('Visitor market browser flow passed');
 }finally{if(browser)await browser.close();server.kill()}

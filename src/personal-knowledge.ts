@@ -6,7 +6,7 @@ import {artifactsFor} from './learning-artifacts.ts';
 import type {MaterialAsset,DocumentSection} from './course-file-meta.ts';
 export type KnowledgeSourceType='手工文本'|'学习笔记'|'学习产物'|'上传文件'|'课程资料';
 export type KnowledgeEntry={id:string;title:string;content:string;sourceType:KnowledgeSourceType;sourceId?:string;courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number;targetAvatarId?:number;sourceVersion?:string;enabled:boolean;createdAt:string;updatedAt:string;createdBy?:string;updatedBy?:string;asset?:MaterialAsset;fileType?:string;size?:number;sections?:{label:string;text:string}[];hitCount?:number;indexLimited?:boolean};
-export type PersonalKnowledge={id:string;avatarId?:number;name:string;intro:string;entries:KnowledgeEntry[];createdAt:string;updatedAt:string};
+export type PersonalKnowledge={id:string;avatarId?:number;name:string;intro:string;entries:KnowledgeEntry[];createdAt:string;updatedAt:string;indexRebuiltAt?:string};
 export function knowledgeFor(s:Store,u:User):PersonalKnowledge[]{const actor=activeUser(s,u.id);return isPersonalUser(actor)?s.personal[actor.id]?.knowledgeBases||[]:[]}
 function own(s:Store,u:User){const actor=activeUser(s,u.id);return isPersonalUser(actor)?(s.personal[actor.id]||emptyPersonal()):undefined}
 function write(s:Store,u:User,bases:PersonalKnowledge[]):Store{const p=own(s,u);return p?{...s,personal:{...s.personal,[u.id]:{...p,knowledgeBases:bases}}}:s}
@@ -42,6 +42,19 @@ export function knowledgeSources(s:Store,u:User){
  return [...notesFor(s,u).filter(n=>noteSourceAllowed(s,u,n)).map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions,sourceChatTime:n.chatSnapshot?.time,sourceVersion:n.updatedAt})),...artifactsFor(s,u).map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));
 }
 export function knowledgeCourseSources(s:Store,u:User){return courseIds(s,u).flatMap(id=>{const c=s.courses.find(c=>c.id===id);return c?c.materials.flatMap(name=>{const asset=c.materialAssets?.[name];return asset?[{courseId:id,courseName:c.name,name,asset}]:[]}):[]})}
+/** Collapse a shared file across authorized classes while retaining its course provenance. */
+export function knowledgeCourseChoices(s:Store,u:User){
+ const groups=new Map<string,ReturnType<typeof knowledgeCourseSources>[number]&{key:string;courseIds:number[];classNames:string[]}>();
+ for(const source of knowledgeCourseSources(s,u)){
+  const course=s.courses.find(c=>c.id===source.courseId),cls=s.classes.find(c=>c.id===course?.classId);
+  const shared=course?.courseGroupId&&course.sharedMaterialNames?.includes(source.name);
+  const key=JSON.stringify(shared?['shared',course.courseGroupId,source.asset.id,source.name]:['course',source.courseId,source.asset.id,source.name]);
+  const existing=groups.get(key);
+  if(existing){existing.courseIds.push(source.courseId);if(cls)existing.classNames.push(cls.name)}
+  else groups.set(key,{...source,key,courseIds:[source.courseId],classNames:cls?[cls.name]:[]});
+ }
+ return [...groups.values()];
+}
 function changeEntries(s:Store,u:User,id:string,fn:(k:PersonalKnowledge)=>KnowledgeEntry[]|null):Store{
  const p=own(s,u),all=knowledgeFor(s,u),k=all.find(x=>x.id===id);if(!p||!k)return s;
  const entries=fn(k);if(!entries)return s;return write(s,u,all.map(x=>x.id===id?{...x,entries,updatedAt:new Date().toISOString()}:x));

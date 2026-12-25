@@ -1,4 +1,4 @@
-import {activeUser,classesFor} from './identity.ts';
+import {activeUser,classesFor,noticeClassIds} from './identity.ts';
 import type {Store,User} from './identity.ts';
 import {announcementsFor} from './service-linkage.ts';
 
@@ -8,7 +8,7 @@ export const platformVersion=(a:{id:string;updatedAt:string;readRevision?:string
 export function notificationVersions(s:Store,u:User):NotificationVersion[]{
  const actor=activeUser(s,u.id);if(!actor)return [];
  const classes=new Set(classesFor(s,actor).map(c=>c.id));
- return [...s.notices.filter(n=>!n.withdrawnAt&&n.authorId!==actor.id&&classes.has(n.classId)).map(n=>teachingVersion(n.id)),
+ return [...s.notices.filter(n=>!n.withdrawnAt&&n.authorId!==actor.id&&noticeClassIds(n).some(id=>classes.has(id))).map(n=>teachingVersion(n.id)),
   ...announcementsFor(s,actor).filter(a=>a.status==='已发布'&&(a.audience==='全部'||a.audience===actor.role)).map(platformVersion)];
 }
 export function notificationReadsFor(s:Store,userId:string):Record<string,string>{

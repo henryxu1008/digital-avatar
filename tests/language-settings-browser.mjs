@@ -25,7 +25,7 @@ try{
   assert.equal(await page.getByRole('dialog').locator('select').count(),0);
   await page.getByRole('dialog').getByRole('button',{name:'Close'}).click();
   const switchBox=await page.locator('.language-switch').boundingBox(),logoutBox=await page.locator('.logout-btn').boundingBox();
-  assert.ok(switchBox&&logoutBox&&logoutBox.x+logoutBox.width<=switchBox.x,'Language switch must not overlap sign out');
+  assert.ok(switchBox&&logoutBox&&switchBox.x+switchBox.width<=logoutBox.x,'Language switch must not overlap sign out');
   await page.goto(origin+'/#/'+encodeURIComponent(user.role)+'/'+encodeURIComponent(id==='S001'?'学习驾驶仓':'教学驾驶舱'));
   await page.getByRole('button',{name:'New Conversation'}).waitFor();
   await page.goto(origin+'/#/'+encodeURIComponent(user.role)+'/'+encodeURIComponent('个人设置'));

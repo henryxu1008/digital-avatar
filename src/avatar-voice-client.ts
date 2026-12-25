@@ -1,7 +1,11 @@
+import {creditsChanged} from './account-credits-client';
 export type VoiceChoice={kind:'preset'|'clone';id:string}|null;
 export type VoicePreset={id:string;name:string;description:string};
 export type VoiceClone={id:string;name:string;created:string};
-export type VoiceCatalog={presets:VoicePreset[];clonePoints:number;previewPoints:number;cloneEnabled?:boolean;enabled?:boolean};
+export type VoiceCatalog={presets:VoicePreset[];clonePoints:number;cloneFormat?:'wav';previewPoints:number;previewUnit?:'second'|'request'|'token';tokenRates?:{inputRate:string;outputRate:string};cloneEnabled?:boolean;enabled?:boolean};
+export function voicePriceLabel(c:VoiceCatalog){
+ return c.previewUnit==='token'?'按实际 Token 计费':c.previewPoints+' 积分 / '+(c.previewUnit==='second'?'秒':'次');
+}
 export type VoiceList={clones:VoiceClone[];selected:VoiceChoice;selectionUnavailable?:boolean};
 type VoiceSelection={catalog:VoiceCatalog;list:VoiceList};
 const selections=new Map<string,{expires:number;promise:Promise<VoiceSelection>}>();
@@ -17,6 +21,9 @@ export function getVoiceSelection(avatarId:number):Promise<VoiceSelection>{
  return promise;
 }
 const endpoint=import.meta.env.VITE_VOICE_API_URL||'/api/avatar-voice';
+export class VoiceServiceError extends Error{
+ constructor(message:string,public status:number,public legacyBalance=false){super(message);this.name='VoiceServiceError'}
+}
 export async function voiceRequest<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
  if(import.meta.env.VITE_STATIC_PREVIEW==='true'&&!import.meta.env.VITE_VOICE_API_URL)
   throw Error('当前静态站点未接入声音服务，请联系管理员部署声音网关。');
@@ -26,7 +33,16 @@ export async function voiceRequest<T>(body?:unknown,signal?:AbortSignal):Promise
   ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),signal:combined})}
  catch(e){if(signal?.aborted)throw e;throw Error('无法连接声音服务，请检查网络和平台配置。')}
  let data;try{data=await response.json()}catch{throw Error('当前环境未接入声音服务，请联系管理员部署声音网关。')}
- if(!response.ok)throw Error(data.error||'声音服务暂不可用。');
+ if(!response.ok){
+  const message=typeof data.error==='string'?data.error:'声音服务暂不可用。';
+  const legacyBalance=/共享(?:钱包|积分|余额)/.test(message);
+  throw new VoiceServiceError(message,response.status,legacyBalance);
+ }
+ if(import.meta.env.DEV&&data.localDemoCharge&&Number.isFinite(data.points)){
+  window.dispatchEvent(new CustomEvent('local-demo-voice-charge',{detail:{...data.localDemoCharge,points:data.points}}));
+ }
+ if(body&&typeof body==='object'&&'action' in body&&
+  ['clone','library-clone','preview','official-preview','library-preview'].includes(String(body.action)))creditsChanged();
  return data as T;
 }
 export async function recordingBase64(blob:Blob){
@@ -42,6 +58,12 @@ async function requestSpeech(body:object,signal?:AbortSignal){
 export function previewVoice(avatarId:number,choice:NonNullable<VoiceChoice>,text:string,signal?:AbortSignal){
  return requestSpeech({action:'preview',avatarId,...choice,text},signal);
 }
-export function previewOfficialVoice(id:string,text:string,signal?:AbortSignal){
- return requestSpeech({action:'official-preview',id,text},signal);
+export function previewOfficialVoice(id:string,text:string,signal?:AbortSignal,service?:{id:string;version:string}){
+ return requestSpeech({action:'official-preview',id,text,...(service?{serviceId:service.id,serviceVersion:service.version}:{})},signal);
+}
+export function reviewVoiceSelection(ownerId:string,avatarId:number,signal?:AbortSignal){
+ return voiceRequest<{available:boolean;name:string}>({action:'review-selection',ownerId,avatarId},signal);
+}
+export function previewReviewVoice(ownerId:string,avatarId:number,text:string,signal?:AbortSignal){
+ return requestSpeech({action:'review-preview',ownerId,avatarId,text},signal);
 }

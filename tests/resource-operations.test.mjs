@@ -48,7 +48,8 @@ test('admin may unpublish submitted products without deleting history',()=>{
 });
 test('resource navigation uses one public catalog and two administration pages',()=>{
  const admin=sidebarFor('管理端').find(g=>g.title==='资源运营管理');
- assert.deepEqual(admin.pages.map(p=>p.title),['商品管理','服务结算']);
+ assert.deepEqual(admin.pages.map(p=>p.title),['商品管理']);
+ assert.ok(sidebarFor('管理端').find(g=>g.title==='积分与账务').pages.some(p=>p.title==='服务结算'));
  assert.equal(getPage('管理端','门户与分类').title,'商品管理');
  assert.equal(canonicalPage('学生端','学生分身'),'资源广场');
  assert.deepEqual(sidebarFor('教师端').find(g=>g.title==='资源广场').pages.map(p=>p.title),['资源广场']);

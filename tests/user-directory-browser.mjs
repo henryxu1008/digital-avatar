@@ -30,7 +30,7 @@ try{
  await page.getByLabel('搜索用户').fill('');
  await visitor.getByRole('button',{name:'停用'}).click();await visitor.getByText('停用',{exact:true}).waitFor();
  await page.goto(origin+'/#/visitor');await page.getByRole('button',{name:'登录',exact:true}).click();
- await page.getByPlaceholder('输入邮箱或 V001').fill('V001');await page.getByPlaceholder('输入演示密码').fill('Visitor@2026');
+ await page.getByPlaceholder('输入邮箱或账户编号').fill('V001');await page.getByPlaceholder('请输入密码').fill('Visitor@2026');
  await page.getByRole('button',{name:'登录访客端'}).click();await page.getByText('账号已停用，请联系管理员。').waitFor({timeout:3000});
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('用户管理'));await tabs.filter({hasText:'管理员'}).click();
  await page.getByRole('button',{name:'管理管理员账号'}).click();await page.getByRole('heading',{name:'管理员账号'}).waitFor();
@@ -38,7 +38,7 @@ try{
  await tabs.filter({hasText:'访客'}).click();
  await page.getByRole('row').filter({hasText:'V001'}).getByRole('button',{name:'启用'}).click();
  await page.goto(origin+'/#/visitor');await page.getByRole('button',{name:'登录',exact:true}).click();
- await page.getByPlaceholder('输入邮箱或 V001').fill('V001');await page.getByPlaceholder('输入演示密码').fill('Visitor@2026');
+ await page.getByPlaceholder('输入邮箱或账户编号').fill('V001');await page.getByPlaceholder('请输入密码').fill('Visitor@2026');
  await page.getByRole('button',{name:'登录访客端'}).click();
  await page.locator('.visitor-account-trigger').getByText('访客小林').waitFor();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('用户管理'));

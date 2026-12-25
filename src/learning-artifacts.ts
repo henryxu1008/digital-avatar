@@ -9,6 +9,17 @@ import {experimentRunsFor,experimentAssignmentsFor,studentExperimentAction} from
 import type {ExperimentAttachment} from './experiments.ts';
 export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|StudioKind;sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{answers:Record<number,string>;mastered:number[];updatedAt?:string;quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[]}};
 export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
+/** Content snapshot shown and published for an artifact; quizzes use the generated questions, not their source excerpts. */
+export function publicationContentForArtifact(a:LearningArtifact){
+ if(a.kind!=='自测题'||a.studio?.kind!=='自测题'||!a.studio.quiz?.length)return a.content;
+ return a.studio.quiz.map((q,i)=>[
+  `第 ${i+1} 题`,q.question.trim(),
+  ...q.options.map((option,index)=>`${String.fromCharCode(65+index)}. ${option}${option===q.answer?'（正确答案）':''}`),
+  `答案：${q.answer}`,
+  ...(q.explanation?.trim()?[`解析：${q.explanation.trim()}`]:[]),
+  `来源：${q.source} · ${q.label}`
+ ].join('\n')).join('\n\n');
+}
 const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+(r.result||'无文字说明'),...(r.attachments||[]).map(a=>'附件：'+a.name),...(r.evidence||[]).map(e=>'关联成果：'+e.title+'（'+e.kind+'）'),...(r.feedback?[(r.reviews?.at(-1)?.stage==='platform'?'平台终验意见：':r.status==='待验收'?'上次教师反馈：':'教师初验意见：')+r.feedback]:[])].join('\n');
 export function artifactsFor(s:Store,u:User):LearningArtifact[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];

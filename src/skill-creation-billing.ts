@@ -28,7 +28,7 @@ export function creationBillingQuote(s:Store,userId:string,messages:{role:string
  // A planning estimate only. Final charges always use the provider's reported tokens.
  const input=Math.max(1,new TextEncoder().encode(JSON.stringify(messages)).length);
  const estimate=serviceCost({...rates,category:'技能创建',freeCourseIds:[]},input,1024);
- if(preflight&&(balance<=0||balance<estimate))return {error:'共享积分不足以覆盖预估费用，请补充积分。',rates,estimate,balance};
+ if(preflight&&(balance<=0||balance<estimate))return {error:'可用积分不足以覆盖预估费用，请补充积分。',rates,estimate,balance};
  return {modelId:route.modelId,rates,estimate,balance};
 }
 export function authorizeCreation(s:Store,userId:string,messages:{role:string;content:string}[]):CreationAuthorization|undefined{

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac} from 'node:crypto';
+import {createHmac,createHash} from 'node:crypto';
 import {createAvatarVoiceService} from '../server/avatar-voice.mjs';
 
 const env={PLATFORM_ORIGIN:'https://platform.example.edu',SKILL_SESSION_SECRET:'test-secret',
@@ -8,9 +8,9 @@ const env={PLATFORM_ORIGIN:'https://platform.example.edu',SKILL_SESSION_SECRET:'
  VOICE_GATEWAY_URL:'https://voice.example.edu',VOICE_GATEWAY_KEY:'server-key',VOICE_DB:':memory:',
  VOICE_PRESETS_JSON:JSON.stringify([{id:'teacher',name:'教学音色',description:'自然',providerId:'voice1'}]),
  VOICE_CLONE_POINTS:'2',VOICE_PREVIEW_POINTS:'0.1'};
-function request(sub='S001',role='学生端'){
+function request(sub='S001',role='学生端',permissions=[]){
  const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
- const head=encode({alg:'HS256'}),body=encode({iss:'test',aud:'platform',sub,role,exp:Math.floor(Date.now()/1000)+300});
+ const head=encode({alg:'HS256'}),body=encode({iss:'test',aud:'platform',sub,role,permissions,exp:Math.floor(Date.now()/1000)+300});
  const token=head+'.'+body+'.'+createHmac('sha256',env.SKILL_SESSION_SECRET).update(head+'.'+body).digest('base64url');
  return {method:'POST',headers:{origin:env.PLATFORM_ORIGIN,authorization:'Bearer '+token}};
 }
@@ -25,6 +25,8 @@ function setup(){
   if(op==='EXPIRE')return 1;
   if(op==='EVAL'){
    const script=a,keys=command.slice(3,3+Number(b)),args=command.slice(3+Number(b));
+   if(script.includes('skill-free-record')){const previous=values.get(keys[0]);if(previous)return previous;values.set(keys[0],args[0]);values.set(keys[1],args[1]);values.set(keys[2],args[1]);return args[0]}
+   if(script.includes("return tonumber(redis.call('GET',KEYS[1])"))return Number(values.get(keys[0])||0);
    if(script.includes('skill-reserve')){
     const [wallet,hold]=keys;if(values.has(hold))return -1;
     const units=Number(args[1]);if(Number(values.get(wallet)||0)<units)return 0;
@@ -54,6 +56,15 @@ function setup(){
 }
 const wav=Buffer.from('RIFF0000WAVE').toString('base64');
 const clone={action:'clone',avatarId:101,name:'我的声音',consent:true,mime:'audio/wav',audioBase64:wav,requestId:'00000000-0000-4000-8000-000000000001'};
+
+test('insufficient voice balance reports available and estimated reservation without calling the provider',async()=>{
+ const {service,values,calls}=setup();values.set('wallet:units:S001',500);
+ try{
+  await assert.rejects(service.handle(request(),{action:'official-preview',id:'teacher',text:'你好',
+   requestId:'00000000-0000-4000-8000-000000000020'}),e=>e.status===402&&/服务端当前可用 0\.0500 积分/.test(e.message));
+  assert.equal(values.get('wallet:units:S001'),500);assert.equal(calls.length,0);
+ }finally{service.close()}
+});
 
 test('official speech uses enabled platform presets and charges the requesting account',async()=>{
  const {service,values,calls}=setup();
@@ -92,6 +103,25 @@ test('voice cloning, selection, preview and deletion are isolated and charged on
   assert.equal((await service.handle(request(),{action:'list',avatarId:102})).selected,null);
  }finally{service.close()}
 });
+
+test('service reviewers preview only the selected voice without charging the author',async()=>{
+ const {service,values,calls}=setup();
+ const reviewer=request('A001','管理端',['products:manage']);
+ try{
+  const voice=await service.handle(request(),clone);
+  await service.handle(request(),{action:'select',avatarId:101,kind:'clone',id:voice.id});
+  const query={action:'review-selection',ownerId:'S001',avatarId:101};
+  await assert.rejects(service.handle(request('A002','管理端'),query),e=>e.status===403);
+  await assert.rejects(service.handle(request('T001','教师端'),query),e=>e.status===403);
+  assert.deepEqual(await service.handle(reviewer,query),{available:true,name:'我的声音'});
+  assert.equal((await service.handle(reviewer,{...query,avatarId:102})).available,false);
+  const result=await service.handle(reviewer,{...query,action:'review-preview',text:'你好',requestId:'00000000-0000-4000-8000-000000000030'});
+  assert.equal(result.mime,'audio/wav');assert.equal(values.get('wallet:units:S001'),80000);
+  assert.equal(values.has('wallet:units:A001'),false);
+  assert.equal(JSON.parse(calls.at(-1).options.body).voiceId,'clone123');
+  assert.equal(JSON.parse(values.get('voice:usage')).account,'平台');
+ }finally{service.close()}
+});
 test('voice service fails closed for missing auth, invalid audio and foreign origins',async()=>{
  const {service,values}=setup();
  try{
@@ -117,5 +147,23 @@ test('account library creation can be reused without transferring ownership',asy
   assert.equal(preview.mime,'audio/wav');
   await service.handle(request('T001','教师端'),{action:'library-delete',id:voice.id});
   assert.equal((await service.handle(request('T001','教师端'),{action:'list',avatarId:202})).selected,null);
+ }finally{service.close()}
+});
+
+test('visitors can play only the voice attached to a published service',async()=>{
+ const {service,values,calls}=setup();
+ const key='platform-services:v1:'+createHash('sha256').update('test').digest('hex');
+ values.set(key,JSON.stringify([{id:'service-1',version:'version-1',voicePresetId:'teacher'}]));
+ values.set('wallet:units:visitor:V001',100000);
+ const req=request('visitor:V001','访客端');
+ const body={action:'official-preview',id:'teacher',serviceId:'service-1',serviceVersion:'version-1',
+  text:'你好',requestId:'00000000-0000-4000-8000-000000000030'};
+ try{
+  await assert.rejects(service.handle(req,{...body,id:'other'}),e=>e.status===403);
+  await assert.rejects(service.handle(req,{...body,serviceVersion:'old'}),e=>e.status===403);
+  await assert.rejects(service.handle(req,{action:'library'}),e=>e.status===401);
+  assert.equal(calls.length,0);
+  const result=await service.handle(req,body);
+  assert.equal(result.mime,'audio/wav');assert.equal(values.get('wallet:units:visitor:V001'),99000);
  }finally{service.close()}
 });

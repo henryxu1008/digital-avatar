@@ -37,11 +37,9 @@ try{
  await p.goto(route('作业与测验'));await button('＋ 发布作业与测验').click();
  const publish=p.getByRole('dialog',{name:'发布作业与测验'});
  await publish.getByLabel('作业标题').fill('切换保护测试');await publish.getByLabel('题目',{exact:true}).fill('第一题');
- await publish.getByRole('button',{name:'设置多道题目'}).click();
- await publish.getByRole('button',{name:'＋ 添加题目'}).click();
- p.once('dialog',d=>d.dismiss());await publish.getByRole('button',{name:'返回单题设置'}).click();
- assert.ok(await publish.getByRole('button',{name:'返回单题设置'}).count());
- p.once('dialog',d=>d.accept());await publish.getByRole('button',{name:'返回单题设置'}).click();
+ await publish.getByRole('button',{name:'从题库添加多题'}).click();
+ await publish.locator('.assignment-question-builder').waitFor();
+ await publish.getByRole('button',{name:'切换为单题'}).click();
  try{assert.equal(await publish.getByLabel('题目',{exact:true}).inputValue({timeout:5000}),'第一题')}catch(e){console.error(await publish.innerText());throw e}
  await publish.getByRole('button',{name:'取消'}).click();
  await p.goto(route('课程管理'));

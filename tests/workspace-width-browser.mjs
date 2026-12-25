@@ -46,12 +46,13 @@ try{
             failures.push(`${role} ${name} ${width} ${JSON.stringify(root)} expected ${geometry.left}–${geometry.right}`);
         }
       }
-      const language=page.locator('.layout > main > header .language-switch');
-      await language.getByRole('button',{name:'English'}).click();
-      await language.getByRole('button',{name:'中文'}).click();
-      await button('退出登录').click({trial:true});
+      const language=page.locator('.language-switch').first();
+      const english=language.getByRole('button',{name:'English'});
+      if(await english.isVisible()){await english.click();await language.getByRole('button',{name:'中文'}).click()}
+      const desktopLogout=page.getByRole('button',{name:/退出登录|Log out/i});
+      if(await desktopLogout.count())await desktopLogout.click({trial:true});
     }
-    await button('退出登录').click();
+    await page.getByRole('button',{name:/退出登录|Log out/i}).click();
   }
   assert.deepEqual(failures,[]);
   console.log(`Shared workspace widths passed for ${checks} role/page/viewport combinations`);

@@ -3,7 +3,7 @@ import {readProfilePhoto,validProfilePhoto} from './profile-photo';
 import {translate} from './i18n';
 
 export function ProfilePhoto({photo,name,className='personal-profile-avatar'}:{photo?:string;name:string;className?:string}){
- return <span className={className} aria-hidden="true">{photo&&validProfilePhoto(photo)?<img src={photo} alt=""/>:name.slice(0,1)}</span>;
+ return <span className={className} aria-hidden="true">{photo&&validProfilePhoto(photo)?<img src={photo} alt="" style={{display:'block',width:'100%',height:'100%',objectFit:'cover'}}/>:name.slice(0,1)}</span>;
 }
 export function ProfilePhotoField({photo,name,onChange,onBusy}:{photo?:string;name:string;onChange:(v:string)=>void;onBusy:(v:boolean)=>void}){
  const input=useRef<HTMLInputElement>(null),request=useRef(0);

@@ -93,6 +93,7 @@ AI工作台|AI Workspace
 我的反馈与申诉|Feedback & Appeals
 作业与测验|Assignments & Quizzes
 作业管理|Assignment Management
+题库管理|Question Bank
 我的学情|Learning Progress
 学情分析|Learning Analytics
 教学干预|Teaching Interventions
@@ -106,6 +107,22 @@ AI出题|AI Question Builder
 用户与权限|Users & Permissions
 角色与权限|Roles & Permissions
 教学管理|Teaching Management
+有待发布修改|Unpublished changes
+请输入测试材料，或恢复测试示例。|Enter test material or restore the sample.
+保存修改会保留草稿，发布后更新师生使用的版本。|Saving changes keeps the draft; publishing updates the version used by teachers and students.
+保存草稿可稍后继续编辑。|Save a draft to continue editing later.
+保存并返回|Save and Return
+保存草稿并返回|Save Draft and Return
+恢复测试示例|Restore Test Sample
+已提供可编辑的测试材料。运行调试会调用模型，可能产生积分费用。|Editable test material is provided. Running a test calls the model and may use credits.
+删除已发布技能|Delete Published Skill
+删除草稿|Delete Draft
+仅丢弃「|Discard only “
+」尚未发布的修改。已发布版本和师生使用权限会保留。|” unpublished changes. The published version and teacher and student access will remain.
+删除已发布技能「|Delete published skill “
+」后将停止提供此技能，已有服务历史记录将保留。|” to stop offering it. Existing service history will remain.
+删除草稿「|Delete draft “
+」后无法恢复。|”. This cannot be undone.
 智能体管理|Agent Management
 模型管理|Model Management
 模型目录|Model Catalog
@@ -247,6 +264,11 @@ AI出题|AI Question Builder
 历史账号缺少可核实的注册时间|No verifiable registration time for this historical account
 学号|Student Number
 组织变更不会自动调整班级授权，班级名单由教师维护。|Changing organization does not change class access. Teachers maintain class rosters.
+建立班级并设置授课教师|Create a class and assign its teachers
+授课教师可管理本班学生，并在课程管理中选择本班实际授课课程。|Assigned teachers can manage the class roster and select the courses they teach.
+已移除的教师将失去本班管理权限。|Removed teachers will lose management access to this class.
+新增教师可管理班级名单。|Newly assigned teachers can manage this class roster.
+未分配教师期间，本班课程将无人维护。|Courses in this class will be unmanaged while no teacher is assigned.
 组织变更不会自动调整班级授权，授课关系由管理员维护。|Changing organization does not change class access. Administrators manage teaching assignments.
 工号|Employee Number
 个人信息已保存|Personal information saved.

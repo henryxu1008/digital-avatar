@@ -75,7 +75,7 @@ export function SkillCreationSettings({store,user,notify}:{store:Store;user:User
   catch(e){setError(e instanceof Error?e.message:'重新载入失败。')}finally{setBusy(false)}
  }
  async function test(){
-  if(testing||!status?.config||!window.confirm('将使用已保存配置调用模型。供应商可能收取接口费用，管理端不扣共享积分。继续测试？'))return;
+  if(testing||!status?.config||!window.confirm('将使用已保存配置调用模型。供应商可能收取接口费用，管理端不扣账户积分。继续测试？'))return;
   setTesting(true);setTestResult('');
   try{const r=await testManagedSkill();setTestResult('连接成功 · '+r.model+' · 输入 '+r.inputTokens+' / 输出 '+r.outputTokens+' Token')}
   catch(e){setTestResult(e instanceof Error?e.message:'测试失败。')}finally{setTesting(false)}

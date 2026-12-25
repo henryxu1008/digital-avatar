@@ -1,5 +1,5 @@
 .modal.experiment-arrange-dialog{
- width:min(1040px,94vw);max-width:1040px;max-height:min(90dvh,900px);
+ width:min(1160px,94vw);max-width:1160px;max-height:min(90dvh,900px);
  padding:0;overflow:hidden;display:flex;flex-direction:column;
  background:#fff;border:1px solid #dfe1ef;border-radius:20px;
  box-shadow:0 28px 85px #24234238,0 4px 16px #24234212;
@@ -81,3 +81,19 @@
  .experiment-arrange-dialog .ea-footer{padding:12px 15px;flex-wrap:wrap;gap:8px}
  .experiment-arrange-dialog .ea-footer-actions{margin-left:auto}
 }
+
+@media(min-width:721px){
+ .modal.experiment-arrange-dialog{width:min(1220px,95vw);max-width:1220px;max-height:90dvh}
+ .experiment-arrange-dialog .ea-columns{grid-template-columns:minmax(260px,.72fr) minmax(0,1.5fr)}
+}
+.experiment-arrange-dialog .ea-subhead{display:flex;align-items:center;gap:9px;color:#30374e}
+.experiment-arrange-dialog .ea-subhead small{color:#717b90;font-size:12px}
+.experiment-arrange-dialog .ea-class-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:8px;max-height:170px;overflow:auto}
+.experiment-arrange-dialog .ea-class-option{display:flex;align-items:center;gap:8px;padding:11px;border:1px solid #e0e3ef;border-radius:10px;cursor:pointer;color:#37415b}
+.experiment-arrange-dialog .ea-class-option.is-selected{border-color:#aba0f1;background:#f3f0ff}
+.experiment-arrange-dialog .ea-class-option span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600;font-size:14px}
+.experiment-arrange-dialog .ea-class-option small{color:#68738a;white-space:nowrap}
+.experiment-arrange-dialog .ea-class-tabs{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid #ececf4}
+.experiment-arrange-dialog .ea-class-tabs button{padding:7px 11px;border:1px solid #e1e2ed;border-radius:8px;background:#fff;color:#58627a;font-size:13px}
+.experiment-arrange-dialog .ea-class-tabs button.on{background:#ede9ff;border-color:#c1b7f7;color:#5141b3;font-weight:650}
+.experiment-arrange-dialog .ea-roster .ea-student-list{max-height:clamp(150px,29vh,320px)}

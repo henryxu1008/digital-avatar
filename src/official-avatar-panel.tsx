@@ -1,3 +1,4 @@
+import {revokeProductShare} from './service-sharing-client';
 import {useEffect,useRef,useState} from 'react';
 import {Bot,BookOpen,Layers,MessageSquare,Plus} from 'lucide-react';
 import type {Store,User} from './identity';
@@ -20,37 +21,44 @@ import {canManageAdminPage} from './admin-roles';
 import {persistEditorStore} from './local-persistence';
 import {AvatarEditorFrame,AvatarIdentityFields,AvatarPersonalityFields} from './avatar-editor-fields';
 import {OfficialVoiceSelect} from './official-voice-select';
+import {OfficialCapabilities} from './official-capabilities-ui';
+import {officialMcpIssue,officialAgentLinksIssue} from './official-capabilities';
 import {getAdminVoicePresets} from './voice-management';
 import {ProductFeedbackAdmin} from './product-feedback-ui';
 import './official-management.css';
 import {useManagementLeaveGuard} from './use-management-leave-guard';
 import type {ManagementLeaveGuard} from './use-management-leave-guard';
+import {syncPlatformServices} from './platform-service-sync';
+import {serverAvailable} from './provider-catalog';
 
 type Product=NonNullable<Store['platformServices']>[number];
 type Draft={id?:string;agent:PlatformAgentInput;description:string;category:string;inputRate:string;outputRate:string;pricingMode:'model'|'product'};
-const tabs=['基本信息','人格工程','能力配置','对话测试','发布设置'] as const;
-const tabDescriptions=['名称、用途与任务指引','身份、风格与行为边界','模型、知识库与技能','验证当前配置的回答','分类与积分费率'];
+const tabs=['基本信息','人格工程','声音设置','能力配置','对话测试','发布设置'] as const;
+const tabDescriptions=['名称、用途与任务指引','身份、风格与行为边界','选择官方预制音色','模型与官方资源','验证当前配置的回答','分类与积分费率'];
 export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuard}:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void;leaveGuard?:ManagementLeaveGuard}){
  const [draft,setDraft]=useState<Draft|null>(null),[tab,setTab]=useState(0),[query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[error,setError]=useState(''),[question,setQuestion]=useState(''),[key,setKey]=useState(''),[consent,setConsent]=useState(false),[answer,setAnswer]=useState(''),[busy,setBusy]=useState(false);
  const items=store.platformServices||[],categories=enabledServiceCategories(store);
+ const sharedServices=import.meta.env.PROD&&import.meta.env.VITE_STATIC_PREVIEW!=='true'||serverAvailable(user.id);
+ useEffect(()=>{
+  if(import.meta.env.VITE_STATIC_PREVIEW!=='true'&&items.some(p=>p.published))void syncPlatformServices(store,true).catch(()=>{});
+ },[sharedServices,user.id]);
  const original=useRef(''),request=useRef<AbortController|null>(null);
  const bodyRef=useRef<HTMLDivElement>(null),errorRef=useRef<HTMLParagraphElement>(null);
  useEffect(()=>{if(bodyRef.current)bodyRef.current.scrollTop=0},[tab]);
  useEffect(()=>{if(error&&errorRef.current){errorRef.current.focus();errorRef.current.scrollIntoView({block:'nearest'})}},[error,tab]);
  const [imageBusy,setImageBusy]=useState(false);
  const [page,setPage]=useState(0);
- const [knowledgeQuery,setKnowledgeQuery]=useState(''),[skillQuery,setSkillQuery]=useState('');
  useManagementLeaveGuard(!!draft&&(JSON.stringify(draft)!==original.current||busy||imageBusy),leaveGuard,{busy:busy||imageBusy,notify,stop:imageBusy?undefined:()=>request.current?.abort('cancelled')});
  useEffect(()=>()=>request.current?.abort(),[]);
  const open=(p?:Product)=>{
   const a=p&&store.platformAgents?.find(x=>x.id===p.agentId),legacy=p&&agents.find(x=>x.id===p.agentId);
   const value:Draft={id:p?.id,agent:a?{...a,personality:a.personality||personalitySnapshot(defaultSoul),knowledgeIds:a.knowledgeIds||[]}:{name:legacy?.name||'',intro:legacy?.intro||'',prompt:'',modelId:0,knowledge:'',skillIds:[],knowledgeIds:[],welcome:legacy?.welcome||'',personality:personalitySnapshot(defaultSoul),image:legacy?.image},description:p?.description||'',category:p?.category||categories[0]||'',inputRate:p?.inputRate||'',outputRate:p?.outputRate||'',pricingMode:p?.pricingMode||(hasPricedModels(store)?'model':'product')};
   original.current=JSON.stringify(value);setDraft(value);
-  setTab(0);setError('');setAnswer('');setQuestion('');setKey('');setConsent(false);setKnowledgeQuery('');setSkillQuery('');
+  setTab(0);setError('');setAnswer('');setQuestion('');setKey('');setConsent(false);
  };
  const close=()=>{if(busy||imageBusy)return;if(draft&&JSON.stringify(draft)!==original.current&&!window.confirm('关闭配置并放弃未保存的修改？'))return;setDraft(null);setKey('')};
  const changeTab=(index:number)=>{
-  if(tab===3&&index!==3){setKey('');setConsent(false)}
+  if(tab===4&&index!==4){setKey('');setConsent(false)}
   setTab(index);setError('');
  };
  const patch=(v:Partial<Draft>)=>{setError('');setDraft(d=>d?{...d,...v}:d)};
@@ -67,11 +75,12 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   if(publish&&(!draft.agent.intro.trim()||!draft.agent.prompt.trim())){reject(0,'请填写用途说明和任务指引。');return}
   if(Object.values(draft.agent.personality||defaultSoul).some(v=>typeof v==='string'&&!v.trim())){reject(1,'请填写完整的人格设定。');return}
   const selectedModel=store.models.find(m=>m.id===draft.agent.modelId&&m.enabled&&configuredModel(m));
-  if((publish||draft.agent.modelId)&&!selectedModel){reject(2,'请选择已启用且完成接入配置的对话模型。');return}
-  if(officialKnowledgeIssue(store,draft.agent.knowledgeIds||[],publish)){reject(2,'关联知识库已失效或不可公开，请取消关联并选择可用知识库。');return}
-  if(draft.agent.skillIds.some(id=>!platformSkillOptions(store).some(k=>k.id===id))){reject(2,'关联技能已失效，请取消关联并重新选择。');return}
-  if(publish&&(!categories.includes(draft.category)||draft.pricingMode==='model'&&!validModelPointRates(selectedModel?.pointRates)||draft.pricingMode==='product'&&(!validTokenRate(draft.inputRate)||!validTokenRate(draft.outputRate)))){reject(4,'请选择启用的分类并配置有效费率。使用模型费率时需为所选模型定价。');return}
-  if(!publish&&(draft.category&&!categories.includes(draft.category)||draft.pricingMode==='product'&&(!!draft.inputRate&&!validTokenRate(draft.inputRate)||!!draft.outputRate&&!validTokenRate(draft.outputRate)))){reject(4,'请检查分类和费率。费率须大于 0，最多 4 位整数和 4 位小数。');return}
+  if((publish||draft.agent.modelId)&&!selectedModel){reject(3,'请选择已启用且完成接入配置的对话模型。');return}
+  if(officialMcpIssue(store,draft.agent.mcpTools)||officialAgentLinksIssue(store,draft.agent.childAgentIds,store.platformServices?.find(p=>p.id===draft.id)?.agentId)){reject(3,'关联工具或智能体已失效，或存在循环关联，请重新选择。');return}
+  if(officialKnowledgeIssue(store,draft.agent.knowledgeIds||[],publish)){reject(3,'关联知识库已失效或不可公开，请取消关联并选择可用知识库。');return}
+  if(draft.agent.skillIds.some(id=>!platformSkillOptions(store).some(k=>k.id===id))){reject(3,'关联技能已失效，请取消关联并重新选择。');return}
+  if(publish&&(!categories.includes(draft.category)||draft.pricingMode==='model'&&!validModelPointRates(selectedModel?.pointRates)||draft.pricingMode==='product'&&(!validTokenRate(draft.inputRate)||!validTokenRate(draft.outputRate)))){reject(5,'请选择启用的分类并配置有效费率。使用模型费率时需为所选模型定价。');return}
+  if(!publish&&(draft.category&&!categories.includes(draft.category)||draft.pricingMode==='product'&&(!!draft.inputRate&&!validTokenRate(draft.inputRate)||!!draft.outputRate&&!validTokenRate(draft.outputRate)))){reject(5,'请检查分类和费率。费率须大于 0，最多 4 位整数和 4 位小数。');return}
   if(publish&&contentBlocked(store,[draft.agent.name,draft.agent.intro,draft.agent.prompt,draft.agent.welcome,...Object.values(draft.agent.personality||defaultSoul)].join(' '),'公开发布')){reject(0,'配置未通过公开内容安全规则，请检查名称、用途、任务指引及人格设定。');return}
   if(!publish&&items.some(p=>p.id===draft.id&&p.published)&&!window.confirm('保存草稿将下架当前公开版本，继续？'))return;
   if(publish&&draft.agent.voicePresetId){
@@ -82,7 +91,21 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
    finally{setBusy(false)}
   }
   const next=saveOfficialAvatar(store,user,agents,{id:draft.id,agentId:'',name:draft.agent.name,description:draft.agent.intro,category:draft.category,inputRate:draft.inputRate,outputRate:draft.outputRate,pricingMode:draft.pricingMode},{...draft.agent,personality:personalitySnapshot(draft.agent.personality||defaultSoul)},publish);
-  if(commit(next,publish?'官方分身已发布':'官方分身草稿已保存')){setDraft(null);setKey('')}
+  if(next!==store&&sharedServices&&(publish||items.some(p=>p.id===draft.id&&p.published))){
+   setBusy(true);
+   try{await syncPlatformServices(next)}catch(e){setError(e instanceof Error?e.message:'服务目录同步失败，请重试。');return}
+   finally{setBusy(false)}
+  }
+  if(next!==store&&!sharedServices&&import.meta.env.VITE_STATIC_PREVIEW!=='true'&&(publish||items.some(p=>p.id===draft.id&&p.published))){
+   try{await syncPlatformServices(next)}catch{notify('当前为本地预览，服务目录尚未同步到网关。')}
+  }
+  if(commit(next,publish?'官方分身已发布':'官方分身草稿已保存')){if(!publish&&draft.id)revokeProductShare('platform',draft.id,notify);setDraft(null);setKey('')}
+ };
+ const unpublish=async(id:string)=>{
+  if(!window.confirm('下架后将停止新的资源广场会话，确认下架？'))return;
+  const next=unpublishPlatformService(store,user,id);
+  try{if(next!==store&&import.meta.env.VITE_STATIC_PREVIEW!=='true'){if(sharedServices)await syncPlatformServices(next);else try{await syncPlatformServices(next)}catch{notify('当前为本地预览，下架尚未同步到网关。')}}if(commit(next,'已下架'))revokeProductShare('platform',id,notify)}
+  catch(e){notify(e instanceof Error?e.message:'服务目录同步失败，请重试。')}
  };
  const test=async()=>{
   if(!draft||request.current)return;const a=draft.agent,m=store.models.find(x=>x.id===a.modelId&&x.enabled&&configuredModel(x)),c=m&&modelConnection(m);
@@ -108,7 +131,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   <div className="official-grid">{managementPageSlice(filtered,page).map(p=>{const a=store.platformAgents?.find(x=>x.id===p.agentId);return <article className="official-card" key={p.id}>
    <div className="official-card-top"><span className="official-icon">{a?.image?<img className="official-avatar-image" src={a.image} alt=""/>:<Bot size={22}/>}</span><span className={'official-status '+(listingStatus(p)==='已发布'?'live':listingStatus(p)==='待修复'?'warning':'')}>{listingStatus(p)}</span></div>
    <h3>{p.name}</h3><p>{p.description||'尚未填写用途说明'}</p><div className="official-meta"><span><BookOpen size={15}/> {a?.knowledgeIds?.length||0} 个知识库</span><span><Layers size={15}/> {a?.skillIds.length||0} 项技能</span></div>{p.published&&officialAvatarUnavailableReason(store,p)&&<p className="official-error" role="status">广场暂不可见 · {officialAvatarUnavailableReason(store,p)}</p>}
-   <div className="official-actions"><button onClick={()=>open(p)}>编辑分身</button>{p.published?<button onClick={()=>{if(window.confirm('下架后将停止新的资源广场会话，确认下架？'))commit(unpublishPlatformService(store,user,p.id),'已下架')}}>下架</button>:(store.serviceUsage||[]).some(x=>x.ownerId==='platform'&&x.productId===p.id)?<small>已有使用记录</small>:<button onClick={()=>{if(window.confirm('删除此未使用的分身商品？'))commit(removePlatformService(store,user,p.id),'已删除')}}>删除</button>}</div>
+   <div className="official-actions"><button onClick={()=>open(p)}>编辑分身</button>{p.published?<button onClick={()=>void unpublish(p.id)}>下架</button>:(store.serviceUsage||[]).some(x=>x.ownerId==='platform'&&x.productId===p.id)?<small>已有使用记录</small>:<button onClick={()=>{if(window.confirm('删除此未使用的分身商品？'))commit(removePlatformService(store,user,p.id),'已删除')}}>删除</button>}</div>
    <details><summary>发布详情与评价</summary><p>{p.category||'未分类'} · {p.pricingMode==='model'?'模型费率':'输入 '+p.inputRate+' / 输出 '+p.outputRate+' 积分 / 1000 Token'}</p><ProductFeedbackAdmin store={store} user={user} setStore={setStore} ownerId="platform" productId={p.id} legacyAgentIds={[p.agentId]}/></details>
   </article>})}</div>
   <ManagementPagination page={page} total={filtered.length} onChange={setPage}/>
@@ -120,25 +143,15 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
     <label className="field">任务指引<textarea aria-required="true" maxLength={12000} placeholder="说明分身的任务、处理步骤和输出要求" value={a.prompt} onChange={e=>agent({prompt:e.target.value})}/></label>
     <label className="field">开场白<input maxLength={500} placeholder="用户进入对话时看到的问候语" value={a.welcome} onChange={e=>agent({welcome:e.target.value})}/></label></>}
    {tab===1&&<><AvatarPersonalityFields value={a.personality||defaultSoul} onChange={value=>agent({personality:{...personalitySnapshot(defaultSoul),...value}})}/><p className="official-note">人格设定会用于后续对话，平台安全规则始终有效。</p></>}
-   {tab===2&&<><OfficialVoiceSelect value={a.voicePresetId} onChange={voicePresetId=>agent({voicePresetId})}/><label className="field">对话模型<select aria-required="true" value={a.modelId||''} onChange={e=>agent({modelId:Number(e.target.value)})}><option value="">选择已配置模型</option>{!!a.modelId&&!store.models.some(m=>m.id===a.modelId&&m.enabled&&configuredModel(m))&&<option value={a.modelId} disabled>原模型已失效</option>}{store.models.filter(m=>m.enabled&&configuredModel(m)).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
-    {!store.models.some(m=>m.enabled&&configuredModel(m))&&<p className="official-note" role="status">暂无可用模型，请先在管理端的模型管理中完成接入并启用。</p>}
-    <h3>官方知识库 · 已选 {a.knowledgeIds?.length||0} / 30</h3>
-    <p className="muted">发布时只能使用启用的公开知识库。搜索不会取消已选项。</p>
-    <input type="search" aria-label="搜索官方知识库" placeholder="搜索知识库名称" value={knowledgeQuery} onChange={e=>setKnowledgeQuery(e.target.value)}/>
-    <div className="official-checks">{(store.officialKnowledge||[]).filter(k=>k.enabled&&(k.visibility==='公开使用'||canManageAdminPage(store,user,'知识库治理'))||a.knowledgeIds?.includes(k.id)).filter(k=>a.knowledgeIds?.includes(k.id)||k.name.toLowerCase().includes(knowledgeQuery.trim().toLowerCase())).map(k=><label key={k.id}>
-     <input type="checkbox" checked={a.knowledgeIds?.includes(k.id)||false} disabled={!a.knowledgeIds?.includes(k.id)&&(!k.enabled||k.visibility!=='公开使用'||(a.knowledgeIds?.length||0)>=30)} onChange={e=>agent({knowledgeIds:e.target.checked?[...a.knowledgeIds||[],k.id]:(a.knowledgeIds||[]).filter(id=>id!==k.id)})}/>
-     {k.visibility==='内部使用'&&!canManageAdminPage(store,user,'知识库治理')?'内部知识库（无权限，请取消关联）':k.name+' · '+k.visibility}{!k.enabled?'（已停用）':k.visibility!=='公开使用'?'（不可发布）':''}
-    </label>)}{(a.knowledgeIds||[]).filter(id=>!store.officialKnowledge?.some(k=>k.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>agent({knowledgeIds:(a.knowledgeIds||[]).filter(x=>x!==id)})}/>已删除的知识库 · 取消关联</label>)}</div>
-    {!(store.officialKnowledge||[]).some(k=>k.enabled&&(k.visibility==='公开使用'||canManageAdminPage(store,user,'知识库治理'))&&k.name.toLowerCase().includes(knowledgeQuery.trim().toLowerCase()))&&!a.knowledgeIds?.length&&<p className="muted">{knowledgeQuery?'没有匹配的知识库。':'暂无可用官方知识库。'}</p>}
-    <h3>官方技能 · 已选 {a.skillIds.length}</h3>
-    <input type="search" aria-label="搜索官方技能" placeholder="搜索技能名称或用途" value={skillQuery} onChange={e=>setSkillQuery(e.target.value)}/>
-    <div className="official-checks">{platformSkillOptions(store).filter(k=>a.skillIds.includes(k.id)||(k.name+' '+k.description).toLowerCase().includes(skillQuery.trim().toLowerCase())).map(k=><label key={k.id}><input type="checkbox" checked={a.skillIds.includes(k.id)} onChange={e=>agent({skillIds:e.target.checked?[...a.skillIds,k.id]:a.skillIds.filter(id=>id!==k.id)})}/>{k.name}</label>)}
-    {a.skillIds.filter(id=>!platformSkillOptions(store).some(k=>k.id===id)).map(id=><label key={id}><input type="checkbox" checked onChange={()=>agent({skillIds:a.skillIds.filter(x=>x!==id)})}/>失效技能 · 取消关联</label>)}</div>
-    {!platformSkillOptions(store).some(k=>(k.name+' '+k.description).toLowerCase().includes(skillQuery.trim().toLowerCase()))&&!a.skillIds.length&&<p className="muted">{skillQuery?'没有匹配的技能。':'暂无启用的官方技能。'}</p>}</>}
-   {tab===3&&<><p className="muted">测试将使用当前未保存的配置。云端调用可能产生服务商费用，临时密钥不会保存。</p><label className="field">测试问题<textarea disabled={busy} value={question} maxLength={2000} onChange={e=>{setQuestion(e.target.value);setConsent(false);setAnswer('');setError('')}}/></label>
+   {tab===2&&<OfficialVoiceSelect value={a.voicePresetId} onChange={voicePresetId=>agent({voicePresetId})}/>}
+   {tab===3&&<>
+    <label className="field">对话模型<select aria-required="true" value={a.modelId||""} onChange={e=>agent({modelId:Number(e.target.value)})}><option value="">选择已配置模型</option>{!!a.modelId&&!store.models.some(m=>m.id===a.modelId&&m.enabled&&configuredModel(m))&&<option value={a.modelId} disabled>原模型已失效</option>}{store.models.filter(m=>m.enabled&&configuredModel(m)).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
+    {!store.models.some(m=>m.enabled&&configuredModel(m))&&<p className="official-note" role="status">暂无可用模型，请先在模型管理中完成接入并启用。</p>}
+    <OfficialCapabilities store={store} agent={a} selfId={store.platformServices?.find(p=>p.id===draft.id)?.agentId} onChange={agent}/></>}
+   {tab===4&&<><p className="muted">测试将使用当前未保存的配置。云端调用可能产生服务商费用，临时密钥不会保存。</p><label className="field">测试问题<textarea disabled={busy} value={question} maxLength={2000} onChange={e=>{setQuestion(e.target.value);setConsent(false);setAnswer('');setError('')}}/></label>
     {connection&&<p className="muted">请求地址 · {modelDestination(connection,model?.name||'')}</p>}{!connection&&<p className="muted">请先在能力配置中选择已接入的模型。</p>}{connection&&!isLocalConnection(connection)&&<><label className="field">临时 API Key<input type="password" autoComplete="off" disabled={busy} value={key} onChange={e=>{setKey(e.target.value);setConsent(false)}}/></label><label><input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)}/> 同意将问题、人格、技能及命中的知识资料发送至所选模型服务</label></>}
     <div className="official-actions"><button className="primary" disabled={busy||!question.trim()||!connection||!isLocalConnection(connection)&&(!key.trim()||!consent)} onClick={()=>void test()}><MessageSquare size={16}/> {busy?'测试中…':'运行对话测试'}</button>{busy&&<button onClick={()=>request.current?.abort('cancelled')}>停止等待</button>}</div>{answer&&<pre className="official-answer">{answer}</pre>}</>}
-   {tab===4&&<><ServiceCategorySelect store={store} value={draft.category} label="广场分类" onChange={category=>patch({category})}/>
+   {tab===5&&<><ServiceCategorySelect store={store} value={draft.category} label="广场分类" onChange={category=>patch({category})}/>
     <label className="field">计费方式<select value={draft.pricingMode} onChange={e=>patch({pricingMode:e.target.value as Draft['pricingMode']})}><option value="product">分身商品单独定价</option><option value="model" disabled={!hasPricedModels(store)}>使用模型积分费率</option></select></label>
     {draft.pricingMode==='product'&&(['inputRate','outputRate'] as const).map((k,i)=><label className="field" key={k}>{i?'输出':'输入'}费率（积分 / 1000 Token）<input inputMode="decimal" value={draft[k]} onChange={e=>patch({[k]:e.target.value})}/></label>)}
     {draft.pricingMode==='product'&&<p className="official-note">输入与输出费率均须大于 0，最多 4 位整数和 4 位小数。</p>}

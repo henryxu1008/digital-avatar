@@ -26,6 +26,10 @@ test('authorized candidates, grounded prompt, actual token billing and idempoten
  const next=commitStudentAIAnswer(s,student,input);
  assert.notEqual(next,s);
  assert.equal(next.personal.S001.points,s.personal.S001.points-2);
+ assert.equal(next.personal.S001.ledger[0].amount,-2);
+ assert.equal(next.tokenUsage[0].account,'个人');
+ assert.equal(next.tokenUsage[0].userId,'S001');
+ assert.deepEqual(next.personal.T001,s.personal.T001);
  assert.equal(next.personal.S001.courseChats.at(-1).aiSources.length,2);
  assert.equal(next.tokenUsage[0].inputTokens,1000);
  assert.equal(commitStudentAIAnswer(next,student,input),next);
@@ -39,4 +43,15 @@ test('invalid citations, changed source, insufficient balance and invalid usage 
  assert.equal(commitStudentAIAnswer(poor,student,input),poor);
  assert.equal(commitStudentAIAnswer(s,student,{...input,result:{...input.result,inputTokens:NaN}}),s);
  assert.equal(commitStudentAIAnswer(s,student,{...input,modelFingerprint:'changed'}),s);
+});
+
+test('course knowledge can supplement sources and unrelated requests are refused',()=>{
+ const {input}=setup();
+ const parse=(basis,answer,citations=[])=>parseStudentAIResult(JSON.stringify({answer,citations,insufficient:false,basis}),input.candidates);
+ assert.match(parse('general','公共部门通过提供公共品参与经济活动。').answer,/学科知识补充/);
+ assert.match(parse('mixed','结合教材解释。',['Q1']).answer,/课程资料与学科知识综合/);
+ assert.match(parse('out','无关内容').answer,/只能协助当前课程/);
+ assert.equal(parse('mixed','无来源'),undefined);
+ assert.equal(parse('general','假引用',['BAD']),undefined);
+ assert.ok(studentAIMessages('问题','课堂答疑',[],undefined,'公共经济学')[1].content.includes('公共经济学'));
 });

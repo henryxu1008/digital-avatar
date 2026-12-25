@@ -6,7 +6,7 @@ import {notificationVersions,markNotificationRead,markNotificationsRead,unreadNo
 
 test('reads are scoped to the recipient and announcement revision',()=>{
  let s=seedStore();const teacher=activeUser(s,'T001'),student=activeUser(s,'S001'),admin=activeUser(s,'A001');
- s=publishNotice(s,teacher,'C01','课堂标题','课堂内容');
+ s=publishNotice(s,teacher,['C01'],'课堂标题','课堂内容');
  s=saveAnnouncement(s,admin,{title:'平台公告',content:'内容',audience:'全部',status:'已发布'});
  const notice=s.notices[0],announcement=s.platformAnnouncements[0];
  assert.equal(notice.authorId,teacher.id);

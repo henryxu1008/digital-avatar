@@ -7,8 +7,10 @@ import {readSkillMain,exportSkillPackage,packageIssue,fileFromBytes,validPackage
 import {externalizeSkillFiles} from './skill-asset-storage'
 import './studio.css'
 import {SkillStudioHeading,SkillStudioColumns} from './skill-studio-layout'
+import {SkillLibraryHeader} from './skill-library-header'
 
 import {blank,build,directory,invoke,platformItem,automaticStudioModel} from './skill-studio'
+import {skillTestSample} from './skill-test-sample'
 import type {Entry,Draft} from './skill-studio'
 import {PlatformSkillsPanel} from './platform-capabilities-panel'
 import {savePlatformSkill,platformSkills,platformSkillIssue,removePlatformSkill,platformSkillDeletionIssue} from './platform-skills'
@@ -39,6 +41,7 @@ export function Studio(props:Props){
  useEffect(()=>()=>controller.current?.abort(),[])
  const [screen,go]=useState('list'),[current,select]=useState(''),[d,set]=useState(()=>blank()),[tab,switchTab]=useState('技能配置'),[chat,talk]=useState<{user:string;reply:string}[]>([]),[text,type]=useState(''),[file,openFile]=useState('SKILL.md'),[input,fill]=useState(''),[output,show]=useState(''),[pass,test]=useState(''),[note,describe]=useState(''),[modal,pop]=useState(''),[name,rename]=useState(''),[warn,alert]=useState(''),[menu,more]=useState(''),[q,search]=useState(''),[cat,group]=useState('全部分类'),[scope,filter]=useState('全部'),[grid,layout]=useState(true),[notice,toast]=useState(''),[raw,editRaw]=useState(''),[sel,choose]=useState<Selection>(null!)
  const refFile=useRef<HTMLInputElement>(null),log=useRef<HTMLDivElement>(null),timer=useRef(0)
+ const automaticInput=useRef('')
  const active=items.find(r=>r.id===current)
  const flash=(m:string)=>{toast(m);clearTimeout(timer.current);timer.current=window.setTimeout(()=>toast(''),2800)}
  const err=(m:string)=>{alert(m);flash(m)}
@@ -66,7 +69,7 @@ export function Studio(props:Props){
  }
  const update=(o:Partial<Draft>)=>{confirmScope(false);set(v=>({...v,...o}));show('');test('');alert('')}
  function open(r:Entry|null,where='技能配置',mode='edit'){
-  confirmScope(false);const data=r?.data||{...blank(),category:enabledCats[0]||''};select(r?.id||'');set(data);go(mode);switchTab(where);type('');talk([]);show('');test('');fill(data.sample);describe('');alert('');more('');pop('');openFile('SKILL.md');editRaw('');window.scrollTo(0,0)
+  confirmScope(false);const data=r?.data||{...blank(),category:enabledCats[0]||''};select(r?.id||'');set(data);go(mode);switchTab(where);type('');talk([]);show('');test('');automaticInput.current=skillTestSample(data);fill(automaticInput.current);describe('');alert('');more('');pop('');openFile('SKILL.md');editRaw('');window.scrollTo(0,0)
  }
  const dirty=screen!=='list'&&((active?JSON.stringify(active.data)!==JSON.stringify(d):!!(d.name||d.instruction||d.desc||d.extras.length))||!!raw)
  useEffect(()=>{if(!leaveGuard||(!dirty&&!busy))return
@@ -82,8 +85,9 @@ export function Studio(props:Props){
  function save(exit=false){
   if(raw)return err('请先应用文件修改')
   if(!d.name.trim())return err('请先填写技能名称')
+  if(current&&active&&!dirty){flash('内容未变更，无需保存');if(exit)home();return}
   const id=current||uid();if(!commit({id,data:d,history:active?.history||[],draft:true,off:active?.off||false,updated:active?.updated||today()}))return
-  select(id);flash('草稿已保存到本地');if(exit)home()
+  select(id);flash(current?'修改已保存为草稿，发布后生效':'草稿已保存到本地');if(exit)home()
  }
  async function request(create:boolean,t:string){
   if(controller.current||raw)return
@@ -97,13 +101,15 @@ export function Studio(props:Props){
    if(create){
     const {next,changed}=parseDraft(answer,d)
     const issue=validate(next);if(issue)return err(issue)
-    update(next);if(next.sample!==d.sample)fill(next.sample);type('');talk([...chat,{user:t,reply:(changed.length?'已更新'+changed.join('、'):'内容未变')+'。开放范围为'+(next.roles.join('、')||'待选择')+'，请在发布前核对。'}]);switchTab('技能配置')
+    update(next);if(!input||input===automaticInput.current){automaticInput.current=skillTestSample(next);fill(automaticInput.current)}type('');talk([...chat,{user:t,reply:(changed.length?'已更新'+changed.join('、'):'内容未变')+'。开放范围为'+(next.roles.join('、')||'待选择')+'，请在发布前核对。'}]);switchTab('技能配置')
    }else{show(answer);test(signature)}
   }catch(e){if(!c.signal.aborted)err(e instanceof Error?e.message:'模型调用失败')}
   finally{if(controller.current===c){controller.current=null;wait(false)}}
  }
  const generate=(t=text)=>request(true,t)
- function tabTo(t:string){if(raw)return err('请先应用或取消文件修改');switchTab(t);alert('')}
+ function tabTo(t:string){if(raw)return err('请先应用或取消文件修改');
+  if(t==='调试'&&(!input||input===automaticInput.current)){const next=skillTestSample(d);if(next!==input){automaticInput.current=next;fill(next);show('');test('')}}
+  switchTab(t);alert('')}
  const run=()=>request(false,input)
  const signature=JSON.stringify([{...d,roles:[]},input,model])
  const passed=usable&&pass===signature
@@ -143,18 +149,22 @@ export function Studio(props:Props){
   if(!validPackagePath(name)||fileList.some(x=>x.path.toLowerCase()===name.toLowerCase())||!(/^(scripts|references|assets)\/.+/.test(name)))return err('请使用 references/、scripts/ 或 assets/ 下的非重复文件名')
   update({extras:[...d.extras,{path:name,encoding:'utf8',content:''}]});openFile(name);pop('')
  }
- const matches=items.filter(r=>(scope==='全部'||status(r)===scope||scope==='草稿'&&r.draft)&&(cat==='全部分类'||r.data.category===cat)&&[r.data.name,r.data.desc].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
+ const matches=items.filter(r=>(scope==='全部'||status(r)===scope)&&(cat==='全部分类'||r.data.category===cat)&&[r.data.name,r.data.desc].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
  function action(r:Entry,op:string){more('');choose(r);pop(op)}
  function confirm(){
   if(modal==='remove'){const next=removePlatformSkill(store,user,sel.id);if(next===store){err(platformSkillDeletionIssue(store,sel.id)||'无法删除技能');return}if(persist(sel.id,undefined,next))flash('技能已删除')}
-  if(modal==='delete'){if(persist(sel.id))flash('草稿已删除')}
+  if(modal==='delete'){if(sel.history.length||platformSkills(store).some(k=>k.id===sel.id)){err('该技能已有发布版本，请使用丢弃草稿。');return}if(persist(sel.id))flash('草稿已删除')}
+  if(modal==='discard'){
+   if(!sel.history.length||!platformSkills(store).some(k=>k.id===sel.id)){err('未找到已发布版本，无法丢弃草稿。');return}
+   if(persist(sel.id,{...sel,data:sel.history[0].data,draft:false}))flash('草稿已丢弃，已发布版本保留')
+  }
   if(modal==='off'){if(commit({...sel,off:!sel.off},"toggle"))flash(sel.off?'已恢复发布版本':'已停用，版本记录已保留')}
   if(modal==='restore'){open({...sel.item!,data:sel.data});flash('历史版本已载入，调试后可重新发布')}
   if(modal==='leave')home()
   pop('')
  }
  const steps=['技能配置','技能包','调试','发布']
- const sample=()=>fill(d.sample)
+ const sample=()=>{automaticInput.current=skillTestSample(d);fill(automaticInput.current)}
  const setting=<>
   <div className="sf-line"><label>技能名称<input value={d.name} maxLength={48} placeholder="简洁描述技能用途" onChange={e=>update({name:e.target.value})}/></label><label>能力分类<select value={enabledCats.includes(d.category)?d.category:''} onChange={e=>update({category:e.target.value})}><option value="">请选择启用分类</option>{enabledCats.map(x=><option key={x}>{x}</option>)}</select></label></div>
   <label>用途说明<textarea rows={2} value={d.desc} placeholder="什么情况下应该使用这项技能？" onChange={e=>update({desc:e.target.value})}/></label>
@@ -164,26 +174,29 @@ export function Studio(props:Props){
  return <><div className="skill-studio" inert={busy} onClick={()=>more('')}>
  <input ref={refFile} type="file" hidden onChange={e=>{load(e.target.files?.[0]);e.target.value=''}}/>
  {screen==='list'?<>
-  <div className="sh skill-list-heading"><div><div className="skill-heading-icon"><Blocks/></div><div><h1>技能管理</h1><p>创建、发布和维护师生可使用的平台技能。</p></div></div>
-  <div className="sa"><button onClick={()=>setCategoryManager(true)}><SlidersHorizontal/>分类管理</button><button onClick={()=>setImportDialog(true)}><Upload/>导入技能包</button><button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建技能</button></div></div>
+  <SkillLibraryHeader title="技能管理" description="创建、发布和维护师生可使用的平台技能。">
+   <button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建技能</button>
+   <button onClick={()=>setImportDialog(true)}><Upload/>导入技能包</button>
+   <button onClick={()=>setCategoryManager(true)}><SlidersHorizontal/>分类管理</button>
+  </SkillLibraryHeader>
   {importDialog&&<SkillPackageImportDialog categories={enabledCats} onClose={()=>setImportDialog(false)} onManage={()=>{setImportDialog(false);setCategoryManager(true)}} onImport={importPackage}/>}
   {categoryManager&&<SkillCategoryManager store={store} user={user} setStore={setStore} notify={flash} onClose={()=>{setCategoryManager(false);group('全部分类')}}/>}
   <section className="ss skill-catalog">
-   <div className="stabs">{['全部','已发布','草稿','已停用'].map((x,i)=><button className={scope===x?'on':''} onClick={()=>filter(x)} key={x}>{i?x:'全部技能'} <b>{items.filter(r=>!i||status(r)===x||i===2&&r.draft).length}</b></button>)}</div>
+   <div className="stabs">{['全部','已发布','草稿','已停用'].map((x,i)=><button className={scope===x?'on':''} onClick={()=>filter(x)} key={x}>{i?x:'全部技能'} <b>{items.filter(r=>!i||status(r)===x).length}</b></button>)}</div>
    <div className="stools"><label className="ssearch"><Search/><input placeholder="搜索技能名称或用途" value={q} onChange={e=>search(e.target.value)}/></label>
    <select aria-label="技能分类" value={cat} onChange={e=>group(e.target.value)}>{['全部分类',...cats].map(x=><option key={x}>{x}</option>)}</select>
    <div className="sview"><button aria-label="卡片视图" className={grid?'on':''} onClick={()=>layout(true)}><LayoutGrid/></button><button aria-label="列表视图" className={!grid?'on':''} onClick={()=>layout(false)}><List/></button></div></div>
    <div className={grid?'sgrid':'sgrid rows'}>{matches.map(r=><article key={r.id} className="scard">
     <div className="srow"><Glyph i={r.data.kind}/><div className="stitle"><h3>{r.data.name}</h3><small>{r.data.category} · {r.history.length?'v'+r.history[0].n+'.0':'未发布'}</small></div><span className={'sstat '+(r.off?'off':r.history.length?'live':'draft')}>{status(r)}</span></div>
-    <p>{r.data.desc}</p><div className="smeta"><Users/>{r.data.roles.join('、')||'未设置'}<i/><FolderOpen/>{1+r.data.extras.length} 个文件{r.draft&&r.history.length>0&&<em>有新草稿</em>}</div>
+    <p>{r.data.desc}</p><div className="smeta"><Users/>{r.data.roles.join('、')||'未设置'}<i/><FolderOpen/>{1+r.data.extras.length} 个文件{r.draft&&r.history.length>0&&<em>有待发布修改</em>}</div>
     <div className="sfoot"><button onClick={()=>open(r)}><PenLine/>编辑</button><button onClick={()=>open(r,'调试')}><Play/>调试</button><button onClick={()=>action(r,'history')}><History/>版本</button>
     <button aria-label={r.data.name+'更多操作'} onClick={e=>{e.stopPropagation();more(menu===r.id?'':r.id)}}><Ellipsis/></button>
-    {menu===r.id&&<div className="smenu">{platformSkills(store).some(k=>k.id===r.id)&&<button onClick={()=>{more('');setEditor(r.id)}}><SlidersHorizontal/>配置参数</button>}<button onClick={()=>{open(null);set({...r.data,name:r.data.name+' 副本'});fill(r.data.sample)}}><Copy/>复制为新技能</button><button onClick={()=>download(r.data)}><Download/>导出 ZIP</button>{r.history.length?<><button onClick={()=>action(r,'off')}><Archive/>{r.off?'恢复发布':'停用技能'}</button><button onClick={()=>action(r,'remove')}><Trash2/>删除技能</button></>:<button onClick={()=>action(r,'delete')}><Trash2/>删除草稿</button>}</div>}
+    {menu===r.id&&<div className="smenu">{platformSkills(store).some(k=>k.id===r.id)&&<button onClick={()=>{more('');setEditor(r.id)}}><SlidersHorizontal/>配置参数</button>}<button onClick={()=>{open(null);set({...r.data,name:r.data.name+' 副本'});fill(r.data.sample)}}><Copy/>复制为新技能</button><button onClick={()=>download(r.data)}><Download/>导出 ZIP</button>{r.history.length?<>{r.draft&&<button onClick={()=>action(r,'discard')}><Trash2/>丢弃草稿</button>}<button onClick={()=>action(r,'off')}><Archive/>{r.off?'恢复发布':'停用技能'}</button><button onClick={()=>action(r,'remove')}><Trash2/>删除已发布技能</button></>:<button onClick={()=>action(r,'delete')}><Trash2/>删除草稿</button>}</div>}
     </div></article>)}</div>
     {!matches.length&&<div className="skill-empty"><div className="skill-empty-mark"><Blocks/></div><h2>{items.length?'没有匹配的技能':'还没有平台技能'}</h2><p>{items.length?'试试调整搜索词或筛选条件。':'创建技能后，可设置开放范围并发布给师生使用。'}</p>{items.length?<button onClick={home}>清除筛选</button>:<button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建第一个技能</button>}</div>}
   </section>
  </>:<>
-  <SkillStudioHeading title={current?'编辑技能':screen==='create'?'创建技能':'技能工作台'} subtitle={`${d.name||'未命名技能'} · ${dirty?'尚未保存':active?'已保存到本地':'新草稿'}`} onBack={leave} backLabel="返回技能管理" actions={<><button onClick={()=>save()}><Save/>保存草稿</button><button className="sp" onClick={()=>tabTo(tab==='调试'?'发布':'调试')}>{tab==='调试'?<><CloudUpload/>准备发布</>:<><Play/>调试技能</>}</button></>}/>
+  <SkillStudioHeading title={current?'编辑技能':screen==='create'?'创建技能':'技能工作台'} subtitle={`${d.name||'未命名技能'} · ${dirty?'尚未保存':active?'已保存到本地':'新草稿'}${active?.history.length?' · 修改将在发布后生效':''}`} onBack={leave} backLabel="返回技能管理" actions={<><button onClick={()=>save()}><Save/>{current?'保存修改':'保存草稿'}</button><button className="sp" onClick={()=>tabTo(tab==='调试'?'发布':'调试')}>{tab==='调试'?<><CloudUpload/>准备发布</>:<><Play/>调试技能</>}</button></>}/>
   <SkillStudioColumns>
   <div className="sass ss"><div className="asshead"><Sparkles/><strong>创作对话</strong><span className="demo">AI</span></div>
   <div ref={log} className="slog">
@@ -206,10 +219,11 @@ export function Studio(props:Props){
     {chosen.encoding==='utf8'?<textarea className="scode" aria-label="文件内容" rows={14} spellCheck={false} value={raw?raw.slice(1):packageFileContent(chosen)} onChange={e=>editRaw(' '+e.target.value)}/>:<p>二进制附件，导出时保留原文件。</p>}
     {raw&&<div className="sa"><button onClick={()=>editRaw('')}>取消修改</button><button className="sp" onClick={applyFile}>应用文件修改</button></div>}
     <p>SKILL.md 的描述和正文与配置联动。脚本只编辑，不执行。ZIP 不包含平台发布记录和开放范围。</p></>}
-   {tab==='调试'&&<><div className="srow"><h3>测试输入</h3><button disabled={!d.sample} onClick={()=>{sample();show('');test('')}}>填入示例</button></div>
-    <label>{d.param} · {d.paramType}<textarea value={input} rows={4} placeholder="输入一段测试材料" onChange={e=>{fill(e.target.value);show('');test('')}}/></label>
+   {tab==='调试'&&<><div className="srow"><h3>测试输入</h3><button onClick={()=>{sample();show('');test('')}}>恢复测试示例</button></div>
+    <label>{d.param} · {d.paramType}<textarea value={input} rows={6} maxLength={2000} placeholder="输入一段测试材料" onChange={e=>{automaticInput.current='';fill(e.target.value);show('');test('')}}/></label>
+    <p>已提供可编辑的测试材料。运行调试会调用模型，可能产生积分费用。</p>
     <div className="srow">{picker}<button className="sp" disabled={!input.trim()||!!raw||busy} onClick={run}><Play/>运行调试</button></div>
-    {!usable?<div className="sresult" role="status"><p>{guidance}</p>{allowed&&<button type="button" onClick={props.openModels}>前往模型管理</button>}</div>:!input.trim()?<p role="status">请输入测试材料，或点击“填入示例”后运行调试。</p>:null}
+    {!usable?<div className="sresult" role="status"><p>{guidance}</p>{allowed&&<button type="button" onClick={props.openModels}>前往模型管理</button>}</div>:!input.trim()?<p role="status">请输入测试材料，或恢复测试示例。</p>:null}
     <div className="sresult"><div className="srow"><h3>运行结果</h3>{passed&&<span className="sstat live">调用成功</span>}</div>
     {output?<><pre>{output}</pre><details><summary>查看本次执行指令</summary><pre>{d.instruction}</pre></details></>:<p>调试会自动调用可用模型，发送指令、输入和匹配的 Markdown 或 TXT 参考资料，不执行脚本。</p>}</div>
     {passed&&<button className="sp" onClick={()=>tabTo('发布')}>下一步，设置发布范围<ArrowRight/></button>}</>}
@@ -222,11 +236,12 @@ export function Studio(props:Props){
     <button className="sp" onClick={publish} disabled={!passed||!d.roles.length||needsApproval}><CloudUpload/>确认发布</button></>}
    {warn&&<div className="swarn" role="alert">{warn}</div>}
    </div>
+   <div className="skill-editor-footer"><small>{active?.history.length?'保存修改会保留草稿，发布后更新师生使用的版本。':'保存草稿可稍后继续编辑。'}</small><button onClick={()=>save(true)}><Save/>{current?'保存并返回':'保存草稿并返回'}</button></div>
   </section></SkillStudioColumns>
  </>}
- {modal&&<div className="smask" onClick={()=>pop('')}><div className="sdialog" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="srow"><h2>{{history:'版本记录',restore:'恢复历史版本',off:sel?.off?'恢复发布':'停用技能',delete:'删除草稿',remove:'删除技能',leave:'离开编辑器',file:'新建文件'}[modal]}</h2><button aria-label="关闭" onClick={()=>pop('')}><X/></button></div>
+ {modal&&<div className="smask" onClick={()=>pop('')}><div className="sdialog" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="srow"><h2>{{history:'版本记录',restore:'恢复历史版本',off:sel?.off?'恢复发布':'停用技能',delete:'删除草稿',discard:'丢弃草稿',remove:'删除已发布技能',leave:'离开编辑器',file:'新建文件'}[modal]}</h2><button aria-label="关闭" onClick={()=>pop('')}><X/></button></div>
  {modal==='history'?<><p>{sel.data.name}</p>{!sel.history.length&&<p>还没有发布记录，完成调试并发布后会生成第一个版本。</p>}{sel.history.map((v,i)=><div key={v.n} className="sver"><div className="srow"><strong>v{v.n}.0 {i===0?'· 最新发布':''}</strong><small>{v.date}</small></div><p>{v.note}</p><details><summary>查看执行指令</summary><pre>{v.data.instruction}</pre></details><div className="sa"><button onClick={()=>download(v.data)}>导出版本</button><button onClick={()=>{choose({...sel,...v,item:sel});pop('restore')}}>恢复为草稿</button></div></div>)}</>:modal==='file'?<><label>技能包内路径<input value={name} onChange={e=>rename(e.target.value)}/></label><p>支持 scripts/、references/ 和 assets/ 目录。</p><button className="sp" onClick={addFile}>创建文件</button></>:<>
- <p>{modal==='leave'?'尚有未保存的编辑内容，要保留为草稿吗？':modal==='restore'?'将 v'+sel.n+'.0 载入编辑器，保存后替换当前草稿。已发布的版本不受影响。':modal==='remove'?(platformSkillDeletionIssue(store,sel.id)||'删除「'+sel.data.name+'」后无法恢复，已有服务历史记录将保留。'):modal==='off'?'「'+sel.data.name+'」'+(sel.off?'将恢复上一次发布的版本。':'将停止向师生开放，历史版本保留。'):'删除「'+sel.data.name+'」后无法恢复。'}</p>
+ <p>{modal==='leave'?'尚有未保存的编辑内容，要保留为草稿吗？':modal==='discard'?'仅丢弃「'+sel.data.name+'」尚未发布的修改。已发布版本和师生使用权限会保留。':modal==='restore'?'将 v'+sel.n+'.0 载入编辑器，保存后替换当前草稿。已发布的版本不受影响。':modal==='remove'?(platformSkillDeletionIssue(store,sel.id)||'删除已发布技能「'+sel.data.name+'」后将停止提供此技能，已有服务历史记录将保留。'):modal==='off'?'「'+sel.data.name+'」'+(sel.off?'将恢复上一次发布的版本。':'将停止向师生开放，历史版本保留。'):'删除草稿「'+sel.data.name+'」后无法恢复。'}</p>
  <div className="sa"><button onClick={()=>pop('')}>取消</button><button disabled={modal==='remove'&&!!platformSkillDeletionIssue(store,sel.id)} onClick={confirm}>{modal==='leave'?'放弃修改':'确认'}</button>{modal==='leave'&&<button className="sp" onClick={()=>save(true)}>保存并离开</button>}</div></>}
  </div></div>}
  {notice&&<div className="stoast" role="status">{notice}</div>}

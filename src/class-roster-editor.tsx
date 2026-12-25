@@ -4,6 +4,7 @@ import {organizationDescendants} from './identity';
 import {classRosterAccess,rosterCandidates,saveClassRoster,previewRosterImport,matchesRosterSearch} from './class-roster';
 import {organizationPath} from './organization-tree';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {ProfilePhoto} from './profile-photo-field';
 import './class-roster-editor.css';
 
 function downloadRosterTemplate(){
@@ -69,8 +70,8 @@ export function ClassRosterEditor({store,user,classId,onClose,onSave}:{store:Sto
   if((dirty||bulk.trim())&&!window.confirm('重新加载将放弃当前名单修改和批量输入，确定继续？'))return;
   fileReadVersion.current++;baseline.current=[...ctx!.cls.studentIds];setIds([...ctx!.cls.studentIds]);setBulk('');setPreview(false);setBulkMessage('');setConflict(false);setError('');
  }
- return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}>
-  <div className="modal roster-modal" ref={ref} role="dialog" aria-modal="true" aria-label="管理学生">
+ return <div className="overlay class-workspace-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}>
+  <div className="modal roster-modal class-workspace-dialog" ref={ref} role="dialog" aria-modal="true" aria-label="管理学生">
    <div className="roster-header">
     <div className="roster-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1"/></svg></div>
     <div className="roster-heading"><h2>管理学生</h2><p>{ctx.cls.name} <span>·</span> {organizationPath(store,ctx.cls.orgId)||'未知组织'}</p></div>
@@ -104,7 +105,7 @@ export function ClassRosterEditor({store,user,classId,onClose,onSave}:{store:Sto
     <div className="roster-list" role="group" aria-label="学生选择列表">
      {visible.slice(0,limit).map(x=><label className={'roster-person'+(ids.includes(x.id)?' is-selected':'')} key={x.id}>
       <input type="checkbox" aria-label={x.name+' · '+(x.studentNumber||x.id)} checked={ids.includes(x.id)} onChange={e=>toggle(x.id,e.target.checked)}/>
-      <span className="roster-avatar" aria-hidden="true">{x.name.slice(0,1)}</span>
+      <ProfilePhoto className="roster-avatar" photo={x.profilePhoto} name={x.name}/>
       <span className="roster-person-info"><b>{x.name}</b><small>{x.studentNumber?'学号 '+x.studentNumber+' · ':''}{x.id} · {organizationPath(store,x.orgId)||'未知组织'}</small></span>
       {x.status==='停用'&&<span className="roster-status">已停用</span>}
       {admin&&!classOrgs.has(x.orgId)&&<span className="roster-status">跨组织</span>}

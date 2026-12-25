@@ -1,7 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {AudioLines,ChevronDown,Headphones,Mic,Library,UserRound,Check} from 'lucide-react';
-import {previewVoice,recordingBase64,voiceRequest,invalidateVoiceSelection} from './avatar-voice-client';
+import {previewVoice,recordingBase64,voiceRequest,invalidateVoiceSelection,voicePriceLabel} from './avatar-voice-client';
 import type {VoiceCatalog,VoiceChoice,VoiceList} from './avatar-voice-client';
+import {recordingWav} from './voice-recording';
 import './avatar-voice-settings.css';
 
 const reading='你好，欢迎来到数字分身平台。我会认真倾听你的问题，结合课程资料，清晰地解释知识点，并陪伴你完成学习计划。';
@@ -30,7 +31,7 @@ export function AvatarVoiceSettings({avatarId,guard,onManageVoices,requestRecord
    const l=await voiceRequest<VoiceList>({action:'list',avatarId},controller.signal);
    if(!controller.signal.aborted){setCatalog(c);setList(l);setChoice(l.selected);
     setSource(requestRecord&&c.cloneEnabled?'personal':l.selected?sourceOf(l.selected):'official');
-    if(requestRecord&&c.cloneEnabled&&c.enabled!==false)setRecordPanel(true)}
+    if(requestRecord&&c.cloneEnabled)setRecordPanel(true)}
   }catch(e){if(!controller.signal.aborted)setLoadError(e instanceof Error?e.message:'加载声音失败。')}
   finally{if(!controller.signal.aborted)setLoading(false)}})();
   return()=>controller.abort();
@@ -76,8 +77,9 @@ export function AvatarVoiceSettings({avatarId,guard,onManageVoices,requestRecord
  }
  const clone=()=>run(async signal=>{
   if(!sample||!consent||!name.trim()||!catalog)return;
+  const upload=catalog.cloneFormat==='wav'?await recordingWav(sample):sample;
   const result=await voiceRequest<{id:string;name:string;created:string;points:number}>({
-   action:'clone',avatarId,name:name.trim(),consent:true,mime:sample.type,audioBase64:await recordingBase64(sample),requestId:crypto.randomUUID()
+   action:'clone',avatarId,name:name.trim(),consent:true,mime:upload.type,audioBase64:await recordingBase64(upload),requestId:crypto.randomUUID()
   },signal);
   invalidateVoiceSelection();setList(old=>old?{...old,clones:[result,...old.clones]}:old);changeChoice({kind:'clone',id:result.id});
   clearSample();setName('');setNotice('声音已保存至我的声音库，扣除 '+result.points+' 积分。保存选择后用于当前分身。');
@@ -114,53 +116,51 @@ export function AvatarVoiceSettings({avatarId,guard,onManageVoices,requestRecord
   {list?.selectionUnavailable&&catalog?.enabled!==false&&<p className="voice-notice" role="status">原选音色已停用或移除，请重新选择并保存音色。</p>}
   {error&&<div role="alert" className="voice-notice">{error}</div>}
   {notice&&<p role="status" className="voice-notice">{notice}</p>}
-  <div className="voice-source-heading"><h3>声音来源</h3><p>选择一种来源查看可用音色。</p></div>
+  <div className="voice-source-heading"><h3>声音来源</h3></div>
   <div className="voice-sources" aria-label="声音来源">
-   {sources.map(({id,label,detail,Icon})=><button key={id} type="button" className={'voice-source '+(source===id?'is-selected':'')}
+   {sources.map(({id,label,Icon})=><button key={id} type="button" className={'voice-source '+(source===id?'is-selected':'')}
     aria-pressed={source===id} disabled={locked} onClick={()=>browseSource(id)}>
-    <span className="voice-source-icon"><Icon size={20}/></span><span><strong>{label}</strong><small>{detail}</small></span>
+    <span className="voice-source-icon"><Icon size={17}/></span><span><strong>{label}</strong></span>
     {source===id&&<Check className="voice-source-check" size={16}/>}</button>)}
   </div>
   <div className="voice-workspace">
-   <section className="voice-card voice-selection"><div className="voice-card-title"><div><h3>{source==='official'?'官方音色':'我的声音'}</h3>
-    <p>{source==='official'?'从平台开放的音色中选择。':'选择本人声音库中的音色，可用于多个分身。'}</p></div></div>
+   <section className="voice-card voice-selection"><div className="voice-card-title"><div><h3>{source==='official'?'选择官方音色':'选择私人音色'}</h3>
+    <p>{source==='official'?'选择适合当前分身的声音风格。':'选择本人声音库中的音色，可用于多个分身。'}</p></div></div>
     <fieldset disabled={locked}><legend className="sr-only">可用音色</legend>
      {source==='official'&&catalog?.presets.map(p=><label className="voice-option" key={p.id}><input type="radio" disabled={catalog.enabled===false} name="voice-choice" checked={key(choice)==='preset:'+p.id} onChange={()=>changeChoice({kind:'preset',id:p.id})}/>
       <span className="voice-option-icon"><AudioLines size={18}/></span><span className="voice-option-copy"><strong>{p.name}</strong><small>官方音色{p.description?' · '+p.description:''}</small></span></label>)}
-     {source==='personal'&&list?.clones.map(v=><label className="voice-option" key={v.id}><input type="radio" disabled={catalog?.enabled===false} name="voice-choice" checked={key(choice)==='clone:'+v.id} onChange={()=>changeChoice({kind:'clone',id:v.id})}/>
+     {source==='personal'&&list?.clones.map(v=><label className="voice-option" key={v.id}><input type="radio" name="voice-choice" checked={key(choice)==='clone:'+v.id} onChange={()=>changeChoice({kind:'clone',id:v.id})}/>
       <span className="voice-option-icon"><Mic size={18}/></span><span className="voice-option-copy"><strong>{v.name}</strong><small>私人音色</small></span></label>)}
     </fieldset>
     {source==='official'&&!catalog?.presets.length&&<div className="voice-empty">{loading?'正在加载官方音色…':!catalog||catalog.enabled===false?'官方音色暂不可用，请联系管理员启用声音服务。':'管理员尚未开放官方音色。'}</div>}
-    {source==='personal'&&!list?.clones.length&&<div className="voice-empty">{!catalog||catalog.enabled===false?'声音服务未启用，暂时无法创建私人音色。':'还没有私人音色。'}</div>}
+    {source==='personal'&&!list?.clones.length&&<div className="voice-empty">{!catalog?'声音服务未启用，暂时无法创建私人音色。':!catalog.cloneEnabled?'请检查平台声音复刻渠道配置。':'还没有私人音色。'}</div>}
     {changed&&<div className="voice-actions"><button className="primary" disabled={!catalog||locked||!!choice&&!validChoice} onClick={()=>void save()}>保存音色</button>
      <button disabled={locked} onClick={()=>changeChoice(list?.selected||null)}>取消修改</button></div>}
-    {source==='personal'&&catalog?.enabled!==false&&catalog?.cloneEnabled&&<button className="voice-expand" aria-expanded={recordPanel} disabled={locked} onClick={()=>{
+    {source==='personal'&&catalog?.cloneEnabled&&<button className="voice-expand" aria-expanded={recordPanel} disabled={locked} onClick={()=>{
      if(recordPanel&&(sample||name.trim())&&!window.confirm('关闭并清除未提交的录音和名称？'))return;
      if(recordPanel){clearSample();setName('')}setRecordPanel(v=>!v);
     }}><Mic size={17}/> 录制私人音色 <ChevronDown size={16} className={recordPanel?'is-open':''}/></button>}
     {source==='personal'&&onManageVoices&&<button disabled={locked} onClick={onManageVoices}>管理我的声音库</button>}
    </section>
-   <section className="voice-card voice-preview"><div className="voice-card-title"><span className="voice-option-icon"><Headphones size={18}/></span>
+   {choice&&sourceOf(choice)===source&&validChoice&&(choice.kind==='clone'||catalog?.enabled!==false)&&<section className="voice-card voice-preview"><div className="voice-card-title"><span className="voice-option-icon"><Headphones size={18}/></span>
     <div><h3>试听</h3><p>{chosenName?'当前选择 · '+chosenName:'请先选择可用音色。'}</p></div></div>
-    {choice&&validChoice&&catalog?.enabled!==false&&<>
      <label className="field">试听文本<textarea rows={3} maxLength={500} disabled={locked} value={text} onChange={e=>{setText(e.target.value);revoke(audioUrl);setAudioUrl('');setNotice('')}}/></label>
-     <button className="primary" disabled={locked||!text.trim()} onClick={()=>void preview()}>{catalog?'生成试听 · '+catalog.previewPoints+' 积分':'生成试听'}</button>
-    </>}
+  <button className="primary" disabled={locked||!text.trim()} onClick={()=>void preview()}>{catalog?'生成试听 · '+voicePriceLabel(catalog):'生成试听'}</button>
     {audioUrl&&<audio controls src={audioUrl}/>}
     {choice&&<small>生成成功后扣除所示积分。</small>}
-   </section>
+   </section>}
   </div>
-  {source==='personal'&&recordPanel&&catalog?.cloneEnabled&&catalog.enabled!==false&&<section className="voice-card voice-record"><h3>录制私人音色</h3>
-   <p>请本人在安静环境朗读下方文字，录制 5 至 30 秒。</p><blockquote>{reading}</blockquote>
+  {source==='personal'&&recordPanel&&catalog?.cloneEnabled&&<section className="voice-card voice-record"><h3>录制私人音色</h3>
+   <p>请本人在安静环境朗读下方文字，录制 {catalog.cloneFormat==='wav'?'10':'5'} 至 30 秒。</p><blockquote>{reading}</blockquote>
    <div className="voice-actions">{recording?<button onClick={()=>{if(recorder.current?.state==='recording')recorder.current.stop()}}>停止录音 · {seconds}s</button>:
     <button disabled={busy||starting} onClick={()=>void start()}>{starting?'等待麦克风授权…':sample?'重新录音':'开始录音'}</button>}
     {sample&&!recording&&<button disabled={busy} onClick={clearSample}>清除录音</button>}</div>
    {sampleUrl&&!recording&&<audio controls src={sampleUrl}/>}
    <label className="field">音色名称<input maxLength={60} value={name} disabled={busy} onChange={e=>setName(e.target.value)} placeholder="例如：我的教学声音"/></label>
    <label className="voice-consent"><input type="checkbox" checked={consent} disabled={busy||recording} onChange={e=>setConsent(e.target.checked)}/>我确认这是本人声音，并同意将录音发送至平台配置的声音服务生成私人音色。</label>
-   <div className="voice-actions"><button className="primary" disabled={busy||recording||!sample||seconds<5||!consent||!name.trim()} onClick={()=>void clone()}>
-    {busy?'处理中…':'生成私人音色 · '+catalog.clonePoints+' 积分'}</button></div>
-   {sample&&seconds<5&&<small>录音至少需要 5 秒，请重新录制。</small>}
+   <div className="voice-actions"><button className="primary" disabled={busy||recording||!sample||seconds<(catalog.cloneFormat==='wav'?10:5)||!consent||!name.trim()} onClick={()=>void clone()}>
+    {busy?'处理中…':'生成私人音色 · '+(catalog.clonePoints?catalog.clonePoints+' 积分':'平台承担创建费用')}</button></div>
+   {sample&&seconds<(catalog.cloneFormat==='wav'?10:5)&&<small>录音至少需要 {catalog.cloneFormat==='wav'?10:5} 秒，请重新录制。</small>}
   </section>}
  </section>;
 }

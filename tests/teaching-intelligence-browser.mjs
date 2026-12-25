@@ -21,7 +21,9 @@ try{
  });
  await p.goto(origin);await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
  await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('AI学习工作台'));await p.reload();
- const wb=p.locator('.teach-workspace');await wb.getByLabel('教学助手处理方式').selectOption('model');
+ const wb=p.locator('.teach-workspace');await wb.getByLabel('教学问题').waitFor();
+ assert.equal(await wb.getByLabel('教学助手处理方式').count(),0);
+ assert.equal(await wb.getByText('临时 API Key').count(),0);
  await wb.getByLabel('教学问题').fill('根据所选资料生成一道练习题');
  await wb.getByRole('button',{name:'发送',exact:true}).click();
  try{await wb.getByText('教学解释',{exact:true}).waitFor({timeout:10000})}catch(e){console.error('Calls:',calls,'Feedback:',await wb.locator('.teach-feedback').allTextContents(),errors);throw e}
@@ -29,8 +31,10 @@ try{
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal(saved.teachingUsage[0].points,0.2);assert.equal(saved.personal.T001.points,s.personal.T001.points-0.2);
  assert.ok(!(await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'))).includes('临时密钥'));
- await wb.getByRole('button',{name:'编辑为自测题'}).click();const quiz=p.getByRole('dialog',{name:'配置自测题'});
- await quiz.getByLabel('题目',{exact:true}).waitFor();assert.equal(await quiz.getByLabel('题目',{exact:true}).inputValue(),'哪项正确？');
+ await wb.getByRole('button',{name:'审核题目'}).click();const quiz=wb.getByRole('region',{name:'题目审校'});
+ await quiz.getByText('核对并编辑题目',{exact:true}).click();
+ try{await quiz.locator('details[open] .teach-quiz-question-field textarea').first().waitFor({timeout:5000})}catch(e){console.error('Quiz review:',await quiz.innerText());throw e}
+ const question=quiz.locator('details[open] .teach-quiz-question-field textarea').first();assert.equal(await question.inputValue(),'哪项正确？');
  assert.equal(await quiz.getByLabel('选项 A').inputValue(),'甲');
  assert.deepEqual(errors,[]);console.log('Teaching model generation, billing and draft handoff passed');
 }finally{if(browser)await browser.close();server.kill()}

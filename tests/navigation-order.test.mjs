@@ -32,3 +32,13 @@ test('administrator user and permissions group is last',()=>{
  assert.equal(groups.at(-1).title,'用户与权限');
  assert.ok(groups.at(-1).pages.some(p=>p.title==='用户管理'));
 });
+
+test('运营周报合并到经营看板并兼容旧地址',()=>{
+ for(const role of ['学生端','教师端']){
+  const pages=sidebarFor(role).find(g=>g.title==='运营实训').pages.map(p=>p.title);
+  assert.equal(pages.includes('经营周报'),false);
+  assert.ok(pages.includes('经营看板'));
+  assert.deepEqual(parseRoute('#/'+encodeURIComponent(role)+'/'+encodeURIComponent('经营周报')),{role,page:'经营看板'});
+ }
+});
+

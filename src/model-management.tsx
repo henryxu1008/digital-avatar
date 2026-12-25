@@ -4,11 +4,11 @@ import './model-test-workspace.css';
 import {useProviderAccess} from './provider-access';
 import {modelTasks,modelFeatures,featureLabels} from './model-capabilities';
 import {CatalogBatch} from './catalog-batch';
-import {backfillModels,newModels,providers,providerFor,stored} from './provider-catalog';
+import {backfillModels,newModels,providers,providerFor,stored,workspaceFor} from './provider-catalog';
 import {ProviderPanel,ProviderList} from './provider-panel';
 import {providerKey,serverModel,serverChat} from './provider-catalog';
 import {useEffect,useRef,useState} from 'react';
-import {platformModelSnapshot,platformProviderState,syncPlatformModels,publishedModelCatalog} from './platform-model-sync';
+import {platformModelSnapshot,platformSpeechSnapshot,platformBailianMediaSnapshot,platformProviderState,syncPlatformModels,publishedModelCatalog} from './platform-model-sync';
 import {ModelCatalogRow} from './model-catalog-row';
 import type {Model,Store,User} from './identity';
 import {activeUser,audit} from './identity';
@@ -29,10 +29,12 @@ import {validModelPointRates,validProviderCosts,validPointRate} from './model-po
 import {mediaTasks,mediaTaskLabels,mediaUnits,validMediaBilling} from './media-billing';
 import type {MediaBilling,MediaTask} from './media-billing';
 import {mediaProtocols,protocolSupports,validImageOptions,mediaEndpointIssue,mediaRequestDestination} from './media-protocols';
-import {mediaRoles,parseMediaParameters,validMediaRoles,imageChoicesFromText,validMediaPaths} from './media-channel';
+import {parseMediaParameters,imageChoicesFromText,validMediaPaths} from './media-channel';
 import {defaultCustomMedia,validCustomMedia,customMediaSupports,customMediaInvalidField} from './custom-media-protocol';
 import {CustomMediaFields} from './custom-media-fields';
 import {generateMedia} from './media-client';
+import {managedQwenSpeech} from './qwen-speech-client';
+import {isManagedBailianMedia,managedBailianMedia} from './bailian-media-client';
 import {ModelConfigTabs,ModelConfigPanel,ConfigHelp} from './model-config-layout';
 import type {ConfigSection} from './model-config-layout';
 import {ModelMarkupEditor,markupDraft,markupCosts} from './model-markup-editor';
@@ -80,7 +82,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const showing=editing!==null||testing!==null||deleting!==null||disabling!==null;
  const close=()=>{setPendingCurrency(null);abort.current?.abort();setPendingMediaProtocol(null);setEditing(null);setTesting(null);setDeleting(null);setDisabling(null);setReviewUpdate(false);setDiscardPrompt(false);setReviewWarnings([]);setReviewReferences(false);setKey('');setOtherKey(false);setResult('');setBusy(false);setPreview(undefined);setTestResponse(undefined);setCopyStatus('')};
  useEffect(()=>{if(pendingMediaProtocol)protocolCancelRef.current?.focus()},[pendingMediaProtocol]);
- useEffect(()=>{if(configSection!=='connection'||!media)setPendingMediaProtocol(null)},[configSection,!!media]);
+ useEffect(()=>{if(configSection!=='capabilities'||!media)setPendingMediaProtocol(null)},[configSection,!!media]);
  function cancelMediaSwitch(){setPendingMediaProtocol(null);requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-media-field="protocol"]')?.focus())}
  function dismiss(){
   if(pendingMediaProtocol){cancelMediaSwitch();return}
@@ -103,13 +105,19 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   const costs=!local?{input:'',output:''}:m?.pricingCalculator?.localCostSource==='estimate'
    ?{input:m.pricingCalculator.localQuoteInput||'',output:m.pricingCalculator.localQuoteOutput||''}
    :m?.providerCosts?{input:String(m.providerCosts.input),output:String(m.providerCosts.output)}:{input:'',output:''};
-  const initialCalculator={...defaultPricingCalculator(),currency:'CNY' as const,
+  let initialCalculator={...defaultPricingCalculator(),currency:'CNY' as const,
    ...(m?.providerCosts&&!local?{externalInput:String(m.providerCosts.input),externalOutput:String(m.providerCosts.output)}:{}),...m?.pricingCalculator};
+  if(m?.mediaBilling?.protocol==='qwen-audio-tts'&&m.mediaBilling.tokenRates&&pointBasis.basis&&
+   (!initialCalculator.externalInput||!initialCalculator.externalOutput)){
+   initialCalculator={...initialCalculator,currency:'CNY',multiplier:'1',
+    externalInput:String(Number(m.mediaBilling.tokenRates.inputRate)*1000/pointBasis.basis),
+    externalOutput:String(Number(m.mediaBilling.tokenRates.outputRate)*1000/pointBasis.basis)};
+  }
   const parameterText=m?.mediaBilling?.parameters&&Object.keys(m.mediaBilling.parameters).length?JSON.stringify(m.mediaBilling.parameters,null,2):'';
   const choicesText={sizes:m?.mediaBilling?.imageChoices?.sizes?.join(', ')||'',qualities:m?.mediaBilling?.imageChoices?.qualities?.join(', ')||''};
   editSnapshot.current={original:m?JSON.stringify(m):'',draft:JSON.stringify([p,n,c,caps,rates,costs,m?.mediaBilling,initialCalculator,!!m?.mediaBilling,parameterText,choicesText])};
   setCalculator(initialCalculator);
-  setMedia(m?.mediaBilling);
+  setMedia(m?.mediaBilling||(caps.tasks.some(t=>mediaTasks.includes(t as MediaTask))?{scope:isLocalConnection(c)?'local':'external',protocol:'gateway',endpoint:c.kind==='grsai'?'':c.endpoint||'',rates:{}}:undefined));
   setMediaProtocolChosen(!!m?.mediaBilling);
   setMediaParametersText(parameterText);
   setImageChoicesText(choicesText);
@@ -124,6 +132,16 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   setReviewUpdate(false);setResult('');
  }
  function switchScope(scope:'external'|'local'){switchProtocol(scopeKinds.current[scope]||(scope==='local'?'local-compatible':'cloud-compatible'))}
+ const qwenProvider=providers.find(p=>p.name===provider&&p.region);
+ const qwenMatch=!!qwenProvider&&/^qwen-audio-3\.1-tts-flash$/i.test(name.trim())&&capabilities.tasks.includes('speech-synthesis');
+ const wanMatch=!!qwenProvider&&/^wan2\.7-t2v(?:-2026-06-12)?$/.test(name.trim());
+ const managedImage=!!qwenProvider&&media?.endpoint===qwenProvider.endpoint&&media?.protocol==='openai-image'&&/^qwen-image-(?:2\.1-(?:turbo|pro)|3\.0(?:-pro)?)$/.test(name.trim());
+ useEffect(()=>{
+  if(!qwenMatch||!qwenProvider||mediaProtocolChosen)return;
+  setMedia(m=>({...m||{rates:{}},scope:'external',protocol:'qwen-audio-tts',endpoint:qwenProvider.endpoint,
+   voice:m?.voice||'longanhuan_v3.1',rates:{}}));
+  setMediaProtocolChosen(true);
+ },[qwenMatch,qwenProvider,mediaProtocolChosen]);
  function switchMediaProtocol(protocol:MediaBilling['protocol'],confirmed=false){
   if(!media||mediaProtocolChosen&&protocol===media.protocol)return;
   if(mediaProtocolChosen){
@@ -133,7 +151,10 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   }
   setPendingMediaProtocol(null);
   setMediaProtocolChosen(true);
-  setMedia({...media,protocol,...(mediaProtocolChosen?{endpoint:'',paths:undefined,imageOptions:undefined,voice:undefined}:{}),custom:protocol==='custom-json'?defaultCustomMedia():undefined});
+  setMedia({...media,protocol,...(mediaProtocolChosen?{endpoint:'',paths:undefined,imageOptions:undefined,voice:undefined,tokenRates:undefined}:{}),
+   ...(protocol==='qwen-audio-tts'&&qwenProvider?{scope:'external',endpoint:qwenProvider.endpoint,voice:'longanhuan_v3.1',rates:{}}:{}),
+   ...(protocol==='wan-t2v'&&qwenProvider?{scope:'external',endpoint:qwenProvider.endpoint}:{}), ...(protocol==='openai-image'&&qwenProvider&&/^qwen-image-(?:2\.1-(?:turbo|pro)|3\.0(?:-pro)?)$/.test(name.trim())?{scope:'external',endpoint:qwenProvider.endpoint}:{}),
+   custom:protocol==='custom-json'?defaultCustomMedia():undefined});
   setResult('');
   if(confirmed)requestAnimationFrame(()=>document.querySelector<HTMLElement>('[data-media-field="endpoint"]')?.focus());
  }
@@ -143,7 +164,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   !original.connection&&original.mediaBilling?.endpoint===p.endpoint));
  const managed=!!preset;
  function fail(section:ConfigSection,message:string,field?:string){
-  if(managed&&section==='connection')section='capabilities';
+  if(section==='connection'&&(field||managed))section='capabilities';
   setConfigSection(section);setDiscardPrompt(false);setResult(message);
   requestAnimationFrame(()=>{
    if(managed&&section==='capabilities'){
@@ -171,10 +192,12 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   }
   if(media&&mediaProtocolChosen&&!validMediaPaths(media.paths,media.protocol==='gateway',media.protocol==='grsai-image')){fail('connection','接口路径无效。请填写以 / 开头的相对路径，查询路径须包含 {id}。',validMediaPaths({create:media.paths?.create},true,false)?'result-path':'create-path');return}
   if(media&&mediaProtocolChosen&&!parameters){fail('connection','扩展参数须为有效 JSON 对象，仅支持普通标量参数，禁止密钥和受保护字段。','parameters');return}
-  if(media&&mediaProtocolChosen&&media.roles!==undefined&&!validMediaRoles(media.roles)){fail('connection','请至少选择一个可使用此媒体模型的角色。','role');return}
   if(media&&mediaProtocolChosen&&protocolSupports(media.protocol,'image-generation')&&!imageChoices){fail('connection','用户可选图片尺寸或质量格式无效，最多各填写 12 项。',imageChoicesFromText(imageChoicesText.sizes,'')?'qualities':'sizes');return}
   const textEnabled=supportsText(capabilities);
-  const cleanMedia=media&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))?{...media,parameters:parameters&&Object.keys(parameters).length?parameters:undefined,imageChoices:protocolSupports(media.protocol,'image-generation')&&imageChoices&&(imageChoices.sizes?.length||imageChoices.qualities?.length)?imageChoices:undefined,endpoint:media.endpoint.trim().replace(/\/+$/,''),rates:Object.fromEntries(Object.entries(media.rates).filter(([t,r])=>capabilities.tasks.includes(t as MediaTask)&&!!r&&protocolSupports(media.protocol,t as MediaTask)))}:undefined;
+  const speechPricing=media?.protocol==='qwen-audio-tts';
+  const pricingDraft=markupDraft(calculator,providerCosts);
+  const speechRates=speechPricing?calculateMarkupRates(markupCosts(pricingDraft,false,providerCosts),pointBasis.basis,markupPercent(pricingDraft.multiplier)):undefined;
+  const cleanMedia=media&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))?{...media,roles:undefined,...(speechPricing?{tokenRates:speechRates}:{}),parameters:parameters&&Object.keys(parameters).length?parameters:undefined,imageChoices:protocolSupports(media.protocol,'image-generation')&&imageChoices&&(imageChoices.sizes?.length||imageChoices.qualities?.length)?imageChoices:undefined,endpoint:media.endpoint.trim().replace(/\/+$/,''),rates:Object.fromEntries(Object.entries(media.rates).filter(([t,r])=>capabilities.tasks.includes(t as MediaTask)&&!!r&&protocolSupports(media.protocol,t as MediaTask)))}:undefined;
   if(!provider.trim()||provider.trim().length>80||!validModelName(name.trim())){fail('basic','请填写供应商和有效模型标识。模型标识仅使用字母、数字及 . _ : / -。');return}
   if(!validCapabilities(capabilities)){fail('capabilities','请选择有效用途并检查上下文窗口上限。');return}
   if(textEnabled&&!validConnection(connection)){fail('connection','请填写有效的接口基础地址。外部接口须使用 HTTPS，本地接口须使用本机或内网地址。');return}
@@ -183,11 +206,19 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   if(cleanMedia&&!validImageOptions(cleanMedia.imageOptions)){fail('connection','图片尺寸或质量格式无效，请检查服务商支持的值。',validImageOptions({size:cleanMedia.imageOptions?.size})?'quality':'size');return}
   if(cleanMedia?.protocol==='openai-speech'&&!/^[a-zA-Z0-9_-]{1,80}$/.test(cleanMedia.voice||'')){fail('connection','请填写服务商支持的有效音色标识。','voice');return}
   if(cleanMedia&&!validConnection({kind:cleanMedia.scope==='local'?'local-compatible':'cloud-compatible',endpoint:cleanMedia.endpoint})){fail('connection','外部接口须填写有效 HTTPS 基础地址，本地接口须使用本机或内网地址。','endpoint');return}
-  if(cleanMedia&&(!Object.keys(cleanMedia.rates).length||Object.values(cleanMedia.rates).some(r=>!validPointRate(r)))){const invalid=mediaTasks.find(t=>capabilities.tasks.includes(t)&&protocolSupports(cleanMedia.protocol,t)&&!!cleanMedia.rates[t]&&!validPointRate(cleanMedia.rates[t]!));fail('connection','请至少填写一项有效的正数媒体费率，最多 4 位整数和 4 位小数。',invalid?'rate-'+invalid:'rate-'+mediaTasks.find(t=>capabilities.tasks.includes(t)&&protocolSupports(cleanMedia.protocol,t)));return}
-  if(cleanMedia&&!capabilities.tasks.some(t=>protocolSupports(cleanMedia.protocol,t as MediaTask))){fail('connection','当前媒体协议不支持所选用途，请重新选择协议。');return}
-  if(cleanMedia&&!validMediaBilling(capabilities,cleanMedia)){fail('connection','请填写有效的媒体接口地址和所选用途的正数积分费率。');return}
-  if(!textEnabled&&!cleanMedia&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))){fail('connection','媒体模型须配置媒体调用接口和费率后保存。');return}
-  const pricingDraft=markupDraft(calculator,providerCosts);
+  if(cleanMedia?.protocol==='qwen-audio-tts'&&qwenProvider&&cleanMedia.endpoint!==qwenProvider.endpoint){fail('connection','百炼接口须使用当前供应商地址，请重新选择该协议。','protocol');return}
+  if(cleanMedia?.protocol==='openai-image'&&qwenProvider&&/^qwen-image-(?:2\.1-(?:turbo|pro)|3\.0(?:-pro)?)$/.test(name.trim())&&cleanMedia.endpoint===qwenProvider.endpoint&&(!stored(user.id,qwenProvider)||!workspaceFor(user.id,qwenProvider))){fail('connection','请先保存百炼业务空间和服务端密钥。','protocol');return} if(cleanMedia?.protocol==='wan-t2v'&&(!wanMatch||!qwenProvider||cleanMedia.endpoint!==qwenProvider.endpoint||!stored(user.id,qwenProvider)||!workspaceFor(user.id,qwenProvider))){
+   fail('connection','请使用匹配的百炼视频模型，并先保存供应商密钥和业务空间。','protocol');return;
+  }
+  if(cleanMedia?.protocol==='qwen-audio-tts'&&(!qwenMatch||!qwenProvider||!stored(user.id,qwenProvider)||!workspaceFor(user.id,qwenProvider))){
+   fail('capabilities','请先在供应商配置中将百炼业务空间和密钥保存到服务端。','protocol');return}
+  if(speechPricing&&!speechRates){
+   const issue=markupIssue(pricingDraft.externalInput,pricingDraft.externalOutput,pricingDraft.currency==='USD'?pricingDraft.exchange:undefined,markupPercent(pricingDraft.multiplier),pointBasis.basis);
+   fail('pricing',pointBasis.error||issue?.message||'请填写有效的语音 Token 成本和溢价。',issue?.field);return}
+  if(cleanMedia&&cleanMedia.protocol!=='qwen-audio-tts'&&(!Object.keys(cleanMedia.rates).length||Object.values(cleanMedia.rates).some(r=>!validPointRate(r)))){const invalid=mediaTasks.find(t=>capabilities.tasks.includes(t)&&protocolSupports(cleanMedia.protocol,t)&&!!cleanMedia.rates[t]&&!validPointRate(cleanMedia.rates[t]!));fail('pricing','请至少填写一项有效的正数媒体费率，最多 4 位整数和 4 位小数。','rate-'+(invalid||mediaTasks.find(t=>capabilities.tasks.includes(t)&&protocolSupports(cleanMedia.protocol,t))));return}
+  if(cleanMedia&&!capabilities.tasks.some(t=>protocolSupports(cleanMedia.protocol,t as MediaTask))){fail('connection','当前媒体协议不支持所选用途，请重新选择协议。','protocol');return}
+  if(cleanMedia&&!validMediaBilling(capabilities,cleanMedia)){fail('connection','请填写有效的媒体接口地址和所选用途的正数积分费率。','endpoint');return}
+  if(!textEnabled&&!cleanMedia&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))){fail('capabilities','媒体模型须配置媒体调用接口和费率后保存。');return}
   const autoCosts=markupCosts(pricingDraft,isLocalConnection(connection),providerCosts);
   const autoRates=calculateMarkupRates(autoCosts,pointBasis.basis,markupPercent(pricingDraft.multiplier));
   const localEstimate=isLocalConnection(connection)&&pricingDraft.localCostSource==='estimate';
@@ -219,12 +250,12 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   if(old&&JSON.stringify(old)!==editSnapshot.current.original){setResult('模型已在其他页面更新，请关闭窗口后重新打开配置。');return}
   const warnings:string[]=[];
   if(old&&!samePointRates(old.pointRates,rates))warnings.push('模型积分费率已修改，后续按模型计费的服务将使用新费率。');
-  if(old&&JSON.stringify(old.mediaBilling)!==JSON.stringify(cleanMedia))warnings.push('媒体配置、开放角色或费率已修改，将影响后续媒体生成。');
-  if(cleanMedia){const unavailable=mediaTasks.filter(t=>capabilities.tasks.includes(t)&&!cleanMedia.rates[t]);if(unavailable.length&&(!old||JSON.stringify(old.mediaBilling)!==JSON.stringify(cleanMedia)))warnings.push('以下用途尚未配置可用协议或费率：'+unavailable.map(t=>mediaTaskLabels[t]).join('、')+'。保存后这些用途无法生成。')}
+  if(old&&JSON.stringify(old.mediaBilling)!==JSON.stringify(cleanMedia))warnings.push('媒体配置或费率已修改，将影响后续媒体生成。');
+  if(cleanMedia&&cleanMedia.protocol!=='qwen-audio-tts'){const unavailable=mediaTasks.filter(t=>capabilities.tasks.includes(t)&&!cleanMedia.rates[t]);if(unavailable.length&&(!old||JSON.stringify(old.mediaBilling)!==JSON.stringify(cleanMedia)))warnings.push('以下用途尚未配置可用协议或费率：'+unavailable.map(t=>mediaTaskLabels[t]).join('、')+'。保存后这些用途无法生成。')}
   const changesReferences=!!old&&modelReferences(store,old.id).length>0&&(old.name!==name.trim()||old.provider!==provider.trim()||JSON.stringify(supportsText(old)?modelConnection(old):undefined)!==JSON.stringify(textEnabled?clean:undefined)||JSON.stringify({inputs:modelInputs(old),outputs:modelOutputs(old),tasks:declaredTasks(old),features:old.features||[],contextWindow:old.contextWindow})!==JSON.stringify(capabilities));
   if(!confirmed&&(changesReferences||warnings.length)){setReviewReferences(changesReferences);setReviewWarnings([...(changesReferences?['修改将影响以下引用。请确认新的模型和接口配置。']:[]),...warnings]);setReviewUpdate(true);setDiscardPrompt(false);setResult('');return}
   const id=old?.id??Math.max(store.nextModelId||1,...store.models.map(m=>m.id+1));
-  const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia||preset?.kind==='cloud-compatible'&&capabilities.tasks.some(t=>t==='embedding'||t==='rerank')),...(textEnabled||managed?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(textEnabled?{pricingMethod:'auto' as const}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(savedCosts.input!==''&&savedCosts.output!==''?{providerCosts:costs}:{}),...(textEnabled&&autoRates?{pricingCalculator:{...pricingDraft,pointsPerYuan:String(pointBasis.basis)}}:calculator?{pricingCalculator:calculator}:{})};
+  const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia||preset?.kind==='cloud-compatible'&&capabilities.tasks.some(t=>t==='embedding'||t==='rerank')),...(textEnabled||managed?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(textEnabled||speechPricing?{pricingMethod:'auto' as const}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(savedCosts.input!==''&&savedCosts.output!==''?{providerCosts:costs}:{}),...((textEnabled&&autoRates||speechRates)?{pricingCalculator:{...pricingDraft,pointsPerYuan:String(pointBasis.basis)}}:calculator?{pricingCalculator:calculator}:{})};
   setStore(audit({...store,...(!old?{nextModelId:id+1}:{}),models:old?store.models.map(m=>m.id===old.id?model:m):[...store.models,model]},actor,(old?'更新':'新增')+'模型 '+model.name));
   if(!old||old.provider!==model.provider)chooseVendor('');
   resetFilters();setPage(Math.floor((old?(old.provider===model.provider?visibleModels:store.models).findIndex(m=>m.id===id):store.models.length)/12)+1);
@@ -254,7 +285,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
     testSnapshot.current=JSON.stringify(next.models.find(x=>x.id===m.id));
     latestStore.current=next;setStore(next)
    }
-   await syncPlatformModels(platformModelSnapshot(next,actor.id));
+   await syncPlatformModels(platformModelSnapshot(next,actor.id),false,platformSpeechSnapshot(next,actor.id),platformBailianMediaSnapshot(next,actor.id));
    setResult('模型已启用并同步，师生可使用此模型。');
   }catch(e){setResult('同步未完成，请重试。'+(e instanceof Error?e.message:''))}
   finally{setPublishing(false)}
@@ -281,7 +312,9 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
      setTestResponse({text:r.text,model:r.model});
     }
    }else if(testMode!=='text'&&m.mediaBilling&&validMediaBilling(m,m.mediaBilling)){
-    const r=await generateMedia(m.mediaBilling,m.name,testMode,question,testMode==='image-generation'?1:5,key||shared,controller.signal);
+    const r=m.mediaBilling.protocol==='qwen-audio-tts'?await managedQwenSpeech(m.id,question,controller.signal):isManagedBailianMedia(m,testMode)?
+     await managedBailianMedia(m.id,testMode,question,testMode==='image-generation'?1:5,controller.signal):
+     await generateMedia(m.mediaBilling,m.name,testMode,question,testMode==='image-generation'?1:5,key||shared,controller.signal);
     if(!controller.signal.aborted){setPreview({url:URL.createObjectURL(r.blob),task:testMode});setResult('媒体测试成功。')}
    }else throw Error('当前媒体接口未配置。');
    if(!controller.signal.aborted)setChecks(d=>({...d,[m.id]:{snapshot:JSON.stringify(m),ok:true,time:new Date().toLocaleTimeString()}}));
@@ -292,14 +325,15 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  const current=store.models.find(m=>m.id===testing),currentConnection=current&&modelConnection(current);
  const shared=providerKey(user.id,current,testMode!=='text');
  const remoteTest=testMode==='text'&&serverModel(user.id,current);
- const savedKey=!!(shared||remoteTest);
+ const nativeTest=testMode!=='text'&&(testMode==='speech-synthesis'&&current?.mediaBilling?.protocol==='qwen-audio-tts'||isManagedBailianMedia(current,testMode));
+ const savedKey=!!(shared||remoteTest||nativeTest);
  const testProvider=providers.find(p=>p.name===current?.provider);
  const localTest=testMode==='text'?isLocalConnection(currentConnection):current?.mediaBilling?.scope==='local';
  const showKey=otherKey||(!savedKey&&!testProvider&&!localTest);
  const configureTestProvider=()=>{if(!testProvider)return;chooseVendor(testProvider.name);setProviderShortcut(n=>n+1);resetFilters();close()};
  const testModes:('text'|MediaTask)[]=current?[
   ...(configuredModel(current)?['text' as const]:[]),
-  ...(validMediaBilling(current,current.mediaBilling)?mediaTasks.filter(t=>!!current.mediaBilling?.rates[t]):[])
+  ...(validMediaBilling(current,current.mediaBilling)?mediaTasks.filter(t=>current.mediaBilling?.protocol==='qwen-audio-tts'?t==='speech-synthesis':!!current.mediaBilling?.rates[t]):[])
  ]:[];
  const testChanged=testing!==null&&(!current||JSON.stringify(current)!==testSnapshot.current);
  useEffect(()=>{if(testChanged){abort.current?.abort();setKey('');setResult('');setTestResponse(undefined);setPreview(undefined);setBusy(false)}},[testChanged]);
@@ -310,7 +344,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  useProviderAccess(user.id);
  const [keysVersion,updateKeys]=useState(0);
  const providerState=platformProviderState(user.id);
- const syncSnapshot=JSON.stringify(platformModelSnapshot(store,user.id));
+ const syncSnapshot=JSON.stringify({text:platformModelSnapshot(store,user.id),speech:platformSpeechSnapshot(store,user.id),media:platformBailianMediaSnapshot(store,user.id)});
  const [syncError,setSyncError]=useState(''),[syncRetry,setSyncRetry]=useState(0);
  const [published,setPublished]=useState<Model[]|null>(null);
  const [catalogGuard,setCatalogGuard]=useState<'loading'|'ready'|'conflict'|'error'>('loading');
@@ -348,7 +382,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
     next={...current,models,nextModelId:Math.max(current.nextModelId||1,...models.map(m=>m.id+1))};
     persistEditorStore(next,current);latestStore.current=next;setStore(next);
    }
-   await syncPlatformModels(platformModelSnapshot(next,user.id));
+   await syncPlatformModels(platformModelSnapshot(next,user.id),false,platformSpeechSnapshot(next,user.id),platformBailianMediaSnapshot(next,user.id));
    setCatalogGuard('ready');setSyncError('');notify('模型目录已同步。');
   }catch(e){setSyncError(e instanceof Error?e.message:'同步失败，请重试。')}
  }
@@ -357,11 +391,12 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   if(catalogGuard!=='ready'||providerState==='unavailable'||!canManageAdminPage(store,user,'模型管理'))return;
   const signature=JSON.stringify([syncSnapshot,providerState,keysVersion,syncRetry]);
   const initial=syncedSnapshot.current===undefined;
-  if(initial&&syncSnapshot==='[]')return;
+  if(initial&&!JSON.parse(syncSnapshot).text.length&&!JSON.parse(syncSnapshot).speech.length&&!JSON.parse(syncSnapshot).media.length)return;
   if(syncedSnapshot.current===signature)return;
   let active=true;
   const timer=window.setTimeout(()=>{
-   syncPlatformModels(JSON.parse(syncSnapshot),initial).then(()=>{if(active){syncedSnapshot.current=signature;setSyncError('')}})
+   const snapshot=JSON.parse(syncSnapshot);
+   syncPlatformModels(snapshot.text,initial,snapshot.speech,snapshot.media).then(()=>{if(active){syncedSnapshot.current=signature;setSyncError('')}})
     .catch(e=>{if(active)setSyncError(e instanceof Error?e.message:'模型目录同步失败。')});
   },400);
   return()=>{active=false;window.clearTimeout(timer)};
@@ -389,27 +424,34 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <label className="field">{connection.kind==='ollama'?'Ollama 服务地址':'接口基础地址'}<input required type="url" value={connection.endpoint||''} placeholder={connection.kind==='ollama'?'http://localhost:11434':isLocalConnection(connection)?'http://localhost:8000/v1':'https://api.example.com/v1'} onChange={e=>setConnection({...connection,endpoint:e.target.value})}/><small className="muted">{connection.kind==='ollama'?'自动请求 /api/chat。':connection.kind==='anthropic'?'自动追加 /messages。':connection.kind==='gemini'?'填写版本基础地址，自动追加模型路径。':'自动追加 /chat/completions。'}{isLocalConnection(connection)?' 使用本机或内网地址。':' 外部地址须使用 HTTPS。'}</small></label>}
  {connection.kind!=='grsai'&&!!connection.endpoint&&!validConnection(connection)&&<p role="alert">请填写有效的{isLocalConnection(connection)?'本机或内网':'HTTPS'}基础地址。地址不能包含密钥、查询参数或完整请求路径。</p>}
  </>}
+
+<ConfigHelp>仅同一供应商的匹配地址可复用密钥。自定义地址需单独提供密钥。</ConfigHelp></>:null;
+
+ const mediaFields=editing!==null?<>
  {capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))&&<section className="media-config">
-  <div className="media-config-header"><div><h4>媒体调用与计费</h4><p>配置媒体服务、开放范围及积分费率。</p></div>
-  <label className="media-enable"><input type="checkbox" role="switch" checked={!!media} onChange={e=>{if(e.target.checked){setMedia(mediaDraft.current||{scope:'external',protocol:'gateway',endpoint:preset?.endpoint||'',rates:{}});setMediaProtocolChosen(mediaProtocolDraft.current)}else{mediaDraft.current=media;mediaProtocolDraft.current=mediaProtocolChosen;setMedia(undefined);setMediaProtocolChosen(false)}}}/>启用媒体调用</label></div>
-  {media&&<div className="media-config-body"><div className="media-subheading">01 · 接口接入</div><div className="media-config-grid"><label className="field">接入类型<select value={media.scope} onChange={e=>setMedia({...media,scope:e.target.value as MediaBilling['scope']})}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
+  <div className="media-config-header"><div><h4>媒体接口</h4><p>已选择媒体用途，请配置接口。积分费率在「计费设置」中统一管理。</p></div></div>
+   {media&&<div className="media-config-body"><div className="media-config-grid"><label className="field">接入类型<select value={media.scope} onChange={e=>setMedia({...media,scope:e.target.value as MediaBilling['scope']})}><option value="external">外部接口</option><option value="local">本地接口</option></select></label>
    <label className="field">媒体接口协议<select data-media-field="protocol" value={mediaProtocolChosen?media.protocol:''} onChange={e=>switchMediaProtocol(e.target.value as MediaBilling['protocol'])}>
     <option value="" disabled>请选择服务商支持的接口协议</option>
-    {([['通用协议',['openai-image','openai-speech','gateway','custom-json']],['厂商专用协议',['grsai-image']]] as const).map(([group,items])=>{
-     const options=items.filter(p=>mediaProtocolChosen&&p===media.protocol||capabilities.tasks.some(t=>protocolSupports(p,t as MediaTask)));
+    {([['通用协议',['openai-image','openai-speech','gateway','custom-json']],['厂商专用协议',['grsai-image','qwen-audio-tts','wan-t2v']]] as const).map(([group,items])=>{
+     const options=items.filter(p=>(p!=='qwen-audio-tts'||qwenMatch)&&(p!=='wan-t2v'||wanMatch)&&(mediaProtocolChosen&&p===media.protocol||capabilities.tasks.some(t=>protocolSupports(p,t as MediaTask))));
      return options.length?<optgroup key={group} label={group}>{options.map(p=><option key={p} value={p} disabled={!capabilities.tasks.some(t=>protocolSupports(p,t as MediaTask))}>{mediaProtocols[p].label}</option>)}</optgroup>:null;
     })}</select></label></div>
    <p className="media-hint">按服务商文档选择协议。未列出的同步 JSON 接口可选择「自定义 JSON 接口」。</p>
    {pendingMediaProtocol&&<div className="media-switch-notice" role="alert">
-    <div><strong>切换至 {mediaProtocols[pendingMediaProtocol].label}</strong><p>将清除当前地址、路径、扩展参数及图片设置。开放角色和费率会保留，请重新核对。</p></div>
+     <div><strong>切换至 {mediaProtocols[pendingMediaProtocol].label}</strong><p>将清除当前地址、路径、扩展参数及图片设置。请重新核对计费设置。</p></div>
     <div className="media-switch-actions"><button type="button" ref={protocolCancelRef} onClick={cancelMediaSwitch}>保留当前协议</button>
      <button type="button" className="primary" onClick={()=>switchMediaProtocol(pendingMediaProtocol,true)}>确认切换</button></div>
    </div>}
    {!mediaProtocolChosen&&<details className="model-protocol-help"><summary>如何选择接口协议</summary><p>兼容 /images/generations 或 /audio/speech 时选择对应协议。同步 JSON 接口可映射字段。异步任务可通过自建媒体任务网关接入。厂商专用协议须与文档匹配。</p></details>}
    {mediaProtocolChosen&&<>
+   {media.protocol==='qwen-audio-tts'&&<div className="model-config-guide"><strong>百炼接口已匹配</strong><p>复用供应商服务端密钥和业务空间。{qwenProvider&&workspaceFor(user.id,qwenProvider)?'业务空间已配置。':'请先在供应商配置保存业务空间和密钥。'}</p></div>}
+   {(media.protocol==='wan-t2v'||managedImage)&&<div className="model-config-guide"><strong>百炼服务端接入</strong><p>使用供应商保存的密钥与业务空间。{media.protocol==='wan-t2v'?'视频按秒计费，固定 720P、16:9。':'图片使用模型默认尺寸，按张计费。'}</p></div>}
+   {media.protocol==='qwen-audio-tts'&&<label className="field">默认音色 ID<input data-media-field="voice" value={media.voice||''} placeholder="例如 longanhuan_v3.1" onChange={e=>setMedia({...media,voice:e.target.value})}/><small className="muted">填写与模型和地域匹配的百炼音色 ID。</small></label>}
    {media.protocol==='openai-speech'&&<label className="field">音色标识<input required data-media-field="voice" value={media.voice||''} placeholder="例如 alloy" onChange={e=>setMedia({...media,voice:e.target.value})}/></label>}
-   <label className="field">媒体接口基础地址<input required type="url" data-media-field="endpoint" value={media.endpoint} placeholder={media.scope==='local'?'http://localhost:8000':'https://api.example.com/v1'} onChange={e=>setMedia({...media,endpoint:e.target.value})}/></label>
-   {media.protocol!=='grsai-image'&&<details className="model-protocol-help"><summary>自定义接口路径（选填）</summary>
+   {media.protocol!=='qwen-audio-tts'&&<label className="field">媒体接口基础地址<input required type="url" data-media-field="endpoint" value={media.endpoint} placeholder={media.scope==='local'?'http://localhost:8000':'https://api.example.com/v1'} onChange={e=>setMedia({...media,endpoint:e.target.value})}/></label>}
+   {media.protocol!=='qwen-audio-tts'&&connection.kind!=='grsai'&&!!connection.endpoint&&media.endpoint!==connection.endpoint&&validConnection(connection)&&<div className="media-endpoint-reuse"><button type="button" onClick={()=>setMedia({...media,scope:isLocalConnection(connection)?'local':'external',endpoint:connection.endpoint||''})}>使用文本接口地址</button><small className="muted">仅在媒体服务使用同一基础地址时选择。</small></div>}
+   {media.protocol!=='grsai-image'&&media.protocol!=='qwen-audio-tts'&&media.protocol!=='wan-t2v'&&!managedImage&&<details className="model-protocol-help"><summary>自定义接口路径（选填）</summary>
     <label className="field">生成路径<input data-media-field="create-path" value={media.paths?.create||''} placeholder={media.protocol==='custom-json'?'/generate':media.protocol==='gateway'?'/jobs':media.protocol==='openai-image'?'/images/generations':'/audio/speech'} onChange={e=>setMedia({...media,paths:{...media.paths,create:e.target.value||undefined}})}/></label>
     {media.protocol==='gateway'&&<label className="field">任务查询路径<input data-media-field="result-path" value={media.paths?.result||''} placeholder="/jobs/{id}" onChange={e=>setMedia({...media,paths:{...media.paths, result:e.target.value||undefined}})}/></label>}
     <p>{media.protocol==='gateway'?'路径相对于基础地址，查询路径须包含 {id}。':'生成路径相对于基础地址。'}请求和响应格式须与所选协议兼容。</p>
@@ -418,12 +460,12 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
    {media.protocol==='custom-json'&&<CustomMediaFields value={media.custom||defaultCustomMedia()} timed={capabilities.tasks.some(t=>t==='speech-synthesis'||t==='video-generation')} multiple={mediaTasks.filter(t=>capabilities.tasks.includes(t)&&!!media.rates[t]).length>1} onChange={custom=>setMedia({...media,custom})}/>}
    <p className="media-hint">{mediaProtocols[media.protocol]?.help}</p>
    {!!media.endpoint&&!validConnection({kind:media.scope==='local'?'local-compatible':'cloud-compatible',endpoint:media.endpoint})&&<p role="alert">外部接口须使用 HTTPS；本地接口须为本机或内网地址。请移除密钥、查询参数和片段。</p>}
-   <details className="model-protocol-help"><summary>高级请求参数（选填）</summary><label className="field">扩展参数 JSON<textarea data-media-field="parameters" aria-label="扩展参数 JSON" value={mediaParametersText} maxLength={8000} placeholder={'{\n  "seed": 123\n}'} onChange={e=>setMediaParametersText(e.target.value)}/></label><p>按服务商文档填写普通字符串、数字或布尔值。模型、提示词、密钥和计费控制字段由平台管理。</p>{!parseMediaParameters(mediaParametersText)&&<p role="alert">参数格式无效，请检查 JSON 和受保护字段。</p>}</details>
+   {media.protocol!=='wan-t2v'&&!managedImage&&<details className="model-protocol-help"><summary>高级请求参数（选填）</summary><label className="field">扩展参数 JSON<textarea data-media-field="parameters" aria-label="扩展参数 JSON" value={mediaParametersText} maxLength={8000} placeholder={'{\n  "seed": 123\n}'} onChange={e=>setMediaParametersText(e.target.value)}/></label><p>按服务商文档填写普通字符串、数字或布尔值。模型、提示词、密钥和计费控制字段由平台管理。</p>{!parseMediaParameters(mediaParametersText)&&<p role="alert">参数格式无效，请检查 JSON 和受保护字段。</p>}</details>}
    {!capabilities.tasks.some(t=>protocolSupports(media.protocol,t as MediaTask))&&<p role="alert">用途已变更，请选择支持当前用途的媒体协议。</p>}
    {capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask)&&!protocolSupports(media.protocol,t as MediaTask))&&<p role="status" className="muted">当前协议不支持所选的部分媒体用途。请使用支持这些用途的网关，或为其他用途单独新增模型配置。</p>}
    {!!media.endpoint&&!mediaEndpointIssue(media.protocol,media.endpoint)&&validMediaPaths(media.paths,media.protocol==='gateway',media.protocol==='grsai-image')&&<div className="media-endpoint-preview"><small>请求地址预览</small><code>{mediaRequestDestination(media.protocol,media.endpoint,media.paths)}</code></div>}
    {mediaEndpointIssue(media.protocol,media.endpoint)&&<small className="muted">{mediaEndpointIssue(media.protocol,media.endpoint)}</small>}
-   {(media.protocol==='grsai-image'||media.protocol==='openai-image')&&<>
+   {(media.protocol==='grsai-image'||media.protocol==='openai-image')&&!managedImage&&<>
     <label className="field">图片尺寸或比例（选填）<input data-media-field="size" value={media.imageOptions?.size||''} maxLength={12} placeholder={media.protocol==='grsai-image'?'默认 1024x1024':'由服务商决定，例如 1024x1024'} onChange={e=>setMedia({...media,imageOptions:{...media.imageOptions,size:e.target.value||undefined}})}/></label>
     <label className="field">图片质量（选填）<input data-media-field="quality" value={media.imageOptions?.quality||''} maxLength={24} placeholder={media.protocol==='grsai-image'?'默认 auto':'填写服务商支持的值'} onChange={e=>setMedia({...media,imageOptions:{...media.imageOptions,quality:e.target.value||undefined}})}/></label>
     <p className="muted">尺寸和质量须符合所选模型文档。浏览器下载图片需要图片服务允许跨域。</p>
@@ -434,15 +476,10 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
      {!imageChoicesFromText(imageChoicesText.sizes,imageChoicesText.qualities)&&<p role="alert">选项格式无效或重复，每项最多填写 12 个值。</p>}
     </details>
    </>}
-   <div className="media-subheading">02 · 使用范围</div><div className="field"><span>开放角色</span><div className="cap-role-checks">{mediaRoles.map(role=><label className="source" key={role}><input type="checkbox" data-media-field="role" checked={(media.roles??mediaRoles).includes(role)} onChange={e=>{const roles=media.roles??[...mediaRoles];setMedia({...media,roles:e.target.checked?[...roles,role]:roles.filter(r=>r!==role)})}}/>{role}</label>)}</div><small className="muted">仅向选中的角色开放此媒体服务。访客通过已发布服务使用。</small></div>
-   {media.roles!==undefined&&!validMediaRoles(media.roles)&&<p role="alert">请至少选择一个开放角色。</p>}
-   <div className="media-subheading">03 · 积分费率</div><div className="media-config-grid">{mediaTasks.filter(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)).map(t=><label className="field" key={t}>{mediaTaskLabels[t]}（积分 / {mediaUnits[t]}）<input inputMode="decimal" data-media-field={"rate-"+t} value={media.rates[t]||''} placeholder="填写正数费率" onChange={e=>setMedia({...media,rates:{...media.rates,[t]:e.target.value}})}/></label>)}</div>
-   {mediaTasks.some(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)&&!!media.rates[t]&&!validPointRate(media.rates[t]!))&&<p role="alert">费率须大于 0，最多 4 位整数和 4 位小数。</p>}
-   {Object.keys(media.rates).some(t=>!protocolSupports(media.protocol,t as MediaTask))&&<p role="status" className="muted">当前协议不支持的费率将在保存时移除。</p>}
-   <p className="media-hint">图片按张计费，音频和视频按实际返回的整秒数计费。至少填写一项费率。</p></>}</div>}
+   <p className="media-hint">模型供平台按业务流程调用，访问权限由具体服务管理。</p>
+   </>}</div>}
  </section>}
-<ConfigHelp>仅同一供应商的匹配地址可复用密钥。自定义地址需单独提供密钥。</ConfigHelp></>:null;
-
+ </>:null;
  return <section className="table-wrap model-catalog"><div className="course-list-toolbar"><div><h2>模型目录</h2><p className="muted">共 {store.models.length} 个模型 · {store.models.filter(m=>m.enabled).length} 个已启用 · {store.models.filter(m=>!declaredTasks(m).length).length} 个待确认能力</p><p className="muted">课程答疑和技能创建自动使用已启用、具备文本能力和积分费率的服务端模型。</p>{syncError&&<p role="alert">模型目录同步失败 · {syncError} <button onClick={()=>setSyncRetry(n=>n+1)}>重试同步</button></p>}</div><button className="primary" onClick={()=>edit()}>＋ 新增模型</button></div>
    {catalogGuard==='conflict'&&<div className="model-catalog-recovery" role="status">
     <strong>本地目录与已发布目录不同</strong>
@@ -479,7 +516,9 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  }}/>}
  <table className="model-catalog-table"  aria-label="模型目录"><tbody>
  {filtered.slice((currentPage-1)*12,currentPage*12).map(m=><ModelCatalogRow key={m.id} model={m} check={checks[m.id]}
-  onEdit={()=>edit(m)} onTest={()=>{testSnapshot.current=JSON.stringify(m);setTesting(m.id);setTestMode(configuredModel(m)?'text':mediaTasks.find(t=>!!m.mediaBilling?.rates[t])!);setQuestion(configuredModel(m)?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setKey('');setPreview(undefined)}}
+  onEdit={()=>edit(m)} onTest={()=>{testSnapshot.current=JSON.stringify(m);setTesting(m.id);
+   setTestMode(configuredModel(m)?'text':m.mediaBilling?.protocol==='qwen-audio-tts'?'speech-synthesis':mediaTasks.find(t=>!!m.mediaBilling?.rates[t])!);
+   setQuestion(configuredModel(m)?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setKey('');setPreview(undefined)}}
   onToggle={()=>toggle(m)} onDelete={()=>{setDeleting(m.id);setResult('')}}/>)}
  </tbody></table>
  {!filtered.length&&<p className="empty">{store.models.length?'没有符合筛选条件的模型。':'暂无模型，请新增模型。'}</p>}
@@ -505,15 +544,29 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <div className="model-config-field"><label className="field">模型标识<input aria-describedby="model-id-help" required maxLength={150} value={name} placeholder="服务端使用的模型 ID" onChange={e=>setName(e.target.value)}/></label><small id="model-id-help">填写服务端识别的 ID，区分大小写。可从服务商模型列表复制。</small></div>
 </>}</ModelConfigPanel>
  {!managed&&<ModelConfigPanel id="connection" active={configSection}>{connectionFields}</ModelConfigPanel>}
- <ModelConfigPanel id="capabilities" active={configSection}><div className="model-config-guide"><strong>按模型文档选择</strong><p>先勾选模型用途，所需的输入和输出类型会自动选中。只有模型确实支持时才开启高级能力。</p></div> <ModelCapabilityEditor value={capabilities} onChange={next=>{setCapabilities(next);if(media&&
-  !next.tasks.some(t=>protocolSupports(media.protocol,t as MediaTask)))setResult('媒体用途已变更，请在接口接入中确认协议。')}}/>
-
- {managed&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))&&<details className="vendor-advanced"><summary>高级设置 · 媒体调用与计费</summary>{connectionFields}</details>}
+ <ModelConfigPanel id="capabilities" active={configSection}><div className="model-config-guide"><strong>按模型文档选择</strong><p>先勾选模型用途，所需的输入和输出类型会自动选中。只有模型确实支持时才开启高级能力。</p></div> <ModelCapabilityEditor value={capabilities} mediaConfiguration={mediaFields} onChange={next=>{
+   setCapabilities(next);
+   const hasMedia=next.tasks.some(t=>mediaTasks.includes(t as MediaTask));
+   if(hasMedia&&!media){
+    setMedia(mediaDraft.current||{scope:isLocalConnection(connection)?'local':'external',protocol:'gateway',endpoint:connection.kind==='grsai'?'':connection.endpoint||'',rates:{}});
+    setMediaProtocolChosen(mediaProtocolDraft.current);
+   }else if(!hasMedia&&media){
+    mediaDraft.current=media;mediaProtocolDraft.current=mediaProtocolChosen;
+    setMedia(undefined);setMediaProtocolChosen(false);setPendingMediaProtocol(null);
+   }
+  }}/>
  </ModelConfigPanel>
- <ModelConfigPanel id="pricing" active={configSection}>{supportsText(capabilities)?<>
-  <ModelMarkupEditor pendingCurrency={pendingCurrency} setPendingCurrency={setPendingCurrency} local={isLocalConnection(connection)} draft={markupDraft(calculator,providerCosts)} basis={pointBasis.basis} basisLoading={pointBasis.loading} basisError={pointBasis.error} onRefresh={pointBasis.refresh} localCosts={providerCosts} onLocalCosts={setProviderCosts} onChange={setCalculator}/>
+ <ModelConfigPanel id="pricing" active={configSection}>
+ {(supportsText(capabilities)||media?.protocol==='qwen-audio-tts')&&<>
+  <ModelMarkupEditor pendingCurrency={pendingCurrency} setPendingCurrency={setPendingCurrency} local={media?.protocol==='qwen-audio-tts'?false:isLocalConnection(connection)} draft={markupDraft(calculator,providerCosts)} basis={pointBasis.basis} basisLoading={pointBasis.loading} basisError={pointBasis.error} onRefresh={pointBasis.refresh} localCosts={providerCosts} onLocalCosts={setProviderCosts} onChange={setCalculator}/>
   {pointRates.inputRate&&!calculateMarkupRates(markupCosts(markupDraft(calculator,providerCosts),isLocalConnection(connection),providerCosts),pointBasis.basis,markupPercent(markupDraft(calculator,providerCosts).multiplier))&&<p className="muted">此模型已有历史费率。请填写有效成本后保存，以启用自动定价。</p>}
- </>:<ConfigHelp>当前未选择文本对话用途。媒体按张或秒计费，请在媒体调用设置中配置。</ConfigHelp>}</ModelConfigPanel></div></div>{(result||discardPrompt||reviewUpdate)&&<div className="model-config-feedback">{result&&<p role="alert">{result}</p>}
+ </>}
+ {media&&mediaProtocolChosen&&media.protocol!=='qwen-audio-tts'&&<section className="model-config-guide">
+  <strong>媒体用量费率</strong><p>按供应商计费单位设置图片、音频或视频费率。</p>
+  <div className="media-config-grid">{mediaTasks.filter(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)).map(t=><label className="field" key={t}>{mediaTaskLabels[t]}（积分 / {mediaUnits[t]}）<input inputMode="decimal" data-media-field={"rate-"+t} value={media.rates[t]||''} placeholder="填写正数费率" onChange={e=>setMedia({...media,rates:{...media.rates,[t]:e.target.value}})}/></label>)}</div>
+ </section>}
+ {!supportsText(capabilities)&&!media&&<ConfigHelp>当前用途无需配置 Token 费率。</ConfigHelp>}
+ </ModelConfigPanel></div></div>{(result||discardPrompt||reviewUpdate)&&<div className="model-config-feedback">{result&&<p role="alert">{result}</p>}
  {discardPrompt&&<div role="alert"><strong>放弃尚未保存的修改？</strong><p>本次填写的内容将丢失。</p></div>}
  {reviewUpdate&&<div role="alert"><strong>请确认保存</strong>{reviewWarnings.map(w=><p key={w}>{w}</p>)}{reviewReferences&&!!updateRefs.length&&<ul>{updateRefs.map((ref,i)=><li key={i}>{ref}</li>)}</ul>}</div>}</div>}
  <div className="modal-actions">{discardPrompt?<><button type="button" autoFocus onClick={()=>setDiscardPrompt(false)}>继续编辑</button><button type="button" className="danger" onClick={close}>放弃修改</button></>:reviewUpdate?<><button type="button" onClick={()=>setReviewUpdate(false)}>返回修改</button><button className="primary" type="button" onClick={()=>save(true)}>确认保存</button></>:<><button type="button" onClick={dismiss}>取消</button><button className="primary" type="submit" disabled={!!pendingMediaProtocol||!!pendingCurrency}>保存模型</button></>}</div>
@@ -524,18 +577,18 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <div className="model-test-model"><small>当前模型</small><strong>{current.name}</strong><span>{current.provider}</span></div>
  {testModes.length>1?<label className="field">测试类型<select value={testMode} disabled={busy||testChanged} onChange={e=>{const mode=e.target.value as 'text'|MediaTask;setTestMode(mode);setQuestion(mode==='text'?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setTestResponse(undefined);setPreview(undefined);setKey('');setOtherKey(false)}}>
  {configuredModel(current)&&<option value="text">文本对话</option>}
- {validMediaBilling(current,current.mediaBilling)&&mediaTasks.filter(t=>!!current.mediaBilling?.rates[t]).map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}
+ {validMediaBilling(current,current.mediaBilling)&&mediaTasks.filter(t=>current.mediaBilling?.protocol==='qwen-audio-tts'?t==='speech-synthesis':!!current.mediaBilling?.rates[t]).map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}
  </select></label>:<p className="muted">测试类型 · {testMode==='text'?'文本对话':mediaTaskLabels[testMode]}</p>}
  <details className="model-test-endpoint"><summary>查看请求地址</summary><code>{testMode==='text'&&currentConnection?modelDestination(currentConnection,current.name):current.mediaBilling?mediaRequestDestination(current.mediaBilling.protocol,current.mediaBilling.endpoint,current.mediaBilling.paths):'未配置'}</code></details>
  <p className="model-test-notice">{(testMode==='text'?isLocalConnection(currentConnection):current.mediaBilling?.scope==='local')?'请求将从当前浏览器发送至配置的本地服务。localhost 指当前设备。HTTPS 页面可能无法访问 HTTP 服务。':testMode==='text'&&currentConnection?.transport==='proxy'?'测试将通过配置的代理发送密钥，可能产生费用。请确认代理可信。':'测试会向配置的云端发送问题和密钥，可能产生费用。请使用限额测试密钥。'}</p>
  {busy&&<p className="muted">停止等待后，服务仍可能已处理请求并计费。</p>}
  {testChanged&&<p role="alert">模型配置已变更。请关闭窗口并重新测试。</p>}
- {savedKey&&!otherKey&&<p role="status" className="muted">已使用供应商密钥，无需重复输入。</p>}
- {!savedKey&&!localTest&&testProvider&&!otherKey&&<p role="status" className="muted">未识别到可复用的供应商密钥。<button type="button" onClick={configureTestProvider}>前往供应商配置</button></p>}
- {!localTest&&(savedKey||testProvider)&&<button type="button" disabled={busy} onClick={()=>{setOtherKey(!otherKey);setKey('');setResult('');setTestResponse(undefined);setPreview(undefined)}}>{otherKey?'取消临时密钥':'使用其他密钥'}</button>}
+ {testMode!=='text'&&current.mediaBilling?.protocol==='qwen-audio-tts'?<p role="status" className="muted">通过服务端使用已发布的百炼配置，无需输入密钥。</p>:savedKey&&!otherKey&&<p role="status" className="muted">已使用供应商密钥，无需重复输入。</p>}
+ {current.mediaBilling?.protocol!=='qwen-audio-tts'&&!savedKey&&!localTest&&testProvider&&!otherKey&&<p role="status" className="muted">未识别到可复用的供应商密钥。<button type="button" onClick={configureTestProvider}>前往供应商配置</button></p>}
+ {!nativeTest&&!localTest&&(savedKey||testProvider)&&<button type="button" disabled={busy} onClick={()=>{setOtherKey(!otherKey);setKey('');setResult('');setTestResponse(undefined);setPreview(undefined)}}>{otherKey?'取消临时密钥':'使用其他密钥'}</button>}
  {showKey&&<label className="field">{otherKey?'临时 API Key':'API Key'}{localTest?'（可选）':''}<input type="password" autoComplete="off" disabled={busy||testChanged} required={!localTest} value={key} onChange={e=>{setKey(e.target.value);setResult('');setTestResponse(undefined);setPreview(undefined)}}/>{otherKey&&<small className="muted">仅用于本次测试，关闭窗口后清除。</small>}</label>}
  <label className="field">{testMode==='text'?'测试问题':'生成内容'}<textarea required disabled={busy||testChanged} maxLength={2000} value={question} onChange={e=>{setQuestion(e.target.value);setResult('');setTestResponse(undefined);setCopyStatus('');setPreview(undefined)}}/></label>
- {testMode!=='text'&&<p className="muted">测试将生成真实媒体，可能产生供应商费用。{testMode==='image-generation'?'请求生成 1 张图片。':current.mediaBilling?.protocol==='openai-speech'?'语音长度由输入内容决定。':'请求的音视频时长上限为 5 秒。'}此测试不扣平台积分。</p>}
+ {testMode!=='text'&&<p className="muted">测试将生成真实媒体，可能产生供应商费用。{testMode==='image-generation'?'请求生成 1 张图片。':['openai-speech','qwen-audio-tts'].includes(current.mediaBilling?.protocol||'')?'语音长度由输入内容决定。':'请求的音视频时长上限为 5 秒。'}此测试不扣平台积分。</p>}
  </section>
  <section className="model-test-output" aria-label="测试结果">
   <div className="model-test-output-head"><div className="model-test-section-title"><h3>测试结果</h3><p>模型回复和生成的媒体将在这里显示。</p></div>

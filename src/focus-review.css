@@ -1,0 +1,21 @@
+.focus-review-panel{padding:14px 16px;border:1px solid #ddd8f3;border-radius:12px;background:#f8f6ff;margin:8px 0;color:#38334e}
+.focus-review-heading,.focus-review-row,.focus-review-actions{display:flex;align-items:center;gap:10px}
+.focus-review-heading,.focus-review-row{justify-content:space-between}
+.focus-review-heading strong{font-size:15px;color:#49378f}
+.focus-review-heading p,.focus-review-panel>p{font-size:13px;color:#62627a;margin:4px 0}
+.focus-review-heading>button{padding:3px 9px;background:transparent;border:0;font-size:19px;color:#62578b}
+.focus-review-list{display:grid;gap:0;margin-top:8px;max-height:260px;overflow:auto}
+.focus-review-row{padding:10px 0;border-top:1px solid #e4e0f3}
+.focus-review-row>div:first-child{min-width:0;flex:1}
+.focus-review-row b,.focus-review-row small{display:block;overflow-wrap:anywhere}
+.focus-review-row small{font-size:12px;color:#68677e;line-height:1.5}
+.focus-review-actions{flex-wrap:wrap;gap:6px}
+.focus-review-actions button,.focus-review-panel>button{font-size:12px;color:#514098;background:white;border:1px solid #d8d0ef;border-radius:7px;padding:6px 10px}
+@media(max-width:720px){.focus-review-row{align-items:flex-start;flex-direction:column}}
+
+.focus-review-search,.focus-review-pages{display:flex;align-items:center;gap:8px;margin-top:8px}
+.focus-review-search{font-size:12px;color:#625b7c}
+.focus-review-search input{min-width:0;max-width:240px;padding:5px 8px;font-size:12px}
+.focus-review-pages small{margin-right:auto;color:#68677e}
+.focus-review-pages button{padding:4px 8px;font-size:12px}
+.focus-review-hint{font-size:12px;color:#68677e}

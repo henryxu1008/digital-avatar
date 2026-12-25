@@ -55,13 +55,34 @@ test('new submenus do not inherit an existing group grant',()=>{
 
 test('an order-only role cannot create platform products',()=>{
  let s=seedStore();const root=activeUser(s,'A001');
- s=saveAdminRole(s,root,{id:'R-ORDER001',name:'订单专员',groups:['资源运营管理'],pages:['服务结算'],enabled:true});
+ s=saveAdminRole(s,root,{id:'R-ORDER001',name:'订单专员',groups:['积分与账务'],pages:['服务结算'],enabled:true});
  s=saveUser(s,root,{id:'A-ORDER01',name:'订单账号',phone:'19900008886',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:'R-ORDER001'});
  const user=activeUser(s,'A-ORDER01');
  assert.ok(canPage(user,'管理端','服务结算',s));
  assert.ok(canPage(user,'管理端','订单管理',s));
  assert.ok(!canPage(user,'管理端','商品管理',s));
  assert.equal(savePlatformService(s,user,[],{agentId:'',name:'越权草稿',description:'',category:'',inputRate:'',outputRate:''},false),s);
+});
+
+test('moving service settlement preserves old grants without granting account access',()=>{
+ let s=seedStore();
+ s=migrateAdminRolePages({...s,adminRoles:[{id:'R-LEGACY01',name:'旧结算员',groups:['资源运营管理'],pages:['服务结算'],enabled:true}]});
+ const role=s.adminRoles[0];
+ assert.deepEqual(role.groups,['积分与账务']);assert.deepEqual(role.pages,['服务结算']);
+ s=saveUser(s,activeUser(s,'A001'),{id:'A-LEGACY01',name:'结算账号',phone:'19900008884',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:role.id});
+ const user=activeUser(s,'A-LEGACY01');
+ assert.ok(canPage(user,'管理端','服务结算',s));
+ assert.ok(!canPage(user,'管理端','积分与账务',s));
+ assert.ok(!canPage(user,'管理端','商品管理',s));
+});
+
+test('reconciliation-only users can open the account workspace without wallet access',()=>{
+ let s=seedStore(),root=activeUser(s,'A001');
+ s=saveAdminRole(s,root,{id:'R-RECON001',name:'核查员',groups:['积分与账务'],pages:['对账管理'],enabled:true});
+ s=saveUser(s,root,{id:'A-RECON01',name:'核查账号',phone:'19900008883',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:'R-RECON001'});
+ const user=activeUser(s,'A-RECON01');
+ assert.ok(canPage(user,'管理端','积分与账务',s));
+ assert.ok(!canPage(user,'管理端','服务结算',s));
 });
 
 test('retired local model page is removed without granting broader permissions',()=>{

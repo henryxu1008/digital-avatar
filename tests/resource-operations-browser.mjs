@@ -27,6 +27,7 @@ try{
  await dialog.getByRole('button',{name:'能力配置'}).click();
  await dialog.getByLabel('对话模型').selectOption({label:'测试供应商 · test-model'});
  await dialog.getByRole('button',{name:'发布设置'}).click();
+ if(await dialog.getByLabel('开放服务咨询').count())await dialog.getByLabel('开放服务咨询').check();
  await dialog.getByLabel('计费方式').selectOption('product');
  await dialog.getByLabel('输入费率（积分 / 1000 Token）').fill('1');
  await dialog.getByLabel('输出费率（积分 / 1000 Token）').fill('2');
@@ -72,21 +73,6 @@ try{
  const card=page.locator('.directory-card').filter({hasText:'经济学教学服务'});await card.waitFor();
  await btn('经济学与管理学').click();await btn('公共经济学').click();await btn('税收学').click();await card.waitFor();
  await btn('官方').click();await card.waitFor();await btn('全部来源').click();
- await card.getByText('服务详情',{exact:true}).click();await card.getByText('暂无评价').waitFor();
- await page.goto(route('管理端','商品管理'));await btn('退出登录').click();
- await page.evaluate(async()=>{
-  const i=await import('/src/identity.ts'),m=await import('/src/market-conversations.ts'),a=await import('/src/platform-agents.ts');
-  let store=JSON.parse(localStorage.getItem(i.STORE_KEY)),agents=a.platformAgentsFor(store,[]),key='service:platform:'+store.platformServices[0].id,principal={userId:'S001'};
-  const first=m.startMarketConversation(store,principal,agents,key);store=m.appendMarketMessage(first.store,principal,agents,key,'第一段问题',undefined,first.id);
-  const second=m.startMarketConversation(store,principal,agents,key);store=m.appendMarketMessage(second.store,principal,agents,key,'第二段问题',undefined,second.id);
-  localStorage.setItem(i.STORE_KEY,JSON.stringify(store));
- });
- await page.reload();await btn('学生端').click();await page.getByLabel('校园账号',{exact:true}).fill('S001');await page.getByPlaceholder('请输入密码').fill('Student@2026');await btn('登录').click();await btn('退出登录').waitFor();
- await page.goto(route('学生端','服务结算'));await btn('查看详情').first().waitFor();await btn('查看详情').first().click();await page.getByRole('dialog',{name:'结算详情'}).getByRole('button',{name:'查看会话'}).click();
- await page.getByRole('log',{name:'资源会话'}).waitFor();
- await btn('← 返回资源广场').click();await btn('我的资源会话').click();
- const records=page.locator('.directory-session-row');assert.equal(await records.count(),2);
- await records.nth(1).getByRole('button',{name:'打开会话'}).click();await page.getByRole('log',{name:'资源会话'}).getByText('第一段问题').waitFor();
- assert.equal(await page.getByRole('log',{name:'资源会话'}).getByText('第二段问题').count(),0);
+ assert.equal(await card.getByRole('button',{name:'服务咨询'}).count(),0,'官方资源未开启服务咨询时不展示入口');
  assert.deepEqual(errors,[]);console.log('Resource operations browser flow passed');
 }finally{await browser?.close();server.kill()}

@@ -144,3 +144,19 @@
  .student-learning-analysis .study-knowledge-row{align-items:flex-start}
  .student-learning-analysis .study-knowledge-actions{justify-content:flex-start}
 }
+
+/* Keep each analytics row aligned and use a quieter, consistent card system. */
+.student-learning-analysis .student-study-grid.study-grid-compact{
+ grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;
+}
+.student-learning-analysis .student-study-grid.study-grid-compact>.study-compact{
+ display:flex;flex-direction:column;min-height:0;padding:20px 22px;
+ border-color:#e5e6ef;border-radius:15px;box-shadow:0 3px 14px #28245407;
+}
+.student-learning-analysis .student-study-grid.study-grid-compact>.study-compact>.course-list-toolbar{min-height:40px;margin-bottom:9px}
+.student-learning-analysis .study-grid-compact .course-list-toolbar h2{font-size:17px;letter-spacing:-.01em}
+.student-learning-analysis .study-metrics .metric{min-height:122px;padding:18px 20px;border:1px solid #ffffffa8;border-radius:15px}
+.student-learning-analysis .study-metrics .metric>strong{font-size:29px;margin:6px 0}
+@media(max-width:1250px){
+ .student-learning-analysis .student-study-grid.study-grid-compact{grid-template-columns:minmax(0,1fr)}
+}

@@ -28,7 +28,7 @@ try{
  await dialog.getByRole('button',{name:'创建小组'}).click();dialog=page.getByRole('dialog',{name:'创建小组讨论'});
  await dialog.getByPlaceholder('例如：第一章案例讨论').fill('学生自建组');
  await dialog.getByRole('button',{name:/显示更多学生/}).click();
- await dialog.getByLabel('搜索讨论学生').fill('202609');await dialog.getByRole('checkbox',{name:/跨班同学/}).check();
+ await dialog.getByLabel('搜索讨论同学').fill('202609');await dialog.getByRole('checkbox',{name:/跨班同学/}).check();
  page.once('dialog',d=>d.dismiss());await dialog.getByRole('button',{name:'创建小组'}).click();
  assert.equal(await dialog.isVisible(),true);assert.equal(await workspace.getByLabel('会话消息').inputValue(),'尚未发送的草稿');
  page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'创建小组'}).click();
@@ -42,13 +42,13 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S009'));await page.reload();
  await workspace.getByRole('button',{name:'小组讨论',exact:true}).click();dialog=page.getByRole('dialog',{name:'小组讨论'});
  await dialog.getByRole('button',{name:/学生自建组/}).click();await workspace.getByRole('button',{name:'查看成员'}).click();
- dialog=page.getByRole('dialog',{name:'小组成员'});await dialog.getByRole('button',{name:'退出小组'}).click();
+ dialog=page.getByRole('dialog',{name:'小组成员'});await dialog.getByRole('button',{name:'退出小组'}).click();await dialog.getByRole('button',{name:'返回',exact:true}).click();await dialog.getByRole('button',{name:'退出小组'}).click();
  await dialog.getByRole('button',{name:'确认退出'}).click();
  await page.waitForFunction(()=>{const r=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').discussionRooms?.find(r=>r.name==='学生自建组');return r&&!r.studentIds.includes('S009')});
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));await page.reload();
  await workspace.getByRole('button',{name:'小组讨论',exact:true}).click();dialog=page.getByRole('dialog',{name:'小组讨论'});
  await dialog.getByRole('button',{name:/学生自建组/}).click();await workspace.getByRole('button',{name:'成员管理'}).click();
- dialog=page.getByRole('dialog',{name:'小组成员'});await dialog.getByRole('button',{name:'解散小组'}).click();
+ dialog=page.getByRole('dialog',{name:'小组成员'});await dialog.getByRole('button',{name:'解散小组'}).click();await dialog.getByRole('button',{name:'返回',exact:true}).click();await dialog.getByRole('button',{name:'解散小组'}).waitFor();await dialog.getByRole('button',{name:'解散小组'}).click();
  await dialog.getByRole('button',{name:'确认解散'}).click();
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').discussionRooms?.some(r=>r.name==='学生自建组'&&r.closedAt));
  assert.deepEqual(errors,[]);

@@ -15,7 +15,7 @@ try{
  browser=await chromium.launch();
  for(const [user,pageName,cloud] of [['S001','学习驾驶仓'],['T001','会话工作区'],['S001','学习驾驶仓',true]]){
   if(cloud)store.models[0]={...store.models[0],provider:'阿里云百炼（北京）',connection:{kind:'cloud-compatible',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1'}};
-  const page=await browser.newPage();let payload;
+  const page=await browser.newPage();let payload;let releaseReply;const replyGate=new Promise(resolve=>{releaseReply=resolve});
   if(cloud)await page.route('**/api/skill-gateway',async route=>{
    const body=route.request().postDataJSON();
    if(body.action==='course-ai-available')return route.fulfill({json:{managed:true,configs:[{modelId:901,model:'test-model',revision:1,enabled:true,inputRate:'1',outputRate:'2'}]}});
@@ -24,15 +24,27 @@ try{
   });
   await page.route('http://localhost:9876/v1/chat/completions',async route=>{
    payload=route.request().postDataJSON();
+   await replyGate;
    await route.fulfill({json:{model:'test-model',choices:[{message:{content:'测试回复'}}],usage:{prompt_tokens:100,completion_tokens:50}}});
   });
   await page.goto(origin);
   await page.evaluate(({store,user})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',user)},{store,user});
   await page.goto(origin+'/#/'+encodeURIComponent(activeUser(store,user).role)+'/'+encodeURIComponent(pageName));await page.reload();
   const workspace=page.locator('.conversation-home');await workspace.waitFor();
-  await workspace.getByLabel('会话消息').fill('请解释公共经济学');
+  const shortMessage='你好，你知道什么是财政学吗';
+  await workspace.getByLabel('会话消息').fill(shortMessage);
   await workspace.getByRole('button',{name:/发送/}).click();
+  if(!cloud){
+   await workspace.getByRole('log').getByText(shortMessage,{exact:true}).waitFor();
+   assert.equal(await workspace.getByLabel('会话消息').inputValue(),'');
+   await workspace.getByLabel('会话消息').fill('下一条草稿');
+   releaseReply();
+  }
   await workspace.getByText('测试回复',{exact:true}).waitFor();
+  const bubble=workspace.locator('.market-message.from-user .market-bubble').filter({hasText:shortMessage}).first();
+  const lines=await bubble.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size});
+  assert.equal(lines,1,'short user messages should fit on one line');
+  if(!cloud){assert.equal(await workspace.getByLabel('会话消息').inputValue(),'下一条草稿');await workspace.getByLabel('会话消息').fill('')}
   assert.equal(cloud?payload.modelId:payload.model,cloud?901:'test-model');
   await workspace.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('公共产品具有非排他性。')});
   await workspace.getByLabel('会话消息').fill('总结附件');

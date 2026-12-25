@@ -3,7 +3,7 @@ import type {Store,User,Ledger} from './identity.ts';
 import {activeUser,isFull,audit,roundPoints,courseIds as courseIdsForDraft,learningModes,defaultSceneGuidance} from './identity.ts';
 import type {LearningMode} from './identity.ts';
 import {skillsFor} from './student-skills.ts';
-import {spendablePoints,sharedDebitParts} from './wallet-allocation.ts';
+import {spendablePoints,debitParts} from './wallet-allocation.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {validServicePolicy,validTokenRate,enabledServiceCategories,usesModelRates,validMarkupMultiplier} from './service-policy.ts';
 import {contentBlocked} from './content-safety.ts';
@@ -11,7 +11,7 @@ import {avatarBlocked} from './avatar-moderation.ts';
 import type {ServicePolicy} from './service-policy.ts';
 import {personalitySnapshot,validPersonality} from './avatar-personality.ts';
 import type {PersonalitySnapshot} from './avatar-personality.ts';
-import {productKnowledgeIssue,productKnowledgeOptions} from './product-knowledge.ts';
+import {productKnowledgeIssue,productKnowledgeOptions,productMountedKnowledge} from './product-knowledge.ts';
 import type {ProductKnowledgeGrant} from './product-knowledge.ts';
 import {snapshotProductSkill,validProductSkillSnapshot} from './product-skill-snapshot.ts';
 import type {ProductSkillSnapshot} from './product-skill-snapshot.ts';
@@ -19,7 +19,7 @@ export type PersonalityRevision={candidate:PersonalitySnapshot;status:'待审核
 export type PersonalityRevisionRecord={candidate:PersonalitySnapshot;status:'已通过'|'审核未通过'|'已撤回'|'已替换';submittedAt:string;reviewedAt:string;note?:string};
 export type TrainingProductStatus='草稿'|'待审核'|'审核未通过'|'已发布'|'已下架';
 export type CourseAssistantSettings={welcome:string;thinking:boolean;search:boolean;guidance?:Partial<Record<LearningMode,string>>};
-export type TrainingProduct={consultationEnabled?:boolean;id:string;name:string;description:string;avatarId:number;skillId:string;price:string;policy?:ServicePolicy;assistantSettings?:CourseAssistantSettings;personality?:PersonalitySnapshot;personalityRevision?:PersonalityRevision;personalityRevisionHistory?:PersonalityRevisionRecord[];skillSnapshot?:ProductSkillSnapshot;knowledgeGrants?:ProductKnowledgeGrant[];status:TrainingProductStatus;updatedAt:string;reviewNote?:string;versions?:Omit<TrainingProduct,'versions'>[]};
+export type TrainingProduct={consultationEnabled?:boolean;id:string;name:string;description:string;avatarId:number;skillId:string;price:string;policy?:ServicePolicy;assistantSettings?:CourseAssistantSettings;personality?:PersonalitySnapshot;personalityRevision?:PersonalityRevision;personalityRevisionHistory?:PersonalityRevisionRecord[];skillSnapshot?:ProductSkillSnapshot;knowledgeGrants?:ProductKnowledgeGrant[];knowledgeMountSnapshot?:{id:string;name:string}[];status:TrainingProductStatus;updatedAt:string;reviewNote?:string;versions?:Omit<TrainingProduct,'versions'>[]};
 export type TrainingProductInput=Omit<TrainingProduct,'id'|'status'|'updatedAt'>&{id?:string};
 export type TrainingOrder={id:string;productId:string;productName:string;price:string;status:'待确认'|'待执行'|'执行中'|'已交付'|'已退款'|'异常待处理'|'已取消';createdAt:string;result?:string;taskId?:string;refundId?:string;buyerId?:string;sellerId?:string;productVersion?:string;input?:string;sourceSessionId?:string;sourceAvatarId?:number;sourceKind?:'资源广场会话'};
 function productTime(previous?:string){const last=previous?Date.parse(previous):0;return new Date(Math.max(Date.now(),Number.isFinite(last)?last+1:0)).toISOString()}
@@ -93,7 +93,7 @@ export function saveTrainingProduct(s:Store,u:User,d:TrainingProductInput,partia
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id),name=d.name.trim(),description=d.description.trim(),price=d.price.trim();
  if(!owner||(partial?trainingDraftSaveIssue(s,u,d):trainingDraftIssue(s,u,d)))return s;
  const prior=old?(({versions,...snapshot})=>snapshot)(old):undefined;
- const item:TrainingProduct={personalityRevisionHistory:old?.personalityRevisionHistory,consultationEnabled:d.consultationEnabled,id:old?.id||crypto.randomUUID(),name,description,avatarId:d.avatarId,skillId:d.skillId,price:price?Number(price).toFixed(4):'',policy:d.policy,assistantSettings:d.policy?.courseId!==undefined?d.assistantSettings:undefined,knowledgeGrants:d.knowledgeGrants?.map(g=>({...g})),status:'草稿',updatedAt:productTime(old?.updatedAt),versions:prior?[prior,...(old?.versions||[])]:undefined};
+ const item:TrainingProduct={personalityRevisionHistory:old?.personalityRevisionHistory,consultationEnabled:d.policy?.courseId!==undefined?false:(d.consultationEnabled??old?.consultationEnabled??true),id:old?.id||crypto.randomUUID(),name,description,avatarId:d.avatarId,skillId:d.skillId,price:price?Number(price).toFixed(4):'',policy:d.policy,assistantSettings:d.policy?.courseId!==undefined?d.assistantSettings:undefined,knowledgeGrants:d.knowledgeGrants?.map(g=>({...g})),status:'草稿',updatedAt:productTime(old?.updatedAt),versions:prior?[prior,...(old?.versions||[])]:undefined};
  return {...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:old?all.map(x=>x.id===item.id?item:x):[item,...all]}}};
 }
 function closePendingPersonality(p:TrainingProduct):Partial<TrainingProduct>{
@@ -116,11 +116,12 @@ export function changeTrainingProduct(s:Store,u:User,id:string,action:'submit'|'
  if(!owner||!item)return s;
  const personality=action==='submit'?personalitySnapshot(owner.avatars.find(a=>a.id===item.avatarId)||{}):undefined;
  const skillSnapshot=action==='submit'?snapshotProductSkill(skillsFor(s,u).find(k=>k.id===item.skillId)):undefined;
+ const knowledgeMountSnapshot=action==='submit'?productMountedKnowledge(s,u,item).map(({id,name})=>({id,name})):undefined;
  if(action==='submit'&&(!['草稿','审核未通过','已下架'].includes(item.status)||!skillSnapshot||trainingPublishIssue(s,u,{...item,personality,skillSnapshot})))return s;
  if(action==='withdraw'&&item.status!=='待审核')return s;
  if(action==='unpublish'&&item.status!=='已发布')return s;
  if(action==='remove'&&(!['草稿','审核未通过','已下架'].includes(item.status)||trainingRemovalIssue(s,u,id)))return s;
- const next:Store={...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:action==='remove'?all.filter(x=>x.id!==id):all.map(x=>x.id===id?{...x,...((action==='submit'&&['审核未通过','已下架'].includes(x.status)||action==='unpublish')?{versions:previousVersion(x)}:{}),...(action==='unpublish'?closePendingPersonality(x):{}),...(action==='submit'?{reviewNote:undefined,personality,skillSnapshot}:{}),status:action==='submit'?(x.policy?.courseId!==undefined?'已发布':'待审核'):action==='unpublish'?'已下架':'草稿',updatedAt:productTime(x.updatedAt)}:x)}}};
+ const next:Store={...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:action==='remove'?all.filter(x=>x.id!==id):all.map(x=>x.id===id?{...x,...((action==='submit'&&['审核未通过','已下架'].includes(x.status)||action==='unpublish')?{versions:previousVersion(x)}:{}),...(action==='unpublish'?closePendingPersonality(x):{}),...(action==='submit'?{reviewNote:undefined,personality,skillSnapshot,knowledgeMountSnapshot}:{}),status:action==='submit'?(x.policy?.courseId!==undefined?'已发布':'待审核'):action==='unpublish'?'已下架':'草稿',updatedAt:productTime(x.updatedAt)}:x)}}};
  return audit(next,activeUser(s,u.id)!,({submit:'提交',withdraw:'撤回',remove:'删除',unpublish:'下架'} as const)[action]+'智能服务 '+item.name+' · '+id);
 }
 
@@ -141,7 +142,7 @@ export function publishedProducts(s:Store,u:User){
 }
 export function postPoints(s:Store,id:string,amount:number,reason:string,refundParts?:Ledger['walletParts'],options?:{courseId?:number;walletKind?:Ledger['walletKind']}):Store{
  const p=s.personal[id];if(!p)return s;const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
- const walletParts=amount<0?sharedDebitParts(p.ledger,-amount):refundParts;
+ const walletParts=amount<0?debitParts(p.ledger,-amount):refundParts;
  return {...s,personal:{...s.personal,[id]:{...p,points:roundPoints(p.points+amount),ledger:[{id:time,amount,reason,walletParts,...options},...p.ledger]}}};
 }
 

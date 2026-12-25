@@ -20,6 +20,8 @@ for(const name of ['提纲商品甲','提纲商品乙']){
  store=reviewTrainingProduct(store,admin,teacher.id,id,true,'通过');
  keys.push('service:'+teacher.id+':'+id);
 }
+const localModel=store.models.find(m=>m.enabled)||store.models[0];
+localModel.name='local-test';localModel.provider='local';localModel.connection={kind:'ollama',endpoint:'http://127.0.0.1:11434'};localModel.pointRates={inputRate:'1',outputRate:'2'};localModel.inputs=['text'];localModel.outputs=['text'];localModel.tasks=['chat'];
 const origin='http://127.0.0.1:4213',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4213','--strictPort'],{stdio:'ignore'});
 let browser;
 try{
@@ -28,6 +30,7 @@ try{
  const context=await browser.newContext({viewport:{width:1600,height:900}}),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin);
+ await page.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:localModel.id,model:localModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'测试回复。',inputTokens:2,outputTokens:3,model:localModel.name}})});
  await page.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store,id:student.id});
  await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');

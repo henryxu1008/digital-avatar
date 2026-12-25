@@ -1,76 +1,87 @@
 .learning-hero-art {
-  position: relative;
-  width: min(34%, 380px);
-  height: 190px;
-  flex: 0 0 auto;
-  isolation: isolate;
-  perspective: 720px;
-  pointer-events: none;
+  position:relative; width:min(32%, 340px); height:180px;
+  flex:0 0 auto; isolation:isolate; pointer-events:none;
 }
-.learning-art-glow {
-  position: absolute; inset: 8% 2%;
-  background: radial-gradient(ellipse, #9c84ff70 0%, #b9a7ff38 42%, transparent 72%);
-  filter: blur(7px);
+.knowledge-art-halo {
+  position:absolute; inset:8% 0;
+  background:radial-gradient(ellipse,#a994ff55,#c8b9ff28 43%,transparent 72%);
+  filter:blur(8px);
 }
-.learning-art-book-float {
-  position: absolute; width: 66%; height: 57%; left: 17%; bottom: 9%;
-  transform-style: preserve-3d;
-  animation: learning-book-float 5s ease-in-out infinite;
+.knowledge-art-scene {
+  position:absolute; left:50%; top:50%; width:260px; height:170px;
+  transform:translate(-50%,-50%); perspective:700px;
 }
-.learning-art-book {
-  position: absolute; inset: 0; display: flex;
-  transform: rotateX(48deg) rotateZ(-13deg);
-  transform-style: preserve-3d;
+.knowledge-art-orbit {
+  position:absolute; width:230px; height:86px; left:15px; top:44px;
+  border:1px solid #a48be680; border-radius:50%; transform:rotate(-17deg);
+  box-shadow:0 0 10px #9d86ed1c;
 }
-.learning-art-page {
-  position: relative; width: 50%; height: 100%;
-  background: linear-gradient(135deg,#fff 5%,#eeeaff 70%,#c5b8ff);
-  border: 1px solid #c3b4ff;
-  box-shadow: 0 5px 0 #8d75e7, 0 8px 0 #6045c3, 0 10px 13px #4e31ac45;
-  backface-visibility: hidden;
+.knowledge-art-book {
+  position:absolute; left:50%; top:47%; width:150px; height:100px;
+  margin:-50px 0 0 -75px; transform-style:preserve-3d;
+  animation:knowledge-book-turn 8s ease-in-out infinite;
 }
-.learning-art-page i {
-  position: absolute; inset: 19% 15%; opacity: .65;
-  background: repeating-linear-gradient(to bottom,#ab9de1 0 2px,transparent 2px 9px);
-  mask-image: linear-gradient(90deg,#000 75%,transparent);
+.knowledge-art-page {
+  position:absolute; top:0; width:50%; height:100%;
+  border:1px solid #bcaaf3; background:linear-gradient(135deg,#faf8ff,#e3dcff 75%,#c9baff);
+  box-shadow:0 2px 0 #c6b7f8,0 4px 0 #9c87e4,0 7px 0 #7054c7,0 10px 14px #6043b63b;
+  transform-style:preserve-3d;
 }
-.learning-art-page.page-left {border-radius: 7px 2px 2px 7px; transform-origin: right center; transform: rotateY(17deg)}
-.learning-art-page.page-right {border-radius: 2px 7px 7px 2px; transform-origin: left center; transform: rotateY(-17deg)}
-.learning-art-core-float {
-  --core-size: 48px;
-  position: absolute; top: 25%; left: calc(50% - var(--core-size)/2);
-  width: var(--core-size); height: var(--core-size);
-  transform-style: preserve-3d;
-  animation: learning-core-float 4s ease-in-out infinite;
+.knowledge-art-page:before {
+  content:""; position:absolute; inset:-3px -3px -8px; z-index:-1;
+  background:linear-gradient(135deg,#a58af8,#6444c5); border:1px solid #866cdd;
+  transform:translateZ(-5px); border-radius:6px;
 }
-.learning-art-core {
-  position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
-  animation: learning-core-spin 14s linear infinite;
+.knowledge-art-page > div {position:absolute;inset:6px;color:#9a89d1}
+.knowledge-art-page svg {width:100%;height:100%}
+.knowledge-page-left {
+  left:0; border-radius:8px 2px 2px 8px; transform-origin:right center;
+  transform:rotateY(22deg); background:linear-gradient(90deg,#f6f3ff,#e5ddff 70%,#b4a1ee);
 }
-.core-face {
-  position: absolute; inset: 0; display: grid; place-items: center;
-  border: 1px solid #d7caff; border-radius: 3px;
-  background: linear-gradient(145deg,#ad98ff,#6946da 75%,#5332ba);
-  backface-visibility: hidden;
+.knowledge-page-right {
+  right:0; border-radius:2px 8px 8px 2px; transform-origin:left center;
+  transform:rotateY(-22deg); background:linear-gradient(90deg,#c4b5f4,#f5f1ff 24%,#e8e1ff);
 }
-.core-front {transform: translateZ(calc(var(--core-size)/2))}
-.core-back {transform: rotateY(180deg) translateZ(calc(var(--core-size)/2)); background: #704ddb}
-.core-right {transform: rotateY(90deg) translateZ(calc(var(--core-size)/2)); background: linear-gradient(135deg,#795ae4,#4e2aaa)}
-.core-left {transform: rotateY(-90deg) translateZ(calc(var(--core-size)/2)); background: #9277ef}
-.core-top {transform: rotateX(90deg) translateZ(calc(var(--core-size)/2)); background: linear-gradient(135deg,#e4dbff,#a48afa)}
-.core-bottom {transform: rotateX(-90deg) translateZ(calc(var(--core-size)/2)); background: #5b39b7}
-.core-face i {width: 19px; height: 19px; border: 2px solid #f3edff; transform: rotate(45deg); box-shadow: inset 0 0 0 3px #9278ec}
-.learning-art-orbit {position: absolute; border: 1px solid #a68cfb80; border-radius: 50%}
-.orbit-back {width: 82%; height: 34%; left: 9%; top: 31%; transform: rotate(-14deg)}
-.orbit-front {width: 72%; height: 24%; left: 14%; bottom: 15%; transform: rotate(10deg); border-color: #b19af75c}
-.learning-art-spark {position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #a48bf7; box-shadow: 0 0 8px #9e82f9; animation: learning-spark 3s ease-in-out infinite}
-.spark-one {left: 13%; top: 32%}.spark-two {right: 13%; top: 22%; animation-delay: 1s}.spark-three {right: 18%; bottom: 15%; animation-delay: 2s}
-@keyframes learning-book-float {50% {transform: translateY(-4px)}}
-@keyframes learning-core-float {50% {transform: translateY(-7px)}}
-@keyframes learning-core-spin {from {transform: rotateX(-20deg) rotateY(25deg)} to {transform: rotateX(-20deg) rotateY(385deg)}}
-@keyframes learning-spark {50% {opacity: .45; transform: scale(.75)}}
-@media (prefers-reduced-motion: reduce) {
-  .learning-hero-art * {animation: none !important}
-  .learning-art-core {transform: rotateX(-20deg) rotateY(25deg)}
+.knowledge-art-node {
+  position:absolute; width:27px; height:27px; display:grid; place-items:center;
+  border:1px solid #b9a7f4; border-radius:9px; color:#7759d6;
+  background:linear-gradient(140deg,#fff,#e4dbff);
+  box-shadow:0 3px 8px #7556c52b;
 }
-@media (max-width: 650px) {.learning-hero-art {display: none}}
+.knowledge-art-node svg {width:17px;height:17px}
+.node-one {left:13px;top:39px;animation:knowledge-node-float 4s ease-in-out infinite}
+.node-two {right:13px;bottom:32px;animation:knowledge-node-float 5s ease-in-out infinite reverse}
+.knowledge-art-dot {position:absolute;right:31px;top:32px;width:5px;height:5px;border-radius:50%;background:#9b80e9}
+@keyframes knowledge-book-turn {
+  0%,100% {transform:rotateX(10deg) rotateY(-24deg) rotateZ(-9deg) translateY(0)}
+  50% {transform:rotateX(-5deg) rotateY(23deg) rotateZ(-5deg) translateY(-5px)}
+}
+@keyframes knowledge-node-float {50% {transform:translateY(-5px)}}
+@media(prefers-reduced-motion:reduce) {
+  .knowledge-art-book,.knowledge-art-node {animation:none}
+  .knowledge-art-book {transform:rotateX(10deg) rotateY(-24deg) rotateZ(-9deg)}
+}
+@media(max-width:800px) {
+  .learning-hero-art {width:26%;height:145px}
+  .knowledge-art-scene {transform:translate(-50%,-50%) scale(.72)}
+}
+@media(max-width:650px) {.learning-hero-art {display:none}}
+
+
+/* Nodes travel around the book on the same tilted knowledge orbit. */
+.knowledge-art-satellites {position:absolute;inset:0;transform:rotate(-17deg)}
+.knowledge-art-satellites .knowledge-art-node,
+.knowledge-art-satellites .knowledge-art-dot {
+  position:absolute;left:0;top:0;right:auto;bottom:auto;
+  offset-path:path("M 15 87 A 115 43 0 1 1 245 87 A 115 43 0 1 1 15 87");
+  offset-rotate:0deg;
+  animation:knowledge-orbit-travel 18s linear infinite;
+}
+.knowledge-art-satellites .node-two {animation-delay:-9s}
+.knowledge-art-satellites .knowledge-art-dot {animation-delay:-5s}
+@keyframes knowledge-orbit-travel {from {offset-distance:0%} to {offset-distance:100%}}
+@media(prefers-reduced-motion:reduce) {
+  .knowledge-art-satellites .knowledge-art-node,.knowledge-art-satellites .knowledge-art-dot {animation:none}
+  .knowledge-art-satellites .node-two {offset-distance:52%}
+  .knowledge-art-satellites .knowledge-art-dot {offset-distance:72%}
+}

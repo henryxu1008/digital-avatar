@@ -1,4 +1,5 @@
-import {ClipboardCheck,FileStack,FlaskConical,Gift,ListOrdered} from 'lucide-react';
+import {FlaskConical} from 'lucide-react';
+import {ExperimentGuideContent as ReadingGuide} from './experiment-reading-guide';
 import type {ReactNode} from 'react';
 import './experiment-guide-dialog.css';
 
@@ -12,27 +13,7 @@ export function ExperimentGuideHeading({title,context,onClose,eyebrow='实验项
  </div>;
 }
 
-export function ExperimentGuideContent({detail,progress,history,assignment=false}:{detail:Guide;progress?:ReactNode;history?:ReactNode;assignment?:boolean}){
- if(assignment)return <div className="experiment-assignment-overview">{progress}{history}</div>;
- return <div className="experiment-guide-body">
-  <section className="experiment-guide-main" aria-labelledby="experiment-guide-steps">
-   <div className="experiment-guide-section-heading"><span aria-hidden="true"><ListOrdered size={19}/></span><h3 id="experiment-guide-steps">实验步骤</h3></div>
-   <div className="experiment-guide-text">{detail.guide||'尚未填写'}</div>
-   {history}
-  </section>
-  <div className="experiment-guide-aside">
-   {progress}
-   <section className="experiment-guide-card">
-    <div className="experiment-guide-section-heading"><span aria-hidden="true"><FileStack size={18}/></span><h3>参考资料</h3></div>
-    <div className="experiment-guide-text">{detail.references||'尚未填写'}</div>
-   </section>
-   <section className="experiment-guide-card">
-    <div className="experiment-guide-section-heading"><span aria-hidden="true"><ClipboardCheck size={18}/></span><h3>验收标准</h3></div>
-    <div className="experiment-guide-text">{detail.acceptance||'尚未填写'}</div>
-   </section>
-   {!!detail.rewardPoints&&<section className="experiment-guide-reward">
-    <span aria-hidden="true"><Gift size={19}/></span><div><h3>完成奖励</h3><p>{detail.rewardPoints} 积分 · 验收通过后发放</p></div>
-   </section>}
-  </div>
- </div>;
+export function ExperimentGuideContent({detail,progress,history,summary,assignment=false}:{detail:Guide;progress?:ReactNode;history?:ReactNode;summary?:ReactNode;assignment?:boolean}){
+ if(assignment)return <div className="experiment-assignment-overview"><div className="experiment-assignment-main">{progress}{history}</div>{summary}</div>;
+ return <ReadingGuide detail={detail} progress={progress} history={history}/>;
 }

@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
-import {BookOpen,Database,Plus} from 'lucide-react';
+import {BookOpen,Database,Plus,ShieldCheck,Search,FileText,Link2,Globe2,LockKeyhole,Pencil,Trash2} from 'lucide-react';
 import type {Course,Store,User} from './identity';
-import {saveOfficialKnowledge,changeOfficialEntry,removeOfficialKnowledge,repairPersonalKnowledgeIndex,testOfficialKnowledge,officialKnowledgeImpact} from './official-knowledge';
+import {saveOfficialKnowledge,changeOfficialEntry,removeOfficialKnowledge,testOfficialKnowledge,officialKnowledgeImpact} from './official-knowledge';
 import type {OfficialKnowledge} from './official-knowledge';
 import {splitKnowledgeSections} from './personal-knowledge';
 import {prepareCourseFile,loadCourseFile,discardCourseFile,checkCourseFiles} from './course-files';
@@ -12,6 +12,8 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {canManageAdminPage} from './admin-roles';
 import {ManagementPagination,managementPageSlice} from './management-pagination';
 import './official-management.css';
+import './official-knowledge-workspace.css';
+import {KnowledgeOperations} from './knowledge-operations';
 import {useManagementLeaveGuard} from './use-management-leave-guard';
 import type {ManagementLeaveGuard} from './use-management-leave-guard';
 
@@ -60,16 +62,23 @@ export function OfficialKnowledgePanel({store,user,setStore,notify,leaveGuard}:{
  const removeBase=(k:OfficialKnowledge)=>{if(!window.confirm('删除此官方知识库及其资料？已挂载的知识库须先解除关联。'))return;if(commit(removeOfficialKnowledge(store,user,k.id),'知识库已删除')){setSelected('');k.entries.forEach(e=>{if(e.asset)void discardCourseFile(e.asset).catch(()=>{})})}};
  const removeEntry=(id:string)=>{if(!base||!confirmImpact(base.id,'删除资料后无法恢复',true))return;const asset=base.entries.find(e=>e.id===id)?.asset;if(commit(changeOfficialEntry(store,user,base.id,{type:'remove',id}),'资料已删除')&&asset)void discardCourseFile(asset).catch(()=>{})};
  if(!canManageAdminPage(store,user,'知识库治理'))return <p>当前账号无知识库管理权限。</p>;
- const privateBases=Object.entries(store.personal).flatMap(([owner,p])=>(p.knowledgeBases||[]).map(k=>({owner,k})));
+
  const filteredBases=bases.filter(k=>k.name.toLowerCase().includes(query.trim().toLowerCase()));
  const filteredEntries=(base?.entries||[]).filter(e=>e.title.toLowerCase().includes(query.trim().toLowerCase()));
- const filteredPrivate=privateBases.filter(({owner,k})=>(owner+' '+k.name).toLowerCase().includes(query.trim().toLowerCase()));
- return <section className="official-panel">
-  <div className="official-toolbar"><div><h1>知识库管理</h1><p>维护官方知识资料，查看授权范围内的知识库状态。</p></div></div>
-  <div className="official-tabs">{['官方知识库','授权治理'].map(t=><button key={t} className={tab===t?'active':''} aria-pressed={tab===t} onClick={()=>{setTab(t);setPage(0);setSelected('');setQuery('');setError('')}}>{t}</button>)}</div>
-  {tab==='官方知识库'&&!base&&<><div className="official-toolbar"><div><h2>官方知识库</h2><p>创建可供官方分身挂载的知识库。</p></div><button className="primary" onClick={()=>edit()}><Plus size={16}/> 新建知识库</button></div>
-   <div className="official-filters"><input aria-label="搜索官方知识库" placeholder="搜索知识库名称" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><small>共 {filteredBases.length} 个</small></div>
-   <div className="official-grid">{managementPageSlice(filteredBases,page).map(k=><article className="official-card" key={k.id}><div className="official-card-top"><span className="official-icon"><BookOpen size={22}/></span><span className={'official-status '+(k.enabled?'live':'')}>{k.enabled?'已启用':'已停用'}</span></div><h3>{k.name}</h3><p>{k.intro||'暂无简介'}</p><div className="official-meta">{k.visibility} · {k.entries.length} 份资料 · 挂载 {officialKnowledgeImpact(store,k.id).mountedOfficial+officialKnowledgeImpact(store,k.id).mountedPersonal} 个分身</div><div className="official-actions"><button onClick={()=>{setSelected(k.id);setPage(0)}}>查看资料</button><button onClick={()=>edit(k)}>编辑</button><button disabled={!officialKnowledgeImpact(store,k.id).canDelete} title={!officialKnowledgeImpact(store,k.id).canDelete?'请先解除分身关联':'删除知识库及全部资料'} onClick={()=>removeBase(k)}>删除</button></div></article>)}</div>
+
+ return <section className="official-panel official-knowledge-workspace">
+  <div className="okw-page-head"><div className="okw-page-icon"><BookOpen size={24}/></div><div><h1>知识库管理</h1><p>维护官方知识资料，查看授权范围内的知识库状态。</p></div></div>
+  <div className="official-tabs okw-tabs" aria-label="知识库管理分区">{['官方知识库','官方运维'].map(t=><button key={t} className={tab===t?'active':''} aria-pressed={tab===t} onClick={()=>{setTab(t);setPage(0);setSelected('');setQuery('');setError('')}}>{t==='官方知识库'?<BookOpen size={16}/>:<ShieldCheck size={16}/>} {t}</button>)}</div>
+  {tab==='官方知识库'&&!base&&<><div className="official-toolbar okw-section-head"><div><h2>官方知识库</h2><p>创建可供官方分身挂载的知识库。</p></div><button className="primary" onClick={()=>edit()}><Plus size={16}/> 新建知识库</button></div>
+   <div className="official-filters okw-filters"><label className="okw-search"><Search size={17}/><input type="search" aria-label="搜索官方知识库" placeholder="搜索知识库名称" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label><small>共 {filteredBases.length} 个知识库</small></div>
+   <div className="official-grid okw-grid">{managementPageSlice(filteredBases,page).map(k=>{
+    const impact=officialKnowledgeImpact(store,k.id);
+    return <article className="official-card okw-card" key={k.id}>
+     <div className="okw-card-heading"><span className="official-icon"><BookOpen size={21}/></span><span className={'official-status '+(k.enabled?'live':'')}>{k.enabled?'已启用':'已停用'}</span></div>
+     <div className="okw-card-copy"><h3 title={k.name}>{k.name}</h3><p>{k.intro||'暂无简介'}</p></div>
+     <div className="okw-metrics"><span title="使用范围">{k.visibility==='公开使用'?<Globe2 size={15}/>:<LockKeyhole size={15}/>} {k.visibility}</span><span title="资料数量"><FileText size={15}/> {k.entries.length} 份资料</span><span title="挂载分身数量"><Link2 size={15}/> {impact.mountedOfficial+impact.mountedPersonal} 个分身</span></div>
+     <div className="official-actions okw-card-actions"><button className="okw-view" onClick={()=>{setSelected(k.id);setPage(0)}}>查看资料</button><button onClick={()=>edit(k)}><Pencil size={14}/> 编辑</button><button className="okw-delete" disabled={!impact.canDelete} title={!impact.canDelete?'请先解除分身关联':'删除知识库及全部资料'} onClick={()=>removeBase(k)}><Trash2 size={14}/> 删除</button></div>
+    </article>})}</div>
    <ManagementPagination page={page} total={filteredBases.length} onChange={setPage}/>
    {!filteredBases.length&&<div className="official-empty"><BookOpen size={28}/><b>{bases.length?'暂无匹配的官方知识库':'还没有官方知识库'}</b><span>{bases.length?'调整搜索条件后重试。上方可清除搜索内容。':'新建知识库后添加资料。'}</span></div>}</>}
   {tab==='官方知识库'&&base&&<><div className="official-toolbar"><div><button onClick={()=>{setSelected('');setQuery('');setSearchTest('');setTestQuery('');setError('')}}>← 返回知识库</button><h2>{base.name}</h2><p>{base.intro} · {base.visibility} · {base.enabled?'已启用':'已停用'}</p></div><div className="official-actions"><button onClick={()=>edit(base)}>编辑信息</button><button className="primary" onClick={add}><Plus size={16}/> 添加资料</button></div></div>
@@ -78,8 +87,7 @@ export function OfficialKnowledgePanel({store,user,setStore,notify,leaveGuard}:{
    <div className="official-grid">{managementPageSlice(filteredEntries,page).map(e=><article className="official-card" key={e.id}><div className="official-card-top"><span className="official-icon"><Database size={20}/></span><span className={'official-status '+(e.enabled?'live':'')}>{e.enabled?'已启用':'已停用'}</span></div><h3>{e.title}</h3><p>{e.asset&&fileStates[e.asset.id]!=='ready'?(fileStates[e.asset.id]==='missing'?'原文缺失 · ':'原文待检查 · '):''}{e.indexLimited?'部分内容可检索 · ':''}{e.sections?.length||0} 个文本片段 · {new Date(e.updatedAt).toLocaleDateString()}</p><div className="official-actions"><button onClick={()=>{baseline.current=JSON.stringify({title:e.title,content:e.content,mode:e.asset?"file":"text",editId:e.id});setEditId(e.id);setTitle(e.title);setContent(e.content);setFile(undefined);setMode(e.asset?"file":"text");setError("");setEntry(true)}}>{e.asset?'替换文件':'编辑文本'}</button><button disabled={!!e.asset&&fileStates[e.asset.id]!=='ready'} onClick={()=>e.asset?setPreview(e.asset):setContentPreview({title:e.title,content:e.content})}>预览</button><button onClick={()=>{if(confirmImpact(base.id,e.enabled?'停用资料':'启用资料'))commit(changeOfficialEntry(store,user,base.id,{type:'toggle',id:e.id}),'资料状态已更新')}}>{e.enabled?'停用':'启用'}</button><button onClick={()=>removeEntry(e.id)}>删除</button></div></article>)}</div>
    <ManagementPagination page={page} total={filteredEntries.length} onChange={setPage}/>
    {!filteredEntries.length&&<div className="official-empty">{base.entries.length?'暂无匹配资料，请调整搜索。':'暂无资料，请添加文本或文件。'}</div>}</>}
-  {tab==='授权治理'&&<><div className="official-toolbar"><div><h2>个人知识库状态</h2><p>仅展示授权治理所需的元数据，资料内容由创建者管理。</p></div></div><div className="official-filters"><input aria-label="搜索账号或知识库" placeholder="搜索账号或知识库" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></div>
-   <div className="official-grid">{managementPageSlice(filteredPrivate,page).map(({owner,k})=><article className="official-card" key={owner+k.id}><span className="official-status">个人私有</span><h3>{k.name}</h3><p>账号 {owner} · {k.entries.length} 份资料</p><div className="official-actions"><button disabled={!k.entries.length} onClick={()=>{if(window.confirm('重建此知识库的本地文本索引？'))commit(repairPersonalKnowledgeIndex(store,user,owner,k.id),'索引已重建')}}>重建索引</button></div></article>)}</div><ManagementPagination page={page} total={filteredPrivate.length} onChange={setPage}/>{!filteredPrivate.length&&<div className="official-empty">{privateBases.length?'暂无匹配的个人知识库。':'暂无个人知识库记录。'}</div>}</>}
+  {tab==='官方运维'&&<KnowledgeOperations store={store} onRepair={id=>commit(changeOfficialEntry(store,user,id,{type:'repair'}),'索引已重建')}/>}
   {error&&!draft&&!entry&&<p role="alert" className="official-error">{error}</p>}
   {(draft||entry)&&<div className="overlay" onClick={close}><div ref={dialog} className="modal official-dialog compact" role="dialog" aria-modal="true" aria-label={entry?'添加资料':'知识库信息'} onClick={e=>e.stopPropagation()}>
    <div className="official-dialog-head"><h2>{entry?(editId?'编辑资料':'添加资料'):draft?.id?'编辑知识库':'新建知识库'}</h2><button aria-label="关闭" onClick={close} disabled={busy}>×</button></div>

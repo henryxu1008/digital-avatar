@@ -23,7 +23,7 @@ try{
  await dialog.getByLabel('技能分类').selectOption({index:1});
  await dialog.locator('input[type=file]').setInputFiles({name:'large.zip',mimeType:'application/zip',buffer:Buffer.from(zip,'base64')});
  await dialog.getByRole('button',{name:'导入并编辑'}).click();
- await page.getByRole('button',{name:'保存草稿'}).click();
+ await page.getByRole('button',{name:'保存草稿',exact:true}).click();
  await page.reload();
  await page.getByRole('heading',{name:'技能管理'}).waitFor();
  const result=await page.evaluate(async()=>{

@@ -11,8 +11,10 @@ import {validPersonality} from './avatar-personality.ts';
 import {officialKnowledgeIssue} from './official-knowledge.ts';
 import {contentBlocked} from './content-safety.ts';
 import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
+import {officialMcpIssue,officialAgentLinksIssue} from './official-capabilities.ts';
+import type {McpRef} from './platform-mcp.ts';
 
-export type PlatformAgentConfig={id:string;name:string;intro:string;prompt:string;modelId:number;knowledge:string;skillIds:string[];welcome:string;personality?:PersonalitySnapshot;knowledgeIds?:string[];image?:string;voicePresetId?:string};
+export type PlatformAgentConfig={id:string;name:string;intro:string;prompt:string;modelId:number;knowledge:string;skillIds:string[];welcome:string;personality?:PersonalitySnapshot;knowledgeIds?:string[];image?:string;voicePresetId?:string;mcpTools?:McpRef[];childAgentIds?:string[]};
 export type PlatformAgentInput=Omit<PlatformAgentConfig,'id'>;
 export const platformSkillOptions=(s:Store)=>platformSkills(s).filter(k=>k.enabled);
 /** Save the official avatar and its market listing together, keeping listing IDs stable. */
@@ -24,6 +26,7 @@ export function saveOfficialAvatar(s:Store,u:User,presets:DiscoverAgent[],produc
   input.personality&&!validPersonality(input.personality)||
   (input.modelId||publish)&&!s.models.some(m=>m.id===input.modelId&&m.enabled&&(!publish||configuredModel(m)))||
   input.skillIds.some(id=>!platformSkillOptions(s).some(k=>k.id===id))||
+  officialMcpIssue(s,input.mcpTools)||officialAgentLinksIssue(s,input.childAgentIds,old?.agentId)||
   officialKnowledgeIssue(s,input.knowledgeIds||[],publish)||
   !canManageAdminPage(s,actor,'知识库治理')&&(input.knowledgeIds||[]).some(id=>s.officialKnowledge?.find(k=>k.id===id)?.visibility==='内部使用'))return s;
  const shared=old&&(s.platformServices||[]).some(p=>p.id!==old.id&&p.agentId===old.agentId);
@@ -37,7 +40,7 @@ export function saveOfficialAvatar(s:Store,u:User,presets:DiscoverAgent[],produc
 }
 export function platformAgentsFor(s:Store,presets:DiscoverAgent[]):DiscoverAgent[]{
  const ids=new Set(presets.map(a=>a.id));
- return [...presets,...(s.platformAgents||[]).filter(a=>!ids.has(a.id)).map(a=>({id:a.id,name:a.name,intro:a.intro,welcome:a.welcome,category:'平台能力',tags:[],glyph:a.name.slice(0,1),tone:'violet'}))];
+ return [...presets,...(s.platformAgents||[]).filter(a=>!ids.has(a.id)).map(a=>({id:a.id,name:a.name,intro:a.intro,welcome:a.welcome,image:a.image,category:'平台能力',tags:[],glyph:a.name.slice(0,1),tone:'violet'}))];
 }
 export function savePlatformProductWithAgent(s:Store,u:User,presets:DiscoverAgent[],product:Omit<PlatformService,'id'|'version'|'published'>&{id?:string},agent:PlatformAgentInput|undefined,publish:boolean):Store{
  const actor=activeUser(s,u.id);if(!actor||!canManageAdminPage(s,actor,'商品管理'))return s;

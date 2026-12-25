@@ -21,13 +21,13 @@ try{
  assert.equal(await page.locator('.sw-table tbody tr').count(),2);
  if(process.env.SETTLEMENT_SCREENSHOT)await page.screenshot({path:process.env.SETTLEMENT_SCREENSHOT,fullPage:true});
  await btn('查看详情').first().click();await page.getByRole('dialog',{name:'结算详情'}).waitFor();await page.keyboard.press('Escape');
- await page.getByRole('tab',{name:'待核对'}).click();assert.equal(await page.locator('.sw-table tbody tr').count(),1);
+ await page.getByRole('tab',{name:'异常记录'}).click();assert.equal(await page.locator('.sw-table tbody tr').count(),1);
  await page.getByRole('tab',{name:'调用记录'}).click();await page.getByLabel('搜索结算记录').fill('学习提纲');
  assert.equal(await page.locator('.sw-table tbody tr').count(),1);
  const download=page.waitForEvent('download');await btn('导出明细').click();assert.equal((await download).suggestedFilename(),'服务结算记录.csv');
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','服务结算');
  await page.getByRole('heading',{name:'服务结算',exact:true}).waitFor();
- assert.equal(await page.locator('.sw-table tbody tr').count(),2);
- assert.equal(await page.getByRole('tab',{name:'待核对'}).count(),0);
+ assert.equal(await page.locator('.sw-table tbody tr').count(),0);
+ assert.equal(await page.getByRole('tab',{name:'异常记录'}).count(),0);
  console.log('结算工作台浏览器测试通过');
 }finally{await browser?.close();server.kill()}

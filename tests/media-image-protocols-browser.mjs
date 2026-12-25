@@ -15,14 +15,13 @@ try{
  await dialog.getByRole('tab',{name:'模型能力'}).click();
  await dialog.getByRole('checkbox',{name:/对话与理解/}).uncheck();
  await dialog.getByRole('checkbox',{name:/图片生成/}).check();
- await dialog.getByRole('tab',{name:'接口接入'}).click();
- await dialog.getByLabel('启用媒体调用').check();
  assert.equal(await dialog.getByLabel('媒体接口协议').inputValue(),'');
  assert.equal(await dialog.getByLabel('媒体接口基础地址').count(),0);
  await dialog.getByText('如何选择接口协议').click();
  await dialog.getByText(/同步 JSON 接口可映射字段/).waitFor();
- await dialog.getByLabel('启用媒体调用').uncheck();
- await dialog.getByLabel('启用媒体调用').check();
+ await dialog.getByRole('checkbox',{name:/图片生成/}).uncheck();
+ assert.equal(await dialog.getByLabel('媒体接口协议').count(),0);
+ await dialog.getByRole('checkbox',{name:/图片生成/}).check();
  assert.equal(await dialog.getByLabel('媒体接口协议').inputValue(),'');
  await dialog.getByLabel('媒体接口协议').selectOption('grsai-image');
  await dialog.getByLabel('媒体接口基础地址').fill('https://provider.example.com');
@@ -32,9 +31,9 @@ try{
  assert.equal(await dialog.getByLabel('媒体接口基础地址').inputValue(),'https://provider.example.com');
  await dialog.getByLabel('媒体接口协议').selectOption('openai-image');
  assert.equal(await dialog.getByRole('button',{name:'保存模型'}).isDisabled(),true);
+ await dialog.getByRole('tab',{name:'基本信息'}).click();
+ await dialog.getByRole('button',{name:'确认切换'}).waitFor({state:'hidden'});
  await dialog.getByRole('tab',{name:'模型能力'}).click();
- await dialog.getByRole('tab',{name:'接口接入'}).click();
- assert.equal(await dialog.getByRole('button',{name:'确认切换'}).count(),0);
  assert.equal(await dialog.getByLabel('媒体接口基础地址').inputValue(),'https://provider.example.com');
  await dialog.getByLabel('媒体接口协议').selectOption('openai-image');
  await dialog.getByRole('button',{name:'确认切换'}).click();
@@ -43,7 +42,7 @@ try{
  await dialog.getByLabel('媒体接口基础地址').fill('https://provider.example.com');
  await dialog.getByLabel('图片尺寸或比例').fill('16:9');
  await dialog.getByLabel('图片质量').fill('auto');
- await dialog.getByLabel('教师端',{exact:true}).uncheck();
+ assert.equal(await dialog.getByLabel('教师端',{exact:true}).count(),0);
  await dialog.getByText('高级请求参数（选填）').click();
  await dialog.getByLabel('扩展参数 JSON').fill('{"model":"override"}');
  await dialog.getByRole('alert').filter({hasText:'参数格式无效'}).waitFor();
@@ -52,16 +51,14 @@ try{
  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='扩展参数 JSON');
  assert.equal(await dialog.getByLabel('扩展参数 JSON').evaluate(e=>e===document.activeElement),true);
  await dialog.getByLabel('扩展参数 JSON').fill('{"seed":123}');
- await dialog.getByLabel('图片生成（积分 / 张）').fill('2');
+ await dialog.getByRole('tab',{name:'计费设置'}).click();await dialog.getByLabel('图片生成（积分 / 张）').fill('2');
  await dialog.getByRole('tab',{name:'模型能力'}).click();
  await dialog.getByRole('checkbox',{name:/语音合成/}).check();
  await dialog.getByRole('checkbox',{name:/图片生成/}).uncheck();
- await dialog.getByRole('tab',{name:'接口接入'}).click();
- await dialog.getByText('用途已变更，请选择支持当前用途的媒体协议。').waitFor();
+ await dialog.getByText(/当前协议不支持所选的部分媒体用途/).waitFor();
  await dialog.getByRole('tab',{name:'模型能力'}).click();
  await dialog.getByRole('checkbox',{name:/图片生成/}).check();
  await dialog.getByRole('checkbox',{name:/语音合成/}).uncheck();
- await dialog.getByRole('tab',{name:'接口接入'}).click();
  assert.equal(await dialog.getByLabel('媒体接口协议').inputValue(),'grsai-image');
  await dialog.getByText(/请求地址预览.*v1\/api\/generate/).waitFor();
 

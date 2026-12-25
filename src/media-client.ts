@@ -55,6 +55,7 @@ function pause(ms:number,signal:AbortSignal){return new Promise<void>((resolve,r
   signal.addEventListener('abort',stop,{once:true});
 })}
 export async function generateMedia(b:MediaBilling,model:string,task:MediaTask,prompt:string,units:number,key:string,signal:AbortSignal){
+ if(b.protocol==='qwen-audio-tts')throw Error('百炼 Token 语音须通过平台服务端调用。');
  if(b.parameters!==undefined&&!validMediaParameters(b.parameters))throw Error('媒体请求参数无效。');
  if(!validMediaPaths(b.paths,b.protocol==='gateway',b.protocol==='grsai-image'))throw Error('媒体请求路径无效。');
  if(b.protocol==='custom-json'&&(!validCustomMedia(b.custom)||!customMediaSupports(b.custom!,task)))throw Error('自定义协议不支持此媒体用途或字段配置无效。');

@@ -3,3 +3,15 @@
 .teaching-class-summary b small{font-weight:500;color:#604bab;background:#e9e3ff;border-radius:12px;padding:3px 8px}
 .teaching-class-summary p{margin:8px 0 0;color:#535a72;font-size:13px;line-height:1.5}
 .announcement-form section .field+.field{margin-top:14px}
+.announcement-class-toolbar{display:flex;align-items:center;gap:10px;margin:6px 0 8px;color:#525a72;font-size:12px}
+.announcement-class-toolbar strong{font-size:13px;color:#34304a}
+.announcement-class-toolbar>span{margin-left:auto;color:#746d91}
+.announcement-class-toolbar button{min-height:30px;padding:4px 9px;font-size:12px}
+.announcement-class-list{display:grid;gap:6px;max-height:184px;overflow:auto;padding:2px 4px 2px 2px}
+.announcement-class-option{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #e5e4ef;border-radius:10px;background:#fff;cursor:pointer;transition:border-color .16s,background .16s}
+.announcement-class-option:hover,.announcement-class-option.selected{border-color:#bcb0fb;background:#f7f5ff}
+.announcement-class-option input{flex:none;width:16px;height:16px;margin:0;accent-color:#5c4bd6}
+.announcement-class-option>span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.announcement-class-option b{color:#302c46;font-size:13px}
+.announcement-class-option small{color:#77758a;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.teaching-class-summary{margin-top:10px}

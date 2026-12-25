@@ -1,11 +1,18 @@
 import {getPlatformBrand} from './platform-brand';
 import {brandName} from './platform-brand-mark';
-import {pointRateLabel} from './model-point-pricing';
+import {organizationPath} from './organization-tree';
+import {effectivePointRates,modelPointRates} from './model-point-pricing';
+import {usesModelRates} from './service-policy';
+import {retailPointRates} from './creator-pricing';
+import {configuredModel} from './model-connection';
+import {supportsText} from './model-capabilities';
 import {translate,useLanguage} from './i18n';
 import {brandText} from './platform-brand-text';
 import {useEffect,useState} from 'react';
-import type {ReactNode} from 'react';
 import {runtimeValues} from './runtime-settings';
+import {publicHash,publicProfile} from './consultation';
+import {ArrowUpRight,MessageCircle,Share2} from 'lucide-react';
+import {serviceShareHash} from './product-attribution';
 import {LearningHeroArt} from './learning-hero-art';
 import type {MarketEntry} from './market-conversations';
 import type {Store} from './identity';
@@ -26,7 +33,19 @@ function ResourceIcon({kind,name}:{kind:string;name:string}){
  }
  return <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">{kind==='教师分身'?<><path d="m3 11 13-6 13 6-13 6L3 11Z"/><path d="M8 14v8c5 4 11 4 16 0v-8M28 12v9"/></>:kind==='学生分身'?<><circle cx="16" cy="10" r="5"/><path d="M5 27c0-6 5-10 11-10s11 4 11 10H5Z"/></>:<><rect x="5" y="9" width="22" height="17" rx="5"/><path d="M16 9V5m-3 16h6M3 15v5m26-5v5"/><circle cx="16" cy="4" r="1.5"/><path d="M11 15h1m8 0h1" strokeWidth="3"/></>}</svg>
 }
-export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKind,setQuery,onOpen,onManage,onManageLabel='前往智能服务',sessionOpen,onToggleSessions,sessionPanel,workspace=false}:{store:Store;setStore:Dispatch<SetStateAction<Store>>;actorId?:string;entries:MarketEntry[];kind:string;query:string;setKind:(v:string)=>void;setQuery:(v:string)=>void;onOpen:(e:MarketEntry)=>void;onManage?:()=>void;onManageLabel?:string;sessionOpen?:boolean;onToggleSessions?:()=>void;sessionPanel?:ReactNode;workspace?:boolean}){
+function DirectoryAvatar({image,kind,name}:{image?:string;kind:string;name:string}){
+ const [failed,setFailed]=useState(false);
+ return image&&!failed?<img src={image} alt="" onError={()=>setFailed(true)}/>:<ResourceIcon kind={kind} name={name}/>;
+}
+function ResourceIntro({text,more,less}:{text:string;more:string;less:string}){
+ const [expanded,setExpanded]=useState(false);
+ return <div className="directory-intro-wrap"><p className={'directory-card-intro'+(expanded?' expanded':'')}>{text}</p>
+  {text.length>70&&<button type="button" className="directory-intro-toggle" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?less:more}</button>}
+ </div>
+}
+export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKind,setQuery,onOpen,onManage,onManageLabel='前往智能服务',workspace=false,countConsultVisit=true,consultSource='智能服务卡片'}:{store:Store;setStore:Dispatch<SetStateAction<Store>>;actorId?:string;entries:MarketEntry[];kind:string;query:string;setKind:(v:string)=>void;setQuery:(v:string)=>void;onOpen:(e:MarketEntry)=>void;onManage?:()=>void;onManageLabel?:string;workspace?:boolean;countConsultVisit?:boolean;consultSource?:'智能服务卡片'|'分享链接'}){
+ const [shareKey,setShareKey]=useState<string|null>(null);
+ const [copyStatus,setCopyStatus]=useState('');
  const [consult,setConsult]=useState<ConsultationSelection|null>(null);
  const language=useLanguage(),t=(zh:string,en:string)=>brandText(language,zh,en);
  const [subcategoryPath,setSubcategoryPath]=useState<string[]>([]);
@@ -60,8 +79,8 @@ export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKi
  const shown=visible.slice((currentPage-1)*size,currentPage*size);
  return <div className={'resource-directory'+(workspace?' resource-directory-workspace':'')}>
   {!workspace&&<section className="directory-banner"><div className="directory-banner-copy"><span className="directory-eyebrow"><i/> {brandName(getPlatformBrand(store))}</span><h1>{t('让 AI 成为你的学习伙伴','Your AI learning companion')}</h1><p>{t('探索已发布的学习服务，按业务分类查找知识答疑、学习规划与实践指导。','Explore published learning services for questions, planning and practical guidance.')}</p><div className="directory-hero-topics"><span>{t('知识答疑','Questions')}</span><span>{t('学习规划','Planning')}</span><span>{t('实践指导','Practice')}</span></div></div><LearningHeroArt/></section>}
-  <section className="directory-content"><div className="directory-heading"><div><h2>{translate('资源广场')}</h2><p>{t('按业务分类筛选，或搜索名称与能力','Filter by category or search names and capabilities')}</p></div><div className="directory-tools">{onToggleSessions&&<button type="button" className="directory-session-trigger" aria-expanded={!!sessionOpen} aria-controls="directory-session-panel" onClick={onToggleSessions}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l1.5-3A8 8 0 1 1 20 11Z"/></svg>{t('我的资源会话','My resource conversations')}</button>}<div className="directory-search" role="search"><SearchIcon/><input aria-label={t('搜索公开资源','Search public resources')} placeholder={translate('搜索名称或能力')} value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label={t('清除搜索','Clear search')} onClick={()=>setQuery('')}>×</button>}</div></div></div>
-   {onToggleSessions&&<div id="directory-session-panel" hidden={!sessionOpen} className="directory-session-panel">{sessionOpen&&sessionPanel}</div>}
+  <section className="directory-content"><div className="directory-heading"><div><h2>{translate('资源广场')}</h2><p>{t('按业务分类筛选，或搜索名称与能力','Filter by category or search names and capabilities')}</p></div><div className="directory-tools"><div className="directory-search" role="search"><SearchIcon/><input aria-label={t('搜索公开资源','Search public resources')} placeholder={translate('搜索名称或能力')} value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label={t('清除搜索','Clear search')} onClick={()=>setQuery('')}>×</button>}</div></div></div>
+
    <div className="visitor-directory-filters directory-source-filters" aria-label={t('资源来源','Resource source')}>
     <span>{t('来源','Source')}</span>{sources.map(v=><button type="button" key={v} aria-pressed={source===v} className={source===v?'active':''} onClick={()=>setSource(v)}>{t(v,({'全部来源':'All sources','教师':'Teachers','学生':'Students','官方':'Platform'} as Record<string,string>)[v])}</button>)}
    </div>
@@ -71,18 +90,49 @@ export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKi
     <button type="button" aria-pressed={!level.selected} className={!level.selected?'active':''} onClick={()=>setSubcategoryPath(subcategoryPath.slice(0,i))}>{t('全部细分','All subcategories')}</button>
     {level.options.map(c=><button type="button" key={c} aria-pressed={level.selected===c} className={level.selected===c?'active':''} onClick={()=>setSubcategoryPath([...subcategoryPath.slice(0,i),c])}>{translate(c)}</button>)}
    </div>)}
-   <div className="directory-grid">{shown.map((e,i)=><article className={'directory-card tone-'+(e.kind==='教师分身'?'teacher':e.kind==='学生分身'?'student':'agent')} key={e.key}>
-    <div className="directory-card-top"><div className="directory-icon"><ResourceIcon kind={e.kind} name={e.name}/></div><span className="directory-kind">{t(sourceOf(e),sourceOf(e)==='教师'?'Teacher':sourceOf(e)==='学生'?'Student':'Platform')}</span></div>
-    <h3>{e.name}</h3><small className="directory-category-path">{serviceCategoryPath(store,e.products[0]?.policy?.category||'').filter(Boolean).join(' / ')}</small><p>{e.intro||t('公开资源','Public resource')}</p><small className="directory-provider">{t('提供者','Provider')} · {e.providerName||t('平台','Platform')}</small>
-    {e.products[0]?.policy&&<div className="directory-services"><span>{pointRateLabel(e.products[0].policy,language)}</span></div>}{workspace?(()=>{const rows=(store.productFeedback||[]).filter(x=>x.ownerId===(e.ownerId||'platform')&&x.productId===e.products[0]?.id);return rows.length?<small className="directory-rating">{t('评价 '+(rows.reduce((n,x)=>n+x.rating,0)/rows.length).toFixed(1)+' / 5 · '+rows.length+' 条','Rating '+(rows.reduce((n,x)=>n+x.rating,0)/rows.length).toFixed(1)+' / 5 · '+rows.length+' reviews')}</small>:null})():<details className="directory-product-details"><summary>{t('服务详情','Service details')}</summary><p>{e.intro}</p>{(()=>{const rows=(store.productFeedback||[]).filter(x=>x.ownerId===(e.ownerId||'platform')&&x.productId===e.products[0]?.id);const rating=rows.length?(rows.reduce((n,x)=>n+x.rating,0)/rows.length).toFixed(1):'';return <p>{rows.length?t('评价 '+rating+' / 5 · '+rows.length+' 条','Rating '+rating+' / 5 · '+rows.length+' reviews'):t('暂无评价','No reviews yet')}</p>})()}</details>}<div className="directory-card-footer">{(()=>{const ownerId=e.ownerId,productId=e.products[0].id,service=ownerId&&publicServiceConsultation(store,ownerId,productId);
-  return service&&ownerId!==actorId?<button className="directory-consult-button" type="button" onClick={()=>{
-   const eventId=crypto.randomUUID();setStore(s=>recordServiceVisit(s,service.owner.id,productId,eventId,actorId));
-   setConsult({ownerId:service.owner.id,productId,version:service.product.updatedAt,name:service.product.name,ownerName:service.owner.name});
-  }}>{t('服务咨询','Service inquiry')}</button>:null})()}<button type="button" onClick={()=>onOpen(e)}>{translate('开始对话')} <span aria-hidden="true">↗</span></button></div>
-   </article>)}</div>
+   <div className="directory-grid">{shown.map(e=>{
+    const product=e.products[0],category=serviceCategoryPath(store,product?.policy?.category||'').filter(Boolean).join(' / ');
+    const profile=e.ownerId&&e.avatarId?publicProfile(store,{ownerId:e.ownerId,avatarId:e.avatarId},actorId):null;
+    const provider=store.users.find(u=>u.id===e.ownerId);
+    const org=provider?organizationPath(store,provider.orgId):'';
+    const profileHref=profile&&e.ownerId&&e.avatarId?publicHash(e.ownerId,e.avatarId):undefined;
+    const policy=product?.policy;
+    const rates=policy?(usesModelRates(policy)?store.models.filter(m=>m.enabled&&configuredModel(m)&&supportsText(m)).flatMap(m=>{const r=modelPointRates(store,m.id);return r?[retailPointRates(policy,r)]:[]}):[effectivePointRates(store,policy)].filter((r):r is NonNullable<typeof r>=>!!r)):[];
+    const rateRange=(key:"inputRate"|"outputRate")=>{const values=[...new Set(rates.map(r=>Number(r[key])))].sort((a,b)=>a-b);return values.length>1?values[0]+"–"+values[values.length-1]:String(values[0]??"")};
+    const reviews=(store.productFeedback||[]).filter(x=>x.ownerId===(e.ownerId||'platform')&&x.productId===product?.id);
+    const service=e.ownerId&&product?publicServiceConsultation(store,e.ownerId,product.id):null;
+    return <article className={'directory-card tone-'+(e.kind==='教师分身'?'teacher':e.kind==='学生分身'?'student':'agent')} key={e.key}>
+     <div className="directory-card-top">
+      <div className="directory-icon"><DirectoryAvatar key={profile?.image||e.image||e.key} image={profile?.image||e.image} kind={e.kind} name={e.name}/></div>
+      <span className="directory-kind">{e.kind==='智能体'?t('AI 智能体','AI agent'):t('AI 数字分身','AI avatar')}</span>
+     </div>
+     <div className="directory-card-body">
+      <h3>{e.name}</h3>
+      {category&&<small className="directory-category-path">{category}</small>}
+      <ResourceIntro key={e.key} text={e.intro||t('公开资源','Public resource')} more={t('展开简介','Show more')} less={t('收起简介','Show less')}/>
+      <div className="directory-card-meta">
+       <span>{[e.providerName||t('平台','Platform'),org,provider?.role==='教师端'?provider.professionalTitle:undefined].filter(Boolean).join(' · ')}</span>
+       {profileHref&&<a href={profileHref} target="_blank" rel="noopener noreferrer">{t('查看分身主页','View avatar profile')} <ArrowUpRight size={14} aria-hidden="true"/></a>}
+      </div>
+      <div className="directory-card-facts">
+       {rates.length>0&&<span>{t('输入 ' ,'Input ')}{rateRange('inputRate')} · {t('输出 ','Output ')}{rateRange('outputRate')} {t('积分 / 1000 Token','credits / 1,000 tokens')}</span>}
+       {reviews.length>0&&<span>{t('评分 ','Rating ')}{(reviews.reduce((n,x)=>n+x.rating,0)/reviews.length).toFixed(1)} / 5 · {reviews.length}</span>}
+      </div>
+     </div>
+     <div className="directory-card-footer">
+      <button type="button" className="directory-start-button" onClick={()=>onOpen(e)}><MessageCircle size={16} aria-hidden="true"/>{translate('开始对话')}</button>
+      <button type="button" className="directory-share-button" onClick={()=>{setCopyStatus('');setShareKey(e.key)}}><Share2 size={16} aria-hidden="true"/>{t('分享链接','Share link')}</button>
+      {service&&e.ownerId!==actorId&&product&&<button className="directory-consult-button" type="button" onClick={()=>{
+       if(countConsultVisit){const eventId=crypto.randomUUID();setStore(s=>recordServiceVisit(s,service.owner.id,product.id,eventId,actorId))}
+       setConsult({ownerId:service.owner.id,productId:product.id,version:service.product.updatedAt,name:service.product.name,ownerName:service.owner.name,source:consultSource});
+      }}>{t('服务咨询','Service inquiry')}</button>}
+     </div>
+    </article>
+   })}</div>
    {pages>1&&<div className="runtime-pagination"><button disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>{t('上一页','Previous')}</button><span>{t('第 '+currentPage+' / '+pages+' 页','Page '+currentPage+' of '+pages)}</span><button disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>{t('下一页','Next')}</button></div>}
    {!visible.length&&<div className="directory-empty"><div className="directory-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 13h6"/></svg></div><b>{entries.length?t('暂无匹配的公开资源','No matching public resources'):translate('暂无已发布商品')}</b><p>{entries.length?translate('试试其他关键词或业务分类。'):t('公开发布的服务会显示在这里，供你浏览和对话。','Published public services will appear here for browsing and conversations.')}</p>{(query||kind!=='全部'||source!=='全部来源')&&<button onClick={()=>{setQuery('');setKind('全部');setSubcategoryPath([]);setSource('全部来源')}}>{t('清除筛选','Clear filters')}</button>}{!entries.length&&!query&&kind==='全部'&&onManage&&<button onClick={onManage}>{translate(onManageLabel)}</button>}</div>}
   </section>
+  {shareKey&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShareKey(null)}}><div className="modal" role="dialog" aria-modal="true" aria-label={t('分享链接','Share link')}><div className="modal-head"><h2>{t('分享链接','Share link')}</h2><button type="button" onClick={()=>setShareKey(null)} aria-label={t('关闭','Close')}>×</button></div><p className="muted">{t('分享已发布服务。实际打开链接后计入商品访问，复制操作不计数。','Share this published service. Opening the link counts as a visit; copying does not.')}</p><label className="field">{t('服务链接','Service link')}<input readOnly value={new URL(serviceShareHash(shareKey),location.href).href} onFocus={e=>e.currentTarget.select()}/></label>{copyStatus&&<p role="status">{copyStatus}</p>}<div className="modal-actions"><button type="button" onClick={()=>setShareKey(null)}>{t('关闭','Close')}</button><button type="button" className="primary" onClick={async()=>{try{await navigator.clipboard.writeText(new URL(serviceShareHash(shareKey),location.href).href);setCopyStatus(t('链接已复制','Link copied'))}catch{setCopyStatus(t('请选中上方链接手动复制','Select and copy the link above'))}}}>{t('复制链接','Copy link')}</button></div></div></div>}
   {consult&&<ServiceConsultationDialog store={store} setStore={setStore} selection={consult} actorId={actorId} onClose={()=>setConsult(null)}/>}
  </div>
 }

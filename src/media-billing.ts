@@ -18,15 +18,20 @@ export const mediaTasks=['image-generation','speech-synthesis','video-generation
 export type MediaTask=typeof mediaTasks[number];
 export const mediaTaskLabels:Record<MediaTask,string>={'image-generation':'图片生成','speech-synthesis':'语音合成','video-generation':'视频生成'};
 export const mediaUnits:Record<MediaTask,string>={'image-generation':'张','speech-synthesis':'秒','video-generation':'秒'};
-export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;imageOptions?:ImageOptions;imageChoices?:ImageChoices;parameters?:MediaParameters;paths?:MediaPaths;custom?:CustomMediaProtocol;roles?:MediaRole[];rates:Partial<Record<MediaTask,string>>};
-export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment;courseId?:number;productId?:string;sessionId?:string;authorShare?:number;platformRetained?:number};
+export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;tokenRates?:{inputRate:string;outputRate:string};imageOptions?:ImageOptions;imageChoices?:ImageChoices;parameters?:MediaParameters;paths?:MediaPaths;custom?:CustomMediaProtocol;roles?:MediaRole[];rates:Partial<Record<MediaTask,string>>};
+export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment;inputTokens?:number;outputTokens?:number;courseId?:number;productId?:string;sessionId?:string;authorShare?:number;platformRetained?:number};
 export function validMediaBilling(m:Pick<Model,'tasks'|'inputs'|'outputs'>,b?:MediaBilling){
  if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!isMediaProtocol(b.protocol))return false;
  if(b.parameters!==undefined&&!validMediaParameters(b.parameters)||b.roles!==undefined&&!validMediaRoles(b.roles))return false;
  if(!validImageChoices(b.imageChoices))return false;
  if(b.protocol==='custom-json'?!validCustomMedia(b.custom):b.custom!==undefined)return false;
  if(!validMediaPaths(b.paths,b.protocol==='gateway',b.protocol==='grsai-image'))return false;
+ if(b.protocol==='qwen-audio-tts')return b.scope==='external'&&typeof b.voice==='string'&&/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,79}$/.test(b.voice)&&
+  !!b.tokenRates&&validPointRate(b.tokenRates.inputRate)&&validPointRate(b.tokenRates.outputRate)&&
+  declaredTasks(m).includes('speech-synthesis')&&!Object.keys(b.rates).length&&
+  !mediaEndpointIssue(b.protocol,b.endpoint)&&validConnection({kind:'cloud-compatible',endpoint:b.endpoint});
  if(b.protocol==='openai-speech'&&(typeof b.voice!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(b.voice)))return false;
+ if(b.protocol==='wan-t2v'&&(b.scope!=='external'||!/^wan2\.7-t2v(?:-2026-06-12)?$/.test((m as {name?:string}).name||'')))return false;
  if(mediaEndpointIssue(b.protocol,b.endpoint)||!validImageOptions(b.imageOptions))return false;
  if(!validConnection({kind:b.scope==='local'?'local-compatible':'cloud-compatible',endpoint:b.endpoint}))return false;
  const tasks=declaredTasks(m);
@@ -40,7 +45,8 @@ export function validMediaBilling(m:Pick<Model,'tasks'|'inputs'|'outputs'>,b?:Me
   protocolSupports(b.protocol,t as MediaTask)&&(b.protocol!=='custom-json'||customMediaSupports(b.custom!,t as MediaTask))&&validPointRate(r));
 }
 export function mediaModelAvailable(m:Model,task:MediaTask){
- return m.enabled&&validMediaBilling(m,m.mediaBilling)&&!!m.mediaBilling?.rates[task];
+ return m.enabled&&validMediaBilling(m,m.mediaBilling)&&
+  (m.mediaBilling?.protocol==='qwen-audio-tts'?task==='speech-synthesis':!!m.mediaBilling?.rates[task]);
 }
 export const mediaSignature=(m:Model)=>JSON.stringify([m.id,m.provider,m.name,m.mediaBilling]);
 export function mediaPoints(rate:string,units:number){
@@ -51,6 +57,7 @@ export function mediaAccessIssue(s:Store,userId:string){
  const user=activeUser(s,userId);
  if(!user||!isPersonalUser(user)||!s.personal[userId])return '登录状态已失效。';
  if(s.modelRouting?.restrictUsers&&!s.modelRouting.allowedUserIds.includes(userId))return '未列入模型调用白名单。';
+ if(user.role!=='教师端')return '当前身份无法使用教学媒体生成。';
 }
 export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,units:number,prompt:string){
  const access=mediaAccessIssue(s,userId);if(access)return access;
@@ -61,8 +68,8 @@ export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,uni
  if(!prompt.trim()||prompt.length>2000)return '请输入 1 至 2000 字的生成内容。';
  if(contentBlocked(s,prompt,'对话输入'))return '内容未通过安全规则。';
  if(!Number.isSafeInteger(units)||units<1||units>(task==='image-generation'?1:120))return '数量或时长超出限制。';
- const points=mediaPoints(m.mediaBilling!.rates[task]!,units),wallet=s.personal[userId];
- if(!Number.isFinite(points)||Math.min(wallet.points,spendablePoints(wallet.ledger))<points)return '共享积分不足，请补充积分或减少时长。';
+ const points=m.mediaBilling?.protocol==='qwen-audio-tts'?0:mediaPoints(m.mediaBilling!.rates[task]!,units),wallet=s.personal[userId];
+ if(!Number.isFinite(points)||Math.min(wallet.points,spendablePoints(wallet.ledger))<points)return '可用积分不足，请补充积分或减少时长。';
 }
 // Revalidate permissions, price and balance after generation and before recording a debit.
 export function settleMedia(s:Store,userId:string,modelId:number,task:MediaTask,requested:number,actual:number,prompt:string,signature:string,attachment:MediaUsage['attachment'],id:string,courseId?:number):Store{

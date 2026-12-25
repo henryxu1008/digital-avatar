@@ -1,7 +1,7 @@
 import type {LearningMode} from './identity';
 
 type ProductDraft={text:string;product:string;file?:File;mode?:LearningMode;sources?:string[]};
-type RoomDraft={text:string;key:string;file?:File};
+type RoomDraft={text:string;file?:File};
 type Drafts={fresh?:{text:string;file?:File};general:Map<string,{text:string;file?:File}>;products:Map<string,ProductDraft>;rooms:Map<string,RoomDraft>};
 
 const byUser=new Map<string,Drafts>();

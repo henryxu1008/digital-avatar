@@ -37,6 +37,7 @@ export function UserEditor({store,initial,roleLocked,onClose,onSave}:{store:Stor
  <label className="field">姓名<input maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label>
  <label className="field">测试手机号<input inputMode="numeric" maxLength={11} placeholder="1990000xxxx" value={draft.phone} onChange={e=>patch({phone:e.target.value})}/></label>
  <label className="field">角色<select disabled={!creating||roleLocked} value={draft.role} onChange={e=>{const role=e.target.value as User['role'];patch({role,id:(role==='教师端'?'T-':'S-')+initial.id.slice(2)})}}><option>学生端</option><option>教师端</option></select></label>
+ {draft.role==='教师端'&&<label className="field">{translate('职称')}<input maxLength={80} placeholder="例如：副教授" value={draft.professionalTitle||''} onChange={e=>patch({professionalTitle:e.target.value})}/></label>}
  {draft.role==='教师端'&&<label className="field">{translate('工号')}<input maxLength={40} value={draft.employeeNumber||''} onChange={e=>patch({employeeNumber:e.target.value})}/></label>}
  {draft.role==='学生端'&&<><label className="field">学号<input maxLength={40} value={draft.studentNumber||''} onChange={e=>patch({studentNumber:e.target.value})}/></label><label className="field">入学年份<input type="number" min={2000} max={2100} value={draft.admissionYear??''} onChange={e=>patch({admissionYear:e.target.value?Number(e.target.value):undefined})}/></label>
  <label className="field">专业方向<input maxLength={80} value={draft.major||''} onChange={e=>patch({major:e.target.value})}/></label></>}

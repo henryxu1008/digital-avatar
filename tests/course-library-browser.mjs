@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import {zipSync,strToU8} from 'fflate';
-import {activeUser,removeCourseMaterial} from '../src/identity.ts';
+import {activeUser,removeCourseMaterial,saveCourseTeachingPlans} from '../src/identity.ts';
 
 const store=seedStore(),course=store.courses.find(c=>c.id===1);
 const name='缺失原文.docx';
 course.materials.push(name);
 course.materialAssets={...course.materialAssets,[name]:{id:'missing-file',kind:'docx',originalName:name,size:100,publishedAt:new Date().toISOString()}};
 Object.assign(store,removeCourseMaterial(store,activeUser(store,'T001'),1,'第一章 人工智能概述.pdf'));
+store.classes.push({id:'C99',name:'测试三班',orgId:store.classes[0].orgId,teacherId:'T001',studentIds:[]});
+Object.assign(store,saveCourseTeachingPlans(store,activeUser(store,'T001'),1,[{classId:'C99',start:'',end:''}]));
+const secondCourse=store.courses.find(c=>c.classId==='C99');
 const origin='http://127.0.0.1:4196';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4196','--strictPort'],{stdio:'ignore'});
 let browser;
@@ -54,5 +57,16 @@ try{
  await row.getByRole('button',{name:'预览'}).click();
  await page.getByRole('dialog',{name:'课程资料预览'}).waitFor();
  await page.keyboard.press('Escape');
+ const scope=page.getByLabel('教材所属课程');
+ assert.equal(await scope.getByRole('option',{name:/公用资料/}).count(),0);
+ const outlineBox=await page.getByRole('navigation',{name:'书籍与章节'}).boundingBox();
+ assert.ok(outlineBox&&outlineBox.height<200,'empty outline must fit its content');
+ await page.getByRole('button',{name:'＋ 上传资料'}).click();
+ await dialog.getByRole('checkbox',{name:/测试三班/}).check();
+ await dialog.getByLabel('课程资料文件').setInputFiles({name:'共享讲义.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:Buffer.from(file)});
+ await dialog.getByRole('button',{name:'保存并发布'}).click();
+ await page.getByRole('row').filter({hasText:'共享讲义.docx'}).getByText('已发布',{exact:true}).waitFor();
+ await scope.selectOption(String(secondCourse.id));
+ await page.getByRole('row').filter({hasText:'共享讲义.docx'}).waitFor();
  console.log('Course library missing-file recovery passed');
 }finally{if(browser)await browser.close();server.kill()}

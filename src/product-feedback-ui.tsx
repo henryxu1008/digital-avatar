@@ -1,16 +1,29 @@
 import {resolveAgentFeedback} from './agent-feedback';
 import {useState} from 'react';
+import {Star,Send} from 'lucide-react';
 import type {Store,User} from './identity';
 import type {MarketPrincipal} from './market-conversations';
 import {principalKey} from './market-conversations';
 import {saveProductFeedback,resolveProductFeedback} from './product-feedback';
 export function ProductFeedbackForm({store,setStore,principal,ownerId,productId}:{store:Store;setStore:(s:Store)=>void;principal:MarketPrincipal;ownerId:string;productId:string}){
  const buyer=principalKey(store,principal),old=store.productFeedback?.find(x=>x.buyerId===buyer&&x.ownerId===ownerId&&x.productId===productId);
- const [rating,setRating]=useState(old?.rating||5),[comment,setComment]=useState(old?.comment||''),[status,setStatus]=useState('');
+ const [rating,setRating]=useState(old?.rating||0),[comment,setComment]=useState(old?.comment||''),[status,setStatus]=useState('');
  if(!buyer||!(store.serviceUsage||[]).some(x=>x.buyerId===buyer&&x.ownerId===ownerId&&x.productId===productId))return null;
- return <details className="training-table"><summary>评价此服务</summary><form onSubmit={e=>{e.preventDefault();const next=saveProductFeedback(store,principal,ownerId,productId,rating,comment);if(next===store){setStatus('保存失败，请检查评价内容。');return}setStore(next);setStatus('评价已保存。')}}>
- <label className="field">评分<select value={rating} onChange={e=>{setRating(Number(e.target.value));setStatus('')}}>{[5,4,3,2,1].map(n=><option key={n} value={n}>{n} 分</option>)}</select></label>
- <label className="field">评价内容<textarea required maxLength={1000} value={comment} onChange={e=>{setComment(e.target.value);setStatus('')}}/></label><button className="primary" disabled={!comment.trim()||!!old&&old.rating===rating&&old.comment===comment.trim()}>保存评价</button><p role="status">{status}</p></form></details>;
+ return <div className="market-feedback-wrap"><form className="market-feedback-form" onSubmit={e=>{
+  e.preventDefault();const next=saveProductFeedback(store,principal,ownerId,productId,rating,comment);
+  if(next===store){setStatus('保存失败，请检查评价内容。');return}
+  setStore(next);setStatus('评价已发送。');
+ }}>
+  <span className="market-feedback-title">评价此服务</span><fieldset className="market-feedback-stars"><legend className="sr-only">服务评分</legend>
+   {[1,2,3,4,5].map(n=><label key={n} className={n<=rating?'filled':''} title={n+' 星'}>
+    <input type="radio" name={'rating-'+productId} value={n} checked={rating===n} aria-label={n+' 星'} onChange={()=>{setRating(n);setStatus('')}}/>
+    <Star size={17} aria-hidden="true" fill={n<=rating?'currentColor':'none'}/>
+   </label>)}
+  </fieldset>
+  <input className="market-feedback-input" aria-label="评价内容" placeholder="写下你的评价" maxLength={1000} value={comment}
+   onChange={e=>{setComment(e.target.value);setStatus('')}}/>
+  <button type="submit" aria-label="发送评价" className="market-feedback-send" disabled={!rating||!comment.trim()||!!old&&old.rating===rating&&old.comment===comment.trim()}><Send size={15} aria-hidden="true"/>发送</button>
+ </form>{status&&<small role="status">{status}</small>}</div>;
 }
 export function ProductFeedbackAdmin({store,user,setStore,ownerId,productId,legacyAgentIds=[]}:{store:Store;user:User;setStore:(s:Store)=>void;ownerId:string;productId:string;legacyAgentIds?:string[]}){
  const rows=(store.productFeedback||[]).filter(x=>x.ownerId===ownerId&&x.productId===productId);

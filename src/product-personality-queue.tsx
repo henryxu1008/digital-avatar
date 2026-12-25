@@ -6,6 +6,7 @@ import {reviewProductPersonality,trainingPublishIssue} from './training-commerce
 import {productPersonality} from './avatar-personality';
 import {PersonalitySummary} from './product-personality-preview';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {ServiceReviewCard} from './service-review-card';
 
 export function ProductPersonalityQueue({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void}){
  const [selected,setSelected]=useState(''),[version,setVersion]=useState(''),[note,setNote]=useState(''),[query,setQuery]=useState(''),[limit,setLimit]=useState(20);
@@ -25,8 +26,7 @@ export function ProductPersonalityQueue({store,user,setStore,notify}:{store:Stor
  };
  return <div className="product-personality-queue"><div className="service-review-heading"><h2>商品人格变更 · {rows.length} 待审</h2><p>审核通过前，商品继续使用已发布版本。</p></div>
  {rows.length>0&&<div className="course-filters"><input aria-label="搜索人格变更" placeholder="搜索商品、作者或账号" value={query} onChange={e=>{setQuery(e.target.value);setLimit(20)}}/>{query&&<button onClick={()=>{setQuery('');setLimit(20)}}>清除搜索</button>}</div>}
- {filtered.slice(0,limit).map(({owner,product:p})=><div className="business-record" key={owner.id+p.id}><span>{p.name} · {owner.name} · {new Date(p.personalityRevision!.submittedAt).toLocaleString('zh-CN')}</span><button onClick={()=>{setSelected(owner.id+'-'+p.id);setVersion(p.personalityRevision!.submittedAt);setNote('')}}>审核变更</button></div>)}
- {!filtered.length&&<p className="muted">{query?'没有匹配的变更申请。':'暂无待审核的人格变更。'}</p>}
+ {!!filtered.length&&<div className="service-review-grid">{filtered.slice(0,limit).map(({owner,product:p})=><ServiceReviewCard key={owner.id+'-'+p.id} name={p.name} author={owner.name} status="待审核" change date={new Date(p.personalityRevision!.submittedAt).toLocaleDateString('zh-CN')} onOpen={()=>{setSelected(owner.id+'-'+p.id);setVersion(p.personalityRevision!.submittedAt);setNote('')}}/>)}</div>}{!filtered.length&&<p className="muted">{query?'没有匹配的变更申请。':'暂无待审核的人格变更。'}</p>}
  {filtered.length>limit&&<button onClick={()=>setLimit(n=>n+20)}>显示更多</button>}
  {current&&<div className="overlay" onClick={close}><div ref={ref} className="modal training-modal" role="dialog" aria-modal="true" aria-label="审核商品人格变更" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>审核商品人格变更</h2><button aria-label="关闭审核" onClick={close}>×</button></div><p>{current.product.name} · {current.owner.name}</p>
  <details><summary>查看当前线上人格</summary><PersonalitySummary personality={productPersonality(store,current.owner.id,current.product)}/></details><h3>拟发布人格</h3><PersonalitySummary personality={current.product.personalityRevision!.candidate}/>

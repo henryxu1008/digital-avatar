@@ -10,15 +10,17 @@ test('扩展参数只接受普通标量且保护平台字段',()=>{
  for(const input of ['{"model":"other"}','{"apiKey":"secret"}','{"n":20}','{"x":{}}','[]','bad'])assert.equal(parseMediaParameters(input),undefined);
  assert.equal(validMediaParameters(JSON.parse('{"__proto__":"x"}')),false);
 });
-test('媒体开放角色同时约束展示授权和结算',()=>{
+test('教学媒体仅开放教师，历史角色限制仍生效',()=>{
  const s=seedStore(),m=s.models[0];
  Object.assign(m,{enabled:true,inputs:['text'],outputs:['image'],tasks:['image-generation'],
   mediaBilling:{scope:'external',protocol:'openai-image',endpoint:'https://example.com/v1',roles:['学生端'],rates:{'image-generation':'2'}}});
  assert.equal(mediaRoleAllowed(undefined,'教师端'),true);
  assert.equal(mediaRoleAllowed(m.mediaBilling.roles,'教师端'),false);
  assert.equal(validMediaBilling(m,{...m.mediaBilling,roles:[]}),false);
- assert.equal(mediaSpendIssue(s,'S001',m,'image-generation',1,'教学图片'),undefined);
+ assert.match(mediaSpendIssue(s,'S001',m,'image-generation',1,'教学图片'),/身份/);
  assert.match(mediaSpendIssue(s,'T001',m,'image-generation',1,'教学图片'),/无权/);
+ m.mediaBilling.roles=['教师端'];
+ assert.equal(mediaSpendIssue(s,'T001',m,'image-generation',1,'教学图片'),undefined);
 });
 test('图片选项仅允许管理员公布的值',()=>{
  const choices=imageChoicesFromText('1024x1024, 1536x1024','auto, high');

@@ -13,6 +13,7 @@ try{
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
  await page.goto(route('管理端','课程与班级'));await page.reload();
  const card=name=>page.locator('article').filter({hasText:name});
+ const dialogSize=async locator=>{const box=await locator.boundingBox();assert.ok(box);assert.equal(Math.round(box.width),960);assert.equal(Math.round(box.height),680)};
  assert.equal(await page.getByLabel('二级组织').count(),0);
  await page.getByLabel('一级组织').selectOption('O00');
  await page.getByLabel('二级组织').selectOption('O01');
@@ -21,36 +22,47 @@ try{
  await page.getByRole('button',{name:'清除筛选'}).click();await card('下级测试班').waitFor();
  await card('人工智能实验班甲').getByRole('button',{name:'查看详情'}).click();
  const detail=page.getByRole('dialog',{name:'班级详情'});
+ await dialogSize(detail);
  await detail.getByText('所属组织',{exact:true}).waitFor();
  await detail.getByText('授课教师',{exact:true}).waitFor();
- await detail.getByText('关联课程',{exact:false}).waitFor();
+ await detail.getByRole('tab',{name:/本班课程/}).waitFor();
  assert.equal(await detail.getByRole('button').count(),1);
+ await detail.getByRole('tab',{name:/授权学生/}).click();
+ await detail.getByRole('tabpanel',{name:'授权学生'}).waitFor();
+ await detail.getByRole('tab',{name:/授权学生/}).press('ArrowLeft');
+ await detail.getByRole('tabpanel',{name:'本班课程'}).waitFor();
  assert.equal(await detail.getByRole('textbox').count(),0);
  assert.equal(await detail.getByText(/创建者|历史记录未登记/).count(),0);
  await detail.getByRole('button',{name:'关闭'}).click();
- await card('人工智能实验班甲').getByLabel('更多操作').click();
+
  assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'删除'}).isDisabled(),true);
- await card('人工智能实验班甲').getByRole('button',{name:'分配课程教师'}).click();
- const assignments=page.getByRole('dialog',{name:'分配课程教师'}),firstTeacher=assignments.locator('fieldset').first().getByRole('checkbox').first();
- await firstTeacher.uncheck();await assignments.getByRole('button',{name:'保存课程教师'}).click();await assignments.waitFor({state:'hidden'});
- await card('人工智能实验班甲').getByLabel('更多操作').click();await card('人工智能实验班甲').getByRole('button',{name:'分配课程教师'}).click();
- await firstTeacher.check();await assignments.getByRole('button',{name:'保存课程教师'}).click();await assignments.waitFor({state:'hidden'});
- await card('人工智能实验班甲').getByLabel('更多操作').click();
- await card('人工智能实验班甲').getByLabel('更多操作').click();
+ await card('人工智能实验班甲').getByRole('button',{name:'编辑班级'}).click();
+ const assignments=page.getByRole('dialog',{name:'编辑班级'});
+ await dialogSize(assignments);
+ assert.equal(await assignments.getByRole('button',{name:/课程授课分配/}).count(),0);
+ await assignments.getByRole('button',{name:'选择授课教师'}).click();
+ await assignments.getByLabel('搜索授课教师').fill('T-SECOND');
+ await assignments.getByRole('checkbox').check();await assignments.getByRole('button',{name:'完成选择'}).click();
+ await assignments.getByRole('button',{name:'保存班级'}).click();await assignments.waitFor({state:'hidden'});
+ await card('人工智能实验班甲').getByRole('button',{name:'编辑班级'}).click();
+ await assignments.getByRole('button',{name:'移除 教师乙'}).click();
+ await assignments.getByRole('button',{name:'保存班级'}).click();await assignments.waitFor({state:'hidden'});
+
+
  await card('下级测试班').getByRole('button',{name:'管理学生'}).click();
  const adminRoster=page.getByRole('dialog',{name:'管理学生'});
+ await dialogSize(adminRoster);
  await adminRoster.getByText(/管理员可选择全校启用学生/).waitFor();
  await adminRoster.getByLabel('学生甲 · S001').check();
  await adminRoster.getByRole('button',{name:'保存名单'}).click();await adminRoster.waitFor({state:'hidden'});
- const childPath=card('下级测试班').locator('.class-organization-path');
- assert.deepEqual(await childPath.locator('.class-organization-part').allTextContents(),['湖北经济学院','教学组织甲','教学下级']);
- const levels=await childPath.locator('.class-organization-part').all();
- const positions=await Promise.all(levels.map(level=>level.boundingBox()));
- assert.ok(positions[0].y<positions[1].y&&positions[1].y<positions[2].y);
+ const childPath=card('下级测试班').locator('.class-card-org-path');
+ assert.equal((await childPath.locator('small').textContent()).trim(),'湖北经济学院 / 教学组织甲');
+ assert.equal((await childPath.locator('strong').textContent()).trim(),'教学下级');
  await card('下级测试班').getByRole('button',{name:'查看详情'}).click();
  const childDetail=page.getByRole('dialog',{name:'班级详情'});
  assert.deepEqual(await childDetail.locator('.class-organization-part').allTextContents(),['湖北经济学院','教学组织甲','教学下级']);
  await childDetail.getByRole('button',{name:'关闭'}).click();
+
  await card('人工智能实验班甲').getByRole('button',{name:'编辑班级'}).click();
  let edit=page.getByRole('dialog',{name:'编辑班级'});
  await edit.getByRole('button',{name:'所属组织'}).click();
@@ -58,6 +70,7 @@ try{
  await edit.getByRole('button',{name:'教学下级',exact:true}).click();
  await edit.getByRole('button',{name:'所属组织'}).getByText(/教学组织甲 \/ 教学下级/).waitFor();
  await edit.getByRole('button',{name:'取消'}).click();
+
  await card('人工智能实验班甲').getByRole('button',{name:'编辑班级'}).click();
  await edit.getByRole('button',{name:'选择授课教师'}).click();
  await edit.getByLabel('搜索授课教师').fill('不存在的教师');
@@ -73,8 +86,7 @@ try{
  await edit.getByLabel('搜索授课教师').fill('T-SECOND');
  await edit.getByRole('checkbox',{name:/教师乙.*T-SECOND/}).check();
  await edit.getByRole('button',{name:'完成选择'}).click();
- await edit.getByRole('button',{name:'保存并分配课程教师'}).click();await edit.waitFor({state:'hidden'});
- await assignments.waitFor();await assignments.getByRole('button',{name:'取消'}).click();
+ await edit.getByRole('button',{name:'保存班级'}).click();await edit.waitFor({state:'hidden'});
  await card('人工智能实验班甲').getByText(/教师甲、教师乙/).waitFor();
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T-SECOND'));
  await page.goto(route('教师端','班级与学生'));await page.reload();
@@ -83,7 +95,7 @@ try{
  await page.goto(route('管理端','课程与班级'));await page.reload();
  await page.getByRole('button',{name:'新增班级'}).click();let dlg=page.getByRole('dialog',{name:'新增班级'});
  await dlg.getByLabel('班级名称').fill('空测试班');await dlg.getByRole('button',{name:'创建班级'}).click();
- await card('空测试班').getByLabel('更多操作').click();
+
  await card('空测试班').getByRole('button',{name:'删除'}).click();await page.getByRole('dialog',{name:'删除班级'}).getByRole('button',{name:'确认删除'}).click();
  assert.equal(await card('空测试班').count(),0);
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));

@@ -14,11 +14,11 @@ try{
  page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
  await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));await page.reload();
- await page.getByRole('button',{name:'待复习',exact:true}).click();
+ await page.getByRole('button',{name:/待复习/}).click();
  await page.getByLabel('搜索学生学情').fill('S001');
  await page.getByRole('button',{name:'查看学情'}).first().click();
  const detail=page.getByRole('dialog',{name:'学生学情详情'});await detail.waitFor();
- await detail.getByRole('button',{name:'定向复习'}).click();
+ await detail.getByRole('button',{name:/安排复习/}).click();
  const compose=page.getByRole('dialog',{name:'发起教学干预'});await compose.waitFor();
  assert.ok((await compose.getByLabel('学习建议').inputValue()).includes('公共产品'));
  await compose.getByRole('button',{name:'发布'}).click();

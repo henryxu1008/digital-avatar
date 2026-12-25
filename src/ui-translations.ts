@@ -1,4 +1,67 @@
 export const extraTranslations=`
+官方声音库|Official Voice Library
+正在加载官方音色…|Loading official voices…
+暂无可用官方音色，请联系管理员。|No official voices are available. Contact your administrator.
+语音合成计入积分|Speech synthesis uses credits
+开启后自动朗读新回复，按语音合成规则计费。|Automatically reads new replies. Speech synthesis charges apply.
+你好，欢迎使用智能对话。|Hello, welcome to intelligent chat.
+重新加载|Reload
+智能对话|Intelligent Chat
+开启语音播放|Enable Voice Playback
+关闭语音播放|Disable Voice Playback
+开启声音|Enable sound
+关闭声音|Disable sound
+该分身尚未配置可播放声音|This avatar has no playable voice configured
+声音|Voice
+选择声音|Select Voice
+系统默认|System Default
+使用浏览器提供的声音。|Uses voices provided by your browser.
+当前浏览器不支持朗读。|This browser does not support speech playback.
+试听声音|Preview Voice
+充值订单|Recharge Orders
+查询充值支付状态，处理入账与退款申请。|Review recharge payments, crediting and refund requests.
+刷新订单|Refresh Orders
+订单号或账户|Order ID or Account
+输入订单号或账户|Enter order ID or account
+订单状态|Order Status
+查询|Search
+订单列表|Order List
+订单 / 时间|Order / Time
+账户|Account
+渠道|Channel
+金额|Amount
+退款申请|Refund Request
+核对支付|Verify Payment
+重试入账|Retry Credit
+登记财务处理|Record Finance Action
+凭证|Reference
+没有匹配的订单|No matching orders
+暂无充值订单|No recharge orders yet
+请调整筛选条件后重试。|Adjust the filters and try again.
+用户发起充值后，订单会显示在这里。|Orders will appear here when users initiate a recharge.
+待支付|Pending Payment
+到账处理中|Credit Pending
+下单异常|Order Error
+已关闭|Closed
+需财务核对|Finance Review Required
+暂无已关联课程。请教师在「课程管理 → 班级教学计划」关联并保存后，再分配课程教师。|No linked courses. Ask the teacher to link and save the class in Course Management → Class Teaching Plan first.
+班级存在课程或历史记录，需保留。|This class has course or historical records that must be retained.
+已关联课程|Linked courses
+暂无已关联课程|No linked courses
+待确认班级关联|Class link pending
+确认班级关联|Confirm class link
+待确认班级|Class pending confirmation
+将关联已有历史记录|Existing history will be linked
+勾选并保存后，班级才关联本课程。各班独立设置计划日期。|Select and save to link a class to this course. Each class has its own schedule.
+课程组关联|Course group links
+独立课程|Independent courses
+独立课程未加入跨班课程组。点击「查看详情」核对；未开课的课程可由教师取消本班安排。|Independent courses are outside shared course groups. Open details to review. Teachers can cancel a class arrangement before it starts.
+本班课程|Class courses
+已加入课程组|In a course group
+独立课程|Independent course
+暂无本班课程|No courses for this class
+已有独立课程 · 待加入本课程组|Existing independent course · Not yet in this group
+已有已取消课程，请先恢复|This class has a cancelled course. Restore it first.
 · 平台用量已记录|· Platform usage recorded
 个已发布模型。可恢复其启用状态和费率，无需重新输入密钥。同步前请先选择使用哪份配置。|published models. Restore their enabled status and rates without re-entering keys. Choose a configuration before syncing.
 使用本地目录同步|Sync local catalog
@@ -41,12 +104,10 @@ export const extraTranslations=`
 公开作品暂不可用|Public works unavailable
 正在加载公开作品|Loading public works
 
-同步课程共享授权|Sync course sharing access
 会话令牌（已有登录会话可留空）|Session token (optional when signed in)
 作品公开审核|Public work review
 作品服务未连接|Work service disconnected
 作品版本已变化，请关闭后重新查看。|The work has changed. Close and reopen it.
-保存草稿后，可在作品详情中单独授权班级分享。|Save the draft first, then authorize class sharing in the work details.
 学习来源已撤销，请重新选择有效产物。|The learning source was revoked. Select a valid artifact.
 服务端会话令牌|Server session token
 正在加载作品服务…|Loading work service…
@@ -55,20 +116,13 @@ export const extraTranslations=`
 请使用平台服务端会话，或输入对应账号的会话令牌。|Use your platform session or enter the account's session token.
 请检查原产物和公开授权。|Check the original artifact and public consent.
 连接并重试|Connect and retry
-· 将当前班级学生和所选课程教师同步至服务端，供作品分享与互评校验。|· Sync class students and selected course teachers for sharing and peer review authorization.
 · 移除|· Removed
 人 · 新增| people · Added
-授权变更预览|Access changes preview
-撤销后，该课程的班级分享和互评将立即停止访问。确定撤销？|Revoking immediately removes access to class sharing and peer review for this course. Continue?
 撤销服务端授权|Revoke server access
 暂无课程|No courses
-查看名单变更|View roster changes
 确认同步|Confirm sync
 管理员会话令牌（已有服务端登录可留空）|Admin session token (optional when signed in to the server)
-请核对名单。移除后，对应账号将失去该课程的作品互评访问权限。|Review the roster. Removed accounts lose access to peer reviews for this course.
 请重新连接以加载最新授权。|Reconnect to load the latest access permissions.
-课程共享授权已同步|Course sharing access synced
-课程共享授权已撤销|Course sharing access revoked
 连接并核对|Connect and review
 重新连接|Reconnect
 · 匹配|· Matched
@@ -1065,4 +1119,1072 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 教学实验项目|Teaching experiment projects
 自主实验|Independent experiments
 管理个人实验项目，查看官方教学项目并安排课程实验。|Manage personal projects, browse official teaching projects and schedule course experiments.
+–30 秒|–30 seconds
+，发送后会读取本组最近 30 条讨论并生成公开回复|, after sending, the last 30 discussions in this group will be read and a public reply will be generated.
+，仅可驳回。|, can only be dismissed.
+，确认后在能力配置页保存。|, and save on the capability configuration page after confirmation.
+。管理端不扣账户积分。|. The management side does not deduct points from the account.
+· 发布后将按作品卡片和详情页展示|· After release, it will be displayed according to the work card and details page
+· 发布后显示|· Show after publishing
+· 含附件|· Includes accessories
+· 结束|· Finish
+· 课程资料|· Course materials
+· 模型耗时|· Model takes time
+· 平台留存|· Platform retention
+· 尚无可用服务，可在成员管理中添加|· There is no service available yet, it can be added in member management
+· 已独立复核|· Independently reviewed
+· 已发送|· Sent
+· 有任务记录|· Have task records
+· 暂无可调用服务|· There is currently no service available.
+· Shift + Enter 换行|· Shift + Enter new line
+（已加入）|(already joined)
+」？此操作不可撤销。未关联且无引用的旧课程将保留为归档快照。|”? This action cannot be undone. Old courses that are not associated and have no references will remain as archived snapshots.
+」的生成记录吗？|"Generation record?
+@ 智能体|@Agent
+/ 输出|/output
+/5000 字|/5000 words
+← 返回资源广场|← Return to Resource Square
+＋ 从题库添加|+ Add from question bank
+01 · 内容来源|01 · Content source
+安排复习|Arrange review
+安排信息|Arrange information
+按班级分别选择|Select separately by class
+按供应商计费单位设置图片、音频或视频费率。|Set image, audio, or video rates by supplier billing unit.
+按来源服务或关键词筛选记录|Filter records by source service or keywords
+按模型实际返回的输入和输出 Token 计量。师生调用扣除个人可用积分，管理端用量记入平台。|Measured by the input and output tokens actually returned by the model. Teachers and students will deduct their personal available points, and the usage on the management side will be credited to the platform.
+按实际 Token 计费 · 输入|Billed by actual Token · Input
+按实际输入和输出 Token 结算 · 预留约|Settled based on actual input and output Token · Reserved approx.
+按题目、知识点或资料搜索|Search by topic, knowledge point or information
+按状态筛选线索|Filter leads by status
+百炼服务端接入|Bailian server access
+百炼接口已匹配|Bailian interface has been matched
+班级概览|Class Overview
+班级关联|Class association
+班级选择|Class selection
+版本已失效|Version has expired
+保存 PDF|Save PDF
+保存并提交审核|Save and submit for review
+保存关联|Save association
+保存后，本地浏览器打开期间会定期检查并自动入账。请先核对发放预览。|After saving, it will be checked regularly and automatically credited when the local browser is opened. Please check the distribution preview first.
+保存后更新声音库。|Update the sound library after saving.
+保存后停止本地自动发放。|Stop local automatic distribution after saving.
+保存后直接提交资源广场公开审核|After saving, submit it directly to the resource square for public review.
+保存音色|Save sound
+本次提交没有挂载或授权知识资料。|No knowledge material is mounted or authorized for this submission.
+本次提交未授权资料。|Unauthorized information was submitted this time.
+本次消耗|This consumption
+本次选定资料 ·|Information selected this time ·
+本地记录与服务端余额不一致，请联系管理员核对并初始化账户余额。|The local record is inconsistent with the server balance. Please contact the administrator to check and initialize the account balance.
+本服务关联能力|Related capabilities of this service
+本轮消耗|Consumption this round
+本人|myself
+笔记|notes
+必填|Required
+编辑音色|Edit sound
+变更为|Change to
+标准答案|Standard answer
+标准答案已启用，关联学生疑问已处理。|Standard answers have been enabled and related student questions have been processed.
+播放语音|Play voice
+驳回|turn down
+不可用|Not available
+不可用，请移除|Not available, please remove
+不指定资料|No data specified
+布置作业|assign homework
+参考文件 ·|Reference documents ·
+参考资料|References
+参与班级|Participate in class
+参与成员|Participating members
+参与范围|Scope of participation
+操作记录与成果说明|Operation records and results description
+操作仅对当前班级生效|The operation only takes effect on the current class
+测试对话|test conversation
+测试用量记入平台，作者积分不变|The test usage will be credited to the platform, and the author’s points will remain unchanged.
+查看本班课程和已授权学生|View this class's courses and authorized students
+查看笔记|View notes
+查看并跟进用户主动提交的服务咨询。|View and follow up on service inquiries proactively submitted by users.
+查看当前线上人格|View current online personality
+查看服务工具，管理授权并测试调用。|Check out the service tools to manage entitlements and test calls.
+查看个人账户|View personal account
+查看官方知识库的本地文本索引状态，排查检索异常。|Check the local text index status of the official knowledge base and troubleshoot retrieval abnormalities.
+查看课程记录，识别学习需求并发起定向支持。|View course records, identify learning needs and initiate targeted support.
+查看流水|Check the running water
+查看评价|View reviews
+查看全部商品|View all products
+查看已发布服务产生的积分收益。|View the points revenue generated by published services.
+查看已有小组，或发起新的同学讨论。|View existing groups or start a new discussion with classmates.
+查看账户|View account
+查看账户余额、积分流水及账本差异。|View account balance, points flow and ledger differences.
+查看资料|View profile
+产物|product
+尝试调整筛选条件。|Try adjusting your filters.
+成功后扣除|Deducted after success
+成绩发布后会汇总显示在这里。|Results will be summarized and displayed here after they are released.
+成绩仅展示已发布内容|Results only display published content
+成员将无法继续访问小组及其讨论。此操作无法撤销。|Members will no longer have access to the group and its discussions. This action cannot be undone.
+成员匹配：|Members match:
+出题提示|Question tips
+处理结果 ·|Processing results ·
+创建费用由平台承担，合成按模型 Token 费率结算。|The creation cost is borne by the platform, and the synthesis is settled at the model Token rate.
+创建小组后，可以邀请同学一起讨论。|After creating a group, you can invite classmates to discuss together.
+创建音色费用由平台承担。|The cost of creating sounds is borne by the platform.
+创建于|Created in
+此操作将移除该任务记录。|This operation will remove the task record.
+此分享服务尚未接入跨设备对话。|This sharing service does not yet support cross-device conversations.
+此历史记录尚未确认班级关联，学生端暂不显示。|This historical record has not been confirmed to be associated with the class and will not be displayed on the student side for the time being.
+此项暂不可解除|This item cannot be canceled at the moment
+此疑问已处理|This question has been resolved
+次测试命中|test hits
+从本人可用的学习笔记或学习产物创建作品。|Create a work from study notes or study products available to you.
+从笔记、学习产物或本地附件创建作品，管理公开申请。|Create works from notes, learning artifacts, or local attachments, and manage public applications.
+从当前课程已开放自测的题目中选择|Choose from the self-test questions available for the current course
+从教师个人可用积分扣除后发给所选学生。|The points will be deducted from the teacher’s personal available points and distributed to the selected students.
+从题库添加多题|Add multiple questions from question bank
+从一个备课示例开始|Start with a lesson preparation example
+从音色目录选择|Select from sound catalog
+错题复练 · 原第|Review of wrong questions·Original chapter
+错误信息|error message
+答案|Answer
+答案解析|Answer analysis
+答对题数|Number of correct answers
+答题进度|Answer progress
+打开导航菜单|Open navigation menu
+待复习 / 已确认 / 待验证 / 通过|To be reviewed / Confirmed / To be verified / Passed
+待加入|To be added
+待批阅作业|Assignments to be reviewed
+待审|Pending trial
+待审核|Pending review
+待整理|To be organized
+待自测验证|To be verified by self-test
+单次最多向 1000 个账户发放，请分批选择。|A maximum of 1,000 accounts can be issued at a time, please select in batches.
+单个不超过 20 MB。提取出的文字会加入作品快照，原文件不会单独公开。|No more than 20 MB each. The extracted text will be added to the snapshot of the work, and the original file will not be published separately.
+单项选择|Single choice
+单项选择 · 第|Single Choice · No.
+当前不可用|Currently unavailable
+当前场景建议|Current scene suggestions
+当前课程发放记录关联课程及班级，积分计入学生可用余额，课程名称保留在流水中；商品会话按 Token 计费。|The current course issuance record is associated with the course and class, points are included in the student's available balance, and the course name is retained in the running water; product sessions are billed by Token.
+当前课程暂无待处理的学生疑问。|There are no pending student questions for the current course.
+当前课程暂无待处理问题|There are no pending issues for the current course
+当前课程暂无待批阅作业|There are no assignments to be reviewed for the current course.
+当前没有待处理的学生疑问|There are currently no pending student questions
+当前没有待复习的薄弱点。完成课程自测后，系统会根据错题和作答情况生成复习建议。|There are currently no weak points to review. After completing the course self-test, the system will generate review suggestions based on wrong questions and answers.
+当前没有待批阅作业|There are currently no assignments to be reviewed
+当前内容已发送 · 可继续输入，完成后发送下一条|The current content has been sent · You can continue to enter, and the next one will be sent after completion.
+当前声音库共用一个渠道。更换渠道会影响已有音色。|The current sound libraries share a channel. Changing the channel will affect the existing tone.
+当前为本地预览，服务目录尚未同步到网关。|It is currently in local preview and the service directory has not yet been synchronized to the gateway.
+当前为本地预览，下架尚未同步到网关。|It is currently in local preview and has not yet been synchronized to the gateway.
+当前显示|Currently showing
+当前选择与已保存渠道不同。请使用原渠道，以免影响已有音色。|The current selection is different from the saved channel. Please use the original channel to avoid affecting the existing sound.
+当前用途无需配置 Token 费率。|There is no need to configure the Token rate for current use.
+当前暂无会话，按上方指引输入问题即可开始。|There is currently no conversation, please follow the instructions above to enter a question to start.
+当前账号仅有对账核查权限。|The current account only has reconciliation and verification permissions.
+当前状态 ·|Current status ·
+导出 PPT|Export PPT
+道|road
+道待加入 ·|Waiting to join ·
+道题|question
+道题目|question
+道已在题库|The Tao is already in the question bank
+得|have to
+的整数。|integer.
+登录账号|Login account
+等待首次自测|Waiting for first self-test
+第|No.
+点击示例填入下方输入框，可继续修改后发送。|Click on the example to fill in the input box below, and you can continue to modify it and send it.
+点击正文即可编辑 · 标题与列表格式会保留|Click on the text to edit · Title and list formats will be retained
+电子邮箱|Email
+调整截止日期|Adjustment deadline
+调整每题分值，满分合计为 100 分|Adjust the score of each question so that the total score is 100 points
+丢弃草稿|discard draft
+独立实验可从授权班级及学生中选择。|Independent experiments can be selected from authorized classes and students.
+兑换码已发布至服务端。|The redemption code has been posted to the server.
+多题模式下每题分值合计须为 100 分|In the multi-question mode, the total score of each question must be 100 points.
+多选发布班级|Multi-select publishing class
+发布班级|publish class
+发布到服务端|Publish to server
+发布后展示效果|Display effect after publishing
+发布任务 ·|Post a task ·
+发放对象|Issuance object
+发放来源|Distribution source
+发放时扣除个人积分，学生获得可用积分，课程记录在流水中。|Personal points are deducted when disbursed, students receive available points, and courses are recorded in the running water.
+发起定向干预|initiate targeted intervention
+发送并请智能体回复|Send and ask the agent to reply
+发送了附件|Attachment sent
+发送内容|Send content
+发送评价|Send a review
+发送时请登录访客账号，按发布费率使用积分。|Please log in to your guest account when sending and use points according to published rates.
+发送为定向复习资料|Send as targeted review materials
+发送未完成|Send not completed
+返回编辑|Return to edit
+返回服务介绍|Return to service introduction
+返回资源广场|Return to Resource Square
+访客页面暂时无法显示|The guest page cannot be displayed temporarily
+访问按资源广场进入会话及分享链接实际打开统计，复制链接不计数，所有者本人访问不计入，使用人数按产生有效调用的账号去重。未关联商品的历史记录和课程专属服务不计入。数据保存在当前浏览器。|Visits are counted according to the actual opening of the session and shared link in the resource square. Copied links are not counted. Visits by the owner are not counted. The number of users is deduplicated according to the account that generated the valid call. The history of unassociated products and course-specific services are not included. The data is saved in the current browser.
+放弃本次未保存的修改？|Discard this unsaved modification?
+放弃本次资源选择？|Give up this resource selection?
+放弃尚未保存的审核意见？|Discard unsaved review comments?
+分|point
+分，共 5 分|points out of 5
+分段 ·|Segmentation ·
+分身朗读 · 按实际 Token 计费|Read aloud by another person · Billed according to actual Token
+分身另有|There is another clone
+分身已挂载知识库 ·|The clone has mounted the knowledge base ·
+分析范围|Analysis scope
+分享具体、友善的建议，帮助作者继续完善作品。|Share specific, friendly suggestions to help authors continue to improve their work.
+分值|Points
+分组成员与会话内容保持关联|Group members stay relevant to conversation content
+份|share
+份参考文件|reference documents
+份待批阅|Awaiting review
+份可检索|copies searchable
+份来源|sources
+服务端登录设置|Server login settings
+服务端调度已停用。连接历史服务后，可核对并同步已有凭据。|Server-side scheduling is disabled. After connecting to the historical service, existing credentials can be verified and synchronized.
+服务端会话令牌（已登录可留空）|Server session token (can be left blank if logged in)
+服务端可能已完成调用并结算，请在积分用量中核对。|The server may have completed the call and settlement, please check in the points usage.
+服务分类|Service classification
+服务介绍|Service introduction
+服务配置|Service configuration
+服务评分|Service rating
+服务评价|Service evaluation
+服务渠道|Service channels
+服务审核|Service review
+服务提供者|service provider
+服务统计|Service statistics
+服务已下架或链接无效。|The service has been removed or the link is invalid.
+服务运营|Service operation
+附件 ·|appendix ·
+附件：|appendix:
+复习任务：|Review tasks:
+复习数依次为：待复习或复习中、学生已确认复习、等待关联自测、已通过关联自测。学生确认只代表完成复习，不代表已掌握；自测正确率依据各题最近一次作答统计，不代表全部课程知识点掌握率。|The number of reviews is as follows: pending review or review in progress, students have confirmed review, waiting for related self-test, and have passed related self-test. Student confirmation only means completion of the review, not mastery; the self-test accuracy rate is based on the most recent answer to each question, and does not represent the mastery rate of all course knowledge points.
+复习资料已发送|Review materials have been sent
+复用供应商服务端密钥和业务空间。|Reuse provider server keys and business spaces.
+覆盖|cover
+该服务尚未挂载可公开播放的音色|The service has not yet mounted a publicly playable sound
+该服务已下架或链接无效。|The service has been removed or the link is invalid.
+个班级|classes
+个班级 ·|classes ·
+个班级，已选班级会保留。|classes, the selected classes will be retained.
+个挂载知识库 ·|Mount knowledge base ·
+个人可用积分|Personal available points
+个人作品|personal works
+个授权班级|authorized classes
+个文件|files
+个小组|groups
+个知识库|knowledge base
+个子分身配置。当前服务未发布这些能力。|Child clone configuration. These capabilities are not currently published by the service.
+各班独立设置|Independent settings for each class
+跟进状态|Follow up status
+更新将影响后续尚未发放的积分，已入账记录保持不变。|The update will affect subsequent points that have not yet been issued, and the recorded records will remain unchanged.
+更新于|updated on
+工作空间导航|Workspace navigation
+公开分享目录同步失败 ·|Publicly shared directory synchronization failed ·
+公开服务从「我的分身」提交审核。|Public services are submitted for review from My Avatar.
+公开服务使用账户可用积分。|Points available on public service usage account.
+公开使用|public use
+公开作者|Disclose author
+挂载分身数量|Number of mounted clones
+关闭出题提示|Close question prompt
+关闭弹窗|Close pop-up window
+关闭导航菜单|Close navigation menu
+关闭发布预览|Close publish preview
+关闭复习资料编辑|Close review material editing
+关闭评价|Close review
+关闭确认|Close confirmation
+关闭审核|Close review
+关闭提示|Close prompt
+关闭题目审校|Close question review
+关闭预览|Close preview
+关闭针对性复习|Close targeted review
+关闭自测|Close self-test
+关闭作品编辑|Close item editing
+关闭作品详情|Close work details
+关联|association
+关联班级 · 已选|Associated classes · Selected
+关联编号|associated number
+关联的学习产物和该产物的练习记录也会删除。已单独保存的笔记和已提交的实验快照会保留。|The associated learning products and practice records of this product will also be deleted. Separately saved notes and submitted experiment snapshots are retained.
+关联后你将获得所选班级这门课程的授课权限，课程简介将与当前课程同步。原有资料、作业、学情和状态会保留。确认关联？|After association, you will obtain the teaching permission of the selected class, and the course introduction will be synchronized with the current course. Original information, assignments, academic status and status will be retained. Confirm association?
+关联课程分身|Associated course avatars
+关联配置|Associated configuration
+关联声音 ·|Related sounds ·
+关联失效|Association invalid
+关联题目答对后将记录为已通过自测。|Correct answers to related questions will be recorded as passing the self-test.
+关联未更新，请检查课程权限或分身状态|The association is not updated, please check the course permissions or avatar status
+关联学习产物|Related learning products
+关联资料|Related information
+关联自测已通过，仅表示这道题答对。|The related self-test has been passed, which only means that this question was answered correctly.
+官方音色未开放|Official sounds are not available yet
+官方音色已开放|Official sounds are now available
+官方知识库|Official knowledge base
+官方知识库运维|Official knowledge base operation and maintenance
+管理从本人分身提交的智能服务。|Manage smart services submitted from my clone.
+管理分身|Management clone
+管理官方音色及其服务渠道。|Manage official sounds and their service channels.
+管理手动发放、自动赠送和兑换码。|Manage manual issuance, automatic gifting and redemption codes.
+管理外部服务、工具授权与调用记录。|Manage external services, tool authorization and call records.
+管理我的分身|Manage my clones
+还没有评价|No reviews yet
+还没有讨论分组|There are no discussion groups yet
+还没有选择题目，点击“从题库添加”开始选择。|If you haven't selected a topic yet, click "Add from Question Bank" to start selecting.
+还没有账号？|Don’t have an account yet?
+合并同课程组班级|Merge classes in the same course group
+合并同课程组班级的学生疑问|Questions about merging students in classes in the same course group
+核对 AI 拟答与上方资料来源，确认后再向学生提供。|Check the AI ​​prepared answers with the data sources above and provide them to students after confirmation.
+核对本次积分支出|Check the points expenditure this time
+核对并编辑题目|Check and edit questions
+核对并初始化|Check and initialize
+核对服务内容与关联配置后，可直接审核发布。驳回时须填写修改意见。|After checking the service content and associated configuration, you can directly review and publish it. Revision comments must be filled in when rejecting.
+核对后加入课程题库|After checking, add it to the course question bank
+核对历史调度|Check historical scheduling
+核对提交时挂载的知识库及授权资料。|Check the knowledge base and authorization information mounted when submitting.
+核对学生|Check students
+欢迎语与学习场景|Welcome and learning scenarios
+恢复到输入框|Return to input box
+恢复消息将替换当前草稿，继续？|Restoring the message will replace the current draft, continue?
+回答正确|Answer correctly
+汇总学生课程表现，快速发现需要关注的学习进展。|Summarize student course performance and quickly identify learning progress that requires attention.
+会话模式 ·|Session mode ·
+会话输入框中已有内容。清空后选择新的出题要求吗？|There is already content in the session input box. Do you want to select new question requirements after clearing?
+会话输入框中已有内容。用当前课程的匿名学情摘要替换它吗？|There is already content in the session input box. Replace it with an anonymous academic summary of the current course?
+会话已关联|Session is associated
+获取渠道音色|Get channel timbre
+积分 · 可用余额|Points·Available balance
+积分 · 验收通过后发放|Points·will be issued after passing the acceptance inspection
+积分 · 作者收益|Points·Author income
+积分 / 人|Points/person
+积分变化|points change
+积分不足以覆盖本次预估费用，请联系教师|The points are not enough to cover the estimated cost, please contact the teacher
+积分发放|Points issuance
+积分发放分区|Points distribution area
+积分进入账户可用余额。|Points go into the account's available balance.
+积分类型|Point type
+积分流水详情|Points flow details
+积分每 1000 Token|Points per 1000 Token
+积分账户|Points account
+积分账户分区|Points account partition
+基于|based on
+基于匿名课程汇总数据 · Ctrl/⌘ + Enter 发送|Aggregated data based on anonymous courses · Ctrl/⌘ + Enter Send
+记录|Record
+记录正在生成或已无法访问，请刷新后重试。|The record is being generated or is no longer accessible. Please refresh and try again.
+技能指令|Skill command
+继续已有对话，或从资源广场开启新会话。|Continue an existing conversation, or start a new one from the Resource Plaza.
+加入课程题库|Join the course question bank
+加入题库后仍为未发布状态，发布由教师另行确认。|After being added to the question bank, it remains unpublished, and the release will be confirmed by the teacher.
+加载关联声音…|Load associated sounds…
+减少闪卡数量|Reduce the number of flash cards
+减少题量|Reduce the number of questions
+检验知识掌握情况|Check knowledge mastery
+建议录制|Recommended recording
+将关联已有课程|Will link existing courses
+将清除当前地址、路径、扩展参数及图片设置。请重新核对计费设置。|The current address, path, extended parameters and picture settings will be cleared. Please recheck your billing settings.
+将使用已保存配置调用模型。供应商可能收取接口费用，管理端不扣账户积分。继续测试？|The model will be called using the saved configuration. The supplier may charge interface fees, but the management side will not deduct account points. Continue testing?
+将在此显示|will be displayed here
+交流互动|Communicate and interact
+教案提纲|Lesson Plan Outline
+教师或学生提交作品公开申请后将在这里出现。|Once a teacher or student submits a request for publication of their work, it will appear here.
+教师尚未开放本课程自测题。|The teacher has not yet released the self-test questions for this course.
+接入 MCP 服务后，即可发现工具并设置角色授权。|After connecting to the MCP service, you can discover tools and set role authorization.
+接入第一个服务|Access the first service
+接入服务|access service
+接收对象|Receive object
+结合所选课程原文和平台模型生成学习资源，按实际用量扣除积分。|Learning resources are generated based on the selected course original text and platform model, and points are deducted based on actual usage.
+结合所选课程资料 · Ctrl/⌘ + Enter 发送|Combined with selected course materials · Ctrl/⌘ + Enter Send
+结合所选原文和平台模型生成，附资料出处。按实际用量扣除积分，生成后可查看和下载。|It is generated by combining the selected original text and platform model, with the source of the information attached. Points will be deducted based on actual usage and can be viewed and downloaded after generation.
+结合所选原文和平台模型生成单项选择题，附正确答案、解析和出处。模型调用按实际用量扣除积分。|Combine the selected original text and platform model to generate single-choice questions, with correct answers, analysis and sources. Model calls will deduct points based on actual usage.
+结合已选课程资料生成教学内容|Generate teaching content based on selected course materials
+结合已选资料拟答，审核后加入问答库|Prepare answers based on the selected information and add them to the Q&A database after review
+结束自测|End self-test
+结算规则尚未保存，确认离开？|The settlement rules have not been saved. Are you sure to leave?
+截止后学生无法提交；发布时间和截止时间按所选班级统一设置。|Students cannot submit after the deadline; the release time and deadline are set uniformly according to the selected class.
+解除后该班不再显示此课程，学生将无法访问。原有资料、作业和学情保留，重新关联后可恢复。确认解除？|After being lifted, this course will no longer be displayed in the class and students will not be able to access it. The original data, assignments and academic status are retained and can be restored after re-association. Confirm cancellation?
+解除所选班级关联|Disassociate selected classes
+解散这个小组？|Disband this group?
+解析|parse
+介绍作品主题、内容和亮点|Introduce the theme, content and highlights of the work
+仅保存所选题目，不会自动发布给学生。|Only the selected questions are saved and will not be automatically published to students.
+仅关联主动勾选的班级。班级授课教师可维护本班已关联课程。|Only actively checked classes are associated. Class teachers can maintain associated courses for their class.
+仅管理平台创建的官方知识库。师生个人知识库由本人维护。|Only manage official knowledge bases created by the platform. The personal knowledge base of teachers and students is maintained by themselves.
+仅统计你有授课权限的班级|Only count classes for which you have teaching permissions
+仅显示该课程下有授权的班级。|Only classes with authorization under this course are displayed.
+仅显示每类最近 1000 条流水。|Only the most recent 1000 transactions of each category are displayed.
+仅已授权且版本有效的资料可预览并参与服务对话。|Only authorized materials with valid versions can preview and participate in service conversations.
+仅在媒体服务使用同一基础地址时选择。|Only selected if the media service uses the same base address.
+进入会话|Enter session
+静态预览无法连接历史服务。请在原服务站点核对并同步凭据。|Static preview cannot connect to the history service. Please check and synchronize the credentials at the original service site.
+旧版服务尚未固定技能版本，请核对当前关联技能。|The old version of the service has not yet fixed the skill version, please check the current associated skills.
+旧版服务显示当前挂载信息，授权资料供审核核对。|The old version of the service displays the current mounting information and authorization information for review and verification.
+旧版特殊积分规则、专项补贴和预算限制已停用。请核对基础及教学积分，保存后重新启用规则。|The old special point rules, special subsidies and budget limits have been discontinued. Please check the basic and teaching points, save and re-enable the rules.
+开放|open
+开放此音色|Open this sound
+开放服务咨询|Open service consultation
+开放官方音色|Open official sounds
+开放状态|Open status
+开放自测|Open self-test
+开始|start
+开始验证|Start verification
+可编辑教案提纲|Editable lesson plan outline
+可编辑提纲正文|Editable outline text
+可调用|callable
+可多选|Multiple selections possible
+可勾选关联本班课程|You can check the box to associate this course
+可继续输入下一条教学问题|You can continue to enter the next teaching question
+可申请公开本人授课课程中有权使用的资料，提交时需确认，审核通过后生效。|You can apply to disclose the materials you have the right to use in the courses you teach. You need to confirm when submitting and it will take effect after approval.
+可搜索平台内启用的学生账号，已选名单会保留。|Student accounts activated in the platform can be searched, and the selected list will be retained.
+可选|Optional
+可选公开服务，不选也能创建|Public services are optional, you can create them even if you don’t select them.
+可以继续准备下一条消息…|You can continue preparing for the next message…
+可用积分|Available points
+可用积分不足，请减少人数或金额。|Insufficient points available, please reduce the number of people or amount.
+可用积分不足，请先补充积分或取消调用服务。|The available points are insufficient. Please replenish the points or cancel the service call first.
+可用积分不足，预计需预留|Insufficient points available, expected to be reserved
+可用于课程学习和智能服务|Can be used for course learning and intelligent services
+可在对应资源页面创建或等待平台开放。|You can create it on the corresponding resource page or wait for the platform to be opened.
+可直接在排版后的正文中修改标题、段落和分点内容。|Titles, paragraphs and sub-points can be modified directly in the typewritten text.
+客|guest
+客户|client
+课程本月已发放|Courses have been distributed this month
+课程互动|Course interaction
+课程设置|Curriculum
+课程题库|Course question bank
+课程题库里还没有开放自测的题目，请先到题库管理中开放题目。|There are no self-test questions in the course question bank. Please open the questions in the question bank management first.
+课程已失效或无发布权限，请重新选择|The course has expired or does not have publishing permission, please choose again.
+课程助教：|Course teaching assistant:
+课程助教设置|Course teaching assistant settings
+课程助手|Course Assistant
+课程资料公开申请|Application for public disclosure of course materials
+课程资料仅可用于对应课程服务。|Course materials can only be used for corresponding course services.
+课程自测|Course self-assessment
+课程作业|coursework
+扣除积分|Points deducted
+跨班重复学生按一人计算，发放记录归入首个匹配班级。|Duplicate students across classes will be counted as one person, and the distribution records will be classified into the first matching class.
+跨设备分享咨询|Share inquiries across devices
+来源 ·|Source ·
+来自公开分享链接的服务端咨询。|Server-side inquiries from publicly shared links.
+朗读|read aloud
+朗读与录音|Reading and recording
+历史本地模板内容，请结合原始教材核对。|For historical local template content, please check with the original teaching materials.
+历史答疑|History Q&A
+历史调度核对|Historical scheduling check
+历史调度记录|Historical scheduling records
+历史调度尚未完成核对，请先核对历史调度。|The historical schedule has not been checked yet, please check the historical schedule first.
+历史记录待确认，关联后班级和学生端才会显示。|The history record needs to be confirmed, and the class and student terminals will not be displayed until they are associated.
+历史课程|history course
+历史模板题目，建议重新生成以获取原文依据和解析。|For historical template questions, it is recommended to regenerate them to obtain the original text basis and analysis.
+例如 longanhuan_v3.1|For example longanhuan_v3.1
+例如：副教授|For example: associate professor
+例如：概念讲解、案例分析|For example: concept explanation, case analysis
+例如：清爽女生|For example: refreshing girl
+例如：清晰自然，适合课程讲解|For example: clear and natural, suitable for course explanations
+例如：资料整理、主持讨论|For example: organizing data, hosting discussions
+连接管理|Connection management
+联系方式类型|Contact type
+领取开放的官方项目，保存练习进度并查看验收结果。|Receive open official projects, save practice progress and view acceptance results.
+留下第一条有帮助的建议吧。|Leave the first helpful suggestion.
+录音时间过短，请重新录制。|The recording time is too short, please record again.
+录音已完成|Recording completed
+录音至少需要|Recording requires at least
+录制本人声音，创建仅自己可用的私人音色。|Record your own voice and create private sounds available only to you.
+没有可发布的授权班级。|There are no authorized classes to publish.
+没有匹配的班级。|No matching class.
+没有匹配的薄弱点。|There is no weak point to match.
+没有匹配的变更申请。|There are no matching change requests.
+没有匹配的成员或智能体|No matching member or agent
+没有匹配的服务|No matching service
+没有匹配的记录。|No matching records.
+没有匹配的可添加题目。|There are no matching questions to add.
+没有匹配的内容|No matches
+没有匹配的学生|No matching students
+没有匹配的音色。|There is no matching timbre.
+没有匹配的知识库|No matching knowledge base
+没有匹配的咨询|No matching inquiries
+没有匹配结果|No matching results
+没有找到匹配的分组|No matching group found
+媒体接口|media interface
+媒体用量费率|Media usage rates
+每次生成一张并保存，全部完成后汇总成可翻面的闪卡。中途失败可重试补齐；积分按每张模型实际用量结算。|Generate one card at a time and save it. After all are completed, they will be compiled into flippable flash cards. If you fail midway, you can try again to make up for it; points will be settled based on the actual usage of each model.
+每个分组对应一个讨论会话，成员和消息在会话工作区管理。|Each group corresponds to a discussion session, and members and messages are managed in the session workspace.
+密钥与积分费率自动复用模型管理配置。|Key and point rate automatic reuse model management configuration.
+描述完成过程、测试结果和需要说明的问题。|Describe the completion process, test results, and issues that need clarification.
+秒，请重新录制。|seconds, please record again.
+名称和简介同步至关联班级，学年学期仅修改本班。|The name and introduction are synchronized to the associated class, and only this class is modified during the academic year and semester.
+名称或用途|name or purpose
+名称排序|Name sort
+模型供平台按业务流程调用，访问权限由具体服务管理。|Models are called by the platform according to business processes, and access rights are managed by specific services.
+模型管理中的语音模型|Speech models in model management
+模型连接设置|Model connection settings
+默认选择本服务范围内可授权的资料。可取消勾选。公开服务审核人员可查看授权文本，命中片段可能发送给所配置的模型服务。|Authorizable materials within the scope of this service are selected by default. Can be unchecked. Authorization text can be viewed by public service reviewers and hit fragments may be sent to the configured model service.
+默认音色 ID|Default patch ID
+目标：|Target:
+内部使用|Internal use
+内容来源已选|Content source selected
+拟发布人格|Personality to be released
+平台测试用量|Platform test usage
+平台承担创建费用|The platform bears the creation costs
+平台将尝试调用第二个模型独立复核，两个模型分别按实际用量计费。|The platform will try to call the second model for independent review, and the two models will be billed based on actual usage.
+平台用量|Platform usage
+评价加载失败。|Review loading failed.
+其他说明|Other instructions
+其他用户可在资源广场和分享页提交联系方式及咨询需求，记录进入线索管理。|Other users can submit contact information and consultation requirements in the resource square and sharing page, and record them into lead management.
+其他资料|Other information
+切换后将清空当前班级、学生选择和积分数量。|After switching, the current class, student selection and number of points will be cleared.
+切换为单题|Switch to single question
+清空班级|Clear class
+清空本班|Clear this class
+清空可移除项|Clear removable items
+清空搜索|Clear search
+清空学生选择|Clear student selections
+请本人在安静环境朗读下方文字，录制|Please read the text below in a quiet environment and record it
+请从课程题库添加至少一道题目|Please add at least one question from the course question bank
+请调整搜索或来源筛选。|Please adjust your search or source filters.
+请调整搜索或筛选条件。|Please adjust your search or filters.
+请检查平台声音复刻渠道配置。|Please check the platform sound reproduction channel configuration.
+请联系管理员在「资源与能力 → 声音库管理」配置支持音色复刻的语音模型。百炼千问 Flash 支持此功能。|Please contact the administrator to configure a voice model that supports timbre reproduction in "Resources and Capabilities → Sound Library Management". Bailian Qianwen Flash supports this feature.
+请输入|Please enter
+请输入 1–20 的整数。|Please enter an integer from 1–20.
+请先开放自测|Please open the self-test first
+请先选择班级，查看可发放的学生。|Please select a class first to view available students.
+请先选择班级，再勾选各班参与学生。|Please select your class first, and then check the participating students in each class.
+请先选择学习来源。|Please select a learning source first.
+请先选择音色|Please select a tone first
+请先在供应商配置保存业务空间和密钥。|Please save the business space and key in the supplier configuration first.
+请选择待批阅作业|Please select an assignment to be reviewed
+请选择教师分身|Please select a teacher clone
+请选择账户|Please select an account
+请选择这门课程实际授课的班级。默认不勾选，创建后可继续调整。|Please select the class in which this course is actually taught. It is not checked by default and can be adjusted after creation.
+请移除已失效的资源。|Please remove expired resources.
+请在安静环境自然朗读|Please read aloud naturally in a quiet environment
+请在快捷提问后补充具体知识点或问题。|Please add specific knowledge points or questions after the quick question.
+请至少选择一个授权班级|Please select at least one authorized class
+取消本库选择|Cancel this library selection
+取消公开申请|Cancel public application
+取消生成|Cancel generation
+取消选择结果|Deselect results
+全班（|The whole class (
+全部分类|All categories
+全部服务|All services
+全部来源|All sources
+全部来源类型|All source types
+全部使用范围|All scope of use
+全部授课课程|All courses taught
+全部学生通过验收后，平台发放教师奖励|After all students pass the acceptance test, the platform will issue teacher rewards
+全选|Select all
+全选本班|Select all this class
+缺少可重建文本|Missing rebuildable text
+确定删除「|Confirm to delete "
+确认从课程题库中删除这道题？已有答题记录和已布置作业会保留。|Are you sure you want to delete this question from the course question bank? Records of existing answers and assignments will be retained.
+确认发送|Confirm sending
+确认后立即入账。跨班重复学生仅发放一次，流水归入首个匹配班级。|Deposit immediately after confirmation. Duplicate students across classes will only be issued once, and the flow will be attributed to the first matching class.
+确认解散|Confirm dissolution
+确认配置|Confirm configuration
+确认退出|Confirm to exit
+确认完成复习|Confirm completion of review
+确认音色配置|Confirm tone configuration
+群聊消息，输入 @ 可提及成员和智能体|Group chat messages, enter @ to mention members and agents
+人）|people)
+人格配置|Personality configuration
+任务记录|Task record
+任务内容|Task content
+筛选验收状态|Filter acceptance status
+删除后无法恢复。|It cannot be restored after deletion.
+删除生成记录|Delete generated records
+删除失败，请检查课程授权。|Deletion failed, please check course authorization.
+删除受限 ·|Restricted deletion ·
+闪卡数量|Number of flash cards
+商品版本已变化，请关闭后重新查看。|The product version has changed, please close and check again.
+商品人格变更 ·|Product personality change ·
+上传文档|Upload documents
+上传资料|Upload information
+上次教师反馈|Last teacher feedback
+上一步|Previous step
+上一题|Previous question
+尚未关联可用声音|No available sounds have been associated yet
+尚未接入服务|Not yet connected to the service
+尚未设置赠送积分。请填写账户基础赠送或教学积分，规则启用后才会产生发放记录。|No bonus points have been set up yet. Please fill in the account basic gift or teaching points. The issuance record will be generated only after the rules are activated.
+尚未填写|Not filled in yet
+尚无自测记录|No self-test records yet
+尚有未发送的答复，确定关闭？|There are no replies sent yet. Are you sure you want to close it?
+尚有未发送的答复，确定进入成果提交？|There are still unsent replies. Are you sure you want to submit the results?
+尚有未发送的答复，确定离开？|There are no replies sent yet. Are you sure you want to leave?
+设置 8 至 128 位密码|Set an 8 to 128 character password
+设置课程关联，按班级选择参与学生。|Set up course associations and select participating students by class.
+设置题目并添加参考答案|Set questions and add reference answers
+申请版本已变化，请关闭后重新查看。|The application version has changed, please close it and check again.
+申请公开|Application for disclosure
+审核版本|Review version
+审核处理|Review processing
+审核发布|review release
+审核内容|Review content
+审核商品人格变更|Review product personality changes
+审核题目|Review questions
+审核通过并启用答案|Approved and enabled as answer
+审核通过前，商品继续使用已发布版本。|Before passing the review, the product will continue to use the released version.
+审核未保存，请重新检查商品版本、权限及安全规则。|The review has not been saved. Please recheck the product version, permissions and security rules.
+审核意见|Review comments
+审核意见（发布时选填）|Review comments (optional when publishing)
+审核用户授权公开的作品，记录审核理由。|Review the works authorized to be made public by users and record the reasons for review.
+生成后在会话中处理|Processed in session after generation
+生成记录已删除|The generation record has been deleted
+生成设置|Build settings
+生成时的关联对话|Relevant dialogue at creation time
+生成试听|Generate audition
+生成题目 ·|Generate questions ·
+生成完成后可删除|Can be deleted after generation is completed
+生成中…|Generating…
+师生默认可创建私人音色，录音需本人授权。|Teachers and students can create private sounds by default, and recording requires their authorization.
+时长（秒）|Duration (seconds)
+实验步骤|Experimental steps
+实验奖励|Experimental rewards
+实验详情内容|Experiment details
+实验要求|Experimental requirements
+实验指导内容|Experimental guidance content
+使用当前分身配置|Use current clone configuration
+使用范围筛选|Use range filter
+使用该分身的身份设定与沟通风格。|Use the alter's identity and communication style.
+使用供应商保存的密钥与业务空间。|Use the key and business space saved by the supplier.
+使用管理员开放的模型生成媒体，费用从可用积分扣除。|Media is generated using models open to the administrator, with fees deducted from available credits.
+使用模型管理中的语音模型，或配置独立渠道。|Use speech models in model management, or configure independent channels.
+使用平台发布的模型，并按平台积分规则计费。|Use the models released by the platform and be billed according to the platform points rules.
+使用文本接口地址|Use text interface address
+视频按秒计费，固定 720P、16:9。|Videos are billed per second, fixed at 720P and 16:9.
+试试其他分组名称或成员姓名。|Try a different group name or member name.
+试试其他服务名称或工具名称。|Try another service or tool name.
+试试同学姓名或其他关键词。|Try classmate names or other keywords.
+试听、编辑和管理平台开放的音色。|Audition, edit and manage the platform's open sounds.
+试听会调用供应商，可能产生费用。管理端不扣账户积分。继续测试？|Auditions will call vendors and fees may apply. The management side does not deduct points from the account. Continue testing?
+试听会调用语音供应商，可能产生费用。管理端不扣账户积分。继续试听？|Auditions will call the voice provider and charges may apply. The management side does not deduct points from the account. Continue listening?
+试听将调用供应商，可能产生费用。|Auditions will call the supplier and fees may apply.
+试听状态|Audition status
+收起 Studio 创作|Collapse Studio Creation
+收起备课示例|Collapse Lesson Preparation Example
+收起创作|Close creation
+收起工具|Put away tools
+收起简介|Collapse introduction
+收起教学工具|Collapse teaching tools
+收起明细|Close details
+收起题库|Close question bank
+收支|Income and expenditure
+手动发放|Manual release
+手动输入 ID|Enter ID manually
+授权与版本|License and version
+输入|enter
+输入名称、分类或提供者|Enter name, category or provider
+输入群聊消息，输入 @ 可提及成员或智能体…|Enter a group chat message, enter @ to mention members or agents...
+输入问题，开始智能对话。|Enter a question to start an intelligent conversation.
+输入问题，输入 @ 可提及成员或智能体…|Enter a question, enter @ to mention members or agents...
+输入姓名、学号、账号或班级|Enter your name, student number, account number or class
+输入邮箱或账户编号|Enter your email or account number
+刷新账户|Refresh account
+刷新咨询|Refresh consultation
+搜索薄弱点|Search for weak points
+搜索本班课程|Search this class
+搜索笔记或学习产物|Search notes or learning products
+搜索标题、课程或内容类型|Search for a title, course, or content type
+搜索当前班级学生|Search for students in current class
+搜索服务名称|Search service name
+搜索官方知识库|Search the official knowledge base
+搜索会话或成员|Search for conversations or members
+搜索课程或教师|Search for a course or instructor
+搜索课程题库|Search course question bank
+搜索名称或音色 ID|Search name or patch ID
+搜索人格变更|Search for personality changes
+搜索商品、作者或账号|Search for products, authors or accounts
+搜索讨论会话|Search discussion sessions
+搜索讨论或同学|Search discussions or classmates
+搜索讨论同学|Search for discussion classmates
+搜索同学|Search for classmates
+搜索小组、同学、班级或创建者|Search for groups, classmates, classes, or creators
+搜索姓名、学号或账号|Search for name, student number or account number
+搜索学生|Search students
+搜索学生、学号或课程|Search for students, student numbers or courses
+搜索音色|Search for sounds
+搜索知识库或更新人|Search the knowledge base or update people
+搜索资源|Search resources
+所有会话按 Token 计费。课程服务和公开服务均使用账户可用积分。|All sessions are billed by Token. Both course services and public services use points available on the account.
+索引状态|index status
+索引状态筛选|Index status filter
+讨论成员|discussion member
+讨论分工|Discuss division of labor
+讨论分组|discussion groups
+讨论伙伴|discussion partner
+提交后由管理端审核，通过后才会公开展示；勾选表示你确认作品内容可以公开。未勾选则只保存为草稿。|After submission, it will be reviewed by the management end and will be displayed publicly only after passing it; checking the box indicates that you confirm that the content of the work can be made public. If unchecked, it will only be saved as a draft.
+提交时会记录挂载的知识库名称供管理员核对。勾选后才授权对应资料用于服务对话；资料更新后需重新选择并发布。|When submitting, the name of the mounted knowledge base will be recorded for the administrator to check. Only check the box to authorize the corresponding data to be used for service conversations; after the data is updated, you need to re-select and publish it.
+提交咨询|Submit inquiry
+提交自测|Submit self-test
+提问已发送到小组，|Question has been sent to the group,
+题|question
+题 · “已完成复习”是学生自我确认；只有通过关联自测才记录为已验证。|Question · “Review completed” is self-confirmation by the student; only those who pass the associated self-assessment will be recorded as verified.
+题 · 正确|Question · Correct
+题 · 总分|Question·Total score
+题，重试会继续补齐|Question, try again and it will continue to be completed.
+题分值|question score
+题干|Question stem
+题库所属课程|The course to which the question bank belongs
+题目导航|Question navigation
+题目审校|Question review
+题目已删除|Question has been deleted
+替换当前待发送附件？|Replace the current attachment to be sent?
+替换当前未发送的问题并生成讲解？|Replace currently unsent questions and generate explanations?
+添加所选题目|Add selected question
+添加音色后，可在弹窗内配置渠道并试听。|After adding the sound, you can configure the channel and listen to it in the pop-up window.
+填写供应商提供的音色 ID|Fill in the patch ID provided by the supplier
+填写基本信息|Fill in basic information
+填写审核意见或需要修改的内容|Fill in the review comments or content that needs to be modified
+填写实验步骤、结果和总结…|Fill in the experimental steps, results and summary...
+填写讨论名称后即可创建。|After filling in the name of the discussion, it can be created.
+填写下架原因|Fill in the reason for delisting
+填写与模型和地域匹配的百炼音色 ID。|Fill in the Bailian tone ID that matches the model and region.
+条待整理|Articles to be sorted
+条记录|records
+条评价|reviews
+条未完成记录。已提交和验收记录保持不变。|Unfinished records. Submitted and accepted records remain unchanged.
+条消息|messages
+停止|stop
+停止播放|Stop playing
+停止等待|stop waiting
+停止朗读|stop reading
+停止录音并生成|Stop recording and generate
+通过变更|by change
+通过服务端使用已发布的百炼配置，无需输入密钥。|Use the published Bailian configuration through the server without entering a key.
+通知范围概览|Notification Scope Overview
+头像|avatar
+图片使用模型默认尺寸，按张计费。|The pictures use the model's default size and are charged per picture.
+退出后将无法继续查看小组讨论，需要创建者重新邀请。|After exiting, you will no longer be able to view the group discussion and will need to be re-invited by the creator.
+退出这个小组？|Leave this group?
+退出专注|Quit focus
+完成复习只记录学生自我确认；暂无关联自测题，无法验证掌握情况。|Only students' self-confirmation will be recorded when completing the review; there are no related self-test questions and it is impossible to verify mastery.
+完成复习只记录自我确认，仍需通过关联自测验证。|Completing the review only records self-confirmation, and still needs to be verified through the associated self-test.
+完成复习只记录自我确认；暂无关联自测题，无法验证掌握。|Only self-confirmation will be recorded after completing the review; there are currently no related self-test questions and it is impossible to verify mastery.
+完成奖励 ·|Completion rewards ·
+完成配置与试听后保存到声音库。|After completing the configuration and audition, save it to the sound library.
+万相视频使用 720P、16:9。|Wanxiang video uses 720P, 16:9.
+微信|WeChat
+为音色设置易于识别的名称。|Give your patch an easily identifiable name.
+为正确答案|for the correct answer
+为作品起一个清晰的名称|Give your work a clear name
+未发布|Unpublished
+未分班|Not divided into classes
+未挂载、未授权|Not mounted, not authorized
+未关联|Not associated
+未关联资料|Unassociated information
+未开放|Not open
+未命名讨论|Unnamed discussion
+未设置|not set
+未设置学期|No semester set
+未试听|Not auditioned
+未填写题目|Question not filled in
+未填写知识点|Knowledge points not filled in
+未选择|Not selected
+未找到直接相关原文，且 AI 服务当前不可用。请检查模型配置或稍后重试。|No directly relevant original article was found, and the AI ​​service is currently unavailable. Please check the model configuration or try again later.
+未指定学习资料|No study materials specified
+位不重复的启用学生|Unique enabled students
+位成员|members
+位启用学生|enabled students
+位学生|students
+位学生，可在「教学干预」中查看反馈。|Students can view feedback in "Teaching Intervention".
+文本资料 · 只读预览|Text material · Read-only preview
+文字说明与附件至少提供一项。提交后由授课教师初验，请确认内容可供教师和平台验收人员查看。|Provide at least one text description and attachment. After submission, it will be initially reviewed by the instructor. Please confirm that the content can be viewed by teachers and platform acceptance personnel.
+问题|question
+我的记录 ·|My record ·
+我同意将上述信息提供给服务作者用于本次咨询。|I consent to the above information being provided to the service author for this consultation.
+无法读取供应商配置。|Unable to read vendor configuration.
+无学生奖励|No student awards
+无重建记录|No reconstruction record
+系统自动|System automatically
+下架服务|Removal service
+下架原因|Reason for delisting
+下一题|Next question
+相同问题自动合并；AI结合所选资料拟答，教师审核后再入库。|Identical questions are automatically merged; AI combines the selected materials to prepare answers, which are reviewed by the teacher before being stored in the database.
+详情及历史答疑|Details and history Q&A
+项 ·|Item ·
+项 MCP 工具、|Item MCP Tools,
+项复习任务|review tasks
+项课程成绩|Course grades
+项目 ·|project ·
+项任务|tasks
+项授权|authorization
+项授权资料|item authorization information
+小组可用智能服务|Intelligent services available to groups
+协作空间|collaborative space
+协作空间 · 成员与服务|Collaboration space · Members and services
+协作空间 · 会话工作区|Collaboration space · Conversational workspace
+协作学习|collaborative learning
+写下你的评价|write your review
+星|star
+姓名、账号或业务|Name, account number or business
+选填|Optional
+选项|Options
+选用已有笔记或学习产物，也可上传文档整理为作品内容。|Use existing notes or learning products, or upload documents to organize them into work content.
+选择本地文件|Select local file
+选择本库资料|Select this database information
+选择出题方向，生成后直接在会话中审校|Choose the direction of the question and review it directly in the session after it is generated.
+选择待批阅作业|Select assignments to be reviewed
+选择官方音色|Choose an official sound
+选择官方资源。个人知识库、个人技能和私人音色不会出现在这里。|Choose official sources. Personal knowledge bases, personal skills, and private sounds don't appear here.
+选择后会在当前会话生成题目，生成后可直接审校。|After selection, questions will be generated in the current session, and you can review them directly after generation.
+选择将在保存能力配置后生效。|The selection will take effect after saving the capability configuration.
+选择接收班级|Choose to receive classes
+选择接收这门课程任务的班级|Select the classes that will receive assignments for this course
+选择可查看此资料的班级，可多选。|Select the classes where this information can be viewed. You can select multiple classes.
+选择课程和班级，核对接收学生。|Select courses and classes and check to accept students.
+选择课程内容|Select course content
+选择渠道音色|Select channel tone
+选择全部班级|Select all classes
+选择全部待审校题目|Select all topics to be reviewed
+选择筛选结果|Select filter results
+选择上方“AI 出题”，先生成题目后即可在这里审核。|Select "AI Generate Questions" above. After generating the questions, you can review them here.
+选择适合当前分身的声音风格。|Choose a voice style that suits your current avatar.
+选择私人音色|Choose a private tone
+选择讨论成员和服务|Select discussion members and services
+选择题目|Select topic
+选择学生|Select student
+选择学生后会显示在这里|After selecting a student, it will be displayed here.
+选择要关联的|Select to associate
+选择要提及的成员或智能体|Select a member or agent to mention
+选择一个出题方向|Choose a question direction
+选择已启用的语音模型|Select an enabled speech model
+选择音色后即可试听。|After selecting the sound, you can listen to it.
+选择左侧资源后|After selecting the resource on the left
+选择作品材料|Select work materials
+学年学期未设置|Academic Year Semester Not Set
+学情详情|Academic details
+学生确认完成属于自我报告；通过关联自测后才记为已验证。自测正确率仅反映已答题目，教师无法查看学生私人对话。|The student's confirmation of completion is a self-report; it will be recorded as verified only after passing the associated self-test. The accuracy of the self-assessment only reflects the questions answered, and teachers cannot view students’ private conversations.
+学生提交问题后会集中显示在这里|Questions submitted by students will be displayed here
+学生完成课程自测后，知识点表现会显示在这里。|After students complete the course self-assessment, their performance on knowledge points will be displayed here.
+学生选择|student choice
+学生学习档案|student learning profile
+学生疑问|Student questions
+学生疑问 · 审核后处理|Student questions·Handling after review
+学生已确认|student confirmed
+学生已确认完成复习，等待关联自测验证。|The student has confirmed that he has completed the review and is waiting for verification of the associated self-test.
+学生已确认完成复习，关联自测尚未通过；完成针对性自测后再判断是否掌握。|The student has confirmed that he has completed the review, but has not yet passed the related self-test; he will judge whether he has mastered it after completing the targeted self-test.
+学生已确认完成复习；暂无关联自测题，无法验证掌握。|The student has confirmed that he has completed the review; there are currently no associated self-test questions and mastery cannot be verified.
+学生已自我确认完成复习；当前没有关联自测题，系统无法据此确认知识掌握。|The student has self-confirmed that he has completed the review; there are currently no associated self-test questions, and the system cannot confirm knowledge based on this.
+学习场景指导|Learning scenario guidance
+学习作品|study works
+验收参考|Acceptance reference
+验收通过后从教师余额扣除。|After the acceptance is passed, it will be deducted from the teacher's balance.
+邀请平台内启用的学生加入讨论，也可添加公开智能服务。|Invite students enabled in the platform to join the discussion, and you can also add public smart services.
+邀请授权班级学生加入讨论，也可添加公开智能服务。|Invite authorized class students to join the discussion, and also add public smart services.
+业务空间已配置。|The business space has been configured.
+业务说明|Business description
+页|Page
+页面运行时发生异常，刷新后仍出现时请记录下方信息。|An exception occurred while the page was running. If it still occurs after refreshing, please record the information below.
+依据本课程错题与扣分记录选择复习内容。|Select review content based on the records of wrong questions and deductions in this course.
+移除此音色？保存后已选择该音色的分身可能无法继续使用。|Remove this patch? After saving, clones that have selected this sound may no longer be able to use it.
+移除第|Remove the
+移除服务|Remove service
+移除失效资源|Remove expired resources
+移除学生|Remove students
+已@|already@
+已保存|saved
+已标记为处理，不会发布课程标准答案。|Marked for processing and course standard answers will not be posted.
+已创建知识库，尚未添加资料|The knowledge base has been created, but no materials have been added yet
+已从学生学情带入：|Has been brought in from student academic information:
+已答|Answered
+已答对关联复测题，表示这道题通过验证；不代表课程整体已掌握。|Having answered the related retest questions correctly means that the question has been verified; it does not mean that the entire course has been mastered.
+已发送 · 正在后台生成，可继续输入|Sent · Generating in the background, you can continue to input
+已发送给|Sent to
+已公开|Already public
+已勾选|checked
+已固定审核版本|Review version pinned
+已挂载的知识库暂无可用于此服务的资料，请查看上方原因。|The mounted knowledge base currently has no information for this service. Please see the reason above.
+已加入题库|Already added to question bank
+已解除班级关联，历史记录已保留|The class association has been disassociated and the history has been retained.
+已经有账号？|Already have an account?
+已开放|Open
+已请求刷新账户，请稍后重试朗读。|Refresh of account has been requested, please try reading again later.
+已确认复习 · 待自测验证|Review confirmed · To be verified by self-test
+已生成|Generated
+已失效的资源|Expired resources
+已收藏|Collected
+已授权|Authorized
+已通过自测|Passed self-test
+已选班级暂无启用学生，请调整班级选择或先维护学生名单。|There are currently no active students in the selected class. Please adjust the class selection or maintain the student list first.
+已选对象|Selected objects
+已选题目|Selected topic
+已选择媒体用途，请配置接口。积分费率在「计费设置」中统一管理。|Media usage selected, please configure the interface. Points rates are managed uniformly in "Billing Settings".
+已有草稿|Already have a draft
+已有内容|Already have content
+已有启用答案|Answers already enabled
+已有小组|Already have a group
+已有已关联课程，请分配教师后核对维护权限。|There is already an associated course, please assign a teacher and check the maintenance permissions.
+已在题库|Already in question bank
+音色 ID|Voice ID
+音色配置步骤|Sound configuration steps
+音色试听|Tone audition
+音色信息|timbre information
+引用来源|Citing sources
+影响|Influence
+用户评价|User reviews
+用户使用服务并提交评价后，将显示在这里。|After users use the service and submit reviews, they will be displayed here.
+用户通过服务咨询提交信息后，记录会显示在这里。单纯浏览或开始对话不会生成线索。|After the user submits information through service consultation, the record will be displayed here. Simply browsing or starting a conversation will not generate leads.
+由平台在终验通过后发放。|It will be issued by the platform after passing the final inspection.
+有重建记录|There is a record of reconstruction
+余额|balance
+语音合成模型|speech synthesis model
+语音试听费率 / 次|Voice trial rate/time
+语音暂不可用|Voice is temporarily unavailable
+预计剩余积分|Estimated remaining points
+预览发布样式|Preview publishing style
+预览内容与作品快照一致；提交后仍需审核通过才会公开。|The preview content is consistent with the snapshot of the work; after submission, it still needs to be reviewed and approved before it will be made public.
+原始文件路径 ·|Original file path ·
+原题复测|Retest of original questions
+原题已更新或停用，无法复练原题。|The original question has been updated or disabled and cannot be repeated.
+原文依据|Original text basis
+原学习内容已不可访问，无法提交公开审核。|The original learning content is no longer accessible and cannot be submitted for public review.
+允许授权学生自主练习|Allow empowered students to practice independently
+运行监控|Operation monitoring
+在官方知识库中创建并添加资料后，可在此查看索引状态。|After creating and adding materials to the official knowledge base, you can view the indexing status here.
+在会话工作区创建小组讨论后，会自动成为分组并显示在这里。|After a group discussion is created in the session workspace, it will automatically become a group and appear here.
+在会话中拟答|Answer in conversation
+在群聊发送区选择服务后即可调用，回复会展示给小组成员。|You can call it after selecting the service in the group chat sending area, and the reply will be displayed to the group members.
+载入到对话框|Load into dialog
+载入学生作答，在会话中结合课程资料生成批阅建议|Load student responses and generate marking suggestions based on course materials during the session
+暂未关联|Not associated yet
+暂无待处理疑问|No pending questions yet
+暂无待审核的人格变更。|There are no personality changes pending review.
+暂无调用记录|No call record yet
+暂无服务介绍|No service introduction yet
+暂无服务说明|No service description yet
+暂无挂载的知识库，请先在分身能力配置中选择并保存知识库。|There is currently no mounted knowledge base. Please select and save the knowledge base in the clone capability configuration first.
+暂无官方音色|No official sounds yet
+暂无官方知识库|No official knowledge base yet
+暂无介绍|No introduction yet
+暂无可关联产物|There are currently no related products
+暂无可显示的授权学生|There are currently no authorized students to display.
+暂无可选|No options available yet
+暂无可选择的授权班级。|There are currently no authorized classes to choose from.
+暂无可用笔记或学习产物，可切换到上传文档。|There are currently no notes or learning products available. You can switch to uploading documents.
+暂无可用分身，请先在「我的分身」创建。|There is currently no available clone, please create one in "My clone" first.
+暂无可用模型，请先在模型管理中完成接入并启用。|There is currently no available model. Please complete the access and enable it in model management first.
+暂无可用语音模型，请先在模型管理配置。|There is currently no available voice model, please configure it in model management first.
+暂无可作答题目。|There are currently no questions to answer.
+暂无课程学习记录可分析|There are currently no course learning records to analyze.
+暂无课程资料，请联系教师发布资料。|There are currently no course materials, please contact the teacher to publish materials.
+暂无跨设备分享咨询。|There is no cross-device sharing consultation yet.
+暂无评价|No comments yet
+暂无其他成员|No other members yet
+暂无授权班级。|There are currently no authorized classes.
+暂无已发布成绩|No results have been released yet
+暂无异常记录记录|No abnormal records are recorded yet
+暂无音色说明|No sound description yet
+暂无咨询记录|No consultation record yet
+暂无资料|No information yet
+暂无自测、成绩或复习记录|No self-assessment, results or review records yet
+暂无作答记录|No answer record yet
+增加闪卡数量|Increase the number of flash cards
+增加题量|Increase the number of questions
+展开简介|Expand introduction
+张，重试会从已完成部分继续|Zhang, retrying will continue from the completed part.
+账户菜单|Account menu
+账户类型|Account type
+账户数量|Number of accounts
+账户余额合计|Total account balance
+账户余额已初始化。|Account balance has been initialized.
+这里用于讲解错题和回看资料；课程自测请使用上方「开始课程自测」。|This is used to explain wrong questions and review materials; for course self-test, please use the "Start Course Self-Assessment" above.
+这条回复没有可整理的题目|There are no topics to organize for this reply
+针对知识点：|For knowledge points:
+针对作品提出具体建议…|Make specific suggestions for your work…
+整理为定向复习资料|Organized into targeted review materials
+整理为课程题目|Organized into course topics
+整理一份作品快照，保存后可继续申请资源广场公开审核。|Organize a snapshot of your work and save it to apply for public review by Resource Square.
+正确答案|correct answer
+正确率|Correct rate
+正确选项|Correct option
+正在读取资料…|Reading data...
+正在加载服务…|Loading services…
+正在加载评价…|Loading reviews…
+正在录音 ·|Recording ·
+正在生成回复|Generating reply
+正在生成回复…|Generating reply…
+正在生成音色|Generating sounds
+正在提交…|Submitting…
+正在阅读最近 30 条讨论并生成回复…|Reading the last 30 discussions and generating replies…
+正在准备回复…|Preparing reply…
+正在准备教学内容|Preparing teaching content
+支持 1–20 张，按张生成并实时保存。|Supports 1–20 photos, generated by photo and saved in real time.
+支持 PDF、Word、PowerPoint、Excel、TXT、Markdown 和 CSV 文件。|Supports PDF, Word, PowerPoint, Excel, TXT, Markdown and CSV files.
+知识点、题目或资料|Knowledge points, topics or information
+知识库 ·|Knowledge Base ·
+知识库管理分区|Knowledge base management partition
+知识库排序|Knowledge base sorting
+知识资料|Knowledge materials
+执行记录|Execution record
+直接使用本人分身辅助课程答疑，无需发布到资源广场。关联按班级保存。|Directly use your avatar to assist in answering questions in the course without posting to the resource square. Associations are saved by class.
+职称|job title
+只标记已处理|Only mark processed
+至 30 秒。|to 30 seconds.
+智能服务 · 服务详情|Intelligent service · Service details
+智能体成员|Agent members
+重建：|reconstruction:
+重建本地文本索引|Rebuild local text index
+重建索引|Rebuild index
+重新加载访客页面|Reload guest page
+重新加载声音|reload sound
+重新练习|practice again
+重新生成|Regenerate
+重新同步|Resync
+注册账号|Register an account
+专注对话|Focus on conversation
+状态变更|status change
+咨询服务|Consulting services
+咨询记录|Consultation records
+咨询来源|Consulting sources
+咨询已登记，编号|The consultation has been registered, no.
+资料|material
+资料按上传时选择的班级展示|The data is displayed according to the class selected when uploading
+资料不可用|Data not available
+资料概况|Data overview
+资料关联班级在上传资料时选择。关联已有课程会保留该班记录。各班作业、学情及积分预算独立维护。|The class associated with the data is selected when uploading the data. Associating an existing course will retain the class record. Each class's homework, academic status and point budget are maintained independently.
+资料类型筛选|Data type filter
+资料数量|Number of data
+资料文本预览|Data text preview
+资源广场 · 服务评价|Resource Plaza · Service Evaluation
+资源广场 · 预览|Resource Plaza · Preview
+资源来源|Source
+自测结果|Self-test results
+自定义题量|Custom question size
+自动发放|Automatically issued
+自主实验视图|Autonomous Experiment View
+组|Group
+组待处理|Group pending
+最多 5 个文件|Maximum 5 files
+最多上传 5 个文件，单个不超过 20 MB，总大小不超过 40 MB。|Up to 5 files can be uploaded, with each file not exceeding 20 MB and the total size not exceeding 40 MB.
+最多选择 5 项有权访问的产物。所选内容快照将提供给授课教师。|Select up to 5 products to which you have access. A snapshot of the selected content will be provided to the instructor.
+最多邀请 99 位学生、关联 30 项服务。|Invite up to 99 students and associate with 30 services.
+最近处理意见|Recent comments
+最近更新|Latest updates
+最近更新 / 重建|Latest updates/rebuilds
+最近审核意见|Recent review comments
+最近消息|latest news
+作答结果|Answer results
+作品草稿已保存|Draft of work saved
+作品公开样式预览|Work public style preview
+作品简介将在这里展示。|An introduction to the work will be presented here.
+作品可能已撤回公开或不再提供访问。|The work may have been withdrawn from public disclosure or no longer accessible.
+作品内容|Content of work
+作品评价|Work evaluation
+作品未保存，请检查内容来源和填写信息。|The work is not saved, please check the source of the content and fill in the information.
+作品详情|Work details
+作品已保存，但未能提交审核，请检查公开授权和内容。|The work has been saved but failed to be submitted for review. Please check the public authorization and content.
+作品已保存，但未能找到对应记录，请刷新后查看。|The work has been saved, but the corresponding record cannot be found. Please refresh and check again.
+作品已提交资源广场审核|The work has been submitted to Resource Square for review
+AI 备课|AI lesson preparation
+AI 备课草稿|AI lesson preparation draft
+AI 备课示例|AI lesson preparation example
+AI 草稿已带入，可在发送前修改。|AI drafts are brought in and can be modified before sending.
+AI 出题|AI questions
+AI 服务暂不可用，当前可查阅已发布问答和课程原文。|The AI ​​service is temporarily unavailable. You can currently view the published Q&A and the original text of the course.
+AI 服务暂不可用，请先重新检查模型服务|The AI ​​service is temporarily unavailable, please recheck the model service first.
+AI 辅助批阅|AI-assisted marking
+AI 讲解|AI explanation
+AI 教学辅助|AI teaching aid
+AI 生成题先经教师审校并纳入课程题库，同一门课程下的授权班级共用；开放自测后学生可自主练习，也可布置为作业。|AI-generated questions are first reviewed by teachers and included in the course question bank, and are shared by authorized classes under the same course; students can practice independently after opening the self-test, or they can also be assigned as homework.
+AI 数字分身|AI digital clone
+AI 学情分析|AI learning analysis
+AI 学情分析，打开会话并预填匿名课程汇总数据|AI learning analysis, open a session and pre-fill anonymous course summary data
+AI 学生疑问整理|AI student questions sorted out
+AI 针对性复习|AI targeted review
+AI 整理复习资料|AI organizes review materials
+Studio 创作|Studio creation
+Token 费率待完善|Token rate needs to be improved
 `;

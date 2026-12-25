@@ -7,6 +7,8 @@ import {createDistributionJob,distributionCounts,DISTRIBUTION_BATCH_SIZE,process
 import {organizationTreeRows,organizationPath,organizationPathItems} from './organization-tree';
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {remoteAccountCredits,grantAccountCredits,creditsChanged,remoteAccountId} from './account-credits-client';
+import {ProfilePhoto} from './profile-photo-field';
 
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void};
 const roles:AllocationRole[]=['教师端','学生端','访客端'];
@@ -30,7 +32,15 @@ export function useDistributionRunner({store,user,setStore,notify}:Props){
    while(mounted.current){
     const next=processDistributionBatch(latest.current,user,id);
     if(next===latest.current)break;
+    if(remoteAccountCredits){
+     const before=latest.current.creditDistributionJobs?.find(j=>j.id===id);
+     const after=next.creditDistributionJobs?.find(j=>j.id===id);
+     const pending=new Set(before?.recipients.filter(r=>r.status==='pending').map(r=>r.id));
+     const ids=after?.recipients.filter(r=>r.status==='success'&&pending.has(r.id)).map(r=>r.id)||[];
+     if(ids.length&&after)await grantAccountCredits(user.id,id+':'+after.sequence,ids.map(id=>remoteAccountId(id,after.role)),after.amount,after.note);
+    }
     save(next);
+    if(remoteAccountCredits)creditsChanged();
     await new Promise(resolve=>setTimeout(resolve,80));
    }
    if(mounted.current){
@@ -125,7 +135,7 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
     <span>共 {points(visible.length)} 人</span>
    </div>
    <div className="cw-accounts">{visible.slice(current*pageSize,(current+1)*pageSize).map(a=><label className="cw-account" key={a.id}>
-    <input type="checkbox" checked={selected.has(a.id)} onChange={()=>toggle(a.id)}/><span className="cw-avatar">{a.name.slice(0,1)}</span>
+    <input type="checkbox" checked={selected.has(a.id)} onChange={()=>toggle(a.id)}/><ProfilePhoto className="cw-avatar" photo={a.profilePhoto} name={a.name}/>
     <span className="cw-person"><b>{a.name}</b><small>{a.number} · {a.id}</small></span>
     <span className="cw-org">{(orgPaths.get(a.orgId)||[]).map(o=>o.name).join(' / ')||'—'}</span>
    </label>)}</div>
@@ -135,7 +145,7 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
    <p className="cw-scope-hint">全选包含所有分页的筛选结果。切换筛选条件会保留已选账户，切换账户类型需确认清空选择。</p>
    {error&&!pending&&<p role="alert" className="cw-error">{error}</p>}
   </section>
-  <section className="cw-panel cw-summary"><h2>发放额度</h2><p>积分进入账户共享余额。</p>
+  <section className="cw-panel cw-summary"><h2>发放额度</h2><p>积分进入账户可用余额。</p>
    <label>每人积分<input type="number" min="0.0001" max="1000000" step="0.0001" placeholder="输入积分数量" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
    {amount&&!validAmount&&<small className="cw-error">请输入有效数值，最多四位小数。</small>}
    <label>发放备注（选填）<input maxLength={200} placeholder="如：学期实训额度" value={note} onChange={e=>setNote(e.target.value)}/></label>

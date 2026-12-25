@@ -17,7 +17,7 @@ type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notif
 type Tab='全部用户'|DirectoryType;
 const infoHead:Record<Tab,string>={'全部用户':'关联信息','管理员':'管理角色','教师':'授课信息','学生':'学籍与班级','访客':'账户信息'};
 function UserIdentity({row,showType=false}:{row:DirectoryRow;showType?:boolean}){
- return <div className="directory-person"><ProfilePhoto className={'directory-avatar '+row.type} photo={row.user?.profilePhoto||row.visitor?.profilePhoto} name={row.name.slice(-1)}/>
+ return <div className="directory-person"><ProfilePhoto className={'directory-avatar '+row.type} photo={row.user?.profilePhoto||row.visitor?.profilePhoto} name={row.name}/>
   <span className="directory-person-copy"><b>{row.name}</b><small><span className="directory-id">{row.id}</span>{showType&&<> · {translate(row.type)}</>}</small>{row.user?.studentNumber&&<small>{translate('学号')} · {row.user.studentNumber}</small>}{row.type==='教师'&&<small>{translate('工号')} · {row.user?.employeeNumber||translate('未配置')}</small>}</span>
  </div>;
 }

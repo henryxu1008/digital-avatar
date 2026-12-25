@@ -9,11 +9,11 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import './announcement-editor.css';
 import './teaching-notice-editor.css';
 
-type Props={store:Store;classes:Classroom[];initialClassId?:string;leaveGuard:RefObject<(()=>boolean)|null>;onClose:()=>void;onPublish:(classId:string,title:string,message:string,media:AnnouncementMedia[])=>boolean};
+type Props={store:Store;classes:Classroom[];initialClassId?:string;leaveGuard:RefObject<(()=>boolean)|null>;onClose:()=>void;onPublish:(classIds:string[],title:string,message:string,media:AnnouncementMedia[])=>boolean};
 export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,onClose,onPublish}:Props){
- const [classId,setClassId]=useState(()=>classes.find(c=>c.id===initialClassId)?.id||classes[0]?.id||'');
+ const [classIds,setClassIds]=useState<string[]>(()=>{const id=classes.find(c=>c.id===initialClassId)?.id||classes[0]?.id;return id?[id]:[]});
  const [title,setTitle]=useState(''),[message,setMessage]=useState(''),[files,setFiles]=useState<File[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[discard,setDiscard]=useState(false),[preview,setPreview]=useState(false),[query,setQuery]=useState('');
- const initial=useRef(classId),selected=classes.find(c=>c.id===classId),dirty=!!title.trim()||!!message.trim()||files.length>0||classId!==initial.current;
+ const initial=useRef(classIds.slice().sort().join('|')),selectedClasses=classes.filter(c=>classIds.includes(c.id)),dirty=!!title.trim()||!!message.trim()||files.length>0||classIds.slice().sort().join('|')!==initial.current;
  const close=()=>{if(busy)return;if(dirty)setDiscard(true);else onClose()};
  const dialog=useDialogKeyboard(true,()=>discard?setDiscard(false):close());
  useEffect(()=>{
@@ -25,10 +25,9 @@ export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,on
   const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
   window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
  },[dirty,busy]);
- const courses=store.courses.filter(c=>c.classId===classId);
- const recipients=store.users.filter(u=>u.role==='学生端'&&u.status==='启用'&&selected?.studentIds.includes(u.id)).length;
+ const courses=store.courses.filter(c=>classIds.includes(c.classId));
+ const recipients=new Set(store.users.filter(u=>u.role==='学生端'&&u.status==='启用'&&selectedClasses.some(c=>c.studentIds.includes(u.id))).map(u=>u.id)).size;
  const matches=classes.filter(c=>[c.name,c.id,organizationPath(store,c.orgId),...store.courses.filter(x=>x.classId===c.id).map(x=>x.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
- const options=query.trim()&&selected&&!matches.some(c=>c.id===selected.id)?[selected,...matches]:matches;
  function add(list:FileList|null){
   if(!list)return;const next=Array.from(list);
   if(files.length+next.length>3){setError('最多添加 3 个媒体文件。');return}
@@ -36,11 +35,11 @@ export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,on
   setFiles([...files,...next]);setError('');
  }
  async function publish(){
-  if(busy||!selected||!recipients||!title.trim()||!message.trim())return;
+  if(busy||!classIds.length||!recipients||!title.trim()||!message.trim())return;
   setBusy(true);setError('');const added:AnnouncementMedia[]=[];
   try{
    for(const file of files)added.push(await saveAnnouncementMedia(file));
-   if(!onPublish(classId,title,message,added))throw Error('发布失败，请检查班级授权及内容。');
+   if(!onPublish(classIds,title,message,added))throw Error('发布失败，请检查班级授权及内容。');
   }catch(e){await Promise.all(added.map(m=>removeAnnouncementMedia(m.id).catch(()=>{})));setError(e instanceof Error?e.message:'媒体保存失败。')}
   finally{setBusy(false)}
  }
@@ -52,16 +51,13 @@ export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,on
     <div className={'announcement-form'+(preview?' mobile-hidden':'')}>
      <section><h3>接收班级</h3>
       {classes.length>5&&<label className="field">搜索班级<input type="search" value={query} disabled={busy} placeholder="班级、编号、组织或课程" onChange={e=>setQuery(e.target.value)}/></label>}
-      {!!query.trim()&&<small className="announcement-count">匹配 {matches.length} 个班级，当前选择会保留。</small>}
-      <label className="field">授权班级<select value={classId} disabled={busy||!classes.length} onChange={e=>setClassId(e.target.value)}>
-       {!classes.length&&<option value="">暂无授权班级</option>}
-       {options.map(c=><option key={c.id} value={c.id}>{c.name} · {c.id} · {organizationPath(store,c.orgId)||'未设置组织'}</option>)}
-      </select></label>
-      {selected&&<div className="teaching-class-summary"><b>{selected.name} <small>编号 {selected.id}</small></b>
-       <p>所属组织 · {organizationPath(store,selected.orgId)||'未设置组织'}</p>
-       <p>关联课程 · {courses.map(c=>c.name).join('、')||'暂无关联课程'}</p>
-       <p>接收学生 · {recipients} 人（已启用）</p>
-       {!recipients&&<p role="status">该班暂无启用的学生，请先在班级与学生中维护名单。</p>}
+      {!!query.trim()&&<small className="announcement-count">匹配 {matches.length} 个班级，已选班级会保留。</small>}
+      <div className="announcement-class-toolbar"><strong>授权班级</strong><span>已选 {classIds.length} / {classes.length}</span><button type="button" disabled={busy||!matches.length} onClick={()=>setClassIds(old=>matches.every(c=>old.includes(c.id))?old.filter(id=>!matches.some(c=>c.id===id)):[...new Set([...old,...matches.map(c=>c.id)])])}>{matches.length&&matches.every(c=>classIds.includes(c.id))?'取消选择结果':'选择筛选结果'}</button></div>
+      <div className="announcement-class-list" role="group" aria-label="选择接收班级">{matches.map(c=>{const checked=classIds.includes(c.id),count=store.users.filter(u=>u.role==='学生端'&&u.status==='启用'&&c.studentIds.includes(u.id)).length;return <label className={'announcement-class-option'+(checked?' selected':'')} key={c.id}><input type="checkbox" checked={checked} disabled={busy} onChange={()=>setClassIds(old=>checked?old.filter(id=>id!==c.id):[...old,c.id])}/><span><b>{c.name}</b><small>{c.id} · {organizationPath(store,c.orgId)||'未设置组织'} · {count} 位启用学生</small></span></label>})}{!matches.length&&<p className="muted">{classes.length?'没有匹配的班级。':'暂无授权班级。'}</p>}</div>
+      {!!selectedClasses.length&&<div className="teaching-class-summary"><b>通知范围概览</b>
+       <p>覆盖 {selectedClasses.length} 个班级 · {recipients} 位不重复的启用学生</p>
+       <p>关联课程 · {courses.map(c=>c.name).filter((name,i,all)=>all.indexOf(name)===i).join('、')||'暂无关联课程'}</p>
+       {!recipients&&<p role="status">已选班级暂无启用学生，请调整班级选择或先维护学生名单。</p>}
       </div>}
      </section>
      <section><h3>通知内容</h3><label className="field">通知标题<input value={title} maxLength={80} disabled={busy} placeholder="例如：公共经济学第三章作业提醒" onChange={e=>setTitle(e.target.value)}/></label>
@@ -76,13 +72,13 @@ export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,on
     </div>
     <div className={'announcement-preview-wrap'+(!preview?' desktop-preview':'')}><div className="announcement-preview-heading">学生通知预览</div>
      <div className="announcement-preview-card"><span className="announcement-preview-tag">教学通知</span><h3>{title.trim()||'通知标题将在这里显示'}</h3>
-      <small>{selected?.name||'未选择班级'} · {selected?.id||'—'} · {recipients} 人</small><p>{message.trim()||'通知内容将在这里显示。'}</p>
+      <small>{selectedClasses.length?selectedClasses.map(c=>c.name).join('、'):'未选择班级'} · {selectedClasses.length} 个班级 · {recipients} 位学生</small><p>{message.trim()||'通知内容将在这里显示。'}</p>
       {files.map((f,i)=><AnnouncementMediaView key={i} file={f}/>)}
      </div>
     </div>
    </div>}
   {error&&<p role="alert" className="announcement-error">{error}</p>}
   {!discard&&<div className="announcement-dialog-footer"><button disabled={busy} onClick={close}>取消</button>
-   <button className="primary" disabled={busy||!selected||!recipients||!title.trim()||!message.trim()} onClick={()=>void publish()}>{busy?'发布中…':'发布通知'}</button></div>}
+   <button className="primary" disabled={busy||!classIds.length||!recipients||!title.trim()||!message.trim()} onClick={()=>void publish()}>{busy?'发布中…':'发布通知'}</button></div>}
  </div></div>;
 }

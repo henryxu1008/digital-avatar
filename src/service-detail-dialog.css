@@ -1,0 +1,27 @@
+
+.service-detail-dialog.training-modal {width:min(760px,94vw);max-height:min(88vh,900px);padding:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #e0e1ee;border-radius:20px;background:#fff;box-shadow:0 24px 80px #25213b30}
+.service-detail-header {display:flex;align-items:center;gap:14px;padding:22px 24px;background:linear-gradient(115deg,#f1eeff,#fafaff);border-bottom:1px solid #e5e3f1}
+.service-detail-icon {display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:13px;color:#fff;background:linear-gradient(135deg,#7764ed,#5142c8)}
+.service-detail-header h2 {margin:3px 0 0;font-size:23px;line-height:1.3;color:#252b45;overflow-wrap:anywhere}
+.service-detail-kicker {font-size:12px;color:#6556b6;font-weight:600}
+.service-detail-close {margin-left:auto;align-self:flex-start;flex:none;width:34px;height:34px;padding:0;font-size:22px;line-height:1;color:#5e6480;border:1px solid #deddf0;background:#fff;border-radius:10px}
+.service-detail-body {padding:22px 24px;overflow-y:auto;min-height:0;color:#333c55}
+.service-detail-status {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#68738a;font-size:12px}
+.service-detail-badge {padding:5px 10px;border-radius:20px;background:#eeedf8;color:#574a9c;font-weight:600}
+.service-detail-badge.is-live {background:#e5f5ed;color:#267252}
+.service-detail-section {margin-top:23px}
+.service-detail-section h3 {margin:0 0 11px;font-size:16px;color:#272e49;font-weight:650}
+.service-detail-section p {margin:0;line-height:1.75;color:#525e77;overflow-wrap:anywhere}
+.service-detail-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#e4e5ef;border:1px solid #e4e5ef;border-radius:12px;overflow:hidden}
+.service-detail-grid>div {display:grid;gap:5px;padding:13px 15px;background:#f9f9fd;overflow-wrap:anywhere}
+.service-detail-grid small {font-size:12px;color:#69738a}
+.service-detail-grid strong {font-size:14px;color:#303952;font-weight:600}
+.service-detail-accordions details {border:1px solid #e2e4ef;border-radius:10px;margin:8px 0;overflow:hidden;background:#fff}
+.service-detail-accordions summary {cursor:pointer;padding:12px 14px;color:#3e4763;font-size:14px;font-weight:600;background:#f8f8fd}
+.service-detail-accordions summary:hover {background:#f0edff;color:#5143ba}
+.service-detail-expanded,.service-detail-accordions details>div {padding:12px 15px}
+.service-detail-expanded pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;font:inherit;font-size:13px;line-height:1.6;background:#f6f6fb;padding:12px;border-radius:8px}
+.service-detail-history {border-bottom:1px solid #e6e8f1;padding:10px 0}
+.service-detail-footer {display:flex;justify-content:flex-end;padding:14px 24px;border-top:1px solid #e5e7f0;background:#fff}
+.service-detail-dialog button:focus-visible,.service-detail-dialog summary:focus-visible {outline:2px solid #7260df;outline-offset:2px}
+@media(max-width:520px){.service-detail-header,.service-detail-body{padding:16px}.service-detail-footer{padding:12px 16px}.service-detail-grid{grid-template-columns:1fr}}

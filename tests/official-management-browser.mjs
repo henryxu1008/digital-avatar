@@ -40,10 +40,13 @@ try{
  await dialog.getByLabel('任务指引').fill('解释税收原则。');
  await dialog.getByRole('button',{name:'能力配置'}).click();
  await dialog.getByLabel('对话模型').selectOption('77');
- await dialog.getByLabel(/公共经济知识/).check();
- await dialog.getByLabel('搜索官方知识库').fill('无匹配名称');
- assert.equal(await dialog.getByLabel(/公共经济知识/).isChecked(),true);
- await dialog.getByLabel('搜索官方知识库').fill('');
+ await dialog.getByRole('button',{name:'选择知识库'}).click();
+ const picker=page.getByRole('dialog',{name:'选择知识库'});
+ await picker.getByLabel('搜索资源').fill('公共经济知识');
+ await picker.getByLabel(/公共经济知识/).check();
+ await picker.getByLabel('搜索资源').fill('无匹配名称');
+ await picker.getByText('公共经济知识',{exact:true}).waitFor();
+ await picker.getByRole('button',{name:'确认选择'}).click();
  await dialog.getByRole('button',{name:'发布设置'}).click();
  await dialog.getByLabel('计费方式').selectOption('product');
  await dialog.getByLabel('输入费率').fill('1');

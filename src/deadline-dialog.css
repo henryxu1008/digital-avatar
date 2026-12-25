@@ -3,6 +3,9 @@
  padding:0;overflow:auto;border:1px solid #dfe2ed;border-radius:16px;background:#fff;
  box-shadow:0 18px 54px #20203d26;
 }
+.modal.experiment-modal.experiment-dialog.deadline-compact {
+ width:min(440px,calc(100vw - 32px));max-width:440px;max-height:min(339px,calc(100dvh - 32px));
+}
 .deadline-compact-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px 14px;border-bottom:1px solid #e8e9f1}
 .deadline-compact-head>div {min-width:0}
 .deadline-compact-head h2 {margin:0;color:#25283f;font-size:19px;line-height:1.4}

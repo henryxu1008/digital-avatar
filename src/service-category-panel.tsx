@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useRef,useState,type CSSProperties} from 'react';
 import {Layers3,Plus,Tag,Trash2} from 'lucide-react';
 import {canManageAdminPage} from './admin-roles';
 import type {Store,User} from './identity';
@@ -48,10 +48,10 @@ export function ServiceCategoryPanel({store,user,setStore,notify}:{store:Store;u
   const children=rows.filter(x=>x.parent===c.name),siblings=rows.filter(x=>x.parent===c.parent),index=siblings.findIndex(x=>x.name===c.name);
   const inherited=!!c.parent&&!active.has(c.parent);
   return <div className={'service-category-row'+(depth?' service-category-child':'')} key={c.name}
-   style={{marginLeft:Math.min(depth,8)*20}} title={path.join(' / ')}>
-   <span className="service-category-row-icon"><Tag size={16}/></span>
-   <span className="service-category-name">{c.name}<small>第 {depth+1} 级{children.length?' · '+children.length+' 个子分类':''}{refs?' · 已关联 '+refs+' 项服务':''}</small>
-    {depth>1&&<small>{path.join(' / ')}</small>}</span>
+   style={{'--category-depth':Math.min(depth,8)} as CSSProperties} title={path.join(' / ')}>
+   <span className="service-category-row-icon">{depth?<Tag size={16}/>:<Layers3 size={18}/>}</span>
+   <span className="service-category-name"><strong>{c.name}</strong><small><span>第 {depth+1} 级</span>{children.length>0&&<span>{children.length} 个子分类</span>}{refs>0&&<span>关联 {refs} 项服务</span>}</small>
+    {depth>1&&<small className="service-category-path">{path.join(' / ')}</small>}</span>
    <span className={'service-category-status '+(active.has(c.name)?'active':'')}>{inherited?'上级已停用':c.enabled?'已启用':'已停用'}</span>
    <div className="service-category-actions">
     {siblings.length>1&&<><button type="button" disabled={!index} aria-label={'上移 '+c.name} onClick={()=>move(c.name,-1)}>↑</button><button type="button" disabled={index===siblings.length-1} aria-label={'下移 '+c.name} onClick={()=>move(c.name,1)}>↓</button></>}

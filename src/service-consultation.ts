@@ -1,3 +1,4 @@
+import {serviceConsultationOpen} from './service-consultation-default.ts';
 import {activeUser} from './identity.ts';
 import type {Store,Lead} from './identity.ts';
 import {trainingPublishIssue} from './training-commerce.ts';
@@ -9,7 +10,7 @@ import type {ConsultationInput} from './consultation.ts';
 // service cannot receive new consultations from a stale card.
 export function publicServiceConsultation(s:Store,ownerId:string,productId:string){
  const service=publishedPublicService(s,ownerId,productId);
- return service&&service.product.consultationEnabled===true?service:undefined;
+ return service&&serviceConsultationOpen(service.product)?service:undefined;
 }
 export function publishedPublicService(s:Store,ownerId:string,productId:string){
  const owner=activeUser(s,ownerId);
@@ -25,7 +26,7 @@ export function recordServiceVisit(s:Store,ownerId:string,productId:string,event
  const {product}=service;
  return {...s,pageVisits:[{id:eventId,ownerId,avatarId:product.avatarId,productId,productName:product.name,time:new Date().toISOString()},...(s.pageVisits||[])]};
 }
-export function createServiceLead(s:Store,ownerId:string,productId:string,input:ConsultationInput,actorId?:string,metadata?:{id:string;time:string;version?:string}):{store:Store;id?:string;error?:string}{
+export function createServiceLead(s:Store,ownerId:string,productId:string,input:ConsultationInput,actorId?:string,metadata?:{id:string;time:string;version?:string;source?:'智能服务卡片'|'分享链接'}):{store:Store;id?:string;error?:string}{
  const service=publicServiceConsultation(s,ownerId,productId);
  if(!service||actorId===ownerId)return {store:s,error:'该服务当前不接受咨询。'};
  if(metadata?.version&&metadata.version!==service.product.updatedAt)return {store:s,error:'服务版本已更新，请重新打开咨询。'};
@@ -36,7 +37,7 @@ export function createServiceLead(s:Store,ownerId:string,productId:string,input:
  const lead:Lead={id:metadata?.id||'L-'+crypto.randomUUID(),requestId:input.requestId,ownerId,
   avatarId:product.avatarId,avatarName:s.personal[ownerId]?.avatars.find(a=>a.id===product.avatarId)?.name||'',
   productId,productName:product.name,productVersion:product.updatedAt,name:input.name.trim()||'未填写称呼',
-  contactType:input.contactType,contact:input.contact.trim(),need:input.need.trim(),source:'智能服务卡片',
+  contactType:input.contactType,contact:input.contact.trim(),need:input.need.trim(),source:metadata?.source==='分享链接'?'分享链接':'智能服务卡片',
   createdAt:now,consentAt:now,status:'待跟进',followups:[]};
  return {store:{...s,leads:[lead,...(s.leads||[])]},id:lead.id};
 }

@@ -29,7 +29,7 @@ try{
   await page.locator('tr.service-usage-focused').waitFor();
   assert.equal(await button('查看会话').count(),0);
   await page.getByLabel('搜索计量记录').fill('不存在');
-  await button('清除筛选').click();
+  await page.locator('.customer-usage-search').getByRole('button',{name:'清除筛选',exact:true}).click();
   assert.equal(await page.getByLabel('搜索计量记录').inputValue(),'');
   await button('返回我的账户').click();
   await page.getByLabel('搜索积分流水').fill('复习助手');

@@ -30,7 +30,7 @@ export function marketRoutingDecision(s:Store,entry:MarketEntry,mode:LearningMod
  const fallbackId=agent?.modelId??routing.scenes[courseId!==undefined?mode:'通用对话']??routing.defaultModelId;
  const localOnly=courseId!==undefined&&routing.sensitiveCourseIds.includes(courseId);
  const visionId=request.hasImage&&(!agent||courseId!==undefined)?capabilityCandidates(s,routing.capabilityRoutes,'vision',localOnly)[0]?.id:undefined;
- return smartDecision(s,useSmart?routing.smartRouting:undefined,request,{pinnedId,fallbackId,visionId,localOnly,automatic:routing.automaticRouting,requirePointRates:usesModelRates(entry.products[0]?.policy)});
+ return smartDecision(s,useSmart?routing.smartRouting:undefined,request,{pinnedId,fallbackId,visionId,localOnly,automatic:true,requirePointRates:usesModelRates(entry.products[0]?.policy)});
 }
 
 export function grsaiMarketModels(s:Store,p:MarketPrincipal,entry:MarketEntry,mode:LearningMode,request?:{text:string;hasImage:boolean},preferredId?:number){

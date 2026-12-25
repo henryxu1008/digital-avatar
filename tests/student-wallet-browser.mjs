@@ -10,7 +10,8 @@ try{
  await p.getByRole('button',{name:'学生端',exact:true}).click();await p.getByRole('button',{name:'校园账号',exact:true}).click();
  await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await p.getByRole('button',{name:'登录',exact:true}).click();
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('实验积分'));
- await p.getByRole('tab',{name:'课程额度'}).click();await p.getByRole('heading',{name:'课程额度',exact:true}).waitFor();
+ assert.equal(await p.getByRole('tab',{name:'课程额度'}).count(),0);
+ await p.getByText('可用于课程学习和智能服务',{exact:true}).waitFor();
  await p.getByRole('tab',{name:'兑换码'}).click();await p.getByRole('textbox',{name:'兑换码',exact:true}).fill('DEMO-MONTH-50');
  await p.getByRole('button',{name:'核对兑换',exact:true}).click();await p.getByRole('dialog',{name:'确认兑换'}).getByRole('button',{name:'确认到账'}).click();
  await p.getByText('教学兑换码兑换',{exact:true}).waitFor();assert.equal(await p.locator('.wallet-total strong').innerText(),'150.0000');

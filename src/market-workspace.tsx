@@ -1,3 +1,5 @@
+import {ModelTestResponse} from './model-test-response';
+import {VoiceNotice} from './voice-notice';
 import {VisitorRecharge,PaymentLedgerPanel,remotePayments} from './payment-ui';
 import type {PaymentLedger} from './payment-ui';
 import {MemoryChatEntry} from './remote-memory';
@@ -10,6 +12,7 @@ import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachmen
 import {runtimeValues} from './runtime-settings';
 import {ComposerTools} from './composer-tools';
 import {useReplyReadAloud} from './reply-read-aloud';
+import {ConversationVoiceControls} from './conversation-voice-controls';
 import {ReplyActions} from './reply-actions';
 import {VisitorSessionList,VisitorConversationEmpty} from './visitor-session-list';
 import {VisitorNavIcon} from './visitor-nav-icon';
@@ -25,7 +28,7 @@ import {ProfilePhoto} from './profile-photo-field';
 import {VisitorContactChoice} from './visitor-contact-choice';
 import type {VisitorContactKind} from './visitor-contact-choice';
 import {recordMarketplaceEntry} from './product-attribution';
-import type {Dispatch,SetStateAction} from 'react';
+import type {Dispatch,SetStateAction,ReactNode} from 'react';
 import {learningModes} from './identity';
 import {CourseCitation} from './course-citation';
 import {courseAssistantGuidance,courseAssistantSettings} from './training-commerce';
@@ -57,14 +60,44 @@ import {isImageAttachment,readModelImage,modelImageIssue} from './model-image-in
 import {effectivePointRates,modelPointRates,affordableFallback} from './model-point-pricing';
 import {usesModelRates} from './service-policy';
 import {retailPointRates} from './creator-pricing';
+import {requestPublishedMarketChat,initializeLocalDemoCatalog} from './market-managed-chat';
+import {SpeakerIcon} from './reply-read-aloud';
+import {personalMarketPublication} from './personal-market-publication';
+import {accountBalance,creditsChanged,remoteAccountCredits} from './account-credits-client';
+import {createPortal} from 'react-dom';
+function MarketChatAvatar({image,name}:{image?:string;name:string}){
+ const [failed,setFailed]=useState(false);
+ return <span className="market-chat-mark" aria-hidden="true">{image&&!failed?<img src={image} alt="" onError={()=>setFailed(true)}/>:<span className="market-avatar-initial">{Array.from(name.trim())[0]||'分'}</span>}</span>;
+}
+
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Shared={store:Store;setStore:SetStore;platform:DiscoverAgent[]};
 type MarketDraft={text:string;product:string;file?:File;mode?:LearningMode;sources?:string[]};
-export function MarketConversation({store,setStore,platform,principal,entryKey,drafts,initialText,sessionId,preferredModelId,onBusyChange}:{principal:MarketPrincipal;entryKey:string;sessionId?:string;initialText?:string;preferredModelId?:number;onBusyChange?:(busy:boolean)=>void;drafts?:Map<string,MarketDraft>}&Shared){
+function ModelConnectionDisclosure({enabled,children}:{enabled?:boolean;children:ReactNode}){return enabled?<details className="market-model-disclosure"><summary>模型连接设置</summary>{children}</details>:<>{children}</>}
+export function MarketConversation({store,setStore,platform,principal,entryKey,drafts,initialText,sessionId,preferredModelId,onBusyChange,onVisitorLogin,feedbackInSidebar,hideFeedback,catalogPresentation,managedPlatform,voiceControlsHost,embeddedWorkspace}:{catalogPresentation?:boolean;managedPlatform?:boolean;feedbackInSidebar?:boolean;hideFeedback?:boolean;voiceControlsHost?:HTMLElement|null;embeddedWorkspace?:boolean;principal:MarketPrincipal;entryKey:string;sessionId?:string;initialText?:string;preferredModelId?:number;onBusyChange?:(busy:boolean)=>void;onVisitorLogin?:(text:string)=>void;drafts?:Map<string,MarketDraft>}&Shared){
  const resolved=resolveMarketEntry(store,platform,entryKey,principal);
  const entry=resolved?.products.length?resolved:undefined;
  const draftKey=sessionId||entryKey; const conversation=marketSessions(store,principal).find(c=>c.agentKey===entryKey&&(sessionId?c.id===sessionId:!c.archivedAt));
- const reader=useReplyReadAloud(conversation?.messages||[]);
+ const officialVisitor='visitorId' in principal&&!!entry;
+ // Published resource services are always routed through the platform gateway,
+ // including when opened from an existing conversation (whose picker kind is history).
+ const platformManaged=!!managedPlatform||entry?.key.startsWith('service:')===true;
+ // Published resource services must use the platform model and billing route,
+ // including in the local workspace. The local balance preflight is skipped
+ // separately when the development server does not expose that endpoint.
+ const managedCatalog=officialVisitor||!!catalogPresentation||platformManaged;
+ const personalPublication=(officialVisitor||catalogPresentation||platformManaged)&&entry?.ownerId?personalMarketPublication(store,entry):undefined;
+ const [localVoice,setLocalVoice]=useState<{key:string;id:string}>();
+ const localVoiceKey=personalPublication?.service.id;
+ useEffect(()=>{
+  if(!officialVisitor&&!catalogPresentation&&!platformManaged)return;
+  let active=true;
+  initializeLocalDemoCatalog(store).then(voices=>{if(active)setLocalVoice(localVoiceKey&&voices[localVoiceKey]?{key:localVoiceKey,id:voices[localVoiceKey]}:undefined)}).catch(()=>{if(active)setLocalVoice(undefined)});
+  return()=>{active=false};
+ },[officialVisitor,catalogPresentation,platformManaged,localVoiceKey,store]);
+ const publishedVoiceId=entry?.key.startsWith('service:platform:')?store.platformAgents?.find(a=>a.id===entry.products[0]?.skillId)?.voicePresetId:localVoice?.key===localVoiceKey?localVoice?.id:undefined;
+ const publishedService=entry?.key.startsWith('service:platform:')?{id:entry.products[0].id,version:entry.products[0].updatedAt}:personalPublication?.service;
+ const reader=useReplyReadAloud(conversation?.messages||[],onVisitorLogin||(officialVisitor||catalogPresentation||platformManaged)&&!publishedVoiceId?{disabled:true}:publishedVoiceId&&publishedService?{publishedVoice:{presetId:publishedVoiceId,service:publishedService}}:undefined);
  const [text,setText]=useState(()=>initialText||drafts?.get(draftKey)?.text||''),[product,setProduct]=useState(()=>drafts?.get(draftKey)?.product||''),[notice,setNotice]=useState('');
  const [mediaConfirmText,setMediaConfirmText]=useState('');
  const [mode,setMode]=useState<LearningMode>(()=>drafts?.get(draftKey)?.mode||'课堂答疑');
@@ -72,7 +105,8 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const composeRef=useRef<HTMLTextAreaElement>(null);
  const latestStore=useRef(store);latestStore.current=store;
  const [listening,setListening]=useState(false);
- const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(draftKey)?.file||null),[sending,setSending]=useState(false);const sendingRef=useRef(false);
+ const [pendingFile,setPendingFile]=useState<File|null>(()=>drafts?.get(draftKey)?.file||null),[sending,setSending]=useState(false);
+ const [pendingTurn,setPendingTurn]=useState<{text:string;fileName?:string}>();const sendingRef=useRef(false);
  useEffect(()=>{onBusyChange?.(sending);return()=>onBusyChange?.(false)},[sending,onBusyChange]);
  const mediaIntent=!pendingFile?marketMediaIntent(text):undefined;
  const confirmMedia=!!mediaIntent&&mediaConfirmText===text.trim();
@@ -92,28 +126,43 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const personalWallet='userId' in principal?store.personal[principal.userId]:undefined;
  const balance='visitorId' in principal?store.visitorAccounts?.find(v=>v.id===principal.visitorId)?.points:personalWallet?Math.min(personalWallet.points,spendablePoints(personalWallet.ledger,entry?.products[0]?.policy?.courseId)):undefined;
  const buyerId='visitorId' in principal?visitorKey(principal.visitorId):principal.userId;
+ const viewer='visitorId' in principal?store.visitorAccounts?.find(v=>v.id===principal.visitorId):store.users.find(u=>u.id===principal.userId);
+ const viewerName=viewer?.name||'我',viewerPhoto=viewer?.profilePhoto;
  const memoryUser=remoteMemory&&'userId' in principal?store.users.find(u=>u.id===buyerId&&u.role!=='管理端'&&u.status==='启用'):undefined;
  const courseId=entry?.key.startsWith('course-service:')?entry.products[0]?.policy?.courseId:undefined;
  const routeRequest={text,hasImage:isImageAttachment(pendingFile)};
- const realModels=entry?grsaiMarketModels(store,principal,entry,mode,routeRequest,preferredModelId):[];
+ const publishedModelId=managedCatalog?(personalPublication?.model.id??store.platformAgents?.find(a=>a.id===entry?.products[0]?.skillId)?.modelId):undefined;
+ const realModels=managedCatalog&&publishedModelId===undefined?[]:personalPublication?[personalPublication.model]:entry?grsaiMarketModels(store,principal,entry,mode,routeRequest,managedCatalog?publishedModelId:preferredModelId):[];
  const realModel=realModels[0];
  const pricingPolicy=entry?.products[0]?.policy,modelPricing=usesModelRates(pricingPolicy);
- const realMode=preferredModelId!==undefined||modelPricing||store.models.some(m=>m.enabled&&configuredModel(m));
+ const realMode=managedCatalog||preferredModelId!==undefined||modelPricing||store.models.some(m=>m.enabled&&configuredModel(m));
  const baseRates=pricingPolicy?effectivePointRates(store,pricingPolicy,realModel?.id):undefined;
  const displayRates=pricingPolicy&&baseRates?retailPointRates(pricingPolicy,baseRates):undefined;
  const connection=realModel&&modelConnection(realModel);
  const connectionSignature=JSON.stringify(connection);
- const backups=realModel&&preferredModelId===undefined?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:'),routeRequest.hasImage,modelPricing):[];
+ const backups=!managedCatalog&&realModel&&preferredModelId===undefined?textFallbacks(store,realModel.id,entry?.products[0]?.policy?.courseId,entry?.key.startsWith('service:platform:'),routeRequest.hasImage,modelPricing):[];
  const effectiveConnection=connection?.kind==='grsai'&&!realModel?.connection?{...connection,region}:connection;
  const primaryFingerprint=realModel?credentialFingerprint(realModel,effectiveConnection):'';
  const manualKey=primaryKeys[primaryFingerprint]||'',apiKey=manualKey.trim()||providerKey(buyerId,realModel);
- const realSendIssue=modelPricing&&!realMode?'本服务按模型积分费率计费，请先启用真实模型调用。':
-  realMode&&(modelImageIssue(pendingFile)||(preferredModelId!==undefined&&!realModel?'所选模型不适用于本服务、当前授权或附件。请在左侧选择平台自动选择，或更换模型。':modelPricing&&!displayRates?'当前模型未配置积分费率，请联系管理员。':!realModel||!connection?(routeRequest.hasImage?'暂无可用的图片理解服务，请联系管理员。':'暂无可用服务，请联系管理员检查平台配置。'):!isLocalConnection(connection)&&!apiKey.trim()?'当前演示环境需要在平台调用状态中填写临时 API Key。':''));
+ const realSendIssue=managedCatalog&&(!realModel||!publishedService)?'发布模型尚未就绪，请联系管理员检查服务配置。':managedCatalog&&routeRequest.hasImage?'当前发布服务仅支持文本输入。':modelPricing&&!realMode?'本服务按模型积分费率计费，请先启用真实模型调用。':
+  realMode&&(modelImageIssue(pendingFile)||(preferredModelId!==undefined&&!realModel?'所选模型不适用于本服务、当前授权或附件。请在左侧选择平台自动选择，或更换模型。':modelPricing&&!displayRates?'当前模型未配置积分费率，请联系管理员。':!realModel||!connection?(routeRequest.hasImage?'暂无可用的图片理解服务，请联系管理员。':'暂无可用服务，请联系管理员检查平台配置。'):!managedCatalog&&!isLocalConnection(connection)&&!apiKey.trim()?(platformManaged||catalogPresentation||embeddedWorkspace||officialVisitor?'发布服务尚未配置可用凭证，请联系管理员。':'当前演示环境需要临时 API Key，请先在模型连接设置中配置。'):''));
  const backupSignatures=JSON.stringify(backups.map(m=>[m.id,credentialFingerprint(m)]));
  useEffect(()=>{
   const signatures=new Map<number,string>(JSON.parse(backupSignatures));
   setBackupKeys(keys=>Object.fromEntries(Object.entries(keys).filter(([id,key])=>signatures.get(+id)===key.fingerprint)));
  },[backupSignatures]);
+ const [visitorBalanceReady,setVisitorBalanceReady]=useState(false),[visitorBalanceError,setVisitorBalanceError]=useState(''),[balanceRevision,setBalanceRevision]=useState(0);
+ useEffect(()=>{
+  if(!officialVisitor||onVisitorLogin||!('visitorId' in principal)||!principal.visitorId)return;
+  if(!remoteAccountCredits){setVisitorBalanceReady(true);setVisitorBalanceError('');return}
+  let active=true;setVisitorBalanceReady(false);setVisitorBalanceError('');
+  accountBalance(buyerId).then(({balance})=>{
+   if(!active)return;
+   setStore(s=>({...s,visitorAccounts:(s.visitorAccounts||[]).map(v=>visitorKey(v.id)===buyerId?{...v,points:balance}:v)}));
+   setVisitorBalanceReady(true);
+  }).catch(()=>{if(active)setVisitorBalanceError('访客服务端登录或积分账户尚未就绪，请重新登录或联系管理员。')});
+  return()=>{active=false};
+ },[officialVisitor,buyerId,setStore,onVisitorLogin,balanceRevision]);
  const suggestedQuestions=courseId===undefined?[]:courseQAForCourse(store,courseId).filter(q=>q.enabled).slice(0,6);
  const course=store.courses.find(c=>c.id===courseId);
  const [attachmentRead,setAttachmentRead]=useState<{file:File;sections?:DocumentSection[];error?:string}>();
@@ -138,21 +187,32 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   return ()=>{cancelled=true;window.clearTimeout(timer)};
  },[retrievalKey]);
  const quote=!mediaIntent&&entry&&(text.trim()||pendingFile)&&retrievalReady&&attachmentReady?serviceTurnEstimate(store,entry,buyerId,text.trim()||'附件：'+pendingFile!.name,documentHit,mode,evidence,realMode?realModel?.id:undefined,conversation?.id,modelPricing):undefined;
- useEffect(()=>{if(nearBottom.current)goLatest()},[conversation?.messages.length]);
+ useEffect(()=>{if(nearBottom.current)goLatest()},[conversation?.messages.length,pendingTurn]);
  if(!entry||conversation?.archivedAt){
   if(conversation)return <div className="market-chat"><div className="market-chat-head"><h2>历史会话</h2><p>{conversation.archivedAt?'会话已归档，恢复后可继续对话。':'资源已下架或授权已失效，历史记录仅供查看。'}</p></div>
-   <div ref={logRef} onScroll={trackScroll} tabIndex={0} className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment} autoPreview={m.role==='分身'} />}</div>
-   {m.role==='分身'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}</div>)}</div>
+   <div ref={logRef} onScroll={trackScroll} tabIndex={0} className="market-chat-log" role="log" aria-label="历史会话">{conversation.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'from-avatar')}>{m.role==='用户'&&<ProfilePhoto className="market-user-avatar" photo={viewerPhoto} name={viewerName}/ >}{m.role==='分身'&&<MarketChatAvatar key={entry?.image||entryKey} image={entry?.image} name={entry?.name||'分身'}/>}<div className="market-bubble">{m.role==='分身'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment} autoPreview={m.role==='分身'} />}</div>
+   {m.role==='分身'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>}{!catalogPresentation&&!('visitorId' in principal)&&m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>})()}</div>)}</div>
    {showLatest&&<button type="button" className="market-jump-latest" onClick={goLatest}>回到最新消息 ↓</button>}
    {conversation.archivedAt?<button type="button" onClick={()=>setStore(s=>updateMarketConversation(s,principal,conversation.id,{archived:false}))}>恢复会话</button>:<p className="muted">该资源目前无法继续发送消息或确认服务。</p>}</div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
- const send=async()=>{if(sendingRef.current||listening)return;if(mediaIntent){setMediaConfirmText(text.trim());setNotice('');return}if(attachmentError){setNotice(attachmentError);return}if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined,modelPricing);if(issue){setNotice(issue);return}
+ const send=async()=>{if(sendingRef.current||listening)return;if(onVisitorLogin){if(text.trim())onVisitorLogin(text);else setNotice('请输入消息。');return}if(officialVisitor&&!visitorBalanceReady){setNotice(visitorBalanceError||'正在连接访客积分账户，请稍候。');return}if(mediaIntent){setMediaConfirmText(text.trim());setNotice('');return}if(attachmentError){setNotice(attachmentError);return}if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined,modelPricing);if(issue){setNotice(issue);return}
  const activeSessionId=conversation?.id||sessionId;
  const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence,realMode?realModel?.id:undefined,modelPricing):undefined;
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
- sendingRef.current=true;setSending(true);let attachment;let external:GrsaiResult|undefined;
- try{if(realMode){
+ const submittedText=text;let committed=false;
+ sendingRef.current=true;nearBottom.current=true;setShowLatest(false);setPendingTurn({text:message,fileName:pendingFile?.name});setText('');setNotice('');setSending(true);let attachment;let external:GrsaiResult|undefined;
+ try{if(managedCatalog){
+  if(!realModel||!publishedService){setNotice('发布模型不可用，请联系管理员。');return}
+  if(officialVisitor&&!visitorBalanceReady){setNotice('访客服务端登录或积分账户尚未就绪，请重新登录或联系管理员。');return}
+  if(routeRequest.hasImage){setNotice('当前发布服务仅支持文本输入。');return}
+  const controller=new AbortController();abortRef.current=controller;
+  const messages=grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence,realModel.id);
+  const result=await requestPublishedMarketChat(realModel,publishedService,'visitorId' in principal?{visitorId:principal.visitorId}:{accountId:principal.userId},messages,controller.signal,store);
+  creditsChanged();
+  external={...result,provider:realModel.provider,pricingModelId:realModel.id,...(modelPricing?{pointRates:modelPointRates(store,realModel.id)}:{})};
+  if(controller.signal.aborted)return;
+ }else if(realMode){
   if(!realModel||!connection||!isLocalConnection(connection)&&!apiKey.trim()){setNotice('平台服务不可用，或当前演示环境缺少临时密钥。');return}
   const controller=new AbortController();abortRef.current=controller;
   const image=routeRequest.hasImage&&pendingFile?await readModelImage(pendingFile):undefined;
@@ -193,13 +253,14 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  if(!courseTurn&&resolveMarketEntry(current,platform,entryKey,principal)?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){if(attachment)await removeChatAttachment(attachment.id);setNotice('服务设置已更新，请重新发送。');return}
  const next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,activeSessionId,attachment,external):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,activeSessionId,attachment,documentHit,mode,sources);
  if(next===current){if(attachment)await removeChatAttachment(attachment.id);setNotice(courseTurn?'课程授权、资料、余额或安全策略已变更，本次未扣费。请重新发送。':serviceSendIssue(current,principal,platform,entryKey,message)||'发送失败，请检查会话状态。');return}
- nearBottom.current=true;setShowLatest(false);setStore(next);setNotice('userId' in principal&&(next.personal[principal.userId]?.memories?.length||0)>(current.personal[principal.userId]?.memories?.length||0)?'已记录个人记忆，可在记忆管理中查看。':'');setText('');setProduct('');setPendingFile(null);composeRef.current?.focus();
- }catch(e){if(attachment)await removeChatAttachment(attachment.id);setNotice(abortRef.current?.signal.aborted?'已停止等待，本轮未结算。服务可能已处理请求。':e instanceof Error?e.message:'发送失败。')}finally{abortRef.current=undefined;sendingRef.current=false;setSending(false)}
+ nearBottom.current=true;setShowLatest(false);setStore(next);setNotice('userId' in principal&&(next.personal[principal.userId]?.memories?.length||0)>(current.personal[principal.userId]?.memories?.length||0)?'已记录个人记忆，可在记忆管理中查看。':'');committed=true;setProduct('');setPendingFile(null);composeRef.current?.focus();
+ }catch(e){if(attachment)await removeChatAttachment(attachment.id);setNotice(abortRef.current?.signal.aborted?'已停止等待，本轮未结算。服务可能已处理请求。':e instanceof Error?e.message:'发送失败。')}finally{if(!committed)setText(current=>current.trim()?submittedText+'\n'+current:submittedText);setPendingTurn(undefined);abortRef.current=undefined;sendingRef.current=false;setSending(false)}
  };
- return <div className="market-chat"><div className="market-chat-head"><div className="market-chat-identity"><span className="market-chat-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 5c4-1 7 0 9 3 2-3 5-4 9-3v13c-4-1-7 0-9 2-2-2-5-3-9-2zM12 8v12"/></svg></span><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
+ return <div className="market-chat"><div className="market-chat-head"><div className="market-chat-identity"><MarketChatAvatar key={entry.image||entry.key} image={entry.image} name={entry.name}/><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
  {memoryUser&&<MemoryChatEntry key={buyerId+entryKey} courseId={courseId} store={store} user={memoryUser} avatarId={entry.ownerId===buyerId?entry.avatarId:undefined}/>}
- <label className="market-auto-read"><input type="checkbox" role="switch" checked={reader.automatic} disabled={!reader.supported} onChange={e=>reader.setAutomatic(e.target.checked)}/> 浏览器自动朗读</label></div>
- {!mediaIntent&&(realMode?<section className="table-wrap"><strong>平台调用状态</strong><fieldset disabled={sending}>
+ {!onVisitorLogin&&(catalogPresentation||!publishedService||publishedVoiceId||platformManaged)&&(()=>{const controls=<ConversationVoiceControls reader={reader} lockedVoice={!!publishedService||catalogPresentation} avatarVoice={platformManaged}/>;return voiceControlsHost?createPortal(controls,voiceControlsHost):controls})()}
+ {officialVisitor&&!onVisitorLogin&&!publishedVoiceId&&<button type="button" className="market-read-button" disabled title="该服务尚未挂载可公开播放的音色"><SpeakerIcon/>语音暂不可用</button>}</div>
+  {!mediaIntent&&!officialVisitor&&!catalogPresentation&&!platformManaged&&!embeddedWorkspace&&(managedCatalog?null:realMode?<ModelConnectionDisclosure><section className="table-wrap"><strong>平台调用状态</strong><fieldset disabled={sending}>
  <p className="muted" role="status">{realModel?(preferredModelId!==undefined?'本轮使用所选模型：':'平台匹配模型：')+realModel.provider+' · '+realModel.name:'暂无符合权限和能力要求的服务，请调整模型选择或联系管理员。'}</p>
  {realModel&&<p className="muted">当前演示环境通过浏览器直连模型。外部服务需要临时密钥，密钥仅保留在当前页面。</p>}
  {realModel&&connection&&!isLocalConnection(connection)&&<label className="field">{connection.kind==='grsai'?'Grsai API Key':'API Key'}<input type="password" autoComplete="off" value={manualKey} placeholder={apiKey&&!manualKey?"使用供应商密钥":""} onChange={e=>setPrimaryKeys(keys=>({...keys,[primaryFingerprint]:e.target.value}))}/></label>}
@@ -207,15 +268,15 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const fingerprint=credentialFingerprint(m),c=modelConnection(m)!;
  return isLocalConnection(c)?null:<label className="field" key={m.id}>备用服务 {m.provider} API Key<input type="password" autoComplete="off" value={backupKeys[m.id]?.fingerprint===fingerprint?backupKeys[m.id].value:''} onChange={e=>setBackupKeys(k=>({...k,[m.id]:{fingerprint,value:e.target.value}}))}/></label>
  })}</details>}
- </fieldset></section>:<p className="muted">当前为本地演示对话。配置平台模型后将自动调用真实服务。</p>)}
- <div ref={logRef} onScroll={trackScroll} tabIndex={0} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-bubble">{entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？'}</div>
- {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'')}><div className="market-bubble">{m.text}{m.attachment&&<AttachmentView attachment={m.attachment} autoPreview={m.role==='分身'} />}</div>
- {m.role==='分身'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play} voiceAvatarId={entry.ownerId===buyerId?entry.avatarId:undefined} officialVoiceId={entry.key.startsWith('service:platform:')?store.platformAgents?.find(a=>a.id===entry.products[0]?.skillId)?.voicePresetId:undefined}/>}{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<><small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>{usage.fallbackFrom&&<small className="muted">已从 {usage.fallbackFrom} 切换至 {usage.modelProvider} · {usage.modelName} · {usage.fallbackReason}</small>}</>})()}
+  </fieldset></section></ModelConnectionDisclosure>:<p className="muted">当前为本地演示对话。配置平台模型后将自动调用真实服务。</p>)}
+ <div ref={logRef} onScroll={trackScroll} tabIndex={0} className="market-chat-log" role="log" aria-label="资源会话"><div className="market-welcome-message"><MarketChatAvatar key={entry.image||entry.key} image={entry.image} name={entry.name}/><div className="market-welcome-content"><div className="market-bubble">{entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？'}</div>{(officialVisitor||catalogPresentation&&!!publishedVoiceId)&&!onVisitorLogin&&<button type="button" className="market-read-button" disabled={!publishedVoiceId||!reader.supported} title={!publishedVoiceId?'该服务尚未挂载可公开播放的音色':undefined} onClick={()=>reader.play('welcome',entry.welcome||'你好，我是'+entry.name+'。你希望我协助什么？')}><SpeakerIcon/>{reader.playing==='welcome'?'停止播放':'播放语音'}</button>}</div></div>
+ {(conversation?.messages||[]).map(m=><div key={m.id} className={'market-message '+(m.role==='用户'?'from-user':'from-avatar')}>{m.role==='用户'&&<ProfilePhoto className="market-user-avatar" photo={viewerPhoto} name={viewerName}/ >}{m.role==='分身'&&<MarketChatAvatar key={entry?.image||entryKey} image={entry?.image} name={entry?.name||'分身'}/>}<div className="market-bubble">{m.role==='分身'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment} autoPreview={m.role==='分身'} />}</div>
+ {m.role==='分身'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play} voiceAvatarId={entry.ownerId===buyerId?entry.avatarId:undefined} officialVoiceId={publishedVoiceId} voiceService={publishedService} managedPlayback={!!publishedService} voiceUnavailable={!!publishedService&&!publishedVoiceId}/>}{m.learningMode&&<small className="muted">学习场景 · {m.learningMode}</small>}{m.courseSource&&<CourseCitation citation={m.courseSource} course={course} store={store}/>}{!('visitorId' in principal)&&m.usageId&&(()=>{const usage=store.serviceUsage?.find(x=>x.id===m.usageId);return usage&&<><small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>{usage.fallbackFrom&&<small className="muted">已从 {usage.fallbackFrom} 切换至 {usage.modelProvider} · {usage.modelName} · {usage.fallbackReason}</small>}</>})()}
  {m.offer&&<small className="muted">历史固定价格服务已停用，请按当前服务规则重新对话。</small>}
  </div>)}
- </div>
+ {pendingTurn&&<><div className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={viewerPhoto} name={viewerName}/><div className="market-bubble">{pendingTurn.text}{pendingTurn.fileName&&<small className="market-pending-file">附件 · {pendingTurn.fileName}</small>}</div></div><div className="market-message from-avatar"><MarketChatAvatar image={entry.image} name={entry.name}/><div className="market-bubble market-pending-reply" role="status"><span aria-hidden="true" className="market-pending-dots">•••</span> 正在生成回复…</div></div></>}</div>
  {showLatest&&<button type="button" className="market-jump-latest" onClick={goLatest}>回到最新消息 ↓</button>}
- {(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">{displayRates?'按 Token 计费 · 输入 '+displayRates.inputRate+' / 输出 '+displayRates.outputRate+' 积分 / 1000 Token。':'当前模型尚未配置积分费率。'}{pricingPolicy?.pricingMode==='markup'&&' 已包含 '+pricingPolicy.multiplier+' 倍定价。'}{modelPricing&&' 按实际调用模型结算，备用模型费率不得高于主模型。'}{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。发送前为本地估算，真实调用按供应商用量结算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
+ {!catalogPresentation&&!('visitorId' in principal)&&(entry.key.startsWith('service:')||entry.key.startsWith('course-service:'))&&entry.products[0]?.policy&&<p className="market-selected-service">{displayRates?'按 Token 计费 · 输入 '+displayRates.inputRate+' / 输出 '+displayRates.outputRate+' 积分 / 1000 Token。':'当前模型尚未配置积分费率。'}{pricingPolicy?.pricingMode==='markup'&&' 已包含 '+pricingPolicy.multiplier+' 倍定价。'}{modelPricing&&' 按实际调用模型结算，备用模型费率不得高于主模型。'}{balance!==undefined&&' · 可用余额 '+balance.toFixed(4)+' 积分'}。发送前为本地估算，真实调用按供应商用量结算。{quote&&' 本次预计 '+quote.points.toFixed(4)+' 积分。'}</p>}
  {suggestedQuestions.length>0&&<details className="market-question-suggestions"><summary>课程常见问题</summary>
   <div className="actions">{suggestedQuestions.map(q=><button key={q.id} type="button" disabled={sending} onClick={()=>{if(text.trim()&&text!==q.question&&!window.confirm('用此问题替换当前未发送内容？'))return;setText(q.question);setNotice('');composeRef.current?.focus()}}>{q.question}</button>)}</div>
   <small className="muted">选择后可编辑，点击发送才会计费。</small>
@@ -227,23 +288,27 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   {course.materials.map(m=><label key={m}><input type="checkbox" disabled={sending} checked={!sources||sources.includes(m)} onChange={e=>{const selected=sources||course.materials;setSources(e.target.checked?[...selected,m]:selected.filter(x=>x!==m))}}/> {course.materialOutline?.[m]?.book?course.materialOutline[m].book+' · '+course.materialOutline[m].chapter+' · ':''}{m}</label>)}
   {sources!==undefined&&<button type="button" disabled={sending} onClick={()=>setSources(undefined)}>恢复全部资料</button>}
  </details>}
- {reader.notice&&<p role="status" className="muted">{reader.notice}</p>}
- <div className="market-compose">{pendingFile&&<PendingAttachment file={pendingFile} disabled={sending} onRemove={()=>setPendingFile(null)}/>}
+ {reader.notice&&<VoiceNotice key={reader.notice.kind} notice={reader.notice} onDismiss={reader.dismissNotice}/>}
+ <div className="market-compose">
+ <form className={embeddedWorkspace?'chat-new-compose':''} onSubmit={e=>{e.preventDefault();send()}}>
+ <textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!sending&&!listening&&(text.trim()||pendingFile)&&(onVisitorLogin||mediaIntent||!realSendIssue&&retrievalReady&&attachmentReady&&(!quote||balance===undefined||quote.points<=balance)))void send()}}} placeholder="输入你的问题…"/>
+ {pendingFile&&!sending&&<PendingAttachment file={pendingFile} disabled={sending} onRemove={()=>setPendingFile(null)}/>}
+ <div className={embeddedWorkspace?'chat-new-toolbar':'market-compose-toolbar'}><ComposerTools compact attachmentLimitMB={attachmentLimitMB} disabled={sending} accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.pptx,.xlsx,.csv,.txt,.md" helpText="支持图片和可解析文档。图片仅用于当前轮，文档最多发送前 12000 字。历史上下文长度有限。" onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
+ {confirmMedia?null:sending&&realMode?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={sending||listening||(!onVisitorLogin&&(!!attachmentError||!mediaIntent&&(!!realSendIssue||!retrievalReady||!attachmentReady||!!quote&&balance!==undefined&&quote.points>balance)))||(!text.trim()&&!pendingFile)}>{!onVisitorLogin&&mediaIntent?'查看生成费用':'发送'}{embeddedWorkspace&&<> <span aria-hidden="true">↗</span></>}</button>}
  {attachmentError&&<p role="alert">{attachmentError}</p>}
- <form onSubmit={e=>{e.preventDefault();send()}}>
- <textarea ref={composeRef} aria-label="会话消息" maxLength={2000} value={text} disabled={sending} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!sending&&!listening&&(text.trim()||pendingFile)&&(mediaIntent||!realSendIssue&&retrievalReady&&attachmentReady&&(!quote||balance===undefined||quote.points<=balance)))void send()}}} placeholder="输入你的问题…"/>
- <div className="market-compose-toolbar"><ComposerTools compact attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm('替换当前待发送附件？'))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?'\n':'')+value;if(next.length>2000)return false;setText(next);return true}}/>
- {confirmMedia?null:sending&&realMode?<button type="button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary" disabled={sending||listening||!!attachmentError||!mediaIntent&&(!!realSendIssue||!retrievalReady||!attachmentReady||!!quote&&balance!==undefined&&quote.points>balance)||(!text.trim()&&!pendingFile)}>{mediaIntent?'查看生成费用':'发送'}</button>}</div></form>
+ </div></form>
  {confirmMedia&&mediaIntent&&<MarketMediaConfirm key={text.trim()} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entryKey} sessionId={conversation?.id||sessionId} task={mediaIntent} text={text.trim()} onCancel={()=>setMediaConfirmText('')} onDone={()=>{setMediaConfirmText('');setText('');setNotice('');composeRef.current?.focus()}}/>}
- {realSendIssue&&!mediaIntent&&!sending&&<small className="muted" role="status">{realSendIssue}</small>}
+ {onVisitorLogin&&<small className="muted">发送时请登录访客账号，按发布费率使用积分。</small>}
+ {officialVisitor&&!onVisitorLogin&&visitorBalanceError&&<div role="status" className="muted">{visitorBalanceError} <button type="button" onClick={()=>setBalanceRevision(n=>n+1)}>重新连接</button></div>}
+ {realSendIssue&&!onVisitorLogin&&!mediaIntent&&!sending&&<small className="muted" role="status">{realSendIssue}</small>}
  {quote&&balance!==undefined&&quote.points>balance&&<p role="alert">预计所需积分超过可用余额，请补充积分或缩短消息后重试。</p>}
  {sending&&realMode&&<small className="muted">停止等待后，供应商仍可能已处理请求并产生费用。</small>}
  {courseId!==undefined&&pendingFile&&<small className="muted" role="status">{!attachmentReady?'正在读取附件正文…':!readableFile?'此格式仅保存附件，暂不参与回答。':attachmentRead?.error||(evidence?'本轮将引用附件原文摘录。':'正文已读取，未匹配到相关摘录。')}</small>}
  {!retrievalReady&&<small className="muted" role="status">正在匹配课程资料…</small>}
  {retrieval?.key===retrievalKey&&retrieval.unavailable&&<small className="muted" role="status">部分课程资料在当前浏览器不可用，本次仅使用可访问的资料。</small>}
- <small className="muted">Enter 发送 · Shift + Enter 换行 · {text.length}/2000</small>
- <ProductFeedbackForm store={store} setStore={setStore} principal={principal} ownerId={entry.ownerId||'platform'} productId={entry.products[0].id}/>
- {notice&&<p role="alert">{notice}</p>}<small className="muted">真实调用使用当前模型的接入配置，积分账本为当前浏览器演示数据。</small></div></div>
+ <div className="market-compose-footer"><small className="muted">Enter 发送 · Shift + Enter 换行 · {text.length}/2000</small>
+ {!feedbackInSidebar&&!hideFeedback&&<ProductFeedbackForm key={JSON.stringify([principal,entry.ownerId,entry.products[0].id])} store={store} setStore={setStore} principal={principal} ownerId={entry.ownerId||'platform'} productId={entry.products[0].id}/>}</div>
+ {notice&&<p role="alert">{notice}</p>}{!catalogPresentation&&!platformManaged&&!('visitorId' in principal)&&<small className="muted">真实调用使用当前模型的接入配置，积分账本为当前浏览器演示数据。</small>}{platformManaged&&!embeddedWorkspace&&<small className="muted">使用平台发布的模型，并按平台积分规则计费。</small>}</div></div>
 }
 export function VisitorWorkspace({store,setStore,platform}:Shared){
  const [remoteBalance,setRemoteBalance]=useState<number|null>(null);
@@ -253,14 +318,15 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
  const [challenge,setChallenge]=useState<VerificationChallenge>(),[code,setCode]=useState(''),[sending,setSending]=useState(false),[clock,setClock]=useState(Date.now);
  const [contactType,setContactType]=useState<VisitorContactKind>('sms');
  const drafts=useRef(new Map<string,MarketDraft>());
- const [accountMenu,setAccountMenu]=useState(false);
+ const [accountMenu,setAccountMenu]=useState(false),[visitorDraft,setVisitorDraft]=useState('');
  const [focusedUsage,setFocusedUsage]=useState(()=>history.state?.visitorView?.usageId||'');
  const accountMenuRef=useRef<HTMLDivElement>(null);
- const [id,setId]=useState(()=>sessionStorage.getItem('digital-avatar-visitor')), [account,setAccount]=useState('V001'),[password,setPassword]=useState(''),[error,setError]=useState(''),[authMode,setAuthMode]=useState<'browse'|'login'|'register'>(()=>sessionStorage.getItem('visitor-market-return')?'login':'browse'),[name,setName]=useState(''),[email,setEmail]=useState(''),[repeat,setRepeat]=useState(''),[busy,setBusy]=useState(false);
+ const [id,setId]=useState(()=>sessionStorage.getItem('digital-avatar-visitor')), [account,setAccount]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[authMode,setAuthMode]=useState<'browse'|'login'|'register'>(()=>sessionStorage.getItem('visitor-avatar-return')?'register':sessionStorage.getItem('visitor-market-return')?(sessionStorage.getItem('visitor-market-auth-mode')==='preview'?'browse':sessionStorage.getItem('visitor-market-auth-mode')==='register'?'register':'login'):'browse'),[name,setName]=useState(''),[email,setEmail]=useState(''),[repeat,setRepeat]=useState(''),[busy,setBusy]=useState(false);
  const [selectedSession,setSelectedSession]=useState(()=>history.state?.visitorView?.sessionId||'');
  const [entryKey,setEntryKey]=useState(()=>sessionStorage.getItem('visitor-market-return')||(sessionStorage.getItem('digital-avatar-visitor')?history.state?.visitorView?.entryKey:'')||''),[page,setPage]=useState(()=>sessionStorage.getItem('visitor-market-return')?'我的会话':sessionStorage.getItem('digital-avatar-visitor')&&['资源广场','公开作品','我的会话','服务记录','我的账户','我的订单'].includes(history.state?.visitorView?.page)?(history.state.visitorView.page==='我的订单'?'服务记录':history.state.visitorView.page):'资源广场'),[kind,setKind]=useState('全部'),[query,setQuery]=useState(''),[sessionQuery,setSessionQuery]=useState('');
  useEffect(()=>{setRemoteBalance(null);setPaymentLedger([]);setBalanceError('')},[id]);
- const visitor=store.visitorAccounts?.find(v=>v.id===id&&v.status!=='停用'),principal:MarketPrincipal={visitorId:id||''};
+ const visitor=store.visitorAccounts?.find(v=>v.id===id&&v.status!=='停用'&&(import.meta.env.DEV||v.id!=='V001')),principal:MarketPrincipal={visitorId:id||''};
+ useEffect(()=>{if(visitor&&visitorDraft)setVisitorDraft('')},[visitor?.id,visitorDraft]);
  useEffect(()=>{if(id&&!visitor){sessionStorage.removeItem('digital-avatar-visitor');setId(null);setAuthMode('login');setError('账号已停用或不存在，请联系管理员。')}},[id,visitor]);
  const activeChallenge=challenge?.contact===normalizeContact(email)?challenge:undefined;
  const cooldown=activeChallenge?Math.max(0,Math.ceil((activeChallenge.resendAt-clock)/1000)):0;
@@ -302,13 +368,13 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
    if(loginMethod==='手机密码'&&!/^1[3-9]\d{9}$/.test(identifier))throw Error('请输入有效手机号');
    {
     const existing=store.visitorAccounts?.find(v=>v.credential&&(v.credential.email===identifier||(loginMethod==='账号密码'&&v.id.toLowerCase()===identifier)));
-    if(!existing?.credential||!await verifyVisitorCredential(existing.credential,password))throw Error('账号或密码错误');
+    if(!existing?.credential||(!import.meta.env.DEV&&existing.id==='V001')||!await verifyVisitorCredential(existing.credential,password))throw Error('账号或密码错误');
     if(existing.status==='停用')throw Error('账号已停用，请联系管理员。');visitorId=existing.id;
    }
    finishLogin(visitorId);
   }catch(e){setError(e instanceof Error?e.message:'登录失败')}finally{setBusy(false)}
  }
- function finishLogin(visitorId:string){const pending=sessionStorage.getItem('visitor-market-return');if(pending){const selected=entries.find(e=>e.key===pending);setStore(s=>recordMarketplaceEntry(s,selected,visitorKey(visitorId)))}sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');history.replaceState({...history.state,visitorView:{page,entryKey}},'');setAuthMode('browse');setPassword('');setRepeat('');setError('')}
+ function finishLogin(visitorId:string){const avatarReturn=sessionStorage.getItem('visitor-avatar-return');if(avatarReturn){sessionStorage.removeItem('visitor-avatar-return');sessionStorage.removeItem('visitor-market-auth-mode');sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);location.hash=avatarReturn;return}const pending=sessionStorage.getItem('visitor-market-return');if(pending&&sessionStorage.getItem('visitor-market-return-source')!=='分享链接'){const selected=entries.find(e=>e.key===pending);setStore(s=>recordMarketplaceEntry(s,selected,visitorKey(visitorId)))}sessionStorage.removeItem('visitor-market-return-source');sessionStorage.removeItem('visitor-market-auth-mode');sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');if(pending){setEntryKey(pending);setPage('我的会话')}history.replaceState({...history.state,visitorView:{page:pending?'我的会话':page,entryKey:pending||entryKey}},'');setAuthMode('browse');setPassword('');setRepeat('');setError('')}
  async function sendCode(){
   if(sending||cooldown)return;
   setError('');
@@ -334,22 +400,36 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
    finishLogin(visitorId);
   }catch(e){setError(e instanceof Error?e.message:'注册失败')}finally{setBusy(false)}
  }
- function showAuth(mode:'browse'|'login'|'register'){setAuthMode(mode);setError('');setPassword('');setRepeat('');setChallenge(undefined);setCode('');if(mode==='login'){setLoginMethod('账号密码');setAccount('V001')}if(mode==='register'){setEmail('');setContactType('sms')}}
- function chat(e:MarketEntry){if(!visitor)return;const viewer=visitorKey(visitor.id);setStore(s=>recordMarketplaceEntry(s,e,viewer));setSelectedSession('');rememberView('我的会话',e.key);setEntryKey(e.key);setPage('我的会话')}
+ function showAuth(mode:'browse'|'login'|'register'){sessionStorage.removeItem('visitor-market-auth-mode');setAuthMode(mode);setError('');setPassword('');setRepeat('');setChallenge(undefined);setCode('');if(mode==='login'){setLoginMethod('账号密码');setAccount('')}if(mode==='register'){setEmail('');setContactType('sms')}}
+ function chat(e:MarketEntry){
+  if(!visitor){
+   if(e.key.startsWith('service:platform:')){rememberView('我的会话',e.key);setEntryKey(e.key);setPage('我的会话');return}
+   sessionStorage.setItem('visitor-market-return',e.key);
+   sessionStorage.removeItem('visitor-market-return-source');
+   setEntryKey(e.key);setPage('我的会话');showAuth('login');
+   return;
+  }
+  const viewer=visitorKey(visitor.id),recorded=recordMarketplaceEntry(store,e,viewer);
+  const existing=marketSessions(recorded,principal).find(c=>c.agentKey===e.key&&!c.archivedAt);
+  const result=existing?{store:recorded,id:existing.id}:startMarketConversation(recorded,principal,platform,e.key);
+  if(!result.id){setPage('资源广场');setEntryKey('');return}
+  setStore(result.store);setSelectedSession(result.id);rememberView('我的会话',e.key,result.id);setEntryKey(e.key);setPage('我的会话');
+ }
  function navigate(p:string){setSelectedSession('');rememberView(p);setFocusedUsage('');setPage(p);setAccountMenu(false);setEntryKey('');if(p==='我的会话')setSessionQuery('')}
  function openLedgerRecord(kind:'orderId'|'usageId',id:string){
   navigate('服务记录');
   if(kind==='usageId')setFocusedUsage(id);
   history.replaceState({...history.state,visitorView:{...history.state?.visitorView,[kind]:id}},'');
  }
- function logout(){drafts.current.clear();sessionStorage.removeItem('digital-avatar-visitor');sessionStorage.removeItem('visitor-market-return');setId(null);setPage('资源广场');setEntryKey('');setAccountMenu(false);setAuthMode('browse');history.replaceState({...history.state,visitorView:undefined},'')}
+ function logout(){drafts.current.clear();sessionStorage.removeItem('digital-avatar-visitor');sessionStorage.removeItem('visitor-market-return');sessionStorage.removeItem('visitor-market-auth-mode');setId(null);setPage('资源广场');setEntryKey('');setAccountMenu(false);setAuthMode('browse');history.replaceState({...history.state,visitorView:undefined},'')}
+ if(!visitor&&authMode==='browse'&&page==='我的会话'&&entry&&(entry.key.startsWith('service:platform:')||sessionStorage.getItem('visitor-market-auth-mode')==='preview'))return <div className="visitor-market"><header><div className="market-brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="market-brand-mark"/><span>{brandName(getPlatformBrand(store))}</span></div><button type="button" onClick={()=>navigate('资源广场')}>返回资源广场</button></header><main><MarketConversation key={entry.key} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entry.key} onVisitorLogin={text=>{setVisitorDraft(text);sessionStorage.setItem('visitor-market-return',entry.key);showAuth('login')}}/></main></div>;
  if(!visitor){
-  const open=(e:MarketEntry)=>{setEntryKey(e.key);setPage('我的会话');sessionStorage.setItem('visitor-market-return',e.key);showAuth('login')};
-  return <div className="visitor-market"><header><div className="market-brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="market-brand-mark"/><span>{brandName(getPlatformBrand(store))}</span></div><div className="actions"><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>资源广场</button><button onClick={()=>{navigate('公开作品');showAuth('browse')}}>公开作品</button><button onClick={()=>showAuth('login')}>登录</button><button className="primary" onClick={()=>showAuth('register')}>注册</button></div></header>
+  const open=(e:MarketEntry)=>{if(e.key.startsWith('service:platform:')){chat(e);return}sessionStorage.removeItem('visitor-market-return-source');setEntryKey(e.key);setPage('我的会话');sessionStorage.setItem('visitor-market-return',e.key);showAuth('login')};
+  return <div className="visitor-market"><header><div className="market-brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="market-brand-mark"/><span>{brandName(getPlatformBrand(store))}</span></div><div className="actions"><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');sessionStorage.removeItem('visitor-market-return-source');sessionStorage.removeItem('visitor-avatar-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>资源广场</button><button onClick={()=>{navigate('公开作品');showAuth('browse')}}>公开作品</button><button onClick={()=>showAuth('login')}>登录</button><button className="primary" onClick={()=>showAuth('register')}>注册</button></div></header>
   <main>{authMode==='browse'?(page==='公开作品'?<VisitorPublicWorks key={entryKey} store={store} selected={entryKey} onSelect={id=>{rememberView('公开作品',id);setEntryKey(id)}} onBack={()=>navigate('公开作品')} onBrowse={()=>navigate('资源广场')}/>:<MarketDirectory store={store} setStore={setStore} entries={entries} kind={kind} query={query} setKind={setKind} setQuery={setQuery} onOpen={open}/>):<VisitorAuthLayout brand={getPlatformBrand(store)}><section className="visitor-auth-panel"><h1>{authMode==='login'?'访客登录':'注册访客账号'}</h1><p className="muted">{entryKey?'登录或注册后继续与所选资源对话。':'使用访客账号管理会话和服务记录。'}</p>
    <form onSubmit={e=>{e.preventDefault();void (authMode==='login'?login():register())}}>
     {authMode==='login'&&<div className="visitor-login-tabs">{(['账号密码','手机密码'] as const).map(m=><button key={m} type="button" aria-pressed={loginMethod===m} className={loginMethod===m?'active':''} onClick={()=>{setLoginMethod(m);setAccount('');setError('')}}>{m}</button>)}</div>}
-    {authMode==='login'?<label className="field">{loginMethod==='手机密码'?'手机号':'账号或邮箱'}<input required type={loginMethod==='手机密码'?'tel':'text'} autoComplete="username" value={account} onChange={e=>setAccount(e.target.value)} placeholder={loginMethod==='手机密码'?'输入注册手机号':'输入邮箱或 V001'}/></label>:<>
+    {authMode==='login'?<label className="field">{loginMethod==='手机密码'?'手机号':'账号或邮箱'}<input required type={loginMethod==='手机密码'?'tel':'text'} autoComplete="username" value={account} onChange={e=>setAccount(e.target.value)} placeholder={loginMethod==='手机密码'?'输入注册手机号':'输入邮箱或账户编号'}/></label>:<>
     <label className="field">称呼<input required maxLength={40} value={name} onChange={e=>setName(e.target.value)}/></label>
     <VisitorContactChoice kind={contactType} value={email} disabled={busy||sending} onKindChange={kind=>{setContactType(kind);setChallenge(undefined);setCode('');setError('')}} onChange={value=>{setEmail(value);setChallenge(undefined);setCode('');setError('')}}/>
     <div className="field"><label htmlFor="visitor-verification-code">验证码</label>
@@ -358,18 +438,19 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
      {activeChallenge&&<p className="visitor-code-hint" role="status">{verificationIsDemo?'验证码 '+activeChallenge.demoCode+'（未发送短信或邮件）':'验证码已发送，请查收短信或邮件。'}</p>}
      {verificationIsDemo&&!activeChallenge&&<p className="visitor-code-hint">获取验证码后将在此显示。</p>}
     </div></>}
-    <label className="field">密码<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="输入演示密码"/></label>
-    {authMode==='register'&&<label className="field">确认密码<input required type="password" value={repeat} onChange={e=>setRepeat(e.target.value)}/></label>}
+    <label className="field">密码<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete={authMode==='login'?'current-password':'new-password'} placeholder={authMode==='login'?'请输入密码':'设置 8 至 128 位密码'}/></label>
+    {authMode==='register'&&<label className="field">确认密码<input required type="password" autoComplete="new-password" value={repeat} onChange={e=>setRepeat(e.target.value)}/></label>}
     {error&&<p role="alert">{error}</p>}<button className="primary" disabled={busy}>{busy?'处理中…':authMode==='login'?'登录访客端':'注册并继续'}</button>
    </form>
-   <div className="actions"><button onClick={()=>showAuth(authMode==='login'?'register':'login')}>{authMode==='login'?'没有账号？注册':'已有账号？登录'}</button><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>返回浏览</button></div>
-   {authMode==='login'&&<p className="muted">可使用注册邮箱或账户编号登录。演示账号 V001，密码 Visitor@2026</p>}
-   <p className="muted">账号和记录保存在当前浏览器。</p></section></VisitorAuthLayout>}</main></div>;
+   <div className="visitor-auth-footer">
+    <p>{authMode==='login'?'还没有账号？':'已经有账号？'} <button type="button" className="visitor-auth-link" onClick={()=>showAuth(authMode==='login'?'register':'login')}>{authMode==='login'?'注册账号':'登录账号'}</button></p>
+    <button type="button" className="visitor-auth-back" onClick={()=>{sessionStorage.removeItem('visitor-market-return');sessionStorage.removeItem('visitor-market-return-source');setEntryKey('');setPage('资源广场');showAuth('browse')}}>← 返回资源广场</button>
+   </div></section></VisitorAuthLayout>}</main></div>;
  }
  return <div className="visitor-market"><header className="visitor-workspace-header"><div className="market-brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="market-brand-mark"/><span className="market-brand-copy"><b>{brandName(getPlatformBrand(store))}</b></span></div><nav aria-label="访客导航">{['资源广场','公开作品','我的会话','服务记录','我的账户'].map(p=><button key={p} className={page===p?'selected':''} aria-current={page===p?'page':undefined} onClick={()=>navigate(p)}><VisitorNavIcon name={p}/><span>{translate(p)}</span></button>)}</nav><div className="visitor-header-tools"><VisitorLanguageSelect/><div ref={accountMenuRef} className="visitor-account-menu"><button className="visitor-account-trigger" aria-expanded={accountMenu} onClick={()=>setAccountMenu(!accountMenu)}><ProfilePhoto className="visitor-header-avatar" photo={visitor.profilePhoto} name={visitor.name}/><span className="visitor-header-name">{visitor.name}</span><span className="visitor-header-chevron" aria-hidden="true">⌄</span></button>{accountMenu&&<div className="visitor-account-popover"><button onClick={logout}>退出登录</button></div>}</div></div></header>
  <main>{page==='公开作品'&&<VisitorPublicWorks key={entryKey} store={store} selected={entryKey} onSelect={id=>{rememberView('公开作品',id);setEntryKey(id)}} onBack={()=>navigate('公开作品')} onBrowse={()=>navigate('资源广场')}/>}
  {page==='资源广场'&&<MarketDirectory store={store} setStore={setStore} actorId={id||undefined} entries={entries} kind={kind} query={query} setKind={setKind} setQuery={setQuery} onOpen={chat}/>}
- {page==='我的会话'&&<div className="visitor-conversation-workspace"><div className="visitor-conversation-heading"><h1>我的会话</h1><p>继续已有对话，或从资源广场开启新会话。</p></div><div className="market-session-layout"><VisitorSessionList canNew={!!entry} sessions={sessions} entries={entries} query={sessionQuery} onQuery={setSessionQuery} onUpdate={(id,change)=>{if(change.archived&&(selectedSession===id||!selectedSession&&entryKey&&sessions.find(c=>c.agentKey===entryKey&&!c.archivedAt)?.id===id))setSelectedSession(id);setStore(s=>updateMarketConversation(s,principal,id,change))}} onNew={()=>{if(!entry){navigate('资源广场');return}const existing=sessions.find(c=>c.agentKey===entry.key&&!c.archivedAt&&!c.messages.length);const result=existing?{store,id:existing.id}:startMarketConversation(store,principal,platform,entry.key);if(!result.id)return;setStore(result.store);rememberView('我的会话',entry.key,result.id);setSelectedSession(result.id)}} selectedId={selectedSession||sessions.find(x=>x.agentKey===entryKey)?.id} onSelect={c=>{rememberView('我的会话',c.agentKey,c.id);setSelectedSession(c.id);setEntryKey(c.agentKey)}}/>{(entry||sessions.some(c=>c.agentKey===entryKey))?<MarketConversation key={selectedSession||entryKey} sessionId={selectedSession||undefined} drafts={drafts.current} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entryKey}/>:<VisitorConversationEmpty unavailable={!!entryKey} hasHistory={sessions.some(c=>!c.archivedAt)} onBrowse={()=>navigate('资源广场')}/>}</div></div>}
+ {page==='我的会话'&&<div className="visitor-conversation-workspace"><div className="visitor-conversation-heading"><h1>我的会话</h1><p>继续已有对话，或从资源广场开启新会话。</p></div><div className="market-session-layout"><VisitorSessionList feedback={entry?.products[0]?<ProductFeedbackForm key={JSON.stringify([principal,entry.ownerId,entry.products[0].id])} store={store} setStore={setStore} principal={principal} ownerId={entry.ownerId||'platform'} productId={entry.products[0].id}/>:undefined} canNew={!!entry} sessions={sessions} entries={entries} query={sessionQuery} onQuery={setSessionQuery} onUpdate={(id,change)=>{if(change.archived&&(selectedSession===id||!selectedSession&&entryKey&&sessions.find(c=>c.agentKey===entryKey&&!c.archivedAt)?.id===id))setSelectedSession(id);setStore(s=>updateMarketConversation(s,principal,id,change))}} onNew={()=>{if(!entry){navigate('资源广场');return}const existing=sessions.find(c=>c.agentKey===entry.key&&!c.archivedAt&&!c.messages.length);const result=existing?{store,id:existing.id}:startMarketConversation(store,principal,platform,entry.key);if(!result.id)return;setStore(result.store);rememberView('我的会话',entry.key,result.id);setSelectedSession(result.id)}} selectedId={selectedSession||sessions.find(x=>x.agentKey===entryKey)?.id} onSelect={c=>{rememberView('我的会话',c.agentKey,c.id);setSelectedSession(c.id);setEntryKey(c.agentKey)}}/>{(entry||sessions.some(c=>c.agentKey===entryKey))?<MarketConversation feedbackInSidebar key={selectedSession||entryKey} initialText={visitorDraft||undefined} sessionId={selectedSession||undefined} drafts={drafts.current} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entryKey}/>:<VisitorConversationEmpty unavailable={!!entryKey} hasHistory={sessions.some(c=>!c.archivedAt)} onBrowse={()=>navigate('资源广场')}/>}</div></div>}
  {page==='服务记录'&&<section className="visitor-detail-page visitor-finance-page"><div className="visitor-page-heading"><div><h1>{translate('服务记录')}</h1><p>{translate('查看会话扣费明细。')}</p></div>{focusedUsage&&<button type="button" onClick={()=>navigate('我的账户')}>{translate('返回我的账户')}</button>}</div><ServiceUsagePanel key={focusedUsage||"all"} focusedId={focusedUsage||undefined} store={store} principalId={visitorKey(visitor.id)} onBrowse={()=>navigate('资源广场')} onSession={id=>{const c=sessions.find(x=>x.id===id);if(c){rememberView('我的会话',c.agentKey,c.id);setSelectedSession(c.id);setEntryKey(c.agentKey);setPage('我的会话')}}}/></section>}
  {page==='我的账户'&&<section className="visitor-account-page visitor-finance-page"><div className="visitor-page-heading"><div><h1>{translate('我的账户')}</h1><p>{translate('查看积分余额、充值与积分流水。')}</p></div></div>
  <div className="visitor-account-summary"><VisitorProfilePanel store={store} visitor={visitor} setStore={setStore}/><div className="visitor-balance"><span className="visitor-balance-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="14" rx="3" stroke="currentColor" strokeWidth="1.7"/><path d="M3 9V6a2 2 0 0 1 2-2h12" stroke="currentColor" strokeWidth="1.7"/><path d="M21 12h-5a2 2 0 0 0 0 4h5" stroke="currentColor" strokeWidth="1.7"/></svg></span><div><span>{translate('积分余额')}</span><strong>{remotePayments?(remoteBalance===null?'—':remoteBalance.toFixed(4)):visitor.points.toFixed(4)}</strong></div><VisitorRecharge key={visitor.id} visitorId={visitor.id} setStore={setStore} onBalance={setRemoteBalance} onLedger={setPaymentLedger} onBalanceError={setBalanceError} balanceRefresh={balanceRefresh}/>{remotePayments&&balanceError&&<div role="status" className="visitor-balance-error"><span>{translate(balanceError)}</span><button onClick={()=>{setBalanceError('');setBalanceRefresh(n=>n+1)}}>{translate('重新加载余额')}</button></div>}<small>{translate('用于资源服务调用')}</small></div></div>

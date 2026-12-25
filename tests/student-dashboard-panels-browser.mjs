@@ -9,7 +9,7 @@ try{
  browser=await chromium.launch();const page=await browser.newPage();await page.goto(origin);
  await page.evaluate(async()=>{
   const i=await import('/src/identity.ts');let s=i.seedStore();const teacher=i.activeUser(s,'T001');
-  for(let n=1;n<=4;n++)s=i.publishNotice(s,teacher,'C01','通知 '+n,'通知正文 '+n);
+  for(let n=1;n<=4;n++)s=i.publishNotice(s,teacher,['C01'],'通知 '+n,'通知正文 '+n);
   const w=s.works.find(w=>w.studentId==='S001'&&w.status==='待提交');
   if(!w)throw Error('缺少待提交作业');
   for(let n=1;n<=6;n++)s.works.push({...w,id:900+n,title:'待办 '+n});
@@ -23,7 +23,7 @@ try{
  await button(tasks,'收起事项').click();await button(tasks,'去作答').first().click();
  await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));
- const notices=page.locator('.home-priority-notices');await button(notices,'查看全文 →').first().click();
+ const notices=page.locator('.home-priority-notices');await button(notices,'查看全部 →').click();
  const dialog=page.getByRole('dialog',{name:'消息通知'});await dialog.waitFor();
  assert.equal(await dialog.getByRole('button',{name:/教学通知/}).getAttribute('aria-pressed'),'true');
  await page.keyboard.press('Escape');await button(notices,'查看全部 →').click();

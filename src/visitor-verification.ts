@@ -4,7 +4,7 @@ export function contactKind(value:string):'sms'|'email'|undefined{
  if(/^1[3-9]\d{9}$/.test(v))return 'sms';
  if(v.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))return 'email';
 }
-const endpoint=import.meta.env.VITE_VERIFICATION_API_URL as string|undefined;
+const endpoint=(import.meta.env.VITE_VERIFICATION_API_URL as string|undefined)||(!import.meta.env.DEV?'/api/verification':undefined);
 export const verificationIsDemo=!endpoint;
 export type VerificationChallenge={contact:string;expiresAt:number;resendAt:number;demoCode?:string};
 export async function sendVisitorCode(value:string):Promise<VerificationChallenge>{

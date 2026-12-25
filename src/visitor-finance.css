@@ -144,3 +144,34 @@
   .visitor-finance-page .visitor-account-ledger { margin-top: 16px; }
   .visitor-finance-page > .visitor-page-heading:first-child { margin-bottom: 16px; }
 }
+
+/* Customer-facing service usage */
+.customer-usage.training-table {padding:26px;border:1px solid #e1e4ee;border-radius:18px;background:#fff;box-shadow:0 5px 22px #26234c08;min-width:0}
+.customer-usage-head,.customer-usage-title {display:flex;align-items:center;gap:14px}
+.customer-usage-head {justify-content:space-between;flex-wrap:wrap;margin-bottom:22px}
+.customer-usage-icon {display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:13px;color:#5848ce;background:#efedff}
+.customer-usage-title h2 {margin:0;color:#242b45;font-size:20px;line-height:1.35}
+.customer-usage-title p {margin:5px 0 0;color:#66718a;font-size:14px;line-height:1.5}
+.customer-usage-total {display:flex;flex-direction:column;gap:3px;min-width:145px;padding:10px 16px;border:1px solid #e3dfff;background:#f7f5ff;border-radius:12px;color:#5546ac}
+.customer-usage-total>span {font-size:12px}
+.customer-usage-total strong {font-size:21px;line-height:1.3;font-variant-numeric:tabular-nums}
+.customer-usage-total small {font-size:12px;font-weight:500}
+.customer-usage-search {display:flex;align-items:center;gap:9px;max-width:360px;border:1px solid #dce1ec;border-radius:10px;padding:0 11px;color:#69748b;background:#fff;margin:0 0 16px}
+.customer-usage-search:focus-within {border-color:#7969df;box-shadow:0 0 0 3px #7969df20}
+.customer-usage-search input {width:100%;min-width:0;border:0!important;outline:none!important;box-shadow:none!important;background:transparent;padding:10px 0;color:#27304a}
+.customer-usage-search button {padding:4px;border:0;background:transparent;color:#5949c6;white-space:nowrap;font-size:12px}
+.customer-usage-table {overflow-x:auto;border:1px solid #e3e6ef;border-radius:12px}
+.customer-usage-table table {width:100%;border-collapse:collapse;min-width:540px}
+.customer-usage-table th,.customer-usage-table td {text-align:left;padding:15px 18px;vertical-align:middle}
+.customer-usage-table th {background:#f5f5fa;color:#606b82;font-size:13px;font-weight:600;white-space:nowrap}
+.customer-usage-table td {border-top:1px solid #eceef4;color:#4e5971;font-size:14px}
+.customer-usage-table td strong {color:#27314a;font-weight:650}
+.customer-usage-table td time,.customer-usage-points {font-variant-numeric:tabular-nums;white-space:nowrap}
+.customer-usage-points {color:#403390;font-weight:700}
+.customer-usage-unit,.customer-usage-unavailable {color:#707a90;font-size:12px}
+.customer-usage-link {display:inline-flex;align-items:center;gap:5px;white-space:nowrap;border:1px solid #ded9fb;background:#f7f5ff;color:#5141c2;border-radius:8px;padding:7px 10px;font-weight:600;font-size:13px}
+.customer-usage-link:hover {background:#ebe7ff}
+.customer-usage-pagination {display:flex;justify-content:flex-end;align-items:center;gap:9px;margin-top:16px;font-size:13px;color:#68738a}
+.customer-usage-empty {display:grid;justify-items:center;gap:10px;padding:35px 16px;background:#f7f6fc;border-radius:12px;color:#68738a}
+.customer-usage-empty p {margin:0}
+@media(max-width:640px){.customer-usage.training-table{padding:16px}.customer-usage-head{gap:12px}.customer-usage-total{width:100%}.customer-usage-table th,.customer-usage-table td{padding:12px}}

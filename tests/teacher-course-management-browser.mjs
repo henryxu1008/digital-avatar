@@ -41,6 +41,12 @@ try{
  await p.setViewportSize({width:1440,height:900});
  if(process.env.COURSE_LIST_SCREENSHOT){await p.locator('.teacher-course-card').first().waitFor();await p.screenshot({path:process.env.COURSE_LIST_SCREENSHOT,fullPage:true})}
  await btn('课程详情').first().click();await p.getByRole('heading',{name:'课程教学资源'}).waitFor();if(process.env.COURSE_SCREENSHOT)await p.screenshot({path:process.env.COURSE_SCREENSHOT,fullPage:true});
+ const banner=p.locator('.teacher-course-detail .teacher-course-banner');
+ await banner.getByText('操作仅对当前班级生效').waitFor();
+ const detailMore=banner.getByRole('button',{name:'更多课程操作'});
+ await detailMore.click();await banner.getByRole('button',{name:'编辑信息'}).waitFor();
+ assert.equal(await banner.getByRole('button',{name:'删除本班课程'}).count(),1);
+ await p.keyboard.press('Escape');assert.equal(await detailMore.getAttribute('aria-expanded'),'false');
  for(const [label,heading] of [['教材与资料','教材与资料'],['问答库','问答库'],['课程专属服务','智能服务'],['作业与测验','作业与测验'],['实验安排','实验安排'],['学情分析','学情分析'],['班级与学生','班级与学生']]){
   await p.locator('.teacher-course-links button').filter({hasText:label}).click();
   if(label==='课程专属服务')await p.getByText(/列表仅展示本课程专属服务/).waitFor();
@@ -70,6 +76,7 @@ try{
  await p.getByRole('dialog',{name:'确认重新开课'}).getByRole('button',{name:'确认重新开课'}).click();
  await btn('← 返回课程列表').click();
  await btn('＋ 新增课程').click();const create=p.getByRole('dialog',{name:'新增课程'});
+ assert.equal(await create.locator('.course-multi-class-list input:checked').count(),0);
  await create.getByLabel('课程名称').fill('多班创建测试');
  await create.locator('.course-multi-class-list input[type=checkbox]').first().check();
  await create.getByLabel('搜索授权班级').fill('C99');
@@ -84,7 +91,8 @@ try{
  assert.equal(await create.getByLabel('学年',{exact:true}).evaluate(el=>el.tagName),'SELECT');
  const classChoices=create.locator('.course-multi-class-list input[type=checkbox]');
  assert.ok(await classChoices.count()>1);
- await classChoices.nth(1).check();await create.getByText('已选 2 个').waitFor();
+ assert.equal(await create.locator('.course-multi-class-list input:checked').count(),0);
+ await classChoices.nth(0).check();await classChoices.nth(1).check();await create.getByText('已选 2 个').waitFor();
  await create.getByRole('button',{name:'仅看已选'}).click();assert.equal(await classChoices.count(),2);
  await classChoices.nth(1).click();assert.equal(await classChoices.count(),1);await create.getByRole('button',{name:'查看全部'}).click();
  await create.getByLabel('学年',{exact:true}).selectOption('__more__');
@@ -121,9 +129,17 @@ try{
  await blocked.getByRole('button',{name:'查看结课检查'}).click();
  await p.getByRole('dialog',{name:'确认结课'}).getByRole('button',{name:'取消'}).click();
  await btn('＋ 新增课程').click();await create.getByLabel('课程名称').fill('课程改名浏览器测试');
+ await create.locator('.course-multi-class-list input[type=checkbox]').first().check();
  await create.getByLabel('学年',{exact:true}).selectOption('2026–2027');await create.getByLabel('学期',{exact:true}).selectOption('第一学期');
  await create.getByRole('button',{name:'创建课程'}).click();await create.getByRole('alert').getByText(/同名课程/).waitFor();
  p.once('dialog',d=>d.accept());await create.getByRole('button',{name:'取消'}).click();await create.waitFor({state:'hidden'});
+ await btn('课程详情').first().click();
+ for(const width of [768,375,320]){
+  await p.setViewportSize({width,height:900});
+  if(!await banner.isVisible())await btn('课程详情').first().click();
+  await banner.waitFor();
+  assert.ok(await banner.evaluate(el=>[...el.querySelectorAll('.teacher-course-banner-toolbar button')].every(b=>{const r=b.getBoundingClientRect(),p=el.getBoundingClientRect();return r.left>=p.left&&r.right<=p.right})), 'Detail actions should fit at '+width);
+ }
  assert.deepEqual(errors,[]);
  console.log('Teacher course detail navigation passed');
 }finally{if(browser)await browser.close();server.kill()}

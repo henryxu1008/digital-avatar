@@ -1,0 +1,71 @@
+.class-management .class-card-grid{
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:20px;align-items:stretch
+}
+.class-management .class-card{
+ max-width:580px;padding:0;gap:0;overflow:visible;background:#fff;
+ border:1px solid #e0e4ef;border-radius:18px;
+ box-shadow:0 3px 8px #222b4210,0 12px 28px #28324d08
+}
+.class-management .class-card .class-card-top{
+ position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:13px;
+ padding:20px 22px;border:0;border-bottom:1px solid #e4e1f5;border-radius:17px 17px 0 0;
+ background:linear-gradient(112deg,#f3f1ff 0%,#f8f7ff 55%,#e7e3fc 100%)
+}
+.class-management .class-card .class-card-icon{
+ width:42px;height:42px;border:1px solid #dcd5fa;border-radius:13px;
+ background:#fff;color:#5b43c8;box-shadow:0 2px 5px #5142a013
+}
+.class-management .class-card .class-card-title{position:relative;z-index:1}
+.class-management .class-card .class-card-title h3{font-size:22px;font-weight:700;letter-spacing:-.04em;color:#24223e}
+.class-management .class-card .class-card-id{font-size:11px;color:#686486;letter-spacing:.07em;margin-top:3px}
+.class-card-art{
+ position:absolute;z-index:-1;right:-9px;bottom:-8px;width:150px!important;height:84px!important;
+ color:#9b8be3;opacity:.52;pointer-events:none
+}
+.class-card-context{display:flex;flex-direction:column;gap:13px;padding:19px 22px 17px}
+.class-card-context>div{display:grid;grid-template-columns:62px minmax(0,1fr);gap:9px;align-items:baseline}
+.class-card-caption{font-size:12px;font-weight:500;color:#70798e}
+.class-card-org-path{min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:2px}
+.class-card-org-path small{font-size:12px;color:#68738a;line-height:1.5}
+.class-card-org-path strong,.class-card-teacher>span:last-child{font-size:14px;font-weight:600;color:#303950;line-height:1.5}
+.class-card-teacher>span.class-unassigned{color:#94601e;font-weight:500}
+.class-management .class-card .class-history-note{margin:0 22px 12px}
+.class-management .class-card .class-card-stats{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:auto 22px 0;padding:0;
+ border:1px solid #e5e6f1;border-radius:12px;background:#f7f7fc;gap:0
+}
+.class-management .class-card .class-card-stats>div,
+.class-management .class-card .class-card-stats>div+div{
+ display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;
+ min-width:0;padding:12px 13px;border:0;background:transparent
+}
+.class-management .class-card .class-card-stats>div+div{border-inline-start:1px solid #e1e2ee}
+.class-management .class-card .class-card-stats svg{width:19px;height:19px;color:#6653bd}
+.class-management .class-card .class-card-stats span{font-size:12px;color:#5d6680}
+.class-management .class-card .class-card-stats strong{
+ margin-inline-start:auto;font-size:23px;line-height:1.15;color:#363354;font-weight:700
+}
+.class-management .class-card .class-card-footer{padding:15px 22px 18px;border:0}
+.class-management .class-card .class-card-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.class-management .class-card .class-card-actions button{min-height:36px;padding:6px 9px;border-radius:9px;font-size:13px}
+.class-management .class-card .class-card-actions button.primary{
+ background:#5941ce;color:#fff;padding:7px 15px;box-shadow:0 2px 5px #5941ce28
+}
+.class-management .class-card .class-card-actions button.primary:hover{background:#4932b2;color:#fff}
+.class-delete-wrap{position:relative;display:inline-flex}
+.class-delete-wrap[data-reason]::after{
+ content:attr(data-reason);display:none;position:absolute;z-index:5;bottom:calc(100% + 7px);right:0;
+ width:max-content;max-width:210px;padding:8px 10px;border-radius:8px;background:#30364d;color:white;
+ font-size:12px;line-height:1.45;box-shadow:0 4px 12px #252b4330
+}
+.class-delete-wrap[data-reason]:is(:hover,:focus-visible,:focus-within)::after{display:block}
+.class-card-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@container (max-width:330px){
+ .class-management .class-card .class-card-stats>div{padding:9px 7px;gap:4px}
+ .class-management .class-card .class-card-stats svg{display:none}
+ .class-card-context>div{grid-template-columns:1fr;gap:2px}
+}
+@media(max-width:640px){
+ .class-management .class-card-grid{grid-template-columns:1fr;gap:14px}
+ .class-management .class-card{max-width:none;padding:0}
+}

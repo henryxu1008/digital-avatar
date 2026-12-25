@@ -162,3 +162,143 @@
  .experiment-assignment-dialog .experiment-guide-main {min-height:0;padding:15px}
  .experiment-assignment-overview {padding:14px;gap:10px}
 }
+
+/* Assignment workspace */
+.modal.experiment-modal.experiment-assignment-dialog {
+ width:min(1020px,calc(100vw - 40px));max-width:1020px;
+}
+.experiment-assignment-dialog .experiment-guide-heading {
+ padding:24px 28px;background:linear-gradient(110deg,#f3f1ff,#fbfaff 68%,#fff);
+}
+.experiment-assignment-overview {
+ display:grid;grid-template-columns:minmax(0,1.8fr) minmax(230px,.85fr);
+ align-items:start;gap:18px;padding:22px 26px;
+}
+.experiment-assignment-main,.experiment-assignment-summary {display:grid;gap:14px;min-width:0}
+.experiment-assignment-progress {padding:20px;border:1px solid #e1e3ee;border-radius:15px}
+.experiment-progress-summary {display:flex;justify-content:space-between;align-items:baseline;gap:12px;color:#666d84}
+.experiment-progress-summary>div {display:flex;align-items:baseline;gap:9px}
+.experiment-progress-summary strong {font-size:30px;line-height:1.2;color:#493ca6;font-variant-numeric:tabular-nums}
+.experiment-progress-summary small {font-size:17px;font-weight:500;color:#72788c}
+.experiment-progress-summary span,.experiment-progress-summary>b {font-size:13px}
+.experiment-progress-summary>b {color:#5746b8}
+.experiment-assignment-meter {height:7px;margin:12px 0 16px;background:#eceaf6}
+.experiment-assignment-person {
+ display:flex;align-items:center;gap:10px;padding:12px 0;
+ border-top:1px solid #ebebf3;
+}
+.experiment-person-avatar {
+ display:grid;place-items:center;flex:none;width:35px;height:35px;border-radius:11px;
+ background:#efedff;color:#5948bc;font-size:14px;font-weight:650;
+}
+.experiment-person-copy {display:flex;align-items:center;gap:8px;flex:1;min-width:0;flex-wrap:wrap}
+.experiment-assignment-person>button {display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:6px 11px;font-size:12px;border-radius:8px;flex:none}
+.experiment-assignment-status.pending {background:#fff0d8;color:#8a5314}
+.experiment-progress-filters {display:flex;gap:8px;margin-bottom:12px}
+.experiment-progress-filters label {display:flex;align-items:center;gap:7px;flex:1;min-width:0;border:1px solid #dedfea;border-radius:9px;padding:0 9px;color:#686f86}
+.experiment-progress-filters input {min-width:0;width:100%;border:0;background:transparent;padding:8px 0;outline:none}
+.experiment-progress-filters select {max-width:135px}
+.experiment-assignment-summary>section,.experiment-assignment-summary>details {
+ min-width:0;border:1px solid #e1e3ee;border-radius:14px;padding:17px;background:#fff;
+}
+.experiment-assignment-summary dl {margin:0;display:grid;gap:0}
+.experiment-assignment-summary dl>div {display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #efeff5;font-size:13px}
+.experiment-assignment-summary dt {color:#687087;flex:none}
+.experiment-assignment-summary dd {margin:0;text-align:right;color:#30364c;font-weight:600;overflow-wrap:anywhere}
+.experiment-assignment-summary summary {display:flex;align-items:center;gap:8px;cursor:pointer;color:#5143aa;font-size:14px;font-weight:650}
+.experiment-assignment-summary h4 {display:flex;align-items:center;gap:6px;font-size:13px;margin:16px 0 5px;color:#30364c}
+.experiment-assignment-summary p {white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7;color:#59647b;margin:0}
+.experiment-guide-actions:empty {display:none!important}
+.experiment-assignment-dialog .experiment-guide-actions {background:#fff;padding:14px 26px;gap:8px}
+.experiment-assignment-dialog .experiment-guide-actions button {min-height:38px}
+.experiment-assignment-dialog .experiment-assignment-participants {max-height:45dvh;overflow:auto;scrollbar-gutter:auto}
+@media(max-width:720px) {
+ .modal.experiment-modal.experiment-assignment-dialog {width:calc(100vw - 24px)}
+ .experiment-assignment-overview {grid-template-columns:minmax(0,1fr);padding:14px;gap:12px}
+ .experiment-assignment-progress {padding:14px}
+ .experiment-assignment-dialog .experiment-guide-heading {padding:16px}
+ .experiment-assignment-dialog .experiment-guide-actions {padding:12px 14px}
+ .experiment-person-copy {gap:4px}
+}
+
+/* Reading views use one comfortable column and keep task actions in the footer. */
+.modal.experiment-modal.experiment-guide-dialog.experiment-reading-dialog {
+ width:min(760px,calc(100vw - 32px));max-width:760px;max-height:min(86dvh,820px);
+ border-radius:17px;
+}
+.experiment-reading-dialog .experiment-guide-heading {
+ align-items:center;padding:18px 22px;background:#fff;gap:12px;
+}
+.experiment-reading-dialog .experiment-guide-mark {
+ width:38px;height:38px;border-radius:11px;background:#edeaff;color:#5846bd;box-shadow:none;
+}
+.experiment-reading-dialog .experiment-guide-heading-copy h2 {font-size:20px;margin:2px 0 0}
+.experiment-reading-dialog .experiment-guide-heading-copy>span {font-size:11px;letter-spacing:.02em;color:#69718a}
+.experiment-reading-dialog .experiment-guide-heading-copy p {margin:4px 0 0}
+.experiment-reading-dialog .experiment-guide-scroll {background:#fff;overflow:auto}
+.experiment-reading {padding:0 22px 20px}
+.experiment-reading-tabs {
+ display:flex;gap:18px;border-bottom:1px solid #e5e7ef;position:sticky;top:0;z-index:1;background:#fff;
+}
+.experiment-reading-tabs button {
+ border:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;
+ color:#68728a;padding:13px 2px;font-size:14px;white-space:nowrap;box-shadow:none;
+}
+.experiment-reading-tabs button[aria-selected=true] {color:#5140b8;border-bottom-color:#6555d4;font-weight:650}
+.experiment-reading-content {padding:18px 0 4px;outline-offset:2px}
+.experiment-reading-steps {list-style:none;margin:0;padding:0}
+.experiment-reading-steps li {display:flex;gap:12px;padding:13px 0;border-bottom:1px solid #ececf3}
+.experiment-reading-steps li:first-child {padding-top:0}
+.experiment-reading-steps li:last-child {border-bottom:0}
+.experiment-reading-number {
+ flex:none;display:grid;place-items:center;width:29px;height:29px;border-radius:9px;
+ background:#f0edff;color:#5545b8;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;
+}
+.experiment-reading-steps li>div {min-width:0}
+.experiment-reading-steps h3 {margin:3px 0 0;color:#292d43;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.experiment-reading-steps p,.experiment-reading-text {
+ color:#48536b;font-size:14px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.experiment-reading-steps p {margin:5px 0 0}
+.experiment-reading-reward {
+ display:flex;align-items:center;gap:8px;margin-top:14px;padding:10px 12px;
+ border-radius:9px;background:#f3f1ff;color:#51449b;font-size:13px;
+}
+.experiment-reading-reward svg {flex:none}
+.experiment-reading-dialog .experiment-guide-actions {padding:12px 22px}
+@media(max-width:480px) {
+ .modal.experiment-modal.experiment-guide-dialog.experiment-reading-dialog {width:calc(100vw - 20px);max-height:92dvh}
+ .experiment-reading-dialog .experiment-guide-heading {padding:14px;align-items:flex-start}
+ .experiment-reading {padding:0 14px 14px}
+ .experiment-reading-tabs {gap:13px;overflow-x:auto}
+ .experiment-reading-dialog .experiment-guide-actions {padding:10px 14px}
+}
+.modal.experiment-modal.experiment-dialog.experiment-reading-dialog {
+ width:min(760px,calc(100vw - 32px));max-width:760px;max-height:min(88dvh,860px);
+}
+.experiment-run-dialog .experiment-dialog-header {padding:16px 22px;align-items:center;background:#fff}
+.experiment-run-dialog .experiment-dialog-mark {width:38px;height:38px;border-radius:11px;box-shadow:none}
+.experiment-run-dialog .experiment-dialog-header h2 {font-size:20px}
+.experiment-run-scroll {min-height:0;overflow:auto;background:#fff}
+.experiment-run-dialog .experiment-reading-tabs {overflow-x:auto;scrollbar-width:thin}
+.experiment-reading-tabs button[aria-current=location] {color:#5140b8;border-bottom-color:#6555d4;font-weight:650}
+.experiment-run-dialog .experiment-reading-meta {display:flex;flex-wrap:wrap;gap:8px;margin:13px 0;color:#626b82;font-size:13px}
+.experiment-reading-meta span {background:#f2f1fa;padding:5px 9px;border-radius:7px}
+.experiment-run-section {padding:17px 0;border-bottom:1px solid #e8eaf2}
+.experiment-run-section:last-child {border-bottom:0}
+.experiment-run-section h3 {font-size:16px;margin:0 0 10px;color:#292d43}
+.experiment-run-section h4 {font-size:15px;margin:3px 0 0;color:#292d43}
+.experiment-run-section p {overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.7;color:#48536b}
+.experiment-run-section .experiment-detail-block {padding:0;border:0;background:transparent}
+.experiment-run-issue {padding:10px 12px;border-radius:8px;background:#fff5e8;color:#845514;font-size:13px}
+.experiment-run-dialog .experiment-dialog-actions {padding:12px 22px}
+@media(max-width:480px) {
+ .modal.experiment-modal.experiment-dialog.experiment-reading-dialog {width:calc(100vw - 20px);max-height:92dvh}
+ .experiment-run-dialog .experiment-dialog-header {padding:14px;align-items:flex-start}
+ .experiment-run-dialog .experiment-dialog-actions {padding:10px 14px}
+}
+.experiment-run-records {padding:0;border:0;background:transparent}
+@media(max-width:480px) {
+ .experiment-run-dialog .experiment-reading-tabs {gap:10px}
+ .experiment-run-dialog .experiment-reading-tabs button {font-size:13px}
+}.experiment-task-notice {margin:6px 0;color:#835617;font-size:13px;line-height:1.5}

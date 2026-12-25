@@ -24,9 +24,12 @@ try {
  await root.getByRole('heading',{name:'AI学习工作台'}).waitFor();
  await root.getByLabel('工作台当前课程').waitFor();
  assert.equal(await root.getByRole('button',{name:'打开课程专属商品'}).count(),0);
- const panels=['.wb-sources','.wb-chat','.wb-studio'];
+ await root.getByRole('button',{name:'Studio 创作',exact:true}).click();
+ await root.locator('.wb-studio').waitFor();assert.ok(await root.locator('.wb-studio').boundingBox());
+ await root.locator('.wb-studio-close').click();
+ const panels=['.wb-sources','.wb-chat'];
  const bounds=await Promise.all(panels.map(sel=>root.locator(sel).boundingBox()));
- assert.ok(bounds.every(Boolean));assert.ok(bounds[0].x<bounds[1].x&&bounds[1].x<bounds[2].x);
+ assert.ok(bounds.every(Boolean));assert.ok(bounds[0].x<bounds[1].x);
  if(process.env.STUDENT_WORKBENCH_SCREENSHOT)await p.screenshot({path:process.env.STUDENT_WORKBENCH_SCREENSHOT});
  const sourcePanel=root.locator('.wb-sources');
  const clear=sourcePanel.getByRole('button',{name:'清空选择'});
@@ -39,11 +42,13 @@ try {
  const memory=root.getByRole('switch',{name:'课程学习记忆'});
  const wasEnabled=await memory.isChecked();await memory.setChecked(!wasEnabled);await memory.setChecked(wasEnabled);
  assert.equal(await root.getByRole('button',{name:/音频播客/}).count(),0);
+ await root.getByRole('button',{name:'Studio 创作',exact:true}).click();
  const studio=root.locator('.wb-studio .studio').first();
  if(await studio.isEnabled()){
   await studio.click();const dialog=p.getByRole('dialog',{name:'生成学习资源'});
   await dialog.waitFor();await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
   await studio.click();await dialog.getByRole('button',{name:'生成',exact:true}).click(); await root.locator('.studio-task-row').filter({hasText:'自测题'}).getByText(/已完成/).first().waitFor();
+  await root.locator('.wb-studio-close').click();
  }
  await root.getByRole('button',{name:'课后复习',exact:true}).click();
  assert.equal(await root.getByRole('button',{name:'课后复习',exact:true}).getAttribute('aria-pressed'),'true');

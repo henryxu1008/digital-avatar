@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import type {Notice,Store} from './identity';
+import {noticeClassIds} from './identity';
 import './dashboard-notice-card.css';
 
 export function noticeTime(value?:string,full=false){
@@ -15,7 +16,7 @@ function NoticeIcon({kind}:{kind:'class'|'time'|'file'}){
 }
 
 export function DashboardNoticeCard({notice:n,store,onRead,menu}:{notice:Notice;store:Store;onRead:()=>void;menu?:ReactNode}){
- const className=store.classes.find(c=>c.id===n.classId)?.name||'授权班级';
+ const className=noticeClassIds(n).map(id=>store.classes.find(c=>c.id===id)?.name||'授权班级').join('、');
  const author=store.users.find(u=>u.id===n.authorId)?.name||'教师';
  return <article className="dashboard-notice-card cockpit-notice">
   <div className="dashboard-notice-top"><h3 className="cockpit-notice-title">{n.title||'教学通知'}</h3>{menu}</div>

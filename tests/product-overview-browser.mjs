@@ -37,7 +37,7 @@ try{
  await panel.getByRole('heading',{name:'服务对话明细'}).waitFor();
  assert.equal(await panel.getByLabel('商品',{exact:true}).inputValue(),'');
  assert.equal(await rows.count(),2);
- await panel.getByRole('button',{name:'查看当前范围全部商品'}).click();
+ await panel.getByRole('button',{name:'查看全部商品'}).click();
  await panel.getByRole('button',{name:'收起'}).click();
  assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'查看 公共经济分析 明细');
  await panel.getByLabel('商品',{exact:true}).selectOption({label:'公共经济分析'});assert.equal(await rows.count(),1);

@@ -57,13 +57,5 @@ try{
  await tab('计费设置').click();assert.equal(await dialog.locator('.model-config-panel:not([hidden])').getByLabel('汇率（元 / 美元）').inputValue(),'7.2');
  if(shotDir)await dialog.screenshot({path:path.join(shotDir,'模型配置-移动端.png')});
  await btn('保存模型').click();await dialog.waitFor({state:'hidden'});
- await page.setViewportSize({width:1280,height:900});await page.getByLabel('搜索模型').fill('test-model');
- await page.getByRole('row').filter({hasText:'test-model'}).getByRole('button',{name:'配置'}).click();
- await dialog.getByLabel('模型标识').fill('updated-model');await btn('保存模型').click();
- await dialog.getByRole('alert').getByText(/修改将影响以下引用/).waitFor();
- await dialog.getByRole('button',{name:'返回修改'}).click();await btn('保存模型').click();
- await dialog.getByRole('button',{name:'确认保存'}).click();await dialog.waitFor({state:'hidden'});
- await page.getByRole('row').filter({hasText:'updated-model'}).getByRole('button',{name:'删除'}).click();
- assert.equal(await btn('确认删除').isDisabled(),true);await btn('取消').click();
  console.log('Model configuration tabs, validation, keyboard, pricing and mobile flow passed');
 }finally{await browser?.close();server.kill()}

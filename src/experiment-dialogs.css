@@ -102,3 +102,36 @@
  .modal.experiment-dialog .experiment-dialog-actions {padding:12px 15px}
  .experiment-guide-extra:not(:empty) {padding:0 14px 14px}
 }
+
+.experiment-dialog-eyebrow {display:block;color:#6555b6;font-size:12px;font-weight:650;letter-spacing:.04em;margin-bottom:3px}
+.experiment-dialog-header .experiment-dialog-close {align-self:center}
+.modal.experiment-dialog .experiment-dialog-actions {gap:9px}
+.modal.experiment-dialog .experiment-dialog-actions button {font-size:14px}
+.modal.experiment-dialog .experiment-participants {
+ margin:0;padding:16px;background:#fff;border:1px solid #e1e3ee;border-radius:13px;
+}
+.experiment-dialog .experiment-participants-head {flex-wrap:wrap;margin-bottom:12px}
+.experiment-dialog .experiment-participants-list {display:block;max-height:42dvh;overflow:auto}
+.experiment-dialog .experiment-roster-group {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px;margin-bottom:10px}
+.experiment-roster-group h4 {grid-column:1/-1;margin:8px 0 2px;font-size:13px;color:#656d83}
+.experiment-dialog .experiment-participants-list label:has(input:checked) {background:#f2efff;border-color:#c7bdf0}
+.experiment-dialog .experiment-form-hint {margin:0;padding:10px 22px;background:#f7f6fd;font-size:13px;color:#535c73}
+.deadline-workspace-body {display:grid;gap:14px;padding:22px 26px;background:#f7f8fc;overflow:auto}
+.deadline-workspace-body>section {padding:18px;background:#fff;border:1px solid #e1e3ee;border-radius:13px}
+.deadline-date-row {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:14px;color:#6b7190}
+.deadline-date-row>div {display:grid;gap:7px}
+.deadline-date-row small,.deadline-date-row .field {font-size:13px;color:#5f6880}
+.deadline-date-row strong {font-size:17px;color:#30364d}
+.deadline-date-row .field {margin:0;min-width:0}
+.deadline-date-row input {width:100%;box-sizing:border-box}
+@media(max-width:600px) {
+ .deadline-workspace-body {padding:14px}
+ .deadline-date-row {grid-template-columns:1fr;gap:10px}
+ .deadline-date-row>svg {display:none}
+}
+
+/* Dialog side panels stay in the dialog's scroll area. */
+.experiment-dialog .experiment-dialog-aside {
+ position:static;top:auto;height:auto;min-height:0;overflow:visible;border-right:0;
+}
+.experiment-dialog .experiment-dialog-main {min-height:0}

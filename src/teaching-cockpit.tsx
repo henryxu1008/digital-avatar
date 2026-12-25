@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {scopedState,classesFor,studyInterventionsFor} from './identity';
+import {scopedState,classesFor,studyInterventionsFor,noticeClassIds} from './identity';
 import type {Store,User,Work} from './identity';
 import {experimentRunsFor,experimentAssignmentsFor} from './experiments';
 import {ConversationHome} from './conversation-home';
@@ -21,7 +21,7 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  const runs=experimentRunsFor(store,user),review=runs.filter(r=>r.status==='待验收'),assignments=experimentAssignmentsFor(store,user);
  const student=(id:string)=>store.users.find(u=>u.id===id)?.name||'学生';
  const courseName=(id:number|undefined)=>id===undefined?'未关联课程':courses.find(c=>c.id===id)?.name||'授权课程';
- const notices=store.notices.filter(n=>!n.withdrawnAt&&classes.some(c=>c.id===n.classId)).sort((a,b)=>b.id-a.id);
+ const notices=store.notices.filter(n=>!n.withdrawnAt&&noticeClassIds(n).some(id=>classes.some(c=>c.id===id))).sort((a,b)=>b.id-a.id);
  const tasks=[
   ...pending.map(w=>({key:'w'+w.id,title:w.title,sub:courseName(w.courseId)+' · '+student(w.studentId),type:'待批阅',button:'批阅作业',action:()=>onWork(w)})),
   ...unpublished.map(w=>({key:'p'+w.id,title:w.title,sub:courseName(w.courseId)+' · '+student(w.studentId),type:'待发布成绩',button:'查看待发布成绩',action:()=>onPage('作业与测验',w.courseId,undefined,'待发布')})),

@@ -2,16 +2,33 @@ import {DatabaseSync} from 'node:sqlite';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
-import {authenticate,redisClient,reserveScript,releaseScript,settleScript} from './skill-gateway.mjs';
+import {authenticate,redisClient,resolveVoiceModelProvider,resolveVoiceModelRate,resolveVoiceModelConfig,resolveDefaultVoiceCloneModel,reserveScript,reserveSpeechScript,releaseScript,settleScript,recoverScript,freeRecordScript} from './skill-gateway.mjs';
+import {synthesizeQwen,QwenSpeechError,qwenVoiceEnrollment,createQwenVoice} from './qwen-speech.mjs';
 import {createVoiceConfigStore} from './voice-config.mjs';
 
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const safeId=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,120}$/.test(v);
+const voiceId=v=>typeof v==='string'&&/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,119}$/.test(v);
 const avatarId=v=>Number.isSafeInteger(v)&&v>0;
 const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const rate=v=>typeof v==='string'&&/^\d{1,5}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0?Math.round(Number(v)*10000):0;
 const maxAudio=3*1024*1024;
 const audioTypes=['audio/webm','audio/ogg','audio/mp4','audio/wav','audio/mpeg'];
+function wavSeconds(base64){
+ const bytes=Buffer.from(base64,'base64');
+ if(bytes.length<44||bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WAVE')throw fail(502,'语音时长无法核算。');
+ let byteRate=0,dataSize=0;
+ for(let offset=12;offset+8<=bytes.length;){
+  const kind=bytes.toString('ascii',offset,offset+4),size=bytes.readUInt32LE(offset+4),start=offset+8;
+  if(size>bytes.length-start)throw fail(502,'语音文件长度无效。');
+  if(kind==='fmt '&&size>=16){const format=bytes.readUInt16LE(start);if(format!==1&&format!==3&&format!==65534)throw fail(502,'语音编码无法核算时长。');byteRate=bytes.readUInt32LE(start+8)}
+  if(kind==='data')dataSize+=size;
+  offset=start+size+(size%2);
+ }
+ const seconds=Math.ceil(dataSize/byteRate);
+ if(!Number.isSafeInteger(seconds)||seconds<1||seconds>120)throw fail(502,'语音时长超出可计费范围。');
+ return seconds;
+}
 function validAudio(bytes,mime){
  const head=bytes.subarray(0,12);
  return mime==='audio/webm'?head[0]===0x1a&&head[1]===0x45&&head[2]===0xdf&&head[3]===0xa3:
@@ -24,14 +41,15 @@ function settings(env){
  if(env.VOICE_ENABLED==='false')return null;
  let url,presets;
  const eleven=env.VOICE_PROVIDER==='elevenlabs';
- try{url=new URL(eleven?'https://api.elevenlabs.io':env.VOICE_GATEWAY_URL);presets=JSON.parse(env.VOICE_PRESETS_JSON||'[]')}catch{return null}
+ try{url=new URL(env.VOICE_PROVIDER==='model'?'https://managed.invalid':eleven?'https://api.elevenlabs.io':env.VOICE_GATEWAY_URL);presets=JSON.parse(env.VOICE_PRESETS_JSON||'[]')}catch{return null}
  const local=['localhost','127.0.0.1','[::1]'].includes(url.hostname);
  if(!(url.protocol==='https:'||local&&url.protocol==='http:')||url.username||url.password||url.search||url.hash||
   !env.VOICE_GATEWAY_KEY||!env.VOICE_DB||!Array.isArray(presets)||presets.length>100||
-  presets.some(p=>!p||!safeId(p.id)||!safeId(p.providerId)||typeof p.name!=='string'||!p.name.trim()||p.name.length>80||
+  presets.some(p=>!p||!safeId(p.id)||!voiceId(p.providerId)||typeof p.name!=='string'||!p.name.trim()||p.name.length>80||
    typeof p.description!=='string'||p.description.length>300)||new Set(presets.map(p=>p.id)).size!==presets.length||
-  !rate(env.VOICE_CLONE_POINTS)||!rate(env.VOICE_PREVIEW_POINTS))return null;
- return {url:url.href.replace(/\/$/,''),eleven,presets,key:env.VOICE_GATEWAY_KEY,cloneEnabled:env.VOICE_CLONE_ENABLED!=='false',cloneRate:rate(env.VOICE_CLONE_POINTS),previewRate:rate(env.VOICE_PREVIEW_POINTS)};
+  !(rate(env.VOICE_CLONE_POINTS)||env.VOICE_CLONE_POINTS==='0')||
+  !(env.VOICE_PROVIDER==='model'?env.VOICE_PREVIEW_POINTS==='0':rate(env.VOICE_PREVIEW_POINTS)))return null;
+ return {url:url.href.replace(/\/$/,''),eleven,modelRef:env.VOICE_PROVIDER==='model'?JSON.parse(env.VOICE_MODEL_REF||'null'):null,presets,key:env.VOICE_GATEWAY_KEY,cloneEnabled:env.VOICE_CLONE_ENABLED!=='false',cloneRate:rate(env.VOICE_CLONE_POINTS),previewRate:rate(env.VOICE_PREVIEW_POINTS)};
 }
 
 // The platform stores ownership and opaque provider references only. Recordings are sent to the configured provider.
@@ -53,6 +71,27 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   let response;
   let url=config.url+path,body=payload?JSON.stringify(payload):undefined;
   let headers={Authorization:'Bearer '+config.key,'Content-Type':'application/json'};
+  if(config.modelRef){
+   const speech=await resolveVoiceModelConfig(config.modelRef,env,redis);
+   if(path==='/voices/clone'&&method==='POST'||path.startsWith('/voices/')&&method==='DELETE'){
+    if(speech.protocol!=='qwen-audio-tts')throw fail(400,'当前语音模型不支持音色复刻。');
+    const source={...await resolveVoiceModelProvider(config.modelRef,env,redis),model:config.modelRef.name,fetcher};
+    try{
+     return method==='DELETE'?await qwenVoiceEnrollment({...source,action:'delete_voice',voice:decodeURIComponent(path.slice('/voices/'.length))}):
+      await createQwenVoice(source,payload.audioBase64);
+    }catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼音色复刻失败。')}
+   }
+   if(path!=='/speech'||method!=='POST')throw fail(400,'当前语音模型不支持音色查询。');
+   if(speech.protocol==='qwen-audio-tts'){
+    const source=await resolveVoiceModelProvider(config.modelRef,env,redis);
+    try{return await synthesizeQwen({...source,model:config.modelRef.name,voice:payload.voiceId,text:payload.text,fetcher})}
+    catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼语音合成失败，请联系管理员检查服务端。')}
+   }
+   const {credential,endpoint}=await resolveVoiceModelProvider(config.modelRef,env,redis);
+   url=endpoint.replace(/\/$/,'')+'/audio/speech';
+   headers={Authorization:'Bearer '+credential,'Content-Type':'application/json'};
+   body=JSON.stringify({model:config.modelRef.name,voice:payload.voiceId,input:payload.text,response_format:'wav'});
+  }
   if(config.eleven){
    headers={'xi-api-key':config.key};
    if(path==='/voices'&&method==='GET'){url=config.url+'/v2/voices?page_size=100&voice_type=default';body=undefined}
@@ -79,6 +118,10 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   finally{reader.releaseLock()}
   const data=Buffer.concat(chunks);
   if(config.eleven&&path==='/speech')return {mime:'audio/mpeg',audioBase64:data.toString('base64')};
+  if(config.modelRef&&path==='/speech'){
+   if(!validAudio(data,'audio/wav'))throw fail(502,'语音模型未返回有效 WAV 音频。');
+   return {mime:'audio/wav',audioBase64:data.toString('base64')};
+  }
   try{
    const result=JSON.parse(data.toString('utf8'));
    if(config.eleven&&path==='/voices/clone'){
@@ -101,12 +144,43 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
  async function handle(req,b){
   if(!env.PLATFORM_ORIGIN||req.headers.origin&&req.headers.origin!==new URL(env.PLATFORM_ORIGIN).origin)throw fail(403,'请求来源无效。');
   if(req.method==='POST'&&!req.headers.origin&&!req.headers.authorization)throw fail(403,'请求来源无效。');
-  const actor=authenticate(req,env);
-  if(!['教师端','学生端'].includes(actor.role))throw fail(403,'仅教师和学生可配置分身声音。');
-  const runtime=configs.runtime(),enabled=runtime.VOICE_ENABLED!=='false',config=settings({...runtime,VOICE_ENABLED:'true'});
+  const visitorPublic=req.method==='GET'||req.method==='POST'&&b?.action==='official-preview';
+  const actor=authenticate(req,env,{allowVisitor:visitorPublic});
+  const review=req.method==='POST'&&['review-selection','review-preview'].includes(b?.action);
+  if(review){
+   if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.some(p=>p==='products:manage'||p==='*'))throw fail(403,'需要服务审核权限。');
+   if(typeof b.ownerId!=='string'||!/^[-\w.:]{1,128}$/.test(b.ownerId)||!avatarId(b.avatarId))throw fail(400,'分身参数无效。');
+  }else if(!['教师端','学生端'].includes(actor.role)&&!(actor.role==='访客端'&&visitorPublic))throw fail(403,'无声音服务权限。');
+  if(actor.role==='访客端'&&req.method==='POST'){
+   if(typeof b.serviceId!=='string'||!/^[-\w]{1,100}$/.test(b.serviceId))throw fail(400,'缺少发布服务编号。');
+   const catalog=await (redis||redisClient(env,fetcher))(['GET','platform-services:v1:'+createHash('sha256').update(actor.iss).digest('hex')]);
+   const service=(catalog?JSON.parse(catalog):[]).find(s=>s.id===b.serviceId&&s.version===b.serviceVersion);
+   if(!service?.voicePresetId||service.voicePresetId!==b.id)throw fail(403,'该声音未挂载到当前发布服务。');
+  }
+  const voiceOwner=review?{sub:b.ownerId}:actor;
+  let runtime=configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
+  // A published Qwen model makes private voices available without a separate admin switch.
+  // Persist the binding so existing private voices never drift to another model.
+  if(!config&&env.VOICE_DB&&!configs.read()){
+   const ref=await resolveDefaultVoiceCloneModel(actor.iss,env,redis);
+   if(ref){
+    try{
+     configs.save({sub:ref.owner,iss:ref.issuer,permissions:['models:manage']},{revision:0,config:{
+      provider:'model',endpoint:'',modelRef:{id:ref.id,provider:ref.provider,name:ref.name},
+      enabled:false,cloneEnabled:true,clonePoints:'0',previewPoints:'0',presets:[]}});
+    }catch(e){if(e.status!==409)throw e}
+    runtime=configs.runtime();config=settings({...runtime,VOICE_ENABLED:'true'});
+   }
+  }
+  const enabled=runtime.VOICE_ENABLED!=='false';
   if(!config)throw fail(503,'声音服务尚未配置，请联系管理员接入声音渠道、预制音色和积分费率。');
-  if(req.method==='GET')return {enabled,presets:enabled?config.presets.map(({id,name,description})=>({id,name,description})):[],cloneEnabled:enabled&&config.cloneEnabled,
-   clonePoints:config.cloneRate/10000,previewPoints:config.previewRate/10000};
+  if(req.method==='GET'){
+   const speech=config.modelRef?await resolveVoiceModelConfig(config.modelRef,env,redis):null;
+   return {enabled,presets:enabled?config.presets.map(({id,name,description})=>({id,name,description})):[],cloneEnabled:config.cloneEnabled,
+   clonePoints:config.cloneRate/10000,...(speech?.protocol==='qwen-audio-tts'?{cloneFormat:'wav'}:{}),previewPoints:speech?.protocol==='qwen-audio-tts'?0:config.modelRef?await resolveVoiceModelRate(config.modelRef,env,redis):config.previewRate/10000,
+    previewUnit:speech?.protocol==='qwen-audio-tts'?'token':config.modelRef?'second':'request',
+    ...(speech?.protocol==='qwen-audio-tts'?{tokenRates:{inputRate:speech.inputRate,outputRate:speech.outputRate}}:{})};
+  }
   if(req.method==='POST'&&b?.action==='library'){
    const db=storage();
    return {clones:db.prepare('SELECT id,name,created FROM voices WHERE owner=? ORDER BY created DESC').all(actor.sub)};
@@ -124,11 +198,21 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   else if(!avatarId(b?.avatarId))throw fail(400,'请求参数无效。');
   if(req.method!=='POST'||!b)throw fail(400,'请求参数无效。');
   const db=storage();
-  if(!enabled&&!['list','delete'].includes(b.action)&&!(b.action==='select'&&b.kind==='default'))throw fail(403,'管理员已停用声音服务。');
+  if(review){
+   const selected=db.prepare('SELECT kind,id FROM selections WHERE owner=? AND avatar=?').get(voiceOwner.sub,b.avatarId);
+   const available=!!selected&&(enabled||selected.kind==='clone'&&config.cloneEnabled)&&!!resolveVoice(config,voiceOwner,{...selected,avatarId:b.avatarId});
+   const name=available?(selected.kind==='clone'?ownVoice(voiceOwner,selected.id,b.avatarId)?.name:config.presets.find(p=>p.id===selected.id)?.name):undefined;
+   if(b.action==='review-selection')return {available,name:name||''};
+   if(!available)throw fail(404,'该分身关联的声音已失效或尚未设置。');
+   b={...b,action:'preview',kind:selected.kind,id:selected.id};
+  }
+  const privateAction=config.cloneEnabled&&(b.action==='clone'||['preview','select'].includes(b.action)&&b.kind==='clone');
+  if(!enabled&&!privateAction&&!['list','delete'].includes(b.action)&&!(b.action==='select'&&b.kind==='default'))throw fail(403,'管理员已停用声音服务。');
   if(b.action==='list'){
    const clones=db.prepare('SELECT id,name,created FROM voices WHERE owner=? ORDER BY created DESC').all(actor.sub);
    const selected=db.prepare('SELECT kind,id FROM selections WHERE owner=? AND avatar=?').get(actor.sub,b.avatarId);
-   return {clones,selected:selected||null,selectionUnavailable:!!selected&&(!enabled||!resolveVoice(config,actor,{...selected,avatarId:b.avatarId}))};
+   return {clones,selected:selected||null,selectionUnavailable:!!selected&&
+    ((!enabled&&!(selected.kind==='clone'&&config.cloneEnabled))||!resolveVoice(config,actor,{...selected,avatarId:b.avatarId}))};
   }
   if(b.action==='select'){
    if(b.kind==='default'){db.prepare('DELETE FROM selections WHERE owner=? AND avatar=?').run(actor.sub,b.avatarId);return {selected:null}}
@@ -153,43 +237,77 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    bytes=Buffer.from(b.audioBase64,'base64');mime=b.mime.split(';')[0].toLowerCase();
    if(!bytes.length||bytes.length>maxAudio||bytes.toString('base64')!==b.audioBase64||!validAudio(bytes,mime))throw fail(400,'录音格式无效或超过 3 MB。');
   }else{
-   provider=resolveVoice(config,actor,b);
+   provider=resolveVoice(config,voiceOwner,b);
    if(!provider||typeof b.text!=='string'||!b.text.trim()||b.text.length>500)throw fail(400,'请选择有效音色并输入不超过 500 字的预览文本。');
   }
   const id=actor.sub+':'+b.requestId,receiptKey='voice:receipt:'+id,lock='voice:lock:'+id;
-  const fingerprint=digest([b.action,b.avatarId,b.kind,b.id,b.name,b.text,b.mime,bytes?digest(bytes.toString('base64')):null]);
+  const fingerprint=digest([b.action,b.avatarId,b.kind,b.id,b.name,b.text,b.mime,bytes?digest(bytes.toString('base64')):null,...(review?[voiceOwner.sub,'review']:[])]);
   const dbCall=redis||redisClient(runtime,fetcher),old=await dbCall(['GET',receiptKey]);
   if(old){const receipt=JSON.parse(old);if(receipt.fingerprint!==fingerprint)throw fail(409,'请求编号已使用。');
    if(b.action==='preview')throw fail(409,'该预览已结算，请重新生成。');return receipt.result}
+  const speechConfig=config.modelRef?await resolveVoiceModelConfig(config.modelRef,env,redis):null;
+  const qwenModel=speechConfig?.protocol==='qwen-audio-tts',tokenSpeech=qwenModel&&b.action==='preview';
+  if(qwenModel&&b.action==='clone'){
+   if(mime!=='audio/wav')throw fail(400,'百炼音色复刻需要 WAV 录音。');
+   const seconds=wavSeconds(bytes.toString('base64'));
+   if(seconds<10||seconds>31)throw fail(400,'百炼音色复刻需要 10 至 30 秒录音。');
+  }
+  const modelRate=config.modelRef&&!qwenModel?await resolveVoiceModelRate(config.modelRef,env,redis):null;
   if(await dbCall(['SET',lock,'1','NX','EX',180])!=='OK')throw fail(409,'请求正在处理中。');
-  const units=b.action==='clone'?config.cloneRate:config.previewRate,wallet='wallet:units:'+actor.sub,hold='skill:hold:'+actor.sub;
+  let units=tokenSpeech?Math.max(1,Math.round((Buffer.byteLength(b.text||'','utf8')*Number(speechConfig.inputRate)+1024*Number(speechConfig.outputRate))*10)):
+   b.action==='clone'?config.cloneRate:modelRate!==null?Math.round(modelRate*10000):config.previewRate,seconds,tokenUsage;
+  const wallet='wallet:units:'+actor.sub,hold='skill:hold:'+actor.sub;
   let reserved=false,created,settling=false,result,audio;
   try{
-   const now=Date.now(),held=Number(await dbCall(['EVAL',reserveScript,2,wallet,hold,now,units,JSON.stringify({id,units,expires:now+180000})]));
+   const now=Date.now(),held=review?1:Number(await dbCall(['EVAL',tokenSpeech?reserveSpeechScript:reserveScript,2,wallet,hold,now,units,JSON.stringify({id,units,expires:now+180000})]));
    if(held===-1)throw fail(423,'当前账户已有模型任务，请稍后重试。');
-   if(held!==1)throw fail(402,'共享积分不足。');reserved=true;
+   if(held!==1){
+    const available=Number(await dbCall(['EVAL',recoverScript,2,wallet,hold,Date.now()]));
+    if(!Number.isSafeInteger(available)||available<0)throw fail(503,'账户积分余额暂不可用，请联系管理员核对。');
+    throw fail(402,'账户积分不足。服务端当前可用 '+(available/10000).toFixed(4)+' 积分。');
+   }
+   reserved=!review;
    const minute='voice:minute:'+actor.sub+':'+Math.floor(now/60000),count=Number(await dbCall(['INCR',minute]));
    if(count===1)await dbCall(['EXPIRE',minute,120]);if(count>12)throw fail(429,'请求过于频繁。');
    if(b.action==='clone'){
     const response=await upstream(config,'/voices/clone','POST',{name:b.name.trim(),consent:true,audioBase64:bytes.toString('base64'),mime});
-    if(!safeId(response.voiceId))throw fail(502,'声音服务未返回有效的音色标识。');
+   if(!voiceId(response.voiceId))throw fail(502,'声音服务未返回有效的音色标识。');
     created=response.voiceId;const localId=randomUUID(),time=new Date().toISOString();
     db.prepare('INSERT INTO voices(id,owner,avatar,provider,name,created) VALUES(?,?,?,?,?,?)').run(localId,actor.sub,b.avatarId,created,b.name.trim(),time);
     result={id:localId,name:b.name.trim(),created:time,points:units/10000};
    }else{
-    const response=await upstream(config,'/speech','POST',{voiceId:provider,text:b.text.trim()});
+    let response;
+    if(tokenSpeech){
+     const source=await resolveVoiceModelProvider(config.modelRef,env,redis);
+     try{response=await synthesizeQwen({...source,model:config.modelRef.name,voice:provider,text:b.text.trim(),fetcher})}
+     catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼语音合成失败，请联系管理员检查服务端。')}
+     tokenUsage={inputTokens:response.inputTokens,outputTokens:response.outputTokens};
+     const latest=await resolveVoiceModelConfig(config.modelRef,env,redis);
+     if(JSON.stringify(latest)!==JSON.stringify(speechConfig))throw fail(409,'语音模型配置已更新，请重新试听。');
+     units=Math.max(1,Math.round((tokenUsage.inputTokens*Number(speechConfig.inputRate)+tokenUsage.outputTokens*Number(speechConfig.outputRate))*10));
+    }else response=await upstream(config,'/speech','POST',{voiceId:provider,text:b.text.trim()});
     if(!['audio/wav','audio/mpeg'].includes(response.mime)||typeof response.audioBase64!=='string'||
      response.audioBase64.length>Math.ceil(10*1024*1024/3)*4)throw fail(502,'声音服务未返回有效音频。');
     const data=Buffer.from(response.audioBase64,'base64');
     if(!data.length||data.length>10*1024*1024||data.toString('base64')!==response.audioBase64||
      (response.mime==='audio/wav'&&!(data.toString('ascii',0,4)==='RIFF'&&data.toString('ascii',8,12)==='WAVE'))||
      (response.mime==='audio/mpeg'&&!(data.toString('ascii',0,3)==='ID3'||data[0]===255&&(data[1]&224)===224)))throw fail(502,'音频格式无效。');
-    audio={mime:response.mime,audioBase64:response.audioBase64};result={points:units/10000};
+    if(modelRate!==null){
+     seconds=wavSeconds(response.audioBase64);
+     if(await resolveVoiceModelRate(config.modelRef,env,redis)!==modelRate)throw fail(409,'语音模型费率已更新，请重新试听。');
+     units=Math.round(modelRate*10000)*seconds;
+    }
+    audio={mime:response.mime,audioBase64:response.audioBase64};result={points:units/10000,...(seconds?{seconds}:{})};
    }
-   const receipt=JSON.stringify({fingerprint,result}),entry=JSON.stringify({id,userId:actor.sub,kind:b.action,units,time:new Date().toISOString()});
+   const receipt=JSON.stringify({fingerprint,result}),entry=JSON.stringify({id,userId:actor.sub,kind:review?'review-preview':b.action,account:review?'平台':'个人',units,
+   ...(modelRate!==null?{modelId:config.modelRef.id,rate:modelRate,seconds}:{}),
+   ...(tokenUsage?{modelId:config.modelRef.id,...tokenUsage,inputRate:speechConfig.inputRate,outputRate:speechConfig.outputRate}:{}),time:new Date().toISOString()});
    settling=true;
-   const settled=await dbCall(['EVAL',settleScript,5,wallet,receiptKey,'voice:usage','voice:usage:'+actor.sub,hold,units,receipt,entry,id]);
-   if(Number(settled[0])!==1)throw fail(409,'声音任务结算失败，请核对积分流水。');
+   if(review)await dbCall(['EVAL',freeRecordScript,3,receiptKey,'voice:usage','voice:usage:'+actor.sub,receipt,entry]);
+   else{
+    const settled=await dbCall(['EVAL',settleScript,5,wallet,receiptKey,'voice:usage','voice:usage:'+actor.sub,hold,units,receipt,entry,id]);
+    if(Number(settled[0])!==1)throw fail(409,'声音任务结算失败，请核对积分流水。');
+   }
    reserved=false;created=undefined;return {...result,...audio};
   }catch(e){
    if(settling){
@@ -218,6 +336,33 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   if(!['audio/wav','audio/mpeg'].includes(audio.mime)||!audio.audioBase64)throw fail(502,'渠道未返回有效音频。');
   return audio;
  }
+ async function testDraft(actor,body){
+  const c=body?.config,p=c?.presets?.find(x=>x.id===body?.id);
+  if(!c||!p||!safeId(p.id)||!voiceId(p.providerId)||!['model','elevenlabs','gateway'].includes(c.provider))
+   throw fail(400,'请选择有效的草稿音色和渠道。');
+  await validateModel(actor,{config:c});
+  const current=configs.read();
+  let endpoint='',secret='';
+  if(c.provider==='gateway'){
+   try{const url=new URL(c.endpoint),local=['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+    if(!(url.protocol==='https:'||local&&url.protocol==='http:')||url.username||url.password||url.search||url.hash)throw Error();
+    endpoint=url.href.replace(/\/+$/,'');
+   }catch{throw fail(400,'请填写有效的 HTTPS 网关地址。')}
+  }
+  if(c.provider!=='model'){
+   const same=current?.provider===c.provider&&current?.endpoint===endpoint;
+   secret=typeof body.key==='string'&&body.key.trim()?body.key.trim():same?current.secret:'';
+   if(!secret||secret.length>4096)throw fail(400,'请先配置渠道密钥。');
+  }else secret='managed-model-reference';
+  const runtime={...env,VOICE_PROVIDER:c.provider,VOICE_GATEWAY_URL:endpoint,VOICE_GATEWAY_KEY:secret,
+   VOICE_MODEL_REF:c.provider==='model'?JSON.stringify({...c.modelRef,owner:actor.sub,issuer:actor.iss}):'',
+   VOICE_PRESETS_JSON:JSON.stringify([{...p,name:typeof p.name==='string'&&p.name.trim()?p.name:'试听音色',description:''}]),VOICE_ENABLED:'true',VOICE_CLONE_ENABLED:'false',
+   VOICE_CLONE_POINTS:'0',VOICE_PREVIEW_POINTS:c.provider==='model'?'0':'1'};
+  const config=settings(runtime);if(!config)throw fail(503,'声音渠道配置无效。');
+  const audio=await upstream(config,'/speech','POST',{voiceId:p.providerId,text:'你好，这是平台声音库的连接测试。'});
+  if(!['audio/wav','audio/mpeg'].includes(audio.mime)||!audio.audioBase64)throw fail(502,'渠道未返回有效音频。');
+  return audio;
+ }
  async function availablePresets(){
   const runtime=configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
   if(!config)throw fail(503,'请先保存有效的声音渠道配置。');
@@ -229,5 +374,14 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    ...v,name:v.name.trim().slice(0,80),description:v.description.slice(0,300)
   }))};
  }
- return {handle,testPreset,availablePresets,close(){if(db&&!database)db.close();if(!configStore)configs.close()}};
+ async function validateModel(actor,body){
+  if(body?.config?.provider!=='model')return;
+  if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage'))throw fail(403,'需要模型管理权限。');
+  const ref={...body.config.modelRef,owner:actor.sub,issuer:actor.iss};
+  await resolveVoiceModelProvider(ref,env,redis);await resolveVoiceModelRate(ref,env,redis);
+  const model=await resolveVoiceModelConfig(ref,env,redis);
+  if((body.config.cloneEnabled||/^qwen-audio-3\.1-tts-flash$/i.test(ref.name))&&model.protocol!=='qwen-audio-tts')
+   throw fail(400,'当前模型不支持声音复刻。');
+ }
+ return {handle,testPreset,testDraft,availablePresets,validateModel,close(){if(db&&!database)db.close();if(!configStore)configs.close()}};
 }

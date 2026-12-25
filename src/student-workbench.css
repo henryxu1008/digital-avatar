@@ -132,3 +132,19 @@
 .study-generation-dialog .studio-selected-sources {max-height:160px;overflow:auto}
 .student-workbench .wb-composer button:disabled {opacity:.55;cursor:not-allowed}
 .student-workbench .messages:focus-visible {outline:2px solid #8674d5}
+
+/* 场景建议随场景选择显示在顶部 */
+.student-workbench > .study-scene-bar {align-items:flex-start;gap:10px 14px;padding:10px 0 14px}
+.student-workbench > .study-scene-bar > span {align-self:center;white-space:nowrap}
+.student-workbench .study-scene-bar > .wb-learning-scenes {flex:0 1 auto;align-self:center}
+.study-scene-suggestions {display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;flex:1 1 320px;min-width:0;padding:6px 10px;border-left:1px solid #ded9ef}
+.study-suggestion-label {font-size:12px;font-weight:600;color:#51448b;white-space:nowrap}
+.study-scene-suggestions > p {margin:0;color:#68718b;font-size:12px;line-height:1.5;flex:1 1 170px}
+.study-scene-suggestions > .wb-scene-actions {display:flex;flex-wrap:wrap;gap:5px}
+.study-scene-suggestions .wb-scene-actions button {display:inline-flex;align-items:center;gap:5px;border:1px solid #ded9f2;border-radius:7px;background:#f6f4ff;color:#5141a0;font-size:12px;padding:5px 8px;cursor:pointer;white-space:nowrap}
+.study-scene-suggestions .wb-scene-actions button:hover {background:#ebe6ff}
+.study-scene-suggestions .wb-review-context {flex:1 1 100%}
+@media(max-width:800px) {
+ .student-workbench > .study-scene-bar {gap:8px}
+ .study-scene-suggestions {flex-basis:100%;border-left:0;border-top:1px solid #e6e2f2;padding:8px 0}
+}

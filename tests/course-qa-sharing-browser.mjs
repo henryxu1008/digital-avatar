@@ -47,17 +47,13 @@ try{
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('AI学习工作台'));
  await page.reload();
+ await page.locator('.teach-tools-toggle').click();
  await page.getByText('整理后的学生疑问',{exact:true}).waitFor();
  assert.equal(await page.getByText('私人回答',{exact:false}).count(),0);
- await page.getByRole('button',{name:'整理问答'}).click();
- const editor=page.getByRole('dialog',{name:'课程问答配置'});
- await editor.getByLabel('问题',{exact:true}).waitFor();
- await editor.getByLabel('标准答案').fill('教师整理后的标准答案');
- await editor.getByLabel('启用问答').check();
- await editor.getByRole('button',{name:'保存',exact:true}).click();
- await editor.waitFor({state:'hidden'});
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'标记已处理'}).click();
  const handled=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).courseQARequests[0].handledAt);
- assert.ok(handled,'发布问答应处理对应学生疑问');
+ assert.ok(handled,'处理学生疑问应记录处理状态');
  assert.deepEqual(errors,[]);
  console.log('Course QA sharing and class override browser flow passed');
 }finally{await browser?.close();server.kill()}

@@ -17,11 +17,14 @@ const id=productsFor(store,teacher).find(p=>p.name==='案例分析商品').id;
 store=changeTrainingProduct(store,teacher,id,'submit');
 store=reviewTrainingProduct(store,admin,teacher.id,id,true,'通过');
 const origin='http://127.0.0.1:4293',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4293','--strictPort'],{stdio:'ignore'});
+const localModel=store.models.find(m=>m.enabled)||store.models[0];
+localModel.name='local-test';localModel.provider='local';localModel.connection={kind:'ollama',endpoint:'http://127.0.0.1:11434'};localModel.pointRates={inputRate:'1',outputRate:'2'};localModel.inputs=['text'];localModel.outputs=['text'];localModel.tasks=['chat'];
 let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
+ await page.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:localModel.id,model:localModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'测试回复。',inputTokens:2,outputTokens:3,model:localModel.name}})});
  await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},store);
  const route=p=>origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(p);
  await page.goto(route('教学驾驶舱'));await page.reload();
@@ -59,13 +62,16 @@ try{
  await btn('选择智能服务').click();dialog=page.getByRole('dialog',{name:'选择智能服务'});
  await dialog.getByRole('checkbox',{name:/案例分析商品/}).check();await dialog.getByRole('button',{name:'确认选择'}).click();
  await btn('小组讨论').click();dialog=page.getByRole('dialog',{name:'创建小组讨论'});
- await dialog.getByLabel('讨论名称').fill('案例讨论组');await dialog.getByLabel('搜索讨论学生').fill('S001');
+ await dialog.getByLabel('讨论名称').fill('案例讨论组');await dialog.getByLabel('搜索讨论同学').fill('S001');
  await dialog.getByRole('checkbox',{name:/S001/}).check();await dialog.getByRole('tab',{name:/智能服务/}).click();
  await dialog.getByLabel('搜索讨论智能服务').fill('案例分析');await dialog.getByRole('checkbox',{name:/案例分析商品/}).check();
  await dialog.getByRole('button',{name:'创建讨论'}).click();await workspace.getByRole('heading',{name:'案例讨论组'}).waitFor();
- await workspace.getByLabel('群聊调用服务').selectOption('service:T001:'+id);
- await workspace.getByLabel('群聊消息').fill('讨论这个案例');await btn('扣费并发送').click();
- await workspace.getByRole('log',{name:'群聊记录'}).getByText('讨论这个案例',{exact:true}).waitFor();await workspace.getByText(/案例分析商品 · 本轮扣除/).waitFor();
+ const roomMessage=workspace.getByLabel('群聊消息，输入 @ 可提及成员和智能体');
+ await roomMessage.fill('@');const mentions=workspace.getByRole('listbox',{name:'选择要提及的成员或智能体'});
+ await mentions.getByRole('option',{name:/案例分析商品/}).click();await roomMessage.fill((await roomMessage.inputValue())+'讨论这个案例');
+ await btn('发送并请智能体回复').click();
+ await workspace.getByRole('log',{name:'群聊记录'}).getByText(/讨论这个案例/).waitFor();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').serviceUsage?.some(row=>row.productName==='案例分析商品'));
  await btn('查看成员').click();await page.getByRole('dialog',{name:'小组成员'}).getByText(/学生/).first().waitFor();
  await page.getByRole('dialog',{name:'小组成员'}).getByRole('button',{name:'编辑小组'}).click();
  dialog=page.getByRole('dialog',{name:'管理小组讨论'});await dialog.getByLabel('讨论名称').fill('案例讨论组已更新');

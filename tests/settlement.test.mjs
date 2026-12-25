@@ -20,7 +20,7 @@ test('administrator allocates to teachers and teachers transfer conserved credit
  assert.equal(grantPoints(s,teacher,'C01',before,1,'too-much'),s);
  const next=grantPoints(s,teacher,'C01',10,1,'batch');assert.notEqual(next,s);
  assert.equal(next.personal[teacher.id].points,roundPoints(before-10*students.length));
- for(const id of students){assert.equal(next.personal[id].points,roundPoints(s.personal[id].points+10));assert.equal(walletAllocation(next.personal[id].ledger).courses.get(1),10)}
+ for(const id of students){assert.equal(next.personal[id].points,roundPoints(s.personal[id].points+10));assert.equal(spendablePoints(next.personal[id].ledger),roundPoints(spendablePoints(s.personal[id].ledger)+10))}
  assert.equal(grantPoints(next,teacher,'C01',10,1,'batch'),next);
  assert.equal(grantPoints(next,teacher,'C02',10,2,'other'),next);
  assert.equal(grantPoints(next,teacher,'C01',5,1,'invalid',['S002']),next);

@@ -30,7 +30,7 @@ try{
  await page.setViewportSize({width:375,height:812});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  page.once('dialog',d=>d.accept());await button('解除关联').click();await dialog.waitFor({state:'hidden'});
  await page.setViewportSize({width:1440,height:900});await button('班级教学计划').first().click();await dialog.getByPlaceholder('输入班级名称、编号或组织').fill('C99');
- await dialog.getByRole('checkbox').check();await dialog.getByText('关联已有课程',{exact:true}).waitFor();
+ await dialog.getByRole('checkbox').check();await dialog.getByText('将关联已有课程',{exact:true}).waitFor();
  page.once('dialog',d=>d.accept());await button('保存教学计划').click();await dialog.waitFor({state:'hidden'});
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.classId==='C99').teachingStartDate='2000-01-01';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
  await button('班级教学计划').first().click();
@@ -53,7 +53,7 @@ try{
  await page.locator('.teacher-course-links').getByRole('button',{name:/教材与资料/}).click();
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key)),c=s.classes.find(c=>c.id==='C99');c.teacherId='T002';c.teacherIds=['T002'];const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
  await page.getByRole('alert').getByText('该班课程已失去授权或已删除').waitFor();await button('返回课程管理').click();await button('课程详情').first().click();
- await button('编辑信息').click();assert.ok(await page.getByLabel('课程名称').isDisabled());
+ await button('更多课程操作').first().click();await button('编辑信息').click();assert.ok(await page.getByLabel('课程名称').isDisabled());
  await page.getByLabel('计划开课日期（选填）').fill('2026-09-01');await button('保存课程信息').click();
  await page.getByText('2026-09-01',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('Course teaching plan browser flow passed');

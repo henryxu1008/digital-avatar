@@ -25,7 +25,7 @@ export function ServicePolicyFields({store,user,value,onChange,lockedCourseId,pu
  <label className="field">输入费率（积分 / 1000 Token）<input required inputMode="decimal" aria-invalid={!!value.inputRate&&!validTokenRate(value.inputRate)} value={value.inputRate} onChange={e=>onChange({...value,inputRate:e.target.value})}/></label>
  <label className="field">输出费率（积分 / 1000 Token）<input required inputMode="decimal" aria-invalid={!!value.outputRate&&!validTokenRate(value.outputRate)} value={value.outputRate} onChange={e=>onChange({...value,outputRate:e.target.value})}/></label>
  {(value.inputRate&&!validTokenRate(value.inputRate)||value.outputRate&&!validTokenRate(value.outputRate))&&<p role="alert">费率须大于 0，最多 4 位整数和 4 位小数。</p>}</>}
- <p className="muted">所有会话按 Token 计费。课程专用积分可用于对应课程，公开服务使用共享积分。</p></>}</>
+ <p className="muted">所有会话按 Token 计费。课程服务和公开服务均使用账户可用积分。</p></>}</>
 }
 
 
@@ -124,6 +124,6 @@ function FriendlyServicePricing({store,value,onChange}:{store:Store;value:Servic
    <p className="muted">选择平台费率倍数可查看加价及抽成后的收益。原有规则保持不变，切换后保存才会生效。</p>
   </>}
   <details><summary>Token 是什么？</summary><p>Token 是模型处理文本的计量单位。实际用量也可能包含历史对话、指令和参考资料。</p></details>
-  <p className="pricing-wallet">公开服务使用共享积分。</p>
+  <p className="pricing-wallet">公开服务使用账户可用积分。</p>
  </div>;
 }

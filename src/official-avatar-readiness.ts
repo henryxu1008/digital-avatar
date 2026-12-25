@@ -3,6 +3,7 @@ import type {PlatformService} from './platform-services.ts';
 import {configuredModel} from './model-connection.ts';
 import {officialKnowledgeIssue} from './official-knowledge.ts';
 import {platformSkills} from './platform-skills.ts';
+import {officialMcpIssue,officialAgentLinksIssue} from './official-capabilities.ts';
 import {contentBlocked} from './content-safety.ts';
 import {validTokenRate} from './service-policy.ts';
 import {hasPricedModels,validModelPointRates} from './model-point-pricing.ts';
@@ -17,6 +18,8 @@ export function officialAvatarUnavailableReason(s:Store,p:PlatformService):strin
   const model=s.models.find(m=>m.id===a.modelId&&m.enabled&&configuredModel(m));
   if(!model)return '关联模型已停用或接入配置失效';
   if(officialKnowledgeIssue(s,a.knowledgeIds||[],true))return '关联知识库已停用、限制公开或未通过安全规则';
+  if(officialMcpIssue(s,a.mcpTools))return '关联 MCP 工具已停用或授权失效';
+  if(officialAgentLinksIssue(s,a.childAgentIds,a.id))return '关联官方智能体已失效或存在循环';
   if(a.skillIds.some(id=>!platformSkills(s).some(k=>k.id===id&&k.enabled)))return '关联技能已停用或删除';
   if(p.pricingMode==='model'&&!validModelPointRates(model.pointRates))return '关联模型尚未配置积分费率';
  }

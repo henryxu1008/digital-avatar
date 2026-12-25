@@ -34,21 +34,28 @@ export function marketMediaQuote(s:Store,p:MarketPrincipal,platform:DiscoverAgen
  if(s.modelRouting?.restrictUsers&&!s.modelRouting.allowedUserIds.includes(buyer))return {error:'当前账号无模型调用权限。'};
  const role='userId' in p?activeUser(s,p.userId)?.role:'访客端';
  const model=mediaRouteModel(s,task,role);
- if(!model?.mediaBilling?.rates[task])return {error:'平台暂无可用的对应媒体服务，请联系管理员。'};
+ const tokenSpeech=model?.mediaBilling?.protocol==='qwen-audio-tts'&&task==='speech-synthesis';
+ if(!model?.mediaBilling||!tokenSpeech&&!model.mediaBilling.rates[task])return {error:'平台暂无可用的对应媒体服务，请联系管理员。'};
+ if(tokenSpeech&&!('userId' in p))return {error:'此语音服务需要登录教师或学生账号。'};
  if(marketMediaIntent(prompt)!==task||!marketMediaInput(prompt)||prompt.length>2000||contentBlocked(s,prompt,'对话输入'))return {error:'请补充生成内容，并检查内容长度及安全规则。'};
  if(!Number.isSafeInteger(units)||units<1||units>(task==='image-generation'?1:120))return {error:'生成时长超出限制。'};
- const rate=model.mediaBilling.rates[task]!,points=mediaPoints(rate,units);
+ const tokenRates=model.mediaBilling.tokenRates;
+ const rate=tokenSpeech?'Token':model.mediaBilling.rates[task]!;
+ const points=tokenSpeech&&tokenRates?Math.max(1,Math.round((new TextEncoder().encode(marketMediaInput(prompt)).length*Number(tokenRates.inputRate)+1024*Number(tokenRates.outputRate))*10))/10000:mediaPoints(rate,units);
  const wallet=s.personal[buyer],visitor='visitorId' in p?s.visitorAccounts?.find(v=>v.id===p.visitorId):undefined;
  const balance=visitor?visitor.points:wallet?Math.min(wallet.points,spendablePoints(wallet.ledger,product.policy.courseId)):0;
- if(!Number.isFinite(points)||points>balance)return {error:'可用积分不足以覆盖预计费用。'};
+ if(!Number.isFinite(points)||(tokenSpeech?balance<=0:points>balance))return {error:'可用积分不足，请补充积分。'};
  const signature=JSON.stringify([buyer,key,product.id,product.updatedAt,mediaSignature(model),task,units,prompt]);
  return {buyer,entry,product,model,rate,points,signature};
 }
-export function settleMarketMedia(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,task:MediaTask,requested:number,actual:number,prompt:string,sessionId:string|undefined,signature:string,attachment:ChatAttachment,id:string):Store{
+export function settleMarketMedia(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,task:MediaTask,requested:number,actual:number,prompt:string,sessionId:string|undefined,signature:string,attachment:ChatAttachment,id:string,tokenUsage?:{points:number;inputTokens:number;outputTokens:number}):Store{
  if(s.mediaUsage?.some(u=>u.id===id)||!Number.isSafeInteger(actual)||actual<1||actual>requested||task==='image-generation'&&actual!==1)return s;
  const q=marketMediaQuote(s,p,platform,key,task,requested,prompt,sessionId);
  if(!q.model||!q.product||!q.entry||!q.buyer||!q.rate||q.signature!==signature)return s;
- const points=mediaPoints(q.rate,actual),owner=q.entry.ownerId||'platform',time=new Date().toISOString();
+ const native=q.model.mediaBilling?.protocol==='qwen-audio-tts';
+ if(native&&(!tokenUsage||!Number.isFinite(tokenUsage.points)||tokenUsage.points<=0||
+  !Number.isSafeInteger(tokenUsage.inputTokens)||tokenUsage.inputTokens<0||!Number.isSafeInteger(tokenUsage.outputTokens)||tokenUsage.outputTokens<0))return s;
+ const points=native?tokenUsage!.points:mediaPoints(q.rate,actual),owner=q.entry.ownerId||'platform',time=new Date().toISOString();
  const split=splitServiceCharge(s,points,q.buyer,owner);
  let next=s;
  if('visitorId' in p)next={...s,visitorAccounts:(s.visitorAccounts||[]).map(v=>v.id===p.visitorId?{...v,points:Math.round((v.points-points)*10000)/10000,ledger:[{orderId:id,amount:-points,time},...v.ledger]}:v)};
@@ -60,5 +67,5 @@ export function settleMarketMedia(s:Store,p:MarketPrincipal,platform:DiscoverAge
   {id:crypto.randomUUID(),role:'用户' as const,text:prompt},
   {id:crypto.randomUUID(),role:'分身' as const,text:'已生成媒体 · 扣除 '+points.toFixed(4)+' 积分',attachment,usageId:id}]};
  return {...next,marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sid)],
-  mediaUsage:[{id,userId:q.buyer,modelId:q.model.id,modelName:q.model.name,provider:q.model.provider,task,units:actual,rate:q.rate,points,time,attachment,productId:q.product.id,sessionId:sid,authorShare:split.authorShare,platformRetained:split.platformRetained},...(next.mediaUsage||[])]};
+  mediaUsage:[{id,userId:q.buyer,modelId:q.model.id,modelName:q.model.name,provider:q.model.provider,task,units:actual,rate:q.rate,points,time,attachment,...(native?{inputTokens:tokenUsage!.inputTokens,outputTokens:tokenUsage!.outputTokens}:{}),productId:q.product.id,sessionId:sid,authorShare:split.authorShare,platformRetained:split.platformRetained},...(next.mediaUsage||[])]};
 }

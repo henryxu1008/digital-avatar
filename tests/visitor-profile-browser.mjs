@@ -44,8 +44,8 @@ try{
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).visitorAccounts.find(v=>v.id==='V001'));
  assert.equal(saved.credential.email,'new-visitor@example.com');assert.equal(saved.points,100);
  await page.locator('.visitor-account-trigger').click();await button('退出登录').click();await button('登录').click();
- await page.getByPlaceholder('输入邮箱或 V001').fill('new-visitor@example.com');
- await page.getByPlaceholder('输入演示密码').fill('NewVisitor@2026');await button('登录访客端').click();
+ await page.getByPlaceholder('输入邮箱或账户编号').fill('new-visitor@example.com');
+ await page.getByPlaceholder('请输入密码').fill('NewVisitor@2026');await button('登录访客端').click();
  await button('我的账户').waitFor();
  await button('我的账户').click();await button('编辑资料').click();
  dialog=page.getByRole('dialog',{name:'编辑资料'});
