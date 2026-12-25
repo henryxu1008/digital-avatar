@@ -41,7 +41,7 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
   if(!onSave({...draft,studentIds:latest?.studentIds||draft.studentIds,name:draft.name.trim()}))setError('保存失败，请检查班级授权和权限。');
  }
  return <div className="overlay class-workspace-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><div className="modal class-workspace-dialog class-editor-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label={creating?'新增班级':'编辑班级'}>
- <div className="modal-head class-workspace-head"><div><h2>{creating?'新增班级':'编辑班级'}</h2><p>{creating?'建立班级并设置授课教师':draft.name+' · '+draft.id}</p></div><button type="button" onClick={close} aria-label="关闭">×</button></div>
+ <div className="modal-head class-workspace-head"><div><h2>{creating?translate('新增班级'):translate('编辑班级')}</h2><p>{creating?translate('建立班级并设置授课教师'):draft.name+' · '+draft.id}</p></div><button type="button" onClick={close} aria-label="关闭">×</button></div>
  <form onSubmit={e=>{e.preventDefault();save()}}>
  <div className="class-editor-body">
  <div className="class-editor-fields">
@@ -56,7 +56,7 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  {!visibleTeachers.length&&<p className="muted">{teachers.length?'没有匹配的教师。':'暂无可选教师。'}</p>}</div>
  <button type="button" className="class-teacher-done" onClick={()=>{setTeacherOpen(false);teacherTrigger.current?.focus()}}>完成选择</button></div>}
  </div>
- <p className="muted">授课教师可管理本班学生，并在课程管理中选择本班实际授课课程。</p>
+ <p className="muted">{translate('授课教师可管理本班学生，并在课程管理中选择本班实际授课课程。')}</p>
  {teacherChanged&&<p role="status">{classTeacherIds(baseline.current).some(id=>!draft.teacherIds.includes(id))?translate('已移除的教师将失去本班管理权限。'):''}{draft.teacherIds.length?translate('新增教师可管理班级名单。'):translate('未分配教师期间，本班课程将无人维护。')}</p>}
  {orgChanged&&<p role="status">组织变更后保留现有学生，教师可新增学生的范围随之调整。</p>}
  </div>
