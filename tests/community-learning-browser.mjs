@@ -25,7 +25,7 @@ try{
   await route.fulfill({status:response.status,contentType:'application/json',body:await response.text()});
  });
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
- const connect=async token=>{const field=p.getByLabel('服务端会话令牌');if(await field.count()){await field.fill(token);await button(p,'连接并重试').click()}};
+ const connect=async token=>{const field=p.getByLabel('服务端会话令牌');await field.waitFor({state:'visible'});await field.fill(token);await button(p,'连接并重试').click();await field.waitFor({state:'hidden'})};
  const snapshotResponse=await fetch(apiOrigin+'/api/community-learning',{method:'POST',headers:{Origin:'https://example.org',Authorization:'Bearer '+student,'X-Community-Actor':'S001','Content-Type':'application/json'},body:JSON.stringify({action:'snapshot',sourceId:'fixture-note',sourceType:'学习笔记',content:'公开测试内容',kind:'学习笔记'})});
  assert.equal(snapshotResponse.status,200);const snapshot=(await snapshotResponse.json()).result;
  const publicationResponse=await fetch(apiOrigin+'/api/community-publications',{method:'POST',headers:{Origin:'https://example.org',Authorization:'Bearer '+student,'X-Community-Actor':'S001','Content-Type':'application/json'},body:JSON.stringify({action:'submit',id:'community-learning-fixture',expectedRevision:0,consent:true,snapshotId:snapshot.id,work:{sourceId:'fixture-note',sourceType:'学习笔记',title:'服务端作品',description:'作品简介',content:'公开测试内容',kind:'学习笔记'}})});
