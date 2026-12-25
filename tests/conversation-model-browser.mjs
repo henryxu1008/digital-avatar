@@ -24,10 +24,11 @@ try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage();let called,release;
  const pending=new Promise(resolve=>{release=resolve});
- await page.route('http://localhost:9876/v1/chat/completions',async route=>{
-  called=route.request().postDataJSON();
-  await pending;
-  await route.fulfill({json:{model:'selected-model',choices:[{message:{content:'模型回复'}}],usage:{prompt_tokens:1000,completion_tokens:500}}});
+ await page.route('**/api/skill-gateway',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.action==='course-ai-available')return route.fulfill({json:{managed:true,configs:[{modelId:998,model:'selected-model',revision:1,enabled:true,inputRate:'2',outputRate:'4',kind:'local-compatible',endpoint:'http://localhost:9876/v1'}]}});
+  if(body.action==='market-ai-chat'){called=body;await pending;return route.fulfill({json:{text:'模型回复',model:'selected-model',inputTokens:1000,outputTokens:500}})}
+  return route.fulfill({json:{}});
  });
  await page.goto(origin);
  await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','S001')},store);
@@ -53,7 +54,7 @@ try{
  release();
  await workspace.getByText('模型回复',{exact:true}).waitFor();
 
- assert.equal(called.model,'selected-model');
+ assert.equal(called.modelId,998);
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal(saved.serviceUsage[0].points,1.5);
  assert.equal(saved.serviceUsage[0].inputRate,'1');

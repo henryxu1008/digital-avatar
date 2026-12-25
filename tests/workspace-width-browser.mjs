@@ -46,7 +46,7 @@ try{
             failures.push(`${role} ${name} ${width} ${JSON.stringify(root)} expected ${geometry.left}–${geometry.right}`);
         }
       }
-      const language=page.locator('.layout > main > header .language-switch');
+      const language=page.locator('.language-switch').first();
       await language.getByRole('button',{name:'English'}).click();
       await language.getByRole('button',{name:'中文'}).click();
       await button('退出登录').click({trial:true});

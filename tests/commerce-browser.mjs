@@ -21,10 +21,14 @@ try{
  });
  await page.reload();await login('教师端','T001');await route('教师端','实验安排');
  await button(page,'＋ 安排实验').click();const arrange=page.getByRole('dialog',{name:'安排实验'});
- await arrange.getByLabel('课程',{exact:true}).selectOption('1');await arrange.getByLabel('实验项目',{exact:true}).selectOption('E20');await arrange.getByLabel('截止日期').fill('2027-01-16');await button(arrange,'全选班级').click();await button(arrange,'确认发布').click();
+ await arrange.getByLabel('课程',{exact:true}).selectOption('1');await arrange.getByLabel('实验项目',{exact:true}).selectOption('E20');await arrange.getByLabel('截止日期').fill('2027-01-16');
+ await arrange.locator('.ea-class-option').first().locator('input[type=checkbox]').check();await button(arrange,'全选本班').click();await button(arrange,'确认发布').click();
  await page.getByRole('button',{name:'退出登录'}).click();await login('学生端','S001');await route('学生端','实验项目');
- await page.getByLabel('搜索实验').fill('E20');const card=page.locator('.experiment-library-card').filter({hasText:'E20'});await button(card,'开始实验').click();
- const detail=page.getByRole('dialog',{name:'实验详情'});assert.equal(await button(detail,'填入实验成果').isEnabled(),false);
+ await page.getByLabel('搜索实验').fill('E20');const card=page.locator('.experiment-library-card').filter({hasText:'E20'});await button(card,'开始实验').click();await button(card,'查看实验').click();
+ const detail=page.getByRole('dialog',{name:'实验详情'});await detail.waitFor();
+ await detail.getByRole('tab',{name:'实验操作'}).click();
+ console.log('AFTER TAB',await detail.innerText());
+ await button(detail,'填入实验成果').waitFor();assert.equal(await button(detail,'填入实验成果').isEnabled(),false);
  await button(detail,'创建模拟订单').click();await button(detail,'重放下单事件').click();await button(detail,'确认并执行').click();await button(detail,'模拟成功交付').click();
  await button(detail,'创建模拟订单').click();await button(detail,'确认并执行').click();await button(detail,'模拟失败退款').click();await button(detail,'重放完成事件').last().click();
  await detail.getByText('账本核对 · 一致',{exact:true}).waitFor();await button(detail,'填入实验成果').click();

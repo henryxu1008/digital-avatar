@@ -15,12 +15,12 @@ try{
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));sessionStorage.setItem(i.SESSION_KEY,'A001');
  });
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('技能管理'));await page.reload();
- await skillMenu(page,'知识点讲解','删除技能');
+ await skillMenu(page,'知识点讲解','删除已发布技能');
  let dialog=page.locator('.sdialog');
  assert.match(await dialog.textContent(),/分身/);
  assert.ok(await dialog.getByRole('button',{name:'确认'}).isDisabled());
  await dialog.getByRole('button',{name:'取消'}).click();
- await skillMenu(page,'练习题生成','删除技能');
+ await skillMenu(page,'练习题生成','删除已发布技能');
  await dialog.getByRole('button',{name:'确认'}).click();
  await page.getByRole('heading',{name:'练习题生成',exact:true}).waitFor({state:'detached'});await page.reload();
  assert.equal(await page.getByRole('heading',{name:'练习题生成',exact:true}).count(),0);

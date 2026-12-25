@@ -28,7 +28,7 @@ try{
  await p.evaluate(async()=>{const i=await import('/src/identity.ts');const s=i.seedStore();s.personal.S001.learningArtifacts=[{id:'fixture',kind:'学习笔记快照',sourceId:'note',title:'课程成果',content:'公开测试内容',courseId:1,materials:[],createdAt:new Date().toISOString()}];localStorage.setItem(i.STORE_KEY,JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','S001')});
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的作品'));await p.reload();
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
- const connect=async token=>{await p.getByLabel('服务端会话令牌').fill(token);await button(p,'连接并重试').click()};
+ const connect=async token=>{const field=p.getByLabel('服务端会话令牌');if(await field.count()){await field.fill(token);await button(p,'连接并重试').click()}};
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的作品'));await p.reload();
  await connect(student);

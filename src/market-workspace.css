@@ -343,7 +343,7 @@ body:has(.visitor-workspace-header) #root > .language-switch{display:none}
 .market-compose-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .market-compose .composer-tools{display:flex;flex-wrap:wrap;gap:7px;align-items:center;min-width:0}
 .market-compose .composer-tools button{display:inline-flex;align-items:center;gap:6px;padding:7px 10px}
-.market-compose .composer-tools small{flex-basis:100%;font-size:11px;color:#69718a}
+.market-compose .composer-tools small{flex-basis:100%;font-size:11px;color:#69718a;pointer-events:none}
 .market-compose-toolbar>button{flex:none}
 .market-empty-chat{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;border:1px solid #e4e3ef!important;border-radius:16px;background:white;min-height:300px;padding:24px}
 .market-empty-mark{width:52px;height:52px;font-size:26px}

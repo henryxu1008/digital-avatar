@@ -42,7 +42,7 @@ try{
   await workspace.getByLabel('会话消息').waitFor();
   assert.equal(await workspace.getByText('模型连接设置',{exact:true}).count(),0);
   assert.equal(await workspace.locator('input[type=password]').count(),0);
-  await workspace.getByRole('switch',{name:'自动朗读'}).waitFor();
+  assert.equal(await workspace.getByRole('switch',{name:'自动朗读'}).count(),0);
   assert.equal(await workspace.locator('.conversation-voice-menu').count(),0);
   assert.equal(await workspace.locator('.market-chat-log').count(),1);
   await workspace.getByLabel('会话消息').fill('你有什么能力吗');

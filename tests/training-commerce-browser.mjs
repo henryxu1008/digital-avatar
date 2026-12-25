@@ -7,7 +7,7 @@ try{
  for(let i=0;i<60;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage();page.on('dialog',d=>d.accept());await page.goto(origin);
  // Seed a seller's pending product; review, purchase and delivery are performed through the UI.
- await page.evaluate(async()=>{const i=await import('/src/identity.ts'),k=await import('/src/student-skills.ts'),c=await import('/src/training-commerce.ts');let s=i.seedStore();const u=i.activeUser(s,'S001'),a=s.personal[u.id].avatars[0].id;s=k.bindSkill(s,u,'builtin-outline',a,true);for(const name of ['浏览器提纲服务','申诉测试商品']){s=c.saveTrainingProduct(s,u,{name,description:'交付提纲',avatarId:a,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});s=c.changeTrainingProduct(s,u,c.productsFor(s,u).find(p=>p.name===name).id,'submit')}s.personal[u.id].avatars[0].visibility='公开';localStorage.setItem(i.STORE_KEY,JSON.stringify(s))});await page.reload();
+ await page.evaluate(async()=>{const i=await import('/src/identity.ts'),k=await import('/src/student-skills.ts'),c=await import('/src/training-commerce.ts');let s=i.seedStore();const u=i.activeUser(s,'S001'),a=s.personal[u.id].avatars[0].id;s=k.bindSkill(s,u,'builtin-outline',a,true);for(const name of ['浏览器提纲服务','申诉测试商品']){s=c.saveTrainingProduct(s,u,{name,description:'交付提纲',avatarId:a,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[]}});s=c.changeTrainingProduct(s,u,c.productsFor(s,u).find(p=>p.name===name).id,'submit')}const m=s.models.find(x=>x.enabled);Object.assign(m,{name:'commerce-local-test',provider:'local',connection:{kind:'ollama',endpoint:'http://127.0.0.1:11434'},pointRates:{inputRate:'1',outputRate:'2'},inputs:['text'],outputs:['text'],tasks:['chat']});s.personal[u.id].avatars[0].visibility='公开';localStorage.setItem(i.STORE_KEY,JSON.stringify(s))});await page.reload();
  const login=async(role,id)=>{await page.getByRole('button',{name:role,exact:true}).click();await btn('校园账号').click();await page.getByLabel('校园账号',{exact:true}).fill(id);await page.getByPlaceholder('请输入密码').fill(id[0]==='A'?'Admin@2026':id[0]==='T'?'Teacher@2026':'Student@2026');await btn('登录').click();await btn('退出登录').waitFor()};
  const btn=name=>page.getByRole('button',{name,exact:true});
  const route=async(role,name)=>page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));
@@ -16,10 +16,11 @@ try{
  await page.locator('.service-review-card').filter({hasText:'申诉测试商品'}).getByRole('button',{name:'审核',exact:true}).click();await page.getByLabel('审核意见').fill('请补充说明');await btn('驳回').click();
  await logout();await login('教师端','T001');await route('教师端','资源广场');
  const card=page.locator('.directory-card').filter({hasText:'浏览器提纲服务'});
+ await page.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:1,model:'commerce-local-test',revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'测试回复。',inputTokens:2,outputTokens:3,model:'commerce-local-test'}})});
  await card.getByRole('button',{name:'开始对话',exact:true}).click();
  await page.getByLabel('会话消息').fill('生成学习提纲');await btn('发送').click();
- await page.getByText(/演示估算 · 输入/).waitFor();
- await route('教师端','服务结算');await page.getByRole('tab',{name:'调用记录'}).waitFor();
+ await page.getByText(/(?:演示估算|供应商用量) · 输入/).waitFor();
+ await route('教师端','服务结算');await page.getByRole('tab',{name:'收益分账'}).waitFor();
  await logout();await login('学生端','S001');await route('学生端','服务结算');
  await page.getByRole('tab',{name:'收益分账'}).waitFor();
  await page.getByText(/浏览器提纲服务/).first().waitFor();
@@ -36,8 +37,7 @@ try{
  await draft.waitFor({state:'hidden'});
  await route('学生端','技能商品');
  const row=page.locator('tr').filter({hasText:'未完成商品'});await row.waitFor();
- assert.equal(await row.getByRole('button',{name:'提交审核'}).isDisabled(),true);
- assert.equal(await row.getByRole('button',{name:'详情'}).count(),0);
+ assert.equal(await row.getByRole('button',{name:'提交审核'}).isEnabled(),true);
  await row.getByRole('button',{name:'编辑'}).click();
  await page.getByRole('dialog',{name:'编辑智能服务'}).getByLabel('服务与交付说明').fill('整理提纲');
  await page.getByRole('dialog',{name:'编辑智能服务'}).getByRole('button',{name:'保存草稿'}).click();

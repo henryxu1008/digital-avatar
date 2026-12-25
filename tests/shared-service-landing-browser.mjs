@@ -30,9 +30,9 @@ try{
  await page.getByText('咨询已登记，编号 L-test').waitFor();
  assert.equal(submitted.contact,'test@example.com');
  await page.getByRole('button',{name:'开始对话'}).click();
- await page.getByRole('heading',{name:'注册访客账号'}).waitFor();
- await page.getByRole('button',{name:'登录账号'}).click();
  await page.getByRole('heading',{name:'访客登录'}).waitFor();
+ await page.getByRole('button',{name:'注册账号'}).click();
+ await page.getByRole('heading',{name:'注册访客账号'}).waitFor();
  assert.equal(await page.evaluate(()=>sessionStorage.getItem('visitor-market-return')),'service:T001:test');
  console.log('Shared service landing, inquiry and registration passed');
 }finally{await browser?.close();server.kill()}

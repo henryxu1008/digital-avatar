@@ -9,6 +9,7 @@ import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
 import {saveCommunityWork,myCommunityWorks,changeCommunityWork,reviewCommunityWork} from '../src/community.ts';
 let s=seedStore();const seller=activeUser(s,'S001'),admin=activeUser(s,'A001');
+const chatModel=s.models.find(m=>m.enabled)||s.models[0];Object.assign(chatModel,{name:'market-local-test',provider:'local',connection:{kind:'ollama',endpoint:'http://127.0.0.1:11434'},pointRates:{inputRate:'1',outputRate:'2'},inputs:['text'],outputs:['text'],tasks:['chat']});
 s=saveAvatarProfile(s,seller,{name:'公开提纲助手',intro:'整理提纲',visibility:'公开'});
 const avatarId=s.personal[seller.id].avatars.at(-1).id;
 s=bindSkill(s,seller,'builtin-outline',avatarId,true);
@@ -26,6 +27,7 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:chatModel.id,model:chatModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'公开提纲已生成。',inputTokens:12,outputTokens:8,model:chatModel.name}})});
  await p.addInitScript(()=>{
   window.__spoken=[];window.__copied=[];
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>window.__copied.push(text)}});
@@ -44,7 +46,7 @@ try{
  await p.getByText('公开作品正文',{exact:true}).waitFor();await p.goBack();
  await p.getByRole('heading',{name:'公开作品'}).waitFor();
  await btn('资源广场').click();
- await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
+ await p.getByRole('heading',{name:'资源广场'}).waitFor();await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();await p.getByLabel('会话消息').fill('请登录后继续');await btn('发送').click();await p.getByRole('button',{name:'账号密码',exact:true}).click();await p.getByPlaceholder('输入邮箱或账户编号').fill('V001');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  await p.getByLabel('输入工具说明').click();
  await p.getByText(/单个文件不超过 2 MB/).waitFor();
@@ -74,7 +76,7 @@ try{
  await btn('我的账户').click();await p.goBack();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  assert.equal(await p.getByLabel('会话消息').inputValue(),'整理课程提纲');
- await btn('发送').click();await p.getByText(/演示估算 · 输入/).waitFor();
+ await btn('发送').click();await p.getByText(/供应商用量 · 输入/).waitFor();
  await btn('复制').first().click();await p.getByText('已复制',{exact:true}).waitFor();
  assert.equal(await p.evaluate(()=>window.__copied.length),1);
  const log=p.locator('.market-chat-log');

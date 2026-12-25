@@ -29,19 +29,16 @@ try{
  await official.getByLabel('用途说明').fill('学习问答服务，按模型计费');
  await official.getByRole('button',{name:'发布设置'}).click();
  await official.getByLabel('计费方式').selectOption('model');await official.getByRole('button',{name:'保存并更新'}).click();
+ const modelConfig=await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2'));const m=s.models.find(x=>x.name==='test-model');return {modelId:m.id,model:m.name,inputRate:m.pointRates.inputRate,outputRate:m.pointRates.outputRate}}),managedCalls=[];
+ await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();if(body.action==='market-ai-chat')managedCalls.push(body);return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{...modelConfig,revision:1,enabled:true}]}:body.action==='market-ai-chat'?{text:'计费回答',model:'test-model',inputTokens:12,outputTokens:8}:{}})});
  await btn('退出登录').click();await p.goto(origin+'/#/visitor');await btn('资源广场').click();
  await p.locator('article').filter({hasText:'测试学习商品'}).getByRole('button',{name:'开始对话'}).click();
- await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
- await p.getByText('平台调用状态',{exact:true}).waitFor();
- if(await p.getByLabel('使用真实模型调用').count())throw Error('模型计费不应允许关闭真实调用');
- await p.getByLabel('API Key',{exact:true}).fill('test-key');
- await p.route('https://example.com/v1/chat/completions',async route=>{
-  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'POST,OPTIONS'};
-  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
-  return route.fulfill({headers,json:{choices:[{message:{content:'计费回答'}}],usage:{prompt_tokens:12,completion_tokens:8}}});
- });
- await p.getByLabel('会话消息').fill('你好');await p.locator('.market-selected-service').getByText(/输入 0.1 \/ 输出 0.3 积分/).waitFor();
+ await p.getByLabel('会话消息').fill('请登录后继续');await btn('发送').click();
+ await p.getByRole('button',{name:'账号密码',exact:true}).click();await p.getByPlaceholder('输入邮箱或账户编号').fill('V001');await p.getByPlaceholder('请输入密码').fill('Visitor@2026');await btn('登录访客端').click();
+ assert.equal(await p.getByLabel('API Key',{exact:true}).count(),0);
+ await p.getByLabel('会话消息').fill('你好');
  await btn('发送').click();await p.getByText('计费回答',{exact:true}).waitFor();
+ assert.equal(managedCalls.length,1);assert.equal(managedCalls[0].modelId,modelConfig.modelId);
  const usage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);
  assert.equal(usage.points,0.0036);assert.equal(usage.inputRate,'0.1000');
  console.log('Model pricing browser flow passed');
