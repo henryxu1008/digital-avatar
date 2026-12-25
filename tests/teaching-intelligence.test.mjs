@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seedStore,activeUser,courseIds} from '../src/identity.ts';
+import {seedStore,activeUser,courseIds,visibleCourseChats} from '../src/identity.ts';
 import {teachingContext,teachingMessages,parseTeachingResult,commitTeachingTurn,teachingQuote} from '../src/teaching-intelligence.ts';
+import {teacherAIStudyInsightPrompt} from '../src/teacher-ai-study-insight.ts';
 
 test('教学资料按问题排序，模型引用仅限所选原文',()=>{
  const files=[{material:'第一章.pdf',assetId:'a',sections:[{label:'1',text:'公共产品具有非竞争性。\n税收用于公共支出。'}]}];
@@ -35,4 +36,24 @@ test('教学模型结算校验权限、版本、费率及重复请求',()=>{
  assert.equal(commitTeachingTurn(s,activeUser(s,'S001'),input),s);
  assert.equal(commitTeachingTurn(s,teacher,{...input,hits:[{...input.hits[0],assetId:'old'}]}),s);
  assert.equal(commitTeachingTurn(s,teacher,{...input,modelFingerprint:'changed'}),s);
+});
+
+test('settled source-less class insight is an explicit teacher-only display, never ordinary course history',()=>{
+ const s=seedStore(),teacher=activeUser(s,'T001'),course=s.courses.find(c=>c.id===1),model=s.models[0];
+ Object.assign(model,{enabled:true,name:'test-model',connection:{kind:'cloud-compatible',endpoint:'https://example.com/v1'},pointRates:{inputRate:'1',outputRate:'2'}});
+ s.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,courseModels:{[course.id]:model.id}};
+ const insight=teacherAIStudyInsightPrompt(s,teacher,course,14);
+ assert.equal(insight.hasData,true);
+ const input={id:'class-insight-test',courseId:course.id,mode:'学情分析',question:insight.prompt,hits:[],modelId:model.id,modelFingerprint:JSON.stringify(model),result:{text:'{"answer":"教学建议","sources":[]}',inputTokens:100,outputTokens:50,model:'test-model'}};
+ const next=commitTeachingTurn(s,teacher,input),record=next.personal[teacher.id].courseChats.at(-1),byDisplay=x=>visibleCourseChats(x,teacher,course.id,{includeStudyInsight:true}).some(m=>m.time===record.time);
+ assert.notEqual(next,s);assert.deepEqual(record.sources,[]);assert.equal(record.a,'教学建议');assert.equal(next.teachingUsage[0].id,input.id);
+ assert.equal(byDisplay(next),true);assert.equal(visibleCourseChats(next,teacher,course.id).some(m=>m.time===record.time),false);
+ assert.equal(byDisplay({...next,teachingUsage:[]}),false);
+ assert.equal(byDisplay({...next,teachingUsage:next.teachingUsage.map(t=>({...t,inputTokens:t.inputTokens+1}))}),false);
+ assert.equal(visibleCourseChats(next,activeUser(next,'S001'),course.id,{includeStudyInsight:true}).some(m=>m.time===record.time),false);
+ assert.equal(byDisplay({...next,courses:next.courses.map(c=>c.id===course.id?{...c,teacherIds:[]}:c)}),false);
+ const withRecord=patch=>({...next,personal:{...next.personal,[teacher.id]:{...next.personal[teacher.id],courseChats:[{...record,...patch}]}}});
+ assert.equal(byDisplay(withRecord({mode:'课堂答疑'})),false);
+ assert.equal(byDisplay(withRecord({qaRef:{id:'fake',version:1,question:'fake'}})),false);
+ assert.equal(byDisplay(withRecord({q:'请基于以下匿名汇总数据，分析本课程学情并给教师可执行的教学建议。\n\n匿名课程学情数据：{"point":"PRIVATE"}'})),false);
 });

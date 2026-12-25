@@ -48,10 +48,13 @@ export function visibleQuizAttempts(s:Store,u:User,courseId:number){
  if(!cls)return [];
  return (s.quizAttempts||[]).filter(a=>a.courseId===courseId&&(actor.role==='学生端'?a.studentId===actor.id:actor.role==='教师端'&&cls.studentIds.includes(a.studentId)));
 }
-export function quizSummary(attempts:QuizAttempt[]){
+export function latestQuizAttempts(attempts:QuizAttempt[]){
  const latest=new Map<string,QuizAttempt>();
  for(const a of [...attempts].sort((x,y)=>y.createdAt.localeCompare(x.createdAt)))if(!latest.has(a.studentId+':'+a.questionId))latest.set(a.studentId+':'+a.questionId,a);
- const records=[...latest.values()],groups=new Map<string,QuizAttempt[]>();
+ return [...latest.values()];
+}
+export function quizSummary(attempts:QuizAttempt[]){
+ const records=latestQuizAttempts(attempts),groups=new Map<string,QuizAttempt[]>();
  for(const a of records){const rows=groups.get(a.point)||[];rows.push(a);groups.set(a.point,rows)}
  return {answered:records.length,correct:records.filter(a=>a.selected===a.correct).length,wrong:records.filter(a=>a.selected!==a.correct),points:[...groups].map(([point,rows])=>({point,total:rows.length,correct:rows.filter(a=>a.selected===a.correct).length}))};
 }

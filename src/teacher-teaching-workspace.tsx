@@ -6,7 +6,7 @@ import {handleCourseQARequests} from './course-qa-requests';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Course,Store,User,Work} from './identity';
-import {recordCourseChat,resolvePublishedCourseQA,visibleCourseChats,scopedState,sendStudyIntervention,canManageSharedCourseQA,normalizeCourseQAQuestion,saveCourseQA,teacherCourseQA} from './identity';
+import {activeClassStudentIds,recordCourseChat,resolvePublishedCourseQA,visibleCourseChats,scopedState,sendStudyIntervention,canManageSharedCourseQA,normalizeCourseQAQuestion,saveCourseQA,teacherCourseQA} from './identity';
 import {loadCourseFile} from './course-files';
 import {matchDocumentSections} from './course-file-meta';
 import type {DocumentHit} from './course-file-meta';
@@ -26,12 +26,15 @@ import {spendablePoints} from './wallet-allocation';
 import {persistEditorStore} from './local-persistence';
 import {contentBlocked} from './content-safety';
 import {requestTeachingAI} from './teaching-ai-client';
-import {teacherAIStudyInsightPrompt} from './teacher-ai-study-insight';
+import {isGeneratedStudyInsight,StudyInsightDraftStaleError,studyInsightDraftCurrent,teacherAIStudyInsightPrompt,validStudyInsightDraft} from './teacher-ai-study-insight';
+import type {StudyInsightDraft} from './teacher-ai-study-insight';
+import {translate} from './i18n';
+import type {ClassStudyDays} from './class-study-analysis';
 import {exportTeachingOutlinePpt,printTeachingOutlinePdf} from './teaching-outline-export';
 import {Eye,FileText} from 'lucide-react';
 import './teacher-teaching-workspace.css';
 
-type Props={store:Store;user:User;course:Course;courses:Course[];onCourse:(id:number)=>void;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onTool:(page:string,id:number)=>void;onNote:(id:string)=>void;onQA:(id:string,version:number)=>void;onCreateQA:(draft:{question:string;answer:string;source:string;requestIds?:string[];courseId?:number})=>void;onCreateQuiz:(draft:{question:string;material:string;explanation:string;point?:string;options?:string[];correct?:number})=>void};
+type Props={store:Store;user:User;course:Course;initialStudyInsightDays?:ClassStudyDays;courses:Course[];onCourse:(id:number)=>void;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onTool:(page:string,id:number)=>void;onNote:(id:string)=>void;onQA:(id:string,version:number)=>void;onCreateQA:(draft:{question:string;answer:string;source:string;requestIds?:string[];courseId?:number})=>void;onCreateQuiz:(draft:{question:string;material:string;explanation:string;point?:string;options?:string[];correct?:number})=>void};
 const modes=['备课','出题','答疑','批阅','学情分析'] as const;
 const reviewPromptPrefix='请基于已选课程资料整理定向复习建议：';
 const scene:Record<typeof modes[number],string>={备课:'课前预习',出题:'考前冲刺',答疑:'课堂答疑',批阅:'作业辅导',学情分析:'学情分析'};
@@ -55,22 +58,29 @@ const iconPaths:Record<string,string>={
  target:'M12 3a9 9 0 1 0 9 9 M12 7a5 5 0 1 0 5 5 M12 12l8-8 M16 4h4v4',
 };
 function TeachIcon({name}:{name:keyof typeof iconPaths}){return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={iconPaths[name]}/></svg>}
+const studyInsightOnly=(m:{mode:string;sources:string[]})=>m.mode==='学情分析'&&m.sources.length===0;
 function teachingAnswer(m:{mode:string;a:string;qaRef?:unknown;documentRef?:unknown;teachingResult?:unknown}){
  if(m.teachingResult)return m.a;
  const selected=modes.find(x=>scene[x]===m.mode)||'答疑';
  return m.qaRef||m.documentRef?m.a+'\n\n'+guidance[selected]:'未匹配到课程原文或已发布问答。请补充具体知识点，或检查所选资料。\n\n'+guidance[selected];
 }
 
-export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,setStore,notify,onTool,onNote,onQA,onCreateQA,onCreateQuiz}:Props){
+export function TeacherTeachingWorkspace({store,user,course,initialStudyInsightDays,courses,onCourse,setStore,notify,onTool,onNote,onQA,onCreateQA,onCreateQuiz}:Props){
  const storageKey='teacher-workspace:'+user.id+':'+course.id;
  const [initial]=useState(()=>{
-  try{const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(saved)return {
+  try{const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(saved){
+   const raw=typeof saved.question==='string'?saved.question:'';
+   const studyInsightDraft=validStudyInsightDraft(saved.studyInsightDraft)&&saved.studyInsightDraft.courseId===course.id&&saved.studyInsightDraft.classId===course.classId?saved.studyInsightDraft:undefined;
+   // Prior versions stored automatic study summaries without provenance and
+   // could include private topic labels. Do not restore those as sendable text.
+   const legacyInsight=!studyInsightDraft&&isGeneratedStudyInsight(raw);
+   return {
    sources:course.materials.filter(m=>!!course.materialAssets?.[m]&&(!Array.isArray(saved.sources)||saved.sources.includes(m))),
-   mode:modes.find(m=>m===saved.mode)||'备课' as const,
-   question:typeof saved.question==='string'?saved.question.slice(0,2000):'',
+   mode:legacyInsight?'学情分析' as const:modes.find(m=>m===saved.mode)||'备课' as const,
+   question:legacyInsight?'':raw.slice(0,2000),studyInsightDraft,studyInsightRefreshNeeded:legacyInsight||saved.studyInsightRefreshNeeded===true,
    citation:saved.citation&&course.materialAssets?.[saved.citation.material]?.id===saved.citation.assetId&&typeof saved.citation.label==='string'&&typeof saved.citation.excerpt==='string'&&saved.citation.excerpt.length<=800?saved.citation as DocumentHit:undefined
-  }}catch{}
-  return {sources:course.materials.filter(m=>!!course.materialAssets?.[m]),mode:'备课' as const,question:'',citation:undefined};
+  }}}catch{}
+  return {sources:course.materials.filter(m=>!!course.materialAssets?.[m]),mode:'备课' as const,question:'',citation:undefined,studyInsightDraft:undefined,studyInsightRefreshNeeded:false};
  });
  const [sources,setSources]=useState(initial.sources),[mode,setMode]=useState<typeof modes[number]>(initial.mode);
  const [sourceQuery,setSourceQuery]=useState('');
@@ -84,12 +94,13 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  const [prepPromptPickerOpen,setPrepPromptPickerOpen]=useState(false);
  const [historyLimit,setHistoryLimit]=useState(20);
  const [question,setQuestion]=useState(initial.question),[busy,setBusy]=useState(false),[backgroundGenerating,setBackgroundGenerating]=useState(false),[pendingTurn,setPendingTurn]=useState<{question:string;mode:string}|null>(null),[preview,setPreview]=useState<{name:string;label?:string}|null>(null);
+ const [studyInsightDraft,setStudyInsightDraft]=useState<StudyInsightDraft|undefined>(initial.studyInsightDraft),[studyInsightRefreshNeeded,setStudyInsightRefreshNeeded]=useState(initial.studyInsightRefreshNeeded);
  const [citation,setCitation]=useState<DocumentHit|undefined>(initial.citation);const questionRef=useRef<HTMLTextAreaElement>(null);
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null);
  const [reviewSend,setReviewSend]=useState<{sourceTime:number;recipient:string;material:string;message:string;published?:boolean;recipientCount?:number}|null>(null);
  const operation=useRef(0),activeOperation=useRef(false),historyAnchor=useRef<{height:number;top:number}|null>(null),fileCache=useRef(new Map<string,Promise<Awaited<ReturnType<typeof loadCourseFile>>['sections']>>());
  const abortRef=useRef<AbortController|null>(null),keepTurnRunning=useRef(false),latestStore=useRef(store);latestStore.current=store;
- useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({sources:sources.filter(m=>course.materials.includes(m)),mode,question,citation}))}catch{}},[storageKey,sources,mode,question,citation,course.materials]);
+ useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({sources:sources.filter(m=>course.materials.includes(m)),mode,question,citation,studyInsightDraft,studyInsightRefreshNeeded}))}catch{}},[storageKey,sources,mode,question,citation,course.materials,studyInsightDraft,studyInsightRefreshNeeded]);
  useEffect(()=>{if(citation&&(!sources.includes(citation.material)||course.materialAssets?.[citation.material]?.id!==citation.assetId))setCitation(undefined)},[citation,sources,course.materialAssets]);
  useEffect(()=>{setSources(old=>old.every(m=>course.materials.includes(m)&&!!course.materialAssets?.[m])?old:old.filter(m=>course.materials.includes(m)&&!!course.materialAssets?.[m]))},[course.materials,course.materialAssets]);
  const draftKey=storageKey+':outline';
@@ -103,8 +114,8 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  },[savedDraft,course.materials,course.materialAssets]);
  const messagesRef=useRef<HTMLDivElement>(null);
  const mounted=useRef(true);useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;if(!keepTurnRunning.current)abortRef.current?.abort()}},[]);
- const messages=visibleCourseChats(store,user,course.id),notes=notesFor(store,user).filter(n=>n.courseId===course.id&&noteSourceAllowed(store,user,n)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,5);
- const generatedQuizRows=messages.flatMap(m=>(m.teachingResult?.quizzes||[]).map((q:TeachingQuiz,i:number)=>({key:String(m.time)+':'+i,q,source:m.sources[0]||''})));
+ const messages=visibleCourseChats(store,user,course.id,{includeStudyInsight:true}),notes=notesFor(store,user).filter(n=>n.courseId===course.id&&noteSourceAllowed(store,user,n)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,5);
+ const generatedQuizRows=messages.filter(m=>!studyInsightOnly(m)).flatMap(m=>(m.teachingResult?.quizzes||[]).map((q:TeachingQuiz,i:number)=>({key:String(m.time)+':'+i,q,source:m.sources[0]||''})));
  const pendingQARequests=teacherCourseQARequests(store,user,course.id,false);
  const savedQuizTexts=new Set(teacherQuestions(store,user,course.id).map(q=>q.question.trim()));
  function openQuizReview(sourceTime:number,extra?:{key:string;q:TeachingQuiz;source:string}){
@@ -133,8 +144,12 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  useLayoutEffect(()=>{const el=messagesRef.current,anchor=historyAnchor.current;if(el&&anchor){el.scrollTop=anchor.top+el.scrollHeight-anchor.height;historyAnchor.current=null}},[historyLimit]);
  function moreHistory(){const el=messagesRef.current;if(el)historyAnchor.current={height:el.scrollHeight,top:el.scrollTop};setHistoryLimit(n=>n+20)}
  const cls=store.classes.find(c=>c.id===course.classId);
- const activeStudents=(cls?.studentIds||[]).filter(id=>store.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用'));
- const studyInsight=teacherAIStudyInsightPrompt(store,user,course);
+ const activeStudents=activeClassStudentIds(store,course.classId);
+ const insightDays=studyInsightDraft?.days??initialStudyInsightDays??7;
+ const studyInsight=teacherAIStudyInsightPrompt(store,user,course,insightDays);
+ const insightOutdated=!!studyInsightDraft&&(mode!=='学情分析'||!studyInsight.hasData||studyInsightDraft.courseId!==course.id||studyInsightDraft.classId!==course.classId||studyInsightDraft.prompt!==studyInsight.prompt||question.trim()!==studyInsightDraft.prompt);
+ const insightOpened=useRef(false);
+ useEffect(()=>{if(initialStudyInsightDays!==undefined&&!insightOpened.current){insightOpened.current=true;openStudyInsight(initialStudyInsightDays)}},[initialStudyInsightDays]);
  const courseWorks=scopedState(store,user).works.filter(w=>w.courseId===course.id);
  const pendingWorks=courseWorks.filter(w=>w.status==='待批阅').length;
  const pendingWorkRows=courseWorks.filter(w=>w.status==='待批阅');
@@ -178,10 +193,19 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
    setStore(s=>recordCourseChat(s,user,input));if(mounted.current){setQuestion('');setCitation(undefined);setHistoryLimit(20);if(loaded.unavailable.length)setFeedback('部分资料无法读取，已使用其余资料。');else if(!qa&&!hit)setFeedback('未匹配到资料原文，可补充章节名称或更具体的问题。');else setFeedback('当前暂无可用模型，已展示本地资料检索结果。')}
   }catch{if(mounted.current&&operation.current===token)setFeedback('发送失败，请检查资料后重试。问题已保留。')}finally{if(operation.current===token){keepTurnRunning.current=false;activeOperation.current=false;if(mounted.current){setBusy(false);setProgress(null)}}}
  }
+ function replaceQuestion(text:string){setQuestion(text);setStudyInsightDraft(undefined);setStudyInsightRefreshNeeded(false)}
+ function verifyStudyInsight(q:string,turnMode:typeof modes[number],draft?:StudyInsightDraft,needsRefresh=false){
+  if(!draft&&!needsRefresh&&!isGeneratedStudyInsight(q))return true;
+  if(!needsRefresh&&draft&&q===draft.prompt&&turnMode==='学情分析'&&studyInsightDraftCurrent(latestStore.current,user,course,draft))return true;
+  setStudyInsightRefreshNeeded(true);setFeedback(translate('匿名学情汇总已过期或范围已变化，未发送。请重新生成并核对当前数据。'));return false;
+ }
  async function send(inputQuestion?:string,inputMode?:typeof modes[number],qaRequest?:{question:string;requestIds:string[]}):Promise<TeachingResult|undefined>{
   // Retrieve course material locally, then let the configured model compose
   // the response using those excerpts and any matching published answer.
-  const turnMode=inputMode||mode,q=(inputQuestion??question).trim(),turnRoute=resolveModelRoute(store,user,teachingScenes[turnMode],course.id,true);
+  const turnMode=inputMode||mode,q=(inputQuestion??question).trim(),insightDraft=inputQuestion===undefined?studyInsightDraft:undefined;
+  const insightNeedsRefresh=inputQuestion===undefined&&studyInsightRefreshNeeded;
+  if(!q||!verifyStudyInsight(q,turnMode,insightDraft,insightNeedsRefresh))return;
+  const turnRoute=resolveModelRoute(store,user,teachingScenes[turnMode],course.id,true);
   if(turnRoute.modelId===undefined){if(inputQuestion||turnMode==='学情分析'){setFeedback(turnRoute.error||'当前没有可用的教学模型，请检查模型配置。');return}await sendLocal();return}
   const selectedModel=store.models.find(m=>m.id===turnRoute.modelId),connection=selectedModel&&modelConnection(selectedModel);
   const rates=selectedModel&&modelPointRates(store,selectedModel.id);
@@ -204,16 +228,21 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
    if(available<estimate){setFeedback('可用积分不足，预计需 '+estimate.toFixed(4)+' 积分。');return}
    const confirmation=turnMode==='学情分析'?'将匿名课程汇总数据发送至当前教学模型进行分析，不包含学生姓名、个人记录或对话。':'生成教学内容？所选原文将发送至平台模型服务。';
     if(!qaRequest&&!window.confirm(confirmation+' 预估 '+estimate.toFixed(4)+' 积分，实际按返回用量结算。继续吗？'))return;
-    setQuestionPromptPickerOpen(false);if(!qaRequest)setQuestion('');setCitation(undefined);setProgress(null);setPendingTurn({question:qaRequest?.question||q,mode:turnMode});setBackgroundGenerating(true);setFeedback('');
-   const result=await requestTeachingAI(store,user,course.id,selectedModel,turnMode,q,hits,messages,controller.signal);
+    // Recheck the same draft immediately before external handoff as well as
+    // before model selection. A changed roster/permissions/date needs review.
+    if(!verifyStudyInsight(q,turnMode,insightDraft,insightNeedsRefresh))return;
+    setQuestionPromptPickerOpen(false);if(!qaRequest)replaceQuestion('');setCitation(undefined);setProgress(null);setPendingTurn({question:qaRequest?.question||q,mode:turnMode});setBackgroundGenerating(true);setFeedback('');
+   const result=await requestTeachingAI(store,user,course.id,selectedModel,turnMode,q,hits,messages,controller.signal,insightDraft?()=>{
+    if(!mounted.current||!studyInsightDraftCurrent(latestStore.current,user,course,insightDraft))throw new StudyInsightDraftStaleError();
+   }:undefined);
    if(operation.current!==token)return;
    const current=latestStore.current,next=commitTeachingTurn(current,user,{id:crypto.randomUUID(),courseId:course.id,mode:turnMode,question:qaRequest?.question||q,hits,modelId:selectedModel.id,modelFingerprint:JSON.stringify(selectedModel),result,qaRequest});
-   if(next===current){if(mounted.current){if(!qaRequest&&!questionRef.current?.value.trim())setQuestion(q);setFeedback('课程权限、模型配置、余额或内容规则已变化，本轮未入账。请核对后重试。')}return}
+   if(next===current){if(mounted.current){if(!qaRequest&&!questionRef.current?.value.trim()){setQuestion(q);setStudyInsightDraft(insightDraft)}setFeedback('课程权限、模型配置、余额或内容规则已变化，本轮未入账。请核对后重试。')}return}
    persistEditorStore(next,current);latestStore.current=next;setStore(next);
    setHistoryLimit(20);
    if(mounted.current)setFeedback(loaded.unavailable.length?'已生成，部分资料无法读取。':'教学内容已生成，已保存到课程对话。');
    return next.personal[user.id].courseChats?.at(-1)?.teachingResult;
-  }catch(e){if(mounted.current&&operation.current===token){if(!qaRequest&&!questionRef.current?.value.trim())setQuestion(q);setFeedback(controller.signal.aborted?'已停止等待。模型服务可能已处理请求。':e instanceof Error?e.message:'生成失败，请重试。')}}
+  }catch(e){if(mounted.current&&operation.current===token){if(!qaRequest&&!questionRef.current?.value.trim()){setQuestion(q);setStudyInsightDraft(insightDraft);if(e instanceof StudyInsightDraftStaleError)setStudyInsightRefreshNeeded(true)}setFeedback(controller.signal.aborted?'已停止等待。模型服务可能已处理请求。':e instanceof StudyInsightDraftStaleError?translate(e.message):e instanceof Error?e.message:'生成失败，请重试。')}}
   finally{if(operation.current===token){keepTurnRunning.current=false;activeOperation.current=false;if(mounted.current){setBusy(false);setBackgroundGenerating(false);setPendingTurn(null);setProgress(null)}abortRef.current=null}}
  }
  function aiDraftStudentQuestion(studentQuestion:string,requestIds:string[]){
@@ -249,16 +278,17 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
   setStore(next);setDraft(null);setSavedDraft(null);notify('已保存至备课笔记，仅本人可见。');
  }
  const sourceRow=(name:string)=><div className={'teach-source-row'+(sources.includes(name)?' is-selected':'')} key={name}><label><input type="checkbox" checked={sources.includes(name)} disabled={busy||!course.materialAssets?.[name]} onChange={()=>toggle(name)}/><span><FileText size={15} aria-hidden="true"/> <span>{name}{!course.materialAssets?.[name]&&<small className="teach-missing-source">未上传原文</small>}</span></span></label><button type="button" aria-label={'预览 '+name} disabled={busy||!course.materialAssets?.[name]} onClick={()=>setPreview({name})}><Eye size={14} aria-hidden="true"/> 预览</button></div>;
- function editQuestion(q:string){if(question.trim()&&question!==q&&!window.confirm('用此问题替换当前未发送的内容？'))return;setQuestion(q);setFeedback('');requestAnimationFrame(()=>questionRef.current?.focus())}
+ function editQuestion(q:string){if(question.trim()&&question!==q&&!window.confirm('用此问题替换当前未发送的内容？'))return;replaceQuestion(q);setFeedback('');requestAnimationFrame(()=>questionRef.current?.focus())}
  function openAIQuestionReview(){
   if(question.trim()&&!window.confirm('会话输入框中已有内容。清空后选择新的出题要求吗？'))return;
-  setMode('出题');setQuestion('');setQuestionPromptPickerOpen(true);setQuizReviewSourceTime(undefined);setFeedback('请选择出题要求；选中后可修改指令，再发送给 AI。');setToolsOpen(false);
+  setMode('出题');replaceQuestion('');setQuestionPromptPickerOpen(true);setQuizReviewSourceTime(undefined);setFeedback('请选择出题要求；选中后可修改指令，再发送给 AI。');setToolsOpen(false);
   requestAnimationFrame(()=>{questionRef.current?.scrollIntoView({behavior:'smooth',block:'center'});questionRef.current?.focus()});
  }
- function openStudyInsight(){
-  if(!studyInsight.hasData){setFeedback('当前课程还没有可分析的自测、成绩或复习记录。');return}
-  if(question.trim()&&question!==studyInsight.prompt&&!window.confirm('会话输入框中已有内容。用当前课程的匿名学情摘要替换它吗？'))return;
-  setMode('学情分析');setQuestion(studyInsight.prompt);setFeedback('已将匿名课程汇总数据放入会话输入框，核对内容后发送即可。');setToolsOpen(false);
+ function openStudyInsight(days:ClassStudyDays=insightDays){
+  const current=teacherAIStudyInsightPrompt(latestStore.current,user,course,days);
+  if(!current.hasData){setFeedback('当前课程还没有可分析的自测、成绩或复习记录。');return}
+  if(question.trim()&&question!==current.prompt&&!window.confirm('会话输入框中已有内容。用当前课程的匿名学情摘要替换它吗？'))return;
+  setMode('学情分析');setQuestion(current.prompt);setStudyInsightDraft({courseId:course.id,classId:course.classId,days,prompt:current.prompt});setStudyInsightRefreshNeeded(false);setFeedback('已将匿名课程汇总数据放入会话输入框，核对内容后发送即可。');setToolsOpen(false);
   requestAnimationFrame(()=>{questionRef.current?.scrollIntoView({behavior:'smooth',block:'center'});questionRef.current?.focus()});
  }
  function loadWorkForAIReview(work:Work|undefined){
@@ -271,10 +301,10 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
    `学生作答：${item.answer||'（空）'}`
   ].filter(Boolean).join('\n')).join('\n\n'):`题目：${work.question}\n参考答案：${work.referenceAnswer||'未提供'}\n学生作答：${work.answer||'（空）'}`;
   const context=`请结合已选课程资料，对下面这份作业提供批阅建议。逐题说明建议得分、课程依据、遗漏或错误，并给出简洁评语草稿；最后汇总建议总分。资料不足时请明确指出。仅提供建议，不自动保存成绩或发布评语。\n\n课程：${course.name}\n作业：${work.title}\n学生：${student}\n\n${answers}`;
-  setReviewWorkId(work.id);setMode('批阅');setQuestion(context.slice(0,12000));setFeedback(context.length>12000?'作答内容较长，已截取前 12000 字，请检查后发送。':'');setToolsOpen(false);requestAnimationFrame(()=>{questionRef.current?.scrollIntoView({behavior:'smooth',block:'center'});questionRef.current?.focus()});
+  setReviewWorkId(work.id);setMode('批阅');replaceQuestion(context.slice(0,12000));setFeedback(context.length>12000?'作答内容较长，已截取前 12000 字，请检查后发送。':'');setToolsOpen(false);requestAnimationFrame(()=>{questionRef.current?.scrollIntoView({behavior:'smooth',block:'center'});questionRef.current?.focus()});
  }
  function prepareReviewPrompt(){
-  setMode('备课');setQuestion(reviewPromptPrefix+'列出复习重点、建议顺序和一个自查任务。只使用资料中有依据的内容，控制在 800 字以内。');setFeedback('已准备复习资料整理指令；可补充章节或知识点后发送。');requestAnimationFrame(()=>questionRef.current?.focus());
+  setMode('备课');replaceQuestion(reviewPromptPrefix+'列出复习重点、建议顺序和一个自查任务。只使用资料中有依据的内容，控制在 800 字以内。');setFeedback('已准备复习资料整理指令；可补充章节或知识点后发送。');requestAnimationFrame(()=>questionRef.current?.focus());
  }
  function openAIPrep(){
   setMode('备课');setPrepPromptPickerOpen(true);setQuestionPromptPickerOpen(false);setFeedback('');setToolsOpen(false);
@@ -315,11 +345,12 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
      {shownMessages.map(m=><article key={m.time}>
       <small className="teach-message-meta">{modes.find(x=>scene[x]===m.mode)||m.mode} · {new Date(m.time).toLocaleString('zh-CN')}</small>
       <p className="teach-question">{m.q}</p><div className="teach-answer"><ModelTestResponse text={teachingAnswer(m)} organize/>
-       {m.teachingResult?.lesson&&m.teachingResult.lesson!==m.a&&<details className="teach-outline-details"><summary>查看教案草稿</summary><ModelTestResponse text={m.teachingResult.lesson} organize/></details>}
-        {!!m.teachingResult?.quizzes.length&&<div className="teach-generated-list"><div className="teach-generated-head"><b>生成题目 · {m.teachingResult.quizzes.length} 道</b><button type="button" onClick={()=>openQuizReview(m.time)}>审核题目</button></div>{m.teachingResult.quizzes.map((q:TeachingQuiz,i:number)=><div className="teach-generated-item" key={i}><span>{i+1}. {q.question}</span><small>{savedQuizTexts.has(q.question.trim())?'已加入题库':'待整理'}</small></div>)}</div>}
+       {!studyInsightOnly(m)&&m.teachingResult?.lesson&&m.teachingResult.lesson!==m.a&&<details className="teach-outline-details"><summary>查看教案草稿</summary><ModelTestResponse text={m.teachingResult.lesson} organize/></details>}
+        {!studyInsightOnly(m)&&!!m.teachingResult?.quizzes.length&&<div className="teach-generated-list"><div className="teach-generated-head"><b>生成题目 · {m.teachingResult.quizzes.length} 道</b><button type="button" onClick={()=>openQuizReview(m.time)}>审核题目</button></div>{m.teachingResult.quizzes.map((q:TeachingQuiz,i:number)=><div className="teach-generated-item" key={i}><span>{i+1}. {q.question}</span><small>{savedQuizTexts.has(q.question.trim())?'已加入题库':'待整理'}</small></div>)}</div>}
        {m.qaRequest&&<section className="teach-qa-review-inline"><header><b>学生疑问 · 审核后处理</b><small>核对 AI 拟答与上方资料来源，确认后再向学生提供。</small></header><label>标准答案<textarea maxLength={5000} value={qaReviewAnswers[m.time]??m.teachingResult?.answer??m.a} onChange={e=>setQaReviewAnswers(old=>({...old,[m.time]:e.target.value}))}/><small>{(qaReviewAnswers[m.time]??m.teachingResult?.answer??m.a).length}/5000 字</small></label>{m.qaRequest.requestIds.some(id=>store.courseQARequests?.some(row=>row.id===id&&!row.handledAt))?<div className="teach-qa-review-actions"><button type="button" onClick={()=>markReviewedQuestionHandled(m)}>只标记已处理</button><button type="button" className="primary" onClick={()=>publishReviewedQuestion(m)}>审核通过并启用答案</button></div>:<small className="teach-qa-review-done">此疑问已处理</small>}</section>}
        <div className="teach-answer-actions">
-        {m.teachingResult&&<>
+        {studyInsightOnly(m)&&m.teachingResult&&<small>{m.modelUsage?.model} · {m.modelUsage?.points.toFixed(4)} 积分</small>}
+        {!studyInsightOnly(m)&&m.teachingResult&&<>
          {m.teachingResult.lesson&&<><button onClick={()=>{const d={title:(course.name+' · 教案提纲').slice(0,120),content:m.teachingResult!.lesson!};const versions=m.sourceVersions||{};const materials=m.sources;setDraftSources(materials);setSavedDraft({...d,sources:materials,versions});setDraft(d)}}>编辑教案草稿</button><button onClick={()=>{void exportTeachingOutlinePpt((course.name+' · 教学提纲').slice(0,120),m.teachingResult!.lesson!).catch(e=>setFeedback(e instanceof Error?e.message:'PPT 导出失败，请重试。'))}}>导出 PPT</button><button onClick={()=>{try{printTeachingOutlinePdf((course.name+' · 教学提纲').slice(0,120),m.teachingResult!.lesson!)}catch(e){setFeedback(e instanceof Error?e.message:'PDF 导出失败，请重试。')}}}>保存 PDF</button></>}
          {m.teachingResult.citations.map((h,i)=><button key={i} onClick={()=>setPreview({name:h.material,label:h.label})}>来源 {i+1} · {h.label}</button>)}
          {m.teachingResult.qa&&<button onClick={()=>onCreateQA({...m.teachingResult!.qa!,source:m.teachingResult!.citations[0]?.material||m.sources[0]})}>整理为课程问答</button>}
@@ -343,10 +374,11 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
     {citation&&<div className="teach-citation-context"><span>引用原文 · {citation.material} / {citation.label}</span><button disabled={busy} onClick={()=>setCitation(undefined)}>移除引用</button></div>}
     {busy&&<div className="teach-read-progress" role="status">{progress?<><span>读取资料 {progress.done}/{progress.total}</span><progress value={progress.done} max={progress.total}/></>:<span>{backgroundGenerating?'已发送 · 正在后台生成，可继续输入':'正在准备教学内容'}</span>}<button onClick={cancelReading}>{progress?'取消读取':'停止等待'}</button></div>}
     {feedback&&<p className="teach-feedback" role="status">{feedback}</p>}
+    {(insightOutdated||studyInsightRefreshNeeded)&&<div className="teach-study-insight-refresh"><p role="status">自动汇总需要重新生成并核对，旧汇总不会发送。也可以清空输入后手工提问。</p><button type="button" disabled={busy||!studyInsight.hasData} onClick={()=>openStudyInsight()}>重新生成匿名摘要</button></div>}
     {mode==='批阅'&&<div className="teach-review-work-picker"><label>待批阅作业<select aria-label="选择待批阅作业" value={reviewWork?.id||''} onChange={e=>setReviewWorkId(Number(e.target.value)||undefined)}><option value="" disabled>请选择待批阅作业</option>{pendingWorkRows.map(work=><option key={work.id} value={work.id}>{work.title} · {store.users.find(u=>u.id===work.studentId)?.name||work.studentId}</option>)}</select></label><button type="button" disabled={!reviewWork||busy} onClick={()=>loadWorkForAIReview(reviewWork)}>载入到对话框</button></div>}
-    {prepPromptPickerOpen&&mode==='备课'&&<section className="teach-question-prompt-picker" aria-label="AI 备课示例"><div className="teach-question-prompt-heading"><div><span>AI 备课</span><b>从一个备课示例开始</b><small>点击示例填入下方输入框，可继续修改后发送。</small></div><button type="button" aria-label="收起备课示例" onClick={()=>setPrepPromptPickerOpen(false)}>×</button></div><div className="teach-question-prompt-options">{modeGuides['备课'].prompts.map((prompt,index)=><button type="button" className={'teach-question-prompt-option'+(question===prompt?' is-selected':'')} key={prompt} disabled={busy} aria-pressed={question===prompt} onClick={()=>{setQuestion(prompt);setFeedback('');requestAnimationFrame(()=>questionRef.current?.focus())}}><span>{String(index+1).padStart(2,'0')}</span><b>{prompt}</b><i aria-hidden="true">{question===prompt?'✓':'＋'}</i></button>)}</div></section>}
-    {questionPromptPickerOpen&&mode==='出题'&&<section className="teach-question-prompt-picker" aria-label="出题提示"><div className="teach-question-prompt-heading"><div><span>AI 出题</span><b>选择一个出题方向</b><small>选择后会在当前会话生成题目，生成后可直接审校。</small></div><button type="button" aria-label="关闭出题提示" onClick={()=>setQuestionPromptPickerOpen(false)}>×</button></div><div className="teach-question-prompt-options">{modeGuides['出题'].prompts.map((prompt,index)=><button type="button" className="teach-question-prompt-option" key={prompt} disabled={busy} onClick={()=>{setQuestion(prompt);setQuestionPromptPickerOpen(false);setFeedback('正在准备出题请求…');void send(prompt,'出题')}}><span>{String(index+1).padStart(2,'0')}</span><b>{prompt}</b><i aria-hidden="true">→</i></button>)}</div></section>}
-    <form onSubmit={e=>{e.preventDefault();void send()}}><textarea ref={questionRef} aria-label="教学问题" placeholder={backgroundGenerating?'可继续输入下一条教学问题':'输入教学问题或备课要求'} maxLength={mode==='批阅'?12000:2000} disabled={busy&&!backgroundGenerating} value={question} onChange={e=>{setQuestion(e.target.value);setFeedback('')}} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/>
+    {prepPromptPickerOpen&&mode==='备课'&&<section className="teach-question-prompt-picker" aria-label="AI 备课示例"><div className="teach-question-prompt-heading"><div><span>AI 备课</span><b>从一个备课示例开始</b><small>点击示例填入下方输入框，可继续修改后发送。</small></div><button type="button" aria-label="收起备课示例" onClick={()=>setPrepPromptPickerOpen(false)}>×</button></div><div className="teach-question-prompt-options">{modeGuides['备课'].prompts.map((prompt,index)=><button type="button" className={'teach-question-prompt-option'+(question===prompt?' is-selected':'')} key={prompt} disabled={busy} aria-pressed={question===prompt} onClick={()=>{replaceQuestion(prompt);setFeedback('');requestAnimationFrame(()=>questionRef.current?.focus())}}><span>{String(index+1).padStart(2,'0')}</span><b>{prompt}</b><i aria-hidden="true">{question===prompt?'✓':'＋'}</i></button>)}</div></section>}
+    {questionPromptPickerOpen&&mode==='出题'&&<section className="teach-question-prompt-picker" aria-label="出题提示"><div className="teach-question-prompt-heading"><div><span>AI 出题</span><b>选择一个出题方向</b><small>选择后会在当前会话生成题目，生成后可直接审校。</small></div><button type="button" aria-label="关闭出题提示" onClick={()=>setQuestionPromptPickerOpen(false)}>×</button></div><div className="teach-question-prompt-options">{modeGuides['出题'].prompts.map((prompt,index)=><button type="button" className="teach-question-prompt-option" key={prompt} disabled={busy} onClick={()=>{replaceQuestion(prompt);setQuestionPromptPickerOpen(false);setFeedback('正在准备出题请求…');void send(prompt,'出题')}}><span>{String(index+1).padStart(2,'0')}</span><b>{prompt}</b><i aria-hidden="true">→</i></button>)}</div></section>}
+    <form onSubmit={e=>{e.preventDefault();void send()}}><textarea ref={questionRef} aria-label="教学问题" placeholder={backgroundGenerating?'可继续输入下一条教学问题':'输入教学问题或备课要求'} maxLength={mode==='批阅'?12000:2000} disabled={busy&&!backgroundGenerating} value={question} onChange={e=>{const text=e.target.value;setQuestion(text);setFeedback('');if(!text.trim()||!studyInsightDraft&&!isGeneratedStudyInsight(text)){setStudyInsightDraft(undefined);setStudyInsightRefreshNeeded(false)}}} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/>
      <div className="teach-compose-actions"><button type="button" className="teach-review-shortcut" disabled={busy||!sources.length} onClick={prepareReviewPrompt}>AI 整理复习资料</button><small>{backgroundGenerating?'当前内容已发送 · 可继续输入，完成后发送下一条':mode==='学情分析'?'基于匿名课程汇总数据 · Ctrl/⌘ + Enter 发送':sources.length?'结合所选课程资料 · Ctrl/⌘ + Enter 发送':'请先勾选课程资料'}</small><button className="primary" disabled={busy||!question.trim()||(mode!=='学情分析'&&!sources.length)}>{backgroundGenerating?'生成中…':busy?'处理中…':'发送'}</button></div></form>
    </section>
     <section className="teach-panel teach-tools" aria-label="教学工具"><div className="teach-tools-heading"><h2>教学工具</h2><button type="button" onClick={()=>setToolsOpen(false)} aria-label="收起教学工具">×</button></div>
@@ -355,7 +387,7 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
     <button type="button" className="teach-tool teach-tool-link" disabled={busy||!sources.length} onClick={openAIQuestionReview}><span className="teach-tool-icon"><TeachIcon name="quiz"/></span><span><b>AI 出题</b><small>{sources.length?'选择出题方向，生成后直接在会话中审校':'请先勾选课程资料'}</small></span><span className="teach-tool-arrow" aria-hidden="true">›</span></button>
     <button type="button" className="teach-tool teach-tool-link" disabled={!pendingQARequests.length||busy||!sources.length} onClick={()=>setQaReviewLaunch(value=>value+1)} aria-label={pendingQARequests.length?`AI 学生疑问整理，${pendingQARequests.length} 组待处理`:'当前没有待处理的学生疑问'}><span className="teach-tool-icon"><TeachIcon name="qa"/></span><span><b>AI 学生疑问整理{pendingQARequests.length?' · '+pendingQARequests.length+' 组待处理':''}</b><small>{!pendingQARequests.length?'当前课程暂无待处理问题':!sources.length?'请先勾选课程资料':'结合已选资料拟答，审核后加入问答库'}</small></span><span className="teach-tool-arrow" aria-hidden="true">›</span></button>
     <button type="button" className="teach-tool teach-tool-link" disabled={!pendingWorks} onClick={()=>loadWorkForAIReview(pendingWorkRows[0])} aria-label={pendingWorks?`AI 辅助批阅，${pendingWorks} 份待批阅作业`:'当前没有待批阅作业'}><span className="teach-tool-icon"><TeachIcon name="check"/></span><span><b>AI 辅助批阅{pendingWorks>0?' · '+pendingWorks+' 份待批阅':''}</b><small>{pendingWorks?'载入学生作答，在会话中结合课程资料生成批阅建议':'当前课程暂无待批阅作业'}</small></span><span className="teach-tool-arrow" aria-hidden="true">›</span></button>
-    <button type="button" className="teach-tool teach-tool-link" disabled={!studyInsight.hasData||busy} onClick={openStudyInsight} aria-label={studyInsight.hasData?'AI 学情分析，打开会话并预填匿名课程汇总数据':'暂无课程学习记录可分析'}><span className="teach-tool-icon"><TeachIcon name="chart"/></span><span><b>AI 学情分析</b><small>{studyInsight.hasData?studyInsight.summary:'暂无自测、成绩或复习记录'}</small></span><span className="teach-tool-arrow" aria-hidden="true">›</span></button>
+    <button type="button" className="teach-tool teach-tool-link" disabled={!studyInsight.hasData||busy} onClick={()=>openStudyInsight()} aria-label={studyInsight.hasData?'AI 学情分析，打开会话并预填匿名课程汇总数据':'暂无课程学习记录可分析'}><span className="teach-tool-icon"><TeachIcon name="chart"/></span><span><b>AI 学情分析</b><small>{studyInsight.hasData?studyInsight.summary:'暂无自测、成绩或复习记录'}</small></span><span className="teach-tool-arrow" aria-hidden="true">›</span></button>
     </div>
     <CourseQARequestPanel store={store} user={user} courseId={course.id} setStore={setStore} notify={notify} onAIDraft={aiDraftStudentQuestion} disabled={busy||!sources.length} launchToken={qaReviewLaunch}/>
     <h2 className="teach-recent-title">最近备课笔记</h2>

@@ -8,13 +8,13 @@ import type {QuizAttempt} from './course-quiz.ts';
 export type ReviewRecord={startedAt:string;reviewedAt?:string};
 export type ReviewStatus='待复习'|'复习中'|'已完成复习'|'待自测验证'|'已通过自测';
 export type ReviewRow={id:string;courseId:number;material?:string;point?:string;title:string;source:'作业与测验'|'自主自测';sourceTitle:string;answer:string;reference?:string;explanation:string;grade?:string;workId?:number;workItemId?:string;quizId?:string;quizVersion?:number;studioArtifactId?:string;status:ReviewStatus;testIds:string[]};
-export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[]):ReviewRow[]{
+export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[],attemptFilter?:(attempt:QuizAttempt)=>boolean):ReviewRow[]{
  const v=activeUser(s,viewer.id),u=activeUser(s,studentId);
  if(!v||u?.role!=='学生端'||!(v.role==='教师端'||v.role==='学生端'&&v.id===u.id))return [];
  const allowed=cids.filter(cid=>courseIds(s,v).includes(cid)&&courseIds(s,u).includes(cid));
  const records=s.personal[u.id]?.reviewRecords||{},works=scopedState(s,u).works.filter(w=>allowed.includes(w.courseId)),rows:ReviewRow[]=[];
  for(const cid of allowed){
- const attempts=studyEvidence(s,v,u.id,cid).attempts,questions=studentQuestions(s,u,cid);
+ const evidence=studyEvidence(s,v,u.id,cid).attempts,attempts=attemptFilter?evidence.filter(attemptFilter):evidence,questions=studentQuestions(s,u,cid);
  const latest=(id:string,version?:number)=>attempts.filter(a=>a.questionId===id&&(version===undefined||a.version===version)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
  const status=(id:string,testIds:string[],since?:string,quizVersion?:number):ReviewStatus=>{
  const r=records[id],start=r?.startedAt||since;

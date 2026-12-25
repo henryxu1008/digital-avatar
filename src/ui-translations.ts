@@ -2187,4 +2187,87 @@ AI 针对性复习|AI targeted review
 AI 整理复习资料|AI organizes review materials
 Studio 创作|Studio creation
 Token 费率待完善|Token rate needs to be improved
+· 提交|· Submitted
+· 活跃|· Active
+· 自测|· Self-tests
+· 资源完成|· Resources completed
+人参加|students participated
+人参加自测，|students took self-tests;
+人暂无自测记录。|students have no self-test records.
+人有时间可核的学习或提交记录|students have timestamped learning or submission records
+人活跃|students active
+份已提交，分母为已分配记录|submitted of assigned records
+份；不同作业与测验按成绩记录计算，不跨课程平均。|records; each assignment or assessment is counted as a grade record, without averaging across courses.
+作业与测验提交率|Assignment and assessment submission rate
+其他自测（未关联课程题库）|Other self-tests (not linked to course question bank)
+发起全班教学干预|Start class intervention
+只描述已发布的课程成绩记录，不是学生排名。|Shows published course grade records only, not a student ranking.
+可以先布置学习任务或邀请学生完成自测。没有记录不代表学生未掌握。|Assign a learning task or invite students to take a self-test. No records do not imply lack of mastery.
+向当前课程全班安排复习或定向答疑。进入原有教学干预表单后才可确认发布。|Plan revision or targeted support for this course's entire class. Review and confirm in the existing intervention form before publishing.
+在班学生|Enrolled students
+在班学生按名册展示；仅查看授权课程的原学情详情。|Students are shown in roster order. Open individual learning details only for the authorized course.
+天|days
+天统计学习行为（|days of learning activity (
+天行为及全部历史学习记录）预填到原教学工作台。不会自动发送，核对后由教师决定是否使用教学模型。|days of activity and all visible historical learning records) in the teaching workspace. Nothing is sent automatically; review and choose whether to use the teaching model.
+学习行为时间范围|Learning activity window
+学习行为趋势|Learning activity trend
+学生参与明细|Student participation
+将当前课程的匿名汇总（近|Pre-fill an anonymous summary for this course (last
+已参加自测|has taken a self-test
+已发布成绩分布|Published grade distribution
+当前启用学籍，按学生去重|Currently active enrollment, unique students
+当前课程暂无可分析的学习记录|No analyzable learning records in this course
+打开 AI 学情分析|Open AI learning analysis
+按学生与题目的最近一次作答统计。|Uses each student's most recent response to each question.
+按当前教师授权的单个班级与课程统计，查看参与、作业、自测及知识点进展。|Review participation, assignments, self-tests and knowledge progress for one class and course you are authorized to teach.
+教学支持|Teaching support
+暂无|No
+暂无可分析的授权班级课程，请联系管理员分配授课范围。|No authorized class course to analyze. Ask an administrator to assign teaching access.
+暂无可分析的记录|No analyzable records
+暂无启用的在班学生。|No active enrolled students.
+暂无在班学生|No enrolled students
+暂无已分配的作业或测验|No assigned homework or assessments
+暂无有效已发布成绩，暂不计算分布。|No valid published grades; distribution unavailable.
+暂无自测作答，不能评价掌握情况|No self-test responses; mastery cannot be assessed
+暂无自测记录|no self-test records
+有|has
+有效成绩均值|Mean valid grade
+有记录的答疑、自测、学习资源完成、作业提交计入行为。历史已提交但无时间的记录不会计入趋势。|Recorded questions, self-tests, completed learning resources and submissions count as activity. Historically submitted work without timestamps is excluded from trends.
+查看全部学生学情|View all student learning records
+查看学情|View learning details
+样本不足或未关联题库|Insufficient sample or no course question-bank link
+根据已看到的数据决定下一步，由教师复核和确认。|Choose the next step from the observed data, with teacher review and confirmation.
+每天的活跃学生人数，同一学生当天只计一次。|Daily active students, counting each student only once per day.
+每日行为明细|Daily activity details
+活动 ·|activity ·
+活跃|Active
+活跃学生|Active students
+班级复习建议|Class revision suggestion
+班级学情概览|Class learning overview
+班级教学干预|Class intervention
+班级课程|Class course
+的学生学情|'s learning details
+知识点观察|Knowledge-point observations
+统计有效分数|Valid grades:
+统计来源：当前工作台可见的已保存记录，部分数据仅保存在本浏览器，不代表全校或其他设备的完整数据。|Source: saved records visible to this workspace. Some data exists only in this browser; this is not a complete school-wide or cross-device record.
+继续观察|Continue observing
+自测正确率|Self-test accuracy
+至|to
+至少 3 道最近作答且覆盖 2 位学生才作为班级观察线索；这是教学参考，不代表掌握程度或因果结论。未关联课程题库的自测只做匿名合计，不显示个人主题。|At least three latest answers from two students are required as an observation signal; this informs teaching but is not a mastery or causal conclusion. Self-tests unlinked to the course question bank appear only as anonymous totals, without personal topics.
+达到观察样本下限|Meets minimum observation sample
+近|Last
+还没有可用的自测作答，暂不判断薄弱知识点。|No usable self-test answers. Weak knowledge points cannot yet be assessed.
+道最近作答 ·|latest answers ·
+道最近作答 · 覆盖|latest answers · covers
+问答|Questions
+项待复习|review items pending
+项记录|records
+）；作业、自测及成绩使用本课程全部可见记录。|); assignments, self-tests and grades use all visible records in this course.
+学情分析视图|Learning analytics view
+学生学情|Student learning
+班级学情|Class learning
+按授权班级、课程及学生查看学习记录，发起教学干预。|Review learning records for authorized classes, courses and students, and plan teaching interventions.
+匿名学情汇总已过期或范围已变化，未发送。请重新生成并核对当前数据。|The anonymous learning summary is stale or its scope has changed. Nothing was sent. Regenerate and review the current data.
+自动汇总需要重新生成并核对，旧汇总不会发送。也可以清空输入后手工提问。|Regenerate and review this automatic summary. The old summary will not be sent. You can also clear the input and ask a question manually.
+重新生成匿名摘要|Regenerate anonymous summary
 `;
