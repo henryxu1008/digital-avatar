@@ -63,7 +63,7 @@ test('studio gateway validates output before charging and replays a receipt',asy
  const gateway=createSkillGateway({env,redis,fetcher});
  const config={kind:'cloud-compatible',endpoint:'https://model.example/v1',model:'test-model',inputRate:'2',outputRate:'4'};
  assert.equal((await gateway(req('A001','管理端',{action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'secret'},['models:manage']))).status,200);
- const body={action:'course-ai-studio',modelId:9,revision:1,courseId:1,id:'studio-test-12345678',input:JSON.stringify({question:'生成闪卡',kind:'记忆闪卡',sources})};
+ const body={action:'course-ai-studio',modelId:9,revision:1,courseId:1,id:'studio-test-12345678',input:JSON.stringify({question:'生成闪卡',kind:'记忆闪卡',cardCount:4,sources})};
  const send=()=>gateway(req('S001','学生端',body));
  assert.equal((await send()).status,502);assert.equal(Number(db.get('wallet:units:S001')),1000000);
  valid=true;assert.equal((await send()).status,200);assert.equal(Number(db.get('wallet:units:S001')),996000);

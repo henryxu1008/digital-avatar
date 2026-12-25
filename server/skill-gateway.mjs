@@ -844,7 +844,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
  }else{
   url+='/chat/completions';if(key)headers.Authorization='Bearer '+key;
   body={model:c.model,messages,stream:false,...(provider?{}:{max_tokens:options.maxOutputTokens||1024})};
-  // Leave thinking mode at the provider default.
+  if(c.model.toLowerCase().includes('qwen')&&(options.quickAvatarReply||options.quickCourseQuiz))body.enable_thinking=false;
  }
  let res;
  const host=new URL(url).hostname;

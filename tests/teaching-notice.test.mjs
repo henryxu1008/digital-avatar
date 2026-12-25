@@ -5,7 +5,7 @@ import {activeUser,publishNotice,withdrawNotice,scopedState} from '../src/identi
 
 test('notice withdrawal preserves audit and removes student access',()=>{
  const s=legacySeedStore(),teacher=activeUser(s,'T001'),other=activeUser(s,'T002'),student=activeUser(s,'S001');
- const published=publishNotice(s,teacher,'C01','课堂标题','课堂安排');
+ const published=publishNotice(s,teacher,['C01'],'课堂标题','课堂安排');
  const id=published.notices[0].id;
  assert.notEqual(published,s);
  assert.equal(withdrawNotice(published,other,id),published);

@@ -32,10 +32,11 @@ test('draft deletion, comment ownership and revoked sources',()=>{
  const input={sourceId:'src',title:'作品',description:'介绍'};
  let draft=saveCommunityWork(s,a,input),id=myCommunityWorks(draft,a)[0].id;
  assert.equal(deleteCommunityDraft(draft,b,id),draft);assert.equal(myCommunityWorks(deleteCommunityDraft(draft,a,id),a).length,0);
+ s=draft;
  s=changeCommunityWork(s,a,id,'submit',true);
  const revoked={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],learningArtifacts:[]}}};
  assert.equal(reviewCommunityWork(revoked,admin,id,true,'通过'),revoked);
- s=reviewCommunityWork(s,admin,id,true,'通过');s=interactCommunity(s,b,id,'评论','建议');
+ s=reviewCommunityWork(s,admin,id,true,'通过');s=interactCommunity(s,b,id,'评论','案例清晰');
  const comment=s.communityInteractions[0].id;
  assert.equal(removeCommunityComment(s,a,comment),s);s=removeCommunityComment(s,b,comment);assert.equal(communityActivity(s,b,id).comments.length,0);
  const hidden={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],learningArtifacts:[]}}};
