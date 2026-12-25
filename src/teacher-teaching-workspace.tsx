@@ -233,7 +233,7 @@ export function TeacherTeachingWorkspace({store,user,course,initialStudyInsightD
     if(!verifyStudyInsight(q,turnMode,insightDraft,insightNeedsRefresh))return;
     setQuestionPromptPickerOpen(false);if(!qaRequest)replaceQuestion('');setCitation(undefined);setProgress(null);setPendingTurn({question:qaRequest?.question||q,mode:turnMode});setBackgroundGenerating(true);setFeedback('');
    const result=await requestTeachingAI(store,user,course.id,selectedModel,turnMode,q,hits,messages,controller.signal,insightDraft?()=>{
-    if(!studyInsightDraftCurrent(latestStore.current,user,course,insightDraft))throw new StudyInsightDraftStaleError();
+    if(!mounted.current||!studyInsightDraftCurrent(latestStore.current,user,course,insightDraft))throw new StudyInsightDraftStaleError();
    }:undefined);
    if(operation.current!==token)return;
    const current=latestStore.current,next=commitTeachingTurn(current,user,{id:crypto.randomUUID(),courseId:course.id,mode:turnMode,question:qaRequest?.question||q,hits,modelId:selectedModel.id,modelFingerprint:JSON.stringify(selectedModel),result,qaRequest});

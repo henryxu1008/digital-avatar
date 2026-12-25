@@ -28,7 +28,7 @@ try{
  s.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,courseModels:{1:model.id}};
  browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[],modelRequests=[],outside=[];
- let mockStatus=false,statusRequests=0;
+ let mockStatus=false,statusRequests=0,holdStatus,releaseStatus,heldStatusArrived;
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
@@ -36,7 +36,7 @@ try{
   if(request.method()==='POST'&&url.pathname==='/api/skill-gateway'){
    const action=request.postDataJSON()?.action;
    if(action==='course-ai-teaching'){modelRequests.push(action);return route.abort()}
-   if(mockStatus&&action==='course-ai-status'){statusRequests++;return route.fulfill({json:{config:{modelId:model.id,model:model.name,revision:1,enabled:true,inputRate:'1',outputRate:'2'}}})}
+   if(mockStatus&&action==='course-ai-status'){statusRequests++;if(holdStatus){heldStatusArrived?.();await holdStatus}return route.fulfill({json:{config:{modelId:model.id,model:model.name,revision:1,enabled:true,inputRate:'1',outputRate:'2'}}})}
   }
   if(request.method()==='POST'&&/(model|completion|teaching-ai|responses)/i.test(url.pathname)){modelRequests.push(url.pathname);return route.abort()}
   return route.continue();
@@ -131,6 +131,17 @@ try{
  const handoff=await page.evaluate(async({model,prompt})=>{const {requestTeachingAI}=await import('/src/teaching-ai-client.ts');const store=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),teacher=store.users.find(u=>u.id==='T001');let checks=0;
   try{await requestTeachingAI(store,teacher,1,model,'学情分析',prompt,[],[{role:'user',content:prompt}],new AbortController().signal,()=>{if(++checks===2)throw Error('fixture-scope-changed')});return {checks,unexpected:true}}catch(e){return {checks,error:e.message}}},{model,prompt:currentPrompt});
  mockStatus=false;assert.deepEqual(handoff,{checks:2,error:'fixture-scope-changed'});assert.equal(statusRequests,1);
+ // A confirmed automatic summary is not yet sent while capability metadata
+ // is being read. Leaving its workspace must stop that unsent handoff.
+ mockStatus=true;holdStatus=new Promise(resolve=>releaseStatus=resolve);
+ const arrived=new Promise(resolve=>heldStatusArrived=resolve);
+ page.once('dialog',d=>d.accept());await teaching.getByRole('button',{name:'发送',exact:true}).click();
+ await Promise.race([arrived,new Promise((_,reject)=>setTimeout(()=>reject(Error('fixture model status not requested')),5000))]);
+ await page.goto(studyRoute);await page.getByRole('heading',{name:'班级学情概览'}).waitFor();await teaching.waitFor({state:'detached'});
+ const delivered=page.waitForResponse(r=>r.url()===origin+'/api/skill-gateway'&&r.request().postDataJSON()?.action==='course-ai-status');
+ releaseStatus();await delivered;mockStatus=false;holdStatus=undefined;
+ await page.getByRole('button',{name:/打开 AI 学情分析/}).click();await teaching.getByRole('heading',{name:'教学工作台'}).waitFor();
+ assert.equal(statusRequests,2);assert.equal(modelRequests.length,0,'leaving before the automatic handoff must not send');
  // Synthetic previously settled readback, with matching original usage; no provider generation.
  await page.evaluate(prompt=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key)),time=Date.now(),result={answer:'离线合成学情建议（非真实模型）',lesson:'不可转教案',quizzes:[],citations:[]},modelUsage={model:'test-model',points:0.2,inputTokens:100,outputTokens:50};s.personal.T001.courseChats=[{courseId:1,mode:'学情分析',sources:[],sourceVersions:{},q:prompt,a:result.answer,time,teachingResult:result,modelUsage}];s.teachingUsage=[{id:'fixture-studied',userId:'T001',courseId:1,modelId:1,...modelUsage,time:new Date(time).toISOString()}];localStorage.setItem(key,JSON.stringify(s))},currentPrompt);
  await page.reload();await teaching.getByText('离线合成学情建议（非真实模型）',{exact:true}).waitFor();assert.equal(await teaching.getByRole('button',{name:'编辑教案草稿'}).count(),0);
