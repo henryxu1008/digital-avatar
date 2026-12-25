@@ -57,7 +57,7 @@ export function ClassEditor({store,initial,onClose,onSave}:{store:Store;initial:
  <button type="button" className="class-teacher-done" onClick={()=>{setTeacherOpen(false);teacherTrigger.current?.focus()}}>完成选择</button></div>}
  </div>
  <p className="muted">授课教师可管理本班学生，并在课程管理中选择本班实际授课课程。</p>
- {teacherChanged&&<p role="status">{classTeacherIds(baseline.current).some(id=>!draft.teacherIds.includes(id))?'已移除的教师将失去本班管理权限。':''}{draft.teacherIds.length?'新增教师可管理班级名单。':'未分配教师期间，本班课程将无人维护。'}</p>}
+ {teacherChanged&&<p role="status">{classTeacherIds(baseline.current).some(id=>!draft.teacherIds.includes(id))?translate('已移除的教师将失去本班管理权限。'):''}{draft.teacherIds.length?translate('新增教师可管理班级名单。'):translate('未分配教师期间，本班课程将无人维护。')}</p>}
  {orgChanged&&<p role="status">组织变更后保留现有学生，教师可新增学生的范围随之调整。</p>}
  </div>
  {error&&<p role="alert">{translate(error)}</p>}{conflict&&<button type="button" onClick={reload}>重新加载班级</button>}

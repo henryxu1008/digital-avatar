@@ -248,6 +248,9 @@ AI出题|AI Question Builder
 历史账号缺少可核实的注册时间|No verifiable registration time for this historical account
 学号|Student Number
 组织变更不会自动调整班级授权，班级名单由教师维护。|Changing organization does not change class access. Teachers maintain class rosters.
+已移除的教师将失去本班管理权限。|Removed teachers will lose management access to this class.
+新增教师可管理班级名单。|Newly assigned teachers can manage this class roster.
+未分配教师期间，本班课程将无人维护。|Courses in this class will be unmanaged while no teacher is assigned.
 组织变更不会自动调整班级授权，授课关系由管理员维护。|Changing organization does not change class access. Administrators manage teaching assignments.
 工号|Employee Number
 个人信息已保存|Personal information saved.
