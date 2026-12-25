@@ -13,8 +13,8 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学驾驶舱'));await page.reload();
  await page.getByRole('button',{name:/发布通知/}).first().click();
  const dialog=page.getByRole('dialog',{name:'发布学习通知'});
- const select=dialog.getByLabel('授权班级');assert.ok((await select.locator('option').first().textContent()).includes('·'));
- await dialog.getByText(/所属组织/).waitFor();await dialog.getByText(/关联课程/).waitFor();
+ const classOption=dialog.locator('.announcement-class-option').first();await classOption.waitFor();assert.match(await classOption.innerText(),/·/);await classOption.locator('input[type="checkbox"]').check();
+ await dialog.getByText('通知范围概览').waitFor();await dialog.getByText(/关联课程 ·/).waitFor();
  await dialog.getByLabel('通知标题').fill('课堂安排通知');
  await dialog.getByRole('heading',{name:'课堂安排通知'}).waitFor();
  await dialog.getByLabel('正文').fill('下周课堂安排调整。');

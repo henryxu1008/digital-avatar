@@ -33,14 +33,14 @@ try{
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的作品'));await p.reload();
  await connect(student);
  await button(p,'＋ 创建作品').click();let d=p.getByRole('dialog',{name:'作品编辑'});
- await d.getByLabel('关联学习产物').selectOption('fixture');await d.getByLabel('作品名称').fill('服务端作品');await d.getByLabel('作品简介').fill('作品简介');await button(d,'保存草稿').click();
+ await d.getByRole('button',{name:/课程成果/}).click();await d.getByLabel('作品名称').fill('服务端作品');await d.getByLabel('作品简介').fill('作品简介');await button(d,'保存草稿').click();
  await button(p,'查看详情').click();d=p.getByRole('dialog',{name:'作品详情'});await d.getByRole('checkbox').check();await button(d,'提交公开审核').click();await d.waitFor({state:'hidden'});
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('内容审核'));await p.reload();await connect(admin);
  await button(p,'查看详情').click();d=p.getByRole('dialog',{name:'作品详情'});await d.getByLabel('审核决定').selectOption('通过');await d.getByLabel('审核理由').fill('内容符合要求');await button(d,'确认审核').click();await d.waitFor({state:'hidden'});
  const list=await (await fetch(apiOrigin+'/api/community-publications')).json();assert.equal(list.works.length,1);
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('社区动态'));await p.reload();await connect(student);
- await button(p,'查看详情').click();d=p.getByRole('dialog',{name:'作品详情'});await d.getByLabel('评论').fill('服务端评论');await button(d,'发表评论').click();await d.getByText('服务端评论',{exact:true}).waitFor();
- p.once('dialog',dialog=>dialog.accept());await button(d,'删除评论').click();await d.getByText('暂无评论。').waitFor();
+ await button(p,'查看详情').click();d=p.getByRole('dialog',{name:'作品详情'});await d.getByLabel('写下你的评价').fill('服务端评论');await button(d,'发表评论').click();await d.getByText('服务端评论',{exact:true}).waitFor();
+ p.once('dialog',dialog=>dialog.accept());await d.locator('.community-feedback-delete').click();await d.getByText('还没有评价').waitFor();
  assert.deepEqual(errors,[]);console.log('Remote community browser flows passed');
 }finally{await browser?.close();vite.kill();await new Promise(r=>api.close(r))}

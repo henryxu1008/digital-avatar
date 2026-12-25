@@ -13,14 +13,15 @@ try{
  const logout=()=>btn(p,'退出登录').click();
  await p.goto(origin);
  await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.personal.S001.learningArtifacts=[{id:'community-fixture',kind:'学习笔记快照',sourceId:'fixture-note',title:'测试成果',content:'公开测试内容',courseId:1,materials:[],createdAt:new Date().toISOString()}];localStorage.setItem(key,JSON.stringify(s))});await p.reload();
+ await login('学生端','S001');
  await route('学生端','我的作品');await btn(p,'＋ 创建作品').click();let dialog=p.getByRole('dialog',{name:'作品编辑'});
  assert.equal(await btn(dialog,'保存草稿').isEnabled(),false);await dialog.getByLabel('作品名称').fill('未保存');await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(confirmations,1);
- await btn(p,'＋ 创建作品').click();dialog=p.getByRole('dialog',{name:'作品编辑'});await dialog.getByLabel('关联学习产物').selectOption('community-fixture');await dialog.getByLabel('作品名称').fill('临时草稿');await dialog.getByLabel('作品简介').fill('删除测试');await btn(dialog,'保存草稿').click();
+ await btn(p,'＋ 创建作品').click();dialog=p.getByRole('dialog',{name:'作品编辑'});await dialog.getByRole('button',{name:/测试成果/}).click();await dialog.getByLabel('作品名称').fill('临时草稿');await dialog.getByLabel('作品简介').fill('删除测试');await btn(dialog,'保存草稿').click();
  await btn(p,'查看详情').click();dialog=p.getByRole('dialog',{name:'作品详情'});await btn(dialog,'删除草稿').click();await dialog.waitFor({state:'hidden'});assert.equal(confirmations,2);
  await btn(p,'＋ 创建作品').click();dialog=p.getByRole('dialog',{name:'作品编辑'});
- await dialog.getByLabel('关联学习产物').selectOption('community-fixture');await dialog.getByLabel('作品名称').fill('课程作品测试');await dialog.getByLabel('作品简介').fill('课程案例');await dialog.getByRole('checkbox').check();await btn(dialog,'保存草稿').click();
+ await dialog.getByRole('button',{name:/测试成果/}).click();await dialog.getByLabel('作品名称').fill('课程作品测试');await dialog.getByLabel('作品简介').fill('课程案例');await btn(dialog,'保存草稿').click();
  await btn(p,'查看详情').click();dialog=p.getByRole('dialog',{name:'作品详情'});await dialog.getByRole('checkbox').check();await btn(dialog,'提交公开审核').click();
  await logout();await login('管理端','A001');await route('管理端','内容审核');await btn(p,'查看详情').click();dialog=p.getByRole('dialog',{name:'作品详情'});assert.equal(await btn(dialog,'确认审核').isEnabled(),false);await dialog.getByLabel('审核决定').selectOption('通过');await dialog.getByLabel('审核理由').fill('内容符合要求');await btn(dialog,'确认审核').click();
- await route('学生端','社区动态');await p.getByLabel('搜索作品').fill('不存在');await btn(p,'清除筛选').click();await btn(p,'收藏').click();await btn(p,'我的收藏').click();await btn(p,'查看详情').click();dialog=p.getByRole('dialog',{name:'作品详情'});await dialog.getByLabel('评论').fill('值得学习');await btn(dialog,'发表评论').click();await dialog.getByText(/值得学习/).waitFor();assert.ok(await btn(dialog,'取消收藏').isVisible());await btn(dialog,'删除评论').click();await dialog.getByText('暂无评论。').waitFor();await btn(dialog,'取消收藏').click();await dialog.waitFor({state:'hidden'});
+ await logout();await login('学生端','S001');await route('学生端','社区动态');await p.getByRole('heading',{name:'社区动态'}).waitFor();await p.getByLabel('搜索作品').fill('不存在');await btn(p,'清除筛选').click();await btn(p,'收藏').click();assert.ok(await btn(p,'已收藏').isVisible());await btn(p,'我的收藏').click();await btn(p,'查看详情').click();dialog=p.getByRole('dialog',{name:'作品详情'});await dialog.getByLabel('写下你的评价').fill('值得学习');await btn(dialog,'发表评论').click();await dialog.getByText(/值得学习/).waitFor();await dialog.locator('.community-feedback-delete').click();await dialog.getByText('还没有评价').waitFor();await btn(dialog,'关闭作品详情').click();await dialog.waitFor({state:'hidden'});
  console.log('Community publication, review and interaction passed');
 }finally{if(browser)await browser.close();server.kill()}
