@@ -20,7 +20,7 @@ export function ExperimentDeadlineDialog({store,user,id,onClose,onSave,onDirtyCh
   if(next===store){setError('未保存，请检查日期、课程状态或是否存在相同安排。');return}
   onSave(next);
  }
- return <div className="overlay" onClick={close}><div className="modal experiment-modal experiment-dialog deadline-workspace" ref={ref} role="dialog" aria-modal="true" aria-label="调整实验截止日期" onClick={e=>e.stopPropagation()}>
+ return <div className="overlay" onClick={close}><div className="modal experiment-modal experiment-dialog deadline-workspace deadline-compact" ref={ref} role="dialog" aria-modal="true" aria-label="调整实验截止日期" onClick={e=>e.stopPropagation()}>
   <ExperimentDialogHeader title="调整截止日期" subtitle={assignment?.title||'实验已不存在'} onClose={close}/>
   <div className="deadline-workspace-body">
    <section><div className="experiment-guide-section-heading"><span aria-hidden="true"><CalendarDays size={18}/></span><h3>截止日期</h3></div>
