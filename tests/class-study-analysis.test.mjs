@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {classStudyReport,classStudyScope} from '../src/class-study-analysis.ts';
-import {teacherAIStudyInsightPrompt} from '../src/teacher-ai-study-insight.ts';
+import {activeClassStudentIds,sendStudyIntervention} from '../src/identity.ts';
+import {isGeneratedStudyInsight,studyInsightDraftCurrent,teacherAIStudyInsightPrompt,validStudyInsightDraft} from '../src/teacher-ai-study-insight.ts';
 
 const now=new Date(2026,11,25,12);
 const day=n=>{const d=new Date(now);d.setDate(d.getDate()-n);return d.toISOString()};
@@ -83,4 +84,27 @@ test('AI prefill is same selected scope/window, anonymized and does not include 
  for(const leak of ['PRIVATE_ROSTER_NAME','PRIVATE_STUDENT_FOCUS','PRIVATE_STUDENT_QUESTION','PRIVATE_ANSWER','S001','S003','C01',c.name,s.classes[0].name,s.quizQuestions[0].point,'FOREIGN_POINT','OTHER_COURSE_DATA'])assert.ok(!result.prompt.includes(leak),leak);
  assert.ok(result.prompt.length<=2000);
  assert.deepEqual(teacherAIStudyInsightPrompt(s,teacher,s.courses.find(c=>c.id===2),14,now),{hasData:false,summary:'暂无可分析的授权课程学习记录',prompt:''});
+ const draft={courseId:c.id,classId:c.classId,days:14,prompt:result.prompt};
+ assert.equal(validStudyInsightDraft(draft),true);assert.equal(studyInsightDraftCurrent(s,teacher,c,draft,now),true);
+ const removed={...s,classes:s.classes.map(x=>x.id===c.classId?{...x,studentIds:x.studentIds.filter(id=>id!=='S003')}:x)};
+ assert.equal(studyInsightDraftCurrent(removed,teacher,c,draft,now),false);
+ assert.equal(studyInsightDraftCurrent(s,teacher,c,{...draft,classId:'C02'},now),false);
+ assert.equal(studyInsightDraftCurrent(s,teacher,c,{...draft,days:7},now),false);
+ assert.equal(isGeneratedStudyInsight('请基于以下匿名汇总数据，分析本课程学情并给教师可执行的教学建议。\n\n匿名课程学情数据：{"point":"PRIVATE_STUDENT_FOCUS"}'),true);
+ assert.equal(isGeneratedStudyInsight('教师手工提问：如何设计课堂活动？'),false);
+});
+
+test('invalid and future quiz attempts never count as latest answers or learning activity; class recipients deduplicate',()=>{
+ const {s,teacher,c}=fixture(),base=s.quizAttempts.find(a=>a.id==='latest');
+ s.quizAttempts=[{...base,id:'valid',createdAt:day(1),selected:0},{...base,id:'future',createdAt:day(-1),selected:1},
+  {...base,id:'out-of-bounds',createdAt:day(0),selected:999},{...base,id:'invalid-date',createdAt:'not a date',selected:1},{...base,id:'bad-options',createdAt:day(0),options:['','甲'],selected:1}];
+ const r=classStudyReport(s,teacher,c.classId,c.id,7,now);
+ assert.deepEqual(r.quiz,{answered:1,correct:1,accuracy:100,participants:1,notParticipated:2});
+ assert.equal(r.trend.reduce((n,d)=>n+d.quizzes,0),1);
+ assert.deepEqual(activeClassStudentIds(s,c.classId),['S001','S003','S004']);
+ const input={courseId:c.id,studentId:'全部',kind:'复习资料',message:'合成测试复习建议'};
+ const next=sendStudyIntervention(s,teacher,input);
+ assert.notEqual(next,s);assert.deepEqual(next.studyInterventions.map(t=>t.studentId),['S001','S003','S004']);
+ assert.equal(sendStudyIntervention(s,teacher,{...input,studentId:'S005'}),s);
+ assert.equal(sendStudyIntervention(s,teacher,{...input,courseId:2}),s);
 });

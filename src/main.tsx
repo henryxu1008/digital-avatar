@@ -465,7 +465,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  }
  function selectTeacherCourse(id:number){
   if(!data.courses.some(c=>c.id===id))return;
-  setCourseId(id);setTeacherCourseReturn(r=>r&&r.page===page?{...r,id}:r);setTeacherWorkspaceReturn(r=>r&&r.page===page?{...r,courseId:id}:r);
+  setStudyInsightTarget(target=>target?.courseId===id?target:undefined);setCourseId(id);setTeacherCourseReturn(r=>r&&r.page===page?{...r,id}:r);setTeacherWorkspaceReturn(r=>r&&r.page===page?{...r,courseId:id}:r);
  }
  function selectAssignmentCourse(value:string){
   setWorkCourseFilter(value);if(value!=='全部')selectTeacherCourse(Number(value));

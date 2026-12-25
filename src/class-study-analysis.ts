@@ -1,5 +1,5 @@
 import type {Course,Store,User,Work} from './identity.ts';
-import {activeUser,scopedState} from './identity.ts';
+import {activeClassStudentIds,activeUser,scopedState} from './identity.ts';
 import {latestQuizAttempts,quizSummary,teacherQuestions} from './course-quiz.ts';
 import type {QuizAttempt} from './course-quiz.ts';
 import {studyEvidence} from './study-evidence.ts';
@@ -20,8 +20,9 @@ export function classStudyScope(store:Store,viewer:User){
 
 const rate=(n:number,d:number)=>d?Math.round(n/d*100):null;
 const dayKey=(d:Date)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-function validAttempt(a:QuizAttempt,id:string,cid:number){
- return a.studentId===id&&a.courseId===cid&&Array.isArray(a.options)&&Number.isInteger(a.selected)&&Number.isInteger(a.correct)&&a.selected>=0&&a.correct>=0&&a.selected<a.options.length&&a.correct<a.options.length;
+function validAttempt(a:QuizAttempt,id:string,cid:number,now:Date){
+ const time=Date.parse(a.createdAt);
+ return a.studentId===id&&a.courseId===cid&&Number.isFinite(time)&&time<=now.getTime()&&Array.isArray(a.options)&&a.options.length>=2&&a.options.every(o=>typeof o==='string'&&!!o.trim())&&Number.isInteger(a.selected)&&Number.isInteger(a.correct)&&a.selected>=0&&a.correct>=0&&a.selected<a.options.length&&a.correct<a.options.length;
 }
 function submitted(work:Work){return work.status==='待批阅'||work.status==='待发布'||work.status==='已发布'}
 
@@ -31,7 +32,7 @@ function submitted(work:Work){return work.status==='待批阅'||work.status==='�
 export function classStudyReport(store:Store,viewer:User,classId:string,courseId:number,days:ClassStudyDays=7,now=new Date()){
  const {teacher,courses,classes}=classStudyScope(store,viewer),course=courses.find(c=>c.id===courseId&&c.classId===classId),cls=classes.find(c=>c.id===classId);
  if(!teacher||!course||!cls||!classStudyWindows.includes(days)||!Number.isFinite(now.getTime()))return null;
- const roster=[...new Set(cls.studentIds)].map(id=>activeUser(store,id)).filter((u):u is User=>u?.role==='学生端');
+ const roster=activeClassStudentIds(store,cls.id).map(id=>activeUser(store,id)!).filter(u=>u.role==='学生端');
  const studentIds=new Set(roster.map(u=>u.id));
  const works=scopedState(store,teacher).works.filter(w=>w.courseId===course.id&&studentIds.has(w.studentId));
  const byStudent=new Map<string,Work[]>();
@@ -42,18 +43,17 @@ export function classStudyReport(store:Store,viewer:User,classId:string,courseId
  const active=new Set<string>();
  const students=roster.map(student=>{
   const evidence=studyEvidence(store,teacher,student.id,course.id);
-  const attempts=evidence.attempts.filter(a=>validAttempt(a,student.id,course.id));
+  const attempts=evidence.attempts.filter(a=>validAttempt(a,student.id,course.id,now));
   const studentWorks=byStudent.get(student.id)||[];
   const record=(time:string,kind:'questions'|'quizzes'|'resources'|'submissions')=>{
    const t=Date.parse(time);if(!Number.isFinite(t)||t<from.getTime()||t>now.getTime())return;
    const d=byDay.get(dayKey(new Date(t)));if(!d)return;
    d[kind]++;d.active.add(student.id);active.add(student.id);
   };
-  for(const event of evidence.events){
-   record(event.time,event.kind==='提问'?'questions':event.kind==='自测'?'quizzes':'resources');
-  }
+  for(const event of evidence.events)if(event.kind!=='自测')record(event.time,event.kind==='提问'?'questions':'resources');
+  for(const attempt of attempts)record(attempt.createdAt,'quizzes');
   for(const w of studentWorks)if(submitted(w)&&w.submittedAt)record(w.submittedAt,'submissions');
-  const reviews=reviewRows(store,teacher,student.id,[course.id]);
+  const reviews=reviewRows(store,teacher,student.id,[course.id],a=>validAttempt(a,student.id,course.id,now));
   return {id:student.id,name:student.name,attempts,active:active.has(student.id),submitted:studentWorks.filter(submitted).length,assigned:studentWorks.length,
    pending:reviews.filter(r=>r.status==='待复习'||r.status==='复习中').length};
  });

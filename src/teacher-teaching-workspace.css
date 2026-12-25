@@ -372,3 +372,6 @@
  .teach-workspace .teach-chat{height:clamp(440px,70dvh,760px)}
  .teach-workspace .teach-heading{padding:12px}
 }
+.teach-study-insight-refresh{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;margin:8px 0;border-radius:10px;border:1px solid #e0d9f9;background:#f7f4ff;color:#4d456a}
+.teach-study-insight-refresh p{flex:1 1 200px;font-size:13px;line-height:1.5;margin:0}
+.teach-study-insight-refresh button{min-height:44px;flex:none}

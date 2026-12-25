@@ -2267,4 +2267,7 @@ Token 费率待完善|Token rate needs to be improved
 学生学情|Student learning
 班级学情|Class learning
 按授权班级、课程及学生查看学习记录，发起教学干预。|Review learning records for authorized classes, courses and students, and plan teaching interventions.
+匿名学情汇总已过期或范围已变化，未发送。请重新生成并核对当前数据。|The anonymous learning summary is stale or its scope has changed. Nothing was sent. Regenerate and review the current data.
+自动汇总需要重新生成并核对，旧汇总不会发送。也可以清空输入后手工提问。|Regenerate and review this automatic summary. The old summary will not be sent. You can also clear the input and ask a question manually.
+重新生成匿名摘要|Regenerate anonymous summary
 `;

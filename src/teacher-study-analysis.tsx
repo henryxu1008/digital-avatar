@@ -1,6 +1,6 @@
 import {useMemo,useState} from 'react';
 import type {Store,User} from './identity';
-import {scopedState} from './identity';
+import {activeClassStudentIds,scopedState} from './identity';
 import {studyEvidence} from './study-evidence';
 import {reviewRows} from './study-review';
 import {quizSummary} from './course-quiz';
@@ -19,7 +19,7 @@ export function TeacherStudyAnalysis({store,user,initialCourse,initialView='clas
  const currentClass=scope.classes.find(c=>c.id===classId)?.id??scope.classes[0]?.id??'';
  const classCourses=scope.courses.filter(c=>c.classId===currentClass);
  const course=classCourses.find(c=>c.id===selectedCourse)??classCourses[0];
- return <div className="tsa"><div className="tsa-view-tabs" role="group" aria-label="学情分析视图"><button aria-pressed={view==='class'} onClick={()=>setView('class')}>班级学情</button><button aria-pressed={view==='student'} onClick={()=>setView('student')}>学生学情</button></div>
+ return <div className="tsa"><div className="tsa-view-tabs" role="group" aria-label="学情分析视图"><button aria-pressed={view==='class'} onClick={()=>setView('class')}>班级学情</button><button aria-pressed={view==='student'} onClick={()=>{if(view!=='student'){setStudentTarget({courseId:course?.id});setView('student')}}}>学生学情</button></div>
   {view==='class'||!scope.teacher?<TeacherClassStudyAnalysis store={store} user={user} classId={currentClass} courseId={course?.id} days={days} onClass={id=>{setClassId(id);setSelectedCourse(undefined)}} onCourse={setSelectedCourse} onDays={setDays} onIntervention={onIntervention} onAIInsight={onAIInsight} onStudent={(courseId,id)=>{setStudentTarget({courseId,id});setView('student')}}/>:
    <StudentStudyAnalysis key={(studentTarget.courseId??'all')+':'+(studentTarget.id??'all')} store={store} user={scope.teacher} initialCourse={studentTarget.courseId} initialStudent={studentTarget.id} onIntervention={onIntervention}/>}
  </div>;
@@ -32,8 +32,7 @@ function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialSt
  const [sort,setSort]=useState<'待复习优先'|'最近活动'|'姓名'>('待复习优先');
  const [selected,setSelected]=useState<string|null>(initialCourse&&initialStudent?initialCourse+':'+initialStudent:null),[page,setPage]=useState(1);
  const courses=data.courses.filter(c=>courseId==='全部'||String(c.id)===courseId);
- const rows=useMemo(()=>courses.flatMap(c=>(store.classes.find(b=>b.id===c.classId)?.studentIds||[])
-  .filter(id=>store.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用'))
+ const rows=useMemo(()=>courses.flatMap(c=>activeClassStudentIds(store,c.classId)
   .map(id=>{
    const evidence=studyEvidence(store,user,id,c.id),quiz=quizSummary(evidence.attempts);
    const reviews=reviewRows(store,user,id,[c.id]),pending=reviews.filter(r=>r.status==='待复习'||r.status==='复习中').length;

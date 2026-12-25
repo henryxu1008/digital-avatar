@@ -21,14 +21,23 @@ try{
  const a=(id,studentId,questionId,selected,time,extra={})=>({id,studentId,courseId:1,questionId,version:1,point:q.point,material:q.material,question:'PRIVATE_QUESTION',options:q.options,selected,correct:q.correct,explanation:'PRIVATE_ANSWER',createdAt:time,...extra});
  s.quizAttempts=[a('1','S001',q.id,0,ago(0)),a('2','S001','other-question',1,ago(0)),a('3','S101',q.id,1,ago(10)),a('4','S102',q.id,0,ago(0),{courseId:2}),a('5','S001','private-studio-topic',1,ago(0),{point:'PRIVATE_STUDENT_FOCUS'})];
  s.works=s.works.map(w=>w.id===1?{...w,status:'待批阅',answer:'合成测试作答',submittedAt:ago(0)}:w);
+ s.classes[0].studentIds.push('S001'); // legacy duplicate roster: active class count and actual recipients stay the same
  s.classes.push({id:'C04',name:'另一授权实验班',orgId:'O01',teacherId:'T001',studentIds:['S101']});
  s.courses.push({...c,id:9,classId:'C04',courseGroupId:'fixture-course-9',name:'另一授权课程'});
+ const model=s.models[0];Object.assign(model,{enabled:true,name:'test-model',connection:{kind:'cloud-compatible',endpoint:'https://example.com/v1'},pointRates:{inputRate:'1',outputRate:'2'}});
+ s.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,courseModels:{1:model.id}};
  browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[],modelRequests=[],outside=[];
+ let mockStatus=false,statusRequests=0;
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
   if(url.origin!==origin&&url.protocol!=='data:'&&url.protocol!=='blob:'){outside.push(url.origin);return route.abort()}
+  if(request.method()==='POST'&&url.pathname==='/api/skill-gateway'){
+   const action=request.postDataJSON()?.action;
+   if(action==='course-ai-teaching'){modelRequests.push(action);return route.abort()}
+   if(mockStatus&&action==='course-ai-status'){statusRequests++;return route.fulfill({json:{config:{modelId:model.id,model:model.name,revision:1,enabled:true,inputRate:'1',outputRate:'2'}}})}
+  }
   if(request.method()==='POST'&&/(model|completion|teaching-ai|responses)/i.test(url.pathname)){modelRequests.push(url.pathname);return route.abort()}
   return route.continue();
  });
@@ -73,11 +82,15 @@ try{
  await detail.getByRole('button',{name:'关闭学情详情'}).click();
  await detail.waitFor({state:'hidden'});
  await classTab.click();
+ await page.getByRole('button',{name:'学生学情',exact:true}).click();
+ await page.getByRole('heading',{name:'学习数据概览'}).waitFor();assert.equal(await detail.count(),0);
+ await classTab.click();
  await page.setViewportSize({width:1440,height:900});
  await page.getByRole('button',{name:/发起全班教学干预/}).click();
  const intervention=page.getByRole('dialog',{name:'发起教学干预'});await intervention.waitFor();
  assert.equal(await intervention.getByLabel('授课班级').inputValue(),'1');
  assert.equal(await intervention.getByLabel('学生',{exact:true}).inputValue(),'全部');
+ await intervention.getByText('接收范围 · 2 位学生',{exact:true}).waitFor();
  await intervention.getByRole('button',{name:'取消',exact:true}).click();
  await intervention.waitFor({state:'hidden'});
  await page.getByRole('button',{name:/返回学情分析/}).click();
@@ -93,10 +106,38 @@ try{
  assert.equal(report.activity.days,14);assert.equal(report.activity.activeStudents,2);
  assert.equal(report.studentCount,2);assert.equal(report.history.quiz.answered,4);
  for(const canary of ['PRIVATE_QUESTION','PRIVATE_ANSWER','PRIVATE_STUDENT_FOCUS','学生甲','S001','C01',c.name])assert.ok(!prompt.includes(canary),canary);
+ // The persisted automatic draft is stale after a roster change, even on reload.
+ await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.classes=s.classes.map(c=>c.id==='C01'?{...c,studentIds:c.studentIds.filter(id=>id!=='S101')}:c);localStorage.setItem(key,JSON.stringify(s))});
+ await page.reload();await prefill.waitFor();
+ assert.equal(await prefill.inputValue(),prompt);
+ await page.getByRole('button',{name:'发送',exact:true}).click();
+ await page.getByText('匿名学情汇总已过期或范围已变化，未发送。请重新生成并核对当前数据。',{exact:true}).waitFor();
+ assert.equal(statusRequests,0);assert.equal(modelRequests.length,0);
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'重新生成匿名摘要',exact:true}).click();
+ const refreshed=await prefill.inputValue(),freshData=JSON.parse(refreshed.split('匿名课程学情数据：')[1]);
+ assert.equal(freshData.studentCount,1);assert.equal(freshData.activity.days,14);
+ await prefill.fill(refreshed+' PRIVATE_EDITED_TEXT');
+ await page.getByRole('button',{name:'发送',exact:true}).click();
+ await page.getByText('匿名学情汇总已过期或范围已变化，未发送。请重新生成并核对当前数据。',{exact:true}).waitFor();
+ // Old automatic drafts must not even restore their legacy private topic text.
+ await page.evaluate(()=>sessionStorage.setItem('teacher-workspace:T001:1',JSON.stringify({mode:'学情分析',question:'请基于以下匿名汇总数据，分析本课程学情并给教师可执行的教学建议。\n\n匿名课程学情数据：{"point":"PRIVATE_OLD_FOCUS"}',sources:[]})));
+ await page.reload();await prefill.waitFor();
+ assert.equal(await prefill.inputValue(),'');assert.equal(await page.getByText('PRIVATE_OLD_FOCUS').count(),0);
+ await page.getByRole('button',{name:'重新生成匿名摘要',exact:true}).click();
+ const currentPrompt=await prefill.inputValue();assert.ok(currentPrompt.includes('匿名课程学情数据：'));
+ // Directly exercise the actual client at its async config read/handoff seam
+ // with synthetic status metadata only. The second guard denies the send.
+ mockStatus=true;
+ const handoff=await page.evaluate(async({model,prompt})=>{const {requestTeachingAI}=await import('/src/teaching-ai-client.ts');const store=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),teacher=store.users.find(u=>u.id==='T001');let checks=0;
+  try{await requestTeachingAI(store,teacher,1,model,'学情分析',prompt,[],[{role:'user',content:prompt}],new AbortController().signal,()=>{if(++checks===2)throw Error('fixture-scope-changed')});return {checks,unexpected:true}}catch(e){return {checks,error:e.message}}},{model,prompt:currentPrompt});
+ mockStatus=false;assert.deepEqual(handoff,{checks:2,error:'fixture-scope-changed'});assert.equal(statusRequests,1);
+ // Synthetic previously settled readback, with matching original usage; no provider generation.
+ await page.evaluate(prompt=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key)),time=Date.now(),result={answer:'离线合成学情建议（非真实模型）',lesson:'不可转教案',quizzes:[],citations:[]},modelUsage={model:'test-model',points:0.2,inputTokens:100,outputTokens:50};s.personal.T001.courseChats=[{courseId:1,mode:'学情分析',sources:[],sourceVersions:{},q:prompt,a:result.answer,time,teachingResult:result,modelUsage}];s.teachingUsage=[{id:'fixture-studied',userId:'T001',courseId:1,modelId:1,...modelUsage,time:new Date(time).toISOString()}];localStorage.setItem(key,JSON.stringify(s))},currentPrompt);
+ await page.reload();await teaching.getByText('离线合成学情建议（非真实模型）',{exact:true}).waitFor();assert.equal(await teaching.getByRole('button',{name:'编辑教案草稿'}).count(),0);
  assert.equal(modelRequests.length,0,'prefill must not request any model');
  assert.equal(outside.length,0,'no external calls');
  const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal((after.studyInterventions||[]).length,0,'no test intervention published');
  assert.deepEqual(errors,[]);
- console.log('Class study scope/denominators, 1440 & 390, student drilldown, full-class draft and anonymous AI prefill passed');
+ console.log('Class study scope/denominators, 1440 & 390, student drilldown, full-class draft, anonymous AI prefill/revocation/legacy/handoff and settled readback passed');
 }finally{await browser?.close();server.kill()}

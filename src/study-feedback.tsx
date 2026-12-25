@@ -7,7 +7,7 @@ import {reviewRows} from './study-review';
 import type {ReviewRow} from './study-review';
 import {visibleQuizAttempts,quizSummary} from './course-quiz';
 import type {Course,Store,User,Work,StudyIntervention} from './identity';
-import {scopedState,studyInterventionsFor,sendStudyIntervention,completeStudyIntervention} from './identity';
+import {activeClassStudentIds,scopedState,studyInterventionsFor,sendStudyIntervention,completeStudyIntervention} from './identity';
 type Props={store:Store;user:User;setStore:(next:Store)=>void;notify:(message:string)=>void;onReview:(course:Course,material?:string,row?:ReviewRow)=>void;initialCourse?:number;teacherMode?:'analysis'|'intervention';onIntervention?:(courseId:number,studentId:string)=>void;initialStudent?:string;initialKind?:StudyIntervention['kind'];initialContext?:{material?:string;point:string};onQuiz?:(course:Course,material?:string,point?:string,ids?:string[])=>void;initialIntervention?:string;initialWrong?:boolean;onStudioQuiz?:(row:ReviewRow)=>void;onGrades?:(filter:string)=>void;onWork?:(id:number,itemId?:string)=>void};
 export function StudyFeedback({store,user,setStore,notify,onReview,initialCourse,teacherMode,onIntervention,initialStudent,initialKind,initialContext,onQuiz,initialIntervention,initialWrong,onStudioQuiz,onGrades,onWork}:Props){
  const data=scopedState(store,user),teacher=user.role==='教师端';
@@ -44,7 +44,7 @@ export function StudyFeedback({store,user,setStore,notify,onReview,initialCourse
  const closeCompose=()=>{if(compose&&(compose.message.trim()||(!followUpId&&compose.material))&&!window.confirm('尚有未发布的干预内容，确定放弃？'))return;setCompose(null);setFollowUpId(null)};
 const closeReply=()=>{if(reply?.text.trim()&&!window.confirm('尚有未提交的反馈，确定放弃？'))return;setReply(null)};
 const composeDialog=useDialogKeyboard(!!compose,closeCompose),replyDialog=useDialogKeyboard(!!reply,closeReply);
-const composeStudents=(store.classes.find(b=>b.id===composeCourse?.classId)?.studentIds||[]).filter(id=>store.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用'));
+ const composeStudents=composeCourse?activeClassStudentIds(store,composeCourse.classId):[];
  const changeRecipient=(field:'courseId'|'studentId',value:string)=>{
   if(!compose||compose[field]===value)return;
   if((compose.message.trim()||followUpId)&&!window.confirm('切换接收范围会清除当前建议内容，确定继续？'))return;

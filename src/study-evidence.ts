@@ -11,9 +11,9 @@ export function studyEvidence(s:Store,viewer:User,studentId:string,cid:number){
  const personal=s.personal[actor.id],artifacts=artifactsFor(s,actor).filter(a=>a.courseId===cid&&a.studio),attempts=visibleQuizAttempts(s,actor,cid);
  const points:{point:string;material?:string;kind?:'章节'|'知识点'}[]=studentQuestions(s,actor,cid).map(q=>({point:q.point,material:q.material,kind:'知识点'}));
  const events:{time:string;kind:'提问'|'自测'|'资源完成'}[]=[];
- const chats=visibleCourseChats(s,actor,cid);for(const m of chats)events.push({time:new Date(m.time).toISOString(),kind:'提问'});
+ const chats=visibleCourseChats(s,actor,cid);for(const m of chats){const time=new Date(m.time);if(Number.isFinite(time.getTime()))events.push({time:time.toISOString(),kind:'提问'})}
  const home=(personal?.ledger||[]).filter(l=>l.courseId===cid&&l.amount<0&&l.reason.startsWith('智能体对话：')&&l.id>1000000000000);
- for(const l of home)events.push({time:new Date(l.id).toISOString(),kind:'提问'});
+ for(const l of home){const time=new Date(l.id);if(Number.isFinite(time.getTime()))events.push({time:time.toISOString(),kind:'提问'})}
  for(const a of attempts)events.push({time:a.createdAt,kind:'自测'});
  let completed=0;
  for(const item of artifacts){const p=item.studyProgress,o=item.studio!;const quizzes=o.quiz||[];if(o.kind==='自测题')for(const q of quizzes)points.push({point:materialLocation(c,q.source)?.chapter||q.source,material:q.source,kind:'章节'});if(!p)continue;const time=p.updatedAt||'';
