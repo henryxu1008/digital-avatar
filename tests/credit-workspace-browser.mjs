@@ -75,7 +75,7 @@ try{
  await row(p).getByText('已停用').waitFor();
  await p.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled),false);
- await p.getByRole('button',{name:'规则与预算'}).click();await q.getByRole('button',{name:'规则与预算'}).click();
+ await p.getByRole('button',{name:'结算规则'}).click();await q.getByRole('button',{name:'结算规则'}).click();
  await p.getByLabel('抽成比例（%）').fill('30');await q.getByLabel('抽成比例（%）').fill('40');
  await q.getByRole('button',{name:'保存规则'}).click();
  await p.getByRole('button',{name:'载入最新规则'}).click();assert.equal(await p.getByLabel('抽成比例（%）').inputValue(),'40');

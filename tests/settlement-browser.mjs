@@ -65,7 +65,7 @@ try{
  const context=await browser.newContext(),p=await context.newPage();await p.goto(origin);
  await p.evaluate(({s,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',id)},{s,id:admin.id});
  await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
- await p.getByRole('button',{name:'规则与预算'}).click();
+ await p.getByRole('button',{name:'结算规则'}).click();
  await p.getByRole('heading',{name:'平台抽成规则'}).waitFor();await p.getByLabel('抽成比例（%）').fill('30');await p.getByRole('button',{name:'保存规则'}).click();
 
  assert.equal(await p.getByRole('heading',{name:'课程月度发放额度'}).count(),0);

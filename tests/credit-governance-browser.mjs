@@ -23,7 +23,7 @@ try{
  const row=p.getByRole('row').filter({hasText:'CAMPUS-25'});await btn(row,'停用').click();
  const confirm=p.getByRole('dialog',{name:'确认兑换码状态'});await btn(confirm,'取消').click();
  await btn(row,'停用').click();await btn(confirm,'确认停用').click();await btn(row,'启用').click();await btn(confirm,'确认启用').click();
- await btn(p,'规则与预算').click();
+ await btn(p,'结算规则').click();
  assert.equal(await btn(p,'设置上限').count(),0);
  await p.getByRole('heading',{name:'平台抽成规则'}).waitFor();
  await btn(p,'退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','实验积分');
