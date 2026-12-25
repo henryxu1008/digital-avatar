@@ -9,7 +9,7 @@ import {auditRecords,filterAudit} from '../src/audit-records.ts';
 import {navigation,teacherWorkspace,getPage,getGroup} from '../src/navigation.ts';
 
 test('teacher has teaching modules and a separate accessible personal workspace',()=>{
- assert.equal(navigation['教师端'].length,7);
+ assert.equal(navigation['教师端'].length,8);
  assert.ok(teacherWorkspace().some(g=>g.title==='我的资源'));
  assert.ok(getPage('教师端','知识库'));assert.equal(getGroup('教师端','知识库').title,'我的资源');
  assert.equal(navigation['学生端'].length,10);assert.ok(getPage('管理端','用户管理'));
