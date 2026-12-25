@@ -70,7 +70,7 @@ const startedStudioAttempts=new Set<string>();
 export function StudioTaskRunner({store,user,setStore}:Props){
  const latest=useRef(store);latest.current=store;
  useEffect(()=>{const tasks=studioTasksFor(store,user).filter(t=>['待生成','生成中'].includes(t.status));for(const task of tasks){
- const attempt=task.id+':'+Math.max(1,task.attempts);if(startedStudioAttempts.has(attempt))continue;startedStudioAttempts.add(attempt);setStore(s=>startStudioTask(s,user,task.id));
+  const attempt=task.id+':'+Math.max(1,task.attempts);if(startedStudioAttempts.has(attempt))continue;startedStudioAttempts.add(attempt);const started=startStudioTask(latest.current,user,task.id);latest.current=started;setStore(started);
  void(async()=>{try{const current=latest.current,c=current.courses.find(c=>c.id===task.courseId);if(!c)throw Error('课程不存在');const sources=await Promise.all(task.materials.map(async name=>{const asset=c.materialAssets?.[name];if(!asset||asset.id!==task.versions[name])throw Error('资料已变更：'+name);const d=await loadCourseFile(asset);return {name,assetId:asset.id,sections:d.sections}}));if(task.kind==='自测题'){
   const refs=quizSources(sources,task.goal);if(!refs.length)throw Error('所选资料没有可用文本。');
   const target=task.quizCount||5,partial=[...(studioTasksFor(latest.current,user).find(t=>t.id===task.id)?.partialQuiz||task.partialQuiz||[])];

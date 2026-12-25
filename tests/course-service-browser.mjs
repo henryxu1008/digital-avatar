@@ -34,7 +34,7 @@ try{
  await settings.getByRole('button',{name:'保存设置'}).click();
  await settings.waitFor({state:'hidden'});
  await btn('服务对话').click();
- const dialog=p.getByRole('dialog',{name:'课程服务对话'});await dialog.getByLabel('会话消息').fill('什么是人工智能?');await dialog.getByRole('button',{name:'发送'}).click();await dialog.getByText('【课程问答库】课程问答测试答案').waitFor();
+ const dialog=p.getByRole('dialog',{name:'课程服务对话'});await dialog.getByLabel('会话消息').fill('什么是人工智能?');await dialog.getByRole('button',{name:'发送',exact:true}).click();await dialog.getByText('【课程问答库】课程问答测试答案').waitFor();
  await dialog.getByText('欢迎来到人工智能课程').waitFor();
  await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
  assert.equal(await btn('＋ 创建课程专属服务').count(),0);
@@ -55,7 +55,7 @@ try{
  await studentDialog.getByRole('checkbox').first().uncheck();
  await studentDialog.getByRole('button',{name:'恢复全部资料'}).click();
  await studentDialog.getByLabel('会话消息').fill('智能体通过感知环境规划任务');
- await studentDialog.getByRole('button',{name:'发送'}).click();
+ await studentDialog.getByRole('button',{name:'发送',exact:true}).click();
  await studentDialog.getByText(/【课程资料原文 · 本地匹配】/).waitFor();
  await studentDialog.getByText(/来源 · 课程资料/).waitFor();
  await studentDialog.getByRole('button',{name:/来源 · 课程资料.*查看原文/}).click();
@@ -67,17 +67,17 @@ try{
  await studentDialog.getByText(/待发送 · 课堂笔记.pdf/).waitFor();
  await p.keyboard.press('Escape');await studentDialog.waitFor({state:'hidden'});
  await btn('开始服务对话').click();await studentDialog.getByText(/待发送 · 课堂笔记.pdf/).waitFor();
- await studentDialog.getByRole('button',{name:'发送'}).click();
+ await studentDialog.getByRole('button',{name:'发送',exact:true}).click();
  await studentDialog.getByRole('button',{name:/课堂笔记.pdf ·/}).click();
  await studentDialog.getByRole('link',{name:'下载附件'}).waitFor();
  await studentDialog.locator('input[type=file]').setInputFiles({name:'课堂摘要.txt',mimeType:'text/plain',buffer:Buffer.from('课堂摘要正文')});
- await studentDialog.getByRole('button',{name:'发送'}).click();
+ await studentDialog.getByRole('button',{name:'发送',exact:true}).click();
  await studentDialog.getByRole('button',{name:/课堂摘要.txt ·/}).click();
  await studentDialog.locator('.chat-attachment').filter({hasText:'课堂摘要.txt'}).getByRole('button',{name:'预览文档文本'}).click();
  await studentDialog.getByText('课堂摘要正文',{exact:true}).waitFor();
  await studentDialog.locator('input[type=file]').setInputFiles({name:'财政笔记.txt',mimeType:'text/plain',buffer:Buffer.from('财政支出用于提供公共服务。')});
  await studentDialog.getByLabel('会话消息').fill('财政支出');
- await studentDialog.getByRole('button',{name:'发送'}).click();
+ await studentDialog.getByRole('button',{name:'发送',exact:true}).click();
  await studentDialog.getByText(/【会话附件原文 · 本地匹配】财政支出/).waitFor();
  console.log('Course service publish, preview, return and student conversation passed');
 }finally{await browser?.close();server.kill()}

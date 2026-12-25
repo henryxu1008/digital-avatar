@@ -10,8 +10,8 @@ const model=http.createServer((req,res)=>{
  if(req.method==='OPTIONS'){res.writeHead(204);res.end();return}
  let body='';req.on('data',x=>body+=x);req.on('end',()=>{
   calls++;const payload=JSON.parse(body),input=JSON.parse(payload.messages.at(-1).content);
-  assert.equal(input.count,7);const source=input.sources[0];
-  const questions=Array.from({length:input.count},(_,i)=>({question:'智能体知识应用题 '+(i+1),options:['正确选项','干扰甲','干扰乙','干扰丙'],correct:0,explanation:'依据原文进行判断。',source:source.id,evidence:source.text.slice(0,12)}));
+  assert.equal(input.count,1);const source=input.sources[0];
+  const questions=Array.from({length:input.count},(_,i)=>({question:'智能体知识应用题 '+(calls+i),options:['正确选项','干扰甲','干扰乙','干扰丙'],correct:0,explanation:'依据原文进行判断。',source:source.id,evidence:source.text.slice(0,12)}));
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify({model:'test-model',choices:[{message:{content:JSON.stringify({questions})}}],usage:{prompt_tokens:1000,completion_tokens:500}}));
  });
 });
@@ -52,6 +52,6 @@ try{
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal((saved.personal.S001.studioTasks||[]).some(t=>t.id===generated.id),false);
  assert.equal((saved.personal.S001.learningArtifacts||[]).some(t=>t.id===generated.artifactId),false);
- assert.equal(calls,1);assert.deepEqual(errors,[]);
+ assert.equal(calls,7);assert.deepEqual(errors,[]);
  console.log('AI quiz generation, quantity, evidence and answer flow passed');
 }finally{await browser?.close();vite.kill();await new Promise(r=>model.close(r))}
