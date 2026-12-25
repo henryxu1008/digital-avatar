@@ -30,7 +30,7 @@ try{
  assert.equal(snapshotResponse.status,200);const snapshot=(await snapshotResponse.json()).result;
  const publicationResponse=await fetch(apiOrigin+'/api/community-publications',{method:'POST',headers:{Origin:'https://example.org',Authorization:'Bearer '+student,'X-Community-Actor':'S001','Content-Type':'application/json'},body:JSON.stringify({action:'submit',id:'community-learning-fixture',expectedRevision:0,consent:true,snapshotId:snapshot.id,work:{sourceId:'fixture-note',sourceType:'学习笔记',title:'服务端作品',description:'作品简介',content:'公开测试内容',kind:'学习笔记'}})});
  assert.equal(publicationResponse.status,200);
- await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
+ await p.goto(origin);await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('内容审核'));await p.reload();await connect(admin);
  let d;
  await button(p,'查看详情').click();d=p.getByRole('dialog',{name:'作品详情'});await d.getByLabel('审核决定').selectOption('通过');await d.getByLabel('审核理由').fill('内容符合要求');await button(d,'确认审核').click();await d.waitFor({state:'hidden'});
