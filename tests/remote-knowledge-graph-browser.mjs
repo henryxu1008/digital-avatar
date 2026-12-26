@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import getPort from 'get-port';
 import {chromium} from 'playwright';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
@@ -28,7 +29,7 @@ async function save(dialog){
 }
 
 test('remote course graphs share edits and restored versions with students across devices and service restarts',async t=>{
- const {origin,login,request,courseId,otherCourseId,restart,pool}=await teachingTestServer(t,{port:4967});
+ const {origin,login,request,courseId,otherCourseId,restart,pool}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
  const roster=teachingSnapshot(2),questions=roster.courses[0].questions;
  questions.push({...questions[0],id:'p2',practice:true});
  await replaceRoster(pool,roster);

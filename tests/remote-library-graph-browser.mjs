@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import getPort from 'get-port';
 import {chromium} from 'playwright';
 import {teachingTestServer} from './teaching-test-server.mjs';
 
@@ -78,7 +79,7 @@ async function publicView(page,kind){
 
 test('remote personal graphs sync only for their owner and official versions require publication',async t=>{
  // Reuse the fixture's administrator account with knowledge governance as its only permission.
- const {origin,login,restart}=await teachingTestServer(t,{port:4968,experiments:true});
+ const {origin,login,restart}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'}),experiments:true});
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  t.after(()=>browser.close());
  const pages=[],errors=[],confirmations=[];
