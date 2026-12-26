@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {receiptSchema} from '../shared/teaching-api.ts';
-import {matchesReceipt} from '../src/remote-teaching/client.ts';
+import {destination,matchesReceipt} from '../src/remote-teaching/client.ts';
 
 const assignmentId=randomUUID(),otherAssignmentId=randomUUID(),itemId=randomUUID();
 const courseId=7,workId=12;
@@ -40,7 +40,7 @@ test('batch recovery requires one distinct new assignment per selected class',()
  assert.equal(accepts([first,{...second,courseId:9}]),false,'wrong class');
  assert.equal(accepts([first,{...second,assignmentId}]),false,'same assignment in two classes');
  assert.equal(accepts([{...first,revision:0,workId},second]),false,'work masquerading as a batch');
- for(const patch of [{revision:0},{revision:99},{workId}]){
+ for(const patch of [{revision:0},{revision:99},{workId},{assignmentId:undefined},{learningId:'q1'},{version:1}]){
   assert.equal(accepts([{...first,...patch},second]),false,JSON.stringify(patch));
  }
 });
@@ -59,11 +59,35 @@ for(const command of commands){
   const accepts=verifier(command,[target]);
   assert.equal(accepts([target,target]),false,'extra target');
   const mismatches=[
-   {courseId:8},{assignmentId:otherAssignmentId},{revision:revision-1},{revision:revision+1},
+   {courseId:8},{assignmentId:otherAssignmentId},{assignmentId:undefined},{revision:revision-1},{revision:revision+1},{learningId:'q1'},{version:1},
    ...(deadline?[{workId}]:[{workId:workId+1},{workId:undefined}]),
   ];
   for(const patch of mismatches){
    assert.equal(accepts([{...target,...patch}]),false,'mismatch in '+Object.keys(patch).join(','));
   }
+ });
+}
+
+const learningCommands=[
+ ['questions',{kind:'ask',courseId,body:{questionId:itemId,question:'训练集应该多大？'}}],
+ ['replies',{kind:'reply',courseId,body:{questionId:itemId,answer:'请查看课件。',expectedRevision:1}}],
+ ['quiz-attempts',{kind:'quiz',courseId,body:{questionId:'q1',version:4,selected:0,expectedRevision:2}}],
+ ['resource-progress',{kind:'progress',courseId,body:{resourceId:'r1',version:5,percent:80,expectedRevision:3}}],
+];
+for(const [path,command] of learningCommands){
+ test(command.kind+' recovery binds its course, learning object, content version and next revision',()=>{
+  assert.equal(destination(command),'/courses/'+courseId+'/'+path);
+  const {questionId,resourceId,version,expectedRevision=0}=command.body;
+  const revision=expectedRevision+1;
+  const target={courseId,learningId:questionId??resourceId,revision,...(version?{version}:{})};
+  const accepts=verifier(command,[target],{courseId});
+  assert.equal(accepts([target,target]),false);
+  for(const patch of [
+   {courseId:8},{learningId:'other'},{learningId:undefined},{revision:revision-1},{revision:revision+1},
+   {assignmentId},{workId},{version:1},...(version?[{version:undefined}]:[]),
+  ])assert.equal(accepts([{...target,...patch}]),false,JSON.stringify(patch));
+  const requestId=randomUUID();
+  assert.equal(matchesReceipt({requestId,kind:command.kind,targets:[target]},
+   {id:requestId,command:{...command,courseId:8}},{courseId}),false,'cross-course journal');
  });
 }

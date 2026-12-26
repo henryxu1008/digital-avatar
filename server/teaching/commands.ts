@@ -4,12 +4,13 @@ import {buildPaper,gradePaper,validateAnswers,type PaperItem,type QuestionSource
 import type {BatchInput,Command,Receipt} from '../../shared/teaching-api.ts';
 import {fail,type Actor} from './context.ts';
 import {
- activeStudentIds,authorizeCourse,authorizedCourses,authorizeWork,inTransaction,lockSchool,type CourseRow,
+ activeStudentIds,authorizeCourse,authorizedCourses,authorizeDiscussion,authorizeWork,inTransaction,lockSchool,type CourseRow,
 } from './db.ts';
+import {authorizeLearning,recordLearning} from './learning-commands.ts';
 
 type Targets=Receipt['targets'];
 type WorkCommand=Extract<Command,{workId:number}>;
-type StoredReceipt={digest:string;course_ids:number[];work_id:number|null;result:Receipt};
+type StoredReceipt={digest:string;course_ids:number[];work_id:number|null;qa_id:string|null;result:Receipt};
 
 function digest(command:Command){
  // Object key order is immaterial. Array order (especially options) is part of the request.
@@ -27,6 +28,7 @@ async function coursesFor(client:PoolClient,actor:Actor,ids:number[]){
 }
 
 async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):Promise<CourseRow[]>{
+ if('courseId' in command)return [await authorizeLearning(client,actor,command)];
  if(actor.role!==(command.kind==='submit'?'学生端':'教师端'))fail(404,'教学资源不存在。');
  if(command.kind==='batch')return coursesFor(client,actor,command.body.targets.map(t=>t.courseId));
  if(command.kind==='deadline'){
@@ -41,13 +43,14 @@ async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):P
 
 async function readReceipt(client:PoolClient,actor:Actor,requestId:string):Promise<StoredReceipt>{
  const {rows}=await client.query<StoredReceipt>(`
-  SELECT digest,course_ids,work_id,result FROM teaching.receipts
+  SELECT digest,course_ids,work_id,qa_id,result FROM teaching.receipts
   WHERE iss=$1 AND actor_id=$2 AND request_id=$3 AND actor_role=$4 AND result IS NOT NULL`,
   [actor.iss,actor.sub,requestId,actor.role]);
  const row=rows[0];
  if(!row)fail(404,'教学回执不存在。');
  // A teacher still assigned to the class may have lost access to this particular student.
  if(row.work_id!==null)await authorizeWork(client,actor,row.work_id,false);
+ else if(row.qa_id!==null)await authorizeDiscussion(client,actor,row.qa_id);
  else await coursesFor(client,actor,row.course_ids);
  return row;
 }
@@ -68,7 +71,7 @@ async function sharedSources(client:PoolClient,courses:CourseRow[],body:BatchInp
  // the option order, in every selected class can match the full target count.
  const {rows}=await client.query<QuestionSource>(`
   SELECT id,version,question,options,correct,explanation,point,material FROM teaching.questions
-  WHERE course_id=ANY($1::int[]) AND id=ANY($2::text[]) AND enabled
+  WHERE course_id=ANY($1::int[]) AND id=ANY($2::text[]) AND enabled AND NOT practice
   GROUP BY id,version,question,options,correct,explanation,point,material
   HAVING count(*)=cardinality($1::int[])`,[courses.map(c=>c.course_id),refs.map(q=>q.id)]);
  for(const row of rows)sources.set(row.id,row);
@@ -192,15 +195,19 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,command:Com
    if(original.digest!==checksum)fail(409,'此请求编号已用于其他内容，请核对原回执。');
    return original.result;
   }
-  const targets=command.kind==='batch'?await batch(client,actor,courses,command.body):
+  const targets='courseId' in command?await recordLearning(client,actor,courses[0],command):
+   command.kind==='batch'?await batch(client,actor,courses,command.body):
    command.kind==='deadline'?await deadline(client,courses[0],command):
    await changeWork(client,actor,courses[0],command);
   const event=await client.query<{created_at:Date}>(`
    INSERT INTO teaching.events(iss,actor_id,request_id,command_kind)
    VALUES ($1,$2,$3,$4) RETURNING created_at`,[...key,command.kind]);
   const receipt={requestId,kind:command.kind,committedAt:event.rows[0].created_at.toISOString(),targets};
-  await client.query('UPDATE teaching.receipts SET result=$4::jsonb WHERE iss=$1 AND actor_id=$2 AND request_id=$3',
-   [...key,JSON.stringify(receipt)]);
+  // Ask creates the discussion in this transaction. Only now can the receipt
+  // reference it for the same student-level authorization on later replays.
+  const qaId=command.kind==='ask'||command.kind==='reply'?command.body.questionId:null;
+  await client.query('UPDATE teaching.receipts SET result=$4::jsonb,qa_id=$5 WHERE iss=$1 AND actor_id=$2 AND request_id=$3',
+   [...key,JSON.stringify(receipt),qaId]);
   return receipt;
  });
 }

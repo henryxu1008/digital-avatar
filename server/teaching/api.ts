@@ -5,10 +5,12 @@ import type {Pool} from 'pg';
 import {TeachingError,fail} from './context.ts';
 import type {Actor} from './context.ts';
 import {me,listWorks,getWork,study} from './read.ts';
+import {learning,quizHistory} from './learning-read.ts';
 import {execute,getReceipt} from './commands.ts';
 import {
  batchSchema,submitSchema,gradeSchema,publishSchema,deadlineSchema,
  meSchema,listSchema,workSchema,studySchema,receiptSchema,
+ learningSchema,quizHistorySchema,askSchema,replySchema,quizSchema,progressSchema,
 } from '../../shared/teaching-api.ts';
 
 type Env={Variables:{actor:Actor}};
@@ -86,6 +88,35 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/study',
   request:{headers,params:courseParams,query:daysQuery},responses:response(studySchema)}),
   async c=>c.json(studySchema.parse(await study(pool,c.get('actor'),c.req.valid('param').courseId,c.req.valid('query').days)),200));
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/learning',
+  request:{headers,params:courseParams,query:pageQuery.extend({
+   questionId:z.uuid().optional(),section:z.enum(['questions','quiz','resources']).optional(),
+  })},
+  responses:response(learningSchema)}),async c=>{
+  const {page,pageSize,questionId,section}=c.req.valid('query');
+  return c.json(learningSchema.parse(await learning(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize,questionId,section)),200);
+ });
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/quiz-history',
+  request:{headers,params:courseParams,query:pageQuery},responses:response(quizHistorySchema)}),async c=>{
+  const {page,pageSize}=c.req.valid('query');
+  return c.json(quizHistorySchema.parse(await quizHistory(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize)),200);
+ });
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/questions',
+  request:{headers:write,params:courseParams,body:payload(askSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'ask',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/replies',
+  request:{headers:write,params:courseParams,body:payload(replySchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'reply',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/quiz-attempts',
+  request:{headers:write,params:courseParams,body:payload(quizSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'quiz',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/resource-progress',
+  request:{headers:write,params:courseParams,body:payload(progressSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'progress',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
  app.openapi(createRoute({method:'get',path:'/receipts/{requestId}',
   request:{headers,params:z.object({requestId:z.uuid()})},responses:response(receiptSchema)}),
   async c=>c.json(receiptSchema.parse(await getReceipt(pool,c.get('actor'),c.req.valid('param').requestId)),200));

@@ -1,6 +1,7 @@
 import {getRequestListener} from '@hono/node-server';
 import {Pool} from 'pg';
 import {createTeachingApp} from './api.ts';
+import {courseChat} from './course-chat.ts';
 import {fail,type Actor} from './context.ts';
 
 type Verify=(request:{headers:Record<string,string>})=>Actor;
@@ -13,6 +14,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  },origin);
  return {
   handle:getRequestListener(app.fetch,{overrideGlobalObjects:false}),
+  chat:(issuer:string,redis:Parameters<typeof courseChat>[2])=>courseChat(pool,issuer,redis),
   close:()=>pool.end(),
  };
 }

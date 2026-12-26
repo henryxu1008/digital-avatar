@@ -8,7 +8,7 @@ import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {authenticate,createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody} from './skill-gateway.mjs';
+import {authenticate,createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody,redisClient} from './skill-gateway.mjs';
 import {handleGrsai} from './grsai-proxy.mjs';
 import {createCreditAutomationService} from './credit-automation.mjs';
 import {createAvatarVoiceService} from './avatar-voice.mjs';
@@ -26,7 +26,7 @@ async function body(req,limit=65536){
  for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(Error('请求过大'),{status:413});chunks.push(chunk)}
  return Buffer.concat(chunks);
 }
-export function createProductionServer({env=process.env,dist=root,gateway=createSkillGateway({env}),grsai=handleGrsai,verify=verification.fetch}={}){
+export function createProductionServer({env=process.env,dist=root,redis,gateway=createSkillGateway({env,redis}),grsai=handleGrsai,verify=verification.fetch}={}){
  let execution;
  if(env.SKILL_EXECUTION_URL){
   const u=new URL(env.SKILL_EXECUTION_URL);
@@ -38,6 +38,9 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  let teaching;
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
   teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env)));
+ let chat;
+ const courseChat=env.TEACHING_DATABASE_URL?async()=>chat??=(await teachingService()).chat(
+  env.SKILL_SESSION_ISSUER,redis??redisClient(env)):undefined;
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
  const accountCredits=createAccountCredits({env});
@@ -161,7 +164,7 @@ if(b?.action==='save'){
    }
    if(url.pathname==='/api/skill-gateway'){
     const parsed=parseSkillGatewayBody(await body(req,maxSkillGatewayBytes));
-    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify});
+    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat});
     res.writeHead(result.status,result.headers);return res.end(result.body===null?'':JSON.stringify(result.body));
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
@@ -193,7 +196,12 @@ if(b?.action==='save'){
    res.end(req.method==='HEAD'?undefined:content);
   }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
  });
- const timer=setInterval(()=>ops.collect().catch(()=>{}),60000);
+ const recoverChat=()=>{
+  if(courseChat&&env.SKILL_SESSION_ISSUER&&(redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN))
+   courseChat().then(service=>service.drain()).catch(()=>console.error('Course answer recovery unavailable'));
+ };
+ server.once('listening',recoverChat);
+ const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverChat()},60000);
  server.once('close',()=>teaching?.then(service=>service.close()).catch(()=>{}));
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());

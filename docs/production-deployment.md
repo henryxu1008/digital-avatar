@@ -14,4 +14,4 @@
 
 配置检查通过仅代表变量格式正确。仓库未包含校园 SSO、共享账户发放服务或浏览器本地账户数据迁移系统，须由实际平台接入。不要用本地演示账号签发真实权限。没有这些服务时，托管 AI 调用会拒绝请求。
 
-远程教学使用独立的 PostgreSQL 数据库配置 `TEACHING_DATABASE_URL`。执行版本化迁移并导入校方完整名单后，使用 `/?teaching=remote` 进入跨设备作业与成绩页面。构建时设置 `VITE_TEACHING_MODE=remote` 可将整个前端入口固定到远程教学。默认演示的本地账户和旧作业不会转入正式库。请同步更新 [Nginx 示例](../deploy/nginx.conf.example)中的请求体限制，详见[教学服务部署与验收](teaching-data-service.md)。
+远程教学使用独立的 PostgreSQL 数据库配置 `TEACHING_DATABASE_URL`。升级时先执行 `npm run teaching:migrate`，再导入校方完整快照。使用 `/?teaching=remote` 进入作业、课程答疑、自主测验、课程资源和学情统计。构建时设置 `VITE_TEACHING_MODE=remote` 可将整个前端入口固定到远程教学。默认演示的本地账户和历史记录不会转入正式库。现有的作业题默认仅用于布置作业，自测题须显式标注 `practice: true`。使用同站的学生课程 AI 网关时，还要确保 Redis 支持持久化及哈希读写，以便结算后自动补录私人问答。请同步更新 [Nginx 示例](../deploy/nginx.conf.example)中的请求体限制，详见[教学服务部署与验收](teaching-data-service.md)。

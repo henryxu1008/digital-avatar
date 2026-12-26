@@ -20,8 +20,12 @@ export function teachingSnapshot(revision=1):RosterSnapshot{
   courses:classes.map(c=>({
    externalId:'AI101-'+c.id,classId:c.id,courseCode:'AI101',term:'2026-1',groupId:'AI101-2026-1',
    name:'人工智能导论',linked:true,phase:'进行中',teacherIds:[...c.teacherIds],materials:['第一章.pdf'],
+   resources:[{id:'r1',version:1,title:'第一章.pdf',enabled:true,content:'第一章  模型评估\n比较训练误差与验证误差，记录评估指标。'}],
+   faqs:[{id:'faq1',version:1,enabled:true,question:'什么是泛化能力？',answer:'模型对新数据保持预测能力的表现。'}],
    questions:[{id:'q1',version:1,enabled:true,question:'判断模型泛化能力应优先使用哪类数据？',
-    options:['独立测试集','训练集'],correct:0,point:'泛化能力',material:'第一章.pdf',explanation:'独立测试集未用于模型训练。'}]
+    options:['独立测试集','训练集'],correct:0,point:'泛化能力',material:'第一章.pdf',explanation:'独立测试集未用于模型训练。'},
+   {id:'p1',practice:true,version:1,enabled:true,question:'训练误差降低而验证误差持续升高，通常提示什么问题？',
+    options:['过拟合','欠拟合'],correct:0,point:'过拟合',material:'第一章.pdf',explanation:'模型逐渐适应了训练集中的偶然特征，在验证集上的表现变差。'}]
   }))
  };
 }

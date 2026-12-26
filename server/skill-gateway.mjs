@@ -185,6 +185,9 @@ local balance=tonumber(redis.call('GET',KEYS[1]) or '0')
 local charge=tonumber(ARGV[1])
 local remaining=balance+hold.units-charge
 if remaining<0 then return {0,tostring(balance)} end
+-- Optional student course answer. Publish in the same Redis operation as
+-- settlement so a crash before PostgreSQL delivery cannot lose a paid turn.
+if KEYS[6] then redis.call('HSET',KEYS[6],ARGV[5],ARGV[6]) end
 redis.call('SET',KEYS[1],tostring(remaining))
 redis.call('DEL',KEYS[5])
 redis.call('SET',KEYS[2],ARGV[2],'EX',86400)
@@ -280,8 +283,19 @@ async function readTeachingReceipt(b,actor,db){
  }
  return {state:lock&&teachingRecord(lock,scope,b.digest)?'pending':'unknown'};
 }
-async function courseAIAction(b,actor,env,db,fetcher,onModel){
+const courseDigest=b=>hash(JSON.stringify([b.action,b.modelId,b.revision,b.courseId,b.input])).toString('hex');
+async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
  if(b.action==='course-ai-teaching-receipt')return readTeachingReceipt(b,actor,db);
+ const chat=courseChat&&b.action==='course-ai-chat'&&actor.role==='学生端'?await courseChat():null;
+ if(chat){
+  if(!Number.isSafeInteger(b.courseId)||!Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId))
+   throw fail(403,'登录会话缺少该课程授权。');
+  if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.input!=='string')throw fail(400,'请求内容无效。');
+  // A paid turn must remain recoverable after the model is retired or a
+  // process is killed while it holds the Redis execution lease.
+  const saved=await chat.open(actor,b.courseId,b.id,courseDigest(b));
+  if(saved)return saved;
+ }
  const indexRaw=await db(['GET','platform-models:v1:'+hash(actor.iss).toString('hex')]);
  const index=indexRaw?JSON.parse(indexRaw):null;
  if(b.action==='course-ai-available'){
@@ -359,19 +373,26 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel){
  const studyInsight=teaching&&input.mode==='学情分析';
  if(teaching&&(actor.role!=='教师端'||!['备课','出题','答疑','批阅','学情分析'].includes(input.mode)||!studyInsight&&!input.sources.length||input.sources.some(s=>typeof s.material!=='string'||s.material.length>250||typeof s.section!=='string'||s.section.length>150||typeof s.text!=='string'||!s.text.trim()||s.text.length>800)))throw fail(400,'教学请求或资料无效。');
  const sourceIds=new Set(input.sources.map(s=>s.id));
- const id=actor.sub+':'+b.id,receiptKey='course-ai:receipt:'+id,lockKey='course-ai:lock:'+id;
- const digest=hash(JSON.stringify([b.action,b.modelId,b.revision,b.courseId,b.input])).toString('hex');
+ const id=actor.sub+':'+b.id,scope=chat?chat.outbox+':':'course-ai:';
+ const receiptKey=scope+'receipt:'+id,lockKey=scope+'lock:'+id;
+ const digest=courseDigest(b);
+ if(chat&&/[\u0000\ud800-\udfff]/u.test(input.question))throw fail(400,'课程问题格式无效。');
  const teachingScope=teaching?teachingRequestScope(b,actor):undefined;
- const holdId=teaching?id+':'+randomBytes(16).toString('hex'):id;
- const lease=teaching?JSON.stringify({teachingScope,digest,holdId}):undefined;
+ const holdId=teaching||chat?id+':'+randomBytes(16).toString('hex'):id;
+ const lease=teaching||chat?JSON.stringify({teachingScope,digest,holdId}):undefined;
  function savedResult(raw){
   const receipt=teaching?teachingRecord(raw,teachingScope,digest):JSON.parse(raw);
   if(receipt?.digest!==digest)throw fail(409,'请求编号已被使用。');
   return receipt;
  }
- if(teaching){
+ if(lease){
   const [status,previous]=await db(['EVAL',acquireTeachingScript,2,receiptKey,lockKey,lease]);
-  if(Number(status)===2)return savedResult(previous);
+  if(Number(status)===2){
+   if(!chat)return savedResult(previous);
+   const saved=await chat.open(actor,b.courseId,b.id,digest);
+   if(saved)return saved;
+   throw fail(503,'课程答复正在同步，请稍后查看答疑记录。');
+  }
   if(Number(status)!==1)throw fail(409,'请求正在处理中。');
  }else{
   const previous=await db(['GET',receiptKey]);
@@ -381,6 +402,15 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel){
  const wallet='wallet:units:'+actor.sub,holdKey='skill:hold:'+actor.sub;
  let reserved=false;
  try{
+  if(chat){
+   // Check membership and durable receipts under the request lease, before
+   // reserving credits. This also covers retries after the Redis cache TTL.
+   const saved=await chat.open(actor,b.courseId,b.id,digest);
+   if(saved)return saved;
+   // Old unscoped receipts cannot safely identify a student's institution.
+   // Do not disclose or charge again for a pre-migration request ID.
+   if(await db(['GET','course-ai:receipt:'+id]))throw fail(409,'旧版请求已结算，请核对原记录。');
+  }
   const courseUnits=(input,output)=>Math.max(1,Math.round((input*Number(config.inputRate)+output*Number(config.outputRate))*10));
   const cardCount=Number.isSafeInteger(input.cardCount)&&input.cardCount>=1&&input.cardCount<=20?input.cardCount:6;
   const system=teaching?teachingSystem:studio?studioSystem(input.kind,cardCount):quiz?courseQuizSystem:courseAISystem;
@@ -442,6 +472,7 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel){
    answer=JSON.parse(result.text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
   }catch{}
   if(!quiz&&!studio&&!teaching&&(!answer||typeof answer.answer!=='string'||!answer.answer.trim()||typeof answer.insufficient!=='boolean'||!Array.isArray(answer.citations)||
+   chat&&/[\u0000\ud800-\udfff]/u.test(answer.answer)||
    !sourceIds||answer.citations.some(x=>typeof x!=='string'||!sourceIds.has(x))||
    (answer.basis!==undefined&&!['materials','general','mixed','out'].includes(answer.basis))||
    (!answer.insufficient&&!answer.citations.length&&!['general','out'].includes(answer.basis))||
@@ -451,14 +482,27 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel){
   if(!latest||JSON.parse(latest).revision!==config.revision)throw fail(409,'课程 AI 配置已更新，本次不扣平台积分。');
   const units=courseUnits(result.inputTokens,result.outputTokens);
   const receipt={...result,digest,points:units/10000,inputRate:config.inputRate,outputRate:config.outputRate};
+  const time=new Date().toISOString();
   const entry=JSON.stringify({id,userId:actor.sub,courseId:b.courseId,model:config.model,kind:teaching?'course-teaching':studio?'course-studio':quiz?'course-quiz':'course-qa',account:'个人',
-   inputRate:config.inputRate,outputRate:config.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time:new Date().toISOString()});
-  const settled=await db(['EVAL',settleScript,5,wallet,receiptKey,'skill:usage','skill:usage:'+actor.sub,holdKey,units,JSON.stringify({...receipt,teachingScope}),entry,holdId]);
+   inputRate:config.inputRate,outputRate:config.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time});
+  const keys=[wallet,receiptKey,'skill:usage','skill:usage:'+actor.sub,holdKey];
+  const args=[units,JSON.stringify({...receipt,teachingScope}),entry,holdId];
+  if(chat){
+   keys.push(chat.outbox);
+   args.push(id,JSON.stringify({iss:actor.iss,studentId:actor.sub,requestId:b.id,courseId:b.courseId,
+    question:input.question.trim(),answer:answer.answer,askedAt:new Date(now).toISOString(),time,receipt}));
+  }
+  const settled=await db(['EVAL',settleScript,keys.length,...keys,...args]);
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
+  if(chat){
+   const saved=await chat.open(actor,b.courseId,b.id,digest);
+   if(!saved)throw fail(503,'课程答复正在同步，请稍后查看答疑记录。');
+   return saved;
+  }
   return Number(settled[0])===2?savedResult(settled[1]):receipt;
  }finally{
   if(reserved)await db(['EVAL',releaseScript,2,wallet,holdKey,holdId]).catch(()=>{});
-  if(teaching)await db(['EVAL',unlockTeachingScript,1,lockKey,lease]).catch(()=>{});
+  if(lease)await db(['EVAL',unlockTeachingScript,1,lockKey,lease]).catch(()=>{});
   else await db(['DEL',lockKey]).catch(()=>{});
  }
 }
@@ -975,7 +1019,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    if(req.method==='POST'&&['general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat'].includes(req.body?.action))
     return reply(200,await generalAIChat(req.body,actor,env,db,fetcher,req.onModel));
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('course-ai-'))
-    return reply(200,await courseAIAction(req.body,actor,env,db,fetcher,req.onModel));
+    return reply(200,await courseAIAction(req.body,actor,env,db,fetcher,req.onModel,req.courseChat));
    if(req.method==='POST'&&req.body?.action==='memory'){
     if(!env.MEMORY_DB)throw fail(503,'未设置 MEMORY_DB，记忆服务未启用');
     const {openMemory}=await import('./memory-service.mjs');

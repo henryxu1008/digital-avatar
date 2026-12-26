@@ -19,6 +19,14 @@ export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promis
  }finally{client.release(discard)}
 }
 
+// Authorization, page counts and statistics all observe the same roster.
+export function snapshot<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>){
+ return inTransaction(pool,async client=>{
+  await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+  return run(client);
+ });
+}
+
 export async function migrate(pool:Pool):Promise<void>{
  const root=new URL('./migrations/',import.meta.url);
  const files=(await readdir(root)).filter(name=>/^\d{3}_[a-z0-9_]+\.sql$/.test(name)).sort();
@@ -93,12 +101,16 @@ export async function authorizeCourse(client:PoolClient,actor:Actor,courseId:num
  return course;
 }
 
+// Only for an already authorized course. $2 is the student actor, or NULL
+// for an assigned teacher who is allowed to see the current class.
+export const roster=`
+ SELECT a.id,a.name FROM teaching.courses c
+ JOIN teaching.class_members m ON m.iss=c.iss AND m.class_id=c.class_id
+ JOIN teaching.accounts a ON a.iss=m.iss AND a.id=m.account_id
+ WHERE c.course_id=$1 AND c.linked AND a.enabled AND a.role='学生端' AND ($2::text IS NULL OR a.id=$2)`;
+
 export async function activeStudentIds(client:PoolClient,courseId:number):Promise<string[]>{
- const result=await client.query<{id:string}>(`
-  SELECT a.id FROM teaching.courses c
-  JOIN teaching.class_members m ON m.iss=c.iss AND m.class_id=c.class_id
-  JOIN teaching.accounts a ON a.iss=m.iss AND a.id=m.account_id
-  WHERE c.course_id=$1 AND c.linked AND a.enabled AND a.role='学生端' ORDER BY a.id`,[courseId]);
+ const result=await client.query<{id:string}>(roster+' ORDER BY a.id',[courseId,null]);
  return result.rows.map(row=>row.id);
 }
 
@@ -113,4 +125,20 @@ export async function authorizeWork(client:PoolClient,actor:Actor,workId:number,
  const work=rows[0];
  if(!work||(actor.role==='学生端'&&work.student_id!==actor.sub))fail(404,'教学资源不存在。');
  return authorizeCourse(client,actor,work.course_id,false);
+}
+
+export const normalizeCourseQAQuestion=(q:string)=>q.trim().replace(/[？?。！!]+$/,'').replace(/\s+/g,'').toLowerCase();
+
+// Call after lockSchool in write transactions or inside a read snapshot.
+export async function authorizeDiscussion(client:PoolClient,actor:Actor,qaId:string):Promise<CourseRow>{
+ const {rows}=await client.query<{course_id:number}>(`
+  SELECT d.course_id FROM teaching.discussions d
+  JOIN teaching.courses c ON c.course_id=d.course_id
+  JOIN teaching.class_members m ON m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=d.student_id
+  JOIN teaching.accounts a ON a.iss=m.iss AND a.id=m.account_id
+  WHERE d.id=$1 AND c.iss=$2 AND a.enabled AND a.role='学生端'
+   AND (($3='学生端' AND d.student_id=$4) OR ($3='教师端' AND d.gateway_request_id IS NULL))`,
+  [qaId,actor.iss,actor.role,actor.sub]);
+ if(!rows.length)fail(404,'教学资源不存在。');
+ return authorizeCourse(client,actor,rows[0].course_id,false);
 }

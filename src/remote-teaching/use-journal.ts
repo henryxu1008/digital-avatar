@@ -2,14 +2,16 @@ import {useEffect,useRef,useState} from 'react';
 import {createStore,get,update} from 'idb-keyval';
 import type {Command,Me,Receipt} from '../../shared/teaching-api';
 import {actorKey,base,deliver,errorMessage,matchesReceipt,readReceipt,TeachingError,verifyScope} from './client';
-import type {Attempt} from './client';
+import type {Attempt,LearningPage} from './client';
 
 export type Fields=Record<string,string>;
-export type Target={key:string;courseId:number;workId?:number;assignmentId?:string;label:string};
+export type Target={key:string;courseId:number;workId?:number;assignmentId?:string;label:string;
+ learning?:{page:LearningPage;questionId?:string}};
 type Entry=Target & {stamp:string;fields:Fields;attempt?:Attempt;issue?:string};
 type Journal=Record<string,Entry>;
 type Transition=(previous:Entry|undefined)=>Entry|undefined;
-export const commandNames={batch:'布置作业',submit:'提交作业',grade:'保存批阅',publish:'发布成绩',deadline:'延长截止时间'};
+export const commandNames={batch:'布置作业',submit:'提交作业',grade:'保存批阅',publish:'发布成绩',deadline:'延长截止时间',
+ ask:'提问',reply:'回复',quiz:'提交自测',progress:'保存进度'};
 const db=createStore('digital-avatar-remote-teaching-v1','drafts');
 const changed=()=>new TeachingError(409,'其他页面已更新此草稿。请先复制当前输入，再刷新页面核对。');
 
