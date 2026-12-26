@@ -258,7 +258,7 @@ export async function recordExperiment(client:PoolClient,actor:Actor,course:Cour
  if(kind==='expTemplate')return saveTemplate(client,actor,courseId,command.body);
  if(kind==='expAssign'||kind==='expExtend'){
   if(course.phase==='已结束')fail(409,'已结课，不能安排或延期实验。');
-  await client.query('SELECT course_id FROM teaching.courses WHERE course_id=$1 FOR NO KEY UPDATE',[courseId]);
+  // execute() already holds the exclusive course lock for both commands.
   if(kind==='expExtend')return extend(client,courseId,command.body);
   return assign(client,actor,course,command.body);
  }

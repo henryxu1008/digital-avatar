@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool} from 'pg';
 import {z} from 'zod';
-import {authorizeCourse,inTransaction,normalizeCourseQAQuestion,snapshot} from './db.ts';
+import {authorizeCourse,inTransaction,lockCourseActivity,normalizeCourseQAQuestion,snapshot} from './db.ts';
 import {fail,type Actor} from './context.ts';
 
 type Redis=(command:(string|number)[])=>Promise<unknown>;
@@ -20,6 +20,7 @@ export function courseChat(pool:Pool,issuer:string,redis:Redis){
   const {iss,studentId,requestId,courseId,question,answer,time,receipt}=turn;
   if(iss!==issuer||field!==studentId+':'+requestId)throw Error('Invalid course receipt scope');
   await inTransaction(pool,async client=>{
+   await lockCourseActivity(client,[courseId]);
    // Authorization was checked before invoking the model. A roster change
    // after settlement may hide this history but must not erase the event.
    const {rows}=await client.query<{id:string}>(`

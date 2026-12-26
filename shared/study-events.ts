@@ -72,6 +72,12 @@ export const experimentMetrics=z.strictObject({
 export const interventionMetrics=z.strictObject({
  sent:count,received:count,learned:count,retested:count,feedbackCount:count,
 });
+// Only students with a same-version baseline AND a linked retest are
+// included in either side of the comparison. Other retests still count.
+export const interventionEffectSchema=interventionMetrics.extend({
+ assignedRetests:count,
+ comparable:count,beforeCorrect:count,afterCorrect:count,improved:count,
+}).openapi('InterventionEffect');
 export const dailyActivity=z.strictObject({
  date:z.iso.date(),active:count,submissions:count,questions:count,quizzes:count,resources:count,
  studies:count,experiments:count,experimentSubmissions:count,experimentAccepted:count,

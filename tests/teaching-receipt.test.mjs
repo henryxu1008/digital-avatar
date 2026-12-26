@@ -149,3 +149,45 @@ for(const [path,command] of learningCommands){
    {id:requestId,command:{...command,courseId:8}},{courseId}),false,'cross-course journal');
  });
 }
+
+test('alert recovery requires the original decision, student, course, revision and current enrollment',async t=>{
+ const studentId='S001',scope={courseId,alertStudent:studentId},alertVersion='c'.repeat(64);
+ const body={decisionId:randomUUID(),studentId,rosterVersion:3,expectedRevision:4,alertVersion,action:'review',note:'已核实'};
+ const command={kind:'alertDecision',courseId,body};
+ assert.equal(destination(command),'/courses/'+courseId+'/alerts/decisions');
+ for(const cmd of [command,{kind:'intervene',courseId,body:{studentId,interventionId,alertVersion}}]){
+  const requestId=randomUUID();
+  const target={courseId,learningId:cmd.kind==='intervene'?interventionId:body.decisionId,revision:cmd.kind==='intervene'?1:5};
+  const accepts=verifier(cmd,[target],scope);
+  for(const patch of [{learningId:itemId},{revision:6},{courseId:8},{version:1},{workId}]){
+   assert.equal(accepts([{...target,...patch}]),false);
+  }
+  for(const alertStudent of [undefined,'S002']){
+   assert.equal(matchesReceipt({requestId,kind:cmd.kind,targets:[target]},{id:requestId,command:cmd},{courseId,alertStudent}),false);
+  }
+ }
+ const teacher={school:'school',role:'教师端',userId:'T001'};
+ const report={courseId,rosterVersion:3,asOf:committedAt,timeZone:'Asia/Shanghai',policyVersion:1,
+  effect:{sent:0,received:0,learned:0,retested:0,feedbackCount:0,assignedRetests:0,comparable:0,beforeCorrect:0,afterCorrect:0,improved:0},
+  population:1,active:0,actionable:1,tracking:0,studentId,history:[],page:1,pageSize:20,total:4,
+  items:[{studentId,studentName:'学生',stage:'review',alertVersion,revision:4,
+   evidence:{policyVersion:1,signals:[],lastActivityAt:null,overdue:0,repeat:0,retest:0,returns:0}}]};
+ let reads=0;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  reads++;
+  assert.ok(url.endsWith('/courses/7/alerts?page=1&studentId=S001'));
+  assert.equal(options.method,'GET');
+  assert.equal(options.headers['X-Teaching-Actor'],actorKey(teacher));
+  return Response.json(report);
+ });
+ const check=(actor=teacher,context=scope)=>verifyScope(actor,{command},context);
+ const missing=e=>e instanceof TeachingError&&e.status===404;
+ await check();
+ await assert.rejects(check({...teacher,role:'学生端'}),missing);
+ await assert.rejects(check(teacher,{...scope,alertStudent:'S002'}),missing);
+ assert.equal(reads,1);
+ report.items[0].studentId='S002';
+ await assert.rejects(check(),missing);
+ report.items=[];
+ await assert.rejects(check(),missing);
+});

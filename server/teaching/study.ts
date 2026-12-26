@@ -87,7 +87,7 @@ export function study(pool:Pool,actor:Actor,courseId:number,days:number,options:
      retested:c.retested??0,feedbackCount:c.feedback??0}});
   }
   const trend=await dailyTrend(client,scope);
-  const effect=await interventionEffect(client,actor,courseId,undefined,studentId,clock.cutoff);
+  const effect=await interventionEffect(client,actor,courseId,{selectedStudent:studentId,asOf:clock.cutoff});
   const history=await timeline(client,scope,visible);
   return {courseId,asOf:clock.as_of.toISOString(),timeZone,days,...metrics(total,units,answered,correct,last),
    active,knowledge,students,trend,interventionEffect:effect,timeline:history};

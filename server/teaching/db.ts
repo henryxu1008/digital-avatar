@@ -76,6 +76,15 @@ export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
  await account(client,actor);
 }
 
+// Ordinary activity writers can proceed together. Decisions and experiment
+// scheduling need a stable course. Request the final mode once, in course
+// order, after the receipt claim and before any fact locks. Two transactions
+// holding SHARE cannot both upgrade to NO KEY UPDATE without a deadlock.
+export async function lockCourseActivity(client:PoolClient,courseIds:number[],mode:'shared'|'exclusive'='shared'){
+ await client.query(`SELECT course_id FROM teaching.courses WHERE course_id=ANY($1::int[])
+  ORDER BY course_id FOR ${mode==='exclusive'?'NO KEY UPDATE':'SHARE'}`,[courseIds]);
+}
+
 // Only identity and experiment reads allow a platform reviewer. Classroom
 // queries must keep their membership requirement even when called off HTTP.
 export async function identityCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{

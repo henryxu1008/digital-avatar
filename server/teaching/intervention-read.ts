@@ -1,4 +1,5 @@
 import type {Pool,PoolClient} from 'pg';
+import type {AlertProgress} from '../../shared/teaching-alerts.ts';
 import type {Intervention,InterventionEffect,Interventions,InterventionSummary} from '../../shared/teaching-api.ts';
 import {authorizeCourse,roster,snapshot,type CourseRow} from './db.ts';
 import {fail,type Actor} from './context.ts';
@@ -44,8 +45,9 @@ const scope='WHERE i.course_id=$1 AND ($3::uuid IS NULL OR i.batch_id=$3)';
 
 // Keep effects and the rest of the study report on the caller's authorized
 // repeatable-read snapshot. Before/after totals use the same matched pairs.
-export async function interventionEffect(client:PoolClient,actor:Actor,courseId:number,batchId?:string,
- selectedStudent?:string|null,asOf?:string):Promise<InterventionEffect>{
+type EffectScope={batchId?:string;selectedStudent?:string|null;asOf?:string;alertsOnly?:boolean};
+export async function interventionEffect(client:PoolClient,actor:Actor,courseId:number,
+ {batchId,selectedStudent,asOf,alertsOnly}:EffectScope={}):Promise<InterventionEffect>{
  const {rows}=await client.query<InterventionEffect>(`
   WITH roster AS (${roster}), observations AS (
    SELECT b.question_id,i.accepted_at<=at AS received,i.learned_at<=at AS learned,i.feedback_at<=at AS feedback,
@@ -53,6 +55,7 @@ export async function interventionEffect(client:PoolClient,actor:Actor,courseId:
     CASE WHEN post.created_at<=at THEN post.selected=post.correct END AS result
    ${recipients} CROSS JOIN (SELECT coalesce($4::timestamptz,statement_timestamp()) AS at) clock
    ${scope} AND b.created_at<=at
+   ${alertsOnly?'AND EXISTS (SELECT 1 FROM teaching.alert_decisions d WHERE d.item_id=i.id)':''}
   )
   SELECT count(*)::int AS sent,count(*) FILTER (WHERE received)::int AS received,
    count(*) FILTER (WHERE learned)::int AS learned,count(question_id)::int AS "assignedRetests",
@@ -103,6 +106,20 @@ function summary(row:Row):InterventionSummary{
  };
 }
 
+export async function trackedProgress(client:PoolClient,courseId:number,student:string|null,ids:string[]){
+ const result=new Map<string,AlertProgress>();
+ if(!ids.length)return result;
+ const {rows}=await client.query<Row>(`WITH roster AS (${roster})
+  SELECT ${fields} ${details} WHERE i.course_id=$1 AND i.id=ANY($3::uuid[])`,[courseId,student,ids]);
+ for(const row of rows){
+  const item=summary(row);
+  result.set(item.id,{itemId:item.id,revision:item.revision,teacherName:item.teacherName,sentAt:item.createdAt,
+   hasQuiz:item.point!==undefined,receivedAt:item.receivedAt,learnedAt:item.learnedAt,retestedAt:item.retestedAt,
+   feedbackAt:item.completedAt,baselineCorrect:item.baselineCorrect,retestCorrect:item.retestCorrect});
+ }
+ return result;
+}
+
 async function catalog(client:PoolClient,courseId:number):Promise<Pick<Interventions,'students'|'resources'|'quizzes'>>{
  const students=await client.query<Interventions['students'][number]>(roster+' ORDER BY a.id',[courseId,null]);
  const resources=await client.query<Interventions['resources'][number]>(`
@@ -115,7 +132,7 @@ async function catalog(client:PoolClient,courseId:number):Promise<Pick<Intervent
 export function interventions(pool:Pool,actor:Actor,courseId:number,page:number,pageSize:number,interventionId?:string):Promise<Interventions>{
  return snapshot(pool,async client=>{
   await authorizeCourse(client,actor,courseId,false);
-  const effect=await interventionEffect(client,actor,courseId,interventionId);
+  const effect=await interventionEffect(client,actor,courseId,{batchId:interventionId});
   if(interventionId&&!effect.sent)return missing();
   const {rows}=await client.query<Row>(`
    WITH roster AS (${roster})

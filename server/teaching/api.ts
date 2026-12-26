@@ -13,6 +13,8 @@ import {TeachingError,experimentAdmin,knowledgeAdmin,fail} from './context.ts';
 import type {Actor} from './context.ts';
 import {me,listWorks,getWork,study} from './read.ts';
 import {studyQuery} from '../../shared/study-events.ts';
+import {alertDecisionSchema,alertsQuery,alertsSchema} from '../../shared/teaching-alerts.ts';
+import {alerts} from './alerts.ts';
 import {learning,quizHistory} from './learning-read.ts';
 import {interventions,intervention} from './intervention-read.ts';
 import {experiments,experimentRun,experimentAttachment} from './experiment-read.ts';
@@ -144,6 +146,13 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    const {days,...options}=c.req.valid('query');
    return c.json(studySchema.parse(await study(pool,c.get('actor'),c.req.valid('param').courseId,days,options)),200);
  });
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/alerts',
+  request:{headers,params:courseParams,query:alertsQuery},responses:response(alertsSchema)}),
+  async c=>c.json(alertsSchema.parse(await alerts(pool,c.get('actor'),c.req.valid('param').courseId,c.req.valid('query'))),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/alerts/decisions',
+  request:{headers:write,params:courseParams,body:payload(alertDecisionSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'alertDecision',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/interventions',
   request:{headers,params:courseParams,query:pageQuery.extend({interventionId:z.uuid().optional()})},
   responses:response(interventionsSchema)}),async c=>{
