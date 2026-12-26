@@ -1,16 +1,19 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {BarChart3,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,Plus,RefreshCw} from 'lucide-react';
-import {listSchema,studySchema,workSchema} from '../../shared/teaching-api';
-import type {Me,Study,TeachingCourse,WorkDetail,WorksPage} from '../../shared/teaching-api';
-import {actorKey,errorMessage,identify,request,TeachingError} from './client';
+import {BarChart3,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,MessagesSquare,Plus,RefreshCw,Target} from 'lucide-react';
+import {learningSchema,listSchema,quizHistorySchema,studySchema,workSchema} from '../../shared/teaching-api';
+import type {Learning,Me,QuizHistory,Study,TeachingCourse,WorkDetail,WorksPage} from '../../shared/teaching-api';
+import {actorKey,errorMessage,identify,learningPath,request,TeachingError} from './client';
 import {BatchForm,courseLabel,displayTime,WorkForm} from './Forms';
+import {History,Pagination,Practice,Questions,Resources} from './Learning';
 import {useJournal,commandNames} from './use-journal';
+import type {LearningPage} from './client';
 import type {Sync} from './use-journal';
 import './remote.css';
 
-type Page='list'|'batch'|'study'|number;
-type Snapshot={me:Me;path:string;error?:string;work?:WorkDetail;list?:WorksPage;study?:Study};
+type Page='list'|'batch'|'study'|'history'|LearningPage|number;
+type Snapshot={me:Me;path:string;page:Page;error?:string;work?:WorkDetail;list?:WorksPage;study?:Study;learning?:Learning;history?:QuizHistory};
 const showScore=(n:number|null)=>n===null?'—':n.toFixed(2).replace(/\.00$/,'');
+const accuracy=(correct:number,count:number)=>count?Math.round(correct*1000/count)/10+'%':'—';
 
 function StudyPanel({study,change}:{study:Study;change:(days:number)=>void}){
  const peak=Math.max(1,...study.trend.map(d=>d.submissions));
@@ -23,6 +26,14 @@ function StudyPanel({study,change}:{study:Study;change:(days:number)=>void}){
    <div><small>已发布成绩</small><strong>{study.published}</strong></div>
    <div><small>平均分</small><strong>{showScore(study.average)}</strong></div>
   </div>
+  <h3>学习概况</h3>
+  <div className="rt-learning-totals" aria-label="学习概况">
+   <div><small>提问次数</small><strong>{study.questions}</strong></div>
+   <div><small>自测尝试</small><strong>{study.quizAttempts}</strong></div>
+   <div><small>最近正确率</small><strong>{accuracy(study.quizCorrect,study.quizAnswered)}</strong></div>
+   <div><small>完成资源</small><strong>{study.resourcesCompleted}</strong></div>
+  </div>
+  <p>自测按每人每题最近一次作答计正确率，包含已下架题目。最近活动　{displayTime(study.lastActivityAt)}</p>
   <div className="rt-row rt-end"><h3>每日交卷</h3>
    <select aria-label="交卷统计时段" value={study.days} onChange={e=>change(Number(e.target.value))}>
     {[7,14,30].map(days=><option key={days} value={days}>近 {days} 天</option>)}
@@ -34,20 +45,39 @@ function StudyPanel({study,change}:{study:Study;change:(days:number)=>void}){
     {study.days===7&&<small>{d.date.slice(5).replace('-','/')}</small>}
    </div>)}
   </div>
-  <p>按学校时区 {study.timeZone} 统计每日交卷。提交率和平均分覆盖当前名单的全部作业，平均分只计已发布成绩。</p>
+  <p>按学校时区 {study.timeZone} 统计每日活动。提交率和平均分覆盖当前名单的全部作业，平均分只计已发布成绩。</p>
+  <div className="rt-row rt-end"><h3>活跃趋势</h3><strong>近 {study.days} 天活跃 {study.active} 人</strong></div>
+  <div className="rt-table" tabIndex={0}>
+   <table aria-label="每日学习活动">
+    <thead><tr><th>日期</th><th>活跃人数</th><th>提问</th><th>自测</th><th>完成资源</th><th>交卷</th></tr></thead>
+    <tbody>{study.trend.map(day=><tr key={day.date}>
+     <th scope="row">{day.date}</th><td>{day.active}</td><td>{day.questions}</td>
+     <td>{day.quizzes}</td><td>{day.resources}</td><td>{day.submissions}</td>
+    </tr>)}</tbody>
+   </table>
+  </div>
+  <h3>知识点自测</h3>
+  {!study.knowledge.length?<p>暂无自测记录。</p>:<div className="rt-table" tabIndex={0}>
+   <table aria-label="知识点自测">
+    <thead><tr><th>知识点</th><th>覆盖人数</th><th>答对 / 已答</th><th>最近正确率</th></tr></thead>
+    <tbody>{study.knowledge.map((k,i)=><tr key={i}>
+     <th scope="row">{k.recognized?k.point:'未识别的历史题目'}{k.recognized&&k.material&&<small>{k.material}</small>}</th>
+     <td>{k.studentCoverage}</td><td>{k.correct} / {k.answered}</td><td>{accuracy(k.correct,k.answered)}</td>
+    </tr>)}</tbody>
+   </table>
+  </div>}
   <h3>个人统计</h3>
   <div className="rt-results">{study.students.map(s=><div key={s.studentId} className="rt-item">
    <div><strong>{s.studentName}</strong><small>{s.studentId}</small></div>
    <div>已交 {s.submitted} / {s.assigned}<small>已发布 {s.published} 份 · 平均分 {showScore(s.average)}</small></div>
    <div>最近交卷<small>{displayTime(s.lastSubmittedAt)}</small></div>
+   <small className="rt-personal">提问 {s.questions} 次 · 自测 {s.quizAttempts} 次 · 最近正确率 {accuracy(s.quizCorrect,s.quizAnswered)} · 完成资源 {s.resourcesCompleted} 份 · 最近活动 {displayTime(s.lastActivityAt)}</small>
   </div>)}</div>
   {!study.students.length&&<p>当前没有学生记录。</p>}
-  <p>问答、自测和资源进度暂不可用。</p>
  </section>;
 }
 
 function WorkList({list,open,change}:{list:WorksPage;open:(id:number)=>void;change:(page:number)=>void}){
- const pages=Math.max(1,Math.ceil(list.total/list.pageSize));
  return <section className="rt-panel">
   <div className="rt-row rt-end"><h2>作业列表</h2><small>共 {list.total} 份</small></div>
   {!list.items.length&&<div className="rt-empty"><ClipboardList/><h3>暂无作业</h3><p>本班发布的作业会显示在这里。</p></div>}
@@ -57,27 +87,27 @@ function WorkList({list,open,change}:{list:WorksPage;open:(id:number)=>void;chan
    <div><span className={'rt-status rt-status-'+w.status}>{w.status}</span>{w.score!==undefined&&<small>{w.score} 分</small>}</div>
    <ChevronRight/>
   </button>)}</div>
-  {(pages>1||list.page>1)&&<div className="rt-row rt-page">
-   <button disabled={list.page<=1} onClick={()=>change(list.page-1)}>上一页</button>
-   {list.page} / {pages}
-   <button disabled={list.page>=pages} onClick={()=>change(list.page+1)}>下一页</button>
-  </div>}
+  <Pagination data={list} change={change}/>
  </section>;
 }
 
-function Drafts({sync,course,work,open}:{sync:Sync;course:TeachingCourse;work?:WorkDetail;open:(id:number)=>void}){
+function Drafts({sync,course,work,learning,open,openQuestion}:{
+ sync:Sync;course:TeachingCourse;work?:WorkDetail;learning?:Learning;open:(id:number)=>void;openQuestion:(id:string)=>void;
+}){
  const entries=Object.values(sync.rows).filter(row=>sync.available(row)&&row.courseId===course.id);
  if(!entries.length)return null;
  return <div className="rt-drafts">{entries.map(row=>{
   const {attempt}=row;
-  const canInspect=!row.workId||work?.id===row.workId&&work.assignmentId===row.assignmentId;
+  const questionId=row.learning?.questionId;
+  const canInspect=questionId?learning?.questions.some(q=>q.id===questionId&&q.source!=='AI'):
+   !row.workId||work?.id===row.workId&&work.assignmentId===row.assignmentId;
   return <details key={row.key} open={!!attempt||!!row.issue}>
-   <summary>{attempt?'待核对':row.issue?'待处理':'本机草稿'} · {canInspect?row.label:'作业记录'}</summary>
+   <summary>{attempt?'待核对':row.issue?'待处理':'本机草稿'} · {canInspect?row.label:questionId?'答疑记录':'作业记录'}</summary>
    {row.issue&&<p role="alert">{row.issue}</p>}
    {canInspect?<>{[row.fields,...(attempt&&attempt.stamp!==row.stamp?[attempt.original]:[])].map((fields,i)=>
     <details key={i}><summary>{i?'查看首次发送内容':'查看草稿内容'}</summary>
      {Object.entries(fields).filter(([,v])=>v).map(([label,value])=><p className="rt-copy" key={label}>{label}　{value}</p>)}
-    </details>)}</>:<button onClick={()=>open(row.workId!)}>查看相关作业</button>}
+    </details>)}</>:questionId?<button onClick={()=>openQuestion(questionId)}>查看相关提问</button>:<button onClick={()=>open(row.workId!)}>查看相关作业</button>}
    {attempt?<><p>{commandNames[attempt.command.kind]} · 请求编号 {attempt.id}</p>
     <div className="rt-row">
      <button disabled={sync.busy} onClick={()=>void sync.check(row)}>核对回执</button>
@@ -93,6 +123,10 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
  const [selected,select]=useState(me.courses[0]?.id);
  const course=me.courses.find(c=>c.id===selected)??me.courses[0];
  const [page,go]=useState<Page>('list'),[index,changePage]=useState(1),[days,changeDays]=useState(7);
+ const [learningIndex,setLearningIndex]=useState(1),[questionId,setQuestionId]=useState<string>();
+ function navigate(next:LearningPage|'history',index=1,id?:string){
+  setQuestionId(id);setLearningIndex(index);go(next);
+ }
  const [snapshot,setSnapshot]=useState<Snapshot>();
  const [interrupted,setInterrupted]=useState(false);
  const retried=useRef('');
@@ -101,10 +135,14 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
  }
  const sync=useJournal(me,refresh,revalidate);
  const path=!course||page==='batch'?'':typeof page==='number'?'/works/'+page:
-  '/courses/'+course.id+(page==='list'?'/works?page='+index+'&pageSize=50':'/study?days='+days);
- const current=snapshot?.me===me&&snapshot.path===path?snapshot:undefined;
+  page==='list'?'/courses/'+course.id+'/works?page='+index+'&pageSize=50':
+  page==='study'?'/courses/'+course.id+'/study?days='+days:
+  page==='history'?'/courses/'+course.id+'/quiz-history?page='+learningIndex+'&pageSize=20':
+  learningPath(course.id,page,learningIndex,questionId);
+ const current=snapshot?.me===me&&snapshot.path===path&&snapshot.page===page?snapshot:undefined;
  useEffect(()=>{
   if(sync.receipt?.kind==='batch'){changePage(1);go('list')}
+  if(sync.receipt?.kind==='ask'&&page==='questions')navigate('questions');
  },[sync.receipt]);
  useEffect(()=>{
   if(course&&course.id!==selected){select(course.id);changePage(1);go('list')}
@@ -113,11 +151,14 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   if(!path||!course)return;
   const controller=new AbortController(),signal=controller.signal;
   async function load(){
-   const result:Snapshot={me,path};
+   const result:Snapshot={me,path,page};
    if(page==='study')result.study=await request(path,studySchema,me,signal);
    else if(page==='list')result.list=await request(path,listSchema,me,signal);
+   else if(page==='history')result.history=await request(path,quizHistorySchema,me,signal);
+   else if(page==='questions'||page==='quiz'||page==='resources')result.learning=await request(path,learningSchema,me,signal);
    else result.work=await request(path,workSchema,me,signal);
-   if(result.work&&result.work.courseId!==course.id)throw new TeachingError(404,'此作业不在当前课程中。');
+   if([result.work,result.learning,result.history,result.study,...result.list?.items??[]].some(item=>item&&item.courseId!==course.id))
+    throw new TeachingError(404,'此记录不在当前课程中。');
    if(!signal.aborted){retried.current='';setInterrupted(false);setSnapshot(result)}
   }
   void load().catch(error=>{
@@ -126,10 +167,10 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
     retried.current=path;revalidate();
    }else if(current&&!current.error&&(!(error instanceof TeachingError)||error.status>=500)){
     setInterrupted(true);
-   }else setSnapshot({me,path,error:errorMessage(error)});
+   }else setSnapshot({me,path,page,error:errorMessage(error)});
   });
   return ()=>controller.abort();
- },[me,path,tick]);
+ },[me,path,page,tick]);
  const back=()=>go('list');
  return <>
   <header><div className="rt-wrap rt-top"><strong className="rt-logo"><BookOpen/>教学工作台</strong>
@@ -150,15 +191,26 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
    {course&&<>
     <nav>
      <button aria-pressed={page==='list'||typeof page==='number'} onClick={back}><ClipboardList/>作业</button>
+     <button aria-pressed={page==='questions'} onClick={()=>navigate('questions')}><MessagesSquare/>课程答疑</button>
+     {me.role==='学生端'&&<>
+      <button aria-pressed={page==='quiz'||page==='history'} onClick={()=>navigate('quiz')}><Target/>自主测验</button>
+      <button aria-pressed={page==='resources'} onClick={()=>navigate('resources')}><FileText/>课程资源</button>
+     </>}
      <button aria-pressed={page==='study'} onClick={()=>go('study')}><BarChart3/>学情统计</button>
      {me.role==='教师端'&&<button className="rt-primary" onClick={()=>go('batch')} disabled={course.phase==='已结束'}><Plus/>布置作业</button>}
     </nav>
-    <Drafts sync={sync} course={course} work={current?.work} open={go}/>
+    <Drafts sync={sync} course={course} work={current?.work} learning={page==='questions'?current?.learning:undefined}
+     open={go} openQuestion={id=>navigate('questions',1,id)}/>
     {current?.error?<section className="rt-panel"><p role="alert">{current.error}</p><button onClick={back}>返回作业列表</button></section>:
      !sync.ready&&!sync.storageError||path&&!current?<p role="status">正在读取教学数据…</p>:
      page==='batch'&&me.role==='教师端'?<BatchForm me={me} course={course} sync={sync} back={back}/>:
      current?.work?<WorkForm key={current.work.id+':'+current.work.revision} me={me} work={current.work} sync={sync} back={back}/>:
      current?.list?<WorkList list={current.list} open={go} change={changePage}/>:
+     current?.learning&&page==='questions'?<Questions data={current.learning} course={course} sync={sync}
+      teacher={me.role==='教师端'} change={n=>navigate('questions',n)} focused={!!questionId}/>:
+     current?.learning&&page==='quiz'?<Practice data={current.learning} course={course} sync={sync} history={()=>navigate('history')}/>:
+     current?.learning&&page==='resources'?<Resources data={current.learning} course={course} sync={sync}/>:
+     current?.history?<History data={current.history} back={()=>navigate('quiz')} change={n=>navigate('history',n)}/>:
      current?.study?<StudyPanel study={current.study} change={changeDays}/>:null}
    </>}
   </main>

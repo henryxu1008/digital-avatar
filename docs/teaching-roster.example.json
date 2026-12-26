@@ -25,8 +25,50 @@
       "phase": "进行中",
       "linked": true,
       "teacherIds": ["teacher-1"],
-      "materials": [],
-      "questions": []
+      "materials": ["第一章  模型评估"],
+      "resources": [
+        {
+          "id": "r1",
+          "version": 1,
+          "title": "第一章  模型评估",
+          "content": "比较训练误差与验证误差，记录并解释两者的差异。",
+          "enabled": true
+        }
+      ],
+      "faqs": [
+        {
+          "id": "faq1",
+          "version": 1,
+          "question": "什么是泛化能力？",
+          "answer": "泛化能力描述模型在未见过的数据上的表现。",
+          "enabled": true
+        }
+      ],
+      "questions": [
+        {
+          "id": "q1",
+          "version": 1,
+          "question": "哪类数据适合评估模型的泛化能力？",
+          "options": ["独立测试集", "训练集"],
+          "correct": 0,
+          "explanation": "独立测试集未用于训练模型。",
+          "point": "泛化能力",
+          "material": "第一章  模型评估",
+          "enabled": true
+        },
+        {
+          "id": "p1",
+          "practice": true,
+          "version": 1,
+          "question": "训练误差降低而验证误差持续升高，通常提示什么问题？",
+          "options": ["过拟合", "欠拟合"],
+          "correct": 0,
+          "explanation": "模型逐渐适应了训练集中的偶然特征，在验证集上的表现变差。",
+          "point": "过拟合",
+          "material": "第一章  模型评估",
+          "enabled": true
+        }
+      ]
     }
   ]
 }

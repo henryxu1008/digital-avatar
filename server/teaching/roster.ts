@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
 import {fail} from './context.ts';
-import {inTransaction} from './db.ts';
+import {inTransaction,normalizeCourseQAQuestion} from './db.ts';
 
 const label=z.string().refine(s=>!/[\u0000\ud800-\udfff]/u.test(s));
 const text=(max:number)=>label.trim().min(1).max(max);
@@ -13,7 +13,7 @@ const ids=z.array(key).refine(unique);
 const question=z.strictObject({
  id:key,version:revision,enabled:z.boolean(),question:text(6000),
  options:z.array(text(200)).min(2).max(20).refine(unique),correct:z.int().nonnegative(),
- explanation:label.max(2000),point:label.max(512),material:text(512).optional()
+ explanation:label.max(2000),point:label.max(512),material:text(512).optional(),practice:z.boolean().optional()
 }).refine(q=>q.correct<q.options.length);
 const snapshot=z.strictObject({
  iss:text(512),timeZone:text(128),revision,
@@ -24,7 +24,13 @@ const snapshot=z.strictObject({
  courses:z.array(z.strictObject({
   externalId:key,classId:key,courseCode:key,term:key,groupId:key,name:text(256),linked:z.boolean(),
   phase:z.enum(['未开始','进行中','已结束']),teacherIds:ids,materials:z.array(text(512)).refine(unique),
-  questions:z.array(question)
+  questions:z.array(question),
+  resources:z.array(z.strictObject({
+   id:key,version:revision,title:text(512),content:text(100000),enabled:z.boolean().optional()
+  })).optional(),
+  faqs:z.array(z.strictObject({
+   id:key,version:revision,question:text(300),answer:text(2000),enabled:z.boolean().optional()
+  })).optional()
  }))
 });
 export type RosterSnapshot=z.infer<typeof snapshot>;
@@ -48,8 +54,45 @@ function validate(input:RosterSnapshot){
    fail(400,'教学班与校方账号或班级不匹配。');
   if(!unique(c.questions.map(q=>q.id))||c.questions.some(q=>q.enabled&&q.material&&!c.materials.includes(q.material)))
    fail(400,'教学班题库编号重复或资料不可用。');
+  const resources=c.resources??[],faqs=c.faqs??[];
+  if(!unique(resources.map(r=>r.id))||!unique(resources.filter(r=>r.enabled!==false).map(r=>r.title)))
+   fail(400,'学习资料编号或已启用的资料名称重复。');
+  const prompts=faqs.filter(f=>f.enabled!==false).map(f=>normalizeCourseQAQuestion(f.question));
+  if(!unique(faqs.map(f=>f.id))||prompts.some(q=>!q)||!unique(prompts))
+   fail(400,'标准问答编号重复或已启用的问题为空或重复。');
  }
  return {data,users,classes};
+}
+
+// Version rows are append-only except for their availability flag. The
+// school lock is already exclusive, so an older version cannot replace a
+// newer one, even after an intervening import omitted the resource.
+async function syncLearning(client:PoolClient,courseId:number,resources:Course['resources']=[],faqs:Course['faqs']=[]){
+ await client.query('UPDATE teaching.resources SET enabled=false WHERE course_id=$1 AND enabled',[courseId]);
+ if(resources.length){
+  const updated=await client.query(`
+   INSERT INTO teaching.resources AS old (course_id,id,version,title,content,enabled)
+   SELECT $1,r.id,r.version,r.title,r.content,coalesce(r.enabled,true)
+   FROM jsonb_to_recordset($2::jsonb) AS r(id text,version integer,title text,content text,enabled boolean)
+   WHERE NOT EXISTS (SELECT 1 FROM teaching.resources newer
+    WHERE newer.course_id=$1 AND newer.id=r.id AND newer.version>r.version)
+   ON CONFLICT (course_id,id,version) DO UPDATE SET enabled=excluded.enabled
+   WHERE old.title=excluded.title AND old.content=excluded.content`,[courseId,JSON.stringify(resources)]);
+  if(updated.rowCount!==resources.length)fail(409,'学习资料版本已过期或同一版本内容不一致。');
+ }
+ await client.query('UPDATE teaching.faqs SET enabled=false WHERE course_id=$1 AND enabled',[courseId]);
+ if(faqs.length){
+  const inputs=faqs.map(f=>({...f,normalized:normalizeCourseQAQuestion(f.question)}));
+  const updated=await client.query(`
+   INSERT INTO teaching.faqs AS old (course_id,id,version,question,normalized,answer,enabled)
+   SELECT $1,f.id,f.version,f.question,f.normalized,f.answer,coalesce(f.enabled,true)
+   FROM jsonb_to_recordset($2::jsonb) AS f(id text,version integer,question text,normalized text,answer text,enabled boolean)
+   WHERE NOT EXISTS (SELECT 1 FROM teaching.faqs newer
+    WHERE newer.course_id=$1 AND newer.id=f.id AND newer.version>f.version)
+   ON CONFLICT (course_id,id,version) DO UPDATE SET enabled=excluded.enabled
+   WHERE old.question=excluded.question AND old.answer=excluded.answer`,[courseId,JSON.stringify(inputs)]);
+  if(updated.rowCount!==faqs.length)fail(409,'标准问答版本已过期或同一版本内容不一致。');
+ }
 }
 
 async function syncQuestions(client:PoolClient,courseId:number,questions:Course['questions']){
@@ -59,17 +102,17 @@ async function syncQuestions(client:PoolClient,courseId:number,questions:Course[
   [courseId,questions.map(q=>q.id)]);
  if(!questions.length)return;
  const result=await client.query(`
-  INSERT INTO teaching.questions AS old (course_id,id,version,enabled,question,options,correct,explanation,point,material)
+  INSERT INTO teaching.questions AS old (course_id,id,version,enabled,question,options,correct,explanation,point,material,practice)
   SELECT $1,q.* FROM jsonb_to_recordset($2::jsonb) AS q(
-   id text,version integer,enabled boolean,question text,options jsonb,correct integer,explanation text,point text,material text)
+   id text,version integer,enabled boolean,question text,options jsonb,correct integer,explanation text,point text,material text,practice boolean)
   ON CONFLICT (course_id,id) DO UPDATE SET
    version=excluded.version,enabled=excluded.enabled,question=excluded.question,options=excluded.options,
    correct=excluded.correct,explanation=excluded.explanation,point=excluded.point,material=excluded.material
-  WHERE old.version<excluded.version OR (old.version=excluded.version AND
+  WHERE old.practice=excluded.practice AND (old.version<excluded.version OR (old.version=excluded.version AND
    (old.question,old.options,old.correct,old.explanation,old.point,old.material) IS NOT DISTINCT FROM
-   (excluded.question,excluded.options,excluded.correct,excluded.explanation,excluded.point,excluded.material))`,
-  [courseId,JSON.stringify(questions)]);
- if(result.rowCount!==questions.length)fail(409,'题库版本已过期或同一版本内容不一致。');
+   (excluded.question,excluded.options,excluded.correct,excluded.explanation,excluded.point,excluded.material)))`,
+  [courseId,JSON.stringify(questions.map(q=>({...q,practice:q.practice??false})))]);
+ if(result.rowCount!==questions.length)fail(409,'题库版本过期、同版本内容不一致或题目用途变更。');
 }
 
 // Trusted server-side import only. A snapshot is COMPLETE for its issuer:
@@ -113,10 +156,12 @@ export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<
    WHERE iss=$1 AND linked AND NOT(external_id=ANY($2::text[]))`,[iss,externalIds,revision]);
   const result=new Map<string,number>();
   for(const course of data.courses){
-   const {questions,materials,...section}=course;
+   const {questions,materials,resources,faqs,...section}=course;
    const cls=classes.get(course.classId)!;
    const scope=digest([section,cls,[...cls.teacherIds,...cls.studentIds].map(id=>users.get(id)?.enabled)]);
-   const bank=digest([materials,questions]);
+   // Practice has separate versioned attempts. Only assignment-bank changes
+   // should invalidate a teacher's in-progress batch publication.
+   const bank=digest([materials,questions.filter(q=>!q.practice)]);
    // A section identifier cannot be moved to another class, course or term.
    const changed=await client.query<{course_id:number}>(`
     INSERT INTO teaching.courses AS old
@@ -136,6 +181,7 @@ export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<
    await client.query(`INSERT INTO teaching.course_teachers (iss,course_id,teacher_id)
     SELECT $1,$2,unnest($3::text[])`,[iss,courseId,course.teacherIds]);
    await syncQuestions(client,courseId,questions);
+   await syncLearning(client,courseId,resources,faqs);
   }
   return result;
  });

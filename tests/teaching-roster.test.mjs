@@ -10,6 +10,7 @@ import {teachingSnapshot} from './teaching-fixture.ts';
 import {migrate} from '../server/teaching/db.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {me,listWorks,getWork,study} from '../server/teaching/read.ts';
+import {learning,quizHistory} from '../server/teaching/learning-read.ts';
 import {execute} from '../server/teaching/commands.ts';
 
 const status=code=>error=>error.status===code;
@@ -123,6 +124,105 @@ test('PostgreSQL teaching migrations and trusted school snapshots',async t=>{
   assert.equal((await me(pool,foreignTeacher)).courses.length,1);
  });
 
+ await t.test('resource and FAQ versions are immutable, old attempts stay private and only current labels count',async()=>{
+  const data=teachingSnapshot();
+  data.iss='https://learning-versions.test';
+  const section=data.courses[0],resource=section.resources[0],faq=section.faqs[0],quiz=section.questions[1];
+  const courseId=(await replaceRoster(pool,data)).get(section.externalId);
+  const student=actor(data.iss,'S001',[courseId]),teacher=actor(data.iss,'T001',[courseId]);
+  const learn=()=>learning(pool,student,courseId,1,10);
+  const report=()=>study(pool,teacher,courseId,7);
+  const run=(kind,body)=>execute(pool,student,randomUUID(),{kind,courseId,body});
+  const attempt=(version,expectedRevision,selected)=>run('quiz',{questionId:quiz.id,version,expectedRevision,selected});
+  const complete=version=>run('progress',{resourceId:resource.id,version,expectedRevision:0,percent:100});
+  await run('ask',{questionId:randomUUID(),question:faq.question});
+  await attempt(1,0,1);
+  await attempt(1,1,0);
+  await complete(1);
+  const before=await learn();
+  assert.deepEqual((await me(pool,teacher)).courses[0].questions.map(q=>q.id),['q1']);
+  assert.deepEqual(before.quizzes.map(q=>q.id),['p1']);
+  assert.equal(before.questions[0].answer,faq.answer);
+  assert.equal(before.resources[0].percent,100);
+  assert.equal(before.quizzes[0].revision,2);
+  const scoped=(part,id)=>learning(pool,student,courseId,1,10,id,part);
+  const questionId=before.questions[0].id;
+  assert.deepEqual(await scoped('questions',questionId),{...before,resources:[],quizzes:[]});
+  assert.deepEqual(await scoped('quiz'),{...before,total:0,questions:[],resources:[]});
+  assert.deepEqual(await scoped('resources'),{...before,total:0,questions:[],quizzes:[]});
+  await assert.rejects(scoped('quiz',questionId),status(400));
+  await assert.rejects(scoped('resources',questionId),status(400));
+  await assert.rejects(scoped('questions',randomUUID()),status(404));
+
+  data.revision=2;
+  section.questions[0].practice=true;
+  await assert.rejects(replaceRoster(pool,data),status(409));
+  section.questions[0].version=2;
+  await assert.rejects(replaceRoster(pool,data),status(409));
+  section.questions[0].version=1;
+  delete section.questions[0].practice;
+  quiz.practice=false;
+  await assert.rejects(replaceRoster(pool,data),status(409));
+  quiz.version=2;
+  await assert.rejects(replaceRoster(pool,data),status(409));
+  quiz.version=1;
+  quiz.practice=true;
+  resource.content='同名资料的新版正文';
+  await assert.rejects(replaceRoster(pool,data),status(409));
+  resource.version=2;
+  faq.answer='新版标准答案';
+  await assert.rejects(replaceRoster(pool,data),status(409));
+  assert.deepEqual(await learn(),before); // Resource change rolls back with a bad FAQ.
+  faq.version=2;
+  section.faqs.push({...faq,id:'duplicate',question:'什 么 是 泛 化 能 力?'});
+  await assert.rejects(replaceRoster(pool,data),status(400));
+  section.faqs.pop();
+  quiz.version=2;
+  quiz.point='新版知识点';
+  await replaceRoster(pool,data);
+  const after=await learn();
+  assert.equal((await me(pool,teacher)).courses[0].bankVersion,1);
+  assert.equal(after.questions[0].answer,before.questions[0].answer);
+  assert.deepEqual(after.resources,[{id:resource.id,title:resource.title,version:2,content:resource.content,revision:0,percent:0}]);
+  assert.equal(after.quizzes[0].revision,0);
+  assert.equal('latest' in after.quizzes[0],false);
+  assert.deepEqual((await quizHistory(pool,student,courseId,1,10)).items.map(a=>[a.version,a.selected,a.revision]),[[1,0,2],[1,1,1]]);
+  await assert.rejects(attempt(1,2,0),status(409));
+  const archived=await report();
+  assert.deepEqual([archived.quizAttempts,archived.quizAnswered,archived.quizCorrect,archived.resourcesCompleted],[2,1,1,1]);
+  assert.deepEqual(archived.knowledge,[
+   {recognized:false,point:'其他自测（未关联课程题库）',answered:1,correct:1,studentCoverage:1}
+  ]);
+
+  await complete(2);
+  await attempt(2,0,1);
+  const current=await report();
+  assert.deepEqual([current.quizAttempts,current.quizAnswered,current.quizCorrect,current.resourcesCompleted],[3,1,0,2]);
+  assert.deepEqual(current.knowledge,[
+   {recognized:true,point:quiz.point,material:quiz.material,answered:1,correct:0,studentCoverage:1}
+  ]);
+  assert.equal(current.active,1);
+  assert.equal(current.trend.reduce((sum,d)=>sum+d.resources,0),2);
+  data.revision=3;
+  delete section.resources;
+  delete section.faqs;
+  await replaceRoster(pool,data);
+  assert.deepEqual((await learn()).resources,[]);
+  await assert.rejects(execute(pool,actor(data.iss,'S002',[courseId]),randomUUID(),{
+   kind:'progress',courseId,body:{resourceId:resource.id,version:2,expectedRevision:0,percent:50}
+  }),status(409));
+  data.revision=4;
+  section.resources=[{...resource,version:1,content:before.resources[0].content}];
+  await assert.rejects(replaceRoster(pool,data),status(409));
+  delete section.resources;
+  data.classes[0].studentIds=['S002'];
+  await replaceRoster(pool,data);
+  const revoked=await report();
+  assert.deepEqual([revoked.questions,revoked.quizAttempts,revoked.resourcesCompleted,revoked.active,revoked.lastActivityAt],[0,0,0,0,null]);
+  assert.deepEqual(revoked.knowledge,[]);
+  assert.ok(revoked.trend.every(d=>!d.active&&!d.resources&&!d.questions&&!d.quizzes));
+ });
+
  await t.test('an intervening submission and an older submission agree across roster metrics and calendar windows',async()=>{
   const data=teachingSnapshot();
   data.iss='https://calendar.test';
@@ -178,6 +278,11 @@ test('PostgreSQL teaching migrations and trusted school snapshots',async t=>{
   assert.equal(fortnight.assigned,1);
   assert.equal(fortnight.submitted,1);
   assert.equal(fortnight.students.length,1);
-  assert.deepEqual(fortnight.trend.filter(d=>d.submissions),[{date:older.day,submissions:1}]);
+  assert.equal(week.active,0);
+  assert.equal(week.lastActivityAt,older.submitted_at.toISOString());
+  assert.equal(fortnight.active,1);
+  assert.deepEqual(fortnight.trend.filter(d=>d.submissions),[
+   {date:older.day,submissions:1,questions:0,quizzes:0,resources:0,active:1}
+  ]);
  });
 });

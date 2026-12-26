@@ -6,7 +6,7 @@ import {seedTeaching} from './teaching-fixture.ts';
 import {migrate} from '../server/teaching/db.ts';
 
 const issuer='https://school.test',audience='teaching-test';
-export async function teachingTestServer(t,{browser=true}={}){
+export async function teachingTestServer(t,{browser=true,port:browserPort=4918}={}){
  let child,vite,port=0;
  const stop=async()=>{
   if(child?.exitCode===null&&child.signalCode===null){
@@ -20,10 +20,12 @@ export async function teachingTestServer(t,{browser=true}={}){
  await migrate(pool);
  const {courseId,otherCourseId}=await seedTeaching(pool);
  const secret=randomUUID();
- const browserOrigin='http://127.0.0.1:4918';
+ const browserOrigin='http://127.0.0.1:'+browserPort;
  const appOrigin=browser?browserOrigin:'https://school.test';
+ const env={PLATFORM_ORIGIN:appOrigin,TEACHING_DATABASE_URL:connectionString,
+  SKILL_SESSION_ISSUER:issuer,SKILL_SESSION_AUDIENCE:audience,SKILL_SESSION_SECRET:secret};
  const built=browser&&process.argv.includes('--production');
- if(built)port=4918;
+ if(built)port=browserPort;
  async function start(){
   child=fork(new URL('./teaching-http-child.mjs',import.meta.url),[],{execArgv:['--experimental-strip-types']});
   const ready=new Promise((resolve,reject)=>{
@@ -31,16 +33,15 @@ export async function teachingTestServer(t,{browser=true}={}){
    child.once('error',reject);
    child.once('exit',code=>reject(Error('Teaching server exited '+code)));
   });
-  child.send({port,env:{PLATFORM_ORIGIN:appOrigin,TEACHING_DATABASE_URL:connectionString,
-   SKILL_SESSION_ISSUER:issuer,SKILL_SESSION_AUDIENCE:audience,SKILL_SESSION_SECRET:secret}});
+  child.send({port,env});
   port=await ready;
  }
  await start();
  const serverOrigin='http://127.0.0.1:'+port;
  if(browser&&!built){
   const {createServer}=await import('vite');
-  vite=await createServer({cacheDir:'node_modules/.vite-remote-teaching',logLevel:'error',
-   server:{host:'127.0.0.1',port:4918,strictPort:true,hmr:false,proxy:{'/api/teaching':serverOrigin}}});
+  vite=await createServer({cacheDir:'node_modules/.vite-remote-teaching-'+browserPort,logLevel:'error',
+   server:{host:'127.0.0.1',port:browserPort,strictPort:true,hmr:false,proxy:{'/api/teaching':serverOrigin}}});
   await vite.listen();
  }
  const origin=browser?browserOrigin:serverOrigin;
@@ -68,5 +69,5 @@ export async function teachingTestServer(t,{browser=true}={}){
   return {status:result.status,cache:result.headers.get('cache-control'),data:await result.json()};
  }
  async function restart(){await stop();await start()}
- return {origin,login,request,restart,pool,courseId,otherCourseId};
+ return {origin,login,request,restart,pool,courseId,otherCourseId,env,authorization:sub=>'Bearer '+token(claims(sub))};
 }
