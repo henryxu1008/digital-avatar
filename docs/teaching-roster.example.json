@@ -1,0 +1,32 @@
+{
+  "iss": "https://campus.example.edu",
+  "revision": 1,
+  "timeZone": "Asia/Shanghai",
+  "accounts": [
+    {"id": "teacher-1", "name": "示例教师", "role": "教师端", "enabled": true},
+    {"id": "student-1", "name": "示例学生", "role": "学生端", "enabled": true}
+  ],
+  "classes": [
+    {
+      "id": "class-1",
+      "name": "示例一班",
+      "teacherIds": ["teacher-1"],
+      "studentIds": ["student-1"]
+    }
+  ],
+  "courses": [
+    {
+      "externalId": "2026-fall-ai101-class-1",
+      "courseCode": "AI101",
+      "term": "2026-fall",
+      "groupId": "2026-fall-ai101",
+      "classId": "class-1",
+      "name": "人工智能导论",
+      "phase": "进行中",
+      "linked": true,
+      "teacherIds": ["teacher-1"],
+      "materials": [],
+      "questions": []
+    }
+  ]
+}

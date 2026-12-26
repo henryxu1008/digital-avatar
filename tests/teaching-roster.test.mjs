@@ -1,0 +1,183 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {fileURLToPath} from 'node:url';
+import {readFile} from 'node:fs/promises';
+import {teachingDatabase} from './teaching-postgres.mjs';
+import {teachingSnapshot} from './teaching-fixture.ts';
+import {migrate} from '../server/teaching/db.ts';
+import {replaceRoster} from '../server/teaching/roster.ts';
+import {me,listWorks,getWork,study} from '../server/teaching/read.ts';
+import {execute} from '../server/teaching/commands.ts';
+
+const status=code=>error=>error.status===code;
+const actor=(iss,sub,courseIds)=>({iss,sub,courseIds,role:sub.startsWith('T')?'教师端':'学生端'});
+
+test('PostgreSQL teaching migrations and trusted school snapshots',async t=>{
+ const {pool,connectionString}=await teachingDatabase(t);
+ await t.test('concurrent startup applies each migration once; the documented example imports unchanged',async()=>{
+  await Promise.all([migrate(pool),migrate(pool),migrate(pool)]);
+  const before=await pool.query('SELECT * FROM teaching.migrations ORDER BY version');
+  assert.equal(before.rows[0].version,1);
+  await migrate(pool);
+  assert.deepEqual((await pool.query('SELECT * FROM teaching.migrations ORDER BY version')).rows,before.rows);
+  const path=fileURLToPath(new URL('../docs/teaching-roster.example.json',import.meta.url));
+  const example=JSON.parse(await readFile(path,'utf8'));
+  const manage=(issuer,...args)=>promisify(execFile)(process.execPath,
+   ['--experimental-strip-types',fileURLToPath(new URL('../server/teaching/manage.ts',import.meta.url)),...args],
+   {env:{...process.env,TEACHING_DATABASE_URL:connectionString,SKILL_SESSION_ISSUER:issuer}});
+  await manage(example.iss,'migrate');
+  await assert.rejects(manage('https://another-school.test','roster',path),/issuer does not match/);
+  assert.equal((await pool.query('SELECT 1 FROM teaching.schools')).rowCount,0);
+  const loaded=JSON.parse((await manage(example.iss,'roster',path)).stdout);
+  const ids=await replaceRoster(pool,example);
+  assert.deepEqual(loaded.courseIds,Object.fromEntries(ids));
+  assert.equal(ids.size,1);
+  assert.ok(Number.isSafeInteger(ids.get(example.courses[0].externalId)));
+ });
+
+ await t.test('replay preserves IDs; a stale bank entry in the last section rolls back the full import',async()=>{
+  const first=teachingSnapshot();
+  first.iss='https://versions.test';
+  const [ids,replay]=await Promise.all([replaceRoster(pool,first),replaceRoster(pool,first)]);
+  assert.deepEqual(ids,replay);
+  const teacher=actor(first.iss,'T001',[...ids.values()]);
+  const before=await me(pool,teacher);
+  const changed=structuredClone(first);
+  changed.accounts[0].name='改名后的教师';
+  await assert.rejects(replaceRoster(pool,changed),status(409));
+  changed.revision=2;
+  changed.classes[0].studentIds=['S002'];
+  changed.courses[0].questions[0].question='首班修改';
+  changed.courses[0].questions[0].version=2;
+  changed.courses[1].questions[0].question='末班同版本不同内容';
+  await assert.rejects(replaceRoster(pool,changed),status(409));
+  assert.deepEqual(await me(pool,teacher),before);
+  assert.deepEqual(await replaceRoster(pool,first),ids);
+  const id=ids.get(first.courses[0].externalId);
+  assert.equal((await study(pool,teacher,id,7)).students.length,2);
+  changed.courses[1].questions[0].version=2;
+  assert.deepEqual(await replaceRoster(pool,changed),ids);
+  await assert.rejects(replaceRoster(pool,first),status(409));
+  const newer=await me(pool,teacher);
+  assert.equal(newer.name,changed.accounts[0].name);
+  assert.deepEqual(newer.courses.map(c=>[c.rosterVersion,c.bankVersion]),[[2,2],[1,2]]);
+  assert.equal((await study(pool,teacher,id,7)).students.length,1);
+  const invalid=structuredClone(changed);
+  invalid.revision=3;
+  invalid.classes[1].studentIds=['T001'];
+  await assert.rejects(replaceRoster(pool,invalid),status(400));
+  invalid.classes[1].studentIds=['S003'];
+  invalid.courses[0].questions[0].version=1;
+  await assert.rejects(replaceRoster(pool,invalid),status(409));
+  assert.deepEqual(await me(pool,teacher),newer);
+ });
+
+ await t.test('same external identifiers remain isolated by school and term; membership and assignment are both required',async()=>{
+  const school=teachingSnapshot();
+  school.iss='https://scope.test';
+  const other=structuredClone(school);
+  other.iss='https://another.test';
+  const ids=await replaceRoster(pool,school),foreign=await replaceRoster(pool,other);
+  const [first,second]=ids.values();
+  const alien=foreign.get(school.courses[0].externalId);
+  assert.notEqual(first,alien);
+  const all=[first,second,alien];
+  const teacher=actor(school.iss,'T001',all),student=actor(school.iss,'S001',all);
+  assert.deepEqual((await me(pool,teacher)).courses.map(c=>c.id),[first,second]);
+  assert.deepEqual((await me(pool,student)).courses.map(c=>c.questions),[[]]);
+  assert.deepEqual((await me(pool,{...teacher,courseIds:[second]})).courses.map(c=>c.id),[second]);
+  await assert.rejects(listWorks(pool,teacher,alien,1,20),status(404));
+  await assert.rejects(study(pool,student,second,7),status(404));
+
+  const nextTerm=structuredClone(school);
+  nextTerm.revision=2;
+  nextTerm.courses[0].term='2027-1';
+  await assert.rejects(replaceRoster(pool,nextTerm),status(409));
+  nextTerm.courses[0].externalId='new-term-class-1';
+  const nextIds=await replaceRoster(pool,nextTerm);
+  assert.notEqual(nextIds.get('new-term-class-1'),first);
+  await assert.rejects(study(pool,teacher,first,7),status(404));
+  const current=nextIds.get('new-term-class-1');
+  const renewed={...teacher,courseIds:[...all,current]};
+  const visible=(await me(pool,renewed)).courses;
+  assert.equal(visible.length,2);
+  const currentSection=visible.find(c=>c.id===current);
+  assert.equal(currentSection.term,nextTerm.courses[0].term);
+  assert.equal(currentSection.groupId,nextTerm.courses[0].groupId);
+  nextTerm.revision=3;
+  nextTerm.classes[0].teacherIds=['T002']; // still assigned to the course only
+  nextTerm.courses[1].teacherIds=[]; // still a member of the class only
+  await replaceRoster(pool,nextTerm);
+  assert.deepEqual((await me(pool,renewed)).courses,[]);
+  await assert.rejects(study(pool,renewed,current,7),status(404));
+  await assert.rejects(study(pool,renewed,second,7),status(404));
+  const foreignTeacher=actor(other.iss,'T001',[alien]);
+  assert.equal((await me(pool,foreignTeacher)).courses.length,1);
+  nextTerm.revision=4;
+  nextTerm.accounts[0].enabled=false;
+  await replaceRoster(pool,nextTerm);
+  await assert.rejects(me(pool,renewed),status(404));
+  assert.equal((await me(pool,foreignTeacher)).courses.length,1);
+ });
+
+ await t.test('an intervening submission and an older submission agree across roster metrics and calendar windows',async()=>{
+  const data=teachingSnapshot();
+  data.iss='https://calendar.test';
+  const ids=await replaceRoster(pool,data);
+  const courseId=ids.get(data.courses[0].externalId);
+  const teacher=actor(data.iss,'T001',[courseId]),student=actor(data.iss,'S001',[courseId]);
+  await execute(pool,teacher,randomUUID(),{kind:'batch',body:{
+   title:'交卷时窗',targets:[{courseId,rosterVersion:1,bankVersion:1}],
+   questions:[{question:'简答题',max:100}]
+  }});
+  const list=await listWorks(pool,student,courseId,1,10);
+  const work=await getWork(pool,student,list.items[0].id);
+  // Hold the real reader between BEGIN and its first SELECT. A second real
+  // connection commits the work inside that interval, without timers.
+  let committed=false;
+  const interleaved={
+   async connect(){
+    const client=await pool.connect();
+    return {
+     release:discard=>client.release(discard),
+     async query(sql,...values){
+      const result=await client.query(sql,...values);
+      if(/^BEGIN\b/.test(sql)&&!committed){
+       await execute(pool,student,randomUUID(),{kind:'submit',workId:work.id,
+        body:{expectedRevision:work.revision,answers:{[work.items[0].id]:'我的答案'}}});
+       committed=true;
+      }
+      return result;
+     }
+    };
+   }
+  };
+  const recent=await study(interleaved,teacher,courseId,7);
+  const total=report=>report.trend.reduce((sum,row)=>sum+row.submissions,0);
+  assert.ok(committed);
+  assert.equal(recent.assigned,2);
+  assert.equal(recent.submitted,1);
+  assert.equal(total(recent),1);
+  assert.ok(Date.parse(recent.students[0].lastSubmittedAt)<=Date.parse(recent.asOf));
+
+  // Age just the timestamp of the submitted work to midnight on a school
+  // calendar day. No synthetic work, submission, grade or aggregate is added.
+  const {rows:[older]}=await pool.query(`
+   UPDATE teaching.works
+   SET submitted_at=((statement_timestamp() AT TIME ZONE $2)::date-8)::timestamp AT TIME ZONE $2
+   WHERE id=$1 RETURNING submitted_at,to_char(submitted_at AT TIME ZONE $2,'YYYY-MM-DD') AS day`,
+   [work.id,data.timeZone]);
+  const week=await study(pool,teacher,courseId,7);
+  const fortnight=await study(pool,student,courseId,14);
+  assert.equal(week.submitted,1);
+  assert.equal(total(week),0);
+  assert.equal(week.students[0].lastSubmittedAt,older.submitted_at.toISOString());
+  assert.equal(fortnight.assigned,1);
+  assert.equal(fortnight.submitted,1);
+  assert.equal(fortnight.students.length,1);
+  assert.deepEqual(fortnight.trend.filter(d=>d.submissions),[{date:older.day,submissions:1}]);
+ });
+});

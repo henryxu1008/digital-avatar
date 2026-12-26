@@ -16,6 +16,7 @@ test('production serves assets and fails closed for unconfigured APIs',async()=>
   assert.equal((await fetch(origin+'/missing.js')).status,404);
   assert.equal((await fetch(origin+'/api/learning-execution/snapshot')).status,503);
   assert.equal((await fetch(origin+'/api/skill-gateway')).status,401);
+  assert.equal((await fetch(origin+'/api/teaching/v1/me')).status,503);
   assert.equal((await fetch(origin+'/api/skill-gateway',{method:'POST',headers:{'content-type':'application/json'},body:'{'})).status,400);
   assert.equal((await fetch(origin+'/api/unknown')).status,404);
  }finally{await new Promise(r=>server.close(r));await rm(dist,{recursive:true,force:true})}

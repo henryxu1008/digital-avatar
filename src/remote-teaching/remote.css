@@ -1,0 +1,125 @@
+body { margin: 0 }
+.rt {
+ --ink: #1b3044;
+ --muted: #536981;
+ --line: #d9e2e9;
+ --accent: #006c66;
+ --tint: #e3f4f0;
+ min-height: 100vh;
+ background: #f3f6f8;
+ color: var(--ink);
+ font: 15px/1.6 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+ font-variant-numeric: tabular-nums;
+ overflow-wrap: anywhere;
+}
+.rt *, .rt *::before, .rt *::after { box-sizing: border-box; min-width: 0 }
+.rt .rt-wrap { width: min(100% - 40px, 1056px); margin-inline: auto }
+.rt main { padding-block: 28px 80px }
+.rt header { background: #152e42; color: white }
+.rt-top, .rt-logo, .rt-row, .rt-online, .rt nav { display: flex; gap: 12px; align-items: center; flex-wrap: wrap }
+.rt-top { padding-block: 18px; justify-content: space-between; text-align: right }
+.rt-logo { font-size: 21px; letter-spacing: .04em }
+.rt-logo svg { color: #7ce1c7 }
+.rt small { display: block; font-size: 13px; color: var(--muted) }
+.rt-top small { color: #c2d6e4 }
+.rt h2, .rt h3 { margin: 0; font-size: 21px }
+.rt h3 { font-size: 17px }
+.rt p { margin: 8px 0 16px; color: var(--muted) }
+.rt p.rt-copy { color: var(--ink); white-space: pre-wrap }
+.rt-end { justify-content: space-between }
+.rt-course label, .rt-course label + small { display: inline; margin-right: 12px }
+.rt-course select { margin-left: 12px; width: auto }
+.rt-online { gap: 6px; font-size: 14px; color: var(--muted) }
+.rt-online svg { height: 18px }
+.rt input, .rt select, .rt textarea, .rt button {
+ border: 1px solid #bdcdd9;
+ border-radius: 8px;
+ color: inherit;
+ background: white;
+ padding: 8px 12px;
+ font: inherit;
+ min-height: 42px;
+ max-width: 100%;
+}
+.rt input, .rt select, .rt textarea { width: 100%; font-size: 16px }
+.rt textarea { min-height: 96px; resize: vertical }
+.rt button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; font-weight: 600 }
+.rt button svg { width: 18px; height: 18px; flex: none }
+.rt button:is(:hover,[aria-pressed=true]) { color: var(--accent); background: var(--tint); border-color: #97c9bd }
+.rt button.rt-primary { color: white; background: var(--accent); border-color: transparent }
+.rt button.rt-primary:hover { background: #005953 }
+.rt button:disabled { cursor: not-allowed; opacity: .55 }
+.rt :focus-visible { outline: 3px solid #428acc; outline-offset: 2px }
+.rt nav { margin-block: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--line) }
+.rt nav button:not(.rt-primary), .rt button.rt-back { background: transparent; border-color: transparent }
+.rt nav button[aria-pressed=true] { background: var(--tint); border-color: #97c9bd }
+.rt nav .rt-primary { margin-left: auto }
+.rt button.rt-back { padding-inline: 0; margin-bottom: 8px; color: var(--accent) }
+.rt-panel { padding: clamp(16px, 3vw, 32px); background: white; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 4px 14px #24374805 }
+.rt-page { margin-top: 20px; justify-content: center }
+.rt-results { margin-top: 18px }
+.rt .rt-item {
+ display: grid;
+ grid-template-columns: minmax(0,2fr) 1fr .75fr auto;
+ width: 100%;
+ align-items: center;
+ justify-content: start;
+ text-align: left;
+ font-weight: 400;
+ gap: 8px;
+ border: none;
+ border-top: 1px solid var(--line);
+ border-radius: 0;
+ padding: 18px 6px;
+}
+.rt .rt-item strong { font-size: 16px }
+.rt .rt-item small { margin-top: 3px }
+.rt-status { display: inline-block; border-radius: 5px; font-size: 14px; padding: 3px 10px; color: #315499; background: #edf3ff }
+.rt-status-待批阅, .rt-status-待发布 { background: #fff2dc; color: #8f4e06 }
+.rt-status-已发布 { background: var(--tint); color: var(--accent) }
+.rt-empty, .rt-welcome { padding: 60px 12px; text-align: center }
+.rt-empty svg, .rt-welcome svg { color: var(--accent); width: 44px; height: 44px; margin-bottom: 16px }
+.rt form, .rt fieldset { margin-top: 16px; display: grid; gap: 16px }
+.rt form.rt-row { display: flex }
+.rt form > button { justify-self: end }
+.rt fieldset { margin: 0; padding: 18px; border: 1px solid var(--line); border-radius: 12px }
+.rt legend { font-weight: 600; padding: 0 6px }
+.rt label { display: grid; gap: 6px; font-size: 14px; color: var(--ink) }
+.rt fieldset .rt-row, .rt form.rt-row { align-items: end }
+.rt fieldset .rt-row label:not(.rt-choice) { flex: 1 1 145px }
+.rt .rt-choice { display: flex; align-items: center; cursor: pointer; padding: 6px 0 }
+.rt :is([type=checkbox],[type=radio]) { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0 2px 0 0; accent-color: var(--accent) }
+.rt-options { display: grid; gap: 8px }
+.rt-pair, .rt-metrics { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px }
+.rt-metrics { grid-template-columns: repeat(4, minmax(0,1fr)); margin-block: 24px }
+.rt-metrics div { padding: 16px; border-radius: 12px; background: #eff6f7 }
+.rt-metrics strong { font-size: 24px; color: var(--accent) }
+.rt-panel > .rt-row > select { width: auto }
+.rt-chart { display: flex; justify-content: space-between; gap: 3px; text-align: center; align-items: end; min-height: 140px; margin-top: 12px; overflow-x: auto }
+.rt-chart > div { flex: 1; min-width: 20px }
+.rt-chart i { display: block; background: #198478; width: min(70%, 60px); margin: 4px auto; border-radius: 5px 5px 0 0; min-height: 2px }
+.rt details { padding: 12px 16px; margin-bottom: 12px; background: #f0f5f7; border-radius: 8px }
+.rt summary { cursor: pointer; font-weight: 600 }
+.rt details[open] > summary { margin-bottom: 10px }
+.rt-drafts > details { background: #fff9eb; border: 1px solid #e9d6a5 }
+.rt [role=status], .rt [role=alert] { color: var(--accent); border-radius: 8px; background: var(--tint); padding: 10px 14px; margin-block: 14px }
+.rt [role=alert] { color: #98371d; background: #fff1ee }
+@media (max-width: 680px) {
+ .rt .rt-wrap { width: calc(100% - 24px) }
+ .rt main { padding-block: 18px 48px }
+ .rt-logo { font-size: 17px; gap: 6px }
+ .rt-top { gap: 8px; font-size: 13px }
+ .rt-course > div { width: 100%; justify-content: space-between }
+ .rt-course label { display: grid; margin: 0 }
+ .rt-course select { margin-left: 0; width: 100% }
+ .rt nav { gap: 4px }
+ .rt nav button { padding: 8px; font-size: 14px }
+ .rt nav button svg { display: none }
+ .rt .rt-item { grid-template-columns: minmax(0,1fr) auto; padding-block: 14px }
+ .rt-item svg { display: none }
+ .rt .rt-item > div:first-child { grid-column: 1/-1 }
+ .rt-pair { grid-template-columns: 1fr }
+ .rt-metrics { grid-template-columns: 1fr 1fr; gap: 8px }
+ .rt-metrics div, .rt fieldset { padding: 12px }
+ .rt-chart small { font-size: 11px }
+}

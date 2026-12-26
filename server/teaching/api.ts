@@ -1,0 +1,114 @@
+import {OpenAPIHono,createRoute,z} from '@hono/zod-openapi';
+import {bodyLimit} from 'hono/body-limit';
+import {HTTPException} from 'hono/http-exception';
+import type {Pool} from 'pg';
+import {TeachingError,fail} from './context.ts';
+import type {Actor} from './context.ts';
+import {me,listWorks,getWork,study} from './read.ts';
+import {execute,getReceipt} from './commands.ts';
+import {
+ batchSchema,submitSchema,gradeSchema,publishSchema,deadlineSchema,
+ meSchema,listSchema,workSchema,studySchema,receiptSchema,
+} from '../../shared/teaching-api.ts';
+
+type Env={Variables:{actor:Actor}};
+type Auth=(request:Request)=>Actor;
+const prefix='/api/teaching/v1';
+const json=<S extends z.ZodType>(schema:S)=>({'application/json':{schema}});
+const problem={description:'Request failed',content:json(z.object({error:z.string()}))};
+const response=<S extends z.ZodType>(schema:S)=>({
+ 200:{description:'Success',content:json(schema)},
+ 400:problem,401:problem,403:problem,404:problem,409:problem,413:problem,503:problem,
+});
+const payload=<S extends z.ZodType>(schema:S)=>({required:true,content:json(schema)});
+const headers=z.object({'x-teaching-actor':z.string().min(1)});
+const write=headers.extend({'idempotency-key':z.uuid()});
+const integer=z.coerce.number().int().positive().max(2147483647);
+const courseParams=z.object({courseId:integer});
+const workParams=z.object({workId:integer});
+const pageQuery=z.object({page:integer.default(1),pageSize:integer.max(100).default(50)});
+const daysQuery=z.object({days:z.coerce.number().refine(n=>[7,14,30].includes(n)).default(7)});
+
+export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string){
+ const app=new OpenAPIHono<Env>({defaultHook:result=>{
+  if(!result.success)fail(400,'请求参数无效，请核对后重试。');
+ }}).basePath(prefix);
+ app.onError((error,c)=>{
+  if(error instanceof TeachingError)return c.json({error:error.message},error.status as 400|401|403|404|409|503);
+  if(error instanceof HTTPException)return c.json({error:'请求格式无效。'},error.status);
+  // Do not expose SQL, personal data or connection details to the browser.
+  const code='code' in error?String(error.code):error.name;
+  console.error('Teaching request failed',c.req.method,code);
+  return c.json({error:'教学服务暂不可用，请稍后核对。'},503);
+ });
+ app.notFound(c=>c.json({error:'教学接口不存在。'},404));
+ app.use('*',async(c,next)=>{
+  c.header('Cache-Control','no-store');
+  c.header('X-Content-Type-Options','nosniff');
+  const origin=c.req.header('origin');
+  if(origin&&origin!==publicOrigin)fail(403,'请求来源无效。');
+  if(c.req.method==='POST'){
+   if(!origin&&!c.req.header('authorization'))fail(403,'请求来源无效。');
+   if(c.req.header('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')fail(400,'请提交 JSON 数据。');
+  }
+  const actor=authenticate(c.req.raw);
+  if(!['教师端','学生端'].includes(actor.role)||!Array.isArray(actor.courseIds)||
+    !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
+   fail(403,'缺少教学授权。');
+  if(c.req.path!==prefix+'/me'&&c.req.header('x-teaching-actor')!==encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])))
+   fail(403,'登录身份已变化，请重新打开教学页面。');
+  c.set('actor',actor);
+  await next();
+ });
+ // A 100-item paper includes options, reference answers and explanations.
+ // Keep smaller work commands bounded separately from batch publication.
+ const limit=(mb:number)=>bodyLimit({maxSize:mb*1024*1024,onError:async c=>{
+  // A client may still be uploading when Content-Length triggers rejection.
+  // Drain requests within the proxy limit without buffering them so the
+  // client gets a definite 413 instead of a reset and an uncertain write.
+  const stream=c.req.raw.body;
+  if(stream&&!stream.locked&&Number(c.req.header('content-length'))<=12*1024*1024)
+   await stream.pipeTo(new WritableStream());
+  return c.json({error:'教学请求过大。'},413);
+ }});
+ const batchLimit=limit(12),workLimit=limit(4);
+ app.use('*',(c,next)=>(c.req.path===prefix+'/assignment-batches'?batchLimit:workLimit)(c,next));
+ app.openapi(createRoute({method:'get',path:'/me',responses:response(meSchema)}),
+  async c=>c.json(meSchema.parse(await me(pool,c.get('actor'))),200));
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/works',
+  request:{headers,params:courseParams,query:pageQuery},responses:response(listSchema)}),async c=>{
+  const {page,pageSize}=c.req.valid('query');
+  return c.json(listSchema.parse(await listWorks(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize)),200);
+ });
+ app.openapi(createRoute({method:'get',path:'/works/{workId}',
+  request:{headers,params:workParams},responses:response(workSchema)}),
+  async c=>c.json(workSchema.parse(await getWork(pool,c.get('actor'),c.req.valid('param').workId)),200));
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/study',
+  request:{headers,params:courseParams,query:daysQuery},responses:response(studySchema)}),
+  async c=>c.json(studySchema.parse(await study(pool,c.get('actor'),c.req.valid('param').courseId,c.req.valid('query').days)),200));
+ app.openapi(createRoute({method:'get',path:'/receipts/{requestId}',
+  request:{headers,params:z.object({requestId:z.uuid()})},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await getReceipt(pool,c.get('actor'),c.req.valid('param').requestId)),200));
+ app.openapi(createRoute({method:'post',path:'/assignment-batches',
+  request:{headers:write,body:payload(batchSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'batch',body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/works/{workId}/submissions',
+  request:{headers:write,params:workParams,body:payload(submitSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'submit',workId:c.req.valid('param').workId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/works/{workId}/grades',
+  request:{headers:write,params:workParams,body:payload(gradeSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'grade',workId:c.req.valid('param').workId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/works/{workId}/publication',
+  request:{headers:write,params:workParams,body:payload(publishSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'publish',workId:c.req.valid('param').workId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/assignments/{assignmentId}/deadline',
+  request:{headers:write,params:z.object({assignmentId:z.uuid()}),body:payload(deadlineSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'deadline',assignmentId:c.req.valid('param').assignmentId,body:c.req.valid('json')})),200));
+ app.doc31('/openapi.json',{openapi:'3.1.0',info:{title:'Teaching',version:'1.0.0'}});
+ return app;
+}

@@ -1,0 +1,81 @@
+import {meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
+import type {Command,Me,Receipt} from '../../shared/teaching-api.ts';
+
+export const base='/api/teaching/v1';
+export const actorKey=(me:Me)=>encodeURIComponent(JSON.stringify([me.school,me.userId,me.role]));
+
+export class TeachingError extends Error{
+ constructor(publicStatus:number,message:string){
+  super(message);
+  this.status=publicStatus;
+ }
+ readonly status:number;
+}
+
+export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me?:Me,
+ signal?:AbortSignal,write?:{id:string;command:Command}):Promise<T>{
+ const headers:Record<string,string>={Accept:'application/json'};
+ if(me)headers['X-Teaching-Actor']=actorKey(me);
+ if(write){
+  headers['Content-Type']='application/json';
+  headers['Idempotency-Key']=write.id;
+ }
+ const timeout=AbortSignal.timeout(20000);
+ const response=await fetch(base+path,{
+  method:write?'POST':'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
+  headers,body:write?JSON.stringify(write.command.body):undefined,
+  signal:signal?AbortSignal.any([timeout,signal]):timeout,
+ });
+ const data=await response.json().catch(()=>null);
+ if(!response.ok)throw new TeachingError(response.status,typeof data?.error==='string'?data.error:'教学服务暂时无法响应。');
+ return schema.parse(data);
+}
+
+export const identify=(signal?:AbortSignal)=>request('/me',meSchema,undefined,signal);
+export const errorMessage=(error:unknown)=>error instanceof TeachingError?error.message:'连接中断或响应无效，请重新连接后核对。';
+
+export function destination(command:Command){
+ switch(command.kind){
+  case 'batch':return '/assignment-batches';
+  case 'deadline':return '/assignments/'+encodeURIComponent(command.assignmentId)+'/deadline';
+  case 'submit':return '/works/'+command.workId+'/submissions';
+  case 'grade':return '/works/'+command.workId+'/grades';
+  case 'publish':return '/works/'+command.workId+'/publication';
+ }
+}
+
+export type Attempt={id:string;stamp:string;command:Command;original:Record<string,string>};
+export function deliver(me:Me,attempt:Attempt){
+  return request(destination(attempt.command),receiptSchema,me,undefined,attempt);
+}
+export function readReceipt(me:Me,attempt:Attempt){
+ return request('/receipts/'+attempt.id,receiptSchema,me);
+}
+
+type Context={courseId:number;assignmentId?:string;workId?:number};
+export function matchesReceipt(receipt:Receipt,attempt:Attempt,{courseId,assignmentId}:Context){
+ const {command,id}=attempt;
+ if(receipt.requestId!==id||receipt.kind!==command.kind)return false;
+ if(command.kind==='batch'){
+  const expected=new Set(command.body.targets.map(t=>t.courseId));
+  return expected.size===receipt.targets.length&&new Set(receipt.targets.map(t=>t.assignmentId)).size===expected.size&&
+   receipt.targets.every(t=>t.revision===1&&t.workId===undefined&&expected.delete(t.courseId));
+ }
+ const [target]=receipt.targets;
+ if(receipt.targets.length!==1||target.courseId!==courseId||target.revision!==command.body.expectedRevision+1)return false;
+ return command.kind==='deadline'?target.assignmentId===command.assignmentId&&target.workId===undefined:
+  target.workId===command.workId&&target.assignmentId===assignmentId;
+}
+
+// Receipt 404 is intentionally ambiguous. Check current ownership before
+// allowing a retry, including a student's membership in the teacher's class.
+export async function verifyScope(me:Me,attempt:Attempt,context:Context){
+ if(context.workId){
+  const work=await request('/works/'+context.workId,workSchema,me);
+  if(work.id===context.workId&&work.assignmentId===context.assignmentId&&work.courseId===context.courseId)return;
+ }else if(attempt.command.kind==='batch'){
+  const active=await request('/me',meSchema,me);
+  if(actorKey(active)===actorKey(me)&&attempt.command.body.targets.every(t=>active.courses.some(c=>t.courseId===c.id)))return;
+ }
+ throw new TeachingError(404,'当前身份无法查看原请求对应的作业。');
+}
