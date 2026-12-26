@@ -1,18 +1,22 @@
 import {useEffect,useRef,useState} from 'react';
 import {createStore,get,update} from 'idb-keyval';
 import type {Command,Me,Receipt} from '../../shared/teaching-api';
+import type {ExperimentKind} from '../../shared/experiment-api';
 import {actorKey,base,deliver,errorMessage,matchesReceipt,readReceipt,TeachingError,verifyScope} from './client';
 import type {Attempt,LearningPage} from './client';
 
 export type Fields=Record<string,string>;
 export type InterventionFocus={point:string;material?:string};
 export type Target={key:string;courseId:number;workId?:number;assignmentId?:string;label:string;
+ experiment?:{view:'project'|'plan'|'run'|'index';projectId?:string;runId?:string;assignmentId?:string};
  intervention?:{compose:boolean;itemId?:string;studentId?:string;initialStudent?:string;focus?:InterventionFocus};
  learning?:{page:LearningPage;questionId?:string}};
 type Entry=Target & {stamp:string;fields:Fields;attempt?:Attempt;issue?:string};
 type Journal=Record<string,Entry>;
 type Transition=(previous:Entry|undefined)=>Entry|undefined;
-export const commandNames={batch:'布置作业',submit:'提交作业',grade:'保存批阅',publish:'发布成绩',deadline:'延长截止时间',
+const experimentNames:Record<ExperimentKind,string>={expTemplate:'保存实验项目',expAssign:'发布实验',expExtend:'延长实验截止时间',
+ expStart:'开始实验',expSubmit:'提交成果',expAsk:'实验提问',expAnswer:'回复实验提问',expReview:'教师初验',expFinalize:'平台终验'};
+export const commandNames={...experimentNames,batch:'布置作业',submit:'提交作业',grade:'保存批阅',publish:'发布成绩',deadline:'延长截止时间',
  ask:'提问',reply:'回复',quiz:'提交自测',progress:'保存进度',
  intervene:'发送干预',receive:'收件',learn:'完成学习',retest:'提交复测',feedback:'提交反馈'};
 const db=createStore('digital-avatar-remote-teaching-v1','drafts');

@@ -55,3 +55,20 @@ test('changed versions, drafts and sources cannot reuse an earlier receipt or ov
  storage.setItem(teachingRequestKey('T001',1),'{broken');
  assert.throws(()=>reserveTeachingRequest(storage,request,3,null),/记录损坏/);
 });
+
+test('experiment retries stay bound to the original submission even for identical text',()=>{
+ const {request,storage,read}=fixture();
+ clearTeachingRequest(storage,request);
+ const prompt=JSON.stringify({acceptance:'给出数量',submission:'共 8 个',attachmentCount:0});
+ const experiment={runId:'one',assignmentId:'a1',studentId:'S001',submittedAt:'2026-12-17T00:00:00Z',submissionCount:1};
+ const review={...request,qaRequest:undefined,mode:'实验验收',experiment,question:prompt,prompt,hits:[]};
+ reserveTeachingRequest(storage,review,3,null,1000);
+ const pending=read();
+ for(const change of [{runId:'two'},{studentId:'S002'},{submissionCount:2}]){
+  assert.throws(()=>reserveTeachingRequest(storage,{...review,experiment:{...experiment,...change}},3,pending,1010));
+  assert.deepEqual(read(),pending);
+ }
+ reserveTeachingRequest(storage,review,3,pending,1010);
+ assert.equal(read().id,pending.id);
+ assert.equal(read().attempt,2);
+});

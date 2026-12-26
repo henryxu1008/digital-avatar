@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash,createHmac} from 'node:crypto';
-import {createSkillGateway} from '../server/skill-gateway.mjs';
+import {createHash,createHmac,randomUUID} from 'node:crypto';
+import {createSkillGateway,parseSkillGatewayBody} from '../server/skill-gateway.mjs';
+import {experimentReviewSystem,parseExperimentQuestion,parseExperimentAdvice} from '../shared/experiment-review.mjs';
 
 const env={SKILL_SESSION_SECRET:'test-session-secret',SKILL_SESSION_ISSUER:'test-issuer',
  SKILL_SESSION_AUDIENCE:'skill',SKILL_CONFIG_ENCRYPTION_KEY:'test-encryption-secret',SKILL_ALLOWED_ORIGIN:'https://app.example'};
@@ -189,6 +190,164 @@ test('the teaching gateway forwards a complete review and rejects overflowing tu
  assert.deepEqual(sent,[long,short]);
  assert.equal(await db(['LLEN','skill:usage:T001']),2);
  assert.equal(data.has('skill:hold:T001'),false);
+});
+
+test('experiment review validates the full question and binds every quote to the submitted text',()=>{
+ const input={acceptance:'记录执行结果',submission:'运行成功，返回 10。',attachmentCount:0};
+ const question=JSON.stringify(input);
+ const check={criterion:input.acceptance,status:'supported',evidence:'返回 10',note:'给出了具体输出。'};
+ const advice={checks:[check],feedback:'请补充输入数据。'};
+ const parse=(patch={},q=question)=>parseExperimentAdvice(JSON.stringify({...advice,...patch}),q);
+ assert.deepEqual(parseExperimentQuestion(question.padEnd(48000)),input);
+ assert.equal(parseExperimentQuestion(question.padEnd(48001)),null);
+ for(const patch of [{acceptance:' '},{submission:''},{acceptance:'验'.repeat(4001)},{submission:'文'.repeat(16001)},
+  {attachmentCount:'1'},{attachmentCount:1.2},{attachmentCount:-1},{attachmentCount:6},{attachments:[]},{studentId:'S001'}])
+  assert.equal(parseExperimentQuestion(JSON.stringify({...input,...patch})),null);
+ assert.deepEqual(parse(),advice);
+ assert.equal(parse({},JSON.stringify({...input,submission:'修订后返回 11。'})),null);
+ assert.equal(parseExperimentAdvice('无格式文本',question),null);
+ assert.equal(parseExperimentAdvice(JSON.stringify(advice),'{}'),null);
+ assert.ok(parse({checks:Array(12).fill(check),feedback:'文'.repeat(2000)}));
+ for(const patch of [{checks:[]},{checks:Array(13).fill(check)},{feedback:' '},{feedback:'文'.repeat(2001)},{passed:true}])
+  assert.equal(parse(patch),null);
+ for(const patch of [{evidence:''},{evidence:' '},{evidence:input.acceptance},{status:'verify',evidence:'虚构数据'},
+  {status:'missing',evidence:'伪造'},{criterion:''},{note:' '},{status:'passed'},{points:10}])
+  assert.equal(parse({checks:[{...check,...patch}]}),null);
+ for(const status of ['missing','verify'])assert.ok(parse({checks:[{...check,status,evidence:''}]}));
+});
+
+test('only a course teacher can request experiment advice, and only grounded results settle once',async()=>{
+ const {db,data}=memory(),sent=[];
+ const submission='\\'.repeat(15996)+'尾段证据';
+ const question=JSON.stringify({acceptance:'标'.repeat(4000),submission,attachmentCount:5});
+ const input={question,mode:'实验验收',sources:[]};
+ const body={action:'course-ai-teaching',modelId:9,revision:1,courseId:1,id:'experiment-review-1234',input:JSON.stringify(input)};
+ const raw=Buffer.from(JSON.stringify(body));
+ assert.ok(raw.length>65536);
+ assert.deepEqual(parseSkillGatewayBody(raw),body);
+ assert.throws(()=>parseSkillGatewayBody(Buffer.from(JSON.stringify({...body,action:'course-ai-chat'}))),{status:413});
+ const check={criterion:'报告结果',status:'supported',evidence:'尾段证据',note:'正文给出了运行结果。'};
+ const advice={checks:[check],feedback:'请注明运行环境。'};
+ let reply;
+ const handle=createSkillGateway({env,redis:db,fetcher:async(_url,options)=>{
+  sent.push(JSON.parse(options.body).messages);
+  return Response.json({choices:[{message:{content:JSON.stringify(reply)}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const setup={action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'};
+ assert.equal((await handle(request('管理端','A001',setup,['models:manage']))).status,200);
+ data.set('wallet:units:T001','10000000');
+ const send=(payload=body,role='教师端',ids=[1])=>handle({method:'POST',headers:{authorization:'Bearer '+token(role,'T001',[],ids)},body:payload});
+ assert.equal((await send(body,'教师端',[2])).status,403);
+ const short={...input,question:JSON.stringify({acceptance:'要求',submission:'成果',attachmentCount:1})};
+ const smallBody={...body,input:JSON.stringify(short)};
+ assert.equal((await send(smallBody,'学生端')).status,400);
+ assert.equal((await send({...smallBody,action:'course-ai-chat'})).status,400);
+ for(const patch of [{question:'{}'},{question:'任意指令'},{courseTitle:'课程'},{studentId:'S001'},
+  {sources:[{id:'D1',material:'教材',section:'章节',text:'额外原文'}]}])
+  assert.equal((await send({...body,input:JSON.stringify({...short,...patch})})).status,400);
+ assert.equal(sent.length,0);
+ const repeated={...body,input:JSON.stringify({...input,question:'{"submission":"旧版正文",'+question.slice(1)})};
+ for(const invalid of [{answer:'普通教学回答',sources:[]},{...advice,passed:true},{...advice,checks:[{...check,evidence:'旧版正文'}]}]){
+  reply=invalid;
+  assert.equal((await send(repeated)).status,502);
+  assert.equal(sent.at(-1).at(-1).content,body.input);
+  assert.equal(data.get('wallet:units:T001'),'10000000');
+  assert.equal(data.has('skill:hold:T001'),false);
+  assert.equal(await db(['LLEN','skill:usage:T001']),0);
+ }
+ reply=advice;
+ const first=await send();
+ assert.equal(first.status,200);
+ assert.deepEqual(sent.at(-1),[{role:'system',content:experimentReviewSystem},{role:'user',content:body.input}]);
+ assert.deepEqual(JSON.parse(first.body.text),advice);
+ assert.equal(first.body.points,4);
+ assert.deepEqual((await send()).body,first.body);
+ assert.equal((await send(smallBody)).status,409);
+ assert.equal(sent.length,4);
+ assert.equal(data.get('wallet:units:T001'),'9960000');
+ assert.equal(await db(['LLEN','skill:usage:T001']),1);
+});
+
+test('remote experiment advice and receipt replays require current access to the exact submission',async()=>{
+ const {db,data}=memory(),sent=[],checked=[];
+ const teacher='T001',teachingActor=encodeURIComponent(JSON.stringify([env.SKILL_SESSION_ISSUER,teacher,'教师端']));
+ const experiment={runId:randomUUID(),submissionVersion:2,expectedRevision:7};
+ const question={acceptance:'提交日志',submission:'精简后的记录',attachmentCount:1};
+ const input=JSON.stringify({question:JSON.stringify(question),mode:'实验验收',sources:[]});
+ const body={action:'course-ai-teaching',modelId:9,revision:1,courseId:1,id:randomUUID(),input,experiment,teachingActor};
+ const digest=createHash('sha256').update(JSON.stringify([body.action,9,1,1,input])).digest('hex');
+ const lookup={action:'course-ai-teaching-receipt',modelId:9,revision:1,courseId:1,id:body.id,digest,experiment,teachingActor};
+ const advice={checks:[{criterion:'提交日志',status:'supported',evidence:'记录',note:'提供了摘要。'}],feedback:'请注明运行环境。'};
+ const saved={acceptance:question.acceptance,submission:'提交时的正文含个人信息',attachmentCount:1};
+ let current=saved,denied=0;
+ const read=async(actor,target)=>{
+  checked.push({id:actor.sub,target});
+  if(denied)throw Object.assign(Error('当前提交不可验收。'),{status:denied});
+  return current;
+ };
+ const started=Promise.withResolvers(),resume=Promise.withResolvers();
+ const gateway=createSkillGateway({env:{...env,TEACHING_DATABASE_URL:'test-only'},redis:db,fetcher:async(_url,options)=>{
+  sent.push(JSON.parse(options.body).messages);
+  started.resolve();
+  await resume.promise;
+  return Response.json({choices:[{message:{content:JSON.stringify(advice)}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const setup={action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'};
+ assert.equal((await gateway(request('管理端','A001',setup,['models:manage']))).status,200);
+ data.set('wallet:units:T001','10000000');
+ const send=(payload,experimentReview=read)=>gateway({method:'POST',headers:{authorization:'Bearer '+token('教师端',teacher,[],[1])},
+  body:payload,experimentReview});
+ const unbound={experiment:undefined,teachingActor:undefined};
+ assert.equal((await send(body,null)).status,503);
+ assert.equal((await send({...body,...unbound})).status,400);
+ assert.equal((await send({...body,teachingActor:'different'})).status,403);
+ for(const patch of [{runId:'bad'},{expectedRevision:0},{submissionVersion:undefined},{courseId:1}])
+  assert.equal((await send({...body,experiment:{...experiment,...patch}})).status,400);
+ assert.equal(checked.length,0);
+ for(const patch of [{submission:'  '},{acceptance:'新标准'},{attachmentCount:0}]){
+  current={...saved,...patch};
+  assert.equal((await send(body)).status,409);
+ }
+ assert.deepEqual(checked[0],{id:teacher,target:{courseId:1,...experiment}});
+ current=saved;
+ denied=404;
+ assert.equal((await send(body)).status,404);
+ assert.equal(sent.length,0);
+ denied=0;
+ const first=send(body);
+ assert.equal(await Promise.race([started.promise,first]),undefined);
+ assert.deepEqual(sent[0],[{role:'system',content:experimentReviewSystem},{role:'user',content:input}]);
+ assert.deepEqual((await send(lookup)).body,{state:'pending'});
+ assert.deepEqual((await send({...lookup,...unbound})).body,{state:'unknown'});
+ // A teacher returned the work on another device during inference.
+ denied=409;
+ resume.resolve();
+ assert.equal((await first).status,409);
+ assert.equal(data.get('wallet:units:T001'),'10000000');
+ assert.equal(data.has('skill:hold:T001'),false);
+ assert.equal(await db(['LLEN','skill:usage:T001']),0);
+ denied=0;
+ const settled=await send(body);
+ assert.equal(settled.status,200);
+ assert.equal(settled.body.digest,digest);
+ assert.deepEqual((await send(body)).body,settled.body);
+ assert.deepEqual((await send(lookup)).body,{state:'complete',result:settled.body});
+ assert.equal((await send(lookup,null)).status,503);
+ assert.equal((await send({...lookup,teachingActor:undefined})).status,403);
+ assert.deepEqual((await send({...lookup,...unbound})).body,{state:'unknown'});
+ // Even two authorized submissions with identical prompts cannot share a receipt.
+ for(const patch of [{runId:randomUUID()},{submissionVersion:3},{expectedRevision:8}]){
+  const other={...experiment,...patch};
+  assert.deepEqual((await send({...lookup,experiment:other})).body,{state:'unknown'});
+  assert.equal((await send({...body,experiment:other})).status,409);
+ }
+ for(denied of [404,409]){
+  assert.equal((await send(lookup)).status,denied);
+  assert.equal((await send(body)).status,denied);
+ }
+ assert.equal(await db(['LLEN','skill:usage:T001']),1);
+ assert.equal(data.get('wallet:units:T001'),'9960000');
+ assert.equal(sent.length,2);
 });
 
 test('teaching receipt recovers a dropped reply without a second generation, even after model changes',async()=>{
