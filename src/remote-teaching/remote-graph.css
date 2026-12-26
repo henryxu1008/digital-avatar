@@ -1,3 +1,5 @@
+/* The portal is outside the board hidden while an identity change is checked. */
+body:has(.rt > [hidden]) .kg-remote {display:none}
 .kg-remote {
  position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
  font:15px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;

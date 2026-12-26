@@ -5,7 +5,7 @@ import {randomId} from './random-id';
 import {sameQuizBinding,validateKnowledgeModel} from '../shared/knowledge-model';
 import type {KnowledgeEntity,KnowledgeModel,KnowledgeRelation} from '../shared/knowledge-model';
 import type {KnowledgeScope} from './knowledge-model';
-import {graphNeighborhood,type KnowledgeGraph} from './knowledge-graph-data';
+import {availableSources,graphNeighborhood,type GraphSource as Source,type KnowledgeGraph} from './knowledge-graph-data';
 import {entityNodeId,modelGraph} from './knowledge-paths';
 import {GraphCanvas} from './knowledge-graph-canvas';
 
@@ -13,7 +13,7 @@ type Form={kind:'point';value:KnowledgeEntity}|{kind:'relation';value:KnowledgeR
 type Props={
  original:KnowledgeModel;graph:KnowledgeGraph;scope:KnowledgeScope['scope'];compact:boolean;
  onDirty:(dirty:boolean)=>void;onFinish:(model?:KnowledgeModel)=>void;
- initialDraft?:KnowledgeModel;onDraft?:(model:KnowledgeModel)=>void;disabled?:boolean;
+ validate?:(model:KnowledgeModel)=>void;initialDraft?:KnowledgeModel;onDraft?:(model:KnowledgeModel)=>void;disabled?:boolean;
 };
 
 export function RelationKey(){
@@ -25,28 +25,11 @@ function replace<T extends {id:string}>(rows:T[],item:T){
 }
 
 type Binding=Pick<KnowledgeEntity,'quiz'|'keyword'>;
-type Source=Binding&{label:string;parent?:string};
 function sameSource(a:Binding,b:Binding){
- return a.keyword?a.keyword===b.keyword:sameQuizBinding(a.quiz,b.quiz);
-}
-function availableSources(graph:KnowledgeGraph,entities:KnowledgeEntity[],editingId?:string){
- const others=entities.filter(e=>e.id!==editingId);
- const usedQuestions=new Set(others.flatMap(e=>e.quiz?.questionIds||[]));
- const usedKeywords=new Set(others.map(e=>e.keyword?.toLowerCase()));
- const labels=new Map(graph.nodes.map(n=>[n.id,n.label]));
- const parents=new Map(graph.edges.filter(e=>e.relation==='考查').map(e=>[e.target,labels.get(e.source)]));
- const sources:Source[]=[];
- for(const {id,entityId,kind,label,questionIds} of graph.nodes){
-  if(entityId)continue;
-  if(kind==='关键词'&&!usedKeywords.has(label.toLowerCase()))sources.push({label,keyword:label});
-  if(questionIds?.length&&!questionIds.some(q=>usedQuestions.has(q))){
-   sources.push({label,parent:parents.get(id),quiz:{point:label,questionIds}});
-  }
- }
- return sources;
+ return a.keyword?a.keyword.toLowerCase()===b.keyword?.toLowerCase():sameQuizBinding(a.quiz,b.quiz);
 }
 
-export function KnowledgeEditor({original,graph,scope,compact,onDirty,onFinish,initialDraft,onDraft,disabled}:Props){
+export function KnowledgeEditor({original,graph,scope,compact,onDirty,onFinish,initialDraft,onDraft,disabled,validate=validateKnowledgeModel}:Props){
  const [draft,setDraft]=useState(initialDraft??original),[form,setForm]=useState<Form>();
  const [selected,setSelected]=useState(''),[links,setLinks]=useState(false),[error,setError]=useState('');
  const {entities,relations}=draft;
@@ -65,7 +48,7 @@ export function KnowledgeEditor({original,graph,scope,compact,onDirty,onFinish,i
  }
  function apply(next:KnowledgeModel,id?:string){
   try{
-   validateKnowledgeModel(next);
+   validate(next);
    onDraft?.(next);
    setDraft(next);setSelected(id?entityNodeId(id):'');edit();
   }catch(e){report(e)}
@@ -107,7 +90,7 @@ export function KnowledgeEditor({original,graph,scope,compact,onDirty,onFinish,i
    </div>
    <div className="kg-actions">
     <button type="button" onClick={()=>onFinish()}>退出编辑</button>
-    <button type="button" className="primary" disabled={disabled||!!form||!dirty} onClick={()=>{try{onFinish(draft)}catch(e){report(e)}}}>保存图谱</button>
+    <button type="button" className="primary" disabled={disabled||!!form||!dirty} onClick={()=>{try{validate(draft);onFinish(draft)}catch(e){report(e)}}}>保存图谱</button>
    </div>
   </div>
   <div className="kg-body kg-editing" inert={disabled}>

@@ -1,8 +1,8 @@
 import {useState} from 'react';
 import {BookOpen,Library,Network,Pencil,Plus,Trash2} from 'lucide-react';
 import type {LibraryFields,LibraryGraph,LibraryList,LibraryScope,LibrarySummary} from '../../shared/library-api';
-import {libraryTransferSchema} from '../../shared/library-api';
-import {parseModel,type KnowledgeModel} from '../../shared/knowledge-model';
+import type {KnowledgeModel} from '../../shared/knowledge-model';
+import {parseLibraryTransfer} from './graph-data';
 import {Pagination} from './Learning';
 import {displayTime} from './Forms';
 
@@ -61,11 +61,9 @@ export function LibraryForm({source,manager,disabled,dirty,save,back}:{
   if(file.size>4*1024*1024){setIssue('图谱文件不能超过 4 MiB。');return}
   setReading(true);setIssue('');
   try{
-   const {scope,entities,relations}=libraryTransferSchema.parse(JSON.parse(await file.text()));
-   if(scope!==(manager?'official':'personal')){setIssue('请选择与当前知识库类型一致的图谱文件。');return}
-   const model=parseModel({revision:0,entities,relations});
+   const model=parseLibraryTransfer(await file.text(),manager?'official':'personal');
    setImported(model);change({visibility:'internal'});
-  }catch{setIssue('图谱文件无效，请核对知识点、先修和依赖关系。')}
+  }catch(error){setIssue(error instanceof Error&&!(error instanceof DOMException)?error.message:'无法读取图谱文件，请重新选择。')}
   finally{setReading(false)}
  }
  const complete=!issue&&!reading&&name.trim()&&entries.every(e=>e.title.trim()&&e.content.trim());

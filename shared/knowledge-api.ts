@@ -1,19 +1,19 @@
-import {count,id,text,key,entity,relations,versionPage} from './graph-schemas.ts';
+import {count,id,text,key,entity,relations,versionPage,graphList,graphLimitMessages,withinBindingLimit} from './graph-schemas.ts';
 import {z} from '@hono/zod-openapi';
 
 export const graphPath=(courseId:number)=>'/courses/'+courseId+'/knowledge-graph';
-const quiz=z.strictObject({point:text.min(1).max(512),questionIds:z.array(key).min(1).max(5000)});
+const quiz=z.strictObject({point:text.min(1).max(512),questionIds:graphList(key,'bindings').min(1)});
 // Only references to published practice questions may cross this boundary.
 // No local-store metadata, answer keys, keywords or actor IDs in a write.
 const contents={
- entities:z.array(z.strictObject({
+ entities:graphList(z.strictObject({
   ...entity,quiz:quiz.optional(),
- })).max(1000),
+ }),'entities').refine(withinBindingLimit,graphLimitMessages.bindings),
  relations,
 };
 export const saveGraphSchema=z.strictObject({
  expectedRevision:count,...contents,
- questionVersions:z.array(z.strictObject({id:key,version:id})).max(5000).optional(),
+ questionVersions:graphList(z.strictObject({id:key,version:id}),'bindings').optional(),
 }).openapi('SaveCourseGraph');
 export const restoreGraphSchema=z.strictObject({expectedRevision:id,revision:id}).openapi('RestoreCourseGraph');
 export const courseGraphSchema=z.strictObject({

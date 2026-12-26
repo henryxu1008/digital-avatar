@@ -1,5 +1,5 @@
 import {Graph,alg} from '@dagrejs/graphlib';
-import type {GraphNode,KnowledgeGraph} from './knowledge-graph-data.ts';
+import {graphSources,type GraphNode,type KnowledgeGraph} from './knowledge-graph-data.ts';
 import type {KnowledgeModel} from './knowledge-model.ts';
 
 export const entityNodeId=(id:string)=>'entity:'+id;
@@ -49,7 +49,7 @@ export function projectKnowledgeModel(raw:KnowledgeGraph,model:KnowledgeModel):K
  for(const node of managed.nodes){
   if(!attached.has(node.id))edges.push({source:raw.nodes[0].id,target:node.id,relation:'包含'});
  }
- return {nodes:[...nodes,...managed.nodes],edges:[...edges,...managed.edges]};
+ return {nodes:[...nodes,...managed.nodes],edges:[...edges,...managed.edges],sources:graphSources(raw)};
 }
 
 export function learningPaths(graph:KnowledgeGraph):KnowledgeGraph{

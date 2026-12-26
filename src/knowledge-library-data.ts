@@ -65,8 +65,10 @@ export function libraryGraph(base:LibrarySources,model:KnowledgeModel):Knowledge
    if(chosen.length===perDocument)break;
   }
  }
- for(const entity of model.entities){
-  if(entity.keyword&&frequency.has(entity.keyword.toLowerCase()))topics.set(entity.keyword.toLowerCase(),entity.keyword);
+ for(const {keyword} of model.entities){
+  if(!keyword)continue;
+  const key=keyword.toLowerCase();
+  if(frequency.has(key)&&!topics.has(key))topics.set(key,keyword);
  }
  for(const [key,label] of topics)graph.nodes.push({id:'keyword:'+key,kind:'关键词',label});
  for(const {id,terms} of documents){

@@ -1,5 +1,3 @@
-/* The portal is outside the board hidden while an identity change is checked. */
-body:has(.rt > [hidden]) .kg-remote {display:none}
 .kg-catalog.kg-scroll {display:block;padding-block:0}
 .kg-catalog .kg-version {gap:16px;padding:20px 4px}
 .kg-catalog .kg-version>svg {flex:none;color:#6551c1}

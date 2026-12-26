@@ -1,5 +1,6 @@
 import {Graph,alg} from '@dagrejs/graphlib';
 import {z} from 'zod';
+import {graphLimits,graphLimitMessages,withinBindingLimit} from './graph-schemas.ts';
 
 export type KnowledgeEntity={
  id:string;name:string;description:string;keyword?:string;
@@ -72,6 +73,15 @@ export function parseModel(input:unknown,publicView=false):KnowledgeModel{
 
 export function validateKnowledgeModel(draft:KnowledgeModel):void{
  parseModel(draft);
+}
+
+// Local backups may exceed the teaching service's limits. Check only remote
+// edits, before a confirmed change replaces the last resumable draft.
+export function validateRemoteGraph(draft:KnowledgeModel):void{
+ if(draft.entities.length>graphLimits.entities)throw Error(graphLimitMessages.entities);
+ if(draft.relations.length>graphLimits.relations)throw Error(graphLimitMessages.relations);
+ if(!withinBindingLimit(draft.entities))throw Error(graphLimitMessages.bindings);
+ validateKnowledgeModel(draft);
 }
 
 export function sameQuizBinding(quiz:KnowledgeEntity['quiz'],other:KnowledgeEntity['quiz']){

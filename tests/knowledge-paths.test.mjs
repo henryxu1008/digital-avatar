@@ -3,6 +3,7 @@ import test from 'node:test';
 import {activeUser,seedStore} from '../src/identity.ts';
 import {courseKnowledgeGraph} from '../src/course-knowledge-graph.ts';
 import {knowledgeBaseGraph} from '../src/knowledge-graph.ts';
+import {availableSources} from '../src/knowledge-graph-data.ts';
 import {saveKnowledgeModel,readKnowledgeModel} from '../src/knowledge-model.ts';
 import {entityNodeId,learningPaths,modelGraph,projectKnowledgeModel,studyOrder} from '../src/knowledge-paths.ts';
 import {addKnowledgeEntry,knowledgeFor,saveKnowledge,setKnowledgeEntryEnabled} from '../src/personal-knowledge.ts';
@@ -62,6 +63,26 @@ test('explicit quiz imports replace the derived node and keep their file, quiz a
  assert.deepEqual(after,graph(renamed,scope.user));
 });
 
+test('a teacher can move a released quiz source to another point in a single draft',()=>{
+ const {store,scope,source,graph}=courseFixture();
+ const model=readKnowledgeModel(store,scope);
+ model.entities[0].name='重新命名的知识点';
+ const saved=saveKnowledgeModel(store,scope,model),projected=graph(saved,scope.user);
+ const draft=readKnowledgeModel(saved,scope),[first,second]=draft.entities;
+ const candidates=()=>availableSources(projected,draft.entities,second.id)
+  .filter(s=>s.quiz?.questionIds.includes(source.questionIds[0]));
+ assert.deepEqual(candidates(),[]);
+ delete first.quiz;
+ const [released]=candidates();
+ assert.deepEqual(released.quiz,{point:source.label,questionIds:source.questionIds});
+ assert.equal(released.parent,sources(projected,byEntity(projected,first.id),'考查')[0].label);
+ second.quiz=released.quiz;
+ assert.ok(!availableSources(projected,draft.entities).some(s=>s.quiz?.questionIds.includes(source.questionIds[0])));
+ const moved=graph(saveKnowledgeModel(saved,scope,draft));
+ assert.equal(byEntity(moved,first.id).questionIds,undefined);
+ assert.deepEqual(byEntity(moved,second.id).questionIds,source.questionIds);
+});
+
 test('unbound questions remain visible, and retired or reassigned questions leave the imported point',()=>{
  const {store,scope,source,graph}=courseFixture();
  const id=source.questionIds[0],q=store.quizQuestions.find(q=>q.id===id);
@@ -70,6 +91,8 @@ test('unbound questions remain visible, and retired or reassigned questions leav
  const managed=byEntity(split,'foundation'),auto=split.nodes.find(n=>n.id===source.id);
  assert.deepEqual(managed.questionIds,[id]);
  assert.deepEqual(auto.questionIds,['second']);
+ assert.deepEqual(availableSources(split,readKnowledgeModel(store,scope).entities)
+  .find(s=>s.quiz?.questionIds.includes('second')).quiz.questionIds,['second']);
  assert.deepEqual(sources(split,auto,'考查'),sources(split,managed,'考查'));
  for(const update of [{enabled:false},{point:'重新归类的知识点'}]){
   const changed={...store,quizQuestions:store.quizQuestions.map(item=>item.id===id?{...item,...update}:item)};
@@ -82,6 +105,8 @@ test('unbound questions remain visible, and retired or reassigned questions leav
   assert.deepEqual(sources(projected,imported,'包含'),[projected.nodes[0]]);
   const bound=projected.nodes.filter(n=>n.questionIds?.includes(id));
   assert.deepEqual(bound.map(n=>n.label),update.point?[update.point]:[]);
+  assert.deepEqual(availableSources(projected,[]).filter(s=>s.quiz?.questionIds.includes(id)).map(s=>s.label),
+   update.point?[update.point]:[]);
   assert.deepEqual(learningPaths(projected).edges,learningPaths(split).edges);
  }
 });
@@ -107,6 +132,10 @@ test('a managed keyword retains all matching documents, then loses only revoked 
  assert.deepEqual({raw,model},before);
  assert.ok(!projected.nodes.some(n=>n.id===keyword.id));
  assert.deepEqual(sources(projected,byEntity(projected,'optics'),'提及'),documents);
+ const free=(view,entities)=>availableSources(view,entities,'lab').some(s=>s.keyword?.toLowerCase()==='spectroscopy');
+ const released=[entity('optics','光谱分析'),model.entities[1]];
+ assert.equal(free(projected,model.entities),false);
+ assert.equal(free(projected,released),true);
  store=saveKnowledgeModel(store,scope,model);
  assert.deepEqual(graph(),projected);
  for(const doc of documents){
@@ -115,6 +144,7 @@ test('a managed keyword retains all matching documents, then loses only revoked 
   assert.equal(point.id,byEntity(projected,'optics').id);
   assert.ok(!current.nodes.some(n=>n.sourceId===doc.sourceId));
   const remaining=documents.slice(documents.indexOf(doc)+1);
+  assert.equal(free(current,released),remaining.length>0);
   assert.deepEqual(sources(current,point,'提及'),remaining);
   if(!remaining.length)assert.deepEqual(sources(current,point,'包含'),[current.nodes[0]]);
   assert.deepEqual(learningPaths(current),learningPaths(projected));

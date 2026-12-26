@@ -1,5 +1,5 @@
 import {z} from '@hono/zod-openapi';
-import {count,id,text,key,entity,relations,versionPage} from './graph-schemas.ts';
+import {count,id,text,key,entity,relations,versionPage,graphList} from './graph-schemas.ts';
 
 export const libraryPath='/library-graphs';
 export const libraryScope=z.enum(['personal','official']);
@@ -11,7 +11,7 @@ const metadata={
 const entry=z.strictObject({id:key,title:text.trim().min(1).max(200),content:text.trim().min(1).max(100000),enabled:z.boolean()});
 const fields={...metadata,entries:z.array(entry).max(200).refine(rows=>new Set(rows.map(row=>row.id)).size===rows.length)};
 const graph={
- entities:z.array(z.strictObject({...entity,keyword:text.trim().min(1).max(24).optional()})).max(1000),relations,
+ entities:graphList(z.strictObject({...entity,keyword:text.trim().min(1).max(24).optional()}),'entities'),relations,
 };
 export const libraryTransferSchema=z.strictObject({scope:libraryScope,...graph});
 const summary=z.strictObject({

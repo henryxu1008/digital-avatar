@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {History as HistoryIcon,Settings2,Undo2} from 'lucide-react';
 import {courseGraphSchema,graphPath,graphVersionsSchema,type CourseGraph,type GraphVersions} from '../../shared/knowledge-api';
-import type {KnowledgeModel} from '../../shared/knowledge-model';
+import {validateRemoteGraph,type KnowledgeModel} from '../../shared/knowledge-model';
 import {learningSchema,quizHistorySchema,type Learning,type QuizHistory} from '../../shared/teaching-api';
 import {GraphWorkspace,useCompactGraph} from '../knowledge-graph-view';
 import {KnowledgeEditor} from '../knowledge-editor';
@@ -18,7 +18,7 @@ type Mode={view:'current'}|{view:'history';page:number}|{view:'preview';page:num
  |{view:'practice';questions:Map<string,number>;page:number};
 const current={view:'current'} as const;
 const empty={nodes:[],edges:[]};
-type Snapshot={latest:CourseGraph;preview?:CourseGraph;versions?:GraphVersions;practice?:Learning;quizHistory?:QuizHistory};
+type Snapshot={latest:CourseGraph;preview?:CourseGraph;versions?:GraphVersions;practice?:{questions:Map<string,number>;data:Learning};quizHistory?:QuizHistory};
 
 export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:GraphProps){
  const [mode,setMode]=useState<Mode>(current);
@@ -62,7 +62,7 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
    }else if(mode.view==='practice'){
     const data=await request(learningPath(courseId,'quiz'),learningSchema,me,signal);
     if(data.courseId!==courseId)throw new TeachingError(404,'教学班已变化。');
-    next.practice={...data,quizzes:data.quizzes.filter(q=>mode.questions.get(q.id)===q.version)};
+    next.practice={questions:mode.questions,data:{...data,quizzes:data.quizzes.filter(q=>mode.questions.get(q.id)===q.version)}};
    }
    if(signal.aborted)return;
    setSnapshot(previous=>{
@@ -141,9 +141,9 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
      <button onClick={()=>void sync.check(entry)}>核对回执</button>
      <button onClick={()=>{if(window.confirm('核对回执后，按原内容和原请求编号重试？'))void sync.check(entry,true)}}>按原内容重试</button>
     </>}
-   </>:notice?<><span>{draft?'已保留本机草稿':'上次操作未完成'}</span>
-    {draft&&<a download={'graph-'+courseId+'-v'+draft.model.revision+'.json'}
-     href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(draft.model,null,2))}>下载草稿</a>}
+   </>:notice?<><span>{draft?'已保留本机草稿':entry.fields.graph?'无法继续编辑本机草稿，请先下载备份。':'上次操作未完成'}</span>
+    {entry.fields.graph&&<a download={'graph-'+courseId+(draft?'-v'+draft.model.revision:'-draft')+'.json'}
+     href={'data:application/json;charset=utf-8,'+encodeURIComponent(draft?JSON.stringify(draft.model,null,2):entry.fields.graph)}>下载草稿</a>}
     <button disabled={sync.busy} onClick={()=>void sync.discard(entry)}>删除本机草稿</button>
    </>:null}
   </div>:null;
@@ -159,7 +159,7 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
    const questions=new Map(latest.questions.filter(q=>wanted.has(q.id)).map(q=>[q.id,q.version]));
    setMode({view:'practice',questions,page:0});
   }:undefined}>
-  {!latest?loading:editing?<KnowledgeEditor original={editing.source.model} initialDraft={editing.draft}
+  {!latest?loading:editing?<KnowledgeEditor original={editing.source.model} initialDraft={editing.draft} validate={validateRemoteGraph}
     graph={graph} scope="course" compact={compact} onDirty={setDirty} onFinish={finish} disabled={locked||stale||draft?.stale}
     onDraft={next=>sync.edit(target,{graph:JSON.stringify(graphBody(next,editing.source))})}/>:
    mode.view==='history'?<GraphHistory versions={versions} page={mode.page} revision={latest.model.revision}
@@ -170,7 +170,7 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
     <button onClick={()=>setMode(current)}>返回图谱</button>
     {sync.notice&&<p role="status">{sync.notice}</p>}
     {mode.page?snapshot?.quizHistory?.page===mode.page?<History data={snapshot.quizHistory} change={page=>setMode({...mode,page})} back={()=>setMode({...mode,page:0})}/>:loading:
-     snapshot?.practice?<Practice data={snapshot.practice} course={course} sync={sync} history={()=>setMode({...mode,page:1})}/>:loading}
+     snapshot?.practice?.questions===mode.questions?<Practice data={snapshot.practice.data} course={course} sync={sync} history={()=>setMode({...mode,page:1})}/>:loading}
    </div>:null}
  </GraphWorkspace>;
 }

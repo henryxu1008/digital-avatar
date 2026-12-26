@@ -4,7 +4,7 @@ import {
  libraryGraphSchema,libraryListSchema,libraryPath,libraryVersionsSchema,libraryTag,
  type LibraryFields,type LibraryGraph,type LibraryList,type LibraryScope,type LibraryVersions,type SaveLibrary,
 } from '../../shared/library-api';
-import type {KnowledgeModel} from '../../shared/knowledge-model';
+import {validateRemoteGraph,type KnowledgeModel} from '../../shared/knowledge-model';
 import type {Me} from '../../shared/teaching-api';
 import {GraphWorkspace,useCompactGraph} from '../knowledge-graph-view';
 import {KnowledgeEditor} from '../knowledge-editor';
@@ -167,7 +167,7 @@ export default function LibraryGraphs({me,tick,close}:{me:Me;tick:number;close:(
     revision={latest.model.revision} back={current} history={history} loading={loading} preview={revision=>{
      go({view:'preview',id:latest.libraryId,page:route.page,revision,expected:latest.model.revision});setPaths(true);
     }}/>:
-   route.view==='edit'&&source?<KnowledgeEditor original={source.model} graph={graph}
+   route.view==='edit'&&source?<KnowledgeEditor original={source.model} graph={graph} validate={validateRemoteGraph}
     compact={compact} scope={manager?'management':'personal'} onDraft={setDraft} onDirty={setDirty}
     onFinish={model=>model?save(source,model):current()} disabled={stale||write.locked}/>:
    document?<><div className="kg-bar"><strong>资料原文</strong><button onClick={()=>read(undefined)}>返回图谱</button></div>

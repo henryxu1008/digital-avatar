@@ -20,6 +20,8 @@
 
 ### 知识库部署与接口
 
+升级前核对部署包中的迁移清单。课程图谱使用 006，知识库图谱使用 008。迁移器按编号升序执行，安装 008 后无法再补装更低编号的迁移。
+
 在同一套[教学服务](teaching-data-service.md)执行 `npm run teaching:migrate`，按序应用迁移，包括[知识库图谱迁移](../server/teaching/migrations/008_library_graphs.sql)。更新服务端和前端。账号须在当前学校名单中启用。会话中没有课程时传 `courseIds: []`。官方治理需要校方签发的 `管理端` 身份和明确的 `knowledge:manage` 权限，实验管理授权单独生效。配置 `CONTENT_SAFETY_DB` 后，公开保存、师生目录和详情使用当前「公开发布」策略检查所有可见内容。
 
 接口根路径为 `/api/teaching/v1/library-graphs`，使用教学服务的身份头。个人归属由服务端从校园会话获取，库编号由服务端生成。正文只支持文本条目，每库最多 200 条，每条正文最多 100,000 字。图谱最多 1,000 个实体和 5,000 条关系，单次请求总计限 4 MiB。图谱接受关键词绑定，禁止携带课程试题引用。
@@ -41,6 +43,8 @@
 在同一部署站点登录校园账号，进入 `/?teaching=remote`，选择「当前教学班 → 知识图谱」。任课教师在「管理图谱」中保存后，本班其他教师和学生就能在自己的设备上查看。打开页面、回到前台或刷新时会重新读取，前台在线时约每 15 秒检查更新。不同教学班各自保存，同名课程或共享题库不会合并图谱。
 
 学生可查看当前版本、先修和依赖路径。选择关联自测题的知识点可练习本班已发布的对应题目。任课教师还可以查看「版本历史」，按作者、时间和知识点数量核对版本，点击「预览」查看旧图。确认「恢复此版本」会把所选内容保存成下一版，后续的版本记录仍保留。已结课的班级只能查看。实验教学管理权限不包含图谱权限。
+
+每个教学班的图谱最多包含 1,000 个知识点和 5,000 条关系，可关联最多 5,000 道自测题。编辑时可先解除某个知识点的来源，再将它关联到另一个知识点，两步可以一起保存。超出上限时，编辑器会保留上一次确认的草稿。
 
 在编辑器中点「确定」后，草稿保存在当前浏览器，点「保存图谱」并收到回执后才会共享。若其他教师已更新图谱，当前草稿不会覆盖新版本。退出编辑后可下载草稿作对照，再删除本机草稿并按当前版本编辑。网络中断时先「核对回执」，仍未收到时可按原请求重试。恢复版本前需先处理尚未保存的草稿。
 
@@ -125,7 +129,7 @@ node --experimental-strip-types tests/knowledge-editor-browser.mjs
 远程验收使用 Docker 启动隔离的 PostgreSQL 16 和独立校园会话，不读取生产数据库连接。浏览器验收需要 Playwright Chromium。使用 `--production` 前先运行 `npm run build`。
 
 ```sh
-node --experimental-strip-types tests/remote-knowledge-graph.test.mjs
+node --experimental-strip-types tests/remote-knowledge-graph.test.mjs tests/remote-graph-limits.test.mjs
 node --experimental-strip-types tests/remote-knowledge-graph-browser.mjs --production
 node --experimental-strip-types tests/remote-library-graph.test.mjs
 node --experimental-strip-types tests/remote-library-graph-browser.mjs --production

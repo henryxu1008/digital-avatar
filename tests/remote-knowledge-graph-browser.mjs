@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {replaceRoster} from '../server/teaching/roster.ts';
+import {teachingSnapshot} from './teaching-fixture.ts';
 import {teachingTestServer} from './teaching-test-server.mjs';
 
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
@@ -26,7 +28,10 @@ async function save(dialog){
 }
 
 test('remote course graphs share edits and restored versions with students across devices and service restarts',async t=>{
- const {origin,login,request,courseId,otherCourseId,restart}=await teachingTestServer(t,{port:4967});
+ const {origin,login,request,courseId,otherCourseId,restart,pool}=await teachingTestServer(t,{port:4967});
+ const roster=teachingSnapshot(2),questions=roster.courses[0].questions;
+ questions.push({...questions[0],id:'p2',practice:true});
+ await replaceRoster(pool,roster);
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  t.after(()=>browser.close());
  const pages=[],errors=[];
@@ -51,6 +56,31 @@ test('remote course graphs share edits and restored versions with students acros
   page.on('pageerror',error=>errors.push(error.message));
   await load(page);
   return page;
+ }
+ async function checkIdentity(page,sub){
+  // The graph is portaled outside the board. Hold the foreground identity
+  // check open so a fast response cannot mask a previous user's editor.
+  if(sub)await login(page.context(),sub);
+  const identity='**/api/teaching/v1/me';
+  const {promise,resolve}=Promise.withResolvers();
+  const prompts=[];
+  const dismiss=dialog=>{prompts.push(dialog.message());return dialog.dismiss()};
+  page.on('dialog',dismiss);
+  await page.route(identity,async route=>{await promise;await route.continue()});
+  let exposed;
+  try{
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await page.getByText('正在确认校园身份…',{exact:true}).waitFor();
+   exposed=await page.locator('.kg-remote').isVisible();
+   await page.keyboard.press('Escape');
+  }finally{
+   resolve();
+   await page.unrouteAll({behavior:'wait'});
+   page.off('dialog',dismiss);
+  }
+  await ready(page);
+  assert.equal(exposed,false,'Hide graph until the campus identity is verified');
+  assert.deepEqual(prompts,[],'A hidden editor must ignore Escape');
  }
  async function checkStorage(){
   for(const page of pages)assert.equal(await page.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2')),null);
@@ -79,7 +109,13 @@ test('remote course graphs share edits and restored versions with students acros
   await course.selectOption(String(courseId));
   let graph=await openGraph(teacher);
   await button(graph,'管理图谱').click();
-  await addPoint(graph,first,'理解交集和并集。');
+  // No library dialog has been opened in this browser.
+  await button(graph,'新增知识点').click();
+  await field(graph,'知识点名称').fill(first);
+  await checkIdentity(teacher);
+  assert.equal(await field(graph,'知识点名称').inputValue(),first);
+  await field(graph,'知识点说明').fill('理解交集和并集。');
+  await button(graph,'确定').click();
   await addPoint(graph,second,'已知事件发生时的概率。');
   await button(graph,'关系管理').click();
   await button(graph,'新增关系').click();
@@ -186,7 +222,27 @@ test('remote course graphs share edits and restored versions with students acros
   await node(mobile,'过拟合现象').waitFor();
   await node(mobile,'过拟合现象').press('Enter');
   await button(mobile,'针对性自测').click();
-  await mobile.getByText('训练误差降低而验证误差持续升高，通常提示什么问题？',{exact:true}).waitFor();
+  const originalQuestion=mobile.getByText(questions[1].question,{exact:true});
+  await originalQuestion.waitFor();
+  // Keep the last successful snapshot while the next point loads offline.
+  await student.route('**'+endpoint,route=>route.fulfill({status:503,json:{error:'图谱暂不可用'}}));
+  await button(mobile,'返回图谱').click();
+  await mobile.getByText('图谱暂不可用').waitFor();
+  await button(mobile,'全部关系').click();
+  const search=field(mobile,'搜索图谱节点');
+  await search.fill('泛化能力');
+  await search.press('Enter');
+  await button(mobile,'针对性自测').click();
+  await button(mobile,'返回图谱').waitFor();
+  assert.equal(await originalQuestion.count(),0);
+  assert.equal(await button(mobile,'提交自测').count(),0);
+  await student.unroute('**'+endpoint);
+  await button(mobile,'重新加载').click();
+  await mobile.getByText(questions[0].question,{exact:true}).waitFor();
+  assert.equal(await originalQuestion.count(),0);
+  await checkIdentity(teacher,'S001');
+  assert.equal(await teacher.locator('.kg-remote').count(),0);
+  await teacher.getByText(/学生甲 · 学生端/).waitFor();
   await checkStorage();
   assert.deepEqual(errors,[]);
  }catch(error){
