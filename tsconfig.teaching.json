@@ -1,0 +1,5 @@
+{
+ "extends": "./tsconfig.json",
+ "compilerOptions": {"types":["node"]},
+ "include": ["server/teaching/**/*.ts", "shared/teaching-api.ts", "tests/teaching-fixture.ts"]
+}

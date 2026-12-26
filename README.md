@@ -13,6 +13,10 @@ npm run dev
 
 构建检查：`npm run build`。
 
+### 跨设备作业与成绩
+
+自托管服务提供 `/?teaching=remote` 入口。已接入校园会话和 PostgreSQL 的教师、学生可以分别在自己的设备上布置作业、交卷、批阅、发布成绩、查看反馈和作业统计。默认本地演示和静态预览仍使用各自的浏览器数据。配置、名单导入、断网恢复及隔离回归见[跨设备教学](docs/teaching-data-service.md)。
+
 自动积分规则、预算、定时调度及部署限制见[自动积分发放](docs/credit-automation.md)。
 
 ### 技能包与脚本试运行

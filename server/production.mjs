@@ -8,7 +8,7 @@ import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody} from './skill-gateway.mjs';
+import {authenticate,createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody} from './skill-gateway.mjs';
 import {handleGrsai} from './grsai-proxy.mjs';
 import {createCreditAutomationService} from './credit-automation.mjs';
 import {createAvatarVoiceService} from './avatar-voice.mjs';
@@ -35,6 +35,9 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
   execution=u;
  }
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
+ let teaching;
+ const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
+  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env)));
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
  const accountCredits=createAccountCredits({env});
@@ -44,6 +47,10 @@ export function createProductionServer({env=process.env,dist=root,gateway=create
  const server=http.createServer(async(req,res)=>{
   try{
    const url=new URL(req.url||'/',publicOrigin);
+   if(url.pathname.startsWith('/api/teaching/v1/')){
+    if(!env.TEACHING_DATABASE_URL)return json(res,503,{error:'尚未配置远程教学服务。'});
+    return await (await teachingService()).handle(req,res);
+   }
    if(url.pathname==='/api/service-sharing'){
     const svc=serviceSharing(env),view=url.searchParams.get('view');
     if(req.method==='GET'&&view==='status')return json(res,200,{configured:svc.configured()});
@@ -187,6 +194,7 @@ if(b?.action==='save'){
   }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
  });
  const timer=setInterval(()=>ops.collect().catch(()=>{}),60000);
+ server.once('close',()=>teaching?.then(service=>service.close()).catch(()=>{}));
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());
  server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close();serviceSharing(env).close();payments?.then(p=>p?.close()).catch(()=>{})});

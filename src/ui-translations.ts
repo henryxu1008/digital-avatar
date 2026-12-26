@@ -1,4 +1,5 @@
 export const extraTranslations=`
+教学页面加载失败，请检查连接后刷新。|Teaching could not load. Check your connection and refresh the page.
 教学问题过长，请缩短后发送。|This teaching request is too long. Shorten it before sending.
 课程已解除关联，仅可查看历史干预。|This course is no longer linked to the class. Previous interventions are read-only.
 课程关联或接收范围已变化，未发布教学干预。|The course link or recipient list changed. No intervention was sent.
