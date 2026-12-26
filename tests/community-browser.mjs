@@ -11,8 +11,9 @@ try{
  const route=(role,page)=>p.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page));
  async function login(_role,id){await p.evaluate(id=>sessionStorage.setItem('digital-avatar-session-v2',id),id);await p.reload();await btn(p,'退出登录').waitFor()}
  const logout=()=>btn(p,'退出登录').click();
- await p.goto(origin);
- await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.personal.S001.learningArtifacts=[{id:'community-fixture',kind:'学习笔记快照',sourceId:'fixture-note',title:'测试成果',content:'公开测试内容',courseId:1,materials:[],createdAt:new Date().toISOString()}];localStorage.setItem(key,JSON.stringify(s))});await p.reload();
+ await p.goto(origin,{waitUntil:'commit'});
+ await p.waitForFunction(()=>!!JSON.parse(localStorage.getItem('digital-avatar-demo-v2'))?.personal?.S001,undefined,{timeout:60000});
+ await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.personal.S001.learningArtifacts=[{id:'community-fixture',kind:'学习笔记快照',sourceId:'fixture-note',title:'测试成果',content:'公开测试内容',courseId:1,materials:[],createdAt:new Date().toISOString()}];localStorage.setItem(key,JSON.stringify(s))});
  await login('学生端','S001');
  await route('学生端','我的作品');await btn(p,'＋ 创建作品').click();let dialog=p.getByRole('dialog',{name:'作品编辑'});
  assert.equal(await btn(dialog,'保存草稿').isEnabled(),false);await dialog.getByLabel('作品名称').fill('未保存');await p.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(confirmations,1);
