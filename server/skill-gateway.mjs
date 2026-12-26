@@ -1,5 +1,6 @@
 import {enforceServerSafety} from './content-safety.mjs';
 import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
+import {experimentReviewSystem,parseExperimentQuestion,parseExperimentAdvice} from '../shared/experiment-review.mjs';
 import {synthesizeQwen,QwenSpeechError} from './qwen-speech.mjs';
 import {bailianMediaSupported,startBailianMedia,pollBailianMedia} from './bailian-media.mjs';
 import {memoryModels} from './memory-models.mjs';
@@ -34,7 +35,7 @@ export function parseSkillGatewayBody(raw){
   if(parsed?.action==='course-ai-teaching'&&typeof parsed.input==='string'){
    try{input=JSON.parse(parsed.input)}catch{/* Reject malformed large requests below. */}
   }
-  if(input?.mode!=='批阅')throw fail(413,'请求过大');
+  if(input?.mode!=='批阅'&&input?.mode!=='实验验收')throw fail(413,'请求过大');
  }
  return parsed;
 }
@@ -263,20 +264,42 @@ const unlockTeachingScript=`
 if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end
 return 0
 `;
+async function experimentAccess(b,actor,env,readReview,question){
+ // A local demo can omit the target only when no teaching database is in use.
+ if(!readReview&&!env.TEACHING_DATABASE_URL&&b.experiment===undefined&&b.teachingActor===undefined)return;
+ if(!readReview)throw fail(503,'实验验收需要同站的远程教学服务。');
+ const {experimentReviewRequest}=await import('../shared/experiment-api.ts');
+ const ref=experimentReviewRequest.omit({courseId:true}).safeParse(b.experiment);
+ if(!ref.success)throw fail(400,'实验验收缺少有效的提交版本。');
+ if(b.teachingActor!==encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role]))||
+  !actor.courseIds.every(id=>Number.isSafeInteger(id)&&id>0&&id<=2147483647))
+  throw fail(403,'登录身份已变化，请重新打开教学页面。');
+ const target={courseId:b.courseId,...ref.data};
+ return async()=>{
+  const current=await readReview(actor,target);
+  if(!current?.submission?.trim()||question&&(current.acceptance!==question.acceptance||current.attachmentCount!==question.attachmentCount))
+   throw fail(409,'实验成果已变化或缺少可核对的正文，请刷新后重新核对。');
+ };
+}
 function teachingRequestScope(b,actor){
- return {issuer:actor.iss,userId:actor.sub,id:b.id,courseId:b.courseId,modelId:b.modelId,revision:b.revision};
+ // Include the keys even when absent so a generic query cannot claim an
+ // experiment receipt by omitting its target. Old unbound receipts still match.
+ return {issuer:actor.iss,userId:actor.sub,id:b.id,courseId:b.courseId,modelId:b.modelId,revision:b.revision,
+  runId:b.experiment?.runId,submissionVersion:b.experiment?.submissionVersion,expectedRevision:b.experiment?.expectedRevision};
 }
 function teachingRecord(raw,scope,digest){
  const {teachingScope,...result}=JSON.parse(raw);
  if(result.digest!==digest||!teachingScope||!Object.keys(scope).every(key=>teachingScope[key]===scope[key]))return null;
  return result;
 }
-async function readTeachingReceipt(b,actor,db){
+async function readTeachingReceipt(b,actor,db,env,readReview){
  if(actor.role!=='教师端'||!Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId))throw fail(403,'登录会话缺少该课程授权。');
  if(!Number.isSafeInteger(b.courseId)||!Number.isSafeInteger(b.modelId)||b.modelId<1||!Number.isSafeInteger(b.revision)||b.revision<1||
   typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.digest!=='string'||!/^[a-f0-9]{64}$/.test(b.digest))throw fail(400,'教学回执参数无效。');
  const id=actor.sub+':'+b.id,scope=teachingRequestScope(b,actor);
+ const verify=b.experiment!==undefined||b.teachingActor!==undefined?await experimentAccess(b,actor,env,readReview):undefined;
  const [receipt,lock]=await db(['MGET','course-ai:receipt:'+id,'course-ai:lock:'+id]);
+ await verify?.();
  if(receipt){
   const result=teachingRecord(receipt,scope,b.digest);
   return result?{state:'complete',result}:{state:'unknown'};
@@ -284,8 +307,8 @@ async function readTeachingReceipt(b,actor,db){
  return {state:lock&&teachingRecord(lock,scope,b.digest)?'pending':'unknown'};
 }
 const courseDigest=b=>hash(JSON.stringify([b.action,b.modelId,b.revision,b.courseId,b.input])).toString('hex');
-async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
- if(b.action==='course-ai-teaching-receipt')return readTeachingReceipt(b,actor,db);
+async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat,readReview){
+ if(b.action==='course-ai-teaching-receipt')return readTeachingReceipt(b,actor,db,env,readReview);
  const chat=courseChat&&b.action==='course-ai-chat'&&actor.role==='学生端'?await courseChat():null;
  if(chat){
   if(!Number.isSafeInteger(b.courseId)||!Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId))
@@ -354,13 +377,23 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
  if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.input!=='string'||!b.input.trim()||b.input.length>(teaching?maxSkillGatewayBytes:100000))
   throw fail(400,'请求内容无效。');
  let input;try{input=JSON.parse(b.input)}catch{}
- const review=teaching&&input?.mode==='批阅'&&actor.role==='教师端';
- if(!input||(!review&&b.input.length>100000)||typeof input.question!=='string'||!input.question.trim()||teachingQuestionTooLong(review?'批阅':undefined,input.question)||
+ const experiment=input?.mode==='实验验收';
+ const review=teaching&&actor.role==='教师端'&&(input?.mode==='批阅'||experiment);
+ if(!input||(!review&&b.input.length>100000)||typeof input.question!=='string'||!input.question.trim()||teachingQuestionTooLong(review?input.mode:undefined,input.question)||
   !Array.isArray(input.sources)||input.sources.length>24||
   (input.avoidQuestion!==undefined&&(typeof input.avoidQuestion!=='string'||input.avoidQuestion.length>500))||
   (input.courseTitle!==undefined&&(typeof input.courseTitle!=='string'||input.courseTitle.length>120))||
   input.sources.some(s=>!s||typeof s.id!=='string'||!(teaching?/^D(?:[1-9]|1[0-6])$/:/^[QD](?:[1-9]|1[0-2])$/).test(s.id))||
   new Set(input.sources.map(s=>s.id)).size!==input.sources.length)throw fail(400,'课程答疑输入格式无效。');
+ let modelInput=b.input,verifyExperiment;
+ if(experiment){
+  const question=parseExperimentQuestion(input.question);
+  if(!review||!question||Object.keys(input).some(key=>!['mode','question','sources'].includes(key))||input.sources.length)
+   throw fail(400,'实验验收请求无效，请检查验收标准和提交正文。');
+  verifyExperiment=await experimentAccess(b,actor,env,readReview,question);
+  // Send exactly the validated values, even when the raw JSON repeats keys.
+  modelInput=JSON.stringify({question:JSON.stringify(question),mode:input.mode,sources:[]});
+ }else if(b.experiment!==undefined)throw fail(400,'此请求不支持实验验收。');
  if(input.teachingStyle!==undefined&&(!input.teachingStyle||typeof input.teachingStyle!=='object'||
   ['identity','values','style','boundaries'].some(k=>typeof input.teachingStyle[k]!=='string'||input.teachingStyle[k].length>1000)))
   throw fail(400,'课程分身设定无效。');
@@ -371,7 +404,7 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
   typeof s.material!=='string'||s.material.length>250||typeof s.section!=='string'||s.section.length>150||typeof s.text!=='string'||!s.text.trim()||s.text.length>800)))
   throw fail(400,'学习资源类型或资料格式无效。');
  const studyInsight=teaching&&input.mode==='学情分析';
- if(teaching&&(actor.role!=='教师端'||!['备课','出题','答疑','批阅','学情分析'].includes(input.mode)||!studyInsight&&!input.sources.length||input.sources.some(s=>typeof s.material!=='string'||s.material.length>250||typeof s.section!=='string'||s.section.length>150||typeof s.text!=='string'||!s.text.trim()||s.text.length>800)))throw fail(400,'教学请求或资料无效。');
+ if(teaching&&!experiment&&(actor.role!=='教师端'||!['备课','出题','答疑','批阅','学情分析'].includes(input.mode)||!studyInsight&&!input.sources.length||input.sources.some(s=>typeof s.material!=='string'||s.material.length>250||typeof s.section!=='string'||s.section.length>150||typeof s.text!=='string'||!s.text.trim()||s.text.length>800)))throw fail(400,'教学请求或资料无效。');
  const sourceIds=new Set(input.sources.map(s=>s.id));
  const id=actor.sub+':'+b.id,scope=chat?chat.outbox+':':'course-ai:';
  const receiptKey=scope+'receipt:'+id,lockKey=scope+'lock:'+id;
@@ -388,6 +421,7 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
  if(lease){
   const [status,previous]=await db(['EVAL',acquireTeachingScript,2,receiptKey,lockKey,lease]);
   if(Number(status)===2){
+   await verifyExperiment?.();
    if(!chat)return savedResult(previous);
    const saved=await chat.open(actor,b.courseId,b.id,digest);
    if(saved)return saved;
@@ -402,6 +436,7 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
  const wallet='wallet:units:'+actor.sub,holdKey='skill:hold:'+actor.sub;
  let reserved=false;
  try{
+  await verifyExperiment?.();
   if(chat){
    // Check membership and durable receipts under the request lease, before
    // reserving credits. This also covers retries after the Redis cache TTL.
@@ -413,9 +448,9 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
   }
   const courseUnits=(input,output)=>Math.max(1,Math.round((input*Number(config.inputRate)+output*Number(config.outputRate))*10));
   const cardCount=Number.isSafeInteger(input.cardCount)&&input.cardCount>=1&&input.cardCount<=20?input.cardCount:6;
-  const system=teaching?teachingSystem:studio?studioSystem(input.kind,cardCount):quiz?courseQuizSystem:courseAISystem;
+  const system=experiment?experimentReviewSystem:teaching?teachingSystem:studio?studioSystem(input.kind,cardCount):quiz?courseQuizSystem:courseAISystem;
   const maxTokens=teaching?4096:studio?studioOutputTokens(input.kind,cardCount):quiz?quizOutputTokens(input.count):1024;
-  const estimate=courseUnits(Buffer.byteLength(b.input+system,'utf8')+256,maxTokens),now=Date.now();
+  const estimate=courseUnits(Buffer.byteLength(modelInput+system,'utf8')+256,maxTokens),now=Date.now();
   const held=Number(await db(['EVAL',reserveScript,2,wallet,holdKey,now,estimate,JSON.stringify({id:holdId,units:estimate,expires:now+180000})]));
   if(held===-1)throw fail(423,'当前账户已有模型任务，请稍后重试。');
   if(held!==1)throw fail(402,'账户积分不足以覆盖本次预估费用。');
@@ -425,7 +460,7 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
   if(Number(counter)>20)throw fail(429,'请求过于频繁，请稍后重试。');
   onModel?.();
   const teachingQuiz=teaching&&input.mode==='出题';
-  let result=await callModel(config,b.input,env,fetcher,undefined,system,undefined,teachingQuiz?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:'teaching-quiz'}:studio?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:'studio-generation'}:teaching?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:input.mode==='备课'?'teaching-prep':'teaching-generation'}:quiz?{maxOutputTokens:maxTokens,timeoutMs:150000,quickCourseQuiz:true,stage:'generation'}:{});
+  let result=await callModel(config,modelInput,env,fetcher,undefined,system,undefined,teachingQuiz?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:'teaching-quiz'}:studio?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:'studio-generation'}:teaching?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:input.mode==='备课'?'teaching-prep':'teaching-generation'}:quiz?{maxOutputTokens:maxTokens,timeoutMs:150000,quickCourseQuiz:true,stage:'generation'}:{});
   if(quiz){
    let data=parseCourseQuizJson(result.text);
    if(!data&&result.text.length<=60000){
@@ -452,7 +487,11 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
    }
    result={...result,text:JSON.stringify(data)};
   }
-  if(teaching){
+  if(experiment){
+   const advice=parseExperimentAdvice(result.text,input.question);
+   if(!advice)throw fail(502,'模型返回的验收建议格式或引用原文有误，本次不扣平台积分。');
+   result={...result,text:JSON.stringify(advice)};
+  }else if(teaching){
    const normalized=normalizeTeachingOutput(result.text,input.sources.length,input.mode);
    if(!normalized||!validTeachingOutput(normalized,input.sources.length)){
     console.warn('[course-teaching] validation failed',JSON.stringify({model:config.model,mode:input.mode,reason:normalized?teachingOutputIssue(normalized,input.sources.length):'empty-or-unparseable'}));
@@ -492,8 +531,11 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel,courseChat){
    args.push(id,JSON.stringify({iss:actor.iss,studentId:actor.sub,requestId:b.id,courseId:b.courseId,
     question:input.question.trim(),answer:answer.answer,askedAt:new Date(now).toISOString(),time,receipt}));
   }
+  // The submission may have been returned or superseded during generation.
+  await verifyExperiment?.();
   const settled=await db(['EVAL',settleScript,keys.length,...keys,...args]);
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
+  await verifyExperiment?.();
   if(chat){
    const saved=await chat.open(actor,b.courseId,b.id,digest);
    if(!saved)throw fail(503,'课程答复正在同步，请稍后查看答疑记录。');
@@ -1019,7 +1061,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    if(req.method==='POST'&&['general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat'].includes(req.body?.action))
     return reply(200,await generalAIChat(req.body,actor,env,db,fetcher,req.onModel));
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('course-ai-'))
-    return reply(200,await courseAIAction(req.body,actor,env,db,fetcher,req.onModel,req.courseChat));
+    return reply(200,await courseAIAction(req.body,actor,env,db,fetcher,req.onModel,req.courseChat,req.experimentReview));
    if(req.method==='POST'&&req.body?.action==='memory'){
     if(!env.MEMORY_DB)throw fail(503,'未设置 MEMORY_DB，记忆服务未启用');
     const {openMemory}=await import('./memory-service.mjs');

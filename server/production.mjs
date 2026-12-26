@@ -44,6 +44,8 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway=
  let chat;
  const courseChat=env.TEACHING_DATABASE_URL?async()=>chat??=(await teachingService()).chat(
   env.SKILL_SESSION_ISSUER,redis??redisClient(env)):undefined;
+ const experimentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
+  (await teachingService()).experimentReview(actor,target):undefined;
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
  const accountCredits=createAccountCredits({env});
@@ -167,7 +169,7 @@ if(b?.action==='save'){
    }
    if(url.pathname==='/api/skill-gateway'){
     const parsed=parseSkillGatewayBody(await body(req,maxSkillGatewayBytes));
-    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat});
+    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview});
     res.writeHead(result.status,result.headers);return res.end(result.body===null?'':JSON.stringify(result.body));
    }
    if(url.pathname.startsWith('/api/learning-execution/')){

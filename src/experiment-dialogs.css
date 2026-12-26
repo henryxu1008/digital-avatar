@@ -22,7 +22,7 @@
 }
 .experiment-dialog-header .experiment-dialog-close:hover {background:#efedff;color:#5144b5}
 .experiment-dialog-body {min-height:0;overflow:auto;padding:22px 26px;background:#f7f8fc;scrollbar-gutter:stable}
-.experiment-dialog-grid {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(245px,.8fr);gap:18px;align-items:start}
+.experiment-dialog-grid {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(245px,.8fr);grid-auto-rows:max-content;gap:18px;align-items:start}
 .experiment-dialog-main,.experiment-dialog-aside {
  min-width:0;padding:18px;border:1px solid #e1e5ef;border-radius:13px;background:#fff;
 }
@@ -135,3 +135,6 @@
  position:static;top:auto;height:auto;min-height:0;overflow:visible;border-right:0;
 }
 .experiment-dialog .experiment-dialog-main {min-height:0}
+@media(min-width:721px) and (min-height:800px) {
+ .experiment-teacher-review .experiment-dialog-aside {position:sticky;top:0}
+}

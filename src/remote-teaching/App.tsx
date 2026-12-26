@@ -1,8 +1,11 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {BarChart3,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,Inbox,MessagesSquare,Plus,RefreshCw,Target} from 'lucide-react';
+import {BarChart3,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,FlaskConical,Inbox,MessagesSquare,Plus,RefreshCw,Target} from 'lucide-react';
+import {experimentsSchema,experimentRunSchema,type Experiments,type ExperimentRun} from '../../shared/experiment-api';
+import {ExperimentList,ExperimentDetails,canInspectExperimentDraft,type ExperimentRoute} from './Experiments';
+import {ExperimentPlan} from './ExperimentPlan';
 import {interventionSchema,interventionsSchema,learningSchema,listSchema,quizHistorySchema,studySchema,workSchema} from '../../shared/teaching-api';
 import type {Intervention,Interventions,Learning,Me,QuizHistory,Study,TeachingCourse,WorkDetail,WorksPage} from '../../shared/teaching-api';
-import {actorKey,errorMessage,identify,interventionPath,interventionsPath,learningPath,request,TeachingError} from './client';
+import {actorKey,errorMessage,experimentRunPath,experimentsPath,identify,interventionPath,interventionsPath,learningPath,request,TeachingError} from './client';
 import {BatchForm,courseLabel,displayTime,WorkForm} from './Forms';
 import {History,Pagination,Practice,Questions,Resources} from './Learning';
 import {Compose,Effect,inbox,InterventionDetail,InterventionList,type Route} from './Interventions';
@@ -11,8 +14,9 @@ import type {LearningPage} from './client';
 import type {InterventionFocus,Sync} from './use-journal';
 import './remote.css';
 
-type Page='list'|'batch'|'study'|'history'|'interventions'|LearningPage|number;
+type Page='list'|'batch'|'study'|'history'|'interventions'|'experiments'|LearningPage|number;
 type Snapshot={me:Me;path:string;page:Page;error?:string;work?:WorkDetail;list?:WorksPage;study?:Study;learning?:Learning;history?:QuizHistory;
+ experiments?:Experiments;experiment?:ExperimentRun;
  route?:Route;catalog?:Interventions;item?:Intervention};
 const showScore=(n:number|null)=>n===null?'—':n.toFixed(2).replace(/\.00$/,'');
 const accuracy=(correct:number,count:number)=>count?Math.round(correct*1000/count)/10+'%':'—';
@@ -99,8 +103,9 @@ function WorkList({list,open,change}:{list:WorksPage;open:(id:number)=>void;chan
  </section>;
 }
 
-function Drafts({sync,course,work,learning,open,openQuestion,current,intervene}:{
+function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,experiment}:{
  sync:Sync;course:TeachingCourse;work?:WorkDetail;learning?:Learning;open:(id:number)=>void;openQuestion:(id:string)=>void;
+ experiment:(route:ExperimentRoute)=>void;
  current?:Snapshot;intervene:(route:Route)=>void;
 }){
  const entries=Object.values(sync.rows).filter(row=>sync.available(row)&&row.courseId===course.id);
@@ -108,19 +113,19 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene}:
  return <div className="rt-drafts">{entries.map(row=>{
   const {attempt,intervention}=row;
   const questionId=row.learning?.questionId;
-  const canInspect=intervention?intervention.compose?
+  const canInspect=row.experiment?canInspectExperimentDraft(row.experiment,row.fields,current?.experiments,current?.experiment,attempt?.original):intervention?intervention.compose?
    current?.catalog&&(!intervention.itemId||current.item?.id===intervention.itemId)&&
    (!intervention.studentId||current.catalog.students.some(s=>s.id===intervention.studentId)):
    current?.item?.id===intervention.itemId:
    questionId?learning?.questions.some(q=>q.id===questionId&&q.source!=='AI'):
    !row.workId||work?.id===row.workId&&work.assignmentId===row.assignmentId;
   return <details key={row.key} open={!!attempt||!!row.issue}>
-   <summary>{attempt?'待核对':row.issue?'待处理':'本机草稿'} · {canInspect?row.label:intervention?'干预记录':questionId?'答疑记录':'作业记录'}</summary>
+   <summary>{attempt?'待核对':row.issue?'待处理':'本机草稿'} · {canInspect?row.label:row.experiment?'实验记录':intervention?'干预记录':questionId?'答疑记录':'作业记录'}</summary>
    {row.issue&&<p role="alert">{row.issue}</p>}
    {canInspect?<>{[row.fields,...(attempt&&attempt.stamp!==row.stamp?[attempt.original]:[])].map((fields,i)=>
     <details key={i}><summary>{i?'查看首次发送内容':'查看草稿内容'}</summary>
      {Object.entries(fields).filter(([,v])=>v).map(([label,value])=><p className="rt-copy" key={label}>{label}　{value}</p>)}
-    </details>)}</>:intervention?<button onClick={()=>intervene(intervention.compose?
+   </details>)}</>:row.experiment?<button onClick={()=>experiment(row.experiment!)}>查看相关实验</button>:intervention?<button onClick={()=>intervene(intervention.compose?
      {view:'compose',student:intervention.initialStudent,parentId:intervention.itemId,focus:intervention.focus}:
      {view:'detail',itemId:intervention.itemId!,from:inbox})}>查看相关干预</button>:
     questionId?<button onClick={()=>openQuestion(questionId)}>查看相关提问</button>:<button onClick={()=>open(row.workId!)}>查看相关作业</button>}
@@ -138,7 +143,10 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene}:
 function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;online:boolean;tick:number;disconnected:boolean}){
  const [selected,select]=useState(me.courses[0]?.id);
  const course=me.courses.find(c=>c.id===selected)??me.courses[0];
- const [page,go]=useState<Page>('list'),[index,changePage]=useState(1),[days,changeDays]=useState(7);
+ const admin=me.role==='管理端',home=admin?'experiments':'list';
+ const [page,go]=useState<Page>(home),[index,changePage]=useState(1),[days,changeDays]=useState(7);
+ const [experimentRoute,setExperimentRoute]=useState<ExperimentRoute>({view:'index'});
+ function experiment(next:ExperimentRoute){setExperimentRoute(next);go('experiments')}
  const [learningIndex,setLearningIndex]=useState(1),[questionId,setQuestionId]=useState<string>();
  const [route,setRoute]=useState<Route>(inbox);
  function intervene(next:Route){setRoute(next);go('interventions')}
@@ -148,27 +156,34 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
  const [snapshot,setSnapshot]=useState<Snapshot>();
  const [interrupted,setInterrupted]=useState(false);
  const retried=useRef('');
- function revalidate(){
-  setSnapshot(undefined);changePage(1);go('list');refresh();
+ const [scopeMessage,setScopeMessage]=useState('');
+ function revalidate(message=''){
+  setScopeMessage(message);setSnapshot(undefined);changePage(1);setExperimentRoute({view:'index'});go(home);refresh();
  }
  const sync=useJournal(me,refresh,revalidate);
  const path=!course||page==='batch'?'':typeof page==='number'?'/works/'+page:
+  page==='experiments'?experimentRoute.runId?experimentRunPath(course.id,experimentRoute.runId):experimentsPath(course.id,experimentRoute.page):
   page==='list'?'/courses/'+course.id+'/works?page='+index+'&pageSize=50':
   page==='study'?'/courses/'+course.id+'/study?days='+days:
   page==='history'?'/courses/'+course.id+'/quiz-history?page='+learningIndex+'&pageSize=20':
   page==='interventions'?route.view==='detail'?interventionPath(course.id,route.itemId):
    route.view==='index'?interventionsPath(course.id,route.page,route.batch):interventionsPath(course.id):
   learningPath(course.id,page,learningIndex,questionId);
- const current=snapshot?.me===me&&snapshot.path===path&&snapshot.page===page&&
+ // A focus refresh after the native file picker must not discard unsent files.
+ // Keep the experiment form only when the verified identity and course scope match.
+ const current=snapshot&&snapshot.path===path&&snapshot.page===page&&
+  (snapshot.me===me||page==='experiments'&&JSON.stringify(snapshot.me)===JSON.stringify(me))&&
   (page!=='interventions'||snapshot.route===route)?snapshot:undefined;
  useEffect(()=>{
+  if(page==='experiments'&&course?.id===sync.receipt?.targets[0].courseId&&
+   (sync.receipt?.kind==='expAssign'||sync.receipt?.kind==='expTemplate'))experiment({view:'index'});
   if(sync.receipt?.kind==='batch'){changePage(1);go('list')}
   if(sync.receipt?.kind==='ask'&&page==='questions')navigate('questions');
   if(sync.receipt?.kind==='intervene'&&page==='interventions'&&course?.id===sync.receipt.targets[0].courseId)
    intervene({...inbox,batch:sync.receipt.targets[0].learningId});
  },[sync.receipt]);
  useEffect(()=>{
-  if(course&&course.id!==selected){select(course.id);changePage(1);go('list')}
+  if(course&&course.id!==selected){select(course.id);changePage(1);setExperimentRoute({view:'index'});go(home)}
  },[course,selected]);
  useEffect(()=>{
   if(!path||!course)return;
@@ -176,6 +191,17 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   async function load(){
    const result:Snapshot={me,path,page};
    if(page==='study')result.study=await request(path,studySchema,me,signal);
+   else if(page==='experiments'){
+    if(experimentRoute.runId){
+     const run=await request(path,experimentRunSchema,me,signal);
+     if(run.id!==experimentRoute.runId||run.assignment.courseId!==course.id||run.assignment.id!==run.assignmentId||
+      me.role==='学生端'&&run.studentId!==me.userId)throw new TeachingError(404,'当前实验记录不可用。');
+     result.experiment=run;
+    }else{
+     result.experiments=await request(path,experimentsSchema,me,signal);
+     if(me.role==='学生端'&&result.experiments.items.some(r=>r.studentId!==me.userId))throw new TeachingError(404,'当前实验记录不可用。');
+    }
+   }
    else if(page==='list')result.list=await request(path,listSchema,me,signal);
    else if(page==='interventions'){
     result.route=route;
@@ -189,7 +215,8 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
    else if(page==='history')result.history=await request(path,quizHistorySchema,me,signal);
    else if(page==='questions'||page==='quiz'||page==='resources')result.learning=await request(path,learningSchema,me,signal);
    else result.work=await request(path,workSchema,me,signal);
-   if([result.work,result.learning,result.history,result.study,result.catalog,result.item,
+   if([result.work,result.learning,result.history,result.study,result.catalog,result.item,result.experiment,result.experiments,
+    ...result.experiments?.items??[],...result.experiments?.assignments??[],
     ...result.catalog?.items??[],...result.list?.items??[]].some(item=>item&&item.courseId!==course.id))
     throw new TeachingError(404,'此记录不在当前课程中。');
    if(!signal.aborted){retried.current='';setInterrupted(false);setSnapshot(result)}
@@ -204,7 +231,8 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   });
   return ()=>controller.abort();
  },[me,path,page,tick,route]);
- const back=()=>go('list');
+ const back=()=>{setExperimentRoute({view:'index'});go(home)};
+ const experimentsBack=()=>experiment({view:'index',page:experimentRoute.page});
  return <>
   <header><div className="rt-wrap rt-top"><strong className="rt-logo"><BookOpen/>教学工作台</strong>
    <div>{me.name} · {me.role}<small>{me.school}　{me.userId}</small></div>
@@ -220,10 +248,13 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
     </div>
    </div>
    {sync.storageError&&<p role="alert">{sync.storageError}</p>}
+   {scopeMessage&&<div className="rt-row rt-end" role="alert">{scopeMessage}<button onClick={()=>setScopeMessage('')}>知道了</button></div>}
    {sync.notice&&<p role="status">{sync.notice}</p>}
    {course&&<>
     <nav>
+     {admin?<button aria-pressed onClick={back}><FlaskConical/>实验教学</button>:<>
      <button aria-pressed={page==='list'||typeof page==='number'} onClick={back}><ClipboardList/>作业</button>
+     <button aria-pressed={page==='experiments'} onClick={()=>experiment({view:'index'})}><FlaskConical/>实验教学</button>
      <button aria-pressed={page==='questions'} onClick={()=>navigate('questions')}><MessagesSquare/>课程答疑</button>
      {me.role==='学生端'&&<>
       <button aria-pressed={page==='quiz'||page==='history'} onClick={()=>navigate('quiz')}><Target/>自主测验</button>
@@ -235,12 +266,19 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
       {me.role==='学生端'&&course.pendingInterventions>0&&<span className="rt-badge" aria-hidden="true">{course.pendingInterventions}</span>}
      </button>
      {me.role==='教师端'&&<button className="rt-primary" onClick={()=>go('batch')} disabled={course.phase==='已结束'}><Plus/>布置作业</button>}
+     </>}
     </nav>
     <Drafts sync={sync} course={course} work={current?.work} learning={page==='questions'?current?.learning:undefined}
-     open={go} openQuestion={id=>navigate('questions',1,id)} current={current} intervene={intervene}/>
-    {current?.error?<section className="rt-panel"><p role="alert">{current.error}</p><button onClick={back}>返回作业列表</button></section>:
+     open={go} openQuestion={id=>navigate('questions',1,id)} current={current} intervene={intervene} experiment={experiment}/>
+    {current?.error?<section className="rt-panel"><p role="alert">{current.error}</p><button onClick={page==='experiments'?experimentsBack:back}>{page==='experiments'?'返回课程实验':'返回作业列表'}</button></section>:
      !sync.ready&&!sync.storageError||path&&!current?<p role="status">正在读取教学数据…</p>:
      page==='batch'&&me.role==='教师端'?<BatchForm me={me} course={course} sync={sync} back={back}/>:
+     current?.experiment?<ExperimentDetails key={current.experiment.id+':'+current.experiment.submissionVersion} me={me} course={course}
+      run={current.experiment} sync={sync} back={experimentsBack} revalidate={revalidate}/>:
+     current?.experiments?((me.role!=='学生端'&&experimentRoute.view==='project'||me.role==='教师端'&&experimentRoute.view==='plan')?
+      <ExperimentPlan key={experimentRoute.view+':'+(experimentRoute.projectId??'')} view={experimentRoute.view} me={me}
+       projectId={experimentRoute.projectId} data={current.experiments} course={course} sync={sync} back={experimentsBack}/>:
+      <ExperimentList me={me} data={current.experiments} course={course} sync={sync} navigate={experiment}/>):
      current?.work?<WorkForm key={current.work.id+':'+current.work.revision} me={me} work={current.work} sync={sync} back={back}/>:
      current?.list?<WorkList list={current.list} open={go} change={changePage}/>:
      current?.learning&&page==='questions'?<Questions data={current.learning} course={course} sync={sync}

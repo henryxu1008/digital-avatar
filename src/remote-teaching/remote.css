@@ -77,6 +77,11 @@ body { margin: 0 }
 .rt-status { display: inline-block; border-radius: 5px; font-size: 14px; padding: 3px 10px; color: #315499; background: #edf3ff }
 .rt-status-待批阅, .rt-status-待发布 { background: #fff2dc; color: #8f4e06 }
 .rt-status-已发布 { background: var(--tint); color: var(--accent) }
+.rt-status-已验收 { background: var(--tint); color: var(--accent) }
+.rt-status-需补充 { background: #fff1ee; color: #98371d }
+.rt-status-待验收, .rt-status-待平台终验 { background: #fff2dc; color: #8f4e06 }
+.rt .experiment-ai-review p { margin: 0 }
+.rt .experiment-ai-review .experiment-ai-toggle { background: transparent; color: #5240ac; border: 0; padding: 0 }
 .rt-empty, .rt-welcome { padding: 60px 12px; text-align: center }
 .rt-empty svg, .rt-welcome svg { color: var(--accent); width: 44px; height: 44px; margin-bottom: 16px }
 .rt form, .rt fieldset { margin-top: 16px; display: grid; gap: 16px }

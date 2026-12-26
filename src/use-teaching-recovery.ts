@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import type {Dispatch,RefObject,SetStateAction} from 'react';
+import type {RefObject} from 'react';
 import type {Store,User} from './identity';
 import type {GrsaiResult} from './grsai-client';
 import {commitTeachingTurn,isTeachingTurnCommitted} from './teaching-intelligence';
@@ -11,7 +11,7 @@ import {persistEditorStore} from './local-persistence';
 
 // The journal is independent of the Store snapshot. If a competing writer
 // wins, the next page can still recover the original result against that store.
-export function useTeachingRecovery(user:User,courseId:number,current:RefObject<Store>,setStore:Dispatch<SetStateAction<Store>>){
+export function useTeachingRecovery(user:User,courseId:number,current:RefObject<Store>,setStore:(s:Store)=>void){
  const key=teachingRequestKey(user.id,courseId);
  const read=()=>pendingTeachingRequest(localStorage,user.id,courseId);
  const [pending,setPending]=useState(false);
@@ -30,8 +30,9 @@ export function useTeachingRecovery(user:User,courseId:number,current:RefObject<
   return ()=>window.removeEventListener('storage',changed);
  },[key]);
 
- async function finish(request:TeachingRequest,result:GrsaiResult){
+ async function finish(request:TeachingRequest,result:GrsaiResult,signal?:AbortSignal){
   return withTeachingLock(user.id,courseId,()=>{
+   signal?.throwIfAborted();
    const store=current.current;
    if(!isTeachingTurnCommitted(store,user,request)){
     const next=commitTeachingTurn(store,user,{...request,result},{remoteAccountCredits});
@@ -62,7 +63,7 @@ export function useTeachingRecovery(user:User,courseId:number,current:RefObject<
   const receipt=await lookupTeachingReceipt(request,signal);
   signal.throwIfAborted();
   if(receipt.state==='complete'){
-   await finish(request,receipt.result);
+   await finish(request,receipt.result,signal);
    return {state:'complete',request} as const;
   }
   if(receipt.state==='unknown'&&sameAttempt(read(),request))setReviewed({request,settled:false});

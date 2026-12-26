@@ -17,7 +17,7 @@ export function teachingInput(request:Pick<TeachingRequest,'prompt'|'mode'|'hits
 
 // Match the gateway's receipt digest. Reading a receipt never uploads a prior
 // question, student work, course excerpt or stale class summary a second time.
-export async function teachingReceiptQuery(request:PendingTeachingRequest){
+export async function teachingReceiptQuery(request:Pick<PendingTeachingRequest,'id'|'modelId'|'revision'|'courseId'|'mode'|'prompt'|'hits'>){
  const {id,modelId,revision,courseId}=request;
  const body=JSON.stringify(['course-ai-teaching',modelId,revision,courseId,teachingInput(request)]);
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
@@ -32,7 +32,8 @@ export function pendingTeachingRequest(storage:StorageLike,userId:string,courseI
  try{r=JSON.parse(raw)}catch{/* Never interpret a damaged journal as an empty slot. */}
  if(!r||r.userId!==userId||r.courseId!==courseId||typeof r.id!=='string'||!/^[-\w]{16,80}$/.test(r.id)||
   !Number.isSafeInteger(r.startedAt)||!Number.isSafeInteger(r.modelId)||!Number.isSafeInteger(r.revision)||!Number.isSafeInteger(r.attempt)||r.attempt<1||
-  typeof r.modelFingerprint!=='string'||!['备课','出题','答疑','批阅','学情分析'].includes(r.mode)||
+  typeof r.modelFingerprint!=='string'||!['备课','出题','答疑','批阅','学情分析','实验验收'].includes(r.mode)||
+  (r.mode==='实验验收'?(!r.experiment?.runId||!r.experiment.submittedAt||r.hits?.length||r.studyInsightKind!==undefined):r.experiment!==undefined)||
   typeof r.prompt!=='string'||!r.prompt.trim()||typeof r.question!=='string'||!r.question.trim()||
   (r.qaRequest?r.mode!=='答疑'||r.qaRequest.question!==r.question||!Array.isArray(r.qaRequest.requestIds):r.question!==r.prompt)||
   !Array.isArray(r.hits)||r.hits.some(h=>!h||[h.assetId,h.material,h.label,h.excerpt].some(v=>typeof v!=='string')))
@@ -52,6 +53,7 @@ export function reserveTeachingRequest(storage:StorageLike,request:TeachingReque
  if(now<previous.startedAt||now-previous.startedAt>=86400000)throw Error('已超出回执保留时间，请核对积分用量，避免重复扣费。');
  if(previous.modelId!==request.modelId||previous.modelFingerprint!==request.modelFingerprint||previous.revision!==revision||
   previous.studyInsightKind!==request.studyInsightKind||previous.question!==request.question||
+  JSON.stringify(previous.experiment)!==JSON.stringify(request.experiment)||
   JSON.stringify(previous.qaRequest)!==JSON.stringify(request.qaRequest)||JSON.stringify(previous.hits)!==JSON.stringify(request.hits)||
   teachingInput(previous)!==teachingInput(request))
   throw Error('问题、模型或资料已变化，请先处理上次教学请求。');
