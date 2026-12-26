@@ -36,8 +36,11 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway=
  }
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  let teaching;
+ const teachingWallet=env.TEACHING_DATABASE_URL&&env.SKILL_SESSION_ISSUER&&
+  (redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)?
+  {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env)}:undefined;
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
-  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env)));
+  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet));
  let chat;
  const courseChat=env.TEACHING_DATABASE_URL?async()=>chat??=(await teachingService()).chat(
   env.SKILL_SESSION_ISSUER,redis??redisClient(env)):undefined;
@@ -196,12 +199,13 @@ if(b?.action==='save'){
    res.end(req.method==='HEAD'?undefined:content);
   }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
  });
- const recoverChat=()=>{
-  if(courseChat&&env.SKILL_SESSION_ISSUER&&(redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN))
-   courseChat().then(service=>service.drain()).catch(()=>console.error('Course answer recovery unavailable'));
+ const recoverTeaching=()=>{
+  if(!teachingWallet)return;
+  courseChat().then(service=>service.drain()).catch(()=>console.error('Course answer recovery unavailable'));
+  teachingService().then(service=>service.recoverRewards()).catch(()=>console.error('Experiment reward recovery unavailable'));
  };
- server.once('listening',recoverChat);
- const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverChat()},60000);
+ server.once('listening',recoverTeaching);
+ const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching()},60000);
  server.once('close',()=>teaching?.then(service=>service.close()).catch(()=>{}));
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readdir,readFile} from 'node:fs/promises';
 import type {Pool,PoolClient} from 'pg';
-import {fail,type Actor} from './context.ts';
+import {experimentAdmin,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
  const client=await pool.connect();
@@ -61,6 +61,7 @@ export type CourseRow={
 };
 
 export async function account(client:PoolClient,actor:Actor):Promise<{name:string}>{
+ if(actor.role==='管理端'&&!experimentAdmin(actor))fail(403,'缺少实验项目和终验授权。');
  const {rows}=await client.query<{name:string}>(
   'SELECT name FROM teaching.accounts WHERE iss=$1 AND id=$2 AND role=$3 AND enabled',
   [actor.iss,actor.sub,actor.role]);
@@ -76,22 +77,32 @@ export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
  await account(client,actor);
 }
 
-export async function authorizedCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{
+// Only identity and experiment reads allow a platform reviewer. Classroom
+// queries must keep their membership requirement even when called off HTTP.
+export async function identityCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{
+ if(actor.role==='管理端'&&!experimentAdmin(actor))fail(403,'缺少实验项目和终验授权。');
  const {rows}=await client.query<CourseRow>(`
   SELECT c.course_id,c.iss,c.class_id,k.name AS class_name,c.name,c.group_id,c.term,c.phase,
          c.roster_version,c.bank_version,c.materials,s.timezone
   FROM teaching.courses c
   JOIN teaching.schools s ON s.iss=c.iss
   JOIN teaching.classes k ON k.iss=c.iss AND k.id=c.class_id
-  JOIN teaching.class_members m ON m.iss=c.iss AND m.class_id=c.class_id
-  JOIN teaching.accounts a ON a.iss=m.iss AND a.id=m.account_id
-  WHERE c.iss=$1 AND c.linked AND a.enabled AND a.id=$2 AND a.role=$3
+  JOIN teaching.accounts a ON a.iss=c.iss AND a.id=$2
+  WHERE c.iss=$1 AND c.linked AND a.enabled AND a.role=$3
     AND c.course_id=ANY($4::int[]) AND ($5::int IS NULL OR c.course_id=$5)
-    AND (a.role='学生端' OR (a.role='教师端' AND EXISTS (
-      SELECT 1 FROM teaching.course_teachers t
-      WHERE t.iss=c.iss AND t.course_id=c.course_id AND t.teacher_id=a.id)))
+    AND (a.role='管理端' OR (
+      EXISTS (SELECT 1 FROM teaching.class_members m
+              WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)
+      AND (a.role='学生端' OR (a.role='教师端' AND EXISTS (
+        SELECT 1 FROM teaching.course_teachers t
+        WHERE t.iss=c.iss AND t.course_id=c.course_id AND t.teacher_id=a.id)))))
   ORDER BY c.course_id`,[actor.iss,actor.sub,actor.role,actor.courseIds,courseId??null]);
  return rows;
+}
+
+export async function authorizedCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{
+ if(actor.role==='管理端')fail(403,'实验管理权限不包含此项教学操作。');
+ return identityCourses(client,actor,courseId);
 }
 
 export async function authorizeCourse(client:PoolClient,actor:Actor,courseId:number,lock=true):Promise<CourseRow>{

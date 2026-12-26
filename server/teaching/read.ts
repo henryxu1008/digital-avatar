@@ -1,14 +1,14 @@
 import type {Pool,PoolClient} from 'pg';
 import type {Me,Study,TeachingCourse,WorkDetail,WorksPage,WorkSummary} from '../../shared/teaching-api.ts';
 import {projectAssignmentItems,type PaperGrades,type PaperItem} from '../../shared/assignment-rules.ts';
-import {account,authorizeCourse,authorizedCourses,authorizeWork,roster,snapshot} from './db.ts';
+import {account,authorizeCourse,identityCourses,authorizeWork,roster,snapshot} from './db.ts';
 import {fail,type Actor} from './context.ts';
 import {interventionEffect} from './intervention-read.ts';
 
 export function me(pool:Pool,actor:Actor):Promise<Me>{
  return snapshot(pool,async client=>{
   const user=await account(client,actor);
-  const courses=await authorizedCourses(client,actor);
+  const courses=await identityCourses(client,actor);
   const labels=new Map<number,TeachingCourse['questions']>();
   const pending=new Map<number,number>();
   if(actor.role==='学生端'&&courses.length){

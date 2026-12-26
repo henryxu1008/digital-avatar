@@ -18,7 +18,7 @@ const question=z.strictObject({
 const snapshot=z.strictObject({
  iss:text(512),timeZone:text(128),revision,
  accounts:z.array(z.strictObject({
-  id:key.regex(/^[-\w.:]+$/),name:text(256),role:z.enum(['教师端','学生端']),enabled:z.boolean()
+  id:key.regex(/^[-\w.:]+$/),name:text(256),role:z.enum(['教师端','学生端','管理端']),enabled:z.boolean()
  })),
  classes:z.array(z.strictObject({id:key,name:text(256),teacherIds:ids,studentIds:ids})),
  courses:z.array(z.strictObject({
