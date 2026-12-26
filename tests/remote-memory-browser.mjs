@@ -24,9 +24,14 @@ const btn=(p,name)=>p.getByRole('button',{name,exact:true});
 async function open(actor,page){
  const p=await browser.newPage();pages.push(p);p.setDefaultTimeout(14000);p.on('pageerror',e=>errors.push(e.message));
  await p.context().addCookies([{url:origin,name:'skill_session',value:token(actor.role,actor.sub,actor.permissions),httpOnly:true}]);
- await p.goto(origin);
- await p.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store,id:actor.sub});
- await p.goto(origin+'/#/'+actor.role+'/'+page);await p.reload();return p;
+ // Enter the actor's page in one navigation so reload cannot interrupt import('./main').
+ await p.addInitScript(({store,id})=>{
+  if(localStorage.getItem('digital-avatar-demo-v2')!==null)return;
+  localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));
+  sessionStorage.setItem('digital-avatar-session-v2',id);
+ },{store,id:actor.sub});
+ await p.goto(origin+'/#/'+actor.role+'/'+page);
+ return p;
 }
 try{
  await web.listen();browser=await chromium.launch();

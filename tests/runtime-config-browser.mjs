@@ -11,9 +11,13 @@ try{
  browser=await chromium.launch();
  const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto(origin);
- await page.evaluate(store=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')},legacySeedStore());
- await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('全局配置'));await page.reload();
+ // Seed before the async application bootstrap. Reloads must retain later edits.
+ await page.addInitScript(store=>{
+  if(localStorage.getItem('digital-avatar-demo-v2')!==null)return;
+  localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));
+  sessionStorage.setItem('digital-avatar-session-v2','A001');
+ },legacySeedStore());
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('全局配置'));
  await page.getByRole('heading',{name:'全局运行配置'}).waitFor();
  const limit=page.getByRole('spinbutton',{name:'对话附件大小'});
  assert.equal(await limit.inputValue(),'10');
