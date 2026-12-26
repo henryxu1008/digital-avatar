@@ -166,6 +166,31 @@ test('course AI uses administrator credentials, signed course access and idempot
  assert.equal((await handle(signed([1],{...body,id:'course-request-12345670'}))).status,409);
 });
 
+test('the teaching gateway forwards a complete review and rejects overflowing turns before charging',async()=>{
+ const {db,data}=memory(),sent=[];
+ const handle=createSkillGateway({env,redis:db,fetcher:async(_url,options)=>{
+  sent.push(JSON.parse(JSON.parse(options.body).messages.at(-1).content).question);
+  return Response.json({choices:[{message:{content:'{"answer":"批阅建议","sources":[1]}'}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const setup={action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'};
+ assert.equal((await handle(request('管理端','A001',setup,['models:manage']))).status,200);
+ data.set('wallet:units:T001','10000000');
+ let index=0;
+ const send=(mode,question,action='course-ai-teaching',role='教师端')=>handle({method:'POST',headers:{authorization:'Bearer '+token(role,'T001',[],[1])},
+  body:{action,modelId:9,revision:1,courseId:1,id:'review-length-test-'+(++index),
+   input:JSON.stringify({mode,question,sources:[{id:'D1',material:'教材',section:'1',text:'课程资料'}]})}});
+ const long='作'.repeat(11999)+'尾',short='提'.repeat(2000);
+ assert.equal((await send('批阅',long)).status,200);
+ assert.equal((await send('备课',short)).status,200);
+ assert.equal((await send('批阅',long+'超')).status,400);
+ assert.equal((await send('备课',short+'超')).status,400);
+ assert.equal((await send('批阅',long,'course-ai-chat')).status,400);
+ assert.equal((await send('批阅',long,'course-ai-teaching','学生端')).status,400);
+ assert.deepEqual(sent,[long,short]);
+ assert.equal(await db(['LLEN','skill:usage:T001']),2);
+ assert.equal(data.has('skill:hold:T001'),false);
+});
+
 test('teaching receipt recovers a dropped reply without a second generation, even after model changes',async()=>{
  const {db,data}=memory();
  let calls=0,start,finish;

@@ -1,4 +1,5 @@
 import {useMemo,useState} from 'react';
+import {useStudyDay} from './use-study-day';
 import {BarChart3,ChevronRight,ClipboardCheck,Users} from 'lucide-react';
 import type {Store,User} from './identity';
 import {classStudyReport,classStudyScope,classStudyWindows} from './class-study-analysis';
@@ -14,7 +15,8 @@ const chartLabel=(i:number,days:ClassStudyDays)=>days<=7||i===0||i===days-1||(i%
 
 export function TeacherClassStudyAnalysis({store,user,classId,courseId,days,onClass,onCourse,onDays,onStudent,onIntervention,onAIInsight}:Props){
  const {classes,courses}=useMemo(()=>classStudyScope(store,user),[store,user]),options=courses.filter(c=>c.classId===classId);
- const report=useMemo(()=>courseId===undefined?null:classStudyReport(store,user,classId,courseId,days),[store,user,classId,courseId,days]);
+ const today=useStudyDay();
+ const report=useMemo(()=>courseId===undefined?null:classStudyReport(store,user,classId,courseId,days),[store,user,classId,courseId,days,today]);
  const [expanded,setExpanded]=useState(false),[allPoints,setAllPoints]=useState(false);
  return <div className="tsa-class">
   <section className="tsa-panel tsa-class-scope">

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {activeUser,seedStore,visibleCourseChats} from '../src/identity.ts';
+import {activeUser,recordCourseChat,seedStore,visibleCourseChats} from '../src/identity.ts';
 import {teacherAIStudyInsightPrompt} from '../src/teacher-ai-study-insight.ts';
 import * as teaching from '../src/teaching-intelligence.ts';
 
@@ -15,6 +15,25 @@ function fixture(){
  const summary=teacherAIStudyInsightPrompt(store,teacher,course).prompt;
  return {store,teacher,course,input,read,summary};
 }
+
+test('批阅允许完整 12000 字，其他教学场景及学生作业辅导仍限 2000 字',()=>{
+ const {store,teacher,course,input}=fixture();
+ const material=Object.keys(course.materialAssets)[0];
+ const hit={material,assetId:course.materialAssets[material].id,label:'第一章',excerpt:'资料原文'};
+ for(const mode of ['批阅','备课','出题','答疑','学情分析']){
+  const question='题'.repeat((mode==='批阅'?12000:2000)-2)+'尾标';
+  const turn={...input,mode,question,hits:mode==='学情分析'?[]:[hit],studyInsightKind:mode==='学情分析'?'manual':undefined};
+  const next=teaching.commitTeachingTurn(store,teacher,turn);
+  assert.ok(next!==store,mode);
+  assert.equal(visibleCourseChats(next,teacher,course.id,{includeStudyInsight:true}).at(-1).q,question);
+  assert.equal(teaching.isTeachingTurnCommitted(next,teacher,turn),true);
+  assert.ok(teaching.commitTeachingTurn(store,teacher,{...turn,question:question+'超'})===store);
+ }
+ const local={courseId:course.id,mode:'作业辅导',q:'题'.repeat(12000),sources:[material],documentHit:hit};
+ assert.ok(recordCourseChat(store,teacher,local)!==store);
+ assert.ok(recordCourseChat(store,teacher,{...local,q:local.q+'超'})===store);
+ assert.ok(recordCourseChat(store,activeUser(store,'S001'),local)===store);
+});
 
 test('手工学情提问在结算和重新加载后可见，其他课程对话和学生看不到',()=>{
  const {store,teacher,input,read}=fixture();

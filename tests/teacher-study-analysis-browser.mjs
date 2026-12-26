@@ -8,8 +8,10 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  const s=legacySeedStore(),c=s.courses.find(c=>c.id===1);
- s.quizAttempts=[{id:'a1',studentId:'S001',courseId:1,questionId:'q1',version:1,point:'公共产品',material:c.materials[0],
-  question:'公共产品的特征？',options:['非排他性','排他性'],selected:1,correct:0,explanation:'具有非排他性',createdAt:new Date().toISOString()}];
+ const q={id:'q1',courseId:1,version:1,point:'公共产品',material:c.materials[0],enabled:true,
+  question:'公共产品的特征？',options:['非排他性','排他性'],correct:0,explanation:'具有非排他性'};
+ s.quizQuestions.push(q);
+ s.quizAttempts=[{...q,id:'a1',studentId:'S001',questionId:q.id,selected:1,createdAt:new Date().toISOString()}];
  browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
  await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);

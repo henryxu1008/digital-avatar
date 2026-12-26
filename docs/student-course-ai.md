@@ -34,3 +34,12 @@
 npm run build
 node --experimental-strip-types tests/teaching-turn-recovery-browser.mjs --production
 ```
+
+## 批阅与学情的回归边界
+
+- 教学工作台的批阅输入上限为 12,000，其他模式为 2,000，均按浏览器字符串的 UTF-16 长度计算。载入作业、粘贴和刷新保留超长草稿，缩短后才能发送。教学请求仍受独立的 HTTP 字节上限和模型上下文限制。
+- 同一教学班的授权教师按题目编号和版本识别当前课程知识点。共享题库的编辑权限仍要求覆盖课程组。不同资料的同名知识点分别统计。未匹配的历史题、个人 Studio 自测合并到未关联项，不能用其中的个人文本预填干预。
+- 班级和个人视图共同统计提问、自测、资源完成与交卷。作业进入待批阅就有提交记录，缺少有效提交时间时仍计入提交率，不推算活动日期。最近活动只取快照时刻及以前的有效时间，趋势按浏览器本地自然日计算。成绩只统计已发布项。
+- 工作台输入时复用已有统计。名单、题库或记录变化以及本地跨日都会更新展示，打开和发送自动摘要时重新核对当前数据。
+
+相关回归见 [批阅长度](../tests/teacher-review-length-browser.mjs)、[教师学情](../tests/teacher-activity-browser.mjs)、[输入及跨日更新](../tests/teacher-study-performance-browser.mjs) 和 [统计取数与时间顺序](../tests/study-report-index.test.mjs)。浏览器性能用例通过 Chromium 的调用计数验证编辑期间不触发全班汇总，耗时不作为通过条件。

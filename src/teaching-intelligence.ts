@@ -1,4 +1,5 @@
 import type {Store,User,CourseChat,StudyInsightKind} from './identity.ts';
+import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
 import {activeUser,courseIds,roundPoints,visibleCourseChats,emptyPersonal,matchesTeachingUsage,studyInsightKindForQuestion} from './identity.ts';
 import type {DocumentSection,DocumentHit} from './course-file-meta.ts';
 import {resolveModelRoute} from './model-routing.ts';
@@ -117,7 +118,7 @@ export function commitTeachingTurn(s:Store,u:User,input:TeachingTurnInput,{remot
  if(input.mode==='学情分析'){
   if(input.hits.length||input.qaRequest||studyInsightKind!==studyInsightKindForQuestion(input.question))return s;
  }else if(studyInsightKind!==undefined||!input.hits.length)return s;
- if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(course.id)||!input.id||!input.question.trim()||input.question.length>2000||!input.result.model||
+ if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(course.id)||!input.id||!input.question.trim()||teachingQuestionTooLong(input.mode,input.question)||!input.result.model||
   input.hits.some(h=>!course.materials.includes(h.material)||course.materialAssets?.[h.material]?.id!==h.assetId)||
   contentBlocked(s,input.question,'对话输入')||contentBlocked(s,input.result.text,'对话输出'))return s;
  const route=resolveModelRoute(s,actor,teachingScenes[input.mode],course.id,true),model=s.models.find(m=>m.id===input.modelId);

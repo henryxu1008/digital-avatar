@@ -21,6 +21,27 @@ test('production serves assets and fails closed for unconfigured APIs',async()=>
  }finally{await new Promise(r=>server.close(r));await rm(dist,{recursive:true,force:true})}
 });
 
+test('only teaching review accepts a large UTF-8 gateway envelope',async()=>{
+ const server=createProductionServer({env:{PLATFORM_ORIGIN:'https://platform.example.edu'},
+  gateway:async req=>({status:200,headers:{},body:{question:JSON.parse(req.body.input).question}})});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const url='http://127.0.0.1:'+server.address().port+'/api/skill-gateway';
+ const question='作'.repeat(11999)+'尾';
+ const post=(mode,action='course-ai-teaching',text=question)=>{
+  const input=JSON.stringify({mode,question:text,sources:Array.from({length:8},(_,i)=>({id:'D'+(i+1),text:'"'.repeat(700),material:'资'.repeat(180),section:'章'.repeat(150)}))});
+  const body=JSON.stringify({action,input});
+  assert.ok(Buffer.byteLength(body)>65536);
+  return fetch(url,{method:'POST',headers:{'content-type':'application/json'},body});
+ };
+ try{
+  const result=await post('批阅');assert.equal(result.status,200);
+  assert.equal((await result.json()).question,question);
+  assert.equal((await post('答疑')).status,413);
+  assert.equal((await post('批阅','course-ai-chat')).status,413);
+  assert.equal((await post('批阅','course-ai-teaching','作'.repeat(100000))).status,413);
+ }finally{await new Promise(r=>server.close(r))}
+});
+
 test('production refuses non-loopback execution upstreams',()=>{
  assert.throws(()=>createProductionServer({env:{SKILL_EXECUTION_URL:'https://example.edu'}}));
 });
