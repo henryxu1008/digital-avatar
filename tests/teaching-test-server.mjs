@@ -2,11 +2,24 @@ import {fork} from 'node:child_process';
 import {once} from 'node:events';
 import {randomUUID,createHmac} from 'node:crypto';
 import {teachingDatabase} from './teaching-postgres.mjs';
-import {seedTeaching} from './teaching-fixture.ts';
+import {seedTeaching,teachingSnapshot} from './teaching-fixture.ts';
 import {migrate} from '../server/teaching/db.ts';
+import {replaceRoster} from '../server/teaching/roster.ts';
 
 const issuer='https://school.test',audience='teaching-test';
-export async function teachingTestServer(t,{browser=true,port:browserPort=4918}={}){
+// The ordinary teaching fixture has no platform reviewer. Opt into this
+// account only in suites that exercise the experiment workflow.
+export function experimentSnapshot(revision=1){
+ const snapshot=teachingSnapshot(revision);
+ snapshot.accounts.push({id:'A001',name:'实验管理员',enabled:true,role:'管理端'});
+ return snapshot;
+}
+async function seedExperiments(pool){
+ const snapshot=experimentSnapshot();
+ const ids=await replaceRoster(pool,snapshot);
+ return {courseId:ids.get(snapshot.courses[0].externalId),otherCourseId:ids.get(snapshot.courses[1].externalId)};
+}
+export async function teachingTestServer(t,{browser=true,port:browserPort=4918,experiments=false}={}){
  let child,vite,port=0;
  const stop=async()=>{
   if(child?.exitCode===null&&child.signalCode===null){
@@ -18,7 +31,7 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918}=
  t.after(async()=>{await vite?.close();await stop()});
  const {pool,connectionString}=await teachingDatabase(t);
  await migrate(pool);
- const {courseId,otherCourseId}=await seedTeaching(pool);
+ const {courseId,otherCourseId}=await (experiments?seedExperiments(pool):seedTeaching(pool));
  const secret=randomUUID();
  const browserOrigin='http://127.0.0.1:'+browserPort;
  const appOrigin=browser?browserOrigin:'https://school.test';
@@ -46,7 +59,9 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918}=
  }
  const origin=browser?browserOrigin:serverOrigin;
  function claims(sub){
-  return {iss:issuer,aud:audience,sub,role:sub.startsWith('T')?'教师端':'学生端',
+  const admin=experiments&&sub==='A001';
+  return {iss:issuer,aud:audience,sub,role:admin?'管理端':sub.startsWith('T')?'教师端':'学生端',
+   ...(admin?{permissions:['experiments:manage','experiments:finalize']}:{}),
    courseIds:[courseId,otherCourseId],exp:Math.floor(Date.now()/1000)+3600};
  }
  function token(actor){
@@ -57,7 +72,7 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918}=
  async function login(context,sub){
   await context.addCookies([{url:origin,name:'skill_session',value:token(claims(sub)),httpOnly:true,sameSite:'Strict'}]);
  }
- async function request(sub,path,{body,key=randomUUID(),overrides={},headers={}}={}){
+ async function request(sub,path,{body,key=randomUUID(),overrides={},headers={},binary=false}={}){
   const actor={...claims(sub),...overrides};
   const result=await fetch(serverOrigin+'/api/teaching/v1'+path,{
    method:body===undefined?'GET':'POST',
@@ -66,7 +81,9 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918}=
     ...(body===undefined?{}:{'content-type':'application/json','idempotency-key':key}),...headers},
    body:body===undefined?undefined:JSON.stringify(body),
   });
-  return {status:result.status,cache:result.headers.get('cache-control'),data:await result.json()};
+  const response={status:result.status,cache:result.headers.get('cache-control')};
+  if(binary&&result.ok)return {...response,headers:result.headers,data:Buffer.from(await result.arrayBuffer())};
+  return {...response,data:await result.json()};
  }
  async function restart(){await stop();await start()}
  return {origin,login,request,restart,pool,courseId,otherCourseId,env,authorization:sub=>'Bearer '+token(claims(sub))};

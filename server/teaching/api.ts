@@ -2,11 +2,15 @@ import {OpenAPIHono,createRoute,z} from '@hono/zod-openapi';
 import {bodyLimit} from 'hono/body-limit';
 import {HTTPException} from 'hono/http-exception';
 import type {Pool} from 'pg';
-import {TeachingError,fail} from './context.ts';
+import {TeachingError,experimentAdmin,fail} from './context.ts';
 import type {Actor} from './context.ts';
 import {me,listWorks,getWork,study} from './read.ts';
 import {learning,quizHistory} from './learning-read.ts';
 import {interventions,intervention} from './intervention-read.ts';
+import {experiments,experimentRun,experimentAttachment} from './experiment-read.ts';
+import {
+ experimentInputs,experimentPaths,experimentRunSchema,experimentsSchema,type ExperimentCommand,type ExperimentKind,
+} from '../../shared/experiment-api.ts';
 import {execute,getReceipt} from './commands.ts';
 import {
  batchSchema,submitSchema,gradeSchema,publishSchema,deadlineSchema,
@@ -33,7 +37,7 @@ const workParams=z.object({workId:integer});
 const pageQuery=z.object({page:integer.default(1),pageSize:integer.max(100).default(50)});
 const daysQuery=z.object({days:z.coerce.number().refine(n=>[7,14,30].includes(n)).default(7)});
 
-export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string){
+export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void){
  const app=new OpenAPIHono<Env>({defaultHook:result=>{
   if(!result.success)fail(400,'请求参数无效，请核对后重试。');
  }}).basePath(prefix);
@@ -56,9 +60,13 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    if(c.req.header('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')fail(400,'请提交 JSON 数据。');
   }
   const actor=authenticate(c.req.raw);
-  if(!['教师端','学生端'].includes(actor.role)||!Array.isArray(actor.courseIds)||
+  if(!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)||!Array.isArray(actor.courseIds)||
     !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
    fail(403,'缺少教学授权。');
+  // A platform experiment reviewer does not inherit an instructor's access
+  // to other classroom data. Receipts remain scoped by actor and object.
+  if(actor.role==='管理端'&&!/^\/(?:me|openapi\.json|receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(c.req.path.slice(prefix.length)))
+   fail(403,'实验管理权限不包含此项教学操作。');
   if(c.req.path!==prefix+'/me'&&c.req.header('x-teaching-actor')!==encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])))
    fail(403,'登录身份已变化，请重新打开教学页面。');
   c.set('actor',actor);
@@ -71,14 +79,48 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   // Drain requests within the proxy limit without buffering them so the
   // client gets a definite 413 instead of a reset and an uncertain write.
   const stream=c.req.raw.body;
-  if(stream&&!stream.locked&&Number(c.req.header('content-length'))<=12*1024*1024)
+  if(stream&&!stream.locked&&Number(c.req.header('content-length'))<=32*1024*1024)
    await stream.pipeTo(new WritableStream());
   return c.json({error:'教学请求过大。'},413);
  }});
- const batchLimit=limit(12),workLimit=limit(4);
- app.use('*',(c,next)=>(c.req.path===prefix+'/assignment-batches'?batchLimit:workLimit)(c,next));
+ const batchLimit=limit(12),workLimit=limit(4),submissionLimit=limit(30);
+ app.use('*',(c,next)=>(c.req.path===prefix+'/assignment-batches'?batchLimit:
+  c.req.path.endsWith('/experiments/submissions')?submissionLimit:workLimit)(c,next));
  app.openapi(createRoute({method:'get',path:'/me',responses:response(meSchema)}),
   async c=>c.json(meSchema.parse(await me(pool,c.get('actor'))),200));
+ const experimentPath='/courses/{courseId}/experiments' as const;
+ app.openapi(createRoute({method:'get',path:experimentPath,
+  request:{headers,params:courseParams,query:pageQuery},responses:response(experimentsSchema)}),async c=>{
+  const {page,pageSize}=c.req.valid('query');
+  return c.json(experimentsSchema.parse(await experiments(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize)),200);
+ });
+ const runParams=courseParams.extend({runId:z.uuid()});
+ app.openapi(createRoute({method:'get',path:experimentPath+'/runs/{runId}',
+  request:{headers,params:runParams},responses:response(experimentRunSchema)}),async c=>{
+  const {courseId,runId}=c.req.valid('param');
+  return c.json(experimentRunSchema.parse(await experimentRun(pool,c.get('actor'),courseId,runId)),200);
+ });
+ app.openapi(createRoute({method:'get',path:experimentPath+'/runs/{runId}/attachments/{attachmentId}',
+  request:{headers,params:runParams.extend({attachmentId:z.uuid()})},
+  responses:{200:{description:'Attachment',content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}},
+   401:problem,403:problem,404:problem,503:problem}}),async c=>{
+  const {courseId,runId,attachmentId}=c.req.valid('param');
+  const {name,data}=await experimentAttachment(pool,c.get('actor'),courseId,runId,attachmentId);
+  c.header('Content-Type','application/octet-stream');
+  c.header('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(name).replace(/['()*]/g,
+   char=>'%'+char.charCodeAt(0).toString(16).toUpperCase()));
+  return c.body(new Uint8Array(data),200);
+ });
+ for(const kind of Object.keys(experimentPaths) as ExperimentKind[]){
+  app.openapi(createRoute({method:'post',path:experimentPath+experimentPaths[kind],
+   request:{headers:write,params:courseParams,body:payload(experimentInputs[kind])},responses:response(receiptSchema)}),
+   async c=>{
+    const command={kind,courseId:c.req.valid('param').courseId,body:c.req.valid('json')} as ExperimentCommand;
+    const receipt=await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],command);
+    if(command.kind==='expFinalize'&&command.body.passed)recoverRewards?.();
+    return c.json(receiptSchema.parse(receipt),200);
+   });
+ }
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/works',
   request:{headers,params:courseParams,query:pageQuery},responses:response(listSchema)}),async c=>{
   const {page,pageSize}=c.req.valid('query');
