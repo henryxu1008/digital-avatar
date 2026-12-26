@@ -1,5 +1,6 @@
 import {interventionSchema,interventionsSchema,learningSchema,meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
 import type {Command,Me,Receipt} from '../../shared/teaching-api.ts';
+import {experimentBase,experimentPaths,experimentRunSchema,experimentsSchema,type ExperimentCommand} from '../../shared/experiment-api.ts';
 
 export const base='/api/teaching/v1';
 export const actorKey=(me:Me)=>encodeURIComponent(JSON.stringify([me.school,me.userId,me.role]));
@@ -42,7 +43,12 @@ export function interventionsPath(courseId:number,page=1,interventionId?:string)
  return interventionBase(courseId)+'?'+params.toString();
 }
 
+const isExperiment=(command:Command):command is ExperimentCommand=>Object.hasOwn(experimentPaths,command.kind);
+export const experimentsPath=(courseId:number,page=1)=>experimentBase(courseId)+'?page='+page+'&pageSize=20';
+export const experimentRunPath=(courseId:number,runId:string)=>experimentBase(courseId)+'/runs/'+encodeURIComponent(runId);
+
 export function destination(command:Command){
+ if(isExperiment(command))return experimentBase(command.courseId)+experimentPaths[command.kind];
  switch(command.kind){
   case 'batch':return '/assignment-batches';
   case 'deadline':return '/assignments/'+encodeURIComponent(command.assignmentId)+'/deadline';
@@ -74,18 +80,39 @@ export function readReceipt(me:Me,attempt:Attempt){
  return request('/receipts/'+attempt.id,receiptSchema,me);
 }
 
-type Context={courseId:number;assignmentId?:string;workId?:number};
-export function matchesReceipt(receipt:Receipt,attempt:Attempt,{courseId,assignmentId}:Context){
+type Context={courseId:number;assignmentId?:string;workId?:number;experiment?:{projectId?:string;assignmentId?:string;runId?:string}};
+function experimentContext(command:ExperimentCommand,context:Context){
+ const {experiment}=context;
+ if(command.courseId!==context.courseId)return false;
+ if(command.kind==='expTemplate')return !experiment?.projectId||experiment.projectId===command.body.templateId;
+ if(command.kind==='expAssign'||command.kind==='expExtend')
+  return !experiment?.assignmentId||experiment.assignmentId===command.body.assignmentId;
+ return !experiment?.runId||experiment.runId===command.body.runId;
+}
+
+function learningTarget(body:Extract<Command,{courseId:number}>['body']){
+ // A question advances the experiment run. Scheduling creates an assignment.
+ // Match these objects before considering the question or template IDs.
+ if('runId' in body)return body.runId;
+ if('assignmentId' in body)return body.assignmentId;
+ if('templateId' in body)return body.templateId;
+ if('interventionId' in body)return body.interventionId;
+ if('itemId' in body)return body.itemId;
+ if('resourceId' in body)return body.resourceId;
+ return body.questionId;
+}
+
+export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
+ const {courseId,assignmentId}=context;
  const {command,id}=attempt;
  if(receipt.requestId!==id||receipt.kind!==command.kind)return false;
  const [target]=receipt.targets;
+ if(isExperiment(command)&&!experimentContext(command,context))return false;
  if('courseId' in command){
   const {body}=command;
-  const learningId='interventionId' in body?body.interventionId:'itemId' in body?body.itemId:
-   'resourceId' in body?body.resourceId:body.questionId;
   return receipt.targets.length===1&&target.courseId===courseId&&command.courseId===courseId&&
    target.assignmentId===undefined&&target.workId===undefined&&
-   target.learningId===learningId&&
+   target.learningId===learningTarget(body)&&
    target.revision===('expectedRevision' in body?body.expectedRevision+1:1)&&
    target.version===('version' in body?body.version:undefined);
  }
@@ -100,11 +127,37 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,{courseId,assignm
   target.workId===command.workId&&target.assignmentId===assignmentId;
 }
 
+async function experimentScope(me:Me,command:ExperimentCommand){
+ const {courseId,kind}=command;
+ if(kind==='expTemplate'||kind==='expAssign'||kind==='expExtend'){
+  if(me.role!=='教师端'&&!(kind==='expTemplate'&&me.role==='管理端'))return false;
+  const catalog=await request(experimentsPath(courseId),experimentsSchema,me);
+  if(catalog.courseId!==courseId)return false;
+  if(kind==='expExtend')return catalog.assignments.some(a=>a.id===command.body.assignmentId&&a.courseId===courseId&&a.teacherId===me.userId);
+  const template=catalog.templates.find(t=>t.id===command.body.templateId);
+  if(kind==='expTemplate')return template?template.ownerId===me.userId&&template.official===(me.role==='管理端'):command.body.expectedRevision===0;
+  if(!template||!template.official&&template.ownerId!==me.userId)return false;
+  const enrolled=new Set(catalog.students.map(s=>s.id));
+  return command.body.wholeClass===true||!!command.body.studentIds?.every(id=>enrolled.has(id));
+ }
+ const role=kind==='expFinalize'?'管理端':kind==='expReview'||kind==='expAnswer'?'教师端':'学生端';
+ if(me.role!==role)return false;
+ const {runId}=command.body;
+ const run=await request(experimentRunPath(courseId,runId),experimentRunSchema,me);
+ const {assignment}=run;
+ if(kind==='expReview'&&assignment.official&&(assignment.rewardPoints||assignment.teacherRewardPoints)&&assignment.teacherId!==me.userId)return false;
+ return run.id===runId&&run.courseId===courseId&&assignment.courseId===courseId&&assignment.id===run.assignmentId&&
+  (role!=='学生端'||run.studentId===me.userId)&&
+  (kind!=='expAnswer'||run.questions.some(q=>q.id===command.body.questionId));
+}
+
 // Receipt 404 is intentionally ambiguous. Check current ownership before
 // allowing a retry, including a student's membership in the teacher's class.
 export async function verifyScope(me:Me,attempt:Attempt,context:Context){
  const {command}=attempt;
- if(command.kind==='intervene'){
+ if(isExperiment(command)){
+  if(experimentContext(command,context)&&await experimentScope(me,command))return;
+ }else if(command.kind==='intervene'){
   const {courseId,body}=command;
   const catalog=await request(interventionsPath(courseId),interventionsSchema,me);
   const parent=body.parentId?await request(interventionPath(courseId,body.parentId),interventionSchema,me):undefined;

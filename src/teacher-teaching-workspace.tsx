@@ -232,6 +232,11 @@ export function TeacherTeachingWorkspace({store,user,course,initialStudyInsightD
    setBusy(true);setFeedback('');
    const previous=await recovery.reconcile(controller.signal);
    if(operation.current!==token||!mounted.current||previous.state==='empty')return false;
+   if(previous.request.mode==='实验验收'){
+    setFeedback(previous.state==='complete'?translate('验收建议已恢复，请在对应实验的教师初验中查看。'):
+     previous.state==='pending'?translate('上次请求仍在处理中，请稍后再次核对。'):translate('暂未查到验收回执，请在原实验的教师初验中核对。'));
+    return false;
+   }
    if(previous.state==='complete'){
     setHistoryLimit(20);
     if(!previous.request.qaRequest&&questionRef.current?.value.trim()===previous.request.prompt)replaceQuestion('');

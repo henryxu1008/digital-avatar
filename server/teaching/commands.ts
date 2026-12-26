@@ -9,12 +9,15 @@ import {
 import {authorizeLearning,recordLearning} from './learning-commands.ts';
 import {authorizeIntervention,authorizeInterventionBatch} from './intervention-read.ts';
 import {authorizeInterventionCommand,recordIntervention} from './intervention-commands.ts';
+import {authorizeExperimentAssignment,authorizeExperimentRun,authorizeExperimentTemplate} from './experiment-read.ts';
+import {authorizeExperimentCommand,isExperiment,parseExperiment,recordExperiment} from './experiment-commands.ts';
 
 type Targets=Receipt['targets'];
 type WorkCommand=Extract<Command,{workId:number}>;
 type StoredReceipt={
  digest:string;course_ids:number[];work_id:number|null;qa_id:string|null;
  intervention_batch_id:string|null;intervention_id:string|null;result:Receipt;
+ experiment_template_id:string|null;experiment_assignment_id:string|null;experiment_run_id:string|null;
 };
 
 function isIntervention(command:Command):command is InterventionCommand{
@@ -38,6 +41,7 @@ async function coursesFor(client:PoolClient,actor:Actor,ids:number[]){
 }
 
 async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):Promise<CourseRow[]>{
+ if(isExperiment(command))return [await authorizeExperimentCommand(client,actor,command)];
  if(isIntervention(command))return [await authorizeInterventionCommand(client,actor,command)];
  if('courseId' in command)return [await authorizeLearning(client,actor,command)];
  if(actor.role!==(command.kind==='submit'?'学生端':'教师端'))fail(404,'教学资源不存在。');
@@ -54,7 +58,8 @@ async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):P
 
 async function readReceipt(client:PoolClient,actor:Actor,requestId:string):Promise<StoredReceipt>{
  const {rows}=await client.query<StoredReceipt>(`
-  SELECT digest,course_ids,work_id,qa_id,intervention_batch_id,intervention_id,result FROM teaching.receipts
+  SELECT digest,course_ids,work_id,qa_id,intervention_batch_id,intervention_id,result,
+   experiment_template_id,experiment_assignment_id,experiment_run_id FROM teaching.receipts
   WHERE iss=$1 AND actor_id=$2 AND request_id=$3 AND actor_role=$4 AND result IS NOT NULL`,
   [actor.iss,actor.sub,requestId,actor.role]);
  const row=rows[0];
@@ -64,6 +69,9 @@ async function readReceipt(client:PoolClient,actor:Actor,requestId:string):Promi
  else if(row.qa_id!==null)await authorizeDiscussion(client,actor,row.qa_id);
  else if(row.intervention_batch_id!==null)await authorizeInterventionBatch(client,actor,row.intervention_batch_id);
  else if(row.intervention_id!==null)await authorizeIntervention(client,actor,row.intervention_id);
+ else if(row.experiment_template_id!==null)await authorizeExperimentTemplate(client,actor,row.experiment_template_id);
+ else if(row.experiment_assignment_id!==null)await authorizeExperimentAssignment(client,actor,row.experiment_assignment_id);
+ else if(row.experiment_run_id!==null)await authorizeExperimentRun(client,actor,row.experiment_run_id);
  else await coursesFor(client,actor,row.course_ids);
  return row;
 }
@@ -191,7 +199,8 @@ async function changeWork(client:PoolClient,actor:Actor,course:CourseRow,command
  return [{courseId,assignmentId:work.assignment_id,workId,revision:updated.rows[0].revision}];
 }
 
-export async function execute(pool:Pool,actor:Actor,requestId:string,command:Command):Promise<Receipt>{
+export async function execute(pool:Pool,actor:Actor,requestId:string,input:Command):Promise<Receipt>{
+ const command=isExperiment(input)?parseExperiment(input):input;
  return inTransaction(pool,async client=>{
   await lockSchool(client,actor);
   const courses=await authorizeCommand(client,actor,command);
@@ -208,7 +217,8 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,command:Com
    if(original.digest!==checksum)fail(409,'此请求编号已用于其他内容，请核对原回执。');
    return original.result;
   }
-  const targets=isIntervention(command)?await recordIntervention(client,actor,courses[0],command):
+  const targets=isExperiment(command)?await recordExperiment(client,actor,courses[0],command):
+   isIntervention(command)?await recordIntervention(client,actor,courses[0],command):
    'courseId' in command?await recordLearning(client,actor,courses[0],command):
    command.kind==='batch'?await batch(client,actor,courses,command.body):
    command.kind==='deadline'?await deadline(client,courses[0],command):
@@ -222,9 +232,14 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,command:Com
   const qaId=command.kind==='ask'||command.kind==='reply'?command.body.questionId:null;
   const batchId=command.kind==='intervene'?command.body.interventionId:null;
   const itemId='itemId' in command.body?command.body.itemId:null;
+  const templateId=command.kind==='expTemplate'?command.body.templateId:null;
+  const assignmentId=command.kind==='expAssign'||command.kind==='expExtend'?command.body.assignmentId:null;
+  const runId='runId' in command.body?command.body.runId:null;
   await client.query(`
-   UPDATE teaching.receipts SET result=$4::jsonb,qa_id=$5,intervention_batch_id=$6,intervention_id=$7
-   WHERE iss=$1 AND actor_id=$2 AND request_id=$3`,[...key,JSON.stringify(receipt),qaId,batchId,itemId]);
+   UPDATE teaching.receipts SET result=$4::jsonb,qa_id=$5,intervention_batch_id=$6,intervention_id=$7,
+    experiment_template_id=$8,experiment_assignment_id=$9,experiment_run_id=$10
+   WHERE iss=$1 AND actor_id=$2 AND request_id=$3`,
+   [...key,JSON.stringify(receipt),qaId,batchId,itemId,templateId,assignmentId,runId]);
   return receipt;
  });
 }

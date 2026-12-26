@@ -4,6 +4,8 @@
 
 对应[需求矩阵](requirements-baseline.md)的 2.1、2.2、2.8、3.5.3～3.5.5、5.1 和 6.1 中的相关部分。校园 SSO 签发、校方系统到名单快照的适配及生产联调仍由部署环境提供。远程入口不读取本机演示中的问答、自测、资源进度或教学干预。
 
+实验项目、逐轮提交、教师初验、平台终验及积分补发见[实验教学服务](teaching-experiments.md)。平台验收人需校方另行授权。
+
 ## 部署与更新
 
 1. 在服务端按[生产部署](production-deployment.md)配置 HTTPS、`PLATFORM_ORIGIN`、`SKILL_SESSION_SECRET`、`SKILL_SESSION_ISSUER` 和 `SKILL_SESSION_AUDIENCE`。为迁移工具和平台服务分别提供指向同一库的 `TEACHING_DATABASE_URL`。这是服务端连接字符串，不能放进 Vite 前端变量。迁移账户需要创建表和索引的权限。部署时保留 `server/teaching/migrations` 与 `shared` 目录。

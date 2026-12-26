@@ -2,7 +2,7 @@ import {z} from '@hono/zod-openapi';
 
 const id=z.number().int().positive().max(2147483647);
 const revision=z.number().int().nonnegative().max(2147483647);
-const timestamp=z.iso.datetime({offset:true}).refine(s=>{
+export const timestamp=z.iso.datetime({offset:true}).refine(s=>{
  const time=Date.parse(s);
  if(!Number.isFinite(time)||s.startsWith('0000'))return false;
  const year=new Date(time).getUTCFullYear();
@@ -41,7 +41,7 @@ const course=z.strictObject({
  questions:z.array(z.strictObject({id:z.string(),version:id,question:z.string()})),
 });
 export const meSchema=z.strictObject({
- school:z.string(),userId:z.string(),name:z.string(),role:z.enum(['教师端','学生端']),courses:z.array(course),
+ school:z.string(),userId:z.string(),name:z.string(),role:z.enum(['教师端','学生端','管理端']),courses:z.array(course),
 }).openapi('Me');
 const work=z.strictObject({
  id,assignmentId:z.uuid(),assignmentRevision:revision,courseId:id,studentId:z.string(),studentName:z.string(),
@@ -139,10 +139,11 @@ const receiptTarget=z.strictObject({
 });
 export const receiptSchema=z.strictObject({
  requestId:z.uuid(),kind:z.enum(['batch','submit','grade','publish','deadline','ask','reply','quiz','progress',
-  'intervene','receive','learn','retest','feedback']),committedAt:timestamp,
+  'intervene','receive','learn','retest','feedback','expTemplate','expAssign','expExtend','expStart',
+  'expSubmit','expAsk','expAnswer','expReview','expFinalize']),committedAt:timestamp,
  targets:z.array(receiptTarget).min(1),
 }).refine(({targets,kind})=>targets.every(t=>{
- if(kind==='intervene'||kind==='receive'||kind==='learn'||kind==='retest'||kind==='feedback'){
+ if(kind.startsWith('exp')||kind==='intervene'||kind==='receive'||kind==='learn'||kind==='retest'||kind==='feedback'){
   return targets.length===1&&z.uuid().safeParse(t.learningId).success&&!t.assignmentId&&!t.workId&&!t.version;
  }
  if(kind==='ask'||kind==='reply'||kind==='quiz'||kind==='progress'){
@@ -192,7 +193,10 @@ export type InterventionCommand=
  | {kind:'learn';courseId:number;body:LearnInput}
  | {kind:'retest';courseId:number;body:RetestInput}
  | {kind:'feedback';courseId:number;body:FeedbackInput};
-export type Command=LearningCommand|InterventionCommand
+// Optional teaching modules register their commands when their shared
+// contract is included by a server or a client.
+export interface TeachingCommandModules {}
+export type Command=LearningCommand|InterventionCommand|TeachingCommandModules[keyof TeachingCommandModules]
  | {kind:'batch';body:BatchInput}
  | {kind:'submit';workId:number;body:SubmitInput}
  | {kind:'grade';workId:number;body:GradeInput}
