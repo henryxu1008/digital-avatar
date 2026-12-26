@@ -1,6 +1,7 @@
 import {getRequestListener} from '@hono/node-server';
 import {Pool} from 'pg';
 import {createTeachingApp} from './api.ts';
+import type {PublicationPolicy} from './library-graph.ts';
 import {courseChat} from './course-chat.ts';
 import {experimentReview} from './experiment-read.ts';
 import {experimentRewards} from './experiment-rewards.ts';
@@ -9,7 +10,7 @@ import {fail,type Actor} from './context.ts';
 
 type Verify=(request:{headers:Record<string,string>})=>Actor;
 type Wallet={issuer:string;redis:Parameters<typeof experimentRewards>[2]};
-export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet){
+export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy){
  const pool=new Pool({connectionString,max:10,connectionTimeoutMillis:5000,statement_timeout:15000});
  pool.on('error',()=>console.error('Teaching database connection lost'));
  const rewards=wallet&&experimentRewards(pool,wallet.issuer,wallet.redis);
@@ -17,7 +18,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  const app=createTeachingApp(pool,request=>{
   try{return verify({headers:Object.fromEntries(request.headers)})}
   catch{fail(401,'请先登录校园账户。')}
- },origin,recoverRewards);
+ },origin,recoverRewards,publicationCheck);
  return {
   handle:getRequestListener(app.fetch,{overrideGlobalObjects:false}),
   recoverRewards,

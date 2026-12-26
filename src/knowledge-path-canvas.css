@@ -1,0 +1,21 @@
+.kg-map :is([data-relation="先修"],[data-arrow="先修"]) {--kg-route:#7254d3;--kg-label:#5f43b5;--kg-chip:#f1ecff}
+.kg-map :is([data-relation="依赖"],[data-arrow="依赖"]) {--kg-route:#bd640f;--kg-label:#994d08;--kg-chip:#fff1df}
+.kg-arrow {fill:var(--kg-route)}
+.kg-directed {pointer-events:none}
+.kg-directed-line {stroke:var(--kg-route);stroke-width:2;stroke-linejoin:round;fill:none}
+.kg-directed[data-relation="依赖"] .kg-directed-line {stroke-dasharray:7 4}
+.kg-directed.is-linked .kg-directed-line {stroke-width:2.8}
+.kg-directed.is-dim {opacity:.4}
+.kg-directed rect {fill:var(--kg-chip);stroke:var(--kg-route);stroke-opacity:.3}
+.kg-directed text {font-size:12px;font-weight:650;fill:var(--kg-label)}
+.kg-path-view .kg-node.is-dim,.kg-path-view .kg-directed.is-dim {opacity:.72}
+.kg-path-view .kg-card {fill:#fff;stroke:#a1cfc9;stroke-width:1.5}
+.kg-path-view .kg-card-badge {fill:var(--kg-light)}
+.kg-card-title {height:100%;display:flex;align-items:center;font-size:14px;font-weight:600;color:#293955;pointer-events:none}
+.kg-card-title span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:18px;text-wrap:balance}
+.kg-path-view .kg-card-focus {fill:none}
+.kg-path-view .kg-node:hover .kg-card {stroke:var(--kg-color);stroke-width:2}
+.kg-path-view .kg-node:focus-visible .kg-card-focus {stroke:#6754ce;stroke-width:2}
+.kg-path-view .kg-node[aria-pressed=true] .kg-card {fill:#08776c;stroke:#05695e}
+.kg-path-view .kg-node[aria-pressed=true] .kg-card-badge {fill:#ffffff26}
+.kg-path-view .kg-node[aria-pressed=true] .kg-card-title {color:#fff}

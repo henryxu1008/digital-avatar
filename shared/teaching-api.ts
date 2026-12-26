@@ -41,6 +41,7 @@ const course=z.strictObject({
  questions:z.array(z.strictObject({id:z.string(),version:id,question:z.string()})),
 });
 export const meSchema=z.strictObject({
+ knowledgeManager:z.literal(true).optional(),
  school:z.string(),userId:z.string(),name:z.string(),role:z.enum(['教师端','学生端','管理端']),courses:z.array(course),
 }).openapi('Me');
 const work=z.strictObject({
@@ -138,11 +139,14 @@ const receiptTarget=z.strictObject({
  learningId:labelId.optional(),version:id.optional(),
 });
 export const receiptSchema=z.strictObject({
- requestId:z.uuid(),kind:z.enum(['batch','submit','grade','publish','deadline','ask','reply','quiz','progress',
+ requestId:z.uuid(),kind:z.enum(['graph','restoreGraph','batch','submit','grade','publish','deadline','ask','reply','quiz','progress',
   'intervene','receive','learn','retest','feedback','expTemplate','expAssign','expExtend','expStart',
   'expSubmit','expAsk','expAnswer','expReview','expFinalize']),committedAt:timestamp,
  targets:z.array(receiptTarget).min(1),
 }).refine(({targets,kind})=>targets.every(t=>{
+ if(kind==='graph'||kind==='restoreGraph'){
+  return targets.length===1&&!t.assignmentId&&!t.learningId&&!t.version&&!t.workId;
+ }
  if(kind.startsWith('exp')||kind==='intervene'||kind==='receive'||kind==='learn'||kind==='retest'||kind==='feedback'){
   return targets.length===1&&z.uuid().safeParse(t.learningId).success&&!t.assignmentId&&!t.workId&&!t.version;
  }

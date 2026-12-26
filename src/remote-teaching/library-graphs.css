@@ -1,0 +1,37 @@
+/* The portal is outside the board hidden while an identity change is checked. */
+body:has(.rt > [hidden]) .kg-remote {display:none}
+.kg-catalog.kg-scroll {display:block;padding-block:0}
+.kg-catalog .kg-version {gap:16px;padding:20px 4px}
+.kg-catalog .kg-version>svg {flex:none;color:#6551c1}
+.kg-catalog .kg-summary {flex:1}
+.kg-catalog .kg-summary p {margin:6px 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.kg-summary small {display:block;margin-top:5px}
+.kg-version-detail {display:block;margin-top:6px;color:#5346b2;font-size:14px}
+.kg-library-form {display:flex;flex-direction:column;min-height:0;flex:1}
+.kg-library-form fieldset {max-width:760px;margin:0 auto;padding:4px;border:none}
+.kg-library-form label {display:grid;gap:6px;margin-bottom:16px;font-size:14px;font-weight:600}
+.kg-library-form :is(textarea,input,select) {font-weight:400}
+.kg-library-form textarea {resize:vertical}
+.kg-library-form :is(textarea,input,select):focus {outline:2px solid #7567db;outline-offset:1px}
+.kg-library-form .kg-document {border-top:1px solid var(--kg-border);padding:14px 0 0;margin:10px 0 4px}
+.kg-library-form .kg-publish {display:flex;align-items:center;flex-wrap:wrap;gap:14px}
+.kg-publish label {display:flex;align-items:center;margin:0}
+.kg-publish input {accent-color:#6053c9}
+.kg-publish button {margin-left:auto;border:none;color:#934435}
+.kg-document .kg-publish {margin-bottom:10px}
+.kg-import {margin:12px 0 16px;padding:14px;border-radius:10px;background:#f7f8fd;font-size:14px}
+.kg-import summary {cursor:pointer;color:#5346b2;font-weight:600}
+.kg-import input {width:100%}
+.kg-import [role=alert] {color:#983c23}
+.kg-library-form fieldset button,.kg-catalog button {display:inline-flex;gap:5px;align-items:center;font-size:14px}
+.kg-catalog button.kg-manage,.kg-library-form fieldset>button {color:#5346b2;background:#f4f2ff;border:1px solid #ddd6fc}
+.kg-scroll.kg-document-view {width:min(800px,100%);margin-inline:auto}
+.kg-scroll.kg-document-view p {font-size:15px;line-height:1.9;color:inherit}
+@media (max-width:760px){
+ .kg-catalog .kg-version {flex-wrap:wrap;gap:12px;padding:14px 0}
+ .kg-catalog .kg-actions {width:100%}
+ .kg-catalog .kg-version>svg {display:none}
+ .kg-library-form fieldset {padding-inline:1px}
+ .kg-library-form .kg-publish {gap:6px}
+ .kg-library-form .kg-publish button {padding-inline:4px}
+}

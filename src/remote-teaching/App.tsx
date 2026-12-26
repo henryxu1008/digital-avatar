@@ -1,3 +1,5 @@
+import {RemoteGraphButton} from './RemoteGraphButton';
+import {LibraryButton} from './LibraryButton';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {BarChart3,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,FlaskConical,Inbox,MessagesSquare,Plus,RefreshCw,Target} from 'lucide-react';
 import {experimentsSchema,experimentRunSchema,type Experiments,type ExperimentRun} from '../../shared/experiment-api';
@@ -108,7 +110,7 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,e
  experiment:(route:ExperimentRoute)=>void;
  current?:Snapshot;intervene:(route:Route)=>void;
 }){
- const entries=Object.values(sync.rows).filter(row=>sync.available(row)&&row.courseId===course.id);
+ const entries=Object.values(sync.rows).filter(row=>!row.graph&&sync.available(row)&&row.courseId===course.id);
  if(!entries.length)return null;
  return <div className="rt-drafts">{entries.map(row=>{
   const {attempt,intervention}=row;
@@ -241,9 +243,10 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
    <div className="rt-row rt-end rt-course">
     <div>{course?<><label>当前教学班<select aria-label="当前教学班" value={course.id} onChange={e=>{select(Number(e.target.value));changePage(1);back()}}>
       {me.courses.map(c=><option key={c.id} value={c.id}>{courseLabel(c)}</option>)}
-     </select></label><small>{course.phase}</small></>:<h2>暂无授权课程</h2>}</div>
+     </select></label><small>{course.phase}</small></>:<h2>{me.knowledgeManager?'官方知识库':'暂无授权课程'}</h2>}</div>
     <div className="rt-row">
      <span className="rt-online">{online&&!interrupted&&!disconnected?<Cloud/>:<CloudOff/>}{!online?'离线':disconnected||interrupted?'正在尝试重连':sync.busy?'正在同步':sync.saving?'正在保存草稿':sync.storageError?'本机存储异常':'已连接教学服务'}</span>
+     {(!admin||me.knowledgeManager)&&<LibraryButton me={me} tick={tick}/>}
      <button onClick={refresh} disabled={sync.busy}><RefreshCw/>刷新</button>
     </div>
    </div>
@@ -260,6 +263,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
       <button aria-pressed={page==='quiz'||page==='history'} onClick={()=>navigate('quiz')}><Target/>自主测验</button>
       <button aria-pressed={page==='resources'} onClick={()=>navigate('resources')}><FileText/>课程资源</button>
      </>}
+     <RemoteGraphButton key={course.id} course={course} me={me} sync={sync} tick={tick} refresh={refresh}/>
      <button aria-pressed={page==='study'} onClick={()=>go('study')}><BarChart3/>学情统计</button>
      <button aria-pressed={page==='interventions'} onClick={()=>intervene(inbox)}><Inbox/>
       {me.role==='教师端'?'教学干预':'学习收件箱'}

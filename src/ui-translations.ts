@@ -2333,4 +2333,99 @@ Token 费率待完善|Token rate needs to be improved
 请先处理页面顶部的存储提示，再重试。|Resolve the storage warning at the top of the page before retrying.
 保存失败，请检查浏览器存储空间。|Could not save. Check your browser storage.
 时间未知|Time unknown
+知识图谱|Knowledge graph
+正在加载图谱…|Loading graph…
+章节|Chapter
+教材|Textbook
+关键词|Keyword
+提及|Mentions
+考查|Assesses
+包含|Contains
+所属|Part of
+考查来源|Assessed in
+提及此词|Mentioned in
+关闭知识图谱|Close knowledge graph
+暂无可展示的资料|No materials to display
+课程添加资料或发布自测题后，知识点和资料会显示在这里。|Course materials and topics will appear here as materials or practice questions are published.
+此处仅展示已启用且当前可访问的资料。|Only enabled materials you can access appear here.
+知识关系图|Knowledge relationships
+放大图谱|Zoom in
+缩小图谱|Zoom out
+适应画布|Fit to view
+实线表示从属关系，虚线连接已发布自测题考查的知识点。|Solid lines show hierarchy. Dashed lines link topics assessed by published practice questions.
+实线连接库内资料，虚线连接标题和正文节选中提及的关键词。|Solid lines link materials to the library. Dashed lines link keywords from titles and text excerpts.
+节点详情|Node details
+搜索图谱节点|Search nodes
+没有匹配的节点，请更换关键词。|No matching nodes. Try a different term.
+返回中心|Back to center
+未上传原文|Original file not uploaded
+针对性自测|Practice this topic
+从关键词添加|Add from keywords
+从题库添加|Add from the question bank
+关联来源|Linked source
+不关联来源|No linked source
+依赖|Dependency
+保存后，本教学班的师生可以查看。|Once saved, this graph is visible to students and teachers in this class.
+保存图谱|Save graph
+先修|Prerequisite
+先修表示学习顺序，依赖表示后续知识需要用到前者。|A prerequisite sets the learning order. A dependency means the later topic uses the earlier one.
+先添加知识点|Add a topic to get started
+关系管理|Relationships
+关系类型|Relationship type
+只有你可以管理和查看此图谱。|Only you can view and manage this graph.
+后续知识点|Later topic
+图谱沿用官方知识库的公开范围。|This graph follows the visibility of its official knowledge base.
+基础知识点|Foundation topic
+新增关系|Add relationship
+新增知识点|Add topic
+添加后可独立改名、编写说明和设置关系。来源变化时保留知识点。|Once added, a topic can be renamed, described and linked. It remains when its source changes.
+知识点关系|Topic relationships
+知识点名称|Topic name
+知识点管理|Topics
+知识点说明|Topic description
+确定|Confirm
+管理图谱|Manage graph
+导出图谱|Export graph
+箭头从基础知识点指向后续知识点。|Arrows point from a foundation topic to a topic that builds on it.
+编辑关系|Edit relationship
+编辑知识点|Edit topic
+至少两个知识点可以建立关系。|Add at least two topics to create a relationship.
+请先在知识点管理中添加至少两个知识点。|Add at least two topics under Topics first.
+还没有关系。选择基础知识点和后续知识点即可连接。|No links yet. Choose a foundation and a later topic to connect them.
+退出编辑|Exit editor
+先修与依赖|Prerequisites & dependencies
+全部关系|All links
+参考学习顺序|Suggested study order
+全部知识点|All topics
+可添加知识点，设置先修和依赖关系。|Add topics and define prerequisites and dependencies.
+图谱已保存|Graph saved
+学习路径|Learning path
+放弃尚未保存的图谱修改？|Discard unsaved changes to this graph?
+暂未设置先修或依赖关系。|No prerequisites or dependencies have been set.
+先修知识|Prerequisite
+依赖的知识|Depends on
+后续知识|Prerequisite for
+依赖此知识的节点|Required by
+添加|Add
+请填写实体名称，最多 100 字。|Enter a topic name using up to 100 characters.
+实体说明最多 500 字。|Use up to 500 characters for the description.
+关键词不能为空，最多 24 字。|Enter a keyword using up to 24 characters.
+自测题绑定格式无效。|The practice question reference is invalid.
+知识图谱数据格式无效。|Invalid graph data.
+实体编号重复。|Duplicate topic ID.
+实体名称重复。|A topic with this name already exists.
+同一关键词只能绑定一次。|This keyword is already linked to a topic.
+同一道自测题只能绑定一次。|This question is already linked to a topic.
+关系编号重复。|Duplicate relationship ID.
+关系两端必须是当前图谱中的实体。|Both topics must be part of this graph.
+不能将实体关联到自身。|A topic cannot link to itself.
+相同方向的两个实体之间只能有一条关系。|These topics are already linked in this direction.
+先修和依赖关系不能形成循环。|Prerequisites and dependencies cannot form a cycle.
+仅知识库图谱可以绑定关键词。|Only knowledge base graphs can link to keywords.
+仅课程知识图谱可以绑定自测题。|Only course graphs can link to practice questions.
+自测题已失效或知识点不匹配，请重新选择。|This question is unavailable or its topic has changed. Choose another question.
+当前无权管理此知识图谱。|You cannot manage this graph.
+已保存的知识图谱数据异常，请先备份原始数据。|The stored graph is invalid. Back up the original data first.
+知识图谱已更新，请重新打开后编辑。|This graph has changed. Reopen it before editing.
+实体名称、说明或关键词包含不允许公开发布的内容。|The name, description or keyword contains content that cannot be published.
 `;
