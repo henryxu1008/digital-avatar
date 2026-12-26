@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
+import type {QuestionSource} from '../../shared/assignment-rules.ts';
 import type {AskInput,LearningCommand,ProgressInput,QuizInput,Receipt,ReplyInput} from '../../shared/teaching-api.ts';
 import {fail,type Actor} from './context.ts';
 import {authorizeCourse,authorizeDiscussion,normalizeCourseQAQuestion,type CourseRow} from './db.ts';
@@ -45,26 +46,37 @@ async function reply(client:PoolClient,teacherId:string,courseId:number,{questio
  return {courseId,learningId:questionId,revision:rows[0].revision};
 }
 
-async function quiz(client:PoolClient,studentId:string,courseId:number,{questionId,version,selected,expectedRevision}:QuizInput){
- const key=[courseId,studentId,questionId,version];
- const {rows:[question]}=await client.query<{choices:number;revision:number}>(`
-  SELECT jsonb_array_length(q.options) AS choices,
-   coalesce((SELECT max(revision) FROM teaching.quiz_attempts
-    WHERE course_id=$1 AND student_id=$2 AND question_id=$3 AND version=$4),0) AS revision
-  FROM teaching.questions q WHERE q.course_id=$1 AND q.id=$3 AND q.version=$4 AND q.enabled AND q.practice`,key);
- if(!question||question.revision!==expectedRevision)fail(409,'题目或自测记录已更新，请刷新后核对。');
- if(!Number.isInteger(selected)||selected<0||selected>=question.choices)fail(400,'请选择有效选项。');
- // Append using the bank's own key and ordered options. Concurrent attempts
- // with the same expected revision compete for exactly one sequence number.
- const {rows}=await client.query<{revision:number}>(`
+export async function practiceQuestion(client:PoolClient,courseId:number,id:string,version:number):Promise<QuestionSource>{
+ const {rows}=await client.query<QuestionSource>(`
+  SELECT id,version,question,options,correct,explanation,point,material FROM teaching.questions
+  WHERE course_id=$1 AND id=$2 AND version=$3 AND enabled AND practice`,[courseId,id,version]);
+ if(!rows.length)fail(409,'自测题已变更或停用，请刷新后核对。');
+ return rows[0];
+}
+
+// Both ordinary practice and a designated retest append to the same sequence.
+// The supplied question is either the active bank row or a server-side snapshot.
+export async function appendQuizAttempt(client:PoolClient,studentId:string,courseId:number,
+ q:QuestionSource,selected:number,expectedRevision:number){
+ if(!Number.isInteger(selected)||selected<0||selected>=q.options.length)fail(400,'请选择有效选项。');
+ const {rows}=await client.query<{id:string;revision:number}>(`
   INSERT INTO teaching.quiz_attempts
    (course_id,student_id,question_id,version,id,revision,selected,correct,question,options,explanation,point,material)
-  SELECT q.course_id,$2,q.id,q.version,$5,$6,$7,q.correct,q.question,q.options,q.explanation,q.point,q.material
-  FROM teaching.questions q WHERE q.course_id=$1 AND q.id=$3 AND q.version=$4 AND q.enabled AND q.practice
-  ON CONFLICT (course_id,student_id,question_id,version,revision) DO NOTHING RETURNING revision`,
-  [...key,randomUUID(),expectedRevision+1,selected]);
+  SELECT $1,$2,$3,$4,$5,latest.revision+1,$7,$8,$9,$10::jsonb,$11,$12,$13
+  FROM (SELECT coalesce(max(revision),0) AS revision FROM teaching.quiz_attempts
+    WHERE course_id=$1 AND student_id=$2 AND question_id=$3 AND version=$4) latest
+  WHERE latest.revision=$6
+  ON CONFLICT (course_id,student_id,question_id,version,revision) DO NOTHING RETURNING id,revision`,
+  [courseId,studentId,q.id,q.version,randomUUID(),expectedRevision,selected,q.correct,q.question,
+   JSON.stringify(q.options),q.explanation,q.point,q.material??null]);
  if(!rows.length)fail(409,'自测记录已更新，请刷新后核对。');
- return {courseId,learningId:questionId,version,revision:rows[0].revision};
+ return rows[0];
+}
+
+async function quiz(client:PoolClient,studentId:string,courseId:number,{questionId,version,selected,expectedRevision}:QuizInput){
+ const question=await practiceQuestion(client,courseId,questionId,version);
+ const {revision}=await appendQuizAttempt(client,studentId,courseId,question,selected,expectedRevision);
+ return {courseId,learningId:questionId,version,revision};
 }
 
 async function progress(client:PoolClient,studentId:string,courseId:number,{resourceId,version,percent,expectedRevision}:ProgressInput){

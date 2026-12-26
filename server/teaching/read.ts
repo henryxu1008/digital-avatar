@@ -3,12 +3,21 @@ import type {Me,Study,TeachingCourse,WorkDetail,WorksPage,WorkSummary} from '../
 import {projectAssignmentItems,type PaperGrades,type PaperItem} from '../../shared/assignment-rules.ts';
 import {account,authorizeCourse,authorizedCourses,authorizeWork,roster,snapshot} from './db.ts';
 import {fail,type Actor} from './context.ts';
+import {interventionEffect} from './intervention-read.ts';
 
 export function me(pool:Pool,actor:Actor):Promise<Me>{
  return snapshot(pool,async client=>{
   const user=await account(client,actor);
   const courses=await authorizedCourses(client,actor);
   const labels=new Map<number,TeachingCourse['questions']>();
+  const pending=new Map<number,number>();
+  if(actor.role==='学生端'&&courses.length){
+   const {rows}=await client.query<{course_id:number;amount:number}>(`
+    SELECT course_id,count(*)::int AS amount FROM teaching.interventions
+    WHERE student_id=$1 AND course_id=ANY($2::int[]) AND feedback_at IS NULL
+    GROUP BY course_id`,[actor.sub,courses.map(c=>c.course_id)]);
+   for(const row of rows)pending.set(row.course_id,row.amount);
+  }
   if(actor.role==='教师端'&&courses.length){
    const result=await client.query<{course_id:number;id:string;version:number;question:string}>(`
     SELECT course_id,id,version,question FROM teaching.questions
@@ -21,7 +30,8 @@ export function me(pool:Pool,actor:Actor):Promise<Me>{
   }
   return {school:actor.iss,userId:actor.sub,name:user.name,role:actor.role,courses:courses.map(c=>({
    id:c.course_id,name:c.name,className:c.class_name,term:c.term,groupId:c.group_id,phase:c.phase,
-   rosterVersion:c.roster_version,bankVersion:c.bank_version,questions:labels.get(c.course_id)??[]
+   rosterVersion:c.roster_version,bankVersion:c.bank_version,pendingInterventions:pending.get(c.course_id)??0,
+   questions:labels.get(c.course_id)??[]
   }))};
  });
 }
@@ -204,7 +214,8 @@ export function study(pool:Pool,actor:Actor,courseId:number,days:number):Promise
     count(*) FILTER (WHERE kind='submit')::int AS submissions,count(*) FILTER (WHERE kind='ask')::int AS questions,
     count(*) FILTER (WHERE kind='quiz')::int AS quizzes,count(*) FILTER (WHERE kind='resource')::int AS resources
    FROM calendar c LEFT JOIN recent e USING(day) GROUP BY c.day ORDER BY c.day`,window);
+  const effect=await interventionEffect(client,actor,courseId);
   return {courseId,asOf:clock.as_of.toISOString(),timeZone,days,...metrics(total,answered,correct),
-   active,knowledge,students,trend:trend.rows};
+   active,knowledge,students,trend:trend.rows,interventionEffect:effect};
  });
 }

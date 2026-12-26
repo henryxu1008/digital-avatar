@@ -37,7 +37,7 @@ export const deadlineSchema=z.strictObject({expectedRevision:revision,dueAt:time
 
 const course=z.strictObject({
  id,name:z.string(),className:z.string(),term:z.string(),groupId:z.string(),phase:z.enum(['未开始','进行中','已结束']),
- rosterVersion:revision,bankVersion:revision,
+ rosterVersion:revision,bankVersion:revision,pendingInterventions:revision,
  questions:z.array(z.strictObject({id:z.string(),version:id,question:z.string()})),
 });
 export const meSchema=z.strictObject({
@@ -80,12 +80,53 @@ export const learningSchema=z.strictObject({
 export const quizHistorySchema=z.strictObject({
  ...page,items:z.array(z.strictObject({...quizContent,...quizFeedback,questionId:labelId})),
 }).openapi('QuizHistory');
+const interventionKind=z.enum(['复习资料','定向答疑']);
+const reference=z.strictObject({id:labelId,version:id});
+const note=text.trim().min(1).max(1000);
+export const interveneSchema=z.strictObject({
+ interventionId:z.uuid(),rosterVersion:id,studentId:labelId.optional(),wholeClass:z.literal(true).optional(),kind:interventionKind,
+ message:note,resource:reference.optional(),quiz:reference.optional(),parentId:z.uuid().optional(),
+}).refine(body=>body.wholeClass?!body.studentId&&!body.parentId:!!body.studentId).openapi('InterveneInput');
+const step={itemId:z.uuid(),expectedRevision:id};
+export const receiveSchema=z.strictObject(step).openapi('ReceiveInput');
+export const learnSchema=z.strictObject(step).openapi('LearnInput');
+export const retestSchema=z.strictObject({
+ ...step,selected:count.max(19),expectedAttemptRevision:revision,
+}).openapi('RetestInput');
+export const feedbackSchema=z.strictObject({...step,feedback:note}).openapi('FeedbackInput');
+// Only students with a same-version baseline AND a linked retest are
+// included in either side of the comparison. Other retests still count.
+export const interventionEffectSchema=z.strictObject({
+ sent:count,received:count,learned:count,assignedRetests:count,retested:count,feedbackCount:count,
+ comparable:count,beforeCorrect:count,afterCorrect:count,improved:count,
+}).openapi('InterventionEffect');
+const interventionSummary=z.strictObject({
+ id:z.uuid(),interventionId:z.uuid(),courseId:id,revision:id,studentId:labelId,studentName:text,
+ teacherId:labelId,teacherName:text,kind:interventionKind,message:text,createdAt:timestamp,wholeClass:z.boolean(),
+ parentId:z.uuid().optional(),followUpId:z.uuid().optional(),receivedAt:timestamp.optional(),
+ learnedAt:timestamp.optional(),retestedAt:timestamp.optional(),completedAt:timestamp.optional(),
+ feedback:text.optional(),resourceTitle:text.optional(),point:text.optional(),
+ baselineCorrect:z.boolean().optional(),retestCorrect:z.boolean().optional(),
+});
+const materialRef=reference.extend({title:text});
+const quizRef=reference.extend({question:text,point:text});
+export const interventionsSchema=z.strictObject({
+ ...page,items:z.array(interventionSummary),effect:interventionEffectSchema,
+ students:z.array(z.strictObject({id:labelId,name:text})),resources:z.array(materialRef),quizzes:z.array(quizRef),
+}).openapi('Interventions');
+export const interventionSchema=interventionSummary.extend({
+ resource:materialRef.extend({content:text}).optional(),
+ quiz:quizRef.extend({
+  options:z.array(text),attemptRevision:revision,
+  result:z.strictObject({selected:count,correct:count,explanation:text}).optional(),
+ }).optional(),
+}).openapi('Intervention');
 const metrics={
  assigned:count,submitted:count,published:count,average:z.number().nullable(),questions:count,
  quizAttempts:count,quizAnswered:count,quizCorrect:count,resourcesCompleted:count,lastActivityAt:timestamp.nullable(),
 };
 export const studySchema=z.strictObject({
- courseId:id,asOf:timestamp,timeZone:z.string(),days:id,active:count,...metrics,
+ courseId:id,asOf:timestamp,timeZone:z.string(),days:id,active:count,...metrics,interventionEffect:interventionEffectSchema,
  students:z.array(z.strictObject({...metrics,studentId:z.string(),studentName:z.string(),lastSubmittedAt:timestamp.nullable()})),
  trend:z.array(z.strictObject({date:z.iso.date(),submissions:count,questions:count,quizzes:count,resources:count,active:count})),
  knowledge:z.array(z.strictObject({
@@ -97,9 +138,13 @@ const receiptTarget=z.strictObject({
  learningId:labelId.optional(),version:id.optional(),
 });
 export const receiptSchema=z.strictObject({
- requestId:z.uuid(),kind:z.enum(['batch','submit','grade','publish','deadline','ask','reply','quiz','progress']),committedAt:timestamp,
+ requestId:z.uuid(),kind:z.enum(['batch','submit','grade','publish','deadline','ask','reply','quiz','progress',
+  'intervene','receive','learn','retest','feedback']),committedAt:timestamp,
  targets:z.array(receiptTarget).min(1),
 }).refine(({targets,kind})=>targets.every(t=>{
+ if(kind==='intervene'||kind==='receive'||kind==='learn'||kind==='retest'||kind==='feedback'){
+  return targets.length===1&&z.uuid().safeParse(t.learningId).success&&!t.assignmentId&&!t.workId&&!t.version;
+ }
  if(kind==='ask'||kind==='reply'||kind==='quiz'||kind==='progress'){
   return !!t.learningId&&!t.assignmentId&&!t.workId&&(!!t.version===(kind==='quiz'||kind==='progress'));
  }
@@ -112,6 +157,15 @@ export type QuizInput=z.infer<typeof quizSchema>;
 export type ProgressInput=z.infer<typeof progressSchema>;
 export type Learning=z.infer<typeof learningSchema>;
 export type QuizHistory=z.infer<typeof quizHistorySchema>;
+export type InterveneInput=z.infer<typeof interveneSchema>;
+export type ReceiveInput=z.infer<typeof receiveSchema>;
+export type LearnInput=z.infer<typeof learnSchema>;
+export type RetestInput=z.infer<typeof retestSchema>;
+export type FeedbackInput=z.infer<typeof feedbackSchema>;
+export type InterventionEffect=z.infer<typeof interventionEffectSchema>;
+export type InterventionSummary=z.infer<typeof interventionSummary>;
+export type Intervention=z.infer<typeof interventionSchema>;
+export type Interventions=z.infer<typeof interventionsSchema>;
 export type AssignmentQuestionInput=z.infer<typeof question>;
 export type AssignmentItem=z.infer<typeof item>;
 export type ItemGrade=z.infer<typeof grade>;
@@ -132,7 +186,13 @@ export type LearningCommand=
  | {kind:'reply';courseId:number;body:ReplyInput}
  | {kind:'quiz';courseId:number;body:QuizInput}
  | {kind:'progress';courseId:number;body:ProgressInput};
-export type Command=LearningCommand
+export type InterventionCommand=
+ | {kind:'intervene';courseId:number;body:InterveneInput}
+ | {kind:'receive';courseId:number;body:ReceiveInput}
+ | {kind:'learn';courseId:number;body:LearnInput}
+ | {kind:'retest';courseId:number;body:RetestInput}
+ | {kind:'feedback';courseId:number;body:FeedbackInput};
+export type Command=LearningCommand|InterventionCommand
  | {kind:'batch';body:BatchInput}
  | {kind:'submit';workId:number;body:SubmitInput}
  | {kind:'grade';workId:number;body:GradeInput}
