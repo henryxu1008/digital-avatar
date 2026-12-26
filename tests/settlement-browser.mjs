@@ -2,7 +2,7 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
-import {activeUser} from '../src/identity.ts';
+import {activeUser,SESSION_KEY,STORE_KEY} from '../src/identity.ts';
 import {createRoom} from '../src/discussion-rooms.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
@@ -22,51 +22,82 @@ assert.ok(courseItem,'课程商品创建失败：'+trainingDraftIssue(s,teacher,
 const courseProduct=courseItem.id;s=changeTrainingProduct(s,teacher,courseProduct,'submit');
 assert.equal(productsFor(s,teacher).find(p=>p.id===courseProduct)?.status,'已发布','课程商品发布失败：'+trainingPublishIssue(s,teacher,courseItem));
 const origin='http://127.0.0.1:4197',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4197','--strictPort'],{stdio:'ignore'});let browser;
+async function openAs(user){
+ const context=await browser.newContext({viewport:{width:1440,height:900},storageState:{
+  cookies:[],origins:[{origin,localStorage:[{name:STORE_KEY,value:JSON.stringify(s)}]}],
+ }});
+ await context.addInitScript(({key,id,origin})=>{
+  if(location.origin===origin&&!sessionStorage.getItem(key))sessionStorage.setItem(key,id);
+ },{key:SESSION_KEY,id:user.id,origin});
+ const p=await context.newPage(),errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ // Course preview calls the configured Ollama endpoint directly.
+ await p.route(localModel.connection.endpoint+'/api/chat',async route=>{
+  const headers={'access-control-allow-origin':'*','access-control-allow-headers':'content-type','access-control-allow-methods':'POST,OPTIONS'};
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+  assert.equal(route.request().postDataJSON().model,localModel.name);
+  return route.fulfill({headers,json:{model:localModel.name,message:{content:'课程测试回复'},prompt_eval_count:5,eval_count:4}});
+ });
+ await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:localModel.id,model:localModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'测试回复。',inputTokens:2,outputTokens:3,model:localModel.name}})});
+ return {context,p,errors};
+}
+async function sendAndReadUsage(p,button,productId){
+ const previous=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).serviceUsage?.[0]?.id,STORE_KEY);
+ await button.click();
+ const receipt=await p.waitForFunction(({key,previous,productId})=>{
+  const usage=JSON.parse(localStorage.getItem(key)).serviceUsage?.[0];
+  return usage?.productId===productId&&usage.id!==previous&&usage;
+ },{key:STORE_KEY,previous,productId});
+ return receipt.jsonValue();
+}
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
- for(const [actor,home] of [[student,'学习首页'],[teacher,'教学驾驶舱']]){
-  const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
-  await context.addInitScript(id=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2',id)},actor.id);
-  await p.goto(origin);await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:localModel.id,model:localModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'测试回复。',inputTokens:2,outputTokens:3,model:localModel.name}})});await p.evaluate(({s,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',id)},{s, id:actor.id});
-  await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent(home));await p.reload();
-  const select={selectOption:async key=>{
-   if(key.startsWith('room:')){
-    const row=p.locator('.chat-session-row').filter({hasText:'课堂讨论'});
-    if(await row.count()){await row.getByRole('button',{name:/课堂讨论/}).click();return}
-    await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('群聊'));
-    await p.locator('.group-list-button').filter({hasText:'课堂讨论'}).click();
-    await p.getByRole('button',{name:'首页继续对话'}).click();return
-   }
+ for(const actor of [student,teacher]){
+  const {context,p,errors}=await openAs(actor);
+  // Empty rooms enter recent chats only after the user opens them.
+  // Start on the room list, then switch drafts through the home session.
+  await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('群聊'),{waitUntil:'commit'});
+  await p.getByRole('heading',{name:'群聊',exact:true}).waitFor({timeout:60000});
+  assert.equal(await p.evaluate(key=>sessionStorage.getItem(key),SESSION_KEY),actor.id);
+  await p.locator('.group-list-button').filter({hasText:'课堂讨论'}).click();
+  await p.getByRole('button',{name:'首页继续对话'}).click();
+  const openRoom=()=>p.locator('.chat-session-row').filter({hasText:'课堂讨论'}).getByRole('button',{name:/课堂讨论/}).click();
+  async function openService(){
+   const key='service:'+teacher.id+':'+id;
    await p.getByRole('button',{name:'选择智能服务',exact:true}).click();
    const dialog=p.getByRole('dialog',{name:'选择智能服务'});
    await dialog.waitFor();if(!await dialog.locator('input[value="'+key+'"]').count())throw Error('Missing target '+key+' for '+actor.id+': '+await dialog.innerText());
    await dialog.locator('input[value="'+key+'"]').check();await dialog.getByRole('button',{name:'确认选择'}).click()
-  }};await select.selectOption('room:'+room.id);
-  await p.getByLabel('群聊消息').fill('保留草稿');await select.selectOption('service:'+teacher.id+':'+id);await p.getByLabel('会话消息').fill('商品草稿');
-  await select.selectOption('room:'+room.id);assert.equal(await p.getByLabel('群聊消息').inputValue(),'保留草稿');
-  await select.selectOption('service:'+teacher.id+':'+id);assert.equal(await p.getByLabel('会话消息').inputValue(),'商品草稿');await select.selectOption('room:'+room.id);
+  }
+  await p.getByLabel('群聊消息').fill('保留草稿');await openService();await p.getByLabel('会话消息').fill('商品草稿');
+  await openRoom();assert.equal(await p.getByLabel('群聊消息').inputValue(),'保留草稿');
+  await openService();assert.equal(await p.getByLabel('会话消息').inputValue(),'商品草稿');await openRoom();
   await p.getByLabel('群聊消息').fill('大家好');await p.getByRole('button',{name:'发送',exact:true}).click();await p.getByRole('log',{name:'群聊记录'}).getByText('大家好',{exact:true}).waitFor();
   const roomMessage=p.getByLabel('群聊消息，输入 @ 可提及成员和智能体');await roomMessage.fill('@');const mentions=p.getByRole('listbox',{name:'选择要提及的成员或智能体'});
   await mentions.getByRole('option',{name:/提纲商品/}).click();await roomMessage.fill((await roomMessage.inputValue())+'群内整理提纲');
-  await p.getByRole('button',{name:'发送并请智能体回复'}).click();await p.getByRole('log',{name:'群聊记录'}).getByText(/群内整理提纲/).waitFor();
-  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').serviceUsage?.some(row=>row.productName==='提纲商品'));
-  await select.selectOption('service:'+teacher.id+':'+id);await p.getByLabel('会话消息').fill('整理提纲');await p.getByRole('button',{name:'发送',exact:true}).click();
+  const groupUsage=await sendAndReadUsage(p,p.getByRole('button',{name:'发送并请智能体回复'}),id);
+  assert.equal(groupUsage.productName,'提纲商品');
+  assert.equal(groupUsage.buyerId,actor.id);assert.ok(groupUsage.points>0);
+  assert.equal(await p.evaluate(({key,roomId})=>JSON.parse(localStorage.getItem(key)).discussionRooms.find(r=>r.id===roomId).messages.at(-1).serviceReply.usageId,{key:STORE_KEY,roomId:room.id}),groupUsage.id);
+  await p.getByRole('log',{name:'群聊记录'}).getByText(/群内整理提纲/).waitFor();
+  await openService();await p.getByLabel('会话消息').fill('整理提纲');
+  const usage=await sendAndReadUsage(p,p.getByRole('button',{name:'发送',exact:true}),id);
   await p.getByText(/(?:演示估算|供应商用量) · 输入/).last().waitFor();
-  const usage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.ok(usage.points>0);
+  assert.ok(usage.points>0);
   assert.equal(usage.authorShare===0,actor.id===teacher.id);
   if(actor.id===teacher.id){
    await p.goto(origin+'/#/'+encodeURIComponent(actor.role)+'/'+encodeURIComponent('技能商品'));await p.reload();
    await p.getByRole('button',{name:'服务对话',exact:true}).click();await p.getByRole('dialog',{name:'课程服务对话'}).getByLabel('会话消息').fill('教师测试');
-   await p.getByRole('dialog',{name:'课程服务对话'}).getByRole('button',{name:'发送',exact:true}).click();
-   const charged=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);assert.equal(charged.buyerId,teacher.id);assert.ok(charged.points>0);assert.equal(charged.authorShare,0);
+   const charged=await sendAndReadUsage(p,p.getByRole('dialog',{name:'课程服务对话'}).getByRole('button',{name:'发送',exact:true}),courseProduct);
+   assert.equal(charged.buyerId,teacher.id);assert.ok(charged.points>0);assert.equal(charged.authorShare,0);
+   assert.deepEqual([charged.inputTokens,charged.outputTokens],[5,4]);
   }
   assert.deepEqual(errors,[]);await context.close();
  }
- const context=await browser.newContext(),p=await context.newPage();await p.goto(origin);
- await p.evaluate(({s,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2',id)},{s,id:admin.id});
- await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('额度与兑换码'));await p.reload();
- await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('服务结算'));await p.getByRole('tab',{name:'结算规则'}).click();
+ const {context,p,errors}=await openAs(admin);
+ await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('服务结算'));
+ await p.getByRole('tab',{name:'结算规则'}).click();
  await p.getByRole('heading',{name:'平台抽成规则'}).waitFor();await p.getByLabel('抽成比例（%）').fill('30');await p.getByRole('button',{name:'保存规则'}).click();
 
  await p.goto(origin+'/#/'+encodeURIComponent(admin.role)+'/'+encodeURIComponent('额度与兑换码'));
@@ -86,7 +117,8 @@ try{
  await p.getByRole('button',{name:'兑换码',exact:true}).click();
  await p.getByRole('row').filter({hasText:'DEMO-STUDY-20'}).getByRole('button',{name:'停用'}).click();
  await p.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
+ await p.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).creditCodes.some(c=>c.code==='DEMO-STUDY-20'&&!c.enabled),STORE_KEY);
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));assert.equal(saved.commissionPolicy.rate,30);assert.equal(saved.personal[teacher.id].points,1025);assert.equal(saved.visitorAccounts[0].points,115);
  assert.equal(saved.creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled,false);
- await context.close();console.log('Settlement browser flows passed');
+ assert.deepEqual(errors,[]);await context.close();console.log('Settlement browser flows passed');
 }finally{if(browser)await browser.close();server.kill()}

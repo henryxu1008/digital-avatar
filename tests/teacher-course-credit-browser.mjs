@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seed} from './legacy-demo-store.ts';
-import {emptyPersonal} from '../src/identity.ts';
+import {emptyPersonal,SESSION_KEY,STORE_KEY} from '../src/identity.ts';
 
 const origin='http://127.0.0.1:4241';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4241','--strictPort'],{stdio:'ignore'});
@@ -14,18 +14,20 @@ try{
  s.classes.push({...s.classes.find(c=>c.id==='C01'),id:'C03',name:'三班',studentIds:['S001','S-THIRD']});
  s.courses.push({...s.courses.find(c=>c.id===1),id:90,classId:'C03'});
  browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
- await p.goto(origin);
- await p.waitForFunction(()=>localStorage.getItem('digital-avatar-demo-v2')!==null);
- await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
- await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程积分发放'));await p.reload();
- const before=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ await p.addInitScript(({storeKey,sessionKey,raw})=>{
+  if(localStorage.getItem(storeKey)===null)localStorage.setItem(storeKey,raw);
+  sessionStorage.setItem(sessionKey,'T001');
+ },{storeKey:STORE_KEY,sessionKey:SESSION_KEY,raw:JSON.stringify(s)});
+ await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程积分发放'),{waitUntil:'commit'});
  const courseSelect=p.getByLabel('授课课程');
+ await courseSelect.waitFor({timeout:60000});
  const chooseCourse=key=>courseSelect.selectOption('group:fixture-course-'+key);
  await chooseCourse(1);
  assert.equal(await courseSelect.locator('option[value="group:fixture-course-2"]').count(),0);
  await p.getByRole('button',{name:'选择全部班级'}).click();
  assert.equal(await p.locator('.tc-class-list input:checked').count(),2);
  assert.equal(await p.locator('.tc-list input:checked').count(),3);
+ assert.equal(await p.locator('.tc-list').getByLabel(/三班学生/).isChecked(),true);
  await p.locator('.tc-class-list').getByLabel(/三班/).uncheck();
  await p.getByRole('button',{name:'清空学生选择'}).click();
  await p.getByLabel('搜索学生').fill('测试学生');
@@ -59,7 +61,7 @@ try{
  assert.equal(saved.personal.T001.points,s.personal.T001.points-21);
  assert.equal(saved.personal.S001.points,s.personal.S001.points+10);
  assert.equal(saved.personal['S-COURSE'].points,s.personal['S-COURSE'].points+10);
- assert.deepEqual(saved.personal.S002,before.personal.S002);
+ assert.deepEqual(saved.personal['S-THIRD'],s.personal['S-THIRD'],'首次只发放给实验班甲，三班学生的账户应保持不变');
  await p.getByRole('button',{name:'选择全部班级'}).click();
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('1');
  await p.getByRole('button',{name:'核对发放'}).click();
