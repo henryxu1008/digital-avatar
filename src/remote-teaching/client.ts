@@ -1,4 +1,4 @@
-import {learningSchema,meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
+import {interventionSchema,interventionsSchema,learningSchema,meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
 import type {Command,Me,Receipt} from '../../shared/teaching-api.ts';
 
 export const base='/api/teaching/v1';
@@ -34,6 +34,14 @@ export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me
 export const identify=(signal?:AbortSignal)=>request('/me',meSchema,undefined,signal);
 export const errorMessage=(error:unknown)=>error instanceof TeachingError?error.message:'连接中断或响应无效，请重新连接后核对。';
 
+const interventionBase=(courseId:number)=>'/courses/'+courseId+'/interventions';
+export const interventionPath=(courseId:number,itemId:string)=>interventionBase(courseId)+'/'+encodeURIComponent(itemId);
+export function interventionsPath(courseId:number,page=1,interventionId?:string){
+ const params=new URLSearchParams({page:String(page),pageSize:'20'});
+ if(interventionId)params.set('interventionId',interventionId);
+ return interventionBase(courseId)+'?'+params.toString();
+}
+
 export function destination(command:Command){
  switch(command.kind){
   case 'batch':return '/assignment-batches';
@@ -45,6 +53,9 @@ export function destination(command:Command){
   case 'reply':return '/courses/'+command.courseId+'/replies';
   case 'quiz':return '/courses/'+command.courseId+'/quiz-attempts';
   case 'progress':return '/courses/'+command.courseId+'/resource-progress';
+  case 'intervene':return interventionBase(command.courseId);
+  case 'learn':return interventionBase(command.courseId)+'/study';
+  case 'receive':case 'retest':case 'feedback':return interventionBase(command.courseId)+'/'+command.kind;
  }
 }
 
@@ -70,9 +81,11 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,{courseId,assignm
  const [target]=receipt.targets;
  if('courseId' in command){
   const {body}=command;
+  const learningId='interventionId' in body?body.interventionId:'itemId' in body?body.itemId:
+   'resourceId' in body?body.resourceId:body.questionId;
   return receipt.targets.length===1&&target.courseId===courseId&&command.courseId===courseId&&
    target.assignmentId===undefined&&target.workId===undefined&&
-   target.learningId===('resourceId' in body?body.resourceId:body.questionId)&&
+   target.learningId===learningId&&
    target.revision===('expectedRevision' in body?body.expectedRevision+1:1)&&
    target.version===('version' in body?body.version:undefined);
  }
@@ -91,7 +104,19 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,{courseId,assignm
 // allowing a retry, including a student's membership in the teacher's class.
 export async function verifyScope(me:Me,attempt:Attempt,context:Context){
  const {command}=attempt;
- if('courseId' in command){
+ if(command.kind==='intervene'){
+  const {courseId,body}=command;
+  const catalog=await request(interventionsPath(courseId),interventionsSchema,me);
+  const parent=body.parentId?await request(interventionPath(courseId,body.parentId),interventionSchema,me):undefined;
+  if(me.role==='教师端'&&courseId===context.courseId&&catalog.courseId===courseId&&
+   (!body.studentId||catalog.students.some(s=>s.id===body.studentId))&&
+   (!parent||parent.id===body.parentId&&parent.courseId===courseId&&parent.studentId===body.studentId))return;
+ }else if('itemId' in command.body&&'courseId' in command){
+  const {itemId}=command.body;
+  const item=await request(interventionPath(command.courseId,itemId),interventionSchema,me);
+  if(me.role==='学生端'&&item.id===itemId&&item.studentId===me.userId&&
+   item.courseId===command.courseId&&item.courseId===context.courseId)return;
+ }else if('courseId' in command){
   const questionId=command.kind==='reply'?command.body.questionId:undefined;
   const section=command.kind==='quiz'?'quiz':command.kind==='progress'?'resources':'questions';
   const data=await request(learningPath(command.courseId,section,1,questionId),learningSchema,me);

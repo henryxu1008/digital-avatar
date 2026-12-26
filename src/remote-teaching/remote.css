@@ -96,6 +96,20 @@ body { margin: 0 }
 .rt-metrics strong, .rt-learning-totals strong { font-size: 24px; color: var(--accent) }
 .rt-learning-totals div { background: #f1f5fb }
 .rt-learning-totals strong { color: #34558c }
+.rt-badge { padding: 1px 7px; border-radius: 14px; background: #a63b23; color: white; font-size: 12px }
+.rt-effect { margin-block: 20px }
+.rt-effect-metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-block: 10px }
+.rt-effect-metrics div { background: #f5f5fa; padding: 12px; border-radius: 10px }
+.rt-effect-metrics strong { color: #4f4f88; font-size: 19px }
+.rt-intervention-list { margin-top: 12px }
+.rt-intervention-list > button {
+ display: grid; width: 100%; justify-content: stretch; gap: 6px; font-weight: 400; text-align: left;
+ padding: 18px 10px; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+}
+.rt-intervention-list .rt-copy { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.rt p.rt-message { padding: 14px; border-radius: 10px; background: #eef6f9; margin-block: 20px }
+.rt-comparison { border-top: 1px solid var(--line); margin-block: 18px; padding-top: 12px }
+.rt-links { margin-top: 18px }
 .rt-personal { grid-column: 1/-1 }
 .rt-table { margin: 12px 0 28px; overflow-x: auto }
 .rt-table table { width: 100%; border-collapse: collapse; font-size: 14px }
@@ -139,7 +153,7 @@ body { margin: 0 }
  .rt-item svg { display: none }
  .rt .rt-item > div:first-child { grid-column: 1/-1 }
  .rt-pair { grid-template-columns: 1fr }
- .rt-metrics, .rt-learning-totals { grid-template-columns: 1fr 1fr; gap: 8px }
+ .rt-metrics, .rt-learning-totals, .rt-effect-metrics { grid-template-columns: 1fr 1fr; gap: 8px }
  .rt-metrics div, .rt-learning-totals div, .rt fieldset { padding: 12px }
  .rt-table td, .rt-table th { padding-inline: 8px }
  .rt-chart small { font-size: 11px }

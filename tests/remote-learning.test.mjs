@@ -1,34 +1,10 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
-import {setTimeout as delay} from 'node:timers/promises';
+import {contend} from './teaching-postgres.mjs';
 import {teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
-
-// A SHARE lock allows both requests to read the same version before either
-// can INSERT or UPDATE. The database is dedicated to this test.
-async function contend(pool,lock,commands){
- const client=await pool.connect();
- let running,waiting=0;
- try{
-  await client.query('BEGIN');
-  await client.query(lock);
-  running=Promise.all(commands.map(send=>send()));
-  for(let i=0;i<200;i++){
-   const {rows}=await pool.query(`SELECT count(*)::int AS n FROM pg_stat_activity
-    WHERE datname=current_database() AND wait_event_type='Lock' AND state='active'`);
-   waiting=rows[0].n;
-   if(waiting>=commands.length)break;
-   await delay(25);
-  }
- }finally{
-  try{await client.query('ROLLBACK')}finally{client.release()}
- }
- const results=await running;
- assert.ok(waiting>=commands.length,'all contenders must have reached PostgreSQL');
- return results;
-}
 
 test('course learning across HTTP clients, PostgreSQL transactions and service restart',async t=>{
  const {request,restart,pool,courseId,otherCourseId}=await teachingTestServer(t,{browser:false});

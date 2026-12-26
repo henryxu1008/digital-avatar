@@ -6,11 +6,13 @@ import {TeachingError,fail} from './context.ts';
 import type {Actor} from './context.ts';
 import {me,listWorks,getWork,study} from './read.ts';
 import {learning,quizHistory} from './learning-read.ts';
+import {interventions,intervention} from './intervention-read.ts';
 import {execute,getReceipt} from './commands.ts';
 import {
  batchSchema,submitSchema,gradeSchema,publishSchema,deadlineSchema,
  meSchema,listSchema,workSchema,studySchema,receiptSchema,
  learningSchema,quizHistorySchema,askSchema,replySchema,quizSchema,progressSchema,
+ interventionsSchema,interventionSchema,interveneSchema,receiveSchema,learnSchema,retestSchema,feedbackSchema,
 } from '../../shared/teaching-api.ts';
 
 type Env={Variables:{actor:Actor}};
@@ -88,6 +90,38 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/study',
   request:{headers,params:courseParams,query:daysQuery},responses:response(studySchema)}),
   async c=>c.json(studySchema.parse(await study(pool,c.get('actor'),c.req.valid('param').courseId,c.req.valid('query').days)),200));
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/interventions',
+  request:{headers,params:courseParams,query:pageQuery.extend({interventionId:z.uuid().optional()})},
+  responses:response(interventionsSchema)}),async c=>{
+  const {page,pageSize,interventionId}=c.req.valid('query');
+  const result=await interventions(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize,interventionId);
+  return c.json(interventionsSchema.parse(result),200);
+ });
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/interventions/{itemId}',
+  request:{headers,params:courseParams.extend({itemId:z.uuid()})},responses:response(interventionSchema)}),async c=>{
+  const {courseId,itemId}=c.req.valid('param');
+  return c.json(interventionSchema.parse(await intervention(pool,c.get('actor'),courseId,itemId)),200);
+ });
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/interventions',
+  request:{headers:write,params:courseParams,body:payload(interveneSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'intervene',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/interventions/receive',
+  request:{headers:write,params:courseParams,body:payload(receiveSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'receive',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/interventions/study',
+  request:{headers:write,params:courseParams,body:payload(learnSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'learn',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/interventions/retest',
+  request:{headers:write,params:courseParams,body:payload(retestSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'retest',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/interventions/feedback',
+  request:{headers:write,params:courseParams,body:payload(feedbackSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'feedback',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/learning',
   request:{headers,params:courseParams,query:pageQuery.extend({
    questionId:z.uuid().optional(),section:z.enum(['questions','quiz','resources']).optional(),

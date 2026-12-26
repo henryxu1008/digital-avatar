@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {receiptSchema} from '../shared/teaching-api.ts';
-import {destination,matchesReceipt} from '../src/remote-teaching/client.ts';
+import {actorKey,destination,matchesReceipt,TeachingError,verifyScope} from '../src/remote-teaching/client.ts';
 
 const assignmentId=randomUUID(),otherAssignmentId=randomUUID(),itemId=randomUUID();
 const courseId=7,workId=12;
@@ -74,6 +74,64 @@ const learningCommands=[
  ['quiz-attempts',{kind:'quiz',courseId,body:{questionId:'q1',version:4,selected:0,expectedRevision:2}}],
  ['resource-progress',{kind:'progress',courseId,body:{resourceId:'r1',version:5,percent:80,expectedRevision:3}}],
 ];
+const interventionId=randomUUID();
+const interventionCommands=[
+ ['',{kind:'intervene',courseId,body:{interventionId,rosterVersion:3,wholeClass:true,kind:'复习资料',message:'阅读第一章'}}],
+ ['/receive',{kind:'receive',courseId,body:{itemId,expectedRevision:1}}],
+ ['/study',{kind:'learn',courseId,body:{itemId,expectedRevision:2}}],
+ ['/retest',{kind:'retest',courseId,body:{itemId,expectedRevision:3,selected:0,expectedAttemptRevision:21}}],
+ ['/feedback',{kind:'feedback',courseId,body:{itemId,expectedRevision:4,feedback:'已明白'}}],
+];
+for(const [path,command] of interventionCommands){
+ test(command.kind+' receipt confirms the intervention or its recipient, never an unrelated quiz or assignment',()=>{
+  assert.equal(destination(command),'/courses/'+courseId+'/interventions'+path);
+  const revision=(command.body.expectedRevision??0)+1;
+  const learningId=command.kind==='intervene'?interventionId:itemId;
+  const target={courseId,learningId,revision};
+  const accepts=verifier(command,[target],{courseId});
+  assert.equal(accepts([target,target]),false);
+  for(const patch of [
+   {courseId:8},{learningId:learningId===itemId?interventionId:itemId},{learningId:undefined},
+   {revision:revision-1},{revision:revision+1},{revision:22},{assignmentId},{workId},{version:1},
+  ])assert.equal(accepts([{...target,...patch}]),false,JSON.stringify(patch));
+  const requestId=randomUUID();
+  assert.equal(matchesReceipt({requestId,kind:command.kind,targets:[target]},
+   {id:requestId,command:{...command,courseId:8}},{courseId}),false,'wrong journal course');
+ });
+}
+
+test('a missing intervention receipt requires a fresh check of the recipient and the parent item',async t=>{
+ const teacher={school:'school',role:'教师端',userId:'T001'};
+ const student={school:'school',role:'学生端',userId:'S001'};
+ const item={id:itemId,interventionId,courseId,studentId:student.userId,studentName:'学生甲',revision:5,
+  teacherId:teacher.userId,teacherName:'教师甲',kind:'复习资料',message:'阅读第一章',createdAt:committedAt,wholeClass:true};
+ const data={courseId,page:1,pageSize:20,total:0,items:[],students:[{id:student.userId,name:item.studentName}],
+  resources:[],quizzes:[],effect:{sent:0,received:0,learned:0,assignedRetests:0,retested:0,
+   feedbackCount:0,comparable:0,beforeCorrect:0,afterCorrect:0,improved:0}};
+ const requests=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  requests.push({url,method:options.method,actor:options.headers['X-Teaching-Actor']});
+  return Response.json(url.endsWith('/'+itemId)?item:data);
+ });
+ const command=interventionCommands[0][1];
+ const follow={...command,body:{...command.body,wholeClass:undefined,studentId:'S001',parentId:itemId}};
+ const check=(actor,command)=>verifyScope(actor,{command},{courseId});
+ const denied=error=>error instanceof TeachingError&&error.status===404;
+ await check(teacher,follow);
+ assert.equal(requests.length,2);
+ assert.ok(requests.every(r=>r.method==='GET'&&r.actor===actorKey(teacher)));
+ assert.ok(requests[0].url.includes('/interventions?'));
+ assert.ok(requests[1].url.endsWith('/interventions/'+itemId));
+ data.students=[];
+ await assert.rejects(check(teacher,follow),denied);
+ await assert.rejects(check(teacher,{...follow,body:{...follow.body,parentId:undefined}}),denied);
+ data.students=[{id:'S001',name:item.studentName}];
+ for(const [,step] of interventionCommands.slice(1))await check(student,step);
+ assert.equal(requests.at(-1).actor,actorKey(student));
+ item.studentId='S002';
+ await assert.rejects(check(teacher,follow),denied);
+ for(const [,step] of interventionCommands.slice(1))await assert.rejects(check(student,step),denied);
+});
 for(const [path,command] of learningCommands){
  test(command.kind+' recovery binds its course, learning object, content version and next revision',()=>{
   assert.equal(destination(command),'/courses/'+courseId+'/'+path);

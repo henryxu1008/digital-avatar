@@ -1,41 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {setTimeout as delay} from 'node:timers/promises';
+import {contend} from './teaching-postgres.mjs';
 import {teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 
-// Keep competing commands inside their transactions until PostgreSQL confirms
-// both are blocked. A sequential pair of writes cannot pass this assertion.
-async function contend(pool,workId,commands,onBlocked){
- const client=await pool.connect();
- let running,waiting=0;
- try{
-  await client.query('BEGIN');
-  await client.query('SELECT id FROM teaching.works WHERE id=$1 FOR NO KEY UPDATE',[workId]);
-  running=Promise.all(commands.map(command=>command()));
-  for(let i=0;i<200;i++){
-   const result=await pool.query(`SELECT count(*)::int AS n FROM pg_stat_activity
-    WHERE datname=current_database() AND wait_event_type='Lock' AND state='active'`);
-   waiting=result.rows[0].n;
-   if(waiting>=commands.length)break;
-   await delay(25);
-  }
-  if(onBlocked&&waiting===commands.length){
-   await onBlocked(client);
-   await client.query('COMMIT');
-  }else await client.query('ROLLBACK');
- }catch(error){
-  await client.query('ROLLBACK');
-  throw error;
- }finally{
-  client.release();
- }
- const results=await running;
- assert.ok(waiting>=commands.length,'all commands must reach the database before the lock is released');
- return results;
-}
+const workLock=id=>({text:'SELECT id FROM teaching.works WHERE id=$1 FOR NO KEY UPDATE',values:[id]});
 
 test('cross-device teaching through the production HTTP server and PostgreSQL',async t=>{
  const {request,restart,courseId,otherCourseId,pool}=await teachingTestServer(t,{browser:false});
@@ -130,7 +101,7 @@ test('cross-device teaching through the production HTTP server and PostgreSQL',a
  });
 
  await t.test('double submission, connection loss and a process restart recover the same committed result',async()=>{
-  const [first,duplicate]=await contend(pool,workId,[postSubmission,postSubmission]);
+  const [first,duplicate]=await contend(pool,workLock(workId),[postSubmission,postSubmission]);
   assert.equal(first.status,200);
   assert.deepEqual(first.data,duplicate.data);
   assert.equal(first.data.targets[0].revision,initial.revision+1);
@@ -182,7 +153,7 @@ test('cross-device teaching through the production HTTP server and PostgreSQL',a
   }};
   // Move only the fixture cutoff to the instant between the start of the
   // blocked transaction and its final conditional update. No wall-clock sleeps.
-  const [late]=await contend(pool,id,[
+  const [late]=await contend(pool,workLock(id),[
    ()=>request('S003','/works/'+id+'/submissions',{key,body}),
   ],client=>client.query('UPDATE teaching.works SET due_at=clock_timestamp() WHERE id=$1',[id]));
   assert.equal(late.status,409);
@@ -201,7 +172,7 @@ test('cross-device teaching through the production HTTP server and PostgreSQL',a
   const bodies=[grade('第一位教师意见',48.25),grade('第二位教师意见',50.12)];
   await expect(400,T,path+'/grades',{body:grade('error',60.01)});
   await expect(409,T,path+'/publication',{body:{expectedRevision:work.revision}});
-  const results=await contend(pool,workId,[T,second].map((user,i)=>()=>request(user,path+'/grades',{key:gradeKeys[i],body:bodies[i]})));
+  const results=await contend(pool,workLock(workId),[T,second].map((user,i)=>()=>request(user,path+'/grades',{key:gradeKeys[i],body:bodies[i]})));
   assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
   const winner=results.findIndex(r=>r.status===200);
   winningTeacher=[T,second][winner];
@@ -217,7 +188,7 @@ test('cross-device teaching through the production HTTP server and PostgreSQL',a
   assert.equal('score' in (await get(S,list)).items[0],false);
   assert.equal((await get(T,study)).average,null);
   const publish={expectedRevision:graded.revision};
-  const publishes=await contend(pool,workId,[T,second].map(user=>()=>request(user,path+'/publication',{body:publish})));
+  const publishes=await contend(pool,workLock(workId),[T,second].map(user=>()=>request(user,path+'/publication',{body:publish})));
   assert.deepEqual(publishes.map(r=>r.status).sort(),[200,409]);
   const released=await get(S,path);
   assert.equal(released.status,'已发布');
