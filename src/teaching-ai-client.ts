@@ -1,23 +1,38 @@
 import type {Model,Store,User} from './identity';
-import type {DocumentHit} from './course-file-meta';
 import type {GrsaiMessage,GrsaiResult} from './grsai-client';
-import type {TeachingMode} from './teaching-intelligence';
 import {courseIds} from './identity';
 import {courseAIConfig,courseAIGateway} from './course-ai-gateway';
 import {studentModelReady} from './student-ai-client';
 import {isLocalConnection,modelConnection,requestModelConnection} from './model-connection';
+import type {TeachingRequest,PendingTeachingRequest} from './teaching-turn-recovery';
+import {reserveTeachingRequest,teachingInput,teachingReceiptQuery,withTeachingLock} from './teaching-turn-recovery';
 
-export async function requestTeachingAI(store:Store,user:User,courseId:number,model:Model,mode:TeachingMode,
- question:string,hits:DocumentHit[],messages:GrsaiMessage[],signal:AbortSignal,assertCurrent?:()=>void):Promise<GrsaiResult>{
+export async function lookupTeachingReceipt(request:PendingTeachingRequest,signal:AbortSignal){
+ const query=await teachingReceiptQuery(request);
+ const receipt=await courseAIGateway<{state:'pending'|'unknown'}|{state:'complete';result:GrsaiResult&{digest:string}}>(
+  'course-ai-teaching-receipt',query,signal);
+ if(receipt.state==='pending'||receipt.state==='unknown')return receipt;
+ if(receipt.state!=='complete'||receipt.result?.digest!==query.digest||typeof receipt.result.text!=='string')
+  throw Error('教学回执与原请求不匹配，请核对用量。');
+ return receipt;
+}
+
+export async function requestTeachingAI(store:Store,user:User,model:Model,request:TeachingRequest,
+ messages:GrsaiMessage[],signal:AbortSignal,retry:PendingTeachingRequest|null,assertCurrent:()=>void):Promise<GrsaiResult>{
+ const {courseId,id}=request;
  const connection=modelConnection(model);
- if(!connection||!courseIds(store,user).includes(courseId))throw Error('课程模型或授权不可用。');
- assertCurrent?.();
- if(import.meta.env.DEV&&isLocalConnection(connection))
+ if(!connection||request.userId!==user.id||request.modelId!==model.id||!courseIds(store,user).includes(courseId))throw Error('课程模型或授权不可用。');
+ assertCurrent();
+ if(!retry&&import.meta.env.DEV&&isLocalConnection(connection))
   return requestModelConnection(connection,model.name,'',messages,signal,true);
  const config=await courseAIConfig(model.id,signal);
  if(!studentModelReady(model,config)||!config)throw Error('平台模型未发布或配置已变更，请联系管理员。');
- assertCurrent?.();
- const input=JSON.stringify({question,mode,sources:hits.map((h,i)=>({id:'D'+(i+1),material:h.material,section:h.label,text:h.excerpt}))});
- return courseAIGateway<GrsaiResult>('course-ai-teaching',{modelId:model.id,revision:config.revision,courseId,id:crypto.randomUUID(),input,
+ const input=teachingInput(request);
+ await withTeachingLock(user.id,courseId,()=>{
+  signal.throwIfAborted();
+  assertCurrent();
+  reserveTeachingRequest(localStorage,request,config.revision,retry);
+ });
+ return courseAIGateway<GrsaiResult>('course-ai-teaching',{modelId:model.id,revision:config.revision,courseId,id,input,
   ...(import.meta.env.DEV?{localDemoCourseIds:courseIds(store,user)}:{})},signal);
 }

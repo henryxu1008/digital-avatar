@@ -1,5 +1,5 @@
-import type {Store,User,CourseChat} from './identity.ts';
-import {activeUser,courseIds,roundPoints,visibleCourseChats,emptyPersonal} from './identity.ts';
+import type {Store,User,CourseChat,StudyInsightKind} from './identity.ts';
+import {activeUser,courseIds,roundPoints,visibleCourseChats,emptyPersonal,matchesTeachingUsage,studyInsightKindForQuestion} from './identity.ts';
 import type {DocumentSection,DocumentHit} from './course-file-meta.ts';
 import {resolveModelRoute} from './model-routing.ts';
 import {modelPointRates} from './model-point-pricing.ts';
@@ -11,7 +11,8 @@ import {formatTeachingResponse} from './teaching-response-format.ts';
 export type TeachingMode='备课'|'出题'|'答疑'|'批阅'|'学情分析';
 export type TeachingQuiz={point:string;question:string;options:string[];correct:number;explanation:string;material:string};
 export type TeachingResult={answer:string;lesson?:string;quizzes:TeachingQuiz[];qa?:{question:string;answer:string};citations:DocumentHit[]};
-export type TeachingUsage={id:string;userId:string;courseId:number;modelId:number;model:string;inputTokens:number;outputTokens:number;points:number;time:string};
+export type TeachingUsage={id:string;userId:string;courseId:number;modelId:number;model:string;inputTokens:number;outputTokens:number;points:number;time:string;mode?:TeachingMode;studyInsightKind?:StudyInsightKind};
+export type TeachingTurnInput={id:string;courseId:number;mode:TeachingMode;question:string;hits:DocumentHit[];modelId:number;modelFingerprint:string;result:GrsaiResult&{points?:number};qaRequest?:CourseChat['qaRequest'];studyInsightKind?:StudyInsightKind};
 export type TeachingFile={material:string;assetId:string;sections:DocumentSection[]};
 export const teachingScenes={备课:'课前预习',出题:'考前冲刺',答疑:'课堂答疑',批阅:'作业辅导',学情分析:'课前预习'} as const;
 const instructions:Record<TeachingMode,string>={
@@ -96,27 +97,56 @@ export function teachingQuote(messages:GrsaiMessage[],rates:{inputRate:string;ou
  const bytes=new TextEncoder().encode(messages.map(m=>m.content).join('\n')).length;
  return cost(bytes+256,4096,rates);
 }
-export function commitTeachingTurn(s:Store,u:User,input:{id:string;courseId:number;mode:TeachingMode;question:string;hits:DocumentHit[];modelId:number;modelFingerprint:string;result:GrsaiResult;qaRequest?:CourseChat['qaRequest']}):Store{
+type TeachingTurnIdentity=Pick<TeachingTurnInput,'id'|'courseId'|'modelId'|'mode'|'question'|'studyInsightKind'>;
+const chatMode=(mode:TeachingMode)=>mode==='学情分析'?mode:teachingScenes[mode];
+// Existing callers predate the explicit kind and only sent automatic summaries.
+const insightKind=(input:TeachingTurnIdentity)=>input.studyInsightKind??(input.mode==='学情分析'?'summary':undefined);
+export function isTeachingTurnCommitted(s:Store,u:User,input:TeachingTurnIdentity){
+ const actor=activeUser(s,u.id);
+ if(actor?.role!=='教师端'||!input.id)return false;
+ const usage=s.teachingUsage?.find(t=>t.id===input.id);
+ if(!usage||usage.userId!==actor.id||usage.courseId!==input.courseId||usage.modelId!==input.modelId||
+  usage.mode!==input.mode||usage.studyInsightKind!==insightKind(input))return false;
+ return visibleCourseChats(s,actor,input.courseId,{includeStudyInsight:true}).some(m=>
+  m.teachingRequestId===input.id&&m.mode===chatMode(input.mode)&&m.studyInsightKind===usage.studyInsightKind&&
+  m.q===input.question&&!!m.teachingResult&&m.teachingResult.answer===m.a&&matchesTeachingUsage(m,usage));
+}
+export function commitTeachingTurn(s:Store,u:User,input:TeachingTurnInput,{remoteAccountCredits=false}:{remoteAccountCredits?:boolean}={}):Store{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===input.courseId);
- if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(course.id)||!input.id||!input.question.trim()||input.question.length>2000||
-  !input.hits.length&&input.mode!=='学情分析'||input.hits.some(h=>!course.materials.includes(h.material)||course.materialAssets?.[h.material]?.id!==h.assetId)||
+ const studyInsightKind=insightKind(input);
+ if(input.mode==='学情分析'){
+  if(input.hits.length||input.qaRequest||studyInsightKind!==studyInsightKindForQuestion(input.question))return s;
+ }else if(studyInsightKind!==undefined||!input.hits.length)return s;
+ if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(course.id)||!input.id||!input.question.trim()||input.question.length>2000||!input.result.model||
+  input.hits.some(h=>!course.materials.includes(h.material)||course.materialAssets?.[h.material]?.id!==h.assetId)||
   contentBlocked(s,input.question,'对话输入')||contentBlocked(s,input.result.text,'对话输出'))return s;
  const route=resolveModelRoute(s,actor,teachingScenes[input.mode],course.id,true),model=s.models.find(m=>m.id===input.modelId);
  if(route.modelId!==input.modelId||!model||JSON.stringify(model)!==input.modelFingerprint)return s;
  const rates=modelPointRates(s,model.id),{inputTokens,outputTokens}=input.result;
  if(!rates||!Number.isSafeInteger(inputTokens)||inputTokens<0||!Number.isSafeInteger(outputTokens)||outputTokens<0)return s;
  if((s.teachingUsage||[]).some(x=>x.id===input.id))return s;
- const points=cost(inputTokens,outputTokens,rates),p=s.personal[actor.id]||emptyPersonal();
- const parts=debitParts(p.ledger,points);
- if(!Number.isFinite(points)||points<0||!parts||p.points<points)return s;
+ // The shared gateway bills in 1/10,000 point units, with a one-unit minimum.
+ // Direct development connections do not issue a gateway receipt.
+ const charged=input.result.points;
+ if(remoteAccountCredits&&charged===undefined)return s;
+ if(charged!==undefined&&charged!==Math.max(1,Math.round((inputTokens*Number(rates.inputRate)+outputTokens*Number(rates.outputRate))*10))/10000)return s;
+ const points=charged??cost(inputTokens,outputTokens,rates),p=s.personal[actor.id]||emptyPersonal();
+ if(!Number.isFinite(points)||points<0)return s;
  const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1),...(p.courseChats||[]).map(c=>c.time+1));
+ // The account snapshot may already reflect the gateway debit when a lost
+ // reply is recovered. Only a local wallet needs pricing applied here.
+ let personal=p;
+ if(!remoteAccountCredits){
+  const parts=debitParts(p.ledger,points);
+  if(!parts||p.points<points)return s;
+  personal={...p,points:roundPoints(p.points-points),
+   ledger:[{id:time,amount:-points,reason:'AI教学助手 · '+input.mode,courseId:course.id,walletParts:parts},...p.ledger]};
+ }
  const result=parseTeachingResult(input.result.text,input.hits);
  const sources=[...new Set(input.hits.map(h=>h.material))];
- const chat:CourseChat={courseId:course.id,q:input.question,a:result.answer,mode:input.mode==='学情分析'?'学情分析':teachingScenes[input.mode],time,sources,...(input.qaRequest?{qaRequest:input.qaRequest}:{}),
+ const chat:CourseChat={courseId:course.id,q:input.question,a:result.answer,mode:chatMode(input.mode),time,sources,teachingRequestId:input.id,studyInsightKind,...(input.qaRequest?{qaRequest:input.qaRequest}:{}),
   sourceVersions:Object.fromEntries(input.hits.map(h=>[h.material,h.assetId])),teachingResult:result,
   modelUsage:{model:input.result.model,points,inputTokens,outputTokens}};
- const usage:TeachingUsage={id:input.id,userId:actor.id,courseId:course.id,modelId:model.id,model:input.result.model,inputTokens,outputTokens,points,time:new Date(time).toISOString()};
- return {...s,teachingUsage:[usage,...(s.teachingUsage||[])],personal:{...s.personal,[actor.id]:{...p,points:roundPoints(p.points-points),
-  ledger:[{id:time,amount:-points,reason:'AI教学助手 · '+input.mode,courseId:course.id,walletParts:parts},...p.ledger],
-  courseChats:[...(p.courseChats||[]),chat]}}};
+ const usage:TeachingUsage={id:input.id,userId:actor.id,courseId:course.id,modelId:model.id,mode:input.mode,studyInsightKind,model:input.result.model,inputTokens,outputTokens,points,time:new Date(time).toISOString()};
+ return {...s,teachingUsage:[usage,...(s.teachingUsage||[])],personal:{...s.personal,[actor.id]:{...personal,courseChats:[...(p.courseChats||[]),chat]}}};
 }

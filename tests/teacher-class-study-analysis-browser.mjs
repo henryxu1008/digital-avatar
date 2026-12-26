@@ -99,7 +99,7 @@ try{
  await page.getByRole('button',{name:/打开 AI 学情分析/}).click();
  const teaching=page.locator('.teach-workspace');await teaching.getByRole('heading',{name:'教学工作台'}).waitFor();
  const prefill=teaching.getByLabel('教学问题');
- await prefill.waitFor();
+ await page.waitForFunction(()=>document.querySelector('.teach-workspace textarea[aria-label="教学问题"]')?.value.includes('匿名课程学情数据：'));
  const prompt=await prefill.inputValue();
  assert.ok(prompt.includes('匿名课程学情数据'));
  const report=JSON.parse(prompt.split('匿名课程学情数据：')[1]);
@@ -129,7 +129,8 @@ try{
  // with synthetic status metadata only. The second guard denies the send.
  mockStatus=true;
  const handoff=await page.evaluate(async({model,prompt})=>{const {requestTeachingAI}=await import('/src/teaching-ai-client.ts');const store=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),teacher=store.users.find(u=>u.id==='T001');let checks=0;
-  try{await requestTeachingAI(store,teacher,1,model,'学情分析',prompt,[],[{role:'user',content:prompt}],new AbortController().signal,()=>{if(++checks===2)throw Error('fixture-scope-changed')});return {checks,unexpected:true}}catch(e){return {checks,error:e.message}}},{model,prompt:currentPrompt});
+  const request={id:crypto.randomUUID(),userId:teacher.id,courseId:1,modelId:model.id,modelFingerprint:JSON.stringify(model),mode:'学情分析',studyInsightKind:'summary',question:prompt,prompt,hits:[]};
+  try{await requestTeachingAI(store,teacher,model,request,[{role:'user',content:prompt}],new AbortController().signal,null,()=>{if(++checks===2)throw Error('fixture-scope-changed')});return {checks,unexpected:true}}catch(e){return {checks,error:e.message}}},{model,prompt:currentPrompt});
  mockStatus=false;assert.deepEqual(handoff,{checks:2,error:'fixture-scope-changed'});assert.equal(statusRequests,1);
  // A confirmed automatic summary is not yet sent while capability metadata
  // is being read. Leaving its workspace must stop that unsent handoff.

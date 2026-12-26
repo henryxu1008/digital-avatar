@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {scopedState,classesFor,studyInterventionsFor,noticeClassIds} from './identity';
+import {scopedState,classesFor,studyInterventionsFor,studyInterventionStudentIds,noticeClassIds} from './identity';
 import type {Store,User,Work} from './identity';
 import {experimentRunsFor,experimentAssignmentsFor} from './experiments';
 import {ConversationHome} from './conversation-home';
@@ -49,7 +49,7 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  {!noticeClasses.length&&<p className="muted">暂无有启用学生的授权班级，请先维护班级名单。</p>}
  <TeachingNoticeList notices={notices} store={store} user={user} onWithdraw={onWithdraw}/></section>
  <section className="home-panel home-priority-advice"><HomePanelHeading title="干预反馈" icon={<HomeIcon kind="advice"/>} count={feedback.length} action={feedback.length>2&&<button className="text-link" aria-expanded={showFeedback} onClick={()=>{setShowFeedback(!showFeedback);setFeedbackPage(0)}}>{showFeedback?'收起反馈':'查看全部反馈 →'}</button>}/>
- {(showFeedback?feedback.slice(currentFeedbackPage*8,currentFeedbackPage*8+8):feedback.slice(0,2)).map(t=><div className="home-task-row" key={t.id}><div><b>{courseName(t.courseId)} · {student(t.studentId)}</b><small>{t.feedback}</small></div><button onClick={()=>onFollowUp(t.courseId,t.studentId)}>发起后续答疑</button></div>)}
+ {(showFeedback?feedback.slice(currentFeedbackPage*8,currentFeedbackPage*8+8):feedback.slice(0,2)).map(t=><div className="home-task-row" key={t.id}><div><b>{courseName(t.courseId)} · {student(t.studentId)}</b><small>{t.feedback}</small></div><button disabled={!studyInterventionStudentIds(store,user,t.courseId).includes(t.studentId)} onClick={()=>onFollowUp(t.courseId,t.studentId)}>发起后续答疑</button></div>)}
  {showFeedback&&feedbackPages>1&&<div className="cockpit-pagination"><button disabled={!currentFeedbackPage} onClick={()=>setFeedbackPage(currentFeedbackPage-1)}>上一页</button><span>{currentFeedbackPage+1} / {feedbackPages}</span><button disabled={currentFeedbackPage>=feedbackPages-1} onClick={()=>setFeedbackPage(currentFeedbackPage+1)}>下一页</button></div>}
  {!feedback.length&&<p className="muted">暂无学生干预反馈。</p>}</section></div></div></div>
 }

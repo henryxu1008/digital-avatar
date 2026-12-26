@@ -1,15 +1,25 @@
-import {STORE_KEY} from './identity.ts';
+import {STORE_KEY,decodeStoredData,initialStore} from './identity.ts';
 import type {Store} from './identity.ts';
 
-export function validStoredData(raw:string|null){
+type Reader=Pick<Storage,'getItem'>;
+type LocalSnapshot={raw:string|null;store:Store;issue:'invalid'|'unavailable'|null};
+
+export function validStoredData(raw:string|null,storage?:Reader){
  if(raw===null)return true;
- try{const data=JSON.parse(raw);return !!data&&['users','orgs','classes','courses','works','models','notices','audits'].every(k=>Array.isArray(data[k]))&&!!data.personal&&typeof data.personal==='object'&&!Array.isArray(data.personal)
-  &&data.users.every((u:unknown)=>!!u&&typeof u==='object'&&typeof (u as {id?:unknown}).id==='string'&&typeof (u as {role?:unknown}).role==='string')
-  &&Object.values(data.personal).every((p:unknown)=>{if(!p||typeof p!=='object')return false;const v=p as {points?:unknown;ledger?:unknown;avatars?:unknown};return typeof v.points==='number'&&Number.isFinite(v.points)&&Array.isArray(v.ledger)&&Array.isArray(v.avatars)});
- }catch{return false}
+ try{decodeStoredData(raw,storage);return true}catch{return false}
 }
-export function inspectLocalStorage(storage:Pick<Storage,'getItem'>):'invalid'|'unavailable'|null{
- try{return validStoredData(storage.getItem(STORE_KEY))?null:'invalid'}catch{return 'unavailable'}
+// Read once so the recovery flag and the write baseline describe the very
+// same record. The temporary fallback must stay blocked until user recovery.
+export function readLocalSnapshot(storage?:Reader):LocalSnapshot{
+ let raw:string|null;
+ try{storage??=window.localStorage;raw=storage.getItem(STORE_KEY)}
+ catch{return {raw:null,store:initialStore(),issue:'unavailable'}}
+ if(raw===null)return {raw,store:initialStore(),issue:null};
+ try{return {raw,store:decodeStoredData(raw,storage),issue:null}}
+ catch{return {raw,store:initialStore(),issue:'invalid'}}
+}
+export function inspectLocalStorage(storage:Reader){
+ return readLocalSnapshot(storage).issue;
 }
 export function persistStore(storage:Pick<Storage,'setItem'>,store:Store){
  try{storage.setItem(STORE_KEY,JSON.stringify(store));return true}catch{return false}

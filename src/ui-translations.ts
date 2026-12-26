@@ -1,4 +1,6 @@
 export const extraTranslations=`
+课程已解除关联，仅可查看历史干预。|This course is no longer linked to the class. Previous interventions are read-only.
+课程关联或接收范围已变化，未发布教学干预。|The course link or recipient list changed. No intervention was sent.
 官方声音库|Official Voice Library
 正在加载官方音色…|Loading official voices…
 暂无可用官方音色，请联系管理员。|No official voices are available. Contact your administrator.
@@ -2270,4 +2272,10 @@ Token 费率待完善|Token rate needs to be improved
 匿名学情汇总已过期或范围已变化，未发送。请重新生成并核对当前数据。|The anonymous learning summary is stale or its scope has changed. Nothing was sent. Regenerate and review the current data.
 自动汇总需要重新生成并核对，旧汇总不会发送。也可以清空输入后手工提问。|Regenerate and review this automatic summary. The old summary will not be sent. You can also clear the input and ask a question manually.
 重新生成匿名摘要|Regenerate anonymous summary
+有一笔教学请求待核对。查询回执不会再次调用模型。|A teaching request needs review. Checking its receipt will not call the model again.
+核对上次请求|Check previous request
+清除已核对记录|Clear reviewed request
+提交失败，请重试|Submission failed. Please try again.
+请先处理页面顶部的存储提示，再重试。|Resolve the storage warning at the top of the page before retrying.
+保存失败，请检查浏览器存储空间。|Could not save. Check your browser storage.
 `;
