@@ -5,91 +5,22 @@ import {BarChart3,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,Fl
 import {experimentsSchema,experimentRunSchema,type Experiments,type ExperimentRun} from '../../shared/experiment-api';
 import {ExperimentList,ExperimentDetails,canInspectExperimentDraft,type ExperimentRoute} from './Experiments';
 import {ExperimentPlan} from './ExperimentPlan';
-import {interventionSchema,interventionsSchema,learningSchema,listSchema,quizHistorySchema,studySchema,workSchema} from '../../shared/teaching-api';
-import type {Intervention,Interventions,Learning,Me,QuizHistory,Study,TeachingCourse,WorkDetail,WorksPage} from '../../shared/teaching-api';
+import {interventionSchema,interventionsSchema,learningSchema,listSchema,quizHistorySchema,workSchema} from '../../shared/teaching-api';
+import type {Intervention,Interventions,Learning,Me,QuizHistory,TeachingCourse,WorkDetail,WorksPage} from '../../shared/teaching-api';
 import {actorKey,errorMessage,experimentRunPath,experimentsPath,identify,interventionPath,interventionsPath,learningPath,request,TeachingError} from './client';
 import {BatchForm,courseLabel,displayTime,WorkForm} from './Forms';
 import {History,Pagination,Practice,Questions,Resources} from './Learning';
-import {Compose,Effect,inbox,InterventionDetail,InterventionList,type Route} from './Interventions';
+import {Compose,inbox,InterventionDetail,InterventionList,type Route} from './Interventions';
 import {useJournal,commandNames} from './use-journal';
 import type {LearningPage} from './client';
-import type {InterventionFocus,Sync} from './use-journal';
+import type {Sync} from './use-journal';
+import {StudyPage} from './Study';
 import './remote.css';
 
 type Page='list'|'batch'|'study'|'history'|'interventions'|'experiments'|LearningPage|number;
-type Snapshot={me:Me;path:string;page:Page;error?:string;work?:WorkDetail;list?:WorksPage;study?:Study;learning?:Learning;history?:QuizHistory;
+type Snapshot={me:Me;path:string;page:Page;error?:string;work?:WorkDetail;list?:WorksPage;learning?:Learning;history?:QuizHistory;
  experiments?:Experiments;experiment?:ExperimentRun;
  route?:Route;catalog?:Interventions;item?:Intervention};
-const showScore=(n:number|null)=>n===null?'—':n.toFixed(2).replace(/\.00$/,'');
-const accuracy=(correct:number,count:number)=>count?Math.round(correct*1000/count)/10+'%':'—';
-
-function StudyPanel({study,change,start}:{study:Study;change:(days:number)=>void;start?:(student?:string,focus?:InterventionFocus)=>void}){
- const peak=Math.max(1,...study.trend.map(d=>d.submissions));
- const rate=study.assigned?Math.round(study.submitted/study.assigned*100)+'%':'—';
- return <section className="rt-panel">
-  <div className="rt-row rt-end"><h2>作业统计</h2><small>统计于 {displayTime(study.asOf)}（本地时间）</small></div>
-  <div className="rt-metrics">
-   <div><small>已交 / 已分配</small><strong>{study.submitted} / {study.assigned}</strong></div>
-   <div><small>提交率</small><strong>{rate}</strong></div>
-   <div><small>已发布成绩</small><strong>{study.published}</strong></div>
-   <div><small>平均分</small><strong>{showScore(study.average)}</strong></div>
-  </div>
-  <h3>学习概况</h3>
-  <div className="rt-learning-totals" aria-label="学习概况">
-   <div><small>提问次数</small><strong>{study.questions}</strong></div>
-   <div><small>自测尝试</small><strong>{study.quizAttempts}</strong></div>
-   <div><small>最近正确率</small><strong>{accuracy(study.quizCorrect,study.quizAnswered)}</strong></div>
-   <div><small>完成资源</small><strong>{study.resourcesCompleted}</strong></div>
-  </div>
-  <p>自测按每人每题最近一次作答计正确率，包含已下架题目。最近活动　{displayTime(study.lastActivityAt)}</p>
-  <div className="rt-row rt-end"><h3>每日交卷</h3>
-   <select aria-label="交卷统计时段" value={study.days} onChange={e=>change(Number(e.target.value))}>
-    {[7,14,30].map(days=><option key={days} value={days}>近 {days} 天</option>)}
-   </select>
-  </div>
-  <div className="rt-chart" role="list" aria-label="每日交卷份数">
-   {study.trend.map(d=><div role="listitem" key={d.date} aria-label={d.date+' 交卷 '+d.submissions+' 份'} title={d.date+' · '+d.submissions+' 份'}>
-    <span>{d.submissions||''}</span><i style={{height:(d.submissions/peak*86)+'px'}}/>
-    {study.days===7&&<small>{d.date.slice(5).replace('-','/')}</small>}
-   </div>)}
-  </div>
-  <p>按学校时区 {study.timeZone} 统计每日活动。提交率和平均分覆盖当前名单的全部作业，平均分只计已发布成绩。</p>
-  <div className="rt-row rt-end"><h3>活跃趋势</h3><strong>近 {study.days} 天活跃 {study.active} 人</strong></div>
-  <div className="rt-table" tabIndex={0}>
-   <table aria-label="每日学习活动">
-    <thead><tr><th>日期</th><th>活跃人数</th><th>提问</th><th>自测</th><th>完成资源</th><th>交卷</th></tr></thead>
-    <tbody>{study.trend.map(day=><tr key={day.date}>
-     <th scope="row">{day.date}</th><td>{day.active}</td><td>{day.questions}</td>
-     <td>{day.quizzes}</td><td>{day.resources}</td><td>{day.submissions}</td>
-    </tr>)}</tbody>
-   </table>
-  </div>
-  <h3>知识点自测</h3>
-  {!study.knowledge.length?<p>暂无自测记录。</p>:<div className="rt-table" tabIndex={0}>
-   <table aria-label="知识点自测">
-    <thead><tr><th>知识点</th><th>覆盖人数</th><th>答对 / 已答</th><th>最近正确率</th></tr></thead>
-    <tbody>{study.knowledge.map((k,i)=><tr key={i}>
-     <th scope="row">{k.recognized?k.point:'未识别的历史题目'}{k.recognized&&k.material&&<small>{k.material}</small>}
-      {k.recognized&&start&&<button onClick={()=>start(undefined,{point:k.point,material:k.material})}>针对该知识点干预</button>}
-     </th>
-     <td>{k.studentCoverage}</td><td>{k.correct} / {k.answered}</td><td>{accuracy(k.correct,k.answered)}</td>
-    </tr>)}</tbody>
-   </table>
-  </div>}
-  <Effect effect={study.interventionEffect}/>
-  <div className="rt-row rt-end"><h3>个人统计</h3>
-   {start&&<button onClick={()=>start()}>发起班级干预</button>}
-  </div>
-  <div className="rt-results">{study.students.map(s=><div key={s.studentId} className="rt-item">
-   <div><strong>{s.studentName}</strong><small>{s.studentId}</small></div>
-   <div>已交 {s.submitted} / {s.assigned}<small>已发布 {s.published} 份 · 平均分 {showScore(s.average)}</small></div>
-   <div>最近交卷<small>{displayTime(s.lastSubmittedAt)}</small></div>
-   {start&&<button onClick={()=>start(s.studentId)}>发起个人干预</button>}
-   <small className="rt-personal">提问 {s.questions} 次 · 自测 {s.quizAttempts} 次 · 最近正确率 {accuracy(s.quizCorrect,s.quizAnswered)} · 完成资源 {s.resourcesCompleted} 份 · 最近活动 {displayTime(s.lastActivityAt)}</small>
-  </div>)}</div>
-  {!study.students.length&&<p>当前没有学生记录。</p>}
- </section>;
-}
 
 function WorkList({list,open,change}:{list:WorksPage;open:(id:number)=>void;change:(page:number)=>void}){
  return <section className="rt-panel">
@@ -146,7 +77,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
  const [selected,select]=useState(me.courses[0]?.id);
  const course=me.courses.find(c=>c.id===selected)??me.courses[0];
  const admin=me.role==='管理端',home=admin?'experiments':'list';
- const [page,go]=useState<Page>(home),[index,changePage]=useState(1),[days,changeDays]=useState(7);
+ const [page,go]=useState<Page>(home),[index,changePage]=useState(1);
  const [experimentRoute,setExperimentRoute]=useState<ExperimentRoute>({view:'index'});
  function experiment(next:ExperimentRoute){setExperimentRoute(next);go('experiments')}
  const [learningIndex,setLearningIndex]=useState(1),[questionId,setQuestionId]=useState<string>();
@@ -163,10 +94,9 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   setScopeMessage(message);setSnapshot(undefined);changePage(1);setExperimentRoute({view:'index'});go(home);refresh();
  }
  const sync=useJournal(me,refresh,revalidate);
- const path=!course||page==='batch'?'':typeof page==='number'?'/works/'+page:
+ const path=!course||page==='batch'||page==='study'?'':typeof page==='number'?'/works/'+page:
   page==='experiments'?experimentRoute.runId?experimentRunPath(course.id,experimentRoute.runId):experimentsPath(course.id,experimentRoute.page):
   page==='list'?'/courses/'+course.id+'/works?page='+index+'&pageSize=50':
-  page==='study'?'/courses/'+course.id+'/study?days='+days:
   page==='history'?'/courses/'+course.id+'/quiz-history?page='+learningIndex+'&pageSize=20':
   page==='interventions'?route.view==='detail'?interventionPath(course.id,route.itemId):
    route.view==='index'?interventionsPath(course.id,route.page,route.batch):interventionsPath(course.id):
@@ -192,8 +122,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   const controller=new AbortController(),signal=controller.signal;
   async function load(){
    const result:Snapshot={me,path,page};
-   if(page==='study')result.study=await request(path,studySchema,me,signal);
-   else if(page==='experiments'){
+   if(page==='experiments'){
     if(experimentRoute.runId){
      const run=await request(path,experimentRunSchema,me,signal);
      if(run.id!==experimentRoute.runId||run.assignment.courseId!==course.id||run.assignment.id!==run.assignmentId||
@@ -217,7 +146,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
    else if(page==='history')result.history=await request(path,quizHistorySchema,me,signal);
    else if(page==='questions'||page==='quiz'||page==='resources')result.learning=await request(path,learningSchema,me,signal);
    else result.work=await request(path,workSchema,me,signal);
-   if([result.work,result.learning,result.history,result.study,result.catalog,result.item,result.experiment,result.experiments,
+   if([result.work,result.learning,result.history,result.catalog,result.item,result.experiment,result.experiments,
     ...result.experiments?.items??[],...result.experiments?.assignments??[],
     ...result.catalog?.items??[],...result.list?.items??[]].some(item=>item&&item.courseId!==course.id))
     throw new TeachingError(404,'此记录不在当前课程中。');
@@ -247,7 +176,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
     <div className="rt-row">
      <span className="rt-online">{online&&!interrupted&&!disconnected?<Cloud/>:<CloudOff/>}{!online?'离线':disconnected||interrupted?'正在尝试重连':sync.busy?'正在同步':sync.saving?'正在保存草稿':sync.storageError?'本机存储异常':'已连接教学服务'}</span>
      {(!admin||me.knowledgeManager)&&<LibraryButton me={me} tick={tick}/>}
-     <button onClick={refresh} disabled={sync.busy}><RefreshCw/>刷新</button>
+     <button onClick={refresh} disabled={sync.busy||!online}><RefreshCw/>刷新</button>
     </div>
    </div>
    {sync.storageError&&<p role="alert">{sync.storageError}</p>}
@@ -296,7 +225,15 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
       route={route} parent={current.item} navigate={intervene}/>:
      current?.item&&route.view==='detail'?<InterventionDetail item={current.item} course={course} sync={sync}
       teacher={me.role==='教师端'} from={route.from} navigate={intervene}/>:
-     current?.study?<StudyPanel study={current.study} change={changeDays} start={me.role==='教师端'&&course.phase==='进行中'?
+     page==='study'&&!admin?<StudyPage key={[course.id,course.rosterVersion,course.bankVersion].join(':')}
+      courseId={course.id} me={me} tick={tick} online={online&&!disconnected} revalidate={revalidate}
+      open={detail=>{
+       if('workId' in detail)go(detail.workId);
+       else if('discussionId' in detail)navigate('questions',1,detail.discussionId);
+       else if('runId' in detail)experiment({view:'run',runId:detail.runId});
+       else if('itemId' in detail&&detail.itemId)intervene({view:'detail',itemId:detail.itemId,from:inbox});
+      }}
+      start={me.role==='教师端'&&course.phase==='进行中'?
       (student,focus)=>intervene({view:'compose',student,focus}):undefined}/>:null}
    </>}
   </main>

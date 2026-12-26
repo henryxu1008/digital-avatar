@@ -1,4 +1,5 @@
 import {z} from '@hono/zod-openapi';
+import {dailyActivity,experimentMetrics,interventionMetrics,timelineSchema} from './study-events.ts';
 
 const id=z.number().int().positive().max(2147483647);
 const revision=z.number().int().nonnegative().max(2147483647);
@@ -97,8 +98,8 @@ export const retestSchema=z.strictObject({
 export const feedbackSchema=z.strictObject({...step,feedback:note}).openapi('FeedbackInput');
 // Only students with a same-version baseline AND a linked retest are
 // included in either side of the comparison. Other retests still count.
-export const interventionEffectSchema=z.strictObject({
- sent:count,received:count,learned:count,assignedRetests:count,retested:count,feedbackCount:count,
+export const interventionEffectSchema=interventionMetrics.extend({
+ assignedRetests:count,
  comparable:count,beforeCorrect:count,afterCorrect:count,improved:count,
 }).openapi('InterventionEffect');
 const interventionSummary=z.strictObject({
@@ -125,11 +126,13 @@ export const interventionSchema=interventionSummary.extend({
 const metrics={
  assigned:count,submitted:count,published:count,average:z.number().nullable(),questions:count,
  quizAttempts:count,quizAnswered:count,quizCorrect:count,resourcesCompleted:count,lastActivityAt:timestamp.nullable(),
+ learningActions:count,experiments:experimentMetrics,
 };
 export const studySchema=z.strictObject({
  courseId:id,asOf:timestamp,timeZone:z.string(),days:id,active:count,...metrics,interventionEffect:interventionEffectSchema,
- students:z.array(z.strictObject({...metrics,studentId:z.string(),studentName:z.string(),lastSubmittedAt:timestamp.nullable()})),
- trend:z.array(z.strictObject({date:z.iso.date(),submissions:count,questions:count,quizzes:count,resources:count,active:count})),
+ students:z.array(z.strictObject({...metrics,studentId:z.string(),studentName:z.string(),lastSubmittedAt:timestamp.nullable(),
+  interventions:interventionMetrics})),
+ trend:z.array(dailyActivity),timeline:timelineSchema,
  knowledge:z.array(z.strictObject({
   point:text,material:text.optional(),recognized:z.boolean(),answered:count,correct:count,studentCoverage:count,
  })),
