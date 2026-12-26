@@ -6,7 +6,8 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();const page=await browser.newPage();await page.goto(origin);
+ browser=await chromium.launch();const page=await browser.newPage();await page.goto(origin,{waitUntil:'commit'});
+ await page.waitForFunction(()=>localStorage.getItem('digital-avatar-demo-v2')!==null,undefined,{timeout:60000});
  await page.evaluate(async()=>{
   const i=await import('/src/identity.ts');let s=i.seedStore();const teacher=i.activeUser(s,'T001');
   for(let n=1;n<=4;n++)s=i.publishNotice(s,teacher,['C01'],'通知 '+n,'通知正文 '+n);
@@ -17,8 +18,12 @@ try{
  });
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const tasks=page.locator('.home-priority-tasks'),button=(scope,name)=>scope.getByRole('button',{name,exact:true});
- assert.equal(await tasks.locator('.home-task-row').count(),3);
- await button(tasks,'查看全部事项 →').click();assert.equal(await tasks.locator('.home-task-row').count(),5);
+ const rows=tasks.locator('.home-task-row');
+ await rows.nth(2).waitFor();
+ assert.equal(await rows.count(),3);
+ await button(tasks,'查看全部事项 →').click();
+ await rows.nth(4).waitFor();
+ assert.equal(await rows.count(),5);
  await button(tasks,'下一页').click();assert.equal(await button(tasks,'下一页').isDisabled(),true);
  await button(tasks,'收起事项').click();await button(tasks,'去作答').first().click();
  await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');

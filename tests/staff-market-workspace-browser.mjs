@@ -3,7 +3,7 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-import {activeUser} from '../src/identity.ts';
+import {activeUser,SESSION_KEY,STORE_KEY} from '../src/identity.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
@@ -32,9 +32,15 @@ try{
    return route.fulfill({status:503,json:{error:'unexpected action'}});
   });
   const btn=name=>p.getByRole('button',{name,exact:true});
-  await p.goto(origin);await p.evaluate(s=>localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s)),s);await p.reload();
-  if(await btn(role).count())await btn(role).click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill(id);
+  await p.addInitScript(({key,raw})=>{
+   if(localStorage.getItem(key)===null)localStorage.setItem(key,raw);
+  },{key:STORE_KEY,raw:JSON.stringify(s)});
+  await p.goto(origin,{waitUntil:'commit'});
+  await btn(role).click({timeout:60000});
+  await p.getByRole('heading',{name:role+'登录',exact:true}).waitFor();
+  await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill(id);
   await p.getByPlaceholder('请输入密码').fill(password);await btn('登录').click();await btn('退出登录').waitFor();
+  assert.equal(await p.evaluate(key=>sessionStorage.getItem(key),SESSION_KEY),id);
   await p.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent('资源广场'));
   await p.locator('article').filter({hasText:'公开提纲助手'}).getByRole('button',{name:'开始对话'}).click();
   const workspace=p.locator('.staff-market-workspace');

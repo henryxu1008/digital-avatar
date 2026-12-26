@@ -15,15 +15,15 @@ try{
  let accept=true;
  page.on('dialog',d=>accept?d.accept():d.dismiss());
  page.on('pageerror',e=>errors.push(e.message));
- await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
- await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('技能管理'));
+ await page.goto(origin,{waitUntil:'commit'});
+ await page.waitForFunction(()=>Array.isArray(JSON.parse(localStorage.getItem('digital-avatar-demo-v2'))?.models),undefined,{timeout:60000});
  await page.evaluate(()=>{
   const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));
   s.models.push({id:999,provider:'测试',name:'test-model',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://model.example/v1'}});
   s.modelRouting={scenes:{'通用对话':999},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false};
   localStorage.setItem(key,JSON.stringify(s));
+  sessionStorage.setItem('digital-avatar-session-v2','A001');
  });
- await page.reload();
  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'*','content-type':'application/json'};
  let calls=0,conflict=true;
  let config={revision:1,kind:'cloud-compatible',endpoint:'https://model.example/v1',hasKey:true,model:'test-model',inputRate:'2',outputRate:'4',
@@ -46,6 +46,7 @@ try{
   await route.fulfill({json:{text:JSON.stringify({name:'案例分析平台技能',description:'分析案例',instruction:'区分事实与推论。'}),inputTokens:100,outputTokens:50,points:0,model:'test-model'}});
  });
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
+ await page.reload();
  await page.getByRole('heading',{name:'模型目录'}).waitFor();
  assert.equal(await page.getByText('技能生成服务',{exact:true}).count(),0);
  assert.equal(await page.getByText('学生课程 AI 答疑服务',{exact:true}).count(),0);
