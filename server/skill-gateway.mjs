@@ -1,4 +1,5 @@
 import {enforceServerSafety} from './content-safety.mjs';
+import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
 import {synthesizeQwen,QwenSpeechError} from './qwen-speech.mjs';
 import {bailianMediaSupported,startBailianMedia,pollBailianMedia} from './bailian-media.mjs';
 import {memoryModels} from './memory-models.mjs';
@@ -20,6 +21,23 @@ function validDraftFiles(files){
 const defaults={enabled:true,roles:['教师端','学生端'],instructions:'你是技能配置助手。将用户需求整理成可供对话模型执行的技能草稿。指令应写清任务、输入、步骤、输出和信息不足时的处理。按需生成参考文件，用户明确要求时可生成供审查的脚本。不要生成密钥或外部接口配置。',examples:[]};
 const kinds=['cloud-compatible','local-compatible','anthropic','gemini','ollama','grsai'];
 const fail=(status,message)=>Object.assign(Error(message),{status});
+// A full review, excerpts and escaped JSON can exceed 64 KiB. The two HTTP
+// adapters use the same ceiling and keep the original cap for other actions.
+export const maxSkillGatewayBytes=256*1024;
+export function parseSkillGatewayBody(raw){
+ if(!raw.length)return undefined;
+ if(raw.length>maxSkillGatewayBytes)throw fail(413,'请求过大');
+ let parsed;
+ try{parsed=JSON.parse(raw.toString('utf8'))}catch{throw fail(400,'JSON 无效')}
+ if(raw.length>65536){
+  let input;
+  if(parsed?.action==='course-ai-teaching'&&typeof parsed.input==='string'){
+   try{input=JSON.parse(parsed.input)}catch{/* Reject malformed large requests below. */}
+  }
+  if(input?.mode!=='批阅')throw fail(413,'请求过大');
+ }
+ return parsed;
+}
 const hash=s=>createHash('sha256').update(s).digest();
 export function authenticate(req,env,{allowVisitor=false}={}){
  const token=(req.headers.authorization||'').replace(/^Bearer /,'')||
@@ -319,10 +337,11 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel){
  if(b.revision!==config.revision)throw fail(409,'课程 AI 配置版本已变化，请重新加载。');
  if(!['学生端','教师端'].includes(actor.role)||!Number.isSafeInteger(b.courseId)||!Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId))
   throw fail(403,'登录会话缺少该课程授权。');
- if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.input!=='string'||!b.input.trim()||b.input.length>100000)
+ if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.input!=='string'||!b.input.trim()||b.input.length>(teaching?maxSkillGatewayBytes:100000))
   throw fail(400,'请求内容无效。');
  let input;try{input=JSON.parse(b.input)}catch{}
- if(!input||typeof input.question!=='string'||!input.question.trim()||input.question.length>2000||
+ const review=teaching&&input?.mode==='批阅'&&actor.role==='教师端';
+ if(!input||(!review&&b.input.length>100000)||typeof input.question!=='string'||!input.question.trim()||teachingQuestionTooLong(review?'批阅':undefined,input.question)||
   !Array.isArray(input.sources)||input.sources.length>24||
   (input.avoidQuestion!==undefined&&(typeof input.avoidQuestion!=='string'||input.avoidQuestion.length>500))||
   (input.courseTitle!==undefined&&(typeof input.courseTitle!=='string'||input.courseTitle.length>120))||

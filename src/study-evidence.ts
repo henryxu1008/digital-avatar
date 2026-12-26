@@ -4,18 +4,20 @@ import {visibleQuizAttempts,quizSummary,studentQuestions} from './course-quiz.ts
 import type {QuizAttempt} from './course-quiz.ts';
 import {artifactsFor} from './learning-artifacts.ts';
 import {materialLocation,materialSections} from './course-materials.ts';
+import {studyTime} from './study-time.ts';
+import type {ServiceUsage} from './service-policy.ts';
 
 // Each source has its own turn ID. Two independent questions can share a
 // millisecond. A service turn is recorded on completion, even if it costs zero.
-function courseQuestionTimes(s:Store,student:User,cid:number){
+function courseQuestionTimes(s:Store,student:User,cid:number,usageRows:ServiceUsage[]){
  const times=new Map<string,string>();
  const record=(key:string,time:number)=>{
   if(!times.has(key)&&Number.isFinite(time))times.set(key,new Date(time).toISOString());
  };
- for(const chat of visibleCourseChats(s,student,cid))record('chat:'+chat.time,new Date(chat.time).getTime());
- for(const usage of s.serviceUsage||[]){
+ for(const chat of visibleCourseChats(s,student,cid))if(Number.isFinite(chat.time))record('chat:'+chat.time,new Date(chat.time).getTime());
+ for(const usage of usageRows){
   if(usage.buyerId!==student.id||usage.courseId!==cid||typeof usage.id!=='string'||!usage.id.trim())continue;
-  record('service:'+usage.id,Date.parse(usage.time));
+  record('service:'+usage.id,studyTime(usage.time));
  }
  // Older home-page questions had only a ledger entry. Current service
  // charges and AI course-chat charges are already covered above.
@@ -26,13 +28,15 @@ function courseQuestionTimes(s:Store,student:User,cid:number){
  return [...times.values()];
 }
 function studentScope(s:Store,viewer:User,studentId:string,cid:number){const v=activeUser(s,viewer.id),student=activeUser(s,studentId);if(!v||student?.role!=='学生端'||!courseIds(s,v).includes(cid)||!courseIds(s,student).includes(cid)||!(v.role==='教师端'||v.role==='学生端'&&v.id===studentId))return undefined;return student}
-export function studyEvidence(s:Store,viewer:User,studentId:string,cid:number){
+type StudyInputs={attempts:QuizAttempt[];usage:ServiceUsage[]};
+export function studyEvidence(s:Store,viewer:User,studentId:string,cid:number,grouped?:StudyInputs){
  const actor=studentScope(s,viewer,studentId,cid),c=s.courses.find(c=>c.id===cid);
  if(!actor||!c)return {attempts:[] as QuizAttempt[],points:[] as {point:string;material?:string;kind?:'章节'|'知识点'}[],events:[] as {time:string;kind:'提问'|'自测'|'资源完成'}[],questions:0,completed:0};
- const artifacts=artifactsFor(s,actor).filter(a=>a.courseId===cid&&a.studio),attempts=visibleQuizAttempts(s,actor,cid);
- const points:{point:string;material?:string;kind?:'章节'|'知识点'}[]=studentQuestions(s,actor,cid).map(q=>({point:q.point,material:q.material,kind:'知识点'}));
+ const artifacts=artifactsFor(s,actor).filter(a=>a.courseId===cid&&a.studio);
+ const attempts=grouped?grouped.attempts.filter(a=>a.courseId===cid&&a.studentId===studentId):visibleQuizAttempts(s,actor,cid);
+ const points:{point:string;material?:string;kind?:'章节'|'知识点'}[]=grouped?[]:studentQuestions(s,actor,cid).map(q=>({point:q.point,material:q.material,kind:'知识点'}));
  const events:{time:string;kind:'提问'|'自测'|'资源完成'}[]=[];
- const questions=courseQuestionTimes(s,actor,cid);
+ const questions=courseQuestionTimes(s,actor,cid,grouped?.usage??s.serviceUsage??[]);
  for(const time of questions)events.push({time,kind:'提问'});
  for(const a of attempts)events.push({time:a.createdAt,kind:'自测'});
  let completed=0;
@@ -41,7 +45,7 @@ export function studyEvidence(s:Store,viewer:User,studentId:string,cid:number){
   const done=o.kind==='自测题'&&quizzes.length>0&&quizzes.every((q,i)=>q.options.includes(p.answers[i]))||o.kind==='记忆闪卡'&&o.cards.length>0&&o.cards.every((_,i)=>p.mastered.includes(i));
   if(done){completed++;if(time)events.push({time,kind:'资源完成'})}
  }
- {const outline=materialSections(c);for(const book of outline.books)for(const chapter of book.chapters)if(!points.some(p=>p.material&&chapter.files.includes(p.material)))points.push({point:chapter.chapter,material:chapter.files[0],kind:'章节'});for(const material of outline.unassigned)if(!points.some(p=>p.material===material))points.push({point:material,material,kind:'章节'})}
+ if(!grouped){const outline=materialSections(c);for(const book of outline.books)for(const chapter of book.chapters)if(!points.some(p=>p.material&&chapter.files.includes(p.material)))points.push({point:chapter.chapter,material:chapter.files[0],kind:'章节'});for(const material of outline.unassigned)if(!points.some(p=>p.material===material))points.push({point:material,material,kind:'章节'})}
  return {attempts,points,events,questions:questions.length,completed}
 }
 export function studentLearningSummary(s:Store,u:User,cids:number[]){

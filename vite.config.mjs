@@ -1,6 +1,6 @@
 import {uiLanguagePlugin} from './ui-language-plugin.mjs';
 import {handleGrsai} from './server/grsai-proxy.mjs';
-import {createSkillGateway} from './server/skill-gateway.mjs';
+import {createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody} from './server/skill-gateway.mjs';
 
 const managedSkillsDev={name:'managed-skills-dev-api',configureServer(server){
  // The browser demo runs on the local Vite origin, while production keeps
@@ -9,9 +9,8 @@ const managedSkillsDev={name:'managed-skills-dev-api',configureServer(server){
  server.middlewares.use('/api/skill-gateway',async(req,res)=>{
   try{
    const chunks=[];let size=0;
-   for await(const chunk of req){size+=chunk.length;if(size>65536){res.writeHead(413);res.end();return}chunks.push(chunk)}
-   const raw=Buffer.concat(chunks).toString('utf8');
-   let body;try{body=raw?JSON.parse(raw):undefined}catch{res.writeHead(400);res.end();return}
+   for await(const chunk of req){size+=chunk.length;if(size>maxSkillGatewayBytes){res.writeHead(413);res.end();return}chunks.push(chunk)}
+   let body;try{body=parseSkillGatewayBody(Buffer.concat(chunks))}catch(e){res.writeHead(e.status||400);res.end();return}
    const result=await handle({method:req.method,headers:req.headers,body});
    res.writeHead(result.status,result.headers);res.end(result.body===null?'':JSON.stringify(result.body));
   }catch{res.writeHead(500);res.end()}

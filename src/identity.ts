@@ -1,4 +1,5 @@
 import {randomId} from './random-id.ts';
+import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
 import {validAnnouncementMedia} from './announcement-media.ts';
 import {coursePhase,courseReminder,localDay,canPublishCourseWork,submissionIssue,validTeachingDates} from './course-lifecycle.ts';
 import {archiveUnassignedDemoCourse} from './course-ownership.ts';
@@ -479,7 +480,7 @@ export const isCurrentStudyInsightText=(text:string)=>typeof text==='string'&&te
 const legacyStudyInsightPrefix='请基于以下匿名汇总数据，分析本课程学情并给教师可执行的教学建议。';
 export const isGeneratedStudyInsight=(text:string)=>isCurrentStudyInsightText(text.trimStart())||text.trimStart().startsWith(legacyStudyInsightPrefix)&&text.includes(studyInsightPromptSeparator);
 export function studyInsightKindForQuestion(question:string):StudyInsightKind|undefined{
- if(typeof question!=='string'||!question.trim()||question.length>2000)return undefined;
+ if(typeof question!=='string'||!question.trim()||teachingQuestionTooLong('学情分析',question))return undefined;
  if(isCurrentStudyInsightText(question))return 'summary';
  return isGeneratedStudyInsight(question)?undefined:'manual';
 }
@@ -501,8 +502,8 @@ function verifiedStudyInsightReadback(s:Store,actor:User,courseId:number,m:Cours
    t.id===m.teachingRequestId&&t.mode==='学情分析'&&t.studyInsightKind===kind&&m.studyInsightKind===kind)&&matchesTeachingUsage(m,t));
 }
 export function visibleCourseChats(s:Store,user:User,courseId:number,options?:{includeStudyInsight?:boolean}):CourseChat[]{
- const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role))return [];
- const course=scopedState(s,actor).courses.find(c=>c.id===courseId);if(!course)return [];
+ const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role)||!courseIds(s,actor).includes(courseId))return [];
+ const course=s.courses.find(c=>c.id===courseId);if(!course)return [];
  return (s.personal[actor.id]?.courseChats||[]).filter(m=>{
   if(m.courseId!==courseId)return false;
   if(m.mode==='学情分析'||m.studyInsightKind!==undefined)return options?.includeStudyInsight===true&&verifiedStudyInsightReadback(s,actor,courseId,m);
@@ -523,7 +524,8 @@ export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:stri
  const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role))return s;
  const course=scopedState(s,actor).courses.find(c=>c.id===input.courseId),own=s.personal[actor.id]||emptyPersonal();
  const sources=[...new Set(input.sources)],q=input.q.trim();
- if(contentBlocked(s,q,'对话输入')||!course||!q||q.length>2000||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
+ const review=actor.role==='教师端'&&input.mode==='作业辅导';
+ if(contentBlocked(s,q,'对话输入')||!course||!q||teachingQuestionTooLong(review?'批阅':undefined,q)||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
  const time=Math.max(Date.now(),...own.ledger.map(l=>l.id+1),...(own.courseChats||[]).map(c=>c.time+1));
  const d=input.documentHit,doc=d&&sources.includes(d.material)&&course.materialAssets?.[d.material]?.id===d.assetId&&d.excerpt.trim()&&d.excerpt.length<=800?d:undefined,hit=input.preferDocument&&doc?undefined:resolvePublishedCourseQA(s,actor,course.id,q);const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,sourceVersions:Object.fromEntries(sources.flatMap(name=>course.materialAssets?.[name]?[[name,course.materialAssets[name].id]]:[])),time,qaRef:hit?.qaRef,documentRef:hit?undefined:doc,a:hit?'【课程问答库 · 教师发布】'+hit.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:'【场景学习指引 · '+input.mode+'】'+(course.sceneGuidance?.[input.mode as LearningMode]?.trim()||defaultSceneGuidance[input.mode as LearningMode])+' 未找到直接相关的课程原文，请补充具体知识点。'};
  const learningMemory=recallCourseMemory(s,actor,course.id);if(learningMemory.length)entry.a+='\n【本人课程学习记忆】'+learningMemory.map(m=>m.content).join('；');

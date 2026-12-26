@@ -1,0 +1,65 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {chromium} from 'playwright';
+import {SESSION_KEY,STORE_KEY} from '../src/identity.ts';
+import {matchingLabelsFixture,now} from './teacher-activity-fixture.mjs';
+
+test('a single-class teacher can drill into submission activity and versioned shared quiz labels',async t=>{
+ const origin='http://127.0.0.1:4817';
+ const server=await createServer({cacheDir:'node_modules/.vite-teacher-activity',logLevel:'error',
+  server:{host:'127.0.0.1',port:4817,strictPort:true,hmr:false}});
+ t.after(()=>server.close());
+ await server.listen();
+ const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
+ t.after(()=>browser.close());
+ const page=await browser.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.setDefaultTimeout(15000);
+ page.setDefaultNavigationTimeout(90000);
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==origin||url.pathname.startsWith('/api/'))return route.abort();
+  return route.continue();
+ });
+ await page.clock.setFixedTime(now);
+ const {store,first,second,unknown}=matchingLabelsFixture();
+ await page.addInitScript(({key,session,store})=>{
+  localStorage.setItem(key,JSON.stringify(store));sessionStorage.setItem(session,'T001');
+ },{key:STORE_KEY,session:SESSION_KEY,store});
+ await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));
+ const classView=page.locator('.tsa-class');
+ await classView.getByText('2/4 人有时间可核的学习或提交记录',{exact:true}).waitFor();
+ await classView.getByRole('button',{name:'查看全部学生学情'}).click();
+ const students=page.locator('.tsa-table tbody');
+ const row=id=>students.locator('tr').filter({hasText:id});
+ await row('S001').waitFor();
+ assert.match(await row('S001').locator('td').nth(6).innerText(),/08:35/);
+ assert.match(await row('S101').locator('td').nth(6).innerText(),/23:59/);
+ assert.equal(await row('S102').locator('td').nth(6).innerText(),'时间未知');
+ assert.equal(await row('S103').locator('td').nth(6).innerText(),'暂无记录');
+ assert.equal(await row('S103').locator('td').nth(4).innerText(),'—');
+ await page.getByRole('button',{name:'有记录',exact:true}).click();
+ await page.getByLabel('学情排序').selectOption({label:'最近活动'});
+ assert.deepEqual(await students.locator('tr td:first-child small').allTextContents(),['S001','S101','S102']);
+ await row('S101').getByRole('button',{name:'查看学情'}).click();
+ const detail=page.getByRole('dialog',{name:'学生学情详情'});
+ await detail.getByText('跨班知识点',{exact:true}).first().waitFor();
+ assert.equal(await detail.getByText('跨班知识点',{exact:true}).count(),2);
+ assert.equal(await detail.getByText(unknown,{exact:true}).count(),2);
+ assert.equal(await detail.getByRole('button',{name:/安排复习/}).count(),1);
+ assert.equal(await detail.locator('article').filter({hasText:second}).getByRole('button',{name:/安排复习/}).count(),0);
+ assert.doesNotMatch(await detail.innerText(),/PRIVATE_|TEACHER_EXPLANATION|COURSE_QUESTION/);
+ await detail.getByRole('button',{name:'关闭学情详情'}).click();
+ await page.getByRole('button',{name:'班级学情',exact:true}).click();
+ await classView.getByText('跨班知识点',{exact:true}).first().waitFor();
+ assert.equal(await classView.getByText('跨班知识点',{exact:true}).count(),2);
+ assert.equal(await classView.getByText(unknown,{exact:true}).count(),2);
+ assert.doesNotMatch(await classView.innerText(),/PRIVATE_|TEACHER_EXPLANATION|COURSE_QUESTION|其他班同学/);
+ await classView.getByRole('button',{name:/查看 自测同学 的学生学情/}).click();
+ await detail.locator('article').filter({hasText:first}).getByRole('button',{name:/安排复习/}).click();
+ const compose=page.getByRole('dialog',{name:'发起教学干预'});
+ assert.equal(await compose.getByLabel('关联资料').inputValue(),first);
+ assert.equal(await compose.getByLabel('学生',{exact:true}).inputValue(),'S101');
+ assert.deepEqual(errors,[]);
+});

@@ -8,7 +8,7 @@ import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {createSkillGateway} from './skill-gateway.mjs';
+import {createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody} from './skill-gateway.mjs';
 import {handleGrsai} from './grsai-proxy.mjs';
 import {createCreditAutomationService} from './credit-automation.mjs';
 import {createAvatarVoiceService} from './avatar-voice.mjs';
@@ -153,8 +153,7 @@ if(b?.action==='save'){
     const result=await automation.handle(req);return json(res,result.status,result.data);
    }
    if(url.pathname==='/api/skill-gateway'){
-    const raw=await body(req);let parsed;
-    if(raw.length){try{parsed=JSON.parse(raw.toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}}
+    const parsed=parseSkillGatewayBody(await body(req,maxSkillGatewayBytes));
     const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify});
     res.writeHead(result.status,result.headers);return res.end(result.body===null?'':JSON.stringify(result.body));
    }

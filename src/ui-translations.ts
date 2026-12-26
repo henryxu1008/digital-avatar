@@ -1,4 +1,5 @@
 export const extraTranslations=`
+教学问题过长，请缩短后发送。|This teaching request is too long. Shorten it before sending.
 课程已解除关联，仅可查看历史干预。|This course is no longer linked to the class. Previous interventions are read-only.
 课程关联或接收范围已变化，未发布教学干预。|The course link or recipient list changed. No intervention was sent.
 官方声音库|Official Voice Library
@@ -2278,4 +2279,5 @@ Token 费率待完善|Token rate needs to be improved
 提交失败，请重试|Submission failed. Please try again.
 请先处理页面顶部的存储提示，再重试。|Resolve the storage warning at the top of the page before retrying.
 保存失败，请检查浏览器存储空间。|Could not save. Check your browser storage.
+时间未知|Time unknown
 `;
