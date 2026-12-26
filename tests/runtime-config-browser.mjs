@@ -1,18 +1,11 @@
 import {legacySeedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
-import {createServer} from 'vite';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 
-const server=await createServer({cacheDir:'node_modules/.vite-runtime-config',logLevel:'error',
- server:{host:'127.0.0.1',port:0,hmr:false}});
+const server=await startDemoServer('runtime-config'),{origin}=server;
 let browser;
 try{
- await server.listen();
- const origin=new URL(server.resolvedUrls.local[0]).origin;
- // Serving index.html does not mean the asynchronously imported demo is ready.
- await server.warmupRequest('/src/bootstrap.tsx');
- await server.warmupRequest('/src/main.tsx');
- await server.waitForRequestsIdle();
  browser=await chromium.launch();
  const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage(),errors=[];
  page.setDefaultNavigationTimeout(60000);
