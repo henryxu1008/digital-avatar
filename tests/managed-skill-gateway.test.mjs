@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 import {createSkillGateway} from '../server/skill-gateway.mjs';
 
 const env={SKILL_SESSION_SECRET:'test-session-secret',SKILL_SESSION_ISSUER:'test-issuer',
@@ -15,6 +15,7 @@ function memory(){
  const data=new Map(),lists=new Map();
  const db=async ([op,...a])=>{
   if(op==='GET')return data.get(a[0])??null;
+  if(op==='MGET')return a.map(key=>data.get(key)??null);
   if(op==='SET'){if(a.includes('NX')&&data.has(a[0]))return null;data.set(a[0],String(a[1]));return 'OK'}
   if(op==='DEL')return Number(data.delete(a[0]));
   if(op==='INCR'){const n=Number(data.get(a[0])||0)+1;data.set(a[0],String(n));return n}
@@ -24,6 +25,16 @@ function memory(){
   if(op==='LRANGE')return (lists.get(a[0])||[]).slice(a[1],a[2]+1);
   if(op==='EVAL'){
    const [script,count,...args]=a;
+   if(script.includes('-- course-teaching-acquire')){
+    const [receipt,lock,value]=args;
+    if(data.has(receipt))return [2,data.get(receipt)];
+    if(data.has(lock))return [0];
+    data.set(lock,value);return [1];
+   }
+   if(script.includes('-- course-teaching-unlock')){
+    const [lock,value]=args;
+    return data.get(lock)===value?Number(data.delete(lock)):0;
+   }
    if(script.includes('-- skill-configure')){
     const [key,history,revision,value,audit]=args,current=JSON.parse(data.get(key)||'null');
     if((current?.revision||0)!==revision)return 0;
@@ -153,6 +164,87 @@ test('course AI uses administrator credentials, signed course access and idempot
  const savedConfig=JSON.parse(data.get('course-ai:config:9'));
  assert.equal(savedConfig.model,prior.model);assert.equal(savedConfig.secret,prior.secret);assert.equal(savedConfig.enabled,false);
  assert.equal((await handle(signed([1],{...body,id:'course-request-12345670'}))).status,409);
+});
+
+test('teaching receipt recovers a dropped reply without a second generation, even after model changes',async()=>{
+ const {db,data}=memory();
+ let calls=0,start,finish;
+ const entered=new Promise(resolve=>start=resolve),response=new Promise(resolve=>finish=resolve);
+ const handle=createSkillGateway({env,redis:db,fetcher:async()=>{calls++;start();return response}});
+ const send=(body,ids=[1],sub='T001',role='教师端')=>handle({method:'POST',headers:{authorization:'Bearer '+token(role,sub,[],ids)},body});
+ const body={action:'course-ai-teaching',modelId:9,revision:1,courseId:1,id:'teaching-recovery-1234',
+  input:JSON.stringify({mode:'学情分析',question:'怎样安排复习？',sources:[]})};
+ const digest=createHash('sha256').update(JSON.stringify([body.action,body.modelId,body.revision,body.courseId,body.input])).digest('hex');
+ const lookup={action:'course-ai-teaching-receipt',modelId:9,revision:1,courseId:1,id:body.id,digest};
+ assert.deepEqual((await send(lookup)).body,{state:'unknown'});
+ const configure={action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'};
+ assert.equal((await handle(request('管理端','A001',configure,['models:manage']))).status,200);
+ data.set('wallet:units:T001','300000');
+ const first=send(body);
+ assert.equal(await Promise.race([entered,first]),undefined);
+ assert.deepEqual((await send(lookup)).body,{state:'pending'});
+ assert.deepEqual((await send({...lookup,courseId:2},[1,2])).body,{state:'unknown'});
+ assert.equal((await send(body)).status,409);
+ finish(Response.json({choices:[{message:{content:'{"answer":"复习建议","sources":[]}'}}],usage:{prompt_tokens:1000,completion_tokens:500}}));
+ const dropped=await first;
+ assert.equal(dropped.status,200);assert.equal(dropped.body.points,4);
+ assert.deepEqual((await send(body)).body,dropped.body);
+ assert.equal((await send({...body,input:body.input.replace('复习','讨论')})).status,409);
+ assert.equal((await handle(request('管理端','A001',{...configure,enabled:false,revision:1},['models:manage']))).status,200);
+ const before=new Map(data);
+ assert.deepEqual((await send(lookup)).body,{state:'complete',result:dropped.body});
+ assert.equal((await send(lookup,[])).status,403);
+ assert.equal((await send(lookup,[1],'T001','学生端')).status,403);
+ assert.deepEqual((await send(lookup,[1],'T002')).body,{state:'unknown'});
+ for(const patch of [{courseId:2},{modelId:8},{revision:2},{digest:'0'.repeat(64)},{id:'teaching-recovery-1235'}]){
+  assert.deepEqual((await send({...lookup,...patch},[1,2])).body,{state:'unknown'});
+ }
+ for(const patch of [{digest:'bad'},{id:'bad'},{revision:0},{modelId:0}]){
+  assert.equal((await send({...lookup,...patch})).status,400);
+ }
+ assert.deepEqual(data,before);
+ assert.equal(calls,1);assert.equal(data.get('wallet:units:T001'),'260000');
+ assert.equal(data.has('skill:hold:T001'),false);
+ assert.equal(await db(['LLEN','skill:usage:T001']),1);
+ assert.equal(await db(['LLEN','skill:usage']),1);
+ // A record from a different tenant, or a pre-binding receipt, is insufficient.
+ const key='course-ai:receipt:T001:'+body.id,receipt=JSON.parse(data.get(key));
+ data.set(key,JSON.stringify({...receipt,teachingScope:{...receipt.teachingScope,issuer:'other'}}));
+ assert.deepEqual((await send(lookup)).body,{state:'unknown'});
+ data.set(key,JSON.stringify(dropped.body));
+ assert.deepEqual((await send(lookup)).body,{state:'unknown'});
+});
+
+test('an expired teaching worker cannot release the replacement reservation or execution lock',async()=>{
+ const {db,data}=memory();
+ const slots=[0,1].map(()=>({started:Promise.withResolvers(),reply:Promise.withResolvers()}));
+ let calls=0;
+ const handle=createSkillGateway({env,redis:db,fetcher:async()=>{
+  const slot=slots[calls++];slot.started.resolve();return slot.reply.promise;
+ }});
+ const configRequest={action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'};
+ assert.equal((await handle(request('管理端','A001',configRequest,['models:manage']))).status,200);
+ const body={action:'course-ai-teaching',modelId:9,revision:1,courseId:1,id:'teaching-expiry-1234',
+  input:JSON.stringify({mode:'学情分析',question:'怎样安排复习？',sources:[]})};
+ const send=()=>handle({method:'POST',headers:{authorization:'Bearer '+token('教师端','T001',[],[1])},body});
+ data.set('wallet:units:T001','300000');
+ const first=send();
+ assert.equal(await Promise.race([slots[0].started.promise,first]),undefined);
+ const lock='course-ai:lock:T001:'+body.id,hold='skill:hold:T001';
+ data.delete(lock);
+ data.set(hold,JSON.stringify({...JSON.parse(data.get(hold)),expires:0}));
+ const second=send();
+ assert.equal(await Promise.race([slots[1].started.promise,second]),undefined);
+ const currentLock=data.get(lock),currentHold=data.get(hold);
+ slots[0].reply.resolve(Response.json({}, {status:502}));
+ assert.equal((await first).status,502);
+ assert.equal(data.get(lock),currentLock);assert.equal(data.get(hold),currentHold);
+ assert.equal((await send()).status,409);
+ slots[1].reply.resolve(Response.json({choices:[{message:{content:'{"answer":"复习建议","sources":[]}'}}],usage:{prompt_tokens:1000,completion_tokens:500}}));
+ assert.equal((await second).status,200);
+ assert.equal(calls,2);assert.equal(await db(['LLEN','skill:usage:T001']),1);
+ assert.equal(data.get('wallet:units:T001'),'260000');
+ assert.equal(data.has(lock),false);assert.equal(data.has(hold),false);
 });
 
 test('general chat uses the platform catalog and settles once for a signed student',async()=>{

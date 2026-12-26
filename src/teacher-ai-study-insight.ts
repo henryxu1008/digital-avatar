@@ -1,12 +1,11 @@
 import type {Course,Store,User} from './identity.ts';
-import {isCurrentStudyInsightText,studyInsightPromptPrefix,studyInsightPromptSeparator} from './identity.ts';
+import {isGeneratedStudyInsight,studyInsightPromptPrefix,studyInsightPromptSeparator} from './identity.ts';
 import {classStudyReport,classStudyWindows} from './class-study-analysis.ts';
 import type {ClassStudyDays} from './class-study-analysis.ts';
 
 const insightSeparator=studyInsightPromptSeparator;
 const currentPrefix=studyInsightPromptPrefix;
-const legacyPrefix='请基于以下匿名汇总数据，分析本课程学情并给教师可执行的教学建议。';
-export const isGeneratedStudyInsight=(text:string)=>isCurrentStudyInsightText(text.trimStart())||text.trimStart().startsWith(legacyPrefix)&&text.includes(insightSeparator);
+export {isGeneratedStudyInsight};
 export class StudyInsightDraftStaleError extends Error{constructor(){super('匿名学情汇总已过期或范围已变化，未发送。请重新生成并核对当前数据。')}}
 export type StudyInsightDraft={courseId:number;classId:string;days:ClassStudyDays;prompt:string};
 export function validStudyInsightDraft(value:unknown):value is StudyInsightDraft{

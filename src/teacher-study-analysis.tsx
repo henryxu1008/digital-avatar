@@ -1,6 +1,6 @@
 import {useMemo,useState} from 'react';
 import type {Store,User} from './identity';
-import {activeClassStudentIds,scopedState} from './identity';
+import {activeClassStudentIds,isLinkedStudyCourse,scopedState} from './identity';
 import {studyEvidence} from './study-evidence';
 import {reviewRows} from './study-review';
 import {quizSummary} from './course-quiz';
@@ -26,7 +26,8 @@ export function TeacherStudyAnalysis({store,user,initialCourse,initialView='clas
 }
 
 function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialStudent}:StudyProps&{initialStudent?:string}){
- const data=scopedState(store,user);
+ const scoped=scopedState(store,user);
+ const data={...scoped,courses:scoped.courses.filter(isLinkedStudyCourse)};
  const [courseId,setCourseId]=useState(initialCourse?String(initialCourse):'全部');
  const [query,setQuery]=useState(''),[view,setView]=useState<'全部'|'待复习'|'有记录'>('全部');
  const [sort,setSort]=useState<'待复习优先'|'最近活动'|'姓名'>('待复习优先');

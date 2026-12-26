@@ -1,0 +1,93 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {chromium} from 'playwright';
+import {legacySeedStore} from './legacy-demo-store.ts';
+import {
+ STORE_KEY,SESSION_KEY,activeUser,sendStudyIntervention,completeStudyIntervention,
+ unlinkCourseTeachingPlan,saveCourseTeachingPlans,
+} from '../src/identity.ts';
+
+test('a course unlinked in another tab cannot receive an open draft or follow-up, and history survives relinking',async t=>{
+ const origin='http://127.0.0.1:4816';
+ const server=await createServer({cacheDir:'node_modules/.vite-study-course-scope',logLevel:'error',
+  server:{host:'127.0.0.1',port:4816,strictPort:true,hmr:false}});
+ t.after(()=>server.close());
+ await server.listen();
+ const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
+ t.after(()=>browser.close());
+ const context=await browser.newContext();
+ await context.route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==origin||url.pathname.startsWith('/api/'))return route.abort();
+  if(url.pathname==='/second-tab')return route.fulfill({contentType:'text/html',body:'<title>Second tab</title>'});
+  return route.continue();
+ });
+ const page=await context.newPage(),other=await context.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.setDefaultTimeout(15000);
+ page.setDefaultNavigationTimeout(90000);
+ let s=legacySeedStore();
+ const teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ s=sendStudyIntervention(s,teacher,{courseId:1,studentId:student.id,kind:'复习资料',message:'历史干预内容'});
+ s=completeStudyIntervention(s,student,s.studyInterventions[0].id,'历史反馈内容');
+ await page.addInitScript(({key,session,s})=>{
+  if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(s));
+  sessionStorage.setItem(session,'T001');
+ },{key:STORE_KEY,session:SESSION_KEY,s});
+ await other.goto(origin+'/second-tab');
+ const read=()=>other.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORE_KEY);
+ const save=state=>other.evaluate(({key,state})=>localStorage.setItem(key,JSON.stringify(state)),{key:STORE_KEY,state});
+ const go=pageName=>page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(pageName));
+ await go('学情分析');
+ await page.getByRole('button',{name:/发起全班教学干预/}).click();
+ const compose=page.getByRole('dialog',{name:'发起教学干预'});
+ await compose.getByLabel('学习建议').fill('解绑时仍在编写的建议');
+ assert.equal(await compose.getByLabel('授课班级').inputValue(),'1');
+ await save(unlinkCourseTeachingPlan(await read(),teacher,1));
+ await page.getByText('课程已解除关联，仅可查看历史干预。').waitFor();
+ await compose.waitFor({state:'hidden'});
+ const start=page.getByRole('button',{name:/发起干预/});
+ assert.equal(await start.isDisabled(),true);
+ const follow=page.getByRole('button',{name:'继续定向答疑'});
+ assert.equal(await follow.isDisabled(),true);
+ assert.equal((await read()).studyInterventions.length,1);
+
+ await page.getByRole('button',{name:/返回学情分析/}).click();
+ await page.getByRole('heading',{name:'班级学情概览'}).waitFor();
+ assert.equal(await page.getByLabel('班级课程').locator('option[value="1"]').count(),0);
+ await page.getByRole('button',{name:'学生学情',exact:true}).click();
+ assert.equal(await page.getByLabel('授课课程').locator('option[value="1"]').count(),0);
+ await go('教学干预');
+ await page.getByText('历史干预内容',{exact:true}).waitFor();
+ await start.click();
+ assert.equal(await compose.getByLabel('课程',{exact:true}).getByRole('option',{name:/人工智能导论/}).count(),0);
+ await compose.getByRole('button',{name:'取消'}).click();
+ await page.getByLabel('学情所属课程').selectOption('1');
+ assert.equal(await start.isDisabled(),true);
+ await save(saveCourseTeachingPlans(await read(),teacher,1,[{classId:'C01',start:'',end:''}]));
+ await page.getByText('课程已解除关联，仅可查看历史干预。').waitFor({state:'hidden'});
+ assert.equal(await compose.count(),0);
+ await follow.click();
+ assert.equal(await compose.getByLabel('学习建议').inputValue(),'');
+ await compose.getByLabel('学习建议').fill('重新关联后的答疑');
+ await compose.getByRole('button',{name:'发布'}).click();
+ await compose.waitFor({state:'hidden'});
+ await page.getByText('重新关联后的答疑',{exact:true}).waitFor();
+ const saved=await read();
+ assert.equal(saved.studyInterventions.length,2);
+ assert.equal(saved.studyInterventions[0].parentId,s.studyInterventions[0].id);
+ // A write just before confirmation may be ahead of the StorageEvent.
+ // Do not close the form or report a publication against the stale roster.
+ await start.click();
+ await compose.getByLabel('学习建议').fill('提交瞬间解除关联');
+ const detached=unlinkCourseTeachingPlan(saved,teacher,1);
+ await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key:STORE_KEY,raw:JSON.stringify(detached)});
+ page.once('dialog',dialog=>dialog.accept());
+ await compose.getByRole('button',{name:'发布'}).click();
+ await page.getByRole('alert').filter({hasText:'其他标签页'}).waitFor();
+ assert.equal(await compose.isVisible(),true);
+ assert.equal((await read()).studyInterventions.length,2);
+ assert.equal((await read()).courses.find(c=>c.id===1).courseGroupId,undefined);
+ assert.deepEqual(errors,[]);
+});

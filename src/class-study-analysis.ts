@@ -1,5 +1,5 @@
 import type {Course,Store,User,Work} from './identity.ts';
-import {activeClassStudentIds,activeUser,scopedState} from './identity.ts';
+import {activeClassStudentIds,activeUser,isLinkedStudyCourse,scopedState} from './identity.ts';
 import {latestQuizAttempts,quizSummary,teacherQuestions} from './course-quiz.ts';
 import type {QuizAttempt} from './course-quiz.ts';
 import {studyEvidence} from './study-evidence.ts';
@@ -13,7 +13,7 @@ export type ClassStudyDays=typeof classStudyWindows[number];
 export function classStudyScope(store:Store,viewer:User){
  const teacher=activeUser(store,viewer.id);
  if(teacher?.role!=='教师端')return {teacher:undefined,courses:[] as Course[],classes:[] as Store['classes']};
- const courses=scopedState(store,teacher).courses;
+ const courses=scopedState(store,teacher).courses.filter(isLinkedStudyCourse);
  const classes=store.classes.filter(c=>courses.some(course=>course.classId===c.id));
  return {teacher,courses,classes};
 }

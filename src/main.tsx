@@ -59,7 +59,7 @@ import {PaymentAdmin} from './payment-ui';
 import {shareAccess} from './personal-avatar';
 
 
-import {inspectLocalStorage,persistStore,validStoredData} from './local-persistence';
+import {readLocalSnapshot,persistStore,validStoredData} from './local-persistence';
 import {runLocalAutomation} from './credit-automation-store';
 import {useAccountBalance,reconcileAccountBalance,remoteAccountCredits,grantAccountCredits,creditsChanged,remoteAccountId} from './account-credits-client';
 import {withCreditAutomationLock} from './credit-automation-lock';
@@ -106,7 +106,7 @@ import {recordLocalVoiceCharge} from './local-voice-credit';
 import './training-commerce.css';
 import {navigation,roles,firstPage,getPage,getGroup,routeHash,parseRoute,canonicalPage,isLegacyLocalModelRoute} from './navigation';
 import type {Role} from './navigation';
-import {loadStore,STORE_KEY,SESSION_KEY,activeUser,canPage,isFull,classesFor,studentsFor,scopedState,updateScoped,addCourse,publishAssignment,grantPoints,publishNotice,registerStudent,emptyPersonal,studentGrade,studyInterventionsFor,visibleCourseChats,recordCourseChat} from './identity';
+import {decodeStoredData,STORE_KEY,SESSION_KEY,activeUser,canPage,isFull,classesFor,studentsFor,scopedState,updateScoped,addCourse,publishAssignment,grantPoints,publishNotice,registerStudent,emptyPersonal,studentGrade,studyInterventionsFor,visibleCourseChats,recordCourseChat} from './identity';
 import type {Store,User,Course,Work,Avatar,State} from './identity';
 import {Login,IdentityPanel} from './identity-ui';
 import type {OrganizationView} from './organization-manager';
@@ -193,9 +193,15 @@ function loginRole():Role|null{try{const match=location.hash.match(/^#\/login\/(
 function readSession(){try{return sessionStorage.getItem(SESSION_KEY)}catch{return null}}
 const AVATAR_LOGIN_RETURN='avatar-login-return';
 function PersistentApp(){
- const [initialIssue]=useState(()=>{try{return inspectLocalStorage(window.localStorage)}catch{return 'unavailable' as const}});
- const [initialRaw]=useState(()=>{try{return localStorage.getItem(STORE_KEY)}catch{return null}});
- const [store,setStore]=useState<Store>(()=>{const s=loadStore();applyRuntimeSettings(s.runtimeConfig);return s});
+ const lastStored=useRef<string|null>(null);
+ const blocked=useRef<'invalid'|'unavailable'|'write'|'conflict'|null>(null);
+ const [store,setStore]=useState<Store>(()=>{
+  const initial=readLocalSnapshot();
+  lastStored.current=initial.raw;
+  blocked.current=initial.issue;
+  applyRuntimeSettings(initial.store.runtimeConfig);
+  return initial.store;
+ });
  useEffect(()=>{
   if(!import.meta.env.DEV)return;
   const charge=(event:Event)=>{
@@ -218,8 +224,6 @@ function PersistentApp(){
   }
  },[store.platformBrand,uiLanguage]);
  useEffect(()=>{applyDefaultLanguage(getPlatformBrand(store).defaultLanguage)},[store.platformBrand?.defaultLanguage]);
- const lastStored=useRef(initialRaw);
- const blocked=useRef<'invalid'|'unavailable'|'write'|'conflict'|null>(initialIssue);
  const [issue,setIssue]=useState(blocked.current);
  const allowUnload=useRef(false),restoreInput=useRef<HTMLInputElement>(null);const [restoreError,setRestoreError]=useState('');
  const mark=(value:typeof blocked.current)=>{blocked.current=value;setIssue(value)};
@@ -260,14 +264,20 @@ function PersistentApp(){
  },[]);
  useEffect(()=>{if(blocked.current)return;try{
   if(localStorage.getItem(STORE_KEY)!==lastStored.current){mark('conflict');return}
-  if(persistStore(window.localStorage,store)){lastStored.current=JSON.stringify(store);return}
+  const raw=JSON.stringify(store);
+  if(raw!==lastStored.current){localStorage.setItem(STORE_KEY,raw);lastStored.current=raw}
+  return;
  }catch{}mark('write')},[store]);
  useEffect(()=>{
   async function changed(e:StorageEvent){if(e.key!==STORE_KEY&&e.key!==null)return;
-   if(blocked.current||!e.newValue||!validStoredData(e.newValue)){mark('conflict');return}
-   try{await hydrateSkillAssets(e.newValue)}catch{mark('conflict');return}
-   if(localStorage.getItem(STORE_KEY)!==e.newValue)return;
-   lastStored.current=e.newValue;setStore(loadStore());
+   try{
+    if((e.storageArea&&e.storageArea!==localStorage)||localStorage.getItem(STORE_KEY)!==e.newValue)return;
+    if(blocked.current||!e.newValue){mark('conflict');return}
+    const next=decodeStoredData(e.newValue,localStorage);
+    await hydrateSkillAssets(e.newValue);
+    if(blocked.current||localStorage.getItem(STORE_KEY)!==e.newValue)return;
+    lastStored.current=e.newValue;setStore(next);
+   }catch{mark('conflict')}
   }
   window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed);
  },[]);
@@ -278,12 +288,26 @@ function PersistentApp(){
  },[]);
  useEffect(()=>{if(!issue)return;const warn=(e:BeforeUnloadEvent)=>{if(allowUnload.current)return;e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[issue]);
  function retry(){
-  if((blocked.current==='invalid'||blocked.current==='conflict')&&!window.confirm('继续将用当前页面数据覆盖浏览器中的数据。请先备份需要保留的内容。确定覆盖？'))return;
-  try{if(persistStore(window.localStorage,store)){lastStored.current=JSON.stringify(store);mark(null);return}}catch{}mark('write');
+  try{
+   const raw=localStorage.getItem(STORE_KEY);
+   if(raw!==lastStored.current&&blocked.current!=='conflict'){mark('conflict');return}
+   if((blocked.current==='invalid'||blocked.current==='conflict')&&!window.confirm('继续将用当前页面数据覆盖浏览器中的数据。请先备份需要保留的内容。确定覆盖？'))return;
+   if(localStorage.getItem(STORE_KEY)!==raw){mark('conflict');return}
+   if(persistStore(window.localStorage,store)){lastStored.current=JSON.stringify(store);mark(null);setRestoreError('');return}
+  }catch{}
+  setRestoreError('保存失败，请检查浏览器存储空间。');
+ }
+ function commitStore(next:Store){
+  if(blocked.current)throw Error('请先处理页面顶部的存储提示，再重试。');
+  if(localStorage.getItem(STORE_KEY)!==lastStored.current){
+   mark('conflict');throw Error('数据已在其他页面更新，请刷新后重新确认。');
+  }
+  persistEditorStore(next,store);
+  setStore(next);
  }
  async function downloadBackup(stored=false){
   let raw=JSON.stringify(store,null,2);
-  if(stored){try{raw=localStorage.getItem(STORE_KEY)||raw}catch{}}
+  if(stored){try{raw=localStorage.getItem(STORE_KEY)??raw}catch{}}
   try{raw=await exportSkillAssetBackup(raw)}catch(e){setRestoreError(e instanceof Error?e.message:'备份技能附件失败');return}
   const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=stored?'digital-avatar-stored-backup.json':'digital-avatar-current-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
@@ -291,9 +315,11 @@ function PersistentApp(){
   if(!file)return;setRestoreError('');
   try{
    if(file.size>512*1024*1024)throw Error('备份文件过大。');
-   const backup=await file.text();if(!validStoredData(backup))throw Error('备份格式无效，未恢复。');
+   const backup=await file.text();if(!validStoredData(backup,localStorage))throw Error('备份格式无效，未恢复。');
+   const before=localStorage.getItem(STORE_KEY);
    if(!window.confirm('恢复将覆盖浏览器中的项目数据。请先备份当前内容。确定恢复？'))return;
    const raw=await restoreSkillAssetBackup(backup);
+   if(localStorage.getItem(STORE_KEY)!==before)throw Error('数据已在其他页面更新，请刷新后重新确认。');
    localStorage.setItem(STORE_KEY,raw);allowUnload.current=true;location.reload();
   }catch(e){setRestoreError(e instanceof Error?e.message:'恢复失败，请检查浏览器存储空间。')}
   finally{if(restoreInput.current)restoreInput.current.value=''}
@@ -302,9 +328,10 @@ function PersistentApp(){
  <strong>{issue==='invalid'?'浏览器中的项目数据无法读取。':issue==='conflict'?'其他标签页的数据发生变化，当前内容未保存。':'浏览器存储失败，当前修改尚未保存。'}</strong> 请先备份，避免关闭页面。备份含账号数据，请妥善保管。{' '}
  {(issue==='invalid'||issue==='conflict')&&<><button onClick={()=>downloadBackup(true)}>备份浏览器中的数据</button>{' '}</>}<button onClick={()=>downloadBackup()}>备份当前内容</button>{' '}<button onClick={retry}>{issue==='invalid'||issue==='conflict'?'确认后覆盖保存':'重试保存'}</button>{' '}
  <button onClick={()=>restoreInput.current?.click()}>从备份恢复</button><input ref={restoreInput} type="file" accept="application/json,.json" hidden onChange={e=>void restoreBackup(e.target.files?.[0])}/>{restoreError&&<p>{restoreError}</p>}
- </aside>}<App store={store} setStore={setStore}/></>;
+ </aside>}<App store={store} setStore={setStore} commitStore={commitStore}/></>;
 }
-function App({store,setStore}:{store:Store;setStore:React.Dispatch<React.SetStateAction<Store>>}){
+type AppStoreProps={store:Store;setStore:React.Dispatch<React.SetStateAction<Store>>;commitStore:(next:Store)=>void};
+function App({store,setStore,commitStore}:AppStoreProps){
  const featuredAgents=platformAgentsFor(store,presetPlatformAgents);
  const [session,setSession]=useState<string|null>(readSession);const [entry,setEntry]=useState<Role>(()=>loginRole()||parseRoute(location.hash)?.role||'学生端');const [error,setError]=useState('');
  const [publicRoute,setPublicRoute]=useState(()=>parsePublic(location.hash));
@@ -348,9 +375,9 @@ function App({store,setStore}:{store:Store;setStore:React.Dispatch<React.SetStat
    {(staff||visitor)&&selected&&<section className="ticket-market-chat"><button onClick={()=>setTicketChat('')}>关闭会话</button><MarketConversation key={selected.key} store={store} setStore={setStore} platform={featuredAgents} principal={staff&&user?{userId:user.id}:{visitorId:visitor!.id}} entryKey={selected.key}/></section>}</>;
  }
  if(!user)return <><LanguageSwitch/><Login key={entry} store={store} role={entry} onRole={chooseEntry} onLogin={signIn} onRegister={signUp} error={error}/><a className="visitor-login-link" href="#/visitor">访客登录</a></>;
- return <Workspace key={user.id} store={store} user={user} setStore={setStore} onLogout={signOut}/>;
+ return <Workspace key={user.id} store={store} user={user} setStore={setStore} commitStore={commitStore} onLogout={signOut}/>;
 }
-function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStore:React.Dispatch<React.SetStateAction<Store>>;onLogout:()=>void}){
+function Workspace({store,user,setStore,commitStore,onLogout}:AppStoreProps&{user:User;onLogout:()=>void}){
  useEffect(()=>()=>clearProviderKeys(),[]);
  const brandLeaveGuard=useRef<(()=>boolean)|null>(null);
  const featuredAgents=platformAgentsFor(store,presetPlatformAgents);
@@ -486,7 +513,14 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  }
  const allowedClasses=classesFor(store,user);
  const identityPages=['用户管理','组织管理','用户与权限','课程与班级','班级与学生'];
- const saveStore=(next:Store)=>{if(next===store){setToast('操作未保存：请检查授权、班级成员或输入内容');return false}setStore(next);return true};
+ function saveStore(next:Store){
+  if(next===store){setToast('操作未保存：请检查授权、班级成员或输入内容');return false}
+  try{commitStore(next);return true}
+  catch(e){
+   setToast(e instanceof Error&&!(e instanceof DOMException)?e.message:'保存失败，请检查浏览器存储空间。');
+   return false;
+  }
+ }
  const pageSpec=getPage(role,page);const pageGroup=getGroup(role,page);
  const childLabels:Record<string,string>={'内容审核':'作品公开审核','我的课程':'课程列表','我的分身':'分身列表','课程管理':'课程列表','作业与测验':'作业管理','用户与权限':'角色与权限','模型管理':'模型目录','积分与账务':'积分账户'};
  const teacherLabels:Record<string,string>={'AI学习工作台':'教学工作台','AI出题':'题库管理','学习笔记':'备课笔记','学习产物':'教学产物','实验积分':'教学积分'};
@@ -608,7 +642,27 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
   }
   if(!saveStore(next))return;setToast('已向 '+targets.length+' 个班级发布'+(draft.kind==='测验'?'测验':'作业'));setWorkCourseFilter('全部');setWorkStatusFilter('全部');setAssignmentListVersion(v=>v+1)
  }
- else if(m.type==='submit'){const w=data.works.find(x=>x.id===m.id&&x.status==='待提交');if(!w)return setToast('任务已提交或不可访问');const issue=submissionIssue(data.courses.find(c=>c.id===w.courseId),w.dueAt);if(issue)return setToast(issue);const total=w.items?.length||1,answered=w.items?.length?w.items.filter(q=>validItemAnswer(q,draft['answer:'+q.id])).length:Number(!!draft.answer?.trim());if(answered<total)return setToast('还有 '+(total-answered)+' 道题未作答，请检查后提交');const marked=Object.keys(draft).filter(k=>k.startsWith('mark:')&&draft[k]==='true').length;if(!confirmed){setSubmitConfirmation({id:w.id,total,marked});return}if(submitConfirmation?.id!==w.id)return;if(w?.items?.length){const answers=Object.fromEntries(w.items.map(q=>[q.id,draft['answer:'+q.id]||'']));if(!saveStore(submitAssignmentItems(store,user,w.id,answers)))return}else{if(!required('answer'))return setToast('请填写作答内容');setData(d=>({...d,works:d.works.map(w=>w.id===m.id?{...w,answer:draft.answer,status:'待批阅'}:w)}))}removeAnswerDraft(localStorage,user.id,w);setSubmitConfirmation(null)}
+ else if(m.type==='submit'){
+  const w=data.works.find(x=>x.id===m.id&&x.status==='待提交');
+  if(!w)return setToast('任务已提交或不可访问');
+  const issue=submissionIssue(data.courses.find(c=>c.id===w.courseId),w.dueAt);
+  if(issue)return setToast(issue);
+  const total=w.items?.length||1,answered=w.items?.length?w.items.filter(q=>validItemAnswer(q,draft['answer:'+q.id])).length:Number(!!draft.answer?.trim());
+  if(answered<total)return setToast('还有 '+(total-answered)+' 道题未作答，请检查后提交');
+  const marked=Object.keys(draft).filter(k=>k.startsWith('mark:')&&draft[k]==='true').length;
+  if(!confirmed){setSubmitConfirmation({id:w.id,total,marked});return}
+  if(submitConfirmation?.id!==w.id)return;
+  setSubmitConfirmation(null);
+  const next=w.items?.length
+   ?submitAssignmentItems(store,user,w.id,Object.fromEntries(w.items.map(q=>[q.id,draft['answer:'+q.id]||''])))
+   :updateScoped(store,user,d=>({...d,works:d.works.map(x=>x.id===w.id?{...x,answer:draft.answer,status:'待批阅'}:x)}));
+  if(!next.works.some(x=>x.id===w.id&&x.studentId===user.id&&x.status==='待批阅'))return setToast('任务已提交或不可访问');
+  if(!saveStore(next)){
+   setAnswerSaveStatus('提交失败，请重试');
+   return;
+  }
+  removeAnswerDraft(localStorage,user.id,w);
+ }
  else if(m.type==='review'){const w=data.works.find(x=>x.id===m.id);if(w?.items?.length){if(w.items.some(q=>!draft['grade:'+q.id]?.trim()))return setToast('请填写每题得分');const grades=Object.fromEntries(w.items.map(q=>[q.id,{awarded:Number(draft['grade:'+q.id]),comment:draft['comment:'+q.id]||'',releaseAnswer:draft['release:'+q.id]==='true'}]));if(!saveStore(gradeAssignmentItems(store,user,w.id,grades,draft.comment||'')))return}else{const score=Number(draft.score);if(!draft.score?.trim()||!Number.isFinite(score)||score<0||score>100)return setToast('分数须为0至100');setData(d=>({...d,works:d.works.map(w=>w.id===m.id?{...w,score,comment:draft.comment||'',status:'待发布'}:w)}))}}
  else if(m.type==='points'){const n=Number(draft.amount);if(!/^\d+(?:\.\d{1,4})?$/.test(draft.amount?.trim()||'')||!Number.isFinite(n)||n<=0||n>1000000)return setToast('请输入大于0且不超过1000000的积分，最多四位小数');if(!draft.courseId)return setToast('请选择发放课程');if(!saveStore(grantPoints(store,user,draft.classId||'',n,Number(draft.courseId),draft.grantId,draft.recipientIds===undefined?undefined:draft.recipientIds.split(',').filter(Boolean))))return}
  else if(m.type==='deleteAvatar'){setData(d=>({...d,avatars:d.avatars.filter(a=>a.id!==m.id)}))}
@@ -698,10 +752,10 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  ...pendingExperimentRuns.map(r=>({key:'exp-'+r.id,title:myExperimentAssignments.find(a=>a.id===r.assignmentId)?.title||'课程实验',description:(data.courses.find(c=>c.id===r.courseId)?.name||'课程')+' · '+r.status,action:'去实验',run:()=>{navigate('我的实验');setExperimentTarget({courseId:r.courseId,runId:r.id})}})),
  ...homeInterventions.map(t=>({key:'intervention-'+t.id,title:t.kind,description:(data.courses.find(c=>c.id===t.courseId)?.name||'课程')+' · 待反馈',action:'去处理',run:()=>{navigate('我的学情');setStudyCourseTarget(t.courseId);setStudyInterventionTarget(t.id)}}))
  ]}/><section className="home-panel home-priority-courses"><HomePanelHeading title="我的课程" icon={<HomeIcon kind="book"/>} count={data.courses.length} action={<button className="text-link" onClick={()=>navigate('我的课程')}>全部课程 →</button>}/>{data.courses.length?<div className="course-home-list">{data.courses.slice(0,3).map(c=><div className="course-home-row" key={c.id}><div className="course-symbol"><HomeIcon kind="book"/></div><div className="course-home-copy"><b>{c.name}</b><small className="home-course-teacher">{store.users.find(u=>u.id===c.teacherIds?.[0])&&<ProfilePhoto className="home-course-teacher-avatar" photo={store.users.find(u=>u.id===c.teacherIds?.[0])?.profilePhoto} name={store.users.find(u=>u.id===c.teacherIds?.[0])?.name||c.teacher}/>}{c.teacher} · {c.materials.length} 项资料</small></div><button onClick={()=>{setQuestion('');chooseCourse(c)}}>进入学习</button></div>)}</div>:<div className="home-empty">暂无授权课程，请联系教师分配班级。</div>}</section></div><div className="home-column"><StudentNoticePanel store={store} notices={store.notices.filter(n=>!n.withdrawnAt&&noticeClassIds(n).some(id=>allowedClasses.some(c=>c.id===id))).sort((a,b)=>b.id-a.id)} onOpen={id=>{setNoticeTarget(id);setNoticeOpen(true)}}/><section className="home-panel home-priority-advice"><HomePanelHeading title="学习建议" icon={<HomeIcon kind="advice"/>} action={<button className="text-link" onClick={()=>navigate('我的学情')}>我的学情 →</button>}/><div className="study-advice"><span>知识点自测</span><b>{homeQuiz.answered?'最近自测正确率 '+Math.round(homeQuiz.correct/homeQuiz.answered*100)+'%':'暂无自测评估数据'}</b></div><p className="home-hint">{homeQuiz.answered?'按各题最近一次作答统计，不代表全部知识点掌握率。':'完成自测后生成复习建议。'}</p>{homeReviews.slice(0,1).map(r=><div className="home-task-row" key={r.id}><span className="task-dot review"/><div><b>{r.title}</b><small>{data.courses.find(c=>c.id===r.courseId)?.name} · {r.status}</small></div><button onClick={()=>{const c=data.courses.find(c=>c.id===r.courseId);if(c){const next=saveReviewProgress(store,user,r.id,'start');if(next!==store)setStore(next);openTargetReview(c,r.material,r)}}}>去复习</button></div>)}{!homeReviews.length&&homeVerification.slice(0,1).map(r=><div className="home-task-row" key={r.id}><span className="task-dot review"/><div><b>{r.title}</b><small>已确认复习 · 待自测验证</small></div><button onClick={()=>{const c=data.courses.find(c=>c.id===r.courseId);if(c){if(r.studioArtifactId)openStudioReview(r);else openTargetQuiz(c,r.material,r.point,r.testIds)}}}>去自测</button></div>)}{!homeReviews.length&&!homeVerification.length&&reviewWorks.slice(0,1).map(w=><div className="home-task-row" key={w.id}><span className="task-dot review"/><div><b>{w.title}</b><small>{w.course} · {w.score} 分</small></div><button onClick={()=>{setQuestion('');startReview(w)}}>去复习</button></div>)}{!homeReviews.length&&!homeVerification.length&&!reviewWorks.length&&<div className="home-empty">{studySuggestion}</div>}</section></div></div></div></div>}
- {role==='学生端'&&page==='我的学情'&&<><StudyFeedback key={(studyCourseTarget||'all')+':'+studyWrongTarget} initialCourse={studyCourseTarget} initialIntervention={studyInterventionTarget} initialWrong={studyWrongTarget} onQuiz={openTargetQuiz} onStudioQuiz={openStudioReview} store={store} user={user} setStore={setStore} notify={setToast} onReview={openTargetReview} onGrades={filter=>{if(go('作业与测验')){setWorkCourseFilter(filter);setWorkStatusFilter('已出成绩')}}} onWork={(id,itemId)=>{const w=data.works.find(w=>w.id===id&&w.status==='已发布');if(w&&go('作业与测验')){setWorkCourseFilter(String(w.courseId));setWorkStatusFilter('已出成绩');const index=w.items?.findIndex(q=>q.id===itemId)??-1;open('detail',w.title,index>=0?{__current:String(index),__reviewItem:itemId!}:{},w.id)}}}/></>}
+ {role==='学生端'&&page==='我的学情'&&<><StudyFeedback key={(studyCourseTarget||'all')+':'+studyWrongTarget} initialCourse={studyCourseTarget} initialIntervention={studyInterventionTarget} initialWrong={studyWrongTarget} onQuiz={openTargetQuiz} onStudioQuiz={openStudioReview} store={store} user={user} saveStore={saveStore} notify={setToast} onReview={openTargetReview} onGrades={filter=>{if(go('作业与测验')){setWorkCourseFilter(filter);setWorkStatusFilter('已出成绩')}}} onWork={(id,itemId)=>{const w=data.works.find(w=>w.id===id&&w.status==='已发布');if(w&&go('作业与测验')){setWorkCourseFilter(String(w.courseId));setWorkStatusFilter('已出成绩');const index=w.items?.findIndex(q=>q.id===itemId)??-1;open('detail',w.title,index>=0?{__current:String(index),__reviewItem:itemId!}:{},w.id)}}}/></>}
  {role==='教师端'&&page==='AI出题'&&<>{header(page,'按课程统一维护题库，同一门课程下的授权班级共用题目。',questionCourse?<select aria-label="题库所属课程" value={questionCourse.id} onChange={e=>selectTeacherCourse(Number(e.target.value))}>{questionCourseOptions.map(c=><option key={c.id} value={c.id}>{c.name}{c.academicYear?' · '+c.academicYear:''}{c.semester?' · '+c.semester:''}</option>)}</select>:null)}<TeacherQuiz key={questionCourse?.id||course.id} seedDraft={teacherQuizDraft} store={store} user={user} courseId={questionCourse?.id||course.id} setStore={setStore} notify={setToast} onAssignQuestion={q=>open('assign','布置课程作业',{courseId:String(questionCourse?.id||course.id),kind:'作业',title:q.point+'练习',questionId:q.id,questionVersion:String(q.version)})}/></>}
  {role==='教师端'&&page==='学情分析'&&<>{header(page,'按授权班级、课程及学生查看学习记录，发起教学干预。')}<TeacherStudyAnalysis key={studyCourseTarget??'all'} store={store} user={user} initialCourse={studyCourseTarget} initialView={studyViewTarget} onIntervention={(courseId,studentId,context)=>{if(go('教学干预'))setInterventionTarget({courseId,studentId,context})}} onAIInsight={(id,days)=>{if(data.courses.some(c=>c.id===id)&&go('AI学习工作台')){setCourseId(id);setStudyInsightTarget({courseId:id,days})}}}/></>}
- {role==='教师端'&&page==='教学干预'&&<>{header(page,'向指定学生或全班推送复习资料和定向答疑建议，跟踪学生反馈。')}<div className="actions"><button onClick={()=>{const id=interventionTarget?.courseId??studyCourseTarget,view=interventionTarget?.studentId&&interventionTarget.studentId!=='全部'?'student':'class';if(go('学情分析')){setStudyCourseTarget(id);setStudyViewTarget(view)}}}>← 返回学情分析</button></div><StudyFeedback key={interventionTarget?interventionTarget.courseId+'-'+interventionTarget.studentId:'interventions'} store={store} user={user} setStore={setStore} notify={setToast} teacherMode="intervention" initialCourse={interventionTarget?.courseId??studyCourseTarget} initialStudent={interventionTarget?.studentId} initialContext={interventionTarget?.context} initialKind={interventionTarget?.followUp?'定向答疑':undefined} onReview={()=>{}}/></>}
+ {role==='教师端'&&page==='教学干预'&&<>{header(page,'向指定学生或全班推送复习资料和定向答疑建议，跟踪学生反馈。')}<div className="actions"><button onClick={()=>{const id=interventionTarget?.courseId??studyCourseTarget,view=interventionTarget?.studentId&&interventionTarget.studentId!=='全部'?'student':'class';if(go('学情分析')){setStudyCourseTarget(id);setStudyViewTarget(view)}}}>← 返回学情分析</button></div><StudyFeedback key={interventionTarget?interventionTarget.courseId+'-'+interventionTarget.studentId:'interventions'} store={store} user={user} saveStore={saveStore} notify={setToast} teacherMode="intervention" initialCourse={interventionTarget?.courseId??studyCourseTarget} initialStudent={interventionTarget?.studentId} initialContext={interventionTarget?.context} initialKind={interventionTarget?.followUp?'定向答疑':undefined} onReview={()=>{}}/></>}
 
  {cockpitReturn&&page!=='教学驾驶舱'&&<button className="back-link" onClick={()=>go('教学驾驶舱')}>← 返回教学驾驶舱</button>}
  {role==='教师端'&&page==='会话工作区'&&<div className="teacher-conversation-page"><button className="back-link" onClick={()=>go('教学驾驶舱')}>← 返回教学驾驶舱</button><ConversationHome leaveGuard={avatarLeaveGuard} standalone initialRoomId={homeRoomId} store={store} user={user} setStore={setStore} platform={featuredAgents} onBrowse={()=>navigate('资源广场')} onManageGroups={()=>navigate('分组管理')}/></div>}
@@ -727,7 +781,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {page==='教材与资料'&&role==='教师端'&&<TeacherCourseFiles key={course.id} store={store} user={user} courseId={course.id} onCourse={selectTeacherCourse} setStore={setStore} notify={setToast}/>}
  {page==='问答库'&&role==='教师端'&&<CourseQAPanel seedDraft={teacherQADraft} reference={teacherQAReference} store={store} user={user} courseId={course.id} onCourse={selectTeacherCourse} setStore={setStore} notify={setToast}/>}
  {role==='教师端'&&page==='AI学习工作台'&&<>
-  {hasCourse?<TeacherTeachingWorkspace key={course.id} store={store} user={user} course={course} initialStudyInsightDays={studyInsightTarget?.courseId===course.id?studyInsightTarget.days:undefined} courses={data.courses} onCourse={selectTeacherCourse} setStore={setStore} notify={setToast} onCreateQuiz={draft=>{if(go('AI出题')){setCourseId(course.id);setTeacherQuizDraft(draft);setTeacherWorkspaceReturn({page:'AI出题',courseId:course.id})}}} onCreateQA={draft=>{if(go('问答库')){setCourseId(draft.courseId||course.id);setTeacherQADraft(draft);setTeacherWorkspaceReturn({page:'问答库',courseId:course.id})}}} onQA={(id,version)=>{if(go('问答库')){setCourseId(course.id);setTeacherQAReference({id,version});setTeacherWorkspaceReturn({page:'问答库',courseId:course.id})}}} onNote={id=>{if(notesFor(store,user).some(n=>n.id===id)&&go('学习笔记')){setNoteDetailTarget(id);setTeacherWorkspaceReturn({page:'学习笔记',courseId:course.id})}}} onTool={(p,id)=>{if(go(p)){setCourseId(id);setTeacherWorkspaceReturn({page:p,courseId:id});if(p==='作业与测验'){setWorkCourseFilter(String(id));setWorkStatusFilter(data.works.some(w=>w.courseId===id&&w.status==='待批阅')?'待批阅':'全部')}if(p==='学情分析')setStudyCourseTarget(id);if(p==='教学干预'){setStudyCourseTarget(id);setInterventionTarget({courseId:id,studentId:'全部'})}}}}/>:<section className="empty"><h1>教学工作台</h1><p>暂无授权课程，请联系管理员分配授课班级。</p></section>}
+  {hasCourse?<TeacherTeachingWorkspace key={course.id} store={store} user={user} course={course} initialStudyInsightDays={studyInsightTarget?.courseId===course.id?studyInsightTarget.days:undefined} courses={data.courses} onCourse={selectTeacherCourse} setStore={setStore} saveStore={saveStore} notify={setToast} onCreateQuiz={draft=>{if(go('AI出题')){setCourseId(course.id);setTeacherQuizDraft(draft);setTeacherWorkspaceReturn({page:'AI出题',courseId:course.id})}}} onCreateQA={draft=>{if(go('问答库')){setCourseId(draft.courseId||course.id);setTeacherQADraft(draft);setTeacherWorkspaceReturn({page:'问答库',courseId:course.id})}}} onQA={(id,version)=>{if(go('问答库')){setCourseId(course.id);setTeacherQAReference({id,version});setTeacherWorkspaceReturn({page:'问答库',courseId:course.id})}}} onNote={id=>{if(notesFor(store,user).some(n=>n.id===id)&&go('学习笔记')){setNoteDetailTarget(id);setTeacherWorkspaceReturn({page:'学习笔记',courseId:course.id})}}} onTool={(p,id)=>{if(go(p)){setCourseId(id);setTeacherWorkspaceReturn({page:p,courseId:id});if(p==='作业与测验'){setWorkCourseFilter(String(id));setWorkStatusFilter(data.works.some(w=>w.courseId===id&&w.status==='待批阅')?'待批阅':'全部')}if(p==='学情分析')setStudyCourseTarget(id);if(p==='教学干预'){setStudyCourseTarget(id);setInterventionTarget({courseId:id,studentId:'全部'})}}}}/>:<section className="empty"><h1>教学工作台</h1><p>暂无授权课程，请联系管理员分配授课班级。</p></section>}
  </>}
  {role==='学生端'&&page==='AI学习工作台'&&!hasCourse&&<>{header(page,'暂无授权课程')}<section className="empty">请联系教师或管理人员分配课程班级。</section></>}
  {role==='学生端'&&page==='AI学习工作台'&&hasCourse&&<div className="workbench-page student-workbench">{role==='学生端'&&<button className="back-link" onClick={()=>{navigate('我的课程');setCourseDetailId(course.id)}}>← 返回课程详情</button>}<StudentWorkbenchHeading store={store} course={course} courses={data.courses} onCourse={chooseCourse}/><StudentAIControls reason={studyAIError} checking={studyAIChecking} onRefresh={()=>setStudyAIRefresh(n=>n+1)} needsReconnect={!studyAIChecking&&(()=>{const m=selectedStudentModel(store,user,mode as '课堂答疑',course.id,sharedAI);return !m||!studentModelReady(m,sharedAI)})()}/><div className="study-scene-bar"><span>学习场景</span><div className="tabs wb-learning-scenes" aria-label="学习场景">{modes.map(m=><button key={m} aria-pressed={mode===m} className={mode===m?'selected':''} onClick={()=>{setFocusReviewOpen(false);setStudioFocus(null);setStudyStudioLaunch('');setMode(m)}}>{m}</button>)}</div><div className="study-scene-suggestions" aria-label="当前场景建议"><span className="study-suggestion-label">场景建议</span><p>{scene.guidance}</p><div className="wb-scene-actions" aria-label="推荐学习指令">{scene.actions.map(action=><button key={action.label} type="button" onClick={()=>useSceneAction(action)} disabled={studySending}><span>{action.label}</span><span aria-hidden="true">{action.kind?'›':'↗'}</span></button>)}</div></div></div><div className="wb-mobile-tabs" aria-label="工作台分栏">{([{key:"source",name:"学习来源"},{key:"chat",name:"AI对话"},{key:"studio",name:"Studio创作"}] as const).map(p=><button key={p.key} aria-pressed={workbenchPane===p.key} className={workbenchPane===p.key?"selected":""} onClick={()=>setWorkbenchPane(p.key)}>{p.name}</button>)}</div><div className={"workbench wb-pane-"+workbenchPane+(studyFocus?" wb-focus":"")+(studyStudioOpen?" wb-studio-open":"")}><section className="wb-sources"><div className="wb-panel-heading"><span className="study-panel-icon"><StudentWorkbenchIcon name="source"/></span><h2>学习来源</h2><span className="study-source-count">已选 {sources.filter(m=>course.materials.includes(m)).length}/{course.materials.length}</span></div>{course.materials.length>1&&<div className="study-source-actions"><button type="button" disabled={sources.length===course.materials.length} onClick={()=>setSources([...course.materials])}>全选</button><button type="button" disabled={!sources.length} onClick={()=>setSources([])}>清空选择</button></div>}<div className="wb-source-scroll"><StudentSourceList course={course} selected={sources} onChange={setSources} onPreview={m=>{setPreviewLabel(undefined);setWorkbenchPreview(m)}}/></div></section><section className="chat wb-chat"><div className="wb-assistant-heading"><span className="study-chat-icon"><StudentWorkbenchIcon name="chat"/></span><div><h2>{course.name+'学习工作台'}</h2><p className="muted">{mode} · 已选 {sources.length} 份资料</p><CourseAvatarBadge store={store} courseId={course.id}/></div><button type="button" className="wb-studio-toggle" aria-pressed={studyStudioOpen&&!studyFocus} onClick={()=>{setStudyFocus(false);setStudyStudioOpen(v=>studyFocus?true:!v)}}>{studyStudioOpen&&!studyFocus?"收起创作":"Studio 创作"}</button><button type="button" className="wb-focus-toggle" aria-pressed={studyFocus} onClick={()=>setStudyFocus(v=>!v)}>{studyFocus?"退出专注":"专注对话"}</button>{remoteMemory?<MemoryChatEntry key={user.id+course.id} store={store} user={user} courseId={course.id}/>:<label className="course-memory-switch" title="开启后使用本课程的待巩固知识点；关闭后保留记录，不再召回。"><input type="checkbox" role="switch" aria-label="课程学习记忆" aria-describedby="study-memory-help" checked={courseMemoryEnabled(store,user,course.id)} onChange={e=>{const enabled=e.target.checked;setStore(s=>setCourseMemoryEnabled(s,user,course.id,enabled));setToast('课程学习记忆设置已保存')}}/>记忆</label>}</div><span id="study-memory-help" className="study-sr-only">开启后可使用本课程待巩固知识点，关闭后保留记录并停止召回。</span><div className="messages" ref={studyMessagesRef} role="log" aria-label="学习对话">{!courseMessages.length&&pendingStudy?.courseId!==course.id?<div className="study-chat-empty"><span><StudentWorkbenchIcon name="chat"/></span><strong>{mode}助手</strong><p>{course.welcome}<br/>选择资料后输入问题，或使用上方快捷提问。</p></div>:<div className="wb-welcome-line">{course.welcome}</div>}{courseMessages.map(m=><div data-study-turn key={m.time} id={'course-turn-'+m.time} tabIndex={-1} className={chatTurnTarget===m.time?'wb-target-turn':undefined}><div className="question">{m.q}</div><div className="answer study-answer-card"><div className="wb-answer-label"><StudentWorkbenchIcon name="chat"/><span>课程助手</span></div><ModelTestResponse text={m.a} study citationKeys={m.aiCitationKeys} onCitation={key=>openStudentCitation(m,key)}/><StudentAICitations chat={m} store={store} user={user} onDocument={(material,label)=>{setPreviewLabel(label);setWorkbenchPreview(material)}}/><details className="study-selected-sources"><summary>本次选定资料 · {m.sources.length} 份</summary><p>{m.sources.join('、')}</p></details>{m.qaRef&&<small>课程问答库：{m.qaRef.question} · V{m.qaRef.version}</small>}{m.documentRef&&<small><button className="wb-citation" type="button" onClick={()=>{setPreviewLabel(m.documentRef!.label);setWorkbenchPreview(m.documentRef!.material)}}>原文出处：{m.documentRef.material} · {m.documentRef.label}</button></small>}<div className="study-answer-actions"><CourseQARequestButton store={store} user={user} courseId={course.id} turnTime={m.time} question={m.q} setStore={setStore} notify={setToast}/><button onClick={()=>{const saved=notesFor(store,user).find(n=>n.courseId===course.id&&n.chatSnapshot?.time===m.time);if(saved){openSavedNote(saved.id);return}const next=saveCourseChatNote(store,user,course.id,m.time);if(next===store){setToast('保存失败，请检查课程授权');return}setStore(next);setToast('已保存至学习笔记')}}>{notesFor(store,user).some(n=>n.courseId===course.id&&n.chatSnapshot?.time===m.time)?'查看笔记':'保存笔记'}</button></div></div></div>)}{activeReview&&<div data-study-turn className="wb-review-context"><b>复习任务：{activeReview.title}</b><small>{activeReview.status}</small><small className="wb-review-disclaimer">{activeReview.status==='复习中'?(activeReview.testIds.length||activeReview.studioArtifactId?'完成复习只记录自我确认，仍需通过关联自测验证。':'完成复习只记录自我确认；暂无关联自测题，无法验证掌握。'):activeReview.status==='待自测验证'?'学生已确认完成复习，等待关联自测验证。':activeReview.status==='已完成复习'?'学生已确认完成复习；暂无关联自测题，无法验证掌握。':activeReview.status==='已通过自测'?'关联自测已通过，仅表示这道题答对。':''}</small><div className="actions">{activeReview.status==='复习中'&&<button onClick={()=>{const next=saveReviewProgress(store,user,activeReview.id,'finish');if(next!==store){setStore(next);setToast(activeReview.testIds.length||activeReview.studioArtifactId?'已记录你确认完成复习；请继续用关联自测验证。':'已记录你确认完成复习；暂无关联自测题，无法判断是否掌握。')}}}>确认完成复习</button>}{(activeReview.testIds.length>0||activeReview.studioArtifactId)&&activeReview.status!=='已通过自测'&&<button onClick={()=>{if(activeReview.studioArtifactId)openStudioReview(activeReview);else beginInlineCourseQuiz({questionIds:activeReview.testIds})}}>{activeReview.status==='待自测验证'?'开始验证':'针对性自测'}</button>}<button onClick={()=>{if(go('我的学情')){setStudyCourseTarget(course.id);setStudyWrongTarget(true)}}}>返回学情</button></div></div>}{focusReviewOpen&&<div data-study-turn className="wb-inline-focus-review"><FocusReviewPanel rows={focusReviews(store,user,course.id,sources)} hasSources={!!sources.length} busy={studySending} onClose={()=>setFocusReviewOpen(false)} onExplain={r=>{const m=selectedStudentModel(store,user,mode as '课堂答疑',course.id,sharedAI);if(!m||!studentModelReady(m,sharedAI)){setToast('AI 服务暂不可用，请先重新检查模型服务');return}if(question.trim()&&!window.confirm('替换当前未发送的问题并生成讲解？'))return;const prompt='请结合所选课程资料讲解我需要复习的知识点“'+r.point+'”。结合这道题说明易错原因，给出分步骤解释和一个例子：'+r.question+(r.answer?'；我的作答：'+r.answer:'');setFocusReviewOpen(false);void send(prompt,r.material&&course.materials.includes(r.material)?[r.material]:undefined)}} onMaterial={r=>{if(r.material&&course.materials.includes(r.material)){setPreviewLabel(undefined);setWorkbenchPreview(r.material)}}}/></div>}{inlineStudyQuiz&&studyQuizTarget&&<div data-study-turn className="wb-inline-quiz-turn"><div className="answer study-answer-card"><div className="wb-answer-label"><StudentWorkbenchIcon name="chat"/><span>针对性自测</span></div><StudentQuiz key={course.id+JSON.stringify(studyQuizTarget)} initialMaterial={studyQuizTarget.material} initialPoint={studyQuizTarget.point} materials={studyQuizTarget.materials} questionIds={studyQuizTarget.questionIds} store={store} user={user} courseId={course.id} setStore={setStore} notify={setToast}/><button type="button" onClick={()=>{setInlineStudyQuiz(false);setStudyQuizTarget(undefined)}}>结束自测</button></div></div>}{inlineStudioQuiz&&(()=>{const item=artifactsFor(store,user).find(a=>a.id===inlineStudioQuiz.artifactId&&a.courseId===course.id&&a.studio?.kind==='自测题');return item?<div data-study-turn className="wb-inline-quiz-turn"><div className="answer study-answer-card"><div className="wb-answer-label"><StudentWorkbenchIcon name="chat"/><span>原题复测</span></div><StudioArtifactView key={item.id+':'+inlineStudioQuiz.index} item={item} store={store} user={user} setStore={setStore} notify={setToast} initialQuizIndex={inlineStudioQuiz.index} retryQuiz onExit={()=>setInlineStudioQuiz(null)}/></div></div>:null})()}{pendingStudy?.courseId===course.id&&<div data-study-turn><div className="question">{pendingStudy.q}</div><div className="answer" role="status">正在准备回复…</div></div>}</div><form className="wb-composer" onSubmit={e=>{e.preventDefault();send()}}><textarea ref={sceneInputRef} aria-label="学习问题" maxLength={2000} placeholder={scene.placeholder} value={question} onChange={e=>setQuestion(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/><div className="wb-composer-toolbar"><small className="study-compose-hint" role="status">{!sources.length?"请先选择学习来源":studySending?"正在生成回复…":"基于所选课程资料 · Enter 发送，Shift + Enter 换行"}</small>{studySending?<button type="button" className="primary" title="服务端可能已完成调用并结算，请在积分用量中核对。" onClick={()=>studyAIAbort.current?.abort()}>停止等待</button>:<button className="primary" disabled={!question.trim()||!sources.length}>发送</button>}</div></form></section><section className="wb-studio"><button type="button" className="wb-studio-close" onClick={()=>setStudyStudioOpen(false)} aria-label="收起 Studio 创作">×</button><StudioWorkbench onNote={openSavedNote} key={course.id+':'+studyStudioLaunch} initialQuiz={!!studyStudioLaunch} store={store} user={user} setStore={setStore} notify={setToast} course={course} sources={studioFocus?.material?[studioFocus.material]:sources} focusGoal={studioFocus?.point} focusQuestion={studioFocus?.question} onFocusDone={()=>{setStudioFocus(null);setStudyStudioLaunch('')}} mode={mode} onCourseQuiz={()=>beginInlineCourseQuiz({})}/></section></div>{workbenchPreview&&course.materials.includes(workbenchPreview)&&<CourseDocumentPreview course={course} name={workbenchPreview} initialLabel={previewLabel} onClose={()=>setWorkbenchPreview(null)}/>}</div>}
