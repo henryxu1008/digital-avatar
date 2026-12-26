@@ -16,17 +16,24 @@ const server=createServer(handler);
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const api='http://127.0.0.1:'+server.address().port;
 const root='/api/learning-execution';
-let web,browser;
+let web,browser,origin;
 const pages=[];
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
 async function open(id,path){
  const page=await browser.newPage();pages.push(page);page.setDefaultTimeout(15000);
+ page.on('pageerror',error=>console.error('Sandbox page error:',error.message));
+ page.on('requestfailed',request=>{
+  if(request.resourceType()==='script')console.error('Sandbox module failed:',new URL(request.url()).pathname,request.failure()?.errorText);
+ });
  await page.addInitScript(({id,store})=>{
   localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));
   sessionStorage.setItem('digital-avatar-session-v2',id);
  },{id,store:legacySeedStore()});
- await page.goto('http://127.0.0.1:5497/#/'+path);
- if(id==='T001')await page.locator('summary').filter({hasText:'执行服务连接'}).click();
+ await page.goto(origin+'/#/'+path,{waitUntil:'commit'});
+ const connection=page.locator('summary').filter({hasText:'执行服务连接'});
+ const ready=id==='T001'?connection:page.getByRole('heading',{name:'沙盒与产物',exact:true});
+ await ready.waitFor({timeout:60000});
+ if(id==='T001')await connection.click();
  await page.getByLabel(id==='T001'?'执行服务令牌':'管理执行令牌').fill(tokens[id]);
  await button(page,'连接服务').click();
  await button(page,'断开连接').waitFor();
@@ -43,8 +50,15 @@ try{
    body:JSON.stringify({script:'pass',backend:'Python',workspace:'临时实例'})});
   assert.equal(r.status,200);await r.arrayBuffer();
  }
- web=await vite({server:{host:'127.0.0.1',port:5497,strictPort:true,proxy:{[root]:{target:api,changeOrigin:false}}}});
- await web.listen();browser=await chromium.launch();
+ web=await vite({cacheDir:'node_modules/.vite-sandbox-admin',server:{
+  host:'127.0.0.1',port:5497,strictPort:false,hmr:false,proxy:{[root]:{target:api,changeOrigin:false}},
+ }});
+ await web.listen();
+ origin='http://127.0.0.1:'+web.httpServer.address().port;
+ // The demo entry imports main asynchronously after the document starts loading.
+ await web.warmupRequest('/src/main.tsx');
+ await web.waitForRequestsIdle();
+ browser=await chromium.launch();
  const admin=await open('A001','管理端/沙盒与产物');
  await button(admin,'产物管理').click();
  await button(admin,'详情').click();
@@ -87,7 +101,7 @@ try{
  await button(admin,'运行测试').click();
  await button(admin,'开始测试').click();
  await admin.getByRole('table').getByText('已完成',{exact:true}).waitFor();
- await owner.goto('http://127.0.0.1:5497/#/教师端/学习产物');
+ await owner.goto(origin+'/#/教师端/学习产物');
  await owner.locator('summary').filter({hasText:'沙盒执行服务连接'}).click();
  await owner.getByLabel('本人执行服务令牌').fill(tokens.T001);
  await button(owner,'连接执行服务').click();
