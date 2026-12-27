@@ -39,7 +39,7 @@ import {PersonalSettings} from './personal-settings';
 import {HomeIcon,HomePanelHeading,HomeWelcome} from './home-dashboard-ui';
 import {StudentTaskPanel,StudentNoticePanel} from './student-dashboard-panels';
 import {MarketDirectory} from './market-directory';
-import {recordMarketplaceEntry,parseServiceShare} from './product-attribution';
+import {recordMarketplaceEntry} from './product-attribution';
 import {SharedServicePage} from './shared-service-page';
 import {marketEntries,marketSessions} from './market-conversations';
 import {ResourceProductManagement} from './resource-product-management';
@@ -110,7 +110,9 @@ import {TeachingNoticeEditor} from './teaching-notice-editor';
 import {persistEditorStore} from './local-persistence';
 import {recordLocalVoiceCharge} from './local-voice-credit';
 import './training-commerce.css';
-import {navigation,roles,firstPage,getPage,getGroup,routeHash,parseRoute,canonicalPage,isLegacyLocalModelRoute} from './navigation';
+import {loginHref,workspaceHref,avatarHref,visitorHref,type AppRoute} from './app-routes';
+import {useAppRoute,currentRoute,navigateTo,onTraversal} from './browser-navigation';
+import {navigation,roles,firstPage,getPage,getGroup,canonicalPage} from './navigation';
 import type {Role} from './navigation';
 import {decodeStoredData,STORE_KEY,SESSION_KEY,activeUser,canPage,isFull,classesFor,studentsFor,scopedState,updateScoped,addCourse,publishAssignment,grantPoints,publishNotice,registerStudent,emptyPersonal,studentGrade,studyInterventionsFor,visibleCourseChats,recordCourseChat} from './identity';
 import type {Store,User,Course,Work,Avatar,State} from './identity';
@@ -193,9 +195,6 @@ const presetPlatformAgents:DiscoverAgent[]=[
 
 const modes=learningModes;
 
-
-const loginHash=(role:Role)=>'#/login/'+encodeURIComponent(role);
-function loginRole():Role|null{try{const match=location.hash.match(/^#\/login\/(.+)$/);if(!match)return null;const r=decodeURIComponent(match[1]) as Role;return roles.includes(r)?r:null}catch{return null}}
 function readSession(){try{return sessionStorage.getItem(SESSION_KEY)}catch{return null}}
 const AVATAR_LOGIN_RETURN='avatar-login-return';
 let boot:Awaited<ReturnType<typeof openLocalProject>>|undefined;
@@ -350,12 +349,12 @@ function PersistentApp(){
 type AppStoreProps={recovery:number;store:Store;setStore:React.Dispatch<React.SetStateAction<Store>>;commitStore:(next:Store)=>void};
 function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activate?:()=>Promise<Store|undefined>}){
  const featuredAgents=platformAgentsFor(store,presetPlatformAgents);
- const [session,setSession]=useState<string|null>(readSession);const [entry,setEntry]=useState<Role>(()=>loginRole()||parseRoute(location.hash)?.role||'学生端');const [error,setError]=useState('');
- const [publicRoute,setPublicRoute]=useState(()=>parsePublic(location.hash));
+ const [session,setSession]=useState<string|null>(readSession);
+ const address=useAppRoute();
+ const entry=address.login||address.workspace?.role||'学生端';
+ const [error,setError]=useState('');
+ const {avatar:publicRoute,service:sharedService,visitor:visitorRoute}=address;
  const [ticketChat,setTicketChat]=useState(''),[ticketPicking,setTicketPicking]=useState(false);
- const [sharedService,setSharedService]=useState(()=>parseServiceShare(location.hash));
- const [visitorRoute,setVisitorRoute]=useState(()=>location.hash==='#/visitor');
- useEffect(()=>{const sync=()=>{setPublicRoute(parsePublic(location.hash));setSharedService(parseServiceShare(location.hash));setVisitorRoute(location.hash==='#/visitor')};window.addEventListener('hashchange',sync);window.addEventListener('popstate',sync);return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}},[]);
  const sessionUser=activeUser(store,session);
  const user=sessionUser&&accountRoleEnabled(store,sessionUser)?sessionUser:undefined;
  const account=useAccountBalance(user&&['教师端','学生端'].includes(user.role)?user.id:'');
@@ -367,22 +366,34 @@ function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activ
   setStore(current=>balance===0&&(current.personal[id]?.points||0)>0?current:reconcileAccountBalance(current,id,balance));
  },[account,setStore]);
  useBackupPlan(store,user);
- useEffect(()=>{if(session&&!user){sessionStorage.removeItem(SESSION_KEY);setSession(null);setError('账号已停用或失效，请重新登录');history.replaceState(null,'',loginHash(entry))}},[session,user,entry]);
- useEffect(()=>{function changed(){if(!session){const r=loginRole()||parseRoute(location.hash)?.role||'学生端';setEntry(r)}}window.addEventListener('hashchange',changed);window.addEventListener('popstate',changed);return()=>{window.removeEventListener('hashchange',changed);window.removeEventListener('popstate',changed)}},[session]);
- function resumeAvatarAfterLogin(){try{const hash=sessionStorage.getItem(AVATAR_LOGIN_RETURN);sessionStorage.removeItem(AVATAR_LOGIN_RETURN);const route=hash&&parsePublic(hash);if(route&&route.ticket){history.replaceState(null,'',hash);setPublicRoute(route);return true}}catch{}return false}
- function chooseEntry(r:Role){setEntry(r);setError('');history.replaceState(null,'',loginHash(r))}
+ useEffect(()=>{if(session&&!user){sessionStorage.removeItem(SESSION_KEY);setSession(null);setError('账号已停用或失效，请重新登录');navigateTo(loginHref(entry),true)}},[session,user,entry]);
+
+ function resumeAvatarAfterLogin(){
+  try{
+   const hash=sessionStorage.getItem(AVATAR_LOGIN_RETURN);
+   sessionStorage.removeItem(AVATAR_LOGIN_RETURN);
+   const route=hash&&parsePublic(hash);
+   if(route&&route.ticket){navigateTo(avatarHref(route.ownerId,route.avatarId,route.ticket),true);return true}
+  }catch{}
+  return false;
+ }
+ function chooseEntry(r:Role){setError('');if(entry!==r)navigateTo(loginHref(r),true)}
  const publicView=!!(visitorRoute||publicRoute||sharedService);
  useEffect(()=>{if(activate&&publicView)void activate()},[activate,publicView]);
  if(activate&&publicView)return null;
  async function signIn(id:string){
   const project=activate?await activate():store;
   if(!project){setError('数据已在其他页面更新，请刷新后重新确认。');return}
-  const u=activeUser(project,id);if(!u||u.role!==entry||!accountRoleEnabled(project,u)){setError('账号或角色已停用，或不属于当前登录入口');return}sessionStorage.setItem(SESSION_KEY,u.id);setSession(u.id);setError('');if(resumeAvatarAfterLogin())return;const route=parseRoute(location.hash);if(!route||route.role!==u.role||!canPage(u,route.role,route.page,project))history.replaceState(null,'',routeHash(u.role,firstPage(u.role)))}
+  const u=activeUser(project,id);if(!u||u.role!==entry||!accountRoleEnabled(project,u)){setError('账号或角色已停用，或不属于当前登录入口');return}sessionStorage.setItem(SESSION_KEY,u.id);setSession(u.id);setError('');if(resumeAvatarAfterLogin())return;
+  if(currentRoute().workspace?.role!==u.role)navigateTo(workspaceHref(u.role),true);
+ }
  async function signUp(phone:string){
   const project=activate?await activate():store;
   if(!project)return;
-  const next=registerStudent(project,phone);const u=next.users.find(u=>u.phone===phone);if(next===project||!u){setError('号码无效或已存在');return}setStore(next);sessionStorage.setItem(SESSION_KEY,u.id);setSession(u.id);if(resumeAvatarAfterLogin())return;history.replaceState(null,'',routeHash('学生端',firstPage('学生端')))}
- function signOut(){const r=user?.role||entry;clearConversationDrafts();sessionStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(AVATAR_LOGIN_RETURN);setSession(null);setEntry(r);setError('已退出登录');history.replaceState(null,'',loginHash(r))}
+  const next=registerStudent(project,phone);const u=next.users.find(u=>u.phone===phone);if(next===project||!u){setError('号码无效或已存在');return}setStore(next);sessionStorage.setItem(SESSION_KEY,u.id);setSession(u.id);if(resumeAvatarAfterLogin())return;
+  if(currentRoute().workspace?.role!==u.role)navigateTo(workspaceHref(u.role),true);
+ }
+ function signOut(){const r=user?.role||entry;clearConversationDrafts();sessionStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(AVATAR_LOGIN_RETURN);setSession(null);setError('已退出登录');navigateTo(loginHref(r),true)}
  if(sharedService)return <SharedServicePage key={sharedService} store={store} setStore={setStore} platform={featuredAgents} serviceKey={sharedService} user={user}/>;
  if(visitorRoute)return <VisitorRouteBoundary><VisitorWorkspace store={store} setStore={setStore} platform={featuredAgents}/></VisitorRouteBoundary>;
  if(publicRoute){
@@ -391,25 +402,25 @@ function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activ
   const authorized=staff||!!visitor&&!route.ticket;
   const entries=authorized?marketEntries(store,featuredAgents).filter(e=>e.ownerId===route.ownerId&&e.avatarId===route.avatarId):[];
   const selected=entries.find(e=>e.key===ticketChat);
-  const openProduct=()=>{if(!authorized&&!route.ticket){sessionStorage.setItem('visitor-avatar-return',location.hash);location.hash='#/visitor';return}if(entries.length===1){setTicketChat(entries[0].key);setTicketPicking(false)}else if(entries.length>1)setTicketPicking(true)};
+  const openProduct=()=>{if(!authorized&&!route.ticket){sessionStorage.setItem('visitor-avatar-return',publicHash(route.ownerId,route.avatarId));navigateTo(visitorHref());return}if(entries.length===1){setTicketChat(entries[0].key);setTicketPicking(false)}else if(entries.length>1)setTicketPicking(true)};
   return <><LanguageSwitch/><PublicAvatarPage key={route.ownerId+'-'+route.avatarId+'-'+(route.ticket||'')} store={store} route={route} setStore={setStore} visitorId={user?.id}
-   onPlatform={!user&&route.ticket?()=>{try{sessionStorage.setItem(AVATAR_LOGIN_RETURN,location.hash)}catch{}}:undefined}
-   platformHref={user?routeHash(user.role,user.id===route.ownerId&&canPage(user,user.role,'我的分身',store)?'我的分身':firstPage(user.role)):loginHash(entry)}
+   onPlatform={!user&&route.ticket?()=>{try{sessionStorage.setItem(AVATAR_LOGIN_RETURN,publicHash(route.ownerId,route.avatarId)+'/'+route.ticket)}catch{}}:undefined}
+   platformHref={user?workspaceHref(user.role,user.id===route.ownerId&&canPage(user,user.role,'我的分身',store)?'我的分身':firstPage(user.role)):loginHref(entry)}
    platformLabel={user&&user.id===route.ownerId&&canPage(user,user.role,'我的分身',store)?'返回我的分身':user?'返回工作空间':'进入平台'} onChat={entries.length||!authorized&&!route.ticket?openProduct:undefined}/>
    {authorized&&!entries.length&&<section className="ticket-market-chat"><p>该分身暂无公开发布的服务，暂时无法开始计费会话。</p></section>}
    {ticketPicking&&entries.length>1&&<AvatarProductPicker entries={entries} onClose={()=>setTicketPicking(false)} onPick={key=>{setTicketChat(key);setTicketPicking(false)}}/>}
    {(staff||visitor)&&selected&&<section className="ticket-market-chat"><button onClick={()=>setTicketChat('')}>关闭会话</button><MarketConversation key={selected.key} store={store} setStore={setStore} platform={featuredAgents} principal={staff&&user?{userId:user.id}:{visitorId:visitor!.id}} entryKey={selected.key}/></section>}</>;
  }
- if(!user)return <><LanguageSwitch/><Login key={entry} store={store} role={entry} onRole={chooseEntry} onLogin={signIn} onRegister={signUp} error={error}/><a className="visitor-login-link" href="#/visitor">访客登录</a></>;
+ if(!user)return <><LanguageSwitch/><Login key={entry} store={store} role={entry} onRole={chooseEntry} onLogin={signIn} onRegister={signUp} error={error}/><a className="visitor-login-link" href={visitorHref()}>访客登录</a></>;
  return <Workspace key={user.id} store={store} user={user} setStore={setStore} commitStore={commitStore} recovery={recovery} onLogout={signOut}/>;
 }
 function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreProps&{user:User;onLogout:()=>void}){
  useEffect(()=>()=>clearProviderKeys(),[]);
  const brandLeaveGuard=useRef<(()=>boolean)|null>(null);
  const featuredAgents=platformAgentsFor(store,presetPlatformAgents);
- const role=user.role;const avatarLeaveGuard=useRef<(()=>boolean)|null>(null);const experimentLeaveGuard=useRef<(()=>boolean)|null>(null);const courseNavigationGuard=useRef<()=>boolean>(()=>true);const lastRouteHash=useRef(location.hash);const data=scopedState(store,user);const platformNotices=announcementsFor(store,user).filter(a=>a.status==='已发布');const noticeReads=notificationReadsFor(store,user.id);const unreadNotices=unreadNotificationCount(notificationVersions(store,user),noticeReads);
+ const role=user.role;const avatarLeaveGuard=useRef<(()=>boolean)|null>(null);const experimentLeaveGuard=useRef<(()=>boolean)|null>(null);const courseNavigationGuard=useRef<()=>boolean>(()=>true);const data=scopedState(store,user);const platformNotices=announcementsFor(store,user).filter(a=>a.status==='已发布');const noticeReads=notificationReadsFor(store,user.id);const unreadNotices=unreadNotificationCount(notificationVersions(store,user),noticeReads);
  const setData=(fn:(d:State)=>State)=>setStore(s=>updateScoped(s,user,fn));
- const initial=parseRoute(location.hash);
+ const initial=currentRoute().workspace;
  const [page,setPage]=useState(()=>initial&&canPage(user,initial.role,initial.page,store)?initial.page:firstPage(role));
  const [denied,setDenied]=useState(()=>!!initial&&!canPage(user,initial.role,initial.page,store));
  const [mobileAccountOpen,setMobileAccountOpen]=useState(false);
@@ -503,14 +514,26 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
  useEffect(()=>{setSources(prev=>prev.filter(s=>course.materials.includes(s)))},[course.id,JSON.stringify(course.materials)]);
  useEffect(()=>{if(activeAgent?.courseId!==undefined&&!data.courses.some(c=>c.id===activeAgent.courseId)){setActiveAgent(null);setAgentQuestion('')}},[data.courses.map(c=>c.id).join(','),activeAgent?.id]);
  function applyRoute(p:string){setStudyViewTarget('class');setStudyInsightTarget(undefined);setTeacherWorkspaceReturn(null);setTeacherQAReference(undefined);setTeacherQADraft(undefined);setTeacherQuizDraft(undefined);setOrganizationTarget(undefined);setCatalogKey('');setCatalogSession('');setCourseProductTarget(undefined);setCockpitReturn(false);setTeacherCourseFocus(null);setTeacherCourseReturn(null);setStudyCourseTarget(undefined);setBusinessTarget(undefined);setExperimentReturn(null);setChatTurnTarget(undefined);setNoteDetailTarget(undefined);setArtifactDetailTarget(undefined);setSubmitConfirmation(null);setCategoryPath([]);setAgentQuery('');setStudyQuizTarget(undefined);setInlineStudyQuiz(false);setInlineStudioQuiz(null);setStudyStudioLaunch('');setStudioFocus(null);setFocusReviewOpen(false);setStudyWrongTarget(false);setReviewTarget(null);setAvatarConfigId(null);setWorkbenchPreview(null);setWorkbenchPane('chat');setPointCourse('全部');setPointDirection('全部');setPointQuery('');setPointPage(1);setExperimentTarget(null);setInterventionTarget(null);setCourseDetailId(null);setStudyCourseTarget(undefined);setStudyInterventionTarget(undefined);setWorkCourseFilter('全部');setWorkStatusFilter('全部');setDenied(false);setPage(p);setPickerOpen(false);setOpenGroup(getGroup(role,p)?.title||'');setModal(null);setActiveAgent(null);setProfileOpen(false);setNoticeOpen(false);setNoticeTarget(undefined)}
- useEffect(()=>{function sync(){if(lastRouteHash.current!==location.hash&&avatarLeaveGuard.current&&!avatarLeaveGuard.current()){history.pushState(null,'',lastRouteHash.current);return}const route=parseRoute(location.hash);if(route&&canPage(user,route.role,route.page,store)){if(lastRouteHash.current===location.hash&&avatarLeaveGuard.current)return;if(lastRouteHash.current!==location.hash&&!courseNavigationGuard.current()){history.pushState(null,'',lastRouteHash.current);return}if(isLegacyLocalModelRoute(location.hash))history.replaceState(history.state,'',routeHash(route.role,route.page));lastRouteHash.current=location.hash;applyRoute(route.page)}else{setDenied(true);setModal(null);setActiveAgent(null)}}window.addEventListener('hashchange',sync);window.addEventListener('popstate',sync);sync();return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync)}},[user.id,user.access,user.status]);
+ useEffect(()=>{
+  function sync(address:AppRoute){
+   if(address.home||address.login){
+    navigateTo(workspaceHref(role)+location.search,true);
+    address=currentRoute();
+   }
+   const route=address.workspace;
+   if(route&&canPage(user,route.role,route.page,store))applyRoute(route.page);
+   else if(!address.avatar&&!address.visitor&&!address.service){setDenied(true);setModal(null);setActiveAgent(null)}
+  }
+  sync(currentRoute());
+  return onTraversal(()=>courseNavigationGuard.current()&&(!avatarLeaveGuard.current||avatarLeaveGuard.current()),sync);
+ },[user.id,user.access,user.status]);
  useEffect(()=>{
   const key=sessionStorage.getItem('market-return:'+user.id);if(!key)return;
   sessionStorage.removeItem('market-return:'+user.id);
   const target=directoryFor(store,user,featuredAgents).find(a=>marketKeyForAgent(a)===key);
-  if(target){setPage(target.kind==='教师分身'?'教师分身':'学生分身');setOpenGroup('资源广场');setActiveAgent(target)}
+  if(target){navigateTo(workspaceHref(role,'资源广场'),true);setPage('资源广场');setOpenGroup('资源广场');setActiveAgent(target)}
  },[user.id]);
- function go(p:string){if(!courseNavigationGuard.current())return false;if(avatarLeaveGuard.current&&!avatarLeaveGuard.current())return false;p=canonicalPage(role,p);if(!getPage(role,p)||!canPage(user,role,p,store)){setDenied(true);return false}const hash=routeHash(role,p);if(location.hash!==hash)history.pushState(null,'',hash);lastRouteHash.current=hash;applyRoute(p);setMobileNavOpen(false);return true}
+ function go(p:string){if(!courseNavigationGuard.current())return false;if(avatarLeaveGuard.current&&!avatarLeaveGuard.current())return false;p=canonicalPage(role,p);if(!getPage(role,p)||!canPage(user,role,p,store)){setDenied(true);return false}navigateTo(workspaceHref(role,p));applyRoute(p);setMobileNavOpen(false);return true}
  function navigate(p:string){setCatalogSession('');setCourseProductTarget(undefined);setCatalogKey('');setCatalogKind('全部');setCatalogQuery('');go(p)}
  function openMarketSession(sessionId:string){
   const session=marketSessions(store,{userId:user.id}).find(c=>c.id===sessionId);
@@ -519,7 +542,7 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
  }
  function openMarketKey(key:string,sessionId=''){
   if(key.startsWith('course-service:')){setCourseServiceText('');setCourseSession(sessionId);setCourseServiceKey(key);return}
-  if(key.startsWith('ticket:')){const [,owner,id,ticket]=key.split(':');location.hash=publicHash(owner,Number(id))+'/'+ticket;return}
+  if(key.startsWith('ticket:')){const [,owner,id,ticket]=key.split(':');navigateTo(avatarHref(owner,Number(id),ticket));return}
   if(page!=='资源广场')navigate('资源广场');setCatalogSession(sessionId);setCatalogKey(key);
  }
  function selectTeacherCourse(id:number){
@@ -927,7 +950,8 @@ async function openWithAssets(){
 async function startApp(){
  try{
   const raw=currentRoot();
-  const login=!readSession()&&!parsePublic(location.hash)&&!parseServiceShare(location.hash)&&location.hash!=='#/visitor';
+  const route=currentRoute();
+  const login=!readSession()&&!route.avatar&&!route.service&&!route.visitor;
   boot=(login?loginProjection(raw):undefined)??await openWithAssets();
   applyRuntimeSettings(boot.store.runtimeConfig);root.render(<LocalizedRoot/>);
  }catch(e){showAssetFailure(e)}

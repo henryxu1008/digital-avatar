@@ -60,7 +60,7 @@ function alipayCheckout(order,env){
  const stamp=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date());
  const p={app_id:env.PAY_ALIPAY_APP_ID,method:'alipay.trade.page.pay',format:'JSON',charset:'utf-8',sign_type:'RSA2',timestamp:stamp,version:'1.0',
   notify_url:notifyBase(env)+'/api/payments/notify/alipay',
-  return_url:notifyBase(env)+'/#/visitor',
+  return_url:notifyBase(env)+'/visitor',
   biz_content:JSON.stringify({out_trade_no:order.id,product_code:'FAST_INSTANT_TRADE_PAY',subject:'数字分身平台积分充值',total_amount:(order.fen/100).toFixed(2),timeout_express:'30m'})};
  p.sign=rsaSign(alipaySignText(p),env.PAY_ALIPAY_PRIVATE_KEY);
  return {url:'https://openapi.alipay.com/gateway.do?'+new URLSearchParams(p)};

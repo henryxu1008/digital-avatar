@@ -38,7 +38,7 @@ jobs:
       - run: npm ci --no-audit --no-fund --prefer-offline
       - run: node --experimental-strip-types --test tests/*.test.mjs
       - run: npm run check:localization -- --changed
-      - run: npm run build -- --base=./
+      - run: npm run build -- --base="/${GITHUB_REPOSITORY#*/}/"
         env:
           VITE_VERIFICATION_API_URL: ${{ vars.VITE_VERIFICATION_API_URL }}
           VITE_SKILL_GATEWAY_URL: ${{ vars.VITE_SKILL_GATEWAY_URL }}
@@ -47,6 +47,11 @@ jobs:
         id: release
         run: |
           test -f dist/index.html
+          node --experimental-strip-types deploy/pages-entrypoints.mjs
+          grep -Fq "src=\"/${GITHUB_REPOSITORY#*/}/assets/" dist/index.html
+          cmp dist/index.html dist/404.html
+          cmp dist/index.html dist/student/studio/index.html
+          cmp dist/index.html dist/teacher/courses/index.html
           grep -q '请输入学号或校园账号' dist/assets/*.js
           grep -q '请输入密码' dist/assets/*.js
           printf 'User-agent: *\nDisallow: /\n' > dist/robots.txt
@@ -140,8 +145,8 @@ jobs:
                test "$(jq -r .commit /tmp/release.json)" = "$EXPECTED_SHA" &&
                curl -fsSL --max-time 20 -H 'Cache-Control: no-cache' "${base}?v=${EXPECTED_SHA}" -o /tmp/published.html; then
               asset="$(grep -oE 'src="[^"]+\.js"' /tmp/published.html | head -n 1 | cut -d '"' -f 2 || true)"
-              if test -n "$asset" &&
-                 curl -fsSL --max-time 20 "${base}${asset#./}" -o /tmp/published.js &&
+              if [[ "$asset" == "/${GITHUB_REPOSITORY#*/}/assets/"*.js ]] &&
+                 curl -fsSL --max-time 20 "${base}assets/${asset##*/}" -o /tmp/published.js &&
                  grep -q '请输入学号或校园账号' /tmp/published.js &&
                  grep -q '请输入密码' /tmp/published.js; then
                 echo "Verified public login bundle for $EXPECTED_SHA"

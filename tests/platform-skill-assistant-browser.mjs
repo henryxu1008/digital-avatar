@@ -100,12 +100,13 @@ try{
  await page.setViewportSize({width:390,height:844});
  const box=await dialog.boundingBox();
  assert.ok(box&&box.x>=0&&box.x+box.width<=391);
- const originalHash=await page.evaluate(()=>location.hash);
+ const originalUrl=page.url();
+ assert.equal(originalUrl,origin+'/admin/skills');
  accept=false;
  await page.keyboard.press('Escape');
  assert.equal(await dialog.isVisible(),true);
  await page.evaluate(()=>{location.hash='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理')});
- await page.waitForFunction(hash=>location.hash===hash,originalHash);
+ await page.waitForURL(originalUrl);
  assert.equal(await dialog.isVisible(),true);
  accept=true;
  await dialog.getByRole('button',{name:'取消'}).click();

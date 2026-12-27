@@ -1,3 +1,4 @@
+import {switchWorkspacePage} from './workspace-navigation.mjs';
 import {skillMenu} from './skill-management-navigation.mjs';
 import assert from 'node:assert/strict';
 
@@ -21,7 +22,7 @@ export async function skillStudioFlow(page,origin,key){
   await r.fulfill({json:{model,choices:[{message:{content}}]}});
  };
  await page.route(route,handler);
- await page.goto(origin+'/#/管理端/技能管理');
+ await switchWorkspacePage(page,origin,'管理端','技能管理');
  await button('创建技能').click();
  assert.equal(await page.getByLabel('选择模型').count(),0);
  await page.getByText('平台自动选择 · alpha',{exact:true}).first().waitFor();
@@ -105,5 +106,5 @@ export async function skillStudioFlow(page,origin,key){
  await button('放弃修改').click();
  assert.equal(replies.length,0);
  await page.unroute(route,handler);
- await page.goto(origin+'/#/管理端/模型管理');
+ await switchWorkspacePage(page,origin,'管理端','模型管理');
 }

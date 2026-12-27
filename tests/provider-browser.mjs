@@ -13,6 +13,7 @@ try{
  const button=name=>page.getByRole('button',{name,exact:true});
  await page.goto(origin);await seedPublishedProduct(page);await button('管理端').click();await button('校园账号').click();
  await page.getByLabel('校园账号',{exact:true}).fill('A001');await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();
+ await button('退出登录').waitFor();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
  const row=page.getByRole('row').filter({hasText:'test-model'});await row.waitFor();
  const key='synthetic-provider-credential';
