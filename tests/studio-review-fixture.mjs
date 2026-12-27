@@ -17,13 +17,15 @@ import {studioReport,studioCalls} from '../server/teaching/studio-report.ts';
 export async function reviewFixture(t,{fetcher,credential,course,sources}){
  assert.equal(typeof fetcher,'function');
  assert.ok(credential&&course&&sources.length);
- let server,cache,loseReply=false;
+ const servers=[];
+ let cache,loseReply=false;
  // Node runs these hooks in registration order. Drain workers before
  // the database fixture tears down its container.
  t.after(async()=>{
   try{
-   if(server?.listening){
-    const closed=once(server,'close');server.close();await closed;await server.teachingClosed;
+   for(const server of servers)if(server.listening){
+    const closed=once(server,'close');server.close();server.closeAllConnections();
+    await closed;await server.teachingClosed;
    }
   }finally{await cache?.stop()}
  });
@@ -53,17 +55,26 @@ export async function reviewFixture(t,{fetcher,credential,course,sources}){
   body:{action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:credential}});
  assert.equal(configured.status,200,'Could not prepare test model');
  for(const user of ['S001','S002'])await redis(['SET','wallet:units:'+user,1000000]);
- server=createProductionServer({env,gateway,redis});
- server.listen(0,'127.0.0.1');await once(server,'listening');
- const origin='http://127.0.0.1:'+server.address().port;
+ // A peer uses the same databases but its own worker and event listener.
+ async function start(handle){
+  const server=createProductionServer({env,gateway:handle,redis});
+  servers.push(server);
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  return (task,{op='read',user='S001',attempt,headers,fields,signal}={})=>{
+   const digest=createHash('sha256').update(studioPlanInput(task)).digest('hex');
+   return fetch(origin+'/api/skill-gateway',{method:'POST',signal,
+    headers:{authorization:authorization(user),'Content-Type':'application/json',...headers},
+    body:JSON.stringify({action:'course-ai-studio-batch',id:task.id,ownerId:user,courseId,
+     op,attempt,digest,...(op==='submit'?{plan:task}:{}),...fields})});
+  };
+ }
+ const post=await start(gateway);
+ const peer=()=>start(createSkillGateway({env,redis,fetcher}));
  const plan=(overrides={})=>({id:randomUUID(),modelId:9,revision:1,courseId,kind:'自测题',count:1,
   goal:'',avoidQuestion:'',sources,...overrides});
  async function request(task,op='read',user='S001',attempt){
-  const digest=createHash('sha256').update(studioPlanInput(task)).digest('hex');
-  const res=await fetch(origin+'/api/skill-gateway',{method:'POST',
-   headers:{authorization:authorization(user),'Content-Type':'application/json'},
-   body:JSON.stringify({action:'course-ai-studio-batch',id:task.id,ownerId:user,courseId,
-    op,attempt,digest,...(op==='submit'?{plan:task}:{})})});
+  const res=await post(task,{op,user,attempt});
   const value=await res.json();
   assert.equal(res.status,200,'Studio gateway returned '+res.status);
   return value;
@@ -78,7 +89,7 @@ export async function reviewFixture(t,{fetcher,credential,course,sources}){
   return view;
  }
  const issuer=env.SKILL_SESSION_ISSUER;
- return {plan,run,request,redis,courseId,issuer,drop:()=>{loseReply=true},
+ return {plan,run,request,post,peer,redis,courseId,issuer,drop:()=>{loseReply=true},
   report:async(byBatch=false)=>(await studioReport(pool,issuer,{byBatch})).rows,
   details:async key=>(await studioCalls(pool,issuer,key)).rows};
 }

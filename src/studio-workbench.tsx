@@ -97,8 +97,8 @@ export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Prop
      <div>
       <b>{t.batchId.startsWith('demo-artifact-v1-')?'【演示】':''}{t.kind}</b>
       <small>{t.courseName} · {t.materials.length}份来源{t.kind==='记忆闪卡'?' · '+(t.cardCount||6)+'张':''} · {t.status}</small>
-      {t.kind==='自测题'&&t.quizCount&&!!t.partialQuiz?.length&&t.status!=='已完成'&&<small>已保存 {t.partialQuiz.length}/{t.quizCount} 题，重试会继续补齐</small>}
-      {t.kind==='记忆闪卡'&&!!t.partialCards?.length&&t.status!=='已完成'&&<small>已生成 {t.partialCards.length}/{t.cardCount||6} 张，重试会从已完成部分继续</small>}
+      {t.kind==='自测题'&&t.quizCount&&!!t.partialQuiz?.length&&t.status!=='已完成'&&<small>已保存 {t.partialQuiz.length}/{t.quizCount} 题{t.status==='失败'?'，重试会继续补齐':''}</small>}
+      {t.kind==='记忆闪卡'&&!!t.partialCards?.length&&t.status!=='已完成'&&<small>已生成 {t.partialCards.length}/{t.cardCount||6} 张{t.status==='失败'?'，重试会从已完成部分继续':''}</small>}
       <StudioRunHistory task={t} store={store} user={user} artifact={artifact}/>
       {t.error&&<small className="studio-task-error">{t.error}</small>}
      </div>

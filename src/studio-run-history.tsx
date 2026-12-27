@@ -4,7 +4,7 @@ import type {LearningArtifact} from './learning-artifacts';
 import type {Store,User} from './identity';
 import {translate} from './i18n';
 import type {StudioTask,StudioOutput} from './studio-tasks';
-import {batchSize} from './studio-batch-state';
+import {batchSize,batchTitles} from './studio-batch-state';
 import type {StudioQuestion,StudioCard,StudioReview} from '../shared/studio-batch.mjs';
 import {screenStudioBatch,type StudioCheck,type StudioIssue} from '../shared/studio-quality.mjs';
 import './studio-run-history.css';
@@ -82,7 +82,13 @@ export function StudioRunHistory({store,user,task,artifact}:{store:Store;user:Us
  const checks=useMemo(()=>qualityFor(output,size),[output,size]);
  if(!run||!Array.isArray(run.events)||!run.events.length)return null;
  const events=run.events.filter(e=>e&&Object.hasOwn(labels,e.type)&&Number.isSafeInteger(e.at)&&Math.abs(e.at)<=8640000000000000).reverse();
- return <details className="studio-run-history" onToggle={e=>setExpanded(e.currentTarget.open)}>
+ const latest=events[0],saved=batchTitles(task).length;
+ return <>
+ {run.backend==='queue'&&task.status==='生成中'&&latest&&<div className="studio-live-progress" role="status">
+  <progress value={saved} max={size} aria-label={translate('生成进度')}/>
+  <span>{translate(labels[latest.type])}</span>
+ </div>}
+ <details className="studio-run-history" onToggle={e=>setExpanded(e.currentTarget.open)}>
   <summary>{translate('生成进度记录')}{checks?.some(flagged)&&<span> · {translate('建议复核')}</span>}</summary>
   <div className="studio-run-context">{translate(modes[run.backend])} · {run.model}</div>
   {expanded&&<ArtifactReadStatus {...body}/>}
@@ -97,5 +103,5 @@ export function StudioRunHistory({store,user,task,artifact}:{store:Store;user:Us
   {run.backend==='queue'&&task.status!=='已完成'&&<p>后台任务可在页面关闭后继续。重新打开时会核对原任务。</p>}
   {run.pending&&run.backend==='gateway'&&<p>重试时会先查询回执，已有结果不会再次生成。</p>}
   {run.pending&&run.backend==='local'&&<p>本地模型没有平台回执，重试将重新生成当前一项。</p>}
- </details>;
+ </details></>;
 }

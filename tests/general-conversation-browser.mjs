@@ -20,7 +20,7 @@ try{
   if(cloud)await page.route('**/api/skill-gateway',async route=>{
    const body=route.request().postDataJSON();
    if(body.action==='course-ai-available')return route.fulfill({json:{managed:true,configs:[{modelId:901,model:'test-model',revision:1,enabled:true,inputRate:'1',outputRate:'2'}]}});
-   assert.equal(body.action,'general-ai-chat');payload=body;
+   assert.equal(body.action,'general-ai-chat');assert.match(route.request().headers().accept,/text\/event-stream/);payload=body;
    return route.fulfill({json:{model:'test-model',text:'测试回复',inputTokens:100,outputTokens:50}});
   });
   await page.route('http://localhost:9876/v1/chat/completions',async route=>{
@@ -68,6 +68,7 @@ try{
   const saved=await readPersistedStore(page);
   assert.equal(saved.personal[user].generalChats[0].title,'经济学讨论');
   assert.ok(saved.tokenUsage.some(x=>x.userId===user&&x.points>0));
+  if(cloud)assert.equal(saved.personal[user].generalChats[0].messages.at(-1).usageId,payload.id);
   await page.close();
  }
  console.log('Student and teacher general conversation browser flows passed');

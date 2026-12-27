@@ -3,13 +3,13 @@ import {courseIds} from './identity';
 import {quizSources} from './student-quiz-ai';
 import {studioModel} from './student-studio-ai';
 import {isLocalConnection,modelConnection,requestModelConnection} from './model-connection';
-import {courseAIGateway,CourseGatewayError,waitForAccount} from './course-ai-gateway';
+import {courseAIGateway,CourseConnectionError,CourseGatewayError,studioProgress,waitForAccount} from './course-ai-gateway';
 import {remoteAccountCredits,creditsChanged} from './account-credits-client';
 import {spendablePoints} from './wallet-allocation';
 import {quizOutputTokens} from './quiz-counts';
 import {studioOutputTokens,studioSystem} from '../shared/studio-format.mjs';
 import {studioItem,studioRequest,studioPlanInput,studioDigestInput,quizSystem,courseUsageUnits,
- type StudioPlan,type StudioReceipt,type StudioBatchView,type StudioStepRequest} from '../shared/studio-batch.mjs';
+ type StudioPlan,type StudioReceipt,type StudioBatchView,type StudioProgress,type StudioStepRequest} from '../shared/studio-batch.mjs';
 import type {GrsaiResult} from './grsai-client';
 import type {StudioRun,StudioTask} from './studio-tasks';
 import {batchTitles,batchSize,runEvent,saveStudioItem,finishBatch,setStudioRun} from './studio-batch-state';
@@ -53,39 +53,67 @@ async function accept(ctx:BatchControl,plan:StudioPlan,result:StudioReceipt|Grsa
  if(remoteAccountCredits)creditsChanged();
 }
 
+// Keep the cursor tied to committed items. A replay may overlap a local
+// checkpoint, but it may never advance past an unpaid or unverified item.
+async function applyView(ctx:BatchControl,plan:StudioPlan,view:StudioProgress){
+ const {task}=ctx.current(),run=task.run!,saved=batchTitles(task).length;
+ const {from,steps,events,state}=view;
+ if(view.id!==task.id||view.digest!==run.digest||!Number.isSafeInteger(from)||from<0||from>saved||
+  !Array.isArray(steps)||from+steps.length>plan.count||!Array.isArray(events)||events.length>128||
+  !['waiting','running','failed','completed'].includes(state)||state==='completed'&&from+steps.length!==plan.count)
+  throw Error('后台任务与原生成记录不匹配。');
+ if(from<saved&&from+steps.length<=saved&&state!=='failed'&&state!=='completed')return false;
+ const observed={...run,queued:true,resumeRequested:undefined,events,
+  failedAttempt:state==='failed'?view.attempt:undefined};
+ const missing=steps.slice(saved-from);
+ for(const step of missing)await accept(ctx,plan,step,observed);
+ if(!missing.length&&JSON.stringify(observed)!==JSON.stringify(run))await updateRun(ctx,observed);
+ if(state==='failed')throw Error(view.error||'生成失败，请核对进度后重试。');
+ return state==='completed';
+}
+
 async function observeQueue(ctx:BatchControl,plan:StudioPlan,fresh:boolean){
  const {signal,user,current}=ctx;
- // A tab can close after saving a failure view but before showing the
- // failed status. Only the user's retry action authorizes a server resume.
  const initial=current().task.run!;
+ // Only a user's explicit retry authorizes a failed job to start again.
  let op=fresh?'submit':initial.resumeRequested&&initial.failedAttempt?'resume':'read';
+ let canSubmitMissing=op==='read'&&!initial.queued&&current().task.attempts>1;
+ let failures=0;
  for(;;){
-  const {task}=current(),run=task.run!,from=batchTitles(task).length;
-  let view:StudioBatchView;
+  const {task}=current(),run=task.run!;
+  const cursor={id:task.id,courseId:task.courseId,ownerId:user.id,digest:run.digest,from:batchTitles(task).length};
   try{
-   view=await courseAIGateway<StudioBatchView>('course-ai-studio-batch',{
-    op,id:task.id,courseId:task.courseId,ownerId:user.id,digest:run.digest,from,
-    ...(op==='submit'?{plan}:op==='resume'?{attempt:run.failedAttempt}:{})
-   },signal,op==='read'?undefined:{beforeSend:ctx.beforeSend});
-  }catch(e){
-   // The initial POST may have been lost before admission. Once a job was
-   // observed, a 404 must never turn into a new job (revocation or removal).
-   if(op==='read'&&!run.queued&&task.attempts>1&&e instanceof CourseGatewayError&&e.status===404){
-    sameWindow(run.createdAt);op='submit';continue;
+   if(op!=='read'){
+    const view=await courseAIGateway<StudioBatchView>('course-ai-studio-batch',{
+     ...cursor,op,...(op==='submit'?{plan}:{attempt:run.failedAttempt})
+    },signal,{beforeSend:ctx.beforeSend});
+    if(await applyView(ctx,plan,{...view,from:cursor.from}))return;
+    op='read';
+    continue;
    }
-   throw e;
+   const started=Date.now();
+   for await(const frame of studioProgress(cursor,signal)){
+    canSubmitMissing=false;
+    if(await applyView(ctx,plan,frame))return;
+    if(frame.steps.length||Date.now()-started>=15000)failures=0;
+   }
+   // Only JSON-only gateways need the old polling interval.
+   failures=0;
+   await waitForAccount(1000,signal);
+  }catch(e){
+   signal.throwIfAborted();
+   // A refresh may race the original admission. Wait briefly for it to appear.
+   // Only an explicit retry of an unacknowledged job can submit it once.
+   const missing=op==='read'&&!run.queued&&e instanceof CourseGatewayError&&e.status===404;
+   if(missing&&canSubmitMissing){
+    sameWindow(run.createdAt);canSubmitMissing=false;op='submit';continue;
+   }
+   // A lost submit or resume reply is ambiguous. Recover by reading only.
+   const transient=missing&&failures<3||e instanceof CourseConnectionError||e instanceof CourseGatewayError&&[502,503,504].includes(e.status);
+   if(!transient||++failures>6)throw e;
+   op='read';
+   await waitForAccount(Math.min(8000,300*2**(failures-1)),signal);
   }
-  if(view.id!==task.id||view.digest!==run.digest||!Array.isArray(view.steps)||from+view.steps.length>plan.count||
-   !Array.isArray(view.events)||view.events.length>128||!['waiting','running','failed','completed'].includes(view.state))
-   throw Error('后台任务与原生成记录不匹配。');
-  const observed={...run,queued:true,resumeRequested:undefined,events:view.events,
-   failedAttempt:view.state==='failed'?view.attempt:undefined};
-  for(const step of view.steps)await accept(ctx,plan,step,observed);
-  if(!view.steps.length&&JSON.stringify(observed)!==JSON.stringify(run))await updateRun(ctx,observed);
-  if(view.state==='failed')throw Error(view.error||'生成失败，请核对进度后重试。');
-  if(view.state==='completed')return;
-  op='read';
-  await waitForAccount(1000,signal);
  }
 }
 
