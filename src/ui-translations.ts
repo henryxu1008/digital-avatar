@@ -1,4 +1,21 @@
 export const extraTranslations=`
+云端生成记录|Cloud generation history
+加载更早的任务|Load earlier tasks
+已找回生成记录。|Generation record restored.
+找回|Restore
+找回云端任务|Restore cloud tasks
+找回本课程的后台自测题和闪卡。找回不会重新生成或扣费。|Restore quizzes and flashcards generated in the background for this course. No new generation or charges apply.
+收起云端记录|Hide cloud records
+本机已有这条生成记录。|This generation record is already on this device.
+本课程暂无云端生成记录。|No cloud records for this course yet.
+查找课程|Find course
+正在读取云端记录…|Loading cloud records…
+生成记录|Generation history
+重新查询|Refresh
+后台任务可能仍在运行。删除本地记录不会停止生成或计费。|This task may still be running. Deleting the local record will not stop generation or billing.
+仅删除本机记录和练习进度。云端任务和学习产物仍可找回。|Deletes the record and practice progress on this device only. Cloud tasks and learning materials can still be restored.
+云端生成记录暂不可用，请确认后台服务已启用。|Cloud records are unavailable. Check that the background service is enabled.
+请先同步课程及来源列表，再找回任务。|Sync the course and source list before restoring the task.
 确认人格变更|Confirm personality changes
 保存后分身人格立即更新。所选已发布商品的人格变更将提交师生商品审核。|Saving updates your avatar immediately. Changes to the selected products go to the teacher and student product review queue.
 审核通过前，商品继续使用原人格。未勾选商品和已送审版本保持不变。|Published products keep their current personality until approval. Unselected products and their pending reviews stay unchanged.

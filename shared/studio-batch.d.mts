@@ -23,3 +23,19 @@ export type StudioBatchView={
  id:string;digest:string;state:'waiting'|'running'|'failed'|'completed';attempt:number;
  steps:StudioReceipt[];events:StudioEvent[];error?:string;
 };
+export type StudioBatchOutput={
+ kind:StudioPlan['kind'];focus?:string;
+ cards:{heading:string;text:string;source:string;label:string;evidence?:string;review?:StudioReview}[];
+ quiz?:(Omit<StudioQuestion,'evidence'|'explanation'>&{evidence?:string;explanation?:string;review?:StudioReview})[];
+};
+export type StudioSummary={
+ id:string;courseId:number;kind:StudioPlan['kind'];count:number;goal:string;
+ createdAt:string;updatedAt:string;saved:number;state:StudioBatchView['state'];
+};
+export type StudioRecord=StudioBatchView&{
+ plan:StudioPlan;createdAt:string;updatedAt:string;
+ context?:{batchId:string;mode:string;difficulty:'基础'|'进阶'|'综合'};
+ artifact?:{id:string;createdAt:string;output:StudioBatchOutput};
+};
+export function studioBatchOutput(plan:Pick<StudioPlan,'kind'|'goal'|'sources'>,
+ items:(NonNullable<StudioBatchOutput['quiz']>[number]|StudioBatchOutput['cards'][number])[]):StudioBatchOutput;

@@ -19,15 +19,16 @@ export async function reviewFixture(t,{fetcher,credential,course,sources}){
  assert.ok(credential&&course&&sources.length);
  const servers=[];
  let cache,loseReply=false;
+ async function stopServers(){
+  for(const server of servers)if(server.listening){
+   const closed=once(server,'close');server.close();server.closeAllConnections();
+   await closed;await server.teachingClosed;
+  }
+ }
  // Node runs these hooks in registration order. Drain workers before
  // the database fixture tears down its container.
  t.after(async()=>{
-  try{
-   for(const server of servers)if(server.listening){
-    const closed=once(server,'close');server.close();server.closeAllConnections();
-    await closed;await server.teachingClosed;
-   }
-  }finally{await cache?.stop()}
+  try{await stopServers()}finally{await cache?.stop()}
  });
  const {env,pool,courseId,authorization}=await teachingTestServer(t,{browser:false});
  const roster=teachingSnapshot(2),target=roster.courses[0];
@@ -62,11 +63,13 @@ export async function reviewFixture(t,{fetcher,credential,course,sources}){
   server.listen(0,'127.0.0.1');await once(server,'listening');
   const origin='http://127.0.0.1:'+server.address().port;
   return (task,{op='read',user='S001',attempt,headers,fields,signal}={})=>{
-   const digest=createHash('sha256').update(studioPlanInput(task)).digest('hex');
+   // A fresh device starts with only its authenticated account and course.
+   const identity=op==='list'?{}:op==='restore'?{id:task.id}:
+    {id:task.id,digest:createHash('sha256').update(studioPlanInput(task)).digest('hex')};
    return fetch(origin+'/api/skill-gateway',{method:'POST',signal,
     headers:{authorization:authorization(user),'Content-Type':'application/json',...headers},
-    body:JSON.stringify({action:'course-ai-studio-batch',id:task.id,ownerId:user,courseId,
-     op,attempt,digest,...(op==='submit'?{plan:task}:{}),...fields})});
+    body:JSON.stringify({action:'course-ai-studio-batch',ownerId:user,courseId,
+     op,attempt,...identity,...(op==='submit'?{plan:task}:{}),...fields})});
   };
  }
  const post=await start(gateway);
@@ -89,7 +92,7 @@ export async function reviewFixture(t,{fetcher,credential,course,sources}){
   return view;
  }
  const issuer=env.SKILL_SESSION_ISSUER;
- return {plan,run,request,post,peer,redis,courseId,issuer,drop:()=>{loseReply=true},
+ return {plan,run,request,post,peer,stopServers,redis,pool,courseId,issuer,drop:()=>{loseReply=true},
   report:async(byBatch=false)=>(await studioReport(pool,issuer,{byBatch})).rows,
   details:async key=>(await studioCalls(pool,issuer,key)).rows};
 }

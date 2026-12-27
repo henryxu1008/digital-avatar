@@ -75,6 +75,12 @@ export function studioItem(input,raw){
  return {...item,source:source.material,label:source.section};
 }
 
+// The worker can finish without an open tab. Use the same snapshot on both sides.
+export function studioBatchOutput({kind,goal,sources},items){
+ const cards=kind==='自测题'?sources.map(r=>({heading:r.section,text:r.text,source:r.material,label:r.section})):items;
+ return {kind,cards,...(kind==='自测题'?{quiz:items}:{}),...(goal?{focus:goal}:{})};
+}
+
 export function studioRequest(plan,titles){
  return {action:plan.kind==='自测题'?'course-ai-quiz':'course-ai-studio',
   id:plan.id+'-step-'+(titles.length+1),courseId:plan.courseId,modelId:plan.modelId,revision:plan.revision,
