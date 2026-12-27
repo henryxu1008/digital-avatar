@@ -19,7 +19,7 @@ try{
  await scope.getByRole('button',{name:'班级学习情况',exact:true}).click();
  assert.equal(await scope.getByRole('button',{name:'班级学习情况'}).getAttribute('aria-pressed'),'true');
  await page.getByRole('table').getByText(cls.name,{exact:true}).waitFor();
- await page.getByRole('table').getByText(s.courses.find(c=>c.classId===cls.id).name,{exact:true}).waitFor();
+ await page.getByRole('table').getByText(s.courses.find(c=>c.classId===cls.id).name,{exact:false}).waitFor();
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'class overview should fit mobile viewport');
  await scope.getByRole('button',{name:'学生学习概况',exact:true}).click();

@@ -44,13 +44,13 @@ try{
  await workspace.getByRole('button',{name:'发送',exact:true}).click();
  await workspace.getByRole('button',{name:'停止等待'}).waitFor();
  assert.equal(await workspace.getByLabel('选择模型').count(),0);
- const leaveDialog=page.waitForEvent('dialog');
- const newClick=workspace.getByRole('button',{name:'新建会话'}).click();
- const warning=await leaveDialog;assert.match(warning.message(),/正在生成/);await warning.dismiss();await newClick;
+ let leaveWarning='';page.once('dialog',async warning=>{leaveWarning=warning.message();await warning.dismiss()});
+ await workspace.getByRole('button',{name:'新建会话'}).click();
+ assert.match(leaveWarning,/正在生成/);
  assert.equal(await workspace.getByRole('button',{name:'停止等待'}).isVisible(),true);
- const logoutDialog=page.waitForEvent('dialog');
- const logoutClick=page.getByRole('button',{name:'退出登录'}).click();
- const logoutWarning=await logoutDialog;assert.match(logoutWarning.message(),/正在生成/);await logoutWarning.dismiss();await logoutClick;
+ let logoutWarning='';page.once('dialog',async warning=>{logoutWarning=warning.message();await warning.dismiss()});
+ await page.getByRole('button',{name:'退出登录'}).click();
+ assert.match(logoutWarning,/正在生成/);
  release();
  await workspace.getByText('模型回复',{exact:true}).waitFor();
 

@@ -24,8 +24,10 @@ try{
  const wb=p.locator('.teach-workspace');await wb.getByLabel('教学问题').waitFor();
  assert.equal(await wb.getByLabel('教学助手处理方式').count(),0);
  assert.equal(await wb.getByText('临时 API Key').count(),0);
- await wb.getByLabel('教学问题').fill('根据所选资料生成一道练习题');
- await wb.getByRole('button',{name:'发送',exact:true}).click();
+ await wb.getByRole('button',{name:'教学工具',exact:true}).click();
+ await wb.getByRole('region',{name:'教学工具'}).getByRole('button',{name:/^AI 出题/}).click();
+ const prompts=wb.getByRole('region',{name:'出题提示'});await prompts.waitFor();
+ await prompts.locator('.teach-question-prompt-option').first().click();
  try{await wb.getByText('教学解释',{exact:true}).waitFor({timeout:10000})}catch(e){console.error('Calls:',calls,'Feedback:',await wb.locator('.teach-feedback').allTextContents(),errors);throw e}
  assert.equal(calls,1);
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));

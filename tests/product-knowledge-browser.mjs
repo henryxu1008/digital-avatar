@@ -48,7 +48,7 @@ try{
  await page.evaluate(()=>{
   const key='digital-avatar-demo-v2',store=JSON.parse(localStorage.getItem(key)),personal=store.personal.T001;
   personal.trainingProducts.find(p=>p.name==='税收服务').status='已发布';
-  const entry=personal.knowledgeBases[0].entries[0];entry.content='税收原则强调公平、效率与规范。';entry.updatedAt='2027-01-01T00:00:00.000Z';
+  const entry=personal.knowledgeBases[0].entries[0],grant=personal.trainingProducts.find(p=>p.name==='税收服务').knowledgeGrants.find(g=>g.entryId===entry.id);grant.publicReleaseConfirmedAt='2026-12-26T00:00:00.000Z';grant.updatedAt=entry.updatedAt;entry.content='税收原则强调公平、效率与规范。';entry.updatedAt='2027-01-01T00:00:00.000Z';
   localStorage.setItem(key,JSON.stringify(store));
  });
  await page.reload();

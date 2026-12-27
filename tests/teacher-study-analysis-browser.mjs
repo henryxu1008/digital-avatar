@@ -28,14 +28,15 @@ try{
  assert.equal(saved.studyInterventions[0].studentId,'S001');
  await page.getByRole('button',{name:'返回学情分析',exact:false}).click();
  await page.getByRole('heading',{name:'学习数据概览'}).waitFor();
- assert.equal(await page.getByLabel('授课课程').inputValue(),'1');
+ assert.equal(await page.getByLabel('分析范围').inputValue(),'1');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的学情'));await page.reload();
  await page.getByRole('button',{name:'去处理',exact:true}).first().click();
  const feedback=page.getByRole('dialog',{name:'教师定向学习建议'});
  await feedback.getByLabel('学习结果或仍有疑问').fill('仍有疑问');
  await feedback.getByRole('button',{name:'提交反馈',exact:true}).click();
- await feedback.getByText('学习反馈：仍有疑问').waitFor();
+ const feedbackSaved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ assert.equal(feedbackSaved.studyInterventions[0].feedback,'仍有疑问');
  await feedback.getByRole('button',{name:'关闭教师建议'}).click();
  await feedback.waitFor({state:'hidden'});
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));

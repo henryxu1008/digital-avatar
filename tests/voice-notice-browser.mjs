@@ -23,7 +23,7 @@ try{
   await workspace.locator('.conversation-voice-menu summary').click();
   const preview=workspace.getByRole('button',{name:/试听当前声音/});await preview.waitFor();
   await preview.click();
-  await workspace.locator('.voice-notice').waitFor();
+  await workspace.locator('.voice-notice').first().waitFor();
   assert.equal(await workspace.getByText('共享积分不足。',{exact:true}).count(),0);
   await workspace.getByRole('button',{name:'刷新账户'}).click();
   await workspace.getByText('已请求刷新账户，请稍后重试朗读。').waitFor();

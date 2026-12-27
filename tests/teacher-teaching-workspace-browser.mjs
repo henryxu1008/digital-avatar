@@ -45,8 +45,8 @@ try{
  assert.equal(await insightTool.isEnabled(),true);
  await tools.getByRole('button',{name:/^AI 备课/}).click();
  const examples=wb.getByRole('region',{name:'AI 备课示例'});await examples.waitFor();
- await examples.getByRole('button',{name:/根据已选资料生成一份完整教学提纲/}).click();
- assert.match(await wb.getByLabel('教学问题').inputValue(),/完整教学提纲/);
+ await examples.getByRole('button',{name:/生成学生自学讲解/}).click();
+ assert.match(await wb.getByLabel('教学问题').inputValue(),/生成学生自学讲解/);
  await examples.getByLabel('收起备课示例').click();
  await wb.getByLabel('教学问题').fill('');
  await openTools();await tools.getByRole('button',{name:/^AI 出题/}).click();
