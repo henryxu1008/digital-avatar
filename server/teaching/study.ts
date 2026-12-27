@@ -1,6 +1,7 @@
 import type {Pool,PoolClient} from 'pg';
+import {z} from '@hono/zod-openapi';
 import {eventTypes,studyQuery,type EventKind,type StudyQuery} from '../../shared/study-events.ts';
-import type {Study} from '../../shared/teaching-api.ts';
+import {studySummarySchema,type Study,type StudyReport} from '../../shared/teaching-api.ts';
 import {authorizeCourse,roster,snapshot} from './db.ts';
 import {fail,type Actor} from './context.ts';
 import {interventionEffect} from './intervention-read.ts';
@@ -50,10 +51,21 @@ function metrics(c:Counts,units:number,quizAnswered:number,quizCorrect:number,la
  };
 }
 
-export function study(pool:Pool,actor:Actor,courseId:number,days:number,options:Partial<Omit<StudyQuery,'days'>>={}):Promise<Study>{
+// Whitelist only the original wire fields at the three evolving levels. Both
+// formats use the same authorized snapshot, cutoff and aggregation rules.
+const summaryFields=studySummarySchema.shape;
+const summaryProjection=z.object({
+ ...summaryFields,
+ students:z.array(z.object(summaryFields.students.element.shape)),
+ trend:z.array(z.object(summaryFields.trend.element.shape)),
+});
+type Options=Partial<Omit<StudyQuery,'days'>>;
+export function study(pool:Pool,actor:Actor,courseId:number,days:number,options?:Options):Promise<Study>;
+export function study(pool:Pool,actor:Actor,courseId:number,days:number,options:'summary'):Promise<z.infer<typeof studySummarySchema>>;
+export function study(pool:Pool,actor:Actor,courseId:number,days:number,options:Options|'summary'={}):Promise<StudyReport>{
  return snapshot(pool,async client=>{
   const course=await authorizeCourse(client,actor,courseId,false);
-  const parsed=studyQuery.safeParse({...options,days});
+  const parsed=studyQuery.safeParse(options==='summary'?{days}:{...options,days});
   if(!parsed.success)fail(400,'学情查询参数无效。');
   const query=parsed.data;
   if(actor.role==='学生端'&&query.studentId&&query.studentId!==actor.sub)fail(404,'教学资源不存在。');
@@ -88,8 +100,9 @@ export function study(pool:Pool,actor:Actor,courseId:number,days:number,options:
   }
   const trend=await dailyTrend(client,scope);
   const effect=await interventionEffect(client,actor,courseId,{selectedStudent:studentId,asOf:clock.cutoff});
-  const history=await timeline(client,scope,visible);
-  return {courseId,asOf:clock.as_of.toISOString(),timeZone,days,...metrics(total,units,answered,correct,last),
-   active,knowledge,students,trend,interventionEffect:effect,timeline:history};
+  const report={courseId,asOf:clock.as_of.toISOString(),timeZone,days,...metrics(total,units,answered,correct,last),
+   active,knowledge,students,trend,interventionEffect:effect};
+  if(options==='summary')return summaryProjection.parse(report);
+  return {...report,timeline:await timeline(client,scope,visible)};
  });
 }

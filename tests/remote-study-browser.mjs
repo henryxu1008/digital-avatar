@@ -145,6 +145,71 @@ test('one study timeline across independent teacher, phone and laptop sessions s
   await button(phone,'最新记录').click();
   await event(phone,'accepted').waitFor();
 
+  // The original server understood only days. It ignored studentId as well
+  // as the timeline filters and sent all classmates to a teacher.
+  const requestedViews=[];
+  async function summaryOnly(route){
+   const url=new URL(route.request().url());
+   requestedViews.push(url.searchParams.get('view'));
+   url.search='?days='+url.searchParams.get('days');
+   await route.fulfill({response:await route.fetch({url:url.href})});
+  }
+  const summaryNotice='当前服务仅提供学情汇总，暂不支持时间线和实验统计。';
+  await teacher.route(path,summaryOnly);
+  await refresh(teacher);
+  await visible(teacher,'当前服务仅提供班级汇总，暂不支持查看指定学生的个人学情。');
+  assert.equal(await teacher.locator('.rt-results,.rt-learning-totals,.rt-timeline').count(),0);
+  assert.ok(!(await teacher.locator('.rt-study').innerText()).includes('S002'));
+  await button(teacher,'返回全班学情').click();
+  await visible(teacher,summaryNotice);
+  await settled(teacher);
+  assert.equal(await teacher.locator('.rt-results .rt-item').count(),2);
+  assert.equal(await button(teacher,'查看个人学情').count(),0);
+  assert.equal(await field(teacher,'选择学生学情').count(),0);
+  await teacher.unroute(path,summaryOnly);
+  await refresh(teacher);
+  await filter(teacher,'选择学生学情',S);
+  await event(teacher,'accepted').waitFor();
+
+  await phone.route(path,summaryOnly);
+  await refresh(phone);
+  await visible(phone,summaryNotice);
+  assert.deepEqual(await phone.locator('.rt-learning-totals strong').allTextContents(),['1','2','100%','1']);
+  assert.equal(await phone.locator('.rt-results .rt-item').count(),1);
+  assert.equal(await phone.locator('.rt-timeline,.rt-lab-totals').count(),0);
+  assert.equal(await phone.getByText(/累计学习活动|实验通过|已反馈干预|NaN|undefined/).count(),0);
+  await filter(phone,'学情统计时段','14');
+  const daily=phone.getByRole('table',{name:'每日学习活动'});
+  assert.equal(await daily.locator('tbody tr').count(),14);
+  assert.equal(await daily.locator('thead th').count(),6);
+  await fit(phone);
+  assert.ok(requestedViews.length>=4&&requestedViews.every(v=>v==='timeline'));
+  await phone.context().setOffline(true);
+  await visible(phone,'离线');
+  await visible(phone,summaryNotice);
+  await phone.unroute(path,summaryOnly);
+  await phone.context().setOffline(false);
+  await event(phone,'accepted').waitFor();
+  await settled(phone);
+  assert.equal(await daily.locator('thead th').count(),10);
+  assert.equal(await field(phone,'学情统计时段').inputValue(),'14');
+  await visible(phone,'累计学习活动 6 次');
+
+  // A damaged timeline response is not a legacy summary. Preserve the last
+  // complete snapshot and report a failed read instead of fabricating zeros.
+  await phone.route(path,async route=>{
+   const response=await route.fetch(),data=await response.json();
+   delete data.timeline;
+   await route.fulfill({response,json:data});
+  },{times:1});
+  await button(phone,'刷新').click();
+  await phone.getByText(/响应无效/).waitFor();
+  await visible(phone,'累计学习活动 6 次');
+  assert.equal(await event(phone,'accepted').count(),1);
+  await button(phone,'重新读取学情').click();
+  await phone.getByText(/响应无效/).waitFor({state:'hidden'});
+  await settled(phone);
+
   // The previous request is still on the wire while the student changes
   // the filter again. Its response must never replace the newer selection.
   const waiting=Promise.withResolvers(),release=Promise.withResolvers(),finished=Promise.withResolvers();

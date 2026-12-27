@@ -1,4 +1,9 @@
 export const extraTranslations=`
+当前服务仅提供学情汇总，暂不支持时间线和实验统计。|Only the study summary is available on this server. The timeline and experiment statistics are unavailable.
+当前服务仅提供班级汇总，暂不支持查看指定学生的个人学情。|This server only provides class summaries. Individual student reports are unavailable.
+返回全班学情|Back to class report
+活跃人数按学生去重。|Each active student is counted once.
+干预中的指定阅读和复测分别计入资源和自测，未指定资料的学习确认计入干预学习。实验活动包含开始、提问及每轮提交，终验通过单列。|Assigned reading counts toward resources and retests count toward quizzes. Study without assigned material counts toward intervention study. Experiment activity includes starts, questions and each submission. Final approvals are listed separately.
 教学页面加载失败，请检查连接后刷新。|Teaching could not load. Check your connection and refresh the page.
 教学问题过长，请缩短后发送。|This teaching request is too long. Shorten it before sending.
 课程已解除关联，仅可查看历史干预。|This course is no longer linked to the class. Previous interventions are read-only.

@@ -27,7 +27,8 @@ async function body(req,limit=65536){
  for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(Error('请求过大'),{status:413});chunks.push(chunk)}
  return Buffer.concat(chunks);
 }
-export function createProductionServer({env=process.env,dist=root,redis,gateway=createSkillGateway({env,redis}),grsai=handleGrsai,verify=verification.fetch}={}){
+export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
+ const gateway=providedGateway??createSkillGateway({env,redis});
  let execution;
  if(env.SKILL_EXECUTION_URL){
   const u=new URL(env.SKILL_EXECUTION_URL);
@@ -222,6 +223,7 @@ if(b?.action==='save'){
   teachingService().then(service=>service.recoverRewards()).catch(()=>console.error('Experiment reward recovery unavailable'));
  };
  server.once('listening',recoverTeaching);
+ if(!providedGateway)server.once('close',()=>gateway.close().catch(()=>console.error('Skill gateway shutdown failed')));
  const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching()},60000);
  server.once('close',()=>teaching?.then(service=>service.close()).catch(()=>{}));
  timer.unref();server.once('close',()=>clearInterval(timer));

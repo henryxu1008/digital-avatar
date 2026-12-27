@@ -75,4 +75,4 @@ try{
  await a.reload();await btn(a,'申请查看').waitFor();
  assert.deepEqual(errors,[]);
 } catch(e){for(const p of pages)console.log((await p.locator('body').innerText()).slice(-420));console.log(errors);throw e}
-finally{await browser?.close();await web.close()}
+finally{await browser?.close();await web.close();await f.close()}

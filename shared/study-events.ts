@@ -40,12 +40,19 @@ export const eventTypes={
 } as const;
 export type EventKind=keyof typeof eventTypes;
 const id=z.int().positive().max(2147483647),count=z.int().nonnegative(),cursor=z.base64url().min(1).max(2048);
-export const studyQuery=z.object({
+const range=z.enum(['all','window']),pageSize=z.coerce.number().int().min(1).max(50);
+const filters=z.object({
  days:z.coerce.number().int().refine(n=>[7,14,30].includes(n)).default(7),
  studentId:z.string().min(1).max(128).regex(/^[-\w.:]+$/).optional(),
- category:category.optional(),range:z.enum(['all','window']).default('all'),
- before:cursor.optional(),pageSize:z.coerce.number().int().min(1).max(50).default(15),
+ category:category.optional(),range:range.optional(),before:cursor.optional(),pageSize:pageSize.optional(),
 });
+// Negotiate using the actual request before adding any timeline defaults.
+export const studyRequestQuery=filters.extend({
+ view:z.enum(['summary','timeline']).optional().openapi({
+  description:'仅指定 days 或省略参数时返回汇总。指定学生、时间线范围、类别或分页参数时返回明细。',
+ }),
+});
+export const studyQuery=filters.extend({range:range.default('all'),pageSize:pageSize.default(15)});
 export type StudyQuery=z.infer<typeof studyQuery>;
 const eventDetails=z.union([
  z.strictObject({workId:id,title:z.string()}),
@@ -78,7 +85,9 @@ export const interventionEffectSchema=interventionMetrics.extend({
  assignedRetests:count,
  comparable:count,beforeCorrect:count,afterCorrect:count,improved:count,
 }).openapi('InterventionEffect');
-export const dailyActivity=z.strictObject({
+export const summaryDay=z.strictObject({
  date:z.iso.date(),active:count,submissions:count,questions:count,quizzes:count,resources:count,
+});
+export const dailyActivity=summaryDay.extend({
  studies:count,experiments:count,experimentSubmissions:count,experimentAccepted:count,
 });

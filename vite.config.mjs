@@ -6,6 +6,7 @@ const managedSkillsDev={name:'managed-skills-dev-api',configureServer(server){
  // The browser demo runs on the local Vite origin, while production keeps
  // its explicitly configured origin allowlist.
  const handle=createSkillGateway({env:{...process.env,SKILL_ALLOWED_ORIGIN:process.env.SKILL_ALLOWED_ORIGIN||'http://127.0.0.1:5175'}});
+ server.httpServer?.once('close',()=>handle.close().catch(()=>console.error('Skill gateway shutdown failed')));
  server.middlewares.use('/api/skill-gateway',async(req,res)=>{
   try{
    const chunks=[];let size=0;

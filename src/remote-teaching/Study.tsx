@@ -1,14 +1,14 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowUpRight,ChevronLeft,ChevronRight,ClipboardList,FileText,FlaskConical,Inbox,MessagesSquare,Target} from 'lucide-react';
-import {categories,eventTypes,type Category,type LearningEvent,type StudyQuery} from '../../shared/study-events';
-import {studySchema,type Me,type Study} from '../../shared/teaching-api';
-import {errorMessage,request,TeachingError} from './client';
+import {categories,eventTypes,type Category,type LearningEvent} from '../../shared/study-events';
+import type {Me,Study,StudyReport} from '../../shared/teaching-api';
+import {errorMessage,TeachingError} from './client';
+import {readReport,type Filters} from './study-client';
 import {displayTime} from './Forms';
 import {Effect} from './Interventions';
 import type {InterventionFocus} from './use-journal';
 import './study.css';
 
-type Filters=Pick<StudyQuery,'days'|'category'|'range'|'studentId'>&{pages:string[]};
 type Start=(student?:string,focus?:InterventionFocus)=>void;
 type Open=(detail:LearningEvent['details'])=>void;
 type Props={
@@ -19,27 +19,11 @@ const score=(n:number|null)=>n===null?'—':n.toFixed(2).replace(/\.00$/,'');
 const accuracy=(correct:number,count:number)=>count?Math.round(correct*1000/count)/10+'%':'—';
 const icons={assignment:ClipboardList,discussion:MessagesSquare,quiz:Target,resource:FileText,intervention:Inbox,experiment:FlaskConical};
 
-async function readReport(courseId:number,me:Me,filters:Filters,signal:AbortSignal){
- const {days,studentId,range,category,pages}=filters;
- const query=new URLSearchParams({days:String(days),range,pageSize:'10'});
- if(studentId)query.set('studentId',studentId);
- if(category)query.set('category',category);
- if(pages.length)query.set('before',pages[pages.length-1]);
- const data=await request('/courses/'+courseId+'/study?'+query,studySchema,me,signal);
- const selected=me.role==='学生端'?me.userId:studentId;
- const visible=new Set(data.students.map(s=>s.studentId));
- if(data.courseId!==courseId||data.days!==days||data.timeline.range!==range||data.timeline.category!==category||
-  selected&&(data.students.length!==1||!visible.has(selected))||
-  data.timeline.items.some(e=>!visible.has(e.studentId)||category&&eventTypes[e.kind].category!==category))
-  throw new TeachingError(404,'学情记录已不在当前范围内。');
- return data;
-}
-
 // Filters and rows change together only when a complete snapshot arrives.
 // The parent keys this component by identity, course and roster/bank version.
 export function StudyPage({me,courseId,tick,online,start,open,revalidate,initialStudent}:Props){
  const [filters,change]=useState<Filters>({...first,studentId:initialStudent});
- const [confirmed,setConfirmed]=useState<{study:Study;filters:Filters}>();
+ const [confirmed,setConfirmed]=useState<{study:StudyReport|null;filters:Filters}>();
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const [retry,reload]=useState(0);
  const [loading,setLoading]=useState(true);
@@ -72,21 +56,29 @@ export function StudyPage({me,courseId,tick,online,start,open,revalidate,initial
  };
  const failure=error||!online;
  const status=failure?<div className="rt-study-warning" role="alert">
-  <span>{!online?'已离线。':error}{confirmed?'当前显示上次成功读取的学情，重新连接后会自动核对。':'暂时无法读取学情。'}</span>
+  <span>{!online?'已离线。':error}{confirmed?.study?'当前显示上次成功读取的学情，重新连接后会自动核对。':'暂时无法读取学情。'}</span>
   <button onClick={()=>reload(n=>n+1)} disabled={loading||!online}>重新读取学情</button>
  </div>:notice?<p role="status">{notice}</p>:null;
  if(!confirmed)return <section className="rt-panel">{status||<p role="status">正在读取学情…</p>}</section>;
  const {study,filters:view}=confirmed;
  const teacher=me.role==='教师端';
- const person=view.studentId?study.students[0]:undefined;
  const select=(studentId?:string)=>onChange({...view,studentId,pages:[]},'top');
+ if(!study)return <div className="rt-study" ref={top} aria-busy={loading}>
+  {status}
+  <section className="rt-panel">
+   <p role="status">当前服务仅提供班级汇总，暂不支持查看指定学生的个人学情。</p>
+   <button onClick={()=>select()} disabled={!online}>返回全班学情</button>
+  </section>
+ </div>;
+ const detailed='timeline' in study;
+ const person=view.studentId?study.students[0]:undefined;
  return <div className="rt-study" ref={top} aria-busy={loading}>
   {status}
   <section className="rt-panel">
    <div className="rt-row rt-end">
     <div><h2>{person?person.studentName+' · '+person.studentId:teacher?'班级学情':'我的学情'}</h2>
      <small>统计于 {displayTime(study.asOf)}（本机时间）</small></div>
-    {teacher&&(person?<button onClick={()=>select()} disabled={!online}>返回全班学情</button>:
+    {teacher&&detailed&&(person?<button onClick={()=>select()} disabled={!online}>返回全班学情</button>:
      <label className="rt-study-select">按学生查看
       <select value="" aria-label="选择学生学情" disabled={!online} onChange={e=>select(e.target.value)}>
        <option value="">全班 · {study.students.length} 人</option>
@@ -95,7 +87,7 @@ export function StudyPage({me,courseId,tick,online,start,open,revalidate,initial
      </label>)}
    </div>
    <div className="rt-row rt-end rt-study-summary">
-    <div><strong>累计学习活动 {study.learningActions} 次</strong><small>最近活动　{displayTime(study.lastActivityAt)}</small></div>
+    <div>{detailed&&<strong>累计学习活动 {study.learningActions} 次</strong>}<small>最近活动　{displayTime(study.lastActivityAt)}</small></div>
     <strong>近 {study.days} 天活跃 {study.active} 人</strong>
     <select aria-label="学情统计时段" value={study.days} disabled={!online}
      onChange={e=>onChange({...view,days:Number(e.target.value),pages:[]},'top')}>
@@ -109,13 +101,15 @@ export function StudyPage({me,courseId,tick,online,start,open,revalidate,initial
     <div><small>完成资源</small><strong>{study.resourcesCompleted}</strong></div>
    </div>
    <small>累计数据覆盖当前教学班的全部历史。自测含干预复测，每人每题取最近一次作答计算正确率。</small>
+   {!detailed&&<p role="status">当前服务仅提供学情汇总，暂不支持时间线和实验统计。</p>}
    <div className="rt-study-links">
-    {Object.entries({events:'时间线',trend:'趋势',work:'作业数据',labs:'实验数据',effects:'干预与自测',students:'个人明细'}).map(([key,name])=>
+    {Object.entries({events:'时间线',trend:'趋势',work:'作业数据',labs:'实验数据',effects:'干预与自测',students:'个人明细'})
+     .filter(([key])=>detailed||key!=='events'&&key!=='labs').map(([key,name])=>
      <button key={key} onClick={()=>top.current?.querySelector('[data-study-section='+key+']')?.scrollIntoView()}>{name}</button>)}
    </div>
   </section>
-  <Timeline study={study} filters={view} open={open} teacher={teacher} disabled={!online}
-   change={next=>onChange(next,'timeline')}/>
+  {detailed&&<Timeline study={study} filters={view} open={open} teacher={teacher} disabled={!online}
+   change={next=>onChange(next,'timeline')}/>}
   <Trend study={study}/>
   <Results study={study}/>
   <section className="rt-panel" data-study-section="effects">
@@ -196,21 +190,27 @@ function Timeline({study,filters,open,change,teacher,disabled}:{
  </section>;
 }
 
-const buckets=[
+const baseBuckets=[
  ['questions','课程提问'],['quizzes','自测'],['resources','完成资源'],['submissions','交卷'],
+] as const;
+const extraBuckets=[
  ['studies','干预学习'],['experiments','实验活动'],
 ] as const;
-function Trend({study}:{study:Study}){
- const trend=study.trend;
- const max=Math.max(0,...trend.map(d=>buckets.reduce((n,[key])=>n+d[key],0)));
+function Trend({study}:{study:StudyReport}){
+ const detailed='timeline' in study;
+ const buckets=detailed?[...baseBuckets,...extraBuckets]:baseBuckets;
+ const trend=study.trend.map(day=>({
+  ...day,values:[...baseBuckets.map(([key])=>day[key]),...('studies' in day?extraBuckets.map(([key])=>day[key]):[])],
+ }));
+ const max=Math.max(0,...trend.map(d=>d.values.reduce((total,value)=>total+value,0)));
  const ticks=new Set(Array.from({length:7},(_,i)=>Math.round((trend.length-1)*i/6)));
  return <section className="rt-panel" data-study-section="trend">
   <div className="rt-row rt-end"><h2>活跃趋势</h2><small>近 {study.days} 天 · {study.timeZone}</small></div>
   {max>0?<div className="rt-daily-bars" aria-label="每日学习活动分布" role="list">
    {trend.map((day,i)=>{
-    const label=[day.date,...buckets.map(([key,name])=>name+' '+day[key])].join(' · ');
+    const label=[day.date,...buckets.map(([,name],index)=>name+' '+day.values[index])].join(' · ');
     return <div role="listitem" aria-label={label} key={day.date} title={label}>
-     <div>{buckets.map(([key])=><i key={key} className={'bucket-'+key} style={{height:day[key]*100/max+'%'}}/>)}</div>
+     <div>{buckets.map(([key],index)=><i key={key} className={'bucket-'+key} style={{height:day.values[index]*100/max+'%'}}/>)}</div>
      {ticks.has(i)&&<small className={i===Math.floor(trend.length/2)?'rt-midpoint':''}>{day.date.slice(5).replace('-','/')}</small>}
     </div>;
    })}
@@ -221,22 +221,22 @@ function Trend({study}:{study:Study}){
   <div className="rt-table rt-study-days" tabIndex={0}>
    <table aria-label="每日学习活动">
     <thead><tr><th>日期</th><th>活跃人数</th>{buckets.map(([key,name])=><th key={key}>{name}</th>)}
-     <th>其中提交实验</th><th>终验通过</th></tr></thead>
+     {detailed&&<><th>其中提交实验</th><th>终验通过</th></>}</tr></thead>
     <tbody>{trend.slice().reverse().map(day=><tr key={day.date}>
      <th scope="row">{day.date}</th><td>{day.active}</td>
-     {buckets.map(([key])=><td key={key}>{day[key]}</td>)}
-     <td>{day.experimentSubmissions}</td><td>{day.experimentAccepted}</td>
+     {buckets.map(([key],index)=><td key={key}>{day.values[index]}</td>)}
+     {'experimentSubmissions' in day&&<><td>{day.experimentSubmissions}</td><td>{day.experimentAccepted}</td></>}
     </tr>)}</tbody>
    </table>
   </div>
-  <small>活跃人数按学生去重。干预中的指定阅读和复测分别计入资源和自测，未指定资料的学习确认计入干预学习。实验活动包含开始、提问及每轮提交，终验通过单列。</small>
+  <small>活跃人数按学生去重。{detailed&&'干预中的指定阅读和复测分别计入资源和自测，未指定资料的学习确认计入干预学习。实验活动包含开始、提问及每轮提交，终验通过单列。'}</small>
  </section>;
 }
 
-function Results({study}:{study:Study}){
+function Results({study}:{study:StudyReport}){
  const peak=Math.max(0,...study.trend.map(d=>d.submissions));
  const rate=study.assigned?Math.round(study.submitted/study.assigned*100)+'%':'—';
- const exp=study.experiments;
+ const exp='experiments' in study?study.experiments:undefined;
  return <>
   <section className="rt-panel" data-study-section="work">
    <h2>作业统计</h2>
@@ -255,7 +255,7 @@ function Results({study}:{study:Study}){
    </div>:<p>近 {study.days} 天没有交卷记录。</p>}
    <small>提交率覆盖当前名单的全部作业，平均分只计已发布成绩。</small>
   </section>
-  <section className="rt-panel" data-study-section="labs">
+  {exp&&<section className="rt-panel" data-study-section="labs">
    <h2>实验成果</h2>
    <div className="rt-lab-totals" aria-label="实验统计">
     <div><small>已开始 / 已安排</small><strong>{exp.started} / {exp.assigned}</strong></div>
@@ -264,14 +264,15 @@ function Results({study}:{study:Study}){
     <div><small>终验通过</small><strong>{exp.accepted}</strong></div>
    </div>
    <small>实验提问 {exp.questions} 次 · 退回 {exp.returns} 次。每名学生每份安排只计一次已提交，重交保留独立轮次。</small>
-  </section>
+  </section>}
  </>;
 }
 
-function Students({study,start,select,disabled}:{study:Study;start?:Start;select?:(id:string)=>void;disabled:boolean}){
+function Students({study,start,select,disabled}:{study:StudyReport;start?:Start;select?:(id:string)=>void;disabled:boolean}){
  const [query,search]=useState('');
  const q=query.trim().toLocaleLowerCase();
- const students=study.students.filter(s=>[s.studentId,s.studentName].some(value=>value.toLocaleLowerCase().includes(q)));
+ const students:StudyReport['students'][number][]=study.students.filter(s=>
+  [s.studentId,s.studentName].some(value=>value.toLocaleLowerCase().includes(q)));
  return <section className="rt-panel" data-study-section="students">
   <div className="rt-row rt-end">
    <h2>个人统计</h2>
@@ -284,11 +285,14 @@ function Students({study,start,select,disabled}:{study:Study;start?:Start;select
    <div>已交 {s.submitted} / {s.assigned}<small>已发布 {s.published} 份 · 平均分 {score(s.average)}</small></div>
    <div>最近交卷<small>{displayTime(s.lastSubmittedAt)}</small></div>
    <div className="rt-row">
-    {select&&<button disabled={disabled} onClick={()=>select(s.studentId)}>查看个人学情</button>}
+    {select&&'timeline' in study&&<button disabled={disabled} onClick={()=>select(s.studentId)}>查看个人学情</button>}
     {start&&<button disabled={disabled} onClick={()=>start(s.studentId)}>发起个人干预</button>}
    </div>
    <small className="rt-personal">课程提问 {s.questions} 次 · 自测 {s.quizAttempts} 次 · 最近正确率 {accuracy(s.quizCorrect,s.quizAnswered)} · 完成资源 {s.resourcesCompleted} 份</small>
-   <small className="rt-personal">已反馈干预 {s.interventions.feedbackCount} / {s.interventions.sent} · 实验通过 {s.experiments.accepted} / {s.experiments.assigned} · 最近活动 {displayTime(s.lastActivityAt)}</small>
+   <small className="rt-personal">
+    {'interventions' in s&&<>已反馈干预 {s.interventions.feedbackCount} / {s.interventions.sent} · 实验通过 {s.experiments.accepted} / {s.experiments.assigned} · </>}
+    最近活动 {displayTime(s.lastActivityAt)}
+   </small>
   </div>)}</div>
   {!students.length&&<p>{q?'没有匹配的学生。':'当前没有学生记录。'}</p>}
  </section>;
