@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {chromium} from 'playwright';
+import {fileURLToPath} from 'node:url';
 import {createServer,preview} from 'vite';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {STORE_KEY} from '../src/identity.ts';
@@ -10,7 +11,8 @@ import {STORE_KEY} from '../src/identity.ts';
 const production=process.argv.includes('--production');
 const binding={host:'127.0.0.1',port:4669,strictPort:true};
 const vite=production?await preview({preview:binding,build:{outDir:process.env.STUDIO_TEST_DIST||'dist'},logLevel:'error'}):
- await createServer({cacheDir:'node_modules/.vite-studio-recovery',server:{...binding,hmr:false},logLevel:'error'});
+ await createServer({cacheDir:'node_modules/.vite-studio-recovery',server:{...binding,hmr:false},logLevel:'error',
+  resolve:{alias:{'./studio-task-runner':fileURLToPath(new URL('./studio-recovery-gate.tsx',import.meta.url))}}});
 let browser;
 try{
  if(!production)await vite.listen();
@@ -23,6 +25,11 @@ try{
  const config={modelId:model.id,model:model.name,revision:1,enabled:true,...model.pointRates};
  const errors=[],requests=[],receipts=new Map(),lookups=[];
  let dropped=false,mode='';
+ // Dev uses local credits. Inject the same wallet reconciliation as production
+ // at a known React boundary, without sleeping or changing the request timeout.
+ const refreshWallet=(balance,suspend)=>page.evaluate(({balance,suspend})=>new Promise(ready=>{
+  window.dispatchEvent(new CustomEvent('test-wallet-refresh',{detail:{balance,suspend,ready}}));
+ }),{balance,suspend});
  const digest=b=>createHash('sha256').update(JSON.stringify([b.action,b.modelId,b.revision,b.courseId,b.input])).digest('hex');
  page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>d.accept());
@@ -49,14 +56,24 @@ try{
    .find(t=>t.status==='生成中')?.run?.pending,STORE_KEY);
   if(journal?.id!==b.id||journal?.digest!==digest(b))errors.push('missing durable request before generation');
   requests.push(b);
-  if(mode==='before')return route.abort();
+  if(mode==='before'){
+   if(!production){
+    const persisted=await refreshWallet(99,false);
+    if(persisted!==99)errors.push('committed wallet was not persisted before async work resumed');
+   }
+   return route.abort();
+  }
   const input=JSON.parse(b.input),source=input.sources[0],n=receipts.size+1;
   const element={source:source.id,evidence:source.text.slice(0,12)};
   const data=b.action==='course-ai-quiz'?{questions:[{...element,question:'知识应用题 '+n,options:['甲','乙','丙','丁'],correct:0,explanation:'依据原文判断。'}]}:
    {cards:[{...element,heading:'回忆问题 '+n,text:'按原文作答'}]};
   if(!receipts.has(b.id))receipts.set(b.id,{model:model.name,inputTokens:100,outputTokens:50,points:0.2,...model.pointRates,
    text:JSON.stringify(data),digest:digest(b)});
-  if(!dropped&&n===2){dropped=true;return route.abort()}
+  if(!dropped&&n===2){
+   dropped=true;
+   if(!production)await refreshWallet(99.6,true);
+   return route.abort();
+  }
   if(mode==='conflict'){
    await page.evaluate(key=>{
     const state=JSON.parse(localStorage.getItem(key));
@@ -77,8 +94,20 @@ try{
  await dialog.getByLabel('自定义题量').fill('3');
  await dialog.getByRole('button',{name:'生成',exact:true}).click();
  const row=page.locator('.studio-task-row').filter({hasText:'自测题'}).first();
- await row.getByRole('button',{name:'重试',exact:true}).waitFor();
+ const retry=row.getByRole('button',{name:'重试',exact:true});
+ await retry.or(page.getByText(/生成记录未保存，请检查本地存储/)).first().waitFor();
+ assert.equal(dropped,true);
+ assert.equal(requests.length,2);
  assert.equal(receipts.size,2);
+ const account=(await stored()).personal.S001;
+ if(!production)assert.equal(account.points,99.8,'suspended refresh must not leak into a task save');
+ const interrupted=account.studioTasks.find(t=>t.id+'-step-2'===requests[1].id);
+ assert.equal(interrupted?.status,'失败','disconnect must be durable even during a wallet refresh');
+ assert.equal(interrupted.partialQuiz.length,1);
+ assert.equal(interrupted.run.pending.id,requests[1].id);
+ assert.equal(interrupted.run.pending.digest,digest(requests[1]));
+ assert.equal(interrupted.run.events.at(-1).type,'failed');
+ await retry.waitFor();
  await open();
  mode='pending';
  await row.getByRole('button',{name:'重试',exact:true}).click();
@@ -92,9 +121,11 @@ try{
  await row.getByText(/已完成/).waitFor();
  assert.equal(receipts.size,3,'recovery must not bill the second question twice');
  assert.equal(requests.length,3);
- assert.equal(lookups[0]?.id,requests[1].id);
+ assert.deepEqual(lookups.map(r=>[r.id,r.digest]),Array(3).fill([requests[1].id,digest(requests[1])]));
+ assert.equal(new Set(requests.map(r=>r.id)).size,3);
  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).personal.S001.points===99.4,STORE_KEY);
- const saved=await stored(),task=saved.personal.S001.studioTasks.find(t=>t.kind==='自测题'&&t.quizCount===3);
+ const saved=await stored(),task=saved.personal.S001.studioTasks.find(t=>t.id===interrupted.id);
+ assert.equal(task?.status,'已完成');
  assert.equal(task.run.events.filter(e=>e.type==='recovered').length,1);
  assert.equal(saved.tokenUsage.filter(t=>t.id.includes(task.id)).length,3);
  const items=saved.personal.S001.learningArtifacts.filter(a=>a.taskId===task.id);
@@ -120,6 +151,9 @@ try{
  await generateCard();
  await flash.getByRole('button',{name:'重试',exact:true}).waitFor();
  assert.equal(requests.length,5);
+ const before=await stored();
+ if(!production)assert.equal(before.personal.S001.points,99,'failure must keep a committed wallet refresh');
+ assert.equal(before.personal.S001.studioTasks[0].run.pending.id,requests[4].id);
  await page.evaluate(key=>{
   const state=JSON.parse(localStorage.getItem(key));
   state.personal.S001.studioTasks[0].run.pending.startedAt-=86400001;

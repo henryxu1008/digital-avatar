@@ -86,7 +86,7 @@ import {FeedbackPanel} from './feedback-panel';
 import {sidebarFor} from './navigation';
 import {TeacherTeachingWorkspace} from './teacher-teaching-workspace';
 import {AvatarProductPicker} from './avatar-product-picker';
-import {Component,useState,useEffect,useRef} from 'react';
+import {Component,useState,useEffect,useLayoutEffect,useRef} from 'react';
 import type {ErrorInfo,ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import './style.css';
@@ -263,7 +263,9 @@ function PersistentApp(){
   const timer=window.setInterval(()=>void check().catch(()=>{}),60000);
   return()=>{stopped=true;window.clearTimeout(first);window.clearInterval(timer)};
  },[]);
- useEffect(()=>{if(blocked.current)return;try{
+ // Publish the storage baseline in the same commit as the Studio runner's
+ // snapshot, before a request can settle and compare against localStorage.
+ useLayoutEffect(()=>{if(blocked.current)return;try{
   if(localStorage.getItem(STORE_KEY)!==lastStored.current){mark('conflict');return}
   const raw=JSON.stringify(store);
   if(raw!==lastStored.current){localStorage.setItem(STORE_KEY,raw);lastStored.current=raw}

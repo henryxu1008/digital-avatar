@@ -1,4 +1,4 @@
-import {useEffect,useRef,type Dispatch,type SetStateAction} from 'react';
+import {useEffect,useLayoutEffect,useRef,type Dispatch,type SetStateAction} from 'react';
 import {SESSION_KEY,STORE_KEY,type Store,type User} from './identity';
 import {persistEditorStore} from './local-persistence';
 import {loadCourseFile} from './course-files';
@@ -11,7 +11,9 @@ import {runStudioBatch} from './studio-batch-client';
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
 export function StudioTaskRunner({store,user,setStore,notify}:Props){
  const latest=useRef({store,notify});
- latest.current={store,notify};
+ // A wallet refresh can suspend or be discarded. Async replies must only
+ // compare against a committed snapshot, never a render in progress.
+ useLayoutEffect(()=>{latest.current={store,notify}},[store,notify]);
  // Only drive one task per wallet. The oldest task keeps its place when
  // another task is created or an unrelated part of the store changes.
  const next=studioTasksFor(store,user).filter(t=>t.status==='待生成'||t.status==='生成中').at(-1);
