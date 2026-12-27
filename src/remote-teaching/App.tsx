@@ -1,6 +1,9 @@
 import {RemoteGraphButton} from './RemoteGraphButton';
 import {LibraryButton} from './LibraryButton';
 import {useCallback,useEffect,useRef,useState} from 'react';
+import {Action,createBrowserHistory} from 'history';
+import {appHref,relativePath} from '../app-paths.ts';
+import {readTeachingView,teachingHome,teachingPath,type Page,type TeachingView} from './routes.ts';
 import {BarChart3,BellRing,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,FlaskConical,Inbox,MessagesSquare,Plus,RefreshCw,Target} from 'lucide-react';
 import {alertsPath,alertsSchema,type AlertsQuery,type TeachingAlerts} from '../../shared/teaching-alerts';
 import {AlertsPage} from './Alerts';
@@ -19,7 +22,16 @@ import type {Sync} from './use-journal';
 import {StudyPage} from './Study';
 import './remote.css';
 
-type Page='list'|'batch'|'study'|'alerts'|'history'|'interventions'|'experiments'|LearningPage|number;
+const browser=createBrowserHistory();
+const readView=(me:Me)=>readTeachingView(me,relativePath(browser.location.pathname));
+function writeView(view:TeachingView,replace=false){
+ const pathname=appHref(teachingPath(view));
+ const {location}=browser;
+ if(pathname===location.pathname&&!location.hash)return;
+ const target={pathname,search:location.search};
+ if(replace)browser.replace(target);
+ else browser.push(target);
+}
 type Snapshot={me:Me;path:string;page:Page;error?:string;work?:WorkDetail;list?:WorksPage;learning?:Learning;history?:QuizHistory;
  experiments?:Experiments;experiment?:ExperimentRun;alerts?:TeachingAlerts;
  route?:Route;catalog?:Interventions;item?:Intervention};
@@ -78,10 +90,14 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,e
 }
 
 function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;online:boolean;tick:number;disconnected:boolean}){
- const [selected,select]=useState(me.courses[0]?.id);
- const course=me.courses.find(c=>c.id===selected)??me.courses[0];
- const admin=me.role==='管理端',home=admin?'experiments':'list';
- const [page,go]=useState<Page>(home),[index,changePage]=useState(1);
+ const [view,setView]=useState(()=>readView(me));
+ const {courseId,page}=view,course=me.courses.find(c=>c.id===courseId);
+ const admin=me.role==='管理端',home=teachingHome(me);
+ const [index,changePage]=useState(1);
+ function go(page:Page){
+  const next={courseId,page};
+  setView(next);writeView(next);
+ }
  const [experimentRoute,setExperimentRoute]=useState<ExperimentRoute>({view:'index'});
  function experiment(next:ExperimentRoute){setExperimentRoute(next);go('experiments')}
  const [learningIndex,setLearningIndex]=useState(1),[questionId,setQuestionId]=useState<string>();
@@ -99,8 +115,13 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
  const [interrupted,setInterrupted]=useState(false);
  const retried=useRef('');
  const [scopeMessage,setScopeMessage]=useState('');
+ function reset(next:TeachingView,replace=true){
+  setView(next);changePage(1);setExperimentRoute({view:'index'});setAlertQuery({page:1});
+  setStudyStudent(undefined);setLearningIndex(1);setQuestionId(undefined);setRoute(inbox);
+  writeView(next,replace);
+ }
  function revalidate(message=''){
-  setScopeMessage(message);setSnapshot(undefined);changePage(1);setExperimentRoute({view:'index'});setAlertQuery({page:1});go(home);refresh();
+  setScopeMessage(message);setSnapshot(undefined);reset({courseId,page:home});refresh();
  }
  const sync=useJournal(me,refresh,revalidate);
  const path=!course||page==='batch'||page==='study'?'':typeof page==='number'?'/works/'+page:
@@ -127,19 +148,25 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   }
  },[sync.receipt]);
  useEffect(()=>{
-  if(course&&course.id!==selected){select(course.id);changePage(1);setExperimentRoute({view:'index'});setAlertQuery({page:1});go(home)}
- },[course,selected]);
+  // Focus checks keep unsent forms mounted when the same tab is still valid.
+  const next=readView(me);
+  if(teachingPath(next)!==teachingPath(view))reset(next);
+  else writeView(next,true);
+  return browser.listen(({action})=>{
+   if(action===Action.Pop)reset(readView(me));
+  });
+ },[me]);
  useEffect(()=>{
   if(!path||!course)return;
   const controller=new AbortController(),signal=controller.signal;
-  async function readAlerts(query:AlertsQuery){
+  const readAlerts=async(query:AlertsQuery)=>{
    const data=await request(alertsPath(course.id,query),alertsSchema,me,signal);
    if(me.role!=='教师端'||data.courseId!==course.id||data.rosterVersion!==course.rosterVersion||
     data.studentId!==query.studentId||query.studentId&&(data.items.length!==1||data.items[0].studentId!==query.studentId))
     throw new TeachingError(404,'当前预警记录不可用。');
    return data;
-  }
-  async function load(){
+  };
+  const load=async()=>{
    const result:Snapshot={me,path,page};
    if(page==='experiments'){
     if(experimentRoute.runId){
@@ -172,7 +199,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
     ...result.catalog?.items??[],...result.list?.items??[]].some(item=>item&&item.courseId!==course.id))
     throw new TeachingError(404,'此记录不在当前课程中。');
    if(!signal.aborted){retried.current='';setInterrupted(false);setSnapshot(result)}
-  }
+  };
   void load().catch(error=>{
    if(signal.aborted)return;
    if(error instanceof TeachingError&&[401,403,404].includes(error.status)&&retried.current!==path){
@@ -191,7 +218,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   </div></header>
   <main className="rt-wrap">
    <div className="rt-row rt-end rt-course">
-    <div>{course?<><label>当前教学班<select aria-label="当前教学班" value={course.id} onChange={e=>{select(Number(e.target.value));changePage(1);setAlertQuery({page:1});back()}}>
+    <div>{course?<><label>当前教学班<select aria-label="当前教学班" value={course.id} onChange={e=>reset({courseId:Number(e.target.value),page:home},false)}>
       {me.courses.map(c=><option key={c.id} value={c.id}>{courseLabel(c)}</option>)}
      </select></label><small>{course.phase}</small></>:<h2>{me.knowledgeManager?'官方知识库':'暂无授权课程'}</h2>}</div>
     <div className="rt-row">

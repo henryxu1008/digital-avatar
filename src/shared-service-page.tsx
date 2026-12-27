@@ -1,3 +1,5 @@
+import {visitorHref} from './app-routes';
+import {navigateTo} from './browser-navigation';
 import {serviceConsultationOpen} from './service-consultation-default.ts';
 import {useEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
@@ -24,7 +26,7 @@ function enterSharedConversation(key:string,canPreview:boolean){
  sessionStorage.setItem('visitor-market-return',key);
  sessionStorage.setItem('visitor-market-return-source','分享链接');
  sessionStorage.setItem('visitor-market-auth-mode',canPreview?'preview':'login');
- location.hash='#/visitor';
+ navigateTo(visitorHref());
 }
 
 function LandingCard({name,image,category,provider,organization,title,providerKind,intro,onChat,onConsult,chatAvailable=true}:{name:string;image?:string;category?:string;provider?:string;organization?:string;title?:string;providerKind?:string;intro:string;onChat:()=>void;onConsult?:()=>void;chatAvailable?:boolean}){
@@ -67,7 +69,7 @@ function LocalSharedServicePage({store,setStore,platform,serviceKey,user,initial
  const product=entry?.products[0];
  const owner=store.users.find(u=>u.id===entry?.ownerId);
  return <main className="shared-service-page shared-landing">
-  <a className="shared-back" href="#/visitor">← 返回资源广场</a>
+  <a className="shared-back" href={visitorHref()}>← 返回资源广场</a>
   {!entry?<div className="shared-landing-empty" role="status">该服务已下架或链接无效。</div>:chat?
    <><button type="button" onClick={()=>setChat(false)}>返回服务介绍</button><MarketConversation store={store} setStore={setStore} platform={platform} principal={personal?{userId:personal.id}:{visitorId:visitor!.id}} entryKey={serviceKey}/></>:
    <LandingCard name={entry.name} image={entry.image} intro={entry.intro} providerKind={entry.kind==='教师分身'?'教师分身':entry.kind==='学生分身'?'学生分身':'官方智能体'} provider={owner?.name||entry.providerName||'平台'} organization={owner?organizationPath(store,owner.orgId)||undefined:undefined} title={owner?.professionalTitle}
@@ -112,7 +114,7 @@ export function SharedServicePage(props:SharedPageProps){
   enterSharedConversation(props.serviceKey,!!localEntry);
  }
  if(localChat&&localEntry)return <LocalSharedServicePage {...props} initialChat/>;
- return <main className="shared-service-page shared-landing"><a className="shared-back" href="#/visitor">← 返回资源广场</a>
+ return <main className="shared-service-page shared-landing"><a className="shared-back" href={visitorHref()}>← 返回资源广场</a>
   {!item?<p className="shared-landing-empty" role="alert">{error||'服务已下架或链接无效。'}</p>:<>
    <LandingCard name={item.name} image={item.image} category={item.category} intro={item.intro}
     providerKind={item.providerKind||(props.serviceKey.startsWith('service:platform:')?'官方智能体':localEntry?.kind==='教师分身'?'教师分身':localEntry?.kind==='学生分身'?'学生分身':'个人分身')} provider={item.providerName} organization={item.organization} title={item.title}

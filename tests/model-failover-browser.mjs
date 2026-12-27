@@ -13,7 +13,7 @@ try{
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await p.reload();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('本地模型'));
  await p.getByRole('heading',{name:'模型目录'}).waitFor();
- await p.waitForURL('**/'+encodeURIComponent('模型管理'));
+ await p.waitForURL(origin+'/admin/models');
  assert.equal(await p.getByRole('navigation').getByRole('button',{name:'本地模型',exact:true}).count(),0);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await btn('＋ 新增模型').click();
  const modelDialog=p.getByRole('dialog',{name:'模型配置'}),cap=modelDialog.getByRole('region',{name:'模型能力配置'});

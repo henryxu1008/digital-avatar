@@ -1,9 +1,12 @@
 import {createRoot} from 'react-dom/client';
+import {relativePath} from './app-paths.ts';
 
 // Select the data source before loading any demo state, drafts or styles.
 // A deployment configured for remote teaching cannot downgrade via the URL.
 async function boot(){
- const remote=import.meta.env.VITE_TEACHING_MODE==='remote'||new URLSearchParams(location.search).get('teaching')==='remote';
+ const path=relativePath(location.pathname);
+ const remote=import.meta.env.VITE_TEACHING_MODE==='remote'||new URLSearchParams(location.search).get('teaching')==='remote'||
+  path==='/teaching'||path?.startsWith('/teaching/');
  if(!remote){await import('./main');return}
  const root=createRoot(document.getElementById('root')!);
  try{

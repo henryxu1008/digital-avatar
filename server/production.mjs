@@ -18,6 +18,17 @@ import {createVoiceConfigStore} from './voice-config.mjs';
 import verification from '../api/verification.mjs';
 
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
+// Only client navigation routes share the entry document. Unknown API
+// routes, missing chunks and other files must retain their own status.
+function appEntry(path){
+ return path==='/'||
+  /^\/(?:student|teacher|admin)(?:\/[a-z][a-z0-9-]*)?\/?$/.test(path)||
+  /^\/login(?:\/(?:student|teacher|admin))?\/?$/.test(path)||
+  /^\/visitor(?:\/(?:works|chats|records|account))?\/?$/.test(path)||
+  /^\/teaching(?:\/courses\/[1-9]\d*(?:\/[a-z][a-z0-9-]*)?)?\/?$/.test(path)||
+  /^\/avatar\/[^/]+\/[1-9]\d*\/?$/.test(path)||
+  /^\/service\/(?:[^/.]+|service(?:%3A|:)[^/]+(?:%3A|:)\d+)\/?$/i.test(path);
+}
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
  '.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg',
  '.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.woff2':'font/woff2','.ico':'image/x-icon','.pdf':'application/pdf'};
@@ -212,7 +223,7 @@ if(b?.action==='save'){
    if(url.pathname.startsWith('/api/'))return json(res,404,{error:'接口不存在'});
    if(!['GET','HEAD'].includes(req.method))return json(res,405,{error:'请求方式无效'});
    let decoded;try{decoded=decodeURIComponent(url.pathname)}catch{return json(res,400,{error:'路径无效'})}
-   const base=resolve(dist),file=resolve(base,'.'+(decoded==='/'?'/index.html':decoded));
+   const base=resolve(dist),file=resolve(base,'.'+(appEntry(url.pathname)?'/index.html':decoded));
    if(!file.startsWith(base+sep)||decoded.includes('\\')||decoded.includes('\0'))return json(res,403,{error:'路径无效'});
    let info;try{info=await stat(file)}catch{return json(res,404,{error:'文件不存在'})}
    if(!info.isFile())return json(res,404,{error:'文件不存在'});

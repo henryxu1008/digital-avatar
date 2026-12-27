@@ -29,7 +29,7 @@ try{
  const route=p=>origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(p);
  await page.goto(route('教学驾驶舱'));await page.reload();
  const workspace=page.locator('.conversation-home'),btn=(name,scope=workspace)=>scope.getByRole('button',{name,exact:true});
- await btn('新建会话').click();assert.equal(page.url(),route('教学驾驶舱'));
+ await btn('新建会话').click();assert.equal(page.url(),origin+'/teacher/dashboard');
  await page.getByRole('heading',{name:/教学待办/}).waitFor();
  await page.getByRole('heading',{name:/所授课程/}).waitFor();
  assert.equal(await page.getByRole('dialog').count(),0);await workspace.getByRole('heading',{name:'最近会话'}).waitFor();
@@ -49,7 +49,7 @@ try{
  await workspace.getByLabel('会话消息').fill('跨页面草稿');
  await workspace.locator('.chat-session-row').getByRole('button',{name:/案例复盘/}).click();
  assert.equal(await workspace.getByLabel('会话消息').inputValue(),'跨页面草稿');
- await btn('新建会话').click();assert.equal(page.url(),route('教学驾驶舱'));
+ await btn('新建会话').click();assert.equal(page.url(),origin+'/teacher/dashboard');
  assert.equal(await workspace.getByLabel('会话消息').inputValue(),'');
  await workspace.locator('.chat-session-row').getByRole('button',{name:/案例复盘/}).click();
  await workspace.getByRole('log',{name:'资源会话'}).getByText('请解释案例',{exact:true}).waitFor();
