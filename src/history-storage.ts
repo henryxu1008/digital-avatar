@@ -1,3 +1,7 @@
+import {indexEntry,historyText} from './search-records.ts';
+import type {MediaUsage} from './media-billing.ts';
+import type {ServiceUsage} from './service-policy.ts';
+import type {VisitorAccount} from './market-conversations.ts';
 import {createStore,promisifyRequest} from 'idb-keyval';
 import type {Ledger} from './identity.ts';
 import type {TokenUsage} from './token-accounting.ts';
@@ -10,21 +14,29 @@ export class StoreConflict extends Error{
  constructor(){super('数据已在其他页面更新，请刷新后重新确认。')}
 }
 export type Run=NonNullable<NonNullable<LearningArtifact['studyProgress']>['quizHistory']>[number];
-export type HistoryRows={ledger:Ledger;token:TokenUsage;quiz:QuizAttempt;studio:Run&{artifactId:string;courseId?:number}};
+export type HistoryRows={media:MediaUsage;service:ServiceUsage;visitor:VisitorAccount['ledger'][number];ledger:Ledger;token:TokenUsage;quiz:QuizAttempt;studio:Run&{artifactId:string;courseId?:number}};
 export type HistoryKind=keyof HistoryRows;
 export type HistoryChange={kind:HistoryKind;owner:string;artifact?:string;courseId?:number;rows:unknown[];positions?:number[];clear?:boolean};
 export type HistoryRead={space:string;sequence:number;check:()=>void};
-export type Entry={owner:string;kind:HistoryKind;artifact?:string;courseId?:number;time:number;sequence:number;position:number;data:HistoryRows[HistoryKind]};
+export type Entry={visitorLabel?:string;owner:string;kind:HistoryKind;artifact?:string;courseId?:number;time:number;sequence:number;position:number;data:HistoryRows[HistoryKind]};
 const span=(prefix:IDBValidKey[])=>IDBKeyRange.bound(prefix,[...prefix,[]],false,true);
 // One physical row is both the record and its chronological index. The
 // sequence + original ordinal preserve archive order, even for equal dates.
-function entryKey(space:string,e:Entry){
+export function entryKey(space:string,e:Entry){
  const group=e.kind==='studio'?e.artifact:e.kind==='quiz'?String((e.data as QuizAttempt).courseId):'';
  return [space,1,e.kind,e.owner,group??'',-e.time,-e.sequence,e.position];
 }
+function rowId(data:Entry['data']){
+ return 'orderId' in data?data.orderId:data.id;
+}
 function guards(space:string,kind:HistoryKind,owner:string,data:Entry['data']){
  const keys:IDBValidKey[][]=[];
- if(kind==='token'||kind==='quiz')keys.push([space,2,kind,data.id]);
+ if(kind==='token'||kind==='quiz'||kind==='media'||kind==='service')keys.push([space,2,kind,rowId(data)]);
+ if(kind==='visitor'){
+  const id=rowId(data);
+  keys.push([space,2,kind,owner,id]);
+  if(typeof id==='string'&&id.startsWith('allocation:')&&!id.startsWith('allocation:batch:'))keys.push([space,2,'visitor-allocation',id]);
+ }
  if(kind==='ledger'){
   const l=data as Ledger;
   if(l.voiceRequestId)keys.push([space,2,'voice',owner,l.voiceRequestId]);
@@ -65,6 +77,7 @@ export async function writeHistory(table:IDBObjectStore,space:string,seq:number,
  const {owner,kind,artifact,courseId,rows,positions}=change;
  if(!owner||!Array.isArray(rows))throw new StoreConflict();
  if(change.clear){
+  if(kind==='ledger'||kind==='visitor'||kind==='service'||kind==='media')table.delete(span([space,3,'history',kind,owner]));
   const range=span([space,1,kind,owner]);
   if(kind==='studio'&&artifact){
    table.delete(span([space,1,kind,owner,artifact]));
@@ -76,6 +89,11 @@ export async function writeHistory(table:IDBObjectStore,space:string,seq:number,
      const c=req.result;
      if(!c)return resolve();
      for(const k of guards(space,kind,owner,c.value.data))table.delete(k);
+     if(kind==='service'){
+      const e=c.value as Entry;
+      const seller=(e.data as ServiceUsage).ownerId;
+      if(seller)table.delete([space,4,'service',seller,'',-e.time,-e.sequence,e.position]);
+     }
      c.delete();c.continue();
     };
    });
@@ -83,12 +101,15 @@ export async function writeHistory(table:IDBObjectStore,space:string,seq:number,
  }
  for(let i=0;i<rows.length;i++){
   const data=rows[i] as Entry['data'];
-  if(!data||kind==='ledger'&&!Number.isFinite(data.id)||kind!=='ledger'&&(!data.id||typeof data.id!=='string')||
-    kind==='token'&&(data as TokenUsage).userId!==owner||kind==='quiz'&&(data as QuizAttempt).studentId!==owner)throw new StoreConflict();
-  const stamp=kind==='ledger'?Number(data.id):Date.parse(kind==='token'?(data as TokenUsage).time:(data as Run).createdAt);
+  const id=data&&rowId(data);
+  if(!data||kind==='ledger'&&!Number.isFinite(id)||kind!=='ledger'&&(!id||typeof id!=='string')||
+    kind==='token'&&(data as TokenUsage).userId!==owner||kind==='quiz'&&(data as QuizAttempt).studentId!==owner||
+    kind==='media'&&(data as MediaUsage).userId!==owner||kind==='service'&&(data as ServiceUsage).buyerId!==owner)throw new StoreConflict();
+  const stamp=kind==='ledger'?Number(id):Date.parse(kind==='studio'||kind==='quiz'?(data as Run).createdAt:(data as TokenUsage).time);
   const e:Entry={owner,kind,artifact,courseId,time:Number.isFinite(stamp)?stamp:0,sequence:seq,position:positions?.[i]??i,data};
   const key=entryKey(space,e);
   table.add(e,key);
+  secondary(table,space,e);
   if(kind==='ledger'){
    const {grantId,allocationId}=data as Ledger;
    const batch=grantId??allocationId;
@@ -105,7 +126,7 @@ export async function writeHistory(table:IDBObjectStore,space:string,seq:number,
    if(initial&&kind==='ledger')table.put(key,k);
    else table.add(key,k);
   }
-  if(i%256===255)await promisifyRequest(table.count(key));
+  if(i%64===63)await promisifyRequest(table.count(key));
  }
 }
 async function checked(table:IDBObjectStore,ctx:HistoryRead){
@@ -120,33 +141,98 @@ export async function findToken(ctx:HistoryRead,id:string,owner?:string){
   const key=await promisifyRequest<IDBValidKey|undefined>(table.get([ctx.space,2,'token',id]));
   if(!key||owner&&(!Array.isArray(key)||key[3]!==owner))return;
   const e=await promisifyRequest<Entry>(table.get(key));
-  if(e?.kind!=='token'||e.data.id!==id)throw new StoreConflict();
+  if(e?.kind!=='token'||rowId(e.data)!==id)throw new StoreConflict();
   return e.data as TokenUsage;
  });
 }
 
-export async function scanHistory<K extends HistoryKind>(ctx:HistoryRead,kind:K,owners:string[],
- visit:(row:HistoryRows[K],owner:string)=>void|false,signal?:AbortSignal,offset=0,groups=['']){
+export function indexHistoryEntry(table:IDBObjectStore,space:string,e:Entry){
+ const key=entryKey(space,e);
+ // Imports may contain legacy ledger references with repeated timestamps.
+ if(e.kind==='ledger'){
+  const {grantId,allocationId}=e.data as Ledger;
+  if(grantId||allocationId)table.put(true,[space,2,'batch',(grantId??allocationId)!]);
+ }
+ for(const guard of guards(space,e.kind,e.owner,e.data)){
+  if(e.kind==='ledger')table.put(key,guard);
+  else table.add(key,guard);
+ }
+ secondary(table,space,e);
+}
+function secondary(table:IDBObjectStore,space:string,e:Entry){
+ indexEntry(table,space,e);
+ if(e.kind==='service'){
+  const seller=(e.data as ServiceUsage).ownerId;
+  if(seller)table.add(entryKey(space,e).slice(1),[space,4,'service',seller,'',-e.time,-e.sequence,e.position]);
+ }
+}
+export async function findCommerce<K extends 'media'|'service'|'visitor'>(ctx:HistoryRead,kind:K,id:string,owner?:string){
  return useTable('readonly',async table=>{
   await checked(table,ctx);
-  const streams=[...new Set(owners)].flatMap(owner=>groups.map(group=>({owner,group,rows:[] as Entry[],index:0,end:false})));
+  if(kind==='visitor'&&!owner)throw new StoreConflict();
+  const key=await promisifyRequest<IDBValidKey[]|undefined>(table.get(kind==='visitor'?[ctx.space,2,kind,owner!,id]:[ctx.space,2,kind,id]));
+  if(!key||owner&&key[3]!==owner)return;
+  if(key[0]!==ctx.space||key[1]!==1||key[2]!==kind)throw new StoreConflict();
+  const e=await promisifyRequest<Entry>(table.get(key));
+  if(e?.kind!==kind||e.owner!==key[3]||rowId(e.data)!==id)throw new StoreConflict();
+  ctx.check();
+  return e.data as HistoryRows[K];
+ });
+}
+type Stream={kind:HistoryKind;owner:string;group:string;seller?:boolean;visitorLabels?:boolean};
+export async function scanHistories(ctx:HistoryRead,inputs:Stream[],visit:(e:Entry)=>void|false,signal?:AbortSignal,offset=0,term?:string){
+ return useTable('readonly',async table=>{
+  await checked(table,ctx);
+  const query=term?.toLowerCase()??'';
+  const streams=inputs.flatMap(s=>{
+   const indexed=query.length>=2&&!s.seller&&['ledger','media','service','visitor'].includes(s.kind);
+   return (indexed?[query.slice(-2),'']:[undefined]).map(gram=>({
+    ...s,gram,rows:[] as Entry[],index:0,end:false,after:undefined as IDBValidKey|undefined
+   }));
+  });
   const limit=Math.max(1,Math.min(64,Math.floor(256/Math.max(1,streams.length))));
   async function fill(s:typeof streams[number]){
-   signal?.throwIfAborted();
-   if(s.rows.length)ctx.check();
-   const prefix=[ctx.space,1,kind,s.owner,s.group];
-   const last=s.rows.at(-1);
-   let bounds=last?IDBKeyRange.bound(entryKey(ctx.space,last),[...prefix,[]],true,true):span(prefix);
-   if(!last&&offset){
+   signal?.throwIfAborted();ctx.check();
+   const prefix=s.gram!==undefined?[ctx.space,3,'history',s.kind,s.owner,s.gram]:
+    [ctx.space,s.seller?4:1,s.kind,s.owner,s.group];
+   const upper=[...prefix,[]];
+   let bounds=s.after?IDBKeyRange.bound(s.after,upper,true,true):span(prefix);
+   if(!s.after&&offset&&!query&&streams.length===1){
     const req=table.openKeyCursor(bounds);
     const first=await promisifyRequest(req);
     if(!first){s.end=true;return}
     first.advance(offset);
+    offset=0;
     const cursor=await promisifyRequest(req);
     if(!cursor){s.end=true;return}
-    bounds=IDBKeyRange.bound(cursor.key,[...prefix,[]],false,true);
+    bounds=IDBKeyRange.bound(cursor.key,upper,false,true);
    }
-   s.rows=await promisifyRequest<Entry[]>(table.getAll(bounds,limit));
+   if(s.gram!==undefined||s.seller){
+    const keys=await promisifyRequest(table.getAllKeys(bounds,limit)) as IDBValidKey[][];
+    s.after=keys.at(-1);
+    s.rows=await Promise.all(keys.map(async k=>{
+     const key=s.seller?[ctx.space,...await promisifyRequest<IDBValidKey[]>(table.get(k))]:
+      [ctx.space,1,s.kind,s.owner,s.group,...k.slice(-3)];
+     const entry=await promisifyRequest<Entry>(table.get(key));
+     if(!entry)throw new StoreConflict();
+     return entry;
+    }));
+   }else{
+    s.rows=await promisifyRequest<Entry[]>(table.getAll(bounds,limit));
+    if(s.rows.length)s.after=entryKey(ctx.space,s.rows.at(-1)!);
+   }
+   // Resolve labels in the same snapshot. Neither an entire usage-id map
+   // nor a copy of product names is kept in the visitor balance index.
+   if(s.kind==='visitor'&&s.visitorLabels)await Promise.all(s.rows.map(async e=>{
+    const id=(e.data as HistoryRows['visitor']).orderId,owner='visitor:'+s.owner;
+    const key=await promisifyRequest<IDBValidKey[]|undefined>(table.get([ctx.space,2,'service',id]));
+    if(!key||key[3]!==owner)return;
+    if(key[0]!==ctx.space||key[1]!==1||key[2]!=='service')throw new StoreConflict();
+    const entry=await promisifyRequest<Entry>(table.get(key));
+    const usage=entry?.data as ServiceUsage;
+    if(entry?.kind!=='service'||entry.owner!==owner||usage.buyerId!==owner||usage.id!==id)throw new StoreConflict();
+    e.visitorLabel=usage.productName||usage.productId;
+   }));
    s.index=0;s.end=s.rows.length<limit;
   }
   await Promise.all(streams.map(fill));
@@ -160,12 +246,21 @@ export async function scanHistory<K extends HistoryKind>(ctx:HistoryRead,kind:K,
     }
    }
    if(!chosen||!best)break;
-   if(best.kind!==kind||best.owner!==chosen.owner)throw new StoreConflict();
-   const row=kind==='studio'?{...best.data,artifactId:best.artifact,courseId:best.courseId}:best.data;
-   if(visit(row as HistoryRows[K],chosen.owner)===false)return;
+   if(best.kind!==chosen.kind||(chosen.seller?(best.data as ServiceUsage).ownerId:best.owner)!==chosen.owner)throw new StoreConflict();
+   if(!query||historyText(best).toLowerCase().includes(query)){
+    if(offset)offset--;
+    else if(visit(best)===false)return;
+   }
    if(++chosen.index===chosen.rows.length&&!chosen.end)await fill(chosen);
   }
  });
+}
+export function scanHistory<K extends HistoryKind>(ctx:HistoryRead,kind:K,owners:string[],
+ visit:(row:HistoryRows[K],owner:string)=>void|false,signal?:AbortSignal,offset=0,groups=[''],term?:string){
+ return scanHistories(ctx,[...new Set(owners)].flatMap(owner=>groups.map(group=>({kind,owner,group}))),best=>{
+  const row=kind==='studio'?{...best.data,artifactId:best.artifact,courseId:best.courseId}:best.data;
+  return visit(row as HistoryRows[K],best.owner);
+ },signal,offset,term);
 }
 
 export async function archiveRows(table:IDBObjectStore,space:string){

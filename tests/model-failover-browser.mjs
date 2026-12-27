@@ -1,3 +1,4 @@
+import {waitForStored} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -48,6 +49,6 @@ try{
  assert.equal(await p.getByLabel('API Key',{exact:true}).count(),0);
  await p.getByLabel('会话消息').fill('测试问题');await btn('发送').click();await p.getByRole('log',{name:'资源会话'}).getByText('备用回复',{exact:true}).waitFor();
  assert.equal(calls.length,1);assert.equal(calls[0].modelId,models[0].modelId);
- const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));assert.equal(saved.serviceUsage[0].fallbackFrom,'primary-text');
+ const saved=await waitForStored(p,s=>s.serviceUsage?.length);assert.equal(saved.serviceUsage[0].fallbackFrom,'primary-text');
  console.log('Model failover browser flow passed');
 }finally{await browser?.close();server.kill()}

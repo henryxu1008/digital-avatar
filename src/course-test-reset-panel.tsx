@@ -3,6 +3,7 @@ import type {Store,User} from './identity';
 import {activeUser,isFull} from './identity';
 import {courseResetSummary,hasCourseTestData,resetCourseTestData} from './course-test-reset';
 import {portableProject,replacementBaseline,replaceProject,isCurrentStore} from './local-persistence';
+import {backupBlob,missingChatFiles} from './project-archive';
 import {removeAnswerDraft} from './assignment-drafts';
 import './course-test-reset.css';
 
@@ -11,10 +12,10 @@ export function CourseTestResetPanel({store,user,setStore,notify}:{store:Store;u
  const actor=activeUser(store,user.id),summary=courseResetSummary(store);
  if(!actor||!isFull(actor))return <p role="alert">仅完整管理权限的管理员可重置课程。</p>;
  async function backup(){
-  let data:Store;
-  try{data=await portableProject(store)}
+  let file:Blob;
+  try{file=await backupBlob(store,false,n=>setError(missingChatFiles(n)))}
   catch{setError('保存失败或数据已在其他页面变更，请刷新后重新检查。');return}
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const url=URL.createObjectURL(file);
   const a=document.createElement('a');a.href=url;a.download='digital-avatar-before-course-reset.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  async function reset(){
@@ -42,7 +43,7 @@ export function CourseTestResetPanel({store,user,setStore,notify}:{store:Store;u
   <div className="metrics">{[['课程',summary.courses],['归档课程',summary.archived],['资料',summary.materials],['作业与测验',summary.works],['题库 / 作答',summary.questions+' / '+summary.attempts],['课程问答',summary.qa],['课程对话',summary.chats],['实验安排',summary.experiments],['个人课程成果等',summary.personal]].map(([label,count])=><div className="metric" key={label}><small>{label}</small><strong>{count}</strong></div>)}</div>
   <h3>清理范围</h3><p>清空课程及归档、教材资料、作业测验、题库、课程问答、实验安排与记录、课程相关笔记、产物、对话和记忆。关联课程的已发布或待审核服务将下架。</p>
   <h3>保留数据</h3><p>登录账号、组织、班级及学生名单、个人独立资源、服务订单、积分余额与账本、操作审计。</p>
-  <p className="muted">可先导出 JSON 快照。快照含账号及业务信息，请妥善保管；上传的文件原文不包含在 JSON 中，请另行保存。</p>
+  <p className="muted">可先导出 JSON 快照。快照含账号及业务信息，请妥善保管；对话及媒体附件随快照导出，课程资料原件请另行保存。</p>
   {!confirming?<div className="actions"><button onClick={backup}>导出 JSON 快照</button><button className="danger" disabled={!hasCourseTestData(store)} onClick={()=>{setConfirming(true);setError('')}}>重置课程数据</button></div>:
    <div role="group" aria-label="确认重置课程"><h3>确认重置</h3><p>此操作会影响当前浏览器中所有账号的课程数据。请输入「重置课程」继续。</p>
     <input aria-label="输入重置课程确认" value={phrase} onChange={e=>setPhrase(e.target.value)} placeholder="重置课程" autoComplete="off"/>

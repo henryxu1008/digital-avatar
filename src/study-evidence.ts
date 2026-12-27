@@ -1,4 +1,6 @@
+import {serviceActivity} from './commerce-index.ts';
 import type {Store,User} from './identity.ts';
+import {withChatEvidence} from './chat-references.ts';
 import {activeUser,courseIds,visibleCourseChats} from './identity.ts';
 import {visibleQuizAttempts,quizSummary,studentQuestions} from './course-quiz.ts';
 import type {QuizAttempt} from './course-quiz.ts';
@@ -16,7 +18,7 @@ function courseQuestionTimes(s:Store,student:User,cid:number,usageRows:ServiceUs
  const record=(key:string,time:number)=>{
   if(!times.has(key)&&Number.isFinite(time))times.set(key,new Date(time).toISOString());
  };
- for(const chat of visibleCourseChats(s,student,cid))if(Number.isFinite(chat.time))record('chat:'+chat.time,new Date(chat.time).getTime());
+ for(const chat of visibleCourseChats(withChatEvidence(s,student.id,true),student,cid))if(Number.isFinite(chat.time))record('chat:'+chat.time,new Date(chat.time).getTime());
  for(const usage of usageRows){
   if(usage.buyerId!==student.id||usage.courseId!==cid||typeof usage.id!=='string'||!usage.id.trim())continue;
   record('service:'+usage.id,studyTime(usage.time));
@@ -40,6 +42,8 @@ export function studyEvidence(s:Store,viewer:User,studentId:string,cid:number,gr
  const events:{time:string;count?:number;kind:'提问'|'自测'|'资源完成'}[]=[];
  const questions=courseQuestionTimes(s,actor,cid,grouped?.usage??s.serviceUsage??[]);
  for(const time of questions)events.push({time,kind:'提问'});
+ const activity=serviceActivity(s,actor.id,cid);
+ for(const {time,count} of activity)events.push({time,kind:'提问',...(count>1?{count}:{})});
 
  let completed=0;
  for(const item of artifacts){const p=item.studyProgress,o=item.studio!;const quizzes=o.quiz||[];if(o.kind==='自测题')for(const q of quizzes)points.push({point:materialLocation(c,q.source)?.chapter||q.source,material:q.source,kind:'章节'});if(!p)continue;const time=p.updatedAt||'';
@@ -61,7 +65,7 @@ export function studyEvidence(s:Store,viewer:User,studentId:string,cid:number,gr
  for(const a of attempts)for(const {time,count} of quizActivity(a)){
   if(time)events.push({time,kind:'自测',...(count>1?{count}:{})});
  }
- return {attempts,points,events,questions:questions.length,completed}
+ return {attempts,points,events,questions:questions.length+activity.reduce((n,d)=>n+d.count,0),completed}
 }
 export function studentLearningSummary(s:Store,u:User,cids:number[]){
  const evidence=cids.map(cid=>({cid,...studyEvidence(s,u,u.id,cid)}));

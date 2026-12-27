@@ -4,19 +4,19 @@ export type HistorySource<T>=(visit:HistoryVisit<T>,signal:AbortSignal,offset:nu
 export type HistoryPage<T>={rows:T[];total:number;current:number;pages:number};
 
 // Preserve the nearest nonempty page when deletions shrink a result set.
-function collect<T>(page:number,offset=0){
+function collect<T>(page:number,offset=0,pageSize=historyPageSize){
  let count=offset;
  const rows:T[]=[];
  function add(row:T){
-  if(count<page*historyPageSize){
-   if(count%historyPageSize===0)rows.length=0;
+  if(count<page*pageSize){
+   if(count%pageSize===0)rows.length=0;
    rows.push(row);
   }
   count++;
-  if(count>=page*historyPageSize)return false;
+  if(count>=page*pageSize)return false;
  }
  function result(total=count):HistoryPage<T>{
-  const pages=Math.max(1,Math.ceil(total/historyPageSize));
+  const pages=Math.max(1,Math.ceil(total/pageSize));
   return {rows,total,current:Math.min(page,pages),pages};
  }
  return {add,result};
@@ -30,11 +30,11 @@ export function localHistoryPage<T>(rows:Iterable<T>,page:number){
 
 // The index can seek directly on unfiltered queries. A new filter needs an
 // exact count, so scan once and retain only the requested (or last) page.
-export async function readHistoryPage<T>(source:HistorySource<T>,page:number,total:number|undefined,signal:AbortSignal):Promise<HistoryPage<T>>{
+export async function readHistoryPage<T>(source:HistorySource<T>,page:number,total:number|undefined,signal:AbortSignal,pageSize=historyPageSize):Promise<HistoryPage<T>>{
  signal.throwIfAborted();
- const target=total===undefined?page:Math.min(page,Math.max(1,Math.ceil(total/historyPageSize)));
- const offset=total===undefined?0:(target-1)*historyPageSize;
- const pageRows=collect<T>(target,offset);
+ const target=total===undefined?page:Math.min(page,Math.max(1,Math.ceil(total/pageSize)));
+ const offset=total===undefined?0:(target-1)*pageSize;
+ const pageRows=collect<T>(target,offset,pageSize);
  if(total!==0)await source(row=>{
   const full=pageRows.add(row);
   if(total!==undefined)return full;

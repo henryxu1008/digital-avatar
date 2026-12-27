@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -41,7 +42,7 @@ try{
  await dialog.getByLabel('确认密码').fill('NewVisitor@2026');
  await dialog.getByRole('button',{name:'保存'}).click();await dialog.waitFor({state:'hidden'});
  await page.reload();await page.getByText('访客测试',{exact:true}).first().waitFor();
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).visitorAccounts.find(v=>v.id==='V001'));
+ const saved=(await readPersistedStore(page)).visitorAccounts.find(v=>v.id==='V001');
  assert.equal(saved.credential.email,'new-visitor@example.com');assert.equal(saved.points,100);
  await page.locator('.visitor-account-trigger').click();await button('退出登录').click();await button('登录').click();
  await page.getByPlaceholder('输入邮箱或账户编号').fill('new-visitor@example.com');

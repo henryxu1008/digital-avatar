@@ -1,3 +1,4 @@
+import {readPersistedStore,waitForStored} from './persisted-store.mjs';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -76,7 +77,7 @@ try{
  await btn('我的账户').click();await p.goBack();
  await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  assert.equal(await p.getByLabel('会话消息').inputValue(),'整理课程提纲');
- await btn('发送').click();await p.getByText('公开提纲已生成。',{exact:true}).waitFor();await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').serviceUsage?.some(u=>u.modelName==='market-local-test'));
+ await btn('发送').click();await p.getByText('公开提纲已生成。',{exact:true}).waitFor();await waitForStored(p,s=>s.serviceUsage?.some(u=>u.modelName==='market-local-test'));
  await btn('复制').first().click();await p.getByText('已复制',{exact:true}).waitFor();
  assert.equal(await p.evaluate(()=>window.__copied.length),1);
  const log=p.locator('.market-chat-log');
@@ -93,7 +94,7 @@ try{
  await btn('已归档').click();await menu('公开提纲助手').click();await p.locator('.market-session-list').getByRole('button',{name:'恢复会话',exact:true}).click();
  await btn('最近会话').click();
  await p.locator('.market-session-item > button:first-child').filter({hasText:'课程复习会话'}).click();
- const points=await p.evaluate(()=>(JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage||[]).reduce((sum,x)=>sum+x.points,0));
+ const points=((await readPersistedStore(p)).serviceUsage||[]).reduce((sum,x)=>sum+x.points,0);
  await btn('服务记录').click();await p.getByRole('heading',{name:'会话使用记录'}).waitFor();
  await p.goBack();await p.getByRole('heading',{name:'公开提纲助手'}).waitFor();
  await btn('我的账户').click();assert.doesNotMatch(await p.locator('body').innerText(),/访客工作空间|模拟积分|查看模拟/);await p.locator('.visitor-balance').getByText((100-points).toFixed(4),{exact:true}).waitFor();
@@ -140,7 +141,7 @@ try{
  await p.getByLabel('验证码',{exact:true}).fill(demoCode);
  await btn('注册并继续').click();await p.locator('.visitor-account-trigger').filter({hasText:'注册测试'}).waitFor();
  await btn('我的账户').click();await p.locator('.visitor-profile-identity').getByText(/个人资料 · V-/).waitFor();
- const registered=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).visitorAccounts.find(v=>v.name==='注册测试'));assert.equal(registered.points,0);
+ const registered=(await readPersistedStore(p)).visitorAccounts.find(v=>v.name==='注册测试');assert.equal(registered.points,0);
  assert.ok(Number.isFinite(Date.parse(registered.createdAt)));
  assert.equal(registered.credential.email,'visitor@example.com');
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();

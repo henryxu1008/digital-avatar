@@ -29,7 +29,7 @@ export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;
 export type MarketPrincipal={userId:string}|{visitorId:string};
 export type CourseCitation={kind:'问答库'|'课程资料'|'会话附件'|'知识库';label:string;version:string;qaId?:string;material?:string;section?:string;attachment?:ChatAttachment};
 export type MarketMessage={id:string;role:'用户'|'分身';text:string;attachment?:ChatAttachment;offer?:{productId:string;version:string;input:string};orderId?:string;usageId?:string;learningMode?:LearningMode;sourceVersions?:Record<string,string>;courseSource?:CourseCitation};
-export type MarketConversation={id:string;principalId:string;agentKey:string;messages:MarketMessage[];title?:string;archivedAt?:string;pendingProductId?:string;updatedAt:string};
+export type MarketConversation={id:string;historicalProductName?:string;principalId:string;agentKey:string;messages:MarketMessage[];title?:string;archivedAt?:string;pendingProductId?:string;updatedAt:string};
 export type MarketEntry={key:string;name:string;intro:string;kind:'教师分身'|'学生分身'|'智能体';ownerId?:string;avatarId?:number;image?:string;providerName?:string;welcome?:string;products:TrainingProduct[]};
 export const visitorAccounts=[{id:'V001',name:'访客小林'}] as const;
 const now=()=>new Date().toISOString();
@@ -93,7 +93,7 @@ export function updateMarketConversation(s:Store,p:MarketPrincipal,id:string,cha
  const title=change.title?.trim();
  if(change.title!==undefined&&(!title||title.length>60))return s;
  const next={...current,...(title!==undefined?{title}:{}),...(change.archived!==undefined?{archivedAt:change.archived?(current.archivedAt||now()):undefined}:{})};
- return {...s,marketConversations:(s.marketConversations||[]).map(c=>c.id===id?next:c)};
+ return {...s,marketConversations:(s.marketConversations||[]).map(c=>c===current?next:c)};
 }
 export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,text:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,useModelRates=false):string|undefined{
  const buyer=principalKey(s,p);if(!buyer)return '登录状态已失效，请重新登录。';
@@ -218,7 +218,7 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const sourceVersions=course?Object.fromEntries(course.materials.filter(m=>(!selectedSources||selectedSources.includes(m))&&course.materialAssets?.[m]).map(m=>[m,course.materialAssets![m].id])):undefined;
  const source=quote.source?.kind==='会话附件'&&attachment?{...quote.source,version:attachment.id,attachment}:quote.source;
  const row:MarketConversation={...old,id:sessionId,principalId:buyerId,agentKey:entry.key,updatedAt:time,messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'用户',text:input,attachment,sourceVersions},{id:crypto.randomUUID(),role:'分身',text:answer,usageId:id,courseSource:source,learningMode:courseId!==undefined?mode:undefined}]};
- next={...next,marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
+ next={...next,marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId||c.principalId!==buyerId)]};
  if(entry.ownerId===buyerId&&entry.avatarId!==undefined&&courseId===undefined){const actor=activeUser(next,buyerId);if(actor)next=captureMarketMemory(next,actor,entry.avatarId,sessionId,row.messages[row.messages.length-2].id)}
  return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:rates.inputRate,outputRate:rates.outputRate,inputTokens,outputTokens,points,...(policy.pricingMode==='markup'?{basePoints,pricingMultiplier:policy.multiplier}:{}),commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:!external,modelProvider:external?(external.provider||'Grsai'):undefined,modelName:external?.model,fallbackFrom:external?.fallbackFrom,fallbackReason:external?.fallbackReason,requestMs:external?.requestMs},...(next.serviceUsage||[])]};
 }

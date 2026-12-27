@@ -5,6 +5,7 @@ import {artifactsFor,type LearningArtifact} from './learning-artifacts.ts';
 import type {StudioTask} from './studio-tasks.ts';
 import {reference,type Reference} from './learning-summary.ts';
 import {detailPageSize,readPage,StoreConflict} from './learning-database.ts';
+import {artifactCandidates} from './search-index.ts';
 import {currentProject} from './local-persistence.ts';
 
 // Provenance is local to a mounted consumer, never part of the serialized
@@ -119,10 +120,12 @@ export function useArtifactSearch(store:Store,user:User,items:LearningArtifact[]
  const request=useMemo(()=>!query||!items.length?undefined:async(signal:AbortSignal)=>{
   const matches=new Set<string>();
   const term=query.trim().toLowerCase();
-  for(let i=0;i<items.length;i+=detailPageSize){
+  const ids=term&&items.some(reference)?await artifactCandidates(store,user.id,term,signal):undefined;
+  const selected=ids?items.filter(a=>!reference(a)||a.kind==='实验成果'||ids.has(a.id)):items;
+  for(let i=0;i<selected.length;i+=detailPageSize){
    signal.throwIfAborted();
    if(active(user)!==store)throw new StoreConflict();
-   const page=items.slice(i,i+detailPageSize);
+   const page=selected.slice(i,i+detailPageSize);
    const rows=await readPage(user.id,'artifact',page.filter(row=>row.kind!=='实验成果'));
    for(const a of [...rows,...page.filter(row=>row.kind==='实验成果')]){
     if(a.content.toLowerCase().includes(term))matches.add(a.id);

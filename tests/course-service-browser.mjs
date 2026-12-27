@@ -1,6 +1,7 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {openDemoPage,startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
+import {waitForStored,readPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {activeUser,saveCourseQA,STORE_KEY} from '../src/identity.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
@@ -78,5 +79,41 @@ try{
  await studentDialog.getByLabel('会话消息').fill('财政支出');
  await studentDialog.getByRole('button',{name:'发送',exact:true}).click();
  await studentDialog.getByText(/【会话附件原文 · 本地匹配】财政支出/).waitFor();
+ // Delay the real attachment transaction callback until the dialogue has
+ // closed. A local reply must not appear or charge the student afterwards.
+ const before=await waitForStored(p,s=>s.marketConversations?.some(c=>c.messages.some(m=>m.attachment?.name==='财政笔记.txt')));
+ await p.evaluate(()=>{
+  const put=IDBObjectStore.prototype.put,remove=IDBObjectStore.prototype.delete;
+  IDBObjectStore.prototype.put=function(...args){
+   const req=put.apply(this,args),tx=this.transaction;
+   if(tx.db.name==='digital-avatar-chat-files'&&args[0]?.name==='取消发送.txt'){
+    IDBObjectStore.prototype.put=put;
+    req.addEventListener('success',()=>{
+     const finish=tx.oncomplete;
+     tx.oncomplete=event=>{window.releaseUpload=()=>finish.call(tx,event)};
+    });
+    IDBObjectStore.prototype.delete=function(id){
+     const deletion=remove.call(this,id);
+     if(this.transaction.db.name===tx.db.name&&id===args[1]){
+      IDBObjectStore.prototype.delete=remove;
+      this.transaction.addEventListener('complete',()=>{window.uploadRemoved=true});
+     }
+     return deletion;
+    };
+   }
+   return req;
+  };
+ });
+ await studentDialog.locator('input[type=file]').setInputFiles({name:'取消发送.txt',mimeType:'text/plain',buffer:Buffer.from('未发送的课程材料')});
+ await studentDialog.getByRole('button',{name:'发送',exact:true}).click();
+ await p.waitForFunction(()=>!!window.releaseUpload);
+ await p.keyboard.press('Escape');await studentDialog.waitFor({state:'hidden'});
+ await p.evaluate(()=>window.releaseUpload());
+ await p.waitForFunction(()=>window.uploadRemoved);
+ const after=await readPersistedStore(p);
+ assert.deepEqual(after.marketConversations,before.marketConversations);
+ assert.deepEqual(after.serviceUsage,before.serviceUsage);
+ assert.equal(after.personal.S001.points,before.personal.S001.points);
+ assert.deepEqual(errors,[]);
  console.log('Course service publish, preview, return and student conversation passed');
 }finally{await browser?.close();await server.close()}

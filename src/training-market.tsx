@@ -1,3 +1,4 @@
+import {useServiceBuckets} from './commerce-list';
 import {revokeProductShare} from './service-sharing-client';
 import {ServiceReviewDialog} from './service-review-dialog';
 import {ProductPersonalityQueue} from './product-personality-queue';
@@ -40,13 +41,14 @@ export function TrainingGovernance({store,user,setStore,notify,mode='products'}:
 
 export function TrainingStatistics({store,user,navigate}:{store:Store;user:User;navigate:(p:string)=>void}){
  const [offset,setOffset]=useState(0),range=weekRange(offset),actor=activeUser(store,user.id);
+ const {buckets,status}=useServiceBuckets(store,user.id,true,range.start.getTime(),range.end.getTime());
  if(!actor||!canManageAdminPage(store,actor,'服务结算'))return <p>当前账号无统计权限。</p>;
  const students=store.users.filter(isPersonalUser);
- const rows=students.map(u=>({user:u,stats:businessOverview(store,u,range.start,range.end)}));
- const usage=(store.serviceUsage||[]).filter(x=>Date.parse(x.time)>=range.start.getTime()&&Date.parse(x.time)<range.end.getTime());
+ const rows=students.map(u=>({user:u,stats:businessOverview(store,u,range.start,range.end,buckets)}));
+ const usage=buckets.reduce((sum,x)=>({count:sum.count+x.count,units:sum.units+x.units}),{count:0,units:0});
  const sum=(fn:(r:typeof rows[number])=>number)=>rows.reduce((n,r)=>n+fn(r),0);
  return <div className="business-overview"><div className="heading"><div><h1>资源运营概况</h1><p>按服务调用、咨询与访问时间汇总。</p></div><div className="actions"><button onClick={()=>navigate('商品管理')}>服务管理</button><button onClick={()=>navigate('服务结算')}>服务结算</button></div></div>
  <div className="business-period"><button onClick={()=>setOffset(n=>n-1)}>上一周</button><b>{range.start.toLocaleDateString('zh-CN')} — {new Date(range.end.getTime()-1).toLocaleDateString('zh-CN')}</b><button disabled={offset===0} onClick={()=>setOffset(n=>Math.min(0,n+1))}>下一周</button></div>
- <div className="business-tiles">{[['访问次数',sum(r=>r.stats.visits.length)],['新增咨询',sum(r=>r.stats.leads.length)],['商品对话轮次',usage.length],['会话计费积分',usage.reduce((n,x)=>n+x.points,0).toFixed(4)]].map(([label,n])=><div className="business-tile" key={label}><span>{label==='商品对话轮次'?'服务对话轮次':label}</span><strong>{n}</strong></div>)}</div>
- <section><h2>分身经营明细</h2><p className="muted">服务使用按作者归集，服务数量为当前快照。</p><div className="table-wrap"><table><thead><tr><th>账号</th><th>访问</th><th>咨询</th><th>服务</th><th>服务调用</th></tr></thead><tbody>{rows.filter(r=>r.stats.visits.length||r.stats.leads.length||r.stats.products.length||r.stats.usage.length).map(r=><tr key={r.user.id}><td>{r.user.name}</td><td>{r.stats.visits.length}</td><td>{r.stats.leads.length}</td><td>{r.stats.products.length}</td><td>{r.stats.usage.length}</td></tr>)}</tbody></table></div>{!rows.some(r=>r.stats.visits.length||r.stats.leads.length||r.stats.products.length||r.stats.usage.length)&&<p className="muted">所选周期暂无经营记录。</p>}</section></div>
+ {status}<div className="business-tiles">{[['访问次数',sum(r=>r.stats.visits.length)],['新增咨询',sum(r=>r.stats.leads.length)],['商品对话轮次',usage.count],['会话计费积分',(usage.units/10000).toFixed(4)]].map(([label,n])=><div className="business-tile" key={label}><span>{label==='商品对话轮次'?'服务对话轮次':label}</span><strong>{n}</strong></div>)}</div>
+ <section><h2>分身经营明细</h2><p className="muted">服务使用按作者归集，服务数量为当前快照。</p><div className="table-wrap"><table><thead><tr><th>账号</th><th>访问</th><th>咨询</th><th>服务</th><th>服务调用</th></tr></thead><tbody>{rows.filter(r=>r.stats.visits.length||r.stats.leads.length||r.stats.products.length||r.stats.calls).map(r=><tr key={r.user.id}><td>{r.user.name}</td><td>{r.stats.visits.length}</td><td>{r.stats.leads.length}</td><td>{r.stats.products.length}</td><td>{r.stats.calls}</td></tr>)}</tbody></table></div>{!rows.some(r=>r.stats.visits.length||r.stats.leads.length||r.stats.products.length||r.stats.calls)&&<p className="muted">所选周期暂无经营记录。</p>}</section></div>
 }

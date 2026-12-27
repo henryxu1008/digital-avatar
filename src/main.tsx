@@ -8,7 +8,8 @@ import {ModelTestResponse} from './model-test-response';
 import {ProfilePhoto} from './profile-photo-field';
 import {VoiceLibraryPanel} from './voice-library';
 import {SettlementWorkbench} from './settlement-workbench';
-import {hydrateSkillAssets,exportSkillAssetBackup,restoreSkillAssetBackup} from './skill-asset-storage';
+import {hydrateSkillAssets} from './skill-asset-storage';
+import {backupBlob,missingChatFiles,restoreBackupFile} from './project-archive';
 import {VoiceManagement} from './voice-management';
 import {SandboxAdmin} from './sandbox-admin';
 import {Operations} from './operations';
@@ -60,7 +61,7 @@ import {PaymentAdmin} from './payment-ui';
 import {shareAccess} from './personal-avatar';
 
 
-import {loginProjection,openLocalProject,selectProjectAccount,saveProject,storedBackup,replacementBaseline,replaceProject,isCurrentStore,watchProject,validStoredData} from './local-persistence';
+import {loginProjection,openLocalProject,selectProjectAccount,saveProject,replacementBaseline,replaceProject,isCurrentStore,watchProject} from './local-persistence';
 import {StoreConflict} from './learning-database';
 import {portableProject} from './local-persistence';
 import {useArtifactBody} from './artifact-reader';
@@ -115,7 +116,7 @@ import {loginHref,workspaceHref,avatarHref,visitorHref,type AppRoute} from './ap
 import {useAppRoute,currentRoute,navigateTo,onTraversal} from './browser-navigation';
 import {navigation,roles,firstPage,getPage,getGroup,canonicalPage} from './navigation';
 import type {Role} from './navigation';
-import {decodeStoredData,STORE_KEY,SESSION_KEY,activeUser,canPage,isFull,classesFor,studentsFor,scopedState,updateScoped,addCourse,publishAssignment,grantPoints,publishNotice,registerStudent,emptyPersonal,studentGrade,studyInterventionsFor,visibleCourseChats,recordCourseChat} from './identity';
+import {STORE_KEY,SESSION_KEY,activeUser,canPage,isFull,classesFor,studentsFor,scopedState,updateScoped,addCourse,publishAssignment,grantPoints,publishNotice,registerStudent,emptyPersonal,studentGrade,studyInterventionsFor,visibleCourseChats,recordCourseChat} from './identity';
 import type {Store,User,Course,Work,Avatar,State} from './identity';
 import {Login,IdentityPanel} from './identity-ui';
 import type {OrganizationView} from './organization-manager';
@@ -323,22 +324,16 @@ function PersistentApp(){
   setStore(next);
  }
  async function downloadBackup(stored=false){
-  let raw:string;
-  try{
-   const saved=stored?await storedBackup():undefined;
-   raw=await exportSkillAssetBackup(saved??JSON.stringify(await portableProject(store)));
-  }catch(e){setRestoreError(e instanceof Error?e.message:'备份技能附件失败');return}
-  const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=stored?'digital-avatar-stored-backup.json':'digital-avatar-current-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  let file:Blob;
+  try{file=await backupBlob(store,stored,n=>setRestoreError(missingChatFiles(n)))}
+  catch(e){setRestoreError(e instanceof Error?e.message:'备份技能附件失败');return}
+  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=stored?'digital-avatar-stored-backup.json':'digital-avatar-current-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  async function restoreBackup(file?:File){
   if(!file)return;setRestoreError('');
   try{
-   if(file.size>512*1024*1024)throw Error('备份文件过大。');
-   const backup=await file.text();if(!validStoredData(backup,localStorage))throw Error('备份格式无效，未恢复。');
-   const before=await replacementBaseline();
-   if(!window.confirm('恢复将覆盖浏览器中的项目数据。请先备份当前内容。确定恢复？'))return;
-   const raw=await restoreSkillAssetBackup(backup);
-   await replaceProject(before,decodeStoredData(raw,localStorage));allowUnload.current=true;location.reload();
+   if(!await restoreBackupFile(file,n=>window.confirm(missingChatFiles(n)+translate('恢复将覆盖浏览器中的项目数据。请先备份当前内容。确定恢复？'))))return;
+   allowUnload.current=true;location.reload();
   }catch(e){setRestoreError(e instanceof Error?e.message:'恢复失败，请检查浏览器存储空间。')}
   finally{if(restoreInput.current)restoreInput.current.value=''}
  }

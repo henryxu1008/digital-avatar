@@ -1,3 +1,4 @@
+import {serviceBuckets,type ServiceBucket} from './commerce-index.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser} from './identity.ts';
 import {isPersonalUser} from './personal-access.ts';
@@ -9,7 +10,7 @@ export function weekRange(offset=0,now=new Date()){
  const end=new Date(start);end.setDate(end.getDate()+7);return {start,end};
 }
 
-export function businessOverview(s:Store,u:User,start?:Date,end?:Date){
+export function businessOverview(s:Store,u:User,start?:Date,end?:Date,buckets?:ServiceBucket[]){
  const actor=activeUser(s,u.id),allowed=isPersonalUser(actor);
  const inRange=(v:string)=>{const n=Date.parse(v);return Number.isFinite(n)&&(!start||n>=start.getTime())&&(!end||n<end.getTime())};
  const owned=allowed?productsFor(s,actor).filter(p=>p.policy&&p.policy.courseId===undefined):[];
@@ -20,11 +21,20 @@ export function businessOverview(s:Store,u:User,start?:Date,end?:Date){
  const allLeads=allowed?ownLeads(s,actor).filter(l=>!!l.productId&&ids.has(l.productId)):[];
  const leads=allLeads.filter(l=>inRange(l.createdAt)),pendingLeads=allLeads.filter(l=>l.status==='待跟进');
  const usage=allowed?(s.serviceUsage||[]).filter(x=>x.ownerId===actor.id&&x.courseId===undefined&&ids.has(x.productId)&&x.buyerId!==actor.id&&inRange(x.time)):[];
- const revenue=Math.round(usage.reduce((n,x)=>n+(x.authorShare??0),0)*10000)/10000;
- const users=new Set(usage.map(x=>x.buyerId).filter(Boolean)).size;
+ const aggregate=allowed?(buckets??serviceBuckets(s,start?.getTime(),end?.getTime(),actor.id)??[]).filter(x=>
+  x.ownerId===actor.id&&!x.course&&ids.has(x.productId)&&x.buyerId!==actor.id):[];
+ const revenue=aggregate.reduce((sum,x)=>sum+x.share,0)/10000;
+ const users=new Set(aggregate.map(x=>x.buyerId).filter(Boolean)).size;
+ const calls=aggregate.reduce((sum,x)=>sum+x.count,0);
  const rows=products.map(product=>{
   const productVisits=visits.filter(v=>v.productId===product.id),productUsage=usage.filter(x=>x.productId===product.id),productLeads=leads.filter(l=>l.productId===product.id);
-  return {product,visits:productVisits,usage:productUsage,leads:productLeads,users:new Set(productUsage.map(x=>x.buyerId).filter(Boolean)).size,revenue:Math.round(productUsage.reduce((n,x)=>n+(x.authorShare??0),0)*10000)/10000};
+  const customers=new Map<string,number>();
+  let share=0,calls=0;
+  for(const x of aggregate)if(x.productId===product.id){
+   if(x.buyerId)customers.set(x.buyerId,(customers.get(x.buyerId)??0)+x.count);
+   share+=x.share;calls+=x.count;
+  }
+  return {product,visits:productVisits,usage:productUsage,leads:productLeads,users:customers.size,revenue:share/10000,customers,calls};
  });
- return {products,rows,visits,leads,pendingLeads,usage,revenue,users};
+ return {products,rows,visits,leads,pendingLeads,usage,revenue,users,calls};
 }

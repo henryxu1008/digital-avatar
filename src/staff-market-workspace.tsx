@@ -25,7 +25,7 @@ export function StaffMarketWorkspace({store,setStore,platform,userId,entryKey,se
  return <div className="visitor-conversation-workspace staff-market-workspace">
   <div className="visitor-conversation-heading"><h1>我的会话</h1><p>继续已有对话，或从资源广场开启新会话。</p></div>
   <div className="market-session-layout">
-   <VisitorSessionList sessions={sessions} entries={entries} query={query} onQuery={setQuery} selectedId={selected?.id} canNew={!!entry} onNew={create}
+   <VisitorSessionList store={store} sessions={sessions} entries={entries} query={query} onQuery={setQuery} selectedId={selected?.id} canNew={!!entry} onNew={create}
     onSelect={c=>open(c.agentKey,c.id)} onUpdate={(id,change)=>{if(canLeave())setStore(s=>updateMarketConversation(s,principal,id,change))}}
     feedback={entry?.products[0]?<ProductFeedbackForm key={JSON.stringify([userId,entry.ownerId,entry.products[0].id])} store={store} setStore={setStore} principal={principal} ownerId={entry.ownerId||'platform'} productId={entry.products[0].id}/>:undefined}/>
    {entry||selected?<MarketConversation key={sessionId||entryKey} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entryKey} sessionId={selected?.id} feedbackInSidebar catalogPresentation onBusyChange={setBusy}/>:<VisitorConversationEmpty unavailable={!!entryKey} hasHistory={sessions.some(c=>!c.archivedAt)} onBrowse={onBrowse}/>}

@@ -1,3 +1,4 @@
+import {serviceProductUsed} from './commerce-index.ts';
 import {resolveAgentFeedback} from './agent-feedback';
 import {useState} from 'react';
 import {Star,Send} from 'lucide-react';
@@ -8,7 +9,7 @@ import {saveProductFeedback,resolveProductFeedback} from './product-feedback';
 export function ProductFeedbackForm({store,setStore,principal,ownerId,productId}:{store:Store;setStore:(s:Store)=>void;principal:MarketPrincipal;ownerId:string;productId:string}){
  const buyer=principalKey(store,principal),old=store.productFeedback?.find(x=>x.buyerId===buyer&&x.ownerId===ownerId&&x.productId===productId);
  const [rating,setRating]=useState(old?.rating||0),[comment,setComment]=useState(old?.comment||''),[status,setStatus]=useState('');
- if(!buyer||!(store.serviceUsage||[]).some(x=>x.buyerId===buyer&&x.ownerId===ownerId&&x.productId===productId))return null;
+ if(!buyer||!serviceProductUsed(store,ownerId,productId,buyer))return null;
  return <div className="market-feedback-wrap"><form className="market-feedback-form" onSubmit={e=>{
   e.preventDefault();const next=saveProductFeedback(store,principal,ownerId,productId,rating,comment);
   if(next===store){setStatus('保存失败，请检查评价内容。');return}

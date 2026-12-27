@@ -54,7 +54,7 @@ export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:n
   if(settled!==next){next=settled;answer=review.result;reviewUsageId=review.authorization.id}
   else reviewNote='独立复核结果未完成积分结算，已保留首次回答。';
  }
- const time=new Date().toISOString(),chat:GeneralChat={id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),updatedAt:time,
+ const time=new Date().toISOString(),chat:GeneralChat={...old,id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),updatedAt:time,
   messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text,attachment,documentText},{id:crypto.randomUUID(),role:'assistant',text:answer.text,usageId:auth.id,reviewUsageId,reviewNote}]};
  return {id:chat.id,store:{...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
 }

@@ -1,3 +1,4 @@
+import {useMediaPage} from './commerce-list';
 import {StudioLibrary} from './studio-library-panel';
 import {StudioTaskDeleteButton} from './studio-task-delete';
 import {ArtifactReadStatus,StudioRunHistory} from './studio-run-history';
@@ -113,10 +114,9 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
 
 function TeachingMediaArtifacts({store,user,courses,onWorkspace}:{store:Store;user:User;courses:Course[];onWorkspace:()=>void}){
  const [page,setPage]=useState(1);
- const rows=(store.mediaUsage||[]).filter(u=>u.userId===user.id&&!u.productId&&(u.courseId===undefined||courses.some(c=>c.id===u.courseId)));
- const pages=Math.max(1,Math.ceil(rows.length/5)),current=Math.min(page,pages);
- return <section className="table-wrap" aria-label="教学媒体产物"><div className="artifact-tabs"><h2>教学媒体</h2><span className="muted">{rows.length} 项</span></div>
-  {rows.length?rows.slice((current-1)*5,current*5).map(u=><article className="training-table" key={u.id}><strong>{mediaTaskLabels[u.task]} · {u.modelName}</strong><p className="muted">{courses.find(c=>c.id===u.courseId)?.name||'个人生成'} · {u.units} {mediaUnits[u.task]} · {u.points.toFixed(4)} 积分 · {date(u.time)}</p><AttachmentView attachment={u.attachment} managePreview/></article>):<p className="muted">暂无教学媒体。可在教学工作台的教学工具中按需生成。 <button onClick={onWorkspace}>前往教学工作台</button></p>}
+ const {rows,total,pages,current,status:mediaStatus}=useMediaPage(store,user.id,page,5,true,undefined,new Set(courses.map(c=>c.id)));
+ return <section className="table-wrap" aria-label="教学媒体产物"><div className="artifact-tabs"><h2>教学媒体</h2><span className="muted">{total} 项</span></div>
+  {mediaStatus??(rows.length?rows.map(u=><article className="training-table" key={u.id}><strong>{mediaTaskLabels[u.task]} · {u.modelName}</strong><p className="muted">{courses.find(c=>c.id===u.courseId)?.name||'个人生成'} · {u.units} {mediaUnits[u.task]} · {u.points.toFixed(4)} 积分 · {date(u.time)}</p><AttachmentView attachment={u.attachment} managePreview/></article>):<p className="muted">暂无教学媒体。可在教学工作台的教学工具中按需生成。 <button onClick={onWorkspace}>前往教学工作台</button></p>)}
   {pages>1&&<div className="points-pagination"><span>第 {current}/{pages} 页</span><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></div>}
  </section>;
 }

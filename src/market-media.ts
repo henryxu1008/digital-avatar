@@ -66,6 +66,6 @@ export function settleMarketMedia(s:Store,p:MarketPrincipal,platform:DiscoverAge
  const row={...old,id:sid,principalId:q.buyer,agentKey:key,updatedAt:time,messages:[...(old?.messages||[]),
   {id:crypto.randomUUID(),role:'用户' as const,text:prompt},
   {id:crypto.randomUUID(),role:'分身' as const,text:'已生成媒体 · 扣除 '+points.toFixed(4)+' 积分',attachment,usageId:id}]};
- return {...next,marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sid)],
+ return {...next,marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sid||c.principalId!==q.buyer)],
   mediaUsage:[{id,userId:q.buyer,modelId:q.model.id,modelName:q.model.name,provider:q.model.provider,task,units:actual,rate:q.rate,points,time,attachment,...(native?{inputTokens:tokenUsage!.inputTokens,outputTokens:tokenUsage!.outputTokens}:{}),productId:q.product.id,sessionId:sid,authorShare:split.authorShare,platformRetained:split.platformRetained},...(next.mediaUsage||[])]};
 }

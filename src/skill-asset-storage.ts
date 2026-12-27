@@ -1,3 +1,5 @@
+import {promisifyRequest} from 'idb-keyval';
+
 // Large skill files live in IndexedDB. Store records contain content-addressed
 // references so the application state stays within the localStorage quota.
 const prefix='skill-asset:v1:';
@@ -59,14 +61,30 @@ export async function exportSkillAssetBackup(raw:string):Promise<string>{
  const data=JSON.parse(raw);data.__skillAssets=Object.fromEntries(keys.map(key=>[key,cache.get(key)!]));
  return JSON.stringify(data);
 }
+// Stream one durable content-addressed file at a time. Going through the
+// runtime cache here would pin every account's attachments after a backup.
+export {keysIn as skillAssetKeys};
+export async function checkSkillAsset(key:string,value:unknown){
+ if(typeof value!=='string'||value.length>16*1024*1024||await digest(value)!==key)throw Error('备份中的技能附件校验失败');
+ return value;
+}
+export async function readBackupSkillAsset(key:string){
+ const table=(await db()).transaction('files','readonly').objectStore('files');
+ return checkSkillAsset(key,await promisifyRequest(table.get(key)));
+}
+export async function restoreBackupSkillAsset(key:string,value:unknown){
+ const content=await checkSkillAsset(key,value);
+ const tx=(await db()).transaction('files','readwrite');
+ tx.objectStore('files').put(content,key);
+ await promisifyRequest(tx);
+}
 export async function restoreSkillAssetBackup(raw:string):Promise<string>{
  const data=JSON.parse(raw),assets=data.__skillAssets;
  if(!assets){await hydrateSkillAssets(raw);return raw}
  delete data.__skillAssets;
  const clean=JSON.stringify(data),keys=keysIn(clean);
  for(const key of keys){
-  const value=assets[key];
-  if(typeof value!=='string'||value.length>16*1024*1024||await digest(value)!==key)throw Error('备份中的技能附件校验失败');
+  await checkSkillAsset(key,assets[key]);
  }
  if(keys.length){
   const database=await db();

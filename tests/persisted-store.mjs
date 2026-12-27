@@ -13,14 +13,18 @@ export async function readPersistedStore(page){
    const raw=localStorage.getItem(key),data=JSON.parse(raw);
    const pointer=data?.__learning;
    if(!pointer)return {data};
+   if(pointer.version===4&&pointer.pending)pointer.pending=pointer.pending.map(p=>p.items?p:
+    JSON.parse(localStorage.getItem(name+':journal:'+JSON.stringify([pointer.space,p.id]))));
    const records=await new Promise((resolve,reject)=>{
     const req=indexedDB.open(name);
     req.onupgradeneeded=()=>req.transaction.abort();
     req.onerror=()=>reject(req.error);
     req.onsuccess=()=>{
      const db=req.result,tx=db.transaction('records');
-     const rows=tx.objectStore('records').getAll(IDBKeyRange.bound([pointer.space],[pointer.space,[]]));
-     tx.oncomplete=()=>resolve(rows.result);
+     const t=tx.objectStore('records');
+     const rows=t.getAll(IDBKeyRange.bound([pointer.space],[pointer.space,2],false,true));
+     const catalog=t.getAll(IDBKeyRange.bound([pointer.space,''],[pointer.space,[]]));
+     tx.oncomplete=()=>resolve(rows.result.concat(catalog.result));
      tx.onabort=()=>reject(tx.error);
      db.close();
     };
@@ -38,7 +42,7 @@ export async function readPersistedStore(page){
  // resolves to the matching body, without reading React's in-memory state.
  const map=new Map(),entries=[];
  for(const row of rows){
-  if(version===3){
+  if(version>=3){
    if(row===true||Array.isArray(row))continue; // batch reservation or identity lookup key
    if(row.kind){entries.push(row);continue}
   }
@@ -47,7 +51,7 @@ export async function readPersistedStore(page){
    if(map.get(row.key)?.tag!==ref.tag||row.tag!==ref.tag||ref.space!==pointerSpace)throw Error('missing or stale body '+row.key);
   }else map.set(row.key,row);
  }
- if(version===3){
+ if(version>=3){
   const additions=[];
   for(const patch of pending.slice(pending.findIndex(p=>p.id===head.last)+1)){
    for(const {key,value,history} of patch.items){
@@ -55,7 +59,7 @@ export async function readPersistedStore(page){
     if(history)additions.push(history);
    }
   }
-  return restoreHistory(accountView(data,map,null,pointerSpace,head.sequence),map,entries,additions);
+  return restoreHistory(accountView(data,map,null,pointerSpace,head.sequence,version===3),map,entries,additions,version===3);
  }
  for(const [key,row] of map)map.set(key,row.value);
  for(const patch of pending.slice(pending.findIndex(p=>p.id===head.last)+1)){

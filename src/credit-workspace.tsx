@@ -1,4 +1,7 @@
-import {useEffect,useRef,useState} from 'react';
+import {visitVisitorAllocations} from './commerce-history';
+import {filterHistory,mergeHistory,readHistoryPage,type HistorySource} from './history-page';
+import {HistoryReadStatus,useHistoryRead} from './history-list';
+import {useEffect,useRef,useState,useMemo} from 'react';
 import type {Store,User} from './identity';
 import {roundPoints} from './identity';
 import {type AllocationRole,type AllocationBatch} from './credit-allocation';
@@ -94,29 +97,47 @@ function allBatches(store:Store):RecordBatch[]{
     batches.push({id:'legacy-teacher-'+u.id+'-'+l.id,role:'教师端',amount:l.amount,total:l.amount,recipients:[{id:u.id,name:u.name}],actorId:'',time:new Date(l.id).toISOString()});
   }
  }
- for(const v of store.visitorAccounts||[])for(const l of v.ledger){
-  if(l.orderId.startsWith('allocation:')&&!l.orderId.startsWith('allocation:batch:')&&l.amount>0)
-   batches.push({id:'legacy-visitor-'+v.id+'-'+l.orderId,role:'访客端',amount:l.amount,total:l.amount,recipients:[{id:v.id,name:v.name}],actorId:'',time:l.time});
- }
- return batches.sort((a,b)=>b.time.localeCompare(a.time));
+ return batches.sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));
 }
-function AllocationRecords({store}:Props){
+function AllocationRecords({store,user,notify}:Props){
  const [query,setQuery]=useState(''),[role,setRole]=useState(''),[source,setSource]=useState(''),[page,setPage]=useState(0),[detail,setDetail]=useState<RecordBatch|null>(null);
  const [from,setFrom]=useState(''),[to,setTo]=useState('');
  const dialog=useDialogKeyboard(!!detail,()=>setDetail(null));
- const rows=allBatches(store).filter(b=>{
+ const stream=useMemo(()=>{
+  const names=new Map(store.visitorAccounts?.map(v=>[v.id,v.name]));
+  const legacy:HistorySource<RecordBatch>=(visit,signal,offset)=>visitVisitorAllocations(store,user.id,(l,id)=>{
+   if(offset){offset--;return}
+   return visit({id:'legacy-visitor-'+id+'-'+l.orderId,role:'访客端',amount:l.amount,total:l.amount,recipients:[{id,name:names.get(id)||id}],actorId:'',time:l.time});
+  },signal,true);
+  return filterHistory(mergeHistory(legacy,allBatches(store),row=>Date.parse(row.time)),b=>{
   const timestamp=Date.parse(b.time),day=Number.isFinite(timestamp)?new Date(timestamp+8*3600000).toISOString().slice(0,10):'';
   return (!role||b.role===role)&&(!source||(source==='auto'?!!b.automatic:!b.automatic))&&(!from||!!day&&day>=from)&&(!to||!!day&&day<=to)&&
    (!query.trim()||[b.id,b.note||'',...b.automatic?.lines.map(l=>l.label)||[],store.users.find(u=>u.id===b.actorId)?.name||'',...b.recipients.flatMap(r=>[r.id,r.name])].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
- });
- const max=Math.max(0,Math.ceil(rows.length/10)-1),p=Math.min(page,max);
- function exportRows(){
+  });
+ },[store,user.id,role,source,from,to,query]);
+ const request=useMemo(()=>(signal:AbortSignal)=>readHistoryPage(stream,page+1,undefined,signal,10),[stream,page]);
+ const history=useHistoryRead(request);
+ const {rows=[],total=0,pages=1,current=1}=history.data??{},p=current-1,max=pages-1;
+ const download=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{download.current?.abort();download.current=null},[stream]);
+ async function exportRows(){
+  if(download.current)return;
+  const controller=new AbortController();download.current=controller;
+  try{
   const cell=(v:unknown)=>{let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
-  const csv=[['批次编号','发放时间（北京时间）','来源','账户类型','账户编号','姓名','每人积分','批次总额','操作人','备注'],
-   ...rows.flatMap(b=>b.recipients.map(r=>[b.id,date(b.time),b.automatic?'自动发放':'手动发放',roleLabel(b.role),r.id,r.name,b.amount,b.total,b.automatic?'系统自动':store.users.find(u=>u.id===b.actorId)?.name||'历史记录',b.automatic?.lines.map(l=>l.label+' '+l.amount).join('；')||b.note||'']))]
-   .map(row=>row.map(cell).join(',')).join('\r\n');
-  const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));
+  const parts:Blob[]=[];
+  let csv='\uFEFF'+['批次编号','发放时间（北京时间）','来源','账户类型','账户编号','姓名','每人积分','批次总额','操作人','备注'].map(cell).join(',');
+  await stream(b=>{
+   for(const r of b.recipients){
+    csv+='\r\n'+[b.id,date(b.time),b.automatic?'自动发放':'手动发放',roleLabel(b.role),r.id,r.name,b.amount,b.total,b.automatic?'系统自动':store.users.find(u=>u.id===b.actorId)?.name||'历史记录',b.automatic?.lines.map(l=>l.label+' '+l.amount).join('；')||b.note||''].map(cell).join(',');
+    if(csv.length>=65536){parts.push(new Blob([csv]));csv=''}
+   }
+  },controller.signal,0);
+  controller.signal.throwIfAborted();
+  const url=URL.createObjectURL(new Blob([...parts,csv],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download='积分发放记录.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }catch(e){if(!controller.signal.aborted)notify(e instanceof Error?e.message:'记录读取失败。')}
+  finally{if(download.current===controller)download.current=null}
  }
  return <section className="cw-panel"><div className="cw-code-toolbar"><div><h2>发放记录</h2><p>查看每批积分的账户、金额和操作时间。</p></div>
   {rows.length>0&&<button onClick={exportRows}>导出筛选结果</button>}</div>
@@ -127,9 +148,9 @@ function AllocationRecords({store}:Props){
   <label>结束日期<input type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPage(0)}}/></label></div>
   {(query||role||source||from||to)&&<button className="cw-quiet" onClick={()=>{setQuery('');setRole('');setSource('');setFrom('');setTo('');setPage(0)}}>清除筛选</button>}
   <div className="cw-table-scroll"><table><thead><tr><th>发放时间</th><th>来源</th><th>账户类型</th><th>人数</th><th>每人积分</th><th>总额</th><th>操作</th></tr></thead>
-  <tbody>{rows.slice(p*10,(p+1)*10).map(b=><tr key={b.id}><td>{date(b.time)}</td><td>{b.automatic?'自动发放':'手动发放'}</td><td>{roleLabel(b.role)}</td><td>{b.recipients.length}</td><td>{points(b.amount)}</td><td>{points(b.total)}</td><td><button onClick={()=>setDetail(b)}>查看详情</button></td></tr>)}</tbody></table></div>
-  {!rows.length&&<div className="cw-empty">暂无符合条件的发放记录。</div>}
-  <div className="cw-pagination"><span>共 {rows.length} 条</span>{max>0&&<div><button disabled={!p} onClick={()=>setPage(p-1)}>上一页</button><span>{p+1} / {max+1}</span><button disabled={p===max} onClick={()=>setPage(p+1)}>下一页</button></div>}</div>
+  <tbody>{rows.map(b=><tr key={b.id}><td>{date(b.time)}</td><td>{b.automatic?'自动发放':'手动发放'}</td><td>{roleLabel(b.role)}</td><td>{b.recipients.length}</td><td>{points(b.amount)}</td><td>{points(b.total)}</td><td><button onClick={()=>setDetail(b)}>查看详情</button></td></tr>)}</tbody></table></div>
+  <HistoryReadStatus {...history}/>{history.data&&!total&&<div className="cw-empty">暂无符合条件的发放记录。</div>}
+  <div className="cw-pagination"><span>共 {total} 条</span>{max>0&&<div><button disabled={!p} onClick={()=>setPage(p-1)}>上一页</button><span>{p+1} / {max+1}</span><button disabled={p===max} onClick={()=>setPage(p+1)}>下一页</button></div>}</div>
   {detail&&<div className="overlay" onClick={()=>setDetail(null)}><div ref={dialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="发放详情" onClick={e=>e.stopPropagation()}>
    <h2>发放详情</h2><p>{date(detail.time)} · {roleLabel(detail.role)} · {detail.recipients.length} 人</p>
    <div className="cw-totals"><div><span>每人积分</span><b>{points(detail.amount)}</b></div><div><span>总额</span><b>{points(detail.total)}</b></div><div><span>操作人</span><b>{detail.automatic?'系统自动':store.users.find(u=>u.id===detail.actorId)?.name||'历史记录'}</b></div></div>

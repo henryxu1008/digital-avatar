@@ -1,3 +1,4 @@
+import {waitForStored} from './persisted-store.mjs';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -117,7 +118,7 @@ try{
  await workspace.getByRole('log',{name:'资源会话'}).getByText('另一段会话',{exact:true}).waitFor();
  await workspace.locator('.chat-session-row').filter({hasText:'乙的问题'}).getByRole('button',{name:/提纲商品乙/}).click();
  await workspace.getByRole('log',{name:'资源会话'}).getByText('乙的问题',{exact:true}).waitFor();
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await waitForStored(page,s=>s.serviceUsage?.length);
  const threads=saved.marketConversations.filter(c=>c.principalId===student.id&&c.agentKey===keys[1]);
  assert.equal(threads.length,2);
  assert.equal(saved.personal[teacher.id].favoriteConversations,undefined);

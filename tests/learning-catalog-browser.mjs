@@ -29,7 +29,7 @@ try{
     if(method==='get'&&args[0]?.[1]===0)reads.details++;
     if(method==='getAll')req.addEventListener('success',()=>{
      reads.max=Math.max(reads.max,req.result.length);reads.catalog+=req.result.length;
-     if(req.result.some(cell=>cell.value?.content))reads.details++;
+     if(req.result.some(cell=>cell.key?.startsWith('artifact:')&&cell.value?.content))reads.details++;
     });
     return req;
    };
@@ -98,7 +98,7 @@ try{
   return {issue,version:pointer.version,cutover:pointer.space!=='before-pages',pending:!!pointer.pending,
    balance:store.personal.S001.points,max:reads.max};
  });
- assert.deepEqual(migrated,{issue:null,version:3,cutover:true,pending:false,balance:77,max:catalogPageSize});
+ assert.deepEqual(migrated,{issue:null,version:4,cutover:true,pending:false,balance:77,max:catalogPageSize});
  console.log('Version 1 migration abort, bounded copy and journal replay passed');
  const login=await ctx.newPage();
  await login.goto(origin);

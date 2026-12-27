@@ -25,6 +25,38 @@ export async function storeChatAttachment(file:File,limit=liveRuntimeValues().at
  await access('readwrite',s=>s.put(file,item.id));return item;
 }
 export async function removeChatAttachment(id:string){await access('readwrite',s=>s.delete(id))}
+export function readChatAttachment(id:string){return access<Blob|undefined>('readonly',s=>s.get(id))}
+
+// The file and its ownership marker commit atomically. An import can only
+// create new keys, never overwrite a local upload with the same metadata.
+const archiveMarker='restored-chat-file';
+export function addArchivedChatFile(token:string,id:string,file:File){
+ return access('readwrite',s=>{
+  s.add(file,id);
+  return s.add(id,[archiveMarker,token,id]);
+ });
+}
+export async function finishArchivedChatFiles(token:string,keep:boolean){
+ const db=await database();
+ try{
+  await new Promise<void>((resolve,reject)=>{
+   const tx=db.transaction('files','readwrite'),table=tx.objectStore('files');
+   const cursor=table.openCursor(IDBKeyRange.bound([archiveMarker,token],[archiveMarker,token,[]]));
+   cursor.onsuccess=()=>{
+    const c=cursor.result;
+    if(!c)return;
+    const key=c.key;
+    if(Array.isArray(key)&&key.length===3&&key[2]===c.value&&/^restored-chat-v1:[a-f0-9]{64}$/.test(c.value)){
+     if(!keep)table.delete(c.value);
+     c.delete();
+    }
+    c.continue();
+   };
+   tx.oncomplete=()=>resolve();
+   tx.onabort=()=>reject(tx.error);
+  });
+ }finally{db.close()}
+}
 export function PendingAttachment({file,onRemove,disabled=false}:{file:File;onRemove:()=>void;disabled?:boolean}){
  const [url,setUrl]=useState('');
  useEffect(()=>{
@@ -44,7 +76,7 @@ export function AttachmentView({attachment,autoPreview=false,managePreview=false
  useEffect(()=>{active.current=true;return()=>{active.current=false;if(live.current)URL.revokeObjectURL(live.current)}},[]);
  async function open(){
   if(url||loading.current)return;loading.current=true;setOpening(true);
-  try{const blob=await access<Blob|undefined>('readonly',s=>s.get(attachment.id));
+  try{const blob=await readChatAttachment(attachment.id);
    if(!active.current)return;
    if(!blob){setError('附件不在当前浏览器中。');return}
    blobRef.current=blob;const next=URL.createObjectURL(blob);live.current=next;setUrl(next);setError('');
