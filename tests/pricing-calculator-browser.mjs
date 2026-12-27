@@ -8,7 +8,7 @@ try{
  browser=await chromium.launch();const p=await browser.newPage();p.setDefaultTimeout(15000);
  const btn=name=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await btn('管理端').click();await btn('校园账号').click();
- await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
+ await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();await btn('退出登录').waitFor();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
  await btn('＋ 新增模型').click();const dialog=p.getByRole('dialog',{name:'模型配置'});
  await dialog.getByLabel('供应商或部署方').fill('校内模型');await dialog.getByLabel('模型标识').fill('local-pricing-test');

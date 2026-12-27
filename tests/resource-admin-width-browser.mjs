@@ -11,7 +11,7 @@ try {
  page.setDefaultTimeout(15000);
  const button=name=>page.getByRole('button',{name,exact:true});
  await page.goto(origin);await button('管理端').click();await button('校园账号').click();
- await page.getByLabel('校园账号',{exact:true}).fill('A001');await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();
+ await page.getByLabel('校园账号',{exact:true}).fill('A001');await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();await button('退出登录').waitFor();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('商品管理'));
  const root=page.locator('.service-admin');await root.waitFor();
  for(const width of [1920,1366,768,390]){

@@ -969,7 +969,7 @@ try {
  // Two authenticated tabs for the same owner: a stale draft must not overwrite a newer save.
  const configPeer=await context.newPage();configPeer.on('pageerror',e=>errors.push(String(e)));
  await configPeer.goto(route('学生端','我的分身'));await visible(configPeer.getByRole('button',{name:'校园账号',exact:true}));await configPeer.getByRole('button',{name:'校园账号',exact:true}).click();
- await configPeer.getByLabel('校园账号',{exact:true}).fill('S002');await configPeer.getByPlaceholder('请输入密码').fill('Student@2026');await configPeer.getByRole('button',{name:'登录',exact:true}).click();
+ await configPeer.getByLabel('校园账号',{exact:true}).fill('S002');await configPeer.getByPlaceholder('请输入密码').fill('Student@2026');await configPeer.getByRole('button',{name:'登录',exact:true}).click();await configPeer.getByRole('button',{name:'退出登录',exact:true}).waitFor();
  await configPeer.goto(route('学生端','我的分身'));await visible(configPeer.locator('.personal-avatar-card').filter({hasText:'分身浏览器验收'}));
  await configPeer.locator('.personal-avatar-card').filter({hasText:'分身浏览器验收'}).getByRole('button',{name:'配置',exact:true}).click();await configPeer.getByRole('button',{name:'人格',exact:true}).click();
  await style.fill('未保存旧草稿');
