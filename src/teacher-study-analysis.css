@@ -250,3 +250,86 @@
 .tsa-detail-note{font-size:12px!important;line-height:1.7!important}
 .tsa-dialog-footer>button{font-size:14px!important}
 @media(max-width:760px){.tsa-dialog-head h2{font-size:22px}.tsa-dialog-head h2 small{font-size:14px}.tsa-dialog-head p{font-size:13px}.tsa-detail-metrics>article>span{font-size:12px}.tsa-detail-metrics>article>small{font-size:11px}.tsa-detail-section-head h3{font-size:16px}.tsa-detail-section-head>small{font-size:12px}.tsa-detail-copy>b{font-size:13px}.tsa-detail-copy>small{font-size:11px}.tsa-detail-list>article>button{font-size:12px!important}.tsa-detail-empty b{font-size:12px}.tsa-detail-empty small{font-size:11px}.tsa-detail-scores>article>div>b{font-size:13px}.tsa-review-stats span{font-size:11px}.tsa-detail-note{font-size:11px!important}.tsa-dialog-footer>button{font-size:13px!important}}
+
+/* Class and individual study modes share the same workspace surfaces. */
+.tsa-view-tabs{display:flex;align-items:center;gap:6px;width:max-content;max-width:100%;padding:5px;border:1px solid var(--border);border-radius:12px;background:#fff}
+.tsa-view-tabs button{min-height:44px;min-width:112px;font-weight:650;border-color:transparent;color:#555e73}
+.tsa-view-tabs button[aria-pressed=true],.tsa-class-period button[aria-pressed=true]{background:#f1edff;border-color:#dcd3fa;color:#5946b8}
+.tsa-view-tabs button:focus-visible,.tsa-class button:focus-visible,.tsa-class select:focus-visible{outline:2px solid #6246df;outline-offset:2px}
+.tsa-class{display:grid;gap:16px;min-width:0}
+.tsa-class p,.tsa-class small{color:#5d677d;line-height:1.55;font-size:13px}
+.tsa-class h3{font-size:18px;line-height:1.4;color:#303047;font-weight:650}
+.tsa-class-scope{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,42%);gap:24px;align-items:center}
+.tsa-class-scope h2{font-size:24px;line-height:1.25}.tsa-class-scope p{margin:8px 0 0}
+.tsa-class-scope .tsa-class-source{font-size:12px;color:#626b80}
+.tsa-class-selects{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tsa-class-selects label{display:grid;gap:6px;min-width:0;color:#4d586d;font-size:13px;font-weight:600}
+.tsa-class-selects select{width:100%;height:44px;min-height:44px;padding:8px;min-width:0}
+.tsa-class-heading{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:0 3px}
+.tsa-class-heading p{margin-top:5px}
+.tsa-class-period{display:flex;gap:5px;flex-wrap:wrap}
+.tsa-class-period button{min-height:44px;white-space:nowrap;font-size:13px}
+.tsa-class-metrics>.tsa-stat-card{padding:17px;min-height:130px;gap:10px;align-items:flex-start}
+.tsa-class-metrics>.tsa-stat-card>svg{flex:none;color:#6452c9;margin-top:2px}
+.tsa-class-metrics>.tsa-stat-card>div>p{font-size:12px;color:#5d677d;line-height:1.45}
+.tsa-class-metrics>.tsa-stat-card>div>small{color:#555f75;font-size:13px}
+.tsa-class-metrics>.tsa-stat-card>div>strong{font-size:30px}
+.tsa-class-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0}
+.tsa-class-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:15px;border-bottom:1px solid var(--border);margin-bottom:14px}
+.tsa-class-section-head>div{min-width:0;flex:1 1 210px}
+.tsa-class-section-head p{margin-top:5px}
+.tsa-class button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:normal;font-size:13px;text-align:center}
+.tsa-class button svg{flex:none}
+.tsa-class-notice{border-style:dashed}
+.tsa-class-notice p{margin-top:6px}
+.tsa-class-chart{display:flex;align-items:stretch;gap:3px;height:172px;margin:12px 0 0;padding:0 14px}
+.tsa-class-bar-slot{position:relative;display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px}
+.tsa-class-bar-value{height:17px;font-size:11px;color:#505b70;font-variant-numeric:tabular-nums}
+.tsa-class-bar-track{display:flex;justify-content:center;align-items:flex-end;width:100%;flex:1;min-height:75px;border-bottom:1px solid #e9e5f1}
+.tsa-class-bar-track>span{display:block;width:min(22px,85%);border-radius:4px 4px 0 0;background:#7461da}
+.tsa-class-bar-track>span.is-zero{background:#c6c9d4}
+.tsa-class-bar-slot>small{font-size:11px;white-space:nowrap;height:17px}
+.tsa-class-note{margin-top:14px!important;font-size:12px!important;color:#5e687c!important}
+.tsa-class-quiet{margin-top:12px}
+.tsa-class-day-list{display:grid;max-height:302px;overflow:auto;margin-top:10px;gap:4px}
+.tsa-class-day-list>article{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px;border-radius:8px;background:#f7f6fb;color:#566176;font-size:12px}
+.tsa-class-day-list>article>span:last-child{flex:1 1 130px;text-align:right}
+.tsa-class-grade-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 15px}
+.tsa-class-grade-summary>div{display:grid;gap:5px;padding:12px;background:#f8f7fc;border:1px solid #ebe8f4;border-radius:10px}
+.tsa-class-grade-summary strong{font-size:27px;font-variant-numeric:tabular-nums;color:#302b52}
+.tsa-class-grade-summary strong span{font-size:13px;font-weight:500}
+.tsa-class-grade-bars{display:grid;gap:10px;font-size:12px;color:#4a536b}
+.tsa-class-grade-bars>div{display:grid;grid-template-columns:64px minmax(0,1fr) 48px;gap:8px;align-items:center}
+.tsa-class-grade-track{height:9px;background:#eeedf4;border-radius:6px;overflow:hidden}
+.tsa-class-grade-track>span{background:#7461da;height:100%;display:block;border-radius:6px}
+.tsa-class-grade-bars b{text-align:right;font-weight:650}
+.tsa-class-small-empty{padding:20px 12px;border:1px dashed #dedce8;border-radius:10px;text-align:center;background:#fbfafc;font-size:13px;color:#5d677d}
+.tsa-class-points,.tsa-class-roster{display:grid;gap:8px;min-width:0}
+.tsa-class-points>article,.tsa-class-roster>article{display:grid;grid-template-columns:minmax(0,1fr) 165px minmax(110px,auto);gap:14px;align-items:center;padding:12px;border:1px solid #e9e7f0;border-radius:10px}
+.tsa-class-point-name{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.tsa-class-point-id{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;background:#f1edff;font-size:12px;color:#5d4ab8;font-weight:700}
+.tsa-class-point-name>div,.tsa-class-roster>article>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.tsa-class-point-name b,.tsa-class-roster b{font-size:14px;color:#323a50}
+.tsa-class-point-score{display:grid;gap:4px}
+.tsa-class-point-score>strong{font-size:22px;color:#463a99;font-variant-numeric:tabular-nums}
+.tsa-class-muted{font-size:12px;color:#5d677d;text-align:right}
+.tsa-class-roster>article{grid-template-columns:minmax(0,1fr) auto}
+.tsa-class-support{display:grid;gap:8px;padding:14px 0}
+.tsa-class-support+.tsa-class-support{border-top:1px solid var(--border)}
+.tsa-class-support>b{font-size:15px;color:#343a52}
+.tsa-class-support>button{justify-self:start}
+@media(max-width:1000px){.tsa-class-scope{grid-template-columns:1fr}.tsa-class-selects{gap:10px}.tsa-class-grid{grid-template-columns:1fr}}
+@media(max-width:600px){
+ .tsa-class{gap:12px}.tsa-class-selects{grid-template-columns:1fr}.tsa-class-scope h2{font-size:21px}
+ .tsa-class-heading{align-items:flex-start}.tsa-class-heading h3{font-size:17px}
+ .tsa-class-metrics>.tsa-stat-card{min-height:116px;padding:12px;display:block}
+ .tsa-class-metrics>.tsa-stat-card>svg{display:none}.tsa-class-metrics>.tsa-stat-card>div>strong{font-size:26px}
+ .tsa-class-metrics>.tsa-stat-card>div>small{font-size:12px}.tsa-class-metrics>.tsa-stat-card>div>p{font-size:12px}
+ .tsa-class-grid{gap:12px}.tsa-class-section-head{padding-bottom:12px}
+ .tsa-class-points>article{grid-template-columns:minmax(0,1fr) 86px;gap:9px}.tsa-class-points>article>button,.tsa-class-points>article>.tsa-class-muted{grid-column:1/-1;justify-self:start}
+ .tsa-class-point-score>strong{font-size:20px}.tsa-class-point-score small{font-size:11px}
+ .tsa-class-roster>article{padding:10px;gap:8px}.tsa-class-roster>article>button{max-width:126px}
+ .tsa-class-chart{height:145px;padding:0 10px;gap:2px}.tsa-class-bar-value,.tsa-class-bar-slot>small{font-size:10px}
+ .tsa-class-support>button{width:100%}.tsa-class-day-list>article>span:last-child{text-align:left;flex-basis:100%}
+}
+@media(prefers-reduced-motion:reduce){.tsa-class-metrics>.tsa-stat-card{transition:none}.tsa-class-metrics>.tsa-stat-card:hover{transform:none}}

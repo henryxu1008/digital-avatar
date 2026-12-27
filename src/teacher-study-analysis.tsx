@@ -1,23 +1,38 @@
 import {useMemo,useState} from 'react';
 import type {Store,User} from './identity';
-import {scopedState} from './identity';
+import {activeClassStudentIds,scopedState} from './identity';
 import {studyEvidence} from './study-evidence';
 import {reviewRows} from './study-review';
 import {quizSummary} from './course-quiz';
 import {courseDisplayLabel} from './course-display';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {classStudyScope} from './class-study-analysis';
+import type {ClassStudyDays} from './class-study-analysis';
+import {TeacherClassStudyAnalysis} from './teacher-class-study-analysis';
 import './teacher-study-analysis.css';
 
-export function TeacherStudyAnalysis({store,user,initialCourse,onIntervention}:{store:Store;user:User;initialCourse?:number;onIntervention:(courseId:number,studentId:string,context?:{material?:string;point:string})=>void}){
+type StudyProps={store:Store;user:User;initialCourse?:number;onIntervention:(courseId:number,studentId:string,context?:{material?:string;point:string})=>void};
+export function TeacherStudyAnalysis({store,user,initialCourse,initialView='class',onIntervention,onAIInsight}:StudyProps&{initialView?:'class'|'student';onAIInsight:(courseId:number,days:ClassStudyDays)=>void}){
+ const scope=useMemo(()=>classStudyScope(store,user),[store,user]),initial=scope.courses.find(c=>c.id===initialCourse);
+ const [view,setView]=useState(initialView),[classId,setClassId]=useState(initial?.classId??scope.classes[0]?.id??''),[selectedCourse,setSelectedCourse]=useState<number|undefined>(initial?.id),[days,setDays]=useState<ClassStudyDays>(7);
+ const [studentTarget,setStudentTarget]=useState<{courseId?:number;id?:string}>({courseId:initial?.id});
+ const currentClass=scope.classes.find(c=>c.id===classId)?.id??scope.classes[0]?.id??'';
+ const classCourses=scope.courses.filter(c=>c.classId===currentClass);
+ const course=classCourses.find(c=>c.id===selectedCourse)??classCourses[0];
+ return <div className="tsa"><div className="tsa-view-tabs" role="group" aria-label="学情分析视图"><button aria-pressed={view==='class'} onClick={()=>setView('class')}>班级学情</button><button aria-pressed={view==='student'} onClick={()=>{if(view!=='student'){setStudentTarget({courseId:course?.id});setView('student')}}}>学生学情</button></div>
+  {view==='class'||!scope.teacher?<TeacherClassStudyAnalysis store={store} user={user} classId={currentClass} courseId={course?.id} days={days} onClass={id=>{setClassId(id);setSelectedCourse(undefined)}} onCourse={setSelectedCourse} onDays={setDays} onIntervention={onIntervention} onAIInsight={onAIInsight} onStudent={(courseId,id)=>{setStudentTarget({courseId,id});setView('student')}}/>:
+   <StudentStudyAnalysis key={(studentTarget.courseId??'all')+':'+(studentTarget.id??'all')} store={store} user={scope.teacher} initialCourse={studentTarget.courseId} initialStudent={studentTarget.id} onIntervention={onIntervention}/>}
+ </div>;
+}
+
+function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialStudent}:StudyProps&{initialStudent?:string}){
  const data=scopedState(store,user);
  const [courseId,setCourseId]=useState(initialCourse?String(initialCourse):'全部');
  const [query,setQuery]=useState(''),[view,setView]=useState<'全部'|'待复习'|'有记录'>('全部');
  const [sort,setSort]=useState<'待复习优先'|'最近活动'|'姓名'>('待复习优先');
- const [selected,setSelected]=useState<string|null>(null),[page,setPage]=useState(1);
- const dialog=useDialogKeyboard(!!selected,()=>setSelected(null));
+ const [selected,setSelected]=useState<string|null>(initialCourse&&initialStudent?initialCourse+':'+initialStudent:null),[page,setPage]=useState(1);
  const courses=data.courses.filter(c=>courseId==='全部'||String(c.id)===courseId);
- const rows=useMemo(()=>courses.flatMap(c=>(store.classes.find(b=>b.id===c.classId)?.studentIds||[])
-  .filter(id=>store.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用'))
+ const rows=useMemo(()=>courses.flatMap(c=>activeClassStudentIds(store,c.classId)
   .map(id=>{
    const evidence=studyEvidence(store,user,id,c.id),quiz=quizSummary(evidence.attempts);
    const reviews=reviewRows(store,user,id,[c.id]),pending=reviews.filter(r=>r.status==='待复习'||r.status==='复习中').length;
@@ -34,6 +49,7 @@ export function TeacherStudyAnalysis({store,user,initialCourse,onIntervention}:{
   .sort((a,b)=>sort==='姓名'?a.name.localeCompare(b.name,'zh-CN'):sort==='最近活动'?b.last-a.last:b.pending-a.pending||b.last-a.last);
  const pages=Math.max(1,Math.ceil(filtered.length/10)),current=Math.min(page,pages);
  const detail=rows.find(r=>r.key===selected);
+ const dialog=useDialogKeyboard(!!detail,()=>setSelected(null));
  const published=rows.flatMap(r=>r.published),avg=published.length?published.reduce((n,w)=>n+w.score,0)/published.length:null;
  const date=(t:number)=>t?new Date(t).toLocaleString('zh-CN',{hour12:false,...(new Date(t).getFullYear()!==new Date().getFullYear()?{year:'numeric' as const}:{}),month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'暂无记录';
  const percent=(r:typeof rows[number])=>r.quiz.answered?Math.round(r.quiz.correct/r.quiz.answered*100)+'%':'—';
