@@ -16,7 +16,7 @@
     "test:identity": "node --experimental-strip-types --test tests/identity.test.mjs",
     "studio:report": "node --experimental-strip-types server/teaching/manage.ts studio-report",
     "eval:studio": "node --experimental-strip-types tests/studio-live.test.mjs && node --experimental-strip-types tests/studio-reviewed.test.mjs && node --experimental-strip-types tests/studio-eval.test.mjs",
-    "test:studio": "node --experimental-strip-types --test tests/learning-records.test.mjs tests/course-ai-busy.test.mjs tests/studio-state.test.mjs tests/studio-eval.test.mjs tests/studio-live.test.mjs tests/studio-reviewed.test.mjs tests/studio-review.test.mjs tests/studio-meter.test.mjs tests/studio-batch.test.mjs tests/course-studio-media.test.mjs && node --experimental-strip-types tests/learning-storage-browser.mjs && node --experimental-strip-types tests/studio-storage-faults-browser.mjs && node --experimental-strip-types tests/studio-recovery-browser.mjs && node --experimental-strip-types tests/studio-queue-browser.mjs && node --experimental-strip-types tests/student-quiz-ai-browser.mjs",
+    "test:studio": "node --experimental-strip-types --test tests/learning-records.test.mjs tests/learning-scale.test.mjs tests/artifact-consumers.test.mjs tests/course-ai-busy.test.mjs tests/studio-state.test.mjs tests/studio-eval.test.mjs tests/studio-live.test.mjs tests/studio-reviewed.test.mjs tests/studio-review.test.mjs tests/studio-meter.test.mjs tests/studio-batch.test.mjs tests/course-studio-media.test.mjs && node --experimental-strip-types tests/learning-storage-browser.mjs && node --experimental-strip-types tests/learning-catalog-browser.mjs && node --experimental-strip-types tests/learning-pages-browser.mjs && node --experimental-strip-types tests/studio-storage-faults-browser.mjs && node --experimental-strip-types tests/studio-recovery-browser.mjs && node --experimental-strip-types tests/studio-queue-browser.mjs && node --experimental-strip-types tests/student-quiz-ai-browser.mjs",
     "test:browser": "node tests/identity-browser.mjs",
     "test:browser:all": "node tests/run-browser-tests.mjs",
     "check:localization": "node tests/localization-audit.mjs"
@@ -28,6 +28,7 @@
     "@hono/zod-openapi": "^1.7.0",
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@lobehub/icons-static-svg": "1.107.0",
+    "@noble/hashes": "2.5.1",
     "@tokenlens/helpers": "1.3.1",
     "alipay-sdk": "^4.14.0",
     "autoevals": "0.6.2",

@@ -68,6 +68,14 @@ export type Store={skillCategories?:import('./skill-categories.ts').SkillCategor
 export const STORE_KEY='digital-avatar-demo-v2';
 export const SESSION_KEY='digital-avatar-session-v2';
 export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
+// Avoid passing a user's entire history as variadic arguments. Imported
+// ledgers may be out of order, and chat turns share this timestamp space.
+export function nextLedgerId(ledger:Ledger[],chats?:CourseChat[]){
+ let id=Date.now();
+ for(const row of ledger)id=Math.max(id,row.id+1);
+ if(chats)for(const chat of chats)id=Math.max(id,chat.time+1);
+ return id;
+}
 export function emptyPersonal(points=0):Personal{return{avatars:[],points,ledger:points?[{id:1,amount:points,reason:'初始实验积分'}]:[],notes:[],language:'zh'}}
 const u=(id:string,name:string,phone:string,role:Role,orgId:string,access:User['access']='普通'):User=>({id,name,phone,role,orgId,status:'启用',access});
 export function studentGrade(u:User,academicStartYear=new Date().getFullYear()-(new Date().getMonth()<8?1:0)):string{
@@ -199,9 +207,18 @@ export function activeClassStudentIds(s:Store,classId:string){
 export function scopedState(s:Store,u:User):State{
  const allowed=classesFor(s,u),classIds=new Set(allowed.map(c=>c.id)),visibleIds=new Set(courseIds(s,u)),courses=s.courses.filter(c=>visibleIds.has(c.id)).map(c=>({...c,teacher:courseTeacherIds(s,c).map(id=>s.users.find(x=>x.id===id)?.name||id).join('、')||'未分配教师'})),ids=new Set(courses.map(c=>c.id));
  const workAllowed=(w:Work)=>{const cls=allowed.find(c=>c.id===courses.find(x=>x.id===w.courseId)?.classId);return ids.has(w.courseId)&&!!cls?.studentIds.includes(w.studentId)&&(u.role!=='学生端'||w.studentId===u.id)};
- const own=s.personal[u.id]||emptyPersonal();const owners=u.role==='学生端'?[u.id]:canManageAdminPage(s,u,'积分与账务')?s.users.filter(x=>x.role==='学生端'||x.role==='教师端').map(x=>x.id):studentsFor(s,u).map(x=>x.id);
- const ledger=owners.flatMap(id=>(s.personal[id]?.ledger||[]).filter(l=>u.role!=='教师端'||!!l.classId&&classIds.has(l.classId)).map(x=>({...x,ownerId:id}))).sort((a,b)=>b.id-a.id);
- return{courses,works:s.works.filter(workAllowed).map(w=>u.role==='学生端'?studentWork(w):w),avatars:u.role!=='管理端'?own.avatars:[],models:canManageAdminPage(s,u,'模型管理')?s.models:[],points:roundPoints(u.role==='教师端'?ledger.reduce((n,l)=>n+l.amount,0):owners.reduce((n,id)=>n+(s.personal[id]?.points||0),0)),ledger,notes:u.role!=='管理端'?own.notes:[],notices:s.notices.filter(n=>!n.withdrawnAt&&noticeClassIds(n).some(id=>classIds.has(id))).map(n=>n.message)}
+ const own=s.personal[u.id]||emptyPersonal();
+ // Course and assignment views do not need to clone every accessible ledger.
+ // Cache only on this scoped view so permission or store changes take effect.
+ let owners:string[]|undefined,ledger:Ledger[]|undefined,points:number|undefined;
+ const accountIds=()=>owners??=u.role==='学生端'?[u.id]:canManageAdminPage(s,u,'积分与账务')?s.users.filter(x=>x.role==='学生端'||x.role==='教师端').map(x=>x.id):studentsFor(s,u).map(x=>x.id);
+ function entries(){
+  return ledger??=accountIds().flatMap(id=>(s.personal[id]?.ledger||[]).filter(l=>u.role!=='教师端'||!!l.classId&&classIds.has(l.classId)).map(x=>({...x,ownerId:id}))).sort((a,b)=>b.id-a.id);
+ }
+ return{courses,works:s.works.filter(workAllowed).map(w=>u.role==='学生端'?studentWork(w):w),avatars:u.role!=='管理端'?own.avatars:[],models:canManageAdminPage(s,u,'模型管理')?s.models:[],
+  get points(){return points??=roundPoints(u.role==='教师端'?entries().reduce((n,l)=>n+l.amount,0):accountIds().reduce((n,id)=>n+(s.personal[id]?.points||0),0))},
+  get ledger(){return entries()},
+  notes:u.role!=='管理端'?own.notes:[],notices:s.notices.filter(n=>!n.withdrawnAt&&noticeClassIds(n).some(id=>classIds.has(id))).map(n=>n.message)}
 }
 export function audit(s:Store,u:User,action:string):Store{return{...s,audits:[{id:randomId(),actorId:u.id,action,time:new Date().toISOString()},...s.audits]}}
 export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
@@ -213,7 +230,7 @@ export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  if(u.role==='教师端'&&old.status==='待发布'&&next.status==='已发布')return{...w,status:'已发布' as const,resultPublishedAt:new Date().toISOString()};return w});
  if(u.role==='学生端'){
  const personal=s.personal[u.id]||emptyPersonal(),p=roundPoints(after.points);if(!Number.isFinite(p)||p<0||p>personal.points)return s;
- return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger.map(({ownerId,...l})=>l)}}}
+ return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger===before.ledger?personal.ledger:after.ledger.map(({ownerId,...l})=>l)}}}
  }
  if(u.role==='教师端'){
  const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,sceneGuidance:Object.fromEntries(learningModes.flatMap(m=>typeof next.sceneGuidance?.[m]==='string'?[[m,next.sceneGuidance[m]!.slice(0,500)]]:[])),materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),materialAssets:cleanMaterialAssets(next.materials,c.materialAssets),courseIntro:next.courseIntro?.slice(0,500),academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
@@ -529,7 +546,7 @@ export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:stri
  const sources=[...new Set(input.sources)],q=input.q.trim();
  const review=actor.role==='教师端'&&input.mode==='作业辅导';
  if(contentBlocked(s,q,'对话输入')||!course||!q||teachingQuestionTooLong(review?'批阅':undefined,q)||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
- const time=Math.max(Date.now(),...own.ledger.map(l=>l.id+1),...(own.courseChats||[]).map(c=>c.time+1));
+ const time=nextLedgerId(own.ledger,own.courseChats);
  const d=input.documentHit,doc=d&&sources.includes(d.material)&&course.materialAssets?.[d.material]?.id===d.assetId&&d.excerpt.trim()&&d.excerpt.length<=800?d:undefined,hit=input.preferDocument&&doc?undefined:resolvePublishedCourseQA(s,actor,course.id,q);const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,sourceVersions:Object.fromEntries(sources.flatMap(name=>course.materialAssets?.[name]?[[name,course.materialAssets[name].id]]:[])),time,qaRef:hit?.qaRef,documentRef:hit?undefined:doc,a:hit?'【课程问答库 · 教师发布】'+hit.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:'【场景学习指引 · '+input.mode+'】'+(course.sceneGuidance?.[input.mode as LearningMode]?.trim()||defaultSceneGuidance[input.mode as LearningMode])+' 未找到直接相关的课程原文，请补充具体知识点。'};
  const learningMemory=recallCourseMemory(s,actor,course.id);if(learningMemory.length)entry.a+='\n【本人课程学习记忆】'+learningMemory.map(m=>m.content).join('；');
  if(contentBlocked(s,entry.a,'对话输出'))return s;

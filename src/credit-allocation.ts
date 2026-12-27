@@ -1,5 +1,5 @@
 import type {Store,User} from './identity.ts';
-import {activeUser,audit,emptyPersonal,roundPoints} from './identity.ts';
+import {activeUser,nextLedgerId,audit,emptyPersonal,roundPoints} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 
 export type AllocationRole='教师端'|'学生端'|'访客端';
@@ -45,7 +45,7 @@ export function allocateCreditBatch(s:Store,u:User,r:AllocationRequest):Store{
  }else{
   const personal={...s.personal};
   for(const id of r.recipientIds){
-   const p=personal[id]||emptyPersonal(),stamp=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
+   const p=personal[id]||emptyPersonal(),stamp=nextLedgerId(p.ledger);
    personal[id]={...p,points:roundPoints(p.points+r.amount),ledger:[{id:stamp,amount:r.amount,
     reason:'管理端批量分配'+(r.role==='教师端'?'教师':'学生')+'积分',walletKind:'赠送',allocationId:'batch:'+r.id+':'+id},...p.ledger]};
   }
