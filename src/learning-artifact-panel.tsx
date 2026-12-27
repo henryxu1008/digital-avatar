@@ -1,3 +1,4 @@
+import {StudioLibrary} from './studio-library-panel';
 import {StudioTaskDeleteButton} from './studio-task-delete';
 import {ArtifactReadStatus,StudioRunHistory} from './studio-run-history';
 import {useArtifactBody,useArtifactSearch,useTaskPage} from './artifact-reader';
@@ -82,6 +83,7 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
  <details><summary>沙盒执行服务连接</summary><label>本人执行服务令牌<input type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)}/></label><button disabled={!secret.trim()} onClick={()=>{connect({id:user.id,value:secret.trim()});setSecret('')}}>连接执行服务</button>{session.id===user.id&&<button onClick={()=>connect({id:'',value:''})}>断开连接</button>}<p>{execution.error|| (execution.snapshot?'已连接':'连接中…')}</p></details>
  {user.role==='教师端'&&<TeachingMediaArtifacts store={store} user={user} courses={courses} onWorkspace={()=>onNavigate('AI学习工作台')}/>}
  {execution.snapshot?.nextFileCursor&&<button disabled={execution.loading} onClick={execution.moreFiles}>加载更早的沙盒文件</button>}
+ <StudioLibrary key={user.role+':'+user.id} store={store} user={user} setStore={setStore} notify={notify}/>
  <div className="artifact-tabs"  role="group" aria-label="学习产物分类"><button className={tab==='成果'?'primary':''} aria-pressed={tab==='成果'} onClick={()=>changeTab('成果')}>我的成果 ({items.length+files.length})</button><button className={tab==='任务'?'primary':''} aria-pressed={tab==='任务'} onClick={()=>changeTab('任务')}>生成任务 ({byBatch.size+summaries.length+memoryTasks.length+receipts.length})</button></div>
  <div className="course-list-toolbar"><div className="course-filters">
  {tab==='成果'?<><select aria-label="产物类型" value={kind} onChange={e=>{setKind(e.target.value);setPage(1)}}><option value="">全部类型</option>{types.map(x=><option key={x}>{x}</option>)}</select><select aria-label="成果来源" value={source} onChange={e=>{setSource(e.target.value);setPage(1)}}><option value="">全部来源</option>{['AI学习工作台','实验实训','学习笔记','课程自测','沙盒工作区'].map(x=><option key={x}>{x}</option>)}</select></>:<select aria-label="任务状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}><option value="">全部状态</option>{['进行中','已完成','部分成功','失败','已跳过','已取消','已超时'].map(x=><option key={x}>{x}</option>)}</select>}

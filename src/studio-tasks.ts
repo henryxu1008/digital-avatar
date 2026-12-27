@@ -19,6 +19,7 @@ export type StudioOutput={kind:StudioKind;focus?:string;cards:{heading:string;te
 export type StudioRun={
  backend:'local'|'gateway'|'queue';modelId:number;model:string;revision:number;inputRate:string;outputRate:string;
  digest:string;createdAt:number;events:StudioEvent[];pending?:{id:string;digest:string;startedAt:number;attempt:number};
+ library?:boolean;restored?:{role:User['role'];saved:number;localSources:string[]};
  queued?:boolean;failedAttempt?:number;resumeRequested?:boolean;
 };
 export type StudioTask={batchVersion?:1;run?:StudioRun;id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板'|'课程资料与模型';templateVersion:1;goal:string;difficulty:'基础'|'进阶'|'综合';createdAt:string;status:'待生成'|'生成中'|'已完成'|'失败';error?:string;artifactId?:string;attempts:number;startedAt?:string;finishedAt?:string;chatTurnIds?:number[];quizCount?:QuizCount;cardCount?:number;avoidQuestion?:string;partialQuiz?:StudioOutput['quiz'];partialCards?:StudioOutput['cards']};
@@ -36,6 +37,7 @@ export function studioScope(s:Store,u:User){
   if(!c)return false;
   let names=materials.get(c.id);
   if(!names){names=new Set(c.materials);materials.set(c.id,names)}
+  if(t.run?.restored)return t.run.backend==='queue'&&actor?.role===t.run.restored.role&&t.run.restored.localSources.every(m=>names.has(m));
   return t.materials.every(m=>names.has(m)&&c.materialAssets?.[m]?.id===t.versions[m]);
  });
  let byId:Map<string,StudioTask>|undefined;
@@ -92,9 +94,12 @@ export function deriveStudioOutput(t:StudioTask,sources:Source[]):StudioOutput{
 }
 export function completeStudioTask(s:Store,u:User,id:string,output:StudioOutput):Store{
  const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中'||output.kind!==t.kind||!output.cards.length||output.cards.some(c=>!t.materials.includes(c.source)))return s;
- const p=s.personal[a.id],artifactId=randomId(),createdAt=new Date().toISOString();
- const item:LearningArtifact={id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'【演示】大语言模型学习':t.courseName)+' · '+t.kind+(t.kind==='自测题'&&t.goal?' · '+t.goal:''),content:output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.versions,taskId:t.id};
+ const p=s.personal[a.id],artifactId=t.run?.library?t.id:randomId(),createdAt=new Date().toISOString();
+ const item=studioArtifact(t,output,artifactId,createdAt);
  return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])],studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'已完成',finishedAt:createdAt,artifactId,partialQuiz:undefined,partialCards:undefined}:x)}}};
+}
+export function studioArtifact(t:StudioTask,output:StudioOutput,artifactId:string,createdAt:string):LearningArtifact{
+ return {id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'【演示】大语言模型学习':t.courseName)+' · '+t.kind+(t.kind==='自测题'&&t.goal?' · '+t.goal:''),content:output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.run?.restored?undefined:t.versions,taskId:t.id};
 }
 export function studioArtifactAuthorized(s:Store,u:User,a:LearningArtifact){return !a.taskId||studioScope(s,u).allowsArtifact(a)}
 

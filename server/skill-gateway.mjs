@@ -1225,7 +1225,10 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    }
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('course-ai-')){
     const data=await courseAIAction(req.body,actor,env,db,fetcher,{onModel:req.onModel,readReview:req.experimentReview});
-    if(req.body.action==='course-ai-available'&&req.studioBatch)data.studioBatch=true;
+    if(req.body.action==='course-ai-available'&&req.studioBatch){
+     data.studioBatch=true;
+     data.studioLibrary=true;
+    }
     return reply(200,data);
    }
    if(req.method==='POST'&&req.body?.action==='memory'){

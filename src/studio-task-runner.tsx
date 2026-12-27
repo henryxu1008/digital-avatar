@@ -62,6 +62,10 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
    if(task.status==='待生成')await commit(startStudioTask(base,user,task.id));
    if((task.kind==='自测题'||task.kind==='记忆闪卡')&&current().task.batchVersion!==1)
     throw Error('旧版任务缺少步骤回执，请先核对积分用量，再决定是否重试。');
+   if(task.run?.backend==='queue'&&task.run.restored){
+    await runStudioBatch({user,signal,current,commit,beforeSend},[]);
+    return;
+   }
    const course=current().store.courses.find(c=>c.id===task.courseId)!;
    const files=await Promise.all(task.materials.map(async name=>{
     const asset=course.materialAssets?.[name];
