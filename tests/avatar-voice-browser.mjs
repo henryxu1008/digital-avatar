@@ -47,13 +47,13 @@ try{
   await page.evaluate(async id=>{const i=await import('/src/identity.ts');if(!localStorage.getItem(i.STORE_KEY))localStorage.setItem(i.STORE_KEY,JSON.stringify(i.seedStore()));sessionStorage.setItem('digital-avatar-session-v2',id)},id);
   await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent('我的分身'));await page.reload();
   await page.getByRole('button',{name:'＋ 创建分身'}).click();
-  await page.getByRole('dialog',{name:'创建分身'}).getByLabel('分身名称').fill(role+'声音测试');
+  const draft=page.locator('.avatar-config');await draft.getByLabel('分身名称').fill(role+'声音测试');
   if(id==='S001'){
-   const dialog=page.getByRole('dialog',{name:'创建分身'});
-   await dialog.getByRole('button',{name:'声音设置'}).click();
-   await dialog.getByLabel('分身音色').selectOption('preset:p1');
+   await draft.locator('.avatar-config-tabs').getByRole('button',{name:'声音设置'}).click();
+   await page.getByLabel('分身音色').selectOption('preset:p1');
+  }else{
+   await draft.getByRole('button',{name:'创建分身',exact:true}).click();
   }
-  await page.getByRole('dialog',{name:'创建分身'}).getByRole('button',{name:'创建并配置'}).click();
   if(id==='S001'){
    await page.getByRole('button',{name:'声音设置',exact:true}).waitFor();
    assert(calls.some(c=>c?.action==='select'&&c.kind==='preset'&&c.id==='p1'));
@@ -62,8 +62,8 @@ try{
   if(id==='T001'){
    await page.getByRole('button',{name:'← 返回分身列表'}).click();
    await page.getByRole('button',{name:'＋ 创建分身'}).click();
-   await page.getByRole('dialog',{name:'创建分身'}).getByLabel('分身名称').fill('可删除测试分身');
-   await page.getByRole('dialog',{name:'创建分身'}).getByRole('button',{name:'创建并配置'}).click();
+   const removable=page.locator('.avatar-config');await removable.getByLabel('分身名称').fill('可删除测试分身');
+   await removable.getByRole('button',{name:'创建分身',exact:true}).click();
   }
   await page.getByRole('button',{name:'声音设置',exact:true}).click();
   if(id==='T001')await page.getByText('原选音色已停用或移除，请重新选择并保存音色。').waitFor();

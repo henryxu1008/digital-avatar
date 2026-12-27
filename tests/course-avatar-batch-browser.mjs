@@ -22,7 +22,7 @@ try{
  const dialog=page.getByRole('dialog',{name:'关联课程分身'});
  await dialog.getByLabel(/全选/).check();
  await dialog.getByLabel('教师分身').selectOption('991');
- await dialog.getByRole('button',{name:'保存关联'}).click();
+ await dialog.getByRole('button',{name:/保存关联|保存默认分身/}).click();
  await dialog.waitFor({state:'hidden'});
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  for(const id of [1,999])assert.equal(saved.courses.find(c=>c.id===id).courseAvatar.avatarId,991);

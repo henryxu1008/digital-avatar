@@ -22,13 +22,13 @@ try{
  if(process.env.TEACH_WORKSPACE_SCREENSHOT)await page.screenshot({path:process.env.TEACH_WORKSPACE_SCREENSHOT,fullPage:true});
  await page.setViewportSize({width:1280,height:720});
  await page.getByRole('navigation',{name:'教师端导航'}).getByRole('button',{name:'教学工作台'}).waitFor();
- await course.selectOption('3');await wb.getByText('未上传原文').first().waitFor();
+ await course.selectOption('demo-course-3');await wb.getByText('未上传原文').first().waitFor();
  assert.equal(await wb.locator('.teach-source-row input:enabled').count(),0);
  await openTools();const tools=wb.getByRole('region',{name:'教学工具'});
  assert.equal(await tools.getByRole('button',{name:/^AI 备课/}).isDisabled(),true);
  assert.equal(await tools.getByRole('button',{name:/^AI 出题/}).isDisabled(),true);
  await wb.getByLabel('收起教学工具').click();
- await course.selectOption('1');
+ await course.selectOption('demo-course-1');
  const checks=wb.locator('.teach-source-row input');assert.ok(await checks.count());
  await wb.getByRole('button',{name:'清空选择'}).click();assert.equal(await checks.first().isChecked(),false);
  await wb.getByRole('button',{name:'全选'}).click();assert.equal(await checks.first().isChecked(),true);

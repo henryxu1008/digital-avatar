@@ -31,7 +31,8 @@ try{
           const canvas=document.querySelector('.layout > main > .content'),style=getComputedStyle(canvas),box=canvas.getBoundingClientRect();
           const main=canvas.parentElement.getBoundingClientRect(),crumb=document.querySelector('.layout > main > header .crumb')?.getBoundingClientRect();
           const left=box.left+parseFloat(style.paddingLeft),right=box.right-parseFloat(style.paddingRight);
-          const roots=[...canvas.children].filter(e=>e.matches('div,section,article,form,details')&&!e.matches('.overlay,.modal')&&getComputedStyle(e).position!=='fixed'&&e.getBoundingClientRect().width>0);
+          const visibleRoots=[...canvas.children].flatMap(e=>getComputedStyle(e).display==='contents'?[...e.children]:[e]);
+          const roots=visibleRoots.filter(e=>e.matches('div,section,article,form,details')&&!e.matches('.overlay,.modal')&&getComputedStyle(e).position!=='fixed'&&e.getBoundingClientRect().width>0);
           return {left,right,canvasWidth:box.width,mainWidth:main.width,canvasCenter:(box.left+box.right)/2,mainCenter:(main.left+main.right)/2,crumbLeft:crumb?.left,documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,roots:roots.map(e=>({name:e.className,left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))};
         });
         checks++;

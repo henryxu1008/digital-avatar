@@ -14,7 +14,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
  await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));await page.reload();
- await page.getByRole('button',{name:'学生学情',exact:true}).click();
+ await page.getByRole('button',{name:'学生学习概况',exact:true}).click();
  await page.getByRole('button',{name:/待复习/}).click();
  await page.getByLabel('搜索学生学情').fill('S001');
  await page.getByRole('button',{name:'查看学情'}).first().click();

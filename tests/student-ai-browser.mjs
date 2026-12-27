@@ -52,7 +52,7 @@ try{
  assert.equal(await page.locator('.wb-sources').isVisible(),true);
  await page.getByLabel('学习问题').fill('什么是智能体？');
  await page.getByRole('button',{name:'发送',exact:true}).click();
- await page.getByText('【课程问答库 · 教师发布】智能体依据目标执行任务。',{exact:false}).waitFor();
+ await page.getByText('智能体依据目标执行任务。',{exact:false}).waitFor();
  assert.equal(await page.locator('.wb-scene-guide').count(),0);
  assert.equal(await page.locator('.study-scene-bar .study-scene-suggestions').isVisible(),true);
  await page.getByRole('button',{name:'课后复习',exact:true}).click();

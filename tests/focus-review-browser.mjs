@@ -41,7 +41,6 @@ try{
   await page.getByRole('button',{name:'课后复习',exact:true}).click();
   await page.getByRole('button',{name:'查看错题与薄弱点'}).click();
  const panel=page.getByRole('region',{name:'AI 针对性复习'});
- await panel.getByRole('button',{name:'下一页'}).click();
  await panel.getByPlaceholder('知识点、题目或资料').fill('公共物品');
   assert.equal(await panel.locator('.focus-review-row').count(),1);
   const row=panel.locator('.focus-review-row').filter({hasText:'公共物品为什么会搭便车？'});

@@ -25,7 +25,7 @@ try{
  await dialog.getByAltText('分身头像预览').waitFor();
  await dialog.getByRole('button',{name:'使用默认头像'}).click();
  assert.equal(await dialog.getByAltText('分身头像预览').count(),0);
- await dialog.getByLabel('分身名称').fill('横向测试分身');await nav.getByRole('button',{name:'人格工程'}).click();
+ await dialog.getByLabel('分身名称').fill('横向测试分身');await nav.getByRole('button',{name:'人格'}).click();
  await dialog.getByLabel('身份设定').fill('教学助手');await nav.getByRole('button',{name:'基本信息'}).click();
  assert.equal(await dialog.getByLabel('分身名称').inputValue(),'横向测试分身');
  await dialog.getByRole('button',{name:'保存草稿'}).click();await dialog.waitFor({state:'hidden'});

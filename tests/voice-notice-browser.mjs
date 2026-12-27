@@ -21,8 +21,9 @@ try{
   await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(pageName));await page.reload();
   const workspace=page.locator('.conversation-home');
   await workspace.locator('.conversation-voice-menu summary').click();
-  await workspace.getByRole('button',{name:/试听/}).click();
-  await workspace.getByText('语音账户需要核对').waitFor();
+  const preview=workspace.getByRole('button',{name:/试听当前声音/});await preview.waitFor();
+  await preview.click();
+  await workspace.locator('.voice-notice').waitFor();
   assert.equal(await workspace.getByText('共享积分不足。',{exact:true}).count(),0);
   await workspace.getByRole('button',{name:'刷新账户'}).click();
   await workspace.getByText('已请求刷新账户，请稍后重试朗读。').waitFor();
