@@ -7,6 +7,15 @@ import {migrate} from '../server/teaching/db.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 
 const issuer='https://school.test',audience='teaching-test';
+// A cold Vite build can take longer than a workflow action, especially
+// with multiple isolated workspaces. Wait for the first authorized read,
+// keeping each suite's regular interaction timeout intact.
+export async function openClassroom(page,origin){
+ page.setDefaultNavigationTimeout(60000);
+ await page.goto(origin+'/?teaching=remote',{waitUntil:'domcontentloaded'});
+ await page.getByRole('heading',{name:'作业列表',exact:true}).waitFor({timeout:30000});
+}
+
 // The ordinary teaching fixture has no platform reviewer. Opt into this
 // account only in suites that exercise the experiment workflow.
 export function experimentSnapshot(revision=1){

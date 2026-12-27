@@ -1,0 +1,68 @@
+.rt-study { display: grid; gap: 18px; scroll-margin: 16px }
+.rt-study [data-study-section] { scroll-margin: 16px }
+.rt .rt-study-select { display: flex; flex-wrap: wrap; align-items: center }
+.rt .rt-study-select select, .rt .rt-study select, .rt .rt-study-search { width: auto; max-width: min(100%, 320px) }
+.rt-study-warning { display: flex; gap: 12px; flex-wrap: wrap; justify-content: space-between; align-items: center;
+ padding: 14px 18px; background: #fff4de; color: #854407; border-radius: 10px }
+.rt-study-summary { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line) }
+.rt-study-summary > div { flex: 1 1 225px }
+.rt-study-summary > div > strong { font-size: 20px; color: var(--accent) }
+.rt-study-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px }
+.rt .rt-study-links button, .rt .rt-event button { padding: 6px; color: var(--accent); border: 0 }
+.rt-timeline ol { padding: 0; margin: 0; list-style: none }
+.rt .rt-timeline h3 { font-size: 14px; color: var(--muted); margin: 14px 0 6px; padding: 5px 10px; background: #f2f6f8; border-radius: 6px }
+.rt-event { display: grid; grid-template-columns: 74px 40px 1fr auto; gap: 12px; padding-block: 11px; align-items: center }
+.rt-event time { color: var(--muted); font-size: 14px; text-align: center }
+.rt-event-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--accent); background: var(--tint) }
+.rt-event-mark svg { width: 19px; height: 19px }
+.rt-event-mark.is-experiment { background: #e9edfa; color: #3c519c }
+.rt-event-mark.is-intervention { background: #fff1de; color: #91510e }
+.rt-event-mark.is-discussion { background: #ebf4ff; color: #286093 }
+.rt-event-mark.is-quiz { background: #f3eefb; color: #6e469f }
+.rt-event-mark.is-assignment { background: #e9f2f5; color: #365c70 }
+.rt-activity-tag { font-size: 12px; line-height: 1.4; color: #00635d; background: #e5f5f0; padding: 2px 6px; margin-left: 8px; border-radius: 4px }
+.rt-study .rt-pages { border-top: 1px solid var(--line); padding-top: 12px }
+.rt .rt-study :is(.rt-effect,.rt-table) { margin-block: 0 16px }
+.rt .rt-study .rt-table { margin-top: 14px; max-height: 420px }
+.rt-study .rt-table thead { position: sticky; top: 0; z-index: 1 }
+.rt-study-days th:first-child { position: sticky; left: 0; background: #fff }
+.rt-study-days thead th:first-child { background: #f3f6f8 }
+.rt .rt-study-scroll { display: none }
+.rt-study .rt-chart > div { min-width: 36px }
+.rt-study .rt-chart small { font-size: 12px }
+.rt-lab-totals { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; margin-block: 18px }
+.rt-lab-totals div { padding: 16px; background: #f5f2fa; border-radius: 12px }
+.rt-lab-totals strong { color: #594885; font-size: 24px }
+.rt-study .rt-item { grid-template-columns: 1fr 1.2fr 1fr auto }
+.rt-study .rt-item .rt-row { gap: 6px }
+.rt-daily-bars { display: flex; margin: 12px 0 40px; text-align: center }
+.rt-daily-bars > div { flex: 1; position: relative }
+.rt-daily-bars > div > div { display: flex; flex-direction: column-reverse; align-items: center; height: 124px; border-bottom: 1px solid var(--line) }
+.rt-daily-bars i { display: block; width: min(65%, 50px) }
+.rt-daily-bars small { position: absolute; left: 50%; transform: translateX(-50%); margin-top: 4px; white-space: nowrap; font-size: 12px }
+.rt-daily-bars > div:first-child small { left: 0; transform: none }
+.rt-daily-bars > div:last-child small { right: 0; left: auto; transform: none }
+.rt-bucket-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px }
+.rt-study .bucket-submissions { background: #446777 }
+.rt-study .bucket-questions { background: #447ebb }
+.rt-study .bucket-quizzes { background: #8c65c2 }
+.rt-study .bucket-resources { background: #10877b }
+.rt-study .bucket-studies { background: #bd6b28 }
+.rt-study .bucket-experiments { background: #4251a0 }
+@media (max-width: 680px) {
+ .rt-lab-totals { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+ .rt-lab-totals div { padding: 12px }
+ .rt-event { grid-template-columns: 58px 1fr auto; gap: 7px }
+ .rt-event time { font-size: 12px }
+ .rt-event-mark { display: none }
+ .rt .rt-event button { padding: 4px }
+ .rt .rt-event button svg { display: none }
+ .rt-study .rt-item .rt-row { grid-column: 1/-1 }
+ .rt-daily-bars small { font-size: 10px }
+ .rt .rt-study-scroll { display: block; margin-top: 12px }
+ .rt-study .rt-study-links { gap: 2px 8px }
+ .rt .rt-study select { max-width: 100% }
+}
+@media (max-width: 480px) {
+ .rt-daily-bars > div:not(:first-child):not(:last-child) small:not(.rt-midpoint) { display: none }
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {teachingTestServer} from './teaching-test-server.mjs';
+import {openClassroom,teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
 
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
@@ -43,12 +43,8 @@ test('a teacher assigns a review, two student devices study and retest, and the 
   const page=await context.newPage();
   pages.push(page);
   page.setDefaultTimeout(12000);
-  // An isolated development checkout starts with a cold Vite cache.
-  // Give initial navigation its own budget, independent of workflow steps.
-  page.setDefaultNavigationTimeout(60000);
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(origin+'/?teaching=remote',{waitUntil:'domcontentloaded'});
-  await page.getByText('作业列表',{exact:true}).waitFor({timeout:30000});
+  await openClassroom(page,origin);
   return page;
  }
  try{

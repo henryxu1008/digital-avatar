@@ -44,17 +44,24 @@ const scope='WHERE i.course_id=$1 AND ($3::uuid IS NULL OR i.batch_id=$3)';
 
 // Keep effects and the rest of the study report on the caller's authorized
 // repeatable-read snapshot. Before/after totals use the same matched pairs.
-export async function interventionEffect(client:PoolClient,actor:Actor,courseId:number,batchId?:string):Promise<InterventionEffect>{
+export async function interventionEffect(client:PoolClient,actor:Actor,courseId:number,batchId?:string,
+ selectedStudent?:string|null,asOf?:string):Promise<InterventionEffect>{
  const {rows}=await client.query<InterventionEffect>(`
-  WITH roster AS (${roster})
-  SELECT count(*)::int AS sent,count(i.accepted_at)::int AS received,count(i.learned_at)::int AS learned,
-   count(b.question_id)::int AS "assignedRetests",count(post.id)::int AS retested,
-   count(i.feedback_at)::int AS "feedbackCount",
-   count(*) FILTER (WHERE pre.id IS NOT NULL AND post.id IS NOT NULL)::int AS comparable,
-   count(*) FILTER (WHERE post.id IS NOT NULL AND pre.selected=pre.correct)::int AS "beforeCorrect",
-   count(*) FILTER (WHERE pre.id IS NOT NULL AND post.selected=post.correct)::int AS "afterCorrect",
-   count(*) FILTER (WHERE pre.selected<>pre.correct AND post.selected=post.correct)::int AS improved
-  ${recipients} ${scope}`,[courseId,studentId(actor),batchId??null]);
+  WITH roster AS (${roster}), observations AS (
+   SELECT b.question_id,i.accepted_at<=at AS received,i.learned_at<=at AS learned,i.feedback_at<=at AS feedback,
+    CASE WHEN pre.created_at<=at THEN pre.selected=pre.correct END AS baseline,
+    CASE WHEN post.created_at<=at THEN post.selected=post.correct END AS result
+   ${recipients} CROSS JOIN (SELECT coalesce($4::timestamptz,statement_timestamp()) AS at) clock
+   ${scope} AND b.created_at<=at
+  )
+  SELECT count(*)::int AS sent,count(*) FILTER (WHERE received)::int AS received,
+   count(*) FILTER (WHERE learned)::int AS learned,count(question_id)::int AS "assignedRetests",
+   count(result)::int AS retested,count(*) FILTER (WHERE feedback)::int AS "feedbackCount",
+   count(*) FILTER (WHERE baseline IS NOT NULL AND result IS NOT NULL)::int AS comparable,
+   count(*) FILTER (WHERE result IS NOT NULL AND baseline)::int AS "beforeCorrect",
+   count(*) FILTER (WHERE baseline IS NOT NULL AND result)::int AS "afterCorrect",
+   count(*) FILTER (WHERE NOT baseline AND result)::int AS improved
+  FROM observations`,[courseId,studentId(actor)??selectedStudent??null,batchId??null,asOf??null]);
  return rows[0];
 }
 

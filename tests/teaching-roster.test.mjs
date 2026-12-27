@@ -7,7 +7,8 @@ import {fileURLToPath} from 'node:url';
 import {readFile} from 'node:fs/promises';
 import {teachingDatabase} from './teaching-postgres.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
-import {migrate} from '../server/teaching/db.ts';
+import {migrate,snapshot,authorizeCourse} from '../server/teaching/db.ts';
+import {dailyTrend,studentTotals,timeline} from '../server/teaching/study-events.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {me,listWorks,getWork,study} from '../server/teaching/read.ts';
 import {learning,quizHistory} from '../server/teaching/learning-read.ts';
@@ -189,6 +190,7 @@ test('PostgreSQL teaching migrations and trusted school snapshots',async t=>{
   assert.deepEqual((await quizHistory(pool,student,courseId,1,10)).items.map(a=>[a.version,a.selected,a.revision]),[[1,0,2],[1,1,1]]);
   await assert.rejects(attempt(1,2,0),status(409));
   const archived=await report();
+  assert.ok(archived.timeline.items.filter(e=>e.kind==='practiced').every(e=>!('point' in e.details)));
   assert.deepEqual([archived.quizAttempts,archived.quizAnswered,archived.quizCorrect,archived.resourcesCompleted],[2,1,1,1]);
   assert.deepEqual(archived.knowledge,[
    {recognized:false,point:'其他自测（未关联课程题库）',answered:1,correct:1,studentCoverage:1}
@@ -198,6 +200,9 @@ test('PostgreSQL teaching migrations and trusted school snapshots',async t=>{
   await attempt(2,0,1);
   const current=await report();
   assert.deepEqual([current.quizAttempts,current.quizAnswered,current.quizCorrect,current.resourcesCompleted],[3,1,0,2]);
+  assert.deepEqual(current.timeline.items.filter(e=>e.kind==='completed').map(e=>e.details.version),[2,1]);
+  assert.deepEqual(current.timeline.items.filter(e=>e.kind==='practiced').map(e=>e.details.correct),[false,true,false]);
+  assert.deepEqual(current.timeline.items.filter(e=>e.kind==='practiced').map(e=>e.details.point),[quiz.point,undefined,undefined]);
   assert.deepEqual(current.knowledge,[
    {recognized:true,point:quiz.point,material:quiz.material,answered:1,correct:0,studentCoverage:1}
   ]);
@@ -271,7 +276,15 @@ test('PostgreSQL teaching migrations and trusted school snapshots',async t=>{
    WHERE id=$1 RETURNING submitted_at,to_char(submitted_at AT TIME ZONE $2,'YYYY-MM-DD') AS day`,
    [work.id,data.timeZone]);
   const week=await study(pool,teacher,courseId,7);
-  const fortnight=await study(pool,student,courseId,14);
+  const window=await study(pool,teacher,courseId,7,{range:'window'});
+  const fortnight=await study(pool,student,courseId,14,{range:'window'});
+  assert.deepEqual(window.trend,week.trend);
+  assert.deepEqual(window.students,week.students);
+  assert.deepEqual(window.timeline.items.map(e=>e.kind),['assigned','assigned']);
+  assert.equal(week.timeline.total,3);
+  assert.equal(week.timeline.items.at(-1).schoolTime,older.day+'T00:00:00');
+  assert.equal(fortnight.timeline.total,2);
+  assert.deepEqual(fortnight.timeline.items.at(-1),week.timeline.items.at(-1));
   assert.equal(week.submitted,1);
   assert.equal(total(week),0);
   assert.equal(week.students[0].lastSubmittedAt,older.submitted_at.toISOString());
@@ -282,7 +295,100 @@ test('PostgreSQL teaching migrations and trusted school snapshots',async t=>{
   assert.equal(week.lastActivityAt,older.submitted_at.toISOString());
   assert.equal(fortnight.active,1);
   assert.deepEqual(fortnight.trend.filter(d=>d.submissions),[
-   {date:older.day,submissions:1,questions:0,quizzes:0,resources:0,active:1}
+   {date:older.day,submissions:1,questions:0,quizzes:0,resources:0,studies:0,experiments:0,
+    experimentSubmissions:0,experimentAccepted:0,active:1}
   ]);
+ });
+
+ await t.test('class averages count published works including zero and round once after summing raw score units',async()=>{
+  const data=teachingSnapshot();
+  data.iss='https://grade-averages.test';
+  const courseId=(await replaceRoster(pool,data)).get(data.courses[0].externalId);
+  const teacher=actor(data.iss,'T001',[courseId]);
+  const send=(who,command)=>execute(pool,who,randomUUID(),command);
+  for(const [title,scores] of [['第一次作业',[100,0]],['第二次作业',[0.01,75]]]){
+   await send(teacher,{kind:'batch',body:{title,targets:[{courseId,rosterVersion:1,bankVersion:1}],
+    questions:[{question:'请说明。',max:100}]}});
+   const works=(await listWorks(pool,teacher,courseId,1,10)).items.filter(w=>w.title===title);
+   assert.equal(works.length,2);
+   for(const work of works){
+    const student=actor(data.iss,work.studentId,[courseId]);
+    const {id:workId,items}=await getWork(pool,student,work.id);
+    const item=items[0].id,awarded=scores[student.sub==='S001'?0:1];
+    await send(student,{kind:'submit',workId,body:{expectedRevision:1,answers:{[item]:'说明'}}});
+    await send(teacher,{kind:'grade',workId,body:{expectedRevision:2,comment:'',
+     grades:{[item]:{awarded,comment:'见评分标准。',releaseAnswer:false}}}});
+    if(awarded!==75)await send(teacher,{kind:'publish',workId,body:{expectedRevision:3}});
+   }
+  }
+  const report=await study(pool,teacher,courseId,7);
+  assert.deepEqual([report.assigned,report.submitted,report.published,report.average],[4,4,3,33.34]);
+  assert.deepEqual(report.students.map(s=>[s.studentId,s.published,s.average]),[['S001',2,50.01],['S002',1,0]]);
+  assert.deepEqual(report.timeline.items.filter(e=>e.kind==='published').map(e=>e.score).sort((a,b)=>a-b),[0,0.01,100]);
+  assert.equal(report.learningActions,4);
+ });
+
+ await t.test('tied attempt timestamps, a future row and a school midnight give the same answer on each page',async()=>{
+  const data=teachingSnapshot();
+  data.iss='https://boundaries.test';
+  data.timeZone='America/New_York';
+  const courseId=(await replaceRoster(pool,data)).get(data.courses[0].externalId);
+  const student=actor(data.iss,'S001',[courseId]);
+  for(const expectedRevision of [0,1,2,3]){
+   await execute(pool,student,randomUUID(),{kind:'quiz',courseId,body:{
+    questionId:'p1',version:1,expectedRevision,selected:expectedRevision===2?0:1,
+   }});
+  }
+  // One attempt just before the window, two tied on its first midnight,
+  // and a future answer. UUID order deliberately disagrees with sequence.
+  const {rows}=await pool.query(`
+   UPDATE teaching.quiz_attempts SET
+    id=CASE WHEN revision=2 THEN 'ffffffff-ffff-4fff-bfff-ffffffffffff'::uuid
+            WHEN revision=3 THEN '00000000-0000-4000-8000-000000000000'::uuid ELSE id END,
+    created_at=CASE WHEN revision=4 THEN statement_timestamp()+interval '1 day'
+     ELSE (((statement_timestamp() AT TIME ZONE $2)::date-6)::timestamp AT TIME ZONE $2)
+      -CASE WHEN revision=1 THEN interval '1 microsecond' ELSE interval '0' END END
+   WHERE course_id=$1 RETURNING revision,to_char(created_at AT TIME ZONE $2,'YYYY-MM-DD') AS day`,[courseId,data.timeZone]);
+  const all=await study(pool,student,courseId,7);
+  assert.deepEqual([all.quizAttempts,all.quizCorrect,all.quizAnswered,all.active,all.learningActions],[3,1,1,1,3]);
+  assert.deepEqual(all.timeline.items.map(e=>e.details.revision),[3,2,1]);
+  assert.equal(all.timeline.items[0].schoolTime,rows.find(r=>r.revision===2).day+'T00:00:00');
+  assert.equal(all.timeline.items.at(-1).schoolTime,rows.find(r=>r.revision===1).day+'T23:59:59');
+  assert.deepEqual(all.trend.filter(d=>d.quizzes).map(d=>[d.date,d.quizzes,d.active]),
+   [[rows.find(r=>r.revision===2).day,2,1]]);
+  const options={range:'window',pageSize:1};
+  const first=await study(pool,student,courseId,7,options);
+  const next=await study(pool,student,courseId,7,{...options,before:first.timeline.next});
+  assert.equal(first.timeline.total,2);
+  assert.equal(next.timeline.next,undefined);
+  assert.deepEqual([...first.timeline.items,...next.timeline.items],all.timeline.items.slice(0,2));
+  const month=await study(pool,student,courseId,30,{range:'window'});
+  assert.equal(month.trend.length,30);
+  assert.equal(month.timeline.total,3);
+  assert.deepEqual(month.knowledge,all.knowledge);
+ });
+
+ await t.test('both occurrences of the first midnight hour count on a daylight-saving transition',async()=>{
+  const data=teachingSnapshot();
+  data.iss='https://school-clock.test';
+  data.timeZone='America/Havana';
+  const courseId=(await replaceRoster(pool,data)).get(data.courses[0].externalId);
+  const student=actor(data.iss,'S001',[courseId]);
+  for(const expectedRevision of [0,1]){
+   await execute(pool,student,randomUUID(),{kind:'quiz',courseId,body:{questionId:'p1',version:1,selected:1,expectedRevision}});
+  }
+  await pool.query(`UPDATE teaching.quiz_attempts
+   SET created_at=timestamptz '2024-11-03 04:30:00+00'+(revision-1)*interval '1 hour' WHERE course_id=$1`,[courseId]);
+  await snapshot(pool,async client=>{
+   const {timezone}=await authorizeCourse(client,student,courseId,false);
+   const scope={courseId,studentId:student.sub,timeZone:timezone,cutoff:'2024-11-09T18:00:00Z',
+    query:{days:7,range:'window',pageSize:10},includePrivate:true};
+   const [row]=await studentTotals(client,scope);
+   const trend=await dailyTrend(client,scope);
+   const events=await timeline(client,scope,row.visible);
+   assert.deepEqual([row.active,row.visible,trend[0].active,trend[0].quizzes],[true,2,1,2]);
+   assert.deepEqual(events.items.map(e=>e.schoolTime),['2024-11-03T00:30:00','2024-11-03T00:30:00']);
+   assert.notEqual(events.items[0].occurredAt,events.items[1].occurredAt);
+  });
  });
 });

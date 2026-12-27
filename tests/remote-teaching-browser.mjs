@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {chromium} from 'playwright';
-import {teachingTestServer} from './teaching-test-server.mjs';
+import {openClassroom,teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 
@@ -30,8 +30,7 @@ test('remote teaching across independent classrooms and devices, including lost 
   pages.push(page);
   page.setDefaultTimeout(9000);
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(origin+'/?teaching=remote');
-  await visible(page,'作业列表');
+  await openClassroom(page,origin);
   return page;
  }
  try{

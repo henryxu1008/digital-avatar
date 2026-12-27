@@ -27,8 +27,7 @@ export function snapshot<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>){
  });
 }
 
-export async function migrate(pool:Pool):Promise<void>{
- const root=new URL('./migrations/',import.meta.url);
+export async function migrate(pool:Pool,root=new URL('./migrations/',import.meta.url)):Promise<void>{
  const files=(await readdir(root)).filter(name=>/^\d{3}_[a-z0-9_]+\.sql$/.test(name)).sort();
  if(!files.length||new Set(files.map(name=>name.slice(0,3))).size!==files.length)throw Error('Invalid teaching migration sequence');
  await inTransaction(pool,async client=>{

@@ -12,6 +12,7 @@ import type {Pool} from 'pg';
 import {TeachingError,experimentAdmin,knowledgeAdmin,fail} from './context.ts';
 import type {Actor} from './context.ts';
 import {me,listWorks,getWork,study} from './read.ts';
+import {studyQuery} from '../../shared/study-events.ts';
 import {learning,quizHistory} from './learning-read.ts';
 import {interventions,intervention} from './intervention-read.ts';
 import {experiments,experimentRun,experimentAttachment} from './experiment-read.ts';
@@ -42,7 +43,6 @@ const integer=z.coerce.number().int().positive().max(2147483647);
 const courseParams=z.object({courseId:integer});
 const workParams=z.object({workId:integer});
 const pageQuery=z.object({page:integer.default(1),pageSize:integer.max(100).default(50)});
-const daysQuery=z.object({days:z.coerce.number().refine(n=>[7,14,30].includes(n)).default(7)});
 
 export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy){
  const app=new OpenAPIHono<Env>({defaultHook:result=>{
@@ -140,8 +140,10 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   request:{headers,params:workParams},responses:response(workSchema)}),
   async c=>c.json(workSchema.parse(await getWork(pool,c.get('actor'),c.req.valid('param').workId)),200));
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/study',
-  request:{headers,params:courseParams,query:daysQuery},responses:response(studySchema)}),
-  async c=>c.json(studySchema.parse(await study(pool,c.get('actor'),c.req.valid('param').courseId,c.req.valid('query').days)),200));
+  request:{headers,params:courseParams,query:studyQuery},responses:response(studySchema)}),async c=>{
+   const {days,...options}=c.req.valid('query');
+   return c.json(studySchema.parse(await study(pool,c.get('actor'),c.req.valid('param').courseId,days,options)),200);
+ });
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/interventions',
   request:{headers,params:courseParams,query:pageQuery.extend({interventionId:z.uuid().optional()})},
   responses:response(interventionsSchema)}),async c=>{
