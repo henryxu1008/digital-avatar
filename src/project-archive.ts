@@ -1,0 +1,563 @@
+import {sha256} from '@noble/hashes/sha2.js';
+import {bytesToHex} from '@noble/hashes/utils.js';
+import {promisifyRequest} from 'idb-keyval';
+import {decodeStoredData,STORE_KEY,type Store} from './identity.ts';
+import {archiveSnapshot,commitArchive,portableProject,replaceProject,replacementBaseline,storedBackup,validStoredData} from './local-persistence.ts';
+import {entryKey,indexHistoryEntry,learningDB,StoreConflict,useTable,type Entry} from './history-storage.ts';
+import {indexDocument} from './search-records.ts';
+import {reference} from './learning-summary.ts';
+import {randomId} from './random-id.ts';
+import {formatMessage} from './i18n.ts';
+import {readChatAttachment,addArchivedChatFile,finishArchivedChatFiles,attachmentIssue,type ChatAttachment} from './chat-attachments.tsx';
+import {checkSkillAsset,exportSkillAssetBackup,readBackupSkillAsset,restoreBackupSkillAsset,restoreSkillAssetBackup,skillAssetKeys} from './skill-asset-storage.ts';
+
+// Valid JSON with one record per line. Only authoritative records and durable
+// batch reservations travel. Lookup and search indexes are rebuilt locally.
+const header='{"format":"digital-avatar-v4","records":[\n';
+const encoder=new TextEncoder(),maxLine=128*1024*1024;
+const counters:Record<Entry['kind'],string>={
+ ledger:'bank',token:'tokens',quiz:'quizzes',studio:'progress',media:'commerce-media',service:'commerce-service',visitor:'commerce-visitor'
+};
+const counted=new Set(Object.values(counters));
+const ownerKeys=new Set([...counted,'wallet','references','catalog','tasks','artifacts','chat-refs']);
+const itemKeys=new Set(['task','artifact','progress','chat-general','chat-market','chat-favorites']);
+const orderedKeys=new Set(['chat-agent','chat-course','chat-source','chat-summary']);
+type Snapshot=Awaited<ReturnType<typeof archiveSnapshot>>;
+type Head={layout:4;sequence:number;last:string};
+type Row=[IDBValidKey[],unknown];
+const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0;
+function ensure(valid:unknown):asserts valid{
+ if(!valid)throw Error('备份格式无效，未恢复。');
+}
+function parse(line:string){
+ try{return JSON.parse(line)}
+ catch{throw Error('备份格式无效，未恢复。')}
+}
+function root(raw:unknown){
+ ensure(id(raw));
+ const data=parse(raw),p=data?.__learning;
+ ensure(p?.version===4&&id(p.space)&&Object.keys(p).length===2&&!Object.hasOwn(data,'__skillAssets'));
+ ensure([data.users,data.orgs,data.classes,data.courses,data.works,data.models,data.notices,data.audits].every(Array.isArray)&&object(data.personal));
+ // A second copy of a hot collection in the shared root can override the
+ // reconstructed projection or expose another account's records at login.
+ for(const key of ['tokenUsage','quizAttempts','mediaUsage','serviceUsage','marketConversations'])ensure(!Object.hasOwn(data,key));
+ for(const p of Object.values(data.personal)){
+  ensure(object(p)&&Array.isArray(p.avatars));
+  for(const key of ['points','ledger','studioTasks','learningArtifacts','generalChats','courseChats','agentChats','courseSummaryTasks','favoriteConversations'])ensure(!Object.hasOwn(p,key));
+ }
+ for(const v of data.visitorAccounts??[])ensure(object(v)&&!Object.hasOwn(v,'points')&&!Object.hasOwn(v,'ledger'));
+ return data;
+}
+function tuple(k:string){
+ const offset=k.indexOf(':'),kind=k.slice(0,offset),ids=parse(k.slice(offset+1));
+ ensure(Array.isArray(ids)&&k===kind+':'+JSON.stringify(ids));
+ if(kind==='presence'||kind==='commerce-presence')ensure(ids.length===0);
+ else if(kind==='chat-empty')ensure(ids.length===2&&typeof ids[0]==='string'&&(ids[1]==='market'||ids[1]==='general'));
+ else if(itemKeys.has(kind))ensure(ids.length===2&&ids.every(id));
+ else if(orderedKeys.has(kind)){
+  ensure(id(ids[0])&&Number.isSafeInteger(ids.at(-1))&&ids.at(-1)>=0);
+  ensure(kind==='chat-agent'?ids.length===3&&typeof ids[1]==='string':ids.length===2);
+ }else if(kind!=='chat-body')ensure(ownerKeys.has(kind)&&ids.length===1&&id(ids[0]));
+ return {kind,ids};
+}
+function headOf(value:unknown):Head{
+ ensure(object(value)&&value.layout===4&&typeof value.sequence==='number'&&Number.isSafeInteger(value.sequence)&&value.sequence>=0&&typeof value.last==='string');
+ return {sequence:value.sequence,last:value.last,layout:4};
+}
+
+async function checkRevision(table:IDBObjectStore,{space,sequence,raw}:Snapshot){
+ const value=await promisifyRequest<Head>(table.get([space]));
+ if(value?.sequence!==sequence||localStorage.getItem(STORE_KEY)!==raw)throw new StoreConflict();
+ return headOf(value);
+}
+async function* scan(snapshot:Snapshot){
+ const {space}=snapshot;
+ // Never cross from history into potentially large bodies in the same batch.
+ const groups:[IDBValidKey[],IDBValidKey[],number][]=[
+  [[space],[space,1],4],[[space,1],[space,2],64],
+  [[space,2,'batch'],[space,2,'batch',[]],64],[[space,''],[space,[]],16]
+ ];
+ for(const [lower,upper,limit] of groups){
+  let after=lower;
+  for(;;){
+   const range=IDBKeyRange.bound(after,upper,true,true);
+   const [keys,values]=await useTable('readonly',async table=>Promise.all([
+    promisifyRequest(table.getAllKeys(range,limit)),promisifyRequest(table.getAll(range,limit)),checkRevision(table,snapshot)
+   ]));
+   if(!keys.length)break;
+   ensure(keys.length===values.length);
+   yield keys.map((key,i):Row=>[key as IDBValidKey[],values[i]]);
+   if(keys.length<limit)break;
+   after=keys.at(-1) as IDBValidKey[];
+  }
+ }
+}
+
+// Ordered catalog and body ranges have the same relative key order. Comparing
+// these two small streaming digests detects missing bodies and stale tags
+// across arbitrary batch boundaries, without holding an ID set in memory.
+function verifier(space:string,head:Head){
+ const bodies=sha256.create(),refs=sha256.create(),assets=new Set<string>();
+ const totals=new Map<string,number>();
+ const chats={general:{body:sha256.create(),header:sha256.create()},market:{body:sha256.create(),header:sha256.create()}};
+ let thread:{name:string;kind:keyof typeof chats;max:number;count:number}|undefined;
+ function endThread(){
+  if(!thread)return;
+  ensure(thread.max+1===thread.count);
+  chats[thread.kind].body.update(encoder.encode(JSON.stringify([thread.name,thread.count])));
+ }
+ let last:IDBValidKey[]=[space];
+ function row(key:IDBValidKey[],value:unknown,target=space){
+  ensure(Array.isArray(key)&&key[0]===space&&indexedDB.cmp(last,key)<0);
+  last=key;
+  if(key[1]===2){
+   ensure(key.length===4&&key[2]==='batch'&&id(key[3])&&value===true);
+   return;
+  }
+  ensure(object(value));
+  if(key[1]===1){
+   const e=value as unknown as Entry,d=value.data;
+   ensure(id(e.owner)&&object(d)&&id(e.kind)&&Object.hasOwn(counters,e.kind));
+   ensure(Number.isSafeInteger(e.sequence)&&e.sequence>=0&&e.sequence<=head.sequence&&Number.isSafeInteger(e.position)&&e.position>=0&&Number.isFinite(e.time));
+   ensure(e.kind==='ledger'?Number.isFinite(d.id):id(e.kind==='visitor'?d.orderId:d.id));
+   if(e.kind==='token'||e.kind==='media')ensure(d.userId===e.owner);
+   if(e.kind==='quiz')ensure(d.studentId===e.owner);
+   if(e.kind==='service')ensure(d.buyerId===e.owner);
+   if(e.kind==='studio')ensure(id(e.artifact));
+   ensure(indexedDB.cmp(entryKey(space,e),key)===0);
+   const k=counters[e.kind]+':'+JSON.stringify([e.owner]);
+   totals.set(k,(totals.get(k)??0)+1);
+   return;
+  }
+  const body=key[1]===0,k=body?key[2]:key[1];
+  ensure(key.length===(body?3:2)&&id(k)&&value.key===k&&id(value.tag)&&value.value!==undefined);
+  const {kind,ids}=tuple(k);
+  const data=value.value,ref=reference(data);
+  if(kind==='progress'){
+   const key='progress:'+JSON.stringify([ids[0]]);
+   if(object(data)&&object(data.__studioStats)){
+    const n=(totals.get(key)??0)-Number(data.__studioStats.count);
+    ensure(Number.isSafeInteger(n)&&n>=0);
+    if(n)totals.set(key,n);else totals.delete(key);
+   }
+  }else if(counted.has(kind)){
+   ensure(object(data)&&data.count===(totals.get(k)??0));
+   totals.delete(k);
+  }
+  if(kind==='wallet')ensure(Number.isFinite(data));
+  if(kind==='chat-favorites')ensure(ids[1]==='list'&&Array.isArray(data)&&data.every(id));
+  if(kind==='tasks'||kind==='artifacts')ensure(data===null||Array.isArray(data)&&data.every(id));
+  if(kind==='chat-body'){
+   const [owner,type,chat,n]=ids,name=JSON.stringify([owner,chat]);
+   ensure(ids.length===4&&id(owner)&&id(chat)&&(type==='general'||type==='market')&&Number.isSafeInteger(n)&&n>=0);
+   ensure(object(data)&&id(data.id)&&typeof data.text==='string');
+   if(thread?.name!==name||thread.kind!==type){
+    endThread();
+    thread={name,kind:type,max:-1,count:0};
+   }
+   thread.count++;thread.max=Math.max(thread.max,n);
+  }else if(kind==='chat-market'||kind==='chat-general'){
+   ensure(object(data)&&object(data.chat)&&data.chat.id===ids[1]&&Array.isArray(data.chat.messages));
+   ensure(typeof data.count==='number'&&Number.isSafeInteger(data.count)&&data.count>=0);
+   if(kind==='chat-market')ensure(data.chat.principalId===ids[0]);
+   if(data.count)chats[kind==='chat-market'?'market':'general'].header.update(encoder.encode(JSON.stringify([JSON.stringify(ids),data.count])));
+  }
+  if(kind==='artifact'||kind==='task'){
+   ensure(object(data)&&data.id===ids[1]);
+   if(kind==='artifact')ensure(typeof data.content==='string');
+   const pair=encoder.encode(JSON.stringify([k,value.tag]));
+   if(body){ensure(!Object.hasOwn(data,'__learningRef'));bodies.update(pair)}
+   else if(Object.hasOwn(data,'__learningRef')){
+    ensure(ref&&ref.space===space&&ref.owner===ids[0]&&ref.tag===value.tag);
+    refs.update(pair);
+    ref.space=target;
+   }else ensure(kind==='task');
+  }else ensure(!body&&!ref);
+ }
+ return {row,assets,track(line:string){for(const key of skillAssetKeys(line))assets.add(key)},
+  finish(){
+   endThread();
+   for(const chat of Object.values(chats))ensure(bytesToHex(chat.body.digest())===bytesToHex(chat.header.digest()));
+   ensure(!totals.size&&bytesToHex(bodies.digest())===bytesToHex(refs.digest()));
+  }};
+}
+
+// A market response may cite the same upload as the preceding user message.
+// Only these typed references belong to the chat-file database.
+function attachments(key:IDBValidKey[],value:unknown){
+ const out:{meta:ChatAttachment;citation?:Record<string,unknown>}[]=[];
+ if(!object(value))return out;
+ const item=key[1]===1&&value.kind==='media'?value.data:
+  typeof key[1]==='string'&&key[1].startsWith('chat-body:')?value.value:undefined;
+ if(!object(item))return out;
+ if(item.attachment)out.push({meta:metadata(item.attachment)});
+ const source=item.courseSource;
+ if(object(source)&&source.attachment)out.push({meta:metadata(source.attachment),citation:source});
+ return out;
+}
+function metadata(v:unknown):ChatAttachment{
+ ensure(object(v)&&id(v.id)&&id(v.name)&&typeof v.type==='string'&&typeof v.size==='number'&&Number.isSafeInteger(v.size)&&v.size>=0);
+ return v as ChatAttachment;
+}
+const info=({id,name,type,size}:ChatAttachment)=>JSON.stringify([id,name,type,size]);
+const fileHash=(meta:ChatAttachment)=>sha256.create().update(encoder.encode(info(meta)));
+const chunkSize=32*1024;
+function matches(file:Blob|undefined,meta:ChatAttachment):file is Blob{
+ return file instanceof Blob&&file.size===meta.size&&file.type===meta.type&&(!(file instanceof File)||file.name===meta.name);
+}
+async function* fileBytes(file:Blob){
+ for(let i=0;i<file.size;i+=chunkSize)yield new Uint8Array(await file.slice(i,i+chunkSize).arrayBuffer());
+}
+async function sameFile(key:string,meta:ChatAttachment,digest:string){
+ const file=await readChatAttachment(key);
+ if(!file)return false;
+ if(!matches(file,meta))return false;
+ const hash=fileHash(meta);
+ for await(const bytes of fileBytes(file))hash.update(bytes);
+ return bytesToHex(hash.digest())===digest;
+}
+type ChatFile={meta:ChatAttachment;target:string;staged?:boolean;missing?:boolean};
+async function readFileRecord(space:string,meta:ChatAttachment,status:unknown,next:()=>Promise<unknown[]>):Promise<ChatFile>{
+ if(status==='missing'){
+  // A local, unrelated upload with a matching ID must never be exposed
+  // through a dangling reference imported from another browser.
+  const target=await readChatAttachment(meta.id)?'missing:'+randomId():meta.id;
+  return {meta:{...meta},target,missing:true};
+ }
+ ensure(status==='file'&&meta.size>0&&meta.size<=10*1024*1024);
+ const parts:Blob[]=[],hash=fileHash(meta);
+ for(let offset=0;offset<meta.size;offset+=chunkSize){
+  const [tag,key,text]=await next();
+  ensure(tag==='bytes'&&key===meta.id&&typeof text==='string'&&text.length<=4*Math.ceil(chunkSize/3));
+  const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+  ensure(bytes.length===Math.min(chunkSize,meta.size-offset));
+  hash.update(bytes);
+  parts.push(new Blob([bytes]));
+ }
+ const [end,id,digest]=await next();
+ ensure(end==='file-end'&&id===meta.id&&digest===bytesToHex(hash.digest()));
+ const file=new File(parts,meta.name,{type:meta.type});
+ ensure(matches(file,meta)&&!attachmentIssue(file,10));
+ if(await sameFile(meta.id,meta,digest))return {meta,target:meta.id};
+ const target='restored-chat-v1:'+digest;
+ if(await sameFile(target,meta,digest))return {meta,target};
+ await write(table=>{table.add(file,[space,5,'chat',target])});
+ return {meta,target,staged:true};
+}
+export const missingChatFiles=(count:number)=>count?formatMessage('missingChatFiles',{count}):'';
+
+async function* records(snapshot:Snapshot,report?:(missing:number)=>void){
+ const {raw,space}=snapshot;
+ ensure(root(raw).__learning.space===space);
+ const head=await useTable('readonly',t=>checkRevision(t,snapshot));
+ const check=verifier(space,head),hash=sha256.create();
+ let count=0;
+ function line(record:unknown[],asset=false){
+  const text=JSON.stringify(record)+',\n';
+  ensure(text.length<=maxLine);
+  if(!asset)check.track(text);
+  count++;
+  return text;
+ }
+ function chunk(text:string){
+  const bytes=encoder.encode(text);
+  hash.update(bytes);
+  return bytes;
+ }
+ const files=new Map<string,string>();
+ let missing=0;
+ yield chunk(header+line(['root',raw,{...head,chatFiles:1}]));
+ for await(const batch of scan(snapshot)){
+  let text='';
+  for(const [key,value] of batch){
+   check.row(key,value);
+   for(const {meta} of attachments(key,value)){
+    const prior=files.get(meta.id);
+    if(prior){ensure(prior===info(meta));continue}
+    files.set(meta.id,info(meta));
+    if(text){yield chunk(text);text=''}
+    const file=await readChatAttachment(meta.id);
+    if(!matches(file,meta)){
+     missing++;
+     yield chunk(line(['chat',meta,'missing'],true));
+     continue;
+    }
+    ensure(!attachmentIssue(new File([file],meta.name,{type:meta.type}),10));
+    yield chunk(line(['chat',meta,'file'],true));
+    const digest=fileHash(meta);
+    for await(const bytes of fileBytes(file)){
+     digest.update(bytes);
+     yield chunk(line(['bytes',meta.id,btoa(String.fromCharCode(...bytes))],true));
+    }
+    yield chunk(line(['file-end',meta.id,bytesToHex(digest.digest())],true));
+   }
+   text+=line(['row',key,value]);
+   if(text.length>256*1024){yield chunk(text);text=''}
+  }
+  if(text)yield chunk(text);
+ }
+ check.finish();
+ for(const key of check.assets)yield chunk(line(['asset',key,await readBackupSkillAsset(key)],true));
+ await useTable('readonly',t=>checkRevision(t,snapshot));
+ report?.(missing);
+ yield encoder.encode(JSON.stringify(['end',count,bytesToHex(hash.digest())])+'\n]}\n');
+}
+
+async function snapshotFor(store:Store,stored:boolean):Promise<Snapshot|undefined>{
+ if(!stored)return archiveSnapshot(store).catch(()=>undefined);
+ const {raw,space,sequence}=await replacementBaseline();
+ if(raw&&space&&sequence!==undefined){
+  try{if(root(raw).__learning.space===space)return {raw,space,sequence}}catch{/* damaged, legacy, or pending */}
+ }
+}
+export async function backupStream(store:Store,stored=false,report?:(missing:number)=>void):Promise<ReadableStream<Uint8Array>>{
+ const snapshot=await snapshotFor(store,stored);
+ if(!snapshot){
+  // Preserve the disaster-recovery path for original damaged input and
+  // uncommitted edits that exist only in the failed page's journal.
+  const saved=stored?await storedBackup():undefined;
+  const raw=await exportSkillAssetBackup(saved??JSON.stringify(await portableProject(store)));
+  return new Blob([raw]).stream();
+ }
+ const source=records(snapshot,report);
+ return new ReadableStream({
+  async pull(controller){
+   const part=await source.next();
+   if(part.done)controller.close();else controller.enqueue(part.value);
+  },
+  async cancel(){await source.return(undefined)}
+ });
+}
+export async function backupBlob(store:Store,stored=false,report?:(missing:number)=>void){
+ // Let the browser spool a downloadable Blob without building an in-memory
+ // array of chunks, JSON records, or attachments in application state.
+ return new Response(await backupStream(store,stored,report),{headers:{'Content-Type':'application/json'}}).blob();
+}
+
+async function* lines(file:Blob){
+ const reader=file.stream().pipeThrough(new TextDecoderStream('utf-8',{fatal:true})).getReader();
+ let pending='';
+ try{
+  for(;;){
+   const {value,done}=await reader.read();
+   if(done)break;
+   let start=0;
+   for(let end=value.indexOf('\n');end!==-1;end=value.indexOf('\n',start)){
+    pending+=value.slice(start,end+1);
+    ensure(pending.length<=maxLine);
+    yield pending;
+    pending='';start=end+1;
+   }
+   pending+=value.slice(start);
+   ensure(pending.length<=maxLine);
+  }
+  ensure(!pending);
+ }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+}
+
+async function write(fill:(table:IDBObjectStore)=>void|Promise<void>){
+ await useTable('readwrite',async table=>{
+  const done=promisifyRequest(table.transaction);
+  void done.catch(()=>{});
+  try{await fill(table);await done}
+  catch(error){
+   try{table.transaction.abort()}catch{/* already aborted */}
+   await done.catch(()=>{});
+   throw error;
+  }
+ });
+}
+async function writeRows(space:string,rows:Row[]){
+ if(!rows.length)return;
+ await write(table=>{
+  for(const [key,value] of rows){
+   const target=[space,...key.slice(1)];
+   if(key[1]===2){table.put(true,target);continue}
+   table.add(value,target);
+   if(key[1]===1)indexHistoryEntry(table,space,value as Entry);
+   else{
+    const {key:k,value:data}=value as {key:string;value:unknown};
+    if(key[1]===0?k.startsWith('artifact:'):k.startsWith('chat-'))indexDocument(table,space,k,data);
+   }
+  }
+ });
+ rows.length=0;
+}
+
+// An interrupted import never owns the active project. A marker can authorize
+// cleanup only for its own reserved UUID, paired atomically with a matching
+// unpublished head. No external or file-supplied space is a deletion target.
+const archiveLock=learningDB+':archive-restore';
+const stageSpace=(token:string)=>'restore-v1:'+token;
+const stageKey=(token:string)=>[archiveLock,token];
+async function finishStage(token:string,published=false){
+ if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(token))return;
+ const space=stageSpace(token);
+ function active(){
+  if(published)return true;
+  const raw=localStorage.getItem(STORE_KEY);
+  if(!raw)return false;
+  try{return JSON.parse(raw)?.__learning?.space===space}catch{return raw.includes(space)}
+ }
+ const hasFiles=await useTable('readonly',async table=>{
+  const marker=await promisifyRequest(table.get(stageKey(token)));
+  if(marker!=='files')return false;
+  const head=await promisifyRequest(table.get([space]));
+  return head?.__archiveStage===token&&head.layout===4;
+ });
+ if(hasFiles)await finishArchivedChatFiles(token,active());
+ await write(async table=>{
+  const [marker,head]=await Promise.all([
+   promisifyRequest(table.get(stageKey(token))),promisifyRequest(table.get([space]))
+  ]);
+  if(marker!==true&&marker!=='files')return;
+  if(head?.__archiveStage===token&&head.layout===4){
+   // A crash can occur after the root switch and before marker removal.
+   if(active()){
+    delete head.__archiveStage;
+    table.put(head,[space]);
+   }else table.delete(IDBKeyRange.bound([space],[space,[]]));
+  }
+  table.delete(stageKey(token));
+ });
+}
+async function recoverStages(){
+ let cursor:IDBValidKey=[archiveLock];
+ for(;;){
+  const range=IDBKeyRange.bound(cursor,[archiveLock,[]],true,true);
+  const keys=await useTable('readonly',table=>promisifyRequest(table.getAllKeys(range,64)));
+  for(const key of keys)if(Array.isArray(key)&&key.length===2&&id(key[1]))await finishStage(key[1]);
+  if(keys.length<64)return;
+  cursor=keys.at(-1)!;
+ }
+}
+
+async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awaited<ReturnType<typeof replacementBaseline>>){
+ const source=lines(file);
+ const token=randomId(),space=stageSpace(token);
+ let staged=false,published=false;
+ async function read(){
+  const result=await source.next();
+  ensure(!result.done);
+  return result.value;
+ }
+ const hash=sha256.create();
+ let count=0;
+ function record(line:string){
+  ensure(line.endsWith(',\n'));
+  const part=parse(line.slice(0,-2));
+  ensure(Array.isArray(part)&&part.length===3);
+  hash.update(encoder.encode(line));count++;
+  return part;
+ }
+ try{
+  ensure(await read()===header);
+  hash.update(encoder.encode(header));
+  const first=await read(),[type,raw,saved]=record(first);
+  ensure(type==='root');
+  const data=root(raw),head=headOf(saved),check=verifier(data.__learning.space,head);
+  check.track(first);
+  data.__learning.space=space;
+  await write(table=>{
+   table.add(true,stageKey(token));
+   table.add({...head,__archiveStage:token},[space]);
+  });
+  staged=true;
+  const rows:Row[]=[],assets=new Set<string>();
+  const files=new Map<string,ChatFile>(),waiting=new Set<string>();
+  ensure(saved.chatFiles===1||saved.chatFiles===undefined);
+  let bytes=0;
+  for(;;){
+   const line=await read();
+   if(!line.endsWith(',\n')){
+    const end=parse(line);
+    ensure(Array.isArray(end)&&end.length===3&&end[0]==='end'&&end[1]===count&&end[2]===bytesToHex(hash.digest()));
+    ensure(await read()===']}\n'&&(await source.next()).done);
+    break;
+   }
+   const [tag,key,value]=record(line);
+   if(tag==='chat'){
+    const meta=metadata(key);
+    ensure(!assets.size&&saved.chatFiles===1&&!files.has(meta.id)&&waiting.size<2);
+    files.set(meta.id,await readFileRecord(space,meta,value,async()=>record(await read())));
+    waiting.add(meta.id);
+   }else if(tag==='row'){
+    ensure(!assets.size);
+    check.row(key,value,space);
+    for(const {meta,citation} of attachments(key,value)){
+     // Early v4 drafts lacked file frames. Treat these as explicitly
+     // missing, never as permission to link to an unrelated local file.
+     if(!saved.chatFiles&&!files.has(meta.id))files.set(meta.id,await readFileRecord(space,meta,'missing',async()=>[]));
+     const entry=files.get(meta.id);
+     ensure(entry&&info(entry.meta)===info(meta));
+     waiting.delete(meta.id);
+     if(citation?.version===meta.id)citation.version=entry.target;
+     meta.id=entry.target;
+    }
+    ensure(!waiting.size);
+    check.track(line);
+    rows.push([key,value]);
+    bytes+=line.length;
+    if(rows.length>=64||bytes>=1024*1024){await writeRows(space,rows);bytes=0}
+   }else{
+    ensure(tag==='asset'&&check.assets.has(key)&&!assets.has(key));
+    await checkSkillAsset(key,value);
+    await write(table=>{table.add(value,[space,5,key])});
+    assets.add(key);
+   }
+  }
+  check.finish();
+  ensure(!waiting.size&&assets.size===check.assets.size);
+  await writeRows(space,rows);
+  let missing=0,hasFiles=false;
+  for(const item of files.values()){
+   if(item.missing)missing++;
+   if(item.staged)hasFiles=true;
+  }
+  if(!confirm(missing))return false;
+  // The separate attachment DB is immutable by digest. Do not touch it
+  // before both the file checksum and every individual digest have passed.
+  for(const key of assets){
+   const body=await useTable('readonly',t=>promisifyRequest(t.get([space,5,key])));
+   await restoreBackupSkillAsset(key,body);
+  }
+  if(hasFiles){
+   await write(table=>{table.put('files',stageKey(token))});
+   for(const item of files.values())if(item.staged){
+    const body=await useTable('readonly',t=>promisifyRequest(t.get([space,5,'chat',item.target])));
+    ensure(body instanceof File&&matches(body,item.meta));
+    await addArchivedChatFile(token,item.target,body);
+   }
+  }
+  if(assets.size||hasFiles)await write(table=>{table.delete(IDBKeyRange.bound([space,5],[space,5,[]]))});
+  await commitArchive(before,JSON.stringify(data),space);
+  published=true;
+  return true;
+ }finally{
+  await source.return(undefined).catch(()=>{});
+  // If the browser cannot commit cleanup, retry it under the next lock.
+  if(staged)await finishStage(token,published).catch(()=>{});
+ }
+}
+
+export async function restoreBackupFile(file:Blob,confirm:(missing:number)=>boolean){
+ const prefix=new TextDecoder().decode(await file.slice(0,header.length).arrayBuffer());
+ if(prefix===header){
+  const before=await replacementBaseline();
+  if(!navigator.locks)return importRows(file,confirm,before);
+  return navigator.locks.request(archiveLock,async()=>{
+   await recoverStages();
+   return importRows(file,confirm,before);
+  });
+ }
+ // Existing, unframed project JSON retains the original size and migration checks.
+ if(file.size>512*1024*1024)throw Error('备份文件过大。');
+ const backup=await file.text();
+ ensure(validStoredData(backup,localStorage));
+ const before=await replacementBaseline();
+ if(!confirm(0))return false;
+ const raw=await restoreSkillAssetBackup(backup);
+ await replaceProject(before,decodeStoredData(raw,localStorage));
+ return true;
+}

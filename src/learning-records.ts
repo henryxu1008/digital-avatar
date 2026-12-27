@@ -26,12 +26,15 @@ function differs(a:object,b:object,omit:ReadonlySet<string>){
  }
  return Object.keys(b).some(field=>!omit.has(field)&&!Object.hasOwn(a,field));
 }
-const rootFields=new Set(['personal','tokenUsage','quizAttempts']);
-const accountFields=new Set(['points','ledger','studioTasks','learningArtifacts']);
+const rootFields=new Set(['personal','tokenUsage','quizAttempts','marketConversations','mediaUsage','serviceUsage','visitorAccounts']);
+const accountFields=new Set(['points','ledger','studioTasks','learningArtifacts','generalChats','courseChats','agentChats','courseSummaryTasks','favoriteConversations']);
+const visitorFields=new Set(['points','ledger']);
 const progressField=new Set(['studyProgress']);
 
 export function coldChanged(a:Store,b:Store):boolean{
  if(differs(a,b,rootFields))return true;
+ if(a.visitorAccounts!==b.visitorAccounts&&(a.visitorAccounts?.length!==b.visitorAccounts?.length||
+    a.visitorAccounts?.some((v,i)=>differs(v,b.visitorAccounts![i],visitorFields))))return true;
  if(a.personal===b.personal)return false;
  const accounts=Object.keys(a.personal);
  return accounts.length!==Object.keys(b.personal).length||accounts.some(uid=>

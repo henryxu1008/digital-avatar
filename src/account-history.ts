@@ -5,10 +5,11 @@ import type {TokenUsage} from './token-accounting.ts';
 import {artifactsFor} from './learning-artifacts.ts';
 import {historyContext} from './local-persistence.ts';
 import {StoreConflict} from './learning-database.ts';
-import {scanHistory,findToken,type HistoryKind,type HistoryRows} from './history-storage.ts';
+import {scanHistory,findToken,type HistoryRows} from './history-storage.ts';
 
+type HistoryKind='ledger'|'token'|'quiz'|'studio';
 type Scope='personal'|'class';
-type Options={scope?:Scope;offset?:number;courseId?:number;artifactId?:string};
+type Options={term?:string;scope?:Scope;offset?:number;courseId?:number;artifactId?:string};
 function authorize(store:Store,user:User,kind:HistoryKind,scope?:Scope){
  const actor=activeUser(store,user.id),ctx=historyContext(store);
  if(!actor||!accountRoleEnabled(store,actor)||actor.role!==user.role||ctx&&sessionStorage.getItem(SESSION_KEY)!==actor.id)throw new StoreConflict();
@@ -41,7 +42,7 @@ export function historyTotal(store:Store,user:User,kind:HistoryKind,scope?:Scope
 }
 
 export async function visitAccountHistory<K extends HistoryKind>(store:Store,user:User,kind:K,
- visit:(row:HistoryRows[K],owner:string)=>void|false,signal?:AbortSignal,{scope,offset=0,courseId,artifactId}:Options={}){
+ visit:(row:HistoryRows[K],owner:string)=>void|false,signal?:AbortSignal,{scope,offset=0,courseId,artifactId,term}:Options={}){
  const {ctx,owners,allowed,all,classroom,courses,artifacts}=authorize(store,user,kind,scope);
  if(courseId!==undefined&&!courses?.has(courseId)||artifactId!==undefined&&!artifacts?.has(artifactId))throw new StoreConflict();
  const groups=courses?[...courseId===undefined?courses:[courseId]].map(String):
@@ -50,14 +51,14 @@ export async function visitAccountHistory<K extends HistoryKind>(store:Store,use
  if(!Number.isSafeInteger(offset)||offset<0)throw new RangeError();
  if(ctx){
   // A single unfiltered account uses IDBCursor.advance to skip the prefix.
-  const jump=owners.length===1&&groups.length===1&&!classroom&&(kind!=='token'||all||
+  const jump=!term&&owners.length===1&&groups.length===1&&!classroom&&(kind!=='token'||all||
    ctx.total(kind,owners[0],true)===ctx.total(kind,owners[0],false))?offset:0;
   offset-=jump;
   await scanHistory(ctx,kind,owners,(row,id)=>{
    if(!allowed(row,id))return;
    if(offset){offset--;return}
    return visit(row,id);
-  },signal,jump,groups);
+  },signal,jump,groups,term);
   ctx.check();
   return;
  }

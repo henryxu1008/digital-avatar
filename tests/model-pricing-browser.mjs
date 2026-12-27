@@ -1,3 +1,4 @@
+import {waitForStored} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ try{
  await p.getByLabel('会话消息').fill('你好');
  await btn('发送').click();await p.getByText('计费回答',{exact:true}).waitFor();
  assert.equal(managedCalls.length,1);assert.equal(managedCalls[0].modelId,modelConfig.modelId);
- const usage=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).serviceUsage[0]);
+ const usage=(await waitForStored(p,s=>s.serviceUsage?.length)).serviceUsage[0];
  assert.equal(usage.points,0.0036);assert.equal(usage.inputRate,'0.1000');
  console.log('Model pricing browser flow passed');
 }finally{await browser?.close();server.kill()}

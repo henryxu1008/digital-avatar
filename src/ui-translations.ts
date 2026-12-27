@@ -1,5 +1,12 @@
 export const extraTranslations=`
+· 输入|· Input
+供应商用量|Provider usage
+切换至|Switched to
+已从|From
+演示估算|Demo estimate
 答题历史|Answer history
+可先导出 JSON 快照。快照含账号及业务信息，请妥善保管；对话及媒体附件随快照导出，课程资料原件请另行保存。|Export a JSON snapshot first and keep it safe. It includes account and business data, chat attachments and media files. Save original course materials separately.
+恢复将覆盖浏览器中的项目数据。请先备份当前内容。确定恢复？|Restoring will replace the project data in this browser. Back up the current data first. Continue?
 我的答案|My answer
 云端生成记录|Cloud generation history
 加载更早的任务|Load earlier tasks

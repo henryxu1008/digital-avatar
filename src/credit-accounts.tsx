@@ -4,9 +4,12 @@ import {canManageAdminPage} from './admin-roles';
 import {ReconciliationPanel} from './credit-governance-panel';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {remoteAccountCredits,accountBalances,accountLedger,initializeAccountCredits,creditsChanged,remoteAccountId,type AccountLedgerEntry} from './account-credits-client';
-import {visitAccountHistory,historyTotal} from './account-history';
+import {historyTotal} from './account-history';
+import {visitAdminEntries} from './commerce-history';
+import {visitorTotals} from './commerce-index';
+import type {Ledger} from './identity';
 import {HistoryReadStatus,useHistoryPage} from './history-list';
-import {filterHistory,mergeHistory,localHistoryPage,type HistorySource} from './history-page';
+import {filterHistory,localHistoryPage,type HistorySource} from './history-page';
 import './credit-workspace.css';
 
 const fmt=(n:number)=>n.toLocaleString('zh-CN',{maximumFractionDigits:4});
@@ -59,19 +62,21 @@ export function CreditAccounts({store,user,setStore,notify,initialReconcile=fals
   const filter=(a:AccountEntry)=>matches(a)&&(!direction||(direction==='收入'?a.amount>0:a.amount<0));
   if(!wallet||remoteAccountCredits||tab!=='积分流水')return {matches,filter};
   const names=new Map(store.users.map(u=>[u.id,u]));
-  const entries:HistorySource<AccountEntry>=(visit,signal,offset)=>visitAccountHistory(store,user,'ledger',(l,owner)=>{
-   const u=names.get(owner);
+  const visitors=new Map(store.visitorAccounts?.map(v=>[v.id,v]));
+  const merged:HistorySource<AccountEntry>=(visit,signal,offset)=>visitAdminEntries(store,user.id,'wallet',({owner,data})=>{
+   if('orderId' in data){
+    const v=visitors.get(owner);
+    if(v)return visit({key:v.id+':'+data.orderId,id:v.id,name:v.name,role:'访客端',amount:data.amount,reason:data.orderId,time:Date.parse(data.time),reference:data.orderId});
+    return;
+   }
+   const l=data as Ledger,u=names.get(owner);
    if(!u||u.role==='管理端')return;
    return visit({key:owner+':'+l.id,id:owner,name:u.name,role:u.role,amount:l.amount,reason:l.reason,time:l.id,
     reference:l.allocationId||l.grantId||l.redeemCode,kind:l.walletKind,courseId:l.courseId??l.grantCourseId,classId:l.classId});
-  },signal,{offset});
-  const visitors:AccountEntry[]=(store.visitorAccounts||[]).flatMap(v=>v.ledger.map(l=>({
-   key:v.id+':'+l.orderId,id:v.id,name:v.name,role:'访客端',amount:l.amount,reason:l.orderId,time:Date.parse(l.time),reference:l.orderId
-  }))).sort((a,b)=>b.time-a.time);
-  const merged=mergeHistory(entries,visitors,row=>row.time);
+  },signal,offset);
   const count=!term&&!role&&!direction?historyTotal(store,user,'ledger'):undefined;
   return {matches,filter,source:term||role||direction?filterHistory(merged,filter):merged,
-   size:count===undefined?undefined:count+visitors.length};
+   size:count===undefined?undefined:count+[...visitors.values()].reduce((sum,v)=>sum+visitorTotals(store,v).count,0)};
  },[store,user,wallet,tab,term,role,direction]);
  const history=useHistoryPage(source,page+1,size);
  const ledger:AccountEntry[]=remoteAccountCredits&&remoteLedger?.id===ledgerAccount?(remoteLedger.entries||[]).map((l,i)=>({

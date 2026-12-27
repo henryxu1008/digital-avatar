@@ -1,3 +1,4 @@
+import {waitForStored} from './persisted-store.mjs';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {activeUser} from '../src/identity.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
@@ -55,7 +56,7 @@ try{
  await workspace.getByText('模型回复',{exact:true}).waitFor();
 
  assert.equal(called.modelId,998);
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await waitForStored(page,s=>s.serviceUsage?.length);
  assert.equal(saved.serviceUsage[0].points,1.5);
  assert.equal(saved.serviceUsage[0].inputRate,'1');
  assert.equal(saved.serviceUsage[0].outputRate,'1');

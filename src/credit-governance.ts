@@ -1,3 +1,4 @@
+import {visitorTotals,visitorReviewMatches} from './commerce-index.ts';
 import {ledgerIndex,matchesLegacyReview} from './ledger-index.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
@@ -50,10 +51,10 @@ export function reconciliationRows(s:Store,u:User){
   return [{ownerId:x.id,name:x.name,balance:p.points,ledgerTotal:sum,difference,fingerprint,review}];
  });
  const visitors=(s.visitorAccounts||[]).flatMap(v=>{
-  const ownerId='visitor:'+v.id,ledgerTotal=roundPoints(v.ledger.reduce((n,l)=>n+l.amount,0)),difference=roundPoints(v.points-ledgerTotal);
+  const ownerId='visitor:'+v.id,index=visitorTotals(s,v),ledgerTotal=index.units/10000,difference=roundPoints(v.points-ledgerTotal);
   if(!difference)return [];
-  const fingerprint=JSON.stringify([v.points,v.ledger.map(l=>[l.orderId,l.amount,l.time])]);
-  const review=(s.reconciliationReviews||[]).find(r=>r.ownerId===ownerId&&r.fingerprint===fingerprint);
+  const fingerprint=JSON.stringify([v.points,index.count,index.fingerprint]);
+  const review=(s.reconciliationReviews||[]).find(r=>r.ownerId===ownerId&&(r.fingerprint===fingerprint||visitorReviewMatches(r.fingerprint,index)));
   return [{ownerId,name:v.name+'（访客）',balance:v.points,ledgerTotal,difference,fingerprint,review}];
  });
  return [...personal,...visitors];

@@ -1,3 +1,4 @@
+import {serviceProductUsed} from './commerce-index.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit} from './identity.ts';
@@ -6,7 +7,7 @@ import type {MarketPrincipal} from './market-conversations.ts';
 export type ProductFeedback={id:string;ownerId:string;productId:string;buyerId:string;rating:number;comment:string;resolution?:string;updatedAt:string};
 export function saveProductFeedback(s:Store,p:MarketPrincipal,ownerId:string,productId:string,rating:number,comment:string):Store{
  const buyerId=principalKey(s,p),text=comment.trim();
- if(!buyerId||!Number.isInteger(rating)||rating<1||rating>5||!text||text.length>1000||!(s.serviceUsage||[]).some(x=>x.buyerId===buyerId&&x.ownerId===ownerId&&x.productId===productId))return s;
+ if(!buyerId||!Number.isInteger(rating)||rating<1||rating>5||!text||text.length>1000||!serviceProductUsed(s,ownerId,productId,buyerId))return s;
  const all=s.productFeedback||[],old=all.find(x=>x.buyerId===buyerId&&x.ownerId===ownerId&&x.productId===productId);
  const item:ProductFeedback={id:old?.id||crypto.randomUUID(),ownerId,productId,buyerId,rating,comment:text,updatedAt:new Date().toISOString()};
  return {...s,productFeedback:old?all.map(x=>x.id===old.id?item:x):[item,...all]};

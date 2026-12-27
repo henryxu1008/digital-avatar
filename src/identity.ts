@@ -484,11 +484,12 @@ export function saveCourseQA(s:Store,u:User,courseId:number,input:{id?:string;sc
  const record:CourseQA={id:previous?.id||randomId(),courseId:previous?.courseId??courseId,scope,courseGroupId:previous?previous.courseGroupId:scope==='course'?s.courses.find(c=>c.id===courseId)?.courseGroupId:undefined,question,answer,tags,enabled:input.enabled,updatedAt:new Date().toISOString(),updatedBy:actor.id,version:(previous?.version||0)+1,history};
  return audit({...s,courseQA:previous?all.map(x=>x.id===record.id?record:x):[record,...all]},actor,(previous?'更新':'新增')+'课程问答 '+courseId)
 }
+import {chatQAReferenced} from './chat-references.ts';
 export function courseQAReferenced(s:Store,u:User,courseId:number,id:string):boolean{
  const actor=activeUser(s,u.id);
  if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId))return false;
  if(!(s.courseQA||[]).some(x=>x.id===id&&qaApplies(s,x,courseId)))return false;
- return Object.values(s.personal).some(p=>(p.courseChats||[]).some(c=>c.qaRef?.id===id||c.aiSources?.some(r=>r.kind==='qa'&&r.id===id))||Object.values(p.agentChats||{}).flat().some(c=>c.qaRef?.id===id));
+ return chatQAReferenced(s,id)||Object.values(s.personal).some(p=>(p.courseChats||[]).some(c=>c.qaRef?.id===id||c.aiSources?.some(r=>r.kind==='qa'&&r.id===id))||Object.values(p.agentChats||{}).flat().some(c=>c.qaRef?.id===id));
 }
 export function removeCourseQA(s:Store,u:User,courseId:number,id:string):Store{
  const actor=activeUser(s,u.id);

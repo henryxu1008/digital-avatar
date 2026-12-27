@@ -1,3 +1,4 @@
+import {readPersistedStore,waitForStored} from './persisted-store.mjs';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -8,7 +9,6 @@ import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor,trainingDraftIssue,trainingPublishIssue} from '../src/training-commerce.ts';
 import {openVisitorAccount} from '../src/market-conversations.ts';
-import {readPersistedStore} from './persisted-store.mjs';
 let s=openVisitorAccount(seedStore(),'V001');const student=activeUser(s,'S001'),teacher=activeUser(s,'T001'),admin=activeUser(s,'A001');
 const room=createRoom(s,student,[],{name:'课堂讨论',studentIds:[teacher.id],agentIds:[]});s=room.store;
 s=saveAvatarProfile(s,teacher,{name:'教师学习助手',intro:'课程辅导',visibility:'仅自己'});
@@ -43,13 +43,13 @@ async function openAs(user){
  return {context,p,errors};
 }
 async function sendAndReadUsage(p,button,productId){
- const previous=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).serviceUsage?.[0]?.id,STORE_KEY);
+ const previous=(await readPersistedStore(p)).serviceUsage?.[0]?.id;
  await button.click();
- const receipt=await p.waitForFunction(({key,previous,productId})=>{
-  const usage=JSON.parse(localStorage.getItem(key)).serviceUsage?.[0];
-  return usage?.productId===productId&&usage.id!==previous&&usage;
- },{key:STORE_KEY,previous,productId});
- return receipt.jsonValue();
+ const saved=await waitForStored(p,s=>{
+  const usage=s.serviceUsage?.[0];
+  return usage?.productId===productId&&usage.id!==previous;
+ });
+ return saved.serviceUsage[0];
 }
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}

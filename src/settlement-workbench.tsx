@@ -1,13 +1,16 @@
+import {useServiceBuckets} from './commerce-list';
+import {mediaTotal} from './commerce-index';
+import {settlementSource,settlementSummary} from './settlement-source';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Download,Search,FileText,Layers,Wallet,ShieldCheck} from 'lucide-react';
 import type {Store,User} from './identity';
 import {CreditRules} from './credit-workspace';
 import {activeUser,roundPoints} from './identity';
 import {canManageAdminPage} from './admin-roles';
-import {kindName,settlementReport} from './settlement-records';
+import {kindName,settlementBounds} from './settlement-records';
 import {HistoryReadStatus,useHistoryPage} from './history-list';
-import {visitAccountHistory,historyTotal} from './account-history';
-import {localHistoryPage,type HistorySource} from './history-page';
+import {historyTotal} from './account-history';
+import {type HistorySource} from './history-page';
 import type {SettlementRow} from './settlement-records';
 import {SkillCreationUsagePanel} from './skill-creation-usage-panel';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -18,7 +21,7 @@ const tabs:Tab[]=['调用记录','收益分账','模型用量','异常记录','�
 const points=(n:number)=>n.toLocaleString('zh-CN',{minimumFractionDigits:4,maximumFractionDigits:4});
 const dateFormat=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour12:false,year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'});
 const time=(s:string)=>dateFormat.format(new Date(s));
-async function exportRows(local:Iterable<SettlementRow>,models:HistorySource<SettlementRow>|undefined,admin:boolean,signal:AbortSignal){
+async function exportRows(source:HistorySource<SettlementRow>,admin:boolean,signal:AbortSignal){
  const cell=(v:unknown)=>{let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
  const header=admin?['时间','类型','服务或场景','调用账号','模型','积分','作者','作者收益','平台留存','记录编号']:['时间','服务','本人收益','记录编号'];
  // Flush CSV data in chunks instead of retaining model objects or a second
@@ -30,8 +33,7 @@ async function exportRows(local:Iterable<SettlementRow>,models:HistorySource<Set
   text+='\r\n'+fields.map(cell).join(',');
   if(text.length>65536){chunks.push(new Blob([text]));text=''}
  }
- if(models)await models(add,signal,0);
- else for(const row of local)add(row);
+ await source(add,signal,0);
  signal.throwIfAborted();
  const url=URL.createObjectURL(new Blob([...chunks,text],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download='服务结算记录.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -41,14 +43,22 @@ export function SettlementWorkbench({store,userId,admin=false,onSession,setStore
  const dialog=useDialogKeyboard(!!selected,()=>setSelected(null));
  const user=activeUser(store,userId);
  const allowed=!!user&&(admin?canManageAdminPage(store,user,'服务结算'):['学生端','教师端'].includes(user.role));
- const report=useMemo(()=>settlementReport(store,userId,admin,period),[store,userId,admin,period]);
+ const range=useMemo(()=>settlementBounds(period),[period,store]);
+ const {buckets,status}=useServiceBuckets(store,userId,admin,range.start,range.end);
+ const summary=settlementSummary(buckets,userId,admin);
  const term=query.trim().toLowerCase();
- const local=useMemo(()=>report.serviceList(tab==='异常记录',term),[report,tab,term]);
- const models=useMemo(()=>allowed&&user&&admin&&tab==='模型用量'?report.modelList(
-  (visit,signal,offset)=>visitAccountHistory(store,user,'token',visit,signal,{offset}),kind,term,historyTotal(store,user,'token')
- ):undefined,[store,user,report,kind,term,allowed,admin,tab]);
- const history=useHistoryPage(models?.source,page,models?.size);
- const filtered=models?history.data:localHistoryPage(local,page);
+ const source=useMemo(()=>allowed&&tab!=='结算规则'?settlementSource(store,userId,admin,range,
+  tab==='模型用量'?kind:undefined,tab==='异常记录',term):undefined,[store,userId,admin,range,tab,kind,term,allowed]);
+ let size:number|undefined;
+ if(!term&&tab!=='异常记录'&&!status){
+  if(tab!=='模型用量')size=summary.calls;
+  else if(user&&period==='全部时间'){
+   const tokens=kind===kindName.media?0:historyTotal(store,user,'token');
+   if(tokens!==undefined)size=tokens+(kind===kindName.token?0:mediaTotal(store));
+  }
+ }
+ const history=useHistoryPage(source,page,size);
+ const filtered=history.data;
  const {pages=1,current=1,total=0,rows=[]}=filtered??{};
  const changeTab=(t:Tab)=>{setTab(t);setQuery('');setKind('全部');setPage(1)};
  const [exporting,setExporting]=useState(false),[exportFailed,setExportFailed]=useState(false);
@@ -56,16 +66,15 @@ export function SettlementWorkbench({store,userId,admin=false,onSession,setStore
  useLayoutEffect(()=>{
   setExporting(false);setExportFailed(false);
   return ()=>{pending.current?.abort();pending.current=null};
- },[models,local]);
+ },[source]);
  async function download(){
-  if(!allowed||pending.current||!total)return;
+  if(!allowed||!source||pending.current||!total)return;
   const controller=new AbortController();pending.current=controller;
   setExportFailed(false);setExporting(true);
-  try{await exportRows(local,models?.source,admin,controller.signal)}
+  try{await exportRows(source,admin,controller.signal)}
   catch{if(!controller.signal.aborted)setExportFailed(true)}
   finally{if(pending.current===controller){pending.current=null;setExporting(false)}}
  }
- const summary=report.summary;
  const metrics=admin?[
   ['服务调用',String(summary.calls),'次',FileText],['扣费积分',points(roundPoints(summary.points)),'积分',Wallet],
   ['作者收益',points(roundPoints(summary.share)),'积分',Layers],['平台留存',points(roundPoints(summary.retained)),'积分',ShieldCheck]
@@ -77,7 +86,7 @@ export function SettlementWorkbench({store,userId,admin=false,onSession,setStore
   <header className="sw-heading"><div><div className="sw-eyebrow">结算工作台</div><h1>服务结算</h1><p>{admin?'查看服务调用、积分流向与模型计量。':'查看已发布服务产生的积分收益。'}</p></div>
    <label className="sw-period">统计周期 <select value={period} onChange={e=>{setPeriod(e.target.value);setPage(1)}}>{['本月','近30天','全部时间'].map(p=><option key={p}>{p}</option>)}</select></label>
   </header>
-  <div className="sw-metrics">{metrics.map(([label,value,unit,Icon])=><div className="sw-metric" key={label}><div className="sw-metric-top"><span>{label}</span><Icon size={17}/></div><strong>{value}</strong><small>{unit}</small></div>)}</div>
+  {status}<div className="sw-metrics">{metrics.map(([label,value,unit,Icon])=><div className="sw-metric" key={label}><div className="sw-metric-top"><span>{label}</span><Icon size={17}/></div><strong>{value}</strong><small>{unit}</small></div>)}</div>
   <p className="sw-caption">概况统计服务对话记录 · 北京时间 · {admin?'全平台':'本人相关记录'}{summary.issue&&' · 部分记录需核对分账'}</p>
   <section className="sw-panel">
    <div className="sw-tabs" role="tablist" aria-label="结算分类">{tabs.filter(t=>(admin||t==='收益分账')&&(t!=='结算规则'||!!(admin&&user&&setStore&&notify&&canManageAdminPage(store,user,'额度与兑换码')))).map(t=><button role="tab" aria-selected={tab===t} tabIndex={tab===t?0:-1} onKeyDown={e=>{

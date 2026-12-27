@@ -1,3 +1,4 @@
+import {serviceProductUsed} from './commerce-index.ts';
 import {revokeProductShare} from './service-sharing-client';
 import {useEffect,useRef,useState} from 'react';
 import {Bot,BookOpen,Layers,MessageSquare,Plus} from 'lucide-react';
@@ -131,7 +132,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   <div className="official-grid">{managementPageSlice(filtered,page).map(p=>{const a=store.platformAgents?.find(x=>x.id===p.agentId);return <article className="official-card" key={p.id}>
    <div className="official-card-top"><span className="official-icon">{a?.image?<img className="official-avatar-image" src={a.image} alt=""/>:<Bot size={22}/>}</span><span className={'official-status '+(listingStatus(p)==='已发布'?'live':listingStatus(p)==='待修复'?'warning':'')}>{listingStatus(p)}</span></div>
    <h3>{p.name}</h3><p>{p.description||'尚未填写用途说明'}</p><div className="official-meta"><span><BookOpen size={15}/> {a?.knowledgeIds?.length||0} 个知识库</span><span><Layers size={15}/> {a?.skillIds.length||0} 项技能</span></div>{p.published&&officialAvatarUnavailableReason(store,p)&&<p className="official-error" role="status">广场暂不可见 · {officialAvatarUnavailableReason(store,p)}</p>}
-   <div className="official-actions"><button onClick={()=>open(p)}>编辑分身</button>{p.published?<button onClick={()=>void unpublish(p.id)}>下架</button>:(store.serviceUsage||[]).some(x=>x.ownerId==='platform'&&x.productId===p.id)?<small>已有使用记录</small>:<button onClick={()=>{if(window.confirm('删除此未使用的分身商品？'))commit(removePlatformService(store,user,p.id),'已删除')}}>删除</button>}</div>
+   <div className="official-actions"><button onClick={()=>open(p)}>编辑分身</button>{p.published?<button onClick={()=>void unpublish(p.id)}>下架</button>:serviceProductUsed(store,'platform',p.id)?<small>已有使用记录</small>:<button onClick={()=>{if(window.confirm('删除此未使用的分身商品？'))commit(removePlatformService(store,user,p.id),'已删除')}}>删除</button>}</div>
    <details><summary>发布详情与评价</summary><p>{p.category||'未分类'} · {p.pricingMode==='model'?'模型费率':'输入 '+p.inputRate+' / 输出 '+p.outputRate+' 积分 / 1000 Token'}</p><ProductFeedbackAdmin store={store} user={user} setStore={setStore} ownerId="platform" productId={p.id} legacyAgentIds={[p.agentId]}/></details>
   </article>})}</div>
   <ManagementPagination page={page} total={filtered.length} onChange={setPage}/>

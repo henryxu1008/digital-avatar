@@ -13,7 +13,17 @@ import {assemble,changes,project,type Change} from './learning-records.ts';
 import type {Cell} from './learning-database.ts';
 import {StoreConflict,type Entry,type HistoryChange,type Run} from './history-storage.ts';
 
-export type Access={actor:string|null;owners:Set<string>;links:Set<string>;courses?:Set<number>};
+import {chatRoot,chatChanges,chatView,chatPrefixes} from './chat-records.ts';
+import {withoutChatReferences} from './chat-references.ts';
+import {commerceRoot,commerceChanges,commerceView,commerceRestore} from './commerce-index.ts';
+
+export type Access={actor:string|null;visitor:string|null;owners:Set<string>;links:Set<string>;courses?:Set<number>};
+export function currentVisitor(store:Store){
+ try{
+  const id=sessionStorage.getItem('digital-avatar-visitor');
+  return id&&store.visitorAccounts?.some(v=>v.id===id&&v.status!=='停用')?id:null;
+ }catch{return null}
+}
 export function accessFor(cold:object,actor:string|null):Access{
  const store=cold as Store,user=activeUser(store,actor),owners=new Set<string>();
  if(user)owners.add(user.id);
@@ -23,7 +33,7 @@ export function accessFor(cold:object,actor:string|null):Access{
   if(work.serverManaged||owners.has(work.ownerId)||work.sourceType&&work.sourceType!=='学习产物')continue;
   if(work.status==='已公开'||review&&work.status==='待审核')links.add('artifact:'+JSON.stringify([work.ownerId,work.sourceId]));
  }
- return {actor:user?.id??null,owners,links,
+ return {actor:user?.id??null,visitor:currentVisitor(store),owners,links,
   courses:user?.role==='教师端'?new Set(courseIds(store,user)):undefined};
 }
 const key=(type:string,id:string)=>type+':'+JSON.stringify([id]);
@@ -35,7 +45,7 @@ export function sameAccess(a:Access,b:Access){
   return left?.size===right?.size&&(!left||[...left].every(id=>right!.has(id)));
  }
  const sources=(scope:Access)=>new Set([...scope.links].filter(k=>k.startsWith('artifact:')));
- return a.actor===b.actor&&same(a.owners,b.owners)&&same(a.courses,b.courses)&&same(sources(a),sources(b));
+ return a.actor===b.actor&&a.visitor===b.visitor&&same(a.owners,b.owners)&&same(a.courses,b.courses)&&same(sources(a),sources(b));
 }
 export function linkedTask(k:string,value:unknown){
  const artifact=value as LearningArtifact|undefined;
@@ -45,17 +55,18 @@ export function linkedTask(k:string,value:unknown){
 }
 export const ownerTypes=['task','tasks','artifact','artifacts','progress','quizzes'];
 export function permitted(scope:Access,k:string){
+ if(k.startsWith('chat-'))return !k.startsWith('chat-body:')&&chatPrefixes(scope).some(p=>k.startsWith(p));
  const type=k.slice(0,k.indexOf(':'));
  if(!ownerTypes.includes(type))return true;
  return scope.links.has(k)||scope.owners.has(JSON.parse(k.slice(type.length+1))[0]);
 }
 export function accountRoot(store:Store){
- const {quizAttempts,[publicationSources]:_,...root}=project(withoutCatalogReferences(withoutQuizReferences(store))) as Store&{[publicationSources]?:unknown};
+ const {quizAttempts,[publicationSources]:_,...root}=project(chatRoot(commerceRoot(withoutCatalogReferences(withoutQuizReferences(store))))) as Store&{[publicationSources]?:unknown};
  return root;
 }
 type Progress=NonNullable<LearningArtifact['studyProgress']>;
 type TokenIndex={count:number;personal:number;input:number;output:number;units:number};
-function tokenIndex(old:TokenIndex|undefined,rows:TokenUsage[]){
+export function tokenIndex(old:TokenIndex|undefined,rows:TokenUsage[]){
  const total={...old??{count:0,personal:0,input:0,output:0,units:0}};
  for(const row of rows){
   total.count++;if(row.account==='个人')total.personal++;
@@ -88,7 +99,7 @@ function group<T>(list:T[],id:(v:T)=>string){
  });
  return groups;
 }
-export function accountChanges(before:Store|null,next:Store,cells:Map<string,Cell>):Change[]{
+export function accountChanges(before:Store|null,next:Store,cells:Map<string,Cell>,legacy=false):Change[]{
  const out=changes(before,next,true),seed=!before;
  const previous=before?.personal??{};
  // Only catalog membership and course moves can change a course reference.
@@ -154,13 +165,14 @@ export function accountChanges(before:Store|null,next:Store,cells:Map<string,Cel
   if(value)item.value=seed?compactProgress(value):compactProgress({...old,...portableProgress(value)},rows);
   if(rows.length||!value)item.history={kind:'studio',owner,artifact,courseId,rows,clear:!value};
  }
+ if(!legacy)return out.concat(commerceChanges(before,next,cells),chatChanges(before,next,cells));
  return out;
 }
 export const projection=Symbol('learning projection');
 export type Source={space:string;sequence:number;actor:string|null};
 export function source(store:Store):Source|undefined{return (store as Store&{[projection]?:Source})[projection]}
-export function accountView(cold:object,cells:Map<string,Cell>,scope:Access|null,space:string,sequence:number){
- const view=assemble(cold,{get:k=>{
+export function accountView(cold:object,cells:Map<string,Cell>,scope:Access|null,space:string,sequence:number,legacy=false){
+ let view=assemble(cold,{get:k=>{
   if(scope&&!permitted(scope,k))return null;
   return cells.get(k)?.value;
  }},id=>{
@@ -195,10 +207,11 @@ export function accountView(cold:object,cells:Map<string,Cell>,scope:Access|null
  }
  // Keep regular spread-based reducers aware of the active generation. The
  // symbol is deliberately absent from serialized roots and portable backups.
+ if(!legacy)view=chatView(commerceView(view,cells),cells,scope);
  return {...view,[publicationSources]:sources,quizAttempts:attempts,tokenUsage:[],[projection]:{space,sequence,actor:scope?.actor??null}};
 }
 
-export function restoreHistory(view:Store,cells:Map<string,Cell>,records:Entry[],pending:HistoryChange[]=[]):Store{
+export function restoreHistory(view:Store,cells:Map<string,Cell>,records:Entry[],pending:HistoryChange[]=[],legacy=false):Store{
  const shape=cells.get('presence:[]')?.value as {token:boolean;quiz:boolean};
  const { [projection]:_,[publicationSources]:_sources,...full}=view as Store&{[projection]?:Source;[publicationSources]?:unknown};
  const ledgers=new Map<string,Ledger[]>(),runs=new Map<string,Run[]>(),groups=new Map<string,Entry[]>();
@@ -214,7 +227,7 @@ export function restoreHistory(view:Store,cells:Map<string,Cell>,records:Entry[]
    ledgers.get(owner)!.push(data as Ledger);
   }else if(kind==='token')tokens.push(data as TokenUsage);
   else if(kind==='quiz')answers.push(data as QuizAttempt);
-  else{
+  else if(kind==='studio'){
    const k=runKey(owner,artifact!);
    if(!groups.has(k))groups.set(k,[]);
    groups.get(k)!.push(entry);
@@ -253,5 +266,6 @@ export function restoreHistory(view:Store,cells:Map<string,Cell>,records:Entry[]
  if(!shape||tokens.length!==tokenCount||answers.length!==quizCount)throw new StoreConflict();
  if(tokens.length||shape.token)full.tokenUsage=tokens;else delete full.tokenUsage;
  if(answers.length||shape.quiz)full.quizAttempts=answers;else delete full.quizAttempts;
- return withoutCatalogReferences(withoutQuizReferences(full));
+ const portable=withoutCatalogReferences(withoutQuizReferences(full));
+ return legacy?portable:withoutChatReferences(commerceRestore(portable,cells,records,pending));
 }

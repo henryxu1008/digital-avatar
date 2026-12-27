@@ -8,7 +8,9 @@ import {requestModelConnection} from './model-connection';
 import {courseAIAvailable} from './course-ai-gateway';
 import {managedChatTurn} from './managed-chat-turn';
 import {ChatStreamPreview,useChatPreview} from './chat-stream-preview';
-import {persistEditorStore} from './local-persistence';
+import {persistPrivateTurn} from './local-persistence';
+import type {GeneralChat} from './general-conversation';
+import {checkChatRevision,chatConflictMessage,type useChatWindow} from './chat-history';
 import {creditsChanged} from './account-credits-client';
 import type {CourseAIConfig} from './course-ai-gateway';
 import {studentModelReady} from './student-ai-client';
@@ -51,12 +53,13 @@ function MessageUsage({store,user,id,reviewId}:{store:Store;user:User;id:string;
  return <div ref={ref}>{history.failed&&<HistoryReadStatus {...history}/>}{usage&&<small className="muted">输入 {usage.inputTokens+(review?.inputTokens||0)} / 输出 {usage.outputTokens+(review?.outputTokens||0)} Token · {(usage.points+(review?.points||0)).toFixed(4)} 积分{review?' · 已独立复核':''}</small>}</div>;
 }
 
-export function GeneralConversationPane({store,user,setStore,id,preferredModelId,onBusyChange,onCreated,draft,setDraft,file,setFile,listening,setListening,reader,focusOnMount=false}:{
+export function GeneralConversationPane({store,user,setStore,id,preferredModelId,onBusyChange,onCreated,draft,setDraft,file,setFile,listening,setListening,reader,focusOnMount=false,history}:{
  store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;id?:string;preferredModelId?:number;
  onBusyChange:(busy:boolean)=>void;onCreated:(id:string,remaining:{text:string;file:File|null})=>void;reader:ReturnType<typeof useReplyReadAloud>;
- draft:string;setDraft:(s:string)=>void;file:File|null;setFile:(f:File|null)=>void;listening:boolean;setListening:(v:boolean)=>void;focusOnMount?:boolean;
+ draft:string;setDraft:(s:string)=>void;file:File|null;setFile:(f:File|null)=>void;listening:boolean;setListening:(v:boolean)=>void;focusOnMount?:boolean;history?:ReturnType<typeof useChatWindow<GeneralChat>>;
 }){
- const chat=generalChats(store,user).find(c=>c.id===id);
+ const opened=generalChats(store,user).find(c=>c.id===id);
+ const chat=history?.current??opened;
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const stream=useChatPreview();
  const [outgoing,setOutgoing]=useState<{text:string;file:File|null}|null>(null);
@@ -74,7 +77,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  const latestMessage=()=>{if(log.current){log.current.scrollTop=log.current.scrollHeight;setShowLatest(false)}};
  useEffect(()=>{latestMessage()},[chat?.messages.length,busy,outgoing,failed.length]);
  async function send(){
-  if(running.current||listening||!draft.trim()&&!file)return;
+  if(history?.ready===false||running.current||listening||!draft.trim()&&!file)return;
   const issue=file&&(attachmentIssue(file,limit)||modelImageIssue(file)||(!isImageAttachment(file)&&!canReadCourseAttachment(file.name)?'请选择支持的图片或文档。':undefined));
   if(issue){setError(issue);return}
   const text=draft.trim()||(file?(isImageAttachment(file)?'请描述这张图片。':'请总结附件。'):'');
@@ -87,6 +90,8 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
   const sentFile=file;
   setOutgoing({text,file:sentFile});setDraft('');setFile(null);
   const abort=new AbortController();controller.current=abort;
+  const checkThread=()=>checkChatRevision(store,latest.current,user.id,opened,generalChats(latest.current,user).find(c=>c.id===id));
+  let managed=false;
   let attachment:Awaited<ReturnType<typeof storeChatAttachment>>|undefined;
   try{
    // Attachment parsing and gateway discovery are independent. Start both together.
@@ -127,9 +132,11 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    const image=file&&isImageAttachment(file)?await readModelImage(file):undefined;
    const owner=JSON.stringify([user.id,id]);
    const needsReview=requestsIndependentReview(text)&&!image;
+   checkThread();
    const primary=shared?await managedChatTurn(owner,'general-ai-chat',{modelId:model.id,revision:shared.revision,messages},abort.signal,needsReview?undefined:stream.onDelta,authorization.id):undefined;
-   if(primary)authorization.id=primary.id;
+   if(primary){authorization.id=primary.id;managed=true}
    const result=primary?primary.result:await requestModelConnection(connection,model.name,'',messages,abort.signal,true,image);
+   checkThread();
    let second:Awaited<ReturnType<typeof managedChatTurn>>|undefined;
    let review:{authorization:TokenAuthorization;result:GrsaiResult}|undefined,reviewNote:string|undefined;
    if(needsReview&&!abort.signal.aborted&&!contentBlocked(latest.current,result.text,'对话输出')){
@@ -152,19 +159,21 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
     }else reviewNote='暂无可用的独立复核模型或积分不足，以下为首次回答。';
    }
    if(file)attachment=await storeChatAttachment(file,limit);
-   if(abort.signal.aborted&&!reviewNote)throw Error('已停止等待。');
+   if(abort.signal.aborted)throw Error('已停止等待。');
+   checkThread();
    const current=latest.current,updated=generalRoute(current,user,text,!!image,preferredModelId??model.id);
    if(!updated||updated.model.id!==model.id||updated.model.name!==model.name||JSON.stringify(updated.connection)!==JSON.stringify(connection))throw Error('模型配置或授权已变更，请重新发送。');
    const completed=completeGeneralTurn(current,user,id,model.id,text,result,attachment,preferredModelId??model.id,authorization,documentText,review,reviewNote);
    if(!completed)throw Error('本轮无法结算，请检查积分、模型费率和内容安全规则。');
-   if(primary){
-    persistEditorStore(completed.store,current);
-    primary.complete();
-    if(second&&completed.store.tokenUsage?.some(x=>x.id===second?.id))second.complete();
-   }
-   latest.current=completed.store;setStore(completed.store);onCreated(completed.id,currentDraft.current);
+   // Publish the committed directory for local replies too. Showing the full
+   // draft first would unmount its bubbles when the async write compacts it.
+   const reviewed=second&&completed.store.tokenUsage?.some(x=>x.id===second?.id);
+   const saved=await persistPrivateTurn(completed.store,current);
+   primary?.complete();
+   if(second&&reviewed)second.complete();
+   latest.current=saved;setStore(saved);onCreated(completed.id,currentDraft.current);
   }catch(e){if(attachment)await removeChatAttachment(attachment.id);
-   const message=abort.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。';
+   const message=chatConflictMessage(e,managed)??(abort.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。');
    setFailed(old=>[...old,{id:crypto.randomUUID(),text,file:sentFile,error:message}]);
   }
   finally{stream.clear();setOutgoing(null);running.current=false;controller.current=null;setBusy(false);creditsChanged()}
@@ -178,7 +187,8 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  }
  return <div className="chat-new-workspace">
   <div ref={log} className="chat-new-history market-chat-log" role="log" aria-label="聊天记录" tabIndex={0} onScroll={()=>{const el=log.current;if(el)setShowLatest(el.scrollHeight-el.scrollTop-el.clientHeight>96)}}>
-   {chat?.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {m.usageId&&<MessageUsage store={store} user={user} id={m.usageId} reviewId={m.reviewUsageId}/>}</div>)}
+   {history?.status}
+   {(history?.messages??chat?.messages)?.map(m=><div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {m.usageId&&<MessageUsage store={store} user={user} id={m.usageId} reviewId={m.reviewUsageId}/>}</div>)}
    {failed.map(m=><div key={m.id} className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{m.text}{m.file&&<small>附件：{m.file.name}</small>}</div><div className="chat-send-failed" role="alert"><span>{m.error}</span><button type="button" onClick={()=>restore(m)}>恢复到输入框</button></div></div>)}
    {outgoing&&<><div className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{outgoing.text}{outgoing.file&&<small>附件：{outgoing.file.name}</small>}</div></div>
     <div className="market-message"><ChatStreamPreview stream={stream} store={store} className="market-bubble" onUpdate={()=>{if(!showLatest)latestMessage()}}><div className="market-bubble chat-generating" role="status"><span className="chat-generating-dots" aria-hidden="true"><i/><i/><i/></span>正在生成回复</div></ChatStreamPreview></div></>}
@@ -190,7 +200,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    {requestsIndependentReview(draft)&&<small className="muted">平台将尝试调用第二个模型独立复核，两个模型分别按实际用量计费。</small>}
    {file&&<PendingAttachment file={file} disabled={busy} onRemove={()=>setFile(null)}/>}
    <div className="chat-new-toolbar"><ComposerTools compact attachmentLimitMB={limit} disabled={busy} accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.pptx,.xlsx,.csv,.txt,.md" helpText="支持图片和可解析文档。图片仅用于当前轮，文档最多发送前 12000 字。历史上下文长度有限。" onListeningChange={setListening} onFile={f=>{if(!file||window.confirm('替换当前待发送附件？')){setError('');setFile(f)}}} onInsert={v=>{const next=draft+(draft.trim()?'\n':'')+v;if(next.length>2000)return false;setDraft(next);return true}}/>
-   {busy?<button type="button" onClick={e=>{e.preventDefault();controller.current?.abort()}}>停止等待</button>:<button type="submit" className="primary" disabled={listening||!draft.trim()&&!file}>发送 <span aria-hidden="true">↗</span></button>}</div>
+   {busy?<button type="button" onClick={e=>{e.preventDefault();controller.current?.abort()}}>停止等待</button>:<button type="submit" className="primary" disabled={history?.ready===false||listening||!draft.trim()&&!file}>发送 <span aria-hidden="true">↗</span></button>}</div>
    {error&&<p role="alert">{error}</p>}
   </form>}
  </div>

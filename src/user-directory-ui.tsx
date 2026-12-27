@@ -1,3 +1,4 @@
+import {serviceTotals} from './commerce-index.ts';
 import {useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
@@ -112,7 +113,7 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
 }
 
 function DirectoryDetail({row,full,store,onClose}:{row:DirectoryRow;full:boolean;store:Store;onClose:()=>void}){
- const dialog=useDialogKeyboard(true,onClose),usage=(store.serviceUsage||[]).filter(u=>u.buyerId===visitorKey(row.id));
+ const dialog=useDialogKeyboard(true,onClose),usage=serviceTotals(store,visitorKey(row.id));
  const classes=directoryClasses(store,row),date=directoryDateTime(row.createdAt);
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={dialog} className="modal directory-detail" role="dialog" aria-modal="true" aria-label="账号详情">
   <div className="modal-head"><h2>账号详情</h2><button onClick={onClose} aria-label="关闭">×</button></div>
@@ -125,7 +126,7 @@ function DirectoryDetail({row,full,store,onClose}:{row:DirectoryRow;full:boolean
    {row.type==='教师'&&<><dt>关联课程</dt><dd>{store.courses.filter(c=>classes.some(cls=>cls.id===c.classId)).map(c=>c.name).join('、')||'未分配'}</dd></>}
    {row.type==='学生'&&<><dt>学号</dt><dd>{row.user?.studentNumber||'未配置'}</dd><dt>入学年份</dt><dd>{row.user?.admissionYear||'未配置'}</dd><dt>专业方向</dt><dd>{row.user?.major||'未配置'}</dd></>}
    <dt>注册时间</dt><dd>{date||'未记录'}</dd>
-   {full&&<><dt>联系方式</dt><dd>{directoryContact(row.contact)}</dd>{row.visitor&&<><dt>积分余额</dt><dd>{row.visitor.points.toFixed(4)}</dd><dt>计量记录</dt><dd>{usage.length} 条</dd></>}</>}
+   {full&&<><dt>联系方式</dt><dd>{directoryContact(row.contact)}</dd>{row.visitor&&<><dt>积分余额</dt><dd>{row.visitor.points.toFixed(4)}</dd><dt>计量记录</dt><dd>{usage.count} 条</dd></>}</>}
   </dl>
   <div className="modal-actions"><button onClick={onClose}>{translate('关闭')}</button></div>
  </div></div>;

@@ -28,7 +28,8 @@ import {ProfilePhoto} from './profile-photo-field';
 import './conversation-home.css';
 
 type Shared={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];leaveGuard?:{current:(()=>boolean)|null}};
-const noReadReplies:{id:string;role:string;text:string}[]=[];
+import {useChatWindow,useChatDirectory,useChatMatches} from './chat-history';
+import {HistoryReadStatus} from './history-list';
 type Filter=string;
 
 function RenameConversation({session,onClose,onSave}:{session:Pick<MarketSession,'title'>;onClose:()=>void;onSave:(title:string)=>void}){
@@ -168,7 +169,8 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  const session=selection.startsWith('thread:')?sessions.find(c=>threadKey(c.id)===selection):undefined;
  const general=generalChats(store,user).find(c=>generalKey(c.id)===selection);
  const newlyCreatedVoiceScope=useRef<string|undefined>(undefined);
- const reader=useReplyReadAloud(general?.messages||noReadReplies,{scope:selection||'new',preferenceKey:user.id,newlyCreatedScope:newlyCreatedVoiceScope.current});
+ const chatHistory=useChatWindow(store,general,selection===newlyCreatedVoiceScope.current);
+ const reader=useReplyReadAloud(chatHistory.playback,{scope:selection||'new',preferenceKey:user.id,newlyCreatedScope:newlyCreatedVoiceScope.current});
  const generalDraft=generalDrafts[selection]||{text:'',file:null,listening:false};
  function updateGeneralDraft(change:Partial<typeof generalDraft>){setGeneralDrafts(old=>({...old,[selection]:{...(old[selection]||{text:'',file:null,listening:false}),...change}}))}
  const entryKey=session?.agentKey||selection;
@@ -229,23 +231,27 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
   setPicker(null);
  }
 
+ const byThread=new Map(sessions.map(c=>[threadKey(c.id),c])),byGeneral=new Map(generalChats(store,user).map(c=>[generalKey(c.id),c]));
+ const byRoom=new Map(rooms.map(r=>['room:'+r.id,r])),byTarget=new Map(targets.map(t=>[t.key,t]));
  const recent=[...new Set([...selected,...sessions.map(c=>threadKey(c.id)),...generalChats(store,user).filter(c=>c.messages.length>0).map(c=>generalKey(c.id)),...rooms.filter(r=>r.messages.length||r.productKeys!==undefined).map(r=>'room:'+r.id),...favorites])].filter(k=>{
-  const c=sessions.find(s=>threadKey(s.id)===k),g=generalChats(store,user).find(c=>generalKey(c.id)===k);
-  return targets.some(t=>t.key===k)&&(!c||c.messages.length>0||selected.includes(k)||selection===k||favorites.includes(k)||drafts.products.has(c.id))&&
+  const c=byThread.get(k),g=byGeneral.get(k);
+  return byTarget.has(k)&&(!c||c.messages.length>0||selected.includes(k)||selection===k||favorites.includes(k)||drafts.products.has(c.id))&&
    (!favoritesOnly||favorites.includes(k))&&(showArchived||favoritesOnly||!(c?.archivedAt||g?.archivedAt));
  });
  const [query,setQuery]=useState('');
+ const generalMatches=useChatMatches(store,user.id,query,'general'),marketMatches=useChatMatches(store,user.id,query,'market');
  const rows=recent.map(key=>{
-  const t=targets.find(t=>t.key===key)!;
-  const c=sessions.find(c=>threadKey(c.id)===key),r=rooms.find(r=>'room:'+r.id===key);
-  const g=generalChats(store,user).find(c=>generalKey(c.id)===key);
+  const t=byTarget.get(key)!;
+  const c=byThread.get(key),r=byRoom.get(key);
+  const g=byGeneral.get(key);
   const time=c?.updatedAt||g?.updatedAt||r?.messages.at(-1)?.time||r?.createdAt||'';
   const preview=g?.messages.filter(m=>m.role==='user').at(-1)?.text||r?.messages.at(-1)?.q||c?.messages.slice().reverse().find(m=>m.role==='用户')?.text||c?.messages.at(-1)?.text||t.detail||translate(t.kind);
-  return {key,t,time,preview,archived:!!(c?.archivedAt||g?.archivedAt)};
- }).filter(r=>(r.t.name+' '+r.preview+' '+r.t.kind).toLowerCase().includes(query.trim().toLowerCase()))
+  return {key,t,time,preview,matched:g&&generalMatches.data?.has(g.id)||c&&marketMatches.data?.has(c.id),archived:!!(c?.archivedAt||g?.archivedAt)};
+ }).filter(r=>r.matched||(r.t.name+' '+r.preview+' '+r.t.kind).toLowerCase().includes(query.trim().toLowerCase()))
  .sort((a,b)=>b.time.localeCompare(a.time));
  const day=(time:string)=>{const d=new Date(time);if(!Number.isFinite(d.getTime()))return '历史会话';const now=new Date(),y=new Date();y.setDate(now.getDate()-1);return d.toDateString()===now.toDateString()?'今天':d.toDateString()===y.toDateString()?'昨天':d.toLocaleDateString('zh-CN',{year:'numeric',month:'numeric',day:'numeric'})};
- const groups=[...new Set(rows.map(r=>day(r.time)))];
+ const directory=useChatDirectory(rows,JSON.stringify([user.id,query,showArchived,favoritesOnly]));
+ const groups=[...new Set(directory.items.map(r=>day(r.time)))];
  return <section ref={section} className="home-ai-entry conversation-home chat-workspace">
  <div className="home-ai-heading"><div className="conversation-title"><h2>会话工作区</h2></div><button type="button" className="text-link" aria-expanded={showHelp} onClick={()=>setShowHelp(!showHelp)}>{showHelp?'收起说明':'使用说明'}</button></div>
  {showHelp&&<p className="conversation-help">可直接输入问题，也可选择智能服务。聊天记录自动保留在最近会话，点击记录即可继续，星标可收藏。对话按规则扣除积分。</p>}
@@ -262,13 +268,15 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  {!favoritesOnly&&(sessions.some(c=>c.archivedAt)||generalChats(store,user).some(c=>c.archivedAt))&&<label className="chat-archive-filter"><input type="checkbox" checked={showArchived} onChange={e=>{setShowArchived(e.target.checked);if(!e.target.checked&&(session?.archivedAt||general?.archivedAt))setSelection('')}}/> 显示已归档</label>}
  <div className="chat-session-scroll">
  {favoritesOnly?<div className="chat-recent-heading"><h4>收藏的会话 <span>{favorites.filter(k=>targets.some(t=>t.key===k)).length}</span></h4><p>点击记录继续聊天</p></div>:<div className="chat-recent-heading"><h4>最近会话</h4><p>自动保存 · 点击继续</p></div>}
+ <HistoryReadStatus {...generalMatches}/><HistoryReadStatus {...marketMatches}/>
  {groups.map(group=><div className="chat-session-group" key={group}><h4>{translate(group)}</h4>
- {rows.filter(r=>day(r.time)===group).map(r=><div className={'chat-session-row '+(selection===r.key?'active ':'')+(r.t.kind==='群聊'?'is-group':'')} role="group" aria-label={r.t.name} key={r.key}><button type="button" className="chat-session-open" aria-pressed={selection===r.key} onClick={()=>activate(r.key,favoritesOnly)}>
+ {directory.items.filter(r=>day(r.time)===group).map(r=><div className={'chat-session-row '+(selection===r.key?'active ':'')+(r.t.kind==='群聊'?'is-group':'')} role="group" aria-label={r.t.name} key={r.key}><button type="button" className="chat-session-open" aria-pressed={selection===r.key} onClick={()=>activate(r.key,favoritesOnly)}>
  <span className={'conversation-option-icon '+(r.t.image?'has-avatar':'')}>{r.t.image?<img src={r.t.image} alt=""/>:<TargetIcon kind={r.t.kind==='群聊'?'群聊':r.t.category||'学习辅导'}/>}</span>
  <span className="chat-session-copy"><b>{r.t.name}</b>{r.archived&&<span className="chat-group-label chat-archived-label">已归档</span>}{r.t.kind==='群聊'&&<span className="chat-group-label chat-kind-label">{rooms.find(g=>'room:'+g.id===r.key)?.origin==='class'||rooms.find(g=>'room:'+g.id===r.key)?.productKeys!==undefined?'小组讨论':'群聊'}</span>}<small>{r.preview}</small></span>
  {r.time&&Number.isFinite(new Date(r.time).getTime())&&<time className="chat-session-time" dateTime={r.time}>{day(r.time)==='今天'?new Date(r.time).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',hour12:false}):new Date(r.time).toLocaleDateString(document.documentElement.lang,{month:'2-digit',day:'2-digit'})}</time>}
  </button><button type="button" className="chat-row-favorite" aria-label={favorites.includes(r.key)?'取消收藏':'收藏会话'} aria-pressed={favorites.includes(r.key)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,r.key))}>{favorites.includes(r.key)?'★':'☆'}</button></div>)}</div>)}
- {!rows.length&&<div className="chat-list-empty" role="status"><MessageSquareText size={21} aria-hidden="true"/><b>{query?'没有匹配的会话':favoritesOnly?'暂无收藏会话':'暂无最近会话'}</b><span>{query?'试试其他关键词':favoritesOnly?'在会话旁点击星标即可收藏':'发送消息后会显示在这里'}</span></div>}
+ {directory.status}
+ {!generalMatches.loading&&!marketMatches.loading&&!rows.length&&<div className="chat-list-empty" role="status"><MessageSquareText size={21} aria-hidden="true"/><b>{query?'没有匹配的会话':favoritesOnly?'暂无收藏会话':'暂无最近会话'}</b><span>{query?'试试其他关键词':favoritesOnly?'在会话旁点击星标即可收藏':'发送消息后会显示在这里'}</span></div>}
  </div></div>
  <div className="chat-workspace-pane">
  <div className="chat-pane-head"><span className={'conversation-option-icon '+(target?.image?'has-avatar':'')}>{target?.image?<img src={target.image} alt=""/>:<TargetIcon kind={room?'群聊':target?.category||'学习辅导'}/>}</span>
@@ -285,7 +293,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  {notice&&<p role="alert">{notice}</p>}
    {room?<><div ref={log} className="home-chat-history home-room-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=>{const sender=store.users.find(u=>u.id===m.senderId),senderName=room.people.find(p=>p.id===m.senderId)?.name||sender?.name||'成员',replyImage=m.serviceReply&&(marketEntries(store,platform).find(e=>e.key===m.serviceReply?.serviceKey||e.name===m.serviceReply?.name)?.image||room.agentViews.find(a=>a.name===m.serviceReply?.name)?.image||platform.find(a=>a.name===m.serviceReply?.name)?.image);return <Fragment key={m.id}><div className={'home-room-message '+(m.senderId===user.id?'own':'')}><div className="home-room-sender"><ProfilePhoto className="home-room-avatar" photo={sender?.profilePhoto} name={senderName}/><span className="home-room-sender-name">{senderName}</span></div><div className="home-room-message-content"><div className="home-room-message-meta"><time dateTime={m.time}>{new Date(m.time).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',hour12:false})}</time></div><div className="home-room-bubble">{m.q}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div></div></div>{m.serviceReply&&<RoomServiceReply message={m} fallbackImage={replyImage}/>}</Fragment>}):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
  <RoomComposer key={room.id} store={store} user={user} platform={platform} setStore={setStore} roomId={room.id} drafts={drafts.rooms} onBusyChange={setModelBusy}/></>:
- general?<GeneralConversationPane reader={reader} key={general.id} store={store} user={user} setStore={setStore} id={general.id} onBusyChange={setModelBusy} onCreated={()=>{}} draft={generalDraft.text} setDraft={text=>updateGeneralDraft({text})} file={generalDraft.file} setFile={file=>updateGeneralDraft({file})} listening={generalDraft.listening} setListening={listening=>updateGeneralDraft({listening})}/>:
+ general?<GeneralConversationPane history={chatHistory} reader={reader} key={general.id} store={store} user={user} setStore={setStore} id={general.id} onBusyChange={setModelBusy} onCreated={()=>{}} draft={generalDraft.text} setDraft={text=>updateGeneralDraft({text})} file={generalDraft.file} setFile={file=>updateGeneralDraft({file})} listening={generalDraft.listening} setListening={listening=>updateGeneralDraft({listening})}/>:
  target?<div className="conversation-home-market"><MarketConversation key={selection} initialText={transferredDraft?.key===selection?transferredDraft.text:undefined} drafts={drafts.products} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id} onBusyChange={setModelBusy} hideFeedback embeddedWorkspace managedPlatform={target.kind==='资源商品'||entryKey.startsWith('service:')} voiceControlsHost={marketVoiceHost}/></div>:
  <GeneralConversationPane reader={reader} key={'fresh:'+focusNew} focusOnMount store={store} user={user} setStore={setStore} onBusyChange={setModelBusy} onCreated={(id,remaining)=>{freshWorkspace.current=false;const key=generalKey(id);newlyCreatedVoiceScope.current=key;setGeneralDrafts(old=>({...old,[key]:{...remaining,listening:false}}));setNewDraft('');setNewFile(null);setSelection(key);setSelected(old=>[key,...old.filter(k=>k!==key)]);setNotice('')}} draft={newDraft} setDraft={setNewDraft} file={newFile} setFile={setNewFile} listening={newListening} setListening={setNewListening}/>}
  </div></div>

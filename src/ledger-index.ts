@@ -150,8 +150,11 @@ export function extendLedgerIndex(index:LedgerIndex,prefix:Ledger[]):LedgerIndex
  // Imported timestamps need not be ordered. ES stable sort preserves the
  // old wallet's treatment of duplicate timestamps. Native writes use maxId+1.
  for(const row of prefix.length===1?prefix:prefix.slice().sort((a,b)=>a.id-b.id))
-  allocate(result.unitsByKind,Math.round(row.amount*10000),row.walletParts,row.walletKind);
+  applyWalletRow(result,row);
  return result;
+}
+export function applyWalletRow(index:LedgerIndex,row:Ledger){
+ allocate(index.unitsByKind,Math.round(row.amount*10000),row.walletParts,row.walletKind);
 }
 export function buildLedgerIndex(rows:Ledger[]):LedgerIndex{
  return extendLedgerIndex({count:0,maxId:0,incomeUnits:0,expenseUnits:0,classes:{},courses:{},controls:[],

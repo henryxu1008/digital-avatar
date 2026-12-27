@@ -49,12 +49,18 @@ export function settlementRows(store:Store,userId:string,admin:boolean):Settleme
  const media=(store.mediaUsage||[]).filter(r=>admin||r.userId===userId).map(project.media);
  return [...services,...tokens,...media].sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));
 }
+export function settlementBounds(period:string,now=new Date()){
+ const time=now.getTime(),beijing=new Date(time+8*3600000);
+ if(period==='全部时间')return {start:-Infinity,end:Infinity};
+ const month=Date.UTC(beijing.getUTCFullYear(),beijing.getUTCMonth(),1)-8*3600000;
+ return {start:period==='近30天'?time-30*86400000:month,end:time+1};
+}
 export function settlementPeriod(time:string,period:string,now=new Date()){
- const t=Date.parse(time);if(!Number.isFinite(t))return false;
- if(period==='全部时间')return true;
- if(period==='近30天')return t>=now.getTime()-30*86400000&&t<=now.getTime();
- const beijingMonth=(d:Date)=>new Date(d.getTime()+8*3600000).toISOString().slice(0,7);
- return beijingMonth(new Date(t))===beijingMonth(now)&&t<=now.getTime();
+ const t=Date.parse(time),{start,end}=settlementBounds(period,now);
+ return Number.isFinite(t)&&t>=start&&t<end;
+}
+export function settlementMatch(r:SettlementRow,term:string,admin:boolean){
+ return !term||(admin?[r.title,r.actor,r.owner,r.model,r.id,r.sessionId]:[r.title,r.id]).join(' ').toLowerCase().includes(term);
 }
 
 export const kindName={service:'服务对话',token:'文本调用',media:'媒体生成'};
@@ -90,9 +96,7 @@ export function settlementReport(store:Store,userId:string,admin:boolean,period:
   summary.share+=r.share||0;
   summary.retained+=r.retained||0;
  }
- function match(r:SettlementRow,term:string){
-  return !term||(admin?[r.title,r.actor,r.owner,r.model,r.id,r.sessionId]:[r.title,r.id]).join(' ').toLowerCase().includes(term);
- }
+ const match=(r:SettlementRow,term:string)=>settlementMatch(r,term,admin);
  function serviceList(issues:boolean,term:string):Iterable<SettlementRow>{
   return {*[Symbol.iterator](){
    for(const r of rows())if((!issues||r.issue)&&match(r,term))yield r;

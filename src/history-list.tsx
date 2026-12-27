@@ -52,7 +52,7 @@ export function useLedgerPage(store:Store,user:User,page:number,enabled:boolean,
   if(!enabled)return;
   const selection=scope==='class'&&user.role==='管理端'?undefined:scope;
   const ledger:HistorySource<Ledger>=(visit,signal,offset)=>visitAccountHistory(store,user,'ledger',
-   (row,owner)=>visit(scope==='class'?{...row,ownerId:owner}:row),signal,{scope:selection,offset});
+   (row,owner)=>visit(scope==='class'?{...row,ownerId:owner}:row),signal,{scope:selection,offset,term:scope==='personal'?term:undefined});
   if(!filtered)return ledger;
   const names=scope==='class'?new Map(store.users.map(u=>[u.id,u.name])):undefined;
   return filterHistory(ledger,l=>{

@@ -1,8 +1,11 @@
+import {migrateVisitorAccounts} from './demo-account-cleanup.ts';
+import type {Legacy} from './legacy-history.ts';
+import {commerceOwners} from './commerce-index.ts';
 import {randomId} from './random-id.ts';
 import {STORE_KEY,SESSION_KEY,activeUser,decodeStoredData,initialStore,migrateStoredData,type Store} from './identity.ts';
 import {assemble,coldChanged} from './learning-records.ts';
-import {accessFor,catalogIncomplete,sameAccess,accountChanges,accountRoot,accountView,linkedTask,permitted,source,totals,tokenOwners,type Access} from './account-records.ts';
-import {StoreConflict,applyPatch,discardRecords,patchFor,previewJournal,readChanges,readRecords,seedRecords,upgradeRecords,transact,values,expandProject,expandHistory,expandBodies,
+import {accessFor,currentVisitor,catalogIncomplete,sameAccess,accountChanges,accountRoot,accountView,permitted,source,totals,tokenOwners,type Access} from './account-records.ts';
+import {StoreConflict,applyPatch,discardRecords,patchFor,previewJournal,readChanges,readRecords,seedRecords,upgradeAccounts,upgradeRecords,legacyCatalog,cleanStages,finishStage,transact,values,expandProject,expandHistory,expandBodies,
  type Cell,type Patch,type Pointer} from './learning-database.ts';
 
 type Reader=Pick<Storage,'getItem'>;
@@ -46,13 +49,46 @@ function check(raw:string|null){
  if(localStorage.getItem(STORE_KEY)!==raw)throw new StoreConflict();
 }
 function encode(store:Store,space:string,pending?:Patch[]){
- const pointer:Pointer={space,version:3,...(pending?.length?{pending}:{})};
+ const pointer={space,version:4,...(pending?.length?{pending:pending.map(({id})=>({id}))}:{})};
  return JSON.stringify({...accountRoot(store),__learning:pointer});
 }
 function pointer(data:{__learning?:Pointer}){
  const p=data.__learning;
- if(!p||(p.version!==1&&p.version!==2&&p.version!==3)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
+ if(!p||(p.version!==1&&p.version!==2&&p.version!==3&&p.version!==4)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
+ if(p.version===4&&p.pending)p.pending=p.pending.map(patch=>{
+  if(patch.items)return patch;
+  const raw=localStorage.getItem(journalKey(p.space,patch.id));
+  const record=raw&&JSON.parse(raw);
+  if(!record||record.id!==patch.id||!Array.isArray(record.items))throw new StoreConflict();
+  return record as Patch;
+ });
  return p;
+}
+// Synchronous mixed editors require a durable intent before clearing their
+// forms. Keep payloads outside the shared root. It carries only ordered IDs.
+// Normal chat, usage and settlement writes use IndexedDB directly.
+function journalKey(space:string,id:string){return topic+':journal:'+JSON.stringify([space,id])}
+function clearJournal(p:Pointer){
+ for(const patch of p.pending??[])try{localStorage.removeItem(journalKey(p.space,patch.id))}catch{/* best effort */}
+}
+function stage(raw:string,store:Store,space:string,pending:Patch[]){
+ const next=encode(store,space,pending);
+ if(raw===next)return next;
+ const created:string[]=[];
+ try{
+  for(const patch of pending){
+   const k=journalKey(space,patch.id);
+   if(localStorage.getItem(k)!==null)continue;
+   localStorage.setItem(k,JSON.stringify(patch));created.push(k);
+  }
+  publish(raw,next);
+  const old=JSON.parse(raw).__learning as Pointer;
+  clearJournal({...old,pending:old.pending?.filter(p=>!pending.some(q=>q.id===p.id))});
+  return next;
+ }catch(error){
+  for(const k of created)try{localStorage.removeItem(k)}catch{/* best effort */}
+  throw error;
+ }
 }
 function publish(raw:string|null,next:string){
  check(raw);
@@ -70,23 +106,34 @@ function open(raw:string,space:string,view:Store,scope:Access,entries:Awaited<Re
 function currentActor(){
  try{return sessionStorage.getItem(SESSION_KEY)}catch{return null}
 }
-async function install(raw:string|null,store:Store,actor=currentActor()){
- const space=randomId(),next=encode(store,space);
- const entries=await seedRecords(space,store),scope=accessFor(store,actor);
- let indexed:Store;
- try{
-  for(const k of scope.links){
-   const task=linkedTask(k,entries.cells.get(k)?.value);
-   if(task)scope.links.add(task);
-  }
-  for(const k of entries.cells.keys())if(!permitted(scope,k))entries.cells.delete(k);
-  indexed=accountView(accountRoot(store),entries.cells,scope,space,entries.head.sequence);
-  publish(raw,next);
- }catch(error){await discardRecords(space).catch(()=>{});throw error}
+async function mount(raw:string,space:string,data:Store,actor:string|null){
+ const scope=accessFor(data,actor),entries=await readRecords(space,scope);
+ if(entries.head.layout!==4)throw new StoreConflict();
+ const joined=accountView(data,entries.cells,scope,space,entries.head.sequence);
+ const view=migrateStoredData(joined,localStorage);
+ if(catalogIncomplete(joined,entries.cells)||accountChanges(joined,view,entries.cells).length)throw new StoreConflict();
+ return open(raw,space,view,scope,entries);
+}
+function activate(raw:string|null,next:Session){
+ publish(raw,next.raw);
+ void finishStage(next.space).catch(()=>{});
  if(raw){
-  try{const old=pointer(JSON.parse(raw));void discardRecords(old.space).catch(()=>{})}catch{/* legacy or damaged backup */}
+  try{
+   const old=pointer(JSON.parse(raw));
+   if(old.space!==next.space)void discardRecords(old.space).catch(()=>{});
+   clearJournal(old);
+  }catch{/* legacy or damaged backup */}
  }
- return open(next,space,indexed,scope,entries);
+ return next;
+}
+async function install(raw:string|null,store:Store,actor=currentActor(),legacy?:Legacy,upgrade?:Pointer){
+ const space=randomId(),next=encode(store,space);
+ try{
+  if(upgrade)await upgradeAccounts(upgrade.space,space,store,upgrade.pending??[],()=>check(raw));
+  else await seedRecords(space,store,legacy);
+  const mounted=await mount(next,space,accountRoot(store) as Store,actor);
+  return activate(raw,mounted);
+ }catch(error){await discardRecords(space).catch(()=>{});throw error}
 }
 
 async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=currentActor()){
@@ -95,27 +142,33 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
  if(raw===null||!data||!Object.hasOwn(data,'__learning')){
   const legacy=raw===null?initialStore():migrateStoredData(data,localStorage);
   beforeInstall?.(legacy);
+  await cleanStages();
   return install(raw,legacy,actor);
  }
  const original=pointer(data),{pending}=original;
  delete data.__learning;
- const scope=accessFor(data,actor);
- if(original.version!==3){
-  // Older journals carry complete arrays and use v1/v2 row names. Replay
-  // against the source catalog in memory; publish only the fully built v3.
+ await cleanStages(original.space);
+ if(original.version===3){
+  // Upgrade the visitor roster while its original account histories still
+  // exist. Registration timestamps can depend on the opening transaction.
+  data.visitorAccounts=migrateVisitorAccounts(data);
+  return install(raw,data,actor,undefined,original);
+ }
+ if(original.version<3){
   const tmp=original.version===1?randomId():undefined;
   try{
-   const entries=tmp?await upgradeRecords(original.space,tmp):await readRecords(original.space);
-   if(entries.head.layout!==2)throw new StoreConflict();
-   if(pending?.length)previewJournal(entries.cells,entries.head,pending);
-   const previous=migrateStoredData(assemble(data,values(entries.cells)),localStorage);
+   if(tmp)await upgradeRecords(original.space,tmp);
+   const legacy=await legacyCatalog(tmp??original.space,pending??[]);
+   const previous=assemble(data,values(legacy.cells),()=>[]);
+   if(legacy.cells.get('usage:[]')?.value!==null)previous.tokenUsage=[];
    check(raw);
-   return await install(raw,previous,actor);
+   return await install(raw,migrateStoredData(previous,localStorage),actor,legacy);
   }finally{if(tmp)void discardRecords(tmp).catch(()=>{})}
  }
+ const scope=accessFor(data,actor);
  const {space}=original;
  let entries=await readRecords(space,scope);
- if(entries.head.layout!==3)throw new StoreConflict();
+ if(entries.head.layout!==4)throw new StoreConflict();
  if(pending?.length){
   // An editor in another tab may own the interrupted journal. Load its
   // missing version anchors for validation only, then discard them.
@@ -137,8 +190,8 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
   return install(raw,await expandProject(store),actor);
  }
  if(pending?.length){
-  const next=JSON.stringify({...data,__learning:{version:3,space}});
-  publish(raw,next);raw=next;
+  const next=JSON.stringify({...data,__learning:{version:4,space}});
+  publish(raw,next);clearJournal(original);raw=next;
  }
  return open(raw,space,store,scope,entries);
 }
@@ -150,7 +203,7 @@ export function loginProjection(raw:string|null):LocalSnapshot|undefined{
  if(!raw||session)return;
  try{
   const data=JSON.parse(raw),p=pointer(data);
-  if(p.version!==3||p.pending?.length||data.creditAutomationRule?.enabled||
+  if(p.version!==4||p.pending?.length||data.creditAutomationRule?.enabled||
      !Array.isArray(data.users)||!data.users.every((u:unknown)=>!!u&&typeof u==='object')||
      !data.personal||!Array.isArray(data.courses)||!Array.isArray(data.classes))return;
   delete data.__learning;
@@ -217,7 +270,7 @@ export async function selectProjectAccount(id:string|null){
  await flushLearningWrites();
  if(session!==previous||switching!==ticket)throw new StoreConflict();
  if(id&&!activeUser(previous.view,id))throw new StoreConflict();
- if(previous.scope.actor===id)return previous.view;
+ if(previous.scope.actor===id&&previous.scope.visitor===currentVisitor(previous.view))return previous.view;
  const tail=previous.tail,raw=previous.raw;
  return lock(async()=>{
   const next=await load(raw,undefined,id);
@@ -233,10 +286,12 @@ export function historyContext(store:Store){
  const s=session;
  if(!s||s.view!==store||ref.space!==s.space||ref.actor!==s.scope.actor)throw new StoreConflict();
  const sequence=s.sequence;
- return {space:s.space,sequence,get tokenOwners(){return tokenOwners(s.cells)},
+ return {space:s.space,sequence,actor:s.scope.actor,visitor:s.scope.visitor,
+  commerceOwners:(kind:'media'|'service'|'visitor')=>commerceOwners(s.cells,kind),
+  get tokenOwners(){return tokenOwners(s.cells)},
   total:(kind:string,id:string,personal=false)=>totals(s.cells,kind,id,personal),
   check(){
-   if(session!==s||s.view!==store||s.failure||sequence!==s.sequence||s.scope.actor!==currentActor())throw new StoreConflict();
+   if(session!==s||s.view!==store||s.failure||sequence!==s.sequence||s.scope.actor!==currentActor()||s.scope.visitor!==currentVisitor(store))throw new StoreConflict();
    check(s.raw);
   }};
 }
@@ -267,17 +322,26 @@ function save(s:Session,next:Store,synchronous:boolean){
  // its old compact ledger. Empty arrays alone cannot identify a stale edit.
  if(projection!==source(s.view))throw new StoreConflict();
  const delta=accountChanges(s.view,next,s.cells);
+ // A stale request can finish after logout but before the next projection
+ // mounts. An object identity check alone still passes in that interval.
+ if(delta.some(d=>d.key.startsWith('chat-')))historyContext(s.view)?.check();
+ for(const {key} of delta){
+  if(!key.startsWith('chat-'))continue;
+  const [owner,kind]=JSON.parse(key.slice(key.indexOf(':')+1));
+  if(!owner&&key.startsWith('chat-empty:')&&kind==='market')continue;
+  const market=key.startsWith('chat-market:')||key.startsWith('chat-body:')&&kind==='market';
+  if(!owner||owner!==s.scope.actor&&!(market&&s.scope.visitor&&owner==='visitor:'+s.scope.visitor))throw new StoreConflict();
+ }
  const patch=delta.length?patchFor(delta,s.cells):undefined;
  const before=s.raw;
  if(synchronous||coldChanged(s.view,next)){
   const pending=patch?[...s.queued,patch]:s.queued;
-  const raw=encode(next,s.space,pending);
-  if(raw!==s.raw)publish(s.raw,raw);
+  const raw=stage(s.raw,next,s.space,pending);
   s.raw=raw;s.journal=pending.at(-1)?.id;
  }
  // Roster, role and publication edits can change what the current account
  // should mount even when there is no ledger or catalog mutation.
- const scopeChanged=(next.classes!==s.view.classes||next.users!==s.view.users||next.courses!==s.view.courses||
+ const scopeChanged=(next.visitorAccounts!==s.view.visitorAccounts||next.classes!==s.view.classes||next.users!==s.view.users||next.courses!==s.view.courses||
   next.communityWorks!==s.view.communityWorks||next.adminRoles!==s.view.adminRoles)&&!sameAccess(s.scope,accessFor(next,s.scope.actor));
  s.view=next;
  if(scopeChanged)s.needsRead=true;
@@ -298,9 +362,11 @@ function save(s:Session,next:Store,synchronous:boolean){
   if(s.journal===patch.id){
    // Remove only our own journal. Never serialize an uncommitted edit here.
    const cold=JSON.parse(s.raw);
+   const previous=cold.__learning as Pointer;
    delete cold.__learning.pending;
    const clean=JSON.stringify(cold);
    if(localStorage.getItem(STORE_KEY)!==clean)publish(s.raw,clean);
+   clearJournal(previous);
    s.raw=clean;s.journal=undefined;
   }
   // A subsequent optimistic edit may already own the same key. Do not
@@ -310,7 +376,10 @@ function save(s:Session,next:Store,synchronous:boolean){
    if(s.cells.get(row.key)?.tag!==row.tag)continue;
    s.cells.set(row.key,row);compact=true;
   }
-  if(compact||patch.items.some(i=>i.history))s.compact=true;
+  for(const item of patch.items){
+   if(item.key.startsWith('chat-body:')&&s.cells.get(item.key)?.tag===patch.id)s.cells.delete(item.key);
+  }
+  if(compact||patch.items.some(i=>i.history||i.key.startsWith('chat-')||i.key.startsWith('commerce-')))s.compact=true;
   if(s.compact&&session===s&&!s.queued.length){
    s.compact=false;
    s.view=accountView(accountRoot(s.view),s.cells,s.scope,s.space,s.sequence);
@@ -326,7 +395,12 @@ function save(s:Session,next:Store,synchronous:boolean){
   // Later editor saves may already have included this failing patch
   // in a longer journal. Its entire dependent suffix must be withdrawn.
   if(error instanceof StoreConflict&&session===s&&s.journal&&s.queued.includes(patch)&&before!==s.raw){
-   try{publish(s.raw,before);s.raw=before;s.journal=undefined}catch{/* another tab owns it */}
+   try{
+    const failed=JSON.parse(s.raw).__learning as Pointer;
+    publish(s.raw,before);s.raw=before;
+    const keep=(JSON.parse(before).__learning as Pointer).pending??[];
+    clearJournal({...failed,pending:failed.pending?.filter(p=>!keep.some(k=>k.id===p.id))});
+    s.journal=undefined}catch{/* another tab owns it */}
   }
   fail(s,error);
  });
@@ -476,10 +550,10 @@ export async function storedBackup(){
    pending=from.pending.slice(from.pending.findIndex(p=>p.id===head.last)+1);
    previewJournal(cells,head,from.pending);
   }
-  joined=from.version===3?accountView(data,cells,null,from.space,head.sequence):assemble(data,values(cells));
+  joined=from.version>=3?accountView(data,cells,null,from.space,head.sequence,from.version===3):assemble(data,values(cells));
   migrateStoredData(joined,localStorage);
  }catch{check(raw);return raw}
- if(from.version===3)joined=await expandHistory(joined,records.cells,from.space,records.head.sequence,pending);
+ if(from.version>=3)joined=await expandHistory(joined,records.cells,from.space,records.head.sequence,pending,from.version===3);
  const full=await expandBodies(joined);
  check(raw);
  return JSON.stringify(full);
@@ -518,4 +592,45 @@ export async function replaceProject(before:Awaited<ReturnType<typeof replacemen
   return install(before.raw,migrateStoredData(portable,localStorage));
  });
  return session.view;
+}
+
+export async function persistPrivateTurn(next:Store,previous:Store){
+ if(!isCurrentStore(previous))throw new StoreConflict();
+ historyContext(previous)?.check();
+ saveProject(next);
+ await flushLearningWrites();
+ return currentProject();
+}
+export function selectProjectVisitor(){
+ if(!session)throw new StoreConflict();
+ return selectProjectAccount(session.scope.actor);
+}
+export async function archiveSnapshot(store:Store){
+ const s=session;
+ if(!s||store!==s.view)throw new StoreConflict();
+ const generation=s.space;
+ await waitForWrites(s);
+ if(s.space!==generation||s.queued.length||s.journal||s.needsRead)throw new StoreConflict();
+ const {raw,space,sequence}=s;
+ const {head}=await readChanges(space,[]);
+ if(head.sequence!==sequence||session!==s||raw!==s.raw||s.queued.length||sequence!==s.sequence)throw new StoreConflict();
+ check(raw);
+ return {raw,space,sequence};
+}
+export async function commitArchive(before:Awaited<ReturnType<typeof replacementBaseline>>,raw:string,space:string){
+ await session?.tail;
+ return lock(async()=>{
+  check(before.raw);
+  const data=JSON.parse(raw),p=pointer(data),previous=session;
+  if(p.version!==4||p.space!==space||p.pending||space===before.space)throw new StoreConflict();
+  delete data.__learning;
+  const next=await mount(raw,space,data,currentActor());
+  if(before.space&&before.sequence!==undefined){
+   const {head}=await readChanges(before.space,[]);
+   if(head.sequence!==before.sequence)throw new StoreConflict();
+  }
+  if(session!==previous||previous?.queued.length&&!previous.failure)throw new StoreConflict();
+  session=activate(before.raw,next);
+  return next.view;
+ });
 }

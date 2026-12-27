@@ -1,3 +1,4 @@
+import {withChatEvidence} from './chat-references.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,emptyPersonal,audit,visibleCourseChats} from './identity.ts';
@@ -33,7 +34,7 @@ export function knowledgeSourceIssue(s:Store,u:User,e:{courseId?:number;courseNa
  if(!activeUser(s,u.id))return '授权失效';
  if(e.courseId===undefined&&!e.courseName)return e.sourceMaterials.length||e.sourceChatTime!==undefined?'来源版本待核实':'';
  const ids=courseIds(s,u),c=s.courses.find(c=>ids.includes(c.id)&&(e.courseId!==undefined?c.id===e.courseId:c.name===e.courseName));if(!c)return '授权失效';
- if(e.sourceChatTime!==undefined&&!visibleCourseChats(s,u,c.id).some(m=>m.time===e.sourceChatTime))return '授权失效';
+ if(e.sourceChatTime!==undefined&&!visibleCourseChats(withChatEvidence(s,u.id),u,c.id).some(m=>m.time===e.sourceChatTime))return '授权失效';
  if(e.sourceMaterials.some(m=>!c.materials.includes(m)||!!e.sourceVersions?.[m]&&c.materialAssets?.[m]?.id!==e.sourceVersions[m]))return '授权失效';
  return e.sourceMaterials.some(m=>!!c.materialAssets?.[m]&&!e.sourceVersions?.[m])?'来源版本待核实':'';
 }

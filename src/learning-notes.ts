@@ -1,3 +1,4 @@
+import {withChatEvidence,verifiedAgentNote} from './chat-references.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,CourseChat,AgentChat} from './identity.ts';
 import {activeUser,courseIds,visibleCourseChats,recordCourseChat} from './identity.ts';
@@ -57,7 +58,7 @@ export function noteSourceAllowed(s:Store,u:User,n:LearningNote):boolean{
  if(n.courseId===undefined)return !n.courseName&&!(n.sourceMaterials?.length)&&!n.chatSnapshot;
  const course=courseIds(s,actor).includes(n.courseId)?s.courses.find(c=>c.id===n.courseId):undefined;
  if(!course)return false;
- return (n.sourceMaterials||(n.material?[n.material]:[])).every(m=>course.materials.includes(m)&&(!n.sourceVersions?.[m]||course.materialAssets?.[m]?.id===n.sourceVersions[m]))&&(!n.chatSnapshot||visibleCourseChats(s,actor,n.courseId).some(m=>m.time===n.chatSnapshot?.time));
+ return (n.sourceMaterials||(n.material?[n.material]:[])).every(m=>course.materials.includes(m)&&(!n.sourceVersions?.[m]||course.materialAssets?.[m]?.id===n.sourceVersions[m]))&&(!n.chatSnapshot||visibleCourseChats(withChatEvidence(s,actor.id),actor,n.courseId).some(m=>m.time===n.chatSnapshot?.time));
 }
 
 /** Historical messages without verified provenance can be kept privately, not re-indexed. */
@@ -73,7 +74,7 @@ export function noteAgentOriginalAllowed(s:Store,u:User,n:LearningNote):boolean{
  if(!isPersonalUser(actor)||!ref)return false;
  if(ref.courseId!==undefined&&!courseIds(s,actor).includes(ref.courseId))return false;
  const m=s.personal[actor.id]?.agentChats?.[ref.agentId]?.[ref.index];
- return !!m&&m.q===ref.q&&m.a===ref.a;
+ return m?m.q===ref.q&&m.a===ref.a:!!verifiedAgentNote(s,actor.id,n);
 }
 
 /** One-time, explicitly labeled fixtures for the two built-in demonstration students only.

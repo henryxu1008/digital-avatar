@@ -1,15 +1,14 @@
 import {switchWorkspacePage} from './workspace-navigation.mjs';
-import {spawn} from 'node:child_process';
+import {startDemoServer,openDemoPage} from './demo-vite.mjs';
+import {pagePath} from '../src/semantic-paths.ts';
 import {chromium} from 'playwright';
+import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 
-const origin='http://127.0.0.1:4267';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4267','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('teacher-class-study-analysis'),{origin}=server;
 let browser;
 try{
- let ready=false;for(let i=0;i<80;i++){try{if((await fetch(origin)).ok){ready=true;break}}catch{}await new Promise(r=>setTimeout(r,250))}
- assert.ok(ready,'isolated test server ready');
  const s=legacySeedStore(),c=s.courses.find(c=>c.id===1),q=s.quizQuestions.find(q=>q.id==='seed-q1');
  // The app intentionally removes retired built-in demo users on load. Use
  // new isolated fixture IDs so this test exercises an actual multi-student roster.
@@ -42,11 +41,9 @@ try{
   if(request.method()==='POST'&&/(model|completion|teaching-ai|responses)/i.test(url.pathname)){modelRequests.push(url.pathname);return route.abort()}
   return route.continue();
  });
- const studyRoute=origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析');
- await page.goto(origin);await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
- await page.goto(studyRoute);await page.reload();
+ await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  const classTab=page.getByRole('button',{name:'班级学情',exact:true});
- await page.getByRole('heading',{name:'班级学情概览'}).waitFor();
+ await openDemoPage(page,origin+pagePath('教师端','学情分析'),page.getByRole('heading',{name:'班级学情概览'}),{key:'digital-avatar-demo-v2',store:s});
  assert.equal(await classTab.getAttribute('aria-pressed'),'true');
  assert.equal(await page.getByLabel('授课班级',{exact:true}).inputValue(),'C01');
  assert.equal(await page.getByLabel('班级课程').inputValue(),'1');
@@ -145,7 +142,10 @@ try{
  await page.getByRole('button',{name:/打开 AI 学情分析/}).click();await teaching.getByRole('heading',{name:'教学工作台'}).waitFor();
  assert.equal(statusRequests,2);assert.equal(modelRequests.length,0,'leaving before the automatic handoff must not send');
  // Synthetic previously settled readback, with matching original usage; no provider generation.
- await page.evaluate(prompt=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key)),time=Date.now(),result={answer:'离线合成学情建议（非真实模型）',lesson:'不可转教案',quizzes:[],citations:[]},modelUsage={model:'test-model',points:0.2,inputTokens:100,outputTokens:50};s.personal.T001.courseChats=[{courseId:1,mode:'学情分析',sources:[],sourceVersions:{},q:prompt,a:result.answer,time,teachingResult:result,modelUsage}];s.teachingUsage=[{id:'fixture-studied',userId:'T001',courseId:1,modelId:1,...modelUsage,time:new Date(time).toISOString()}];localStorage.setItem(key,JSON.stringify(s))},currentPrompt);
+ const snapshot=await readPersistedStore(page),time=Date.now(),result={answer:'离线合成学情建议（非真实模型）',lesson:'不可转教案',quizzes:[],citations:[]},modelUsage={model:'test-model',points:0.2,inputTokens:100,outputTokens:50};
+ snapshot.personal.T001.courseChats=[{courseId:1,mode:'学情分析',sources:[],sourceVersions:{},q:currentPrompt,a:result.answer,time,teachingResult:result,modelUsage}];
+ snapshot.teachingUsage=[{id:'fixture-studied',userId:'T001',courseId:1,modelId:1,...modelUsage,time:new Date(time).toISOString()}];
+ await seedPersistedStore(page,snapshot);
  await page.reload();await teaching.getByText('离线合成学情建议（非真实模型）',{exact:true}).waitFor();assert.equal(await teaching.getByRole('button',{name:'编辑教案草稿'}).count(),0);
  assert.equal(modelRequests.length,0,'prefill must not request any model');
  assert.equal(outside.length,0,'no external calls');
@@ -153,4 +153,4 @@ try{
  assert.equal((after.studyInterventions||[]).length,0,'no test intervention published');
  assert.deepEqual(errors,[]);
  console.log('Class study scope/denominators, 1440 & 390, student drilldown, full-class draft, anonymous AI prefill/revocation/legacy/handoff and settled readback passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

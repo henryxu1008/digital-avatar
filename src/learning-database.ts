@@ -1,9 +1,13 @@
+import {chatRows,chatPrefixes} from './chat-records.ts';
+import {commerceChanges} from './commerce-index.ts';
+import {indexDocument,removeDocument,documentId} from './search-records.ts';
+import {importLegacyRows,type Legacy} from './legacy-history.ts';
 import {randomId} from './random-id.ts';
 import {promisifyRequest} from 'idb-keyval';
 import {mergeCatalogReferences} from './catalog-references.ts';
 import {mergeOrder,type Change} from './learning-records.ts';
 import {accountChanges,accountView,accountRoot,ownerTypes,linkedTask,source,restoreHistory,type Access} from './account-records.ts';
-import {useTable,writeHistory,validateReceipts,archiveRows,StoreConflict} from './history-storage.ts';
+import {useTable,indexHistoryEntry,writeHistory,validateReceipts,archiveRows,StoreConflict} from './history-storage.ts';
 export {learningDB,StoreConflict} from './history-storage.ts';
 import {summarize,reference,type IndexedRow} from './learning-summary.ts';
 import type {Store} from './identity.ts';
@@ -14,8 +18,8 @@ import type {Store} from './identity.ts';
 export const catalogPageSize=64,detailPageSize=10;
 export type Cell={key:string;tag:string;value:unknown};
 export type Patch={id:string;items:(Change&{expected:string|null;order?:unknown})[]};
-export type Pointer={version:1|2|3;space:string;pending?:Patch[]};
-type Head={sequence:number;last:string;layout?:2|3};
+export type Pointer={version:1|2|3|4;space:string;pending?:Patch[]};
+type Head={sequence:number;last:string;stage?:string;layout?:2|3|4};
 function range(space:string){return IDBKeyRange.bound([space],[space,[]])}
 function readHead(table:IDBObjectStore,space:string){
  return promisifyRequest<Head>(table.get([space])).then(head=>{
@@ -25,6 +29,7 @@ function readHead(table:IDBObjectStore,space:string){
 }
 function writeRow(table:IDBObjectStore,space:string,full:Cell,insert=false){
  const {key,tag,value}=full;
+ indexDocument(table,space,key,value);
  const summary=summarize(space,key,tag,value);
  const row=summary===value?full:{key,tag,value:summary};
  const write=insert?'add':'put';
@@ -50,10 +55,10 @@ export async function readRecords(space:string,scope?:Access){
  return useTable('readonly',async table=>{
   const head=await readHead(table,space),cells=new Map<string,Cell>();
   const save=(cell:Cell)=>{cells.set(cell.key,cell)};
-  if(scope&&head.layout===3){
+  if(scope&&head.layout===4){
    // Only the small shared balances/counters are needed across owners.
    // The JSON tuple prefix includes the separator to disambiguate IDs.
-   const ranges=['wallet:','bank:','tokens:','presence:','references:','catalog:'];
+   const ranges=['wallet:','bank:','tokens:','presence:','references:','catalog:','commerce-',...chatPrefixes(scope)];
    for(const id of scope.owners)for(const kind of ownerTypes){
     const single=['tasks','artifacts','quizzes'].includes(kind);
     ranges.push(kind+':['+JSON.stringify(id)+(single?']':','));
@@ -78,13 +83,45 @@ export async function readRecords(space:string,scope?:Access){
  });
 }
 
-async function writeGeneration(space:string,layout:2|3,fill:(table:IDBObjectStore,head:Head,put:(cell:Cell)=>void)=>Promise<void>){
- const cells=new Map<string,Cell>(),head:Head={sequence:0,last:'',layout};
+// The temporary generation is never visible through STORE_KEY. Its head
+// and ownership marker commit together, so an interrupted cutover can be
+// reclaimed by the next holder of the exclusive migration lock.
+const staging='learning-stage:';
+export async function cleanStages(active?:string){
+ if(!navigator.locks)return;
+ await useTable('readwrite',async table=>{
+  const keys=await promisifyRequest(table.getAllKeys(IDBKeyRange.bound(staging,staging+'\uffff'),64)) as string[];
+  for(const marker of keys){
+   const space=marker.slice(staging.length);
+   const token=await promisifyRequest(table.get(marker));
+   const head=await promisifyRequest<Head>(table.get([space]));
+   if(head?.stage&&head.stage===token){
+    if(space!==active)table.delete(range(space));
+    else{delete head.stage;table.put(head,[space])}
+   }
+   table.delete(marker);
+  }
+  await promisifyRequest(table.transaction);
+ });
+}
+export function finishStage(space:string){
+ return useTable('readwrite',async table=>{
+  const head=await promisifyRequest<Head>(table.get([space]));
+  if(head?.stage){delete head.stage;table.put(head,[space])}
+  table.delete(staging+space);return promisifyRequest(table.transaction);
+ });
+}
+async function writeGeneration(space:string,fill:(table:IDBObjectStore,head:Head,put:(cell:Cell)=>void)=>Promise<void>,layout:2|4=4){
+ const head:Head={sequence:0,last:'',layout};
  await useTable('readwrite',async table=>{
   const done=promisifyRequest(table.transaction);
   void done.catch(()=>{});
   try{
-   await fill(table,head,cell=>cells.set(cell.key,writeRow(table,space,cell,true)));
+   await fill(table,head,cell=>writeRow(table,space,cell,true));
+   if(navigator.locks){
+    head.stage=randomId();
+    table.add(head.stage,staging+space);
+   }
    table.add(head,[space]);
    await done;
   }catch(error){
@@ -92,40 +129,108 @@ async function writeGeneration(space:string,layout:2|3,fill:(table:IDBObjectStor
    await done.catch(()=>{});throw error;
   }
  });
- return {head,cells};
+ return head;
 }
-export function seedRecords(space:string,store:Store){
- return writeGeneration(space,3,async(table,_head,put)=>{
+async function seedNewDomains(table:IDBObjectStore,space:string,store:Store,put:(cell:Cell)=>void){
+ const cells=new Map<string,Cell>();
+ for(const {key,value,history} of commerceChanges(null,store,cells)){
+  if(history)await writeHistory(table,space,0,history,true);
+  put({key,tag:space,value});
+ }
+ let n=0;
+ for(const {key,value} of chatRows(null,store,cells)){
+  if(value!==undefined)put({key,tag:space,value});
+  if(++n%catalogPageSize===0)await promisifyRequest(table.count([space,key]));
+ }
+}
+export function seedRecords(space:string,store:Store,legacy?:Legacy){
+ return writeGeneration(space,async(table,_head,put)=>{
   let n=0;
   const batches=new Set<string>();
-  for(const {key,value,history} of accountChanges(null,store,new Map())){
+  for(const {key,value,history} of accountChanges(null,store,new Map(),true)){
+   if(legacy&&key.startsWith('bank:'))continue;
    if(history)await writeHistory(table,space,0,history,true,batches);
-   // Upgrading an existing catalog copies a single original at a time.
    const ref=reference(value);
    if(ref){
     const row=await promisifyRequest<Cell>(table.get([ref.space,0,key]));
     if(!row||row.tag!==ref.tag||row.key!==key)throw new StoreConflict();
     put({key,value:row.value,tag:space});
    }else put({key,value,tag:space});
-   // Drain the write queue in this same transaction before cloning more data.
    if(++n%catalogPageSize===0)await promisifyRequest(table.count([space,key]));
   }
+  if(legacy)await importLegacyRows(table,space,store,legacy,put);
+  await seedNewDomains(table,space,store,put);
  });
 }
-// Never mutate the previous generation during upgrade, including its journal.
-// Each v1 body is visited once, with a bounded number of clones in flight.
+// Keep the v3 physical ordering, tags and transaction sequence. Rebuild
+// derived keys instead of copying addresses pointing at the old generation.
+export async function upgradeAccounts(old:string,space:string,store:Store,pending:Patch[],guard:()=>void){
+ const head=await writeGeneration(space,async(table,head,put)=>{
+  const previous=await readHead(table,old);
+  if(previous.layout!==3)throw new StoreConflict();
+  head.sequence=previous.sequence;head.last=previous.last;
+  let cursor:IDBValidKey=[old];
+  for(;;){
+   const bounds=IDBKeyRange.bound(cursor,[old,[]],true,true);
+   const [keys,values]=await Promise.all([promisifyRequest(table.getAllKeys(bounds,catalogPageSize)) as Promise<IDBValidKey[][]>,
+    promisifyRequest(table.getAll(bounds,catalogPageSize))]);
+   guard();
+   for(const [i,key] of keys.entries()){
+    const row=values[i],domain=key[1];
+    if(domain===2){
+     if(key[2]==='batch'&&row===true)table.put(true,[space,...key.slice(1)]);
+     continue;
+    }
+    if(domain===1)indexHistoryEntry(table,space,row);
+    else if(domain===0)indexDocument(table,space,row.key,row.value);
+    else if(typeof domain!=='string'||row.key!==domain||!row.tag)throw new StoreConflict();
+    else{
+     const ref=reference(row.value);
+     if(ref){
+      if(ref.space!==old||ref.tag!==row.tag)throw new StoreConflict();
+      ref.space=space;
+     }
+    }
+    table.add(row,[space,...key.slice(1)]);
+   }
+   if(keys.length<catalogPageSize)break;
+   cursor=keys.at(-1)!;
+  }
+  await seedNewDomains(table,space,store,put);
+ });
+ if(pending.length)await transact(space,pending,guard);
+ if((await readChanges(old,[])).head.sequence!==head.sequence)throw new StoreConflict();
+}
+// Upgrade v1 originals in bounded pages before processing the old order vectors.
 export function upgradeRecords(old:string,space:string){
- return writeGeneration(space,2,async(table,head,put)=>{
+ return writeGeneration(space,async(table,head,put)=>{
   const previous=await readHead(table,old);
   if(previous.layout)throw new StoreConflict();
   head.sequence=previous.sequence;head.last=previous.last;
   await scan(table,old,put);
+ },2);
+}
+
+export async function legacyCatalog(space:string,pending:Patch[]):Promise<Legacy>{
+ return useTable('readonly',async table=>{
+  const head=await readHead(table,space),cells=new Map<string,Cell>();
+  if(head.layout!==2)throw new StoreConflict();
+  for(const kind of ['tasks','task','artifacts','artifact','progress','usage','wallet','ledgers']){
+   await scan(table,space,c=>cells.set(c.key,c),kind+':');
+  }
+  const overlay=new Set(pending.flatMap(p=>p.items.map(i=>i.key)).filter(k=>k.startsWith('ledger:')||k.startsWith('token:')));
+  for(const key of overlay){
+   const cell=await promisifyRequest<Cell|undefined>(table.get([space,key]));
+   if(cell)cells.set(key,cell);
+  }
+  previewJournal(cells,head,pending);
+  return {space,sequence:head.sequence,cells,overlay};
  });
 }
 
 export function discardRecords(space:string){
  return useTable('readwrite',table=>{
-  table.delete(range(space));return promisifyRequest(table.transaction);
+  table.delete(staging+space);table.delete(range(space));return promisifyRequest(table.transaction);
  });
 }
 export function values(cells:Map<string,Cell>){
@@ -145,8 +250,14 @@ export function applyPatch(cells:Map<string,Cell>,patch:Patch){
  }
 }
 
-function resolveItem(id:string,item:Patch['items'][number],old?:Cell){
+function resolveItem(id:string,item:Patch['items'][number],old:Cell|undefined,patch:Patch){
  const {key,expected}=item;
+ if(key.startsWith('chat-body:')&&item.value===undefined&&expected===null&&old){
+  const doc=documentId(key)!;
+  const parent='chat-'+doc.kind+':'+JSON.stringify([doc.owner,doc.id]);
+  if(!patch.items.some(i=>i.key===parent&&i.expected&&i.value===undefined))throw new StoreConflict();
+  return {key,value:undefined,tag:id};
+ }
  if((old?.tag??null)===expected)return {key,value:item.value,tag:id};
  const value=key.startsWith('catalog:')?mergeCatalogReferences(item.order,item.value,old?.value):mergeOrder(key,item.order,item.value,old?.value);
  if(value===undefined)throw new StoreConflict();
@@ -157,7 +268,7 @@ export function previewJournal(cells:Map<string,Cell>,head:Head,patches:Patch[])
  for(const patch of patches.slice(patches.findIndex(p=>p.id===head.last)+1)){
   if(!patch.id||!Array.isArray(patch.items))throw new StoreConflict();
   for(const item of patch.items){
-   const row=resolveItem(patch.id,item,cells.get(item.key));
+   const row=resolveItem(patch.id,item,cells.get(item.key),patch);
    if(row.value===undefined)cells.delete(row.key);
    else cells.set(row.key,row);
   }
@@ -168,11 +279,18 @@ export function previewJournal(cells:Map<string,Cell>,head:Head,patches:Patch[])
 // Never read a body to compare versions, advance progress or remove a row.
 export async function transact(space:string,patches:Patch[],guard:()=>void){
  return useTable('readwrite',async table=>{
-  const tx=table.transaction,done=promisifyRequest(tx);
+  const tx=table.transaction;
+  // A request's error bubbles before IDBTransaction.error is populated.
+  // Wait for abort itself so a duplicate receipt is reported as a conflict
+  // and the dependent synchronous journal is withdrawn instead of replayed.
+  const done=new Promise<void>((resolve,reject)=>{
+   tx.oncomplete=()=>resolve();
+   tx.onabort=()=>reject(tx.error??new DOMException('学习记录事务已中止。','AbortError'));
+  });
   void done.catch(()=>{});
   try{
    const head=await readHead(table,space);
-   if(head.layout!==3)throw new StoreConflict();
+   if(head.layout!==4)throw new StoreConflict();
    const from=patches.findIndex(p=>p.id===head.last)+1;
    const merged:Change[]=[],summaries:Cell[]=[];
    for(const patch of patches.slice(from)){
@@ -183,7 +301,8 @@ export async function transact(space:string,patches:Patch[],guard:()=>void){
      const old=await Promise.all(items.map(({key})=>promisifyRequest<Cell|undefined>(table.get([space,key]))));
      guard();
      for(const [i,item] of items.entries()){
-      const row=resolveItem(patch.id,item,old[i]),{key,value,tag}=row;
+      const row=resolveItem(patch.id,item,old[i],patch),{key,value,tag}=row;
+      if(old[i]&&documentId(key))await removeDocument(table,space,key);
       if(tag!==patch.id)merged.push({key,value});
       if(item.history)await writeHistory(table,space,head.sequence+1,item.history,false,batches);
       if(value===undefined){
@@ -248,13 +367,13 @@ export async function expandProject(store:Store,pending:Patch[]=[],sequence=sour
  }
  return expandBodies(store);
 }
-export async function expandHistory(store:Store,cells:Map<string,Cell>,space:string,sequence:number,pending:Patch[]=[]){
+export async function expandHistory(store:Store,cells:Map<string,Cell>,space:string,sequence:number,pending:Patch[]=[],legacy=false){
  const rows=await useTable('readonly',async table=>{
   if((await readHead(table,space)).sequence!==sequence)throw new StoreConflict();
   if(pending.length)await validateReceipts(table,space,pending.map(p=>p.items.flatMap(i=>i.history?[i.history]:[])));
   return archiveRows(table,space);
  });
- return restoreHistory(store,cells,rows,pending.flatMap(p=>p.items.flatMap(i=>i.history?[i.history]:[])));
+ return restoreHistory(store,cells,rows,pending.flatMap(p=>p.items.flatMap(i=>i.history?[i.history]:[])),legacy);
 }
 export async function expandBodies(store:Store){
  const personal={...store.personal};

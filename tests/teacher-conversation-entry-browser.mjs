@@ -1,3 +1,4 @@
+import {readPersistedStore,waitForStored} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -71,14 +72,14 @@ try{
  await mentions.getByRole('option',{name:/案例分析商品/}).click();await roomMessage.fill((await roomMessage.inputValue())+'讨论这个案例');
  await btn('发送并请智能体回复').click();
  await workspace.getByRole('log',{name:'群聊记录'}).getByText(/讨论这个案例/).waitFor();
- await page.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').serviceUsage?.some(row=>row.productName==='案例分析商品'));
+ await waitForStored(page,s=>s.serviceUsage?.some(row=>row.productName==='案例分析商品'));
  await btn('查看成员').click();await page.getByRole('dialog',{name:'小组成员'}).getByText(/学生/).first().waitFor();
  await page.getByRole('dialog',{name:'小组成员'}).getByRole('button',{name:'编辑小组'}).click();
  dialog=page.getByRole('dialog',{name:'管理小组讨论'});await dialog.getByLabel('讨论名称').fill('案例讨论组已更新');
  await dialog.getByRole('tab',{name:/智能服务/}).click();await dialog.getByRole('checkbox',{name:/案例分析商品/}).uncheck();
  await dialog.getByRole('button',{name:'保存修改'}).click();await workspace.getByRole('heading',{name:'案例讨论组已更新'}).waitFor();
  assert.equal(await workspace.getByLabel('群聊调用服务').count(),0);
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await readPersistedStore(page);
  assert.equal(saved.marketConversations.filter(c=>c.principalId==='T001'&&c.agentKey==='service:T001:'+id).length,2);
  assert.deepEqual(saved.discussionRooms.find(r=>r.name==='案例讨论组已更新').productKeys,[]);
  assert.ok(saved.serviceUsage.some(u=>u.buyerId==='T001'&&u.points>0));assert.deepEqual(errors,[]);

@@ -23,5 +23,5 @@ export function sendRoomServiceMessage(s:Store,u:User,platform:DiscoverAgent[],r
  if(!existingMessageId&&sent===billed)return s;
  const room=sent.discussionRooms?.find(r=>r.id===roomId);if(!room)return s;
  const last=existingMessageId?room.messages.find(m=>m.id===existingMessageId&&m.senderId===u.id&&m.q===text):room.messages.at(-1);if(!last)return s;
- return {...sent,marketConversations:sent.marketConversations?.filter(c=>c.id!==start.id),discussionRooms:sent.discussionRooms!.map(r=>r.id===roomId?{...r,messages:r.messages.map(m=>m.id===last.id?{...m,serviceReply:{name:entry.name,image:entry.image||replyImage,serviceKey:entry.key,text:answer.text,usageId:usage.id,points:usage.points}}:m)}:r)};
+ return {...sent,marketConversations:sent.marketConversations?.filter(c=>c.id!==start.id||c.principalId!==u.id),discussionRooms:sent.discussionRooms!.map(r=>r.id===roomId?{...r,messages:r.messages.map(m=>m.id===last.id?{...m,serviceReply:{name:entry.name,image:entry.image||replyImage,serviceKey:entry.key,text:answer.text,usageId:usage.id,points:usage.points}}:m)}:r)};
 }

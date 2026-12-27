@@ -1,3 +1,4 @@
+import {useMediaPage} from './commerce-list';
 import {providerKey} from './provider-catalog';
 import {useEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
@@ -79,8 +80,7 @@ export function MediaStudio({store,user,setStore,courseId,onViewArtifacts,onBusy
    if(abort.signal.aborted)setKey('');
   }finally{controller.current=null;setBusy(false);setStopping(false);setConsent(false);if(tokenSpeech||managedMedia)creditsChanged()}
  }
- const history=(store.mediaUsage||[]).filter(u=>u.userId===user.id&&(courseId===undefined||u.courseId===courseId));
- const pages=Math.max(1,Math.ceil(history.length/10)),currentPage=Math.min(historyPage,pages);
+ const {rows:history,pages,current:currentPage,status:mediaStatus}=useMediaPage(store,user.id,historyPage,10,!onViewArtifacts,courseId);
  return <section className="table-wrap" aria-label="媒体生成工作区"><p className="muted">使用管理员开放的模型生成媒体，费用从可用积分扣除。</p>
   <form onSubmit={e=>{e.preventDefault();void send()}}>
    <fieldset disabled={busy||!!accessIssue}>
@@ -110,7 +110,7 @@ export function MediaStudio({store,user,setStore,courseId,onViewArtifacts,onBusy
    {busy&&<p className="muted">停止等待后，供应商仍可能产生费用。</p>}
    {notice&&<p role="status">{notice}</p>}
   </form>
-  {onViewArtifacts?<button type="button" disabled={busy} onClick={onViewArtifacts}>查看教学产物 →</button>:<><h3>生成记录</h3>{history.length?history.slice((currentPage-1)*10,currentPage*10).map((h,i)=><article className="training-table" key={h.id}><strong>{h.modelName} · {mediaTaskLabels[h.task]}</strong><p className="muted">{h.inputTokens!==undefined?'输入 '+h.inputTokens+' / 输出 '+h.outputTokens+' Token':h.units+' '+mediaUnits[h.task]+' × '+h.rate} · 扣除 {h.points.toFixed(4)} 积分 · {new Date(h.time).toLocaleString('zh-CN')}</p><AttachmentView attachment={h.attachment} autoPreview={currentPage===1&&i===0} managePreview/></article>):<p className="muted">暂无生成记录。</p>}</>}
+  {onViewArtifacts?<button type="button" disabled={busy} onClick={onViewArtifacts}>查看教学产物 →</button>:<><h3>生成记录</h3>{mediaStatus??(history.length?history.map((h,i)=><article className="training-table" key={h.id}><strong>{h.modelName} · {mediaTaskLabels[h.task]}</strong><p className="muted">{h.inputTokens!==undefined?'输入 '+h.inputTokens+' / 输出 '+h.outputTokens+' Token':h.units+' '+mediaUnits[h.task]+' × '+h.rate} · 扣除 {h.points.toFixed(4)} 积分 · {new Date(h.time).toLocaleString('zh-CN')}</p><AttachmentView attachment={h.attachment} autoPreview={currentPage===1&&i===0} managePreview/></article>):<p className="muted">暂无生成记录。</p>)}</>}
   {pages>1&&<div className="points-pagination"><span>第 {currentPage}/{pages} 页</span><button disabled={currentPage===1} onClick={()=>setHistoryPage(currentPage-1)}>上一页</button><button disabled={currentPage===pages} onClick={()=>setHistoryPage(currentPage+1)}>下一页</button></div>}
  </section>;
 }

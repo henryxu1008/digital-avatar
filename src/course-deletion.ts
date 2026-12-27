@@ -1,4 +1,6 @@
 import type {Course,Store,User} from './identity.ts';
+import {chatCourseReferenced} from './chat-references.ts';
+import {commerceCourseReferenced} from './commerce-index.ts';
 import {quizReferenceCount} from './quiz-index.ts';
 import {storedLedgerIndex} from './ledger-index.ts';
 import {hiddenCatalogReferences} from './catalog-references.ts';
@@ -23,6 +25,8 @@ export function courseReferenceLabels(s:Store,id:number){
    Object.values(s.personal).some(p=>storedLedgerIndex(p.ledger)?.courses[id])))return true;
   return referencesCourse(value,id);
  }).map(([key])=>labels[key]||'其他关联记录'));
+ if(chatCourseReferenced(s,id))found.add(labels.personal);
+ if(commerceCourseReferenced(s,id))found.add(labels.serviceUsage);
  if(quizReferenceCount(s,id))found.add(labels.quizAttempts);
  return [...found];
 }

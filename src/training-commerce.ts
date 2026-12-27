@@ -1,3 +1,4 @@
+import {serviceProductUsed} from './commerce-index.ts';
 import {prependLedger} from './ledger-index.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User,Ledger} from './identity.ts';
@@ -60,7 +61,7 @@ export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisab
 export function trainingRemovalIssue(s:Store,u:User,id:string):string|undefined{
  if(!productsFor(s,u).some(p=>p.id===id))return '服务不存在或无权访问';
  if((s.pageVisits||[]).some(v=>v.ownerId===u.id&&v.productId===id)||(s.leads||[]).some(l=>l.ownerId===u.id&&l.productId===id))return '已有商品访问或咨询记录，请保留服务并下架';
- if((s.serviceUsage||[]).some(x=>x.ownerId===u.id&&x.productId===id))return '已有会话计量记录，请保留并下架';
+ if(serviceProductUsed(s,u.id,id))return '已有会话计量记录，请保留并下架';
  if((s.feedbackCases||[]).some(c=>c.ownerId===u.id&&c.productId===id))return '已有审核申诉记录，请保留服务';
 }
 export function trainingDraftIssue(s:Store,u:User,d:TrainingProductInput):string|undefined{
