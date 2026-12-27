@@ -1,3 +1,5 @@
+import type {LibraryCommand} from '../../shared/library-api.ts';
+import {courseGraphSchema,graphPath,type GraphCommand} from '../../shared/knowledge-api.ts';
 import {interventionSchema,interventionsSchema,learningSchema,meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
 import type {Command,Me,Receipt} from '../../shared/teaching-api.ts';
 import {experimentBase,experimentPaths,experimentRunSchema,experimentsSchema,type ExperimentCommand} from '../../shared/experiment-api.ts';
@@ -14,9 +16,10 @@ export class TeachingError extends Error{
 }
 
 export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me?:Me,
- signal?:AbortSignal,write?:{id:string;command:Command}):Promise<T>{
+ signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand},current?:{tag:string;data:T}):Promise<T>{
  const headers:Record<string,string>={Accept:'application/json'};
  if(me)headers['X-Teaching-Actor']=actorKey(me);
+ if(current&&!write)headers['If-None-Match']=current.tag;
  if(write){
   headers['Content-Type']='application/json';
   headers['Idempotency-Key']=write.id;
@@ -27,6 +30,7 @@ export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me
   headers,body:write?JSON.stringify(write.command.body):undefined,
   signal:signal?AbortSignal.any([timeout,signal]):timeout,
  });
+ if(current&&!write&&response.status===304&&response.headers.get('etag')===current.tag)return current.data;
  const data=await response.json().catch(()=>null);
  if(!response.ok)throw new TeachingError(response.status,typeof data?.error==='string'?data.error:'教学服务暂时无法响应。');
  return schema.parse(data);
@@ -50,6 +54,8 @@ export const experimentRunPath=(courseId:number,runId:string)=>experimentBase(co
 export function destination(command:Command){
  if(isExperiment(command))return experimentBase(command.courseId)+experimentPaths[command.kind];
  switch(command.kind){
+  case 'graph':return graphPath(command.courseId);
+  case 'restoreGraph':return graphPath(command.courseId)+'/restore';
   case 'batch':return '/assignment-batches';
   case 'deadline':return '/assignments/'+encodeURIComponent(command.assignmentId)+'/deadline';
   case 'submit':return '/works/'+command.workId+'/submissions';
@@ -90,7 +96,7 @@ function experimentContext(command:ExperimentCommand,context:Context){
  return !experiment?.runId||experiment.runId===command.body.runId;
 }
 
-function learningTarget(body:Extract<Command,{courseId:number}>['body']){
+function learningTarget(body:Extract<Exclude<Command,GraphCommand>,{courseId:number}>['body']){
  // A question advances the experiment run. Scheduling creates an assignment.
  // Match these objects before considering the question or template IDs.
  if('runId' in body)return body.runId;
@@ -107,6 +113,10 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
  const {command,id}=attempt;
  if(receipt.requestId!==id||receipt.kind!==command.kind)return false;
  const [target]=receipt.targets;
+ if(command.kind==='graph'||command.kind==='restoreGraph'){
+  return receipt.targets.length===1&&command.courseId===courseId&&target.courseId===courseId&&
+   target.revision===command.body.expectedRevision+1&&!target.learningId&&!target.workId&&!target.assignmentId&&!target.version;
+ }
  if(isExperiment(command)&&!experimentContext(command,context))return false;
  if('courseId' in command){
   const {body}=command;
@@ -155,7 +165,12 @@ async function experimentScope(me:Me,command:ExperimentCommand){
 // allowing a retry, including a student's membership in the teacher's class.
 export async function verifyScope(me:Me,attempt:Attempt,context:Context){
  const {command}=attempt;
- if(isExperiment(command)){
+ if(command.kind==='graph'||command.kind==='restoreGraph'){
+  if(me.role==='教师端'&&context.courseId===command.courseId){
+   const data=await request(graphPath(command.courseId),courseGraphSchema,me);
+   if(data.courseId===command.courseId&&data.canEdit)return;
+  }
+ }else if(isExperiment(command)){
   if(experimentContext(command,context)&&await experimentScope(me,command))return;
  }else if(command.kind==='intervene'){
   const {courseId,body}=command;

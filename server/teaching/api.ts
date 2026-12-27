@@ -1,8 +1,15 @@
+import {getCourseGraph,graphVersions} from './knowledge-graph.ts';
+import {executeLibrary,getLibraryGraph,getLibraryReceipt,libraryVersions,listLibraries,type PublicationPolicy} from './library-graph.ts';
+import {
+ libraryGraphSchema,libraryListSchema,libraryPath,libraryReceiptSchema,libraryScope,libraryVersionsSchema,libraryTag,
+ restoreLibrarySchema,saveLibrarySchema,
+} from '../../shared/library-api.ts';
+import {courseGraphSchema,graphVersionsSchema,saveGraphSchema,restoreGraphSchema} from '../../shared/knowledge-api.ts';
 import {OpenAPIHono,createRoute,z} from '@hono/zod-openapi';
 import {bodyLimit} from 'hono/body-limit';
 import {HTTPException} from 'hono/http-exception';
 import type {Pool} from 'pg';
-import {TeachingError,experimentAdmin,fail} from './context.ts';
+import {TeachingError,experimentAdmin,knowledgeAdmin,fail} from './context.ts';
 import type {Actor} from './context.ts';
 import {me,listWorks,getWork,study} from './read.ts';
 import {learning,quizHistory} from './learning-read.ts';
@@ -37,7 +44,7 @@ const workParams=z.object({workId:integer});
 const pageQuery=z.object({page:integer.default(1),pageSize:integer.max(100).default(50)});
 const daysQuery=z.object({days:z.coerce.number().refine(n=>[7,14,30].includes(n)).default(7)});
 
-export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void){
+export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy){
  const app=new OpenAPIHono<Env>({defaultHook:result=>{
   if(!result.success)fail(400,'请求参数无效，请核对后重试。');
  }}).basePath(prefix);
@@ -60,13 +67,16 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    if(c.req.header('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')fail(400,'请提交 JSON 数据。');
   }
   const actor=authenticate(c.req.raw);
-  if(!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)||!Array.isArray(actor.courseIds)||
+  if(!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)||!Array.isArray(actor.courseIds)||
     !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
    fail(403,'缺少教学授权。');
-  // A platform experiment reviewer does not inherit an instructor's access
-  // to other classroom data. Receipts remain scoped by actor and object.
-  if(actor.role==='管理端'&&!/^\/(?:me|openapi\.json|receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(c.req.path.slice(prefix.length)))
-   fail(403,'实验管理权限不包含此项教学操作。');
+  if(actor.role==='管理端'){
+   const path=c.req.path.slice(prefix.length);
+   // Experiment review and official library governance are independent grants.
+   const library=knowledgeAdmin(actor)&&(path===libraryPath||path.startsWith(libraryPath+'/'));
+   const experiments=experimentAdmin(actor)&&/^\/(?:receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(path);
+   if(path!=='/me'&&path!=='/openapi.json'&&!library&&!experiments)fail(403,'没有此项教学操作的授权。');
+  }
   if(c.req.path!==prefix+'/me'&&c.req.header('x-teaching-actor')!==encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])))
    fail(403,'登录身份已变化，请重新打开教学页面。');
   c.set('actor',actor);
@@ -216,6 +226,71 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   request:{headers:write,params:z.object({assignmentId:z.uuid()}),body:payload(deadlineSchema)},responses:response(receiptSchema)}),
   async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
    {kind:'deadline',assignmentId:c.req.valid('param').assignmentId,body:c.req.valid('json')})),200));
+ const graph='/courses/{courseId}/knowledge-graph' as const;
+ app.openapi(createRoute({method:'get',path:graph,
+  request:{headers,params:courseParams},responses:response(courseGraphSchema)}),
+  async c=>c.json(courseGraphSchema.parse(await getCourseGraph(pool,c.get('actor'),c.req.valid('param').courseId)),200));
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/knowledge-graph/versions',
+  request:{headers,params:courseParams,query:pageQuery},responses:response(graphVersionsSchema)}),async c=>{
+  const {page,pageSize}=c.req.valid('query');
+  return c.json(graphVersionsSchema.parse(await graphVersions(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize)),200);
+ });
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/knowledge-graph/versions/{revision}',
+  request:{headers,params:courseParams.extend({revision:integer})},responses:response(courseGraphSchema)}),async c=>{
+  const {courseId,revision}=c.req.valid('param');
+  return c.json(courseGraphSchema.parse(await getCourseGraph(pool,c.get('actor'),courseId,revision)),200);
+ });
+ app.openapi(createRoute({method:'post',path:graph,
+  request:{headers:write,params:courseParams,body:payload(saveGraphSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'graph',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/knowledge-graph/restore',
+  request:{headers:write,params:courseParams,body:payload(restoreGraphSchema)},responses:response(receiptSchema)}),
+  async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'restoreGraph',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
+ const libraryParams=z.object({libraryId:z.uuid()});
+ const library=`${libraryPath}/{libraryId}` as const;
+ app.openapi(createRoute({method:'get',path:libraryPath,
+  request:{headers,query:pageQuery.extend({scope:libraryScope})},responses:response(libraryListSchema)}),async c=>{
+  const {scope,page,pageSize}=c.req.valid('query');
+  return c.json(libraryListSchema.parse(await listLibraries(pool,c.get('actor'),scope,page,pageSize,publicationCheck)),200);
+ });
+ app.openapi(createRoute({method:'get',path:`${libraryPath}/receipts/{requestId}`,
+  request:{headers,params:z.object({requestId:z.uuid()})},responses:response(libraryReceiptSchema)}),
+  async c=>c.json(libraryReceiptSchema.parse(await getLibraryReceipt(pool,c.get('actor'),c.req.valid('param').requestId)),200));
+ app.openapi(createRoute({method:'get',path:library,
+  request:{headers:headers.extend({'if-none-match':z.string().optional()}),params:libraryParams},
+  responses:{...response(libraryGraphSchema),304:{description:'Unchanged authorized library'}}}),async c=>{
+  // Resolve the account, current visibility and policy even when the client
+  // already has this revision open. Never revalidate a withdrawn projection.
+  const data=await getLibraryGraph(pool,c.get('actor'),c.req.valid('param').libraryId,undefined,publicationCheck);
+  const tag=libraryTag(data);
+  c.header('ETag',tag);
+  if(c.req.header('if-none-match')===tag)return c.body(null,304);
+  return c.json(libraryGraphSchema.parse(data),200);
+ });
+ app.openapi(createRoute({method:'get',path:`${library}/versions`,
+  request:{headers,params:libraryParams,query:pageQuery},responses:response(libraryVersionsSchema)}),async c=>{
+  const {page,pageSize}=c.req.valid('query');
+  return c.json(libraryVersionsSchema.parse(await libraryVersions(pool,c.get('actor'),c.req.valid('param').libraryId,page,pageSize)),200);
+ });
+ app.openapi(createRoute({method:'get',path:`${library}/versions/{revision}`,
+  request:{headers,params:libraryParams.extend({revision:integer})},responses:response(libraryGraphSchema)}),async c=>{
+  const {libraryId,revision}=c.req.valid('param');
+  return c.json(libraryGraphSchema.parse(await getLibraryGraph(pool,c.get('actor'),libraryId,revision)),200);
+ });
+ app.openapi(createRoute({method:'post',path:libraryPath,
+  request:{headers:write,body:payload(saveLibrarySchema)},responses:response(libraryReceiptSchema)}),
+  async c=>c.json(libraryReceiptSchema.parse(await executeLibrary(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'create',body:c.req.valid('json')},publicationCheck)),200));
+ app.openapi(createRoute({method:'post',path:library,
+  request:{headers:write,params:libraryParams,body:payload(saveLibrarySchema)},responses:response(libraryReceiptSchema)}),
+  async c=>c.json(libraryReceiptSchema.parse(await executeLibrary(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'save',libraryId:c.req.valid('param').libraryId,body:c.req.valid('json')},publicationCheck)),200));
+ app.openapi(createRoute({method:'post',path:`${library}/restore`,
+  request:{headers:write,params:libraryParams,body:payload(restoreLibrarySchema)},responses:response(libraryReceiptSchema)}),
+  async c=>c.json(libraryReceiptSchema.parse(await executeLibrary(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'restore',libraryId:c.req.valid('param').libraryId,body:c.req.valid('json')})),200));
  app.doc31('/openapi.json',{openapi:'3.1.0',info:{title:'Teaching',version:'1.0.0'}});
  return app;
 }

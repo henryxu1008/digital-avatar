@@ -1,0 +1,36 @@
+/* The portal is outside the board hidden while an identity change is checked. */
+body:has(.rt > [hidden]) .kg-remote {display:none}
+.kg-remote {
+ position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+ font:15px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+.kg-remote,.kg-remote * {box-sizing:border-box;min-width:0}
+.kg-remote :where(button,input,select,textarea) {
+ font:inherit;border:1px solid #dce1ea;border-radius:8px;padding:8px 12px;background:#fff;color:inherit
+}
+.kg-remote button {cursor:pointer}
+.kg-remote .kg-head button {flex:none}
+.kg-remote .kg-actions {flex-wrap:wrap;margin-left:auto}
+.kg-remote .kg-bar small {overflow-wrap:anywhere}
+.kg-remote .kg-info {
+ background:#fff7e5;color:#744307;font-size:13px;display:flex;align-items:center;gap:10px;
+ flex-wrap:wrap;padding:8px 18px;overflow:auto;max-height:28%;
+}
+.kg-remote .kg-info button {padding:5px 10px}
+.kg-history {display:flex;flex-direction:column;min-height:0}
+.kg-history h3 {margin:0}
+.kg-history .kg-scroll {padding-top:0}
+.kg-history .rt-page {margin:20px auto;display:flex;align-items:center;gap:12px;justify-content:center}
+.kg-version {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 4px;border-bottom:1px solid var(--kg-border)}
+.kg-version b {background:#e0f5ef;color:#057462;border-radius:5px;font-size:12px;padding:4px 8px;margin-left:10px}
+.kg-version p {margin:5px 0}
+.kg-version button {color:#5346b2;flex:none}
+.kg-version small {color:var(--kg-muted);font-size:13px}
+.kg-version strong+small {margin-left:10px}
+.kg-remote .kg-practice {min-height:0}
+.kg-practice .rt-panel {margin-top:12px}
+@media (max-width:760px) {
+ .kg-remote .kg-actions {gap:4px}
+ .kg-remote .kg-actions button {padding-inline:7px}
+ .kg-remote .kg-actions button svg {display:none}
+}

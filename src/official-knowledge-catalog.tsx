@@ -1,3 +1,4 @@
+import {KnowledgeGraphButton} from './knowledge-graph-button';
 import {useEffect,useMemo,useState} from 'react';
 import type {ReactNode} from 'react';
 import type {Store} from './identity';
@@ -50,7 +51,7 @@ export function OfficialKnowledgeCatalog({store,nav,onAvatars}:{store:Store;nav:
    <div className="knowledge-detail-head"><h2>{base.name}</h2><p>{base.intro||'暂无简介'}</p><small>官方知识库 · 只读</small></div>
    {entry?<section className="official-catalog-document"><button onClick={()=>setEntryId('')}>← 返回资料列表</button>
     <h3>{entry.title}</h3><p>{entry.content}</p></section>:<>
-    <div className="knowledge-list-heading"><h2>开放资料 <span>{base.entries.length}</span></h2>
+    <div className="knowledge-list-heading"><h2>开放资料 <span>{base.entries.length}</span></h2><KnowledgeGraphButton scope="public" store={store} baseId={base.id} onSource={setEntryId}/>
      <input type="search" aria-label="搜索官方资料" placeholder="搜索资料名称或正文" value={entryQuery} onChange={e=>{setEntryQuery(e.target.value);setEntryPage(1)}}/></div>
     <div className="official-catalog-entries">{entries.slice((currentEntry-1)*20,currentEntry*20).map(e=><button key={e.id} onClick={()=>{setEntryId(e.id);setNotice('')}}><span>{e.title}</span><small>查看正文 →</small></button>)}</div>
     {!entries.length&&<p className="official-catalog-hint">{base.entries.length?'没有匹配的资料。':'此知识库暂无开放资料。'}</p>}

@@ -1,3 +1,4 @@
+import {KnowledgeGraphButton} from './knowledge-graph-button';
 import {ModelTestResponse} from './model-test-response';
 import {teachingQuestionLimit,teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
 import {courseDisplayLabel} from './course-display';
@@ -38,7 +39,7 @@ import {exportTeachingOutlinePpt,printTeachingOutlinePdf} from './teaching-outli
 import {Eye,FileText} from 'lucide-react';
 import './teacher-teaching-workspace.css';
 
-type Props={store:Store;user:User;course:Course;initialStudyInsightDays?:ClassStudyDays;courses:Course[];onCourse:(id:number)=>void;saveStore:(next:Store)=>boolean;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onTool:(page:string,id:number)=>void;onNote:(id:string)=>void;onQA:(id:string,version:number)=>void;onCreateQA:(draft:{question:string;answer:string;source:string;requestIds?:string[];courseId?:number})=>void;onCreateQuiz:(draft:{question:string;material:string;explanation:string;point?:string;options?:string[];correct?:number})=>void};
+type Props={commitGraph:(next:Store)=>void;leaveGuard?:import('./use-management-leave-guard').ManagementLeaveGuard;store:Store;user:User;course:Course;initialStudyInsightDays?:ClassStudyDays;courses:Course[];onCourse:(id:number)=>void;saveStore:(next:Store)=>boolean;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;onTool:(page:string,id:number)=>void;onNote:(id:string)=>void;onQA:(id:string,version:number)=>void;onCreateQA:(draft:{question:string;answer:string;source:string;requestIds?:string[];courseId?:number})=>void;onCreateQuiz:(draft:{question:string;material:string;explanation:string;point?:string;options?:string[];correct?:number})=>void};
 const modes=['备课','出题','答疑','批阅','学情分析'] as const;
 const reviewPromptPrefix='请基于已选课程资料整理定向复习建议：';
 const scene:Record<typeof modes[number],string>={备课:'课前预习',出题:'考前冲刺',答疑:'课堂答疑',批阅:'作业辅导',学情分析:'学情分析'};
@@ -69,7 +70,7 @@ function teachingAnswer(m:{mode:string;a:string;qaRef?:unknown;documentRef?:unkn
  return m.qaRef||m.documentRef?m.a+'\n\n'+guidance[selected]:'未匹配到课程原文或已发布问答。请补充具体知识点，或检查所选资料。\n\n'+guidance[selected];
 }
 
-export function TeacherTeachingWorkspace({store,user,course,initialStudyInsightDays,courses,onCourse,setStore,saveStore,notify,onTool,onNote,onQA,onCreateQA,onCreateQuiz}:Props){
+export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,course,initialStudyInsightDays,courses,onCourse,setStore,saveStore,notify,onTool,onNote,onQA,onCreateQA,onCreateQuiz}:Props){
  const storageKey='teacher-workspace:'+user.id+':'+course.id;
  const [initial]=useState(()=>{
   try{const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(saved){
@@ -397,7 +398,7 @@ export function TeacherTeachingWorkspace({store,user,course,initialStudyInsightD
    <div className="teach-course-context"><label><span>授课课程</span><select aria-label="教学工作台课程" disabled={busy} value={course.id} onChange={e=>onCourse(Number(e.target.value))}>{courses.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}</select></label>
    <span className="teach-class">授课班级 · {cls?.name||'未分配'}</span></div></header>
    <div className={'teach-grid'+(toolsOpen?' teach-tools-open':'')}>
-   <section className="teach-panel teach-sources"><h2>课程与资料</h2><p className="teach-hint">勾选本次使用的资料 · 已选 {sources.length} / 可用 {availableSources.length}</p>
+   <section className="teach-panel teach-sources"><div className="kg-source-head"><h2>课程与资料</h2><KnowledgeGraphButton leaveGuard={leaveGuard} commitGraph={next=>{commitGraph(next);latestStore.current=next}} scope="course" store={store} user={user} courseId={course.id} onSource={name=>setPreview({name})}/></div><p className="teach-hint">勾选本次使用的资料 · 已选 {sources.length} / 可用 {availableSources.length}</p>
     {!!course.materials.length&&<><input className="teach-source-search" aria-label="搜索课程资料" placeholder="搜索资料、书名或章节" value={sourceQuery} onChange={e=>setSourceQuery(e.target.value)}/><div className="teach-source-actions"><button disabled={busy||!visibleSources.some(m=>!sources.includes(m))} onClick={selectVisible}>{sourceQuery.trim()?'全选结果':'全选'}</button><button disabled={busy||!sources.length} onClick={()=>setSources([])}>清空选择</button>{sourceQuery&&<button onClick={()=>setSourceQuery('')}>清除搜索</button>}</div></>}
     <div className="teach-source-list">
     {filteredBooks.map(b=><div className="teach-book" key={b.book}><h3>{b.book}</h3>{b.chapters.map(ch=>{const files=(books.find(x=>x.book===b.book)?.chapters.find(x=>x.chapter===ch.chapter)?.files||[]).filter(n=>!!course.materialAssets?.[n]);return <div key={ch.chapter}><div className="teach-chapter-head"><h4>{ch.chapter}</h4>{files.length>1&&<button disabled={busy} onClick={()=>toggleGroup(files)}>{files.every(n=>sources.includes(n))?'取消本章':'选择本章'}</button>}</div>{ch.files.map(sourceRow)}</div>})}</div>)}
@@ -469,7 +470,7 @@ export function TeacherTeachingWorkspace({store,user,course,initialStudyInsightD
     {!!notes.length&&<button onClick={()=>onTool('学习笔记',course.id)}>查看备课笔记 →</button>}
    </section>
   </div>
-  {preview&&<CourseDocumentPreview course={course} name={preview.name} initialLabel={preview.label} onClose={()=>setPreview(null)} studyLabel="引用本页提问" onStudy={section=>citeSection(preview.name,section)}/>}
+  {preview&&<CourseDocumentPreview course={course} name={preview.name} initialLabel={preview.label} onClose={()=>setPreview(null)} studyLabel="引用本页提问" onStudy={busy?undefined:section=>citeSection(preview.name,section)}/>}
   {draft&&<TeachingDraftDialog draft={draft} onChange={changeDraft} onClose={()=>setDraft(null)} onDiscard={()=>{setDraft(null);setSavedDraft(null)}} onSave={saveDraft}/>}
  </div>;
 }

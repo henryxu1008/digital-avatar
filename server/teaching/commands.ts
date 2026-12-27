@@ -1,3 +1,4 @@
+import {authorizedGraphCourse,recordGraph} from './knowledge-graph.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {buildPaper,gradePaper,validateAnswers,type PaperItem,type QuestionSource} from '../../shared/assignment-rules.ts';
@@ -25,7 +26,7 @@ function isIntervention(command:Command):command is InterventionCommand{
   command.kind==='retest'||command.kind==='feedback';
 }
 
-function digest(command:Command){
+export function digest(command:unknown){
  // Object key order is immaterial. Array order (especially options) is part of the request.
  const json=JSON.stringify(command,(_,value:unknown)=>{
   if(!value||typeof value!=='object'||Array.isArray(value))return value;
@@ -43,6 +44,7 @@ async function coursesFor(client:PoolClient,actor:Actor,ids:number[]){
 async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):Promise<CourseRow[]>{
  if(isExperiment(command))return [await authorizeExperimentCommand(client,actor,command)];
  if(isIntervention(command))return [await authorizeInterventionCommand(client,actor,command)];
+ if(command.kind==='graph'||command.kind==='restoreGraph')return [await authorizedGraphCourse(client,actor,command.courseId)];
  if('courseId' in command)return [await authorizeLearning(client,actor,command)];
  if(actor.role!==(command.kind==='submit'?'学生端':'教师端'))fail(404,'教学资源不存在。');
  if(command.kind==='batch')return coursesFor(client,actor,command.body.targets.map(t=>t.courseId));
@@ -219,6 +221,7 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,input:Comma
   }
   const targets=isExperiment(command)?await recordExperiment(client,actor,courses[0],command):
    isIntervention(command)?await recordIntervention(client,actor,courses[0],command):
+   command.kind==='graph'||command.kind==='restoreGraph'?await recordGraph(client,actor,courses[0],command):
    'courseId' in command?await recordLearning(client,actor,courses[0],command):
    command.kind==='batch'?await batch(client,actor,courses,command.body):
    command.kind==='deadline'?await deadline(client,courses[0],command):

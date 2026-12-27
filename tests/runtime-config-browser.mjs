@@ -1,20 +1,27 @@
 import {legacySeedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 
-const origin='http://127.0.0.1:4299';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4299','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('runtime-config'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage(),errors=[];
- page.on('pageerror',e=>errors.push(e.message));
- await page.goto(origin);
- await page.evaluate(store=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')},legacySeedStore());
- await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('全局配置'));await page.reload();
- await page.getByRole('heading',{name:'全局运行配置'}).waitFor();
+ page.setDefaultNavigationTimeout(60000);
+ page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+ page.on('requestfailed',r=>{
+  if(r.resourceType()==='script')console.error('Module failed',new URL(r.url()).pathname,r.failure()?.errorText);
+ });
+ // Seed before the async application bootstrap. Reloads must retain later edits.
+ await page.addInitScript(store=>{
+  if(localStorage.getItem('digital-avatar-demo-v2')!==null)return;
+  localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));
+  sessionStorage.setItem('digital-avatar-session-v2','A001');
+ },legacySeedStore());
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('全局配置'),{waitUntil:'domcontentloaded'});
+ await page.getByRole('heading',{name:'全局运行配置'}).waitFor({timeout:60000});
+ assert.equal(await page.evaluate(()=>sessionStorage.getItem('digital-avatar-session-v2')),'A001');
  const limit=page.getByRole('spinbutton',{name:'对话附件大小'});
  assert.equal(await limit.inputValue(),'10');
  await limit.fill('0');
@@ -90,4 +97,4 @@ try{
  assert.match(repaired.audits[0].action,/恢复损坏/);
  assert.deepEqual(errors,[]);
  console.log('Runtime configuration browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

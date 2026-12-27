@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readdir,readFile} from 'node:fs/promises';
 import type {Pool,PoolClient} from 'pg';
-import {experimentAdmin,fail,type Actor} from './context.ts';
+import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
  const client=await pool.connect();
@@ -61,7 +61,7 @@ export type CourseRow={
 };
 
 export async function account(client:PoolClient,actor:Actor):Promise<{name:string}>{
- if(actor.role==='管理端'&&!experimentAdmin(actor))fail(403,'缺少实验项目和终验授权。');
+ if(actor.role==='管理端'&&!experimentAdmin(actor)&&!knowledgeAdmin(actor))fail(403,'缺少教学授权。');
  const {rows}=await client.query<{name:string}>(
   'SELECT name FROM teaching.accounts WHERE iss=$1 AND id=$2 AND role=$3 AND enabled',
   [actor.iss,actor.sub,actor.role]);

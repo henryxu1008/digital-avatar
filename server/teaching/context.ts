@@ -5,6 +5,10 @@ export function experimentAdmin(actor:Actor){
   actor.permissions.includes('experiments:manage')&&actor.permissions.includes('experiments:finalize');
 }
 
+export function knowledgeAdmin(actor:Actor){
+ return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('knowledge:manage');
+}
+
 export class TeachingError extends Error{
  readonly status:number;
  constructor(status:number,message:string){

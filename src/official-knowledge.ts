@@ -6,7 +6,7 @@ import {splitKnowledgeSections} from './personal-knowledge.ts';
 import {contentBlocked} from './content-safety.ts';
 
 export type OfficialKnowledgeEntry={id:string;title:string;content:string;sections:DocumentSection[];asset?:MaterialAsset;enabled:boolean;createdAt:string;updatedAt:string;updatedBy:string;hitCount:number;indexLimited?:boolean};
-export type OfficialKnowledge={id:string;name:string;intro:string;visibility:'公开使用'|'内部使用';enabled:boolean;entries:OfficialKnowledgeEntry[];createdAt:string;updatedAt:string;updatedBy:string;indexRebuiltAt?:string};
+export type OfficialKnowledge={id:string;name:string;intro:string;visibility:'公开使用'|'内部使用';enabled:boolean;entries:OfficialKnowledgeEntry[];createdAt:string;updatedAt:string;updatedBy:string;indexRebuiltAt?:string;knowledgeModel?:import('./knowledge-model.ts').KnowledgeModel};
 const allowed=(s:Store,u:User)=>canManageAdminPage(s,u,'知识库治理');
 const now=()=>new Date().toISOString();
 function rebuildSections(e:{content:string;sections?:DocumentSection[]}):DocumentSection[]{

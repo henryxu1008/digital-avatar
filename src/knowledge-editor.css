@@ -1,0 +1,61 @@
+.kg-bar,.kg-actions,.kg-switch,.kg-entry,.kg-list-title {display:flex;align-items:center;gap:8px}
+.kg-bar {justify-content:space-between;flex-wrap:wrap;padding:10px 20px;border-bottom:1px solid var(--kg-border)}
+.kg-bar small,.kg-entry small {color:var(--kg-muted);font-size:12px}
+.kg-switch {background:#f2f3f9;padding:3px;border-radius:10px;gap:2px}
+.kg-bar button,.kg-editor button {display:inline-flex;align-items:center;justify-content:center;font-size:13px;gap:5px;padding:8px 12px}
+.kg-switch button {border:0;background:transparent;padding:7px 13px}
+.kg-switch button[aria-pressed=true] {background:#fff;color:#5346c0;font-weight:600;box-shadow:0 1px 4px #30285a15}
+.kg-saved {font-size:13px;color:#08776c}
+.kg-bar .kg-manage,.kg-list-title button {color:#5346b2;background:#f4f2ff;border:1px solid #ddd6fc;font-weight:600}
+.kg-legend .kg-pre,.kg-entry .kg-pre {color:#6243b7}
+.kg-legend .kg-dep,.kg-entry .kg-dep {color:#9e4d0d}
+.kg-legend :is(.kg-pre,.kg-dep)::before {content:"";width:22px;border-top:2px solid #7254d3}
+.kg-legend .kg-dep::before {border-top:dashed 2px #bd640f}
+.kg-order {padding:0;list-style:none;counter-reset:point;margin:10px 0}
+.kg-order li {display:flex;gap:8px;align-items:center;padding:2px 0;counter-increment:point}
+.kg-order li::before {content:counter(point);display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:50%;color:#5547b4;background:#f0edff;font-size:12px;font-weight:600}
+.kg-order button {min-width:0;overflow-wrap:anywhere;text-align:left;color:#343f57;border:0;background:transparent;font-size:14px;padding:6px 8px}
+.kg-order button[aria-current=step],.kg-entry button[aria-pressed=true] {color:#05695e;background:#e1f5ee}
+.kg-editing {grid-template-columns:minmax(0,1fr) clamp(336px,32vw,390px)}
+.kg-editor .kg-scroll {padding:18px 20px 20px}
+.kg-actions {justify-content:flex-end}
+.kg-dialog .kg-actions button.primary {color:#fff;background:#6053c9;border:1px solid #6053c9}
+.kg-dialog .kg-actions button.primary:not(:disabled):hover {background:#5344b8}
+.kg-dialog button:disabled {cursor:not-allowed;opacity:.5}
+.kg-list-title {justify-content:space-between}
+.kg-list-title h3,.kg-fields h3 {margin:0;font-size:17px}
+.kg-entry {padding:10px 0;border-bottom:1px solid #eef0f7;gap:4px;font-size:14px}
+.kg-entry small {display:block;margin:3px 0}
+.kg-entry>span,.kg-entry-name {min-width:0;flex:1;line-height:1.55;color:#303a55;overflow-wrap:anywhere}
+.kg-entry>span svg {vertical-align:middle;color:var(--kg-muted)}
+.kg-entry button {border:0;padding:8px}
+.kg-entry .kg-entry-name {justify-content:flex-start;text-align:left;font-size:14px}
+.kg-entry button:last-child:not(:only-of-type):hover {color:#ae314d;background:#fff0ef}
+.kg-fields,.kg-fields label {display:grid;gap:14px}
+.kg-fields label {color:#45506b;font-size:14px;gap:7px}
+.kg-fields :is(input,textarea,select) {font-size:14px;width:100%;min-width:0;line-height:1.55;resize:vertical}
+.kg-fields textarea {min-height:95px}
+.kg-fields p {margin:0;background:#f7f8fd;padding:10px 13px;border-radius:9px}
+.kg-start {display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:13px;color:var(--kg-muted)}
+.kg-start strong {color:#303a55;font-size:16px}
+.kg-start svg {color:#6656c5}
+.kg-editor .kg-error {margin:8px 16px 16px;color:#a22c41;font-size:13px;background:#fff3f5;border-radius:8px;line-height:1.6;padding:9px 12px}
+@media(max-width:760px){
+ .kg-bar {padding:8px 12px;gap:6px}
+ .kg-bar button {font-size:12px;padding:7px 9px}
+ .kg-bar small {flex:1;min-width:110px}
+ .kg-editing {grid-template-columns:1fr;grid-template-rows:minmax(0,36%) minmax(0,1fr)}
+ .kg-editor .kg-scroll {padding:12px 14px}
+ .kg-editing .kg-hint {display:none}
+ .kg-start {gap:3px}
+ .kg-start svg {width:24px;height:24px}
+ .kg-editing:has(.kg-fields) {grid-template-rows:0 minmax(0,1fr)}
+ .kg-editing:has(.kg-fields) .kg-scene {visibility:hidden}
+ .kg-fields :is(input,textarea,select) {font-size:16px}
+ .kg-editor-bar .kg-actions {margin-left:auto;gap:5px}
+ .kg-editor-bar button {padding-inline:7px}
+}
+@media(max-height:480px) and (min-width:540px){
+ .kg-body.kg-editing {grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:minmax(0,1fr)}
+ .kg-body.kg-editing .kg-scene {visibility:visible}
+}

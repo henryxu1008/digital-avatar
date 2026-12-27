@@ -2,13 +2,13 @@ import type {Pool,PoolClient} from 'pg';
 import type {Me,Study,TeachingCourse,WorkDetail,WorksPage,WorkSummary} from '../../shared/teaching-api.ts';
 import {projectAssignmentItems,type PaperGrades,type PaperItem} from '../../shared/assignment-rules.ts';
 import {account,authorizeCourse,identityCourses,authorizeWork,roster,snapshot} from './db.ts';
-import {fail,type Actor} from './context.ts';
+import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
 import {interventionEffect} from './intervention-read.ts';
 
 export function me(pool:Pool,actor:Actor):Promise<Me>{
  return snapshot(pool,async client=>{
   const user=await account(client,actor);
-  const courses=await identityCourses(client,actor);
+  const courses=actor.role==='管理端'&&!experimentAdmin(actor)?[]:await identityCourses(client,actor);
   const labels=new Map<number,TeachingCourse['questions']>();
   const pending=new Map<number,number>();
   if(actor.role==='学生端'&&courses.length){
@@ -28,7 +28,8 @@ export function me(pool:Pool,actor:Actor):Promise<Me>{
     labels.set(course_id,list);
    }
   }
-  return {school:actor.iss,userId:actor.sub,name:user.name,role:actor.role,courses:courses.map(c=>({
+  return {school:actor.iss,userId:actor.sub,name:user.name,role:actor.role,
+   ...(knowledgeAdmin(actor)?{knowledgeManager:true as const}:{}),courses:courses.map(c=>({
    id:c.course_id,name:c.name,className:c.class_name,term:c.term,groupId:c.group_id,phase:c.phase,
    rosterVersion:c.roster_version,bankVersion:c.bank_version,pendingInterventions:pending.get(c.course_id)??0,
    questions:labels.get(c.course_id)??[]

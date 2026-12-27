@@ -2,6 +2,7 @@ import {serviceSharing} from './service-sharing.mjs';
 import {communityLearning} from './community-learning.mjs';
 import {communityPublications} from './community-publications.mjs';
 import {serverSafety} from './content-safety.mjs';
+import {matchSafety} from '../src/safety-engine.mjs';
 import {createPaymentService} from './payments.mjs';
 import {createOperations} from './operations.mjs';
 import http from 'node:http';
@@ -39,8 +40,22 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway=
  const teachingWallet=env.TEACHING_DATABASE_URL&&env.SKILL_SESSION_ISSUER&&
   (redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)?
   {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env)}:undefined;
+ // Only identical publication rules may reuse catalog verdicts. Never cache
+ // account or library grants, or the text being reviewed.
+ let libraryPolicy;
+ const publicationCheck=env.CONTENT_SAFETY_DB?()=>{
+  const snapshot=serverSafety(env).read(),scope='公开发布';
+  const rules=snapshot.rules.filter(rule=>rule.enabled&&rule.scope===scope);
+  if(!rules.length||!snapshot.policies[scope].enabled)return;
+  const key=JSON.stringify([snapshot.policies[scope],rules]);
+  if(libraryPolicy?.key!==key){
+   const check=text=>matchSafety(rules,snapshot.policies,text,scope).blocked;
+   libraryPolicy={key,check:Object.assign(check,{cacheKey:{}})};
+  }
+  return libraryPolicy.check;
+ }:undefined;
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
-  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet));
+  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck));
  let chat;
  const courseChat=env.TEACHING_DATABASE_URL?async()=>chat??=(await teachingService()).chat(
   env.SKILL_SESSION_ISSUER,redis??redisClient(env)):undefined;

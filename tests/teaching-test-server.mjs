@@ -69,8 +69,9 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
   const value=encode({alg:'HS256'})+'.'+encode(actor);
   return value+'.'+createHmac('sha256',secret).update(value).digest('base64url');
  }
- async function login(context,sub){
-  await context.addCookies([{url:origin,name:'skill_session',value:token(claims(sub)),httpOnly:true,sameSite:'Strict'}]);
+ async function login(context,sub,overrides={}){
+  const actor={...claims(sub),...overrides};
+  await context.addCookies([{url:origin,name:'skill_session',value:token(actor),httpOnly:true,sameSite:'Strict'}]);
  }
  async function request(sub,path,{body,key=randomUUID(),overrides={},headers={},binary=false}={}){
   const actor={...claims(sub),...overrides};
@@ -82,6 +83,7 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
    body:body===undefined?undefined:JSON.stringify(body),
   });
   const response={status:result.status,cache:result.headers.get('cache-control')};
+  if(result.status===304)return {...response,headers:result.headers,data:null};
   if(binary&&result.ok)return {...response,headers:result.headers,data:Buffer.from(await result.arrayBuffer())};
   return {...response,data:await result.json()};
  }
