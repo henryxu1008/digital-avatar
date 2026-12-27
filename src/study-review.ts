@@ -2,7 +2,7 @@ import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,scopedState} from './identity.ts';
 import {assignmentMistakes,formatItemAnswer} from './assignment-items.ts';
 import {studyEvidence} from './study-evidence.ts';
-import {studentQuestions} from './course-quiz.ts';
+import {studentQuestions,quizAttemptAnswer,quizAttemptExpectedAnswer,quizAttemptIsCorrect} from './course-quiz.ts';
 import {artifactsFor} from './learning-artifacts.ts';
 import type {QuizAttempt} from './course-quiz.ts';
 export type ReviewRecord={startedAt:string;reviewedAt?:string};
@@ -18,8 +18,8 @@ export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[],at
  const latest=(id:string,version?:number)=>attempts.filter(a=>a.questionId===id&&(version===undefined||a.version===version)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
  const status=(id:string,testIds:string[],since?:string,quizVersion?:number):ReviewStatus=>{
  const r=records[id],start=r?.startedAt||since;
- if(start&&testIds.length&&testIds.every(qid=>{const q=questions.find(q=>q.id===qid),a=latest(qid,quizVersion??q?.version);return !!a&&a.createdAt>=start&&a.selected===a.correct}))return '已通过自测';
- if(r?.reviewedAt&&testIds.some(qid=>{const a=latest(qid,quizVersion??questions.find(q=>q.id===qid)?.version);return !!a&&a.createdAt>r.reviewedAt!&&a.selected!==a.correct}))return '待复习';
+ if(start&&testIds.length&&testIds.every(qid=>{const q=questions.find(q=>q.id===qid),a=latest(qid,quizVersion??q?.version);return !!a&&a.createdAt>=start&&quizAttemptIsCorrect(a)}))return '已通过自测';
+ if(r?.reviewedAt&&testIds.some(qid=>{const a=latest(qid,quizVersion??questions.find(q=>q.id===qid)?.version);return !!a&&a.createdAt>r.reviewedAt!&&!quizAttemptIsCorrect(a)}))return '待复习';
  return r?.reviewedAt?(testIds.length?'待自测验证':'已完成复习'):r?'复习中':'待复习';
  };
  for(const a of assignmentMistakes(works.filter(w=>w.courseId===cid))){
@@ -31,11 +31,11 @@ export function reviewRows(s:Store,viewer:User,studentId:string,cids:number[],at
  for(const a of attempts){const k=a.questionId+':'+a.version;groups.set(k,[...(groups.get(k)||[]),a])}
  for(const list of groups.values()){
  const sorted=[...list].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),last=sorted[0],id='quiz:'+cid+':'+last.questionId+':'+last.version;
- const wrong=sorted.find(a=>a.selected!==a.correct);if(!wrong&&!records[id])continue;
+ const wrong=sorted.find(a=>!quizAttemptIsCorrect(a));if(!wrong&&!records[id])continue;
  const a=wrong||last,live=questions.some(q=>q.id===a.questionId&&q.version===a.version),testIds=live?[a.questionId]:[];const studioArtifactId=artifactsFor(s,u).find(x=>x.courseId===cid&&x.studio?.kind==='自测题'&&a.questionId.startsWith('studio:'+x.id+':'))?.id;
  // A corrected attempt verifies this particular question, never an entire chapter.
- const r=records[id];const state=last.selected===last.correct&&(wrong||r)?'已通过自测':r&&last.createdAt>r.startedAt&&(r.reviewedAt?last.createdAt>r.reviewedAt:true)?'待复习':status(id,testIds,a.createdAt,a.version);
- rows.push({id,courseId:cid,material:a.material,point:a.point,title:a.question,source:'自主自测',sourceTitle:a.point,answer:a.options[a.selected],reference:a.options[a.correct],explanation:a.explanation,quizId:a.questionId,quizVersion:a.version,studioArtifactId,status:state,testIds});
+ const r=records[id];const state=quizAttemptIsCorrect(last)&&(wrong||r)?'已通过自测':r&&last.createdAt>r.startedAt&&(r.reviewedAt?last.createdAt>r.reviewedAt:true)?'待复习':status(id,testIds,a.createdAt,a.version);
+ rows.push({id,courseId:cid,material:a.material,point:a.point,title:a.question,source:'自主自测',sourceTitle:a.point,answer:quizAttemptAnswer(a),reference:quizAttemptExpectedAnswer(a),explanation:a.explanation,quizId:a.questionId,quizVersion:a.version,studioArtifactId,status:state,testIds});
  }
  }
  const order:Record<ReviewStatus,number>={'待复习':0,'复习中':1,'待自测验证':2,'已完成复习':3,'已通过自测':4};

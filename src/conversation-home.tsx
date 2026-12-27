@@ -173,9 +173,8 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  function updateGeneralDraft(change:Partial<typeof generalDraft>){setGeneralDrafts(old=>({...old,[selection]:{...(old[selection]||{text:'',file:null,listening:false}),...change}}))}
  const entryKey=session?.agentKey||selection;
  const room=rooms.find(r=>'room:'+r.id===selection),target=targets.find(t=>t.key===selection);
- const canLeaveRequest=()=>!modelBusy||window.confirm('当前回复正在生成。离开将停止等待，服务商可能已产生费用。是否继续？');
- useEffect(()=>{if(!modelBusy||!leaveGuard)return;const guard=()=>window.confirm('当前回复正在生成。离开将停止等待，服务商可能已产生费用。是否继续？');leaveGuard.current=guard;return()=>{if(leaveGuard.current===guard)leaveGuard.current=null}},[modelBusy,leaveGuard]);
- useEffect(()=>{if(!modelBusy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[modelBusy]);
+ const canLeaveRequest=()=>!modelBusy||window.confirm('当前回复会继续在后台生成，返回会话后可查看。是否离开？');
+ useEffect(()=>{if(!modelBusy||!leaveGuard)return;const guard=()=>window.confirm('当前回复会继续在后台生成，返回会话后可查看。是否离开？');leaveGuard.current=guard;return()=>{if(leaveGuard.current===guard)leaveGuard.current=null}},[modelBusy,leaveGuard]);
  function leaveNewDraft(){
   if(selection||(!hasNewContent&&!newListening))return true;
   if(!window.confirm('当前新会话有未发送内容。切换会话将清空这些内容，是否继续？'))return false;

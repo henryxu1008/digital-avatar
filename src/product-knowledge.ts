@@ -3,9 +3,19 @@ import {activeUser,courseIds} from './identity.ts';
 import {knowledgeFor,knowledgeAvatarIds,knowledgeSourceIssue,knowledgeSegments} from './personal-knowledge.ts';
 import type {TrainingProduct} from './training-commerce.ts';
 import {isPersonalUser} from './personal-access.ts';
+import {contentBlocked} from './content-safety.ts';
 
 export type ProductKnowledgeGrant={baseId:string;entryId:string;updatedAt:string;publicReleaseConfirmedAt?:string};
 type ProductScope=Pick<TrainingProduct,'avatarId'|'policy'|'knowledgeGrants'>;
+
+/** Bases explicitly granted to a public service resolve current enabled entries on every turn. */
+export function productKnowledgeBaseOptions(s:Store,u:User,p:ProductScope){
+ const actor=activeUser(s,u.id),avatar=actor&&s.personal[actor.id]?.avatars.find(a=>a.id===p.avatarId);
+ if(!actor||!isPersonalUser(actor)||!avatar)return [];
+ const personal=knowledgeFor(s,actor).filter(base=>knowledgeAvatarIds(s,actor,base.id).includes(avatar.id)).map(base=>({id:base.id,name:base.name,kind:'个人知识库' as const}));
+ const official=(s.officialKnowledge||[]).filter(base=>avatar.officialKnowledgeIds?.includes(base.id)).map(base=>({id:'official:'+base.id,name:base.name,kind:base.enabled&&base.visibility==='公开使用'?'官方知识库':'不可用于公开服务' as const}));
+ return [...personal,...official];
+}
 
 /** A teacher may request public review of an authorized source course document. */
 export function productPublicReleaseOptions(s:Store,u:User,p:ProductScope){
@@ -55,13 +65,14 @@ export function productMountedKnowledge(s:Store,u:User,p:ProductScope){
 export function productKnowledgeIssue(s:Store,u:User,p:ProductScope){
  const grants=p.knowledgeGrants||[];
  if(!Array.isArray(grants))return '知识库授权格式无效。';
- if(!grants.length)return;
- const options=productKnowledgeOptions(s,u,p),seen=new Set<string>();
+ const options=productKnowledgeOptions(s,u,p),baseOptions=productKnowledgeBaseOptions(s,u,p),seen=new Set<string>();
  for(const g of grants){
   if(!g||typeof g.baseId!=='string'||typeof g.entryId!=='string'||typeof g.updatedAt!=='string')return '知识库授权格式无效。';
   const key=g.baseId+':'+g.entryId;if(seen.has(key))return '知识库授权重复。';seen.add(key);
-  if(!options.some(o=>o.baseId===g.baseId&&o.entryId===g.entryId&&o.updatedAt===g.updatedAt))
-   return '所选知识资料已变更、停用或超出授权范围，请重新选择。';
+  if(g.entryId==='*'&&!baseOptions.some(base=>base.id===g.baseId&&base.kind!=='不可用于公开服务'))return '整库授权已失效或超出分身范围，请重新选择。';
+  // Ordinary mounted knowledge follows the current entry version. Public course releases
+  // remain version-specific and need a fresh explicit release confirmation after edits.
+  if(g.entryId!=='*'&&g.publicReleaseConfirmedAt&&!options.some(o=>o.baseId===g.baseId&&o.entryId===g.entryId&&o.updatedAt===g.updatedAt))return '公开课程资料已更新或失效，请重新申请公开授权或移除该条目。';
  }
 }
 function terms(text:string){
@@ -77,12 +88,22 @@ function terms(text:string){
 export function productKnowledgeMatches(s:Store,ownerId:string,p:ProductScope,query:string){
  const owner=activeUser(s,ownerId),grants=p.knowledgeGrants||[];
  if(!isPersonalUser(owner)||!grants.length)return [];
+ const normalizeTitle=(value:string)=>value.normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+ const exactQuery=normalizeTitle(query);
  const needles=terms(query);if(!needles.length)return [];
  const options=productKnowledgeOptions(s,owner,p);
- return options.filter(o=>grants.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId&&g.updatedAt===o.updatedAt))
+ const matches=options.filter(o=>{
+  const currentGrants=grants.filter(g=>g.baseId===o.baseId&&g.entryId===o.entryId);
+  const baseGranted=grants.some(g=>g.baseId===o.baseId&&g.entryId==='*')&&o.entry.sourceType!=='课程资料'&&!contentBlocked(s,o.entry.content,'公开发布');
+  const itemGranted=currentGrants.some(g=>g.publicReleaseConfirmedAt?g.updatedAt===o.updatedAt:true);
+  return itemGranted||baseGranted;
+ })
   .flatMap(o=>knowledgeSegments(o.entry).map(segment=>{
    const text=segment.text.toLowerCase(),title=o.entry.title.toLowerCase();
    const score=needles.reduce((n,t)=>n+(text.includes(t)?1:0)+(title.includes(t)?2:0),0);
-   return {score,text:segment.text.slice(0,800),label:o.entry.title+' · '+segment.label,version:o.updatedAt};
-  })).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
+   return {score,text:segment.text.slice(0,800),label:o.entry.title+' · '+segment.label,title:o.entry.title,
+   exactTitle:!!exactQuery&&normalizeTitle(o.entry.title)===exactQuery,version:o.updatedAt};
+  })).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+ const exactTitleMatches=matches.filter(x=>x.exactTitle);
+ return (exactTitleMatches.length?exactTitleMatches:matches).slice(0,3);
 }

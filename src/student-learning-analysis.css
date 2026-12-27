@@ -124,6 +124,34 @@
 }
 .student-learning-analysis .study-empty-inline{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
 .student-learning-analysis .study-detail-modal{font-size:15px;line-height:1.65}
+.student-learning-analysis .study-intervention-eyebrow{display:block;margin-bottom:3px;color:#6c59c5;font-size:12px;font-weight:700;letter-spacing:.04em}
+.student-learning-analysis .study-detail-modal .modal-head h2{margin:0;color:#292b45;font-size:23px;line-height:1.35}
+.student-learning-analysis .study-intervention-back{min-height:36px!important;margin:12px 0 14px;padding:6px 11px!important;background:#fff;color:#62548f!important}
+.student-learning-analysis .study-intervention-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px;color:#747b91;font-size:13px}
+.student-learning-analysis .study-intervention-meta>b,.student-learning-analysis .study-intervention-meta>span{display:inline-flex;align-items:center;min-height:27px;padding:3px 9px;border:1px solid #eceaf4;border-radius:7px;background:#faf9fc}
+.student-learning-analysis .study-intervention-meta>b{color:#34344d;font-weight:650}
+.student-learning-analysis .study-intervention-meta .study-intervention-status{border-color:#f1dfc5;background:#fff8ec;color:#946b2e}
+.student-learning-analysis .study-intervention-meta .study-intervention-status.is-done{border-color:#d9ebdf;background:#f1faf4;color:#487b59}
+.student-learning-analysis .study-intervention-content{margin:0 0 14px;padding:18px 21px;border:1px solid #e7e4f1;border-radius:12px;background:linear-gradient(145deg,#fcfbff,#fff)}
+.student-learning-analysis .study-intervention-section-title{margin-bottom:9px;color:#51458b;font-size:13px;font-weight:700}
+.student-learning-analysis .study-intervention-content .response-markdown{color:#34334a;font-size:14px;line-height:1.75}
+.student-learning-analysis .study-intervention-content .response-markdown h4{margin:16px 0 7px;padding-left:9px;border-left:3px solid #8978d2;color:#40356b;font-size:15px;line-height:1.5}
+.student-learning-analysis .study-intervention-content .response-markdown h4:first-child{margin-top:0}
+.student-learning-analysis .study-intervention-content .response-markdown p{margin:7px 0}
+.student-learning-analysis .study-intervention-content .response-markdown ul,.student-learning-analysis .study-intervention-content .response-markdown ol{margin:7px 0;padding-left:23px}
+.student-learning-analysis .study-intervention-content .response-markdown li{margin:5px 0;padding-left:3px}
+.student-learning-analysis .study-intervention-content .response-markdown li::marker{color:#7765c0;font-weight:650}
+.student-learning-analysis .study-intervention-content .response-markdown strong{color:#41366f}
+.student-learning-analysis .study-intervention-content .response-markdown>:first-child{margin-top:0}
+.student-learning-analysis .study-intervention-content .response-markdown>:last-child{margin-bottom:0}
+.student-learning-analysis .study-intervention-material,.student-learning-analysis .study-intervention-feedback{margin:0 0 15px;padding:13px 16px;border:1px solid #e9e8f0;border-radius:10px;background:#fafafd}
+.student-learning-analysis .study-intervention-material{display:flex;align-items:flex-start;gap:8px;flex-direction:column}
+.student-learning-analysis .study-intervention-material>span{color:#7d8295;font-size:12px}
+.student-learning-analysis .study-intervention-material>b{color:#3c3d56;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.student-learning-analysis .study-intervention-feedback p{margin:0;color:#45475d;white-space:pre-wrap}
+.student-learning-analysis .study-intervention-reply{display:flex;flex-direction:column;align-items:stretch;width:100%;margin-top:16px}
+.student-learning-analysis .study-intervention-reply textarea{display:block;width:100%;min-width:0;min-height:92px;margin-top:7px}
+@media(max-width:600px){.student-learning-analysis .study-detail-modal .modal-head h2{font-size:20px}.student-learning-analysis .study-intervention-content{padding:15px}.student-learning-analysis .study-intervention-meta{gap:7px}}
 @media(max-width:1250px){
  .student-learning-analysis .study-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .student-learning-analysis .student-study-grid{grid-template-columns:1fr}

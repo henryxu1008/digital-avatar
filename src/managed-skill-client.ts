@@ -12,7 +12,7 @@ export class ManagedSkillError extends Error{
 async function call<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
  if(staticSkillPreview)throw new ManagedSkillError('当前站点为静态版本，AI 生成服务尚未接入。请管理员部署技能网关并配置模型、身份和积分服务。',503);
  const action=body&&typeof body==='object'&&'action' in body?body.action:'';
- const timeout=AbortSignal.timeout(action==='generate'||action==='test'?105000:15000);
+ const timeout=AbortSignal.timeout(action==='generate'?175000:action==='test'?105000:15000);
  const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
  let response:Response;
  try{response=await fetch(endpoint,{method:body?'POST':'GET',credentials:'include',cache:'no-store',
@@ -27,8 +27,22 @@ async function call<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
  return data as T;
 }
 export const managedSkillStatus=(signal?:AbortSignal)=>call<ManagedSkillStatus>(undefined,signal);
-export const generateManagedSkill=(request:string,id:string,revision:number,signal?:AbortSignal)=>
- call<ManagedSkillResult>({action:'generate',request,id,revision},signal);
+export async function generateManagedSkill(request:string,id:string,revision:number,signal?:AbortSignal){
+ for(let attempt=0;;attempt++){
+  try{return await call<ManagedSkillResult>({action:'generate',request,id,revision},signal)}
+  catch(error){
+   const message=error instanceof Error?error.message:'';
+   const resumable=!signal?.aborted&&(message.includes('已自动保存续写进度')||message.includes('平台服务响应超时'))&&attempt<5;
+   if(!resumable)throw error;
+   await new Promise<void>((resolve,reject)=>{
+    if(signal?.aborted){reject(signal.reason);return}
+    const timer=window.setTimeout(()=>{signal?.removeEventListener('abort',abort);resolve()},600+Math.random()*400);
+    const abort=()=>{window.clearTimeout(timer);reject(signal?.reason)};
+    signal?.addEventListener('abort',abort,{once:true});
+   });
+  }
+ }
+}
 export const managedSkillReceipt=(id:string,signal?:AbortSignal)=>
  call<{state:'complete'|'pending'|'unknown';result?:ManagedSkillResult}>({action:'receipt',id},signal);
 export const configureManagedSkill=(config:Omit<ManagedSkillConfig,'hasKey'|'revision'>,apiKey:string,revision:number,clearKey=false)=>

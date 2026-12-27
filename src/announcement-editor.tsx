@@ -65,11 +65,6 @@ function Editor({initial,viewOnly,store,user,onClose,onSaved,leaveGuard}:{initia
   const guard=()=>!dirty&&!busy||!busy&&window.confirm('公告修改尚未保存，确认离开？');
   leaveGuard.current=guard;return()=>{if(leaveGuard.current===guard)leaveGuard.current=null};
  },[dirty,busy,leaveGuard]);
- useEffect(()=>{
-  if(!dirty&&!busy)return;
-  const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
-  window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
- },[dirty,busy]);
  function add(list:FileList|null){
   if(!list)return;
   const selected=Array.from(list);

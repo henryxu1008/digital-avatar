@@ -45,7 +45,6 @@ function HomepageDialog({mode,avatar,onClose,onEdit,onSave,navigationGuard}:{mod
  const close=()=>{if(canClose())onClose()};
  const guardRef=useRef(canClose);guardRef.current=canClose;
  useEffect(()=>{if(!navigationGuard)return;navigationGuard.current=()=>guardRef.current();return()=>{navigationGuard.current=null}},[navigationGuard]);
- useEffect(()=>{if(mode!=='edit'||(!dirty&&!busy))return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[mode,dirty,busy]);
  const dialog=useDialogKeyboard(true,close);
  function save(e:React.FormEvent){e.preventDefault();if(conflict||busy||!dirty||!draft.name.trim())return;setError(onSave(draft))}
  function reload(){

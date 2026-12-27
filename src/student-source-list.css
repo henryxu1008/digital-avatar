@@ -19,4 +19,21 @@
 .student-source-preview:hover{background:#eee9ff!important}
 .student-source-preview:focus-visible,.student-source-select:focus-within{outline:2px solid #7256d5;outline-offset:2px}
 .student-source-chapter-label{display:flex;align-items:center;gap:7px;font-size:13px;color:#555b71;padding:3px 1px}
+.student-source-supplements{margin:10px 0 0;padding-top:9px;border-top:1px solid #ece9f4}
+.student-source-supplements-heading{margin-bottom:4px;color:#756a9e;font-size:11px;font-weight:650}
+.student-source-supplement{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:6px 0;border-bottom:1px solid #f0eef6}
+.student-source-supplement:last-child{border-bottom:0}
+.student-source-supplement>span{flex:1;min-width:0;overflow:hidden;color:#40376e;font-size:12px;font-weight:650;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}
+.student-source-note-overlay{z-index:1200}
+.student-source-note-preview{display:flex!important;flex-direction:column;width:min(760px,calc(100vw - 32px))!important;max-width:none!important;max-height:min(84dvh,780px);padding:0!important;overflow:hidden}
+.student-source-note-preview>header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid #e8e5f1}
+.student-source-note-preview>header>div{min-width:0}
+.student-source-note-preview>header small{color:#7567ad;font-size:12px;font-weight:650}
+.student-source-note-preview>header h2{margin:4px 0 0;color:#292641;font-size:20px;line-height:1.4;overflow-wrap:anywhere}
+.student-source-note-preview>header button{flex:none;width:36px;height:36px;border:1px solid #e3e0ed;border-radius:9px;background:#fff;color:#625b77;font-size:20px;cursor:pointer}
+.student-source-note-preview-content{min-height:0;overflow:auto;padding:20px 24px;color:#30334a;font-size:15px;line-height:1.8}
+.student-source-note-preview-content .response-markdown{max-width:680px;margin:0 auto}
+.student-source-note-preview-content .response-markdown h4{margin:.85em 0 .35em;color:#514397;font-size:17px}
+.student-source-note-preview-content .response-markdown ul,.student-source-note-preview-content .response-markdown ol{padding-left:1.4em}
+@media(max-width:620px){.student-source-note-preview{max-height:calc(100dvh - 28px)}.student-source-note-preview>header{padding:15px 16px}.student-source-note-preview-content{padding:16px}}
 @container (max-width:290px){.student-source-preview span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.student-source-card{padding:10px}}

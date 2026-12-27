@@ -1,5 +1,12 @@
 
-.ln-workspace .course-filters{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-width:0}
+.ln-workspace .course-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;min-width:0}
+.ln-filter-field,.ln-filter-search{display:grid;align-content:end;gap:5px;min-width:0;margin:0;color:#686d82;font-size:11px;font-weight:650}
+.ln-filter-field.is-course{width:220px}
+.ln-filter-field.is-section{width:210px}
+.ln-filter-field .ln-picker{width:100%;min-width:0}
+.ln-filter-search{width:260px}
+.ln-filter-search input{width:100%;min-width:0;box-sizing:border-box}
+.ln-workspace .course-filters>.primary{align-self:end;white-space:nowrap}
 .ln-picker{position:relative;min-width:145px;max-width:100%}
 .ln-picker>button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ln-options{position:absolute;top:calc(100% + 5px);left:0;width:280px;max-width:min(80vw,340px);z-index:40;background:#fff;border:1px solid #e5e8f1;border-radius:9px;box-shadow:0 8px 25px #26314b20;padding:9px;display:grid;gap:6px}
@@ -9,14 +16,20 @@
 .ln-options-scroll button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;border:0;background:transparent;font-size:13px;padding:8px}
 .ln-options-scroll button:hover,.ln-options-scroll button[aria-pressed=true]{background:#f0effc;color:#5551c9}
 .ln-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),440px));align-items:stretch;gap:18px}
-.ln-note{border:1px solid #e5e8f1;border-radius:14px;padding:19px 20px 15px;display:flex;flex-direction:column;gap:11px;background:linear-gradient(155deg,#fff 0%,#fcfbff 100%);min-width:0;min-height:220px;box-shadow:0 3px 12px #30286c0a;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.ln-note{height:360px;box-sizing:border-box;border:1px solid #e5e8f1;border-radius:14px;padding:19px 20px 15px;display:flex;flex-direction:column;gap:11px;background:linear-gradient(155deg,#fff 0%,#fcfbff 100%);min-width:0;min-height:0;box-shadow:0 3px 12px #30286c0a;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
 .ln-note:hover{border-color:#cbc6f8;box-shadow:0 8px 20px #30286c12;transform:translateY(-1px)}
 .ln-note-head{display:flex;align-items:flex-start;gap:10px;min-width:0}
 .ln-note-title{border:0!important;padding:0!important;background:transparent!important;flex:1;min-width:0;text-align:left;font-size:15px;font-weight:650;line-height:1.55;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#242b3d}
 .ln-note-title:hover{color:#5551c9}
 .ln-note time,.ln-note small{font-size:12px;color:#777d98}
 .ln-note small{overflow-wrap:anywhere}
-.ln-note p{margin:0;color:#687187;font-size:13px;line-height:1.75;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere;flex:1}
+.ln-note p{margin:0;color:#687187;font-size:13px;line-height:1.75;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere}
+.ln-card-attachments{display:flex;align-items:center;gap:7px;min-width:0;align-self:flex-start;max-width:100%;padding:6px 9px;border:1px solid #e9e6fb;border-radius:8px;background:#f8f7ff;color:#6056c4;font-size:12px;text-align:left;cursor:pointer}
+.ln-card-attachments:hover{border-color:#c8c1f5;background:#f2f0ff}
+.ln-card-attachments>b{display:grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:6px;background:#ebe8ff;color:#5147b5;font-size:11px}
+.ln-card-attachments>small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#747b91;font-size:11px}
+.ln-card-attachments .ln-attachment-open{display:none;margin-left:3px;white-space:nowrap;font-weight:600}
+.ln-card-attachments:hover .ln-attachment-open,.ln-card-attachments:focus-visible .ln-attachment-open{display:inline}
 .ln-note-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:12px;border-top:1px solid #ececf4}
 .ln-note-foot time{font-size:12px;color:#777d98}
 .ln-view{flex-shrink:0;border:1px solid #dedaf8!important;border-radius:8px!important;background:#f7f5ff!important;color:#5549c7!important;padding:7px 12px!important;font-size:12px;font-weight:600}
@@ -29,7 +42,7 @@
 .ln-authorize{border-top:1px solid #e5e8f1;margin-top:14px;padding-top:10px}
 .ln-authorize p{font-size:13px;color:#687187}
 .ln-workspace .field .ln-picker{width:100%}
-@media(max-width:650px){.ln-workspace .course-filters>*{flex:1 1 140px}.ln-list{grid-template-columns:minmax(0,1fr)}.ln-note{padding:15px;min-height:190px}.ln-note-head{gap:5px}.ln-note time{white-space:nowrap}.ln-options{max-width:75vw}}
+@media(max-width:650px){.ln-workspace .course-filters>*{flex:1 1 140px}.ln-filter-field.is-course,.ln-filter-field.is-section,.ln-filter-search{width:auto;min-width:140px}.ln-list{grid-template-columns:minmax(0,1fr)}.ln-note{padding:15px;min-height:190px}.ln-note-head{gap:5px}.ln-note time{white-space:nowrap}.ln-options{max-width:75vw}}
 
 .ln-picker{width:180px;min-width:0}
 .ln-picker-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -51,27 +64,90 @@
 .ln-workspace .ln-note-title:focus-visible{outline-offset:3px}
 @media(max-width:650px){.ln-workspace .ln-options{width:100%;max-width:100%;min-width:0}.ln-workspace .ln-options-scroll button{overflow-wrap:anywhere}.ln-workspace .ln-pagination{justify-content:center}}
 
-/* Wide, readable note detail and editing dialogs. */
-.ln-workspace .modal.experiment-modal[aria-label="笔记详情"],
-.ln-workspace .modal.experiment-modal[aria-label="编辑学习笔记"]{width:min(1080px,calc(100vw - 48px));max-width:none;max-height:min(88dvh,940px);overflow-y:auto;padding:28px 32px;border-radius:18px;box-shadow:0 26px 80px #20223d35}
-.ln-workspace .modal.experiment-modal[aria-label="笔记详情"]{display:flex;flex-direction:column;gap:14px}
+/* Compact, readable note details and editing dialogs. */
+.ln-workspace .modal.experiment-modal[aria-label="编辑学习笔记"]{width:min(840px,calc(100vw - 48px));max-width:none;max-height:min(88dvh,900px);overflow-y:auto;padding:24px 26px;border-radius:18px;box-shadow:0 26px 80px #20223d35}
+.ln-workspace .modal.experiment-modal[aria-label="笔记详情"]{width:min(880px,calc(100vw - 40px));max-width:none;max-height:min(78dvh,780px);overflow-y:auto;padding:22px 24px;border:1px solid #e7e5f1;border-radius:16px;box-shadow:0 22px 64px #20223d2c;display:flex;flex-direction:column;gap:10px}
 .ln-workspace .modal[aria-label="笔记详情"] .modal-head,
 .ln-workspace .modal[aria-label="编辑学习笔记"] .modal-head{margin:0 0 2px;padding-bottom:18px;border-bottom:1px solid #ececf4;align-items:flex-start;gap:14px}
 .ln-workspace .modal[aria-label="笔记详情"] .modal-head h2,
 .ln-workspace .modal[aria-label="编辑学习笔记"] .modal-head h2{font-size:21px;line-height:1.45;letter-spacing:.1px}
 .ln-workspace .modal[aria-label="笔记详情"]>p.muted{align-self:flex-start;padding:7px 12px;border:1px solid #e9e6fb;border-radius:999px;background:#f8f7ff;color:#6259a0;font-size:12px}
-.ln-workspace .modal[aria-label="笔记详情"]>.note-full-content{max-height:52dvh;overflow:auto;padding:24px 26px;border-color:#e8e7f2;border-radius:13px;background:linear-gradient(145deg,#fbfaff,#f8f9fd);font-size:14px;line-height:1.9;color:#343b50}
-.ln-workspace .modal[aria-label="笔记详情"] .ln-source{padding:13px 15px;border:1px solid #e9eaf2;border-radius:10px;background:#fff}
-.ln-workspace .modal[aria-label="笔记详情"] .ln-original{padding:14px 16px;border:1px solid #e9eaf2;border-radius:10px;background:#fafaff}
+.ln-workspace .modal[aria-label="笔记详情"]>.note-full-content{max-height:42dvh;overflow:auto;padding:16px 18px;border-color:#e8e7f2;border-radius:12px;background:linear-gradient(145deg,#fbfaff,#f8f9fd);font-size:14px;line-height:1.75;color:#343b50}
+.ln-workspace .modal[aria-label="笔记详情"]>.ln-teaching-draft-content{white-space:normal}
+.ln-teaching-draft-content>.response-markdown{font-size:14px;line-height:1.72}
+.ln-teaching-draft-content .response-heading-1{margin:0 0 12px;padding-bottom:9px;border-bottom:1px solid #e8e4f2;font-size:20px}
+.ln-teaching-draft-content .response-heading-2{margin:18px 0 8px;padding-left:10px;border-left:3px solid #8170d4;font-size:16px;line-height:1.5}
+.ln-teaching-draft-content .response-heading-3,.ln-teaching-draft-content .response-heading-4{margin:13px 0 6px;font-size:14px}
+.ln-teaching-draft-content p{margin:6px 0}
+.ln-teaching-draft-content ul,.ln-teaching-draft-content ol{padding-left:22px;margin:7px 0}
+.ln-teaching-draft-content li{margin:4px 0;padding-left:2px}
+.ln-workspace .modal[aria-label="笔记详情"] .ln-source{padding:9px 11px;border:1px solid #e9eaf2;border-radius:9px;background:#fff}
+.ln-workspace .modal[aria-label="笔记详情"] .ln-original{margin-top:2px;padding:10px 12px;border:1px solid #e9eaf2;border-radius:9px;background:#fafaff}
 .ln-workspace .modal[aria-label="笔记详情"] .modal-actions,
 .ln-workspace .modal[aria-label="编辑学习笔记"] .modal-actions{margin-top:4px;padding-top:16px;border-top:1px solid #ececf4;justify-content:flex-end;gap:10px}
-.ln-workspace .modal[aria-label="编辑学习笔记"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:16px 20px}
+.ln-workspace .modal[aria-label="编辑学习笔记"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:12px 16px}
 .ln-workspace .modal[aria-label="编辑学习笔记"]>.modal-head,
 .ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-title,
+.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-course,
+.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-material,
 .ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-body,
+.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-classes,
+.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-attachments,
 .ln-workspace .modal[aria-label="编辑学习笔记"]>.modal-actions{grid-column:1/-1}
 .ln-workspace .modal[aria-label="编辑学习笔记"] .field{display:grid;align-content:start;gap:8px;color:#424961;font-size:13px;font-weight:600}
-.ln-workspace .modal[aria-label="编辑学习笔记"] .field input,
+.ln-workspace .modal[aria-label="编辑学习笔记"] .field input:not([type="checkbox"]),
 .ln-workspace .modal[aria-label="编辑学习笔记"] .field .ln-picker{width:100%}
-.ln-workspace .modal[aria-label="编辑学习笔记"] .note-edit-content{min-height:340px!important;padding:16px 18px;line-height:1.75;border-radius:11px;background:#fcfcff}
-@media(max-width:700px){.ln-workspace .modal.experiment-modal[aria-label="笔记详情"],.ln-workspace .modal.experiment-modal[aria-label="编辑学习笔记"]{width:calc(100vw - 24px);max-height:92dvh;padding:20px;border-radius:15px}.ln-workspace .modal[aria-label="编辑学习笔记"]{grid-template-columns:minmax(0,1fr);gap:13px}.ln-workspace .modal[aria-label="编辑学习笔记"]>.modal-head,.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-title,.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-body,.ln-workspace .modal[aria-label="编辑学习笔记"]>.modal-actions{grid-column:1}.ln-workspace .modal[aria-label="编辑学习笔记"] .note-edit-content{min-height:260px!important}.ln-workspace .modal[aria-label="笔记详情"]>.note-full-content{max-height:55dvh;padding:17px}}
+.ln-workspace .ln-draft-class-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.ln-workspace .ln-draft-class-heading small{color:#7b8295;font-size:12px;font-weight:400}
+.ln-workspace .ln-class-check-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+.ln-workspace .ln-class-check-list>label{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 12px;border:1px solid #e5e7f0;border-radius:10px;background:#fff;color:#333b50;cursor:pointer;transition:border-color .16s,background .16s,box-shadow .16s}
+.ln-workspace .ln-class-check-list>label:hover{border-color:#aaa1f2;background:#fbfaff}
+.ln-workspace .ln-class-check-list>label.is-selected{border-color:#8c80e9;background:#f5f3ff;box-shadow:inset 0 0 0 1px #8c80e9}
+.ln-workspace .ln-class-check-list input{width:16px;height:16px;flex:0 0 auto;accent-color:#5b50d6}
+.ln-workspace .ln-class-check-list>label>span{display:grid;gap:3px;min-width:0}
+.ln-workspace .ln-class-check-list b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.ln-workspace .ln-class-check-list small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#858ba0;font-size:11px;font-weight:400}
+.ln-note-attachments{display:grid;gap:10px;padding:14px 16px;border:1px solid #e7e8f1;border-radius:12px;background:linear-gradient(145deg,#fcfbff,#fff)}
+.ln-note-attachments h3{margin:0;color:#424961;font-size:13px}
+.ln-note-attachments h3 span{margin-left:5px;color:#81879b;font-size:12px;font-weight:500}
+.ln-attachment-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.ln-attachment-heading>div{display:grid;gap:4px;min-width:0}
+.ln-attachment-heading small{color:#7b8295;font-size:12px;font-weight:400}
+.ln-upload-button{position:relative;display:inline-flex;flex:0 0 auto;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border:1px solid #dcd8f4;border-radius:9px;background:#fff;color:#544bc7;font-size:13px;font-weight:650;cursor:pointer;transition:background .16s,border-color .16s}
+.ln-upload-button:hover{border-color:#968de8;background:#f7f5ff}
+.ln-upload-button:has(input:disabled){opacity:.55;cursor:not-allowed}
+.ln-upload-button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.ln-draft-attachment-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.ln-draft-attachment{display:flex;align-items:center;gap:9px;min-width:0;padding:9px 10px;border:1px solid #e9eaf1;border-radius:9px;background:#fff;color:#545c72}
+.ln-draft-attachment>span{display:grid;place-items:center;width:30px;height:30px;flex:0 0 auto;border-radius:8px;background:#f1efff;color:#6259d2}
+.ln-draft-attachment>div{display:grid;gap:2px;min-width:0;flex:1}
+.ln-draft-attachment b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#353c52;font-size:12px}
+.ln-draft-attachment small{color:#81879b;font-size:11px;font-weight:400}
+.ln-draft-attachment button{width:27px;height:27px;flex:0 0 auto;padding:0;border:0;border-radius:7px;background:transparent;color:#858ba0;font-size:18px}
+.ln-draft-attachment button:hover:not(:disabled){background:#fff0f0;color:#c5555d}
+.ln-attachment-error{color:#bd404b!important;font-size:12px!important;font-weight:500!important}
+.ln-saved-attachments .chat-attachment{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 10px;border:1px solid #e9eaf1;border-radius:9px;background:#fff}
+.ln-workspace .modal[aria-label="编辑学习笔记"] .note-edit-content{min-height:170px!important;padding:14px 16px;line-height:1.75;border-radius:11px;background:#fcfcff}
+@media(max-width:700px){.ln-workspace .modal.experiment-modal[aria-label="笔记详情"],.ln-workspace .modal.experiment-modal[aria-label="编辑学习笔记"]{width:calc(100vw - 24px);max-height:92dvh;padding:16px;border-radius:14px}.ln-workspace .modal[aria-label="笔记详情"]>.note-full-content{max-height:43dvh;padding:13px 14px}.ln-workspace .modal[aria-label="编辑学习笔记"]{grid-template-columns:minmax(0,1fr);gap:13px}.ln-workspace .modal[aria-label="编辑学习笔记"]>.modal-head,.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-title,.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-course,.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-material,.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-classes,.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-body,.ln-workspace .modal[aria-label="编辑学习笔记"]>.ln-draft-attachments,.ln-workspace .modal[aria-label="编辑学习笔记"]>.modal-actions{grid-column:1}.ln-workspace .ln-draft-class-heading{align-items:flex-start;flex-direction:column;gap:4px}.ln-attachment-heading{align-items:flex-start;flex-direction:column}.ln-upload-button{width:100%;box-sizing:border-box}.ln-workspace .modal[aria-label="编辑学习笔记"] .note-edit-content{min-height:180px!important}}
+.ln-note-context{display:grid;gap:2px;padding:8px 10px;border:1px solid #eceaf8;border-radius:9px;background:#faf9ff;min-width:0}
+.ln-note-context span:first-child{color:#6255a8;font-weight:650}
+.ln-note-context span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#6d7488;line-height:1.55;overflow-wrap:anywhere}
+.ln-note-preview{position:relative;max-height:112px;overflow:hidden;flex:1 1 auto;min-height:0;min-width:0;color:#687187}
+.ln-note-preview .response-markdown{font-size:13px;line-height:1.62;overflow-wrap:anywhere}
+.ln-note-preview .response-markdown h4{margin:2px 0 5px;font-size:13px;line-height:1.45;color:#42405e}
+.ln-note-preview .response-markdown p{margin:3px 0;line-height:1.62}
+.ln-note-preview .response-markdown ul,.ln-note-preview .response-markdown ol{margin:4px 0;padding-left:20px}
+.ln-note-preview .response-markdown li{margin:2px 0}
+@media(max-width:650px){.ln-note-preview{max-height:104px}}
+.ln-attachment-modal{width:min(980px,calc(100vw - 48px));max-height:88dvh;overflow:auto}
+.ln-attachment-modal>.modal-head{align-items:flex-start}
+.ln-attachment-modal>.modal-head>div{min-width:0}
+.ln-attachment-modal>.modal-head h2{margin:0}
+.ln-attachment-modal>.modal-head p{margin:4px 0 0;overflow-wrap:anywhere}
+.ln-attachment-eyebrow{display:block;margin-bottom:4px;color:#6557c8;font-size:11px;font-weight:700;letter-spacing:.04em}
+.ln-attachment-nav{display:flex;justify-content:center;align-items:center;gap:14px;margin:0 0 12px;color:#777d98;font-size:13px}
+.ln-attachment-preview-body{min-height:120px;max-height:72dvh;overflow:auto;overflow-x:hidden;padding:12px;border:1px solid #e8e8f1;border-radius:12px;background:#fff}
+.ln-attachment-preview-body .chat-attachment{margin:0}
+.ln-attachment-preview-body .chat-attachment iframe{display:block;width:100%;max-width:100%;box-sizing:border-box;height:min(68dvh,700px);border:0;border-radius:8px;background:#fff}
+.ln-attachment-preview-body .chat-attachment>a{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border:1px solid #e4e2f1;border-radius:8px;color:#5b54b8;text-decoration:none;background:#faf9ff}
+@media(max-width:650px){.ln-note{height:340px}.ln-attachment-modal{width:calc(100vw - 24px);max-height:92dvh;padding:16px}.ln-attachment-preview-body{max-height:72dvh;padding:8px}.ln-attachment-preview-body .chat-attachment iframe{height:62dvh}}

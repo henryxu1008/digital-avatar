@@ -40,18 +40,18 @@ export type Org={id:string;name:string;parentId?:string;status?:'启用'|'停用
 export type Classroom={id:string;name:string;orgId:string;teacherId:string;teacherIds?:string[];studentIds:string[]};
 export const learningModes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'] as const;
 export type LearningMode=typeof learningModes[number];
-export const defaultSceneGuidance:Record<LearningMode,string>={'课前预习':'先浏览选定章节的概念、目标及陌生术语，记录预习问题。','课堂答疑':'结合选定资料核对疑问，比较定义、例子和推理过程。','课后复习':'回顾本次知识点，尝试复述原文并检查遗漏。','作业辅导':'梳理解题条件和步骤，独立完成作答后核对教材依据。','考前冲刺':'检查重点知识、薄弱环节与常见错误，完成自测后针对性复习。'};
+export const defaultSceneGuidance:Record<LearningMode,string>={'课前预习':'先看看这一章要学什么，记下陌生词和想问的问题。','课堂答疑':'把不懂的地方说出来，我们用清楚的解释和例子一起弄明白。','课后复习':'回想本次学到的内容，说出要点，再找找还有哪里没弄懂。','作业辅导':'先说说你卡在哪一步，我们一起理清解题思路。','考前冲刺':'整理重要知识和容易混淆的地方，再用练习检查掌握情况。'};
 export type Course={courseAvatar?:import('./course-avatar-link').CourseAvatarLink;id:number;courseGroupId?:string;name:string;classId:string;teacher:string;teacherIds?:string[];createdBy?:string;welcome:string;thinking:boolean;search:boolean;sceneGuidance?:Partial<Record<LearningMode,string>>;materials:string[];assistantName?:string;assistantIntro?:string;assistantTitle?:string;assistantImage?:string;academicYear?:string;semester?:string;courseIntro?:string;teachingStatus?:'未开始'|'进行中'|'已结束';teachingStartDate?:string;teachingEndDate?:string;teachingReminderSnoozed?:{kind:'开课'|'结课';date:string;until:string};teachingReminderMuted?:('开课'|'结课')[];teachingCancellation?:{time:string;actorId:string;reason:string};teachingHistory?:{from:'未开始'|'进行中'|'已结束';to:'未开始'|'进行中'|'已结束';actorId:string;time:string}[];materialOutline?:MaterialOutline;sharedMaterialNames?:string[];materialAssets?:Record<string,MaterialAsset>};
 import {snapshotQuestions,studentWork} from './assignment-items.ts';
 import type {AssignmentItem,AssignmentQuestionInput} from './assignment-items.ts';
 export type Work={items?:AssignmentItem[];id:number;courseId:number;studentId:string;course:string;title:string;question:string;answer:string;status:'待提交'|'待批阅'|'待发布'|'已发布';score:number;comment:string;kind?:'作业'|'测验';publishedAt?:string;dueAt?:string;submittedAt?:string;gradedAt?:string;resultPublishedAt?:string;referenceAnswer?:string;sourceQuestion?:{id:string;version:number;material?:string};assignmentId?:string};
-export type Avatar={mcpTools?:import('./platform-mcp.ts').McpRef[];id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean;image?:string;values?:string;boundaries?:string;knowledgeIds?:string[];officialKnowledgeIds?:string[];childAgentIds?:number[];createdAt?:string};
+export type Avatar={knowledgeGraph?:import('./avatar-knowledge-graph.ts').AvatarKnowledgeGraph;mcpTools?:import('./platform-mcp.ts').McpRef[];id:number;name:string;intro:string;identity:string;style:string;visibility:string;consultation?:boolean;image?:string;values?:string;boundaries?:string;knowledgeIds?:string[];officialKnowledgeIds?:string[];childAgentIds?:number[];createdAt?:string};
 export type Model={id:number;provider:string;name:string;enabled:boolean;connection?:import('./model-connection').ModelConnection;inputs?:import('./model-capabilities').ModelMedia[];outputs?:import('./model-capabilities').ModelMedia[];tasks?:import('./model-capabilities').ModelTask[];features?:import('./model-capabilities').ModelFeature[];contextWindow?:number;pricingMethod?:'auto'|'manual';pointRates?:import('./model-point-pricing').ModelPointRates;providerCosts?:import('./model-point-pricing').ProviderCosts;mediaBilling?:import('./media-billing').MediaBilling;pricingCalculator?:import('./pricing-calculator').PricingCalculator};
 export type Ledger={grantTime?:string;grantCourseId?:number;walletParts?:Partial<Record<'赠送'|'订阅'|'充值'|'收益',number>>;id:number;amount:number;reason:string;ownerId?:string;classId?:string;courseId?:number;grantId?:string;allocationId?:string;voiceRequestId?:string;walletKind?:'赠送'|'订阅'|'充值'|'收益';redeemCode?:string};
-export type CourseChat={courseId:number;q:string;a:string;sources:string[];sourceVersions?:Record<string,string>;mode:string;time:number;qaRequest?:{question:string;requestIds:string[]};qaRef?:{id:string;version:number;question:string};documentRef?:DocumentHit;aiSources?:import('./student-ai-qa.ts').StudentAISource[];aiCitationKeys?:string[];teachingResult?:import('./teaching-intelligence').TeachingResult;modelUsage?:{model:string;points:number;inputTokens:number;outputTokens:number}};
+export type CourseChat={courseId:number;q:string;a:string;sources:string[];sourceVersions?:Record<string,string>;mode:string;time:number;homeworkWorkId?:number;qaRequest?:{question:string;requestIds:string[]};qaRef?:{id:string;version:number;question:string};documentRef?:DocumentHit;aiSources?:import('./student-ai-qa.ts').StudentAISource[];aiCitationKeys?:string[];aiEvidence?:{source:string;quote:string}[];studyInsightTarget?:{type:'student';studentId:string;studentName:string;className:string;courseId:number}|{type:'class';classNames:string[];classIds?:string[]};teachingResult?:import('./teaching-intelligence').TeachingResult;modelUsage?:{model:string;points:number;inputTokens:number;outputTokens:number}};
 export type AgentChat={q:string;a:string;sessionId?:string;memoryEligible?:boolean;agentName?:string;courseId?:number;reusable?:boolean;qaRef?:CourseChat['qaRef']};
 export type CourseSummaryTask={id:string;courseId:number;turnIds:number[];sources:string[];createdAt:string;content:string;status:'已完成';method:'本地原文摘录'};
-export type Personal={skillCategories?:string[];generalChats?:import("./general-conversation.ts").GeneralChat[];favoriteConversations?:string[];demoSkillFixturesV1?:boolean;demoKnowledgeV1?:true;demoMemoryFixturesV1?:boolean;demoLearningNotesSeeded?:boolean;demoArtifactsSeeded?:boolean;memoryDistillTasks?:import('./avatar-memory.ts').MemoryDistillTask[];courseSummaryTasks?:CourseSummaryTask[];reviewRecords?:Record<string,import('./study-review.ts').ReviewRecord>;avatars:Avatar[];avatarShares?:import('./personal-avatar.ts').AvatarShare[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];studioTasks?:StudioTask[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;memorySessions?:Record<string,string|undefined>;memoryProcessedRefs?:string[];skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,AgentChat[]>;courseChats?:CourseChat[]};
+export type Personal={courseTeachingPrompts?:Record<string,string[]>;skillCategories?:string[];defaultCourseAvatarId?:number;generalChats?:import("./general-conversation.ts").GeneralChat[];favoriteConversations?:string[];demoSkillFixturesV1?:boolean;demoKnowledgeV1?:true;demoMemoryFixturesV1?:boolean;demoLearningNotesSeeded?:boolean;demoArtifactsSeeded?:boolean;memoryDistillTasks?:import('./avatar-memory.ts').MemoryDistillTask[];courseSummaryTasks?:CourseSummaryTask[];disabledCourseSummaryIds?:number[];reviewRecords?:Record<string,import('./study-review.ts').ReviewRecord>;avatars:Avatar[];avatarShares?:import('./personal-avatar.ts').AvatarShare[];points:number;ledger:Ledger[];notes:string[];language:'zh'|'en';learningNotes?:LearningNote[];learningArtifacts?:LearningArtifact[];studioTasks?:StudioTask[];knowledgeBases?:PersonalKnowledge[];memories?:AvatarMemory[];memorySettings?:MemorySettings;memorySessions?:Record<string,string|undefined>;memoryProcessedRefs?:string[];skills?:StudentSkill[];skillBindings?:Record<string,number[]>;trainingProducts?:TrainingProduct[];trainingOrders?:TrainingOrder[];agentGroups?:AgentGroup[];agentChats?:Record<string,AgentChat[]>;courseChats?:CourseChat[]};
 export type State={courses:Course[];works:Work[];avatars:Avatar[];models:Model[];points:number;ledger:Ledger[];notes:string[];notices:string[]};
 export type Notice={id:number;classId:string;classIds?:string[];authorId:string;title?:string;message:string;createdAt?:string;withdrawnAt?:string;media?:import('./announcement-media.ts').AnnouncementMedia[]};
 export const noticeClassIds=(notice:Pick<Notice,'classId'|'classIds'>):string[]=>[...new Set(notice.classIds?.length?notice.classIds:[notice.classId])];
@@ -159,9 +159,7 @@ export function restoreCoursePlan(s:Store,u:User,id:number):Store{
  return audit({...s,courses:s.courses.map(c=>c.id===id?{...restored,...(shared?{name:shared.name,courseIntro:shared.courseIntro}:{}),teachingCancellation:undefined,teachingReminderSnoozed:undefined}:c)},actor,'恢复本班课程 '+name+' · '+course.classId);
 }
 export function studentsFor(s:Store,u:User){const ids=new Set(classesFor(s,u).flatMap(c=>c.studentIds));return s.users.filter(x=>x.role==='学生端'&&x.status==='启用'&&ids.has(x.id))}
-export function activeClassStudentIds(s:Store,classId:string){
- return [...new Set(s.classes.find(c=>c.id===classId)?.studentIds||[])].filter(id=>activeUser(s,id)?.role==='学生端');
-}
+export function activeClassStudentIds(s:Store,classId:string){return [...new Set(s.classes.find(c=>c.id===classId)?.studentIds||[])].filter(id=>activeUser(s,id)?.role==='学生端')}
 export function scopedState(s:Store,u:User):State{
  const allowed=classesFor(s,u),classIds=new Set(allowed.map(c=>c.id)),visibleIds=new Set(courseIds(s,u)),courses=s.courses.filter(c=>visibleIds.has(c.id)).map(c=>({...c,teacher:courseTeacherIds(s,c).map(id=>s.users.find(x=>x.id===id)?.name||id).join('、')||'未分配教师'})),ids=new Set(courses.map(c=>c.id));
  const workAllowed=(w:Work)=>{const cls=allowed.find(c=>c.id===courses.find(x=>x.id===w.courseId)?.classId);return ids.has(w.courseId)&&!!cls?.studentIds.includes(w.studentId)&&(u.role!=='学生端'||w.studentId===u.id)};
@@ -291,11 +289,12 @@ export function publishAssignment(s:Store,u:User,courseId:number,title:string,qu
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(courseId)||!title.trim()||title.trim().length>120||(!meta?.questions&&!question.trim())||question.length>6000)return s;
  const course=s.courses.find(x=>x.id===courseId)!,cls=s.classes.find(x=>x.id===course.classId);if(!cls||!canPublishCourseWork(course))return s;
  const kind=meta?.kind||'作业',due=meta?.dueAt?.trim(),assignmentId=meta?.assignmentId||randomId();if(!['作业','测验'].includes(kind)||!assignmentId||assignmentId.length>100||s.works.some(w=>w.assignmentId===assignmentId)||due&&(!Number.isFinite(Date.parse(due))||Date.parse(due)<=Date.now())|| (meta?.referenceAnswer?.length||0)>6000)return s;
- const q=meta?.sourceQuestion?(s.quizQuestions||[]).find(q=>q.id===meta.sourceQuestion!.id&&q.version===meta.sourceQuestion!.version&&q.enabled&&(q.courseId===courseId||!!course.courseGroupId&&(q.courseGroupId===course.courseGroupId||s.courses.some(source=>source.id===q.courseId&&source.courseGroupId===course.courseGroupId)))):undefined;
+ const q=meta?.sourceQuestion?(s.quizQuestions||[]).find(q=>q.id===meta.sourceQuestion!.id&&q.version===meta.sourceQuestion!.version&&q.enabled&&(q.assignmentEnabled??true)&&(q.courseId===courseId||!!course.courseGroupId&&(q.courseGroupId===course.courseGroupId||s.courses.some(source=>source.id===q.courseId&&source.courseGroupId===course.courseGroupId)))):undefined;
  if(meta?.sourceQuestion&&!q)return s;
  const items=meta?.questions?snapshotQuestions(s,course,meta.questions):undefined;if(meta?.questions&&!items)return s;
- const actualQuestion=q?[q.question,...q.options.map((o,i)=>String.fromCharCode(65+i)+'. '+o)].join('\n'):question.trim();
- const referenceAnswer=q?String.fromCharCode(65+q.correct)+'. '+q.options[q.correct]+'\n'+q.explanation:meta?.referenceAnswer?.trim();
+ const qType=q?.type||'单选题',qOptions=q?.options||[];
+ const actualQuestion=q?[q.question,...(['单选题','多选题'].includes(qType)?qOptions.map((o,i)=>String.fromCharCode(65+i)+'. '+o):[])].join('\n'):question.trim();
+ const referenceAnswer=q?((qType==='多选题'?(q.correctAnswers||[q.correct]).map(i=>String.fromCharCode(65+i)+'. '+qOptions[i]).filter(x=>!x.endsWith('undefined')).join('、'):qType==='排序题'?(q.correctAnswers||[]).map(i=>qOptions[i]).join(' → '):qType==='连线题'?(q.correctAnswers||[]).map((j,i)=>(q.matchingLeft||[])[i]+' → '+(q.matchingRight||[])[j]).join('；'):['单选题','判断题'].includes(qType)?String.fromCharCode(65+q.correct)+'. '+qOptions[q.correct]:q.answer||'')+'\n'+q.explanation):meta?.referenceAnswer?.trim();
  let id=Math.max(0,...s.works.map(w=>w.id))+1;const publishedAt=new Date().toISOString();
  const records:Work[]=[...new Set(cls.studentIds)].filter(sid=>s.users.some(x=>x.id===sid&&x.status==='启用'&&x.role==='学生端')).map(studentId=>({id:id++,assignmentId,studentId,courseId,course:course.name,title:title.trim(),question:items?items.map(q=>q.question).join('\n').slice(0,6000):actualQuestion,items,answer:'',status:'待提交',score:0,comment:'',kind,publishedAt,dueAt:due?new Date(due).toISOString():undefined,referenceAnswer,sourceQuestion:q?{id:q.id,version:q.version,material:q.material}:undefined}));
  if(!records.length)return s;return audit({...s,works:[...s.works,...records]},actor,'发布'+kind+' '+title.trim());
@@ -423,10 +422,10 @@ export function sendStudyIntervention(s:Store,u:User,input:{courseId:number;stud
  const actor=activeUser(s,u.id);if(actor?.role!=='教师端'||!courseIds(s,actor).includes(input.courseId))return s;
  const course=s.courses.find(c=>c.id===input.courseId),cls=s.classes.find(c=>c.id===course?.classId);
  const message=input.message.trim();
- if(!course||!cls||!message||message.length>1000||!['复习资料','定向答疑'].includes(input.kind)||input.material&&!course.materials.includes(input.material))return s;
+ if(!course||!cls||!message||message.length>6000||!['复习资料','定向答疑'].includes(input.kind)||input.material&&!course.materials.includes(input.material))return s;
  if(input.parentId&&!studyInterventionsFor(s,actor).some(t=>t.id===input.parentId&&t.courseId===course.id&&t.studentId===input.studentId&&!!t.completedAt))return s;
  if(input.parentId&&(s.studyInterventions||[]).some(t=>t.parentId===input.parentId))return s;
- const targets=activeClassStudentIds(s,cls.id).filter(id=>input.studentId==='全部'||id===input.studentId);
+ const targets=cls.studentIds.filter(id=>(input.studentId==='全部'||id===input.studentId)&&s.users.some(x=>x.id===id&&x.status==='启用'&&x.role==='学生端'));
  if(!targets.length)return s;
  const records:StudyIntervention[]=targets.map(studentId=>({id:randomId(),courseId:course.id,studentId,teacherId:actor.id,kind:input.kind,message,material:input.material||undefined,parentId:input.parentId,createdAt:new Date().toISOString()}));
  return audit({...s,studyInterventions:[...records,...(s.studyInterventions||[])]},actor,'发布教学干预 '+course.name+' / '+targets.length+'人')
@@ -439,24 +438,18 @@ export function completeStudyIntervention(s:Store,u:User,id:string,feedback:stri
 }
 
 /** Local course demo: only current authorized sources and the student's own records. */
-export const studyInsightPromptPrefix='请根据以下匿名汇总数据分析课程学情';
-export const studyInsightPromptSeparator='\n\n匿名课程学情数据：';
-export const isCurrentStudyInsightText=(text:string)=>typeof text==='string'&&text.startsWith(studyInsightPromptPrefix)&&text.includes(studyInsightPromptSeparator);
-function verifiedStudyInsightReadback(s:Store,actor:User,courseId:number,m:CourseChat){
- const usage=m.modelUsage,result=m.teachingResult,time=new Date(m.time);
- return actor.role==='教师端'&&m.mode==='学情分析'&&Array.isArray(m.sources)&&m.sources.length===0&&isCurrentStudyInsightText(m.q)&&
-  !Object.keys(m.sourceVersions||{}).length&&!m.documentRef&&!m.qaRef&&!m.qaRequest&&!m.aiSources?.length&&!m.aiCitationKeys?.length&&
-  !!result&&typeof result.answer==='string'&&!!result.answer.trim()&&result.answer===m.a&&Array.isArray(result.citations)&&result.citations.length===0&&
-  !!usage&&!!usage.model&&Number.isFinite(usage.points)&&usage.points>=0&&Number.isSafeInteger(usage.inputTokens)&&usage.inputTokens>=0&&Number.isSafeInteger(usage.outputTokens)&&usage.outputTokens>=0&&Number.isFinite(time.getTime())&&
-  (s.teachingUsage||[]).some(t=>!!t.id&&t.userId===actor.id&&t.courseId===courseId&&t.time===time.toISOString()&&t.model===usage.model&&t.points===usage.points&&t.inputTokens===usage.inputTokens&&t.outputTokens===usage.outputTokens);
-}
-export function visibleCourseChats(s:Store,user:User,courseId:number,options?:{includeStudyInsight?:boolean}):CourseChat[]{
+export function visibleCourseChats(s:Store,user:User,courseId:number):CourseChat[]{
  const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role))return [];
  const course=scopedState(s,actor).courses.find(c=>c.id===courseId);if(!course)return [];
- return (s.personal[actor.id]?.courseChats||[]).filter(m=>m.courseId===courseId&&(m.sources.length>0&&m.sources.every(name=>course.materials.includes(name)&&(!m.sourceVersions?.[name]||course.materialAssets?.[name]?.id===m.sourceVersions[name]))&&(!m.documentRef||course.materialAssets?.[m.documentRef.material]?.id===m.documentRef.assetId)||
-  options?.includeStudyInsight===true&&verifiedStudyInsightReadback(s,actor,courseId,m)));
+ return (s.personal[actor.id]?.courseChats||[]).filter(m=>{
+  const teacherInsight=actor.role==='教师端'&&m.mode==='学情分析'&&m.sources.length===0;
+  return m.courseId===courseId&&(teacherInsight||m.sources.length>0)&&m.sources.every(name=>course.materials.includes(name)&&(!m.sourceVersions?.[name]||course.materialAssets?.[name]?.id===m.sourceVersions[name]))&&(!m.documentRef||course.materialAssets?.[m.documentRef.material]?.id===m.documentRef.assetId);
+ });
 }
 export function visibleCourseSummaryTasks(s:Store,user:User):CourseSummaryTask[]{const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role))return [];return (s.personal[actor.id]?.courseSummaryTasks||[]).filter(t=>{const turns=visibleCourseChats(s,actor,t.courseId);return t.turnIds.length>0&&t.turnIds.every(id=>turns.some(m=>m.time===id))})}
+export function courseSummaryAutoSaveEnabled(s:Store,user:User,courseId:number){const actor=activeUser(s,user.id);return !!actor&&['学生端','教师端'].includes(actor.role)&&courseIds(s,actor).includes(courseId)&&!(s.personal[actor.id]?.disabledCourseSummaryIds||[]).includes(courseId)}
+export function setCourseSummaryAutoSaveEnabled(s:Store,user:User,courseId:number,enabled:boolean):Store{const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role)||!courseIds(s,actor).includes(courseId))return s;const own=s.personal[actor.id]||emptyPersonal(),disabled=new Set(own.disabledCourseSummaryIds||[]);if(enabled)disabled.delete(courseId);else disabled.add(courseId);return {...s,personal:{...s.personal,[actor.id]:{...own,disabledCourseSummaryIds:[...disabled]}}}}
+export function createCourseSummaryTask(courseId:number,turns:CourseChat[],time:number):CourseSummaryTask{const context=turns.slice(-5);return{id:'course-summary-'+time,courseId,turnIds:context.map(m=>m.time),sources:[...new Set(context.flatMap(m=>m.sources))],createdAt:new Date(time).toISOString(),status:'已完成',method:'本地原文摘录',content:context.map((m,i)=>(i+1)+'. '+m.q+'\n'+m.a.split('【本人课程学习记忆】')[0].slice(0,300)).join('\n\n')}}
 /** Exact match to teacher-published QA. This is a local rules lookup, not a model or vector retrieval. */
 export function resolvePublishedCourseQA(s:Store,user:User,courseId:number,question:string){
  const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role)||!courseIds(s,actor).includes(courseId))return undefined;
@@ -475,9 +468,8 @@ export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:stri
  const d=input.documentHit,doc=d&&sources.includes(d.material)&&course.materialAssets?.[d.material]?.id===d.assetId&&d.excerpt.trim()&&d.excerpt.length<=800?d:undefined,hit=input.preferDocument&&doc?undefined:resolvePublishedCourseQA(s,actor,course.id,q);const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,sourceVersions:Object.fromEntries(sources.flatMap(name=>course.materialAssets?.[name]?[[name,course.materialAssets[name].id]]:[])),time,qaRef:hit?.qaRef,documentRef:hit?undefined:doc,a:hit?'【课程问答库 · 教师发布】'+hit.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:'【场景学习指引 · '+input.mode+'】'+(course.sceneGuidance?.[input.mode as LearningMode]?.trim()||defaultSceneGuidance[input.mode as LearningMode])+' 未找到直接相关的课程原文，请补充具体知识点。'};
  const learningMemory=recallCourseMemory(s,actor,course.id);if(learningMemory.length)entry.a+='\n【本人课程学习记忆】'+learningMemory.map(m=>m.content).join('；');
  if(contentBlocked(s,entry.a,'对话输出'))return s;
- const context=[...visibleCourseChats(s,actor,course.id),entry].slice(-5);
- const summary:CourseSummaryTask={id:'course-summary-'+time,courseId:course.id,turnIds:context.map(m=>m.time),sources:[...new Set(context.flatMap(m=>m.sources))],createdAt:new Date(time).toISOString(),status:'已完成',method:'本地原文摘录',content:context.map((m,i)=>(i+1)+'. '+m.q+'\n'+m.a.split('【本人课程学习记忆】')[0].slice(0,300)).join('\n\n')};
- return {...s,personal:{...s.personal,[actor.id]:{...own,courseChats:[...(own.courseChats||[]),entry],courseSummaryTasks:[summary,...(own.courseSummaryTasks||[])]}}};
+  const summary=courseSummaryAutoSaveEnabled(s,actor,course.id)?createCourseSummaryTask(course.id,[...visibleCourseChats(s,actor,course.id),entry],time):undefined;
+  return {...s,personal:{...s.personal,[actor.id]:{...own,courseChats:[...(own.courseChats||[]),entry],...(summary?{courseSummaryTasks:[summary,...(own.courseSummaryTasks||[])]}:{})}}};
 }
 
 /** Publish only a prepared file in an authorized course, replacing metadata atomically. */

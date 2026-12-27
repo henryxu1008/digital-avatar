@@ -14,8 +14,8 @@
 .student-workbench .wb-scene-guide[open]>summary{margin-bottom:5px}
 .student-workbench .wb-scene-guide>p{margin:4px 0 8px;max-height:none}
 .student-workbench .wb-scene-guide>.wb-scene-actions{margin-top:5px}
-.student-workbench .wb-chat .answer{font-size:16px;line-height:1.8;padding:15px 18px}
-.student-workbench .wb-chat .question{font-size:16px}
+.student-workbench .wb-chat .answer{font-size:14px;line-height:1.75;padding:13px 15px}
+.student-workbench .wb-chat .question{font-size:14px;line-height:1.6}
 .student-workbench .wb-chat .messages{padding:0 5px}
 .student-workbench .wb-chat .wb-assistant-heading{padding-bottom:9px;margin-bottom:9px}
 .student-workbench .wb-chat .wb-composer textarea{min-height:62px;max-height:180px}
@@ -34,7 +34,7 @@
 @media(max-width:720px){
  .student-workbench .study-workbench-heading{padding:10px 12px}
  .student-workbench .study-workbench-heading h1{font-size:19px}
- .student-workbench .wb-chat .answer,.student-workbench .wb-chat .question{font-size:15px}
+ .student-workbench .wb-chat .answer,.student-workbench .wb-chat .question{font-size:14px}
 }
 
 /* Reading view */
@@ -51,13 +51,16 @@
 }
 .student-workbench .wb-chat .answer{
  background:transparent;border-radius:0;padding:4px 0;color:#30334a;
- white-space:normal;font-size:16px;line-height:1.75
+ white-space:normal;font-size:14px;line-height:1.7
 }
 .wb-answer-label{display:flex;align-items:center;gap:7px;color:#60518f;font-size:13px;font-weight:600;margin:0 0 10px}
 .wb-answer-label svg{width:20px;height:20px;padding:3px;background:#eee9ff;border-radius:6px}
-.student-workbench .wb-chat .response-markdown{font-size:16px;line-height:1.8}
-.student-workbench .wb-chat .response-markdown h4{font-size:18px;color:#30304a;margin:16px 0 6px}
+.student-workbench .wb-chat .response-markdown{font-size:14px;line-height:1.7}
+.student-workbench .wb-chat .response-markdown h4{font-size:16px;color:#30304a;margin:14px 0 5px}
+.student-workbench .wb-chat .response-markdown h4.response-heading-2{margin:17px 0 7px;padding-left:10px;border-left:3px solid #8170d8;color:#51419b;font-size:15px;line-height:1.45}
+.student-workbench .wb-chat .response-markdown h4.response-heading-3,.student-workbench .wb-chat .response-markdown h4.response-heading-4{margin:12px 0 5px;color:#62598a;font-size:14px}
 .student-workbench .wb-chat .response-markdown p{margin:7px 0}
+.student-workbench .wb-chat .response-markdown>blockquote:first-child{margin:0 0 11px;padding:6px 10px;border:1px solid #e8e2f7;border-left:3px solid #8875dc;border-radius:7px;background:#fbf9ff;color:#68627f;font-size:12px}
 .student-workbench .wb-chat .response-markdown ol,.student-workbench .wb-chat .response-markdown ul{margin:7px 0;padding-left:25px}
 .student-workbench .wb-chat .response-markdown li{margin:4px 0}
 .student-workbench .wb-chat .wb-composer{width:100%;max-width:none;align-self:stretch}
@@ -75,8 +78,8 @@
  .student-workbench .wb-studio-toggle,.student-workbench .wb-studio-close{display:none}
 }
 @media(max-width:720px){
- .student-workbench .wb-chat .response-markdown{font-size:15px}
- .student-workbench .wb-chat .response-markdown h4{font-size:16px}
+ .student-workbench .wb-chat .response-markdown{font-size:14px}
+ .student-workbench .wb-chat .response-markdown h4{font-size:15px}
 }
 /* Keep source names readable in the compact sidebar and the composer in view. */
 .student-workbench .wb-source-scroll .document-source-row .source{align-items:flex-start}
@@ -100,13 +103,14 @@
 .student-workbench .study-answer-card .wb-answer-label svg{
  width:27px;height:27px;padding:5px;border-radius:8px;background:#eeebff;color:#6752c4;
 }
-.student-workbench .study-answer-card .response-markdown{color:#30374d;line-height:1.85;font-size:16px}
-.student-workbench .study-answer-card .response-markdown p{margin:8px 0}
+.student-workbench .study-answer-card .response-markdown{color:#30374d;line-height:1.7;font-size:14px}
+.student-workbench .study-answer-card .response-markdown h4{font-size:16px;line-height:1.45;margin:13px 0 6px}
+.student-workbench .study-answer-card .response-markdown p{margin:6px 0}
 .student-workbench .study-answer-card .response-markdown ol,
 .student-workbench .study-answer-card .response-markdown ul{
- margin:12px 0;padding-left:26px;
+ margin:8px 0;padding-left:23px;
 }
-.student-workbench .study-answer-card .response-markdown li{padding-left:5px;margin:8px 0}
+.student-workbench .study-answer-card .response-markdown li{padding-left:4px;margin:4px 0}
 .student-workbench .study-answer-card .response-markdown li::marker{color:#6450b4;font-weight:700}
 .student-workbench .study-answer-card .response-markdown strong{color:#292b48}
 .student-workbench .study-answer-evidence{
@@ -128,6 +132,11 @@
 }
 .student-workbench .study-answer-evidence .course-citation>button:hover,
 .student-workbench .study-answer-evidence .course-citation>details>summary:hover{background:#eeebff}
+.student-workbench .study-answer-verified-evidence{display:grid;gap:6px;margin-top:10px;color:#4f536d;font-size:12px;line-height:1.55}
+.student-workbench .study-answer-verified-evidence> b{color:#4c4382;font-size:12px}
+.student-workbench .study-answer-verified-evidence blockquote{display:grid;gap:3px;margin:0;padding:8px 10px;border-left:3px solid #9d8ce6;border-radius:0 7px 7px 0;background:#fff;color:#47465e;overflow-wrap:anywhere}
+.student-workbench .study-answer-verified-evidence blockquote small,.student-workbench .study-answer-evidence-note{color:#737991;font-size:11px}
+.student-workbench .study-answer-evidence-note{display:block;margin-top:7px;line-height:1.45}
 .student-workbench .study-answer-cost{display:block;margin-top:7px;color:#69728a;font-size:12px}
 .student-workbench .study-selected-sources{margin:9px 0;color:#69728a;font-size:12px;overflow-wrap:anywhere}
 .student-workbench .study-selected-sources summary{cursor:pointer;width:fit-content}

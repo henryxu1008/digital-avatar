@@ -23,9 +23,21 @@ export function linkCourseAvatars(s:Store,u:User,courseIdsToLink:number[],avatar
  return ids.reduce((next,id)=>linkCourseAvatar(next,actor,id,avatarId),s);
 }
 
+/** Apply the dialog's complete checkbox state in one validated update. */
+export function setCourseAvatarLinks(s:Store,u:User,changes:{courseId:number;avatarId:number|null}[],defaultAvatarId?:number):Store{
+ const actor=activeUser(s,u.id),ids=changes.map(change=>change.courseId);
+ const personal=actor&&s.personal[actor.id];
+ if(actor?.role!=='教师端'||!personal||new Set(ids).size!==ids.length||changes.some(change=>!courseIds(s,actor).includes(change.courseId)||!s.courses.find(c=>c.id===change.courseId)?.courseGroupId||change.avatarId!==null&&(!personal.avatars.some(a=>a.id===change.avatarId)||avatarBlocked(s,actor.id,change.avatarId)))||defaultAvatarId!==undefined&&(!personal.avatars.some(a=>a.id===defaultAvatarId)||avatarBlocked(s,actor.id,defaultAvatarId)))return s;
+ const defaultChanged=personal.defaultCourseAvatarId!==defaultAvatarId;
+ if(!defaultChanged&&!changes.length)return s;
+ let next=defaultChanged?audit({...s,personal:{...s.personal,[actor.id]:{...personal,defaultCourseAvatarId:defaultAvatarId}}},actor,defaultAvatarId===undefined?'清除默认课程分身':'设置默认课程分身 · '+personal.avatars.find(a=>a.id===defaultAvatarId)?.name):s;
+ return changes.reduce((current,change)=>linkCourseAvatar(current,actor,change.courseId,change.avatarId),next);
+}
+
 export function activeCourseAvatar(s:Store,courseId:number):CourseAvatarLink|undefined{
  const link=s.courses.find(c=>c.id===courseId)?.courseAvatar;
  const owner=link&&activeUser(s,link.ownerId);
- if(!link||owner?.role!=='教师端'||!courseIds(s,owner).includes(courseId)||avatarBlocked(s,link.ownerId,link.avatarId)||!s.personal[link.ownerId]?.avatars.some(a=>a.id===link.avatarId))return;
- return link;
+ const avatar=link&&s.personal[link.ownerId]?.avatars.find(a=>a.id===link.avatarId);
+ if(!link||owner?.role!=='教师端'||!courseIds(s,owner).includes(courseId)||avatarBlocked(s,link.ownerId,link.avatarId)||!avatar)return;
+ return {...link,name:avatar.name,personality:personalitySnapshot(avatar)};
 }

@@ -1,4 +1,5 @@
 import {CourseAvatarDialog} from './course-avatar-dialog';
+import type {CourseAvatarPreviewUsage} from './course-avatar-dialog';
 import {useState,useEffect,useRef} from 'react';
 import type {Course,Store,User,CourseTeachingPlanInput} from './identity';
 import {CourseTeachingPlansDialog} from './course-teaching-plans-dialog';
@@ -13,7 +14,7 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {organizationPath} from './organization-tree';
 import './teacher-courses.css';
 
-type Props={onLinkAvatar:(ids:number[],avatarId:number|null)=>boolean;store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onPlans:(id:number,plans:CourseTeachingPlanInput[])=>boolean;onUnlink:(id:number)=>boolean;onDelete:(id:number)=>boolean;onCancelCourse:(id:number,reason:string)=>boolean;onRestoreCourse:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onSnooze:(id:number)=>void;onReminder:(id:number,kind:'开课'|'结课',muted:boolean)=>void;onNavigate:(page:string,id:number)=>void};
+type Props={onLinkAvatar:(changes:{courseId:number;avatarId:number|null}[],defaultAvatarId?:number)=>boolean;onPreviewUsage:(input:CourseAvatarPreviewUsage)=>boolean;store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onPlans:(id:number,plans:CourseTeachingPlanInput[])=>boolean;onUnlink:(id:number)=>boolean;onDelete:(id:number)=>boolean;onCancelCourse:(id:number,reason:string)=>boolean;onRestoreCourse:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onSnooze:(id:number)=>void;onReminder:(id:number,kind:'开课'|'结课',muted:boolean)=>void;onNavigate:(page:string,id:number)=>void};
 function CourseCardMore({onEdit,onTransition,onDelete,onCancel,transitionLabel,detail=false}:{onEdit:()=>void;onTransition?:()=>void;onDelete:()=>void;onCancel?:()=>void;transitionLabel?:string;detail?:boolean}){
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
@@ -58,7 +59,7 @@ const resourceIcons:Record<string,string>={
 function ResourceIcon({title}:{title:string}){
  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={resourceIcons[title]}/></svg>;
 }
-export function TeacherCourseManagement({onLinkAvatar,store,user,initialCourseId,onCreate,onEdit,onPlans,onUnlink,onDelete,onCancelCourse,onRestoreCourse,onTransition,onSnooze,onReminder,onNavigate}:Props){
+export function TeacherCourseManagement({onLinkAvatar,onPreviewUsage,store,user,initialCourseId,onCreate,onEdit,onPlans,onUnlink,onDelete,onCancelCourse,onRestoreCourse,onTransition,onSnooze,onReminder,onNavigate}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user);
  const storageKey='teacher-course-list:'+user.id;
  const [saved]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(storageKey)||'{}') as {query?:string;status?:string;page?:number}}catch{return {}}});
@@ -73,7 +74,7 @@ export function TeacherCourseManagement({onLinkAvatar,store,user,initialCourseId
  const planCourse=data.courses.find(c=>c.id===planning);
  const planDialog=planCourse&&<CourseTeachingPlansDialog key={planCourse.id} store={store} user={user} course={planCourse} onClose={()=>setPlanning(null)} onSave={plans=>onPlans(planCourse.id,plans)} onUnlink={onUnlink} onView={setSelected} onSnooze={onSnooze} onReminder={onReminder}/>;
  const linkCourse=data.courses.find(c=>c.id===linking);
- const linkDialog=linkCourse&&<CourseAvatarDialog key={linkCourse.id} store={store} user={user} initial={linkCourse.id} courses={linkCourse.courseGroupId?data.courses.filter(c=>c.courseGroupId===linkCourse.courseGroupId):[linkCourse]} onClose={()=>setLinking(null)} onLink={onLinkAvatar}/>;
+ const linkDialog=linkCourse&&<CourseAvatarDialog key={linkCourse.id} store={store} user={user} initial={linkCourse.id} courses={linkCourse.courseGroupId?data.courses.filter(c=>c.courseGroupId===linkCourse.courseGroupId):[linkCourse]} onClose={()=>setLinking(null)} onLink={onLinkAvatar} onPreviewUsage={onPreviewUsage}/>;
  const transitionCourse=data.courses.find(c=>c.id===transition);
  const deleteTarget=store.courses.find(c=>c.id===deleting),deleteIssue=deleting!==null?courseDeletionIssue(store,user,deleting):undefined;
  const deleteDialog=useDialogKeyboard(deleting!==null,()=>setDeleting(null));

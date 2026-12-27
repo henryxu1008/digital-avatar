@@ -1,7 +1,7 @@
 import type {Model,Store} from './identity.ts';
 import {modelInputs,modelOutputs,supportsText} from './model-capabilities.ts';
 import {configuredModel,isLocalConnection,modelConnection} from './model-connection.ts';
-import {validModelPointRates,validProviderCosts} from './model-point-pricing.ts';
+import {modelPointRates,validModelPointRates,validProviderCosts} from './model-point-pricing.ts';
 
 export const smartGroups=['general','reasoning','vision'] as const;
 export type SmartGroup=typeof smartGroups[number];
@@ -24,7 +24,7 @@ export function classifyConversation(text:string,hasImage:boolean):SmartGroup{
  return /(?:证明|推导|严谨推理|逐步推理|复杂分析|详细分析|求解|排查原因|优化算法|prove\b|derive\b|reason step by step)/i.test(text)?'reasoning':'general';
 }
 export function chooseSmartModel(store:Store,policy:SmartRouting,group:SmartGroup,localOnly=false,requirePointRates=false):Model|undefined{
- const models=policy[group].map(id=>store.models.find(m=>m.id===id)).filter((m):m is Model=>!!m&&smartModelEligible(m,group,localOnly)&&(!requirePointRates||validModelPointRates(m.pointRates)));
+ const models=policy[group].map(id=>store.models.find(m=>m.id===id)).filter((m):m is Model=>!!m&&smartModelEligible(m,group,localOnly)&&(!requirePointRates||!!modelPointRates(store,m.id)));
  const cost=(id:number)=>{const p=policy.prices?.[id]||store.models.find(m=>m.id===id)?.providerCosts;return validProviderCosts(p as import('./model-point-pricing.ts').ProviderCosts)?3*p!.input!+p!.output!:Infinity};
  if(policy.preferLowCost)models.sort((a,b)=>cost(a.id)-cost(b.id)||0);
  return models[0];
@@ -32,7 +32,7 @@ export function chooseSmartModel(store:Store,policy:SmartRouting,group:SmartGrou
 
 // Automatic routing uses the live catalog, so newly enabled models need no group assignment.
 export function automaticTextModels(store:Store,group:SmartGroup,localOnly=false,requirePointRates=false,preferLowCost=true):Model[]{
- const eligible=store.models.filter(m=>smartModelEligible(m,group,localOnly)&&(!requirePointRates||validModelPointRates(m.pointRates)));
+ const eligible=store.models.filter(m=>smartModelEligible(m,group,localOnly)&&(!requirePointRates||!!modelPointRates(store,m.id)));
  const cost=(m:Model)=>validProviderCosts(m.providerCosts)?3*m.providerCosts!.input+m.providerCosts!.output:Infinity;
  return eligible.sort((a,b)=>(preferLowCost?cost(a)-cost(b)||0:0)||a.id-b.id);
 }
@@ -47,7 +47,7 @@ export function smartDecision(store:Store,policy:SmartRouting|undefined,request:
   return {group,modelId:chosen?.id,source:'automatic',...(chosen&&group==='reasoning'&&!candidates.length?{fallbackToGeneral:true}:{}),...(!chosen?{error:'没有符合本轮能力和权限要求的已启用模型。'}:{})};
  }
  const selected=policy?.enabled&&options.pinnedId===undefined?chooseSmartModel(store,policy,group,options.localOnly,options.requirePointRates):undefined;
- const vision=group==='vision'&&options.visionId!==undefined?store.models.find(m=>m.id===options.visionId&&smartModelEligible(m,'vision',options.localOnly)&&(!options.requirePointRates||validModelPointRates(m.pointRates))):undefined;
+ const vision=group==='vision'&&options.visionId!==undefined?store.models.find(m=>m.id===options.visionId&&smartModelEligible(m,'vision',options.localOnly)&&(!options.requirePointRates||!!modelPointRates(store,m.id))):undefined;
  const modelId=options.pinnedId??selected?.id??vision?.id??options.fallbackId;
  const source=options.pinnedId!==undefined?'pinned':selected?'smart':vision?'capability':'fallback';
  const model=store.models.find(m=>m.id===modelId);

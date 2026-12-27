@@ -39,7 +39,7 @@ export function productsFor(s:Store,u:User){return own(s,u)?.trainingProducts||[
 export function validCapability(s:Store,u:User,p:Pick<TrainingProduct,'avatarId'|'skillId'>){const owner=own(s,u);return !!owner?.avatars.some(a=>a.id===p.avatarId)&&skillsFor(s,u).some(k=>k.id===p.skillId&&k.enabled&&k.avatarIds.includes(p.avatarId)&&(k.kind!=='agent'||owner.avatars.some(a=>String(a.id)===k.config)))}
 export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisabledCategory=false):string|undefined{
  const knowledgeIssue=productKnowledgeIssue(s,u,p);if(knowledgeIssue)return knowledgeIssue;
- if(p.policy?.courseId===undefined&&(p.knowledgeGrants||[]).length&&productKnowledgeOptions(s,u,p).some(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId)&&contentBlocked(s,o.entry.content,'公开发布')))return '所选知识资料未通过公开内容安全规则。';
+ if(p.policy?.courseId===undefined&&productKnowledgeOptions(s,u,p).some(o=>(p.knowledgeGrants||[]).some(g=>(g.entryId==='*'||g.entryId===o.entryId)&&g.baseId===o.baseId)&&contentBlocked(s,o.entry.content,'公开发布')))return '所选知识资料未通过公开内容安全规则。';
  const avatar=s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
  const personality=['草稿','审核未通过','已下架'].includes(p.status)&&avatar?personalitySnapshot(avatar):p.personality||(avatar?personalitySnapshot(avatar):undefined);
  if(personality&&!validPersonality(personality))return '服务人格版本无效，请重新提交。';
@@ -101,6 +101,14 @@ function closePendingPersonality(p:TrainingProduct):Partial<TrainingProduct>{
  return {personalityRevision:undefined,personalityRevisionHistory:[{...r,status:r.status==='待审核'?'已撤回':'审核未通过',reviewedAt:new Date().toISOString()},...(p.personalityRevisionHistory||[])]};
 }
 function previousVersion(p:TrainingProduct){const {versions,...snapshot}=p;return [snapshot,...(versions||[])]}
+/** Update live service knowledge access without changing its published state. */
+export function updatePublishedKnowledgeGrants(s:Store,u:User,id:string,grants:ProductKnowledgeGrant[]):Store{
+ const actor=activeUser(s,u.id),owner=own(s,u),item=productsFor(s,u).find(p=>p.id===id);
+ if(!actor||!owner||!item||item.status!=='已发布'||productKnowledgeIssue(s,actor,{...item,knowledgeGrants:grants}))return s;
+ const nextItem={...item,knowledgeGrants:grants.map(g=>({...g})),knowledgeMountSnapshot:productMountedKnowledge(s,actor,item).map(({id,name})=>({id,name})),versions:previousVersion(item),updatedAt:productTime(item.updatedAt)};
+ if(trainingPublishIssue(s,actor,nextItem,true))return s;
+ return audit({...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:productsFor(s,u).map(p=>p.id===id?nextItem:p)}}},actor,'更新已发布服务知识授权 '+item.name+' · '+id);
+}
 export function updateCourseAssistant(s:Store,u:User,id:string,name:string,settings:CourseAssistantSettings):Store{
  const actor=activeUser(s,u.id),owner=own(s,u),item=productsFor(s,u).find(p=>p.id===id),courseId=item?.policy?.courseId;
  if(!actor||actor.role!=='教师端'||!owner||!item||item.status!=='已发布'||courseId===undefined||!courseIdsForDraft(s,actor).includes(courseId)||assistantSettingsIssue(settings))return s;

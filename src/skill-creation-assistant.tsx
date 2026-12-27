@@ -30,8 +30,6 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onNavigate,lea
  },[refresh]);
  useEffect(()=>{
   if(!dirty)return;
-  const before=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
-  window.addEventListener('beforeunload',before);return()=>window.removeEventListener('beforeunload',before);
  },[dirty]);
  useEffect(()=>{
   if(!dirty||!leaveGuard)return;

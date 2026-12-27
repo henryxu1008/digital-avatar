@@ -63,7 +63,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  }
  const closeDraft = () => { if (canLeaveDraft()) {if(draft?.id)open(draft.id);else setDraft(null)} };
  const dirty=!!draft&&JSON.stringify(draft)!==JSON.stringify(originalDraft.current);
- useEffect(()=>{if(!dirty)return;const guard=()=>window.confirm('放弃未保存的技能修改？');if(leaveGuard)leaveGuard.current=guard;const before=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',before);return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null;window.removeEventListener('beforeunload',before)}},[dirty,leaveGuard]);
+ useEffect(()=>{if(!dirty)return;const guard=()=>window.confirm('放弃未保存的技能修改？');if(leaveGuard)leaveGuard.current=guard;return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null}},[dirty,leaveGuard]);
  const pendingDelete = skills.find(skill => skill.id === remove && skill.kind !== 'builtin');
  const selected=skills.find(k=>k.id===detail);
  useSkillDialog(packageEdit||studioOpen?'':pendingDelete?'delete:'+pendingDelete.id:draft?'edit:'+(draft.id||'new'):selected?'detail:'+selected.id:'',()=>{if(pendingDelete){setRemove('');open(pendingDelete.id)}else if(draft)closeDraft();else setDetail('')});

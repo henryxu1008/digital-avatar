@@ -134,7 +134,6 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
   const backups=r.modelId!==undefined?textFallbacks(source,r.modelId,courseId,false,testImage):[];
   const routeLabel=r.source==='automatic'?(r.fallbackToGeneral?'复杂推理未匹配，使用普通问答模型':formatMessage('routingAutomatic',{group:tr(smartGroupLabels[r.group!])})):r.source==='smart'?formatMessage('routingSmart',{group:tr(smartGroupLabels[r.group!])}):r.source==='capability'?'图片理解能力配置':r.source==='pinned'?'课程单独指定':'场景或默认配置';
   setResult(r.error||{model:store.models.find(m=>m.id===r.modelId)?.name||'',location:r.local?'本地':'外部',details:[routeLabel,backups.length?formatMessage('routingBackups',{names:backups.map(m=>m.name).join(', ')}):'无适用备用']})}
- useEffect(()=>{if(!dirty)return;const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''};window.addEventListener('beforeunload',guard);return ()=>window.removeEventListener('beforeunload',guard)},[dirty]);
  useEffect(()=>{
   if(!leaveGuard||(!dirty&&!conflict))return;
   const guard=()=>window.confirm('当前场景路由有未保存修改，离开后将丢失。是否离开？');

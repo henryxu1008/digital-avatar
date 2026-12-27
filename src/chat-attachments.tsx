@@ -37,7 +37,7 @@ export function PendingAttachment({file,onRemove,disabled=false}:{file:File;onRe
   <button type="button" disabled={disabled} onClick={onRemove}>移除</button>
  </div>;
 }
-export function AttachmentView({attachment,autoPreview=false,managePreview=false}:{attachment:ChatAttachment;autoPreview?:boolean;managePreview?:boolean}){
+export function AttachmentView({attachment,autoPreview=false,managePreview=false,standalonePreview=false}:{attachment:ChatAttachment;autoPreview?:boolean;managePreview?:boolean;standalonePreview?:boolean}){
  const [url,setUrl]=useState(''),[error,setError]=useState('');const live=useRef(''),active=useRef(true),loading=useRef(false);
  const [opening,setOpening]=useState(false);
  const blobRef=useRef<Blob|null>(null),[preview,setPreview]=useState<string|null>(null),[previewing,setPreviewing]=useState(false);
@@ -54,7 +54,7 @@ export function AttachmentView({attachment,autoPreview=false,managePreview=false
   if(live.current)URL.revokeObjectURL(live.current);
   live.current='';blobRef.current=null;setUrl('');setPreview(null);setError('');
  }
- useEffect(()=>{if(autoPreview)void open()},[autoPreview,attachment.id]);
+ useEffect(()=>{if(!autoPreview)return;void(async()=>{await open();if(/\.(docx|pptx|xlsx|txt|md|csv)$/i.test(attachment.name))await previewDocument()})()},[autoPreview,attachment.id]);
  async function previewDocument(){
   if(preview!==null){setPreview(null);return}
   if(!blobRef.current||previewing)return;
@@ -67,13 +67,14 @@ export function AttachmentView({attachment,autoPreview=false,managePreview=false
   }catch{if(active.current)setError('无法解析此文档，请下载查看。')}
   finally{if(active.current)setPreviewing(false)}
  }
- return <div className="chat-attachment">{url||managePreview?<span>{attachment.name} · {attachmentSize(attachment.size)}</span>:<button type="button" onClick={open}>{attachment.name} · {attachmentSize(attachment.size)}</button>}
-  {managePreview&&<button type="button" aria-expanded={!!url} disabled={opening} onClick={()=>url?hidePreview():void open()}>{opening?'正在读取…':url?'收起预览':'预览'}</button>}
+ return <div className="chat-attachment">{!standalonePreview&&(url||managePreview?<span>{attachment.name} · {attachmentSize(attachment.size)}</span>:<button type="button" onClick={open}>{attachment.name} · {attachmentSize(attachment.size)}</button>)}
+  {managePreview&&!standalonePreview&&<button type="button" aria-expanded={!!url} disabled={opening} onClick={()=>url?hidePreview():void open()}>{opening?'正在读取…':url?'收起预览':'预览'}</button>}
   {url&&<>
    {/\.(png|jpe?g|gif|webp|bmp)$/i.test(attachment.name)&&<img src={url} alt={attachment.name}/>}
+   {/\.pdf$/i.test(attachment.name)&&<iframe title={attachment.name} src={url+'#toolbar=0&navpanes=0&scrollbar=0&view=FitH'}/>}
    {/\.(mp3|wav|m4a)$/i.test(attachment.name)&&<audio controls preload="metadata" src={url} aria-label={attachment.name}/>}
    {/\.(mp4|mov)$/i.test(attachment.name)&&<video controls preload="metadata" src={url} aria-label={attachment.name}/>}
-   {/\.(pdf|docx|pptx|xlsx|txt|md|csv)$/i.test(attachment.name)&&<button type="button" onClick={()=>void previewDocument()} disabled={previewing}>{previewing?'正在读取…':preview!==null?'收起预览':'预览文档文本'}</button>}
+   {/\.(docx|pptx|xlsx|txt|md|csv)$/i.test(attachment.name)&&<button type="button" onClick={()=>void previewDocument()} disabled={previewing}>{previewing?'正在读取…':preview!==null?'收起预览':'预览文档文本'}</button>}
    {preview!==null&&<pre className="attachment-text-preview">{preview}</pre>}
    <a href={url} download={attachment.name}>下载附件</a></>}
   {error&&<small role="alert">{error}</small>}</div>;
