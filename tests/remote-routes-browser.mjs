@@ -61,6 +61,14 @@ test('remote bookmarks and browser history restore only authorized courses and t
  await check(courseId,'quiz-history','作答历史',query);
  await page.goBack();
  await check(courseId,'quiz','自主测验',query);
+ // An in-place account change must reset the old tab even when both
+ // students belong to the same class and can access the quiz.
+ await login(context,'S002');
+ requests.length=0;
+ await button('刷新').click();
+ await check(courseId,'assignments','作业列表',query);
+ assert.ok(requests.some(path=>path.endsWith('/courses/'+courseId+'/works')));
+ assert.ok(!requests.some(path=>path.endsWith('/learning')));
  assert.equal(await page.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2')),null);
  assert.deepEqual(errors,[]);
 });

@@ -299,6 +299,7 @@ export default function App(){
  const [checking,setChecking]=useState(true);
  const [tick,setTick]=useState(0),[disconnected,setDisconnected]=useState(false);
  const current=useRef<AbortController|null>(null);
+ const lastActor=useRef('');
  const reload=useCallback((quiet:boolean)=>{
   if(quiet&&current.current)return;
   current.current?.abort();
@@ -306,6 +307,11 @@ export default function App(){
   if(!quiet){setChecking(true);setError('')}
   void identify(controller.signal).then(next=>{
    if(controller.signal.aborted)return;
+   // A new document can open a bookmark. In a running tab, switch accounts
+   // at the new actor's home before Board reads the previous actor's URL.
+   const actor=actorKey(next);
+   if(lastActor.current&&lastActor.current!==actor)writeView(readTeachingView(next,null),true);
+   lastActor.current=actor;
    // Keep an unchanged identity and the active form mounted during polling.
    setMe(previous=>quiet&&JSON.stringify(previous)===JSON.stringify(next)?previous:next);
    setTick(n=>n+1);setOnline(true);setDisconnected(false);setError('');

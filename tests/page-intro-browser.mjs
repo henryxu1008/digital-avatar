@@ -1,3 +1,4 @@
+import {switchWorkspacePage} from './workspace-navigation.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -26,7 +27,7 @@ try {
       await page.setViewportSize({width,height:950});
       for(const name of pages){
         if(name==='线索管理')continue;
-        await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));
+        await switchWorkspacePage(page,origin,role,name);
         await page.locator('.layout > main > .content').waitFor();
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
         const results=await page.evaluate(()=>[...document.querySelectorAll('.content h1')]
