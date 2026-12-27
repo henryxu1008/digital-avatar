@@ -2,6 +2,7 @@ import type {LibraryCommand} from '../../shared/library-api.ts';
 import {courseGraphSchema,graphPath,type GraphCommand} from '../../shared/knowledge-api.ts';
 import {interventionSchema,interventionsSchema,learningSchema,meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
 import type {Command,Me,Receipt} from '../../shared/teaching-api.ts';
+import {alertsPath,alertsSchema} from '../../shared/teaching-alerts.ts';
 import {experimentBase,experimentPaths,experimentRunSchema,experimentsSchema,type ExperimentCommand} from '../../shared/experiment-api.ts';
 
 export const base='/api/teaching/v1';
@@ -66,6 +67,7 @@ export function destination(command:Command){
   case 'quiz':return '/courses/'+command.courseId+'/quiz-attempts';
   case 'progress':return '/courses/'+command.courseId+'/resource-progress';
   case 'intervene':return interventionBase(command.courseId);
+  case 'alertDecision':return '/courses/'+command.courseId+'/alerts/decisions';
   case 'learn':return interventionBase(command.courseId)+'/study';
   case 'receive':case 'retest':case 'feedback':return interventionBase(command.courseId)+'/'+command.kind;
  }
@@ -86,7 +88,7 @@ export function readReceipt(me:Me,attempt:Attempt){
  return request('/receipts/'+attempt.id,receiptSchema,me);
 }
 
-type Context={courseId:number;assignmentId?:string;workId?:number;experiment?:{projectId?:string;assignmentId?:string;runId?:string}};
+type Context={courseId:number;assignmentId?:string;workId?:number;alertStudent?:string;experiment?:{projectId?:string;assignmentId?:string;runId?:string}};
 function experimentContext(command:ExperimentCommand,context:Context){
  const {experiment}=context;
  if(command.courseId!==context.courseId)return false;
@@ -102,6 +104,7 @@ function learningTarget(body:Extract<Exclude<Command,GraphCommand>,{courseId:num
  if('runId' in body)return body.runId;
  if('assignmentId' in body)return body.assignmentId;
  if('templateId' in body)return body.templateId;
+ if('decisionId' in body)return body.decisionId;
  if('interventionId' in body)return body.interventionId;
  if('itemId' in body)return body.itemId;
  if('resourceId' in body)return body.resourceId;
@@ -112,6 +115,8 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
  const {courseId,assignmentId}=context;
  const {command,id}=attempt;
  if(receipt.requestId!==id||receipt.kind!==command.kind)return false;
+ if((command.kind==='alertDecision'||command.kind==='intervene'&&command.body.alertVersion)&&
+  (!context.alertStudent||command.body.studentId!==context.alertStudent))return false;
  const [target]=receipt.targets;
  if(command.kind==='graph'||command.kind==='restoreGraph'){
   return receipt.targets.length===1&&command.courseId===courseId&&target.courseId===courseId&&
@@ -172,11 +177,18 @@ export async function verifyScope(me:Me,attempt:Attempt,context:Context){
   }
  }else if(isExperiment(command)){
   if(experimentContext(command,context)&&await experimentScope(me,command))return;
+ }else if(command.kind==='alertDecision'){
+  const {courseId,body:{studentId}}=command;
+  if(me.role==='教师端'&&courseId===context.courseId&&context.alertStudent===studentId){
+   const report=await request(alertsPath(courseId,{studentId,page:1}),alertsSchema,me);
+   if(report.courseId===courseId&&report.studentId===studentId&&report.items.length===1&&report.items[0].studentId===studentId)return;
+  }
  }else if(command.kind==='intervene'){
   const {courseId,body}=command;
   const catalog=await request(interventionsPath(courseId),interventionsSchema,me);
   const parent=body.parentId?await request(interventionPath(courseId,body.parentId),interventionSchema,me):undefined;
   if(me.role==='教师端'&&courseId===context.courseId&&catalog.courseId===courseId&&
+   (!body.alertVersion||!!body.studentId&&body.studentId===context.alertStudent)&&
    (!body.studentId||catalog.students.some(s=>s.id===body.studentId))&&
    (!parent||parent.id===body.parentId&&parent.courseId===courseId&&parent.studentId===body.studentId))return;
  }else if('itemId' in command.body&&'courseId' in command){

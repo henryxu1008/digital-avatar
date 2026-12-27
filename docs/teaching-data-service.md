@@ -6,6 +6,8 @@
 
 实验项目、逐轮提交、教师初验、平台终验及积分补发见[实验教学服务](teaching-experiments.md)。平台验收人需校方另行授权。
 
+任课教师在「学情预警」中按学生查看风险依据，选择观察或发起个人干预。学生在「学习收件箱」完成任务。教师可在同一条处置记录中跟踪学习、复测和反馈，再决定跟进或复盘。观察原因、复盘说明和风险标记仅任课教师可见。
+
 ## 部署与更新
 
 1. 在服务端按[生产部署](production-deployment.md)配置 HTTPS、`PLATFORM_ORIGIN`、`SKILL_SESSION_SECRET`、`SKILL_SESSION_ISSUER` 和 `SKILL_SESSION_AUDIENCE`。为迁移工具和平台服务分别提供指向同一库的 `TEACHING_DATABASE_URL`。这是服务端连接字符串，不能放进 Vite 前端变量。迁移账户需要创建表和索引的权限。部署时保留 `server/teaching/migrations` 与 `shared` 目录。
@@ -50,6 +52,9 @@
 | `POST /courses/{courseId}/quiz-attempts` 与 `GET /courses/{courseId}/quiz-history` | 仅学生本人提交题号、题目版本、所选序号和上次记录版本。服务端从练习题库判分并保存本次题面、选项、答案和解析。首次作答前不返回答案。历史按时间倒序分页。 |
 | `POST /courses/{courseId}/resource-progress` | 使用资源编号、内容版本和进度版本保存更高的整数百分比。首次写入的预期版本为 0，达到 100 时标记本版完成。 |
 | `GET /courses/{courseId}/study` | 返回同一只读快照中的学习时间线、累计指标、每日趋势、知识点正确率、干预效果和实验成果。教师可查全班或按 `studentId` 缩小整份报告的范围，学生只读本人。 |
+| `GET /courses/{courseId}/alerts` | 任课教师按当前名单读取预警，可用 `search`、`rule`、`stage` 和 `page` 筛选。指定 `studentId` 时返回该生的当前状态和按时间倒序分页的处置记录。 |
+| `POST /courses/{courseId}/alerts/decisions` | 教师提交 `watch` 或 `review`、说明、学生编号、处置编号、名单版本、处置版本和预警版本。服务端核对最新事实并保存当时的依据。 |
+| `POST /courses/{courseId}/interventions` 带 `alertVersion` | 发送给预警对应的一名学生，和处置记录、学习任务及回执同时提交。继续跟进需指定上一份已反馈的 `parentId`。 |
 
 发布时固化题目来源编号与版本、题干、选项顺序、分值、参考答案和解析。分值按百分之一分存储，整卷总分为 10,000 个单位。题库改版不改变已发布的卷子。将[现有逐题作业](../src/assignment-items.ts)的纯校验、计分和学生可见字段规则抽出供两端共享，单题作业也使用相同状态流转。课程状态与截止边界以[课程生命周期](../src/course-lifecycle.ts)为对照。
 
@@ -122,6 +127,39 @@
 
 发送时固定每名学生在同一教学班、同一题号和同一版本上的最近一次作答。只有本次指定复测产生的那次新作答可以作为后测。普通练习、其他干预的复测及以后的改版不会改写前后结果。没有前测的学生仍计入已复测，但不进入前后对比。报告中的「由错转对」只描述同题作答变化，不能据此断定干预导致了提升。
 
+## 学情预警与处置
+
+升级前先按部署步骤运行 `npm run teaching:migrate`，再更新服务端和前端。[迁移 010](../server/teaching/migrations/010_teaching_alerts.sql) 在统一学习事件之后增加教师处置记录和回执关联。首次读取即可识别已有记录中的风险。页面刷新、轮询和历史数据升级都不会代替教师创建处置记录。所有写入仅限进行中的课程。
+
+### 风险口径
+
+学校时区决定自然日边界。[规则第 1 版](../shared/teaching-alerts.ts)采用以下默认值。规则变更时应提升规则版本，历史处置继续展示当时保存的依据。
+
+| 风险 | 触发条件 | 重新评估 |
+| --- | --- | --- |
+| 作业持续未交 | 已过截止时间且仍待提交的作业达到两份，或最早一份逾期达到七个自然日 | 延期按最新截止时间判断。已提交和无截止时间的作业不计入。 |
+| 同题连续答错 | 含今天在内近十四个自然日，同一有效练习题、同一版本的最近两次作答均错误 | 最新回答正确、题目停用或换版后不沿用此前错题。 |
+| 学习中断 | 已有学习活动，最近一次活动日期距离今天至少七个自然日 | 与学情统计共用学习活动定义。新入班且无记录者不触发，收到消息或教师批阅不算恢复学习。 |
+| 复测仍答错 | 发起时固定的同版前测错误，该题最新作答是指定复测且仍错误 | 该题不重复计入连续答错。后续练习答对会解除当前信号，已记录的前后测结果保持原样。 |
+| 实验多次退回 | 同一实验任务累计退回至少两次且当前仍需补充，初验和终验退回都计入 | 学生重交后解除，下一次退回时重新计算。 |
+
+列表每页 20 人，同一学生的多项风险合并展示。风险人数按有当前信号的学生去重。待处理人数统计待干预、建议跟进及待复盘的学生。干预中人数统计已发出且尚未反馈的学生。三项人数可重叠，筛选不改变班级汇总。点击学生可查看各类风险的代表记录、个人学情、关联作业和实验。
+
+### 从发现风险到复盘
+
+「全班预警干预效果」和「个人预警干预效果」沿用学情统计的前后测口径，仅统计当前名单内与预警关联的任务。后续跟进单独计次。普通干预、观察说明和复盘记录均不增加此处的已发送数。由错转对的分母只包括前后两次作答可以比较的任务。
+
+1. 教师核实依据后可先观察，填写原因。按学校日期从当天起观察三天，同一依据到期后重新提示。风险依据改变时提前重新评估，教师也可在观察期间主动发起干预。
+2. 从预警发起的任务固定接收人。出现练习风险时优先选中复测仍答错的题目，按题号及版本匹配，只有资料标题精确匹配才预选资料。教师可以调整内容，确认后才发送。
+3. 教师跟踪收件、学习、指定复测及反馈。学生尚未反馈时只跟踪本次任务。反馈后仍有风险可继续跟进，从普通干预详情发起的后续任务也会关联到本轮。风险消失后，教师填写说明并确认复盘。后续出现的风险单独开启新一轮。
+4. 处置记录按学生保存对应的风险依据、教师、时间和任务。未关联预警的普通干预保持原有用途。个人学情和学生收件箱不包含教师内部说明。当前风险消失、前后测由错转对和教师完成复盘分别记录，三者不能互相替代。
+
+### 并发与断网
+
+列表、详情及进度在同一只读快照中读取。提交时按学校、回执、教学班和业务记录的顺序加锁。普通学习写入共享教学班锁，处置和跟进在核实事实至提交期间独占该班的决策权限。多班写入按教学班编号顺序加锁。教师看到的版本绑定当前名单、学生、风险来源、学习进度及处置版本。不同教师基于同一版本同时处置时只接受一次，过期版本返回 409。业务写入失败会同时撤销任务、处置记录和回执。
+
+浏览器按身份和教学班隔离本机草稿。重新联网后先核对原请求回执，未查到时重新核验当前权限。只有教师明确选择「按原内容重试」才会使用原请求编号再次提交。发生版本冲突后保留草稿供对照，需回到最新预警核对。调班或撤权后不能继续访问原学生的预警和个人回执。
+
 ## 回归与上线前验收
 
 在 Node.js 22.22 或更高版本、可运行 Linux 容器的 Docker 与 Playwright Chromium 环境中，执行 `npm run test:teaching`。可设置 `DIGITAL_AVATAR_BROWSER_CHANNEL=chrome` 使用已安装的 Chrome。构建后按下列命令复验生产静态资源。测试通过 Testcontainers 启动独立的 PostgreSQL 16 和 Redis 7 容器，使用测试签发方和独立服务进程。不会读取部署数据库连接、使用真实师生账号或调用付费模型。
@@ -132,11 +170,14 @@ node --experimental-strip-types tests/remote-learning-browser.mjs --production
 node --experimental-strip-types tests/remote-interventions-browser.mjs --production
 node --experimental-strip-types tests/remote-experiments-browser.mjs --production
 node --experimental-strip-types tests/remote-study-browser.mjs --production
+node --experimental-strip-types tests/remote-alerts-browser.mjs --production
 ```
 
 相关用例包括[数据库迁移和校方同步](../tests/teaching-roster.test.mjs)、[共享规则](../tests/assignment-rules.test.mjs)、[事务及并发](../tests/remote-teaching.test.mjs)、[回执匹配](../tests/teaching-receipt.test.mjs)和[教师与学生跨端流程](../tests/remote-teaching-browser.mjs)。
 
 学情回归覆盖[存量升级与回滚](../tests/study-history.test.mjs)、[六类教学流程、并发写入与分页](../tests/remote-study.test.mjs)和[师生跨时区、断网恢复与调班](../tests/remote-study-browser.mjs)。
+
+预警回归覆盖[风险边界、双教师竞争、原子回滚和多轮复盘](../tests/remote-alerts.test.mjs)及[四个独立浏览器会话、断网、重启和丢失响应](../tests/remote-alerts-browser.mjs)。
 
 学习场景另有[跨设备学习流程](../tests/remote-learning-browser.mjs)、[并发和重启恢复](../tests/remote-learning.test.mjs)及[私人 AI 答复补录](../tests/teaching-course-chat.test.mjs)。浏览器使用相互独立的上下文。只在服务端准备测试身份、授课关系、名单及课程内容，不复制浏览器存储或预填学习记录、成绩和统计结果。
 

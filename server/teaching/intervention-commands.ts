@@ -4,6 +4,7 @@ import type {InterveneInput,InterventionCommand,Receipt} from '../../shared/teac
 import {fail,type Actor} from './context.ts';
 import {activeStudentIds,authorizeCourse,type CourseRow} from './db.ts';
 import {authorizeIntervention} from './intervention-read.ts';
+import {prepareAlertIntervention} from './alert-commands.ts';
 import {appendQuizAttempt,practiceQuestion} from './learning-commands.ts';
 
 type Step=Exclude<InterventionCommand,{kind:'intervene'}>;
@@ -46,9 +47,10 @@ async function send(client:PoolClient,teacherId:string,course:CourseRow,body:Int
   if(!current.rowCount)fail(409,'学习资料已变更或停用，请刷新后核对。');
  }
  const q=quiz?await practiceQuestion(client,courseId,quiz.id,quiz.version):undefined;
+ const link=await prepareAlertIntervention(client,course,body);
  // One statement establishes the publication and every recipient's baseline
  // from the same snapshot. A conflicting parent rolls back the entire batch.
- const inserted=await client.query(`
+ const inserted=await client.query<{id:string}>(`
   WITH publication AS (
    INSERT INTO teaching.intervention_batches
     (id,course_id,teacher_id,whole_class,kind,message,resource_id,resource_version,
@@ -65,11 +67,12 @@ async function send(client:PoolClient,teacherId:string,course:CourseRow,body:Int
     AND a.question_id=b.question_id AND a.version=b.question_version
    ORDER BY a.revision DESC LIMIT 1
   ) baseline ON true
-  ON CONFLICT (parent_id) DO NOTHING`,
+  ON CONFLICT (parent_id) DO NOTHING RETURNING id`,
   [interventionId,courseId,teacherId,wholeClass===true,body.kind,body.message,resource?.id??null,resource?.version??null,
    q?.id??null,q?.version??null,q?.question??null,q?JSON.stringify(q.options):null,q?.correct??null,
    q?.explanation??null,q?.point??null,q?.material??null,students,parentId??null]);
  if(inserted.rowCount!==students.length)fail(409,'干预或后续跟进已经发送，请刷新后核对。');
+ if(link)await link(teacherId,inserted.rows[0].id);
  return {courseId,learningId:interventionId,revision:1};
 }
 

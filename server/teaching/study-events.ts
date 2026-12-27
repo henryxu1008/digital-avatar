@@ -13,7 +13,7 @@ export type Scope={
 const rules=JSON.stringify(Object.entries(eventTypes).map(([kind,{category,activity}],order)=>({
  kind,category,activity,position:order,
 })));
-const scopedEvents=`
+export const scopedEvents=`
  WITH roster AS (${roster}), policy AS (
   SELECT * FROM jsonb_to_recordset($6::jsonb) AS p(kind text,category text,activity text,position int)
  ), events AS NOT MATERIALIZED (
@@ -25,7 +25,7 @@ const scopedEvents=`
  ), calendar AS (
   SELECT ($3::timestamptz AT TIME ZONE $4)::date-n AS day FROM generate_series(0,$5::int-1) n
  )`;
-function parameters({courseId,studentId,cutoff,timeZone,query}:Scope){
+export function parameters({courseId,studentId,cutoff,timeZone,query}:Scope){
  return [courseId,studentId,cutoff,timeZone,query.days,rules];
 }
 // Apply the same scope to the visible count and the page itself. Count rows

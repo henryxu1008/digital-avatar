@@ -1,5 +1,7 @@
 import {z} from '@hono/zod-openapi';
-import {dailyActivity,experimentMetrics,interventionMetrics,timelineSchema} from './study-events.ts';
+import {dailyActivity,experimentMetrics,interventionEffectSchema,interventionMetrics,timelineSchema} from './study-events.ts';
+export {interventionEffectSchema} from './study-events.ts';
+import {alertVersion,type AlertDecisionInput} from './teaching-alerts.ts';
 
 const id=z.number().int().positive().max(2147483647);
 const revision=z.number().int().nonnegative().max(2147483647);
@@ -87,8 +89,8 @@ const reference=z.strictObject({id:labelId,version:id});
 const note=text.trim().min(1).max(1000);
 export const interveneSchema=z.strictObject({
  interventionId:z.uuid(),rosterVersion:id,studentId:labelId.optional(),wholeClass:z.literal(true).optional(),kind:interventionKind,
- message:note,resource:reference.optional(),quiz:reference.optional(),parentId:z.uuid().optional(),
-}).refine(body=>body.wholeClass?!body.studentId&&!body.parentId:!!body.studentId).openapi('InterveneInput');
+ message:note,resource:reference.optional(),quiz:reference.optional(),parentId:z.uuid().optional(),alertVersion:alertVersion.optional(),
+}).refine(body=>body.wholeClass?!body.studentId&&!body.parentId&&!body.alertVersion:!!body.studentId).openapi('InterveneInput');
 const step={itemId:z.uuid(),expectedRevision:id};
 export const receiveSchema=z.strictObject(step).openapi('ReceiveInput');
 export const learnSchema=z.strictObject(step).openapi('LearnInput');
@@ -96,12 +98,6 @@ export const retestSchema=z.strictObject({
  ...step,selected:count.max(19),expectedAttemptRevision:revision,
 }).openapi('RetestInput');
 export const feedbackSchema=z.strictObject({...step,feedback:note}).openapi('FeedbackInput');
-// Only students with a same-version baseline AND a linked retest are
-// included in either side of the comparison. Other retests still count.
-export const interventionEffectSchema=interventionMetrics.extend({
- assignedRetests:count,
- comparable:count,beforeCorrect:count,afterCorrect:count,improved:count,
-}).openapi('InterventionEffect');
 const interventionSummary=z.strictObject({
  id:z.uuid(),interventionId:z.uuid(),courseId:id,revision:id,studentId:labelId,studentName:text,
  teacherId:labelId,teacherName:text,kind:interventionKind,message:text,createdAt:timestamp,wholeClass:z.boolean(),
@@ -143,14 +139,14 @@ const receiptTarget=z.strictObject({
 });
 export const receiptSchema=z.strictObject({
  requestId:z.uuid(),kind:z.enum(['graph','restoreGraph','batch','submit','grade','publish','deadline','ask','reply','quiz','progress',
-  'intervene','receive','learn','retest','feedback','expTemplate','expAssign','expExtend','expStart',
+  'intervene','receive','learn','retest','feedback','alertDecision','expTemplate','expAssign','expExtend','expStart',
   'expSubmit','expAsk','expAnswer','expReview','expFinalize']),committedAt:timestamp,
  targets:z.array(receiptTarget).min(1),
 }).refine(({targets,kind})=>targets.every(t=>{
  if(kind==='graph'||kind==='restoreGraph'){
   return targets.length===1&&!t.assignmentId&&!t.learningId&&!t.version&&!t.workId;
  }
- if(kind.startsWith('exp')||kind==='intervene'||kind==='receive'||kind==='learn'||kind==='retest'||kind==='feedback'){
+ if(kind.startsWith('exp')||kind==='intervene'||kind==='receive'||kind==='learn'||kind==='retest'||kind==='feedback'||kind==='alertDecision'){
   return targets.length===1&&z.uuid().safeParse(t.learningId).success&&!t.assignmentId&&!t.workId&&!t.version;
  }
  if(kind==='ask'||kind==='reply'||kind==='quiz'||kind==='progress'){
@@ -204,6 +200,7 @@ export type InterventionCommand=
 // contract is included by a server or a client.
 export interface TeachingCommandModules {}
 export type Command=LearningCommand|InterventionCommand|TeachingCommandModules[keyof TeachingCommandModules]
+ | {kind:'alertDecision';courseId:number;body:AlertDecisionInput}
  | {kind:'batch';body:BatchInput}
  | {kind:'submit';workId:number;body:SubmitInput}
  | {kind:'grade';workId:number;body:GradeInput}

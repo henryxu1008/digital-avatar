@@ -7,9 +7,11 @@ import type {Attempt,LearningPage} from './client';
 
 export type Fields=Record<string,string>;
 export type InterventionFocus={point:string;material?:string};
+export type AlertFocus={version:string;quiz?:{id:string;version:number}};
 export type Target={key:string;graph?:boolean;courseId:number;workId?:number;assignmentId?:string;label:string;
+ alertStudent?:string;
  experiment?:{view:'project'|'plan'|'run'|'index';projectId?:string;runId?:string;assignmentId?:string};
- intervention?:{compose:boolean;itemId?:string;studentId?:string;initialStudent?:string;focus?:InterventionFocus};
+ intervention?:{compose:boolean;itemId?:string;studentId?:string;initialStudent?:string;focus?:InterventionFocus;alert?:AlertFocus};
  learning?:{page:LearningPage;questionId?:string}};
 type Entry=Target & {stamp:string;fields:Fields;attempt?:Attempt;issue?:string};
 type Journal=Record<string,Entry>;
@@ -17,7 +19,7 @@ type Transition=(previous:Entry|undefined)=>Entry|undefined;
 const experimentNames:Record<ExperimentKind,string>={expTemplate:'保存实验项目',expAssign:'发布实验',expExtend:'延长实验截止时间',
  expStart:'开始实验',expSubmit:'提交成果',expAsk:'实验提问',expAnswer:'回复实验提问',expReview:'教师初验',expFinalize:'平台终验'};
 export const commandNames={graph:'保存图谱',restoreGraph:'恢复图谱',...experimentNames,batch:'布置作业',submit:'提交作业',grade:'保存批阅',publish:'发布成绩',deadline:'延长截止时间',
- ask:'提问',reply:'回复',quiz:'提交自测',progress:'保存进度',
+ ask:'提问',reply:'回复',quiz:'提交自测',progress:'保存进度',alertDecision:'记录预警处置',
  intervene:'发送干预',receive:'收件',learn:'完成学习',retest:'提交复测',feedback:'提交反馈'};
 const db=createStore('digital-avatar-remote-teaching-v1','drafts');
 const changed=()=>new TeachingError(409,'其他页面已更新此草稿。请先复制当前输入，再刷新页面核对。');
@@ -30,6 +32,7 @@ export function useJournal(me:Me,refresh:()=>void,revalidate:()=>void){
  const [ready,setReady]=useState(false),[notice,setNotice]=useState('');
  const [storageError,setStorageError]=useState(''),[busy,setBusy]=useState(false);
  const [receipt,setReceipt]=useState<Receipt>();
+ const [confirmedStudent,setConfirmedStudent]=useState<string>();
  const [saving,setSaving]=useState(0);
  const inFlight=useRef(false),live=useRef(false),failed=useRef(false);
  const queue=useRef(Promise.resolve());
@@ -79,6 +82,7 @@ export function useJournal(me:Me,refresh:()=>void,revalidate:()=>void){
   if(current?.stamp===row.stamp)replace(row.key,saved);
   else if(current?.attempt?.id===attempt.id)replace(row.key,{...current,attempt:undefined});
   setNotice(commandNames[attempt.command.kind]+'已确认。'+(saved?'已保留发送后的修改。':''));
+  setConfirmedStudent(row.alertStudent);
   setReceipt(receipt);
   refresh();
  }
@@ -171,6 +175,6 @@ export function useJournal(me:Me,refresh:()=>void,revalidate:()=>void){
    for(const row of pending)if(live.current&&row.attempt)await handle(row,row.attempt,false,false);
   });
  },[me,ready]);
- return {rows,available,ready,notice,storageError,busy,receipt,saving,edit,send,check,discard};
+ return {rows,available,ready,notice,storageError,busy,receipt,confirmedStudent,saving,edit,send,check,discard};
 }
 export type Sync=ReturnType<typeof useJournal>;

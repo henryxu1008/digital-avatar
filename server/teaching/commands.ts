@@ -1,11 +1,16 @@
 import {authorizedGraphCourse,recordGraph} from './knowledge-graph.ts';
-import {createHash,randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
+import {digest} from './digest.ts';
+export {digest} from './digest.ts';
 import type {Pool,PoolClient} from 'pg';
 import {buildPaper,gradePaper,validateAnswers,type PaperItem,type QuestionSource} from '../../shared/assignment-rules.ts';
 import type {BatchInput,Command,InterventionCommand,Receipt} from '../../shared/teaching-api.ts';
+import {interveneSchema} from '../../shared/teaching-api.ts';
+import {alertDecisionSchema} from '../../shared/teaching-alerts.ts';
+import {authorizeDecision,authorizeDecisionReceipt,recordDecision} from './alert-commands.ts';
 import {fail,type Actor} from './context.ts';
 import {
- activeStudentIds,authorizeCourse,authorizedCourses,authorizeDiscussion,authorizeWork,inTransaction,lockSchool,type CourseRow,
+ activeStudentIds,authorizeCourse,authorizedCourses,authorizeDiscussion,authorizeWork,inTransaction,lockSchool,lockCourseActivity,type CourseRow,
 } from './db.ts';
 import {authorizeLearning,recordLearning} from './learning-commands.ts';
 import {authorizeIntervention,authorizeInterventionBatch} from './intervention-read.ts';
@@ -19,21 +24,12 @@ type StoredReceipt={
  digest:string;course_ids:number[];work_id:number|null;qa_id:string|null;
  intervention_batch_id:string|null;intervention_id:string|null;result:Receipt;
  experiment_template_id:string|null;experiment_assignment_id:string|null;experiment_run_id:string|null;
+ alert_decision_id:string|null;
 };
 
 function isIntervention(command:Command):command is InterventionCommand{
  return command.kind==='intervene'||command.kind==='receive'||command.kind==='learn'||
   command.kind==='retest'||command.kind==='feedback';
-}
-
-export function digest(command:unknown){
- // Object key order is immaterial. Array order (especially options) is part of the request.
- const json=JSON.stringify(command,(_,value:unknown)=>{
-  if(!value||typeof value!=='object'||Array.isArray(value))return value;
-  const fields=value as Record<string,unknown>;
-  return Object.fromEntries(Object.keys(fields).sort().map(key=>[key,fields[key]]));
- });
- return createHash('sha256').update(json).digest('hex');
 }
 
 async function coursesFor(client:PoolClient,actor:Actor,ids:number[]){
@@ -44,6 +40,7 @@ async function coursesFor(client:PoolClient,actor:Actor,ids:number[]){
 async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):Promise<CourseRow[]>{
  if(isExperiment(command))return [await authorizeExperimentCommand(client,actor,command)];
  if(isIntervention(command))return [await authorizeInterventionCommand(client,actor,command)];
+ if(command.kind==='alertDecision')return [await authorizeDecision(client,actor,command.courseId,command.body.studentId)];
  if(command.kind==='graph'||command.kind==='restoreGraph')return [await authorizedGraphCourse(client,actor,command.courseId)];
  if('courseId' in command)return [await authorizeLearning(client,actor,command)];
  if(actor.role!==(command.kind==='submit'?'学生端':'教师端'))fail(404,'教学资源不存在。');
@@ -61,7 +58,7 @@ async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):P
 async function readReceipt(client:PoolClient,actor:Actor,requestId:string):Promise<StoredReceipt>{
  const {rows}=await client.query<StoredReceipt>(`
   SELECT digest,course_ids,work_id,qa_id,intervention_batch_id,intervention_id,result,
-   experiment_template_id,experiment_assignment_id,experiment_run_id FROM teaching.receipts
+   experiment_template_id,experiment_assignment_id,experiment_run_id,alert_decision_id FROM teaching.receipts
   WHERE iss=$1 AND actor_id=$2 AND request_id=$3 AND actor_role=$4 AND result IS NOT NULL`,
   [actor.iss,actor.sub,requestId,actor.role]);
  const row=rows[0];
@@ -74,6 +71,7 @@ async function readReceipt(client:PoolClient,actor:Actor,requestId:string):Promi
  else if(row.experiment_template_id!==null)await authorizeExperimentTemplate(client,actor,row.experiment_template_id);
  else if(row.experiment_assignment_id!==null)await authorizeExperimentAssignment(client,actor,row.experiment_assignment_id);
  else if(row.experiment_run_id!==null)await authorizeExperimentRun(client,actor,row.experiment_run_id);
+ else if(row.alert_decision_id!=null)await authorizeDecisionReceipt(client,actor,row.alert_decision_id);
  else await coursesFor(client,actor,row.course_ids);
  return row;
 }
@@ -201,8 +199,23 @@ async function changeWork(client:PoolClient,actor:Actor,course:CourseRow,command
  return [{courseId,assignmentId:work.assignment_id,workId,revision:updated.rows[0].revision}];
 }
 
+function validatedCommand(input:Command):Command{
+ if(isExperiment(input))return parseExperiment(input);
+ if(input.kind==='alertDecision'){
+  const parsed=alertDecisionSchema.safeParse(input.body);
+  if(!parsed.success)fail(400,'请核对预警处置内容。');
+  return {...input,body:parsed.data};
+ }
+ if(input.kind==='intervene'){
+  const parsed=interveneSchema.safeParse(input.body);
+  if(!parsed.success)fail(400,'请核对干预内容。');
+  return {...input,body:parsed.data};
+ }
+ return input;
+}
+
 export async function execute(pool:Pool,actor:Actor,requestId:string,input:Command):Promise<Receipt>{
- const command=isExperiment(input)?parseExperiment(input):input;
+ const command=validatedCommand(input);
  return inTransaction(pool,async client=>{
   await lockSchool(client,actor);
   const courses=await authorizeCommand(client,actor,command);
@@ -219,7 +232,13 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,input:Comma
    if(original.digest!==checksum)fail(409,'此请求编号已用于其他内容，请核对原回执。');
    return original.result;
   }
+  if(command.kind!=='graph'&&command.kind!=='restoreGraph'){
+   const exclusive=command.kind==='expAssign'||command.kind==='expExtend'||command.kind==='alertDecision'||
+    (command.kind==='intervene'&&!!(command.body.alertVersion||command.body.parentId));
+   await lockCourseActivity(client,courses.map(c=>c.course_id),exclusive?'exclusive':'shared');
+  }
   const targets=isExperiment(command)?await recordExperiment(client,actor,courses[0],command):
+   command.kind==='alertDecision'?await recordDecision(client,actor,courses[0],command.body):
    isIntervention(command)?await recordIntervention(client,actor,courses[0],command):
    command.kind==='graph'||command.kind==='restoreGraph'?await recordGraph(client,actor,courses[0],command):
    'courseId' in command?await recordLearning(client,actor,courses[0],command):
@@ -232,6 +251,11 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,input:Comma
   const receipt={requestId,kind:command.kind,committedAt:event.rows[0].created_at.toISOString(),targets};
   // Some objects are created in this transaction. Only now can the receipt
   // reference them for the same student-level authorization on later replays.
+  if(command.kind==='alertDecision'){
+   await client.query(`UPDATE teaching.receipts SET result=$4::jsonb,alert_decision_id=$5
+    WHERE iss=$1 AND actor_id=$2 AND request_id=$3`,[...key,JSON.stringify(receipt),command.body.decisionId]);
+   return receipt;
+  }
   const qaId=command.kind==='ask'||command.kind==='reply'?command.body.questionId:null;
   const batchId=command.kind==='intervene'?command.body.interventionId:null;
   const itemId='itemId' in command.body?command.body.itemId:null;

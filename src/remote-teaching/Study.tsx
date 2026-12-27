@@ -12,7 +12,7 @@ type Filters=Pick<StudyQuery,'days'|'category'|'range'|'studentId'>&{pages:strin
 type Start=(student?:string,focus?:InterventionFocus)=>void;
 type Open=(detail:LearningEvent['details'])=>void;
 type Props={
- courseId:number;me:Me;tick:number;online:boolean;start?:Start;open:Open;revalidate:(message:string)=>void;
+ courseId:number;me:Me;tick:number;online:boolean;start?:Start;open:Open;revalidate:(message:string)=>void;initialStudent?:string;
 };
 const first:Filters={days:7,range:'all',pages:[]};
 const score=(n:number|null)=>n===null?'—':n.toFixed(2).replace(/\.00$/,'');
@@ -37,8 +37,8 @@ async function readReport(courseId:number,me:Me,filters:Filters,signal:AbortSign
 
 // Filters and rows change together only when a complete snapshot arrives.
 // The parent keys this component by identity, course and roster/bank version.
-export function StudyPage({me,courseId,tick,online,start,open,revalidate}:Props){
- const [filters,change]=useState(first);
+export function StudyPage({me,courseId,tick,online,start,open,revalidate,initialStudent}:Props){
+ const [filters,change]=useState<Filters>({...first,studentId:initialStudent});
  const [confirmed,setConfirmed]=useState<{study:Study;filters:Filters}>();
  const [error,setError]=useState(''),[notice,setNotice]=useState('');
  const [retry,reload]=useState(0);

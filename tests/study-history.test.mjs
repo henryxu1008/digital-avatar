@@ -8,6 +8,7 @@ import test from 'node:test';
 import {migrate,inTransaction} from '../server/teaching/db.ts';
 import {execute} from '../server/teaching/commands.ts';
 import {study} from '../server/teaching/read.ts';
+import {alerts} from '../server/teaching/alerts.ts';
 import {seedTeaching} from './teaching-fixture.ts';
 import {teachingDatabase} from './teaching-postgres.mjs';
 
@@ -72,15 +73,26 @@ test('upgrading a populated teaching service preserves historical facts and reta
  assert.equal(after.learningActions,3);
  assert.equal(after.resourcesCompleted,1);
  assert.equal(after.timeline.total,initial.timeline.total+2);
+ // The prior quiz on version 005 remains the first of two mistakes when
+ // evaluating the new alert rules. An upgrade never creates a decision.
+ const teacher={...student,role:'教师端',sub:'T001'};
+ const risks=()=>alerts(pool,teacher,courseId,{page:1});
+ assert.equal((await risks()).active,0);
+ await send('quiz',{questionId:'p1',version:1,selected:1,expectedRevision:1});
+ const upgraded=await risks();
+ assert.equal(upgraded.active,1);
+ assert.deepEqual(upgraded.items[0].evidence.signals.map(s=>s.kind),['repeat']);
+ assert.equal(upgraded.items[0].revision,0);
+ assert.equal((await pool.query('SELECT id FROM teaching.alert_decisions')).rowCount,0);
 });
 
 test('an existing graph installation can add the independent event view while digests and dependency order remain strict',async t=>{
  const {pool}=await teachingDatabase(t);
  await installRelease(t,pool,8);
- const installed=async()=>(await pool.query('SELECT version FROM teaching.migrations WHERE version<=9 ORDER BY version')).rows.map(r=>r.version);
+ const installed=async()=>(await pool.query('SELECT version FROM teaching.migrations WHERE version<=10 ORDER BY version')).rows.map(r=>r.version);
  assert.deepEqual(await installed(),[1,2,3,4,5,6,8]);
  await migrate(pool);
- assert.deepEqual(await installed(),[1,2,3,4,5,6,8,9]);
+ assert.deepEqual(await installed(),[1,2,3,4,5,6,8,9,10]);
  await pool.query('DELETE FROM teaching.migrations WHERE version=6');
  await assert.rejects(migrate(pool),/Missing earlier teaching migration: 006/);
  await pool.query("UPDATE teaching.migrations SET digest='modified' WHERE version=5");

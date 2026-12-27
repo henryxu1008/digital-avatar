@@ -1,10 +1,10 @@
 import type {Intervention,InterventionEffect,Interventions,InterventionSummary,TeachingCourse} from '../../shared/teaching-api';
 import {displayTime} from './Forms';
 import {Pagination} from './Learning';
-import type {Fields,InterventionFocus,Sync,Target} from './use-journal';
+import type {AlertFocus,Fields,InterventionFocus,Sync,Target} from './use-journal';
 
 type Listing={view:'index';page:number;batch?:string};
-type Composer={view:'compose';student?:string;parentId?:string;focus?:InterventionFocus};
+type Composer={view:'compose';student?:string;parentId?:string;focus?:InterventionFocus;alert?:AlertFocus};
 export type Route=Listing|Composer|{view:'detail';itemId:string;from:Listing};
 export const inbox:Listing={view:'index',page:1};
 type Navigate=(route:Route)=>void;
@@ -64,15 +64,16 @@ export function InterventionList({data,teacher,route,navigate,course}:{
  </section>;
 }
 
-export function Compose({data,course,route,parent,sync,navigate}:Context&{
- data:Interventions;route:Composer;parent?:Intervention;
+export function Compose({data,course,route,parent,sync,navigate,alertCurrent,returnToAlert}:Context&{
+ data:Interventions;route:Composer;parent?:Intervention;alertCurrent?:boolean;returnToAlert:(student:string)=>void;
 }){
  const courseId=course.id;
- const {focus}=route;
- const key=JSON.stringify(['intervene',courseId,route.parentId,route.student,focus?.point,focus?.material]);
+ const {focus,alert}=route;
+ const key=JSON.stringify(['intervene',courseId,route.parentId,route.student,focus?.point,focus?.material,...alert?[alert.version]:[]]);
  const row=sync.rows[key];
  const matchingResources=focus?.material?data.resources.filter(r=>r.title===focus.material):[];
- const matchingQuizzes=focus?data.quizzes.filter(q=>q.point===focus.point):[];
+ const matchingQuizzes=alert?.quiz?data.quizzes.filter(q=>q.id===alert.quiz?.id&&q.version===alert.quiz.version):
+  focus?data.quizzes.filter(q=>q.point===focus.point):[];
  const resource=matchingResources.length===1?matchingResources[0]:undefined;
  const quiz=matchingQuizzes.length===1?matchingQuizzes[0]:undefined;
  const f:Fields=row?.fields??{
@@ -83,24 +84,25 @@ export function Compose({data,course,route,parent,sync,navigate}:Context&{
  };
  const target=(fields:Fields):Target=>({
   key,courseId,label:parent?'跟进教学干预':focus?'干预 · '+focus.point:'发起教学干预',
-  intervention:{compose:true,itemId:route.parentId,studentId:fields.干预对象||undefined,initialStudent:route.student,focus},
+  alertStudent:alert?route.student:undefined,
+  intervention:{compose:true,itemId:route.parentId,studentId:fields.干预对象||undefined,initialStudent:route.student,focus,alert},
  });
  function edit(values:Fields){
   const fields={...f,...values};
   sync.edit(target(fields),fields);
  }
  const student=data.students.find(s=>s.id===f.干预对象);
- const wholeClass=f.干预对象===''&&!route.parentId;
+ const wholeClass=f.干预对象===''&&!route.parentId&&!alert;
  const material=data.resources.find(r=>r.id===f.复习资料);
  const question=data.quizzes.find(q=>q.id===f.指定复测);
  const changedMaterial=!!f.复习资料&&(!material||String(material.version)!==f.资料版本);
  const changedQuiz=!!f.指定复测&&(!question||String(question.version)!==f.题目版本);
  const stale=String(course.rosterVersion)!==f.名单版本;
- const targetValid=wholeClass?data.students.length>0:!!student&&(!parent||parent.studentId===student.id);
+ const targetValid=wholeClass?data.students.length>0:!!student&&(!parent||parent.studentId===student.id)&&(!alert||route.student===student.id);
  const canFollow=!route.parentId||parent&&parent.id===route.parentId&&parent.completedAt&&!parent.followUpId;
  const sendable=targetValid&&canFollow&&!stale&&!changedMaterial&&!changedQuiz&&course.phase==='进行中'&&
-  f.干预消息.trim()&&!sync.busy&&!row?.attempt&&!sync.storageError;
- const back=()=>navigate(parent?{view:'detail',itemId:parent.id,from:inbox}:inbox);
+  (!alert||alertCurrent)&&f.干预消息.trim()&&!sync.busy&&!row?.attempt&&!sync.storageError;
+ const back=()=>alert&&route.student?returnToAlert(route.student):navigate(parent?{view:'detail',itemId:parent.id,from:inbox}:inbox);
  function send(){
   if(!sendable||(!student&&!wholeClass))return;
   void sync.send(target(f),f,{kind:'intervene',courseId,body:{
@@ -109,12 +111,14 @@ export function Compose({data,course,route,parent,sync,navigate}:Context&{
    kind:f.干预类型==='定向答疑'?'定向答疑':'复习资料',message:f.干预消息.trim(),
    resource:material?{id:material.id,version:material.version}:undefined,
    quiz:question?{id:question.id,version:question.version}:undefined,
-   parentId:route.parentId,
+   parentId:route.parentId,alertVersion:alert?.version,
   }});
  }
  return <section className="rt-panel">
-  <button className="rt-back" onClick={back}>{parent?'返回干预详情':'返回干预列表'}</button>
+  <button className="rt-back" onClick={back}>{alert?'返回预警详情':parent?'返回干预详情':'返回干预列表'}</button>
   <h2>{parent?'跟进教学干预':'发起教学干预'}</h2>
+  {alert&&(alertCurrent?<p>这次干预将记入该学生的预警处置记录。学生只会收到下方消息、资料和复测任务。</p>:
+   <p role="alert">当前预警已变化或连接中断，已暂停发送。请返回预警详情核对最新记录。</p>)}
   {parent&&<p className="rt-copy">上次反馈　{parent.feedback}</p>}
   {focus&&<p>知识点　{focus.point}{focus.material&&' · '+focus.material}</p>}
   {!canFollow?<p role="alert">这条记录暂不可跟进或已有跟进。</p>:
@@ -122,8 +126,8 @@ export function Compose({data,course,route,parent,sync,navigate}:Context&{
     {row&&!row.attempt&&<button onClick={()=>void sync.discard(row)}>删除本机草稿</button>}</>:
    <form onSubmit={event=>{event.preventDefault();send()}}>
     <div className="rt-pair">
-     <label>干预对象<select aria-label="干预对象" disabled={!!parent} value={f.干预对象} onChange={e=>edit({干预对象:e.target.value})}>
-      {!parent&&<option value="">全班（{data.students.length} 人）</option>}
+     <label>干预对象<select aria-label="干预对象" disabled={!!parent||!!alert} value={f.干预对象} onChange={e=>edit({干预对象:e.target.value})}>
+      {!parent&&!alert&&<option value="">全班（{data.students.length} 人）</option>}
       {data.students.map(s=><option key={s.id} value={s.id}>{s.name} · {s.id}</option>)}
      </select></label>
      <label>干预类型<select aria-label="干预类型" value={f.干预类型} onChange={e=>edit({干预类型:e.target.value})}>
