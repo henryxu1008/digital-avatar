@@ -1,0 +1,1380 @@
+{
+  "course": "机器学习基础",
+  "date": "2026-12-27",
+  "evidence": {
+    "D1.6": "验证集用来比较候选模型和选择超参数。测试集应当独立保留，等模型和超参数确定后，再用来估计最终模型的泛化表现。",
+    "D2.6": "模型乙的训练误差为 45 元，验证误差为 310 元。它在训练样本上表现很好，在未参与训练的验证样本上表现差得多。这种差距提示过拟合。",
+    "D1.11": "采用五折交叉验证时，把可用于训练的 1000 条记录平均分为五个互不重叠的子集。每轮用四份共 800 条记录训练，用剩下的 200 条验证。共训练五轮，每条记录恰好验证一次。",
+    "D1.8": "教材提醒我们，“我们决不能依靠测试数据进行模型选择。”如果每次查看测试成绩后都修改模型，测试集就参与了选择。即使模型没有直接用这些样本更新参数，最后报告的成绩也可能过于乐观。",
+    "D1.12": "把五次验证误差取平均，用于比较候选方案。单独保留的最终测试集不参加这五轮。",
+    "D2.5": "模型甲的训练误差为 420 元，验证误差为 435 元。两项误差都高，差距却很小。若模型已经充分训练，这种表现提示欠拟合。模型可能过于简单，无法学到重要规律，可以尝试增加有用特征或提高模型的表达能力。",
+    "D1.5": "训练集用来学习模型参数。训练误差衡量模型在这批已见样本上的表现。泛化误差衡量模型对来自同一分布的新样本的期望误差。实际评估只能用有限的独立样本去估计它。",
+    "D1.9": "假设甲、乙两个模型在同一验证集上的平均绝对误差分别为 180 元和 150 元。两者使用同一评价指标，且误差越小越好。在其他条件相同时，应选择乙，再用保留的测试集评估它。"
+  },
+  "providers": {
+    "openai": {
+      "model": "gpt-5.4-mini-2026-03-17",
+      "tier": "default",
+      "calls": [
+        {
+          "n": 1,
+          "batch": "quiz1",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 839,
+            "output": 108,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.6",
+            "question": "哪种数据应当独立保留，等模型和超参数确定后再用来估计最终模型的泛化表现？",
+            "options": [
+              "训练集",
+              "验证集",
+              "测试集",
+              "候选模型"
+            ],
+            "answer": "测试集",
+            "explanation": "测试集应当独立保留，只有在模型和超参数都确定后，才用它来估计最终模型的泛化表现。"
+          },
+          "review": "改选项",
+          "units": 1055
+        },
+        {
+          "n": 2,
+          "batch": "quiz1",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 914,
+            "output": 124,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.6",
+            "question": "模型乙在训练样本上表现很好，但在未参与训练的验证样本上表现差得多，这种现象叫做什么？",
+            "options": [
+              "欠拟合",
+              "高偏差",
+              "过拟合",
+              "低方差"
+            ],
+            "answer": "过拟合",
+            "explanation": "当模型在训练样本上表现很好、但在未参与训练的验证样本上明显变差时，说明它对训练数据适配过度，这种现象叫过拟合。"
+          },
+          "review": "可作草稿",
+          "units": 1162
+        },
+        {
+          "n": 3,
+          "batch": "quiz1",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "rejected",
+          "usage": {
+            "input": 949,
+            "output": 101,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "issue": "answer"
+        },
+        {
+          "n": 4,
+          "batch": "quiz1",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 1003,
+            "output": 86,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.11",
+            "question": "采用五折交叉验证时，每轮用于训练的记录有多少条？",
+            "options": [
+              "200",
+              "800",
+              "1000",
+              "5"
+            ],
+            "answer": "800",
+            "explanation": "五折交叉验证把1000条记录平均分成五份，每轮用四份共800条记录训练。"
+          },
+          "review": "补总数",
+          "units": 1175
+        },
+        {
+          "n": 5,
+          "batch": "cards1",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "network"
+        },
+        {
+          "n": 6,
+          "batch": "cards1",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 680,
+            "output": 44,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.6",
+            "heading": "验证集用于什么？",
+            "text": "验证集用来比较候选模型和选择超参数。"
+          },
+          "review": "可作草稿",
+          "units": 768
+        },
+        {
+          "n": 7,
+          "batch": "cards1",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 662,
+            "output": 70,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.6",
+            "heading": "训练误差小、验证误差大说明什么？",
+            "text": "若模型在训练样本上表现很好，而在未参与训练的验证样本上表现差得多，这种差距提示过拟合。"
+          },
+          "review": "可作草稿",
+          "units": 802
+        },
+        {
+          "n": 8,
+          "batch": "cards1",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 678,
+            "output": 66,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.8",
+            "heading": "为什么不能依靠测试数据进行模型选择？",
+            "text": "因为如果每次查看测试成绩后都修改模型，测试集就参与了选择，最后报告的成绩也可能过于乐观。"
+          },
+          "review": "可作草稿",
+          "units": 810
+        },
+        {
+          "n": 9,
+          "batch": "quiz2",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 839,
+            "output": 101,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.6",
+            "question": "应当独立保留、等模型和超参数确定后再用来估计最终模型泛化表现的是什么？",
+            "options": [
+              "训练集",
+              "验证集",
+              "测试集",
+              "泛化误差"
+            ],
+            "answer": "测试集",
+            "explanation": "测试集应当独立保留，并在模型和超参数确定后用于估计最终模型的泛化表现。"
+          },
+          "review": "改选项",
+          "units": 1041
+        },
+        {
+          "n": 10,
+          "batch": "quiz2",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 912,
+            "output": 103,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.6",
+            "question": "模型乙在训练样本上表现很好，但在未参与训练的验证样本上表现差得多，这种差距提示什么？",
+            "options": [
+              "欠拟合",
+              "高方差",
+              "泛化不足",
+              "过拟合"
+            ],
+            "answer": "过拟合",
+            "explanation": "当训练误差很低而验证误差明显更高时，这种差距提示过拟合。"
+          },
+          "review": "检查多解",
+          "units": 1118
+        },
+        {
+          "n": 11,
+          "batch": "quiz2",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 946,
+            "output": 97,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.12",
+            "question": "把五次验证误差取什么用于比较候选方案？",
+            "options": [
+              "中位数",
+              "最大值",
+              "平均",
+              "最小值"
+            ],
+            "answer": "平均",
+            "explanation": "在五折交叉验证中，应将五次验证误差取平均来比较候选方案，而单独保留的最终测试集不参加这五轮。"
+          },
+          "review": "改题干",
+          "units": 1140
+        },
+        {
+          "n": 12,
+          "batch": "cards2",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 626,
+            "output": 75,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.6",
+            "heading": "验证集和测试集分别做什么？",
+            "text": "验证集用来比较候选模型和选择超参数；测试集应独立保留，等模型和超参数确定后，再用来估计最终模型的泛化表现。"
+          },
+          "review": "可作草稿",
+          "units": 776
+        },
+        {
+          "n": 13,
+          "batch": "cards2",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 666,
+            "output": 66,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.6",
+            "heading": "什么情况提示过拟合？",
+            "text": "如果模型在训练样本上表现很好、但在未参与训练的验证样本上表现差得多，这种差距提示过拟合。"
+          },
+          "review": "可作草稿",
+          "units": 798
+        },
+        {
+          "n": 14,
+          "batch": "cards2",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 677,
+            "output": 68,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.12",
+            "heading": "五折交叉验证后，哪些数据参与了最终比较？",
+            "text": "把五次验证误差取平均用于比较候选方案，单独保留的最终测试集不参加这五轮。"
+          },
+          "review": "改题干",
+          "units": 813
+        },
+        {
+          "n": 15,
+          "batch": "quiz3",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 839,
+            "output": 105,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.6",
+            "question": "哪种数据集应当独立保留，等模型和超参数确定后，再用来估计最终模型的泛化表现？",
+            "options": [
+              "训练集",
+              "验证集",
+              "独立样本",
+              "测试集"
+            ],
+            "answer": "测试集",
+            "explanation": "测试集应当独立保留，待模型和超参数确定后再用于估计最终模型的泛化表现。"
+          },
+          "review": "改选项",
+          "units": 1049
+        },
+        {
+          "n": 16,
+          "batch": "quiz3",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "rejected",
+          "usage": {
+            "input": 915,
+            "output": 107,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D2.5",
+            "question": "模型甲训练误差和验证误差都高且差距很小，若模型已经充分训练，这种表现提示什么？",
+            "answer": "什么"
+          },
+          "issue": "answer"
+        },
+        {
+          "n": 17,
+          "batch": "quiz3",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 969,
+            "output": 116,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.5",
+            "question": "模型甲在训练误差和验证误差都较高且差距很小时，若模型已经充分训练，这种表现提示什么？",
+            "options": [
+              "欠拟合",
+              "过拟合",
+              "高偏差",
+              "低偏差"
+            ],
+            "answer": "欠拟合",
+            "explanation": "当训练误差和验证误差都高、且差距很小时，若模型已经充分训练，通常说明模型过于简单，表现为欠拟合。"
+          },
+          "review": "改选项",
+          "units": 1201
+        },
+        {
+          "n": 18,
+          "batch": "quiz3",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "rejected",
+          "usage": {
+            "input": 949,
+            "output": 116,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D1.12",
+            "question": "采用五折交叉验证时，把可用于训练的 1000 条记录平均分为五个互不重叠的子集后，共训练几轮？",
+            "answer": "多少"
+          },
+          "issue": "number"
+        },
+        {
+          "n": 19,
+          "batch": "quiz3",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "rejected",
+          "usage": {
+            "input": 1003,
+            "output": 121,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D1.11",
+            "question": "采用五折交叉验证时，把可用于训练的记录平均分成五个互不重叠的子集，每轮用四份训练、剩下一份验证时，单轮用来训练的记录有多少条？",
+            "answer": "多少"
+          },
+          "issue": "answer"
+        },
+        {
+          "n": 20,
+          "batch": "quiz3",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "rejected",
+          "usage": {
+            "input": 1003,
+            "output": 90,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D1.11",
+            "question": "采用五折交叉验证时，每轮用于验证的记录有多少条？",
+            "answer": "多少"
+          },
+          "issue": "answer"
+        },
+        {
+          "n": 21,
+          "batch": "cards3",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 626,
+            "output": 59,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.6",
+            "heading": "测试集什么时候使用？",
+            "text": "测试集应当独立保留，等模型和超参数确定后，再用来估计最终模型的泛化表现。"
+          },
+          "review": "可作草稿",
+          "units": 744
+        },
+        {
+          "n": 22,
+          "batch": "cards3",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 662,
+            "output": 68,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.6",
+            "heading": "验证误差明显更高时提示什么？",
+            "text": "若模型在训练样本上表现很好、在未参与训练的验证样本上表现差得多，这种差距提示过拟合。"
+          },
+          "review": "补条件",
+          "units": 798
+        },
+        {
+          "n": 23,
+          "batch": "cards3",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 676,
+            "output": 69,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.8",
+            "heading": "为什么不能反复查看测试结果后再改模型？",
+            "text": "因为这样测试集就参与了模型选择，即使没有直接用这些样本更新参数，最后报告的成绩也可能过于乐观。"
+          },
+          "review": "可作草稿",
+          "units": 814
+        },
+        {
+          "n": 24,
+          "batch": "quiz3",
+          "step": 3,
+          "stage": "resume",
+          "outcome": "saved",
+          "usage": {
+            "input": 1227,
+            "output": 84,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.11",
+            "question": "采用五折交叉验证时，每轮留出多少条记录作为验证集？",
+            "options": [
+              "1000",
+              "800",
+              "5",
+              "200"
+            ],
+            "answer": "200",
+            "explanation": "在把1000条记录平均分成五份时，每轮用剩下的200条做验证。"
+          },
+          "review": "补总数",
+          "units": 1395
+        },
+        {
+          "n": 25,
+          "batch": "quiz4",
+          "step": 1,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 1063,
+            "output": 103,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.6",
+            "question": "在模型和超参数都确定后，应该保留哪种数据集用来估计最终模型的泛化表现？",
+            "options": [
+              "训练集",
+              "验证集",
+              "测试集",
+              "训练误差"
+            ],
+            "answer": "测试集",
+            "explanation": "根据材料，测试集应当独立保留，并在模型和超参数确定后用于估计最终模型的泛化表现。"
+          },
+          "review": "改选项",
+          "units": 1269
+        },
+        {
+          "n": 26,
+          "batch": "quiz4",
+          "step": 2,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 1136,
+            "output": 118,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.6",
+            "question": "某模型在训练样本上表现很好，但在未参与训练的验证样本上明显更差，这种现象叫什么？",
+            "options": [
+              "欠拟合",
+              "过拟合",
+              "泛化误差",
+              "训练误差"
+            ],
+            "answer": "过拟合",
+            "explanation": "当模型在训练样本上表现很好、但在验证样本上差得多时，说明它对训练数据拟合过度，这种现象叫过拟合。"
+          },
+          "review": "可作草稿",
+          "units": 1372
+        },
+        {
+          "n": 27,
+          "batch": "quiz4",
+          "step": 3,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 1168,
+            "output": 103,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.12",
+            "question": "在五折交叉验证用于比较候选方案时，哪种数据集不参加这五轮验证？",
+            "options": [
+              "最终测试集",
+              "训练集",
+              "验证集",
+              "测试成绩"
+            ],
+            "answer": "最终测试集",
+            "explanation": "五折交叉验证只用训练集中的记录分轮验证并取平均，单独保留的最终测试集不参加这五轮。"
+          },
+          "review": "换考点",
+          "units": 1374
+        },
+        {
+          "n": 28,
+          "batch": "cards4",
+          "step": 1,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 642,
+            "output": 59,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.6",
+            "heading": "测试集什么时候用？",
+            "text": "测试集应当独立保留，等模型和超参数确定后，再用来估计最终模型的泛化表现。"
+          },
+          "review": "可作草稿",
+          "units": 760
+        },
+        {
+          "n": 29,
+          "batch": "cards4",
+          "step": 2,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 678,
+            "output": 46,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.6",
+            "heading": "训练误差低、验证误差高说明什么？",
+            "text": "这种差距提示过拟合。"
+          },
+          "review": "可作草稿",
+          "units": 770
+        },
+        {
+          "n": 30,
+          "batch": "cards4",
+          "step": 3,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 694,
+            "output": 67,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.8",
+            "heading": "为什么不能反复查看测试结果后再改模型？",
+            "text": "因为如果每次查看测试成绩后都修改模型，测试集就参与了选择，最后报告的成绩可能过于乐观。"
+          },
+          "review": "可作草稿",
+          "units": 828
+        }
+      ]
+    },
+    "qwen": {
+      "model": "Qwen3-4B-Instruct-2507",
+      "calls": [
+        {
+          "n": 1,
+          "batch": "quiz1",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 657,
+            "output": 64,
+            "cached": 0,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.5",
+            "question": "模型对新样本的期望误差叫什么？",
+            "options": [
+              "训练误差",
+              "过拟合",
+              "偏差",
+              "泛化误差"
+            ],
+            "answer": "泛化误差",
+            "explanation": "泛化误差衡量模型对来自同一分布的新样本的期望误差。"
+          },
+          "review": "补条件",
+          "units": 785
+        },
+        {
+          "n": 2,
+          "batch": "quiz1",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "rejected",
+          "usage": {
+            "input": 725,
+            "output": 83,
+            "cached": 393,
+            "reasoning": 0
+          },
+          "issue": "quantity"
+        },
+        {
+          "n": 3,
+          "batch": "quiz1",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 772,
+            "output": 75,
+            "cached": 105,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.5",
+            "question": "模型甲的验证误差是多少？",
+            "options": [
+              "420",
+              "45",
+              "310",
+              "435"
+            ],
+            "answer": "435",
+            "explanation": "验证误差是模型在未参与训练的验证集上的表现，对于模型甲，其验证误差为435元。"
+          },
+          "review": "补场景",
+          "units": 922
+        },
+        {
+          "n": 4,
+          "batch": "quiz1",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 743,
+            "output": 86,
+            "cached": 105,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.9",
+            "question": "在验证集上，乙模型的平均绝对误差是多少？",
+            "options": [
+              "180",
+              "150",
+              "200",
+              "100"
+            ],
+            "answer": "150",
+            "explanation": "乙模型在验证集上的平均绝对误差为150元，且误差越小越好，因此该值是直接给出的比较依据。"
+          },
+          "review": "补场景",
+          "units": 915
+        },
+        {
+          "n": 5,
+          "batch": "cards1",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 480,
+            "output": 39,
+            "cached": 156,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.5",
+            "heading": "泛化误差如何定义？",
+            "text": "泛化误差衡量模型对来自同一分布的新样本的期望误差。"
+          },
+          "review": "可作草稿",
+          "units": 558
+        },
+        {
+          "n": 6,
+          "batch": "cards1",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 531,
+            "output": 55,
+            "cached": 217,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.5",
+            "heading": "模型甲的训练误差和验证误差都高且差距小，说明什么问题？",
+            "text": "这提示模型存在欠拟合，可能因为模型过于简单，无法学到重要规律。"
+          },
+          "review": "补条件",
+          "units": 641
+        },
+        {
+          "n": 7,
+          "batch": "cards1",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 560,
+            "output": 65,
+            "cached": 224,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.9",
+            "heading": "当两个模型在验证集上的平均绝对误差分别为180元和150元时，应选择哪个模型？",
+            "text": "应选择平均绝对误差为150元的模型乙，因为误差越小越好。"
+          },
+          "review": "补条件",
+          "units": 690
+        },
+        {
+          "n": 8,
+          "batch": "quiz2",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 657,
+            "output": 64,
+            "cached": 156,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.5",
+            "question": "模型对新样本的期望误差叫什么？",
+            "options": [
+              "训练误差",
+              "过拟合",
+              "泛化误差",
+              "偏差"
+            ],
+            "answer": "泛化误差",
+            "explanation": "泛化误差衡量模型对来自同一分布的新样本的期望误差。"
+          },
+          "review": "补条件",
+          "units": 785
+        },
+        {
+          "n": 9,
+          "batch": "quiz2",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "rejected",
+          "usage": {
+            "input": 725,
+            "output": 83,
+            "cached": 393,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D2.5",
+            "question": "模型甲在训练集上的误差是多少元？",
+            "answer": "训练误差"
+          },
+          "issue": "quantity"
+        },
+        {
+          "n": 10,
+          "batch": "quiz2",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 772,
+            "output": 75,
+            "cached": 105,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.5",
+            "question": "模型甲的验证误差是多少？",
+            "options": [
+              "420",
+              "45",
+              "435",
+              "310"
+            ],
+            "answer": "435",
+            "explanation": "验证误差是模型在未参与训练的验证集上的表现，对于模型甲，其验证误差为435元。"
+          },
+          "review": "补场景",
+          "units": 922
+        },
+        {
+          "n": 11,
+          "batch": "quiz2",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 743,
+            "output": 86,
+            "cached": 105,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.9",
+            "question": "在验证集上，乙模型的平均绝对误差是多少？",
+            "options": [
+              "180",
+              "200",
+              "100",
+              "150"
+            ],
+            "answer": "150",
+            "explanation": "乙模型在验证集上的平均绝对误差为150元，且误差越小越好，因此该值是直接给出的比较依据。"
+          },
+          "review": "补场景",
+          "units": 915
+        },
+        {
+          "n": 12,
+          "batch": "cards2",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 480,
+            "output": 39,
+            "cached": 156,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.5",
+            "heading": "泛化误差如何定义？",
+            "text": "泛化误差衡量模型对来自同一分布的新样本的期望误差。"
+          },
+          "review": "可作草稿",
+          "units": 558
+        },
+        {
+          "n": 13,
+          "batch": "cards2",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 531,
+            "output": 55,
+            "cached": 217,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.5",
+            "heading": "模型甲的训练误差和验证误差都高且差距小，说明什么问题？",
+            "text": "这提示模型存在欠拟合，可能因为模型过于简单，无法学到重要规律。"
+          },
+          "review": "补条件",
+          "units": 641
+        },
+        {
+          "n": 14,
+          "batch": "cards2",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 560,
+            "output": 65,
+            "cached": 224,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.9",
+            "heading": "当两个模型在验证集上的平均绝对误差分别为180元和150元时，应选择哪个模型？",
+            "text": "应选择平均绝对误差为150元的模型乙，因为误差越小越好。"
+          },
+          "review": "补条件",
+          "units": 690
+        },
+        {
+          "n": 15,
+          "batch": "quiz3",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 657,
+            "output": 64,
+            "cached": 156,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.5",
+            "question": "模型对新样本的期望误差叫什么？",
+            "options": [
+              "训练误差",
+              "过拟合",
+              "泛化误差",
+              "偏差"
+            ],
+            "answer": "泛化误差",
+            "explanation": "泛化误差衡量模型对来自同一分布的新样本的期望误差。"
+          },
+          "review": "补条件",
+          "units": 785
+        },
+        {
+          "n": 16,
+          "batch": "quiz3",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "rejected",
+          "usage": {
+            "input": 725,
+            "output": 83,
+            "cached": 393,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D2.5",
+            "question": "模型甲在训练集上的误差是多少元？",
+            "answer": "训练误差"
+          },
+          "issue": "quantity"
+        },
+        {
+          "n": 17,
+          "batch": "quiz3",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 772,
+            "output": 75,
+            "cached": 105,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.5",
+            "question": "模型甲的验证误差是多少？",
+            "options": [
+              "420",
+              "45",
+              "310",
+              "435"
+            ],
+            "answer": "435",
+            "explanation": "验证误差是模型在未参与训练的验证集上的表现，对于模型甲，其验证误差为435元。"
+          },
+          "review": "补场景",
+          "units": 922
+        },
+        {
+          "n": 18,
+          "batch": "quiz3",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 743,
+            "output": 86,
+            "cached": 105,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.9",
+            "question": "在验证集上，乙模型的平均绝对误差是多少？",
+            "options": [
+              "180",
+              "200",
+              "100",
+              "150"
+            ],
+            "answer": "150",
+            "explanation": "乙模型在验证集上的平均绝对误差为150元，且误差越小越好，因此该值是直接给出的比较依据。"
+          },
+          "review": "补场景",
+          "units": 915
+        },
+        {
+          "n": 19,
+          "batch": "cards3",
+          "step": 1,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 480,
+            "output": 39,
+            "cached": 156,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.5",
+            "heading": "泛化误差如何定义？",
+            "text": "泛化误差衡量模型对来自同一分布的新样本的期望误差。"
+          },
+          "review": "可作草稿",
+          "units": 558
+        },
+        {
+          "n": 20,
+          "batch": "cards3",
+          "step": 2,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 531,
+            "output": 55,
+            "cached": 217,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.5",
+            "heading": "模型甲的训练误差和验证误差都高且差距小，说明什么问题？",
+            "text": "这提示模型存在欠拟合，可能因为模型过于简单，无法学到重要规律。"
+          },
+          "review": "补条件",
+          "units": 641
+        },
+        {
+          "n": 21,
+          "batch": "cards3",
+          "step": 3,
+          "stage": "baseline",
+          "outcome": "saved",
+          "usage": {
+            "input": 560,
+            "output": 65,
+            "cached": 224,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.9",
+            "heading": "当两个模型在验证集上的平均绝对误差分别为180元和150元时，应选择哪个模型？",
+            "text": "应选择平均绝对误差为150元的模型乙，因为误差越小越好。"
+          },
+          "review": "补条件",
+          "units": 690
+        },
+        {
+          "n": 22,
+          "batch": "quiz4",
+          "step": 1,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 694,
+            "output": 73,
+            "cached": 156,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.5",
+            "question": "衡量模型对新样本预测能力的误差叫什么？",
+            "options": [
+              "训练误差",
+              "泛化误差",
+              "过拟合",
+              "偏差误差"
+            ],
+            "answer": "泛化误差",
+            "explanation": "泛化误差是模型对来自同一分布的新样本的期望误差，反映其实际预测能力。"
+          },
+          "review": "补条件",
+          "units": 840
+        },
+        {
+          "n": 23,
+          "batch": "quiz4",
+          "step": 2,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 764,
+            "output": 76,
+            "cached": 430,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.6",
+            "question": "模型在未参与训练的数据上表现差，这种误差叫什么？",
+            "options": [
+              "训练误差",
+              "验证误差",
+              "平均误差",
+              "预测误差"
+            ],
+            "answer": "验证误差",
+            "explanation": "验证误差是指模型在未参与训练的验证数据上的预测误差，用于判断模型是否过拟合。"
+          },
+          "review": "改写题目",
+          "units": 916
+        },
+        {
+          "n": 24,
+          "batch": "quiz4",
+          "step": 3,
+          "stage": "confirmation",
+          "outcome": "rejected",
+          "usage": {
+            "input": 790,
+            "output": 91,
+            "cached": 458,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D1.9",
+            "question": "两个模型在验证集上的平均绝对误差分别为180元和150元，哪种模型更优？",
+            "answer": "150"
+          },
+          "issue": "quantity"
+        },
+        {
+          "n": 25,
+          "batch": "quiz4",
+          "step": 3,
+          "stage": "confirmation",
+          "outcome": "rejected",
+          "usage": {
+            "input": 837,
+            "output": 87,
+            "cached": 105,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D1.9",
+            "question": "两个模型在验证集上的平均绝对误差分别为180元和150元，哪个模型更优？",
+            "answer": "150"
+          },
+          "issue": "quantity"
+        },
+        {
+          "n": 26,
+          "batch": "cards4",
+          "step": 1,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 491,
+            "output": 49,
+            "cached": 105,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.5",
+            "heading": "训练误差和泛化误差的区别是什么？",
+            "text": "训练误差衡量模型在训练集上的表现，泛化误差衡量模型对新样本的期望误差。"
+          },
+          "review": "补条件",
+          "units": 589
+        },
+        {
+          "n": 27,
+          "batch": "cards4",
+          "step": 2,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 545,
+            "output": 56,
+            "cached": 228,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D2.5",
+            "heading": "如果模型的训练误差和验证误差都高且差距小，说明什么问题？",
+            "text": "说明模型可能过于简单，存在欠拟合，需要增加特征或提升模型表达能力。"
+          },
+          "review": "补条件",
+          "units": 657
+        },
+        {
+          "n": 28,
+          "batch": "cards4",
+          "step": 3,
+          "stage": "confirmation",
+          "outcome": "saved",
+          "usage": {
+            "input": 574,
+            "output": 69,
+            "cached": 238,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.9",
+            "heading": "在验证集上，甲模型误差为180元，乙模型误差为150元，应选择哪个模型？",
+            "text": "应选择乙模型，因为其验证误差更小，且在其他条件相同时误差越小越好。"
+          },
+          "review": "可作草稿",
+          "units": 712
+        },
+        {
+          "n": 29,
+          "batch": "quiz4",
+          "step": 3,
+          "stage": "resume",
+          "outcome": "rejected",
+          "usage": {
+            "input": 800,
+            "output": 90,
+            "cached": 105,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D1.9",
+            "question": "在相同评价指标下，哪个模型的平均绝对误差更小？",
+            "answer": "150"
+          },
+          "issue": "quantity"
+        },
+        {
+          "n": 30,
+          "batch": "quiz4",
+          "step": 3,
+          "stage": "resume",
+          "outcome": "rejected",
+          "usage": {
+            "input": 604,
+            "output": 69,
+            "cached": 524,
+            "reasoning": 0
+          },
+          "partial": {
+            "ref": "D1.11",
+            "question": "每轮验证的样本数量是多少？",
+            "answer": "验证集大小是多少"
+          },
+          "issue": "answer"
+        },
+        {
+          "n": 31,
+          "batch": "quiz4",
+          "step": 3,
+          "stage": "resume",
+          "outcome": "saved",
+          "usage": {
+            "input": 595,
+            "output": 73,
+            "cached": 524,
+            "reasoning": 0
+          },
+          "item": {
+            "ref": "D1.9",
+            "question": "验证集上的平均绝对误差是多少？",
+            "options": [
+              "180",
+              "160",
+              "200",
+              "150"
+            ],
+            "answer": "150",
+            "explanation": "在验证集上，乙模型的平均绝对误差为150元，且误差越小越好。"
+          },
+          "review": "不能单选",
+          "units": 741
+        }
+      ]
+    }
+  }
+}

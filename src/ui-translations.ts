@@ -1,4 +1,47 @@
 export const extraTranslations=`
+生成进度记录|Generation history
+教学质量初筛|Teaching quality check
+独立语义复核|Independent semantic review
+独立复核发现可能有多个合理选项|Independent review found multiple plausible options
+独立作答与给定答案不一致|The independent answer differs from the answer key
+独立复核发现原文可能无法支持结论|Independent review found insufficient support in the source
+独立复核发现作答条件可能不足|Independent review found a potentially missing condition
+独立复核发现问题和答案可能不匹配|Independent review found a possible question and answer mismatch
+独立复核未完成，请人工检查|Independent review unavailable. Please check manually.
+供应商调用记录不可用，本次请求未发出。|Provider tracking is unavailable. This request was not sent.
+建议复核|Review suggested
+未检出常见问题|No common issues detected
+有选项规范化后相同|Some choices are identical after normalization
+多个选项在原文中都有依据，检查题干指的是哪个对象|Several choices match the source. Check which subject the question refers to
+计算数量所需的总数可能缺失|The total needed for the calculation may be missing
+多份资料使用了相同的对象名，检查题干是否说明案例|Different sources reuse a name. Check that the scenario is clear
+检查四个选项是否属于同一类别|Check whether all four choices are of the same type
+检查是否保留了原文的适用条件|Check whether the original conditions were preserved
+检查是否把可能性写成了必然结论|Check whether a possibility became a certainty
+两项可能考查相同的知识点|These items may cover the same concept
+自动检查可能漏掉多解或歧义，使用前请对照原文复核。|Automatic checks may miss ambiguous answers. Review against the source before use.
+原文摘录|Source excerpt
+没有可引用的原文段落，请检查资料后重试。|No passage is available to cite. Check the source material and try again.
+模型结果不符合本批次的输出结构，本次不扣平台积分。|The response did not match the batch format. No credits were charged.
+题目或答案使用了所引原文没有的数值，本次不扣平台积分。|The question or answer used a number outside the cited passage. No credits were charged.
+无法在所引原文中核对正确选项，本次不扣平台积分。|The correct choice could not be verified in the cited passage. No credits were charged.
+题目所问与答案的类型不符，本次不扣平台积分。|The answer type does not match the question. No credits were charged.
+若平台已启用后台生成，关页后任务仍会继续并按用量扣分。可在生成记录中查看进度。|If background generation is enabled, work and usage charges continue after you close this page. Check progress in your generation history.
+后台任务可能仍在运行。删除本地记录不会停止生成或计费，也会失去核对进度的入口。|This task may still be running. Deleting the local record removes access to its progress. Generation and billing can continue.
+等待账户可用|Waiting for the account
+旧版任务缺少步骤回执，请先核对积分用量，再决定是否重试。|This older task has no item receipts. Check credit usage before retrying.
+任务已登记|Task registered
+开始处理|Started
+请求已发出|Request sent
+已找回原回执|Receipt recovered
+结果已保存|Result saved
+生成中断|Generation interrupted
+全部保存|All items saved
+后台生成|Background generation
+平台网关|Platform gateway
+后台任务可在页面关闭后继续。重新打开时会核对原任务。|Generation continues in the background. Reopen this page to check the same task.
+重试时会先查询回执，已有结果不会再次生成。|Retry checks the receipt first and reuses existing results.
+本地模型没有平台回执，重试将重新生成当前一项。|Local models do not issue receipts. Retrying regenerates the current item.
 教学页面加载失败，请检查连接后刷新。|Teaching could not load. Check your connection and refresh the page.
 教学问题过长，请缩短后发送。|This teaching request is too long. Shorten it before sending.
 课程已解除关联，仅可查看历史干预。|This course is no longer linked to the class. Previous interventions are read-only.

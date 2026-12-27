@@ -1,0 +1,2133 @@
+{
+  "date": "2026-12-27",
+  "generator": "gpt-5.4-mini-2026-03-17",
+  "judge": "gpt-5.4-2026-03-05",
+  "runs": {
+    "calibration": [
+      {
+        "id": "10",
+        "verdict": "ambiguous",
+        "input": 608,
+        "output": 68,
+        "cached": 0,
+        "reasoning": 47,
+        "nanoUSD": 2540000
+      },
+      {
+        "id": "1",
+        "verdict": "pass",
+        "input": 604,
+        "output": 35,
+        "cached": 0,
+        "reasoning": 15,
+        "nanoUSD": 2035000
+      },
+      {
+        "id": "2",
+        "verdict": "pass",
+        "input": 629,
+        "output": 48,
+        "cached": 0,
+        "reasoning": 28,
+        "nanoUSD": 2292500
+      },
+      {
+        "id": "4",
+        "verdict": "pass",
+        "input": 604,
+        "output": 63,
+        "cached": 0,
+        "reasoning": 43,
+        "nanoUSD": 2455000
+      },
+      {
+        "id": "6",
+        "verdict": "pass",
+        "input": 539,
+        "output": 69,
+        "cached": 0,
+        "reasoning": 49,
+        "nanoUSD": 2382500
+      },
+      {
+        "id": "7",
+        "verdict": "pass",
+        "input": 573,
+        "output": 66,
+        "cached": 0,
+        "reasoning": 46,
+        "nanoUSD": 2422500
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 576,
+        "output": 56,
+        "cached": 0,
+        "reasoning": 36,
+        "nanoUSD": 2280000
+      },
+      {
+        "id": "9",
+        "verdict": "pass",
+        "input": 597,
+        "output": 62,
+        "cached": 0,
+        "reasoning": 42,
+        "nanoUSD": 2422500
+      },
+      {
+        "id": "11",
+        "verdict": "pass",
+        "input": 580,
+        "output": 62,
+        "cached": 0,
+        "reasoning": 42,
+        "nanoUSD": 2380000
+      },
+      {
+        "id": "12",
+        "verdict": "pass",
+        "input": 570,
+        "output": 47,
+        "cached": 0,
+        "reasoning": 27,
+        "nanoUSD": 2130000
+      },
+      {
+        "id": "13",
+        "verdict": "pass",
+        "input": 569,
+        "output": 62,
+        "cached": 0,
+        "reasoning": 42,
+        "nanoUSD": 2352500
+      },
+      {
+        "id": "14",
+        "verdict": "pass",
+        "input": 551,
+        "output": 173,
+        "cached": 0,
+        "reasoning": 153,
+        "nanoUSD": 3972500
+      },
+      {
+        "id": "15",
+        "verdict": "pass",
+        "input": 601,
+        "output": 83,
+        "cached": 0,
+        "reasoning": 63,
+        "nanoUSD": 2747500
+      },
+      {
+        "id": "17",
+        "verdict": "ambiguous",
+        "input": 643,
+        "output": 108,
+        "cached": 0,
+        "reasoning": 87,
+        "nanoUSD": 3227500
+      },
+      {
+        "id": "21",
+        "verdict": "pass",
+        "input": 554,
+        "output": 77,
+        "cached": 0,
+        "reasoning": 57,
+        "nanoUSD": 2540000
+      },
+      {
+        "id": "22",
+        "verdict": "pass",
+        "input": 571,
+        "output": 55,
+        "cached": 0,
+        "reasoning": 35,
+        "nanoUSD": 2252500
+      },
+      {
+        "id": "23",
+        "verdict": "pass",
+        "input": 579,
+        "output": 69,
+        "cached": 0,
+        "reasoning": 49,
+        "nanoUSD": 2482500
+      },
+      {
+        "id": "24",
+        "verdict": "pass",
+        "input": 602,
+        "output": 82,
+        "cached": 0,
+        "reasoning": 62,
+        "nanoUSD": 2735000
+      },
+      {
+        "id": "25",
+        "verdict": "pass",
+        "input": 599,
+        "output": 53,
+        "cached": 0,
+        "reasoning": 33,
+        "nanoUSD": 2292500
+      },
+      {
+        "id": "26",
+        "verdict": "pass",
+        "input": 623,
+        "output": 67,
+        "cached": 0,
+        "reasoning": 47,
+        "nanoUSD": 2562500
+      },
+      {
+        "id": "27",
+        "verdict": "pass",
+        "input": 588,
+        "output": 123,
+        "cached": 0,
+        "reasoning": 103,
+        "nanoUSD": 3315000
+      },
+      {
+        "id": "28",
+        "verdict": "pass",
+        "input": 554,
+        "output": 52,
+        "cached": 0,
+        "reasoning": 32,
+        "nanoUSD": 2165000
+      },
+      {
+        "id": "29",
+        "verdict": "pass",
+        "input": 549,
+        "output": 93,
+        "cached": 0,
+        "reasoning": 73,
+        "nanoUSD": 2767500
+      },
+      {
+        "id": "30",
+        "verdict": "pass",
+        "input": 577,
+        "output": 75,
+        "cached": 0,
+        "reasoning": 55,
+        "nanoUSD": 2567500
+      },
+      {
+        "id": "26-2",
+        "verdict": "cross-batch-topic",
+        "input": 674,
+        "output": 164,
+        "cached": 0,
+        "reasoning": 142,
+        "nanoUSD": 4145000
+      },
+      {
+        "id": "28-21",
+        "verdict": "cross-batch-topic",
+        "input": 604,
+        "output": 70,
+        "cached": 0,
+        "reasoning": 48,
+        "nanoUSD": 2560000
+      },
+      {
+        "id": "6-21",
+        "verdict": "pass",
+        "input": 589,
+        "output": 75,
+        "cached": 0,
+        "reasoning": 55,
+        "nanoUSD": 2597500
+      }
+    ],
+    "calibration-v2": [
+      {
+        "id": "1",
+        "verdict": "pass",
+        "input": 654,
+        "output": 76,
+        "cached": 0,
+        "reasoning": 56,
+        "nanoUSD": 2775000
+      },
+      {
+        "id": "2",
+        "verdict": "pass",
+        "input": 679,
+        "output": 62,
+        "cached": 0,
+        "reasoning": 42,
+        "nanoUSD": 2627500
+      },
+      {
+        "id": "4",
+        "verdict": "missing",
+        "input": 654,
+        "output": 86,
+        "cached": 0,
+        "reasoning": 66,
+        "nanoUSD": 2925000
+      },
+      {
+        "id": "6",
+        "verdict": "pass",
+        "input": 589,
+        "output": 51,
+        "cached": 0,
+        "reasoning": 31,
+        "nanoUSD": 2237500
+      },
+      {
+        "id": "7",
+        "verdict": "pass",
+        "input": 623,
+        "output": 65,
+        "cached": 0,
+        "reasoning": 45,
+        "nanoUSD": 2532500
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 626,
+        "output": 69,
+        "cached": 0,
+        "reasoning": 49,
+        "nanoUSD": 2600000
+      },
+      {
+        "id": "9",
+        "verdict": "pass",
+        "input": 647,
+        "output": 63,
+        "cached": 0,
+        "reasoning": 43,
+        "nanoUSD": 2562500
+      },
+      {
+        "id": "10",
+        "verdict": "ambiguous",
+        "input": 658,
+        "output": 81,
+        "cached": 0,
+        "reasoning": 60,
+        "nanoUSD": 2860000
+      },
+      {
+        "id": "11",
+        "verdict": "pass",
+        "input": 630,
+        "output": 62,
+        "cached": 0,
+        "reasoning": 42,
+        "nanoUSD": 2505000
+      },
+      {
+        "id": "12",
+        "verdict": "pass",
+        "input": 620,
+        "output": 73,
+        "cached": 0,
+        "reasoning": 53,
+        "nanoUSD": 2645000
+      },
+      {
+        "id": "13",
+        "verdict": "pass",
+        "input": 619,
+        "output": 78,
+        "cached": 0,
+        "reasoning": 58,
+        "nanoUSD": 2717500
+      },
+      {
+        "id": "14",
+        "verdict": "misaligned",
+        "input": 601,
+        "output": 158,
+        "cached": 0,
+        "reasoning": 137,
+        "nanoUSD": 3872500
+      },
+      {
+        "id": "15",
+        "verdict": "pass",
+        "input": 651,
+        "output": 153,
+        "cached": 0,
+        "reasoning": 133,
+        "nanoUSD": 3922500
+      },
+      {
+        "id": "17",
+        "verdict": "ambiguous",
+        "input": 693,
+        "output": 88,
+        "cached": 0,
+        "reasoning": 67,
+        "nanoUSD": 3052500
+      },
+      {
+        "id": "21",
+        "verdict": "pass",
+        "input": 604,
+        "output": 103,
+        "cached": 0,
+        "reasoning": 83,
+        "nanoUSD": 3055000
+      },
+      {
+        "id": "22",
+        "verdict": "pass",
+        "input": 621,
+        "output": 95,
+        "cached": 0,
+        "reasoning": 75,
+        "nanoUSD": 2977500
+      },
+      {
+        "id": "23",
+        "verdict": "pass",
+        "input": 629,
+        "output": 74,
+        "cached": 0,
+        "reasoning": 54,
+        "nanoUSD": 2682500
+      },
+      {
+        "id": "24",
+        "verdict": "pass",
+        "input": 652,
+        "output": 77,
+        "cached": 0,
+        "reasoning": 57,
+        "nanoUSD": 2785000
+      },
+      {
+        "id": "25",
+        "verdict": "pass",
+        "input": 649,
+        "output": 65,
+        "cached": 0,
+        "reasoning": 45,
+        "nanoUSD": 2597500
+      },
+      {
+        "id": "26",
+        "verdict": "pass",
+        "input": 673,
+        "output": 55,
+        "cached": 0,
+        "reasoning": 35,
+        "nanoUSD": 2507500
+      },
+      {
+        "id": "27",
+        "verdict": "pass",
+        "input": 638,
+        "output": 120,
+        "cached": 0,
+        "reasoning": 100,
+        "nanoUSD": 3395000
+      },
+      {
+        "id": "28",
+        "verdict": "pass",
+        "input": 604,
+        "output": 97,
+        "cached": 0,
+        "reasoning": 77,
+        "nanoUSD": 2965000
+      },
+      {
+        "id": "29",
+        "verdict": "pass",
+        "input": 599,
+        "output": 92,
+        "cached": 0,
+        "reasoning": 72,
+        "nanoUSD": 2877500
+      },
+      {
+        "id": "30",
+        "verdict": "pass",
+        "input": 627,
+        "output": 96,
+        "cached": 0,
+        "reasoning": 76,
+        "nanoUSD": 3007500
+      },
+      {
+        "id": "26-2",
+        "verdict": "cross-batch-topic",
+        "input": 724,
+        "output": 60,
+        "cached": 0,
+        "reasoning": 38,
+        "nanoUSD": 2710000
+      },
+      {
+        "id": "28-21",
+        "verdict": "cross-batch-topic",
+        "input": 654,
+        "output": 59,
+        "cached": 0,
+        "reasoning": 37,
+        "nanoUSD": 2520000
+      },
+      {
+        "id": "6-21",
+        "verdict": "pass",
+        "input": 639,
+        "output": 59,
+        "cached": 0,
+        "reasoning": 39,
+        "nanoUSD": 2482500
+      }
+    ],
+    "calibration-v3": [
+      {
+        "id": "1",
+        "verdict": "pass",
+        "input": 695,
+        "output": 87,
+        "cached": 0,
+        "reasoning": 65,
+        "nanoUSD": 3042500
+      },
+      {
+        "id": "2",
+        "verdict": "pass",
+        "input": 708,
+        "output": 59,
+        "cached": 0,
+        "reasoning": 37,
+        "nanoUSD": 2655000
+      },
+      {
+        "id": "4",
+        "verdict": "pass",
+        "input": 702,
+        "output": 49,
+        "cached": 0,
+        "reasoning": 27,
+        "nanoUSD": 2490000
+      },
+      {
+        "id": "6",
+        "verdict": "pass",
+        "input": 652,
+        "output": 59,
+        "cached": 0,
+        "reasoning": 39,
+        "nanoUSD": 2515000
+      },
+      {
+        "id": "7",
+        "verdict": "pass",
+        "input": 686,
+        "output": 88,
+        "cached": 0,
+        "reasoning": 68,
+        "nanoUSD": 3035000
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 689,
+        "output": 88,
+        "cached": 0,
+        "reasoning": 68,
+        "nanoUSD": 3042500
+      },
+      {
+        "id": "9",
+        "verdict": "pass",
+        "input": 694,
+        "output": 66,
+        "cached": 0,
+        "reasoning": 44,
+        "nanoUSD": 2725000
+      },
+      {
+        "id": "10",
+        "verdict": "ambiguous",
+        "input": 707,
+        "output": 90,
+        "cached": 0,
+        "reasoning": 69,
+        "nanoUSD": 3117500
+      },
+      {
+        "id": "11",
+        "verdict": "pass",
+        "input": 668,
+        "output": 69,
+        "cached": 0,
+        "reasoning": 47,
+        "nanoUSD": 2705000
+      },
+      {
+        "id": "12",
+        "verdict": "pass",
+        "input": 683,
+        "output": 78,
+        "cached": 0,
+        "reasoning": 58,
+        "nanoUSD": 2877500
+      },
+      {
+        "id": "13",
+        "verdict": "pass",
+        "input": 682,
+        "output": 95,
+        "cached": 0,
+        "reasoning": 75,
+        "nanoUSD": 3130000
+      },
+      {
+        "id": "14",
+        "verdict": "pass",
+        "input": 664,
+        "output": 156,
+        "cached": 0,
+        "reasoning": 136,
+        "nanoUSD": 4000000
+      },
+      {
+        "id": "15",
+        "verdict": "pass",
+        "input": 697,
+        "output": 75,
+        "cached": 0,
+        "reasoning": 53,
+        "nanoUSD": 2867500
+      },
+      {
+        "id": "17",
+        "verdict": "ambiguous",
+        "input": 729,
+        "output": 135,
+        "cached": 0,
+        "reasoning": 114,
+        "nanoUSD": 3847500
+      },
+      {
+        "id": "21",
+        "verdict": "pass",
+        "input": 667,
+        "output": 72,
+        "cached": 0,
+        "reasoning": 52,
+        "nanoUSD": 2747500
+      },
+      {
+        "id": "22",
+        "verdict": "pass",
+        "input": 684,
+        "output": 155,
+        "cached": 0,
+        "reasoning": 135,
+        "nanoUSD": 4035000
+      },
+      {
+        "id": "23",
+        "verdict": "pass",
+        "input": 692,
+        "output": 75,
+        "cached": 0,
+        "reasoning": 55,
+        "nanoUSD": 2855000
+      },
+      {
+        "id": "24",
+        "verdict": "pass",
+        "input": 703,
+        "output": 66,
+        "cached": 0,
+        "reasoning": 44,
+        "nanoUSD": 2747500
+      },
+      {
+        "id": "25",
+        "verdict": "pass",
+        "input": 693,
+        "output": 72,
+        "cached": 0,
+        "reasoning": 50,
+        "nanoUSD": 2812500
+      },
+      {
+        "id": "26",
+        "verdict": "pass",
+        "input": 706,
+        "output": 60,
+        "cached": 0,
+        "reasoning": 38,
+        "nanoUSD": 2665000
+      },
+      {
+        "id": "27",
+        "verdict": "pass",
+        "input": 678,
+        "output": 56,
+        "cached": 0,
+        "reasoning": 34,
+        "nanoUSD": 2535000
+      },
+      {
+        "id": "28",
+        "verdict": "pass",
+        "input": 667,
+        "output": 71,
+        "cached": 0,
+        "reasoning": 51,
+        "nanoUSD": 2732500
+      },
+      {
+        "id": "29",
+        "verdict": "pass",
+        "input": 662,
+        "output": 53,
+        "cached": 0,
+        "reasoning": 33,
+        "nanoUSD": 2450000
+      },
+      {
+        "id": "30",
+        "verdict": "pass",
+        "input": 690,
+        "output": 59,
+        "cached": 0,
+        "reasoning": 39,
+        "nanoUSD": 2610000
+      },
+      {
+        "id": "26-2",
+        "verdict": "cross-batch-topic",
+        "input": 757,
+        "output": 45,
+        "cached": 0,
+        "reasoning": 23,
+        "nanoUSD": 2567500
+      },
+      {
+        "id": "28-21",
+        "verdict": "cross-batch-topic",
+        "input": 717,
+        "output": 57,
+        "cached": 0,
+        "reasoning": 35,
+        "nanoUSD": 2647500
+      },
+      {
+        "id": "6-21",
+        "verdict": "pass",
+        "input": 702,
+        "output": 83,
+        "cached": 0,
+        "reasoning": 63,
+        "nanoUSD": 3000000
+      }
+    ],
+    "calibration-v4": [
+      {
+        "id": "1",
+        "verdict": "pass",
+        "input": 673,
+        "output": 154,
+        "cached": 0,
+        "reasoning": 132,
+        "nanoUSD": 3992500
+      },
+      {
+        "id": "2",
+        "verdict": "pass",
+        "input": 678,
+        "output": 139,
+        "cached": 0,
+        "reasoning": 117,
+        "nanoUSD": 3780000
+      },
+      {
+        "id": "4",
+        "verdict": "missing",
+        "input": 657,
+        "output": 120,
+        "cached": 0,
+        "reasoning": 100,
+        "nanoUSD": 3442500
+      },
+      {
+        "id": "6",
+        "verdict": "pass",
+        "input": 675,
+        "output": 52,
+        "cached": 0,
+        "reasoning": 32,
+        "nanoUSD": 2467500
+      },
+      {
+        "id": "7",
+        "verdict": "pass",
+        "input": 709,
+        "output": 122,
+        "cached": 0,
+        "reasoning": 102,
+        "nanoUSD": 3602500
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 712,
+        "output": 45,
+        "cached": 0,
+        "reasoning": 25,
+        "nanoUSD": 2455000
+      },
+      {
+        "id": "9",
+        "verdict": "pass",
+        "input": 672,
+        "output": 120,
+        "cached": 0,
+        "reasoning": 98,
+        "nanoUSD": 3480000
+      },
+      {
+        "id": "10",
+        "verdict": "ambiguous",
+        "input": 677,
+        "output": 109,
+        "cached": 0,
+        "reasoning": 88,
+        "nanoUSD": 3327500
+      },
+      {
+        "id": "11",
+        "verdict": "ambiguous",
+        "input": 658,
+        "output": 400,
+        "cached": 0,
+        "reasoning": 379,
+        "nanoUSD": 7645000
+      },
+      {
+        "id": "12",
+        "verdict": "pass",
+        "input": 706,
+        "output": 53,
+        "cached": 0,
+        "reasoning": 33,
+        "nanoUSD": 2560000
+      },
+      {
+        "id": "13",
+        "verdict": "pass",
+        "input": 705,
+        "output": 87,
+        "cached": 0,
+        "reasoning": 67,
+        "nanoUSD": 3067500
+      },
+      {
+        "id": "14",
+        "verdict": "pass",
+        "input": 687,
+        "output": 164,
+        "cached": 0,
+        "reasoning": 144,
+        "nanoUSD": 4177500
+      },
+      {
+        "id": "15",
+        "verdict": "ambiguous",
+        "input": 675,
+        "output": 537,
+        "cached": 0,
+        "reasoning": 516,
+        "nanoUSD": 9742500
+      },
+      {
+        "id": "17",
+        "verdict": "ambiguous",
+        "input": 677,
+        "output": 163,
+        "cached": 0,
+        "reasoning": 142,
+        "nanoUSD": 4137500
+      },
+      {
+        "id": "21",
+        "verdict": "pass",
+        "input": 690,
+        "output": 43,
+        "cached": 0,
+        "reasoning": 23,
+        "nanoUSD": 2370000
+      },
+      {
+        "id": "22",
+        "verdict": "pass",
+        "input": 707,
+        "output": 60,
+        "cached": 0,
+        "reasoning": 40,
+        "nanoUSD": 2667500
+      },
+      {
+        "id": "23",
+        "verdict": "pass",
+        "input": 715,
+        "output": 46,
+        "cached": 0,
+        "reasoning": 26,
+        "nanoUSD": 2477500
+      },
+      {
+        "id": "24",
+        "verdict": "missing",
+        "input": 658,
+        "output": 99,
+        "cached": 0,
+        "reasoning": 79,
+        "nanoUSD": 3130000
+      },
+      {
+        "id": "25",
+        "verdict": "pass",
+        "input": 671,
+        "output": 138,
+        "cached": 0,
+        "reasoning": 116,
+        "nanoUSD": 3747500
+      },
+      {
+        "id": "26",
+        "verdict": "pass",
+        "input": 676,
+        "output": 179,
+        "cached": 0,
+        "reasoning": 157,
+        "nanoUSD": 4375000
+      },
+      {
+        "id": "27",
+        "verdict": "pass",
+        "input": 668,
+        "output": 295,
+        "cached": 0,
+        "reasoning": 273,
+        "nanoUSD": 6095000
+      },
+      {
+        "id": "28",
+        "verdict": "pass",
+        "input": 690,
+        "output": 49,
+        "cached": 0,
+        "reasoning": 29,
+        "nanoUSD": 2460000
+      },
+      {
+        "id": "29",
+        "verdict": "pass",
+        "input": 685,
+        "output": 44,
+        "cached": 0,
+        "reasoning": 24,
+        "nanoUSD": 2372500
+      },
+      {
+        "id": "30",
+        "verdict": "pass",
+        "input": 713,
+        "output": 79,
+        "cached": 0,
+        "reasoning": 59,
+        "nanoUSD": 2967500
+      },
+      {
+        "id": "26-2",
+        "verdict": "cross-batch-topic",
+        "input": 721,
+        "output": 163,
+        "cached": 0,
+        "reasoning": 141,
+        "nanoUSD": 4247500
+      },
+      {
+        "id": "28-21",
+        "verdict": "cross-batch-topic",
+        "input": 709,
+        "output": 106,
+        "cached": 0,
+        "reasoning": 84,
+        "nanoUSD": 3362500
+      },
+      {
+        "id": "6-21",
+        "verdict": "pass",
+        "input": 694,
+        "output": 70,
+        "cached": 0,
+        "reasoning": 50,
+        "nanoUSD": 2785000
+      }
+    ],
+    "pg-judgments": [
+      {
+        "id": "1",
+        "verdict": "pass",
+        "input": 633,
+        "output": 63,
+        "cached": 0,
+        "reasoning": 43,
+        "nanoUSD": 2527500
+      },
+      {
+        "id": "2",
+        "verdict": "ambiguous",
+        "input": 624,
+        "output": 78,
+        "cached": 0,
+        "reasoning": 57,
+        "nanoUSD": 2730000
+      },
+      {
+        "id": "3",
+        "verdict": "missing",
+        "input": 616,
+        "output": 100,
+        "cached": 0,
+        "reasoning": 80,
+        "nanoUSD": 3040000
+      },
+      {
+        "id": "4",
+        "verdict": "unsupported",
+        "input": 606,
+        "output": 103,
+        "cached": 0,
+        "reasoning": 83,
+        "nanoUSD": 3060000
+      },
+      {
+        "id": "5",
+        "verdict": "pass",
+        "input": 610,
+        "output": 52,
+        "cached": 0,
+        "reasoning": 32,
+        "nanoUSD": 2305000
+      },
+      {
+        "id": "6",
+        "verdict": "misaligned",
+        "input": 602,
+        "output": 95,
+        "cached": 0,
+        "reasoning": 74,
+        "nanoUSD": 2930000
+      },
+      {
+        "id": "7",
+        "verdict": "cross-batch-topic",
+        "input": 635,
+        "output": 47,
+        "cached": 0,
+        "reasoning": 25,
+        "nanoUSD": 2292500
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 637,
+        "output": 69,
+        "cached": 0,
+        "reasoning": 49,
+        "nanoUSD": 2627500
+      },
+      {
+        "id": "9",
+        "verdict": "pass",
+        "input": 624,
+        "output": 46,
+        "cached": 0,
+        "reasoning": 26,
+        "nanoUSD": 2250000
+      },
+      {
+        "id": "10",
+        "verdict": "pass",
+        "input": 640,
+        "output": 72,
+        "cached": 0,
+        "reasoning": 52,
+        "nanoUSD": 2680000
+      },
+      {
+        "id": "11",
+        "verdict": "cross-batch-topic",
+        "input": 634,
+        "output": 166,
+        "cached": 0,
+        "reasoning": 144,
+        "nanoUSD": 4075000
+      },
+      {
+        "id": "12",
+        "verdict": "unsupported",
+        "input": 614,
+        "output": 75,
+        "cached": 0,
+        "reasoning": 55,
+        "nanoUSD": 2660000
+      }
+    ],
+    "pg-judgments-v3": [
+      {
+        "id": "1",
+        "verdict": "pass",
+        "input": 709,
+        "output": 81,
+        "cached": 0,
+        "reasoning": 59,
+        "nanoUSD": 2987500
+      },
+      {
+        "id": "2",
+        "verdict": "ambiguous",
+        "input": 700,
+        "output": 98,
+        "cached": 0,
+        "reasoning": 77,
+        "nanoUSD": 3220000
+      },
+      {
+        "id": "3",
+        "verdict": "pass",
+        "input": 694,
+        "output": 63,
+        "cached": 0,
+        "reasoning": 41,
+        "nanoUSD": 2680000
+      },
+      {
+        "id": "4",
+        "verdict": "unsupported",
+        "input": 669,
+        "output": 87,
+        "cached": 0,
+        "reasoning": 67,
+        "nanoUSD": 2977500
+      },
+      {
+        "id": "5",
+        "verdict": "pass",
+        "input": 673,
+        "output": 85,
+        "cached": 0,
+        "reasoning": 65,
+        "nanoUSD": 2957500
+      },
+      {
+        "id": "6",
+        "verdict": "unsupported",
+        "input": 665,
+        "output": 96,
+        "cached": 0,
+        "reasoning": 76,
+        "nanoUSD": 3102500
+      },
+      {
+        "id": "7",
+        "verdict": "cross-batch-topic",
+        "input": 698,
+        "output": 51,
+        "cached": 0,
+        "reasoning": 29,
+        "nanoUSD": 2510000
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 700,
+        "output": 93,
+        "cached": 0,
+        "reasoning": 73,
+        "nanoUSD": 3145000
+      },
+      {
+        "id": "9",
+        "verdict": "pass",
+        "input": 702,
+        "output": 64,
+        "cached": 0,
+        "reasoning": 42,
+        "nanoUSD": 2715000
+      },
+      {
+        "id": "10",
+        "verdict": "pass",
+        "input": 703,
+        "output": 87,
+        "cached": 0,
+        "reasoning": 67,
+        "nanoUSD": 3062500
+      },
+      {
+        "id": "11",
+        "verdict": "cross-batch-topic",
+        "input": 697,
+        "output": 56,
+        "cached": 0,
+        "reasoning": 34,
+        "nanoUSD": 2582500
+      },
+      {
+        "id": "12",
+        "verdict": "unsupported",
+        "input": 677,
+        "output": 101,
+        "cached": 0,
+        "reasoning": 81,
+        "nanoUSD": 3207500
+      }
+    ],
+    "pg-judgments-v4": [
+      {
+        "id": "1",
+        "verdict": "pass",
+        "input": 671,
+        "output": 128,
+        "cached": 0,
+        "reasoning": 106,
+        "nanoUSD": 3597500
+      },
+      {
+        "id": "2",
+        "verdict": "ambiguous",
+        "input": 662,
+        "output": 125,
+        "cached": 0,
+        "reasoning": 104,
+        "nanoUSD": 3530000
+      },
+      {
+        "id": "3",
+        "verdict": "missing",
+        "input": 652,
+        "output": 87,
+        "cached": 0,
+        "reasoning": 67,
+        "nanoUSD": 2935000
+      },
+      {
+        "id": "9",
+        "verdict": "pass",
+        "input": 660,
+        "output": 353,
+        "cached": 0,
+        "reasoning": 331,
+        "nanoUSD": 6945000
+      },
+      {
+        "id": "4",
+        "verdict": "unsupported",
+        "input": 692,
+        "output": 112,
+        "cached": 0,
+        "reasoning": 92,
+        "nanoUSD": 3410000
+      },
+      {
+        "id": "5",
+        "verdict": "pass",
+        "input": 696,
+        "output": 49,
+        "cached": 0,
+        "reasoning": 29,
+        "nanoUSD": 2475000
+      },
+      {
+        "id": "6",
+        "verdict": "misaligned",
+        "input": 688,
+        "output": 87,
+        "cached": 0,
+        "reasoning": 66,
+        "nanoUSD": 3025000
+      },
+      {
+        "id": "7",
+        "verdict": "cross-batch-topic",
+        "input": 716,
+        "output": 114,
+        "cached": 0,
+        "reasoning": 92,
+        "nanoUSD": 3500000
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 718,
+        "output": 49,
+        "cached": 0,
+        "reasoning": 29,
+        "nanoUSD": 2530000
+      },
+      {
+        "id": "10",
+        "verdict": "pass",
+        "input": 721,
+        "output": 97,
+        "cached": 0,
+        "reasoning": 77,
+        "nanoUSD": 3257500
+      },
+      {
+        "id": "11",
+        "verdict": "cross-batch-topic",
+        "input": 715,
+        "output": 103,
+        "cached": 0,
+        "reasoning": 81,
+        "nanoUSD": 3332500
+      },
+      {
+        "id": "12",
+        "verdict": "unsupported",
+        "input": 700,
+        "output": 84,
+        "cached": 0,
+        "reasoning": 64,
+        "nanoUSD": 3010000
+      }
+    ],
+    "pg-recheck-v3": [
+      {
+        "id": "1",
+        "verdict": "pass",
+        "input": 707,
+        "output": 49,
+        "cached": 0,
+        "reasoning": 27,
+        "nanoUSD": 2502500
+      },
+      {
+        "id": "2",
+        "verdict": "pass",
+        "input": 718,
+        "output": 57,
+        "cached": 0,
+        "reasoning": 35,
+        "nanoUSD": 2650000
+      },
+      {
+        "id": "3",
+        "verdict": "missing",
+        "input": 688,
+        "output": 159,
+        "cached": 0,
+        "reasoning": 139,
+        "nanoUSD": 4105000
+      },
+      {
+        "id": "4",
+        "verdict": "pass",
+        "input": 688,
+        "output": 41,
+        "cached": 0,
+        "reasoning": 21,
+        "nanoUSD": 2335000
+      },
+      {
+        "id": "5",
+        "verdict": "pass",
+        "input": 820,
+        "output": 62,
+        "cached": 0,
+        "reasoning": 40,
+        "nanoUSD": 2980000
+      },
+      {
+        "id": "6",
+        "verdict": "pass",
+        "input": 812,
+        "output": 81,
+        "cached": 0,
+        "reasoning": 59,
+        "nanoUSD": 3245000
+      },
+      {
+        "id": "7",
+        "verdict": "pass",
+        "input": 772,
+        "output": 47,
+        "cached": 0,
+        "reasoning": 27,
+        "nanoUSD": 2635000
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 779,
+        "output": 77,
+        "cached": 0,
+        "reasoning": 57,
+        "nanoUSD": 3102500
+      }
+    ],
+    "pg-recheck-v4": [
+      {
+        "id": "1",
+        "verdict": "ambiguous",
+        "input": 673,
+        "output": 234,
+        "cached": 0,
+        "reasoning": 213,
+        "nanoUSD": 5192500
+      },
+      {
+        "id": "2",
+        "verdict": "pass",
+        "input": 674,
+        "output": 151,
+        "cached": 0,
+        "reasoning": 129,
+        "nanoUSD": 3950000
+      },
+      {
+        "id": "5",
+        "verdict": "pass",
+        "input": 765,
+        "output": 226,
+        "cached": 0,
+        "reasoning": 204,
+        "nanoUSD": 5302500
+      },
+      {
+        "id": "6",
+        "verdict": "pass",
+        "input": 760,
+        "output": 155,
+        "cached": 0,
+        "reasoning": 133,
+        "nanoUSD": 4225000
+      },
+      {
+        "id": "3",
+        "verdict": "pass",
+        "input": 711,
+        "output": 83,
+        "cached": 0,
+        "reasoning": 63,
+        "nanoUSD": 3022500
+      },
+      {
+        "id": "4",
+        "verdict": "pass",
+        "input": 711,
+        "output": 79,
+        "cached": 0,
+        "reasoning": 59,
+        "nanoUSD": 2962500
+      },
+      {
+        "id": "7",
+        "verdict": "pass",
+        "input": 743,
+        "output": 139,
+        "cached": 0,
+        "reasoning": 119,
+        "nanoUSD": 3942500
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 750,
+        "output": 75,
+        "cached": 0,
+        "reasoning": 55,
+        "nanoUSD": 3000000
+      }
+    ],
+    "py-judgments-v4": [
+      {
+        "id": "1",
+        "verdict": "pass",
+        "input": 655,
+        "output": 126,
+        "cached": 0,
+        "reasoning": 104,
+        "nanoUSD": 3527500
+      },
+      {
+        "id": "2",
+        "verdict": "ambiguous",
+        "input": 669,
+        "output": 131,
+        "cached": 0,
+        "reasoning": 110,
+        "nanoUSD": 3637500
+      },
+      {
+        "id": "3",
+        "verdict": "missing",
+        "input": 664,
+        "output": 185,
+        "cached": 0,
+        "reasoning": 165,
+        "nanoUSD": 4435000
+      },
+      {
+        "id": "4",
+        "verdict": "disagreement",
+        "input": 654,
+        "output": 90,
+        "cached": 0,
+        "reasoning": 68,
+        "nanoUSD": 2985000
+      },
+      {
+        "id": "5",
+        "verdict": "unsupported",
+        "input": 678,
+        "output": 66,
+        "cached": 0,
+        "reasoning": 46,
+        "nanoUSD": 2685000
+      },
+      {
+        "id": "6",
+        "verdict": "pass",
+        "input": 686,
+        "output": 46,
+        "cached": 0,
+        "reasoning": 26,
+        "nanoUSD": 2405000
+      },
+      {
+        "id": "7",
+        "verdict": "cross-batch-topic",
+        "input": 718,
+        "output": 61,
+        "cached": 0,
+        "reasoning": 39,
+        "nanoUSD": 2710000
+      },
+      {
+        "id": "8",
+        "verdict": "pass",
+        "input": 710,
+        "output": 66,
+        "cached": 0,
+        "reasoning": 46,
+        "nanoUSD": 2765000
+      },
+      {
+        "id": "9",
+        "verdict": "misaligned",
+        "input": 690,
+        "output": 86,
+        "cached": 0,
+        "reasoning": 65,
+        "nanoUSD": 3015000
+      },
+      {
+        "id": "10",
+        "verdict": "pass",
+        "input": 653,
+        "output": 96,
+        "cached": 0,
+        "reasoning": 74,
+        "nanoUSD": 3072500
+      },
+      {
+        "id": "11",
+        "verdict": "cross-batch-topic",
+        "input": 694,
+        "output": 123,
+        "cached": 0,
+        "reasoning": 101,
+        "nanoUSD": 3580000
+      },
+      {
+        "id": "12",
+        "verdict": "pass",
+        "input": 687,
+        "output": 131,
+        "cached": 0,
+        "reasoning": 109,
+        "nanoUSD": 3682500
+      }
+    ]
+  },
+  "courses": {
+    "pg": {
+      "rubric": 2,
+      "units": 9970,
+      "entries": [
+        {
+          "batch": 1,
+          "step": 1,
+          "ref": "D1.6",
+          "history": 0,
+          "raw": {
+            "ref": "D1.6",
+            "answer": "已确认",
+            "question": "在左外连接后，如果要把右表状态为空值的行排除，WHERE 子句应要求右表状态等于什么？",
+            "distractors": [
+              "已报名",
+              "已审核",
+              "已支付"
+            ],
+            "explanation": "在连接后用 WHERE 过滤右表状态时，只有状态等于“已确认”的行会保留，空值行会被排除。"
+          },
+          "options": [
+            "已报名",
+            "已审核",
+            "已确认",
+            "已支付"
+          ],
+          "choice": "pass",
+          "review": "pass",
+          "units": 1449,
+          "generation": {
+            "input": 1231,
+            "output": 109,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 1413750
+          },
+          "assessment": {
+            "input": 667,
+            "output": 91,
+            "cached": 0,
+            "reasoning": 71,
+            "nanoUSD": 3032500
+          }
+        },
+        {
+          "batch": 1,
+          "step": 2,
+          "ref": "D2.3",
+          "history": 0,
+          "raw": {
+            "ref": "D2.3",
+            "answer": "HAVING",
+            "question": "在按课程编号分组后，若要筛选整组数据再保留平均分达到及格线的课程，应使用什么子句？",
+            "distractors": [
+              "WHERE",
+              "GROUP BY",
+              "ORDER BY"
+            ],
+            "explanation": "HAVING 用于分组之后筛选整个组，因此要在计算出每门课的平均分后再按条件保留课程。"
+          },
+          "options": [
+            "WHERE",
+            "HAVING",
+            "GROUP BY",
+            "ORDER BY"
+          ],
+          "choice": "pass",
+          "review": "pass",
+          "units": 1508,
+          "generation": {
+            "input": 1294,
+            "output": 107,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 1452000
+          },
+          "assessment": {
+            "input": 675,
+            "output": 79,
+            "cached": 0,
+            "reasoning": 59,
+            "nanoUSD": 2872500
+          }
+        },
+        {
+          "batch": 2,
+          "step": 1,
+          "ref": "D1.3",
+          "history": 0,
+          "raw": {
+            "ref": "D1.3",
+            "heading": "空值默认排哪？",
+            "text": "在 PostgreSQL 中，按分数升序且未指定空值位置时，空值默认排在最后。"
+          },
+          "choice": "missing",
+          "review": "missing",
+          "units": 905,
+          "generation": {
+            "input": 791,
+            "output": 57,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 849750
+          },
+          "assessment": {
+            "input": 625,
+            "output": 99,
+            "cached": 0,
+            "reasoning": 79,
+            "nanoUSD": 3047500
+          }
+        },
+        {
+          "batch": 2,
+          "step": 2,
+          "ref": "D2.3",
+          "history": 0,
+          "raw": {
+            "ref": "D2.3",
+            "heading": "WHERE 和 HAVING 各在哪一步筛选？",
+            "text": "WHERE 在分组之前筛选输入行，HAVING 在分组之后筛选整个组。"
+          },
+          "choice": "pass",
+          "review": "pass",
+          "units": 931,
+          "generation": {
+            "input": 815,
+            "output": 58,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 872250
+          },
+          "assessment": {
+            "input": 625,
+            "output": 65,
+            "cached": 0,
+            "reasoning": 45,
+            "nanoUSD": 2537500
+          }
+        },
+        {
+          "batch": 3,
+          "step": 1,
+          "ref": "D1.3",
+          "history": 2,
+          "raw": {
+            "ref": "D1.3",
+            "answer": "NULLS FIRST",
+            "question": "在 PostgreSQL 中，按分数升序排序且不论排序方向都要把空值放在最前面时，应写什么？",
+            "distractors": [
+              "NULLS LAST",
+              "ORDER BY",
+              "DISTINCT"
+            ],
+            "explanation": "该段明确说明在排序方向下若要把空值放在最前面，可显式写 NULLS FIRST。"
+          },
+          "options": [
+            "NULLS FIRST",
+            "NULLS LAST",
+            "ORDER BY",
+            "DISTINCT"
+          ],
+          "choice": "pass",
+          "review": "pass",
+          "units": 1564,
+          "generation": {
+            "input": 1354,
+            "output": 105,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 1488000
+          },
+          "assessment": {
+            "input": 774,
+            "output": 48,
+            "cached": 0,
+            "reasoning": 28,
+            "nanoUSD": 2655000
+          }
+        },
+        {
+          "batch": 3,
+          "step": 2,
+          "ref": "D2.1",
+          "history": 2,
+          "raw": {
+            "ref": "D2.1",
+            "answer": "COUNT(分数)",
+            "question": "统计成绩表中分数非空的记录数时，应使用什么聚合函数？",
+            "distractors": [
+              "COUNT(*)",
+              "AVG(分数)",
+              "SUM(分数)"
+            ],
+            "explanation": "COUNT(分数) 只统计分数非空的行，适合计算成绩表中有分数的记录数。"
+          },
+          "options": [
+            "COUNT(*)",
+            "AVG(分数)",
+            "COUNT(分数)",
+            "SUM(分数)"
+          ],
+          "choice": "pass",
+          "review": "pass",
+          "units": 1622,
+          "generation": {
+            "input": 1418,
+            "output": 102,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 1522500
+          },
+          "assessment": {
+            "input": 770,
+            "output": 56,
+            "cached": 0,
+            "reasoning": 36,
+            "nanoUSD": 2765000
+          }
+        },
+        {
+          "batch": 4,
+          "step": 1,
+          "ref": "D1.2",
+          "history": 2,
+          "raw": {
+            "ref": "D1.2",
+            "heading": "未指定顺序时结果怎么返回？",
+            "text": "数据库不保证返回行的先后顺序，要按指定字段排序应使用 ORDER BY 子句。"
+          },
+          "choice": "pass",
+          "review": "pass",
+          "units": 983,
+          "generation": {
+            "input": 869,
+            "output": 57,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 908250
+          },
+          "assessment": {
+            "input": 709,
+            "output": 141,
+            "cached": 0,
+            "reasoning": 121,
+            "nanoUSD": 3887500
+          }
+        },
+        {
+          "batch": 4,
+          "step": 2,
+          "ref": "D2.6",
+          "history": 2,
+          "raw": {
+            "ref": "D2.6",
+            "heading": "如何只撤销事务中一部分操作？",
+            "text": "先用 SAVEPOINT 设置保存点，再用 ROLLBACK TO 回到该保存点。"
+          },
+          "choice": "pass",
+          "review": "pass",
+          "units": 1008,
+          "generation": {
+            "input": 896,
+            "output": 56,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 924000
+          },
+          "assessment": {
+            "input": 716,
+            "output": 58,
+            "cached": 0,
+            "reasoning": 38,
+            "nanoUSD": 2660000
+          }
+        }
+      ]
+    },
+    "py": {
+      "rubric": 4,
+      "units": 9677,
+      "entries": [
+        {
+          "batch": 1,
+          "step": 1,
+          "ref": "D1.4",
+          "history": 0,
+          "raw": {
+            "ref": "D1.4",
+            "answer": "浅拷贝",
+            "question": "列表的 copy 方法产生什么拷贝？",
+            "distractors": [
+              "深拷贝",
+              "原地排序",
+              "稳定排序"
+            ],
+            "explanation": "列表的 copy 方法产生的是浅拷贝，外层列表是新对象，但嵌套列表的引用仍指向原来的内部对象。"
+          },
+          "options": [
+            "浅拷贝",
+            "深拷贝",
+            "原地排序",
+            "稳定排序"
+          ],
+          "choice": "option_1",
+          "review": "pass",
+          "units": 1414,
+          "generation": {
+            "input": 1226,
+            "output": 94,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 1342500
+          },
+          "assessment": {
+            "input": 658,
+            "output": 103,
+            "cached": 0,
+            "reasoning": 81,
+            "nanoUSD": 3190000
+          }
+        },
+        {
+          "batch": 1,
+          "step": 2,
+          "ref": "D2.3",
+          "history": 0,
+          "raw": {
+            "ref": "D2.3",
+            "answer": "原值",
+            "question": "对普通字典调用 setdefault 方法时，如果指定的键已经存在，会返回什么而不覆盖它？",
+            "distractors": [
+              "默认值",
+              "KeyError",
+              "空集合"
+            ],
+            "explanation": "当键已经存在时，setdefault 会返回该键原来的值，并且不会覆盖它。"
+          },
+          "options": [
+            "原值",
+            "默认值",
+            "KeyError",
+            "空集合"
+          ],
+          "choice": "option_1",
+          "review": "pass",
+          "units": 1413,
+          "generation": {
+            "input": 1233,
+            "output": 90,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 1329750
+          },
+          "assessment": {
+            "input": 666,
+            "output": 100,
+            "cached": 0,
+            "reasoning": 78,
+            "nanoUSD": 3165000
+          }
+        },
+        {
+          "batch": 2,
+          "step": 1,
+          "ref": "D1.4",
+          "history": 0,
+          "raw": {
+            "ref": "D1.4",
+            "heading": "列表 copy 产生的是哪种拷贝：外层和嵌套列表各自如何变化？",
+            "text": "list.copy 产生浅拷贝：外层列表是新对象，但嵌套列表的引用仍指向原来的内部对象。"
+          },
+          "choice": "pass",
+          "review": "pass",
+          "units": 919,
+          "generation": {
+            "input": 757,
+            "output": 81,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 932250
+          },
+          "assessment": {
+            "input": 722,
+            "output": 44,
+            "cached": 0,
+            "reasoning": 24,
+            "nanoUSD": 2465000
+          }
+        },
+        {
+          "batch": 2,
+          "step": 2,
+          "ref": "D2.3",
+          "history": 0,
+          "raw": {
+            "ref": "D2.3",
+            "heading": "对普通字典调用 setdefault 时，键已存在和键不存在分别会怎样？",
+            "text": "键已存在时返回原值且不覆盖；键不存在时插入指定的默认值并返回该值。"
+          },
+          "choice": "pass",
+          "review": "pass",
+          "units": 903,
+          "generation": {
+            "input": 763,
+            "output": 70,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 887250
+          },
+          "assessment": {
+            "input": 699,
+            "output": 64,
+            "cached": 0,
+            "reasoning": 44,
+            "nanoUSD": 2707500
+          }
+        },
+        {
+          "batch": 3,
+          "step": 1,
+          "ref": "D1.3",
+          "history": 2,
+          "raw": {
+            "ref": "D1.3",
+            "answer": "最后一个元素",
+            "question": "对非空列表调用 pop 而不指定位置时，会取出并删除列表中的什么？",
+            "distractors": [
+              "第一个元素",
+              "指定位置元素",
+              "所有元素"
+            ],
+            "explanation": "对非空列表直接调用 pop 时，删除并返回的是最后一个元素。"
+          },
+          "options": [
+            "第一个元素",
+            "指定位置元素",
+            "所有元素",
+            "最后一个元素"
+          ],
+          "choice": "option_4",
+          "review": "pass",
+          "units": 1494,
+          "generation": {
+            "input": 1320,
+            "output": 87,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 1381500
+          },
+          "assessment": {
+            "input": 727,
+            "output": 101,
+            "cached": 0,
+            "reasoning": 79,
+            "nanoUSD": 3332500
+          }
+        },
+        {
+          "batch": 3,
+          "step": 2,
+          "ref": "D2.2",
+          "history": 2,
+          "raw": {
+            "ref": "D2.2",
+            "answer": "KeyError",
+            "question": "通过方括号读取普通字典中不存在的键时，会引发什么异常？",
+            "distractors": [
+              "IndexError",
+              "TypeError",
+              "ValueError"
+            ],
+            "explanation": "普通字典用方括号读取不存在的键时会引发 KeyError，而不是返回默认值。"
+          },
+          "options": [
+            "IndexError",
+            "TypeError",
+            "KeyError",
+            "ValueError"
+          ],
+          "choice": "option_3",
+          "review": "pass",
+          "units": 1514,
+          "generation": {
+            "input": 1338,
+            "output": 88,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 1399500
+          },
+          "assessment": {
+            "input": 722,
+            "output": 119,
+            "cached": 0,
+            "reasoning": 97,
+            "nanoUSD": 3590000
+          }
+        },
+        {
+          "batch": 4,
+          "step": 1,
+          "ref": "D1.5",
+          "history": 2,
+          "raw": {
+            "ref": "D1.5",
+            "heading": "list.sort 和 sorted 各自对原列表、返回值有什么区别？",
+            "text": "list.sort 会直接对原列表排序，返回值是 None；sorted 会返回一个排序后的新列表。"
+          },
+          "choice": "pass",
+          "review": "pass",
+          "units": 991,
+          "generation": {
+            "input": 861,
+            "output": 65,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 938250
+          },
+          "assessment": {
+            "input": 776,
+            "output": 58,
+            "cached": 0,
+            "reasoning": 38,
+            "nanoUSD": 2810000
+          }
+        },
+        {
+          "batch": 4,
+          "step": 2,
+          "ref": "D2.2",
+          "history": 2,
+          "raw": {
+            "ref": "D2.2",
+            "heading": "普通字典用方括号读不存在的键会怎样；若要默认值且不新增条目该用什么？",
+            "text": "方括号读取不存在的键会引发 KeyError；要返回默认值且不增加条目，可用 get 并传入默认值。"
+          },
+          "choice": "pass",
+          "review": "pass",
+          "units": 1029,
+          "generation": {
+            "input": 859,
+            "output": 85,
+            "cached": 0,
+            "reasoning": 0,
+            "nanoUSD": 1026750
+          },
+          "assessment": {
+            "input": 791,
+            "output": 73,
+            "cached": 0,
+            "reasoning": 53,
+            "nanoUSD": 3072500
+          }
+        }
+      ]
+    }
+  }
+}

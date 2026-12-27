@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {courseLease} from './course-lease-fixture.mjs';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {createSkillGateway} from '../server/skill-gateway.mjs';
@@ -51,6 +52,8 @@ test('studio gateway validates output before charging and replays a receipt',asy
   if(op==='EXPIRE')return 1;
   if(op==='EVAL'){
    const keys=cmd.slice(3,3+Number(v)),args=cmd.slice(3+Number(v));
+   const leased=courseLease(db,k,cmd.slice(3));
+   if(leased!==undefined)return leased;
    if(k.includes('skill-configure')){db.set(keys[0],args[1]);return 1}
    if(k.includes('skill-reserve')){const [w,h]=keys;if(Number(db.get(w)||0)<args[1])return 0;db.set(w,Number(db.get(w))-args[1]);db.set(h,args[2]);return 1}
    if(k.includes('skill-release')){const [w,h]=keys,hold=JSON.parse(db.get(h)||'null');if(hold?.id===args[0]){db.set(w,Number(db.get(w))+hold.units);db.delete(h)}return 1}

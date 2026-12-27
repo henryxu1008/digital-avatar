@@ -61,6 +61,11 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway=
   env.SKILL_SESSION_ISSUER,redis??redisClient(env)):undefined;
  const experimentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).experimentReview(actor,target):undefined;
+ const enableStudio=env.STUDIO_BATCH_ENABLED==='true';
+ if(enableStudio&&(!teachingWallet||!gateway.studioStep))throw Error('Studio 后台生成需要教学数据库、平台会话和积分网关。');
+ const studio=async()=> (await teachingService()).studio(teachingWallet.issuer,gateway.studioStep,
+  Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
+ const studioBatch=enableStudio?async(actor,b)=>(await studio()).handle(actor,b):undefined;
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
  const accountCredits=createAccountCredits({env});
@@ -184,7 +189,7 @@ if(b?.action==='save'){
    }
    if(url.pathname==='/api/skill-gateway'){
     const parsed=parseSkillGatewayBody(await body(req,maxSkillGatewayBytes));
-    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview});
+    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,studioBatch});
     res.writeHead(result.status,result.headers);return res.end(result.body===null?'':JSON.stringify(result.body));
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
@@ -222,8 +227,16 @@ if(b?.action==='save'){
   teachingService().then(service=>service.recoverRewards()).catch(()=>console.error('Experiment reward recovery unavailable'));
  };
  server.once('listening',recoverTeaching);
- const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching()},60000);
- server.once('close',()=>teaching?.then(service=>service.close()).catch(()=>{}));
+ // A transient connection failure on startup must not strand already
+ // admitted batches until a browser happens to visit the application.
+ const recoverStudio=()=>{
+  if(enableStudio)studio().catch(()=>console.error('Studio worker unavailable'));
+ };
+ server.once('listening',recoverStudio);
+ const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching();recoverStudio()},60000);
+ server.teachingClosed=new Promise(resolve=>server.once('close',()=>{
+  resolve(teaching?.then(service=>service.close()).catch(()=>console.error('Teaching shutdown failed')));
+ }));
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());
  server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close();serviceSharing(env).close();payments?.then(p=>p?.close()).catch(()=>{})});
