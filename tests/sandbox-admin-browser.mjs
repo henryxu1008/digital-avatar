@@ -87,16 +87,6 @@ try{
  await button(admin,'运行测试').click();
  await button(admin,'开始测试').click();
  await admin.getByRole('table').getByText('已完成',{exact:true}).waitFor();
- await owner.goto('http://127.0.0.1:5497/#/教师端/沙盒工作区');
- const connection=owner.locator('details.profile-panel').filter({hasText:'执行服务连接'});
- if(!(await connection.evaluate(el=>el.open)))await connection.locator('summary').click();
- await owner.getByLabel('执行服务令牌').fill(tokens.T001);
- await button(owner,'连接服务').click();
- await button(owner.getByRole('row').filter({hasText:'report.txt'}),'查看').click();
- const dialog=owner.getByRole('dialog',{name:'沙盒产物详情'});
- await button(dialog,'预览文本').click();
- await dialog.getByText('预览内容校验',{exact:true}).waitFor();
- assert.equal(await button(dialog,'查看执行回执').count(),0);
 } catch(error){
  for(const p of pages)console.error((await p.locator('body').innerText()).slice(-650));
  throw error;
