@@ -86,14 +86,16 @@ export async function serveSkillGateway(handle,request,res){
  const wantsStream=request.method==='POST'&&/\btext\/event-stream\b/i.test(request.headers.accept||'');
  if(wantsStream){
   request.onDisconnect=fn=>res.destroyed?fn():res.once('close',fn);
-  request.sendDelta=(text,headers)=>{
+  const send=(event,data,headers)=>{
    if(res.destroyed||res.writableEnded)return;
    if(!opened){
     res.writeHead(200,{...headers,'Content-Type':'text/event-stream; charset=utf-8','X-Accel-Buffering':'no','Cache-Control':'no-store, no-transform'});
     opened=true;
    }
-   write('delta',{text});
+   write(event,data);
   };
+  request.sendDelta=(text,headers)=>send('delta',{text},headers);
+  request.sendProgress=(view,headers)=>send('progress',view,headers);
  }
  const {status,headers,body}=await handle(request);
  if(res.destroyed||res.writableEnded)return;

@@ -67,7 +67,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  if(enableStudio&&(!teachingWallet||!gateway.studioStep))throw Error('Studio 后台生成需要教学数据库、平台会话和积分网关。');
  const studio=async()=> (await teachingService()).studio(teachingWallet.issuer,gateway.studioStep,
   Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
- const studioBatch=enableStudio?async(actor,b)=>(await studio()).handle(actor,b):undefined;
+ const studioBatch=enableStudio?async(actor,b,watch)=>(await studio()).handle(actor,b,watch):undefined;
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
  const accountCredits=createAccountCredits({env});
@@ -191,7 +191,7 @@ if(b?.action==='save'){
    }
    if(url.pathname==='/api/skill-gateway'){
     const parsed=parseSkillGatewayBody(await body(req,maxSkillGatewayBytes));
-    return await serveSkillGateway(gateway,{method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,studioBatch},res);
+    return await serveSkillGateway(gateway,{method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,studioBatch,isClosing:()=>!server.listening},res);
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
     if(!execution)return json(res,503,{error:'执行服务尚未配置'});

@@ -1208,6 +1208,19 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    }
    if(req.method==='POST'&&req.body?.action==='course-ai-studio-batch'){
     if(!req.studioBatch)throw fail(503,'Studio 后台任务服务不可用，请稍后核对原任务。');
+    // Only a read may subscribe. Disconnecting never cancels or restarts a worker.
+    if(req.body.op==='read'&&req.sendProgress){
+     const controller=new AbortController();
+     req.onDisconnect(()=>controller.abort());
+     const view=await req.studioBatch(actor,req.body,{signal:controller.signal,
+      check:()=>{
+       if(actor.exp<=Date.now()/1000)throw fail(401,'登录会话无效或已过期。');
+       // Node waits for open responses before emitting the server close event.
+       if(req.isClosing?.())throw fail(503,'服务正在关闭，请重新连接。');
+      },
+      progress:frame=>req.sendProgress(frame,headers)});
+     return reply(200,view);
+    }
     return reply(200,await req.studioBatch(actor,req.body));
    }
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('course-ai-')){
