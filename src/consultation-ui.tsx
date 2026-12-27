@@ -14,7 +14,7 @@ import {createLead,publicProfile,recordVisit,followLead,leadNextStates,leadStats
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import type {PublicRoute,ConsultationInput} from './consultation';
 import {claimAvatarShare,shareAccess} from './personal-avatar';
-import {useLanguage} from './i18n';
+import {getLanguage,useLanguage} from './i18n';
 type SetStore=React.Dispatch<React.SetStateAction<Store>>;
 const time=(s:string)=>new Date(s).toLocaleString('zh-CN',{hour12:false});
 const statuses:('全部'|LeadStatus)[]=['全部','待跟进','跟进中','待成交','已成交','已完成','已关闭'];
@@ -35,7 +35,9 @@ export function PublicAvatarPage({store,route,setStore,visitorId,embedded=false,
  useEffect(()=>{if(!profile?.consultation){setOpen(false);setReceipt('');setError('')}},[profile?.consultation]);
  const begin=()=>{submitted.current=false;setReceipt('');setError('');setInput(makeInput());setOpen(true)};
  function submit(e:React.FormEvent){e.preventDefault();if(submitted.current)return;const message=validateConsultation(input);if(message){setError(message);return}
- const result=createLead(loadStore(),route,input);if(result.error){setError(result.error);return}
+ let current:Store;
+ try{current=loadStore()}catch{setError(getLanguage()==='en'?'Could not read project data from this browser.':'浏览器中的项目数据无法读取。');return}
+ const result=createLead(current,route,input);if(result.error){setError(result.error);return}
  if(!result.id)return;submitted.current=true;setStore(result.store);setReceipt(result.id);setError('');}
  if(!profile)return <div className="visitor-shell"><div className="visitor-unavailable"><h1>页面不可访问</h1><p>该页面当前无法访问。若持有有效授权，可登录后重试。</p><a href={platformHref} onClick={onPlatform}>{route.ticket&&!visitorId?'登录后重试':'返回平台'}</a></div></div>;
  return <div className={embedded?"embedded-avatar-profile":"visitor-shell"}>{!embedded&&<div className="visitor-brand"><PlatformBrandMark brand={getPlatformBrand(store)}/><strong>{brandName(getPlatformBrand(store))}</strong><a href={platformHref}>{platformLabel}</a></div>}<main className={embedded?"embedded-avatar-main":"visitor-main"}><AvatarProfileView profile={profile} onChat={onChat} onShare={onShare} onConsult={profile.consultation?begin:undefined} accessText={route.ticket?(shareAccess(store,route.ownerId,route.avatarId,route.ticket,visitorId,'对话')?'此链接允许浏览与对话，使用已发布服务并按 Token 计费。':'此链接仅授权浏览。'):'公开主页可免登录浏览，开始对话需要登录。'}/></main>

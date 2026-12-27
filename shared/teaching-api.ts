@@ -1,0 +1,204 @@
+import {z} from '@hono/zod-openapi';
+
+const id=z.number().int().positive().max(2147483647);
+const revision=z.number().int().nonnegative().max(2147483647);
+export const timestamp=z.iso.datetime({offset:true}).refine(s=>{
+ const time=Date.parse(s);
+ if(!Number.isFinite(time)||s.startsWith('0000'))return false;
+ const year=new Date(time).getUTCFullYear();
+ return year>=1&&year<=9999&&/(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)$/.test(s);
+});
+// PostgreSQL text and JSONB must round-trip every accepted character.
+const text=z.string().refine(s=>!/[\u0000\ud800-\udfff]/u.test(s));
+const points=z.number().min(0).max(100).refine(n=>Math.round(n*100)/100===n);
+const status=z.enum(['待提交','待批阅','待发布','已发布']);
+const itemType=z.enum(['单选题','多选题','判断题','填空题','简答题','其他']);
+const source=z.strictObject({id:text.min(1).max(128),version:id});
+const question=z.strictObject({
+ question:text.max(6000),max:points.refine(n=>n>=0.01),type:itemType.optional(),
+ options:z.array(text.max(200)).max(20).optional(),
+ referenceAnswer:text.max(6000).optional(),explanation:text.max(2000).optional(),
+ sourceQuestion:source.optional(),material:text.max(512).optional(),
+});
+const item=question.extend({
+ id:z.string(),type:itemType,point:z.string().optional(),answer:z.string().optional(),
+ awarded:points.optional(),comment:z.string().optional(),releaseAnswer:z.boolean().optional(),
+});
+const grade=z.strictObject({awarded:points,comment:text.max(2000),releaseAnswer:z.boolean()});
+const target=z.strictObject({courseId:id,rosterVersion:revision,bankVersion:revision});
+export const batchSchema=z.strictObject({
+ title:text.trim().min(1).max(120),dueAt:timestamp.optional(),
+ targets:z.array(target).min(1).max(100),questions:z.array(question).min(1).max(100),
+}).openapi('BatchInput');
+export const submitSchema=z.strictObject({expectedRevision:revision,answers:z.record(z.uuid(),text.max(6000))}).openapi('SubmitInput');
+export const gradeSchema=z.strictObject({expectedRevision:revision,grades:z.record(z.uuid(),grade),comment:text.max(3000)}).openapi('GradeInput');
+export const publishSchema=z.strictObject({expectedRevision:revision}).openapi('PublishInput');
+export const deadlineSchema=z.strictObject({expectedRevision:revision,dueAt:timestamp}).openapi('DeadlineInput');
+
+const course=z.strictObject({
+ id,name:z.string(),className:z.string(),term:z.string(),groupId:z.string(),phase:z.enum(['未开始','进行中','已结束']),
+ rosterVersion:revision,bankVersion:revision,pendingInterventions:revision,
+ questions:z.array(z.strictObject({id:z.string(),version:id,question:z.string()})),
+});
+export const meSchema=z.strictObject({
+ school:z.string(),userId:z.string(),name:z.string(),role:z.enum(['教师端','学生端','管理端']),courses:z.array(course),
+}).openapi('Me');
+const work=z.strictObject({
+ id,assignmentId:z.uuid(),assignmentRevision:revision,courseId:id,studentId:z.string(),studentName:z.string(),
+ title:z.string(),revision,status,dueAt:timestamp.optional(),submittedAt:timestamp.optional(),score:points.optional(),
+});
+export const listSchema=z.strictObject({items:z.array(work),total:z.number().int(),page:id,pageSize:id}).openapi('WorksPage');
+export const workSchema=work.extend({
+ items:z.array(item),comment:z.string().optional(),gradedAt:timestamp.optional(),publishedAt:timestamp.optional(),
+}).openapi('WorkDetail');
+const labelId=text.min(1).max(128);
+const count=z.number().int().nonnegative();
+const page={courseId:id,page:id,pageSize:id,total:count};
+const quizFeedback={selected:count,correct:count,explanation:text,createdAt:timestamp};
+const quizContent={version:id,question:text,options:z.array(text),revision};
+export const askSchema=z.strictObject({questionId:z.uuid(),question:text.trim().min(1).max(300)}).openapi('AskInput');
+export const replySchema=z.strictObject({questionId:z.uuid(),expectedRevision:id,answer:text.trim().min(1).max(2000)}).openapi('ReplyInput');
+export const quizSchema=z.strictObject({
+ questionId:labelId,version:id,expectedRevision:revision,selected:count.max(19),
+}).openapi('QuizInput');
+export const progressSchema=z.strictObject({
+ resourceId:labelId,version:id,expectedRevision:revision,percent:id.max(100),
+}).openapi('ProgressInput');
+export const learningSchema=z.strictObject({
+ ...page,
+ questions:z.array(z.strictObject({
+  id:z.uuid(),studentId:text,studentName:text,question:text,askedAt:timestamp,revision:id,
+  answer:text.optional(),answeredAt:timestamp.optional(),source:z.enum(['教师','标准问答','AI']).optional(),
+ })),
+ quizzes:z.array(z.strictObject({
+  ...quizContent,id:labelId,point:text,material:text.optional(),latest:z.strictObject(quizFeedback).optional(),
+ })),
+ resources:z.array(z.strictObject({
+  id:labelId,version:id,title:text,content:text,revision,percent:count.max(100),updatedAt:timestamp.optional(),
+ })),
+}).openapi('Learning');
+export const quizHistorySchema=z.strictObject({
+ ...page,items:z.array(z.strictObject({...quizContent,...quizFeedback,questionId:labelId})),
+}).openapi('QuizHistory');
+const interventionKind=z.enum(['复习资料','定向答疑']);
+const reference=z.strictObject({id:labelId,version:id});
+const note=text.trim().min(1).max(1000);
+export const interveneSchema=z.strictObject({
+ interventionId:z.uuid(),rosterVersion:id,studentId:labelId.optional(),wholeClass:z.literal(true).optional(),kind:interventionKind,
+ message:note,resource:reference.optional(),quiz:reference.optional(),parentId:z.uuid().optional(),
+}).refine(body=>body.wholeClass?!body.studentId&&!body.parentId:!!body.studentId).openapi('InterveneInput');
+const step={itemId:z.uuid(),expectedRevision:id};
+export const receiveSchema=z.strictObject(step).openapi('ReceiveInput');
+export const learnSchema=z.strictObject(step).openapi('LearnInput');
+export const retestSchema=z.strictObject({
+ ...step,selected:count.max(19),expectedAttemptRevision:revision,
+}).openapi('RetestInput');
+export const feedbackSchema=z.strictObject({...step,feedback:note}).openapi('FeedbackInput');
+// Only students with a same-version baseline AND a linked retest are
+// included in either side of the comparison. Other retests still count.
+export const interventionEffectSchema=z.strictObject({
+ sent:count,received:count,learned:count,assignedRetests:count,retested:count,feedbackCount:count,
+ comparable:count,beforeCorrect:count,afterCorrect:count,improved:count,
+}).openapi('InterventionEffect');
+const interventionSummary=z.strictObject({
+ id:z.uuid(),interventionId:z.uuid(),courseId:id,revision:id,studentId:labelId,studentName:text,
+ teacherId:labelId,teacherName:text,kind:interventionKind,message:text,createdAt:timestamp,wholeClass:z.boolean(),
+ parentId:z.uuid().optional(),followUpId:z.uuid().optional(),receivedAt:timestamp.optional(),
+ learnedAt:timestamp.optional(),retestedAt:timestamp.optional(),completedAt:timestamp.optional(),
+ feedback:text.optional(),resourceTitle:text.optional(),point:text.optional(),
+ baselineCorrect:z.boolean().optional(),retestCorrect:z.boolean().optional(),
+});
+const materialRef=reference.extend({title:text});
+const quizRef=reference.extend({question:text,point:text});
+export const interventionsSchema=z.strictObject({
+ ...page,items:z.array(interventionSummary),effect:interventionEffectSchema,
+ students:z.array(z.strictObject({id:labelId,name:text})),resources:z.array(materialRef),quizzes:z.array(quizRef),
+}).openapi('Interventions');
+export const interventionSchema=interventionSummary.extend({
+ resource:materialRef.extend({content:text}).optional(),
+ quiz:quizRef.extend({
+  options:z.array(text),attemptRevision:revision,
+  result:z.strictObject({selected:count,correct:count,explanation:text}).optional(),
+ }).optional(),
+}).openapi('Intervention');
+const metrics={
+ assigned:count,submitted:count,published:count,average:z.number().nullable(),questions:count,
+ quizAttempts:count,quizAnswered:count,quizCorrect:count,resourcesCompleted:count,lastActivityAt:timestamp.nullable(),
+};
+export const studySchema=z.strictObject({
+ courseId:id,asOf:timestamp,timeZone:z.string(),days:id,active:count,...metrics,interventionEffect:interventionEffectSchema,
+ students:z.array(z.strictObject({...metrics,studentId:z.string(),studentName:z.string(),lastSubmittedAt:timestamp.nullable()})),
+ trend:z.array(z.strictObject({date:z.iso.date(),submissions:count,questions:count,quizzes:count,resources:count,active:count})),
+ knowledge:z.array(z.strictObject({
+  point:text,material:text.optional(),recognized:z.boolean(),answered:count,correct:count,studentCoverage:count,
+ })),
+}).openapi('Study');
+const receiptTarget=z.strictObject({
+ courseId:id,assignmentId:z.uuid().optional(),workId:id.optional(),revision:id,
+ learningId:labelId.optional(),version:id.optional(),
+});
+export const receiptSchema=z.strictObject({
+ requestId:z.uuid(),kind:z.enum(['batch','submit','grade','publish','deadline','ask','reply','quiz','progress',
+  'intervene','receive','learn','retest','feedback','expTemplate','expAssign','expExtend','expStart',
+  'expSubmit','expAsk','expAnswer','expReview','expFinalize']),committedAt:timestamp,
+ targets:z.array(receiptTarget).min(1),
+}).refine(({targets,kind})=>targets.every(t=>{
+ if(kind.startsWith('exp')||kind==='intervene'||kind==='receive'||kind==='learn'||kind==='retest'||kind==='feedback'){
+  return targets.length===1&&z.uuid().safeParse(t.learningId).success&&!t.assignmentId&&!t.workId&&!t.version;
+ }
+ if(kind==='ask'||kind==='reply'||kind==='quiz'||kind==='progress'){
+  return !!t.learningId&&!t.assignmentId&&!t.workId&&(!!t.version===(kind==='quiz'||kind==='progress'));
+ }
+ return !!t.assignmentId&&!t.learningId&&!t.version;
+})).openapi('Receipt');
+
+export type AskInput=z.infer<typeof askSchema>;
+export type ReplyInput=z.infer<typeof replySchema>;
+export type QuizInput=z.infer<typeof quizSchema>;
+export type ProgressInput=z.infer<typeof progressSchema>;
+export type Learning=z.infer<typeof learningSchema>;
+export type QuizHistory=z.infer<typeof quizHistorySchema>;
+export type InterveneInput=z.infer<typeof interveneSchema>;
+export type ReceiveInput=z.infer<typeof receiveSchema>;
+export type LearnInput=z.infer<typeof learnSchema>;
+export type RetestInput=z.infer<typeof retestSchema>;
+export type FeedbackInput=z.infer<typeof feedbackSchema>;
+export type InterventionEffect=z.infer<typeof interventionEffectSchema>;
+export type InterventionSummary=z.infer<typeof interventionSummary>;
+export type Intervention=z.infer<typeof interventionSchema>;
+export type Interventions=z.infer<typeof interventionsSchema>;
+export type AssignmentQuestionInput=z.infer<typeof question>;
+export type AssignmentItem=z.infer<typeof item>;
+export type ItemGrade=z.infer<typeof grade>;
+export type Me=z.infer<typeof meSchema>;
+export type TeachingCourse=z.infer<typeof course>;
+export type WorkSummary=z.infer<typeof work>;
+export type WorkDetail=z.infer<typeof workSchema>;
+export type WorksPage=z.infer<typeof listSchema>;
+export type Study=z.infer<typeof studySchema>;
+export type Receipt=z.infer<typeof receiptSchema>;
+export type BatchInput=z.infer<typeof batchSchema>;
+export type SubmitInput=z.infer<typeof submitSchema>;
+export type GradeInput=z.infer<typeof gradeSchema>;
+export type PublishInput=z.infer<typeof publishSchema>;
+export type DeadlineInput=z.infer<typeof deadlineSchema>;
+export type LearningCommand=
+ | {kind:'ask';courseId:number;body:AskInput}
+ | {kind:'reply';courseId:number;body:ReplyInput}
+ | {kind:'quiz';courseId:number;body:QuizInput}
+ | {kind:'progress';courseId:number;body:ProgressInput};
+export type InterventionCommand=
+ | {kind:'intervene';courseId:number;body:InterveneInput}
+ | {kind:'receive';courseId:number;body:ReceiveInput}
+ | {kind:'learn';courseId:number;body:LearnInput}
+ | {kind:'retest';courseId:number;body:RetestInput}
+ | {kind:'feedback';courseId:number;body:FeedbackInput};
+// Optional teaching modules register their commands when their shared
+// contract is included by a server or a client.
+export interface TeachingCommandModules {}
+export type Command=LearningCommand|InterventionCommand|TeachingCommandModules[keyof TeachingCommandModules]
+ | {kind:'batch';body:BatchInput}
+ | {kind:'submit';workId:number;body:SubmitInput}
+ | {kind:'grade';workId:number;body:GradeInput}
+ | {kind:'publish';workId:number;body:PublishInput}
+ | {kind:'deadline';assignmentId:string;body:DeadlineInput};

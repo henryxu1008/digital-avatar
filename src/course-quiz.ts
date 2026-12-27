@@ -1,3 +1,4 @@
+import {studyTime} from './study-time.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit} from './identity.ts';
 export type QuizQuestion={id:string;courseId:number;courseGroupId?:string;point:string;material?:string;question:string;options:string[];correct:number;explanation:string;enabled:boolean;version:number};
@@ -10,6 +11,12 @@ function canManageQuizGroup(s:Store,u:User,courseId:number){const actor=activeUs
 export function sharedQuizMaterials(s:Store,courseId:number){const group=quizCourseGroup(s,courseId),course=s.courses.find(c=>c.id===courseId);return course?course.materials.filter(name=>group.every(c=>c.materials.includes(name))):[]}
 export function quizQuestionsForCourse(s:Store,courseId:number){const course=s.courses.find(c=>c.id===courseId),group=quizCourseGroup(s,courseId);if(!course||!group.length)return [];const seen=new Set<string>(),rows=(s.quizQuestions||[]).filter(q=>quizApplies(s,q,courseId)).sort((a,b)=>Number(b.courseId===courseId)-Number(a.courseId===courseId));return rows.filter(q=>{const key=JSON.stringify([q.question.trim().replace(/\s+/g,' ').toLocaleLowerCase(),q.point.trim().toLocaleLowerCase(),q.material||'',q.options.map(x=>x.trim()),q.correct,q.explanation.trim()]);if(seen.has(key))return false;seen.add(key);return true}).map(q=>({...q,courseId,courseGroupId:course.courseGroupId,material:q.material&&sharedQuizMaterials(s,courseId).includes(q.material)?q.material:undefined}))}
 export function teacherQuestions(s:Store,u:User,courseId:number){return authorized(s,u,courseId,'教师端')&&canManageQuizGroup(s,u,courseId)?quizQuestionsForCourse(s,courseId):[]}
+// A teacher may report on the points assessed in their class without
+// acquiring the right to edit the bank for all linked classes.
+export function studyQuestionLabels(questions:QuizQuestion[]){
+ const labels=new Map(questions.map(({id,version,point,material})=>[JSON.stringify([id,version]),{point,material}]));
+ return (attempt:QuizAttempt)=>labels.get(JSON.stringify([attempt.questionId,attempt.version]));
+}
 export function saveQuestion(s:Store,u:User,courseId:number,input:QuizInput):Store{
  const actor=authorized(s,u,courseId,'教师端'),course=s.courses.find(c=>c.id===courseId),group=quizCourseGroup(s,courseId);
  if(!actor||!course||!canManageQuizGroup(s,actor,courseId))return s;
@@ -49,9 +56,14 @@ export function visibleQuizAttempts(s:Store,u:User,courseId:number){
  return (s.quizAttempts||[]).filter(a=>a.courseId===courseId&&(actor.role==='学生端'?a.studentId===actor.id:actor.role==='教师端'&&cls.studentIds.includes(a.studentId)));
 }
 export function latestQuizAttempts(attempts:QuizAttempt[]){
- const latest=new Map<string,QuizAttempt>();
- for(const a of [...attempts].sort((x,y)=>y.createdAt.localeCompare(x.createdAt)))if(!latest.has(a.studentId+':'+a.questionId))latest.set(a.studentId+':'+a.questionId,a);
- return [...latest.values()];
+ const latest=new Map<string,{attempt:QuizAttempt;time:number}>();
+ for(const attempt of attempts){
+  const time=studyTime(attempt.createdAt);
+  if(!Number.isFinite(time))continue;
+  const key=attempt.studentId+':'+attempt.questionId;
+  if(time>(latest.get(key)?.time??-Infinity))latest.set(key,{attempt,time});
+ }
+ return [...latest.values()].sort((a,b)=>b.time-a.time).map(row=>row.attempt);
 }
 export function quizSummary(attempts:QuizAttempt[]){
  const records=latestQuizAttempts(attempts),groups=new Map<string,QuizAttempt[]>();

@@ -1,4 +1,8 @@
 export const extraTranslations=`
+教学页面加载失败，请检查连接后刷新。|Teaching could not load. Check your connection and refresh the page.
+教学问题过长，请缩短后发送。|This teaching request is too long. Shorten it before sending.
+课程已解除关联，仅可查看历史干预。|This course is no longer linked to the class. Previous interventions are read-only.
+课程关联或接收范围已变化，未发布教学干预。|The course link or recipient list changed. No intervention was sent.
 官方声音库|Official Voice Library
 正在加载官方音色…|Loading official voices…
 暂无可用官方音色，请联系管理员。|No official voices are available. Contact your administrator.
@@ -910,6 +914,58 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 提交说明|Submission guidance
 教学演示记录|Teaching demonstration record
 验收流程|Review process
+AI 辅助验收|AI review assistant
+验收结论|Review decision
+验收意见|Review feedback
+需补充|Needs revision
+初验通过并提交终验|Approve and send for final review
+学生提交|Student submission
+学生奖励|Student reward
+积分将在终验通过后发放。|credits will be issued on final approval.
+全部学生终验通过后，平台向领取教师发放|Once all students pass final review, the platform awards the teacher
+实验提交或课程权限已变化，请重新核对。|The submission or course permissions changed. Reopen the review to check the latest version.
+尚有未发送的答复，确定进入教师初验？|Discard the unsent reply and review this submission?
+本次仅提交了附件，AI 无法读取文件，请下载后人工核对。|This submission contains only attachments. Download and review them yourself. AI cannot read these files.
+独立实验未关联课程模型，请人工验收。|Independent experiments have no course model. Please review the work yourself.
+关闭会停止等待，模型可能已处理请求。可稍后核对上次请求。确定关闭？|Closing stops the wait. The model may have processed the request. You can check the receipt later. Close now?
+验收建议已恢复，请在对应实验的教师初验中查看。|Review suggestions restored. Open the initial review for that experiment to see them.
+暂未查到验收回执，请在原实验的教师初验中核对。|No receipt found yet. Check again in the initial review for the original experiment.
+上次请求仍在处理中，请稍后再次核对。|Your previous request is still processing. Check again later.
+上次请求暂无回执，将使用原编号重试。|No receipt found. This retry will reuse the original request ID.
+已停止等待。模型服务可能已处理请求，请核对上次请求。|Stopped waiting. The model may have processed the request. Check the last receipt.
+已恢复验收建议，本次未调用模型。|Review suggestions restored without a new model call.
+暂未查到回执。核对积分用量后，可按原内容重试。|No receipt found yet. Check credit usage before retrying with the original content.
+本课程另有待核对的请求，请先在教学工作台核对。|Check the other pending request for this course in the teaching workspace first.
+有一笔教学请求待核对。|A teaching request is awaiting confirmation.
+已有验收建议，展开查看。|Expand to view saved suggestions.
+按原编号重试|Retry with the same request ID
+按标准核对成果，生成可编辑的反馈草稿。|Check the submission against the criteria and draft feedback you can edit.
+请核对验收标准和以下文本，移除个人信息。AI 仅收到这两项及附件数量，附件内容需人工核实。|Review the criteria and the text below. Remove personal information. AI receives only those two items and the attachment count. Review the files yourself.
+发送给 AI 的成果文本|Submission text to send to AI
+加入关联成果|Include linked work
+请缩短成果文本后再生成。原始提交不会改变。|Shorten the text before generating suggestions. The original submission will stay intact.
+请检查验收标准和成果文本，缩短过长的内容。|Check the criteria and submission text. Shorten long entries.
+问题未通过内容安全规则。|The input did not pass the content safety check.
+模型回复缺少有效的验收建议或原文依据，请人工核对。|The model response lacks valid suggestions or supporting excerpts. Please review the work yourself.
+模型尚未配置输入和输出积分费率|Model input and output rates are missing
+。请联系管理员配置教学模型，或继续人工验收。|. Contact an administrator to set up a teaching model or continue reviewing manually.
+可用积分不足，预计需|Insufficient credits. Estimated cost is
+将验收标准、预览中的成果文本和附件数量发送给模型|Send the criteria, preview text and attachment count to
+请确认已移除个人信息。预计消耗|Confirm you removed personal information. Estimated cost is
+积分，实际按返回用量结算。继续吗？|credits. Actual usage determines the charge. Continue?
+正在核对成果…|Checking the submission…
+生成失败，请重试。|Generation failed. Please try again.
+生成验收建议|Generate review suggestions
+重新生成验收建议|Regenerate suggestions
+逐项核对|Criteria review
+有原文依据|Supported by text
+缺少依据|Missing evidence
+待人工核实|Needs verification
+反馈草稿|Draft feedback
+填入验收意见|Use draft feedback
+追加到验收意见|Append to feedback
+追加后将超过 2000 字，请手动摘录或精简原意见。|Appending would exceed 2,000 characters. Copy an excerpt or shorten your feedback.
+建议仅供参考，请核对原文并自行决定验收结论。|Check the original work before making your own decision.
 切换验收状态查看其他记录。|Change the review status to see other records.
 教师初验后由平台终验。学生终验通过后发放奖励，全部参与学生通过后向领取教师发放一次。|The platform performs the final review after the teacher's initial review. Students receive rewards on final approval. The teacher receives one reward after all participants pass.
 教师领取并安排学生后，记录会显示在这里。|Records appear here after a teacher claims the project and assigns students.
@@ -2270,4 +2326,11 @@ Token 费率待完善|Token rate needs to be improved
 匿名学情汇总已过期或范围已变化，未发送。请重新生成并核对当前数据。|The anonymous learning summary is stale or its scope has changed. Nothing was sent. Regenerate and review the current data.
 自动汇总需要重新生成并核对，旧汇总不会发送。也可以清空输入后手工提问。|Regenerate and review this automatic summary. The old summary will not be sent. You can also clear the input and ask a question manually.
 重新生成匿名摘要|Regenerate anonymous summary
+有一笔教学请求待核对。查询回执不会再次调用模型。|A teaching request needs review. Checking its receipt will not call the model again.
+核对上次请求|Check previous request
+清除已核对记录|Clear reviewed request
+提交失败，请重试|Submission failed. Please try again.
+请先处理页面顶部的存储提示，再重试。|Resolve the storage warning at the top of the page before retrying.
+保存失败，请检查浏览器存储空间。|Could not save. Check your browser storage.
+时间未知|Time unknown
 `;

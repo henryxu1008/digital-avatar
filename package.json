@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc -p tsconfig.teaching.json && vite build",
+    "teaching:migrate": "node --experimental-strip-types server/teaching/manage.ts migrate",
+    "teaching:roster": "node --experimental-strip-types server/teaching/manage.ts roster",
+    "test:teaching": "node --experimental-strip-types --test tests/assignment-rules.test.mjs tests/remote-teaching.test.mjs tests/remote-learning.test.mjs tests/remote-interventions.test.mjs tests/remote-experiments.test.mjs tests/experiment-commands.test.mjs tests/remote-experiment-rewards.test.mjs tests/remote-experiment-client.test.mjs tests/experiment-review-gateway.test.mjs tests/teaching-course-chat.test.mjs tests/teaching-receipt.test.mjs tests/teaching-roster.test.mjs && node --experimental-strip-types tests/remote-teaching-browser.mjs && node --experimental-strip-types tests/remote-learning-browser.mjs && node --experimental-strip-types tests/remote-interventions-browser.mjs && node --experimental-strip-types tests/remote-experiments-browser.mjs",
     "preview": "vite preview",
     "start": "node --experimental-strip-types server/production.mjs",
     "check:production": "node deploy/check-config.mjs web",
@@ -16,22 +19,32 @@
     "check:localization": "node tests/localization-audit.mjs"
   },
   "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@hono/zod-openapi": "^1.7.0",
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@lobehub/icons-static-svg": "1.107.0",
     "alipay-sdk": "^4.14.0",
     "fflate": "^0.8.2",
+    "hono": "^5.0.6",
+    "idb-keyval": "^6.3.0",
     "lucide-react": "0.468.0",
     "pdfjs-dist": "4.10.38",
+    "pg": "^8.23.1",
     "pptxgenjs": "3.12.0",
     "qrcode": "^1.5.4",
     "quickjs-emscripten-core": "0.32.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.4",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "playwright": "^1.51.1",
+    "testcontainers": "^12.2.4",
     "typescript": "~5.7.3",
     "vite": "^6.0.0"
   }

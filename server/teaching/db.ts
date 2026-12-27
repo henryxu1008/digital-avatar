@@ -1,0 +1,155 @@
+import {createHash} from 'node:crypto';
+import {readdir,readFile} from 'node:fs/promises';
+import type {Pool,PoolClient} from 'pg';
+import {experimentAdmin,fail,type Actor} from './context.ts';
+
+export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
+ const client=await pool.connect();
+ let discard=false;
+ try{
+  // Receipt claims rely on seeing the winning transaction in a subsequent
+  // statement. The snapshot reader opts into repeatable read before any query.
+  await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+  const value=await run(client);
+  await client.query('COMMIT');
+  return value;
+ }catch(error){
+  try{await client.query('ROLLBACK')}catch{discard=true}
+  throw error;
+ }finally{client.release(discard)}
+}
+
+// Authorization, page counts and statistics all observe the same roster.
+export function snapshot<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>){
+ return inTransaction(pool,async client=>{
+  await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+  return run(client);
+ });
+}
+
+export async function migrate(pool:Pool):Promise<void>{
+ const root=new URL('./migrations/',import.meta.url);
+ const files=(await readdir(root)).filter(name=>/^\d{3}_[a-z0-9_]+\.sql$/.test(name)).sort();
+ if(!files.length||new Set(files.map(name=>name.slice(0,3))).size!==files.length)throw Error('Invalid teaching migration sequence');
+ await inTransaction(pool,async client=>{
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('teaching.migrations')::bigint)");
+  await client.query(`CREATE SCHEMA IF NOT EXISTS teaching;
+   CREATE TABLE IF NOT EXISTS teaching.migrations (
+    version integer PRIMARY KEY, filename text NOT NULL, digest text NOT NULL,
+    installed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+   )`);
+  const installed=await client.query<{version:number;filename:string;digest:string}>('SELECT version,filename,digest FROM teaching.migrations');
+  for(const filename of files){
+   const version=Number(filename.slice(0,3));
+   const sql=(await readFile(new URL(filename,root),'utf8')).replaceAll('\r\n','\n');
+   const digest=createHash('sha256').update(sql).digest('hex');
+   const previous=installed.rows.find(r=>r.version===version);
+   if(previous){
+    if(previous.filename!==filename||previous.digest!==digest)throw Error('Modified teaching migration: '+filename);
+    continue;
+   }
+   if(installed.rows.some(r=>r.version>version))throw Error('Missing earlier teaching migration: '+filename);
+   await client.query(sql);
+   await client.query('INSERT INTO teaching.migrations (version,filename,digest) VALUES ($1,$2,$3)',[version,filename,digest]);
+  }
+ });
+}
+
+export type CourseRow={
+ course_id:number;iss:string;class_id:string;class_name:string;name:string;group_id:string;term:string;
+ phase:'未开始'|'进行中'|'已结束';roster_version:number;bank_version:number;timezone:string;materials:string[];
+};
+
+export async function account(client:PoolClient,actor:Actor):Promise<{name:string}>{
+ if(actor.role==='管理端'&&!experimentAdmin(actor))fail(403,'缺少实验项目和终验授权。');
+ const {rows}=await client.query<{name:string}>(
+  'SELECT name FROM teaching.accounts WHERE iss=$1 AND id=$2 AND role=$3 AND enabled',
+  [actor.iss,actor.sub,actor.role]);
+ if(!rows.length)fail(404,'教学账户不存在。');
+ return rows[0];
+}
+
+// Every command locks the school before taking receipt or work locks. The
+// roster importer takes the exclusive counterpart before changing any scope.
+export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
+ const school=await client.query('SELECT iss FROM teaching.schools WHERE iss=$1 FOR SHARE',[actor.iss]);
+ if(!school.rows.length)fail(404,'教学账户不存在。');
+ await account(client,actor);
+}
+
+// Only identity and experiment reads allow a platform reviewer. Classroom
+// queries must keep their membership requirement even when called off HTTP.
+export async function identityCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{
+ if(actor.role==='管理端'&&!experimentAdmin(actor))fail(403,'缺少实验项目和终验授权。');
+ const {rows}=await client.query<CourseRow>(`
+  SELECT c.course_id,c.iss,c.class_id,k.name AS class_name,c.name,c.group_id,c.term,c.phase,
+         c.roster_version,c.bank_version,c.materials,s.timezone
+  FROM teaching.courses c
+  JOIN teaching.schools s ON s.iss=c.iss
+  JOIN teaching.classes k ON k.iss=c.iss AND k.id=c.class_id
+  JOIN teaching.accounts a ON a.iss=c.iss AND a.id=$2
+  WHERE c.iss=$1 AND c.linked AND a.enabled AND a.role=$3
+    AND c.course_id=ANY($4::int[]) AND ($5::int IS NULL OR c.course_id=$5)
+    AND (a.role='管理端' OR (
+      EXISTS (SELECT 1 FROM teaching.class_members m
+              WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)
+      AND (a.role='学生端' OR (a.role='教师端' AND EXISTS (
+        SELECT 1 FROM teaching.course_teachers t
+        WHERE t.iss=c.iss AND t.course_id=c.course_id AND t.teacher_id=a.id)))))
+  ORDER BY c.course_id`,[actor.iss,actor.sub,actor.role,actor.courseIds,courseId??null]);
+ return rows;
+}
+
+export async function authorizedCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{
+ if(actor.role==='管理端')fail(403,'实验管理权限不包含此项教学操作。');
+ return identityCourses(client,actor,courseId);
+}
+
+export async function authorizeCourse(client:PoolClient,actor:Actor,courseId:number,lock=true):Promise<CourseRow>{
+ if(lock)await lockSchool(client,actor);
+ const [course]=await authorizedCourses(client,actor,courseId);
+ if(!course)fail(404,'教学资源不存在。');
+ return course;
+}
+
+// Only for an already authorized course. $2 is the student actor, or NULL
+// for an assigned teacher who is allowed to see the current class.
+export const roster=`
+ SELECT a.id,a.name FROM teaching.courses c
+ JOIN teaching.class_members m ON m.iss=c.iss AND m.class_id=c.class_id
+ JOIN teaching.accounts a ON a.iss=m.iss AND a.id=m.account_id
+ WHERE c.course_id=$1 AND c.linked AND a.enabled AND a.role='学生端' AND ($2::text IS NULL OR a.id=$2)`;
+
+export async function activeStudentIds(client:PoolClient,courseId:number):Promise<string[]>{
+ const result=await client.query<{id:string}>(roster+' ORDER BY a.id',[courseId,null]);
+ return result.rows.map(row=>row.id);
+}
+
+export async function authorizeWork(client:PoolClient,actor:Actor,workId:number,lock=true):Promise<CourseRow>{
+ if(lock)await lockSchool(client,actor);
+ const {rows}=await client.query<{course_id:number;student_id:string}>(`
+  SELECT w.course_id,w.student_id FROM teaching.works w
+  JOIN teaching.courses c ON c.course_id=w.course_id
+  JOIN teaching.class_members m ON m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=w.student_id
+  JOIN teaching.accounts a ON a.iss=m.iss AND a.id=m.account_id
+  WHERE w.id=$1 AND c.iss=$2 AND a.enabled AND a.role='学生端'`,[workId,actor.iss]);
+ const work=rows[0];
+ if(!work||(actor.role==='学生端'&&work.student_id!==actor.sub))fail(404,'教学资源不存在。');
+ return authorizeCourse(client,actor,work.course_id,false);
+}
+
+export const normalizeCourseQAQuestion=(q:string)=>q.trim().replace(/[？?。！!]+$/,'').replace(/\s+/g,'').toLowerCase();
+
+// Call after lockSchool in write transactions or inside a read snapshot.
+export async function authorizeDiscussion(client:PoolClient,actor:Actor,qaId:string):Promise<CourseRow>{
+ const {rows}=await client.query<{course_id:number}>(`
+  SELECT d.course_id FROM teaching.discussions d
+  JOIN teaching.courses c ON c.course_id=d.course_id
+  JOIN teaching.class_members m ON m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=d.student_id
+  JOIN teaching.accounts a ON a.iss=m.iss AND a.id=m.account_id
+  WHERE d.id=$1 AND c.iss=$2 AND a.enabled AND a.role='学生端'
+   AND (($3='学生端' AND d.student_id=$4) OR ($3='教师端' AND d.gateway_request_id IS NULL))`,
+  [qaId,actor.iss,actor.role,actor.sub]);
+ if(!rows.length)fail(404,'教学资源不存在。');
+ return authorizeCourse(client,actor,rows[0].course_id,false);
+}
