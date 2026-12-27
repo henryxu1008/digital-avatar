@@ -1,5 +1,6 @@
 import {StudioTaskDeleteButton} from './studio-task-delete';
-import {StudioRunHistory} from './studio-run-history';
+import {ArtifactReadStatus,StudioRunHistory} from './studio-run-history';
+import {sameArtifactVersion,useArtifactBody,useTaskPage} from './artifact-reader';
 import './studio-quiz.css';
 import {StudioQuizView} from './studio-quiz-view';
 import {validQuizCount} from './quiz-counts';
@@ -7,7 +8,7 @@ import {MIN_QUIZ_COUNT,MAX_QUIZ_COUNT} from './quiz-counts';
 export {StudioTaskRunner} from './studio-task-runner';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {studentQuestions} from './course-quiz';
-import {useRef,useState} from 'react';
+import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction,ReactNode} from 'react';
 import type {Course,Store,User} from './identity';
 import {CourseDocumentPreview} from './course-document-ui';
@@ -20,8 +21,19 @@ import type {StudioKind,StudioTask} from './studio-tasks';
 type Props={onNote?:(id:string)=>void;store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
 const icons:Record<StudioKind,string>={'自测题':'✓','记忆闪卡':'▱','思维导图':'⌘','课件PPT':'▣','音频播客':'♫','知识信息图':'▥','知识卡片与学习笔记':'▤'};
 export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'user'|'notify'>&{item:LearningArtifact}){
- const [busy,setBusy]=useState(false),latest=useRef({store,user});latest.current={store,user};
- const current=()=>artifactsFor(latest.current.store,latest.current.user).find(a=>a.id===item.id);
+ const [busy,setBusy]=useState(false),latest=useRef<{store:Store;user:User}|null>(null);
+ useLayoutEffect(()=>{
+  latest.current={store,user};
+  return ()=>{latest.current=null};
+ },[store,user]);
+ // Download the loaded body, not the lightweight row. Check the committed
+ // owner and version again after the asynchronous PPT library import.
+ const current=()=>{
+  const live=latest.current;
+  if(!live||live.user.id!==user.id)return;
+  const summary=artifactsFor(live.store,live.user).find(a=>a.id===item.id);
+  return summary&&sameArtifactVersion(summary,item)?item:undefined;
+ };
  const save=async()=>{if(busy||!current())return;setBusy(true);try{
   const filename=(item.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,90)||'学习产物');
   if(item.studio?.kind==='课件PPT'){
@@ -68,9 +80,51 @@ export function StudioArtifactView({item,store,user,setStore,notify,onNote,initi
  </div>
 }
 export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Props&{courseId?:number}){
- const tasks=studioTasksFor(store,user).filter(t=>courseId===undefined||t.courseId===courseId),[detail,setDetail]=useState<string|null>(null);
- const visible=artifactsFor(store,user),item=visible.find(a=>a.id===detail);
- return <><div className="studio-task-list">{tasks.map(t=><div className="studio-task-row" key={t.id}><div><b>{t.batchId.startsWith('demo-artifact-v1-')?'【演示】':''}{t.kind}</b><small>{t.courseName} · {t.materials.length}份来源{t.kind==='记忆闪卡'?' · '+(t.cardCount||6)+'张':''} · {t.status}</small>{t.kind==='自测题'&&t.quizCount&&!!t.partialQuiz?.length&&t.status!=='已完成'&&<small>已保存 {t.partialQuiz.length}/{t.quizCount} 题{t.status==='失败'?'，重试会继续补齐':''}</small>}{t.kind==='记忆闪卡'&&!!t.partialCards?.length&&t.status!=='已完成'&&<small>已生成 {t.partialCards.length}/{t.cardCount||6} 张{t.status==='失败'?'，重试会从已完成部分继续':''}</small>}<StudioRunHistory task={t} output={visible.find(a=>a.id===t.artifactId&&a.taskId===t.id)?.studio}/>{t.error&&<small className="studio-task-error">{t.error}</small>}</div>{t.status==='已完成'&&t.artifactId&&visible.some(a=>a.id===t.artifactId)&&<button onClick={()=>setDetail(t.artifactId!)}>查看</button>}{studioRetryAllowed(t)&&<button onClick={()=>setStore(s=>startStudioTask(s,user,t.id))}>重试</button>}<StudioTaskDeleteButton task={t} store={store} user={user} setStore={setStore} notify={notify} onDeleted={()=>{if(detail===t.artifactId)setDetail(null)}}/></div>)}{!tasks.length&&<p className="muted studio-task-empty">暂无生成记录</p>}</div>{item?.studio&&<div className="overlay" onClick={()=>setDetail(null)}><div className={'modal experiment-modal'+(item.studio.kind==='自测题'?' studio-quiz-dialog':'')} role="dialog" aria-label="学习产物详情" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{item.title}</h2><button aria-label="关闭产物" onClick={()=>setDetail(null)}>×</button></div><StudioArtifactView onNote={onNote} item={item} store={store} user={user} setStore={setStore} notify={notify}/><div className="modal-actions"><ArtifactDownload item={item} store={store} user={user} notify={notify}/></div></div></div>}</>
+ const tasks=useMemo(()=>studioTasksFor(store,user).filter(t=>courseId===undefined||t.courseId===courseId),[store,user,courseId]);
+ const artifacts=useMemo(()=>new Map(artifactsFor(store,user).map(a=>[a.id,a])),[store,user]);
+ const [detail,setDetail]=useState<string|null>(null);
+ const [page,setPage]=useState(1),pages=Math.max(1,Math.ceil(tasks.length/10)),current=Math.min(page,pages);
+ const slice=useMemo(()=>tasks.slice((current-1)*10,current*10),[tasks,current]);
+ const history=useTaskPage(store,user,slice);
+ const summary=detail?artifacts.get(detail):undefined;
+ const body=useArtifactBody(store,user,summary),item=body.item;
+ return <>
+  <div className="studio-task-list">
+   <ArtifactReadStatus {...history}/>
+   {history.rows.map(t=>{
+    const artifact=t.artifactId?artifacts.get(t.artifactId):undefined;
+    return <div className="studio-task-row" key={t.id}>
+     <div>
+      <b>{t.batchId.startsWith('demo-artifact-v1-')?'【演示】':''}{t.kind}</b>
+      <small>{t.courseName} · {t.materials.length}份来源{t.kind==='记忆闪卡'?' · '+(t.cardCount||6)+'张':''} · {t.status}</small>
+      {t.kind==='自测题'&&t.quizCount&&!!t.partialQuiz?.length&&t.status!=='已完成'&&<small>已保存 {t.partialQuiz.length}/{t.quizCount} 题{t.status==='失败'?'，重试会继续补齐':''}</small>}
+      {t.kind==='记忆闪卡'&&!!t.partialCards?.length&&t.status!=='已完成'&&<small>已生成 {t.partialCards.length}/{t.cardCount||6} 张{t.status==='失败'?'，重试会从已完成部分继续':''}</small>}
+      <StudioRunHistory task={t} store={store} user={user} artifact={artifact}/>
+      {t.error&&<small className="studio-task-error">{t.error}</small>}
+     </div>
+     {t.status==='已完成'&&artifact&&<button onClick={()=>setDetail(artifact.id)}>查看</button>}
+     {studioRetryAllowed(t)&&<button onClick={()=>setStore(s=>startStudioTask(s,user,t.id))}>重试</button>}
+     <StudioTaskDeleteButton task={t} store={store} user={user} setStore={setStore} notify={notify} onDeleted={()=>{if(detail===t.artifactId)setDetail(null)}}/>
+    </div>;
+   })}
+   {!tasks.length&&<p className="muted studio-task-empty">暂无生成记录</p>}
+  </div>
+  {pages>1&&<div className="actions artifact-pagination">
+   <button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button>
+   <span className="muted">{current} / {pages}</span>
+   <button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button>
+  </div>}
+  {summary?.studio&&<div className="overlay" onClick={()=>setDetail(null)}>
+   <div className={'modal experiment-modal'+(summary.studio.kind==='自测题'?' studio-quiz-dialog':'')} role="dialog" aria-label="学习产物详情" onClick={e=>e.stopPropagation()}>
+    <div className="modal-head"><h2>{summary.title}</h2><button aria-label="关闭产物" onClick={()=>setDetail(null)}>×</button></div>
+    <ArtifactReadStatus {...body}/>
+    {item?.studio&&<>
+     <StudioArtifactView key={item.id} onNote={onNote} item={item} store={store} user={user} setStore={setStore} notify={notify}/>
+     <div className="modal-actions"><ArtifactDownload item={item} store={store} user={user} notify={notify}/></div>
+    </>}
+   </div>
+  </div>}
+ </>
 }
 export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,onCourseQuiz,initialQuiz=false,onNote,focusGoal,focusQuestion,onFocusDone}:Props&{course:Course;sources:string[];mode:string;onCourseQuiz:()=>void;initialQuiz?:boolean;focusGoal?:string;focusQuestion?:string;onFocusDone?:()=>void}){
  const availableKinds=studioKinds.filter(k=>k!=='音频播客');
@@ -97,7 +151,7 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,
  <div className="wb-studio-actions">{availableKinds.map(k=><button type="button" className="studio" key={k} onClick={()=>setDraft(k)} disabled={!ready&&!(k==='自测题'&&published)}><span className="studio-icon" aria-hidden="true">{icons[k]}</span><span>{k}</span><span aria-hidden="true">›</span></button>)}</div>
  {!ready&&<p className="muted" role="status">请选择已上传原文的课程资料后生成。</p>}
  <div className="wb-generation-heading"><h3>生成记录</h3></div>
- <StudioTaskList onNote={onNote} store={store} user={user} setStore={setStore} notify={notify} courseId={course.id}/>
+ <StudioTaskList key={user.id+':'+course.id} onNote={onNote} store={store} user={user} setStore={setStore} notify={notify} courseId={course.id}/>
  </div>
  {draft&&<div className="overlay" onClick={closeDraft}><div ref={dialog} className="modal study-generation-dialog" role="dialog" aria-modal="true" aria-label="生成学习资源" onClick={e=>e.stopPropagation()}>
  <div className="modal-head"><h2>生成{draft}</h2><button aria-label="关闭生成" onClick={closeDraft}>×</button></div>

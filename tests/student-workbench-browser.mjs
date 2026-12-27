@@ -1,24 +1,21 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
-import {spawn} from 'node:child_process';
+import {openDemoPage,startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {STORE_KEY} from '../src/identity.ts';
 
-const origin='http://127.0.0.1:4298';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4298','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('student-workbench'),{origin}=server;
 let browser;
 try {
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  const p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  p.setDefaultTimeout(7000);p.on('pageerror',e=>errors.push(e.message));
- await p.goto(origin);
- await p.evaluate(({key,s})=>localStorage.setItem(key,JSON.stringify(s)),{key:STORE_KEY,s:seedStore()});
- await p.reload();
  const btn=name=>p.getByRole('button',{name,exact:true});
+ await openDemoPage(p,origin,btn('学生端'),{key:STORE_KEY,store:seedStore()});
  await btn('学生端').click();await btn('校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('S001');
  await p.getByPlaceholder('请输入密码').fill('Student@2026');await btn('登录').click();
+ await btn('退出登录').waitFor();
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'));
  const root=p.locator('.student-workbench');
  await root.getByRole('heading',{name:'AI学习工作台'}).waitFor();
@@ -66,4 +63,4 @@ try {
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.deepEqual(errors,[]);
  console.log('Student workbench desktop, mobile, scene and messaging passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

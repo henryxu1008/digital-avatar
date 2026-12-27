@@ -1,4 +1,7 @@
-import {useMemo} from 'react';
+import {useMemo,useState} from 'react';
+import {useArtifactBody} from './artifact-reader';
+import type {LearningArtifact} from './learning-artifacts';
+import type {Store,User} from './identity';
 import {translate} from './i18n';
 import type {StudioTask,StudioOutput} from './studio-tasks';
 import {batchSize,batchTitles} from './studio-batch-state';
@@ -62,8 +65,20 @@ function QualityHints({checks}:{checks:Check[]}){
   <p>{translate('自动检查可能漏掉多解或歧义，使用前请对照原文复核。')}</p>
  </div>;
 }
-export function StudioRunHistory({task,output}:{task:StudioTask;output?:StudioOutput}){
+export function ArtifactReadStatus({error,loading,retry}:{error:string;loading:boolean;retry?:()=>void}){
+ if(error)return <p role="alert">{error} {retry&&<button type="button" onClick={retry}>重试</button>}</p>;
+ return loading?<p className="muted" role="status">加载中…</p>:null;
+}
+
+export function StudioRunHistory({store,user,task,artifact}:{store:Store;user:User;task:StudioTask;artifact?:LearningArtifact}){
+ const [expanded,setExpanded]=useState(false);
  const run=task.run,size=batchSize(task);
+ // The progress log is a separate record. Only expanding a completed
+ // batch step requires reading the card or quiz evidence for quality checks.
+ const inspect=expanded&&run?.events?.length&&task.status==='已完成'&&task.artifactId===artifact?.id&&
+  artifact?.taskId===task.id&&(task.kind==='自测题'||task.kind==='记忆闪卡');
+ const body=useArtifactBody(store,user,inspect?artifact:undefined);
+ const output=body.item?.studio;
  const checks=useMemo(()=>qualityFor(output,size),[output,size]);
  if(!run||!Array.isArray(run.events)||!run.events.length)return null;
  const events=run.events.filter(e=>e&&Object.hasOwn(labels,e.type)&&Number.isSafeInteger(e.at)&&Math.abs(e.at)<=8640000000000000).reverse();
@@ -73,9 +88,10 @@ export function StudioRunHistory({task,output}:{task:StudioTask;output?:StudioOu
   <progress value={saved} max={size} aria-label={translate('生成进度')}/>
   <span>{translate(labels[latest.type])}</span>
  </div>}
- <details className="studio-run-history">
+ <details className="studio-run-history" onToggle={e=>setExpanded(e.currentTarget.open)}>
   <summary>{translate('生成进度记录')}{checks?.some(flagged)&&<span> · {translate('建议复核')}</span>}</summary>
   <div className="studio-run-context">{translate(modes[run.backend])} · {run.model}</div>
+  {expanded&&<ArtifactReadStatus {...body}/>}
   {checks&&<QualityHints checks={checks}/>}
   <ol reversed>{events.map((event,i)=><li key={i} data-event={event.type}>
    <time dateTime={new Date(event.at).toISOString()}>{new Date(event.at).toLocaleTimeString([],{

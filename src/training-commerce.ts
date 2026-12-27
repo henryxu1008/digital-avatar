@@ -1,6 +1,6 @@
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User,Ledger} from './identity.ts';
-import {activeUser,isFull,audit,roundPoints,courseIds as courseIdsForDraft,learningModes,defaultSceneGuidance} from './identity.ts';
+import {activeUser,nextLedgerId,isFull,audit,roundPoints,courseIds as courseIdsForDraft,learningModes,defaultSceneGuidance} from './identity.ts';
 import type {LearningMode} from './identity.ts';
 import {skillsFor} from './student-skills.ts';
 import {spendablePoints,debitParts} from './wallet-allocation.ts';
@@ -141,7 +141,7 @@ export function publishedProducts(s:Store,u:User){
  return s.users.filter(v=>v.id!==actor.id&&isPersonalUser(v)).flatMap(v=>(s.personal[v.id]?.trainingProducts||[]).filter(p=>p.status==='已发布'&&validCapability(s,v,p)).map(p=>({ownerId:v.id,product:p})));
 }
 export function postPoints(s:Store,id:string,amount:number,reason:string,refundParts?:Ledger['walletParts'],options?:{courseId?:number;walletKind?:Ledger['walletKind']}):Store{
- const p=s.personal[id];if(!p)return s;const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
+ const p=s.personal[id];if(!p)return s;const time=nextLedgerId(p.ledger);
  const walletParts=amount<0?debitParts(p.ledger,-amount):refundParts;
  return {...s,personal:{...s.personal,[id]:{...p,points:roundPoints(p.points+amount),ledger:[{id:time,amount,reason,walletParts,...options},...p.ledger]}}};
 }

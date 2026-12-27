@@ -3,6 +3,7 @@ import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,emptyPersonal,audit,visibleCourseChats} from './identity.ts';
 import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 import {artifactsFor} from './learning-artifacts.ts';
+import {matchesArtifactText} from './learning-summary.ts';
 import type {MaterialAsset,DocumentSection} from './course-file-meta.ts';
 export type KnowledgeSourceType='手工文本'|'学习笔记'|'学习产物'|'上传文件'|'课程资料';
 export type KnowledgeEntry={id:string;title:string;content:string;sourceType:KnowledgeSourceType;sourceId?:string;courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number;targetAvatarId?:number;sourceVersion?:string;enabled:boolean;createdAt:string;updatedAt:string;createdBy?:string;updatedBy?:string;asset?:MaterialAsset;fileType?:string;size?:number;sections?:{label:string;text:string}[];hitCount?:number;indexLimited?:boolean};
@@ -38,8 +39,17 @@ export function knowledgeSourceIssue(s:Store,u:User,e:{courseId?:number;courseNa
 }
 function sourceAllowed(s:Store,u:User,e:Parameters<typeof knowledgeSourceIssue>[2]){return !knowledgeSourceIssue(s,u,e)}
 export function knowledgeEntryAllowed(s:Store,u:User,id:string,eid:string){const e=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);return !!e&&sourceAllowed(s,u,e)}
+export function knowledgeSourceChoices(s:Store,u:User){
+ const items=artifactsFor(s,u);
+ const sources=[...notesFor(s,u).filter(n=>noteSourceAllowed(s,u,n)).map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions,sourceChatTime:n.chatSnapshot?.time,sourceVersion:n.updatedAt})),...items.map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));
+ // Keep the reader's handles separate from the snapshots copied to a knowledge base.
+ const artifacts=new Map(items.map(a=>[a.id,a]));
+ const matches=(source:typeof sources[number],text:string)=>source.sourceType==='学习产物'
+  ?matchesArtifactText(artifacts.get(source.sourceId)!,text,true):source.content.trim()===text;
+ return {sources,artifacts,matches};
+}
 export function knowledgeSources(s:Store,u:User){
- return [...notesFor(s,u).filter(n=>noteSourceAllowed(s,u,n)).map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions,sourceChatTime:n.chatSnapshot?.time,sourceVersion:n.updatedAt})),...artifactsFor(s,u).map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));
+ return knowledgeSourceChoices(s,u).sources;
 }
 export function knowledgeCourseSources(s:Store,u:User){return courseIds(s,u).flatMap(id=>{const c=s.courses.find(c=>c.id===id);return c?c.materials.flatMap(name=>{const asset=c.materialAssets?.[name];return asset?[{courseId:id,courseName:c.name,name,asset}]:[]}):[]})}
 /** Collapse a shared file across authorized classes while retaining its course provenance. */
@@ -110,8 +120,9 @@ export function knowledgeRefreshSource(s:Store,u:User,id:string,eid:string){
   return {kind:'course' as const,source};
  }
  if(entry.sourceType==='学习笔记'||entry.sourceType==='学习产物'){
-  const source=knowledgeSources(s,u).find(x=>x.sourceType===entry.sourceType&&x.sourceId===entry.sourceId);
-  if(!source||source.title.trim()===entry.title&&source.content.trim()===entry.content&&source.sourceVersion===entry.sourceVersion)return undefined;
+  const {sources,matches}=knowledgeSourceChoices(s,u);
+  const source=sources.find(x=>x.sourceType===entry.sourceType&&x.sourceId===entry.sourceId);
+  if(!source||source.title.trim()===entry.title&&matches(source,entry.content)&&source.sourceVersion===entry.sourceVersion)return undefined;
   return {kind:'personal' as const,source};
  }
  return undefined;
@@ -129,7 +140,8 @@ export function refreshKnowledgeEntry(s:Store,u:User,id:string,eid:string,expect
    courseId:c.courseId,courseName:c.courseName,sourceMaterials:[c.name],sourceVersions:{[c.name]:c.asset.id},
    sourceVersion:c.asset.publishedAt,asset:c.asset,fileType:c.asset.kind,size:parsed.size,sections,indexLimited:parsed.indexLimited};
  }else{
-  source={...current.source,sourceMaterials:current.source.sourceMaterials,sections:splitKnowledgeSections([{label:'正文',text:current.source.content}])};
+  const content=current.source.content.trim();
+  source={...current.source,title:current.source.title.trim(),content,sections:splitKnowledgeSections([{label:'正文',text:content}])};
  }
  if(!source.title.trim()||!source.content.trim()||source.content.length>100000||!sourceAllowed(s,u,source))return s;
  const next=changeEntries(s,u,id,k=>{
