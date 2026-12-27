@@ -97,5 +97,6 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
   return {...response,data:await result.json()};
  }
  async function restart(){await stop();await start()}
- return {origin,login,request,restart,pool,courseId,otherCourseId,env,authorization:sub=>'Bearer '+token(claims(sub))};
+ return {origin,login,request,restart,pool,courseId,otherCourseId,env,
+  authorization:(sub,overrides={})=>'Bearer '+token({...claims(sub),...overrides})};
 }

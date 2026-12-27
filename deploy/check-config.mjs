@@ -1,6 +1,17 @@
 const mode=process.argv[2]||'web',env=process.env,errors=[];
 const required=(...keys)=>keys.forEach(k=>{if(!env[k]?.trim())errors.push(k+' 未配置')});
 if(mode==='web'){
+ if(env.STUDIO_BATCH_ENABLED!==undefined&&!['true','false'].includes(env.STUDIO_BATCH_ENABLED))
+  errors.push('STUDIO_BATCH_ENABLED 必须为 true 或 false');
+ if(env.STUDIO_BATCH_ENABLED==='true')required('TEACHING_DATABASE_URL');
+ if(env.STUDIO_BATCH_SCHEMA_MODEL_IDS?.trim()&&env.STUDIO_BATCH_SCHEMA_MODEL_IDS.split(',').some(id=>
+  !/^[1-9]\d*$/.test(id.trim())||!Number.isSafeInteger(Number(id))))
+  errors.push('STUDIO_BATCH_SCHEMA_MODEL_IDS 必须为逗号分隔的课程模型编号');
+ if(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()){
+  const ids=env.STUDIO_BATCH_SCHEMA_MODEL_IDS?.split(',').map(s=>s.trim())||[];
+  if(env.STUDIO_BATCH_ENABLED!=='true'||env.STUDIO_BATCH_REVIEW_MODEL_IDS.split(',').some(id=>!id.trim()||!ids.includes(id.trim())))
+   errors.push('独立复核需要启用 Studio 后台生成，STUDIO_BATCH_REVIEW_MODEL_IDS 只能包含已启用结构化输出的课程模型编号');
+ }
  required('PLATFORM_ORIGIN','SKILL_ALLOWED_ORIGIN','SKILL_SESSION_SECRET','SKILL_SESSION_ISSUER','SKILL_SESSION_AUDIENCE',
   'SKILL_CONFIG_ENCRYPTION_KEY','SKILL_REDIS_URL','SKILL_REDIS_TOKEN','SKILL_EXECUTION_URL');
  for(const key of ['PLATFORM_ORIGIN','SKILL_ALLOWED_ORIGIN','SKILL_REDIS_URL']){

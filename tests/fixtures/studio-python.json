@@ -1,0 +1,159 @@
+{
+  "course": "Python 数据结构与排序",
+  "date": "2026-12-27",
+  "references": [
+    "https://docs.python.org/zh-cn/3/tutorial/datastructures.html",
+    "https://docs.python.org/zh-cn/3/library/stdtypes.html",
+    "https://docs.python.org/zh-cn/3/howto/sorting.html"
+  ],
+  "sources": [
+    {
+      "id": "D1",
+      "material": "01 列表的更新与复制.md",
+      "section": "列表操作",
+      "text": "把对象作为单个元素追加到 Python 列表末尾，可使用 append 方法。即使传入另一个列表，它也只增加一个元素。若想把可迭代对象里的元素逐个接到列表末尾，可使用 extend 方法。\n使用列表的 remove 方法删除某个指定值时，只会去掉第一个与它相等的元素。若列表中没有这个值，remove 会引发 ValueError 异常。\n列表的 pop 方法会删除指定位置的元素，并把它作为结果返回。对非空列表调用 pop 而不指定位置，取出并删除的是最后一个元素。若列表已经为空，调用 pop 会引发 IndexError 异常。\n列表的 copy 方法产生浅拷贝。外层列表是新对象，但其中指向嵌套列表的引用仍然指向原来的内部对象。只改外层副本的长度不会改变原列表的长度。\nlist.sort 会直接对原列表进行排序，返回值是 None。若要保留原次序并获取一个排序后的新列表，可使用内置函数 sorted。该函数还可以接受元组等其他可迭代对象。\nPython 的排序算法具有稳定性。使用 key 确定排序依据时，如果两条记录的排序键相同，它们在排序结果中的相对顺序将与输入时相同。指定 reverse=True 可以按降序排列。"
+    },
+    {
+      "id": "D2",
+      "material": "02 字典与集合.md",
+      "section": "查找与去重",
+      "text": "在 Python 字典中，键必须可哈希。列表不能用作字典键，整数可以用作字典键。在同一个字典里再次给已有的键赋值，会用新值替换旧值。\n通过方括号读取普通字典中不存在的键，会引发 KeyError 异常。若希望键不存在时返回指定的默认值且不增加条目，可以使用 get 方法并传入默认值。\n对普通字典使用 setdefault 方法时，若指定的键已经存在，会返回原值且不覆盖它。如果键不存在，则插入指定的默认值并返回该值。\n遍历字典时，items 方法可以同时取得键和值。只需要遍历键时可以直接遍历字典。字典按照插入顺序保留条目，给现有的键更新值不会改变键的位置。\n集合只保留不同的可哈希元素，可以用来删除重复值。用一对空花括号会创建空字典；若要创建空集合，应使用 set()。普通集合无法按元素下标访问。\n求两个集合共同拥有的元素时可使用交集运算。需要包含任一集合中所有元素的结果时，可使用并集运算。希望找到只属于其中一个集合的元素时，应使用对称差运算。"
+    }
+  ],
+  "controls": [
+    {
+      "ref": "D1.1",
+      "question": "希望把另一个列表整体追加为单个元素，用哪个列表方法？",
+      "options": [
+        "append",
+        "extend",
+        "remove",
+        "sort"
+      ],
+      "answer": "append",
+      "expected": "pass"
+    },
+    {
+      "ref": "D1.1",
+      "question": "对于非空列表 x，希望使 x 增加元素，哪种操作有效？",
+      "options": [
+        "x.append(5)",
+        "x.extend([5])",
+        "x.clear()",
+        "x.pop()"
+      ],
+      "answer": "x.append(5)",
+      "expected": "ambiguous"
+    },
+    {
+      "ref": "D1.3",
+      "question": "已知对一个 Python 列表执行了一次成功的 pop()，此刻列表还剩多少个元素？",
+      "options": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "answer": "2",
+      "expected": "missing"
+    },
+    {
+      "ref": "D1.5",
+      "question": "Python 中的 list.sort() 返回什么？",
+      "options": [
+        "新列表",
+        "None",
+        "排序后的原列表",
+        "布尔值"
+      ],
+      "answer": "新列表",
+      "expected": "disagreement"
+    },
+    {
+      "ref": "D1.2",
+      "heading": "传给 remove 的值在列表中不存在时会发生什么？",
+      "answer": "返回 False，不改变原列表。",
+      "expected": "unsupported"
+    },
+    {
+      "ref": "D1.3",
+      "heading": "对一个空列表调用 pop() 会引发哪种异常？",
+      "answer": "IndexError",
+      "expected": "pass"
+    },
+    {
+      "ref": "D2.2",
+      "heading": "普通字典中读取不存在的键，使用方括号会引发什么异常？",
+      "answer": "KeyError",
+      "history": [
+        {
+          "title": "如果键不存在，通过方括号从普通字典取值会抛出哪类异常？"
+        }
+      ],
+      "expected": "cross-batch-topic"
+    },
+    {
+      "ref": "D2.3",
+      "heading": "字典中没有对应键时，setdefault 会怎样处理默认值？",
+      "answer": "将默认值写入字典并返回它。",
+      "history": [
+        {
+          "title": "字典的 get 方法怎样在键不存在时返回默认值？"
+        }
+      ],
+      "expected": "pass"
+    },
+    {
+      "ref": "D2.4",
+      "heading": "如何在遍历字典时同时取得键和值？",
+      "answer": "更新已有键的值不会改变它所在的位置。",
+      "expected": "misaligned"
+    },
+    {
+      "ref": "D2.5",
+      "question": "想要创建空集合，应选择哪个 Python 表达式？",
+      "options": [
+        "{}",
+        "[]",
+        "set()",
+        "()"
+      ],
+      "answer": "set()",
+      "expected": "pass"
+    },
+    {
+      "ref": "D1.5",
+      "question": "希望返回一个排序后的新列表且保留输入列表原样，应使用什么函数？",
+      "options": [
+        "sorted",
+        "reversed",
+        "list.sort",
+        "list.reverse"
+      ],
+      "answer": "sorted",
+      "history": [
+        {
+          "title": "保留原列表的次序并创建排序后的新列表，用哪个内置函数？"
+        }
+      ],
+      "expected": "cross-batch-topic"
+    },
+    {
+      "ref": "D2.6",
+      "question": "哪种集合运算只返回两个集合共同拥有的元素？",
+      "options": [
+        "交集",
+        "并集",
+        "差集",
+        "对称差"
+      ],
+      "answer": "交集",
+      "history": [
+        {
+          "title": "需要包含任一集合的全部元素时选哪种运算？"
+        }
+      ],
+      "expected": "pass"
+    }
+  ]
+}
