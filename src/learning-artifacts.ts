@@ -1,7 +1,8 @@
 import {randomId} from './random-id.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {StudioKind,StudioOutput} from './studio-tasks.ts';
-import {studioArtifactAuthorized} from './studio-tasks.ts';
+import {studioScope} from './studio-tasks.ts';
+import {matchesArtifactText,reference} from './learning-summary.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
 import {notesFor,noteSourceAllowed} from './learning-notes.ts';
@@ -22,15 +23,23 @@ export function publicationContentForArtifact(a:LearningArtifact){
  ].join('\n')).join('\n\n');
 }
 const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+(r.result||'无文字说明'),...(r.attachments||[]).map(a=>'附件：'+a.name),...(r.evidence||[]).map(e=>'关联成果：'+e.title+'（'+e.kind+'）'),...(r.feedback?[(r.reviews?.at(-1)?.stage==='platform'?'平台终验意见：':r.status==='待验收'?'上次教师反馈：':'教师初验意见：')+r.feedback]:[])].join('\n');
+function authorizedArtifacts(s:Store,actor:User){
+ const {courses,allowsArtifact}=studioScope(s,actor);
+ return (s.personal[actor.id]?.learningArtifacts||[]).filter(a=>{
+  const course=a.courseId===undefined?undefined:courses.get(a.courseId);
+  return (!a.courseId||!!course)&&allowsArtifact(a)&&
+   (!a.sourceVersions||Object.entries(a.sourceVersions).every(([name,id])=>course?.materialAssets?.[name]?.id===id));
+ });
+}
 export function artifactsFor(s:Store,u:User):LearningArtifact[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
- const rows=(s.personal[actor.id]?.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId))&&(!a.sourceVersions||Object.entries(a.sourceVersions).every(([name,id])=>s.courses.find(c=>c.id===a.courseId)?.materialAssets?.[name]?.id===id)));
+ const rows=authorizedArtifacts(s,actor);
  const runs=new Map(experimentRunsFor(s,actor).map(r=>[r.id,r]));const seen=new Set<string>();
  return rows.flatMap(a=>{if(a.kind!=='实验成果')return [a];const r=runs.get(a.sourceId);if(!r||seen.has(r.id)||!r.submittedAt||(!r.result&&!r.attachments?.length))return [];seen.add(r.id);return [{...a,content:experimentContent(r)}]});
 }
 export function artifactSources(s:Store,u:User):ArtifactSource[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
- const courses=s.courses.filter(c=>courseIds(s,actor).includes(c.id));
+ const allowed=new Set(courseIds(s,actor)),courses=s.courses.filter(c=>allowed.has(c.id));
  const notes:ArtifactSource[]=notesFor(s,actor).filter(n=>noteSourceAllowed(s,actor,n)).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions}));
  const quizzes:ArtifactSource[]=actor.role==='学生端'?courses.flatMap(c=>{const rows=visibleQuizAttempts(s,actor,c.id);if(!rows.length)return [];const summary=quizSummary(rows);return [{kind:'自测报告',sourceId:String(c.id),courseId:c.id,courseName:c.name,title:c.name+' · 自测报告',materials:[...new Set(rows.flatMap(a=>a.material?[a.material]:[]))],content:['按各题最近一次作答统计','已答题目：'+summary.answered,'正确题目：'+summary.correct,'当前错题：'+summary.wrong.length,...summary.points.map(p=>p.point+'：'+p.correct+'/'+p.total),...summary.wrong.map(a=>'错题：'+a.question+'\n我的答案：'+a.options[a.selected]+'\n正确答案：'+a.options[a.correct]+'\n解析：'+a.explanation)].join('\n')}]}) : [];
  const assignments=actor.role==='学生端'?experimentAssignmentsFor(s,actor):[];
@@ -41,8 +50,8 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return s;
  const p=s.personal[actor.id],source=artifactSources(s,actor).find(x=>x.kind===kind&&x.sourceId===sourceId);
  if(!p||!source||!source.content.trim()||source.content.length>100000)return s;
- const all=(p.learningArtifacts||[]).filter(a=>studioArtifactAuthorized(s,actor,a)&&(!a.courseId||courseIds(s,actor).includes(a.courseId))&&(!a.sourceVersions||Object.entries(a.sourceVersions).every(([name,id])=>s.courses.find(c=>c.id===a.courseId)?.materialAssets?.[name]?.id===id)));
- if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)&&JSON.stringify(a.sourceVersions||{})===JSON.stringify(source.sourceVersions||{})))return s;
+ const all=authorizedArtifacts(s,actor);
+ if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&matchesArtifactText(a,source.content)&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)&&JSON.stringify(a.sourceVersions||{})===JSON.stringify(source.sourceVersions||{})))return s;
  const existing=kind==='实验成果'||kind==='自测报告'?all.find(a=>a.kind===kind&&a.sourceId===sourceId):undefined;
  const sourceTime=kind==='实验成果'?experimentRunsFor(s,actor).find(r=>r.id===sourceId)?.submittedAt:kind==='自测报告'?visibleQuizAttempts(s,actor,Number(sourceId)).map(a=>a.createdAt).sort().at(-1):undefined;
  const item:LearningArtifact={...source,id:existing?.id||randomId(),createdAt:existing?.createdAt||sourceTime||new Date().toISOString()};
@@ -77,7 +86,8 @@ export function submitExperimentWithArtifacts(s:Store,u:User,runId:string,result
  const run=experimentRunsFor(s,u).find(r=>r.id===runId);
  if(!run||new Set(attachments.map(a=>a.id)).size!==attachments.length)return s;
  const available=experimentEvidenceOptions(s,u,runId);
- if(ids.some(id=>!available.some(a=>a.id===id)))return s;
+ // An index row proves visibility only. A submission needs the actual snapshot.
+ if(ids.some(id=>!available.some(a=>a.id===id&&(!reference(a)||a.content))))return s;
  const next=studentExperimentAction(s,u,runId,'submit',result,attachments);
  if(next===s)return s;
  const evidence=ids.map(id=>{const a=available.find(x=>x.id===id)!;return {id:a.id,title:a.title,kind:a.kind,createdAt:a.createdAt,taskId:a.taskId,content:a.content.length>12000?a.content.slice(0,12000)+'\n（内容过长，仅保留前12000字符）':a.content}});

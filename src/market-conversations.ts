@@ -134,7 +134,8 @@ export function prepareCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAge
  if(!buyerId||!key.startsWith('course-service:')||entry?.products[0]?.policy?.courseId===undefined||!learningModes.includes(mode)||serviceSendIssue(s,p,platform,key,value,documentHit,mode,evidence,modelId,useModelRates))return;
  if(documentHit&&selectedSources&&!selectedSources.includes(documentHit.material))return;
  if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===key&&!c.archivedAt))return;
- return {id:crypto.randomUUID(),store:s,entry,buyerId,text:value,sessionId,documentHit,mode,selectedSources,evidence,modelId};
+ const id:string=crypto.randomUUID();
+ return {id,store:s,entry,buyerId,text:value,sessionId,documentHit,mode,selectedSources,evidence,modelId};
 }
 export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],turn:NonNullable<ReturnType<typeof prepareCourseTurn>>,attachment?:ChatAttachment,external?:GrsaiResult):Store{
  if((s.serviceUsage||[]).some(u=>u.id===turn.id))return s;
@@ -156,11 +157,11 @@ export function completeCourseTurn(s:Store,p:MarketPrincipal,platform:DiscoverAg
  return consumeServiceTurn(s,p,turn.entry,turn.buyerId,turn.text,turn.sessionId,attachment,turn.documentHit,turn.mode,turn.selectedSources,turn,external);
 }
 // Recheck the current product, permissions and balance after the upstream request.
-export function completeExternalMarketTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],entry:MarketEntry,input:string,sessionId:string|undefined,attachment:ChatAttachment|undefined,result:GrsaiResult):Store{
+export function completeExternalMarketTurn(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],entry:MarketEntry,input:string,sessionId:string|undefined,attachment:ChatAttachment|undefined,result:GrsaiResult,requestId?:string):Store{
  const current=resolveMarketEntry(s,platform,entry.key,p),buyer=principalKey(s,p);
  if(!buyer||!current||current.products[0]?.id!==entry.products[0]?.id||current.products[0]?.updatedAt!==entry.products[0]?.updatedAt||
   serviceSendIssue(s,p,platform,entry.key,input,undefined,'课堂答疑',undefined,result.pricingModelId,!!result.pointRates)||sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===entry.key&&!c.archivedAt))return s;
- return consumeServiceTurn(s,p,current,buyer,input,sessionId,attachment,undefined,'课堂答疑',undefined,undefined,result);
+ return consumeServiceTurn(s,p,current,buyer,input,sessionId,attachment,undefined,'课堂答疑',undefined,undefined,result,requestId);
 }
 
 export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,sessionId?:string,useModelRates=false){
@@ -184,7 +185,8 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const {points,basePoints}=creatorCharge(policy,rates,inputTokens,outputTokens);
  return {answer,source,knowledgeExcerpt:knowledge?.text,inputTokens,outputTokens,points,basePoints,rates,...splitCreatorCharge(s,policy,points,basePoints,buyerId,ownerId)};
 }
-function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],snapshot?:NonNullable<ReturnType<typeof prepareCourseTurn>>,external?:GrsaiResult):Store{
+function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:string,input:string,requestedSessionId?:string,attachment?:ChatAttachment,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',selectedSources?:string[],snapshot?:NonNullable<ReturnType<typeof prepareCourseTurn>>,external?:GrsaiResult,requestId?:string):Store{
+ if(requestId&&s.serviceUsage?.some(u=>u.id===requestId))return s;
  if(requestedSessionId&&!marketSessions(s,p).some(c=>c.id===requestedSessionId&&c.agentKey===entry.key&&!c.archivedAt))return s;
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  const configStore=snapshot?.store||s;
@@ -203,7 +205,7 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  const wallet=s.personal[buyerId];
  const courseId=policy.courseId;
  if(!Number.isFinite(points)||points<0||(visitor?visitor.points<points:!wallet||Math.min(wallet.points,spendablePoints(wallet.ledger,courseId))<points))return s;
- const old=marketSessions(s,p).find(c=>c.agentKey===entry.key&&(requestedSessionId?c.id===requestedSessionId:!c.archivedAt)),sessionId=old?.id||crypto.randomUUID(),id=snapshot?.id||crypto.randomUUID(),time=now();
+ const old=marketSessions(s,p).find(c=>c.agentKey===entry.key&&(requestedSessionId?c.id===requestedSessionId:!c.archivedAt)),sessionId=old?.id||crypto.randomUUID(),id=requestId||snapshot?.id||crypto.randomUUID(),time=now();
  let next=s;
  if(points>0){
   if(visitor)next={...next,visitorAccounts:(next.visitorAccounts||[]).map(v=>v.id===visitor.id?{...v,points:Math.round((v.points-points)*10000)/10000,ledger:[{orderId:id,amount:-points,time},...v.ledger]}:v)};

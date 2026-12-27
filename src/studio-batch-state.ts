@@ -3,11 +3,12 @@ import {roundPoints} from './identity.ts';
 import {debitParts} from './wallet-allocation.ts';
 import {validModelPointRates} from './model-point-pricing.ts';
 import {studioTasksFor,completeStudioTask,type StudioRun,type StudioTask} from './studio-tasks.ts';
-import {courseUsageUnits,type StudioEvent,type StudioCard,type StudioQuestion,type StudioSource} from '../shared/studio-batch.mjs';
+import {studioBatchOutput,courseUsageUnits,type StudioEvent,type StudioCard,type StudioQuestion,type StudioSource} from '../shared/studio-batch.mjs';
 
 export function batchTitles(task:StudioTask){
  return task.kind==='自测题'?(task.partialQuiz||[]).map(q=>q.question):(task.partialCards||[]).map(c=>c.heading);
 }
+export const savedCount=(task:StudioTask)=>task.run?.restored?.saved??batchTitles(task).length;
 export const batchSize=(task:StudioTask)=>task.kind==='自测题'?task.quizCount||5:task.cardCount||6;
 export function runEvent(run:StudioRun,type:StudioEvent['type'],step:number):StudioRun{
  return {...run,events:[...run.events.slice(-127),{type,step,at:Date.now()}]};
@@ -65,8 +66,10 @@ export function saveStudioItem(s:Store,u:User,task:StudioTask,stepId:string,item
 export function finishBatch(s:Store,u:User,task:StudioTask,sources:StudioSource[]){
  if(!task.run||runningTask(s,u,task.id,task.attempts)!==task||task.run.pending||
   batchTitles(task).length!==batchSize(task))throw Error('生成数量尚未达到目标，请核对进度。');
- const cards=task.kind==='自测题'?sources.map(r=>({heading:r.section,text:r.text,source:r.material,label:r.section})):task.partialCards!;
- const next=completeStudioTask(s,u,task.id,{kind:task.kind,cards,quiz:task.partialQuiz,...(task.goal?{focus:task.goal}:{})});
+ const {kind,goal}=task;
+ if(kind!=='自测题'&&kind!=='记忆闪卡')throw Error('不支持的批量资源。');
+ const output=studioBatchOutput({kind,goal,sources},kind==='自测题'?task.partialQuiz!:task.partialCards!);
+ const next=completeStudioTask(s,u,task.id,output);
  if(next===s)throw Error('学习产物未保存，请核对课程和资料授权。');
  return next;
 }

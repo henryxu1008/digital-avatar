@@ -141,7 +141,7 @@ export function changes(previous:Store|null,next:Store):Change[]{
  return out;
 }
 
-export function assemble(cold:object,records:ReadonlyMap<string,unknown>):Store{
+export function assemble(cold:object,records:Pick<ReadonlyMap<string,unknown>,'get'>):Store{
  const base=cold as Store;
  if(!object(base.personal))return invalid();
  function list<T extends Row>(kind:List,...scope:string[]):T[]|undefined{

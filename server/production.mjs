@@ -1,3 +1,4 @@
+import {serveSkillGateway} from './chat-stream.mjs';
 import {serviceSharing} from './service-sharing.mjs';
 import {communityLearning} from './community-learning.mjs';
 import {communityPublications} from './community-publications.mjs';
@@ -77,7 +78,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  if(enableStudio&&(!teachingWallet||!gateway.studioStep))throw Error('Studio 后台生成需要教学数据库、平台会话和积分网关。');
  const studio=async()=> (await teachingService()).studio(teachingWallet.issuer,gateway.studioStep,
   Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
- const studioBatch=enableStudio?async(actor,b)=>(await studio()).handle(actor,b):undefined;
+ const studioBatch=enableStudio?async(actor,b,watch)=>(await studio()).handle(actor,b,watch):undefined;
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
  const accountCredits=createAccountCredits({env});
@@ -201,8 +202,7 @@ if(b?.action==='save'){
    }
    if(url.pathname==='/api/skill-gateway'){
     const parsed=parseSkillGatewayBody(await body(req,maxSkillGatewayBytes));
-    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,studioBatch});
-    res.writeHead(result.status,result.headers);return res.end(result.body===null?'':JSON.stringify(result.body));
+    return await serveSkillGateway(gateway,{method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,studioBatch,isClosing:()=>!server.listening},res);
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
     if(!execution)return json(res,503,{error:'执行服务尚未配置'});

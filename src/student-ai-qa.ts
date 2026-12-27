@@ -1,7 +1,7 @@
 import type {Store,User,CourseChat} from './identity.ts';
 import type {PersonalitySnapshot} from './avatar-personality.ts';
 import {personalityInstruction} from './avatar-personality.ts';
-import {activeUser,courseIds,courseQAForCourse,emptyPersonal,roundPoints} from './identity.ts';
+import {activeUser,nextLedgerId,courseIds,courseQAForCourse,emptyPersonal,roundPoints} from './identity.ts';
 import type {DocumentHit} from './course-file-meta.ts';
 import type {GrsaiMessage,GrsaiResult} from './grsai-client.ts';
 import {resolveModelRoute} from './model-routing.ts';
@@ -82,7 +82,7 @@ export function commitStudentAIAnswer(s:Store,u:User,input:{id:string;courseId:n
  }
  const p=s.personal[actor.id]||emptyPersonal(),points=serviceCost({...rates,category:input.mode,freeCourseIds:[]},inputTokens,outputTokens);
  if(!Number.isFinite(points)||points<=0||Math.min(p.points,spendablePoints(p.ledger,course.id))<points)return s;
- const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1),...(p.courseChats||[]).map(c=>c.time+1));
+ const time=nextLedgerId(p.ledger,p.courseChats);
  const chat:CourseChat={courseId:course.id,q,mode:input.mode,sources:[...new Set(input.sources)],sourceVersions:Object.fromEntries(input.sources.flatMap(m=>course.materialAssets?.[m]?[[m,course.materialAssets[m].id]]:[])),
   time,a:parsed.answer,aiSources:refs,aiCitationKeys:parsed.citations,modelUsage:{model:input.result.model,points,inputTokens,outputTokens}};
  return {...s,tokenUsage:[{id:input.id,userId:actor.id,modelId:model.id,modelName:input.result.model,scene:input.mode,inputTokens,outputTokens,...rates,points,time:new Date(time).toISOString(),account:'个人'},...(s.tokenUsage||[])],

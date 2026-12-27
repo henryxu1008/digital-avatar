@@ -3,6 +3,7 @@ import {contentBlocked} from './content-safety.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,audit} from './identity.ts';
 import {artifactsFor,publicationContentForArtifact} from './learning-artifacts.ts';
+import {reference} from './learning-summary.ts';
 import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 
 export type CommunityWork={snapshotId?:string;sourceRevoked?:boolean;sourceType?:'学习产物'|'学习笔记'|'附件';sourceFileNames?:string[];serverManaged?:boolean;serverRevision?:number;publicationBlocked?:boolean;id:string;ownerId:string;sourceId:string;title:string;description:string;content:string;kind?:string;courseId?:number;status:'草稿'|'待审核'|'已公开'|'审核未通过'|'已撤回';updatedAt:string;reviewReason?:string;reviewedAt?:string;reviewerId?:string;history:{status:string;time:string;reason?:string}[]};
@@ -37,6 +38,8 @@ export function saveCommunityWork(s:Store,u:User,input:{id?:string;sourceId:stri
  const sourceType=input.sourceType||old?.sourceType||'学习产物';
  const title=input.title.trim(),description=input.description.trim();
  const artifact=sourceType==='学习产物'?artifactsFor(s,actor).find(a=>a.id===input.sourceId):undefined;
+ // The grading index may still contain quiz questions but no explanations.
+ if(artifact&&reference(artifact)&&!artifact.content)return s;
  const note=sourceType==='学习笔记'?notesFor(s,actor).find(n=>n.id===input.sourceId&&noteSourceAllowed(s,actor,n)):undefined;
  const content=sourceType==='附件'?input.sourceContent?.trim():artifact?publicationContentForArtifact(artifact):note?.content;
  const courseId=artifact?.courseId??note?.courseId;

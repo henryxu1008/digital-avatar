@@ -1,3 +1,4 @@
+import {serveSkillGateway} from './server/chat-stream.mjs';
 import {uiLanguagePlugin} from './ui-language-plugin.mjs';
 import {handleGrsai} from './server/grsai-proxy.mjs';
 import {createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody} from './server/skill-gateway.mjs';
@@ -12,8 +13,7 @@ const managedSkillsDev={name:'managed-skills-dev-api',configureServer(server){
    const chunks=[];let size=0;
    for await(const chunk of req){size+=chunk.length;if(size>maxSkillGatewayBytes){res.writeHead(413);res.end();return}chunks.push(chunk)}
    let body;try{body=parseSkillGatewayBody(Buffer.concat(chunks))}catch(e){res.writeHead(e.status||400);res.end();return}
-   const result=await handle({method:req.method,headers:req.headers,body});
-   res.writeHead(result.status,result.headers);res.end(result.body===null?'':JSON.stringify(result.body));
+   return await serveSkillGateway(handle,{method:req.method,headers:req.headers,body},res);
   }catch{res.writeHead(500);res.end()}
  });
 }};

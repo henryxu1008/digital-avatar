@@ -1,14 +1,15 @@
-import {spawn} from 'node:child_process';
+import {openDemoPage,startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:4303',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4303','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('media-image-protocols'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();const page=await browser.newPage();page.setDefaultTimeout(15000);
+ browser=await chromium.launch();const page=await browser.newPage();
+ page.setDefaultTimeout(15000);
  await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
- await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
  const btn=n=>page.getByRole('button',{name:n,exact:true});
+ const url=origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理');
+ await openDemoPage(page,url,btn('＋ 新增模型'));
  await btn('＋ 新增模型').click();const dialog=page.getByRole('dialog',{name:'模型配置'});
  await dialog.getByLabel('供应商或部署方').fill('Grsai');
  await dialog.getByLabel('模型标识').fill('gpt-image-2.6');
@@ -79,5 +80,4 @@ try{
  assert.equal(sent.authorization,'Bearer test-key');assert.equal(sent.body.aspectRatio,'16:9');assert.equal(sent.body.model,'gpt-image-2.6');assert.equal(sent.body.seed,123);
  await test.getByRole('button',{name:'关闭'}).last().click();
  console.log('Grsai image configuration and preview passed');
-}finally{await browser?.close();server.kill()}
-
+}finally{await browser?.close();await server.close()}

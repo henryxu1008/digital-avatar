@@ -14,6 +14,7 @@ import {openExperimentClaimInfo} from './self-experiments';
 import {SelfExperimentReviewQueue} from './self-experiment-review-queue';
 import './experiment-editor.css';
 import {experimentEvidenceOptions,submitExperimentWithArtifacts} from './learning-artifacts';
+import {loadArtifactBody,runWithArtifacts} from './artifact-reader';
 import {canPublishCourseWork,experimentSubmissionIssue,localDay} from './course-lifecycle';
 import {ExperimentTeacherReview} from './experiment-teacher-review';
 import {experimentReviewRef,sameExperimentSubmission,type ExperimentReviewRef} from './experiment-review';
@@ -32,7 +33,7 @@ import {lastStudentForTeacherReward,independentExperimentStudents,experimentClai
 
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {spendablePoints} from './wallet-allocation';
-import {useState,useRef,useEffect} from 'react';
+import {useState,useRef,useEffect,useLayoutEffect} from 'react';
 import './experiment-workspace.css';
 import {MemoryExperiment} from './memory-experiment';
 import {CommerceExperiment} from './commerce-experiment';
@@ -69,6 +70,11 @@ export function ExperimentPanel({store,user,setStore,notify,page,initialCourse,o
  const arrangeBaseline=useRef(arrange);
  const [runDetail,setRunDetail]=useState<string|null>(initialRun||null),[submission,setSubmission]=useState<{id:string;result:string;artifactIds:string[];initialResult:string;initialIds:string[];files:File[];retained:ExperimentAttachment[];initialAttachmentIds:string[]}|null>(null),[review,setReview]=useState<{experiment:ExperimentReviewRef;passed:boolean;feedback:string}|null>(null);
  const [uploading,setUploading]=useState(false),uploadLock=useRef(false);
+ const activeUpload=useRef<{store:Store;user:User;submission:typeof submission}|null>(null);
+ useLayoutEffect(()=>{
+  activeUpload.current={store,user,submission};
+  return()=>{activeUpload.current=null};
+ },[store,user,submission]);
  const [reply,setReply]=useState<{id:string;answer:string}|null>(null),[pageIndex,setPageIndex]=useState(0);
  const selectedCourse=data.courses.find(c=>String(c.id)===courseFilter);
  const courseName=(id:number|undefined)=>id===undefined?'未关联课程':data.courses.find(c=>c.id===id)?.name||'课程';
@@ -133,13 +139,30 @@ export function ExperimentPanel({store,user,setStore,notify,page,initialCourse,o
  const submissionChanged=!!submission&&(submission.result!==submission.initialResult||JSON.stringify(submission.artifactIds)!==JSON.stringify(submission.initialIds)||!!submission.files.length||JSON.stringify(submission.retained.map(a=>a.id))!==JSON.stringify(submission.initialAttachmentIds));
  const closeSubmission=()=>{if(!submission||uploadLock.current)return;if(submissionChanged&&!window.confirm('尚有未提交的修改，确定返回实验详情？'))return;const id=submission.id;setSubmission(null);openRun(id)};
  const submitResults=async()=>{
-  if(!submission||uploadLock.current||(!submission.result.trim()&&!submission.files.length&&!submission.retained.length))return;
+  if(!submission||!activeSubmission||uploadLock.current||(!submission.result.trim()&&!submission.files.length&&!submission.retained.length))return;
   const issue=experimentFileIssue(submission.files,submission.retained);if(issue){notify(issue);return}
   uploadLock.current=true;setUploading(true);
   try{
-   const added=await saveExperimentFiles(store,user,submission.id,submission.files);
-   const next=submitExperimentWithArtifacts(store,user,submission.id,submission.result,submission.artifactIds,[...submission.retained,...added]);
-   if(next===store){notify('提交未保存，请检查实验状态、成果或产物授权');return}
+   const invalid='提交未保存，请检查实验状态、成果或产物授权';
+   const currentStore=()=>{
+    const active=activeUpload.current;
+    if(!active||active.user.id!==user.id||active.submission!==submission)throw Error(invalid);
+    const run=experimentRunsFor(active.store,user).find(r=>r.id===submission.id);
+    if(!run||run.status!==activeSubmission.status||!sameExperimentSubmission(experimentReviewRef(run),experimentReviewRef(activeSubmission)))throw Error(invalid);
+    return active.store;
+   };
+   const ids=[...new Set(submission.artifactIds)];
+   if(ids.length>5)throw Error(invalid);
+   const details=await Promise.all(ids.map(async id=>{
+    const summary=evidenceOptions.find(a=>a.id===id);
+    if(!summary)throw Error(invalid);
+    return loadArtifactBody(store,user,summary);
+   }));
+   const added=await saveExperimentFiles(currentStore(),user,submission.id,submission.files);
+   const current=currentStore();
+   const submit=(s:Store)=>submitExperimentWithArtifacts(s,user,submission.id,submission.result,ids,[...submission.retained,...added]);
+   const next=details.length?runWithArtifacts(current,user,details,submit):submit(current);
+   if(next===current){notify(invalid);return}
    if(commit(next,'成果已提交')){const id=submission.id;setSubmission(null);openRun(id)}
   }catch(e){notify(e instanceof Error?e.message:'附件保存失败，请重试')}
   finally{uploadLock.current=false;setUploading(false)}

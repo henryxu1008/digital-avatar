@@ -1,3 +1,6 @@
+.studio-live-progress {display:flex;align-items:center;gap:8px;margin-top:6px;color:#5148bd;font-size:12px}
+.studio-live-progress progress {flex:1;min-width:40px;max-width:170px;height:7px;accent-color:#5148bd}
+.studio-live-progress span {white-space:nowrap}
 .studio-task-row:has(.studio-run-history[open]) {flex-wrap:wrap;justify-content:flex-end}
 .studio-task-row:has(.studio-run-history[open])>div {flex-basis:100%}
 .studio-run-history {margin-top:6px;min-width:0;font-size:12px;line-height:1.55;color:#50607a}

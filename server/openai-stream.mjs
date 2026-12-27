@@ -1,0 +1,133 @@
+import {EventSourceParserStream} from 'eventsource-parser/stream';
+import {z} from 'zod';
+import {parse as parsePartial} from 'partial-json';
+import {enforceServerSafety,serverSafety} from './content-safety.mjs';
+
+// Constrain references to the actual source IDs, while retaining the gateway's
+// independent course validation before any debit or history write.
+export function courseAnswerFormat(sourceIds){
+ const ids=[...sourceIds];
+ const answer=z.strictObject({answer:z.string(),citations:ids.length?z.array(z.enum(ids)):z.array(z.string()).max(0),
+  insufficient:z.boolean(),basis:z.enum(['materials','general','mixed','out'])});
+ const {$schema,...schema}=z.toJSONSchema(answer,{target:'draft-7'});
+ return {type:'json_schema',json_schema:{name:'course_answer',strict:true,schema}};
+}
+
+const invalid=()=>Object.assign(Error('模型流式响应中断或数据不完整，本次不扣平台积分。'),{status:502});
+const scope='对话输出';
+
+// Keep wire errors (including parser errors containing raw provider data) private.
+async function* events(response,signal){
+ try{
+  if(!response.ok||!/^text\/event-stream(?:\s*;|$)/i.test(response.headers.get('content-type')||'')||!response.body){
+   await response.body?.cancel();
+   throw invalid();
+  }
+  let bytes=0;
+  const limit=new TransformStream({transform(chunk,controller){
+   bytes+=chunk.byteLength;
+   if(bytes>32*1024*1024)throw invalid();
+   controller.enqueue(chunk);
+  }});
+  const stream=response.body.pipeThrough(limit,{signal})
+   .pipeThrough(new TextDecoderStream('utf-8',{fatal:true}))
+   .pipeThrough(new EventSourceParserStream({onError:'terminate',maxBufferSize:1024*1024}));
+  for await(const message of stream){
+   signal?.throwIfAborted();
+   if(message.event&&message.event!=='message')throw invalid();
+   yield message.data;
+  }
+ }catch{
+  signal?.throwIfAborted();
+  throw invalid();
+ }
+}
+
+function courseAnswer(text,final){
+ const json=text.trim().replace(/^```(?:json)?\s*/i,'');
+ if(json.startsWith('{')){
+  try{
+   // A partial answer can end with its own Markdown code fence.
+   const value=final?JSON.parse(json.replace(/```$/,'')):parsePartial(json);
+   if(Object.hasOwn(value,'answer')&&typeof value.answer==='string')return value.answer;
+  }catch{/* A partial string or escape may not be readable yet. */}
+ }
+ if(final)throw invalid();
+}
+
+function preview({onDelta,course,env,key}){
+ // Output policies match normalized substrings across chunk boundaries. With
+ // active filters, wait for the entire response before revealing anything.
+ const policy=env.CONTENT_SAFETY_DB&&serverSafety(env).read();
+ const defer=policy&&policy.policies[scope].enabled&&policy.rules.some(r=>r.enabled&&r.scope===scope);
+ let sent='',next=0;
+ return async (text,final=false)=>{
+  if(!final&&(!onDelta||defer||text.length<next))return;
+  // Bound repeated partial parsing on long replies, retaining first-token latency.
+  next=text.length+1+Math.floor(text.length/1024);
+  let visible=course?courseAnswer(text,final):text;
+  if(visible===undefined)return;
+  if(!final){
+   // JSON escapes and UTF-16 surrogate pairs can span multiple content deltas.
+   visible=visible.replace(/[\ud800-\udbff]$/,'');
+  }
+  if(!visible.startsWith(sent)||/[\u0000\ud800-\udfff]/u.test(visible))throw invalid();
+  if(key&&(text.includes(key)||visible.includes(key)))throw invalid();
+  enforceServerSafety(env,text,scope);
+  if(course)enforceServerSafety(env,visible,scope);
+  if(key&&!final){
+   // Hold back a possible credential prefix even if the next delta never arrives.
+   for(let n=Math.min(visible.length,key.length-1);n>0;n--){
+    if(visible.endsWith(key.slice(0,n))){visible=visible.slice(0,-n);break}
+   }
+  }
+  if(visible.length>sent.length){
+   await onDelta?.(visible.slice(sent.length));
+   sent=visible;
+  }
+ };
+}
+
+function validUsage(usage){
+ const {prompt_tokens:input,completion_tokens:output,total_tokens:total}=usage||{};
+ return [input,output,input+output].every(n=>Number.isSafeInteger(n)&&n>=0)
+  &&input+output>0&&(total===undefined||total===input+output);
+}
+
+// Only [DONE] after a normal stop and the include_usage trailer is billable.
+// Network EOF, truncated JSON and provider errors never return a completion.
+export async function readOpenAIStream(response,{onDelta,course=false,env=process.env,key,signal}={}){
+ const emit=preview({onDelta,course,env,key});
+ let text='',stopped=false,usage,id,model,service_tier;
+ for await(const data of events(response,signal)){
+  if(data==='[DONE]'){
+   if(!stopped||!usage||!text.trim())throw invalid();
+   await emit(text,true);
+   signal?.throwIfAborted();
+   return {id,model,service_tier,usage,choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:text}}]};
+  }
+  let chunk;
+  try{chunk=JSON.parse(data)}catch{throw invalid()}
+  if(usage||chunk?.error||!Array.isArray(chunk?.choices))throw invalid();
+  id??=chunk.id;
+  model??=chunk.model;
+  service_tier??=chunk.service_tier;
+  if((chunk.id!=null&&id!==chunk.id)||(chunk.model!=null&&model!==chunk.model))throw invalid();
+  if(!chunk.choices.length){
+   if(!stopped||!validUsage(chunk.usage))throw invalid();
+   usage=chunk.usage;
+   continue;
+  }
+  const choice=chunk.choices[0],delta=choice?.delta;
+  if(stopped||chunk.usage!=null||chunk.choices.length!==1||!delta||typeof delta!=='object'||Array.isArray(delta)||
+   (choice.index??0)!==0||delta.refusal||delta.tool_calls||delta.function_call||
+   (delta.role!=null&&delta.role!=='assistant')||(choice.finish_reason!=null&&choice.finish_reason!=='stop'))throw invalid();
+  if(delta.content!=null){
+   if(typeof delta.content!=='string'||text.length+delta.content.length>100000)throw invalid();
+   text+=delta.content;
+   await emit(text);
+  }
+  stopped=choice.finish_reason==='stop';
+ }
+ throw invalid();
+}

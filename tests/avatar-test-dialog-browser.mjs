@@ -25,7 +25,7 @@ try{
  await p.route('**/api/skill-gateway',async route=>{
   const body=route.request().postDataJSON();
   if(body.action==='course-ai-available')return route.fulfill({json:{managed:true,configs:[{modelId:987,model:'test-model',revision:1,enabled:true,inputRate:'1',outputRate:'2'}]}});
-  assert.equal(body.action,'avatar-test-chat');requests.push(body);
+  assert.equal(body.action,'avatar-test-chat');assert.match(route.request().headers().accept,/text\/event-stream/);requests.push(body);
   if(requests.length===1)await firstGate;
   await route.fulfill({status:fail?500:200,json:fail?{error:'模型调用失败'}:{text:'测试回复\n\n1. **核心观点**\n   - 解释内容\n2. **应用案例**',model:'test-model',inputTokens:10,outputTokens:20}});
  });

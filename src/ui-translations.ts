@@ -1,4 +1,21 @@
 export const extraTranslations=`
+云端生成记录|Cloud generation history
+加载更早的任务|Load earlier tasks
+已找回生成记录。|Generation record restored.
+找回|Restore
+找回云端任务|Restore cloud tasks
+找回本课程的后台自测题和闪卡。找回不会重新生成或扣费。|Restore quizzes and flashcards generated in the background for this course. No new generation or charges apply.
+收起云端记录|Hide cloud records
+本机已有这条生成记录。|This generation record is already on this device.
+本课程暂无云端生成记录。|No cloud records for this course yet.
+查找课程|Find course
+正在读取云端记录…|Loading cloud records…
+生成记录|Generation history
+重新查询|Refresh
+后台任务可能仍在运行。删除本地记录不会停止生成或计费。|This task may still be running. Deleting the local record will not stop generation or billing.
+仅删除本机记录和练习进度。云端任务和学习产物仍可找回。|Deletes the record and practice progress on this device only. Cloud tasks and learning materials can still be restored.
+云端生成记录暂不可用，请确认后台服务已启用。|Cloud records are unavailable. Check that the background service is enabled.
+请先同步课程及来源列表，再找回任务。|Sync the course and source list before restoring the task.
 确认人格变更|Confirm personality changes
 保存后分身人格立即更新。所选已发布商品的人格变更将提交师生商品审核。|Saving updates your avatar immediately. Changes to the selected products go to the teacher and student product review queue.
 审核通过前，商品继续使用原人格。未勾选商品和已送审版本保持不变。|Published products keep their current personality until approval. Unselected products and their pending reviews stay unchanged.
@@ -78,6 +95,9 @@ export const extraTranslations=`
 返回全班学情|Back to class report
 活跃人数按学生去重。|Each active student is counted once.
 干预中的指定阅读和复测分别计入资源和自测，未指定资料的学习确认计入干预学习。实验活动包含开始、提问及每轮提交，终验通过单列。|Assigned reading counts toward resources and retests count toward quizzes. Study without assigned material counts toward intervention study. Experiment activity includes starts, questions and each submission. Final approvals are listed separately.
+生成进度|Generation progress
+，重试会继续补齐|. Retry to complete the remaining questions.
+，重试会从已完成部分继续|. Retry to continue from the saved cards.
 生成进度记录|Generation history
 教学质量初筛|Teaching quality check
 独立语义复核|Independent semantic review
@@ -1054,6 +1074,10 @@ AI 辅助验收|AI review assistant
 暂未查到验收回执，请在原实验的教师初验中核对。|No receipt found yet. Check again in the initial review for the original experiment.
 上次请求仍在处理中，请稍后再次核对。|Your previous request is still processing. Check again later.
 上次请求暂无回执，将使用原编号重试。|No receipt found. This retry will reuse the original request ID.
+已停止等待，服务可能已处理请求。|Stopped waiting. The service may have processed your request.
+生成已停止，本次不扣平台积分。|Generation stopped. No platform credits were charged.
+模型流式响应中断或数据不完整，本次不扣平台积分。|The model stream ended unexpectedly. No platform credits were charged.
+未找到可恢复的对话，请核对积分用量后重试。|No reply could be recovered. Check credit usage before retrying.
 已停止等待。模型服务可能已处理请求，请核对上次请求。|Stopped waiting. The model may have processed the request. Check the last receipt.
 已恢复验收建议，本次未调用模型。|Review suggestions restored without a new model call.
 暂未查到回执。核对积分用量后，可按原内容重试。|No receipt found yet. Check credit usage before retrying with the original content.

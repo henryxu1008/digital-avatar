@@ -1,14 +1,17 @@
+import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {createPostgresBackend,withBackend,runMigrations,DelayedError,type Job} from 'bullmq';
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
-import {studioItem,studioPlanInput,studioRequest,type StudioBatchView,type StudioEvent,type StudioPlan,
+import {studioBatchOutput,studioDigestInput,studioItem,studioPlanInput,studioRequest,type StudioBatchView,type StudioProgress,type StudioEvent,type StudioPlan,
  type StudioReceipt,type StudioStepRequest} from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
-import {authorizeCourse,snapshot} from './db.ts';
+import {authorizeCourse,inTransaction,snapshot} from './db.ts';
+import {assertBatchAccess,batchRecord,batchView,findBatch,insertBatch,listBatches,publicReceipt,type Task} from './studio-records.ts';
 import {confirmStudioCalls,studioMeter} from './studio-cost.ts';
 
-const {Queue,Worker}=withBackend(createPostgresBackend);
+type Watch={signal:AbortSignal;check:()=>void;progress:(view:StudioProgress)=>void};
+const {Queue,Worker,QueueEvents}=withBackend(createPostgresBackend);
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 const number=z.number().int().positive();
 const courseNumber=number.max(2147483647);
@@ -21,13 +24,16 @@ const batch=z.strictObject({
  count:number.max(20),goal:z.string().max(300),avoidQuestion:z.string().max(500),
  sources:z.array(source).min(1).max(12)
 }).refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)));
+const scopeFields={action:z.literal('course-ai-studio-batch'),ownerId:z.string(),courseId:courseNumber};
 const command=z.strictObject({
- action:z.literal('course-ai-studio-batch'),op:z.enum(['submit','read','resume']),id:z.uuid(),courseId:courseNumber,
- ownerId:z.string(),digest:z.string().regex(/^[a-f0-9]{64}$/),plan:batch.optional(),attempt:number.optional(),
+ ...scopeFields,op:z.enum(['submit','read','resume']),id:z.uuid(),
+ digest:z.string().regex(/^[a-f0-9]{64}$/),plan:batch.optional(),attempt:number.optional(),
+ context:z.strictObject({batchId:z.string().min(1).max(200),mode:z.string().min(1).max(100),
+  difficulty:z.enum(['基础','进阶','综合'])}).optional(),
  from:z.number().int().min(0).max(20).default(0)
 });
-type Task={owner:Actor;plan:StudioPlan;digest:string;steps:StudioReceipt[];events:StudioEvent[];
- pendingSince?:number;error?:string;failedAttempt?:number;busyUntil?:number};
+const operation=z.union([command,z.strictObject({...scopeFields,op:z.literal('list'),before:z.uuid().optional()}),
+ z.strictObject({...scopeFields,op:z.literal('restore'),id:z.uuid()})]);
 type PrivateReceipt=StudioReceipt&{studioInvocation?:string};
 type Lookup={state:'pending'|'unknown'}|{state:'complete';result:PrivateReceipt};
 export type StudioGateway={
@@ -46,8 +52,18 @@ function event(data:Task,type:StudioEvent['type'],step:number){
 function verifiedItem(plan:StudioPlan,previous:string[],receipt:StudioReceipt){
  const request=studioRequest(plan,previous);
  const item=studioItem(JSON.parse(request.input),receipt.text);
- if(!item)fail(409,'已结算内容与当前步骤不匹配，请核对积分用量。');
- return item;
+ if(!item||receipt.digest!==hash(studioDigestInput(request)))fail(409,'已结算内容与当前步骤不匹配，请核对积分用量。');
+ return receipt.review?{...item,review:receipt.review}:item;
+}
+function verifiedSteps({steps,plan}:Task){
+ const titles:string[]=[],items:ReturnType<typeof verifiedItem>[]=[];
+ function append(receipt:StudioReceipt){
+  const item=verifiedItem(plan,titles,receipt);
+  items.push(item);
+  titles.push('question' in item?item.question:item.heading);
+ }
+ for(const receipt of steps)append(receipt);
+ return {items,titles,append};
 }
 
 export async function migrateStudio(pool:Pool){
@@ -55,13 +71,13 @@ export async function migrateStudio(pool:Pool){
  try{await runMigrations(client)}finally{client.release()}
 }
 
-// The job is the durable task, including its immutable source snapshot and
-// completed steps. BullMQ owns execution leases, stall recovery and retries.
-// Progress events contain counters only, never excerpts or answers.
+// PostgreSQL owns the task. BullMQ owns execution leases, stall recovery
+// and notifications. Its seven-day retention never determines idempotency.
 export async function studioBatches(pool:Pool,connectionString:string,issuer:string,invoke:StudioGateway,review=false){
  // An old queue schema alone cannot support supplier accounting. Refuse
  // admission before reserving credits or consuming pending jobs.
  await pool.query('SELECT call_id FROM teaching.studio_provider_calls LIMIT 0');
+ await pool.query('SELECT batch_key FROM teaching.studio_batches LIMIT 0');
  if(review&&!(await pool.query("SELECT 1 FROM teaching.migrations WHERE filename='012_studio_review.sql'")).rowCount)
   throw Error('Studio review requires the provider review migration');
  const name='studio-v1-'+hash(issuer).slice(0,24);
@@ -70,37 +86,62 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
  const connection={connectionString,max:4,connectionTimeoutMillis:5000};
  const queue=new Queue<Task>(name,{connection});
  const key=(actor:Actor,id:string)=>hash(JSON.stringify([actor.iss,actor.sub,actor.role,id]));
- async function authorize(actor:Actor,plan:StudioPlan,writing:boolean){
+ async function authorize(actor:Actor,plan:StudioPlan){
   if(actor.iss!==issuer||!['学生端','教师端'].includes(actor.role)||
    !Array.isArray(actor.courseIds)||!actor.courseIds.includes(plan.courseId))fail(403,'请使用原账号和课程查看任务。');
   const course=await snapshot(pool,client=>authorizeCourse(client,{...actor,courseIds:[plan.courseId]},plan.courseId,false));
   if(!plan.sources.every(s=>course.materials.includes(s.material)))fail(404,'任务来源不可用。');
-  if(writing&&course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
+  if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
  }
+ const execution=(id:string,base=0)=>base?id+'-'+base:id;
+ // An explicit retry gets a stable execution ID even after BullMQ has
+ // purged the failed job. A delayed/stalled lease keeps the same base.
  async function run(job:Job<Task>){
-  const data=job.data,{owner,plan,steps}=data;
+  const seed=job.data,id=key(seed.owner,seed.plan.id),base=seed.attemptBase??0;
+  if(seed.owner.iss!==issuer||job.id!==execution(id,base))throw Error('Invalid Studio job');
+  const attempt=base+job.attemptsStarted;
+  const data=await inTransaction(pool,async client=>{
+   // add() uses a separate BullMQ connection. This insert waits for an
+   // in-flight admission, and adopts the job if its producer died at COMMIT.
+   await insertBatch(client,id,seed,'waiting',base,undefined,job.timestamp);
+   const row=await findBatch(client,id,true);
+   if(!row||row.data.digest!==seed.digest)throw Error('Invalid Studio checkpoint');
+   if(row.state==='completed'||row.attempt>attempt)return;
+   if(row.state==='failed'){
+    if(row.attempt!==base)return;
+    row.data.attemptBase=base;
+    await client.query("UPDATE teaching.studio_batches SET state='waiting',data=$2 WHERE batch_key=$1",[id,row.data]);
+   }
+   if((row.data.attemptBase??0)!==base)return;
+   return row.data;
+  });
+  if(!data)return;
+  const {owner,plan,steps}=data;
   // A process that lost its BullMQ lock may still receive a slow model
   // response. Fence both settlement and writes to the task checkpoint.
   const checkLease=async()=>{
    if(!job.token||!await job.extendLock(job.token,leaseMs))throw Error('Worker no longer owns the task');
   };
-  const verify=async()=>{await checkLease();await authorize(owner,plan,true)};
-  const save=async(type:StudioEvent['type'],step:number)=>{
+  const verify=async()=>{await checkLease();await authorize(owner,plan)};
+  const save=async(type:StudioEvent['type'],step:number,output?:ReturnType<typeof studioBatchOutput>)=>{
    await checkLease();
    event(data,type,step);
-   await job.updateData(data);
-   await job.updateProgress({event:type,step,done:steps.length,total:plan.count});
+   const state=type==='completed'||type==='failed'?type:type==='deferred'?'waiting':'running';
+   const saved=await pool.query(`UPDATE teaching.studio_batches
+    SET data=$2,state=$3,attempt=$4,output=$5,updated_at=clock_timestamp()
+    WHERE batch_key=$1 AND state IN ('waiting','running') AND attempt<=$4
+     AND coalesce((data->>'attemptBase')::int,0)=$6`,
+   [id,data,state,attempt,output,base]);
+   if(!saved.rowCount)throw Error('Studio checkpoint superseded');
+   // Notifications are hints. Every reader loads a committed, authorized
+   // snapshot, even if the connection drops between these two operations.
+   await job.updateProgress({event:type,step,done:steps.length,total:plan.count}).catch(unavailable);
   };
   try{
-   const titles:string[]=[],items:ReturnType<typeof verifiedItem>[]=[];
-   const append=(item:ReturnType<typeof verifiedItem>)=>{
-    items.push(item);
-    titles.push('question' in item?item.question:item.heading);
-   };
-   for(const receipt of steps)append(verifiedItem(plan,titles,receipt));
+   const {titles,items,append}=verifiedSteps(data);
    // Only failed jobs can be explicitly resumed. A stalled worker may
    // reconcile a settled call but cannot silently repeat an unknown one.
-   const resumed=data.failedAttempt===job.attemptsStarted-1;
+   const resumed=data.failedAttempt===attempt-1;
    delete data.failedAttempt;
    delete data.error;
    await save('started',Math.min(steps.length+1,plan.count));
@@ -108,7 +149,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     await verify();
     const request=studioRequest(plan,titles),index=steps.length+1;
     const lookup=()=>invoke(owner,request,verify,true);
-    const scope={iss:issuer,batchKey:key(owner,plan.id),plan,step:index};
+    const scope={iss:issuer,batchKey:id,plan,step:index};
     let result:PrivateReceipt|undefined,recovered=false;
     if(data.pendingSince){
      const saved=await lookup();
@@ -119,6 +160,13 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
       fail(409,'已超出生成回执保留时间，请核对积分用量。');
      else if(!resumed)
       fail(409,'上次生成状态未知，请核对用量后重试。');
+     // A worker may die after Redis debits the wallet but before it marks
+     // the supplier call confirmed. Even an explicit retry cannot distinguish
+     // that from an unpaid validated result if Redis has evicted the receipt.
+     else if((await pool.query(`SELECT 1 FROM teaching.studio_provider_calls
+      WHERE iss=$1 AND batch_key=$2 AND step=$3 AND phase IN ('generation','repair')
+       AND (receipt_confirmed OR outcome='validated') LIMIT 1`,[issuer,id,index])).rowCount)
+      fail(409,'原回执不可用，无法排除已结算，请先核对积分用量。');
     }
     if(!result){
      const firstDispatch=!data.pendingSince;
@@ -147,8 +195,8 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
       result=saved.result;recovered=true;
      }
     }
-    const {studioInvocation,...receipt}=result;
-    append(verifiedItem(plan,titles,receipt));
+    const {studioInvocation}=result,receipt=publicReceipt(result);
+    append(receipt);
     if(studioInvocation)await confirmStudioCalls(pool,scope,studioInvocation);
     if(recovered)event(data,'recovered',index);
     steps.push(receipt);
@@ -156,11 +204,11 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     delete data.busyUntil;
     await save('saved',index);
    }
-   await save('completed',steps.length);
+   await save('completed',steps.length,studioBatchOutput(plan,items));
   }catch(e){
    if(e instanceof DelayedError)throw e;
    delete data.busyUntil;
-   data.failedAttempt=job.attemptsStarted;
+   data.failedAttempt=attempt;
    data.error=e instanceof Error&&'status' in e?e.message.slice(0,300):'生成服务暂时不可用，请稍后核对原任务。';
    await save('failed',Math.min(steps.length+1,plan.count));
    throw Error(data.error);
@@ -173,41 +221,169 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   console.error('Studio queue unavailable',error.name);
  };
  queue.on('error',unavailable);
- // Fail before starting the worker if the database hasn't been migrated.
- try{await queue.waitUntilReady()}catch(error){await queue.close();throw error}
+ // Adopt pre-upgrade jobs through BullMQ's public API. Do not depend on its
+ // schema or write any of its tables. A retained job never replaces a newer
+ // worker checkpoint, including during parallel service starts.
+ async function importJob(client:PoolClient,jobId:string){
+  const job=await queue.getJob(jobId);
+  if(!job)return;
+  const {owner,plan,digest,steps}=job.data;
+  if(owner.iss!==issuer||key(owner,plan.id)!==jobId||hash(studioPlanInput(plan))!==digest)
+   throw Error('Invalid Studio queue record');
+  const status=await job.getState();
+  const state=status==='completed'||status==='failed'?status:status==='active'?'running':'waiting';
+  const output=state==='completed'?studioBatchOutput(plan,verifiedSteps(job.data).items):undefined;
+  if(output&&steps.length!==plan.count)throw Error('Incomplete Studio result');
+  await insertBatch(client,jobId,job.data,state,job.attemptsStarted,output,job.timestamp,job.finishedOn);
+ }
+ // BullMQ can exhaust its stalled-job allowance without ever re-entering
+ // run(). Expose that failure for explicit recovery, never auto-repurchase.
+ // The execution ID also fences late failures from an earlier attempt.
+ async function markInterrupted(ids:string[]){
+  if(!ids.length)return;
+  await pool.query(`UPDATE teaching.studio_batches
+   SET state='failed',updated_at=clock_timestamp(),
+    attempt=greatest(attempt,coalesce((data->>'attemptBase')::int,0)+1)
+   WHERE batch_key=ANY($1::text[]) AND state IN ('running','waiting')
+    AND batch_key||coalesce('-'||(data->>'attemptBase'),'')=ANY($2::text[])`,
+  [ids.map(id=>id.split('-')[0]),ids]);
+ }
+ async function importRetained(){
+  for(let start=0;;start+=100){
+   const failed=await queue.getRanges(['failed'],start,start+99,true);
+   await markInterrupted(failed);
+   const ids=[...failed,...await queue.getRanges(['completed','active','wait','delayed'],start,start+99,true)];
+   if(!ids.length)return;
+   const {rows}=await pool.query<{id:string}>(`SELECT id FROM unnest($1::text[]) AS id
+    WHERE length(id)=64 AND NOT EXISTS (SELECT 1 FROM teaching.studio_batches WHERE batch_key=id)`,[ids]);
+   for(const {id} of rows)await inTransaction(pool,client=>importJob(client,id));
+   if(ids.length<100)return;
+  }
+ }
+ try{await queue.waitUntilReady();await importRetained()}catch(error){await queue.close();throw error}
  const worker=new Worker<Task>(name,run,{connection,concurrency:3,lockDuration:leaseMs});
  worker.on('error',unavailable);
- async function handle(actor:Actor,body:unknown):Promise<StudioBatchView>{
-  const parsed=command.safeParse(body);
-  if(!parsed.success||parsed.data.op==='resume'&&!parsed.data.attempt)fail(400,'批量生成请求格式无效。');
-  const {op,id,courseId,ownerId,digest,plan,attempt,from}=parsed.data;
-  if(actor.sub!==ownerId||actor.iss!==issuer||!['学生端','教师端'].includes(actor.role))fail(403,'请使用原账号查看生成记录。');
-  const jobId=key(actor,id);
-  if(op==='submit'){
-   if(!plan||plan.id!==id||plan.courseId!==courseId||hash(studioPlanInput(plan))!==digest)fail(400,'生成任务与请求摘要不匹配。');
-   await authorize(actor,plan,true);
-   const owner={iss:issuer,sub:actor.sub,role:actor.role,courseIds:[courseId]};
-   const data:Task={owner,plan,digest,steps:[],events:[]};
-   event(data,'queued',0);
-   await queue.add('generate',data,{jobId,removeOnComplete:{age:7*86400},removeOnFail:{age:7*86400}});
-  }
-  // add() can return the producer's payload for a duplicate ID. Always load
-  // the winning job before comparing inputs or returning any content.
-  let job=await queue.getJob(jobId);
-  if(!job||job.data.plan.courseId!==courseId)fail(404,'未找到该生成任务。');
-  if(job.data.digest!==digest)fail(409,'生成任务编号已用于其他内容。');
-  await authorize(actor,job.data.plan,op==='resume');
-  let state=await job.getState();
-  if(op==='resume'&&state==='failed'&&attempt===job.attemptsStarted){
-   await job.retry('failed');
-   state=await job.getState();
-  }
-  // A processor can finish between getJob and getState.
-  if(state==='completed'||state==='failed')job=await queue.getJob(jobId)??job;
-  const {steps,events,error}=job.data;
-  return {id,digest,steps:steps.slice(from),events,attempt:job.attemptsStarted,
-   state:state==='completed'?'completed':state==='failed'?'failed':state==='active'?'running':'waiting',
-   ...(state==='failed'?{error:error||'任务中断，请核对后重试。'}:{})};
+ // One PostgreSQL-backed QueueEvents connection per service, shared by all
+ // browsers. Events only wake the matching readers. Never forward their payloads.
+ const events=new QueueEvents(name,{connection,blockingTimeout:2000});
+ events.on('error',unavailable);
+ const readers=new Map<string,Set<()=>void>>();
+ function notify({jobId}:{jobId:string}){
+  for(const wake of readers.get(jobId.split('-')[0])??[])wake();
  }
- return {handle,async close(){await worker.close();await queue.close()}};
+ events.on('progress',notify);
+ events.on('completed',notify);
+ events.on('failed',event=>{
+  void markInterrupted([event.jobId]).catch(unavailable).finally(()=>notify(event));
+ });
+ const closing=new AbortController();
+
+ async function observe(actor:Actor,request:z.infer<typeof command>,jobId:string,watch:Watch){
+  const listeners=readers.get(jobId)??new Set<()=>void>();
+  readers.set(jobId,listeners);
+  let change=new AbortController();
+  const wake=()=>change.abort();
+  listeners.add(wake);
+  let {from}=request;
+  try{
+   for(;;){
+    // Arm before reading so a concurrent checkpoint cannot be missed.
+    change=new AbortController();
+    const signal=AbortSignal.any([watch.signal,closing.signal,change.signal]);
+    watch.signal.throwIfAborted();
+    closing.signal.throwIfAborted();
+    watch.check();
+    const view=await snapshotFor(actor,{...request,from},jobId);
+    watch.signal.throwIfAborted();
+    watch.check();
+    const frame={...view,from};
+    if(view.state==='completed'||view.state==='failed')return frame;
+    watch.progress(frame);
+    from+=view.steps.length;
+    // Recheck permissions and recover a missed notification on idle connections.
+    try{await delay(15000,undefined,{signal})}catch(error){if(!signal.aborted)throw error}
+   }
+  }finally{
+   listeners.delete(wake);
+   if(!listeners.size)readers.delete(jobId);
+  }
+ }
+ async function handle(actor:Actor,body:unknown,watch?:Watch){
+  const parsed=operation.safeParse(body);
+  if(!parsed.success)fail(400,'批量生成请求格式无效。');
+  const request=parsed.data,{ownerId,courseId}=request;
+  if(actor.sub!==ownerId||actor.iss!==issuer||!['学生端','教师端'].includes(actor.role)||
+   !Array.isArray(actor.courseIds)||!actor.courseIds.includes(courseId))fail(403,'请使用原账号和课程查看任务。');
+  if(request.op==='list')return snapshot(pool,async client=>
+   listBatches(client,actor,await authorizeCourse(client,actor,courseId,false),request.before));
+  const id=key(actor,request.id);
+  if(request.op==='restore')return snapshot(pool,async client=>{
+   const course=await authorizeCourse(client,actor,courseId,false);
+   const row=await findBatch(client,id);
+   if(!row)fail(404,'未找到该生成任务。');
+   assertBatchAccess(row,actor,course);
+   return batchRecord(row);
+  });
+  if(request.op==='resume'&&!request.attempt||request.op!=='submit'&&request.context)
+   fail(400,'批量生成请求格式无效。');
+  if(watch&&request.op==='read')return observe(actor,request,id,watch);
+  return snapshotFor(actor,request,id);
+ }
+ async function snapshotFor(actor:Actor,request:z.infer<typeof command>,jobId:string):Promise<StudioBatchView>{
+  const {op,id,courseId,digest,plan,attempt,from,context}=request;
+  if(op==='submit'&&(!plan||plan.id!==id||plan.courseId!==courseId||hash(studioPlanInput(plan))!==digest))
+   fail(400,'生成任务与请求摘要不匹配。');
+  const transaction=op==='read'?snapshot:inTransaction;
+  return transaction(pool,async client=>{
+   const course=await authorizeCourse(client,actor,courseId,op!=='read');
+   if(op!=='read'){
+    // Serialize admission even when the row does not exist yet. A retry of a
+    // request with a lost HTTP response sees either the row or the winning job.
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[jobId]);
+   }
+   let row=await findBatch(client,jobId,op!=='read');
+   if(!row&&op==='submit'&&plan){
+    await importJob(client,jobId);
+    row=await findBatch(client,jobId,true);
+    if(!row){
+     if(!plan.sources.every(s=>course.materials.includes(s.material)))fail(404,'任务来源不可用。');
+     if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
+     // A job already purged before this upgrade cannot be reconstructed.
+     // Existing supplier calls still prohibit a second purchase under its ID.
+     if((await client.query('SELECT 1 FROM teaching.studio_provider_calls WHERE iss=$1 AND batch_key=$2 LIMIT 1',
+      [issuer,jobId])).rowCount)fail(409,'原任务已过期，请先核对积分用量。');
+     const owner={iss:issuer,sub:actor.sub,role:actor.role,courseIds:[courseId]};
+     const data:Task={owner,plan,digest,context,steps:[],events:[]};
+     event(data,'queued',0);
+     const inserted=await insertBatch(client,jobId,data);
+     row=await findBatch(client,jobId,true);
+     if(row&&inserted){
+      const view=batchView(row,from);
+      await enqueue(jobId,row.data);
+      return view;
+     }
+    }
+   }
+   if(!row)fail(404,'未找到该生成任务。');
+   assertBatchAccess(row,actor,course,digest);
+   const view=batchView(row,from);
+   if(op==='resume'&&row.state==='failed'&&attempt===row.attempt){
+    if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
+    row.data.attemptBase=attempt;
+    row.data.failedAttempt=attempt;
+    await client.query(`UPDATE teaching.studio_batches SET state='waiting',data=$2,updated_at=clock_timestamp()
+     WHERE batch_key=$1`,[jobId,row.data]);
+    await enqueue(execution(jobId,attempt),row.data);
+    return batchView({...row,state:'waiting'},from);
+   }
+   return view;
+  });
+ }
+ function enqueue(jobId:string,data:Task){
+  return queue.add('generate',data,{jobId,removeOnComplete:{age:7*86400},removeOnFail:{age:7*86400}});
+ }
+ return {handle,async close(){
+  closing.abort();
+  try{await events.close()}finally{try{await worker.close()}finally{await queue.close()}}
+ }};
 }

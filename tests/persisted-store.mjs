@@ -29,11 +29,20 @@ export async function readPersistedStore(page){
   throw Error('project changed during every read');
  },{key:STORE_KEY,name:learningDB});
  if(!records)return data;
- const {pending=[]}=data.__learning;
+ const {pending=[],space:pointerSpace}=data.__learning;
  delete data.__learning;
  const [head,...rows]=records;
  if(!Number.isInteger(head?.sequence))throw Error('missing learning record generation');
- const map=new Map(rows.map(r=>[r.key,r.value]));
+ // Numeric keys sort before catalog rows. Verify that every projection
+ // resolves to the matching body, without reading React's in-memory state.
+ const map=new Map();
+ for(const row of rows){
+  const ref=row.value?.__learningRef;
+  if(ref){
+   if(map.get(row.key)?.tag!==ref.tag||row.tag!==ref.tag||ref.space!==pointerSpace)throw Error('missing or stale body '+row.key);
+  }else map.set(row.key,row);
+ }
+ for(const [key,row] of map)map.set(key,row.value);
  for(const patch of pending.slice(pending.findIndex(p=>p.id===head.last)+1)){
   for(const {key,value} of patch.items)if(value===undefined)map.delete(key);else map.set(key,value);
  }

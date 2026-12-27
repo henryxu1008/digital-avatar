@@ -1,6 +1,6 @@
 import type {Store,User,CourseChat,StudyInsightKind} from './identity.ts';
 import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
-import {activeUser,courseIds,roundPoints,visibleCourseChats,emptyPersonal,matchesTeachingUsage,studyInsightKindForQuestion} from './identity.ts';
+import {activeUser,nextLedgerId,courseIds,roundPoints,visibleCourseChats,emptyPersonal,matchesTeachingUsage,studyInsightKindForQuestion} from './identity.ts';
 import type {DocumentSection,DocumentHit} from './course-file-meta.ts';
 import {resolveModelRoute} from './model-routing.ts';
 import {modelPointRates} from './model-point-pricing.ts';
@@ -143,7 +143,7 @@ export function commitTeachingTurn(s:Store,u:User,input:TeachingTurnInput,{remot
  if(charged!==undefined&&charged!==Math.max(1,Math.round((inputTokens*Number(rates.inputRate)+outputTokens*Number(rates.outputRate))*10))/10000)return s;
  const points=charged??cost(inputTokens,outputTokens,rates),p=s.personal[actor.id]||emptyPersonal();
  if(!Number.isFinite(points)||points<0)return s;
- const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1),...(p.courseChats||[]).map(c=>c.time+1));
+ const time=nextLedgerId(p.ledger,p.courseChats);
  // The account snapshot may already reflect the gateway debit when a lost
  // reply is recovered. Only a local wallet needs pricing applied here.
  let personal=p;
