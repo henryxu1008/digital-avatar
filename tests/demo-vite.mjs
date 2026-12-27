@@ -16,3 +16,18 @@ export async function startDemoServer(name){
   throw error;
  }
 }
+
+// The load event can precede both the main import and the first IndexedDB
+// transaction. Seed once, before boot, and time the UI only after it mounts.
+// Keep the suite's original timeouts for every subsequent interaction.
+export async function openDemoPage(page,url,ready,seed){
+ page.on('requestfailed',r=>{
+  if(r.resourceType()==='script')console.error('Module failed',new URL(r.url()).pathname,r.failure()?.errorText);
+ });
+ page.on('pageerror',e=>console.error(e.message));
+ if(seed)await page.addInitScript(({key,store})=>{
+  if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(store));
+ },seed);
+ await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
+ await ready.waitFor({timeout:60000});
+}
