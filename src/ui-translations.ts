@@ -78,6 +78,9 @@ export const extraTranslations=`
 返回全班学情|Back to class report
 活跃人数按学生去重。|Each active student is counted once.
 干预中的指定阅读和复测分别计入资源和自测，未指定资料的学习确认计入干预学习。实验活动包含开始、提问及每轮提交，终验通过单列。|Assigned reading counts toward resources and retests count toward quizzes. Study without assigned material counts toward intervention study. Experiment activity includes starts, questions and each submission. Final approvals are listed separately.
+生成进度|Generation progress
+，重试会继续补齐|. Retry to complete the remaining questions.
+，重试会从已完成部分继续|. Retry to continue from the saved cards.
 生成进度记录|Generation history
 教学质量初筛|Teaching quality check
 独立语义复核|Independent semantic review

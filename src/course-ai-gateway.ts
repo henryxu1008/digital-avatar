@@ -1,3 +1,4 @@
+import type {StudioBatchView,StudioProgress} from '../shared/studio-batch.mjs';
 import {EventSourceParserStream} from 'eventsource-parser/stream';
 
 export type CourseAIConfig={modelId:number;model:string;revision:number;enabled:boolean;inputRate:string;outputRate:string;kind?:string;endpoint?:string;hasKey?:boolean;studioBatch?:boolean};
@@ -14,6 +15,7 @@ export function waitForAccount(ms:number,signal?:AbortSignal):Promise<void>{
   signal?.addEventListener('abort',abort,{once:true});
  });
 }
+export class CourseConnectionError extends Error{}
 export class CourseGatewayError extends Error{
  readonly status:number;
  constructor(status:number,message:string){super(message);this.status=status}
@@ -46,9 +48,10 @@ export async function courseAIGateway<T>(action:string,params:object,signal?:Abo
     headers:{'Content-Type':'application/json'},signal:signal?AbortSignal.any([timeout,signal]):timeout,body:JSON.stringify({action,...params})});
   }catch(e){
    if(signal?.aborted)throw e;
-   throw Error(action==='course-ai-chat'||action==='general-ai-chat'?'连接中断或超时，问题已保留。请核对积分用量后重试。':'连接中断或超时，请先检查生成记录和积分用量后重试。');
+   throw new CourseConnectionError(action==='course-ai-chat'||action==='general-ai-chat'?'连接中断或超时，问题已保留。请核对积分用量后重试。':'连接中断或超时，请先检查生成记录和积分用量后重试。');
   }
   const data=await res.json().catch(()=>null);
+  if(action==='course-ai-studio-batch'&&res.ok&&!data)throw new CourseConnectionError('未收到完整的后台任务回执，请从生成记录核对原任务。');
   if(retryableBusy(action,res.status,data?.error)&&Date.now()<deadline){
    const delay=Math.min(1000*2**Math.min(attempt,3)+Math.random()*500,deadline-Date.now());
    if(delay>0){await waitForAccount(delay,signal);continue}
@@ -83,7 +86,9 @@ export async function pendingChatRequest(owner:string,action:string,body:object,
 }
 
 const interrupted='连接中断或超时，问题已保留。请核对积分用量后重试。';
-async function readChat<T>(response:Response,signal:AbortSignal,onDelta:(text:string)=>void):Promise<T>{
+// Text chat and Studio share the SSE decoder and terminal error contract.
+// The consumer controls the read rate, including while persisting a receipt.
+async function* gatewayEvents(response:Response,signal:AbortSignal){
  if(!response.body)throw Error(interrupted);
  const reader=response.body.pipeThrough(new TextDecoderStream('utf-8',{fatal:true}))
   .pipeThrough(new EventSourceParserStream({onError:'terminate',maxBufferSize:1024*1024})).getReader();
@@ -97,11 +102,44 @@ async function readChat<T>(response:Response,signal:AbortSignal,onDelta:(text:st
    if(done)throw Error(interrupted);
    const data=JSON.parse(value.data);
    if(value.event==='error')throw new CourseGatewayError(data.status||502,data.error||interrupted);
-   if(value.event==='done'&&data&&typeof data.text==='string')return data as T;
-   if(value.event!=='delta'||typeof data?.text!=='string')throw Error(interrupted);
-   onDelta(data.text);
+   yield {event:value.event,data};
+   if(value.event==='done')return;
   }
  }finally{signal.removeEventListener('abort',close);close()}
+}
+
+async function readChat<T>(response:Response,signal:AbortSignal,onDelta:(text:string)=>void):Promise<T>{
+ for await(const {event,data} of gatewayEvents(response,signal)){
+  if(event==='done'&&data&&typeof data.text==='string')return data as T;
+  if(event!=='delta'||typeof data?.text!=='string')throw Error(interrupted);
+  onDelta(data.text);
+ }
+ throw Error(interrupted);
+}
+
+// Subscription requests cannot submit, resume, or carry course material.
+export async function* studioProgress(params:{id:string;digest:string;ownerId:string;courseId:number;from:number},signal:AbortSignal):AsyncGenerator<StudioProgress>{
+ const action='course-ai-studio-batch',url=gatewayURL();
+ const waiting=AbortSignal.any([signal,AbortSignal.timeout(110000)]);
+ try{
+  const res=await fetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',signal:waiting,
+   headers:{'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify({...params,action,op:'read'})});
+  if(!res.ok||!res.headers.get('content-type')?.startsWith('text/event-stream')){
+   const data=await res.json().catch(()=>null);
+   if(!data&&res.ok)throw Error(interrupted);
+   // Older gateways reply with one JSON snapshot, without a cursor.
+   yield {from:params.from,...gatewayResult<StudioBatchView>(action,res,data)};
+   return;
+  }
+  for await(const {event,data} of gatewayEvents(res,waiting)){
+   if(event!=='progress'&&event!=='done')throw Error(interrupted);
+   yield data;
+  }
+ }catch(error){
+  signal.throwIfAborted();
+  if(error instanceof CourseGatewayError)throw error;
+  throw new CourseConnectionError('进度连接中断，请从生成记录核对原任务。');
+ }
 }
 
 export async function courseAIChat<T>(action:string,body:object,signal?:AbortSignal,onDelta?:(delta:string)=>void):Promise<T>{

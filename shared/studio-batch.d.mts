@@ -18,6 +18,7 @@ export type StudioUsage={model:string;inputTokens:number;outputTokens:number;poi
 export type StudioReview='pass'|'ambiguous'|'unsupported'|'missing'|'misaligned'|'disagreement'|'unavailable';
 export type StudioReceipt=StudioUsage&{text:string;digest:string;review?:StudioReview};
 export type StudioEvent={type:'queued'|'started'|'dispatched'|'deferred'|'recovered'|'saved'|'failed'|'completed';step:number;at:number};
+export type StudioProgress=StudioBatchView&{from:number};
 export type StudioBatchView={
  id:string;digest:string;state:'waiting'|'running'|'failed'|'completed';attempt:number;
  steps:StudioReceipt[];events:StudioEvent[];error?:string;

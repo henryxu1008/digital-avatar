@@ -1,14 +1,16 @@
+import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {createPostgresBackend,withBackend,runMigrations,DelayedError,type Job} from 'bullmq';
 import type {Pool} from 'pg';
 import {z} from 'zod';
-import {studioItem,studioPlanInput,studioRequest,type StudioBatchView,type StudioEvent,type StudioPlan,
+import {studioItem,studioPlanInput,studioRequest,type StudioBatchView,type StudioProgress,type StudioEvent,type StudioPlan,
  type StudioReceipt,type StudioStepRequest} from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
 import {authorizeCourse,snapshot} from './db.ts';
 import {confirmStudioCalls,studioMeter} from './studio-cost.ts';
 
-const {Queue,Worker}=withBackend(createPostgresBackend);
+type Watch={signal:AbortSignal;check:()=>void;progress:(view:StudioProgress)=>void};
+const {Queue,Worker,QueueEvents}=withBackend(createPostgresBackend);
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 const number=z.number().int().positive();
 const courseNumber=number.max(2147483647);
@@ -177,12 +179,60 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
  try{await queue.waitUntilReady()}catch(error){await queue.close();throw error}
  const worker=new Worker<Task>(name,run,{connection,concurrency:3,lockDuration:leaseMs});
  worker.on('error',unavailable);
- async function handle(actor:Actor,body:unknown):Promise<StudioBatchView>{
+ // One PostgreSQL-backed QueueEvents connection per service, shared by all
+ // browsers. Events only wake the matching readers. Never forward their payloads.
+ const events=new QueueEvents(name,{connection,blockingTimeout:2000});
+ events.on('error',unavailable);
+ const readers=new Map<string,Set<()=>void>>();
+ function notify({jobId}:{jobId:string}){
+  for(const wake of readers.get(jobId)??[])wake();
+ }
+ events.on('progress',notify);
+ events.on('completed',notify);
+ events.on('failed',notify);
+ const closing=new AbortController();
+
+ async function observe(actor:Actor,request:z.infer<typeof command>,jobId:string,watch:Watch){
+  const listeners=readers.get(jobId)??new Set<()=>void>();
+  readers.set(jobId,listeners);
+  let change=new AbortController();
+  const wake=()=>change.abort();
+  listeners.add(wake);
+  let {from}=request;
+  try{
+   for(;;){
+    // Arm before reading so a concurrent checkpoint cannot be missed.
+    change=new AbortController();
+    const signal=AbortSignal.any([watch.signal,closing.signal,change.signal]);
+    watch.signal.throwIfAborted();
+    closing.signal.throwIfAborted();
+    watch.check();
+    const view=await snapshotFor(actor,{...request,from},jobId);
+    watch.signal.throwIfAborted();
+    watch.check();
+    const frame={...view,from};
+    if(view.state==='completed'||view.state==='failed')return frame;
+    watch.progress(frame);
+    from+=view.steps.length;
+    // Recheck permissions and recover a missed notification on idle connections.
+    try{await delay(15000,undefined,{signal})}catch(error){if(!signal.aborted)throw error}
+   }
+  }finally{
+   listeners.delete(wake);
+   if(!listeners.size)readers.delete(jobId);
+  }
+ }
+ async function handle(actor:Actor,body:unknown,watch?:Watch):Promise<StudioBatchView>{
   const parsed=command.safeParse(body);
   if(!parsed.success||parsed.data.op==='resume'&&!parsed.data.attempt)fail(400,'批量生成请求格式无效。');
-  const {op,id,courseId,ownerId,digest,plan,attempt,from}=parsed.data;
+  const {op,id,ownerId}=parsed.data;
   if(actor.sub!==ownerId||actor.iss!==issuer||!['学生端','教师端'].includes(actor.role))fail(403,'请使用原账号查看生成记录。');
   const jobId=key(actor,id);
+  if(watch&&op==='read')return observe(actor,parsed.data,jobId,watch);
+  return snapshotFor(actor,parsed.data,jobId);
+ }
+ async function snapshotFor(actor:Actor,request:z.infer<typeof command>,jobId:string):Promise<StudioBatchView>{
+  const {op,id,courseId,digest,plan,attempt,from}=request;
   if(op==='submit'){
    if(!plan||plan.id!==id||plan.courseId!==courseId||hash(studioPlanInput(plan))!==digest)fail(400,'生成任务与请求摘要不匹配。');
    await authorize(actor,plan,true);
@@ -205,9 +255,13 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   // A processor can finish between getJob and getState.
   if(state==='completed'||state==='failed')job=await queue.getJob(jobId)??job;
   const {steps,events,error}=job.data;
+  if(from>steps.length)fail(409,'生成记录与后台进度不一致，请核对原任务。');
   return {id,digest,steps:steps.slice(from),events,attempt:job.attemptsStarted,
    state:state==='completed'?'completed':state==='failed'?'failed':state==='active'?'running':'waiting',
    ...(state==='failed'?{error:error||'任务中断，请核对后重试。'}:{})};
  }
- return {handle,async close(){await worker.close();await queue.close()}};
+ return {handle,async close(){
+  closing.abort();
+  try{await events.close()}finally{try{await worker.close()}finally{await queue.close()}}
+ }};
 }
