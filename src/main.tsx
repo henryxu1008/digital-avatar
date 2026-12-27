@@ -394,8 +394,12 @@ function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activ
   sessionStorage.setItem(SESSION_KEY,u.id);setSession(u.id);if(resumeAvatarAfterLogin())return;history.replaceState(null,'',routeHash('学生端',firstPage('学生端')))}
  async function signOut(){
   const r=user?.role||entry;
+  // A reload while a settlement or a migration lock is pending must not
+  // restore the previous identity. Only storage cleanup waits for the lock.
+  clearConversationDrafts();sessionStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(AVATAR_LOGIN_RETURN);
+  setSession(null);setEntry(r);setError('已退出登录');history.replaceState(null,'',loginHash(r));
   try{await selectProjectAccount(null)}catch{/* A failed save remains frozen for recovery. */}
-  clearConversationDrafts();sessionStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(AVATAR_LOGIN_RETURN);setSession(null);setEntry(r);setError('已退出登录');history.replaceState(null,'',loginHash(r))}
+ }
  if(sharedService)return <SharedServicePage key={sharedService} store={store} setStore={setStore} platform={featuredAgents} serviceKey={sharedService} user={user}/>;
  if(visitorRoute)return <VisitorRouteBoundary><VisitorWorkspace store={store} setStore={setStore} platform={featuredAgents}/></VisitorRouteBoundary>;
  if(publicRoute){

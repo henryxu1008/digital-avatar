@@ -33,6 +33,7 @@ try{
  await p.goto(origin+'/#/visitor');await p.evaluate(s=>localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s)),s);await p.reload();
  const btn=name=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await btn('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
+ await btn('退出登录').waitFor();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
  await p.getByLabel('搜索模型').fill('test-model');
  assert.equal(await p.getByRole('row').count(),1);
@@ -80,6 +81,7 @@ try{
  await localRow.getByRole('button',{name:'启用'}).click();
  await btn('退出登录').click();calls.length=0;
  await p.goto(origin);await btn('学生端').click();await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await btn('登录').click();
+ await btn('退出登录').waitFor();
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('技能商品'));
  await btn('详情').first().click();const dialog=p.getByRole('dialog');
  assert.equal(await dialog.getByText('导出外部调用配置',{exact:true}).count(),0);

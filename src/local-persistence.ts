@@ -1,7 +1,7 @@
 import {randomId} from './random-id.ts';
 import {STORE_KEY,SESSION_KEY,activeUser,decodeStoredData,initialStore,migrateStoredData,type Store} from './identity.ts';
 import {assemble,coldChanged} from './learning-records.ts';
-import {accessFor,accountChanges,accountRoot,accountView,permitted,source,totals,tokenOwners,type Access} from './account-records.ts';
+import {accessFor,catalogIncomplete,sameAccess,accountChanges,accountRoot,accountView,linkedTask,permitted,source,totals,tokenOwners,type Access} from './account-records.ts';
 import {StoreConflict,applyPatch,discardRecords,patchFor,previewJournal,readChanges,readRecords,seedRecords,upgradeRecords,transact,values,expandProject,expandHistory,expandBodies,
  type Cell,type Patch,type Pointer} from './learning-database.ts';
 
@@ -75,6 +75,10 @@ async function install(raw:string|null,store:Store,actor=currentActor()){
  const entries=await seedRecords(space,store),scope=accessFor(store,actor);
  let indexed:Store;
  try{
+  for(const k of scope.links){
+   const task=linkedTask(k,entries.cells.get(k)?.value);
+   if(task)scope.links.add(task);
+  }
   for(const k of entries.cells.keys())if(!permitted(scope,k))entries.cells.delete(k);
   indexed=accountView(accountRoot(store),entries.cells,scope,space,entries.head.sequence);
   publish(raw,next);
@@ -129,7 +133,7 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
  const joined=accountView(data,entries.cells,scope,space,entries.head.sequence);
  const store=migrateStoredData(joined,localStorage);
  check(raw);
- if(accountChanges(joined,store,entries.cells).length){
+ if(catalogIncomplete(joined,entries.cells)||accountChanges(joined,store,entries.cells).length){
   return install(raw,await expandProject(store),actor);
  }
  if(pending?.length){
@@ -271,8 +275,16 @@ function save(s:Session,next:Store,synchronous:boolean){
   if(raw!==s.raw)publish(s.raw,raw);
   s.raw=raw;s.journal=pending.at(-1)?.id;
  }
+ // Roster, role and publication edits can change what the current account
+ // should mount even when there is no ledger or catalog mutation.
+ const scopeChanged=(next.classes!==s.view.classes||next.users!==s.view.users||next.courses!==s.view.courses||
+  next.communityWorks!==s.view.communityWorks||next.adminRoles!==s.view.adminRoles)&&!sameAccess(s.scope,accessFor(next,s.scope.actor));
  s.view=next;
- if(!patch)return;
+ if(scopeChanged)s.needsRead=true;
+ if(!patch){
+  if(scopeChanged)void refresh(s);
+  return;
+ }
  s.queued.push(patch);
  applyPatch(s.cells,patch);
  s.tail=s.tail.then(async()=>{
@@ -306,7 +318,7 @@ function save(s:Session,next:Store,synchronous:boolean){
   }
   else if(!s.queued.length&&source(s.view))source(s.view)!.sequence=s.sequence;
   notify({space:s.space,sequence:s.sequence,keys:patch.items.map(i=>i.key)});
-  if(merged.length||missed){s.needsRead=true;void refresh(s)}
+  if(merged.length||missed||s.needsRead){s.needsRead=true;void refresh(s)}
  }).catch(error=>{
   // An editor can publish a synchronous journal before learning that an
   // unobserved transaction won the wallet revision. Undo only this root
@@ -345,7 +357,7 @@ async function refresh(s:Session,notice?:Notice){
   await waitForWrites(s);
   if(!s.needsRead&&notice&&notice.sequence<=s.sequence)return;
   const tail=s.tail,previous=s.view;
-  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1){
+  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1&&!notice.keys.some(k=>s.scope.links.has(k))){
    const keys=notice.keys.filter(k=>permitted(s.scope,k));
    const {head,entries}=await readChanges(s.space,keys);
    if(s!==session||s.tail!==tail||s.view!==previous||head.sequence!==notice.sequence)return refresh(s);
@@ -353,10 +365,11 @@ async function refresh(s:Session,notice?:Notice){
    keys.forEach((key,i)=>{const cell=entries[i];if(cell)s.cells.set(key,cell);else s.cells.delete(key)});
    s.sequence=head.sequence;
   }else{
-   const {head,cells}=await readRecords(s.space,s.scope);
+   const scope=accessFor(previous,s.scope.actor);
+   const {head,cells}=await readRecords(s.space,scope);
    if(s!==session||s.tail!==tail||s.view!==previous)return refresh(s);
    if(head.sequence<s.sequence||!s.needsRead&&head.sequence===s.sequence)return;
-   s.cells=cells;s.sequence=head.sequence;s.needsRead=false;
+   s.scope=scope;s.cells=cells;s.sequence=head.sequence;s.needsRead=false;
   }
   check(s.raw);
   s.view=accountView(accountRoot(previous),s.cells,s.scope,s.space,s.sequence);

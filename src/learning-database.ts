@@ -1,7 +1,8 @@
 import {randomId} from './random-id.ts';
 import {promisifyRequest} from 'idb-keyval';
+import {mergeCatalogReferences} from './catalog-references.ts';
 import {mergeOrder,type Change} from './learning-records.ts';
-import {accountChanges,accountView,accountRoot,ownerTypes,source,restoreHistory,type Access} from './account-records.ts';
+import {accountChanges,accountView,accountRoot,ownerTypes,linkedTask,source,restoreHistory,type Access} from './account-records.ts';
 import {useTable,writeHistory,validateReceipts,archiveRows,StoreConflict} from './history-storage.ts';
 export {learningDB,StoreConflict} from './history-storage.ts';
 import {summarize,reference,type IndexedRow} from './learning-summary.ts';
@@ -52,10 +53,19 @@ export async function readRecords(space:string,scope?:Access){
   if(scope&&head.layout===3){
    // Only the small shared balances/counters are needed across owners.
    // The JSON tuple prefix includes the separator to disambiguate IDs.
-   const ranges=['wallet:','bank:','tokens:','presence:','references:'];
+   const ranges=['wallet:','bank:','tokens:','presence:','references:','catalog:'];
    for(const id of scope.owners)for(const kind of ownerTypes){
     const single=['tasks','artifacts','quizzes'].includes(kind);
     ranges.push(kind+':['+JSON.stringify(id)+(single?']':','));
+   }
+   // Follow only published sources and their exact task dependencies.
+   // Appending to the set visits each distinct dependent key once.
+   for(const k of scope.links){
+    const cell=await promisifyRequest<Cell|undefined>(table.get([space,k]));
+    if(!cell)continue;
+    save(cell);
+    const task=linkedTask(k,cell.value);
+    if(task)scope.links.add(task);
    }
    for(const prefix of ranges){
     if(prefix.endsWith(']')){
@@ -125,7 +135,7 @@ export function values(cells:Map<string,Cell>){
 export function patchFor(items:Change[],cells:Map<string,Cell>):Patch{
  return {id:randomId(),items:items.map(item=>{
   const old=cells.get(item.key);
-  return {...item,expected:old?.tag??null,...(/^(tasks|artifacts|usage):/.test(item.key)?{order:old?.value}:{})};
+  return {...item,expected:old?.tag??null,...(/^(tasks|artifacts|usage|catalog):/.test(item.key)?{order:old?.value}:{})};
  })};
 }
 export function applyPatch(cells:Map<string,Cell>,patch:Patch){
@@ -138,7 +148,7 @@ export function applyPatch(cells:Map<string,Cell>,patch:Patch){
 function resolveItem(id:string,item:Patch['items'][number],old?:Cell){
  const {key,expected}=item;
  if((old?.tag??null)===expected)return {key,value:item.value,tag:id};
- const value=mergeOrder(key,item.order,item.value,old?.value);
+ const value=key.startsWith('catalog:')?mergeCatalogReferences(item.order,item.value,old?.value):mergeOrder(key,item.order,item.value,old?.value);
  if(value===undefined)throw new StoreConflict();
  return {key,value,tag:randomId()};
 }

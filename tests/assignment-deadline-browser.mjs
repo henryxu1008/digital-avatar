@@ -12,6 +12,9 @@ try{
  const route=(name)=>origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(name);
  await p.goto(origin);await button('教师端').click();await button('校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await button('登录').click();
+ // The fixture replaces the project. Wait for the account selection and
+ // session write before changing the revision under the login handler.
+ await button('退出登录').waitFor();
  await p.evaluate(async()=>{
   const i=await import('/src/identity.ts'),e=await import('/src/experiments.ts');
   let s=i.seedStore(),teacher=i.activeUser(s,'T001');

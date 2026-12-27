@@ -39,7 +39,7 @@ export async function readPersistedStore(page){
  const map=new Map(),entries=[];
  for(const row of rows){
   if(version===3){
-   if(Array.isArray(row))continue; // identity lookup key
+   if(row===true||Array.isArray(row))continue; // batch reservation or identity lookup key
    if(row.kind){entries.push(row);continue}
   }
   const ref=row.value?.__learningRef;

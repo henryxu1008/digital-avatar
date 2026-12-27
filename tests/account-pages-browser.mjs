@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {startDemoServer,openDemoPage} from './demo-vite.mjs';
-import {STORE_KEY} from '../src/identity.ts';
+import {STORE_KEY,SESSION_KEY} from '../src/identity.ts';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {learningDB} from '../src/history-storage.ts';
 
@@ -94,7 +94,19 @@ try{
  await search.fill('其他学生流水');
  await wallet.getByText('暂无匹配流水。',{exact:true}).waitFor();
  assert.deepEqual(await page.evaluate(()=>[...new Set(reads)]),['ledger:S001']);
- await logout();
+ // Simulate another tab upgrading while the user leaves. Even an immediate
+ // reload must be signed out, and the next activation must win the race.
+ await page.evaluate(name=>new Promise(ready=>{
+  navigator.locks.request(name+':migration',()=>new Promise(release=>{
+   window.releaseMigration=release;
+   ready();
+  }));
+ }),learningDB);
+ try{
+  await logout();
+  assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),SESSION_KEY),null);
+  await button(page,'校园账号').waitFor();
+ }finally{await page.evaluate(()=>window.releaseMigration())}
 
  await login('教师端','T001','Teacher@2026');
  await reset();

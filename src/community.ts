@@ -15,12 +15,18 @@ const works=(s:Store)=>s.communityWorks||[];
 const interactions=(s:Store)=>s.communityInteractions||[];
 const update=(s:Store,w:CommunityWork)=>({...s,communityWorks:works(s).map(x=>x.id===w.id?w:x)});
 export function myCommunityWorks(s:Store,u:User){return communityAuthor(s,u)?works(s).filter(w=>w.ownerId===u.id):[]}
-export function communitySourceAvailable(s:Store,w:CommunityWork){
+// A reviewer or visitor can recheck a specific publication without
+// mounting the author's private task and artifact directories.
+export const publicationSources=Symbol('publication sources');
+type Sources=Map<string,Pick<Store['personal'][string],'learningArtifacts'|'studioTasks'>>;
+export function communitySourceAvailable(s:Store&{[publicationSources]?:Sources},w:CommunityWork){
  const owner=activeUser(s,w.ownerId);
  if(!owner||!['学生端','教师端'].includes(owner.role))return false;
  if(w.sourceType==='附件')return !!w.content.trim();
  if(w.sourceType==='学习笔记')return notesFor(s,owner).some(n=>n.id===w.sourceId&&noteSourceAllowed(s,owner,n));
- return artifactsFor(s,owner).some(a=>a.id===w.sourceId);
+ const link=s[publicationSources]?.get(JSON.stringify([w.ownerId,w.sourceId]));
+ const scoped=link?{...s,personal:{...s.personal,[owner.id]:{...s.personal[owner.id],...link}}}:s;
+ return artifactsFor(scoped,owner).some(a=>a.id===w.sourceId);
 }
 export function communityPublishIssue(s:Store,w:CommunityWork):string|undefined{
  if(w.serverManaged)return w.publicationBlocked?'作品内容触发公开发布安全规则，请作者修改后重新提交。':undefined;

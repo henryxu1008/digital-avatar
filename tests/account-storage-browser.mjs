@@ -20,7 +20,8 @@ try{
   await p.goto(origin+'/test');
   await p.evaluate(async({root,account,db})=>{
    Object.assign(window,{root,account,db,
-    repo:await import('/src/local-persistence.ts'),storage:await import('/src/learning-database.ts'),
+    repo:await import('/src/local-persistence.ts'),community:await import('/src/community.ts'),
+    deletion:await import('/src/course-deletion.ts'),
     api:await import('/src/account-history.ts'),records:await import('/src/learning-records.ts'),
     voice:await import('/src/local-voice-credit.ts'),wallet:await import('/src/wallet-allocation.ts'),ledger:await import('/src/ledger-index.ts')});
    window.setAccount=id=>id?sessionStorage.setItem(account,id):sessionStorage.removeItem(account);
@@ -211,4 +212,49 @@ try{
  });
  assert.deepEqual(duplicate,[false,false,false,49999,50004]);
  console.log('Delayed editor refresh and duplicate voice receipt cannot roll back or double-settle the wallet on retry');
+ // An approval may follow only the referenced summary and task. Losing
+ // access or removing the source must invalidate the public work on refresh.
+ const review=await a.evaluate(async s=>{
+  const owner='S001',p=s.personal[owner];
+  const artifact={id:'published',kind:'学习笔记快照',courseId:1,sourceId:'test',taskId:'used-job',
+   title:'可公开',content:'正文',materials:[],createdAt:new Date().toISOString()};
+  p.demoArtifactsSeeded=true;
+  p.studioTasks=[{id:'used-job',status:'已完成',courseId:1,materials:[],versions:{},artifactId:artifact.id}];
+  p.learningArtifacts=[artifact,{...artifact,id:'private',taskId:undefined,courseId:98765}];
+  s.communityWorks=[{id:'post',ownerId:owner,sourceId:artifact.id,sourceType:'学习产物',status:'待审核',title:'可公开',description:'介绍',content:'正文'}];
+  setAccount('A001');
+  await repo.replaceProject(await repo.replacementBaseline(),s);
+  trace();
+  const admin=await openAs('A001'),work=admin.communityWorks[0];
+  const reads=io.private;
+  const visible=community.communitySourceAvailable(admin,work);
+  const hidden=admin.personal[owner].learningArtifacts;
+  const protectedCourse=deletion.courseReferenceLabels(admin,98765).length>0;
+  const revoked={...admin,courses:admin.courses.filter(c=>c.id!==1)};
+  const revokedVisible=community.communitySourceAvailable(revoked,work);
+  repo.saveProject({...admin,communityWorks:[{...work,status:'已公开'}]});await repo.flushLearningWrites();
+  const guest=await openAs(null);
+  return {reads,visible,hidden,protectedCourse,revokedVisible,guest:community.guestPublicWorks(guest).length};
+ },legacySeedStore());
+ assert.deepEqual(review,{reads:2,visible:true,hidden:undefined,protectedCourse:true,revokedVisible:false,guest:1});
+ await b.evaluate(async()=>{
+  const s=await openAs('S001'),p=s.personal.S001;
+  repo.saveProject({...s,personal:{...s.personal,S001:{...p,learningArtifacts:p.learningArtifacts.filter(a=>a.id!=='published')}}});
+  await repo.flushLearningWrites();
+ });
+ assert.equal(await a.evaluate(async()=>{await repo.flushLearningWrites();return community.guestPublicWorks(repo.currentProject()).length}),0);
+ const roster=await a.evaluate(async()=>{
+  const teacher=await openAs('T001');
+  const visible=teacher.personal.S001.studioTasks?.length;
+  const classes=teacher.classes.map(c=>({...c,studentIds:c.studentIds.filter(id=>id!=='S001')}));
+  repo.saveProject({...teacher,classes});
+  await repo.flushLearningWrites();
+  const removed=repo.currentProject();
+  const hidden=removed.personal.S001.studioTasks;
+  repo.saveProject({...removed,classes:teacher.classes});
+  await repo.flushLearningWrites();
+  return [visible,hidden,repo.currentProject().personal.S001.studioTasks?.length];
+ });
+ assert.deepEqual(roster,[1,undefined,1]);
+ console.log('Scoped publication review, roster changes, hidden course protection and cross-tab source revocation passed');
 }finally{await browser?.close();await server.close()}
