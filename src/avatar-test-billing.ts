@@ -1,3 +1,4 @@
+import {avatarTestRecorded} from './ledger-index.ts';
 import type {Store,User} from './identity';
 import {activeUser} from './identity';
 import {resolveModelRoute} from './model-routing';
@@ -27,7 +28,7 @@ export function settleAvatarTest(store:Store,user:User,avatarId:number,authoriza
   !Number.isSafeInteger(result.inputTokens)||result.inputTokens<0||!Number.isSafeInteger(result.outputTokens)||result.outputTokens<0||
   contentBlocked(store,result.text,'对话输出'))return store;
  const marker='分身对话测试 · '+authorization.id;
- if(store.personal[user.id].ledger.some(l=>l.reason.startsWith(marker)))return store;
+ if(avatarTestRecorded(store.personal[user.id].ledger,authorization.id))return store;
  const points=serviceCost({...q.rates,category:'分身测试',freeCourseIds:[]},result.inputTokens,result.outputTokens);
  if(!Number.isFinite(points)||points<=0||points>q.balance)return store;
  return postPoints(store,user.id,-points,marker+' · '+q.model.name+' · 输入 '+result.inputTokens+' / 输出 '+result.outputTokens+' Token');

@@ -1,5 +1,6 @@
+import {prependLedger} from './ledger-index.ts';
 import {randomId} from './random-id.ts';
-import {activeUser,audit,emptyPersonal,roundPoints,type Store,type User} from './identity.ts';
+import {nextLedgerId,activeUser,audit,emptyPersonal,roundPoints,type Store,type User} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import {defaultCreditAutomation,automationRuleIssues,planCreditAutomation,type AutomationSnapshot,type CreditAutomationRule,type AutomationAward} from './credit-automation-engine.ts';
 
@@ -42,8 +43,8 @@ export function applyAutomationAwards(s:Store,u:User,awards:AutomationAward[]):S
    const user=users.get(a.accountId),p=personal[a.accountId]||emptyPersonal();
    if(!user||user.status!=='启用'||user.role!==a.role||!Number.isFinite(p.points)||p.points<0||!Number.isFinite(p.points+a.amount)||p.points+a.amount>Number.MAX_SAFE_INTEGER/10000)throw Error('账户已停用或余额异常。');
    if(p.ledger.some(l=>l.allocationId===a.id))continue;
-   const id=p.ledger.reduce((n,l)=>Math.max(n,l.id+1),Date.now());
-   personal[a.accountId]={...p,points:roundPoints(p.points+a.amount),ledger:[{id,amount:a.amount,reason:'自动积分 · '+a.lines.map(l=>l.label).join('、').slice(0,200),walletKind:'赠送',allocationId:a.id},...p.ledger]};
+   const id=nextLedgerId(p.ledger);
+   personal[a.accountId]={...p,points:roundPoints(p.points+a.amount),ledger:prependLedger(p.ledger,{id,amount:a.amount,reason:'自动积分 · '+a.lines.map(l=>l.label).join('、').slice(0,200),walletKind:'赠送',allocationId:a.id})};
   }
  }
  return audit({...s,personal,visitorAccounts:visitors,creditAutomationAwards:[...pending,...(s.creditAutomationAwards||[])]},actor,'自动积分入账 · '+pending.length+' 笔');

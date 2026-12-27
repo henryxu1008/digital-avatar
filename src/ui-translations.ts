@@ -1,4 +1,6 @@
 export const extraTranslations=`
+答题历史|Answer history
+我的答案|My answer
 确认人格变更|Confirm personality changes
 保存后分身人格立即更新。所选已发布商品的人格变更将提交师生商品审核。|Saving updates your avatar immediately. Changes to the selected products go to the teacher and student product review queue.
 审核通过前，商品继续使用原人格。未勾选商品和已送审版本保持不变。|Published products keep their current personality until approval. Unselected products and their pending reviews stay unchanged.
@@ -2557,4 +2559,6 @@ Token 费率待完善|Token rate needs to be improved
 已保存的知识图谱数据异常，请先备份原始数据。|The stored graph is invalid. Back up the original data first.
 知识图谱已更新，请重新打开后编辑。|This graph has changed. Reopen it before editing.
 实体名称、说明或关键词包含不允许公开发布的内容。|The name, description or keyword contains content that cannot be published.
+记录读取失败。|Could not read the records.
+记录导出失败。|Could not export the records.
 `;

@@ -1,6 +1,7 @@
 import {setTimeout as delay} from 'node:timers/promises';
 import {STORE_KEY} from '../src/identity.ts';
 import {assemble} from '../src/learning-records.ts';
+import {accountView,restoreHistory} from '../src/account-records.ts';
 import {learningDB} from '../src/learning-database.ts';
 
 // Read actual browser storage, including production preview (no Vite imports,
@@ -29,18 +30,32 @@ export async function readPersistedStore(page){
   throw Error('project changed during every read');
  },{key:STORE_KEY,name:learningDB});
  if(!records)return data;
- const {pending=[],space:pointerSpace}=data.__learning;
+ const {pending=[],space:pointerSpace,version}=data.__learning;
  delete data.__learning;
  const [head,...rows]=records;
  if(!Number.isInteger(head?.sequence))throw Error('missing learning record generation');
  // Numeric keys sort before catalog rows. Verify that every projection
  // resolves to the matching body, without reading React's in-memory state.
- const map=new Map();
+ const map=new Map(),entries=[];
  for(const row of rows){
+  if(version===3){
+   if(Array.isArray(row))continue; // identity lookup key
+   if(row.kind){entries.push(row);continue}
+  }
   const ref=row.value?.__learningRef;
   if(ref){
    if(map.get(row.key)?.tag!==ref.tag||row.tag!==ref.tag||ref.space!==pointerSpace)throw Error('missing or stale body '+row.key);
   }else map.set(row.key,row);
+ }
+ if(version===3){
+  const additions=[];
+  for(const patch of pending.slice(pending.findIndex(p=>p.id===head.last)+1)){
+   for(const {key,value,history} of patch.items){
+    if(value===undefined)map.delete(key);else map.set(key,{value,key,tag:patch.id});
+    if(history)additions.push(history);
+   }
+  }
+  return restoreHistory(accountView(data,map,null,pointerSpace,head.sequence),map,entries,additions);
  }
  for(const [key,row] of map)map.set(key,row.value);
  for(const patch of pending.slice(pending.findIndex(p=>p.id===head.last)+1)){

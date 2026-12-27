@@ -1,7 +1,8 @@
+import {prependLedger} from './ledger-index.ts';
 import {canPublishCourseWork,experimentSubmissionIssue,localDay,validTeachingDate} from './course-lifecycle.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
-import {activeUser,courseIds,classesFor,audit,isFull,grantPoints,roundPoints,organizationParent} from './identity.ts';
+import {nextLedgerId,activeUser,courseIds,classesFor,audit,isFull,grantPoints,roundPoints,organizationParent} from './identity.ts';
 import {spendablePoints,debitParts} from './wallet-allocation.ts';
 export type OfficialExperimentStatus='草稿'|'已发布'|'已下架'|'已归档';
 export type ExperimentVersion={version:number;publishedAt:string;title:string;references:string;guide:string;acceptance:string;teacherOnly:boolean;rewardPoints:number;teacherRewardPoints:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;openRewardPoints?:number;openClaimLimit?:number;claimLimit?:number;studentsPerTeacher?:number};
@@ -281,10 +282,10 @@ function grantIndependentExperimentPoints(s:Store,teacher:User,run:ExperimentRun
  const n=a.rewardPoints||0,student=activeUser(s,run.studentId),wallet=s.personal[teacher.id],target=s.personal[run.studentId],id='exp-reward:'+run.id;
  if(a.courseId!==undefined||teacher.role!=='教师端'||student?.role!=='学生端'||!wallet||!target||!n||rewardFundingIssue(s,teacher.id,undefined,n,1)||Object.values(s.personal).some(p=>p.ledger.some(l=>l.grantId===id||l.allocationId===id)))return s;
  const parts=debitParts(wallet.ledger,n),balance=roundPoints(target.points+n);if(!parts||balance>Number.MAX_SAFE_INTEGER/10000)return s;
- const time=new Date().toISOString(),stamp=(p:typeof wallet)=>p.ledger.reduce((n,l)=>Math.max(n,l.id+1),Date.now());
+ const time=new Date().toISOString(),stamp=(p:typeof wallet)=>nextLedgerId(p.ledger);
  return audit({...s,personal:{...s.personal,
-  [teacher.id]:{...wallet,points:roundPoints(wallet.points-n),ledger:[{id:stamp(wallet),amount:-n,reason:'发放实验验收奖励 · '+a.title,allocationId:id,grantTime:time,walletParts:parts},...wallet.ledger]},
-  [student.id]:{...target,points:balance,ledger:[{id:stamp(target),amount:n,reason:'实验验收奖励 · '+a.title,grantId:id,grantTime:time},...target.ledger]}
+  [teacher.id]:{...wallet,points:roundPoints(wallet.points-n),ledger:prependLedger(wallet.ledger,{id:stamp(wallet),amount:-n,reason:'发放实验验收奖励 · '+a.title,allocationId:id,grantTime:time,walletParts:parts})},
+  [student.id]:{...target,points:balance,ledger:prependLedger(target.ledger,{id:stamp(target),amount:n,reason:'实验验收奖励 · '+a.title,grantId:id,grantTime:time})}
  }},teacher,'发放独立实验奖励 '+a.title);
 }
 export function experimentRewardReceipt(s:Store,run:ExperimentRun){
@@ -299,8 +300,8 @@ export function platformRewardIssue(s:Store,userId:string,amount:number,grantId:
 }
 export function creditPlatformReward(s:Store,userId:string,amount:number,grantId:string,reason:string):Store{
  if(!amount||platformRewardIssue(s,userId,amount,grantId))return s;
- const wallet=s.personal[userId],stamp=wallet.ledger.reduce((n,l)=>Math.max(n,l.id+1),Date.now());
- return {...s,personal:{...s.personal,[userId]:{...wallet,points:roundPoints(wallet.points+amount),ledger:[{id:stamp,amount,reason,grantId,walletKind:'赠送'},...wallet.ledger]}}};
+ const wallet=s.personal[userId],stamp=nextLedgerId(wallet.ledger);
+ return {...s,personal:{...s.personal,[userId]:{...wallet,points:roundPoints(wallet.points+amount),ledger:prependLedger(wallet.ledger,{id:stamp,amount,reason,grantId,walletKind:'赠送'})}}};
 }
 export function lastStudentForTeacherReward(s:Store,a:ExperimentAssignment,run:ExperimentRun){
  const runs=(s.experimentRuns||[]).filter(r=>r.assignmentId===a.id);
@@ -367,13 +368,10 @@ export function finalizeExperimentReview(s:Store,u:User,id:string,passed:boolean
   const course=s.courses.find(c=>c.id===(run.courseId??assignment.courseId)),teacher=activeUser(s,assignment.teacherId);
   if(!teacher||assignment.courseId!==undefined&&!course)return s;
   const grantId='exp-reward:'+run.id;
-  next=course?grantPoints(s,teacher,course.classId,assignment.rewardPoints,course.id,grantId,[run.studentId]):grantIndependentExperimentPoints(s,teacher,run,assignment);
+  next=course?grantPoints(s,teacher,course.classId,assignment.rewardPoints,course.id,grantId,[run.studentId],{
+   incoming:'实验验收奖励 · '+assignment.title,outgoing:'发放实验验收奖励 · '+assignment.title
+  }):grantIndependentExperimentPoints(s,teacher,run,assignment);
   if(next===s)return s;
-  const studentWallet=next.personal[run.studentId],teacherWallet=next.personal[teacher.id];
-  next={...next,personal:{...next.personal,
-   [run.studentId]:{...studentWallet,ledger:studentWallet.ledger.map(l=>l.grantId===grantId?{...l,reason:'实验验收奖励 · '+assignment.title}:l)},
-   [teacher.id]:{...teacherWallet,ledger:teacherWallet.ledger.map(l=>l.allocationId===grantId?{...l,reason:'发放实验验收奖励 · '+assignment.title}:l)}
-  }};
  }
  const now=new Date().toISOString();
  return audit({...next,experimentRuns:(next.experimentRuns||[]).map(r=>r.id===id?{...r,status:passed?'已验收':'需补充',feedback:feedback.trim(),reviewedAt:now,reviewerId:actor.id,reviews:[...(r.reviews||[]),{stage:'platform',passed,feedback:feedback.trim(),reviewedAt:now,reviewerId:actor.id,submissionAt:r.submittedAt}]}:r)},actor,passed?'实验成果平台终验通过':'实验成果平台退回');

@@ -1,8 +1,9 @@
+import {prependLedger} from './ledger-index.ts';
 import {randomId} from './random-id.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User} from './identity.ts';
 import {artifactCardCount} from './learning-summary.ts';
-import {activeUser,courseIds,visibleCourseChats} from './identity.ts';
+import {nextLedgerId,activeUser,courseIds,visibleCourseChats} from './identity.ts';
 import type {DocumentSection} from './course-file-meta.ts';
 import {debitParts} from './wallet-allocation.ts';
 import {modelPointRates} from './model-point-pricing.ts';
@@ -105,7 +106,7 @@ export function updateStudioProgress(s:Store,u:User,id:string,progress:{answers?
  if(progress.answers&&item.studio.kind==='自测题'&&Object.keys(answers).length){if(!history.length&&previous?.updatedAt&&Object.keys(previous.answers).length)history.push({id:randomId(),answers:previous.answers,createdAt:previous.updatedAt});history.push({id:randomId(),answers:submitted,createdAt:now})}
  const count=artifactCardCount(item);
  const mastered=[...new Set(progress.mastered||item.studyProgress?.mastered||[])].filter(i=>Number.isInteger(i)&&i>=0&&i<count);
- return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).map(x=>x.id===id?{...x,studyProgress:{answers,mastered,updatedAt:now,quizHistory:history}}:x)}}};
+ return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).map(x=>x.id===id?{...x,studyProgress:{...previous,answers,mastered,updatedAt:now,quizHistory:history}}:x)}}};
 }
 
 
@@ -117,13 +118,13 @@ export function completeAIStudioCards(s:Store,u:User,id:string,output:StudioOutp
  if(!rates||![result.inputTokens,result.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||result.inputTokens+result.outputTokens<=0)return s;
  const usageId='studio-cards-'+id,units=courseUsageUnits(rates,result.inputTokens,result.outputTokens);
  if(!Number.isSafeInteger(units)||s.tokenUsage?.some(entry=>entry.id===usageId))return s;
- const points=units/10000,time=remoteBalance?Date.now():p.ledger.reduce((stamp,l)=>Math.max(stamp,l.id+1),Date.now());
+ const points=units/10000,time=remoteBalance?Date.now():nextLedgerId(p.ledger);
  const next=completeStudioTask(s,a,id,output);if(next===s)return s;
  const saved:Store={...next,tokenUsage:[{id:usageId,userId:a.id,modelId,modelName:result.model,scene:t.mode,inputTokens:result.inputTokens,outputTokens:result.outputTokens,...rates,points,time:new Date(time).toISOString(),account:'个人'},...(next.tokenUsage||[])]};
  // A production wallet snapshot may already include this settlement.
  if(remoteBalance)return saved;
  const parts=debitParts(p.ledger,points);if(p.points<points||!parts)return s;
- return {...saved,personal:{...saved.personal,[a.id]:{...saved.personal[a.id],points:roundPoints(p.points-points),ledger:[{id:time,amount:-points,reason:'AI '+t.kind+' · '+t.courseName,courseId:t.courseId,walletParts:parts},...p.ledger]}}};
+ return {...saved,personal:{...saved.personal,[a.id]:{...saved.personal[a.id],points:roundPoints(p.points-points),ledger:prependLedger(p.ledger,{id:time,amount:-points,reason:'AI '+t.kind+' · '+t.courseName,courseId:t.courseId,walletParts:parts})}}};
 }
 
 

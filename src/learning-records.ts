@@ -1,6 +1,6 @@
 import type {Ledger,Personal,Store} from './identity.ts';
 
-export type Change={key:string;value?:unknown};
+export type Change={key:string;value?:unknown;history?:import('./history-storage.ts').HistoryChange};
 type Row={id:string;studyProgress?:unknown};
 type List='tasks'|'artifacts'|'usage';
 const itemKind={tasks:'task',artifacts:'artifact',usage:'token'};
@@ -26,7 +26,7 @@ function differs(a:object,b:object,omit:ReadonlySet<string>){
  }
  return Object.keys(b).some(field=>!omit.has(field)&&!Object.hasOwn(a,field));
 }
-const rootFields=new Set(['personal','tokenUsage']);
+const rootFields=new Set(['personal','tokenUsage','quizAttempts']);
 const accountFields=new Set(['points','ledger','studioTasks','learningArtifacts']);
 const progressField=new Set(['studyProgress']);
 
@@ -103,10 +103,10 @@ function ledgerKeys(uid:string,ids:number[],count=ids.length){
  }
  return keys;
 }
-function walletChanges(out:Change[],uid:string,before?:Personal,after?:Personal){
+function walletChanges(out:Change[],uid:string,before?:Personal,after?:Personal,indexed=false){
  if(after&&(!Number.isFinite(after.points)||!Array.isArray(after.ledger)))invalid();
  if(before?.points!==after?.points)out.push({key:key('wallet',uid),value:after?.points});
- if(before?.ledger===after?.ledger)return;
+ if(indexed||before?.ledger===after?.ledger)return;
  const prev=before?.ledger.map(l=>l.id)??[],next=after?.ledger.map(l=>l.id)??[];
  if(!before||!after||prev.length!==next.length||prev.some((id,i)=>id!==next[i]))out.push({key:key('ledgers',uid),value:after?next:undefined});
  const added=next.length-prev.length;
@@ -125,23 +125,23 @@ function walletChanges(out:Change[],uid:string,before?:Personal,after?:Personal)
  for(const k of previous.keys())out.push({key:k});
 }
 
-export function changes(previous:Store|null,next:Store):Change[]{
+export function changes(previous:Store|null,next:Store,indexed=false):Change[]{
  const out:Change[]=[];
- listChanges(out,'usage',[],previous?.tokenUsage,next.tokenUsage,!previous);
+ if(!indexed)listChanges(out,'usage',[],previous?.tokenUsage,next.tokenUsage,!previous);
  if(previous?.personal===next.personal)return out;
  const prior=previous?.personal??{};
  for(const uid of new Set([...Object.keys(prior),...Object.keys(next.personal)])){
   const a=Object.hasOwn(prior,uid)?prior[uid]:undefined;
   const b=Object.hasOwn(next.personal,uid)?next.personal[uid]:undefined;
   if(a===b)continue;
-  walletChanges(out,uid,a,b);
+  walletChanges(out,uid,a,b,indexed);
   listChanges(out,'tasks',[uid],a?.studioTasks,b?.studioTasks,!a,!b);
   listChanges(out,'artifacts',[uid],a?.learningArtifacts,b?.learningArtifacts,!a,!b);
  }
  return out;
 }
 
-export function assemble(cold:object,records:Pick<ReadonlyMap<string,unknown>,'get'>):Store{
+export function assemble(cold:object,records:Pick<ReadonlyMap<string,unknown>,'get'>,ledgerFor?:(owner:string)=>Ledger[]):Store{
  const base=cold as Store;
  if(!object(base.personal))return invalid();
  function list<T extends Row>(kind:List,...scope:string[]):T[]|undefined{
@@ -158,9 +158,9 @@ export function assemble(cold:object,records:Pick<ReadonlyMap<string,unknown>,'g
   });
  }
  const personal=Object.fromEntries(Object.entries(base.personal).map(([uid,profile])=>{
-  const points=records.get(key('wallet',uid)),ids=records.get(key('ledgers',uid));
+  const points=records.get(key('wallet',uid)),ids=ledgerFor?[]:records.get(key('ledgers',uid));
   if(!object(profile)||typeof points!=='number'||!Number.isFinite(points)||!Array.isArray(ids))return invalid();
-  const ledger=ledgerKeys(uid,ids).map((k,i)=>{
+  const ledger=ledgerFor?ledgerFor(uid):ledgerKeys(uid,ids).map((k,i)=>{
    const entry=records.get(k) as Ledger;
    if(!object(entry)||entry.id!==ids[i])return invalid();
    return entry;
@@ -173,7 +173,7 @@ export function assemble(cold:object,records:Pick<ReadonlyMap<string,unknown>,'g
   return [uid,account];
  }));
  const store={...base,personal};
- const usage=list<NonNullable<Store['tokenUsage']>[number]>('usage');
+ const usage=ledgerFor?undefined:list<NonNullable<Store['tokenUsage']>[number]>('usage');
  if(usage)store.tokenUsage=usage;
  return store;
 }

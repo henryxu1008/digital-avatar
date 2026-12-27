@@ -2,7 +2,7 @@ import {useState} from 'react';
 import type {Store,User} from './identity';
 import {activeUser,isFull} from './identity';
 import {courseResetSummary,hasCourseTestData,resetCourseTestData} from './course-test-reset';
-import {persistEditorStore} from './local-persistence';
+import {portableProject,replacementBaseline,replaceProject,isCurrentStore} from './local-persistence';
 import {removeAnswerDraft} from './assignment-drafts';
 import './course-test-reset.css';
 
@@ -10,16 +10,26 @@ export function CourseTestResetPanel({store,user,setStore,notify}:{store:Store;u
  const [confirming,setConfirming]=useState(false),[phrase,setPhrase]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const actor=activeUser(store,user.id),summary=courseResetSummary(store);
  if(!actor||!isFull(actor))return <p role="alert">仅完整管理权限的管理员可重置课程。</p>;
- function backup(){
-  const url=URL.createObjectURL(new Blob([JSON.stringify(store,null,2)],{type:'application/json'}));
+ async function backup(){
+  let data:Store;
+  try{data=await portableProject(store)}
+  catch{setError('保存失败或数据已在其他页面变更，请刷新后重新检查。');return}
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download='digital-avatar-before-course-reset.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  async function reset(){
   if(busy||phrase!=='重置课程')return;
-  const next=resetCourseTestData(store,user,phrase);if(next===store){setError('权限或确认内容无效。');return}
   setBusy(true);setError('');
-  try{persistEditorStore(next,store)}catch{setError('保存失败或数据已在其他页面变更，请刷新后重新检查。');setBusy(false);return}
-  setStore(next);
+  try{
+   // The administrator does not mount other accounts' private catalogs.
+   // Reset the complete original under the same guard as a backup restore.
+   const baseline=await replacementBaseline();
+   const original=await portableProject(store);
+   if(!isCurrentStore(store))throw Error();
+   const next=resetCourseTestData(original,user,phrase);
+   if(next===original){setError('权限或确认内容无效。');setBusy(false);return}
+   setStore(await replaceProject(baseline,next,true));
+  }catch{setError('保存失败或数据已在其他页面变更，请刷新后重新检查。');setBusy(false);return}
   for(const w of store.works)try{removeAnswerDraft(localStorage,w.studentId,w)}catch{}
   const assets=[...store.courses,...(store.archivedCourses||[]),...(store.archivedDemoCourses||[])].flatMap(c=>Object.values(c.materialAssets||{})).filter(a=>!a.demo);
   const unique=[...new Map(assets.map(a=>[a.id,a])).values()];

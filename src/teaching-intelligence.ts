@@ -1,3 +1,4 @@
+import {prependLedger} from './ledger-index.ts';
 import type {Store,User,CourseChat,StudyInsightKind} from './identity.ts';
 import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
 import {activeUser,nextLedgerId,courseIds,roundPoints,visibleCourseChats,emptyPersonal,matchesTeachingUsage,studyInsightKindForQuestion} from './identity.ts';
@@ -151,7 +152,7 @@ export function commitTeachingTurn(s:Store,u:User,input:TeachingTurnInput,{remot
   const parts=debitParts(p.ledger,points);
   if(!parts||p.points<points)return s;
   personal={...p,points:roundPoints(p.points-points),
-   ledger:[{id:time,amount:-points,reason:'AI教学助手 · '+input.mode,courseId:course.id,walletParts:parts},...p.ledger]};
+   ledger:prependLedger(p.ledger,{id:time,amount:-points,reason:'AI教学助手 · '+input.mode,courseId:course.id,walletParts:parts})};
  }
  const usage:TeachingUsage={id:input.id,userId:actor.id,courseId:course.id,modelId:model.id,mode:input.mode,studyInsightKind,model:input.result.model,inputTokens,outputTokens,points,time:new Date(time).toISOString()};
  const teachingUsage=[usage,...(s.teachingUsage||[])];

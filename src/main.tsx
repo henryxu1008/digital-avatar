@@ -60,8 +60,9 @@ import {PaymentAdmin} from './payment-ui';
 import {shareAccess} from './personal-avatar';
 
 
-import {loginProjection,openLocalProject,saveProject,storedBackup,replacementBaseline,replaceProject,isCurrentStore,watchProject,validStoredData} from './local-persistence';
-import {StoreConflict,expandProject} from './learning-database';
+import {loginProjection,openLocalProject,selectProjectAccount,saveProject,storedBackup,replacementBaseline,replaceProject,isCurrentStore,watchProject,validStoredData} from './local-persistence';
+import {StoreConflict} from './learning-database';
+import {portableProject} from './local-persistence';
 import {useArtifactBody} from './artifact-reader';
 import {ArtifactReadStatus} from './studio-run-history';
 import {runLocalAutomation} from './credit-automation-store';
@@ -159,6 +160,7 @@ import {StaffMarketWorkspace} from './staff-market-workspace';
 import {CourseServiceDialog} from './course-service-dialog';
 import {marketKeyForAgent} from './market-conversations';
 import {StudentWallet} from './student-wallet-panel';
+import {ScopedLedgerPage} from './history-list';
 import {TeacherCourseCreditPanel} from './teacher-course-credit-panel';
 import {spendablePoints} from './wallet-allocation';
 import {TrainingGovernance,TrainingStatistics} from './training-market';
@@ -272,14 +274,14 @@ function PersistentApp(){
  },[]);
  // Publish committed state and enqueue durable deltas together. Studio awaits
  // their transaction before dispatch. Unrelated renders never serialize it.
- async function activate(){
+ async function activate(id?:string){
   if(!preview)return store;
   // A stale async credential check can finish after a storage event has
   // mounted a newer project. Each preview may activate exactly once.
   if(activated.current)return;
   activated.current=true;
   let snapshot:Awaited<ReturnType<typeof openLocalProject>>;
-  try{snapshot=await openWithAssets()}catch(e){showAssetFailure(e);return}
+  try{snapshot=await openWithAssets(id)}catch(e){showAssetFailure(e);return}
   // A login decision made against an older roster must be reconfirmed.
   setPreview(undefined);setStore(snapshot.store);mark(snapshot.issue);
   if(snapshot.issue||snapshot.raw!==preview.raw||!isCurrentStore(snapshot.store))return;
@@ -305,7 +307,7 @@ function PersistentApp(){
    if(blocked.current==='unavailable'){location.reload();return}
    const before=await replacementBaseline();
    if((blocked.current==='invalid'||blocked.current==='conflict')&&!window.confirm('继续将用当前页面数据覆盖浏览器中的数据。请先备份需要保留的内容。确定覆盖？'))return;
-   const restored=await replaceProject(before,await expandProject(store),blocked.current==='write');
+   const restored=await replaceProject(before,await portableProject(store),blocked.current==='write');
    setStore(restored);
    // Restart only the runner. An unsent assignment or other open editor
    // must keep its draft when the storage warning clears.
@@ -325,7 +327,7 @@ function PersistentApp(){
   let raw:string;
   try{
    const saved=stored?await storedBackup():undefined;
-   raw=await exportSkillAssetBackup(saved??JSON.stringify(await expandProject(store)));
+   raw=await exportSkillAssetBackup(saved??JSON.stringify(await portableProject(store)));
   }catch(e){setRestoreError(e instanceof Error?e.message:'备份技能附件失败');return}
   const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=stored?'digital-avatar-stored-backup.json':'digital-avatar-current-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
@@ -341,14 +343,18 @@ function PersistentApp(){
   }catch(e){setRestoreError(e instanceof Error?e.message:'恢复失败，请检查浏览器存储空间。')}
   finally{if(restoreInput.current)restoreInput.current.value=''}
  }
+ // A signed-in learner can retry a failed save without exporting or
+ // importing every account. Keep the signed-out disaster recovery path.
+ const recoveryActor=readSession();
+ const fullRecovery=!recoveryActor||store.users.some(u=>u.id===recoveryActor&&isFull(u));
  return <>{issue&&<aside role="alert" style={{position:'fixed',top:0,left:0,right:0,zIndex:100000,background:'#fff1c2',color:'#663900',padding:'12px 18px',boxShadow:'0 2px 8px #0003'}}>
- <strong>{issue==='invalid'?'浏览器中的项目数据无法读取。':issue==='conflict'?'其他标签页的数据发生变化，当前内容未保存。':'浏览器存储失败，当前修改尚未保存。'}</strong> 请先备份，避免关闭页面。备份含账号数据，请妥善保管。{' '}
- {(issue==='invalid'||issue==='conflict')&&<><button onClick={()=>downloadBackup(true)}>备份浏览器中的数据</button>{' '}</>}<button onClick={()=>downloadBackup()}>备份当前内容</button>{' '}<button onClick={retry}>{issue==='invalid'||issue==='conflict'?'确认后覆盖保存':'重试保存'}</button>{' '}
- <button onClick={()=>restoreInput.current?.click()}>从备份恢复</button><input ref={restoreInput} type="file" accept="application/json,.json" hidden onChange={e=>void restoreBackup(e.target.files?.[0])}/>{restoreError&&<p>{restoreError}</p>}
+ <strong>{issue==='invalid'?'浏览器中的项目数据无法读取。':issue==='conflict'?'其他标签页的数据发生变化，当前内容未保存。':'浏览器存储失败，当前修改尚未保存。'}</strong>{fullRecovery&&<> 请先备份，避免关闭页面。备份含账号数据，请妥善保管。{' '}
+ {(issue==='invalid'||issue==='conflict')&&<><button onClick={()=>downloadBackup(true)}>备份浏览器中的数据</button>{' '}</>}<button onClick={()=>downloadBackup()}>备份当前内容</button>{' '}</>}<button onClick={retry}>{issue==='invalid'||issue==='conflict'?'确认后覆盖保存':'重试保存'}</button>{' '}
+ {fullRecovery&&<><button onClick={()=>restoreInput.current?.click()}>从备份恢复</button><input ref={restoreInput} type="file" accept="application/json,.json" hidden onChange={e=>void restoreBackup(e.target.files?.[0])}/></>}{restoreError&&<p>{restoreError}</p>}
  </aside>}<App activate={preview?activate:undefined} store={store} setStore={setStore} commitStore={commitStore} recovery={recovery}/></>;
 }
 type AppStoreProps={recovery:number;store:Store;setStore:React.Dispatch<React.SetStateAction<Store>>;commitStore:(next:Store)=>void};
-function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activate?:()=>Promise<Store|undefined>}){
+function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activate?:(id?:string)=>Promise<Store|undefined>}){
  const featuredAgents=platformAgentsFor(store,presetPlatformAgents);
  const [session,setSession]=useState<string|null>(readSession);const [entry,setEntry]=useState<Role>(()=>loginRole()||parseRoute(location.hash)?.role||'学生端');const [error,setError]=useState('');
  const [publicRoute,setPublicRoute]=useState(()=>parsePublic(location.hash));
@@ -375,14 +381,21 @@ function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activ
  useEffect(()=>{if(activate&&publicView)void activate()},[activate,publicView]);
  if(activate&&publicView)return null;
  async function signIn(id:string){
-  const project=activate?await activate():store;
+  let project:Store|undefined;
+  try{project=activate?await activate(id):await selectProjectAccount(id)}
+  catch{setError('数据已在其他页面更新，请刷新后重新确认。');return}
   if(!project){setError('数据已在其他页面更新，请刷新后重新确认。');return}
   const u=activeUser(project,id);if(!u||u.role!==entry||!accountRoleEnabled(project,u)){setError('账号或角色已停用，或不属于当前登录入口');return}sessionStorage.setItem(SESSION_KEY,u.id);setSession(u.id);setError('');if(resumeAvatarAfterLogin())return;const route=parseRoute(location.hash);if(!route||route.role!==u.role||!canPage(u,route.role,route.page,project))history.replaceState(null,'',routeHash(u.role,firstPage(u.role)))}
  async function signUp(phone:string){
   const project=activate?await activate():store;
   if(!project)return;
-  const next=registerStudent(project,phone);const u=next.users.find(u=>u.phone===phone);if(next===project||!u){setError('号码无效或已存在');return}setStore(next);sessionStorage.setItem(SESSION_KEY,u.id);setSession(u.id);if(resumeAvatarAfterLogin())return;history.replaceState(null,'',routeHash('学生端',firstPage('学生端')))}
- function signOut(){const r=user?.role||entry;clearConversationDrafts();sessionStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(AVATAR_LOGIN_RETURN);setSession(null);setEntry(r);setError('已退出登录');history.replaceState(null,'',loginHash(r))}
+  const next=registerStudent(project,phone);const u=next.users.find(u=>u.phone===phone);if(next===project||!u){setError('号码无效或已存在');return}flushSync(()=>setStore(next));
+  try{await selectProjectAccount(u.id)}catch{setError('数据已在其他页面更新，请刷新后重新确认。');return}
+  sessionStorage.setItem(SESSION_KEY,u.id);setSession(u.id);if(resumeAvatarAfterLogin())return;history.replaceState(null,'',routeHash('学生端',firstPage('学生端')))}
+ async function signOut(){
+  const r=user?.role||entry;
+  try{await selectProjectAccount(null)}catch{/* A failed save remains frozen for recovery. */}
+  clearConversationDrafts();sessionStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(AVATAR_LOGIN_RETURN);setSession(null);setEntry(r);setError('已退出登录');history.replaceState(null,'',loginHash(r))}
  if(sharedService)return <SharedServicePage key={sharedService} store={store} setStore={setStore} platform={featuredAgents} serviceKey={sharedService} user={user}/>;
  if(visitorRoute)return <VisitorRouteBoundary><VisitorWorkspace store={store} setStore={setStore} platform={featuredAgents}/></VisitorRouteBoundary>;
  if(publicRoute){
@@ -839,7 +852,9 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
  {role!=='管理端'&&page==='学习笔记'&&<>{header(page,'记录学习内容，整理个人知识。')}<LearningNotePanel initialCourseId={teacherWorkspaceReturn?.page===page?teacherWorkspaceReturn.courseId:undefined} onWorkspaceBack={teacherWorkspaceReturn?.page===page?returnToTeacherWorkspace:undefined} key={noteDetailTarget||'note-list'} initialDetail={noteDetailTarget} onArtifact={id=>{if(artifactsFor(store,user).some(a=>a.id===id)&&go('学习产物'))setArtifactDetailTarget(id)}} store={store} user={user} setStore={setStore} notify={setToast} onAvatars={id=>{if(go('我的分身')&&id!==undefined){setAvatarInitialTab('能力配置');setAvatarConfigId(id)}}} onReview={(c,materials)=>{setQuestion('');chooseCourse(c);setMode('课后复习');setSources(materials)}}/></>}
  {role==='教师端'&&page==='课程积分发放'&&<TeacherCourseCreditPanel store={store} user={user} setStore={setStore} notify={setToast}/>}
  {(role==='学生端'&&page==='实验积分'||role==='教师端'&&page==='个人积分')&&<StudentWallet store={store} user={user} setStore={setStore} notify={setToast}/>}
- {role!=='学生端'&&['实验积分'].includes(page)&&(()=>{const all=data.ledger,filtered=all.filter(l=>(pointCourse==='全部'||(pointCourse==='未关联'?!(l.courseId??l.grantCourseId):String(l.courseId??l.grantCourseId)===pointCourse))&&(pointDirection==='全部'||(pointDirection==='收入'?l.amount>0:l.amount<0))&&[l.reason,store.users.find(u=>u.id===l.ownerId)?.name,l.ownerId].join(' ').includes(pointQuery.trim()));const totalPages=Math.max(1,Math.ceil(filtered.length/15)),current=Math.min(pointPage,totalPages),courses=[...new Set(all.flatMap(l=>l.courseId??l.grantCourseId?[(l.courseId??l.grantCourseId)!]:[]))];const sum=(rows:typeof all)=>Math.round(rows.reduce((n,l)=>n+l.amount,0)*10000)/10000;return <>{header(page,role==='教师端'?'按授权课程发放教学积分，查看发放及使用流水。':'查看实验积分余额及学习使用明细。',role==='教师端'?<button className="primary" disabled={!data.courses.length} onClick={()=>open('points','发放实验积分',{amount:'',classId:data.courses[0]?.classId||'',courseId:String(data.courses[0]?.id||''),grantId:crypto.randomUUID()})}>发放积分</button>:null)}<div className="metrics">{metric(role==='教师端'?'授权班级净积分变化':role==='管理端'?'师生积分总余额':'可用积分',data.points.toFixed(4),role==='教师端'?'按授权班级统计发放及使用':'教学实验积分')}{metric('累计收入',sum(all.filter(l=>l.amount>0)).toFixed(4),'当前授权流水')}{metric('累计使用',(-sum(all.filter(l=>l.amount<0))).toFixed(4),'当前授权流水')}{metric('流水记录',all.length,'当前授权范围')}</div><section className="table-wrap"><div className="course-list-toolbar"><h2>积分明细 <span>{filtered.length}</span></h2><div className="course-filters"><select aria-label="积分所属课程" value={pointCourse} onChange={e=>{setPointCourse(e.target.value);setPointPage(1)}}><option>全部</option><option>未关联</option>{courses.map(id=><option key={id} value={id}>{store.courses.find(c=>c.id===id)?.name||'课程 '+id}</option>)}</select><select aria-label="积分收支" value={pointDirection} onChange={e=>{setPointDirection(e.target.value);setPointPage(1)}}>{['全部','收入','支出'].map(d=><option key={d}>{d}</option>)}</select><input aria-label="搜索积分流水" placeholder="搜索业务或学生" value={pointQuery} onChange={e=>{setPointQuery(e.target.value);setPointPage(1)}}/></div></div><table><thead><tr><th>{role==='管理端'?'账户':'学生'}</th><th>业务说明</th><th>关联课程</th><th>积分变化</th><th>记录时间</th></tr></thead><tbody>{filtered.slice((current-1)*15,current*15).map(l=><tr key={(l.ownerId||user.id)+'-'+l.id}><td>{store.users.find(u=>u.id===l.ownerId)?.name||l.ownerId}</td><td>{l.reason}</td><td>{(l.courseId??l.grantCourseId)?store.courses.find(c=>c.id===(l.courseId??l.grantCourseId))?.name||'历史课程':'—'}</td><td>{l.amount>0?'+':''}{l.amount.toFixed(4)}</td><td>{l.id>1000000000000?new Date(l.id).toLocaleString('zh-CN'):'—'}</td></tr>)}</tbody></table>{!filtered.length&&<p className="empty">暂无匹配流水</p>}<div className="points-pagination"><span>共 {filtered.length} 条 · 第 {current}/{totalPages} 页</span><button disabled={current<=1} onClick={()=>setPointPage(current-1)}>上一页</button><button disabled={current>=totalPages} onClick={()=>setPointPage(current+1)}>下一页</button></div></section><p className="muted">当前课程发放记录关联课程及班级，积分计入学生可用余额，课程名称保留在流水中；商品会话按 Token 计费。</p></>})()}
+ {role!=='学生端'&&['实验积分'].includes(page)&&<ScopedLedgerPage store={store} user={user} page={pointPage} course={pointCourse} direction={pointDirection} query={pointQuery}>
+  {({current,pages:totalPages,rows:filtered,total},totals,status)=><>{header(page,role==='教师端'?'按授权课程发放教学积分，查看发放及使用流水。':'查看实验积分余额及学习使用明细。',role==='教师端'?<button className="primary" disabled={!data.courses.length} onClick={()=>open('points','发放实验积分',{amount:'',classId:data.courses[0]?.classId||'',courseId:String(data.courses[0]?.id||''),grantId:crypto.randomUUID()})}>发放积分</button>:null)}<div className="metrics">{metric(role==='教师端'?'授权班级净积分变化':role==='管理端'?'师生积分总余额':'可用积分',data.points.toFixed(4),role==='教师端'?'按授权班级统计发放及使用':'教学实验积分')}{metric('累计收入',(totals.incomeUnits/10000).toFixed(4),'当前授权流水')}{metric('累计使用',(totals.expenseUnits/10000).toFixed(4),'当前授权流水')}{metric('流水记录',totals.count,'当前授权范围')}</div><section className="table-wrap"><div className="course-list-toolbar"><h2>积分明细 <span>{total}</span></h2><div className="course-filters"><select aria-label="积分所属课程" value={pointCourse} onChange={e=>{setPointCourse(e.target.value);setPointPage(1)}}><option>全部</option><option>未关联</option>{totals.courseIds.map(id=><option key={id} value={id}>{store.courses.find(c=>c.id===id)?.name||'课程 '+id}</option>)}</select><select aria-label="积分收支" value={pointDirection} onChange={e=>{setPointDirection(e.target.value);setPointPage(1)}}>{['全部','收入','支出'].map(d=><option key={d}>{d}</option>)}</select><input aria-label="搜索积分流水" placeholder="搜索业务或学生" value={pointQuery} onChange={e=>{setPointQuery(e.target.value);setPointPage(1)}}/></div></div>{status}<table><thead><tr><th>{role==='管理端'?'账户':'学生'}</th><th>业务说明</th><th>关联课程</th><th>积分变化</th><th>记录时间</th></tr></thead><tbody>{filtered.map((l,i)=><tr key={(l.ownerId||user.id)+'-'+l.id+'-'+i}><td>{store.users.find(u=>u.id===l.ownerId)?.name||l.ownerId}</td><td>{l.reason}</td><td>{(l.courseId??l.grantCourseId)?store.courses.find(c=>c.id===(l.courseId??l.grantCourseId))?.name||'历史课程':'—'}</td><td>{l.amount>0?'+':''}{l.amount.toFixed(4)}</td><td>{l.id>1000000000000?new Date(l.id).toLocaleString('zh-CN'):'—'}</td></tr>)}</tbody></table>{!status&&!total&&<p className="empty">暂无匹配流水</p>}<div className="points-pagination"><span>共 {total} 条 · 第 {current}/{totalPages} 页</span><button disabled={current<=1} onClick={()=>setPointPage(current-1)}>上一页</button><button disabled={current>=totalPages} onClick={()=>setPointPage(current+1)}>下一页</button></div></section><p className="muted">当前课程发放记录关联课程及班级，积分计入学生可用余额，课程名称保留在流水中；商品会话按 Token 计费。</p></>}
+ </ScopedLedgerPage>}
  {role==='管理端'&&page==='记忆治理'&&canManageAdminPage(store,user,page)&&(remoteMemory?<RemoteMemory key={user.id} user={user} store={store}/>:<>{header(page,'管理记忆引擎配置及授权范围内的记忆记录。')}<MemoryGovernance store={store} user={user} setStore={setStore} notify={setToast}/></>)}
  {role==='管理端'&&page==='技能管理'&&canManageAdminPage(store,user,page)&&<Studio openModels={()=>go('模型管理')} key={user.id} store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={avatarLeaveGuard}/>}
  {role==='管理端'&&page==='MCP工具管理'&&canManageAdminPage(store,user,page)&&<>{header(page,'管理外部 MCP 服务与工具授权。')}<McpManagementPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
@@ -917,10 +932,10 @@ const root=createRoot(document.getElementById('root')!);
 function currentRoot(){
  try{return localStorage.getItem(STORE_KEY)}catch{return null}
 }
-async function openWithAssets(){
+async function openWithAssets(id?:string){
  const raw=currentRoot();
  await hydrateSkillAssets(raw);
- const snapshot=await openLocalProject();
+ const snapshot=await openLocalProject(id);
  if(snapshot.raw!==raw)await hydrateSkillAssets(snapshot.raw);
  return snapshot;
 }

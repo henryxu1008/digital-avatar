@@ -5,6 +5,7 @@ import type {QuizAttempt} from './course-quiz.ts';
 import type {ServiceUsage} from './service-policy.ts';
 import {studyEvidence} from './study-evidence.ts';
 import {studyTime} from './study-time.ts';
+import {quizActivity,validAnswer} from './quiz-index.ts';
 import {localDay as dayKey} from './course-lifecycle.ts';
 import {reviewRowsForStudy} from './study-review.ts';
 
@@ -22,12 +23,9 @@ export function classStudyScope(store:Store,viewer:User){
 }
 
 const rate=(n:number,d:number)=>d?Math.round(n/d*100):null;
-function validAnswer(a:QuizAttempt){
- return typeof a.questionId==='string'&&!!a.questionId.trim()&&Array.isArray(a.options)&&a.options.length>=2&&a.options.every(o=>typeof o==='string'&&!!o.trim())&&Number.isInteger(a.selected)&&Number.isInteger(a.correct)&&a.selected>=0&&a.correct>=0&&a.selected<a.options.length&&a.correct<a.options.length;
-}
 function submitted(work:Pick<Work,'status'>){return work.status==='待批阅'||work.status==='待发布'||work.status==='已发布'}
 
-type ActivityEvent={time:number;kind:'questions'|'quizzes'|'resources'|'submissions'};
+type ActivityEvent={time:number;count?:number;kind:'questions'|'quizzes'|'resources'|'submissions'};
 type ResultByPoint={studentId:string;point:string;material?:string;recognized:boolean;correct:boolean};
 type StudentActivity={
  id:string;name:string;works:Pick<Work,'id'|'title'|'status'|'score'>[];latest:ResultByPoint[];
@@ -52,10 +50,10 @@ export function teacherCourseActivity(store:Store,viewer:User,courseId:number,wo
   const evidence=studyEvidence(store,teacher,id,courseId,inputs);
   const events:ActivityEvent[]=[],attempts:QuizAttempt[]=[];
   let last:number|null=null,questions=0,submissionCount=0;
-  function record(value:string|undefined,kind:ActivityEvent['kind']){
+  function record(value:string|undefined,kind:ActivityEvent['kind'],count=1){
    const time=studyTime(value);
    if(!Number.isFinite(time)||time>cutoff)return;
-   events.push({time,kind});
+   events.push({time,kind,...(count>1?{count}:{})});
    if(last===null||time>last)last=time;
    if(kind==='questions')questions++;
    return time;
@@ -63,9 +61,9 @@ export function teacherCourseActivity(store:Store,viewer:User,courseId:number,wo
   for(const e of evidence.events)if(e.kind!=='自测')record(e.time,e.kind==='提问'?'questions':'resources');
   for(const a of evidence.attempts){
    if(!validAnswer(a))continue;
-   const time=record(a.createdAt,'quizzes');
-   if(time===undefined)continue;
-   attempts.push(a);
+   for(const day of quizActivity(a))record(day.time,'quizzes',day.count);
+   const time=studyTime(a.createdAt);
+   if(Number.isFinite(time)&&time<=cutoff)attempts.push(a);
   }
   for(const work of inputs.works)if(submitted(work)){
    submissionCount++;
@@ -113,10 +111,10 @@ export function classStudyReport(store:Store,viewer:User,classId:string,courseId
  const byDay=new Map(dates.map(d=>[d.date,d]));
  const active=new Set<string>();
  const students=roster.map(({id,name,latest,works,submitted,events,reviews})=>{
-  for(const {time,kind} of events){
+  for(const {time,kind,count=1} of events){
    if(time<from.getTime())continue;
    const d=byDay.get(dayKey(new Date(time)));if(!d)continue;
-   d[kind]++;d.active.add(id);active.add(id);
+   d[kind]+=count;d.active.add(id);active.add(id);
   }
   return {id,name,quizAnswered:latest.length,active:active.has(id),submitted,assigned:works.length,
    pending:reviews.filter(r=>r.status==='待复习'||r.status==='复习中').length};

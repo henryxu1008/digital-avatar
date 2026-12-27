@@ -1,3 +1,4 @@
+import {prependLedger} from './ledger-index.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User,Ledger} from './identity.ts';
 import {activeUser,nextLedgerId,isFull,audit,roundPoints,courseIds as courseIdsForDraft,learningModes,defaultSceneGuidance} from './identity.ts';
@@ -143,7 +144,7 @@ export function publishedProducts(s:Store,u:User){
 export function postPoints(s:Store,id:string,amount:number,reason:string,refundParts?:Ledger['walletParts'],options?:{courseId?:number;walletKind?:Ledger['walletKind']}):Store{
  const p=s.personal[id];if(!p)return s;const time=nextLedgerId(p.ledger);
  const walletParts=amount<0?debitParts(p.ledger,-amount):refundParts;
- return {...s,personal:{...s.personal,[id]:{...p,points:roundPoints(p.points+amount),ledger:[{id:time,amount,reason,walletParts,...options},...p.ledger]}}};
+ return {...s,personal:{...s.personal,[id]:{...p,points:roundPoints(p.points+amount),ledger:prependLedger(p.ledger,{id:time,amount,reason,walletParts,...options})}}};
 }
 
 export function reviewProductPersonality(s:Store,admin:User,ownerId:string,id:string,approved:boolean,note:string,expectedSubmittedAt:string):Store{

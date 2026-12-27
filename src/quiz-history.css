@@ -1,0 +1,10 @@
+.quiz-history{margin-top:14px;min-width:0;overflow-wrap:anywhere}
+.quiz-history ol{margin:12px 0;padding:0 0 0 2em;color:#596580;font-size:13px}
+.quiz-history li{border-bottom:1px solid #e5e8f1}
+.quiz-history summary{cursor:pointer;padding:10px 0;color:#384361}
+.quiz-history summary:hover{color:#5545b7}
+.quiz-history details>div{margin-bottom:10px;border-radius:10px;background:#f6f7fc;padding:12px;line-height:1.6}
+.quiz-history strong{color:#273149}
+.quiz-history p{margin:6px 0 0}
+.quiz-history p span{font-weight:600;color:#384361}
+.quiz-history .actions{justify-content:center;align-items:center;gap:12px}

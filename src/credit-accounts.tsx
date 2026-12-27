@@ -4,6 +4,9 @@ import {canManageAdminPage} from './admin-roles';
 import {ReconciliationPanel} from './credit-governance-panel';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {remoteAccountCredits,accountBalances,accountLedger,initializeAccountCredits,creditsChanged,remoteAccountId,type AccountLedgerEntry} from './account-credits-client';
+import {visitAccountHistory,historyTotal} from './account-history';
+import {HistoryReadStatus,useHistoryPage} from './history-list';
+import {filterHistory,mergeHistory,localHistoryPage,type HistorySource} from './history-page';
 import './credit-workspace.css';
 
 const fmt=(n:number)=>n.toLocaleString('zh-CN',{maximumFractionDigits:4});
@@ -49,20 +52,35 @@ export function CreditAccounts({store,user,setStore,notify,initialReconcile=fals
   load();window.addEventListener('account-credits-changed',load);window.addEventListener('focus',load);
   return()=>{live=false;window.removeEventListener('account-credits-changed',load);window.removeEventListener('focus',load)};
  },[accountIds,user.id,wallet]);
- const localLedger=useMemo<AccountEntry[]>(()=>[
-  ...store.users.filter(u=>u.role==='教师端'||u.role==='学生端').flatMap(u=>(store.personal[u.id]?.ledger||[]).map(l=>({
-   key:u.id+':'+l.id,id:u.id,name:u.name,role:u.role,amount:l.amount,reason:l.reason,time:l.id,
-   reference:l.allocationId||l.grantId||l.redeemCode,kind:l.walletKind,courseId:l.courseId??l.grantCourseId,classId:l.classId
-  }))),
-  ...(store.visitorAccounts||[]).flatMap(v=>v.ledger.map(l=>({key:v.id+':'+l.orderId,id:v.id,name:v.name,role:'访客端',amount:l.amount,reason:l.orderId,time:Date.parse(l.time),reference:l.orderId})))
- ].sort((a,b)=>b.time-a.time),[store]);
- const ledger:AccountEntry[]=remoteAccountCredits?(remoteLedger?.id===ledgerAccount?remoteLedger.entries||[]:[]).map((l,i)=>({
+ const term=query.trim().toLowerCase();
+ const {source,size,matches,filter}=useMemo(()=>{
+  const matches=(a:{id:string;name:string;role:string;reason?:string})=>
+   (!role||a.role===role)&&(!term||[a.id,a.name,a.reason||''].join(' ').toLowerCase().includes(term));
+  const filter=(a:AccountEntry)=>matches(a)&&(!direction||(direction==='收入'?a.amount>0:a.amount<0));
+  if(!wallet||remoteAccountCredits||tab!=='积分流水')return {matches,filter};
+  const names=new Map(store.users.map(u=>[u.id,u]));
+  const entries:HistorySource<AccountEntry>=(visit,signal,offset)=>visitAccountHistory(store,user,'ledger',(l,owner)=>{
+   const u=names.get(owner);
+   if(!u||u.role==='管理端')return;
+   return visit({key:owner+':'+l.id,id:owner,name:u.name,role:u.role,amount:l.amount,reason:l.reason,time:l.id,
+    reference:l.allocationId||l.grantId||l.redeemCode,kind:l.walletKind,courseId:l.courseId??l.grantCourseId,classId:l.classId});
+  },signal,{offset});
+  const visitors:AccountEntry[]=(store.visitorAccounts||[]).flatMap(v=>v.ledger.map(l=>({
+   key:v.id+':'+l.orderId,id:v.id,name:v.name,role:'访客端',amount:l.amount,reason:l.orderId,time:Date.parse(l.time),reference:l.orderId
+  }))).sort((a,b)=>b.time-a.time);
+  const merged=mergeHistory(entries,visitors,row=>row.time);
+  const count=!term&&!role&&!direction?historyTotal(store,user,'ledger'):undefined;
+  return {matches,filter,source:term||role||direction?filterHistory(merged,filter):merged,
+   size:count===undefined?undefined:count+visitors.length};
+ },[store,user,wallet,tab,term,role,direction]);
+ const history=useHistoryPage(source,page+1,size);
+ const ledger:AccountEntry[]=remoteAccountCredits&&remoteLedger?.id===ledgerAccount?(remoteLedger.entries||[]).map((l,i)=>({
   key:ledgerAccount+':'+l.id+':'+i,id:ledgerAccount,name:accounts.find(a=>a.id===ledgerAccount)?.name||ledgerAccount,
   role:accounts.find(a=>a.id===ledgerAccount)?.role||'',amount:l.amount,reason:l.reason,time:Date.parse(l.time),courseId:l.courseId,reference:l.id
- })):localLedger;
- const matches=(a:{id:string;name:string;role:string;reason?:string})=>(!role||a.role===role)&&[a.id,a.name,a.reason||''].join(' ').toLowerCase().includes(query.trim().toLowerCase());
- const rows=tab==='账户总览'?accounts.filter(matches):ledger.filter(a=>matches(a)&&(!direction||(direction==='收入'?a.amount>0:a.amount<0)));
- const last=Math.max(0,Math.ceil(rows.length/15)-1),current=Math.min(page,last);
+ })):[];
+ const result=tab==='账户总览'?localHistoryPage(accounts.filter(matches),page+1):
+  remoteAccountCredits?localHistoryPage(ledger.filter(filter),page+1):history.data;
+ const rows=result?.rows??[],last=(result?.pages??1)-1,current=(result?.current??1)-1;
  function select(t:string){setTab(t);setQuery('');setRole('');setDirection('');setPage(0)}
  if(!canManageAdminPage(store,user,'积分与账务')&&!reconcile)return null;
  return <section className="credit-workspace"><header className="cw-heading"><h1>积分账户</h1><p>查看账户余额、积分流水及账本差异。</p></header>
@@ -77,13 +95,14 @@ export function CreditAccounts({store,user,setStore,notify,initialReconcile=fals
     <div className="cw-filters"><label>搜索<input placeholder="姓名、账号或业务" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
      <label>账户类型<select value={role} onChange={e=>{setRole(e.target.value);setPage(0)}}><option value="">全部类型</option>{['教师端','学生端','访客端'].map(r=><option key={r} value={r}>{r.replace('端','')}</option>)}</select></label>
      {tab==='积分流水'&&<label>收支<select value={direction} onChange={e=>{setDirection(e.target.value);setPage(0)}}><option value="">全部</option><option>收入</option><option>支出</option></select></label>}</div>
+    <HistoryReadStatus {...history}/>
     <div className="cw-table-scroll"><table><thead><tr><th>账户</th><th>类型</th>{tab==='账户总览'?<><th>余额</th><th>操作</th></>:<><th>业务说明</th><th>积分变化</th><th>时间</th><th>操作</th></>}</tr></thead>
-     <tbody>{rows.slice(current*15,(current+1)*15).map(a=><tr key={'key' in a?a.key:a.id}><td>{a.name} · {a.id}</td><td>{a.role.replace('端','')}</td>
+     <tbody>{rows.map((a,i)=><tr key={'key' in a?a.key+':'+i:a.id}><td>{a.name} · {a.id}</td><td>{a.role.replace('端','')}</td>
       {'balance' in a?<><td>{remoteAccountCredits?(remote?.balances.has(a.id)?fmt(remote.balances.get(a.id)!):'—'):fmt(a.balance)}</td><td><button onClick={()=>{select('积分流水');setLedgerAccount(a.id);if(!remoteAccountCredits){setQuery(a.id);setRole(a.role)}}}>查看流水</button>{remoteAccountCredits&&remote?.balances.get(a.id)===0&&a.balance>0&&<button disabled={initializing} onClick={()=>void initialize(a.id,a.balance)}>核对并初始化</button>}</td></>:<><td>{a.reason}</td><td>{a.amount>0?'+':''}{fmt(a.amount)}</td><td>{date(a.time)}</td><td><button onClick={()=>setDetail(a)}>查看详情</button></td></>}</tr>)}</tbody></table></div>
-    {!rows.length&&<p className="cw-empty">暂无匹配记录。</p>}
-    <div className="cw-pagination"><span>共 {rows.length} 条</span>{last>0&&<div><button disabled={!current} onClick={()=>setPage(current-1)}>上一页</button><span>{current+1} / {last+1}</span><button disabled={current===last} onClick={()=>setPage(current+1)}>下一页</button></div>}</div>
+    {result&&!rows.length&&<p className="cw-empty">暂无匹配记录。</p>}
+    <div className="cw-pagination"><span>共 {result?.total??0} 条</span>{last>0&&<div><button disabled={!current} onClick={()=>setPage(current-1)}>上一页</button><span>{current+1} / {last+1}</span><button disabled={current===last} onClick={()=>setPage(current+1)}>下一页</button></div>}</div>
    </section>}
-  {detail&&<div className="overlay" onClick={()=>setDetail(null)}><div ref={dialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="积分流水详情" onClick={e=>e.stopPropagation()}>
+  {wallet&&tab==='积分流水'&&detail&&<div className="overlay" onClick={()=>setDetail(null)}><div ref={dialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="积分流水详情" onClick={e=>e.stopPropagation()}>
    <h2>积分流水详情</h2><div className="cw-totals">
     <div><span>账户</span><b>{detail.name} · {detail.id}</b></div><div><span>积分变化</span><b>{detail.amount>0?'+':''}{fmt(detail.amount)}</b></div>
     <div><span>时间</span><b>{date(detail.time)}</b></div>{detail.kind&&<div><span>积分类型</span><b>{detail.kind}</b></div>}

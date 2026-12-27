@@ -18,6 +18,7 @@ try{
   await page.goto(fixture);
   await page.evaluate(async key=>{
    window.key=key;
+   sessionStorage.setItem('digital-avatar-session-v2','S001');
    window.repo=await import('/src/local-persistence.ts');
    window.db=await import('/src/learning-database.ts');
    window.update=(edit)=>{
@@ -48,7 +49,7 @@ try{
  assert.deepEqual(first,{issue:'write',untouched:true});
  assert.deepEqual(await Promise.all([open(a),open(b)]),[null,null]);
  const root=await a.evaluate(()=>JSON.parse(localStorage.getItem(key)));
- assert.equal(root.__learning.version,2);
+ assert.equal(root.__learning.version,3);
  for(const k of ['studioTasks','learningArtifacts','points','ledger'])assert.ok(!(k in root.personal.S001));
  assert.ok(!('tokenUsage' in root));
  // No listener in these tabs: force genuinely stale snapshots without sleeps.

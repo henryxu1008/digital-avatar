@@ -1,3 +1,4 @@
+import {prependLedger,storedLedgerIndex,ledgerTotals} from './ledger-index.ts';
 import {randomId} from './random-id.ts';
 import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
 import {validAnnouncementMedia} from './announcement-media.ts';
@@ -72,7 +73,9 @@ export const roundPoints=(n:number)=>Math.round(n*10000)/10000;
 // ledgers may be out of order, and chat turns share this timestamp space.
 export function nextLedgerId(ledger:Ledger[],chats?:CourseChat[]){
  let id=Date.now();
- for(const row of ledger)id=Math.max(id,row.id+1);
+ const index=storedLedgerIndex(ledger);
+ if(index)id=Math.max(id,index.maxId+1);
+ else for(const row of ledger)id=Math.max(id,row.id+1);
  if(chats)for(const chat of chats)id=Math.max(id,chat.time+1);
  return id;
 }
@@ -204,6 +207,23 @@ export function studentsFor(s:Store,u:User){const ids=new Set(classesFor(s,u).fl
 export function activeClassStudentIds(s:Store,classId:string){
  return [...new Set(s.classes.find(c=>c.id===classId)?.studentIds||[])].filter(id=>activeUser(s,id)?.role==='学生端');
 }
+function scopeAccounts(s:Store,u:User){
+ if(u.role==='学生端')return [u.id];
+ if(u.role==='教师端')return studentsFor(s,u).map(x=>x.id);
+ return canManageAdminPage(s,u,'积分与账务')?s.users.filter(x=>x.role==='学生端'||x.role==='教师端').map(x=>x.id):[];
+}
+export function scopedLedgerTotals(s:Store,user:User){
+ const actor=activeUser(s,user.id),rows={count:0,incomeUnits:0,expenseUnits:0},ids=new Set<number>();
+ const classes=actor?.role==='教师端'?new Set(classesFor(s,actor).map(c=>c.id)):undefined;
+ for(const owner of actor?scopeAccounts(s,actor):[]){
+  const ledger=s.personal[owner]?.ledger;
+  if(!ledger)continue;
+  const totals=ledgerTotals(ledger,classes);
+  rows.count+=totals.count;rows.incomeUnits+=totals.incomeUnits;rows.expenseUnits+=totals.expenseUnits;
+  for(const id of totals.courseIds)ids.add(id);
+ }
+ return {...rows,courseIds:[...ids]};
+}
 export function scopedState(s:Store,u:User):State{
  const allowed=classesFor(s,u),classIds=new Set(allowed.map(c=>c.id)),visibleIds=new Set(courseIds(s,u)),courses=s.courses.filter(c=>visibleIds.has(c.id)).map(c=>({...c,teacher:courseTeacherIds(s,c).map(id=>s.users.find(x=>x.id===id)?.name||id).join('、')||'未分配教师'})),ids=new Set(courses.map(c=>c.id));
  const workAllowed=(w:Work)=>{const cls=allowed.find(c=>c.id===courses.find(x=>x.id===w.courseId)?.classId);return ids.has(w.courseId)&&!!cls?.studentIds.includes(w.studentId)&&(u.role!=='学生端'||w.studentId===u.id)};
@@ -211,12 +231,16 @@ export function scopedState(s:Store,u:User):State{
  // Course and assignment views do not need to clone every accessible ledger.
  // Cache only on this scoped view so permission or store changes take effect.
  let owners:string[]|undefined,ledger:Ledger[]|undefined,points:number|undefined;
- const accountIds=()=>owners??=u.role==='学生端'?[u.id]:canManageAdminPage(s,u,'积分与账务')?s.users.filter(x=>x.role==='学生端'||x.role==='教师端').map(x=>x.id):studentsFor(s,u).map(x=>x.id);
+ const accountIds=()=>owners??=scopeAccounts(s,u);
+ function classBalance(){
+  const {incomeUnits,expenseUnits}=scopedLedgerTotals(s,u);
+  return (incomeUnits-expenseUnits)/10000;
+ }
  function entries(){
   return ledger??=accountIds().flatMap(id=>(s.personal[id]?.ledger||[]).filter(l=>u.role!=='教师端'||!!l.classId&&classIds.has(l.classId)).map(x=>({...x,ownerId:id}))).sort((a,b)=>b.id-a.id);
  }
  return{courses,works:s.works.filter(workAllowed).map(w=>u.role==='学生端'?studentWork(w):w),avatars:u.role!=='管理端'?own.avatars:[],models:canManageAdminPage(s,u,'模型管理')?s.models:[],
-  get points(){return points??=roundPoints(u.role==='教师端'?entries().reduce((n,l)=>n+l.amount,0):accountIds().reduce((n,id)=>n+(s.personal[id]?.points||0),0))},
+  get points(){return points??=roundPoints(u.role==='教师端'?classBalance():accountIds().reduce((n,id)=>n+(s.personal[id]?.points||0),0))},
   get ledger(){return entries()},
   notes:u.role!=='管理端'?own.notes:[],notices:s.notices.filter(n=>!n.withdrawnAt&&noticeClassIds(n).some(id=>classIds.has(id))).map(n=>n.message)}
 }
@@ -230,7 +254,17 @@ export function updateScoped(s:Store,user:User,fn:(d:State)=>State):Store{
  if(u.role==='教师端'&&old.status==='待发布'&&next.status==='已发布')return{...w,status:'已发布' as const,resultPublishedAt:new Date().toISOString()};return w});
  if(u.role==='学生端'){
  const personal=s.personal[u.id]||emptyPersonal(),p=roundPoints(after.points);if(!Number.isFinite(p)||p<0||p>personal.points)return s;
- return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger:after.ledger===before.ledger?personal.ledger:after.ledger.map(({ownerId,...l})=>l)}}}
+ let ledger=personal.ledger;
+ if(after.ledger!==before.ledger){
+  const added=after.ledger.length-before.ledger.length;
+  if(storedLedgerIndex(personal.ledger)){
+   // A compact view is not a replacement snapshot. Only accept a genuine
+   // prepend against an intact tail; never erase receipts on a scoped edit.
+   if(added<0||!before.ledger.every((row,i)=>after.ledger[added+i]===row))return s;
+   ledger=prependLedger(personal.ledger,after.ledger.slice(0,added).map(({ownerId,...row})=>row));
+  }else ledger=after.ledger.map(({ownerId,...row})=>row);
+ }
+ return{...s,works,personal:{...s.personal,[u.id]:{...personal,avatars:after.avatars,notes:after.notes,points:p,ledger}}}
  }
  if(u.role==='教师端'){
  const map=new Map(after.courses.map(c=>[c.id,c]));const courses=s.courses.map(c=>{const next=map.get(c.id);return before.courses.some(x=>x.id===c.id)&&next?{...c,welcome:next.welcome,thinking:next.thinking,search:next.search,sceneGuidance:Object.fromEntries(learningModes.flatMap(m=>typeof next.sceneGuidance?.[m]==='string'?[[m,next.sceneGuidance[m]!.slice(0,500)]]:[])),materials:next.materials,materialOutline:cleanMaterialOutline(next.materials,next.materialOutline),materialAssets:cleanMaterialAssets(next.materials,c.materialAssets),courseIntro:next.courseIntro?.slice(0,500),academicYear:next.academicYear,semester:next.semester,assistantName:next.assistantName?.trim().slice(0,60),assistantIntro:next.assistantIntro?.trim().slice(0,300),assistantTitle:next.assistantTitle?.trim().slice(0,80),assistantImage:next.assistantImage&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(next.assistantImage)&&next.assistantImage.length<=700000?next.assistantImage:undefined}:c});
@@ -351,7 +385,7 @@ export function publishAssignment(s:Store,u:User,courseId:number,title:string,qu
  const records:Work[]=[...new Set(cls.studentIds)].filter(sid=>s.users.some(x=>x.id===sid&&x.status==='启用'&&x.role==='学生端')).map(studentId=>({id:id++,assignmentId,studentId,courseId,course:course.name,title:title.trim(),question:items?items.map(q=>q.question).join('\n').slice(0,6000):actualQuestion,items,answer:'',status:'待提交',score:0,comment:'',kind,publishedAt,dueAt:due?new Date(due).toISOString():undefined,referenceAnswer,sourceQuestion:q?{id:q.id,version:q.version,material:q.material}:undefined}));
  if(!records.length)return s;return audit({...s,works:[...s.works,...records]},actor,'发布'+kind+' '+title.trim());
 }
-export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId:number,grantId:string,recipientIds?:string[]):Store{
+export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId:number,grantId:string,recipientIds?:string[],reasons?:{incoming:string;outgoing:string}):Store{
  const actor=activeUser(s,u.id),n=roundPoints(amount);
  if(actor?.role!=='教师端'||!Number.isFinite(n)||n!==amount||n<=0||n>1000000)return s;
  const cls=classesFor(s,actor).find(c=>c.id===classId);
@@ -365,13 +399,13 @@ export function grantPoints(s:Store,u:User,classId:string,amount:number,courseId
  const total=roundPoints(n*recipients.length),teacher=s.personal[actor.id];
  if(!recipients.length||!teacher||Math.min(teacher.points,spendablePoints(teacher.ledger))<total)return s;
  const parts=debitParts(teacher.ledger,total);if(!parts)return s;
- const batch=grantId,grantTime=new Date().toISOString(),teacherTime=teacher.ledger.reduce((n,l)=>Math.max(n,l.id+1),Date.now());
- const personal={...s.personal,[actor.id]:{...teacher,points:roundPoints(teacher.points-total),ledger:[{id:teacherTime,amount:-total,reason:'教师分配学生积分 · '+(course?.name||cls.name),classId,grantTime,grantCourseId:course.id,courseId:undefined,grantId:undefined,allocationId:batch,walletParts:parts},...teacher.ledger]}};let count=0;
+ const batch=grantId,grantTime=new Date().toISOString(),teacherTime=nextLedgerId(teacher.ledger);
+ const personal={...s.personal,[actor.id]:{...teacher,points:roundPoints(teacher.points-total),ledger:prependLedger(teacher.ledger,{id:teacherTime,amount:-total,reason:reasons?.outgoing??'教师分配学生积分 · '+(course?.name||cls.name),classId,grantTime,grantCourseId:course.id,courseId:undefined,grantId:undefined,allocationId:batch,walletParts:parts})}};let count=0;
  for(const id of recipients){
   const p=personal[id]||emptyPersonal(),next=roundPoints(p.points+n);
   if(!Number.isFinite(next)||next>Number.MAX_SAFE_INTEGER/10000)return s;
-  const timestamp=p.ledger.reduce((n,l)=>Math.max(n,l.id+1),Date.now());
-  personal[id]={...p,points:next,ledger:[{id:timestamp,amount:n,reason:'教师发放实验积分 · '+course.name,classId:cls.id,courseId:course.id,grantTime,grantId:batch},...p.ledger]};count++;
+  const timestamp=nextLedgerId(p.ledger);
+  personal[id]={...p,points:next,ledger:prependLedger(p.ledger,{id:timestamp,amount:n,reason:reasons?.incoming??'教师发放实验积分 · '+course.name,classId:cls.id,courseId:course.id,grantTime,grantId:batch})};count++;
  }
  return count?audit({...s,personal},actor,'发放实验积分 '+(course?.name||cls.name)+' / '+count+'人'):s
 }
