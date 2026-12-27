@@ -1024,15 +1024,18 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
 }
 // Authentication, configuration and wallet storage are server-side. No provider key is returned.
 export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
- let memory;
- return async function handle(req){
+ let memory,closing,notifyIdle,active=0;
+ async function handle(req){
   const origin=req.headers.origin,allowed=env.SKILL_ALLOWED_ORIGIN;
   const baseHeaders={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
   if(origin&&origin===allowed){
    baseHeaders['Access-Control-Allow-Origin']=origin;baseHeaders['Access-Control-Allow-Credentials']='true';
    baseHeaders['Access-Control-Allow-Headers']='Content-Type, Authorization';baseHeaders['Access-Control-Allow-Methods']='GET, POST, OPTIONS';
   }
+  // Account for the entire request, including the lazy import before SQLite opens.
+  active++;
   try{
+   if(closing)throw fail(503,'技能服务正在关闭。');
    const headers=baseHeaders;
    if(origin){
     if(!allowed||origin!==allowed)throw fail(403,'请求来源未获授权。');
@@ -1198,8 +1201,15 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    }
   }catch(e){
    return {status:e.status||503,headers:baseHeaders,body:{error:e.status?e.message:'技能服务暂时不可用，请联系管理员。'}};
+  }finally{
+   if(--active===0)notifyIdle?.();
   }
- };
+ }
+ handle.close=()=>closing??=(async()=>{
+  if(active)await new Promise(resolve=>{notifyIdle=resolve});
+  memory?.close();
+ })();
+ return handle;
 }
 import {studioTextKinds,studioSystem,studioCardsIssue,studioOutputTokens} from '../shared/studio-format.mjs';
 import {teachingSystem,normalizeTeachingOutput,validTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';

@@ -3,13 +3,21 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fixture,admin,alice,teacher} from './memory-fixture.mjs';
+import {fixture,admin,alice,teacher,env,token} from './memory-fixture.mjs';
+import {createProductionServer} from '../server/production.mjs';
 const prefs={auto:true,read:true,disabled:[]};
 const message='讲解一下导数';
+function memory(t,{persistent,beforeFetch}={}){
+ const dir=persistent&&mkdtempSync(join(tmpdir(),'memory-'));
+ const f=fixture(dir?join(dir,'db.sqlite'):':memory:',beforeFetch);
+ t.after(async()=>{
+  await f.close();
+  if(dir)rmSync(dir,{recursive:true,force:true});
+ });
+ return f;
+}
 test('authenticated persistent memory: filtered cosine, ranking, extraction, no cross-owner or temporary recall',async t=>{
- const dir=mkdtempSync(join(tmpdir(),'memory-'));
- t.after(()=>rmSync(dir,{recursive:true,force:true}));
- const f=fixture(join(dir,'db.sqlite')),req=f.request;
+ const f=memory(t,{persistent:true}),req=f.request;
  await f.configure();
  assert.equal((await req(alice,'state',{owner:'T001'})).status,403);
  assert.equal((await req({...alice,permissions:[]},'state')).status,403);
@@ -24,7 +32,9 @@ test('authenticated persistent memory: filtered cosine, ranking, extraction, no 
  assert.equal((await req(alice,'save',personal)).status,409);
  assert.equal((await req(alice,'chat',{message})).body.refs.length,0);
  await req(alice,'prefs',prefs);
- f.restart();
+ const previous=f.handle;
+ await f.restart();
+ assert.equal((await previous({method:'POST',headers:{},body:{action:'memory'}})).status,503);
  assert.equal((await req(alice,'state')).body.rows.length,6);
  const chat=(await req(alice,'chat',{message,model:'forged'})).body;
  assert.equal(chat.refs.length,1);assert.equal(chat.answer,'根据偏好先举例');
@@ -41,8 +51,75 @@ test('authenticated persistent memory: filtered cosine, ranking, extraction, no 
  await req(admin,'',{action:'provider-clear',provider:'OpenAI'});
  assert.equal((await req(alice,'chat',{message})).status,409);
 });
-test('governance hides bodies until approval and invalidates access on edit or revocation',async()=>{
- const f=fixture(),req=f.request;await f.configure();
+test('shutdown drains a request entering the lazy import and never reopens a closed gateway',async t=>{
+ const f=memory(t,{persistent:true});
+ const state=f.request(alice,'state');
+ const closed=f.close();
+ assert.equal((await state).status,200);
+ await closed;
+ assert.equal((await f.request(alice,'state')).status,503);
+});
+
+test('shutdown waits for the last model call, declines new work and keeps the committed write after restart',{timeout:10000},async t=>{
+ const entered=Promise.withResolvers(),release=Promise.withResolvers();
+ const otherEntered=Promise.withResolvers(),otherRelease=Promise.withResolvers();
+ const content='重启后仍记得这个例子';
+ const f=memory(t,{persistent:true,async beforeFetch(data){
+  if(data.input===content){entered.resolve();return release.promise}
+  if(data.input==='对照请求'){otherEntered.resolve();await otherRelease.promise;throw Error('fixture model unavailable')}
+ }});
+ await f.configure();
+ const save=f.request(alice,'save',{scope:'personal',content});
+ const other=f.request(teacher,'save',{scope:'personal',content:'对照请求'});
+ let done=false,drain;
+ try{
+  await Promise.all([entered.promise,otherEntered.promise]);
+  const closing=f.close();
+  assert.equal(f.close(),closing);
+  drain=closing.then(()=>{done=true});
+  assert.equal((await f.request(teacher,'state')).status,503);
+  otherRelease.resolve();
+  assert.equal((await other).status,502);
+  assert.equal(done,false);
+ }finally{otherRelease.resolve();release.resolve()}
+ assert.equal((await save).status,200);
+ await drain;
+ assert.equal(done,true);
+ await f.restart();
+ assert.deepEqual((await f.request(alice,'state')).body.rows.map(r=>r.content),[content]);
+ assert.deepEqual((await f.request(teacher,'state')).body.rows,[]);
+});
+
+test('the HTTP server leaves an externally shared gateway under its owner’s control',async t=>{
+ const f=memory(t);
+ const server=createProductionServer({env,gateway:f.handle});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ try{assert.equal((await f.request(alice,'state')).status,200)}
+ finally{await server[Symbol.asyncDispose]()}
+ assert.equal((await f.request(alice,'state')).status,200);
+});
+
+test('production HTTP shutdown and a rejected identity realm both release the SQLite file',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'memory-http-')),file=join(dir,'db.sqlite');
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ for(const [audience,status] of [[env.SKILL_SESSION_AUDIENCE,200],['different-realm',503]]){
+  const server=createProductionServer({env:{...env,MEMORY_DB:file,SKILL_SESSION_AUDIENCE:audience},redis:async()=>null});
+  try{
+   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+   const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/skill-gateway',{
+    method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token(alice.role,alice.sub,alice.permissions,audience)},
+    body:JSON.stringify({action:'memory',op:'state',role:alice.role,owner:alice.sub})
+   });
+   const body=await response.json();
+   assert.equal(response.status,status);
+   if(status===503)assert.match(body.error,/身份域/);
+   else assert.equal(body.uid,alice.sub);
+  }finally{await server[Symbol.asyncDispose]()}
+ }
+});
+
+test('governance hides bodies until approval and invalidates access on edit or revocation',async t=>{
+ const f=memory(t),req=f.request;await f.configure();
  const {id}=(await req(alice,'save',{scope:'personal',content:'个人教学偏好'})).body;
  assert.ok(!JSON.stringify((await req(admin,'state')).body).includes('个人教学偏好'));
  const ask=async()=>{
@@ -66,8 +143,8 @@ test('governance hides bodies until approval and invalidates access on edit or r
  assert.equal((await req(alice,'state')).body.rows.length,0);
 });
 
-test('model revisions isolate indexes and failed publication preserves the active route',async()=>{
- const f=fixture(),req=f.request;await f.configure();
+test('model revisions isolate indexes and failed publication preserves the active route',async t=>{
+ const f=memory(t),req=f.request;await f.configure();
  await req(alice,'prefs',prefs);
  await req(alice,'save',{content:'使用生活案例',scope:'personal'});
  const revision=(await req(admin,'state')).body.revision;
@@ -84,8 +161,8 @@ test('model revisions isolate indexes and failed publication preserves the activ
  assert.equal((await req(alice,'chat',{message})).status,429);
 });
 
-test('session, course and relationship scopes require exact match; turning recall off takes effect immediately',async()=>{
- const f=fixture(),req=f.request;await f.configure();
+test('session, course and relationship scopes require exact match; turning recall off takes effect immediately',async t=>{
+ const f=memory(t),req=f.request;await f.configure();
  await req(alice,'prefs',prefs);
  for(const [scope,space] of [['session','session:1'],['course','course:3'],['relation','relation:avatar:2']]){
   const row=await req(alice,'save',{scope,space,content:'讲解思路'});
