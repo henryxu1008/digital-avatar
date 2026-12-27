@@ -1,4 +1,78 @@
 export const extraTranslations=`
+确认人格变更|Confirm personality changes
+保存后分身人格立即更新。所选已发布商品的人格变更将提交师生商品审核。|Saving updates your avatar immediately. Changes to the selected products go to the teacher and student product review queue.
+审核通过前，商品继续使用原人格。未勾选商品和已送审版本保持不变。|Published products keep their current personality until approval. Unselected products and their pending reviews stay unchanged.
+取消全选|Deselect all
+选择需变更商品|Select products with changes
+· 已一致|· Up to date
+暂无已发布商品。|No published products yet.
+查看本次人格配置|View proposed personality
+已有待审变更可在下方人格审核记录中撤回。再次提交会替换对应的待审版本。|You can withdraw pending changes in the review history below. Resubmitting replaces the pending version for each selected product.
+人格内容触发平台安全规则，请修改后保存。|This personality conflicts with platform safety rules. Revise it before saving.
+返回修改|Back to editing
+保存并提交商品审核|Save and submit for review
+确认保存人格|Save personality
+所选商品已有待审人格变更。继续后将替换待审版本，线上版本保持不变。是否继续？|Some selected products have pending personality changes. Continuing replaces those submissions and keeps the published versions unchanged. Continue?
+人格已保存，所选商品变更已提交审核|Personality saved. Changes to the selected products were submitted for review.
+人格已保存|Personality saved.
+未保存，请检查安全规则及最新商品状态。|Could not save. Check the safety rules and the current product status.
+人格同步与复核记录|Personality sync and review history
+· 人格审核历史|· Personality review history
+撤回此商品的人格变更？|Withdraw this product’s personality changes?
+已撤回人格变更|Personality changes withdrawn.
+撤回变更|Withdraw changes
+查看当时配置|View settings at the time
+· 已回退|· Undone
+回退此版本|Undo this change
+当前未保存的人格修改将被替换。回退此版本及本次同步的服务人格？|This will replace your unsaved edits. Undo this change for the avatar and all services updated with it?
+回退此版本及本次同步的服务人格？|Undo this change for the avatar and all services updated with it?
+人格版本已回退|Previous personality restored.
+旧版人格复核 ·|Legacy personality review ·
+旧版申请可撤回，随后在商品流程重新提交。|You can withdraw a legacy request and resubmit it through the product review process.
+查看提交内容|View submission
+载入提交内容将替换当前未保存的人格修改，是否继续？|Loading this submission replaces your unsaved personality edits. Continue?
+载入编辑|Load for editing
+撤回此复核申请？已发布服务保持原版本。|Withdraw this review request? Published services will keep their current versions.
+已撤回复核申请|Review request withdrawn.
+撤回复核|Withdraw request
+分身或关联服务已发生后续变更时，旧版本无法直接回退。|You cannot restore an earlier version if the avatar or a linked service has changed since then.
+记录不存在或无权操作。|This record is unavailable or you do not have permission to change it.
+此记录已经回退。|This change has already been undone.
+分身已有后续同步记录，请先处理最新记录。|A newer sync exists for this avatar. Handle the latest change first.
+分身人格已有后续修改。|The avatar’s personality has changed since this update.
+原版本已触发当前安全规则。|The previous version conflicts with current safety rules.
+关联服务状态或版本已有变化。|The status or version of a linked service has changed.
+审核未通过|Not approved
+已通过|Approved
+已撤回|Withdrawn
+已替换|Replaced
+待处理|Pending
+已驳回|Rejected
+人格版本 ·|Personality version ·
+身份设定|Identity
+价值观|Values
+沟通风格|Communication style
+行为边界|Behavioral boundaries
+分身是谁，主要承担什么角色？|Who is the avatar and what is its main role?
+例如：人工智能课程学习伙伴|For example, a study partner for an AI course
+分身在思考和判断时遵循哪些原则？|What principles guide the avatar’s reasoning and decisions?
+例如：准确、尊重、独立思考|For example, accuracy, respect and independent thinking
+希望分身以什么方式交流？|How should the avatar communicate?
+例如：循序渐进，结合案例讲解|For example, explain step by step with examples
+明确分身不应该做哪些事情。|Specify what the avatar should never do.
+例如：尊重隐私，不代替本人完成考核|For example, respect privacy and never take assessments for me
+请填写身份设定|Enter the avatar’s identity.
+请填写价值观|Enter the avatar’s values.
+请填写沟通风格|Enter the avatar’s communication style.
+请填写行为边界|Enter the avatar’s behavioral boundaries.
+人格配置已在其他页面更新，请重新确认后修改。|The personality changed in another tab. Review it before editing.
+人格|Personality
+定义分身的角色、价值观、沟通方式和行为原则。|Define the avatar’s role, values, communication style and behavior.
+取消修改|Discard changes
+当前配置尚未保存，是否放弃修改？|Discard unsaved changes to these settings?
+数据已在其他页面更新，请重新确认后操作。|The data changed in another tab. Review it before continuing.
+未保存，请检查输入及权限|Could not save. Check your input and permissions.
+浏览器存储空间不足，配置未保存|The browser is out of storage space. Your settings were not saved.
 当前服务仅提供学情汇总，暂不支持时间线和实验统计。|Only the study summary is available on this server. The timeline and experiment statistics are unavailable.
 当前服务仅提供班级汇总，暂不支持查看指定学生的个人学情。|This server only provides class summaries. Individual student reports are unavailable.
 返回全班学情|Back to class report

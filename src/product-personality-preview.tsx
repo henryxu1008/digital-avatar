@@ -1,3 +1,5 @@
+import {translate as tr} from './i18n';
+import {personalityFields} from './personality-fields';
 import {providerKey} from './provider-catalog';
 import {useEffect,useRef,useState} from 'react';
 import type {Store,User} from './identity';
@@ -14,7 +16,7 @@ import {persistEditorStore} from './local-persistence';
 
 export function PersonalitySummary({personality}:{personality:PersonalitySnapshot}){
  return <div className="personality-summary"><p className="muted">人格版本 · {personality.version}</p>
- <dl>{([['身份设定',personality.identity],['价值观',personality.values],['沟通风格',personality.style],['行为边界',personality.boundaries]]).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></div>;
+ <dl>{personalityFields.map(({key,label})=><div key={key}><dt>{tr(label)}</dt><dd>{personality[key]}</dd></div>)}</dl></div>;
 }
 
 export function ProductPersonalityPreview({store,user,product,setStore}:{store:Store;user:User;product:TrainingProductInput;setStore:Dispatch<SetStateAction<Store>>}){

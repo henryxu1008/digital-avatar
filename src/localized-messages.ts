@@ -1,6 +1,11 @@
 import type {Language} from './i18n';
 
 const messages:Record<string,Record<Language,string>>={
+ personalityPublished:{zh:'关联的已发布商品（{count}）',en:'Published products ({count})'},
+ personalitySelected:{zh:'本次涉及 {count} 件商品',en:'Products selected: {count}'},
+ personalityServices:{zh:'{count} 件服务',en:'Services affected: {count}'},
+ personalityRevision:{zh:' · 变更{status}',en:' · Change: {status}'},
+ personalityChange:{zh:'人格变更 {status}',en:'Personality change: {status}'},
  graphStats:{zh:'{nodes} 个节点 · {links} 条关系',en:'Nodes: {nodes} · Links: {links}'},
  graphEditPoint:{zh:'编辑知识点 {name}',en:'Edit topic {name}'},
  graphRemovePoint:{zh:'删除知识点 {name}',en:'Delete topic {name}'},
