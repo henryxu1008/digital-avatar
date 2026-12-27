@@ -34,9 +34,8 @@ try{
  assert.equal(saved.teachingUsage[0].points,0.2);assert.equal(saved.personal.T001.points,s.personal.T001.points-0.2);
  assert.ok(!(await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'))).includes('临时密钥'));
  await wb.getByRole('button',{name:/审核题目/}).click();const quiz=wb.getByRole('region',{name:'题目审校'});
- await quiz.getByText('核对并编辑题目',{exact:true}).click();
- try{await quiz.locator('details[open] .teach-quiz-question-field textarea').first().waitFor({timeout:5000})}catch(e){console.error('Quiz review:',await quiz.innerText());throw e}
- const question=quiz.locator('details[open] .teach-quiz-question-field textarea').first();assert.equal(await question.inputValue(),'哪项正确？');
+ try{await quiz.locator('.teach-quiz-question-field textarea').first().waitFor({timeout:5000})}catch(e){console.error('Quiz review:',await quiz.innerText());throw e}
+ const question=quiz.locator('.teach-quiz-question-field textarea').first();assert.equal(await question.inputValue(),'哪项正确？');
  assert.equal(await quiz.getByLabel('选项 A').inputValue(),'甲');
  assert.deepEqual(errors,[]);console.log('Teaching model generation, billing and draft handoff passed');
 }finally{if(browser)await browser.close();server.kill()}

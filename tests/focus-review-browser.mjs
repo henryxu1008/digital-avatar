@@ -42,7 +42,7 @@ try{
   await page.getByRole('button',{name:'查看错题与薄弱点'}).click();
  const prompt=await page.getByLabel('学习问题').inputValue();
  assert.match(prompt,/待巩固知识点/);
- assert.match(prompt,/课程资料/);
+ assert.match(prompt,/已选资料/);
  assert.deepEqual(errors,[]);
  console.log('Focused review browser flow passed');
 }finally{if(browser)await browser.close();server.kill()}

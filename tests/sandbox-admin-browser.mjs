@@ -89,7 +89,7 @@ try{
  await admin.getByRole('table').getByText('已完成',{exact:true}).waitFor();
  await owner.goto('http://127.0.0.1:5497/#/教师端/沙盒工作区');
  await owner.locator('summary').filter({hasText:'执行服务连接'}).click();
- await owner.getByLabel('本人执行服务令牌').fill(tokens.T001);
+ await owner.getByLabel('执行服务令牌').fill(tokens.T001);
  await button(owner,'连接执行服务').click();
  await button(owner.getByRole('row').filter({hasText:'report.txt'}),'查看').click();
  const dialog=owner.getByRole('dialog',{name:'沙盒产物详情'});

@@ -28,7 +28,7 @@ try{
  assert.equal(saved.studyInterventions[0].studentId,'S001');
  await page.getByRole('button',{name:'返回学情分析',exact:false}).click();
  await page.getByRole('heading',{name:'学习数据概览'}).waitFor();
- assert.equal(await page.getByLabel('分析范围').inputValue(),'1');
+ assert.equal(await page.locator('label.tsa-course-select select').inputValue(),'1');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的学情'));await page.reload();
  await page.getByRole('button',{name:'去处理',exact:true}).first().click();

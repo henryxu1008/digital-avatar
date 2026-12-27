@@ -46,11 +46,11 @@ try{
  assert.equal(await workspace.getByLabel('选择模型').count(),0);
  let leaveWarning='';page.once('dialog',async warning=>{leaveWarning=warning.message();await warning.dismiss()});
  await workspace.getByRole('button',{name:'新建会话'}).click();
- assert.match(leaveWarning,/正在生成/);
+ assert.match(leaveWarning,/继续在后台生成/);
  assert.equal(await workspace.getByRole('button',{name:'停止等待'}).isVisible(),true);
  let logoutWarning='';page.once('dialog',async warning=>{logoutWarning=warning.message();await warning.dismiss()});
  await page.getByRole('button',{name:'退出登录'}).click();
- assert.match(logoutWarning,/正在生成/);
+ assert.match(logoutWarning,/继续在后台生成/);
  release();
  await workspace.getByText('模型回复',{exact:true}).waitFor();
 

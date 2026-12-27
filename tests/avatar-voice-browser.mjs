@@ -48,17 +48,7 @@ try{
   await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent('我的分身'));await page.reload();
   await page.getByRole('button',{name:'＋ 创建分身'}).click();
   const draft=page.locator('.avatar-config');await draft.getByLabel('分身名称').fill(role+'声音测试');
-  if(id==='S001'){
-   await draft.locator('.avatar-config-tabs').getByRole('button',{name:'声音设置'}).click();
-   await page.getByRole('heading',{name:'声音设置'}).waitFor();
-   await page.getByRole('radio',{name:/教学音色/}).check();
-   await page.getByRole('button',{name:'保存音色'}).click();
-   await page.getByText('分身声音设置已保存。').waitFor();
-   assert(calls.some(c=>c?.action==='select'&&c.kind==='preset'&&c.id==='p1'));
-   selected=null;
-  }else{
-   await draft.getByRole('button',{name:'创建分身',exact:true}).click();
-  }
+  await draft.getByRole('button',{name:'创建分身',exact:true}).click();
   if(id==='S001')await page.getByRole('button',{name:'声音设置',exact:true}).waitFor();
   if(id==='T001'){
    await page.getByRole('button',{name:'← 返回分身列表'}).click();

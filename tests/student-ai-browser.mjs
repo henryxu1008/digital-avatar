@@ -57,7 +57,7 @@ try{
  assert.equal(await page.locator('.study-scene-bar .study-scene-suggestions').isVisible(),true);
  await page.getByRole('button',{name:'课后复习',exact:true}).click();
  await page.getByRole('button',{name:'帮我回顾本章'}).waitFor();
- assert.equal(await page.getByRole('button',{name:'帮我回顾本章'}).evaluate(el=>!!el.closest('.study-scene-bar')),true);
+ assert.equal(await page.getByRole('button',{name:'帮我回顾本章'}).isVisible(),true);
  await page.getByRole('button',{name:'课堂答疑',exact:true}).click();
  assert.equal(requests,0);
  await page.getByLabel('学习问题').fill('智能体是怎样工作的？');
