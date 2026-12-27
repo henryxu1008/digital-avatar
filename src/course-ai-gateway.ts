@@ -1,10 +1,10 @@
-export type CourseAIConfig={modelId:number;model:string;revision:number;enabled:boolean;inputRate:string;outputRate:string;kind?:string;endpoint?:string;hasKey?:boolean};
+export type CourseAIConfig={modelId:number;model:string;revision:number;enabled:boolean;inputRate:string;outputRate:string;kind?:string;endpoint?:string;hasKey?:boolean;studioBatch?:boolean};
 
 // A 423 is returned before model execution when another account task owns the wallet.
 const retryableBusy=(action:string,status:number,message:unknown)=>
  ['course-ai-quiz','course-ai-studio'].includes(action)&&status===423&&typeof message==='string'&&
  /当前账户已有(?:对话|模型)任务/.test(message);
-function waitForAccount(ms:number,signal?:AbortSignal):Promise<void>{
+export function waitForAccount(ms:number,signal?:AbortSignal):Promise<void>{
  return new Promise((resolve,reject)=>{
   if(signal?.aborted){reject(signal.reason);return}
   const abort=()=>{clearTimeout(timer);reject(signal?.reason)};
@@ -49,6 +49,6 @@ export async function courseAIConfig(modelId:number,signal?:AbortSignal){
  return (await courseAIGateway<{config:CourseAIConfig|null}>('course-ai-status',{modelId},signal)).config;
 }
 export async function courseAIAvailable(signal?:AbortSignal,options?:GatewayOptions){
- return courseAIGateway<{managed:boolean;configs:CourseAIConfig[]}>('course-ai-available',{},signal,options);
+ return courseAIGateway<{managed:boolean;configs:CourseAIConfig[];studioBatch?:boolean}>('course-ai-available',{},signal,options);
 }
 

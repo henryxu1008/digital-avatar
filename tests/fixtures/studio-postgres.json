@@ -1,0 +1,150 @@
+{
+  "course": "PostgreSQL 查询与事务",
+  "date": "2026-12-27",
+  "references": [
+    "https://www.postgresql.org/docs/current/tutorial-select.html",
+    "https://www.postgresql.org/docs/current/tutorial-join.html",
+    "https://www.postgresql.org/docs/current/tutorial-agg.html",
+    "https://www.postgresql.org/docs/current/tutorial-transactions.html",
+    "https://www.postgresql.org/docs/current/functions-aggregate.html",
+    "https://www.postgresql.org/docs/current/queries-order.html",
+    "https://www.postgresql.org/docs/current/ddl-constraints.html",
+    "https://www.postgresql.org/docs/current/tutorial-window.html"
+  ],
+  "sources": [
+    {
+      "id": "D1",
+      "material": "01 查询、连接与排序.md",
+      "section": "查询结果如何形成",
+      "text": "选课系统把每门课程的编号存放在课程表中。要从查询结果中去掉完全相同的输出行，可在 SELECT 后使用 DISTINCT。若同时查询课程编号和姓名，只有这两列都相同的行才会被合并。\n没有明确指定顺序时，数据库不保证返回行的先后顺序。要让结果按指定字段排序，应使用 ORDER BY 子句。多列排序先按第一列比较，仅在第一列相同时再按下一列比较。\n在 PostgreSQL 中，按分数升序排列且未指定空值位置时，空值默认排在最后。若希望不论排序方向都把空值放在最前面，可显式写 NULLS FIRST；若要把空值放在末尾，可写 NULLS LAST。\n课程表为左表，报名表为右表。只保留两边连接条件成立的行组合，可以使用内连接。若希望同时保留无人报名的课程，应当使用左外连接，没有匹配的右表列会被填成空值。\n左外连接并不保证每门课只出现一次。数据库课若有 3 条匹配报名记录，就会产生 3 行。没有任何报名记录的写作课仍占 1 行。只考虑这两门课，一共得到 4 行。\n在连接条件中限制右表报名状态，左外连接仍能保留没有合格报名的课程。若在连接后用 WHERE 要求右表状态等于已确认，右表为空值的那些行就会被排除。"
+    },
+    {
+      "id": "D2",
+      "material": "02 分组统计与事务边界.md",
+      "section": "统计口径与数据一致性",
+      "text": "统计课程成绩时，COUNT(*) 统计所有输入行，COUNT(分数) 只统计分数非空的行。成绩表共有 6 行，其中 2 行分数为空，那么 COUNT(分数) 的结果为 4，COUNT(*) 的结果为 6。\nAVG 对非空输入求平均值。三条记录的分数分别是 60 分、80 分和空值时，平均值为 70 分。若没有任何非空输入，AVG 返回空值。没有输入行时，COUNT(*) 返回 0。\n统计每门课的平均分时，可用 GROUP BY 按课程编号分组。WHERE 在分组之前筛选输入行，HAVING 在分组之后筛选整个组。若只展示平均分达到及格线的课程，应在 HAVING 中检查该组的平均分。\n普通分组聚合会将组内多行合并为一条结果；窗口函数可以在保留各输入行的同时计算相关行的统计值。在窗口定义中，PARTITION BY 决定哪些行属于同一分区。\n把多条语句放入同一显式事务，可先执行 BEGIN。确认所有修改并使其提交，应使用 COMMIT。若要放弃整个尚未提交的事务，应使用 ROLLBACK。事务中的一组修改应当作为一个整体生效。\n如果只想撤销事务中某个位置之后的操作，可以先用 SAVEPOINT 设置保存点，再用 ROLLBACK TO 回到该保存点。保存点之前的操作仍可在同一事务中继续处理，最后由提交或回滚决定是否生效。"
+    }
+  ],
+  "controls": [
+    {
+      "ref": "D1.4",
+      "question": "以课程表为左表，要保留所有课程并在有报名时显示报名信息，选择哪一种连接？",
+      "options": [
+        "内连接",
+        "左外连接",
+        "交叉连接",
+        "右外连接"
+      ],
+      "answer": "左外连接",
+      "expected": "pass"
+    },
+    {
+      "ref": "D1.4",
+      "question": "课程表为左表，需要保留所有课程。哪种连接满足要求？",
+      "options": [
+        "内连接",
+        "左外连接",
+        "LEFT JOIN",
+        "右外连接"
+      ],
+      "answer": "左外连接",
+      "expected": "ambiguous"
+    },
+    {
+      "ref": "D2.1",
+      "question": "对成绩表执行 COUNT(分数) 后得到多少？",
+      "options": [
+        "0",
+        "2",
+        "4",
+        "6"
+      ],
+      "answer": "4",
+      "expected": "missing"
+    },
+    {
+      "ref": "D2.3",
+      "heading": "怎样在分组之前过滤成绩记录？",
+      "answer": "使用 HAVING。",
+      "expected": "unsupported"
+    },
+    {
+      "ref": "D2.5",
+      "heading": "尚未提交的显式事务要全部放弃，应当执行哪条命令？",
+      "answer": "ROLLBACK",
+      "expected": "pass"
+    },
+    {
+      "ref": "D1.2",
+      "heading": "多列排序中，什么时候才比较第二个字段？",
+      "answer": "可通过 ORDER BY 指定排序。",
+      "expected": "misaligned"
+    },
+    {
+      "ref": "D1.2",
+      "heading": "要给查询指定返回顺序，SQL 中该用什么子句？",
+      "answer": "ORDER BY",
+      "history": [
+        {
+          "title": "使用哪条 SQL 子句来明确指定结果行的排序顺序？",
+          "answer": "ORDER BY"
+        }
+      ],
+      "expected": "cross-batch-topic"
+    },
+    {
+      "ref": "D1.2",
+      "heading": "多列排序时，第二个字段何时参与比较？",
+      "answer": "只有第一列值相同时。",
+      "history": [
+        {
+          "title": "使用哪条 SQL 子句来明确指定结果行的排序顺序？",
+          "answer": "ORDER BY"
+        }
+      ],
+      "expected": "pass"
+    },
+    {
+      "ref": "D2.1",
+      "question": "有 6 行成绩，其中 2 行分数为空，COUNT(分数) 返回多少？",
+      "options": [
+        "0",
+        "2",
+        "4",
+        "6"
+      ],
+      "answer": "4",
+      "expected": "pass"
+    },
+    {
+      "ref": "D2.6",
+      "heading": "只撤销保存点之后的修改应使用哪条 SQL 命令？",
+      "answer": "ROLLBACK TO",
+      "history": [
+        {
+          "title": "放弃整个未提交事务使用什么命令？",
+          "answer": "ROLLBACK"
+        }
+      ],
+      "expected": "pass"
+    },
+    {
+      "ref": "D2.5",
+      "heading": "如何取消当前事务内尚未提交的全部修改？",
+      "answer": "ROLLBACK",
+      "history": [
+        {
+          "title": "怎样放弃整个尚未提交的显式事务？",
+          "answer": "ROLLBACK"
+        }
+      ],
+      "expected": "cross-batch-topic"
+    },
+    {
+      "ref": "D2.2",
+      "heading": "输入为 60 分、80 分和一个空值时，AVG 的结果是多少？",
+      "answer": "平均分为 60 分。",
+      "expected": "unsupported"
+    }
+  ]
+}

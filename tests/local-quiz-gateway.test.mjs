@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {courseLease} from './course-lease-fixture.mjs';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
 import {createHmac} from 'node:crypto';
@@ -26,6 +27,8 @@ test('local quiz bridge authorizes, releases failed holds and settles once',{ski
   if(op==='EXPIRE')return 1;
   if(op==='EVAL'){
    const [script,n,...args]=a;
+   const leased=courseLease(data,script,args);
+   if(leased!==undefined)return leased;
    if(script.includes('skill-configure')){const [key,,revision,value]=args;const old=JSON.parse(data.get(key)||'null');if((old?.revision||0)!==revision)return 0;data.set(key,value);return 1}
    if(script.includes('skill-reserve')){const [wallet,hold,now,units,value]=args;if(data.has(hold))return -1;const balance=Number(data.get(wallet)||0);if(balance<units)return 0;data.set(wallet,String(balance-units));data.set(hold,value);return 1}
    if(script.includes('skill-release')){const [wallet,hold,id]=args,h=JSON.parse(data.get(hold)||'null');if(h?.id===id){data.set(wallet,String(Number(data.get(wallet)||0)+h.units));data.delete(hold)}return 1}

@@ -63,7 +63,9 @@ function normalizeFlashcardData(data,sources){
   const text=typeof card?.text==='string'?card.text:typeof card?.answer==='string'?card.answer:typeof card?.content==='string'?card.content:'';
   const sourceId=typeof card?.source==='string'?card.source.trim():sources.length===1?sources[0].id:'';
   const selected=sources.find(item=>item.id===sourceId);if(!heading.trim()||!text.trim()||!selected)return null;
-  const evidence=flashcardEvidence({heading,text},selected);if(!evidence)return null;
+  // Preserve explicit quotations for source validation. Guess a supporting
+  // sentence only for legacy cards that have no evidence field.
+  const evidence=Object.hasOwn(card,'evidence')?card.evidence:flashcardEvidence({heading,text},selected);
   cards.push({...card,heading:heading.trim(),text:text.trim(),source:sourceId,evidence});
  }
  return {cards};

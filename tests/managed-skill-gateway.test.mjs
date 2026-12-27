@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {courseLease} from './course-lease-fixture.mjs';
+import {studioRequest} from '../shared/studio-batch.mjs';
 import assert from 'node:assert/strict';
 import {createHash,createHmac,randomUUID} from 'node:crypto';
 import {createSkillGateway,parseSkillGatewayBody} from '../server/skill-gateway.mjs';
@@ -26,16 +28,8 @@ function memory(){
   if(op==='LRANGE')return (lists.get(a[0])||[]).slice(a[1],a[2]+1);
   if(op==='EVAL'){
    const [script,count,...args]=a;
-   if(script.includes('-- course-teaching-acquire')){
-    const [receipt,lock,value]=args;
-    if(data.has(receipt))return [2,data.get(receipt)];
-    if(data.has(lock))return [0];
-    data.set(lock,value);return [1];
-   }
-   if(script.includes('-- course-teaching-unlock')){
-    const [lock,value]=args;
-    return data.get(lock)===value?Number(data.delete(lock)):0;
-   }
+   const leased=courseLease(data,script,args);
+   if(leased!==undefined)return leased;
    if(script.includes('-- skill-configure')){
     const [key,history,revision,value,audit]=args,current=JSON.parse(data.get(key)||'null');
     if((current?.revision||0)!==revision)return 0;
@@ -442,7 +436,10 @@ test('general chat uses the platform catalog and settles once for a signed stude
  const handle=createSkillGateway({env,redis:measuredDb,fetcher:async(url,options)=>{
   calls++;assert.equal(url,'https://api.openai.com/v1/chat/completions');
   assert.equal(options.headers.Authorization,'Bearer platform-secret');
-  assert.deepEqual(JSON.parse(options.body).messages.slice(1),[{role:'user',content:'你好'}]);
+  const payload=JSON.parse(options.body);
+  assert.equal(payload.max_completion_tokens,1024);
+  assert.ok(!('max_tokens' in payload));
+  assert.deepEqual(payload.messages.slice(1),[{role:'user',content:'你好'}]);
   return Response.json({choices:[{message:{content:'你好，有什么可以帮你？'}}],usage:{prompt_tokens:1000,completion_tokens:500}});
  }});
  const manager=body=>handle(request('管理端','A001',body,['models:manage']));
@@ -711,11 +708,41 @@ test('published visitor chat uses the published rates and never exposes provider
 });
 
 
+test('Studio chooses the wire format by the registered endpoint, not the model name',async()=>{
+ const actor={role:'学生端',sub:'S001',courseIds:[1],iss:env.SKILL_SESSION_ISSUER};
+ for(const [endpoint,official] of [['https://api.openai.com/v1',true],['https://model.example/v1',false]]){
+  const {db,data}=memory();
+  const calls=[];
+  const handle=createSkillGateway({env:{...env,STUDIO_BATCH_SCHEMA_MODEL_IDS:'9'},redis:db,fetcher:async(url,opts)=>{
+   calls.push({url,body:JSON.parse(opts.body)});
+   const quiz={ref:'D1.1',answer:'测试集',question:'最终评估使用什么数据集？',
+    distractors:['训练集','验证集','候选集'],explanation:'测试集独立保留用于最终评估。'};
+   return Response.json({choices:[{message:{content:JSON.stringify({questions:[quiz]})}}],usage:{prompt_tokens:500,completion_tokens:100}});
+  }});
+  const manager=request('管理端','A001',{action:'course-ai-configure',modelId:9,revision:0,enabled:true,
+   config:{...config,endpoint,model:'gpt-5.4-mini'},apiKey:'fixture'},['models:manage']);
+  assert.equal((await handle(manager)).status,200);
+  data.set('wallet:units:S001','2000000');
+  const plan={id:randomUUID(),modelId:9,revision:1,courseId:1,kind:'自测题',count:1,goal:'',avoidQuestion:'',
+   sources:[{id:'D1',material:'教材.pdf',section:'第1页',text:'测试集独立保留用于最终评估。'}]};
+  await handle.studioStep(actor,studioRequest(plan,[]),async()=>{},false,{plan});
+  assert.equal(calls.length,1);
+  const [{url,body}]=calls;
+  assert.equal(url,endpoint+'/chat/completions');
+  assert.equal(body[official?'max_completion_tokens':'max_tokens'],2048);
+  assert.equal(Object.hasOwn(body,official?'max_tokens':'max_completion_tokens'),false);
+  const fields=body.response_format.json_schema.schema.properties.questions.items.properties;
+  assert.equal(Boolean(fields.answer.description),official);
+  assert.equal(Boolean(fields.question.description),official);
+ }
+});
+
 test('course quiz requires authorized course, validates questions and settles only valid generations',async()=>{
  const {db,data}=memory();let calls=0,invalid=false;
  const questions=Array.from({length:3},(_,i)=>({question:'知识点 '+i+' 的适用情境是什么？',options:['选项甲','选项乙','选项丙','选项丁'],correct:0,explanation:'依据课程原文的解释。',source:'D1',evidence:'课程原文用于解释知识点。'}));
  const handle=createSkillGateway({env,redis:db,fetcher:async(_url,options)=>{
   calls++;const body=JSON.parse(options.body);assert.equal(body.max_tokens,3072);assert.equal(body.enable_thinking,false);
+  assert.ok(!('max_completion_tokens' in body));
   return Response.json({choices:[{message:{content:JSON.stringify({questions:invalid?[questions[0],questions[0],questions[2]]:questions})}}],usage:{prompt_tokens:1000,completion_tokens:500}});
  }});
  const configResult=await handle(request('管理端','A001',{action:'course-ai-configure',modelId:9,revision:0,enabled:true,config:{...config,endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen3.5-plus'},apiKey:'platform-secret'},['models:manage']));
