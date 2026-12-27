@@ -425,7 +425,7 @@ export function sendStudyIntervention(s:Store,u:User,input:{courseId:number;stud
  if(!course||!cls||!message||message.length>6000||!['复习资料','定向答疑'].includes(input.kind)||input.material&&!course.materials.includes(input.material))return s;
  if(input.parentId&&!studyInterventionsFor(s,actor).some(t=>t.id===input.parentId&&t.courseId===course.id&&t.studentId===input.studentId&&!!t.completedAt))return s;
  if(input.parentId&&(s.studyInterventions||[]).some(t=>t.parentId===input.parentId))return s;
- const targets=cls.studentIds.filter(id=>(input.studentId==='全部'||id===input.studentId)&&s.users.some(x=>x.id===id&&x.status==='启用'&&x.role==='学生端'));
+ const targets=[...new Set(cls.studentIds)].filter(id=>(input.studentId==='全部'||id===input.studentId)&&s.users.some(x=>x.id===id&&x.status==='启用'&&x.role==='学生端'));
  if(!targets.length)return s;
  const records:StudyIntervention[]=targets.map(studentId=>({id:randomId(),courseId:course.id,studentId,teacherId:actor.id,kind:input.kind,message,material:input.material||undefined,parentId:input.parentId,createdAt:new Date().toISOString()}));
  return audit({...s,studyInterventions:[...records,...(s.studyInterventions||[])]},actor,'发布教学干预 '+course.name+' / '+targets.length+'人')
@@ -438,13 +438,22 @@ export function completeStudyIntervention(s:Store,u:User,id:string,feedback:stri
 }
 
 /** Local course demo: only current authorized sources and the student's own records. */
-export function visibleCourseChats(s:Store,user:User,courseId:number):CourseChat[]{
+export const studyInsightPromptPrefix='请根据以下匿名汇总数据分析课程学情';
+export const studyInsightPromptSeparator='\n\n匿名课程学情数据：';
+export const isCurrentStudyInsightText=(text:string)=>typeof text==='string'&&text.startsWith(studyInsightPromptPrefix)&&text.includes(studyInsightPromptSeparator);
+function verifiedStudyInsightReadback(s:Store,actor:User,courseId:number,m:CourseChat){
+ const usage=m.modelUsage,result=m.teachingResult,time=new Date(m.time);
+ return actor.role==='教师端'&&m.mode==='学情分析'&&Array.isArray(m.sources)&&m.sources.length===0&&isCurrentStudyInsightText(m.q)&&
+  !Object.keys(m.sourceVersions||{}).length&&!m.documentRef&&!m.qaRef&&!m.qaRequest&&!m.aiSources?.length&&!m.aiCitationKeys?.length&&
+  !!result&&typeof result.answer==='string'&&!!result.answer.trim()&&result.answer===m.a&&Array.isArray(result.citations)&&result.citations.length===0&&
+  !!usage&&!!usage.model&&Number.isFinite(usage.points)&&usage.points>=0&&Number.isSafeInteger(usage.inputTokens)&&usage.inputTokens>=0&&Number.isSafeInteger(usage.outputTokens)&&usage.outputTokens>=0&&Number.isFinite(time.getTime())&&
+  (s.teachingUsage||[]).some(t=>!!t.id&&t.userId===actor.id&&t.courseId===courseId&&t.time===time.toISOString()&&t.model===usage.model&&t.points===usage.points&&t.inputTokens===usage.inputTokens&&t.outputTokens===usage.outputTokens);
+}
+export function visibleCourseChats(s:Store,user:User,courseId:number,options?:{includeStudyInsight?:boolean}):CourseChat[]{
  const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role))return [];
  const course=scopedState(s,actor).courses.find(c=>c.id===courseId);if(!course)return [];
- return (s.personal[actor.id]?.courseChats||[]).filter(m=>{
-  const teacherInsight=actor.role==='教师端'&&m.mode==='学情分析'&&m.sources.length===0;
-  return m.courseId===courseId&&(teacherInsight||m.sources.length>0)&&m.sources.every(name=>course.materials.includes(name)&&(!m.sourceVersions?.[name]||course.materialAssets?.[name]?.id===m.sourceVersions[name]))&&(!m.documentRef||course.materialAssets?.[m.documentRef.material]?.id===m.documentRef.assetId);
- });
+ return (s.personal[actor.id]?.courseChats||[]).filter(m=>m.courseId===courseId&&(m.sources.length>0&&m.sources.every(name=>course.materials.includes(name)&&(!m.sourceVersions?.[name]||course.materialAssets?.[name]?.id===m.sourceVersions[name]))&&(!m.documentRef||course.materialAssets?.[m.documentRef.material]?.id===m.documentRef.assetId)||
+  options?.includeStudyInsight===true&&verifiedStudyInsightReadback(s,actor,courseId,m)));
 }
 export function visibleCourseSummaryTasks(s:Store,user:User):CourseSummaryTask[]{const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role))return [];return (s.personal[actor.id]?.courseSummaryTasks||[]).filter(t=>{const turns=visibleCourseChats(s,actor,t.courseId);return t.turnIds.length>0&&t.turnIds.every(id=>turns.some(m=>m.time===id))})}
 export function courseSummaryAutoSaveEnabled(s:Store,user:User,courseId:number){const actor=activeUser(s,user.id);return !!actor&&['学生端','教师端'].includes(actor.role)&&courseIds(s,actor).includes(courseId)&&!(s.personal[actor.id]?.disabledCourseSummaryIds||[]).includes(courseId)}

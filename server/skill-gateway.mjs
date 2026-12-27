@@ -104,7 +104,7 @@ function validateConfig(b){
 }
 function publicConfig(c){if(!c)return null;const {secret,...rest}=c;return {...rest,hasKey:!!secret}}
 function costUnits(c,input,output){return Math.round((input*Number(c.inputRate)+output*Number(c.outputRate))*10)}
-function estimatedUnits(c,request){return costUnits(c,Buffer.byteLength(c.policy.instructions+request,'utf8')+100,4096)}
+function estimatedUnits(c,request){return costUnits(c,Buffer.byteLength(c.policy.instructions+request,'utf8')+100,1024)}
 // One active reservation per wallet. Expired reservations are recovered on the next wallet access.
 export const recoverScript=`
 -- skill-recover
@@ -779,7 +779,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel){
  try{
   const unitsFor=(i,o)=>Math.max(1,Math.round((i*Number(serviceRates.inputRate)+o*Number(serviceRates.outputRate))*10));
   const exactKnowledgeRender=market&&b.context.includes('精确标题命中：以命中资料为底稿重构回答');
-  const maxTokens=exactKnowledgeRender?640:market?1800:4096,now=Date.now(),estimate=unitsFor(Buffer.byteLength(system+JSON.stringify(b.messages),'utf8')+256,maxTokens);
+  const maxTokens=exactKnowledgeRender?640:1024,now=Date.now(),estimate=unitsFor(Buffer.byteLength(system+JSON.stringify(b.messages),'utf8')+256,maxTokens);
   if(!review){
    const held=Number(await db(['EVAL',reserveScript,2,wallet,holdKey,now,estimate,JSON.stringify({id,units:estimate,expires:now+180000})]));
    if(held===-1)throw fail(423,'当前账户已有模型任务，请稍后重试。');
@@ -963,10 +963,11 @@ async function providerAction(b,actor,env,db,fetcher,onModel){
  const {secret,workspace}=JSON.parse(raw);
  const credential=decrypt(secret,env,id);
  if(b.action==='provider-chat'){
-  if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.model!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(b.model)||p.kind==='gemini'&&b.model.includes('/')||
+   const id=typeof b.id==='string'?b.id:'provider-'+randomBytes(12).toString('hex');
+   if(b.id!==undefined&&(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id))||typeof b.model!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(b.model)||p.kind==='gemini'&&b.model.includes('/')||
     typeof b.system!=='string'||typeof b.input!=='string'||!b.input.trim()||b.input.length+b.system.length>100000)throw fail(400,'模型或请求内容无效。');
   const endpoint=workspace&&p.region?'https://'+workspace+'.'+p.region+'.maas.aliyuncs.com/api/v1':p.endpoint;
-  const requestId=actor.sub+':'+b.id,receiptKey='provider-chat:receipt:'+requestId,partialKey='provider-chat:partial:'+requestId,lockKey='provider-chat:lock:'+requestId;
+   const requestId=actor.sub+':'+id,receiptKey='provider-chat:receipt:'+requestId,partialKey='provider-chat:partial:'+requestId,lockKey='provider-chat:lock:'+requestId;
   const digest=hash(JSON.stringify([p.name,b.model,b.system,b.input])).toString('hex'),previous=await db(['GET',receiptKey]);
   if(previous){const receipt=JSON.parse(previous);if(receipt.digest!==digest)throw fail(409,'请求编号已被使用。');return receipt.result}
   if(await db(['SET',lockKey,'1','NX','EX',180])!=='OK')throw fail(409,'请求正在处理中。');

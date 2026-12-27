@@ -65,6 +65,7 @@ export function productMountedKnowledge(s:Store,u:User,p:ProductScope){
 export function productKnowledgeIssue(s:Store,u:User,p:ProductScope){
  const grants=p.knowledgeGrants||[];
  if(!Array.isArray(grants))return '知识库授权格式无效。';
+ if(!grants.length)return;
  const options=productKnowledgeOptions(s,u,p),baseOptions=productKnowledgeBaseOptions(s,u,p),seen=new Set<string>();
  for(const g of grants){
   if(!g||typeof g.baseId!=='string'||typeof g.entryId!=='string'||typeof g.updatedAt!=='string')return '知识库授权格式无效。';
@@ -72,7 +73,11 @@ export function productKnowledgeIssue(s:Store,u:User,p:ProductScope){
   if(g.entryId==='*'&&!baseOptions.some(base=>base.id===g.baseId&&base.kind!=='不可用于公开服务'))return '整库授权已失效或超出分身范围，请重新选择。';
   // Ordinary mounted knowledge follows the current entry version. Public course releases
   // remain version-specific and need a fresh explicit release confirmation after edits.
-  if(g.entryId!=='*'&&g.publicReleaseConfirmedAt&&!options.some(o=>o.baseId===g.baseId&&o.entryId===g.entryId&&o.updatedAt===g.updatedAt))return '公开课程资料已更新或失效，请重新申请公开授权或移除该条目。';
+  if(g.entryId!=='*'){
+   const matching=options.find(o=>o.baseId===g.baseId&&o.entryId===g.entryId);
+   if(!matching||matching.updatedAt!==g.updatedAt)return g.publicReleaseConfirmedAt?'公开课程资料已更新或失效，请重新申请公开授权或移除该条目。':'所选知识资料已变更、停用或超出授权范围，请重新选择。';
+   if(matching.entry.sourceType==='课程资料'&&(!g.publicReleaseConfirmedAt||!Number.isFinite(Date.parse(g.publicReleaseConfirmedAt))))return '公开课程资料尚未完成审核确认。';
+  }
  }
 }
 function terms(text:string){
@@ -95,7 +100,7 @@ export function productKnowledgeMatches(s:Store,ownerId:string,p:ProductScope,qu
  const matches=options.filter(o=>{
   const currentGrants=grants.filter(g=>g.baseId===o.baseId&&g.entryId===o.entryId);
   const baseGranted=grants.some(g=>g.baseId===o.baseId&&g.entryId==='*')&&o.entry.sourceType!=='课程资料'&&!contentBlocked(s,o.entry.content,'公开发布');
-  const itemGranted=currentGrants.some(g=>g.publicReleaseConfirmedAt?g.updatedAt===o.updatedAt:true);
+  const itemGranted=currentGrants.some(g=>g.updatedAt===o.updatedAt);
   return itemGranted||baseGranted;
  })
   .flatMap(o=>knowledgeSegments(o.entry).map(segment=>{

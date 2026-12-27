@@ -47,7 +47,7 @@ export function isStudentTeacherQuizReview(question:string,mode:string){
 }
 export function studentAICandidates(s:Store,u:User,courseId:number,q:string,hits:DocumentHit[],courseAvatar?:CourseAvatarLink,options:{comprehensiveReview?:boolean}={}):StudentAICandidate[]{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===courseId);
- if(!actor||!['学生端','教师端'].includes(actor.role)||!course||!courseIds(s,actor).includes(courseId))return [];
+ if(!actor||!['学生端','教师端'].includes(actor.role)||actor.role==='教师端'&&!courseAvatar||!course||!courseIds(s,actor).includes(courseId))return [];
  const words=terms(q),score=(v:string)=>words.reduce((n,w)=>n+Number(v.toLowerCase().includes(w)),0);
  const seen=new Set<string>();
  const qa=courseQAForCourse(s,courseId).filter(x=>x.enabled).sort((a,b)=>Number(a.scope==='course')-Number(b.scope==='course'))
@@ -146,15 +146,16 @@ export function parseStudentAIResult(raw:string,candidates:StudentAICandidate[])
   if((basis==='materials'||basis==='mixed')&&!citations.length)return;
   if(basis==='out')return {answer:'我只能协助当前课程相关的学习问题，请围绕本课程提问。',citations:[],insufficient:false,basis};
   const evidence=Array.isArray(r.evidence)?r.evidence.flatMap((item:unknown)=>{if(!item||typeof item!=='object')return [];const row=item as Record<string,unknown>,rawSource=row.source,key=typeof rawSource==='number'&&Number.isInteger(rawSource)&&rawSource>=1&&rawSource<=candidates.length?candidates[rawSource-1]?.key:typeof rawSource==='string'?rawSource:'',quote=typeof row.quote==='string'?row.quote.trim().slice(0,800):'',candidate=candidates.find(value=>value.key===key);if(!key||!citations.includes(key)||!quote||!candidate)return [];const sourceText=candidate.source.kind==='qa'?candidate.source.answer:candidate.source.kind==='document'?candidate.source.hit.excerpt:candidate.source.text;return sourceText.includes(quote)?[{source:key,quote}]:[]}):[];
-  const answer=r.answer.trim().replace(/\\r\\n/g,'\n').replace(/\\n/g,'\n').replace(/\\t/g,'\t');
-  return {answer:insufficient?'暂时无法可靠回答这个课程问题，请补充具体知识点或联系教师。':answer,citations:insufficient?[]:citations,...(evidence.length&&!insufficient?{evidence}:{}),insufficient,...(basis?{basis}:{})};
+ const answer=r.answer.trim().replace(/\\r\\n/g,'\n').replace(/\\n/g,'\n').replace(/\\t/g,'\t');
+ const groundedAnswer=basis==='general'?'【学科知识补充】\n'+answer:basis==='mixed'?'【课程资料与学科知识综合】\n'+answer:answer;
+  return {answer:insufficient?'暂时无法可靠回答这个课程问题，请补充具体知识点或联系教师。':groundedAnswer,citations:insufficient?[]:citations,...(evidence.length&&!insufficient?{evidence}:{}),insufficient,...(basis?{basis}:{})};
  }catch{return}
 }
-export function commitStudentAIAnswer(s:Store,u:User,input:{id:string;courseId:number;question:string;mode:string;sources:string[];sourceAssetVersions:Record<string,string>;candidates:StudentAICandidate[];modelId:number;modelFingerprint:string;result:GrsaiResult;allowEmptySources?:boolean}):Store{
+export function commitStudentAIAnswer(s:Store,u:User,input:{id:string;courseId:number;question:string;mode:string;sources:string[];sourceAssetVersions?:Record<string,string>;candidates:StudentAICandidate[];modelId:number;modelFingerprint:string;result:GrsaiResult;allowEmptySources?:boolean}):Store{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===input.courseId),q=input.question.trim();
  if(actor?.role!=='学生端'||!course||!courseIds(s,actor).includes(course.id)||!q||q.length>2000||
   !['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode)||!input.sources.length&&!(input.mode==='作业辅导'&&input.allowEmptySources)||
-  input.sources.some(m=>!course.materials.includes(m)||(course.materialAssets?.[m]?.id||'')!==input.sourceAssetVersions[m])||Object.keys(input.sourceAssetVersions).length!==new Set(input.sources).size||!input.id||s.tokenUsage?.some(x=>x.id===input.id)||
+  input.sources.some(m=>!course.materials.includes(m)||input.sourceAssetVersions&& (course.materialAssets?.[m]?.id||'')!==input.sourceAssetVersions[m])||input.sourceAssetVersions&&Object.keys(input.sourceAssetVersions).length!==new Set(input.sources).size||!input.id||s.tokenUsage?.some(x=>x.id===input.id)||
   contentBlocked(s,q,'对话输入')||contentBlocked(s,input.result.text,'对话输出'))return s;
  const route=resolveModelRoute(s,actor,input.mode as '课堂答疑',course.id,true),model=s.models.find(m=>m.id===input.modelId);
  if(route.modelId!==input.modelId||!model||JSON.stringify(model)!==input.modelFingerprint)return s;
@@ -185,7 +186,7 @@ export function commitStudentAIAnswer(s:Store,u:User,input:{id:string;courseId:n
  const p=s.personal[actor.id]||emptyPersonal(),points=serviceCost({...rates,category:input.mode,freeCourseIds:[]},inputTokens,outputTokens);
  if(!Number.isFinite(points)||points<=0||Math.min(p.points,spendablePoints(p.ledger,course.id))<points)return s;
  const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1),...(p.courseChats||[]).map(c=>c.time+1));
- const chat:CourseChat={courseId:course.id,q,mode:input.mode,sources:[...new Set(input.sources)],sourceVersions:Object.fromEntries(input.sources.flatMap(m=>input.sourceAssetVersions[m]?[[m,input.sourceAssetVersions[m]]]:[])),
+ const chat:CourseChat={courseId:course.id,q,mode:input.mode,sources:[...new Set(input.sources)],sourceVersions:Object.fromEntries(input.sources.flatMap(m=>input.sourceAssetVersions?.[m]?[[m,input.sourceAssetVersions[m]]]:[])),
   time,a:parsed.answer,aiSources:refs,aiCitationKeys:parsed.citations,...(parsed.evidence?.length?{aiEvidence:parsed.evidence}:{}),modelUsage:{model:input.result.model,points,inputTokens,outputTokens}};
   const summary=courseSummaryAutoSaveEnabled(s,actor,course.id)?createCourseSummaryTask(course.id,[...visibleCourseChats(s,actor,course.id),chat],time):undefined;
   return {...s,tokenUsage:[{id:input.id,userId:actor.id,modelId:model.id,modelName:input.result.model,scene:input.mode,inputTokens,outputTokens,...rates,points,time:new Date(time).toISOString(),account:'个人'},...(s.tokenUsage||[])],

@@ -36,7 +36,7 @@ import {persistEditorStore} from './local-persistence';
 import {contentBlocked} from './content-safety';
 import {removeChatAttachment} from './chat-attachments';
 import {requestTeachingAI} from './teaching-ai-client';
-import {teacherAIStudyInsightPrompt} from './teacher-ai-study-insight';
+import {teacherAIStudyInsightMultiScopePrompt as teacherAIStudyInsightPrompt} from './teacher-ai-study-insight';
 import {markdownToEditableHtml,editableHtmlToMarkdown} from './editable-markdown';
 import {Eye,FileText} from 'lucide-react';
 import './teacher-teaching-workspace.css';

@@ -18,9 +18,9 @@ export function quizQuestionsForCourse(s:Store,courseId:number){const course=s.c
 export function teacherQuestions(s:Store,u:User,courseId:number){return authorized(s,u,courseId,'教师端')&&canManageQuizGroup(s,u,courseId)?quizQuestionsForCourse(s,courseId):[]}
 function validInput(input:QuizInput,commonMaterials:string[]){
  const type=quizType(input),question=input.question.trim(),point=input.point.trim(),explanation=input.explanation.trim(),options=(input.options||[]).map(x=>x.trim()),rawCorrectAnswers=input.correctAnswers||[],correctAnswers=type==='多选题'?[...new Set(rawCorrectAnswers)].sort((a,b)=>a-b):[...rawCorrectAnswers],answer=(input.answer||'').trim(),blankAnswers=(input.blankAnswers||[]).map(row=>row.map(x=>x.trim())),matchingLeft=(input.matchingLeft||[]).map(x=>x.trim()),matchingRight=(input.matchingRight||[]).map(x=>x.trim());
- const selfTestEnabled=input.selfTestEnabled??(input.enabled&&quizIsAutoGradable(type)),assignmentEnabled=input.assignmentEnabled??input.enabled;
+ const selfTestEnabled=input.enabled&&input.selfTestEnabled===false?false:input.selfTestEnabled??(input.enabled&&quizIsAutoGradable(type)),assignmentEnabled=input.assignmentEnabled??input.enabled;
  if(!quizTypes.includes(type)||!question||question.length>(type==='材料分析题'?6000:500)||!point||point.length>100||!explanation||explanation.length>2000||input.material&&!commonMaterials.includes(input.material))return false;
- if(selfTestEnabled&&!quizIsAutoGradable(type)||input.enabled&&!selfTestEnabled&&!assignmentEnabled)return false;
+ if(selfTestEnabled&&!quizIsAutoGradable(type))return false;
  if(type==='单选题')return options.length>=2&&options.length<=6&&options.every(Boolean)&&new Set(options).size===options.length&&Number.isInteger(input.correct)&&input.correct>=0&&input.correct<options.length;
  if(type==='多选题')return options.length>=2&&options.length<=6&&options.every(Boolean)&&new Set(options).size===options.length&&correctAnswers.length>=1&&correctAnswers.every(i=>Number.isInteger(i)&&i>=0&&i<options.length);
  if(type==='判断题')return options.length===2&&options[0]==='正确'&&options[1]==='错误'&&(input.correct===0||input.correct===1);
@@ -37,7 +37,7 @@ export function saveQuestion(s:Store,u:User,courseId:number,input:QuizInput):Sto
  const question=input.question.trim(),point=input.point.trim(),explanation=input.explanation.trim(),all=s.quizQuestions||[],old=input.id?quizQuestionsForCourse(s,courseId).find(x=>x.id===input.id):undefined;
  if(input.id&&!old||quizQuestionsForCourse(s,courseId).some(x=>x.id!==input.id&&x.question.trim()===question))return s;
  const material=input.material||undefined;
- const selfTestEnabled=input.selfTestEnabled??(input.enabled&&quizIsAutoGradable(type)),assignmentEnabled=input.assignmentEnabled??input.enabled;
+ const selfTestEnabled=input.enabled&&!old?.enabled&&input.selfTestEnabled===false?quizIsAutoGradable(type):input.selfTestEnabled??(input.enabled&&quizIsAutoGradable(type)),assignmentEnabled=input.assignmentEnabled??input.enabled;
  const oldSelfTestEnabled=old?(old.selfTestEnabled??(old.enabled&&quizIsAutoGradable(quizType(old)))):selfTestEnabled,oldAssignmentEnabled=old?(old.assignmentEnabled??old.enabled):assignmentEnabled;
  const contentChanged=!!old&&(quizType(old)!==type||old.point!==point||old.material!==material||old.question!==question||old.correct!==input.correct||JSON.stringify(old.correctAnswers||[])!==JSON.stringify(correctAnswers||[])||JSON.stringify(old.blankAnswers||[])!==JSON.stringify(blankAnswers||[])||old.answer!==answer||old.explanation!==explanation||old.tolerance!==tolerance||oldSelfTestEnabled!==selfTestEnabled||oldAssignmentEnabled!==assignmentEnabled||JSON.stringify(old.matchingLeft||[])!==JSON.stringify(matchingLeft||[])||JSON.stringify(old.matchingRight||[])!==JSON.stringify(matchingRight||[])||JSON.stringify(old.options||[])!==JSON.stringify(options));
  const id=old?.id||crypto.randomUUID(),version=old?old.version+(contentChanged?1:0):1;
