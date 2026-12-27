@@ -44,7 +44,8 @@ test('account creation, replacement and removal keep user IDs separate and delet
  apply(records,changes(start,more));
  assert.deepEqual(assemble(project(more),records),more);
  const renamed=withStudent(more,{notes:['saved elsewhere']});
- assert.equal(coldChanged(more,renamed),true);
+ // Legacy text notes now travel with account records, too.
+ assert.equal(coldChanged(more,renamed),false);
  assert.deepEqual(changes(more,renamed),[]);
  const edited={...renamed,users:renamed.users.slice(1)};
  assert.equal(coldChanged(renamed,edited),true);

@@ -1,4 +1,5 @@
 import {promisifyRequest} from 'idb-keyval';
+import {resourceText,resourceId} from './resource-body.ts';
 import {chatSearchText} from './chat-records.ts';
 import {commerceSearchText} from './commerce-index.ts';
 import type {Entry,HistoryRows} from './history-storage.ts';
@@ -6,7 +7,7 @@ import type {Entry,HistoryRows} from './history-storage.ts';
 // Substring queries (including Chinese) must not depend on token boundaries.
 // Use distinct adjacent UTF-16 pairs, then verify against the original. The
 // overflow bucket bounds the cost even for a very large, diverse document.
-function grams(text:string,limit:number){
+export function grams(text:string,limit:number){
  const terms=new Set<string>(),normalized=text.toLowerCase();
  for(let i=0;i<normalized.length;i++){
   terms.add(normalized.slice(i,i+2));
@@ -15,6 +16,7 @@ function grams(text:string,limit:number){
  return [...terms];
 }
 export function documentId(key:string){
+ if(key.startsWith('doc-'))return resourceId(key);
  if(!/^(artifact|chat-general|chat-market|chat-body):/.test(key))return;
  const [owner,a,b]=JSON.parse(key.slice(key.indexOf(':')+1));
  return {owner,kind:key.startsWith('chat-body:')?a:key.startsWith('artifact:')?'artifact':key.slice(5,key.indexOf(':')),
@@ -23,7 +25,7 @@ export function documentId(key:string){
 export function indexDocument(table:IDBObjectStore,space:string,key:string,value:unknown){
  const doc=documentId(key);
  if(!doc)return;
- const text=doc.kind==='artifact'?(value as {content:string}).content:chatSearchText(key,value);
+ const text=key.startsWith('doc-')?resourceText(value):doc.kind==='artifact'?(value as {content:string}).content:chatSearchText(key,value);
  if(!text)return;
  const terms=grams(text,512);
  table.put(terms,[space,3,'terms',key]);

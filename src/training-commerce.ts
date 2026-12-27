@@ -16,6 +16,7 @@ import type {PersonalitySnapshot} from './avatar-personality.ts';
 import {productKnowledgeIssue,productKnowledgeOptions,productMountedKnowledge} from './product-knowledge.ts';
 import type {ProductKnowledgeGrant} from './product-knowledge.ts';
 import {snapshotProductSkill,validProductSkillSnapshot} from './product-skill-snapshot.ts';
+import {knowledgeBlocked} from './knowledge-policy.ts';
 import type {ProductSkillSnapshot} from './product-skill-snapshot.ts';
 export type PersonalityRevision={candidate:PersonalitySnapshot;status:'待审核'|'审核未通过';submittedAt:string;note?:string};
 export type PersonalityRevisionRecord={candidate:PersonalitySnapshot;status:'已通过'|'审核未通过'|'已撤回'|'已替换';submittedAt:string;reviewedAt:string;note?:string};
@@ -41,7 +42,7 @@ export function productsFor(s:Store,u:User){return own(s,u)?.trainingProducts||[
 export function validCapability(s:Store,u:User,p:Pick<TrainingProduct,'avatarId'|'skillId'>){const owner=own(s,u);return !!owner?.avatars.some(a=>a.id===p.avatarId)&&skillsFor(s,u).some(k=>k.id===p.skillId&&k.enabled&&k.avatarIds.includes(p.avatarId)&&(k.kind!=='agent'||owner.avatars.some(a=>String(a.id)===k.config)))}
 export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisabledCategory=false):string|undefined{
  const knowledgeIssue=productKnowledgeIssue(s,u,p);if(knowledgeIssue)return knowledgeIssue;
- if(p.policy?.courseId===undefined&&(p.knowledgeGrants||[]).length&&productKnowledgeOptions(s,u,p).some(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId)&&contentBlocked(s,o.entry.content,'公开发布')))return '所选知识资料未通过公开内容安全规则。';
+ if(p.policy?.courseId===undefined&&(p.knowledgeGrants||[]).length&&productKnowledgeOptions(s,u,p).some(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId)&&knowledgeBlocked(s,o.entry,true)))return '所选知识资料未通过公开内容安全规则。';
  const avatar=s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
  const personality=['草稿','审核未通过','已下架'].includes(p.status)&&avatar?personalitySnapshot(avatar):p.personality||(avatar?personalitySnapshot(avatar):undefined);
  if(personality&&!validPersonality(personality))return '服务人格版本无效，请重新提交。';

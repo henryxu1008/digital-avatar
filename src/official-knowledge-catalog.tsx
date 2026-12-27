@@ -2,6 +2,9 @@ import {KnowledgeGraphButton} from './knowledge-graph-button';
 import {useEffect,useMemo,useState} from 'react';
 import type {ReactNode} from 'react';
 import type {Store} from './identity';
+import {useKnowledgeBody} from './use-knowledge';
+import {useRead} from './artifact-reader';
+import {searchResourceIds} from './resource-reader';
 import {publicOfficialKnowledge} from './official-knowledge-browse';
 import {KnowledgeIllustration,KnowledgeIcon} from './knowledge-visuals';
 import './official-knowledge-catalog.css';
@@ -19,7 +22,14 @@ export function OfficialKnowledgeCatalog({store,nav,onAvatars}:{store:Store;nav:
  const bases=useMemo(()=>publicOfficialKnowledge(store),[store]),base=bases.find(k=>k.id===selected);
  const term=query.trim().toLowerCase(),entryTerm=entryQuery.trim().toLowerCase();
  const filtered=bases.filter(k=>(k.name+' '+k.intro).toLowerCase().includes(term));
- const entries=(base?.entries||[]).filter(e=>(e.title+' '+e.content).toLowerCase().includes(entryTerm));
+ const headers=useMemo(()=>{
+  const ids=new Set(base?.entries.map(e=>e.id));
+  return store.officialKnowledge?.find(b=>b.id===base?.id)?.entries.filter(e=>ids.has(e.id))??[];
+ },[store,base]);
+ const search=useRead(useMemo(()=>entryTerm&&base?(signal:AbortSignal)=>searchResourceIds(store,headers,entryTerm,signal):undefined,
+  [entryTerm,base,store,headers]));
+ const entries=(base?.entries||[]).filter(e=>!entryTerm||search.data?.has(e.id));
+ const detail=useKnowledgeBody(store,headers.find(e=>e.id===entryId));
  const entry=base?.entries.find(e=>e.id===entryId);
  const current=Math.min(page,Math.max(1,Math.ceil(filtered.length/12)));
  const currentEntry=Math.min(entryPage,Math.max(1,Math.ceil(entries.length/20)));
@@ -50,12 +60,12 @@ export function OfficialKnowledgeCatalog({store,nav,onAvatars}:{store:Store;nav:
    <button className="back-link" onClick={back}>← 返回官方知识库</button>
    <div className="knowledge-detail-head"><h2>{base.name}</h2><p>{base.intro||'暂无简介'}</p><small>官方知识库 · 只读</small></div>
    {entry?<section className="official-catalog-document"><button onClick={()=>setEntryId('')}>← 返回资料列表</button>
-    <h3>{entry.title}</h3><p>{entry.content}</p></section>:<>
+    <h3>{entry.title}</h3>{detail.error?<p role="alert">{detail.error}<button onClick={detail.retry}>重试</button></p>:<p>{detail.data?.content??'加载中…'}</p>}</section>:<>
     <div className="knowledge-list-heading"><h2>开放资料 <span>{base.entries.length}</span></h2><KnowledgeGraphButton scope="public" store={store} baseId={base.id} onSource={setEntryId}/>
      <input type="search" aria-label="搜索官方资料" placeholder="搜索资料名称或正文" value={entryQuery} onChange={e=>{setEntryQuery(e.target.value);setEntryPage(1)}}/></div>
     <div className="official-catalog-entries">{entries.slice((currentEntry-1)*20,currentEntry*20).map(e=><button key={e.id} onClick={()=>{setEntryId(e.id);setNotice('')}}><span>{e.title}</span><small>查看正文 →</small></button>)}</div>
-    {!entries.length&&<p className="official-catalog-hint">{base.entries.length?'没有匹配的资料。':'此知识库暂无开放资料。'}</p>}
-    {!entries.length&&!!entryQuery&&<button onClick={()=>{setEntryQuery('');setEntryPage(1)}}>清除搜索</button>}
+    {search.error?<p role="alert">{search.error}<button onClick={search.retry}>重试</button></p>:search.loading?<p role="status">加载中…</p>:!entries.length&&<p className="official-catalog-hint">{base.entries.length?'没有匹配的资料。':'此知识库暂无开放资料。'}</p>}
+    {!search.loading&&!entries.length&&!!entryQuery&&<button onClick={()=>{setEntryQuery('');setEntryPage(1)}}>清除搜索</button>}
     <CatalogPager page={currentEntry} total={entries.length} size={20} onChange={setEntryPage}/>
    </>}
   </>}

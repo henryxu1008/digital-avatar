@@ -1,12 +1,10 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 
-const origin='http://127.0.0.1:4294';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4294','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('knowledge-workspace');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
@@ -57,4 +55,4 @@ try{
  await config.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);
  console.log('Knowledge workspace interaction flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

@@ -27,7 +27,7 @@ import type {TrainingProduct,TrainingOrder} from './training-commerce.ts';
 import type {StudentSkill} from './student-skills.ts';
 import type {Role} from './navigation';
 import type {AvatarMemory,MemorySettings} from './avatar-memory.ts';
-import {recallCourseMemory} from './avatar-memory.ts';
+import {recallCourseMemory,matchesMemoryText} from './avatar-memory.ts';
 import type {PersonalKnowledge} from './personal-knowledge.ts';
 import type {LearningArtifact} from './learning-artifacts.ts';
 import type {LearningNote} from './learning-notes.ts';
@@ -575,7 +575,7 @@ export function resolvePublishedCourseQA(s:Store,user:User,courseId:number,quest
  const hit=matches.find(row=>row.scope!=='course')||matches.find(row=>row.scope==='course');
  return hit?{answer:hit.answer,qaRef:{id:hit.id,version:hit.version,question:hit.question}}:undefined;
 }
-export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:string;mode:string;sources:string[];documentHit?:DocumentHit;preferDocument?:boolean}):Store{
+export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:string;mode:string;sources:string[];documentHit?:DocumentHit;preferDocument?:boolean},details:AvatarMemory[]=[]):Store{
  const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role))return s;
  const course=scopedState(s,actor).courses.find(c=>c.id===input.courseId),own=s.personal[actor.id]||emptyPersonal();
  const sources=[...new Set(input.sources)],q=input.q.trim();
@@ -583,7 +583,9 @@ export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:stri
  if(contentBlocked(s,q,'对话输入')||!course||!q||teachingQuestionTooLong(review?'批阅':undefined,q)||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
  const time=nextLedgerId(own.ledger,own.courseChats);
  const d=input.documentHit,doc=d&&sources.includes(d.material)&&course.materialAssets?.[d.material]?.id===d.assetId&&d.excerpt.trim()&&d.excerpt.length<=800?d:undefined,hit=input.preferDocument&&doc?undefined:resolvePublishedCourseQA(s,actor,course.id,q);const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,sourceVersions:Object.fromEntries(sources.flatMap(name=>course.materialAssets?.[name]?[[name,course.materialAssets[name].id]]:[])),time,qaRef:hit?.qaRef,documentRef:hit?undefined:doc,a:hit?'【课程问答库 · 教师发布】'+hit.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:'【场景学习指引 · '+input.mode+'】'+(course.sceneGuidance?.[input.mode as LearningMode]?.trim()||defaultSceneGuidance[input.mode as LearningMode])+' 未找到直接相关的课程原文，请补充具体知识点。'};
- const learningMemory=recallCourseMemory(s,actor,course.id);if(learningMemory.length)entry.a+='\n【本人课程学习记忆】'+learningMemory.map(m=>m.content).join('；');
+ const learningMemory=recallCourseMemory(s,actor,course.id).map(m=>m.content||details.find(d=>d.id===m.id&&matchesMemoryText(m,d.content))?.content);
+ if(learningMemory.some(text=>!text))return s;
+ if(learningMemory.length)entry.a+='\n【本人课程学习记忆】'+learningMemory.join('；');
  if(contentBlocked(s,entry.a,'对话输出'))return s;
  const context=[...visibleCourseChats(s,actor,course.id),entry].slice(-5);
  const summary:CourseSummaryTask={id:'course-summary-'+time,courseId:course.id,turnIds:context.map(m=>m.time),sources:[...new Set(context.flatMap(m=>m.sources))],createdAt:new Date(time).toISOString(),status:'已完成',method:'本地原文摘录',content:context.map((m,i)=>(i+1)+'. '+m.q+'\n'+m.a.split('【本人课程学习记忆】')[0].slice(0,300)).join('\n\n')};

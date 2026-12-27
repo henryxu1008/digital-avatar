@@ -5,7 +5,8 @@ import {GraphWorkspace,useCompactGraph} from './knowledge-graph-view';
 import {KnowledgeEditor} from './knowledge-editor';
 import type {GraphProps} from './knowledge-graph-button';
 import {courseKnowledgeGraph} from './course-knowledge-graph';
-import {knowledgeBaseGraph} from './knowledge-graph';
+import {useRead} from './artifact-reader';
+import {loadKnowledgeBaseGraph} from './knowledge-graph';
 import {canManageKnowledgeModel,readKnowledgeModel,saveKnowledgeModel,type KnowledgeModel} from './knowledge-model';
 import {useManagementLeaveGuard} from './use-management-leave-guard';
 
@@ -14,9 +15,8 @@ export default function GraphDialog(props:DialogProps){
  const {scope,store,onClose}=props;
  const actor=scope==='public'?undefined:props.user.id;
  const resource=scope==='course'?props.courseId:props.baseId;
- const graph=useMemo(()=>props.scope==='course'
-  ?courseKnowledgeGraph(store,props.user,props.courseId)
-  :knowledgeBaseGraph(store,props),[store,actor,resource,scope]);
+ const loaded=useRead(useMemo(()=>props.scope==='course'?undefined:(signal:AbortSignal)=>loadKnowledgeBaseGraph(store,props,signal),[store,actor,resource,scope]));
+ const graph=useMemo(()=>props.scope==='course'?courseKnowledgeGraph(store,props.user,props.courseId):loaded.data,[store,actor,resource,scope,loaded.data]);
  const [editing,setEditing]=useState<KnowledgeModel>(),[dirty,setDirty]=useState(false);
  const [paths,setPaths]=useState(false),[saved,setSaved]=useState(false);
  const compact=useCompactGraph();
@@ -32,6 +32,10 @@ export default function GraphDialog(props:DialogProps){
   }else if(!discard())return;
   setDirty(false);setEditing(undefined);
  };
+ if(!graph)return <div className="overlay"><div className="modal">
+  {loaded.error?<p role="alert">{loaded.error}<button onClick={loaded.retry}>重试</button></p>:<p role="status">正在加载图谱…</p>}
+  <button onClick={close}>关闭</button>
+ </div></div>;
  const actions=writable&&<div className="kg-actions">
   {(scope==='personal'||scope==='management')&&graph.nodes.some(node=>node.entityId)&&
    <button type="button" onClick={()=>downloadGraph(scope==='personal'?'personal':'official',readKnowledgeModel(store,props))}>

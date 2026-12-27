@@ -2,7 +2,8 @@ import {useEffect,useLayoutEffect,useRef,type Dispatch,type SetStateAction} from
 import {flushSync} from 'react-dom';
 import {SESSION_KEY,type Store,type User} from './identity';
 import {flushLearningWrites,isCurrentStore} from './local-persistence';
-import {loadCourseFile} from './course-files';
+import {loadCourseSections} from './course-files';
+import {sampleQuizFile} from './student-quiz-ai';
 import {generateStudentStudio} from './student-studio-ai';
 import {creditsChanged,remoteAccountCredits} from './account-credits-client';
 import {studioTasksFor,startStudioTask,failStudioTask,completeAIStudioCards,type StudioTask} from './studio-tasks';
@@ -67,11 +68,14 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
     return;
    }
    const course=current().store.courses.find(c=>c.id===task.courseId)!;
-   const files=await Promise.all(task.materials.map(async name=>{
+   const files=[];
+   const focus=task.kind==='自测题'||task.kind==='记忆闪卡'?task.goal:undefined;
+   for(const name of task.materials){
+    signal.throwIfAborted();
     const asset=course.materialAssets?.[name];
     if(!asset||asset.id!==task.versions[name])throw Error('资料已变更：'+name);
-    return {name,assetId:asset.id,sections:(await loadCourseFile(asset)).sections};
-   }));
+    files.push(sampleQuizFile({name,assetId:asset.id,sections:await loadCourseSections(asset)},focus));
+   }
    if(task.kind==='自测题'||task.kind==='记忆闪卡'){
     await runStudioBatch({user,signal,current,commit,beforeSend},files);
    }else{

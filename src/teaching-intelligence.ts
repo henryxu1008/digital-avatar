@@ -49,21 +49,47 @@ function relevantExcerpt(block:string,terms:string[],limit:number){
 
 // Course text is quoted as data. References are assigned locally and cannot point
 // outside the selected, authorized file versions.
-export function teachingContext(files:TeachingFile[],question:string,limits:{maxChars?:number;maxHits?:number;excerptChars?:number;maxPerSection?:number}={}){
- const maxChars=limits.maxChars??12000,maxHits=limits.maxHits??16,excerptChars=limits.excerptChars??800,maxPerSection=limits.maxPerSection??16;
- const terms=queryTerms(question);
- const candidates=files.flatMap((f,fi)=>f.sections.flatMap((s,si)=>s.text.split(/\n+/).filter(x=>x.trim()).map((block,bi)=>({
-  material:f.material,assetId:f.assetId,label:s.label,excerpt:relevantExcerpt(block,terms,excerptChars),fi,si,bi,
-  score:terms.reduce((n,t)=>n+Number((s.label+' '+block).toLowerCase().includes(t)),0)
- }))));
- candidates.sort((a,b)=>b.score-a.score||a.fi-b.fi||a.si-b.si||a.bi-b.bi);
- const hits:DocumentHit[]=[];let budget=maxChars;const perSection=new Map<string,number>();
- for(const c of candidates){if(hits.length>=maxHits||budget<c.excerpt.length)break;
-  if(hits.some(h=>h.assetId===c.assetId&&h.label===c.label&&h.excerpt===c.excerpt))continue;
-  const sectionKey=c.assetId+'\n'+c.label,sectionCount=perSection.get(sectionKey)||0;if(sectionCount>=maxPerSection)continue;
-  hits.push({material:c.material,assetId:c.assetId,label:c.label,excerpt:c.excerpt});budget-=c.excerpt.length;perSection.set(sectionKey,sectionCount+1);
- }
- return hits;
+export type ContextLimits={maxChars?:number;maxHits?:number;excerptChars?:number;maxPerSection?:number};
+// Keep only the highest-ranked candidates. Equal scores keep original
+// file/page/paragraph order even when documents arrive in separate batches.
+export function teachingMatcher(question:string,limits:ContextLimits={}){
+ const {maxChars=12000,maxHits=16,excerptChars=800,maxPerSection=16}=limits;
+ const terms=queryTerms(question),ranked:{hit:DocumentHit;score:number}[]=[];
+ return {
+  terms,
+  fallback:()=>ranked.length<maxHits,
+  add(material:string,assetId:string,label:string,text:string){
+   for(const block of text.split(/\n+/)){
+    if(!block.trim())continue;
+    const value=(label+' '+block).toLowerCase();
+    const score=terms.reduce((n,t)=>n+Number(value.includes(t)),0);
+    if(!maxHits||!maxPerSection||ranked.length===maxHits&&ranked.at(-1)!.score>=score)continue;
+    const excerpt=relevantExcerpt(block,terms,excerptChars);
+    const same=ranked.filter(c=>c.hit.assetId===assetId&&c.hit.label===label);
+    const old=same.find(c=>c.hit.excerpt===excerpt)??(same.length===maxPerSection?same.at(-1):undefined);
+    if(old){
+     if(old.score>=score)continue;
+     ranked.splice(ranked.indexOf(old),1);
+    }
+    ranked.push({hit:{material,assetId,label,excerpt},score});
+    ranked.sort((a,b)=>b.score-a.score);
+    if(ranked.length>maxHits)ranked.pop();
+   }
+  },
+  hits(){
+   const hits:DocumentHit[]=[];let budget=maxChars;
+   for(const {hit} of ranked){
+    if(budget<hit.excerpt.length)break;
+    hits.push(hit);budget-=hit.excerpt.length;
+   }
+   return hits;
+  }
+ };
+}
+export function teachingContext(files:TeachingFile[],question:string,limits:ContextLimits={}){
+ const matcher=teachingMatcher(question,limits);
+ for(const {material,assetId,sections} of files)for(const {label,text} of sections)matcher.add(material,assetId,label,text);
+ return matcher.hits();
 }
 export function teachingMessages(mode:TeachingMode,question:string,hits:DocumentHit[],history:CourseChat[],publishedQA?:{question:string;answer:string}):GrsaiMessage[]{
  if(mode==='实验验收')return [{role:'system',content:experimentReviewSystem},{role:'user',content:teachingInput({mode,prompt:question,hits:[]})}];

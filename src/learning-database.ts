@@ -1,3 +1,7 @@
+import {resourceRows,mergeCounts,expandResources} from './resource-records.ts';
+import {documentSummary,joinResource,resourceId,tupleOf,recordKey} from './resource-body.ts';
+import {knowledgePolicy} from './knowledge-policy.ts';
+import {linkAsset,resourceAsset} from './resource-assets.ts';
 import {chatRows,chatPrefixes} from './chat-records.ts';
 import {commerceChanges} from './commerce-index.ts';
 import {indexDocument,removeDocument,documentId} from './search-records.ts';
@@ -18,8 +22,8 @@ import type {Store} from './identity.ts';
 export const catalogPageSize=64,detailPageSize=10;
 export type Cell={key:string;tag:string;value:unknown};
 export type Patch={id:string;items:(Change&{expected:string|null;order?:unknown})[]};
-export type Pointer={version:1|2|3|4;space:string;pending?:Patch[]};
-type Head={sequence:number;last:string;stage?:string;layout?:2|3|4};
+export type Pointer={version:1|2|3|4|5;space:string;pending?:Patch[]};
+type Head={sequence:number;last:string;stage?:string;layout?:2|3|4|5};
 function range(space:string){return IDBKeyRange.bound([space],[space,[]])}
 function readHead(table:IDBObjectStore,space:string){
  return promisifyRequest<Head>(table.get([space])).then(head=>{
@@ -27,10 +31,25 @@ function readHead(table:IDBObjectStore,space:string){
   return head;
  });
 }
-function writeRow(table:IDBObjectStore,space:string,full:Cell,insert=false){
+function writeRow(table:IDBObjectStore,space:string,full:Cell,insert=false,store?:Store,old?:Cell){
+ if(old&&full.key.startsWith('doc-memory:')&&full.value&&!reference(full.value)){
+  const original=old.value as {learningPoint?:string};
+  if(original.learningPoint)full={...full,value:{...full.value,learningPoint:original.learningPoint}};
+ }
  const {key,tag,value}=full;
+ const doc=resourceId(key);
+ if(key.startsWith('doc-'))linkAsset(table,space,key,value,old?.value);
+ if(doc&&reference(value)){
+  const ref=reference(value)!,prior=reference(old?.value);
+  if(!prior||prior.tag!==ref.tag||ref.key!==key||ref.space!==space||ref.owner!==doc.owner||
+     (value as {content:string}).content!==''||!old)throw new StoreConflict();
+  const row={key,tag,value:{...value as object,__learningRef:prior}};
+  table.put(row,[space,key]);
+  return row;
+ }
  indexDocument(table,space,key,value);
- const summary=summarize(space,key,tag,value);
+ const policy=doc?.library&&store?knowledgePolicy(store,value as {title:string;content:string}):undefined;
+ const summary=doc?documentSummary(space,full,policy):summarize(space,key,tag,value);
  const row=summary===value?full:{key,tag,value:summary};
  const write=insert?'add':'put';
  table[write](row,[space,key]);
@@ -55,10 +74,10 @@ export async function readRecords(space:string,scope?:Access){
  return useTable('readonly',async table=>{
   const head=await readHead(table,space),cells=new Map<string,Cell>();
   const save=(cell:Cell)=>{cells.set(cell.key,cell)};
-  if(scope&&head.layout===4){
+  if(scope&&head.layout===5){
    // Only the small shared balances/counters are needed across owners.
    // The JSON tuple prefix includes the separator to disambiguate IDs.
-   const ranges=['wallet:','bank:','tokens:','presence:','references:','catalog:','commerce-',...chatPrefixes(scope)];
+   const ranges=['wallet:','bank:','tokens:','presence:','references:','catalog:','commerce-',...chatPrefixes(scope),...scope.resources??[]];
    for(const id of scope.owners)for(const kind of ownerTypes){
     const single=['tasks','artifacts','quizzes'].includes(kind);
     ranges.push(kind+':['+JSON.stringify(id)+(single?']':','));
@@ -79,6 +98,7 @@ export async function readRecords(space:string,scope?:Access){
     }else await scan(table,space,save,prefix);
    }
   }else await scan(table,space,save);
+  if(head.layout===5&&!cells.has('doc-policy:[]'))throw new StoreConflict();
   return {head,cells};
  });
 }
@@ -111,7 +131,7 @@ export function finishStage(space:string){
   table.delete(staging+space);return promisifyRequest(table.transaction);
  });
 }
-async function writeGeneration(space:string,fill:(table:IDBObjectStore,head:Head,put:(cell:Cell)=>void)=>Promise<void>,layout:2|4=4){
+async function writeGeneration(space:string,fill:(table:IDBObjectStore,head:Head,put:(cell:Cell)=>void)=>Promise<void>,layout:2|5=5){
  const head:Head={sequence:0,last:'',layout};
  await useTable('readwrite',async table=>{
   const done=promisifyRequest(table.transaction);
@@ -143,6 +163,13 @@ async function seedNewDomains(table:IDBObjectStore,space:string,store:Store,put:
   if(++n%catalogPageSize===0)await promisifyRequest(table.count([space,key]));
  }
 }
+export async function seedResources(table:IDBObjectStore,space:string,store:Store){
+ let n=0;
+ for(const {key,value} of resourceRows(null,store,new Map())){
+  if(value!==undefined)writeRow(table,space,{key,value,tag:space},true,store);
+  if(++n%16===0)await promisifyRequest(table.count([space,key]));
+ }
+}
 export function seedRecords(space:string,store:Store,legacy?:Legacy){
  return writeGeneration(space,async(table,_head,put)=>{
   let n=0;
@@ -160,6 +187,7 @@ export function seedRecords(space:string,store:Store,legacy?:Legacy){
   }
   if(legacy)await importLegacyRows(table,space,store,legacy,put);
   await seedNewDomains(table,space,store,put);
+  await seedResources(table,space,store);
  });
 }
 // Keep the v3 physical ordering, tags and transaction sequence. Rebuild
@@ -167,13 +195,18 @@ export function seedRecords(space:string,store:Store,legacy?:Legacy){
 export async function upgradeAccounts(old:string,space:string,store:Store,pending:Patch[],guard:()=>void){
  const head=await writeGeneration(space,async(table,head,put)=>{
   const previous=await readHead(table,old);
-  if(previous.layout!==3)throw new StoreConflict();
+  if(previous.layout!==3&&previous.layout!==4)throw new StoreConflict();
   head.sequence=previous.sequence;head.last=previous.last;
-  let cursor:IDBValidKey=[old];
+  // The v4 derived ranges can dwarf all source data. Never enumerate them.
+  for(const [start,end,size] of [
+   [[old],[old,1],4],[[old,1],[old,2],catalogPageSize],
+   [[old,2,'batch'],[old,2,'batch',[]],catalogPageSize],[[old,''],[old,[]],catalogPageSize]
+  ] as [IDBValidKey[],IDBValidKey[],number][]){
+  let cursor:IDBValidKey=start;
   for(;;){
-   const bounds=IDBKeyRange.bound(cursor,[old,[]],true,true);
-   const [keys,values]=await Promise.all([promisifyRequest(table.getAllKeys(bounds,catalogPageSize)) as Promise<IDBValidKey[][]>,
-    promisifyRequest(table.getAll(bounds,catalogPageSize))]);
+   const bounds=IDBKeyRange.bound(cursor,end,true,true);
+   const [keys,values]=await Promise.all([promisifyRequest(table.getAllKeys(bounds,size)) as Promise<IDBValidKey[][]>,
+    promisifyRequest(table.getAll(bounds,size))]);
    guard();
    for(const [i,key] of keys.entries()){
     const row=values[i],domain=key[1];
@@ -185,6 +218,7 @@ export async function upgradeAccounts(old:string,space:string,store:Store,pendin
     else if(domain===0)indexDocument(table,space,row.key,row.value);
     else if(typeof domain!=='string'||row.key!==domain||!row.tag)throw new StoreConflict();
     else{
+     if(domain.startsWith('chat-'))indexDocument(table,space,row.key,row.value);
      const ref=reference(row.value);
      if(ref){
       if(ref.space!==old||ref.tag!==row.tag)throw new StoreConflict();
@@ -193,12 +227,14 @@ export async function upgradeAccounts(old:string,space:string,store:Store,pendin
     }
     table.add(row,[space,...key.slice(1)]);
    }
-   if(keys.length<catalogPageSize)break;
+   if(keys.length<size)break;
    cursor=keys.at(-1)!;
   }
-  await seedNewDomains(table,space,store,put);
+  }
+  if(previous.layout===3)await seedNewDomains(table,space,store,put);
+  await seedResources(table,space,store);
  });
- if(pending.length)await transact(space,pending,guard);
+ if(pending.length)await transact(space,pending,guard,store);
  if((await readChanges(old,[])).head.sequence!==head.sequence)throw new StoreConflict();
 }
 // Upgrade v1 originals in bounded pages before processing the old order vectors.
@@ -240,7 +276,7 @@ export function values(cells:Map<string,Cell>){
 export function patchFor(items:Change[],cells:Map<string,Cell>):Patch{
  return {id:randomId(),items:items.map(item=>{
   const old=cells.get(item.key);
-  return {...item,expected:old?.tag??null,...(/^(tasks|artifacts|usage|catalog):/.test(item.key)?{order:old?.value}:{})};
+  return {...item,expected:old?.tag??null,...(/^(tasks|artifacts|usage|catalog|doc-refs):/.test(item.key)?{order:old?.value}:{})};
  })};
 }
 export function applyPatch(cells:Map<string,Cell>,patch:Patch){
@@ -259,7 +295,8 @@ function resolveItem(id:string,item:Patch['items'][number],old:Cell|undefined,pa
   return {key,value:undefined,tag:id};
  }
  if((old?.tag??null)===expected)return {key,value:item.value,tag:id};
- const value=key.startsWith('catalog:')?mergeCatalogReferences(item.order,item.value,old?.value):mergeOrder(key,item.order,item.value,old?.value);
+ const value=key.startsWith('doc-refs:')?mergeCounts(item.order,item.value,old?.value):
+  key.startsWith('catalog:')?mergeCatalogReferences(item.order,item.value,old?.value):mergeOrder(key,item.order,item.value,old?.value);
  if(value===undefined)throw new StoreConflict();
  return {key,value,tag:randomId()};
 }
@@ -275,9 +312,49 @@ export function previewJournal(cells:Map<string,Cell>,head:Head,patches:Patch[])
  }
 }
 
+// Require a live parent after the entire batch. A concurrent insert must
+// not survive deletion of its library, nor resurrect a removed course file.
+async function verifyResources(table:IDBObjectStore,space:string,patch:Patch,store:Store|undefined,guard:()=>void){
+ const parents=new Set<string>(),absent=new Set<string>();
+ for(const {key,value} of patch.items){
+  if(!key.startsWith('doc-'))continue;
+  const ids=tupleOf(key),kind=key.slice(4,key.indexOf(':'));
+  if(value===undefined){
+   const child=kind==='library'?'official':kind==='base'?'entry':kind==='course'?'material':'';
+   if(child)absent.add(recordKey(child,...ids).slice(0,-1)+',');
+  }else{
+   const parent=kind==='entry'?'base':kind==='official'?'library':kind==='material'?'course':'';
+   if(parent)parents.add(recordKey(parent,...ids.slice(0,-1)));
+   const asset=resourceAsset(key,value);
+   if(asset&&await promisifyRequest(table.getKey([space,8,asset.id])))throw new StoreConflict();
+  }
+  if(store&&kind==='policy')await reviewLibraries(table,space,store,guard);
+ }
+ for(const key of parents)if(!await promisifyRequest(table.getKey([space,key])))throw new StoreConflict();
+ for(const p of absent)if(await promisifyRequest(table.getKey(IDBKeyRange.bound([space,p],[space,p+'\uffff']))))throw new StoreConflict();
+}
+
+export async function reviewLibraries(table:IDBObjectStore,space:string,store:Store,guard:()=>void){
+ for(const prefix of ['doc-entry:','doc-official:']){
+  let after=prefix;
+  for(;;){
+   const page=await promisifyRequest<Cell[]>(table.getAll(IDBKeyRange.bound([space,after],[space,prefix+'\uffff'],true,true),32));
+   for(const row of page){
+    const ref=reference(row.value);
+    if(!ref)throw new StoreConflict();
+    const full=await promisifyRequest<Cell>(table.get([space,0,row.key]));
+    const doc=joinResource(row.value as {id:string;title:string;content:string},full);
+    Object.assign(ref,knowledgePolicy(store,doc));
+    table.put(row,[space,row.key]);after=row.key;guard();
+   }
+   if(page.length<32)break;
+  }
+ }
+}
+
 // Validate and commit every line of the same step in a single transaction.
 // Never read a body to compare versions, advance progress or remove a row.
-export async function transact(space:string,patches:Patch[],guard:()=>void){
+export async function transact(space:string,patches:Patch[],guard:()=>void,store?:Store){
  return useTable('readwrite',async table=>{
   const tx=table.transaction;
   // A request's error bubbles before IDBTransaction.error is populated.
@@ -290,7 +367,7 @@ export async function transact(space:string,patches:Patch[],guard:()=>void){
   void done.catch(()=>{});
   try{
    const head=await readHead(table,space);
-   if(head.layout!==4)throw new StoreConflict();
+   if(head.layout!==5)throw new StoreConflict();
    const from=patches.findIndex(p=>p.id===head.last)+1;
    const merged:Change[]=[],summaries:Cell[]=[];
    for(const patch of patches.slice(from)){
@@ -302,18 +379,21 @@ export async function transact(space:string,patches:Patch[],guard:()=>void){
      guard();
      for(const [i,item] of items.entries()){
       const row=resolveItem(patch.id,item,old[i],patch),{key,value,tag}=row;
-      if(old[i]&&documentId(key))await removeDocument(table,space,key);
+      const prior=old[i];
+      if(prior&&documentId(key)&&!(resourceId(key)&&reference(value)))await removeDocument(table,space,key);
       if(tag!==patch.id)merged.push({key,value});
       if(item.history)await writeHistory(table,space,head.sequence+1,item.history,false,batches);
       if(value===undefined){
+       linkAsset(table,space,key,undefined,prior?.value);
        table.delete([space,key]);
        if(reference(old[i]?.value))table.delete([space,0,key]);
       }else{
-       const saved=writeRow(table,space,row);
+       const saved=writeRow(table,space,row,false,store,prior);
        if(saved!==row)summaries.push(saved);
       }
      }
     }
+    await verifyResources(table,space,patch,store,guard);
     head.sequence++;head.last=patch.id;
     table.put(head,[space]);
    }
@@ -388,5 +468,13 @@ export async function expandBodies(store:Store){
     ...(p.studioTasks?{studioTasks:await expand(p.studioTasks,'task')}:{})};
   }
  }
- return {...store,personal};
+ return expandResources({...store,personal},async rows=>{
+  if(!rows.some(reference))return rows;
+  return useTable('readonly',table=>Promise.all(rows.map(async row=>{
+   const ref=reference(row);
+   if(!ref?.key)return row;
+   const cell=await promisifyRequest<Cell>(table.get([ref.space,0,ref.key]));
+   return joinResource(row,cell);
+  })));
+ });
 }

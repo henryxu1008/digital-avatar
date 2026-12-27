@@ -46,7 +46,7 @@ export function ServiceReviewDialog({store,user,owner,product,setStore,dialogRef
     <div className="review-knowledge-meta"><span className={valid?'review-knowledge-status':'review-knowledge-status invalid'}>{valid?(g.publicReleaseConfirmedAt?'申请公开':'已授权'):'版本已失效'}</span>
      {valid&&<span>更新于 {reviewVersionDate(g.updatedAt)}</span>}</div>
    </div>
-   {valid&&current&&<div className="review-knowledge-action"><KnowledgeDocumentButton entry={current.entry} label="查看授权文本"/></div>}
+   {valid&&current&&<div className="review-knowledge-action"><KnowledgeDocumentButton store={store} entry={current.entry} label="查看授权文本"/></div>}
   </div>;
  };
  return <div className="overlay service-review-overlay" onClick={onClose}>

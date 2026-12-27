@@ -7,7 +7,8 @@ import type {Store,User} from './identity';
 import {artifactsFor,publicationContentForArtifact,syncMissingArtifactRecords} from './learning-artifacts';
 import type {LearningArtifact} from './learning-artifacts';
 import {runWithArtifacts,useArtifactBody} from './artifact-reader';
-import {notesFor,noteSourceAllowed,migrateLegacyNotes} from './learning-notes';
+import {runWithNotes,useNoteBody} from './note-reader';
+import {notesFor,noteSourceAllowed,migrateLegacyNotes,type LearningNote} from './learning-notes';
 import {canReadCourseAttachment,readCourseAttachment} from './course-chat-attachment';
 import {myCommunityWorks,publicCommunityWorks,saveCommunityWork,changeCommunityWork,deleteCommunityDraft,removeCommunityComment,reviewCommunityWork,communityReviewQueue,communitySourceAvailable,communityPublishIssue,communityActivity,savedCommunityWorks,interactCommunity} from './community';
 import type {CommunityWork} from './community';
@@ -16,7 +17,7 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import './community.css';
 
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;page:string;navigate:(p:string)=>void};
-type CommunityContentSource={id:string;type:'学习产物'|'学习笔记'|'附件';title:string;kind:string;content:string;courseId?:number;courseName?:string;artifact?:LearningArtifact};
+type CommunityContentSource={id:string;type:'学习产物'|'学习笔记'|'附件';title:string;kind:string;content:string;courseId?:number;courseName?:string;artifact?:LearningArtifact;note?:LearningNote};
 type PublishedQuizItem={number:number;question:string;options:{label:string;text:string;correct:boolean}[];answer:string;explanation:string;source:string};
 function publishedQuizItems(content:string):PublishedQuizItem[]|undefined{
  const blocks=content.trim().split(/(?=^第\s*\d+\s*题\s*$)/m).filter(block=>/^第\s*\d+\s*题\s*$/m.test(block));
@@ -79,7 +80,7 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
  const choosing=!!draft&&draft.sourceType!=='附件'&&['学生端','教师端'].includes(user.role);
  const sourceChoices=useMemo<CommunityContentSource[]>(()=>choosing?[
   ...artifactsFor(store,user).map(a=>({id:a.id,type:'学习产物' as const,title:a.title,kind:a.kind,content:a.content,courseId:a.courseId,courseName:a.courseName,artifact:a})),
-  ...notesFor(store,user).filter(n=>noteSourceAllowed(store,user,n)).map(n=>({id:n.id,type:'学习笔记' as const,title:n.title,kind:'学习笔记',content:n.content,courseId:n.courseId,courseName:n.courseName}))
+  ...notesFor(store,user).filter(n=>noteSourceAllowed(store,user,n)).map(n=>({id:n.id,type:'学习笔记' as const,title:n.title,kind:'学习笔记',content:n.content,courseId:n.courseId,courseName:n.courseName,note:n}))
  ]:[],[choosing,store,user]);
  const rows=page==='社区动态'?(tab==='我的收藏'?savedCommunityWorks(viewStore,user):publicRows):page==='我的作品'?mine:page==='内容审核'?queue:[];
  const selected=rows.find(w=>w.id===detail),selectedQuiz=selected?publishedQuizItems(selected.content):undefined,activity=selected?communityActivity(viewStore,user,selected.id):{comments:[],saved:false};
@@ -145,6 +146,7 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
   try{
    next=chosenSource.artifact
     ?runWithArtifacts(store,user,[body.item!],s=>saveCommunityWork(s,user,draft))
+    :chosenSource.note?runWithNotes(store,user,[note.item!],s=>saveCommunityWork(s,user,draft))
     :saveCommunityWork(store,user,draft);
   }catch(e){notify(e instanceof Error?e.message:'作品未保存，请检查内容来源和填写信息。');return}
   if(next===store){notify('作品未保存，请检查内容来源和填写信息。');return}
@@ -181,8 +183,9 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
  const course=(w:CommunityWork)=>store.courses.find(c=>c.id===w.courseId)?.name||(w.courseId?'课程 · '+w.courseId:'个人作品');
  const chosenSource:CommunityContentSource|undefined=draft?.sourceType==='附件'?(draft.sourceContent?{id:draft.sourceId,type:'附件',title:draft.sourceFileNames?.join('、')||'上传附件',kind:'附件',content:draft.sourceContent}:undefined):sourceChoices.find(a=>a.id===draft?.sourceId&&a.type===draft?.sourceType);
  const body=useArtifactBody(store,user,chosenSource?.artifact);
- const sourceLoaded=!chosenSource?.artifact||!!body.item&&!body.loading&&!body.error;
- const chosenContent=chosenSource?.artifact&&body.item?publicationContentForArtifact(body.item):chosenSource?.content||'';
+ const note=useNoteBody(store,user,chosenSource?.note),sourceRead=chosenSource?.note?note:body;
+ const sourceLoaded=(!chosenSource?.artifact&&!chosenSource?.note)||!!sourceRead.item&&!sourceRead.loading&&!sourceRead.error;
+ const chosenContent=chosenSource?.artifact&&body.item?publicationContentForArtifact(body.item):note.item?.content||chosenSource?.content||'';
  const filteredSourceChoices=useMemo(()=>{
   const term=sourceSearch.trim().toLocaleLowerCase();
   return term?sourceChoices.filter(s=>[s.title,s.kind,s.courseName].join(' ').toLocaleLowerCase().includes(term)):sourceChoices;
@@ -238,7 +241,7 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
  {draft.sourceType==='附件'?<div className="community-upload-area"><label className="community-upload-picker"><input type="file" accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv" multiple disabled={busy} onChange={e=>{void importWorkFiles(e.currentTarget.files);e.currentTarget.value=''}}/><span className="community-upload-icon">↑</span><b>{busy?'正在读取资料…':'选择本地文件'}</b><small>PDF · DOCX · PPTX · XLSX · TXT · MD · CSV</small></label><div className="community-upload-meta">{draft.sourceFileNames?.length?<><b>已添加 {draft.sourceFileNames.length} 个文件</b><div className="community-file-list">{draft.sourceFileNames.map(name=><span key={name}>▤ {name}</span>)}</div></>:<><b>最多 5 个文件</b><p className="muted">单个不超过 20 MB。提取出的文字会加入作品快照，原文件不会单独公开。</p></>}</div></div>:<div className="community-source-browser"><div className="community-source-search-row"><input className="community-source-search" aria-label="搜索笔记或学习产物" placeholder="搜索标题、课程或内容类型" value={sourceSearch} onChange={e=>setSourceSearch(e.target.value)}/><span className="community-source-count">{sourceSearch.trim()?`匹配 ${filteredSourceChoices.length} / ${sourceChoices.length} 项`:`共 ${sourceChoices.length} 项`}</span></div><div className="community-source-grid" key={sourceCurrent}>{managementPageSlice(filteredSourceChoices,sourceCurrent).map(s=><button type="button" key={s.type+'-'+s.id} className={'community-source-option'+(draft.sourceType===s.type&&draft.sourceId===s.id?' selected':'')} aria-pressed={draft.sourceType===s.type&&draft.sourceId===s.id} onClick={()=>setDraft({...draft,sourceType:s.type,sourceId:s.id,sourceContent:undefined,sourceFileNames:undefined})}><span className="community-source-type">{s.type==='学习笔记'?'笔记':'产物'}</span><span className="community-source-label"><b>{s.title}</b><small>{s.courseName||s.kind}</small></span><span className="community-source-check" aria-hidden="true">✓</span></button>)}{!filteredSourceChoices.length&&<p className="community-source-empty">{sourceChoices.length?'没有匹配的内容':'暂无可用笔记或学习产物，可切换到上传文档。'}</p>}</div>
  {sourcePages>1&&<div className="community-pagination"><span>{sourceCurrent+1} / {sourcePages}</span><button type="button" disabled={!sourceCurrent} onClick={()=>setSourcePage(sourceCurrent-1)}>上一页</button><button type="button" disabled={sourceCurrent+1>=sourcePages} onClick={()=>setSourcePage(sourceCurrent+1)}>下一页</button></div>}
  </div>}
- {chosenSource&&<div className="community-source-preview"><div><b>内容来源已选</b><small>{chosenSource.title} · 发布后将按作品卡片和详情页展示</small></div>{chosenSource.artifact&&body.error?<span role="alert">{body.error} <button type="button" onClick={body.retry}>重试</button></span>:<button type="button" disabled={!sourceLoaded} onClick={()=>setPublishPreviewOpen(true)}>{sourceLoaded?'预览发布样式':'加载中…'}</button>}</div>}</section>
+ {chosenSource&&<div className="community-source-preview"><div><b>内容来源已选</b><small>{chosenSource.title} · 发布后将按作品卡片和详情页展示</small></div>{sourceRead.error?<span role="alert">{sourceRead.error} <button type="button" onClick={sourceRead.retry}>重试</button></span>:<button type="button" disabled={!sourceLoaded} onClick={()=>setPublishPreviewOpen(true)}>{sourceLoaded?'预览发布样式':'加载中…'}</button>}</div>}</section>
  <section className="community-work-fields"><label className="field">作品名称<input required maxLength={80} value={draft.title} placeholder="为作品起一个清晰的名称" onChange={e=>setDraft({...draft,title:e.target.value})}/></label><label className="field">作品简介<textarea required maxLength={1000} value={draft.description} placeholder="介绍作品主题、内容和亮点" onChange={e=>setDraft({...draft,description:e.target.value})}/></label></section>
  <div className="community-permission-row"><section className="community-public-submit"><label className="source"><input type="checkbox" checked={submitPublic} onChange={e=>setSubmitPublic(e.target.checked)}/>保存后直接提交资源广场公开审核</label><p className="muted">提交后由管理端审核，通过后才会公开展示；勾选表示你确认作品内容可以公开。未勾选则只保存为草稿。</p></section></div>
  <div className="modal-actions"><button type="button" onClick={requestClose}>取消</button><button className="primary" type="submit" disabled={!chosenSource||!sourceLoaded||!draft.title.trim()||!draft.description.trim()||busy}>{busy?'正在提交…':submitPublic?'保存并提交审核':'保存草稿'}</button></div></form></div></div>}

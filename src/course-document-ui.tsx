@@ -1,12 +1,12 @@
 import {courseDisplayLabel} from './course-display';
-import {courseAssetInUse} from './course-materials';
-import {useEffect,useRef,useState} from 'react';
+import {persistEditorStore} from './local-persistence';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import type {Course,Store,User} from './identity';
 import {saveCourseMaterialForClasses,removeCourseMaterialFromClasses,materialSharingClassIds,scopedState} from './identity';
-import {materialLocation} from './course-materials';
+import {listedMaterialLocation,materialLocation} from './course-materials';
 import {fileKind} from './course-file-meta';
 import type {MaterialAsset,DocumentSection} from './course-file-meta';
-import {loadCourseFile,openPdf,prepareCourseFile,discardCourseFile,checkCourseFiles,LOCAL_FILE_LIMIT} from './course-files';
+import {loadCourseFile,openPdf,prepareCourseFile,discardCourseFile,releaseCourseFile,checkCourseFiles,LOCAL_FILE_LIMIT} from './course-files';
 import {materialSections,materialReferenceCount} from './course-materials';
 import './course-library.css';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -63,23 +63,24 @@ export function TeacherCourseFiles({store,user,courseId,onCourse,setStore,notify
  const matchingArchive=archive.filter(a=>[a.name,a.location?.book,a.location?.chapter].join(' ').toLowerCase().includes(archiveQuery.trim().toLowerCase()));
  const archiveLast=Math.max(0,Math.ceil(matchingArchive.length/8)-1),archiveCurrent=Math.min(archivePage,archiveLast);
  const [fileChecks,setFileChecks]=useState<Record<string,'ready'|'missing'|'error'>>({}),[checkVersion,setCheckVersion]=useState(0);
- const assetSignature=JSON.stringify([(course?.materials||[]).map(m=>[m,course?.materialAssets?.[m]?.id]),archive.map(a=>a.asset.id)]);
- useEffect(()=>{
-  let active=true;setFileChecks({});
-  const assets=[...(course?.materials||[]).flatMap(m=>course?.materialAssets?.[m]?[course.materialAssets[m]]:[]),...archive.map(a=>a.asset)];
-  void checkCourseFiles(assets).then(checks=>{if(active)setFileChecks(checks)});
-  return()=>{active=false};
- },[assetSignature,checkVersion]);
- const outline=course?materialSections(course):{books:[],unassigned:[]};
+ const outline=useMemo(()=>course?materialSections(course):{books:[],unassigned:[]},[course?.materials,course?.materialOutline]);
  const selectedBook=outline.books.find(b=>b.book===book);
  const referenceCount=draft?.original&&course?materialReferenceCount(store,course.id,draft.original):0;
  const originalLocation=draft?.original&&course?materialLocation(course,draft.original):undefined;
  const unchanged=!!draft?.original&&!draft.file&&!draft.requiresFile&&draft.name===draft.original&&draft.book===(originalLocation?.book||'')&&draft.chapter===(originalLocation?.chapter||'')&&JSON.stringify([...draft.classIds].sort())===JSON.stringify(materialSharingClassIds(store,course!.id,draft.original).sort());
- const filtered=(course?.materials||[]).filter(m=>{
-  const loc=course&&materialLocation(course,m),matchesBook=book==='__unassigned__'?!loc:!book||loc?.book===book;
+ const filtered=useMemo(()=>(course?.materials||[]).filter(m=>{
+  const loc=course&&listedMaterialLocation(course,m),matchesBook=book==='__unassigned__'?!loc:!book||loc?.book===book;
   return matchesBook&&(!chapter||loc?.chapter===chapter)&&(kind==='全部'||fileKind(m)===kind)&&[m,loc?.book,loc?.chapter].join(' ').toLowerCase().includes(query.trim().toLowerCase());
- });
+ }),[course?.materials,course?.materialOutline,book,chapter,kind,query]);
  const pageSize=10,lastPage=Math.max(0,Math.ceil(filtered.length/pageSize)-1),currentPage=Math.min(page,lastPage);
+ const visibleFiles=filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize);
+ const visibleArchive=matchingArchive.slice(archiveCurrent*8,(archiveCurrent+1)*8);
+ const assetSignature=JSON.stringify([...visibleFiles.flatMap(m=>course?.materialAssets?.[m]?[course.materialAssets[m]]:[]),...visibleArchive.map(a=>a.asset)]);
+ useEffect(()=>{
+  let active=true;setFileChecks({});
+  void checkCourseFiles(JSON.parse(assetSignature)).then(checks=>{if(active)setFileChecks(checks)});
+  return()=>{active=false};
+ },[assetSignature,checkVersion]);
  const resetFilters=()=>{setBook('');setChapter('');setQuery('');setKind('全部');setPage(0)};
  const upload=()=>{if(course)setDraft({name:'',book:selectedBook?.book||'',chapter:chapter||'',classIds:[course.classId]});setError('')};
  const closeDraft=()=>{if(busy)return;const original=draft?.original&&course?materialLocation(course,draft.original):undefined;
@@ -88,8 +89,34 @@ const changed=draft&&(JSON.stringify([...draft.classIds].sort())!==JSON.stringif
  const draftDialog=useDialogKeyboard(!!draft,closeDraft);
  const edit=(name:string,requiresFile=false)=>{const loc=course&&materialLocation(course,name);if(course)setDraft({original:name,name,book:loc?.book||'',chapter:loc?.chapter||'',classIds:materialSharingClassIds(store,course.id,name),requiresFile});setError('')};
  const save=async()=>{if(!draft||!course||busy)return;if(!draft.classIds.length){setError('请至少选择一个关联班级。');return}if(draft.requiresFile&&!draft.file){setError('请重新选择文件以补充原文');return}const name=draft.name.trim();if(!name||!fileKind(name)||!!draft.book.trim()!==!!draft.chapter.trim()){setError('请填写带扩展名的有效文件名称，书籍与章节需同时填写或同时留空');return}if(course.materials.includes(name)&&name!==draft.original){setError('本课程已有同名资料，请更换名称或编辑现有资料');return}if(!draft.file&&(!draft.original||!course.materialAssets?.[draft.original])){setError('请选择真实文件');return}if(draft.file&&fileKind(draft.file.name)!==fileKind(name)){setError('文件类型与资料名称不一致');return}
-const old=draft.original?course.materialAssets?.[draft.original]:undefined;if(draft.file&&referenceCount>0&&!window.confirm('替换后新请求使用新原文，已关联的旧原文将归档。确认继续？'))return;setBusy(true);setError('');let asset:MaterialAsset|undefined;try{if(draft.file)asset=await prepareCourseFile(draft.file);if(!mounted.current)throw new Error("资料配置已关闭，未发布");const current=latest.current;if(current.courseId!==course.id)throw new Error('课程已切换，请重新提交');const next=saveCourseMaterialForClasses(current.store,current.user,{courseId:course.id,classIds:draft.classIds,original:draft.original,name,book:draft.book,chapter:draft.chapter,asset});if(next===current.store)throw new Error('未发布，请检查课程授权、重名与文件类型');setStore(next);setDraft(null);notify('资料已发布 · 原文已保存到此设备');if(asset&&old&&old.id!==asset.id&&!courseAssetInUse(next,old.id))void discardCourseFile(old).catch(()=>{})}catch(e){if(asset)await discardCourseFile(asset).catch(()=>{});if(mounted.current)setError(e instanceof Error?e.message:'文件保存失败')}finally{if(mounted.current)setBusy(false)}};
-const remove=(name:string)=>{if(!course||!window.confirm(`确认从 ${materialSharingClassIds(store,course.id,name).length} 个关联班级移除此资料？已有引用的原文将归档。`))return;const next=removeCourseMaterialFromClasses(store,user,course.id,name);if(next===store){notify('删除失败，请检查权限');return}setStore(next);const asset=course.materialAssets?.[name];if(asset&&!courseAssetInUse(next,asset.id))void discardCourseFile(asset).catch(()=>{});notify('资料已从当前课程移除')};
+  const old=draft.original?course.materialAssets?.[draft.original]:undefined;
+  if(draft.file&&referenceCount>0&&!window.confirm('替换后新请求使用新原文，已关联的旧原文将归档。确认继续？'))return;
+  setBusy(true);setError('');
+  let asset:MaterialAsset|undefined;
+  try{
+   if(draft.file)asset=await prepareCourseFile(draft.file);
+   if(!mounted.current)throw new Error("资料配置已关闭，未发布");
+   const current=latest.current;
+   if(current.courseId!==course.id||current.user.id!==user.id)throw new Error('课程已切换，请重新提交');
+   const currentCourse=current.store.courses.find(c=>c.id===course.id);
+   if(draft.original&&old?.id!==currentCourse?.materialAssets?.[draft.original]?.id)throw new Error('数据已在其他页面更新，请刷新后重新确认。');
+   const next=saveCourseMaterialForClasses(current.store,current.user,{courseId:course.id,classIds:draft.classIds,original:draft.original,name,book:draft.book,chapter:draft.chapter,asset});
+   if(next===current.store)throw new Error('未发布，请检查课程授权、重名与文件类型');
+   persistEditorStore(next,current.store);
+   if(asset){releaseCourseFile(asset);asset=undefined}
+   setStore(next);setDraft(null);notify('资料已发布 · 原文已保存到此设备');
+  }catch(e){
+   if(asset)await discardCourseFile(asset).catch(()=>{});
+   if(mounted.current)setError(e instanceof Error?e.message:'文件保存失败');
+  }finally{if(mounted.current)setBusy(false)}
+ };
+ const remove=(name:string)=>{
+  if(!course||!window.confirm(`确认从 ${materialSharingClassIds(store,course.id,name).length} 个关联班级移除此资料？已有引用的原文将归档。`))return;
+  const next=removeCourseMaterialFromClasses(store,user,course.id,name);
+  if(next===store){notify('删除失败，请检查权限');return}
+  try{persistEditorStore(next,store)}catch{notify('删除失败，请检查权限');return}
+  setStore(next);notify('资料已从当前课程移除');
+ };
  const selectFile=(file?:File)=>{if(!draft||!file)return;
   if(!fileKind(file.name)||!file.size||file.size>LOCAL_FILE_LIMIT){setDraft({...draft,file:undefined});setError('请选择不超过 25MB 的非空 PDF、DOCX、PPTX 或 XLSX 文件');return}
   if(draft.original&&fileKind(file.name)!==fileKind(draft.name)){setDraft({...draft,file:undefined});setError('替换文件须与资料名称的格式一致');return}
@@ -104,8 +131,8 @@ const remove=(name:string)=>{if(!course||!window.confirm(`确认从 ${materialSh
  {!!outline.unassigned.length&&<button className={book==='__unassigned__'?'active':''} aria-pressed={book==='__unassigned__'} onClick={()=>{setBook('__unassigned__');setChapter('');setPage(0)}}>未归类 <small>{outline.unassigned.length}</small></button>}
  </nav><section className="course-library-list"><div className="course-library-list-heading"><div><h2>{chapter||selectedBook?.book||(book==='__unassigned__'?'未归类资料':'课程资料')}</h2><p>共 {filtered.length} 份资料</p></div></div>
  <div className="course-library-filters"><input aria-label="搜索课程资料" placeholder="搜索资料、书籍或章节" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><select aria-label="文件类型" value={kind} onChange={e=>{setKind(e.target.value);setPage(0)}}>{['全部','pdf','docx','pptx','xlsx'].map(k=><option value={k} key={k}>{k==='全部'?'全部类型':k.toUpperCase()}</option>)}</select>{(book||query||kind!=='全部')&&<button onClick={resetFilters}>清除筛选</button>}</div>
- {!!filtered.length&&<div className="course-library-table"><table><thead><tr><th>资料名称</th><th>所属书籍 / 章节</th><th>状态</th><th>操作</th></tr></thead><tbody>{filtered.slice(currentPage*pageSize,(currentPage+1)*pageSize).map(m=>{
-  const a=course.materialAssets?.[m],loc=materialLocation(course,m),state=a?fileChecks[a.id]:'missing';
+ {!!filtered.length&&<div className="course-library-table"><table><thead><tr><th>资料名称</th><th>所属书籍 / 章节</th><th>状态</th><th>操作</th></tr></thead><tbody>{visibleFiles.map(m=>{
+  const a=course.materialAssets?.[m],loc=listedMaterialLocation(course,m),state=a?fileChecks[a.id]:'missing';
   return <tr key={m}><td data-label="资料名称"><span className="course-file-type">{fileKind(m)?.toUpperCase()||'文件'}</span><b>{m}</b>{course.sharedMaterialNames?.includes(m)&&<small>关联 {materialSharingClassIds(store,course.id,m).length} 个班级</small>}<small>{a?.demo?'演示教材':a?Math.ceil(a.size/1024)+' KB':'缺少原文'}</small></td>
    <td data-label="所属书籍 / 章节">{loc?<><b>{loc.book}</b><small>{loc.chapter}</small></>:<small>未归类</small>}</td>
    <td data-label="状态"><span className={'course-file-status '+(!a?'pending':'')}>{state==='ready'?'已发布':state==='missing'?'待补充原文':state==='error'?'检查失败':'检查中'}</span><small>{state==='ready'?'本地原文':state==='missing'?'需重新上传':state==='error'?'浏览器存储不可用':'正在检查本地文件'}</small></td>
@@ -118,7 +145,7 @@ const remove=(name:string)=>{if(!course||!window.confirm(`确认从 ${materialSh
 {draft&&course&&<div className="overlay" onClick={closeDraft}><div ref={draftDialog} className="modal" role="dialog" aria-modal="true" aria-label="课程资料配置" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{draft.original?'编辑资料信息':'上传课程资料'}</h2><button aria-label="关闭资料配置" disabled={busy} onClick={closeDraft}>×</button></div><label className="field document-drop" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy){if(e.dataTransfer.files.length!==1){setDraft({...draft,file:undefined});setError('请一次选择一个文件')}else selectFile(e.dataTransfer.files[0])}}}>{draft.requiresFile?'补充原文（必选）':draft.original?'替换文件（选填）':'选择文件或拖拽到此处'}<input aria-label="课程资料文件" type="file" accept=".pdf,.docx,.pptx,.xlsx" disabled={busy} onChange={e=>{selectFile(e.target.files?.[0]);e.target.value=''}}/><small>{draft.file?draft.file.name+' · '+Math.ceil(draft.file.size/1024)+' KB':'PDF、DOCX、PPTX、XLSX；本地最大25MB'}</small></label>{draft.file&&<button type="button" disabled={busy} onClick={()=>{setDraft({...draft,file:undefined});setError('')}}>取消选中文件</button>}<fieldset className="course-material-class-picker"><legend>关联班级 · 已选 {draft.classIds.length} 个</legend><p>选择可查看此资料的班级，可多选。</p><div className="course-material-class-options">{classOptions.map(c=>{const cls=store.classes.find(b=>b.id===c.classId);return <label key={c.id}><input type="checkbox" disabled={busy} checked={draft.classIds.includes(c.classId)} onChange={e=>setDraft({...draft,classIds:e.target.checked?[...draft.classIds,c.classId]:draft.classIds.filter(id=>id!==c.classId)})}/><span>{cls?.name||c.classId}<small>{c.classId}</small></span></label>})}</div></fieldset><label className="field">资料名称<input maxLength={180} readOnly={referenceCount>0} disabled={busy} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>{referenceCount>0&&<p className="course-library-note">此资料已有 {referenceCount} 条关联记录，文件名称保持不变。书籍和章节仍可调整。</p>}<label className="field">所属书籍<input list="course-library-books" maxLength={100} disabled={busy} value={draft.book} onChange={e=>setDraft({...draft,book:e.target.value})}/></label><label className="field">所属章节<input list="course-library-chapters" maxLength={100} disabled={busy} value={draft.chapter} onChange={e=>setDraft({...draft,chapter:e.target.value})}/></label><datalist id="course-library-books">{outline.books.map(b=><option key={b.book} value={b.book}/>)}</datalist><datalist id="course-library-chapters">{(outline.books.find(b=>b.book===draft.book)?.chapters||[]).map(c=><option key={c.chapter} value={c.chapter}/>)}</datalist>{error&&<p role="alert">{error}</p>}<div className="modal-actions"><button disabled={busy} onClick={closeDraft}>取消</button><button className="primary" disabled={busy||unchanged||!draft.classIds.length} onClick={save}>{busy?'正在解析并保存…':draft.original&&!draft.file&&!draft.requiresFile?'保存修改':'保存并发布'}</button></div></div></div>}
  {course&&archive.length>0&&<details className="course-library-archive"><summary>已归档原文 · {archive.length} 个版本</summary><p className="muted">仅授权教师可查看，归档版本不参与新答疑。</p>
  <label className="course-archive-search">搜索归档 <input value={archiveQuery} onChange={e=>{setArchiveQuery(e.target.value);setArchivePage(0)}} placeholder="搜索名称、书籍或章节"/></label>
- {matchingArchive.slice(archiveCurrent*8,(archiveCurrent+1)*8).map(a=><div className="course-archive-row" key={a.asset.id}><div><b>{a.name}</b><small>{[a.location?.book,a.location?.chapter].filter(Boolean).join(' / ')||'未归类'} · {new Date(a.archivedAt).toLocaleString('zh-CN',{hour12:false})}</small></div>
+ {visibleArchive.map(a=><div className="course-archive-row" key={a.asset.id}><div><b>{a.name}</b><small>{[a.location?.book,a.location?.chapter].filter(Boolean).join(' / ')||'未归类'} · {new Date(a.archivedAt).toLocaleString('zh-CN',{hour12:false})}</small></div>
  {fileChecks[a.asset.id]==='ready'?<button onClick={()=>setArchivePreview(a.asset.id)}>查看归档</button>:<small>{fileChecks[a.asset.id]==='missing'?'本机原文缺失':fileChecks[a.asset.id]==='error'?'检查失败':'检查中'}</small>}</div>)}
  {!matchingArchive.length&&<p className="muted">暂无匹配的归档。</p>}
  {archiveLast>0&&<div className="course-library-pagination"><span>第 {archiveCurrent+1} / {archiveLast+1} 页</span><button disabled={!archiveCurrent} onClick={()=>setArchivePage(archiveCurrent-1)}>上一页</button><button disabled={archiveCurrent===archiveLast} onClick={()=>setArchivePage(archiveCurrent+1)}>下一页</button></div>}</details>}

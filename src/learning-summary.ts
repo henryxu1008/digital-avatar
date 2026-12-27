@@ -5,12 +5,14 @@ import type {StudioTask} from './studio-tasks.ts';
 
 // These are local read models. They must never be imported as full records,
 // used as a substitute for a missing body, or sent to another browser.
-export type Reference={space:string;tag:string;owner:string;cards?:number;text?:string;trimmed?:string};
+export type Reference={space:string;tag:string;owner:string;cards?:number;text?:string;trimmed?:string;
+ key?:string;length?:number;preview?:string;sections?:number;agentText?:string;memoryRestricted?:boolean;teachingResult?:boolean;
+ blocked?:boolean;catalogBlocked?:boolean;policy?:string};
 export type IndexedRow={id:string;__learningRef?:Reference};
 export function reference(row:unknown){
  return (row as IndexedRow|undefined)?.__learningRef;
 }
-const textId=(text:string)=>bytesToHex(sha256(new TextEncoder().encode(text)));
+export const textId=(text:string)=>bytesToHex(sha256(new TextEncoder().encode(text)));
 export function matchesArtifactText(item:LearningArtifact,text:string,trim=false){
  const ref=reference(item);
  if(!ref||item.content)return trim?item.content.trim()===text.trim():item.content===text;

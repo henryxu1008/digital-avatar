@@ -97,11 +97,11 @@ export function removePersonalAvatar(s:Store,u:User,id:number):Store{
  return {...s,personal:{...s.personal,[u.id]:{...p,avatars:p.avatars.filter(a=>a.id!==id).map(a=>({...a,childAgentIds:a.childAgentIds?.filter(n=>n!==id)})),skillBindings:p.skillBindings?Object.fromEntries(Object.entries(p.skillBindings).map(([key,ids])=>[key,ids.filter(n=>n!==id)] as const).filter(([,ids])=>ids.length>0)):undefined,skills:p.skills?.map(k=>({...k,avatarIds:k.avatarIds.filter(n=>n!==id),enabled:k.kind==='agent'&&Number(k.config)===id?false:k.enabled})),avatarShares:(p.avatarShares||[]).map(t=>t.avatarId===id?{...t,revokedAt:t.revokedAt||new Date().toISOString()}:t)}}};
 }
 export function recordAvatarKnowledgeHits(s:Store,u:User,id:number,question:string){return mountedKnowledge(s,u,id).reduce((next,k)=>recordKnowledgeHits(next,u,k.id,question,id),s)}
-export function testAvatar(s:Store,u:User,id:number,question:string){
+export function testAvatar(s:Store,u:User,id:number,question:string,loaded?:{name:string;title:string;label:string;content:string}[]){
  const a=ownAvatar(s,u,id),q=question.trim();if(!a||!q||q.length>2000)return undefined;
  const soul={identity:a.identity||defaultSoul.identity,values:a.values||defaultSoul.values,style:a.style||defaultSoul.style,boundaries:a.boundaries||defaultSoul.boundaries};
- const bases=mountedKnowledge(s,u,id),hits=bases.flatMap(k=>searchKnowledge(s,u,k.id,q,id).map(e=>{const segment=knowledgeSegments(e).find(p=>p.text.toLowerCase().includes(q.toLowerCase()));return {name:k.name,title:e.title,label:segment?.label||'资料正文',content:(segment?.text||e.content).slice(0,500)}})).slice(0,3);
- hits.push(...officialKnowledgeMatch(s,a.officialKnowledgeIds||[],q).map(h=>({name:'官方知识库',title:h.label,label:'检索片段',content:h.text.slice(0,500)})));
+ const bases=mountedKnowledge(s,u,id),hits=loaded??bases.flatMap(k=>searchKnowledge(s,u,k.id,q,id).map(e=>{const segment=knowledgeSegments(e).find(p=>p.text.toLowerCase().includes(q.toLowerCase()));return {name:k.name,title:e.title,label:segment?.label||'资料正文',content:(segment?.text||e.content).slice(0,500)}})).slice(0,3);
+ if(!loaded)hits.push(...officialKnowledgeMatch(s,a.officialKnowledgeIds||[],q).map(h=>({name:'官方知识库',title:h.label,label:'检索片段',content:h.text.slice(0,500)})));
  const memories=recallMemory(s,u,id,q,memorySession(s,u,id)).map(m=>({title:m.title,content:m.content.slice(0,500)})).slice(0,3);
  const skills=skillsFor(s,u).filter(k=>k.enabled&&k.avatarIds.includes(id)).map(k=>k.name);
  return {soul,hits,memories,skills,childAgentIds:a.childAgentIds||[],memoryEnabled:avatarMemoryEnabled(s,u,id),answer:'【本地配置测试】'+a.name+' · '+soul.identity+'；沟通风格：'+soul.style+'。'+(hits.length?'命中资料：'+hits.map(h=>h.name+' / '+h.title+' / '+h.label+'：'+h.content).join('；'):'未命中挂载资料。')+(memories.length?' 命中授权记忆：'+memories.map(m=>m.title+'：'+m.content).join('；'):'')+' 正式模型及子智能体执行服务尚未接入。'};

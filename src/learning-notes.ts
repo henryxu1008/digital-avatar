@@ -1,4 +1,5 @@
-import {withChatEvidence,verifiedAgentNote} from './chat-references.ts';
+import {matchesAgentNote,withChatEvidence,verifiedAgentNote} from './chat-references.ts';
+import {reference} from './learning-summary.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,CourseChat,AgentChat} from './identity.ts';
 import {activeUser,courseIds,visibleCourseChats,recordCourseChat} from './identity.ts';
@@ -19,6 +20,8 @@ export function saveLearningNote(s:Store,u:User,input:{id?:string;title:string;c
  if(input.chatSnapshot&&all.some(n=>n.courseId===input.courseId&&n.chatSnapshot?.time===input.chatSnapshot?.time))return s;
  if(input.sourceArtifactId&&all.some(n=>n.sourceArtifactId===input.sourceArtifactId))return s;
  if(input.id&&!old||!title||title.length>120||!content||content.length>20000)return s;
+ // A summary has no original answer. Never replace a snapshot with its projection.
+ if(reference(old)&&(old?.chatSnapshot||old?.agentSnapshot))return s;
  const unchanged=old&&old.courseId===input.courseId&&old.material===input.material;
  if((old?.chatSnapshot||old?.agentSnapshot||old?.sourceArtifactId||old?.sourceMaterials?.length)&&!unchanged)return s;
  const course=input.courseId&&courseIds(s,actor).includes(input.courseId)?s.courses.find(c=>c.id===input.courseId):undefined;
@@ -54,7 +57,7 @@ export function noteSourceAllowed(s:Store,u:User,n:LearningNote):boolean{
  const actor=activeUser(s,u.id);
  if(!isPersonalUser(actor))return false;
  if(n.agentSnapshot&&(!n.agentSnapshot.reusable||!noteAgentOriginalAllowed(s,u,n)))return false;
- if(n.chatSnapshot?.a.includes('【本人课程学习记忆】'))return false;
+ if(reference(n)?.memoryRestricted||n.chatSnapshot?.a.includes('【本人课程学习记忆】')||n.agentSnapshot?.a.includes('【本人课程学习记忆】'))return false;
  if(n.courseId===undefined)return !n.courseName&&!(n.sourceMaterials?.length)&&!n.chatSnapshot;
  const course=courseIds(s,actor).includes(n.courseId)?s.courses.find(c=>c.id===n.courseId):undefined;
  if(!course)return false;
@@ -74,7 +77,7 @@ export function noteAgentOriginalAllowed(s:Store,u:User,n:LearningNote):boolean{
  if(!isPersonalUser(actor)||!ref)return false;
  if(ref.courseId!==undefined&&!courseIds(s,actor).includes(ref.courseId))return false;
  const m=s.personal[actor.id]?.agentChats?.[ref.agentId]?.[ref.index];
- return m?m.q===ref.q&&m.a===ref.a:!!verifiedAgentNote(s,actor.id,n);
+ return m?matchesAgentNote(n,m):!!verifiedAgentNote(s,actor.id,n);
 }
 
 /** One-time, explicitly labeled fixtures for the two built-in demonstration students only.

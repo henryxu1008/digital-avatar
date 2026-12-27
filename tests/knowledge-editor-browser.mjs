@@ -89,15 +89,20 @@ test('graph edits persist across reloads and remain scoped to the course or libr
   const [download]=await Promise.all([page.waitForEvent('download'),button(dialog,'导出图谱').click()]);
   assert.match(download.suggestedFilename(),/\.json$/);
   const exported=await json(await download.createReadStream());
-  const {entities,relations}=await page.evaluate(({key,scope,library})=>{
-   const store=JSON.parse(localStorage.getItem(key));
+  const {entities,relations}=await page.evaluate(async({key,scope,library})=>{
+   const root=JSON.parse(localStorage.getItem(key));
+   if(root.personal.S001.knowledgeBases||root.officialKnowledge)throw Error('Library leaked into shared snapshot');
+   const repo=await import('/src/local-persistence.ts');
+   await repo.flushLearningWrites();
+   const store=repo.currentProject();
    const bases=scope==='personal'?store.personal.S001.knowledgeBases:store.officialKnowledge;
    return bases.find(base=>base.name===library).knowledgeModel;
   },{key:STORE_KEY,scope,library});
   assert.equal(entities.length,2);
   assert.equal(relations.length,1);
   // Match the entire file so an accidental export of documents, owners or revision data fails.
-  assert.deepEqual(exported,{scope,entities,relations});
+  // IndexedDB retains optional undefined fields which JSON never serializes.
+  assert.deepEqual(exported,JSON.parse(JSON.stringify({scope,entities,relations})));
  }
 
  const [a,b,c]=['集合运算','条件概率','贝叶斯推断'];
