@@ -19,6 +19,19 @@ test('group product turns charge the sender, share only the current turn and enf
  s=appendMarketMessage(s,{userId:owner.id},[],key,'私人问题');
  const before=s.personal[owner.id].points,posted=sendRoomMessage(s,owner,[],room.id,'群内问题'),postedRoom=roomsFor(posted,owner,[]).find(r=>r.id===room.id),postedMessage=postedRoom.messages.at(-1);
  assert.equal(postedRoom.messages.length,1);assert.equal(postedMessage.q,'群内问题');assert.equal(postedMessage.serviceReply,undefined);
+ // A replayed terminal receipt must not debit the buyer or credit the author twice.
+ const requestId=crypto.randomUUID(),answer={model:'fixture',inputTokens:100,outputTokens:50,text:'已收到问题'};
+ const fromPeer=sendRoomMessage(s,peer,[],room.id,'同学提问');
+ const peerMessage=roomsFor(fromPeer,peer,[]).find(r=>r.id===room.id).messages.at(-1);
+ const replay=(state,id=requestId,messageId=peerMessage.id)=>sendRoomServiceMessage(state,peer,[],room.id,'同学提问',key,undefined,answer,[],'同学提问',messageId,undefined,id);
+ const streamed=replay(fromPeer);
+ assert.equal(streamed.serviceUsage[0].id,requestId);
+ assert.equal(streamed.personal[peer.id].points,roundPoints(fromPeer.personal[peer.id].points-0.2));
+ assert.ok(streamed.personal[owner.id].points>before);
+ assert.equal(replay(streamed,crypto.randomUUID()),streamed);
+ const repeated=sendRoomMessage(streamed,peer,[],room.id,'同学提问');
+ const repeatedMessage=roomsFor(repeated,peer,[]).find(r=>r.id===room.id).messages.at(-1);
+ assert.equal(replay(repeated,requestId,repeatedMessage.id),repeated);
  const own=sendRoomServiceMessage(posted,owner,[],room.id,'群内问题',key,undefined,undefined,[],'讨论上下文\n当前提问：群内问题',postedMessage.id),reply=roomsFor(own,owner,[]).find(r=>r.id===room.id).messages[0].serviceReply,usage=own.serviceUsage.find(x=>x.id===reply?.usageId);
  assert.equal(usage.authorShare,0);assert.equal(own.personal[owner.id].points,roundPoints(before-usage.points));
  const messages=roomsFor(own,peer,[]).find(r=>r.id===room.id).messages;

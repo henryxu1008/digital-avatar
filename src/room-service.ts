@@ -6,14 +6,15 @@ import {appendMarketMessage,marketEntries,marketSessions,startMarketConversation
 import type {GrsaiResult} from './grsai-client';
 
 // Share only this turn. Earlier private product messages stay private.
-export function sendRoomServiceMessage(s:Store,u:User,platform:DiscoverAgent[],roomId:string,text:string,productKey:string,attachment?:ChatAttachment,external?:GrsaiResult,mentions:string[]=[],servicePrompt=text,existingMessageId?:string,replyImage?:string):Store{
+export function sendRoomServiceMessage(s:Store,u:User,platform:DiscoverAgent[],roomId:string,text:string,productKey:string,attachment?:ChatAttachment,external?:GrsaiResult,mentions:string[]=[],servicePrompt=text,existingMessageId?:string,replyImage?:string,requestId?:string):Store{
  const entry=marketEntries(s,platform).find(p=>p.key===productKey);
  const view=roomsFor(s,u,platform).find(r=>r.id===roomId&&r.valid);
  if(!entry||!view||view.productKeys&&!view.productKeys.includes(productKey))return s;
+ if(existingMessageId&&view.messages.find(m=>m.id===existingMessageId)?.serviceReply)return s;
  const prompt=servicePrompt.trim();if(!prompt||prompt.length>2000)return s;
  // Group turns must never inherit a participant's private conversation history.
  const start=startMarketConversation(s,{userId:u.id},platform,productKey);if(!start.id)return s;
- const billed=external?completeExternalMarketTurn(start.store,{userId:u.id},platform,entry,prompt,start.id,attachment,external):appendMarketMessage(start.store,{userId:u.id},platform,productKey,prompt,undefined,start.id,attachment);
+ const billed=external?completeExternalMarketTurn(start.store,{userId:u.id},platform,entry,prompt,start.id,attachment,external,requestId):appendMarketMessage(start.store,{userId:u.id},platform,productKey,prompt,undefined,start.id,attachment);
  if(billed===start.store)return s;
  const usage=billed.serviceUsage?.[0],session=marketSessions(billed,{userId:u.id}).find(c=>c.id===start.id);
  const answer=session?.messages.at(-1);

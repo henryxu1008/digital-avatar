@@ -1,7 +1,8 @@
 import type {Model,Store,User} from './identity';
-import type {GrsaiMessage,GrsaiResult} from './grsai-client';
+import type {GrsaiMessage} from './grsai-client';
 import {modelConnection,isLocalConnection,requestModelConnection} from './model-connection';
-import {courseAIGateway,courseAIAvailable,courseAIConfig} from './course-ai-gateway';
+import {courseAIAvailable,courseAIConfig} from './course-ai-gateway';
+import {managedChatTurn} from './managed-chat-turn';
 import type {CourseAIConfig} from './course-ai-gateway';
 import {resolveModelRoute,routingFor} from './model-routing';
 import {automaticTextModels} from './smart-model-routing';
@@ -44,10 +45,16 @@ export function studentModelReady(model:Model,shared?:CourseAIConfig|null){
   Number(shared.inputRate)===Number(model.pointRates?.inputRate)&&Number(shared.outputRate)===Number(model.pointRates?.outputRate)||
   !!import.meta.env?.DEV&&isLocalConnection(c)&&!shared);
 }
-export async function requestStudentAI(model:Model,messages:GrsaiMessage[],signal:AbortSignal,context:{courseId:number;authorizedCourseIds:number[];id:string;shared?:CourseAIConfig|null}):Promise<GrsaiResult>{
+export async function requestStudentAI(model:Model,messages:GrsaiMessage[],signal:AbortSignal,
+ context:{courseId:number;authorizedCourseIds:number[];userId:string;shared?:CourseAIConfig|null},onDelta?:(delta:string)=>void){
  const c=modelConnection(model);if(!c)throw Error('模型接口尚未配置');
- if(isLocalConnection(c)&&import.meta.env?.DEV&&!context.shared)return requestModelConnection(c,model.name,'',messages,signal,true);
+ if(isLocalConnection(c)&&import.meta.env?.DEV&&!context.shared){
+  const result=await requestModelConnection(c,model.name,'',messages,signal,true);
+  return {id:crypto.randomUUID(),result,complete:()=>{}};
+ }
  if(!studentModelReady(model,context.shared))throw Error('暂无可用的平台模型，请联系管理员检查模型目录');
- return courseAIGateway<GrsaiResult>('course-ai-chat',{modelId:model.id,revision:context.shared!.revision,courseId:context.courseId,id:context.id,input:messages.filter(m=>m.role==='user').map(m=>m.content).join('\n'),
-  ...(import.meta.env.DEV?{localDemoCourseIds:context.authorizedCourseIds}:{})},signal);
+ const body={modelId:model.id,revision:context.shared!.revision,courseId:context.courseId,
+  input:messages.filter(m=>m.role==='user').map(m=>m.content).join('\n'),
+  ...(import.meta.env.DEV?{localDemoCourseIds:context.authorizedCourseIds}:{})};
+ return managedChatTurn(context.userId,'course-ai-chat',body,signal,onDelta);
 }

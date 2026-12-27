@@ -3,6 +3,7 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {readPersistedStore} from './persisted-store.mjs';
 import {activeUser,SESSION_KEY,STORE_KEY} from '../src/identity.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
@@ -25,10 +26,11 @@ try{
  for(const [role,id,password] of [['学生端','S001','Student@2026'],['教师端','T001','Teacher@2026']]){
   const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage(),errors=[];
   p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(15000);
+  let requestId;
   let release,started,failNext=false;const gate=new Promise(r=>release=r),requestStarted=new Promise(r=>started=r);
   await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();
    if(body.action==='course-ai-available')return route.fulfill({json:{managed:true,configs:[{modelId:17,model:'gpt-test',revision:1,enabled:true,inputRate:'1',outputRate:'2'}]}});
-   if(body.action==='market-ai-chat'){if(failNext)return route.fulfill({status:503,json:{error:'测试服务暂不可用'}});started();await gate;return route.fulfill({json:{text:'这是测试回复。',model:'gpt-test',inputTokens:10,outputTokens:10}})}
+   if(body.action==='market-ai-chat'){if(failNext)return route.fulfill({status:503,json:{error:'测试服务暂不可用'}});assert.match(route.request().headers().accept,/text\/event-stream/);requestId=body.id;started();await gate;return route.fulfill({json:{text:'这是测试回复。',model:'gpt-test',inputTokens:10,outputTokens:10}})}
    return route.fulfill({status:503,json:{error:'unexpected action'}});
   });
   const btn=name=>p.getByRole('button',{name,exact:true});
@@ -59,6 +61,7 @@ try{
   assert.equal(await workspace.getByLabel('会话消息').inputValue(),'');
   await workspace.getByLabel('会话消息').fill('下一条草稿');release();
   await workspace.locator('.market-chat-log').getByText('这是测试回复。',{exact:true}).waitFor();
+  assert.equal((await readPersistedStore(p)).serviceUsage[0].id,requestId);
   assert.equal(await workspace.getByLabel('会话消息').inputValue(),'下一条草稿');
   failNext=true;await workspace.getByRole('button',{name:'发送',exact:true}).click();
   await workspace.getByText('测试服务暂不可用',{exact:true}).waitFor();

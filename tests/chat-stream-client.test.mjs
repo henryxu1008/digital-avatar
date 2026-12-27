@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {courseAIChat,pendingChatRequest} from '../src/course-ai-gateway.ts';
+import {courseAnswerFormat} from '../server/openai-stream.mjs';
+
+const action='general-ai-chat';
+const body={id:'test-request-0000001',messages:[{role:'user',content:'学习资料'}],revision:1,modelId:1};
+const result={text:'示例回答',model:'test',inputTokens:10,outputTokens:4,points:0.01};
+function client(t,respond){
+ const requests=[];
+ const old=Object.getOwnPropertyDescriptor(globalThis,'location');
+ Object.defineProperty(globalThis,'location',{value:{href:'https://school.test/'},configurable:true});
+ t.after(()=>{if(old)Object.defineProperty(globalThis,'location',old);else delete globalThis.location});
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  assert.equal(url.href,'https://school.test/api/skill-gateway');
+  const request=JSON.parse(options.body);
+  requests.push(request);
+  return respond(request,requests.length);
+ });
+ return requests;
+}
+const stream=events=>new Response(events.map(([event,data])=>'event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n').join(''),
+ {headers:{'Content-Type':'text/event-stream; charset=utf-8'}});
+
+test('lost HTTP response recovers a settled JSON receipt without another generation',async t=>{
+ const calls=client(t,(_,i)=>{
+  if(i===1)throw TypeError('lost headers');
+  if(i===2)return Response.json({pending:true},{status:202});
+  return Response.json(result);
+ });
+ assert.deepEqual(await courseAIChat(action,body),result);
+ assert.deepEqual(calls.map(c=>c.action),[action,'chat-stream-control','chat-stream-control']);
+ for(const c of calls.slice(1))assert.deepEqual(c,{...body,action:'chat-stream-control',chatAction:action,streamControl:'resume',streamOffset:0});
+});
+
+test('repeated EOFs reconnect at the UTF-16 offset without duplicating preview text',async t=>{
+ const calls=client(t,(_,i)=>i===1?stream([['delta',{text:'课🌍'}]]):
+  i===2?stream([['delta',{text:'堂'}]]):stream([['done',{...result,text:'课🌍堂'}]]));
+ let draft='';
+ const receipt=await courseAIChat(action,body,undefined,text=>{draft+=text});
+ assert.equal(draft,'课🌍堂');
+ assert.equal(draft,receipt.text);
+ assert.deepEqual(calls.map(c=>c.streamOffset),[undefined,3,4]);
+ assert.ok(calls.slice(1).every(c=>c.streamControl==='resume'&&c.id===body.id));
+});
+
+test('provider error is terminal, and a pre-aborted question never starts',async t=>{
+ const calls=client(t,()=>stream([['delta',{text:'临时'}],['error',{status:502,error:'响应中断'}]]));
+ await assert.rejects(courseAIChat(action,body),{status:502,message:'响应中断'});
+ await assert.rejects(courseAIChat(action,body,AbortSignal.abort()),{name:'AbortError'});
+ assert.equal(calls.length,1);
+});
+
+test('refresh retains opaque request IDs scoped to user and inputs until commit',async t=>{
+ const old=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+ const storage=new Map();
+ Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
+  getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)
+ }});
+ t.after(()=>{if(old)Object.defineProperty(globalThis,'sessionStorage',old);else delete globalThis.sessionStorage});
+ const pending=(owner,id,revision=1)=>pendingChatRequest(owner,action,{messages:body.messages,revision},id);
+ const a=await pending('S001','first');
+ assert.equal((await pending('S001','retry')).id,a.id);
+ assert.equal((await pending('S002','other')).id,'other');
+ assert.equal((await pending('S001','changed',2)).id,'changed');
+ assert.doesNotMatch(JSON.stringify([...storage]),/学习资料|S001|S002/);
+ a.complete();
+ assert.equal((await pending('S001','new')).id,'new');
+ a.complete();
+ assert.equal((await pending('S001','retry')).id,'new');
+});
+
+test('course stream constrains citation identifiers and the complete answer shape',()=>{
+ const {json_schema:format}=courseAnswerFormat(new Set(['D1','Q2']));
+ assert.equal(format.strict,true);
+ assert.deepEqual(format.schema.required,['answer','citations','insufficient','basis']);
+ assert.deepEqual(format.schema.properties.citations.items.enum,['D1','Q2']);
+ assert.equal(format.schema.properties.insufficient.type,'boolean');
+ assert.equal(format.schema.additionalProperties,false);
+ assert.equal(courseAnswerFormat([]).json_schema.schema.properties.citations.maxItems,0);
+});
