@@ -1,7 +1,7 @@
 import type {StudioBatchView,StudioProgress} from '../shared/studio-batch.mjs';
 import {EventSourceParserStream} from 'eventsource-parser/stream';
 
-export type CourseAIConfig={modelId:number;model:string;revision:number;enabled:boolean;inputRate:string;outputRate:string;kind?:string;endpoint?:string;hasKey?:boolean;studioBatch?:boolean};
+export type CourseAIConfig={modelId:number;model:string;revision:number;enabled:boolean;inputRate:string;outputRate:string;kind?:string;endpoint?:string;hasKey?:boolean;studioBatch?:boolean;studioLibrary?:boolean};
 
 // A 423 is returned before model execution when another account task owns the wallet.
 const retryableBusy=(action:string,status:number,message:unknown)=>
@@ -198,6 +198,6 @@ export async function courseAIConfig(modelId:number,signal?:AbortSignal){
  return (await courseAIGateway<{config:CourseAIConfig|null}>('course-ai-status',{modelId},signal)).config;
 }
 export async function courseAIAvailable(signal?:AbortSignal,options?:GatewayOptions){
- return courseAIGateway<{managed:boolean;configs:CourseAIConfig[];studioBatch?:boolean}>('course-ai-available',{},signal,options);
+ return courseAIGateway<{managed:boolean;configs:CourseAIConfig[];studioBatch?:boolean;studioLibrary?:boolean}>('course-ai-available',{},signal,options);
 }
 
