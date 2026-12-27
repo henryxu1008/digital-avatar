@@ -168,7 +168,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  const session=selection.startsWith('thread:')?sessions.find(c=>threadKey(c.id)===selection):undefined;
  const general=generalChats(store,user).find(c=>generalKey(c.id)===selection);
  const newlyCreatedVoiceScope=useRef<string|undefined>(undefined);
- const reader=useReplyReadAloud(general?.messages||noReadReplies,{scope:selection||'new',preferenceKey:user.id,newlyCreatedScope:newlyCreatedVoiceScope.current});const paneReader={...reader,notice:undefined};
+ const reader=useReplyReadAloud(general?.messages||noReadReplies,{scope:selection||'new',preferenceKey:user.id,newlyCreatedScope:newlyCreatedVoiceScope.current});const paneReader={...reader,notice:null};
  const generalDraft=generalDrafts[selection]||{text:'',file:null,listening:false};
  function updateGeneralDraft(change:Partial<typeof generalDraft>){setGeneralDrafts(old=>({...old,[selection]:{...(old[selection]||{text:'',file:null,listening:false}),...change}}))}
  const entryKey=session?.agentKey||selection;
