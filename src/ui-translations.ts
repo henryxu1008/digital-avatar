@@ -1054,6 +1054,10 @@ AI 辅助验收|AI review assistant
 暂未查到验收回执，请在原实验的教师初验中核对。|No receipt found yet. Check again in the initial review for the original experiment.
 上次请求仍在处理中，请稍后再次核对。|Your previous request is still processing. Check again later.
 上次请求暂无回执，将使用原编号重试。|No receipt found. This retry will reuse the original request ID.
+已停止等待，服务可能已处理请求。|Stopped waiting. The service may have processed your request.
+生成已停止，本次不扣平台积分。|Generation stopped. No platform credits were charged.
+模型流式响应中断或数据不完整，本次不扣平台积分。|The model stream ended unexpectedly. No platform credits were charged.
+未找到可恢复的对话，请核对积分用量后重试。|No reply could be recovered. Check credit usage before retrying.
 已停止等待。模型服务可能已处理请求，请核对上次请求。|Stopped waiting. The model may have processed the request. Check the last receipt.
 已恢复验收建议，本次未调用模型。|Review suggestions restored without a new model call.
 暂未查到回执。核对积分用量后，可按原内容重试。|No receipt found yet. Check credit usage before retrying with the original content.

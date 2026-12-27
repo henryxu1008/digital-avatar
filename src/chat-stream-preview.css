@@ -1,0 +1,4 @@
+.chat-stream-preview{white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-stream-preview::after{content:"";display:inline-block;width:.45em;height:.85em;margin-left:.2em;vertical-align:-.04em;border-radius:2px;background:currentColor;opacity:.5}
+.room-stream-preview{max-height:18vh;overflow:auto;font-size:14px;line-height:1.6}
+.room-stream-preview:not(:empty){margin-top:6px}
