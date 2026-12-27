@@ -42,10 +42,30 @@ try{
   assert.equal(page.url(),href(path));
  }
 
+ // A lazy workspace must not publish another navigation to the root once
+ // the browser has finished loading. It can race a bookmark and reload.
+ const boot=Promise.withResolvers();
+ await page.route('**/src/main.tsx*',async route=>{await boot.promise;await route.continue()},{times:1});
+ const lateEntries=[];
+ const record=frame=>{if(frame===page.mainFrame())lateEntries.push(frame.url())};
+ try{
+  await page.goto(href(''));
+  page.on('framenavigated',record);
+ }finally{boot.resolve()}
+ await heading('学生端登录');
+ page.off('framenavigated',record);
+ assert.deepEqual(lateEntries,[]);
+
  // No existing session. A matching login must preserve the deep link.
  await page.goto(href('student/studio'));
  await signIn('S001','Student@2026');
  await check('student/studio','AI学习工作台');
+ await page.reload();
+ await check('student/studio','AI学习工作台');
+ // Exercise a same-document legacy link while the workspace module is
+ // loading. Refresh immediately, without waiting for its replacement.
+ await page.goto(href(''));
+ await page.goto(href(legacy('学生端','AI学习工作台')));
  await page.reload();
  await check('student/studio','AI学习工作台');
  const nav=page.getByRole('navigation',{name:'学生端导航'});

@@ -1,8 +1,8 @@
 import {useSyncExternalStore} from 'react';
-import {Action,createBrowserHistory} from 'history';
+import {Action} from 'history';
+import {browser} from './browser-history.ts';
 import {resolveAddress,type AppRoute} from './app-routes.ts';
 
-const browser=createBrowserHistory();
 let route=resolveAddress(window.location);
 const subscribers=new Set<()=>void>();
 const guards=new Set<()=>boolean>();

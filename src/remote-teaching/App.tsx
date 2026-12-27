@@ -1,7 +1,8 @@
 import {RemoteGraphButton} from './RemoteGraphButton';
 import {LibraryButton} from './LibraryButton';
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {Action,createBrowserHistory} from 'history';
+import {Action} from 'history';
+import {browser} from '../browser-history.ts';
 import {appHref,relativePath} from '../app-paths.ts';
 import {readTeachingView,teachingHome,teachingPath,type Page,type TeachingView} from './routes.ts';
 import {BarChart3,BellRing,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,FlaskConical,Inbox,MessagesSquare,Plus,RefreshCw,Target} from 'lucide-react';
@@ -22,7 +23,6 @@ import type {Sync} from './use-journal';
 import {StudyPage} from './Study';
 import './remote.css';
 
-const browser=createBrowserHistory();
 const readView=(me:Me)=>readTeachingView(me,relativePath(browser.location.pathname));
 function writeView(view:TeachingView,replace=false){
  const pathname=appHref(teachingPath(view));
