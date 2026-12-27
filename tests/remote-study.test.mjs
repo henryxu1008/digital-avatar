@@ -28,7 +28,7 @@ test('one authorized study snapshot unifies six teaching workflows through produ
  const report=(user,params={})=>get(user,path+'?'+new URLSearchParams({pageSize:50,...params}));
  const mine=()=>report(student);
  const individual=()=>report(teacher,{studentId:student});
- const other=()=>get(teacher,root(otherCourseId)+'/study');
+ const other=()=>get(teacher,root(otherCourseId)+'/study?view=timeline');
  const progress=base+'/resource-progress',practice=base+'/quiz-attempts';
  const reading=(percent,expectedRevision)=>({resourceId:'r1',version:1,percent,expectedRevision});
  const quiz=(selected,expectedRevision)=>({questionId:'p1',version:1,selected,expectedRevision});
@@ -43,7 +43,12 @@ test('one authorized study snapshot unifies six teaching workflows through produ
   assert.equal(empty.lastActivityAt,null);
   assert.equal(empty.timeline.total,0);
   assert.equal(empty.active,0);
-  assert.equal((await get(teacher,'/openapi.json')).openapi,'3.1.0');
+  const doc=await get(teacher,'/openapi.json');
+  assert.equal(doc.openapi,'3.1.0');
+  const route=doc.paths['/api/teaching/v1/courses/{courseId}/study'].get;
+  assert.ok(route.parameters.some(p=>p.in==='query'&&p.name==='view'));
+  assert.deepEqual(route.responses[200].content['application/json'].schema.anyOf.map(s=>s.$ref).sort(),
+   ['#/components/schemas/Study','#/components/schemas/StudySummary']);
   for(const query of ['category=invalid','studentId=','range=invalid','pageSize=51','pageSize=0','before=%00']){
    await expect(400,teacher,path+'?'+query);
   }
@@ -171,6 +176,51 @@ test('one authorized study snapshot unifies six teaching workflows through produ
     ['accepted',3],['reviewed',3],['resubmitted',3],['finalReturned',2],['reviewed',2],['resubmitted',2],
     ['returned',1],['labSubmitted',1],
    ]);
+ });
+
+ await t.test('pre-event clients get the exact old summary, while both generations of timeline clients retain all six sources',async()=>{
+  // Freeze the contract consumed by the original strict client independently
+  // of the current schemas. An additional field at any depth used to break it.
+  const metrics=['assigned','submitted','published','average','questions','quizAttempts','quizAnswered','quizCorrect',
+   'resourcesCompleted','lastActivityAt'];
+  const pick=(row,keys)=>Object.fromEntries(keys.map(k=>[k,row[k]]));
+  const summary=r=>({
+   ...pick(r,['courseId','timeZone','days','active',...metrics,'interventionEffect','knowledge']),
+   students:r.students.map(s=>pick(s,[...metrics,'studentId','studentName','lastSubmittedAt'])),
+   trend:r.trend.map(d=>pick(d,['date','submissions','questions','quizzes','resources','active'])),
+  });
+  const withoutTime=({asOf,...value})=>{
+   assert.ok(Number.isFinite(Date.parse(asOf)));
+   return value;
+  };
+  for(const user of [teacher,student]){
+   const full=await get(user,path+'?view=timeline&days=7&range=all&pageSize=10');
+   assert.equal(full.timeline.pageSize,10);
+   assert.equal(full.experiments.accepted,1);
+   assert.equal(full.learningActions,10);
+   const unversioned=await get(user,path+'?days=7&range=all&pageSize=10');
+   assert.deepEqual(withoutTime(unversioned),withoutTime(full));
+   for(const suffix of ['','?days=7','?view=summary&days=7']){
+    const data=await get(user,path+suffix);
+    assert.deepEqual(withoutTime(data),summary(full));
+    assert.ok(!JSON.stringify(data).includes(secret));
+   }
+   for(const days of [14,30]){
+    const overview=await get(user,path+'?days='+days);
+    assert.equal(overview.trend.length,days);
+    assert.deepEqual(withoutTime(overview),summary(await get(user,path+'?view=timeline&days='+days)));
+   }
+  }
+  for(const query of ['view=unknown','view=','view=summary&view=timeline','view=summary&studentId=S001',
+   'view=summary&range=all','view=summary&pageSize=10','view=summary&category=quiz','view=summary&before=ZW50cnk']){
+   await expect(400,teacher,path+'?'+query);
+  }
+  for(const suffix of ['?days=7','?view=summary','?view=timeline']){
+   await expect(403,admin,path+suffix);
+   await expect(403,teacher,path+suffix,{headers:{'x-teaching-actor':'changed'}});
+   await expect(404,teacher,path+suffix,{overrides:{courseIds:[]}});
+  }
+  await expect(404,student,path+'?view=timeline&studentId='+peer);
  });
 
  await t.test('the teacher, another teacher and the learner agree on totals, with no private content in the feed',async()=>{

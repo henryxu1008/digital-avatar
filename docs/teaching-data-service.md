@@ -51,7 +51,7 @@
 | `POST /courses/{courseId}/questions` 与 `/replies` | 学生提交问题编号及正文。命中已发布标准问答即保存当时的回答，否则等待任课教师回复。同一学生在同班对相同待答问题只能提交一次。教师按版本回复，重复回复冲突。 |
 | `POST /courses/{courseId}/quiz-attempts` 与 `GET /courses/{courseId}/quiz-history` | 仅学生本人提交题号、题目版本、所选序号和上次记录版本。服务端从练习题库判分并保存本次题面、选项、答案和解析。首次作答前不返回答案。历史按时间倒序分页。 |
 | `POST /courses/{courseId}/resource-progress` | 使用资源编号、内容版本和进度版本保存更高的整数百分比。首次写入的预期版本为 0，达到 100 时标记本版完成。 |
-| `GET /courses/{courseId}/study` | 返回同一只读快照中的学习时间线、累计指标、每日趋势、知识点正确率、干预效果和实验成果。教师可查全班或按 `studentId` 缩小整份报告的范围，学生只读本人。 |
+| `GET /courses/{courseId}/study` | `view=summary` 返回学情汇总，`view=timeline` 同时返回学习时间线、实验成果和个人干预指标。教师可查全班或在明细模式下按 `studentId` 选择学生，学生只读本人。 |
 | `GET /courses/{courseId}/alerts` | 任课教师按当前名单读取预警，可用 `search`、`rule`、`stage` 和 `page` 筛选。指定 `studentId` 时返回该生的当前状态和按时间倒序分页的处置记录。 |
 | `POST /courses/{courseId}/alerts/decisions` | 教师提交 `watch` 或 `review`、说明、学生编号、处置编号、名单版本、处置版本和预警版本。服务端核对最新事实并保存当时的依据。 |
 | `POST /courses/{courseId}/interventions` 带 `alertVersion` | 发送给预警对应的一名学生，和处置记录、学习任务及回执同时提交。继续跟进需指定上一份已反馈的 `parentId`。 |
@@ -102,13 +102,28 @@
 
 | 查询参数 | 作用 |
 | --- | --- |
+| `view` | 新调用方显式指定 `summary` 或 `timeline`。汇总只接受 `days`，同时传明细筛选参数会返回 400。 |
 | `studentId` | 任课教师可选一名当前学生。超出范围返回 404。 |
 | `days` | 7、14 或 30，默认 7。设置趋势和活跃人数的窗口。 |
 | `range` | 默认 `all`。设为 `window` 时只列出所选天数内的事件。 |
 | `category` | 可选 `assignment`、`discussion`、`quiz`、`resource`、`intervention`、`experiment`。干预复测归入自测，可打开对应干预。 |
 | `pageSize`、`before` | 默认 15 条，最多 50 条。下一页原样传入 `timeline.next`，切换筛选条件时清空。每页都重新核验身份和范围。锚点失效返回 409，客户端回到最新记录。 |
 
-运行 `npm run teaching:migrate` 安装[学习事件视图](../server/teaching/migrations/009_learning_events.sql)，再同时发布服务端和前端。应使用完整迁移目录，从已有的 005 实验教学或 008 知识库版本按序升级。视图直接读取已提交的业务记录。以前的资料进度只保留最后一次保存值，升级无法补出被覆盖的中间百分比。升级后同一事务保留每次被替换的部分进度。失败、回滚、查询回执和重放均不新增记录。
+#### 学情接口滚动升级
+
+两种响应都使用[共享契约](../shared/teaching-api.ts)严格校验，从同一个授权范围、时间截点和事件分类计算。汇总只输出旧版已有的字段，学生行和每日趋势也使用原字段集合。服务端不会为汇总查询加载时间线明细。
+
+| 已有调用方 | 升级后的行为 |
+| --- | --- |
+| 未传参数，或只传 `days` | 返回旧版 `StudySummary`。在学习事件版本接入后直接读取裸路径的脚本，如需时间线，改为 `?view=timeline`。 |
+| 未传 `view`，但传入 `studentId`、`range`、`category`、`pageSize` 或 `before` | 返回完整 `Study`，保留已打开的时间线页面和分页行为。 |
+| 新页面连接旧服务 | 旧服务忽略明细参数时，页面显示可用的汇总和提示，隐藏缺失的活动次数、实验指标与时间线。教师选择个人时须主动返回全班，页面不会把班级汇总当作个人学情。 |
+
+接口恢复后刷新或重连即可读取明细。字段残缺、两种格式混用、读取失败或权限变化均不会触发扩大范围的重试。即使班级只有一名学生，教师查看个人时也要等服务端确认个人范围。
+
+上线时先用完整迁移目录运行 `npm run teaching:migrate`，从 005 实验教学或 008 知识库版本按序安装[学习事件视图](../server/teaching/migrations/009_learning_events.sql)和后续迁移。建议先更新兼容服务端，再更新前端。学情页可以分批切换，未修复的旧页面与仅支持明细的过渡服务端仍不应混用。兼容逻辑无需额外迁移。
+
+视图直接读取已提交的业务记录。以前的资料进度只保留最后一次保存值，升级无法补出被覆盖的中间百分比。升级后同一事务保留每次被替换的部分进度。失败、回滚、查询回执和重放均不新增记录。
 
 页面离线时会标明上次成功读取的结果。断线期间未确认的操作不会预先计入学情。恢复连接后重新核对身份、回执和学情，账号、教学班或名单变化会清除原范围的报告。时间线只传必要的标题、状态、版本和跳转标识。作答正文、私聊内容、附件、验收意见等由相应业务入口单独验权。
 
@@ -175,7 +190,7 @@ node --experimental-strip-types tests/remote-alerts-browser.mjs --production
 
 相关用例包括[数据库迁移和校方同步](../tests/teaching-roster.test.mjs)、[共享规则](../tests/assignment-rules.test.mjs)、[事务及并发](../tests/remote-teaching.test.mjs)、[回执匹配](../tests/teaching-receipt.test.mjs)和[教师与学生跨端流程](../tests/remote-teaching-browser.mjs)。
 
-学情回归覆盖[存量升级与回滚](../tests/study-history.test.mjs)、[六类教学流程、并发写入与分页](../tests/remote-study.test.mjs)和[师生跨时区、断网恢复与调班](../tests/remote-study-browser.mjs)。
+学情回归覆盖[存量升级与回滚](../tests/study-history.test.mjs)、[新旧契约与身份校验](../tests/study-compat.test.mjs)、[六类教学流程、并发写入与分页](../tests/remote-study.test.mjs)和[新旧服务切换、师生跨时区、断网恢复与调班](../tests/remote-study-browser.mjs)。
 
 预警回归覆盖[风险边界、双教师竞争、原子回滚和多轮复盘](../tests/remote-alerts.test.mjs)及[四个独立浏览器会话、断网、重启和丢失响应](../tests/remote-alerts-browser.mjs)。
 

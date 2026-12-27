@@ -90,12 +90,12 @@ test('private student course AI history survives a lost settlement reply and ser
    assert.equal((await request(actor,root+'/learning?questionId='+entry.id)).status,404);
   }
   assert.equal((await request(teacher,root+'/replies',{body:{questionId:entry.id,expectedRevision:1,answer:'代回复'}})).status,404);
-  const study=await read(teacher,'/study');
+  const study=await read(teacher,'/study?view=timeline');
   assert.equal(study.questions,1);
   assert.equal(study.timeline.total,0);
   assert.deepEqual(study.timeline.items,[]);
   for(const text of [question,answer,entry.id])assert.ok(!JSON.stringify(study).includes(text));
-  const own=await read(sub,'/study');
+  const own=await read(sub,'/study?view=timeline');
   assert.equal(own.learningActions,1);
   assert.deepEqual(own.timeline.items.map(e=>e.kind),['answered','asked']);
   assert.ok(own.timeline.items.every(e=>e.details.discussionId===entry.id));
@@ -117,7 +117,7 @@ test('private student course AI history survives a lost settlement reply and ser
   for(let n=0;n<80&&(await read(sub)).total<2;n++)await delay(100);
   assert.equal((await read(sub)).total,2);
   assert.equal((await read(teacher,'/study')).questions,2);
-  const recovered=await read(sub,'/study');
+  const recovered=await read(sub,'/study?view=timeline');
   assert.equal(recovered.learningActions,2);
   assert.equal(recovered.timeline.total,4);
   assert.equal(new Set(recovered.timeline.items.map(e=>e.id)).size,4);

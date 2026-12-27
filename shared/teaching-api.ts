@@ -1,5 +1,5 @@
 import {z} from '@hono/zod-openapi';
-import {dailyActivity,experimentMetrics,interventionEffectSchema,interventionMetrics,timelineSchema} from './study-events.ts';
+import {dailyActivity,experimentMetrics,interventionEffectSchema,interventionMetrics,summaryDay,timelineSchema} from './study-events.ts';
 export {interventionEffectSchema} from './study-events.ts';
 import {alertVersion,type AlertDecisionInput} from './teaching-alerts.ts';
 
@@ -122,17 +122,26 @@ export const interventionSchema=interventionSummary.extend({
 const metrics={
  assigned:count,submitted:count,published:count,average:z.number().nullable(),questions:count,
  quizAttempts:count,quizAnswered:count,quizCorrect:count,resourcesCompleted:count,lastActivityAt:timestamp.nullable(),
- learningActions:count,experiments:experimentMetrics,
 };
-export const studySchema=z.strictObject({
+const studentMetrics=z.strictObject({...metrics,studentId:z.string(),studentName:z.string(),lastSubmittedAt:timestamp.nullable()});
+const studyFields={
  courseId:id,asOf:timestamp,timeZone:z.string(),days:id,active:count,...metrics,interventionEffect:interventionEffectSchema,
- students:z.array(z.strictObject({...metrics,studentId:z.string(),studentName:z.string(),lastSubmittedAt:timestamp.nullable(),
-  interventions:interventionMetrics})),
- trend:z.array(dailyActivity),timeline:timelineSchema,
  knowledge:z.array(z.strictObject({
   point:text,material:text.optional(),recognized:z.boolean(),answered:count,correct:count,studentCoverage:count,
  })),
+};
+// Both wire formats are closed, including each student and calendar day.
+// Missing metrics on an old server must never be interpreted as zero.
+export const studySummarySchema=z.strictObject({
+ ...studyFields,students:z.array(studentMetrics),trend:z.array(summaryDay),
+}).openapi('StudySummary');
+const activityMetrics={learningActions:count,experiments:experimentMetrics};
+export const studySchema=z.strictObject({
+ ...studyFields,...activityMetrics,
+ students:z.array(studentMetrics.extend({...activityMetrics,interventions:interventionMetrics})),
+ trend:z.array(dailyActivity),timeline:timelineSchema,
 }).openapi('Study');
+export const studyResponseSchema=z.union([studySchema,studySummarySchema]);
 const receiptTarget=z.strictObject({
  courseId:id,assignmentId:z.uuid().optional(),workId:id.optional(),revision:id,
  learningId:labelId.optional(),version:id.optional(),
@@ -179,6 +188,7 @@ export type WorkSummary=z.infer<typeof work>;
 export type WorkDetail=z.infer<typeof workSchema>;
 export type WorksPage=z.infer<typeof listSchema>;
 export type Study=z.infer<typeof studySchema>;
+export type StudyReport=z.infer<typeof studyResponseSchema>;
 export type Receipt=z.infer<typeof receiptSchema>;
 export type BatchInput=z.infer<typeof batchSchema>;
 export type SubmitInput=z.infer<typeof submitSchema>;

@@ -12,7 +12,7 @@ import type {Pool} from 'pg';
 import {TeachingError,experimentAdmin,knowledgeAdmin,fail} from './context.ts';
 import type {Actor} from './context.ts';
 import {me,listWorks,getWork,study} from './read.ts';
-import {studyQuery} from '../../shared/study-events.ts';
+import {studyRequestQuery} from '../../shared/study-events.ts';
 import {alertDecisionSchema,alertsQuery,alertsSchema} from '../../shared/teaching-alerts.ts';
 import {alerts} from './alerts.ts';
 import {learning,quizHistory} from './learning-read.ts';
@@ -24,7 +24,7 @@ import {
 import {execute,getReceipt} from './commands.ts';
 import {
  batchSchema,submitSchema,gradeSchema,publishSchema,deadlineSchema,
- meSchema,listSchema,workSchema,studySchema,receiptSchema,
+ meSchema,listSchema,workSchema,studySchema,studySummarySchema,studyResponseSchema,receiptSchema,
  learningSchema,quizHistorySchema,askSchema,replySchema,quizSchema,progressSchema,
  interventionsSchema,interventionSchema,interveneSchema,receiveSchema,learnSchema,retestSchema,feedbackSchema,
 } from '../../shared/teaching-api.ts';
@@ -142,9 +142,16 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   request:{headers,params:workParams},responses:response(workSchema)}),
   async c=>c.json(workSchema.parse(await getWork(pool,c.get('actor'),c.req.valid('param').workId)),200));
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/study',
-  request:{headers,params:courseParams,query:studyQuery},responses:response(studySchema)}),async c=>{
-   const {days,...options}=c.req.valid('query');
-   return c.json(studySchema.parse(await study(pool,c.get('actor'),c.req.valid('param').courseId,days,options)),200);
+  request:{headers,params:courseParams,query:studyRequestQuery},responses:response(studyResponseSchema)}),async c=>{
+   const {view,days,...filters}=c.req.valid('query');
+   // Before the explicit view parameter, summary clients sent only days.
+   // Timeline clients already sent a page size, scope or timeline filter.
+   const filtered=Object.keys(filters).length>0;
+   if(view==='summary'&&filtered)fail(400,'学情汇总只能选择统计天数。请切换到明细后再筛选。');
+   const actor=c.get('actor'),{courseId}=c.req.valid('param');
+   if(!filtered&&view!=='timeline')
+    return c.json(studySummarySchema.parse(await study(pool,actor,courseId,days,'summary')),200);
+   return c.json(studySchema.parse(await study(pool,actor,courseId,days,filters)),200);
  });
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/alerts',
   request:{headers,params:courseParams,query:alertsQuery},responses:response(alertsSchema)}),
