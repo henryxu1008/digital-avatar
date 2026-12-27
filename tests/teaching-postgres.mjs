@@ -2,11 +2,13 @@ import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Pool} from 'pg';
+import {prepareBrowserDatabase} from './browser-reaper.mjs';
 import {PostgreSqlContainer} from '@testcontainers/postgresql';
 
 // Never read TEACHING_DATABASE_URL from the developer's machine. Each test
 // gets an empty database, including when two suites run in parallel.
 export async function teachingDatabase(t){
+ await prepareBrowserDatabase();
  const container=await new PostgreSqlContainer('postgres:16-alpine')
   .withDatabase('teaching_test').withUsername('teaching_test').withPassword(randomUUID()).start();
  const connectionString=container.getConnectionUri();
