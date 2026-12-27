@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {chromium} from 'playwright';
 import {seedStore,STORE_KEY} from '../src/identity.ts';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const server=await createServer({cacheDir:'node_modules/.vite-review-length-4594',
  server:{host:'127.0.0.1',port:4594,strictPort:true,hmr:false},logLevel:'error'});
@@ -71,7 +72,7 @@ try{
  assert.equal(forwarded.mode,'批阅');assert.equal(forwarded.question,long);
  await page.reload();await wb.getByText('合成批阅反馈',{exact:true}).waitFor();
  assert.equal(await wb.locator('.teach-question').last().textContent(),long);
- const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORE_KEY);
+ const saved=await readPersistedStore(page);
  assert.equal(saved.teachingUsage.length,1);assert.equal(saved.personal.T001.points,store.personal.T001.points-0.2);
  await openTools();await wb.getByRole('button',{name:/^AI 备课/}).click();
  await input.fill('写'.repeat(2001));

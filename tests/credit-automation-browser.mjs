@@ -2,6 +2,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const origin='http://127.0.0.1:4239';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4239','--strictPort'],{stdio:'ignore'});
@@ -103,7 +104,7 @@ try{
  await page.getByRole('button',{name:'导出筛选结果'}).click();
  assert.equal((await downloadPromise).suggestedFilename(),'积分发放记录.csv');
  await page.getByRole('button',{name:'清除筛选'}).click();
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await readPersistedStore(page);
  const ids=saved.creditAutomationAwards.map(a=>a.id);
  assert.equal(new Set(ids).size,ids.length);
  for(const a of saved.creditAutomationAwards.filter(a=>a.role==='学生端')){

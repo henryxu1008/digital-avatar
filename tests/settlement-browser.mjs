@@ -8,6 +8,7 @@ import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor,trainingDraftIssue,trainingPublishIssue} from '../src/training-commerce.ts';
 import {openVisitorAccount} from '../src/market-conversations.ts';
+import {readPersistedStore} from './persisted-store.mjs';
 let s=openVisitorAccount(seedStore(),'V001');const student=activeUser(s,'S001'),teacher=activeUser(s,'T001'),admin=activeUser(s,'A001');
 const room=createRoom(s,student,[],{name:'课堂讨论',studentIds:[teacher.id],agentIds:[]});s=room.store;
 s=saveAvatarProfile(s,teacher,{name:'教师学习助手',intro:'课程辅导',visibility:'仅自己'});
@@ -118,7 +119,7 @@ try{
  await p.getByRole('row').filter({hasText:'DEMO-STUDY-20'}).getByRole('button',{name:'停用'}).click();
  await p.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
  await p.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).creditCodes.some(c=>c.code==='DEMO-STUDY-20'&&!c.enabled),STORE_KEY);
- const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));assert.equal(saved.commissionPolicy.rate,30);assert.equal(saved.personal[teacher.id].points,1025);assert.equal(saved.visitorAccounts[0].points,115);
+ const saved=await readPersistedStore(p);assert.equal(saved.commissionPolicy.rate,30);assert.equal(saved.personal[teacher.id].points,1025);assert.equal(saved.visitorAccounts[0].points,115);
  assert.equal(saved.creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled,false);
  assert.deepEqual(errors,[]);await context.close();console.log('Settlement browser flows passed');
 }finally{if(browser)await browser.close();server.kill()}

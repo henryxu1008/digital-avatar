@@ -2,6 +2,7 @@ import type {Store,User,Model} from './identity';
 import type {GrsaiResult} from './grsai-client';
 import {courseIds} from './identity';
 import {courseAIGateway} from './course-ai-gateway';
+import {remoteAccountCredits} from './account-credits-client';
 import {loadStudentAIConfig,selectedStudentModel} from './student-ai-client';
 import {modelConnection,isLocalConnection,requestModelConnection} from './model-connection';
 import {resolveModelRoute} from './model-routing';
@@ -27,7 +28,7 @@ export async function studioModel(store:Store,user:User,courseId:number,mode:str
 
 // Batch resources always go through the checkpointed runner.
 export async function generateStudentStudio(store:Store,user:User,courseId:number,mode:string,kind:StudioKind,
- files:Parameters<typeof quizSources>[0],requestId:string,signal:AbortSignal):Promise<{output:StudioOutput;model:Model;result:GrsaiResult}>{
+ files:Parameters<typeof quizSources>[0],requestId:string,signal:AbortSignal,beforeSend:()=>Promise<void>):Promise<{output:StudioOutput;model:Model;result:GrsaiResult}>{
  if(kind==='自测题'||kind==='记忆闪卡'||!studioTextKinds.includes(kind))throw Error('不支持的学习资源类型。');
  const course=store.courses.find(c=>c.id===courseId),personal=store.personal[user.id];
  if(!course||!personal||!courseIds(store,user).includes(courseId)||files.some(f=>course.materialAssets?.[f.name]?.id!==f.assetId))
@@ -39,10 +40,11 @@ export async function generateStudentStudio(store:Store,user:User,courseId:numbe
  const outputLimit=studioOutputTokens(kind);
  const system=studioSystem(kind);
  const estimate=((new TextEncoder().encode(input+system).length+256)*Number(rates.inputRate)+outputLimit*Number(rates.outputRate))/1000;
- if(Math.min(personal.points,spendablePoints(personal.ledger,courseId))<estimate)throw Error('积分不足以预留本次生成费用。');
+ if(!remoteAccountCredits&&Math.min(personal.points,spendablePoints(personal.ledger,courseId))<estimate)throw Error('积分不足以预留本次生成费用。');
+ if(local)await beforeSend();
  const result=local?await requestModelConnection(connection,model.name,'',[{role:'system',content:system},{role:'user',content:input}],signal,true,undefined,outputLimit):
   await courseAIGateway<GrsaiResult>('course-ai-studio',{modelId:model.id,revision:shared!.revision,courseId,id:requestId,input,
-   ...(import.meta.env.DEV?{localDemoCourseIds:courseIds(store,user)}:{})},signal);
+   ...(import.meta.env.DEV?{localDemoCourseIds:courseIds(store,user)}:{})},signal,{beforeSend});
  const cards=parseStudioCards(result.text,sources,kind);
  if(!cards){
   const issue=studioCardsIssue(result.text,sources,kind);

@@ -1,7 +1,7 @@
 import {persistEditorStore} from './local-persistence';
 import {useEffect, useRef, useState} from 'react';
 import type {Store,User} from './identity';
-import {STORE_KEY,loadStore} from './identity';
+import {currentProject,isCurrentStore} from './local-persistence';
 import {skillsFor,saveSkill,removeSkill,testSkillInput,skillDeletionBlock,skillBackends,skillConfigError,skillAvailability,bindSkill} from './student-skills';
 import type {SkillInput,StudentSkill,SkillKind,SkillBackend} from './student-skills';
 import './student-skills.css';
@@ -76,7 +76,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
   const created=skillsFor(next,user).find(k=>!previous.has(k.id));
   if(created)setNewSkillId(created.id);
  }
- const commit=(next:Store,msg:string)=>{if(next===store){notify('未保存，请检查权限、参数及必填项');return false}try{const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(store)&&JSON.stringify(loadStore())!==JSON.stringify(store)){setStore(loadStore());setDraft(null);setRemove('');setDetail('');notify('数据已在其他页面更新，请重新打开后操作');return false}persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，本次修改未保存');return false}setStore(next);setReceipt(null);notify(msg);return true};
+ const commit=(next:Store,msg:string)=>{if(next===store){notify('未保存，请检查权限、参数及必填项');return false}try{if(!isCurrentStore(store)){setStore(currentProject());setDraft(null);setRemove('');setDetail('');notify('数据已在其他页面更新，请重新打开后操作');return false}persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，本次修改未保存');return false}setStore(next);setReceipt(null);notify(msg);return true};
  const patch=(d:Partial<SkillInput>)=>{setFormError('');setDraft(v=>v?{...v,...d}:v)};
  const edit = (skill: StudentSkill) => beginDraft({...skill, fields: skill.fields.map(field => ({...field}))});
  const linkedAvatars = avatars.filter(avatar => selected?.avatarIds.includes(avatar.id));

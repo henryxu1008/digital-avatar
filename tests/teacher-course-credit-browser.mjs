@@ -3,6 +3,7 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seed} from './legacy-demo-store.ts';
 import {emptyPersonal,SESSION_KEY,STORE_KEY} from '../src/identity.ts';
+import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
 
 const origin='http://127.0.0.1:4241';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4241','--strictPort'],{stdio:'ignore'});
@@ -52,12 +53,14 @@ try{
  await p.getByRole('button',{name:'核对发放'}).click();
  const dialog=p.getByRole('dialog',{name:'确认课程积分发放'});
  const other=await p.context().newPage();await other.goto(origin);
- await other.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.personal.T001.points-=1;localStorage.setItem(key,JSON.stringify(s))});
+ const changed=await readPersistedStore(other);
+ changed.personal.T001.points-=1;
+ await seedPersistedStore(other,changed);
  await dialog.getByRole('alert').filter({hasText:/已变化/}).waitFor();
  assert.equal(await dialog.getByRole('button',{name:'确认发放'}).isDisabled(),true);
  await dialog.getByRole('button',{name:'返回核对'}).click();await other.close();
  await p.getByRole('button',{name:'核对发放'}).click();await dialog.getByRole('button',{name:'确认发放'}).click();
- const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await readPersistedStore(p);
  assert.equal(saved.personal.T001.points,s.personal.T001.points-21);
  assert.equal(saved.personal.S001.points,s.personal.S001.points+10);
  assert.equal(saved.personal['S-COURSE'].points,s.personal['S-COURSE'].points+10);
@@ -66,7 +69,7 @@ try{
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('1');
  await p.getByRole('button',{name:'核对发放'}).click();
  await dialog.getByRole('button',{name:'确认发放'}).click();
- const multi=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const multi=await readPersistedStore(p);
  assert.equal(multi.personal.S001.points,saved.personal.S001.points+1);
  assert.equal(multi.personal['S-THIRD'].points,saved.personal['S-THIRD'].points+1);
  await p.getByRole('button',{name:'发放记录'}).click();

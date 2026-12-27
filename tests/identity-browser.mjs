@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
+import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
 
 // Current login and role isolation smoke test. The previous UI flow is retained
 // in identity-legacy-browser.mjs for reference.
@@ -27,7 +28,15 @@ try{
  await page.reload();await page.getByRole('heading',{name:'你好，学生甲'}).waitFor();
  await page.goto(route('管理端','用户管理'));assert.equal(await page.getByRole('navigation',{name:'管理端导航'}).count(),0);
  await button('退出登录').click();await button('校园账号').waitFor();
- await page.evaluate(async()=>{const {makeAdminCredential}=await import('/src/admin-accounts.ts'),{emptyPersonal}=await import('/src/identity.ts');const key='digital-avatar-demo-v2',store=JSON.parse(localStorage.getItem(key));const admin=store.users.find(u=>u.id==='A001');store.users.push({...admin,id:'A-TEST',name:'测试管理员',phone:'19900009998',access:'受限管理'});store.personal['A-TEST']=emptyPersonal(0);store.adminCredentials={...store.adminCredentials,'A-TEST':await makeAdminCredential('StrongPassword123')};localStorage.setItem(key,JSON.stringify(store))});
+ const fixture=await page.evaluate(async store=>{
+  const {makeAdminCredential}=await import('/src/admin-accounts.ts'),{emptyPersonal}=await import('/src/identity.ts');
+  const admin=store.users.find(u=>u.id==='A001');
+  store.users.push({...admin,id:'A-TEST',name:'测试管理员',phone:'19900009998',access:'受限管理'});
+  store.personal['A-TEST']=emptyPersonal(0);
+  store.adminCredentials={...store.adminCredentials,'A-TEST':await makeAdminCredential('StrongPassword123')};
+  return store;
+ },await readPersistedStore(page));
+ await seedPersistedStore(page,fixture);
  await page.reload(); await login('管理端','A-TEST','StrongPassword123');
  await page.goto(route('管理端','额度与兑换码'));assert.equal(await page.getByRole('heading',{name:'平台抽成规则'}).count(),0);
  await button('退出登录').click();await login('教师端','T001','Teacher@2026');

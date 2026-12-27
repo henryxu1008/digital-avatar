@@ -7,7 +7,7 @@ import {useEffect,useRef,useState} from 'react';
 import {BusinessOverviewPanel} from './business-overview-panel';
 import type {BusinessTarget} from './business-overview-panel';
 import type {Store,User,Lead,LeadStatus} from './identity';
-import {loadStore} from './identity';
+import {currentProject} from './local-persistence';
 import {getPlatformBrand} from './platform-brand';
 import {PlatformBrandMark,brandName} from './platform-brand-mark';
 import {createLead,publicProfile,recordVisit,followLead,leadNextStates,leadStats,publicHash,validateConsultation} from './consultation';
@@ -36,7 +36,7 @@ export function PublicAvatarPage({store,route,setStore,visitorId,embedded=false,
  const begin=()=>{submitted.current=false;setReceipt('');setError('');setInput(makeInput());setOpen(true)};
  function submit(e:React.FormEvent){e.preventDefault();if(submitted.current)return;const message=validateConsultation(input);if(message){setError(message);return}
  let current:Store;
- try{current=loadStore()}catch{setError(getLanguage()==='en'?'Could not read project data from this browser.':'浏览器中的项目数据无法读取。');return}
+ try{current=currentProject()}catch{setError(getLanguage()==='en'?'Could not read project data from this browser.':'浏览器中的项目数据无法读取。');return}
  const result=createLead(current,route,input);if(result.error){setError(result.error);return}
  if(!result.id)return;submitted.current=true;setStore(result.store);setReceipt(result.id);setError('');}
  if(!profile)return <div className="visitor-shell"><div className="visitor-unavailable"><h1>页面不可访问</h1><p>该页面当前无法访问。若持有有效授权，可登录后重试。</p><a href={platformHref} onClick={onPlatform}>{route.ticket&&!visitorId?'登录后重试':'返回平台'}</a></div></div>;

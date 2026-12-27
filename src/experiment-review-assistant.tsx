@@ -1,7 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {ChevronDown,Sparkles} from 'lucide-react';
 import {parseExperimentAdvice,parseExperimentQuestion} from '../shared/experiment-review.mjs';
-import {STORE_KEY,type Store,type User} from './identity';
+import {type Store,type User} from './identity';
+import {isCurrentStore} from './local-persistence';
 import type {ExperimentRun,ExperimentAssignment} from './experiments';
 import {experimentAdviceFor,experimentReviewRef,maskStudentDetails,sameExperimentSubmission} from './experiment-review';
 import {contentBlocked} from './content-safety';
@@ -91,7 +92,7 @@ export function ExperimentReviewAssistant({store,user,student,setStore,courseId,
    prompt:question,question,hits:[],modelId:model.id,modelFingerprint:JSON.stringify(model)};
   const result=await requestTeachingAI(store,user,model,request,messages,signal,retry,()=>{
    signal.throwIfAborted();
-   if(current.current!==store||localStorage.getItem(STORE_KEY)!==JSON.stringify(store))
+   if(current.current!==store||!isCurrentStore(store))
     throw Error(translate('实验提交或课程权限已变化，请重新核对。'));
   });
   signal.throwIfAborted();

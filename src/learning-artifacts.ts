@@ -1,3 +1,4 @@
+import {randomId} from './random-id.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {StudioKind,StudioOutput} from './studio-tasks.ts';
 import {studioArtifactAuthorized} from './studio-tasks.ts';
@@ -44,7 +45,7 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
  if(all.some(a=>a.kind===kind&&a.sourceId===sourceId&&a.title===source.title&&a.content===source.content&&a.courseId===source.courseId&&JSON.stringify(a.materials)===JSON.stringify(source.materials)&&JSON.stringify(a.sourceVersions||{})===JSON.stringify(source.sourceVersions||{})))return s;
  const existing=kind==='实验成果'||kind==='自测报告'?all.find(a=>a.kind===kind&&a.sourceId===sourceId):undefined;
  const sourceTime=kind==='实验成果'?experimentRunsFor(s,actor).find(r=>r.id===sourceId)?.submittedAt:kind==='自测报告'?visibleQuizAttempts(s,actor,Number(sourceId)).map(a=>a.createdAt).sort().at(-1):undefined;
- const item:LearningArtifact={...source,id:existing?.id||crypto.randomUUID(),createdAt:existing?.createdAt||sourceTime||new Date().toISOString()};
+ const item:LearningArtifact={...source,id:existing?.id||randomId(),createdAt:existing?.createdAt||sourceTime||new Date().toISOString()};
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:existing?(p.learningArtifacts||[]).map(a=>a.id===existing.id?item:a):[item,...(p.learningArtifacts||[])]}}};
 }
 // Recover only authentic, previously submitted learning records; never duplicate personal notes or invent examples.

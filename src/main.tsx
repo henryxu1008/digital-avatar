@@ -60,7 +60,8 @@ import {PaymentAdmin} from './payment-ui';
 import {shareAccess} from './personal-avatar';
 
 
-import {readLocalSnapshot,persistStore,validStoredData} from './local-persistence';
+import {openLocalProject,saveProject,storedBackup,replacementBaseline,replaceProject,isCurrentStore,watchProject,validStoredData} from './local-persistence';
+import {StoreConflict} from './learning-database';
 import {runLocalAutomation} from './credit-automation-store';
 import {useAccountBalance,reconcileAccountBalance,remoteAccountCredits,grantAccountCredits,creditsChanged,remoteAccountId} from './account-credits-client';
 import {withCreditAutomationLock} from './credit-automation-lock';
@@ -89,6 +90,7 @@ import {AvatarProductPicker} from './avatar-product-picker';
 import {Component,useState,useEffect,useLayoutEffect,useRef} from 'react';
 import type {ErrorInfo,ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
+import {flushSync} from 'react-dom';
 import './style.css';
 import './student-home.css';
 import './student-courses.css';
@@ -193,16 +195,11 @@ const loginHash=(role:Role)=>'#/login/'+encodeURIComponent(role);
 function loginRole():Role|null{try{const match=location.hash.match(/^#\/login\/(.+)$/);if(!match)return null;const r=decodeURIComponent(match[1]) as Role;return roles.includes(r)?r:null}catch{return null}}
 function readSession(){try{return sessionStorage.getItem(SESSION_KEY)}catch{return null}}
 const AVATAR_LOGIN_RETURN='avatar-login-return';
+let boot:Awaited<ReturnType<typeof openLocalProject>>|undefined;
 function PersistentApp(){
- const lastStored=useRef<string|null>(null);
- const blocked=useRef<'invalid'|'unavailable'|'write'|'conflict'|null>(null);
- const [store,setStore]=useState<Store>(()=>{
-  const initial=readLocalSnapshot();
-  lastStored.current=initial.raw;
-  blocked.current=initial.issue;
-  applyRuntimeSettings(initial.store.runtimeConfig);
-  return initial.store;
- });
+ const blocked=useRef<'invalid'|'unavailable'|'write'|'conflict'|null>(boot?.issue??null);
+ const [store,setStore]=useState<Store>(()=>boot!.store);
+ useLayoutEffect(()=>{boot=undefined},[]);
  useEffect(()=>{
   if(!import.meta.env.DEV)return;
   const charge=(event:Event)=>{
@@ -226,6 +223,7 @@ function PersistentApp(){
  },[store.platformBrand,uiLanguage]);
  useEffect(()=>{applyDefaultLanguage(getPlatformBrand(store).defaultLanguage)},[store.platformBrand?.defaultLanguage]);
  const [issue,setIssue]=useState(blocked.current);
+ const [recovery,setRecovery]=useState(0);
  const allowUnload=useRef(false),restoreInput=useRef<HTMLInputElement>(null);const [restoreError,setRestoreError]=useState('');
  const mark=(value:typeof blocked.current)=>{blocked.current=value;setIssue(value)};
  const automationStore=useRef(store);automationStore.current=store;
@@ -239,7 +237,7 @@ function PersistentApp(){
     const current=automationStore.current;
     if(!current.creditAutomationRule?.enabled||current.creditAutomationRemote?.enabled||!current.creditAutomationActorId)return;
     const actor=current.users.find(u=>u.id===current.creditAutomationActorId);
-    if(!actor||localStorage.getItem(STORE_KEY)!==JSON.stringify(current))return;
+    if(!actor||!isCurrentStore(current))return;
     try{const next=runLocalAutomation(current,actor);if(next===current)return;
      if(remoteAccountCredits){planned={current,next,actorId:actor.id};return}
      persistEditorStore(next,current);automationStore.current=next;setStore(next);
@@ -254,7 +252,7 @@ function PersistentApp(){
      await grantAccountCredits(actorId,id,[remoteAccountId(award.accountId,award.role)],award.amount,'自动积分');
     }
     await withCreditAutomationLock(()=>{
-     if(stopped||blocked.current||localStorage.getItem(STORE_KEY)!==JSON.stringify(current))return;
+     if(stopped||blocked.current||!isCurrentStore(current))return;
      persistEditorStore(next,current);automationStore.current=next;setStore(next);creditsChanged();
     });
    }
@@ -263,46 +261,29 @@ function PersistentApp(){
   const timer=window.setInterval(()=>void check().catch(()=>{}),60000);
   return()=>{stopped=true;window.clearTimeout(first);window.clearInterval(timer)};
  },[]);
- // Publish the storage baseline in the same commit as the Studio runner's
- // snapshot, before a request can settle and compare against localStorage.
- useLayoutEffect(()=>{if(blocked.current)return;try{
-  if(localStorage.getItem(STORE_KEY)!==lastStored.current){mark('conflict');return}
-  const raw=JSON.stringify(store);
-  if(raw!==lastStored.current){localStorage.setItem(STORE_KEY,raw);lastStored.current=raw}
-  return;
- }catch{}mark('write')},[store]);
- useEffect(()=>{
-  async function changed(e:StorageEvent){if(e.key!==STORE_KEY&&e.key!==null)return;
-   try{
-    if((e.storageArea&&e.storageArea!==localStorage)||localStorage.getItem(STORE_KEY)!==e.newValue)return;
-    if(blocked.current||!e.newValue){mark('conflict');return}
-    const next=decodeStoredData(e.newValue,localStorage);
-    await hydrateSkillAssets(e.newValue);
-    if(blocked.current||localStorage.getItem(STORE_KEY)!==e.newValue)return;
-    lastStored.current=e.newValue;setStore(next);
-   }catch{mark('conflict')}
-  }
-  window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed);
- },[]);
- useEffect(()=>{
-  const saved=(e:Event)=>{lastStored.current=(e as CustomEvent<string>).detail};
-  window.addEventListener('digital-avatar-editor-saved',saved);
-  return()=>window.removeEventListener('digital-avatar-editor-saved',saved);
- },[]);
+ // Publish committed state and enqueue durable deltas together. Studio awaits
+ // their transaction before dispatch. Unrelated renders never serialize it.
+ useLayoutEffect(()=>watchProject(next=>{if(!blocked.current)flushSync(()=>setStore(next))},mark,hydrateSkillAssets),[]);
+ useLayoutEffect(()=>{
+  if(blocked.current)return;
+  try{saveProject(store)}catch(error){mark(error instanceof StoreConflict?'conflict':'write')}
+ },[store]);
  useEffect(()=>{if(!issue)return;const warn=(e:BeforeUnloadEvent)=>{if(allowUnload.current)return;e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[issue]);
- function retry(){
+ async function retry(){
   try{
-   const raw=localStorage.getItem(STORE_KEY);
-   if(raw!==lastStored.current&&blocked.current!=='conflict'){mark('conflict');return}
+   if(blocked.current==='unavailable'){location.reload();return}
+   const before=await replacementBaseline();
    if((blocked.current==='invalid'||blocked.current==='conflict')&&!window.confirm('继续将用当前页面数据覆盖浏览器中的数据。请先备份需要保留的内容。确定覆盖？'))return;
-   if(localStorage.getItem(STORE_KEY)!==raw){mark('conflict');return}
-   if(persistStore(window.localStorage,store)){lastStored.current=JSON.stringify(store);mark(null);setRestoreError('');return}
-  }catch{}
+   await replaceProject(before,store,blocked.current==='write');
+   // Restart only the runner. An unsent assignment or other open editor
+   // must keep its draft when the storage warning clears.
+   setRecovery(value=>value+1);mark(null);setRestoreError('');return;
+  }catch(error){if(error instanceof StoreConflict){mark('conflict');return}}
   setRestoreError('保存失败，请检查浏览器存储空间。');
  }
  function commitStore(next:Store){
   if(blocked.current)throw Error('请先处理页面顶部的存储提示，再重试。');
-  if(localStorage.getItem(STORE_KEY)!==lastStored.current){
+  if(!isCurrentStore(store)){
    mark('conflict');throw Error('数据已在其他页面更新，请刷新后重新确认。');
   }
   persistEditorStore(next,store);
@@ -310,7 +291,7 @@ function PersistentApp(){
  }
  async function downloadBackup(stored=false){
   let raw=JSON.stringify(store,null,2);
-  if(stored){try{raw=localStorage.getItem(STORE_KEY)??raw}catch{}}
+  if(stored){try{raw=await storedBackup()??raw}catch{}}
   try{raw=await exportSkillAssetBackup(raw)}catch(e){setRestoreError(e instanceof Error?e.message:'备份技能附件失败');return}
   const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=stored?'digital-avatar-stored-backup.json':'digital-avatar-current-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
@@ -319,11 +300,10 @@ function PersistentApp(){
   try{
    if(file.size>512*1024*1024)throw Error('备份文件过大。');
    const backup=await file.text();if(!validStoredData(backup,localStorage))throw Error('备份格式无效，未恢复。');
-   const before=localStorage.getItem(STORE_KEY);
+   const before=await replacementBaseline();
    if(!window.confirm('恢复将覆盖浏览器中的项目数据。请先备份当前内容。确定恢复？'))return;
    const raw=await restoreSkillAssetBackup(backup);
-   if(localStorage.getItem(STORE_KEY)!==before)throw Error('数据已在其他页面更新，请刷新后重新确认。');
-   localStorage.setItem(STORE_KEY,raw);allowUnload.current=true;location.reload();
+   await replaceProject(before,decodeStoredData(raw,localStorage));allowUnload.current=true;location.reload();
   }catch(e){setRestoreError(e instanceof Error?e.message:'恢复失败，请检查浏览器存储空间。')}
   finally{if(restoreInput.current)restoreInput.current.value=''}
  }
@@ -331,10 +311,10 @@ function PersistentApp(){
  <strong>{issue==='invalid'?'浏览器中的项目数据无法读取。':issue==='conflict'?'其他标签页的数据发生变化，当前内容未保存。':'浏览器存储失败，当前修改尚未保存。'}</strong> 请先备份，避免关闭页面。备份含账号数据，请妥善保管。{' '}
  {(issue==='invalid'||issue==='conflict')&&<><button onClick={()=>downloadBackup(true)}>备份浏览器中的数据</button>{' '}</>}<button onClick={()=>downloadBackup()}>备份当前内容</button>{' '}<button onClick={retry}>{issue==='invalid'||issue==='conflict'?'确认后覆盖保存':'重试保存'}</button>{' '}
  <button onClick={()=>restoreInput.current?.click()}>从备份恢复</button><input ref={restoreInput} type="file" accept="application/json,.json" hidden onChange={e=>void restoreBackup(e.target.files?.[0])}/>{restoreError&&<p>{restoreError}</p>}
- </aside>}<App store={store} setStore={setStore} commitStore={commitStore}/></>;
+ </aside>}<App store={store} setStore={setStore} commitStore={commitStore} recovery={recovery}/></>;
 }
-type AppStoreProps={store:Store;setStore:React.Dispatch<React.SetStateAction<Store>>;commitStore:(next:Store)=>void};
-function App({store,setStore,commitStore}:AppStoreProps){
+type AppStoreProps={recovery:number;store:Store;setStore:React.Dispatch<React.SetStateAction<Store>>;commitStore:(next:Store)=>void};
+function App({store,setStore,commitStore,recovery}:AppStoreProps){
  const featuredAgents=platformAgentsFor(store,presetPlatformAgents);
  const [session,setSession]=useState<string|null>(readSession);const [entry,setEntry]=useState<Role>(()=>loginRole()||parseRoute(location.hash)?.role||'学生端');const [error,setError]=useState('');
  const [publicRoute,setPublicRoute]=useState(()=>parsePublic(location.hash));
@@ -378,9 +358,9 @@ function App({store,setStore,commitStore}:AppStoreProps){
    {(staff||visitor)&&selected&&<section className="ticket-market-chat"><button onClick={()=>setTicketChat('')}>关闭会话</button><MarketConversation key={selected.key} store={store} setStore={setStore} platform={featuredAgents} principal={staff&&user?{userId:user.id}:{visitorId:visitor!.id}} entryKey={selected.key}/></section>}</>;
  }
  if(!user)return <><LanguageSwitch/><Login key={entry} store={store} role={entry} onRole={chooseEntry} onLogin={signIn} onRegister={signUp} error={error}/><a className="visitor-login-link" href="#/visitor">访客登录</a></>;
- return <Workspace key={user.id} store={store} user={user} setStore={setStore} commitStore={commitStore} onLogout={signOut}/>;
+ return <Workspace key={user.id} store={store} user={user} setStore={setStore} commitStore={commitStore} recovery={recovery} onLogout={signOut}/>;
 }
-function Workspace({store,user,setStore,commitStore,onLogout}:AppStoreProps&{user:User;onLogout:()=>void}){
+function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreProps&{user:User;onLogout:()=>void}){
  useEffect(()=>()=>clearProviderKeys(),[]);
  const brandLeaveGuard=useRef<(()=>boolean)|null>(null);
  const featuredAgents=platformAgentsFor(store,presetPlatformAgents);
@@ -747,7 +727,7 @@ function Workspace({store,user,setStore,commitStore,onLogout}:AppStoreProps&{use
   </div>
   {mobileNavOpen&&<button className="mobile-nav-backdrop" type="button" aria-label="关闭导航菜单" onClick={()=>setMobileNavOpen(false)}/>}
   <aside id="workspace-sidebar" ref={mobileNavRef} className={mobileNavOpen?'mobile-nav-open':''} role={mobileNavOpen?'dialog':undefined} aria-modal={mobileNavOpen?true:undefined} aria-label={mobileNavOpen?'工作空间导航':undefined}>
-   <button className="mobile-nav-close" type="button" aria-label="关闭导航菜单" onClick={()=>setMobileNavOpen(false)}><X size={20}/></button><div className="brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="mark"/><div><b>{brandName(getPlatformBrand(store))}</b><small>{translate("AI 教学实训")}</small></div></div><div className="nav-label">{translate(role)} / {translate('工作空间')}</div><nav className="menu-scroll" aria-label={translate(role+'导航')}>{sidebarFor(role).map(g=>({...g,pages:g.pages.filter(p=>p.title!=='测试数据重置'&&canPage(user,role,p.title,store))})).filter(g=>g.pages.length>0).map(group=>{const isSingle=group.pages.length===1;const active=group.pages.some(p=>p.title===page);const expanded=openGroup===group.title;return <div className="menu-group" key={group.title}><button className={'nav '+(active?(isSingle?'active':'group-active'):'')} aria-current={isSingle&&active?'page':undefined} aria-expanded={isSingle?undefined:expanded} onClick={()=>isSingle?navigate(group.pages[0].title):setOpenGroup(expanded?'':group.title)}><span className="nav-icon" aria-hidden="true">{group.icon}</span><span className="nav-title">{displayLabel(group.title)}</span>{!isSingle&&<span className="nav-chevron" aria-hidden="true">{expanded?'⌄':'›'}</span>}</button>{!isSingle&&expanded&&<div className="nav-children">{group.pages.map(p=><button key={p.title} className={'subnav '+(p.title===page?'active':'')} aria-current={p.title===page?'page':undefined} onClick={()=>navigate(p.title)}><span className="sub-dot"/>{childLabel(p.title,group.title)}</button>)}</div>}</div>})}</nav>{role!=='管理端'&&<div className="student-nav-footer"><button className={'nav '+(page==='服务支持'?'active':'')} aria-current={page==='服务支持'?'page':undefined} onClick={()=>navigate('服务支持')}><span className="nav-icon" aria-hidden="true">☏</span><span className="nav-title">服务支持</span></button></div>}</aside><main><header><div className="crumb">{translate(role)} / {pageGroup&&pageGroup.title!==page?displayLabel(pageGroup.title)+' / ':''}{page==='积分与账务'?'积分账户':displayLabel(page)}</div><div className="top-right workspace-header-tools"><LanguageSwitch/><span className="header-tool-divider" aria-hidden="true"/>{role!=='管理端'&&<button className="notice-trigger" aria-label="消息通知" onClick={()=>setNoticeOpen(true)}><Bell size={17} aria-hidden="true"/><span className="notice-label">消息</span>{unreadNotices>0&&<span className="notice-count">{unreadNotices}</span>}</button>}<div className="header-account-group"><button className="identity-chip" aria-label="查看个人账户" onClick={()=>setProfileOpen(true)}><ProfilePhoto className="user-icon" photo={user.profilePhoto} name={user.name}/><span>{user.name}<small>{translate(role)} · {user.id}</small></span></button><button className="logout-btn" aria-label="退出登录" title="退出登录" onClick={()=>{if((!avatarLeaveGuard.current||avatarLeaveGuard.current())&&courseNavigationGuard.current())onLogout()}}><LogOut size={16} aria-hidden="true"/><span>退出登录</span></button></div></div></header><div className={"content"+(page==="AI学习工作台"?" wb-content":"")}>{teacherCourseUnavailable?<section className="empty" role="alert"><h2>该班课程已失去授权或已删除</h2><p>当前操作已暂停，请返回课程管理重新选择授权班级。</p><button onClick={()=>go(teacherWorkspaceReturn?.page===page?'AI学习工作台':'课程管理')}>{teacherWorkspaceReturn?.page===page?'返回教学工作台':'返回课程管理'}</button></section>:<>{avatarProductId!==null&&<AvatarProductPicker entries={ownAvatarProducts(avatarProductId)} onClose={()=>setAvatarProductId(null)} onPick={key=>{setAvatarProductId(null);setCourseServiceText('');setCourseServiceKey(key)}}/>} <StudioTaskRunner key={'studio-tasks:'+user.id} store={store} user={user} setStore={setStore} notify={setToast}/>{role==='学生端'&&page!=='沙盒工作区'&&experimentReturn?.page===page&&myExperimentRuns.some(r=>r.id===experimentReturn.runId)&&<div className="course-list-toolbar" style={{marginBottom:12}}><span className="muted">当前实验：{experimentReturn.title} · 操作完成后返回提交成果</span><button onClick={()=>{const target=experimentReturn;if(go('实验项目'))setExperimentTarget({courseId:target.courseId,runId:target.runId})}}>返回实验详情</button></div>}
+   <button className="mobile-nav-close" type="button" aria-label="关闭导航菜单" onClick={()=>setMobileNavOpen(false)}><X size={20}/></button><div className="brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="mark"/><div><b>{brandName(getPlatformBrand(store))}</b><small>{translate("AI 教学实训")}</small></div></div><div className="nav-label">{translate(role)} / {translate('工作空间')}</div><nav className="menu-scroll" aria-label={translate(role+'导航')}>{sidebarFor(role).map(g=>({...g,pages:g.pages.filter(p=>p.title!=='测试数据重置'&&canPage(user,role,p.title,store))})).filter(g=>g.pages.length>0).map(group=>{const isSingle=group.pages.length===1;const active=group.pages.some(p=>p.title===page);const expanded=openGroup===group.title;return <div className="menu-group" key={group.title}><button className={'nav '+(active?(isSingle?'active':'group-active'):'')} aria-current={isSingle&&active?'page':undefined} aria-expanded={isSingle?undefined:expanded} onClick={()=>isSingle?navigate(group.pages[0].title):setOpenGroup(expanded?'':group.title)}><span className="nav-icon" aria-hidden="true">{group.icon}</span><span className="nav-title">{displayLabel(group.title)}</span>{!isSingle&&<span className="nav-chevron" aria-hidden="true">{expanded?'⌄':'›'}</span>}</button>{!isSingle&&expanded&&<div className="nav-children">{group.pages.map(p=><button key={p.title} className={'subnav '+(p.title===page?'active':'')} aria-current={p.title===page?'page':undefined} onClick={()=>navigate(p.title)}><span className="sub-dot"/>{childLabel(p.title,group.title)}</button>)}</div>}</div>})}</nav>{role!=='管理端'&&<div className="student-nav-footer"><button className={'nav '+(page==='服务支持'?'active':'')} aria-current={page==='服务支持'?'page':undefined} onClick={()=>navigate('服务支持')}><span className="nav-icon" aria-hidden="true">☏</span><span className="nav-title">服务支持</span></button></div>}</aside><main><header><div className="crumb">{translate(role)} / {pageGroup&&pageGroup.title!==page?displayLabel(pageGroup.title)+' / ':''}{page==='积分与账务'?'积分账户':displayLabel(page)}</div><div className="top-right workspace-header-tools"><LanguageSwitch/><span className="header-tool-divider" aria-hidden="true"/>{role!=='管理端'&&<button className="notice-trigger" aria-label="消息通知" onClick={()=>setNoticeOpen(true)}><Bell size={17} aria-hidden="true"/><span className="notice-label">消息</span>{unreadNotices>0&&<span className="notice-count">{unreadNotices}</span>}</button>}<div className="header-account-group"><button className="identity-chip" aria-label="查看个人账户" onClick={()=>setProfileOpen(true)}><ProfilePhoto className="user-icon" photo={user.profilePhoto} name={user.name}/><span>{user.name}<small>{translate(role)} · {user.id}</small></span></button><button className="logout-btn" aria-label="退出登录" title="退出登录" onClick={()=>{if((!avatarLeaveGuard.current||avatarLeaveGuard.current())&&courseNavigationGuard.current())onLogout()}}><LogOut size={16} aria-hidden="true"/><span>退出登录</span></button></div></div></header><div className={"content"+(page==="AI学习工作台"?" wb-content":"")}>{teacherCourseUnavailable?<section className="empty" role="alert"><h2>该班课程已失去授权或已删除</h2><p>当前操作已暂停，请返回课程管理重新选择授权班级。</p><button onClick={()=>go(teacherWorkspaceReturn?.page===page?'AI学习工作台':'课程管理')}>{teacherWorkspaceReturn?.page===page?'返回教学工作台':'返回课程管理'}</button></section>:<>{avatarProductId!==null&&<AvatarProductPicker entries={ownAvatarProducts(avatarProductId)} onClose={()=>setAvatarProductId(null)} onPick={key=>{setAvatarProductId(null);setCourseServiceText('');setCourseServiceKey(key)}}/>} <StudioTaskRunner key={'studio-tasks:'+user.id+':'+recovery} store={store} user={user} setStore={setStore} notify={setToast}/>{role==='学生端'&&page!=='沙盒工作区'&&experimentReturn?.page===page&&myExperimentRuns.some(r=>r.id===experimentReturn.runId)&&<div className="course-list-toolbar" style={{marginBottom:12}}><span className="muted">当前实验：{experimentReturn.title} · 操作完成后返回提交成果</span><button onClick={()=>{const target=experimentReturn;if(go('实验项目'))setExperimentTarget({courseId:target.courseId,runId:target.runId})}}>返回实验详情</button></div>}
  {role==='学生端'&&page==='学习驾驶仓'&&<div className="student-home student-home-v2 student-home-v3 student-home-premium student-home-chat">
  <HomeWelcome user={user} points={data.points} pointsLabel="实验积分总余额" onPoints={()=>navigate('实验积分')}/>
  <div className="home-chat-layout"><ConversationHome leaveGuard={avatarLeaveGuard} onBrowse={()=>navigate('资源广场')} store={store} user={user} setStore={setStore} platform={featuredAgents} initialRoomId={homeRoomId}/><div className="home-balanced home-quick-sidebar"><div className="home-column"><StudentTaskPanel onAssignments={()=>navigate('作业与测验')} onExperiments={()=>navigate('实验项目')} tasks={[
@@ -893,7 +873,7 @@ const root=createRoot(document.getElementById('root')!);
 async function startApp(){
  try{
   let raw:string|null=null;try{raw=localStorage.getItem(STORE_KEY)}catch{/* Existing storage diagnostics handle this. */}
-  await hydrateSkillAssets(raw);root.render(<LocalizedRoot/>);
+  await hydrateSkillAssets(raw);boot=await openLocalProject();applyRuntimeSettings(boot.store.runtimeConfig);root.render(<LocalizedRoot/>);
  }catch(e){
   root.render(<main role="alert" style={{padding:24}}><h2>技能附件读取失败</h2><p>{e instanceof Error?e.message:'请检查浏览器存储权限。'}</p><p>原有数据尚未覆盖，请恢复浏览器存储或重新加载。</p><button onClick={()=>location.reload()}>重新加载</button></main>);
  }

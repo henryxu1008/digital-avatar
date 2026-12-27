@@ -3,6 +3,7 @@ import {emptyRouting} from '../src/model-routing.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const store=seedStore();
 store.models=[{id:901,provider:'校内',name:'test-model',enabled:true,connection:{kind:'local-compatible',endpoint:'http://localhost:9876/v1'},inputs:['text','image'],outputs:['text'],tasks:['chat'],pointRates:{inputRate:'1',outputRate:'2'}}];
@@ -64,7 +65,7 @@ try{
   await workspace.getByLabel('显示已归档').check();
   await workspace.getByRole('button',{name:/经济学讨论/}).first().click();
   await workspace.getByRole('button',{name:'恢复会话'}).click();
-  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+  const saved=await readPersistedStore(page);
   assert.equal(saved.personal[user].generalChats[0].title,'经济学讨论');
   assert.ok(saved.tokenUsage.some(x=>x.userId===user&&x.points>0));
   await page.close();

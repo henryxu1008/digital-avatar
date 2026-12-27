@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {createServer,preview} from 'vite';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {STORE_KEY} from '../src/identity.ts';
+import {readPersistedStore,waitForStored,seedPersistedStore} from './persisted-store.mjs';
 
 // Drop the HTTP reply after settlement. A new page cannot rely on a React ref
 // or an in-memory Set to decide which slot was already paid for.
@@ -27,9 +28,10 @@ try{
  let dropped=false,mode='';
  // Dev uses local credits. Inject the same wallet reconciliation as production
  // at a known React boundary, without sleeping or changing the request timeout.
- const refreshWallet=(balance,suspend)=>page.evaluate(({balance,suspend})=>new Promise(ready=>{
-  window.dispatchEvent(new CustomEvent('test-wallet-refresh',{detail:{balance,suspend,ready}}));
+ const refreshWallet=(balance,suspend)=>page.evaluate(({balance,suspend})=>new Promise((ready,reject)=>{
+  window.dispatchEvent(new CustomEvent('test-wallet-refresh',{detail:{balance,suspend,ready,reject}}));
  }),{balance,suspend});
+ const stored=()=>readPersistedStore(page);
  const digest=b=>createHash('sha256').update(JSON.stringify([b.action,b.modelId,b.revision,b.courseId,b.input])).digest('hex');
  page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>d.accept());
@@ -52,14 +54,13 @@ try{
    return route.fulfill({json:result?{state:'complete',result}:{state:'unknown'}});
   }
   if(!['course-ai-quiz','course-ai-studio'].includes(b.action))return route.abort();
-  const journal=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).personal.S001.studioTasks
-   .find(t=>t.status==='生成中')?.run?.pending,STORE_KEY);
+  const journal=(await stored()).personal.S001.studioTasks.find(t=>t.status==='生成中')?.run?.pending;
   if(journal?.id!==b.id||journal?.digest!==digest(b))errors.push('missing durable request before generation');
   requests.push(b);
   if(mode==='before'){
    if(!production){
-    const persisted=await refreshWallet(99,false);
-    if(persisted!==99)errors.push('committed wallet was not persisted before async work resumed');
+    await refreshWallet(99,false).catch(e=>errors.push(e.message));
+    if((await stored()).personal.S001.points!==99)errors.push('committed wallet was not persisted before async work resumed');
    }
    return route.abort();
   }
@@ -83,7 +84,6 @@ try{
   }
   return route.fulfill({json:receipts.get(b.id)});
  });
- const stored=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORE_KEY);
  await page.goto(origin);
  await page.evaluate(({store,key})=>{localStorage.setItem(key,JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','S001')},{store,key:STORE_KEY});
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'));
@@ -123,8 +123,8 @@ try{
  assert.equal(requests.length,3);
  assert.deepEqual(lookups.map(r=>[r.id,r.digest]),Array(3).fill([requests[1].id,digest(requests[1])]));
  assert.equal(new Set(requests.map(r=>r.id)).size,3);
- await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).personal.S001.points===99.4,STORE_KEY);
- const saved=await stored(),task=saved.personal.S001.studioTasks.find(t=>t.id===interrupted.id);
+ const saved=await waitForStored(page,s=>s.personal.S001.points===99.4);
+ const task=saved.personal.S001.studioTasks.find(t=>t.id===interrupted.id);
  assert.equal(task?.status,'已完成');
  assert.equal(task.run.events.filter(e=>e.type==='recovered').length,1);
  assert.equal(saved.tokenUsage.filter(t=>t.id.includes(task.id)).length,3);
@@ -146,7 +146,7 @@ try{
  await flash.getByText(/已完成/).waitFor();
  assert.equal((await stored()).users.find(u=>u.id==='S001').name,'保留并发编辑');
  assert.equal(requests.length,4);
- await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).personal.S001.points===99.2,STORE_KEY);
+ await waitForStored(page,s=>s.personal.S001.points===99.2);
  mode='before';
  await generateCard();
  await flash.getByRole('button',{name:'重试',exact:true}).waitFor();
@@ -154,11 +154,8 @@ try{
  const before=await stored();
  if(!production)assert.equal(before.personal.S001.points,99,'failure must keep a committed wallet refresh');
  assert.equal(before.personal.S001.studioTasks[0].run.pending.id,requests[4].id);
- await page.evaluate(key=>{
-  const state=JSON.parse(localStorage.getItem(key));
-  state.personal.S001.studioTasks[0].run.pending.startedAt-=86400001;
-  localStorage.setItem(key,JSON.stringify(state));
- },STORE_KEY);
+ before.personal.S001.studioTasks[0].run.pending.startedAt-=86400001;
+ await seedPersistedStore(page,before);
  mode='';
  await open();
  await flash.getByRole('button',{name:'重试',exact:true}).click();

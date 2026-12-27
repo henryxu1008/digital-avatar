@@ -3,6 +3,7 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {emptyPersonal} from '../src/identity.ts';
+import {waitForStored} from './persisted-store.mjs';
 
 const origin='http://127.0.0.1:4218';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4218','--strictPort'],{stdio:'ignore'});
@@ -40,8 +41,7 @@ try{
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('12.5');await p.getByRole('button',{name:'核对发放'}).click();
  const dialog=p.getByRole('dialog',{name:'确认批量发放'});await dialog.getByRole('button',{name:'取消'}).click();
  await p.getByRole('button',{name:'核对发放'}).click();await dialog.getByRole('button',{name:'确认发放'}).click();
- await p.waitForFunction(()=>{const j=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs?.[0];return j&&j.recipients.every(r=>r.status==='success')});
- const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await waitForStored(p,s=>s.creditDistributionJobs?.[0]?.recipients.every(r=>r.status==='success'));
  assert.equal(saved.personal['S-EXTRA'].points,12.5);assert.equal(saved.creditAllocationBatches[0].total,25);
  assert.equal(saved.creditAllocationBatches[0].note,'实训补充');
  await p.getByLabel('选择全部筛选结果').check();
@@ -93,8 +93,7 @@ try{
  await p.getByRole('button',{name:'重试失败'}).click();
  const retry=p.getByRole('dialog',{name:'确认继续发放'});await retry.getByRole('button',{name:'取消'}).click();
  await p.getByRole('button',{name:'重试失败'}).click();await retry.getByRole('button',{name:'确认重试'}).click();
- await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs[0].recipients.every(r=>r.status==='success'));
- const retried=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const retried=await waitForStored(p,s=>s.creditDistributionJobs[0].recipients.every(r=>r.status==='success'));
  const retryIds=retried.creditDistributionJobs[0].recipients;
  assert.equal(retried.personal[retryIds[0].id].points,saved.personal[retryIds[0].id].points+12.5);
  assert.equal(retried.personal[retryIds[1].id].points,saved.personal[retryIds[1].id].points);
