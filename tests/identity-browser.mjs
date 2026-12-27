@@ -12,13 +12,18 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
- page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(10000);
+ page.on('pageerror',e=>errors.push(e.message));
  const button=name=>page.getByRole('button',{name,exact:true});
  async function login(role,id,password){
   await button(role).click();await button('校园账号').click();await page.getByLabel('校园账号',{exact:true}).fill(id);
   await page.getByPlaceholder('请输入密码').fill(password);await button('登录').click();await button('退出登录').waitFor();
  }
- await page.goto(origin);await page.getByText('湖北经济学院',{exact:true}).first().waitFor();
+ // The first visit may have to import a project before React mounts.
+ // Keep the login and role assertions independent of cold Vite startup.
+ await page.goto(origin);
+ await page.locator('#root > *').first().waitFor({state:'attached'});
+ page.setDefaultTimeout(10000);
+ await page.getByText('湖北经济学院',{exact:true}).first().waitFor();
  await page.setViewportSize({width:375,height:812});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.setViewportSize({width:1440,height:900});
  await button('校园账号').click();await page.getByLabel('校园账号',{exact:true}).fill('S001');await page.getByPlaceholder('请输入密码').fill('wrong-password');await button('登录').click();

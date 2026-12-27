@@ -81,6 +81,8 @@ try{
   });
   const cold=records.project(chatRoot(commerceRoot(s)));delete cold.quizAttempts;
   const id='pending-payment';
+  window.retiredKey=db.learningDB+':journal:'+JSON.stringify([space,'already-committed']);
+  localStorage.setItem(retiredKey,'old payload');
   // A pre-upgrade portable file has no separate resource frames. Keep it
   // for an independent restore after the in-place migration has completed.
   const [keys,values]=await db.useTable('readonly',t=>{
@@ -112,8 +114,9 @@ try{
   };
   const {issue}=await repo.openLocalProject();
   IDBObjectStore.prototype.add=original;
-  const intact=localStorage.getItem(root)===raw;
+  const intact=localStorage.getItem(root)===raw&&localStorage.getItem(retiredKey)==='old payload';
   const s=await openStore();
+  if(localStorage.getItem(retiredKey)!==null)throw Error('retired journal still present');
   const found=await search.searchChats(s,'general','S001','独立分词');
   return [aborted,!!issue,intact,pointer().version,!!pointer().pending,s.personal.S001.points,[...found],
    materials.materialReferenceCount(s,1,'隐藏的引用'),/隐藏的引用|文档末尾|knowledgeBases|learningNotes|materialAssets|memories/.test(localStorage.getItem(root))];

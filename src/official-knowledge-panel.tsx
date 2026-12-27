@@ -12,7 +12,7 @@ import {splitKnowledgeSections} from './personal-knowledge';
 import {prepareCourseFile,loadCourseFile,discardCourseFile,releaseCourseFile,checkCourseFiles} from './course-files';
 import {CourseDocumentPreview} from './course-document-ui';
 import type {MaterialAsset} from './course-file-meta';
-import {persistEditorStore,persistPrivateTurn} from './local-persistence';
+import {persistResourceEdit,persistPrivateTurn} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {canManageAdminPage} from './admin-roles';
 import {ManagementPagination,managementPageSlice} from './management-pagination';
@@ -74,9 +74,15 @@ export function OfficialKnowledgePanel({commitGraph,store,user,setStore,notify,l
  useManagementLeaveGuard(dirty||busy,leaveGuard,{busy,notify});
  const close=()=>{if(working.current)return;if(dirty&&!window.confirm('放弃当前未保存的修改？'))return;setDraft(null);setEntry(false);setError('')};
  const dialog=useDialogKeyboard(!!draft||entry,close);
- const commit=(next:Store,message:string)=>{
-  if(next===latest.current){setError('操作未完成，请检查名称是否重复、资料内容和权限。');return false}
-  try{persistEditorStore(next,latest.current);setStore(next);notify(message);setError('');return true}catch(e){setError(e instanceof Error?e.message:'保存失败');notify('保存失败');return false}
+ const commit=async(next:Store,message:string)=>{
+  if(working.current)return false;
+  if(next===store){setError('操作未完成，请检查名称是否重复、资料内容和权限。');return false}
+  working.current=true;setBusy(true);
+  try{
+   const compact=await persistResourceEdit(next,store);
+   latest.current=compact;setStore(compact);notify(message);setError('');return true;
+  }catch(e){setError(e instanceof Error?e.message:'保存失败');notify('保存失败');return false}
+  finally{working.current=false;setBusy(false)}
  };
  const edit=(k?:OfficialKnowledge)=>{const value=k?{id:k.id,name:k.name,intro:k.intro,visibility:k.visibility,enabled:k.enabled}:{name:'',intro:'',visibility:'公开使用' as const,enabled:true};baseline.current=JSON.stringify(value);setError('');setDraft(value)};
  const add=()=>{baseline.current=JSON.stringify({title:'',content:'',mode:'text',editId:''});setEditId('');setTitle('');setContent('');setFile(undefined);setMode('text');setError('');setEntry(true)};
@@ -106,8 +112,8 @@ export function OfficialKnowledgePanel({commitGraph,store,user,setStore,notify,l
    setEntry(false);setContent('');setFile(undefined);if(indexLimited)notify('资料已保存。文件较长，仅部分内容可检索。');
   }catch(e){if(asset)await discardCourseFile(asset).catch(()=>{});setError(e instanceof Error?e.message:'资料处理失败')}finally{working.current=false;setBusy(false)}
  };
- const removeBase=(k:OfficialKnowledge)=>{if(!window.confirm('删除此官方知识库及其资料？已挂载的知识库须先解除关联。'))return;if(commit(removeOfficialKnowledge(store,user,k.id),'知识库已删除'))setSelected('')};
- const removeEntry=(id:string)=>{if(!base||!confirmImpact(base.id,'删除资料后无法恢复',true))return;commit(changeOfficialEntry(store,user,base.id,{type:'remove',id}),'资料已删除')};
+ const removeBase=async(k:OfficialKnowledge)=>{if(!window.confirm('删除此官方知识库及其资料？已挂载的知识库须先解除关联。'))return;if(await commit(removeOfficialKnowledge(store,user,k.id),'知识库已删除'))setSelected('')};
+ const removeEntry=async(id:string)=>{if(!base||!confirmImpact(base.id,'删除资料后无法恢复',true))return;await commit(changeOfficialEntry(store,user,base.id,{type:'remove',id}),'资料已删除')};
  if(!canManageAdminPage(store,user,'知识库治理'))return <p>当前账号无知识库管理权限。</p>;
 
  const filteredBases=bases.filter(k=>k.name.toLowerCase().includes(query.trim().toLowerCase()));
@@ -124,14 +130,14 @@ export function OfficialKnowledgePanel({commitGraph,store,user,setStore,notify,l
      <div className="okw-card-heading"><span className="official-icon"><BookOpen size={21}/></span><span className={'official-status '+(k.enabled?'live':'')}>{k.enabled?'已启用':'已停用'}</span></div>
      <div className="okw-card-copy"><h3 title={k.name}>{k.name}</h3><p>{k.intro||'暂无简介'}</p></div>
      <div className="okw-metrics"><span title="使用范围">{k.visibility==='公开使用'?<Globe2 size={15}/>:<LockKeyhole size={15}/>} {k.visibility}</span><span title="资料数量"><FileText size={15}/> {k.entries.length} 份资料</span><span title="挂载分身数量"><Link2 size={15}/> {impact.mountedOfficial+impact.mountedPersonal} 个分身</span></div>
-     <div className="official-actions okw-card-actions"><button className="okw-view" onClick={()=>{setSelected(k.id);setQuery('');setPage(0)}}>查看资料</button><button onClick={()=>edit(k)}><Pencil size={14}/> 编辑</button><button className="okw-delete" disabled={!impact.canDelete} title={!impact.canDelete?'请先解除分身关联':'删除知识库及全部资料'} onClick={()=>removeBase(k)}><Trash2 size={14}/> 删除</button></div>
+     <div className="official-actions okw-card-actions"><button className="okw-view" onClick={()=>{setSelected(k.id);setQuery('');setPage(0)}}>查看资料</button><button onClick={()=>edit(k)}><Pencil size={14}/> 编辑</button><button className="okw-delete" disabled={busy||!impact.canDelete} title={!impact.canDelete?'请先解除分身关联':'删除知识库及全部资料'} onClick={()=>removeBase(k)}><Trash2 size={14}/> 删除</button></div>
     </article>})}</div>
    <ManagementPagination page={page} total={filteredBases.length} onChange={setPage}/>
    {!filteredBases.length&&<div className="official-empty"><BookOpen size={28}/><b>{bases.length?'暂无匹配的官方知识库':'还没有官方知识库'}</b><span>{bases.length?'调整搜索条件后重试。上方可清除搜索内容。':'新建知识库后添加资料。'}</span></div>}</>}
   {tab==='官方知识库'&&base&&<><div className="official-toolbar"><div><button onClick={()=>{setSelected('');setQuery('');setSearchTest('');setTestQuery('');setError('')}}>← 返回知识库</button><h2>{base.name}</h2><p>{base.intro} · {base.visibility} · {base.enabled?'已启用':'已停用'}</p></div><div className="official-actions">{base.enabled&&<KnowledgeGraphButton leaveGuard={leaveGuard} commitGraph={next=>{commitGraph(next);latest.current=next}} scope="management" store={store} user={user} baseId={base.id} onSource={id=>{const item=base.entries.find(e=>e.id===id&&e.enabled);if(item)void view(item)}}/>}<button onClick={()=>edit(base)}>编辑信息</button><button className="primary" onClick={add}><Plus size={16}/> 添加资料</button></div></div>
    <details className="official-retrieval"><summary>测试知识检索</summary><div className="official-filters"><input aria-label="检索测试问题" placeholder="输入问题或关键词" value={searchTest} onChange={e=>{setSearchTest(e.target.value);setTestQuery('')}}/><button disabled={!searchTest.trim()} onClick={()=>setTestQuery(searchTest.trim())}>检索</button></div>{testQuery&&<div>{test.error?<p role="alert">{test.error}<button onClick={test.retry}>重试</button></p>:test.loading?<p role="status">加载中…</p>:test.data?.map(h=><p key={h.entryId+h.label}><b>{h.label}</b><br/>{h.text}</p>)}{test.data?.length===0&&<p className="muted">未命中启用资料。</p>}</div>}</details>
    <div className="official-filters"><input aria-label="搜索资料" placeholder="搜索资料名称" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><button disabled={!base.entries.length} title="重建文本索引并保留资料版本" onClick={()=>void repair(base.id)}>重建索引</button>{base.indexRebuiltAt&&<small>上次重建 {new Date(base.indexRebuiltAt).toLocaleString()}</small>}</div>
-   <div className="official-grid">{managementPageSlice(filteredEntries,page).map(e=><article className="official-card" key={e.id}><div className="official-card-top"><span className="official-icon"><Database size={20}/></span><span className={'official-status '+(e.enabled?'live':'')}>{e.enabled?'已启用':'已停用'}</span></div><h3>{e.title}</h3><p>{e.asset&&fileStates[e.asset.id]!=='ready'?(fileStates[e.asset.id]==='missing'?'原文缺失 · ':'原文待检查 · '):''}{e.indexLimited?'部分内容可检索 · ':''}{reference(e)?.sections??e.sections?.length??0} 个文本片段 · {new Date(e.updatedAt).toLocaleDateString()}</p><div className="official-actions"><button onClick={()=>void view(e,true)}>{e.asset?'替换文件':'编辑文本'}</button><button disabled={!!e.asset&&fileStates[e.asset.id]!=='ready'} onClick={()=>e.asset?setPreview(e.asset):void view(e)}>预览</button><button onClick={()=>{if(confirmImpact(base.id,e.enabled?'停用资料':'启用资料'))commit(changeOfficialEntry(store,user,base.id,{type:'toggle',id:e.id}),'资料状态已更新')}}>{e.enabled?'停用':'启用'}</button><button onClick={()=>removeEntry(e.id)}>删除</button></div></article>)}</div>
+   <div className="official-grid">{managementPageSlice(filteredEntries,page).map(e=><article className="official-card" key={e.id}><div className="official-card-top"><span className="official-icon"><Database size={20}/></span><span className={'official-status '+(e.enabled?'live':'')}>{e.enabled?'已启用':'已停用'}</span></div><h3>{e.title}</h3><p>{e.asset&&fileStates[e.asset.id]!=='ready'?(fileStates[e.asset.id]==='missing'?'原文缺失 · ':'原文待检查 · '):''}{e.indexLimited?'部分内容可检索 · ':''}{reference(e)?.sections??e.sections?.length??0} 个文本片段 · {new Date(e.updatedAt).toLocaleDateString()}</p><div className="official-actions"><button onClick={()=>void view(e,true)}>{e.asset?'替换文件':'编辑文本'}</button><button disabled={!!e.asset&&fileStates[e.asset.id]!=='ready'} onClick={()=>e.asset?setPreview(e.asset):void view(e)}>预览</button><button disabled={busy} onClick={async()=>{if(confirmImpact(base.id,e.enabled?'停用资料':'启用资料'))await commit(changeOfficialEntry(store,user,base.id,{type:'toggle',id:e.id}),'资料状态已更新')}}>{e.enabled?'停用':'启用'}</button><button disabled={busy} onClick={()=>removeEntry(e.id)}>删除</button></div></article>)}</div>
    <ManagementPagination page={page} total={filteredEntries.length} onChange={setPage}/>
    {!filteredEntries.length&&<div className="official-empty">{base.entries.length?'暂无匹配资料，请调整搜索。':'暂无资料，请添加文本或文件。'}</div>}</>}
   {tab==='官方运维'&&<KnowledgeOperations store={store} onRepair={repair}/>}
@@ -139,13 +145,17 @@ export function OfficialKnowledgePanel({commitGraph,store,user,setStore,notify,l
   {(draft||entry)&&<div className="overlay" onClick={close}><div ref={dialog} className="modal official-dialog compact" role="dialog" aria-modal="true" aria-label={entry?'添加资料':'知识库信息'} onClick={e=>e.stopPropagation()}>
    <div className="official-dialog-head"><h2>{entry?(editId?'编辑资料':'添加资料'):draft?.id?'编辑知识库':'新建知识库'}</h2><button aria-label="关闭" onClick={close} disabled={busy}>×</button></div>
    <div className="official-dialog-body">
-   {draft&&<><label className="field">知识库名称<input maxLength={80} value={draft.name} onChange={e=>{setError('');setDraft({...draft,name:e.target.value})}}/></label><label className="field">简介<textarea maxLength={500} value={draft.intro} onChange={e=>{setError('');setDraft({...draft,intro:e.target.value})}}/></label>
-    <label className="field">使用范围<select value={draft.visibility} onChange={e=>setDraft({...draft,visibility:e.target.value as OfficialKnowledge['visibility']})}><option>公开使用</option><option>内部使用</option></select></label><p className="muted">公开使用允许挂载到公开分身。停用或改为内部使用会暂停依赖它的公开分身。</p>
-    <label><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/> 启用知识库</label></>}
+   {draft&&<><label className="field">知识库名称<input disabled={busy} maxLength={80} value={draft.name} onChange={e=>{setError('');setDraft({...draft,name:e.target.value})}}/></label><label className="field">简介<textarea disabled={busy} maxLength={500} value={draft.intro} onChange={e=>{setError('');setDraft({...draft,intro:e.target.value})}}/></label>
+    <label className="field">使用范围<select disabled={busy} value={draft.visibility} onChange={e=>setDraft({...draft,visibility:e.target.value as OfficialKnowledge['visibility']})}><option>公开使用</option><option>内部使用</option></select></label><p className="muted">公开使用允许挂载到公开分身。停用或改为内部使用会暂停依赖它的公开分身。</p>
+    <label><input disabled={busy} type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/> 启用知识库</label></>}
    {entry&&<>{!editId&&<div className="official-tabs">{(['text','file'] as const).map(m=><button key={m} className={mode===m?'active':''} onClick={()=>setMode(m)}>{m==='text'?'手动录入':'上传文件'}</button>)}</div>}
     {mode==='text'?<><label className="field">资料标题<input maxLength={200} value={title} onChange={e=>{setError('');setTitle(e.target.value)}}/></label><label className="field">正文<textarea rows={8} maxLength={100000} value={content} onChange={e=>{setError('');setContent(e.target.value)}}/></label></>:<label className="field">PDF、DOCX、PPTX、XLSX（25 MB 内）<input type="file" accept=".pdf,.docx,.pptx,.xlsx" onChange={e=>{const f=e.target.files?.[0];setError('');if(f&&(!f.size||f.size>25*1024*1024)){setFile(undefined);e.target.value='';setError('请选择 25 MB 内的非空文件。')}else setFile(f)}}/></label>}</>}
    {error&&<p role="alert" className="official-error">{error}</p>}</div>
-   <div className="official-dialog-foot"><button disabled={busy} onClick={close}>取消</button><button className="primary" disabled={busy||!dirty||!!draft&&!draft.name.trim()||entry&&(mode==='text'?(!title.trim()||!content.trim()):!file)} onClick={()=>draft?(()=>{if(draft.id&&!confirmImpact(draft.id,'更新知识库信息'))return;if(commit(saveOfficialKnowledge(store,user,draft),'知识库已保存'))setDraft(null)})():void addEntry()}>{busy?'处理中…':entry?(editId?'保存资料':'添加资料'):draft?.id?'保存修改':'保存'}</button></div>
+   <div className="official-dialog-foot"><button disabled={busy} onClick={close}>取消</button><button className="primary" disabled={busy||!dirty||!!draft&&!draft.name.trim()||entry&&(mode==='text'?(!title.trim()||!content.trim()):!file)} onClick={async()=>{
+    if(!draft)return addEntry();
+    if(draft.id&&!confirmImpact(draft.id,'更新知识库信息'))return;
+    if(await commit(saveOfficialKnowledge(store,user,draft),'知识库已保存'))setDraft(null);
+   }}>{busy?'处理中…':entry?(editId?'保存资料':'添加资料'):draft?.id?'保存修改':'保存'}</button></div>
   </div></div>}
   {preview&&<CourseDocumentPreview course={{name:'官方知识库',materials:[preview.originalName],materialAssets:{[preview.originalName]:preview}} as Course} name={preview.originalName} onClose={()=>setPreview(undefined)} fitToWidth/>}
   {textPreview&&<TextPreview value={textPreview} onClose={()=>setContentPreview(undefined)}/>}

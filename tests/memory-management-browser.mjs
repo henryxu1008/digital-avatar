@@ -32,8 +32,10 @@ try{
  const row=p.getByRole('row').filter({hasText:'我喜欢案例学习'});await row.waitFor();
  await row.getByRole('button',{name:'编辑'}).click();const edit=p.getByRole('dialog',{name:'编辑记忆'});
  await edit.getByLabel('记忆内容').fill('我喜欢图表学习');await edit.getByRole('button',{name:'保存'}).click();
+ await edit.waitFor({state:'hidden'});
  await p.reload();await booted();const updated=p.getByRole('row').filter({hasText:'我喜欢图表学习'});await updated.waitFor();
  await updated.getByRole('button',{name:'删除'}).click();await p.getByRole('dialog',{name:'删除记忆'}).getByRole('button',{name:'确认删除'}).click();
+ await p.getByRole('dialog',{name:'删除记忆'}).waitFor({state:'hidden'});
  assert.equal(await updated.count(),0);
  await p.getByText('课程学习记忆',{exact:true}).click();
  const courseSwitch=p.locator('.memory-course-settings').getByRole('switch').first();await courseSwitch.setChecked(true);

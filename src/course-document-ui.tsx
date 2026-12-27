@@ -1,5 +1,5 @@
 import {courseDisplayLabel} from './course-display';
-import {persistEditorStore} from './local-persistence';
+import {persistResourceEdit} from './local-persistence';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {Course,Store,User} from './identity';
 import {saveCourseMaterialForClasses,removeCourseMaterialFromClasses,materialSharingClassIds,scopedState} from './identity';
@@ -102,20 +102,30 @@ const changed=draft&&(JSON.stringify([...draft.classIds].sort())!==JSON.stringif
    if(draft.original&&old?.id!==currentCourse?.materialAssets?.[draft.original]?.id)throw new Error('数据已在其他页面更新，请刷新后重新确认。');
    const next=saveCourseMaterialForClasses(current.store,current.user,{courseId:course.id,classIds:draft.classIds,original:draft.original,name,book:draft.book,chapter:draft.chapter,asset});
    if(next===current.store)throw new Error('未发布，请检查课程授权、重名与文件类型');
-   persistEditorStore(next,current.store);
-   if(asset){releaseCourseFile(asset);asset=undefined}
-   setStore(next);setDraft(null);notify('资料已发布 · 原文已保存到此设备');
+   // Once persistence starts, even an interrupted write may own the upload.
+   // Release its lease and let the committed reference index decide cleanup.
+   const staged=asset;asset=undefined;
+   try{
+    const compact=await persistResourceEdit(next,current.store);
+    setStore(compact);
+    if(mounted.current){setDraft(null);notify('资料已发布 · 原文已保存到此设备')}
+   }finally{if(staged)releaseCourseFile(staged)}
   }catch(e){
    if(asset)await discardCourseFile(asset).catch(()=>{});
    if(mounted.current)setError(e instanceof Error?e.message:'文件保存失败');
   }finally{if(mounted.current)setBusy(false)}
  };
- const remove=(name:string)=>{
-  if(!course||!window.confirm(`确认从 ${materialSharingClassIds(store,course.id,name).length} 个关联班级移除此资料？已有引用的原文将归档。`))return;
+ const remove=async(name:string)=>{
+  if(busy||!course||!window.confirm(`确认从 ${materialSharingClassIds(store,course.id,name).length} 个关联班级移除此资料？已有引用的原文将归档。`))return;
   const next=removeCourseMaterialFromClasses(store,user,course.id,name);
   if(next===store){notify('删除失败，请检查权限');return}
-  try{persistEditorStore(next,store)}catch{notify('删除失败，请检查权限');return}
-  setStore(next);notify('资料已从当前课程移除');
+  setBusy(true);
+  try{
+   const compact=await persistResourceEdit(next,store);
+   setStore(compact);
+   if(mounted.current)notify('资料已从当前课程移除');
+  }catch(e){if(mounted.current)notify(e instanceof Error?e.message:'删除失败，请检查权限')}
+  finally{if(mounted.current)setBusy(false)}
  };
  const selectFile=(file?:File)=>{if(!draft||!file)return;
   if(!fileKind(file.name)||!file.size||file.size>LOCAL_FILE_LIMIT){setDraft({...draft,file:undefined});setError('请选择不超过 25MB 的非空 PDF、DOCX、PPTX 或 XLSX 文件');return}
@@ -136,7 +146,7 @@ const changed=draft&&(JSON.stringify([...draft.classIds].sort())!==JSON.stringif
   return <tr key={m}><td data-label="资料名称"><span className="course-file-type">{fileKind(m)?.toUpperCase()||'文件'}</span><b>{m}</b>{course.sharedMaterialNames?.includes(m)&&<small>关联 {materialSharingClassIds(store,course.id,m).length} 个班级</small>}<small>{a?.demo?'演示教材':a?Math.ceil(a.size/1024)+' KB':'缺少原文'}</small></td>
    <td data-label="所属书籍 / 章节">{loc?<><b>{loc.book}</b><small>{loc.chapter}</small></>:<small>未归类</small>}</td>
    <td data-label="状态"><span className={'course-file-status '+(!a?'pending':'')}>{state==='ready'?'已发布':state==='missing'?'待补充原文':state==='error'?'检查失败':'检查中'}</span><small>{state==='ready'?'本地原文':state==='missing'?'需重新上传':state==='error'?'浏览器存储不可用':'正在检查本地文件'}</small></td>
-   <td data-label="操作"><div className="course-file-actions">{state==='ready'&&<button onClick={()=>setPreview(m)}>预览</button>}{state==='missing'?<button onClick={()=>edit(m,true)}>补充原文</button>:<button onClick={()=>edit(m)} disabled={!state||state==='error'}>编辑信息</button>}<button className="danger" onClick={()=>remove(m)}>删除</button></div></td></tr>
+   <td data-label="操作"><div className="course-file-actions">{state==='ready'&&<button onClick={()=>setPreview(m)}>预览</button>}{state==='missing'?<button disabled={busy} onClick={()=>edit(m,true)}>补充原文</button>:<button onClick={()=>edit(m)} disabled={busy||!state||state==='error'}>编辑信息</button>}<button className="danger" disabled={busy} onClick={()=>void remove(m)}>删除</button></div></td></tr>
  })}</tbody></table></div>}
  {Object.values(fileChecks).includes('error')&&<p role="alert">无法检查浏览器文件。 <button onClick={()=>setCheckVersion(n=>n+1)}>重新检查</button></p>}
  {!filtered.length&&<div className="course-library-empty"><p>{course.materials.length?'暂无匹配资料':'本课程暂无资料'}</p><button type="button" onClick={course.materials.length?resetFilters:upload}>{course.materials.length?'清除筛选':'上传资料'}</button></div>}

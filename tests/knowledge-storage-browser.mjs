@@ -115,8 +115,31 @@ try{
  const b=await tab();
  await Promise.all([a,b].map(p=>p.evaluate(async()=>{await openAs()})));
  await context.setOffline(true);
- const race=await Promise.all([a,b].map((p,i)=>p.evaluate(text=>accepted(edit(text)),'离线获胜版本'+i)));
+ const audit=()=>a.evaluate(()=>{
+  const s=JSON.parse(localStorage.getItem(key));
+  const journals=Object.keys(localStorage).filter(k=>k.startsWith('digital-avatar-learning-v1:journal:'));
+  return [s.audits.length,s.audits[0]?.action,!!s.__learning.pending,journals.length];
+ });
+ const [original]=await audit();
+ // Force both tabs to arrive while another holder is still migrating.
+ // Neither mixed editor may publish a root or journal until it owns the
+ // lock. Two localStorage caches can otherwise both pass the initial
+ // comparison, then lose their guards when IDB starts.
+ await a.evaluate(()=>new Promise(resolve=>{
+  window.blocker=navigator.locks.request('digital-avatar-learning-v1:migration',()=>new Promise(release=>{
+   window.release=release;resolve();
+  }));
+ }));
+ const unchanged=await Promise.all([a,b].map((p,i)=>p.evaluate(text=>{
+  const raw=localStorage.getItem(key);
+  window.saving=accepted(edit(text));
+  return raw===localStorage.getItem(key);
+ },'离线获胜版本'+i)));
+ await a.evaluate(async()=>{release();await blocker});
+ const race=await Promise.all([a,b].map(p=>p.evaluate(()=>saving)));
+ assert.deepEqual(unchanged,[true,true]);
  assert.equal(race.filter(Boolean).length,1);
+ assert.deepEqual(await audit(),[original+1,'编辑知识库资料 资料949',false,0]);
  await context.setOffline(false);
  assert.deepEqual(await a.evaluate(async version=>{
   const s=await openAs(),item=row(s);

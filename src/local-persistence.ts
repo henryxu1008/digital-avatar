@@ -131,7 +131,13 @@ function activate(raw:string|null,next:Session){
  if(raw){
   try{
    const old=pointer(JSON.parse(raw));
-   if(old.space!==next.space)void discardRecords(old.space).catch(()=>{});
+   if(old.space!==next.space){
+    void discardRecords(old.space).catch(()=>{});
+    // Older versions could leak payloads after clearing the pointer.
+    // Reclaim only a retired generation, strictly after a successful switch.
+    const prefix=topic+':journal:['+JSON.stringify(old.space)+',';
+    for(const k of Object.keys(localStorage))if(k.startsWith(prefix))localStorage.removeItem(k);
+   }
    clearJournal(old);
   }catch{/* legacy or damaged backup */}
  }
@@ -326,7 +332,7 @@ function notify(message:Notice){
 // The common path (progress, settlement, wallet refresh) writes only the
 // affected rows. Legacy synchronous editors still learn about quota failures
 // before they clear a form or a recovery ID.
-function save(s:Session,next:Store,synchronous:boolean){
+function save(s:Session,next:Store,synchronous:boolean,ownsLock=false){
  if(s.failure)throw s.failure;
  if(next===s.view)return;
  check(s.raw);
@@ -379,14 +385,17 @@ function save(s:Session,next:Store,synchronous:boolean){
   if(s.failure||session!==s)return;
   // A restore owns the exclusive migration lock from checking the old
   // sequence through publishing the new generation.
-  const {head,merged,summaries}=await lock(()=>transact(s.space,[patch],()=>check(s.raw),next),'shared');
+  const commit=()=>transact(s.space,[patch],()=>check(s.raw),next);
+  const {head,merged,summaries}=await (ownsLock?commit():lock(commit,'shared'));
   const missed=head.sequence!==s.sequence+1;
   s.sequence=head.sequence;
   s.queued.shift();
   if(s.journal===patch.id){
    // Remove only our own journal. Never serialize an uncommitted edit here.
    const cold=JSON.parse(s.raw);
-   const previous=cold.__learning as Pointer;
+   // Keep the IDs independently of the pointer we are about to clean.
+   // Mutating the same object left every completed WAL payload behind.
+   const previous={...cold.__learning} as Pointer;
    delete cold.__learning.pending;
    const clean=JSON.stringify(cold);
    if(localStorage.getItem(STORE_KEY)!==clean)publish(s.raw,clean);
@@ -622,9 +631,30 @@ export async function replaceProject(before:Awaited<ReturnType<typeof replacemen
 export async function persistPrivateTurn(next:Store,previous:Store){
  if(!isCurrentStore(previous))throw new StoreConflict();
  historyContext(previous)?.check();
- saveProject(next);
+ if(navigator.locks&&coldChanged(previous,next)){
+  // A mixed turn (e.g. a knowledge edit plus its audit) changes two
+  // databases. Compare the root, publish the intent, commit the rows
+  // and retire that intent under a single cross-tab lock. Await only
+  // this turn's tail inside it: later saves may require a shared lock.
+  const s=session!;
+  await waitForWrites(s);
+  await lock(async()=>{
+   if(s.queued.length||!isCurrentStore(previous))throw new StoreConflict();
+   historyContext(previous)?.check();
+   try{save(s,next,false,true)}catch(error){fail(s,error);throw error}
+   await s.tail;
+   if(s.failure)throw s.failure;
+  });
+ }else saveProject(next);
  await flushLearningWrites();
  return currentProject();
+}
+// A mounted editor must wait for the durable, compact view before closing
+// its draft. Standalone legacy editors have no IndexedDB session to flush.
+export async function persistResourceEdit(next:Store,previous:Store){
+ if(source(previous))return persistPrivateTurn(next,previous);
+ persistEditorStore(next,previous);
+ return next;
 }
 export function selectProjectVisitor(){
  if(!session)throw new StoreConflict();

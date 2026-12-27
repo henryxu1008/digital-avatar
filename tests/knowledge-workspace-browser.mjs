@@ -40,8 +40,10 @@ try{
  await page.getByRole('dialog',{name:'资料详情'}).getByRole('button',{name:'返回检索结果'}).click();
  await search.getByRole('button',{name:'关闭',exact:true}).click();
  await row.getByRole('checkbox',{name:'启用 测试条目'}).uncheck();
+ await page.getByRole('button',{name:'检索测试'}).waitFor({state:'hidden'});
  assert.equal(await page.getByRole('button',{name:'检索测试'}).count(),0);
  await row.getByRole('checkbox',{name:'启用 测试条目'}).check();
+ await page.getByRole('button',{name:'检索测试'}).waitFor();
  await page.getByRole('button',{name:'返回知识库列表'}).click();
  await page.getByRole('button',{name:/新建知识库/}).click();
  await config.getByLabel('知识库名称').fill('工作台测试知识库');
