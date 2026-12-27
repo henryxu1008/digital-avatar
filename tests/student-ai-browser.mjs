@@ -87,7 +87,7 @@ try{
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models=s.models.map(m=>({...m,enabled:false}));localStorage.setItem(key,JSON.stringify(s))});
  await page.reload();
  await page.getByRole('button',{name:'重新检查 AI 服务'}).waitFor();
- await page.getByRole('button',{name:'分析知识难点'}).click();
+ await page.getByRole('button',{name:'一步步分析难点'}).click();
  await page.getByRole('button',{name:'发送',exact:true}).click();
  await page.getByText('请在快捷提问后补充具体知识点或问题。').waitFor();
  await page.getByLabel('学习问题').fill('量子企鹅跳舞是什么？');
