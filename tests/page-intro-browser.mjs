@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const origin='http://127.0.0.1:4293';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4293','--strictPort'],{stdio:'ignore'});
@@ -15,12 +16,12 @@ try {
     await page.goto(origin);await button(role).click();await button('校园账号').click();
     await page.getByLabel('校园账号',{exact:true}).fill(id);await page.getByPlaceholder('请输入密码').fill(password);
     await button('登录').click();await button('退出登录').waitFor();
-    const pages=await page.evaluate(async({role,id})=>{
+    const pages=await page.evaluate(async({role,id,s})=>{
       const {sidebarFor,canonicalPage}=await import('/src/navigation.ts');
-      const {loadStore,canPage}=await import('/src/identity.ts');
-      const s=loadStore(),u=s.users.find(x=>x.id===id);
+      const {canPage}=await import('/src/identity.ts');
+      const u=s.users.find(x=>x.id===id);
       return [...new Set(sidebarFor(role).flatMap(g=>g.pages.map(p=>canonicalPage(role,p.title))))].filter(p=>canPage(u,role,p,s));
-    },{role,id});
+    },{role,id,s:await readPersistedStore(page)});
     for(const width of [375,768,1024,1440]){
       await page.setViewportSize({width,height:950});
       for(const name of pages){

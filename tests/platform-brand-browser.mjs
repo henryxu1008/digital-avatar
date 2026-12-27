@@ -68,7 +68,10 @@ try{
  await page.getByRole('radio',{name:'English'}).check();
  await page.getByRole('button',{name:'保存配置'}).click();
  await page.getByRole('heading',{name:'品牌与语言'}).waitFor();
- const saved=await page.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'));
+ // A new browser context cannot resolve a pointer into this one's IndexedDB.
+ const saved=await page.evaluate(async()=>(await import('/src/local-persistence.ts')).storedBackup());
+ const portable=JSON.parse(saved);
+ assert.ok(!portable.__learning&&Number.isFinite(portable.personal.A001.points));
  const fresh=await browser.newContext(),freshPage=await fresh.newPage();await freshPage.goto(origin);
  await freshPage.evaluate(raw=>{localStorage.setItem('digital-avatar-demo-v2',raw);sessionStorage.setItem('digital-avatar-session-v2','A001')},saved);
  await freshPage.goto(route);await freshPage.reload();
