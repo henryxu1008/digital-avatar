@@ -1,4 +1,6 @@
 export const extraTranslations=`
+答题历史|Answer history
+我的答案|My answer
 云端生成记录|Cloud generation history
 加载更早的任务|Load earlier tasks
 已找回生成记录。|Generation record restored.
@@ -2574,4 +2576,6 @@ Token 费率待完善|Token rate needs to be improved
 已保存的知识图谱数据异常，请先备份原始数据。|The stored graph is invalid. Back up the original data first.
 知识图谱已更新，请重新打开后编辑。|This graph has changed. Reopen it before editing.
 实体名称、说明或关键词包含不允许公开发布的内容。|The name, description or keyword contains content that cannot be published.
+记录读取失败。|Could not read the records.
+记录导出失败。|Could not export the records.
 `;

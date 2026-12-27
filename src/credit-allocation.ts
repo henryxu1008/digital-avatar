@@ -1,3 +1,4 @@
+import {prependLedger} from './ledger-index.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,nextLedgerId,audit,emptyPersonal,roundPoints} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
@@ -46,8 +47,8 @@ export function allocateCreditBatch(s:Store,u:User,r:AllocationRequest):Store{
   const personal={...s.personal};
   for(const id of r.recipientIds){
    const p=personal[id]||emptyPersonal(),stamp=nextLedgerId(p.ledger);
-   personal[id]={...p,points:roundPoints(p.points+r.amount),ledger:[{id:stamp,amount:r.amount,
-    reason:'管理端批量分配'+(r.role==='教师端'?'教师':'学生')+'积分',walletKind:'赠送',allocationId:'batch:'+r.id+':'+id},...p.ledger]};
+   personal[id]={...p,points:roundPoints(p.points+r.amount),ledger:prependLedger(p.ledger,{id:stamp,amount:r.amount,
+    reason:'管理端批量分配'+(r.role==='教师端'?'教师':'学生')+'积分',walletKind:'赠送',allocationId:'batch:'+r.id+':'+id})};
   }
   next={...next,personal};
  }

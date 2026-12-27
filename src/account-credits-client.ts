@@ -1,7 +1,9 @@
+import {nextLedgerId} from './identity.ts';
+import {prependLedger,ledgerIndex} from './ledger-index.ts';
 // Static previews and the development demo retain their local teaching data.
 import {useEffect,useState} from 'react';
 import type {Store} from './identity';
-export const remoteAccountCredits=import.meta.env.PROD&&import.meta.env.VITE_STATIC_PREVIEW!=='true';
+export const remoteAccountCredits=import.meta.env?.PROD&&import.meta.env.VITE_STATIC_PREVIEW!=='true';
 export const remoteAccountId=(id:string,role:string)=>role==='访客端'?'visitor:'+id:id;
 
 async function request<T>(body?:object):Promise<T>{
@@ -56,11 +58,12 @@ export function creditsChanged(){window.dispatchEvent(new Event('account-credits
 // Reconcile the browser's display cache with the server. This never credits the server.
 export function reconcileAccountBalance(store:Store,id:string,balance:number):Store{
  const p=store.personal[id];if(!p)return store;
- const deltaUnits=Math.round(balance*10000)-Math.round(p.ledger.reduce((sum,l)=>sum+l.amount,0)*10000);
+ const index=ledgerIndex(p.ledger);
+ const deltaUnits=Math.round(balance*10000)-(index.incomeUnits-index.expenseUnits);
  if(!deltaUnits&&Math.round(p.points*10000)===Math.round(balance*10000))return store;
- const stamp=p.ledger.reduce((n,l)=>Math.max(n,l.id+1),Date.now());
+ const stamp=nextLedgerId(p.ledger);
  return {...store,personal:{...store.personal,[id]:{...p,points:balance,ledger:deltaUnits?
-  [{id:stamp,amount:deltaUnits/10000,reason:'账户余额同步（本地记录校准）'},...p.ledger]:p.ledger}}};
+  prependLedger(p.ledger,{id:stamp,amount:deltaUnits/10000,reason:'账户余额同步（本地记录校准）'}):p.ledger}}};
 }
 export function useAccountBalance(id:string){
  const [state,setState]=useState<{id:string;balance?:number;pending?:boolean;error?:string}>();

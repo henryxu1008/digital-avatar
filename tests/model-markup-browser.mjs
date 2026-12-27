@@ -11,7 +11,7 @@ try {
  await page.addInitScript(()=>localStorage.setItem('digital-avatar-demo-payment-config',JSON.stringify({custom:{pointsPerYuan:200}})));
  const button=name=>page.getByRole('button',{name,exact:true});
  await page.goto(origin);await button('管理端').click();await button('校园账号').click();
- await page.getByLabel('校园账号',{exact:true}).fill('A001');await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();
+ await page.getByLabel('校园账号',{exact:true}).fill('A001');await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();await button('退出登录').waitFor();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
  await button('＋ 新增模型').click();
  const dialog=page.getByRole('dialog',{name:'模型配置'});

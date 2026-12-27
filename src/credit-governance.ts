@@ -1,3 +1,4 @@
+import {ledgerIndex,matchesLegacyReview} from './ledger-index.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit,roundPoints} from './identity.ts';
@@ -42,10 +43,10 @@ export function availableCreditCode(s:Store,code:string){
 export function reconciliationRows(s:Store,u:User){
  const a=activeUser(s,u.id);if(!a||!canManageAdminPage(s,a,'对账管理'))return [];
  const personal=s.users.filter(x=>['学生端','教师端'].includes(x.role)&&s.personal[x.id]).flatMap(x=>{
-  const p=s.personal[x.id],sum=roundPoints(p.ledger.reduce((n,l)=>n+l.amount,0)),difference=roundPoints(p.points-sum);
+  const p=s.personal[x.id],index=ledgerIndex(p.ledger),sum=(index.incomeUnits-index.expenseUnits)/10000,difference=roundPoints(p.points-sum);
   if(!difference)return [];
-  const fingerprint=JSON.stringify([p.points,p.ledger.map(l=>[l.id,l.amount])]);
-  const review=(s.reconciliationReviews||[]).find(r=>r.ownerId===x.id&&r.fingerprint===fingerprint);
+  const fingerprint=JSON.stringify([p.points,index.count,index.fingerprint]);
+  const review=(s.reconciliationReviews||[]).find(r=>r.ownerId===x.id&&(r.fingerprint===fingerprint||matchesLegacyReview(r.fingerprint,p.points,index)));
   return [{ownerId:x.id,name:x.name,balance:p.points,ledgerTotal:sum,difference,fingerprint,review}];
  });
  const visitors=(s.visitorAccounts||[]).flatMap(v=>{

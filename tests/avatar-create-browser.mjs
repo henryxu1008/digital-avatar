@@ -9,7 +9,7 @@ try{
  browser=await chromium.launch();const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const button=name=>page.getByRole('button',{name,exact:true});
  await page.goto(origin);await button('学生端').click();await button('校园账号').click();
- await page.getByLabel('校园账号',{exact:true}).fill('S001');await page.getByPlaceholder('请输入密码').fill('Student@2026');await button('登录').click();
+ await page.getByLabel('校园账号',{exact:true}).fill('S001');await page.getByPlaceholder('请输入密码').fill('Student@2026');await button('登录').click();await button('退出登录').waitFor();
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的分身'));await button('＋ 创建分身').click();
  const dialog=page.getByRole('dialog',{name:'创建分身'});assert.equal(await dialog.getByText('公开至资源广场').count(),0);
  const image=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=600;c.height=400;const ctx=c.getContext('2d');ctx.fillStyle='#764bff';ctx.fillRect(0,0,600,400);return c.toDataURL('image/png').split(',')[1]});

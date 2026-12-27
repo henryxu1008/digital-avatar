@@ -126,6 +126,7 @@ test('submission stays blocked after a storage conflict even when the previous r
  await writer.evaluate(key=>localStorage.removeItem(key),STORE_KEY);
  await page.getByRole('alert').filter({hasText:'其他标签页'}).waitFor();
  await writer.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key:STORE_KEY,raw});
+ assert.equal(await page.getByRole('alert').getByRole('button',{name:/备份/}).count(),0,'a learner cannot download or import the whole project');
  // The recovery banner intercepts pointer clicks, but the form still accepts keyboard input.
  await submit({keyboard:true});
  assert.equal(await status(),'待提交');

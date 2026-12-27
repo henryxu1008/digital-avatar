@@ -1,4 +1,5 @@
 import type {Course,Store} from './identity';
+import {quizReferenceCount} from './quiz-index.ts';
 import type {MaterialAsset} from './course-file-meta';
 export type ArchivedCourseMaterial={courseId:number;name:string;asset:MaterialAsset;location?:MaterialLocation;archivedAt:string};
 export function courseAssetInUse(s:Store,id:string){
@@ -37,7 +38,7 @@ export function materialReferenceCount(s:Store,courseId:number,name:string){
  const asset=s.courses.find(c=>c.id===courseId)?.materialAssets?.[name];
  const personal=Object.values(s.personal);
  return (s.quizQuestions||[]).filter(q=>q.courseId===courseId&&q.material===name).length
-  +(s.quizAttempts||[]).filter(q=>q.courseId===courseId&&q.material===name).length
+  +quizReferenceCount(s,courseId,name)
   +(s.studyInterventions||[]).filter(x=>x.courseId===courseId&&x.material===name).length
   +s.works.filter(w=>w.courseId===courseId&&(w.sourceQuestion?.material===name||w.items?.some(i=>i.material===name))).length
   +personal.reduce((n,p)=>n+(p.courseChats||[]).filter(c=>c.courseId===courseId&&(c.sources.includes(name)||c.documentRef?.material===name)).length

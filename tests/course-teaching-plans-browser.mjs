@@ -33,9 +33,18 @@ try{
  await dialog.getByRole('checkbox').check();await dialog.getByText('将关联已有课程',{exact:true}).waitFor();
  page.once('dialog',d=>d.accept());await button('保存教学计划').click();await dialog.waitFor({state:'hidden'});
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.classId==='C99').teachingStartDate='2000-01-01';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
+ // A synthetic storage event only starts the async project reload. Opening
+ // before it finishes freezes the previous date as the dialog's baseline.
+ await page.waitForFunction(async()=>{
+  const {currentProject}=await import('/src/local-persistence.ts');
+  try{return currentProject().courses.some(c=>c.classId==='C99'&&c.teachingStartDate==='2000-01-01')}
+  catch{return false}
+ });
  await button('班级教学计划').first().click();
  const classRow=dialog.locator('.teaching-plan-row').filter({hasText:'测试三班'});
- const plannedStart=classRow.getByLabel('计划开课');await plannedStart.fill('2001-01-01');
+ const plannedStart=classRow.getByLabel('计划开课');
+ assert.equal(await plannedStart.inputValue(),'2000-01-01');
+ await plannedStart.fill('2001-01-01');
  assert.ok(await classRow.getByRole('button',{name:'不再提醒'}).isDisabled());
  await plannedStart.fill('2000-01-01');
  page.once('dialog',d=>d.accept());await classRow.getByRole('button',{name:'不再提醒'}).click();

@@ -1,7 +1,8 @@
 import {randomId} from './random-id.ts';
-import {STORE_KEY,decodeStoredData,initialStore,migrateStoredData,type Store} from './identity.ts';
-import {assemble,changes,coldChanged,project} from './learning-records.ts';
-import {StoreConflict,applyPatch,discardRecords,patchFor,previewJournal,readChanges,readRecords,seedRecords,upgradeRecords,transact,values,expandProject,
+import {STORE_KEY,SESSION_KEY,activeUser,decodeStoredData,initialStore,migrateStoredData,type Store} from './identity.ts';
+import {assemble,coldChanged} from './learning-records.ts';
+import {accessFor,catalogIncomplete,sameAccess,accountChanges,accountRoot,accountView,linkedTask,permitted,source,totals,tokenOwners,type Access} from './account-records.ts';
+import {StoreConflict,applyPatch,discardRecords,patchFor,previewJournal,readChanges,readRecords,seedRecords,upgradeRecords,transact,values,expandProject,expandHistory,expandBodies,
  type Cell,type Patch,type Pointer} from './learning-database.ts';
 
 type Reader=Pick<Storage,'getItem'>;
@@ -33,7 +34,7 @@ export function persistStore(storage:Pick<Storage,'setItem'>,store:Store){
 type Notice={space:string;sequence:number;keys:string[]};
 type Session={
  raw:string;space:string;view:Store;cells:Map<string,Cell>;sequence:number;
- queued:Patch[];journal?:string;failure?:unknown;tail:Promise<void>;needsRead?:boolean;
+ scope:Access;compact?:boolean;queued:Patch[];journal?:string;failure?:unknown;tail:Promise<void>;needsRead?:boolean;
 };
 let session:Session|undefined;
 let failedRoot:string|null|undefined;
@@ -45,12 +46,12 @@ function check(raw:string|null){
  if(localStorage.getItem(STORE_KEY)!==raw)throw new StoreConflict();
 }
 function encode(store:Store,space:string,pending?:Patch[]){
- const pointer:Pointer={space,version:2,...(pending?.length?{pending}:{})};
- return JSON.stringify({...project(store),__learning:pointer});
+ const pointer:Pointer={space,version:3,...(pending?.length?{pending}:{})};
+ return JSON.stringify({...accountRoot(store),__learning:pointer});
 }
 function pointer(data:{__learning?:Pointer}){
  const p=data.__learning;
- if(!p||(p.version!==1&&p.version!==2)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
+ if(!p||(p.version!==1&&p.version!==2&&p.version!==3)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
  return p;
 }
 function publish(raw:string|null,next:string){
@@ -60,65 +61,86 @@ function publish(raw:string|null,next:string){
 function lock<T>(action:()=>Promise<T>,mode:LockMode='exclusive'):Promise<T>{
  return navigator.locks?navigator.locks.request(topic+':migration',{mode},action):action();
 }
-function open(raw:string,space:string,view:Store,entries:Awaited<ReturnType<typeof readRecords>>):Session{
- return {raw,space,view,cells:entries.cells,sequence:entries.head.sequence,queued:[],tail:Promise.resolve()};
+function open(raw:string,space:string,view:Store,scope:Access,entries:Awaited<ReturnType<typeof readRecords>>):Session{
+ return {raw,space,view,scope,cells:entries.cells,sequence:entries.head.sequence,queued:[],tail:Promise.resolve()};
 }
 
 // Import into a fresh generation. A failed transaction, full LocalStorage or
 // another tab replacing the root must leave the previous generation readable.
-async function install(raw:string|null,store:Store){
+function currentActor(){
+ try{return sessionStorage.getItem(SESSION_KEY)}catch{return null}
+}
+async function install(raw:string|null,store:Store,actor=currentActor()){
  const space=randomId(),next=encode(store,space);
- const entries=await seedRecords(space,store);
+ const entries=await seedRecords(space,store),scope=accessFor(store,actor);
  let indexed:Store;
  try{
-  indexed=assemble(project(store),values(entries.cells));
+  for(const k of scope.links){
+   const task=linkedTask(k,entries.cells.get(k)?.value);
+   if(task)scope.links.add(task);
+  }
+  for(const k of entries.cells.keys())if(!permitted(scope,k))entries.cells.delete(k);
+  indexed=accountView(accountRoot(store),entries.cells,scope,space,entries.head.sequence);
   publish(raw,next);
  }catch(error){await discardRecords(space).catch(()=>{});throw error}
  if(raw){
   try{const old=pointer(JSON.parse(raw));void discardRecords(old.space).catch(()=>{})}catch{/* legacy or damaged backup */}
  }
- return open(next,space,indexed,entries);
+ return open(next,space,indexed,scope,entries);
 }
 
-async function load(raw:string|null,beforeInstall?:(store:Store)=>void){
+async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=currentActor()){
  check(raw);
  const data=raw===null?null:JSON.parse(raw);
  if(raw===null||!data||!Object.hasOwn(data,'__learning')){
   const legacy=raw===null?initialStore():migrateStoredData(data,localStorage);
   beforeInstall?.(legacy);
-  return install(raw,legacy);
+  return install(raw,legacy,actor);
  }
  const original=pointer(data),{pending}=original;
  delete data.__learning;
- const upgrade=original.version===1,space=upgrade?randomId():original.space;
- let published=false;
- try{
-  let entries=upgrade?await upgradeRecords(original.space,space):await readRecords(space);
-  if(entries.head.layout!==2)throw new StoreConflict();
-  if(pending?.length){
-   previewJournal(entries.cells,entries.head,pending);
-   migrateStoredData(assemble(data,values(entries.cells)),localStorage);
-   await transact(space,pending,()=>check(raw));
-   entries=await readRecords(space);
-  }
-  const joined=assemble(data,values(entries.cells));
-  const store=migrateStoredData(joined,localStorage);
-  check(raw);
-  if(changes(joined,store).length){
-   const installed=await install(raw,await expandProject(store));
-   if(upgrade)void discardRecords(space).catch(()=>{});
-   return installed;
-  }
-  if(upgrade||pending?.length){
-   const next=JSON.stringify({...data,__learning:{version:2,space}});
-   publish(raw,next);published=true;raw=next;
-   if(upgrade)void discardRecords(original.space).catch(()=>{});
-  }
-  return open(raw,space,store,entries);
- }catch(error){
-  if(upgrade&&!published)await discardRecords(space).catch(()=>{});
-  throw error;
+ const scope=accessFor(data,actor);
+ if(original.version!==3){
+  // Older journals carry complete arrays and use v1/v2 row names. Replay
+  // against the source catalog in memory; publish only the fully built v3.
+  const tmp=original.version===1?randomId():undefined;
+  try{
+   const entries=tmp?await upgradeRecords(original.space,tmp):await readRecords(original.space);
+   if(entries.head.layout!==2)throw new StoreConflict();
+   if(pending?.length)previewJournal(entries.cells,entries.head,pending);
+   const previous=migrateStoredData(assemble(data,values(entries.cells)),localStorage);
+   check(raw);
+   return await install(raw,previous,actor);
+  }finally{if(tmp)void discardRecords(tmp).catch(()=>{})}
  }
+ const {space}=original;
+ let entries=await readRecords(space,scope);
+ if(entries.head.layout!==3)throw new StoreConflict();
+ if(pending?.length){
+  // An editor in another tab may own the interrupted journal. Load its
+  // missing version anchors for validation only, then discard them.
+  const needed=[...new Set(pending.flatMap(p=>p.items.map(i=>i.key)))].filter(k=>!entries.cells.has(k));
+  if(needed.length){
+   const extra=await readChanges(space,needed);
+   if(extra.head.sequence!==entries.head.sequence)throw new StoreConflict();
+   for(const cell of extra.entries)if(cell)entries.cells.set(cell.key,cell);
+  }
+  previewJournal(entries.cells,entries.head,pending);
+  migrateStoredData(accountView(data,entries.cells,scope,space,entries.head.sequence),localStorage);
+  await transact(space,pending,()=>check(raw));
+  entries=await readRecords(space,scope);
+ }
+ const joined=accountView(data,entries.cells,scope,space,entries.head.sequence);
+ const store=migrateStoredData(joined,localStorage);
+ check(raw);
+ if(catalogIncomplete(joined,entries.cells)||accountChanges(joined,store,entries.cells).length){
+  return install(raw,await expandProject(store),actor);
+ }
+ if(pending?.length){
+  const next=JSON.stringify({...data,__learning:{version:3,space}});
+  publish(raw,next);raw=next;
+ }
+ return open(raw,space,store,scope,entries);
 }
 
 // No balance, ledger or learning catalog is needed to display a signed-out
@@ -128,7 +150,7 @@ export function loginProjection(raw:string|null):LocalSnapshot|undefined{
  if(!raw||session)return;
  try{
   const data=JSON.parse(raw),p=pointer(data);
-  if(p.version!==2||p.pending?.length||data.creditAutomationRule?.enabled||
+  if(p.version!==3||p.pending?.length||data.creditAutomationRule?.enabled||
      !Array.isArray(data.users)||!data.users.every((u:unknown)=>!!u&&typeof u==='object')||
      !data.personal||!Array.isArray(data.courses)||!Array.isArray(data.classes))return;
   delete data.__learning;
@@ -136,13 +158,13 @@ export function loginProjection(raw:string|null):LocalSnapshot|undefined{
  }catch{return}
 }
 
-export async function openLocalProject():Promise<LocalSnapshot>{
+export async function openLocalProject(actor=currentActor()):Promise<LocalSnapshot>{
  let raw:string|null=null,legacy:Store|undefined,read=false;
  try{
   session=await lock(async()=>{
    raw=localStorage.getItem(STORE_KEY);
    read=true;
-   return load(raw,value=>{legacy=value});
+   return load(raw,value=>{legacy=value},actor);
   });
   return {raw:session.raw,store:session.view,issue:null};
  }catch(e){
@@ -185,6 +207,40 @@ export async function flushLearningWrites(){
  }
 }
 
+// Scope transitions are serialized with pending settlement. An older
+// activation must never publish after a second login or a storage refresh.
+let switching=0;
+export async function selectProjectAccount(id:string|null){
+ const ticket=++switching;
+ const previous=session;
+ if(!previous||previous.failure)throw new StoreConflict();
+ await flushLearningWrites();
+ if(session!==previous||switching!==ticket)throw new StoreConflict();
+ if(id&&!activeUser(previous.view,id))throw new StoreConflict();
+ if(previous.scope.actor===id)return previous.view;
+ const tail=previous.tail,raw=previous.raw;
+ return lock(async()=>{
+  const next=await load(raw,undefined,id);
+  if(switching!==ticket||session!==previous||tail!==previous.tail||raw!==previous.raw)throw new StoreConflict();
+  session=next;
+  onRefresh?.(next.view);
+  return next.view;
+ });
+}
+export function historyContext(store:Store){
+ const ref=source(store);
+ if(!ref)return;
+ const s=session;
+ if(!s||s.view!==store||ref.space!==s.space||ref.actor!==s.scope.actor)throw new StoreConflict();
+ const sequence=s.sequence;
+ return {space:s.space,sequence,get tokenOwners(){return tokenOwners(s.cells)},
+  total:(kind:string,id:string,personal=false)=>totals(s.cells,kind,id,personal),
+  check(){
+   if(session!==s||s.view!==store||s.failure||sequence!==s.sequence||s.scope.actor!==currentActor())throw new StoreConflict();
+   check(s.raw);
+  }};
+}
+
 function fail(s:Session,error:unknown){
  if(session!==s||s.failure)return;
  // IDBTransaction.error is null for an explicit abort. Never let a falsy
@@ -206,7 +262,11 @@ function save(s:Session,next:Store,synchronous:boolean){
  if(s.failure)throw s.failure;
  if(next===s.view)return;
  check(s.raw);
- const delta=changes(s.view,next);
+ const projection=source(next);
+ // An async editor may finish after the same actor refreshed and discarded
+ // its old compact ledger. Empty arrays alone cannot identify a stale edit.
+ if(projection!==source(s.view))throw new StoreConflict();
+ const delta=accountChanges(s.view,next,s.cells);
  const patch=delta.length?patchFor(delta,s.cells):undefined;
  const before=s.raw;
  if(synchronous||coldChanged(s.view,next)){
@@ -215,8 +275,16 @@ function save(s:Session,next:Store,synchronous:boolean){
   if(raw!==s.raw)publish(s.raw,raw);
   s.raw=raw;s.journal=pending.at(-1)?.id;
  }
+ // Roster, role and publication edits can change what the current account
+ // should mount even when there is no ledger or catalog mutation.
+ const scopeChanged=(next.classes!==s.view.classes||next.users!==s.view.users||next.courses!==s.view.courses||
+  next.communityWorks!==s.view.communityWorks||next.adminRoles!==s.view.adminRoles)&&!sameAccess(s.scope,accessFor(next,s.scope.actor));
  s.view=next;
- if(!patch)return;
+ if(scopeChanged)s.needsRead=true;
+ if(!patch){
+  if(scopeChanged)void refresh(s);
+  return;
+ }
  s.queued.push(patch);
  applyPatch(s.cells,patch);
  s.tail=s.tail.then(async()=>{
@@ -242,12 +310,15 @@ function save(s:Session,next:Store,synchronous:boolean){
    if(s.cells.get(row.key)?.tag!==row.tag)continue;
    s.cells.set(row.key,row);compact=true;
   }
-  if(compact&&session===s){
-   s.view=assemble(project(s.view),values(s.cells));
+  if(compact||patch.items.some(i=>i.history))s.compact=true;
+  if(s.compact&&session===s&&!s.queued.length){
+   s.compact=false;
+   s.view=accountView(accountRoot(s.view),s.cells,s.scope,s.space,s.sequence);
    onRefresh?.(s.view);
   }
+  else if(!s.queued.length&&source(s.view))source(s.view)!.sequence=s.sequence;
   notify({space:s.space,sequence:s.sequence,keys:patch.items.map(i=>i.key)});
-  if(merged.length||missed){s.needsRead=true;void refresh(s)}
+  if(merged.length||missed||s.needsRead){s.needsRead=true;void refresh(s)}
  }).catch(error=>{
   // An editor can publish a synchronous journal before learning that an
   // unobserved transaction won the wallet revision. Undo only this root
@@ -286,20 +357,22 @@ async function refresh(s:Session,notice?:Notice){
   await waitForWrites(s);
   if(!s.needsRead&&notice&&notice.sequence<=s.sequence)return;
   const tail=s.tail,previous=s.view;
-  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1){
-   const {head,entries}=await readChanges(s.space,notice.keys);
+  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1&&!notice.keys.some(k=>s.scope.links.has(k))){
+   const keys=notice.keys.filter(k=>permitted(s.scope,k));
+   const {head,entries}=await readChanges(s.space,keys);
    if(s!==session||s.tail!==tail||s.view!==previous||head.sequence!==notice.sequence)return refresh(s);
    if(s.sequence>=head.sequence)return;
-   notice.keys.forEach((key,i)=>{const cell=entries[i];if(cell)s.cells.set(key,cell);else s.cells.delete(key)});
+   keys.forEach((key,i)=>{const cell=entries[i];if(cell)s.cells.set(key,cell);else s.cells.delete(key)});
    s.sequence=head.sequence;
   }else{
-   const {head,cells}=await readRecords(s.space);
+   const scope=accessFor(previous,s.scope.actor);
+   const {head,cells}=await readRecords(s.space,scope);
    if(s!==session||s.tail!==tail||s.view!==previous)return refresh(s);
    if(head.sequence<s.sequence||!s.needsRead&&head.sequence===s.sequence)return;
-   s.cells=cells;s.sequence=head.sequence;s.needsRead=false;
+   s.scope=scope;s.cells=cells;s.sequence=head.sequence;s.needsRead=false;
   }
   check(s.raw);
-  s.view=assemble(project(previous),values(s.cells));
+  s.view=accountView(accountRoot(previous),s.cells,s.scope,s.space,s.sequence);
   onRefresh?.(s.view);
  }catch(error){if(session===s&&localStorage.getItem(STORE_KEY)===s.raw)fail(s,error)}
 }
@@ -327,7 +400,7 @@ export function watchProject(receive:(store:Store)=>void,issue:(kind:Issue)=>voi
    await hydrate(raw);
    await lock(async()=>{
     if(session!==before||localStorage.getItem(STORE_KEY)!==raw)return;
-    const fresh=await load(raw);
+    const fresh=await load(raw,undefined,before.scope.actor);
     if(session!==before||before.failure)return;
     session=fresh;receive(fresh.view);
    });
@@ -369,25 +442,45 @@ export function watchProject(receive:(store:Store)=>void,issue:(kind:Issue)=>voi
  };
 }
 
+// A failed transaction may still own both a debit and an uncommitted
+// receipt. Overlay its entire journal when the user backs up or retries.
+export async function portableProject(store:Store){
+ const s=session;
+ if(!s||!source(store))return expandProject(store);
+ const mounted=s.view===store;
+ await s.tail;
+ if(session!==s)throw new StoreConflict();
+ if(!mounted&&s.view!==store&&(!s.failure||source(store)!==source(s.view)))throw new StoreConflict();
+ const view=mounted?s.view:store;
+ const edits=view===s.view?[]:accountChanges(s.view,view,s.cells);
+ const pending=edits.length?[...s.queued,patchFor(edits,s.cells)]:s.queued.slice();
+ return expandProject(view,pending,s.sequence);
+}
+
 // Portable backups contain complete records, never pointers to this origin.
 // Preserve the exact damaged input when even the original cannot be decoded.
 export async function storedBackup(){
  const raw=localStorage.getItem(STORE_KEY);
  if(raw===null)return;
  let joined:Store;
+ let records:Awaited<ReturnType<typeof readRecords>>|undefined,from:Pointer|undefined;
+ let pending:Patch[]=[];
  try{
   const data=JSON.parse(raw);
   if(!Object.hasOwn(data,'__learning'))return raw;
-  const {space,pending}=pointer(data);
+  from=pointer(data);
   delete data.__learning;
-  const {head,cells}=await readRecords(space);
-  if(pending)previewJournal(cells,head,pending);
-  joined=assemble(data,values(cells));
+  records=await readRecords(from.space);
+  const {head,cells}=records;
+  if(from.pending){
+   pending=from.pending.slice(from.pending.findIndex(p=>p.id===head.last)+1);
+   previewJournal(cells,head,from.pending);
+  }
+  joined=from.version===3?accountView(data,cells,null,from.space,head.sequence):assemble(data,values(cells));
   migrateStoredData(joined,localStorage);
  }catch{check(raw);return raw}
- // Once the catalog is valid, a missing or concurrently replaced body
- // must fail the export. A pointer alone is not a portable backup.
- const full=await expandProject(joined);
+ if(from.version===3)joined=await expandHistory(joined,records.cells,from.space,records.head.sequence,pending);
+ const full=await expandBodies(joined);
  check(raw);
  return JSON.stringify(full);
 }
@@ -421,7 +514,7 @@ export async function replaceProject(before:Awaited<ReturnType<typeof replacemen
    check(session.raw);
    if(before.space!==session.space||before.sequence!==session.sequence)throw new StoreConflict();
   }
-  const portable=store===session?.view||guarded?await expandProject(store):store;
+  const portable=source(store)?await portableProject(store):store;
   return install(before.raw,migrateStoredData(portable,localStorage));
  });
  return session.view;

@@ -1,4 +1,5 @@
 import {studyTime} from './study-time.ts';
+import {prependQuizAttempt} from './quiz-index.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,audit} from './identity.ts';
 export type QuizQuestion={id:string;courseId:number;courseGroupId?:string;point:string;material?:string;question:string;options:string[];correct:number;explanation:string;enabled:boolean;version:number};
@@ -47,7 +48,7 @@ export function submitQuiz(s:Store,u:User,courseId:number,questionId:string,vers
  const q=quizQuestionsForCourse(s,courseId).find(x=>x.id===questionId&&x.enabled&&x.version===version);
  if(!q||selected<0||selected>=q.options.length||(s.quizAttempts||[]).some(a=>a.id===attemptId))return s;
  const attempt:QuizAttempt={id:attemptId,studentId:actor.id,courseId,questionId:q.id,version:q.version,point:q.point,material:q.material,question:q.question,options:[...q.options],selected,correct:q.correct,explanation:q.explanation,createdAt:new Date().toISOString()};
- return {...s,quizAttempts:[attempt,...(s.quizAttempts||[])]};
+ return prependQuizAttempt(s,attempt);
 }
 export function visibleQuizAttempts(s:Store,u:User,courseId:number){
  const actor=activeUser(s,u.id);if(!actor||!courseIds(s,actor).includes(courseId))return [];

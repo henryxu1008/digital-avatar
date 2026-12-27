@@ -1,4 +1,6 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {tokenById} from './account-history';
+import {HistoryReadStatus,useHistoryRead} from './history-list';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
 import {generalChats,generalRoute,completeGeneralTurn,generalContext} from './general-conversation';
@@ -27,6 +29,27 @@ import type {TokenAuthorization} from './token-accounting';
 import type {useReplyReadAloud} from './reply-read-aloud';
 import {ReplyActions} from './reply-actions';
 import {ProfilePhoto} from './profile-photo-field';
+
+// Older messages have no in-memory token rows. Observe only mounted bubbles
+// near the visible portion of the conversation, and release off-screen data.
+function MessageUsage({store,user,id,reviewId}:{store:Store;user:User;id:string;reviewId?:string}){
+ const ref=useRef<HTMLDivElement>(null);
+ const [visible,setVisible]=useState(typeof IntersectionObserver==='undefined');
+ useEffect(()=>{
+  if(!ref.current||typeof IntersectionObserver==='undefined')return;
+  const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting),{root:ref.current.closest('[role="log"]'),rootMargin:'300px'});
+  observer.observe(ref.current);
+  return ()=>observer.disconnect();
+ },[]);
+ const request=useMemo(()=>visible?async()=>{
+  const get=(key:string)=>store.tokenUsage?.find(x=>x.id===key&&x.userId===user.id&&x.account==='个人')??tokenById(store,user,key);
+  const [usage,review]=await Promise.all([get(id),reviewId?get(reviewId):undefined]);
+  return {usage,review};
+ }:undefined,[store,user,id,reviewId,visible]);
+ const history=useHistoryRead(request);
+ const {usage,review}=history.data??{};
+ return <div ref={ref}>{history.failed&&<HistoryReadStatus {...history}/>}{usage&&<small className="muted">输入 {usage.inputTokens+(review?.inputTokens||0)} / 输出 {usage.outputTokens+(review?.outputTokens||0)} Token · {(usage.points+(review?.points||0)).toFixed(4)} 积分{review?' · 已独立复核':''}</small>}</div>;
+}
 
 export function GeneralConversationPane({store,user,setStore,id,preferredModelId,onBusyChange,onCreated,draft,setDraft,file,setFile,listening,setListening,reader,focusOnMount=false}:{
  store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;id?:string;preferredModelId?:number;
@@ -155,7 +178,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  }
  return <div className="chat-new-workspace">
   <div ref={log} className="chat-new-history market-chat-log" role="log" aria-label="聊天记录" tabIndex={0} onScroll={()=>{const el=log.current;if(el)setShowLatest(el.scrollHeight-el.scrollTop-el.clientHeight>96)}}>
-   {chat?.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {m.usageId&&(()=>{const usage=store.tokenUsage?.find(x=>x.id===m.usageId);const review=store.tokenUsage?.find(x=>x.id===m.reviewUsageId);return usage&&<small className="muted">输入 {usage.inputTokens+(review?.inputTokens||0)} / 输出 {usage.outputTokens+(review?.outputTokens||0)} Token · {(usage.points+(review?.points||0)).toFixed(4)} 积分{review?' · 已独立复核':''}</small>})()}</div>)}
+   {chat?.messages.map(m=><div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {m.usageId&&<MessageUsage store={store} user={user} id={m.usageId} reviewId={m.reviewUsageId}/>}</div>)}
    {failed.map(m=><div key={m.id} className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{m.text}{m.file&&<small>附件：{m.file.name}</small>}</div><div className="chat-send-failed" role="alert"><span>{m.error}</span><button type="button" onClick={()=>restore(m)}>恢复到输入框</button></div></div>)}
    {outgoing&&<><div className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{outgoing.text}{outgoing.file&&<small>附件：{outgoing.file.name}</small>}</div></div>
     <div className="market-message"><ChatStreamPreview stream={stream} store={store} className="market-bubble" onUpdate={()=>{if(!showLatest)latestMessage()}}><div className="market-bubble chat-generating" role="status"><span className="chat-generating-dots" aria-hidden="true"><i/><i/><i/></span>正在生成回复</div></ChatStreamPreview></div></>}

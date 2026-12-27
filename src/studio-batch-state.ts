@@ -1,5 +1,6 @@
+import {prependLedger} from './ledger-index.ts';
 import type {Store,User} from './identity.ts';
-import {roundPoints} from './identity.ts';
+import {nextLedgerId,roundPoints} from './identity.ts';
 import {debitParts} from './wallet-allocation.ts';
 import {validModelPointRates} from './model-point-pricing.ts';
 import {studioTasksFor,completeStudioTask,type StudioRun,type StudioTask} from './studio-tasks.ts';
@@ -46,15 +47,15 @@ export function saveStudioItem(s:Store,u:User,task:StudioTask,stepId:string,item
  if(!Number.isSafeInteger(units)||run.backend!=='local'&&(usage.points!==points||
   Number(usage.inputRate)!==Number(inputRate)||Number(usage.outputRate)!==Number(outputRate)))
   throw Error('结算回执与生成时的费率不一致，请核对积分用量。');
- const p=s.personal[u.id],time=remoteBalance?Date.now():p.ledger.reduce((stamp,l)=>Math.max(stamp,l.id+1),Date.now());
+ const p=s.personal[u.id],time=remoteBalance?Date.now():nextLedgerId(p.ledger);
  let personal=p;
  // Production balances are loaded from the wallet. The snapshot can arrive
  // before the answer, so applying the server's debit locally would double it.
  if(!remoteBalance){
   const parts=debitParts(p.ledger,points);
   if(!parts||p.points<points)throw Error('个人积分不足以保存本次生成，请核对用量。');
-  personal={...p,points:roundPoints(p.points-points),ledger:[{id:time,amount:-points,
-   reason:'AI '+task.kind+'分批生成 · '+task.courseName,courseId:task.courseId,walletParts:parts},...p.ledger]};
+  personal={...p,points:roundPoints(p.points-points),ledger:prependLedger(p.ledger,{id:time,amount:-points,
+   reason:'AI '+task.kind+'分批生成 · '+task.courseName,courseId:task.courseId,walletParts:parts})};
  }
  const partial='question' in item?{partialQuiz:[...(task.partialQuiz||[]),item]}:{partialCards:[...(task.partialCards||[]),item]};
  const updated={...task,...partial,run:{...run,pending:undefined}};

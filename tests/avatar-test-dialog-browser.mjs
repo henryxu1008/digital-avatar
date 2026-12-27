@@ -11,6 +11,7 @@ try{
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
  await p.goto(origin);await button(p,'学生端').click();await button(p,'校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await button(p,'登录').click();
+ await button(p,'退出登录').waitFor();
  const requests=[];let fail=false,releaseFirst;
  const firstGate=new Promise(resolve=>{releaseFirst=resolve});
  const voiceCalls=[];

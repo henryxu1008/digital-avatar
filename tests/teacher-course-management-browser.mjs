@@ -11,6 +11,7 @@ try{
  const btn=(name)=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await btn('教师端').click();await btn('校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await btn('登录').click();
+ await btn('退出登录').waitFor();
  await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));const c=s.classes.find(c=>(c.teacherIds||[c.teacherId]).includes('T001'));s.classes.push({...c,id:'C99',name:'测试二班',studentIds:[]});s.courses.find(c=>c.id===3).teachingStartDate='2000-01-01';localStorage.setItem(key,JSON.stringify(s))});
  await p.reload();
  await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程管理'));
