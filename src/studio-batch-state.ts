@@ -45,7 +45,7 @@ export function saveStudioItem(s:Store,u:User,task:StudioTask,stepId:string,item
  if(!Number.isSafeInteger(units)||run.backend!=='local'&&(usage.points!==points||
   Number(usage.inputRate)!==Number(inputRate)||Number(usage.outputRate)!==Number(outputRate)))
   throw Error('结算回执与生成时的费率不一致，请核对积分用量。');
- const p=s.personal[u.id],time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
+ const p=s.personal[u.id],time=remoteBalance?Date.now():p.ledger.reduce((stamp,l)=>Math.max(stamp,l.id+1),Date.now());
  let personal=p;
  // Production balances are loaded from the wallet. The snapshot can arrive
  // before the answer, so applying the server's debit locally would double it.

@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
+import {readPersistedStore,waitForStored} from './persisted-store.mjs';
 
 let calls=0;
 const model=http.createServer((req,res)=>{
@@ -46,10 +47,10 @@ try{
  const confirm=page.getByRole('dialog',{name:'删除生成记录'});await confirm.waitFor();
  await confirm.getByRole('button',{name:'取消'}).click();assert.equal(await row.count(),1);
  await row.getByRole('button',{name:'删除'}).click();
- const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).personal.S001.studioTasks||[]);
+ const before=(await readPersistedStore(page)).personal.S001.studioTasks||[];
  await confirm.getByRole('button',{name:'确认删除'}).click();await confirm.waitFor({state:'detached'});
  const generated=before.find(t=>t.kind==='自测题'&&t.quizCount===7);assert.ok(generated);
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await waitForStored(page,s=>!s.personal.S001.studioTasks?.some(t=>t.id===generated.id));
  assert.equal((saved.personal.S001.studioTasks||[]).some(t=>t.id===generated.id),false);
  assert.equal((saved.personal.S001.learningArtifacts||[]).some(t=>t.id===generated.artifactId),false);
  assert.equal(calls,7);assert.deepEqual(errors,[]);

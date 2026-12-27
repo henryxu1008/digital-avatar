@@ -109,7 +109,10 @@ function removeLegacyPeerReviews(s:Store):Store{
 // A stored record is loadable only when its migrations complete. Never turn
 // an existing unreadable record into a successful first-run initialization.
 export function decodeStoredData(raw:string,storage?:Pick<Storage,'getItem'>):Store{
- const data=JSON.parse(raw) as Store;
+ return migrateStoredData(JSON.parse(raw),storage);
+}
+// Partitioned records are hydrated before migrations, without a JSON round trip.
+export function migrateStoredData(data:Store,storage?:Pick<Storage,'getItem'>):Store{
  if(!data||![data.users,data.orgs,data.classes,data.courses,data.works,data.models,data.notices,data.audits].every(Array.isArray)
   ||!data.personal||typeof data.personal!=='object'||Array.isArray(data.personal)
   ||!data.users.every(u=>u&&typeof u.id==='string'&&typeof u.role==='string')

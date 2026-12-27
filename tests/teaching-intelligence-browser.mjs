@@ -2,6 +2,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {seedStore,courseIds,activeUser} from '../src/identity.ts';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const origin='http://127.0.0.1:4267';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4267','--strictPort'],{stdio:'ignore'});
@@ -28,9 +29,10 @@ try{
  await wb.getByRole('button',{name:'发送',exact:true}).click();
  try{await wb.getByText('教学解释',{exact:true}).waitFor({timeout:10000})}catch(e){console.error('Calls:',calls,'Feedback:',await wb.locator('.teach-feedback').allTextContents(),errors);throw e}
  assert.equal(calls,1);
- const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await readPersistedStore(p);
  assert.equal(saved.teachingUsage[0].points,0.2);assert.equal(saved.personal.T001.points,s.personal.T001.points-0.2);
  assert.ok(!(await p.evaluate(()=>localStorage.getItem('digital-avatar-demo-v2'))).includes('临时密钥'));
+ assert.ok(!JSON.stringify(saved).includes('临时密钥'));
  await wb.getByRole('button',{name:'审核题目'}).click();const quiz=wb.getByRole('region',{name:'题目审校'});
  await quiz.getByText('核对并编辑题目',{exact:true}).click();
  try{await quiz.locator('details[open] .teach-quiz-question-field textarea').first().waitFor({timeout:5000})}catch(e){console.error('Quiz review:',await quiz.innerText());throw e}

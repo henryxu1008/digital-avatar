@@ -1,0 +1,54 @@
+import {setTimeout as delay} from 'node:timers/promises';
+import {STORE_KEY} from '../src/identity.ts';
+import {assemble} from '../src/learning-records.ts';
+import {learningDB} from '../src/learning-database.ts';
+
+// Read actual browser storage, including production preview (no Vite imports,
+// React state or application debug endpoint). Retry if the root changed while
+// the read transaction was in flight.
+export async function readPersistedStore(page){
+ const {data,records}=await page.evaluate(async({key,name})=>{
+  for(let attempt=0;attempt<20;attempt++){
+   const raw=localStorage.getItem(key),data=JSON.parse(raw);
+   const pointer=data?.__learning;
+   if(!pointer)return {data};
+   const records=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open(name);
+    req.onupgradeneeded=()=>req.transaction.abort();
+    req.onerror=()=>reject(req.error);
+    req.onsuccess=()=>{
+     const db=req.result,tx=db.transaction('records');
+     const rows=tx.objectStore('records').getAll(IDBKeyRange.bound([pointer.space],[pointer.space,[]]));
+     tx.oncomplete=()=>resolve(rows.result);
+     tx.onabort=()=>reject(tx.error);
+     db.close();
+    };
+   });
+   if(localStorage.getItem(key)===raw)return {data,records};
+  }
+  throw Error('project changed during every read');
+ },{key:STORE_KEY,name:learningDB});
+ if(!records)return data;
+ const {pending=[]}=data.__learning;
+ delete data.__learning;
+ const [head,...rows]=records;
+ if(!Number.isInteger(head?.sequence))throw Error('missing learning record generation');
+ const map=new Map(rows.map(r=>[r.key,r.value]));
+ for(const patch of pending.slice(pending.findIndex(p=>p.id===head.last)+1)){
+  for(const {key,value} of patch.items)if(value===undefined)map.delete(key);else map.set(key,value);
+ }
+ return assemble(data,map);
+}
+export async function waitForStored(page,predicate,timeout=30000){
+ const deadline=Date.now()+timeout;
+ do{
+  const store=await readPersistedStore(page);
+  if(store&&predicate(store))return store;
+  await delay(40);
+ }while(Date.now()<deadline);
+ throw Error('No persisted update matching '+predicate);
+}
+export async function seedPersistedStore(page,store){
+ if(store.__learning)throw Error('seed must be a self-contained snapshot');
+ await page.evaluate(({key,store})=>localStorage.setItem(key,JSON.stringify(store)),{key:STORE_KEY,store});
+}

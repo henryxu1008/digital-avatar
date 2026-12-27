@@ -4,6 +4,7 @@ import {createServer,preview} from 'vite';
 import {chromium} from 'playwright';
 import {seedStore,STORE_KEY} from '../src/identity.ts';
 import {teachingRequestKey} from '../src/teaching-turn-recovery.ts';
+import {readPersistedStore,waitForStored} from './persisted-store.mjs';
 
 // The transport below records the gateway's settlement independently of
 // delivery. No provider, remote gateway or real account is used.
@@ -65,9 +66,8 @@ try{
  const wb=page.locator('.teach-workspace'),input=wb.getByLabel('教学问题');
  const button=name=>wb.getByRole('button',{name,exact:true});
  const send=()=>button('发送').click(),recover=()=>button('核对上次请求').click();
- const stored=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORE_KEY);
- const synced=n=>page.waitForFunction(({key,points})=>JSON.parse(localStorage.getItem(key)).personal.T001.points===points,
-  {key:STORE_KEY,points:s.personal.T001.points-n*0.2});
+ const stored=()=>readPersistedStore(page);
+ const synced=n=>waitForStored(page,current=>current.personal.T001.points===s.personal.T001.points-n*0.2);
  const feedback=pattern=>wb.locator('.teach-feedback').filter({hasText:pattern}).waitFor();
  const answer=n=>wb.locator('.teach-answer').filter({hasText:'模拟教学回答第'+n+'条'}).waitFor();
  // The handoff populates the textarea in a React effect after it mounts.

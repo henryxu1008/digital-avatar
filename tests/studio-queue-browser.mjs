@@ -11,6 +11,7 @@ import {migrateStudio} from '../server/teaching/studio-batch.ts';
 import {studioReport} from '../server/teaching/studio-report.ts';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {STORE_KEY,SESSION_KEY} from '../src/identity.ts';
+import {readPersistedStore,waitForStored,seedPersistedStore} from './persisted-store.mjs';
 
 // Real browser, HTTP, BullMQ, PostgreSQL and Redis. Only inference and the
 // REST transport to the disposable Redis instance are provided by this test.
@@ -143,7 +144,7 @@ try{
  await timeout(admitted.promise,30000,'batch did not enter queue').catch(async e=>{
   console.error(errors,await page.locator('.studio-task-row').allTextContents());throw e;
  });
- await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).personal.S001.studioTasks.some(t=>t.run?.queued),STORE_KEY);
+ await waitForStored(page,s=>s.personal.S001.studioTasks?.some(t=>t.run?.queued));
  await page.close();
  allowAnswer.resolve();
  await timeout(firstSettled.promise,20000,'first payment was never committed');
@@ -180,8 +181,7 @@ try{
  assert.ok(commands.includes('read'));
  assert.equal(await command(['LLEN','skill:usage:S001']),2);
  assert.equal(await command(['GET','wallet:units:S001']),'996000');
- await restored.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).personal.S001.points===99.6,STORE_KEY);
- const saved=await restored.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORE_KEY);
+ const saved=await waitForStored(restored,s=>s.personal.S001.points===99.6);
  const task=saved.personal.S001.studioTasks.find(t=>t.run?.backend==='queue');
  const artifacts=saved.personal.S001.learningArtifacts.filter(a=>a.taskId===task.id);
  assert.equal(artifacts.length,1);
@@ -200,12 +200,10 @@ try{
  await row.getByRole('button',{name:'重试',exact:true}).waitFor();
  assert.equal(calls.length,3);
  assert.equal(await command(['LLEN','skill:usage:S001']),2);
- await restored.evaluate(key=>{
-  const store=JSON.parse(localStorage.getItem(key)),task=store.personal.S001.studioTasks[0];
-  if(!task.run.failedAttempt)throw Error('missing failed server generation');
-  task.status='生成中';
-  localStorage.setItem(key,JSON.stringify(store));
- },STORE_KEY);
+ const failed=await readPersistedStore(restored),interrupted=failed.personal.S001.studioTasks[0];
+ assert.ok(interrupted.run.failedAttempt,'missing failed server generation');
+ interrupted.status='生成中';
+ await seedPersistedStore(restored,failed);
  invalidCard=false;
  await restored.close();
  const again=await open();
@@ -216,14 +214,13 @@ try{
  assert.equal(calls.length,3);
  await retry.click();
  await rejected.getByText(/已完成/).waitFor();
- await again.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).personal.S001.points===99.4,STORE_KEY);
+ await waitForStored(again,s=>s.personal.S001.points===99.4);
  await rejected.locator('.studio-run-history summary').click();
  const checks=rejected.locator('.studio-quality');
  assert.match(await checks.innerText(),/独立语义复核.*0\/1/);
  assert.match(await checks.innerText(),/独立复核未完成，请人工检查/);
  assert.doesNotMatch(await checks.innerText(),/未检出常见问题|原文内容|estimated_usd/);
- assert.equal(await again.evaluate(key=>JSON.parse(localStorage.getItem(key))
-  .personal.S001.learningArtifacts[0].studio.cards[0].review,STORE_KEY),'unavailable');
+ assert.equal((await readPersistedStore(again)).personal.S001.learningArtifacts[0].studio.cards[0].review,'unavailable');
  assert.equal(commands.filter(op=>op==='resume').length,1);
  assert.equal(commands.filter(op=>op==='submit').length,2);
  assert.equal(calls.length,4);

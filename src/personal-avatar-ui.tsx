@@ -23,7 +23,7 @@ import {AvatarHomepage} from './avatar-homepage';
 import {translate as tr,useLanguage} from './i18n';
 import {personalityProducts} from './avatar-personality-sync';
 import {personalitySnapshot,productPersonality,samePersonality} from './avatar-personality';
-import {STORE_KEY,loadStore} from './identity';
+import {currentProject,isCurrentStore} from './local-persistence';
 import './personal-avatar.css';
 import './avatar-card-refinement.css';
 import './avatar-service-review.css';
@@ -82,7 +82,7 @@ export function PersonalAvatarList({store,user,setStore,notify,onChat,onConfig,l
  const avatars=store.personal[user.id]?.avatars||[],[creating,setCreating]=useState(false);
  const [testId,setTestId]=useState<number|null>(null);
  const [reviewId,setReviewId]=useState<number|null>(null);
- const commit=(next:Store,label='配置已保存')=>{if(next===store){notify('未保存，请检查输入及权限');return false}try{const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(store)&&JSON.stringify(loadStore())!==JSON.stringify(store)){setStore(loadStore());notify('数据已在其他页面更新，请重新确认后操作。');return false}persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，配置未保存');return false}setStore(next);notify(label);return true};
+ const commit=(next:Store,label='配置已保存')=>{if(next===store){notify('未保存，请检查输入及权限');return false}try{if(!isCurrentStore(store)){setStore(currentProject());notify('数据已在其他页面更新，请重新确认后操作。');return false}persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，配置未保存');return false}setStore(next);notify(label);return true};
  return <><div className="heading"><div><h1>我的分身</h1><p>创建、配置分身，并将智能服务提交审核。</p></div><button className="primary" onClick={()=>setCreating(true)}>＋ 创建分身</button></div>
  <div className="personal-avatar-grid">{avatars.map((a,i)=><AvatarOverviewCard key={a.id} avatar={a} primary={i===0} store={store} user={user} onTest={()=>setTestId(a.id)} onConfig={()=>onConfig(a.id)} onReview={()=>setReviewId(a.id)}/>)}</div>
  {!avatars.length&&<section className="empty">尚未创建分身，创建第一个分身后将自动设为主分身。</section>}
@@ -125,11 +125,11 @@ export function PersonalAvatarConfig({store,user,setStore,notify,avatar,onBack,o
  useEffect(()=>{if(leaveGuard)leaveGuard.current=allowLeave;const before=(e:BeforeUnloadEvent)=>{if(dirty||imageBusy||voiceDeleting){e.preventDefault();e.returnValue=''}};window.addEventListener('beforeunload',before);return()=>{if(leaveGuard)leaveGuard.current=null;window.removeEventListener('beforeunload',before)}},[dirty,imageBusy,voiceDeleting,leaveGuard]);
  const switchTab=(t:Tab)=>{if(t!==tab&&allowLeave()){if(dirty)reset();setFormError('');setTab(t)}};
  const leave=(fn:()=>void)=>{if(allowLeave()){if(leaveGuard)leaveGuard.current=null;fn()}};
- const commit=(next:Store,label='配置已保存')=>{if(next===store){notify('未保存，请检查输入及权限');return false}try{const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(store)&&JSON.stringify(loadStore())!==JSON.stringify(store)){setStore(loadStore());notify('数据已在其他页面更新，请重新确认后操作。');return false}persistEditorStore(next,store)}catch{notify('浏览器存储空间不足，配置未保存');return false}setStore(next);notify(label);return true};
+ const commit=(next:Store,label='配置已保存')=>{if(next===store){notify('未保存，请检查输入及权限');return false}try{if(!isCurrentStore(store)){setStore(currentProject());notify('数据已在其他页面更新，请重新确认后操作。');return false}persistEditorStore(next,store)}catch{notify('浏览器存储空间不足，配置未保存');return false}setStore(next);notify(label);return true};
  const deleteAvatar=async()=>{
   if(voiceDeleting||personalAvatarRemovalIssue(store,user,id))return;
-  const raw=localStorage.getItem(STORE_KEY);
-  if(raw&&raw!==JSON.stringify(store)&&JSON.stringify(loadStore())!==JSON.stringify(store)){setStore(loadStore());notify('分身数据已在其他页面更新，请重新确认后删除。');return}
+
+  if(!isCurrentStore(store)){setStore(currentProject());notify('分身数据已在其他页面更新，请重新确认后删除。');return}
   if(!window.confirm('删除此分身？个人声音库、知识库、技能和历史记录将保留。'))return;
   setVoiceDeleting(true);
   try{

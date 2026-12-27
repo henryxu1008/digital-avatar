@@ -16,7 +16,7 @@ export class CourseGatewayError extends Error{
  readonly status:number;
  constructor(status:number,message:string){super(message);this.status=status}
 }
-type GatewayOptions={sameOrigin?:boolean};
+type GatewayOptions={sameOrigin?:boolean;beforeSend?:()=>Promise<void>};
 export async function courseAIGateway<T>(action:string,params:object,signal?:AbortSignal,options?:GatewayOptions):Promise<T>{
  if(!options?.sameOrigin&&import.meta.env?.VITE_STATIC_PREVIEW==='true'&&!import.meta.env?.VITE_SKILL_GATEWAY_URL)throw Error('当前站点尚未接入平台 AI 网关，请联系管理员配置服务端。');
  const url=new URL(!options?.sameOrigin&&import.meta.env?.VITE_SKILL_GATEWAY_URL||'/api/skill-gateway',location.href);
@@ -24,6 +24,8 @@ export async function courseAIGateway<T>(action:string,params:object,signal?:Abo
  const slowGeneration=action==='course-ai-quiz'||action==='course-ai-teaching'||action==='course-ai-studio';
  const deadline=Date.now()+(slowGeneration?180000:120000);
  for(let attempt=0;;attempt++){
+  // A wallet lock can delay a retry past a session or checkpoint change.
+  if(options?.beforeSend)await options.beforeSend();
   const timeout=AbortSignal.timeout(slowGeneration?170000:110000);
   let res:Response;
   try{

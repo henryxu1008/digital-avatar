@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {readPersistedStore} from './persisted-store.mjs';
 const origin='http://127.0.0.1:4214';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4214','--strictPort'],{stdio:'ignore'});
 let browser;
@@ -30,7 +31,7 @@ try{
  await dialog.getByText('测试回复').last().waitFor();
  assert.ok(sent.messages.some(m=>m.role==='assistant'&&m.content==='测试回复'));
  await dialog.getByRole('button',{name:'清空测试会话'}).click();
- const usage=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).tokenUsage.filter(x=>x.scene==='服务人格测试'));
+ const usage=(await readPersistedStore(page)).tokenUsage.filter(x=>x.scene==='服务人格测试');
  assert.equal(usage.length,2);assert.equal(usage[0].points,4);
  assert.deepEqual(errors,[]);console.log('Product personality preview passed');
 }finally{await browser?.close();server.kill()}

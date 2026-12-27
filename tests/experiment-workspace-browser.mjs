@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {readPersistedStore} from './persisted-store.mjs';
 const port=String(42000+Math.floor(Math.random()*10000));
 const origin='http://127.0.0.1:'+port;
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'ignore'});
@@ -84,7 +85,7 @@ try {
  await p.getByRole('tab',{name:/待终验/}).click();await btn('平台终验').first().click();const platformReview=p.getByRole('dialog',{name:'平台终验'});await platformReview.getByLabel('终验意见').fill('平台核验通过');await platformReview.getByRole('button',{name:'终验通过并结算'}).click();
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','我的实验');await p.getByText('已到账 12.5 积分',{exact:true}).waitFor();
  await btn('查看实验').click();await runDialog.getByRole('tab',{name:'成果记录'}).click();await runDialog.getByRole('button',{name:'查看积分流水'}).click();await p.getByRole('heading',{name:'实验积分',exact:true}).first().waitFor();
- const paid=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).personal.S001.ledger.filter(l=>l.reason.startsWith('实验验收奖励')));assert.equal(paid.length,1);assert.equal(paid[0].amount,12.5);
+ const paid=(await readPersistedStore(p)).personal.S001.ledger.filter(l=>l.reason.startsWith('实验验收奖励'));assert.equal(paid.length,1);assert.equal(paid[0].amount,12.5);
  await p.evaluate(async()=>{
   const i=await import('/src/identity.ts'),e=await import('/src/experiments.ts');
   const s=JSON.parse(localStorage.getItem(i.STORE_KEY)),admin=i.activeUser(s,'A001');
@@ -207,7 +208,7 @@ try {
  const attachmentReview=p.getByRole('dialog',{name:'平台终验'}),platformDownload=p.waitForEvent('download');
  await attachmentReview.getByRole('button',{name:'下载',exact:true}).click();assert.equal((await platformDownload).suggestedFilename(),'实验报告.txt');
  await attachmentReview.getByLabel('终验意见').fill('平台核验通过');await attachmentReview.getByRole('button',{name:'终验通过并结算'}).click();
- const balances=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const balances=await readPersistedStore(p);
  assert.ok(balances.personal.S001.ledger.some(l=>l.reason.includes('平台实验验收奖励 · 仅教师安排测试')&&l.amount===20));
  assert.ok(balances.personal.T001.ledger.some(l=>l.reason.includes('平台实验指导奖励 · 仅教师安排测试')&&l.amount===50));
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','官方实验项目');
@@ -241,7 +242,7 @@ try {
  await studentSelf.getByLabel('练习记录').fill('学生独立成果');await studentSelf.getByRole('button',{name:'提交平台终验'}).click();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
  await p.getByRole('tab',{name:/待终验/}).click();for(let i=0;i<2;i++){await btn('自主实验终验').first().click();const review=p.getByRole('dialog',{name:'自主实验终验'});await review.getByLabel('终验意见').fill('核验通过');await review.getByRole('button',{name:'通过并结算'}).click()}
- const openBalances=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const openBalances=await readPersistedStore(p);
  assert.ok(openBalances.personal.S001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
  assert.ok(openBalances.personal.T001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
  console.log('Experiment workspace browser flow passed');

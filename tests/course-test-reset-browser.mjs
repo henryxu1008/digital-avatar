@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const origin='http://127.0.0.1:4187';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4187','--strictPort'],{stdio:'ignore'});
@@ -14,7 +15,7 @@ try{
  await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();
  await button('系统运维').click();await button('备份与恢复').click();await button('测试数据重置').click();
  await page.getByRole('heading',{name:'课程测试数据'}).waitFor();
- const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const read=()=>readPersistedStore(page);
  const before=await read();assert.ok(before.courses.length>0);
  await button('重置课程数据').click();assert.equal(await button('确认重置').isDisabled(),true);
  await button('取消').click();assert.equal((await read()).courses.length,before.courses.length);

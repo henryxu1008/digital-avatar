@@ -1,3 +1,4 @@
+import {randomId} from './random-id.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,Course} from './identity.ts';
 import {activeUser,courseIds,visibleCourseChats} from './identity.ts';
@@ -7,7 +8,7 @@ import {modelPointRates} from './model-point-pricing.ts';
 import {validQuizCount} from './quiz-counts.ts';
 import type {QuizCount} from './quiz-counts.ts';
 import {roundPoints} from './identity.ts';
-import type {StudioEvent} from '../shared/studio-batch.mjs';
+import {courseUsageUnits,type StudioEvent} from '../shared/studio-batch.mjs';
 import type {GrsaiResult} from './grsai-client';
 import type {LearningArtifact} from './learning-artifacts.ts';
 export const studioKinds=['自测题','记忆闪卡','思维导图','课件PPT','音频播客','知识信息图','知识卡片与学习笔记'] as const;
@@ -31,7 +32,7 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  const versions=Object.fromEntries(materials.map(m=>[m,c.materialAssets![m].id]));
  // Only link actual authorized turns whose selected sources belong to this generation scope.
  const chatTurnIds=visibleCourseChats(s,a,c.id).filter(m=>m.sources.every(name=>materials.includes(name))).map(m=>m.time);
- const tasks:StudioTask[]=kinds.map(kind=>({id:crypto.randomUUID(),batchId:input.batchId,courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',templateVersion:1,createdAt:new Date().toISOString(),status:'待生成',attempts:0,chatTurnIds,...(kind==='自测题'?{quizCount:input.quizCount||5,...(input.avoidQuestion?.trim()?{avoidQuestion:input.avoidQuestion.trim().slice(0,500)}:{})}:kind==='记忆闪卡'?{cardCount:input.cardCount||6}: {})}));
+ const tasks:StudioTask[]=kinds.map(kind=>({id:randomId(),batchId:input.batchId,courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',templateVersion:1,createdAt:new Date().toISOString(),status:'待生成',attempts:0,chatTurnIds,...(kind==='自测题'?{quizCount:input.quizCount||5,...(input.avoidQuestion?.trim()?{avoidQuestion:input.avoidQuestion.trim().slice(0,500)}:{})}:kind==='记忆闪卡'?{cardCount:input.cardCount||6}: {})}));
  return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:[...tasks,...existing]}}}
 }
 export function studioTaskChats(s:Store,u:User,id:string){const t=studioTasksFor(s,u).find(t=>t.id===id);return t?visibleCourseChats(s,u,t.courseId).filter(m=>t.chatTurnIds?.includes(m.time)):[]}
@@ -65,7 +66,7 @@ export function deriveStudioOutput(t:StudioTask,sources:Source[]):StudioOutput{
 }
 export function completeStudioTask(s:Store,u:User,id:string,output:StudioOutput):Store{
  const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中'||output.kind!==t.kind||!output.cards.length||output.cards.some(c=>!t.materials.includes(c.source)))return s;
- const p=s.personal[a.id],artifactId=crypto.randomUUID(),createdAt=new Date().toISOString();
+ const p=s.personal[a.id],artifactId=randomId(),createdAt=new Date().toISOString();
  const item:LearningArtifact={id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'【演示】大语言模型学习':t.courseName)+' · '+t.kind+(t.kind==='自测题'&&t.goal?' · '+t.goal:''),content:output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.versions,taskId:t.id};
  return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])],studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'已完成',finishedAt:createdAt,artifactId,partialQuiz:undefined,partialCards:undefined}:x)}}};
 }
@@ -76,24 +77,27 @@ export function updateStudioProgress(s:Store,u:User,id:string,progress:{answers?
  const submitted=Object.fromEntries(Object.entries(progress.answers||item.studyProgress?.answers||{}).filter(([i,v])=>{const q=item.studio!.quiz?.[Number(i)];return !!q&&q.options.includes(v)}));
  const now=new Date().toISOString(),previous=item.studyProgress,history=[...(previous?.quizHistory||[])];
  const answers=progress.partial&&progress.answers?{...(previous?.answers||{}),...submitted}:submitted;
- if(progress.answers&&item.studio.kind==='自测题'&&Object.keys(answers).length){if(!history.length&&previous?.updatedAt&&Object.keys(previous.answers).length)history.push({id:crypto.randomUUID(),answers:previous.answers,createdAt:previous.updatedAt});history.push({id:crypto.randomUUID(),answers:submitted,createdAt:now})}
+ if(progress.answers&&item.studio.kind==='自测题'&&Object.keys(answers).length){if(!history.length&&previous?.updatedAt&&Object.keys(previous.answers).length)history.push({id:randomId(),answers:previous.answers,createdAt:previous.updatedAt});history.push({id:randomId(),answers:submitted,createdAt:now})}
  const mastered=[...new Set(progress.mastered||item.studyProgress?.mastered||[])].filter(i=>Number.isInteger(i)&&i>=0&&i<item.studio!.cards.length);
  return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).map(x=>x.id===id?{...x,studyProgress:{answers,mastered,updatedAt:now,quizHistory:history}}:x)}}};
 }
 
 
-export function completeAIStudioCards(s:Store,u:User,id:string,output:StudioOutput,modelId:number,result:GrsaiResult):Store{
+export function completeAIStudioCards(s:Store,u:User,id:string,output:StudioOutput,modelId:number,result:GrsaiResult,remoteBalance=false):Store{
  const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id),model=s.models.find(m=>m.id===modelId&&m.enabled);
  if(!a||!t||t.kind==='自测题'||t.kind==='记忆闪卡'||t.kind==='音频播客'||t.status!=='生成中'||!model||
   output.cards.length<4||output.cards.some(c=>!c.evidence||!t.materials.includes(c.source)))return s;
  const rates=modelPointRates(s,modelId),p=s.personal[a.id];
  if(!rates||![result.inputTokens,result.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||result.inputTokens+result.outputTokens<=0)return s;
- const points=roundPoints((result.inputTokens*Number(rates.inputRate)+result.outputTokens*Number(rates.outputRate))/1000);
- const parts=debitParts(p.ledger,points);if(!Number.isFinite(points)||points<=0||p.points<points||!parts)return s;
+ const usageId='studio-cards-'+id,units=courseUsageUnits(rates,result.inputTokens,result.outputTokens);
+ if(!Number.isSafeInteger(units)||s.tokenUsage?.some(entry=>entry.id===usageId))return s;
+ const points=units/10000,time=remoteBalance?Date.now():p.ledger.reduce((stamp,l)=>Math.max(stamp,l.id+1),Date.now());
  const next=completeStudioTask(s,a,id,output);if(next===s)return s;
- const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
- return {...next,tokenUsage:[{id:'studio-cards-'+id,userId:a.id,modelId,modelName:result.model,scene:t.mode,inputTokens:result.inputTokens,outputTokens:result.outputTokens,...rates,points,time:new Date(time).toISOString(),account:'个人'},...(next.tokenUsage||[])],
-  personal:{...next.personal,[a.id]:{...next.personal[a.id],points:roundPoints(p.points-points),ledger:[{id:time,amount:-points,reason:'AI '+t.kind+' · '+t.courseName,courseId:t.courseId,walletParts:parts},...p.ledger]}}};
+ const saved:Store={...next,tokenUsage:[{id:usageId,userId:a.id,modelId,modelName:result.model,scene:t.mode,inputTokens:result.inputTokens,outputTokens:result.outputTokens,...rates,points,time:new Date(time).toISOString(),account:'个人'},...(next.tokenUsage||[])]};
+ // A production wallet snapshot may already include this settlement.
+ if(remoteBalance)return saved;
+ const parts=debitParts(p.ledger,points);if(p.points<points||!parts)return s;
+ return {...saved,personal:{...saved.personal,[a.id]:{...saved.personal[a.id],points:roundPoints(p.points-points),ledger:[{id:time,amount:-points,reason:'AI '+t.kind+' · '+t.courseName,courseId:t.courseId,walletParts:parts},...p.ledger]}}};
 }
 
 

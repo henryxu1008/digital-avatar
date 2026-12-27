@@ -4,6 +4,7 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {activeUser,saveCourseQA} from '../src/identity.ts';
+import {readPersistedStore} from './persisted-store.mjs';
 
 let requests=0;
 const model=http.createServer((req,res)=>{
@@ -81,7 +82,7 @@ try{
  assert.equal(await page.locator('.course-citation details').first().getAttribute('open'),'');
  assert.equal(await page.locator('.response-markdown').last().innerText().then(t=>t.includes('[Q1]')),false);
  assert.equal(requests,1);
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await readPersistedStore(page);
  assert.equal(saved.personal.S001.points,s.personal.S001.points-2);
  assert.equal(saved.personal.S001.courseChats.at(-1).aiSources[0].kind,'qa');
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models=s.models.map(m=>({...m,enabled:false}));localStorage.setItem(key,JSON.stringify(s))});

@@ -15,7 +15,8 @@ import type {StudioRun,StudioTask} from './studio-tasks';
 import {batchTitles,batchSize,runEvent,saveStudioItem,finishBatch,setStudioRun} from './studio-batch-state';
 
 export type BatchControl={
- user:User;signal:AbortSignal;current:()=>{store:Store;task:StudioTask};commit:(next:Store)=>void;
+ user:User;signal:AbortSignal;current:()=>{store:Store;task:StudioTask};commit:(next:Store)=>Promise<void>;
+ beforeSend:()=>Promise<void>;
 };
 type Lookup={state:'pending'|'unknown'}|{state:'complete';result:StudioReceipt};
 const day=86400000;
@@ -36,9 +37,9 @@ async function configure({user,signal,current}:BatchControl):Promise<StudioRun>{
   modelId:model.id,model:model.name,revision:shared?.revision??0,...rates,digest:'',createdAt:Date.now(),events:[]};
 }
 
-function updateRun(ctx:BatchControl,run:StudioRun){
+async function updateRun(ctx:BatchControl,run:StudioRun){
  const {store,task}=ctx.current();
- ctx.commit(setStudioRun(store,ctx.user,task,run));
+ await ctx.commit(setStudioRun(store,ctx.user,task,run));
 }
 async function accept(ctx:BatchControl,plan:StudioPlan,result:StudioReceipt|GrsaiResult,run:StudioRun){
  const titles=batchTitles(ctx.current().task),request=studioRequest(plan,titles);
@@ -48,7 +49,7 @@ async function accept(ctx:BatchControl,plan:StudioPlan,result:StudioReceipt|Grsa
  if(!item)throw Error('生成内容重复或无法核对出处，请检查资料后重试。');
  const assessed=run.backend==='queue'&&'review' in result&&result.review?{...item,review:result.review}:item;
  const {store,task}=ctx.current();
- ctx.commit(saveStudioItem(store,ctx.user,task,request.id,assessed,result,run,remoteAccountCredits));
+ await ctx.commit(saveStudioItem(store,ctx.user,task,request.id,assessed,result,run,remoteAccountCredits));
  if(remoteAccountCredits)creditsChanged();
 }
 
@@ -65,7 +66,7 @@ async function observeQueue(ctx:BatchControl,plan:StudioPlan,fresh:boolean){
    view=await courseAIGateway<StudioBatchView>('course-ai-studio-batch',{
     op,id:task.id,courseId:task.courseId,ownerId:user.id,digest:run.digest,from,
     ...(op==='submit'?{plan}:op==='resume'?{attempt:run.failedAttempt}:{})
-   },signal);
+   },signal,op==='read'?undefined:{beforeSend:ctx.beforeSend});
   }catch(e){
    // The initial POST may have been lost before admission. Once a job was
    // observed, a 404 must never turn into a new job (revocation or removal).
@@ -80,7 +81,7 @@ async function observeQueue(ctx:BatchControl,plan:StudioPlan,fresh:boolean){
   const observed={...run,queued:true,resumeRequested:undefined,events:view.events,
    failedAttempt:view.state==='failed'?view.attempt:undefined};
   for(const step of view.steps)await accept(ctx,plan,step,observed);
-  if(!view.steps.length&&JSON.stringify(observed)!==JSON.stringify(run))updateRun(ctx,observed);
+  if(!view.steps.length&&JSON.stringify(observed)!==JSON.stringify(run))await updateRun(ctx,observed);
   if(view.state==='failed')throw Error(view.error||'生成失败，请核对进度后重试。');
   if(view.state==='completed')return;
   op='read';
@@ -126,18 +127,19 @@ async function runStep(ctx:BatchControl,plan:StudioPlan){
   Number(model.pointRates?.outputRate)!==Number(run.outputRate))throw Error('模型配置已变更，请核对原生成记录。');
  const {system,limit}=checkCost(store,user,task,run,request);
  const dispatched=runEvent({...run,pending:{id:request.id,digest,startedAt:pending?.startedAt??Date.now(),attempt:task.attempts}},'dispatched',step);
- // Synchronous compare-and-save. If storage is unavailable, no request leaves.
- updateRun(ctx,dispatched);
+ // Persist the exact pending ID and digest before allowing any paid call.
+ await updateRun(ctx,dispatched);
  let result:StudioReceipt|GrsaiResult;
  if(run.backend==='local'){
   if(!import.meta.env.DEV||!isLocalConnection(connection))throw Error('原本地模型不可用。');
+  await ctx.beforeSend();
   result=await requestModelConnection(connection,model.name,'',[
    {role:'system',content:system},{role:'user',content:request.input}
   ],signal,true,undefined,limit);
  }else{
   const {action,...params}=request;
   result=await courseAIGateway<StudioReceipt>(action,{...params,ownerId:user.id,
-   ...(import.meta.env.DEV?{localDemoCourseIds:courseIds(store,user)}:{})},signal);
+   ...(import.meta.env.DEV?{localDemoCourseIds:courseIds(store,user)}:{})},signal,{beforeSend:ctx.beforeSend});
  }
  await accept(ctx,plan,result,runEvent(dispatched,'saved',step));
 }
@@ -152,14 +154,14 @@ export async function runStudioBatch(ctx:BatchControl,files:Parameters<typeof qu
   goal:task.goal,avoidQuestion:task.avoidQuestion||'',sources,modelId:run.modelId,revision:run.revision};
  const digest=await hash(studioPlanInput(plan));
  if(task.run&&run.digest!==digest)throw Error('任务配置或课程资料已变化，无法恢复本次生成。');
- if(!task.run)updateRun(ctx,runEvent({...run,digest},'queued',0));
+ if(!task.run)await updateRun(ctx,runEvent({...run,digest},'queued',0));
  if(run.backend==='queue'){
   await observeQueue(ctx,plan,!task.run);
  }else{
-  updateRun(ctx,runEvent(ctx.current().task.run!,'started',batchTitles(task).length+1));
+  await updateRun(ctx,runEvent(ctx.current().task.run!,'started',batchTitles(task).length+1));
   while(batchTitles(ctx.current().task).length<plan.count)await runStep(ctx,plan);
-  updateRun(ctx,runEvent(ctx.current().task.run!,'completed',plan.count));
+  await updateRun(ctx,runEvent(ctx.current().task.run!,'completed',plan.count));
  }
  const last=ctx.current();
- ctx.commit(finishBatch(last.store,ctx.user,last.task,sources));
+ await ctx.commit(finishBatch(last.store,ctx.user,last.task,sources));
 }

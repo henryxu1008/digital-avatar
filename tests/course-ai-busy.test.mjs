@@ -15,3 +15,21 @@ test('model failures are not retried',async()=>{
  finally{globalThis.fetch=original}
 });
 
+
+test('a 423 retry must recheck the Studio checkpoint and stop if it has changed',async()=>{
+ let calls=0,checked=0;
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>{
+  calls++;
+  return calls===1?Response.json({error:'当前账户已有模型任务，请稍后重试。'},{status:423}):Response.json({text:'完成'});
+ };
+ try{
+  const beforeSend=async()=>{
+   assert.equal(calls,checked);
+   if(++checked===2)throw Error('checkpoint changed');
+  };
+  await assert.rejects(courseAIGateway('course-ai-quiz',{id:'step'},undefined,{beforeSend}),/checkpoint changed/);
+  assert.equal(calls,1);
+  assert.equal(checked,2);
+ }finally{globalThis.fetch=original}
+});

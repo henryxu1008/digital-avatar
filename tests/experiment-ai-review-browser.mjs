@@ -4,6 +4,7 @@ import {createServer} from 'vite';
 import {chromium} from 'playwright';
 import {activeUser,seedStore,STORE_KEY} from '../src/identity.ts';
 import {assignExperiment,reviewExperiment,saveExperimentTemplate,studentExperimentAction} from '../src/experiments.ts';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const acceptance='提交分块数量与来源说明。',submission='本次分块数量为 8，来自第二章。';
 const result='姓名栏待脱敏。'+submission,feedback='请补充一条带页码的样例。';
@@ -70,7 +71,7 @@ try{
  const review=page.getByRole('dialog',{name:'教师初验'}),button=name=>review.getByRole('button',{name,exact:true});
  const preview=review.getByLabel('发送给 AI 的成果文本',{exact:true}),opinion=review.getByLabel('验收意见',{exact:true});
  const decision=review.getByLabel('验收结论',{exact:true});
- const stored=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORE_KEY);
+ const stored=()=>readPersistedStore(page);
  async function open(title){
   await page.getByRole('row').filter({hasText:title}).getByRole('button',{name:'教师初验'}).click();
   await button('AI 辅助验收').click();

@@ -2,6 +2,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
+import {waitForStored} from './persisted-store.mjs';
 
 const origin='http://127.0.0.1:4239';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4239','--strictPort'],{stdio:'ignore'});
@@ -22,8 +23,7 @@ try{
  await dialog.getByRole('button',{name:'取消'}).click();
  await p.getByRole('button',{name:'核对发放'}).click();
  await dialog.getByRole('button',{name:'确认发放'}).click();
- await p.waitForFunction(()=>{const j=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs?.[0];return j&&j.recipients.every(r=>r.status==='success')},{},{timeout:30000});
- const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await waitForStored(p,s=>s.creditDistributionJobs?.[0]?.recipients.every(r=>r.status==='success'),30000);
  assert.ok(saved.creditDistributionJobs[0].recipients.length>=2101);
  assert.equal(saved.creditDistributionJobs[0].batchIds.length,3);
  assert.equal(saved.personal.B2099.points,2.5);

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Avatar,Store,User} from './identity';
-import {STORE_KEY,loadStore} from './identity';
+import {currentProject,isCurrentStore} from './local-persistence';
 import {defaultSoul,testAvatar} from './personal-avatar';
 import {useReplyReadAloud} from './reply-read-aloud';
 import {VoiceNotice} from './voice-notice';
@@ -99,8 +99,8 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
    if(controller.signal.aborted)return;
    setPhase('正在结算积分');
    let current=latest.current;
-   const raw=localStorage.getItem(STORE_KEY);
-   if(raw&&raw!==JSON.stringify(current))current=loadStore();
+
+   if(!isCurrentStore(current))current=currentProject();
    const next=settleAvatarTest(current,user,avatar.id,authorization,result,question);
    if(next===current){setError('回复未结算，可能是余额、模型配置或安全规则发生变化。');return}
    try{persistEditorStore(next,current)}catch{setError('积分流水保存失败，请检查存储空间。');return}
@@ -137,7 +137,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
    const result=await courseAIGateway<GrsaiResult>('review-ai-chat',{modelId:q.model.id,revision:managed.revision,id,context,messages:request.slice(1)},controller.signal);
    if(controller.signal.aborted)return;
    setPhase('正在记录平台用量');
-   let current=latest.current;const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(current))current=loadStore();
+   let current=latest.current;if(!isCurrentStore(current))current=currentProject();
    const next=settleServiceReviewTest(current,user,review.owner,review.product,question,q.signature,id,result);
    if(next===current)throw Error('测试版本或模型配置已变更，无法保存回复。');
    persistEditorStore(next,current);latest.current=next;setStore(next);
