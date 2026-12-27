@@ -1,3 +1,4 @@
+import {switchWorkspacePage} from './workspace-navigation.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -138,7 +139,7 @@ try{
  const arrived=new Promise(resolve=>heldStatusArrived=resolve);
  page.once('dialog',d=>d.accept());await teaching.getByRole('button',{name:'发送',exact:true}).click();
  await Promise.race([arrived,new Promise((_,reject)=>setTimeout(()=>reject(Error('fixture model status not requested')),5000))]);
- await page.goto(studyRoute);await page.getByRole('heading',{name:'班级学情概览'}).waitFor();await teaching.waitFor({state:'detached'});
+ await switchWorkspacePage(page,origin,'教师端','学情分析');await page.getByRole('heading',{name:'班级学情概览'}).waitFor();await teaching.waitFor({state:'detached'});
  const delivered=page.waitForResponse(r=>r.url()===origin+'/api/skill-gateway'&&r.request().postDataJSON()?.action==='course-ai-status');
  releaseStatus();await delivered;mockStatus=false;holdStatus=undefined;
  await page.getByRole('button',{name:/打开 AI 学情分析/}).click();await teaching.getByRole('heading',{name:'教学工作台'}).waitFor();

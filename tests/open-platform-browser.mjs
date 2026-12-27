@@ -1,3 +1,4 @@
+import {switchWorkspacePage} from './workspace-navigation.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const p=await browser.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
  const button=name=>p.getByRole('button',{name,exact:true});
- const route=name=>p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent(name));
+ const route=name=>switchWorkspacePage(p,origin,'管理端',name);
  await p.goto(origin);await button('管理端').click();await p.getByLabel('校园账号',{exact:true}).fill('A001');await p.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();await button('退出登录').waitFor();
  p.setDefaultTimeout(10000);
  await route('开放平台概览');

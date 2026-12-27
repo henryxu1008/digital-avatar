@@ -47,6 +47,7 @@ try{
  const adminTab=await p.context().newPage();await adminTab.goto(origin);
  await button(adminTab,'管理端').click();await adminTab.getByLabel('校园账号',{exact:true}).fill('A001');
  await adminTab.getByPlaceholder('请输入密码').fill('Admin@2026');await button(adminTab,'登录').click();
+ await button(adminTab,'退出登录').waitFor();
  await adminTab.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('用户与权限'));
  await button(adminTab,'运营专员').click();await adminTab.getByLabel('状态').selectOption('停用');
  adminTab.once('dialog',d=>d.accept());await button(adminTab,'保存权限').click();

@@ -15,6 +15,7 @@ try{
  const btn=name=>page.getByRole('button',{name,exact:true});
  await page.goto(origin);await seedPublishedProduct(page);await btn('管理端').click();await btn('校园账号').click();
  await page.getByLabel('校园账号',{exact:true}).fill('A001');await page.getByPlaceholder('请输入密码').fill('Admin@2026');await btn('登录').click();
+ await btn('退出登录').waitFor();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));
  await btn('＋ 新增模型').click();
  const dialog=page.getByRole('dialog',{name:'模型配置'});

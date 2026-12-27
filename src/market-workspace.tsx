@@ -1,3 +1,6 @@
+import {avatarHref,visitorHref} from './app-routes';
+import {parsePublic} from './consultation';
+import {currentNavigationState,currentRoute,navigateTo,onTraversal} from './browser-navigation';
 import {ModelTestResponse} from './model-test-response';
 import {VoiceNotice} from './voice-notice';
 import {VisitorRecharge,PaymentLedgerPanel,remotePayments} from './payment-ui';
@@ -315,6 +318,16 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  {!feedbackInSidebar&&!hideFeedback&&<ProductFeedbackForm key={JSON.stringify([principal,entry.ownerId,entry.products[0].id])} store={store} setStore={setStore} principal={principal} ownerId={entry.ownerId||'platform'} productId={entry.products[0].id}/>}</div>
  {notice&&<p role="alert">{notice}</p>}{!catalogPresentation&&!platformManaged&&!('visitorId' in principal)&&<small className="muted">真实调用使用当前模型的接入配置，积分账本为当前浏览器演示数据。</small>}{platformManaged&&!embeddedWorkspace&&<small className="muted">使用平台发布的模型，并按平台积分规则计费。</small>}</div></div>
 }
+type VisitorView={page:string;entryKey?:string;sessionId?:string;usageId?:string;orderId?:string};
+function visitorView():VisitorView|undefined{
+ return (currentNavigationState() as {visitorView?:VisitorView}|null)?.visitorView;
+}
+function saveView(view:VisitorView,replace=true){
+ navigateTo(visitorHref(view.page),replace,{visitorView:view});
+}
+function visitorNeedsLogin(page:string){
+ return !['资源广场','公开作品'].includes(page);
+}
 export function VisitorWorkspace({store,setStore,platform}:Shared){
  const [remoteBalance,setRemoteBalance]=useState<number|null>(null);
  const [balanceError,setBalanceError]=useState(''),[balanceRefresh,setBalanceRefresh]=useState(0);
@@ -324,11 +337,12 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
  const [contactType,setContactType]=useState<VisitorContactKind>('sms');
  const drafts=useRef(new Map<string,MarketDraft>());
  const [accountMenu,setAccountMenu]=useState(false),[visitorDraft,setVisitorDraft]=useState('');
- const [focusedUsage,setFocusedUsage]=useState(()=>history.state?.visitorView?.usageId||'');
+ const initialPage=currentRoute().visitor||'资源广场';
+ const [focusedUsage,setFocusedUsage]=useState(()=>visitorView()?.usageId||'');
  const accountMenuRef=useRef<HTMLDivElement>(null);
- const [id,setId]=useState(()=>sessionStorage.getItem('digital-avatar-visitor')), [account,setAccount]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[authMode,setAuthMode]=useState<'browse'|'login'|'register'>(()=>sessionStorage.getItem('visitor-avatar-return')?'register':sessionStorage.getItem('visitor-market-return')?(sessionStorage.getItem('visitor-market-auth-mode')==='preview'?'browse':sessionStorage.getItem('visitor-market-auth-mode')==='register'?'register':'login'):'browse'),[name,setName]=useState(''),[email,setEmail]=useState(''),[repeat,setRepeat]=useState(''),[busy,setBusy]=useState(false);
- const [selectedSession,setSelectedSession]=useState(()=>history.state?.visitorView?.sessionId||'');
- const [entryKey,setEntryKey]=useState(()=>sessionStorage.getItem('visitor-market-return')||(sessionStorage.getItem('digital-avatar-visitor')?history.state?.visitorView?.entryKey:'')||''),[page,setPage]=useState(()=>sessionStorage.getItem('visitor-market-return')?'我的会话':sessionStorage.getItem('digital-avatar-visitor')&&['资源广场','公开作品','我的会话','服务记录','我的账户','我的订单'].includes(history.state?.visitorView?.page)?(history.state.visitorView.page==='我的订单'?'服务记录':history.state.visitorView.page):'资源广场'),[kind,setKind]=useState('全部'),[query,setQuery]=useState(''),[sessionQuery,setSessionQuery]=useState('');
+ const [id,setId]=useState(()=>sessionStorage.getItem('digital-avatar-visitor')), [account,setAccount]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[authMode,setAuthMode]=useState<'browse'|'login'|'register'>(()=>sessionStorage.getItem('visitor-avatar-return')?'register':sessionStorage.getItem('visitor-market-return')?(sessionStorage.getItem('visitor-market-auth-mode')==='preview'?'browse':sessionStorage.getItem('visitor-market-auth-mode')==='register'?'register':'login'):!id&&visitorNeedsLogin(initialPage)?'login':'browse'),[name,setName]=useState(''),[email,setEmail]=useState(''),[repeat,setRepeat]=useState(''),[busy,setBusy]=useState(false);
+ const [selectedSession,setSelectedSession]=useState(()=>visitorView()?.sessionId||'');
+ const [entryKey,setEntryKey]=useState(()=>sessionStorage.getItem('visitor-market-return')||(sessionStorage.getItem('digital-avatar-visitor')?visitorView()?.entryKey:'')||''),[page,setPage]=useState(()=>sessionStorage.getItem('visitor-market-return')?'我的会话':initialPage),[kind,setKind]=useState('全部'),[query,setQuery]=useState(''),[sessionQuery,setSessionQuery]=useState('');
  useEffect(()=>{setRemoteBalance(null);setPaymentLedger([]);setBalanceError('')},[id]);
  const visitor=store.visitorAccounts?.find(v=>v.id===id&&v.status!=='停用'&&(import.meta.env.DEV||v.id!=='V001')),principal:MarketPrincipal={visitorId:id||''};
  useEffect(()=>{if(visitor&&visitorDraft)setVisitorDraft('')},[visitor?.id,visitorDraft]);
@@ -342,7 +356,7 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
  },[challenge]);
  const entries=marketEntries(store,platform),sessions=marketSessions(store,principal),entry=entries.find(e=>e.key===entryKey);
  useEffect(()=>{
-  if(!history.state?.visitorView)history.replaceState({...history.state,visitorView:{page,entryKey}},'');
+  if(currentRoute().visitor&&(!visitorView()||currentRoute().visitor!==page))saveView({page,entryKey});
  },[visitor,page,entryKey]);
  useEffect(()=>{
   if(!accountMenu)return;
@@ -351,19 +365,17 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   document.addEventListener('pointerdown',close);document.addEventListener('keydown',escape);
   return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',escape)};
  },[accountMenu]);
- useEffect(()=>{
-  const restore=(e:PopStateEvent)=>{
-   if(!e.state?.visitorView)return;
-   const view=e.state.visitorView as {page:string;entryKey:string;sessionId?:string;orderId?:string;usageId?:string};
-   if(view.page==='我的订单')view.page='服务记录';
-   if((visitor?['资源广场','公开作品','我的会话','服务记录','我的账户']:['资源广场','公开作品']).includes(view.page)){setAuthMode('browse');setPage(view.page);setEntryKey(view.entryKey||'');setSelectedSession(view.sessionId||'');setFocusedUsage(view.usageId||'');setAccountMenu(false)}
-  };
-  window.addEventListener('popstate',restore);return()=>window.removeEventListener('popstate',restore);
- },[visitor]);
+ useEffect(()=>onTraversal(()=>true,next=>{
+  if(!next.visitor)return;
+  const view=visitorView();
+  setAuthMode(!visitor&&visitorNeedsLogin(next.visitor)?'login':'browse');
+  setPage(next.visitor);setEntryKey(view?.entryKey||'');setSelectedSession(view?.sessionId||'');
+  setFocusedUsage(view?.usageId||'');setAccountMenu(false);
+ }),[visitor]);
  function rememberView(p:string,key='',sessionId=''){
-  const current=history.state?.visitorView;
+  const current=visitorView();
   if(current?.page===p&&current?.entryKey===key&&(current?.sessionId||'')===sessionId&&!current?.orderId&&!current?.usageId)return;
-  history.pushState({...history.state,visitorView:{page:p,entryKey:key,sessionId}},'');
+  saveView({page:p,entryKey:key,sessionId},false);
  }
  async function login(){
   if(busy)return;setBusy(true);setError('');
@@ -379,7 +391,7 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
    finishLogin(visitorId);
   }catch(e){setError(e instanceof Error?e.message:'登录失败')}finally{setBusy(false)}
  }
- function finishLogin(visitorId:string){const avatarReturn=sessionStorage.getItem('visitor-avatar-return');if(avatarReturn){sessionStorage.removeItem('visitor-avatar-return');sessionStorage.removeItem('visitor-market-auth-mode');sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);location.hash=avatarReturn;return}const pending=sessionStorage.getItem('visitor-market-return');if(pending&&sessionStorage.getItem('visitor-market-return-source')!=='分享链接'){const selected=entries.find(e=>e.key===pending);setStore(s=>recordMarketplaceEntry(s,selected,visitorKey(visitorId)))}sessionStorage.removeItem('visitor-market-return-source');sessionStorage.removeItem('visitor-market-auth-mode');sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');if(pending){setEntryKey(pending);setPage('我的会话')}history.replaceState({...history.state,visitorView:{page:pending?'我的会话':page,entryKey:pending||entryKey}},'');setAuthMode('browse');setPassword('');setRepeat('');setError('')}
+ function finishLogin(visitorId:string){const avatarReturn=parsePublic(sessionStorage.getItem('visitor-avatar-return')||'');if(avatarReturn){sessionStorage.removeItem('visitor-avatar-return');sessionStorage.removeItem('visitor-market-auth-mode');sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);navigateTo(avatarHref(avatarReturn.ownerId,avatarReturn.avatarId));return}const pending=sessionStorage.getItem('visitor-market-return');if(pending&&sessionStorage.getItem('visitor-market-return-source')!=='分享链接'){const selected=entries.find(e=>e.key===pending);setStore(s=>recordMarketplaceEntry(s,selected,visitorKey(visitorId)))}sessionStorage.removeItem('visitor-market-return-source');sessionStorage.removeItem('visitor-market-auth-mode');sessionStorage.setItem('digital-avatar-visitor',visitorId);setId(visitorId);sessionStorage.removeItem('visitor-market-return');if(pending){setEntryKey(pending);setPage('我的会话')}saveView({page:pending?'我的会话':page,entryKey:pending||entryKey});setAuthMode('browse');setPassword('');setRepeat('');setError('')}
  async function sendCode(){
   if(sending||cooldown)return;
   setError('');
@@ -424,13 +436,13 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
  function openLedgerRecord(kind:'orderId'|'usageId',id:string){
   navigate('服务记录');
   if(kind==='usageId')setFocusedUsage(id);
-  history.replaceState({...history.state,visitorView:{...history.state?.visitorView,[kind]:id}},'');
+  saveView({...visitorView(),page:'服务记录',[kind]:id});
  }
- function logout(){drafts.current.clear();sessionStorage.removeItem('digital-avatar-visitor');sessionStorage.removeItem('visitor-market-return');sessionStorage.removeItem('visitor-market-auth-mode');setId(null);setPage('资源广场');setEntryKey('');setAccountMenu(false);setAuthMode('browse');history.replaceState({...history.state,visitorView:undefined},'')}
+ function logout(){drafts.current.clear();sessionStorage.removeItem('digital-avatar-visitor');sessionStorage.removeItem('visitor-market-return');sessionStorage.removeItem('visitor-market-auth-mode');setId(null);setPage('资源广场');setEntryKey('');setAccountMenu(false);setAuthMode('browse');saveView({page:'资源广场'})}
  if(!visitor&&authMode==='browse'&&page==='我的会话'&&entry&&(entry.key.startsWith('service:platform:')||sessionStorage.getItem('visitor-market-auth-mode')==='preview'))return <div className="visitor-market"><header><div className="market-brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="market-brand-mark"/><span>{brandName(getPlatformBrand(store))}</span></div><button type="button" onClick={()=>navigate('资源广场')}>返回资源广场</button></header><main><MarketConversation key={entry.key} store={store} setStore={setStore} platform={platform} principal={principal} entryKey={entry.key} onVisitorLogin={text=>{setVisitorDraft(text);sessionStorage.setItem('visitor-market-return',entry.key);showAuth('login')}}/></main></div>;
  if(!visitor){
   const open=(e:MarketEntry)=>{if(e.key.startsWith('service:platform:')){chat(e);return}sessionStorage.removeItem('visitor-market-return-source');setEntryKey(e.key);setPage('我的会话');sessionStorage.setItem('visitor-market-return',e.key);showAuth('login')};
-  return <div className="visitor-market"><header><div className="market-brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="market-brand-mark"/><span>{brandName(getPlatformBrand(store))}</span></div><div className="actions"><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');sessionStorage.removeItem('visitor-market-return-source');sessionStorage.removeItem('visitor-avatar-return');setEntryKey('');setPage('资源广场');showAuth('browse')}}>资源广场</button><button onClick={()=>{navigate('公开作品');showAuth('browse')}}>公开作品</button><button onClick={()=>showAuth('login')}>登录</button><button className="primary" onClick={()=>showAuth('register')}>注册</button></div></header>
+  return <div className="visitor-market"><header><div className="market-brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="market-brand-mark"/><span>{brandName(getPlatformBrand(store))}</span></div><div className="actions"><button onClick={()=>{sessionStorage.removeItem('visitor-market-return');sessionStorage.removeItem('visitor-market-return-source');sessionStorage.removeItem('visitor-avatar-return');navigate('资源广场');showAuth('browse')}}>资源广场</button><button onClick={()=>{navigate('公开作品');showAuth('browse')}}>公开作品</button><button onClick={()=>showAuth('login')}>登录</button><button className="primary" onClick={()=>showAuth('register')}>注册</button></div></header>
   <main>{authMode==='browse'?(page==='公开作品'?<VisitorPublicWorks key={entryKey} store={store} selected={entryKey} onSelect={id=>{rememberView('公开作品',id);setEntryKey(id)}} onBack={()=>navigate('公开作品')} onBrowse={()=>navigate('资源广场')}/>:<MarketDirectory store={store} setStore={setStore} entries={entries} kind={kind} query={query} setKind={setKind} setQuery={setQuery} onOpen={open}/>):<VisitorAuthLayout brand={getPlatformBrand(store)}><section className="visitor-auth-panel"><h1>{authMode==='login'?'访客登录':'注册访客账号'}</h1><p className="muted">{entryKey?'登录或注册后继续与所选资源对话。':'使用访客账号管理会话和服务记录。'}</p>
    <form onSubmit={e=>{e.preventDefault();void (authMode==='login'?login():register())}}>
     {authMode==='login'&&<div className="visitor-login-tabs">{(['账号密码','手机密码'] as const).map(m=><button key={m} type="button" aria-pressed={loginMethod===m} className={loginMethod===m?'active':''} onClick={()=>{setLoginMethod(m);setAccount('');setError('')}}>{m}</button>)}</div>}
@@ -449,7 +461,7 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
    </form>
    <div className="visitor-auth-footer">
     <p>{authMode==='login'?'还没有账号？':'已经有账号？'} <button type="button" className="visitor-auth-link" onClick={()=>showAuth(authMode==='login'?'register':'login')}>{authMode==='login'?'注册账号':'登录账号'}</button></p>
-    <button type="button" className="visitor-auth-back" onClick={()=>{sessionStorage.removeItem('visitor-market-return');sessionStorage.removeItem('visitor-market-return-source');setEntryKey('');setPage('资源广场');showAuth('browse')}}>← 返回资源广场</button>
+    <button type="button" className="visitor-auth-back" onClick={()=>{sessionStorage.removeItem('visitor-market-return');sessionStorage.removeItem('visitor-market-return-source');navigate('资源广场');showAuth('browse')}}>← 返回资源广场</button>
    </div></section></VisitorAuthLayout>}</main></div>;
  }
  return <div className="visitor-market"><header className="visitor-workspace-header"><div className="market-brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="market-brand-mark"/><span className="market-brand-copy"><b>{brandName(getPlatformBrand(store))}</b></span></div><nav aria-label="访客导航">{['资源广场','公开作品','我的会话','服务记录','我的账户'].map(p=><button key={p} className={page===p?'selected':''} aria-current={page===p?'page':undefined} onClick={()=>navigate(p)}><VisitorNavIcon name={p}/><span>{translate(p)}</span></button>)}</nav><div className="visitor-header-tools"><VisitorLanguageSelect/><div ref={accountMenuRef} className="visitor-account-menu"><button className="visitor-account-trigger" aria-expanded={accountMenu} onClick={()=>setAccountMenu(!accountMenu)}><ProfilePhoto className="visitor-header-avatar" photo={visitor.profilePhoto} name={visitor.name}/><span className="visitor-header-name">{visitor.name}</span><span className="visitor-header-chevron" aria-hidden="true">⌄</span></button>{accountMenu&&<div className="visitor-account-popover"><button onClick={logout}>退出登录</button></div>}</div></div></header>

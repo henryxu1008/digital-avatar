@@ -28,12 +28,13 @@ try{
  assert.equal(await page.getByLabel('全自动选模').isChecked(),true);
  assert.equal(await button('保存配置').isDisabled(),true);
  await page.getByLabel('全自动选模').uncheck();
- const routingHash=await page.evaluate(()=>location.hash);
+ const routingUrl=page.url();
+ assert.equal(routingUrl,origin+'/admin/model-routing');
  page.removeAllListeners('dialog');
  const leaving=page.waitForEvent('dialog');
  const changing=page.evaluate(()=>{location.hash='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理')});
  const warning=await leaving;assert.match(warning.message(),/未保存/);await warning.dismiss();await changing;
- await page.waitForFunction(hash=>location.hash===hash,routingHash);
+ await page.waitForURL(routingUrl);
  page.on('dialog',d=>d.accept());
  await page.getByLabel('全自动选模').check();
  assert.equal(await button('保存配置').isDisabled(),true);
