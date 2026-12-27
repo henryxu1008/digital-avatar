@@ -61,7 +61,8 @@ node tests/skill-execution-e2e.mjs --browser
 - 为每个账号配置不同的 `SKILL_EXECUTION_TOKENS` 令牌（至少 32 字符），将管理账号 ID 加入 `SKILL_EXECUTION_ADMINS` JSON 数组，默认无人有管理权限。管理端「沙盒与产物」连接后可运行写文件测试、查看任务、取消执行、配置配额和环境。可用 `SKILL_EXECUTION_IMAGES` 按环境替换镜像白名单，例如 `{"Python":["python:3.12-alpine"]}`。后台不能任意输入镜像或开启网络。
 - 师生在「沙盒工作区」用本人令牌连接，刷新申请后按文件批准、拒绝或撤销管理员访问。其他账号的日志和脚本不向管理员开放。撤销阻止后续读取，已下载副本无法收回。文件默认有效 7 天，到期或移入回收站即不可读，任一状态满 7 天后清除，回收站仍计入配额。
 - `SKILL_EXECUTION_DB` 默认 `./local-data/execution.sqlite`，systemd 使用 `/var/lib/digital-avatar-execution/execution.sqlite`。单进程独占，持久卷需限制访问并备份，数据库含日志、文件、配置、授权和审计。中断任务重启后标为失败，不自动重放。审计及不再关联文件的已结束任务保留 97 天。管理列表显示最近 500 条，概览趋势最多 30 天。
-- 在具备 Docker 的 Linux 主机运行 `RUN_EXECUTION_DOCKER=1 node --test tests/execution-storage.test.mjs` 验证真实容器、下载和重启。
+- 执行存储测试使用 `node --experimental-strip-types --test tests/execution-storage.test.mjs`。Windows 原生 Python 缺少采集器使用的 POSIX 文件标志，测试会通过 Docker 的 Linux 容器运行原始 Python 脚本，首次运行需准备 `python:3.12-alpine` 镜像。Linux 本地测试使用 Python 3。
+- 如需同时验证真实容器执行、下载和重启，先准备 `node:22-alpine`，在运行上述测试前设置环境变量 `RUN_EXECUTION_DOCKER=1`。
 
 生产使用前应在专用隔离主机验证镜像和资源限制，配置 TLS、令牌轮换、访问审计与网络隔离。浏览器自动化只建议用于可信测试代码和本地页面。
 
