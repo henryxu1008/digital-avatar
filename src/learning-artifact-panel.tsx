@@ -2,7 +2,8 @@ import {useMediaPage} from './commerce-list';
 import {StudioLibrary} from './studio-library-panel';
 import {StudioTaskDeleteButton} from './studio-task-delete';
 import {ArtifactReadStatus,StudioRunHistory} from './studio-run-history';
-import {useArtifactBody,useArtifactSearch,useTaskPage} from './artifact-reader';
+import {useArtifactBody,useArtifactSearch,useTaskPage,runWithArtifacts,sameArtifactVersion} from './artifact-reader';
+import {persistResourceEdit} from './local-persistence';
 import type {StudioTask} from './studio-tasks';
 import {availableExecutionFiles,executionTransport} from './execution-service';
 import {useEffect,useState,useMemo,useRef} from 'react';
@@ -56,7 +57,15 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
  const summaries=visibleCourseSummaryTasks(store,user),selectedSummary=summaries.find(t=>t.id===summaryDetail);
  const selected=detail?byArtifact.get(detail):undefined,selectedTask=tasks.find(t=>t.id===taskDetail);
  const body=useArtifactBody(store,user,selected),loaded=body.item;
- useEffect(()=>{setEditArtifact(loaded?.kind==='教学产物'&&user.role==='教师端'?{id:loaded.id,title:loaded.title,content:loaded.content}:null);setArtifactDirty(false)},[loaded?.id,loaded?.content,user.role]);
+ const [artifactSaving,setArtifactSaving]=useState(false),savingRef=useRef(false);
+ const editVersion=useRef<LearningArtifact|undefined>(undefined),editScope=useRef('');
+ useEffect(()=>{
+  const scope=user.id+':'+(detail??'');
+  if(editScope.current!==scope){editScope.current=scope;editVersion.current=undefined;setEditArtifact(null);setArtifactDirty(false)}
+  if(!loaded||loaded.kind!=='教学产物'||user.role!=='教师端'||savingRef.current)return;
+  if(artifactDirty&&editVersion.current?.id===loaded.id)return;
+  editVersion.current=loaded;setEditArtifact({id:loaded.id,title:loaded.title,content:loaded.content});setArtifactDirty(false);
+ },[detail,user.id,user.role,loaded,artifactDirty,artifactSaving]);
  const selectedBatch=useMemo(()=>selectedTask?byBatch.get(selectedTask.batchId)??[]:[],[byBatch,selectedTask]);
  const history=useTaskPage(store,user,selectedBatch);
  const chatContext=selectedTask?studioTaskChats(store,user,selectedTask.id):[];
@@ -88,9 +97,24 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
  const reviewSources=(a:LearningArtifact)=>{const c=courses.find(c=>c.id===a.courseId);return c?(a.materials.length?a.materials.filter(m=>c.materials.includes(m)):c.materials):[]};
  const review=(a:LearningArtifact)=>{const c=courses.find(c=>c.id===a.courseId);if(!c){notify('原课程当前不可访问');return}setDetail(null);setTaskDetail(null);onReview(c,reviewSources(a),a)};
  const currentArtifactContent=()=>artifactEditorRef.current?editableHtmlToMarkdown(artifactEditorRef.current):editArtifact?.content||'';
- const saveArtifactEdits=()=>{if(!editArtifact||!loaded||loaded.kind!=='教学产物')return;const content=currentArtifactContent();if(content===loaded.content){setArtifactDirty(false);return}const next=updateTeachingArtifact(store,user,editArtifact.id,{title:loaded.title,content});if(next===store){notify('保存失败，请检查正文内容。');return}setEditArtifact({...editArtifact,content});setArtifactDirty(false);setStore(next);notify('教学产物已保存。')};
- const deleteSelectedArtifact=()=>{if(!loaded||loaded.kind!=='教学产物'||!window.confirm('删除这份教学产物？删除后无法恢复。'))return;setStore(s=>removeArtifact(s,user,loaded.id));setDetail(null);setEditArtifact(null);notify('教学产物已删除。')};
- const closeArtifactDetail=()=>{if(editArtifact&&loaded&&editArtifact.id===loaded.id&&(editArtifact.title!==loaded.title||currentArtifactContent()!==loaded.content)&&!window.confirm('修改尚未保存，确定关闭并放弃修改吗？'))return;setDetail(null);setEditArtifact(null)};
+ const saveArtifactEdits=async()=>{
+  const original=editVersion.current;
+  if(!editArtifact||!loaded||loaded.kind!=='教学产物'||!original||!sameArtifactVersion(original,loaded)||savingRef.current){
+   notify('原产物已变化，请保留当前草稿并重新核对后保存。');return;
+  }
+  const content=currentArtifactContent();
+  if(content===original.content){setArtifactDirty(false);return}
+  savingRef.current=true;setArtifactSaving(true);
+  try{
+   const next=runWithArtifacts(store,user,[original],s=>updateTeachingArtifact(s,user,original.id,{title:original.title,content}));
+   if(next===store){notify('保存失败，请检查正文内容。');return}
+   const saved=await persistResourceEdit(next,store);
+   setStore(saved);setEditArtifact({...editArtifact,content});setArtifactDirty(false);notify('教学产物已保存。');
+  }catch(error){notify(error instanceof Error?error.message:'保存失败，正文草稿已保留。')}
+  finally{savingRef.current=false;setArtifactSaving(false)}
+ };
+ const deleteSelectedArtifact=()=>{if(savingRef.current||!loaded||loaded.kind!=='教学产物'||!window.confirm('删除这份教学产物？删除后无法恢复。'))return;setStore(s=>removeArtifact(s,user,loaded.id));setDetail(null);setEditArtifact(null);notify('教学产物已删除。')};
+ const closeArtifactDetail=()=>{if(savingRef.current)return;if(editArtifact&&loaded&&editArtifact.id===loaded.id&&(editArtifact.title!==loaded.title||currentArtifactContent()!==loaded.content)&&!window.confirm('修改尚未保存，确定关闭并放弃修改吗？'))return;setDetail(null);setEditArtifact(null)};
 
  return <div className="note-workspace artifact-workspace">
  <details><summary>沙盒执行服务连接</summary><label>本人执行服务令牌<input type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)}/></label><button disabled={!secret.trim()} onClick={()=>{connect({id:user.id,value:secret.trim()});setSecret('')}}>连接执行服务</button>{session.id===user.id&&<button onClick={()=>connect({id:'',value:''})}>断开连接</button>}<p>{execution.error|| (execution.snapshot?'已连接':'连接中…')}</p></details>
@@ -121,8 +145,8 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
   <ArtifactReadStatus {...body}/>
   {loaded&&<>
   {loaded.kind==='教学产物'&&teachingArtifactSourceChanged(store,loaded)&&<p className="artifact-source-stale">来源资料版本已更新或不可用；此处保留的是保存时的完整内容快照。</p>}
-  {loaded.kind==='教学产物'&&user.role==='教师端'&&editArtifact?.id===loaded.id?<div className="artifact-product-editor"><label id="teaching-artifact-content-label">正文 <small>点击内容即可直接编辑，格式会保留</small></label><div id="teaching-artifact-content" ref={artifactEditorRef} className="artifact-product-editor-content" contentEditable suppressContentEditableWarning role="textbox" aria-labelledby="teaching-artifact-content-label" aria-multiline="true" dangerouslySetInnerHTML={{__html:markdownToEditableHtml(editArtifact.content)}} onInput={()=>setArtifactDirty(true)} onBlur={e=>{const content=editableHtmlToMarkdown(e.currentTarget);if(content!==editArtifact.content)setEditArtifact({...editArtifact,content});setArtifactDirty(content!==loaded.content)}}/> </div>:loaded.studio?<StudioArtifactView key={loaded.id} item={loaded} store={store} user={user} setStore={setStore} notify={notify}/>:loaded.kind==='教学产物'?<div className="artifact-product-content"><ModelTestResponse text={loaded.content} organize/></div>:loaded.kind==='自测报告'?<ArtifactContentView kind={loaded.kind} content={loaded.content}/>:<div className="note-full-content">{loaded.content}</div>}
-  <div className="modal-actions">{loaded.kind==='教学产物'?user.role==='教师端'&&editArtifact?.id===loaded.id?<><button className="primary" disabled={!artifactDirty||!currentArtifactContent().trim()} onClick={saveArtifactEdits}>保存</button><button onClick={deleteSelectedArtifact}>删除</button><ArtifactDownload item={loaded} store={store} user={user} notify={notify}/></>:null:<>{!selectedTask&&loaded.taskId&&tasks.some(t=>t.id===loaded.taskId)&&<button onClick={()=>{setTab('任务');clearFilters();setTaskDetail(loaded.taskId!);setDetail(null)}}>查看生成任务</button>}<ArtifactDownload key={loaded.id} item={loaded} store={store} user={user} notify={notify}/>{linkedNote&&<button onClick={()=>onNote(linkedNote.id)}>查看已保存笔记</button>}{experiment&&<button onClick={()=>onExperiment(experiment.courseId,experiment.id)}>查看原实验</button>}{loaded.kind==='自测报告'&&loaded.courseId&&courses.some(c=>c.id===loaded.courseId)&&<button onClick={()=>onQuizReport(loaded.courseId!)}>查看课程学情</button>}{reviewSources(loaded).length>0&&<button onClick={()=>review(loaded)}>引用成果继续学习</button>}</>}</div>
+  {loaded.kind==='教学产物'&&user.role==='教师端'&&editArtifact?.id===loaded.id?<div className="artifact-product-editor"><label id="teaching-artifact-content-label">正文 <small>点击内容即可直接编辑，格式会保留</small></label><div id="teaching-artifact-content" ref={artifactEditorRef} className="artifact-product-editor-content" contentEditable={!artifactSaving} suppressContentEditableWarning role="textbox" aria-labelledby="teaching-artifact-content-label" aria-multiline="true" dangerouslySetInnerHTML={{__html:markdownToEditableHtml(editArtifact.content)}} onInput={()=>setArtifactDirty(true)} onBlur={e=>{const content=editableHtmlToMarkdown(e.currentTarget);if(content!==editArtifact.content)setEditArtifact({...editArtifact,content});setArtifactDirty(content!==loaded.content)}}/> </div>:loaded.studio?<StudioArtifactView key={loaded.id} item={loaded} store={store} user={user} setStore={setStore} notify={notify}/>:loaded.kind==='教学产物'?<div className="artifact-product-content"><ModelTestResponse text={loaded.content} organize/></div>:loaded.kind==='自测报告'?<ArtifactContentView kind={loaded.kind} content={loaded.content}/>:<div className="note-full-content">{loaded.content}</div>}
+  <div className="modal-actions">{loaded.kind==='教学产物'?user.role==='教师端'&&editArtifact?.id===loaded.id?<><button className="primary" disabled={artifactSaving||!artifactDirty||!currentArtifactContent().trim()} onClick={saveArtifactEdits}>保存</button><button disabled={artifactSaving} onClick={deleteSelectedArtifact}>删除</button><ArtifactDownload item={loaded} store={store} user={user} notify={notify}/></>:null:<>{!selectedTask&&loaded.taskId&&tasks.some(t=>t.id===loaded.taskId)&&<button onClick={()=>{setTab('任务');clearFilters();setTaskDetail(loaded.taskId!);setDetail(null)}}>查看生成任务</button>}<ArtifactDownload key={loaded.id} item={loaded} store={store} user={user} notify={notify}/>{linkedNote&&<button onClick={()=>onNote(linkedNote.id)}>查看已保存笔记</button>}{experiment&&<button onClick={()=>onExperiment(experiment.courseId,experiment.id)}>查看原实验</button>}{loaded.kind==='自测报告'&&loaded.courseId&&courses.some(c=>c.id===loaded.courseId)&&<button onClick={()=>onQuizReport(loaded.courseId!)}>查看课程学情</button>}{reviewSources(loaded).length>0&&<button onClick={()=>review(loaded)}>引用成果继续学习</button>}</>}</div>
   </>}
  </div></div>}
  {selectedFile&&<div className="overlay" onClick={()=>setFileDetail(null)}><div className="modal experiment-modal" role="dialog" aria-label="沙盒产物详情" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{selectedFile.name}</h2><button aria-label="关闭沙盒产物" onClick={()=>setFileDetail(null)}>×</button></div><ExecutionFileView key={user.id+':'+selectedFile.id+':'+selectedFile.sha256} file={selectedFile} transport={transport} principalId={user.id} notify={notify}/>{receipts.some(t=>t.id===selectedFile.taskId)&&<button onClick={()=>{setFileDetail(null);setTab('任务');clearFilters();setExecutionDetail(selectedFile.taskId)}}>查看执行回执</button>}</div></div>}
