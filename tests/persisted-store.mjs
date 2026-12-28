@@ -1,5 +1,6 @@
 import {setTimeout as delay} from 'node:timers/promises';
 import {STORE_KEY} from '../src/identity.ts';
+import {joinResource} from '../src/resource-body.ts';
 import {assemble} from '../src/learning-records.ts';
 import {accountView,restoreHistory} from '../src/account-records.ts';
 import {learningDB} from '../src/learning-database.ts';
@@ -13,7 +14,7 @@ export async function readPersistedStore(page){
    const raw=localStorage.getItem(key),data=JSON.parse(raw);
    const pointer=data?.__learning;
    if(!pointer)return {data};
-   if(pointer.version===4&&pointer.pending)pointer.pending=pointer.pending.map(p=>p.items?p:
+   if(pointer.version>=4&&pointer.pending)pointer.pending=pointer.pending.map(p=>p.items?p:
     JSON.parse(localStorage.getItem(name+':journal:'+JSON.stringify([pointer.space,p.id]))));
    const records=await new Promise((resolve,reject)=>{
     const req=indexedDB.open(name);
@@ -48,7 +49,8 @@ export async function readPersistedStore(page){
   }
   const ref=row.value?.__learningRef;
   if(ref){
-   if(map.get(row.key)?.tag!==ref.tag||row.tag!==ref.tag||ref.space!==pointerSpace)throw Error('missing or stale body '+row.key);
+   if(map.get(row.key)?.tag!==ref.tag||!ref.key&&row.tag!==ref.tag||ref.space!==pointerSpace)throw Error('missing or stale body '+row.key);
+   if(ref.key)map.set(row.key,{...row,value:{...joinResource(row.value,map.get(row.key)),__resourceRank:row.value.__resourceRank}});
   }else map.set(row.key,row);
  }
  if(version>=3){

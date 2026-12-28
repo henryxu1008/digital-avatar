@@ -1,5 +1,11 @@
 import type {CourseChat,Personal,Store} from './identity.ts';
 import type {LearningNote} from './learning-notes.ts';
+import {reference,textId} from './learning-summary.ts';
+
+export function matchesAgentNote(note:LearningNote,turn:{q:string;a:string}){
+ const ref=reference(note),snap=note.agentSnapshot;
+ return !!snap&&(ref?ref.agentText===textId(JSON.stringify([turn.q,turn.a])):snap.q===turn.q&&snap.a===turn.a);
+}
 
 // Keep only links needed by other accounts. No question, answer, document
 // excerpt or teaching result crosses an account boundary in this index.
@@ -22,7 +28,7 @@ export function buildChatReferences(p:Personal):ChatReferences{
   const ref=note.agentSnapshot;
   if(ref){
    const turn=p.agentChats?.[ref.agentId]?.[ref.index];
-   if(turn&&turn.q===ref.q&&turn.a===ref.a)agentNotes.push(note.id);
+   if(turn&&matchesAgentNote(note,turn))agentNotes.push(note.id);
   }
  }
  for(const base of p.knowledgeBases??[])for(const e of base.entries){

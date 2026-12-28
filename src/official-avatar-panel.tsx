@@ -12,7 +12,8 @@ import {ServiceCategorySelect} from './service-category-select';
 import {modelDestination,configuredModel,modelConnection,requestModelConnection,isLocalConnection} from './model-connection';
 import {hasPricedModels} from './model-point-pricing';
 import {defaultSoul,personalitySnapshot} from './avatar-personality';
-import {officialKnowledgeIssue,officialKnowledgeMatch,testOfficialKnowledge} from './official-knowledge';
+import {readOfficialMatches} from './knowledge-reader';
+import {officialKnowledgeIssue} from './official-knowledge';
 import {officialAvatarUnavailableReason} from './official-avatar-readiness';
 import {validModelPointRates} from './model-point-pricing';
 import {officialSystemInstruction,officialReferenceContext} from './official-system';
@@ -115,7 +116,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   const controller=new AbortController();request.current=controller;
   const timer=window.setTimeout(()=>controller.abort('timeout'),60000);
   setBusy(true);setError('');setAnswer('');
-  try{const hits=canManageAdminPage(store,user,'知识库治理')?testOfficialKnowledge(store,user,a.knowledgeIds||[],question):officialKnowledgeMatch(store,a.knowledgeIds||[],question);const system=officialSystemInstruction(store,a,a.intro,question,officialReferenceContext(hits[0],a.knowledge));
+  try{const hits=await readOfficialMatches(store,a.knowledgeIds||[],question,user,controller.signal);if(controller.signal.aborted)return;const system=officialSystemInstruction(store,a,a.intro,question,officialReferenceContext(hits[0],a.knowledge));
    const result=await requestModelConnection(c,m.name,key.trim(),[{role:'system',content:system},{role:'user',content:question}],controller.signal,true);
    if(controller.signal.aborted)return;
    if(contentBlocked(store,result.text,'对话输出')){setError('模型回复未通过内容安全规则。');return}

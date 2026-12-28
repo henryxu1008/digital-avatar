@@ -1,15 +1,13 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {seedStore,STORE_KEY} from '../src/identity.ts';
 import {saveOfficialKnowledge,changeOfficialEntry} from '../src/official-knowledge.ts';
 import {saveKnowledge,addKnowledgeEntry} from '../src/personal-knowledge.ts';
 
-const port=String(42000+Math.floor(Math.random()*10000)),origin='http://127.0.0.1:'+port;
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('official-knowledge-workspace');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  let store=seedStore();
  const admin=store.users.find(u=>u.id==='A001');
  store=saveOfficialKnowledge(store,admin,{name:'公共经济学资料库',intro:'课程案例与教学参考资料。',visibility:'公开使用',enabled:true});
@@ -34,6 +32,16 @@ try{
  await card.getByRole('button',{name:'编辑'}).click();
  await page.getByRole('dialog',{name:'知识库信息'}).getByRole('button',{name:'取消'}).click();
  await card.getByRole('button',{name:'查看资料'}).click();
+ await page.getByRole('button',{name:'编辑文本',exact:true}).click();
+ const body=page.getByRole('dialog').getByRole('textbox',{name:'正文'});
+ assert.equal(await body.inputValue(),'课程案例');
+ await body.fill('新版案例内容，专项验证分段检索。');
+ await page.getByRole('button',{name:'保存资料',exact:true}).click();
+ await body.waitFor({state:'hidden'});
+ await page.getByText('测试知识检索',{exact:true}).click();
+ await page.getByLabel('检索测试问题').fill('分段检索');
+ await page.getByRole('button',{name:'检索',exact:true}).click();
+ await page.locator('.official-retrieval').getByText('新版案例内容，专项验证分段检索。').waitFor();
  await page.getByRole('button',{name:/返回知识库/}).click();
  await page.setViewportSize({width:390,height:844});
  assert.equal(await page.locator('.okw-grid').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
@@ -47,9 +55,10 @@ try{
  page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'重建索引'}).click();
  await page.getByLabel('索引状态筛选').selectOption('recorded');
+ await page.getByText('公共经济学资料库',{exact:true}).waitFor();
  assert.equal(await page.getByText('公共经济学资料库',{exact:true}).count(),1);
  await page.getByLabel('索引状态筛选').selectOption('unrecorded');
  await page.getByText('没有匹配的知识库').waitFor();
  assert.deepEqual(errors,[]);
  console.log('Official knowledge workspace browser flow passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await close()}

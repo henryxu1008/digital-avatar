@@ -4,6 +4,13 @@ import {promisifyRequest} from 'idb-keyval';
 import {decodeStoredData,STORE_KEY,type Store} from './identity.ts';
 import {archiveSnapshot,commitArchive,portableProject,replaceProject,replacementBaseline,storedBackup,validStoredData} from './local-persistence.ts';
 import {entryKey,indexHistoryEntry,learningDB,StoreConflict,useTable,type Entry} from './history-storage.ts';
+import {seedResources,reviewLibraries} from './learning-database.ts';
+import {resourceRoot,privateFields,courseFields,courseLists} from './resource-records.ts';
+import {resourceId} from './resource-body.ts';
+import {resourceAsset,linkAsset} from './resource-assets.ts';
+import {exportCourseFile,importCourseFile} from './course-file-archive.ts';
+import {checkStoredCourseFiles,finishRestoredCourseFiles,pinStoredCourseFile} from './course-file-store.ts';
+import type {MaterialAsset} from './course-file-meta.ts';
 import {indexDocument} from './search-records.ts';
 import {reference} from './learning-summary.ts';
 import {randomId} from './random-id.ts';
@@ -23,7 +30,7 @@ const ownerKeys=new Set([...counted,'wallet','references','catalog','tasks','art
 const itemKeys=new Set(['task','artifact','progress','chat-general','chat-market','chat-favorites']);
 const orderedKeys=new Set(['chat-agent','chat-course','chat-source','chat-summary']);
 type Snapshot=Awaited<ReturnType<typeof archiveSnapshot>>;
-type Head={layout:4;sequence:number;last:string};
+type Head={layout:4|5;sequence:number;last:string};
 type Row=[IDBValidKey[],unknown];
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0;
@@ -37,7 +44,7 @@ function parse(line:string){
 function root(raw:unknown){
  ensure(id(raw));
  const data=parse(raw),p=data?.__learning;
- ensure(p?.version===4&&id(p.space)&&Object.keys(p).length===2&&!Object.hasOwn(data,'__skillAssets'));
+ ensure((p?.version===4||p?.version===5)&&id(p.space)&&Object.keys(p).length===2&&!Object.hasOwn(data,'__skillAssets'));
  ensure([data.users,data.orgs,data.classes,data.courses,data.works,data.models,data.notices,data.audits].every(Array.isArray)&&object(data.personal));
  // A second copy of a hot collection in the shared root can override the
  // reconstructed projection or expose another account's records at login.
@@ -46,13 +53,26 @@ function root(raw:unknown){
   ensure(object(p)&&Array.isArray(p.avatars));
   for(const key of ['points','ledger','studioTasks','learningArtifacts','generalChats','courseChats','agentChats','courseSummaryTasks','favoriteConversations'])ensure(!Object.hasOwn(p,key));
  }
+ if(p.version===5){
+  for(const k of ['officialKnowledge','courseMaterialArchive'])ensure(!Object.hasOwn(data,k));
+  for(const profile of Object.values(data.personal))for(const k of privateFields)ensure(object(profile)&&!Object.hasOwn(profile,k));
+  for(const lane of courseLists)for(const c of data[lane]??[])for(const k of courseFields)ensure(object(c)&&!Object.hasOwn(c,k));
+ }
  for(const v of data.visitorAccounts??[])ensure(object(v)&&!Object.hasOwn(v,'points')&&!Object.hasOwn(v,'ledger'));
  return data;
 }
 function tuple(k:string){
  const offset=k.indexOf(':'),kind=k.slice(0,offset),ids=parse(k.slice(offset+1));
  ensure(Array.isArray(ids)&&k===kind+':'+JSON.stringify(ids));
- if(kind==='presence'||kind==='commerce-presence')ensure(ids.length===0);
+ if(kind.startsWith('doc-')){
+  if(kind==='doc-policy')ensure(ids.length===0);
+  else if(kind==='doc-course'||kind==='doc-material'){
+   ensure(courseLists.includes(ids[0])&&Number.isSafeInteger(ids[1]));
+   ensure(kind==='doc-course'?ids.length===2:ids.length===3&&id(ids[2]));
+  }else if(kind==='doc-archive'||kind==='doc-settings'||kind==='doc-refs')ensure(ids.length===1&&id(ids[0]));
+  else if(kind==='doc-base'||kind==='doc-library')ensure(ids.length===2&&ids.every(id));
+  else ensure(resourceId(k));
+ }else if(kind==='presence'||kind==='commerce-presence')ensure(ids.length===0);
  else if(kind==='chat-empty')ensure(ids.length===2&&typeof ids[0]==='string'&&(ids[1]==='market'||ids[1]==='general'));
  else if(itemKeys.has(kind))ensure(ids.length===2&&ids.every(id));
  else if(orderedKeys.has(kind)){
@@ -62,8 +82,8 @@ function tuple(k:string){
  return {kind,ids};
 }
 function headOf(value:unknown):Head{
- ensure(object(value)&&value.layout===4&&typeof value.sequence==='number'&&Number.isSafeInteger(value.sequence)&&value.sequence>=0&&typeof value.last==='string');
- return {sequence:value.sequence,last:value.last,layout:4};
+ ensure(object(value)&&(value.layout===4||value.layout===5)&&typeof value.sequence==='number'&&Number.isSafeInteger(value.sequence)&&value.sequence>=0&&typeof value.last==='string');
+ return {sequence:value.sequence,last:value.last,layout:value.layout};
 }
 
 async function checkRevision(table:IDBObjectStore,{space,sequence,raw}:Snapshot){
@@ -163,7 +183,19 @@ function verifier(space:string,head:Head){
    if(kind==='chat-market')ensure(data.chat.principalId===ids[0]);
    if(data.count)chats[kind==='chat-market'?'market':'general'].header.update(encoder.encode(JSON.stringify([JSON.stringify(ids),data.count])));
   }
-  if(kind==='artifact'||kind==='task'){
+  if(kind.startsWith('doc-'))ensure(head.layout===5);
+  const doc=resourceId(k);
+  if(doc){
+   ensure(object(data)&&data.id===doc.id&&typeof data.content==='string'&&Number.isFinite(data.__resourceRank));
+   if(body){
+    ensure(!ref);
+    bodies.update(encoder.encode(JSON.stringify([k,value.tag])));
+   }else{
+    ensure(ref&&ref.key===k&&ref.space===space&&ref.owner===doc.owner&&id(ref.tag)&&data.content==='');
+    refs.update(encoder.encode(JSON.stringify([k,ref.tag])));
+    ref.space=target;
+   }
+  }else if(kind==='artifact'||kind==='task'){
    ensure(object(data)&&data.id===ids[1]);
    if(kind==='artifact')ensure(typeof data.content==='string');
    const pair=encoder.encode(JSON.stringify([k,value.tag]));
@@ -247,6 +279,10 @@ async function readFileRecord(space:string,meta:ChatAttachment,status:unknown,ne
 }
 export const missingChatFiles=(count:number)=>count?formatMessage('missingChatFiles',{count}):'';
 
+function courseMeta(key:IDBValidKey[],cell:unknown){
+ return typeof key[1]==='string'&&object(cell)?resourceAsset(key[1],cell.value):undefined;
+}
+function courseInfo(a:MaterialAsset){return JSON.stringify([a.id,a.kind,a.originalName,a.size])}
 async function* records(snapshot:Snapshot,report?:(missing:number)=>void){
  const {raw,space}=snapshot;
  ensure(root(raw).__learning.space===space);
@@ -265,13 +301,25 @@ async function* records(snapshot:Snapshot,report?:(missing:number)=>void){
   hash.update(bytes);
   return bytes;
  }
- const files=new Map<string,string>();
+ const files=new Map<string,string>(),courses=new Map<string,string>();
  let missing=0;
- yield chunk(header+line(['root',raw,{...head,chatFiles:1}]));
+ yield chunk(header+line(['root',raw,{...head,chatFiles:1,courseFiles:1}]));
  for await(const batch of scan(snapshot)){
   let text='';
   for(const [key,value] of batch){
    check.row(key,value);
+   const course=courseMeta(key,value);
+   if(course){
+    if(courses.has(course.id))ensure(courses.get(course.id)===courseInfo(course));
+    else{
+     courses.set(course.id,courseInfo(course));
+     if(text){yield chunk(text);text=''}
+     for await(const part of exportCourseFile(course)){
+      if(part[0]==='courseFile'&&part[2]==='missing')missing++;
+      yield chunk(line(part,true));
+     }
+    }
+   }
    for(const {meta} of attachments(key,value)){
     const prior=files.get(meta.id);
     if(prior){ensure(prior===info(meta));continue}
@@ -378,7 +426,8 @@ async function writeRows(space:string,rows:Row[]){
    if(key[1]===1)indexHistoryEntry(table,space,value as Entry);
    else{
     const {key:k,value:data}=value as {key:string;value:unknown};
-    if(key[1]===0?k.startsWith('artifact:'):k.startsWith('chat-'))indexDocument(table,space,k,data);
+    if(typeof key[1]==='string')linkAsset(table,space,k,data);
+    if(key[1]===0?k.startsWith('artifact:')||resourceId(k):k.startsWith('chat-'))indexDocument(table,space,k,data);
    }
   }
  });
@@ -402,17 +451,20 @@ async function finishStage(token:string,published=false){
  }
  const hasFiles=await useTable('readonly',async table=>{
   const marker=await promisifyRequest(table.get(stageKey(token)));
-  if(marker!=='files')return false;
+  if(marker!=='files'&&marker!==true)return false;
   const head=await promisifyRequest(table.get([space]));
-  return head?.__archiveStage===token&&head.layout===4;
+  return head?.__archiveStage===token&&(head.layout===4||head.layout===5);
  });
- if(hasFiles)await finishArchivedChatFiles(token,active());
+ if(hasFiles){
+  await finishArchivedChatFiles(token,active());
+  await finishRestoredCourseFiles(token,active());
+ }
  await write(async table=>{
   const [marker,head]=await Promise.all([
    promisifyRequest(table.get(stageKey(token))),promisifyRequest(table.get([space]))
   ]);
   if(marker!==true&&marker!=='files')return;
-  if(head?.__archiveStage===token&&head.layout===4){
+  if(head?.__archiveStage===token&&(head.layout===4||head.layout===5)){
    // A crash can occur after the root switch and before marker removal.
    if(active()){
     delete head.__archiveStage;
@@ -420,6 +472,12 @@ async function finishStage(token:string,published=false){
    }else table.delete(IDBKeyRange.bound([space],[space,[]]));
   }
   table.delete(stageKey(token));
+ });
+}
+export async function recoverAbandonedImports(){
+ if(!navigator.locks)return;
+ return navigator.locks.request(archiveLock,{ifAvailable:true},async lock=>{
+  if(lock)await recoverStages();
  });
 }
 async function recoverStages(){
@@ -430,6 +488,30 @@ async function recoverStages(){
   for(const key of keys)if(Array.isArray(key)&&key.length===2&&id(key[1]))await finishStage(key[1]);
   if(keys.length<64)return;
   cursor=keys.at(-1)!;
+ }
+}
+
+// v4 had only metadata. The staged v5 reference index covers all accounts,
+// archives and libraries, excludes demos, and sorts duplicate links together.
+// Probe by key without opening legacy blobs. Pin existing files until the
+// user cancels or the new generation is active, as with a v5 restore.
+async function missingLegacyFiles(space:string,token:string){
+ let after:IDBValidKey=[space,6],previous:string|undefined,missing=0;
+ for(;;){
+  const range=IDBKeyRange.bound(after,[space,6,[]],true,true);
+  const keys=await useTable('readonly',t=>promisifyRequest(t.getAllKeys(range,64)));
+  const ids:string[]=[];
+  for(const key of keys){
+   ensure(Array.isArray(key)&&id(key[2]));
+   if(key[2]!==previous)ids.push(key[2]);
+   previous=key[2];
+  }
+  if(ids.length){
+   const local=await checkStoredCourseFiles(ids);
+   for(const [i,fileId] of ids.entries())if(!local[i]||!await pinStoredCourseFile(fileId,token))missing++;
+  }
+  if(keys.length<64)return missing;
+  after=keys.at(-1)!;
  }
 }
 
@@ -457,6 +539,8 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
   const first=await read(),[type,raw,saved]=record(first);
   ensure(type==='root');
   const data=root(raw),head=headOf(saved),check=verifier(data.__learning.space,head);
+  ensure(data.__learning.version===head.layout);
+  if(head.layout===5)ensure(saved.courseFiles===1);
   check.track(first);
   data.__learning.space=space;
   await write(table=>{
@@ -466,6 +550,8 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
   staged=true;
   const rows:Row[]=[],assets=new Set<string>();
   const files=new Map<string,ChatFile>(),waiting=new Set<string>();
+  const courses=new Map<string,string>();
+  let coursePending:string|undefined,courseMissing=0;
   ensure(saved.chatFiles===1||saved.chatFiles===undefined);
   let bytes=0;
   for(;;){
@@ -477,7 +563,14 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
     break;
    }
    const [tag,key,value]=record(line);
-   if(tag==='chat'){
+   if(tag==='courseFile'){
+    ensure(!assets.size&&head.layout===5&&!coursePending&&!waiting.size);
+    const {meta}=await importCourseFile(token,[tag,key,value],async()=>record(await read()));
+    ensure(!courses.has(meta.id));
+    courses.set(meta.id,courseInfo(meta));
+    coursePending=meta.id;
+    if(value==='missing')courseMissing++;
+   }else if(tag==='chat'){
     const meta=metadata(key);
     ensure(!assets.size&&saved.chatFiles===1&&!files.has(meta.id)&&waiting.size<2);
     files.set(meta.id,await readFileRecord(space,meta,value,async()=>record(await read())));
@@ -485,6 +578,10 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
    }else if(tag==='row'){
     ensure(!assets.size);
     check.row(key,value,space);
+    const course=courseMeta(key,value);
+    if(coursePending)ensure(course?.id===coursePending);
+    if(course)ensure(courses.get(course.id)===courseInfo(course));
+    coursePending=undefined;
     for(const {meta,citation} of attachments(key,value)){
      // Early v4 drafts lacked file frames. Treat these as explicitly
      // missing, never as permission to link to an unrelated local file.
@@ -508,9 +605,18 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
    }
   }
   check.finish();
-  ensure(!waiting.size&&assets.size===check.assets.size);
+  ensure(!coursePending&&!waiting.size&&assets.size===check.assets.size);
   await writeRows(space,rows);
-  let missing=0,hasFiles=false;
+  let rootData=data;
+  if(head.layout===4){
+   await write(async table=>{
+    await seedResources(table,space,data);
+    table.put({...head,layout:5,__archiveStage:token},[space]);
+   });
+   rootData={...resourceRoot(data),__learning:{version:5,space}};
+   courseMissing=await missingLegacyFiles(space,token);
+  }
+  let missing=courseMissing,hasFiles=false;
   for(const item of files.values()){
    if(item.missing)missing++;
    if(item.staged)hasFiles=true;
@@ -531,7 +637,11 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
    }
   }
   if(assets.size||hasFiles)await write(table=>{table.delete(IDBKeyRange.bound([space,5],[space,5,[]]))});
-  await commitArchive(before,JSON.stringify(data),space);
+  if(head.layout===5)await write(async table=>{
+   ensure(await promisifyRequest(table.getKey([space,'doc-policy:[]'])));
+   await reviewLibraries(table,space,data,()=>{});
+  });
+  await commitArchive(before,JSON.stringify(rootData),space);
   published=true;
   return true;
  }finally{

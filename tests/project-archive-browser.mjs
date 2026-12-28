@@ -146,7 +146,7 @@ try{
   console.error(await banner.textContent());throw error;
  });
  const restored=await tab(clean);
- assert.match(prompt,/1 个对话或媒体附件/);
+ assert.match(prompt,/1 个对话、媒体、知识库或课程附件/);
  const result=await restored.evaluate(async({asset,other})=>{
   const {store,issue}=await repo.openLocalProject();
   if(issue)throw Error(issue);
@@ -270,7 +270,7 @@ try{
  // archived 800. The interrupted import below must leave these 800 intact.
  assert.deepEqual(filesAfter,[1,2,2,true,true,true,800]);
 
- // Simulate a browser process disappearing before EOF. The next restorer
+ // Simulate a browser process disappearing before EOF. The next startup
  // can reclaim just the interrupted stage, never an unrelated generation
  // named by a forged marker.
  const n=await a.evaluate(()=>count());
@@ -293,6 +293,8 @@ try{
   if(issue)throw Error(issue);
   const lock=db+':archive-restore',fake=crypto.randomUUID(),other='restore-v1:'+fake;
   const size=await count();
+  await archive.recoverAbandonedImports();
+  if(await count()>=size)throw Error('interrupted stage was not reclaimed at startup');
   await table(t=>{
    t.add(true,[lock,fake]);
    t.add({sequence:0,layout:4,last:''},[other]);

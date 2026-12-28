@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {legacySeedStore} from './legacy-demo-store.ts';
+import {activeUser,recordCourseChat} from '../src/identity.ts';
+import {documentSummary,recordKey,joinResource} from '../src/resource-body.ts';
+import {buildChatReferences} from '../src/chat-references.ts';
+import {noteSourceAllowed,saveLearningNote,saveAgentChatNote} from '../src/learning-notes.ts';
+import {saveMemory,editMemoryContent,matchesMemoryText,setCourseMemoryEnabled,syncCourseLearningMemories} from '../src/avatar-memory.ts';
+import {reference} from '../src/learning-summary.ts';
+
+function summarize(kind,value){
+ const cell={key:recordKey(kind,'S001',value.id),tag:'original',value};
+ return {cell,row:documentSummary('project',cell)};
+}
+
+test('projected note preserves original verification, rejects mismatches, private answers and a lossy edit',()=>{
+ let s=legacySeedStore();
+ const student=activeUser(s,'S001'),turn={q:'独立原问题',a:'独立原回答',reusable:true};
+ s.personal.S001.agentChats={helper:[turn]};
+ s=saveAgentChatNote(s,student,'helper',0);
+ const p=s.personal.S001,original={...p.learningNotes[0],title:'整理后的内容',content:'仅保留笔记'};
+ const {cell,row}=summarize('note',original);
+ p.learningNotes=[row];
+ assert.doesNotMatch(JSON.stringify(row),/独立原问题|独立原回答/);
+ assert.equal(noteSourceAllowed(s,student,row),true);
+ assert.deepEqual(buildChatReferences(p).agentNotes,[row.id]);
+ assert.equal(saveLearningNote(s,student,{id:row.id,title:'修改',content:'新正文'}),s);
+ assert.deepEqual(joinResource(row,cell).agentSnapshot,original.agentSnapshot);
+ assert.equal(joinResource(row,cell).content,original.content);
+ assert.throws(()=>joinResource(row,{...cell,tag:'changed'}));
+ turn.a='原回答已变更';
+ assert.equal(noteSourceAllowed(s,student,row),false);
+ assert.deepEqual(buildChatReferences(p).agentNotes,[]);
+ turn.a='【本人课程学习记忆】敏感内容';
+ const restricted={...original,agentSnapshot:{...original.agentSnapshot,a:turn.a}};
+ assert.equal(noteSourceAllowed(s,student,restricted),false);
+ assert.equal(noteSourceAllowed(s,student,summarize('note',restricted).row),false);
+});
+
+test('memory digest keeps duplicate checks correct and an explicit edit detaches the old reference',()=>{
+ let s=legacySeedStore();
+ const u=activeUser(s,'S001'),input={scope:'用户级',enabled:true,title:'手动偏好',content:'我喜欢图示'};
+ s=saveMemory(s,u,input);
+ const p=s.personal.S001,{row}=summarize('memory',p.memories[0]);
+ p.memories=[row];
+ assert.equal(row.content,'');
+ assert.equal(reference(row).preview,undefined);
+ assert.equal(saveMemory(s,u,input),s);
+ const changed=editMemoryContent(s,u,row.id,row.title,'我喜欢算例').personal.S001.memories[0];
+ assert.equal(reference(changed),undefined);
+ assert.equal(matchesMemoryText(changed,'我喜欢算例'),true);
+ assert.equal(matchesMemoryText(changed,input.content),false);
+});
+
+test('course recall verifies the selected memory and keeps learning point provenance through suppression and resumption',()=>{
+ let s=legacySeedStore();
+ const u=activeUser(s,'S001'),point='案例分析',evidence=[{point,ref:'original'}];
+ s=setCourseMemoryEnabled(s,u,1,true);
+ s=syncCourseLearningMemories(s,u,1,evidence);
+ const original=s.personal.S001.memories[0];
+ const {row,cell}=summarize('memory',{...original,learningPoint:undefined});
+ s.personal.S001.memories=[row];
+ const input={q:'例题',courseId:1,mode:'课后复习',sources:[s.courses[0].materials[0]]};
+ assert.equal(recordCourseChat(s,u,input),s);
+ assert.equal(recordCourseChat(s,u,input,[{...original,content:'其他用户'}]),s);
+ const next=recordCourseChat(s,u,input,[joinResource(row,cell)]);
+ assert.match(next.personal.S001.courseChats.at(-1).a,/【本人课程学习记忆】需复习：案例分析/);
+ s=syncCourseLearningMemories(s,u,1,[]);
+ assert.equal(s.personal.S001.memories[0].suppressed,true);
+ s=syncCourseLearningMemories(s,u,1,[{point,ref:'new'}]);
+ assert.equal(s.personal.S001.memories.length,1);
+ const current=s.personal.S001.memories[0];
+ assert.deepEqual(current.sourceRefs,['course:1:original','course:1:new']);
+ assert.equal(joinResource(current,cell).content,original.content);
+ assert.equal(current.suppressed,false);
+});

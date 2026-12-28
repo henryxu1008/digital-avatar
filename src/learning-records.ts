@@ -1,3 +1,4 @@
+import {courseFields,courseLists,privateFields} from './resource-fields.ts';
 import type {Ledger,Personal,Store} from './identity.ts';
 
 export type Change={key:string;value?:unknown;history?:import('./history-storage.ts').HistoryChange};
@@ -26,13 +27,17 @@ function differs(a:object,b:object,omit:ReadonlySet<string>){
  }
  return Object.keys(b).some(field=>!omit.has(field)&&!Object.hasOwn(a,field));
 }
-const rootFields=new Set(['personal','tokenUsage','quizAttempts','marketConversations','mediaUsage','serviceUsage','visitorAccounts']);
-const accountFields=new Set(['points','ledger','studioTasks','learningArtifacts','generalChats','courseChats','agentChats','courseSummaryTasks','favoriteConversations']);
+const rootFields=new Set([...courseLists,'officialKnowledge','courseMaterialArchive','personal','tokenUsage','quizAttempts','marketConversations','mediaUsage','serviceUsage','visitorAccounts']);
+const accountFields=new Set([...privateFields,'points','ledger','studioTasks','learningArtifacts','generalChats','courseChats','agentChats','courseSummaryTasks','favoriteConversations']);
 const visitorFields=new Set(['points','ledger']);
 const progressField=new Set(['studyProgress']);
 
 export function coldChanged(a:Store,b:Store):boolean{
  if(differs(a,b,rootFields))return true;
+ for(const field of courseLists){
+  const left=a[field],right=b[field];
+  if(left!==right&&(left?.length!==right?.length||left?.some((c,i)=>differs(c,right![i],new Set(courseFields)))))return true;
+ }
  if(a.visitorAccounts!==b.visitorAccounts&&(a.visitorAccounts?.length!==b.visitorAccounts?.length||
     a.visitorAccounts?.some((v,i)=>differs(v,b.visitorAccounts![i],visitorFields))))return true;
  if(a.personal===b.personal)return false;

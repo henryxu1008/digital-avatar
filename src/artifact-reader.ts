@@ -65,7 +65,7 @@ export function runWithArtifacts(store:Store,user:User,details:LearningArtifact[
 }
 
 const failure='学习记录缺失或格式错误，请检查浏览器数据。';
-function useRead<T>(request:((signal:AbortSignal)=>Promise<T>)|undefined){
+export function useRead<T>(request:((signal:AbortSignal)=>Promise<T>)|undefined){
  const [state,setState]=useState<{request:typeof request;data?:T;error:string}>();
  const [attempt,retry]=useState(0);
  useEffect(()=>{

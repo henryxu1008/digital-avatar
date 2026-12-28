@@ -13,7 +13,7 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {organizationPath} from './organization-tree';
 import './teacher-courses.css';
 
-type Props={onLinkAvatar:(ids:number[],avatarId:number|null)=>boolean;store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onPlans:(id:number,plans:CourseTeachingPlanInput[])=>boolean;onUnlink:(id:number)=>boolean;onDelete:(id:number)=>boolean;onCancelCourse:(id:number,reason:string)=>boolean;onRestoreCourse:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onSnooze:(id:number)=>void;onReminder:(id:number,kind:'开课'|'结课',muted:boolean)=>void;onNavigate:(page:string,id:number)=>void};
+type Props={onLinkAvatar:(ids:number[],avatarId:number|null)=>boolean;store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onPlans:(id:number,plans:CourseTeachingPlanInput[])=>Promise<boolean>;onUnlink:(id:number)=>Promise<boolean>;onDelete:(id:number)=>boolean;onCancelCourse:(id:number,reason:string)=>boolean;onRestoreCourse:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onSnooze:(id:number)=>void;onReminder:(id:number,kind:'开课'|'结课',muted:boolean)=>void;onNavigate:(page:string,id:number)=>void};
 function CourseCardMore({onEdit,onTransition,onDelete,onCancel,transitionLabel,detail=false}:{onEdit:()=>void;onTransition?:()=>void;onDelete:()=>void;onCancel?:()=>void;transitionLabel?:string;detail?:boolean}){
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);

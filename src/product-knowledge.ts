@@ -1,6 +1,8 @@
+import {rankDocuments,type KnowledgeDocument} from './knowledge-rank.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
-import {knowledgeFor,knowledgeAvatarIds,knowledgeSourceIssue,knowledgeSegments} from './personal-knowledge.ts';
+import {knowledgeFor,knowledgeAvatarIds,knowledgeSourceIssue} from './personal-knowledge.ts';
+import {reference} from './learning-summary.ts';
 import type {TrainingProduct} from './training-commerce.ts';
 import {isPersonalUser} from './personal-access.ts';
 
@@ -29,7 +31,7 @@ export function productKnowledgeOptions(s:Store,u:User,p:ProductScope){
  const avatar=s.personal[actor.id]?.avatars.find(a=>a.id===p.avatarId);
  const official=(s.officialKnowledge||[]).filter(b=>b.enabled&&b.visibility==='公开使用'&&avatar?.officialKnowledgeIds?.includes(b.id)).flatMap(b=>b.entries.filter(e=>e.enabled).map(e=>({
   baseId:'official:'+b.id,entryId:e.id,updatedAt:e.updatedAt,baseName:b.name,
-  entry:{id:e.id,title:e.title,content:e.content,sourceType:'手工文本' as const,sourceMaterials:[],enabled:e.enabled,createdAt:e.createdAt,updatedAt:e.updatedAt,sections:e.sections,asset:e.asset}
+  entry:{...(reference(e)?{__learningRef:reference(e)}:{}),id:e.id,title:e.title,content:e.content,sourceType:'手工文本' as const,sourceMaterials:[],enabled:e.enabled,createdAt:e.createdAt,updatedAt:e.updatedAt,sections:e.sections,asset:e.asset}
  })));
  const released=productPublicReleaseOptions(s,actor,p).filter(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId&&g.updatedAt===o.updatedAt&&!!g.publicReleaseConfirmedAt&&Number.isFinite(Date.parse(g.publicReleaseConfirmedAt))));
  return [...personal,...official,...released];
@@ -64,7 +66,7 @@ export function productKnowledgeIssue(s:Store,u:User,p:ProductScope){
    return '所选知识资料已变更、停用或超出授权范围，请重新选择。';
  }
 }
-function terms(text:string){
+export function productTerms(text:string){
  const normalized=text.normalize('NFKC').toLowerCase();
  const words=normalized.match(/[a-z0-9_]{2,}|[\p{Script=Han}]+/gu)||[];
  const result=new Set<string>();
@@ -74,15 +76,15 @@ function terms(text:string){
  }
  return [...result].slice(0,100);
 }
-export function productKnowledgeMatches(s:Store,ownerId:string,p:ProductScope,query:string){
+export function productDocuments(s:Store,ownerId:string,p:ProductScope):KnowledgeDocument[]{
  const owner=activeUser(s,ownerId),grants=p.knowledgeGrants||[];
  if(!isPersonalUser(owner)||!grants.length)return [];
- const needles=terms(query);if(!needles.length)return [];
- const options=productKnowledgeOptions(s,owner,p);
- return options.filter(o=>grants.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId&&g.updatedAt===o.updatedAt))
-  .flatMap(o=>knowledgeSegments(o.entry).map(segment=>{
-   const text=segment.text.toLowerCase(),title=o.entry.title.toLowerCase();
-   const score=needles.reduce((n,t)=>n+(text.includes(t)?1:0)+(title.includes(t)?2:0),0);
-   return {score,text:segment.text.slice(0,800),label:o.entry.title+' · '+segment.label,version:o.updatedAt};
-  })).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
+ return productKnowledgeOptions(s,owner,p).flatMap(o=>{
+  if(!grants.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId&&g.updatedAt===o.updatedAt))return [];
+  const entry=o.baseId.startsWith('official:')?s.officialKnowledge?.find(k=>k.id===o.baseId.slice(9))?.entries.find(e=>e.id===o.entryId):o.entry;
+  return entry?[{baseId:o.baseId,entry}]:[];
+ });
+}
+export function productKnowledgeMatches(s:Store,ownerId:string,p:ProductScope,query:string){
+ return rankDocuments(productDocuments(s,ownerId,p),productTerms(query));
 }

@@ -1,5 +1,6 @@
+import {waitForProject} from './project-ready.mjs';
 import {legacySeedStore} from './legacy-demo-store.ts';
-import {STORE_KEY} from '../src/identity.ts';
+import {SESSION_KEY,STORE_KEY} from '../src/identity.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -9,9 +10,18 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
- p.setDefaultTimeout(8000);p.on('pageerror',e=>errors.push(e.message));await p.goto(origin);
- await p.evaluate(({key,s})=>{localStorage.setItem(key,JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','S001')},{key:STORE_KEY,s:legacySeedStore()});
- await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('记忆管理'));await p.reload();
+ p.on('pageerror',e=>errors.push(e.message));
+ // Seed before bootstrap. Replacing the root during the first IndexedDB
+ // migration races the original page's writes and invalidates this session.
+ await p.addInitScript(({key,session,s})=>{
+  if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(s));
+  sessionStorage.setItem(session,'S001');
+ },{key:STORE_KEY,session:SESSION_KEY,s:legacySeedStore()});
+ await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('记忆管理'));
+ const booted=()=>waitForProject(p);
+ await booted();
+ p.setDefaultNavigationTimeout(30000);
+ p.setDefaultTimeout(8000);
  const btn=name=>p.getByRole('button',{name,exact:true});
  await p.getByRole('heading',{name:'记忆管理',exact:true}).waitFor();
  const toggle=p.locator('.memory-setting-item').filter({hasText:'个人分身'}).getByRole('switch');
@@ -23,8 +33,10 @@ try{
  const row=p.getByRole('row').filter({hasText:'我喜欢案例学习'});await row.waitFor();
  await row.getByRole('button',{name:'编辑'}).click();const edit=p.getByRole('dialog',{name:'编辑记忆'});
  await edit.getByLabel('记忆内容').fill('我喜欢图表学习');await edit.getByRole('button',{name:'保存'}).click();
- await p.reload();const updated=p.getByRole('row').filter({hasText:'我喜欢图表学习'});await updated.waitFor();
+ await edit.waitFor({state:'hidden'});
+ await p.reload();await booted();const updated=p.getByRole('row').filter({hasText:'我喜欢图表学习'});await updated.waitFor();
  await updated.getByRole('button',{name:'删除'}).click();await p.getByRole('dialog',{name:'删除记忆'}).getByRole('button',{name:'确认删除'}).click();
+ await p.getByRole('dialog',{name:'删除记忆'}).waitFor({state:'hidden'});
  assert.equal(await updated.count(),0);
  await p.getByText('课程学习记忆',{exact:true}).click();
  const courseSwitch=p.locator('.memory-course-settings').getByRole('switch').first();await courseSwitch.setChecked(true);

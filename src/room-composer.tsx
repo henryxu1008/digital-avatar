@@ -1,3 +1,4 @@
+import {useServiceRetrieval} from './service-retrieval';
 import {providerKey,serverChat,serverModel} from './provider-catalog';
 import {useProviderAccess} from './provider-access';
 import {AttachmentView,PendingAttachment,storeChatAttachment,removeChatAttachment,attachmentIssue} from './chat-attachments';
@@ -73,7 +74,8 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  const modelPricing=usesModelRates(entry?.products[0]?.policy);
  const policy=entry?.products[0]?.policy,baseRates=policy?effectivePointRates(store,policy,model?.id):undefined;
  const rates=policy&&baseRates?retailPointRates(policy,baseRates):undefined;
- const quote=entry&&text.trim()?serviceTurnEstimate(store,entry,user.id,serviceInput,undefined,'课堂答疑',undefined,realMode?model?.id:undefined,undefined,modelPricing):undefined;
+ const references=useServiceRetrieval(store,entry,user.id,serviceInput);
+ const quote=entry&&text.trim()&&!references.loading&&!references.error?serviceTurnEstimate(store,entry,user.id,serviceInput,undefined,'课堂答疑',undefined,realMode?model?.id:undefined,undefined,modelPricing,references.data):undefined;
  const available=Math.min(store.personal[user.id]?.points||0,spendablePoints(store.personal[user.id]?.ledger||[]));
  function insertMention(person:{id:string;name:string}){
   const area=textareaRef.current,cursor=area?.selectionStart??text.length,before=text.slice(0,cursor),at=before.lastIndexOf('@');if(at<0)return;
@@ -82,7 +84,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  }
  function onTextChange(value:string,cursor:number){setText(value);const before=value.slice(0,cursor),match=before.match(/@([^\s@]*)$/);setMentionQuery(match?match[1]:null)}
  async function send(){
-  if(sendingRef.current||listening)return;if(attachmentError){setError(attachmentError);return}const message=text.trim()||(pendingFile?"附件："+pendingFile.name:"");if(!message)return;
+  if(sendingRef.current||listening||references.loading||references.error)return;if(attachmentError){setError(attachmentError);return}const message=text.trim()||(pendingFile?"附件："+pendingFile.name:"");if(!message)return;
   if(mentionedAgents.length>1){setError('一条群消息只能@一个智能体，请拆分提问，避免重复调用和扣费。');return}
   if(contentBlocked(store,message,'对话输入')){setError('消息未通过内容安全规则，请调整后重试。');return}
   const mentions=[...(room?.people||[]).filter(p=>p.id!==user.id&&message.includes('@'+p.name)).map(p=>p.id),...(room?.agentViews||[]).filter(a=>message.includes('@'+a.name)).map(a=>a.id)];
@@ -100,14 +102,14 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
    if(!mentionedAgent.serviceKey||!sendKey||!entry){setError('消息已发送，但该智能体没有可调用的已发布服务。');return}
    if(!realMode||!model||!connection){setError('消息已发送，但智能体没有可用的真实模型，请管理员检查模型配置。');return}
    if(serviceInput.length>2000){setError('消息已发送，但讨论上下文过长，请缩短问题后再@智能体。');return}
-   const issue=serviceSendIssue(latestStore.current,{userId:user.id},platform,sendKey,serviceInput,undefined,'课堂答疑',undefined,model.id,modelPricing);
+   const issue=serviceSendIssue(latestStore.current,{userId:user.id},platform,sendKey,serviceInput,undefined,'课堂答疑',undefined,model.id,modelPricing,references.data);
    if(issue){setError('消息已发送，智能体未回复：'+issue);return}
    if(!publishedService&&!isLocalConnection(connection)&&!apiKey.trim()&&!remoteModel){setError('消息已发送，但平台模型凭据不可用，请管理员检查模型接入配置。');return}
    setReplyingName(mentionedAgent.name);
    let external;
    let managed:Awaited<ReturnType<typeof requestPublishedMarketChat>>|undefined;
    if(sendKey&&realMode&&entry&&model&&connection){
-    const messages=grsaiMarketMessages(store,entry,user.id,serviceInput,'课堂答疑',undefined,undefined,undefined,model.id);
+    const messages=grsaiMarketMessages(store,entry,user.id,serviceInput,'课堂答疑',undefined,undefined,undefined,model.id,references.data);
     if(publishedService)managed=await requestPublishedMarketChat(model,publishedService,{accountId:user.id},messages,controller.signal,store,'room:'+roomId,stream.onDelta);
     const result=managed?managed.result:remoteModel?await serverChat(user.id,model,messages.find(m=>m.role==='system')?.content||'',messages.filter(m=>m.role!=='system').map(m=>`${m.role==='assistant'?'助手':'用户'}：${m.content}`).join('\n\n'),controller.signal):await requestModelConnection(connection,model.name,apiKey,messages,controller.signal,true);
     external={...result,provider:model.provider,pricingModelId:model.id,...(modelPricing?{pointRates:modelPointRates(store,model.id)}:{})};
@@ -116,7 +118,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
    }
    if(controller.signal.aborted)return;
    const current=latestStore.current,hasMessage=roomsFor(current,user,platform).find(r=>r.id===roomId)?.messages.some(m=>m.id===postedMessageId),base=hasMessage?current:postedStore;
-   const next=sendRoomServiceMessage(base,user,platform,roomId,message,sendKey,attachment,external,mentions,serviceInput,postedMessageId,mentionedAgent.image,managed?.id);
+   const next=sendRoomServiceMessage(base,user,platform,roomId,message,sendKey,attachment,external,mentions,serviceInput,postedMessageId,mentionedAgent.image,managed?.id,references.data);
    if(next===base){setError('提问已显示在小组中，但智能体回复未能保存，请重试。');return}
    if(managed){persistEditorStore(next,base);managed.complete()}
    setStore(next);
@@ -128,10 +130,11 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  {!replyingName&&mentionedAgent&&<p className="room-agent-mention-status" role="status">已@{mentionedAgent.name}，发送后会读取本组最近 30 条讨论并生成公开回复{realMode&&quote?`，预计扣除 ${quote.points.toFixed(4)} 积分`:''}。</p>}
  <div className="room-message-editor"><textarea ref={textareaRef} aria-label="群聊消息，输入 @ 可提及成员和智能体" maxLength={2000} disabled={sending} value={text} onChange={e=>onTextChange(e.target.value,e.currentTarget.selectionStart)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(mentionQuery!==null){const candidate=mentionPeople.find(p=>!p.unavailable);if(candidate){insertMention(candidate);return}}send()}}} placeholder={entry?'输入问题，输入 @ 可提及成员或智能体…':'输入群聊消息，输入 @ 可提及成员或智能体…'}/>{mentionQuery!==null&&<div className="room-mention-list" role="listbox" aria-label="选择要提及的成员或智能体">{mentionPeople.length?mentionPeople.map(p=><button type="button" role="option" key={p.id} disabled={p.unavailable} onMouseDown={e=>e.preventDefault()} onClick={()=>insertMention(p)}><ProfilePhoto className="room-mention-avatar" photo={p.image||store.users.find(x=>x.id===p.id)?.profilePhoto} name={p.name}/><span><b>{p.name}</b><small>{p.role}{p.unavailable?' · 暂无可调用服务':''}</small></span>{p.kind!=='member'&&<kbd>@ 智能体</kbd>}{p.kind==='member'&&<kbd>Enter</kbd>}</button>):<p>没有匹配的成员或智能体</p>}</div>}</div>
  {pendingFile&&<PendingAttachment file={pendingFile} disabled={sending} onRemove={()=>setPendingFile(null)}/>}
+ {references.error&&<p role="alert">{references.error}<button type="button" onClick={references.retry}>重试</button></p>}
  {attachmentError&&<p role="alert">{attachmentError}</p>}
  {entry&&<small className="muted">服务仅接收本次输入。附件随群消息共享。{rates&&` 输入 ${rates.inputRate} / 输出 ${rates.outputRate} 积分 / 1000 Token。`}</small>}
  {entry&&!realMode&&<small className="muted">当前为演示回复，平台配置可用模型后将调用模型。</small>}
- <div className="room-compose-toolbar chat-new-toolbar"><ComposerTools compact attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm("替换当前待发送附件？"))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?"\n":"")+value;if(next.length>2000)return false;setText(next);return true}}/>{sending?<button type="button" className="room-send-button" onClick={e=>{e.preventDefault();abortRef.current?.abort()}}>停止等待</button>:<button className="primary room-send-button" disabled={listening||!!attachmentError||(!text.trim()&&!pendingFile)||!!quote&&quote.points>available}>{mentionedAgent?'发送并请智能体回复':'发送'}</button>}</div>
+ <div className="room-compose-toolbar chat-new-toolbar"><ComposerTools compact attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm("替换当前待发送附件？"))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?"\n":"")+value;if(next.length>2000)return false;setText(next);return true}}/>{sending?<button type="button" className="room-send-button" onClick={e=>{e.preventDefault();abortRef.current?.abort()}}>停止等待</button>:<button className="primary room-send-button" disabled={listening||references.loading||!!references.error||!!attachmentError||(!text.trim()&&!pendingFile)||!!quote&&quote.points>available}>{mentionedAgent?'发送并请智能体回复':'发送'}</button>}</div>
  <small className="room-compose-status muted">{entry?`问题和回复对群成员可见 · 由你支付积分${quote?' · 预计 '+quote.points.toFixed(4)+' 积分':''} · 可用积分 ${available.toFixed(4)}`:'群消息对成员可见 · Enter 发送，Shift + Enter 换行'}{!entries.length&&room?.productKeys!==undefined&&room.canManage?' · 尚无可用服务，可在成员管理中添加':''}</small>
  {quote&&quote.points>available&&<p role="alert">可用积分不足，请先补充积分或取消调用服务。</p>}{error&&<p role="alert">{error}</p>}
  </form>

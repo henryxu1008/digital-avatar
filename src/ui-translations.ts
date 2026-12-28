@@ -1,4 +1,7 @@
 export const extraTranslations=`
+课程测试数据已重置。|Course test data has been reset.
+此记录已更新，请关闭后重新编辑，避免覆盖新内容。|This record has changed. Close and reopen it before editing to avoid overwriting the latest changes.
+索引已重建|Index rebuilt
 · 输入|· Input
 供应商用量|Provider usage
 切换至|Switched to

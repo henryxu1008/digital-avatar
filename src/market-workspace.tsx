@@ -1,3 +1,4 @@
+import {useServiceRetrieval} from './service-retrieval';
 import {ServiceReceipt} from './commerce-list';
 import {avatarHref,visitorHref} from './app-routes';
 import {parsePublic} from './consultation';
@@ -189,7 +190,8 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const evidence=courseId!==undefined&&pendingFile&&attachmentRead?.file===pendingFile&&attachmentRead.sections?attachmentEvidence(pendingFile.name,attachmentRead.sections,text):undefined;
  const retrievalKey=courseRetrievalKey(store,courseId,text,sources)+'|'+buyerId;
  const [retrieval,setRetrieval]=useState<{key:string;hit?:DocumentHit;unavailable:boolean}>();
- const retrievalReady=courseId===undefined||!text.trim()||retrieval?.key===retrievalKey;
+ const references=useServiceRetrieval(store,mediaIntent||onVisitorLogin?undefined:entry,buyerId,text.trim()||(pendingFile?'附件：'+pendingFile.name:''),conversation?.id||sessionId);
+ const retrievalReady=!references.loading&&!references.error&&(courseId===undefined||!text.trim()||retrieval?.key===retrievalKey);
  const documentHit=retrieval?.key===retrievalKey?retrieval.hit:undefined;
  useEffect(()=>{
   if(courseId===undefined||!text.trim()||!('userId' in principal))return;
@@ -198,7 +200,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const timer=window.setTimeout(()=>{retrieveCourseDocument(store,user,courseId,text,sources).then(result=>{if(!cancelled)setRetrieval({key:retrievalKey,...result})}).catch(()=>{if(!cancelled)setRetrieval({key:retrievalKey,unavailable:true})})},250);
   return ()=>{cancelled=true;window.clearTimeout(timer)};
  },[retrievalKey]);
- const quote=!mediaIntent&&entry&&(text.trim()||pendingFile)&&retrievalReady&&attachmentReady?serviceTurnEstimate(store,entry,buyerId,text.trim()||'附件：'+pendingFile!.name,documentHit,mode,evidence,realMode?realModel?.id:undefined,conversation?.id,modelPricing):undefined;
+ const quote=!mediaIntent&&entry&&(text.trim()||pendingFile)&&retrievalReady&&attachmentReady?serviceTurnEstimate(store,entry,buyerId,text.trim()||'附件：'+pendingFile!.name,documentHit,mode,evidence,realMode?realModel?.id:undefined,conversation?.id,modelPricing,references.data):undefined;
  useEffect(()=>{if(nearBottom.current)goLatest()},[conversation?.messages.length,pendingTurn]);
  if(!entry||conversation?.archivedAt){
   if(conversation)return <div className="market-chat"><div className="market-chat-head"><h2>历史会话</h2><p>{conversation.archivedAt?'会话已归档，恢复后可继续对话。':'资源已下架或授权已失效，历史记录仅供查看。'}</p></div>
@@ -208,14 +210,14 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
    {conversation.archivedAt?<button type="button" onClick={()=>setStore(s=>updateMarketConversation(s,principal,conversation.id,{archived:false}))}>恢复会话</button>:<p className="muted">该资源目前无法继续发送消息或确认服务。</p>}</div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
- const send=async()=>{if(!chatHistory.ready||sendingRef.current||listening)return;if(onVisitorLogin){if(text.trim())onVisitorLogin(text);else setNotice('请输入消息。');return}if(officialVisitor&&!visitorBalanceReady){setNotice(visitorBalanceError||'正在连接访客积分账户，请稍候。');return}if(mediaIntent){setMediaConfirmText(text.trim());setNotice('');return}if(attachmentError){setNotice(attachmentError);return}if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined,modelPricing);if(issue){setNotice(issue);return}
+ const send=async()=>{if(!chatHistory.ready||sendingRef.current||listening)return;if(onVisitorLogin){if(text.trim())onVisitorLogin(text);else setNotice('请输入消息。');return}if(officialVisitor&&!visitorBalanceReady){setNotice(visitorBalanceError||'正在连接访客积分账户，请稍候。');return}if(mediaIntent){setMediaConfirmText(text.trim());setNotice('');return}if(attachmentError){setNotice(attachmentError);return}if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined,modelPricing,references.data);if(issue){setNotice(issue);return}
  const activeSessionId=conversation?.id||sessionId;
  const checkThread=()=>{
   const current=latestStore.current;
   const row=marketSessions(current,principal).find(c=>c.agentKey===entryKey&&(activeSessionId?c.id===activeSessionId:!c.archivedAt));
   checkChatRevision(store,current,buyerId,selectedChat,row);
  };
- const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence,realMode?realModel?.id:undefined,modelPricing):undefined;
+ const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence,realMode?realModel?.id:undefined,modelPricing,references.data):undefined;
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
  const submittedText=text;let committed=false;
  // Local attachment storage is asynchronous even when no model is used.
@@ -226,7 +228,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   if(!realModel||!publishedService){setNotice('发布模型不可用，请联系管理员。');return}
   if(officialVisitor&&!visitorBalanceReady){setNotice('访客服务端登录或积分账户尚未就绪，请重新登录或联系管理员。');return}
   if(routeRequest.hasImage){setNotice('当前发布服务仅支持文本输入。');return}
-  const messages=grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence,realModel.id);
+  const messages=grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence,realModel.id,references.data);
   managed=await requestPublishedMarketChat(realModel,publishedService,'visitorId' in principal?{visitorId:principal.visitorId}:{accountId:principal.userId},messages,controller.signal,store,activeSessionId||entryKey,stream.onDelta);
   external={...managed.result,provider:realModel.provider,pricingModelId:realModel.id,...(modelPricing?{pointRates:modelPointRates(store,realModel.id)}:{})};
   if(controller.signal.aborted)return;
@@ -235,7 +237,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
   const image=routeRequest.hasImage&&pendingFile?await readModelImage(pendingFile):undefined;
   if(controller.signal.aborted)return;
   checkThread();
-  const messages=grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence,realModel.id);
+  const messages=grsaiMarketMessages(store,entry,buyerId,message,mode,conversation,documentHit,evidence,realModel.id,references.data);
   const primary=realModel;
   const credential=(id:number)=>{
    if(id===primary.id)return apiKey;
@@ -272,7 +274,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const current=latestStore.current;
  if(!courseTurn&&resolveMarketEntry(current,platform,entryKey,principal)?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){if(attachment)await removeChatAttachment(attachment.id);setNotice('服务设置已更新，请重新发送。');return}
  if(courseTurn&&managed)courseTurn.id=managed.id;
- let next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,activeSessionId,attachment,external,managed?.id):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,activeSessionId,attachment,documentHit,mode,sources);
+ let next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,activeSessionId,attachment,external,managed?.id,references.data):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,activeSessionId,attachment,documentHit,mode,sources,references.data);
  if(next===current){if(attachment)await removeChatAttachment(attachment.id);setNotice(courseTurn?'课程授权、资料、余额或安全策略已变更，本次未扣费。请重新发送。':serviceSendIssue(current,principal,platform,entryKey,message)||'发送失败，请检查会话状态。');return}
  if(managed){next=await persistPrivateTurn(next,current);latestStore.current=next;managed.complete()}
  nearBottom.current=true;setShowLatest(false);setStore(next);setNotice('userId' in principal&&(next.personal[principal.userId]?.memories?.length||0)>(current.personal[principal.userId]?.memories?.length||0)?'已记录个人记忆，可在记忆管理中查看。':'');committed=true;setProduct('');setPendingFile(null);composeRef.current?.focus();
@@ -327,7 +329,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  {quote&&balance!==undefined&&quote.points>balance&&<p role="alert">预计所需积分超过可用余额，请补充积分或缩短消息后重试。</p>}
  {sending&&realMode&&<small className="muted">停止等待后，供应商仍可能已处理请求并产生费用。</small>}
  {courseId!==undefined&&pendingFile&&<small className="muted" role="status">{!attachmentReady?'正在读取附件正文…':!readableFile?'此格式仅保存附件，暂不参与回答。':attachmentRead?.error||(evidence?'本轮将引用附件原文摘录。':'正文已读取，未匹配到相关摘录。')}</small>}
- {!retrievalReady&&<small className="muted" role="status">正在匹配课程资料…</small>}
+ {references.error?<p role="alert">{references.error}<button type="button" onClick={references.retry}>重试</button></p>:!retrievalReady&&<small className="muted" role="status">正在匹配课程资料…</small>}
  {retrieval?.key===retrievalKey&&retrieval.unavailable&&<small className="muted" role="status">部分课程资料在当前浏览器不可用，本次仅使用可访问的资料。</small>}
  <div className="market-compose-footer"><small className="muted">Enter 发送 · Shift + Enter 换行 · {text.length}/2000</small>
  {!feedbackInSidebar&&!hideFeedback&&<ProductFeedbackForm key={JSON.stringify([principal,entry.ownerId,entry.products[0].id])} store={store} setStore={setStore} principal={principal} ownerId={entry.ownerId||'platform'} productId={entry.products[0].id}/>}</div>

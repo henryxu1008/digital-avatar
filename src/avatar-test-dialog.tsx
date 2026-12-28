@@ -1,3 +1,6 @@
+import {readAvatarKnowledge} from './knowledge-reader';
+import {withTestMemories} from './memory-reader';
+import {readServiceRetrieval} from './service-retrieval';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Avatar,Store,User} from './identity';
@@ -77,19 +80,23 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
   if((!text&&!file)||abort.current||listening)return;
   if(!q.model||!q.connection||!q.rates||q.balance===undefined||!q.signature){setError(q.error||'模型不可用');return}
   if(contentBlocked(latest.current,question,'对话输入')){setError('消息未通过内容安全规则。');return}
-  const test=testAvatar(latest.current,user,avatar.id,question),a=latest.current.personal[user.id]?.avatars.find(x=>x.id===avatar.id);
-  if(!test||!a){setError('分身权限已变更。');return}
-  const skills=skillsFor(latest.current,user).filter(k=>k.enabled&&k.avatarIds.includes(avatar.id)&&isInstructionSkill(k));
-  const instructions=skills.map(k=>grsaiSkillInstruction(k,text)).filter(Boolean);
-  const system=[a.identity||defaultSoul.identity,a.values||defaultSoul.values,a.style||defaultSoul.style,a.boundaries||defaultSoul.boundaries,
-   '已挂载技能（根据用户问题自动应用相关技能）：',...instructions,...test.hits.map(h=>h.title+'：'+h.content),...test.memories.map(m=>m.title+'：'+m.content)].filter(Boolean).join('\n');
-  if(system.length>12000){setError('分身配置与参考资料超出测试上下文长度，请精简后重试。');return}
-  if(q.balance<avatarTestEstimate(q.rates,[system,...messages.map(m=>m.content),question].join('\n'))){setError('可用积分不足以覆盖预估费用。');return}
   const controller=new AbortController();abort.current=controller;setSending(true);setError('');
   setPending({question,file,failed:false});setInput('');setFile(null);setPhase('正在准备请求');
   const started=performance.now();
   let completed=false;
   try{
+   const startedFrom=latest.current;
+   const [memories,knowledge]=await Promise.all([withTestMemories(startedFrom,user,avatar.id,question),readAvatarKnowledge(startedFrom,user,avatar.id,question,controller.signal)]);
+   if(controller.signal.aborted)return;
+   if(startedFrom!==latest.current)throw Error('分身权限已变更。');
+   const test=testAvatar(memories,user,avatar.id,question,knowledge),a=latest.current.personal[user.id]?.avatars.find(x=>x.id===avatar.id);
+   if(!test||!a){setError('分身权限已变更。');return}
+   const skills=skillsFor(latest.current,user).filter(k=>k.enabled&&k.avatarIds.includes(avatar.id)&&isInstructionSkill(k));
+   const instructions=skills.map(k=>grsaiSkillInstruction(k,text)).filter(Boolean);
+   const system=[a.identity||defaultSoul.identity,a.values||defaultSoul.values,a.style||defaultSoul.style,a.boundaries||defaultSoul.boundaries,
+    '已挂载技能（根据用户问题自动应用相关技能）：',...instructions,...test.hits.map(h=>h.title+'：'+h.content),...test.memories.map(m=>m.title+'：'+m.content)].filter(Boolean).join('\n');
+   if(system.length>12000){setError('分身配置与参考资料超出测试上下文长度，请精简后重试。');return}
+   if(q.balance<avatarTestEstimate(q.rates,[system,...messages.map(m=>m.content),question].join('\n'))){setError('可用积分不足以覆盖预估费用。');return}
    const availablePromise=getAvailable();
    // Parsing an attachment and checking the platform catalog can run together.
    void availablePromise.catch(()=>{});
@@ -145,7 +152,11 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
    const available=await getAvailable(),managed=available.configs.find(c=>studentModelReady(q.model,c));
    if(!managed)throw Error('当前模型尚未同步到管理端网关，请联系管理员。');
    const history={id:'review',principalId:user.id,agentKey:q.entry.key,updatedAt:'',messages:messages.map(m=>({id:crypto.randomUUID(),role:m.role==='user'?'用户' as const:'分身' as const,text:m.prompt||m.content}))};
-   const request=serviceReviewTestMessages(latest.current,q.entry,user,prompt,history,q.model.id);
+   const currentStore=latest.current;
+   const retrieval=await readServiceRetrieval(currentStore,q.entry,user.id,prompt,history.id,controller.signal);
+   if(controller.signal.aborted)return;
+   if(latest.current!==currentStore)throw Error('服务设置已更新，请重新发送。');
+   const request=serviceReviewTestMessages(currentStore,q.entry,user,prompt,history,q.model.id,retrieval);
    const context=request[0].content;
    if(context.length>24000)throw Error('服务配置超出测试上下文长度。');
    setPhase('模型正在生成回复');

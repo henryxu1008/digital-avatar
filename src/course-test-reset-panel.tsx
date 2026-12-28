@@ -32,11 +32,8 @@ export function CourseTestResetPanel({store,user,setStore,notify}:{store:Store;u
    setStore(await replaceProject(baseline,next,true));
   }catch{setError('保存失败或数据已在其他页面变更，请刷新后重新检查。');setBusy(false);return}
   for(const w of store.works)try{removeAnswerDraft(localStorage,w.studentId,w)}catch{}
-  const assets=[...store.courses,...(store.archivedCourses||[]),...(store.archivedDemoCourses||[])].flatMap(c=>Object.values(c.materialAssets||{})).filter(a=>!a.demo);
-  const unique=[...new Map(assets.map(a=>[a.id,a])).values()];
-  const results=await Promise.allSettled(unique.map(async asset=>{const {discardCourseFile}=await import('./course-files');await discardCourseFile(asset)}));
   setBusy(false);setConfirming(false);setPhrase('');
-  notify(results.some(r=>r.status==='rejected')?'课程已重置，部分本地文件未能清理。':'课程测试数据已重置。');
+  notify('课程测试数据已重置。');
  }
  return <section className="table-wrap course-reset-panel">
   <h2>课程测试数据</h2><p className="muted">仅作用于当前浏览器的网站数据。重置后无法在页面撤销。</p>

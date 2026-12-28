@@ -4,12 +4,13 @@ import {materialSections} from './course-materials';
 import './student-source-list.css';
 
 export function StudentSourceList({course,selected,onChange,onPreview}:{course:Course;selected:string[];onChange:(value:string[])=>void;onPreview:(material:string)=>void}){
- const {books,unassigned}=materialSections(course);
+ const {books,unassigned}=materialSections(course),selection=new Set(selected);
  function toggle(files:string[],checked:boolean){
-  onChange(checked?[...new Set([...selected,...files])]:selected.filter(m=>!files.includes(m)));
+  const group=new Set(files);
+  onChange(checked?[...new Set([...selected,...files])]:selected.filter(m=>!group.has(m)));
  }
  function row(material:string,chapter?:string){
-  const checked=selected.includes(material);
+  const checked=selection.has(material);
   return <div className={'student-source-card'+(checked?' is-selected':'')} key={material}>
    <label className="student-source-select">
     <input type="checkbox" checked={checked} onChange={e=>toggle([material],e.target.checked)}/>
@@ -24,7 +25,7 @@ export function StudentSourceList({course,selected,onChange,onPreview}:{course:C
   {books.map(book=><section className="student-source-group" key={book.book}>
    <h4><BookOpen size={16} aria-hidden="true"/><span>{book.book}</span></h4>
    {book.chapters.map(ch=><div className="student-source-chapter" key={ch.chapter}>
-    {ch.files.length>1&&<label className="student-source-chapter-label"><input type="checkbox" checked={ch.files.every(m=>selected.includes(m))} onChange={e=>toggle(ch.files,e.target.checked)}/>{ch.chapter}</label>}
+    {ch.files.length>1&&<label className="student-source-chapter-label"><input type="checkbox" checked={ch.files.every(m=>selection.has(m))} onChange={e=>toggle(ch.files,e.target.checked)}/>{ch.chapter}</label>}
     {ch.files.map(m=>row(m,ch.files.length===1?ch.chapter:undefined))}
    </div>)}
   </section>)}

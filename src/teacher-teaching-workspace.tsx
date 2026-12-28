@@ -1,3 +1,4 @@
+import {courseMemoryBodies} from './memory-reader';
 import {KnowledgeGraphButton} from './knowledge-graph-button';
 import {ModelTestResponse} from './model-test-response';
 import {teachingQuestionLimit,teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
@@ -10,14 +11,13 @@ import {useStudyDay} from './use-study-day';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Course,Store,User,Work} from './identity';
 import {studyInterventionStudentIds,recordCourseChat,resolvePublishedCourseQA,visibleCourseChats,scopedState,sendStudyIntervention,canManageSharedCourseQA,normalizeCourseQAQuestion,saveCourseQA,teacherCourseQA} from './identity';
-import {loadCourseFile} from './course-files';
-import {matchDocumentSections} from './course-file-meta';
+import {searchCourseFiles} from './course-assistant-retrieval';
 import type {DocumentHit} from './course-file-meta';
 import {materialSections} from './course-materials';
 import {CourseDocumentPreview} from './course-document-ui';
 import {notesFor,noteSourceAllowed,saveLearningNote} from './learning-notes';
 import {useDialogKeyboard} from './use-dialog-keyboard';
-import {teachingScenes,teachingContext,teachingMessages,teachingQuote} from './teaching-intelligence';
+import {teachingScenes,type ContextLimits,teachingMessages,teachingQuote} from './teaching-intelligence';
 import {useTeachingRecovery} from './use-teaching-recovery';
 import type {TeachingRequest,PendingTeachingRequest} from './teaching-turn-recovery';
 import type {TeachingQuiz,TeachingResult} from './teaching-intelligence';
@@ -79,14 +79,16 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
    // Prior versions stored automatic study summaries without provenance and
    // could include private topic labels. Do not restore those as sendable text.
    const legacyInsight=!studyInsightDraft&&isGeneratedStudyInsight(raw);
+   const savedNames=Array.isArray(saved.sources)?new Set(saved.sources):undefined;
    return {
-   sources:course.materials.filter(m=>!!course.materialAssets?.[m]&&(!Array.isArray(saved.sources)||saved.sources.includes(m))),
+   sources:course.materials.filter(m=>!!course.materialAssets?.[m]&&(!savedNames||savedNames.has(m))),
    mode:legacyInsight?'学情分析' as const:modes.find(m=>m===saved.mode)||'备课' as const,
    question:legacyInsight?'':raw,studyInsightDraft,studyInsightRefreshNeeded:legacyInsight||saved.studyInsightRefreshNeeded===true,
    citation:saved.citation&&course.materialAssets?.[saved.citation.material]?.id===saved.citation.assetId&&typeof saved.citation.label==='string'&&typeof saved.citation.excerpt==='string'&&saved.citation.excerpt.length<=800?saved.citation as DocumentHit:undefined
   }}}catch{}
   return {sources:course.materials.filter(m=>!!course.materialAssets?.[m]),mode:'备课' as const,question:'',citation:undefined,studyInsightDraft:undefined,studyInsightRefreshNeeded:false};
  });
+ const materialNames=useMemo(()=>new Set(course.materials),[course.materials]);
  const [sources,setSources]=useState(initial.sources),[mode,setMode]=useState<typeof modes[number]>(initial.mode);
  const [sourceQuery,setSourceQuery]=useState('');
  const [feedback,setFeedback]=useState('');
@@ -104,18 +106,19 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
  const [citation,setCitation]=useState<DocumentHit|undefined>(initial.citation);const questionRef=useRef<HTMLTextAreaElement>(null);
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null);
  const [reviewSend,setReviewSend]=useState<{sourceTime:number;recipient:string;material:string;message:string;published?:boolean;recipientCount?:number}|null>(null);
- const operation=useRef(0),activeOperation=useRef(false),historyAnchor=useRef<{height:number;top:number}|null>(null),fileCache=useRef(new Map<string,Promise<Awaited<ReturnType<typeof loadCourseFile>>['sections']>>());
+ const selectedNames=useMemo(()=>new Set(sources),[sources]);
+ const operation=useRef(0),activeOperation=useRef(false),historyAnchor=useRef<{height:number;top:number}|null>(null);
  const abortRef=useRef<AbortController|null>(null),keepTurnRunning=useRef(false),latestStore=useRef(store);latestStore.current=store;
  const recovery=useTeachingRecovery(user,course.id,latestStore,setStore);
- useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({sources:sources.filter(m=>course.materials.includes(m)),mode,question,citation,studyInsightDraft,studyInsightRefreshNeeded}))}catch{}},[storageKey,sources,mode,question,citation,course.materials,studyInsightDraft,studyInsightRefreshNeeded]);
- useEffect(()=>{if(citation&&(!sources.includes(citation.material)||course.materialAssets?.[citation.material]?.id!==citation.assetId))setCitation(undefined)},[citation,sources,course.materialAssets]);
- useEffect(()=>{setSources(old=>old.every(m=>course.materials.includes(m)&&!!course.materialAssets?.[m])?old:old.filter(m=>course.materials.includes(m)&&!!course.materialAssets?.[m]))},[course.materials,course.materialAssets]);
+ useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({sources:sources.filter(m=>materialNames.has(m)),mode,question,citation,studyInsightDraft,studyInsightRefreshNeeded}))}catch{}},[storageKey,sources,mode,question,citation,course.materials,studyInsightDraft,studyInsightRefreshNeeded]);
+ useEffect(()=>{if(citation&&(!selectedNames.has(citation.material)||course.materialAssets?.[citation.material]?.id!==citation.assetId))setCitation(undefined)},[citation,sources,course.materialAssets]);
+ useEffect(()=>{setSources(old=>old.every(m=>materialNames.has(m)&&!!course.materialAssets?.[m])?old:old.filter(m=>materialNames.has(m)&&!!course.materialAssets?.[m]))},[course.materials,course.materialAssets]);
  const draftKey=storageKey+':outline';
- const [savedDraft,setSavedDraft]=useState<{title:string;content:string;sources:string[];versions:Record<string,string>}|null>(()=>{try{const d=JSON.parse(sessionStorage.getItem(draftKey)||'null');return d&&typeof d.title==='string'&&typeof d.content==='string'&&Array.isArray(d.sources)&&d.sources.every((m:string)=>course.materials.includes(m)&&(!d.versions?.[m]||course.materialAssets?.[m]?.id===d.versions[m]))?d:null}catch{return null}});
+ const [savedDraft,setSavedDraft]=useState<{title:string;content:string;sources:string[];versions:Record<string,string>}|null>(()=>{try{const d=JSON.parse(sessionStorage.getItem(draftKey)||'null');return d&&typeof d.title==='string'&&typeof d.content==='string'&&Array.isArray(d.sources)&&d.sources.every((m:string)=>materialNames.has(m)&&(!d.versions?.[m]||course.materialAssets?.[m]?.id===d.versions[m]))?d:null}catch{return null}});
  const [draft,setDraft]=useState<{title:string;content:string}|null>(null),[draftSources,setDraftSources]=useState<string[]>([]);
  useEffect(()=>{try{if(savedDraft)sessionStorage.setItem(draftKey,JSON.stringify(savedDraft));else sessionStorage.removeItem(draftKey)}catch{}},[draftKey,savedDraft]);
  useEffect(()=>{
-  if(savedDraft&&savedDraft.sources.some(m=>!course.materials.includes(m)||!!savedDraft.versions?.[m]&&course.materialAssets?.[m]?.id!==savedDraft.versions?.[m])){
+  if(savedDraft&&savedDraft.sources.some(m=>!materialNames.has(m)||!!savedDraft.versions?.[m]&&course.materialAssets?.[m]?.id!==savedDraft.versions?.[m])){
    setDraft(null);setSavedDraft(null);setDraftSources([]);setFeedback('教案草稿的资料授权或版本已变化，请重新整理提纲。');
   }
  },[savedDraft,course.materials,course.materialAssets]);
@@ -134,7 +137,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   };
  },[store,user,course.id]);
  function openQuizReview(sourceTime:number,extra?:{key:string;q:TeachingQuiz;source:string}){
-  const toDraft=(key:string,q:TeachingQuiz,source:string):QuizReviewDraft=>{const question=typeof q.question==='string'?q.question:'',options=Array.isArray(q.options)?q.options.filter((option):option is string=>typeof option==='string').slice(0,6):[];while(options.length<2)options.push('');const material=typeof q.material==='string'&&course.materials.includes(q.material)?q.material:course.materials.includes(source)?source:'';const alreadySaved=savedQuizTexts.has(question.trim());return {key,point:typeof q.point==='string'?q.point:'',question,options,correct:Number.isInteger(q.correct)&&q.correct>=0&&q.correct<options.length?q.correct:0,explanation:typeof q.explanation==='string'?q.explanation:'',material,selected:!alreadySaved,alreadySaved}};
+  const toDraft=(key:string,q:TeachingQuiz,source:string):QuizReviewDraft=>{const question=typeof q.question==='string'?q.question:'',options=Array.isArray(q.options)?q.options.filter((option):option is string=>typeof option==='string').slice(0,6):[];while(options.length<2)options.push('');const material=typeof q.material==='string'&&materialNames.has(q.material)?q.material:materialNames.has(source)?source:'';const alreadySaved=savedQuizTexts.has(question.trim());return {key,point:typeof q.point==='string'?q.point:'',question,options,correct:Number.isInteger(q.correct)&&q.correct>=0&&q.correct<options.length?q.correct:0,explanation:typeof q.explanation==='string'?q.explanation:'',material,selected:!alreadySaved,alreadySaved}};
   const rows=generatedQuizRows.filter(row=>row.key.startsWith(String(sourceTime)+':')).map(row=>toDraft(row.key,row.q,row.source));
   if(extra&&!rows.some(row=>row.key===extra.key))rows.push(toDraft(extra.key,extra.q,extra.source));
   setQuizReviewError('');
@@ -145,7 +148,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
  function saveQuizReview(){
   const selected=quizReviewRows.filter(row=>row.selected&&!row.alreadySaved);
   if(!selected.length){setQuizReviewError('请先勾选需要整理的题目。');return}
-  const invalid=selected.some(row=>!row.point.trim()||!row.question.trim()||!row.explanation.trim()||row.options.length<2||row.options.length>6||row.options.some(option=>!option.trim())||new Set(row.options.map(option=>option.trim())).size!==row.options.length||!Number.isInteger(row.correct)||row.correct<0||row.correct>=row.options.length||row.material&&!course.materials.includes(row.material));
+  const invalid=selected.some(row=>!row.point.trim()||!row.question.trim()||!row.explanation.trim()||row.options.length<2||row.options.length>6||row.options.some(option=>!option.trim())||new Set(row.options.map(option=>option.trim())).size!==row.options.length||!Number.isInteger(row.correct)||row.correct<0||row.correct>=row.options.length||row.material&&!materialNames.has(row.material));
   if(invalid){setQuizReviewError('请补全所选题目的知识点、题干、选项、正确答案和解析，并检查关联资料。');return}
   let next=store,added=0,duplicates=0;const seen=new Set(teacherQuestions(store,user,course.id).map(q=>q.question.trim()));
   for(const row of selected){const question=row.question.trim();if(seen.has(question)){duplicates++;continue}const input:QuizInput={point:row.point.trim(),question,options:row.options.map(option=>option.trim()),correct:row.correct,explanation:row.explanation.trim(),material:row.material||undefined,enabled:false};const updated=saveQuestion(next,user,course.id,input);if(updated===next){setQuizReviewError('保存未完成，请检查题目内容或当前课程权限。');return}next=updated;seen.add(question);added++}
@@ -186,15 +189,12 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
  const visibleSources=availableSources.filter(matchesSource);
  function selectVisible(){setSources(old=>[...new Set([...old,...visibleSources])])}
  function changeDraft(next:{title:string;content:string}){setDraft(next);setSavedDraft(old=>old?{...old,...next}:old)}
- async function loadSelected(token:number,selected=sources){
-  const files:({material:string;assetId:string;sections:Awaited<ReturnType<typeof loadCourseFile>>['sections']}|null)[]=Array(selected.length).fill(null);
-  let cursor=0,done=0;setProgress({done:0,total:selected.length});
-  async function worker(){while(cursor<selected.length&&operation.current===token){const i=cursor++,material=selected[i],asset=course.materialAssets?.[material];
-   if(asset)try{let pending=fileCache.current.get(asset.id);if(!pending){pending=loadCourseFile(asset).then(d=>d.sections).catch(e=>{fileCache.current.delete(asset.id);throw e});if(fileCache.current.size>=40){const oldest=fileCache.current.keys().next().value;if(oldest)fileCache.current.delete(oldest)}fileCache.current.set(asset.id,pending)}files[i]={material,assetId:asset.id,sections:await pending}}catch{}
-   done++;if(operation.current===token&&mounted.current)setProgress({done,total:selected.length});
-  }}
-  await Promise.all(Array.from({length:Math.min(4,selected.length)},()=>worker()));
-  return {files:files.filter((f):f is NonNullable<typeof f>=>!!f),unavailable:selected.filter(m=>!files.some(f=>f?.material===m))};
+ async function loadSelected(token:number,q:string,context?:ContextLimits){
+  setProgress({done:0,total:sources.length});
+  return searchCourseFiles(store,user,course.id,sources,q,{context,
+   check:()=>{if(operation.current!==token)throw new DOMException('Cancelled','AbortError')},
+   progress:done=>{if(operation.current===token&&mounted.current)setProgress({done,total:sources.length})}
+  });
  }
  function cancelReading(){operation.current++;keepTurnRunning.current=false;abortRef.current?.abort();activeOperation.current=false;setBusy(false);setBackgroundGenerating(false);setPendingTurn(null);setProgress(null);recovery.refresh();setFeedback('已停止等待。模型服务可能已处理请求，请核对上次请求。')}
  function citeSection(name:string,section?:{label:string;text:string}){
@@ -207,13 +207,15 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   const q=question.trim();if(activeOperation.current||!q||!sources.length)return;
   const token=++operation.current;activeOperation.current=true;keepTurnRunning.current=true;setBusy(true);setFeedback('');
   try{
-   const direct=citation&&sources.includes(citation.material)&&course.materialAssets?.[citation.material]?.id===citation.assetId?citation:undefined;
-   const qa=direct?undefined:resolvePublishedCourseQA(store,user,course.id,q),loaded=qa||direct?{files:[],unavailable:[]}:await loadSelected(token),files=loaded.files;
+   const direct=citation&&selectedNames.has(citation.material)&&course.materialAssets?.[citation.material]?.id===citation.assetId?citation:undefined;
+   const qa=direct?undefined:resolvePublishedCourseQA(store,user,course.id,q),loaded=qa||direct?{files:[],unavailable:[],hit:undefined}:await loadSelected(token,q),files=loaded.files;
    if(operation.current!==token)return;
    if(!qa&&!direct&&!files.length){setFeedback('所选资料原文无法读取，请预览检查或重新上传。问题已保留。');return}
-   const hit=direct||matchDocumentSections(files,q),input={courseId:course.id,q,mode:scene[mode],sources:qa?sources:direct?[direct.material]:files.map(f=>f.material),documentHit:hit,preferDocument:!!direct};
-   const next=recordCourseChat(store,user,input);if(next===store){setFeedback('未发送，请检查课程授权和所选资料。');return}
-   setStore(s=>recordCourseChat(s,user,input));if(mounted.current){setQuestion('');setCitation(undefined);setHistoryLimit(20);if(loaded.unavailable.length)setFeedback('部分资料无法读取，已使用其余资料。');else if(!qa&&!hit)setFeedback('未匹配到资料原文，可补充章节名称或更具体的问题。');else setFeedback('当前暂无可用模型，已展示本地资料检索结果。')}
+   const hit=direct||loaded.hit,input={courseId:course.id,q,mode:scene[mode],sources:qa?sources:direct?[direct.material]:files,documentHit:hit,preferDocument:!!direct};
+   const details=await courseMemoryBodies(store,user,course.id);
+   if(operation.current!==token)return;
+   const next=recordCourseChat(store,user,input,details);if(next===store){setFeedback('未发送，请检查课程授权和所选资料。');return}
+   setStore(s=>recordCourseChat(s,user,input,details));if(mounted.current){setQuestion('');setCitation(undefined);setHistoryLimit(20);if(loaded.unavailable.length)setFeedback('部分资料无法读取，已使用其余资料。');else if(!qa&&!hit)setFeedback('未匹配到资料原文，可补充章节名称或更具体的问题。');else setFeedback('当前暂无可用模型，已展示本地资料检索结果。')}
   }catch{if(mounted.current&&operation.current===token)setFeedback('发送失败，请检查资料后重试。问题已保留。')}finally{if(operation.current===token){keepTurnRunning.current=false;activeOperation.current=false;if(mounted.current){setBusy(false);setProgress(null)}}}
  }
  function replaceQuestion(text:string){setQuestion(text);setStudyInsightDraft(undefined);setStudyInsightRefreshNeeded(false)}
@@ -282,11 +284,12 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   const token=++operation.current,controller=new AbortController();abortRef.current=controller;
   activeOperation.current=true;keepTurnRunning.current=true;setBusy(true);setFeedback('');
   try{
-   const loaded=turnMode==='学情分析'?{files:[],unavailable:[]}:await loadSelected(token);if(operation.current!==token)return;
    const contextLimits=turnMode==='出题'?{maxChars:6000,maxHits:10,excerptChars:700,maxPerSection:3}:turnMode==='批阅'?{maxChars:5000,maxHits:8,excerptChars:700,maxPerSection:2}:turnMode==='答疑'?{maxChars:5500,maxHits:8,excerptChars:700,maxPerSection:2}:{maxChars:7500,maxHits:12,excerptChars:800,maxPerSection:4};
-   const hits=turnMode==='学情分析'?[]:teachingContext(loaded.files,q,contextLimits);if(!hits.length&&turnMode!=='学情分析'){setFeedback('所选资料没有可读取的原文，请检查文件。');return}
+   const loaded=turnMode==='学情分析'?{hits:[],unavailable:[]}:await loadSelected(token,q,contextLimits);
+   if(operation.current!==token)return;
+   const hits=loaded.hits;if(!hits.length&&turnMode!=='学情分析'){setFeedback('所选资料没有可读取的原文，请检查文件。');return}
    const publishedQA=turnMode==='答疑'&&!citation?resolvePublishedCourseQA(store,user,course.id,q):undefined;
-   const messages=teachingMessages(turnMode,q,hits,turnMode==='学情分析'?[]:visibleCourseChats(store,user,course.id).filter(h=>h.sources.every(s=>sources.includes(s))),publishedQA?{question:publishedQA.qaRef.question,answer:publishedQA.answer}:undefined);
+   const messages=teachingMessages(turnMode,q,hits,turnMode==='学情分析'?[]:visibleCourseChats(store,user,course.id).filter(h=>h.sources.every(s=>selectedNames.has(s))),publishedQA?{question:publishedQA.qaRef.question,answer:publishedQA.answer}:undefined);
    const estimate=teachingQuote(messages,rates),wallet=store.personal[user.id];
    const available=wallet?Math.min(wallet.points,spendablePoints(wallet.ledger)):0;
    if(available<estimate){setFeedback('可用积分不足，预计需 '+estimate.toFixed(4)+' 积分。');return}
@@ -343,7 +346,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   if(next===store){notify('保存失败，请检查内容与课程资料授权。');return}
   setStore(next);setDraft(null);setSavedDraft(null);notify('已保存至备课笔记，仅本人可见。');
  }
- const sourceRow=(name:string)=><div className={'teach-source-row'+(sources.includes(name)?' is-selected':'')} key={name}><label><input type="checkbox" checked={sources.includes(name)} disabled={busy||!course.materialAssets?.[name]} onChange={()=>toggle(name)}/><span><FileText size={15} aria-hidden="true"/> <span>{name}{!course.materialAssets?.[name]&&<small className="teach-missing-source">未上传原文</small>}</span></span></label><button type="button" aria-label={'预览 '+name} disabled={busy||!course.materialAssets?.[name]} onClick={()=>setPreview({name})}><Eye size={14} aria-hidden="true"/> 预览</button></div>;
+ const sourceRow=(name:string)=><div className={'teach-source-row'+(selectedNames.has(name)?' is-selected':'')} key={name}><label><input type="checkbox" checked={selectedNames.has(name)} disabled={busy||!course.materialAssets?.[name]} onChange={()=>toggle(name)}/><span><FileText size={15} aria-hidden="true"/> <span>{name}{!course.materialAssets?.[name]&&<small className="teach-missing-source">未上传原文</small>}</span></span></label><button type="button" aria-label={'预览 '+name} disabled={busy||!course.materialAssets?.[name]} onClick={()=>setPreview({name})}><Eye size={14} aria-hidden="true"/> 预览</button></div>;
  function editQuestion(q:string){if(question.trim()&&question!==q&&!window.confirm('用此问题替换当前未发送的内容？'))return;replaceQuestion(q);setFeedback('');requestAnimationFrame(()=>questionRef.current?.focus())}
  function openAIQuestionReview(){
   if(question.trim()&&!window.confirm('会话输入框中已有内容。清空后选择新的出题要求吗？'))return;
@@ -378,7 +381,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
  }
  function openReviewSend(message:{time:number;a:string;sources:string[]}){
   if(!activeStudents.length)return;
-  const material=message.sources.find(name=>course.materials.includes(name))||'';
+  const material=message.sources.find(name=>materialNames.has(name))||'';
   setReviewSend({sourceTime:message.time,recipient:'全部',material,message:message.a.slice(0,1000)});
  }
  function publishReviewSend(){
@@ -392,16 +395,22 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   setReviewSend({...reviewSend,published:true,recipientCount:reviewSend.recipient==='全部'?activeStudents.length:1});
   notify(`定向复习资料已发送给 ${reviewSend.recipient==='全部'?activeStudents.length+' 位学生':'指定学生'}。`);
  }
- function toggleGroup(names:string[]){setSources(old=>names.every(n=>old.includes(n))?old.filter(n=>!names.includes(n)):[...new Set([...old,...names])])}
+ function toggleGroup(names:string[]){
+  const group=new Set(names);
+  setSources(old=>{
+   const before=new Set(old);
+   return names.every(n=>before.has(n))?old.filter(n=>!group.has(n)):[...new Set([...old,...names])];
+  });
+ }
  return <div className="teach-workspace">
   <header className="teach-heading"><div className="teach-heading-title"><span className="teach-heading-icon"><TeachIcon name="book"/></span><div><h1>教学工作台</h1><p>围绕授权课程备课、整理问答与开展教学辅助。</p></div></div>
    <div className="teach-course-context"><label><span>授课课程</span><select aria-label="教学工作台课程" disabled={busy} value={course.id} onChange={e=>onCourse(Number(e.target.value))}>{courses.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}</select></label>
    <span className="teach-class">授课班级 · {cls?.name||'未分配'}</span></div></header>
    <div className={'teach-grid'+(toolsOpen?' teach-tools-open':'')}>
    <section className="teach-panel teach-sources"><div className="kg-source-head"><h2>课程与资料</h2><KnowledgeGraphButton leaveGuard={leaveGuard} commitGraph={next=>{commitGraph(next);latestStore.current=next}} scope="course" store={store} user={user} courseId={course.id} onSource={name=>setPreview({name})}/></div><p className="teach-hint">勾选本次使用的资料 · 已选 {sources.length} / 可用 {availableSources.length}</p>
-    {!!course.materials.length&&<><input className="teach-source-search" aria-label="搜索课程资料" placeholder="搜索资料、书名或章节" value={sourceQuery} onChange={e=>setSourceQuery(e.target.value)}/><div className="teach-source-actions"><button disabled={busy||!visibleSources.some(m=>!sources.includes(m))} onClick={selectVisible}>{sourceQuery.trim()?'全选结果':'全选'}</button><button disabled={busy||!sources.length} onClick={()=>setSources([])}>清空选择</button>{sourceQuery&&<button onClick={()=>setSourceQuery('')}>清除搜索</button>}</div></>}
+    {!!course.materials.length&&<><input className="teach-source-search" aria-label="搜索课程资料" placeholder="搜索资料、书名或章节" value={sourceQuery} onChange={e=>setSourceQuery(e.target.value)}/><div className="teach-source-actions"><button disabled={busy||!visibleSources.some(m=>!selectedNames.has(m))} onClick={selectVisible}>{sourceQuery.trim()?'全选结果':'全选'}</button><button disabled={busy||!sources.length} onClick={()=>setSources([])}>清空选择</button>{sourceQuery&&<button onClick={()=>setSourceQuery('')}>清除搜索</button>}</div></>}
     <div className="teach-source-list">
-    {filteredBooks.map(b=><div className="teach-book" key={b.book}><h3>{b.book}</h3>{b.chapters.map(ch=>{const files=(books.find(x=>x.book===b.book)?.chapters.find(x=>x.chapter===ch.chapter)?.files||[]).filter(n=>!!course.materialAssets?.[n]);return <div key={ch.chapter}><div className="teach-chapter-head"><h4>{ch.chapter}</h4>{files.length>1&&<button disabled={busy} onClick={()=>toggleGroup(files)}>{files.every(n=>sources.includes(n))?'取消本章':'选择本章'}</button>}</div>{ch.files.map(sourceRow)}</div>})}</div>)}
+    {filteredBooks.map(b=><div className="teach-book" key={b.book}><h3>{b.book}</h3>{b.chapters.map(ch=>{const files=(books.find(x=>x.book===b.book)?.chapters.find(x=>x.chapter===ch.chapter)?.files||[]).filter(n=>!!course.materialAssets?.[n]);return <div key={ch.chapter}><div className="teach-chapter-head"><h4>{ch.chapter}</h4>{files.length>1&&<button disabled={busy} onClick={()=>toggleGroup(files)}>{files.every(n=>selectedNames.has(n))?'取消本章':'选择本章'}</button>}</div>{ch.files.map(sourceRow)}</div>})}</div>)}
     {!!filteredOther.length&&<div className="teach-book"><h3>其他资料</h3>{filteredOther.map(sourceRow)}</div>}
     {!!course.materials.length&&!filteredBooks.length&&!filteredOther.length&&<p className="teach-hint">没有匹配的资料，请调整搜索词。</p>}
     {!course.materials.length&&<p className="teach-hint">暂无课程资料，请先管理教材与资料并发布文件。</p>}

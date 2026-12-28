@@ -1,3 +1,4 @@
+import {waitForProject} from './project-ready.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
@@ -48,6 +49,8 @@ test('typing reuses the class report, while a new local day and a roster update 
    .reduce((sum,f)=>sum+f.ranges[0].count,0);
  }
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));
+ // Profile application work after the initial migration and render.
+ await waitForProject(page,90000);
  await page.getByRole('button',{name:/打开 AI 学情分析/}).click();
  const panel=page.locator('.teach-workspace'),input=panel.getByLabel('教学问题');
  const refresh=panel.getByRole('button',{name:'重新生成匿名摘要'});

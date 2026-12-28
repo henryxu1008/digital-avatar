@@ -47,7 +47,7 @@ export function ProductKnowledgePicker({store,user,product,onChange}:{store:Stor
    {publicCandidates.length>0&&<div className="product-knowledge-libraries"><h4>课程资料公开申请</h4><p className="muted">可申请公开本人授课课程中有权使用的资料，提交时需确认，审核通过后生效。</p>
     {publicCandidates.map(o=>{const selected=grants.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId&&g.updatedAt===o.updatedAt&&g.publicReleaseConfirmedAt);
      return <div key={o.baseId+':'+o.entryId}><span><b>{o.entry.title}</b><small>{o.baseName} · 课程资料</small></span>
-      <div className="product-knowledge-actions"><KnowledgeDocumentButton entry={o.entry}/><button type="button" onClick={()=>{if(selected){remove(o.baseId,o.entryId);return}onChange([...grants.filter(g=>g.baseId!==o.baseId||g.entryId!==o.entryId),{baseId:o.baseId,entryId:o.entryId,updatedAt:o.updatedAt,publicReleaseConfirmedAt:new Date().toISOString()}])}}>{selected?'取消公开申请':'申请公开'}</button></div>
+      <div className="product-knowledge-actions"><KnowledgeDocumentButton store={store} entry={o.entry}/><button type="button" onClick={()=>{if(selected){remove(o.baseId,o.entryId);return}onChange([...grants.filter(g=>g.baseId!==o.baseId||g.entryId!==o.entryId),{baseId:o.baseId,entryId:o.entryId,updatedAt:o.updatedAt,publicReleaseConfirmedAt:new Date().toISOString()}])}}>{selected?'取消公开申请':'申请公开'}</button></div>
      </div>})}
    </div>}
    {!!stale.length&&<div className="product-knowledge-warning" role="alert">有 {stale.length} 项授权已失效或版本变更。请核对后重新授权或移除。
@@ -55,7 +55,7 @@ export function ProductKnowledgePicker({store,user,product,onChange}:{store:Stor
      return <div className="product-knowledge-stale" key={g.baseId+':'+g.entryId}>
       <b>{current?.entry.title||'资料已停用、移除或超出授权范围'}</b>
       <small>原授权版本 · {g.updatedAt}</small>
-      {current&&<KnowledgeDocumentButton entry={current.entry} label="查看当前版本"/>}
+      {current&&<KnowledgeDocumentButton store={store} entry={current.entry} label="查看当前版本"/>}
       <div className="actions">{current&&<button type="button" aria-label={'授权此版本 '+current.entry.title} onClick={()=>onChange(grants.map(x=>x.baseId===g.baseId&&x.entryId===g.entryId?{baseId:current.baseId,entryId:current.entryId,updatedAt:current.updatedAt}:x))}>授权此版本</button>}
        <button type="button" aria-label={'移除失效选择 '+(current?.entry.title||g.updatedAt)} onClick={()=>remove(g.baseId,g.entryId)}>移除失效选择</button></div>
      </div>;
@@ -73,7 +73,7 @@ export function ProductKnowledgePicker({store,user,product,onChange}:{store:Stor
   </>}
   {!!grants.some(valid)&&<div className="product-knowledge-selected"><h4>本次授权选择</h4>
    {grants.filter(valid).map(g=>{const o=options.find(o=>o.baseId===g.baseId&&o.entryId===g.entryId)!;
-    return <div key={g.baseId+':'+g.entryId}><span>{o.entry.title}</span><KnowledgeDocumentButton entry={o.entry}/>
+    return <div key={g.baseId+':'+g.entryId}><span>{o.entry.title}</span><KnowledgeDocumentButton store={store} entry={o.entry}/>
      <button type="button" aria-label={'移除授权 '+o.entry.title} onClick={()=>remove(g.baseId,g.entryId)}>移除</button></div>;
    })}
   </div>}
@@ -85,7 +85,7 @@ export function ProductKnowledgeSummary({store,user,product,review=false}:{store
  const options=productKnowledgeOptions(store,user,product);
  return <details className="product-knowledge-summary"><summary>{review?'审核知识资料授权':'知识资料授权'} · {grants.length} 项</summary>
   {grants.map(g=>{const current=options.find(o=>o.baseId===g.baseId&&o.entryId===g.entryId),o=current?.updatedAt===g.updatedAt?current:undefined;
-   return <div key={g.baseId+':'+g.entryId}><b>{o?.entry.title||current?.entry.title||'资料不可用'}</b><small>{o?o.baseName+' · '+g.updatedAt:'授权版本已失效'}</small>{o&&review&&<KnowledgeDocumentButton entry={o.entry} label="查看授权文本"/>}</div>;
+   return <div key={g.baseId+':'+g.entryId}><b>{o?.entry.title||current?.entry.title||'资料不可用'}</b><small>{o?o.baseName+' · '+g.updatedAt:'授权版本已失效'}</small>{o&&review&&<KnowledgeDocumentButton store={store} entry={o.entry} label="查看授权文本"/>}</div>;
   })}
  </details>;
 }
