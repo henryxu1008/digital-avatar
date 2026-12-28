@@ -159,11 +159,14 @@ export async function readRecords(space:string,scope?:Access,request?:DirectoryR
 // and ownership marker commit together, so an interrupted cutover can be
 // reclaimed by the next holder of the exclusive migration lock.
 const staging='learning-stage:';
-export async function cleanStages(active?:string){
+export async function cleanStages(active?:string,migrating=false){
  if(!navigator.locks)return;
  await useTable('readwrite',async table=>{
   const keys=await promisifyRequest(table.getAllKeys(IDBKeyRange.bound(staging,staging+'\uffff'),64)) as string[];
-  const resume=active?await promisifyRequest<Migration|undefined>(table.get([active,21])):undefined;
+  // A completed v8 generation cannot own an unfinished entity upgrade.
+  // Ordinary account switches usually have no abandoned stage at all.
+  if(!keys.length)return;
+  const resume=migrating&&active?await promisifyRequest<Migration|undefined>(table.get([active,21])):undefined;
   for(const marker of keys){
    const space=marker.slice(staging.length);
    const token=await promisifyRequest(table.get(marker));

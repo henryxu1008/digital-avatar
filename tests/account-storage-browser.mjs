@@ -129,7 +129,7 @@ try{
    otherCatalog:other.personal.S001.studioTasks,attempts:current.quizAttempts.length};
  });
  assert.equal(cold.first.private,0);
- for(const io of [cold.first,cold.second]){assert.equal(io.history,0);assert.ok(io.rows<100,JSON.stringify(io));assert.ok(io.max<=64)}
+ for(const io of [cold.first,cold.second]){assert.equal(io.history,0);assert.equal(io.byKind[21]??0,0);assert.ok(io.rows<100,JSON.stringify(io));assert.ok(io.max<=64)}
  assert.deepEqual(cold.hidden,[]);assert.equal(cold.denied,undefined);assert.equal(cold.previous,false);
  assert.equal(cold.otherCatalog,undefined);assert.equal(cold.points,50000);assert.equal(cold.balance,50000);
  assert.equal(cold.count,50000);assert.equal(cold.tokens,45000);assert.ok(cold.attempts<10);

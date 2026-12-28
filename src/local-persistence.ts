@@ -202,7 +202,7 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
  }
  const original=pointer(data),{pending}=original;
  delete data.__learning;
- await cleanStages(original.space);
+ await cleanStages(original.space,original.version===6||original.version===7);
  if(original.version===5||original.version===4)return install(raw,data,actor,undefined,original);
  if(original.version===3){
   // Upgrade the visitor roster while its original account histories still
