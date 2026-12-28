@@ -1,3 +1,4 @@
+import type {ProductWindow} from './product-records.ts';
 import type {DirectoryMode} from './directory-state.ts';
 import {promisifyRequest} from 'idb-keyval';
 import type {Classroom,Store,User,Org,Course} from './identity.ts';
@@ -9,7 +10,7 @@ import {StoreConflict} from './history-storage.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import {courseLists} from './resource-fields.ts';
 
-export type DirectoryRequest={root:Store;actor:string|null;mode?:DirectoryMode};
+export type DirectoryRequest={root:Store;actor:string|null;mode?:DirectoryMode;products?:ProductWindow};
 // Resolve membership, authorization and account dependencies inside the same
 // read transaction. A page from another generation cannot extend this view.
 export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<string,Cell>,request:DirectoryRequest){
@@ -79,7 +80,7 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
    const ids=Array.from(contacts);
    for(let i=0;i<ids.length;i+=64)await Promise.all(ids.slice(i,i+64).map(id=>get('users',id)));
   }
-  if(enabled){
+  if(enabled&&mode!=='experiments'){
    for(const room of root.discussionRooms??[])if(room.ownerId===enabled.id||room.studentIds.includes(enabled.id)){
     owners.add(room.ownerId);
     for(const id of room.studentIds)owners.add(id);
@@ -90,16 +91,20 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
    }
   }
   const isolated=enabled?.role==='管理端'&&['finance','distribution','settlement','reviews'].includes(mode);
-  if(!isolated)await related('personal','shared',1,cell=>owners.add(String(directoryEntry(cell).id)));
-  for(const work of root.communityWorks??[])if(!work.serverManaged)owners.add(work.ownerId);
+  if(!isolated&&mode!=='experiments')await related('personal','shared',1,cell=>owners.add(String(directoryEntry(cell).id)));
+  if(mode!=='experiments')for(const work of root.communityWorks??[])if(!work.serverManaged)owners.add(work.ownerId);
   if(enabled&&enabled.role!=='管理端'){
    const teacher=enabled.role==='教师端',classes:Classroom[]=[];
    await related('classes',teacher?'teacherId':'studentId',enabled.id,cell=>classes.push(directoryEntry(cell).row as Classroom));
    for(const c of classes){
     orgs.add(c.orgId);
     for(const id of classTeacherIds(c))owners.add(id);
-    if(teacher)for(const id of c.studentIds)owners.add(id);
-    else for(let i=0;i<c.studentIds.length;i+=64)await Promise.all(c.studentIds.slice(i,i+64).map(id=>get('users',id)));
+    // Experiment pages fetch the visible participants and payees in their
+    // own transaction. The class ID list is sufficient for course access.
+    if(mode!=='experiments'){
+     if(teacher)for(const id of c.studentIds)owners.add(id);
+     else for(let i=0;i<c.studentIds.length;i+=64)await Promise.all(c.studentIds.slice(i,i+64).map(id=>get('users',id)));
+    }
     await related('courses','classId',c.id,cell=>{
      const course=directoryEntry(cell).row as Course;
      if(course.createdBy)owners.add(course.createdBy);
@@ -114,15 +119,13 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
    }
    for(const group of groups)await related('courses','courseGroupId',group,()=>{});
    if(enabled.role==='教师端'){
-    if(mode==='roster'||mode==='experiments'){
+    if(mode==='roster'){
      const eligible=new Set<string>();
-     if(mode==='experiments')eligible.add(enabled.orgId);
      for(const cell of cells.values())if(cell.key.startsWith('dir-classes:'))eligible.add((directoryEntry(cell).row as Classroom).orgId);
      for(const id of eligible){
       await related('orgs','parentId',id,cell=>eligible.add(String(directoryEntry(cell).id)));
       await related('users','orgId',id,()=>{});
      }
-     if(mode==='experiments')for(const id of eligible)await related('classes','orgId',id,()=>{});
     }
    }
   }

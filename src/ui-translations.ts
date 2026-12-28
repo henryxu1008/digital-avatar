@@ -1315,6 +1315,7 @@ AI 辅助验收|AI review assistant
 不关联课程|No course
 人，发布后仅所选学生收到任务。| students. Only selected students will receive the task.
 仅显示已选|Show selected only
+查看原名单|View original roster
 从当前课程授权班级中选择，发布后仅所选学生收到任务。|Select from authorized classes for this course. Only selected students will receive the task.
 全选班级|Select entire class
 全选筛选结果|Select all results

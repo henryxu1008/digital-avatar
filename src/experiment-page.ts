@@ -1,3 +1,4 @@
+import {directoryState} from './directory-state.ts';
 import {promisifyRequest} from 'idb-keyval';
 import type {Store,User,Classroom,Course} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
@@ -244,9 +245,11 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
    const path=['rows',jobScope(id)];
    if(options.roster){
     check(j.job.teacherId===user.id);
-    // Roster replacement requires all participant IDs and lock flags only.
-    // Never load the submissions, questions or evidence of the class.
-    await scanIndex<string>(table,space,path,async ids=>{ensure();await selectTasks(await taskRecords(table,space,ids),true)});
+    // A compact roster may use the existing single-page reducer. Larger
+    // assignments and partial directories load only the edited members.
+    if(!directoryState(base)?.partial&&await tableCount(table,space,path)<=64){
+     await selectTasks(await taskRecords(table,space,await indexSlice(table,space,path,0,64)),true);
+    }else state.roster=id;
    }else{
     const query=options.progressQuery?.trim().toLowerCase(),filter=options.progressStatus;
     const result=await queryPage<string>(table,space,path,options.progressPage??0,20,query||filter?async ids=>{

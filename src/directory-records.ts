@@ -1,3 +1,5 @@
+import {splitProducts} from './product-index.ts';
+import {promisifyRequest} from 'idb-keyval';
 import {emptyStatistics,seedStatistics} from './directory-statistics-store.ts';
 import type {Store} from './identity.ts';
 import type {Change} from './learning-records.ts';
@@ -22,9 +24,9 @@ function* rows(s:Store,lane:Lane):Generator<[Id,object]>{
   for(const id of Object.keys(s.personal))yield [id,s.personal[id]];
  }else for(const row of s[lane]??[])yield [row.id,row];
 }
-function record(lane:Lane,row:object){
+function record(lane:Lane,row:object,legacy=false){
  const omit=lane==='personal'?personalHot:courseLists.some(k=>k===lane)?courseHot:null;
- return omit?Object.fromEntries(Object.entries(row).filter(([k])=>!omit.has(k))):row;
+ return omit?Object.fromEntries(Object.entries(row).filter(([k])=>!omit.has(k)&&(legacy||lane!=='personal'||k!=='trainingProducts'))):row;
 }
 function equal(a:object,b:object){
  const keys=Object.keys(a);
@@ -75,11 +77,15 @@ export async function seedDirectory(table:IDBObjectStore,space:string,store:Stor
    !Array.isArray(store[lane])&&!(lane.startsWith('archived')&&store[lane]===undefined)))throw new StoreConflict();
   let rank=0;
   for(const [id,row] of rows(store,lane)){
-   const key=dirKey(lane,id),cell={key,tag:space,value:{rank:rank++,row:record(lane,row)}};
-   indexDirectory(table,space,cell);
-   table.add(cell,[space,key]);
-   batch.push(cell);
-   if(batch.length===64){await seedStatistics(table,space,statistics,batch);batch.length=0}
+   const key=dirKey(lane,id),cell={key,tag:space,value:{rank:rank++,row:record(lane,row,true)}};
+   let pending=0;
+   for(const part of lane==='personal'?splitProducts(cell):[cell]){
+    indexDirectory(table,space,part);
+    const added=table.add(part,[space,part.key]);
+    if(part.key===key)batch.push(part);
+    else if(++pending===64){await promisifyRequest(added);pending=0}
+    if(batch.length===64){await seedStatistics(table,space,statistics,batch);batch.length=0}
+   }
   }
  }
  await seedStatistics(table,space,statistics,batch);

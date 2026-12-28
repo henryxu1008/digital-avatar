@@ -1,3 +1,4 @@
+import {productReference} from './directory-state.ts';
 import {reference,textId} from './learning-summary.ts';
 import {rankDocuments} from './knowledge-rank.ts';
 import type {Store,User} from './identity.ts';
@@ -77,7 +78,7 @@ export function officialKnowledgeImpact(s:Store,id:string){
  const mountedOfficial=(s.platformAgents||[]).filter(a=>a.knowledgeIds?.includes(id));
  const mountedPersonal=Object.values(s.personal).reduce((n,p)=>n+p.avatars.filter(a=>a.officialKnowledgeIds?.includes(id)).length,0);
  const publishedOfficial=(s.platformServices||[]).filter(p=>p.published&&mountedOfficial.some(a=>a.id===p.agentId)).length;
- const publishedPersonal=Object.values(s.personal).reduce((n,p)=>n+(p.trainingProducts||[]).filter(x=>x.status==='已发布'&&x.knowledgeGrants?.some(g=>g.baseId==='official:'+id)).length,0);
+ const publishedPersonal=productReference(s,'knowledge','official:'+id)??Object.values(s.personal).reduce((n,p)=>n+(p.trainingProducts||[]).filter(x=>x.status==='已发布'&&x.knowledgeGrants?.some(g=>g.baseId==='official:'+id)).length,0);
  return {mountedOfficial:mountedOfficial.length,mountedPersonal,publishedOfficial,publishedPersonal,canDelete:!mountedOfficial.length&&!mountedPersonal};
 }
 export function officialKnowledgeIssue(s:Store,ids:string[],publicUse:boolean){

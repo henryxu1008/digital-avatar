@@ -1,3 +1,4 @@
+import {productReference} from './directory-state.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,audit} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
@@ -59,8 +60,8 @@ export function platformSkillDeletionIssue(s:Store,id:string):string{
  if(!platformSkills(s).some(k=>k.id===id))return '技能不存在或已删除。';
  const bindings=platformSkillUsage(s,id);
  if(bindings)return '仍有 '+bindings+' 个分身关联此技能，请先在对应分身的能力配置中解除关联。';
- const products=Object.values(s.personal).flatMap(p=>p.trainingProducts||[]).filter(p=>p.skillId===id&&p.status!=='已下架');
- if(products.length)return '仍有 '+products.length+' 个当前服务引用此技能，请先更换技能或处理服务。';
+ const count=productReference(s,'platform',id)??Object.values(s.personal).flatMap(p=>p.trainingProducts||[]).filter(p=>p.skillId===id&&p.status!=='已下架').length;
+ if(count)return '仍有 '+count+' 个当前服务引用此技能，请先更换技能或处理服务。';
  return '';
 }
 export function removePlatformSkill(s:Store,u:User,id:string):Store{

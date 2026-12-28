@@ -1,3 +1,6 @@
+import {productKey} from './product-index.ts';
+import {guestEntry,guestRoot} from './visitor-store.ts';
+import type {ProductWindow} from './product-records.ts';
 import {activityRoot,activityLanes,shapeKey} from './activity-records.ts';
 import {ensureActivities} from './activity-index.ts';
 import {sha256} from '@noble/hashes/sha2.js';
@@ -6,7 +9,7 @@ import {automationTurn} from './directory-automation.ts';
 import type {DirectoryMode} from './directory-state.ts';
 import {directoryLanes} from './directory-records.ts';
 import {dirKey,directoryEntry,directoryPage} from './directory-index.ts';
-import {hydrateSkillAssets} from './skill-asset-storage.ts';
+import {hydrateSkillAssets,mountSkillAssets} from './skill-asset-storage.ts';
 import {useTable} from './history-storage.ts';
 import {promisifyRequest} from 'idb-keyval';
 import {validateStore,type User} from './identity.ts';
@@ -18,7 +21,7 @@ import {randomId} from './random-id.ts';
 import {STORE_KEY,SESSION_KEY,activeUser,isFull,decodeStoredData,initialStore,migrateStoredData,type Store} from './identity.ts';
 import {assemble,coldChanged} from './learning-records.ts';
 import {accessFor,currentVisitor,catalogIncomplete,sameAccess,accountChanges,accountRoot,sharedRoot,accountView,permitted,source,totals,tokenOwners,type Access} from './account-records.ts';
-import {StoreConflict,applyPatch,discardRecords,patchFor,previewJournal,readChanges,readRecords,seedRecords,upgradeAccounts,upgradeRecords,legacyCatalog,cleanStages,finishStage,transact,values,expandProject,expandHistory,expandBodies,
+import {StoreConflict,applyPatch,discardRecords,patchFor,previewJournal,readChanges,readRecords,seedRecords,upgradeEntities,upgradeAccounts,upgradeRecords,legacyCatalog,cleanStages,finishStage,transact,values,expandProject,expandHistory,expandBodies,
  type Cell,type Patch,type Pointer} from './learning-database.ts';
 
 type Reader=Pick<Storage,'getItem'>;
@@ -49,6 +52,7 @@ export function persistStore(storage:Pick<Storage,'setItem'>,store:Store){
 
 type Notice={space:string;sequence:number;keys:string[]};
 type Session={
+ assets:Map<string,string>;
  raw:string;space:string;view:Store;cells:Map<string,Cell>;sequence:number;
  scope:Access;compact?:boolean;editingRoot?:string;queued:Patch[];journal?:string;failure?:unknown;tail:Promise<void>;needsRead?:boolean;
 };
@@ -62,12 +66,12 @@ function check(raw:string|null){
  if(localStorage.getItem(STORE_KEY)!==raw)throw new StoreConflict();
 }
 function encode(store:Store,space:string,pending?:Patch[]){
- const pointer={space,version:7,...(pending?.length?{pending:pending.map(({id})=>({id}))}:{})};
+ const pointer={space,version:8,...(pending?.length?{pending:pending.map(({id})=>({id}))}:{})};
  return JSON.stringify({...sharedRoot(store),__learning:pointer});
 }
 function pointer(data:{__learning?:Pointer}){
  const p=data.__learning;
- if(!p||(p.version!==1&&p.version!==2&&p.version!==3&&p.version!==4&&p.version!==5&&p.version!==6&&p.version!==7)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
+ if(!p||(p.version!==1&&p.version!==2&&p.version!==3&&p.version!==4&&p.version!==5&&p.version!==6&&p.version!==7&&p.version!==8)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
  if(p.version>=4&&p.pending)p.pending=p.pending.map(patch=>{
   if(patch.items)return patch;
   const raw=localStorage.getItem(journalKey(p.space,patch.id));
@@ -123,8 +127,8 @@ function publish(raw:string|null,next:string){
 function lock<T>(action:()=>Promise<T>,mode:LockMode='exclusive'):Promise<T>{
  return navigator.locks?navigator.locks.request(topic+':migration',{mode},action):action();
 }
-function open(raw:string,space:string,view:Store,scope:Access,entries:Awaited<ReturnType<typeof readRecords>>):Session{
- return {raw,space,view,scope,cells:entries.cells,sequence:entries.head.sequence,queued:[],tail:Promise.resolve()};
+function open(raw:string,space:string,view:Store,scope:Access,entries:Awaited<ReturnType<typeof readRecords>>,assets:Map<string,string>):Session{
+ return {raw,space,view,scope,assets,cells:entries.cells,sequence:entries.head.sequence,queued:[],tail:Promise.resolve()};
 }
 
 // Import into a fresh generation. A failed transaction, full LocalStorage or
@@ -133,20 +137,21 @@ function currentActor(){
  try{return sessionStorage.getItem(SESSION_KEY)}catch{return null}
 }
 async function hydrateProfiles(cells:Map<string,Cell>){
+ const assets=new Map<string,string>();
  for(const [key,cell] of cells)if(key.startsWith('dir-personal:')){
   const profile=directoryEntry(cell).row;
-  if(profile.skills||profile.trainingProducts)await hydrateSkillAssets(JSON.stringify([profile.skills,profile.trainingProducts]));
- }
+  if(profile.skills||profile.trainingProducts)await hydrateSkillAssets(JSON.stringify([profile.skills,profile.trainingProducts]),assets);
+ }else if(key.startsWith('prod:'))await hydrateSkillAssets(JSON.stringify(cell.value),assets);
+ return assets;
 }
-async function mount(raw:string,space:string,data:Store,actor:string|null,mode:DirectoryMode=''){
- const entries=await readRecords(space,undefined,{root:data,actor,mode}),scope=entries.scope!;
+async function mount(raw:string,space:string,data:Store,actor:string|null,mode:DirectoryMode='',products?:ProductWindow){
+ const entries=await readRecords(space,undefined,{root:data,actor,mode,products}),scope=entries.scope!;
  const view=accountView(data,entries.cells,scope,space,entries.head.sequence);
  // A v6 projection is already migrated. Legacy demo migrations treat absent
  // rows as deleted and must never run on a partial directory.
  validateStore(view);
  if(catalogIncomplete(view,entries.cells,scope))throw new StoreConflict();
- await hydrateProfiles(entries.cells);
- return open(raw,space,view,scope,entries);
+ return open(raw,space,view,scope,entries,await hydrateProfiles(entries.cells));
 }
 function collect(space:string,sweep?:boolean){
  if(!navigator.locks)return;
@@ -186,7 +191,7 @@ async function install(raw:string|null,store:Store,actor=currentActor(),legacy?:
  }catch(error){await discardRecords(space).catch(()=>{});throw error}
 }
 
-async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=currentActor(),mode:DirectoryMode=''){
+async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=currentActor(),mode:DirectoryMode='',products?:ProductWindow){
  check(raw);
  const data=raw===null?null:JSON.parse(raw);
  if(raw===null||!data||!Object.hasOwn(data,'__learning')){
@@ -197,7 +202,7 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
  }
  const original=pointer(data),{pending}=original;
  delete data.__learning;
- await cleanStages(original.space);
+ await cleanStages(original.space,original.version===6||original.version===7);
  if(original.version===5||original.version===4)return install(raw,data,actor,undefined,original);
  if(original.version===3){
   // Upgrade the visitor roster while its original account histories still
@@ -217,7 +222,8 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
   }finally{if(tmp)void discardRecords(tmp).catch(()=>{})}
  }
  const {space}=original;
- if(original.version===6){
+ if(original.version>=7&&activityLanes.some(k=>Object.hasOwn(data,k)))throw new StoreConflict();
+ if(original.version<8){
   // A v6 tab can still update its JSON while a suspended migration is
   // awaiting a restart. Resume only the exact root and sequence we read.
   const hash=sha256.create(),encoder=new TextEncoder();
@@ -226,29 +232,24 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
    if(end<raw.length&&/[\uD800-\uDBFF]/.test(raw[end-1]))end--;
    hash.update(encoder.encode(raw.slice(i,end)));i=end;
   }
-  await ensureActivities(space,data,()=>check(raw),bytesToHex(hash.digest()));
-  // Keep both inline and external v6 journal entries reachable until replay
-  // and validation have succeeded. If publication fails, head.last makes
-  // the same replay a no-op when the previous root is reopened.
-  for(const lane of activityLanes)delete data[lane];
- }else{
-  if(activityLanes.some(k=>Object.hasOwn(data,k)))throw new StoreConflict();
-  await ensureActivities(space,undefined,()=>check(raw));
+  const staged=await upgradeEntities(original,data,bytesToHex(hash.digest()),()=>check(raw));
+  const next=encode(data,staged.space);
+  const mounted=await mount(next,staged.space,guestRoot(activityRoot(data)),actor,mode,products);
+  if((await readChanges(space,[])).head.sequence!==staged.sequence)throw new StoreConflict();
+  return activate(raw,mounted);
  }
+ if(Object.hasOwn(data,'visitorAccounts'))throw new StoreConflict();
+ await ensureActivities(space,undefined,()=>check(raw));
  const active=raw;
  if(pending?.length){
   // A journal may belong to a different actor. Resolve version anchors
   // transactionally before selecting the post-replay memberships.
-  await mount(active,space,data,actor,mode);
+  await mount(active,space,data,actor,mode,products);
   await transact(space,pending,()=>check(active),data);
  }
- const mounted=await mount(raw,space,data,actor,mode);
+ const mounted=await mount(raw,space,data,actor,mode,products);
  check(raw);
- if(original.version===6){
-  mounted.raw=encode(data,space);
-  publish(raw,mounted.raw);
-  clearJournal(original);
- }else if(pending?.length)mounted.raw=retireJournal(raw);
+ if(pending?.length)mounted.raw=retireJournal(raw);
  return mounted;
 }
 
@@ -259,8 +260,8 @@ export function loginProjection(raw:string|null):LocalSnapshot|undefined{
  if(!raw||session)return;
  try{
   const data=JSON.parse(raw),p=pointer(data);
-  if(p.version!==7||p.pending?.length||data.creditAutomationRule?.enabled||
-    [...directoryLanes,...activityLanes].some(k=>Object.hasOwn(data,k)))return;
+  if(p.version!==8||p.pending?.length||data.creditAutomationRule?.enabled||
+    ['visitorAccounts',...directoryLanes,...activityLanes].some(k=>Object.hasOwn(data,k)))return;
   delete data.__learning;
   Object.assign(data,{users:[],orgs:[],classes:[],courses:[],personal:{},audits:[]});
   validateStore(data);
@@ -274,7 +275,7 @@ export async function loginDirectory(store:Store,by:'id'|'phone',value:string){
  if(!value)return store;
  const raw=localStorage.getItem(STORE_KEY);
  const p=raw&&JSON.parse(raw).__learning as Pointer|undefined;
- if(!p||p.version!==7)return store;
+ if(!p||p.version!==8)return store;
  const candidate=await useTable('readonly',async table=>{
   const cell=by==='id'?await promisifyRequest<Cell|undefined>(table.get([p.space,dirKey('users',value)])):
    (await directoryPage(table,p.space,'users',{by,value,limit:1})).cells[0];
@@ -292,6 +293,7 @@ export async function openLocalProject(actor=currentActor()):Promise<LocalSnapsh
    read=true;
    return load(raw,value=>{legacy=value},actor);
   });
+  mountSkillAssets(session.assets);
   if(session.raw===raw)collect(session.space,false);
   return {raw:session.raw,store:session.view,issue:null};
  }catch(e){
@@ -337,20 +339,29 @@ export async function flushLearningWrites(){
 // Scope transitions are serialized with pending settlement. An older
 // activation must never publish after a second login or a storage refresh.
 let switching=0;
-export async function selectProjectAccount(id:string|null,mode:DirectoryMode=''){
+export function selectProductWindow(products?:ProductWindow){
+ if(!session)throw new StoreConflict();
+ return selectProjectAccount(session.scope.actor,session.scope.directory?.mode,{products});
+}
+function visitorSession(){
+ try{return sessionStorage.getItem('digital-avatar-visitor')}catch{return null}
+}
+export async function selectProjectAccount(id:string|null,mode:DirectoryMode='',window?:{products?:ProductWindow}){
  const ticket=++switching;
  const previous=session;
  if(!previous||previous.failure)throw new StoreConflict();
  await flushLearningWrites();
  if(session!==previous||switching!==ticket)throw new StoreConflict();
- if(previous.scope.actor===id&&previous.scope.visitor===currentVisitor(previous.view)&&
+ const same=previous.scope.actor===id&&previous.scope.visitor===visitorSession();
+ if(!window&&same&&previous.scope.visitor===currentVisitor(previous.view)&&
   (previous.scope.directory?.mode??'')===mode)return previous.view;
  const tail=previous.tail,raw=previous.raw;
  return lock(async()=>{
-  const next=await load(raw,undefined,id,mode);
+  const next=await load(raw,undefined,id,mode,window?window.products:same?previous.scope.directory?.products:undefined);
   if(id&&!activeUser(next.view,id))throw new StoreConflict();
   if(switching!==ticket||session!==previous||tail!==previous.tail||raw!==previous.raw)throw new StoreConflict();
   session=next;
+  mountSkillAssets(next.assets);
   onRefresh?.(next.view);
   return next.view;
  });
@@ -400,7 +411,7 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
  const delta=accountChanges(s.view,next,s.cells);
  // A stale request can finish after logout but before the next projection
  // mounts. An object identity check alone still passes in that interval.
- if(delta.some(d=>d.key.startsWith('act-')||d.key.startsWith('chat-')||d.key.startsWith('doc-')||d.key.startsWith('dir-')))historyContext(s.view)?.check();
+ if(delta.some(d=>/^(guest:|prod:|roster-member:|commerce-visitor:|act-)/.test(d.key)||d.key.startsWith('chat-')||d.key.startsWith('doc-')||d.key.startsWith('dir-')))historyContext(s.view)?.check();
  for(const {key,value} of delta){
   if(/^doc-(note|entry|base|memory|settings):/.test(key)){
    // A public work or product grants a reader access to a source, never
@@ -422,7 +433,31 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
  // A changed membership can revoke editing rights without changing the
  // course row itself. Bind authorization to the original transaction too.
  const adminEdit=s.scope.actor&&activeUser(s.view,s.scope.actor)?.role==='管理端';
- if(patch&&s.scope.actor&&(adminEdit||delta.some(d=>d.key.startsWith('act-')||/^dir-(users|classes|courses|orgs):/.test(d.key)))){
+ if(patch){
+  // Pin the identities and listing used to make this decision. A suspended
+  // checkout must not settle against a disabled account or a delisted item.
+  const anchors=new Map(patch.anchors);
+  const pin=(key:string)=>{
+   const cell=s.cells.get(key);
+   if(cell)anchors.set(key,cell.tag);
+  };
+  const listing=({ownerId,productId}:{ownerId?:string;productId?:string})=>{
+   if(!ownerId||!productId||!s.cells.has(productKey(ownerId,productId)))return;
+   pin(productKey(ownerId,productId));
+   pin(dirKey('users',ownerId));
+  };
+  for(const item of delta){
+   if(item.key.startsWith('commerce-visitor:'))pin('guest:'+item.key.slice('commerce-visitor:'.length));
+   if(item.key.startsWith('prod:')){
+    const [owner]=JSON.parse(item.key.slice(5));
+    pin(dirKey('users',owner));pin(dirKey('personal',owner));
+   }
+   if(item.history?.kind==='service')for(const row of item.history.rows)listing(row as Parameters<typeof listing>[0]);
+   if(item.value&&/^act-(pageVisits|leads):/.test(item.key))listing((item.value as {row:Parameters<typeof listing>[0]}).row);
+  }
+  if(anchors.size)patch.anchors=[...anchors];
+ }
+ if(patch&&s.scope.actor&&(adminEdit||delta.some(d=>/^(act-|prod:|guest:)/.test(d.key)||/^dir-(users|classes|courses|orgs):/.test(d.key)))){
   const checks=new Map<string,string>(patch.anchors);
   const anchor=(key:string)=>{
    const row=s.cells.get(key);
@@ -456,7 +491,7 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
  // v6 no longer changes the shared JSON for directory edits, so preserve
  // their intent explicitly before paint. Awaited transactions and progress
  // updates keep their direct IndexedDB path.
- const editingDirectory=mode==='screen'&&delta.some(d=>d.key.startsWith('act-')||/^dir-(users|orgs|classes|courses|archivedCourses|archivedDemoCourses):/.test(d.key));
+ const editingDirectory=mode==='screen'&&delta.some(d=>/^(act-|prod:|guest:)/.test(d.key)||/^dir-(users|orgs|classes|courses|archivedCourses|archivedDemoCourses):/.test(d.key));
  if(mode==='journal'||editingDirectory||coldChanged(s.view,next,true)){
   const pending=patch?[...s.queued,patch]:s.queued;
   const raw=stage(s.raw,next,s.space,pending);
@@ -471,7 +506,7 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
    const old=s.view.discussionRooms?.[i];
    return r.ownerId!==old?.ownerId||r.studentIds!==old.studentIds;
   }));
- const rebuild=roomsChanged||delta.some(d=>d.key.startsWith('act-')||d.key.startsWith('commerce-')||
+ const rebuild=roomsChanged||delta.some(d=>/^(guest:|prod:|roster-member:|act-|commerce-)/.test(d.key)||
   d.key.startsWith('tokens:')&&adminEdit||d.key.startsWith('bank:')&&(adminEdit||d.history?.rows.some(row=>(row as {redeemCode?:string}).redeemCode)||d.history?.clear)||
   d.key==='doc-policy:[]'||s.scope.links.has(d.key)||
   s.scope.directory?.partial&&d.key.startsWith('dir-'));
@@ -578,10 +613,40 @@ async function commitScoped(store:Store,patch:Patch,edit?:DirectoryRootEdit,acti
  if(!actor||!activity&&actor.role!=='管理端'||!anchor||actor!==activeUser(s.view,ref.actor)||
   store.adminRoles!==s.view.adminRoles||patch.batchDraft&&(!isFull(actor)||patch.batchDraft.actor!==actor.id))throw new StoreConflict();
  const command={...patch,anchors:[...patch.anchors??[],[key,anchor.tag] as [string,string]]};
+ await writeScoped(s,command,()=>{if(s.scope.actor!==actor.id)throw new StoreConflict()},edit);
+}
+
+// Visitor registration and profile changes are available without a campus
+// account. They must never provide a general purpose unauthenticated patch.
+export async function commitGuest(store:Store,patch:Patch){
+ const s=session,ctx=historyContext(store),prior=visitorSession();
+ if(!s||!ctx||s.view!==store||patch.batchDraft||patch.rosterDraft||patch.classCourses)throw new StoreConflict();
+ ctx.check();
+ const profile=patch.items.find(i=>i.key.startsWith('guest:'));
+ if(!profile||profile.history||!profile.value)throw new StoreConflict();
+ const {row,rank}=guestEntry({key:profile.key,tag:patch.id,value:profile.value});
+ if(profile.expected===null){
+  const wallet=patch.items.find(i=>i.key==='commerce-visitor:'+JSON.stringify([row.id]));
+  const v=wallet?.value as {points:number;count:number;units:number;fingerprint:string;opening?:string}|undefined;
+  if(patch.items.length!==2||wallet?.expected!==null||!row.credential||row.status!=='启用'||
+   v?.points!==0||v.units!==0||v.count!==0||v.fingerprint!==''||v.opening!==undefined||
+   wallet.history&&(wallet.history.kind!=='visitor'||wallet.history.owner!==row.id||wallet.history.clear||wallet.history.rows.length))throw new StoreConflict();
+ }else{
+  const old=s.cells.get(profile.key);
+  if(patch.items.length!==1||!old||profile.expected!==old.tag||row.id!==ctx.visitor||row.id!==prior)throw new StoreConflict();
+  const before=guestEntry(old);
+  if(before.rank!==rank||before.row.status!==row.status||before.row.createdAt!==row.createdAt)throw new StoreConflict();
+ }
+ await writeScoped(s,patch,()=>{
+  if(visitorSession()!==prior||s.view!==store)throw new StoreConflict();
+ });
+}
+async function writeScoped(s:Session,command:Patch,authorize:()=>void,edit?:DirectoryRootEdit){
  const initial=s.raw;
  await waitForWrites(s);
  const guard=()=>{
-  if(session!==s||s.failure||s.queued.length||s.scope.actor!==currentActor()||s.scope.actor!==actor.id)throw new StoreConflict();
+  if(session!==s||s.failure||s.queued.length||s.scope.actor!==currentActor())throw new StoreConflict();
+  authorize();
   check(s.raw);
  };
  // Queue through the same tail as ordinary writes. Rejected commands are
@@ -646,7 +711,7 @@ async function refresh(s:Session,notice?:Notice){
   await waitForWrites(s);
   if(!s.needsRead&&notice&&notice.sequence<=s.sequence)return;
   const tail=s.tail,previous=s.view;
-  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1&&!notice.keys.some(k=>/^(dir-|act-|commerce-|tokens:|bank:|wallet:)/.test(k)||s.scope.courses&&s.scope.directory?.partial&&k.startsWith('catalog:')||s.scope.links.has(k)||k==='doc-policy:[]')){
+  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1&&!notice.keys.some(k=>/^(dir-|act-|guest:|prod:|roster-member:|commerce-|tokens:|bank:|wallet:)/.test(k)||s.scope.courses&&s.scope.directory?.partial&&k.startsWith('catalog:')||s.scope.links.has(k)||k==='doc-policy:[]')){
    const keys=notice.keys.filter(k=>permitted(s.scope,k));
    const {head,entries}=await readChanges(s.space,keys);
    if(s!==session||s.tail!==tail||s.view!==previous||head.sequence!==notice.sequence)return refresh(s);
@@ -655,10 +720,11 @@ async function refresh(s:Session,notice?:Notice){
    s.sequence=head.sequence;
   }else{
    const root=sharedRoot(previous) as Store;
-   const {head,cells,scope}=await readRecords(s.space,undefined,{root,actor:s.scope.actor,mode:s.scope.directory?.mode});
-   await hydrateProfiles(cells);
+   const {head,cells,scope}=await readRecords(s.space,undefined,{root,actor:s.scope.actor,mode:s.scope.directory?.mode,products:s.scope.directory?.products});
+   const assets=await hydrateProfiles(cells);
    if(s!==session||s.tail!==tail||s.view!==previous)return refresh(s);
    if(head.sequence<s.sequence||!s.needsRead&&head.sequence===s.sequence)return;
+   s.assets=assets;mountSkillAssets(assets);
    s.scope=scope!;s.cells=cells;s.sequence=head.sequence;s.needsRead=false;
   }
   check(s.raw);
@@ -695,9 +761,9 @@ export function watchProject(receive:(store:Store)=>void,issue:(kind:Issue)=>voi
    await hydrate(raw);
    await lock(async()=>{
     if(obsolete())return;
-    const fresh=await load(raw,undefined,before.scope.actor,before.scope.directory?.mode);
+    const fresh=await load(raw,undefined,before.scope.actor,before.scope.directory?.mode,before.scope.directory?.products);
     if(session!==before||before.failure)return;
-    session=fresh;receive(fresh.view);
+    session=fresh;mountSkillAssets(fresh.assets);receive(fresh.view);
    });
   }catch(error){
    if(session!==before||localStorage.getItem(STORE_KEY)!==e.newValue)return;
@@ -813,6 +879,7 @@ export async function replaceProject(before:Awaited<ReturnType<typeof replacemen
   const portable=source(store)?await portableProject(store):store;
   return install(before.raw,migrateStoredData(portable,localStorage));
  });
+ mountSkillAssets(session.assets);
  return session.view;
 }
 
@@ -878,16 +945,17 @@ export async function commitArchive(before:Awaited<ReturnType<typeof replacement
  return lock(async()=>{
   check(before.raw);
   const data=JSON.parse(raw),p=pointer(data),previous=session;
-  if((p.version!==6&&p.version!==7)||p.space!==space||p.pending||space===before.space)throw new StoreConflict();
+  if((p.version!==6&&p.version!==7&&p.version!==8)||p.space!==space||p.pending||space===before.space)throw new StoreConflict();
   delete data.__learning;
-  await ensureActivities(space,p.version===6?data:undefined,()=>check(before.raw));
-  const next=await mount(p.version===6?encode(data,space):raw,space,activityRoot(data),currentActor());
+  await ensureActivities(space,p.version===6?data:undefined,()=>check(before.raw),undefined,p.version<8?data:undefined);
+  const next=await mount(p.version<8?encode(data,space):raw,space,p.version<8?guestRoot(activityRoot(data)):data,currentActor());
   if(before.space&&before.sequence!==undefined){
    const {head}=await readChanges(before.space,[]);
    if(head.sequence!==before.sequence)throw new StoreConflict();
   }
   if(session!==previous||previous?.queued.length&&!previous.failure)throw new StoreConflict();
   session=activate(before.raw,next);
+  mountSkillAssets(next.assets);
   return next.view;
  });
 }

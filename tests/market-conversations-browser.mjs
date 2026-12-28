@@ -157,7 +157,8 @@ try{
  await p.getByRole('alert').getByText('账号或密码错误').waitFor();
  await p.getByPlaceholder('请输入密码').fill('TestPassword123');await btn('登录访客端').click();
  await p.locator('.visitor-account-trigger').filter({hasText:'手机测试'}).waitFor();
- const phoneId=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).visitorAccounts.find(v=>v.name==='手机测试').id);
+ assert.equal(await p.evaluate(()=>Object.hasOwn(JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),'visitorAccounts')),false);
+ const phoneId=(await readPersistedStore(p)).visitorAccounts.find(v=>v.name==='手机测试').id;
  await p.locator('.visitor-account-trigger').click();await btn('退出登录').click();await btn('登录').click();
  await p.getByPlaceholder('输入邮箱或账户编号').fill(phoneId);await p.getByPlaceholder('请输入密码').fill('TestPassword123');await btn('登录访客端').click();
  await p.locator('.visitor-account-trigger').filter({hasText:'手机测试'}).waitFor();

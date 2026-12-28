@@ -1,3 +1,6 @@
+import {productKey,productEntry} from './product-index.ts';
+import {directoryState} from './directory-state.ts';
+import type {Cell} from './learning-database.ts';
 import {promisifyRequest as read} from 'idb-keyval';
 import {batches,namesFor,readOperations,seek,summary} from './operations-query.ts';
 import {audience,clockRange,ops,portalKey,published,span,timeline,weekAnchor,type Bucket,type Period,type UsageReference} from './operations-projection.ts';
@@ -6,7 +9,7 @@ import type {Store,User} from './identity.ts';
 import {productsFor} from './training-commerce.ts';
 import type {ServiceUsage} from './service-policy.ts';
 export type Detail='访问'|'使用人数'|'对话'|'收益'|'咨询';
-type DetailRow={id:string;time?:number;product?:string;source?:string;status?:string;share?:number;count?:number};
+type DetailRow={id:string;time?:number;product?:string;name?:string;source?:string;status?:string;share?:number;count?:number};
 type Audience={total:number;rows:DetailRow[]};
 type ReadContext={table:IDBObjectStore;space:string;owner:string;check:()=>void;period:Period};
 const size=10;
@@ -56,7 +59,8 @@ async function metrics(ctx:ReadContext,id:string){
 }
 export function productSummary(store:Store,user:User,period:Period,product:string,page:number,signal:AbortSignal){
  const all=selectedProducts(store,user).filter(p=>!product||p.id===product);
- const products=all.slice((page-1)*productPageSize,page*productPageSize);
+ const paged=directoryState(store)?.products?.kind==='business';
+ const products=paged?all:all.slice((page-1)*productPageSize,page*productPageSize);
  return readOperations(store,user.id,'author',signal,async(table,space,check)=>{
   const ctx={table,space,owner:user.id,period,check};
   if(product&&!products.length)throw new StoreConflict();
@@ -69,6 +73,17 @@ export function productDetail(store:Store,user:User,period:Period,product:string
  const ids=new Set(selectedProducts(store,user).map(p=>p.id));
  if(product&&!ids.has(product))throw new StoreConflict();
  return readOperations(store,user.id,'author',signal,async(table,space,check):Promise<Audience>=>{
+  const labeled=async(rows:DetailRow[])=>{
+   const names=new Map<string,string>();
+   const missing=new Set(rows.flatMap(r=>r.product?[r.product]:[]));
+   await Promise.all([...missing].map(async id=>{
+    const cell=await read<Cell|undefined>(table.get([space,productKey(user.id,id)]));
+    if(!cell)return;
+    const {row}=productEntry(cell);
+    if(published(row))names.set(id,row.name);
+   }));
+   return rows.flatMap(r=>r.product&&names.has(r.product)?[{...r,name:names.get(r.product)}]:[]);
+  };
   if(kind==='使用人数')return customers({table,space,owner:user.id,period,check},product,page);
   const lane=kind==='访问'?'visit':kind==='咨询'?'lead':'market';
   const bounds=clockRange(timeline(space,lane,user.id,product),period);
@@ -76,7 +91,7 @@ export function productDetail(store:Store,user:User,period:Period,product:string
   if(!next)return {total,rows:[]};
   if(lane!=='market'){
    const rows=await read<DetailRow[]>(table.getAll(next,size));
-   return {total,rows:rows.filter(r=>ids.has(r.product!))};
+   return {total,rows:await labeled(rows)};
   }
   const refs=await read<UsageReference[]>(table.getAll(next,size));
   const rows=await Promise.all(refs.map(async ref=>{
@@ -84,7 +99,7 @@ export function productDetail(store:Store,user:User,period:Period,product:string
    if(!e||e.kind!=='service'||r.ownerId!==user.id||r.buyerId===user.id||r.courseId!==undefined)throw new StoreConflict();
    return {id:r.id,time:e.time,product:r.productId,share:r.authorShare};
   }));
-  return {total,rows:rows.filter(r=>ids.has(r.product))};
+  return {total,rows:await labeled(rows)};
  });
 }
 

@@ -1,3 +1,6 @@
+import {guestChanges,guestRoot,guestView} from './visitor-store.ts';
+import {productChanges,productView} from './product-records.ts';
+import {hydrateRosters} from './roster-records.ts';
 import {activityChanges,activityRoot,activityView} from './activity-records.ts';
 import {withCodeUses} from './points-projection.ts';
 import {codeUsage} from './credit-governance.ts';
@@ -78,7 +81,7 @@ export function accountRoot(store:Store){
 // Remove directory fields before projecting other domains. A root-only
 // edit never needs to clone the mounted accounts or course lists.
 export function sharedRoot(store:Store){
- const {personal,[codeUsage]:_,...root}=accountRoot({...directoryRoot(activityRoot(store)),personal:{}} as Store) as Store&{[codeUsage]?:unknown};
+ const {personal,[codeUsage]:_,...root}=accountRoot({...directoryRoot(activityRoot(guestRoot(store))),personal:{}} as Store) as Store&{[codeUsage]?:unknown};
  return root;
 }
 type Progress=NonNullable<LearningArtifact['studyProgress']>;
@@ -184,6 +187,8 @@ export function accountChanges(before:Store|null,next:Store,cells:Map<string,Cel
  }
  if(!legacy&&before&&source(before)){
   for(const change of directoryChanges(before,next,cells))out.push(change);
+  for(const change of productChanges(before,next,cells))out.push(change);
+  out.push(...guestChanges(before,next,cells));
   for(const change of activityChanges(before,next,cells))out.push(change);
  }
  if(!legacy)return out.concat(commerceChanges(before,next,cells),chatChanges(before,next,cells),Array.from(resourceRows(before,next,cells)));
@@ -232,6 +237,8 @@ export function accountView(cold:object,cells:Map<string,Cell>,scope:Access|null
  if(!legacy){
   const ready=resources&&cells.has('doc-policy:[]');
   if(ready)view=resourceView(view,cells,scope);
+  if(!scope)hydrateRosters(cells);
+  view=productView(guestView(view,cells),cells);
   view=chatView(commerceView(view,cells),cells,scope);
   if(ready)view=restrictResources(view,scope);
  }

@@ -3,10 +3,11 @@ import {directoryEntry,dirKey} from './directory-index.ts';
 import {entryKey,StoreConflict,type Entry} from './history-storage.ts';
 import type {Access} from './account-records.ts';
 import type {Cell} from './learning-database.ts';
-import type {Store,Lead,PageVisit,Personal,User} from './identity.ts';
-import {distributionCounts} from './credit-distribution-jobs.ts';
+import {productEntry,everPublished as published} from './product-index.ts';
+import type {Store,Lead,PageVisit,User} from './identity.ts';
+import {jobCounts} from './roster-records.ts';
 import type {ServiceUsage} from './service-policy.ts';
-import type {TrainingProduct} from './training-commerce.ts';
+export {published};
 
 export const ops=17;
 type Key=IDBValidKey[];
@@ -23,8 +24,6 @@ export const dayMS=86400000;
 export const dayIndex=(time:number)=>Math.floor(time/dayMS);
 export const clockRange=(prefix:Key,{start,end}:Period)=>IDBKeyRange.bound(
  end===Infinity?[...prefix,-Number.MAX_VALUE]:[...prefix,-end,[]],start===-Infinity?[...prefix,Number.MAX_VALUE,[]]:[...prefix,-start,[]],false,true);
-export const published=(p:TrainingProduct)=>!!p.policy&&p.policy.courseId===undefined&&
- (p.status==='已发布'||p.status==='已下架'||p.versions?.some(v=>v.status==='已发布'));
 export const empty=():Bucket=>({count:0,units:0,share:0,retained:0,paid:0,issues:0,shared:0,first:Infinity,last:-Infinity});
 export function add(total:Bucket,value:Bucket,sign=1){
  for(const field of ['count','units','share','retained','paid','issues','shared'] as const)total[field]+=sign*value[field];
@@ -185,37 +184,34 @@ async function eligible(table:IDBObjectStore,space:string,refs:{ownerId?:string;
 export function portalKey(space:string,owner:string,week:string,lane:string){return [space,ops,'portal',owner,week,lane]}
 
 async function publishIndexes(table:IDBObjectStore,space:string,items:Change[],initial:boolean,changes:Changes){
- const owners=new Set<string>(),transitions:{owner:string;id:string;n:1|-1}[]=[];
+ const owners=new Map<string,number>(),transitions:{owner:string;id:string;n:1|-1}[]=[];
  for(const {cell,old} of items){
-  if(!initial&&cell.key.startsWith('dir-users:'))owners.add(String(directoryEntry(cell.value===undefined?old!:cell).id));
-  if(!cell.key.startsWith('dir-personal:'))continue;
-  const owner=String(directoryEntry(cell.value===undefined?old!:cell).id);
-  const products=(c?:Cell)=>c?.value?(directoryEntry(c).row as Personal).trainingProducts??[]:[];
-  const prior=products(old),next=products(cell);
-  const before=new Set(prior.filter(published).map(p=>p.id)),now=new Set(next.filter(published).map(p=>p.id));
-  if(!initial){
-   // The form may have opened before another tab recorded a sale or inquiry.
-   const remaining=new Set(next.map(p=>p.id));
-   for(const {id} of prior)if(!remaining.has(id)){
-    for(const field of ['sold','consulted'])if(await read(table.getKey([space,ops,field,owner,id])))throw new StoreConflict();
-   }
+  if(!initial&&cell.key.startsWith('dir-users:')){
+   const id=String(directoryEntry(cell.value===undefined?old!:cell).id);
+   if(!owners.has(id))owners.set(id,0);
   }
-  if(!before.size&&!now.size)continue;
-  owners.add(owner);
-  for(const id of before)if(!now.has(id)){
-   table.delete([space,ops,'published',owner,id]);
-   transitions.push({owner,id,n:-1});
+  if(!cell.key.startsWith('prod:'))continue;
+  const before=old&&productEntry(old),after=cell.value===undefined?undefined:productEntry(cell);
+  const {owner,id}=after??before!;
+  if(!after&&!initial){
+   // A different tab may record a sale or inquiry after the form opened.
+   for(const field of ['sold','consulted'])if(await read(table.getKey([space,ops,field,owner,id])))throw new StoreConflict();
   }
-  for(const id of now)if(!before.has(id)){
-   table.put(true,[space,ops,'published',owner,id]);
-   if(!initial)transitions.push({owner,id,n:1});
-  }
+  const was=!!before&&!!published(before.row),now=!!after&&!!published(after.row);
+  if(was===now)continue;
+  const n=now?1:-1;
+  owners.set(owner,(owners.get(owner)??0)+n);
+  if(now)table.put(true,[space,ops,'published',owner,id]);
+  else table.delete([space,ops,'published',owner,id]);
+  if(!initial)transitions.push({owner,id,n});
  }
  // An account's enabled state changes which sellers the dashboard includes.
  // Reconcile only this author's compact weeks, never all visits or inquiries.
- await Promise.all(Array.from(owners,async owner=>{
-  const key=[space,ops,'author',owner];
-  const count=await read(table.count(span([space,ops,'published',owner])));
+ await Promise.all(Array.from(owners,async([owner,delta])=>{
+  const key=[space,ops,'author',owner],size=[space,ops,'publication-count',owner];
+  const count=(await read<number|undefined>(table.get(size))??0)+delta;
+  if(!Number.isSafeInteger(count)||count<0)throw new StoreConflict();
+  if(delta){if(count)table.put(count,size);else table.delete(size)}
   const old=!initial&&await read(table.getKey(key));
   if(!old&&!count)return;
   const userCell=await read<Cell|undefined>(table.get([space,dirKey('users',owner)]));
@@ -270,7 +266,7 @@ function distribution(table:IDBObjectStore,space:string,cell:Cell,n:1|-1){
  if(!cell.key.startsWith('act-creditDistributionJobs:'))return;
  const {rank,row}=cell.value as {rank:number;row:NonNullable<Store['creditDistributionJobs']>[number]};
  const time=Date.parse(row.updatedAt)||0;
- const counts=distributionCounts(row),status=counts.pending?'待处理':counts.failed?'失败':'成功';
+ const counts=jobCounts(cell),status=counts.pending?'待处理':counts.failed?'失败':'成功';
  for(const lane of ['job','job-'+status])
   write(table,[...timeline(space,lane),-time,rank,row.id],{id:row.id,updatedAt:row.updatedAt,counts},n);
 }
@@ -290,25 +286,7 @@ export async function projectOperations(table:IDBObjectStore,space:string,items:
  await changes.apply(table);
 }
 
-async function visitKeys(table:IDBObjectStore,range:IDBKeyRange,visit:(k:IDBValidKey[])=>void){
- let bounds=range;
- for(;;){
-  const keys=await read(table.getAllKeys(bounds,64)) as IDBValidKey[][];
-  for(const k of keys)visit(k);
-  if(keys.length<64)return;
-  bounds=IDBKeyRange.bound(keys.at(-1)!,range.upper,true,true);
- }
-}
-export async function loadCommerceCells(table:IDBObjectStore,space:string,scope:Access,cells:Map<string,Cell>){
- // Visitor profiles currently live in the shared account list. Only their
- // balance/checkpoint rows accompany it, never visitor history.
- let start=[space,'commerce-visitor:'],end=[space,'commerce-visitor:\uffff'];
- for(;;){
-  const page=await read<Cell[]>(table.getAll(IDBKeyRange.bound(start,end,true,true),64));
-  for(const row of page)cells.set(row.key,row);
-  if(page.length<64)break;
-  start=[space,page.at(-1)!.key];
- }
+export async function loadCommerceCells(table:IDBObjectStore,space:string,scope:Access,cells:Map<string,Cell>,store?:Store){
  const owners=new Set(scope.owners);
  if(scope.visitor)owners.add('visitor:'+scope.visitor);
  const keys=['commerce-presence:[]'];
@@ -337,9 +315,12 @@ export async function loadCommerceCells(table:IDBObjectStore,space:string,scope:
   const raw=cells.get('dir-users:'+JSON.stringify([scope.actor]));
   const admin=raw&&(directoryEntry(raw).row as User).role==='管理端';
   const owner=admin?'platform':scope.actor;
-  for(const field of ['consulted','sold'])await visitKeys(table,span([space,ops,field,owner]),k=>{
-   (field==='sold'?meta.sales:meta.consulted).add(saleId(owner,String(k[4])));
-  });
+  const products=admin?store?.platformServices??[]:store?.personal[owner]?.trainingProducts??[];
+  for(let i=0;i<products.length;i+=32)await Promise.all(products.slice(i,i+32).map(async({id})=>{
+   for(const field of ['consulted','sold'])if(await read(table.getKey([space,ops,field,owner,id]))){
+    (field==='sold'?meta.sales:meta.consulted).add(saleId(owner,id));
+   }
+  }));
   if(admin){
    meta.all=await read<Bucket|undefined>(table.get([...timeline(space,'service'),'sum']))??empty();
    for(const kind of ['token','media'] as const)meta[kind]=(await read<Bucket|undefined>(table.get([space,ops,'calls',kind])))?.count??0;
