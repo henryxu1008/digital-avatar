@@ -126,12 +126,20 @@ try{
    const lookup=()=>memory.memoryGovernanceRows(repo.currentProject(),admin,'S001').find(m=>m.id===id);
    const privateRow=()=>!JSON.stringify(lookup()).includes('归因')&&!lookup().learningPoint;
    const hidden=privateRow(),unapproved=await accepts(()=>move.readResource(s,lookup()));
+   const {readChanges}=await import('/src/learning-database.ts');
+   const {space}=repo.historyContext(s);
+   const refs=async()=>(await readChanges(space,['doc-refs:["S001"]'])).entries[0].value;
+   const oldCounts=await refs();
    repo.saveProject(memory.governMemory(s,admin,'S001',id,'view','核对学习记录'));
    await repo.flushLearningWrites();
    const full=await move.readResource(repo.currentProject(),lookup());
    const patch={title:full.title,content:'已更正的学习提示'};
    repo.saveProject(memory.governMemory(repo.currentProject(),admin,'S001',id,'edit','核对学习记录',patch));
    await repo.flushLearningWrites();
+   // Editing the content without moving it cannot decrement or erase
+   // any of this student's course references.
+   const counts=await refs();
+   if(!Object.keys(oldCounts).length||JSON.stringify(counts)!==JSON.stringify(oldCounts))throw Error('course references changed');
    return [hidden,unapproved,full.learningPoint,full.content,privateRow()];
   },id);
   assert.deepEqual(result,[true,false,point,'需复习：'+point,true]);

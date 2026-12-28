@@ -49,7 +49,9 @@ export function resourceAccess(s:Store,actor:string|null,links:Set<string>){
   for(const kind of ['note','memory','base','entry'])prefixes.push(prefix(kind,user.id));
   prefixes.push(key('settings',user.id));
   if(!directoryState(s)?.partial||directoryState(s)?.mode==='memory'){
-   for(const u of memoryGovernanceStudents(s,user))prefixes.push(prefix('memory',u.id));
+   // An audited edit updates the student's per-course reference counts.
+   // Read that owner's compact index with the authorized memory rows.
+   for(const u of memoryGovernanceStudents(s,user))prefixes.push(prefix('memory',u.id),key('refs',u.id));
   }
  }
  for(const grant of knowledgeLinks(s,actor??undefined)){
