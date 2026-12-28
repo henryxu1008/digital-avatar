@@ -1,7 +1,7 @@
 import {readPersistedStore,waitForStored} from './persisted-store.mjs';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import {activeUser,SESSION_KEY,STORE_KEY} from '../src/identity.ts';
 import {createRoom} from '../src/discussion-rooms.ts';
@@ -22,7 +22,7 @@ const courseItem=productsFor(s,teacher).find(p=>p.name==='课程专属提纲');
 assert.ok(courseItem,'课程商品创建失败：'+trainingDraftIssue(s,teacher,{name:'课程专属提纲',description:'课程辅导',avatarId,skillId:'builtin-outline',price:'1',policy:{category:'经济学与管理学',inputRate:'1',outputRate:'2',freeCourseIds:[],courseId:1}}));
 const courseProduct=courseItem.id;s=changeTrainingProduct(s,teacher,courseProduct,'submit');
 assert.equal(productsFor(s,teacher).find(p=>p.id===courseProduct)?.status,'已发布','课程商品发布失败：'+trainingPublishIssue(s,teacher,courseItem));
-const origin='http://127.0.0.1:4197',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4197','--strictPort'],{stdio:'ignore'});let browser;
+const server=await startDemoServer('settlement'),{origin}=server;let browser;
 async function openAs(user){
  const context=await browser.newContext({viewport:{width:1440,height:900},storageState:{
   cookies:[],origins:[{origin,localStorage:[{name:STORE_KEY,value:JSON.stringify(s)}]}],
@@ -52,7 +52,6 @@ async function sendAndReadUsage(p,button,productId){
  return saved.serviceUsage[0];
 }
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  for(const actor of [student,teacher]){
   const {context,p,errors}=await openAs(actor);
@@ -109,12 +108,12 @@ try{
  await p.locator('.cw-account').filter({hasText:teacher.id}).getByRole('checkbox').check();
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('25');await p.getByRole('button',{name:'核对发放'}).click();
  await p.getByRole('dialog',{name:'确认批量发放'}).getByRole('button',{name:'确认发放'}).click();
- await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs?.[0]?.recipients.every(r=>r.status==='success'));
+ await waitForStored(p,s=>s.creditDistributionJobs?.[0]?.role==='教师端'&&s.creditDistributionJobs[0].recipients.every(r=>r.status==='success'));
  await p.getByRole('button',{name:'访客',exact:true}).click();
  await p.locator('.cw-account').filter({hasText:'V001'}).getByRole('checkbox').check();
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('15');await p.getByRole('button',{name:'核对发放'}).click();
  await p.getByRole('dialog',{name:'确认批量发放'}).getByRole('button',{name:'确认发放'}).click();
- await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs?.[0]?.recipients.every(r=>r.status==='success'));
+ await waitForStored(p,s=>s.creditDistributionJobs?.[0]?.role==='访客端'&&s.creditDistributionJobs[0].recipients.every(r=>r.status==='success'));
  await p.getByRole('button',{name:'兑换码',exact:true}).click();
  await p.getByRole('row').filter({hasText:'DEMO-STUDY-20'}).getByRole('button',{name:'停用'}).click();
  await p.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
@@ -122,4 +121,4 @@ try{
  const saved=await readPersistedStore(p);assert.equal(saved.commissionPolicy.rate,30);assert.equal(saved.personal[teacher.id].points,1025);assert.equal(saved.visitorAccounts[0].points,115);
  assert.equal(saved.creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled,false);
  assert.deepEqual(errors,[]);await context.close();console.log('Settlement browser flows passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await server.close()}

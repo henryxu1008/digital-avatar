@@ -1,3 +1,5 @@
+import {scanSettlements} from './operations-query.ts';
+import {commerceSnapshot} from './commerce-index.ts';
 import type {ServiceBucket} from './commerce-index.ts';
 import {visitCommerce,visitAdminEntries} from './commerce-history.ts';
 import type {Store} from './identity.ts';
@@ -21,6 +23,21 @@ export function settlementSource(store:Store,userId:string,admin:boolean,range:{
   .some(name=>name.toLowerCase().includes(term));
  const indexed=term&&!dynamic&&!/\s/.test(term)?term:undefined;
  return async(visit,signal,offset)=>{
+  if(commerceSnapshot(store)){
+   if(!admin&&(models||issues))return;
+   const lane=models?(models===kindName.token?'token':models===kindName.media?'media':'model'):
+    issues?'issue':admin?'service':'seller';
+   let skip=term?offset:0;
+   await scanSettlements(store,userId,lane,range,signal,offset-skip,(e,labels)=>{
+    project.labels(labels);
+    const r=e.kind==='media'?project.media(e.data as Omit<MediaUsage,'attachment'>):e.kind==='token'?
+     project.token(e.data as TokenUsage):project.service(e.data as Parameters<typeof project.service>[0]);
+    if(!settlementMatch(r,term,admin))return;
+    if(skip){skip--;return}
+    return visit(r);
+   });
+   return;
+  }
   const all=range.start===-Infinity&&range.end===Infinity&&!term&&!issues;
   const jump=all&&admin?offset:0;
   offset-=jump;

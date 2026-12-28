@@ -146,7 +146,7 @@ try{
   return [aborted,!!issue,intact,pointer().version,!!pointer().pending,s.personal.S001.points,[...found],
    materials.materialReferenceCount(s,1,'隐藏的引用'),s.audits[0].id,/隐藏的引用|文档末尾|旧版审计|knowledgeBases|learningNotes|materialAssets|memories/.test(localStorage.getItem(root))];
  });
- assert.deepEqual(rollback,[true,true,true,6,false,43,['search'],1,'legacy-v4',false]);
+ assert.deepEqual(rollback,[true,true,true,7,false,43,['search'],1,'legacy-v4',false]);
  const reads=await a.evaluate(async()=>{
   trace();
   const s=await openStore(),rows=library(s).entries,cold={...io};
@@ -197,8 +197,9 @@ try{
   const ok=await archive.restoreBackupFile(v4,()=>true);
   sessionStorage.setItem(session,'S001');
   const s=await repo.selectProjectAccount('S001');
-  return [ok,pointer().version,[...await docs.searchResourceIds(s,library(s).entries,'独特Ω')]];
- }),[true,6,['k1599']]);
+  return [ok,pointer().version,[...await docs.searchResourceIds(s,library(s).entries,'独特Ω')],
+   materials.materialReferenceCount(s,1,'隐藏的引用'),!!s.personal.T001.learningNotes?.length];
+ }),[true,7,['k1599'],1,false]);
  const fresh=await profile(),device=await tab(fresh);
  await fresh.setOffline(true);
  const legacyFiles=await device.evaluate(async text=>{
@@ -218,7 +219,7 @@ try{
    unpinned:await idb.get(['file','shared','restore'],files)===undefined};
  },await a.evaluate(()=>v4Files.text()));
  assert.deepEqual(legacyFiles,{prompts:[4,3,3],declined:false,again:false,untouched:true,released:true,
-  ok:true,version:6,body:'original',unpinned:true});
+  ok:true,version:7,body:'original',unpinned:true});
  await fresh.close();
  console.log('v4 interrupted migration, journal, offline concurrent library edits, projection isolation, incremental lookup and restore passed',reads);
 }finally{

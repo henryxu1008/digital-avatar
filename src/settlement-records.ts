@@ -12,10 +12,11 @@ export type SettlementRow={
  model:string;points:number;share?:number;retained?:number;buyerId:string;ownerId?:string;
  fields:[string,string][];issue?:string;sessionId?:string;
 };
-export function settlementProjection(store:Store){
+export function settlementProjection(store:Store,labels?:Map<string,string>){
+ let pageNames=labels;
  const names=new Map(store.users.map(u=>[u.id,u.name]));
  for(const v of store.visitorAccounts||[])names.set('visitor:'+v.id,v.name);
- const name=(id:string)=>id==='platform'?'平台':names.get(id)||id;
+ const name=(id:string)=>id==='platform'?'平台':pageNames?.get(id)||names.get(id)||id;
  function service(r:ServiceUsage):SettlementRow{
   const incomplete=r.authorShare===undefined||r.platformRetained===undefined;
   const mismatch=!incomplete&&Math.abs(roundPoints((r.authorShare||0)+(r.platformRetained||0))-r.points)>0.0001;
@@ -32,13 +33,13 @@ export function settlementProjection(store:Store){
   id:'token:'+r.id,kind:'token',time:r.time,title:r.scene,actor:name(r.userId),buyerId:r.userId,model:r.modelName,points:r.points,
   fields:[['记录编号',r.id],['计费账户',r.account],['输入 / 输出 Token',r.inputTokens+' / '+r.outputTokens],['输入 / 输出费率',r.inputRate+' / '+r.outputRate+' 积分 / 1000 Token']]
  });
- const media=(r:MediaUsage):SettlementRow=>({
+ const media=(r:Omit<MediaUsage,'attachment'>):SettlementRow=>({
   id:'media:'+r.id,kind:'media',time:r.time,title:mediaTaskLabels[r.task],actor:name(r.userId),buyerId:r.userId,model:r.modelName,
   points:r.points,share:r.authorShare,retained:r.platformRetained,
   fields:[['记录编号',r.id],['供应商',r.provider],['用量',r.units+' '+mediaUnits[r.task]],['费率',r.rate+' 积分 / '+mediaUnits[r.task]],
    ...(r.sessionId?[['会话编号',r.sessionId] as [string,string]]:[])]
  });
- return {service,token,media};
+ return {service,token,media,labels(next?:Map<string,string>){pageNames=next}};
 }
 export function settlementRows(store:Store,userId:string,admin:boolean):SettlementRow[]{
  const user=activeUser(store,userId);

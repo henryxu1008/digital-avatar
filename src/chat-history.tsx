@@ -1,9 +1,9 @@
-import {useMemo,useState} from 'react';
+import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {Store} from './identity';
 import type {GeneralChat} from './general-conversation';
 import type {MarketConversation} from './market-conversations';
 import {chatProjection,chatBodyKey,sameChatRevision} from './chat-records';
-import {source} from './account-records';
+import {currentVisitor,source} from './account-records';
 import {translate} from './i18n';
 import {projectedChats} from './chat-references';
 import {StoreConflict} from './history-storage';
@@ -24,6 +24,14 @@ export function chatConflictMessage(error:unknown,managed:boolean){
  return translate('数据已在其他页面更新，请重新确认后操作。')+
   (managed?' '+translate('已停止等待。模型服务可能已处理请求，请核对上次请求。'):'');
 }
+function authorizedChat(store:Store,chat:Chat,info:NonNullable<ReturnType<typeof chatProjection>>){
+ const ctx=historyContext(store);
+ const mine=info.kind==='general'?store.personal[info.owner]?.generalChats:store.marketConversations;
+ if(!ctx||!mine?.some(c=>c===chat)||!(ctx.actor===info.owner||
+  info.kind==='market'&&ctx.visitor&&info.owner==='visitor:'+ctx.visitor))throw new StoreConflict();
+ ctx.check();
+ return ctx;
+}
 const pageSize=32;
 export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false){
  const info=chat&&chatProjection(chat);
@@ -33,11 +41,7 @@ export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false){
  const page=selection.id===id&&selection.count===count?selection.page:0;
  const end=count-page*pageSize,start=Math.max(0,end-pageSize);
  const request=useMemo(()=>info?.count&&chat?async(signal:AbortSignal)=>{
-  const ctx=historyContext(store);
-  const mine=info.kind==='general'?store.personal[info.owner]?.generalChats:store.marketConversations;
-  if(!ctx||!mine?.some(c=>c===chat)||!(ctx.actor===info.owner||
-   info.kind==='market'&&ctx.visitor&&info.owner==='visitor:'+ctx.visitor))throw new StoreConflict();
-  ctx.check();
+  const ctx=authorizedChat(store,chat,info);
   const keys:string[]=[];
   // An older page is display-only. Sending from that page still supplies
   // the latest turns to the model, never the currently displayed slice.
@@ -61,7 +65,25 @@ export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false){
  }:undefined,[store,chat,info,count,page,start,end]);
  const history=useHistoryRead(request);
  const ready=!history.failed&&!history.loading;
- const messages=(request?history.data?.messages??[]:chat?.messages.slice(start,end)??[]) as T['messages'];
+ // The same page appears first with optimistic messages, then as committed
+ // message references. Keep its keyed views mounted while re-reading those
+ // references. Only the display can reuse a page, never the send context.
+ const lastPage=useRef<{key:string;messages:T['messages']}|undefined>(undefined);
+ const origin=source(store);
+ const kind=chat&&'principalId' in chat?'market':'general';
+ const owner=info?.owner??(chat&&'principalId' in chat?chat.principalId:origin?.actor);
+ const pending=chat?.messages.at(-1);
+ const replyId=pending&&(pending.role==='assistant'||pending.role==='分身')?pending.id:info?.replyId;
+ const key=origin&&chat&&owner?JSON.stringify([origin.space,origin.actor,currentVisitor(store),kind,owner,chat.id,
+  chat.updatedAt,chat.archivedAt,page,count,replyId??info?.tag]):undefined;
+ let retained:T['messages']|undefined;
+ if(history.loading&&key&&key===lastPage.current?.key&&chat&&info){
+  try{authorizedChat(store,chat,info);retained=lastPage.current.messages}catch{/* hide immediately on loss of access */}
+ }
+ const messages=(request?history.data?.messages??retained??[]:chat?.messages.slice(start,end)??[]) as T['messages'];
+ useLayoutEffect(()=>{
+  if(!retained)lastPage.current=ready&&key?{key,messages}:undefined;
+ },[key,ready,messages,retained]);
  const recent=(request?history.data?.recent??[]:chat?.messages.slice(-pageSize)??[]) as T['messages'];
  const current=chat?{...chat,messages:recent} as T:undefined;
  const pages=Math.ceil(count/pageSize);

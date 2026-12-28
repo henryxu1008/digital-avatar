@@ -1,3 +1,5 @@
+import {useScheduleConflict} from './experiment-reader';
+import {experimentContext} from './experiment-context';
 import {ExperimentDialogHeader} from './experiment-dialog-header';
 import {ProfilePhoto} from './profile-photo-field';
 import {useEffect,useState} from 'react';
@@ -10,7 +12,7 @@ export function ExperimentRosterDialog({store,user,id,onClose,onSave}:{store:Sto
  const original=(store.experimentRuns||[]).filter(r=>r.assignmentId===id).map(r=>r.studentId);
  const [selected,setSelected]=useState(original),[query,setQuery]=useState(''),[onlySelected,setOnlySelected]=useState(false),[visibleLimit,setVisibleLimit]=useState(50);
  useEffect(()=>setVisibleLimit(50),[query,onlySelected]);
- const locked=new Set((store.experimentRuns||[]).filter(r=>r.assignmentId===id&&experimentRunRosterLocked(r)).map(r=>r.studentId));
+ const locked=new Set((store.experimentRuns||[]).filter(r=>r.assignmentId===id&&(experimentContext(store)?.locked.has(r.id)||experimentRunRosterLocked(r))).map(r=>r.studentId));
  const changed=JSON.stringify([...selected].sort())!==JSON.stringify([...original].sort());
  const close=()=>{if(!changed||window.confirm('名单尚未保存，确定放弃修改？'))onClose()};
  const ref=useDialogKeyboard(true,close);
@@ -18,7 +20,12 @@ export function ExperimentRosterDialog({store,user,id,onClose,onSave}:{store:Sto
  const eligible=assignment?(assignment.classIds?[...new Map(groups.flatMap(g=>g.students).map(u=>[u.id,u])).values()]:assignment.courseId===undefined?independentExperimentStudents(store,user):experimentEligibleStudents(store,assignment.courseId)):[];
  const unavailable=selected.filter(id=>!eligible.some(u=>u.id===id));
  const visible=eligible.filter(u=>(!onlySelected||selected.includes(u.id))&&[u.name,u.id,u.studentNumber,u.phone].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
- const issue=experimentRosterIssue(store,user,id,selected);
+ const duplicate=useScheduleConflict(store,user,changed&&assignment?{
+  templateId:assignment.templateId,date:assignment.dueDate,members:selected.filter(id=>!original.includes(id)).map(id=>({
+   id,courseId:groups.find(g=>g.students.some(u=>u.id===id))?.courseId??assignment.courseId
+  }))
+ }:undefined);
+ const issue=duplicate?'部分学生已有相同项目和截止日期的安排。':experimentRosterIssue(store,user,id,selected);
  const limit=assignment?.studentLimit;
  const willSettle=changed&&!!assignment?.platformRewards&&!!assignment.teacherRewardPoints&&selected.length>0&&selected.every(id=>(store.experimentRuns||[]).some(r=>r.assignmentId===assignment.id&&r.studentId===id&&r.status==='已验收'));
  const toggle=(id:string,checked:boolean)=>{if(!checked&&locked.has(id))return;setSelected(prev=>checked?[...new Set([...prev,id])]:prev.filter(x=>x!==id))};

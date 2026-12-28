@@ -1,4 +1,5 @@
 import {prependLedger} from './ledger-index.ts';
+import {experimentContext} from './experiment-context.ts';
 import {canPublishCourseWork,experimentSubmissionIssue,localDay,validTeachingDate} from './course-lifecycle.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
@@ -50,7 +51,7 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
  const openRewardPoints=unified?(input.openRewardPoints??old?.openRewardPoints??(old?.selfStudentRewardPoints||old?.selfTeacherRewardPoints||0)):undefined;
  const openClaimLimit=official?(input.openClaimLimit??old?.openClaimLimit??0):0;
  if(openRewardPoints!==undefined&&(!Number.isFinite(openRewardPoints)||openRewardPoints<0||openRewardPoints>1000000||roundPoints(openRewardPoints)!==openRewardPoints)||!Number.isSafeInteger(openClaimLimit)||openClaimLimit<0||openClaimLimit>1000000)return s;
- const openUsed=new Set((s.selfExperimentRuns||[]).filter(r=>r.templateId===old?.id).map(r=>r.studentId)).size;
+ const openUsed=experimentContext(s)?.claims.get(old?.id??'')?.open??new Set((s.selfExperimentRuns||[]).filter(r=>r.templateId===old?.id).map(r=>r.studentId)).size;
  if(official&&!(input.teacherOnly??old?.teacherOnly??false)&&openClaimLimit>0&&openClaimLimit<openUsed)return s;
  const selfStudentRewardPoints=official?(input.selfStudentRewardPoints??old?.selfStudentRewardPoints??0):0;
  const selfTeacherRewardPoints=official?(input.selfTeacherRewardPoints??old?.selfTeacherRewardPoints??0):0;
@@ -107,7 +108,9 @@ export function experimentClaimInfo(s:Store,t:ExperimentTemplate,teacherId:strin
  const official=!t.ownerId&&t.courseId===undefined;
  const claims=official?(s.experimentAssignments||[]).filter(a=>!a.demo&&a.templateId===t.id):[];
  const teachers=new Set(claims.map(a=>a.teacherId));
- return {official,used:teachers.size,claimed:teachers.has(teacherId),full:official&&t.claimLimit!==undefined&&teachers.size>=t.claimLimit,remaining:t.claimLimit===undefined?undefined:Math.max(0,t.claimLimit-teachers.size)};
+ const summary=official?experimentContext(s)?.claims.get(t.id):undefined;
+ const used=summary?.used??teachers.size;
+ return {official,used,claimed:summary?.claimed??teachers.has(teacherId),full:official&&t.claimLimit!==undefined&&used>=t.claimLimit,remaining:t.claimLimit===undefined?undefined:Math.max(0,t.claimLimit-used)};
 }
 export function experimentEligibleStudents(s:Store,courseId:number){
  const course=s.courses.find(c=>c.id===courseId),cls=s.classes.find(c=>c.id===course?.classId);
@@ -196,13 +199,14 @@ export function experimentRosterIssue(s:Store,u:User,id:string,ids?:string[]):st
  if(actor?.role!=='教师端'||!a||a.teacherId!==actor.id||a.courseId!==undefined&&!courseIds(s,actor).includes(a.courseId)||a.courseIds?.some(id=>!courseIds(s,actor).includes(id)))return '无权调整该安排。';
  if(a.courseId!==undefined&&!canPublishCourseWork(s.courses.find(c=>c.id===a.courseId))||a.dueDate<localDay())return '课程已关闭或实验已截止，无法调整名单。';
  const runs=(s.experimentRuns||[]).filter(r=>r.assignmentId===id);
- if(runs.length&&runs.every(r=>r.status==='已验收'))return '实验已全部验收，无法调整名单。';
+ const indexed=experimentContext(s)?.totals.get(id);
+ if(indexed?indexed.total>0&&indexed.total===indexed.accepted:runs.length&&runs.every(r=>r.status==='已验收'))return '实验已全部验收，无法调整名单。';
  if(ids===undefined)return;
  const unique=[...new Set(ids)],eligible=new Set((a.classIds?experimentClassOptions(s,actor,a.courseId).filter(g=>a.classIds!.includes(g.id)).flatMap(g=>g.students):a.courseId===undefined?independentExperimentStudents(s,actor):experimentEligibleStudents(s,a.courseId)).map(x=>x.id));
  if(!unique.length)return '请至少保留一名参与学生。';
  if(a.studentLimit!==undefined&&unique.length>a.studentLimit)return '所选学生超过领取时的参与人数上限。';
  if(unique.some(x=>!eligible.has(x)&&!runs.some(r=>r.studentId===x)))return '新增学生不在授权范围内或已停用。';
- if(runs.some(r=>!unique.includes(r.studentId)&&experimentRunRosterLocked(r)))return '已有学习或答疑记录的学生不可移除，请保留其任务。';
+ if(runs.some(r=>!unique.includes(r.studentId)&&(experimentContext(s)?.locked.has(r.id)||experimentRunRosterLocked(r))))return '已有学习或答疑记录的学生不可移除，请保留其任务。';
  const groups=a.classIds?experimentClassOptions(s,actor,a.courseId).filter(g=>a.classIds!.includes(g.id)):[];
  const studentCourse=(studentId:string)=>a.classIds?groups.find(g=>g.students.some(u=>u.id===studentId))?.courseId:a.courseId;
  const otherAssignments=new Map((s.experimentAssignments||[]).filter(x=>x.id!==id&&!x.demo&&x.templateId===a.templateId&&x.dueDate===a.dueDate).map(x=>[x.id,x]));
@@ -225,6 +229,8 @@ export function pendingExperimentDeadline(s:Store,u:User,id:string){
  const actor=activeUser(s,u.id),a=(s.experimentAssignments||[]).find(a=>a.id===id);
  if(a?.courseIds?.some(id=>!courseIds(s,actor||u).includes(id)||!canPublishCourseWork(s.courses.find(c=>c.id===id))))return 0;
  if(actor?.role!=='教师端'||!a||a.courseId===undefined&&a.teacherId!==actor.id||a.courseId!==undefined&&(a.platformRewards&&a.teacherId!==actor.id||!courseIds(s,actor).includes(a.courseId)||!canPublishCourseWork(s.courses.find(c=>c.id===a.courseId))))return 0;
+ const indexed=experimentContext(s)?.totals.get(id);
+ if(indexed)return (indexed.states['待开始']??0)+(indexed.states['进行中']??0)+(indexed.states['需补充']??0);
  return experimentRunsFor(s,actor).filter(r=>r.assignmentId===id&&['待开始','进行中','需补充'].includes(r.status)).length;
 }
 function experimentDeadlineConflict(s:Store,a:ExperimentAssignment,dueDate:string){
@@ -304,6 +310,8 @@ export function creditPlatformReward(s:Store,userId:string,amount:number,grantId
  return {...s,personal:{...s.personal,[userId]:{...wallet,points:roundPoints(wallet.points+amount),ledger:prependLedger(wallet.ledger,{id:stamp,amount,reason,grantId,walletKind:'赠送'})}}};
 }
 export function lastStudentForTeacherReward(s:Store,a:ExperimentAssignment,run:ExperimentRun){
+ const indexed=experimentContext(s)?.totals.get(a.id);
+ if(indexed)return indexed.total>0&&indexed.accepted+Number(run.status!=='已验收')===indexed.total;
  const runs=(s.experimentRuns||[]).filter(r=>r.assignmentId===a.id);
  return runs.length>0&&runs.every(r=>r.id===run.id||r.status==='已验收');
 }
@@ -463,7 +471,7 @@ export function deleteOfficialExperimentDraft(s:Store,u:User,id:string):Store{
  if(!actor||!canManageAdminPage(s,actor,'官方实验项目'))return s;
  const all=s.experimentTemplates||officialExperiments,row=all.find(t=>t.id===id);
  if(!row||row.ownerId||row.courseId!==undefined||officialExperimentStatus(row)!=='草稿'||row.enabled||row.versions?.length||
-  (s.experimentAssignments||[]).some(a=>a.templateId===id)||(s.selfExperimentRuns||[]).some(r=>r.templateId===id))return s;
+  experimentContext(s)?.claims.get(id)?.used||experimentContext(s)?.claims.get(id)?.open||(s.experimentAssignments||[]).some(a=>a.templateId===id)||(s.selfExperimentRuns||[]).some(r=>r.templateId===id))return s;
  return audit({...s,experimentTemplates:all.filter(t=>t.id!==id)},actor,'删除官方实验草稿 '+row.title);
 }
 export const archiveCourseExperimentTemplate=archiveExperimentTemplate;

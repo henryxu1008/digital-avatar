@@ -1,6 +1,6 @@
 import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
 import {legacySeedStore} from './legacy-demo-store.ts';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {activeUser,SESSION_KEY} from '../src/identity.ts';
@@ -11,11 +11,9 @@ s=bindSkill(s,seller,'builtin-outline',avatar,true);
 s=saveTrainingProduct(s,seller,{name:'公开咨询服务',description:'提纲辅导',avatarId:avatar,skillId:'builtin-outline',price:'1',consultationEnabled:true,policy:{category:'经济学与管理学',inputRate:'1',outputRate:'1',freeCourseIds:[]}});
 const id=productsFor(s,seller)[0].id;
 s=changeTrainingProduct(s,seller,id,'submit');s=reviewTrainingProduct(s,admin,seller.id,id,true,'通过');
-const origin='http://127.0.0.1:4196';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4196','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('service-consultation'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin+'/#/visitor');await page.evaluate(data=>localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(data)),s);await page.reload();
  const card=page.locator('.directory-card').filter({hasText:'公开咨询服务'});
@@ -24,7 +22,8 @@ try{
  await dialog.getByLabel('您的称呼').fill('测试访客');await dialog.getByLabel('联系方式',{exact:true}).fill('test@example.com');
  await dialog.getByLabel('咨询需求').fill('希望了解提纲服务');await dialog.getByRole('checkbox').check();
  await dialog.getByRole('button',{name:'提交咨询'}).click();await dialog.getByRole('status').waitFor();
- const lead=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).leads[0]);
+ const lead=(await readPersistedStore(page)).leads[0];
+ assert.equal(await page.evaluate(()=>Object.hasOwn(JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),'leads')),false);
  assert.equal(lead.productId,id);assert.equal(lead.ownerId,seller.id);assert.equal(lead.source,'智能服务卡片');
  assert.ok((await dialog.getByRole('status').textContent()).includes(lead.id));
  await dialog.getByRole('button',{name:'完成'}).click();
@@ -48,9 +47,10 @@ try{
  await detail.getByLabel('更新状态').selectOption('已完成');
  await detail.getByLabel('跟进内容').fill('咨询已解答');
  await detail.getByRole('button',{name:'保存跟进'}).click();
+ await detail.getByText('咨询已解答',{exact:true}).waitFor();
  await detail.getByRole('button',{name:'关闭详情'}).click();
  await page.getByRole('button',{name:'已完成',exact:false}).first().click();
  await page.getByRole('button',{name:'查看详情'}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('Public service consultation browser flow passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await server.close()}

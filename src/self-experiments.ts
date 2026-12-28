@@ -1,3 +1,4 @@
+import {experimentContext} from './experiment-context.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,audit} from './identity.ts';
 import {templatesFor,canFinalizeExperiment,platformRewardIssue,creditPlatformReward,openExperimentReward} from './experiments.ts';
@@ -18,7 +19,7 @@ export function selfExperimentCatalog(s:Store,u:User):ExperimentTemplate[]{
 }
 export function openExperimentClaimInfo(s:Store,t:ExperimentTemplate,userId:string){
  const records=(s.selfExperimentRuns||[]).filter(r=>r.templateId===t.id);
- const used=new Set(records.map(r=>r.studentId)).size,limit=t.openClaimLimit||undefined;
+ const used=experimentContext(s)?.claims.get(t.id)?.open??new Set(records.map(r=>r.studentId)).size,limit=t.openClaimLimit||undefined;
  return {used,limit,full:!!limit&&used>=limit,own:records.find(r=>r.studentId===userId)};
 }
 export function startSelfExperiment(s:Store,u:User,templateId:string):Store{

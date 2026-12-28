@@ -2,8 +2,8 @@ import {useMemo} from 'react';
 import type {Store} from './identity';
 import type {MediaUsage} from './media-billing';
 import {HistoryReadStatus,useHistoryRead} from './history-list';
-import {buyerService,visitCommerce,exactServiceBuckets} from './commerce-history';
-import {mediaTotal,serviceBuckets} from './commerce-index';
+import {buyerService,visitCommerce} from './commerce-history';
+import {mediaTotal} from './commerce-index';
 
 export function useMediaPage(store:Store,principal:string,page:number,size:number,enabled:boolean,course?:number,library?:Set<number>){
  const total=enabled?mediaTotal(store,principal,course,library):0;
@@ -30,12 +30,4 @@ export function ServiceReceipt({store,principal,id,compact}:{store:Store;princip
  if(!usage)return result.failed?<HistoryReadStatus {...result}/>:null;
  return <><small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>
   {!compact&&usage.fallbackFrom&&<small className="muted">已从 {usage.fallbackFrom} 切换至 {usage.modelProvider} · {usage.modelName} · {usage.fallbackReason}</small>}</>;
-}
-
-export function useServiceBuckets(store:Store,principal:string,admin:boolean,start=-Infinity,end=Infinity){
- const compact=useMemo(()=>serviceBuckets(store,start,end,admin?undefined:principal),[store,start,end,admin,principal]);
- const request=useMemo(()=>compact?undefined:(signal:AbortSignal)=>exactServiceBuckets(store,principal,admin,start,end,signal),
-  [compact,store,principal,admin,start,end]);
- const result=useHistoryRead(request);
- return {buckets:compact??result.data??[],status:result.loading||result.failed?<HistoryReadStatus {...result}/>:null};
 }

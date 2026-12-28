@@ -1,3 +1,4 @@
+import {activityLanes} from './activity-records.ts';
 import {courseFields,courseLists,privateFields} from './resource-fields.ts';
 import type {Ledger,Personal,Store} from './identity.ts';
 
@@ -32,7 +33,7 @@ const accountFields=new Set([...privateFields,'points','ledger','studioTasks','l
 const visitorFields=new Set(['points','ledger']);
 const progressField=new Set(['studyProgress']);
 
-const sharedFields=new Set([...rootFields,'users','orgs','classes','audits']);
+const sharedFields=new Set([...rootFields,...activityLanes,'users','orgs','classes','audits']);
 export function coldChanged(a:Store,b:Store,directory=false):boolean{
  if(differs(a,b,directory?sharedFields:rootFields))return true;
  if(a.visitorAccounts!==b.visitorAccounts&&(a.visitorAccounts?.length!==b.visitorAccounts?.length||

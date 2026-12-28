@@ -1,13 +1,12 @@
 import {readPersistedStore} from './persisted-store.mjs';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
-const origin='http://127.0.0.1:4271';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4271','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('visitor-profile');
+const {origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const context=await browser.newContext(),page=await context.newPage();
  const button=name=>page.getByRole('button',{name,exact:true});
  await page.goto(origin+'/#/visitor');
@@ -55,4 +54,4 @@ try{
  assert.equal(await page.locator('.visitor-profile-initial img').count(),0);
  assert.equal(await page.locator('.visitor-header-avatar img').count(),0);
  console.log('Visitor profile editing passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

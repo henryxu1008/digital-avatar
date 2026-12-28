@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store} from './identity';
-import {STORE_KEY} from './identity';
+import {receiptFor} from './lead-query';
 import type {ConsultationInput} from './consultation';
 import {validateConsultation} from './consultation';
 import {createServiceLead,publicServiceConsultation} from './service-consultation';
@@ -34,20 +34,20 @@ export function ServiceConsultationDialog({store,setStore,selection,actorId,onCl
  const changed=!service||service.product.updatedAt!==version||actorId===ownerId;
  useEffect(()=>{
   if(!pending)return;
-  const saved=(store.leads||[]).find(l=>l.ownerId===ownerId&&l.productId===productId&&l.requestId===pending);
-  if(saved){setReceipt(saved.id);setError('')}else setError('服务状态已变化，咨询未提交，请重新选择服务。');
-  setPending('');
- },[pending,store,ownerId,productId]);
- useEffect(()=>{
-  if(!receipt)return;
-  // The application persists its store after rendering. Verify the receipt
-  // after that effect, including storage quota and conflict failures.
+  let active=true;
   const timer=window.setTimeout(()=>{
-   try{const data=JSON.parse(localStorage.getItem(STORE_KEY)||'null');setPersisted(!!data?.leads?.some((l:{id:string})=>l.id===receipt))}
-   catch{setPersisted(false)}
+   void receiptFor(ownerId,productId,pending).then(id=>{
+    if(!active)return;
+    if(id){setReceipt(id);setPersisted(true);setError('')}
+    else setError('服务状态已变化，咨询未提交，请重新选择服务。');
+    setPending('');
+   }).catch(()=>{
+    if(!active)return;
+    setPersisted(false);setPending('');setError('提交失败，请重试。');
+   });
   },0);
-  return()=>window.clearTimeout(timer);
- },[receipt]);
+  return()=>{active=false;window.clearTimeout(timer)};
+ },[pending,ownerId,productId]);
  const close=()=>{if(!receipt&&(input.name||input.contact||input.need||input.consent)&&!window.confirm('放弃尚未提交的咨询？'))return;onClose()};
  const ref=useDialogKeyboard(true,close);
  function submit(e:React.FormEvent){

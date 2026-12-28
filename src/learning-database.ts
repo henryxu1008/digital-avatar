@@ -1,3 +1,8 @@
+import {ensureActivities,updateActivities} from './activity-index.ts';
+import {experimentCourseUsed} from './experiment-projection.ts';
+import {loadActivities} from './activity-records.ts';
+import {readCodeUses} from './points-projection.ts';
+import {loadCommerceCells} from './operations-projection.ts';
 import {loadDirectory,type DirectoryRequest} from './directory-load.ts';
 import {seedDirectory} from './directory-records.ts';
 import {updateDirectoryStatistics} from './directory-statistics-store.ts';
@@ -17,7 +22,7 @@ import {promisifyRequest} from 'idb-keyval';
 import {mergeCatalogReferences} from './catalog-references.ts';
 import {mergeOrder,type Change} from './learning-records.ts';
 import {accountChanges,accountView,sharedRoot,ownerTypes,linkedTask,source,restoreHistory,type Access} from './account-records.ts';
-import {useTable,indexHistoryEntry,writeHistory,validateReceipts,archiveRows,StoreConflict} from './history-storage.ts';
+import {useTable,indexHistoryEntry,writeHistory,type HistoryChange,validateReceipts,archiveRows,StoreConflict} from './history-storage.ts';
 export {learningDB,StoreConflict} from './history-storage.ts';
 import {summarize,reference,type IndexedRow} from './learning-summary.ts';
 import type {Classroom,Store} from './identity.ts';
@@ -28,7 +33,7 @@ import type {Classroom,Store} from './identity.ts';
 export const catalogPageSize=64,detailPageSize=10;
 export type Cell={key:string;tag:string;value:unknown};
 export type Patch={id:string;sequence?:number;classCourses?:[string,number][];batchDraft?:{actor:string;revision:string};anchors?:[string,string][];items:(Change&{expected:string|null;order?:unknown})[]};
-export type Pointer={version:1|2|3|4|5|6;space:string;pending?:Patch[]};
+export type Pointer={version:1|2|3|4|5|6|7;space:string;pending?:Patch[]};
 type Head={sequence:number;last:string;stage?:string;layout?:2|3|4|5|6};
 function range(space:string){return IDBKeyRange.bound([space],[space,[]])}
 function readHead(table:IDBObjectStore,space:string){
@@ -85,27 +90,39 @@ export async function readRecords(space:string,scope?:Access,request?:DirectoryR
    if(head.layout!==6)throw new StoreConflict();
    const data=await loadDirectory(table,space,cells,request);
    scope=accessFor(data,request.actor);
+   const references=new Set<number>();
+   for(const id of scope.courses??[])if(await experimentCourseUsed(table,space,id))references.add(id);
+   await loadActivities(table,space,cells,!!scope.directory?.partial,head.sequence,references);
+   await readCodeUses(table,space,cells,request.root);
   }
   if(scope&&(head.layout===5||head.layout===6)){
    // Only the small shared balances/counters are needed across owners.
    // The JSON tuple prefix includes the separator to disambiguate IDs.
-   let ranges=['presence:','commerce-',...chatPrefixes(scope),...scope.resources??[]];
+   let ranges=['presence:',...chatPrefixes(scope),...scope.resources??[]];
+   if(request)await loadCommerceCells(table,space,scope,cells);
+   else ranges.push('commerce-');
    const accounts=['wallet:','bank:','tokens:','references:','catalog:'];
-   if(scope.directory?.partial){
+   if(scope.directory){
     ranges=ranges.filter(p=>p!=='doc-refs:'&&p!=='chat-refs:');
-    accounts.push('doc-refs:','chat-refs:');
-    if(scope.courses){
-     for(const k of await courseEvidenceKeys(table,space,scope.courses))ranges.push(k);
-     await loadCourseLinks(table,space,scope.courses,cells);
+    // Other owners' quiz, token, chat and document history is not needed
+    // to present a profile. A teacher also gets the exact course evidence
+    // needed for deletion guards, regardless of current class membership.
+    const profile=['wallet:','bank:','catalog:'];
+    const personal=['tokens:','references:','doc-refs:','chat-refs:'];
+    // A material may still be referenced by a different, unmounted
+    // account. Include the reference indexes for the visible courses
+    // without opening other owners' documents, answers or conversations.
+    const evidence=scope.courses??new Set<number>();
+    if(!scope.courses&&!scope.directory.partial)for(const cell of cells.values()){
+     if(cell.key.startsWith('dir-courses:'))evidence.add(Number(directoryEntry(cell).id));
     }
-    // Include historic model calls even after a user left the directory.
-    if(scope.allTokenUsage)ranges.push('tokens:');
-    for(const id of scope.wallets??[]){
-     const suffix=JSON.stringify([id]);
-     ranges.push('wallet:'+suffix,'bank:'+suffix);
-    }
+    if(evidence.size)for(const k of await courseEvidenceKeys(table,space,evidence))ranges.push(k);
+    if(scope.courses)await loadCourseLinks(table,space,scope.courses,cells);
     for(const k of cells.keys())if(k.startsWith('dir-personal:')){
-     for(const prefix of accounts)ranges.push(prefix+k.slice('dir-personal:'.length));
+     const suffix=k.slice('dir-personal:'.length);
+     for(const prefix of profile)ranges.push(prefix+suffix);
+     if(scope.owners.has(JSON.parse(suffix)[0]))for(const prefix of personal)ranges.push(prefix+suffix);
+     else if(scope.resetSummary)ranges.push('references:'+suffix,'chat-refs:'+suffix);
     }
    }else ranges.push(...accounts);
    for(const id of scope.owners)for(const kind of ownerTypes){
@@ -183,7 +200,7 @@ async function writeGeneration(space:string,fill:(table:IDBObjectStore,head:Head
 }
 async function seedNewDomains(table:IDBObjectStore,space:string,store:Store,put:(cell:Cell)=>void){
  const cells=new Map<string,Cell>();
- for(const {key,value,history} of commerceChanges(null,store,cells)){
+ for(const {key,value,history} of commerceChanges(null,store,cells,true)){
   if(history)await writeHistory(table,space,0,history,true);
   put({key,tag:space,value});
  }
@@ -200,8 +217,8 @@ export async function seedResources(table:IDBObjectStore,space:string,store:Stor
   if(++n%16===0)await promisifyRequest(table.count([space,key]));
  }
 }
-export function seedRecords(space:string,store:Store,legacy?:Legacy){
- return writeGeneration(space,async(table,_head,put)=>{
+export async function seedRecords(space:string,store:Store,legacy?:Legacy){
+ const head=await writeGeneration(space,async(table,_head,put)=>{
   let n=0;
   const batches=new Set<string>();
   for(const {key,value,history} of accountChanges(null,store,new Map(),true)){
@@ -220,6 +237,8 @@ export function seedRecords(space:string,store:Store,legacy?:Legacy){
   await seedResources(table,space,store);
   await seedDirectory(table,space,store);
  });
+ await ensureActivities(space,store);
+ return head;
 }
 // Keep the v3 physical ordering, tags and transaction sequence. Rebuild
 // derived keys instead of copying addresses pointing at the old generation.
@@ -269,6 +288,7 @@ export async function upgradeAccounts(old:string,space:string,store:Store,pendin
   if(previous.layout!==5)await seedResources(table,space,store);
   await seedDirectory(table,space,store,head.sequence);
  });
+ await ensureActivities(space,store,guard);
  if(pending.length){
   // v5 metadata-only edits point to unchanged bodies. Rebind copies of
   // their references, never the recoverable journal in the old generation.
@@ -434,7 +454,6 @@ export async function transact(space:string,patches:Patch[],guard:()=>void,store
    const merged:Change[]=[],summaries:Cell[]=[];
    for(const patch of patches.slice(from)){
     if(!patch.id||!Array.isArray(patch.items)||patch.sequence!==undefined&&patch.sequence!==head.sequence)throw new StoreConflict();
-    const batches=new Set<string>();
     if(patch.batchDraft){
      // The selection and the receipt share the entity transaction. An
      // aborted attempt must leave the exact same draft available to retry.
@@ -454,7 +473,8 @@ export async function transact(space:string,patches:Patch[],guard:()=>void,store
       if(!anchor||anchor.tag!==tag)throw new StoreConflict();
      }));
     }
-    const directory:{cell:Cell;old?:Cell}[]=[];
+    const directory:{cell:Cell;old?:Cell}[]=[],changes:typeof directory=[];
+    const history:HistoryChange[]=[];
     const addedReferences=new Set<number|string>();
     for(let offset=0;offset<patch.items.length;offset+=catalogPageSize){
      const items=patch.items.slice(offset,offset+catalogPageSize);
@@ -464,10 +484,11 @@ export async function transact(space:string,patches:Patch[],guard:()=>void,store
       const row=resolveItem(patch.id,item,old[i],patch),{key,value,tag}=row;
       const prior=old[i];
       indexDirectory(table,space,row,prior,addedReferences);
+      changes.push({cell:row,old:prior});
       if(key.startsWith('dir-'))directory.push({cell:row,old:prior});
       if(prior&&documentId(key)&&!(resourceId(key)&&reference(value)))await removeDocument(table,space,key);
       if(tag!==patch.id)merged.push({key,value});
-      if(item.history)await writeHistory(table,space,head.sequence+1,item.history,false,batches);
+      if(item.history)history.push(item.history);
       if(value===undefined){
        linkAsset(table,space,key,undefined,prior?.value);
        table.delete([space,key]);
@@ -480,6 +501,7 @@ export async function transact(space:string,patches:Patch[],guard:()=>void,store
     }
     if(directory.length||addedReferences.size)await verifyDirectory(table,space,directory,addedReferences);
     await updateDirectoryStatistics(table,space,directory,head.sequence);
+    await updateActivities(table,space,changes,history,head.sequence,store);
     await verifyResources(table,space,patch,store,guard);
     guard();
     head.sequence++;head.last=patch.id;

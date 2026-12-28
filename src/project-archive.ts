@@ -1,3 +1,4 @@
+import {activityLanes,activityRow,shapeKey} from './activity-records.ts';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import {promisifyRequest} from 'idb-keyval';
@@ -51,9 +52,10 @@ function parse(line:string){
 function root(raw:unknown){
  ensure(id(raw));
  const data=parse(raw),p=data?.__learning;
- ensure(supportedLayout(p?.version)&&id(p.space)&&Object.keys(p).length===2&&!Object.hasOwn(data,'__skillAssets'));
+ ensure((supportedLayout(p?.version)||p?.version===7)&&id(p.space)&&Object.keys(p).length===2&&!Object.hasOwn(data,'__skillAssets'));
  ensure([data.works,data.models,data.notices].every(Array.isArray));
- if(p.version===6){
+ if(p.version===7)for(const lane of activityLanes)ensure(!Object.hasOwn(data,lane));
+ if(p.version>=6){
   for(const k of directoryLanes)ensure(!Object.hasOwn(data,k));
  }else ensure([data.users,data.orgs,data.classes,data.courses,data.audits].every(Array.isArray)&&object(data.personal));
  // A second copy of a hot collection in the shared root can override the
@@ -127,7 +129,10 @@ async function* scan(snapshot:Snapshot){
 // Ordered catalog and body ranges have the same relative key order. Comparing
 // these two small streaming digests detects missing bodies and stale tags
 // across arbitrary batch boundaries, without holding an ID set in memory.
-function verifier(space:string,head:Head,expectedDirectoryRows:unknown){
+function verifier(space:string,head:Head,expectedDirectoryRows:unknown,version:number,expectedActivities:unknown){
+ const active=version===7;
+ ensure(active?Number.isSafeInteger(expectedActivities):expectedActivities===undefined);
+ let activities=0,shape=false;
  if(head.layout===6)ensure(typeof expectedDirectoryRows==='number'&&Number.isSafeInteger(expectedDirectoryRows)&&expectedDirectoryRows>=0);
  else ensure(expectedDirectoryRows===undefined);
  let directoryRows=0;
@@ -169,6 +174,17 @@ function verifier(space:string,head:Head,expectedDirectoryRows:unknown){
   }
   const body=key[1]===0,k=body?key[2]:key[1];
   ensure(key.length===(body?3:2)&&id(k)&&value.key===k&&id(value.tag)&&value.value!==undefined);
+  if(k===shapeKey){
+   ensure(active&&!body&&!shape&&Array.isArray(value.value)&&value.value.every(lane=>activityLanes.includes(lane)));
+   shape=true;
+   return;
+  }
+  if(k.startsWith('act-')){
+   ensure(active&&!body);
+   try{activityRow(value as unknown as Cell)}catch{throw invalidArchive()}
+   activities++;
+   return;
+  }
   if(k.startsWith('dir-')){
    ensure(!body&&head.layout===6);
    let entry:ReturnType<typeof directoryEntry>;
@@ -241,6 +257,7 @@ function verifier(space:string,head:Head,expectedDirectoryRows:unknown){
  return {row,assets,track(line:string){for(const key of skillAssetKeys(line))assets.add(key)},
   finish(){
    endThread();
+   ensure(!active||shape&&activities===expectedActivities);
    if(head.layout===6){
     ensure(directoryRows===expectedDirectoryRows);
     ensure(bytesToHex(courses.digest())===bytesToHex(materials.digest()));
@@ -323,10 +340,12 @@ async function* records(snapshot:Snapshot,report?:(missing:number)=>void){
  const {raw,space}=snapshot;
  const pointer=root(raw).__learning;
  const head=await useTable('readonly',t=>checkRevision(t,snapshot));
- ensure(pointer.space===space&&pointer.version===head.layout);
+ ensure(pointer.space===space&&(pointer.version===7?6:pointer.version)===head.layout);
  const directoryRows=head.layout===6?await useTable('readonly',t=>promisifyRequest(
   t.count(IDBKeyRange.bound([space,'dir-'],[space,'dir-\uffff'])))):undefined;
- const check=verifier(space,head,directoryRows),hash=sha256.create();
+ const activityRows=pointer.version===7?await useTable('readonly',t=>promisifyRequest(
+  t.count(IDBKeyRange.bound([space,'act-'],[space,'act-\uffff'])))):undefined;
+ const check=verifier(space,head,directoryRows,pointer.version,activityRows),hash=sha256.create();
  let count=0;
  function line(record:unknown[],asset=false){
   const text=JSON.stringify(record)+',\n';
@@ -342,7 +361,7 @@ async function* records(snapshot:Snapshot,report?:(missing:number)=>void){
  }
  const files=new Map<string,string>(),courses=new Map<string,string>();
  let missing=0;
- yield chunk(header+line(['root',raw,{...head,chatFiles:1,courseFiles:1,directoryRows}]));
+ yield chunk(header+line(['root',raw,{...head,chatFiles:1,courseFiles:1,directoryRows,activityRows}]));
  for await(const batch of scan(snapshot)){
   let text='';
   for(const [key,value] of batch){
@@ -587,8 +606,8 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
   hash.update(encoder.encode(header));
   const first=await read(),[type,raw,saved]=record(first);
   ensure(type==='root');
-  const data=root(raw),head=headOf(saved),check=verifier(data.__learning.space,head,saved.directoryRows);
-  ensure(data.__learning.version===head.layout);
+  const data=root(raw),head=headOf(saved),check=verifier(data.__learning.space,head,saved.directoryRows,data.__learning.version,saved.activityRows);
+  ensure((data.__learning.version===7?6:data.__learning.version)===head.layout);
   if(head.layout>=5)ensure(saved.courseFiles===1);
   check.track(first);
   data.__learning.space=space;

@@ -1,3 +1,4 @@
+import {metaKey,saleId,type CommerceMeta} from './operations-projection.ts';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import type {Store} from './identity.ts';
@@ -17,7 +18,7 @@ type MediaIndex={count:number;units:number;courses:Record<number,number>;library
 type Totals={count:number;units:number;share:number;retained:number};
 export type ServiceBucket=Totals&{first:number;last:number;paid:number;issue:boolean;ownerId:string;buyerId:string;productId:string;course:boolean};
 type ServiceIndex=Totals&{buckets:Record<string,ServiceBucket>;products:Record<string,Totals>;courses:Record<number,Record<string,{count:number;time:string}>>};
-type Indexes={service:Map<string,ServiceIndex>;media:Map<string,MediaIndex>;visitor:Map<string,VisitorIndex>};
+type Indexes={meta?:CommerceMeta;service:Map<string,ServiceIndex>;media:Map<string,MediaIndex>;visitor:Map<string,VisitorIndex>};
 const indexes=Symbol('commerce');
 type Indexed=Store&{[indexes]?:Indexes};
 const key=(kind:CommerceKind,id:string)=>'commerce-'+kind+':'+JSON.stringify([id]);
@@ -70,12 +71,12 @@ export function addServiceBucket(buckets:Record<string,ServiceBucket>,r:ServiceU
  bucket.issue||=r.authorShare===undefined||r.platformRetained===undefined||
   Math.abs(units(r.authorShare+r.platformRetained)/10000-r.points)>0.0001;
 }
-function service(old:ServiceIndex|undefined,rows:ServiceUsage[]){
- const next:ServiceIndex={...old??emptyTotals(),buckets:{...old?.buckets},products:{...old?.products},courses:{...old?.courses}};
+function service(old:ServiceIndex|undefined,rows:ServiceUsage[],compact:boolean){
+ const next:ServiceIndex={...old??emptyTotals(),buckets:compact?{}:{...old?.buckets},products:{...old?.products},courses:{...old?.courses}};
  const now=Date.now();
  for(const r of rows){
   accumulate(next,r);
-  addServiceBucket(next.buckets,r,old?.buckets);
+  if(!compact)addServiceBucket(next.buckets,r,old?.buckets);
   const id=JSON.stringify([r.ownerId,r.productId]);
   let p=next.products[id];
   if(!p)p=next.products[id]=emptyTotals();
@@ -122,13 +123,13 @@ function groups<T>(rows:T[],owner:(row:T)=>string){
  return byId;
 }
 
-export function commerceChanges(before:Store|null,next:Store,cells:Map<string,Cell>):Change[]{
+export function commerceChanges(before:Store|null,next:Store,cells:Map<string,Cell>,compact=cells.has(metaKey)):Change[]{
  const out:Change[]=[];
  if(!before)out.push({key:shapeKey,value:{media:!!next.mediaUsage,service:!!next.serviceUsage}});
  if(before?.serviceUsage!==next.serviceUsage){
   for(const [owner,g] of groups(prefix(before?.serviceUsage,next.serviceUsage),r=>r.buyerId)){
    const k=key('service',owner);
-   out.push({key:k,value:service(cells.get(k)?.value as ServiceIndex|undefined,g.rows),history:{kind:'service',owner,...g}});
+   out.push({key:k,value:service(cells.get(k)?.value as ServiceIndex|undefined,g.rows,compact),history:{kind:'service',owner,...g}});
   }
  }
  if(before?.mediaUsage!==next.mediaUsage){
@@ -159,7 +160,7 @@ export function commerceOwners(cells:Map<string,Cell>,kind:CommerceKind){
  return owners;
 }
 export function commerceView(view:Store,cells:Map<string,Cell>):Store{
- const maps:Indexes={visitor:new Map(),media:new Map(),service:new Map()};
+ const maps:Indexes={meta:cells.get(metaKey)?.value as CommerceMeta|undefined,visitor:new Map(),media:new Map(),service:new Map()};
  for(const kind of ['visitor','media','service'] as const)for(const owner of commerceOwners(cells,kind)){
   const index=cells.get(key(kind,owner))!.value as VisitorIndex&MediaIndex&ServiceIndex;
   if(!Number.isSafeInteger(index?.count)||index.count<0)throw new StoreConflict();
@@ -219,14 +220,20 @@ export function commerceRestore(view:Store,cells:Map<string,Cell>,records:Entry[
  return full;
 }
 
+export function commerceSnapshot(store:Store){return (store as Indexed)[indexes]?.meta}
+export function productConsulted(store:Store,ownerId:string,productId:string){
+ return !!commerceSnapshot(store)?.consulted.has(saleId(ownerId,productId));
+}
 export function commerceCourseReferenced(store:Store,courseId:number,kind?:'service'|'media'){
  const projected=(store as Indexed)[indexes];
  if(!projected)return false;
+ if(!kind&&projected.meta?.courses.has(courseId))return true;
  return (!kind||kind==='service')&&[...projected.service.values()].some(s=>!!s.courses[courseId])||
   (!kind||kind==='media')&&[...projected.media.values()].some(s=>!!s.courses[courseId]);
 }
 export function serviceProductUsed(store:Store,ownerId:string,productId:string,buyerId?:string){
  const k=JSON.stringify([ownerId,productId]);
+ if(!buyerId&&commerceSnapshot(store)?.sales.has(k))return true;
  const map=(store as Indexed)[indexes]?.service;
  if(map)for(const [buyer,v] of map)if((!buyerId||buyer===buyerId)&&v.products[k])return true;
  return !!store.serviceUsage?.some(x=>x.ownerId===ownerId&&x.productId===productId&&(!buyerId||x.buyerId===buyerId));
@@ -236,7 +243,9 @@ export function serviceActivity(store:Store,studentId:string,courseId:number){
 }
 export function serviceTotals(store:Store,id:string,mode:'seller'|'buyer'|'admin'='buyer'){
  const result=emptyTotals(),map=(store as Indexed)[indexes]?.service;
- if(map)for(const [buyer,index] of map){
+ const meta=commerceSnapshot(store),indexed=mode==='admin'?meta?.all:mode==='seller'?meta?.sellers.get(id):undefined;
+ if(indexed){result.count=indexed.count;result.units=indexed.units;result.share=indexed.share;result.retained=indexed.retained}
+ else if(map)for(const [buyer,index] of map){
   if(mode==='buyer'&&buyer!==id)continue;
   const values=mode==='seller'?Object.entries(index.products).filter(([k])=>JSON.parse(k)[0]===id).map(([,v])=>v):[index];
   for(const t of values){
@@ -247,8 +256,9 @@ export function serviceTotals(store:Store,id:string,mode:'seller'|'buyer'|'admin
  return result;
 }
 export function mediaTotal(store:Store,id?:string,courseId?:number,library?:Set<number>){
- let count=0;
- for(const [owner,m] of (store as Indexed)[indexes]?.media??[]){
+ const meta=!id&&courseId===undefined&&!library?commerceSnapshot(store):undefined;
+ let count=meta?.media??0;
+ if(!meta)for(const [owner,m] of (store as Indexed)[indexes]?.media??[]){
   if(id&&owner!==id)continue;
   if(library){
    count+=m.library.undefined||0;

@@ -1,10 +1,9 @@
-import {visitVisitorAllocations} from './commerce-history';
-import {filterHistory,mergeHistory,readHistoryPage,type HistorySource} from './history-page';
+import {allocationRecordsPage,allocationRecordDetail,exportAllocations,type RecordBatch} from './points-records';
+import {useRead} from './artifact-reader';
 import {HistoryReadStatus,useHistoryRead} from './history-list';
 import {useEffect,useRef,useState,useMemo} from 'react';
 import type {Store,User} from './identity';
-import {roundPoints} from './identity';
-import {type AllocationRole,type AllocationBatch} from './credit-allocation';
+import {type AllocationRole} from './credit-allocation';
 
 
 import {persistEditorStore} from './local-persistence';
@@ -12,9 +11,7 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {CreditCodeWorkspace} from './credit-code-workspace';
 import {commissionPolicy,saveCommissionPolicy} from './settlement-policy';
 import {ScopeAllocationForm,DistributionJobs,useDistributionRunner} from './credit-distribution-workspace';
-import {distributionCounts} from './credit-distribution-jobs';
 import {CreditAutomationUI} from './credit-automation-ui';
-import type {AutomationAward} from './credit-automation-engine';
 import {canManageAdminPage} from './admin-roles';
 import './credit-workspace.css';
 
@@ -46,7 +43,7 @@ export function CreditWorkspace(props:Props){
   <div hidden={tab!=='自动发放'}><CreditAutomationUI {...props} visible={tab==='自动发放'} leaveGuard={automationGuard}/></div>
   <div hidden={tab!=='兑换码'}><CreditCodeWorkspace {...props}/></div>
   {showRules&&<div hidden={tab!=='结算规则'}><CreditRules {...props} leaveGuard={rulesGuard}/></div>}
-  <div hidden={tab!=='发放记录'}><DistributionJobs store={props.store} runner={runner}/><AllocationRecords {...props}/></div>
+  {tab==='发放记录'&&<div><DistributionJobs store={props.store} runner={runner}/><AllocationRecords {...props}/></div>}
  </div>
 }
 
@@ -78,45 +75,17 @@ export function CreditRules({store,user,setStore,notify,leaveGuard}:Props){
  </section>
 }
 
-type RecordBatch=AllocationBatch & {automatic?:AutomationAward};
-function allBatches(store:Store):RecordBatch[]{
- const jobs=store.creditDistributionJobs||[],chunkIds=new Set(jobs.flatMap(j=>j.batchIds));
- const batches:RecordBatch[]=[...(store.creditAllocationBatches||[]).filter(b=>!chunkIds.has(b.id))];
- for(const a of store.creditAutomationAwards||[]){
-  const name=a.role==='访客端'?store.visitorAccounts?.find(v=>v.id===a.accountId)?.name:store.users.find(u=>u.id===a.accountId&&u.role===a.role)?.name;
-  batches.push({id:a.id,role:a.role,amount:a.amount,total:a.amount,recipients:[{id:a.accountId,name:name||a.accountId}],actorId:'',time:a.createdAt,automatic:a});
- }
- for(const j of jobs){
-  const successful=j.recipients.filter(r=>r.status==='success');
-  if(successful.length)batches.push({id:j.id,role:j.role,amount:j.amount,recipients:successful.map(({id,name})=>({id,name})),actorId:j.actorId,time:j.createdAt,total:roundPoints(distributionCounts(j).success*j.amount),note:j.note});
- }
- for(const u of store.users){
-  if(u.role!=='教师端')continue;
-  for(const l of store.personal[u.id]?.ledger||[]){
-   if(l.allocationId&&l.reason==='管理端分配教师积分'&&!l.allocationId.startsWith('batch:')&&l.amount>0&&Number.isFinite(new Date(l.id).getTime()))
-    batches.push({id:'legacy-teacher-'+u.id+'-'+l.id,role:'教师端',amount:l.amount,total:l.amount,recipients:[{id:u.id,name:u.name}],actorId:'',time:new Date(l.id).toISOString()});
-  }
- }
- return batches.sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));
-}
-function AllocationRecords({store,user,notify}:Props){
- const [query,setQuery]=useState(''),[role,setRole]=useState(''),[source,setSource]=useState(''),[page,setPage]=useState(0),[detail,setDetail]=useState<RecordBatch|null>(null);
+function AllocationRecords({store,notify}:Props){
+ const [query,setQuery]=useState(''),[role,setRole]=useState(''),[source,setSource]=useState(''),[page,setPage]=useState(0),[selected,setDetail]=useState<RecordBatch|null>(null);
  const [from,setFrom]=useState(''),[to,setTo]=useState('');
- const dialog=useDialogKeyboard(!!detail,()=>setDetail(null));
- const stream=useMemo(()=>{
-  const names=new Map(store.visitorAccounts?.map(v=>[v.id,v.name]));
-  const legacy:HistorySource<RecordBatch>=(visit,signal,offset)=>visitVisitorAllocations(store,user.id,(l,id)=>{
-   if(offset){offset--;return}
-   return visit({id:'legacy-visitor-'+id+'-'+l.orderId,role:'访客端',amount:l.amount,total:l.amount,recipients:[{id,name:names.get(id)||id}],actorId:'',time:l.time});
-  },signal,true);
-  return filterHistory(mergeHistory(legacy,allBatches(store),row=>Date.parse(row.time)),b=>{
-  const timestamp=Date.parse(b.time),day=Number.isFinite(timestamp)?new Date(timestamp+8*3600000).toISOString().slice(0,10):'';
-  return (!role||b.role===role)&&(!source||(source==='auto'?!!b.automatic:!b.automatic))&&(!from||!!day&&day>=from)&&(!to||!!day&&day<=to)&&
-   (!query.trim()||[b.id,b.note||'',...b.automatic?.lines.map(l=>l.label)||[],store.users.find(u=>u.id===b.actorId)?.name||'',...b.recipients.flatMap(r=>[r.id,r.name])].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
-  });
- },[store,user.id,role,source,from,to,query]);
- const request=useMemo(()=>(signal:AbortSignal)=>readHistoryPage(stream,page+1,undefined,signal,10),[stream,page]);
+ const [detailPage,setDetailPage]=useState(0);
+ const filter=useMemo(()=>({role,source,from,to,query}),[role,source,from,to,query]);
+ const stream=useMemo(()=>exportAllocations(store,filter),[store,filter]);
+ const request=useMemo(()=>(signal:AbortSignal)=>allocationRecordsPage(store,filter,page+1,signal),[store,filter,page]);
  const history=useHistoryRead(request);
+ const item=useRead(useMemo(()=>selected?.summary?(signal:AbortSignal)=>allocationRecordDetail(store,selected.summary!,signal):undefined,[store,selected]));
+ const detail=item.data;
+ const dialog=useDialogKeyboard(!!detail,()=>setDetail(null));
  const {rows=[],total=0,pages=1,current=1}=history.data??{},p=current-1,max=pages-1;
  const download=useRef<AbortController|null>(null);
  useEffect(()=>()=>{download.current?.abort();download.current=null},[stream]);
@@ -129,7 +98,7 @@ function AllocationRecords({store,user,notify}:Props){
   let csv='\uFEFF'+['批次编号','发放时间（北京时间）','来源','账户类型','账户编号','姓名','每人积分','批次总额','操作人','备注'].map(cell).join(',');
   await stream(b=>{
    for(const r of b.recipients){
-    csv+='\r\n'+[b.id,date(b.time),b.automatic?'自动发放':'手动发放',roleLabel(b.role),r.id,r.name,b.amount,b.total,b.automatic?'系统自动':store.users.find(u=>u.id===b.actorId)?.name||'历史记录',b.automatic?.lines.map(l=>l.label+' '+l.amount).join('；')||b.note||''].map(cell).join(',');
+    csv+='\r\n'+[b.id,date(b.time),b.automatic?'自动发放':'手动发放',roleLabel(b.role),r.id,r.name,b.amount,b.total,b.automatic?'系统自动':b.actorName||'历史记录',b.automatic?.lines.map(l=>l.label+' '+l.amount).join('；')||b.note||''].map(cell).join(',');
     if(csv.length>=65536){parts.push(new Blob([csv]));csv=''}
    }
   },controller.signal,0);
@@ -148,14 +117,16 @@ function AllocationRecords({store,user,notify}:Props){
   <label>结束日期<input type="date" value={to} min={from||undefined} onChange={e=>{setTo(e.target.value);setPage(0)}}/></label></div>
   {(query||role||source||from||to)&&<button className="cw-quiet" onClick={()=>{setQuery('');setRole('');setSource('');setFrom('');setTo('');setPage(0)}}>清除筛选</button>}
   <div className="cw-table-scroll"><table><thead><tr><th>发放时间</th><th>来源</th><th>账户类型</th><th>人数</th><th>每人积分</th><th>总额</th><th>操作</th></tr></thead>
-  <tbody>{rows.map(b=><tr key={b.id}><td>{date(b.time)}</td><td>{b.automatic?'自动发放':'手动发放'}</td><td>{roleLabel(b.role)}</td><td>{b.recipients.length}</td><td>{points(b.amount)}</td><td>{points(b.total)}</td><td><button onClick={()=>setDetail(b)}>查看详情</button></td></tr>)}</tbody></table></div>
+  <tbody>{rows.map(b=><tr key={b.id}><td>{date(b.time)}</td><td>{b.summary?.source==='award'?'自动发放':'手动发放'}</td><td>{roleLabel(b.role)}</td><td>{b.summary?.count}</td><td>{points(b.amount)}</td><td>{points(b.total)}</td><td><button onClick={()=>{setDetailPage(0);setDetail(b)}}>查看详情</button></td></tr>)}</tbody></table></div>
   <HistoryReadStatus {...history}/>{history.data&&!total&&<div className="cw-empty">暂无符合条件的发放记录。</div>}
   <div className="cw-pagination"><span>共 {total} 条</span>{max>0&&<div><button disabled={!p} onClick={()=>setPage(p-1)}>上一页</button><span>{p+1} / {max+1}</span><button disabled={p===max} onClick={()=>setPage(p+1)}>下一页</button></div>}</div>
+  {item.error&&<p role="alert">{item.error}<button onClick={item.retry}>重试</button></p>}
   {detail&&<div className="overlay" onClick={()=>setDetail(null)}><div ref={dialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="发放详情" onClick={e=>e.stopPropagation()}>
    <h2>发放详情</h2><p>{date(detail.time)} · {roleLabel(detail.role)} · {detail.recipients.length} 人</p>
-   <div className="cw-totals"><div><span>每人积分</span><b>{points(detail.amount)}</b></div><div><span>总额</span><b>{points(detail.total)}</b></div><div><span>操作人</span><b>{detail.automatic?'系统自动':store.users.find(u=>u.id===detail.actorId)?.name||'历史记录'}</b></div></div>
+   <div className="cw-totals"><div><span>每人积分</span><b>{points(detail.amount)}</b></div><div><span>总额</span><b>{points(detail.total)}</b></div><div><span>操作人</span><b>{detail.automatic?'系统自动':detail.actorName||'历史记录'}</b></div></div>
    {detail.automatic&&<div className="cw-preview-names">{detail.automatic.lines.map((l,i)=><div key={i}>{l.label} · {points(l.amount)} 积分</div>)}</div>}
-   <div className="cw-preview-names">{detail.recipients.map(r=>r.name+' · '+r.id).join('、')}</div>
+   <div className="cw-preview-names">{detail.recipients.slice(detailPage*20,detailPage*20+20).map(r=>r.name+' · '+r.id).join('、')}</div>
+   {detail.recipients.length>20&&<div className="cw-pagination"><button disabled={!detailPage} onClick={()=>setDetailPage(detailPage-1)}>上一页</button><span>{detailPage+1} / {Math.ceil(detail.recipients.length/20)}</span><button disabled={(detailPage+1)*20>=detail.recipients.length} onClick={()=>setDetailPage(detailPage+1)}>下一页</button></div>}
    {detail.note&&<p className="cw-note">备注 · {detail.note}</p>}
    <div className="modal-actions"><button onClick={()=>setDetail(null)}>关闭</button></div>
   </div></div>}

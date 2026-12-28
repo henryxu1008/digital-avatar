@@ -11,7 +11,7 @@ import {persistEditorStore} from './local-persistence';
 
 // The journal is independent of the Store snapshot. If a competing writer
 // wins, the next page can still recover the original result against that store.
-export function useTeachingRecovery(user:User,courseId:number,current:RefObject<Store>,setStore:(s:Store)=>void){
+export function useTeachingRecovery(user:User,courseId:number,current:RefObject<Store>,setStore:(s:Store)=>void,mounted?:(s:Store)=>Store){
  const key=teachingRequestKey(user.id,courseId);
  const read=()=>pendingTeachingRequest(localStorage,user.id,courseId);
  const [pending,setPending]=useState(false);
@@ -41,9 +41,10 @@ export function useTeachingRecovery(user:User,courseId:number,current:RefObject<
      if(saved?.id===request.id)setReviewed({request:saved,settled:true});
      throw Error('模型已返回，课程权限、资料、模型或积分已变化。请核对用量，避免重复发送。');
     }
-    persistEditorStore(next,store);
+    const updated=mounted?.(next)??next;
+    persistEditorStore(updated,mounted?.(store)??store);
     current.current=next;
-    setStore(next);
+    setStore(updated);
    }
    // A crash after persisting but before clearing is safe: the same usage ID
    // and conversation are recognized on the next read.

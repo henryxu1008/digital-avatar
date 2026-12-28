@@ -408,6 +408,7 @@ export const extraTranslations=`
 服务端配置|Server configuration
 未保存，请检查权限、重复规则或配置是否已变化。|Not saved. Check permissions, duplicate rules or configuration changes.
 本机配置 · 当前页面的规则保存在浏览器中。统一生效需接入内容安全服务。|Local configuration · Rules are stored in this browser. Connect the content safety service for shared enforcement.
+条 ·| entries ·
 条 · 无效| invalid
 条 · 重复| duplicates
 条规则| rules
@@ -2372,6 +2373,7 @@ AI 辅助验收|AI review assistant
 账户类型|Account type
 账户数量|Number of accounts
 账户余额合计|Total account balance
+本页余额合计|Current page balance
 账户余额已初始化。|Account balance has been initialized.
 这里用于讲解错题和回看资料；课程自测请使用上方「开始课程自测」。|This is used to explain wrong questions and review materials; for course self-test, please use the "Start Course Self-Assessment" above.
 这条回复没有可整理的题目|There are no topics to organize for this reply

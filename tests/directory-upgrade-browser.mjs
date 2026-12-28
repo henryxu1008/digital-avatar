@@ -134,7 +134,7 @@ try{
    refs:[await read([space,10,1,'bank:["S001"]']),await read([space,10,1,'catalog:["S001"]'])],
    stale:!!await read([space,3,'doc','doc-note','S001','过期','n',noteKey])};
  },interrupted.stage);
- assert.deepEqual(recovered,{layout:6,sequence:10,last:'edit-title',root:6,compact:true,retired:true,
+ assert.deepEqual(recovered,{layout:6,sequence:10,last:'edit-title',root:7,compact:true,retired:true,
   body:'离线保留的独特正文',title:'离线新标题',ref:true,hits:['n'],files:['original','original'],
   links:['course-v5','hidden-v5'],classes:['C01'],org:'异地组织139',refs:[true,true],stale:false});
  console.log('directory upgrade: v5 metadata journal, offline restart, attachment and index rebuild passed');

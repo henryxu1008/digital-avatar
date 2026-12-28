@@ -73,32 +73,33 @@ export async function validateReceipts(table:IDBObjectStore,space:string,groups:
  }
 }
 
-export async function writeHistory(table:IDBObjectStore,space:string,seq:number,change:HistoryChange,initial=false,batches=new Set<string>()){
- const {owner,kind,artifact,courseId,rows,positions}=change;
- if(!owner||!Array.isArray(rows))throw new StoreConflict();
- if(change.clear){
+export async function clearHistory(table:IDBObjectStore,space:string,{owner,kind,artifact}:HistoryChange,remove?:(entry:Entry)=>Promise<void>){
+  if(!owner)throw new StoreConflict();
   if(kind==='ledger'||kind==='visitor'||kind==='service'||kind==='media')table.delete(span([space,3,'history',kind,owner]));
   const range=span([space,1,kind,owner]);
   if(kind==='studio'&&artifact){
    table.delete(span([space,1,kind,owner,artifact]));
   }else{
-   await new Promise<void>((resolve,reject)=>{
-    const req=table.openCursor(range);
-    req.onerror=()=>reject(req.error);
-    req.onsuccess=()=>{
-     const c=req.result;
-     if(!c)return resolve();
-     for(const k of guards(space,kind,owner,c.value.data))table.delete(k);
-     if(kind==='service'){
-      const e=c.value as Entry;
-      const seller=(e.data as ServiceUsage).ownerId;
-      if(seller)table.delete([space,4,'service',seller,'',-e.time,-e.sequence,e.position]);
-     }
-     c.delete();c.continue();
-    };
-   });
+   const req=table.openCursor(range);
+   let cursor=await promisifyRequest(req);
+   while(cursor){
+    const e=cursor.value as Entry;
+    if(remove&&kind!=='quiz'&&kind!=='studio')await remove(e);
+    for(const k of guards(space,kind,owner,e.data))table.delete(k);
+    if(kind==='service'){
+     const seller=(e.data as ServiceUsage).ownerId;
+     if(seller)table.delete([space,4,'service',seller,'',-e.time,-e.sequence,e.position]);
+    }
+    cursor.delete();
+    cursor.continue();
+    cursor=await promisifyRequest(req);
+   }
   }
- }
+}
+export async function writeHistory(table:IDBObjectStore,space:string,seq:number,change:HistoryChange,initial=false,batches=new Set<string>(),append?:(entry:Entry)=>Promise<void>|void){
+ const {owner,kind,artifact,courseId,rows,positions}=change;
+ if(!owner||!Array.isArray(rows))throw new StoreConflict();
+ if(change.clear)await clearHistory(table,space,change);
  for(let i=0;i<rows.length;i++){
   const data=rows[i] as Entry['data'];
   const id=data&&rowId(data);
@@ -125,6 +126,10 @@ export async function writeHistory(table:IDBObjectStore,space:string,seq:number,
    // with an already settled id aborts the entire optimistic transaction.
    if(initial&&kind==='ledger')table.put(key,k);
    else table.add(key,k);
+  }
+  if(append&&kind!=='quiz'&&kind!=='studio'){
+   const pending=append(e);
+   if(pending)await pending;
   }
   if(i%64===63)await promisifyRequest(table.count(key));
  }

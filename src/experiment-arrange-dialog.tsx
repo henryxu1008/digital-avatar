@@ -8,6 +8,7 @@ type Student={id:string;name:string;studentNumber?:string;phone?:string;profileP
 type Group={id:string;label:string;students:Student[]};
 type Arrangement={courseId:string;templateId:string;dueDate:string;classIds:string[];studentIds:string[]};
 type Props={
+ pager?:React.ReactNode;
  minDate:string;dialogRef:RefObject<HTMLDivElement|null>;value:Arrangement;courses:Choice[];projects:Choice[];
  groups:Group[];studentLimit?:number;onCourse:(id:string)=>void;onProject:(id:string)=>void;onDate:(date:string)=>void;
  onClasses:(ids:string[])=>void;onStudents:(ids:string[])=>void;
@@ -35,7 +36,7 @@ export function ExperimentArrangeDialog(p:Props){
     <section className="ea-config"><div className="ea-section-title"><BookOpen size={18}/><h3>实验设置</h3></div>
      <label className="ea-field"><span>关联课程</span><select data-dialog-initial-focus aria-label="课程" value={v.courseId} onChange={e=>p.onCourse(e.target.value)}><option value="">不关联课程</option>{p.courses.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
      <p className="ea-roster-help">{v.courseId?'仅显示该课程下有授权的班级。':'独立实验可从授权班级及学生中选择。'}</p>
-     <label className="ea-field"><span>实验项目</span><select aria-label="实验项目" value={v.templateId} onChange={e=>p.onProject(e.target.value)}><option value="">请选择实验项目</option>{p.projects.map(t=><option key={t.id} value={t.id} disabled={t.disabled}>{t.label}</option>)}</select></label>
+     <label className="ea-field"><span>实验项目</span><select aria-label="实验项目" value={v.templateId} onChange={e=>p.onProject(e.target.value)}><option value="">请选择实验项目</option>{p.projects.map(t=><option key={t.id} value={t.id} disabled={t.disabled}>{t.label}</option>)}</select></label>{p.pager}
      <label className="ea-field"><span><CalendarDays size={15}/> 截止日期</span><input aria-label="截止日期" type="date" min={p.minDate} value={v.dueDate} onChange={e=>p.onDate(e.target.value)}/></label>
      {p.reward&&<div className="ea-rewards"><div className="ea-section-title"><Coins size={18}/><h3>积分预览</h3></div>
       {!!p.reward.student&&<><div className="ea-reward-line"><span>每位学生</span><strong>{p.reward.student} 积分</strong></div><div className="ea-reward-line"><span>预计学生奖励</span><strong>{total} 积分</strong></div><p>{p.reward.platform?'由平台在终验通过后发放。':'验收通过后从教师余额扣除。'}</p></>}

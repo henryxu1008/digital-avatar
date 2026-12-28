@@ -1,6 +1,9 @@
-import {useEffect,useState} from 'react';
+import {differencesPage} from './points-query';
+import {directoryState} from './directory-state';
+import {HistoryReadStatus,useHistoryRead} from './history-list';
+import {useEffect,useState,useMemo} from 'react';
 import type {Store,User} from './identity';
-import {creditCodesFor,codeUses,createCreditCode,toggleCreditCode,reconciliationRows,reviewReconciliation,campusDateTime} from './credit-governance';
+import {creditCodesFor,codeUses,createCreditCode,toggleCreditCode,reconciliationRows,saveReconciliationReview,campusDateTime} from './credit-governance';
 import type {WalletKind} from './student-wallet';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {remoteAccountCredits,accountCreditCode} from './account-credits-client';
@@ -45,10 +48,15 @@ export function CreditCodesPanel({store,user,setStore,notify}:Props){
  })}</tbody></table></section>
 }
 export function ReconciliationPanel({store,user,setStore,notify}:Props){
- const rows=reconciliationRows(store,user),[selected,setSelected]=useState(''),[reason,setReason]=useState('');
- const dialogRef=useDialogKeyboard(!!selected,()=>setSelected('')),current=rows.find(r=>r.ownerId===selected);
+ const [page,setPage]=useState(1);
+ const history=useHistoryRead(useMemo(()=>directoryState(store)?(signal:AbortSignal)=>differencesPage(store,page,signal):undefined,[store,page]));
+ const rows=directoryState(store)?history.data?.rows??[]:reconciliationRows(store,user);
+ const [selected,setSelected]=useState(''),[reason,setReason]=useState('');
+ const dialogRef=useDialogKeyboard(!!selected,()=>setSelected('')),current=rows.find(r=>JSON.stringify([r.ownerId,r.fingerprint])===selected);
  return <section className="table-wrap"><h2>账本差异核查</h2><p className="muted">比较当前余额与历史流水合计。人工核查仅记录意见，不自动修改历史账单或余额。</p>
- {rows.map(r=><article className="studio-task-row" key={r.ownerId}><div><b>{r.name} · {r.ownerId}</b><small>余额 {r.balance} · 流水合计 {r.ledgerTotal} · 差额 {r.difference}</small>{r.review&&<small>已核查 · {r.review.reason}</small>}</div>{!r.review&&<button onClick={()=>{setSelected(r.ownerId);setReason('')}}>记录核查</button>}</article>)}
- {!rows.length&&<p className="muted">当前未发现余额与流水合计差异</p>}
- {selected&&<div className="overlay" onClick={()=>setSelected('')}><div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label="记录核查" onClick={e=>e.stopPropagation()}><h2>记录人工核查</h2>{current?<p>{current.name} · 余额 {current.balance} · 流水 {current.ledgerTotal} · 差额 {current.difference}</p>:<p role="status">差异已消失，请关闭窗口。</p>}<label className="field">核查说明<textarea maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="modal-actions"><button onClick={()=>setSelected('')}>取消</button><button className="primary" disabled={!reason.trim()||!current||!!current.review} onClick={()=>{const next=reviewReconciliation(store,user,selected,reason);if(next===store){notify('核查记录未保存');return}setStore(next);setSelected('');notify('核查意见已保存')}}>保存核查</button></div></div></div>}</section>
+ {rows.map(r=><article className="studio-task-row" key={r.ownerId}><div><b>{r.name} · {r.ownerId}</b><small>余额 {r.balance} · 流水合计 {r.ledgerTotal} · 差额 {r.difference}</small>{r.review&&<small>已核查 · {r.review.reason}</small>}</div>{!r.review&&<button onClick={()=>{setSelected(JSON.stringify([r.ownerId,r.fingerprint]));setReason('')}}>记录核查</button>}</article>)}
+ <HistoryReadStatus {...history}/>
+ {history.data&&history.data.pages>1&&<div className="cw-pagination"><button disabled={history.data.current===1} onClick={()=>setPage(history.data!.current-1)}>上一页</button><span>{history.data.current}/{history.data.pages}</span><button disabled={history.data.current===history.data.pages} onClick={()=>setPage(history.data!.current+1)}>下一页</button></div>}
+ {!history.loading&&!history.failed&&!rows.length&&<p className="muted">当前未发现余额与流水合计差异</p>}
+ {selected&&<div className="overlay" onClick={()=>setSelected('')}><div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label="记录核查" onClick={e=>e.stopPropagation()}><h2>记录人工核查</h2>{current?<p>{current.name} · 余额 {current.balance} · 流水 {current.ledgerTotal} · 差额 {current.difference}</p>:<p role="status">差异已消失，请关闭窗口。</p>}<label className="field">核查说明<textarea maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="modal-actions"><button onClick={()=>setSelected('')}>取消</button><button className="primary" disabled={!reason.trim()||!current||!!current.review} onClick={()=>{const next=saveReconciliationReview(store,user,current,reason);if(next===store){notify('核查记录未保存');return}setStore(next);setSelected('');notify('核查意见已保存')}}>保存核查</button></div></div></div>}</section>
 }

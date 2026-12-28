@@ -1,3 +1,7 @@
+import {activityRoot,activityLanes,shapeKey} from './activity-records.ts';
+import {ensureActivities} from './activity-index.ts';
+import {sha256} from '@noble/hashes/sha2.js';
+import {bytesToHex} from '@noble/hashes/utils.js';
 import {automationTurn} from './directory-automation.ts';
 import type {DirectoryMode} from './directory-state.ts';
 import {directoryLanes} from './directory-records.ts';
@@ -58,12 +62,12 @@ function check(raw:string|null){
  if(localStorage.getItem(STORE_KEY)!==raw)throw new StoreConflict();
 }
 function encode(store:Store,space:string,pending?:Patch[]){
- const pointer={space,version:6,...(pending?.length?{pending:pending.map(({id})=>({id}))}:{})};
+ const pointer={space,version:7,...(pending?.length?{pending:pending.map(({id})=>({id}))}:{})};
  return JSON.stringify({...sharedRoot(store),__learning:pointer});
 }
 function pointer(data:{__learning?:Pointer}){
  const p=data.__learning;
- if(!p||(p.version!==1&&p.version!==2&&p.version!==3&&p.version!==4&&p.version!==5&&p.version!==6)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
+ if(!p||(p.version!==1&&p.version!==2&&p.version!==3&&p.version!==4&&p.version!==5&&p.version!==6&&p.version!==7)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
  if(p.version>=4&&p.pending)p.pending=p.pending.map(patch=>{
   if(patch.items)return patch;
   const raw=localStorage.getItem(journalKey(p.space,patch.id));
@@ -213,15 +217,38 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
   }finally{if(tmp)void discardRecords(tmp).catch(()=>{})}
  }
  const {space}=original;
+ if(original.version===6){
+  // A v6 tab can still update its JSON while a suspended migration is
+  // awaiting a restart. Resume only the exact root and sequence we read.
+  const hash=sha256.create(),encoder=new TextEncoder();
+  for(let i=0;i<raw.length;){
+   let end=Math.min(i+65536,raw.length);
+   if(end<raw.length&&/[\uD800-\uDBFF]/.test(raw[end-1]))end--;
+   hash.update(encoder.encode(raw.slice(i,end)));i=end;
+  }
+  await ensureActivities(space,data,()=>check(raw),bytesToHex(hash.digest()));
+  // Keep both inline and external v6 journal entries reachable until replay
+  // and validation have succeeded. If publication fails, head.last makes
+  // the same replay a no-op when the previous root is reopened.
+  for(const lane of activityLanes)delete data[lane];
+ }else{
+  if(activityLanes.some(k=>Object.hasOwn(data,k)))throw new StoreConflict();
+  await ensureActivities(space,undefined,()=>check(raw));
+ }
+ const active=raw;
  if(pending?.length){
   // A journal may belong to a different actor. Resolve version anchors
   // transactionally before selecting the post-replay memberships.
-  await mount(raw,space,data,actor,mode);
-  await transact(space,pending,()=>check(raw),data);
+  await mount(active,space,data,actor,mode);
+  await transact(space,pending,()=>check(active),data);
  }
  const mounted=await mount(raw,space,data,actor,mode);
  check(raw);
- if(pending?.length)mounted.raw=retireJournal(raw);
+ if(original.version===6){
+  mounted.raw=encode(data,space);
+  publish(raw,mounted.raw);
+  clearJournal(original);
+ }else if(pending?.length)mounted.raw=retireJournal(raw);
  return mounted;
 }
 
@@ -232,8 +259,8 @@ export function loginProjection(raw:string|null):LocalSnapshot|undefined{
  if(!raw||session)return;
  try{
   const data=JSON.parse(raw),p=pointer(data);
-  if(p.version!==6||p.pending?.length||data.creditAutomationRule?.enabled||
-    directoryLanes.some(k=>Object.hasOwn(data,k)))return;
+  if(p.version!==7||p.pending?.length||data.creditAutomationRule?.enabled||
+    [...directoryLanes,...activityLanes].some(k=>Object.hasOwn(data,k)))return;
   delete data.__learning;
   Object.assign(data,{users:[],orgs:[],classes:[],courses:[],personal:{},audits:[]});
   validateStore(data);
@@ -247,7 +274,7 @@ export async function loginDirectory(store:Store,by:'id'|'phone',value:string){
  if(!value)return store;
  const raw=localStorage.getItem(STORE_KEY);
  const p=raw&&JSON.parse(raw).__learning as Pointer|undefined;
- if(!p||p.version!==6)return store;
+ if(!p||p.version!==7)return store;
  const candidate=await useTable('readonly',async table=>{
   const cell=by==='id'?await promisifyRequest<Cell|undefined>(table.get([p.space,dirKey('users',value)])):
    (await directoryPage(table,p.space,'users',{by,value,limit:1})).cells[0];
@@ -373,7 +400,7 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
  const delta=accountChanges(s.view,next,s.cells);
  // A stale request can finish after logout but before the next projection
  // mounts. An object identity check alone still passes in that interval.
- if(delta.some(d=>d.key.startsWith('chat-')||d.key.startsWith('doc-')||d.key.startsWith('dir-')))historyContext(s.view)?.check();
+ if(delta.some(d=>d.key.startsWith('act-')||d.key.startsWith('chat-')||d.key.startsWith('doc-')||d.key.startsWith('dir-')))historyContext(s.view)?.check();
  for(const {key,value} of delta){
   if(/^doc-(note|entry|base|memory|settings):/.test(key)){
    // A public work or product grants a reader access to a source, never
@@ -395,7 +422,7 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
  // A changed membership can revoke editing rights without changing the
  // course row itself. Bind authorization to the original transaction too.
  const adminEdit=s.scope.actor&&activeUser(s.view,s.scope.actor)?.role==='管理端';
- if(patch&&s.scope.actor&&(adminEdit||delta.some(d=>/^dir-(users|classes|courses|orgs):/.test(d.key)))){
+ if(patch&&s.scope.actor&&(adminEdit||delta.some(d=>d.key.startsWith('act-')||/^dir-(users|classes|courses|orgs):/.test(d.key)))){
   const checks=new Map<string,string>(patch.anchors);
   const anchor=(key:string)=>{
    const row=s.cells.get(key);
@@ -414,6 +441,12 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
   }
   patch.anchors=[...checks];
  }
+ // A review can depend on another learner's status even when no wallet
+ // or run key overlaps. Protect the snapshot used for roster limits and
+ // the final teacher payout, including our own earlier queued edits.
+ if(patch&&delta.some(d=>/^act-(experiment|selfExperiment)/.test(d.key))){
+  patch.sequence=s.sequence+s.queued.length;
+ }
  if(automation&&patch){
   patch.sequence=s.sequence;
   if(automation.changes.length)patch.items.push(...patchFor(automation.changes,automation.extra).items);
@@ -423,7 +456,7 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
  // v6 no longer changes the shared JSON for directory edits, so preserve
  // their intent explicitly before paint. Awaited transactions and progress
  // updates keep their direct IndexedDB path.
- const editingDirectory=mode==='screen'&&delta.some(d=>/^dir-(users|orgs|classes|courses|archivedCourses|archivedDemoCourses):/.test(d.key));
+ const editingDirectory=mode==='screen'&&delta.some(d=>d.key.startsWith('act-')||/^dir-(users|orgs|classes|courses|archivedCourses|archivedDemoCourses):/.test(d.key));
  if(mode==='journal'||editingDirectory||coldChanged(s.view,next,true)){
   const pending=patch?[...s.queued,patch]:s.queued;
   const raw=stage(s.raw,next,s.space,pending);
@@ -438,7 +471,9 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
    const old=s.view.discussionRooms?.[i];
    return r.ownerId!==old?.ownerId||r.studentIds!==old.studentIds;
   }));
- const rebuild=roomsChanged||delta.some(d=>d.key==='doc-policy:[]'||s.scope.links.has(d.key)||
+ const rebuild=roomsChanged||delta.some(d=>d.key.startsWith('act-')||d.key.startsWith('commerce-')||
+  d.key.startsWith('tokens:')&&adminEdit||d.key.startsWith('bank:')&&(adminEdit||d.history?.rows.some(row=>(row as {redeemCode?:string}).redeemCode)||d.history?.clear)||
+  d.key==='doc-policy:[]'||s.scope.links.has(d.key)||
   s.scope.directory?.partial&&d.key.startsWith('dir-'));
  s.view=next;
  if(scopeChanged||rebuild)s.needsRead=true;
@@ -494,8 +529,13 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
   if(compact||patch.items.some(i=>i.history||i.key.startsWith('chat-')||i.key.startsWith('commerce-')||i.key.startsWith('doc-')))s.compact=true;
   if(s.compact&&session===s&&!s.queued.length){
    s.compact=false;
-   s.view=accountView(accountRoot(s.view),s.cells,s.scope,s.space,s.sequence);
-   onRefresh?.(s.view);
+   // Rebuilds replace the view once from a single revision. Publishing
+   // the compacted cells first would expose yesterday's counts alongside
+   // today's activity and invalidate queries twice for the same write.
+   if(!s.needsRead&&!missed&&!merged.length){
+    s.view=accountView(accountRoot(s.view),s.cells,s.scope,s.space,s.sequence);
+    onRefresh?.(s.view);
+   }
   }
   else if(!s.queued.length&&source(s.view))source(s.view)!.sequence=s.sequence;
   if(patch.items.some(i=>/^doc-(material|archive|entry|official):/.test(i.key)))collect(s.space);
@@ -522,11 +562,20 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
 // A paged editor owns only its target rows. Never publish the temporary
 // reducer input as a project, or diff it against an unrelated mounted page.
 type DirectoryRootEdit=Partial<Pick<Store,'adminCredentials'|'classImports'>>;
-export async function commitDirectory(store:Store,patch:Patch,edit?:DirectoryRootEdit){
+export function commitDirectory(store:Store,patch:Patch,edit?:DirectoryRootEdit){
+ return commitScoped(store,patch,edit);
+}
+export async function commitActivity(store:Store,patch:Patch){
+ const ctx=historyContext(store);
+ if(!ctx?.actor||patch.batchDraft||!patch.items.length)throw new StoreConflict();
+ ctx.check();
+ await commitScoped(store,patch,undefined,true);
+}
+async function commitScoped(store:Store,patch:Patch,edit?:DirectoryRootEdit,activity=false){
  const s=session,ref=source(store);
  if(!s||!ref||ref.space!==s.space||!ref.actor||ref.actor!==s.scope.actor)throw new StoreConflict();
  const actor=activeUser(store,ref.actor),key=dirKey('users',ref.actor),anchor=s.cells.get(key);
- if(!actor||actor.role!=='管理端'||!anchor||actor!==activeUser(s.view,ref.actor)||
+ if(!actor||!activity&&actor.role!=='管理端'||!anchor||actor!==activeUser(s.view,ref.actor)||
   store.adminRoles!==s.view.adminRoles||patch.batchDraft&&(!isFull(actor)||patch.batchDraft.actor!==actor.id))throw new StoreConflict();
  const command={...patch,anchors:[...patch.anchors??[],[key,anchor.tag] as [string,string]]};
  const initial=s.raw;
@@ -597,7 +646,7 @@ async function refresh(s:Session,notice?:Notice){
   await waitForWrites(s);
   if(!s.needsRead&&notice&&notice.sequence<=s.sequence)return;
   const tail=s.tail,previous=s.view;
-  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1&&!notice.keys.some(k=>k.startsWith('dir-')||s.scope.courses&&s.scope.directory?.partial&&/^(bank|catalog):/.test(k)||s.scope.links.has(k)||k==='doc-policy:[]')){
+  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1&&!notice.keys.some(k=>/^(dir-|act-|commerce-|tokens:|bank:|wallet:)/.test(k)||s.scope.courses&&s.scope.directory?.partial&&k.startsWith('catalog:')||s.scope.links.has(k)||k==='doc-policy:[]')){
    const keys=notice.keys.filter(k=>permitted(s.scope,k));
    const {head,entries}=await readChanges(s.space,keys);
    if(s!==session||s.tail!==tail||s.view!==previous||head.sequence!==notice.sequence)return refresh(s);
@@ -718,6 +767,7 @@ export async function storedBackup(){
   delete data.__learning;
   records=await readRecords(from.space);
   const {head,cells}=records;
+  if(from.version<7)cells.delete(shapeKey);
   if(from.pending){
    pending=from.pending.slice(from.pending.findIndex(p=>p.id===head.last)+1);
    previewJournal(cells,head,from.pending);
@@ -773,7 +823,7 @@ export async function prepareLocalAutomation(current:Store){
  const sequence=s.sequence;
  const plan=await automationTurn(current,s.space,sequence);
  if(!plan||!isCurrentStore(current)||sequence!==s.sequence)return;
- return {next:plan.next,commit(){
+ return {next:plan.next,more:!!('more' in plan&&plan.more),commit(){
   if(!isCurrentStore(current)||sequence!==s.sequence||s.queued.length)throw new StoreConflict();
   save(s,plan.next,'journal',false,plan);
  }};
@@ -828,9 +878,10 @@ export async function commitArchive(before:Awaited<ReturnType<typeof replacement
  return lock(async()=>{
   check(before.raw);
   const data=JSON.parse(raw),p=pointer(data),previous=session;
-  if(p.version!==6||p.space!==space||p.pending||space===before.space)throw new StoreConflict();
+  if((p.version!==6&&p.version!==7)||p.space!==space||p.pending||space===before.space)throw new StoreConflict();
   delete data.__learning;
-  const next=await mount(raw,space,data,currentActor());
+  await ensureActivities(space,p.version===6?data:undefined,()=>check(before.raw));
+  const next=await mount(p.version===6?encode(data,space):raw,space,activityRoot(data),currentActor());
   if(before.space&&before.sequence!==undefined){
    const {head}=await readChanges(before.space,[]);
    if(head.sequence!==before.sequence)throw new StoreConflict();

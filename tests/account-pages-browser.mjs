@@ -56,7 +56,7 @@ try{
    return req;
   };
  },learningDB);
- const reset=()=>page.evaluate(()=>{window.reads=[]});
+ const reset=()=>page.evaluate(()=>{window.reads=[];window.tokenReads=[]});
  const route=(role,name)=>page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));
  const logout=()=>button(page,'退出登录').click();
  async function login(role,id,password){
@@ -139,7 +139,7 @@ try{
  assert.equal(await rows.count(),15);
  await panel.locator('.sw-pages').getByText(/共 87 条/).waitFor();
  assert.match(await rows.nth(10).innerText(),/图片生成/);
- assert.deepEqual(await page.evaluate(()=>[...new Set(reads.filter(x=>x.startsWith('token:')))].sort()),['token:S001','token:S101']);
+ assert.deepEqual(await page.evaluate(()=>[...new Set([...reads.filter(x=>x.startsWith('token:')),...tokenReads.map(id=>'token:'+id)])].sort()),['token:S001','token:S101']);
  await button(panel,'下一页').click();
  await panel.getByText('计量场景#14',{exact:true}).waitFor();
 
@@ -164,6 +164,7 @@ try{
  await reset();
  await route('学生端','服务结算');
  await panel.getByRole('tab',{name:'收益分账'}).waitFor();
+ assert.deepEqual(await page.evaluate(()=>tokenReads),[]);
  assert.equal(await panel.getByRole('tab',{name:'模型用量'}).count(),0);
  assert.equal(await panel.getByText('计量场景#85',{exact:true}).count(),0);
  assert.deepEqual(await page.evaluate(()=>reads.filter(x=>x.startsWith('token:'))),[]);

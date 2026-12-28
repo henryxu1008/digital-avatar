@@ -1,11 +1,10 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:4267';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4267','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('practice-statistics');
+const {origin}=server;
 let browser;
 try{
- for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch();
  const p=await browser.newPage({viewport:{width:1440,height:900}});
  await p.goto(origin);
@@ -44,5 +43,5 @@ try{
  await p.getByText('暂无匹配的实训记录').waitFor();
  await btn('清除筛选').click();
  console.log('Practice statistics browser checks passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}
 

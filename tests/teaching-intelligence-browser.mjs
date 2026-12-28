@@ -1,14 +1,13 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {seedStore,courseIds,activeUser} from '../src/identity.ts';
 import {readPersistedStore} from './persisted-store.mjs';
 
-const origin='http://127.0.0.1:4267';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4267','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('teaching-intelligence');
+const {origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  const s=seedStore(),teacher=activeUser(s,'T001'),course=s.courses.find(c=>courseIds(s,teacher).includes(c.id)&&Object.keys(c.materialAssets||{}).length);
  const model=s.models[0];Object.assign(model,{enabled:true,name:'test-model',connection:{kind:'local-compatible',endpoint:origin+'/v1'},pointRates:{inputRate:'1',outputRate:'2'}});
  s.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,courseModels:{[course.id]:model.id}};
@@ -39,4 +38,4 @@ try{
  const question=quiz.locator('details[open] .teach-quiz-question-field textarea').first();assert.equal(await question.inputValue(),'哪项正确？');
  assert.equal(await quiz.getByLabel('选项 A').inputValue(),'甲');
  assert.deepEqual(errors,[]);console.log('Teaching model generation, billing and draft handoff passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await server.close()}

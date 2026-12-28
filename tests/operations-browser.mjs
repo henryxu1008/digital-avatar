@@ -1,19 +1,26 @@
 import {createServer} from 'vite';
 import {chromium} from 'playwright';
+import {legacySeedStore} from './legacy-demo-store.ts';
 import {fixture} from './operations-fixture.mjs';
 import assert from 'node:assert/strict';
 const api=await fixture();
-const server=await createServer({server:{host:'127.0.0.1',port:5493,strictPort:true,proxy:{'/api/operations':api.origin}}});
+const server=await createServer({cacheDir:'node_modules/.vite-operations',server:{host:'127.0.0.1',port:0,hmr:false,proxy:{'/api/operations':api.origin}}});
 let browser;
 try{
  await server.listen();
- const origin='http://127.0.0.1:5493';
+ const origin=new URL(server.resolvedUrls.local[0]).origin;
  const failure=await fetch(api.origin+'/api/learning-execution/tasks',{method:'POST'});
  const id=failure.headers.get('X-Request-Id');
  browser=await chromium.launch();
  const page=await browser.newPage({viewport:{width:1440,height:960}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
+ const initial=legacySeedStore(),time='2025-10-01T00:00:00Z';
+ initial.creditDistributionJobs=Array.from({length:70},(_,i)=>({id:'job'+i,role:'学生端',amount:1,scopeLabel:'全部',actorId:'A001',
+  createdAt:time,updatedAt:time,sequence:i,batchIds:[],recipients:[{id:'S001',name:'甲',status:i%2?'pending':'failed'}]}));
+ await page.addInitScript(data=>{
+  sessionStorage.setItem('digital-avatar-session-v2','A001');
+  if(!localStorage.getItem('digital-avatar-demo-v2'))localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(data));
+ },initial);
  await page.context().addCookies([{name:'skill_session',value:api.session(),url:origin,httpOnly:true}]);
  const btn=name=>page.getByRole('button',{name,exact:true}),click=name=>btn(name).click(),row=text=>page.getByRole('row').filter({hasText:text});
  const dialog=page.getByRole('dialog');
@@ -40,6 +47,20 @@ try{
  await dialog.getByLabel(/输入.*确认恢复/).fill('确认恢复');await click('执行恢复');
  await page.getByText('恢复前',{exact:true}).waitFor();
  await page.reload();await click('工单中心');await row(id).getByText('处理中').waitFor();
+ await click('日志与审计');
+ await page.getByLabel('类型',{exact:true}).selectOption('积分发放');
+ await page.getByLabel('状态',{exact:true}).selectOption('失败');
+ await page.locator('.opager').getByText(/35.*1\/3/).waitFor();
+ await click('下一页');await click('下一页');
+ await row('job68').getByRole('button').click();
+ await dialog.getByText(/共 1 人，待处理 0 人，失败 1 人/).waitFor();
+ await dialog.getByLabel('关闭',{exact:true}).click();
+ const saved=page.waitForEvent('download');
+ await click('脱敏导出');
+ const {readFile}=await import('node:fs/promises');
+ const records=JSON.parse(await readFile(await (await saved).path(),'utf8'));
+ assert.equal(records.length,35);
+ assert.ok(records.every(r=>r.type==='积分发放'&&r.status==='失败'&&!('id' in r)&&!('detail' in r)));
  await click('服务监控');await row('技能执行服务').getByText('异常',{exact:true}).waitFor();
  await page.context().clearCookies();await click('刷新');
  await page.getByText(/需要平台服务端登录会话/).waitFor();

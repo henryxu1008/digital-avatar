@@ -1,3 +1,4 @@
+import {activityPartial} from './activity-records.ts';
 import {useMemo,useState} from 'react';
 import {BarChart3,BookOpen,ClipboardCheck,Layers3,Search,ShieldCheck,Users} from 'lucide-react';
 import type {Classroom,Course,Store,User} from './identity';
@@ -14,7 +15,7 @@ const statuses=['待开始','进行中','待验收','待平台终验','需补充
 export function PracticeStatistics({store,user,courses,classes,assignments,runs,canReview,selfReviewCount,reviewQueue,onOpenRun,onFinalize}:Props){
  const [view,setView]=useState<View>('overview'),[year,setYear]=useState(''),[groupKey,setGroupKey]=useState(''),[query,setQuery]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(0);
  const [classPage,setClassPage]=useState(0),[openClasses,setOpenClasses]=useState(false);
- const partial=directoryState(store)?.partial;
+ const partial=directoryState(store)?.partial||activityPartial(store,'experimentRuns');
  const request=useRead(useMemo(()=>partial?(signal:AbortSignal)=>readPracticePage(store,user,{view,year,groupKey,query,status,page,classPage},signal):undefined,[partial,store,user.id,view,year,groupKey,query,status,page,classPage]));
  const data=request.data;
  const groups=useMemo(()=>partial?[]:buildPracticeGroups(courses,classes,assignments,runs),[partial,courses,classes,assignments,runs]);
@@ -22,7 +23,7 @@ export function PracticeStatistics({store,user,courses,classes,assignments,runs,
  const yearGroups=groups.filter(g=>!year||g.key!=='__independent'&&(g.year||'__unknown')===year);
  const selected=yearGroups.find(g=>g.key===groupKey);
  const visibleGroups=selected?[selected]:yearGroups;
- const records=visibleGroups.flatMap(g=>g.records),jobs=partial?assignments:visibleGroups.flatMap(g=>g.assignments);
+ const records=visibleGroups.flatMap(g=>g.records),jobs=partial?(data?.assignments??assignments):visibleGroups.flatMap(g=>g.assignments);
  const totals=data?.totals??countPractice(jobs,records);
  const q=query.trim().toLocaleLowerCase();
  const userName=data?.userName??((id:string)=>store.users.find(u=>u.id===id)?.name||id);
@@ -50,11 +51,11 @@ export function PracticeStatistics({store,user,courses,classes,assignments,runs,
  return <section className="practice-statistics">
   <div className="practice-heading"><div className="practice-heading-icon"><BarChart3 size={22}/></div><div><h2>实训统计</h2><p>查看课程及独立实验的进展与验收记录。</p></div></div>
   <div className="practice-tabs" role="tablist" aria-label="实训统计视图">
-   {([['overview','课程概览'],['details','实训明细'],['resources','资源保障'],...(canReview?[['reviews','待终验']]:[])] as [View,string][]).map(([id,label])=><button key={id} role="tab" aria-selected={view===id} className={view===id?'active':''} onClick={()=>changeView(id)}>{translate(label)}{id==='reviews'&&reviewRuns.length+selfReviewCount>0&&<span>{reviewRuns.length+selfReviewCount}</span>}</button>)}
+   {([['overview','课程概览'],['details','实训明细'],['resources','资源保障'],...(canReview?[['reviews','待终验']]:[])] as [View,string][]).map(([id,label])=><button key={id} role="tab" aria-selected={view===id} className={view===id?'active':''} onClick={()=>changeView(id)}>{translate(label)}{id==='reviews'&&(data?.reviewCount??reviewRuns.length)+selfReviewCount>0&&<span>{(data?.reviewCount??reviewRuns.length)+selfReviewCount}</span>}</button>)}
   </div>
   {view==='reviews'?<div className="practice-review">
    <section className="practice-surface"><h3>课程成果终验</h3><p>教师初验通过的成果在此终验，通过后按规则结算奖励。</p>
-    {progress??(pageRows.length?<>{pageRows.map(r=><div className="practice-review-row" key={r.id}><span>{assignments.find(a=>a.id===r.assignmentId)?.title} · {userName(r.studentId)} · {title(r.courseId)}</span><button className="primary" onClick={()=>onFinalize(r.id)}>平台终验</button></div>)}{paging}</>:<div className="practice-empty">暂无待平台终验的成果</div>)}
+    {progress??(pageRows.length?<>{pageRows.map(r=><div className="practice-review-row" key={r.id}><span>{jobs.find(a=>a.id===r.assignmentId)?.title} · {userName(r.studentId)} · {title(r.courseId)}</span><button className="primary" onClick={()=>onFinalize(r.id)}>平台终验</button></div>)}{paging}</>:<div className="practice-empty">暂无待平台终验的成果</div>)}
    </section>{reviewQueue}
   </div>:<>
    <div className="practice-filters">

@@ -112,8 +112,11 @@ try{
      const labels=await finance.ledgerLabels(next,{courseId:1,classId:'C01'},signal);
      if(!labels.course||!labels.cls)throw Error('ledger metadata');
     }else{
-     const schedule=await finance.readSchedule(next,signal);
-     if(!schedule.length||schedule.some(row=>row.materials))throw Error('unexpected preview data');
+     const {previewAutomation}=await import('/src/directory-automation.ts');
+     const rule=(await import('/src/credit-automation-engine.ts')).defaultCreditAutomation();
+     rule.teacherCourse=2;
+     const schedule=await previewAutomation(next,rule,'','',0,signal);
+     if(!schedule.count||schedule.awards.some(row=>row.materials))throw Error('unexpected preview data');
     }
    }
    if(mode==='settlement'){
@@ -126,12 +129,12 @@ try{
   }
   return rows;
  });
- assert.ok(modes[0].points>0&&modes[1].contacts&&modes[1].orgs>79);
+ assert.ok(modes[0].points===undefined&&!modes[1].contacts&&modes[1].orgs<10);
  assert.ok(modes.filter(m=>m.mode!=='distribution').every(m=>m.orgs<10));
  assert.equal(modes.at(-1).visible,1);
  assert.equal(modes.at(-1).contacts,false);
  const races=await page.evaluate(async()=>{
-  const {allocateCreditBatch}=await import('/src/credit-allocation.ts');
+  const {startJob,prepareDistribution,advanceDistribution}=await import('/src/points-distribution.ts');
   const {dirKey,directoryPage}=await import('/src/directory-index.ts'),{useTable}=await import('/src/history-storage.ts');
   const {space}=repo.historyContext(s());
   const c=await useTable('readonly',async table=>{
@@ -151,37 +154,39 @@ try{
   const handoff=await conflicts(db.transact(space,[c],()=>{}));
   sessionStorage.setItem(session,'A001');await restart();
   const old=await repo.selectProjectAccount('A001','distribution');
-  const decide=(id,actor)=>allocateCreditBatch(old,actor,{id,role:'学生端',recipientIds:['S-OFFLINE'],amount:5});
-  const stale=decide('stale',actor());
-  if(stale===old)throw Error('allocation unexpectedly blocked');
+  await startJob(old,{id:'stale',role:'学生端',recipientIds:['S-OFFLINE'],scopeLabel:'离线',amount:5});
+  const view=s(),{patch}=await prepareDistribution(view,'stale');
+  if(!patch)throw Error('allocation unexpectedly blocked');
   const userKey=dirKey('users','S-OFFLINE'),prior=(await db.readChanges(space,[userKey])).entries[0];
   const disabled={...prior.value,row:{...prior.value.row,status:'停用'}};
   await db.transact(space,[db.patchFor([{key:userKey,value:disabled}],new Map([[userKey,prior]]))],()=>{});
-  const blocked=await conflicts(repo.persistPrivateTurn(stale,old));
+  const blocked=await conflicts(repo.commitActivity(view,patch));
   await restart();
   const full=await repo.portableProject(s());
   return {handoff,blocked,balance:full.personal['S-OFFLINE'].points,status:full.users.find(u=>u.id==='S-OFFLINE').status,
-   recorded:!!full.creditAllocationBatches?.some(b=>b.id==='stale')};
+   recorded:!!full.creditAllocationBatches?.some(b=>b.id==='stale:1')};
  });
  assert.deepEqual(races,{handoff:true,blocked:true,balance:0,status:'停用',recorded:false});
  const issuance=await page.evaluate(async()=>{
-  const {allocateCreditBatch}=await import('/src/credit-allocation.ts');
+  const {startJob,prepareDistribution,advanceDistribution}=await import('/src/points-distribution.ts');
   const {dirKey}=await import('/src/directory-index.ts');
   const original=(await repo.portableProject(s())).personal.S001;
   const initial=await repo.selectProjectAccount('A001','distribution');
-  const allocate=(store,id)=>allocateCreditBatch(store,actor(),{id,role:'学生端',recipientIds:['S001'],amount:5});
-  await repo.persistPrivateTurn(allocate(initial,'permitted'),initial);
-  const ready=s(),next=allocate(ready,'after-revocation');
+  const allocate=(store,id)=>startJob(store,{id,role:'学生端',recipientIds:['S001'],scopeLabel:'授权',amount:5});
+  await allocate(initial,'permitted');
+  await advanceDistribution(s(),'permitted');
+  await allocate(s(),'after-revocation');
+  const ready=s(),{patch}=await prepareDistribution(ready,'after-revocation');
   const {space}=repo.historyContext(ready);
   const key=dirKey('users','A001'),prior=(await db.readChanges(space,[key])).entries[0];
   const disabled={...prior.value,row:{...prior.value.row,status:'停用'}};
   await db.transact(space,[db.patchFor([{key,value:disabled}],new Map([[key,prior]]))],()=>{});
-  const rejected=await conflicts(repo.persistPrivateTurn(next,ready));
+  const rejected=await conflicts(repo.commitActivity(ready,patch));
   sessionStorage.setItem(session,'S001');await restart();
   const full=await repo.portableProject(s());
   return [rejected,full.personal.S001.points-original.points,full.creditAllocationBatches.map(b=>b.id),
    JSON.stringify(full.personal.S001.avatars)===JSON.stringify(original.avatars)];
  });
- assert.deepEqual(issuance,[true,5,['permitted'],true]);
+ assert.deepEqual(issuance,[true,5,['permitted:1'],true]);
  console.log('Offline account, unique keys, roster approval, course archive, scope switching and counters passed');
 }finally{await browser?.close();await server.close()}

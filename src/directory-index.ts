@@ -150,14 +150,17 @@ function evidence(cell?:Cell){
 export async function courseEvidenceKeys(table:IDBObjectStore,space:string,courses:Set<number>){
  const keys=new Set<string>();
  for(const id of courses){
-  const end=[space,11,id,[]];
-  let cursor:IDBValidKey=[space,11,id];
-  for(;;){
-   const page:IDBValidKey[][]=await promisifyRequest(table.getAllKeys(IDBKeyRange.bound(cursor,end,true,true),64)) as IDBValidKey[][];
-   // Commerce summaries already have a separate shared read range.
-   for(const k of page)if(!String(k[3]).startsWith('commerce-'))keys.add(String(k[3]));
-   if(page.length<64)break;
-   cursor=page.at(-1)!;
+  // Commerce ownership can span the whole school. Its existence is
+  // checked separately, without walking through every buyer's summary.
+  const base=[space,11,id];
+  for(const [start,end] of [[base,[...base,'commerce-']],[[...base,'commerce-\uffff'],[...base,[]]]]){
+   let after:IDBValidKey=start;
+   for(;;){
+    const page:IDBValidKey[]=await promisifyRequest(table.getAllKeys(IDBKeyRange.bound(after,end,true,true),64));
+    for(const k of page)keys.add(String((k as IDBValidKey[])[3]));
+    if(page.length<64)break;
+    after=page.at(-1)!;
+   }
   }
  }
  return keys;

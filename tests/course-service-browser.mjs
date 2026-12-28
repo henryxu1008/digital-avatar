@@ -70,11 +70,28 @@ try{
  await studentDialog.getByRole('button',{name:'发送',exact:true}).click();
  await studentDialog.getByRole('button',{name:/课堂笔记.pdf ·/}).click();
  await studentDialog.getByRole('link',{name:'下载附件'}).waitFor();
+ // Hold the actual project commit so that the attachment is opened from
+ // the optimistic page, then re-read as the same chat page from IndexedDB.
+ await p.evaluate(async()=>{
+  const repo=await import('/src/local-persistence.ts');
+  await repo.flushLearningWrites();
+  await new Promise(held=>{
+   void navigator.locks.request('digital-avatar-learning-v1:migration',()=>new Promise(release=>{
+    window.commitSummary=async()=>{release();await repo.flushLearningWrites()};
+    held();
+   }));
+  });
+ });
  await studentDialog.locator('input[type=file]').setInputFiles({name:'课堂摘要.txt',mimeType:'text/plain',buffer:Buffer.from('课堂摘要正文')});
  await studentDialog.getByRole('button',{name:'发送',exact:true}).click();
  await studentDialog.getByRole('button',{name:/课堂摘要.txt ·/}).click();
  await studentDialog.locator('.chat-attachment').filter({hasText:'课堂摘要.txt'}).getByRole('button',{name:'预览文档文本'}).click();
- await studentDialog.getByText('课堂摘要正文',{exact:true}).waitFor();
+ const summary=studentDialog.getByText('课堂摘要正文',{exact:true});
+ await summary.waitFor();
+ await p.evaluate(()=>window.commitSummary());
+ await waitForStored(p,s=>s.marketConversations?.some(c=>c.messages.some(m=>m.attachment?.name==='课堂摘要.txt')));
+ await studentDialog.getByRole('log').getByText('加载中…').waitFor({state:'hidden'});
+ await summary.waitFor();
  await studentDialog.locator('input[type=file]').setInputFiles({name:'财政笔记.txt',mimeType:'text/plain',buffer:Buffer.from('财政支出用于提供公共服务。')});
  await studentDialog.getByLabel('会话消息').fill('财政支出');
  await studentDialog.getByRole('button',{name:'发送',exact:true}).click();

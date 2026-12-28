@@ -1,6 +1,8 @@
 import {activeUser,audit,isFull} from './identity.ts';
 import type {Store,User} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
+import {distributionCounts} from './credit-distribution-jobs.ts';
+import type {JobSummary} from './operations-projection.ts';
 import type {SupportTicket} from './service-linkage.ts';
 
 export type RequestEvent={id:string;time:number;name:string;code:number;ms:number;model:boolean;probe?:string};
@@ -11,6 +13,9 @@ export type Metrics={
  rows:{name:string;last:RequestEvent|null;total:number;failures:number}[];
 };
 export type RecordRow={id:string;time:number;type:string;name:string;status:string;ms?:number;detail?:string;http?:number;probe?:string};
+export function jobRecord({id,updatedAt,counts:{pending,failed,total}}:JobSummary):RecordRow{
+ return {id,time:Date.parse(updatedAt),type:'积分发放',name:'批量发放',status:pending?'待处理':failed?'失败':'成功',detail:'共 '+total+' 人，待处理 '+pending+' 人，失败 '+failed+' 人'};
+}
 export function jobs(s:Store,user:User,events:RequestEvent[]):RecordRow[]{
  const records:RecordRow[]=events.map(e=>({id:e.id,time:e.time,probe:e.probe,type:e.probe?'连接检测':e.model?'模型请求':'API',name:e.name,
   status:e.code>=400?'失败':'成功',ms:e.ms,http:e.code}));
@@ -20,11 +25,7 @@ export function jobs(s:Store,user:User,events:RequestEvent[]):RecordRow[]{
  for(const r of s.mcpCallRecords||[])records.push({id:r.id,time:Date.parse(r.time),type:'MCP',name:r.ref.toolName,status:r.status,ms:r.durationMs});
  for(const r of s.skillCreationUsage||[])records.push({id:r.id,time:Date.parse(r.time),type:'技能创建',name:r.provider+' · '+r.modelName,status:'已计费'});
  for(const r of s.teachingUsage||[])records.push({id:r.id,time:Date.parse(r.time),type:'教学智能',name:r.model,status:'已记录'});
- for(const r of s.creditDistributionJobs||[]){
-  const failed=r.recipients.filter(x=>x.status==='failed').length;
-  const pending=r.recipients.filter(x=>x.status==='pending').length;
-  records.push({id:r.id,time:Date.parse(r.updatedAt),type:'积分发放',name:'批量发放',status:pending?'待处理':failed?'失败':'成功',detail:'共 '+r.recipients.length+' 人，待处理 '+pending+' 人，失败 '+failed+' 人'});
- }
+ for(const r of s.creditDistributionJobs||[])records.push(jobRecord({...r,counts:distributionCounts(r)}));
  for(const person of Object.values(s.personal))for(const t of person.studioTasks||[]){
   const ms=t.finishedAt&&t.startedAt?Date.parse(t.finishedAt)-Date.parse(t.startedAt):undefined;
   records.push({id:t.id,time:Date.parse(t.createdAt),type:'学习工作台',name:t.kind,ms,status:t.status==='已完成'?'成功':t.status,detail:'批次 '+t.batchId+' · 已尝试 '+t.attempts+' 次'});

@@ -12,6 +12,7 @@ import {studioKinds,studioTasksFor,studioTaskChats,studioRetryAllowed,startStudi
 import type {Store,User,Course} from './identity';
 import {scopedState,visibleCourseSummaryTasks,visibleCourseChats} from './identity';
 import {artifactsFor,syncMissingArtifactRecords} from './learning-artifacts';
+import {activityPartial} from './activity-records';
 import {experimentRunsFor} from './experiments';
 import {notesFor} from './learning-notes';
 import {useExecutionService,ExecutionFileView,ExecutionReceiptView} from './execution-panel';
@@ -52,7 +53,7 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
  const selectedBatch=useMemo(()=>selectedTask?byBatch.get(selectedTask.batchId)??[]:[],[byBatch,selectedTask]);
  const history=useTaskPage(store,user,selectedBatch);
  const chatContext=selectedTask?studioTaskChats(store,user,selectedTask.id):[];
- const experiment=selected?.kind==='实验成果'?experimentRunsFor(store,user).find(r=>r.id===selected.sourceId):undefined;
+ const experiment=selected?.kind==='实验成果'?(activityPartial(store,'experimentRuns')&&loaded?{id:selected.sourceId,courseId:selected.courseId}:experimentRunsFor(store,user).find(r=>r.id===selected.sourceId)):undefined;
  const linkedNote=selected?notesFor(store,user).find(n=>selected.kind==='学习笔记快照'?n.id===selected.sourceId:n.sourceArtifactId===selected.id):undefined;
  const clearFilters=()=>{setKind('');setSource('');setStatus('');setQuery('');setPage(1)};
  const term=query.trim().toLowerCase();

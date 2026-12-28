@@ -1,105 +1,67 @@
 import {promisifyRequest} from 'idb-keyval';
 import type {Store,User} from './identity.ts';
-import {experimentAssignmentsFor,experimentRunsFor,type ExperimentAssignment,type ExperimentRun} from './experiments.ts';
 import {statisticsContext,indexedNames} from './directory-statistics.ts';
 import {statisticsRange,withStatistics,type GroupSummary,type CourseMember} from './directory-statistics-store.ts';
-import {countPractice,practiceCourses} from './practice-statistics-data.ts';
+import {courseScope,groupScope,yearScope,readTotals,emptyExperimentTotals,tableCount,independentKey,type Task} from './experiment-projection.ts';
+import {queryPage,scanIndex,pageIndex,taskRecords,previewTask,jobRecords} from './experiment-query.ts';
 
 export type View='overview'|'details'|'resources'|'reviews';
 type Choices={view:View;year:string;groupKey:string;query:string;status:string;page:number;classPage:number};
 type Address={year:string;key:string;classId:string};
-const independent:GroupSummary={year:'',name:'未关联课程',key:'__independent',classes:0,courses:0};
+const independent:GroupSummary={year:'',name:'未关联课程',key:independentKey,classes:0,courses:0};
 export const practicePageSize=20;
 const size=practicePageSize;
 async function readPage<T>(table:IDBObjectStore,keys:IDBValidKey[],page:number){
- const range=statisticsRange(keys);
- const request=table.openCursor(range,'prev');
+ const request=table.openCursor(statisticsRange(keys),'prev');
  let cursor=await promisifyRequest(request);
- if(cursor&&page){
-  cursor.advance(page*size);
-  cursor=await promisifyRequest(request);
- }
+ if(cursor&&page){cursor.advance(page*size);cursor=await promisifyRequest(request)}
  const rows:T[]=[];
  while(cursor){
   rows.push(cursor.value);
   if(rows.length>=size)break;
-  cursor.continue();
-  cursor=await promisifyRequest(request);
+  cursor.continue();cursor=await promisifyRequest(request);
  }
  return rows;
 }
-function collect<K,T>(map:Map<K,T[]>,key:K,row:T){
- const list=map.get(key)??[];
- list.push(row);
- map.set(key,list);
-}
-const safePage=(page:number,total:number)=>Math.min(page,Math.max(0,Math.ceil(total/size)-1));
 
-// Directory reads scale with the requested page and the courses referenced
-// by real experiments. The experiment arrays still belong to the shared root.
-// Deduplicate across classes before counting, never add per-class headcounts.
+// The directory index includes empty groups. Experiment counts are maintained
+// separately, so opening an overview never reads a single submission.
 export async function readPracticePage(store:Store,user:User,filter:Choices,signal?:AbortSignal){
  const ctx=statisticsContext(store,user,signal,'实训统计');
- const {view,groupKey,year,status}=filter;
+ const {view,groupKey,year,status}=filter,{space}=ctx;
  const q=filter.query.trim().toLocaleLowerCase();
  const match=(v:string)=>v.toLocaleLowerCase().includes(q);
- const {space}=ctx;
- const assignments=experimentAssignmentsFor(store,user).filter(a=>!a.demo);
- const runs=experimentRunsFor(store,user);
- const reviews=runs.filter(r=>r.status==='待平台终验');
  return withStatistics(ctx,async(table,state)=>{
-  const address=new Map<number|undefined,Address>();
-  address.set(undefined,{key:independent.key,classId:'',year:''});
-  const ids=[...new Set(assignments.flatMap(practiceCourses))];
-  for(let i=0;i<ids.length;i+=64){
-   ctx.check();
-   await Promise.all(ids.slice(i,i+64).map(async id=>{
-    if(id===undefined)return;
-    const ref=await promisifyRequest<Address|undefined>(table.get([space,12,'course',id]));
-    if(ref)address.set(id,ref);
-   }));
-  }
-  const byId=new Map(assignments.map(a=>[a.id,a]));
-  const groupJobs=new Map<string,ExperimentAssignment[]>(),groupRuns=new Map<string,ExperimentRun[]>();
-  const names=new Map<string,string>();
-  for(const a of assignments){
-   const keys=new Set(practiceCourses(a).map(id=>address.get(id)?.key));
-   for(const key of keys)if(key)collect(groupJobs,key,a);
-  }
-  for(const run of runs){
-   const a=byId.get(run.assignmentId),ref=address.get(run.courseId);
-   if(a&&ref&&practiceCourses(a).includes(run.courseId))collect(groupRuns,ref.key,run);
-  }
   const years=[...state.years.keys()].sort((a,b)=>b.localeCompare(a));
   const normalized=year==='__unknown'?'':year;
-  const hasIndependent=!year&&groupJobs.has(independent.key);
-  const hasYear=(key:string)=>!year||key!==independent.key&&JSON.parse(key)[0]===normalized;
-  const within=(key:string)=>hasYear(key)&&(!groupKey||groupKey===key);
-  const jobs:ExperimentAssignment[]=[],records:ExperimentRun[]=[];
-  for(const [key,list] of groupJobs)if(within(key)){
-   for(const job of list)jobs.push(job);
-   for(const run of groupRuns.get(key)??[])records.push(run);
-  }
-  const totals=countPractice(jobs,records);
+  const hasIndependent=!year&&(await readTotals(table,space,groupScope(independent.key))).assignments>0;
+  const target=groupKey?groupScope(groupKey):year?yearScope(normalized):'*';
+  const totals=await readTotals(table,space,target);
   const prefix:IDBValidKey[]=[space,12,'group'];
   if(year)prefix.push(normalized);
   const summary=async(key:string)=>{
    if(key===independent.key)return independent;
    return promisifyRequest<GroupSummary|undefined>(table.get([space,12,'group',JSON.parse(key)[0],key]));
   };
-  const selected=groupKey&&within(groupKey)&&(groupKey!==independent.key||hasIndependent)?await summary(groupKey):undefined;
-  const teacherIds=new Set<string>();
-  if(view==='overview'&&q)for(const a of jobs)teacherIds.add(a.teacherId);
-  if(teacherIds.size)for(const [id,name] of await indexedNames(table,space,'users',teacherIds))names.set(id,name);
+  const allowed=groupKey===independent.key?hasIndependent:!!groupKey&&(!year||JSON.parse(groupKey)[0]===normalized);
+  const selected=allowed?await summary(groupKey):undefined;
   async function matches(g:GroupSummary){
-   if(match(g.name)||match(g.year)||groupJobs.get(g.key)?.some(a=>match(a.title)||match(names.get(a.teacherId)??a.teacherId)))return true;
+   if(match(g.name)||match(g.year))return true;
    for(let page=0;page*size<g.courses;page++){
     ctx.check();
     const classIds=g.courses===1&&g.firstClass?[g.firstClass]:(await readPage<CourseMember>(table,[space,12,'member',g.key],page)).map(row=>row.classId);
     const labels=await indexedNames(table,space,'classes',new Set(classIds));
     if(classIds.some(id=>match(labels.get(id)??id)))return true;
    }
-   return false;
+   let found=false;
+   await scanIndex<string>(table,space,['jobs',groupScope(g.key)],async ids=>{
+    if(found)return;
+    ctx.check();
+    const jobs=[...(await jobRecords(table,space,ids)).values()].map(v=>v.job);
+    const people=await indexedNames(table,space,'users',new Set(jobs.map(j=>j.teacherId)));
+    found=jobs.some(j=>match(j.title)||match(people.get(j.teacherId)??j.teacherId));
+   },size);
+   return found;
   }
   const includeIndependent=hasIndependent&&view!=='resources';
   const groupsCount=year?(state.years.get(normalized)??0):state.totals.courseGroups;
@@ -108,9 +70,6 @@ export async function readPracticePage(store:Store,user:User,filter:Choices,sign
    if(selected&&(selected.key!==independent.key||includeIndependent)&&(!q||view!=='overview'||await matches(selected)))overview=[selected];
    count=overview.length;
   }else if(q&&view==='overview'){
-   // Arbitrary substring search scans only compact summaries and names.
-   // Keep one result page, not an array of all matching groups.
-   const upper=[...prefix,[]];
    let after:IDBValidKey=prefix;
    count=0;
    const accept=(g:GroupSummary)=>{
@@ -119,71 +78,72 @@ export async function readPracticePage(store:Store,user:User,filter:Choices,sign
    };
    for(;;){
     ctx.check();
-    const chunk:GroupSummary[]=await promisifyRequest<GroupSummary[]>(table.getAll(IDBKeyRange.bound(after,upper,true,true),64));
-    const matched=await Promise.all(chunk.map(matches));
-    chunk.forEach((row,i)=>{if(matched[i])accept(row)});
-    if(chunk.length<64)break;
+    const chunk:GroupSummary[]=await promisifyRequest<GroupSummary[]>(table.getAll(IDBKeyRange.bound(after,[...prefix,[]],true,true),size));
+    for(const row of chunk)if(await matches(row))accept(row);
+    if(chunk.length<size)break;
     const last=chunk.at(-1)!;
     after=[space,12,'group',last.year,last.key];
    }
    if(includeIndependent&&await matches(independent))accept(independent);
   }else{
-   const offset=view==='overview'||view==='resources'?safePage(filter.page,count):0;
+   const offset=view==='overview'||view==='resources'?pageIndex(filter.page,count,size):0;
    overview=await readPage<GroupSummary>(table,prefix,offset);
    if(includeIndependent&&Math.floor(groupsCount/size)===offset)overview.push(independent);
   }
-  const groups=overview.map(g=>({...g,counts:countPractice(groupJobs.get(g.key)??[],groupRuns.get(g.key)??[])}));
-  const classPage=safePage(filter.classPage,selected?.courses??0);
+  // Empty groups have no activity counters. Probe the bounded slice of
+  // allocated keys before fetching counts for populated groups. A sparse
+  // search result can span other pages, so fall back beyond the probe.
+  const scopes=overview.map(g=>groupScope(g.key)).sort();
+  const range=scopes.length?IDBKeyRange.bound([space,15,'counts',scopes[0]],[space,15,'counts',scopes.at(-1)!]):undefined;
+  const keys=range?await promisifyRequest<IDBValidKey[]>(table.getAllKeys(range,size)):[];
+  const hits=new Set(keys.map(k=>(k as IDBValidKey[])[3] as string));
+  const groups=await Promise.all(overview.map(async g=>{
+   const id=groupScope(g.key),skip=!hits.has(id)&&(hits.size<size||id<[...hits].at(-1)!);
+   return {...g,counts:skip?emptyExperimentTotals():await readTotals(table,space,id)};
+  }));
+  const classPage=pageIndex(filter.classPage,selected?.courses??0,size);
   const classRows=view==='details'&&selected?await readPage<CourseMember>(table,[space,12,'member',selected.key],classPage):[];
-  async function resolve(rows:ExperimentRun[],display:boolean){
-   const titles=new Map<number|undefined,string>();
-   const users=new Set<string>(),classes=new Set(display?classRows.map(c=>c.classId):[]),groups=new Set<string>();
-   for(const run of rows){
-    users.add(run.studentId);
-    const job=byId.get(run.assignmentId);
-    if(display&&job)users.add(job.teacherId);
-    const ref=address.get(run.courseId);
-    if(ref){classes.add(ref.classId);groups.add(ref.key)}
-   }
-   const [people,labels]=await Promise.all([indexedNames(table,space,'users',users),indexedNames(table,space,'classes',classes)]);
-   const summaries=new Map<string,string>();
-   const keys=[...groups];
-   for(let i=0;i<keys.length;i+=64)await Promise.all(keys.slice(i,i+64).map(async key=>{
-    const g=await summary(key);
-    if(g)summaries.set(key,g.name);
+  async function resolve(rows:Task[],display:boolean){
+   const address=new Map<number|undefined,Address>();
+   address.set(undefined,{key:independent.key,classId:'',year:''});
+   const users=new Set<string>(),classes=new Set(display?classRows.map(c=>c.classId):[]);
+   const jobs=await jobRecords(table,space,rows.map(r=>r.assignmentId));
+   const assignments=[...jobs.values()].map(v=>v.job);
+   for(const r of rows)users.add(r.studentId);
+   if(display)for(const a of assignments)users.add(a.teacherId);
+   await Promise.all([...new Set(rows.map(r=>r.courseId))].map(async id=>{
+    if(id===undefined)return;
+    const ref=await promisifyRequest<Address|undefined>(table.get([space,12,'course',id]));
+    if(ref){classes.add(ref.classId);address.set(id,ref)}
    }));
-   for(const {courseId} of rows){
-    const ref=address.get(courseId);
-    if(ref&&summaries.has(ref.key))titles.set(courseId,summaries.get(ref.key)!);
-   }
+   const [people,labels]=await Promise.all([indexedNames(table,space,'users',users),indexedNames(table,space,'classes',classes)]);
+   const titles=new Map<number|undefined,string>();
+   await Promise.all([...address].map(async([id,ref])=>{
+    const group=await summary(ref.key);if(group)titles.set(id,group.name);
+   }));
    const userName=(id:string)=>people.get(id)??id;
    const className=(id:number|undefined)=>{
     const key=address.get(id)?.classId;
     return key?labels.get(key)??key:'—';
    };
-   return {userName,className,titles,labels};
+   return {userName,className,titles,labels,assignments};
   }
-  let matching:ExperimentRun[]=[];
-  if(view==='details'){
-   const scoped=records.filter(r=>!status||r.status===status);
-   if(!q)matching=scoped;
-   else for(let i=0;i<scoped.length;i+=64){
-    // Resolve only a bounded name window even when a query matches every student.
+  let shown:Task[]=[];
+  if(view==='details'||view==='reviews'){
+   const path=view==='reviews'?['reviews']:status?['status',target,status]:['rows',target];
+   const filtered=await queryPage<string>(table,space,path,filter.page,size,view==='details'&&q?async ids=>{
     ctx.check();
-    const chunk=scoped.slice(i,i+64);
-    const {userName,className,titles}=await resolve(chunk,false);
-    for(const r of chunk){
-     const fields=[userName(r.studentId),r.studentId,byId.get(r.assignmentId)?.title,titles.get(r.courseId),className(r.courseId)];
-     if(fields.some(t=>t&&match(t)))matching.push(r);
-    }
-   }
-   count=matching.length;
+    const rows=await taskRecords(table,space,ids);
+    const {userName,className,titles,assignments}=await resolve(rows,false);
+    return rows.map(r=>[userName(r.studentId),r.studentId,assignments.find(a=>a.id===r.assignmentId)?.title,titles.get(r.courseId),className(r.courseId)].some(t=>!!t&&match(t)));
+   }:undefined);
+   shown=await taskRecords(table,space,filtered.entries);
+   count=filtered.count;
   }
-  if(view==='reviews'){matching=reviews;count=reviews.length}
-  const page=safePage(filter.page,count),pageRows=matching.slice(page*size,(page+1)*size);
-  const {userName,className,titles,labels}=await resolve(pageRows,true);
-  const breakdown=classRows.map(c=>({id:c.id,name:labels.get(c.classId)??c.classId,
-   counts:countPractice(jobs.filter(a=>practiceCourses(a).includes(c.id)),records.filter(r=>r.courseId===c.id))}));
-  return {years,groups,selected,count,totals,breakdown,classPage,pageRows,userName,className,titles};
+  const reviewCount=await tableCount(table,space,['reviews']);
+  const {userName,className,titles,labels,assignments}=await resolve(shown,true);
+  const breakdown=await Promise.all(classRows.map(async c=>({id:c.id,name:labels.get(c.classId)??c.classId,
+   counts:await readTotals(table,space,courseScope(c.id))})));
+  return {years,groups,selected,count,totals,breakdown,classPage,pageRows:shown.map(previewTask),userName,className,titles,assignments,reviewCount};
  });
 }

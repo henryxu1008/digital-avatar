@@ -27,19 +27,14 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
   cells.set(key,cell);
   return directoryEntry(cell).row;
  };
+ if(small){
+  for(const cell of await promisifyRequest<Cell[]>(table.getAll(range,64)))cells.set(cell.key,cell);
+ }
  const user=actor?await get('users',actor) as User|undefined:undefined;
  const enabled=user?.status==='启用'?user:undefined;
  const mode=enabled?request.mode??'':'';
  const partial=!small;
- if(!partial){
-  let start:IDBValidKey=[space,'dir-'];
-  for(;;){
-   const page:Cell[]=await promisifyRequest<Cell[]>(table.getAll(IDBKeyRange.bound(start,range.upper,true,true),64));
-   for(const cell of page)cells.set(cell.key,cell);
-   if(page.length<64)break;
-   start=[space,page.at(-1)!.key];
-  }
- }else{
+ if(partial){
   const owners=new Set<string>(),orgs=new Set(['O00']);
   if(enabled)owners.add(enabled.id);
   const related=async(lane:Lane,by?:string,value?:string|number,visit?:(cell:Cell)=>void)=>{
@@ -57,23 +52,6 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
    const contacts=new Set<string>();
    // These readers do not need the general management directory. Each
    // retains its own prerequisites, never all lanes and all accounts.
-   if(mode==='reviews'&&allow('实训统计')&&allow('官方实验项目')){
-    const assignments=new Map(root.experimentAssignments?.map(a=>[a.id,a]));
-    const courses=new Set<number>();
-    for(const r of root.experimentRuns??[])if(r.status==='待平台终验'){
-     const assignment=assignments.get(r.assignmentId);
-     owners.add(r.studentId);
-     if(!assignment)continue;
-     owners.add(assignment.teacherId);
-     if(assignment.courseId!==undefined)courses.add(assignment.courseId);
-     if(r.courseId!==undefined)courses.add(r.courseId);
-    }
-    for(const r of root.selfExperimentRuns??[])if(r.status==='待平台终验')owners.add(r.studentId);
-    for(const id of courses){
-     const c=await get('courses',id) as Course|undefined;
-     if(c)await get('classes',c.classId);
-    }
-   }
    if(mode==='memory'&&allow('记忆治理')){
     await related('classes',undefined,undefined,c=>{
      for(const id of (directoryEntry(c).row as Classroom).studentIds)owners.add(id);
@@ -98,15 +76,6 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
     for(const lane of courseLists)await related(lane);
     await related('personal');
    }
-   if(mode==='finance'&&allow('积分与账务','对账管理')||mode==='distribution'&&allow('额度与兑换码')||mode==='settlement'&&allow('服务结算')){
-    await related('users','role','教师端');
-    await related('users','role','学生端');
-    if(mode==='distribution'){
-     await related('classes');
-     await related('orgs');
-     await related('users','role','管理端');
-    }
-   }
    const ids=Array.from(contacts);
    for(let i=0;i<ids.length;i+=64)await Promise.all(ids.slice(i,i+64).map(id=>get('users',id)));
   }
@@ -120,7 +89,8 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
     for(const id of group.studentIds)owners.add(id);
    }
   }
-  await related('personal','shared',1,cell=>owners.add(String(directoryEntry(cell).id)));
+  const isolated=enabled?.role==='管理端'&&['finance','distribution','settlement','reviews'].includes(mode);
+  if(!isolated)await related('personal','shared',1,cell=>owners.add(String(directoryEntry(cell).id)));
   for(const work of root.communityWorks??[])if(!work.serverManaged)owners.add(work.ownerId);
   if(enabled&&enabled.role!=='管理端'){
    const teacher=enabled.role==='教师端',classes:Classroom[]=[];
@@ -144,8 +114,6 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
    }
    for(const group of groups)await related('courses','courseGroupId',group,()=>{});
    if(enabled.role==='教师端'){
-    const own=new Set((root.experimentAssignments??[]).filter(a=>a.teacherId===enabled.id).map(a=>a.id));
-    for(const r of root.experimentRuns??[])if(own.has(r.assignmentId))owners.add(r.studentId);
     if(mode==='roster'||mode==='experiments'){
      const eligible=new Set<string>();
      if(mode==='experiments')eligible.add(enabled.orgId);
