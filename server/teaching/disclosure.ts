@@ -2,7 +2,7 @@ import type {PoolClient} from 'pg';
 import {questionIdentity} from '../../shared/question-identity.ts';
 import type {PaperItem,PaperGrades} from '../../shared/assignment-rules.ts';
 import type {ImportedQuestion,RosterSnapshot} from './roster.ts';
-import type {BankIssue,PriorDisclosure} from './upstream-bank.ts';
+import {legacyFaces,type BankIssue,type PriorDisclosure} from './upstream-bank.ts';
 import {assignmentUse,practiceUse} from './question-bank.ts';
 import {fail} from './context.ts';
 
@@ -27,13 +27,15 @@ export async function lockDisclosures(client:PoolClient,iss:string,courseIds:num
   ) locks`,[iss,courseIds]);
 }
 
+const visibleFaces=(row:Evidence)=>row.reason==='legacy'?legacyFaces(row.face):[row.face];
+
 export function disclosureIndex(rows:Evidence[]){
  const sources=new Map<string,Evidence>(),faces=new Map<string,Evidence>();
  for(const row of rows){
-  const identity=questionIdentity(row.face);
+  const identities=visibleFaces(row).map(questionIdentity);
   for(const group of row.groups){
    if(row.source_id)sources.set(key(group,row.source_id),row);
-   faces.set(key(group,identity),row);
+   for(const identity of identities)faces.set(key(group,identity),row);
   }
  }
  return (groups:string[],id:string|null|undefined,face:Face)=>{
@@ -130,17 +132,27 @@ export async function bankSeparationIssues(client:PoolClient,iss:string,courses:
  prior:PriorDisclosure[],roster?:Roster){
  const issues:BankIssue[]=[];
  const groups=new Map(courses.map(c=>[c.externalId,c.groupId]));
- // Newly imported history can predate a simultaneous move. Remember the
- // installed group even for an unlinked section with an empty question bank.
- const previous=new Map<string,string>();
+ // Only historical imports can predate a move. Compare with both the
+ // proposed scope and every recorded group, even after unlinking or an
+ // intervening empty roster. The school lock serializes the write path.
+ const previous=new Map<string,string[]>();
  if(prior.length){
-  const sections=await client.query<{external_id:string;group_id:string}>(
-   'SELECT external_id,group_id FROM teaching.courses WHERE iss=$1',[iss]);
-  for(const c of sections.rows)previous.set(c.external_id,c.group_id);
+  const {rows:[{tracked}]}=await client.query<{tracked:boolean}>(
+   "SELECT to_regclass('teaching.prior_course_groups') IS NOT NULL AS tracked");
+  if(!tracked)issues.push({course:'',id:'题库',level:'blocked',reason:'请先应用课程组历史迁移。'});
+  else{
+   const sections=await client.query<{external_id:string;groups:string[]}>(`
+    SELECT c.external_id,array_prepend(c.group_id,ARRAY(
+     SELECT h.group_id FROM teaching.prior_course_groups h WHERE h.course_id=c.course_id ORDER BY h.group_id
+    )) AS groups FROM teaching.courses c WHERE c.iss=$1 AND c.external_id=ANY($2::text[])`,
+    [iss,[...new Set(prior.map(p=>p.externalId))]]);
+   for(const c of sections.rows)previous.set(c.external_id,c.groups);
+  }
  }
  const projected=prior.map(p=>{
-  const before=previous.get(p.externalId),after=groups.get(p.externalId)!;
-  return {...p,groups:before&&before!==after?[before,after]:[after]};
+  const scopes=new Set(previous.get(p.externalId));
+  scopes.add(groups.get(p.externalId)!);
+  return {...p,groups:[...scopes]};
  });
  const {rows}=await client.query<{external_id:string;group_id:string;id:string;version:number}>(`
   SELECT c.external_id,c.group_id,q.id,q.version FROM teaching.courses c JOIN teaching.questions q USING(course_id)
@@ -161,9 +173,10 @@ export async function bankSeparationIssues(client:PoolClient,iss:string,courses:
  for(const {course,group,q} of active)if(practiceUse(q))
   evidence.push({groups:[group],source_id:q.id,face:q,reason:'practice',external_id:course});
  const pending=disclosureIndex(await projectedProtection(client,iss,roster));
- for(const e of evidence)if(pending(e.groups,e.source_id,e.face)){
+ for(const e of evidence)if(visibleFaces(e).some(face=>pending(e.groups,e.source_id,face))){
   issues.push({course:e.external_id??'',id:e.source_id??'历史试卷',level:'blocked',reason:'题目用途冲突。'+conflict});
  }
+ if(!active.length)return {issues,projected};
  // Store all aliases. A later feedback row, same-ID exposure or unrelated
  // course must not hide an earlier practice disclosure with another ID.
  const aliases=new Map<string,Set<string|null>>();
@@ -174,7 +187,7 @@ export async function bankSeparationIssues(client:PoolClient,iss:string,courses:
   aliases.set(k,seen);
  }
  for(const e of evidence)if(e.reason!=='feedback')
-  for(const group of e.groups)remember(faceKey(group,true,e.face),e.source_id);
+  for(const face of visibleFaces(e))for(const group of e.groups)remember(faceKey(group,true,face),e.source_id);
  for(const {group,q} of active)if(assignmentUse(q)&&!practiceUse(q))remember(faceKey(group,false,q),q.id);
  for(const {course,group,q} of active){
   if(assignmentUse(q)===practiceUse(q)||original.has(JSON.stringify([course,group,q.id,q.version])))continue;

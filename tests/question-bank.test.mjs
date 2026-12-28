@@ -2,17 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {copyFile,mkdtemp,readdir,rmdir,unlink} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join,sep} from 'node:path';
-import {pathToFileURL,fileURLToPath} from 'node:url';
+import {fileURLToPath} from 'node:url';
 import {migrate} from '../server/teaching/db.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {preflightQuestionBank} from '../server/teaching/question-bank-preflight.ts';
 import {formatExpected,quizTypes} from '../shared/question-types.ts';
 import {questionIdentity} from '../shared/question-identity.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
-import {teachingDatabase,contend} from './teaching-postgres.mjs';
+import {installTeachingRelease,teachingDatabase,contend} from './teaching-postgres.mjs';
 
 const status=code=>e=>e.status===code;
 const bank=(id,type,fields)=>({id,type,version:1,enabled:true,assignmentEnabled:true,selfTestEnabled:false,
@@ -31,22 +28,9 @@ const allTypes=[
 const practice={...single,id:'practice',question:'自测单选',selfTestEnabled:true,assignmentEnabled:false};
 const disabled={...single,id:'off',question:'暂未开放',assignmentEnabled:false};
 
-async function installPrevious(t,pool){
- const src=new URL('../server/teaching/migrations/',import.meta.url);
- const dir=await mkdtemp(join(tmpdir(),'teaching-previous-'));
- const root=pathToFileURL(dir+sep);
- t.after(async()=>{
-  for(const file of await readdir(dir))await unlink(join(dir,file));
-  await rmdir(dir);
- });
- for(const file of await readdir(src))if(Number(file.slice(0,3))<15)
-  await copyFile(new URL(file,src),new URL(file,root));
- await migrate(pool,root);
-}
-
 test('school bank import, immutable versions and preflight on PostgreSQL',async t=>{
  const {pool,connectionString}=await teachingDatabase(t);
- await installPrevious(t,pool);
+ await installTeachingRelease(t,pool,14);
  const legacy=teachingSnapshot(),{iss}=legacy;
  legacy.courses[0].questions[0].options=Array.from({length:20},(_,i)=>'旧选项'+i);
  const ids=await replaceRoster(pool,legacy),courseId=ids.get(legacy.courses[0].externalId);
@@ -265,7 +249,7 @@ test('school bank import, immutable versions and preflight on PostgreSQL',async 
 
 test('legacy conflicts allow revocation, but reopening or moving the section never clears prior exposure',async t=>{
  const {pool}=await teachingDatabase(t);
- await installPrevious(t,pool);
+ await installTeachingRelease(t,pool,14);
  const data=teachingSnapshot(),{iss}=data;
  const [first,second]=data.courses;
  const open={...first.questions[1],id:'historic',question:'曾经公开的额外练习题'};

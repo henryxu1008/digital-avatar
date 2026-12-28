@@ -36,6 +36,15 @@ function legacyChoiceFace(question:string){
  return faceSchema.safeParse({question:lines.slice(0,start).join('\n'),options:choices.map(line=>line.slice(3))}).data??null;
 }
 
+// Old released works can also be missing a source reference. Derive the
+// structured alias on read so previously imported rows and replay digests
+// remain unchanged. A labelled list alone never supplies a new answer key.
+export function legacyFaces(face:Face):Face[]{
+ if(face.options?.length||face.matchingLeft?.length||face.matchingRight?.length)return [face];
+ const recovered=legacyChoiceFace(face.question);
+ return recovered?[face,{...face,...recovered}]:[face];
+}
+
 // Convert explicitly mapped legacy sections only, never infer provenance
 // from an ambiguous single-choice row. Both callers use the same projection.
 // No student identity, answer, key or grade is kept in the history digest.

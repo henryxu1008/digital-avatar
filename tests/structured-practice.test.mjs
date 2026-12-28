@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {copyFile,mkdtemp,readdir,rmdir,unlink} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join,sep} from 'node:path';
 import test from 'node:test';
-import {pathToFileURL} from 'node:url';
 import {execute} from '../server/teaching/commands.ts';
 import {migrate} from '../server/teaching/db.ts';
 import {intervention} from '../server/teaching/intervention-read.ts';
@@ -13,7 +9,7 @@ import {replaceRoster} from '../server/teaching/roster.ts';
 import {preflightQuestionBank} from '../server/teaching/question-bank-preflight.ts';
 import {graphPath} from '../shared/knowledge-api.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
-import {contend,teachingDatabase} from './teaching-postgres.mjs';
+import {contend,installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
 import {teachingTestServer} from './teaching-test-server.mjs';
 
 const student='S001',peer='S002',teacher='T001',headers={'x-teaching-format':'2'};
@@ -308,15 +304,7 @@ test('a retest and ordinary practice compete for one revision, with one alert an
 // definition still produced index-based attempts and intervention snapshots.
 test('an existing 015 single-choice attempt and pending retest survive the change of grading format',async t=>{
  const {pool}=await teachingDatabase(t);
- const src=new URL('../server/teaching/migrations/',import.meta.url);
- const dir=await mkdtemp(join(tmpdir(),'teaching-practice-')),release=pathToFileURL(dir+sep);
- t.after(async()=>{
-  for(const file of await readdir(dir))await unlink(join(dir,file));
-  await rmdir(dir);
- });
- for(const file of await readdir(src))if(Number(file.slice(0,3))<=15)
-  await copyFile(new URL(file,src),new URL(file,release));
- await migrate(pool,release);
+ await installTeachingRelease(t,pool,15);
  const roster=teachingSnapshot(),course=roster.courses[0];
  const {q}=single;
  course.questions.push(q);

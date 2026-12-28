@@ -125,8 +125,10 @@ export async function preflightQuestionBank(pool:Pool,iss:string,input?:unknown)
   }
   const upgrade=bankUpgradeIssue(planned,converted.prior.length>0,{versioned,upgraded});
   if(upgrade)issues.push({course:'',id:'题库',level:'blocked',reason:upgrade});
-  if(proposed&&upgraded){
-   const roster=rosterSchema.safeParse(converted.data).data;
+  // A migration can restore earlier disclosure scope without importing a
+  // new roster. Check the installed confidential papers on a bare preflight.
+  if(upgraded){
+   const roster=proposed?rosterSchema.safeParse(converted.data).data:undefined;
    const plan=await bankSeparationIssues(client,iss,planned,converted.prior,roster);
    issues.push(...plan.issues);
   }

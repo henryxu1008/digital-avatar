@@ -1,36 +1,16 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {copyFile,mkdtemp,readdir,rmdir,unlink} from 'node:fs/promises';
-import {join,sep} from 'node:path';
-import {tmpdir} from 'node:os';
-import {pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {migrate,inTransaction} from '../server/teaching/db.ts';
 import {execute} from '../server/teaching/commands.ts';
 import {study} from '../server/teaching/read.ts';
 import {alerts} from '../server/teaching/alerts.ts';
 import {seedTeaching} from './teaching-fixture.ts';
-import {teachingDatabase} from './teaching-postgres.mjs';
-
-// Reproduce real upgrade paths without rewriting a developer's migrations
-// or manually stamping any schema version as applied.
-async function installRelease(t,pool,through){
- const src=new URL('../server/teaching/migrations/',import.meta.url);
- const dir=await mkdtemp(join(tmpdir(),'teaching-release-'));
- const root=pathToFileURL(dir+sep);
- t.after(async()=>{
-  for(const file of await readdir(dir))await unlink(join(dir,file));
-  await rmdir(dir);
- });
- for(const file of await readdir(src)){
-  if(Number(file.slice(0,3))<=through)await copyFile(new URL(file,src),new URL(file,root));
- }
- await migrate(pool,root);
-}
+import {installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
 
 test('upgrading a populated teaching service preserves historical facts and retains each later reading revision atomically',async t=>{
  const {pool}=await teachingDatabase(t);
- await installRelease(t,pool,5);
+ await installTeachingRelease(t,pool,5);
  const {courseId}=await seedTeaching(pool);
  const student={iss:'https://school.test',role:'学生端',sub:'S001',courseIds:[courseId]};
  const send=(kind,body,key=randomUUID())=>execute(pool,student,key,{kind,courseId,body});
@@ -88,7 +68,7 @@ test('upgrading a populated teaching service preserves historical facts and reta
 
 test('an existing graph installation can add the independent event view while digests and dependency order remain strict',async t=>{
  const {pool}=await teachingDatabase(t);
- await installRelease(t,pool,8);
+ await installTeachingRelease(t,pool,8);
  const installed=async()=>(await pool.query('SELECT version FROM teaching.migrations WHERE version<=10 ORDER BY version')).rows.map(r=>r.version);
  assert.deepEqual(await installed(),[1,2,3,4,5,6,8]);
  await migrate(pool);
