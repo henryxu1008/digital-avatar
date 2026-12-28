@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && tsc -p tsconfig.teaching.json && vite build",
+    "test:directory:scale": "node --experimental-strip-types tests/directory-storage-browser.mjs --scale",
     "test:teaching-history": "node tests/teaching-history.mjs",
     "teaching:migrate": "node --experimental-strip-types server/teaching/manage.ts migrate",
     "teaching:roster": "node --experimental-strip-types server/teaching/manage.ts roster",

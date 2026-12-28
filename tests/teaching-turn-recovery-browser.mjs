@@ -4,7 +4,7 @@ import {createServer,preview} from 'vite';
 import {chromium} from 'playwright';
 import {seedStore,STORE_KEY} from '../src/identity.ts';
 import {teachingRequestKey} from '../src/teaching-turn-recovery.ts';
-import {readPersistedStore,waitForStored} from './persisted-store.mjs';
+import {readPersistedStore,editPersistedStore,waitForStored} from './persisted-store.mjs';
 
 // The transport below records the gateway's settlement independently of
 // delivery. No provider, remote gateway or real account is used.
@@ -52,11 +52,7 @@ try{
   if(!receipts.has(b.id))receipts.set(b.id,{model:model.name,inputTokens:100,outputTokens:50,points:0.2,
    text:JSON.stringify({answer:'模拟教学回答第'+(receipts.size+1)+'条',sources:[]}),digest:digest(b)});
   if(failure==='after')return route.abort();
-  if(failure==='conflict')await page.evaluate(key=>{
-   const changed=JSON.parse(localStorage.getItem(key));
-   changed.users.find(u=>u.id==='S001').name='保留另一页面的修改';
-   localStorage.setItem(key,JSON.stringify(changed));
-  },STORE_KEY);
+  if(failure==='conflict')await editPersistedStore(page,s=>{s.users.find(u=>u.id==='S001').name='保留另一页面的修改'});
   return route.fulfill({json:receipts.get(b.id)});
  });
  await page.goto(origin);

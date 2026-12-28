@@ -2,7 +2,7 @@ import {switchWorkspacePage} from './workspace-navigation.mjs';
 import {startDemoServer,openDemoPage} from './demo-vite.mjs';
 import {pagePath} from '../src/semantic-paths.ts';
 import {chromium} from 'playwright';
-import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
+import {readPersistedStore,seedPersistedStore,editPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 
@@ -105,7 +105,7 @@ try{
  assert.equal(report.studentCount,2);assert.equal(report.history.quiz.answered,4);
  for(const canary of ['PRIVATE_QUESTION','PRIVATE_ANSWER','PRIVATE_STUDENT_FOCUS','学生甲','S001','C01',c.name])assert.ok(!prompt.includes(canary),canary);
  // The persisted automatic draft is stale after a roster change, even on reload.
- await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.classes=s.classes.map(c=>c.id==='C01'?{...c,studentIds:c.studentIds.filter(id=>id!=='S101')}:c);localStorage.setItem(key,JSON.stringify(s))});
+ await editPersistedStore(page,s=>{s.classes=s.classes.map(c=>c.id==='C01'?{...c,studentIds:c.studentIds.filter(id=>id!=='S101')}:c)});
  await page.reload();await prefill.waitFor();
  assert.equal(await prefill.inputValue(),prompt);
  await page.getByRole('button',{name:'发送',exact:true}).click();
@@ -126,7 +126,7 @@ try{
  // Directly exercise the actual client at its async config read/handoff seam
  // with synthetic status metadata only. The second guard denies the send.
  mockStatus=true;
- const handoff=await page.evaluate(async({model,prompt})=>{const {requestTeachingAI}=await import('/src/teaching-ai-client.ts');const store=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),teacher=store.users.find(u=>u.id==='T001');let checks=0;
+ const handoff=await page.evaluate(async({model,prompt})=>{const {requestTeachingAI}=await import('/src/teaching-ai-client.ts');const {currentProject}=await import('/src/local-persistence.ts');const store=currentProject(),teacher=store.users.find(u=>u.id==='T001');let checks=0;
   const request={id:crypto.randomUUID(),userId:teacher.id,courseId:1,modelId:model.id,modelFingerprint:JSON.stringify(model),mode:'学情分析',studyInsightKind:'summary',question:prompt,prompt,hits:[]};
   try{await requestTeachingAI(store,teacher,model,request,[{role:'user',content:prompt}],new AbortController().signal,null,()=>{if(++checks===2)throw Error('fixture-scope-changed')});return {checks,unexpected:true}}catch(e){return {checks,error:e.message}}},{model,prompt:currentPrompt});
  mockStatus=false;assert.deepEqual(handoff,{checks:2,error:'fixture-scope-changed'});assert.equal(statusRequests,1);

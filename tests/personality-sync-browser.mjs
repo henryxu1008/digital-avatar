@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -69,7 +70,7 @@ try{
  await expectEnglishUI(english);
  await language('zh');
  await dialog.getByRole('button',{name:'保存并提交商品审核'}).click();
- const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const state=()=>readPersistedStore(page);
  let store=await state();
  assert.equal(store.personal.S001.trainingProducts[0].personality.style,'案例讲解');
  assert.equal(store.personal.S001.trainingProducts[0].personalityRevision.candidate.style,'简洁举例');

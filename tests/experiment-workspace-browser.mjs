@@ -86,12 +86,12 @@ try {
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','我的实验');await p.getByText('已到账 12.5 积分',{exact:true}).waitFor();
  await btn('查看实验').click();await runDialog.getByRole('tab',{name:'成果记录'}).click();await runDialog.getByRole('button',{name:'查看积分流水'}).click();await p.getByRole('heading',{name:'实验积分',exact:true}).first().waitFor();
  const paid=(await readPersistedStore(p)).personal.S001.ledger.filter(l=>l.reason.startsWith('实验验收奖励'));assert.equal(paid.length,1);assert.equal(paid[0].amount,12.5);
- await p.evaluate(async()=>{
+ await p.evaluate(async s=>{
   const i=await import('/src/identity.ts'),e=await import('/src/experiments.ts');
-  const s=JSON.parse(localStorage.getItem(i.STORE_KEY)),admin=i.activeUser(s,'A001');
+  const admin=i.activeUser(s,'A001');
   const next=e.saveExperimentTemplate(s,admin,{title:'自主练习示例',references:'教材',guide:'记录操作',acceptance:'核对结果',enabled:true});
   localStorage.setItem(i.STORE_KEY,JSON.stringify(next));
- });
+ },await readPersistedStore(p));
  await p.reload();await route('学生端','实验项目');
  await btn('自主练习').click();
  const selfCard=p.locator('.experiment-library-card').filter({hasText:'自主练习示例'});

@@ -1,3 +1,4 @@
+import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ try{
  });
  const route=async(role,name)=>{await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));await page.reload()};
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
- const state=()=>page.evaluate(async()=>{const {STORE_KEY}=await import('/src/identity.ts');return JSON.parse(localStorage.getItem(STORE_KEY))});
+ const state=()=>readPersistedStore(page);
  await route('学生端','我的分身');
  const card=page.locator('.avatar-overview-card').first();await card.waitFor();
  await button(card,'提交审核').click();const dialog=page.getByRole('dialog',{name:/提交智能服务审核|编辑智能服务/});
@@ -90,22 +91,19 @@ try{
  page.once('dialog',d=>d.accept());await button(list,'删除').click();
  page.once('dialog',d=>d.accept());await button(list,'下架服务').click();await list.getByText('已下架',{exact:true}).waitFor();
  await button(list,'关闭').click();assert.deepEqual(errors,[]);
- await page.evaluate(async()=>{
+ await page.evaluate(async s=>{
   const {STORE_KEY,activeUser}=await import('/src/identity.ts'),{bindSkill}=await import('/src/student-skills.ts');
-  const s=JSON.parse(localStorage.getItem(STORE_KEY)),u=activeUser(s,'S001'),id=s.personal.S001.avatars[0].id;
+  const u=activeUser(s,'S001'),id=s.personal.S001.avatars[0].id;
   localStorage.setItem(STORE_KEY,JSON.stringify(bindSkill(s,u,'builtin-outline',id,false)));
- });
+ },await state());
  await page.reload();await button(card,'服务与审核').click();await button(list,'创建新服务').click();
  await dialog.getByLabel('服务名称').fill('待配置服务');
  await button(dialog,'保存草稿并配置技能').click();
  await page.getByRole('button',{name:'能力配置',exact:true}).waitFor();
  const saved=await state();assert.ok(saved.personal.S001.trainingProducts.some(p=>p.name==='待配置服务'&&p.status==='草稿'&&!p.skillId));
- await page.evaluate(async()=>{
-  const {STORE_KEY}=await import('/src/identity.ts'),s=JSON.parse(localStorage.getItem(STORE_KEY));
-  const p=s.personal.S001.trainingProducts.find(p=>p.name==='待配置服务');
-  p.policy={...p.policy,pricingMode:'product',inputRate:'1.25',outputRate:'2.5',multiplier:undefined};p.price='1.25';
-  localStorage.setItem(STORE_KEY,JSON.stringify(s));
- });
+ const product=saved.personal.S001.trainingProducts.find(p=>p.name==='待配置服务');
+ product.policy={...product.policy,pricingMode:'product',inputRate:'1.25',outputRate:'2.5',multiplier:undefined};product.price='1.25';
+ await seedPersistedStore(page,saved);
  await route('学生端','我的分身');await button(card,'服务与审核').click();
  await button(list.locator('article').filter({hasText:'待配置服务'}),'编辑').click();
  await dialog.getByText('原规则收益试算',{exact:true}).waitFor();

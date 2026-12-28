@@ -1,3 +1,4 @@
+import {nextCourseId} from './directory-state.ts';
 import {prependLedger,storedLedgerIndex,ledgerTotals} from './ledger-index.ts';
 import {randomId} from './random-id.ts';
 import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
@@ -123,7 +124,7 @@ export function decodeStoredData(raw:string,storage?:Pick<Storage,'getItem'>):St
  return migrateStoredData(JSON.parse(raw),storage);
 }
 // Partitioned records are hydrated before migrations, without a JSON round trip.
-export function migrateStoredData(data:Store,storage?:Pick<Storage,'getItem'>):Store{
+export function validateStore(data:Store){
  if(!data||![data.users,data.orgs,data.classes,data.courses,data.works,data.models,data.notices,data.audits].every(Array.isArray)
   ||!data.personal||typeof data.personal!=='object'||Array.isArray(data.personal)
   ||!data.users.every(u=>u&&typeof u.id==='string'&&typeof u.role==='string')
@@ -131,6 +132,9 @@ export function migrateStoredData(data:Store,storage?:Pick<Storage,'getItem'>):S
   ||!Object.values(data.personal).every(p=>p&&Number.isFinite(p.points)&&Array.isArray(p.ledger)&&Array.isArray(p.avatars))){
   throw Error('浏览器中的项目数据无法读取。');
  }
+}
+export function migrateStoredData(data:Store,storage?:Pick<Storage,'getItem'>):Store{
+ validateStore(data);
  const accounts=migrateAdminRolePages(pruneRetiredDemoAccounts(removeLegacyPeerReviews(data)));
  const assignments=migrateDemoAssignments(migrateDemoCourseMetadata(accounts),storage);
  const learning=migrateDemoArtifacts(migrateDemoMemories(migrateDemoLearningNotes(assignments)));
@@ -279,7 +283,7 @@ export function addCourse(s:Store,u:User,classId:string,name:string,metadata?:{a
  const academicYear=metadata?.academicYear.trim().replace(/[-—]/g,'–'),semester=metadata?.semester;
  if(metadata&&(!academicYear||!/^\d{4}–\d{4}$/.test(academicYear)||Number(academicYear.slice(5))!==Number(academicYear.slice(0,4))+1||!['第一学期','第二学期'].includes(semester||'')))return s;
  if(s.courses.some(c=>c.classId===classId&&c.name===name.trim()))return s;
- const id=Math.max(0,...(s.retiredCourseIds||[]),...s.courses.map(c=>c.id),...(s.archivedDemoCourses||[]).map(c=>c.id),...(s.archivedCourses||[]).map(c=>c.id))+1;
+ const id=nextCourseId(s);
  return audit({...s,courses:[...s.courses,{id,courseGroupId:randomId(),classId,name:name.trim(),teacher:actor.name,teacherIds:[actor.id],createdBy:actor.id,welcome:'欢迎学习本课程。',thinking:true,search:false,materials:[],teachingStatus:'未开始',academicYear,semester,courseIntro:metadata?.courseIntro.trim().slice(0,500)}]},actor,'新增课程 '+name.trim())
 }
 /** Create a shared course with independent records for each authorized class. */
@@ -330,7 +334,7 @@ export function saveCourseTeachingPlans(s:Store,u:User,id:number,plans:CourseTea
   if(!conflict&&p.existingCourseId!==undefined)return s;
  }
  const groupId=anchor.courseGroupId||randomId();
- let nextId=Math.max(0,...(s.retiredCourseIds||[]),...s.courses.map(c=>c.id),...(s.archivedDemoCourses||[]).map(c=>c.id),...(s.archivedCourses||[]).map(c=>c.id))+1;
+ let nextId=nextCourseId(s);
  const byClass=new Map(plans.map(p=>[p.classId,p]));
  const courses=s.courses.map(c=>{const member=group.some(g=>g.id===c.id),p=byClass.get(c.classId),link=!!p&&p.existingCourseId===c.id;if(!member&&!link)return c;return {...c,courseGroupId:groupId,...(link?{name:anchor.name,courseIntro:anchor.courseIntro,teacherIds:[...new Set([...courseTeacherIds(s,c),actor.id])]}:{}),...(p?{teachingStartDate:p.start,teachingEndDate:p.end}:{})}});
  for(const p of plans){if(members.has(p.classId)||p.existingCourseId!==undefined)continue;

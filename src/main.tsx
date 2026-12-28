@@ -1,3 +1,5 @@
+import {DirectoryGate,pageDirectoryMode} from './directory-browser';
+import {directoryState} from './directory-state';
 import {KnowledgeGraphButton} from './knowledge-graph-button';
 import {courseIds} from './identity';
 import {CourseAvatarBadge} from './course-avatar-badge';
@@ -66,7 +68,7 @@ import {StoreConflict} from './learning-database';
 import {portableProject} from './local-persistence';
 import {useArtifactBody} from './artifact-reader';
 import {ArtifactReadStatus} from './studio-run-history';
-import {runLocalAutomation} from './credit-automation-store';
+import {prepareLocalAutomation} from './local-persistence';
 import {useAccountBalance,reconcileAccountBalance,remoteAccountCredits,grantAccountCredits,creditsChanged,remoteAccountId} from './account-credits-client';
 import {withCreditAutomationLock} from './credit-automation-lock';
 import {ReconciliationPanel} from './credit-governance-panel';
@@ -242,20 +244,18 @@ function PersistentApp(){
   let stopped=false;
   async function check(){
    if(stopped)return;
-   let planned:{current:Store;next:Store;actorId:string}|undefined;
+   const current=automationStore.current,actorId=current.creditAutomationActorId;
+   if(!actorId||!current.creditAutomationRule?.enabled||current.creditAutomationRemote?.enabled||blocked.current)return;
+   const plan=await prepareLocalAutomation(current);
+   if(!plan)return;
+   const {next}=plan;
+   let remote=false;
    await withCreditAutomationLock(()=>{
-    if(stopped||blocked.current)return;
-    const current=automationStore.current;
-    if(!current.creditAutomationRule?.enabled||current.creditAutomationRemote?.enabled||!current.creditAutomationActorId)return;
-    const actor=current.users.find(u=>u.id===current.creditAutomationActorId);
-    if(!actor||!isCurrentStore(current))return;
-    try{const next=runLocalAutomation(current,actor);if(next===current)return;
-     if(remoteAccountCredits){planned={current,next,actorId:actor.id};return}
-     persistEditorStore(next,current);automationStore.current=next;setStore(next);
-    }catch{/* Budget, permissions and storage failures leave wallets unchanged. */}
+    if(stopped||blocked.current||!isCurrentStore(current))return;
+    if(remoteAccountCredits){remote=true;return}
+    plan.commit();automationStore.current=next;setStore(next);
    });
-   if(planned){
-    const {current,next,actorId}=planned;
+   if(remote){
     const existing=new Set((current.creditAutomationAwards||[]).map(a=>a.id));
     for(const award of (next.creditAutomationAwards||[]).filter(a=>!existing.has(a.id))){
      const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(award.id));
@@ -264,7 +264,7 @@ function PersistentApp(){
     }
     await withCreditAutomationLock(()=>{
      if(stopped||blocked.current||!isCurrentStore(current))return;
-     persistEditorStore(next,current);automationStore.current=next;setStore(next);creditsChanged();
+     plan.commit();automationStore.current=next;setStore(next);creditsChanged();
     });
    }
   }
@@ -579,6 +579,8 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
   if(go('AI学习工作台'))setCourseId(id);
  }
  const allowedClasses=classesFor(store,user);
+ const directory=directoryState(store),directoryMode=pageDirectoryMode(role,page);
+ const changingDirectory=directory&&(directory.partial||directory.mode)&&directory.mode!==directoryMode;
  const identityPages=['用户管理','组织管理','用户与权限','课程与班级','班级与学生'];
  function saveStore(next:Store){
   if(next===store){setToast('操作未保存：请检查授权、班级成员或输入内容');return false}
@@ -809,7 +811,7 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
   </div>
   {mobileNavOpen&&<button className="mobile-nav-backdrop" type="button" aria-label="关闭导航菜单" onClick={()=>setMobileNavOpen(false)}/>}
   <aside id="workspace-sidebar" ref={mobileNavRef} className={mobileNavOpen?'mobile-nav-open':''} role={mobileNavOpen?'dialog':undefined} aria-modal={mobileNavOpen?true:undefined} aria-label={mobileNavOpen?'工作空间导航':undefined}>
-   <button className="mobile-nav-close" type="button" aria-label="关闭导航菜单" onClick={()=>setMobileNavOpen(false)}><X size={20}/></button><div className="brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="mark"/><div><b>{brandName(getPlatformBrand(store))}</b><small>{translate("AI 教学实训")}</small></div></div><div className="nav-label">{translate(role)} / {translate('工作空间')}</div><nav className="menu-scroll" aria-label={translate(role+'导航')}>{sidebarFor(role).map(g=>({...g,pages:g.pages.filter(p=>p.title!=='测试数据重置'&&canPage(user,role,p.title,store))})).filter(g=>g.pages.length>0).map(group=>{const isSingle=group.pages.length===1;const active=group.pages.some(p=>p.title===page);const expanded=openGroup===group.title;return <div className="menu-group" key={group.title}><button className={'nav '+(active?(isSingle?'active':'group-active'):'')} aria-current={isSingle&&active?'page':undefined} aria-expanded={isSingle?undefined:expanded} onClick={()=>isSingle?navigate(group.pages[0].title):setOpenGroup(expanded?'':group.title)}><span className="nav-icon" aria-hidden="true">{group.icon}</span><span className="nav-title">{displayLabel(group.title)}</span>{!isSingle&&<span className="nav-chevron" aria-hidden="true">{expanded?'⌄':'›'}</span>}</button>{!isSingle&&expanded&&<div className="nav-children">{group.pages.map(p=><button key={p.title} className={'subnav '+(p.title===page?'active':'')} aria-current={p.title===page?'page':undefined} onClick={()=>navigate(p.title)}><span className="sub-dot"/>{childLabel(p.title,group.title)}</button>)}</div>}</div>})}</nav>{role!=='管理端'&&<div className="student-nav-footer"><button className={'nav '+(page==='服务支持'?'active':'')} aria-current={page==='服务支持'?'page':undefined} onClick={()=>navigate('服务支持')}><span className="nav-icon" aria-hidden="true">☏</span><span className="nav-title">服务支持</span></button></div>}</aside><main><header><div className="crumb">{translate(role)} / {pageGroup&&pageGroup.title!==page?displayLabel(pageGroup.title)+' / ':''}{page==='积分与账务'?'积分账户':displayLabel(page)}</div><div className="top-right workspace-header-tools"><LanguageSwitch/><span className="header-tool-divider" aria-hidden="true"/>{role!=='管理端'&&<button className="notice-trigger" aria-label="消息通知" onClick={()=>setNoticeOpen(true)}><Bell size={17} aria-hidden="true"/><span className="notice-label">消息</span>{unreadNotices>0&&<span className="notice-count">{unreadNotices}</span>}</button>}<div className="header-account-group"><button className="identity-chip" aria-label="查看个人账户" onClick={()=>setProfileOpen(true)}><ProfilePhoto className="user-icon" photo={user.profilePhoto} name={user.name}/><span>{user.name}<small>{translate(role)} · {user.id}</small></span></button><button className="logout-btn" aria-label="退出登录" title="退出登录" onClick={()=>{if((!avatarLeaveGuard.current||avatarLeaveGuard.current())&&courseNavigationGuard.current())onLogout()}}><LogOut size={16} aria-hidden="true"/><span>退出登录</span></button></div></div></header><div className={"content"+(page==="AI学习工作台"?" wb-content":"")}>{teacherCourseUnavailable?<section className="empty" role="alert"><h2>该班课程已失去授权或已删除</h2><p>当前操作已暂停，请返回课程管理重新选择授权班级。</p><button onClick={()=>go(teacherWorkspaceReturn?.page===page?'AI学习工作台':'课程管理')}>{teacherWorkspaceReturn?.page===page?'返回教学工作台':'返回课程管理'}</button></section>:<>{avatarProductId!==null&&<AvatarProductPicker entries={ownAvatarProducts(avatarProductId)} onClose={()=>setAvatarProductId(null)} onPick={key=>{setAvatarProductId(null);setCourseServiceText('');setCourseServiceKey(key)}}/>} <StudioTaskRunner key={'studio-tasks:'+user.id+':'+recovery} store={store} user={user} setStore={setStore} notify={setToast}/>{role==='学生端'&&page!=='沙盒工作区'&&experimentReturn?.page===page&&myExperimentRuns.some(r=>r.id===experimentReturn.runId)&&<div className="course-list-toolbar" style={{marginBottom:12}}><span className="muted">当前实验：{experimentReturn.title} · 操作完成后返回提交成果</span><button onClick={()=>{const target=experimentReturn;if(go('实验项目'))setExperimentTarget({courseId:target.courseId,runId:target.runId})}}>返回实验详情</button></div>}
+   <button className="mobile-nav-close" type="button" aria-label="关闭导航菜单" onClick={()=>setMobileNavOpen(false)}><X size={20}/></button><div className="brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="mark"/><div><b>{brandName(getPlatformBrand(store))}</b><small>{translate("AI 教学实训")}</small></div></div><div className="nav-label">{translate(role)} / {translate('工作空间')}</div><nav className="menu-scroll" aria-label={translate(role+'导航')}>{sidebarFor(role).map(g=>({...g,pages:g.pages.filter(p=>p.title!=='测试数据重置'&&canPage(user,role,p.title,store))})).filter(g=>g.pages.length>0).map(group=>{const isSingle=group.pages.length===1;const active=group.pages.some(p=>p.title===page);const expanded=openGroup===group.title;return <div className="menu-group" key={group.title}><button className={'nav '+(active?(isSingle?'active':'group-active'):'')} aria-current={isSingle&&active?'page':undefined} aria-expanded={isSingle?undefined:expanded} onClick={()=>isSingle?navigate(group.pages[0].title):setOpenGroup(expanded?'':group.title)}><span className="nav-icon" aria-hidden="true">{group.icon}</span><span className="nav-title">{displayLabel(group.title)}</span>{!isSingle&&<span className="nav-chevron" aria-hidden="true">{expanded?'⌄':'›'}</span>}</button>{!isSingle&&expanded&&<div className="nav-children">{group.pages.map(p=><button key={p.title} className={'subnav '+(p.title===page?'active':'')} aria-current={p.title===page?'page':undefined} onClick={()=>navigate(p.title)}><span className="sub-dot"/>{childLabel(p.title,group.title)}</button>)}</div>}</div>})}</nav>{role!=='管理端'&&<div className="student-nav-footer"><button className={'nav '+(page==='服务支持'?'active':'')} aria-current={page==='服务支持'?'page':undefined} onClick={()=>navigate('服务支持')}><span className="nav-icon" aria-hidden="true">☏</span><span className="nav-title">服务支持</span></button></div>}</aside><main><header><div className="crumb">{translate(role)} / {pageGroup&&pageGroup.title!==page?displayLabel(pageGroup.title)+' / ':''}{page==='积分与账务'?'积分账户':displayLabel(page)}</div><div className="top-right workspace-header-tools"><LanguageSwitch/><span className="header-tool-divider" aria-hidden="true"/>{role!=='管理端'&&<button className="notice-trigger" aria-label="消息通知" onClick={()=>setNoticeOpen(true)}><Bell size={17} aria-hidden="true"/><span className="notice-label">消息</span>{unreadNotices>0&&<span className="notice-count">{unreadNotices}</span>}</button>}<div className="header-account-group"><button className="identity-chip" aria-label="查看个人账户" onClick={()=>setProfileOpen(true)}><ProfilePhoto className="user-icon" photo={user.profilePhoto} name={user.name}/><span>{user.name}<small>{translate(role)} · {user.id}</small></span></button><button className="logout-btn" aria-label="退出登录" title="退出登录" onClick={()=>{if((!avatarLeaveGuard.current||avatarLeaveGuard.current())&&courseNavigationGuard.current())onLogout()}}><LogOut size={16} aria-hidden="true"/><span>退出登录</span></button></div></div></header><div className={"content"+(page==="AI学习工作台"?" wb-content":"")}>{changingDirectory?<DirectoryGate key={page} store={store} user={user} page={page} mode={directoryMode}/>:teacherCourseUnavailable?<section className="empty" role="alert"><h2>该班课程已失去授权或已删除</h2><p>当前操作已暂停，请返回课程管理重新选择授权班级。</p><button onClick={()=>go(teacherWorkspaceReturn?.page===page?'AI学习工作台':'课程管理')}>{teacherWorkspaceReturn?.page===page?'返回教学工作台':'返回课程管理'}</button></section>:<>{avatarProductId!==null&&<AvatarProductPicker entries={ownAvatarProducts(avatarProductId)} onClose={()=>setAvatarProductId(null)} onPick={key=>{setAvatarProductId(null);setCourseServiceText('');setCourseServiceKey(key)}}/>} <StudioTaskRunner key={'studio-tasks:'+user.id+':'+recovery} store={store} user={user} setStore={setStore} notify={setToast}/>{role==='学生端'&&page!=='沙盒工作区'&&experimentReturn?.page===page&&myExperimentRuns.some(r=>r.id===experimentReturn.runId)&&<div className="course-list-toolbar" style={{marginBottom:12}}><span className="muted">当前实验：{experimentReturn.title} · 操作完成后返回提交成果</span><button onClick={()=>{const target=experimentReturn;if(go('实验项目'))setExperimentTarget({courseId:target.courseId,runId:target.runId})}}>返回实验详情</button></div>}
  {role==='学生端'&&page==='学习驾驶仓'&&<div className="student-home student-home-v2 student-home-v3 student-home-premium student-home-chat">
  <HomeWelcome user={user} points={data.points} pointsLabel="实验积分总余额" onPoints={()=>navigate('实验积分')}/>
  <div className="home-chat-layout"><ConversationHome leaveGuard={avatarLeaveGuard} onBrowse={()=>navigate('资源广场')} store={store} user={user} setStore={setStore} platform={featuredAgents} initialRoomId={homeRoomId}/><div className="home-balanced home-quick-sidebar"><div className="home-column"><StudentTaskPanel onAssignments={()=>navigate('作业与测验')} onExperiments={()=>navigate('实验项目')} tasks={[

@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -24,7 +25,7 @@ try{
  await dialog.getByLabel('教师分身').selectOption('991');
  await dialog.getByRole('button',{name:'保存关联'}).click();
  await dialog.waitFor({state:'hidden'});
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await readPersistedStore(page);
  for(const id of [1,999])assert.equal(saved.courses.find(c=>c.id===id).courseAvatar.avatarId,991);
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'));await page.reload();

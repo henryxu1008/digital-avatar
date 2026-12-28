@@ -3,19 +3,12 @@ import {chatCourseReferenced} from './chat-references.ts';
 import {commerceCourseReferenced} from './commerce-index.ts';
 import {quizReferenceCount} from './quiz-index.ts';
 import {storedLedgerIndex} from './ledger-index.ts';
-import {hiddenCatalogReferences} from './catalog-references.ts';
+import {hiddenCatalogReferences,someCourseReference} from './catalog-references.ts';
 import {activeUser,courseIds,audit} from './identity.ts';
 
 import {hiddenResourceCourse} from './resource-records.ts';
 const labels:Record<string,string>={works:'作业与测验',courseQA:'课程问答',courseQARequests:'学生答疑建议',quizQuestions:'题库',quizAttempts:'作答记录',experimentAssignments:'实验安排',experimentRuns:'实验记录',studyInterventions:'教学干预',courseMaterialArchive:'资料归档',personal:'个人学习、商品或积分记录',serviceUsage:'商品使用记录',courseGrantBudgets:'课程积分预算',trainingTransactions:'商品订单',marketConversations:'会话记录'};
 const ignored=new Set(['courses','archivedCourses','archivedDemoCourses','audits','users','orgs','classes','models']);
-
-function referencesCourse(value:unknown,id:number,key=''):boolean{
- if(typeof value==='number')return /courseids?$/i.test(key)&&value===id;
- if(Array.isArray(value))return value.some(v=>referencesCourse(v,id,key));
- if(value&&typeof value==='object')return Object.entries(value).some(([k,v])=>referencesCourse(v,id,k));
- return false;
-}
 
 export function courseReferenceLabels(s:Store,id:number){
  // Keep visible and legacy fields on the original recursive check. Compact
@@ -24,7 +17,7 @@ export function courseReferenceLabels(s:Store,id:number){
   if(key==='quizAttempts'||ignored.has(key))return false;
   if(key==='personal'&&(hiddenCatalogReferences(s,id)||
    Object.values(s.personal).some(p=>storedLedgerIndex(p.ledger)?.courses[id])))return true;
-  return referencesCourse(value,id);
+  return someCourseReference(value,courseId=>courseId===id);
  }).map(([key])=>labels[key]||'其他关联记录'));
  if(hiddenResourceCourse(s,id)||chatCourseReferenced(s,id))found.add(labels.personal);
  if(commerceCourseReferenced(s,id))found.add(labels.serviceUsage);

@@ -63,6 +63,7 @@ try{
   const {chatRoot}=await import('/src/chat-records.ts'),{commerceRoot}=await import('/src/commerce-index.ts');
   const {summarize}=await import('/src/learning-summary.ts'),{indexDocument}=await import('/src/search-records.ts');
   const space='physical-v4',p=s.personal.S001;
+  s.audits=[{id:'legacy-v4',actorId:'A001',action:'旧版审计',time:'2025-12-31T00:00:00Z'}];
   const entry=(id,hit)=>({id,title:'普通',enabled:true,content:'文'.repeat(240),sourceType:'手工文本',sourceMaterials:[],
    sections:[{label:'原文',text:hit?'文档末尾独特Ω':'文'.repeat(240)}]});
   p.knowledgeBases=[{id:'db',name:'知识库',intro:'示例',entries:Array.from({length:1600},(_,i)=>entry('k'+i,i===1599))}];
@@ -74,7 +75,7 @@ try{
    const done=idb.promisifyRequest(t.transaction);
    t.add({sequence:4,last:'v4',layout:4},[space]);
    for(const {key,value,history} of accounts.accountChanges(null,s,new Map())){
-    if(key.startsWith('doc-'))continue;
+    if(key.startsWith('doc-')||key.startsWith('dir-'))continue;
     if(history)await db.writeHistory(t,space,0,history,true);
     const summary=summarize(space,key,space,value);
     t.add({key,value:summary,tag:space},[space,key]);
@@ -143,9 +144,9 @@ try{
   if(localStorage.getItem(retiredKey)!==null)throw Error('retired journal still present');
   const found=await search.searchChats(s,'general','S001','独立分词');
   return [aborted,!!issue,intact,pointer().version,!!pointer().pending,s.personal.S001.points,[...found],
-   materials.materialReferenceCount(s,1,'隐藏的引用'),/隐藏的引用|文档末尾|knowledgeBases|learningNotes|materialAssets|memories/.test(localStorage.getItem(root))];
+   materials.materialReferenceCount(s,1,'隐藏的引用'),s.audits[0].id,/隐藏的引用|文档末尾|旧版审计|knowledgeBases|learningNotes|materialAssets|memories/.test(localStorage.getItem(root))];
  });
- assert.deepEqual(rollback,[true,true,true,5,false,43,['search'],1,false]);
+ assert.deepEqual(rollback,[true,true,true,6,false,43,['search'],1,'legacy-v4',false]);
  const reads=await a.evaluate(async()=>{
   trace();
   const s=await openStore(),rows=library(s).entries,cold={...io};
@@ -197,7 +198,7 @@ try{
   sessionStorage.setItem(session,'S001');
   const s=await repo.selectProjectAccount('S001');
   return [ok,pointer().version,[...await docs.searchResourceIds(s,library(s).entries,'独特Ω')]];
- }),[true,5,['k1599']]);
+ }),[true,6,['k1599']]);
  const fresh=await profile(),device=await tab(fresh);
  await fresh.setOffline(true);
  const legacyFiles=await device.evaluate(async text=>{
@@ -217,7 +218,7 @@ try{
    unpinned:await idb.get(['file','shared','restore'],files)===undefined};
  },await a.evaluate(()=>v4Files.text()));
  assert.deepEqual(legacyFiles,{prompts:[4,3,3],declined:false,again:false,untouched:true,released:true,
-  ok:true,version:5,body:'original',unpinned:true});
+  ok:true,version:6,body:'original',unpinned:true});
  await fresh.close();
  console.log('v4 interrupted migration, journal, offline concurrent library edits, projection isolation, incremental lookup and restore passed',reads);
 }finally{

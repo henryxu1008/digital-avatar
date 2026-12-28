@@ -1,3 +1,4 @@
+import {editPersistedStore} from './persisted-store.mjs';
 import {waitForProject} from './project-ready.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,11 +83,10 @@ test('typing reuses the class report, while a new local day and a roster update 
  assert.notEqual(next.to,initial.to);
  assert.equal(next.questions,initial.questions-1);
  const before=(await report()).studentCount;
- await other.evaluate(key=>{
-  const s=JSON.parse(localStorage.getItem(key)),c=s.classes.find(c=>c.id==='C01');
+ await editPersistedStore(other,s=>{
+  const c=s.classes.find(c=>c.id==='C01');
   c.studentIds=c.studentIds.filter(id=>id!=='S101');
-  localStorage.setItem(key,JSON.stringify(s));
- },STORE_KEY);
+ });
  await refresh.waitFor();
  await regenerate();
  assert.equal((await report()).studentCount,before-1);

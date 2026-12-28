@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ try{
   await page.reload();
   await page.getByRole('heading',{name:'技能库'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'查看技能 关联测试技能'}).count(),0);
-  const avatars=await page.evaluate(id=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).personal[id].avatars.length,id);
+  const avatars=(await readPersistedStore(page)).personal[id].avatars.length;
   assert.ok(avatars>0);
  }
  console.log('Student and teacher linked skill deletion passed');

@@ -1,3 +1,4 @@
+import {readPersistedStore,editPersistedStore} from './persisted-store.mjs';
 import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -60,7 +61,7 @@ test('migration failure blocks startup writes, rejects broken restore, permits v
  page.once('dialog',d=>d.accept());
  await restore(JSON.stringify(valid));
  await banner.waitFor({state:'hidden'});
- assert.equal(JSON.parse(await read(page)).users[0].name,'恢复后的学生');
+ assert.equal((await readPersistedStore(page)).users[0].name,'恢复后的学生');
 });
 
 test('another tab cannot replace a broken record with demo data',async t=>{
@@ -105,10 +106,8 @@ async function prepared(t,structured){
 }
 test('same-tab change between drafting and submit never overwrites newer state',async t=>{
  const {page,key,submit}=await prepared(t,true);
- const other=await page.evaluate(key=>{
-  const data=JSON.parse(localStorage.getItem(key));data.users[0].name='其他编辑器的变更';
-  const raw=JSON.stringify(data);localStorage.setItem(key,raw);return raw;
- },STORE_KEY);
+ await editPersistedStore(page,s=>{s.users[0].name='其他编辑器的变更'});
+ const other=await read(page);
  await submit();
  await page.getByRole('alert').filter({hasText:'其他标签页'}).waitFor();
  assert.ok((await read(page))===other);

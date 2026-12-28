@@ -1,3 +1,4 @@
+import {readPersistedStore,editPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -11,7 +12,7 @@ try{
  const button=name=>page.getByRole('button',{name,exact:true});
  await page.goto(origin);await button('教师端').click();await button('校园账号').click();
  await page.getByLabel('校园账号',{exact:true}).fill('T001');await page.getByPlaceholder('请输入密码').fill('Teacher@2026');await button('登录').click();await button('退出登录').waitFor();
- await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.classes.push({id:'C99',name:'测试三班',orgId:s.classes[0].orgId,teacherId:'T001',studentIds:[]});localStorage.setItem(key,JSON.stringify(s))});
+ await editPersistedStore(page,s=>{s.classes.push({id:'C99',name:'测试三班',orgId:s.classes[0].orgId,teacherId:'T001',studentIds:[]})});
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程管理'));await page.reload();
  await button('班级教学计划').first().click();const dialog=page.getByRole('dialog',{name:'班级教学计划'});
  await dialog.getByPlaceholder('输入班级名称、编号或组织').fill('C99');await dialog.getByRole('checkbox').check();
@@ -30,18 +31,25 @@ try{
    window.release=release;resolve();
   }));
  }));
- await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.classId==='C99').teachingStartDate='2027-04-01';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
+ await editPersistedStore(page,s=>{s.courses.find(c=>c.classId==='C99').teachingStartDate='2027-04-01'},{notify:true});
  try{
   await button('保存教学计划').click();
   await dialog.getByRole('alert').filter({hasText:'数据已在其他页面更新'}).waitFor();
   assert.equal(await dialog.getByLabel('计划开课').inputValue(),'2027-05-01');
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).courses.find(c=>c.classId==='C99').teachingStartDate),'2027-04-01');
+  assert.equal((await readPersistedStore(page)).courses.find(c=>c.classId==='C99').teachingStartDate,'2027-04-01');
  }finally{await page.evaluate(()=>{window.release();return window.reloading})}
- await page.waitForFunction(async()=>{
+ // Playwright polls a synchronous result. An async callback returns a
+ // truthy Promise even while the new IndexedDB projection is unavailable.
+ await page.evaluate(async()=>{
   const {currentProject}=await import('/src/local-persistence.ts');
-  try{return currentProject().courses.some(c=>c.classId==='C99'&&c.teachingStartDate==='2027-04-01')}
-  catch(e){const {StoreConflict}=await import('/src/history-storage.ts');if(e instanceof StoreConflict)return false;throw e}
+  const {StoreConflict}=await import('/src/history-storage.ts');
+  window.hasCourseDate=date=>{
+   try{return currentProject().courses.some(c=>c.classId==='C99'&&c.teachingStartDate===date)}
+   catch(error){if(error instanceof StoreConflict)return false;throw error}
+  };
  });
+ const waitForPlan=date=>page.waitForFunction(value=>window.hasCourseDate(value),date);
+ await waitForPlan('2027-04-01');
  // Once the new view has arrived, the dialog still checks its original baseline.
  await button('保存教学计划').click();await dialog.getByRole('alert').filter({hasText:'课程计划或授权可能已变更'}).waitFor();
  page.once('dialog',d=>d.accept());await button('取消').click();await dialog.waitFor({state:'hidden'});
@@ -51,14 +59,10 @@ try{
  await page.setViewportSize({width:1440,height:900});await button('班级教学计划').first().click();await dialog.getByPlaceholder('输入班级名称、编号或组织').fill('C99');
  await dialog.getByRole('checkbox').check();await dialog.getByText('将关联已有课程',{exact:true}).waitFor();
  page.once('dialog',d=>d.accept());await button('保存教学计划').click();await dialog.waitFor({state:'hidden'});
- await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.classId==='C99').teachingStartDate='2000-01-01';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
+ await editPersistedStore(page,s=>{s.courses.find(c=>c.classId==='C99').teachingStartDate='2000-01-01'},{notify:true});
  // A synthetic storage event only starts the async project reload. Opening
  // before it finishes freezes the previous date as the dialog's baseline.
- await page.waitForFunction(async()=>{
-  const {currentProject}=await import('/src/local-persistence.ts');
-  try{return currentProject().courses.some(c=>c.classId==='C99'&&c.teachingStartDate==='2000-01-01')}
-  catch{return false}
- });
+ await waitForPlan('2000-01-01');
  await button('班级教学计划').first().click();
  const classRow=dialog.locator('.teaching-plan-row').filter({hasText:'测试三班'});
  const plannedStart=classRow.getByLabel('计划开课');
@@ -76,10 +80,10 @@ try{
  await dialog.locator('.teaching-plan-row').filter({hasText:'测试三班'}).getByRole('button',{name:'查看本班课程'}).click();
  await page.getByLabel('切换授课班级').waitFor();assert.match(await page.getByLabel('切换授课班级').locator('option:checked').textContent(),/测试三班/);
  await button('开课').click();const opening=page.getByRole('dialog',{name:'确认开课'});await opening.getByText(/测试三班/).waitFor();
- await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.classId==='C99').teachingStatus='进行中';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
+ await editPersistedStore(page,s=>{s.courses.find(c=>c.classId==='C99').teachingStatus='进行中'},{notify:true});
  const changed=page.getByRole('dialog',{name:'教学状态已变更'});await changed.getByRole('alert').waitFor();assert.equal(await changed.getByRole('button',{name:'确认结课'}).count(),0);await changed.getByText('关闭',{exact:true}).click();
  await page.locator('.teacher-course-links').getByRole('button',{name:/教材与资料/}).click();
- await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key)),c=s.classes.find(c=>c.id==='C99');c.teacherId='T002';c.teacherIds=['T002'];const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
+ await editPersistedStore(page,s=>{const c=s.classes.find(c=>c.id==='C99');c.teacherId='T002';c.teacherIds=['T002']},{notify:true});
  await page.getByRole('alert').getByText('该班课程已失去授权或已删除').waitFor();await button('返回课程管理').click();await button('课程详情').first().click();
  await button('更多课程操作').first().click();await button('编辑信息').click();assert.ok(await page.getByLabel('课程名称').isDisabled());
  await page.getByLabel('计划开课日期（选填）').fill('2026-09-01');await button('保存课程信息').click();

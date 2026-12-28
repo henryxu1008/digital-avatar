@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {createServer,preview} from 'vite';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {STORE_KEY} from '../src/identity.ts';
-import {readPersistedStore,waitForStored,seedPersistedStore} from './persisted-store.mjs';
+import {readPersistedStore,seedPersistedStore,editPersistedStore,waitForStored} from './persisted-store.mjs';
 
 // Drop the HTTP reply after settlement. A new page cannot rely on a React ref
 // or an in-memory Set to decide which slot was already paid for.
@@ -76,11 +76,7 @@ try{
    return route.abort();
   }
   if(mode==='conflict'){
-   await page.evaluate(key=>{
-    const state=JSON.parse(localStorage.getItem(key));
-    state.users.find(u=>u.id==='S001').name='保留并发编辑';
-    localStorage.setItem(key,JSON.stringify(state));
-   },STORE_KEY);
+   await editPersistedStore(page,s=>{s.users.find(u=>u.id==='S001').name='保留并发编辑'});
   }
   return route.fulfill({json:receipts.get(b.id)});
  });

@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -33,7 +34,7 @@ try{
   await nav.getByRole('button',{name:'人格工程'}).click();await dialog.getByLabel('身份设定').fill(role+'专属身份');
   await nav.getByRole('button',{name:'基本信息'}).click();assert.equal(await dialog.getByLabel('分身名称').inputValue(),role+'测试分身');
   await dialog.getByRole('button',{name:'创建并配置'}).click();await dialog.waitFor({state:'hidden'});
-  const saved=await page.evaluate(async({id,name})=>{const i=await import('/src/identity.ts');return JSON.parse(localStorage.getItem(i.STORE_KEY)).personal[id].avatars.find(a=>a.name===name)},{id,name:role+'测试分身'});
+  const saved=(await readPersistedStore(page)).personal[id].avatars.find(a=>a.name===role+'测试分身');
   assert.equal(saved.identity,role+'专属身份');assert.equal(saved.visibility,'仅自己');
   await page.getByRole('button',{name:'保存配置',exact:true}).waitFor();
   assert.equal(await page.locator('.avatar-config .tabs').getByText('能力配置',{exact:true}).count(),1);

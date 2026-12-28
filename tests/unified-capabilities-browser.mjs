@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -46,7 +47,7 @@ try{
  await mcp.getByLabel(/course_lookup/).check();
  await mcp.getByRole('button',{name:'确认选择'}).click();
  await page.getByRole('button',{name:'保存配置',exact:true}).click();
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).personal.S001);
+ const saved=(await readPersistedStore(page)).personal.S001;
  assert.equal(saved.avatars[0].knowledgeIds.length,1);
  assert.equal(saved.avatars[0].officialKnowledgeIds.length,1);
  assert.equal(saved.skillBindings['builtin-outline'].length,1);

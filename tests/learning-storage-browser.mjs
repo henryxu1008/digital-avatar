@@ -49,8 +49,8 @@ try{
  assert.deepEqual(first,{issue:'write',untouched:true});
  assert.deepEqual(await Promise.all([open(a),open(b)]),[null,null]);
  const root=await a.evaluate(()=>JSON.parse(localStorage.getItem(key)));
- assert.equal(root.__learning.version,5);
- for(const k of ['studioTasks','learningArtifacts','points','ledger'])assert.ok(!(k in root.personal.S001));
+ assert.equal(root.__learning.version,6);
+ for(const k of ['personal','users','orgs','classes','courses','archivedCourses','archivedDemoCourses','audits'])assert.ok(!(k in root));
  assert.ok(!('tokenUsage' in root));
  // No listener in these tabs: force genuinely stale snapshots without sleeps.
  await a.evaluate(async()=>{append('a');await repo.flushLearningWrites()});
@@ -125,7 +125,7 @@ try{
  // A damaged legacy field must prevent replay as well as the cleanup write.
  const invalid=await a.evaluate(async()=>{
   const raw=localStorage.getItem(key),data=JSON.parse(raw);
-  delete data.classes[0].studentIds;
+  data.communityWorks={};
   const broken=JSON.stringify(data);
   localStorage.setItem(key,broken);
   const {issue}=await repo.openLocalProject();
@@ -135,6 +135,29 @@ try{
   return {issue,untouched,points:cells.get('wallet:["S001"]').value};
  });
  assert.deepEqual(invalid,{issue:'invalid',untouched:true,points:89});
+ // The same failure used to be exercised by removing studentIds from
+ // the root. Corrupt its physical class row without changing the pointer.
+ const malformed=await a.evaluate(async()=>{
+  const raw=localStorage.getItem(key),{space}=JSON.parse(raw).__learning;
+  const {useTable}=await import('/src/history-storage.ts');
+  const {dirKey}=await import('/src/directory-index.ts');
+  const {promisifyRequest}=await import('/node_modules/idb-keyval/dist/index.js');
+  const address=[space,dirKey('classes','C01')];
+  const prior=await useTable('readonly',t=>promisifyRequest(t.get(address)));
+  const write=row=>useTable('readwrite',t=>{
+   t.put(row,address);
+   return promisifyRequest(t.transaction);
+  });
+  const broken=structuredClone(prior);
+  delete broken.value.row.studentIds;
+  await write(broken);
+  try{
+   const {issue}=await repo.openLocalProject();
+   const {entries}=await db.readChanges(space,['wallet:["S001"]']);
+   return {issue,untouched:raw===localStorage.getItem(key),points:entries[0].value};
+  }finally{await write(prior)}
+ });
+ assert.deepEqual(malformed,{issue:'invalid',untouched:true,points:89});
  await a.close();
  assert.equal(await open(b),null);
  assert.equal(await open(b),null);
@@ -167,7 +190,8 @@ try{
  // notices must not advance the failed session past the draft's revision.
  const quota=await c.evaluate(()=>{
   const set=Storage.prototype.setItem;
-  window.draft={...repo.currentProject(),notices:[]};
+  const s=repo.currentProject();
+  window.draft={...s,notices:[...s.notices,{id:999,classId:'C01',authorId:'T001',message:'未保存的通知'}]};
   Storage.prototype.setItem=function(k,v){
    if(k===key)throw new DOMException('quota','QuotaExceededError');
    return set.call(this,k,v);
@@ -196,7 +220,7 @@ try{
   const raw=localStorage.getItem(key),put=IDBObjectStore.prototype.put,set=Storage.prototype.setItem,stringify=JSON.stringify;
   const stats={roots:0,serializations:0,max:0,keys:[]};
   JSON.stringify=function(data,...args){
-   if(data?.courses&&data?.personal)stats.serializations++;
+   if(data?.__learning?.space||data?.courses&&data?.personal)stats.serializations++;
    return stringify(data,...args);
   };
   Storage.prototype.setItem=function(k,v){if(k===key)stats.roots++;return set.call(this,k,v)};

@@ -78,7 +78,20 @@ export async function waitForStored(page,predicate,timeout=30000){
  }while(Date.now()<deadline);
  throw Error('No persisted update matching '+predicate);
 }
-export async function seedPersistedStore(page,store){
+export async function seedPersistedStore(page,store,{notify=false}={}){
  if(store.__learning)throw Error('seed must be a self-contained snapshot');
- await page.evaluate(({key,store})=>localStorage.setItem(key,JSON.stringify(store)),{key:STORE_KEY,store});
+ await page.evaluate(({key,store,notify})=>{
+  const oldValue=localStorage.getItem(key),newValue=JSON.stringify(store);
+  localStorage.setItem(key,newValue);
+  if(notify)window.dispatchEvent(new StorageEvent('storage',{key,oldValue,newValue}));
+ },{key:STORE_KEY,store,notify});
+}
+
+// Simulate a full snapshot replacement by another editor, including when
+// the UI has not received its StorageEvent yet. Keep the original IndexedDB
+// records in the replacement so a reload cannot silently lose other owners.
+export async function editPersistedStore(page,edit,options){
+ const store=await readPersistedStore(page);
+ await edit(store);
+ await seedPersistedStore(page,store,options);
 }

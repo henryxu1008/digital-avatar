@@ -1,3 +1,4 @@
+import {editPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -104,7 +105,7 @@ try{
  dlg=page.getByRole('dialog',{name:'管理学生'});if(process.env.ROSTER_SCREENSHOT)await dlg.screenshot({path:process.env.ROSTER_SCREENSHOT});
  await dlg.getByLabel('搜索学生').fill('不存在的学号');await dlg.getByText('没有匹配的学生').waitFor();
  await dlg.getByRole('button',{name:'清除学生搜索'}).click();await dlg.getByLabel('学生甲 · S001').uncheck();
- await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.classes=s.classes.map(c=>c.id==='C01'?{...c,studentIds:[]}:c);const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
+ await editPersistedStore(page,s=>{s.classes=s.classes.map(c=>c.id==='C01'?{...c,studentIds:[]}:c)},{notify:true});
  await dlg.getByRole('button',{name:'保存名单'}).click();
  await dlg.getByText('学生名单已被其他操作更新，请重新加载后编辑。').waitFor();
  await dlg.getByRole('button',{name:'重新加载名单'}).click();

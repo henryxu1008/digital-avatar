@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {json} from 'node:stream/consumers';
 import {test} from 'node:test';
@@ -91,7 +92,7 @@ test('graph edits persist across reloads and remain scoped to the course or libr
   const exported=await json(await download.createReadStream());
   const {entities,relations}=await page.evaluate(async({key,scope,library})=>{
    const root=JSON.parse(localStorage.getItem(key));
-   if(root.personal.S001.knowledgeBases||root.officialKnowledge)throw Error('Library leaked into shared snapshot');
+   if(root.personal||root.officialKnowledge)throw Error('Library leaked into shared snapshot');
    const repo=await import('/src/local-persistence.ts');
    await repo.flushLearningWrites();
    const store=repo.currentProject();
@@ -182,8 +183,7 @@ test('graph edits persist across reloads and remain scoped to the course or libr
   await warning.waitFor();
   assert.match(await warning.innerText(),/更新/);
   await button(dialog,'编辑知识点 旧草稿').waitFor();
-  const saved=await page.evaluate(({key,id})=>JSON.parse(localStorage.getItem(key))
-   .courses.find(c=>c.id===id).knowledgeModel.entities.map(e=>e.name),{key:STORE_KEY,id:course.id});
+  const saved=(await readPersistedStore(page)).courses.find(c=>c.id===course.id).knowledgeModel.entities.map(e=>e.name);
   assert.deepEqual(saved,[a,b,c,'最新知识点']);
   page.once('dialog',d=>d.accept());
   await button(dialog,'退出编辑').click();

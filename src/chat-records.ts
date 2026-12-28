@@ -198,11 +198,15 @@ export function chatView(view:Store,cells:Map<string,Cell>,scope:Access|null):St
    threads.push({owner,kind:prefix,header:cell.value as Header});
    continue;
   }
+  // A former student's course, question and material references still
+  // protect history after their profile leaves the mounted directory.
+  if(prefix==='refs'&&scope&&owner!==scope.actor){
+   indexes.set(owner,(cell.value as References).index);continue;
+  }
   const p=root.personal[owner];
   if(!p)continue;
   if(prefix==='refs'){
    const refs=cell.value as References;
-   if(scope&&owner!==scope.actor){indexes.set(owner,refs.index);continue}
    if(refs.course!==undefined)p.courseChats=series('course',owner,refs.course);
    if(refs.summary!==undefined)p.courseSummaryTasks=series('summary',owner,refs.summary);
    if(refs.agents)p.agentChats=Object.fromEntries(refs.agents.map(([id,n])=>[id,series('agent',owner,n,id)]));

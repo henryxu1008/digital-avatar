@@ -1,3 +1,7 @@
+import {loadDirectory,type DirectoryRequest} from './directory-load.ts';
+import {seedDirectory} from './directory-records.ts';
+import {indexDirectory,verifyDirectory,loadCourseLinks,courseEvidenceKeys} from './directory-index.ts';
+import {accessFor} from './account-records.ts';
 import {resourceRows,mergeCounts,expandResources} from './resource-records.ts';
 import {documentSummary,joinResource,resourceId,tupleOf,recordKey} from './resource-body.ts';
 import {knowledgePolicy} from './knowledge-policy.ts';
@@ -10,7 +14,7 @@ import {randomId} from './random-id.ts';
 import {promisifyRequest} from 'idb-keyval';
 import {mergeCatalogReferences} from './catalog-references.ts';
 import {mergeOrder,type Change} from './learning-records.ts';
-import {accountChanges,accountView,accountRoot,ownerTypes,linkedTask,source,restoreHistory,type Access} from './account-records.ts';
+import {accountChanges,accountView,sharedRoot,ownerTypes,linkedTask,source,restoreHistory,type Access} from './account-records.ts';
 import {useTable,indexHistoryEntry,writeHistory,validateReceipts,archiveRows,StoreConflict} from './history-storage.ts';
 export {learningDB,StoreConflict} from './history-storage.ts';
 import {summarize,reference,type IndexedRow} from './learning-summary.ts';
@@ -21,9 +25,9 @@ import type {Store} from './identity.ts';
 // IndexedDB, so even a missed notification cannot hydrate the body range.
 export const catalogPageSize=64,detailPageSize=10;
 export type Cell={key:string;tag:string;value:unknown};
-export type Patch={id:string;items:(Change&{expected:string|null;order?:unknown})[]};
-export type Pointer={version:1|2|3|4|5;space:string;pending?:Patch[]};
-type Head={sequence:number;last:string;stage?:string;layout?:2|3|4|5};
+export type Patch={id:string;sequence?:number;anchors?:[string,string][];items:(Change&{expected:string|null;order?:unknown})[]};
+export type Pointer={version:1|2|3|4|5|6;space:string;pending?:Patch[]};
+type Head={sequence:number;last:string;stage?:string;layout?:2|3|4|5|6};
 function range(space:string){return IDBKeyRange.bound([space],[space,[]])}
 function readHead(table:IDBObjectStore,space:string){
  return promisifyRequest<Head>(table.get([space])).then(head=>{
@@ -37,6 +41,7 @@ function writeRow(table:IDBObjectStore,space:string,full:Cell,insert=false,store
   if(original.learningPoint)full={...full,value:{...full.value,learningPoint:original.learningPoint}};
  }
  const {key,tag,value}=full;
+ if(insert)indexDirectory(table,space,full);
  const doc=resourceId(key);
  if(key.startsWith('doc-'))linkAsset(table,space,key,value,old?.value);
  if(doc&&reference(value)){
@@ -70,14 +75,31 @@ async function scan(table:IDBObjectStore,space:string,visit:(row:Cell)=>void,pre
   if(batch.length<catalogPageSize)return;
  }
 }
-export async function readRecords(space:string,scope?:Access){
+export async function readRecords(space:string,scope?:Access,request?:DirectoryRequest){
  return useTable('readonly',async table=>{
   const head=await readHead(table,space),cells=new Map<string,Cell>();
   const save=(cell:Cell)=>{cells.set(cell.key,cell)};
-  if(scope&&head.layout===5){
+  if(request){
+   if(head.layout!==6)throw new StoreConflict();
+   const data=await loadDirectory(table,space,cells,request);
+   scope=accessFor(data,request.actor);
+  }
+  if(scope&&(head.layout===5||head.layout===6)){
    // Only the small shared balances/counters are needed across owners.
    // The JSON tuple prefix includes the separator to disambiguate IDs.
-   const ranges=['wallet:','bank:','tokens:','presence:','references:','catalog:','commerce-',...chatPrefixes(scope),...scope.resources??[]];
+   let ranges=['presence:','commerce-',...chatPrefixes(scope),...scope.resources??[]];
+   const accounts=['wallet:','bank:','tokens:','references:','catalog:'];
+   if(scope.directory?.partial){
+    ranges=ranges.filter(p=>p!=='doc-refs:'&&p!=='chat-refs:');
+    accounts.push('doc-refs:','chat-refs:');
+    if(scope.courses){
+     for(const k of await courseEvidenceKeys(table,space,scope.courses))ranges.push(k);
+     await loadCourseLinks(table,space,scope.courses,cells);
+    }
+    for(const k of cells.keys())if(k.startsWith('dir-personal:')){
+     for(const prefix of accounts)ranges.push(prefix+k.slice('dir-personal:'.length));
+    }
+   }else ranges.push(...accounts);
    for(const id of scope.owners)for(const kind of ownerTypes){
     const single=['tasks','artifacts','quizzes'].includes(kind);
     ranges.push(kind+':['+JSON.stringify(id)+(single?']':','));
@@ -91,15 +113,15 @@ export async function readRecords(space:string,scope?:Access){
     const task=linkedTask(k,cell.value);
     if(task)scope.links.add(task);
    }
-   for(const prefix of ranges){
-    if(prefix.endsWith(']')){
-     const cell=await promisifyRequest<Cell|undefined>(table.get([space,prefix]));
-     if(cell)save(cell);
-    }else await scan(table,space,save,prefix);
+   const keys=[...new Set(ranges.filter(p=>p.endsWith(']')))];
+   for(let i=0;i<keys.length;i+=catalogPageSize){
+    const rows=await Promise.all(keys.slice(i,i+catalogPageSize).map(k=>promisifyRequest<Cell|undefined>(table.get([space,k]))));
+    for(const row of rows)if(row)save(row);
    }
+   for(const prefix of ranges)if(!prefix.endsWith(']'))await scan(table,space,save,prefix);
   }else await scan(table,space,save);
-  if(head.layout===5&&!cells.has('doc-policy:[]'))throw new StoreConflict();
-  return {head,cells};
+  if((head.layout===5||head.layout===6)&&!cells.has('doc-policy:[]'))throw new StoreConflict();
+  return {head,cells,scope};
  });
 }
 
@@ -131,7 +153,7 @@ export function finishStage(space:string){
   table.delete(staging+space);return promisifyRequest(table.transaction);
  });
 }
-async function writeGeneration(space:string,fill:(table:IDBObjectStore,head:Head,put:(cell:Cell)=>void)=>Promise<void>,layout:2|5=5){
+async function writeGeneration(space:string,fill:(table:IDBObjectStore,head:Head,put:(cell:Cell)=>void)=>Promise<void>,layout:2|6=6){
  const head:Head={sequence:0,last:'',layout};
  await useTable('readwrite',async table=>{
   const done=promisifyRequest(table.transaction);
@@ -188,14 +210,16 @@ export function seedRecords(space:string,store:Store,legacy?:Legacy){
   if(legacy)await importLegacyRows(table,space,store,legacy,put);
   await seedNewDomains(table,space,store,put);
   await seedResources(table,space,store);
+  await seedDirectory(table,space,store);
  });
 }
 // Keep the v3 physical ordering, tags and transaction sequence. Rebuild
 // derived keys instead of copying addresses pointing at the old generation.
-export async function upgradeAccounts(old:string,space:string,store:Store,pending:Patch[],guard:()=>void){
+export async function upgradeAccounts(old:string,space:string,store:Store,pending:Patch[],guard:()=>void,version?:number){
  const head=await writeGeneration(space,async(table,head,put)=>{
   const previous=await readHead(table,old);
-  if(previous.layout!==3&&previous.layout!==4)throw new StoreConflict();
+  if(version!==undefined&&version!==previous.layout)throw new StoreConflict();
+  if(previous.layout!==3&&previous.layout!==4&&previous.layout!==5)throw new StoreConflict();
   head.sequence=previous.sequence;head.last=previous.last;
   // The v4 derived ranges can dwarf all source data. Never enumerate them.
   for(const [start,end,size] of [
@@ -218,10 +242,12 @@ export async function upgradeAccounts(old:string,space:string,store:Store,pendin
     else if(domain===0)indexDocument(table,space,row.key,row.value);
     else if(typeof domain!=='string'||row.key!==domain||!row.tag)throw new StoreConflict();
     else{
+     indexDirectory(table,space,row);
+     if(domain.startsWith('doc-'))linkAsset(table,space,row.key,row.value,undefined);
      if(domain.startsWith('chat-'))indexDocument(table,space,row.key,row.value);
      const ref=reference(row.value);
      if(ref){
-      if(ref.space!==old||ref.tag!==row.tag)throw new StoreConflict();
+      if(ref.space!==old||ref.tag!==row.tag&&!resourceId(row.key))throw new StoreConflict();
       ref.space=space;
      }
     }
@@ -232,9 +258,20 @@ export async function upgradeAccounts(old:string,space:string,store:Store,pendin
   }
   }
   if(previous.layout===3)await seedNewDomains(table,space,store,put);
-  await seedResources(table,space,store);
+  if(previous.layout!==5)await seedResources(table,space,store);
+  await seedDirectory(table,space,store);
  });
- if(pending.length)await transact(space,pending,guard,store);
+ if(pending.length){
+  // v5 metadata-only edits point to unchanged bodies. Rebind copies of
+  // their references, never the recoverable journal in the old generation.
+  const replay=pending.map(p=>({...p,items:p.items.map(item=>{
+   const ref=reference(item.value);
+   if(!ref||!resourceId(item.key))return item;
+   if(ref.space!==old||ref.key!==item.key)throw new StoreConflict();
+   return {...item,value:{...item.value as object,__learningRef:{...ref,space}}};
+  })}));
+  await transact(space,replay,guard,store);
+ }
  if((await readChanges(old,[])).head.sequence!==head.sequence)throw new StoreConflict();
 }
 // Upgrade v1 originals in bounded pages before processing the old order vectors.
@@ -367,12 +404,18 @@ export async function transact(space:string,patches:Patch[],guard:()=>void,store
   void done.catch(()=>{});
   try{
    const head=await readHead(table,space);
-   if(head.layout!==5)throw new StoreConflict();
+   if(head.layout!==6)throw new StoreConflict();
    const from=patches.findIndex(p=>p.id===head.last)+1;
    const merged:Change[]=[],summaries:Cell[]=[];
    for(const patch of patches.slice(from)){
-    if(!patch.id||!Array.isArray(patch.items))throw new StoreConflict();
+    if(!patch.id||!Array.isArray(patch.items)||patch.sequence!==undefined&&patch.sequence!==head.sequence)throw new StoreConflict();
     const batches=new Set<string>();
+    for(const [key,tag] of patch.anchors??[]){
+     const anchor=await promisifyRequest<Cell|undefined>(table.get([space,key]));
+     if(!anchor||anchor.tag!==tag)throw new StoreConflict();
+    }
+    const directory:{cell:Cell;old?:Cell}[]=[];
+    const addedReferences=new Set<number|string>();
     for(let offset=0;offset<patch.items.length;offset+=catalogPageSize){
      const items=patch.items.slice(offset,offset+catalogPageSize);
      const old=await Promise.all(items.map(({key})=>promisifyRequest<Cell|undefined>(table.get([space,key]))));
@@ -380,6 +423,8 @@ export async function transact(space:string,patches:Patch[],guard:()=>void,store
      for(const [i,item] of items.entries()){
       const row=resolveItem(patch.id,item,old[i],patch),{key,value,tag}=row;
       const prior=old[i];
+      indexDirectory(table,space,row,prior,addedReferences);
+      if(key.startsWith('dir-'))directory.push({cell:row,old:prior});
       if(prior&&documentId(key)&&!(resourceId(key)&&reference(value)))await removeDocument(table,space,key);
       if(tag!==patch.id)merged.push({key,value});
       if(item.history)await writeHistory(table,space,head.sequence+1,item.history,false,batches);
@@ -393,6 +438,7 @@ export async function transact(space:string,patches:Patch[],guard:()=>void,store
       }
      }
     }
+    if(directory.length||addedReferences.size)await verifyDirectory(table,space,directory,addedReferences);
     await verifyResources(table,space,patch,store,guard);
     head.sequence++;head.last=patch.id;
     table.put(head,[space]);
@@ -442,7 +488,7 @@ export async function expandProject(store:Store,pending:Patch[]=[],sequence=sour
   if(head.sequence!==sequence)throw new StoreConflict();
   const outstanding=pending.slice(pending.findIndex(p=>p.id===head.last)+1);
   previewJournal(cells,head,outstanding);
-  const full=accountView(accountRoot(store),cells,null,ref.space,head.sequence);
+  const full=accountView(sharedRoot(store),cells,null,ref.space,head.sequence);
   store=await expandHistory(full,cells,ref.space,head.sequence,outstanding);
  }
  return expandBodies(store);

@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -29,7 +30,7 @@ try{
  await dialog.getByRole('button',{name:'保存'}).click();await dialog.waitFor({state:'hidden'});
  await student.getByText('湖北经济学院 / 教学组织甲 / 财政学系',{exact:true}).waitFor();
  await student.reload();await student.getByText('湖北经济学院 / 教学组织甲 / 财政学系',{exact:true}).waitFor();
- const data=await student.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const data=await readPersistedStore(student);
  assert.equal(data.users.find(u=>u.id==='S001').orgId,data.orgs.find(o=>o.name==='财政学系').id);
  assert.ok(data.classes.find(c=>c.id==='C01').studentIds.includes('S001'));
  await admin.getByRole('row').filter({hasText:'财政学系'}).getByRole('button',{name:'编辑'}).click();

@@ -1,3 +1,4 @@
+import {editPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ try{
  await p.goto(origin);await btn('教师端').click();await btn('校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await btn('登录').click();
  await btn('退出登录').waitFor();
- await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));const c=s.classes.find(c=>(c.teacherIds||[c.teacherId]).includes('T001'));s.classes.push({...c,id:'C99',name:'测试二班',studentIds:[]});s.courses.find(c=>c.id===3).teachingStartDate='2000-01-01';localStorage.setItem(key,JSON.stringify(s))});
+ await editPersistedStore(p,s=>{const c=s.classes.find(c=>(c.teacherIds||[c.teacherId]).includes('T001'));s.classes.push({...c,id:'C99',name:'测试二班',studentIds:[]});s.courses.find(c=>c.id===3).teachingStartDate='2000-01-01'});
  await p.reload();
  await p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('课程管理'));
  await p.locator('.teacher-course-card').first().waitFor();
@@ -108,7 +109,7 @@ try{
  const historical=p.getByRole('dialog',{name:'编辑课程信息'});
  assert.equal(await historical.getByLabel('学年起始年份').inputValue(),'2010');
  await historical.getByRole('button',{name:'取消'}).click();
- await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.name==='课程整改测试').teachingStartDate='2000-01-01';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
+ await editPersistedStore(p,s=>{s.courses.find(c=>c.name==='课程整改测试').teachingStartDate='2000-01-01'},{notify:true});
  await p.locator('.teacher-course-card').filter({hasText:'课程整改测试'}).getByRole('button',{name:'本班无需上课'}).click();
  const cancellation=p.getByRole('dialog',{name:'取消本班安排'});
  await cancellation.getByLabel('取消原因').fill('');
