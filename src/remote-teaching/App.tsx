@@ -345,12 +345,14 @@ export default function App(){
  const [me,setMe]=useState<Me>(),[error,setError]=useState(''),[online,setOnline]=useState(navigator.onLine);
  const [checking,setChecking]=useState(true);
  const [tick,setTick]=useState(0),[disconnected,setDisconnected]=useState(false);
- const current=useRef<AbortController|null>(null);
+ const current=useRef<{controller:AbortController;preserveIdentity:boolean}|null>(null);
  const lastActor=useRef('');
- const reload=useCallback((quiet:boolean)=>{
+ const reload=useCallback((quiet:boolean,preserveIdentity=quiet)=>{
   if(quiet&&current.current)return;
-  current.current?.abort();
-  const controller=new AbortController();current.current=controller;
+  // A focus check must not discard an explicit invalidation already in flight.
+  preserveIdentity=preserveIdentity&&(current.current?.preserveIdentity??true);
+  current.current?.controller.abort();
+  const controller=new AbortController();current.current={controller,preserveIdentity};
   if(!quiet){setChecking(true);setError('')}
   void identify(controller.signal).then(next=>{
    if(controller.signal.aborted)return;
@@ -359,8 +361,9 @@ export default function App(){
    const actor=actorKey(next);
    if(lastActor.current&&lastActor.current!==actor)writeView(next,readTeachingView(next,null),true);
    lastActor.current=actor;
-   // Keep an unchanged identity and the active form mounted during polling.
-   setMe(previous=>JSON.stringify(previous)===JSON.stringify(next)?previous:next);
+   // Preserve active forms for polling and foreground identity checks only.
+   // An explicit refresh must invalidate snapshots after writes or conflicts.
+   setMe(previous=>preserveIdentity&&JSON.stringify(previous)===JSON.stringify(next)?previous:next);
    setTick(n=>n+1);setOnline(true);setDisconnected(false);setError('');
   }).catch(e=>{
    if(controller.signal.aborted)return;
@@ -368,11 +371,11 @@ export default function App(){
    setMe(undefined);setError(errorMessage(e));
   }).finally(()=>{if(!controller.signal.aborted){current.current=null;setChecking(false)}});
  },[]);
- const refresh=useCallback(()=>reload(false),[reload]);
+ const refresh=useCallback(()=>reload(false,false),[reload]);
  useEffect(()=>{
   document.title=mode==='campus'?'作业与测验':'教学工作台';
   const offline=()=>setOnline(false);
-  const focus=()=>{if(navigator.onLine)reload(true)};
+  const focus=()=>{if(navigator.onLine)reload(false,true)};
   const visibility=()=>{if(document.visibilityState==='visible')focus()};
   refresh();
   const timer=window.setInterval(()=>{
@@ -381,7 +384,7 @@ export default function App(){
   window.addEventListener('online',refresh);window.addEventListener('offline',offline);
   window.addEventListener('focus',focus);document.addEventListener('visibilitychange',visibility);
   return ()=>{
-   current.current?.abort();
+   current.current?.controller.abort();
    window.clearInterval(timer);
    window.removeEventListener('online',refresh);window.removeEventListener('offline',offline);
    window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',visibility);

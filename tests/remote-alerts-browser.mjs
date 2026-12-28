@@ -153,12 +153,37 @@ test('an alert follows the student across independent teachers and devices throu
   },{times:1});
   const conflict=mobile.waitForResponse(r=>r.url().endsWith(inbox)&&r.request().method()==='POST');
   await button(mobile,'发送干预').click();
+  const identityPath='**/api/teaching/v1/me',catalogPath='**'+inbox+'?*';
+  const holdIdentity=Promise.withResolvers(),holdCatalog=Promise.withResolvers();
+  let conflictIdentity;
   try{
    await arrived;
    await button(desktop,'发送干预').click();
    await unconfirmed(desktop);
+   // A foreground focus can supersede the identity refresh after a 409.
+   // Keep both the old identity response and the fresh catalog pending to
+   // prove that the expired editor cannot reappear between these reads.
+   conflictIdentity=mobile.waitForRequest(identityPath);
+   await mobile.route(identityPath,async route=>{
+    await holdIdentity.promise;
+    await route.continue().catch(()=>{});
+   },{times:1});
+   await mobile.route(catalogPath,async route=>{
+    await holdCatalog.promise;
+    await route.continue().catch(()=>{});
+   });
   }finally{resume()}
-  assert.equal((await conflict).status(),409);
+  try{
+   assert.equal((await conflict).status(),409);
+   await conflictIdentity;
+   await visible(mobile,'正在确认校园身份…');
+   const focusIdentity=mobile.waitForRequest(identityPath),freshCatalog=mobile.waitForRequest(catalogPath);
+   await mobile.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await Promise.all([focusIdentity,freshCatalog]);
+   await mobile.locator('[data-teaching-board]').waitFor({state:'visible'});
+   assert.ok(await mobile.getByText('正在读取教学数据…',{exact:true}).isVisible());
+   assert.equal(await button(mobile,'发送干预').count(),0,'An expired intervention editor must not reappear after focus supersedes explicit refresh');
+  }finally{holdIdentity.resolve();holdCatalog.resolve()}
   await mobile.getByText(/版本冲突/).first().waitFor();
   assert.equal(await field(mobile,'干预消息').inputValue(),stale);
   assert.ok(await button(mobile,'发送干预').isDisabled());
