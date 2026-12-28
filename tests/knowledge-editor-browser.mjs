@@ -177,11 +177,20 @@ test('graph edits persist across reloads and remain scoped to the course or libr
   await addPoint(other,'最新知识点','另一标签页更新。');
   await button(other,'保存图谱').click();
   await button(other,'管理图谱').waitFor();
+  // Leaving edit mode acknowledges the draft, not the IndexedDB commit.
+  // Keep the reader's draft open while the new course revision arrives.
+  await writer.evaluate(async()=>{await (await import('/src/local-persistence.ts')).flushLearningWrites()});
   await writer.close();
+  await page.waitForFunction(async id=>{
+   const {currentProject}=await import('/src/local-persistence.ts');
+   return currentProject().courses.find(c=>c.id===id)?.knowledgeModel?.entities.some(e=>e.name==='最新知识点');
+  },course.id);
+  await button(dialog,'编辑知识点 旧草稿').waitFor();
   await button(dialog,'保存图谱').click();
   const warning=dialog.getByRole('alert');
   await warning.waitFor();
-  assert.match(await warning.innerText(),/更新/);
+  assert.equal(await warning.innerText(),'知识图谱已更新，请重新打开后编辑。');
+  assert.equal(await page.locator('#root > aside[role="alert"]').count(),0);
   await button(dialog,'编辑知识点 旧草稿').waitFor();
   const saved=(await readPersistedStore(page)).courses.find(c=>c.id===course.id).knowledgeModel.entities.map(e=>e.name);
   assert.deepEqual(saved,[a,b,c,'最新知识点']);
