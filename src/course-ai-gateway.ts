@@ -171,9 +171,10 @@ export async function courseAIChat<T>(action:string,body:object,signal?:AbortSig
 }
 async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSignal,onDelta?:(delta:string)=>void):Promise<T>{
  const url=gatewayURL();
- const timeout=AbortSignal.timeout(110000);
+ // JSON providers may need the gateway's bounded 165-second continuation.
+ const timeout=AbortSignal.timeout(175000);
  const waiting=signal?AbortSignal.any([timeout,signal]):timeout;
- let offset=0;
+ let offset=0,resumeOnly=false,mayHaveStarted=false;
  const post=(control?:'resume'|'cancel')=>fetch(url,{
   method:'POST',credentials:'include',redirect:'error',cache:'no-store',
   headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
@@ -190,14 +191,19 @@ async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSig
    await waitForAccount(150*(i+1));
   }
  };
- const stop=()=>{void cancel().catch(()=>{})};
+ const stop=()=>{if(mayHaveStarted)void cancel().catch(()=>{})};
  signal?.throwIfAborted();
  signal?.addEventListener('abort',stop,{once:true});
  try{
-  let failures=0;
+  let failures=0,busyAttempts=0,recoveryMisses=0;
   for(let attempt=0;;attempt++){
    try{
-    const res=await post(attempt?'resume':undefined);
+    waiting.throwIfAborted();
+    const recovering=resumeOnly;
+    // A POST might already have reached its provider even if headers are lost.
+    // Only the gateway's explicit pre-execution wallet-busy response clears it.
+    mayHaveStarted=true;resumeOnly=true;
+    const res=await post(recovering?'resume':undefined);
     if(res.ok&&res.headers.get('content-type')?.startsWith('text/event-stream')){
      return await readChat<T>(res,waiting,text=>{
       if(offset+text.length>100000)throw new CourseGatewayError(502,interrupted);
@@ -205,15 +211,20 @@ async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSig
      });
     }
     const data=await res.json().catch(()=>null);
+    if(!recovering&&retryableBusy(action,res.status,data?.error)){
+     mayHaveStarted=false;resumeOnly=false;
+     await waitForAccount(Math.min(2000,250*2**Math.min(busyAttempts++,3)),waiting);continue;
+    }
     if((res.status===202&&data?.pending)||(res.status===409&&data?.error==='请求正在处理中。')){
      await waitForAccount(Math.min(2000,250*(attempt+1)),waiting);continue;
     }
     if(!data&&(res.status>=500||res.ok))throw Error(interrupted);
-    if(attempt&&res.status===404&&attempt<=2)throw Error(interrupted);
+    if(recovering&&res.status===404&&++recoveryMisses<=2)throw Error(interrupted);
     return gatewayResult<T>(action,res,data);
    }catch(e){
     if(signal?.aborted)throw signal.reason;
     if(e instanceof CourseGatewayError)throw e;
+    if(waiting.aborted&&!mayHaveStarted&&busyAttempts)throw new CourseGatewayError(423,'账户其他模型任务仍在运行，等待已结束。请稍后重试。');
     if(waiting.aborted||++failures>5)throw Error(interrupted);
     await waitForAccount(250*2**(failures-1),waiting);
    }

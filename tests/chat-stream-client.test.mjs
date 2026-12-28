@@ -33,6 +33,50 @@ test('lost HTTP response recovers a settled JSON receipt without another generat
  for(const c of calls.slice(1))assert.deepEqual(c,{...body,action:'chat-stream-control',chatAction:action,streamControl:'resume',streamOffset:0});
 });
 
+for(const chatAction of [action,'course-ai-chat'])test('known pre-execution wallet busy retries the same dispatch ID for '+chatAction,async t=>{
+ const calls=client(t,(_,i)=>i===1?Response.json({error:'当前账户已有模型任务，请稍后重试。'},{status:423}):Response.json(result));
+ assert.deepEqual(await courseAIChat(chatAction,body),result);
+ assert.deepEqual(calls,[{...body,action:chatAction},{...body,action:chatAction}]);
+});
+
+test('a lost re-dispatch after preflight busy is unknown and must only recover its receipt',async t=>{
+ const calls=client(t,(_,i)=>{
+  if(i===1)return Response.json({error:'当前账户已有对话任务，请稍后重试。'},{status:423});
+  if(i===2)throw TypeError('lost headers');
+  if(i===3)return Response.json({error:'未找到可恢复的对话，请核对积分用量后重试。'},{status:404});
+  return Response.json(result);
+ });
+ assert.deepEqual(await courseAIChat(action,body),result);
+ assert.deepEqual(calls.map(c=>c.action),[action,action,'chat-stream-control','chat-stream-control']);
+ assert.ok(calls.slice(2).every(c=>c.streamControl==='resume'&&c.id===body.id));
+});
+
+test('unrelated 423 failures are not dispatched again',async t=>{
+ const calls=client(t,(_,i)=>i===1?Response.json({error:'另一个操作被锁定'},{status:423}):Response.json(result));
+ await assert.rejects(courseAIChat(action,body),{status:423});assert.equal(calls.length,1);
+});
+
+test('a resumed 423 cannot authorize a new dispatch',async t=>{
+ const calls=client(t,(_,i)=>{
+  if(i===1)throw TypeError('lost headers');
+  if(i===2)return Response.json({error:'当前账户已有模型任务，请稍后重试。'},{status:423});
+  return Response.json(result);
+ });
+ assert.deepEqual(await courseAIChat(action,body),result);
+ assert.deepEqual(calls.map(c=>c.action),[action,'chat-stream-control','chat-stream-control']);
+});
+
+test('cancellation while waiting on known busy sends neither another dispatch nor a cancellation for a nonexistent turn',async t=>{
+ const controller=new AbortController();let timer;
+ t.after(()=>clearTimeout(timer));
+ const calls=client(t,()=>{
+  timer=setTimeout(()=>controller.abort(),30);
+  return Response.json({error:'当前账户已有模型任务，请稍后重试。'},{status:423});
+ });
+ await assert.rejects(courseAIChat(action,body,controller.signal),{name:'AbortError'});
+ assert.deepEqual(calls,[{...body,action}]);
+});
+
 test('repeated EOFs reconnect at the UTF-16 offset without duplicating preview text',async t=>{
  const calls=client(t,(_,i)=>i===1?stream([['delta',{text:'课🌍'}]]):
   i===2?stream([['delta',{text:'堂'}]]):stream([['done',{...result,text:'课🌍堂'}]]));

@@ -17,7 +17,7 @@ const wallet='wallet:units:S001';
 
 // Real HTTP and gateway, with two independent execution registries sharing Redis.
 // Gate provider frames and Lua calls explicitly so races need no sleeps.
-async function gateway(t,{first='前文',before,after,outbox}={}){
+async function gateway(t,{first='前文',before,after,outbox,jsonReply,balance=300000}={}){
  const {data,db}=memory(),calls=[];
  const redis=async command=>{
   await before?.(command);
@@ -37,16 +37,18 @@ async function gateway(t,{first='前文',before,after,outbox}={}){
  const fetcher=async(url,options)=>{
   const body=JSON.parse(options.body);
   calls.push({url,body,signal:options.signal});
+  if(jsonReply){assert.equal(body.stream,false);return jsonReply(calls.at(-1),calls.length)}
   if(!body.stream)return Response.json({choices:[{message:{content:'兼容回答'}}],usage});
   return new Response(new ReadableStream({start(c){upstream=c;push(first)}}),{headers:{'Content-Type':'text/event-stream'}});
  };
  const primary=createSkillGateway({env,redis,fetcher}),peer=createSkillGateway({env,redis,fetcher});
  const manager=body=>primary(request('管理端','A001',body,['models:manage']));
- assert.equal((await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'fixture-secret'})).status,200);
+ const provider=jsonReply?'阿里云百炼（北京）':'OpenAI',name=jsonReply?'qwen-plus':'gpt-5.4-mini-2026-03-17';
+ assert.equal((await manager({action:'provider-save',owner:'A001',provider,apiKey:'fixture-secret'})).status,200);
  assert.equal((await manager({action:'platform-model-sync',models:[
-  {id:17,provider:'OpenAI',name:'gpt-5.4-mini-2026-03-17',inputRate:'2',outputRate:'4'},
+  {id:17,provider,name,inputRate:'2',outputRate:'4'},
  ]})).status,200);
- data.set(wallet,'300000');
+ data.set(wallet,String(balance));
  const courseChat=outbox?async()=>({outbox,async open(actor,courseId,id,digest){
   const row=JSON.parse(await db(['HGET',outbox,actor.sub+':'+id]));
   return row?.courseId===courseId&&row.receipt.digest===digest?row.receipt:null;
@@ -62,23 +64,25 @@ async function gateway(t,{first='前文',before,after,outbox}={}){
  server.listen(0,'127.0.0.1');
  await once(server,'listening');
  t.after(()=>{server.close();server.closeAllConnections()});
- const post=(body,{other=false,stream=true,sub='S001',role='学生端',permissions=[],ids=[1]}={})=>
+ const post=(body,{other=false,stream=true,sub='S001',role='学生端',permissions=[],ids=[1],signal}={})=>
   fetch('http://127.0.0.1:'+server.address().port+(other?'/peer':'/api/skill-gateway'),{
-   method:'POST',signal:AbortSignal.timeout(10000),body:JSON.stringify(body),
+   method:'POST',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000),body:JSON.stringify(body),
    headers:{'Content-Type':'application/json',origin:env.SKILL_ALLOWED_ORIGIN,
     accept:stream?'text/event-stream':'application/json',authorization:'Bearer '+token(role,sub,permissions,ids)},
   });
- async function check(body,paid){
+ async function check(body,paid,{inferences=1,units=40000}={}){
   const prefix=body===course?(outbox||'course-ai'):'general-ai';
   const sub=body===review?'R001':'S001',id=sub+':'+body.id;
-  assert.equal(calls.length,1);
-  assert.equal(calls[0].url,'https://api.openai.com/v1/chat/completions');
-  assert.equal(data.get(wallet),paid?'260000':'300000');
+  assert.equal(calls.length,inferences);
+  if(inferences)assert.equal(calls[0].url,jsonReply?'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions':'https://api.openai.com/v1/chat/completions');
+  assert.equal(data.get(wallet),String(balance-(paid&&body!==review?units:0)));
   assert.equal(data.has('skill:hold:'+sub),false);
   assert.equal(data.has(prefix+':lock:'+id),false);
   assert.equal(data.has(prefix+':receipt:'+id),paid);
   if(outbox)assert.equal(!!await db(['HGET',outbox,id]),paid);
   for(const list of ['skill:usage','skill:usage:'+sub])assert.equal(await db(['LLEN',list]),paid?1:0);
+  assert.equal(data.has(prefix+':partial:'+id),false);
+  if(paid)assert.equal(JSON.parse((await db(['LRANGE','skill:usage:'+sub,0,0]))[0]).units,units);
  }
  return {calls,data,push,end,post,check,disconnected:disconnected.promise};
 }
@@ -119,6 +123,112 @@ test('a truncated stream after usage emits an error, releases funds and cannot b
  assert.equal((await s.next('error')).status,502);
  await json(api.post(control(general)),404);
  await api.check(general,false);
+});
+
+const compatible=(text,finish_reason,completion_tokens=500,prompt_tokens=1000)=>Response.json({
+ choices:[{message:{content:text},finish_reason}],usage:{prompt_tokens,completion_tokens,total_tokens:prompt_tokens+completion_tokens}
+});
+for(const reason of ['length','max_tokens',undefined])test('JSON provider through an SSE browser request continues '+String(reason)+' and records one complete turn',async t=>{
+ const firstOutput=reason===undefined?1004:500;
+ const api=await gateway(t,{balance:1000000,jsonReply:({body},call)=>{
+  if(call===1)return compatible('步骤一，接下来',reason,firstOutput);
+  assert.equal(call,2);assert.equal(body.messages.at(-2).content,'步骤一，接下来');
+  return compatible('是步骤二。','stop',100,250);
+ }});
+ const receipt=await json(api.post(general),200);
+ assert.equal(receipt.text,'步骤一，接下来是步骤二。');
+ assert.deepEqual([receipt.inputTokens,receipt.outputTokens],[1250,firstOutput+100]);
+ assert.deepEqual(await json(api.post(control(general),{other:true}),200),receipt);
+ assert.deepEqual(await json(api.post(general),200),receipt);
+ await api.check(general,true,{inferences:2,units:1250*20+(firstOutput+100)*40});
+});
+
+test('course JSON continuation delivers only the complete validated structured answer, once',async t=>{
+ const api=await gateway(t,{balance:1000000,outbox:'teaching:chat:fixture',jsonReply:({body},call)=>{
+  if(call===1)return compatible('{"answer":"公共品','length');
+  assert.equal(call,2);assert.equal(body.messages.at(-2).content,'{"answer":"公共品');
+  return compatible('具有非排他性","citations":["Q1"],"insufficient":false}','stop',100,250);
+ }});
+ const receipt=await json(api.post(course),200);
+ assert.deepEqual(JSON.parse(receipt.text),{answer:'公共品具有非排他性',citations:['Q1'],insufficient:false});
+ assert.deepEqual([receipt.inputTokens,receipt.outputTokens],[1250,600]);
+ assert.deepEqual(await json(api.post(control(course)),200),receipt);
+ await api.check(course,true,{inferences:2,units:49000});
+});
+
+for(const failure of ['length-limit','network','usage','inconsistent-usage','abnormal-stop'])test('JSON fallback rejects '+failure+' without partial persistence or success settlement',async t=>{
+ const api=await gateway(t,{balance:1000000,jsonReply:(_,call)=>{
+  if(call===1)return compatible('步骤一，接下来','length');
+  if(failure==='length-limit')return compatible('还有一段','max_tokens');
+  if(failure==='network')throw TypeError('fixture network');
+  if(failure==='usage')return Response.json({choices:[{message:{content:'步骤二。'},finish_reason:'stop'}]});
+  if(failure==='inconsistent-usage')return Response.json({choices:[{message:{content:'步骤二。'},finish_reason:'stop'}],usage:{prompt_tokens:250,completion_tokens:100,total_tokens:1}});
+  return compatible('尚未完成','content_filter');
+ }});
+ await json(api.post(general),502);
+ await json(api.post(control(general)),404);
+ await api.check(general,false,{inferences:failure==='length-limit'?4:2});
+});
+
+test('JSON fallback never dispatches a continuation without extending its wallet reservation',async t=>{
+ const api=await gateway(t,{balance:70000,jsonReply:()=>compatible('步骤一，接下来','length')});
+ await json(api.post(general),402);
+ await json(api.post(control(general)),404);
+ await api.check(general,false);
+});
+
+test('JSON completion remains in progress across disconnect, then a single receipt is replayable',async t=>{
+ const entered=Promise.withResolvers(),release=Promise.withResolvers(),controller=new AbortController();
+ const api=await gateway(t,{balance:1000000,async jsonReply(_,call){
+  if(call===1)return compatible('步骤一，接下来','length');
+  entered.resolve();await release.promise;
+  return compatible('是步骤二。','stop',100,250);
+ }});
+ const first=api.post(general,{signal:controller.signal});
+ const rejected=assert.rejects(first,{name:'AbortError'});
+ await entered.promise;controller.abort();await rejected;await api.disconnected;
+ assert.equal(api.calls[1].signal.aborted,false);
+ assert.equal([...api.data.values()].some(raw=>raw.includes('步骤一')),false);
+ assert.deepEqual(await json(api.post(control(general),{other:true}),202),{pending:true});
+ const resuming=api.post(control(general));release.resolve();
+ const receipt=await json(resuming,200);
+ assert.equal(receipt.text,'步骤一，接下来是步骤二。');
+ assert.deepEqual(await json(api.post(control(general),{other:true}),200),receipt);
+ await api.check(general,true,{inferences:2,units:49000});
+});
+
+for(const other of [false,true])test('cancellation before JSON continuation prevents its dispatch ('+(other?'peer':'owner')+')',async t=>{
+ const entered=Promise.withResolvers(),release=Promise.withResolvers();
+ const api=await gateway(t,{balance:1000000,jsonReply:()=>compatible('步骤一，接下来','length'),
+  async before([op,script]){if(op==='EVAL'&&script.includes('-- skill-extend-hold')){entered.resolve();await release.promise}}
+ });
+ const generation=api.post(general);await entered.promise;
+ assert.deepEqual(await json(api.post(control(general,'cancel'),{other,stream:false}),200),{cancelRequested:true});
+ release.resolve();await json(generation,409);
+ await json(api.post(control(general)),404);
+ await api.check(general,false);
+});
+
+test('cancel aborts an in-flight JSON continuation and releases every hold',async t=>{
+ const entered=Promise.withResolvers();
+ const api=await gateway(t,{balance:1000000,jsonReply:({signal},call)=>{
+  if(call===1)return compatible('步骤一，接下来','length');
+  entered.resolve();return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+ }});
+ const generation=api.post(general);await entered.promise;
+ await json(api.post(control(general,'cancel'),{stream:false}),200);
+ assert.equal(api.calls[1].signal.aborted,true);
+ await json(generation,409);await api.check(general,false,{inferences:2});
+});
+
+test('preflight wallet busy never dispatches or creates a receipt and the same ID can start after release',async t=>{
+ const api=await gateway(t,{jsonReply:()=>compatible('完整回答','stop')});
+ api.data.set('skill:hold:S001',JSON.stringify({id:'other',units:1,expires:Date.now()+60000}));
+ await json(api.post(general),423);assert.equal(api.calls.length,0);
+ await json(api.post(control(general)),404);
+ api.data.delete('skill:hold:S001');
+ const receipt=await json(api.post(general),200);
+ assert.equal(receipt.text,'完整回答');await api.check(general,true);
 });
 
 test('disconnect and resume replay only unseen text to the original principal and settle once',{timeout:15000},async t=>{

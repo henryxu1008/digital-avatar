@@ -44,6 +44,12 @@ export function memory(){
     const balance=Number(data.get(wallet)||0);if(balance<units)return 0;
     data.set(wallet,String(balance-units));data.set(hold,value);return 1;
    }
+   if(script.includes('-- skill-extend-hold')){
+    const [wallet,hold,id,extra,now]=args,h=JSON.parse(data.get(hold)||'null');
+    if(!h||h.id!==id||h.expires<=now)return 0;
+    const balance=Number(data.get(wallet)||0);if(balance<extra)return -1;
+    data.set(wallet,String(balance-extra));h.units+=extra;data.set(hold,JSON.stringify(h));return 1;
+   }
    if(script.includes('-- skill-release')){
     const [wallet,hold,id]=args,h=JSON.parse(data.get(hold)||'null');
     if(h&&h.id===id){data.set(wallet,String(Number(data.get(wallet)||0)+h.units));data.delete(hold)}return 1;
