@@ -109,10 +109,15 @@ export async function readRecords(space:string,scope?:Access,request?:DirectoryR
     // needed for deletion guards, regardless of current class membership.
     const profile=['wallet:','bank:','catalog:'];
     const personal=['tokens:','references:','doc-refs:','chat-refs:'];
-    if(scope.courses){
-     for(const k of await courseEvidenceKeys(table,space,scope.courses))ranges.push(k);
-     await loadCourseLinks(table,space,scope.courses,cells);
+    // A material may still be referenced by a different, unmounted
+    // account. Include the reference indexes for the visible courses
+    // without opening other owners' documents, answers or conversations.
+    const evidence=scope.courses??new Set<number>();
+    if(!scope.courses&&!scope.directory.partial)for(const cell of cells.values()){
+     if(cell.key.startsWith('dir-courses:'))evidence.add(Number(directoryEntry(cell).id));
     }
+    if(evidence.size)for(const k of await courseEvidenceKeys(table,space,evidence))ranges.push(k);
+    if(scope.courses)await loadCourseLinks(table,space,scope.courses,cells);
     for(const k of cells.keys())if(k.startsWith('dir-personal:')){
      const suffix=k.slice('dir-personal:'.length);
      for(const prefix of profile)ranges.push(prefix+suffix);

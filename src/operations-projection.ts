@@ -102,11 +102,15 @@ function projectHistory(table:IDBObjectStore,space:string,e:Entry,n:1|-1,changes
  }
  const r=e.data as ServiceUsage,owner=r.ownerId||'',product=r.productId||'';
  const b=serviceValue(r,e.time);
- changes.adjust([space,ops,'gross',owner],b,n);
- changes.adjust([space,ops,'sold',owner,product],b,n);
+ // Historical course calls can have a buyer but no selling account.
+ // They still contribute to service totals and the buyer's timeline.
+ if(owner){
+  changes.adjust([space,ops,'gross',owner],b,n);
+  if(product)changes.adjust([space,ops,'sold',owner,product],b,n);
+ }
  if(!Number.isFinite(time))return;
  const ref:UsageReference={key,summary:b,buyer:e.owner};
- for(const prefix of [timeline(space,'service'),...(e.owner!==owner?[timeline(space,'seller',owner)]:[])]){
+ for(const prefix of [timeline(space,'service'),...(owner&&e.owner!==owner?[timeline(space,'seller',owner)]:[])]){
   write(table,[...prefix,...order],ref,n);
   changes.bucket(prefix,b,n);
  }
@@ -314,14 +318,14 @@ export async function loadCommerceCells(table:IDBObjectStore,space:string,scope:
   if(row)cells.set(row.key,k.startsWith('commerce-service:')?{...row,value:{...row.value as object,buckets:{}}}:row);
  }));
  const sellers=new Set<string>();
- if(scope.actor)sellers.add(scope.actor);
+ if(scope.actor&&scope.directory?.partial)sellers.add(scope.actor);
  if(!scope.directory?.partial){
   const keys=await read(table.getAllKeys(span([space,ops,'gross']),64)) as Key[];
   if(keys.length===64){
    for(const cell of cells.values())if(cell.key.startsWith('dir-users:'))sellers.add(String(directoryEntry(cell).id));
   }else for(const k of keys){
    const seller=String(k[3]);
-   if(cells.has(dirKey('users',seller)))sellers.add(seller);
+   if(seller&&cells.has(dirKey('users',seller)))sellers.add(seller);
   }
  }
  const meta:CommerceMeta={all:empty(),media:0,token:0,sellers:new Map(),sales:new Set(),consulted:new Set(),courses:new Set()};

@@ -197,8 +197,9 @@ try{
   const ok=await archive.restoreBackupFile(v4,()=>true);
   sessionStorage.setItem(session,'S001');
   const s=await repo.selectProjectAccount('S001');
-  return [ok,pointer().version,[...await docs.searchResourceIds(s,library(s).entries,'独特Ω')]];
- }),[true,7,['k1599']]);
+  return [ok,pointer().version,[...await docs.searchResourceIds(s,library(s).entries,'独特Ω')],
+   materials.materialReferenceCount(s,1,'隐藏的引用'),!!s.personal.T001.learningNotes?.length];
+ }),[true,7,['k1599'],1,false]);
  const fresh=await profile(),device=await tab(fresh);
  await fresh.setOffline(true);
  const legacyFiles=await device.evaluate(async text=>{
