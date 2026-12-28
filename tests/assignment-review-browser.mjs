@@ -1,33 +1,46 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
-import {once} from 'node:events';
+import {readFileSync} from 'node:fs';
+import {parseEnv} from 'node:util';
 import test from 'node:test';
-import {GenericContainer,Wait} from 'testcontainers';
-import getPort from 'get-port';
-import {chromium} from 'playwright';
-import {createProductionServer} from '../server/production.mjs';
-import {createSkillGateway} from '../server/skill-gateway.mjs';
-import {teachingTestServer} from './teaching-test-server.mjs';
+import {teachingModelFixture} from './teaching-model-fixture.mjs';
 
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 const field=(page,name)=>page.getByLabel(name,{exact:true});
 const title='逐题批阅练习';
 const teacher='T001',student='S001';
 const privateNote='复核用私有依据';
+// An explicit live acceptance run uses the same browser, gateway,
+// authorization, billing and lost-response assertions as the offline suite.
+const openai=process.argv.includes('--live-openai');
+const local=process.argv.includes('--live-local');
+assert.ok(!(openai&&local));
+const live=openai||local;
+const model=openai?'gpt-5.4-mini':local?process.env.REVIEW_LOCAL_MODEL:'fixture';
+const port=local?Number(process.env.REVIEW_LOCAL_PORT):9999;
+assert.ok(model?.trim()&&Number.isInteger(port)&&port>0&&port<=65535,'Set REVIEW_LOCAL_MODEL and REVIEW_LOCAL_PORT');
 const production=process.argv.includes('--production');
 const preview=production&&!process.argv.includes('--campus-build');
 if(!production)process.env.VITE_TEACHING_MODE='campus';
 
 for(const structured of [false,true])test((structured?'structured assessment':'legacy assignment')+
  ': one paid suggestion survives a lost response across teaching entries and never saves or publishes a grade',async t=>{
- let container,server,browser,gateway;
- t.after(async()=>{
-  await browser?.close();
-  if(server?.listening){server.close();await server.teachingClosed}
-  await gateway?.close();
-  await container?.stop();
+ const endpoint=openai?'https://api.openai.com/v1':'http://127.0.0.1:'+port+'/v1';
+ const messages=[];
+ let inference,receipt;
+ const {login,request,courseId,origin,pool,authorization,redis,gateway,browser,url,config}=await teachingModelFixture(t,{
+  actor:teacher,model,endpoint,managed:openai,
+  fetcher:async(provider,options)=>{
+   messages.push(JSON.parse(options.body).messages.at(-1).content);
+   if(live){
+    assert.equal(String(provider),endpoint+'/chat/completions');
+    assert.doesNotMatch(messages.at(-1),/学生甲|S001|小松鼠|人工智能一班|内部解析/);
+    const response=await fetch(provider,{...options,redirect:'error'});
+    inference=await response.clone().json();
+    return response;
+   }
+   return Response.json({choices:[{message:{content:JSON.stringify(advice)}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+   }
  });
- const {env,login,request,courseId,origin,pool}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
  async function api(user,path,body){
   const res=await request(user,path,{body,headers:structured?{'x-teaching-format':'2'}:{}});
   assert.equal(res.status,200,JSON.stringify(res.data).slice(0,200));
@@ -35,7 +48,13 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
  }
  const version=structured?{paperVersion:2}:{};
  await api(teacher,'/assignment-batches',{title,...version,...(structured?{kind:'测验'}:{}),
-  targets:[{courseId,rosterVersion:1,bankVersion:1}],questions:structured?[
+  targets:[{courseId,rosterVersion:1,bankVersion:1}],questions:live?[
+  structured?{question:'训练误差从 0.8 降到 0.3。下降了多少？只看下降值，正确得 40 分。',type:'计算题',max:40,referenceAnswer:'0.5',tolerance:0.01,explanation:'内部解析'}:
+   {question:'训练误差从 0.8 变为 0.3，指出变化方向即得 40 分。',type:'简答题',max:40,referenceAnswer:'训练误差下降',explanation:'内部解析'},
+  {question:(structured?'依据材料，':'训练误差下降而验证误差从 0.2 到 0.4，')+'分别指出验证误差变化方向和可能的拟合问题。每点 30 分，漏答该点不得分。',
+   ...(structured?{type:'材料分析题',materialText:'学生甲的两次记录显示趋势相反。训练误差下降，验证误差从 0.2 到 0.4。'}:{type:'简答题'}),
+   max:60,referenceAnswer:'验证误差上升（30 分），可能过拟合（30 分）'},
+ ]:structured?[
   {question:'计算误差变化并说明原因',type:'计算题',max:40,referenceAnswer:'0.5',tolerance:0.01,explanation:'内部解析'},
   {question:'说明判断依据',type:'材料分析题',max:60,materialText:'学生甲的两次记录显示趋势相反。',referenceAnswer:'验证集依据'},
  ]:[
@@ -58,32 +77,23 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
  };
 
  // Use the production gateway, real school cookies, PostgreSQL and Redis.
- // Only provider output is simulated. Return two matching question texts out of order.
- container=await new GenericContainer('redis:7-alpine')
-  .withWaitStrategy(Wait.forLogMessage('Ready to accept connections')).start();
- async function redis(command){
-  const {output,exitCode}=await container.exec(['redis-cli','--json',...command.map(String)]);
-  assert.equal(exitCode,0);
-  return JSON.parse(output);
- }
- const managedIssuer=createHash('sha256').update(env.SKILL_SESSION_ISSUER).digest('hex');
- const config={model:'fixture',revision:1,enabled:true,inputRate:'2',outputRate:'4'};
- await redis(['SET','platform-models:v1:'+managedIssuer,JSON.stringify({ids:[9]})]);
- await redis(['SET','course-ai:config:9',JSON.stringify({...config,managedIssuer,kind:'local-compatible',endpoint:'http://127.0.0.1:9999/v1'})]);
- await redis(['SET','wallet:units:'+teacher,1000000]);
- const messages=[];
+ // Offline runs simulate only the provider, with repeated question text and reversed rows.
  const advice={items:[
   {itemId:two,score:44.5,reason:privateNote,evidence:'验证误差上升',feedback:'比较两个指标'},
   {itemId:one,score:40,reason:privateNote,evidence:'训练误差下降',feedback:'正确'},
  ]};
- gateway=createSkillGateway({env:{...env,SKILL_ALLOWED_ORIGIN:origin},redis,fetcher:async(_url,options)=>{
-  messages.push(JSON.parse(options.body).messages.at(-1).content);
-  return Response.json({choices:[{message:{content:JSON.stringify(advice)}}],usage:{prompt_tokens:1000,completion_tokens:500}});
- }});
- server=createProductionServer({env,redis,gateway});
- server.listen(0,'127.0.0.1');await once(server,'listening');
- const url='http://127.0.0.1:'+server.address().port+'/api/skill-gateway';
- browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
+ if(openai){
+  // Configure the disposable service via the real managed catalog. No keys
+  // in command arguments, browser contexts, test output or the project store.
+  const apiKey=process.env.REVIEW_OPENAI_ENV?
+   parseEnv(readFileSync(process.env.REVIEW_OPENAI_ENV,'utf8').replace(/^\uFEFF/,'')).OPENAI_API_KEY:process.env.OPENAI_API_KEY;
+  assert.ok(apiKey?.trim(),'Provide OPENAI_API_KEY or REVIEW_OPENAI_ENV');
+  const admin=authorization('A001',{role:'管理端',permissions:['models:manage','skills:manage']});
+  const manager=body=>gateway({method:'POST',headers:{origin,authorization:admin},body});
+  assert.equal((await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey})).status,200);
+  const models=[{id:9,provider:'OpenAI',name:model,inputRate:config.inputRate,outputRate:config.outputRate}];
+  assert.equal((await manager({action:'platform-model-sync',models})).body.count,1);
+ }
  const pages=[],errors=[],actions=[],writes=[];
  let lose=true,beforeLookup;
  async function device(actor,campus,width=1200){
@@ -97,9 +107,12 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
    const payload=route.request().postDataJSON();
    actions.push(payload);
    if(payload.action==='course-ai-teaching-receipt'&&beforeLookup)await beforeLookup();
-   const response=await route.fetch({url});
+   const response=await route.fetch({url,timeout:live?165000:30000});
    if(!response.ok())errors.push([response.status(),await response.text()]);
-   if(lose&&payload.action==='course-ai-teaching'){lose=false;await route.abort('failed');return}
+   if(lose&&payload.action==='course-ai-teaching'){
+    if(response.ok())receipt=await response.json();
+    lose=false;await route.abort('failed');return;
+   }
    await route.fulfill({response});
   });
   page.on('request',req=>{
@@ -164,8 +177,18 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
   let confirmation;
   first.once('dialog',dialog=>{confirmation=dialog.message();return dialog.accept()});
   await button(first,'生成批阅建议').click();
-  await first.getByText(/连接中断或超时/).waitFor();
-  assert.match(confirmation,/fixture.*2 题.*1 次请求.*积分/);
+  await first.getByText(/连接中断或超时/).waitFor({timeout:live?170000:15000});
+  assert.ok(confirmation.includes(model));
+  assert.match(confirmation,/2 题.*1 次请求.*积分/);
+  assert.deepEqual(errors,[]);
+  if(live){
+   const {prompt_tokens,completion_tokens}=inference.usage;
+   assert.ok(prompt_tokens>0&&completion_tokens>0);
+   assert.equal(receipt.inputTokens,prompt_tokens);
+   assert.equal(receipt.outputTokens,completion_tokens);
+   t.diagnostic(JSON.stringify({model,structured,prompt_tokens,completion_tokens,points:receipt.points,
+    advice:JSON.parse(receipt.text).items.map(({score,reason,evidence,feedback})=>({score,reason,evidence,feedback}))}));
+  }
   assert.equal(messages.length,1);
   assert.doesNotMatch(messages[0],/学生甲|S001|小松鼠|人工智能一班|内部解析/);
   if(structured)assert.match(messages[0],/两次记录显示趋势相反/);
@@ -221,7 +244,16 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
   await button(second,'采纳第 2 题建议').click();
   await second.getByText(/第 2 题已填入本机草稿/).waitFor();
   assert.equal(await second.getByRole('region',{name:'AI 辅助批阅'}).getByRole('checkbox').nth(1).isChecked(),false);
-  assert.equal(await field(second,'第 2 题得分').inputValue(),'44.5');
+  if(live){
+   const scores=JSON.parse(receipt.text).items;
+   assert.equal(scores.length,2);
+   assert.deepEqual(scores.map(s=>s.itemId),[one,two]);
+   assert.ok(scores.every(s=>s.score!==null&&s.evidence&&s.reason));
+   assert.deepEqual(scores.map(s=>s.score),[40,30],'Model suggestions differ from the explicit two-item rubric');
+   assert.equal(await field(second,'第 2 题得分').inputValue(),String(scores[1].score));
+   assert.equal(await field(second,'第 2 题评语').inputValue(),scores[1].feedback);
+   await field(second,'第 2 题评语').fill('比较两个指标');
+  }else assert.equal(await field(second,'第 2 题得分').inputValue(),'44.5');
   assert.equal(await field(second,'第 2 题评语').inputValue(),'比较两个指标');
   assert.equal(await field(second,'发布成绩时公开第 2 题参考答案和解析').isChecked(),false);
   assert.equal(await field(second,'总评').inputValue(),'');
@@ -285,9 +317,11 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
   await button(second,'逐份批阅本页 · 2 份').waitFor();
   assert.equal(messages.length,1);
   assert.equal(writes.length,2);
+  if(live)assert.equal(Number(await redis(['GET','wallet:units:'+teacher])),1000000-Math.round(receipt.points*10000));
   assert.deepEqual(errors,[]);
  }catch(error){
   for(const page of pages)t.diagnostic((await page.locator('body').innerText()).slice(0,1250));
+  if(live)t.diagnostic(JSON.stringify({providerError:inference?.error?.code}));
   t.diagnostic(JSON.stringify(errors));throw error;
  }
 });
