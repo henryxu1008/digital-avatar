@@ -43,7 +43,7 @@ export function CreditWorkspace(props:Props){
   <div hidden={tab!=='手动发放'}>
    <ScopeAllocationForm store={props.store} runner={runner}/>
   </div>
-  <div hidden={tab!=='自动发放'}><CreditAutomationUI {...props} leaveGuard={automationGuard}/></div>
+  <div hidden={tab!=='自动发放'}><CreditAutomationUI {...props} visible={tab==='自动发放'} leaveGuard={automationGuard}/></div>
   <div hidden={tab!=='兑换码'}><CreditCodeWorkspace {...props}/></div>
   {showRules&&<div hidden={tab!=='结算规则'}><CreditRules {...props} leaveGuard={rulesGuard}/></div>}
   <div hidden={tab!=='发放记录'}><DistributionJobs store={props.store} runner={runner}/><AllocationRecords {...props}/></div>

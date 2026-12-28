@@ -11,7 +11,7 @@ import {migrateVisitorAccounts} from './demo-account-cleanup.ts';
 import type {Legacy} from './legacy-history.ts';
 import {commerceOwners} from './commerce-index.ts';
 import {randomId} from './random-id.ts';
-import {STORE_KEY,SESSION_KEY,activeUser,decodeStoredData,initialStore,migrateStoredData,type Store} from './identity.ts';
+import {STORE_KEY,SESSION_KEY,activeUser,isFull,decodeStoredData,initialStore,migrateStoredData,type Store} from './identity.ts';
 import {assemble,coldChanged} from './learning-records.ts';
 import {accessFor,currentVisitor,catalogIncomplete,sameAccess,accountChanges,accountRoot,sharedRoot,accountView,permitted,source,totals,tokenOwners,type Access} from './account-records.ts';
 import {StoreConflict,applyPatch,discardRecords,patchFor,previewJournal,readChanges,readRecords,seedRecords,upgradeAccounts,upgradeRecords,legacyCatalog,cleanStages,finishStage,transact,values,expandProject,expandHistory,expandBodies,
@@ -46,7 +46,7 @@ export function persistStore(storage:Pick<Storage,'setItem'>,store:Store){
 type Notice={space:string;sequence:number;keys:string[]};
 type Session={
  raw:string;space:string;view:Store;cells:Map<string,Cell>;sequence:number;
- scope:Access;compact?:boolean;queued:Patch[];journal?:string;failure?:unknown;tail:Promise<void>;needsRead?:boolean;
+ scope:Access;compact?:boolean;editingRoot?:string;queued:Patch[];journal?:string;failure?:unknown;tail:Promise<void>;needsRead?:boolean;
 };
 let session:Session|undefined;
 let failedRoot:string|null|undefined;
@@ -140,7 +140,7 @@ async function mount(raw:string,space:string,data:Store,actor:string|null,mode:D
  // A v6 projection is already migrated. Legacy demo migrations treat absent
  // rows as deleted and must never run on a partial directory.
  validateStore(view);
- if(catalogIncomplete(view,entries.cells))throw new StoreConflict();
+ if(catalogIncomplete(view,entries.cells,scope))throw new StoreConflict();
  await hydrateProfiles(entries.cells);
  return open(raw,space,view,scope,entries);
 }
@@ -364,6 +364,7 @@ function notify(message:Notice){
 function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=false,automation?:Awaited<ReturnType<typeof automationTurn>>){
  if(s.failure)throw s.failure;
  if(next===s.view)return;
+ if(s.editingRoot)throw new StoreConflict();
  check(s.raw);
  const projection=source(next);
  // An async editor may finish after the same actor refreshed and discarded
@@ -393,13 +394,19 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
  const patch=delta.length?patchFor(delta,s.cells):undefined;
  // A changed membership can revoke editing rights without changing the
  // course row itself. Bind authorization to the original transaction too.
- if(patch&&s.scope.actor&&delta.some(d=>/^dir-(users|classes|courses|orgs):/.test(d.key))){
-  const checks=new Map<string,string>();
+ const adminEdit=s.scope.actor&&activeUser(s.view,s.scope.actor)?.role==='管理端';
+ if(patch&&s.scope.actor&&(adminEdit||delta.some(d=>/^dir-(users|classes|courses|orgs):/.test(d.key)))){
+  const checks=new Map<string,string>(patch.anchors);
   const anchor=(key:string)=>{
    const row=s.cells.get(key);
    if(row)checks.set(key,row.tag);
   };
   anchor(dirKey('users',s.scope.actor));
+  if(adminEdit)for(const change of delta){
+   if(change.key.startsWith('wallet:')||change.key.startsWith('bank:')){
+    anchor('dir-users:'+change.key.slice(change.key.indexOf(':')+1));
+   }
+  }
   if(s.scope.courses)for(const change of delta)if(change.key.startsWith('dir-courses:')){
    const old=s.cells.get(change.key);
    const classId=old?directoryEntry(old).row.classId:(change.value as {row:{classId:string}})?.row.classId;
@@ -512,8 +519,61 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
  });
 }
 
+// A paged editor owns only its target rows. Never publish the temporary
+// reducer input as a project, or diff it against an unrelated mounted page.
+type DirectoryRootEdit=Partial<Pick<Store,'adminCredentials'|'classImports'>>;
+export async function commitDirectory(store:Store,patch:Patch,edit?:DirectoryRootEdit){
+ const s=session,ref=source(store);
+ if(!s||!ref||ref.space!==s.space||!ref.actor||ref.actor!==s.scope.actor)throw new StoreConflict();
+ const actor=activeUser(store,ref.actor),key=dirKey('users',ref.actor),anchor=s.cells.get(key);
+ if(!actor||actor.role!=='管理端'||!anchor||actor!==activeUser(s.view,ref.actor)||
+  store.adminRoles!==s.view.adminRoles||patch.batchDraft&&(!isFull(actor)||patch.batchDraft.actor!==actor.id))throw new StoreConflict();
+ const command={...patch,anchors:[...patch.anchors??[],[key,anchor.tag] as [string,string]]};
+ const initial=s.raw;
+ await waitForWrites(s);
+ const guard=()=>{
+  if(session!==s||s.failure||s.queued.length||s.scope.actor!==currentActor()||s.scope.actor!==actor.id)throw new StoreConflict();
+  check(s.raw);
+ };
+ // Queue through the same tail as ordinary writes. Rejected commands are
+ // reported to the editor without poisoning unrelated subsequent writes.
+ const task=lock(async()=>{
+  guard();
+  if(s.raw!==initial)throw new StoreConflict();
+  const next=edit?{...s.view,...edit}:s.view;
+  // A synchronous form using the old view must not replace a staged
+  // credential or import decision while the entity transaction is open.
+  if(edit)s.editingRoot=s.raw=stage(initial,next,s.space,[command]);
+  const staged=s.raw;
+  let result:Awaited<ReturnType<typeof transact>>;
+  try{
+   result=await transact(s.space,[command],()=>{
+    if(s.raw!==staged)throw new StoreConflict();
+    guard();
+   },next);
+  }catch(error){
+   if(edit&&s.raw===staged){
+    publish(staged,initial);s.raw=initial;
+    clearJournal(JSON.parse(staged).__learning);
+   }
+   throw error;
+  }finally{
+   if(edit)s.editingRoot=undefined;
+  }
+  if(edit){
+   s.raw=retireJournal(staged);
+   s.view=next;
+  }
+  s.needsRead=true;
+  notify({space:s.space,sequence:result.head.sequence,keys:command.items.map(i=>i.key)});
+ },edit?'exclusive':'shared');
+ s.tail=task.then(()=>{},()=>{});
+ await task;
+ await refresh(s);
+}
+
 export function saveProject(store:Store,mode:'screen'|'direct'='direct'){
- if(!session)throw new StoreConflict();
+ if(!session||session.editingRoot&&session.view!==store)throw new StoreConflict();
  // The UI keeps its unsaved draft on a synchronous quota error. Freeze
  // its revision too, so a peer update cannot silently authorize a retry.
  try{save(session,store,mode)}catch(error){fail(session,error);throw error}

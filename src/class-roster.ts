@@ -40,13 +40,16 @@ function rosterFirstField(line:string):{value:string;invalid:boolean}{
  }
  return {value,invalid:true};
 }
-export function previewRosterImport(s:Store,u:User,id:string,text:string,pendingIds:readonly string[]=[]){
- const ctx=classRosterAccess(s,u,id);if(!ctx||text.length>100000)return [];
- const candidates=rosterCandidates(s,u,id),seen=new Set<string>();
+export function rosterImportLines(text:string){
  const lines=text.split(/\r\n|\n|\r/).map((line,i)=>({line:i+1,...rosterFirstField(line)}))
   .filter(r=>r.value||r.invalid);
  if(lines.length&&!lines[0].invalid&&['学号','学生学号','账号','学生账号','手机号','手机号码'].includes(lines[0].value))lines.shift();
- return lines.map(r=>{
+ return lines;
+}
+export function previewRosterImport(s:Store,u:User,id:string,text:string,pendingIds:readonly string[]=[]){
+ const ctx=classRosterAccess(s,u,id);if(!ctx||text.length>100000)return [];
+ const candidates=rosterCandidates(s,u,id),seen=new Set<string>();
+ return rosterImportLines(text).map(r=>{
    if(r.invalid)return {line:r.line,value:r.value,studentId:undefined,error:'CSV 引号格式错误，请检查首列'};
    const matches=matchStudentIdentifiers(candidates.filter(x=>x.status==='启用'),r.value.normalize('NFKC').replace(/\s+/g,''));
    const student=matches.length===1?matches[0]:undefined;

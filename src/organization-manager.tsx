@@ -75,7 +75,7 @@ export function OrganizationManager({store,user,setStore,notify,onRecords,initia
  {dialog?.type==='delete'&&selected&&<DeleteOrganization org={selected} issue={organizationReferenceIssue(store,selected.id)} onClose={()=>setDialog(null)} onConfirm={()=>commit(removeOrganization(store,user,selected.id),'组织已删除')}/>}
  </div>;
 }
-function OrganizationEditor({store,initial,onClose,onSave}:{store:Store;initial?:Org;onClose:()=>void;onSave:(o:Org)=>boolean}){
+export function OrganizationEditor({store,initial,onClose,onSave,managed}:{managed?:import('./directory-manager-fields').ManagedFields;store:Store;initial?:Org;onClose:()=>void;onSave:(o:Org)=>boolean}){
  const [draft,setDraft]=useState<Org>(()=>initial||{id:'O-'+crypto.randomUUID().slice(0,8).toUpperCase(),name:'',parentId:'O00'}),[error,setError]=useState('');
  const dirty=!!initial?(draft.name.trim()!==initial.name.trim()||(draft.id==='O00'?undefined:draft.parentId||organizationParent(store,draft))!==organizationParent(store,initial)):!!draft.name||draft.parentId!=='O00';
  const close=()=>{if(!dirty||window.confirm('放弃尚未保存的组织信息？'))onClose()};
@@ -88,8 +88,8 @@ function OrganizationEditor({store,initial,onClose,onSave}:{store:Store;initial?
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><div className="modal" ref={ref} role="dialog" aria-modal="true" aria-label={initial?'编辑组织':'新增组织'}>
  <div className="modal-head"><h2>{initial?'编辑组织':'新增组织'}</h2><button onClick={close} aria-label="关闭">×</button></div>
  <form onSubmit={e=>{e.preventDefault();save()}}><label className="field">组织名称<input maxLength={80} required value={draft.name} onChange={e=>{setDraft({...draft,name:e.target.value});setError('')}}/></label>
- {draft.id!=='O00'&&<div className="field"><span>上级组织</span><OrganizationPicker store={store} label="上级组织" value={draft.parentId||organizationParent(store,draft)||''} allowedIds={parents} onChange={id=>{setDraft({...draft,parentId:id});setError('')}}/></div>}
- {error&&<p role="alert">{error}</p>}<div className="modal-actions"><button type="button" onClick={close}>取消</button><button className="primary" disabled={!dirty||!draft.name.trim()}>保存</button></div></form>
+ {draft.id!=='O00'&&<div className="field"><span>上级组织</span>{managed?managed.org('上级组织',draft.parentId||'O00',parentId=>setDraft({...draft,parentId}),draft.id):<OrganizationPicker store={store} label="上级组织" value={draft.parentId||organizationParent(store,draft)||''} allowedIds={parents} onChange={id=>{setDraft({...draft,parentId:id});setError('')}}/>}</div>}
+ {managed?.feedback}{error&&<p role="alert">{error}</p>}<div className="modal-actions"><button type="button" onClick={close}>取消</button><button className="primary" disabled={managed?.busy||!dirty||!draft.name.trim()}>保存</button></div></form>
  </div></div>;
 }
 function OrganizationDetail({store,user,org,onClose,onEdit,onDelete,onStatus,onRecords,onChild}:{store:Store;user:User;org:Org;onRecords:(page:"用户管理"|"课程与班级")=>void;onChild:(id:string)=>void;onClose:()=>void;onEdit:()=>void;onDelete:()=>void;onStatus:(s:'启用'|'停用')=>boolean}){

@@ -7,6 +7,7 @@ import {entryKey,indexHistoryEntry,learningDB,StoreConflict,useTable,type Entry}
 import {seedResources,reviewLibraries,type Cell} from './learning-database.ts';
 import {directoryLanes,directoryRoot,seedDirectory} from './directory-records.ts';
 import {directoryEntry,indexDirectory} from './directory-index.ts';
+import {emptyStatistics,seedStatistics,storedStatistics} from './directory-statistics-store.ts';
 import {resourceRoot,privateFields,courseFields,courseLists} from './resource-records.ts';
 import {resourceId} from './resource-body.ts';
 import {resourceAsset,linkAsset} from './resource-assets.ts';
@@ -456,7 +457,8 @@ async function write(fill:(table:IDBObjectStore)=>void|Promise<void>){
 }
 async function writeRows(space:string,rows:Row[]){
  if(!rows.length)return;
- await write(table=>{
+ await write(async table=>{
+  const directory:Cell[]=[];
   for(const [key,value] of rows){
    const target=[space,...key.slice(1)];
    if(key[1]===2){table.put(true,target);continue}
@@ -466,10 +468,16 @@ async function writeRows(space:string,rows:Row[]){
     const {key:k,value:data}=value as Cell;
     if(typeof key[1]==='string'){
      indexDirectory(table,space,value as Cell);
+     if(k.startsWith('dir-'))directory.push(value as Cell);
      linkAsset(table,space,k,data);
     }
     if(key[1]===0?k.startsWith('artifact:')||resourceId(k):k.startsWith('chat-'))indexDocument(table,space,k,data);
    }
+  }
+  if(directory.length){
+   const state=await storedStatistics(table,space);
+   ensure(state);
+   await seedStatistics(table,space,state,directory);
   }
  });
  rows.length=0;
@@ -587,6 +595,7 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
   await write(table=>{
    table.add(true,stageKey(token));
    table.add({...head,__archiveStage:token},[space]);
+   if(head.layout===6)table.add(emptyStatistics(head.sequence),[space,12]);
   });
   staged=true;
   const rows:Row[]=[],assets=new Set<string>();
@@ -655,7 +664,7 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
    const previous=head.layout===4?resourceRoot(data):data;
    await write(async table=>{
     if(head.layout===4)await seedResources(table,space,data);
-    await seedDirectory(table,space,previous);
+    await seedDirectory(table,space,previous,head.sequence);
     table.put({...head,layout:6,__archiveStage:token},[space]);
    });
    rootData={...directoryRoot(previous),__learning:{version:6,space}};

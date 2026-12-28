@@ -4,7 +4,13 @@ import type {ExperimentAssignment,ExperimentRun} from './experiments';
 export type PracticeCounts={assignments:number;assigned:number;participants:number;submitted:number;accepted:number;twice:number;pending:number;attachments:number;questions:number};
 export type PracticeClass={course:Course;classroom?:Classroom;counts:PracticeCounts};
 export type PracticeGroup={key:string;name:string;year:string;classes:PracticeClass[];counts:PracticeCounts;records:ExperimentRun[];assignments:ExperimentAssignment[]};
-const yearOf=(value?:string)=>value?.trim().replace(/[-—]/g,'–')||'';
+export const yearOf=(value?:string)=>value?.trim().replace(/[-—]/g,'–')||'';
+export function practiceGroupKey(course:Pick<Course,'id'|'academicYear'|'courseGroupId'>){
+ return JSON.stringify([yearOf(course.academicYear),course.courseGroupId?'group:'+course.courseGroupId:'course:'+course.id]);
+}
+export function practiceCourses(assignment:ExperimentAssignment):(number|undefined)[]{
+ return assignment.courseIds?.length?assignment.courseIds:[assignment.courseId];
+}
 export function countPractice(assignments:ExperimentAssignment[],runs:ExperimentRun[]):PracticeCounts{
  const ids=new Set(assignments.filter(a=>!a.demo).map(a=>a.id));
  const seen=new Set<string>();
@@ -24,15 +30,15 @@ export function countPractice(assignments:ExperimentAssignment[],runs:Experiment
 export function buildPracticeGroups(courses:Course[],classes:Classroom[],assignments:ExperimentAssignment[],runs:ExperimentRun[]):PracticeGroup[]{
  const groups=new Map<string,PracticeGroup>();
  for(const course of courses){
-  const year=yearOf(course.academicYear),key=JSON.stringify([year,course.courseGroupId?'group:'+course.courseGroupId:'course:'+course.id]);
+  const year=yearOf(course.academicYear),key=practiceGroupKey(course);
   let group=groups.get(key);
   if(!group){group={key,name:course.name,year,classes:[],counts:countPractice([],[]),records:[],assignments:[]};groups.set(key,group)}
-  const own=assignments.filter(a=>a.courseId===course.id&&!a.demo);
+  const own=assignments.filter(a=>practiceCourses(a).includes(course.id)&&!a.demo);
   const ownIds=new Set(own.map(a=>a.id)),records=runs.filter(r=>r.courseId===course.id&&ownIds.has(r.assignmentId));
   group.classes.push({course,classroom:classes.find(c=>c.id===course.classId),counts:countPractice(own,records)});
   group.assignments.push(...own);group.records.push(...records);
  }
- const independent=assignments.filter(a=>a.courseId===undefined&&!a.demo);
+ const independent=assignments.filter(a=>practiceCourses(a).includes(undefined)&&!a.demo);
  if(independent.length){const ids=new Set(independent.map(a=>a.id)),records=runs.filter(r=>r.courseId===undefined&&ids.has(r.assignmentId));
   groups.set('__independent',{key:'__independent',name:'未关联课程',year:'',classes:[],assignments:independent,records,counts:countPractice(independent,records)});
  }

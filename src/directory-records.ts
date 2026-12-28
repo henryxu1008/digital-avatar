@@ -1,4 +1,4 @@
-import {promisifyRequest} from 'idb-keyval';
+import {emptyStatistics,seedStatistics} from './directory-statistics-store.ts';
 import type {Store} from './identity.ts';
 import type {Change} from './learning-records.ts';
 import type {Cell} from './learning-database.ts';
@@ -68,8 +68,8 @@ export function* directoryChanges(before:Store,next:Store,cells:Map<string,Cell>
 
 // Both legacy project installs and stream restores pass the v5 cold shape.
 // Backpressure bounds the number of outstanding IDB requests on large imports.
-export async function seedDirectory(table:IDBObjectStore,space:string,store:Store){
- let n=0;
+export async function seedDirectory(table:IDBObjectStore,space:string,store:Store,sequence=0){
+ const statistics=emptyStatistics(sequence),batch:Cell[]=[];
  for(const lane of directoryLanes){
   if((lane==='personal'?!store.personal||typeof store.personal!=='object'||Array.isArray(store.personal):
    !Array.isArray(store[lane])&&!(lane.startsWith('archived')&&store[lane]===undefined)))throw new StoreConflict();
@@ -78,9 +78,11 @@ export async function seedDirectory(table:IDBObjectStore,space:string,store:Stor
    const key=dirKey(lane,id),cell={key,tag:space,value:{rank:rank++,row:record(lane,row)}};
    indexDirectory(table,space,cell);
    table.add(cell,[space,key]);
-   if(++n%128===0)await promisifyRequest(table.count([space,key]));
+   batch.push(cell);
+   if(batch.length===64){await seedStatistics(table,space,statistics,batch);batch.length=0}
   }
  }
+ await seedStatistics(table,space,statistics,batch);
 }
 export function directoryView(root:object,cells:Map<string,Cell>,state?:DirectoryScope):Store{
  const groups=new Map<Lane,Entry[]>(),profiles:[string,object][]=[];

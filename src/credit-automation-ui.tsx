@@ -1,5 +1,8 @@
 import {useEffect,useMemo,useRef,useState,type SyntheticEvent} from 'react';
 import type {Store,User} from './identity';
+import {directoryState} from './directory-state';
+import {readSchedule} from './directory-finance';
+import {useRead} from './artifact-reader';
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {CreditAutomationServiceUI} from './credit-automation-service-ui';
@@ -8,7 +11,7 @@ import {automationSnapshot,automationRule,saveAutomationRule,runLocalAutomation}
 import {automationRuleIssues,hasRetiredCreditSettings,withoutRetiredCreditSettings,planCreditAutomation,campusDate,creditRoles,type AutomationSnapshot,type CreditAutomationRule,type CreditRole} from './credit-automation-engine';
 import './credit-automation.css';
 
-type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
+type Props={visible?:boolean;store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
 const fmt=(n:number)=>n.toLocaleString('zh-CN',{maximumFractionDigits:4});
 const label=(r:CreditRole)=>r.replace('端','');
 const numberIssue=(v:string)=>!/^\d+(?:\.\d{1,4})?$/.test(v)||Number(v)>100000000;
@@ -20,7 +23,7 @@ function Amount({title,value,onChange,optional=false,hint,placeholder}:{title:st
   const raw=e.target.value;setText(raw);const next=raw===''?(optional?undefined:0):valid(raw)?Number(raw):NaN;last.current=next;onChange(next);
  }}/>{!!text&&!valid(text)&&<small className="ca-error-text">请输入 0 至 100000000，最多四位小数。</small>}{hint&&<small>{hint}</small>}</label>;
 }
-export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props){
+export function CreditAutomationUI({store,user,setStore,notify,leaveGuard,visible=true}:Props){
  const saved=automationRule(store);
  const [draft,setDraft]=useState<CreditAutomationRule>(()=>withoutRetiredCreditSettings(structuredClone(saved)));
  const [baseline,setBaseline]=useState(()=>JSON.stringify(saved));
@@ -34,7 +37,9 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
  const [confirm,setConfirm]=useState<'run'|'enable'|'discard'|'disable'|'update'|null>(null),[error,setError]=useState(''),[query,setQuery]=useState(''),[role,setRole]=useState(''),[page,setPage]=useState(0);
  const [today,setToday]=useState(()=>campusDate(new Date()));
  useEffect(()=>{const refresh=()=>setToday(campusDate(new Date()));const timer=window.setInterval(refresh,30000);window.addEventListener('focus',refresh);return()=>{clearInterval(timer);window.removeEventListener('focus',refresh)}},[]);
- const snapshot=useMemo(()=>automationSnapshot(store),[store]);
+ const deferred=visible&&directoryState(store)?.mode==='distribution'&&directoryState(store)?.partial;
+ const schedule=useRead(useMemo(()=>deferred?(signal:AbortSignal)=>readSchedule(store,signal):undefined,[deferred,store]));
+ const snapshot=useMemo(()=>automationSnapshot(store,schedule.data),[store,schedule.data]);
  const issues=automationRuleIssues(draft),dirty=JSON.stringify(draft)!==baseline,conflict=JSON.stringify(saved)!==baseline;
  const hasAwards=[...Object.values(draft.registration),...Object.values(draft.monthly),draft.teacherCourse,draft.teacherClass,draft.teacherStudent,draft.studentCourse].some(n=>n>0);
  const preview=useMemo(()=>planCreditAutomation(snapshot,draft,store.creditAutomationAwards||[]),[snapshot,draft,store.creditAutomationAwards,today]);
@@ -68,12 +73,13 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard}:Props
   }catch(e){setConfirm(null);setError(e instanceof Error?e.message:'保存失败')}
  }
  function execute(){
-  try{const next=runLocalAutomation(store,user);if(next===store){setConfirm(null);notify('当前没有待发放积分');return}
+  try{const next=runLocalAutomation(store,user,new Date(),schedule.data);if(next===store){setConfirm(null);notify('当前没有待发放积分');return}
    persistEditorStore(next,store);setStore(next);setConfirm(null);notify('积分已入账，发放记录已更新');
   }catch(e){setConfirm(null);setError(e instanceof Error?e.message:'发放失败')}
  }
  const dialog=useDialogKeyboard(!!confirm,()=>setConfirm(null));
  const legacyDialog=useDialogKeyboard(legacyOpen,()=>setLegacyOpen(false));
+ if(deferred&&!schedule.data)return schedule.error?<p role="alert">{schedule.error} <button onClick={schedule.retry}>重试</button></p>:<p role="status">正在读取目录…</p>;
  return <section className="ca-root">
   <header className="ca-header"><div><h2>自动积分发放</h2><p>按账户、授课关系和实际修读课程制定积分规则。</p></div>
    <span className={'ca-badge '+(saved.enabled?'on':'')}>{saved.enabled?'规则已启用':'规则未启用'}</span></header>

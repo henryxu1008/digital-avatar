@@ -4,6 +4,9 @@ import {canManageAdminPage} from './admin-roles';
 import {ReconciliationPanel} from './credit-governance-panel';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {remoteAccountCredits,accountBalances,accountLedger,initializeAccountCredits,creditsChanged,remoteAccountId,type AccountLedgerEntry} from './account-credits-client';
+import {directoryState} from './directory-state';
+import {ledgerLabels} from './directory-finance';
+import {useRead} from './artifact-reader';
 import {historyTotal} from './account-history';
 import {visitAdminEntries} from './commerce-history';
 import {visitorTotals} from './commerce-index';
@@ -21,6 +24,8 @@ export function CreditAccounts({store,user,setStore,notify,initialReconcile=fals
  const wallet=canManageAdminPage(store,user,'积分与账务');
  const [tab,setTab]=useState((initialReconcile||!wallet)&&reconcile?'对账核查':'账户总览'),[query,setQuery]=useState(''),[role,setRole]=useState(''),[direction,setDirection]=useState(''),[page,setPage]=useState(0);
  const [detail,setDetail]=useState<AccountEntry|null>(null);
+ const labels=useRead(useMemo(()=>wallet&&detail&&directoryState(store)?.partial?
+  (signal:AbortSignal)=>ledgerLabels(store,detail,signal):undefined,[wallet,store,detail]));
  const dialog=useDialogKeyboard(!!detail,()=>setDetail(null));
  const accounts=useMemo(()=>[
   ...store.users.filter(u=>u.role==='教师端'||u.role==='学生端').map(u=>({id:u.id,name:u.name,role:u.role,balance:store.personal[u.id]?.points||0})),
@@ -112,9 +117,9 @@ export function CreditAccounts({store,user,setStore,notify,initialReconcile=fals
     <div><span>账户</span><b>{detail.name} · {detail.id}</b></div><div><span>积分变化</span><b>{detail.amount>0?'+':''}{fmt(detail.amount)}</b></div>
     <div><span>时间</span><b>{date(detail.time)}</b></div>{detail.kind&&<div><span>积分类型</span><b>{detail.kind}</b></div>}
     {detail.reference&&<div><span>关联编号</span><b>{detail.reference}</b></div>}
-    {detail.courseId!==undefined&&<div><span>课程</span><b>{store.courses.find(c=>c.id===detail.courseId)?.name||'历史课程'}</b></div>}
-    {detail.classId&&<div><span>班级</span><b>{store.classes.find(c=>c.id===detail.classId)?.name||detail.classId}</b></div>}
-   </div><p>{detail.reason}</p><div className="modal-actions"><button onClick={()=>setDetail(null)}>关闭</button></div>
+    {detail.courseId!==undefined&&<div><span>课程</span><b>{labels.data?.course||store.courses.find(c=>c.id===detail.courseId)?.name||(labels.loading?'…':'历史课程')}</b></div>}
+    {detail.classId&&<div><span>班级</span><b>{labels.data?.cls||store.classes.find(c=>c.id===detail.classId)?.name||detail.classId}</b></div>}
+   </div>{labels.error&&<p role="alert">{labels.error} <button onClick={labels.retry}>重试</button></p>}<p>{detail.reason}</p><div className="modal-actions"><button onClick={()=>setDetail(null)}>关闭</button></div>
   </div></div>}
  </section>;
 }

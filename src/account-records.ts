@@ -20,7 +20,7 @@ import {chatRoot,chatChanges,chatView,chatPrefixes} from './chat-records.ts';
 import {withoutChatReferences} from './chat-references.ts';
 import {commerceRoot,commerceChanges,commerceView,commerceRestore} from './commerce-index.ts';
 
-export type Access={directory?:DirectoryScope;actor:string|null;visitor:string|null;owners:Set<string>;links:Set<string>;courses?:Set<number>;resources?:string[]};
+export type Access={allTokenUsage?:boolean;wallets?:Set<string>;directory?:DirectoryScope;actor:string|null;visitor:string|null;owners:Set<string>;links:Set<string>;courses?:Set<number>;resources?:string[]};
 export function currentVisitor(store:Store){
  try{
   const id=sessionStorage.getItem('digital-avatar-visitor');
@@ -39,12 +39,16 @@ export function accessFor(cold:object,actor:string|null):Access{
   if(work.serverManaged||owners.has(work.ownerId)||work.sourceType&&work.sourceType!=='学习产物')continue;
   if(work.status==='已公开'||review&&work.status==='待审核')links.add('artifact:'+JSON.stringify([work.ownerId,work.sourceId]));
  }
- return {directory:directoryState(store),actor:user?.id??null,visitor:currentVisitor(store),owners,links,resources:resourceAccess(store,user?.id??null,links),
+ const state=directoryState(store);
+ const wallets=state?.partial&&user?.role==='管理端'&&['finance','distribution'].includes(state.mode)?
+  new Set(store.users.filter(u=>!Object.hasOwn(store.personal,u.id)&&(u.role==='教师端'||u.role==='学生端')).map(u=>u.id)):undefined;
+ const allTokenUsage=state?.mode==='settlement'&&!!user&&canManageAdminPage(store,user,'服务结算');
+ return {wallets,allTokenUsage,directory:state,actor:user?.id??null,visitor:currentVisitor(store),owners,links,resources:resourceAccess(store,user?.id??null,links),
   courses:user?.role==='教师端'?new Set(courseIds(store,user)):undefined};
 }
 const key=(type:string,id:string)=>type+':'+JSON.stringify([id]);
-export function catalogIncomplete(store:Store,cells:Map<string,Cell>){
- return Object.keys(store.personal).some(owner=>!cells.has(key('catalog',owner)));
+export function catalogIncomplete(store:Store,cells:Map<string,Cell>,scope?:Access){
+ return Object.keys(store.personal).some(owner=>!scope?.wallets?.has(owner)&&!cells.has(key('catalog',owner)));
 }
 export function sameAccess(a:Access,b:Access){
  function same<T>(left:Set<T>|undefined,right:Set<T>|undefined){
@@ -227,6 +231,16 @@ export function accountView(cold:object,cells:Map<string,Cell>,scope:Access|null
   if(ready)view=resourceView(view,cells,scope);
   view=chatView(commerceView(view,cells),cells,scope);
   if(ready)view=restrictResources(view,scope);
+ }
+ // Financial pages use balances and compact ledgers only. These read models
+ // have no directory cell, so directoryChanges rejects any shell replacement.
+ if(scope?.wallets)for(const id of scope.wallets){
+  const points=cells.get(key('wallet',id))?.value;
+  const bank=cells.get(key('bank',id))?.value as LedgerIndex|undefined;
+  if(points===undefined&&!bank)continue;
+  if(typeof points!=='number'||!Number.isFinite(points)||!bank)throw new StoreConflict();
+  Object.defineProperty(view.personal,id,{enumerable:true,configurable:true,writable:true,
+   value:{points,ledger:ledgerView(bank),avatars:[],notes:[],language:'zh'} satisfies Store['personal'][string]});
  }
  return {...view,[publicationSources]:sources,quizAttempts:attempts,tokenUsage:[],[projection]:{space,sequence,actor:scope?.actor??null}};
 }
