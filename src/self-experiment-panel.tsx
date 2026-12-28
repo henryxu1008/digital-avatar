@@ -1,10 +1,12 @@
 import {useExperimentPage,ExperimentReadStatus,ExperimentPager} from './experiment-reader';
-import {saveExperimentPage} from './experiment-page';
+import {readExperimentPage,saveExperimentPage} from './experiment-page';
+import {currentProject} from './local-persistence';
+import {StoreConflict} from './history-storage';
 import {FileText} from 'lucide-react';
 import {ExperimentTaskCard} from './experiment-task-card';
 import {ExperimentDialogHeader} from './experiment-dialog-header';
 import {ExperimentTextSection} from './experiment-text-section';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {Store,User} from './identity';
 import {selfExperimentCatalog,selfExperimentRuns,startSelfExperiment,saveSelfExperiment,discardSelfExperiment,openExperimentClaimInfo} from './self-experiments';
 import {openExperimentReward} from './experiments';
@@ -32,7 +34,10 @@ export function SelfExperimentPanel({store:base,user,setStore,notify,onDirtyChan
  },[active,opening]);
  const dirty=!!active&&result!==baseline;
  useEffect(()=>{onDirtyChange?.(dirty);return()=>onDirtyChange?.(false)},[dirty,onDirtyChange]);
- const close=()=>{if(result!==baseline&&!window.confirm('练习记录尚未保存，确定关闭？'))return;setSelected(null)};
+ const inFlight=useRef<'progress'|'finish'|null>(null);
+ const queued=useRef<string|null>(null);
+ const [saving,setSaving]=useState<'progress'|'finish'|null>(null);
+ const close=()=>{if(inFlight.current)return;if(result!==baseline&&!window.confirm('练习记录尚未保存，确定关闭？'))return;setSelected(null)};
  const dialogRef=useDialogKeyboard(!!active,close);
  const open=(id:string,value?:string)=>{setSelected(id);setOpening(value===undefined?id:undefined);setResult(value??'');setBaseline(value??'')};
  async function start(id:string){
@@ -53,12 +58,38 @@ export function SelfExperimentPanel({store:base,user,setStore,notify,onDirtyChan
  }
  async function save(complete:boolean){
   if(!active)return;
+  // A finish pressed during "save progress" belongs to that same draft.
+  // Preserve the explicit action, then re-read and verify our exact save
+  // before starting a second transaction. Never auto-retry a peer's edit.
+  if(inFlight.current){
+   if(inFlight.current==='progress'&&complete&&!queued.current){
+    queued.current=result;setSaving('finish');
+   }
+   return;
+  }
   const next=saveSelfExperiment(store,user,active.id,result,complete);
   if(next===store){notify('请填写有效的练习记录');return}
-  if(!await commit(next))return;
-  setBaseline(result.trim());notify(complete?(active.rewardPoints?'已提交平台终验':'自主练习已完成'):'练习进度已保存');
-  if(complete)setSelected(null);
-  else setResult(result.trim());
+  inFlight.current=complete?'finish':'progress';
+  setSaving(inFlight.current);
+  try{
+   if(!await commit(next))return;
+   if(!complete&&queued.current!==null&&read.partial){
+    inFlight.current='finish';
+    const expected=next.selfExperimentRuns?.find(r=>r.id===active.id);
+    const fresh=await readExperimentPage(currentProject(),user,{view:'detail',selfId:active.id});
+    const current=fresh.store.selfExperimentRuns[0];
+    if(!expected||!current||current.updatedAt!==expected.updatedAt||current.result!==expected.result||
+     current.status!==expected.status||fresh.state.sequence!==read.data!.state.sequence+1)throw new StoreConflict();
+    const finished=saveSelfExperiment(fresh.store,user,active.id,queued.current,true);
+    if(finished===fresh.store)throw new StoreConflict();
+    await saveExperimentPage(fresh.store,finished);
+    complete=true;
+   }
+   setBaseline(result.trim());notify(complete?(active.rewardPoints?'已提交平台终验':'自主练习已完成'):'练习进度已保存');
+   if(complete)setSelected(null);
+   else setResult(value=>value===result?value.trim():value);
+  }catch(e){notify(e instanceof Error?e.message:'保存失败，请检查浏览器存储空间。')}
+  finally{queued.current=null;inFlight.current=null;setSaving(null)}
  }
  const matches=(text:string)=>text.toLowerCase().includes(query.trim().toLowerCase());
  const visible=catalog.filter(t=>matches(t.title+' '+t.references)),records=runs.filter(r=>matches(r.title+' '+r.references));
@@ -84,7 +115,7 @@ export function SelfExperimentPanel({store:base,user,setStore,notify,onDirtyChan
   <main className="experiment-dialog-main">
    <ExperimentTextSection title="实验指导" text={active.guide}/>
    <ExperimentTextSection title="自查标准" text={active.acceptance}/>
-   <label className="field">练习记录<textarea data-dialog-initial-focus aria-label="练习记录" maxLength={10000} readOnly={active.status==='已完成'||active.status==='待平台终验'} value={result} onChange={e=>setResult(e.target.value)}/></label>
+   <label className="field">练习记录<textarea data-dialog-initial-focus aria-label="练习记录" maxLength={10000} readOnly={saving==='finish'||active.status==='已完成'||active.status==='待平台终验'} value={result} onChange={e=>setResult(e.target.value)}/></label>
   </main>
   <aside className="experiment-dialog-aside">
    <ExperimentTextSection title="参考资料" text={active.references}/>
@@ -92,7 +123,7 @@ export function SelfExperimentPanel({store:base,user,setStore,notify,onDirtyChan
    {active.feedback&&<ExperimentTextSection title="平台意见" text={active.feedback}/>}
   </aside>
  </div>
- <div className="modal-actions experiment-dialog-actions"><button onClick={close}>关闭</button>{(active.status==='进行中'||active.status==='需补充')&&<>{active.status==='进行中'&&!active.reviews?.length&&<button className="self-discard" onClick={discard}>放弃练习</button>}<button disabled={result===baseline} onClick={()=>save(false)}>保存进度</button><button className="primary" disabled={!result.trim()} onClick={()=>save(true)}>{active.rewardPoints?'提交平台终验':'完成练习'}</button></>}</div>
+ <div className="modal-actions experiment-dialog-actions"><button onClick={close}>关闭</button>{(active.status==='进行中'||active.status==='需补充')&&<>{active.status==='进行中'&&!active.reviews?.length&&<button disabled={!!saving} className="self-discard" onClick={discard}>放弃练习</button>}<button disabled={!!saving||result===baseline} onClick={()=>save(false)}>保存进度</button><button className="primary" disabled={saving==='finish'||!result.trim()} onClick={()=>save(true)}>{active.rewardPoints?'提交平台终验':'完成练习'}</button></>}</div>
  </div></div>}
  </div>;
 }

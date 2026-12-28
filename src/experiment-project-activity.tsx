@@ -60,7 +60,7 @@ export function ExperimentProjectActivity({store:base,user,project,onClose,onRev
       </div>):<p className="project-progress-no-runs">暂无学生记录</p>}
      </article>
     })}</div>:<div className="project-progress-empty">
-     <ClipboardCheck size={26} aria-hidden="true"/><strong>{assignments.length?'暂无符合筛选条件的记录':'暂无教师领取'}</strong>
+     <ClipboardCheck size={26} aria-hidden="true"/><strong>{(data?.totals.assignments??assignments.length)?'暂无符合筛选条件的记录':'暂无教师领取'}</strong>
      <p>{filter!=='全部'?'切换验收状态查看其他记录。':'教师领取并安排学生后，记录会显示在这里。'}</p>
      {filter!=='全部'&&<button onClick={()=>setFilter('全部')}>查看全部</button>}
     </div>}

@@ -203,7 +203,7 @@ export function ExperimentPanel({store:base,user,setStore,notify,page,initialCou
   finally{uploadLock.current=false;setUploading(false)}
  };
  const closeArrange=()=>{if(arrange&&JSON.stringify(arrange)!==JSON.stringify(arrangeBaseline.current)&&!window.confirm('实验安排尚未发布，确定放弃修改？'))return;setArrange(null)};
- const arrangeRef=useDialogKeyboard(!!arrange,closeArrange),detailRef=useDialogKeyboard(!!detail&&!deadlineId&&!rosterId,()=>setDetail(null)),runRef=useDialogKeyboard(!!runDetail&&!submission&&!review,closeRun),submissionRef=useDialogKeyboard(!!submission,closeSubmission);
+ const arrangeRef=useDialogKeyboard(!!arrange&&loaded,closeArrange),detailRef=useDialogKeyboard(!!detail&&!!visibleDetail&&!deadlineId&&!rosterId,()=>setDetail(null)),runRef=useDialogKeyboard(!!currentRun&&!!currentAssignment&&!submission&&!review,closeRun),submissionRef=useDialogKeyboard(!!submission&&loaded,closeSubmission);
  const dirty=!!(selfDirty||deadlineDirty||templateDraft&&JSON.stringify(templateDraft)!==JSON.stringify(templateBaseline)||arrange&&JSON.stringify(arrange)!==JSON.stringify(arrangeBaseline.current)||submissionChanged||review&&(!review.passed||review.feedback.trim())||reply?.answer.trim());
  useEffect(()=>{if(!leaveGuardRef)return;const guard=()=>!dirty||window.confirm('实验修改尚未保存，确定离开？');leaveGuardRef.current=guard;return()=>{if(leaveGuardRef.current===guard)leaveGuardRef.current=null}},[dirty,leaveGuardRef]);
  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty]);
