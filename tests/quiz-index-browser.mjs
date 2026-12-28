@@ -91,7 +91,7 @@ try{
  // Reopen a migrated store. Count only chronological history reads, not the
  // compact progress or course indexes.
  await page.addInitScript(db=>{
-  window.reads=[];window.jumps=[];
+  window.reads=[];window.jumps=[];window.quizRows=[];
   const advance=IDBCursor.prototype.advance;
   IDBCursor.prototype.advance=function(offset){
    if(this.source.transaction?.db.name===db&&Array.isArray(this.key)&&this.key[1]===1)jumps.push([this.key[2],offset]);
@@ -101,7 +101,10 @@ try{
   IDBObjectStore.prototype.getAll=function(...args){
    const req=original.apply(this,args);
    if(this.transaction.db.name===db)req.addEventListener('success',()=>{
-    for(const e of req.result)if(e.kind==='quiz'||e.kind==='studio')reads.push([e.kind,e.data.id]);
+    for(const e of req.result){
+     if(e.kind==='quiz'||e.kind==='studio')reads.push([e.kind,e.data.id]);
+     if(e.kind==='quiz')quizRows.push(e.data);
+    }
    });
    return req;
   };
@@ -134,13 +137,22 @@ try{
  await recent.getByText('第 16 次作答解析',{exact:true}).waitFor();
  assert.match(await recent.innerText(),/我的答案\s*第一项、第二项/);
  assert.match(await recent.innerText(),/正确答案\s*第一项、第二项/);
+ const ids=await page.evaluate(()=>reads.filter(([kind])=>kind==='quiz').map(([,id])=>id));
+ assert.ok(ids.length&&ids.every(id=>id.startsWith('course-')),JSON.stringify(ids));
  await page.locator('.quiz-question-list').getByText('上游多选题').click();
  await page.locator('.quiz-question-body').getByRole('checkbox',{name:'第一项'}).check();
  await page.locator('.quiz-question-body').getByRole('checkbox',{name:'第二项'}).check();
  await btn(page.locator('.quiz-question-body'),'提交答案').click();
  await page.locator('.quiz-question-body').getByText('回答正确',{exact:true}).waitFor();
- const ids=await page.evaluate(()=>reads.filter(([kind])=>kind==='quiz').map(([,id])=>id));
- assert.ok(ids.length&&ids.every(id=>id.startsWith('course-')));
+ // The open history updates after the new submission. Validate both the
+ // original page and its replacement, including the actual scoped new row.
+ await course.getByRole('button',{name:/答题历史.*18/}).waitFor();
+ await course.locator('li').first().getByText('课后解析',{exact:true}).waitFor({state:'attached'});
+ const rows=await page.evaluate(()=>quizRows);
+ assert.ok(rows.every(row=>row.studentId==='S001'&&row.courseId===1));
+ const added=rows.filter(row=>!row.id.startsWith('course-'));
+ assert.equal(new Set(added.map(row=>row.id)).size,1);
+ assert.ok(added.every(row=>row.questionId==='multi'&&row.isCorrect&&row.submittedAnswer==='[0,1]'));
  assert.deepEqual(await page.evaluate(()=>jumps),[['studio',15],['quiz',15]]);
  assert.deepEqual(errors,[]);
  console.log('Course and Studio history pagination, partial retries and scoped detail reads passed');

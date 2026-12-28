@@ -1,13 +1,14 @@
-import {spawn} from 'node:child_process';
+import {openDemoPage,startDemoServer,switchDemoUser} from './demo-vite.mjs';
+import {pagePath} from '../src/semantic-paths.ts';
+import {SESSION_KEY,STORE_KEY} from '../src/identity.ts';
+import {waitForStored} from './persisted-store.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 
-const origin='http://127.0.0.1:4247';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4247','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('course-qa-sharing');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  const s=legacySeedStore();
  s.courses=s.courses.map(c=>[1,2].includes(c.id)?{...c,courseGroupId:'shared',teacherIds:undefined}:c);
  s.classes=s.classes.map(c=>c.id==='C02'?{...c,teacherIds:['T001','T002']}:c);
@@ -15,10 +16,11 @@ try{
  browser=await chromium.launch();
  const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto(origin);
- await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
- await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('问答库'));
- await page.reload();
+ await page.addInitScript(key=>{if(!sessionStorage.getItem(key))sessionStorage.setItem(key,'T001')},SESSION_KEY);
+ await openDemoPage(page,origin+pagePath('教师端','问答库'),page.getByRole('button',{name:/新增问答/}),{key:STORE_KEY,store:s});
+ async function workspace(actor,role){
+  await switchDemoUser(page,SESSION_KEY,actor,origin+pagePath(role,'AI学习工作台'));
+ }
  await page.getByRole('button',{name:/新增问答/}).click();
  const dialog=page.getByRole('dialog',{name:'课程问答配置'});
  await dialog.getByLabel('问题',{exact:true}).fill('共享测试问题');
@@ -36,24 +38,21 @@ try{
  assert.equal(await page.getByText('二班答案',{exact:true}).count(),0);
  await page.getByRole('button',{name:'课程共享'}).click();
  await page.getByText('共享答案',{exact:true}).waitFor();
- await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
- await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'));
- await page.reload();
+ await workspace('S001','学生端');
  await page.locator('#course-turn-123').getByRole('button',{name:'提交疑问给教师'}).click();
  const request=page.getByRole('dialog',{name:'提交课程疑问'});
  await request.getByLabel('提交的问题').fill('整理后的学生疑问');
  await request.getByRole('button',{name:'确认提交'}).click();
  await page.getByText('已提交教师',{exact:false}).waitFor();
- await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
- await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('AI学习工作台'));
- await page.reload();
+ await workspace('T001','教师端');
  await page.locator('.teach-tools-toggle').click();
  await page.getByText('整理后的学生疑问',{exact:true}).waitFor();
  assert.equal(await page.getByText('私人回答',{exact:false}).count(),0);
  page.once('dialog',dialog=>dialog.accept());
  await page.getByRole('button',{name:'标记已处理'}).click();
- const handled=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).courseQARequests[0].handledAt);
+ const {courseQARequests}=await waitForStored(page,state=>state.courseQARequests?.[0]?.handledAt);
+ const handled=courseQARequests[0].handledAt;
  assert.ok(handled,'处理学生疑问应记录处理状态');
  assert.deepEqual(errors,[]);
  console.log('Course QA sharing and class override browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

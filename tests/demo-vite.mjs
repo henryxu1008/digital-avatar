@@ -31,3 +31,13 @@ export async function openDemoPage(page,url,ready,seed){
  await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
  await ready.waitFor({timeout:60000});
 }
+
+// Complete the previous actor's writes before replacing a demo session.
+// One full navigation is enough to load the next actor's scoped records.
+export async function switchDemoUser(page,key,actor,url){
+ await page.evaluate(async({actor,key})=>{
+  await (await import('/src/local-persistence.ts')).flushLearningWrites();
+  sessionStorage.setItem(key,actor);
+ },{actor,key});
+ await page.goto(url,{waitUntil:'domcontentloaded'});
+}

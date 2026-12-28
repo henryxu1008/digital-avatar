@@ -1,7 +1,7 @@
 import {waitForStored} from './persisted-store.mjs';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {openDemoPage,startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import {activeUser} from '../src/identity.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
@@ -23,14 +23,17 @@ for(const name of ['提纲商品甲','提纲商品乙']){
 }
 const localModel=store.models.find(m=>m.enabled)||store.models[0];
 localModel.name='local-test';localModel.provider='local';localModel.connection={kind:'ollama',endpoint:'http://127.0.0.1:11434'};localModel.pointRates={inputRate:'1',outputRate:'2'};localModel.inputs=['text'];localModel.outputs=['text'];localModel.tasks=['chat'];
-const origin='http://127.0.0.1:4213',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4213','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('conversation-favorites'),{origin}=server;
+async function dashboard(page,store){
+ await page.addInitScript(id=>sessionStorage.setItem('digital-avatar-session-v2',id),student.id);
+ await openDemoPage(page,origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'),
+  page.locator('.conversation-home'),{key:'digital-avatar-demo-v2',store});
+}
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  const context=await browser.newContext({viewport:{width:1600,height:900}}),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto(origin);
  let releaseReply;
  const firstReply=new Promise(resolve=>{releaseReply=resolve});
  await page.route('**/api/skill-gateway',async route=>{
@@ -38,8 +41,7 @@ try{
   if(body.action==='market-ai-chat')await firstReply;
   return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:localModel.id,model:localModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'测试回复。',inputTokens:2,outputTokens:3,model:localModel.name}})
  });
- await page.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store,id:student.id});
- await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
+ await dashboard(page,store);
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');
  assert.equal(await workspace.locator('.chat-current-favorite').count(),0);
  const checkLayout=async()=>{const a=await workspace.boundingBox(),b=await page.locator('.home-quick-sidebar').boundingBox();assert.ok(a&&b);return {a,b}};
@@ -160,9 +162,7 @@ try{
  const emptyPage=await emptyContext.newPage(),emptyStore=structuredClone(store);
  for(const personal of Object.values(emptyStore.personal))personal.trainingProducts=[];
  emptyStore.platformServices=[];
- await emptyPage.goto(origin);
- await emptyPage.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store:emptyStore,id:student.id});
- await emptyPage.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await emptyPage.reload();
+ await dashboard(emptyPage,emptyStore);
  await emptyPage.locator('.conversation-home').getByRole('button',{name:'选择智能服务'}).click();
  const emptyDialog=emptyPage.getByRole('dialog',{name:'选择智能服务'});
  await emptyDialog.getByRole('button',{name:'经济学与管理学'}).waitFor();
@@ -172,4 +172,4 @@ try{
  await emptyPage.getByRole('heading',{name:'资源广场',exact:true}).first().waitFor();
  await emptyContext.close();
  console.log('Conversation picker and independent threads browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}
