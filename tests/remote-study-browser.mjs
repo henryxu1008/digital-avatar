@@ -163,6 +163,7 @@ test('one study timeline across independent teacher, phone and laptop sessions s
   await button(teacher,'返回全班学情').click();
   await visible(teacher,summaryNotice);
   await settled(teacher);
+  assert.equal(await teacher.getByRole('heading',{name:'已发布成绩分布'}).count(),0);
   assert.equal(await teacher.locator('.rt-results .rt-item').count(),2);
   assert.equal(await button(teacher,'查看个人学情').count(),0);
   assert.equal(await field(teacher,'选择学生学情').count(),0);
@@ -265,6 +266,25 @@ test('one study timeline across independent teacher, phone and laptop sessions s
   assert.equal(await events(teacher).count(),1);
   await button(teacher,'返回全班学情').click();
   await field(teacher,'选择学生学情').waitFor();
+  await visible(teacher,'1 人参加自测，1 人暂无自测记录。');
+  const distribution=teacher.getByRole('list',{name:'已发布成绩分布'});
+  const work='/works/'+(await call(S,base+'/works')).items[0].id;
+  const question=(await call(S,work)).items[0].id;
+  await call(S,work+'/submissions',{expectedRevision:1,answers:{[question]:'测试回答'}});
+  await call(T,work+'/grades',{expectedRevision:2,comment:'核对',
+   grades:{[question]:{awarded:0,comment:'答案不符',releaseAnswer:false}}});
+  await refresh(teacher);
+  await visible(teacher,'暂无有效已发布成绩，暂不计算分布。');
+  await call(T,work+'/publication',{expectedRevision:3});
+  await refresh(teacher);
+  await distribution.waitFor();
+  assert.deepEqual(await distribution.locator('b').allTextContents(),['1 份','0 份','0 份','0 份','0 份']);
+  await filter(teacher,'选择学生学情',S);
+  assert.equal(await distribution.count(),0);
+  await refresh(phone);
+  assert.equal(await phone.getByRole('heading',{name:'已发布成绩分布'}).count(),0);
+  await button(teacher,'返回全班学情').click();
+  await distribution.waitFor();
   await field(teacher,'当前教学班').selectOption(String(otherCourseId));
   await visible(teacher,'作业列表');
   await button(teacher,'学情统计').click();

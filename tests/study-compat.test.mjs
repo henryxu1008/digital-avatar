@@ -54,6 +54,31 @@ test('a legacy class report cannot stand in for an individual report, even for a
  assert.equal(await read(teacher,{studentId:student.userId}),null);
 });
 
+test('grade bands are negotiated only for a teacher class and must account for every publication',async t=>{
+ const experiments={assigned:0,started:0,submitted:0,submissions:0,accepted:0,returns:0,questions:0};
+ const interventions={sent:0,received:0,learned:0,retested:0,feedbackCount:0};
+ const full={...summary,experiments,learningActions:1,students:[{...row,experiments,learningActions:1,interventions}],
+  trend:summary.trend.map(d=>({...d,studies:0,experiments:0,experimentSubmissions:0,experimentAccepted:0})),
+  timeline:{items:[],range:'all',total:0,pageSize:10}};
+ let data=full;
+ const {read}=client(t,(query,key)=>{
+  const wholeClass=key===actorKey(teacher)&&!query.has('studentId');
+  assert.equal(query.get('gradeBands'),wholeClass?'1':null);
+  return Response.json(data);
+ });
+ // An older timeline server ignores this query and never sends the field.
+ assert.deepEqual(await read(teacher),full);
+ data={...full,gradeBands:[1,0,0,0,0]};
+ assert.deepEqual(await read(teacher),data);
+ for(const load of [()=>read(student),()=>read(teacher,{studentId:student.userId})]){
+  await assert.rejects(load(),e=>e instanceof TeachingError&&e.status===404);
+ }
+ data={...full,gradeBands:[0,0,0,0,0]};
+ await assert.rejects(read(teacher),/Invalid grade distribution/);
+ data={...full,gradeBands:[1,0,0]};
+ await assert.rejects(read(teacher),{name:'ZodError'});
+});
+
 test('summary responses must match the current account, course, student and reporting period',async t=>{
  let value;
  const {read}=client(t,()=>Response.json(value));

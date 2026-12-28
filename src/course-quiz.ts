@@ -43,7 +43,10 @@ export function teacherQuestions(s:Store,u:User,courseId:number){return authoriz
 // A teacher may report on the points assessed in their class without
 // acquiring the right to edit the bank for all linked classes.
 export function studyQuestionLabels(questions:QuizQuestion[]){
- const labels=new Map(questions.map(({id,version,point,material})=>[JSON.stringify([id,version]),{point,material}]));
+ // Match teaching.practice_events. Keep historical answers in totals, but
+ // only a current, available self-test can identify their knowledge point.
+ const labels=new Map(questions.filter(q=>upstreamPracticeEnabled(q)&&q.point.trim())
+  .map(({id,version,point,material})=>[JSON.stringify([id,version]),{point,material}]));
  return (attempt:QuizAttempt)=>labels.get(JSON.stringify([attempt.questionId,attempt.version]));
 }
 export function saveQuestion(s:Store,u:User,courseId:number,input:QuizInput):Store{

@@ -9,6 +9,7 @@ import {studyTime} from './study-time.ts';
 import {quizActivity,validAnswer} from './quiz-index.ts';
 import {localDay as dayKey} from './course-lifecycle.ts';
 import {reviewRowsForStudy} from './study-review.ts';
+import {enoughClassAnswers,publishedBands} from '../shared/study-policy.ts';
 
 export const classStudyWindows=[7,14,30] as const;
 export type ClassStudyDays=typeof classStudyWindows[number];
@@ -94,7 +95,7 @@ export function teacherQuizSummary(latest:ResultByPoint[]){
   g.answered++;if(ok){g.correct++;correct++}g.students.add(studentId);groups.set(key,g);
  }
  const points=[...groups.values()].map(({students,...g})=>({...g,studentCoverage:students.size,accuracy:rate(g.correct,g.answered)!,
-  enough:g.recognized&&g.answered>=3&&students.size>=2}))
+  enough:enoughClassAnswers({...g,studentCoverage:students.size})}))
   .sort((a,b)=>Number(b.enough)-Number(a.enough)||Number(b.recognized)-Number(a.recognized)||a.accuracy-b.accuracy||b.answered-a.answered||a.point.localeCompare(b.point,'zh-CN'));
  return {answered:latest.length,correct,points};
 }
@@ -129,8 +130,7 @@ export function classStudyReport(store:Store,viewer:User,classId:string,courseId
  const quiz=teacherQuizSummary(roster.flatMap(s=>s.latest));
  const participants=students.filter(s=>s.quizAnswered>0).length;
  const {published,scores,average}=publishedGradeSummary(works);
- const bands=[{label:'<60',min:0,max:60},{label:'60–<70',min:60,max:70},{label:'70–<80',min:70,max:80},{label:'80–<90',min:80,max:90},{label:'90–100',min:90,max:101}]
-  .map(b=>({label:b.label,count:scores.filter(w=>w.score>=b.min&&w.score<b.max).length}));
+ const bands=publishedBands(scores);
  const submittedCount=works.filter(submitted).length;
  const pending=students.reduce((n,s)=>n+s.pending,0);
  const trend=dates.map(({active:seen,...day})=>({...day,active:seen.size}));

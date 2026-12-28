@@ -5,7 +5,7 @@ import {studySummarySchema,type Study,type StudyReport} from '../../shared/teach
 import {authorizeCourse,roster,snapshot} from './db.ts';
 import {fail,type Actor} from './context.ts';
 import {interventionEffect} from './intervention-read.ts';
-import {dailyTrend,studentTotals,timeline,type Counts,type Scope} from './study-events.ts';
+import {dailyTrend,publishedDistribution,studentTotals,timeline,type Counts,type Scope} from './study-events.ts';
 
 async function quizSummary(client:PoolClient,scope:Scope){
  type Group={student_id:string|null;point:string|null;material:string|null;answered:number;correct:number;coverage:number};
@@ -70,6 +70,7 @@ export function study(pool:Pool,actor:Actor,courseId:number,days:number,options:
   const query=parsed.data;
   if(actor.role==='学生端'&&query.studentId&&query.studentId!==actor.sub)fail(404,'教学资源不存在。');
   const studentId=actor.role==='学生端'?actor.sub:query.studentId??null;
+  if(query.gradeBands&&(actor.role!=='教师端'||studentId))fail(400,'学情查询参数无效。');
   // BEGIN precedes the first data snapshot. A submission committed between
   // those two points is visible, so take the cutoff after authorization.
   // Keep PostgreSQL microseconds throughout the predicates and pagination.
@@ -103,6 +104,7 @@ export function study(pool:Pool,actor:Actor,courseId:number,days:number,options:
   const report={courseId,asOf:clock.as_of.toISOString(),timeZone,days,...metrics(total,units,answered,correct,last),
    active,knowledge,students,trend,interventionEffect:effect};
   if(options==='summary')return summaryProjection.parse(report);
-  return {...report,timeline:await timeline(client,scope,visible)};
+  return {...report,timeline:await timeline(client,scope,visible),
+   ...(query.gradeBands?{gradeBands:await publishedDistribution(client,scope)}:{})};
  });
 }

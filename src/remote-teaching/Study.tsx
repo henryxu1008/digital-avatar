@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ArrowUpRight,ChevronLeft,ChevronRight,ClipboardList,FileText,FlaskConical,Inbox,MessagesSquare,Target} from 'lucide-react';
 import {categories,eventTypes,type Category,type LearningEvent} from '../../shared/study-events';
+import {enoughClassAnswers,recommendClassReview,scoreBands} from '../../shared/study-policy';
 import type {Me,Study,StudyReport} from '../../shared/teaching-api';
 import {errorMessage,TeachingError} from './client';
 import {readReport,type Filters} from './study-client';
@@ -72,6 +73,8 @@ export function StudyPage({me,courseId,tick,online,start,open,revalidate,initial
  </div>;
  const detailed='timeline' in study;
  const person=view.studentId?study.students[0]:undefined;
+ const wholeClass=teacher&&!person;
+ const participants=study.students.filter(s=>s.quizAnswered>0).length;
  return <div className="rt-study" ref={top} aria-busy={loading}>
   {status}
   <section className="rt-panel">
@@ -115,12 +118,17 @@ export function StudyPage({me,courseId,tick,online,start,open,revalidate,initial
   <section className="rt-panel" data-study-section="effects">
    <Effect effect={study.interventionEffect}/>
    <h3>知识点自测</h3>
+   {wholeClass&&<p>{participants} 人参加自测，{study.students.length-participants} 人暂无自测记录。</p>}
    {!study.knowledge.length?<p>暂无自测记录。</p>:<div className="rt-table" tabIndex={0}>
     <table aria-label="知识点自测">
      <thead><tr><th>知识点</th><th>覆盖人数</th><th>答对 / 已答</th><th>最近正确率</th></tr></thead>
      <tbody>{study.knowledge.map((k,i)=><tr key={i}>
       <th scope="row">{k.recognized?k.point:'未识别的历史题目'}{k.recognized&&k.material&&<small>{k.material}</small>}
-       {k.recognized&&start&&<button disabled={!online} onClick={()=>start(view.studentId,{point:k.point,material:k.material})}>针对该知识点干预</button>}
+       {wholeClass&&<small>{enoughClassAnswers(k)?'达到观察样本下限':'样本不足或未关联题库'}</small>}
+       {start&&k.recognized&&(!wholeClass||recommendClassReview(k))?
+        <button disabled={!online} onClick={()=>start(view.studentId,{point:k.point,material:k.material})}>
+         {wholeClass?'班级复习建议':'针对该知识点干预'}
+        </button>:wholeClass&&<small>继续观察</small>}
       </th>
       <td>{k.studentCoverage}</td><td>{k.correct} / {k.answered}</td><td>{accuracy(k.correct,k.answered)}</td>
      </tr>)}</tbody>
@@ -237,6 +245,7 @@ function Results({study}:{study:StudyReport}){
  const peak=Math.max(0,...study.trend.map(d=>d.submissions));
  const rate=study.assigned?Math.round(study.submitted/study.assigned*100)+'%':'—';
  const exp='experiments' in study?study.experiments:undefined;
+ const bands='gradeBands' in study?study.gradeBands:undefined;
  return <>
   <section className="rt-panel" data-study-section="work">
    <h2>作业统计</h2>
@@ -246,6 +255,14 @@ function Results({study}:{study:StudyReport}){
     <div><small>已发布成绩</small><strong>{study.published}</strong></div>
     <div><small>平均分</small><strong>{score(study.average)}</strong></div>
    </div>
+   {bands&&<>
+    <h3>已发布成绩分布</h3>
+    {study.published?<div role="list" aria-label="已发布成绩分布" className="rt-score-bands">
+     {scoreBands.map(({label},i)=><div role="listitem" key={label}>
+      <span>{label}</span><meter aria-label={label} min={0} max={study.published} value={bands[i]}/><b>{bands[i]} 份</b>
+     </div>)}
+    </div>:<p>暂无有效已发布成绩，暂不计算分布。</p>}
+   </>}
    <div className="rt-row rt-end"><h3>每日交卷</h3><small>近 {study.days} 天</small></div>
    {peak>0?<div className="rt-chart" role="list" aria-label="每日交卷份数">
     {study.trend.map(d=><div role="listitem" key={d.date} aria-label={d.date+' 交卷 '+d.submissions+' 份'} title={d.date+' · '+d.submissions+' 份'}>

@@ -3,6 +3,7 @@ import {assignmentTypes,blanks,practiceTypes,questionFaceSchema,quizTypes} from 
 import {dailyActivity,experimentMetrics,interventionEffectSchema,interventionMetrics,summaryDay,timelineSchema} from './study-events.ts';
 export {interventionEffectSchema} from './study-events.ts';
 import {alertVersion,type AlertDecisionInput} from './teaching-alerts.ts';
+import {scoreBands} from './study-policy.ts';
 
 const id=z.number().int().positive().max(2147483647);
 const revision=z.number().int().nonnegative().max(2147483647);
@@ -165,6 +166,7 @@ export const studySummarySchema=z.strictObject({
 const activityMetrics={learningActions:count,experiments:experimentMetrics};
 export const studySchema=z.strictObject({
  ...studyFields,...activityMetrics,
+ gradeBands:z.array(count).length(scoreBands.length).optional(),
  students:z.array(studentMetrics.extend({...activityMetrics,interventions:interventionMetrics})),
  trend:z.array(dailyActivity),timeline:timelineSchema,
 }).openapi('Study');

@@ -6,6 +6,7 @@ import {classStudyReport,classStudyScope,classStudyWindows} from './class-study-
 import type {ClassStudyDays} from './class-study-analysis';
 import {courseDisplayLabel} from './course-display';
 import {translate} from './i18n';
+import {recommendClassReview} from '../shared/study-policy';
 
 type Props={store:Store;user:User;classId:string;courseId:number|undefined;days:ClassStudyDays;onClass:(id:string)=>void;onCourse:(id:number)=>void;onDays:(days:ClassStudyDays)=>void;onStudent:(courseId:number,id?:string)=>void;onIntervention:(courseId:number,studentId:string,context?:{material?:string;point:string})=>void;onAIInsight:(courseId:number,days:ClassStudyDays)=>void};
 const pct=(n:number|null)=>n===null?'—':n+'%';
@@ -54,7 +55,7 @@ export function TeacherClassStudyAnalysis({store,user,classId,courseId,days,onCl
    <section className="tsa-panel tsa-class-knowledge"><header className="tsa-class-section-head"><div><h3>知识点观察</h3><p>按学生与题目的最近一次作答统计。{report.quiz.participants} 人参加自测，{report.quiz.notParticipated} 人暂无自测记录。</p></div><small>{report.pending} 项待复习</small></header>
     {report.knowledge.length?<div className="tsa-class-points">{report.knowledge.slice(0,allPoints?undefined:6).map((point,i)=><article key={JSON.stringify([point.recognized,point.point,point.material])}><div className="tsa-class-point-name"><span className="tsa-class-point-id">{String(i+1).padStart(2,'0')}</span><div><b>{point.recognized?point.point:translate('其他自测（未关联课程题库）')}</b><small>{point.correct}/{point.answered} 道最近作答 · 覆盖 {point.studentCoverage}/{report.total} 人{point.material?' · '+point.material:''}</small></div></div>
      <div className="tsa-class-point-score"><strong>{point.accuracy}%</strong><small>{point.enough?'达到观察样本下限':'样本不足或未关联题库'}</small></div>
-     {point.enough&&point.correct<point.answered?<button onClick={()=>onIntervention(report.course.id,'全部',{point:point.point,material:point.material})}>班级复习建议 <ChevronRight size={15} aria-hidden="true"/></button>:<span className="tsa-class-muted">继续观察</span>}</article>)}</div>:<div className="tsa-class-small-empty">还没有可用的自测作答，暂不判断薄弱知识点。</div>}
+     {recommendClassReview(point)?<button onClick={()=>onIntervention(report.course.id,'全部',{point:point.point,material:point.material})}>班级复习建议 <ChevronRight size={15} aria-hidden="true"/></button>:<span className="tsa-class-muted">继续观察</span>}</article>)}</div>:<div className="tsa-class-small-empty">还没有可用的自测作答，暂不判断薄弱知识点。</div>}
     {report.knowledge.length>6&&<button className="tsa-class-quiet" onClick={()=>setAllPoints(!allPoints)}>{allPoints?'收起':'查看全部'} {report.knowledge.length} 项记录</button>}
     <p className="tsa-class-note">至少 3 道最近作答且覆盖 2 位学生才作为班级观察线索；这是教学参考，不代表掌握程度或因果结论。未关联课程题库的自测只做匿名合计，不显示个人主题。</p>
    </section>

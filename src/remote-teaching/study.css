@@ -30,6 +30,9 @@
 .rt .rt-study-scroll { display: none }
 .rt-study .rt-chart > div { min-width: 36px }
 .rt-study .rt-chart small { font-size: 12px }
+.rt-score-bands { display: grid; gap: 8px; margin-block: 12px 18px }
+.rt-score-bands > div { display: grid; grid-template-columns: 66px minmax(0,1fr) auto; align-items: center; gap: 12px }
+.rt-score-bands meter { width: 100% }
 .rt-lab-totals { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; margin-block: 18px }
 .rt-lab-totals div { padding: 16px; background: #f5f2fa; border-radius: 12px }
 .rt-lab-totals strong { color: #594885; font-size: 24px }

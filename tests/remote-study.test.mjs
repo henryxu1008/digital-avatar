@@ -6,6 +6,7 @@ import {study} from '../server/teaching/read.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {contend} from './teaching-postgres.mjs';
 import {teachingTestServer,experimentSnapshot} from './teaching-test-server.mjs';
+import {publishedBands} from '../shared/study-policy.ts';
 
 const teacher='T001',colleague='T002',student='S001',peer='S002',admin='A001';
 const idOf=e=>e.id;
@@ -47,12 +48,17 @@ test('one authorized study snapshot unifies six teaching workflows through produ
   assert.equal(doc.openapi,'3.1.0');
   const route=doc.paths['/api/teaching/v1/courses/{courseId}/study'].get;
   assert.ok(route.parameters.some(p=>p.in==='query'&&p.name==='view'));
+  assert.ok(route.parameters.some(p=>p.in==='query'&&p.name==='gradeBands'));
   assert.deepEqual(route.responses[200].content['application/json'].schema.anyOf.map(s=>s.$ref).sort(),
    ['#/components/schemas/Study','#/components/schemas/StudySummary']);
   for(const query of ['category=invalid','studentId=','range=invalid','pageSize=51','pageSize=0','before=%00']){
    await expect(400,teacher,path+'?'+query);
   }
   await expect(404,student,path+'?studentId='+peer);
+  await expect(400,student,path+'?gradeBands=1');
+  await expect(400,teacher,path+'?gradeBands=1&studentId='+student);
+  await expect(400,teacher,path+'?gradeBands=1&view=summary');
+  await expect(400,teacher,path+'?gradeBands=2');
   await expect(404,teacher,path+'?studentId=S003');
   await expect(403,admin,path);
   await expect(404,teacher,path,{overrides:{courseIds:[]}});
@@ -76,9 +82,12 @@ test('one authorized study snapshot unifies six teaching workflows through produ
   assert.equal(pending.average,null);
   assert.ok(!JSON.stringify(pending).includes('81.25'));
   assert.equal((await report(teacher)).average,null);
+  assert.deepEqual((await report(teacher,{gradeBands:1})).gradeBands,[0,0,0,0,0]);
   await post(teacher,'/works/'+workId+'/publication',{expectedRevision:3});
   const published=await mine();
   assert.equal(published.average,81.25);
+  assert.deepEqual((await report(teacher,{gradeBands:1})).gradeBands,[0,0,0,1,0]);
+  for(const legacy of [await report(teacher),await get(teacher,path),published])assert.ok(!('gradeBands' in legacy));
   assert.equal(published.timeline.items[0].score,81.25);
   assert.equal(published.lastActivityAt,pending.lastActivityAt);
   assert.equal(published.students[0].lastSubmittedAt,pending.lastActivityAt);
@@ -326,6 +335,7 @@ test('one authorized study snapshot unifies six teaching workflows through produ
   await expect(409,teacher,path+'?before='+cursor);
   const current=await report(teacher);
   assert.equal(current.students.length,1);
+  assert.deepEqual((await report(teacher,{gradeBands:1})).gradeBands,[0,0,0,0,0]);
   assert.equal(current.timeline.total,4);
   assert.ok(current.timeline.items.every(e=>e.studentId===peer));
   assert.equal(current.experiments.submissions,0);
@@ -339,4 +349,40 @@ test('one authorized study snapshot unifies six teaching workflows through produ
   await replaceRoster(pool,revoked);
   await expect(404,teacher,path);
  });
+});
+
+test('opt-in class grade distribution counts each released work at exact point boundaries despite timeline filters',async t=>{
+ const {courseId,request,pool,restart}=await teachingTestServer(t,{browser:false,experiments:true});
+ const base=root(courseId),path=base+'/study?gradeBands=1&pageSize=1&category=quiz&range=window';
+ async function call(user,url,body){
+  const res=await request(user,url,{body});
+  assert.equal(res.status,200,url+' '+JSON.stringify(res.data).slice(0,160));
+  return res.data;
+ }
+ const pairs=[[0,59.99],[0,60],[69.99,70],[79.99,80],[89.99,90],[100,85]];
+ for(const [i,pair] of pairs.entries()){
+  const title='分段作业 '+i;
+  await call(teacher,'/assignment-batches',{title,targets:[{courseId,rosterVersion:1,bankVersion:1}],
+   questions:[{question:'说明评估方法。',type:'简答题',max:100}]});
+  for(const [index,awarded] of pair.entries()){
+   const user=[student,peer][index];
+   const work=(await call(user,base+'/works')).items.find(w=>w.title===title);
+   const item='/works/'+work.id;
+   const question=(await call(user,item)).items[0].id;
+   await call(user,item+'/submissions',{expectedRevision:1,answers:{[question]:'我的回答'}});
+   await call(teacher,item+'/grades',{expectedRevision:2,comment:'教师批阅',
+    grades:{[question]:{awarded,comment:'逐题说明',releaseAnswer:false}}});
+   await call(teacher,item+'/publication',{expectedRevision:3});
+  }
+ }
+ await restart();
+ const report=await call(teacher,path);
+ assert.equal(report.published,12);
+ assert.equal(report.timeline.total,0);
+ assert.deepEqual(report.gradeBands,[3,2,2,3,2]);
+ assert.deepEqual(report.gradeBands,publishedBands(pairs.flat().map(score=>({score}))).map(b=>b.count));
+ const moved=experimentSnapshot(2);
+ moved.classes[0].studentIds=[peer];
+ await replaceRoster(pool,moved);
+ assert.deepEqual((await call(teacher,path)).gradeBands,[1,1,1,2,1]);
 });

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {classStudyReport,classStudyScope} from '../src/class-study-analysis.ts';
+import {recommendClassReview} from '../shared/study-policy.ts';
 import {activeClassStudentIds,sendStudyIntervention} from '../src/identity.ts';
 import {isGeneratedStudyInsight,studyInsightDraftCurrent,teacherAIStudyInsightMultiScopePrompt,teacherAIStudyInsightPrompt,validStudyInsightDraft} from '../src/teacher-ai-study-insight.ts';
 
@@ -47,6 +48,27 @@ test('class single-course report uses active roster, work denominator and latest
  assert.equal(longer.active,3);assert.equal(longer.trend.length,14);
  assert.deepEqual(longer.quiz,r.quiz);
  assert.equal(classStudyReport(s,teacher,c.classId,c.id,30,now).trend.length,30);
+});
+
+test('retiring a practice label removes the class recommendation without erasing answers, participation or activity',()=>{
+ const {s,teacher,c}=fixture();
+ const report=store=>classStudyReport(store,teacher,c.classId,c.id,7,now);
+ const before=report(s),attempts=structuredClone(s.quizAttempts);
+ assert.equal(before.knowledge.some(recommendClassReview),true);
+ for(const patch of [{enabled:false},{selfTestEnabled:false,assignmentEnabled:true},{point:''},{point:'   '},{type:'简答题'}]){
+  const changed={...s,quizQuestions:s.quizQuestions.map(q=>q.id==='seed-q1'?{...q,...patch}:q)};
+  const after=report(changed);
+  assert.deepEqual(after.quiz,before.quiz);
+  assert.deepEqual(after.trend,before.trend);
+  assert.deepEqual(after.knowledge.map(k=>[k.recognized,k.answered,k.enough]),[[true,2,false],[false,3,false]]);
+  assert.equal(after.knowledge.some(recommendClassReview),false);
+  const prompt=teacherAIStudyInsightPrompt(changed,teacher,c,7,now).prompt;
+  const insight=JSON.parse(prompt.split('匿名课程学情数据：')[1]);
+  assert.deepEqual(insight.knowledgePoints.map(k=>[k.recognized,k.answered,k.enough]),[[true,2,false],[false,3,false]]);
+  assert.deepEqual(changed.quizAttempts,attempts);
+ }
+ const legacy={...s,quizQuestions:s.quizQuestions.map(q=>({...q,selfTestEnabled:undefined,assignmentEnabled:false}))};
+ assert.deepEqual(report(legacy).knowledge,before.knowledge);
 });
 
 test('scope requires current active teacher and exact assigned class/course; zero records are not zero performance',()=>{

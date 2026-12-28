@@ -1,6 +1,7 @@
 import type {PoolClient} from 'pg';
 import type {Study} from '../../shared/teaching-api.ts';
 import {eventTypes,type EventKind,type LearningEvent,type StudyQuery} from '../../shared/study-events.ts';
+import {scoreBands} from '../../shared/study-policy.ts';
 import {roster} from './db.ts';
 import {fail} from './context.ts';
 
@@ -59,6 +60,19 @@ export async function studentTotals(client:PoolClient,scope:Scope){
    coalesce((t.last_activity AT TIME ZONE $4)::date>=(SELECT min(day) FROM calendar),false) AS active
   FROM roster r LEFT JOIN totals t ON t.student_id=r.id ORDER BY r.id`,pageParameters(scope));
  return rows;
+}
+
+// Distribution is per published work, not per student average or timeline
+// page. Keep the same roster, cutoff and snapshot as the headline totals.
+export async function publishedDistribution(client:PoolClient,scope:Scope){
+ const {rows}=await client.query<{band:number;n:number}>(`
+  ${scopedEvents}
+  SELECT width_bucket(score_units,$7::int[]) AS band,count(*)::int AS n
+  FROM events WHERE kind='published' GROUP BY 1`,
+  [...parameters(scope),scoreBands.map(b=>b.min*100)]);
+ const bands=scoreBands.map(()=>0);
+ for(const row of rows)bands[row.band-1]=row.n;
+ return bands;
 }
 
 export async function dailyTrend(client:PoolClient,scope:Scope):Promise<Study['trend']>{

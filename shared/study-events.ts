@@ -44,6 +44,7 @@ const range=z.enum(['all','window']),pageSize=z.coerce.number().int().min(1).max
 const filters=z.object({
  days:z.coerce.number().int().refine(n=>[7,14,30].includes(n)).default(7),
  studentId:z.string().min(1).max(128).regex(/^[-\w.:]+$/).optional(),
+ gradeBands:z.literal('1').optional().openapi({description:'教师查看全班明细时，可选返回已发布成绩分布。'}),
  category:category.optional(),range:range.optional(),before:cursor.optional(),pageSize:pageSize.optional(),
 });
 // Negotiate using the actual request before adding any timeline defaults.
