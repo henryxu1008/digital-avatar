@@ -80,6 +80,19 @@ function journalKey(space:string,id:string){return topic+':journal:'+JSON.string
 function clearJournal(p:Pointer){
  for(const patch of p.pending??[])try{localStorage.removeItem(journalKey(p.space,patch.id))}catch{/* best effort */}
 }
+// A peer can replay this journal before its author obtains the write lock.
+// Both paths must remove only the pending field from the same serialized
+// pointer. Rebuilding it with reordered keys breaks the bytewise guard.
+function retireJournal(raw:string){
+ const cold=JSON.parse(raw),previous=cold.__learning as Pointer;
+ const {pending,...pointer}=previous;
+ if(!pending?.length)throw new StoreConflict();
+ cold.__learning=pointer;
+ const clean=JSON.stringify(cold);
+ if(localStorage.getItem(STORE_KEY)!==clean)publish(raw,clean);
+ clearJournal(previous);
+ return clean;
+}
 function stage(raw:string,store:Store,space:string,pending:Patch[]){
  const next=encode(store,space,pending);
  if(raw===next)return next;
@@ -208,10 +221,7 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
  }
  const mounted=await mount(raw,space,data,actor,mode);
  check(raw);
- if(pending?.length){
-  const next=JSON.stringify({...data,__learning:{version:6,space}});
-  publish(raw,next);clearJournal(original);mounted.raw=next;
- }
+ if(pending?.length)mounted.raw=retireJournal(raw);
  return mounted;
 }
 
@@ -428,26 +438,37 @@ function save(s:Session,next:Store,synchronous:boolean,ownsLock=false,automation
  applyPatch(s.cells,patch);
  if(automation)for(const k of automation.extra.keys())s.cells.delete(k);
  s.tail=s.tail.then(async()=>{
-  if(s.failure||session!==s)return;
+  // An earlier turn may already have confirmed the whole replayed batch.
+  if(s.failure||session!==s||s.queued[0]!==patch)return;
   // A restore owns the exclusive migration lock from checking the old
   // sequence through publishing the new generation.
-  const commit=()=>transact(s.space,[patch],()=>check(s.raw),next);
+  const commit=async()=>{
+   if(s.journal&&localStorage.getItem(STORE_KEY)!==s.raw){
+    // A recovering tab replays the pending prefix in one transaction.
+    // Confirm both its final receipt and the exact cleaned project before
+    // retiring that prefix. Later non-journaled edits still need to run.
+    const {head}=await readChanges(s.space,[]);
+    const last=s.queued.findIndex(item=>item.id===s.journal);
+    if(last<0||head.last!==s.journal)throw new StoreConflict();
+    s.raw=retireJournal(s.raw);
+    s.journal=undefined;
+    s.queued.splice(0,last+1);
+    s.needsRead=true;
+    return {head,merged:[],summaries:[]};
+   }
+   const result=await transact(s.space,[patch],()=>check(s.raw),next);
+   // Keep the lock through publication. A recovery reader may otherwise
+   // acquire it between the durable commit and journal retirement.
+   s.queued.shift();
+   if(s.journal===patch.id){
+    s.raw=retireJournal(s.raw);
+    s.journal=undefined;
+   }
+   return result;
+  };
   const {head,merged,summaries}=await (ownsLock?commit():lock(commit,'shared'));
   const missed=head.sequence!==s.sequence+1;
   s.sequence=head.sequence;
-  s.queued.shift();
-  if(s.journal===patch.id){
-   // Remove only our own journal. Never serialize an uncommitted edit here.
-   const cold=JSON.parse(s.raw);
-   // Keep the IDs independently of the pointer we are about to clean.
-   // Mutating the same object left every completed WAL payload behind.
-   const previous={...cold.__learning} as Pointer;
-   delete cold.__learning.pending;
-   const clean=JSON.stringify(cold);
-   if(localStorage.getItem(STORE_KEY)!==clean)publish(s.raw,clean);
-   clearJournal(previous);
-   s.raw=clean;s.journal=undefined;
-  }
   // A subsequent optimistic edit may already own the same key. Do not
   // discard that edit or retain the committed body in either memory cache.
   let compact=false;

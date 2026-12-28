@@ -107,6 +107,64 @@ try{
   assert.equal((await readPersistedStore(b)).personal.S001.points,mixed?90:89);
  }
  console.log('Migration rollback, concurrent append, independent edits, stale removal and queued conflicts passed');
+ // Hold the writer before requesting the shared lock so a second tab
+ // deliberately recovers the exact same committed intent first.
+ for(const [newer,count,trailing] of [[false,1,false],[false,2,false],[false,2,true],[true,2,false]]){
+  assert.equal(await open(a),null);
+  const intent=await a.evaluate(async({count,trailing})=>{
+   const pointer=JSON.parse(localStorage.getItem(key)).__learning;
+   const start=(await db.readChanges(pointer.space,[])).head.sequence;
+   const locks=navigator.locks,request=locks.request;
+   let signal;
+   const paused=new Promise(resolve=>{signal=resolve});
+   const resume=new Promise(resolve=>{window.resumeWriter=resolve});
+   locks.request=function(name,options,...rest){
+    if(options?.mode!=='shared')return request.call(this,name,options,...rest);
+    locks.request=request;
+    signal();
+    return resume.then(()=>request.call(this,name,options,...rest));
+   };
+   let name;
+   for(let i=1;i<=count;i++){
+    const view=repo.currentProject();
+    name='同一笔提交'+start+'-'+i;
+    repo.persistEditorStore({...view,users:view.users.map(u=>u.id==='S001'?{...u,name}:u)},view);
+   }
+   if(trailing){
+    const view=repo.currentProject();
+    repo.saveProject({...view,users:view.users.map(u=>u.id==='S001'?{...u,name:'后续编辑'}:u)});
+   }
+   await paused;
+   const p=JSON.parse(localStorage.getItem(key)).__learning;
+   return {id:p.pending.at(-1).id,start,name};
+  },{count,trailing});
+  assert.equal(await open(b),null);
+  const recovered=await b.evaluate(async newer=>{
+   const s=repo.currentProject(),p=JSON.parse(localStorage.getItem(key)).__learning;
+   const {head}=await db.readChanges(p.space,[]);
+   if(newer){
+    const {getPlatformBrand}=await import('/src/platform-brand.ts');
+    repo.saveProject({...s,platformBrand:{...getPlatformBrand(s),nameZh:'新品牌'}});
+    await repo.flushLearningWrites();
+   }
+   return {raw:localStorage.getItem(key),name:s.users.find(u=>u.id==='S001').name,last:head.last,sequence:head.sequence};
+  },newer);
+  assert.equal(recovered.last,intent.id);
+  assert.equal(recovered.sequence,intent.start+count);
+  assert.equal(recovered.name,intent.name);
+  const result=await a.evaluate(async()=>{
+   resumeWriter();
+   let status='ok';
+   try{await repo.flushLearningWrites()}catch(e){if(!(e instanceof db.StoreConflict))throw e;status='conflict'}
+   const raw=localStorage.getItem(key),p=JSON.parse(raw).__learning;
+   return {status,raw,sequence:(await db.readChanges(p.space,[])).head.sequence};
+  });
+  assert.equal(result.raw,recovered.raw);
+  assert.equal(result.status,newer?'conflict':'ok');
+  assert.equal(result.sequence,intent.start+count+Number(trailing));
+  assert.equal((await readPersistedStore(b)).users.find(u=>u.id==='S001').name,trailing?'后续编辑':intent.name);
+ }
+ console.log('Peer journal replay is idempotent and a newer project remains protected');
  // A synchronous editor that changed both scopes must survive a tab closing
  // between its root write and the transaction. Replay its journal exactly once.
  assert.equal(await open(a),null);
