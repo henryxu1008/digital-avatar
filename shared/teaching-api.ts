@@ -1,4 +1,5 @@
 import {z} from '@hono/zod-openapi';
+import {assignmentTypes,blanks,quizTypes} from './question-types.ts';
 import {dailyActivity,experimentMetrics,interventionEffectSchema,interventionMetrics,summaryDay,timelineSchema} from './study-events.ts';
 export {interventionEffectSchema} from './study-events.ts';
 import {alertVersion,type AlertDecisionInput} from './teaching-alerts.ts';
@@ -15,11 +16,16 @@ export const timestamp=z.iso.datetime({offset:true}).refine(s=>{
 const text=z.string().refine(s=>!/[\u0000\ud800-\udfff]/u.test(s));
 const points=z.number().min(0).max(100).refine(n=>Math.round(n*100)/100===n);
 const status=z.enum(['待提交','待批阅','待发布','已发布']);
-const itemType=z.enum(['单选题','多选题','判断题','填空题','简答题','其他']);
+const itemType=z.enum(assignmentTypes);
+const paperVersion=z.union([z.literal(1),z.literal(2)]).optional();
+const taskKind=z.enum(['作业','测验']).optional();
+const column=z.array(text.trim().min(1).max(200)).min(2).max(10).optional();
 const source=z.strictObject({id:text.min(1).max(128),version:id});
 const question=z.strictObject({
  question:text.max(6000),max:points.refine(n=>n>=0.01),type:itemType.optional(),
  options:z.array(text.max(200)).max(20).optional(),
+ matchingLeft:column,matchingRight:column,blankCount:id.max(10).optional(),blankAnswers:blanks.optional(),
+ tolerance:z.number().min(0).max(1000000).optional(),materialText:text.trim().min(1).max(6000).optional(),
  referenceAnswer:text.max(6000).optional(),explanation:text.max(2000).optional(),
  sourceQuestion:source.optional(),material:text.max(512).optional(),
 });
@@ -30,10 +36,11 @@ const item=question.extend({
 const grade=z.strictObject({awarded:points,comment:text.max(2000),releaseAnswer:z.boolean()});
 const target=z.strictObject({courseId:id,rosterVersion:revision,bankVersion:revision});
 export const batchSchema=z.strictObject({
+ paperVersion,kind:taskKind,
  title:text.trim().min(1).max(120),dueAt:timestamp.optional(),
  targets:z.array(target).min(1).max(100),questions:z.array(question).min(1).max(100),
 }).openapi('BatchInput');
-export const submitSchema=z.strictObject({expectedRevision:revision,answers:z.record(z.uuid(),text.max(6000))}).openapi('SubmitInput');
+export const submitSchema=z.strictObject({paperVersion,expectedRevision:revision,answers:z.record(z.uuid(),text.max(6000))}).openapi('SubmitInput');
 export const gradeSchema=z.strictObject({expectedRevision:revision,grades:z.record(z.uuid(),grade),comment:text.max(3000)}).openapi('GradeInput');
 export const publishSchema=z.strictObject({expectedRevision:revision}).openapi('PublishInput');
 export const deadlineSchema=z.strictObject({expectedRevision:revision,dueAt:timestamp}).openapi('DeadlineInput');
@@ -41,13 +48,14 @@ export const deadlineSchema=z.strictObject({expectedRevision:revision,dueAt:time
 const course=z.strictObject({
  id,name:z.string(),className:z.string(),term:z.string(),groupId:z.string(),phase:z.enum(['未开始','进行中','已结束']),
  rosterVersion:revision,bankVersion:revision,pendingInterventions:revision,
- questions:z.array(z.strictObject({id:z.string(),version:id,question:z.string()})),
+ questions:z.array(z.strictObject({id:z.string(),version:id,question:z.string(),type:z.enum(quizTypes).optional()})),
 });
 export const meSchema=z.strictObject({
  knowledgeManager:z.literal(true).optional(),
  school:z.string(),userId:z.string(),name:z.string(),role:z.enum(['教师端','学生端','管理端']),courses:z.array(course),
 }).openapi('Me');
 const work=z.strictObject({
+ paperVersion,kind:taskKind,
  id,assignmentId:z.uuid(),assignmentRevision:revision,courseId:id,studentId:z.string(),studentName:z.string(),
  title:z.string(),revision,status,dueAt:timestamp.optional(),submittedAt:timestamp.optional(),score:points.optional(),
 });

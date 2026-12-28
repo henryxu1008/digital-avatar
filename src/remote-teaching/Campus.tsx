@@ -48,6 +48,7 @@ export default function Campus({me,course,list,change,open,home,create,children,
     {course&&list&&<section className="assignment-table">
      <div className="course-list-toolbar"><h2>任务列表</h2><span className="muted">共 {list.total} 份</span></div>
      <AssignmentTable rows={list.items} teacher={teacher} course={()=>course.name} student={w=>w.studentName+' · '+w.studentId}
+      kind={list.items.some(w=>w.kind==='测验')?w=>w.kind??'作业':undefined}
       label={w=>teacher?w.status:studentStatus(w)}
       actions={w=><button onClick={()=>open(w.id)}>{action(w)}</button>}/>
      <div className="points-pagination"><Pagination data={list} change={change}/></div>

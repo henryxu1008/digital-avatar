@@ -46,6 +46,11 @@ const write=headers.extend({'idempotency-key':z.uuid()});
 const integer=z.coerce.number().int().positive().max(2147483647);
 const courseParams=z.object({courseId:integer});
 const workParams=z.object({workId:integer});
+const format=z.enum(['1','2']).optional();
+const formatHeader=z.object({'x-teaching-format':format});
+const formatQuery=z.object({format});
+const paperHeaders=headers.extend(formatHeader.shape);
+const structured=(query?:string,header?:string)=>(query??header)==='2';
 const pageQuery=z.object({page:integer.default(1),pageSize:integer.max(100).default(50)});
 
 export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy){
@@ -100,8 +105,8 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  const batchLimit=limit(12),workLimit=limit(4),submissionLimit=limit(30);
  app.use('*',(c,next)=>(c.req.path===prefix+'/assignment-batches'?batchLimit:
   c.req.path.endsWith('/experiments/submissions')?submissionLimit:workLimit)(c,next));
- app.openapi(createRoute({method:'get',path:'/me',responses:response(meSchema)}),
-  async c=>c.json(meSchema.parse(await me(pool,c.get('actor'))),200));
+ app.openapi(createRoute({method:'get',path:'/me',request:{headers:formatHeader,query:formatQuery},responses:response(meSchema)}),
+  async c=>c.json(meSchema.parse(await me(pool,c.get('actor'),structured(c.req.query('format'),c.req.header('x-teaching-format')))),200));
  const experimentPath='/courses/{courseId}/experiments' as const;
  app.openapi(createRoute({method:'get',path:experimentPath,
   request:{headers,params:courseParams,query:pageQuery},responses:response(experimentsSchema)}),async c=>{
@@ -136,13 +141,20 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    });
  }
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/works',
-  request:{headers,params:courseParams,query:pageQuery},responses:response(listSchema)}),async c=>{
+  request:{headers:paperHeaders,params:courseParams,query:pageQuery.extend({format})},responses:response(listSchema)}),async c=>{
   const {page,pageSize}=c.req.valid('query');
-  return c.json(listSchema.parse(await listWorks(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize)),200);
+  const data=await listWorks(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize);
+  if(!structured(c.req.query('format'),c.req.header('x-teaching-format')))
+   data.items=data.items.map(({kind,paperVersion,...legacy})=>legacy);
+  return c.json(listSchema.parse(data),200);
  });
  app.openapi(createRoute({method:'get',path:'/works/{workId}',
-  request:{headers,params:workParams},responses:response(workSchema)}),
-  async c=>c.json(workSchema.parse(await getWork(pool,c.get('actor'),c.req.valid('param').workId)),200));
+  request:{headers:paperHeaders,params:workParams,query:formatQuery},responses:response(workSchema)}),async c=>{
+  const work=await getWork(pool,c.get('actor'),c.req.valid('param').workId);
+  if(work.paperVersion===2&&!structured(c.req.query('format'),c.req.header('x-teaching-format')))
+   fail(409,'这份试卷包含新版题型，请升级教学页面后重新打开。');
+  return c.json(workSchema.parse(work),200);
+ });
  const reviews='/works/{workId}/review-requests';
  app.openapi(createRoute({method:'get',path:reviews,
   request:{headers,params:workParams},responses:response(reviewRequestsSchema)}),

@@ -9,6 +9,8 @@ import {replaceRoster} from '../server/teaching/roster.ts';
 import {assignmentReviewItems,assignmentReviewSystem} from '../shared/assignment-review.mjs';
 import {teachingInput,teachingReceiptQuery} from '../src/teaching-turn-recovery.ts';
 import {actorKey} from '../src/remote-teaching/client.ts';
+import {fillAdvice} from '../src/remote-teaching/assignment-advice.ts';
+import {checkedGrade} from '../src/remote-teaching/grading.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {teachingTestServer} from './teaching-test-server.mjs';
 
@@ -189,5 +191,56 @@ test('production bills only grounded assignment suggestions bound to the registe
   await checkCharges(1);
   assert.equal(messages.length,6);
   for(const sent of messages)assert.deepEqual(sent,[{role:'system',content:assignmentReviewSystem},{role:'user',content:input}]);
+ });
+ await t.test('structured advice verifies frozen evidence and feeds the same manual grade and publication',async()=>{
+  const {rosterVersion,bankVersion}=(await teaching(teacher,'/me')).courses.find(c=>c.id===courseId);
+  await teaching(teacher,'/assignment-batches',{title:'结构化试卷',kind:'测验',paperVersion:2,targets:[{courseId,rosterVersion,bankVersion}],
+   questions:[{type:'连线题',question:'配对',max:30,matchingLeft:['甲','乙'],matchingRight:['苹果','梨']},
+    {type:'材料分析题',question:'指出问题',materialText:'学生甲记录的两个样本',max:50,referenceAnswer:'样本过少'},
+    {type:'填空题',question:'补全',max:20,blankCount:2,blankAnswers:[['蓝','私有别名'],['红']]}]});
+  const summary=(await teaching(student,'/courses/'+courseId+'/works?format=2')).items.find(w=>w.kind==='测验');
+  const path='/works/'+summary.id;
+  const paper=await teaching(student,path+'?format=2');
+  const [a,b,c]=paper.items.map(item=>item.id);
+  await teaching(student,path+'/submissions',{expectedRevision:paper.revision,paperVersion:2,
+   answers:{[a]:'["梨","苹果"]',[b]:'学生甲认为应增加样本数量。',[c]:'["蓝","红"]'}});
+  const work=await teaching(teacher,path+'?format=2');
+  const items=assignmentReviewItems(work),question=JSON.stringify({items});
+  assert.equal(items[0].answer,'甲 → 梨；乙 → 苹果');
+  assert.equal(items[1].materialText,'[已隐去]记录的两个样本');
+  assert.equal(items[2].answer,'蓝；红');
+  assert.doesNotMatch(question,/学生甲|私有别名|blankAnswers/);
+  const {assignmentId,revision:expectedRevision}=work;
+  const fields={courseId,assignmentId,expectedRevision,modelId,revision,question};
+  const bad=await request(teacher,path+'/review-requests',{body:{...fields,question:question.replace('两个样本','全部样本')}});
+  assert.equal(bad.status,400);
+  const saved=await teaching(teacher,path+'/review-requests',fields);
+  const requestScope={...scope,id:saved.id,assignment:{assignmentId,workId:work.id,expectedRevision}};
+  const prompt={mode:'批阅',prompt:question,hits:[]};
+  reply=JSON.stringify({items:[
+   {itemId:b,score:44.5,reason:'教师私有依据',evidence:'增加样本数量',feedback:'补充样本范围'},
+   {itemId:a,score:0,reason:'配对颠倒',evidence:'梨',feedback:'请核对对应关系'},
+  ]});
+  const input=teachingInput(prompt);
+  const result=await send({...requestScope,action:'course-ai-teaching',input},200);
+  const lookup={...requestScope,action:'course-ai-teaching-receipt',digest:saved.digest};
+  assert.deepEqual(await send(lookup,200),{state:'complete',result});
+  const [first,second,manual]=JSON.parse(result.text).items;
+  assert.deepEqual([first.score,second.score,manual.score],[0,44.5,null]);
+  await checkCharges(2);
+  const draft=fillAdvice(work,fillAdvice(work,{},first),second);
+  assert.equal(checkedGrade(work,draft),undefined);
+  assert.deepEqual(await teaching(teacher,path+'?format=2'),work);
+  const review=checkedGrade(work,{...draft,得分2:'45',得分3:'20'});
+  await teaching(teacher,path+'/grades',review.body);
+  await send(lookup,409);
+  const before=await teaching(student,path+'?format=2');
+  assert.equal(before.score,undefined);
+  await teaching('T002',path+'/publication',{expectedRevision:before.revision});
+  const after=await teaching(student,path+'?format=2');
+  assert.equal(after.score,65);
+  assert.equal(after.items[1].comment,'补充样本范围');
+  assert.doesNotMatch(JSON.stringify(after),/教师私有依据|私有别名|referenceAnswer|blankAnswers/);
+  await checkCharges(2);
  });
 });

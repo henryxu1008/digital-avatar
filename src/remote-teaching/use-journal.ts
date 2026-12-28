@@ -115,7 +115,10 @@ export function useJournal(me:Me,refresh:()=>void,revalidate:()=>void){
   const current=records.current[row.key];
   if(current?.stamp===row.stamp)replace(row.key,saved);
   else if(current?.attempt?.id===attempt.id)replace(row.key,{...current,attempt:undefined});
-  setNotice(commandNames[attempt.command.kind]+'已确认。'+(saved?'已保留发送后的修改。':''));
+  const {command}=attempt;
+  const name=command.kind==='batch'&&command.body.kind==='测验'?'布置测验':
+   command.kind==='submit'&&command.body.paperVersion===2?'提交答卷':commandNames[command.kind];
+  setNotice(name+'已确认。'+(saved?'已保留发送后的修改。':''));
   setConfirmedStudent(row.alertStudent);
   setReceipt(receipt);
   refresh();

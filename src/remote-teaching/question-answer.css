@@ -1,0 +1,18 @@
+.rt-batch-title { display: grid; grid-template-columns: 1fr 2fr 2fr; gap: 14px }
+.rt-answer-order { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0 }
+.rt-answer-order li {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) auto auto;
+ align-items: center;
+ gap: 8px;
+}
+.rt .rt-match-answer {
+ grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+ align-items: center;
+ gap: 12px;
+}
+.rt .rt-match-answer select { text-overflow: ellipsis }
+@media (max-width: 720px) {
+ .rt-batch-title { grid-template-columns: 1fr }
+ .rt .rt-match-answer { grid-template-columns: minmax(0, 1fr) }
+}

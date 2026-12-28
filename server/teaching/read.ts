@@ -5,7 +5,7 @@ import {account,authorizeCourse,identityCourses,authorizeWork,snapshot} from './
 import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
 export {study} from './study.ts';
 
-export function me(pool:Pool,actor:Actor):Promise<Me>{
+export function me(pool:Pool,actor:Actor,structured=true):Promise<Me>{
  return snapshot(pool,async client=>{
   const user=await account(client,actor);
   const courses=actor.role==='管理端'&&!experimentAdmin(actor)?[]:await identityCourses(client,actor);
@@ -19,12 +19,14 @@ export function me(pool:Pool,actor:Actor):Promise<Me>{
    for(const row of rows)pending.set(row.course_id,row.amount);
   }
   if(actor.role==='教师端'&&courses.length){
-   const result=await client.query<{course_id:number;id:string;version:number;question:string}>(`
-    SELECT course_id,id,version,question FROM teaching.questions
-    WHERE course_id=ANY($1::int[]) AND enabled AND NOT practice ORDER BY course_id,id`,[courses.map(c=>c.course_id)]);
-   for(const {course_id,...question} of result.rows){
+   const result=await client.query<{course_id:number;id:string;version:number;question:string;
+    type:NonNullable<TeachingCourse['questions'][number]['type']>|null}>(`
+    SELECT course_id,id,version,question,definition->>'type' AS type FROM teaching.questions
+    WHERE course_id=ANY($1::int[]) AND enabled AND assignment_enabled AND NOT practice
+     AND ($2 OR definition IS NULL) ORDER BY course_id,id`,[courses.map(c=>c.course_id),structured]);
+   for(const {course_id,type,...question} of result.rows){
     const list=labels.get(course_id)??[];
-    list.push(question);
+    list.push(type?{...question,type}:question);
     labels.set(course_id,list);
    }
   }
@@ -39,17 +41,17 @@ export function me(pool:Pool,actor:Actor):Promise<Me>{
 
 type WorkRow={
  id:number;assignment_id:string;assignment_revision:number;course_id:number;student_id:string;
- student_name:string;title:string;revision:number;status:WorkSummary['status'];
+ student_name:string;title:string;kind:'作业'|'测验';paper_version:number;revision:number;status:WorkSummary['status'];
  due_at:Date|null;submitted_at:Date|null;score_units:number|null;
 };
 type DetailRow=WorkRow&{
- paper_version:number;items:PaperItem[];answers:Record<string,string>|null;grades:PaperGrades|null;
+ items:PaperItem[];answers:Record<string,string>|null;grades:PaperGrades|null;
  comment:string|null;graded_at:Date|null;result_published_at:Date|null;
 };
 
 const summaryFields=`
  w.id,w.assignment_id,a.revision AS assignment_revision,w.course_id,w.student_id,
- u.name AS student_name,a.title,w.revision,w.status,w.due_at,w.submitted_at,w.score_units`;
+ u.name AS student_name,a.title,a.kind,a.paper_version,w.revision,w.status,w.due_at,w.submitted_at,w.score_units`;
 const visibleWorks=`
  FROM teaching.works w
  JOIN teaching.assignments a ON a.id=w.assignment_id
@@ -64,6 +66,7 @@ function summary(row:WorkRow,actor:Actor):WorkSummary{
   id:row.id,assignmentId:row.assignment_id,assignmentRevision:row.assignment_revision,
   courseId:row.course_id,studentId:row.student_id,studentName:row.student_name,
   title:row.title,revision:row.revision,status:row.status,
+  ...(row.paper_version===2?{kind:row.kind,paperVersion:2 as const}:{}),
   ...(row.due_at?{dueAt:row.due_at.toISOString()}:{}),
   ...(row.submitted_at?{submittedAt:row.submitted_at.toISOString()}:{}),
   ...(row.score_units!==null&&(actor.role==='教师端'||row.status==='已发布')?{score:row.score_units/100}:{})
@@ -92,7 +95,7 @@ export async function readWork(client:PoolClient,actor:Actor,workId:number,lock=
   const course=await authorizeWork(client,actor,workId,lock);
   const student=actor.role==='学生端';
   const {rows}=await client.query<DetailRow>(`
-   SELECT ${summaryFields},a.paper_version,a.items,w.answers,w.grades,w.comment,w.graded_at,w.result_published_at
+   SELECT ${summaryFields},a.items,w.answers,w.grades,w.comment,w.graded_at,w.result_published_at
    ${visibleWorks} AND w.id=$3 ${lock?'FOR SHARE OF a FOR NO KEY UPDATE OF w':''}`,[course.course_id,student?actor.sub:null,workId]);
   const row=rows[0];
   if(!row)fail(404,'教学资源不存在。');

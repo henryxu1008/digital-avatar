@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {ChevronDown,Sparkles} from 'lucide-react';
-import {assignmentReviewItems,type AssignmentReviewItem} from '../../shared/assignment-review.mjs';
+import {assignmentReviewItems,hasObjectiveReference,type AssignmentReviewItem} from '../../shared/assignment-review.mjs';
 import type {ReviewRequest} from '../../shared/assignment-requests.ts';
 import {redaction} from '../../shared/review-input.ts';
 import type {Me,WorkDetail} from '../../shared/teaching-api';
@@ -35,7 +35,14 @@ function Preview({item,index,checked,answer,busy,select,edit}:{
   </label>
   {checked&&<>
    <p className="rt-copy">{item.question}</p>
+   {item.materialText&&<p className="rt-copy">材料　{item.materialText}</p>}
+   {item.blankCount!==undefined&&<p>共 {item.blankCount} 空</p>}
+   {item.tolerance!==undefined&&<p>允许的绝对误差　{item.tolerance}</p>}
    {item.options&&<ol>{item.options.map((option,i)=><li key={i}>{option}</li>)}</ol>}
+   {item.matchingLeft&&item.matchingRight&&<div className="rt-pair">
+    <div>左栏<ol>{item.matchingLeft.map((entry,i)=><li key={i}>{entry}</li>)}</ol></div>
+    <div>右栏<ol>{item.matchingRight.map((entry,i)=><li key={i}>{entry}</li>)}</ol></div>
+   </div>}
    {item.referenceAnswer&&<p className="rt-copy">参考答案　{item.referenceAnswer}</p>}
    <label>第 {index} 题发送给 AI 的作答
     <textarea aria-label={'第 '+index+' 题发送给 AI 的作答'} readOnly ref={area} value={answer}/>
@@ -54,7 +61,7 @@ export function AssignmentAI({me,work,fields,adopt,disabled,revalidate}:Props){
  const {catalog,models}=useReviewModels(open),model=models.find(m=>m.modelId===modelId)??models[0];
  const [history,setHistory]=useState<Entry[]>([]),[message,show]=useState(''),[progress,report]=useState('');
  const [edits,change]=useState<Fields>({}),[omit,exclude]=useState(()=>work.items
-  .filter((q,i)=>q.options?.length&&q.referenceAnswer||fields['得分'+(i+1)]||fields['评语'+(i+1)]).map(q=>q.id));
+  .filter((q,i)=>hasObjectiveReference(q)||fields['得分'+(i+1)]||fields['评语'+(i+1)]).map(q=>q.id));
  const operation=useRef<AbortController|null>(null);
  const items=useMemo(()=>open?assignmentReviewItems(work):[],[open,work]);
  const paper={me,work,items},busy=!!progress;
@@ -116,7 +123,7 @@ export function AssignmentAI({me,work,fields,adopt,disabled,revalidate}:Props){
   const scope=previous?'第 '+previous.itemIds.map(index).join('、')+' 题':(selected.length-skipped.length)+' 题';
   const action=replace?'重新生成会再次计费。':previous?'请确认已核对积分用量，将按原编号重试。':'';
   if(!window.confirm(action+'使用 '+model.model+' 辅助批阅'+scope+'，共 '+questions.length+' 次请求，预估 '+total.toFixed(4)+
-   ' 积分，按实际用量结算。\n将发送预览中的题目编号、题面、分值、选项、参考答案和作答。请确认已移除个人信息。'))return;
+   ' 积分，按实际用量结算。\n将发送预览中的题目编号、题面、分值、材料、选项、连线两栏、空数、容差、参考答案和作答。请确认已移除个人信息。'))return;
   void run('正在登记请求…',async signal=>{
    for(const [i,question] of questions.entries()){
     signal.throwIfAborted();
@@ -154,7 +161,8 @@ export function AssignmentAI({me,work,fields,adopt,disabled,revalidate}:Props){
   {!open&&<small>{progress||(history.length?'展开核对本卷建议。':'由教师逐题采纳，保存前仅写入本机草稿。')}</small>}
   {open&&<>
    {!catalog?<small>正在读取教学模型…</small>:!model?<p>暂无可用的教学模型，可继续手工批阅。</p>:<>
-    <p>勾选需要辅助的题目。已填写批阅内容或带参考答案的选择、判断题默认跳过。请核查脱敏结果，选中作答中的个人信息并隐去。其他内容含隐私时请取消勾选。</p>
+    <p>已填写批阅内容的题目，以及有参考答案的选择、判断、分空作答、排序、连线和计算题默认跳过。需要辅助时可手动勾选。</p>
+    <p>发送前请核查材料和作答。选中作答中的个人信息后可将其隐去。其他内容含隐私时请取消勾选。</p>
     {items.map((item,i)=><Preview key={item.itemId} item={item} index={i+1} checked={!omit.includes(item.itemId)}
      answer={edits[item.itemId]??item.answer} busy={busy}
      select={()=>exclude(old=>old.includes(item.itemId)?old.filter(id=>id!==item.itemId):[...old,item.itemId])}

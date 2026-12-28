@@ -1,9 +1,10 @@
 import {authorizedGraphCourse,recordGraph} from './knowledge-graph.ts';
 import {randomUUID} from 'node:crypto';
 import {digest} from './digest.ts';
+import {checkPaperSeparation} from './disclosure.ts';
 export {digest} from './digest.ts';
 import type {Pool,PoolClient} from 'pg';
-import {buildPaper,gradePaper,validateAnswers,type PaperItem,type QuestionSource} from '../../shared/assignment-rules.ts';
+import {buildPaper,gradePaper,validateAnswers,type PaperItem,type PaperSource} from '../../shared/assignment-rules.ts';
 import type {BatchInput,Command,InterventionCommand,Receipt} from '../../shared/teaching-api.ts';
 import {interveneSchema} from '../../shared/teaching-api.ts';
 import {alertDecisionSchema} from '../../shared/teaching-alerts.ts';
@@ -85,17 +86,26 @@ export async function getReceipt(pool:Pool,actor:Actor,requestId:string):Promise
 
 async function sharedSources(client:PoolClient,courses:CourseRow[],body:BatchInput){
  const refs=body.questions.flatMap(q=>q.sourceQuestion?[q.sourceQuestion]:[]);
- const sources=new Map<string,QuestionSource>();
+ const sources=new Map<string,PaperSource>();
  if(!refs.length)return sources;
  if(courses.some(c=>c.group_id!==courses[0].group_id))fail(400,'题库题目只能用于同一课程组。');
- // (course_id,id) is unique. Only a version with identical content, including
- // the option order, in every selected class can match the full target count.
- const {rows}=await client.query<QuestionSource>(`
-  SELECT id,version,question,options,correct,explanation,point,material FROM teaching.questions
-  WHERE course_id=ANY($1::int[]) AND id=ANY($2::text[]) AND enabled AND NOT practice
-  GROUP BY id,version,question,options,correct,explanation,point,material
-  HAVING count(*)=cardinality($1::int[])`,[courses.map(c=>c.course_id),refs.map(q=>q.id)]);
- for(const row of rows)sources.set(row.id,row);
+ // Compare the approved originals, including keys and materials. Independent
+ // random presentation orders are not a difference between approved versions.
+ const {rows}=await client.query<PaperSource&{source:unknown}>(`
+  SELECT q.id,q.version,q.question,q.options,q.correct,q.explanation,q.point,q.material,q.definition,v.source
+  FROM teaching.questions q JOIN teaching.question_versions v USING(course_id,id,version)
+  WHERE q.course_id=ANY($1::int[]) AND q.id=ANY($2::text[]) AND q.enabled AND q.assignment_enabled
+   AND NOT q.practice AND ($3 OR q.definition IS NULL)
+  ORDER BY q.course_id,q.id`,[courses.map(c=>c.course_id),refs.map(q=>q.id),body.paperVersion===2]);
+ const approved=new Map<string,string>();
+ for(const row of rows){
+  const content=digest(row.source);
+  if(approved.has(row.id)&&approved.get(row.id)!==content)fail(409,'各班题库内容不一致，请重新选题。');
+  approved.set(row.id,content);
+  sources.set(row.id,row);
+ }
+ if(rows.length!==courses.length*new Set(refs.map(ref=>ref.id)).size)
+  fail(409,'题目已变更、停用或各班版本不一致，请重新选题。');
  if(refs.some(ref=>sources.get(ref.id)?.version!==ref.version))fail(409,'题目已变更、停用或各班版本不一致，请重新选题。');
  return sources;
 }
@@ -108,7 +118,9 @@ async function batch(client:PoolClient,actor:Actor,courses:CourseRow[],body:Batc
   if(c.roster_version!==target.rosterVersion||c.bank_version!==target.bankVersion)
    fail(409,'名单或题库已更新，请刷新后核对。');
  }
+ if(body.kind==='测验'&&body.paperVersion!==2)fail(400,'教师测验需要新版试卷。');
  const sources=await sharedSources(client,courses,body);
+ const check=await checkPaperSeparation(client,actor.iss,courses.map(course=>course.group_id));
  const batchId=randomUUID();
  const targets:Targets=[];
  await client.query('INSERT INTO teaching.batches(id,iss,teacher_id) VALUES ($1,$2,$3)',[batchId,actor.iss,actor.sub]);
@@ -116,13 +128,14 @@ async function batch(client:PoolClient,actor:Actor,courses:CourseRow[],body:Batc
   const courseId=course.course_id;
   const students=await activeStudentIds(client,courseId);
   if(!students.length)fail(409,'所选教学班没有有效学生。');
-  const items=buildPaper(body.questions,course.materials,id=>sources.get(id),randomUUID);
+  const items=buildPaper(body.questions,course.materials,id=>sources.get(id),randomUUID,body.paperVersion);
   if(!items)fail(400,'请核对题目、资料和分值，整卷总分须为 100 分。');
+  check(course.group_id,items);
   const assignmentId=randomUUID();
   const {rows}=await client.query<{revision:number}>(`
-   INSERT INTO teaching.assignments(id,batch_id,course_id,title,items)
-   SELECT $1,$2,$3,$4,$5::jsonb WHERE $6::timestamptz IS NULL OR $6::timestamptz>statement_timestamp()
-   RETURNING revision`,[assignmentId,batchId,courseId,body.title,JSON.stringify(items),body.dueAt??null]);
+   INSERT INTO teaching.assignments(id,batch_id,course_id,title,items,kind,paper_version)
+   SELECT $1,$2,$3,$4,$5::jsonb,$7,$8 WHERE $6::timestamptz IS NULL OR $6::timestamptz>statement_timestamp()
+   RETURNING revision`,[assignmentId,batchId,courseId,body.title,JSON.stringify(items),body.dueAt??null,body.kind??'作业',body.paperVersion??1]);
   if(!rows.length)fail(400,'截止时间须晚于当前时间。');
   await client.query(`
    INSERT INTO teaching.works(assignment_id,course_id,student_id,due_at)
@@ -162,8 +175,8 @@ async function changeWork(client:PoolClient,actor:Actor,course:CourseRow,command
  const status={submit:'待提交',grade:'待批阅',publish:'待发布'}[command.kind];
  // Concurrent receipt inserts hold KEY SHARE via their work FK. NO KEY UPDATE
  // serializes state changes without both writers having to upgrade that lock.
- const {rows}=await client.query<{assignment_id:string;items:PaperItem[]}>(`
-  SELECT w.assignment_id,a.items FROM teaching.works w JOIN teaching.assignments a ON a.id=w.assignment_id
+ const {rows}=await client.query<{assignment_id:string;items:PaperItem[];paper_version:number}>(`
+  SELECT w.assignment_id,a.items,a.paper_version FROM teaching.works w JOIN teaching.assignments a ON a.id=w.assignment_id
   WHERE w.id=$1 AND w.course_id=$2 AND w.revision=$3 AND w.status=$4 FOR NO KEY UPDATE OF w`,
   [workId,courseId,expectedRevision,status]);
  const work=rows[0];
@@ -171,7 +184,8 @@ async function changeWork(client:PoolClient,actor:Actor,course:CourseRow,command
  let updated;
  if(command.kind==='submit'){
   if(course.phase!=='进行中')fail(409,'仅进行中的课程可以交卷。');
-  const answers=validateAnswers(work.items,command.body.answers);
+  if((command.body.paperVersion??1)!==work.paper_version)fail(409,'试卷格式不一致，请使用新版页面重新核对。');
+  const answers=validateAnswers(work.items,command.body.answers,work.paper_version);
   if(!answers)fail(400,'请逐题填写有效答案。');
   // statement_timestamp is taken after the row lock, and is identical in the
   // cutoff predicate and the recorded submission even after a long lock wait.

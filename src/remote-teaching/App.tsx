@@ -48,7 +48,7 @@ function WorkList({list,open,change}:{list:WorksPage;open:(id:number)=>void;chan
   <div className="rt-row rt-end"><h2>作业列表</h2><small>共 {list.total} 份</small></div>
   {!list.items.length&&<div className="rt-empty"><ClipboardList/><h3>暂无作业</h3><p>本班发布的作业会显示在这里。</p></div>}
   <div className="rt-results">{list.items.map(w=><button className="rt-item" key={w.id} onClick={()=>open(w.id)}>
-   <div><strong>{w.title}</strong><small>{w.studentName} · {w.studentId}</small></div>
+   <div><strong>{w.kind==='测验'&&'测验 · '}{w.title}</strong><small>{w.studentName} · {w.studentId}</small></div>
    <div>{w.submittedAt?'已交卷':'截止时间'}<small>{displayTime(w.submittedAt??w.dueAt)}</small></div>
    <div><span className={'rt-status rt-status-'+w.status}>{w.status}</span>{w.score!==undefined&&<small>{w.score} 分</small>}</div>
    <ChevronRight/>
@@ -388,7 +388,7 @@ export default function App(){
   };
  },[refresh,reload]);
  return <>
-  {me&&<div className={campusFor(me)?undefined:'rt'} hidden={checking}><Board key={actorKey(me)} me={me} refresh={refresh} online={online} tick={tick} disconnected={disconnected}/></div>}
+  {me&&<div data-teaching-board="" className={campusFor(me)?undefined:'rt'} hidden={checking}><Board key={actorKey(me)} me={me} refresh={refresh} online={online} tick={tick} disconnected={disconnected}/></div>}
   {(!me||checking)&&<div className="rt"><main className="rt-wrap rt-welcome"><BookOpen/><h1>教学工作台</h1>
    {error?<><p role="alert">{error}</p><button onClick={refresh}>重新连接</button></>:<p role="status">正在确认校园身份…</p>}
   </main></div>}

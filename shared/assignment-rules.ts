@@ -1,11 +1,15 @@
+import {blankRows,formatExpected,formatStructuredAnswer,publicQuestion,responseParts,shuffled,validStructuredAnswer,
+ type BankQuestion,type QuestionFace} from './question-types.ts';
 import type {AssignmentItem,AssignmentQuestionInput,ItemGrade} from './teaching-api.ts';
 
 export type {AssignmentItem,AssignmentQuestionInput,ItemGrade};
 export type AssignmentType=AssignmentItem['type'];
-export type QuestionSource={
- id:string;version:number;question:string;options:string[];correct:number;
+export type PaperSource={
+ id:string;version:number;question:string;options:string[]|null;correct:number|null;definition?:BankQuestion|null;
  explanation:string;point:string;material?:string|null;
 };
+// Legacy practice and designated retest snapshots always have a single key.
+export type QuestionSource=PaperSource&{options:string[];correct:number};
 export type PaperItem=Omit<AssignmentItem,'max'|'answer'|'awarded'|'comment'|'releaseAnswer'>&{maxUnits:number};
 export type PaperGrades=Record<string,{awardedUnits:number;comment:string;releaseAnswer:boolean}>;
 
@@ -15,9 +19,56 @@ function scoreUnits(value:number){
  return Number.isFinite(value)&&units>=0&&units<=10000&&units/100===value?units:undefined;
 }
 
+export const validOptions=(values:string[],limit:number)=>values.length>=2&&values.length<=limit&&
+ new Set(values).size===values.length&&values.every(v=>v.trim()&&v.length<=200);
+
+function manualItem(x:AssignmentQuestionInput,version:1|2):Pick<PaperItem,'type'|'options'|'referenceAnswer'|
+ 'matchingLeft'|'matchingRight'|'materialText'|'blankCount'|'blankAnswers'|'tolerance'>|undefined{
+ const type=x.type??'简答题',referenceAnswer=x.referenceAnswer?.trim();
+ const {blankCount,blankAnswers,matchingLeft,matchingRight,materialText,tolerance}=x;
+ if(version===1&&(!['单选题','多选题','判断题','填空题','简答题','其他'].includes(type)||
+  blankCount!==undefined||blankAnswers||matchingLeft||matchingRight||materialText||tolerance!==undefined))return;
+ if(type!=='填空题'&&(blankCount!==undefined||blankAnswers)||type!=='计算题'&&tolerance!==undefined||
+  type!=='连线题'&&(matchingLeft||matchingRight)||type!=='材料分析题'&&materialText)return;
+ if(version===2&&x.options&&!['单选题','多选题','排序题'].includes(type))return;
+ switch(type){
+  case '排序题':{
+   const order=x.options?.map(s=>s.trim())??[];
+   if(!validOptions(order,10))return;
+   return {type,options:shuffled(order),referenceAnswer:order.join(' → ')};
+  }
+  case '连线题':{
+   if(!matchingLeft||!matchingRight||!validOptions(matchingLeft,10)||!validOptions(matchingRight,10)||
+    matchingLeft.length!==matchingRight.length)return;
+   return {type,matchingLeft,matchingRight:shuffled(matchingRight),
+    referenceAnswer:formatStructuredAnswer({type,matchingLeft},JSON.stringify(matchingRight))};
+  }
+  case '填空题':
+   if(version===2&&blankCount!==undefined){
+    if(!Number.isInteger(blankCount)||blankCount<1||blankCount>10||blankAnswers&&blankAnswers.length!==blankCount)return;
+    return {type,blankCount,blankAnswers,referenceAnswer:blankAnswers?.map(row=>row[0]).join('；')??referenceAnswer};
+   }
+   if(blankAnswers)return;
+   return {type,referenceAnswer};
+  case '单选题':case '多选题':{
+   const rows=(x.options??[]).map(s=>s.trim());
+   // The original editor allowed unused rows in a saved choice draft.
+   const options=version===1?rows.filter(Boolean):rows;
+   if(!validOptions(options,version===2?6:20))return;
+   return {type,options,referenceAnswer};
+  }
+  case '判断题':return {type,options:['正确','错误'],referenceAnswer};
+  case '材料分析题':
+   if(x.material&&!materialText)return;
+   return {type,materialText,referenceAnswer};
+  case '计算题':return {type,tolerance,referenceAnswer};
+  case '简答题':case '论述题':case '案例分析题':case '其他':return {type,referenceAnswer};
+ }
+}
+
 export function buildPaper(
  questions:AssignmentQuestionInput[],materials:string[],
- resolve:(id:string,version:number)=>QuestionSource|undefined,nextId:()=>string,
+ resolve:(id:string,version:number)=>PaperSource|undefined,nextId:()=>string,paperVersion:1|2=1,
 ):PaperItem[]|undefined{
  if(!Array.isArray(questions)||!questions.length)return;
  const items:PaperItem[]=[];
@@ -30,29 +81,40 @@ export function buildPaper(
   const q=source&&resolve(source.id,source.version);
   if(source&&(!q||source.id!==q.id||source.version!==q.version))return;
   if(q?.material&&!materials.includes(q.material))return;
+  const bank=q?.definition;
+  if(bank&&(!bank.enabled||!bank.assignmentEnabled||bank.selfTestEnabled||paperVersion!==2))return;
   const question=q?q.question:x.question.trim();
   if(!question.trim()||question.length>6000)return;
-  const type=q?'单选题':x.type??'简答题';
-  if(!['单选题','多选题','判断题','填空题','简答题','其他'].includes(type))return;
-  const options=q?q.options.slice():type==='判断题'?['正确','错误']:
-   type==='单选题'||type==='多选题'?(x.options||[]).map(o=>o.trim()).filter(Boolean):undefined;
-  if(options&&(options.length<2||options.length>20||new Set(options).size!==options.length||
-   options.some(o=>!o.trim()||o.length>200)))return;
-  if(q&&(!Number.isInteger(q.correct)||!q.options[q.correct]))return;
-  // A bank question always takes its text, choices and key from the authorized version.
-  items.push({id:nextId(),question,type,maxUnits,options,
-   referenceAnswer:q?q.options[q.correct]:x.referenceAnswer?.trim(),
-   explanation:q?q.explanation:x.explanation?.trim(),material:q?q.material??undefined:x.material,
-   point:q?.point,sourceQuestion:q?{id:q.id,version:q.version}:undefined});
+  const base={id:nextId(),question,maxUnits,point:q?.point,sourceQuestion:q?{id:q.id,version:q.version}:undefined,
+   explanation:q?q.explanation:x.explanation?.trim(),material:q?q.material??undefined:x.material};
+  if(bank){
+   // Never merge browser overrides into a bank snapshot. The answer, all
+   // acceptable aliases and the displayed columns refer to this revision.
+   items.push({...base,...publicQuestion(bank),referenceAnswer:formatExpected(bank),
+    ...(bank.type==='填空题'?{blankAnswers:blankRows(bank)}:{}),...(bank.tolerance!==undefined?{tolerance:bank.tolerance}:{})});
+  }else if(q){
+   if(!q.options||q.correct===null||!Number.isInteger(q.correct)||!q.options[q.correct]||
+    !validOptions(q.options,20))return;
+   items.push({...base,type:'单选题',options:q.options.slice(),referenceAnswer:q.options[q.correct]});
+  }else{
+   const manual=manualItem(x,paperVersion);
+   if(!manual)return;
+   items.push({...base,...manual});
+  }
   total+=maxUnits;
  }
  return total===10000?items:undefined;
 }
 
 export function studentAssignmentItem(item:AssignmentItem,published:boolean):AssignmentItem{
- const {referenceAnswer,explanation,awarded,comment,releaseAnswer,...visible}=item;
+ // A new private field must never become public by object spread.
+ const visible:AssignmentItem={id:item.id,question:item.question,type:item.type,max:item.max};
+ for(const key of ['options','matchingLeft','matchingRight','materialText','blankCount','point','material','sourceQuestion','answer'] as const){
+  if(item[key]!==undefined)Object.assign(visible,{[key]:item[key]});
+ }
  if(!published)return visible;
- return {...visible,awarded,comment,...(releaseAnswer?{referenceAnswer,explanation,releaseAnswer:true}:{})};
+ return {...visible,awarded:item.awarded,comment:item.comment,...(item.releaseAnswer?
+  {referenceAnswer:item.referenceAnswer,explanation:item.explanation,releaseAnswer:true}:{})};
 }
 
 export function projectAssignmentItems(
@@ -68,30 +130,24 @@ export function projectAssignmentItems(
  });
 }
 
-export function multiAnswer(value?:string):string[]{
- try{
-  const answers=JSON.parse(value||'[]');
-  return Array.isArray(answers)&&answers.every(x=>typeof x==='string')?answers:[];
- }catch{return []}
-}
-type AnswerItem=Pick<AssignmentItem,'id'|'type'|'options'>;
+export const multiAnswer=responseParts;
+type AnswerItem=QuestionFace&{id:string};
 export function validItemAnswer(q:AnswerItem,value?:string){
- if(typeof value!=='string'||!value.trim()||value.length>6000)return false;
- if(q.type==='多选题'){
-  const chosen=multiAnswer(value);
-  return !!q.options&&chosen.length>0&&new Set(chosen).size===chosen.length&&chosen.every(x=>q.options!.includes(x));
- }
- return !q.options||q.options.includes(value);
+ return validStructuredAnswer(q,value??'');
 }
 export function formatItemAnswer(q:AnswerItem,value?:string){
- return q.type==='多选题'?multiAnswer(value).join('、'):value||'';
+ return formatStructuredAnswer(q,value??'');
 }
-export function validateAnswers(items:AnswerItem[],answers:Record<string,string>):Record<string,string>|undefined{
+export function validateAnswers(items:AnswerItem[],answers:Record<string,string>,paperVersion=1):Record<string,string>|undefined{
  if(!items.length||Object.keys(answers).length!==items.length)return;
  const result:Record<string,string>={};
  for(const q of items){
   if(!Object.hasOwn(answers,q.id)||!validItemAnswer(q,answers[q.id]))return;
-  result[q.id]=answers[q.id].trim();
+  const value=answers[q.id].trim();
+  if(paperVersion===2&&q.type==='多选题'){
+   const chosen=new Set(responseParts(value));
+   result[q.id]=JSON.stringify(q.options!.filter(v=>chosen.has(v)));
+  }else result[q.id]=value;
  }
  return result;
 }

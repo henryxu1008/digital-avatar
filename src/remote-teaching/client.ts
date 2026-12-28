@@ -20,6 +20,7 @@ export class TeachingError extends Error{
 export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me?:Me,
  signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand|{kind:'reviewRequest';body:ReviewRequestInput}},current?:{tag:string;data:T}):Promise<T>{
  const headers:Record<string,string>={Accept:'application/json'};
+ if(!write)headers['X-Teaching-Format']='2';
  if(me)headers['X-Teaching-Actor']=actorKey(me);
  if(current&&!write)headers['If-None-Match']=current.tag;
  if(write){

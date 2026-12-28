@@ -18,7 +18,8 @@ const production=process.argv.includes('--production');
 const preview=production&&!process.argv.includes('--campus-build');
 if(!production)process.env.VITE_TEACHING_MODE='campus';
 
-test('one paid suggestion survives a lost response across teaching entries and never saves or publishes a grade',async t=>{
+for(const structured of [false,true])test((structured?'structured assessment':'legacy assignment')+
+ ': one paid suggestion survives a lost response across teaching entries and never saves or publishes a grade',async t=>{
  let container,server,browser,gateway;
  t.after(async()=>{
   await browser?.close();
@@ -28,19 +29,24 @@ test('one paid suggestion survives a lost response across teaching entries and n
  });
  const {env,login,request,courseId,origin,pool}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
  async function api(user,path,body){
-  const res=await request(user,path,{body});
+  const res=await request(user,path,{body,headers:structured?{'x-teaching-format':'2'}:{}});
   assert.equal(res.status,200,JSON.stringify(res.data).slice(0,200));
   return res.data;
  }
- await api(teacher,'/assignment-batches',{title,targets:[{courseId,rosterVersion:1,bankVersion:1}],questions:[
+ const version=structured?{paperVersion:2}:{};
+ await api(teacher,'/assignment-batches',{title,...version,...(structured?{kind:'测验'}:{}),
+  targets:[{courseId,rosterVersion:1,bankVersion:1}],questions:structured?[
+  {question:'计算误差变化并说明原因',type:'计算题',max:40,referenceAnswer:'0.5',tolerance:0.01,explanation:'内部解析'},
+  {question:'说明判断依据',type:'材料分析题',max:60,materialText:'学生甲的两次记录显示趋势相反。',referenceAnswer:'验证集依据'},
+ ]:[
   {question:'说明判断依据',type:'简答题',max:40,referenceAnswer:'训练集依据',explanation:'内部解析'},
   {question:'说明判断依据',type:'简答题',max:60,referenceAnswer:'验证集依据'},
  ]});
  const {id}= (await api(student,'/courses/'+courseId+'/works')).items[0];
  const path='/works/'+id,initial=await api(student,path);
  const [one,two]=initial.items.map(i=>i.id);
- await api(student,path+'/submissions',{expectedRevision:initial.revision,answers:{
-  [one]:'学生甲 S001 训练误差下降。',[two]:'验证误差上升。校外昵称小松鼠',
+ await api(student,path+'/submissions',{...version,expectedRevision:initial.revision,answers:{
+  [one]:'学生甲 S001 训练误差下降。'+(structured?'下降值为 0.5。':''),[two]:'验证误差上升。校外昵称小松鼠',
  }});
  const work=await api(teacher,path);
  const unchanged=async()=>{
@@ -108,6 +114,14 @@ test('one paid suggestion survives a lost response across teaching entries and n
   const first=await device(teacher,true);
   await button(first,'AI 辅助批阅').click();
   const panel=first.getByRole('region',{name:'AI 辅助批阅'});
+  if(structured){
+   const calculation=panel.getByRole('checkbox',{name:/第 1 题 · 计算题/});
+   assert.equal(await calculation.isChecked(),false);
+   assert.equal(await panel.getByRole('checkbox',{name:/第 2 题 · 材料分析题/}).isChecked(),true);
+   await panel.getByText(/两次记录显示趋势相反/).waitFor();
+   await calculation.check();
+   await panel.getByText(/允许的绝对误差.*0\.01/).waitFor();
+  }
   const previewOne=field(panel,'第 1 题发送给 AI 的作答');
   assert.doesNotMatch(await previewOne.inputValue(),/学生甲|S001/);
   const previewTwo=field(panel,'第 2 题发送给 AI 的作答');
@@ -131,6 +145,7 @@ test('one paid suggestion survives a lost response across teaching entries and n
   assert.match(confirmation,/fixture.*2 题.*1 次请求.*积分/);
   assert.equal(messages.length,1);
   assert.doesNotMatch(messages[0],/学生甲|S001|小松鼠|人工智能一班|内部解析/);
+  if(structured)assert.match(messages[0],/两次记录显示趋势相反/);
   const [record]=(await api(teacher,path+'/review-requests')).items;
   assert.deepEqual(record.itemIds,[one,two]);
   assert.deepEqual((await api('T002',path+'/review-requests')).items,[]);
@@ -205,6 +220,11 @@ test('one paid suggestion survives a lost response across teaching entries and n
   await second.getByText('发布成绩已确认。',{exact:true}).waitFor();
   const visible=await api(student,path);
   assert.equal(visible.score,45.25);
+  if(structured){
+   assert.equal(visible.kind,'测验');
+   assert.equal(visible.items[0].tolerance,undefined);
+   assert.equal(visible.items[0].referenceAnswer,undefined);
+  }
   assert.equal(visible.items[1].comment,'比较两个指标');
   assert.doesNotMatch(JSON.stringify(visible),/复核用私有依据|训练集依据|验证集依据/);
   assert.equal(messages.length,1);

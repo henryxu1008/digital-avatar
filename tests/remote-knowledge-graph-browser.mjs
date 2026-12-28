@@ -31,7 +31,11 @@ async function save(dialog){
 test('remote course graphs share edits and restored versions with students across devices and service restarts',async t=>{
  const {origin,login,request,courseId,otherCourseId,restart,pool}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
  const roster=teachingSnapshot(2),questions=roster.courses[0].questions;
- questions.push({...questions[0],id:'p2',practice:true});
+ const practice={...questions[0],id:'p2',practice:true};
+ questions.push(practice);
+ await assert.rejects(replaceRoster(pool,roster),e=>e.status===409&&e.message.includes('用途冲突'));
+ Object.assign(practice,{question:'评估训练完成的模型时，哪项操作有助于客观估计泛化能力？',
+  options:['保留独立的评估样本','重复使用训练样本'],explanation:'评估样本应独立于训练过程。'});
  await replaceRoster(pool,roster);
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  t.after(()=>browser.close());
@@ -239,7 +243,8 @@ test('remote course graphs share edits and restored versions with students acros
   assert.equal(await button(mobile,'提交自测').count(),0);
   await student.unroute('**'+endpoint);
   await button(mobile,'重新加载').click();
-  await mobile.getByText(questions[0].question,{exact:true}).waitFor();
+  await mobile.getByText(practice.question,{exact:true}).waitFor();
+  assert.equal(await mobile.getByText(questions[0].question,{exact:true}).count(),0);
   assert.equal(await originalQuestion.count(),0);
   await checkIdentity(teacher,'S001');
   assert.equal(await teacher.locator('.kg-remote').count(),0);

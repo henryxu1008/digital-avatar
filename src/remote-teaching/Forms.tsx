@@ -1,8 +1,11 @@
 import {useState} from 'react';
 import {ChevronLeft,Plus,Trash2} from 'lucide-react';
-import type {AssignmentItem,AssignmentQuestionInput,Me,TeachingCourse,WorkDetail} from '../../shared/teaching-api';
-import {formatItemAnswer,multiAnswer,validItemAnswer} from '../../shared/assignment-rules';
+import type {AssignmentQuestionInput,Me,TeachingCourse,WorkDetail} from '../../shared/teaching-api';
+import {formatItemAnswer,validItemAnswer} from '../../shared/assignment-rules';
+import {assignmentTypes} from '../../shared/question-types';
 import {AssignmentAI} from './AssignmentAI';
+import {QuestionAnswer} from './QuestionAnswer';
+import {manualQuestion,QuestionEditor,questionFields} from './QuestionEditor';
 import {checkedGrade} from './grading';
 import {submissionIssue} from '../course-lifecycle';
 import type {Fields,Sync,Target} from './use-journal';
@@ -11,11 +14,10 @@ export const courseLabel=(course:TeachingCourse)=>course.name+' · '+course.clas
 export const displayTime=(time?:string|null)=>time?new Date(time).toLocaleString('zh-CN',{hour12:false,dateStyle:'short',timeStyle:'short'}):'—';
 const dateValue=(text:string)=>new Date(text).toISOString();
 const units=(score:string)=>Math.round(Number(score)*100);
-const options=(text:string)=>text.split('\n').map(v=>v.trim()).filter(Boolean);
-const questionTypes=['简答题','填空题','单选题','多选题','判断题','其他'] as const;
+const legacyTypes=['简答题','填空题','单选题','多选题','判断题','其他'];
 const targetKey=(c:TeachingCourse)=>[c.id,c.rosterVersion,c.bankVersion].join('.');
 function blankQuestion(i:number):Fields{
- return {['题型'+i]:'简答题',['题目'+i]:'',['分值'+i]:'100'};
+ return {['题型'+i]:'简答题',['题目'+i]:'',['分值'+i]:'100',['编辑版本'+i]:'2'};
 }
 function rebalance(fields:Fields,count:number){
  const next:Fields={...fields,题数:String(count)};
@@ -33,16 +35,17 @@ export function BatchForm({me,course,sync,back}:{me:Me;course:TeachingCourse;syn
  const f:Fields=row?.fields??{题数:'1',['班级'+course.id]:'1',...blankQuestion(1)};
  const change=(patch:Fields)=>{warn('');sync.edit(target,{...f,...patch})};
  const count=Number(f.题数);
+ const kind=f.任务类型==='测验'?'测验':'作业';
  const selected=me.courses.filter(c=>f['班级'+c.id]==='1');
  const bank=(selected[0]?.questions??[]).filter(q=>selected.every(c=>c.groupId===selected[0].groupId&&
-  c.questions.some(entry=>entry.id===q.id&&entry.version===q.version&&entry.question===q.question)));
+  c.questions.some(entry=>entry.id===q.id&&entry.version===q.version&&entry.question===q.question&&entry.type===q.type)));
  const chosen=(i:number)=>bank.find(b=>b.id===f['题库'+i]&&b.question===f['题库题干'+i]&&String(b.version)===f['题库版本'+i]&&selected[0].groupId===f['题库课程组'+i]);
  const numbers=Array.from({length:count},(_,i)=>i+1);
  const total=numbers.reduce((n,i)=>n+units(f['分值'+i]),0);
  function remove(index:number){
   const next={...f};
   for(let i=index;i<=count;i++){
-   for(const label of ['题型','题目','分值','参考答案','解析','选项','题库','题库题干','题库版本','题库课程组']){
+   for(const label of questionFields){
     if(i<count&&f[label+(i+1)]!==undefined)next[label+i]=f[label+(i+1)];
     else delete next[label+i];
    }
@@ -51,40 +54,52 @@ export function BatchForm({me,course,sync,back}:{me:Me;course:TeachingCourse;syn
  }
  function send(){
   if(!selected.length)return warn('请至少选择一个教学班。');
-  if(!f.作业标题?.trim())return warn('请填写作业标题。');
+  if(!f.作业标题?.trim())return warn('请填写'+kind+'标题。');
   if(total!==10000)return warn('请将各题分值调整至总分 100 分。');
   const questions:AssignmentQuestionInput[]=[];
+  let structured=kind==='测验';
   for(const i of numbers){
    const max=Number(f['分值'+i]);
    if(f['题库'+i]){
     const q=chosen(i);
     if(!q)return warn('第 '+i+' 题不适用于全部所选班级，请重新选题。');
+    if(q.type)structured=true;
     questions.push({max,question:q.question,sourceQuestion:{id:q.id,version:q.version}});
     continue;
    }
-   const type=f['题型'+i] as AssignmentItem['type'],question=f['题目'+i]?.trim();
-   if(!question)return warn('请填写第 '+i+' 题的题目。');
-   const choices=type==='单选题'||type==='多选题'?options(f['选项'+i]||''):undefined;
-   if(choices&&(choices.length<2||choices.length>20||new Set(choices).size!==choices.length||choices.some(v=>v.length>200)))
-    return warn('第 '+i+' 题需要 2 到 20 个不同选项，每项最多 200 字。');
-   questions.push({max,type,question,options:choices,referenceAnswer:f['参考答案'+i]?.trim(),explanation:f['解析'+i]?.trim()});
+   const item=manualQuestion(f,i,max);
+   if(typeof item==='string')return warn(item);
+   if(item.blankCount||!legacyTypes.includes(item.type))structured=true;
+   questions.push(item);
+  }
+  if(structured){
+   const legacy=questions.findIndex(q=>q.type!=='排序题'&&(q.options?.length??0)>6);
+   if(legacy!==-1)return warn('第 '+(legacy+1)+' 题沿用旧草稿的选项。新版试卷中的选择题最多 6 项，请调整后再发布。');
   }
   const targets=selected.map(c=>({courseId:c.id,rosterVersion:c.rosterVersion,bankVersion:c.bankVersion}));
-  void sync.send(target,f,{kind:'batch',body:{title:f.作业标题.trim(),questions,targets,dueAt:f.截止时间?dateValue(f.截止时间):undefined}});
+  void sync.send(target,f,{kind:'batch',body:{title:f.作业标题.trim(),questions,targets,dueAt:f.截止时间?dateValue(f.截止时间):undefined,
+   ...(structured?{paperVersion:2,kind}:{})}});
  }
  return <section className="rt-panel">
   <Back back={back}/><h2>布置作业</h2>
   <form onSubmit={e=>{e.preventDefault();send()}}>
-   <div className="rt-pair">
-    <label>作业标题<input required maxLength={120} value={f.作业标题??''} onChange={e=>change({作业标题:e.target.value})}/></label>
+   <div className="rt-batch-title">
+    <label>任务类型<select aria-label="任务类型" value={kind} onChange={e=>change({任务类型:e.target.value})}>
+     <option>作业</option><option>测验</option>
+    </select></label>
+    <label>{kind}标题<input required maxLength={120} value={f.作业标题??''} onChange={e=>change({作业标题:e.target.value})}/></label>
     <label>截止时间（本地时间，可选）<input type="datetime-local" value={f.截止时间??''} onChange={e=>change({截止时间:e.target.value})}/></label>
    </div>
+   {kind==='测验'&&<small>本测验由教师逐题批阅，并在确认后发布成绩。</small>}
    <fieldset><legend>教学班</legend>
     <div className="rt-row">{me.courses.map(c=><label className="rt-choice" key={c.id}>
      <input type="checkbox" checked={selected.includes(c)} disabled={c.phase==='已结束'}
       onChange={e=>change({['班级'+c.id]:e.target.checked?'1':'0'})}/>{courseLabel(c)}{c.phase==='已结束'&&'（已结束）'}
     </label>)}</div>
    </fieldset>
+   {selected.some(c=>c.questions.length>0)&&<small>
+    校方题库只读。仅可选用所选教学班共同开放给作业和测验的同版本题目，包含 {bank.length} 道题。自测题不在此列。
+   </small>}
    {numbers.map(i=><fieldset key={i}>
     <legend>第 {i} 题</legend>
     <div className="rt-row">
@@ -94,40 +109,25 @@ export function BatchForm({me,course,sync,back}:{me:Me;course:TeachingCourse;syn
      }}>
       <option value="">自行命题</option>
       {f['题库'+i]&&!chosen(i)&&<option value="invalid" disabled>请重新选题</option>}
-      {bank.map(q=><option key={q.id} value={'bank:'+q.id}>题库 · {q.question}</option>)}
+      {bank.map(q=><option key={q.id} value={'bank:'+q.id}>题库 · {q.type&&q.type!=='单选题'&&q.type+' · '}{q.question}</option>)}
      </select></label>
-     {!f['题库'+i]&&<label>第 {i} 题题型<select value={f['题型'+i]} onChange={e=>change({['题型'+i]:e.target.value})}>
-      {questionTypes.map(type=><option key={type} value={type}>{type}</option>)}
+     {!f['题库'+i]&&<label>第 {i} 题题型<select aria-label={'第 '+i+' 题题型'} value={f['题型'+i]} onChange={e=>change({['题型'+i]:e.target.value,
+      ['编辑版本'+i]:'2',...(e.target.value==='填空题'?{['空数'+i]:f['空数'+i]??'1'}:{})})}>
+      {assignmentTypes.map(type=><option key={type} value={type}>{type}</option>)}
      </select></label>}
      <label>第 {i} 题分值<input type="number" required min="0.01" max="100" step="0.01" value={f['分值'+i]} onChange={e=>change({['分值'+i]:e.target.value})}/></label>
      {count>1&&<button type="button" onClick={()=>remove(i)}><Trash2/>删除第 {i} 题</button>}
     </div>
-    {!f['题库'+i]&&<>
-     <label>第 {i} 题题目<textarea required maxLength={6000} value={f['题目'+i]} onChange={e=>change({['题目'+i]:e.target.value})}/></label>
-     {['单选题','多选题'].includes(f['题型'+i])&&<label>第 {i} 题选项（每行一项）<textarea required value={f['选项'+i]??''} onChange={e=>change({['选项'+i]:e.target.value})}/></label>}
-     <div className="rt-pair">
-      <label>第 {i} 题参考答案<textarea maxLength={6000} value={f['参考答案'+i]??''} onChange={e=>change({['参考答案'+i]:e.target.value})}/></label>
-      <label>第 {i} 题解析<textarea maxLength={2000} value={f['解析'+i]??''} onChange={e=>change({['解析'+i]:e.target.value})}/></label>
-     </div>
-    </>}
+    {f['题库'+i]?<p className="rt-copy">校方题库 · 版本 {f['题库版本'+i]}　{f['题库题干'+i]}</p>:<QuestionEditor f={f} i={i} change={change}/>}
    </fieldset>)}
    {warning&&<p role="alert">{warning}</p>}
    <div className="rt-row rt-end">
     <button type="button" disabled={count>=100} onClick={()=>change(rebalance({...f,...blankQuestion(count+1)},count+1))}><Plus/>添加题目</button>
     <span>共 {total/100} 分 · {selected.length} 个班</span>
-    <button className="rt-primary" disabled={sync.busy||!!row?.attempt||!!sync.storageError}>发布作业</button>
+    <button className="rt-primary" disabled={sync.busy||!!row?.attempt||!!sync.storageError}>发布{kind}</button>
    </div>
   </form>
  </section>;
-}
-
-function Answer({item,index,value,edit}:{item:AssignmentItem;index:number;value:string;edit:(answer:string)=>void}){
- if(!item.options?.length)return <label>第 {index} 题答案<textarea aria-label={'第 '+index+' 题答案'} required maxLength={6000} value={value} onChange={e=>edit(e.target.value)}/></label>;
- const many=item.type==='多选题',choices=multiAnswer(value);
- return <div className="rt-options">{item.options.map(option=><label key={option} className="rt-choice">
-  <input type={many?'checkbox':'radio'} name={item.id} required={!many} checked={many?choices.includes(option):value===option}
-   onChange={e=>edit(!many?option:JSON.stringify(e.target.checked?[...choices,option]:choices.filter(c=>c!==option)))}/>{option}
- </label>)}</div>;
 }
 
 function Deadline({sync,work}:{sync:Sync;work:WorkDetail}){
@@ -149,12 +149,14 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
  const [warning,warn]=useState('');
  const teacher=me.role==='教师端';
  const grading=teacher&&work.status==='待批阅',publishing=teacher&&work.status==='待发布';
+ const visibleGrade=teacher||work.status==='已发布';
  const pending=me.role==='学生端'&&work.status==='待提交';
  const course=me.courses.find(c=>c.id===work.courseId);
  const issue=pending&&submissionIssue(course&&{teachingStatus:course.phase},work.dueAt);
  const submitting=pending&&!issue;
  const target:Target={key:'work:'+work.assignmentId+':'+work.id+':'+work.revision,courseId:work.courseId,workId:work.id,assignmentId:work.assignmentId,label:work.title+' · '+work.studentName};
  const row=sync.rows[target.key],f:Fields=row?.fields??{};
+ const complete=submitting?work.items.map((item,i)=>validItemAnswer(item,f['答案'+(i+1)]?.trim())):[];
  const review=teacher?checkedGrade(work,f):undefined;
  const locked=!sync.ready||sync.busy||!!row?.attempt||!!sync.storageError||(publishing&&!review);
  const field=(key:string,value:string)=>{warn('');sync.edit(target,{...f,[key]:value})};
@@ -168,7 +170,7 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
     if(!validItemAnswer(item,answer))return warn('请完成第 '+(index+1)+' 题。');
     answers[item.id]=answer;
    }
-   void sync.send(target,f,{kind:'submit',workId,body:{expectedRevision,answers}});
+   void sync.send(target,f,{kind:'submit',workId,body:{expectedRevision,answers,...(work.paperVersion===2?{paperVersion:2}:{})}});
   }else if(grading){
    if(!review)return warn('请检查逐题得分并为扣分题填写评语。');
    void sync.send(target,f,{kind:'grade',workId,body:review.body});
@@ -178,27 +180,48 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
  }
  return <section className="rt-panel">
   <Back back={back}/>
-  <div className="rt-row rt-end"><h2>{work.title}</h2><span className="rt-status">{work.status}</span></div>
+  <div className="rt-row rt-end"><h2>{work.title}</h2><span className="rt-status">{work.kind==='测验'&&'测验 · '}{work.status}</span></div>
   <p>{work.studentName} · {work.studentId}　截止时间 {displayTime(work.dueAt)}{work.submittedAt&&'　提交时间 '+displayTime(work.submittedAt)}</p>
   {teacher&&work.status==='待提交'&&<Deadline sync={sync} work={work}/>}
-  {work.score!==undefined&&<h3>总分 {work.score} / 100</h3>}
-  {work.comment&&<p className="rt-copy">总评　{work.comment}</p>}
+  {visibleGrade&&work.score!==undefined&&<h3>总分 {work.score} / 100</h3>}
+  {visibleGrade&&work.comment&&<p className="rt-copy">总评　{work.comment}</p>}
   {issue&&<p role="status">{issue}</p>}
   {grading&&<AssignmentAI me={me} work={work} fields={f} disabled={locked||!online} revalidate={revalidate}
    adopt={(fields,signal)=>{warn('');return sync.editIfCurrent(target,fields,signal)}}/>}
   <form onSubmit={e=>{e.preventDefault();send()}}>
+   {submitting&&work.items.length>1&&<div className="rt-row">
+    <strong>已作答 {complete.filter(Boolean).length} / {work.items.length} 题</strong>
+    {work.items.map((q,index)=>{
+     const i=index+1,marked=f['复查'+i]==='是';
+     return <button type="button" key={q.id} aria-label={'跳至第 '+i+' 题'+(complete[index]?'，已作答':'，未作答')+(marked?'，待复查':'')}
+      onClick={()=>document.getElementById('rt-question-'+q.id)?.focus()}>{i}{complete[index]?' ✓':''}{marked?' ⚑':''}</button>;
+    })}
+   </div>}
    {work.items.map((q,index)=>{
-    const i=index+1;
-    return <fieldset key={q.id}><legend>第 {i} 题 · {q.type} · {q.max} 分</legend>
+    const i=index+1,visibleAnswer=teacher||visibleGrade&&q.releaseAnswer;
+    return <fieldset key={q.id} id={'rt-question-'+q.id} tabIndex={-1}><legend>第 {i} 题 · {q.type} · {q.max} 分</legend>
+     {q.materialText&&<p className="rt-copy">材料　{q.materialText}</p>}
      <p className="rt-copy">{q.question}</p>
-     {submitting?<Answer item={q} index={i} value={f['答案'+i]??''} edit={v=>field('答案'+i,v)}/>:<>
+     {submitting?<QuestionAnswer item={q} index={i} value={f['答案'+i]??''} edit={v=>field('答案'+i,v)}/>:<>
       {q.options&&<ol>{q.options.map(v=><li key={v}>{v}</li>)}</ol>}
+      {q.matchingLeft&&q.matchingRight&&<div className="rt-pair">
+       <div>左侧项目<ul>{q.matchingLeft.map(v=><li key={v}>{v}</li>)}</ul></div>
+       <div>可选匹配项<ul>{q.matchingRight.map(v=><li key={v}>{v}</li>)}</ul></div>
+      </div>}
       <p className="rt-copy">作答　{formatItemAnswer(q,q.answer)||'尚未作答'}</p>
      </>}
-     {q.referenceAnswer&&<p className="rt-copy">参考答案　{q.referenceAnswer}</p>}
-     {q.explanation&&<p className="rt-copy">解析　{q.explanation}</p>}
-     {q.awarded!==undefined&&<strong>得分 {q.awarded} / {q.max}</strong>}
-     {q.comment&&<p className="rt-copy">评语　{q.comment}</p>}
+     {submitting&&work.items.length>1&&<label className="rt-choice">
+      <input type="checkbox" checked={f['复查'+i]==='是'} onChange={e=>field('复查'+i,e.target.checked?'是':'否')}/>标记第 {i} 题，稍后复查
+     </label>}
+     {visibleAnswer&&q.referenceAnswer&&<p className="rt-copy">参考答案　{q.referenceAnswer}</p>}
+     {teacher&&q.blankAnswers?.some(row=>row.length>1)&&<div>
+      <small>各空可接受的答案（仅教师可见）</small>
+      <ol>{q.blankAnswers.map((row,n)=><li key={n}>{row.join(' / ')}</li>)}</ol>
+     </div>}
+     {teacher&&q.tolerance!==undefined&&<small>绝对容差　{q.tolerance}</small>}
+     {visibleAnswer&&q.explanation&&<p className="rt-copy">解析　{q.explanation}</p>}
+     {visibleGrade&&q.awarded!==undefined&&<strong>得分 {q.awarded} / {q.max}</strong>}
+     {visibleGrade&&q.comment&&<p className="rt-copy">评语　{q.comment}</p>}
      {grading&&<>
       <div className="rt-pair">
        <label>第 {i} 题得分<input type="number" required min="0" max={q.max} step="0.01" value={f['得分'+i]??''} onChange={e=>field('得分'+i,e.target.value)}/></label>
@@ -217,7 +240,7 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
    {publishing&&(review?<p>发布后，学生将看到总分、逐题得分、评语和总评。</p>:<p role="alert">批阅记录与总分不一致，请刷新后核对。</p>)}
    {warning&&<p role="alert">{warning}</p>}
    {(submitting||grading||publishing)&&<button className="rt-primary" disabled={locked}>
-    {submitting?'提交作业':grading?'保存批阅':'发布成绩'}
+    {submitting?'提交'+(work.kind??'作业'):grading?'保存批阅':'发布成绩'}
    </button>}
   </form>
  </section>;

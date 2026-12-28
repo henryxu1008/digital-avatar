@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {
- assignmentReviewItems,matchesAssignmentQuestion,parseAssignmentQuestion,parseAssignmentAdvice,
+ assignmentReviewItems,hasObjectiveReference,matchesAssignmentQuestion,parseAssignmentQuestion,parseAssignmentAdvice,
 } from '../shared/assignment-review.mjs';
+import {assignmentTypes} from '../shared/question-types.ts';
+import {reviewBatches} from '../src/remote-teaching/assignment-advice.ts';
 
 const first=randomUUID(),second=randomUUID(),third=randomUUID();
 const work={studentId:'S001',studentName:'学生甲',studentNumber:'20240801',title:'内部作业名',items:[
@@ -99,4 +101,100 @@ test('reject ambiguous, foreign, malformed and wholly unusable responses',()=>{
   assert.equal(parseAssignmentAdvice(raw,question),null);
  assert.equal(parseAssignmentAdvice(encode([one,two]),encode([original[0]])),null);
  assert.equal(parseAssignmentAdvice(encode([one]),'invalid'),null);
+});
+
+test('old receipt inputs keep the exact serialized fields and order, including free-text blanks',()=>{
+ const payload=encode(assignmentReviewItems({...work,paperVersion:1,items:[
+  work.items[1],{id:third,type:'填空题',max:30,question:'写两个词',answer:'["一","二"]'}
+ ]}));
+ assert.equal(payload,'{"items":[{"itemId":"'+second+'","type":"多选题","question":"请选择","max":29.75,'+
+  '"options":["甲","乙","[已隐去]"],"referenceAnswer":"甲和乙","answer":"乙、甲"},'+
+  '{"itemId":"'+third+'","type":"填空题","question":"写两个词","max":30,"answer":"[\\"一\\",\\"二\\"]"}]}');
+ assert.equal(JSON.stringify(parseAssignmentQuestion(payload)),payload);
+});
+
+const structured={...work,paperVersion:2,items:[
+ {type:'单选题',options:['春','秋'],answer:'秋',referenceAnswer:'春'},
+ {type:'多选题',options:['东','西'],answer:'["西","东"]',referenceAnswer:'东、西'},
+ {type:'判断题',options:['正确','错误'],answer:'错误',referenceAnswer:'错误'},
+ {type:'填空题',blankCount:2,blankAnswers:[['数据','私有别名'],['分析']],answer:'["采样","学生甲"]',referenceAnswer:'数据；分析'},
+ {type:'简答题',answer:'先检查输入',referenceAnswer:'检查输入和输出'},
+ {type:'论述题',answer:'说明实验依据'},
+ {type:'案例分析题',answer:'案例体现了差异'},
+ {type:'排序题',options:['发布','复核'],answer:'["复核","发布"]',referenceAnswer:'复核 → 发布'},
+ {type:'连线题',matchingLeft:['城市','学生甲'],matchingRight:['S001','上海'],answer:'["上海","S001"]',
+  referenceAnswer:'城市 → 上海；学生甲 → S001'},
+ {type:'计算题',tolerance:0,answer:'共 2 组，2 × 3 = 6',referenceAnswer:'6'},
+ {type:'材料分析题',materialText:'根据图表判断。\n联系人 学生甲 S001@example.edu.cn 138-0013-8000',answer:'甲组平均值较高'},
+ {type:'其他',answer:'补充说明'},
+].map((q,i)=>({id:randomUUID(),max:i===11?12:8,question:'请作答',explanation:'内部解析',...q}))};
+const preview=assignmentReviewItems(structured);
+const find=type=>preview.find(row=>row.type===type);
+
+test('all paper types round-trip exactly, with masked material and matching columns and no private aliases',()=>{
+ const payload=encode(preview);
+ assert.deepEqual(preview.map(q=>q.type),assignmentTypes);
+ assert.equal(JSON.stringify(parseAssignmentQuestion(payload)),payload);
+ assert.ok(matchesAssignmentQuestion(structured,payload));
+ assert.doesNotMatch(payload,/学生甲|S001|138-0013|example|私有别名|blankAnswers|内部解析/);
+ assert.equal(find('填空题').blankCount,2);
+ assert.equal(find('填空题').answer,'采样；[已隐去]');
+ assert.equal(find('排序题').answer,'复核 → 发布');
+ const matching=find('连线题');
+ assert.deepEqual(matching.matchingLeft,['城市','[已隐去]']);
+ assert.deepEqual(matching.matchingRight,['[已隐去]','上海']);
+ assert.equal(matching.answer,'城市 → 上海；[已隐去] → [已隐去]');
+ assert.equal(find('计算题').tolerance,0);
+ assert.equal(find('材料分析题').materialText,'根据图表判断。\n联系人 [已隐去] [已隐去] [已隐去]');
+ assert.deepEqual(structured.items.filter(hasObjectiveReference).map(q=>q.type),
+  ['单选题','多选题','判断题','填空题','排序题','连线题','计算题']);
+ assert.equal(hasObjectiveReference({type:'计算题'}),false);
+ assert.equal(hasObjectiveReference(work.items[2]),false);
+});
+
+test('only the submitted answer may be masked, without changing the structure, tolerance or reference',()=>{
+ for(const [type,patch] of [
+  ['连线题',{matchingLeft:['城市','学生甲']}],['连线题',{matchingRight:['上海','[已隐去]']}],
+  ['连线题',{matchingRight:undefined}],['排序题',{options:['复核','发布']}],['填空题',{blankCount:1}],
+  ['填空题',{blankAnswers:[['采样'],['分析']]}],['计算题',{tolerance:0.1}],['计算题',{tolerance:undefined}],
+  ['材料分析题',{materialText:'少了一段材料'}],['材料分析题',{materialText:undefined}],
+  ['排序题',{answer:'发布 → 复核'}],['计算题',{referenceAnswer:'7'}]
+ ])assert.equal(matchesAssignmentQuestion(structured,encode([{...find(type),...patch}])),false,type);
+ for(const [type,patch] of [
+  ['连线题',{matchingRight:['上海']}],['排序题',{options:undefined}],['填空题',{blankCount:0}],
+  ['计算题',{tolerance:-1}],['论述题',{blankCount:1}],['材料分析题',{materialText:'字'.repeat(6001)}]
+ ])assert.equal(parseAssignmentQuestion(encode([{...find(type),...patch}])),null,type);
+ const calc=find('计算题'),edited={...calc,answer:'[已隐去]2 × 3 = 6'};
+ assert.ok(matchesAssignmentQuestion(structured,encode([edited])));
+ const result={...one,itemId:calc.itemId,evidence:'2 × 3 = 6',score:7};
+ assert.deepEqual(parseAssignmentAdvice(encode([result]),encode([edited])),{items:[result]});
+ assert.equal(parseAssignmentAdvice(encode([{...result,evidence:'共 2 组'}]),encode([edited])),null);
+ for(const [type,evidence] of [['连线题','城市 → 上海'],['排序题','复核 → 发布'],['填空题','采样'],['材料分析题','甲组平均值']]){
+  const row=find(type),advice={...result,itemId:row.itemId,evidence};
+  assert.deepEqual(parseAssignmentAdvice(encode([advice]),encode([row])),{items:[advice]});
+  assert.equal(parseAssignmentAdvice(encode([{...advice,evidence:'根据图表判断'}]),encode([row])),null);
+ }
+});
+
+test('a complete 12000-character preview fits, but one extra material character skips that entire question',()=>{
+ const row={...find('材料分析题'),question:'题'.repeat(6000),materialText:''};
+ row.materialText='材'.repeat(12000-encode([row]).length);
+ const oversized={...row,itemId:randomUUID(),materialText:row.materialText+'料'};
+ const other=find('案例分析题');
+ assert.equal(encode([row]).length,12000);
+ assert.deepEqual(reviewBatches([row,oversized,other],{}),{
+  groups:[encode([row]),encode([other])],skipped:[oversized.itemId]
+ });
+});
+
+test('fixed matching labels and generated separators cannot stand in for a masked student answer',()=>{
+ for(const [type,evidence,answer] of [
+  ['连线题','城市','城市 → [已隐去]；[已隐去] → [已隐去]'],
+  ['填空题','；','[已隐去]；[已隐去]'],
+  ['排序题','→','[已隐去] → [已隐去]'],
+ ]){
+  const row=find(type),advice={...one,itemId:row.itemId,score:6,evidence};
+  assert.equal(parseAssignmentAdvice(encode([advice]),encode([row])),null);
+  assert.equal(parseAssignmentQuestion(encode([{...row,answer}])),null);
+ }
 });
