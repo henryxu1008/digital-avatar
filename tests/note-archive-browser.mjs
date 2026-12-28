@@ -121,6 +121,25 @@ try{
    local:await (await chatFiles.readChatAttachment(attachments[0].id)).text()};
  },fixture);
  assert.deepEqual(noteChecks,{oldMissing:5,oldBound:true,missing:0,bytes:Array.from({length:5},(_,i)=>'笔记附件 '+i),one:true,shared:true,sharedBytes:'共享附件',local:'wrong local bytes'});
+ // Removing one saved note releases only that note's reference. Its
+ // restored sibling references the same immutable upload.
+ const noteUI=await noteDest.newPage();
+ await noteUI.goto(origin+'/fixture');
+ await noteUI.evaluate(session=>sessionStorage.setItem(session,'S001'),SESSION_KEY);
+ await noteUI.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习笔记'));
+ const card=noteUI.locator('.ln-note').filter({hasText:'one'});
+ await card.getByRole('button',{name:'更多操作 one',exact:true}).click();
+ noteUI.once('dialog',d=>d.accept());
+ await card.getByRole('button',{name:'删除',exact:true}).click();
+ await noteUI.getByText('笔记已删除',{exact:true}).waitFor();
+ const survived=await noteTarget.evaluate(async()=>{
+  const {store,issue}=await repo.openLocalProject();
+  if(issue)throw Error(issue);
+  const items=store.personal.S001.learningNotes,sibling=items.find(n=>n.id==='five');
+  return [!items.some(n=>n.id==='one'),await (await chatFiles.readChatAttachment(sibling.attachments[0].id)).text()];
+ });
+ assert.deepEqual(survived,[true,'笔记附件 0']);
+ await noteUI.close();
  // The older unframed Store JSON has no attachment frames. Even a
  // colliding local file with matching metadata cannot be accepted as
  // an imported note attachment, and confirmation reports missing files.
