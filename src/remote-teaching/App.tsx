@@ -360,7 +360,7 @@ export default function App(){
    if(lastActor.current&&lastActor.current!==actor)writeView(next,readTeachingView(next,null),true);
    lastActor.current=actor;
    // Keep an unchanged identity and the active form mounted during polling.
-   setMe(previous=>quiet&&JSON.stringify(previous)===JSON.stringify(next)?previous:next);
+   setMe(previous=>JSON.stringify(previous)===JSON.stringify(next)?previous:next);
    setTick(n=>n+1);setOnline(true);setDisconnected(false);setError('');
   }).catch(e=>{
    if(controller.signal.aborted)return;
@@ -372,7 +372,7 @@ export default function App(){
  useEffect(()=>{
   document.title=mode==='campus'?'作业与测验':'教学工作台';
   const offline=()=>setOnline(false);
-  const focus=()=>{if(navigator.onLine)refresh()};
+  const focus=()=>{if(navigator.onLine)reload(true)};
   const visibility=()=>{if(document.visibilityState==='visible')focus()};
   refresh();
   const timer=window.setInterval(()=>{

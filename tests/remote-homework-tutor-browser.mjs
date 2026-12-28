@@ -80,6 +80,11 @@ test('campus tutoring uses one authorized homework item and private course histo
   const attach=field(first,'附上本题作答');
   assert.equal(await attach.isChecked(),false);
   await field(first,'辅导问题').fill(question);
+  // A focus-triggered identity read must leave the unsubmitted tutor
+  // input mounted. No model request is needed for this check.
+  await first.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await first.waitForTimeout(500);
+  assert.equal(await field(first,'辅导问题').inputValue(),question);
   if(i)await attach.check();
   const send=button(first,'发送辅导问题');
   if(!i){
