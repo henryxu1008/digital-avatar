@@ -111,6 +111,22 @@ try{
  // deliberately recovers the exact same committed intent first.
  for(const [newer,count,trailing] of [[false,1,false],[false,2,false],[false,2,true],[true,2,false]]){
   assert.equal(await open(a),null);
+  if(!newer)await a.evaluate(async()=>{
+   // The storage event can arrive while the writer is still waiting.
+   // Replacing its session after it has acknowledged this exact receipt
+   // would break any flush already in progress.
+   window.hydrations=0;
+   window.stopWatch=repo.watchProject(()=>{},()=>{},async()=>{hydrations++});
+   await repo.flushLearningWrites();
+   window.cleaned=new Promise(resolve=>{
+    function listener(e){
+     if(e.key!==key||JSON.parse(e.newValue)?.__learning.pending)return;
+     window.removeEventListener('storage',listener);
+     resolve(true);
+    }
+    window.addEventListener('storage',listener);
+   });
+  });
   const intent=await a.evaluate(async({count,trailing})=>{
    const pointer=JSON.parse(localStorage.getItem(key)).__learning;
    const start=(await db.readChanges(pointer.space,[])).head.sequence;
@@ -152,6 +168,7 @@ try{
   assert.equal(recovered.last,intent.id);
   assert.equal(recovered.sequence,intent.start+count);
   assert.equal(recovered.name,intent.name);
+  if(!newer)await a.evaluate(()=>cleaned);
   const result=await a.evaluate(async()=>{
    resumeWriter();
    let status='ok';
@@ -159,6 +176,7 @@ try{
    const raw=localStorage.getItem(key),p=JSON.parse(raw).__learning;
    return {status,raw,sequence:(await db.readChanges(p.space,[])).head.sequence};
   });
+  if(!newer)assert.equal(await a.evaluate(()=>{stopWatch();return hydrations}),0);
   assert.equal(result.raw,recovered.raw);
   assert.equal(result.status,newer?'conflict':'ok');
   assert.equal(result.sequence,intent.start+count+Number(trailing));

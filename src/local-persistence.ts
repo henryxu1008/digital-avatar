@@ -571,11 +571,16 @@ export function watchProject(receive:(store:Store)=>void,issue:(kind:Issue)=>voi
    if(localStorage.getItem(STORE_KEY)!==e.newValue||before?.raw===e.newValue)return;
    if(!before||before.failure||!e.newValue)throw new StoreConflict();
    const raw=e.newValue;
+   // A peer may have cleaned our journal while our write was waiting.
+   // Once the receipt is acknowledged, this event describes our current
+   // view. Reloading it would invalidate the writer's in-flight flush.
+   const obsolete=()=>session!==before||before.raw===raw||localStorage.getItem(STORE_KEY)!==raw;
    await before.tail;
+   if(obsolete())return;
    if(before.failure)throw new StoreConflict();
    await hydrate(raw);
    await lock(async()=>{
-    if(session!==before||localStorage.getItem(STORE_KEY)!==raw)return;
+    if(obsolete())return;
     const fresh=await load(raw,undefined,before.scope.actor,before.scope.directory?.mode);
     if(session!==before||before.failure)return;
     session=fresh;receive(fresh.view);
