@@ -412,9 +412,11 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   finally{promptWrite.current=false;if(mounted.current)setPromptPublishing(false)}
  }
  function updateClassroomPrompt(index:number,field:'label'|'prompt',value:string){
+  if(promptWrite.current)return;
   setCustomTeachingPrompts(current=>{const stored=current,rows=defaultAnswerPrompts.map((fallback,i)=>classroomPromptParts(stored[i]||fallback,i));const next=rows.map((row,i)=>i===index?{...row,[field]:value}:row);const values=next.map(row=>`${row.label}|||${row.prompt}`);rememberPromptDraft(values);return values });
  }
  function applyGeneratedClassroomPrompts(value:string){
+  if(promptWrite.current)return;
   const prompts=parseGeneratedClassroomPrompts(value);
   if(prompts.length!==3){setFeedback('这次回复没有按三条快捷问题格式返回，请继续手动编辑右侧内容或重新生成。');return}
   const values=prompts.map(item=>`${item.label}|||${item.prompt}`);rememberPromptDraft(values);setCustomTeachingPrompts(values);
@@ -880,7 +882,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
          {m.teachingResult.citations.map((h,i)=><button key={i} onClick={()=>setPreview({name:h.material,label:h.label})}>来源 {i+1} · {h.label}</button>)}
           {m.mode==='学情分析'&&(()=>{const target=studyInsightInterventionTarget(m,store,relatedCourses);return target?<button type="button" className="primary" onClick={()=>openStudyIntervention({courseId:target.courseId,studentId:target.studentId,point:'本课程重点与待复习内容',message:m.a,materials:[...m.sources,...(m.teachingResult?.citations||[]).map(hit=>hit.material)]})}>发起干预</button>:null})()}
           {!studyInsightOnly(m)&&savedDraft?.chatTime!==m.time&&<button type="button" onClick={()=>openTeachingMessageDraft(m)}>{m.teachingResult?.lesson&&m.teachingResult.lesson!==m.a?'编辑学生学习资料':m.mode===scene['备课']&&m.teachingResult?.review?'编辑备课核查报告':'编辑这条 AI 回答'}</button>}
-         {m.mode===scene['答疑']&&m.q.startsWith(classroomPromptGenerationPrefix)&&<button type="button" onClick={()=>applyGeneratedClassroomPrompts(m.teachingResult?.answer||m.a)}>填入右侧三条问题</button>}
+         {m.mode===scene['答疑']&&m.q.startsWith(classroomPromptGenerationPrefix)&&<button type="button" disabled={promptPublishing} onClick={()=>applyGeneratedClassroomPrompts(m.teachingResult?.answer||m.a)}>填入右侧三条问题</button>}
          {m.mode===scene['答疑']&&<button type="button" onClick={()=>onCreateQA({question:m.q.slice(0,300),answer:m.teachingResult?.answer||m.a,source:m.teachingResult?.citations.map(hit=>hit.material+' · '+hit.label).join('；')||m.sources.join('；')||'教学工作台 AI 答疑',courseId:course.id})}>加入问答库</button>}
          {m.mode===scene['出题']&&!m.teachingResult.quizzes.length&&<button type="button" onClick={()=>openQuizReview(m.time)}>整理题目并加入题库</button>}
          {m.mode===scene['批阅']&&m.homeworkWorkId!==undefined&&(()=>{const status=scopedState(store,user).works.find(work=>work.id===m.homeworkWorkId)?.status,submitted=status==='待发布'||status==='已发布';return <button type="button" className="primary" disabled={submitted} onClick={()=>aiReviewDraft?.sourceTime===m.time?setAIReviewDraft(null):submitAIReview(m)}>{submitted?'已提交批阅':aiReviewDraft?.sourceTime===m.time?'收起批阅草稿':'提交批阅'}</button>})()}

@@ -29,6 +29,8 @@ try{
  p.learningArtifacts=[{id:'lesson-edit',sourceId:'saved',kind:'教学产物',artifactType:'教案',title:'测试完整教案',courseId:1,courseName:seed.courses[0].name,materials:[],createdAt:stamp,content:'原始教案完整正文'}];
  p.generalChats=[{id:'teacher-chat',title:'教师历史',updatedAt:stamp,messages:Array.from({length:40},(_,i)=>({id:'m'+i,role:i%2?'assistant':'user',text:i===39?'最近完整历史回答':i===38?'原问题全文 '+ '问题'.repeat(130):'历史 '+i}))}];
  p.courseTeachingPrompts={'1':['第一条|||教师已编辑第一题','第二条|||教师已编辑第二题','第三条|||教师已编辑第三题']};
+ p.courseChats=[{courseId:1,time:1798416000000,q:'为学生端生成三条课堂答疑快捷问题：测试历史',
+  a:'生成一|||新问题一\n生成二|||新问题二\n生成三|||新问题三',mode:'课堂答疑',sources:[seed.courses[0].materials[0]],teachingResult:{answer:'生成一|||新问题一\n生成二|||新问题二\n生成三|||新问题三',quizzes:[],citations:[]}}];
  await page.evaluate(({seed,key,session})=>{
   localStorage.setItem(key,JSON.stringify(seed));sessionStorage.setItem(session,'T001');
   sessionStorage.setItem('teacher-free-conversation:T001','teacher-chat');
@@ -127,7 +129,24 @@ try{
  assert.equal((saved.personal.T001.learningNotes??[]).filter(n=>n.studentPrompts?.length===3).length,0);
  await button(workspace,'教学工具').click();
  await workspace.getByRole('button',{name:/^AI 教学 一键生成/}).click();
+ // A history-generated set is another draft input, not a concurrent
+ // writer. It must be unavailable while a previous publish is pending.
+ await page.evaluate(()=>{
+  const request=navigator.locks.request.bind(navigator.locks);
+  navigator.locks.request=(name,options,...args)=>{
+   if(typeof name==='string'&&name.endsWith(':migration')){
+    navigator.locks.request=request;window.publishPaused=true;
+    return new Promise(resolve=>{window.releasePublish=()=>resolve(request(name,options,...args))});
+   }
+   return request(name,options,...args);
+  }
+ });
  await button(workspace,'同步到学生端').click();
+ await page.waitForFunction(()=>window.publishPaused);
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='填入右侧三条问题'&&b.disabled));
+ assert.equal(await button(workspace,'填入右侧三条问题').isDisabled(),true);
+ assert.equal(await workspace.getByLabel('学生快捷问题名称 1',{exact:true}).isDisabled(),true);
+ await page.evaluate(()=>window.releasePublish());
  await page.getByText('课堂答疑快捷问题已更新到学生端。',{exact:true}).waitFor();
  saved=await readPersistedStore(page);
  const note=saved.personal.T001.learningNotes.find(n=>n.studentPrompts?.length===3);
