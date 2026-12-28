@@ -53,7 +53,8 @@ export function AssignmentAI({me,work,fields,adopt,disabled,revalidate}:Props){
  const [open,toggle]=useState(false),[modelId,choose]=useState<number>();
  const {catalog,models}=useReviewModels(open),model=models.find(m=>m.modelId===modelId)??models[0];
  const [history,setHistory]=useState<Entry[]>([]),[message,show]=useState(''),[progress,report]=useState('');
- const [edits,change]=useState<Fields>({}),[omit,exclude]=useState<string[]>([]);
+ const [edits,change]=useState<Fields>({}),[omit,exclude]=useState(()=>work.items
+  .filter((q,i)=>q.options?.length&&q.referenceAnswer||fields['得分'+(i+1)]||fields['评语'+(i+1)]).map(q=>q.id));
  const operation=useRef<AbortController|null>(null);
  const items=useMemo(()=>open?assignmentReviewItems(work):[],[open,work]);
  const paper={me,work,items},busy=!!progress;
@@ -153,7 +154,7 @@ export function AssignmentAI({me,work,fields,adopt,disabled,revalidate}:Props){
   {!open&&<small>{progress||(history.length?'展开核对本卷建议。':'由教师逐题采纳，保存前仅写入本机草稿。')}</small>}
   {open&&<>
    {!catalog?<small>正在读取教学模型…</small>:!model?<p>暂无可用的教学模型，可继续手工批阅。</p>:<>
-    <p>勾选题目后检查下方预览。请核查自动脱敏结果，选中作答中的个人信息并隐去。其他内容含隐私时请取消勾选。每题使用独立编号，AI 仅收到所选题目的预览内容。</p>
+    <p>勾选需要辅助的题目。已填写批阅内容或带参考答案的选择、判断题默认跳过。请核查脱敏结果，选中作答中的个人信息并隐去。其他内容含隐私时请取消勾选。</p>
     {items.map((item,i)=><Preview key={item.itemId} item={item} index={i+1} checked={!omit.includes(item.itemId)}
      answer={edits[item.itemId]??item.answer} busy={busy}
      select={()=>exclude(old=>old.includes(item.itemId)?old.filter(id=>id!==item.itemId):[...old,item.itemId])}

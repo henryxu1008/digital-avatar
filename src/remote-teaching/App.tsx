@@ -103,7 +103,9 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
  const {courseId,page}=view,course=me.courses.find(c=>c.id===courseId);
  const admin=me.role==='管理端',home=teachingHome(me),campus=campusFor(me);
  const [index,changePage]=useState(1);
- function go(page:Page){
+ const [queue,setQueue]=useState<number[]>([]);
+ function go(page:Page,sequence:number[]=[]){
+  setQueue(sequence);
   const next={courseId,page};
   setView(next);writeView(me,next);
  }
@@ -125,6 +127,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
  const retried=useRef('');
  const [scopeMessage,setScopeMessage]=useState('');
  function reset(next:TeachingView,replace=true){
+  setQueue([]);
   setView(next);changePage(1);setExperimentRoute({view:'index'});setAlertQuery({page:1});
   setStudyStudent(undefined);setLearningIndex(1);setQuestionId(undefined);setRoute(inbox);
   writeView(me,next,replace);
@@ -229,6 +232,11 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   return ()=>controller.abort();
  },[me,path,page,tick,route]);
  const back=()=>{setExperimentRoute({view:'index'});go(home)};
+ // A queue contains only IDs from this authorized page. Always read the next
+ // paper afresh. Moving through the list never starts a paid request.
+ const waiting=me.role==='教师端'?current?.list?.items.filter(w=>w.status==='待批阅').map(w=>w.id)??[]:[];
+ const position=current?.work?queue.indexOf(current.work.id):-1;
+ const blockQueue=sync.busy||!!sync.saving||!!sync.storageError||!online||disconnected||interrupted;
  const experimentsBack=()=>experiment({view:'index',page:experimentRoute.page});
  const content=<>
    <div className="rt-row rt-end rt-course">
@@ -264,6 +272,14 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
      {me.role==='教师端'&&<button className="rt-primary" onClick={()=>go('batch')} disabled={course.phase==='已结束'}><Plus/>布置作业</button>}
      </>}
     </nav>}
+    {waiting.length>1&&<button disabled={blockQueue} onClick={()=>go(waiting[0],waiting)}>逐份批阅本页 · {waiting.length} 份</button>}
+    {position>=0&&<div className="rt-row rt-end">
+     <small>第 {position+1} / {queue.length} 份 · 切换答卷不会自动保存批阅或调用 AI</small>
+     <div className="rt-row">
+      <button disabled={sync.busy||!!sync.saving} onClick={back}>暂停并返回列表</button>
+      {position+1<queue.length&&<button disabled={blockQueue} onClick={()=>go(queue[position+1],queue)}>下一份答卷</button>}
+     </div>
+    </div>}
     <Drafts onlyAssignments={campus} sync={sync} course={course} work={current?.work} learning={page==='questions'?current?.learning:undefined}
      open={go} openQuestion={id=>navigate('questions',1,id)} current={current} intervene={intervene} experiment={experiment} openAlert={openAlert}/>
     {current?.error?<section className="rt-panel"><p role="alert">{current.error}</p><button onClick={page==='experiments'?experimentsBack:back}>{page==='experiments'?'返回课程实验':'返回作业列表'}</button></section>:

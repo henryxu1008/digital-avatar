@@ -212,6 +212,35 @@ test('one paid suggestion survives a lost response across teaching entries and n
   assert.ok(actions.filter(a=>a.action==='course-ai-teaching-receipt').every(a=>a.id===record.id&&!a.input));
   assert.equal(new Set([...writes.map(w=>w.id),record.id]).size,3);
   assert.equal((await pool.query('SELECT revision FROM teaching.works WHERE id=$1',[id])).rows[0].revision,work.revision+2);
+
+  // The queue selects only waiting papers. It never carries a previous
+  // selection, suggestion or consent into another student's form.
+  const queued='逐卷核对';
+  await api(teacher,'/assignment-batches',{title:queued,targets:[{courseId,rosterVersion:1,bankVersion:1}],
+   questions:[{question:'',max:100,sourceQuestion:{id:'q1',version:1}}]});
+  for(const user of [student,'S002']){
+   const entry=(await api(user,'/courses/'+courseId+'/works')).items.find(w=>w.title===queued);
+   const next=await api(user,'/works/'+entry.id);
+   await api(user,'/works/'+entry.id+'/submissions',{expectedRevision:next.revision,answers:{[next.items[0].id]:'独立测试集'}});
+  }
+  await second.goto(origin+'/teaching',{waitUntil:'domcontentloaded'});
+  await button(second,'逐份批阅本页 · 2 份').click();
+  const firstStudent=await second.locator('.rt-panel').filter({hasText:queued}).getByText(/学生[甲乙] · S00/).innerText();
+  await button(second,'AI 辅助批阅').click();
+  const choice=second.getByRole('checkbox',{name:/第 1 题 · 单选题/});
+  await choice.waitFor();
+  assert.equal(await choice.isChecked(),false);
+  assert.equal(await button(second,'生成批阅建议').isDisabled(),true);
+  await choice.check();
+  await field(second,'第 1 题发送给 AI 的作答').waitFor();
+  await button(second,'下一份答卷').click();
+  await second.getByText(/第 2 \/ 2 份/).waitFor();
+  assert.notEqual(await second.locator('.rt-panel').filter({hasText:queued}).getByText(/学生[甲乙] · S00/).innerText(),firstStudent);
+  assert.equal(await button(second,'AI 辅助批阅').getAttribute('aria-expanded'),'false');
+  await button(second,'暂停并返回列表').click();
+  await button(second,'逐份批阅本页 · 2 份').waitFor();
+  assert.equal(messages.length,1);
+  assert.equal(writes.length,2);
   assert.deepEqual(errors,[]);
  }catch(error){
   for(const page of pages)t.diagnostic((await page.locator('body').innerText()).slice(0,1250));
