@@ -2741,4 +2741,13 @@ CSV 名单预览|CSV roster preview
 账号类型|Account type
 选填：|Optional:
 （本地测试码，120 秒有效）。当前不会发送短信或生成个人激活链接；正式开放注册需接入短信或校园统一认证。|This local test code is valid for 120 seconds. No SMS or personal activation link is sent. Production registration requires SMS or campus SSO.
+正在读取资料正文…|Reading the full material…
+原产物已变化，请保留当前草稿并重新核对后保存。|The original artifact has changed. Keep your current draft and review the changes before saving.
+原教案已更新，但本标签页仍有未保存草稿。是否恢复草稿并核对后再保存？|The original lesson plan has been updated, but this tab has an unsaved draft. Restore the draft and review it before saving?
+课程数据已变化，请重新发送。|The course data has changed. Send your message again.
+内容与知识库现有条目重复，或目标知识库已不可用。|This content duplicates an existing entry, or the selected knowledge base is no longer available.
+学生点击后会直接发起课堂答疑；编辑仅保存草稿，点击同步后学生才能看到更新。|Students can click a question to start course Q&A. Edits are saved as drafts; sync to make them visible to students.
+教师可修改；完整填写并同步后才发布到学生端“试试这样问”|Instructors can edit these questions. Complete all fields and sync to publish them in the student portal under “Try asking”.
+整理后的内容保存为分身知识库条目，原对话保持不变。平台模型和积分规则沿用普通对话。|The edited content is saved as an avatar knowledge base entry. The original conversation is unchanged. Standard chat model and points rules apply.
+整理后的回复已保存到分身知识库，原聊天记录未修改。|The edited reply has been saved to the avatar knowledge base. The original chat history is unchanged.
 `;
