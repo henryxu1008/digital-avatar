@@ -5,7 +5,7 @@ import {courseLists} from './resource-fields.ts';
 // Kept across immutable reducers, never serialized to the project root.
 export const directoryScope=Symbol('directory projection');
 export type DirectoryMode=''|'orgs'|'roster'|'experiments'|'reviews'|'memory'|'finance'|'distribution'|'settlement'|'backup'|'reset'|'audit'|'support'|'appeals';
-export type DirectoryScope={products?:ProductWindow;productPage?:ProductPage;partial:boolean;mode:DirectoryMode;highest:number;sourceCourseTeachers?:ReadonlyMap<number,readonly string[]>};
+export type DirectoryScope={products?:ProductWindow;productPage?:ProductPage;partial:boolean;mode:DirectoryMode;highest:number;sourceCourseTeachers?:ReadonlyMap<number,readonly string[]>;legacyCourseNameUnique?:ReadonlySet<string>;viewerId?:string|null};
 export function directoryState(store:object){
  return (store as {[directoryScope]?:DirectoryScope})[directoryScope];
 }

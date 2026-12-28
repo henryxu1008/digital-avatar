@@ -5,7 +5,7 @@ import {knowledgeSourceIssue} from './personal-knowledge.ts';
 import {officialKnowledgeIssue} from './official-knowledge.ts';
 import {knowledgeBlocked} from './knowledge-policy.ts';
 import {reference} from './learning-summary.ts';
-import {readResource} from './resource-reader.ts';
+import {readResource,requireCurrentResourceRead} from './resource-reader.ts';
 import {knowledgeGraphSourceKey,type KnowledgeGraphSource} from './avatar-knowledge-graph.ts';
 import {currentProject,isCurrentStore} from './local-persistence.ts';
 
@@ -31,16 +31,17 @@ export async function readAvatarGraphSources(store:Store,user:User,id:number,cho
  const stamp=(rows:ReturnType<typeof selection>)=>JSON.stringify(rows.map(b=>[b.id,b.name,b.entries.map(e=>[e.id,e.title,e.updatedAt,reference(e)?.tag])]));
  const selected=selection(store),before=stamp(selected);
  if(selected.reduce((n,b)=>n+b.entries.length,0)!==keys.size)throw Error('选中的知识库或资料已失效。');
- const verify=()=>{
+ const verify=async()=>{
+  await requireCurrentResourceRead(store,user);
   if(!isCurrentStore(store)||stamp(selection(currentProject()))!==before)throw Error('知识资料或权限发生变化，请重新选择后生成。');
  };
- verify();
+ await verify();
  const sources:KnowledgeGraphSource[]=[];
  for(const base of selected){
   const entries=[];
   for(const row of base.entries){const full=await readResource(store,row);entries.push(toGraph(full))}
   sources.push({...base,entries});
  }
- verify();
+ await verify();
  return {sources,verify};
 }

@@ -163,6 +163,7 @@ import {SandboxPanel} from './execution-panel';
 import {MemoryGovernance} from './memory-governance';
 import {courseMemoryBodies} from './memory-reader';
 import {readCourseKnowledge,finishCourseKnowledge} from './course-knowledge-reader';
+import {requireCurrentResourceRead} from './resource-reader';
 import {avatarMemoryEnabled,courseMemoryEnabled,setCourseMemoryEnabled,syncCourseLearningMemories,ensureMemorySession,memorySession,finishMemorySession,recallCourseMemory,captureCurrentSessionMemory} from './avatar-memory';
 import './memory-panel.css';
 import {StudentSkillsPanel} from './student-skills-panel';
@@ -695,7 +696,7 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
      const messages=studentAIMessages(q,sceneMode,candidates,courseAvatar?.personality,course.name,memories,teacherPlanNotes.map(n=>[n.title,n.book,n.chapter,n.content].filter(Boolean).join('\n')),courseAvatar?.name,skillInstructions,recentHistory,reviewScope,sceneMode==='作业辅导'?homeworkContext:undefined),estimate=teachingQuote(messages,rates);
    if(Math.min(store.personal[user.id]?.points||0,spendablePoints(store.personal[user.id]?.ledger||[],targetId))<estimate){setToast('积分不足以覆盖本次预估费用，请联系教师');return}
    if(controller.signal.aborted||studyLatest.current!==store){setToast('课程数据已变化，请重新发送。');return}
-   const {result,id:requestId,complete}=await requestStudentAI(model,messages,controller.signal,{courseId:targetId,authorizedCourseIds:courseIds(store,user),userId:user.id,shared:sharedAI},studyPreview.onDelta);
+   const {result,id:requestId,complete}=await requestStudentAI(model,messages,controller.signal,{courseId:targetId,authorizedCourseIds:courseIds(store,user),userId:user.id,shared:sharedAI,beforeDispatch:()=>requireCurrentResourceRead(store,user)},studyPreview.onDelta);
    if(controller.signal.aborted)return;
    const current=studyLatest.current;
    const latestCourse=current.courses.find(item=>item.id===targetId);

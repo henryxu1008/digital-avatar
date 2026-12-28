@@ -1,7 +1,7 @@
 import {promisifyRequest} from 'idb-keyval';
-import type {Store} from './identity.ts';
+import {SESSION_KEY,type Store,type User} from './identity.ts';
 import {source} from './account-records.ts';
-import {historyContext,currentProject} from './local-persistence.ts';
+import {historyContext,currentProject,flushLearningWrites,isCurrentStore} from './local-persistence.ts';
 import {StoreConflict,useTable} from './history-storage.ts';
 import type {Cell} from './learning-database.ts';
 import {reference,type IndexedRow} from './learning-summary.ts';
@@ -14,6 +14,15 @@ function access(store:Store){
  if(!ctx||source(store)!==source(active))throw new StoreConflict();
  ctx.check();
  return {ctx,active};
+}
+// Catch same-generation peer writes even when their notification could
+// not run (for example while a confirmation dialog blocked this tab).
+export async function requireCurrentResourceRead(store:Store,user:User){
+ await flushLearningWrites();
+ if(sessionStorage.getItem(SESSION_KEY)!==user.id||!isCurrentStore(store))throw new StoreConflict();
+ const ctx=historyContext(store);
+ if(!ctx||ctx.actor!==user.id)throw new StoreConflict();
+ ctx.check();
 }
 function authorize(active:Store,row:IndexedRow){
  const ref=reference(row),doc=ref?.key&&resourceId(ref.key);

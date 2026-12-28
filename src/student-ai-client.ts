@@ -46,9 +46,11 @@ export function studentModelReady(model:Model,shared?:CourseAIConfig|null){
   !!import.meta.env?.DEV&&isLocalConnection(c)&&!shared);
 }
 export async function requestStudentAI(model:Model,messages:GrsaiMessage[],signal:AbortSignal,
- context:{courseId:number;authorizedCourseIds:number[];userId:string;shared?:CourseAIConfig|null},onDelta?:(delta:string)=>void){
+ context:{courseId:number;authorizedCourseIds:number[];userId:string;shared?:CourseAIConfig|null;beforeDispatch?:()=>Promise<void>},onDelta?:(delta:string)=>void){
  const c=modelConnection(model);if(!c)throw Error('模型接口尚未配置');
  if(isLocalConnection(c)&&import.meta.env?.DEV&&!context.shared){
+  if(context.beforeDispatch)await context.beforeDispatch();
+  signal.throwIfAborted();
   const result=await requestModelConnection(c,model.name,'',messages,signal,true);
   return {id:crypto.randomUUID(),result,complete:()=>{}};
  }
@@ -56,5 +58,5 @@ export async function requestStudentAI(model:Model,messages:GrsaiMessage[],signa
  const body={modelId:model.id,revision:context.shared!.revision,courseId:context.courseId,
   input:messages.filter(m=>m.role==='user').map(m=>m.content).join('\n'),
   ...(import.meta.env.DEV?{localDemoCourseIds:context.authorizedCourseIds}:{})};
- return managedChatTurn(context.userId,'course-ai-chat',body,signal,onDelta);
+ return managedChatTurn(context.userId,'course-ai-chat',body,signal,onDelta,undefined,context.beforeDispatch);
 }

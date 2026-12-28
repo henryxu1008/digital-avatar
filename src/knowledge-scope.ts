@@ -3,7 +3,7 @@ import {activeUser,courseIds} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {activeCourseAvatar} from './course-avatar-link.ts';
-import {knowledgeSourceIssue} from './personal-knowledge.ts';
+import {courseKnowledgeSourceAllowed} from './personal-knowledge.ts';
 import {knowledgeBlocked} from './knowledge-policy.ts';
 import {productKnowledgeOptions,grantedProductEntry} from './product-knowledge.ts';
 import {trainingPublishIssue} from './training-commerce.ts';
@@ -50,7 +50,7 @@ export function scopedKnowledgeBases(store:Store,actorId:string|undefined,ownerI
    if(!(mount.baseIds?mount.baseIds.includes(base.id):base.avatarId===mount.avatarId))continue;
    for(const entry of base.entries){
     if(!entry.enabled||entry.targetAvatarId!==undefined&&entry.targetAvatarId!==mount.avatarId||
-       entry.courseId!==undefined&&entry.courseId!==mount.courseId||knowledgeSourceIssue(store,owner,entry))continue;
+       !courseKnowledgeSourceAllowed(store,owner,entry,mount.courseId))continue;
     if(!visible.has(base.id))visible.set(base.id,new Set());
     visible.get(base.id)!.add(entry.id);
    }

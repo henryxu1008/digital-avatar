@@ -2,7 +2,7 @@ import type {Store,User} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
 import {activeCourseAvatar} from './course-avatar-link.ts';
 import {mountedKnowledge} from './personal-avatar.ts';
-import {knowledgeFor,knowledgeSourceIssue,knowledgeSegments,type KnowledgeEntry} from './personal-knowledge.ts';
+import {knowledgeFor,courseKnowledgeSourceAllowed,knowledgeSegments,type KnowledgeEntry} from './personal-knowledge.ts';
 import {officialDocuments,officialTerms,type OfficialKnowledgeEntry} from './official-knowledge.ts';
 import {knowledgeGraphSourceKey} from './avatar-knowledge-graph.ts';
 import {rankDocument,type KnowledgeMatch} from './knowledge-rank.ts';
@@ -21,7 +21,7 @@ export async function readCourseKnowledge(store:Store,user:User,courseId:number,
  const words=courseKnowledgeTerms(q),score=(text:string)=>words.reduce((n,w)=>n+Number(text.toLowerCase().includes(w)),0);
  const graph=avatar.knowledgeGraph,graphKeys=new Set(graph?.status==='已启用'?((graph.sourceKeys??[]).slice(0,24)):[]);
  const personal=mountedKnowledge(store,teacher,avatar.id).flatMap(base=>base.entries.filter(entry=>entry.enabled&&
-  (entry.targetAvatarId===undefined||entry.targetAvatarId===avatar.id)&&(entry.courseId===undefined||entry.courseId===courseId)&&!knowledgeSourceIssue(store,teacher,entry))
+  (entry.targetAvatarId===undefined||entry.targetAvatarId===avatar.id)&&courseKnowledgeSourceAllowed(store,teacher,entry,courseId))
   .map(entry=>({baseId:base.id,name:base.name,entry})));
  const official=officialDocuments(store,avatar.officialKnowledgeIds??[],false);
  const personalTop:{row:KnowledgeEntry;score:number}[]=[];

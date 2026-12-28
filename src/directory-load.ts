@@ -34,7 +34,7 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
  const user=actor?await get('users',actor) as User|undefined:undefined;
  const enabled=user?.status==='启用'?user:undefined;
  const mode=enabled?request.mode??'':'';
- const partial=!small,sourceCourseTeachers=new Map<number,readonly string[]>();
+ const partial=!small,sourceCourseTeachers=new Map<number,readonly string[]>(),legacyCourseNameUnique=new Set<string>();
  if(partial){
   const owners=new Set<string>(),orgs=new Set(['O00']);
   if(enabled)owners.add(enabled.id);
@@ -126,6 +126,39 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
     }));
     const courses=[...cells.values()].filter(c=>c.key.startsWith('dir-courses:')).map(c=>directoryEntry(c).row as Course);
     const ownCourses=courses.filter(c=>ownClasses.get(c.classId)?.studentIds.includes(enabled.id)&&c.courseGroupId&&!c.teachingCancellation);
+    // Legacy entries identified only by courseName need the linked
+    // teacher's full course-name disambiguation, not just this student's
+    // mounted courses. Count matching live course names from authoritative
+    // indexes without retaining another classroom or its roster.
+    const linked=new Map<string,Course[]>();
+    for(const c of ownCourses){
+     const id=c.courseAvatar?.ownerId,cls=ownClasses.get(c.classId)!;
+     if(id&&classTeacherIds(cls).includes(id)&&(!c.teacherIds||c.teacherIds.includes(id))){
+      const rows=linked.get(id)??[];rows.push(c);linked.set(id,rows);
+     }
+    }
+    for(const [teacher,targets] of linked){
+     const byName=new Map(targets.map(c=>[c.name,new Set<number>()]));
+     let classAfter:IDBValidKey|undefined;
+     do{
+      const page=await directoryPage(table,space,'classes',{by:'teacherId',value:teacher,after:classAfter,limit:63});
+      for(const cell of page.cells){
+       const cls=directoryEntry(cell).row as Classroom;
+       let courseAfter:IDBValidKey|undefined;
+       do{
+        const coursesPage=await directoryPage(table,space,'courses',{by:'classId',value:cls.id,after:courseAfter,limit:63});
+        for(const c of coursesPage.cells){
+         const row=directoryEntry(c).row as Course;
+         if(!row.teachingCancellation&&(!row.teacherIds||row.teacherIds.includes(teacher)))byName.get(row.name)?.add(row.id);
+        }
+        courseAfter=coursesPage.after;
+       }while(courseAfter);
+      }
+      classAfter=page.after;
+     }while(classAfter);
+     for(const target of targets)if(byName.get(target.name)?.size===1&&byName.get(target.name)?.has(target.id))
+      legacyCourseNameUnique.add(JSON.stringify([teacher,target.id]));
+    }
     const allowedGroups=new Map<string,Set<string>>();
     for(const c of ownCourses){
      const cls=ownClasses.get(c.classId)!,teachers=classTeacherIds(cls).filter(id=>!c.teacherIds||c.teacherIds.includes(id));
@@ -163,7 +196,7 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
    if(org?.parentId)orgs.add(org.parentId);
   }
  }
- return directoryView(root,cells,{partial,mode,highest,sourceCourseTeachers});
+ return directoryView(root,cells,{partial,mode,highest,sourceCourseTeachers,legacyCourseNameUnique,viewerId:actor});
 }
 
 export function courseRanges(store:Store){

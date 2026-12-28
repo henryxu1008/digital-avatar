@@ -15,6 +15,7 @@ import {searchCourseFiles} from './course-assistant-retrieval';
 import {teachingQuote} from './teaching-intelligence';
 import {courseAvatarSkillInstructions,studentAICandidates,studentAIMessages,parseStudentAIResult} from './student-ai-qa';
 import {readCourseKnowledge} from './course-knowledge-reader';
+import {requireCurrentResourceRead} from './resource-reader';
 import {loadStudentAIConfig,requestStudentAI,selectedStudentModel} from './student-ai-client';
 import {modelPointRates} from './model-point-pricing';
 import {serviceCost} from './service-policy';
@@ -81,7 +82,7 @@ export function CourseAvatarDialog({store,user,courses,initial,onClose,onLink,on
    const candidates=studentAICandidates(knowledgeRead,user,target.id,q,hits,currentLink),skillInstructions=courseAvatarSkillInstructions(knowledgeRead,target.id,currentLink,q);
    const messages=studentAIMessages(q,'课堂答疑',candidates,currentLink.personality,target.name,[],[],currentLink.name,skillInstructions),estimate=teachingQuote(messages,rates);
    if(!window.confirm(`将使用当前课程模型 ${model.name} 试问，按实际用量计费；预计 ${estimate.toFixed(4)} 积分。回答不会保存到课程对话。继续吗？`))return;
-   const {result,id,complete}=await requestStudentAI(model,messages,controller.signal,{courseId:target.id,authorizedCourseIds:courseIds(store,user),userId:user.id,shared});
+   const {result,id,complete}=await requestStudentAI(model,messages,controller.signal,{courseId:target.id,authorizedCourseIds:courseIds(store,user),userId:user.id,shared,beforeDispatch:()=>requireCurrentResourceRead(store,user)});
    if(controller.signal.aborted)return;
    const parsed=parseStudentAIResult(result.text,candidates);if(!parsed)throw Error('模型返回格式无效，未能安全展示试问结果。');
    const finalStore=latestStore.current,nextLink=activeCourseAvatar(finalStore,target.id);if(nextLink?.ownerId!==user.id||nextLink.avatarId!==avatarAtStart.id)throw Error('试问期间课程分身关联发生变化，结果未记录，请核对用量。');

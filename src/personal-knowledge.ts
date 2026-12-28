@@ -1,3 +1,4 @@
+import {directoryState} from './directory-state.ts';
 import {withChatEvidence} from './chat-references.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User} from './identity.ts';
@@ -50,6 +51,18 @@ export function knowledgeSourceIssue(s:Store,u:User,e:{courseId?:number;courseNa
  if(e.sourceChatTime!==undefined&&!visibleCourseChats(withChatEvidence(s,u.id),u,c.id).some(m=>m.time===e.sourceChatTime))return '授权失效';
  if(e.sourceMaterials.some(m=>!c.materials.includes(m)||!!e.sourceVersions?.[m]&&c.materialAssets?.[m]?.id!==e.sourceVersions[m]))return '授权失效';
  return e.sourceMaterials.some(m=>!!c.materialAssets?.[m]&&!e.sourceVersions?.[m])?'来源版本待核实':'';
+}
+export function courseKnowledgeSourceAllowed(s:Store,teacher:User,entry:KnowledgeEntry,courseId:number){
+ if(knowledgeSourceIssue(s,teacher,entry))return false;
+ if(entry.courseId!==undefined)return entry.courseId===courseId;
+ if(!entry.courseName)return true;
+ const course=s.courses.find(c=>c.id===courseId);
+ if(!course||course.name!==entry.courseName)return false;
+ const projection=directoryState(s);
+ if(projection?.partial&&projection.viewerId!==teacher.id)
+  return !!projection.legacyCourseNameUnique?.has(JSON.stringify([teacher.id,courseId]));
+ const allowed=new Set(courseIds(s,teacher)),matches=s.courses.filter(c=>allowed.has(c.id)&&c.name===entry.courseName);
+ return matches.length===1&&matches[0].id===courseId;
 }
 function sourceAllowed(s:Store,u:User,e:Parameters<typeof knowledgeSourceIssue>[2]){return !knowledgeSourceIssue(s,u,e)}
 export function knowledgeEntryAllowed(s:Store,u:User,id:string,eid:string){const e=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);return !!e&&sourceAllowed(s,u,e)}
