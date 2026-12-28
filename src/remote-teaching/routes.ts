@@ -1,5 +1,6 @@
 import type {Me,TeachingCourse} from '../../shared/teaching-api.ts';
 import type {LearningPage} from './client.ts';
+import {pagePath} from '../semantic-paths.ts';
 
 type Tab='list'|'batch'|'study'|'alerts'|'history'|'interventions'|'experiments'|LearningPage;
 export type Page=Tab|number;
@@ -37,4 +38,25 @@ export function readTeachingView(me:Me,pathname:string|null):TeachingView{
 export function teachingPath({courseId,page}:TeachingView){
  if(courseId===undefined)return '/teaching';
  return '/teaching/courses/'+courseId+'/'+paths[typeof page==='number'?'list':page];
+}
+
+// The workbench keeps its role-specific URL. As in /teaching, only a
+// verified course and the top-level page may survive a reload.
+export function readCampusView(me:Me,pathname:string|null,search:string):TeachingView{
+ const query=new URLSearchParams(search);
+ const course=me.role!=='管理端'&&pathname===pagePath(me.role,'作业与测验')&&
+  me.courses.find(c=>String(c.id)===query.get('course'));
+ return {
+  courseId:course?course.id:me.courses[0]?.id,
+  page:course&&query.get('view')==='new-assignment'&&allowed(me.role,course,'batch')?'batch':teachingHome(me)
+ };
+}
+
+export function campusPath(me:Me,view:TeachingView,preview:boolean){
+ if(me.role==='管理端')return teachingPath(view);
+ const query=new URLSearchParams();
+ if(preview)query.set('teaching','campus');
+ if(view.courseId!==undefined)query.set('course',String(view.courseId));
+ if(view.page==='batch')query.set('view','new-assignment');
+ return pagePath(me.role,'作业与测验')+(query.size?'?'+query:'');
 }

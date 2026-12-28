@@ -1,7 +1,9 @@
 import {useState} from 'react';
 import {ChevronLeft,Plus,Trash2} from 'lucide-react';
 import type {AssignmentItem,AssignmentQuestionInput,Me,TeachingCourse,WorkDetail} from '../../shared/teaching-api';
-import {formatItemAnswer,gradePaper,multiAnswer,validItemAnswer} from '../../shared/assignment-rules';
+import {formatItemAnswer,multiAnswer,validItemAnswer} from '../../shared/assignment-rules';
+import {checkedGrade} from './grading';
+import {submissionIssue} from '../course-lifecycle';
 import type {Fields,Sync,Target} from './use-journal';
 
 export const courseLabel=(course:TeachingCourse)=>course.name+' · '+course.className+' · '+course.term;
@@ -145,11 +147,18 @@ function Deadline({sync,work}:{sync:Sync;work:WorkDetail}){
 export function WorkForm({me,work,sync,back}:{me:Me;work:WorkDetail;sync:Sync;back:()=>void}){
  const [warning,warn]=useState('');
  const teacher=me.role==='教师端';
- const grading=teacher&&work.status==='待批阅',submitting=!teacher&&work.status==='待提交',publishing=teacher&&work.status==='待发布';
+ const grading=teacher&&work.status==='待批阅',publishing=teacher&&work.status==='待发布';
+ const pending=me.role==='学生端'&&work.status==='待提交';
+ const course=me.courses.find(c=>c.id===work.courseId);
+ const issue=pending&&submissionIssue(course&&{teachingStatus:course.phase},work.dueAt);
+ const submitting=pending&&!issue;
  const target:Target={key:'work:'+work.assignmentId+':'+work.id+':'+work.revision,courseId:work.courseId,workId:work.id,assignmentId:work.assignmentId,label:work.title+' · '+work.studentName};
  const row=sync.rows[target.key],f:Fields=row?.fields??{};
+ const review=teacher?checkedGrade(work,f):undefined;
+ const locked=!sync.ready||sync.busy||!!row?.attempt||!!sync.storageError||(publishing&&!review);
  const field=(key:string,value:string)=>{warn('');sync.edit(target,{...f,[key]:value})};
  function send(){
+  if(locked)return;
   const expectedRevision=work.revision,workId=work.id;
   if(submitting){
    const answers:Record<string,string>={};
@@ -160,11 +169,8 @@ export function WorkForm({me,work,sync,back}:{me:Me;work:WorkDetail;sync:Sync;ba
    }
    void sync.send(target,f,{kind:'submit',workId,body:{expectedRevision,answers}});
   }else if(grading){
-   const grades=Object.fromEntries(work.items.map((item,index)=>[item.id,{
-    awarded:Number(f['得分'+(index+1)]),comment:f['评语'+(index+1)]?.trim()??'',releaseAnswer:f['公开'+(index+1)]==='是',
-   }]));
-   if(!gradePaper(work.items,grades,f.总评??''))return warn('请检查逐题得分并为扣分题填写评语。');
-   void sync.send(target,f,{kind:'grade',workId,body:{expectedRevision,grades,comment:f.总评?.trim()??''}});
+   if(!review)return warn('请检查逐题得分并为扣分题填写评语。');
+   void sync.send(target,f,{kind:'grade',workId,body:review.body});
   }else if(publishing&&window.confirm('确认向这位学生发布成绩、评语和勾选公开的参考答案？')){
    void sync.send(target,f,{kind:'publish',workId,body:{expectedRevision}});
   }
@@ -176,6 +182,7 @@ export function WorkForm({me,work,sync,back}:{me:Me;work:WorkDetail;sync:Sync;ba
   {teacher&&work.status==='待提交'&&<Deadline sync={sync} work={work}/>}
   {work.score!==undefined&&<h3>总分 {work.score} / 100</h3>}
   {work.comment&&<p className="rt-copy">总评　{work.comment}</p>}
+  {issue&&<p role="status">{issue}</p>}
   <form onSubmit={e=>{e.preventDefault();send()}}>
    {work.items.map((q,index)=>{
     const i=index+1;
@@ -200,8 +207,13 @@ export function WorkForm({me,work,sync,back}:{me:Me;work:WorkDetail;sync:Sync;ba
     </fieldset>;
    })}
    {grading&&<label>总评<textarea maxLength={3000} value={f.总评??''} onChange={e=>field('总评',e.target.value)}/></label>}
+   {grading&&<div className="rt-row rt-end">
+    <strong aria-live="polite">总分 {review?.score??'—'} / 100</strong>
+    <small>保存批阅后，学生仍看不到成绩和评语。</small>
+   </div>}
+   {publishing&&(review?<p>发布后，学生将看到总分、逐题得分、评语和总评。</p>:<p role="alert">批阅记录与总分不一致，请刷新后核对。</p>)}
    {warning&&<p role="alert">{warning}</p>}
-   {(submitting||grading||publishing)&&<button className="rt-primary" disabled={sync.busy||!!row?.attempt||!!sync.storageError}>
+   {(submitting||grading||publishing)&&<button className="rt-primary" disabled={locked}>
     {submitting?'提交作业':grading?'保存批阅':'发布成绩'}
    </button>}
   </form>

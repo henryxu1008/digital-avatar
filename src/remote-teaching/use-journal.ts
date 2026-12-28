@@ -62,6 +62,16 @@ export function useJournal(me:Me,refresh:()=>void,revalidate:()=>void){
   queue.current=task.then(()=>{},stop);
   return task;
  }
+ // A full-document navigation can abort IndexedDB writes. Wait for local
+ // durability only. A sent request can be recovered via its original receipt.
+ async function flushDrafts(){
+  let pending;
+  do{
+   pending=queue.current;
+   await pending;
+  }while(live.current&&pending!==queue.current);
+  return live.current&&!failed.current;
+ }
  function edit(target:Target,fields:Fields){
   const before=records.current[target.key];
   const next={...target,fields,stamp:crypto.randomUUID(),attempt:before?.attempt};
@@ -175,6 +185,6 @@ export function useJournal(me:Me,refresh:()=>void,revalidate:()=>void){
    for(const row of pending)if(live.current&&row.attempt)await handle(row,row.attempt,false,false);
   });
  },[me,ready]);
- return {rows,available,ready,notice,storageError,busy,receipt,confirmedStudent,saving,edit,send,check,discard};
+ return {rows,available,ready,notice,storageError,busy,receipt,confirmedStudent,saving,edit,send,check,discard,flushDrafts};
 }
 export type Sync=ReturnType<typeof useJournal>;

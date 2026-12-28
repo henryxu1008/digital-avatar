@@ -1,10 +1,11 @@
 import {RemoteGraphButton} from './RemoteGraphButton';
 import {LibraryButton} from './LibraryButton';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
 import {Action} from 'history';
 import {browser} from '../browser-history.ts';
 import {appHref,relativePath} from '../app-paths.ts';
-import {readTeachingView,teachingHome,teachingPath,type Page,type TeachingView} from './routes.ts';
+import {mode} from '../teaching-mode.ts';
+import {campusPath,readCampusView,readTeachingView,teachingHome,teachingPath,type Page,type TeachingView} from './routes.ts';
 import {BarChart3,BellRing,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,FlaskConical,Inbox,MessagesSquare,Plus,RefreshCw,Target} from 'lucide-react';
 import {alertsPath,alertsSchema,type AlertsQuery,type TeachingAlerts} from '../../shared/teaching-alerts';
 import {AlertsPage} from './Alerts';
@@ -23,12 +24,18 @@ import type {Sync} from './use-journal';
 import {StudyPage} from './Study';
 import './remote.css';
 
-const readView=(me:Me)=>readTeachingView(me,relativePath(browser.location.pathname));
-function writeView(view:TeachingView,replace=false){
- const pathname=appHref(teachingPath(view));
+const Campus=lazy(()=>import('./Campus'));
+const campusFor=(me:Me)=>mode==='campus'&&me.role!=='管理端';
+const campusPreview=import.meta.env.VITE_TEACHING_MODE!=='campus';
+function readView(me:Me){
+ const {pathname,search}=browser.location;
+ return campusFor(me)?readCampusView(me,relativePath(pathname),search):readTeachingView(me,relativePath(pathname));
+}
+function writeView(me:Me,view:TeachingView,replace=false){
  const {location}=browser;
- if(pathname===location.pathname&&!location.hash)return;
- const target={pathname,search:location.search};
+ const url=new URL(appHref(campusFor(me)?campusPath(me,view,campusPreview):teachingPath(view)),window.location.origin);
+ const target={pathname:url.pathname,search:campusFor(me)?url.search:location.search};
+ if(target.pathname===location.pathname&&target.search===location.search&&!location.hash)return;
  if(replace)browser.replace(target);
  else browser.push(target);
 }
@@ -50,12 +57,14 @@ function WorkList({list,open,change}:{list:WorksPage;open:(id:number)=>void;chan
  </section>;
 }
 
-function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,experiment,openAlert}:{
+function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,experiment,openAlert,onlyAssignments}:{
+ onlyAssignments:boolean;
  sync:Sync;course:TeachingCourse;work?:WorkDetail;learning?:Learning;open:(id:number)=>void;openQuestion:(id:string)=>void;
  experiment:(route:ExperimentRoute)=>void;
  current?:Snapshot;intervene:(route:Route)=>void;openAlert:(studentId:string)=>void;
 }){
- const entries=Object.values(sync.rows).filter(row=>!row.graph&&sync.available(row)&&row.courseId===course.id);
+ const entries=Object.values(sync.rows).filter(row=>!row.graph&&sync.available(row)&&row.courseId===course.id&&
+  (!onlyAssignments||(!row.learning&&!row.intervention&&!row.experiment&&!row.alertStudent)));
  if(!entries.length)return null;
  return <div className="rt-drafts">{entries.map(row=>{
   const {attempt,intervention}=row;
@@ -92,11 +101,11 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,e
 function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;online:boolean;tick:number;disconnected:boolean}){
  const [view,setView]=useState(()=>readView(me));
  const {courseId,page}=view,course=me.courses.find(c=>c.id===courseId);
- const admin=me.role==='管理端',home=teachingHome(me);
+ const admin=me.role==='管理端',home=teachingHome(me),campus=campusFor(me);
  const [index,changePage]=useState(1);
  function go(page:Page){
   const next={courseId,page};
-  setView(next);writeView(next);
+  setView(next);writeView(me,next);
  }
  const [experimentRoute,setExperimentRoute]=useState<ExperimentRoute>({view:'index'});
  function experiment(next:ExperimentRoute){setExperimentRoute(next);go('experiments')}
@@ -118,16 +127,22 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
  function reset(next:TeachingView,replace=true){
   setView(next);changePage(1);setExperimentRoute({view:'index'});setAlertQuery({page:1});
   setStudyStudent(undefined);setLearningIndex(1);setQuestionId(undefined);setRoute(inbox);
-  writeView(next,replace);
+  writeView(me,next,replace);
  }
  function revalidate(message=''){
   setScopeMessage(message);setSnapshot(undefined);reset({courseId,page:home});refresh();
  }
  const sync=useJournal(me,refresh,revalidate);
+ async function followLink(event:React.MouseEvent<HTMLAnchorElement>){
+  if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  const href=event.currentTarget.href;
+  event.preventDefault();
+  if(await sync.flushDrafts())window.location.assign(href);
+ }
  const path=!course||page==='batch'||page==='study'?'':typeof page==='number'?'/works/'+page:
   page==='alerts'?alertsPath(course.id,alertQuery):
   page==='experiments'?experimentRoute.runId?experimentRunPath(course.id,experimentRoute.runId):experimentsPath(course.id,experimentRoute.page):
-  page==='list'?'/courses/'+course.id+'/works?page='+index+'&pageSize=50':
+  page==='list'?'/courses/'+course.id+'/works?page='+index+'&pageSize='+(campus?15:50):
   page==='history'?'/courses/'+course.id+'/quiz-history?page='+learningIndex+'&pageSize=20':
   page==='interventions'?route.view==='detail'?interventionPath(course.id,route.itemId):
    route.view==='index'?interventionsPath(course.id,route.page,route.batch):interventionsPath(course.id):
@@ -151,7 +166,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   // Focus checks keep unsent forms mounted when the same tab is still valid.
   const next=readView(me);
   if(teachingPath(next)!==teachingPath(view))reset(next);
-  else writeView(next,true);
+  else writeView(me,next,true);
   return browser.listen(({action})=>{
    if(action===Action.Pop)reset(readView(me));
   });
@@ -194,6 +209,9 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
    else if(page==='history')result.history=await request(path,quizHistorySchema,me,signal);
    else if(page==='questions'||page==='quiz'||page==='resources')result.learning=await request(path,learningSchema,me,signal);
    else result.work=await request(path,workSchema,me,signal);
+   if(result.work&&result.work.id!==page||me.role==='学生端'&&(
+    result.work&&result.work.studentId!==me.userId||result.list?.items.some(item=>item.studentId!==me.userId)))
+    throw new TeachingError(404,'当前作业记录不可用。');
    if([result.work,result.learning,result.history,result.catalog,result.item,result.experiment,result.experiments,
     ...result.experiments?.items??[],...result.experiments?.assignments??[],
     ...result.catalog?.items??[],...result.list?.items??[]].some(item=>item&&item.courseId!==course.id))
@@ -212,18 +230,14 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
  },[me,path,page,tick,route]);
  const back=()=>{setExperimentRoute({view:'index'});go(home)};
  const experimentsBack=()=>experiment({view:'index',page:experimentRoute.page});
- return <>
-  <header><div className="rt-wrap rt-top"><strong className="rt-logo"><BookOpen/>教学工作台</strong>
-   <div>{me.name} · {me.role}<small>{me.school}　{me.userId}</small></div>
-  </div></header>
-  <main className="rt-wrap">
+ const content=<>
    <div className="rt-row rt-end rt-course">
     <div>{course?<><label>当前教学班<select aria-label="当前教学班" value={course.id} onChange={e=>reset({courseId:Number(e.target.value),page:home},false)}>
       {me.courses.map(c=><option key={c.id} value={c.id}>{courseLabel(c)}</option>)}
      </select></label><small>{course.phase}</small></>:<h2>{me.knowledgeManager?'官方知识库':'暂无授权课程'}</h2>}</div>
     <div className="rt-row">
      <span className="rt-online">{online&&!interrupted&&!disconnected?<Cloud/>:<CloudOff/>}{!online?'离线':disconnected||interrupted?'正在尝试重连':sync.busy?'正在同步':sync.saving?'正在保存草稿':sync.storageError?'本机存储异常':'已连接教学服务'}</span>
-     {(!admin||me.knowledgeManager)&&<LibraryButton me={me} tick={tick}/>}
+     {!campus&&(!admin||me.knowledgeManager)&&<LibraryButton me={me} tick={tick}/>}
      <button onClick={refresh} disabled={sync.busy||!online}><RefreshCw/>刷新</button>
     </div>
    </div>
@@ -231,7 +245,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
    {scopeMessage&&<div className="rt-row rt-end" role="alert">{scopeMessage}<button onClick={()=>setScopeMessage('')}>知道了</button></div>}
    {sync.notice&&<p role="status">{sync.notice}</p>}
    {course&&<>
-    <nav>
+    {!campus&&<nav>
      {admin?<button aria-pressed onClick={back}><FlaskConical/>实验教学</button>:<>
      <button aria-pressed={page==='list'||typeof page==='number'} onClick={back}><ClipboardList/>作业</button>
      <button aria-pressed={page==='experiments'} onClick={()=>experiment({view:'index'})}><FlaskConical/>实验教学</button>
@@ -249,8 +263,8 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
      </button>
      {me.role==='教师端'&&<button className="rt-primary" onClick={()=>go('batch')} disabled={course.phase==='已结束'}><Plus/>布置作业</button>}
      </>}
-    </nav>
-    <Drafts sync={sync} course={course} work={current?.work} learning={page==='questions'?current?.learning:undefined}
+    </nav>}
+    <Drafts onlyAssignments={campus} sync={sync} course={course} work={current?.work} learning={page==='questions'?current?.learning:undefined}
      open={go} openQuestion={id=>navigate('questions',1,id)} current={current} intervene={intervene} experiment={experiment} openAlert={openAlert}/>
     {current?.error?<section className="rt-panel"><p role="alert">{current.error}</p><button onClick={page==='experiments'?experimentsBack:back}>{page==='experiments'?'返回课程实验':'返回作业列表'}</button></section>:
      !sync.ready&&!sync.storageError||path&&!current?<p role="status">正在读取教学数据…</p>:
@@ -266,7 +280,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
        projectId={experimentRoute.projectId} data={current.experiments} course={course} sync={sync} back={experimentsBack}/>:
       <ExperimentList me={me} data={current.experiments} course={course} sync={sync} navigate={experiment}/>):
      current?.work?<WorkForm key={current.work.id+':'+current.work.revision} me={me} work={current.work} sync={sync} back={back}/>:
-     current?.list?<WorkList list={current.list} open={go} change={changePage}/>:
+     current?.list&&!campus?<WorkList list={current.list} open={go} change={changePage}/>:
      current?.learning&&page==='questions'?<Questions data={current.learning} course={course} sync={sync}
       teacher={me.role==='教师端'} change={n=>navigate('questions',n)} focused={!!questionId}/>:
      current?.learning&&page==='quiz'?<Practice data={current.learning} course={course} sync={sync} history={()=>navigate('history')}/>:
@@ -290,6 +304,22 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
       start={me.role==='教师端'&&course.phase==='进行中'?
       (student,focus)=>intervene({view:'compose',student,focus}):undefined}/>:null}
    </>}
+ </>;
+ if(campus)return <Suspense fallback={<p role="status">正在读取教学数据…</p>}>
+  <Campus me={me} course={course} list={sync.ready||sync.storageError?current?.list:undefined}
+   open={go} change={changePage} home={back} followLink={followLink}
+   create={me.role==='教师端'&&course&&course.phase!=='已结束'&&page==='list'?()=>go('batch'):undefined}>
+   {content}
+  </Campus>
+ </Suspense>;
+ return <>
+  <header><div className="rt-wrap rt-top"><strong className="rt-logo"><BookOpen/>教学工作台</strong>
+   <div>{me.name} · {me.role}<small>{me.school}　{me.userId}</small></div>
+   {!admin&&import.meta.env.VITE_TEACHING_MODE!=='remote'&&<a className="rt-workbench-link" onClick={followLink}
+    href={appHref(campusPath(me,{courseId,page:'list'},campusPreview))}>返回工作台</a>}
+  </div></header>
+  <main className="rt-wrap">
+   {content}
   </main>
  </>;
 }
@@ -310,7 +340,7 @@ export default function App(){
    // A new document can open a bookmark. In a running tab, switch accounts
    // at the new actor's home before Board reads the previous actor's URL.
    const actor=actorKey(next);
-   if(lastActor.current&&lastActor.current!==actor)writeView(readTeachingView(next,null),true);
+   if(lastActor.current&&lastActor.current!==actor)writeView(next,readTeachingView(next,null),true);
    lastActor.current=actor;
    // Keep an unchanged identity and the active form mounted during polling.
    setMe(previous=>quiet&&JSON.stringify(previous)===JSON.stringify(next)?previous:next);
@@ -323,7 +353,7 @@ export default function App(){
  },[]);
  const refresh=useCallback(()=>reload(false),[reload]);
  useEffect(()=>{
-  document.title='教学工作台';
+  document.title=mode==='campus'?'作业与测验':'教学工作台';
   const offline=()=>setOnline(false);
   const focus=()=>{if(navigator.onLine)refresh()};
   const visibility=()=>{if(document.visibilityState==='visible')focus()};
@@ -340,10 +370,10 @@ export default function App(){
    window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',visibility);
   };
  },[refresh,reload]);
- return <div className="rt">
-  {me&&<div hidden={checking}><Board key={actorKey(me)} me={me} refresh={refresh} online={online} tick={tick} disconnected={disconnected}/></div>}
-  {(!me||checking)&&<main className="rt-wrap rt-welcome"><BookOpen/><h1>教学工作台</h1>
+ return <>
+  {me&&<div className={campusFor(me)?undefined:'rt'} hidden={checking}><Board key={actorKey(me)} me={me} refresh={refresh} online={online} tick={tick} disconnected={disconnected}/></div>}
+  {(!me||checking)&&<div className="rt"><main className="rt-wrap rt-welcome"><BookOpen/><h1>教学工作台</h1>
    {error?<><p role="alert">{error}</p><button onClick={refresh}>重新连接</button></>:<p role="status">正在确认校园身份…</p>}
-  </main>}
- </div>;
+  </main></div>}
+ </>;
 }

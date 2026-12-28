@@ -20,6 +20,7 @@ body { margin: 0 }
 .rt-top { padding-block: 18px; justify-content: space-between; text-align: right }
 .rt-logo { font-size: 21px; letter-spacing: .04em }
 .rt-logo svg { color: #7ce1c7 }
+.rt-workbench-link { color: white; text-underline-offset: 4px }
 .rt small { display: block; font-size: 13px; color: var(--muted) }
 .rt-top small { color: #c2d6e4 }
 .rt h2, .rt h3 { margin: 0; font-size: 21px }

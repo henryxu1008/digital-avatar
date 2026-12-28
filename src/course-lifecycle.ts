@@ -1,7 +1,8 @@
 import type {Course,Work} from './identity.ts';
 
 export type TeachingStatus=NonNullable<Course['teachingStatus']>;
-export const coursePhase=(course?:Course):TeachingStatus=>course?.teachingStatus||'进行中';
+type SubmissionCourse=Pick<Course,'teachingStatus'|'teachingCancellation'>;
+export const coursePhase=(course?:SubmissionCourse):TeachingStatus=>course?.teachingStatus||'进行中';
 export const canPublishCourseWork=(course?:Course)=>!!course&&!course.teachingCancellation&&coursePhase(course)!=='已结束';
 export const canSubmitCourseWork=(course?:Course)=>!!course&&!course.teachingCancellation&&coursePhase(course)==='进行中';
 export function validTeachingDate(value:string){
@@ -10,7 +11,7 @@ export function validTeachingDate(value:string){
 export function validTeachingDates(start='',end=''){
  return validTeachingDate(start)&&validTeachingDate(end)&&(!start||!end||start<=end);
 }
-export function submissionIssue(course?:Course,dueAt?:string){
+export function submissionIssue(course?:SubmissionCourse,dueAt?:string){
  if(!course)return '课程不存在或已失去授权';
  if(course.teachingCancellation)return '本班课程已取消';
  if(coursePhase(course)==='未开始')return '课程尚未开课，开课后可提交';
@@ -18,7 +19,7 @@ export function submissionIssue(course?:Course,dueAt?:string){
  if(dueAt&&Number.isFinite(Date.parse(dueAt))&&Date.now()>Date.parse(dueAt))return '已超过提交截止时间';
  return '';
 }
-export function studentWorkStatus(work:Work,course?:Course){
+export function studentWorkStatus(work:Pick<Work,'status'|'dueAt'>,course?:SubmissionCourse){
  if(work.status!=='待提交')return work.status==='已发布'?'已出成绩':work.status==='待发布'?'待出成绩':work.status;
  if(!course)return '授权失效';
  if(coursePhase(course)==='未开始')return '待开课';
