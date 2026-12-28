@@ -1,4 +1,5 @@
-import {useState,useRef,useEffect} from 'react';
+import {useState,useRef,useEffect,useMemo} from 'react';
+import {useRead} from './artifact-reader';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import type {Course,Store,User} from './identity';
 import type {GrsaiResult} from './grsai-client';
@@ -7,7 +8,7 @@ import {avatarBlocked} from './avatar-moderation';
 import {activeCourseAvatar} from './course-avatar-link';
 import {personalitySnapshot} from './avatar-personality';
 import {mountedKnowledge} from './personal-avatar';
-import {knowledgeEntryAllowed,knowledgeSegments} from './personal-knowledge';
+import {knowledgeEntryAllowed,courseKnowledgeSourceAllowed,knowledgeSegments} from './personal-knowledge';
 import {officialKnowledgeMatch} from './official-knowledge';
 import {skillsFor} from './student-skills';
 import {isInstructionSkill} from './grsai-skill-text';
@@ -43,17 +44,22 @@ export function CourseAvatarDialog({store,user,courses,initial,onClose,onLink,on
  const chosen=avatars.find(a=>a.id===choice);
  const selectedCourse=courses.find(c=>c.id===initial);
  const knowledge=chosen?mountedKnowledge(store,user,chosen.id):[];
- const usableEntries=knowledge.flatMap(base=>base.entries.filter(entry=>entry.enabled&&(entry.targetAvatarId===undefined||entry.targetAvatarId===chosen?.id)&&(entry.courseId===undefined||entry.courseId===initial)&&knowledgeEntryAllowed(store,user,base.id,entry.id)).map(entry=>({base,entry})));
+ const usableEntries=knowledge.flatMap(base=>base.entries.filter(entry=>entry.enabled&&(entry.targetAvatarId===undefined||entry.targetAvatarId===chosen?.id)&&courseKnowledgeSourceAllowed(store,user,entry,initial)&&knowledgeEntryAllowed(store,user,base.id,entry.id)).map(entry=>({base,entry})));
  const publicOfficial=chosen?(store.officialKnowledge||[]).filter(base=>chosen.officialKnowledgeIds?.includes(base.id)&&base.enabled&&base.visibility==='公开使用'):[];
  const usableOfficialEntries=publicOfficial.flatMap(base=>base.entries.filter(entry=>entry.enabled).map(entry=>({base,entry})));
  const avatarSkills=chosen?skillsFor(store,user).filter(skill=>skill.enabled&&skill.avatarIds.includes(chosen.id)):[];
  const promptSkills=avatarSkills.filter(isInstructionSkill);
  const avatar=chosen;
  const linked=activeCourseAvatar(store,initial),canLiveTest=!!chosen&&linked?.ownerId===user.id&&linked.avatarId===chosen.id&&choice===chosen.id;
- const previewHits=testRan&&testQuestion.trim()&&avatar?[
-  ...usableEntries.flatMap(({base,entry})=>knowledgeSegments(entry).map(section=>({name:base.name+' · '+entry.title+' · '+section.label,text:section.text}))).filter(hit=>testTerms(testQuestion).some(term=>hit.name.toLowerCase().includes(term)||hit.text.toLowerCase().includes(term))).slice(0,5),
-  ...officialKnowledgeMatch(store,avatar.officialKnowledgeIds||[],testQuestion).map(hit=>({name:(store.officialKnowledge||[]).find(base=>base.id===hit.baseId)?.name+' · '+hit.label,text:hit.text})).slice(0,3)
- ]:[];
+ const previewRequest=useMemo(()=>testRan&&testQuestion.trim()&&avatar?async(signal:AbortSignal)=>{
+  const prepared=await readCourseKnowledge(store,user,initial,testQuestion,signal,avatar.id);
+  const entries=mountedKnowledge(prepared,user,avatar.id).flatMap(base=>base.entries.filter(entry=>entry.enabled&&
+    (entry.targetAvatarId===undefined||entry.targetAvatarId===avatar.id)&&courseKnowledgeSourceAllowed(prepared,user,entry,initial))
+    .flatMap(entry=>knowledgeSegments(entry).filter(section=>section.text.trim()).map(section=>({name:base.name+' · '+entry.title+' · '+section.label,text:section.text}))));
+  return [...entries.filter(hit=>testTerms(testQuestion).some(term=>hit.name.toLowerCase().includes(term)||hit.text.toLowerCase().includes(term))).slice(0,5),
+   ...officialKnowledgeMatch(prepared,avatar.officialKnowledgeIds||[],testQuestion).map(hit=>({name:(prepared.officialKnowledge||[]).find(base=>base.id===hit.baseId)?.name+' · '+hit.label,text:hit.text})).slice(0,3)]
+ }:undefined,[store,user.id,initial,testRan,testQuestion,avatar?.id]);
+ const preview=useRead(previewRequest),previewHits=preview.data??[];
   const changes:{courseId:number;avatarId:number|null}[]=choice===undefined||!chosen?[]:courses.flatMap<{courseId:number;avatarId:number|null}>(c=>{const current=c.courseAvatar,matches=current?.ownerId===user.id&&current.avatarId===choice;
    if(selected.includes(c.id))return matches&&current?.personality.version===personalitySnapshot(chosen).version?[]:[{courseId:c.id,avatarId:choice as number}];
    return matches?[{courseId:c.id,avatarId:null}]:[];
@@ -125,7 +131,7 @@ export function CourseAvatarDialog({store,user,courses,initial,onClose,onLink,on
     </div>
     {chosen.officialKnowledgeIds?.some(id=>{const base=store.officialKnowledge?.find(item=>item.id===id);return !!base&&base.visibility!=='公开使用'})&&<p className="muted">内部官方知识库不会传给学生端；只有公开且启用的官方知识内容可用于课程会话。</p>}
     <div className="course-avatar-preview"><label className="field">检索预览（不调用模型、不扣积分）<input value={testQuestion} maxLength={300} placeholder="输入一个课程问题，查看会命中的挂载知识" onChange={event=>{liveAbort.current?.abort();setTestQuestion(event.target.value);setTestRan(false);setLiveAnswer(undefined);setLiveError('')}}/></label><button type="button" disabled={!testQuestion.trim()} onClick={()=>setTestRan(true)}>检查命中内容</button>
-     {testRan&&<div className="course-avatar-preview-results" aria-live="polite">{previewHits.length?previewHits.map((hit,index)=><article key={index}><strong>{hit.name}</strong><p>{hit.text.slice(0,600)}</p></article>):<p className="muted">没有检索到已挂载知识。课程会话仍可使用所选课程资料和已发布问答。</p>}</div>}
+     {testRan&&<div className="course-avatar-preview-results" aria-live="polite">{preview.loading?<p className="muted">正在读取资料正文…</p>:preview.error?<p role="alert">{preview.error}</p>:previewHits.length?previewHits.map((hit,index)=><article key={index}><strong>{hit.name}</strong><p>{hit.text.slice(0,600)}</p></article>):<p className="muted">没有检索到已挂载知识。课程会话仍可使用所选课程资料和已发布问答。</p>}</div>}
     </div>
     <div className="course-avatar-live-test"><div><strong>实际模型试问</strong><p className="muted">使用当前课程模型，按实际用量计费；回答仅供教师检查，不写入课程聊天。</p></div><button type="button" className="primary" disabled={!canLiveTest||!testQuestion.trim()||liveBusy} onClick={()=>void runLiveTest()}>{liveBusy?'正在试问…':'试问分身'}</button></div>
     {!canLiveTest&&<small className="muted">请先保存该分身与当前课程的关联，再进行实际试问。</small>}

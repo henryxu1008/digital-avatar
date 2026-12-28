@@ -1,6 +1,7 @@
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
 import {activeCourseAvatar} from './course-avatar-link.ts';
+import {avatarBlocked} from './avatar-moderation.ts';
 import {mountedKnowledge} from './personal-avatar.ts';
 import {knowledgeFor,courseKnowledgeSourceAllowed,knowledgeSegments,type KnowledgeEntry} from './personal-knowledge.ts';
 import {officialDocuments,officialTerms,type OfficialKnowledgeEntry} from './official-knowledge.ts';
@@ -13,8 +14,10 @@ const readings=new WeakMap<Store,Store>();
 // The returned Store is a short-lived read view, never persisted. We keep
 // only bounded top matching bodies and graph-selected source bodies, while
 // all other knowledge rows remain compact references.
-export async function readCourseKnowledge(store:Store,user:User,courseId:number,q:string,signal?:AbortSignal){
- const actor=activeUser(store,user.id),link=activeCourseAvatar(store,courseId);
+export async function readCourseKnowledge(store:Store,user:User,courseId:number,q:string,signal?:AbortSignal,previewAvatarId?:number){
+ const actor=activeUser(store,user.id);
+ if(previewAvatarId!==undefined&&(actor?.role!=='教师端'||avatarBlocked(store,actor.id,previewAvatarId)))return store;
+ const link=previewAvatarId!==undefined&&actor?{ownerId:actor.id,avatarId:previewAvatarId}:activeCourseAvatar(store,courseId);
  if(!actor||!courseIds(store,actor).includes(courseId)||!link)return store;
  const teacher=activeUser(store,link.ownerId),avatar=store.personal[link.ownerId]?.avatars.find(a=>a.id===link.avatarId);
  if(!teacher||!avatar)return store;

@@ -144,15 +144,17 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
       const page=await directoryPage(table,space,'classes',{by:'teacherId',value:teacher,after:classAfter,limit:63});
       for(const cell of page.cells){
        const cls=directoryEntry(cell).row as Classroom;
-       let courseAfter:IDBValidKey|undefined;
-       do{
-        const coursesPage=await directoryPage(table,space,'courses',{by:'classId',value:cls.id,after:courseAfter,limit:63});
-        for(const c of coursesPage.cells){
-         const row=directoryEntry(c).row as Course;
-         if(!row.teachingCancellation&&(!row.teacherIds||row.teacherIds.includes(teacher)))byName.get(row.name)?.add(row.id);
-        }
-        courseAfter=coursesPage.after;
-       }while(courseAfter);
+       for(const [name,matching] of byName){
+        let courseAfter:IDBValidKey|undefined;
+        do{
+         const coursesPage=await directoryPage(table,space,'courses',{by:'name',value:JSON.stringify([cls.id,name.trim()]),after:courseAfter,limit:63});
+         for(const c of coursesPage.cells){
+          const row=directoryEntry(c).row as Course;
+          if(row.name===name&&!row.teachingCancellation&&(!row.teacherIds||row.teacherIds.includes(teacher)))matching.add(row.id);
+         }
+         courseAfter=coursesPage.after;
+        }while(courseAfter);
+       }
       }
       classAfter=page.after;
      }while(classAfter);
