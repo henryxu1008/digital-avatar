@@ -10,6 +10,7 @@ import {loadActivities,shapeKey} from './activity-records.ts';
 import {readCodeUses} from './points-projection.ts';
 import {loadCommerceCells} from './operations-projection.ts';
 import {loadDirectory,type DirectoryRequest} from './directory-load.ts';
+import {courseKnowledgeMounts} from './knowledge-scope.ts';
 import {seedDirectory} from './directory-records.ts';
 import {updateDirectoryStatistics,seedStatistics,storedStatistics,emptyStatistics} from './directory-statistics-store.ts';
 import {classTeacherIds} from './class-teachers.ts';
@@ -119,13 +120,14 @@ async function rebuildQuizCaches(space:string,sequence:number,stale:Cell[]){
 export async function readRecords(space:string,scope?:Access,request?:DirectoryRequest){
  const result=await useTable('readonly',async table=>{
   const head=await readHead(table,space),cells=new Map<string,Cell>();
+  let directory:Store|undefined;
   const save=(cell:Cell)=>{cells.set(cell.key,cell)};
   if(request){
    if(head.layout!==6)throw new StoreConflict();
    let data=await loadDirectory(table,space,cells,request);
    data=await loadProducts(table,space,cells,data,request.actor,request.products);
    data=await loadGuests(table,space,cells,data);
-   scope=accessFor(data,request.actor);
+   scope=accessFor(data,request.actor);directory=data;
    const references=new Set<number>();
    for(const id of scope.courses??[])if(await experimentCourseUsed(table,space,id))references.add(id);
    await loadActivities(table,space,cells,!!scope.directory?.partial,head.sequence,references,guestPartial(data));
@@ -180,6 +182,18 @@ export async function readRecords(space:string,scope?:Access,request?:DirectoryR
     for(const row of rows)if(row)save(row);
    }
    for(const prefix of ranges)if(!prefix.endsWith(']'))await scan(table,space,save,prefix);
+   if(directory){
+    const legacy=courseKnowledgeMounts(directory,scope.actor??undefined).filter(m=>m.baseIds===undefined);
+    const prefixes=new Set<string>();
+    for(const [k,cell] of cells)if(k.startsWith('doc-base:')){
+     const [owner,baseId]=tupleOf(k);
+     if(legacy.some(m=>m.owner===owner&&m.avatarId===Reflect.get(cell.value as object,'avatarId')))
+      prefixes.add(recordKey('entry',owner,baseId).slice(0,-1)+',');
+    }
+    // The expansion is restricted to legacy base records matched above.
+    // Add read authority for resourceView, which filters again per course.
+    for(const prefix of prefixes)if(!scope.resources!.includes(prefix)){scope.resources!.push(prefix);await scan(table,space,save,prefix)}
+   }
   }else await scan(table,space,save);
   if((head.layout===5||head.layout===6)&&!cells.has('doc-policy:[]'))throw new StoreConflict();
   return {head,cells,scope};
@@ -423,6 +437,7 @@ export function upgradeRecords(old:string,space:string){
 export async function legacyCatalog(space:string,pending:Patch[]):Promise<Legacy>{
  return useTable('readonly',async table=>{
   const head=await readHead(table,space),cells=new Map<string,Cell>();
+  let directory:Store|undefined;
   if(head.layout!==2)throw new StoreConflict();
   for(const kind of ['tasks','task','artifacts','artifact','progress','usage','wallet','ledgers']){
    await scan(table,space,c=>cells.set(c.key,c),kind+':');

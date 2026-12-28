@@ -34,7 +34,7 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
  const user=actor?await get('users',actor) as User|undefined:undefined;
  const enabled=user?.status==='启用'?user:undefined;
  const mode=enabled?request.mode??'':'';
- const partial=!small;
+ const partial=!small,sourceCourseTeachers=new Map<number,readonly string[]>();
  if(partial){
   const owners=new Set<string>(),orgs=new Set(['O00']);
   if(enabled)owners.add(enabled.id);
@@ -118,6 +118,29 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
     if(group)groups.add(group);
    }
    for(const group of groups)await related('courses','courseGroupId',group,()=>{});
+   // Cross-class course supplements need the source course's current
+   // instructors, not the source classroom's student roster or profile.
+   if(enabled.role==='学生端'){
+    const ownClasses=new Map([...cells.values()].filter(c=>c.key.startsWith('dir-classes:')).map(c=>{
+     const cls=directoryEntry(c).row as Classroom;return [cls.id,cls] as const
+    }));
+    const courses=[...cells.values()].filter(c=>c.key.startsWith('dir-courses:')).map(c=>directoryEntry(c).row as Course);
+    const ownCourses=courses.filter(c=>ownClasses.get(c.classId)?.studentIds.includes(enabled.id)&&c.courseGroupId&&!c.teachingCancellation);
+    const allowedGroups=new Map<string,Set<string>>();
+    for(const c of ownCourses){
+     const cls=ownClasses.get(c.classId)!,teachers=classTeacherIds(cls).filter(id=>!c.teacherIds||c.teacherIds.includes(id));
+     const key=JSON.stringify([c.courseGroupId,cls.orgId]),ids=allowedGroups.get(key)??new Set<string>();
+     teachers.forEach(id=>ids.add(id));allowedGroups.set(key,ids);
+    }
+    for(const c of courses){
+     if(ownClasses.has(c.classId)||!c.courseGroupId||c.teachingCancellation)continue;
+     const row=await promisifyRequest<Cell|undefined>(table.get([space,dirKey('classes',c.classId)]));
+     if(!row)continue;
+     const cls=directoryEntry(row).row as Classroom;
+     const eligible=allowedGroups.get(JSON.stringify([c.courseGroupId,cls.orgId]));
+     if(eligible)sourceCourseTeachers.set(c.id,classTeacherIds(cls).filter(id=>eligible.has(id)&&(!c.teacherIds||c.teacherIds.includes(id))));
+    }
+   }
    if(enabled.role==='教师端'){
     if(mode==='roster'){
      const eligible=new Set<string>();
@@ -140,7 +163,7 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
    if(org?.parentId)orgs.add(org.parentId);
   }
  }
- return directoryView(root,cells,{partial,mode,highest});
+ return directoryView(root,cells,{partial,mode,highest,sourceCourseTeachers});
 }
 
 export function courseRanges(store:Store){

@@ -1,5 +1,6 @@
 import {matchesAgentNote,withChatEvidence,verifiedAgentNote} from './chat-references.ts';
 import {reference} from './learning-summary.ts';
+import {directoryState} from './directory-state.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User,CourseChat,AgentChat,LearningMode} from './identity.ts';
 import {activeUser,courseIds,courseTeacherIds,visibleCourseChats,recordCourseChat} from './identity.ts';
@@ -22,7 +23,10 @@ export function studentSupplement(s:Store,actor:User,courseId:number,ownerId:str
  if(actor.role!=='学生端'||!courseIds(s,actor).includes(courseId)||activeUser(s,ownerId)?.role!=='教师端'||!courseTeacherIds(s,course).includes(ownerId))return;
  if(note.studentIds?.length&&!note.studentIds.includes(actor.id))return;
  if(source.id!==course.id&&(!source.courseGroupId||source.courseGroupId!==course.courseGroupId))return;
- if(source.teachingCancellation||!courseTeacherIds(s,source).includes(ownerId))return;
+ const sourceClass=s.classes.find(c=>c.id===source.classId),targetClass=s.classes.find(c=>c.id===course.classId);
+ if(sourceClass&&targetClass&&sourceClass.orgId!==targetClass.orgId)return;
+ const sourceTeachers=sourceClass?courseTeacherIds(s,source):directoryState(s)?.sourceCourseTeachers?.get(source.id)??[];
+ if(source.teachingCancellation||!sourceTeachers.includes(ownerId))return;
  if(Object.entries(note.sourceVersions??{}).some(([name,id])=>source.materialAssets?.[name]?.id!==id||course.materialAssets?.[name]?.id!==id))return;
  const {id,title,material,sourceMaterials,sourceVersions,book,chapter,sections,createdAt,updatedAt,origin,studentScene,studentDisplayMode,studentPrompts}=note;
  const content=(reference(note)?.studentText??note.content).slice(0,6000);

@@ -6,7 +6,16 @@ export type KnowledgeGraphSource={id:string;name:string;entries:{id:string;title
 export type KnowledgeGraphExtraction={concepts:{source:string;label:string;summary:string}[];relations:{from:{source:string;label:string};to:{source:string;label:string};label:string}[]};
 
 export function knowledgeGraphFingerprint(sources:KnowledgeGraphSource[]){
- return JSON.stringify(sources.map(base=>[base.id,base.name,base.entries.filter(entry=>entry.enabled).map(entry=>[entry.id,entry.title,entry.updatedAt??'',entry.sections?.map(section=>section.label)||[]]) ]));
+ return JSON.stringify(sources.map(base=>[base.id,base.name,base.entries.filter(entry=>entry.enabled).map(entry=>[entry.id,entry.title,entry.updatedAt??'',[]]) ]));
+}
+// Fingerprint versions use stable entry metadata available in the catalog.
+// Older graphs carried section labels in a fourth slot, which cannot be
+// reconstructed from a compact entry; a body edit updates its version.
+export function knowledgeGraphFingerprintMatches(fingerprint:string,sources:KnowledgeGraphSource[]){
+ try{
+  const normalize=(value:string)=>JSON.stringify(JSON.parse(value).map(([id,name,rows]:[string,string,unknown[][]])=>[id,name,rows.map(row=>row.slice(0,3))]));
+  return normalize(fingerprint)===normalize(knowledgeGraphFingerprint(sources))
+ }catch{return false}
 }
 export function knowledgeGraphSourceKey(baseId:string,entryId:string){return JSON.stringify([baseId,entryId])}
 export function defaultKnowledgeGraphPositions(nodes:KnowledgeGraphNode[]){

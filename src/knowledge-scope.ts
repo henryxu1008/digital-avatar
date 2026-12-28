@@ -2,6 +2,8 @@ import type {Store} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import {isPersonalUser} from './personal-access.ts';
+import {activeCourseAvatar} from './course-avatar-link.ts';
+import {knowledgeSourceIssue} from './personal-knowledge.ts';
 import {knowledgeBlocked} from './knowledge-policy.ts';
 import {productKnowledgeOptions,grantedProductEntry} from './product-knowledge.ts';
 import {trainingPublishIssue} from './training-commerce.ts';
@@ -18,6 +20,16 @@ function products(store:Store,owner:string,access:ReturnType<typeof viewer>){
   p.status==='已发布'&&p.policy&&(p.policy.courseId===undefined||access.courses.has(p.policy.courseId))));
 }
 
+/** A classroom mount grants only its own authorized learners. Marketplace
+ * visibility neither establishes nor expands this classroom authority. */
+export function courseKnowledgeMounts(store:Store,actorId?:string){
+ const actor=actorId&&activeUser(store,actorId);
+ if(!actor||actor.role!=='学生端')return [];
+ return courseIds(store,actor).flatMap(courseId=>{
+  const link=activeCourseAvatar(store,courseId),avatar=link&&store.personal[link.ownerId]?.avatars.find(a=>a.id===link.avatarId);
+  return link&&avatar?[{owner:link.ownerId,avatarId:avatar.id,courseId,baseIds:avatar.knowledgeIds}]:[];
+ });
+}
 // First pass on the cold root. These links permit reading candidate headers,
 // never the body. Revalidate mounts, course evidence and versions below.
 export function knowledgeLinks(store:Store,actorId?:string){
@@ -32,6 +44,18 @@ export function scopedKnowledgeBases(store:Store,actorId:string|undefined,ownerI
  if(!isPersonalUser(owner))return [];
  if(ownerId===actorId)return bases;
  const access=viewer(store,actorId),visible=new Map<string,Set<string>>();
+ for(const mount of courseKnowledgeMounts(store,actorId)){
+  if(mount.owner!==ownerId)continue;
+  for(const base of bases){
+   if(!(mount.baseIds?mount.baseIds.includes(base.id):base.avatarId===mount.avatarId))continue;
+   for(const entry of base.entries){
+    if(!entry.enabled||entry.targetAvatarId!==undefined&&entry.targetAvatarId!==mount.avatarId||
+       entry.courseId!==undefined&&entry.courseId!==mount.courseId||knowledgeSourceIssue(store,owner,entry))continue;
+    if(!visible.has(base.id))visible.set(base.id,new Set());
+    visible.get(base.id)!.add(entry.id);
+   }
+  }
+ }
  for(const p of products(store,ownerId,access)){
   if(!access.review&&trainingPublishIssue(store,owner,p,true))continue;
   for(const option of productKnowledgeOptions(store,owner,p)){

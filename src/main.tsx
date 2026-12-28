@@ -162,6 +162,7 @@ import {MemoryPanel} from './memory-panel';
 import {SandboxPanel} from './execution-panel';
 import {MemoryGovernance} from './memory-governance';
 import {courseMemoryBodies} from './memory-reader';
+import {readCourseKnowledge,finishCourseKnowledge} from './course-knowledge-reader';
 import {avatarMemoryEnabled,courseMemoryEnabled,setCourseMemoryEnabled,syncCourseLearningMemories,ensureMemorySession,memorySession,finishMemorySession,recallCourseMemory,captureCurrentSessionMemory} from './avatar-memory';
 import './memory-panel.css';
 import {StudentSkillsPanel} from './student-skills-panel';
@@ -684,23 +685,27 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
     context:reviewRequest?{maxChars:12000,maxHits:24,excerptChars:800}:{},coverage:reviewRequest,check:()=>controller.signal.throwIfAborted()
    });
    if(courseAvatar&&failedMaterials.length){setToast('课程分身无法读取所选资料：'+failedMaterials.join('、')+'。请重新选择资料后再试。');return}
-    const candidates=studentAICandidates(store,user,targetId,retrievalQuestion,hits,courseAvatar,{comprehensiveReview:reviewRequest});
+    const knowledgeRead=await readCourseKnowledge(store,user,targetId,retrievalQuestion,controller.signal);
+    const candidates=studentAICandidates(knowledgeRead,user,targetId,retrievalQuestion,hits,courseAvatar,{comprehensiveReview:reviewRequest});
     const reviewScope=coverageScope?{...coverageScope,sentChunks:candidates.filter(candidate=>candidate.source.kind==='document').length,exhaustive:coverageScope.exhaustive&&candidates.filter(candidate=>candidate.source.kind==='document').length===coverageScope.sentChunks}:undefined;
-    const memories=recallCourseMemory(store,user,targetId).map(m=>m.content);
+    const memories=(await courseMemoryBodies(store,user,targetId)).map(m=>m.content).filter(Boolean);
      const prepNotes=teacherPublishedNotesForStudent(studyLatest.current,user,targetId,selected);
-    const skillInstructions=courseAvatarSkillInstructions(store,targetId,courseAvatar,q);
+    const skillInstructions=courseAvatarSkillInstructions(knowledgeRead,targetId,courseAvatar,q);
      const teacherPlanNotes=prepNotes.filter(n=>learningNoteScene(n)===sceneMode);
      const messages=studentAIMessages(q,sceneMode,candidates,courseAvatar?.personality,course.name,memories,teacherPlanNotes.map(n=>[n.title,n.book,n.chapter,n.content].filter(Boolean).join('\n')),courseAvatar?.name,skillInstructions,recentHistory,reviewScope,sceneMode==='作业辅导'?homeworkContext:undefined),estimate=teachingQuote(messages,rates);
    if(Math.min(store.personal[user.id]?.points||0,spendablePoints(store.personal[user.id]?.ledger||[],targetId))<estimate){setToast('积分不足以覆盖本次预估费用，请联系教师');return}
+   if(controller.signal.aborted||studyLatest.current!==store){setToast('课程数据已变化，请重新发送。');return}
    const {result,id:requestId,complete}=await requestStudentAI(model,messages,controller.signal,{courseId:targetId,authorizedCourseIds:courseIds(store,user),userId:user.id,shared:sharedAI},studyPreview.onDelta);
    if(controller.signal.aborted)return;
    const current=studyLatest.current;
    const latestCourse=current.courses.find(item=>item.id===targetId);
    if(!latestCourse||selected.some(material=>(latestCourse.materialAssets?.[material]?.id||'')!==sourceAssetVersions[material])){setToast('生成期间课程资料版本已更新，本次旧版本回答未保存，请重新发送问题。');return}
    const latestAvatar=activeCourseAvatar(current,targetId),latestAvatarVersion=latestAvatar?[latestAvatar.ownerId,latestAvatar.avatarId,latestAvatar.name,latestAvatar.personality.version].join(':'):'';
-   const latestSkillInstructions=courseAvatarSkillInstructions(current,targetId,latestAvatar,q),latestKnowledge=studentAICandidates(current,user,targetId,retrievalQuestion,hits,latestAvatar,{comprehensiveReview:reviewRequest}).filter(c=>c.source.kind==='avatarKnowledge');
+   const latestRead=await readCourseKnowledge(current,user,targetId,retrievalQuestion,controller.signal);
+   if(controller.signal.aborted||studyLatest.current!==current)return;
+   const latestSkillInstructions=courseAvatarSkillInstructions(latestRead,targetId,latestAvatar,q),latestKnowledge=studentAICandidates(latestRead,user,targetId,retrievalQuestion,hits,latestAvatar,{comprehensiveReview:reviewRequest}).filter(c=>c.source.kind==='avatarKnowledge');
    if(latestAvatarVersion!==courseAvatarVersion||JSON.stringify(latestSkillInstructions)!==JSON.stringify(skillInstructions)||JSON.stringify(latestKnowledge)!==JSON.stringify(candidates.filter(c=>c.source.kind==='avatarKnowledge'))){setToast('课程分身或挂载能力在生成期间发生变化，本次回答未保存，请重新发送问题。');return}
-   const next=commitStudentAIAnswer(current,user,{id:requestId,courseId:targetId,question:q,mode:sceneMode,sources:selected,sourceAssetVersions,candidates,modelId:model.id,modelFingerprint:JSON.stringify(model),result,homeworkWorkId:homeworkWork?.id,homeworkItemId:homeworkItem?.id});
+   const next=finishCourseKnowledge(current,latestRead,commitStudentAIAnswer(latestRead,user,{id:requestId,courseId:targetId,question:q,mode:sceneMode,sources:selected,sourceAssetVersions,candidates,modelId:model.id,modelFingerprint:JSON.stringify(model),result,homeworkWorkId:homeworkWork?.id,homeworkItemId:homeworkItem?.id}));
    if(next===current){setToast('答疑未保存，资料权限或余额可能已变更。请核对积分用量后重试。');return}
    persistEditorStore(next,current);complete();studyLatest.current=next;setStore(next);completed=true;
   }catch(e){if(!controller.signal.aborted)setToast(courseAvatar?courseAvatar.name+' 暂时无法回复，未切换到原课程助手。请重试或联系教师。':e instanceof Error?e.message:'AI 答疑失败，问题已保留')}
@@ -906,7 +911,7 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
  {role==='学生端'&&page==='我的课程'&&<StudentCourses teacherPhotoFor={c=>c.teacherIds?.map(id=>store.users.find(u=>u.id===id)?.profilePhoto).find(Boolean)} serviceFor={id=>courseServiceEntry(store,user,id)} courses={data.courses} classNameFor={id=>allowedClasses.find(b=>b.id===id)?.name||'授权课程'} pendingFor={id=>pendingWorks.filter(w=>w.courseId===id).length} experimentsFor={id=>pendingExperiments.data?.pendingByCourse.get(id)??pendingExperimentRuns.filter(r=>r.courseId===id).length} onStudy={(c,materials)=>{chooseCourse(c);if(materials)setSources(listedMaterials(materials,c.materials))}} onChat={c=>{const entry=courseServiceEntry(store,user,c.id);if(entry)setCourseServiceKey(entry.key);else setToast('本课程尚未发布课程专属服务，请联系授课教师')}} onWork={c=>{navigate('作业与测验');setWorkCourseFilter(String(c.id))}} onFeedback={c=>{navigate('我的学情');setStudyCourseTarget(c.id)}} onExperiment={c=>{navigate('我的实验');setExperimentTarget({courseId:c.id})}} detailId={courseDetailId} onDetail={setCourseDetailId} term={termFilter} onTerm={setTermFilter} query={courseQuery} onQuery={setCourseQuery}/>}
  {role==='教师端'&&teacherWorkspaceReturn?.page===page&&data.courses.some(c=>c.id===teacherWorkspaceReturn.courseId)&&<button className="back-link" onClick={returnToTeacherWorkspace}>← 返回教学工作台</button>}
  {role==='教师端'&&teacherCourseReturn?.page===page&&data.courses.some(c=>c.id===teacherCourseReturn.id)&&<button className="back-link" title={data.courses.find(c=>c.id===teacherCourseReturn.id)?.name} onClick={()=>{const id=teacherCourseReturn.id;if(go('课程管理'))setTeacherCourseFocus(id)}}>← 返回课程详情</button>}
- {page==='课程管理'&&role==='教师端'&&<TeacherCourseManagement onLinkAvatar={(ids,avatarId)=>{const next=setCourseAvatarLinks(store,user,ids,avatarId);if(next===store){setToast('关联未更新，请检查课程权限或分身状态');return false}if(!saveStore(next))return false;setToast(avatarId===null?'已解除分身关联':'课程分身已关联');return true}} onPreviewUsage={input=>{const next=commitCourseAvatarPreviewUsage(store,user,input);if(next===store){setToast('课程分身试问用量未能记录，请核对积分用量');return false}return saveStore(next)}} store={store} user={user} initialCourseId={teacherCourseFocus}
+ {page==='课程管理'&&role==='教师端'&&<TeacherCourseManagement onLinkAvatar={(ids,avatarId)=>{const next=setCourseAvatarLinks(store,user,ids,avatarId);if(next===store){setToast('关联未更新，请检查课程权限或分身状态');return false}if(!saveStore(next))return false;setToast(avatarId===null?'已解除分身关联':'课程分身已关联');return true}} onPreviewUsage={input=>{const {knowledgeRead,...usage}=input;const next=knowledgeRead?finishCourseKnowledge(store,knowledgeRead,commitCourseAvatarPreviewUsage(knowledgeRead,user,usage)):commitCourseAvatarPreviewUsage(store,user,usage);if(next===store){setToast('课程分身试问用量未能记录，请核对积分用量');return false}return saveStore(next)}} store={store} user={user} initialCourseId={teacherCourseFocus}
  onCreate={()=>open('course','新增课程',{academicYear:currentAcademicYear(),semester:'第一学期',classIds:'[]'})}
  onEdit={c=>open('courseInfo','编辑课程信息',{name:c.name,academicYear:c.academicYear||'',semester:c.semester||'',intro:c.courseIntro||'',teachingStatus:coursePhase(c),teachingStartDate:c.teachingStartDate||'',teachingEndDate:c.teachingEndDate||''},c.id)}
  onPlans={async(id,plans)=>{const next=saveCourseTeachingPlans(store,user,id,plans);if(next===store){setToast('教学计划未保存，请检查班级授权、日期或同名课程');return false}setStore(await persistResourceEdit(next,store));setToast('班级教学计划已保存');return true}}

@@ -9,7 +9,8 @@ import type {DocumentHit} from './course-file-meta.ts';
 import type {CourseAvatarLink} from './course-avatar-link.ts';
 import {activeCourseAvatar} from './course-avatar-link.ts';
 import {knowledgeFor,knowledgeEntryAllowed,knowledgeSegments} from './personal-knowledge.ts';
-import {officialKnowledgeMatch} from './official-knowledge.ts';
+import {officialKnowledgeMatch,officialKnowledgeIssue} from './official-knowledge.ts';
+import {knowledgeBlocked} from './knowledge-policy.ts';
 import {skillsFor} from './student-skills.ts';
 import {grsaiSkillInstruction,isInstructionSkill} from './grsai-skill-text.ts';
 import type {GrsaiMessage,GrsaiResult} from './grsai-client.ts';
@@ -18,7 +19,7 @@ import {modelPointRates} from './model-point-pricing.ts';
 import {serviceCost} from './service-policy.ts';
 import {spendablePoints,debitParts} from './wallet-allocation.ts';
 import {contentBlocked} from './content-safety.ts';
-import {knowledgeGraphFingerprint,knowledgeGraphSourceKey} from './avatar-knowledge-graph.ts';
+import {knowledgeGraphFingerprintMatches,knowledgeGraphSourceKey} from './avatar-knowledge-graph.ts';
 import type {KnowledgeGraphSource} from './avatar-knowledge-graph.ts';
 
 export type StudentAISource={kind:'qa';id:string;version:number;question:string;answer:string}|{kind:'document';hit:DocumentHit}|{kind:'avatarKnowledge';origin:'personal'|'official';ownerId:string;avatarId:number;baseId:string;entryId:string;updatedAt:string;baseName:string;title:string;section:string;text:string};
@@ -27,7 +28,7 @@ export type StudentAIResult={answer:string;citations:string[];evidence?:{source:
 export type StudentReviewScope={fileCount:number;sectionCount:number;totalChunks:number;sentChunks:number;exhaustive:boolean};
 
 
-function terms(q:string){
+export function courseKnowledgeTerms(q:string){
  return [...new Set((q.toLowerCase().match(/[a-z0-9]{2,}|[\u3400-\u9fff]+/g)||[]).flatMap(w=>/[\u3400-\u9fff]/.test(w)?w.length===1?[w]:[w,...Array.from({length:w.length-1},(_,i)=>w.slice(i,i+2))]:[w]))];
 }
 export function isStudentAnswerFollowUp(question:string,mode:string,previous?:Pick<CourseChat,'q'|'a'|'mode'>){
@@ -51,7 +52,7 @@ export function isStudentTeacherQuizReview(question:string,mode:string){
 export function studentAICandidates(s:Store,u:User,courseId:number,q:string,hits:DocumentHit[],courseAvatar?:CourseAvatarLink,options:{comprehensiveReview?:boolean}={}):StudentAICandidate[]{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===courseId);
  if(!actor||!['学生端','教师端'].includes(actor.role)||actor.role==='教师端'&&!courseAvatar||!course||!courseIds(s,actor).includes(courseId))return [];
- const words=terms(q),score=(v:string)=>words.reduce((n,w)=>n+Number(v.toLowerCase().includes(w)),0);
+ const words=courseKnowledgeTerms(q),score=(v:string)=>words.reduce((n,w)=>n+Number(v.toLowerCase().includes(w)),0);
  const seen=new Set<string>();
  const qa=courseQAForCourse(s,courseId).filter(x=>x.enabled).sort((a,b)=>Number(a.scope==='course')-Number(b.scope==='course'))
   .filter(x=>{const k=x.question.trim().toLowerCase().replace(/[？?。！!]+$/,'');if(seen.has(k))return false;seen.add(k);return true})
@@ -63,7 +64,7 @@ export function studentAICandidates(s:Store,u:User,courseId:number,q:string,hits
  const avatarKnowledge=teacher?.role==='教师端'&&avatarId!==undefined&&avatarLinkMatches
   ?knowledgeFor(s,teacher).filter(base=>{const avatar=s.personal[teacher.id]?.avatars.find(a=>a.id===avatarId);return !!avatar&&(avatar.knowledgeIds===undefined?base.avatarId===avatar.id:avatar.knowledgeIds.includes(base.id))})
    .flatMap(base=>base.entries.filter(entry=>entry.enabled&&(entry.targetAvatarId===undefined||entry.targetAvatarId===avatarId)&&(entry.courseId===undefined||entry.courseId===courseId)&&knowledgeEntryAllowed(s,teacher,base.id,entry.id))
-    .flatMap(entry=>knowledgeSegments(entry).map(section=>({base,entry,section,score:score(base.name+' '+entry.title+' '+section.label+' '+section.text)}))))
+    .flatMap(entry=>knowledgeSegments(entry).filter(section=>section.text.trim()).map(section=>({base,entry,section,score:score(base.name+' '+entry.title+' '+section.label+' '+section.text)}))))
     .filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,options.comprehensiveReview?4:8)
   :[];
  const avatar=s.personal[courseAvatar?.ownerId||'']?.avatars.find(a=>a.id===avatarId);
@@ -95,10 +96,10 @@ export function courseAvatarSkillInstructions(s:Store,courseId:number,courseAvat
  const avatar=s.personal[teacher.id]?.avatars.find(item=>item.id===courseAvatar.avatarId),graph=avatar?.knowledgeGraph;
  if(graph?.status==='已启用'&&budget>0&&avatar){
   const personalBases=knowledgeFor(s,teacher).filter(base=>avatar.knowledgeIds===undefined?base.avatarId===avatar.id:avatar.knowledgeIds.includes(base.id));
-  const officialBases=(s.officialKnowledge||[]).filter(base=>avatar.officialKnowledgeIds?.includes(base.id));
-  const graphSources:KnowledgeGraphSource[]=[...personalBases.map(base=>({id:'personal:'+base.id,name:base.name,entries:base.entries.map(entry=>({id:entry.id,title:entry.title,content:entry.content,enabled:entry.enabled,updatedAt:entry.updatedAt,sections:entry.sections}))})),...officialBases.map(base=>({id:'official:'+base.id,name:base.name,entries:base.entries.map(entry=>({id:entry.id,title:entry.title,content:entry.content,enabled:entry.enabled,updatedAt:entry.updatedAt,sections:entry.sections}))}))];
+  const officialBases=(s.officialKnowledge||[]).filter(base=>base.enabled&&base.visibility==='公开使用'&&avatar.officialKnowledgeIds?.includes(base.id)&&!officialKnowledgeIssue(s,[base.id],true));
+  const graphSources:KnowledgeGraphSource[]=[...personalBases.map(base=>({id:'personal:'+base.id,name:base.name,entries:base.entries.filter(e=>e.enabled&&(e.courseId===undefined||e.courseId===courseId)&&(e.targetAvatarId===undefined||e.targetAvatarId===avatar.id)&&knowledgeEntryAllowed(s,teacher,base.id,e.id)).map(entry=>({id:entry.id,title:entry.title,content:entry.content,enabled:entry.enabled,updatedAt:entry.updatedAt,sections:entry.sections}))})),...officialBases.map(base=>({id:'official:'+base.id,name:base.name,entries:base.entries.filter(e=>e.enabled&&!knowledgeBlocked(s,e,true)).map(entry=>({id:entry.id,title:entry.title,content:entry.content,enabled:entry.enabled,updatedAt:entry.updatedAt,sections:entry.sections}))}))];
   const selectedKeys=graph.sourceKeys?new Set(graph.sourceKeys):undefined,scopedGraphSources=selectedKeys?graphSources.map(base=>({...base,entries:base.entries.filter(entry=>selectedKeys.has(knowledgeGraphSourceKey(base.id,entry.id)))})).filter(base=>base.entries.length):graphSources;
-  if(graph.sourceFingerprint===knowledgeGraphFingerprint(scopedGraphSources)){
+  if(knowledgeGraphFingerprintMatches(graph.sourceFingerprint,scopedGraphSources)){
    const labels=new Map(graph.nodes.map(node=>[node.id,node.label])),relations=graph.edges.flatMap(edge=>labels.has(edge.from)&&labels.has(edge.to)?[`${labels.get(edge.from)} —${edge.label}→ ${labels.get(edge.to)}`]:[]).slice(0,80);
    if(relations.length){const context=('已审核知识图谱（仅用于梳理概念关系和讲解顺序；事实仍须由已检索原文支持）：\n'+relations.map(line=>'- '+line).join('\n')).slice(0,budget);result.push(context)}
   }

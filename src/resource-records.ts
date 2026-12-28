@@ -12,7 +12,7 @@ import type {Change} from './learning-records.ts';
 import {StoreConflict} from './history-storage.ts';
 import {reference,type Reference} from './learning-summary.ts';
 import {recordKey as key,tupleOf,officialOwner} from './resource-body.ts';
-import {knowledgeLinks,scopedKnowledgeBases,scopedOfficialKnowledge} from './knowledge-scope.ts';
+import {knowledgeLinks,courseKnowledgeMounts,scopedKnowledgeBases,scopedOfficialKnowledge} from './knowledge-scope.ts';
 import {knowledgePolicyId} from './knowledge-policy.ts';
 import {memoryGovernanceStudents} from './avatar-memory.ts';
 import {courseLists,courseFields,privateFields,settings} from './resource-fields.ts';
@@ -58,6 +58,16 @@ export function resourceAccess(s:Store,actor:string|null,links:Set<string>){
    // An audited edit updates the student's per-course reference counts.
    // Read that owner's compact index with the authorized memory rows.
    for(const u of memoryGovernanceStudents(s,user))prefixes.push(prefix('memory',u.id),key('refs',u.id));
+  }
+ }
+ // Course grants are separate from marketplace grants. Legacy avatar
+ // mounts are discovered through base metadata only; the read transaction
+ // then expands just the exact mounted base IDs.
+ for(const mount of courseKnowledgeMounts(s,actor??undefined)){
+  if(mount.baseIds===undefined){prefixes.push(prefix('base',mount.owner));for(const base of s.personal[mount.owner]?.knowledgeBases??[])if(base.avatarId===mount.avatarId)prefixes.push(key('entry',mount.owner,base.id).slice(0,-1)+',');continue}
+  for(const baseId of mount.baseIds){
+   links.add(key('base',mount.owner,baseId));
+   prefixes.push(key('entry',mount.owner,baseId).slice(0,-1)+',');
   }
  }
  for(const grant of knowledgeLinks(s,actor??undefined)){

@@ -14,7 +14,7 @@ function parseExtraction(text:string):KnowledgeGraphExtraction{
  return data as KnowledgeGraphExtraction;
 }
 
-export async function generateAvatarKnowledgeGraphWithAI(sources:KnowledgeGraphSource[]){
+export async function generateAvatarKnowledgeGraphWithAI(sources:KnowledgeGraphSource[],verify:()=>void=()=>{}){
  const selected=sources.flatMap(base=>base.entries.filter(entry=>entry.enabled).map(entry=>({base,entry})));
  if(!selected.length)throw Error('请先选择要生成图谱的资料。');
  if(selected.length>24)throw Error('一次最多选择 24 份资料生成知识图谱。');
@@ -22,6 +22,7 @@ export async function generateAvatarKnowledgeGraphWithAI(sources:KnowledgeGraphS
  const model=configs.configs.find(config=>config.enabled);
  if(!model)throw Error('平台模型尚未启用，请联系管理员。');
  const input=JSON.stringify({question:'依据选中资料抽取知识图谱',sources:selected.map(({base,entry},index)=>({id:`S${index+1}`,material:base.name,section:entry.title||'未命名资料',text:compactSourceText(entry)}))});
+ verify();
  const requestId=crypto.randomUUID();
  const result=await courseAIGateway<{text:string;model:string;points:number}>('course-ai-knowledge-graph',{modelId:model.modelId,revision:model.revision,id:requestId,input});
  const extraction=parseExtraction(result.text);

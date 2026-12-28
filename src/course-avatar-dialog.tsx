@@ -14,6 +14,7 @@ import {isInstructionSkill} from './grsai-skill-text';
 import {searchCourseFiles} from './course-assistant-retrieval';
 import {teachingQuote} from './teaching-intelligence';
 import {courseAvatarSkillInstructions,studentAICandidates,studentAIMessages,parseStudentAIResult} from './student-ai-qa';
+import {readCourseKnowledge} from './course-knowledge-reader';
 import {loadStudentAIConfig,requestStudentAI,selectedStudentModel} from './student-ai-client';
 import {modelPointRates} from './model-point-pricing';
 import {serviceCost} from './service-policy';
@@ -23,7 +24,7 @@ import './course-avatar-dialog.css';
 
 function testTerms(query:string){return [...new Set((query.toLowerCase().match(/[a-z0-9]{2,}|[\u3400-\u9fff]{2,}/g)||[]).flatMap(word=>/[\u3400-\u9fff]/.test(word)?Array.from({length:word.length-1},(_,i)=>word.slice(i,i+2)):[word]))]}
 
-export type CourseAvatarPreviewUsage={id:string;courseId:number;ownerId:string;avatarId:number;question:string;candidates:StudentAICandidate[];modelId:number;modelFingerprint:string;result:GrsaiResult};
+export type CourseAvatarPreviewUsage={id:string;courseId:number;ownerId:string;avatarId:number;question:string;candidates:StudentAICandidate[];modelId:number;modelFingerprint:string;result:GrsaiResult;knowledgeRead?:Store};
 export function CourseAvatarDialog({store,user,courses,initial,onClose,onLink,onPreviewUsage}:{store:Store;user:User;courses:Course[];initial:number;onClose:()=>void;onLink:(changes:{courseId:number;avatarId:number|null}[],defaultAvatarId?:number)=>boolean;onPreviewUsage:(input:CourseAvatarPreviewUsage)=>boolean}){
  const course=courses.find(c=>c.id===initial);
  const avatars=(store.personal[user.id]?.avatars||[]).filter(a=>!avatarBlocked(store,user.id,a.id));
@@ -75,14 +76,19 @@ export function CourseAvatarDialog({store,user,courses,initial,onClose,onLink,on
    });
    if(target.materials.length&&!files.length)throw Error('课程资料暂时无法读取，无法进行端到端试问。');
    const currentLink=activeCourseAvatar(store,target.id);if(currentLink?.ownerId!==user.id||currentLink.avatarId!==avatarAtStart.id)throw Error('试问期间课程分身关联发生变化，请重新打开弹窗。');
-   const candidates=studentAICandidates(store,user,target.id,q,hits,currentLink),skillInstructions=courseAvatarSkillInstructions(store,target.id,currentLink,q);
+   const knowledgeRead=await readCourseKnowledge(store,user,target.id,q,controller.signal);
+   if(controller.signal.aborted||latestStore.current!==store)throw Error('课程数据已经变化，请重新试问。');
+   const candidates=studentAICandidates(knowledgeRead,user,target.id,q,hits,currentLink),skillInstructions=courseAvatarSkillInstructions(knowledgeRead,target.id,currentLink,q);
    const messages=studentAIMessages(q,'课堂答疑',candidates,currentLink.personality,target.name,[],[],currentLink.name,skillInstructions),estimate=teachingQuote(messages,rates);
    if(!window.confirm(`将使用当前课程模型 ${model.name} 试问，按实际用量计费；预计 ${estimate.toFixed(4)} 积分。回答不会保存到课程对话。继续吗？`))return;
    const {result,id,complete}=await requestStudentAI(model,messages,controller.signal,{courseId:target.id,authorizedCourseIds:courseIds(store,user),userId:user.id,shared});
    if(controller.signal.aborted)return;
    const parsed=parseStudentAIResult(result.text,candidates);if(!parsed)throw Error('模型返回格式无效，未能安全展示试问结果。');
    const finalStore=latestStore.current,nextLink=activeCourseAvatar(finalStore,target.id);if(nextLink?.ownerId!==user.id||nextLink.avatarId!==avatarAtStart.id)throw Error('试问期间课程分身关联发生变化，结果未记录，请核对用量。');
-   const recorded=previewUsageRef.current({id,courseId:target.id,ownerId:user.id,avatarId:avatarAtStart.id,question:q,candidates,modelId:model.id,modelFingerprint:JSON.stringify(model),result});
+   const finalRead=await readCourseKnowledge(finalStore,user,target.id,q,controller.signal);
+   if(controller.signal.aborted||latestStore.current!==finalStore||JSON.stringify(studentAICandidates(finalRead,user,target.id,q,hits,nextLink))!==JSON.stringify(candidates)||
+    JSON.stringify(courseAvatarSkillInstructions(finalRead,target.id,nextLink,q))!==JSON.stringify(skillInstructions))throw Error('试问期间知识资料或权限已变化，请核对用量后重新试问。');
+   const recorded=previewUsageRef.current({id,courseId:target.id,ownerId:user.id,avatarId:avatarAtStart.id,question:q,candidates,modelId:model.id,modelFingerprint:JSON.stringify(model),result,knowledgeRead:finalRead});
    const points=serviceCost({...rates,category:'课堂答疑',freeCourseIds:[]},result.inputTokens,result.outputTokens);
    setLiveAnswer({answer:parsed.answer,citations:parsed.citations,candidates,points,model:result.model});
    if(!recorded)setLiveError('模型已返回回答，但本地试问用量未能记账；请先核对积分用量，重复试问将沿用同一请求编号。');else complete();
