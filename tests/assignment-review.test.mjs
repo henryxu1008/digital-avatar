@@ -57,6 +57,12 @@ test('explicit short identities are masked with the same separators without swal
  assert.equal(masked.answer,'学号=[已隐去]；學號＝[已隐去]；Student ID = [已隐去]；student number: [已隐去]；账号＝[已隐去]；姓名=[已隐去]；account id: 10；1 + 11 = 12');
 });
 
+test('English identity labels preserve ordinary course vocabulary while hiding actual identity values',()=>{
+ const input='student identification method；student notebook；Student ID mapping；Student ID = ABC；student no. S123；account ID 1；1 + 1 = 2';
+ const [masked]=assignmentReviewItems({...work,studentId:'1',studentName:'甲',items:[{...work.items[0],answer:input}]});
+ assert.equal(masked.answer,'student identification method；student notebook；Student ID mapping；Student ID = [已隐去]；student no. [已隐去]；account ID [已隐去]；1 + 1 = 2');
+});
+
 test('strictly validate the input and match only ordered subsets of the current paper',()=>{
  const [a,b,c]=original;
  assert.ok(matchesAssignmentQuestion(work,encode([a,c])));
