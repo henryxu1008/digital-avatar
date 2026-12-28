@@ -34,10 +34,10 @@ export function usePage<K extends Section>({store,user}:Access,lane:K,filter:Fil
  },[store,query,after,retry,enabled]);
  const page=state?.value;
  const first=()=>{setCursor({query,path:[]});setRetry(n=>n+1)};
- const navigation=(label='')=><div className="dm-pages">
+ const navigation=(label='',next='下一页')=><div className="dm-pages">
   <button aria-label={label+'上一页'} type="button" disabled={!path.length} onClick={()=>setCursor({query,path:path.slice(0,-1)})}>上一页</button>
   <span>第 {path.length+1} 页{page?.total!==undefined&&<> · 共 {page.total} 条</>}</span>
-  <button aria-label={label+'下一页'} type="button" disabled={!page?.after} onClick={()=>page?.after&&setCursor({query,path:[...path,page.after]})}>下一页</button>
+  <button aria-label={label+next} type="button" disabled={!page?.after} onClick={()=>page?.after&&setCursor({query,path:[...path,page.after]})}>{next}</button>
  </div>;
  const message=state?.error?<p role="alert">{state.error} <button type="button" onClick={first}>重试</button></p>:
   !state?<span role="status">正在读取目录…</span>:!page?.rows.length?<span className="muted">没有匹配的记录</span>:null;
@@ -49,7 +49,7 @@ export function usePage<K extends Section>({store,user}:Access,lane:K,filter:Fil
 export function useOrgPaths({store,user}:Access,ids:string[]){
  const roots=[...new Set(ids.filter(Boolean))].sort();
  const key=JSON.stringify([user.id,...roots]);
- const [loaded,setLoaded]=useState<{store:Store;key:string;paths:Map<string,string>;error?:string}>();
+ const [loaded,setLoaded]=useState<{store:Store;key:string;paths:Map<string,string>;ancestors:Map<string,Set<string>>;error?:string}>();
  useEffect(()=>{
   if(!roots.length)return;
   let active=true;
@@ -67,7 +67,7 @@ export function useOrgPaths({store,user}:Access,ids:string[]){
     }
     level=[...next];
    }
-   const paths=new Map<string,string>();
+   const paths=new Map<string,string>(),ancestors=new Map<string,Set<string>>();
    for(const root of roots){
     let id=root;
     const seen=new Set<string>(),names:string[]=[];
@@ -79,10 +79,11 @@ export function useOrgPaths({store,user}:Access,ids:string[]){
      id=org.parentId||'O00';
     }
     paths.set(root,names.reverse().join(' / '));
+    ancestors.set(root,seen);
    }
-   if(active)setLoaded({store,key,paths});
+   if(active)setLoaded({store,key,paths,ancestors});
   }
-  void resolve().catch(e=>{if(active)setLoaded({store,key,paths:new Map(),error:directoryError(e)})});
+  void resolve().catch(e=>{if(active)setLoaded({store,key,paths:new Map(),ancestors:new Map(),error:directoryError(e)})});
   return ()=>{active=false};
  },[store,key]);
  return loaded?.store===store&&loaded.key===key?loaded:undefined;
@@ -94,6 +95,7 @@ export function OrgField({store,user,label,value,onChange,exclude}:Access&{
  const [open,setOpen]=useState(false),[query,setQuery]=useState('');
  const name=useOrgPaths({store,user},[value])?.paths.get(value);
  const page=usePage({store,user},'orgs',{text:query.trim()||undefined,status:'启用',limit:8},open);
+ const paths=useOrgPaths({store,user},exclude&&open?page.rows.map(r=>r.id):[]);
  return <div className="dm-field" data-escape-scope={open?'open':undefined} onKeyDown={e=>{
   if(open&&e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false)}
  }}>
@@ -101,7 +103,8 @@ export function OrgField({store,user,label,value,onChange,exclude}:Access&{
   {open&&<div className="dm-options">
    <input autoFocus aria-label="搜索组织" placeholder="搜索组织名称或编号" value={query} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}} onChange={e=>{setQuery(e.target.value);page.first()}}/>
    {page.message}
-   {page.rows.map(({id,row})=><button key={id} type="button" disabled={id===exclude} aria-pressed={id===value} onClick={()=>{onChange(id);setOpen(false);setQuery('');page.first()}}>{row.name} · {id}</button>)}
+   {paths?.error&&<p role="alert">{paths.error}</p>}
+   {page.rows.filter(({id})=>!exclude||paths?.ancestors.get(id)?.has(exclude)===false).map(({id,row})=><button key={id} type="button" aria-label={label==='上级组织'?row.name:undefined} aria-pressed={id===value} onClick={()=>{onChange(id);setOpen(false);setQuery('');page.first()}}>{row.name} · {id}</button>)}
    {page.navigation('组织')}
   </div>}
  </div>;

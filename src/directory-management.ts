@@ -53,6 +53,7 @@ async function read<T>(store:Store,user:User,lane:Section,visit:(table:IDBObject
   ensure(actor.role==='管理端'&&actor.status==='启用'&&JSON.stringify(actor)===JSON.stringify(activeUser(store,user.id)));
   ensure(canManageAdminPage(store,actor,pages[lane])||
    lane==='users'&&canManageAdminPage(store,actor,'管理员账号')||
+   lane==='orgs'&&(canManageAdminPage(store,actor,'用户管理')||canManageAdminPage(store,actor,'管理员账号'))||
    (lane==='users'||lane==='orgs')&&canManageAdminPage(store,actor,'课程与班级'));
   return visit(table,ctx.space,actor,anchor);
  };
@@ -63,6 +64,27 @@ async function read<T>(store:Store,user:User,lane:Section,visit:(table:IDBObject
 function visible(store:Store,actor:User,lane:Section,row:DirectoryRows[Section]){
  if(lane!=='users'||canManageAdminPage(store,actor,'用户管理'))return true;
  return (row as User).role==='管理端'?canManageAdminPage(store,actor,'管理员账号'):canManageAdminPage(store,actor,'课程与班级');
+}
+// Counts are range operations on the existing relation index. Only the
+// visible organization page and its root need to cross the IDB boundary.
+export function organizationCounts(store:Store,user:User,ids:string[],includeRoot:boolean,signal:AbortSignal){
+ return read(store,user,'orgs',async(table,space)=>{
+  ensure(ids.length<=63);
+  signal.throwIfAborted();
+  const cell=includeRoot?await get(table,space,'orgs','O00'):undefined;
+  const root=cell?unpack('orgs',cell):undefined;
+  const counts=new Map<string,{users:number;classes:number;children:number}>();
+  await Promise.all((root?[root.id,...ids]:ids).map(async value=>{
+   const by='orgId';
+   const [users,classes,children]=await Promise.all([
+    directoryCount(table,space,'users',{by,value}),directoryCount(table,space,'classes',{by,value}),
+    directoryCount(table,space,'orgs',{by:'parentId',value})
+   ]);
+   counts.set(value,{users,classes,children});
+  }));
+  signal.throwIfAborted();
+  return {counts,root};
+ });
 }
 export function readDirectoryItems<K extends Section>(store:Store,user:User,lane:K,ids:readonly DirectoryRows[K]['id'][]){
  return read(store,user,lane,async(table,space,actor)=>{

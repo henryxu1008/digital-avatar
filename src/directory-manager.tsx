@@ -4,6 +4,7 @@ import {classTeacherIds} from './class-teachers';
 import {canManageAdminPage} from './admin-roles';
 import {AdminAccountDialog} from './admin-accounts-ui';
 import {ClassEditor} from './class-editor';
+import {OrganizationDirectory} from './directory-organization';
 import {OrganizationEditor} from './organization-manager';
 import {UserEditor} from './user-editor';
 import {DirectoryDetail} from './user-directory-ui';
@@ -32,7 +33,7 @@ const fields:Record<Section,Record<string,string>>={
 };
 const titles={users:'用户管理',orgs:'组织管理',classes:'班级',courses:'课程'};
 function initial(lane:Section,admin=false):View{
- return {lane,by:admin?'text':Object.keys(fields[lane])[0],value:'',role:admin?'管理端':undefined};
+ return {lane,by:admin||lane==='orgs'?'text':Object.keys(fields[lane])[0],value:'',role:admin?'管理端':undefined};
 }
 const newId=(prefix:string)=>prefix+'-'+crypto.randomUUID().slice(0,8).toUpperCase();
 const opposite=(status:string)=>status==='启用'?'停用':'启用';
@@ -53,7 +54,7 @@ function Manager({store,user,page,setStore}:Props){
  const {lane,role,status,by,value}=view;
  const classes=canManageAdminPage(store,user,'课程与班级');
  const visitors=role==='访客';
- const results=usePage(access,lane,{role,status,access:view.access,order:view.order,...(by==='text'?{text:value}:{by,value})},!visitors);
+ const results=usePage(access,lane,{role,status,access:view.access,order:view.order,...(by==='text'?{text:value}:{by,value})},!visitors&&lane!=='orgs');
  const change=(next:View)=>{
   setView(next);setSearch(next);setError('');results.first();
  };
@@ -68,7 +69,8 @@ function Manager({store,user,page,setStore}:Props){
   try{
    await applyDirectory(store,user,action);
    setDraft(undefined);
-   if(action.expected===null)change({lane,role:admin?'管理端':undefined,by:'id',value:String(action.row.id)});
+   // Reparenting can move the edited row outside the visible branch.
+   if(action.expected===null||action.lane==='orgs'&&!action.operation)change({lane,role:admin?'管理端':undefined,by:'id',value:String(action.row.id)});
   }catch(e){setError(directoryError(e))}
   finally{setBusy(false);saving.current=false}
  }
@@ -132,18 +134,6 @@ function Manager({store,user,page,setStore}:Props){
    <th>状态</th><th>操作</th></tr></thead>
   <tbody>{rows.map(row=>renderUser(row,checkbox))}</tbody>
  </table></div>;
- function renderOrg({row,tag,id}:ManagedRow<'orgs'>){
-  const status=opposite(organizationStatus(row));
-  return <tr key={id}><td><strong>{row.name}</strong><small>{id}</small></td><td>{id==='O00'?'—':row.parentId||'O00'}</td>
-   <td>{organizationStatus(row)}</td><td><div className="actions">
-    <button onClick={()=>related('orgs','parentId',id)}>下级组织</button>
-    {canManageAdminPage(store,user,'用户管理')&&<button onClick={()=>related('users','orgId',id)}>关联用户</button>}
-    {classes&&<button onClick={()=>related('classes','orgId',id)}>关联班级</button>}
-    {full&&<><button onClick={()=>open({lane:'orgs',row,expected:tag})}>编辑</button>
-     {id!=='O00'&&<><button disabled={busy} onClick={()=>window.confirm('确认'+status+'组织 '+row.name+'？')&&next({lane:'orgs',row:{...row,status},expected:tag,operation:'status'})}>{status}</button>
-      <button disabled={busy} onClick={()=>window.confirm('确认删除组织 '+row.name+'？')&&next({lane:'orgs',row,expected:tag,operation:'remove'})}>删除</button></>}</>}
-   </div></td></tr>;
- }
  function renderClass({row,tag,id}:ManagedRow<'classes'>){
   return <tr key={id}><td><strong>{row.name}</strong><small>{id}</small></td><td>{row.orgId}</td>
    <td>教师 {classTeacherIds(row).length} 人 · 学生 {row.studentIds.length} 人</td>
@@ -160,9 +150,9 @@ function Manager({store,user,page,setStore}:Props){
     <button onClick={()=>related('classes','id',row.classId)}>查看班级</button></div></td></tr>;
  }
  const records=lane==='users'?admin||!full?users():<DirectoryBatch {...access} rows={rows}>{users}</DirectoryBatch>:
-  <div className="dm-table"><table><thead><tr><th>名称 / 编号</th><th>{lane==='orgs'?'上级组织':lane==='classes'?'所属组织':'班级编号'}</th>
-   <th>{lane==='orgs'?'状态':lane==='classes'?'成员':'授课教师'}</th><th>操作</th></tr></thead>
-   <tbody>{lane==='orgs'?(results.rows as ManagedRow<'orgs'>[]).map(renderOrg):lane==='classes'?(results.rows as ManagedRow<'classes'>[]).map(renderClass):(results.rows as ManagedRow<'courses'>[]).map(renderCourse)}</tbody>
+  <div className="dm-table"><table><thead><tr><th>名称 / 编号</th><th>{lane==='classes'?'所属组织':'班级编号'}</th>
+   <th>{lane==='classes'?'成员':'授课教师'}</th><th>操作</th></tr></thead>
+   <tbody>{lane==='classes'?(results.rows as ManagedRow<'classes'>[]).map(renderClass):(results.rows as ManagedRow<'courses'>[]).map(renderCourse)}</tbody>
   </table></div>;
  return <div className="dm-manager">
   <div className="heading"><h1>{trail.length?titles[lane]:page}</h1><div className="actions">
@@ -179,7 +169,17 @@ function Manager({store,user,page,setStore}:Props){
    {(lane==='courses'||lane==='classes')&&<div className="actions">
     <button aria-pressed={lane==='classes'} onClick={()=>change(initial('classes'))}>班级</button>
     <button aria-pressed={lane==='courses'} onClick={()=>change(initial('courses'))}>课程</button></div>}
-   {visitors?<Visitors {...{store,user,setStore}}/>:<>
+   {lane==='orgs'?<>
+    {!draft&&managed.feedback}
+    <OrganizationDirectory {...access} busy={busy} filter={view} setFilter={(by,value,status)=>change({lane,by,value,status})}
+     related={related} edit={({row,tag})=>open({lane:'orgs',row,expected:tag})}
+     update={({row,tag},operation)=>{
+      const status=opposite(organizationStatus(row));
+      if(window.confirm('确认'+(operation==='status'?status:'删除')+'组织 '+row.name+'？')){
+       next({lane:'orgs',row:operation==='status'?{...row,status}:row,expected:tag,operation});
+      }
+     }}/>
+   </>:visitors?<Visitors {...{store,user,setStore}}/>:<>
     <form className="dm-filter" onSubmit={e=>{e.preventDefault();change({...search,value:search.value.trim()})}}>
      <select aria-label="筛选条件" value={search.by} onChange={e=>setSearch({...search,by:e.target.value})}>
       {Object.entries(fields[lane]).map(([id,label])=><option key={id} value={id}>{label}</option>)}
@@ -187,7 +187,7 @@ function Manager({store,user,page,setStore}:Props){
      <input aria-label="查询值" value={search.value} placeholder={fields[lane][search.by]} onChange={e=>setSearch({...search,value:e.target.value})}/>
      {admin&&<select aria-label="管理范围筛选" value={search.access||''} onChange={e=>setSearch({...search,access:e.target.value||undefined})}>
       <option value="">全部管理范围</option><option value="完整管理">系统管理员</option><option value="受限管理">业务角色</option></select>}
-     {(lane==='users'||lane==='orgs')&&<select aria-label="状态筛选" value={search.status||''} onChange={e=>setSearch({...search,status:e.target.value||undefined})}>
+     {lane==='users'&&<select aria-label="状态筛选" value={search.status||''} onChange={e=>setSearch({...search,status:e.target.value||undefined})}>
       <option value="">全部状态</option><option>启用</option><option>停用</option></select>}
      <button className="primary">查询</button><button type="button" onClick={()=>change({...initial(lane,admin),role})}>重置</button>
     </form>

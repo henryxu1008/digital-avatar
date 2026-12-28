@@ -1,4 +1,7 @@
 export const extraTranslations=`
+查看直属班级|View direct classes
+查看直属用户|View direct members
+组织详情|Organization details
 授权教师人次|Instructor assignments
 授权学生人次|Student memberships
 全部管理范围|All access levels

@@ -92,13 +92,22 @@ try{
  await dialog.getByLabel('组织名称').fill('已改名学院');
  await button(dialog,'上级组织').click();
  await dialog.getByLabel('搜索组织').fill('branch-51');
- await button(dialog,'测试学院51 · branch-51').click();
+ await dialog.getByRole('button',{name:'测试学院51',exact:true}).filter({hasText:'branch-51'}).click();
  await button(dialog,'保存').click();
  await row(page,'已改名学院').filter({hasText:'branch-51'}).waitFor();
  await button(row(page,'已改名学院'),'关联用户').click();
  await row(page,'S-UI-27').waitFor();
  await button(page,'返回上一级').click();
 
+ // The edited account remains visible even after a move across parent
+ // branches. The parent page uses relationship counts, not mounted rows.
+ await button(page,'清除筛选').click();
+ await page.getByLabel('搜索组织',{exact:true}).fill('测试学院51');
+ await button(page,'展开组织 测试学院51').click();
+ const child=row(page,'已改名学院');
+ await child.getByRole('cell').nth(2).getByText('1',{exact:true}).waitFor();
+ await button(page,'返回上一级').click();
+ await row(page,'测试学院51').waitFor();
  await page.goto(origin+hrefs[2]);
  await button(row(page,'跨页试点班'),'编辑班级').click();
  await button(dialog,'选择授课教师').click();
