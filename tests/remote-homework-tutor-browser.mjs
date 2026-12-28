@@ -12,6 +12,8 @@ const replies=['先找出两个数据集分别对应的指标。','试着把验�
 
 test('campus tutoring uses one authorized homework item and private course history without submitting the draft',async t=>{
  const calls=[],writes=[],errors=[],turns=[];
+ let holdReply,replyArrived;
+ const firstReply=new Promise(resolve=>{replyArrived=resolve}),releaseFirst=new Promise(resolve=>{holdReply=resolve});
  const {request,origin,courseId,login,browser,url,redis}=await teachingModelFixture(t,{actor:student,fetcher:async(_provider,options)=>{
   const {messages}=JSON.parse(options.body);
   const answer=replies[calls.length];
@@ -51,6 +53,7 @@ test('campus tutoring uses one authorized homework item and private course histo
    if(!response.ok())errors.push([response.status(),await response.text()]);
    if(payload.action==='course-ai-chat'){
     turns.push(payload);
+    if(turns.length===1&&response.ok()){replyArrived();await releaseFirst}
     // Commit the second turn, then lose only the browser response.
     if(turns.length===2&&response.ok())return route.abort('failed');
    }
@@ -94,6 +97,14 @@ test('campus tutoring uses one authorized homework item and private course histo
   }
   first.once('dialog',dialog=>dialog.accept());
   await send.click();
+  if(!i){
+   await firstReply;
+   await first.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await first.waitForTimeout(500);
+   assert.equal(await field(first,'辅导问题').inputValue(),question);
+   assert.equal(await field(first,'辅导问题').isDisabled(),true);
+   holdReply();
+  }
   if(i){
    await first.getByText(/连接中断或超时/).waitFor({timeout:30000});
    assert.equal(await field(first,'辅导问题').inputValue(),question);

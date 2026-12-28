@@ -4,6 +4,8 @@ import {StudioTaskDeleteButton} from './studio-task-delete';
 import {ArtifactReadStatus,StudioRunHistory} from './studio-run-history';
 import {useArtifactBody,useArtifactSearch,useTaskPage,runWithArtifacts,sameArtifactVersion} from './artifact-reader';
 import {persistResourceEdit} from './local-persistence';
+import {source as projectSource} from './account-records';
+import {textId} from './learning-summary';
 import type {StudioTask} from './studio-tasks';
 import {availableExecutionFiles,executionTransport} from './execution-service';
 import {useEffect,useState,useMemo,useRef} from 'react';
@@ -59,12 +61,29 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
  const body=useArtifactBody(store,user,selected),loaded=body.item;
  const [artifactSaving,setArtifactSaving]=useState(false),savingRef=useRef(false);
  const editVersion=useRef<LearningArtifact|undefined>(undefined),editScope=useRef('');
+ const draftKey=detail&&projectSource(store)?.space?'teaching-artifact-draft:'+JSON.stringify([projectSource(store)!.space,user.id,detail]):'';
+ const artifactVersion=(a:LearningArtifact)=>textId(JSON.stringify([a.id,a.title,a.createdAt,a.content]));
+ const rememberDraft=(a:LearningArtifact,content:string)=>{
+  if(!draftKey)return;
+  try{sessionStorage.setItem(draftKey,JSON.stringify({version:artifactVersion(a),content}))}catch{/* in-memory editor still holds the draft */}
+ };
+ const forgetDraft=()=>{if(draftKey)try{sessionStorage.removeItem(draftKey)}catch{/* no persistent effect */}};
  useEffect(()=>{
-  const scope=user.id+':'+(detail??'');
+  const scope=JSON.stringify([projectSource(store)?.space,user.id,detail]);
   if(editScope.current!==scope){editScope.current=scope;editVersion.current=undefined;setEditArtifact(null);setArtifactDirty(false)}
   if(!loaded||loaded.kind!=='教学产物'||user.role!=='教师端'||savingRef.current)return;
   if(artifactDirty&&editVersion.current?.id===loaded.id)return;
-  editVersion.current=loaded;setEditArtifact({id:loaded.id,title:loaded.title,content:loaded.content});setArtifactDirty(false);
+  const same=editVersion.current&&sameArtifactVersion(editVersion.current,loaded);
+  if(same)return;
+  editVersion.current=loaded;
+  let content=loaded.content;
+  if(draftKey)try{
+   const saved=JSON.parse(sessionStorage.getItem(draftKey)||'null');
+   if(typeof saved?.content==='string'&&saved.content!==loaded.content&&
+     (saved.version===artifactVersion(loaded)||window.confirm('原教案已更新，但本标签页仍有未保存草稿。是否恢复草稿并核对后再保存？')))content=saved.content;
+   else if(saved?.content===loaded.content)forgetDraft();
+  }catch{/* ignore unreadable recovery metadata */}
+  setEditArtifact({id:loaded.id,title:loaded.title,content});setArtifactDirty(content!==loaded.content);
  },[detail,user.id,user.role,loaded,artifactDirty,artifactSaving]);
  const selectedBatch=useMemo(()=>selectedTask?byBatch.get(selectedTask.batchId)??[]:[],[byBatch,selectedTask]);
  const history=useTaskPage(store,user,selectedBatch);
@@ -99,22 +118,25 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
  const currentArtifactContent=()=>artifactEditorRef.current?editableHtmlToMarkdown(artifactEditorRef.current):editArtifact?.content||'';
  const saveArtifactEdits=async()=>{
   const original=editVersion.current;
-  if(!editArtifact||!loaded||loaded.kind!=='教学产物'||!original||!sameArtifactVersion(original,loaded)||savingRef.current){
+  if(!editArtifact||!loaded||loaded.kind!=='教学产物'||!original||savingRef.current)return;
+  if(!sameArtifactVersion(original,loaded)){
+   rememberDraft(original,currentArtifactContent());
    notify('原产物已变化，请保留当前草稿并重新核对后保存。');return;
   }
   const content=currentArtifactContent();
-  if(content===original.content){setArtifactDirty(false);return}
+  if(content===original.content){forgetDraft();setArtifactDirty(false);return}
+  rememberDraft(original,content);
   savingRef.current=true;setArtifactSaving(true);
   try{
    const next=runWithArtifacts(store,user,[original],s=>updateTeachingArtifact(s,user,original.id,{title:original.title,content}));
    if(next===store){notify('保存失败，请检查正文内容。');return}
    const saved=await persistResourceEdit(next,store);
-   setStore(saved);setEditArtifact({...editArtifact,content});setArtifactDirty(false);notify('教学产物已保存。');
+   forgetDraft();setStore(saved);setEditArtifact({...editArtifact,content});setArtifactDirty(false);notify('教学产物已保存。');
   }catch(error){notify(error instanceof Error?error.message:'保存失败，正文草稿已保留。')}
   finally{savingRef.current=false;setArtifactSaving(false)}
  };
  const deleteSelectedArtifact=()=>{if(savingRef.current||!loaded||loaded.kind!=='教学产物'||!window.confirm('删除这份教学产物？删除后无法恢复。'))return;setStore(s=>removeArtifact(s,user,loaded.id));setDetail(null);setEditArtifact(null);notify('教学产物已删除。')};
- const closeArtifactDetail=()=>{if(savingRef.current)return;if(editArtifact&&loaded&&editArtifact.id===loaded.id&&(editArtifact.title!==loaded.title||currentArtifactContent()!==loaded.content)&&!window.confirm('修改尚未保存，确定关闭并放弃修改吗？'))return;setDetail(null);setEditArtifact(null)};
+ const closeArtifactDetail=()=>{if(savingRef.current)return;if(editArtifact&&loaded&&editArtifact.id===loaded.id&&(editArtifact.title!==loaded.title||currentArtifactContent()!==loaded.content)&&!window.confirm('修改尚未保存，确定关闭并放弃修改吗？'))return;forgetDraft();setDetail(null);setEditArtifact(null)};
 
  return <div className="note-workspace artifact-workspace">
  <details><summary>沙盒执行服务连接</summary><label>本人执行服务令牌<input type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)}/></label><button disabled={!secret.trim()} onClick={()=>{connect({id:user.id,value:secret.trim()});setSecret('')}}>连接执行服务</button>{session.id===user.id&&<button onClick={()=>connect({id:'',value:''})}>断开连接</button>}<p>{execution.error|| (execution.snapshot?'已连接':'连接中…')}</p></details>

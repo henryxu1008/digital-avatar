@@ -31,6 +31,8 @@ try{
    seed.courses.push({...target,id:999,classId:'source-class'});
    if(large)for(let i=0;i<70;i++)seed.orgs.push({id:'extra-'+i,name:'额外组织'+i,parentId:'O00'});
    const p=seed.personal.T001,now='2026-12-28T00:00:00Z';
+   seed.personal.S001.memorySettings={enabled:true,disabledAvatarIds:[],enabledCourseIds:[1]};
+   seed.personal.S001.memories=[{id:'memory',scope:'分身级',courseId:1,title:'学习记忆',content:'需要复习边际效用',enabled:true,createdAt:now,updatedAt:now}];
    const entry=(id,content,extra={})=>({id,title:id,content,sourceType:'手工文本',sourceMaterials:[],enabled:true,createdAt:now,updatedAt:now,sections:[{label:'本节',text:content}],...extra});
    const base=(id,entries)=>({id,name:id,intro:'',createdAt:now,updatedAt:now,entries});
    p.avatars=[{id:991,name:'课程分身',intro:'',identity:'教师',style:'清晰',visibility:'仅自己',knowledgeIds:['mounted'],officialKnowledgeIds:['public']}];
@@ -53,6 +55,7 @@ try{
    s=repo.currentProject();const student=ids.activeUser(s,'S001');
    const mounted=s.personal.T001.knowledgeBases.flatMap(b=>b.entries.map(e=>e.id));
    const hydrated=await course.readCourseKnowledge(s,student,1,'边际效用');
+   const memories=await memory.courseMemoryBodies(s,student,1);
    const hits=qa.studentAICandidates(hydrated,student,1,'边际效用',[],link.activeCourseAvatar(hydrated,1)).filter(x=>x.source.kind==='avatarKnowledge');
    const visible=notes.teacherPublishedNotesForStudent(s,student,1).filter(n=>n.title==='课堂补充').length,sourceExposed=s.classes.some(c=>c.id==='source-class');
    const partial=directory.directoryState(s).partial;
@@ -67,11 +70,11 @@ try{
    const after=await course.readCourseKnowledge(s,student,1,'边际效用');
    const revokedHits=qa.studentAICandidates(after,student,1,'边际效用',[],link.activeCourseAvatar(after,1)).filter(x=>x.source.kind==='avatarKnowledge'&&x.source.origin==='personal');
    return {partial,empty:teacherSummary.content==='',ref:!!refs.reference(teacherSummary),graph:material.sources[0].entries[0].content,teacherHits:teacherHits.map(x=>x.source.text),
-    mounted,hits:hits.map(x=>x.source.text),visible,sourceExposed,staleDenied,revoked,revokedHits:revokedHits.length};
+    memory:memories.map(m=>m.content),mounted,hits:hits.map(x=>x.source.text),visible,sourceExposed,staleDenied,revoked,revokedHits:revokedHits.length};
   },{seed:legacySeedStore(),large,key:STORE_KEY,session:SESSION_KEY});
   assert.equal(result.empty,true);assert.equal(result.ref,true);assert.match(result.graph,/边际效用/);
   assert.equal(result.teacherHits.length,2);assert.equal(result.hits.length,2);
-  assert.deepEqual(result.mounted,['visible']);assert.equal(result.visible,1);assert.equal(result.staleDenied,true);
+  assert.deepEqual(result.mounted,['visible']);assert.ok(result.memory.includes('需要复习边际效用')&&result.memory.every(Boolean)&&result.memory.length<=3);assert.equal(result.visible,1);assert.equal(result.staleDenied,true);
   assert.equal(result.revoked,0);assert.equal(result.revokedHits,0);
   if(large){assert.equal(result.partial,true);assert.equal(result.sourceExposed,false)}
   console.log('teaching projection',large?'paged':'small',result.partial,result.hits.length,'authorized text hits and cross-class withdrawal');
