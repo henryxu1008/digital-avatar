@@ -1,15 +1,13 @@
 import {switchWorkspacePage} from './workspace-navigation.mjs';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import {readPersistedStore} from './persisted-store.mjs';
 
-const origin='http://127.0.0.1:4293';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4293','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('page-intro');
 let browser, checks=0;
 const failures=[];
 try {
-  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
   browser=await chromium.launch();
   const page=await browser.newPage();
   const button=name=>page.getByRole('button',{name,exact:true});
@@ -82,4 +80,4 @@ try {
   const materialFailures=failures.filter(result=>!heroExceptions.has(result.name));
   assert.equal(materialFailures.length,0,JSON.stringify(materialFailures.slice(0,10)));
   console.log('Page introduction styling passed for '+checks+' visible titles');
-} finally {await browser?.close();server.kill()}
+} finally {await browser?.close();await close()}

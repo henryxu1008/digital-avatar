@@ -689,3 +689,30 @@ test('course quiz requires authorized course, validates questions and settles on
  assert.equal((await handle(signed([1],{...body,id:'quiz-request-12345679'}))).status,502);
  assert.equal(data.get('wallet:units:S001'),balance);
 });
+
+test('teacher knowledge graph extraction uses its own source ids and charges only a valid receipt once',async()=>{
+ const {db,data}=memory();
+ const concept={source:'S1',label:'边际效用',summary:'消费增加一个单位时效用的变化。'};
+ let calls=0;
+ const generate=createSkillGateway({env,redis:db,fetcher:async(_url,options)=>{
+  calls++;
+  assert.equal(JSON.parse(options.body).max_tokens,8192);
+  const concepts=[calls===1?{...concept,source:'S9'}:concept];
+  return Response.json({choices:[{message:{content:JSON.stringify({concepts,relations:[]})}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const setup={action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'};
+ assert.equal((await generate(request('管理端','A001',setup,['models:manage']))).status,200);
+ data.set('wallet:units:T001','10000000');
+ const sources=[{id:'S1',material:'经济学',section:'基础',text:'边际效用表示消费增加一个单位时效用的变化。'}];
+ const body={action:'course-ai-knowledge-graph',modelId:9,revision:1,id:randomUUID(),input:JSON.stringify({question:'抽取知识图谱',sources})};
+ assert.equal((await generate(request('学生端','S001',body))).status,403);
+ const send=()=>generate(request('教师端','T001',body));
+ assert.equal((await send()).status,502);
+ assert.equal(data.get('wallet:units:T001'),'10000000');
+ const valid=await send();
+ assert.equal(valid.status,200);
+ assert.equal((await send()).body.digest,valid.body.digest);
+ assert.equal(calls,2);
+ assert.equal(data.get('wallet:units:T001'),'9960000');
+ assert.equal(JSON.parse((await db(['LRANGE','skill:usage:T001',0,0]))[0]).kind,'avatar-knowledge-graph');
+});

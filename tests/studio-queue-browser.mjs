@@ -170,7 +170,7 @@ try{
  const details=restored.getByRole('dialog',{name:'学习产物详情'});
  const excerpt=details.locator('.flash-evidence blockquote');
  assert.equal(await excerpt.count(),0);
- await details.locator('.flash').click();
+ await details.getByRole('button',{name:'翻开答案',exact:true}).click();
  await excerpt.waitFor();
  const quote=await excerpt.textContent();
  assert.ok(quote&&calls[0].sources[0].text.includes(quote));

@@ -54,10 +54,8 @@ export function CreditRules({store,user,setStore,notify,leaveGuard}:Props){
  useEffect(()=>{
   if(!dirty)return;
   const guard=()=>window.confirm('结算规则尚未保存，确认离开？');
-  const unload=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
   if(leaveGuard)leaveGuard.current=guard;
-  window.addEventListener('beforeunload',unload);
-  return()=>{window.removeEventListener('beforeunload',unload);if(leaveGuard?.current===guard)leaveGuard.current=null};
+  return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null};
  },[dirty,leaveGuard]);
  function save(){
   if(conflict){notify('规则已在其他页面更新，请载入最新规则。');return}

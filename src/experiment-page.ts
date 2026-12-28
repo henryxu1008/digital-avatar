@@ -1,3 +1,4 @@
+import {studentExperimentOrder,studentExperimentPriority} from './experiment-workflow.ts';
 import {directoryState} from './directory-state.ts';
 import {promisifyRequest} from 'idb-keyval';
 import type {Store,User,Classroom,Course} from './identity.ts';
@@ -30,6 +31,30 @@ async function validate(t:IDBObjectStore,ctx:Request){
  check((await promisifyRequest<{sequence:number}|undefined>(t.get([ctx.space])))?.sequence===ctx.sequence);
 }
 function byId<T extends {id:string|number}>(rows:T[]){return new Map(rows.map(r=>[r.id,r]))}
+// Older workspaces have rank and status indexes only. Add the student's
+// missing order keys from compact metadata without loading any result bodies.
+async function ensureStudentOrder(ctx:Request,owner:string,ensure:()=>void){
+ const {space}=ctx;
+ const key=['studentOrder',owner];
+ const complete=await useTable('readonly',async table=>{
+  await validate(table,ctx);
+  return (await readTotals(table,space,owner)).total===await tableCount(table,space,key);
+ });
+ if(complete)return;
+ await useTable('readwrite',async table=>{
+  await validate(table,ctx);
+  table.delete(expRange([space,15,...key]));
+  await scanIndex<string>(table,space,['rows',owner],async ids=>{
+   ensure();
+   await Promise.all(ids.map(async id=>{
+    const row=await expGet<IndexedTaskData>(table,space,'run',id);
+    check(row&&row.task.id===id&&row.readers.includes(owner));
+    table.put(id,[space,15,...key,...studentExperimentOrder(row.task,row.dueDate)]);
+   }));
+  });
+  ensure();
+ });
+}
 export async function readExperimentPage(base:Store,user:User,options:ExperimentFilter,signal?:AbortSignal){
  const ctx=historyContext(base);
  check(ctx&&ctx.actor===user.id);
@@ -43,6 +68,8 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
  const match=(...fields:(string|undefined)[])=>fields.some(text=>text?.toLowerCase().includes(q));
  const stats=admin&&canManageAdminPage(base,actor,'实训统计');
  const ensure=()=>{signal?.throwIfAborted();ctx.check()};
+ const studentRuns=student&&view==='runs';
+ if(studentRuns)await ensureStudentOrder(ctx,owner,ensure);
  const data=await useTable('readonly',async table=>{
   await validate(table,ctx);
   const state:ExperimentContext={base,sequence,cells:new Map(),totals:new Map(),visible:new Set(),claims:new Map(),locked:new Set(),full:new Set(),courseTotals:new Map()};
@@ -112,7 +139,9 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
    await selectTasks(await taskRecords(table,space,ids));
   }
   if(view==='runs'||view==='project'){
-   const path=status==='已逾期'?['open',selected]:
+   const byState=status&&status!=='全部'&&status!=='已逾期';
+   const path=studentRuns?['studentOrder',selected,...(byState?[studentExperimentPriority(status!)]:[])]:
+    status==='已逾期'?['open',selected]:
     status&&status!=='全部'?['status',selected,status]:['rows',selected];
    const found=await queryPage<string>(table,space,path,page,size,!(q||status==='已逾期')?undefined:async ids=>{
     ensure();
@@ -120,7 +149,7 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
     const names=teacher?await indexedNames(table,space,'users',new Set(rows.map(r=>r.studentId))):new Map<string,string>();
     return rows.map(r=>{
      const j=jobs.get(r.assignmentId)!.job;
-     return (status!=='已逾期'||j.dueDate<localDay())&&(!q||match(j.title,j.templateId,r.studentId,names.get(r.studentId),courseName(r.courseId)));
+     return (status!=='已逾期'||['待开始','进行中','需补充'].includes(r.status)&&j.dueDate<localDay())&&(!q||match(j.title,j.templateId,r.studentId,names.get(r.studentId),courseName(r.courseId)));
     });
    });
    count=found.count;index=found.index;

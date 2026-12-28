@@ -21,9 +21,9 @@ try{
  const card=page.locator('.teacher-course-card').filter({hasText:base.name}).first();
  await card.getByRole('button',{name:'关联分身'}).click();
  const dialog=page.getByRole('dialog',{name:'关联课程分身'});
- await dialog.getByLabel(/全选/).check();
  await dialog.getByLabel('教师分身').selectOption('991');
- await dialog.getByRole('button',{name:'保存关联'}).click();
+ await dialog.getByLabel(/全选/).check();
+ await dialog.getByRole('button',{name:/保存关联|保存默认分身/}).click();
  await dialog.waitFor({state:'hidden'});
  const saved=await readPersistedStore(page);
  for(const id of [1,999])assert.equal(saved.courses.find(c=>c.id===id).courseAvatar.avatarId,991);

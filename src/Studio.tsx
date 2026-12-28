@@ -74,9 +74,7 @@ export function Studio(props:Props){
  const dirty=screen!=='list'&&((active?JSON.stringify(active.data)!==JSON.stringify(d):!!(d.name||d.instruction||d.desc||d.extras.length))||!!raw)
  useEffect(()=>{if(!leaveGuard||(!dirty&&!busy))return
  leaveGuard.current=()=>!(dirty||busy)||window.confirm('离开将中止请求并丢弃未保存的修改，继续吗？')
- const unload=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true}
- window.addEventListener('beforeunload',unload)
- return()=>{leaveGuard.current=null;window.removeEventListener('beforeunload',unload)}
+ return()=>{leaveGuard.current=null}
  },[dirty,busy,leaveGuard])
  const leave=()=>{if(dirty)pop('leave');else home()}
  function home(){go('list');pop('');more('');alert('');search('');group('全部分类');filter('全部')}

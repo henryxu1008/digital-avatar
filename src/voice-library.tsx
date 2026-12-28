@@ -54,7 +54,6 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
   return()=>{cancelAnimationFrame(frame);document.removeEventListener('keydown',keydown);previous?.focus()};
  },[mode]);
  useEffect(()=>{if(!mode&&!busy)return;leaveGuard.current=()=>close();return()=>{leaveGuard.current=null}},[mode,busy,recording,starting,sample,consent,name]);
- useEffect(()=>{if(!mode)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[mode]);
  const open=(m:Mode)=>{reset();setNotice('');setName(m.type==='rename'?m.voice.name:m.type==='create'?'我的声音':'');setMode(m)};
  async function generateVoice(blob:Blob,voiceName:string){
   if(pending.current)return;

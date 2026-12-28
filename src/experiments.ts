@@ -1,3 +1,4 @@
+export {experimentWorkspace,experimentRunOrder} from './experiment-workflow.ts';
 import {prependLedger} from './ledger-index.ts';
 import {experimentContext} from './experiment-context.ts';
 import {canPublishCourseWork,experimentSubmissionIssue,localDay,validTeachingDate} from './course-lifecycle.ts';
@@ -13,7 +14,7 @@ export type ExperimentQuestion={id:string;question:string;askedAt:string;answer?
 export type ExperimentReview={stage?:'teacher'|'platform';passed:boolean;feedback:string;reviewedAt:string;reviewerId:string;submissionAt?:string};
 export type ExperimentEvidence={id:string;title:string;kind:string;createdAt:string;content:string;taskId?:string};
 export type ExperimentAttachment={id:string;name:string;size:number;type:string};
-export type ExperimentRun={id:string;assignmentId:string;courseId?:number;studentId:string;status:'待开始'|'进行中'|'待验收'|'待平台终验'|'需补充'|'已验收';startedAt?:string;submittedAt?:string;reviewedAt?:string;reviewerId?:string;result?:string;feedback?:string;submissions?:{result:string;submittedAt:string;evidence?:ExperimentEvidence[];attachments?:ExperimentAttachment[]}[];evidence?:ExperimentEvidence[];attachments?:ExperimentAttachment[];questions?:ExperimentQuestion[];reviews?:ExperimentReview[]};
+export type ExperimentRun={draftResult?:string;id:string;assignmentId:string;courseId?:number;studentId:string;status:'待开始'|'进行中'|'待验收'|'待平台终验'|'需补充'|'已验收';startedAt?:string;submittedAt?:string;reviewedAt?:string;reviewerId?:string;result?:string;feedback?:string;submissions?:{result:string;submittedAt:string;evidence?:ExperimentEvidence[];attachments?:ExperimentAttachment[]}[];evidence?:ExperimentEvidence[];attachments?:ExperimentAttachment[];questions?:ExperimentQuestion[];reviews?:ExperimentReview[]};
 
 import {officialExperiments as officialTemplates} from '../shared/experiment-catalog.ts';
 export const officialExperiments:ExperimentTemplate[]=officialTemplates;
@@ -112,6 +113,11 @@ export function experimentRunsFor(s:Store,u:User){
   if(actor.role==='管理端')return canManageAdminPage(s,actor,'实训统计');
   if(a.courseId===undefined)return a.teacherId===actor.id;
   return actor.role==='教师端'&&s.classes.some(c=>c.id===s.courses.find(k=>k.id===r.courseId)?.classId&&c.studentIds.includes(r.studentId));
+ }).map((r):ExperimentRun=>{
+  // A pre-integration workspace may carry a draft inside the run itself.
+  if(actor.role==='学生端'||!Object.hasOwn(r,'draftResult'))return r;
+  const {draftResult,...submitted}=r;
+  return submitted;
  });
 }
 export function openExperimentReward(t:ExperimentTemplate){return t.openRewardPoints??(t.selfStudentRewardPoints||t.selfTeacherRewardPoints||0)}
@@ -299,7 +305,11 @@ export function studentExperimentAction(s:Store,u:User,id:string,action:'start'|
  if(action==='start'&&run.status==='待开始')patch={status:'进行中',startedAt:now};
  else if(action==='submit'&&['进行中','需补充'].includes(run.status)&&(result.trim()||attachments.length)&&result.length<=10000&&attachments.length<=5&&attachments.every(a=>a.id&&a.name&&a.size>0&&a.size<=5*1024*1024)&&attachments.reduce((n,a)=>n+a.size,0)<=20*1024*1024)patch={status:'待验收',result:result.trim(),attachments,evidence:[],submittedAt:now,submissions:[...(run.submissions||[]),{result:result.trim(),attachments,submittedAt:now}]};
  else return s;
- return {...s,experimentRuns:(s.experimentRuns||[]).map(r=>r.id===id?{...r,...patch}:r)}
+ return {...s,experimentRuns:(s.experimentRuns||[]).map(r=>{
+  if(r.id!==id)return r;
+  const {draftResult,...record}=r;
+  return {...record,...patch};
+ })}
 }
 export function experimentPublishRewardIssue(s:Store,teacher:User,courseId:number|undefined,t:ExperimentTemplate,selectedCount?:number):string|undefined{
  const amount=t.rewardPoints||0;if(!amount)return;

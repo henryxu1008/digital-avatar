@@ -13,6 +13,9 @@ import {documentSummary,recordKey} from '../src/resource-body.ts';
 import {rankDocuments} from '../src/knowledge-rank.ts';
 import {officialTerms} from '../src/official-knowledge.ts';
 import {readServiceRetrieval} from '../src/service-retrieval.ts';
+import {productKnowledgeMatches} from '../src/product-knowledge.ts';
+import {resourceAccess,resourceAllowed} from '../src/resource-records.ts';
+import {readMarketMatch} from '../src/knowledge-reader.ts';
 
 function fixture(){
  let s=legacySeedStore();
@@ -47,6 +50,28 @@ test('cold grant links admit only the current version and the correct audience',
  const changed=updateKnowledgeText(published,owner,base.id,entry.id,{...entry,content:'版本变化'});
  assert.deepEqual(scopedKnowledgeBases(changed,'S001',owner.id),[]);
  assert.deepEqual(scopedKnowledgeBases(changed,admin.id,owner.id),[]);
+});
+
+test('a live library grant follows ordinary entries only and exact titles win across both readers',async()=>{
+ const {owner,base,entry,published}=fixture();
+ let s=updateKnowledgeText(published,owner,base.id,entry.id,{...entry,content:'更新的正文'});
+ s=addKnowledgeEntry(s,owner,base.id,{sourceType:'手工文本',title:'授权测试附录',content:'授权测试'});
+ const p=s.personal[owner.id],product={...p.trainingProducts[0],knowledgeGrants:[{baseId:base.id,entryId:'*',updatedAt:'live'}]};
+ p.trainingProducts=[product];
+ const links=new Set(),resources=resourceAccess(s,'S001',links);
+ assert.equal(resourceAllowed({links,resources},recordKey('entry',owner.id,base.id,entry.id)),true);
+ assert.equal(resourceAllowed({links,resources},recordKey('entry',owner.id,base.id+'-private',entry.id)),false);
+ const scoped=scopedKnowledgeBases(s,'S001',owner.id);
+ assert.equal(scoped[0].entries.length,3);
+ const hits=productKnowledgeMatches(s,owner.id,product,'授权测试');
+ assert.equal(hits.length,1);
+ assert.equal(hits[0].exactTitle,true);
+ assert.equal(hits[0].text,'更新的正文');
+ assert.deepEqual(await readMarketMatch(s,{ownerId:owner.id,products:[product]},'授权测试'),hits[0]);
+ const current=p.knowledgeBases[0].entries.find(e=>e.id===entry.id);
+ current.sourceType='课程资料';
+ assert.equal(productKnowledgeMatches(s,owner.id,product,'授权测试').some(h=>h.entryId===entry.id),false);
+ assert.equal(scopedKnowledgeBases(s,'S001',owner.id)[0].entries.some(e=>e.id===entry.id),false);
 });
 
 test('indexed headers prevent duplicates, preserve metadata references and detach on replacement',()=>{

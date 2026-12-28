@@ -12,6 +12,7 @@ import {OrganizationPicker} from './organization-picker';
 import {organizationPath,organizationPathItems} from './organization-tree';
 import {rolePages} from './admin-roles';
 import {ProfilePhoto} from './profile-photo-field';
+import {UserBatchImport} from './user-batch-import';
 import './user-directory.css';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void;onCreate:(role:'学生端'|'教师端',locked:boolean,orgId?:string)=>void;onEdit:(u:User)=>void;onToggle:(u:User)=>void;onAdmin:()=>void;initialOrg?:string};
@@ -50,7 +51,7 @@ function ContactCell({value}:{value?:string}){
 }
 export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onToggle,onAdmin,initialOrg}:Props){
  const full=isFull(user),rows=directoryRows(store);
- const [tab,setTab]=useState<Tab>('全部用户'),[query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||''),[includeChildren,setIncludeChildren]=useState(!initialOrg),[status,setStatus]=useState('全部状态'),[page,setPage]=useState(1),[detail,setDetail]=useState<DirectoryRow|null>(null);
+ const [tab,setTab]=useState<Tab>('全部用户'),[query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||''),[includeChildren,setIncludeChildren]=useState(!initialOrg),[status,setStatus]=useState('全部状态'),[page,setPage]=useState(1),[detail,setDetail]=useState<DirectoryRow|null>(null),[batchOpen,setBatchOpen]=useState(false),[batchRole,setBatchRole]=useState<'学生端'|'教师端'>('学生端');
  const currentDetail=detail?rows.find(r=>r.id===detail.id&&r.type===detail.type):undefined;
  const [registrationSort,setRegistrationSort]=useState<'ascending'|'descending'|undefined>();
  const orgScope=new Set(org?[org,...(includeChildren?organizationDescendants(store,org):[])]:[]);
@@ -74,7 +75,7 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
  }
  return <div className="user-directory">
   <div className="heading"><div><h1>用户管理</h1><p>按身份查看账号及其组织、教学和管理信息。</p></div>
-   {full&&(tab==='全部用户'||tab==='教师'||tab==='学生')&&<button className="primary" onClick={()=>onCreate(tab==='教师'?'教师端':'学生端',tab!=='全部用户',org&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined)}>＋ 新增用户</button>}
+   {full&&(tab==='全部用户'||tab==='教师'||tab==='学生')&&<div className="user-directory-heading-actions"><button onClick={()=>{setBatchRole(tab==='教师'?'教师端':'学生端');setBatchOpen(true)}}>批量导入</button><button className="primary" onClick={()=>onCreate(tab==='教师'?'教师端':'学生端',tab!=='全部用户',org&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined)}>＋ 新增用户</button></div>}
    {full&&tab==='管理员'&&<button className="primary" onClick={onAdmin}>管理管理员账号</button>}
   </div>
   <section className="directory-table-card">
@@ -109,6 +110,7 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
    <p className="directory-scroll-hint">表格可横向滚动查看完整字段。</p>
   </section>
   {currentDetail&&<DirectoryDetail row={currentDetail} full={full} store={store} onClose={()=>setDetail(null)}/>}
+  {batchOpen&&<UserBatchImport store={store} user={user} initialRole={batchRole} initialOrg={org&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined} onClose={()=>setBatchOpen(false)} onSaved={(count,role,linked)=>notify(`已创建 ${count} 个${role==='学生端'?'学生':'教师'}账号${linked?'，并完成班级关联':''}。`)}/>}
  </div>;
 }
 

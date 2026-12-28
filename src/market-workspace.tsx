@@ -45,7 +45,6 @@ import type {DocumentSection} from './course-file-meta';
 import {canReadCourseAttachment,readCourseAttachment,attachmentEvidence} from './course-chat-attachment';
 import type {DiscoverAgent} from './agent-directory';
 import {marketEntries,resolveMarketEntry,marketSessions,appendMarketMessage,visitorAccounts,openVisitorAccount,visitorKey,serviceTurnEstimate,serviceSendIssue,prepareCourseTurn,completeCourseTurn,completeExternalMarketTurn,startMarketConversation,updateMarketConversation} from './market-conversations';
-import {requestGrsai} from './grsai-client';
 import {modelConnection,isLocalConnection,configuredModel,requestModelConnection} from './model-connection';
 import type {GrsaiRegion,GrsaiResult} from './grsai-client';
 import {grsaiMarketModels,grsaiMarketMessages} from './grsai-market';
@@ -255,7 +254,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
    if(modelPricing&&(JSON.stringify(modelPointRates(latest,m.id))!==JSON.stringify(modelPointRates(store,m.id))||
     m.id!==primary.id&&!affordableFallback(latest,primary.id,m.id)))throw Error('模型积分费率已变更，请重新确认后发送。');
    const c=modelConnection(m)!;
-   return c.kind==='grsai'&&!m.connection?requestGrsai({key:credential(m.id),region:m.id===primary.id?region:(c.region||'domestic'),model:m.name},messages,signal):requestModelConnection(c,m.name,credential(m.id),messages,signal,true,image);
+   return c.kind==='grsai'&&!m.connection?requestModelConnection({...c,region:m.id===primary.id?region:(c.region||'domestic')},m.name,credential(m.id),messages,signal,true,image):requestModelConnection(c,m.name,credential(m.id),messages,signal,true,image);
   };
   const outcome=backups.length?await runTextFailover([primary,...backups],hasCredential,request,store.modelRouting?.failover?.timeoutSeconds||30,controller.signal)
    :{value:await request(primary,controller.signal),model:primary,switched:false};

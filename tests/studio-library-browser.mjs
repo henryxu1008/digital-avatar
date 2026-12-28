@@ -83,14 +83,14 @@ async function verify(page,before,mastery){
  await row(page).getByText(/· 已完成$/).waitFor();
  await show.click();
  const dialog=page.getByRole('dialog',{name:'学习产物详情'});
- if(mastery==='mark')await button(dialog,'标记掌握').click();
- await button(dialog,mastery==='empty'?'标记掌握':'取消掌握').waitFor();
+ if(mastery==='mark')await button(dialog,'标记已掌握').click();
+ await button(dialog,mastery==='empty'?'标记已掌握':'取消掌握').waitFor();
  for(const [i,card] of cards.entries()){
   if(i)await button(dialog,'下一张').click();
-  const flash=dialog.locator('.flash');
+  const flash=button(dialog,'翻开答案');
   assert.ok((await flash.innerText()).includes(card.heading));
   await flash.click();
-  assert.ok((await flash.innerText()).includes(card.text));
+  assert.ok((await button(dialog,'返回问题面').innerText()).includes(card.text));
  }
  await button(dialog,'关闭产物').click();
  const data=await stored(page,s=>s.personal.S001.learningArtifacts?.some(a=>a.taskId===task.id));

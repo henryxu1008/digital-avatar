@@ -17,10 +17,10 @@ try{
  const avatarNav=button(sidebar,'我的分身');
  if(await avatarNav.getAttribute('aria-expanded')!==null){if(await avatarNav.getAttribute('aria-expanded')!=='true')await avatarNav.click();await button(sidebar,'分身列表').click()}else await avatarNav.click();
  await route('我的分身');await button(p,'＋ 创建分身').click();
- const dialog=p.getByRole('dialog');
+ const dialog=p.locator('.avatar-config');
  
  await p.getByLabel(/分身名称/).fill('教师备课助手');
- await button(p,'创建并配置').click();
+ await button(p,'创建分身').click();
  await p.getByText('教师备课助手',{exact:true}).first().waitFor();
  await button(p,'← 返回分身列表').click();
  const card=p.locator('.personal-avatar-card').filter({hasText:'教师备课助手'});

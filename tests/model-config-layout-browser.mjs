@@ -1,14 +1,12 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {seedPublishedProduct} from './product-fixture.mjs';
-const origin='http://127.0.0.1:4312';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4312','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('model-config-layout');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch();
  const page=await browser.newPage({viewport:{width:1280,height:900}});page.setDefaultTimeout(12000);
  page.on('dialog',d=>d.accept());
@@ -59,4 +57,4 @@ try{
  if(shotDir)await dialog.screenshot({path:path.join(shotDir,'模型配置-移动端.png')});
  await btn('保存模型').click();await dialog.waitFor({state:'hidden'});
  console.log('Model configuration tabs, validation, keyboard, pricing and mobile flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

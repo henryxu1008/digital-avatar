@@ -2,7 +2,7 @@ import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,resolvePublishedCourseQA,courseQAForCourse} from './identity.ts';
 import {listedMaterials} from './course-materials.ts';
 import {documentMatcher} from './course-file-meta.ts';
-import {teachingMatcher,type ContextLimits} from './teaching-intelligence.ts';
+import {teachingMatcher,teachingCoverageMatcher,type ContextLimits} from './teaching-intelligence.ts';
 import {visitCourseText} from './course-file-store.ts';
 import {historyContext,currentProject} from './local-persistence.ts';
 import {source} from './account-records.ts';
@@ -23,15 +23,16 @@ export async function retrieveCourseDocument(s:Store,user:User,courseId:number,q
 }
 
 export async function searchCourseFiles(store:Store,user:User,courseId:number,materials:string[],question:string,
- options:{context?:ContextLimits;check?:()=>void;progress?:(done:number)=>void}={}){
+ options:{context?:ContextLimits;coverage?:boolean;check?:()=>void;progress?:(done:number)=>void}={}){
  const ref=source(store),course=store.courses.find(c=>c.id===courseId);
  if(!course)throw new StoreConflict();
  const allowed=new Set(course.materials);
  if(materials.some(name=>!allowed.has(name)))throw new StoreConflict();
  const files:string[]=[],unavailable:string[]=[];
- const local=options.context?undefined:documentMatcher(question);
- const ai=options.context?teachingMatcher(question,options.context):undefined;
- const matcher=ai||local!;
+ const coverage=options.coverage?teachingCoverageMatcher(options.context):undefined;
+ const local=options.context||coverage?undefined:documentMatcher(question);
+ const ai=options.context&&!coverage?teachingMatcher(question,options.context):undefined;
+ const matcher=coverage||ai||local!;
  let checked:Store|undefined;
  function check(){
   options.check?.();
@@ -58,7 +59,7 @@ export async function searchCourseFiles(store:Store,user:User,courseId:number,ma
      const sections=await loadCourseSections(asset);
      check();
      for(const {label,text} of sections)visit(label,text);
-    }else await visitCourseText(asset.id,matcher.terms,ai?.fallback??(()=>false),visit,check);
+    }else await visitCourseText(asset.id,matcher.terms,coverage?.fallback??ai?.fallback??(()=>false),visit,check);
     files.push(material);
    }catch(error){
     check();
@@ -69,5 +70,6 @@ export async function searchCourseFiles(store:Store,user:User,courseId:number,ma
   options.progress?.(files.length+unavailable.length);
  }
  check();
- return {files,unavailable,hit:local?.hit(),hits:ai?.hits()||[]};
+ const sample=coverage?.result();
+ return {files,unavailable,hit:local?.hit(),hits:sample?.hits??ai?.hits()??[],coverageScope:sample?.scope};
 }

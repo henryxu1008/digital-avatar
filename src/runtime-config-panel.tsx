@@ -44,9 +44,7 @@ export function RuntimeConfigPanel({store,user,setStore,notify,navigate,leaveGua
  useEffect(()=>{
   const guard=()=>!dirty&&!confirm||window.confirm(t('运行配置有未保存的修改，确认离开？','Leave with unsaved runtime settings?'));
   leaveGuard.current=guard;
-  const unload=(e:BeforeUnloadEvent)=>{if(dirty||confirm){e.preventDefault();e.returnValue=''}};
-  window.addEventListener('beforeunload',unload);
-  return()=>{if(leaveGuard.current===guard)leaveGuard.current=null;window.removeEventListener('beforeunload',unload)};
+  return()=>{if(leaveGuard.current===guard)leaveGuard.current=null};
  },[dirty,confirm,language,leaveGuard]);
  useEffect(()=>{if(confirm)reasonRef.current?.focus()},[confirm]);
  if(!canManageAdminPage(store,user,'全局配置'))return <p role="alert">{t('没有运行配置权限。','You do not have permission to manage runtime settings.')}</p>;

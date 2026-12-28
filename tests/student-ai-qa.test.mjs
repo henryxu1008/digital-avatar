@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
-import {activeUser,saveCourseQA} from '../src/identity.ts';
-import {studentAICandidates,studentAIMessages,parseStudentAIResult,commitStudentAIAnswer} from '../src/student-ai-qa.ts';
+import {activeUser,saveCourseQA,visibleCourseChats} from '../src/identity.ts';
+import {homeworkQuestionContext,studentAICandidates,studentAIMessages,parseStudentAIResult,commitStudentAIAnswer} from '../src/student-ai-qa.ts';
 
 function setup(){
  let s=legacySeedStore();
@@ -54,4 +54,42 @@ test('course knowledge can supplement sources and unrelated requests are refused
  assert.equal(parse('mixed','无来源'),undefined);
  assert.equal(parse('general','假引用',['BAD']),undefined);
  assert.ok(studentAIMessages('问题','课堂答疑',[],undefined,'公共经济学')[1].content.includes('公共经济学'));
+});
+
+test('homework tutoring without course material requires the current student work and rechecks it on readback',()=>{
+ const {s,student,input}=setup();
+ const work={...s.works[0],id:8080,courseId:1,studentId:student.id,status:'待提交'};
+ const state={...s,works:[work]};
+ const turn={...input,mode:'作业辅导',homeworkWorkId:work.id,sources:[],candidates:[],
+  result:{...input.result,text:JSON.stringify({answer:'先列出已知条件。',basis:'general',insufficient:false,citations:[]})}};
+ assert.equal(commitStudentAIAnswer(state,student,{...turn,homeworkItemId:'not-present'}),state);
+ const next=commitStudentAIAnswer(state,student,turn);
+ assert.notEqual(next,state);
+ assert.equal(visibleCourseChats(next,student,1).at(-1).homeworkWorkId,work.id);
+ assert.equal(commitStudentAIAnswer(state,student,{...turn,homeworkWorkId:undefined,allowEmptySources:true}),state);
+ for(const patch of [{studentId:'S002'},{courseId:2},{status:'已撤回'}]){
+  const changed={...state,works:[{...work,...patch}]};
+  assert.equal(commitStudentAIAnswer(changed,student,turn),changed);
+  assert.equal(visibleCourseChats({...next,works:changed.works},student,1).some(m=>m.homeworkWorkId===work.id),false);
+ }
+});
+
+test('a tutor gets one public question face and a readable answer, with no other item, key or grading notes',()=>{
+ const {s,student,input}=setup();
+ const work={...s.works[0],id:8100,courseId:1,studentId:student.id,status:'待提交',items:[
+  {id:'first',type:'材料分析题',question:'第一题',max:50,materialText:'阅读原文',referenceAnswer:'PRIVATE_KEY',comment:'PRIVATE_COMMENT'},
+  {id:'second',type:'连线题',question:'第二题',max:50,matchingLeft:['甲','乙'],matchingRight:['一','二'],explanation:'PRIVATE_EXPLANATION'}
+ ]};
+ assert.equal(homeworkQuestionContext(work,0).materialText,'阅读原文');
+ assert.equal(homeworkQuestionContext(work,20),undefined);
+ const context=homeworkQuestionContext(work,1,JSON.stringify(['二','一']));
+ assert.match(context.studentAnswer,/甲 → 二.*乙 → 一/);
+ const prompt=studentAIMessages('请提示','作业辅导',[],undefined,'示例',[],[],undefined,[],[],undefined,context)[1].content;
+ assert.match(prompt,/第二题/);assert.doesNotMatch(prompt,/第一题|阅读原文|PRIVATE_/);
+ const state={...s,works:[work]};
+ const next=commitStudentAIAnswer(state,student,{...input,mode:'作业辅导',homeworkWorkId:work.id,homeworkItemId:'second',sources:[],candidates:[],
+  result:{...input.result,text:JSON.stringify({answer:'先核对配对。',basis:'general',insufficient:false,citations:[]})}});
+ assert.equal(visibleCourseChats(next,student,1).at(-1).homeworkItemId,'second');
+ const changed={...next,works:[{...work,items:work.items.slice(0,1)}]};
+ assert.equal(visibleCourseChats(changed,student,1).some(turn=>turn.homeworkWorkId===work.id),false);
 });

@@ -121,7 +121,7 @@ try{
    page.waitForEvent('dialog').then(async warning=>{
     await warning.dismiss();
     assert.equal(warning.type(),'confirm');
-    assert.match(warning.message(),/当前回复正在生成/);
+    assert.match(warning.message(),/当前回复会继续在后台生成/);
    }),
    newChat.click()
   ]);

@@ -49,7 +49,8 @@ try{
  await page.getByPlaceholder('说明适用场景和主要能力').fill('辅助备课');
  await page.getByPlaceholder('说明处理步骤、约束和输出要求').fill('分析资料并整理教学重点。');
  await button('保存技能').click();
- await button('我创建的').click();
+ await page.getByText('个人备课技能',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'我创建的',exact:true}).getAttribute('aria-pressed'),'true');
  await page.getByLabel('个人技能分类筛选').selectOption('教师备课');
  await page.getByText('个人备课技能',{exact:true}).waitFor();
  await button('个人分类管理').click();

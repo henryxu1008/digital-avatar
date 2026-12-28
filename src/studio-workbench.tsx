@@ -7,6 +7,8 @@ import './studio-quiz.css';
 import {QuizHistoryPanel} from './quiz-history-panel';
 import {StudioQuizView} from './studio-quiz-view';
 import {validQuizCount} from './quiz-counts';
+import './studio-flashcards.css';
+import {exportFlashcardsPdf} from './studio-flashcard-export';
 import {MIN_QUIZ_COUNT,MAX_QUIZ_COUNT} from './quiz-counts';
 export {StudioTaskRunner} from './studio-task-runner';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -18,6 +20,7 @@ import {CourseDocumentPreview} from './course-document-ui';
 import {scopedState} from './identity';
 import {artifactsFor} from './learning-artifacts';
 import {notesFor,saveLearningNote} from './learning-notes';
+import {exportTeachingOutlineDocx,exportTeachingOutlinePpt,printTeachingOutlinePdf} from './teaching-outline-export';
 import type {LearningArtifact} from './learning-artifacts';
 import {studioKinds,studioTasksFor,studioRetryAllowed,createStudioTasks,startStudioTask,updateStudioProgress} from './studio-tasks';
 import type {StudioKind,StudioTask} from './studio-tasks';
@@ -37,9 +40,18 @@ export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'us
   const summary=artifactsFor(live.store,live.user).find(a=>a.id===item.id);
   return summary&&sameArtifactVersion(summary,item)?item:undefined;
  };
- const save=async()=>{if(busy||!current())return;setBusy(true);try{
+ const save=async(format?:'pdf'|'word'|'ppt')=>{if(busy||!current())return;setBusy(true);try{
   const filename=(item.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,90)||'学习产物');
-  if(item.studio?.kind==='课件PPT'){
+  if(item.kind==='教学产物'){
+   const a=current();if(!a||a.kind!=='教学产物')throw Error('教学产物已不可访问');
+   if(format==='pdf')printTeachingOutlinePdf(a.title,a.content);
+   else if(format==='word')exportTeachingOutlineDocx(a.title,a.content);
+   else if(format==='ppt')await exportTeachingOutlinePpt(a.title,a.content);
+   else throw Error('请选择导出格式');
+  }else if(item.studio?.kind==='记忆闪卡'){
+   const a=current();if(!a?.studio||a.studio.kind!=='记忆闪卡')throw Error('闪卡成果已不可访问');
+   exportFlashcardsPdf(a);
+  }else if(item.studio?.kind==='课件PPT'){
    const {default:PptxGenJS}=await import('pptxgenjs');
    const a=current();if(!a?.studio||a.studio.kind!=='课件PPT')throw Error('成果已不可访问');
    const pptx=new PptxGenJS();pptx.layout='LAYOUT_WIDE';pptx.title=a.title;pptx.subject='学习课件';
@@ -57,14 +69,15 @@ export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'us
    const url=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=url;anchor.download=filename+'.txt';document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
  }catch(e){notify(e instanceof Error?e.message:'下载失败，请重试')}finally{setBusy(false)}};
- return <button disabled={busy} onClick={()=>void save()}>{busy?'正在导出…':item.studio?.kind==='课件PPT'?'下载PPT':'下载文本'}</button>
+ if(item.kind==='教学产物')return <div className="teaching-artifact-exports" role="group" aria-label="导出教学产物"><span>{busy?'正在导出':'导出'}</span><button disabled={busy} onClick={()=>void save('pdf')}>PDF</button><button disabled={busy} onClick={()=>void save('word')}>Word</button><button disabled={busy} onClick={()=>void save('ppt')}>PPT</button></div>;
+ return <button disabled={busy} onClick={()=>void save()}>{busy?'正在导出…':item.studio?.kind==='课件PPT'?'下载PPT':item.studio?.kind==='记忆闪卡'?'导出闪卡 PDF':'下载文本'}</button>
 }
-export function StudioArtifactView({item,store,user,setStore,notify,onNote,initialQuizIndex,retryQuiz,onExit}:Props&{item:LearningArtifact;initialQuizIndex?:number;retryQuiz?:boolean;onExit?:()=>void}){
- const output=item.studio!,[index,setIndex]=useState(0),[flip,setFlip]=useState(false),[expanded,setExpanded]=useState<number[]>([]),[zoom,setZoom]=useState(100),[noteTab,setNoteTab]=useState<'卡片'|'笔记'>('卡片'),[citation,setCitation]=useState<{source:string;label:string}|null>(null);
- const progress=item.studyProgress||{answers:{},mastered:[]};
+export function StudioArtifactView({item,store,user,setStore,notify,onNote,initialQuizIndex,retryQuiz,onExit,preview=false}:Props&{item:LearningArtifact;initialQuizIndex?:number;retryQuiz?:boolean;onExit?:()=>void;preview?:boolean}){
+ const output=item.studio!,[index,setIndex]=useState(0),[flip,setFlip]=useState(false),[expanded,setExpanded]=useState<number[]>([]),[zoom,setZoom]=useState(100),[noteTab,setNoteTab]=useState<'卡片'|'笔记'>('卡片'),[citation,setCitation]=useState<{source:string;label:string}|null>(null),[previewMastered,setPreviewMastered]=useState<number[]>([]);
+ const progress=preview?{answers:{},mastered:previewMastered}:item.studyProgress||{answers:{},mastered:[]};
  const savedNote=notesFor(store,user).find(n=>n.sourceArtifactId===item.id);
  const cards=output.cards,card=cards[Math.min(index,cards.length-1)];
- const saveProgress=(value:Parameters<typeof updateStudioProgress>[3])=>{setStore(s=>updateStudioProgress(s,user,item.id,value))};
+ const saveProgress=(value:Parameters<typeof updateStudioProgress>[3])=>{if(preview){if(value.mastered)setPreviewMastered(value.mastered);return}setStore(s=>updateStudioProgress(s,user,item.id,value))};
  const authorizedCourse=scopedState(store,user).courses.find(c=>c.id===item.courseId);
  const canPreview=(name:string)=>!!authorizedCourse?.materialAssets?.[name]&&item.sourceVersions?.[name]===authorizedCourse.materialAssets[name].id;
  const source=(c:{source:string;label:string})=><small className="studio-citation">{canPreview(c.source)?<button type="button" className="wb-citation" onClick={()=>setCitation(c)}>来源：{c.source} · {c.label}</button>:<>来源：{c.source} · {c.label}</>}</small>;
@@ -76,10 +89,24 @@ export function StudioArtifactView({item,store,user,setStore,notify,onNote,initi
  };
  return <div className="studio-result-view">
  {output.kind!=='自测题'&&!output.cards.some(c=>c.evidence)&&<p className="muted">历史本地模板内容，请结合原始教材核对。</p>}{output.kind==='自测题'&&!output.quiz?.some(q=>q.evidence)&&<p className="muted">历史模板题目，建议重新生成以获取原文依据和解析。</p>}
- {output.kind==='自测题'?<StudioQuizView questions={output.quiz||[]} initialIndex={initialQuizIndex} startRetry={retryQuiz} progress={progress.answers} source={source} onExit={onExit} onSubmit={answers=>{saveProgress({answers,partial:!!retryQuiz&&initialQuizIndex!==undefined});notify('自测结果已保存')}}/>:output.kind==='记忆闪卡'?<><button className="flash" onClick={()=>setFlip(!flip)}>{flip?card.text:'回忆：'+card.heading}<small>点击翻面</small></button>
+ {output.kind==='自测题'?<StudioQuizView questions={output.quiz||[]} initialIndex={initialQuizIndex} startRetry={retryQuiz} progress={progress.answers} preview={preview} source={source} onExit={onExit} onSubmit={answers=>{saveProgress({answers,partial:!!retryQuiz&&initialQuizIndex!==undefined});if(!preview)notify('自测结果已保存')}}/>:output.kind==='记忆闪卡'?<section className="studio-flash-review" aria-label={preview?'记忆闪卡发布预览':'记忆闪卡复习'}>
+  <header className="studio-flash-progress-head"><div><span>记忆复习</span><b>第 {String(index+1).padStart(2,'0')} 张</b></div><small>共 {cards.length} 张</small></header>
+  <div className="studio-flash-progress-track" role="progressbar" aria-label="闪卡浏览进度" aria-valuemin={1} aria-valuemax={cards.length} aria-valuenow={index+1}><i style={{width:`${((index+1)/cards.length)*100}%`}}/></div>
+  <button type="button" className={'studio-flash-face'+(flip?' is-answer':'')} onClick={()=>setFlip(!flip)} aria-label={flip?'返回问题面':'翻开答案'}>
+   <span className="studio-flash-face-label">{flip?'答案解析':'回忆问题'}</span>
+   {flip&&<strong className="studio-flash-face-question">{card.heading}</strong>}
+   <p>{flip?card.text:card.heading}</p>
+   <span className="studio-flash-face-hint"><i aria-hidden="true">↻</i>{flip?'点击返回问题':'先想一想，再翻开答案'}</span>
+  </button>
  {flip&&card.evidence&&(canPreview(card.source)||!item.sourceVersions)&&<div className="quiz-evidence flash-evidence"><small>原文摘录</small><blockquote>{card.evidence}</blockquote></div>}
- {source(card)}<p className="muted">已掌握 {progress.mastered.length}/{cards.length} 张</p><div className="actions"><button disabled={index<=0} onClick={()=>{setIndex(i=>i-1);setFlip(false)}}>上一张</button><span>{index+1}/{cards.length}</span><button disabled={index>=cards.length-1} onClick={()=>{setIndex(i=>i+1);setFlip(false)}}>下一张</button><button onClick={()=>saveProgress({mastered:progress.mastered.includes(index)?progress.mastered.filter(i=>i!==index):[...progress.mastered,index]})}>{progress.mastered.includes(index)?'取消掌握':'标记掌握'}</button></div></>:output.kind==='思维导图'?<><div className="actions"><button disabled={zoom<=80} onClick={()=>setZoom(z=>z-20)}>缩小</button><span>{zoom}%</span><button disabled={zoom>=160} onClick={()=>setZoom(z=>z+20)}>放大</button></div><div className="studio-map" style={{fontSize:zoom+'%'}}><b>{item.courseName}</b>{hasTree?renderMapNode(0):cards.map((_,i)=>renderMapNode(i))}</div></>:output.kind==='课件PPT'?<><div className="studio-slide"><h3>{card.heading}</h3><p>{card.text}</p>{source(card)}</div><div className="actions"><button disabled={index<=0} onClick={()=>setIndex(i=>i-1)}>上一页</button><span>{index+1}/{cards.length}</span><button disabled={index>=cards.length-1} onClick={()=>setIndex(i=>i+1)}>下一页</button></div></>:output.kind==='知识卡片与学习笔记'?<><div className="actions"><button aria-pressed={noteTab==='卡片'} className={noteTab==='卡片'?'primary':''} onClick={()=>setNoteTab('卡片')}>知识卡片</button><button aria-pressed={noteTab==='笔记'} className={noteTab==='笔记'?'primary':''} onClick={()=>setNoteTab('笔记')}>学习笔记</button></div>{noteTab==='卡片'?<div className="studio-card-stack">{cards.map((c,i)=><div className="notice" key={i}><b>{c.heading}</b><p>{c.text}</p>{source(c)}</div>)}</div>:<><div className="note-full-content">{cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n')}</div>{savedNote?<p role="status" className="muted">已保存至学习笔记{onNote&&<button onClick={()=>onNote(savedNote.id)}>查看笔记</button>}</p>:<button className="primary" onClick={()=>{if(!artifactsFor(store,user).some(a=>a.id===item.id))return;const next=saveLearningNote(store,user,{title:(item.courseName||'个人学习')+' · 学习笔记',content:cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n').slice(0,20000),courseId:item.courseId,material:item.materials.length===1?item.materials[0]:undefined,origin:'Studio',sourceArtifactId:item.id,sourceMaterials:item.materials,sourceVersions:item.sourceVersions,citationLabels:Object.fromEntries(item.materials.map(m=>[m,[...new Set(output.cards.filter(c=>c.source===m).map(c=>c.label))]]))});if(next===store){notify('笔记未保存，请检查来源授权');return}setStore(s=>saveLearningNote(s,user,{title:(item.courseName||'个人学习')+' · 学习笔记',content:cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n').slice(0,20000),courseId:item.courseId,material:item.materials.length===1?item.materials[0]:undefined,origin:'Studio',sourceArtifactId:item.id,sourceMaterials:item.materials,sourceVersions:item.sourceVersions,citationLabels:Object.fromEntries(item.materials.map(m=>[m,[...new Set(output.cards.filter(c=>c.source===m).map(c=>c.label))]]))}));notify('已保存至学习笔记')}}>保存到学习笔记</button>}</>}</>:<div className={output.kind==='知识信息图'?'studio-infographic':'studio-card-stack'}>{cards.map((c,i)=><div className="notice" key={i}><b>{c.heading}</b><p>{c.text}</p>{source(c)}</div>)}</div>}
- {output.kind==='自测题'&&<QuizHistoryPanel key={user.id+':'+item.id} store={store} user={user} artifact={item}/>}
+  <div className="studio-flash-source-row">{source(card)}<span>{progress.mastered.includes(index)?'已掌握':'待复习'}</span></div>
+  <div className="studio-flash-footer"><div className="studio-flash-mastered"><b>{progress.mastered.length}</b><span> / {cards.length} 张已掌握</span></div><div className="studio-flash-actions">
+   <button type="button" disabled={index<=0} onClick={()=>{setIndex(i=>i-1);setFlip(false)}}>上一张</button>
+   <button type="button" className={progress.mastered.includes(index)?'studio-flash-mastered-button':'primary'} onClick={()=>saveProgress({mastered:progress.mastered.includes(index)?progress.mastered.filter(i=>i!==index):[...progress.mastered,index]})}>{progress.mastered.includes(index)?'取消掌握':'标记已掌握'}</button>
+   <button type="button" disabled={index>=cards.length-1} onClick={()=>{setIndex(i=>i+1);setFlip(false)}}>下一张</button>
+  </div></div>
+ </section>:output.kind==='思维导图'?<><div className="actions"><button disabled={zoom<=80} onClick={()=>setZoom(z=>z-20)}>缩小</button><span>{zoom}%</span><button disabled={zoom>=160} onClick={()=>setZoom(z=>z+20)}>放大</button></div><div className="studio-map" style={{fontSize:zoom+'%'}}><b>{item.courseName}</b>{hasTree?renderMapNode(0):cards.map((_,i)=>renderMapNode(i))}</div></>:output.kind==='课件PPT'?<><div className="studio-slide"><h3>{card.heading}</h3><p>{card.text}</p>{source(card)}</div><div className="actions"><button disabled={index<=0} onClick={()=>setIndex(i=>i-1)}>上一页</button><span>{index+1}/{cards.length}</span><button disabled={index>=cards.length-1} onClick={()=>setIndex(i=>i+1)}>下一页</button></div></>:output.kind==='知识卡片与学习笔记'?<><div className="actions"><button aria-pressed={noteTab==='卡片'} className={noteTab==='卡片'?'primary':''} onClick={()=>setNoteTab('卡片')}>知识卡片</button><button aria-pressed={noteTab==='笔记'} className={noteTab==='笔记'?'primary':''} onClick={()=>setNoteTab('笔记')}>学习笔记</button></div>{noteTab==='卡片'?<div className="studio-card-stack">{cards.map((c,i)=><div className="notice" key={i}><b>{c.heading}</b><p>{c.text}</p>{source(c)}</div>)}</div>:<><div className="note-full-content">{cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n')}</div>{savedNote?<p role="status" className="muted">已保存至学习笔记{onNote&&<button onClick={()=>onNote(savedNote.id)}>查看笔记</button>}</p>:<button className="primary" onClick={()=>{if(!artifactsFor(store,user).some(a=>a.id===item.id))return;const next=saveLearningNote(store,user,{title:(item.courseName||'个人学习')+' · 学习笔记',content:cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n').slice(0,20000),courseId:item.courseId,material:item.materials.length===1?item.materials[0]:undefined,origin:'Studio',sourceArtifactId:item.id,sourceMaterials:item.materials,sourceVersions:item.sourceVersions,citationLabels:Object.fromEntries(item.materials.map(m=>[m,[...new Set(output.cards.filter(c=>c.source===m).map(c=>c.label))]]))});if(next===store){notify('笔记未保存，请检查来源授权');return}setStore(s=>saveLearningNote(s,user,{title:(item.courseName||'个人学习')+' · 学习笔记',content:cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n').slice(0,20000),courseId:item.courseId,material:item.materials.length===1?item.materials[0]:undefined,origin:'Studio',sourceArtifactId:item.id,sourceMaterials:item.materials,sourceVersions:item.sourceVersions,citationLabels:Object.fromEntries(item.materials.map(m=>[m,[...new Set(output.cards.filter(c=>c.source===m).map(c=>c.label))]]))}));notify('已保存至学习笔记')}}>保存到学习笔记</button>}</>}</>:<div className={output.kind==='知识信息图'?'studio-infographic':'studio-card-stack'}>{cards.map((c,i)=><div className="notice" key={i}><b>{c.heading}</b><p>{c.text}</p>{source(c)}</div>)}</div>}
+ {!preview&&output.kind==='自测题'&&<QuizHistoryPanel key={user.id+':'+item.id} store={store} user={user} artifact={item}/>}
  {citation&&authorizedCourse&&canPreview(citation.source)&&<CourseDocumentPreview course={authorizedCourse} name={citation.source} initialLabel={citation.label} onClose={()=>setCitation(null)}/>}
  </div>
 }
@@ -119,7 +146,7 @@ export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Prop
    <button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button>
   </div>}
   {summary?.studio&&<div className="overlay" onClick={()=>setDetail(null)}>
-   <div className={'modal experiment-modal'+(summary.studio.kind==='自测题'?' studio-quiz-dialog':'')} role="dialog" aria-label="学习产物详情" onClick={e=>e.stopPropagation()}>
+   <div className={'modal experiment-modal'+(summary.studio.kind==='自测题'?' studio-quiz-dialog':'')+(summary.studio.kind==='记忆闪卡'?' studio-flashcard-dialog':'')} role="dialog" aria-label="学习产物详情" onClick={e=>e.stopPropagation()}>
     <div className="modal-head"><h2>{summary.title}</h2><button aria-label="关闭产物" onClick={()=>setDetail(null)}>×</button></div>
     <ArtifactReadStatus {...body}/>
     {item?.studio&&<>

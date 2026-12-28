@@ -66,3 +66,12 @@ export function updateGeneralChat(s:Store,u:User,id:string,change:{title?:string
   ...(change.archived!==undefined?{archivedAt:change.archived?new Date().toISOString():undefined}:{})};
  return {...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:chats.map(c=>c.id===id?next:c)}}};
 }
+
+export function editGeneralAssistantMessage(s:Store,u:User,chatId:string,messageId:string,text:string):Store{
+ const chats=generalChats(s,u),chat=chats.find(c=>c.id===chatId),value=text.trim();
+ if(!chat||chat.archivedAt||!value||value.length>100000||contentBlocked(s,value,'对话输出'))return s;
+ const message=chat.messages.find(m=>m.id===messageId&&m.role==='assistant');
+ if(!message||message.text===value)return s;
+ const updated={...chat,updatedAt:new Date().toISOString(),messages:chat.messages.map(m=>m.id===messageId?{...m,text:value}:m)};
+ return {...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:chats.map(c=>c.id===chatId?updated:c)}}};
+}

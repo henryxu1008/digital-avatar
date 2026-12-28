@@ -1,17 +1,15 @@
-import {spawn} from 'node:child_process';
+import {seedStore,STORE_KEY,SESSION_KEY} from '../src/identity.ts';
+import {workspaceHref} from '../src/app-routes.ts';
+import {openDemoPage,startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:4268';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4268','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('safety');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto(origin);
- await page.evaluate(async()=>{const i=await import('/src/identity.ts');localStorage.setItem(i.STORE_KEY,JSON.stringify(i.seedStore()));sessionStorage.setItem('digital-avatar-session-v2','A001')});
- await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('敏感词与策略'));await page.reload();
- await page.getByRole('tab',{name:'敏感词库'}).waitFor();
+ await page.addInitScript(session=>sessionStorage.setItem(session,'A001'),SESSION_KEY);
+ await openDemoPage(page,new URL(workspaceHref('管理端','敏感词与策略'),origin).href,page.getByRole('tab',{name:'敏感词库'}),{key:STORE_KEY,store:seedStore()});
  await page.getByRole('button',{name:'新增敏感词'}).click();
  await page.getByLabel('匹配词',{exact:true}).fill('测试词');
  await page.getByRole('button',{name:'保存规则'}).click();
@@ -63,4 +61,4 @@ try{
  await page.setViewportSize({width:375,height:812});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  assert.deepEqual(errors,[]);console.log('Content safety browser flows passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

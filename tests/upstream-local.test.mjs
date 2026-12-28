@@ -4,7 +4,7 @@ import {legacySeedStore} from './legacy-demo-store.ts';
 import {classStudyReport} from '../src/class-study-analysis.ts';
 import {courseKnowledgeGraph} from '../src/course-knowledge-graph.ts';
 import {buildQuizIndex,quizView,validAnswer,needsQuizRebuild} from '../src/quiz-index.ts';
-import {quizSummary,saveQuestion,studentQuestions,submitQuiz} from '../src/course-quiz.ts';
+import {quizTypes,quizIsAutoGradable,quizAttemptIsCorrect,quizSummary,saveQuestion,studentQuestions,submitQuiz} from '../src/course-quiz.ts';
 import {reviewRows} from '../src/study-review.ts';
 import {publishAssignment} from '../src/identity.ts';
 import {snapshotQuestions,studentWork} from '../src/assignment-items.ts';
@@ -124,4 +124,63 @@ test('another section cannot override locally disabled uses of the same source',
  s.quizQuestions.unshift(sibling);
  assert.equal(snapshotQuestions(s,course,[input(q)]),undefined);
  assert.ok(!studentQuestions(s,student,1).some(item=>item.id===q.id));
+});
+
+test('editor saves all eleven types through the shared bank and seven objective types through indexed practice',()=>{
+ const {s,teacher,student,course}=fixture();
+ const examples=new Map([
+  ['单选题',[{options:['甲','乙'],correct:1},1]],
+  ['判断题',[{options:['正确','错误'],correct:0},0]],
+  ['多选题',[{options:['甲','乙','丙'],correctAnswers:[2,0]},[0,2]]],
+  ['排序题',[{options:['后','先'],correctAnswers:[1,0]},[1,0]]],
+  ['连线题',[{matchingLeft:['上','下'],matchingRight:['南','北'],correctAnswers:[1,0]},[1,0]]],
+  ['填空题',[{blankAnswers:[['人民币','元'],['美元']]},['元','美元']]],
+  ['计算题',[{answer:'0.3',tolerance:0.1},'0.2']],
+  ['材料分析题',[{answer:'分析要点',material:course.materials[0],materialText:'随卷保存的材料'}]],
+ ]);
+ let current={...s,quizQuestions:[]};
+ for(const type of quizTypes){
+  const [fields,response]=examples.get(type)??[{answer:'教师评分要点'}];
+  const objective=quizIsAutoGradable(type);
+  const draft={question:type,point:'知识点',type,options:[],correct:0,answer:'',correctAnswers:[],blankAnswers:[],
+   matchingLeft:['','',''],matchingRight:['','',''],tolerance:0,enabled:true,selfTestEnabled:objective,
+   assignmentEnabled:true,explanation:'解析',...fields};
+  const next=saveQuestion(current,teacher,1,draft);
+  assert.notEqual(next,current,type);
+  const q=next.quizQuestions.find(row=>row.question===type);
+  const paper=snapshotQuestions(next,course,[input(q)]);
+  assert.equal(paper?.[0].type,type);
+  if(type==='材料分析题')assert.equal(paper[0].materialText,fields.materialText);
+  assert.equal(studentQuestions(next,student,1).some(row=>row.id===q.id),objective,type);
+  current=submitQuiz(next,student,1,q.id,q.version,response??'文字','editor-'+type);
+  if(objective){
+   const attempt=current.quizAttempts[0];
+   assert.equal(attempt.questionId,q.id,type);
+   assert.ok(validAnswer(attempt),type);
+   assert.ok(quizAttemptIsCorrect(attempt),type);
+  }else assert.equal(current,next);
+  const disabled=saveQuestion(current,teacher,1,{...q,enabled:false});
+  assert.equal(disabled.quizQuestions.find(row=>row.id===q.id).version,1,type);
+  const revised=saveQuestion(current,teacher,1,{...q,assignmentEnabled:false});
+  assert.equal(revised.quizQuestions.find(row=>row.id===q.id).version,2,type);
+  assert.equal(snapshotQuestions(revised,course,[input(q)]),undefined);
+ }
+ const multi=current.quizQuestions.find(row=>row.type==='多选题');
+ const upstreamResponse=submitQuiz(current,student,1,multi.id,multi.version,'[0,2]','upstream-encoded');
+ assert.equal(upstreamResponse.quizAttempts[0].id,'upstream-encoded');
+ assert.ok(quizAttemptIsCorrect(upstreamResponse.quizAttempts[0]));
+ assert.equal(current.quizAttempts.length,7);
+ assert.equal(quizSummary(quizView(structuredClone(buildQuizIndex(current.quizAttempts)))).correct,7);
+});
+
+test('invalid teacher answers and disabled use flags are never promoted by re-enabling the question',()=>{
+ const {s,teacher,student}=fixture();
+ const draft={point:'教师设置',question:'数值误差',type:'计算题',answer:'0.3',tolerance:0.1,explanation:'解析',
+  enabled:false,assignmentEnabled:false,selfTestEnabled:false};
+ assert.equal(saveQuestion(s,teacher,1,{...draft,answer:'计算过程和答案'}),s);
+ const saved=saveQuestion(s,teacher,1,draft),q=saved.quizQuestions.find(row=>row.question===draft.question);
+ const enabled=saveQuestion(saved,teacher,1,{...q,enabled:true});
+ assert.equal(enabled.quizQuestions.find(row=>row.id===q.id).assignmentEnabled,false);
+ assert.ok(!studentQuestions(enabled,student,1).some(row=>row.id===q.id));
+ assert.equal(submitQuiz(enabled,student,1,q.id,1,'0.3','blocked'),enabled);
 });

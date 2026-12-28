@@ -73,8 +73,10 @@ test('refresh retains opaque request IDs scoped to user and inputs until commit'
 test('course stream constrains citation identifiers and the complete answer shape',()=>{
  const {json_schema:format}=courseAnswerFormat(new Set(['D1','Q2']));
  assert.equal(format.strict,true);
- assert.deepEqual(format.schema.required,['answer','citations','insufficient','basis']);
+ assert.deepEqual(format.schema.required,['answer','citations','evidence','insufficient','basis']);
  assert.deepEqual(format.schema.properties.citations.items.enum,['D1','Q2']);
+ assert.deepEqual(format.schema.properties.evidence.items.properties.source.enum,['D1','Q2']);
+ assert.equal(courseAnswerFormat([]).json_schema.schema.properties.evidence.maxItems,0);
  assert.equal(format.schema.properties.insufficient.type,'boolean');
  assert.equal(format.schema.additionalProperties,false);
  assert.equal(courseAnswerFormat([]).json_schema.schema.properties.citations.maxItems,0);

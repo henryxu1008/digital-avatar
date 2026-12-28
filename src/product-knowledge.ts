@@ -5,9 +5,19 @@ import {knowledgeFor,knowledgeAvatarIds,knowledgeSourceIssue} from './personal-k
 import {reference} from './learning-summary.ts';
 import type {TrainingProduct} from './training-commerce.ts';
 import {isPersonalUser} from './personal-access.ts';
+import {knowledgeBlocked} from './knowledge-policy.ts';
 
 export type ProductKnowledgeGrant={baseId:string;entryId:string;updatedAt:string;publicReleaseConfirmedAt?:string};
 type ProductScope=Pick<TrainingProduct,'avatarId'|'policy'|'knowledgeGrants'>;
+
+/** Bases explicitly granted to a public service resolve current enabled entries on every turn. */
+export function productKnowledgeBaseOptions(s:Store,u:User,p:ProductScope){
+ const actor=activeUser(s,u.id),avatar=actor&&s.personal[actor.id]?.avatars.find(a=>a.id===p.avatarId);
+ if(!actor||!isPersonalUser(actor)||!avatar)return [];
+ const personal=knowledgeFor(s,actor).filter(base=>knowledgeAvatarIds(s,actor,base.id).includes(avatar.id)).map(base=>({id:base.id,name:base.name,kind:'个人知识库' as const}));
+ const official=(s.officialKnowledge||[]).filter(base=>avatar.officialKnowledgeIds?.includes(base.id)).map(base=>({id:'official:'+base.id,name:base.name,kind:base.enabled&&base.visibility==='公开使用'?'官方知识库':'不可用于公开服务' as const}));
+ return [...personal,...official];
+}
 
 /** A teacher may request public review of an authorized source course document. */
 export function productPublicReleaseOptions(s:Store,u:User,p:ProductScope){
@@ -58,12 +68,17 @@ export function productKnowledgeIssue(s:Store,u:User,p:ProductScope){
  const grants=p.knowledgeGrants||[];
  if(!Array.isArray(grants))return '知识库授权格式无效。';
  if(!grants.length)return;
- const options=productKnowledgeOptions(s,u,p),seen=new Set<string>();
+ const options=productKnowledgeOptions(s,u,p),baseOptions=productKnowledgeBaseOptions(s,u,p),seen=new Set<string>();
  for(const g of grants){
   if(!g||typeof g.baseId!=='string'||typeof g.entryId!=='string'||typeof g.updatedAt!=='string')return '知识库授权格式无效。';
   const key=g.baseId+':'+g.entryId;if(seen.has(key))return '知识库授权重复。';seen.add(key);
-  if(!options.some(o=>o.baseId===g.baseId&&o.entryId===g.entryId&&o.updatedAt===g.updatedAt))
-   return '所选知识资料已变更、停用或超出授权范围，请重新选择。';
+  if(g.entryId==='*'&&!baseOptions.some(base=>base.id===g.baseId&&base.kind!=='不可用于公开服务'))return '整库授权已失效或超出分身范围，请重新选择。';
+  // Single entries pin the version reviewed by the teacher. Only a library grant follows edits.
+  if(g.entryId!=='*'){
+   const matching=options.find(o=>o.baseId===g.baseId&&o.entryId===g.entryId);
+   if(!matching||matching.updatedAt!==g.updatedAt)return g.publicReleaseConfirmedAt?'公开课程资料已更新或失效，请重新申请公开授权或移除该条目。':'所选知识资料已变更、停用或超出授权范围，请重新选择。';
+   if(p.policy?.courseId===undefined&&matching.entry.sourceType==='课程资料'&&(!g.publicReleaseConfirmedAt||!Number.isFinite(Date.parse(g.publicReleaseConfirmedAt))))return '公开课程资料尚未完成审核确认。';
+  }
  }
 }
 export function productTerms(text:string){
@@ -76,15 +91,19 @@ export function productTerms(text:string){
  }
  return [...result].slice(0,100);
 }
+export function grantedProductEntry(grants:ProductKnowledgeGrant[],o:ReturnType<typeof productKnowledgeOptions>[number]){
+ return grants.some(g=>g.baseId===o.baseId&&(g.entryId==='*'?o.entry.sourceType!=='课程资料':g.entryId===o.entryId&&g.updatedAt===o.updatedAt));
+}
 export function productDocuments(s:Store,ownerId:string,p:ProductScope):KnowledgeDocument[]{
  const owner=activeUser(s,ownerId),grants=p.knowledgeGrants||[];
  if(!isPersonalUser(owner)||!grants.length)return [];
  return productKnowledgeOptions(s,owner,p).flatMap(o=>{
-  if(!grants.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId&&g.updatedAt===o.updatedAt))return [];
+  if(!grantedProductEntry(grants,o))return [];
+  if(p.policy?.courseId===undefined&&knowledgeBlocked(s,o.entry,true))return [];
   const entry=o.baseId.startsWith('official:')?s.officialKnowledge?.find(k=>k.id===o.baseId.slice(9))?.entries.find(e=>e.id===o.entryId):o.entry;
   return entry?[{baseId:o.baseId,entry}]:[];
  });
 }
 export function productKnowledgeMatches(s:Store,ownerId:string,p:ProductScope,query:string){
- return rankDocuments(productDocuments(s,ownerId,p),productTerms(query));
+ return rankDocuments(productDocuments(s,ownerId,p),productTerms(query),query);
 }

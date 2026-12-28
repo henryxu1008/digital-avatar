@@ -4,7 +4,7 @@ import {SESSION_KEY} from './identity.ts';
 import {activityPartial} from './activity-records.ts';
 import {readArtifactRuns} from './experiment-page.ts';
 import {artifactsFor,experimentContent,type LearningArtifact} from './learning-artifacts.ts';
-import type {StudioTask} from './studio-tasks.ts';
+import {studioTasksFor,type StudioTask} from './studio-tasks.ts';
 import {reference,type Reference} from './learning-summary.ts';
 import {detailPageSize,readPage,StoreConflict} from './learning-database.ts';
 import {artifactCandidates} from './search-index.ts';
@@ -109,18 +109,35 @@ export function useArtifactBody(store:Store,user:User,summary?:LearningArtifact)
 }
 
 export function useTaskPage(store:Store,user:User,rows:StudioTask[]){
- const request=useMemo(()=>rows.some(reference)?async(signal:AbortSignal)=>{
-  if(active(user)!==store)throw new StoreConflict();
-  const result:StudioTask[]=[];
-  for(let i=0;i<rows.length;i+=detailPageSize){
-   signal.throwIfAborted();
-   result.push(...await readPage(user.id,'task',rows.slice(i,i+detailPageSize)));
+ // Progress changes the store but leaves the completed task history intact.
+ // Only load the deferred histories, keeping live tasks on their latest rows.
+ const deferred=rows.filter(reference);
+ const versions=JSON.stringify(deferred.map(t=>{
+  const {owner,space,tag}=reference(t)!;
+  return [t.id,owner,space,tag];
+ }));
+ const request=useMemo(()=>deferred.length?async(signal:AbortSignal)=>{
+  function check(){
+   const current=active(user);
+   if(current===store)return;
+   const allowed=new Map(studioTasksFor(current,user).map(t=>[t.id,reference(t)]));
+   for(const task of deferred){
+    const ref=reference(task)!,now=allowed.get(task.id);
+    if(!now||ref.owner!==now.owner||ref.space!==now.space||ref.tag!==now.tag)throw new StoreConflict();
+   }
   }
-  if(active(user)!==store)throw new StoreConflict();
+  check();
+  const result=new Map<string,StudioTask>();
+  for(let i=0;i<deferred.length;i+=detailPageSize){
+   signal.throwIfAborted();
+   const page=await readPage(user.id,'task',deferred.slice(i,i+detailPageSize));
+   for(const task of page)result.set(task.id,task);
+  }
+  check();
   return result;
- }:undefined,[store,user.id,rows]);
+ }:undefined,[user.id,versions]);
  const {data,...state}=useRead(request);
- return {rows:data??rows,...state};
+ return {rows:data?rows.map(t=>data.get(t.id)??t):rows,...state};
 }
 
 const noMatches=new Set<string>();

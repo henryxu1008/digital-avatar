@@ -7,7 +7,10 @@ import {enforceServerSafety,serverSafety} from './content-safety.mjs';
 // independent course validation before any debit or history write.
 export function courseAnswerFormat(sourceIds){
  const ids=[...sourceIds];
- const answer=z.strictObject({answer:z.string(),citations:ids.length?z.array(z.enum(ids)):z.array(z.string()).max(0),
+ const source=ids.length?z.enum(ids):z.string();
+ const evidence=z.array(z.strictObject({source,quote:z.string()}));
+ const answer=z.strictObject({answer:z.string(),citations:ids.length?z.array(source):z.array(source).max(0),
+  evidence:ids.length?evidence:evidence.max(0),
   insufficient:z.boolean(),basis:z.enum(['materials','general','mixed','out'])});
  const {$schema,...schema}=z.toJSONSchema(answer,{target:'draft-7'});
  return {type:'json_schema',json_schema:{name:'course_answer',strict:true,schema}};

@@ -1,18 +1,16 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer,openDemoPage} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-import {seedStore} from '../src/identity.ts';
+import {seedStore,STORE_KEY,SESSION_KEY} from '../src/identity.ts';
 
-const origin='http://127.0.0.1:4243';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4243','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('teacher-teaching-workspace');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
- await page.goto(origin);await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},seedStore());
- await page.goto(route('教师端','AI学习工作台'));await page.reload();
- const wb=page.locator('.teach-workspace');await wb.getByRole('heading',{name:'教学工作台'}).waitFor();
+ await page.addInitScript(key=>sessionStorage.setItem(key,'T001'),SESSION_KEY);
+ const wb=page.locator('.teach-workspace');
+ await openDemoPage(page,route('教师端','AI学习工作台'),wb.getByRole('heading',{name:'教学工作台'}),{key:STORE_KEY,store:seedStore()});
  const course=wb.getByLabel('教学工作台课程');
  const openTools=async()=>{if(await wb.locator('.teach-tools-toggle').getAttribute('aria-expanded')!=='true')await wb.locator('.teach-tools-toggle').click()};
  await page.setViewportSize({width:1920,height:1080});
@@ -45,8 +43,8 @@ try{
  assert.equal(await insightTool.isEnabled(),true);
  await tools.getByRole('button',{name:/^AI 备课/}).click();
  const examples=wb.getByRole('region',{name:'AI 备课示例'});await examples.waitFor();
- await examples.getByRole('button',{name:/根据已选资料生成一份完整教学提纲/}).click();
- assert.match(await wb.getByLabel('教学问题').inputValue(),/完整教学提纲/);
+ await examples.getByRole('button',{name:/生成学生自学讲解/}).click();
+ assert.match(await wb.getByLabel('教学问题').inputValue(),/生成学生自学讲解/);
  await examples.getByLabel('收起备课示例').click();
  await wb.getByLabel('教学问题').fill('');
  await openTools();await tools.getByRole('button',{name:/^AI 出题/}).click();
@@ -54,4 +52,4 @@ try{
  await quizPrompts.getByLabel('关闭出题提示').click();
  assert.deepEqual(errors,[]);
  console.log('Teacher teaching workspace layout and AI teaching tools passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await close()}

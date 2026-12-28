@@ -194,6 +194,13 @@
 .tsa-panel{padding:23px;border:1px solid var(--border);border-radius:12px;background:#fff;box-shadow:0 3px 12px #293b5c05}
 .tsa-panel-head{align-items:flex-end;gap:20px;padding:0 0 17px;border-bottom:1px solid #edecf2}
 .tsa-panel-title h2{color:#2c2c42;font-size:21px;line-height:1.3;letter-spacing:-.025em}
+.tsa-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tsa-overview-tab{display:inline-flex;align-items:center;justify-content:center;min-height:39px;padding:0 14px;border:1px solid #e3e1eb;border-radius:9px;background:#fff;color:#60677b;font-size:14px;font-weight:600;transition:background .16s,border-color .16s,color .16s}
+.tsa-overview-tab:hover{border-color:#cfc7f5;background:#faf9ff;color:#5549aa}
+.tsa-overview-tab.is-active{border-color:#ddd6fa;background:#f2efff;color:#5549aa}
+.tsa-class-analysis-dialog{width:min(900px,calc(100vw - 36px))!important}
+.tsa-class-analysis-content{padding:18px 4px 4px;color:#34384e;font-size:14px;line-height:1.75}
+.tsa-class-analysis-empty{margin-top:22px;min-height:112px}
 .tsa-panel-title p{margin-top:5px;color:#7d8497;font-size:13px}
 .tsa-filters{width:min(520px,56%);gap:9px}
 .tsa-search{height:44px;border-color:#e1e2eb;border-radius:10px}

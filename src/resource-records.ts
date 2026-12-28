@@ -2,6 +2,8 @@ import {directoryState} from './directory-state.ts';
 import {courseRanges} from './directory-load.ts';
 import type {Store,Personal,Course} from './identity.ts';
 import type {LearningNote} from './learning-notes.ts';
+import {studentSupplement} from './learning-notes.ts';
+import {activeUser,courseIds,courseTeacherIds} from './identity.ts';
 import type {KnowledgeEntry,PersonalKnowledge} from './personal-knowledge.ts';
 import type {OfficialKnowledge,OfficialKnowledgeEntry} from './official-knowledge.ts';
 import type {Cell} from './learning-database.ts';
@@ -46,6 +48,10 @@ export function resourceAccess(s:Store,actor:string|null,links:Set<string>){
  for(const k of links)if(k.startsWith('doc-note:'))prefixes.push(k);
  const user=s.users.find(u=>u.id===actor);
  if(user){
+  if(user.role==='学生端'){
+   const ids=new Set(courseIds(s,user));
+   for(const id of new Set(s.courses.filter(c=>ids.has(c.id)).flatMap(c=>courseTeacherIds(s,c))))prefixes.push(prefix('note',id));
+  }
   for(const kind of ['note','memory','base','entry'])prefixes.push(prefix(kind,user.id));
   prefixes.push(key('settings',user.id));
   if(!directoryState(s)?.partial||directoryState(s)?.mode==='memory'){
@@ -56,7 +62,8 @@ export function resourceAccess(s:Store,actor:string|null,links:Set<string>){
  }
  for(const grant of knowledgeLinks(s,actor??undefined)){
   links.add(key('base',grant.owner,grant.baseId));
-  links.add(key('entry',grant.owner,grant.baseId,grant.entryId));
+  if(grant.entryId==='*')prefixes.push(key('entry',grant.owner,grant.baseId).slice(0,-1)+',');
+  else links.add(key('entry',grant.owner,grant.baseId,grant.entryId));
  }
  return prefixes;
 }
@@ -261,16 +268,26 @@ export function resourceView(view:View,cells:Map<string,Cell>,scope:Access|null)
    Object.assign(p,settings);
   }
   if(collect('note',owner)){
-   const notes=ordered<List[number]>(collect('note',owner));
+   let notes=ordered<List[number]>(collect('note',owner));
    if(scope&&owner!==scope.actor){
+    const viewer=activeUser(root,scope.actor),supplements:LearningNote[]=[];
+    if(viewer?.role==='学生端'){
+     const authorized=courseIds(root,viewer);
+     for(const n of notes)if(n.publishedForStudents)for(const id of authorized){
+      const item=studentSupplement(root,viewer,id,owner,n);
+      if(item)supplements.push(item);
+     }
+    }
+    notes=notes.filter(n=>scope.links.has(key('note',owner,n.id))&&!supplements.some(item=>item.id===n.id));
     for(const n of notes){
      const ref=reference(n);
-     if(ref)(n as List[number]&{__learningRef:Reference}).__learningRef={...ref,preview:undefined};
+     if(ref)(n as List[number]&{__learningRef:Reference}).__learningRef={...ref,preview:undefined,studentText:undefined};
      n.title='';
      if(n.courseId!==undefined)count(counts,'note',n,-1);
     }
+    notes.push(...supplements);
    }
-   p.learningNotes=notes;
+   if(notes.length)p.learningNotes=notes;
   }
   if(collect('memory',owner)){
    p.memories=ordered(collect('memory',owner));

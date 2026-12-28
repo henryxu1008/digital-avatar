@@ -31,7 +31,7 @@ type ResultByPoint={studentId:string;point:string;material?:string;recognized:bo
 type StudentActivity={
  id:string;name:string;works:Pick<Work,'id'|'title'|'status'|'score'>[];latest:ResultByPoint[];
  reviews:ReturnType<typeof reviewRowsForStudy>;events:ActivityEvent[];questions:number;
- last:number|null;hasRecord:boolean;submitted:number;
+ last:number|null;hasRecord:boolean;submitted:number;completedResources:number;
 };
 
 // Both teacher views use one authorized roster, one point lookup and one
@@ -80,7 +80,7 @@ export function teacherCourseActivity(store:Store,viewer:User,courseId:number,wo
   });
   const workSummary=inputs.works.map(({id,title,status,score})=>({id,title,status,score:status==='已发布'?score:0}));
   rows.set(id,{id,name:activeUser(store,id)!.name,works:workSummary,latest,reviews,events,questions,
-   last,hasRecord:events.length>0||submissionCount>0,submitted:submissionCount});
+   last,completedResources:evidence.completed,hasRecord:events.length>0||submissionCount>0,submitted:submissionCount});
  }
  return rows;
 }
@@ -97,6 +97,12 @@ export function teacherQuizSummary(latest:ResultByPoint[]){
   enough:g.recognized&&g.answered>=3&&students.size>=2}))
   .sort((a,b)=>Number(b.enough)-Number(a.enough)||Number(b.recognized)-Number(a.recognized)||a.accuracy-b.accuracy||b.answered-a.answered||a.point.localeCompare(b.point,'zh-CN'));
  return {answered:latest.length,correct,points};
+}
+
+export function publishedGradeSummary(works:StudentActivity['works']){
+ const published=works.filter(w=>w.status==='已发布');
+ const scores=published.filter(w=>Number.isFinite(w.score)&&w.score>=0&&w.score<=100);
+ return {published,scores,average:scores.length?scores.reduce((n,w)=>n+w.score,0)/scores.length:null};
 }
 
 /** Read-only, single-course snapshot. Only the behavior window is time
@@ -122,7 +128,7 @@ export function classStudyReport(store:Store,viewer:User,classId:string,courseId
  });
  const quiz=teacherQuizSummary(roster.flatMap(s=>s.latest));
  const participants=students.filter(s=>s.quizAnswered>0).length;
- const published=works.filter(w=>w.status==='已发布'),scores=published.filter(w=>Number.isFinite(w.score)&&w.score>=0&&w.score<=100);
+ const {published,scores,average}=publishedGradeSummary(works);
  const bands=[{label:'<60',min:0,max:60},{label:'60–<70',min:60,max:70},{label:'70–<80',min:70,max:80},{label:'80–<90',min:80,max:90},{label:'90–100',min:90,max:101}]
   .map(b=>({label:b.label,count:scores.filter(w=>w.score>=b.min&&w.score<b.max).length}));
  const submittedCount=works.filter(submitted).length;
@@ -131,7 +137,7 @@ export function classStudyReport(store:Store,viewer:User,classId:string,courseId
  return {course,cls,total:students.length,active:active.size,days,from:dayKey(from),to:dayKey(now),trend,
   submission:{assigned:works.length,submitted:submittedCount,rate:rate(submittedCount,works.length)},
   quiz:{answered:quiz.answered,correct:quiz.correct,accuracy:rate(quiz.correct,quiz.answered),participants,notParticipated:students.length-participants},
-  grades:{published:published.length,valid:scores.length,average:scores.length?scores.reduce((n,w)=>n+w.score,0)/scores.length:null,bands},
+  grades:{published:published.length,valid:scores.length,average,bands},
   pending,knowledge:quiz.points,students,
   hasData:works.length>0||quiz.answered>0||active.size>0||pending>0};
 }

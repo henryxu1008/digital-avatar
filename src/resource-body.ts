@@ -31,6 +31,7 @@ export function documentSummary(space:string,{key,tag,value}:Cell,policy?:object
  const trim=content.trim();
  ref.trimmed=trim===content?ref.text:textId(trim);
  if(doc.kind==='doc-note')ref.preview=trim.slice(0,80);
+ if(doc.kind==='doc-note'&&row.publishedForStudents===true)ref.studentText=content.slice(0,6000);
  if(doc.library)ref.sections=row.sections?.filter(s=>s.text?.trim()).length??0;
  if(agentSnapshot)ref.agentText=textId(JSON.stringify([agentSnapshot.q,agentSnapshot.a]));
  if(chatSnapshot?.teachingResult)ref.teachingResult=true;

@@ -5,9 +5,9 @@ type Question=NonNullable<NonNullable<LearningArtifact['studio']>['quiz']>[numbe
 const tidyEvidence=(text:string)=>text.replace(/([\u3400-\u9fff])\s+([\u3400-\u9fff])/g,'$1$2');
 const readableExplanation=(text:string)=>/选项\s*0/.test(text)?text.replace(/选项\s*([0-3])/g,(_,index:string)=>String.fromCharCode(65+Number(index))+'项'):text;
 
-export function StudioQuizView({questions,progress,onSubmit,source,initialIndex,startRetry=false,onExit}:{questions:Question[];progress:Record<number,string>;initialIndex?:number;startRetry?:boolean;onSubmit:(a:Record<number,string>)=>void;source:(q:Question)=>ReactNode;onExit?:()=>void}){
- const [answers,setAnswers]=useState<Record<number,string>>(startRetry?{}:progress),[index,setIndex]=useState(Math.max(0,Math.min(initialIndex??0,questions.length-1))),[retry,setRetry]=useState(startRetry);
- const submitted=!retry&&Object.keys(progress).length>0,active=submitted?progress:answers;
+export function StudioQuizView({questions,progress,onSubmit,source,initialIndex,startRetry=false,onExit,preview=false}:{questions:Question[];progress:Record<number,string>;initialIndex?:number;startRetry?:boolean;onSubmit:(a:Record<number,string>)=>void;source:(q:Question)=>ReactNode;onExit?:()=>void;preview?:boolean}){
+ const [answers,setAnswers]=useState<Record<number,string>>(startRetry?{}:progress),[index,setIndex]=useState(Math.max(0,Math.min(initialIndex??0,questions.length-1))),[retry,setRetry]=useState(startRetry),[previewSubmitted,setPreviewSubmitted]=useState(false);
+ const submitted=preview?previewSubmitted:!retry&&Object.keys(progress).length>0,active=preview?answers:submitted?progress:answers;
  const focused=startRetry&&initialIndex!==undefined&&initialIndex>=0&&initialIndex<questions.length;
  const visible=focused?[initialIndex!]:questions.map((_,i)=>i);
  const answered=visible.filter(i=>active[i]!==undefined).length;
@@ -43,8 +43,8 @@ export function StudioQuizView({questions,progress,onSubmit,source,initialIndex,
    {!submitted&&<div className="quiz-source">{source(q)}</div>}
   </section>
   <div className="quiz-footer">{!focused&&<div><button type="button" disabled={index===0} onClick={()=>setIndex(i=>i-1)}>上一题</button><button type="button" disabled={index===questions.length-1} onClick={()=>setIndex(i=>i+1)}>下一题</button></div>}
-   <div className="quiz-footer-actions">{submitted?<button type="button" onClick={()=>{setAnswers({});setRetry(true);setIndex(focused?initialIndex!:0)}}>重新练习</button>:
-    <button type="button" className="primary" disabled={answered!==visible.length} onClick={()=>{onSubmit(focused?{[initialIndex!]:answers[initialIndex!]}:answers);setRetry(false)}}>提交自测</button>}{onExit&&<button type="button" onClick={onExit}>结束自测</button>}</div>
+   <div className="quiz-footer-actions">{submitted?<button type="button" onClick={()=>{setAnswers({});setRetry(true);setPreviewSubmitted(false);setIndex(focused?initialIndex!:0)}}>重新练习</button>:
+    <button type="button" className="primary" disabled={answered!==visible.length} onClick={()=>{const result=focused?{[initialIndex!]:answers[initialIndex!]}:answers;if(preview){setPreviewSubmitted(true)}else{onSubmit(result);setRetry(false)}}}>{preview?'查看预览结果':'提交自测'}</button>}{onExit&&<button type="button" onClick={onExit}>结束自测</button>}</div>
   </div>
  </div>;
 }

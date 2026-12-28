@@ -57,8 +57,7 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
  function leave(){if(adding)return false;if(dirty&&!saved.current&&!window.confirm(generation.pending?'请求可能仍在处理或已结算。确认离开？':'放弃尚未保存的技能修改？'))return false;generation.stop();return true}
  useEffect(()=>{if(!dirty&&!generation.busy&&!adding)return;
   const guard=()=>leave();if(leaveGuard)leaveGuard.current=guard;
-  const before=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',before);
-  return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null;window.removeEventListener('beforeunload',before)};
+  return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null};
  },[dirty,generation.busy,generation.pending,adding,leaveGuard]);
  function patch(next:Partial<SkillInput>){setDraft(d=>({...d,...next}));setError('');setResult('');setTestPassed(false);setExampleNotice('')}
  function receive(r:ManagedSkillResult){try{const d=parseInstructionDraft(r.text);setDraft(prev=>({...instructionSkillInput(d),id:prev.id,category:prev.category,enabled:prev.enabled,avatarIds:prev.avatarIds}));setExtras((d.files||[]).map(f=>({...f,encoding:'utf8'})));setFile('SKILL.md');setLoadedExample('');setExampleNotice('');setChat(c=>[...c,{user:text||'恢复的生成请求',reply:`已生成「${d.name}」草稿，已扣 ${r.points.toFixed(4)} 积分。请在技能配置中核对。`}]);setText('');setTab('技能配置');setMobilePane('编辑');setError('');setRefresh(n=>n+1)}catch(e){setError(e instanceof Error?e.message:'草稿解析失败')}}

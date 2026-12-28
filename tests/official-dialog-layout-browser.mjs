@@ -1,15 +1,15 @@
-import {spawn} from 'node:child_process';
+import {seedStore,STORE_KEY,SESSION_KEY} from '../src/identity.ts';
+import {workspaceHref} from '../src/app-routes.ts';
+import {startDemoServer,openDemoPage} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:4329';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4329','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('official-dialog-layout');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:900}});const errors=[];
- page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
- await page.evaluate(async()=>{const i=await import('/src/identity.ts');localStorage.setItem(i.STORE_KEY,JSON.stringify(i.seedStore()));sessionStorage.setItem('digital-avatar-session-v2','A001')});
- await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('商品管理'));await page.reload();
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(session=>sessionStorage.setItem(session,'A001'),SESSION_KEY);
+ await openDemoPage(page,new URL(workspaceHref('管理端','商品管理'),origin).href,page.getByRole('button',{name:'创建官方分身'}),{key:STORE_KEY,store:seedStore()});
  await page.getByRole('button',{name:'创建官方分身'}).click();
  const dialog=page.getByRole('dialog',{name:'官方智能分身配置'});
  const size=await dialog.boundingBox();assert.ok(size.width>=1000&&size.width>size.height,'desktop should be wide');
@@ -25,7 +25,7 @@ try{
  await dialog.getByAltText('分身头像预览').waitFor();
  await dialog.getByRole('button',{name:'使用默认头像'}).click();
  assert.equal(await dialog.getByAltText('分身头像预览').count(),0);
- await dialog.getByLabel('分身名称').fill('横向测试分身');await nav.getByRole('button',{name:'人格工程'}).click();
+ await dialog.getByLabel('分身名称').fill('横向测试分身');await nav.getByRole('button',{name:'人格'}).click();
  await dialog.getByLabel('身份设定').fill('教学助手');await nav.getByRole('button',{name:'基本信息'}).click();
  assert.equal(await dialog.getByLabel('分身名称').inputValue(),'横向测试分身');
  await dialog.getByRole('button',{name:'保存草稿'}).click();await dialog.waitFor({state:'hidden'});
@@ -48,4 +48,4 @@ try{
  await dialog.getByRole('alert').getByText(/请检查分类和费率/).waitFor();
  page.once('dialog',d=>d.accept());await dialog.getByRole('button',{name:'取消'}).click();await dialog.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);console.log('Official dialog wide and mobile flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

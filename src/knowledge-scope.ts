@@ -3,7 +3,7 @@ import {activeUser,courseIds} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import {isPersonalUser} from './personal-access.ts';
 import {knowledgeBlocked} from './knowledge-policy.ts';
-import {productKnowledgeOptions} from './product-knowledge.ts';
+import {productKnowledgeOptions,grantedProductEntry} from './product-knowledge.ts';
 import {trainingPublishIssue} from './training-commerce.ts';
 import type {PersonalKnowledge} from './personal-knowledge.ts';
 import {publicOfficialKnowledge} from './official-knowledge-browse.ts';
@@ -34,9 +34,9 @@ export function scopedKnowledgeBases(store:Store,actorId:string|undefined,ownerI
  const access=viewer(store,actorId),visible=new Map<string,Set<string>>();
  for(const p of products(store,ownerId,access)){
   if(!access.review&&trainingPublishIssue(store,owner,p,true))continue;
-  const grants=new Set(p.knowledgeGrants!.map(g=>JSON.stringify([g.baseId,g.entryId,g.updatedAt])));
-  for(const {baseId,entryId,updatedAt,entry} of productKnowledgeOptions(store,owner,p)){
-   if(baseId.startsWith('official:')||!grants.has(JSON.stringify([baseId,entryId,updatedAt])))continue;
+  for(const option of productKnowledgeOptions(store,owner,p)){
+   const {baseId,entryId,entry}=option;
+   if(baseId.startsWith('official:')||!grantedProductEntry(p.knowledgeGrants!,option))continue;
    if(!access.review&&p.policy?.courseId===undefined&&knowledgeBlocked(store,entry,true))continue;
    if(!visible.has(baseId))visible.set(baseId,new Set());
    visible.get(baseId)!.add(entryId);

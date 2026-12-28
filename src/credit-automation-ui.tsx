@@ -63,10 +63,8 @@ export function CreditAutomationUI({store,user,setStore,notify,leaveGuard,visibl
  useEffect(()=>{
   if(!dirty)return;
   const guard=()=>window.confirm('自动发放规则有未保存修改，确认离开？');
-  const unload=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
   if(leaveGuard)leaveGuard.current=guard;
-  window.addEventListener('beforeunload',unload);
-  return()=>{window.removeEventListener('beforeunload',unload);if(leaveGuard?.current===guard)leaveGuard.current=null};
+  return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null};
  },[dirty,leaveGuard]);
  function save(){
   if(hasRetiredCreditSettings(saved)&&draft.enabled){setError('请先关闭自动发放并保存清理后的规则，再重新启用。');return}

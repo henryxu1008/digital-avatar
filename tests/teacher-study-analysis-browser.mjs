@@ -1,21 +1,21 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer,openDemoPage} from './demo-vite.mjs';
+import {readPersistedStore} from './persisted-store.mjs';
+import {pagePath} from '../src/semantic-paths.ts';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
-const origin='http://127.0.0.1:4251';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4251','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('teacher-study-analysis'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  const s=legacySeedStore(),c=s.courses.find(c=>c.id===1);
  const q={id:'q1',courseId:1,version:1,point:'公共产品',material:c.materials[0],enabled:true,
   question:'公共产品的特征？',options:['非排他性','排他性'],correct:0,explanation:'具有非排他性'};
  s.quizQuestions.push(q);
  s.quizAttempts=[{...q,id:'a1',studentId:'S001',questionId:q.id,selected:1,createdAt:new Date().toISOString()}];
  browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});const page=await browser.newPage(),errors=[];
- page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
- await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},s);
- await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));await page.reload();
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2','T001')});
+ await openDemoPage(page,origin+pagePath('教师端','学情分析'),page.getByRole('heading',{name:'班级学情概览'}),{key:'digital-avatar-demo-v2',store:s});
  await page.getByRole('button',{name:'学生学情',exact:true}).click();
  await page.getByRole('button',{name:/待复习/}).click();
  await page.getByLabel('搜索学生学情').fill('S001');
@@ -26,22 +26,33 @@ try{
  assert.ok((await compose.getByLabel('学习建议').inputValue()).includes('公共产品'));
  await compose.getByRole('button',{name:'发布'}).click();
  await compose.waitFor({state:'hidden'});
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await readPersistedStore(page);
  assert.equal(saved.studyInterventions[0].studentId,'S001');
  await page.getByRole('button',{name:'返回学情分析',exact:false}).click();
  await page.getByRole('heading',{name:'学习数据概览'}).waitFor();
- assert.equal(await page.getByLabel('授课课程').inputValue(),'1');
+ assert.equal(await page.locator('label.tsa-course-select select').inputValue(),'1');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
- await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的学情'));await page.reload();
+ await page.goto(origin+pagePath('学生端','我的学情'));
+ const cards=page.locator('.student-study-grid > .study-compact');
+ await cards.nth(1).waitFor();
+ await page.setViewportSize({width:1440,height:900});
+ const paired=await cards.evaluateAll(items=>items.slice(0,2).map(item=>item.getBoundingClientRect().toJSON()));
+ assert.equal(paired[0].top,paired[1].top);
+ assert.equal(paired[0].bottom,paired[1].bottom);
+ await page.setViewportSize({width:390,height:844});
+ const stacked=await cards.evaluateAll(items=>items.slice(0,2).map(item=>item.getBoundingClientRect().toJSON()));
+ assert.ok(stacked[0].bottom<=stacked[1].top&&stacked.every(card=>card.right<=390));
+ await page.setViewportSize({width:1440,height:900});
  await page.getByRole('button',{name:'去处理',exact:true}).first().click();
  const feedback=page.getByRole('dialog',{name:'教师定向学习建议'});
  await feedback.getByLabel('学习结果或仍有疑问').fill('仍有疑问');
  await feedback.getByRole('button',{name:'提交反馈',exact:true}).click();
- await feedback.getByText('学习反馈：仍有疑问').waitFor();
+ const feedbackSaved=await readPersistedStore(page);
+ assert.equal(feedbackSaved.studyInterventions[0].feedback,'仍有疑问');
  await feedback.getByRole('button',{name:'关闭教师建议'}).click();
  await feedback.waitFor({state:'hidden'});
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
- await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教学干预'));await page.reload();
+ await page.goto(origin+pagePath('教师端','教学干预'));
  await page.getByRole('button',{name:'继续定向答疑'}).click();
  const follow=page.getByRole('dialog',{name:'发起教学干预'});
  await follow.getByLabel('学习建议').fill('继续复习相关概念');
@@ -51,4 +62,4 @@ try{
  assert.equal(await page.getByRole('button',{name:'继续定向答疑'}).count(),0);
  assert.deepEqual(errors,[]);
  console.log('Teacher analysis, filtered detail and contextual intervention passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

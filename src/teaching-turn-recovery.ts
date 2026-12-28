@@ -1,23 +1,32 @@
-import type {TeachingTurnInput} from './teaching-intelligence.ts';
+import type {TeachingTurnInput,TeachingCoverageScope,TeachingContinuationContext,PrepDraftContext} from './teaching-intelligence.ts';
 
 // The question shown in a QA draft is the student's original question. The
 // gateway input also includes the teacher's instruction, so retain both.
-export type TeachingRequest = Omit<TeachingTurnInput,'result'> & {userId:string;prompt:string};
+type TeachingContext={
+ prepDraft?:PrepDraftContext;coverageScope?:TeachingCoverageScope;studyInsightData?:Record<string,unknown>;
+ recentContext?:(TeachingContinuationContext&{continueRequested?:boolean})[];
+};
+export type TeachingRequest = Omit<TeachingTurnInput,'result'> & TeachingContext & {userId:string;prompt:string};
 export type PendingTeachingRequest = TeachingRequest & {revision:number;startedAt:number;attempt:number};
 type StorageLike=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 
 export const teachingRequestKey=(userId:string,courseId:number)=>
  'digital-avatar:teaching-request:v1:'+encodeURIComponent(userId)+':'+courseId;
 
-export function teachingInput(request:Pick<TeachingRequest,'prompt'|'mode'|'hits'>){
- return JSON.stringify({question:request.prompt,mode:request.mode,sources:request.hits.map((h,i)=>({
-  id:'D'+(i+1),material:h.material,section:h.label,text:h.excerpt
- }))});
+export function teachingInput(request:Pick<TeachingRequest,'prompt'|'mode'|'hits'>&TeachingContext){
+ const {mode,hits,coverageScope,studyInsightData,prepDraft,recentContext}=request;
+ const materials=coverageScope?[...new Set(hits.map(hit=>hit.material))]:undefined;
+ return JSON.stringify({question:request.prompt,mode,
+  ...(coverageScope?{coverageScope}:{}),...(mode==='学情分析'&&studyInsightData?{studyInsightData}:{}),
+  sources:hits.map((h,i)=>({id:'D'+(i+1),material:materials?'资料'+(materials.indexOf(h.material)+1):h.material,section:h.label,text:h.excerpt})),
+  ...(recentContext?.length?{recentContext:recentContext.slice(-3)}:{}),
+  ...(mode==='备课'&&prepDraft?{...(prepDraft.lessonDraft?{currentLessonDraft:prepDraft.lessonDraft.slice(0,20000)}:{}),previousReview:prepDraft.review.slice(0,8000)}:{})
+ });
 }
 
 // Match the gateway's receipt digest. Reading a receipt never uploads a prior
 // question, student work, course excerpt or stale class summary a second time.
-export async function teachingReceiptQuery(request:Pick<PendingTeachingRequest,'id'|'modelId'|'revision'|'courseId'|'mode'|'prompt'|'hits'>){
+export async function teachingReceiptQuery(request:Pick<PendingTeachingRequest,'id'|'modelId'|'revision'|'courseId'|'mode'|'prompt'|'hits'>&TeachingContext){
  const {id,modelId,revision,courseId}=request;
  const body=JSON.stringify(['course-ai-teaching',modelId,revision,courseId,teachingInput(request)]);
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
@@ -53,6 +62,7 @@ export function reserveTeachingRequest(storage:StorageLike,request:TeachingReque
  if(now<previous.startedAt||now-previous.startedAt>=86400000)throw Error('已超出回执保留时间，请核对积分用量，避免重复扣费。');
  if(previous.modelId!==request.modelId||previous.modelFingerprint!==request.modelFingerprint||previous.revision!==revision||
   previous.studyInsightKind!==request.studyInsightKind||previous.question!==request.question||
+  previous.homeworkWorkId!==request.homeworkWorkId||JSON.stringify(previous.studyInsightTarget)!==JSON.stringify(request.studyInsightTarget)||
   JSON.stringify(previous.experiment)!==JSON.stringify(request.experiment)||
   JSON.stringify(previous.qaRequest)!==JSON.stringify(request.qaRequest)||JSON.stringify(previous.hits)!==JSON.stringify(request.hits)||
   teachingInput(previous)!==teachingInput(request))

@@ -182,10 +182,15 @@ try{
  assert.deepEqual(await bodyReads(),[target.artifactId]);
  await first.locator('.studio-run-history summary').click();
  await button(first,'查看').click();
- await detail.locator('.flash').click();
- assert.ok((await detail.locator('.flash').innerText()).includes('第 10 份闪卡的完整答案和原文'));
+ const question=button(detail,'翻开答案'),answer=button(detail,'返回问题面');
+ assert.match(await question.innerText(),/复习要点 10/);
+ assert.equal(await detail.getByRole('progressbar',{name:'闪卡浏览进度'}).getAttribute('aria-valuenow'),'1');
+ await question.click();
+ assert.match(await answer.innerText(),/第 10 份闪卡的完整答案和原文/);
+ await answer.click();
+ await question.waitFor();
  const beforeProgress=await bodyReads();
- await button(detail,'标记掌握').click();
+ await button(detail,'标记已掌握').click();
  await page.waitForFunction(key=>learningTrace.progress.includes(key),'progress:'+JSON.stringify([student,target.artifactId]));
  await button(detail,'取消掌握').waitFor();
  assert.deepEqual(await bodyReads(),beforeProgress,'progress must not cause another body read');
@@ -193,6 +198,9 @@ try{
  await openSecondPage();
  await button(first,'查看').click();
  await button(detail,'取消掌握').waitFor();
+ assert.deepEqual(await bodyReads(),[target.artifactId]);
+ await button(detail,'取消掌握').click();
+ await button(detail,'标记已掌握').waitFor();
  assert.deepEqual(await bodyReads(),[target.artifactId]);
  await button(detail,'关闭产物').click();
  await button(taskPage,'下一页').click();

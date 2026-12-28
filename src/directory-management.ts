@@ -1,3 +1,4 @@
+import {saveImportedUsers,type Entry,type Role} from './user-batch.ts';
 import {promisifyRequest} from 'idb-keyval';
 import {type Store,type User,type Course,type Classroom,type Org,activeUser,isFull,saveUser,saveClass,
  saveCourseTeachers,saveOrganization,setOrganizationStatus,removeOrganization} from './identity.ts';
@@ -273,4 +274,48 @@ export async function applyDirectory(store:Store,user:User,action:Action){
   return {patch,edit};
  });
  await commitDirectory(store,patch,edit);
+}
+
+// Import from the same bounded directory view in both editors. The directory
+// indexes enforce uniqueness across pages and concurrent writers at commit.
+export async function importDirectoryUsers(store:Store,user:User,role:Role,orgId:string,entries:Entry[],classIds:string[]){
+ const patch=await read(store,user,'users',async(table,space,actor,anchor)=>{
+  ensure(isFull(actor));
+  const cells=new Map<string,Cell>([[anchor.key,anchor]]);
+  async function include<K extends Section>(lane:K,id:string){
+   const cell=cells.get(dirKey(lane,id))??await get(table,space,lane,id);
+   ensure(cell);
+   cells.set(cell.key,cell);
+   return unpack(lane,cell).row;
+  }
+  const people=new Set<string>();
+  await include('orgs',orgId);
+  for(const id of new Set(classIds)){
+   const cls=await include('classes',id);
+   let parent=cls.orgId;
+   const visited=new Set<string>();
+   while(parent!==orgId){
+    ensure(parent!=='O00'&&!visited.has(parent));
+    visited.add(parent);
+    const row=await include('orgs',parent);
+    ensure(row.status!=='停用');
+    parent=row.parentId||'O00';
+   }
+   for(const uid of [...cls.studentIds,...classTeacherIds(cls)])people.add(uid);
+   if(role==='教师端')await classCourses(table,space,cells,id,false);
+  }
+  const ids=[...people];
+  for(let i=0;i<ids.length;i+=64)await Promise.all(ids.slice(i,i+64).map(id=>include('users',id)));
+  const before=directoryView({...store,archivedCourses:[],archivedDemoCourses:[]},cells);
+  const next=saveImportedUsers(before,actor,role,orgId,entries,classIds);
+  ensure(next!==before&&next.users.length===before.users.length+entries.length);
+  const patch=patchFor(accountChanges(before,next,cells),cells);
+  // A concurrently moved organization must not extend an import's scope.
+  for(const cell of cells.values())if(cell.key.startsWith('dir-orgs:'))(patch.anchors??=[]).push([cell.key,cell.tag]);
+  if(role==='教师端')for(const id of new Set(classIds)){
+   (patch.classCourses??=[]).push([id,before.courses.filter(course=>course.classId===id).length]);
+  }
+  return patch;
+ });
+ await commitDirectory(store,patch);
 }

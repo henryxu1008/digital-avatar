@@ -1,7 +1,8 @@
+import {lessonRepair,normalizeTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser,courseIds,visibleCourseChats} from '../src/identity.ts';
-import {teachingContext,teachingMessages,parseTeachingResult,commitTeachingTurn,teachingQuote} from '../src/teaching-intelligence.ts';
+import {teachingCoverageContext,teachingCoverageMatcher,teachingContext,teachingMessages,parseTeachingResult,commitTeachingTurn,teachingQuote} from '../src/teaching-intelligence.ts';
 import {teacherAIStudyInsightPrompt} from '../src/teacher-ai-study-insight.ts';
 
 test('教学资料按问题排序，模型引用仅限所选原文',()=>{
@@ -32,6 +33,16 @@ test('教学模型结算校验权限、版本、费率及重复请求',()=>{
  const before=s.personal[teacher.id].points,next=commitTeachingTurn(s,teacher,input);
  assert.notEqual(next,s);assert.equal(next.personal[teacher.id].points,before-0.2);
  assert.equal(next.teachingUsage[0].points,0.2);assert.equal(next.personal[teacher.id].courseChats.at(-1).teachingResult.citations[0].assetId,assetId);
+ const review={...input,id:'review-docs',mode:'学情分析',question:'请基于已选课程资料整理定向复习建议：第一章'};
+ const reviewed=commitTeachingTurn(s,teacher,review);
+ const visible=state=>visibleCourseChats(state,teacher,course.id,{includeStudyInsight:true}).some(t=>t.teachingRequestId===review.id);
+ assert.ok(visible(reviewed));
+ assert.equal(visibleCourseChats(reviewed,teacher,course.id).some(t=>t.teachingRequestId===review.id),false);
+ assert.equal(visible({...reviewed,teachingUsage:[]}),false);
+ assert.equal(visible({...reviewed,courses:reviewed.courses.map(c=>c.id===course.id?{...c,materialAssets:{}}:c)}),false);
+ assert.equal(commitTeachingTurn(s,teacher,{...review,hits:[]}),s);
+ assert.equal(commitTeachingTurn(s,teacher,{...review,studyInsightKind:'manual'}),s);
+
  assert.equal(commitTeachingTurn(next,teacher,input),next);
  assert.equal(commitTeachingTurn(s,activeUser(s,'S001'),input),s);
  assert.equal(commitTeachingTurn(s,teacher,{...input,hits:[{...input.hits[0],assetId:'old'}]}),s);
@@ -56,4 +67,53 @@ test('settled source-less class insight is an explicit teacher-only display, nev
  assert.equal(byDisplay(withRecord({mode:'课堂答疑'})),false);
  assert.equal(byDisplay(withRecord({qaRef:{id:'fake',version:1,question:'fake'}})),false);
  assert.equal(byDisplay(withRecord({q:'请基于以下匿名汇总数据，分析本课程学情并给教师可执行的教学建议。\n\n匿名课程学情数据：{"point":"PRIVATE"}'})),false);
+});
+
+test('teaching gateway and draft editor agree on all 11 bank types and reject invalid answer keys',()=>{
+ const source={assetId:'1',material:'课件',label:'概念',excerpt:'所选资料原文'};
+ const options=['甲','乙','丙'];
+ const response=q=>JSON.stringify({answer:'已生成',sources:['D1'],quizzes:[{point:'知识点',question:'测验题',explanation:'解析',source:'D1',...q}]});
+ for(const row of [
+  {options,correct:1},{type:'多选题',options,correctAnswers:[1,2]},
+  {type:'判断题',options:['正确','错误'],correct:0},{type:'填空题',blankAnswers:[['甲','乙'],['丙']]},
+  {type:'排序题',options},{type:'连线题',matchingLeft:['甲','乙'],matchingRight:['一','二'],correctAnswers:[1,0]},
+  {type:'计算题',answer:'-2.1',tolerance:.01},...['简答题','论述题','案例分析题','材料分析题'].map(type=>({type,answer:'参考答案'}))
+ ]){
+  const normalized=normalizeTeachingOutput(response(row),1,'出题','出题');
+  assert.equal(teachingOutputIssue(normalized,1,'出题','出题'),'');
+  const {quizzes:[draft]}=parseTeachingResult(normalized,[source]);
+  assert.equal(draft.type,row.type??'单选题');
+  if(row.type==='排序题')assert.deepEqual(draft.correctAnswers,[0,1,2]);
+  if(row.type==='材料分析题')assert.equal(draft.materialText,source.excerpt);
+ }
+ for(const row of [{type:'未知',options,correct:0},{type:'多选题',options,correctAnswers:[0,0]},
+  {type:'计算题',answer:'计算过程得出约 3 元'},{type:'连线题',matchingLeft:options,matchingRight:options,correctAnswers:[0,0,1]}]){
+  const normalized=normalizeTeachingOutput(response(row),1,'出题','出题');
+  assert.equal(teachingOutputIssue(normalized,1,'出题','出题'),'quiz-invalid');
+  assert.deepEqual(parseTeachingResult(normalized,[source]).quizzes,[]);
+ }
+});
+
+test('paged coverage samples sections fairly and never drops characters at a sentence boundary',()=>{
+ const text='甲乙丙丁。戊己庚辛壬癸';
+ const files=[{material:'课程',assetId:'a',sections:[{label:'一',text},{label:'二',text:'下一章'}]}];
+ const full=teachingCoverageContext(files,{excerptChars:7});
+ assert.equal(full.hits.filter(x=>x.label==='一').map(h=>h.excerpt).join(''),text);
+ assert.equal(full.scope.exhaustive,true);
+ const matcher=teachingCoverageMatcher({maxHits:2,excerptChars:7});
+ for(const row of files[0].sections)matcher.add('课程','a',row.label,row.text);
+ assert.deepEqual(matcher.result().hits.map(h=>h.label),['一','二']);
+ assert.deepEqual(matcher.result().scope,{fileCount:1,sectionCount:2,totalChunks:3,sentChunks:2,exhaustive:false});
+});
+
+test('lesson repair only edits an unambiguous fragment and rechecks the entire response',()=>{
+ const prefix='学生先阅读所选课程资料，核对每笔费用的计算依据。'.repeat(5);
+ const original={answer:'复习资料',review:'已核对',lesson:prefix+'净收益为11',sources:[1]};
+ const raw=JSON.stringify(original),mode='备课',prompt='生成学生学习资料';
+ assert.equal(teachingOutputIssue(raw,1,mode,prompt),'lesson-dangling-amount');
+ const {applyRepair}=lessonRepair(raw,[{id:'D1',material:'资料1',section:'1',text:'净收益为11元。'}],mode,prompt);
+ const repair=(original,replacement)=>applyRepair(JSON.stringify({replacements:[{original,replacement}]}));
+ assert.deepEqual(JSON.parse(repair('净收益为11','净收益为11元。')),{...original,lesson:prefix+'净收益为11元。'});
+ assert.throws(()=>repair('学生','学员'),/repair-target/);
+ assert.throws(()=>repair('净收益为11','净收益为12'),/lesson-dangling-amount/);
 });

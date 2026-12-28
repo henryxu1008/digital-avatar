@@ -1,13 +1,11 @@
 import {readPersistedStore} from './persisted-store.mjs';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 
-const origin='http://127.0.0.1:5385';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5385','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('instruction-skill-editor');
 let browser;
-try {
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+try{
  browser=await chromium.launch();
  const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -65,4 +63,4 @@ try {
  assert.deepEqual(restored,[false,reference]);
  assert.deepEqual(errors,[]);
  console.log('Instruction skill editor and optional parameters passed');
-} finally {await browser?.close();server.kill()}
+} finally {await browser?.close();await close()}

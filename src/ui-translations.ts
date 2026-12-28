@@ -1,4 +1,20 @@
 export const extraTranslations=`
+已创建|Created
+在本机保存文字和关联产物，新增附件不会写入草稿|Save text and linked artifacts on this device. New attachments are not included in drafts.
+有未提交的实验草稿，仅本人可见。|You have an unsubmitted experiment draft. Only you can see it.
+草稿保存失败，请检查实验状态和本机存储空间。|Could not save the draft. Check the experiment status and available storage on this device.
+部分关联产物已不可用，请重新核对后提交。|Some linked artifacts are unavailable. Review your selection before submitting.
+个已发布或待审核服务。单条授权的版本变更后需重新确认，整库授权会自动同步有效资料。|published services or services awaiting review. When an individual entry changes, approve the new version. Entire libraries sync automatically.
+停用后，关联服务将停止检索此资料，确定停用？|Linked services will stop using this material. Disable it?
+关联服务将停止检索已删除的资料。|Linked services will stop using deleted material.
+单条授权需重新确认，整库授权自动同步。|Approve individual entries again. Entire libraries sync automatically.
+单条资料按授权版本检索。授权整个知识库后，将自动同步新增和更新的启用资料。课程资料仍需单独申请公开。|Search uses the approved version of each entry. Granting access to a library syncs new and updated active entries. Course materials still need separate approval for public use.
+教师尚未开放可自动核对的课程题目。请教师在课程题库中启用客观题，主观题请通过作业完成。|No automatically graded questions are available yet. Ask your instructor to enable objective questions in the course bank. Complete written questions in assignments.
+数值参考答案|Expected numeric answer
+阅读材料（引用资料时必填）|Reading passage (required when citing a source)
+批阅保存失败，请检查作业状态、分值与精度，并为未满分的题目填写扣分评语。|Could not save the grade. Check the assignment status, score and decimal places. Explain any points deducted.
+材料原文|Original passage
+笔记已变更或无法读取，请刷新后重试。|The note has changed or cannot be read. Refresh and try again.
 查看直属班级|View direct classes
 查看直属用户|View direct members
 组织详情|Organization details
@@ -2670,4 +2686,43 @@ Token 费率待完善|Token rate needs to be improved
 实体名称、说明或关键词包含不允许公开发布的内容。|The name, description or keyword contains content that cannot be published.
 记录读取失败。|Could not read the records.
 记录导出失败。|Could not export the records.
+CSV 名单预览|CSV roster preview
+批量导入|Bulk import
+上传名单|Upload roster
+上传名单，一次创建多位教师或学生，并可同时关联班级。|Upload a roster to create multiple teacher or student accounts and assign classes at once.
+下级组织|Suborganization
+下载 CSV 模板|Download CSV template
+仅导入有效账号|Only valid accounts will be imported
+仅预览前 12 行，共|Previewing the first 12 of
+关联班级（可多选）|Assign classes (select multiple)
+关闭后将清除当前导入名单，确定关闭？|Closing will clear the current roster. Close anyway?
+关闭批量新增|Close bulk account creation
+可导入|Ready to import
+名单内容|Roster data
+名单字段|Roster fields
+名单字段说明|Roster field guidance
+名学生|students
+姓名,手机号,学号,入学年份,专业方向|Name,Phone,Student Number,Admission Year,Major
+姓名,手机号,工号,职称|Name,Phone,Employee Number,Title
+姓名、手机号|Name and phone number
+学号、入学年份、专业方向|Student number, admission year, major
+学生将加入所选班级；教师将获得所选班级及其课程的授课权限。|Students will join selected classes; teachers will receive teaching access to those classes and their courses.
+学生或教师选择对应身份，进入“验证码”登录，输入名单中的手机号，获取验证码后填写|Students or teachers should choose their role, select code sign-in, enter a roster phone number, request a code, and enter it
+导入后即可登录：|Sign in after import:
+导入预览|Import preview
+工号、职称|Employee number, title
+当前组织|Current organization
+必填：|Required:
+批量新增用户|Bulk add users
+批量新增账号|Bulk add accounts
+批量账号 CSV 内容|Bulk account CSV content
+检查结果|Validation
+模板只有表头，不含示例账号；请保留表头并从第二行开始填写，每行一位账号。|The template contains headers only. Keep the headers, start entering data on the second row, and use one row per account.
+用户管理 · 批量开通|User management · Bulk onboarding
+示例仅供参考，请替换为真实名单；账号编号由系统生成，组织和班级在本窗口单独设置。|This is an example only. Replace it with your roster. Account IDs are generated automatically; set the organization and classes separately in this dialog.
+等待导入名单|Waiting for roster
+行。|rows.
+账号类型|Account type
+选填：|Optional:
+（本地测试码，120 秒有效）。当前不会发送短信或生成个人激活链接；正式开放注册需接入短信或校园统一认证。|This local test code is valid for 120 seconds. No SMS or personal activation link is sent. Production registration requires SMS or campus SSO.
 `;

@@ -4,7 +4,8 @@ import {legacySeedStore} from './legacy-demo-store.ts';
 import {activeUser,recordCourseChat} from '../src/identity.ts';
 import {documentSummary,recordKey,joinResource} from '../src/resource-body.ts';
 import {buildChatReferences} from '../src/chat-references.ts';
-import {noteSourceAllowed,saveLearningNote,saveAgentChatNote} from '../src/learning-notes.ts';
+import {noteSourceAllowed,saveLearningNote,saveAgentChatNote,teacherPublishedNotesForStudent,removeLearningNote} from '../src/learning-notes.ts';
+import {resourceAccess,resourceRows,resourceView,restrictResources} from '../src/resource-records.ts';
 import {saveMemory,editMemoryContent,matchesMemoryText,setCourseMemoryEnabled,syncCourseLearningMemories} from '../src/avatar-memory.ts';
 import {reference} from '../src/learning-summary.ts';
 
@@ -12,6 +13,38 @@ function summarize(kind,value){
  const cell={key:recordKey(kind,'S001',value.id),tag:'original',value};
  return {cell,row:documentSummary('project',cell)};
 }
+
+function studentCatalog(store,actor){
+ const links=new Set(),resources=resourceAccess(store,actor,links);
+ const scope={actor,owners:new Set([actor]),visitor:null,links,resources};
+ const cells=new Map();
+ for(const {key,value} of resourceRows(null,store,new Map())){
+  const cell={key,value,tag:'one'};
+  if(key.startsWith('doc-note:'))cell.value=documentSummary('local',cell);
+  cells.set(key,cell);
+ }
+ return restrictResources(resourceView(store,cells,scope),scope);
+}
+
+test('the student catalog projects only current handouts without teacher snapshots and honors withdrawal',()=>{
+ let s=legacySeedStore();
+ const teacher=activeUser(s,'T001'),student=activeUser(s,'S001');
+ const draft={courseId:1,classIds:['C01'],title:'定向复习',content:'复习提纲',studentIds:['S001'],publishedForStudents:true,
+  chatSnapshot:{courseId:1,time:11,q:'原始教学问题',a:'内部批阅意见',mode:'课前预习',sources:[]}};
+ s=saveLearningNote(s,teacher,draft);
+ const note=s.personal.T001.learningNotes[0];
+ s=saveLearningNote(s,teacher,{id:note.id,courseId:1,title:draft.title,content:'更新的复习提纲'});
+ s=saveLearningNote(s,teacher,{courseId:1,classIds:['C01'],title:'教师私有标题',content:'内部资料'});
+ const visible=studentCatalog(s,student.id),[row]=teacherPublishedNotesForStudent(visible,student,1);
+ assert.equal(row.content,'更新的复习提纲');
+ assert.doesNotMatch(JSON.stringify(visible.personal.T001.learningNotes),/原始教学问题|内部批阅意见|教师私有标题|内部资料|__learningRef/);
+ assert.deepEqual(teacherPublishedNotesForStudent(visible,student,3),[]);
+ for(const other of ['S002','S003'])assert.equal(studentCatalog(s,other).personal.T001.learningNotes,undefined);
+ const replaced={...s,courses:s.courses.map(c=>c.id===1?{...c,teacherIds:[]}:c)};
+ assert.equal(studentCatalog(replaced,student.id).personal.T001.learningNotes,undefined);
+ s=removeLearningNote(s,teacher,note.id);
+ assert.equal(studentCatalog(s,student.id).personal.T001.learningNotes,undefined);
+});
 
 test('projected note preserves original verification, rejects mismatches, private answers and a lossy edit',()=>{
  let s=legacySeedStore();

@@ -3,7 +3,8 @@ import {avatarBlocked} from './avatar-moderation.ts';
 import {contentBlocked} from './content-safety.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Avatar,Store,User} from './identity.ts';
-import {activeUser,emptyPersonal} from './identity.ts';
+import {activeUser,emptyPersonal,audit} from './identity.ts';
+import type {AvatarKnowledgeGraph} from './avatar-knowledge-graph.ts';
 import {defaultSoul,personalitySnapshot} from './avatar-personality.ts';
 export {defaultSoul} from './avatar-personality.ts';
 import {knowledgeFor,searchKnowledge,knowledgeSegments,recordKnowledgeHits} from './personal-knowledge.ts';
@@ -27,6 +28,12 @@ export function canUsePrivateAvatarContext(s:Store,visitor:User,ownerId:string,i
 export const validAvatarImage=(v:string|undefined)=>!v||v.length<=700000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return isPersonalUser(a)?a:undefined};
 export function ownAvatar(s:Store,u:User,id:number){const a=owner(s,u);return a?s.personal[a.id]?.avatars.find(x=>x.id===id):undefined}
+export function saveAvatarKnowledgeGraph(s:Store,u:User,id:number,graph:AvatarKnowledgeGraph|undefined){
+ const actor=activeUser(s,u.id),avatar=ownAvatar(s,u,id),personal=s.personal[u.id];
+ if(!actor||!avatar||!personal||graph&&(!graph.nodes.length||graph.nodes.some(node=>!node.label.trim())||graph.edges.some(edge=>!edge.label.trim()||!graph.nodes.some(node=>node.id===edge.from)||!graph.nodes.some(node=>node.id===edge.to))))return s;
+ const next={...s,personal:{...s.personal,[u.id]:{...personal,avatars:personal.avatars.map(item=>item.id===id?{...item,knowledgeGraph:graph}:item)}}};
+ return audit(next,actor,graph?'更新分身知识图谱 · '+avatar.name:'删除分身知识图谱 · '+avatar.name);
+}
 export function saveAvatarProfile(s:Store,u:User,input:{id?:number;name:string;intro:string;visibility:string;image?:string;consultation?:boolean}):Store{
  const actor=owner(s,u);if(!actor)return s;const p=s.personal[actor.id]||emptyPersonal(),old=input.id!==undefined?ownAvatar(s,u,input.id):undefined;
  if(input.visibility==='公开'&&old?.visibility!=='公开'||!old&&input.visibility!=='仅自己')return s;

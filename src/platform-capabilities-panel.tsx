@@ -47,9 +47,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard,editI
   if(!dirty)return;
   const guard=()=>window.confirm(assistant.busy?'模型正在生成。离开将停止等待，供应商仍可能收取接口费用。是否离开？':'离开将放弃未保存的技能配置和助手草稿。');
   if(leaveGuard)leaveGuard.current=guard;
-  const before=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
-  window.addEventListener('beforeunload',before);
-  return()=>{window.removeEventListener('beforeunload',before);if(leaveGuard?.current===guard)leaveGuard.current=null};
+  return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null};
  },[dirty,leaveGuard,assistant.busy]);
  const open=(k:PlatformSkill)=>{setAssistant({dirty:false,busy:false});setFillNotice('');setReviewing(false);setAssistantSeed('');setAdvancedOpen(false);setDraft(structuredClone(k));setOriginal(JSON.stringify(k))};
  const close=()=>{if((assistant.busy||assistant.dirty||draft&&JSON.stringify(draft)!==original)&&!window.confirm(assistant.busy?'停止等待并放弃当前配置？供应商仍可能收取接口费用。':'放弃未保存的技能配置和助手草稿？'))return;setDraft(null);onCloseEditor?.()};

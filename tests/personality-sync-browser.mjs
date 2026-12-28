@@ -1,14 +1,14 @@
 import {readPersistedStore} from './persisted-store.mjs';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:4215';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4215','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('personality-sync');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(origin);
+ // Seed an inert same-origin page before the app can open the project.
+ await page.route(origin+'/fixture',route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+ await page.goto(origin+'/fixture');
  await page.evaluate(async()=>{
   const i=await import('/src/identity.ts'),a=await import('/src/personal-avatar.ts'),k=await import('/src/student-skills.ts'),c=await import('/src/training-commerce.ts'),safety=await import('/src/content-safety.ts');
   let s=i.seedStore();const u=i.activeUser(s,'S001'),admin=i.activeUser(s,'A001'),avatarId=s.personal[u.id].avatars[0].id;
@@ -163,4 +163,4 @@ try{
  assert.equal(await english.getByRole('button',{name:'Save and submit for review'}).isDisabled(),true);
  assert.deepEqual(errors,[]);
  console.log('Product personality review browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

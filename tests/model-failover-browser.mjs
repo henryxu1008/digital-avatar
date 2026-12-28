@@ -1,12 +1,11 @@
 import {waitForStored} from './persisted-store.mjs';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {seedPublishedProduct} from './product-fixture.mjs';
-const origin='http://127.0.0.1:4291',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4291','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('model-failover');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage();p.setDefaultTimeout(12000);p.on('dialog',d=>d.accept());
  const btn=name=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await seedPublishedProduct(p);
@@ -51,4 +50,4 @@ try{
  assert.equal(calls.length,1);assert.equal(calls[0].modelId,models[0].modelId);
  const saved=await waitForStored(p,s=>s.serviceUsage?.length);assert.equal(saved.serviceUsage[0].fallbackFrom,'primary-text');
  console.log('Model failover browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

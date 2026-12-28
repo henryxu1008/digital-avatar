@@ -40,6 +40,25 @@ const divider=/^\s*([-*_])\1{2,}\s*$/;
 const tableRule=/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/;
 const cells=(line:string)=>line.trim().replace(/^\||\|$/g,'').split('|').map(x=>x.trim());
 
+function displayText(raw:string){
+ let text=raw.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');
+ try{
+  const start=text.indexOf('{'),end=text.lastIndexOf('}');
+  if(start>=0&&end>start){
+   const value=JSON.parse(text.slice(start,end+1));
+   if(value&&typeof value.answer==='string'&&(Array.isArray(value.citations)||Array.isArray(value.sources)||typeof value.insufficient==='boolean'))text=value.answer;
+  }
+ }catch{
+  // Tolerate providers that put literal newlines inside the JSON answer string.
+  const match=text.match(/\"answer\"\s*:\s*([\s\S]*?)\s*,\s*\"(?:citations|sources|insufficient)\"\s*:/);
+  if(match){
+   const field=match[1].trim();
+   try{text=JSON.parse(field)}catch{text=field.replace(/^\"|\"$/g,'').replace(/\\\"/g,'\"')}
+  }
+ }
+ return text.replace(/\\r\\n/g,'\n').replace(/\\n/g,'\n').replace(/\\t/g,'\t').replace(/\r\n?/g,'\n');
+}
+
 function renderList(lines:string[],start:number):{node:ReactNode;next:number}{
  const first=lines[start].match(list)!;
  const indent=first[1].length,ordered=/\d/.test(first[2]),items:ReactNode[]=[];
@@ -68,7 +87,7 @@ function renderList(lines:string[],start:number):{node:ReactNode;next:number}{
 }
 
 export function ModelTestResponse({text,study=false,organize=false,citationKeys,onCitation}:{text:string;study?:boolean;organize?:boolean;citationKeys?:string[];onCitation?:(key:string)=>void}){
- const lines=(organize?formatTeachingResponse(text):text.replace(/\r\n?/g,'\n')).split('\n'),blocks:ReactNode[]=[];
+ const normalized=displayText(text),lines=((organize||study)?formatTeachingResponse(normalized):normalized).split('\n'),blocks:ReactNode[]=[];
  const begins=(i:number)=>heading.test(lines[i]||'')||(study&&studyHeading.test(lines[i]||''))||list.test(lines[i]||'')||fence.test(lines[i]||'')||divider.test(lines[i]||'')||/^\s*>/.test(lines[i]||'')||!!(lines[i]?.includes('|')&&tableRule.test(lines[i+1]||''));
  for(let i=0;i<lines.length;){
   const line=lines[i],key=i;if(!line.trim()){i++;continue}

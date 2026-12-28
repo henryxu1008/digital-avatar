@@ -1,11 +1,13 @@
 import type {StudioBatchView,StudioProgress} from '../shared/studio-batch.mjs';
 import {EventSourceParserStream} from 'eventsource-parser/stream';
+import {beginModelOperation} from './model-operation-journal.ts';
 
 export type CourseAIConfig={modelId:number;model:string;revision:number;enabled:boolean;inputRate:string;outputRate:string;kind?:string;endpoint?:string;hasKey?:boolean;studioBatch?:boolean;studioLibrary?:boolean};
 
 // A 423 is returned before model execution when another account task owns the wallet.
+const resumableAction=(action:string)=>['course-ai-quiz','course-ai-studio','course-ai-teaching','course-ai-knowledge-graph','course-ai-chat','general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat'].includes(action);
 const retryableBusy=(action:string,status:number,message:unknown)=>
- ['course-ai-quiz','course-ai-studio'].includes(action)&&status===423&&typeof message==='string'&&
+ resumableAction(action)&&status===423&&typeof message==='string'&&
  /当前账户已有(?:对话|模型)任务/.test(message);
 export function waitForAccount(ms:number,signal?:AbortSignal):Promise<void>{
  return new Promise((resolve,reject)=>{
@@ -28,16 +30,25 @@ function gatewayURL(options?:GatewayOptions){
  return url;
 }
 function gatewayResult<T>(action:string,res:Response,data:{error?:string}|null){
-  if(res.status===401) throw new CourseGatewayError(401,'课程 AI 登录会话已失效，请重新登录或联系管理员。');
+  if(res.status===401){
+   const authError=typeof data?.error==='string'?data.error:'';
+   if(authError.includes('需要平台服务端登录会话'))throw new CourseGatewayError(401,'课程 AI 网关没有收到有效的登录会话。请重新登录；如果仍出现，请联系管理员检查平台登录接入。');
+   if(authError.includes('登录会话无效或已过期'))throw new CourseGatewayError(401,'课程 AI 登录会话无效或已过期，请重新登录；如果仍出现，请联系管理员检查会话签名配置。');
+   throw new CourseGatewayError(401,authError||'课程 AI 登录验证失败，请重新登录或联系管理员。');
+  }
   if(res.status===403&&action==='review-ai-chat')throw new CourseGatewayError(403,'服务审核测试权限不足，请检查管理员的服务管理权限及网关版本。');
   if(retryableBusy(action,res.status,data?.error))throw Error('账户其他模型任务仍在运行，等待已结束。请稍后重试。');
   if(!res.ok||!data)throw new CourseGatewayError(res.status,data?.error||'课程 AI 网关不可用，请联系管理员');
   return data as T;
 }
-export async function courseAIGateway<T>(action:string,params:object,signal?:AbortSignal,options?:GatewayOptions):Promise<T>{
+async function requestCourseAIGateway<T>(action:string,params:object,signal?:AbortSignal,options?:GatewayOptions):Promise<T>{
  const url=gatewayURL(options);
- const slowGeneration=action==='course-ai-quiz'||action==='course-ai-teaching'||action==='course-ai-studio';
- const deadline=Date.now()+(slowGeneration?180000:120000);
+ const slowGeneration=resumableAction(action);
+ // Callers with a checkpoint or a targeted review reconcile the original
+ // receipt before retrying an unknown outcome. Only an explicit progress
+ // response authorizes automatic continuation for a journaled request.
+ const retryTransport=slowGeneration&&!options?.sameOrigin&&!options?.beforeSend;
+ const deadline=Date.now()+(slowGeneration?600000:120000);
  for(let attempt=0;;attempt++){
   // A wallet lock can delay a retry past a session or checkpoint change.
   if(options?.beforeSend)await options.beforeSend();
@@ -48,6 +59,7 @@ export async function courseAIGateway<T>(action:string,params:object,signal?:Abo
     headers:{'Content-Type':'application/json'},signal:signal?AbortSignal.any([timeout,signal]):timeout,body:JSON.stringify({action,...params})});
   }catch(e){
    if(signal?.aborted)throw e;
+   if(retryTransport&&attempt<3&&Date.now()<deadline){await waitForAccount(Math.min(700+Math.random()*500,deadline-Date.now()),signal);continue}
    throw new CourseConnectionError(action==='course-ai-chat'||action==='general-ai-chat'?'连接中断或超时，问题已保留。请核对积分用量后重试。':'连接中断或超时，请先检查生成记录和积分用量后重试。');
   }
   const data=await res.json().catch(()=>null);
@@ -56,8 +68,16 @@ export async function courseAIGateway<T>(action:string,params:object,signal?:Abo
    const delay=Math.min(1000*2**Math.min(attempt,3)+Math.random()*500,deadline-Date.now());
    if(delay>0){await waitForAccount(delay,signal);continue}
   }
+  if(slowGeneration&&!options?.sameOrigin&&(res.status>=500&&typeof data?.error==='string'&&data.error.includes('已自动保存续写进度')||retryTransport&&(res.status===409&&typeof data?.error==='string'&&/请求正在处理中/.test(data.error)||res.status===504))&&Date.now()<deadline){
+   await waitForAccount(Math.min(600+Math.random()*500,deadline-Date.now()),signal);continue;
+  }
   return gatewayResult<T>(action,res,data);
  }
+}
+export async function courseAIGateway<T>(action:string,params:object,signal?:AbortSignal,options?:GatewayOptions):Promise<T>{
+ const tracked=resumableAction(action)||['managed-bailian-media','managed-qwen-speech'].includes(action);
+ const finish=tracked?beginModelOperation(action):()=>{};
+ try{return await requestCourseAIGateway<T>(action,params,signal,options)}finally{finish()}
 }
 // Persist only the opaque request ID and a digest, never questions or replies.
 // Keep the ID across refresh until local storage of the final receipt succeeds.
@@ -143,6 +163,10 @@ export async function* studioProgress(params:{id:string;digest:string;ownerId:st
 }
 
 export async function courseAIChat<T>(action:string,body:object,signal?:AbortSignal,onDelta?:(delta:string)=>void):Promise<T>{
+ const finish=beginModelOperation(action);
+ try{return await requestCourseAIChat<T>(action,body,signal,onDelta)}finally{finish()}
+}
+async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSignal,onDelta?:(delta:string)=>void):Promise<T>{
  const url=gatewayURL();
  const timeout=AbortSignal.timeout(110000);
  const waiting=signal?AbortSignal.any([timeout,signal]):timeout;

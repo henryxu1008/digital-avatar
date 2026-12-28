@@ -298,14 +298,14 @@ try {
  await visible(generated.getByText(/已完成/));
  await generated.getByRole('button',{name:'查看',exact:true}).click();
  const result=page.getByRole('dialog',{name:'学习产物详情'});
- await result.locator('.flash').click();
+ await result.getByRole('button',{name:'翻开答案',exact:true}).click();
  await visible(result.locator('.studio-citation'));
  await result.locator('.studio-citation button').click();
  const artifactCitation=page.getByRole('dialog',{name:'课程资料预览'});
  await visible(artifactCitation);
  await artifactCitation.getByRole('button',{name:'关闭预览',exact:true}).click();
- await visible(result.getByRole('button',{name:'标记掌握',exact:true}));
- await result.getByRole('button',{name:'标记掌握',exact:true}).click();
+ await visible(result.getByRole('button',{name:'标记已掌握',exact:true}));
+ await result.getByRole('button',{name:'标记已掌握',exact:true}).click();
  await visible(result.getByRole('button',{name:'取消掌握',exact:true}));
  await result.getByRole('button',{name:'关闭产物',exact:true}).click();
  await at('学生端','学习产物');

@@ -120,7 +120,6 @@ export function VoiceManagement({leaveGuard,models,owner}:{leaveGuard:{current:(
  useEffect(()=>{void load();return()=>{if(audioRef.current)URL.revokeObjectURL(audioRef.current)}},[]);
  useEffect(()=>{leaveGuard.current=()=>{if(busy)return false;return !dirty||window.confirm('离开并放弃未保存的声音配置？')};
   return()=>{leaveGuard.current=null}},[dirty,busy,leaveGuard]);
- useEffect(()=>{if(!dirty&&!busy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty,busy]);
  const patch=(p:Partial<Draft>)=>{setDraft(d=>({...d,...p}));setNotice('')};
  const updatePreset=(id:string,p:Partial<Preset>)=>patch({presets:draft.presets.map(x=>x.id===id?{...x,...p}:x)});
  const selected=draft.presets.find(p=>p.id===editingId);

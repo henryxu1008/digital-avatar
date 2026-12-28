@@ -31,6 +31,11 @@ export function snapshotQuestions(s:Store,c:Course,input:AssignmentQuestionInput
  return paper&&projectAssignmentItems(paper,null,null,false,false);
 }
 
+export function assignmentItems(w:Work,teacher=false):AssignmentItem[]{
+ return w.items?.length?w.items:[{id:'legacy',question:w.question,type:'简答题',max:100,answer:w.answer,
+  referenceAnswer:teacher?w.referenceAnswer:undefined,material:w.sourceQuestion?.material}];
+}
+
 export function studentWork(w:Work):Work{
  const published=w.status==='已发布';
  return {...w,referenceAnswer:undefined,score:published?w.score:0,comment:published?w.comment:'',

@@ -240,7 +240,6 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
   }catch(e){setError((e as Error).message);return false}finally{setBusy(false)}
  }
  useEffect(()=>{if(allowed)void load(true,1,emptyFilter)},[allowed]);
- useEffect(()=>{if(!dirty&&!merchant&&!review)return;const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',guard);return()=>window.removeEventListener('beforeunload',guard)},[dirty,merchant,review]);
  async function save(){
   if(!dirty||busy)return;
   if(!draft.packages.length||draft.packages.some(p=>!p.name.trim()||p.name.length>40||!Number.isSafeInteger(p.fen)||p.fen<1||p.fen>10000000||!Number.isSafeInteger(p.points)||p.points<1||p.points>10000000)){setError('套餐名称不能为空，金额须为 0.01 至 100000 元，积分须为 1 至 10000000 的整数。');return}

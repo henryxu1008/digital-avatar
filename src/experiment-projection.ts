@@ -1,3 +1,4 @@
+import {studentExperimentOrder} from './experiment-workflow.ts';
 import {promisifyRequest} from 'idb-keyval';
 import type {Cell} from './learning-database.ts';
 import type {Course,Classroom,Ledger} from './identity.ts';
@@ -229,6 +230,8 @@ export async function projectExperiments(table:IDBObjectStore,space:string,chang
   for(const group of [...readers,assignment,...(project?[project]:[])]){
    applyTask(group,r,n);
    if(readers.includes(group)){
+    if(group===actorScope(r.studentId)||group===actorScope(r.studentId,r.courseId??'-'))
+     mutate(n,r.id,'studentOrder',group,...studentExperimentOrder(r,dueDate));
     if(inbox)mutate(n,r.id,'inbox',group,rank,r.id);
     if(active(r)&&dueDate)mutate(n,r.id,'open',group,dueDate,rank,r.id);
    }

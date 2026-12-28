@@ -20,11 +20,6 @@ export function TeachingNoticeEditor({store,classes,initialClassId,leaveGuard,on
   const guard=()=>!dirty&&!busy||!busy&&window.confirm('通知尚未发布，确认放弃？');
   leaveGuard.current=guard;return()=>{if(leaveGuard.current===guard)leaveGuard.current=null};
  },[dirty,busy,leaveGuard]);
- useEffect(()=>{
-  if(!dirty&&!busy)return;
-  const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
-  window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
- },[dirty,busy]);
  const courses=store.courses.filter(c=>classIds.includes(c.classId));
  const recipients=new Set(store.users.filter(u=>u.role==='学生端'&&u.status==='启用'&&selectedClasses.some(c=>c.studentIds.includes(u.id))).map(u=>u.id)).size;
  const matches=classes.filter(c=>[c.name,c.id,organizationPath(store,c.orgId),...store.courses.filter(x=>x.classId===c.id).map(x=>x.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));

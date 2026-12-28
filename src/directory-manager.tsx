@@ -12,6 +12,7 @@ import {directoryDateTime,directoryRows} from './user-directory';
 import {guestDirectoryPage,guestDetail,changeGuestStatus} from './visitor-commands';
 import type {GuestListing} from './visitor-store';
 import {useHistoryRead,HistoryReadStatus} from './history-list';
+import {UserBatchImport} from './user-batch-import';
 import {DirectoryBatch} from './directory-batch';
 import {DirectoryStatistics} from './directory-statistics-ui';
 import {applyDirectory,readDirectoryItem,type Section,type ManagedRow} from './directory-management';
@@ -53,6 +54,8 @@ function Manager({store,user,page,setStore}:Props){
  const [trail,setTrail]=useState<View[]>([]);
  const [detail,setDetail]=useState<string>();
  const [draft,setDraft]=useState<Draft>(),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [importing,setImporting]=useState(false);
+ const [importCount,setImportCount]=useState(0);
  const saving=useRef(false);
  const {lane,role,status,by,value}=view;
  const classes=canManageAdminPage(store,user,'课程与班级');
@@ -160,10 +163,14 @@ function Manager({store,user,page,setStore}:Props){
  return <div className="dm-manager">
   <div className="heading"><h1>{trail.length?titles[lane]:page}</h1><div className="actions">
    {trail.length>0&&<button onClick={()=>{change(trail.at(-1)!);setTrail(trail.slice(0,-1))}}>返回上一级</button>}
+   {lane==='users'&&full&&!admin&&!visitors&&role!=='管理端'&&<button onClick={()=>{setImportCount(0);setImporting(true)}}>批量导入</button>}
    {lane==='users'&&full&&!visitors&&<button className="primary" onClick={createUser}>{admin?'新增管理员':'新增用户'}</button>}
    {lane==='orgs'&&full&&<button className="primary" onClick={()=>open({lane:'orgs',expected:null})}>新增组织</button>}
    {lane==='classes'&&<button className="primary" onClick={()=>open({lane:'classes',row:{id:newId('C'),orgId:by==='orgId'&&value||'O00',name:'',teacherId:'',studentIds:[]},expected:null})}>新增班级</button>}
   </div></div>
+  {importing&&<UserBatchImport {...access} paged initialRole={role==='教师端'?'教师端':'学生端'} initialOrg={by==='orgId'?value:undefined}
+   onClose={()=>setImporting(false)} onSaved={count=>{setImportCount(count);results.first()}}/>}
+  {importCount>0&&<p role="status">已创建 {importCount} 个账号</p>}
   <DirectoryStatistics {...access}/>
   <section>
    {lane==='users'&&!admin&&<div className="actions">{['','学生端','教师端','管理端','访客'].map(r=>

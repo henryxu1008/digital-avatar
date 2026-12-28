@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {classStudyReport,classStudyScope} from '../src/class-study-analysis.ts';
 import {activeClassStudentIds,sendStudyIntervention} from '../src/identity.ts';
-import {isGeneratedStudyInsight,studyInsightDraftCurrent,teacherAIStudyInsightPrompt,validStudyInsightDraft} from '../src/teacher-ai-study-insight.ts';
+import {isGeneratedStudyInsight,studyInsightDraftCurrent,teacherAIStudyInsightMultiScopePrompt,teacherAIStudyInsightPrompt,validStudyInsightDraft} from '../src/teacher-ai-study-insight.ts';
 
 const now=new Date(2026,11,25,12);
 const day=n=>{const d=new Date(now);d.setDate(d.getDate()-n);return d.toISOString()};
@@ -107,4 +107,40 @@ test('invalid and future quiz attempts never count as latest answers or learning
  assert.notEqual(next,s);assert.deepEqual(next.studyInterventions.map(t=>t.studentId),['S001','S003','S004']);
  assert.equal(sendStudyIntervention(s,teacher,{...input,studentId:'S005'}),s);
  assert.equal(sendStudyIntervention(s,teacher,{...input,courseId:2}),s);
+});
+
+test('multi-class and individual prompts share scoped activity without sending names, text, IDs or raw score lists',()=>{
+ const {s,teacher,c}=fixture();
+ const sibling={...c,id:80,classId:'CLASS_PRIVATE',name:'COURSE_PRIVATE'};
+ s.classes.push({...s.classes[0],id:sibling.classId,name:'CLASS_NAME_PRIVATE',studentIds:['S001']});
+ s.courses.push(sibling);
+ s.users.find(u=>u.id==='S001').name='LEARNER_NAME_PRIVATE';
+ s.quizAttempts.push({...s.quizAttempts[1],courseId:sibling.id,id:'sibling-attempt',selected:1});
+ const generate=(courses,target,user=teacher)=>teacherAIStudyInsightMultiScopePrompt(s,user,c,courses,target,now);
+ const aggregate=generate([c,sibling,c],{kind:'class'}),personal=generate([sibling,c],{kind:'student',studentId:'S001'});
+ assert.equal(aggregate.data.sampleSize,3);
+ assert.equal(aggregate.data.quiz.answered,6,'count each course once, including a shared question in both sections');
+ assert.equal(aggregate.data.quiz.correct,2);
+ assert.equal(aggregate.data.publishedGrades.count,2);
+ assert.equal(aggregate.data.publishedGrades.average,27.5);
+ assert.equal(personal.data.sampleSize,1);
+ assert.equal(personal.data.quiz.answered,4);
+ assert.equal(personal.data.quiz.correct,1);
+ for(const result of [aggregate,personal]){
+  assert.equal(result.hasData,true);
+  assert.match(result.prompt,/^请分析这门课的(?:个人学习记录|班级学习情况)/);
+  const body=JSON.stringify(result);
+  for(const text of ['S001','PRIVATE',c.name,s.classes[0].name,s.quizQuestions[0].point,s.quizQuestions[0].material].filter(Boolean))
+   assert.equal(body.includes(text),false,text);
+  assert.ok(result.data.quiz.knowledgePoints.length);
+  assert.ok(result.data.quiz.knowledgePoints.every(p=>Number.isInteger(p.index)&&!('point' in p)));
+  assert.ok(!('scores' in result.data.publishedGrades));
+ }
+ for(const result of [generate([c,s.courses.find(x=>x.id===2)]),generate([c,{...sibling,classId:c.classId}]),generate([]),
+   generate([c],{kind:'student',studentId:'S005'}),generate([c],{kind:'student',studentId:'S002'}),
+   generate([c],{kind:'class'},s.users.find(u=>u.id==='S001'))]){
+  assert.equal(result.hasData,false);
+  assert.deepEqual(result.data,{});
+  assert.equal(result.prompt,'');
+ }
 });

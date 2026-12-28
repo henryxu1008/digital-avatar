@@ -19,7 +19,7 @@ export function searchEntries(store:Store,user:User,baseId:string,query:string,a
  });
 }
 
-async function rankMatches(store:Store,docs:KnowledgeDocument[],terms:string[],signal?:AbortSignal){
+async function rankMatches(store:Store,docs:KnowledgeDocument[],terms:string[],signal?:AbortSignal,query=''){
  const best:KnowledgeMatch[]=[];
  if(!docs.length||!terms.length)return best;
  // The index is a candidate filter. Verify each body once across all terms.
@@ -27,7 +27,7 @@ async function rankMatches(store:Store,docs:KnowledgeDocument[],terms:string[],s
  for(const doc of docs){
   signal?.throwIfAborted();
   if(!candidates.has(doc.entry.id))continue;
-  rankDocument(best,{...doc,entry:await readResource(store,doc.entry)},terms);
+  rankDocument(best,{...doc,entry:await readResource(store,doc.entry)},terms,query);
  }
  signal?.throwIfAborted();
  return best;
@@ -44,7 +44,7 @@ export function marketDocuments(store:Store,entry:MarketEntry){
  return officialDocuments(store,agent?.knowledgeIds??[],false);
 }
 export function readMarketMatch(store:Store,entry:MarketEntry,query:string,signal?:AbortSignal){
- return rankMatches(store,marketDocuments(store,entry),entry.ownerId?productTerms(query):officialTerms(query),signal).then(matches=>matches[0]);
+ return rankMatches(store,marketDocuments(store,entry),entry.ownerId?productTerms(query):officialTerms(query),signal,entry.ownerId?query:'').then(matches=>matches[0]);
 }
 
 export function matchingSegment(entry:KnowledgeEntry,query:string){
