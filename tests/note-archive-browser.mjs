@@ -121,6 +121,22 @@ try{
    local:await (await chatFiles.readChatAttachment(attachments[0].id)).text()};
  },fixture);
  assert.deepEqual(noteChecks,{oldMissing:5,oldBound:true,missing:0,bytes:Array.from({length:5},(_,i)=>'笔记附件 '+i),one:true,shared:true,sharedBytes:'共享附件',local:'wrong local bytes'});
+ // The older unframed Store JSON has no attachment frames. Even a
+ // colliding local file with matching metadata cannot be accepted as
+ // an imported note attachment, and confirmation reports missing files.
+ const plain=await noteTarget.evaluate(async({seed,meta})=>{
+  const time='2026-12-21T00:00:00Z';
+  seed.personal.S001.learningNotes=[{id:'plain-note',title:'旧笔记',content:'旧格式正文',origin:'手工记录',createdAt:time,updatedAt:time,attachments:[meta]}];
+  const blob=new Blob([JSON.stringify(seed)]),prompts=[];
+  const raw=localStorage.getItem(root),declined=await archive.restoreBackupFile(blob,n=>{prompts.push(n);return false});
+  if(declined||localStorage.getItem(root)!==raw)throw Error('cancelled plain JSON import changed project');
+  const ok=await archive.restoreBackupFile(blob,n=>{prompts.push(n);return true});
+  const store=repo.currentProject(),note=store.personal.S001.learningNotes.find(n=>n.id==='plain-note');
+  const docs=await import('/src/resource-reader.ts'),body=await docs.readResource(store,note);
+  return {ok,prompts,body:body.content,isolated:note.attachments[0].id!==meta.id&&!(await chatFiles.readChatAttachment(note.attachments[0].id)),
+   local:await (await chatFiles.readChatAttachment(meta.id)).text()};
+ },{seed:legacySeedStore(),meta:fixture.attachments[0]});
+ assert.deepEqual(plain,{ok:true,prompts:[1,1],body:'旧格式正文',isolated:true,local:'wrong local bytes'});
  await noteDest.close();await noteSrc.close();
  console.log('note attachments: 5 frames, clean restore, shared IDs, legacy isolation and promised-file rollback passed');
 }finally{

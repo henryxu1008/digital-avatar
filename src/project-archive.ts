@@ -303,10 +303,7 @@ function attachments(key:IDBValidKey[],value:unknown){
  if(noteHeader(key)&&object(value.value)){
   const items=value.value.attachments;
   if(items!==undefined){
-   ensure(Array.isArray(items)&&items.length<=5);
-   const metas=items.map(metadata);
-   ensure(new Set(metas.map(m=>m.id)).size===metas.length&&metas.every(m=>m.size>0)&&metas.reduce((sum,m)=>sum+m.size,0)<=20*1024*1024);
-   out.push(...metas.map(meta=>({meta})));
+   out.push(...noteAttachments(items).map(meta=>({meta})));
   }
   return out;
  }
@@ -323,6 +320,33 @@ function metadata(v:unknown):ChatAttachment{
  return v as ChatAttachment;
 }
 const info=({id,name,type,size}:ChatAttachment)=>JSON.stringify([id,name,type,size]);
+function noteAttachments(items:unknown){
+ ensure(Array.isArray(items)&&items.length<=5);
+ const metas=items.map(metadata);
+ ensure(new Set(metas.map(m=>m.id)).size===metas.length&&metas.every(m=>m.size>0)&&metas.reduce((sum,m)=>sum+m.size,0)<=20*1024*1024);
+ return metas;
+}
+// Before the resource directory existed, note attachments lived inline in
+// personal.learningNotes. Only a verified archive file frame may preserve
+// an ID relationship. A bare ID never identifies a local browser upload.
+function isolateRootNoteAttachments(data:unknown,files=new Map<string,ChatFile>()){
+ const missing=new Map<string,ChatFile>();
+ if(!object(data)||!object(data.personal))return 0;
+ for(const personal of Object.values(data.personal)){
+  if(!object(personal)||personal.learningNotes===undefined)continue;
+  ensure(Array.isArray(personal.learningNotes));
+  for(const note of personal.learningNotes){
+   ensure(object(note));
+   if(note.attachments===undefined)continue;
+   for(const meta of noteAttachments(note.attachments)){
+    let entry=files.get(meta.id)??missing.get(meta.id);
+    if(!entry){entry={meta:{...meta},target:'missing:'+randomId(),missing:true};missing.set(meta.id,entry)}
+    ensure(info(entry.meta)===info(meta));meta.id=entry.target;
+   }
+  }
+ }
+ return missing.size;
+}
 const fileHash=(meta:ChatAttachment)=>sha256.create().update(encoder.encode(info(meta)));
 const chunkSize=32*1024;
 function matches(file:Blob|undefined,meta:ChatAttachment):file is Blob{
@@ -465,7 +489,16 @@ export async function backupStream(store:Store,stored=false,report?:(missing:num
   // Preserve the disaster-recovery path for original damaged input and
   // uncommitted edits that exist only in the failed page's journal.
   const saved=stored?await storedBackup():undefined;
-  const raw=await exportSkillAssetBackup(saved??JSON.stringify(await portableProject(store)));
+  const fallback=saved??JSON.stringify(await portableProject(store));
+  // Fallback JSON cannot export note files. Report the count when its
+  // records are readable; an invalid disaster-recovery record remains
+  // downloadable as raw evidence, not as a complete portable archive.
+  let data:unknown;
+  try{data=JSON.parse(fallback)}catch{/* preserve original damaged record */}
+  if(object(data)&&Object.hasOwn(data,'__learning'))throw Error('完整备份暂不可读取，未导出仅含目录的文件，请恢复存储后重试。');
+  const missing=isolateRootNoteAttachments(data);
+  if(missing)report?.(missing);
+  const raw=await exportSkillAssetBackup(fallback);
   return new Blob([raw]).stream();
  }
  const source=records(snapshot,report);
@@ -731,10 +764,11 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
   check.finish();
   ensure(!coursePending&&!waiting.size&&assets.size===check.assets.size);
   await writeRows(space,rows);
-  let rootData=data;
+  let rootData=data,legacyRootMissing=0;
   if(head.layout<6){
    // Upgrade only the unpublished stage, from the full legacy root. The
    // current account's projection is never a source for directory rows.
+   if(head.layout===4)legacyRootMissing=isolateRootNoteAttachments(data,files);
    const previous=head.layout===4?resourceRoot(data):data;
    await write(async table=>{
     if(head.layout===4)await seedResources(table,space,data);
@@ -744,7 +778,7 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
    rootData={...directoryRoot(previous),__learning:{version:6,space}};
    if(head.layout===4)courseMissing=await missingLegacyFiles(space,token);
   }
-  let missing=courseMissing+legacyNotes.size,hasFiles=false;
+  let missing=courseMissing+legacyNotes.size+legacyRootMissing,hasFiles=false;
   for(const item of files.values()){
    if(item.missing)missing++;
    if(item.staged)hasFiles=true;
@@ -793,9 +827,10 @@ export async function restoreBackupFile(file:Blob,confirm:(missing:number)=>bool
  if(file.size>512*1024*1024)throw Error('备份文件过大。');
  const backup=await file.text();
  ensure(validStoredData(backup,localStorage));
- const before=await replacementBaseline();
- if(!confirm(0))return false;
- const raw=await restoreSkillAssetBackup(backup);
+ const before=await replacementBaseline(),data=parse(backup);
+ const missing=isolateRootNoteAttachments(data);
+ if(!confirm(missing))return false;
+ const raw=await restoreSkillAssetBackup(JSON.stringify(data));
  await replaceProject(before,decodeStoredData(raw,localStorage));
  return true;
 }

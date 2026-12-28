@@ -10,7 +10,7 @@ const host='127.0.0.1',port=await getPort({host}),origin='http://'+host+':'+port
 const server=await createServer({cacheDir:'node_modules/.vite-resource-storage',logLevel:'error',server:{host,port,strictPort:true,hmr:false}});
 let browser;
 try{
- await server.listen();browser=await chromium.launch();
+ await server.listen();browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  async function profile(){
   const ctx=await browser.newContext();
   await ctx.route('**/*',r=>r.request().url()===origin+'/test'?r.fulfill({contentType:'text/html',body:'<!doctype html>'}):
@@ -120,6 +120,8 @@ try{
   legacy.officialKnowledge=[{id:'official',name:'官方资料',intro:'',visibility:'内部使用',enabled:true,
    createdAt:stamp,updatedAt:stamp,updatedBy:'A001',entries:[{...entry('document',false),asset:asset('official'),
     createdAt:stamp,updatedAt:stamp,updatedBy:'A001',hitCount:0}]}];
+  legacy.personal.S001.learningNotes=[{id:'inline-note',title:'旧笔记',content:'旧正文',origin:'手工记录',createdAt:stamp,updatedAt:stamp,
+   attachments:[{id:'legacy-note-file',name:'old.txt',type:'text/plain',size:8}]}];
   rows[0][1]=JSON.stringify(legacy);
   window.v4Files=await pack();
   localStorage.setItem(db.learningDB+':journal:'+JSON.stringify([space,id]),JSON.stringify({id,items:[{key:'wallet:["S001"]',expected:space,value:43}]}));
@@ -209,17 +211,23 @@ try{
   const files=idb.createStore('digital-avatar-course-files-v1','files');
   const original={blob:new Blob(['original']),sections:[{label:'正文',text:'本机原件'}]};
   await idb.set('shared',original,files);
+  const noteFiles=idb.createStore('digital-avatar-chat-files','files');
+  await idb.set('legacy-note-file',new File(['local-id'],'old.txt',{type:'text/plain'}),noteFiles);
   const again=await restore(false);
   const untouched=localStorage.getItem(root)===null&&(await idb.get('shared',files)).sections[0].text==='本机原件';
   const released=await idb.get(['file','shared','restore'],files)===undefined;
   const ok=await restore(true);
   await navigator.locks.request(db.learningDB+':migration',()=>{});
   const preserved=await idb.get('shared',files);
-  return {prompts,declined,again,untouched,released,ok,version:pointer().version,body:await preserved.blob.text(),
+  const {store}=await repo.openLocalProject(),note=store.personal.S001.learningNotes.find(n=>n.id==='inline-note');
+  const originalNote=await docs.readResource(store,note);
+  const noteIsolated=note.attachments[0].id!=='legacy-note-file'&&!(await idb.get(note.attachments[0].id,noteFiles));
+  const noteLocal=await (await idb.get('legacy-note-file',noteFiles)).text();
+  return {prompts,declined,again,untouched,released,ok,version:pointer().version,body:await preserved.blob.text(),noteBody:originalNote.content,noteIsolated,noteLocal,
    unpinned:await idb.get(['file','shared','restore'],files)===undefined};
  },await a.evaluate(()=>v4Files.text()));
- assert.deepEqual(legacyFiles,{prompts:[4,3,3],declined:false,again:false,untouched:true,released:true,
-  ok:true,version:8,body:'original',unpinned:true});
+ assert.deepEqual(legacyFiles,{prompts:[5,4,4],declined:false,again:false,untouched:true,released:true,
+  ok:true,version:8,body:'original',noteBody:'旧正文',noteIsolated:true,noteLocal:'local-id',unpinned:true});
  await fresh.close();
  console.log('v4 interrupted migration, journal, offline concurrent library edits, projection isolation, incremental lookup and restore passed',reads);
 }finally{
