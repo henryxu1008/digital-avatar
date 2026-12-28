@@ -9,7 +9,7 @@ import {resourceRoot,privateFields,courseFields,courseLists} from './resource-re
 import {resourceId} from './resource-body.ts';
 import {resourceAsset,linkAsset} from './resource-assets.ts';
 import {exportCourseFile,importCourseFile} from './course-file-archive.ts';
-import {finishRestoredCourseFiles} from './course-file-store.ts';
+import {checkStoredCourseFiles,finishRestoredCourseFiles,pinStoredCourseFile} from './course-file-store.ts';
 import type {MaterialAsset} from './course-file-meta.ts';
 import {indexDocument} from './search-records.ts';
 import {reference} from './learning-summary.ts';
@@ -491,6 +491,30 @@ async function recoverStages(){
  }
 }
 
+// v4 had only metadata. The staged v5 reference index covers all accounts,
+// archives and libraries, excludes demos, and sorts duplicate links together.
+// Probe by key without opening legacy blobs. Pin existing files until the
+// user cancels or the new generation is active, as with a v5 restore.
+async function missingLegacyFiles(space:string,token:string){
+ let after:IDBValidKey=[space,6],previous:string|undefined,missing=0;
+ for(;;){
+  const range=IDBKeyRange.bound(after,[space,6,[]],true,true);
+  const keys=await useTable('readonly',t=>promisifyRequest(t.getAllKeys(range,64)));
+  const ids:string[]=[];
+  for(const key of keys){
+   ensure(Array.isArray(key)&&id(key[2]));
+   if(key[2]!==previous)ids.push(key[2]);
+   previous=key[2];
+  }
+  if(ids.length){
+   const local=await checkStoredCourseFiles(ids);
+   for(const [i,fileId] of ids.entries())if(!local[i]||!await pinStoredCourseFile(fileId,token))missing++;
+  }
+  if(keys.length<64)return missing;
+  after=keys.at(-1)!;
+ }
+}
+
 async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awaited<ReturnType<typeof replacementBaseline>>){
  const source=lines(file);
  const token=randomId(),space=stageSpace(token);
@@ -583,6 +607,15 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
   check.finish();
   ensure(!coursePending&&!waiting.size&&assets.size===check.assets.size);
   await writeRows(space,rows);
+  let rootData=data;
+  if(head.layout===4){
+   await write(async table=>{
+    await seedResources(table,space,data);
+    table.put({...head,layout:5,__archiveStage:token},[space]);
+   });
+   rootData={...resourceRoot(data),__learning:{version:5,space}};
+   courseMissing=await missingLegacyFiles(space,token);
+  }
   let missing=courseMissing,hasFiles=false;
   for(const item of files.values()){
    if(item.missing)missing++;
@@ -604,18 +637,9 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
    }
   }
   if(assets.size||hasFiles)await write(table=>{table.delete(IDBKeyRange.bound([space,5],[space,5,[]]))});
-  let rootData=data;
-  await write(async table=>{
-   if(head.layout===4){
-    // v4 archives carry documents in the root. Split them in the same
-    // unpublished generation; a failed upgrade leaves the old project intact.
-    await seedResources(table,space,data);
-    rootData={...resourceRoot(data),__learning:{version:5,space}};
-    table.put({...head,layout:5,__archiveStage:token},[space]);
-   }else{
-    ensure(await promisifyRequest(table.getKey([space,'doc-policy:[]'])));
-    await reviewLibraries(table,space,data,()=>{});
-   }
+  if(head.layout===5)await write(async table=>{
+   ensure(await promisifyRequest(table.getKey([space,'doc-policy:[]'])));
+   await reviewLibraries(table,space,data,()=>{});
   });
   await commitArchive(before,JSON.stringify(rootData),space);
   published=true;

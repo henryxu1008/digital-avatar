@@ -164,6 +164,52 @@ try{
   const left=await db(t=>t.count());
   return {existing,collision,invalid,different,original,removed,cleared,restored,text,blob,left};
  }),{existing:true,collision:false,invalid:false,different:false,original:'其他版本',removed:false,cleared:true,restored:true,text:true,blob:70000,left:0});
+ // A workbook can expand well beyond its zipped size. Stream the exported
+ // frames into a pinned restore, including empty sheets and multi-block rows.
+ const scale=process.argv.includes('--scale');
+ const workbook=await page.evaluate(async scale=>{
+  const id='workbook',asset={...meta(id),kind:'xlsx',originalName:'资料.xlsx'};
+  const sheetCount=scale?9:3;
+  async function* sheets(){
+   yield {label:'空表',text:'',rows:[]};
+   const cell='x'.repeat(scale?4000:1000),rows=Array.from({length:scale?2000:360},()=>[cell]);
+   const text=rows.map(r=>r[0]).join('\n');
+   for(let i=0;i<sheetCount;i++)yield {label:'表'+i,rows,text};
+  }
+  await files.stageRestoredCourseFile(id,{blob:doc().blob},'seed-book',sheets());
+  await files.finishRestoredCourseFiles('seed-book',true);
+  const reader=archive.exportCourseFile(asset);
+  const first=(await reader.next()).value;
+  const original=IDBObjectStore.prototype.getAll;
+  let unbounded=0,chars=0,sections=0;
+  IDBObjectStore.prototype.getAll=function(range,count){
+   if(this.name==='files'&&range?.lower?.[1]===id&&(!count||count>32))unbounded++;
+   return original.apply(this,arguments);
+  };
+  try{
+   await archive.importCourseFile('verify-book',first,async()=>{
+    const frame=(await reader.next()).value;
+    if(frame[0]==='course-section'){chars+=frame[2];sections++}
+    return frame;
+   });
+  }finally{IDBObjectStore.prototype.getAll=original;await files.finishRestoredCourseFiles('verify-book',false)}
+  const finished=(await reader.next()).done;
+  if(scale){await files.collectCourseFile(id);return {sections,unbounded,chars,finished}}
+  const data=[];
+  for await(const frame of archive.exportCourseFile(asset))data.push(frame);
+  await files.collectCourseFile(id);
+  // Fail after several committed section writes, before the final digest.
+  const broken=await restore('broken-book',data.slice(0,-1));
+  const partial=await db(t=>t.count(IDBKeyRange.bound(['file',id],['file',id,[]])));
+  const ok=await restore('valid-book',data);
+  const restored=await files.readStoredCourseFile(id);
+  await files.collectCourseFile(id);
+  return {sections,unbounded,finished,broken,partial,ok,rows:restored.sections.map(s=>s.rows.length)};
+ },scale);
+ if(scale){
+  assert.ok(workbook.chars>128*1024*1024&&workbook.finished&&workbook.sections===10&&workbook.unbounded===0);
+  console.log('Validated multi-sheet archive',workbook);
+ }else assert.deepEqual(workbook,{sections:4,unbounded:0,finished:true,broken:false,partial:0,ok:true,rows:[0,360,360,360]});
  // Exercise the actual project archive and reference index. While the teacher
  // removes their copy, the student's private library is not mounted.
  const integration=await page.evaluate(async()=>{

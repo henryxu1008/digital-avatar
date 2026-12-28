@@ -2,9 +2,10 @@ import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import {z} from 'zod';
 import {fileKind,type MaterialAsset} from './course-file-meta.ts';
-import {readStoredCourseFile,stageRestoredCourseFile,pinStoredCourseFile,type LocalDocument} from './course-file-store.ts';
+import {openCourseArchive,stageRestoredCourseFile,pinStoredCourseFile,type LocalDocument} from './course-file-store.ts';
 
 const encoder=new TextEncoder(),block=32*1024;
+const sectionLimit=128*1024*1024;
 const metaSchema=z.strictObject({
  id:z.string().min(1).max(100),kind:z.enum(['pdf','docx','pptx','xlsx']),
  originalName:z.string().min(1).max(1024),size:z.int().positive().max(25*1024*1024),publishedAt:z.string()
@@ -28,9 +29,9 @@ function sectionText(section:LocalDocument['sections'][number]){
  const {label,text,rows}=validate(sectionSchema,section);
  return JSON.stringify({label,text,rows});
 }
-async function* content(meta:MaterialAsset,doc:LocalDocument):AsyncGenerator<unknown[]>{
+async function* content(meta:MaterialAsset,doc:NonNullable<Awaited<ReturnType<typeof openCourseArchive>>>):AsyncGenerator<unknown[]>{
  const {blob,sections,pageCount,indexLimited}=doc;
- const info=validate(infoSchema,[blob.type,pageCount??null,indexLimited??null,sections.length]);
+ const info=validate(infoSchema,[blob.type,pageCount??null,indexLimited??null,doc.total]);
  ensure(blob.size===meta.size);
  const hash=hashFor(meta,info);
  yield ['course-info',meta.id,info];
@@ -39,8 +40,9 @@ async function* content(meta:MaterialAsset,doc:LocalDocument):AsyncGenerator<unk
   hash.update(bytes);
   yield ['course-bytes',meta.id,btoa(String.fromCharCode(...bytes))];
  }
- for(const section of sections){
+ for await(const section of sections){
   const text=sectionText(section);
+  if(text.length>sectionLimit)throw Error('单节课程资料过大，无法完成备份。请拆分工作表后重试。');
   hash.update(encoder.encode(text));
   yield ['course-section',meta.id,text.length];
   for(let offset=0;offset<text.length;offset+=block)yield ['course-text',meta.id,text.slice(offset,offset+block)];
@@ -49,7 +51,7 @@ async function* content(meta:MaterialAsset,doc:LocalDocument):AsyncGenerator<unk
 }
 export async function* exportCourseFile(meta:MaterialAsset):AsyncGenerator<unknown[]>{
  validate(metaSchema,meta);
- const doc=await readStoredCourseFile(meta.id);
+ const doc=await openCourseArchive(meta.id);
  yield ['courseFile',meta,doc?'file':'missing'];
  if(doc)yield* content(meta,doc);
 }
@@ -78,31 +80,35 @@ export async function importCourseFile(token:string,first:unknown[],next:()=>Pro
   hash.update(bytes);
   parts.push(new Blob([bytes]));
  }
- const sections:LocalDocument['sections']=[];
- let remaining=128*1024*1024;
- for(let i=0;i<total;i++){
-  const size=await read('course-section');
-  ensure(typeof size==='number'&&Number.isSafeInteger(size)&&size>0&&size<=remaining);
-  remaining-=size;
-  let text='';
-  while(text.length<size){
-   const chunk=await read('course-text');
-   ensure(typeof chunk==='string'&&chunk.length===Math.min(block,size-text.length));
-   text+=chunk;
+ // The size budget is per decoded section, shared with the writer. Excel
+ // shared strings can expand into many otherwise small worksheets.
+ async function* sections(){
+  for(let i=0;i<total;i++){
+   const size=await read('course-section');
+   ensure(typeof size==='number'&&Number.isSafeInteger(size)&&size>0&&size<=sectionLimit);
+   let text='';
+   while(text.length<size){
+    const chunk=await read('course-text');
+    ensure(typeof chunk==='string'&&chunk.length===Math.min(block,size-text.length));
+    text+=chunk;
+   }
+   const section=validate(sectionSchema,JSON.parse(text));
+   ensure(sectionText(section)===text);
+   hash.update(encoder.encode(text));
+   yield section;
   }
-  const section=validate(sectionSchema,JSON.parse(text));
-  ensure(sectionText(section)===text);
-  hash.update(encoder.encode(text));
-  sections.push(section);
+  const digest=await read('course-end');
+  ensure(bytesToHex(hash.digest())===digest);
+  if(existing){
+   const doc=await openCourseArchive(target);
+   ensure(doc);
+   for await(const row of content(meta,doc))if(row[0]==='course-end')ensure(row[2]===digest);
+  }
  }
- const digest=await read('course-end');
- ensure(bytesToHex(hash.digest())===digest);
  if(existing){
-  const doc=await readStoredCourseFile(target);
-  ensure(doc);
-  for await(const row of content(meta,doc))if(row[0]==='course-end')ensure(row[2]===digest);
+  for await(const _ of sections()){/* verify every incoming frame without changing the pinned file */}
  }else{
-  await stageRestoredCourseFile(target,{blob:new Blob(parts,{type}),sections,pageCount:pageCount??undefined,indexLimited:indexLimited??undefined},token);
+  await stageRestoredCourseFile(target,{blob:new Blob(parts,{type}),pageCount:pageCount??undefined,indexLimited:indexLimited??undefined},token,sections());
  }
  return {meta,target};
 }

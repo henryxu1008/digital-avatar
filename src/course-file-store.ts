@@ -36,11 +36,14 @@ function* chunks(text:string){
   start=end;
  }
 }
-function putDocument(table:IDBObjectStore,id:string,data:LocalDocument,upgrade=false){
- const head:Header={version:2,labels:data.sections.map(s=>s.label),pageCount:data.pageCount,indexLimited:data.indexLimited,chunks:0,sheet:false};
+// Both fresh uploads and streamed restores build the same derived index.
+// A restore can flush each section before reading the next one. Publish the
+// header last so a partially restored file cannot be opened as a document.
+function documentWriter(id:string,data:Omit<LocalDocument,'sections'>){
+ const head:Header={version:2,labels:[],pageCount:data.pageCount,indexLimited:data.indexLimited,chunks:0,sheet:false};
  const postings=new Map<string,number[]>();
- table.add(data.blob,['file',id,'blob']);
- for(const [index,section] of data.sections.entries()){
+ function append(table:IDBObjectStore,section:DocumentSection){
+  const index=head.labels.push(section.label)-1;
   if(section.rows){table.add(section.rows,['file',id,'rows',index]);head.sheet=true}
   for(const text of chunks(section.text)){
    const position=head.chunks++;
@@ -53,8 +56,17 @@ function putDocument(table:IDBObjectStore,id:string,data:LocalDocument,upgrade=f
    }
   }
  }
- for(const [term,positions] of postings)table.add(positions,['file',id,'index',term]);
- table[upgrade?'put':'add'](head,id);
+ function finish(table:IDBObjectStore,upgrade=false){
+  for(const [term,positions] of postings)table.add(positions,['file',id,'index',term]);
+  table[upgrade?'put':'add'](head,id);
+ }
+ return {append,finish};
+}
+function putDocument(table:IDBObjectStore,id:string,data:LocalDocument,upgrade=false){
+ const writer=documentWriter(id,data);
+ table.add(data.blob,['file',id,'blob']);
+ for(const section of data.sections)writer.append(table,section);
+ writer.finish(table,upgrade);
 }
 function removeDocument(table:IDBObjectStore,id:string){
  table.delete(id);
@@ -98,6 +110,38 @@ export async function readStoredCourseFile(id:string):Promise<LocalDocument|unde
  const blob=await files('readonly',t=>request<Blob|undefined>(t.get(['file',id,'blob'])));
  if(!blob)throw missing();
  return {blob,pageCount:head.pageCount,indexLimited:head.indexLimited,sections:await sections(id,head,true)};
+}
+// Archive reads are independent of the preview UI. Never getAll() the
+// text or row data of a whole workbook just to emit its first section.
+export async function openCourseArchive(id:string){
+ const head=await header(id);
+ if(!head)return;
+ const blob=await files('readonly',t=>request<Blob|undefined>(t.get(['file',id,'blob'])));
+ if(!blob)throw missing();
+ async function* stream(current:Header){
+  let offset=0,at=0,batch:Chunk[]=[];
+  for(const [index,label] of current.labels.entries()){
+   const section:DocumentSection={label,text:''};
+   while(at<batch.length||offset<current.chunks){
+    if(at===batch.length){
+     const count=Math.min(32,current.chunks-offset);
+     const range=IDBKeyRange.bound(['file',id,'text',offset],['file',id,'text',offset+count],false,true);
+     batch=await files('readonly',t=>request<Chunk[]>(t.getAll(range,count)));
+     if(batch.length!==count)throw missing();
+     offset+=count;at=0;
+    }
+    if(batch[at].index!==index)break;
+    section.text+=batch[at++].text;
+   }
+   if(current.sheet){
+    const rows=await files('readonly',t=>request<string[][]|undefined>(t.get(['file',id,'rows',index])));
+    if(rows)section.rows=rows;
+   }
+   yield section;
+  }
+  if(at!==batch.length||offset!==current.chunks)throw missing();
+ }
+ return {blob,pageCount:head.pageCount,indexLimited:head.indexLimited,total:head.labels.length,sections:stream(head)};
 }
 export async function readStoredSections(id:string){
  const head=await header(id);
@@ -185,12 +229,21 @@ export async function discardCourseDraft(id:string){
  }finally{release(id)}
 }
 
-export async function stageRestoredCourseFile(id:string,data:LocalDocument,token:string){
+export async function stageRestoredCourseFile(id:string,data:Omit<LocalDocument,'sections'>,token:string,sections:AsyncIterable<DocumentSection>){
+ const writer=documentWriter(id,data);
+ const marker=['file',id,'restore'];
  await write(async table=>{
-  putDocument(table,id,data);
-  table.add(token,['file',id,'restore']);
+  if(await request(table.getKey(id)))throw Error('备份格式无效，未恢复。');
+  table.add(data.blob,['file',id,'blob']);
+  table.add(token,marker);
   table.add(id,['restore',token,id]);
  });
+ const apply=(append:(table:IDBObjectStore)=>void)=>write(async table=>{
+  if(await request(table.get(marker))!==token)throw missing();
+  append(table);
+ });
+ for await(const section of sections)await apply(table=>writer.append(table,section));
+ await apply(table=>writer.finish(table));
 }
 // Pin a matching local original until publication succeeds or rolls back.
 // A failed restore may release this pin, never erase the pre-existing file.

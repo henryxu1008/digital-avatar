@@ -11,11 +11,15 @@ const server=await createServer({cacheDir:'node_modules/.vite-resource-storage',
 let browser;
 try{
  await server.listen();browser=await chromium.launch();
- const context=await browser.newContext();
- await context.route('**/*',r=>r.request().url()===origin+'/test'?r.fulfill({contentType:'text/html',body:'<!doctype html>'}):
-  r.request().url().startsWith(origin+'/')?r.continue():r.abort());
- async function tab(){
-  const page=await context.newPage();
+ async function profile(){
+  const ctx=await browser.newContext();
+  await ctx.route('**/*',r=>r.request().url()===origin+'/test'?r.fulfill({contentType:'text/html',body:'<!doctype html>'}):
+   r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+  return ctx;
+ }
+ const context=await profile();
+ async function tab(ctx=context){
+  const page=await ctx.newPage();
   await page.goto(origin+'/test');
   await page.evaluate(async({root,session})=>{
    sessionStorage.setItem(session,'S001');
@@ -93,10 +97,30 @@ try{
   keys.forEach((key,i)=>{
    if(typeof key[1]==='string'||key[1]===0||key[1]===1)rows.push(['row',key,values[i]]);
   });
-  const start='{"format":"digital-avatar-v4","records":[\n'+rows.map(row=>JSON.stringify(row)+',\n').join('');
-  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(start)));
-  const hash=Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
-  window.v4=new Blob([start,JSON.stringify(['end',rows.length,hash]),'\n]}\n']);
+  async function pack(){
+   const start='{"format":"digital-avatar-v4","records":[\n'+rows.map(row=>JSON.stringify(row)+',\n').join('');
+   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(start)));
+   const hash=Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+   return new Blob([start,JSON.stringify(['end',rows.length,hash]),'\n]}\n']);
+  }
+  window.v4=await pack();
+  // A compact pre-upgrade backup with four distinct original files. One is
+  // shared across the course and a hidden library spanning two index pages.
+  const legacy=JSON.parse(rows[0][1]),course=legacy.courses[0];
+  const stamp='2026-01-01T00:00:00Z';
+  const asset=id=>({id,originalName:id+'.pdf',size:8,kind:'pdf',publishedAt:stamp});
+  const shared=asset('shared'),demo={...asset('demo-ai-pdf'),size:0,demo:true};
+  course.materials.push(shared.originalName,demo.originalName);
+  course.materialAssets={...course.materialAssets,[shared.originalName]:shared,[demo.originalName]:demo};
+  legacy.courseMaterialArchive=[{courseId:course.id,name:'archived.pdf',asset:asset('archived'),archivedAt:stamp}];
+  const uploaded=(id,file)=>({...entry(id,false),sourceType:'上传文件',asset:file,sourceId:file.id});
+  legacy.personal.S001.knowledgeBases[0].entries=[uploaded('private',asset('private'))];
+  legacy.personal.T001.knowledgeBases[0].entries=Array.from({length:68},(_,i)=>uploaded('copy'+i,shared));
+  legacy.officialKnowledge=[{id:'official',name:'官方资料',intro:'',visibility:'内部使用',enabled:true,
+   createdAt:stamp,updatedAt:stamp,updatedBy:'A001',entries:[{...entry('document',false),asset:asset('official'),
+    createdAt:stamp,updatedAt:stamp,updatedBy:'A001',hitCount:0}]}];
+  rows[0][1]=JSON.stringify(legacy);
+  window.v4Files=await pack();
   localStorage.setItem(db.learningDB+':journal:'+JSON.stringify([space,id]),JSON.stringify({id,items:[{key:'wallet:["S001"]',expected:space,value:43}]}));
   localStorage.setItem(root,JSON.stringify({...cold,__learning:{version:4,space,pending:[{id}]}}));
   Object.assign(window,{search:await import('/src/search-index.ts'),materials:await import('/src/course-materials.ts')});
@@ -174,6 +198,27 @@ try{
   const s=await repo.selectProjectAccount('S001');
   return [ok,pointer().version,[...await docs.searchResourceIds(s,library(s).entries,'独特Ω')]];
  }),[true,5,['k1599']]);
+ const fresh=await profile(),device=await tab(fresh);
+ await fresh.setOffline(true);
+ const legacyFiles=await device.evaluate(async text=>{
+  const backup=new Blob([text]),prompts=[];
+  const restore=accept=>archive.restoreBackupFile(backup,n=>{prompts.push(n);return accept});
+  const declined=await restore(false);
+  const files=idb.createStore('digital-avatar-course-files-v1','files');
+  const original={blob:new Blob(['original']),sections:[{label:'正文',text:'本机原件'}]};
+  await idb.set('shared',original,files);
+  const again=await restore(false);
+  const untouched=localStorage.getItem(root)===null&&(await idb.get('shared',files)).sections[0].text==='本机原件';
+  const released=await idb.get(['file','shared','restore'],files)===undefined;
+  const ok=await restore(true);
+  await navigator.locks.request(db.learningDB+':migration',()=>{});
+  const preserved=await idb.get('shared',files);
+  return {prompts,declined,again,untouched,released,ok,version:pointer().version,body:await preserved.blob.text(),
+   unpinned:await idb.get(['file','shared','restore'],files)===undefined};
+ },await a.evaluate(()=>v4Files.text()));
+ assert.deepEqual(legacyFiles,{prompts:[4,3,3],declined:false,again:false,untouched:true,released:true,
+  ok:true,version:5,body:'original',unpinned:true});
+ await fresh.close();
  console.log('v4 interrupted migration, journal, offline concurrent library edits, projection isolation, incremental lookup and restore passed',reads);
 }finally{
  await browser?.close();await server.close();
