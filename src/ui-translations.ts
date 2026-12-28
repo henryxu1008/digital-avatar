@@ -2270,4 +2270,43 @@ Token 费率待完善|Token rate needs to be improved
 匿名学情汇总已过期或范围已变化，未发送。请重新生成并核对当前数据。|The anonymous learning summary is stale or its scope has changed. Nothing was sent. Regenerate and review the current data.
 自动汇总需要重新生成并核对，旧汇总不会发送。也可以清空输入后手工提问。|Regenerate and review this automatic summary. The old summary will not be sent. You can also clear the input and ask a question manually.
 重新生成匿名摘要|Regenerate anonymous summary
+CSV 名单预览|CSV roster preview
+批量导入|Bulk import
+上传名单|Upload roster
+上传名单，一次创建多位教师或学生，并可同时关联班级。|Upload a roster to create multiple teacher or student accounts and assign classes at once.
+下级组织|Suborganization
+下载 CSV 模板|Download CSV template
+仅导入有效账号|Only valid accounts will be imported
+仅预览前 12 行，共|Previewing the first 12 of
+关联班级（可多选）|Assign classes (select multiple)
+关闭后将清除当前导入名单，确定关闭？|Closing will clear the current roster. Close anyway?
+关闭批量新增|Close bulk account creation
+可导入|Ready to import
+名单内容|Roster data
+名单字段|Roster fields
+名单字段说明|Roster field guidance
+名学生|students
+姓名,手机号,学号,入学年份,专业方向|Name,Phone,Student Number,Admission Year,Major
+姓名,手机号,工号,职称|Name,Phone,Employee Number,Title
+姓名、手机号|Name and phone number
+学号、入学年份、专业方向|Student number, admission year, major
+学生将加入所选班级；教师将获得所选班级及其课程的授课权限。|Students will join selected classes; teachers will receive teaching access to those classes and their courses.
+学生或教师选择对应身份，进入“验证码”登录，输入名单中的手机号，获取验证码后填写|Students or teachers should choose their role, select code sign-in, enter a roster phone number, request a code, and enter it
+导入后即可登录：|Sign in after import:
+导入预览|Import preview
+工号、职称|Employee number, title
+当前组织|Current organization
+必填：|Required:
+批量新增用户|Bulk add users
+批量新增账号|Bulk add accounts
+批量账号 CSV 内容|Bulk account CSV content
+检查结果|Validation
+模板只有表头，不含示例账号；请保留表头并从第二行开始填写，每行一位账号。|The template contains headers only. Keep the headers, start entering data on the second row, and use one row per account.
+用户管理 · 批量开通|User management · Bulk onboarding
+示例仅供参考，请替换为真实名单；账号编号由系统生成，组织和班级在本窗口单独设置。|This is an example only. Replace it with your roster. Account IDs are generated automatically; set the organization and classes separately in this dialog.
+等待导入名单|Waiting for roster
+行。|rows.
+账号类型|Account type
+选填：|Optional:
+（本地测试码，120 秒有效）。当前不会发送短信或生成个人激活链接；正式开放注册需接入短信或校园统一认证。|This local test code is valid for 120 seconds. No SMS or personal activation link is sent. Production registration requires SMS or campus SSO.
 `;
