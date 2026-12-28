@@ -114,30 +114,39 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Verify tested revision advances the public release
+        id: release_guard
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ needs.build.outputs.release_sha }}
         run: |
-          set -eu
+          set -euo pipefail
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
           # Tested revisions must remain on main and must never replace a newer release.
           on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$EXPECTED_SHA...$current" --jq .status)"
           case "$on_main" in ahead|identical) ;; *) echo "Revision is no longer on main" >&2; exit 1 ;; esac
-          live="$(curl -fsSL --max-time 30 -H 'Cache-Control: no-cache' "https://zhonghaizhong.github.io/digital-avatar/release.json?v=$GITHUB_RUN_ID" | jq -r .commit)"
+          # A fork's deployment history belongs to its own Pages site.
+          site="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)"
+          [[ "$site" == https://* ]] || { echo "Missing HTTPS Pages URL for $GITHUB_REPOSITORY" >&2; exit 1; }
+          base="${site%/}/"
+          echo "Checking $GITHUB_REPOSITORY release at $base"
+          live="$(curl -fsS --retry 2 --max-time 30 -H 'Cache-Control: no-cache' "${base}release.json?v=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" | jq -er .commit)"
           [[ "$live" =~ ^[0-9a-f]{40}$ ]]
           advances="$(gh api "repos/$GITHUB_REPOSITORY/compare/$live...$EXPECTED_SHA" --jq .status)"
           case "$advances" in ahead|identical) ;; *) echo "Refusing to replace a newer or unrelated release" >&2; exit 1 ;; esac
+          echo "base=$base" >> "$GITHUB_OUTPUT"
       - name: Deploy exact tested revision
         id: deployment
         uses: actions/deploy-pages@v4
       - name: Verify public release and bundle
         env:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          CHECKED_BASE: ${{ steps.release_guard.outputs.base }}
           EXPECTED_SHA: ${{ needs.build.outputs.release_sha }}
         run: |
           set -eu
           base="${PAGE_URL%/}/"
+          [[ "$base" == "$CHECKED_BASE" ]] || { echo "Deployment URL differs from the checked Pages site" >&2; exit 1; }
           for attempt in $(seq 1 20); do
             rm -f /tmp/release.json /tmp/published.html /tmp/published.js
             asset=""
