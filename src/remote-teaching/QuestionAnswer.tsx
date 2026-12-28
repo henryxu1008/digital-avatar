@@ -3,14 +3,18 @@ import {ArrowDown,ArrowUp} from 'lucide-react';
 import {responseParts,validStructuredAnswer,type QuestionFace} from '../../shared/question-types';
 import './question-answer.css';
 
-type Props={item:QuestionFace;index:number;value:string;edit:(text:string)=>void};
+type Props={item:QuestionFace;index:number;value:string;edit:(text:string)=>void;practice?:boolean};
 
 // Adapt StudentQuiz's controls to the frozen order and option text of the
 // remote paper. A partial answer must also survive closing the draft.
-export function QuestionAnswer({item,index,value,edit}:Props){
+export function QuestionAnswer({item,index,value,edit,practice}:Props){
  const name=useId();
  const title='第 '+index+' 题';
  const {type,options=[]}=item;
+ if(practice&&type==='计算题')return <label>计算结果
+  <input type="text" aria-label="计算结果" required maxLength={1000} value={value}
+   placeholder="请输入数值，例如 -0.25" onChange={e=>edit(e.target.value)}/>
+ </label>;
  if(type==='单选题'||type==='判断题'||type==='多选题'){
   const many=type==='多选题',choices=many?responseParts(value):[];
   return <div className="rt-options">{options.map(option=><label key={option} className="rt-choice">

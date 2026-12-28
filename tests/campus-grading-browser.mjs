@@ -84,6 +84,7 @@ test('campus and teaching share grading, receipt recovery and release without op
   await field(teacher,'第 2 题题目').fill('如何识别过拟合？');
   await field(teacher,'第 2 题参考答案').fill('仅教师可见的答案');
   await field(teacher,'第 2 题解析').fill('仅教师可见的解析');
+  await field(teacher,'允许使用已公开答案的练习题').check();
   await button(teacher,'发布作业').click();
   await visible(teacher,'布置作业已确认。');
 

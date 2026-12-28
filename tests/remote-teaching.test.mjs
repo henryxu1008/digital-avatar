@@ -22,7 +22,7 @@ test('cross-device teaching through the production HTTP server and PostgreSQL',a
  const target=id=>({courseId:id,rosterVersion:1,bankVersion:1});
  const originalDeadline=new Date(Date.now()+86400000).toISOString();
  const batch={
-  title:'分类模型作业',targets:[target(courseId),target(otherCourseId)],dueAt:originalDeadline,
+  title:'分类模型作业',allowPublished:true,targets:[target(courseId),target(otherCourseId)],dueAt:originalDeadline,
   questions:[
    {question:'',max:40,sourceQuestion:{id:'q1',version:1}},
    {question:'简述验证方法',max:60,type:'简答题',referenceAnswer:'PRIVATE_REFERENCE',explanation:'PRIVATE_EXPLANATION'},

@@ -150,8 +150,9 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  });
  app.openapi(createRoute({method:'get',path:'/works/{workId}',
   request:{headers:paperHeaders,params:workParams,query:formatQuery},responses:response(workSchema)}),async c=>{
-  const work=await getWork(pool,c.get('actor'),c.req.valid('param').workId);
-  if(work.paperVersion===2&&!structured(c.req.query('format'),c.req.header('x-teaching-format')))
+  const modern=structured(c.req.query('format'),c.req.header('x-teaching-format'));
+  const work=await getWork(pool,c.get('actor'),c.req.valid('param').workId,modern);
+  if(work.paperVersion===2&&!modern)
    fail(409,'这份试卷包含新版题型，请升级教学页面后重新打开。');
   return c.json(workSchema.parse(work),200);
  });
@@ -183,16 +184,18 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
    {kind:'alertDecision',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/interventions',
-  request:{headers,params:courseParams,query:pageQuery.extend({interventionId:z.uuid().optional()})},
+  request:{headers:paperHeaders,params:courseParams,query:pageQuery.extend({format,interventionId:z.uuid().optional()})},
   responses:response(interventionsSchema)}),async c=>{
   const {page,pageSize,interventionId}=c.req.valid('query');
-  const result=await interventions(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize,interventionId);
+  const result=await interventions(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize,interventionId,
+   structured(c.req.query('format'),c.req.header('x-teaching-format')));
   return c.json(interventionsSchema.parse(result),200);
  });
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/interventions/{itemId}',
-  request:{headers,params:courseParams.extend({itemId:z.uuid()})},responses:response(interventionSchema)}),async c=>{
+  request:{headers:paperHeaders,params:courseParams.extend({itemId:z.uuid()}),query:formatQuery},responses:response(interventionSchema)}),async c=>{
   const {courseId,itemId}=c.req.valid('param');
-  return c.json(interventionSchema.parse(await intervention(pool,c.get('actor'),courseId,itemId)),200);
+  return c.json(interventionSchema.parse(await intervention(pool,c.get('actor'),courseId,itemId,
+   structured(c.req.query('format'),c.req.header('x-teaching-format')))),200);
  });
  app.openapi(createRoute({method:'post',path:'/courses/{courseId}/interventions',
   request:{headers:write,params:courseParams,body:payload(interveneSchema)},responses:response(receiptSchema)}),
@@ -215,17 +218,19 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   async c=>c.json(receiptSchema.parse(await execute(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
    {kind:'feedback',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/learning',
-  request:{headers,params:courseParams,query:pageQuery.extend({
-   questionId:z.uuid().optional(),section:z.enum(['questions','quiz','resources']).optional(),
+  request:{headers:paperHeaders,params:courseParams,query:pageQuery.extend({
+   format,questionId:z.uuid().optional(),section:z.enum(['questions','quiz','resources']).optional(),
   })},
   responses:response(learningSchema)}),async c=>{
   const {page,pageSize,questionId,section}=c.req.valid('query');
-  return c.json(learningSchema.parse(await learning(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize,questionId,section)),200);
+  return c.json(learningSchema.parse(await learning(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize,questionId,section,
+   structured(c.req.query('format'),c.req.header('x-teaching-format')))),200);
  });
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/quiz-history',
-  request:{headers,params:courseParams,query:pageQuery},responses:response(quizHistorySchema)}),async c=>{
+  request:{headers:paperHeaders,params:courseParams,query:pageQuery.extend({format})},responses:response(quizHistorySchema)}),async c=>{
   const {page,pageSize}=c.req.valid('query');
-  return c.json(quizHistorySchema.parse(await quizHistory(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize)),200);
+  return c.json(quizHistorySchema.parse(await quizHistory(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize,
+   structured(c.req.query('format'),c.req.header('x-teaching-format')))),200);
  });
  app.openapi(createRoute({method:'post',path:'/courses/{courseId}/questions',
   request:{headers:write,params:courseParams,body:payload(askSchema)},responses:response(receiptSchema)}),

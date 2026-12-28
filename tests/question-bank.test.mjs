@@ -93,9 +93,9 @@ test('school bank import, immutable versions and preflight on PostgreSQL',async 
   const bad=structuredClone(legacy);
   bad.revision=2;
   const issues=[
-   {...single,selfTestEnabled:true},
-   {...sort,selfTestEnabled:true,assignmentEnabled:false},
-   {...practice,materialText:'不能由旧自测呈现的正文'},
+   {...single,type:'简答题',options:[],answer:'要点',selfTestEnabled:true},
+   {...sort,type:'论述题',selfTestEnabled:true,assignmentEnabled:false},
+   {...practice,type:'材料分析题',materialText:'不能由旧自测呈现的正文'},
    {...pairs,correctAnswers:[0,0,2]},
    {...pairs,id:'bad-right',matchingRight:['A','A','C']},
   ];
@@ -107,9 +107,7 @@ test('school bank import, immutable versions and preflight on PostgreSQL',async 
   bad.courses[0].questions.push(...issues);
   const report=await preflightQuestionBank(pool,iss,bad);
   assert.equal(report.issues.filter(i=>i.level==='blocked').length,5);
-  assert.match(JSON.stringify(report),/不能同时开放/);
-  assert.match(JSON.stringify(report),/只支持单选/);
-  assert.match(JSON.stringify(report),/内嵌材料/);
+  assert.equal(report.issues.filter(i=>i.reason.includes('自动判定')).length,3);
   assert.equal(report.issues.filter(i=>i.reason.includes('一一对应')).length,2);
   assert.doesNotMatch(JSON.stringify(report),/不能由旧自测呈现的正文|旧选项|仅供核对/);
   await assert.rejects(preflightQuestionBank(pool,'different-school',bad),/学校来源/);
@@ -240,7 +238,7 @@ test('school bank import, immutable versions and preflight on PostgreSQL',async 
   const omitted=structuredClone(next);
   omitted.revision=9;
   omitted.courses[0].questions.at(-1).enabled=true;
-  await assert.rejects(replaceRoster(pool,omitted),status(400));
+  assert.ok((await preflightQuestionBank(pool,iss,omitted)).issues.some(i=>i.id==='draft'&&i.reason.includes('双用途')));
   next.revision=9;
   next.courses[1].questions.push({...single,id:'alias',question:practice.question});
   const report=await preflightQuestionBank(pool,iss,next);
@@ -250,8 +248,8 @@ test('school bank import, immutable versions and preflight on PostgreSQL',async 
   assert.equal((await school()).revision,8);
  });
 
- await t.test('database projections also reject unsupported or mixed practice records',async()=>{
-  for(const q of [{...single,selfTestEnabled:true},{...sort,version:2,selfTestEnabled:true,assignmentEnabled:false}]){
+ await t.test('database projections still reject subjective practice and inconsistent records',async()=>{
+  for(const q of [{...single,type:'论述题',selfTestEnabled:true},{...sort,type:'简答题',version:2,selfTestEnabled:true,assignmentEnabled:false}]){
    await assert.rejects(pool.query(`UPDATE teaching.questions SET practice=true,definition=$3
     WHERE course_id=$1 AND id=$2`,[courseId,q.id,q]),{code:'23514'});
    const {enabled,...source}={...q,version:9};

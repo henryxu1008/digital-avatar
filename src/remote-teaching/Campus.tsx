@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {BookOpen,ChevronRight,ClipboardList,ChartColumn,ExternalLink,Plus} from 'lucide-react';
+import {BookOpen,ChevronRight,ClipboardList,ChartColumn,ExternalLink,Inbox,Plus,Target} from 'lucide-react';
 import type {Me,TeachingCourse,WorksPage,WorkSummary} from '../../shared/teaching-api.ts';
 import {AssignmentTable} from '../assignment-list';
 import {studentWorkStatus} from '../course-lifecycle';
@@ -19,7 +19,7 @@ type Props={
 export default function Campus({me,course,list,change,open,home,create,children,followLink}:Props){
  const teacher=me.role==='教师端';
  const studentStatus=(work:WorkSummary)=>studentWorkStatus(work,course&&{teachingStatus:course.phase});
- const link=(page:'list'|'study')=>appHref(teachingPath({courseId:course?.id,page}));
+ const link=(page:'list'|'study'|'quiz'|'interventions')=>appHref(teachingPath({courseId:course?.id,page}));
  function action(w:WorkSummary){
   if(teacher)return w.status==='待批阅'?'教师批阅':'查看详情';
   if(w.status==='已发布')return '查看成绩';
@@ -32,7 +32,11 @@ export default function Campus({me,course,list,change,open,home,create,children,
    <div className="nav-label">{me.role} / 工作空间</div>
    <nav className="menu-scroll" aria-label={me.role+'导航'}>
     <button className="nav active" aria-current="page" onClick={home}><ClipboardList/>作业与测验</button>
-    {course&&<a className="nav" onClick={followLink} href={link('study')}><ChartColumn/>学情统计</a>}
+    {course&&<>
+     {!teacher&&<a className="nav" onClick={followLink} href={link('quiz')}><Target/>自主测验</a>}
+     <a className="nav" onClick={followLink} href={link('interventions')}><Inbox/>{teacher?'教学干预':'学习收件箱'}</a>
+     <a className="nav" onClick={followLink} href={link('study')}><ChartColumn/>学情统计</a>
+    </>}
     <a className="nav" onClick={followLink} href={link('list')}><ExternalLink/>远程教学</a>
    </nav>
   </aside>

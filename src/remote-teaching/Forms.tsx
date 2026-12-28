@@ -14,6 +14,7 @@ export const courseLabel=(course:TeachingCourse)=>course.name+' · '+course.clas
 export const displayTime=(time?:string|null)=>time?new Date(time).toLocaleString('zh-CN',{hour12:false,dateStyle:'short',timeStyle:'short'}):'—';
 const dateValue=(text:string)=>new Date(text).toISOString();
 const units=(score:string)=>Math.round(Number(score)*100);
+const exposure={practice:'曾开放自测',retest:'曾派发复测',feedback:'已发布参考答案',legacy:'旧版公开范围待核对'};
 const legacyTypes=['简答题','填空题','单选题','多选题','判断题','其他'];
 const targetKey=(c:TeachingCourse)=>[c.id,c.rosterVersion,c.bankVersion].join('.');
 function blankQuestion(i:number):Fields{
@@ -37,8 +38,11 @@ export function BatchForm({me,course,sync,back}:{me:Me;course:TeachingCourse;syn
  const count=Number(f.题数);
  const kind=f.任务类型==='测验'?'测验':'作业';
  const selected=me.courses.filter(c=>f['班级'+c.id]==='1');
- const bank=(selected[0]?.questions??[]).filter(q=>selected.every(c=>c.groupId===selected[0].groupId&&
+ const allowPublished=f.允许已公开题==='是';
+ const common=(selected[0]?.questions??[]).filter(q=>selected.every(c=>c.groupId===selected[0].groupId&&
   c.questions.some(entry=>entry.id===q.id&&entry.version===q.version&&entry.question===q.question&&entry.type===q.type)));
+ const exposed=common.filter(q=>q.disclosure);
+ const bank=common.filter(q=>allowPublished||!q.disclosure);
  const chosen=(i:number)=>bank.find(b=>b.id===f['题库'+i]&&b.question===f['题库题干'+i]&&String(b.version)===f['题库版本'+i]&&selected[0].groupId===f['题库课程组'+i]);
  const numbers=Array.from({length:count},(_,i)=>i+1);
  const total=numbers.reduce((n,i)=>n+units(f['分值'+i]),0);
@@ -78,7 +82,7 @@ export function BatchForm({me,course,sync,back}:{me:Me;course:TeachingCourse;syn
   }
   const targets=selected.map(c=>({courseId:c.id,rosterVersion:c.rosterVersion,bankVersion:c.bankVersion}));
   void sync.send(target,f,{kind:'batch',body:{title:f.作业标题.trim(),questions,targets,dueAt:f.截止时间?dateValue(f.截止时间):undefined,
-   ...(structured?{paperVersion:2,kind}:{})}});
+   ...(structured?{paperVersion:2,kind}:{}),...(allowPublished?{allowPublished:true}:{})}});
  }
  return <section className="rt-panel">
   <Back back={back}/><h2>布置作业</h2>
@@ -97,9 +101,16 @@ export function BatchForm({me,course,sync,back}:{me:Me;course:TeachingCourse;syn
       onChange={e=>change({['班级'+c.id]:e.target.checked?'1':'0'})}/>{courseLabel(c)}{c.phase==='已结束'&&'（已结束）'}
     </label>)}</div>
    </fieldset>
-   {selected.some(c=>c.questions.length>0)&&<small>
-    校方题库只读。仅可选用所选教学班共同开放给作业和测验的同版本题目，包含 {bank.length} 道题。自测题不在此列。
-   </small>}
+   <fieldset><legend>答案公开范围</legend>
+    <label className="rt-choice"><input type="checkbox" checked={allowPublished}
+     onChange={e=>change({允许已公开题:e.target.checked?'是':'否'})}/>允许使用已公开答案的练习题</label>
+    <small>{allowPublished?'本次整卷允许使用已公开题，学生交卷前可能已看到答案。':
+     '默认保密。仍有人可以提交同题试卷时，系统会暂缓公开参考答案。'}</small>
+    {selected.some(c=>c.questions.length>0)&&<p>校方题库只读。所选教学班共同可选 {bank.length} 道同版本题目。</p>}
+    {exposed.length>0&&<details><summary>{exposed.length} 道题可能已公开答案{allowPublished?'，可选用':'，已排除'}</summary>
+     <ul>{exposed.map(q=><li key={q.id}>{exposure[q.disclosure!]} · {q.question}</li>)}</ul>
+    </details>}
+   </fieldset>
    {numbers.map(i=><fieldset key={i}>
     <legend>第 {i} 题</legend>
     <div className="rt-row">
@@ -109,7 +120,7 @@ export function BatchForm({me,course,sync,back}:{me:Me;course:TeachingCourse;syn
      }}>
       <option value="">自行命题</option>
       {f['题库'+i]&&!chosen(i)&&<option value="invalid" disabled>请重新选题</option>}
-      {bank.map(q=><option key={q.id} value={'bank:'+q.id}>题库 · {q.type&&q.type!=='单选题'&&q.type+' · '}{q.question}</option>)}
+      {bank.map(q=><option key={q.id} value={'bank:'+q.id}>题库 · {q.disclosure&&'已公开 · '}{q.type&&q.type!=='单选题'&&q.type+' · '}{q.question}</option>)}
      </select></label>
      {!f['题库'+i]&&<label>第 {i} 题题型<select aria-label={'第 '+i+' 题题型'} value={f['题型'+i]} onChange={e=>change({['题型'+i]:e.target.value,
       ['编辑版本'+i]:'2',...(e.target.value==='填空题'?{['空数'+i]:f['空数'+i]??'1'}:{})})}>
@@ -158,6 +169,8 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
  const row=sync.rows[target.key],f:Fields=row?.fields??{};
  const complete=submitting?work.items.map((item,i)=>validItemAnswer(item,f['答案'+(i+1)]?.trim())):[];
  const review=teacher?checkedGrade(work,f):undefined;
+ const blocked=teacher&&work.items.some((q,n)=>work.blockedAnswers?.includes(q.id)&&
+  (grading?f['公开'+(n+1)]==='是':q.releaseAnswer));
  const locked=!sync.ready||sync.busy||!!row?.attempt||!!sync.storageError||(publishing&&!review);
  const field=(key:string,value:string)=>{warn('');sync.edit(target,{...f,[key]:value})};
  function send(){
@@ -181,6 +194,7 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
  return <section className="rt-panel">
   <Back back={back}/>
   <div className="rt-row rt-end"><h2>{work.title}</h2><span className="rt-status">{work.kind==='测验'&&'测验 · '}{work.status}</span></div>
+  {teacher&&work.allowPublished&&<p>本卷允许使用已公开答案的练习题。</p>}
   <p>{work.studentName} · {work.studentId}　截止时间 {displayTime(work.dueAt)}{work.submittedAt&&'　提交时间 '+displayTime(work.submittedAt)}</p>
   {teacher&&work.status==='待提交'&&<Deadline sync={sync} work={work}/>}
   {visibleGrade&&work.score!==undefined&&<h3>总分 {work.score} / 100</h3>}
@@ -232,6 +246,8 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
      {publishing&&<small>{q.releaseAnswer?'将公开参考答案和解析':'不公开参考答案和解析'}</small>}
     </fieldset>;
    })}
+   {blocked&&<p role="status">{grading?'仍有人可以提交同题试卷。可先保存批阅，公开答案需等交卷或截止。若要立即发布成绩，请取消对应题目的公开选项。':
+    '同题试卷仍可提交，暂不能公开所选答案。请在交卷或截止后刷新并发布。'}</p>}
    {grading&&<label>总评<textarea maxLength={3000} value={f.总评??''} onChange={e=>field('总评',e.target.value)}/></label>}
    {grading&&<div className="rt-row rt-end">
     <strong aria-live="polite">总分 {review?.score??'—'} / 100</strong>
@@ -239,7 +255,7 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
    </div>}
    {publishing&&(review?<p>发布后，学生将看到总分、逐题得分、评语和总评。</p>:<p role="alert">批阅记录与总分不一致，请刷新后核对。</p>)}
    {warning&&<p role="alert">{warning}</p>}
-   {(submitting||grading||publishing)&&<button className="rt-primary" disabled={locked}>
+   {(submitting||grading||publishing)&&<button className="rt-primary" disabled={locked||!!(publishing&&blocked)}>
     {submitting?'提交'+(work.kind??'作业'):grading?'保存批阅':'发布成绩'}
    </button>}
   </form>

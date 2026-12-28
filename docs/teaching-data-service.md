@@ -16,7 +16,7 @@
 | `VITE_TEACHING_MODE=remote` | 强制使用原远程界面 | 保留原路径和授权 |
 | 未设置 | 保留本地演示。已配置同源教学服务的站点可用 `/?teaching=campus` 打开正式工作台 | `/teaching` 或 `/?teaching=remote` |
 
-在校园工作台选择教学班，任务列表按服务端分页，每页 15 份。教师可布置作业、查看作答、批阅和发布，学生可交卷与查分。点「远程教学」或「返回工作台」可在同一教学班切换入口。「学情统计」进入相应教学班的远程统计页。管理人员继续使用原远程授权页面。第一批不接管演示项目中的其他菜单、跨课程筛选或 AI 批阅。
+在校园工作台选择教学班，任务列表按服务端分页，每页 15 份。教师可布置作业、查看作答、批阅和发布，学生可交卷与查分。点「远程教学」或「返回工作台」可在同一教学班切换入口。学生可直接打开「自主测验」「学习收件箱」，教师可直接打开「教学干预」。「学情统计」进入相应教学班的远程统计页。管理人员继续使用原远程授权页面。第一批不接管演示项目中的其他菜单、跨课程筛选或 AI 批阅。
 
 两个入口共用 `/api/teaching/v1/me`、`WorkForm`、教学草稿日志与回执。URL 只能选择本人有权访问的班级。正式页面不加载本机演示登录或成绩。连接失败时留在教学界面重新连接。校园模式依赖同源服务和已有校方登录，静态 Pages 仍用于演示。
 
@@ -74,15 +74,15 @@
 
 | 操作 | 服务端约束与结果 |
 | --- | --- |
-| `POST /assignment-batches` | 一次事务写入一个发布批次、每教学班一份任务、每名有效学生一份作业。约束任务和学生组合唯一。逐班验证可发布状态、题目来源、版本及资料授权。有一个目标不合法就整批拒绝。 |
+| `POST /assignment-batches` | 一次事务写入一个发布批次、每教学班一份任务、每名有效学生一份作业。约束任务和学生组合唯一。逐班验证可发布状态、题目来源、版本及资料授权。有一个目标不合法就整批拒绝。新卷默认保密，教师可通过 `allowPublished: true` 授权本卷使用已公开题，详见[公开冲突检查](teaching-question-bank.md#公开冲突检查)。 |
 | `GET /courses/{courseId}/works` 与 `GET /works/{workId}` | 按主体返回分页列表及详情，附带当前版本。服务端生成学生可见字段，发布前隐藏评分、评语、参考答案及解析，发布后按题目公开设置返回答案与解析。 |
 | `POST /works/{workId}/submissions` | 本人作业从待提交进入待批阅。按服务端时间检查已开课、未结课且未超过截止时刻。保存答案、交卷时间和当时生效的截止时间。延期只修改同班同任务下仍待提交的作业。 |
 | `POST /assignments/{assignmentId}/deadline` | 使用任务版本检查并发修改，只延长当前有效名单中仍待提交者的截止时间，同时递增受影响的答卷版本。 |
-| `POST /works/{workId}/grades` 与 `POST /works/{workId}/publication` | 任课教师逐题给分和写评语，服务端计算总分。批阅后进入待发布，显式发布后进入已发布，分别记录操作人、时间和版本。 |
+| `POST /works/{workId}/grades` 与 `POST /works/{workId}/publication` | 任课教师逐题给分和写评语，服务端计算总分。批阅后进入待发布，显式发布后进入已发布，分别记录操作人、时间和版本。发布参考答案或解析前会重新核对其他可提交的保密试卷。 |
 | `GET /receipts/{requestId}` | 在当前主体范围内返回命令结果、目标编号、版本和提交时间。回执不保存整份答案供查询。 |
 | `GET /courses/{courseId}/learning` | 页面通过 `section=questions`、`quiz` 或 `resources` 分区读取。问答按页返回，可用 `questionId` 定位。教师可读当前学生提交给课程的问答，待回复优先。学生只读本人。 |
 | `POST /courses/{courseId}/questions` 与 `/replies` | 学生提交问题编号及正文。命中已发布标准问答即保存当时的回答，否则等待任课教师回复。同一学生在同班对相同待答问题只能提交一次。教师按版本回复，重复回复冲突。 |
-| `POST /courses/{courseId}/quiz-attempts` 与 `GET /courses/{courseId}/quiz-history` | 仅学生本人提交题号、题目版本、所选序号和上次记录版本。服务端从练习题库判分并保存本次题面、选项、答案和解析。首次作答前不返回答案。历史按时间倒序分页。 |
+| `POST /courses/{courseId}/quiz-attempts` 与 `GET /courses/{courseId}/quiz-history` | 仅学生本人提交题号、题目版本、上次记录版本和作答。新版使用 `format: 2` 与 `answer`，旧单选保留 `selected`。服务端按题库版本判定，首次作答前不返回答案。历史按时间倒序分页，指定复测标记 `retest: true`。 |
 | `POST /courses/{courseId}/resource-progress` | 使用资源编号、内容版本和进度版本保存更高的整数百分比。首次写入的预期版本为 0，达到 100 时标记本版完成。 |
 | `GET /courses/{courseId}/study` | `view=summary` 返回学情汇总，`view=timeline` 同时返回学习时间线、实验成果和个人干预指标。教师可查全班或在明细模式下按 `studentId` 选择学生，学生只读本人。 |
 | `GET /courses/{courseId}/alerts` | 任课教师按当前名单读取预警，可用 `search`、`rule`、`stage` 和 `page` 筛选。指定 `studentId` 时返回该生的当前状态和按时间倒序分页的处置记录。 |
@@ -106,7 +106,7 @@
 | 根路径 `GET` 和 `GET /{itemId}` | 支持分页及按 `interventionId` 筛选。列表带统计，详情按权限返回固定的资料、复测和反馈。学生只能查看自己的任务。 |
 | 根路径 `POST` | 提交批次编号、`rosterVersion`、`kind`、`message`，可附 `resource` 和 `quiz` 的编号与版本。明确指定 `studentId` 或 `wholeClass: true`，二选一。跟进必须同时提供原记录 `parentId` 和对应学生编号。 |
 | `POST /receive` 和 `POST /study` | 依次确认收到和完成学习。提交 `itemId` 与 `expectedRevision`，初始版本为 1，每步成功后增加 1。 |
-| `POST /retest` | 在任务编号与版本之外提交所选序号 `selected` 及同版试题的 `expectedAttemptRevision`。题面和评分依据固定在发送时。服务端在一个事务中写入自测历史、关联复测结果并递增任务版本。 |
+| `POST /retest` | 在任务编号与版本之外提交同版试题的 `expectedAttemptRevision` 和作答。新版用 `format: 2` 与 `answer`，旧单选用 `selected`。题面和评分依据固定在发送时。服务端在一个事务中写入自测历史、关联复测结果并递增任务版本。 |
 | `POST /feedback` | 任务编号、预期版本和 `feedback`。反馈和干预消息均为 1～1000 个字符。不能越过已指定的复测或覆盖已经提交的反馈。 |
 
 页面通过课程列表中的 `pendingInterventions` 显示本人的待反馈数。当前在班的学生本人和该班当前任课教师可以查阅对应记录。调班、停用和解绑后，查询、重试及回执核对都重新检查权限。历史记录留在原教学班，不向新班开放。

@@ -1,6 +1,7 @@
 import type {Intervention,InterventionEffect,Interventions,InterventionSummary,TeachingCourse} from '../../shared/teaching-api';
 import {displayTime} from './Forms';
 import {Pagination} from './Learning';
+import {PracticeAnswer,PracticeFeedback,PracticeSnapshot,practiceDraft} from './PracticeAnswer';
 import type {AlertFocus,Fields,InterventionFocus,Sync,Target} from './use-journal';
 
 type Listing={view:'index';page:number;batch?:string};
@@ -150,7 +151,7 @@ export function Compose({data,course,route,parent,sync,navigate,alertCurrent,ret
      }}>
       <option value="">不指定复测</option>
       {f.指定复测&&!question&&<option disabled value={f.指定复测}>原题目已不可用</option>}
-      {data.quizzes.map(q=><option key={q.id} value={q.id}>{q.point} · {q.question}</option>)}
+      {data.quizzes.map(q=><option key={q.id} value={q.id}>{q.point} · {q.type&&q.type+' · '}{q.question}</option>)}
      </select></label>
     </div>
     {matchingQuizzes.length>1&&!question&&<p>此知识点有多道练习，请选择指定复测题。留空则不安排复测。</p>}
@@ -184,23 +185,19 @@ function NextStep({item,sync}:{item:Intervention;sync:Sync}){
  if(item.point!==undefined&&!item.retestedAt){
   if(!quiz)return <p role="alert">暂时无法读取指定复测题，请刷新核对。</p>;
   const current=fields.作答版本===String(quiz.attemptRevision);
-  const selected=current?quiz.options.indexOf(fields.我的选择):-1;
+  const draft=practiceDraft(quiz,current?fields:{});
   return <form onSubmit={e=>{
    e.preventDefault();
-   if(busy||selected<0)return;
-   void sync.send(target,fields,{courseId,kind:'retest',body:{...step,selected,expectedAttemptRevision:quiz.attemptRevision}});
+   if(busy||!draft.submission)return;
+   void sync.send(target,fields,{courseId,kind:'retest',body:{...step,...draft.submission,expectedAttemptRevision:quiz.attemptRevision}});
   }}>
    <h3>指定复测</h3>
    <p>请在此处提交。自主测验中的作答不会计为本次复测。</p>
-   {!current&&row&&<p role="alert">这道题有新的作答记录，请核对后重新选择。</p>}
-   <fieldset>
-    <legend>{quiz.question}</legend>
-    {quiz.options.map((option,i)=><label className="rt-choice" key={i}>
-     <input type="radio" name="retest" required checked={selected===i}
-      onChange={()=>sync.edit(target,{我的选择:option,作答版本:String(quiz.attemptRevision)})}/>{option}
-    </label>)}
-   </fieldset>
-   <button className="rt-primary" disabled={busy||selected<0}>提交复测</button>
+   {'type' in quiz&&quiz.type&&<small>{quiz.type} · 题目版本 {quiz.version}</small>}
+   {!current&&row&&<p role="alert">这道题有新的作答记录，请核对后重新作答。</p>}
+   <PracticeAnswer draft={draft} index={1} disabled={!!row?.attempt||!sync.ready}
+    edit={answer=>sync.edit(target,{...answer,作答版本:String(quiz.attemptRevision)})}/>
+   <button className="rt-primary" disabled={busy||!draft.submission}>提交复测</button>
   </form>;
  }
  const feedback=fields.学习反馈??'';
@@ -240,9 +237,8 @@ export function InterventionDetail({item,teacher,course,sync,navigate,from}:Cont
   </div>}
   {quiz?.result&&<div className="rt-feedback">
    <strong>{quiz.question}</strong>
-   <p>复测选择　{quiz.options[quiz.result.selected]}</p>
-   <p>正确答案　{quiz.options[quiz.result.correct]}</p>
-   {quiz.result.explanation&&<p className="rt-copy">解析　{quiz.result.explanation}</p>}
+   {'type' in quiz&&quiz.type&&<PracticeSnapshot q={quiz}/>}
+   <PracticeFeedback q={quiz} result={quiz.result} retest/>
   </div>}
   {item.feedback&&<div className="rt-feedback"><h3>学习反馈</h3><p className="rt-copy">{item.feedback}</p></div>}
   {!open&&<p>课程进行期间可更新学习记录或发起跟进。</p>}

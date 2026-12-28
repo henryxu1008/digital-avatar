@@ -1,6 +1,7 @@
 import type {Pool,PoolClient} from 'pg';
 import type {Me,TeachingCourse,WorkDetail,WorksPage,WorkSummary} from '../../shared/teaching-api.ts';
 import {projectAssignmentItems,type PaperGrades,type PaperItem} from '../../shared/assignment-rules.ts';
+import {blockedAnswers,disclosed,type Face} from './disclosure.ts';
 import {account,authorizeCourse,identityCourses,authorizeWork,snapshot} from './db.ts';
 import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
 export {study} from './study.ts';
@@ -20,13 +21,18 @@ export function me(pool:Pool,actor:Actor,structured=true):Promise<Me>{
   }
   if(actor.role==='教师端'&&courses.length){
    const result=await client.query<{course_id:number;id:string;version:number;question:string;
-    type:NonNullable<TeachingCourse['questions'][number]['type']>|null}>(`
-    SELECT course_id,id,version,question,definition->>'type' AS type FROM teaching.questions
-    WHERE course_id=ANY($1::int[]) AND enabled AND assignment_enabled AND NOT practice
-     AND ($2 OR definition IS NULL) ORDER BY course_id,id`,[courses.map(c=>c.course_id),structured]);
-   for(const {course_id,type,...question} of result.rows){
+    group_id:string;face:Face;type:NonNullable<TeachingCourse['questions'][number]['type']>|null}>(`
+    SELECT q.course_id,q.id,q.version,q.question,q.definition->>'type' AS type,c.group_id,
+     teaching.question_face(v.source) AS face FROM teaching.questions q JOIN teaching.courses c USING(course_id)
+     JOIN teaching.question_versions v USING(course_id,id,version)
+    WHERE q.course_id=ANY($1::int[]) AND q.enabled AND q.assignment_enabled
+     AND ($2 OR q.definition IS NULL) ORDER BY q.course_id,q.id`,[courses.map(c=>c.course_id),structured]);
+   const history=await disclosed(client,{iss:actor.iss,groups:[...new Set(courses.map(c=>c.group_id))]});
+   for(const {course_id,type,group_id,face,...question} of result.rows){
+    const disclosure=history([group_id],question.id,face)?.reason;
+    if(disclosure&&!structured)continue;
     const list=labels.get(course_id)??[];
-    list.push(type?{...question,type}:question);
+    list.push({...question,...(type?{type}:{}),...(disclosure?{disclosure}:{})});
     labels.set(course_id,list);
    }
   }
@@ -45,6 +51,7 @@ type WorkRow={
  due_at:Date|null;submitted_at:Date|null;score_units:number|null;
 };
 type DetailRow=WorkRow&{
+ allow_published:boolean|null;disclosure_groups:string[];
  items:PaperItem[];answers:Record<string,string>|null;grades:PaperGrades|null;
  comment:string|null;graded_at:Date|null;result_published_at:Date|null;
 };
@@ -85,17 +92,17 @@ export function listWorks(pool:Pool,actor:Actor,courseId:number,page:number,page
  });
 }
 
-export function getWork(pool:Pool,actor:Actor,workId:number):Promise<WorkDetail>{
- return snapshot(pool,async client=>(await readWork(client,actor,workId)).work);
+export function getWork(pool:Pool,actor:Actor,workId:number,structured=false):Promise<WorkDetail>{
+ return snapshot(pool,async client=>(await readWork(client,actor,workId,false,structured)).work);
 }
 
 // Registration and the normal detail endpoint must project the same paper.
 // During registration follow deadline edits' lock order: assignment, then work.
-export async function readWork(client:PoolClient,actor:Actor,workId:number,lock=false){
+export async function readWork(client:PoolClient,actor:Actor,workId:number,lock=false,structured=false){
   const course=await authorizeWork(client,actor,workId,lock);
   const student=actor.role==='学生端';
   const {rows}=await client.query<DetailRow>(`
-   SELECT ${summaryFields},a.items,w.answers,w.grades,w.comment,w.graded_at,w.result_published_at
+   SELECT ${summaryFields},a.items,a.allow_published,a.disclosure_groups,w.answers,w.grades,w.comment,w.graded_at,w.result_published_at
    ${visibleWorks} AND w.id=$3 ${lock?'FOR SHARE OF a FOR NO KEY UPDATE OF w':''}`,[course.course_id,student?actor.sub:null,workId]);
   const row=rows[0];
   if(!row)fail(404,'教学资源不存在。');
@@ -107,5 +114,12 @@ export async function readWork(client:PoolClient,actor:Actor,workId:number,lock=
    ...(showGrades&&row.graded_at?{gradedAt:row.graded_at.toISOString()}:{}),
    ...(published&&row.result_published_at?{publishedAt:row.result_published_at.toISOString()}:{})
   };
+  if(structured&&!student){
+   if(row.allow_published!==null)work.allowPublished=row.allow_published;
+   if(row.status==='待批阅'||row.status==='待发布'){
+    const blocked=await blockedAnswers(client,{iss:actor.iss,groups:row.disclosure_groups},row.items);
+    if(blocked.length)work.blockedAnswers=blocked;
+   }
+  }
   return {work,paperVersion:row.paper_version};
 }

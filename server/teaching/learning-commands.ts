@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from 'pg';
-import type {QuestionSource} from '../../shared/assignment-rules.ts';
+import type {PaperSource} from '../../shared/assignment-rules.ts';
+import {gradePractice} from './practice-grading.ts';
 import type {AskInput,LearningCommand,ProgressInput,QuizInput,Receipt,ReplyInput} from '../../shared/teaching-api.ts';
 import {fail,type Actor} from './context.ts';
 import {authorizeCourse,authorizeDiscussion,normalizeCourseQAQuestion,type CourseRow} from './db.ts';
@@ -46,9 +47,11 @@ async function reply(client:PoolClient,teacherId:string,courseId:number,{questio
  return {courseId,learningId:questionId,revision:rows[0].revision};
 }
 
-export async function practiceQuestion(client:PoolClient,courseId:number,id:string,version:number):Promise<QuestionSource>{
- const {rows}=await client.query<QuestionSource>(`
-  SELECT id,version,question,options,correct,explanation,point,material FROM teaching.questions
+export async function practiceQuestion(client:PoolClient,courseId:number,id:string,version:number):Promise<PaperSource>{
+ // A pre-015 instance can still write a legacy attempt during upgrade tests.
+ const {rows}=await client.query<PaperSource>(`
+  SELECT id,version,question,options,correct,explanation,point,material,to_jsonb(q)->'definition' AS definition
+  FROM teaching.questions q
   WHERE course_id=$1 AND id=$2 AND version=$3 AND enabled AND practice`,[courseId,id,version]);
  if(!rows.length)fail(409,'自测题已变更或停用，请刷新后核对。');
  return rows[0];
@@ -57,25 +60,41 @@ export async function practiceQuestion(client:PoolClient,courseId:number,id:stri
 // Both ordinary practice and a designated retest append to the same sequence.
 // The supplied question is either the active bank row or a server-side snapshot.
 export async function appendQuizAttempt(client:PoolClient,studentId:string,courseId:number,
- q:QuestionSource,selected:number,expectedRevision:number){
- if(!Number.isInteger(selected)||selected<0||selected>=q.options.length)fail(400,'请选择有效选项。');
+ q:PaperSource,submitted:number|{selected:number}|{format:2;answer:string},expectedRevision:number){
+ const response=typeof submitted==='number'?{selected:submitted}:submitted;
+ let fields:string,values:string,args:unknown[];
+ if(q.definition){
+  if(!('format' in response)||response.format!==2)fail(409,'此题需要新版自测页面，请刷新后核对。');
+  const grade=await gradePractice(client,q.definition,response.answer);
+  fields='rule_version,answer,expected_answer,graded_correct';
+  values='2,$11,$12,$13';
+  args=[grade.answer,grade.expectedAnswer,grade.isCorrect];
+ }else{
+  if(!('selected' in response))fail(409,'自测格式不一致，请刷新后核对。');
+  const {selected}=response;
+  if(!q.options||q.correct===null||!q.options[q.correct])fail(409,'自测题暂不能判定，请联系教师核对。');
+  if(!Number.isInteger(selected)||selected<0||selected>=q.options.length)fail(400,'请选择有效选项。');
+  fields='selected,correct,options';
+  values='$11,$12,$13::jsonb';
+  args=[selected,q.correct,JSON.stringify(q.options)];
+ }
  const {rows}=await client.query<{id:string;revision:number}>(`
   INSERT INTO teaching.quiz_attempts
-   (course_id,student_id,question_id,version,id,revision,selected,correct,question,options,explanation,point,material)
-  SELECT $1,$2,$3,$4,$5,latest.revision+1,$7,$8,$9,$10::jsonb,$11,$12,$13
+   (course_id,student_id,question_id,version,id,revision,question,explanation,point,material,${fields})
+  SELECT $1,$2,$3,$4,$5,latest.revision+1,$7,$8,$9,$10,${values}
   FROM (SELECT coalesce(max(revision),0) AS revision FROM teaching.quiz_attempts
     WHERE course_id=$1 AND student_id=$2 AND question_id=$3 AND version=$4) latest
   WHERE latest.revision=$6
   ON CONFLICT (course_id,student_id,question_id,version,revision) DO NOTHING RETURNING id,revision`,
-  [courseId,studentId,q.id,q.version,randomUUID(),expectedRevision,selected,q.correct,q.question,
-   JSON.stringify(q.options),q.explanation,q.point,q.material??null]);
+  [courseId,studentId,q.id,q.version,randomUUID(),expectedRevision,q.question,q.explanation,q.point,q.material??null,...args]);
  if(!rows.length)fail(409,'自测记录已更新，请刷新后核对。');
  return rows[0];
 }
 
-async function quiz(client:PoolClient,studentId:string,courseId:number,{questionId,version,selected,expectedRevision}:QuizInput){
+async function quiz(client:PoolClient,studentId:string,courseId:number,body:QuizInput){
+ const {questionId,version,expectedRevision}=body;
  const question=await practiceQuestion(client,courseId,questionId,version);
- const {revision}=await appendQuizAttempt(client,studentId,courseId,question,selected,expectedRevision);
+ const {revision}=await appendQuizAttempt(client,studentId,courseId,question,body,expectedRevision);
  return {courseId,learningId:questionId,version,revision};
 }
 

@@ -74,7 +74,7 @@ export async function alertEvidence(client:PoolClient,scope:Scope){
   ), latest AS (
    SELECT a.student_id,a.id,a.previous_id,a.previous_at,a.previous_correct,a.question_id,a.version,
     q.point,q.material,a.occurred_at,a.item_id,
-    coalesce(pre.selected<>pre.correct AND pre.created_at<=a.occurred_at,false) AS failed
+    coalesce(NOT pre.is_correct AND pre.created_at<=a.occurred_at,false) AS failed
    FROM ranked a JOIN teaching.questions q ON q.course_id=$1 AND q.id=a.question_id AND q.version=a.version
    LEFT JOIN teaching.interventions i ON i.id=a.item_id
    LEFT JOIN teaching.quiz_attempts pre ON pre.id=i.baseline_id

@@ -8,8 +8,6 @@ export type PaperSource={
  id:string;version:number;question:string;options:string[]|null;correct:number|null;definition?:BankQuestion|null;
  explanation:string;point:string;material?:string|null;
 };
-// Legacy practice and designated retest snapshots always have a single key.
-export type QuestionSource=PaperSource&{options:string[];correct:number};
 export type PaperItem=Omit<AssignmentItem,'max'|'answer'|'awarded'|'comment'|'releaseAnswer'>&{maxUnits:number};
 export type PaperGrades=Record<string,{awardedUnits:number;comment:string;releaseAnswer:boolean}>;
 
@@ -82,7 +80,7 @@ export function buildPaper(
   if(source&&(!q||source.id!==q.id||source.version!==q.version))return;
   if(q?.material&&!materials.includes(q.material))return;
   const bank=q?.definition;
-  if(bank&&(!bank.enabled||!bank.assignmentEnabled||bank.selfTestEnabled||paperVersion!==2))return;
+  if(bank&&(!bank.enabled||!bank.assignmentEnabled||paperVersion!==2))return;
   const question=q?q.question:x.question.trim();
   if(!question.trim()||question.length>6000)return;
   const base={id:nextId(),question,maxUnits,point:q?.point,sourceQuestion:q?{id:q.id,version:q.version}:undefined,

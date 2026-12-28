@@ -128,7 +128,8 @@ export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<
  const {data,users,classes}=validate(input);
  const {iss,revision,timeZone}=data,checksum=digest(data);
  return inTransaction(pool,async client=>{
-  const zone=await client.query<{versioned:boolean}>(`SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned
+  const zone=await client.query<{versioned:boolean;upgraded:boolean}>(`SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
+   to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded
    FROM pg_timezone_names WHERE name=$1`,[timeZone]);
   if(!zone.rows.length)fail(400,'学校时区无效。');
   const {versioned}=zone.rows[0];
@@ -146,7 +147,7 @@ export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<
     'SELECT external_id,course_id FROM teaching.courses WHERE iss=$1 AND external_id=ANY($2::text[])',[iss,externalIds]);
    return new Map(existing.rows.map(c=>[c.external_id,c.course_id]));
   }
-  const checkSeparation=versioned?await prepareBankSeparation(client,data):undefined;
+  const checkSeparation=versioned?await prepareBankSeparation(client,data,zone.rows[0].upgraded):undefined;
   await client.query('UPDATE teaching.schools SET timezone=$2,revision=$3,source_digest=$4 WHERE iss=$1',[iss,timeZone,revision,checksum]);
   await client.query('DELETE FROM teaching.course_teachers WHERE iss=$1',[iss]);
   await client.query('DELETE FROM teaching.class_members WHERE iss=$1',[iss]);

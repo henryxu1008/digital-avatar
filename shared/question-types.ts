@@ -5,8 +5,14 @@ import {z} from 'zod';
 // keys, just like existing submitted assignments, never the live bank index.
 export const quizTypes=['单选题','多选题','判断题','填空题','简答题','论述题','案例分析题','排序题','连线题','计算题','材料分析题'] as const;
 export const assignmentTypes=[...quizTypes,'其他'] as const;
-export function quizIsAutoGradable(type:string){
- return ['单选题','多选题','判断题','填空题','排序题','连线题','计算题'].includes(type);
+export const practiceTypes=['单选题','多选题','判断题','填空题','排序题','连线题','计算题'] as const;
+export function quizIsAutoGradable(type:string):type is typeof practiceTypes[number]{
+ return practiceTypes.some(t=>t===type);
+}
+export function isCalculationAnswer(value:string){
+ const input=value.trim();
+ const match=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e([+-]?\d+))?$/i.exec(input);
+ return input.length<=1000&&!!match&&Math.abs(Number(match[1]??0))<=10000&&Number.isFinite(Number(input));
 }
 const safe=z.string().refine(s=>!/[\u0000\ud800-\udfff]/u.test(s));
 const label=(limit:number)=>safe.trim().min(1).max(limit);
@@ -32,7 +38,6 @@ function validQuestion(q:BankQuestion){
  if(q.selfTestEnabled&&!quizIsAutoGradable(type))return false;
  // A mutable file name alone cannot supply the passage on a frozen paper.
  if(type==='材料分析题'&&q.material&&!q.materialText)return false;
- if(q.enabled&&q.selfTestEnabled&&(q.assignmentEnabled||q.type!=='单选题'||q.materialText))return false;
  const choices=type==='单选题'||type==='判断题'||type==='多选题';
  if((choices||type==='排序题')!==!!options||choices&&options!.length>6)return false;
  if(type!=='连线题'&&(matchingLeft||matchingRight)||type!=='计算题'&&q.tolerance!==undefined||
@@ -51,8 +56,7 @@ function validQuestion(q:BankQuestion){
   const rows=q.blankAnswers??(answer?[answer.split(/\r?\n/)]:[]);
   return blanks.safeParse(rows).success&&(q.blankCount===undefined||q.blankCount===rows.length);
  }
- if(type==='计算题')return !!answer&&answer.length<=1000&&
-  /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(answer)&&Number.isFinite(Number(answer));
+ if(type==='计算题')return !!answer&&isCalculationAnswer(answer);
  return !!answer;
 }
 // Upstream exports empty editor arrays and a redundant "correct" index

@@ -1,5 +1,5 @@
 import {z} from '@hono/zod-openapi';
-import {assignmentTypes,blanks,quizTypes} from './question-types.ts';
+import {assignmentTypes,blanks,practiceTypes,questionFaceSchema,quizTypes} from './question-types.ts';
 import {dailyActivity,experimentMetrics,interventionEffectSchema,interventionMetrics,summaryDay,timelineSchema} from './study-events.ts';
 export {interventionEffectSchema} from './study-events.ts';
 import {alertVersion,type AlertDecisionInput} from './teaching-alerts.ts';
@@ -36,7 +36,7 @@ const item=question.extend({
 const grade=z.strictObject({awarded:points,comment:text.max(2000),releaseAnswer:z.boolean()});
 const target=z.strictObject({courseId:id,rosterVersion:revision,bankVersion:revision});
 export const batchSchema=z.strictObject({
- paperVersion,kind:taskKind,
+ paperVersion,kind:taskKind,allowPublished:z.boolean().optional(),
  title:text.trim().min(1).max(120),dueAt:timestamp.optional(),
  targets:z.array(target).min(1).max(100),questions:z.array(question).min(1).max(100),
 }).openapi('BatchInput');
@@ -48,7 +48,8 @@ export const deadlineSchema=z.strictObject({expectedRevision:revision,dueAt:time
 const course=z.strictObject({
  id,name:z.string(),className:z.string(),term:z.string(),groupId:z.string(),phase:z.enum(['未开始','进行中','已结束']),
  rosterVersion:revision,bankVersion:revision,pendingInterventions:revision,
- questions:z.array(z.strictObject({id:z.string(),version:id,question:z.string(),type:z.enum(quizTypes).optional()})),
+ questions:z.array(z.strictObject({id:z.string(),version:id,question:z.string(),type:z.enum(quizTypes).optional(),
+  disclosure:z.enum(['practice','retest','feedback','legacy']).optional()})),
 });
 export const meSchema=z.strictObject({
  knowledgeManager:z.literal(true).optional(),
@@ -61,18 +62,27 @@ const work=z.strictObject({
 });
 export const listSchema=z.strictObject({items:z.array(work),total:z.number().int(),page:id,pageSize:id}).openapi('WorksPage');
 export const workSchema=work.extend({
+ allowPublished:z.boolean().optional(),blockedAnswers:z.array(z.string()).optional(),
  items:z.array(item),comment:z.string().optional(),gradedAt:timestamp.optional(),publishedAt:timestamp.optional(),
 }).openapi('WorkDetail');
 const labelId=text.min(1).max(128);
 const count=z.number().int().nonnegative();
 const page={courseId:id,page:id,pageSize:id,total:count};
-const quizFeedback={selected:count,correct:count,explanation:text,createdAt:timestamp};
-const quizContent={version:id,question:text,options:z.array(text),revision};
+const quizResult={selected:count,correct:count,explanation:text};
+const structuredResult={answer:text,expectedAnswer:text,isCorrect:z.boolean(),explanation:text};
+const quizFeedback={...quizResult,createdAt:timestamp};
+const structuredFeedback={...structuredResult,createdAt:timestamp};
+const quizContent={version:id,question:text,revision};
+const oldChoices={options:z.array(text)};
+const practiceFace={...questionFaceSchema.shape,type:z.enum(practiceTypes)};
+const currentQuiz={...quizContent,id:labelId,point:text,material:text.optional()};
+const quizSubmission={questionId:labelId,version:id,expectedRevision:revision};
+const response={format:z.literal(2),answer:text.min(1).max(6000)};
 export const askSchema=z.strictObject({questionId:z.uuid(),question:text.trim().min(1).max(300)}).openapi('AskInput');
 export const replySchema=z.strictObject({questionId:z.uuid(),expectedRevision:id,answer:text.trim().min(1).max(2000)}).openapi('ReplyInput');
-export const quizSchema=z.strictObject({
- questionId:labelId,version:id,expectedRevision:revision,selected:count.max(19),
-}).openapi('QuizInput');
+export const quizSchema=z.union([
+ z.strictObject({...quizSubmission,selected:count.max(19)}),z.strictObject({...quizSubmission,...response}),
+]).openapi('QuizInput');
 export const progressSchema=z.strictObject({
  resourceId:labelId,version:id,expectedRevision:revision,percent:id.max(100),
 }).openapi('ProgressInput');
@@ -82,15 +92,19 @@ export const learningSchema=z.strictObject({
   id:z.uuid(),studentId:text,studentName:text,question:text,askedAt:timestamp,revision:id,
   answer:text.optional(),answeredAt:timestamp.optional(),source:z.enum(['教师','标准问答','AI']).optional(),
  })),
- quizzes:z.array(z.strictObject({
-  ...quizContent,id:labelId,point:text,material:text.optional(),latest:z.strictObject(quizFeedback).optional(),
- })),
+ quizzes:z.array(z.union([
+  z.strictObject({...currentQuiz,...oldChoices,latest:z.strictObject(quizFeedback).optional()}),
+  z.strictObject({...currentQuiz,...practiceFace,latest:z.strictObject(structuredFeedback).optional()}),
+ ])),
  resources:z.array(z.strictObject({
   id:labelId,version:id,title:text,content:text,revision,percent:count.max(100),updatedAt:timestamp.optional(),
  })),
 }).openapi('Learning');
 export const quizHistorySchema=z.strictObject({
- ...page,items:z.array(z.strictObject({...quizContent,...quizFeedback,questionId:labelId})),
+ ...page,items:z.array(z.union([
+  z.strictObject({...quizContent,...oldChoices,...quizFeedback,questionId:labelId,retest:z.literal(true).optional()}),
+  z.strictObject({...quizContent,...practiceFace,...structuredFeedback,questionId:labelId,retest:z.literal(true).optional()}),
+ ])),
 }).openapi('QuizHistory');
 const interventionKind=z.enum(['复习资料','定向答疑']);
 const reference=z.strictObject({id:labelId,version:id});
@@ -102,9 +116,10 @@ export const interveneSchema=z.strictObject({
 const step={itemId:z.uuid(),expectedRevision:id};
 export const receiveSchema=z.strictObject(step).openapi('ReceiveInput');
 export const learnSchema=z.strictObject(step).openapi('LearnInput');
-export const retestSchema=z.strictObject({
- ...step,selected:count.max(19),expectedAttemptRevision:revision,
-}).openapi('RetestInput');
+const retest={...step,expectedAttemptRevision:revision};
+export const retestSchema=z.union([
+ z.strictObject({...retest,selected:count.max(19)}),z.strictObject({...retest,...response}),
+]).openapi('RetestInput');
 export const feedbackSchema=z.strictObject({...step,feedback:note}).openapi('FeedbackInput');
 const interventionSummary=z.strictObject({
  id:z.uuid(),interventionId:z.uuid(),courseId:id,revision:id,studentId:labelId,studentName:text,
@@ -118,14 +133,15 @@ const materialRef=reference.extend({title:text});
 const quizRef=reference.extend({question:text,point:text});
 export const interventionsSchema=z.strictObject({
  ...page,items:z.array(interventionSummary),effect:interventionEffectSchema,
- students:z.array(z.strictObject({id:labelId,name:text})),resources:z.array(materialRef),quizzes:z.array(quizRef),
+ students:z.array(z.strictObject({id:labelId,name:text})),resources:z.array(materialRef),
+ quizzes:z.array(quizRef.extend({type:z.enum(practiceTypes).optional()})),
 }).openapi('Interventions');
 export const interventionSchema=interventionSummary.extend({
  resource:materialRef.extend({content:text}).optional(),
- quiz:quizRef.extend({
-  options:z.array(text),attemptRevision:revision,
-  result:z.strictObject({selected:count,correct:count,explanation:text}).optional(),
- }).optional(),
+ quiz:z.union([
+  quizRef.extend({...oldChoices,attemptRevision:revision,result:z.strictObject(quizResult).optional()}),
+  quizRef.extend({...practiceFace,attemptRevision:revision,result:z.strictObject(structuredResult).optional()}),
+ ]).optional(),
 }).openapi('Intervention');
 const metrics={
  assigned:count,submitted:count,published:count,average:z.number().nullable(),questions:count,

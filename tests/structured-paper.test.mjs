@@ -49,7 +49,7 @@ test('the bank contract and answer shapes reject ambiguous values and tolerate u
  const typed=type=>bank.find(q=>q.type===type);
  for(const [type,fields] of [
   ['多选题',{correctAnswers:[0,0]}],['判断题',{options:['对','错']}],['排序题',{correctAnswers:[1,2]}],
-  ['连线题',{correctAnswers:[1,1]}],['填空题',{blankCount:1}],['单选题',{selfTestEnabled:true}],
+  ['连线题',{correctAnswers:[1,1]}],['填空题',{blankCount:1}],['简答题',{selfTestEnabled:true}],
   ['材料分析题',{materialText:undefined}],['其他',{}],['计算题',{tolerance:-1}],['计算题',{answer:'Infinity'}],['计算题',{answer:'1,25'}],
  ])assert.equal(bankQuestionSchema.safeParse({...typed(type),type,...fields}).success,false,type);
  const clean=bankQuestionSchema.parse({...typed('论述题'),correct:0,options:[],matchingLeft:[],matchingRight:[],correctAnswers:[]});
@@ -135,6 +135,13 @@ test('both sections receive one frozen 12-type assessment, with explicit formats
  const waiting=await call(S,path);
  assert.equal(waiting.status,'待发布');
  for(const q of waiting.items)hidden(q);
+ await call(T,path+'/publication',{expectedRevision:current.revision+1},409);
+ for(const [actor,section] of [['S002',courseId],['S003',otherCourseId]]){
+  const task=(await call(actor,'/courses/'+section+'/works')).items[0];
+  const otherPaper=await call(actor,'/works/'+task.id);
+  await call(actor,'/works/'+task.id+'/submissions',{paperVersion:2,expectedRevision:otherPaper.revision,
+   answers:Object.fromEntries(otherPaper.items.map(q=>[q.id,answerFor(q)]))});
+ }
  await call(T,path+'/publication',{expectedRevision:current.revision+1});
  const published=await call(S,path);
  assert.equal(published.score,91);

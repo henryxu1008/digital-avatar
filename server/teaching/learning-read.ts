@@ -1,4 +1,6 @@
 import type {Pool,PoolClient} from 'pg';
+import type {BankQuestion} from '../../shared/question-types.ts';
+import {practiceFace} from './practice-grading.ts';
 import type {Learning,QuizHistory} from '../../shared/teaching-api.ts';
 import {authorizeCourse,roster,snapshot} from './db.ts';
 import {fail,type Actor} from './context.ts';
@@ -7,8 +9,21 @@ type Discussion={
  id:string;student_id:string;student_name:string;question:string;asked_at:Date;revision:number;
  answer:string|null;answered_at:Date|null;source:'教师'|'标准问答'|'AI'|null;
 };
-type Feedback={selected:number;correct:number;explanation:string;created_at:Date};
-type Quiz={question_id:string;version:number;revision:number;question:string;options:string[]};
+type Feedback={
+ selected:number|null;correct:number|null;answer:string|null;expected_answer:string|null;
+ is_correct:boolean;explanation:string;created_at:Date;
+};
+type Quiz={question_id:string;version:number;revision:number;question:string;options:string[]|null;definition:BankQuestion|null};
+
+function legacyFeedback(q:Feedback){
+ return {selected:q.selected!,correct:q.correct!,explanation:q.explanation,createdAt:q.created_at.toISOString()};
+}
+function structuredFeedback(q:Feedback&Quiz){
+ // A single-choice definition imported in 015 may have been answered with
+ // legacy indices. Only this exact version can map them onto displayed text.
+ return {answer:q.answer??q.options![q.selected!],expectedAnswer:q.expected_answer??q.options![q.correct!],
+  isCorrect:q.is_correct,explanation:q.explanation,createdAt:q.created_at.toISOString()};
+}
 type Resource={
  id:string;version:number;title:string;content:string;revision:number;percent:number;updated_at:Date|null;
 };
@@ -20,25 +35,28 @@ const discussions=`
  WHERE d.course_id=$1 AND ($2::text IS NOT NULL OR d.gateway_request_id IS NULL)
   AND ($3::uuid IS NULL OR d.id=$3)`;
 
-async function quizzesFor(client:PoolClient,courseId:number,studentId:string|null):Promise<Learning['quizzes']>{
- type CurrentQuiz=Quiz&{point:string;material:string|null}&Partial<Feedback>;
- // Never select a bank answer here. Only a completed attempt by this student
- // on this version can supply feedback. Teachers have no attempt in this view.
+async function quizzesFor(client:PoolClient,courseId:number,studentId:string|null,modern:boolean):Promise<Learning['quizzes']>{
+ type CurrentQuiz=Quiz&{point:string;material:string|null}&Feedback;
+ // practiceFace projects the question without keys. Only the student's
+ // completed attempt on this exact version can supply visible feedback.
  const {rows}=await client.query<CurrentQuiz>(`
-  SELECT q.id AS question_id,q.version,q.question,q.options,q.point,q.material,
-   coalesce(a.revision,0) AS revision,a.selected,a.correct,a.explanation,a.created_at
+  SELECT q.id AS question_id,q.version,q.question,q.options,q.point,q.material,q.definition,
+   coalesce(a.revision,0) AS revision,a.selected,a.correct,a.explanation,a.created_at,a.answer,a.expected_answer,a.is_correct
   FROM teaching.questions q
   LEFT JOIN LATERAL (
-   SELECT revision,selected,correct,explanation,created_at FROM teaching.quiz_attempts
+   SELECT revision,selected,correct,explanation,created_at,answer,expected_answer,is_correct FROM teaching.quiz_attempts
    WHERE course_id=q.course_id AND student_id=$2 AND question_id=q.id AND version=q.version
    ORDER BY revision DESC LIMIT 1
   ) a ON true
-  WHERE q.course_id=$1 AND q.enabled AND q.practice ORDER BY q.id`,[courseId,studentId]);
- return rows.map(q=>({
-  id:q.question_id,version:q.version,question:q.question,options:q.options,point:q.point,revision:q.revision,
-  ...(q.material?{material:q.material}:{}),
-  ...(q.created_at?{latest:{selected:q.selected!,correct:q.correct!,explanation:q.explanation!,createdAt:q.created_at.toISOString()}}:{})
- }));
+  WHERE q.course_id=$1 AND q.enabled AND q.practice AND ($3 OR q.definition IS NULL)
+  ORDER BY q.id`,[courseId,studentId,modern]);
+ return rows.map(q=>{
+  const base={id:q.question_id,version:q.version,question:q.question,point:q.point,revision:q.revision,
+   ...(q.material?{material:q.material}:{})};
+  return q.definition?
+   {...base,...practiceFace(q.definition),...(q.created_at?{latest:structuredFeedback(q)}:{})}:
+   {...base,options:q.options!,...(q.created_at?{latest:legacyFeedback(q)}:{})};
+ });
 }
 
 async function resourcesFor(client:PoolClient,courseId:number,studentId:string|null):Promise<Learning['resources']>{
@@ -77,34 +95,42 @@ async function questionsFor(client:PoolClient,courseId:number,studentId:string|n
 }
 
 export function learning(pool:Pool,actor:Actor,courseId:number,page:number,pageSize:number,questionId?:string,
- section?:'questions'|'quiz'|'resources'):Promise<Learning>{
+ section?:'questions'|'quiz'|'resources',modern=true):Promise<Learning>{
  return snapshot(pool,async client=>{
   await authorizeCourse(client,actor,courseId,false);
   const studentId=actor.role==='学生端'?actor.sub:null;
   if(questionId&&section&&section!=='questions')fail(400,'问题编号仅用于答疑查询。');
   const {total,questions}=!section||section==='questions'?
    await questionsFor(client,courseId,studentId,page,pageSize,questionId):{total:0,questions:[]};
-  const quizzes=!section||section==='quiz'?await quizzesFor(client,courseId,studentId):[];
+  const quizzes=!section||section==='quiz'?await quizzesFor(client,courseId,studentId,modern):[];
   const resources=!section||section==='resources'?await resourcesFor(client,courseId,studentId):[];
   return {courseId,page,pageSize,total,questions,quizzes,resources};
  });
 }
 
-export function quizHistory(pool:Pool,actor:Actor,courseId:number,page:number,pageSize:number):Promise<QuizHistory>{
+export function quizHistory(pool:Pool,actor:Actor,courseId:number,page:number,pageSize:number,modern=true):Promise<QuizHistory>{
  if(actor.role!=='学生端')fail(404,'教学资源不存在。');
  return snapshot(pool,async client=>{
   await authorizeCourse(client,actor,courseId,false);
   const where='FROM teaching.quiz_attempts WHERE course_id=$1 AND student_id=$2';
   const params=[courseId,actor.sub];
-  const count=await client.query<{total:number}>(`SELECT count(*)::int AS total ${where}`,params);
-  const {rows}=await client.query<Quiz&Feedback>(`
-   SELECT question_id,version,question,options,selected,correct,explanation,created_at,revision
-   ${where} ORDER BY created_at DESC,seq DESC LIMIT $3 OFFSET $4`,[...params,pageSize,(page-1)*pageSize]);
-  return {
-   courseId,page,pageSize,total:count.rows[0].total,
-   items:rows.map(({question_id,created_at,...attempt})=>({
-    ...attempt,questionId:question_id,createdAt:created_at.toISOString()
-   }))
-  };
+  const {rows:[count]}=await client.query<{total:number;structured:boolean}>(
+   `SELECT count(*)::int AS total,bool_or(rule_version=2) AS structured ${where}`,params);
+  if(!modern&&count.structured)fail(409,'自测历史含新版题型，请升级教学页面后查看。');
+  const {rows}=await client.query<Quiz&Feedback&{retest:boolean}>(`
+   SELECT a.question_id,a.version,a.question,a.options,a.selected,a.correct,a.explanation,a.created_at,a.revision,
+    a.answer,a.expected_answer,a.is_correct,v.definition,i.attempt_id IS NOT NULL AS retest
+   FROM (SELECT * ${where} ORDER BY created_at DESC,seq DESC LIMIT $3 OFFSET $4) a
+   LEFT JOIN teaching.question_versions v
+    ON (v.course_id,v.id,v.version)=(a.course_id,a.question_id,a.bank_version)
+   LEFT JOIN teaching.interventions i ON i.attempt_id=a.id
+   ORDER BY a.created_at DESC,a.seq DESC`,[...params,pageSize,(page-1)*pageSize]);
+  return {courseId,page,pageSize,total:count.total,items:rows.map(q=>{
+   const base={questionId:q.question_id,version:q.version,question:q.question,revision:q.revision,
+    ...(modern&&q.retest?{retest:true as const}:{})};
+   return q.definition?
+    {...base,...practiceFace(q.definition),...structuredFeedback(q)}:
+    {...base,options:q.options!,...legacyFeedback(q)};
+  })};
  });
 }

@@ -4,6 +4,8 @@ import {fileURLToPath} from 'node:url';
 import {Pool} from 'pg';
 import {z} from 'zod';
 import {questionIdentity} from '../../shared/question-identity.ts';
+import {quizIsAutoGradable} from '../../shared/question-types.ts';
+import {disclosureIndex,protectedQuestions,disclosed} from './disclosure.ts';
 import {snapshot} from './db.ts';
 import {assignmentUse,practiceUse,versionIssue,type CurrentQuestion} from './question-bank.ts';
 import {importedQuestionSchema} from './roster.ts';
@@ -25,11 +27,7 @@ function inputIssue(q:Record<string,unknown>){
  if(q.type==='连线题'&&[q.matchingLeft,q.matchingRight,q.correctAnswers].some(values=>
   Array.isArray(values)&&new Set(values.map(v=>typeof v==='string'?v.trim():v)).size!==values.length))
   return '连线项或对应下标重复，必须一一对应。';
- if(q.selfTestEnabled===true){
-  if(q.assignmentEnabled===true)return '作业和自测暂不能同时开放。';
-  if(q.type!=='单选题')return '当前自测只支持单选题。';
-  if(q.materialText)return '当前自测不支持内嵌材料正文。';
- }
+ if(q.selfTestEnabled===true&&(!q.type||!quizIsAutoGradable(String(q.type))))return '自测只支持可自动判定的七种题型。';
 }
 
 // This is an issuer-scoped, read-only inspection, usable before migration 015.
@@ -39,8 +37,9 @@ export async function preflightQuestionBank(pool:Pool,iss:string,input?:unknown)
  const proposed=input===undefined?undefined:school.safeParse(input);
  if(proposed&&(!proposed.success||proposed.data.iss!==iss))throw Error('请核对校方快照格式和学校来源。');
  return snapshot(pool,async client=>{
-  const {rows:[{versioned}]}=await client.query<{versioned:boolean}>(
-   "SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned");
+  const {rows:[{versioned,upgraded}]}=await client.query<{versioned:boolean;upgraded:boolean}>(
+   `SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
+    to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded`);
   const {rows}=await client.query<Stored>(`
    SELECT c.external_id AS "externalId",c.group_id AS "groupId",c.materials,c.linked,q.id,q.version,q.practice,q.enabled,
     ${versioned?'v.definition,v.source':"NULL AS definition,jsonb_strip_nulls(to_jsonb(q)-'course_id'-'enabled') AS source"}
@@ -81,6 +80,9 @@ export async function preflightQuestionBank(pool:Pool,iss:string,input?:unknown)
    FROM teaching.assignments a JOIN courses c USING(course_id) CROSS JOIN LATERAL jsonb_array_elements(a.items) item`,[iss]);
   for(const row of history.rows)compare(row.group_id,row.face,row,reason=>
    issues.push({course:row.external_id,id:row.id??'历史试卷',level:'review',reason}));
+  const pending=disclosureIndex(upgraded?await protectedQuestions(client,iss):[]);
+  const groups=new Set([...rows,...proposed?.data.courses??[]].map(c=>c.groupId));
+  const published=upgraded?await disclosed(client,{iss,groups:[...groups]}):undefined;
   function inspect(course:Course,raw:unknown,index:number,incoming=false){
    const value=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
    const id=typeof value.id==='string'?value.id.trim():'#'+(index+1);
@@ -99,8 +101,16 @@ export async function preflightQuestionBank(pool:Pool,iss:string,input?:unknown)
    }
    const activating=incoming&&q.enabled&&course.linked!==false&&
     (!old?.enabled||!old.linked||old.version!==q.version||old.groupId!==course.groupId);
-   compare(course.groupId,q,{id,practice:practiceUse(q),assignment:assignmentUse(q)},
-    (message,level)=>note(message,activating?level:'review'));
+   const practice=practiceUse(q),assignment=assignmentUse(q);
+   if(practice&&assignment)note('双用途题开放后学生可见答案，仅可用于允许已公开题的任务。','review');
+   if(incoming&&practice&&q.enabled&&course.linked!==false&&pending([course.groupId],id,q))
+    note('仍有可提交的保密试卷，不能启用自测。');
+   const exposed=published?.([course.groupId],id,q);
+   if(assignment&&!practice&&exposed){
+    const blocked=activating&&exposed.reason!=='feedback'&&exposed.source_id!==id;
+    note('题目存在用途交叉或公开历史，请核对来源和任务公开范围。',blocked?'blocked':'review');
+   }
+   compare(course.groupId,q,{id,practice,assignment},message=>note(message,'review'));
   }
   rows.forEach((row,index)=>inspect(row,{...row.source,enabled:row.enabled},index));
   let count=0;
