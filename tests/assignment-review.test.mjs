@@ -5,6 +5,8 @@ import {
  assignmentReviewItems,hasObjectiveReference,matchesAssignmentQuestion,parseAssignmentQuestion,parseAssignmentAdvice,
 } from '../shared/assignment-review.mjs';
 import {assignmentTypes} from '../shared/question-types.ts';
+import {buildPaper,formatItemAnswer,projectAssignmentItems} from '../shared/assignment-rules.ts';
+import {gradePractice} from '../server/teaching/practice-grading.ts';
 import {reviewBatches} from '../src/remote-teaching/assignment-advice.ts';
 
 const first=randomUUID(),second=randomUUID(),third=randomUUID();
@@ -111,6 +113,66 @@ test('old receipt inputs keep the exact serialized fields and order, including f
   '"options":["甲","乙","[已隐去]"],"referenceAnswer":"甲和乙","answer":"乙、甲"},'+
   '{"itemId":"'+third+'","type":"填空题","question":"写两个词","max":30,"answer":"[\\"一\\",\\"二\\"]"}]}');
  assert.equal(JSON.stringify(parseAssignmentQuestion(payload)),payload);
+});
+
+test('delimiters inside choices, steps, pairs or blanks never collapse a different response into the key',async()=>{
+ const cases=[
+  ['多选题',{options:['甲','乙','甲、乙'],correctAnswers:[0,1]},['甲','乙'],['甲、乙']],
+  ['多选题',{options:['甲','乙','甲、乙'],correctAnswers:[2]},['甲、乙'],['甲','乙']],
+  ['排序题',{options:['甲','甲 → 甲'],correctAnswers:[0,1]},['甲','甲 → 甲'],['甲 → 甲','甲']],
+  ['连线题',{matchingLeft:['甲','乙'],matchingRight:['丙','丙；乙 → 丙'],correctAnswers:[0,1]},
+   ['丙','丙；乙 → 丙'],['丙；乙 → 丙','丙']],
+  ['填空题',{blankAnswers:[['甲；乙','私有别名'],['丙']]},['甲；乙','丙'],['甲','乙；丙']],
+ ];
+ for(const [type,fields,right,wrong] of cases){
+  const q={type,id:'bank',version:1,question:'练习',point:'要点',enabled:true,
+   assignmentEnabled:true,selfTestEnabled:true,explanation:'解析',...fields};
+  const paper=buildPaper([{max:100,question:'',sourceQuestion:{id:q.id,version:1}}],[],
+   ()=>({...q,definition:q}),randomUUID,2);
+  const item=paper[0];
+  const previews=[];
+  for(const response of [right,wrong]){
+   const answer=JSON.stringify(response),answers={[item.id]:answer};
+   const result=await gradePractice(null,q,answer);
+   assert.equal(result.isCorrect,response===right,type);
+   const items=projectAssignmentItems(paper,answers,null,false,false),submitted={...work,items};
+   assert.equal(items[0].referenceAnswer,result.expectedAnswer);
+   const preview=assignmentReviewItems(submitted)[0],payload=encode([preview]);
+   assert.equal(preview.answer,formatItemAnswer(items[0],answer));
+   assert.equal(preview.referenceAnswer,items[0].referenceAnswer);
+   assert.equal(preview.answer===preview.referenceAnswer,response===right,type);
+   assert.ok(matchesAssignmentQuestion(submitted,payload),type);
+   assert.doesNotMatch(payload,/私有别名|blankAnswers|answerKey/);
+   previews.push(preview);
+   const student=projectAssignmentItems(paper,answers,{[item.id]:{releaseAnswer:true}},false,true);
+   assert.doesNotMatch(JSON.stringify(student),/私有别名|blankAnswers|answerKey|referenceAnswer/);
+  }
+  assert.notEqual(previews[0].answer,previews[1].answer,type);
+  assert.deepEqual(item.answerKey,right);
+ }
+});
+
+test('manual keys preserve embedded quotes and separators, but stay private even after release',()=>{
+ const rows=[
+  {type:'排序题',options:['甲 → 甲','甲']},
+  {type:'连线题',matchingLeft:['甲','乙'],matchingRight:['一；乙 → 一','一']},
+  {type:'填空题',blankCount:2,blankAnswers:[['"甲；乙"','备用答法'],['丙']]}
+ ];
+ for(const row of rows){
+  const key=row.options??row.matchingRight??row.blankAnswers.map(values=>values[0]);
+  const paper=buildPaper([{...row,max:100,question:'请作答'}],[],()=>{},randomUUID,2);
+  const [{id,answerKey}]=paper;
+  assert.deepEqual(answerKey,key);
+  const answers={[id]:JSON.stringify(key)},grades={[id]:{awardedUnits:10000,releaseAnswer:true}};
+  const [visible]=projectAssignmentItems(paper,answers,grades,true,true);
+  assert.equal(visible.referenceAnswer,formatItemAnswer(visible,visible.answer));
+  assert.notEqual(visible.referenceAnswer,formatItemAnswer(visible,JSON.stringify([...key].reverse())));
+  assert.doesNotMatch(JSON.stringify(visible),/answerKey|blankAnswers|备用答法/);
+  const [{answer}]=assignmentReviewItems({...work,items:[visible]});
+  assert.equal(answer,visible.referenceAnswer);
+ }
+ const legacy=[{id:first,type:'多选题',question:'旧版',options:['甲','乙','甲、乙'],referenceAnswer:'甲、乙',maxUnits:10000}];
+ assert.equal(projectAssignmentItems(legacy,null,null,false,false)[0].referenceAnswer,'甲、乙');
 });
 
 const structured={...work,paperVersion:2,items:[

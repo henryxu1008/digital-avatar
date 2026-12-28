@@ -1,13 +1,14 @@
 import type {PoolClient} from 'pg';
 import {questionIdentity} from '../../shared/question-identity.ts';
 import type {PaperItem,PaperGrades} from '../../shared/assignment-rules.ts';
-import type {RosterSnapshot} from './roster.ts';
+import type {ImportedQuestion,RosterSnapshot} from './roster.ts';
+import type {BankIssue,PriorDisclosure} from './upstream-bank.ts';
 import {assignmentUse,practiceUse} from './question-bank.ts';
 import {fail} from './context.ts';
 
 export type Face=Parameters<typeof questionIdentity>[0];
 type Reason='practice'|'retest'|'feedback'|'legacy';
-type Evidence={groups:string[];source_id:string|null;face:Face;reason:Reason};
+type Evidence={groups:string[];source_id:string|null;face:Face;reason:Reason;external_id?:string};
 type Scope={iss:string;groups:string[]};
 const key=(group:string,value:string)=>JSON.stringify([group,value]);
 const conflict='同一课程组仍有可提交的保密试卷，暂不能公开相同题目的答案。';
@@ -97,28 +98,107 @@ export async function checkRetestDisclosure(client:PoolClient,courseId:number,
   [courseId,groups,q.id,q.version,JSON.stringify(face)]);
 }
 
-// Before changing section membership, remember which single-use definitions
-// are being added. Legacy aliases must not silently convert a private bank
-// into practice. Explicit dual-use and revised sources follow the checks below.
-export async function prepareBankSeparation(client:PoolClient,{iss,courses}:RosterSnapshot,upgraded:boolean){
- if(!upgraded){
-  if(courses.some(c=>c.questions.some(q=>'type' in q&&q.enabled&&q.selfTestEnabled&&
-   (q.assignmentEnabled||q.type!=='单选题'||q.materialText))))fail(409,'请先应用新版自测迁移。');
-  return;
+type ProposedCourse={externalId:string;groupId:string;linked?:boolean;questions:ImportedQuestion[]};
+type Roster=Pick<RosterSnapshot,'accounts'|'classes'|'courses'>;
+
+// For preview a complete snapshot replaces membership and may reopen old
+// assignments. Evaluate eligibility against that exact roster, not today's
+// protected view. Partial bank inspections retain the installed membership.
+async function projectedProtection(client:PoolClient,iss:string,roster?:Roster){
+ if(!roster)return protectedQuestions(client,iss);
+ const students=new Set(roster.accounts.filter(a=>a.enabled&&a.role==='学生端').map(a=>a.id));
+ const classes=new Map(roster.classes.map(c=>[c.id,c.studentIds.filter(id=>students.has(id))]));
+ const planned=roster.courses.filter(c=>c.linked&&c.phase!=='已结束').map(c=>({
+  section:c.externalId,scope:c.groupId,students:classes.get(c.classId)??[]
+ }));
+ return (await client.query<Evidence>(`
+  SELECT array_append(a.disclosure_groups,p.scope) AS groups,item->'sourceQuestion'->>'id' AS source_id,
+   teaching.question_face(item) AS face,'feedback' AS reason
+  FROM jsonb_to_recordset($2::jsonb) p(section text,scope text,students text[])
+  JOIN teaching.courses c ON c.iss=$1 AND c.external_id=p.section
+  JOIN teaching.assignments a USING(course_id)
+  CROSS JOIN LATERAL jsonb_array_elements(a.items) item
+  WHERE NOT a.allow_published AND EXISTS (
+   SELECT 1 FROM teaching.works w WHERE w.assignment_id=a.id AND w.status='待提交'
+    AND w.student_id=ANY(p.students) AND (w.due_at IS NULL OR w.due_at>=statement_timestamp())
+  )`,[iss,JSON.stringify(planned)])).rows;
+}
+
+// Always check a whole proposed snapshot. Import holds the exclusive school
+// lock. Preflight uses exactly this plan in a read-only repeatable snapshot.
+export async function bankSeparationIssues(client:PoolClient,iss:string,courses:ProposedCourse[],
+ prior:PriorDisclosure[],roster?:Roster){
+ const issues:BankIssue[]=[];
+ const groups=new Map(courses.map(c=>[c.externalId,c.groupId]));
+ // Newly imported history can predate a simultaneous move. Remember the
+ // installed group even for an unlinked section with an empty question bank.
+ const previous=new Map<string,string>();
+ if(prior.length){
+  const sections=await client.query<{external_id:string;group_id:string}>(
+   'SELECT external_id,group_id FROM teaching.courses WHERE iss=$1',[iss]);
+  for(const c of sections.rows)previous.set(c.external_id,c.group_id);
  }
+ const projected=prior.map(p=>{
+  const before=previous.get(p.externalId),after=groups.get(p.externalId)!;
+  return {...p,groups:before&&before!==after?[before,after]:[after]};
+ });
  const {rows}=await client.query<{external_id:string;group_id:string;id:string;version:number}>(`
   SELECT c.external_id,c.group_id,q.id,q.version FROM teaching.courses c JOIN teaching.questions q USING(course_id)
   WHERE c.iss=$1 AND c.linked AND q.enabled`,[iss]);
  const original=new Set(rows.map(q=>JSON.stringify([q.external_id,q.group_id,q.id,q.version])));
- const changed=courses.filter(c=>c.linked).flatMap(c=>c.questions.filter(q=>q.enabled&&assignmentUse(q)!==practiceUse(q)&&
-  !original.has(JSON.stringify([c.externalId,c.groupId,q.id,q.version]))).map(q=>({group:c.groupId,q})));
+ const active=courses.filter(c=>c.linked!==false).flatMap(c=>c.questions.filter(q=>q.enabled)
+  .map(q=>({course:c.externalId,group:c.groupId,q})));
+ const known=await client.query<Evidence&{external_id:string}>(`
+  SELECT c.external_id,d.groups,d.source_id,d.face,d.reason FROM teaching.question_disclosures d
+  JOIN teaching.courses c USING(course_id) WHERE c.iss=$1`,[iss]);
+ for(const row of known.rows){
+  const next=groups.get(row.external_id);
+  if(next&&!row.groups.includes(next))row.groups.push(next);
+ }
+ const evidence:Evidence[]=[...known.rows,...projected.map(({externalId,sourceId,face,groups})=>({
+  external_id:externalId,groups,source_id:sourceId,face,reason:'legacy' as const
+ }))];
+ for(const {course,group,q} of active)if(practiceUse(q))
+  evidence.push({groups:[group],source_id:q.id,face:q,reason:'practice',external_id:course});
+ const pending=disclosureIndex(await projectedProtection(client,iss,roster));
+ for(const e of evidence)if(pending(e.groups,e.source_id,e.face)){
+  issues.push({course:e.external_id??'',id:e.source_id??'历史试卷',level:'blocked',reason:'题目用途冲突。'+conflict});
+ }
+ // Store all aliases. A later feedback row, same-ID exposure or unrelated
+ // course must not hide an earlier practice disclosure with another ID.
+ const aliases=new Map<string,Set<string|null>>();
+ const faceKey=(group:string,practice:boolean,face:Face)=>key(group,JSON.stringify([practice,questionIdentity(face)]));
+ function remember(k:string,id:string|null){
+  const seen=aliases.get(k)??new Set();
+  seen.add(id);
+  aliases.set(k,seen);
+ }
+ for(const e of evidence)if(e.reason!=='feedback')
+  for(const group of e.groups)remember(faceKey(group,true,e.face),e.source_id);
+ for(const {group,q} of active)if(assignmentUse(q)&&!practiceUse(q))remember(faceKey(group,false,q),q.id);
+ for(const {course,group,q} of active){
+  if(assignmentUse(q)===practiceUse(q)||original.has(JSON.stringify([course,group,q.id,q.version])))continue;
+  const other=aliases.get(faceKey(group,!practiceUse(q),q));
+  if(other&&(other.size>1||!other.has(q.id)))
+   issues.push({course,id:q.id,level:'blocked',reason:'题目用途冲突。请核对同组作业题与自测题的用途交叉和公开历史。'});
+ }
+ return {issues,projected};
+}
+
+export async function prepareBankSeparation(client:PoolClient,roster:RosterSnapshot,prior:PriorDisclosure[]){
+ const {iss,courses}=roster;
+ const {issues,projected}=await bankSeparationIssues(client,iss,courses,prior,roster);
+ if(issues.length)fail(409,issues[0].reason);
  return async()=>{
-  // Add each new group once. Only earlier evidence follows a section, never
-  // an exposure created after the move back into the previous group.
   for(const [table,column] of [['assignments','disclosure_groups'],['question_disclosures','groups']]){
    await client.query(`UPDATE teaching.${table} a SET ${column}=array_append(a.${column},c.group_id)
     FROM teaching.courses c WHERE c.iss=$1 AND a.course_id=c.course_id AND NOT c.group_id=ANY(a.${column})`,[iss]);
   }
+  if(prior.length)await client.query(`
+   INSERT INTO teaching.question_disclosures(course_id,groups,reason,origin,version,source_id,face)
+   SELECT c.course_id,p.groups,'legacy',p.origin,p.version,p."sourceId",teaching.question_face(p.face)
+   FROM jsonb_to_recordset($2::jsonb) p("externalId" text,origin text,version int,"sourceId" text,face jsonb,groups text[])
+   JOIN teaching.courses c ON c.iss=$1 AND c.external_id=p."externalId" ON CONFLICT DO NOTHING`,[iss,JSON.stringify(projected)]);
   await client.query(`
    INSERT INTO teaching.question_disclosures(course_id,groups,reason,origin,version,source_id,face)
    SELECT q.course_id,ARRAY[c.group_id],'practice',q.id,q.version,q.id,teaching.question_face(v.source)
@@ -126,28 +206,11 @@ export async function prepareBankSeparation(client:PoolClient,{iss,courses}:Rost
    JOIN teaching.question_versions v USING(course_id,id,version)
    WHERE c.iss=$1 AND c.linked AND q.enabled AND q.practice ON CONFLICT DO NOTHING`,[iss]);
 
-  // Also covers relinking, reopening courses and reinstating students who
-  // could not submit when the answer was released.
+  // Final assertion against actual database projections after all writes.
   const pending=await protectedQuestions(client,iss);
   if(pending.length){
    const known=await disclosed(client,{iss,groups:[...new Set(pending.flatMap(p=>p.groups))]});
    if(pending.some(p=>known(p.groups,p.source_id,p.face)))fail(409,'题目用途冲突。'+conflict);
-  }
-  if(!changed.length)return;
-  const aliases=await client.query<{group_id:string;id:string;practice:boolean;face:Face}>(`
-   SELECT c.group_id,q.id,q.practice,v.source AS face
-   FROM teaching.questions q JOIN teaching.courses c USING(course_id)
-   JOIN teaching.question_versions v USING(course_id,id,version)
-   WHERE c.iss=$1 AND c.linked AND q.enabled AND q.practice<>q.assignment_enabled`,[iss]);
-  const known=new Map<string,string>();
-  for(const row of aliases.rows)known.set(key(row.group_id,JSON.stringify([row.practice,questionIdentity(row.face)])),row.id);
-  const history=await disclosed(client,{iss,groups:[...new Set(changed.map(c=>c.group))]});
-  for(const {q,group} of changed){
-   const other=known.get(key(group,JSON.stringify([!practiceUse(q),questionIdentity(q)])));
-   const exposure=assignmentUse(q)&&history([group],q.id,q);
-   if(other&&other!==q.id||exposure&&exposure.reason!=='feedback'&&
-     exposure.source_id!==q.id)
-    fail(409,'同一课程组的作业题与自测题发生用途冲突，请核对来源和公开历史。');
   }
  };
 }

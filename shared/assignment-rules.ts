@@ -1,4 +1,4 @@
-import {blankRows,formatExpected,formatStructuredAnswer,publicQuestion,responseParts,shuffled,validStructuredAnswer,
+import {blankRows,expectedParts,formatAnswerParts,formatExpected,formatStructuredAnswer,publicQuestion,responseParts,shuffled,validStructuredAnswer,
  type BankQuestion,type QuestionFace} from './question-types.ts';
 import type {AssignmentItem,AssignmentQuestionInput,ItemGrade} from './teaching-api.ts';
 
@@ -8,7 +8,9 @@ export type PaperSource={
  id:string;version:number;question:string;options:string[]|null;correct:number|null;definition?:BankQuestion|null;
  explanation:string;point:string;material?:string|null;
 };
-export type PaperItem=Omit<AssignmentItem,'max'|'answer'|'awarded'|'comment'|'releaseAnswer'>&{maxUnits:number};
+export type PaperItem=Omit<AssignmentItem,'max'|'answer'|'awarded'|'comment'|'releaseAnswer'>&{
+ maxUnits:number;answerKey?:string[];
+};
 export type PaperGrades=Record<string,{awardedUnits:number;comment:string;releaseAnswer:boolean}>;
 
 // Store and add integer hundredths. Only convert at the API and local store boundaries.
@@ -20,7 +22,11 @@ function scoreUnits(value:number){
 export const validOptions=(values:string[],limit:number)=>values.length>=2&&values.length<=limit&&
  new Set(values).size===values.length&&values.every(v=>v.trim()&&v.length<=200);
 
-function manualItem(x:AssignmentQuestionInput,version:1|2):Pick<PaperItem,'type'|'options'|'referenceAnswer'|
+// Only the private paper snapshot stores these parts. Legacy papers may carry
+// just a display string, which cannot be split back into its original fields.
+const keyed=(face:QuestionFace,answerKey:string[])=>({answerKey,referenceAnswer:formatAnswerParts(face,answerKey)});
+
+function manualItem(x:AssignmentQuestionInput,version:1|2):Pick<PaperItem,'type'|'options'|'referenceAnswer'|'answerKey'|
  'matchingLeft'|'matchingRight'|'materialText'|'blankCount'|'blankAnswers'|'tolerance'>|undefined{
  const type=x.type??'简答题',referenceAnswer=x.referenceAnswer?.trim();
  const {blankCount,blankAnswers,matchingLeft,matchingRight,materialText,tolerance}=x;
@@ -33,18 +39,17 @@ function manualItem(x:AssignmentQuestionInput,version:1|2):Pick<PaperItem,'type'
   case '排序题':{
    const order=x.options?.map(s=>s.trim())??[];
    if(!validOptions(order,10))return;
-   return {type,options:shuffled(order),referenceAnswer:order.join(' → ')};
+   return {type,options:shuffled(order),...keyed({type},order)};
   }
   case '连线题':{
    if(!matchingLeft||!matchingRight||!validOptions(matchingLeft,10)||!validOptions(matchingRight,10)||
     matchingLeft.length!==matchingRight.length)return;
-   return {type,matchingLeft,matchingRight:shuffled(matchingRight),
-    referenceAnswer:formatStructuredAnswer({type,matchingLeft},JSON.stringify(matchingRight))};
+   return {type,matchingLeft,matchingRight:shuffled(matchingRight),...keyed({type,matchingLeft},matchingRight.slice())};
   }
   case '填空题':
    if(version===2&&blankCount!==undefined){
     if(!Number.isInteger(blankCount)||blankCount<1||blankCount>10||blankAnswers&&blankAnswers.length!==blankCount)return;
-    return {type,blankCount,blankAnswers,referenceAnswer:blankAnswers?.map(row=>row[0]).join('；')??referenceAnswer};
+    return {type,blankCount,blankAnswers,...(blankAnswers?keyed({type},blankAnswers.map(row=>row[0])):{referenceAnswer})};
    }
    if(blankAnswers)return;
    return {type,referenceAnswer};
@@ -67,6 +72,8 @@ function manualItem(x:AssignmentQuestionInput,version:1|2):Pick<PaperItem,'type'
 export function buildPaper(
  questions:AssignmentQuestionInput[],materials:string[],
  resolve:(id:string,version:number)=>PaperSource|undefined,nextId:()=>string,paperVersion:1|2=1,
+ // The local editor can combine a structured bank with classic manual rows.
+ manualVersion:1|2=paperVersion,
 ):PaperItem[]|undefined{
  if(!Array.isArray(questions)||!questions.length)return;
  const items:PaperItem[]=[];
@@ -88,14 +95,15 @@ export function buildPaper(
   if(bank){
    // Never merge browser overrides into a bank snapshot. The answer, all
    // acceptable aliases and the displayed columns refer to this revision.
-   items.push({...base,...publicQuestion(bank),referenceAnswer:formatExpected(bank),
+   const parts=expectedParts(bank);
+   items.push({...base,...publicQuestion(bank),...(parts?keyed(bank,parts):{referenceAnswer:formatExpected(bank)}),
     ...(bank.type==='填空题'?{blankAnswers:blankRows(bank)}:{}),...(bank.tolerance!==undefined?{tolerance:bank.tolerance}:{})});
   }else if(q){
    if(!q.options||q.correct===null||!Number.isInteger(q.correct)||!q.options[q.correct]||
     !validOptions(q.options,20))return;
    items.push({...base,type:'单选题',options:q.options.slice(),referenceAnswer:q.options[q.correct]});
   }else{
-   const manual=manualItem(x,paperVersion);
+   const manual=manualItem(x,manualVersion);
    if(!manual)return;
    items.push({...base,...manual});
   }
@@ -119,9 +127,10 @@ export function projectAssignmentItems(
  items:PaperItem[],answers:Record<string,string>|null|undefined,grades:PaperGrades|null|undefined,
  published:boolean,isStudent:boolean,
 ):AssignmentItem[]{
- return items.map(({maxUnits,...item})=>{
+ return items.map(({maxUnits,answerKey,...item})=>{
   const grade=grades?.[item.id];
   const result:AssignmentItem={...item,max:maxUnits/100,
+   ...(answerKey?{referenceAnswer:formatAnswerParts(item,answerKey)}:{}),
    ...(answers?{answer:answers[item.id]}:{}),
    ...(grade?{awarded:grade.awardedUnits/100,comment:grade.comment,releaseAnswer:grade.releaseAnswer}:{})};
   return isStudent?studentAssignmentItem(result,published):result;

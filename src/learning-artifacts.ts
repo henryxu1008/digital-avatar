@@ -1,3 +1,4 @@
+import {quizAttemptAnswer,quizAttemptExpectedAnswer} from './quiz-attempt.ts';
 import {activityPartial} from './activity-records.ts';
 import {randomId} from './random-id.ts';
 import {isPersonalUser} from './personal-access.ts';
@@ -53,7 +54,7 @@ export function artifactSources(s:Store,u:User):ArtifactSource[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
  const allowed=new Set(courseIds(s,actor)),courses=s.courses.filter(c=>allowed.has(c.id));
  const notes:ArtifactSource[]=notesFor(s,actor).filter(n=>noteSourceAllowed(s,actor,n)).map(n=>({kind:'学习笔记快照',sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,materials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions}));
- const quizzes:ArtifactSource[]=actor.role==='学生端'?courses.flatMap(c=>{const rows=visibleQuizAttempts(s,actor,c.id);if(!rows.length)return [];const summary=quizSummary(rows);return [{kind:'自测报告',sourceId:String(c.id),courseId:c.id,courseName:c.name,title:c.name+' · 自测报告',materials:[...new Set(rows.flatMap(a=>a.material?[a.material]:[]))],content:['按各题最近一次作答统计','已答题目：'+summary.answered,'正确题目：'+summary.correct,'当前错题：'+summary.wrong.length,...summary.points.map(p=>p.point+'：'+p.correct+'/'+p.total),...summary.wrong.map(a=>'错题：'+a.question+'\n我的答案：'+a.options[a.selected]+'\n正确答案：'+a.options[a.correct]+'\n解析：'+a.explanation)].join('\n')}]}) : [];
+ const quizzes:ArtifactSource[]=actor.role==='学生端'?courses.flatMap(c=>{const rows=visibleQuizAttempts(s,actor,c.id);if(!rows.length)return [];const summary=quizSummary(rows);return [{kind:'自测报告',sourceId:String(c.id),courseId:c.id,courseName:c.name,title:c.name+' · 自测报告',materials:[...new Set(rows.flatMap(a=>a.material?[a.material]:[]))],content:['按各题最近一次作答统计','已答题目：'+summary.answered,'正确题目：'+summary.correct,'当前错题：'+summary.wrong.length,...summary.points.map(p=>p.point+'：'+p.correct+'/'+p.total),...summary.wrong.map(a=>'错题：'+a.question+'\n我的答案：'+quizAttemptAnswer(a)+'\n正确答案：'+quizAttemptExpectedAnswer(a)+'\n解析：'+a.explanation)].join('\n')}]}) : [];
  const assignments=actor.role==='学生端'?experimentAssignmentsFor(s,actor):[];
  const experiments:ArtifactSource[]=(actor.role==='学生端'?experimentRunsFor(s,actor):[]).flatMap(r=>{const a=assignments.find(x=>x.id===r.assignmentId);if(!a||(!r.result&&!r.attachments?.length)||!r.submittedAt)return [];return [{kind:'实验成果',sourceId:r.id,title:(a.demo?'【演示】':'')+a.title,courseId:r.courseId,courseName:courses.find(c=>c.id===r.courseId)?.name,materials:[],content:experimentContent(r)}]});
  return [...notes,...quizzes,...experiments];

@@ -169,12 +169,14 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
  const row=sync.rows[target.key],f:Fields=row?.fields??{};
  const complete=submitting?work.items.map((item,i)=>validItemAnswer(item,f['答案'+(i+1)]?.trim())):[];
  const review=teacher?checkedGrade(work,f):undefined;
- const blocked=teacher&&work.items.some((q,n)=>work.blockedAnswers?.includes(q.id)&&
-  (grading?f['公开'+(n+1)]==='是':q.releaseAnswer));
+ const release=work.items.map((q,n)=>grading?f['公开'+(n+1)]==='是':
+  publishing&&!!q.releaseAnswer&&f['公开'+(n+1)]!=='否');
+ const blocked=work.items.some((q,n)=>release[n]&&work.blockedAnswers?.includes(q.id));
+ const releasing=release.filter(Boolean).length;
  const locked=!sync.ready||sync.busy||!!row?.attempt||!!sync.storageError||(publishing&&!review);
  const field=(key:string,value:string)=>{warn('');sync.edit(target,{...f,[key]:value})};
  function send(){
-  if(locked)return;
+  if(locked||publishing&&blocked)return;
   const expectedRevision=work.revision,workId=work.id;
   if(submitting){
    const answers:Record<string,string>={};
@@ -187,8 +189,11 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
   }else if(grading){
    if(!review)return warn('请检查逐题得分并为扣分题填写评语。');
    void sync.send(target,f,{kind:'grade',workId,body:review.body});
-  }else if(publishing&&window.confirm('确认向这位学生发布成绩、评语和勾选公开的参考答案？')){
-   void sync.send(target,f,{kind:'publish',workId,body:{expectedRevision}});
+  }else if(publishing){
+   const prompt=releasing?'确认向这位学生发布成绩、评语和勾选的 '+releasing+' 道题的参考答案和解析？':'确认向这位学生仅发布成绩和评语？';
+   if(!window.confirm(prompt))return;
+   const withdrawAnswers=work.items.filter((q,n)=>q.releaseAnswer&&!release[n]).map(q=>q.id);
+   void sync.send(target,f,{kind:'publish',workId,body:{expectedRevision,...(withdrawAnswers.length?{withdrawAnswers}:{})}});
   }
  }
  return <section className="rt-panel">
@@ -241,19 +246,30 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
        <label>第 {i} 题得分<input type="number" required min="0" max={q.max} step="0.01" value={f['得分'+i]??''} onChange={e=>field('得分'+i,e.target.value)}/></label>
        <label>第 {i} 题评语<input maxLength={2000} value={f['评语'+i]??''} onChange={e=>field('评语'+i,e.target.value)}/></label>
       </div>
-      <label className="rt-choice"><input type="checkbox" checked={f['公开'+i]==='是'} onChange={e=>field('公开'+i,e.target.checked?'是':'否')}/>发布成绩时公开第 {i} 题参考答案和解析</label>
      </>}
-     {publishing&&<small>{q.releaseAnswer?'将公开参考答案和解析':'不公开参考答案和解析'}</small>}
+     {(grading||publishing&&q.releaseAnswer)&&<label className="rt-choice">
+      <input type="checkbox" checked={release[index]} disabled={publishing&&locked}
+       onChange={e=>field('公开'+i,e.target.checked?'是':'否')}/>发布成绩时公开第 {i} 题参考答案和解析
+     </label>}
+     {publishing&&!q.releaseAnswer&&<small>不公开参考答案和解析</small>}
+     {release[index]&&work.blockedAnswers?.includes(q.id)&&<small>此题仍有其他学生可以提交。</small>}
     </fieldset>;
    })}
    {blocked&&<p role="status">{grading?'仍有人可以提交同题试卷。可先保存批阅，公开答案需等交卷或截止。若要立即发布成绩，请取消对应题目的公开选项。':
-    '同题试卷仍可提交，暂不能公开所选答案。请在交卷或截止后刷新并发布。'}</p>}
+    '同题试卷仍可提交，暂不能公开所选答案。请取消对应题目的公开选项，或在交卷或截止后刷新并发布。'}</p>}
    {grading&&<label>总评<textarea maxLength={3000} value={f.总评??''} onChange={e=>field('总评',e.target.value)}/></label>}
    {grading&&<div className="rt-row rt-end">
     <strong aria-live="polite">总分 {review?.score??'—'} / 100</strong>
     <small>保存批阅后，学生仍看不到成绩和评语。</small>
    </div>}
-   {publishing&&(review?<p>发布后，学生将看到总分、逐题得分、评语和总评。</p>:<p role="alert">批阅记录与总分不一致，请刷新后核对。</p>)}
+   {publishing&&(review?<div className="rt-row">
+    <p>{releasing?'将同时公开 '+releasing+' 道题的参考答案和解析。':'仅发布成绩和评语。'}</p>
+    {releasing>0&&<button type="button" disabled={locked} onClick={()=>{
+     const next={...f};
+     release.forEach((yes,n)=>{if(yes)next['公开'+(n+1)]='否'});
+     sync.edit(target,next);
+    }}>取消全部公开</button>}
+   </div>:<p role="alert">批阅记录与总分不一致，请刷新后核对。</p>)}
    {warning&&<p role="alert">{warning}</p>}
    {(submitting||grading||publishing)&&<button className="rt-primary" disabled={locked||!!(publishing&&blocked)}>
     {submitting?'提交'+(work.kind??'作业'):grading?'保存批阅':'发布成绩'}

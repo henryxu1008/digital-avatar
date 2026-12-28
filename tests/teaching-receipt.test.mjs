@@ -45,6 +45,19 @@ test('batch recovery requires one distinct new assignment per selected class',()
  }
 });
 
+test('a recovered publication must confirm the exact withheld answers, including unchanged old requests',()=>{
+ const target={courseId,assignmentId,workId,revision:4};
+ const unchanged={kind:'publish',workId,body:{expectedRevision:3}};
+ const narrowed={...unchanged,body:{...unchanged.body,withdrawAnswers:[itemId]}};
+ const held={...target,withdrawAnswers:[itemId]};
+ assert.equal(verifier(unchanged,[target])([held]),false);
+ const accepts=verifier(narrowed,[held]);
+ assert.equal(accepts([target]),false);
+ for(const withdrawAnswers of [[],[randomUUID()],[itemId,itemId],[itemId,randomUUID()]]){
+  assert.equal(accepts([{...target,withdrawAnswers}]),false);
+ }
+});
+
 const commands=[
  {kind:'submit',workId,body:{expectedRevision:1,answers:{[itemId]:'作答'}}},
  {kind:'grade',workId,body:{expectedRevision:2,grades:{[itemId]:{awarded:100,comment:'',releaseAnswer:true}},comment:''}},

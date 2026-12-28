@@ -6,7 +6,7 @@ import {redaction} from '../../shared/review-input.ts';
 import type {Me,WorkDetail} from '../../shared/teaching-api';
 import {CourseGatewayError} from '../course-ai-gateway';
 import {TeachingError} from './client';
-import {estimate,fillAdvice,questionFor,reviewBatches,type ItemAdvice} from './assignment-advice';
+import {estimate,fillAdvice,hasReviewInput,questionFor,reviewBatches,type ItemAdvice} from './assignment-advice';
 import {listReviews,readReview,registerReview,sendReview,type ReviewResult} from './assignment-review-client';
 import {useReviewModels} from './review-gateway';
 import type {Fields} from './use-journal';
@@ -60,13 +60,16 @@ export function AssignmentAI({me,work,fields,adopt,disabled,revalidate}:Props){
  const [open,toggle]=useState(false),[modelId,choose]=useState<number>();
  const {catalog,models}=useReviewModels(open),model=models.find(m=>m.modelId===modelId)??models[0];
  const [history,setHistory]=useState<Entry[]>([]),[message,show]=useState(''),[progress,report]=useState('');
- const [edits,change]=useState<Fields>({}),[omit,exclude]=useState(()=>work.items
-  .filter((q,i)=>hasObjectiveReference(q)||fields['得分'+(i+1)]||fields['评语'+(i+1)]).map(q=>q.id));
+ const [edits,change]=useState<Fields>({}),[overrides,chooseItem]=useState<Record<string,boolean>>({});
  const operation=useRef<AbortController|null>(null);
  const items=useMemo(()=>open?assignmentReviewItems(work):[],[open,work]);
  const paper={me,work,items},busy=!!progress;
  const index=(id:string)=>items.findIndex(item=>item.itemId===id)+1;
- const selected=useMemo(()=>items.filter(item=>!omit.includes(item.itemId)),[items,omit]);
+ // Only explicit teacher choices persist. Draft recovery, manual grading
+ // and adopting a suggestion can all change the default after mounting.
+ const checked=useMemo(()=>items.map((item,i)=>overrides[item.itemId]??
+  (!hasObjectiveReference(work.items[i])&&!hasReviewInput(fields,i+1))),[items,overrides,work,fields]);
+ const selected=useMemo(()=>items.filter((_,i)=>checked[i]),[items,checked]);
  const {groups,skipped}=useMemo(()=>reviewBatches(selected,edits),[selected,edits]);
  const quote=useMemo(()=>model&&groups.reduce((sum,q)=>sum+estimate(q,model),0),[groups,model]);
  function remember(record:ReviewRequest,result?:ReviewResult){
@@ -163,9 +166,9 @@ export function AssignmentAI({me,work,fields,adopt,disabled,revalidate}:Props){
    {!catalog?<small>正在读取教学模型…</small>:!model?<p>暂无可用的教学模型，可继续手工批阅。</p>:<>
     <p>已填写批阅内容的题目，以及有参考答案的选择、判断、分空作答、排序、连线和计算题默认跳过。需要辅助时可手动勾选。</p>
     <p>发送前请核查材料和作答。选中作答中的个人信息后可将其隐去。其他内容含隐私时请取消勾选。</p>
-    {items.map((item,i)=><Preview key={item.itemId} item={item} index={i+1} checked={!omit.includes(item.itemId)}
+    {items.map((item,i)=><Preview key={item.itemId} item={item} index={i+1} checked={checked[i]}
      answer={edits[item.itemId]??item.answer} busy={busy}
-     select={()=>exclude(old=>old.includes(item.itemId)?old.filter(id=>id!==item.itemId):[...old,item.itemId])}
+     select={()=>chooseItem(old=>({...old,[item.itemId]:!checked[i]}))}
      edit={answer=>change(old=>({...old,[item.itemId]:answer}))}/>)}
     {skipped.length>0&&<p role="alert">第 {skipped.map(index).join('、')} 题超出长度限制或缺少有效内容，已跳过，请手工批阅。</p>}
     {models.length>1&&<label>批阅模型<select disabled={busy} value={model.modelId} onChange={e=>choose(Number(e.target.value))}>

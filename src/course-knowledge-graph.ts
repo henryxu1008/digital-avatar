@@ -1,3 +1,4 @@
+import {upstreamPracticeEnabled} from '../shared/upstream-questions.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds} from './identity.ts';
 import {cleanMaterialAssets} from './course-file-meta.ts';
@@ -44,7 +45,7 @@ export function courseKnowledgeGraph(store:Store,user:User,courseId:number):Know
 
  // A teacher may see the points assessed in their class even when another
  // teacher manages the shared bank. Never copy question text or answer keys.
- const questions=actor.role==='学生端'?studentQuestions(store,actor,courseId):quizQuestionsForCourse(store,courseId);
+ const questions=actor.role==='学生端'?studentQuestions(store,actor,courseId):quizQuestionsForCourse(store,courseId).filter(upstreamPracticeEnabled);
  addQuestionPoints(graph,courseId,materials,questions);
  return projectKnowledgeModel(graph,readKnowledgeModel(store,{scope:'course',user:actor,courseId}));
 }

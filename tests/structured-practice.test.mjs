@@ -10,6 +10,7 @@ import {migrate} from '../server/teaching/db.ts';
 import {intervention} from '../server/teaching/intervention-read.ts';
 import {learning,quizHistory} from '../server/teaching/learning-read.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
+import {preflightQuestionBank} from '../server/teaching/question-bank-preflight.ts';
 import {graphPath} from '../shared/knowledge-api.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {contend,teachingDatabase} from './teaching-postgres.mjs';
@@ -234,6 +235,27 @@ test('seven practice formats share feedback, snapshots, history, graph reference
  });
 });
 
+test('decimals and ratios keep their meaning in both practice and a frozen retest across devices',async t=>{
+ const {pool,roster,post,call,assign,restart}=await setup(t);
+ const q=roster.courses[0].questions.find(question=>question.id==='fill');
+ Object.assign(q,{version:2,blankAnswers:[['.5'],['1:2']]});
+ roster.revision++;
+ await replaceRoster(pool,roster);
+ await post(student,attempts,submit(q,'["5","1:2"]'));
+ const id=await assign(q);
+ await restart();
+ await post(student,retest,retry(id,'[".5","12"]'));
+ const detail=await call(teacher,inbox+'/'+id);
+ assert.deepEqual([detail.baselineCorrect,detail.retestCorrect],[false,false]);
+ const before=await call(student,timeline);
+ assert.deepEqual([before.quizAttempts,before.quizCorrect,before.interventionEffect.improved],[2,0,0]);
+ await post(student,attempts,submit(q,'[".5","1:2"]',2));
+ const {items}=await call(student,history);
+ assert.deepEqual(items.map(row=>[!!row.retest,row.isCorrect]),[[false,true],[true,false],[false,false]]);
+ const after=await call(student,timeline);
+ assert.deepEqual([after.quizAttempts,after.quizAnswered,after.quizCorrect],[3,1,1]);
+});
+
 test('a retest and ordinary practice compete for one revision, with one alert and one successful replay',async t=>{
  const {pool,call,raw,post,list,assign,restart}=await setup(t);
  const {q,right,wrong}=multiple,first=submit(q,wrong),key=randomUUID();
@@ -299,6 +321,13 @@ test('an existing 015 single-choice attempt and pending retest survive the chang
  const {q}=single;
  course.questions.push(q);
  const courseId=(await replaceRoster(pool,roster)).get(course.externalId);
+ const next=structuredClone(roster);
+ next.revision++;
+ next.courses[0].upstream={courseId:7,historyComplete:true,quizAttempts:[],works:[],
+  quizQuestions:[{...teachingSnapshot().courses[0].questions[0],courseId:7,id:'oldDual'}]};
+ const preview=await preflightQuestionBank(pool,next.iss,next);
+ assert.ok(preview.issues.some(i=>i.level==='blocked'&&i.reason.includes('迁移')));
+ await assert.rejects(replaceRoster(pool,next),e=>e.status===409&&e.message.includes('迁移'));
  const actor={iss:roster.iss,sub:student,role:'学生端',courseIds:[courseId]};
  const prior=randomUUID(),batchId=randomUUID(),itemId=randomUUID();
  await pool.query('INSERT INTO teaching.quiz_attempts '+

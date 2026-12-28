@@ -115,20 +115,74 @@ export function validStructuredAnswer(face:QuestionFace,answer:string){
  return assignmentTypes.includes(type);
 }
 
+// Keep simple answers and their receipt text unchanged. Quote a field that
+// contains a separator, including literal quotes, as in a delimited file.
+export function displayPart(value:string){
+ return /[、；→"\r\n]/u.test(value)?'"'+value.replaceAll('"','""')+'"':value;
+}
+export function formatAnswerParts(face:QuestionFace,parts:string[]){
+ const values=parts.map(displayPart);
+ if(face.type==='连线题'){
+  const pairs=(numbered:boolean)=>values.map((value,i)=>{
+   const label=numbered?String(i+1):displayPart(face.matchingLeft?.[i]??'');
+   return label+' → '+value;
+  }).join('；');
+  const full=pairs(false);
+  // Even a column made entirely of quotes must fit the reference text limit.
+  return full.length<=6000?full:pairs(true);
+ }
+ return values.join(face.type==='多选题'?'、':face.type==='排序题'?' → ':'；');
+}
 export function formatStructuredAnswer(face:QuestionFace,answer:string){
- const {type,matchingLeft}=face;
- if(type==='多选题')return responseParts(answer).join('、');
- if(type==='排序题')return responseParts(answer).join(' → ');
- if(type==='连线题')return responseParts(answer).map((s,i)=>matchingLeft?.[i]+' → '+s).join('；');
- if(type==='填空题'&&face.blankCount)return responseParts(answer).join('；');
- return answer;
+ const {type}=face;
+ return type==='多选题'||type==='排序题'||type==='连线题'||type==='填空题'&&face.blankCount?
+  formatAnswerParts(face,responseParts(answer)):answer;
 }
 export const blankRows=(q:BankQuestion)=>q.blankAnswers??[q.answer!.split(/\r?\n/).map(x=>x.trim())];
-const expectedChoices=(q:BankQuestion)=>q.correctAnswers!.map(i=>(q.matchingRight??q.options)![i]);
+export function expectedParts(q:BankQuestion){
+ if(q.type==='填空题')return blankRows(q).map(row=>row[0]);
+ return q.correctAnswers?.map(i=>(q.matchingRight??q.options)![i]);
+}
 
 export function formatExpected(q:BankQuestion):string{
  if(q.type==='单选题'||q.type==='判断题')return q.options![q.correct!];
- if(q.type==='填空题')return blankRows(q).map(row=>row[0]).join('；');
- if(q.correctAnswers)return formatStructuredAnswer(publicQuestion(q),JSON.stringify(expectedChoices(q)));
- return q.answer!;
+ const parts=expectedParts(q);
+ return parts?formatAnswerParts(q,parts):q.answer!;
+}
+
+// Only ignore a trailing full stop in prose. Punctuation inside an expression
+// (including a leading decimal point, a ratio or a factorial) is significant.
+function normalizeBlank(value:string){
+ // Fold full-width input but preserve superscripts and separate numbers.
+ return value.normalize('NFC').replace(/[！-～]/gu,c=>c.normalize('NFKC')).toLowerCase()
+  .replace(/\s+/gu,' ').replace(/(?<!\p{N}) | (?!\p{N})/gu,'').replace(/(?<=\p{L})[。.]$/u,'');
+}
+
+// Callers provide an authorized, validated snapshot. Decimal arithmetic stays
+// with the storage adapter so its precision never depends on JS Number.
+export function gradeStructuredAnswer(q:BankQuestion,submitted:string){
+ if(!validStructuredAnswer(publicQuestion(q),submitted))return;
+ const expectedAnswer=formatExpected(q);
+ let answer=submitted,isCorrect:boolean;
+ switch(q.type){
+  case '单选题':case '判断题':
+   isCorrect=answer===expectedAnswer;
+   break;
+  case '多选题':case '排序题':case '连线题':{
+   const values=responseParts(answer),keys=q.correctAnswers!,choices=q.matchingRight??q.options!;
+   if(q.type==='多选题'){
+    const selected=new Set(values);
+    answer=JSON.stringify(choices.filter(choice=>selected.has(choice)));
+    isCorrect=selected.size===keys.length&&keys.every(i=>selected.has(choices[i]));
+   }else isCorrect=keys.every((key,i)=>values[i]===choices[key]);
+   break;
+  }
+  case '填空题':{
+   const values=responseParts(answer).map(normalizeBlank);
+   isCorrect=blankRows(q).every((aliases,i)=>aliases.some(alias=>normalizeBlank(alias)===values[i]));
+   break;
+  }
+  default:return;
+ }
+ return {answer,expectedAnswer,isCorrect};
 }

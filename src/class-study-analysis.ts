@@ -1,3 +1,4 @@
+import {quizAttemptIsCorrect} from './quiz-attempt.ts';
 import type {Course,Store,User,Work} from './identity.ts';
 import {activeClassStudentIds,activeUser,courseIds,isLinkedStudyCourse,scopedState} from './identity.ts';
 import {latestQuizAttempts,quizQuestionsForCourse,studyQuestionLabels} from './course-quiz.ts';
@@ -75,7 +76,7 @@ export function teacherCourseActivity(store:Store,viewer:User,courseId:number,wo
   const latest=latestQuizAttempts(attempts).map(a=>{
    const label=labelFor(a);
    return {studentId:id,recognized:!!label,point:label?.point||'其他自测（未关联课程题库）',
-    material:label?.material,correct:a.selected===a.correct};
+    material:label?.material,correct:quizAttemptIsCorrect(a)};
   });
   const workSummary=inputs.works.map(({id,title,status,score})=>({id,title,status,score:status==='已发布'?score:0}));
   rows.set(id,{id,name:activeUser(store,id)!.name,works:workSummary,latest,reviews,events,questions,

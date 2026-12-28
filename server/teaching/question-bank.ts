@@ -7,6 +7,13 @@ import type {ImportedQuestion} from './roster.ts';
 export const assignmentUse=(q:ImportedQuestion)=>'type' in q?q.assignmentEnabled:!q.practice;
 export const practiceUse=(q:ImportedQuestion)=>'type' in q?q.selfTestEnabled:q.practice??false;
 
+export function bankUpgradeIssue(courses:{questions:ImportedQuestion[]}[],hasHistory:boolean,
+ {versioned,upgraded}:{versioned:boolean;upgraded:boolean}){
+ if(!versioned&&courses.some(c=>c.questions.some(q=>'type' in q)))return '请先应用新版题库迁移。';
+ if(!upgraded&&(hasHistory||courses.some(c=>c.questions.some(q=>'type' in q&&q.enabled&&q.selfTestEnabled&&
+  (q.assignmentEnabled||q.type!=='单选题'||q.materialText)))))return '请先应用新版自测迁移。';
+}
+
 // The mutable master switch is not part of a content version. Normalize
 // practice here, after computing the original roster and assignment digests.
 export function questionSource(q:ImportedQuestion){

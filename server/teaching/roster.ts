@@ -2,8 +2,9 @@ import {createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
 import {bankQuestionSchema} from '../../shared/question-types.ts';
-import {assignmentUse,practiceUse,syncQuestions} from './question-bank.ts';
+import {assignmentUse,bankUpgradeIssue,practiceUse,syncQuestions} from './question-bank.ts';
 import {prepareBankSeparation} from './disclosure.ts';
+import {convertUpstream} from './upstream-bank.ts';
 import {fail} from './context.ts';
 import {inTransaction,normalizeCourseQAQuestion} from './db.ts';
 
@@ -20,7 +21,7 @@ const question=z.strictObject({
 }).refine(q=>q.correct<q.options.length);
 export const importedQuestionSchema=z.union([question,bankQuestionSchema]);
 export type ImportedQuestion=z.infer<typeof importedQuestionSchema>;
-const snapshot=z.strictObject({
+export const rosterSchema=z.strictObject({
  iss:text(512),timeZone:text(128),revision,
  accounts:z.array(z.strictObject({
   id:key.regex(/^[-\w.:]+$/),name:text(256),role:z.enum(['教师端','学生端','管理端']),enabled:z.boolean()
@@ -38,12 +39,12 @@ const snapshot=z.strictObject({
   })).optional()
  }))
 });
-export type RosterSnapshot=z.infer<typeof snapshot>;
+export type RosterSnapshot=z.infer<typeof rosterSchema>;
 type Course=RosterSnapshot['courses'][number];
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-function validate(input:RosterSnapshot){
- const parsed=snapshot.safeParse(input);
+function validate(input:unknown){
+ const parsed=rosterSchema.safeParse(input);
  if(!parsed.success)fail(400,'校方教学数据格式无效。');
  const data=parsed.data;
  const users=new Map(data.accounts.map(a=>[a.id,a]));
@@ -102,7 +103,6 @@ async function syncLearning(client:PoolClient,courseId:number,resources:Course['
 
 // The upgrade path can seed original snapshots before applying 015.
 async function syncLegacyQuestions(client:PoolClient,courseId:number,questions:Course['questions']){
- if(questions.some(q=>'type' in q))fail(409,'请先应用新版题库迁移。');
  // Retain disabled rows so a removed question cannot come back with the same
  // version but different content. Published papers retain their own copies.
  await client.query('UPDATE teaching.questions SET enabled=false WHERE course_id=$1 AND enabled AND NOT(id=ANY($2::text[]))',
@@ -124,9 +124,13 @@ async function syncLegacyQuestions(client:PoolClient,courseId:number,questions:C
 
 // Trusted server-side import only. A snapshot is COMPLETE for its issuer:
 // absence revokes access. Never call this with a browser-supplied partial roster.
-export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<string,number>>{
- const {data,users,classes}=validate(input);
- const {iss,revision,timeZone}=data,checksum=digest(data);
+export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,number>>{
+ const converted=convertUpstream(input);
+ const invalid=converted.issues.find(i=>i.level==='blocked');
+ if(invalid)fail(400,invalid.reason);
+ const {data,users,classes}=validate(converted.data);
+ const {prior}=converted;
+ const {iss,revision,timeZone}=data,checksum=digest(prior.length?{data,prior}:data);
  return inTransaction(pool,async client=>{
   const zone=await client.query<{versioned:boolean;upgraded:boolean}>(`SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
    to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded
@@ -147,7 +151,9 @@ export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<
     'SELECT external_id,course_id FROM teaching.courses WHERE iss=$1 AND external_id=ANY($2::text[])',[iss,externalIds]);
    return new Map(existing.rows.map(c=>[c.external_id,c.course_id]));
   }
-  const checkSeparation=versioned?await prepareBankSeparation(client,data,zone.rows[0].upgraded):undefined;
+  const upgrade=bankUpgradeIssue(data.courses,prior.length>0,zone.rows[0]);
+  if(upgrade)fail(409,upgrade);
+  const checkSeparation=zone.rows[0].upgraded?await prepareBankSeparation(client,data,prior):undefined;
   await client.query('UPDATE teaching.schools SET timezone=$2,revision=$3,source_digest=$4 WHERE iss=$1',[iss,timeZone,revision,checksum]);
   await client.query('DELETE FROM teaching.course_teachers WHERE iss=$1',[iss]);
   await client.query('DELETE FROM teaching.class_members WHERE iss=$1',[iss]);

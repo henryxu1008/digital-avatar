@@ -1,3 +1,4 @@
+import {upstreamPracticeEnabled} from '../shared/upstream-questions.ts';
 import {parseModel,sameQuizBinding,type KnowledgeEntity,type KnowledgeModel} from '../shared/knowledge-model.ts';
 export type {KnowledgeEntity,KnowledgeModel,KnowledgeRelation} from '../shared/knowledge-model.ts';
 export {validateKnowledgeModel} from '../shared/knowledge-model.ts';
@@ -57,7 +58,7 @@ function blocked(store:Store,entity:KnowledgeEntity){
  return contentBlocked(store,[entity.name,entity.description,entity.keyword].join(' '),'公开发布');
 }
 function activePoints(store:Store,courseId:number){
- return new Map(quizQuestionsForCourse(store,courseId).filter(q=>q.enabled).map(q=>[q.id,q.point]));
+ return new Map(quizQuestionsForCourse(store,courseId).filter(upstreamPracticeEnabled).map(q=>[q.id,q.point]));
 }
 export function readKnowledgeModel(store:Store,scope:KnowledgeScope):KnowledgeModel{
  const target=access(store,scope);

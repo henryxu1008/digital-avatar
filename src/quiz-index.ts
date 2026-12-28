@@ -1,3 +1,5 @@
+import {quizAttemptIsCorrect,validAnswer} from './quiz-attempt.ts';
+export {validAnswer} from './quiz-attempt.ts';
 import type {QuizAttempt} from './course-quiz.ts';
 import type {Store} from './identity.ts';
 import type {LearningArtifact} from './learning-artifacts.ts';
@@ -63,7 +65,7 @@ type Day={time:string;count:number};
 type Counts={count:number;days:Record<string,Day>};
 type Group<T>={latest:T;time:number;order:number;counts:Counts};
 type Groups<T>=Record<string,Group<T>>;
-export type QuizIndex={count:number;groups:Groups<QuizAttempt>};
+export type QuizIndex={format?:2;count:number;groups:Groups<QuizAttempt>};
 type IndexedAttempt=QuizAttempt&{__quizStats?:Counts};
 type Answer={id:string;index:number;answer:string;createdAt:string};
 type IndexedProgress=Progress&{__studioStats?:{count:number;retained:number;groups:Groups<Answer>}};
@@ -93,29 +95,32 @@ function writer<T extends {createdAt:string}>(groups:Groups<T>){
  };
 }
 
-export function validAnswer(a:QuizAttempt){
- return typeof a.questionId==='string'&&!!a.questionId.trim()&&Array.isArray(a.options)&&a.options.length>=2&&
-  a.options.every(o=>typeof o==='string'&&!!o.trim())&&Number.isInteger(a.selected)&&Number.isInteger(a.correct)&&
-  a.selected>=0&&a.correct>=0&&a.selected<a.options.length&&a.correct<a.options.length;
-}
-
 export function buildQuizIndex(rows:QuizAttempt[]):QuizIndex{
- return extendQuizIndex({count:0,groups:{}},rows);
+ return extendQuizIndex({format:2,count:0,groups:{}},rows);
 }
 export function extendQuizIndex(index:QuizIndex,prepended:QuizAttempt[]):QuizIndex{
  if(!prepended.length)return index;
- const groups={...index.groups},add=writer(groups);
- let count=index.count;
- for(let i=prepended.length-1;i>=0;i--){
-  const a=prepended[i];
+ const target={...index,format:2 as const,groups:{...index.groups}};
+ const append=quizIndexWriter(target);
+ for(let i=prepended.length-1;i>=0;i--)append(prepended[i]);
+ return target;
+}
+
+// Old caches could collapse an incorrect attempt into a correct one because
+// both had selected=-1. Classic single-choice indexes never need a scan.
+export function needsQuizRebuild(index:QuizIndex){
+ return index.format!==2&&Object.values(index.groups).some(({latest})=>latest.selected===-1&&latest.type!==undefined);
+}
+export function quizIndexWriter(target:QuizIndex){
+ const add=writer(target.groups);
+ return (a:QuizAttempt)=>{
   // Imported values must be full records. A projected row omits earlier
   // submissions even if its embedded count happens to look plausible.
   if(Object.hasOwn(a,'__quizStats'))throw Error('学习记录缺失或格式错误，请检查浏览器数据。');
   // Retain the last mistake even if the question was subsequently corrected.
   // Reports can be filtered by version, point or material before selecting the latest.
-  add([a.studentId,a.courseId,a.questionId,a.version,a.point,a.material,a.selected===a.correct,validAnswer(a)],a,++count);
- }
- return {count,groups};
+  add([a.studentId,a.courseId,a.questionId,a.version,a.point,a.material,quizAttemptIsCorrect(a),validAnswer(a)],a,++target.count);
+ };
 }
 
 export function quizView(index:QuizIndex):QuizAttempt[]{

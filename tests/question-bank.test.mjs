@@ -61,6 +61,7 @@ test('school bank import, immutable versions and preflight on PostgreSQL',async 
 
  await t.test('an upgrade keeps legacy digests, twenty choices and practice scope, without inventing older versions',async()=>{
   assert.deepEqual(await preflightQuestionBank(pool,iss),{versioned:false,current:4,proposed:0,issues:[]});
+  assert.ok((await preflightQuestionBank(pool,iss,incoming)).issues.some(i=>i.level==='blocked'&&i.reason.includes('迁移')));
   await assert.rejects(replaceRoster(pool,incoming),status(409));
   await migrate(pool);
   assert.deepEqual(await replaceRoster(pool,legacy),ids);

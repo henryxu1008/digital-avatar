@@ -112,6 +112,12 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
  }
  try{
   const first=await device(teacher,true);
+  if(!structured){
+   // A score of zero and a comment alone must both count as manual review,
+   // including edits made before opening the assistant for the first time.
+   await field(first,'第 1 题得分').fill('0');
+   await field(first,'第 2 题评语').fill('手工意见');
+  }
   await button(first,'AI 辅助批阅').click();
   const panel=first.getByRole('region',{name:'AI 辅助批阅'});
   if(structured){
@@ -121,6 +127,23 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
    await panel.getByText(/两次记录显示趋势相反/).waitFor();
    await calculation.check();
    await panel.getByText(/允许的绝对误差.*0\.01/).waitFor();
+  }else{
+   const choices=panel.getByRole('checkbox');
+   assert.equal(await choices.nth(0).isChecked(),false);
+   assert.equal(await choices.nth(1).isChecked(),false);
+   assert.ok(await button(panel,'生成批阅建议').isDisabled());
+   await choices.nth(0).check();
+   await field(first,'第 1 题得分').fill('12');
+   await field(first,'第 2 题评语').fill('');
+   assert.ok(await choices.nth(0).isChecked()); // explicit inclusion wins
+   assert.ok(await choices.nth(1).isChecked());
+   await choices.nth(1).uncheck();
+   await field(first,'第 1 题得分').fill('');
+   await button(first,'AI 辅助批阅').click();
+   await button(first,'AI 辅助批阅').click();
+   assert.equal(await choices.nth(1).isChecked(),false); // explicit exclusion survives reopening
+   await choices.nth(1).check();
+   assert.equal(messages.length,0);
   }
   const previewOne=field(panel,'第 1 题发送给 AI 的作答');
   assert.doesNotMatch(await previewOne.inputValue(),/学生甲|S001/);
@@ -197,6 +220,7 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
   assert.equal(await field(second,'第 1 题得分').inputValue(),'0');
   await button(second,'采纳第 2 题建议').click();
   await second.getByText(/第 2 题已填入本机草稿/).waitFor();
+  assert.equal(await second.getByRole('region',{name:'AI 辅助批阅'}).getByRole('checkbox').nth(1).isChecked(),false);
   assert.equal(await field(second,'第 2 题得分').inputValue(),'44.5');
   assert.equal(await field(second,'第 2 题评语').inputValue(),'比较两个指标');
   assert.equal(await field(second,'发布成绩时公开第 2 题参考答案和解析').isChecked(),false);

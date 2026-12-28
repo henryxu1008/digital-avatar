@@ -140,6 +140,7 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
    receipt.targets.every(t=>t.revision===1&&t.workId===undefined&&expected.delete(t.courseId));
  }
  if(receipt.targets.length!==1||target.courseId!==courseId||target.revision!==command.body.expectedRevision+1)return false;
+ if(command.kind==='publish'&&JSON.stringify(target.withdrawAnswers)!==JSON.stringify(command.body.withdrawAnswers))return false;
  return command.kind==='deadline'?target.assignmentId===command.assignmentId&&target.workId===undefined:
   target.workId===command.workId&&target.assignmentId===assignmentId;
 }

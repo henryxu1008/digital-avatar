@@ -152,6 +152,8 @@ test('enabling dual use cannot race a confidential cross-section batch or bypass
  removed.classes[0].studentIds=['S001'];
  await replaceRoster(pool,removed);
  await call(teacher,graded.path+'/publication',graded.body);
+ const report=await preflightQuestionBank(pool,removed.iss,teachingSnapshot(4));
+ assert.ok(report.issues.some(i=>i.level==='blocked'&&i.reason.includes('保密试卷')));
  await assert.rejects(replaceRoster(pool,teachingSnapshot(4)),e=>e.status===409&&e.message.includes('保密试卷'));
  assert.equal((await pool.query('SELECT revision FROM teaching.schools')).rows[0].revision,3);
 });

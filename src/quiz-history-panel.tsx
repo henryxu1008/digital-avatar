@@ -1,3 +1,4 @@
+import {quizAttemptAnswer,quizAttemptExpectedAnswer} from './quiz-attempt.ts';
 import {useMemo,useState} from 'react';
 import './quiz-history.css';
 import type {Store,User} from './identity';
@@ -48,7 +49,7 @@ export function QuizHistoryPanel({store,user,courseId,artifact}:Props){
       <details>
        <summary>{new Date(row.createdAt).toLocaleString()} · {'question' in row?row.point:artifact?.title}</summary>
        {'question' in row?
-        <Answer question={row.question} selected={row.options[row.selected]} correct={row.options[row.correct]} explanation={row.explanation}/>:
+        <Answer question={row.question} selected={quizAttemptAnswer(row)} correct={quizAttemptExpectedAnswer(row)} explanation={row.explanation}/>:
         artifact?.studio?.quiz?.map((q,i)=>row.answers[i]===undefined?null:
          <Answer key={i} question={q.question} selected={row.answers[i]} correct={q.answer} explanation={q.explanation}/>)}
       </details>

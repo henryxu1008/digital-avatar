@@ -16,9 +16,12 @@ function fixture(){
  const q=s.quizQuestions.find(q=>q.point==='历史作答');
  s=submitQuiz(s,student,1,q.id,q.version,0,'trial');
  const a=s.quizAttempts[0];
- // Use the same question and version throughout. The statistical projection
- // contains only two representatives, not the older snapshots displayed here.
+ // Mix classic answers with the last two attempts in the upstream format.
  s.quizAttempts=Array.from({length:17},(_,i)=>({...a,id:'course-'+i,selected:i%2,createdAt:stamp(i),explanation:'第 '+i+' 次作答解析'}));
+ const multi={...q,id:'multi',question:'上游多选题',type:'多选题',selfTestEnabled:true,assignmentEnabled:false,correctAnswers:[0,1]};
+ s.quizQuestions.push(multi);
+ for(const i of [15,16])Object.assign(s.quizAttempts[i],{question:multi.question,questionId:multi.id,type:multi.type,selected:-1,
+  correctAnswers:multi.correctAnswers,submittedAnswer:i===15?'[1]':'[0,1]',isCorrect:i===16});
  s.quizAttempts.push({...a,studentId:'S002',id:'other',createdAt:stamp(45),point:'其他账号的答案'},
   {...a,courseId:2,id:'other-course',createdAt:stamp(44),point:'另一课程的答案'});
  for(const name of ['旧产物','本次练习']){
@@ -65,6 +68,26 @@ try{
  await page.addInitScript(key=>sessionStorage.setItem(key,'S001'),SESSION_KEY);
  const open=btn(page,'Studio 创作');
  await openDemoPage(page,origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'),open,{key:STORE_KEY,store:fixture()});
+ // Simulate a pre-upgrade index that folded both attempts into one invalid bucket.
+ const projection=async corrupt=>page.evaluate(async({db,key,corrupt})=>{
+  const space=JSON.parse(localStorage.getItem(key)).__learning.space;
+  const promise=req=>new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
+  const database=await promise(indexedDB.open(db));
+  try{
+   const tx=database.transaction('records',corrupt?'readwrite':'readonly'),table=tx.objectStore('records');
+   const ref=[space,'quizzes:["S001"]'],cell=await promise(table.get(ref)),index=cell.value;
+   const entries=Object.entries(index.groups).filter(([,g])=>g.latest.questionId==='multi');
+   if(corrupt){
+    delete index.format;
+    for(const [k] of entries)delete index.groups[k];
+    index.groups.previous=entries.find(([,g])=>g.latest.isCorrect)[1];
+    index.groups.previous.counts.count=2;
+    await promise(table.put(cell,ref));
+   }
+   return entries.map(([,g])=>g.latest.isCorrect).sort();
+  }finally{database.close()}
+ },{db:learningDB,key:STORE_KEY,corrupt});
+ assert.deepEqual(await projection(true),[false,true]);
  // Reopen a migrated store. Count only chronological history reads, not the
  // compact progress or course indexes.
  await page.addInitScript(db=>{
@@ -85,6 +108,7 @@ try{
  },learningDB);
  await page.reload({waitUntil:'domcontentloaded'});
  await open.click();
+ assert.deepEqual(await projection(false),[false,true]);
  await btn(page.locator('.studio-task-row').first(),'查看').click();
  const dialog=page.getByRole('dialog',{name:'学习产物详情'});
  await dialog.locator('.quiz-history').waitFor();
@@ -108,6 +132,13 @@ try{
  const recent=course.locator('li').first();
  await recent.locator('summary').click();
  await recent.getByText('第 16 次作答解析',{exact:true}).waitFor();
+ assert.match(await recent.innerText(),/我的答案\s*第一项、第二项/);
+ assert.match(await recent.innerText(),/正确答案\s*第一项、第二项/);
+ await page.locator('.quiz-question-list').getByText('上游多选题').click();
+ await page.locator('.quiz-question-body').getByRole('checkbox',{name:'第一项'}).check();
+ await page.locator('.quiz-question-body').getByRole('checkbox',{name:'第二项'}).check();
+ await btn(page.locator('.quiz-question-body'),'提交答案').click();
+ await page.locator('.quiz-question-body').getByText('回答正确',{exact:true}).waitFor();
  const ids=await page.evaluate(()=>reads.filter(([kind])=>kind==='quiz').map(([,id])=>id));
  assert.ok(ids.length&&ids.every(id=>id.startsWith('course-')));
  assert.deepEqual(await page.evaluate(()=>jumps),[['studio',15],['quiz',15]]);

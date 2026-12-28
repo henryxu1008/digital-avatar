@@ -29,7 +29,7 @@ async function send(page,label,suffix){
 }
 
 test('campus requires consent for public practice and remote grading waits for the last confidential submission',async t=>{
- const {origin,login,pool,courseId,request}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
+ const {origin,login,pool,courseId,otherCourseId,request}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
  const roster=teachingSnapshot(2);
  roster.courses[0].questions.push(dual,closed);
  await replaceRoster(pool,roster);
@@ -146,6 +146,53 @@ test('campus requires consent for public practice and remote grading waits for t
   assert.doesNotMatch(JSON.stringify(await api('S002',second)),/referenceAnswer|explanation/);
   const next=(await api('T001','/me')).courses.find(c=>c.id===courseId);
   assert.equal(next.questions.find(q=>q.id===closed.id).disclosure,'feedback');
+
+  // Both students submit. After grading, another section opens the same
+  // confidential question with no deadline, before the teacher publishes.
+  const target=({id,rosterVersion,bankVersion})=>({courseId:id,rosterVersion,bankVersion});
+  const title='跨班延后公开',questions=[{question:'',max:100,sourceQuestion:{id:'q1',version:1}}];
+  await api('T001','/assignment-batches',{title,targets:[target(next)],questions});
+  for(const actor of ['S001','S002']){
+   const path=await workPath(actor,title),paper=await api(actor,path);
+   await api(actor,path+'/submissions',{expectedRevision:paper.revision,answers:{[paper.items[0].id]:'独立测试集'}});
+  }
+  await remote.goto(origin+'/teaching',{waitUntil:'domcontentloaded'});
+  await remote.locator('button.rt-item').filter({hasText:title}).filter({hasText:'S001'}).click();
+  await field(remote,'第 1 题得分').fill('90');
+  await field(remote,'第 1 题评语').fill('补充理由');
+  await field(remote,release).check();
+  const path=await workPath('S001',title);
+  await send(remote,'保存批阅',path+'/grades');
+  await remote.getByText('保存批阅已确认。',{exact:true}).waitFor();
+  await publish.waitFor();
+  const graded=await api('T002',path);
+  assert.equal(graded.blockedAnswers,undefined);
+  await api('T001','/assignment-batches',{title:'另一班独立作答',targets:[target(courses.find(c=>c.id===otherCourseId))],questions});
+  remote.once('dialog',dialog=>dialog.accept());
+  const [rejected]=await Promise.all([
+   remote.waitForResponse(r=>r.url().endsWith(path+'/publication')),
+   publish.click()
+  ]);
+  assert.equal(rejected.status(),409);
+  await remote.getByText(/同题试卷仍可提交，暂不能公开所选答案/).waitFor();
+  assert.ok(await publish.isDisabled());
+  const choice=field(remote,release);
+  assert.ok(await choice.isChecked());
+  await choice.uncheck();
+  assert.ok(await publish.isEnabled());
+  await choice.check();
+  assert.ok(await publish.isDisabled());
+  await button(remote,'取消全部公开').click();
+  await remote.getByText('仅发布成绩和评语。',{exact:true}).waitFor();
+  assert.equal(await choice.isChecked(),false);
+  remote.once('dialog',dialog=>dialog.accept());
+  const sent=await send(remote,'发布成绩',path+'/publication');
+  assert.deepEqual(sent,{expectedRevision:graded.revision,withdrawAnswers:[graded.items[0].id]});
+  await remote.getByText('发布成绩已确认。',{exact:true}).waitFor();
+  const result=await api('S001',path);
+  assert.equal(result.score,90);
+  assert.equal(result.items[0].comment,'补充理由');
+  assert.doesNotMatch(JSON.stringify(result),/referenceAnswer|explanation/);
   assert.deepEqual(errors,[]);
  }catch(error){
   for(const page of pages)t.diagnostic((await page.locator('body').innerText()).slice(0,1400));

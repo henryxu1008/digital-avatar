@@ -45,6 +45,17 @@ test('blank aliases apply per position, including one legacy alias list, and pun
   await assert.rejects(grade(number,value),status(400));
 });
 
+test('significant decimal points, ratios and punctuation within blanks survive normalization',async()=>{
+ for(const [key,wrong] of [['.5','5'],['1:2','12'],['1：2','12'],['x,y','xy'],['x!','x'],['.','.5'],
+  ['1 2','12'],['2²','22']]){
+  const sourceBlank=source('填空题',{blankAnswers:[[key,'可接受的别名']]});
+  assert.equal((await grade(sourceBlank,JSON.stringify([wrong]))).isCorrect,false,key);
+  assert.equal((await grade(sourceBlank,JSON.stringify([key]))).isCorrect,true,key);
+  assert.equal((await grade(sourceBlank,'["可 接受的别名。"]')).isCorrect,true,key);
+ }
+ assert.equal((await grade(source('填空题',{blankAnswers:[['1:2']]}),'["１ ： ２"]')).isCorrect,true);
+});
+
 test('calculation uses PostgreSQL decimal comparison on the exact text on both sides of the tolerance',async t=>{
  const {pool}=await teachingDatabase(t);
  const boundary=source('计算题',{answer:'0.3',tolerance:0.1});

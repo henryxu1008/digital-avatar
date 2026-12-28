@@ -1,3 +1,5 @@
+import {normalizeUpstreamQuestion,upstreamAssignmentEnabled} from '../shared/upstream-questions.ts';
+import {shuffleQuestion} from '../shared/question-types.ts';
 import {submissionIssue} from './course-lifecycle.ts';
 import type {Store,User,Work,Course} from './identity.ts';
 import {activeUser,scopedState,audit} from './identity.ts';
@@ -8,11 +10,24 @@ import {
 export {multiAnswer,validItemAnswer,formatItemAnswer} from '../shared/assignment-rules.ts';
 export type {AssignmentItem,AssignmentQuestionInput,AssignmentType,ItemGrade} from '../shared/assignment-rules.ts';
 
+export function assignmentSource(s:Store,c:Course,id:string,version:number){
+ // An explicitly disabled local copy takes precedence over sibling sections.
+ const copies=(s.quizQuestions??[]).filter(q=>q.id===id);
+ const q=copies.find(row=>row.courseId===c.id)??(c.courseGroupId?copies.find(row=>
+  row.courseGroupId===c.courseGroupId||s.courses.some(source=>source.id===row.courseId&&source.courseGroupId===c.courseGroupId)
+ ):undefined);
+ return q&&q.version===version&&upstreamAssignmentEnabled(q)?q:undefined;
+}
+
 export function snapshotQuestions(s:Store,c:Course,input:AssignmentQuestionInput[]):AssignmentItem[]|undefined{
- const paper=buildPaper(input,c.materials,(id,version)=>(s.quizQuestions||[]).find(q=>
-  q.id===id&&q.version===version&&q.enabled&&(q.courseId===c.id||!!c.courseGroupId&&(
-   q.courseGroupId===c.courseGroupId||s.courses.some(source=>source.id===q.courseId&&source.courseGroupId===c.courseGroupId)
-  ))),()=>crypto.randomUUID());
+ const paper=buildPaper(input,c.materials,(id,version)=>{
+  const source=assignmentSource(s,c,id,version);
+  if(!source?.type)return source;
+  try{
+   const definition=shuffleQuestion(normalizeUpstreamQuestion(source));
+   return {...source,definition};
+  }catch{return}
+ },()=>crypto.randomUUID(),2,1);
  return paper&&projectAssignmentItems(paper,null,null,false,false);
 }
 

@@ -44,6 +44,7 @@ test('production bills only grounded assignment suggestions bound to the registe
  const scope={id:record.id,modelId,revision,courseId,assignment,teachingActor:identity(teacher)};
  const prompt={mode:'批阅',prompt:question,hits:[]};
  const input=teachingInput(prompt);
+ assert.deepEqual(JSON.parse(input).sources,[]);
  const body={...scope,action:'course-ai-teaching',input};
  const lookup={...scope,action:'course-ai-teaching-receipt',...await teachingReceiptQuery({...scope,...prompt})};
  assert.equal(lookup.digest,record.digest);
@@ -72,13 +73,15 @@ test('production bills only grounded assignment suggestions bound to the registe
  const first={itemId:q1.id,score:40,reason:'满足独立性。',evidence:'独立测试集',feedback:'正确。'};
  const second={itemId:q2.id,score:38.25,reason:'缺少对照。',evidence:'验证误差上升',feedback:'请对照训练误差。'};
  const valid=JSON.stringify({items:[second,first]});
+ const truncated=valid.slice(0,-3);
  const messages=[];
  let reply=valid,started,resume;
  gateway=createSkillGateway({env,redis,fetcher:async(_url,options)=>{
   messages.push(JSON.parse(options.body).messages);
   started?.resolve();
   await resume?.promise;
-  return Response.json({choices:[{message:{content:reply}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+  return Response.json({choices:[{message:{content:reply},finish_reason:reply===truncated?'length':'stop'}],
+   usage:{prompt_tokens:1000,completion_tokens:500}});
  }});
  server=createProductionServer({env,redis,gateway});
  server.listen(0,'127.0.0.1');
@@ -140,10 +143,12 @@ test('production bills only grounded assignment suggestions bound to the registe
   await checkCharges(0);
   await roster(true);
  });
- await t.test('invalid, duplicate, foreign or unsupported suggestions release all holds without billing',async()=>{
-  for(reply of ['bad JSON',JSON.stringify({items:[first,first]}),JSON.stringify({items:[first,{...second,itemId:randomUUID()}]}),
+ await t.test('truncated, duplicate, foreign or unsupported suggestions never auto-continue or bill',async()=>{
+  for(reply of [truncated,JSON.stringify({items:[first,first]}),JSON.stringify({items:[first,{...second,itemId:randomUUID()}]}),
    JSON.stringify({items:[{...first,score:41},{...second,evidence:first.evidence}]})]){
+   const before=messages.length;
    await send(body,502);
+   assert.equal(messages.length,before+1);
    await checkCharges(0);
   }
   reply=valid;

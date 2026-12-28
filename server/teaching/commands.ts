@@ -6,7 +6,7 @@ export {digest} from './digest.ts';
 import type {Pool,PoolClient} from 'pg';
 import {buildPaper,gradePaper,validateAnswers,type PaperItem,type PaperSource,type PaperGrades} from '../../shared/assignment-rules.ts';
 import type {BatchInput,Command,InterventionCommand,Receipt} from '../../shared/teaching-api.ts';
-import {interveneSchema} from '../../shared/teaching-api.ts';
+import {interveneSchema,publishSchema} from '../../shared/teaching-api.ts';
 import {alertDecisionSchema} from '../../shared/teaching-alerts.ts';
 import {authorizeDecision,authorizeDecisionReceipt,recordDecision} from './alert-commands.ts';
 import {fail,type Actor} from './context.ts';
@@ -212,17 +212,30 @@ async function changeWork(client:PoolClient,actor:Actor,course:CourseRow,command
    WHERE id=$1 AND revision=$2 AND status='待批阅' RETURNING revision`,
    [workId,expectedRevision,JSON.stringify(result.grades),result.comment,result.scoreUnits,actor.sub]);
  }else{
+  // The locked row is the sole source of marks, feedback and original
+  // permissions. Only check and record answers that will actually be sent.
+  for(const id of command.body.withdrawAnswers??[]){
+   const saved=work.grades[id];
+   if(!saved?.releaseAnswer)fail(400,'只能取消本次批阅已勾选的参考答案和解析。');
+   saved.releaseAnswer=false;
+  }
   await publishAnswers(client,{iss:actor.iss,groups:work.disclosure_groups},courseId,work.items,work.grades);
   updated=await client.query<{revision:number}>(`
-   UPDATE teaching.works SET published_by=$3,result_published_at=statement_timestamp(),status='已发布',revision=revision+1
-   WHERE id=$1 AND revision=$2 AND status='待发布' RETURNING revision`,[workId,expectedRevision,actor.sub]);
+   UPDATE teaching.works SET grades=$4::jsonb,published_by=$3,result_published_at=statement_timestamp(),status='已发布',revision=revision+1
+   WHERE id=$1 AND revision=$2 AND status='待发布' RETURNING revision`,[workId,expectedRevision,actor.sub,JSON.stringify(work.grades)]);
  }
  if(!updated.rows.length)fail(409,'作业已更新，请刷新后核对。');
- return [{courseId,assignmentId:work.assignment_id,workId,revision:updated.rows[0].revision}];
+ return [{courseId,assignmentId:work.assignment_id,workId,revision:updated.rows[0].revision,
+  ...(command.kind==='publish'&&command.body.withdrawAnswers?{withdrawAnswers:command.body.withdrawAnswers}:{})}];
 }
 
 function validatedCommand(input:Command):Command{
  if(isExperiment(input))return parseExperiment(input);
+ if(input.kind==='publish'){
+  const parsed=publishSchema.safeParse(input.body);
+  if(!parsed.success)fail(400,'请核对发布内容和参考答案公开选项。');
+  return {...input,body:parsed.data};
+ }
  if(input.kind==='alertDecision'){
   const parsed=alertDecisionSchema.safeParse(input.body);
   if(!parsed.success)fail(400,'请核对预警处置内容。');

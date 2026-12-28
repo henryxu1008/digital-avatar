@@ -1,3 +1,6 @@
+import {buildQuizIndex,needsQuizRebuild,quizIndexWriter,type QuizIndex} from './quiz-index.ts';
+import type {Entry} from './history-storage.ts';
+import type {QuizAttempt} from './course-quiz.ts';
 import {ensureActivities,updateActivities} from './activity-index.ts';
 import {experimentCourseUsed} from './experiment-projection.ts';
 import {loadActivities} from './activity-records.ts';
@@ -82,8 +85,36 @@ async function scan(table:IDBObjectStore,space:string,visit:(row:Cell)=>void,pre
   if(batch.length<catalogPageSize)return;
  }
 }
+// Refresh only stale account projections already in the authorized read set.
+// The raw history, account revision and optimistic-write tags are unchanged.
+async function rebuildQuizCaches(space:string,sequence:number,stale:Cell[]){
+ await useTable('readwrite',async table=>{
+  if((await readHead(table,space)).sequence!==sequence)throw new StoreConflict();
+  for(const cell of stale){
+   const [owner]=JSON.parse(cell.key.slice('quizzes:'.length));
+   const prefix=[space,1,'quiz',owner];
+   const index=buildQuizIndex([]),append=quizIndexWriter(index);
+   // Reverse chronological keys put the newest attempt last within each
+   // course, including rows sharing the same timestamp.
+   const req=table.openCursor(IDBKeyRange.bound(prefix,[...prefix,[]],false,true),'prev');
+   let cursor=await promisifyRequest(req);
+   while(cursor){
+    const entry=cursor.value as Entry,attempt=entry.data as QuizAttempt;
+    if(entry.kind!=='quiz'||entry.owner!==owner||attempt.studentId!==owner)throw new StoreConflict();
+    append(attempt);
+    cursor.continue();
+    cursor=await promisifyRequest(req);
+   }
+   if(index.count!==(cell.value as QuizIndex).count)throw new StoreConflict();
+   cell.value=index;
+   table.put(cell,[space,cell.key]);
+  }
+  await promisifyRequest(table.transaction);
+ });
+}
+
 export async function readRecords(space:string,scope?:Access,request?:DirectoryRequest){
- return useTable('readonly',async table=>{
+ const result=await useTable('readonly',async table=>{
   const head=await readHead(table,space),cells=new Map<string,Cell>();
   const save=(cell:Cell)=>{cells.set(cell.key,cell)};
   if(request){
@@ -148,6 +179,9 @@ export async function readRecords(space:string,scope?:Access,request?:DirectoryR
   if((head.layout===5||head.layout===6)&&!cells.has('doc-policy:[]'))throw new StoreConflict();
   return {head,cells,scope};
  });
+ const stale=[...result.cells.values()].filter(cell=>cell.key.startsWith('quizzes:')&&needsQuizRebuild(cell.value as QuizIndex));
+ if(stale.length)await rebuildQuizCaches(space,result.head.sequence,stale);
+ return result;
 }
 
 // The temporary generation is never visible through STORE_KEY. Its head

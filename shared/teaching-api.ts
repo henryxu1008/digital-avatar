@@ -42,7 +42,10 @@ export const batchSchema=z.strictObject({
 }).openapi('BatchInput');
 export const submitSchema=z.strictObject({paperVersion,expectedRevision:revision,answers:z.record(z.uuid(),text.max(6000))}).openapi('SubmitInput');
 export const gradeSchema=z.strictObject({expectedRevision:revision,grades:z.record(z.uuid(),grade),comment:text.max(3000)}).openapi('GradeInput');
-export const publishSchema=z.strictObject({expectedRevision:revision}).openapi('PublishInput');
+// Publication may only narrow a saved review, never supply new grades or
+// release additional answers. Bind withdrawals to the frozen paper's IDs.
+const withdrawals=z.array(z.uuid()).min(1).max(100).refine(ids=>new Set(ids).size===ids.length).optional();
+export const publishSchema=z.strictObject({expectedRevision:revision,withdrawAnswers:withdrawals}).openapi('PublishInput');
 export const deadlineSchema=z.strictObject({expectedRevision:revision,dueAt:timestamp}).openapi('DeadlineInput');
 
 const course=z.strictObject({
@@ -168,7 +171,7 @@ export const studySchema=z.strictObject({
 export const studyResponseSchema=z.union([studySchema,studySummarySchema]);
 const receiptTarget=z.strictObject({
  courseId:id,assignmentId:z.uuid().optional(),workId:id.optional(),revision:id,
- learningId:labelId.optional(),version:id.optional(),
+ learningId:labelId.optional(),version:id.optional(),withdrawAnswers:withdrawals,
 });
 export const receiptSchema=z.strictObject({
  requestId:z.uuid(),kind:z.enum(['graph','restoreGraph','batch','submit','grade','publish','deadline','ask','reply','quiz','progress',
@@ -176,6 +179,7 @@ export const receiptSchema=z.strictObject({
   'expSubmit','expAsk','expAnswer','expReview','expFinalize']),committedAt:timestamp,
  targets:z.array(receiptTarget).min(1),
 }).refine(({targets,kind})=>targets.every(t=>{
+ if(t.withdrawAnswers&&(kind!=='publish'||!t.workId||targets.length!==1))return false;
  if(kind==='graph'||kind==='restoreGraph'){
   return targets.length===1&&!t.assignmentId&&!t.learningId&&!t.version&&!t.workId;
  }

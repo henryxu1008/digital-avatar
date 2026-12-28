@@ -36,12 +36,16 @@ export function reviewBatches(items:AssignmentReviewItem[],edits:Record<string,s
  return {groups,skipped};
 }
 
+export function hasReviewInput(fields:Record<string,string>,index:number){
+ return !!(fields['得分'+index]||fields['评语'+index]);
+}
+
 export function fillAdvice(work:WorkDetail,fields:Record<string,string>,advice:ItemAdvice){
  const index=work.items.findIndex(item=>item.id===advice.itemId)+1;
  if(!index||advice.score===null)return;
  const score='得分'+index,comment='评语'+index;
  // A score and its explanation belong together. Do not combine AI feedback
  // with a different mark, overwrite an explicit zero, or touch release flags.
- if(fields[score]||fields[comment])return;
+ if(hasReviewInput(fields,index))return;
  return {...fields,[score]:String(advice.score),[comment]:advice.feedback};
 }

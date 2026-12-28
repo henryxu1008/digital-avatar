@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {formatItemAnswer,gradePaper} from './assignment-rules.ts';
-import {assignmentTypes,quizIsAutoGradable} from './question-types.ts';
+import {assignmentTypes,displayPart,quizIsAutoGradable} from './question-types.ts';
 import {maskStudentDetails,parseJson,redaction} from './review-input.ts';
 import {teachingQuestionTooLong} from './teaching-limits.mjs';
 
@@ -18,8 +18,10 @@ const column=z.array(nonblank.max(200)).min(2).max(10);
 // submitted value is masked. Neither is an excerpt of the student's work.
 function containsResponse(q,fragment){
  if(q.type==='连线题')return q.matchingRight?.some(value=>!value.includes(redaction)&&
-  q.answer.includes(' → '+value)&&fragment.includes(value));
+  q.answer.includes(' → '+displayPart(value))&&fragment.includes(value.replaceAll('"','""')));
  let visible=fragment.replaceAll(redaction,'');
+ if(q.type==='多选题'||q.type==='排序题'||q.blankCount!==undefined)visible=visible.replaceAll('"','');
+ if(q.type==='多选题')visible=visible.replaceAll('、','');
  if(q.type==='排序题')visible=visible.replaceAll('→','');
  if(q.blankCount!==undefined)visible=visible.replaceAll('；','');
  return !!visible.trim();

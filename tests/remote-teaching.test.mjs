@@ -254,3 +254,62 @@ test('cross-device teaching through the production HTTP server and PostgreSQL',a
   assert.ok(paper.items.every(q=>!('referenceAnswer' in q)));
  });
 });
+
+test('publication can narrow disclosure, never edit a saved grade, and replays the exact withdrawal',async t=>{
+ const {request,courseId,otherCourseId}=await teachingTestServer(t,{browser:false});
+ async function api(actor,path,body,status=200,key){
+  const result=await request(actor,path,{body,key,headers:{'x-teaching-format':'2'}});
+  assert.equal(result.status,status,path+' '+JSON.stringify(result.data).slice(0,200));
+  return result.data;
+ }
+ const target=courseId=>({courseId,bankVersion:1,rosterVersion:1});
+ const questions=['同题','可分享','保密'].map((question,i)=>({type:'简答题',question,max:[50,30,20][i],
+  referenceAnswer:question+'参考答案',explanation:question+'解析'}));
+ await api('T001','/assignment-batches',{title:'原卷',paperVersion:2,questions,targets:[target(courseId)]});
+ for(const who of ['S001','S002']){
+  const {items:[work]}=await api(who,'/courses/'+courseId+'/works');
+  const path='/works/'+work.id,paper=await api(who,path);
+  await api(who,path+'/submissions',{paperVersion:2,expectedRevision:paper.revision,
+   answers:Object.fromEntries(paper.items.map(q=>[q.id,'作答']))});
+ }
+ const {items:[work]}=await api('S001','/courses/'+courseId+'/works');
+ const path='/works/'+work.id,submitted=await api('T001',path);
+ const grades=Object.fromEntries(submitted.items.map(({id,max},index)=>[id,{awarded:max-1,comment:'评语'+index,releaseAnswer:index<2}]));
+ await api('T001',path+'/grades',{expectedRevision:submitted.revision,grades,comment:'原总评'});
+ const held=await api('T002',path),[first,second,third]=held.items.map(q=>q.id);
+ assert.equal(held.blockedAnswers,undefined);
+ await api('T001','/assignment-batches',{title:'无截止时间',paperVersion:2,targets:[target(otherCourseId)],
+  questions:[{...questions[0],max:100}]});
+ const endpoint=path+'/publication',body={expectedRevision:held.revision,withdrawAnswers:[first]};
+ await api('T002',endpoint,{...body,withdrawAnswers:[second]},409);
+ for(const patch of [{withdrawAnswers:[third]},{withdrawAnswers:[randomUUID()]},{withdrawAnswers:[first,first]},
+  {grades},{score:100},{comment:'改总评'},{releaseAnswer:true},{withdrawAnswers:[]}]){
+  await api('T002',endpoint,{...body,...patch},400);
+ }
+ await api('T002',endpoint,{...body,expectedRevision:held.revision-1},409);
+ await api('S001',endpoint,body,404);
+ const pending=await api('T002',path);
+ assert.deepEqual(pending.items,held.items);
+ assert.deepEqual(pending.blockedAnswers,[first]);
+ assert.equal(pending.revision,held.revision);
+ const key=randomUUID();
+ const saved=await api('T002',endpoint,body,200,key);
+ assert.deepEqual(saved.targets[0].withdrawAnswers,[first]);
+ assert.deepEqual(await api('T002',endpoint,body,200,key),saved);
+ assert.deepEqual(await api('T002','/receipts/'+key),saved);
+ await api('T002',endpoint,{expectedRevision:held.revision},409,key);
+ await api('T002',endpoint,body,409);
+ const published=await api('T001',path),student=await api('S001',path);
+ assert.equal(published.revision,held.revision+1);
+ assert.equal(published.gradedAt,held.gradedAt);
+ assert.deepEqual(published.items,held.items.map(q=>q.id===first?{...q,releaseAnswer:false}:q));
+ assert.equal(student.score,97);
+ assert.equal(student.comment,'原总评');
+ assert.deepEqual(student.items.map(q=>q.comment),held.items.map(q=>q.comment));
+ assert.equal(student.items[1].referenceAnswer,questions[1].referenceAnswer);
+ assert.doesNotMatch(JSON.stringify([student.items[0],student.items[2]]),/referenceAnswer|explanation/);
+ // Withheld items leave no disclosure evidence. Only the released one blocks reuse.
+ const issue=question=>({title:'后续保密卷',paperVersion:2,targets:[target(courseId)],questions:[{...question,max:100}]});
+ await api('T001','/assignment-batches',issue(questions[0]));
+ await api('T001','/assignment-batches',issue(questions[1]),409);
+});

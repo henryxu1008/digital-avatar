@@ -5,16 +5,17 @@ import {Pool} from 'pg';
 import {z} from 'zod';
 import {questionIdentity} from '../../shared/question-identity.ts';
 import {quizIsAutoGradable} from '../../shared/question-types.ts';
-import {disclosureIndex,protectedQuestions,disclosed} from './disclosure.ts';
+import {bankSeparationIssues,disclosed} from './disclosure.ts';
+import {convertUpstream,type BankIssue} from './upstream-bank.ts';
 import {snapshot} from './db.ts';
-import {assignmentUse,practiceUse,versionIssue,type CurrentQuestion} from './question-bank.ts';
-import {importedQuestionSchema} from './roster.ts';
+import {assignmentUse,bankUpgradeIssue,practiceUse,versionIssue,type CurrentQuestion} from './question-bank.ts';
+import {importedQuestionSchema,rosterSchema,type ImportedQuestion} from './roster.ts';
 
 const school=z.object({iss:z.string(),courses:z.array(z.object({
  linked:z.boolean().optional(),externalId:z.string().trim(),groupId:z.string().trim(),materials:z.array(z.string().trim()),questions:z.array(z.unknown())
 }))});
 type Course=Omit<z.infer<typeof school>['courses'][number],'questions'>;
-type Issue={course:string;id:string;level:'blocked'|'review';reason:string};
+type Issue=BankIssue;
 type Stored=CurrentQuestion&Course;
 type Usage={id:string|null;practice:boolean;assignment:boolean};
 type Historic=Usage&{group_id:string;external_id:string;face:Parameters<typeof questionIdentity>[0]};
@@ -34,7 +35,8 @@ function inputIssue(q:Record<string,unknown>){
 // A report contains identifiers and reasons only, never prompts or answer keys.
 export async function preflightQuestionBank(pool:Pool,iss:string,input?:unknown){
  if(!iss)throw Error('SKILL_SESSION_ISSUER is required');
- const proposed=input===undefined?undefined:school.safeParse(input);
+ const converted=convertUpstream(input);
+ const proposed=input===undefined?undefined:school.safeParse(converted.data);
  if(proposed&&(!proposed.success||proposed.data.iss!==iss))throw Error('请核对校方快照格式和学校来源。');
  return snapshot(pool,async client=>{
   const {rows:[{versioned,upgraded}]}=await client.query<{versioned:boolean;upgraded:boolean}>(
@@ -46,7 +48,7 @@ export async function preflightQuestionBank(pool:Pool,iss:string,input?:unknown)
    FROM teaching.courses c JOIN teaching.questions q USING (course_id)
    ${versioned?'LEFT JOIN teaching.question_versions v USING (course_id,id,version)':''}
    WHERE c.iss=$1 ORDER BY c.course_id,q.id`,[iss]);
-  const issues:Issue[]=[];
+  const issues:Issue[]=[...converted.issues];
   const current=new Map(rows.map(q=>[key(q.externalId,q.id),q]));
   const byFace=new Map<string,Usage>(),byId=new Map<string,Usage>();
   function compare(group:string,face:Historic['face'],usage:Usage,note?:(reason:string,level?:Issue['level'])=>void){
@@ -80,7 +82,6 @@ export async function preflightQuestionBank(pool:Pool,iss:string,input?:unknown)
    FROM teaching.assignments a JOIN courses c USING(course_id) CROSS JOIN LATERAL jsonb_array_elements(a.items) item`,[iss]);
   for(const row of history.rows)compare(row.group_id,row.face,row,reason=>
    issues.push({course:row.external_id,id:row.id??'历史试卷',level:'review',reason}));
-  const pending=disclosureIndex(upgraded?await protectedQuestions(client,iss):[]);
   const groups=new Set([...rows,...proposed?.data.courses??[]].map(c=>c.groupId));
   const published=upgraded?await disclosed(client,{iss,groups:[...groups]}):undefined;
   function inspect(course:Course,raw:unknown,index:number,incoming=false){
@@ -99,30 +100,35 @@ export async function preflightQuestionBank(pool:Pool,iss:string,input?:unknown)
     const issue=versionIssue(q,old);
     if(issue)note(issue);
    }
-   const activating=incoming&&q.enabled&&course.linked!==false&&
-    (!old?.enabled||!old.linked||old.version!==q.version||old.groupId!==course.groupId);
    const practice=practiceUse(q),assignment=assignmentUse(q);
    if(practice&&assignment)note('双用途题开放后学生可见答案，仅可用于允许已公开题的任务。','review');
-   if(incoming&&practice&&q.enabled&&course.linked!==false&&pending([course.groupId],id,q))
-    note('仍有可提交的保密试卷，不能启用自测。');
    const exposed=published?.([course.groupId],id,q);
-   if(assignment&&!practice&&exposed){
-    const blocked=activating&&exposed.reason!=='feedback'&&exposed.source_id!==id;
-    note('题目存在用途交叉或公开历史，请核对来源和任务公开范围。',blocked?'blocked':'review');
-   }
+   if(assignment&&!practice&&exposed)note('题目存在用途交叉或公开历史，请核对来源和任务公开范围。','review');
    compare(course.groupId,q,{id,practice,assignment},message=>note(message,'review'));
+   return q;
   }
   rows.forEach((row,index)=>inspect(row,{...row.source,enabled:row.enabled},index));
   let count=0;
+  const planned:(Course&{questions:ImportedQuestion[]})[]=[];
   for(const course of proposed?.data.courses??[]){
    const ids=new Set<string>();
+   const questions:ImportedQuestion[]=[];
    course.questions.forEach((raw,index)=>{
     count++;
     const id=raw&&typeof raw==='object'&&'id' in raw&&typeof raw.id==='string'?raw.id.trim():undefined;
     if(id&&ids.has(id))issues.push({course:course.externalId,id,level:'blocked',reason:'同班题号重复。'});
     if(id)ids.add(id);
-    inspect(course,raw,index,true);
+    const q=inspect(course,raw,index,true);
+    if(q)questions.push(q);
    });
+   planned.push({...course,questions});
+  }
+  const upgrade=bankUpgradeIssue(planned,converted.prior.length>0,{versioned,upgraded});
+  if(upgrade)issues.push({course:'',id:'题库',level:'blocked',reason:upgrade});
+  if(proposed&&upgraded){
+   const roster=rosterSchema.safeParse(converted.data).data;
+   const plan=await bankSeparationIssues(client,iss,planned,converted.prior,roster);
+   issues.push(...plan.issues);
   }
   const unique=[...new Map(issues.map(issue=>[JSON.stringify(issue),issue])).values()];
   return {versioned,current:rows.length,proposed:count,issues:unique};
