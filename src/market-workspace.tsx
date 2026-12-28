@@ -24,7 +24,7 @@ import {VisitorNavIcon} from './visitor-nav-icon';
 import {ProductFeedbackForm} from './product-feedback-ui';
 import {translate} from './i18n';
 import {ServiceUsagePanel} from './service-usage-panel';
-import {makeVisitorCredential,verifyVisitorCredential} from './visitor-auth';
+import {makeVisitorCredential} from './visitor-auth';
 import {useState,useEffect,useLayoutEffect,useRef} from 'react';
 import {VisitorLanguageSelect} from './language-switch';
 import {VisitorProfilePanel} from './visitor-profile-panel';
@@ -54,6 +54,7 @@ import './market-workspace.css';
 import './visitor-sidebar.css';
 import {marketMediaIntent} from './market-media';
 import {MarketMediaConfirm} from './market-media-confirm';
+import {useProductPage} from './product-pages';
 import {MarketDirectory} from './market-directory';
 import {VisitorPublicWorks} from './visitor-public-works';
 import {VisitorAuthLayout} from './visitor-auth-layout';
@@ -71,7 +72,7 @@ import {persistPrivateTurn} from './local-persistence';
 import {useChatWindow,useChatDirectory,useChatMatches,checkChatRevision,chatConflictMessage} from './chat-history';
 import {HistoryReadStatus} from './history-list';
 import {selectProjectVisitor} from './local-persistence';
-import {flushSync as flushVisitorRegistration} from 'react-dom';
+import {authenticateGuest,checkGuestContact,registerGuest} from './visitor-commands';
 import {SpeakerIcon} from './reply-read-aloud';
 import {personalMarketPublication} from './personal-market-publication';
 import {accountBalance,creditsChanged,remoteAccountCredits} from './account-credits-client';
@@ -371,6 +372,7 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   const timer=window.setInterval(()=>setClock(Date.now()),1000);
   return()=>window.clearInterval(timer);
  },[challenge]);
+ useProductPage(store,page==='我的会话'&&entryKey?{kind:'service',keys:[entryKey]}:undefined);
  const entries=marketEntries(store,platform),sessions=marketSessions(store,principal),entry=entries.find(e=>e.key===entryKey);
  useEffect(()=>{
   if(currentRoute().visitor&&(!visitorView()||currentRoute().visitor!==page))saveView({page,entryKey});
@@ -398,13 +400,8 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   if(busy)return;setBusy(true);setError('');
   try{
    const identifier=account.trim().toLowerCase();
-   let visitorId:string;
    if(loginMethod==='手机密码'&&!/^1[3-9]\d{9}$/.test(identifier))throw Error('请输入有效手机号');
-   {
-    const existing=store.visitorAccounts?.find(v=>v.credential&&(v.credential.email===identifier||(loginMethod==='账号密码'&&v.id.toLowerCase()===identifier)));
-    if(!existing?.credential||(!import.meta.env.DEV&&existing.id==='V001')||!await verifyVisitorCredential(existing.credential,password))throw Error('账号或密码错误');
-    if(existing.status==='停用')throw Error('账号已停用，请联系管理员。');visitorId=existing.id;
-   }
+   const visitorId=await authenticateGuest(store,identifier,loginMethod==='账号密码',password,import.meta.env.DEV);
    await finishLogin(visitorId);
   }catch(e){setError(e instanceof Error?e.message:'登录失败')}finally{setBusy(false)}
  }
@@ -439,9 +436,8 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   if(sending||cooldown)return;
   setError('');
   if(contactKind(email)!==contactType){setError(contactType==='sms'?'请输入有效手机号':'请输入有效邮箱');return}
-  if(store.visitorAccounts?.some(v=>v.credential?.email===normalizeContact(email))){setError('该手机号或邮箱已注册');return}
   setSending(true);
-  try{const next=await sendVisitorCode(email);setChallenge(next);setCode('');setClock(Date.now())}
+  try{await checkGuestContact(store,normalizeContact(email));const next=await sendVisitorCode(email);setChallenge(next);setCode('');setClock(Date.now())}
   catch(e){setError(e instanceof Error?e.message:'验证码发送失败，请稍后重试')}
   finally{setSending(false)}
  }
@@ -453,10 +449,9 @@ export function VisitorWorkspace({store,setStore,platform}:Shared){
   setBusy(true);setError('');
   try{
    const credential=await makeVisitorCredential(email,password);
-   if(store.visitorAccounts?.some(v=>v.credential?.email===credential.email))throw Error('该手机号或邮箱已注册');
+   await checkGuestContact(store,credential.email);
    await checkVisitorCode(activeChallenge,email,code);
-   const visitorId='V-'+crypto.randomUUID();
-   flushVisitorRegistration(()=>setStore(s=>({...s,visitorAccounts:[...(s.visitorAccounts||[]),{id:visitorId,name:name.trim(),credential,status:'启用',createdAt:new Date().toISOString(),points:0,ledger:[]}]})));
+   const visitorId=await registerGuest(store,name,credential);
    await finishLogin(visitorId);
   }catch(e){setError(e instanceof Error?e.message:'注册失败')}finally{setBusy(false)}
  }

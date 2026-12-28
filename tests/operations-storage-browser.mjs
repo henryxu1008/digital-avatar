@@ -151,9 +151,15 @@ try{
   const {space}=repo.historyContext(repo.currentProject());
   const result=req=>new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
   await db.useTable('readwrite',t=>result(t.delete([space,14])));
-  let steps=0;
-  const stop=Error('interrupted');
-  await migrate.ensureActivities(space,undefined,()=>{if(++steps===32)throw stop}).catch(error=>{if(error!==stop)throw error});
+  const stop=Error('interrupted'),proto=IDBObjectStore.prototype,put=proto.put;
+  let checkpoint=false;
+  proto.put=function(value,key){
+   if(key?.[0]===space&&key[1]===14&&String(value.after?.[1]).startsWith('act-pageVisits:'))checkpoint=true;
+   return put.apply(this,arguments);
+  };
+  try{
+   await migrate.ensureActivities(space,undefined,()=>{if(checkpoint)throw stop}).catch(error=>{if(error!==stop)throw error});
+  }finally{proto.put=put}
   const state=await db.useTable('readonly',t=>result(t.get([space,14])));
   await migrate.ensureActivities(space);
   const admin=await openStore();

@@ -1,3 +1,4 @@
+import {useProductPage,useProductPicker} from './product-pages';
 import {AttachmentView,PendingAttachment} from './chat-attachments';
 import {ComposerTools} from './composer-tools';
 import {runtimeValues} from './runtime-settings';
@@ -57,14 +58,15 @@ function TargetIcon({kind}:{kind:Filter}){
  return <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[kind]||paths['未分类']}</svg>;
 }
 
-function TargetPicker({targets,categories,onClose,onConfirm,onBrowse,resourcesOnly}:{targets:ConversationTarget[];categories:string[];onClose:()=>void;onConfirm:(keys:string[])=>void;onBrowse?:()=>void;resourcesOnly?:boolean}){
+function TargetPicker({store,targets,categories,onClose,onConfirm,onBrowse,resourcesOnly}:{store:Store;targets:ConversationTarget[];categories:string[];onClose:()=>void;onConfirm:(keys:string[])=>void;onBrowse?:()=>void;resourcesOnly?:boolean}){
  const [keys,setKeys]=useState<string[]>([]),[query,setQuery]=useState(''),[filter,setFilter]=useState<Filter>('全部');
  const dialog=useDialogKeyboard(true,onClose);
+ const catalog=useProductPicker(store,keys,query,filter);
  const options=targets.filter(t=>t.available&&(t.kind==='资源商品'||!resourcesOnly&&t.kind==='课程商品'));
  const category=(t:ConversationTarget):Filter=>t.category&&categories.includes(t.category)?t.category:'未分类';
- const visible=options.filter(t=>(filter==='全部'||category(t)===filter)&&(t.name+' '+(t.detail||'')+' '+(t.description||'')+' '+category(t)).toLowerCase().includes(query.trim().toLowerCase()));
+ const visible=options.filter(t=>catalog.includes(t.key)&&(filter==='全部'||category(t)===filter)&&(t.name+' '+(t.detail||'')+' '+(t.description||'')+' '+category(t)).toLowerCase().includes(query.trim().toLowerCase()));
  const usedCategories=new Set(options.map(category));
- const filters:Filter[]=[...new Set(['全部',...(resourcesOnly?categories.filter(c=>usedCategories.has(c)):categories),...(usedCategories.has('未分类')?['未分类']:[])])];
+ const filters:Filter[]=[...new Set(['全部',...(resourcesOnly&&!catalog.meta?categories.filter(c=>usedCategories.has(c)):categories),...(usedCategories.has('未分类')?['未分类']:[])])];
  function toggle(key:string,checked:boolean){setKeys(old=>checked?[...new Set([...old,key])]:old.filter(k=>k!==key))}
  return <div className="conversation-dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
  <div className="conversation-dialog conversation-target-dialog" role="dialog" aria-modal="true" aria-labelledby="conversation-picker-title" ref={dialog}>
@@ -81,7 +83,8 @@ function TargetPicker({targets,categories,onClose,onConfirm,onBrowse,resourcesOn
  {(query||filter!=='全部')&&<button type="button" onClick={()=>{setQuery('');setFilter('全部')}}>{translate('清除筛选')}</button>}
  {!options.length&&onBrowse&&<button type="button" onClick={onBrowse}>{translate('查看资源广场')}</button>}
  </div>}</div>
- <div className="conversation-dialog-actions"><span>共 {visible.length} 项 · 已选 {keys.length} 项</span>{keys.length>0&&<button type="button" onClick={()=>setKeys([])}>清空选择</button>}<button type="button" onClick={onClose}>取消</button><button type="button" className="primary" disabled={!keys.length} onClick={()=>onConfirm(keys.filter(k=>options.some(t=>t.key===k)))}>确认选择</button></div>
+ {catalog.pages}
+ <div className="conversation-dialog-actions"><span>共 {catalog.meta?catalog.meta.total+visible.filter(t=>!t.key.startsWith('service:')||t.key.startsWith('service:platform:')).length:visible.length} 项 · 已选 {keys.length} 项</span>{keys.length>0&&<button type="button" onClick={()=>setKeys([])}>清空选择</button>}<button type="button" onClick={onClose}>取消</button><button type="button" className="primary" disabled={!keys.length||catalog.pending} onClick={()=>onConfirm(keys.filter(k=>options.some(t=>t.key===k)))}>确认选择</button></div>
  </div></div>;
 }
 
@@ -175,6 +178,9 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  function updateGeneralDraft(change:Partial<typeof generalDraft>){setGeneralDrafts(old=>({...old,[selection]:{...(old[selection]||{text:'',file:null,listening:false}),...change}}))}
  const entryKey=session?.agentKey||selection;
  const room=rooms.find(r=>'room:'+r.id===selection),target=targets.find(t=>t.key===selection);
+ const pins=[...new Set([entryKey,...room?.productKeys??[],...favorites,...sessions.map(c=>c.agentKey)]
+  .filter(k=>k.startsWith('service:')&&!k.startsWith('service:platform:')))].slice(0,32);
+ useProductPage(store,!picker&&pins.length?{kind:'service',keys:pins}:undefined);
  const canLeaveRequest=()=>!modelBusy||window.confirm('当前回复正在生成。离开将停止等待，服务商可能已产生费用。是否继续？');
  useEffect(()=>{if(!modelBusy||!leaveGuard)return;const guard=()=>window.confirm('当前回复正在生成。离开将停止等待，服务商可能已产生费用。是否继续？');leaveGuard.current=guard;return()=>{if(leaveGuard.current===guard)leaveGuard.current=null}},[modelBusy,leaveGuard]);
  useEffect(()=>{if(!modelBusy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[modelBusy]);
@@ -297,7 +303,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  target?<div className="conversation-home-market"><MarketConversation key={selection} initialText={transferredDraft?.key===selection?transferredDraft.text:undefined} drafts={drafts.products} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id} onBusyChange={setModelBusy} hideFeedback embeddedWorkspace managedPlatform={target.kind==='资源商品'||entryKey.startsWith('service:')} voiceControlsHost={marketVoiceHost}/></div>:
  <GeneralConversationPane reader={reader} key={'fresh:'+focusNew} focusOnMount store={store} user={user} setStore={setStore} onBusyChange={setModelBusy} onCreated={(id,remaining)=>{freshWorkspace.current=false;const key=generalKey(id);newlyCreatedVoiceScope.current=key;setGeneralDrafts(old=>({...old,[key]:{...remaining,listening:false}}));setNewDraft('');setNewFile(null);setSelection(key);setSelected(old=>[key,...old.filter(k=>k!==key)]);setNotice('')}} draft={newDraft} setDraft={setNewDraft} file={newFile} setFile={setNewFile} listening={newListening} setListening={setNewListening}/>}
  </div></div>
- {picker==='rename'&&(session||general)?<RenameConversation key={(session||general)!.id} session={(session||general)!} onClose={()=>setPicker(null)} onSave={title=>{if(session)setStore(s=>updateMarketConversation(s,{userId:user.id},session.id,{title}));else if(general)setStore(s=>updateGeneralChat(s,user,general.id,{title}));setPicker(null)}}/>:(picker==='create-group'||picker==='edit-group'&&room)?<TeacherDiscussionCreate key={picker==='edit-group'?room?.id:'new'} room={picker==='edit-group'?room:undefined} store={store} user={user} platform={platform} setStore={setStore} onClose={()=>setPicker(null)} onExisting={()=>setPicker('groups')} onBeforeCreate={()=>canLeaveRequest()&&leaveNewDraft()} onCreated={id=>{activate('room:'+id,false,true);setPicker(null)}}/>:picker==='groups'?<TeachingGroupPicker store={store} user={user} rooms={rooms} onClose={()=>setPicker(null)} onOpen={id=>{if(activate('room:'+id))setPicker(null)}} onManage={user.role==='教师端'&&onManageGroups?()=>{setPicker(null);onManageGroups()}:undefined} onCreate={()=>setPicker('create-group')}/>: picker==='choose'&&<TargetPicker targets={targets} categories={enabledServiceCategories(store)} resourcesOnly={user.role==='教师端'} onClose={()=>setPicker(null)} onConfirm={confirm} onBrowse={onBrowse?()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker(null);onBrowse()}:undefined}/>}
+ {picker==='rename'&&(session||general)?<RenameConversation key={(session||general)!.id} session={(session||general)!} onClose={()=>setPicker(null)} onSave={title=>{if(session)setStore(s=>updateMarketConversation(s,{userId:user.id},session.id,{title}));else if(general)setStore(s=>updateGeneralChat(s,user,general.id,{title}));setPicker(null)}}/>:(picker==='create-group'||picker==='edit-group'&&room)?<TeacherDiscussionCreate key={picker==='edit-group'?room?.id:'new'} room={picker==='edit-group'?room:undefined} store={store} user={user} platform={platform} setStore={setStore} onClose={()=>setPicker(null)} onExisting={()=>setPicker('groups')} onBeforeCreate={()=>canLeaveRequest()&&leaveNewDraft()} onCreated={id=>{activate('room:'+id,false,true);setPicker(null)}}/>:picker==='groups'?<TeachingGroupPicker store={store} user={user} rooms={rooms} onClose={()=>setPicker(null)} onOpen={id=>{if(activate('room:'+id))setPicker(null)}} onManage={user.role==='教师端'&&onManageGroups?()=>{setPicker(null);onManageGroups()}:undefined} onCreate={()=>setPicker('create-group')}/>: picker==='choose'&&<TargetPicker store={store} targets={targets} categories={enabledServiceCategories(store)} resourcesOnly={user.role==='教师端'} onClose={()=>setPicker(null)} onConfirm={confirm} onBrowse={onBrowse?()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker(null);onBrowse()}:undefined}/>}
  {showMembers&&room&&<GroupMembersDialog key={room.id} busy={modelBusy} onExited={()=>{setShowMembers(false);setSelection('');setNotice('小组会话已关闭或退出。')}} room={room} store={store} user={user} platform={platform} setStore={setStore} onEdit={room.canManage&&room.productKeys!==undefined?()=>{setShowMembers(false);setPicker('edit-group')}:undefined} onClose={()=>setShowMembers(false)}/>}
  </section>;
 }

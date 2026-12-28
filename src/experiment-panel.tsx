@@ -36,7 +36,10 @@ import {lastStudentForTeacherReward,independentExperimentStudents,experimentClai
 
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {spendablePoints} from './wallet-allocation';
-import {useState,useRef,useEffect,useLayoutEffect} from 'react';
+import {useState,useRef,useMemo,useEffect,useLayoutEffect} from 'react';
+import {directoryState} from './directory-state';
+import {useRead} from './artifact-reader';
+import {experimentSelection} from './experiment-candidates';
 import './experiment-workspace.css';
 import {MemoryExperiment} from './memory-experiment';
 import {CommerceExperiment} from './commerce-experiment';
@@ -129,7 +132,20 @@ export function ExperimentPanel({store:base,user,setStore,notify,page,initialCou
  const eligibleTemplates=templatesFor(store,user,draftCourse?.id).filter(t=>t.enabled&&(!!t.ownerId||t.courseId!==undefined||t.teacherOnly)&&(draftCourse?true:t.courseId===undefined));
  const chosenTemplate=eligibleTemplates.find(t=>t.id===arrange?.templateId);
  const publishRewardIssue=chosenTemplate&&(chosenTemplate.ownerId||chosenTemplate.courseId!==undefined)?experimentPublishRewardIssue(store,user,draftCourse?.id,chosenTemplate,arrange?.studentIds.length||0):undefined;
- const classOptions=arrange?experimentClassOptions(store,user,draftCourse?.id):[];
+ const pagedCandidates=!!arrange&&!!directoryState(base)?.partial;
+ const selection=useRead(useMemo(()=>pagedCandidates&&result&&arrange?.studentIds.length?
+  (signal:AbortSignal)=>experimentSelection(store,user,arrange.studentIds,signal):undefined,
+  [pagedCandidates,result,arrange?.studentIds,store,user.id]));
+ const selectedStore=selection.data??store;
+ const classOptions=useMemo(()=>arrange&&(!pagedCandidates||selection.data)?experimentClassOptions(selectedStore,user,draftCourse?.id):[],
+  [!!arrange,pagedCandidates,selection.data,selectedStore,user.id,draftCourse?.id]);
+ const enrollment=useMemo(()=>{
+  const result=new Map<string,number|undefined>();
+  for(const g of classOptions)if(arrange?.classIds.includes(g.id))for(const row of g.students){
+   if(!result.has(row.id))result.set(row.id,g.courseId);
+  }
+  return result;
+ },[classOptions,arrange?.classIds]);
  const courseOptions=data.courses.filter(canPublishCourseWork).filter((c,i,all)=>!c.courseGroupId||
   (all.find(x=>x.id===draftCourse?.id&&x.courseGroupId===c.courseGroupId)||all.find(x=>x.courseGroupId===c.courseGroupId))?.id===c.id);
  const arrangeCourseLabel=(c:typeof courseOptions[number])=>{
@@ -139,17 +155,21 @@ export function ExperimentPanel({store:base,user,setStore,notify,page,initialCou
  const rewardStudents=arrange?.studentIds.length||0;
  const rewardWallet=store.personal[user.id],rewardAvailable=rewardWallet?Math.min(rewardWallet.points,spendablePoints(rewardWallet.ledger)):0;
 
- const duplicate=useScheduleConflict(store,user,result&&arrange?.templateId&&arrange.dueDate?{
+ const duplicate=useScheduleConflict(store,user,result&&!selection.loading&&arrange?.templateId&&arrange.dueDate?{
   templateId:arrange.templateId,date:arrange.dueDate,
-  members:arrange.studentIds.map(id=>({id,courseId:classOptions.find(g=>arrange.classIds.includes(g.id)&&g.students.some(u=>u.id===id))?.courseId}))
+  members:arrange.studentIds.map(id=>({id,courseId:enrollment.get(id)}))
  }:undefined);
- const scheduleIssue=duplicate?'该课程已安排相同项目和截止日期，所选学生已有安排，请先查看已有安排。':arrange?.templateId&&arrange.dueDate&&arrange.classIds.length&&arrange.studentIds.length?experimentMultiScheduleIssue(store,user,arrange.courseId?Number(arrange.courseId):undefined,arrange.templateId,arrange.dueDate,arrange.classIds,arrange.studentIds):undefined;
- const commit=async(next:Store,msg='已保存')=>{
+ const scheduleIssue=selection.loading?undefined:selection.error||
+  (!draftCourse&&arrange?.courseId?'课程未开放安排实验或授权已失效。':
+   duplicate?'该课程已安排相同项目和截止日期，所选学生已有安排，请先查看已有安排。':
+   arrange?.templateId&&arrange.dueDate&&arrange.classIds.length&&arrange.studentIds.length?
+    experimentMultiScheduleIssue(selectedStore,user,draftCourse?.id,arrange.templateId,arrange.dueDate,arrange.classIds,arrange.studentIds):undefined);
+ const commit=async(next:Store,msg='已保存',original=store)=>{
   if(saving.current)return false;
-  if(next===store||!loaded){notify('操作未保存，请检查课程权限、状态及填写内容');return false}
+  if(next===original||!loaded){notify('操作未保存，请检查课程权限、状态及填写内容');return false}
   saving.current=true;
   try{
-   if(read.partial)await saveExperimentPage(store,next);
+   if(read.partial)await saveExperimentPage(original,next);
    else setStore(next);
    notify(msg);
    return true;
@@ -265,7 +285,7 @@ export function ExperimentPanel({store:base,user,setStore,notify,page,initialCou
    {guideRun?.status==='待开始'&&!runIssue(guideRun)&&<button type="button" className="primary" onClick={async()=>{if(await startExperiment(guideRun))setDetail(null)}}>开始实验</button>}
   </div>
  </div>
-</div>}{activityProject&&<ExperimentProjectActivity store={base} user={user} project={activityProject} onClose={()=>setActivityProject(null)} onReview={id=>{setActivityProject(null);setFinalRunId(id)}}/>}{finalRunId&&loaded&&<ExperimentFinalReviewDialog key={finalRunId} store={store} user={user} id={finalRunId} onClose={()=>setFinalRunId(null)} onSave={async next=>{if(await commit(next,'平台终验已保存，符合条件的奖励已结算'))setFinalRunId(null)}}/>}{rosterId&&loaded&&<ExperimentRosterDialog key={rosterId} store={store} user={user} id={rosterId} onClose={()=>setRosterId(null)} onSave={async next=>{if(await commit(next,'参与名单已更新')){setDetail(next.experimentAssignments?.find(a=>a.id===rosterId)||null);setRosterId(null)}}}/>}{deadlineId&&loaded&&<ExperimentDeadlineDialog key={deadlineId} store={store} user={user} id={deadlineId} onDirtyChange={setDeadlineDirty} onClose={()=>setDeadlineId(null)} onSave={async next=>{if(await commit(next,'实验截止日期已更新')){setDetail(next.experimentAssignments?.find(a=>a.id===deadlineId)||null);setDeadlineId(null)}}}/>}
+</div>}{activityProject&&<ExperimentProjectActivity store={base} user={user} project={activityProject} onClose={()=>setActivityProject(null)} onReview={id=>{setActivityProject(null);setFinalRunId(id)}}/>}{finalRunId&&loaded&&<ExperimentFinalReviewDialog key={finalRunId} store={store} user={user} id={finalRunId} onClose={()=>setFinalRunId(null)} onSave={async next=>{if(await commit(next,'平台终验已保存，符合条件的奖励已结算'))setFinalRunId(null)}}/>}{rosterId&&loaded&&<ExperimentRosterDialog key={rosterId} store={store} user={user} id={rosterId} onClose={()=>setRosterId(null)} onSave={async (next,original)=>{if(await commit(next,'参与名单已更新',original)){setDetail(next.experimentAssignments?.find(a=>a.id===rosterId)||null);setRosterId(null)}}}/>}{deadlineId&&loaded&&<ExperimentDeadlineDialog key={deadlineId} store={store} user={user} id={deadlineId} onDirtyChange={setDeadlineDirty} onClose={()=>setDeadlineId(null)} onSave={async next=>{if(await commit(next,'实验截止日期已更新')){setDetail(next.experimentAssignments?.find(a=>a.id===deadlineId)||null);setDeadlineId(null)}}}/>}
  {templateDraft&&<ExperimentEditor draft={templateDraft} onChange={setTemplateDraft} teacher={teacher}
  courses={data.courses.map(c=>({id:c.id,label:courseDisplayLabel(store,c)}))} rewardValid={rewardValid} official={admin} versions={admin?managedCatalog.find(t=>t.id===templateDraft.id)?.versions:undefined} claimUsed={templateDraft.id?experimentClaimInfo(store,{...templateDraft,id:templateDraft.id},user.id).used:0} openClaimUsed={templateDraft.id?openExperimentClaimInfo(store,{...templateDraft,id:templateDraft.id},user.id).used:0}
  dialogRef={templateDialogRef} onClose={closeTemplate}
@@ -277,14 +297,18 @@ export function ExperimentPanel({store:base,user,setStore,notify,page,initialCou
  }:undefined}/>}{arrange&&teacher&&(!read.partial||result)&&<ExperimentArrangeDialog pager={<ExperimentPager page={result} change={setProjectPage}/>} dialogRef={arrangeRef} value={arrange} minDate={localDay()}
  courses={courseOptions.map(c=>({id:String(c.id),label:arrangeCourseLabel(c)}))}
  projects={eligibleTemplates.map(t=>{const claim=experimentClaimInfo(store,t,user.id);return {id:t.id,label:t.title+(claim.claimed?' · 已领取':claim.full?' · 名额已满':''),disabled:claim.official&&(claim.claimed||claim.full)}})}
- groups={classOptions} studentLimit={chosenTemplate?.studentsPerTeacher}
+ groups={classOptions} source={pagedCandidates?{store,user}:undefined} selecting={selection.loading} studentLimit={chosenTemplate?.studentsPerTeacher}
  onCourse={courseId=>{if(arrange.studentIds.length&&!window.confirm('切换课程会清空已选学生，确定切换？'))return;const keep=templatesFor(store,user,courseId?Number(courseId):undefined).some(t=>t.id===arrange.templateId&&t.enabled&&(!!t.ownerId||t.courseId!==undefined||t.teacherOnly)&&(!!courseId||t.courseId===undefined));setArrange({...arrange,courseId,templateId:keep?arrange.templateId:'',classIds:[],studentIds:[]})}}
  onProject={templateId=>{if(arrange.studentIds.length&&!window.confirm('切换项目会清空已选学生，确定切换？'))return;setArrange({...arrange,templateId,studentIds:[]})}}
  onDate={dueDate=>setArrange({...arrange,dueDate})} onStudents={studentIds=>setArrange({...arrange,studentIds})}
- onClasses={classIds=>setArrange({...arrange,classIds,studentIds:arrange.studentIds.filter(id=>classOptions.some(g=>classIds.includes(g.id)&&g.students.some(u=>u.id===id)))})}
+ onClasses={classIds=>{
+  if(classIds.length>arrange.classIds.length){setArrange({...arrange,classIds});return}
+  const kept=new Set(classOptions.filter(g=>classIds.includes(g.id)).flatMap(g=>g.students.map(u=>u.id)));
+  setArrange({...arrange,classIds,studentIds:arrange.studentIds.filter(id=>kept.has(id))});
+ }}
  reward={chosenTemplate&&(chosenTemplate.rewardPoints||chosenTemplate.teacherRewardPoints)?{student:chosenTemplate.rewardPoints||0,teacher:chosenTemplate.teacherRewardPoints||0,platform:!chosenTemplate.ownerId&&chosenTemplate.courseId===undefined,available:rewardAvailable}:undefined}
- issue={publishRewardIssue||scheduleIssue} canPublish={loaded&&!!chosenTemplate&&!!arrange.templateId&&!!arrange.studentIds.length&&!!arrange.dueDate&&arrange.dueDate>=localDay()&&!publishRewardIssue&&!scheduleIssue}
- onClose={closeArrange} onPublish={async()=>{if(await commit(assignMultiExperiment(store,user,arrange.courseId?Number(arrange.courseId):undefined,arrange.templateId,arrange.dueDate,arrange.classIds,arrange.studentIds),'实验已安排'))setArrange(null)}}/>}
+ issue={publishRewardIssue||scheduleIssue} canPublish={loaded&&!selection.loading&&!!chosenTemplate&&!!arrange.templateId&&!!arrange.studentIds.length&&!!arrange.dueDate&&arrange.dueDate>=localDay()&&!publishRewardIssue&&!scheduleIssue}
+ onClose={closeArrange} onPublish={async()=>{if(await commit(assignMultiExperiment(selectedStore,user,arrange.courseId?Number(arrange.courseId):undefined,arrange.templateId,arrange.dueDate,arrange.classIds,arrange.studentIds),'实验已安排',selectedStore))setArrange(null)}}/>}
  {currentRun&&currentAssignment&&<div className="overlay" onClick={closeRun}><div ref={runRef} className="modal experiment-modal experiment-dialog experiment-reading-dialog experiment-run-dialog" role="dialog" aria-modal="true" aria-label="实验详情" onClick={e=>e.stopPropagation()}><ExperimentDialogHeader closeLabel="关闭实验详情" title={currentAssignment.title} subtitle={courseName(currentRun.courseId)+" · "+(student?studentState(currentRun):currentRun.status)} onClose={closeRun}/><ExperimentRunReading detail={currentAssignment} dueDate={currentAssignment.dueDate} demo={currentAssignment.demo} issue={student&&['待开始','进行中','需补充'].includes(currentRun.status)?runIssue(currentRun).replace('开课后可提交','开课后可开始实验'):undefined} records={<section className="experiment-run-records">{!!currentAssignment.rewardPoints&&<><h3>完成奖励</h3>{student&&experimentRewardReceipt(store,currentRun)?<><p>已到账 {experimentRewardReceipt(store,currentRun)!.amount} 积分 · {displayDate(new Date(experimentRewardReceipt(store,currentRun)!.time).toISOString())}</p>{onWallet&&<button onClick={()=>{setRunDetail(null);onWallet()}}>查看积分流水</button>}</>:<p>{currentAssignment.rewardPoints} 积分 · {currentRun.status==='已验收'?'暂无到账记录，请联系授课教师核对':'平台终验通过后发放一次'}</p>}</>}<h3>成果记录</h3><p>{currentRun.result||(currentRun.attachments?.length?'已提交附件':'尚未提交')}</p><ExperimentAttachmentList store={store} user={user} runId={currentRun.id} attachments={currentRun.attachments}/>{currentRun.evidence?.map(e=><details key={e.id}><summary>{e.title} · {e.kind}</summary><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{e.content}</p></details>)}<h3>{currentRun.reviews?.at(-1)?.stage==='platform'?'平台终验意见':currentRun.status==='待验收'&&currentRun.feedback?'上次验收意见':'教师初验意见'}</h3><p>{currentRun.feedback||'尚未验收'}</p>{((currentRun.submissions?.length||0)>1||(currentRun.reviews?.length||0)>1)&&<details><summary>历史提交与验收记录</summary>{currentRun.submissions?.map((sub,i)=><div key={i}><h4>第 {i+1} 次提交 · {displayDate(sub.submittedAt)}</h4><p style={{whiteSpace:'pre-wrap'}}>{sub.result}</p><ExperimentAttachmentList store={store} user={user} runId={currentRun.id} attachments={sub.attachments}/>{sub.evidence?.map(e=><details key={e.id}><summary>{e.title}</summary><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{e.content}</p></details>)}{currentRun.reviews?.filter(v=>v.submissionAt===sub.submittedAt).map(v=><p key={v.reviewedAt}>{v.stage==='platform'?'平台终验':v.stage==='teacher'?'教师初验':'历史验收'}{v.passed?'通过':'要求修改'}：{v.feedback}</p>)}</div>)}</details>}<p className="muted">开始：{displayDate(currentRun.startedAt)} · 提交：{displayDate(currentRun.submittedAt)} · 验收：{displayDate(currentRun.reviewedAt)}</p></section>} practice={student&&['E15','E20'].includes(currentAssignment.templateId)&&['进行中','需补充'].includes(currentRun.status)?<>{student&&currentAssignment.templateId==='E15'&&['进行中','需补充'].includes(currentRun.status)&&<MemoryExperiment store={store} user={user} onEvidence={result=>{openSubmission(currentRun,currentRun.result?currentRun.result+'\n\n'+result:result)}}/>}{student&&currentAssignment.templateId==='E20'&&['进行中','需补充'].includes(currentRun.status)&&<CommerceExperiment onEvidence={result=>openSubmission(currentRun,currentRun.result?currentRun.result+'\n\n'+result:result)}/>}</>:undefined} questions={currentRun.questions?.length?<div className="experiment-detail-block"><h3>历史答疑</h3>{currentRun.questions.map(q=><div key={q.id} className="field"><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{q.question}</p><small className="muted">{displayDate(q.askedAt)} · {q.answer?'已回复':'待回复'}</small>{q.answer?<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>教师回复：{q.answer}</p>:teacher&&(reply?.id===q.id?<><textarea aria-label="教师答复" maxLength={2000} value={reply.answer} onChange={e=>setReply({...reply,answer:e.target.value})}/><div className="actions"><button onClick={cancelReply}>取消</button><button className="primary" disabled={!reply.answer.trim()} onClick={async()=>{if(await commit(answerExperimentQuestion(store,user,currentRun.id,q.id,reply.answer),'答复已发送'))setReply(null)}}>发送答复</button></div></>:<button onClick={()=>beginReply(q.id)}>回复问题</button>)}</div>)}</div>:undefined}/><div className="modal-actions experiment-dialog-actions"><button onClick={closeRun}>关闭</button>{teacher&&currentRun.status==='待验收'&&<button className="primary" onClick={()=>openReview(currentRun.id)}>教师初验</button>}{student&&currentRun.status==='待开始'&&<button className="primary" disabled={!!runIssue(currentRun)} onClick={async()=>{if(await startExperiment(currentRun))setRunDetail(null)}}>开始实验</button>}{student&&['进行中','需补充'].includes(currentRun.status)&&!runIssue(currentRun)&&<>{onOperate&&['E01','E03','E05','E12','E17'].includes(currentAssignment.templateId)&&<button onClick={()=>leaveRunForOperation(currentAssignment,currentRun)}>{({'E01':'进入课程学习','E03':'进入知识库','E05':'阅读课程资料','E12':'进入我的分身','E17':'进入沙盒工作区'} as Record<string,string>)[currentAssignment.templateId]}</button>}<button className="primary" onClick={()=>openSubmission(currentRun)}>{currentRun.status==='需补充'?'修改并提交':'提交审核'}</button></>}</div></div></div>}
  {submission&&student&&activeSubmission&&submissionAssignment&&<div className="overlay" onClick={closeSubmission}>
   <div ref={submissionRef} className="modal experiment-modal experiment-dialog" role="dialog" aria-modal="true" aria-label="提交实验成果" onClick={e=>e.stopPropagation()}>

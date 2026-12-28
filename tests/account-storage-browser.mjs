@@ -111,7 +111,7 @@ try{
   const data=JSON.parse(localStorage.getItem(root));
   return [!!failed.issue,unchanged,data.__learning.version,Object.hasOwn(data,'quizAttempts')];
  });
- assert.deepEqual(migration,[true,true,7,false]);
+ assert.deepEqual(migration,[true,true,8,false]);
  const b=await tab();
  const cold=await b.evaluate(async()=>{
   trace();

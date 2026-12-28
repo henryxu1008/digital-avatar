@@ -23,7 +23,7 @@ try{
    orgs:['O00','O1','O2','O3','O4'].map(id=>({id,name:id})),
    classes:[cls,{...cls,id:'B2',name:'第二班',teacherIds:['T','T2']},{...cls,id:'B3',name:'第三班',teacherIds:[],studentIds:[]}],
    users:[user('S'),user('S2'),user('T','教师端'),user('T2','教师端'),{...user('S3'),status:'停用'}],
-   personal:{S:{avatars:[]},T:{avatars:[],trainingProducts:[{}]},S2:{avatars:[],avatarShares:[{}]}},
+   personal:{S:{avatars:[]},T:{avatars:[],trainingProducts:[{id:'teacher-service',name:'服务',status:'已发布'}]},S2:{avatars:[],avatarShares:[{}]}},
    courses:[{id:8,classId:'B2',courseGroupId:'g',teacherIds:['T2'],name:'课程甲'},{id:3,classId:'B1',courseGroupId:'g',name:'课程甲'}],
    archivedCourses:[{id:18,name:'历史课程'}],archivedDemoCourses:[{id:33,name:'旧演示课程'}]
   };
@@ -66,7 +66,7 @@ try{
    await ids('courses','courseGroupId','g'),await ids('courses','teacherId','T2'),await read(maxDirectoryCourseId),
    await read((t,s)=>directoryCount(t,s,'classes')),wrong];
  });
- assert.deepEqual(initial,[['B1','B2'],['B1','B2'],['B2'],['T','T2'],['O1','O2','O3','O4'],['T','S2'],[8,3],[8],33,3,[false,false,false]]);
+ assert.deepEqual(initial,[['B1','B2'],['B1','B2'],['B2'],['T','T2'],['O1','O2','O3','O4'],['S2'],[8,3],[8],33,3,[false,false,false]]);
  const races=await page.evaluate(async()=>{
   async function race(a,b){
    const pending=await Promise.all([draft(a),draft(b)]);

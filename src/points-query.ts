@@ -1,3 +1,4 @@
+import {guestIndex,guestLabel,guestRead,guestScan,guestTotals} from './visitor-store.ts';
 import {promisifyRequest} from 'idb-keyval';
 import {activeUser,type Store,type Ledger} from './identity.ts';
 import {StoreConflict,useTable,type Entry} from './history-storage.ts';
@@ -9,12 +10,12 @@ import {readWallets} from './points-accounts.ts';
 import {reconciliationRows} from './credit-governance.ts';
 
 export type PointsRead={table:IDBObjectStore;space:string;sequence:number;check:()=>void};
-export async function withPoints<T>(store:Store,page:string,read:(ctx:PointsRead)=>Promise<T>,signal?:AbortSignal){
+export async function withPoints<T>(store:Store,page:string,read:(ctx:PointsRead)=>Promise<T>,signal?:AbortSignal,mode:'readonly'|'readwrite'='readonly'){
  const ctx=historyContext(store),user=activeUser(store,ctx?.actor??null);
  if(!ctx||!user||!canManageAdminPage(store,user,page))throw new StoreConflict();
  const check=()=>{signal?.throwIfAborted();ctx.check()};
  check();
- return useTable('readonly',async table=>{
+ return useTable(mode,async table=>{
   if((await promisifyRequest(table.get([ctx.space])))?.sequence!==ctx.sequence)throw new StoreConflict();
   const result=await read({table,space:ctx.space,sequence:ctx.sequence,check});
   check();
@@ -64,7 +65,7 @@ export function accountsPage(store:Store,page:number,role:string,term:string,sig
  return withPoints(store,'积分与账务',async ctx=>{
   const {table,space}=ctx;
   const totals:WalletTotals=await promisifyRequest(table.get(pointKey(space,'total')))??{count:0,units:0,ledgerCount:0};
-  const visitors=store.visitorAccounts??[];
+  const visitors=await guestTotals(table,space);
   const list=role?pointKey(space,'role',role):pointKey(space,'list');
   const matches=(v:Account)=>!term||(v.id+' '+v.name).toLowerCase().includes(term);
   const include=!role||role==='访客端';
@@ -77,13 +78,20 @@ export function accountsPage(store:Store,page:number,role:string,term:string,sig
      if(matches(row)&&visit(row)===false){done=true;return false}
     }
    },term?64:15);
-   if(include&&!done)for(let i=Math.max(0,offset-campus);i<visitors.length;i++){
-    const {id,name,points}=visitors[i],row={id,name,role:'访客端',balance:points};
-    if(matches(row)&&visit(row)===false)break;
-   }
-  },page,term?undefined:campus+(include?visitors.length:0),signal);
-  return {...result,accounts:totals.count+visitors.length,balance:visitors.reduce((n,v)=>n+Math.round(v.points*10000),totals.units)/10000};
+   if(include&&!done)await guestScan(table,space,Math.max(0,offset-campus),false,rows=>{
+    ctx.check();
+    for(const {id,name,points} of rows){
+     const row={id,name,role:'访客端',balance:points};
+     if(matches(row)&&visit(row)===false)return false;
+    }
+   });
+  },page,term?undefined:campus+(include?visitors.count:0),signal);
+  return {...result,accounts:totals.count+visitors.count,balance:(totals.units+visitors.units)/10000};
  },signal);
+}
+async function visitorAccount(ctx:PointsRead,id:string){
+ const guest=await guestLabel(ctx.table,ctx.space,id);
+ return {name:guest?.name??id,role:'访客端'};
 }
 type WalletEntry=Entry&{account?:{name:string;role:string}};
 async function walletRows(ctx:PointsRead,visit:(e:WalletEntry)=>void|false,offset:number,filter=false){
@@ -91,7 +99,7 @@ async function walletRows(ctx:PointsRead,visit:(e:WalletEntry)=>void|false,offse
   const entries=await Promise.all(keys.map(async key=>{
    const e=await promisifyRequest<Entry>(ctx.table.get([ctx.space,...key]));
    if(!e||e.kind!=='ledger'&&e.kind!=='visitor')throw new StoreConflict();
-   const account=e.kind==='ledger'?await getAccount(ctx,e.owner):undefined;
+   const account=e.kind==='ledger'?await getAccount(ctx,e.owner):await visitorAccount(ctx,e.owner);
    if(e.kind==='ledger'&&!account)throw new StoreConflict();
    return {...e,account};
   }));
@@ -121,8 +129,7 @@ export function ledgerPage(store:Store,page:number,matches:((row:AccountEntry)=>
  return withPoints(store,'积分与账务',async ctx=>{
   const prefix=selected?[ctx.space,1,selected.role==='访客端'?'visitor':'ledger',selected.id,'']:pointKey(ctx.space,'entries');
   const total=matches?undefined:await promisifyRequest(ctx.table.count(pointsRange(prefix)));
-  const visitors=new Map(store.visitorAccounts?.map(v=>[v.id,v.name]));
-  const owner=selected&&selected.role!=='访客端'?await getAccount(ctx,selected.id):undefined;
+  const owner=selected?(selected.role==='访客端'?await visitorAccount(ctx,selected.id):await getAccount(ctx,selected.id)):undefined;
   if(selected&&selected.role!=='访客端'&&owner?.role!==selected.role)throw new StoreConflict();
   function source(visit:(row:WalletEntry)=>void|false,offset:number){
    if(!selected)return walletRows(ctx,visit,offset,!!matches);
@@ -133,7 +140,7 @@ export function ledgerPage(store:Store,page:number,matches:((row:AccountEntry)=>
   return readHistoryPage<AccountEntry>((visit,_signal,offset)=>source(({data,owner:id,account,time})=>{
    let row:AccountEntry;
    if('orderId' in data){
-    row={key:id+':'+data.orderId,id,name:visitors.get(id)??id,role:'访客端',amount:data.amount,
+    row={key:id+':'+data.orderId,id,name:account?.name??id,role:'访客端',amount:data.amount,
      reason:data.orderId,time,reference:data.orderId};
    }else{
     const l=data as Ledger;
@@ -148,14 +155,18 @@ export function differencesPage(store:Store,page:number,signal:AbortSignal){
  return withPoints(store,'对账管理',async ctx=>{
   const key=pointKey(ctx.space,'differences'),total=await promisifyRequest(ctx.table.count(pointsRange(key)));
   const actor=activeUser(store,historyContext(store)!.actor)!;
-  const empty={...store,users:[actor],personal:{}},visitors=reconciliationRows(empty,actor);
+  const empty={...store,users:[actor],personal:{}};
+  const differences=guestIndex(ctx.space,'differences'),visitors=await promisifyRequest(ctx.table.count(pointsRange(differences)));
   return readHistoryPage<ReturnType<typeof reconciliationRows>[number]>(async(visit,_signal,offset)=>{
    let done=false;
    if(offset<total)await scanPoints<string>(ctx,key,offset,async ids=>{
     const {view}=await readWallets(ctx.table,ctx.space,{...empty,visitorAccounts:[]},ids);
     for(const row of reconciliationRows(view,actor))if(visit(row)===false){done=true;return false}
    },15);
-   if(!done)for(let i=Math.max(0,offset-total);i<visitors.length;i++)if(visit(visitors[i])===false)return;
-  },page,total+visitors.length,signal);
+   if(!done)await scanPoints<string>(ctx,differences,Math.max(0,offset-total),async ids=>{
+    const {view}=await guestRead(ctx.table,ctx.space,empty,ids);
+    for(const row of reconciliationRows(view,actor))if(visit(row)===false)return false;
+   },15);
+  },page,total+visitors,signal);
  },signal);
 }

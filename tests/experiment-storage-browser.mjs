@@ -23,11 +23,12 @@ try{
   await page.evaluate(async session=>{
    Object.assign(window,{session,repo:await import('/src/local-persistence.ts'),ids:await import('/src/identity.ts'),
     practice:await import('/src/practice-statistics-query.ts'),runs:await import('/src/experiment-page.ts'),
-    exp:await import('/src/experiments.ts'),activity:await import('/src/activity-records.ts')});
+    roster:await import('/src/experiment-roster-page.ts'),exp:await import('/src/experiments.ts'),activity:await import('/src/activity-records.ts')});
    const get=IDBObjectStore.prototype.get;
-   window.loaded=[];
+   window.loaded=[];window.taskReads=0;
    IDBObjectStore.prototype.get=function(key){
     if(typeof key?.[1]==='string'&&key[1].startsWith('act-experimentRuns:'))loaded.push(key[1]);
+    if(key?.[1]===15&&key[2]==='run')window.taskReads++;
     return get.call(this,key);
    };
    window.openAs=async actor=>{
@@ -94,7 +95,8 @@ try{
    };
    try{
     const opened=await repo.openLocalProject();
-    const checkpoint=await db.useTable('readonly',t=>read(t.get([space,14])));
+    const {space:target}=await db.useTable('readonly',t=>read(t.get([space,21])));
+    const checkpoint=await db.useTable('readonly',t=>read(t.get([target,14])));
     if(!opened.issue||!interrupted||checkpoint.ready||checkpoint.counts.experimentRuns!==64)throw Error('Partial migration was published');
     if(JSON.parse(localStorage.getItem(ids.STORE_KEY)).experimentRuns.length!==seed.experimentRuns.length)throw Error('Legacy data lost');
    }finally{IDBObjectStore.prototype.put=put}
@@ -119,6 +121,18 @@ try{
   return [p.count,p.progressCount,p.store.experimentRuns.length,p.state.totals.get('job').accepted,loaded.length];
  });
  assert.deepEqual(teacher,[1,rawCount,20,rawCount-1,0]);
+ const rosterDetails=await peer.evaluate(async()=>{
+  window.taskReads=0;
+  const p=await details({jobId:'job',roster:true});
+  const last=await roster.readExperimentRoster(p.store,user,'job',999999,'',true);
+  let locked=false;
+  try{await roster.editExperimentRoster(p.store,user,'job',[],['S001'])}catch{locked=true}
+  return [p.store.experimentRuns.length,p.store.users.length,last.count,last.index,last.rows.length,
+   last.rows.every(r=>r.locked),locked,loaded.length,taskReads];
+ });
+ assert.equal(rosterDetails[0],0);
+ assert.ok(rosterDetails[1]<64&&rosterDetails[8]<=33,JSON.stringify(rosterDetails));
+ assert.deepEqual(rosterDetails.slice(2,8),[rawCount,Math.ceil(rawCount/32)-1,rawCount%32||32,true,true,0]);
  const student=await peer.evaluate(async()=>{
   await openAs('S001');
   const p=await details({view:'runs'});
@@ -164,6 +178,43 @@ try{
    return [detail.count,detail.totals.accepted,detail.totals.twice,detail.totals.questions];
   });
   assert.deepEqual(replaced,[count,count,0,1]);
+ }
+ // A stale teacher cannot undo a concurrently saved participant change.
+ // Only untouched tasks can be removed. The final removal uses the complete
+ // acceptance count to settle the teacher exactly once.
+ if(count<100000){
+  await page.evaluate(async()=>{
+   const seed=ids.initialStore();
+   seed.experimentAssignments=[{id:'change',templateId:'roster',title:'Roster',teacherId:'T001',dueDate:'2099-01-01',
+    guide:'guide',references:'references',acceptance:'criteria',platformRewards:true,teacherRewardPoints:3,studentLimit:68}];
+   seed.experimentRuns=Array.from({length:67},(_,i)=>({id:'edit-'+i,assignmentId:'change',studentId:'u'+i,status:i<65?'已验收':'待开始'}));
+   seed.demoExperimentsSeeded=true;
+   await repo.replaceProject(await repo.replacementBaseline(),seed);
+  });
+  const prepare=async tab=>tab.evaluate(async()=>{
+   await openAs('T001');
+   const view=(await details({jobId:'change',roster:true})).store;
+   const candidates=await roster.readExperimentRoster(view,user,'change',0,'S001',false);
+   window.change=await roster.editExperimentRoster(view,user,'change',['S001'],['u65']);
+   return [view.personal.T001.points,candidates.rows.some(r=>r.id==='S001'&&!r.member)];
+  });
+  const [a,b]=await Promise.all([page,peer].map(prepare));
+  assert.deepEqual(a,b);assert.equal(a[1],true);
+  const writes=await Promise.all([page,peer].map(t=>t.evaluate(async()=>{
+   try{await runs.saveExperimentPage(change.before,change.next);return true}catch{return false}
+  })));
+  assert.equal(writes.filter(Boolean).length,1);
+  const settled=await page.evaluate(async()=>{
+   await openAs('T001');
+   const view=(await details({jobId:'change',roster:true})).store;
+   const members=await roster.removableStudents(view,user,'change');
+   const {before,next}=await roster.editExperimentRoster(view,user,'change',[],[...members]);
+   await runs.saveExperimentPage(before,next);
+   await openAs('T001');
+   const result=await details({jobId:'change'});
+   return [[...members].sort(),result.state.totals.get('change').total,s.personal.T001.points];
+  });
+  assert.deepEqual(settled,[['S001','u66'],65,a[0]+3]);
  }
  console.log('Compact pages, role isolation, offline settlement and exactly-once rewards passed');
 }finally{

@@ -1,3 +1,4 @@
+import {ProductPages,useProductPage} from './product-pages';
 import {useEffect,useRef,useState} from 'react';
 import type {Avatar,Store,User} from './identity';
 import {skillsFor} from './student-skills';
@@ -21,14 +22,20 @@ type ServiceProps={store:Store;user:User;avatar:Avatar;onClose:()=>void;onConfig
 export function AvatarServiceWorkspace(props:ServiceProps){
  const {store,user,avatar,onClose,onConfigure,commit}=props;
  const products=avatarServices(store,user,avatar.id);
- const [editor,setEditor]=useState<string|null>(()=>products.length?null:'new');
+ const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[page,setPage]=useState(1);
+ const {page:meta,pending,failed}=useProductPage(store,{kind:'avatar',avatarId:avatar.id,page,query,status});
+ const [editor,setEditor]=useState<string|null>(null);
+ if(failed)return <p role="alert">目录读取失败，请重试。</p>;
+ if(editor===null&&!pending&&!products.length&&!query&&status==='全部'&&page===1)
+  return <AvatarServiceReview {...props}/>;
  if(editor!==null)return <AvatarServiceReview {...props} productId={editor==='new'?undefined:editor} onBack={products.length?()=>setEditor(null):undefined}/>;
- return <AvatarServiceList {...props} products={products} onEdit={setEditor}/>;
+ return <AvatarServiceList {...props} products={products} onEdit={setEditor} page={page} total={meta?.total} onPage={setPage}
+  query={query} setQuery={v=>{setQuery(v);setPage(1)}} status={status} setStatus={v=>{setStatus(v);setPage(1)}}/>;
 }
 
-function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit}:ServiceProps&{products:TrainingProduct[];onEdit:(id:string)=>void}){
+function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit,page,total,onPage,query,setQuery,status,setStatus}:ServiceProps&{
+ page:number;total?:number;onPage:(page:number)=>void;query:string;setQuery:(v:string)=>void;status:string;setStatus:(v:string)=>void;products:TrainingProduct[];onEdit:(id:string)=>void}){
  const dialog=useDialogKeyboard(true,onClose),[error,setError]=useState('');
- const [query,setQuery]=useState(''),[status,setStatus]=useState('全部');
  const shown=products.filter(p=>(status==='全部'||p.status===status)&&[p.name,p.description,p.policy?.category||''].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  function act(p:TrainingProduct,action:'withdraw'|'unpublish'|'remove'){
   const reason=action==='withdraw'?'撤回后可编辑并重新提交。':action==='unpublish'?'下架后将停止新的服务调用，历史记录保留。':'删除后无法恢复。';
@@ -40,7 +47,7 @@ function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit}:Se
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={dialog} className="modal avatar-review-dialog avatar-service-list" role="dialog" aria-modal="true" aria-label="分身服务与审核">
   <div className="modal-head"><div><h2>服务与审核</h2><p className="muted">关联分身 · {avatar.name}</p></div><button aria-label="关闭服务列表" onClick={onClose}>×</button></div>
   <p className="muted">每项公开服务独立审核。已发布服务可下架，待审核服务可撤回修改。</p>
-  {products.length>4&&<div className="avatar-service-list-filters"><input aria-label="搜索服务" placeholder="搜索服务名称或分类" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="筛选服务状态" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','草稿','待审核','审核未通过','已发布','已下架'].map(s=><option key={s}>{s}</option>)}</select></div>}
+  {((total??products.length)>4||!!query||status!=='全部')&&<div className="avatar-service-list-filters"><input aria-label="搜索服务" placeholder="搜索服务名称或分类" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="筛选服务状态" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','草稿','待审核','审核未通过','已发布','已下架'].map(s=><option key={s}>{s}</option>)}</select></div>}
   <div className="avatar-service-list-items">{shown.map(p=>{
    const removal=trainingRemovalIssue(store,user,p.id),issue=p.status==='已发布'?trainingPublishIssue(store,user,p,true):undefined;
    return <article key={p.id}><div className="avatar-service-list-title"><b>{p.name}</b><span>{issue?'暂停使用':p.status}</span></div>
@@ -54,7 +61,8 @@ function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit}:Se
     </div>
    </article>
   })}{!shown.length&&<p className="muted">{products.length?'没有匹配的服务。':'暂无服务，可创建新服务。'} {(query||status!=='全部')&&<button onClick={()=>{setQuery('');setStatus('全部')}}>清除筛选</button>}</p>}</div>
-  {error&&<p role="alert" className="consult-error">{error}</p>}
+  {total!==undefined&&<ProductPages page={page} total={total} onPage={onPage}/>}
+ {error&&<p role="alert" className="consult-error">{error}</p>}
   <div className="modal-actions"><button onClick={onClose}>关闭</button><button className="primary" disabled={avatarBlocked(store,user.id,avatar.id)} onClick={()=>onEdit('new')}>创建新服务</button></div>
  </div></div>;
 }

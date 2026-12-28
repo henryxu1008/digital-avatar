@@ -36,7 +36,7 @@ const progressField=new Set(['studyProgress']);
 const sharedFields=new Set([...rootFields,...activityLanes,'users','orgs','classes','audits']);
 export function coldChanged(a:Store,b:Store,directory=false):boolean{
  if(differs(a,b,directory?sharedFields:rootFields))return true;
- if(a.visitorAccounts!==b.visitorAccounts&&(a.visitorAccounts?.length!==b.visitorAccounts?.length||
+ if(!directory&&a.visitorAccounts!==b.visitorAccounts&&(a.visitorAccounts?.length!==b.visitorAccounts?.length||
     a.visitorAccounts?.some((v,i)=>differs(v,b.visitorAccounts![i],visitorFields))))return true;
  if(directory)return false;
  for(const field of courseLists){

@@ -1,3 +1,4 @@
+import {useProductPage} from './product-pages';
 import {useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store} from './identity';
@@ -9,6 +10,7 @@ import {marketEntries,marketSessions,startMarketConversation,updateMarketConvers
 
 export function StaffMarketWorkspace({store,setStore,platform,userId,entryKey,sessionId,onOpen,onBrowse}:{store:Store;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];userId:string;entryKey:string;sessionId:string;onOpen:(key:string,id:string)=>void;onBrowse:()=>void}){
  const [query,setQuery]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ useProductPage(store,{kind:'service',keys:[entryKey]});
  const principal={userId},entries=marketEntries(store,platform),sessions=marketSessions(store,principal);
  const entry=entries.find(e=>e.key===entryKey);
  const selected=sessionId?sessions.find(c=>c.id===sessionId&&c.agentKey===entryKey):sessions.find(c=>c.agentKey===entryKey&&!c.archivedAt);

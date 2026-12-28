@@ -1,3 +1,4 @@
+import {jobCounts,rosterSize} from './roster-records.ts';
 import {promisifyRequest} from 'idb-keyval';
 import type {Ledger,Store,User} from './identity.ts';
 import type {Cell} from './learning-database.ts';
@@ -93,7 +94,7 @@ async function accountRows(table:IDBObjectStore,space:string,changes:Cell[],init
 
 const stamp=(time:string)=>-(Date.parse(time)||0);
 const recordKey=(space:string,source:string,id:string,time:string)=>pointKey(space,'records',stamp(time),source,id);
-async function creditRecord(table:IDBObjectStore,space:string,cell:Cell,remove:boolean){
+async function creditRecord(table:IDBObjectStore,space:string,cell:Cell,remove:boolean,shared=0){
  const lane=cell.key.slice(4,cell.key.indexOf(':'));
  const {rank,row}=activityRow(cell);
  function record(r:CreditRecord){
@@ -106,12 +107,13 @@ async function creditRecord(table:IDBObjectStore,space:string,cell:Cell,remove:b
  }
  if(lane==='creditDistributionJobs'){
   const {recipients,batchIds,...job}=row as DistributionJob;
-  const counts=distributionCounts(row as DistributionJob);
+  const counts=jobCounts(cell);
   const key=pointKey(space,'jobs',rank,job.id);
   if(remove)table.delete(key);else table.put({...job,counts},key);
   if(counts.success)record({id:job.id,role:job.role,amount:job.amount,total:units(job.amount*counts.success)/10000,
    time:job.createdAt,actorId:job.actorId,note:job.note,source:'job',count:counts.success});
-  for(const id of batchIds){
+  for(let i=shared;i<batchIds.length;i++){
+   const id=batchIds[i];
    const child=pointKey(space,'child',id);
    if(remove)table.delete(child);else table.put(true,child);
    const batch:CreditRecord|undefined=await promisifyRequest(table.get(pointKey(space,'batch',id)));
@@ -123,7 +125,7 @@ async function creditRecord(table:IDBObjectStore,space:string,cell:Cell,remove:b
  }
  if(lane==='creditAllocationBatches'){
   const {recipients,...batch}=row as AllocationBatch;
-  const item:CreditRecord={...batch,source:'batch',count:recipients.length};
+  const item:CreditRecord={...batch,source:'batch',count:rosterSize(cell)};
   const key=pointKey(space,'batch',item.id);
   if(remove)table.delete(key);else table.put(item,key);
   if(remove||!await promisifyRequest(table.getKey(pointKey(space,'child',item.id))))record(item);
@@ -133,8 +135,15 @@ export async function projectPoints(table:IDBObjectStore,space:string,changes:De
  await accountRows(table,space,changes.map(c=>c.cell),initial);
  for(const {cell,old} of changes){
   if(!cell.key.startsWith('act-credit'))continue;
-  if(old)await creditRecord(table,space,old,true);
-  if(cell.value!==undefined)await creditRecord(table,space,cell,false);
+  // Appending a batch must not delete and recreate all prior child links.
+  let shared=0;
+  if(old&&cell.value!==undefined&&cell.key.startsWith('act-creditDistributionJobs:')){
+   const prev=activityRow<'creditDistributionJobs'>(old).row.batchIds;
+   const ids=activityRow<'creditDistributionJobs'>(cell).row.batchIds;
+   while(shared<prev.length&&prev[shared]===ids[shared])shared++;
+  }
+  if(old)await creditRecord(table,space,old,true,shared);
+  if(cell.value!==undefined)await creditRecord(table,space,cell,false,shared);
  }
 }
 
@@ -156,6 +165,12 @@ function postEntry(table:IDBObjectStore,space:string,e:Entry,remove:boolean){
   }
  }else if(kind==='visitor'){
   const l=e.data as {orderId:string;amount:number};
+  const visitorKey=pointKey(space,'visitor',-time,owner,-sequence,position);
+  if(remove)table.delete(visitorKey);else table.put(entryKey(space,e).slice(1),visitorKey);
+  if(l.orderId.startsWith('allocation:')&&l.amount>0){
+   const allocation=pointKey(space,'visitorAllocated',-time,owner,-sequence,position);
+   if(remove)table.delete(allocation);else table.put(entryKey(space,e).slice(1),allocation);
+  }
   if(l.orderId.startsWith('allocation:')&&!l.orderId.startsWith('allocation:batch:')){
    id='legacy-visitor-'+owner+'-'+l.orderId;amount=l.amount;role='访客端';
   }

@@ -38,7 +38,7 @@ export function CreditWorkspace(props:Props){
   <header className="cw-heading"><div><h1>积分发放</h1><p>管理手动发放、自动赠送和兑换码。</p></div></header>
   <nav className="cw-tabs" aria-label="积分发放分区">{tabs.filter(t=>t!=='结算规则'||showRules).map(t=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
   <div hidden={tab!=='手动发放'}>
-   <ScopeAllocationForm store={props.store} runner={runner}/>
+   <ScopeAllocationForm key={props.user.id} store={props.store} runner={runner}/>
   </div>
   <div hidden={tab!=='自动发放'}><CreditAutomationUI {...props} visible={tab==='自动发放'} leaveGuard={automationGuard}/></div>
   <div hidden={tab!=='兑换码'}><CreditCodeWorkspace {...props}/></div>
@@ -83,8 +83,8 @@ function AllocationRecords({store,notify}:Props){
  const stream=useMemo(()=>exportAllocations(store,filter),[store,filter]);
  const request=useMemo(()=>(signal:AbortSignal)=>allocationRecordsPage(store,filter,page+1,signal),[store,filter,page]);
  const history=useHistoryRead(request);
- const item=useRead(useMemo(()=>selected?.summary?(signal:AbortSignal)=>allocationRecordDetail(store,selected.summary!,signal):undefined,[store,selected]));
- const detail=item.data;
+ const item=useRead(useMemo(()=>selected?.summary?(signal:AbortSignal)=>allocationRecordDetail(store,selected.summary!,signal,detailPage):undefined,[store,selected,detailPage]));
+ const detail=item.data,detailTotal=detail?.summary?.count??0;
  const dialog=useDialogKeyboard(!!detail,()=>setDetail(null));
  const {rows=[],total=0,pages=1,current=1}=history.data??{},p=current-1,max=pages-1;
  const download=useRef<AbortController|null>(null);
@@ -122,11 +122,11 @@ function AllocationRecords({store,notify}:Props){
   <div className="cw-pagination"><span>共 {total} 条</span>{max>0&&<div><button disabled={!p} onClick={()=>setPage(p-1)}>上一页</button><span>{p+1} / {max+1}</span><button disabled={p===max} onClick={()=>setPage(p+1)}>下一页</button></div>}</div>
   {item.error&&<p role="alert">{item.error}<button onClick={item.retry}>重试</button></p>}
   {detail&&<div className="overlay" onClick={()=>setDetail(null)}><div ref={dialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="发放详情" onClick={e=>e.stopPropagation()}>
-   <h2>发放详情</h2><p>{date(detail.time)} · {roleLabel(detail.role)} · {detail.recipients.length} 人</p>
+   <h2>发放详情</h2><p>{date(detail.time)} · {roleLabel(detail.role)} · {detailTotal} 人</p>
    <div className="cw-totals"><div><span>每人积分</span><b>{points(detail.amount)}</b></div><div><span>总额</span><b>{points(detail.total)}</b></div><div><span>操作人</span><b>{detail.automatic?'系统自动':detail.actorName||'历史记录'}</b></div></div>
    {detail.automatic&&<div className="cw-preview-names">{detail.automatic.lines.map((l,i)=><div key={i}>{l.label} · {points(l.amount)} 积分</div>)}</div>}
-   <div className="cw-preview-names">{detail.recipients.slice(detailPage*20,detailPage*20+20).map(r=>r.name+' · '+r.id).join('、')}</div>
-   {detail.recipients.length>20&&<div className="cw-pagination"><button disabled={!detailPage} onClick={()=>setDetailPage(detailPage-1)}>上一页</button><span>{detailPage+1} / {Math.ceil(detail.recipients.length/20)}</span><button disabled={(detailPage+1)*20>=detail.recipients.length} onClick={()=>setDetailPage(detailPage+1)}>下一页</button></div>}
+   <div className="cw-preview-names">{detail.recipients.map(r=>r.name+' · '+r.id).join('、')}</div>
+   {detailTotal>20&&<div className="cw-pagination"><button disabled={!detailPage} onClick={()=>setDetailPage(detailPage-1)}>上一页</button><span>{detailPage+1} / {Math.ceil(detailTotal/20)}</span><button disabled={(detailPage+1)*20>=detailTotal} onClick={()=>setDetailPage(detailPage+1)}>下一页</button></div>}
    {detail.note&&<p className="cw-note">备注 · {detail.note}</p>}
    <div className="modal-actions"><button onClick={()=>setDetail(null)}>关闭</button></div>
   </div></div>}

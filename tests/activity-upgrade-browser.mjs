@@ -55,9 +55,10 @@ try{
   };
   try{
    const opened=await repo.openLocalProject();
-   const checkpoint=await get([space,14]);
+   const target=(await get([space,21])).space;
+   const checkpoint=await get([target,14]);
    return {aborted,failed:!!opened.issue,version:root().__learning.version,legacy:root().pageVisits.length,
-    count:checkpoint.counts.pageVisits,visible:checkpoint.ready,last:!!await get([space,activity.activityKey('pageVisits','visit-69')])};
+    count:checkpoint.counts.pageVisits,visible:checkpoint.ready,last:!!await get([target,activity.activityKey('pageVisits','visit-69')])};
   }finally{IDBObjectStore.prototype.add=add}
  });
  assert.deepEqual(seed,{aborted:true,failed:true,version:6,legacy:193,count:64,visible:false,last:false});
@@ -77,7 +78,7 @@ try{
   }finally{IDBObjectStore.prototype.add=add}
  });
  const {space,...facts}=resumed;
- assert.deepEqual(facts,{version:7,writes:129,inRoot:[],mounted:0,partial:true,count:193,first:'visit-0',last:'visit-192'});
+ assert.deepEqual(facts,{version:8,writes:129,inRoot:[],mounted:0,partial:true,count:193,first:'visit-0',last:'visit-192'});
  await c.evaluate(async()=>{await openProject()});
  // Two independently loaded activity lists can prepend without replacing
  // each other. Retrying the same primary ID cannot increment a second time.
@@ -125,12 +126,13 @@ try{
   localStorage.setItem(key,raw);
   let stopped=false;
   Storage.prototype.setItem=function(k,v){
-   if(k===key&&JSON.parse(v).__learning.version===7){stopped=true;throw new DOMException('quota','QuotaExceededError')}
+   if(k===key&&JSON.parse(v).__learning.version===8){stopped=true;throw new DOMException('quota','QuotaExceededError')}
    return write.call(this,k,v);
   };
   try{
    const failed=await repo.openLocalProject();
-   const head=await get([space]);
+   const head=await get([(await get([space,21])).space]);
+   if((await get([space])).sequence!==sequence)throw Error('Changed the active legacy generation');
    return {failed:!!failed.issue,stopped,raw:localStorage.getItem(key)===raw,replayed:head.last===patch.id,delta:head.sequence-sequence,seq:head.sequence};
   }finally{Storage.prototype.setItem=write}
  });
@@ -140,7 +142,7 @@ try{
   return {pointer:root().__learning.version,seq:ctx.sequence,edited:s.users.find(u=>u.id==='S001').name,
    pending:!!root().__learning.pending,visits:s.pageVisits.map(v=>v.id)};
  });
- assert.deepEqual(replay,{pointer:7,seq:failedPublish.seq,edited:'Edited during upgrade',pending:false,visits:['visit-900','visit-901']});
+ assert.deepEqual(replay,{pointer:8,seq:failedPublish.seq,edited:'Edited during upgrade',pending:false,visits:['visit-900','visit-901']});
  // Replacing the v6 source without changing the database sequence must
  // invalidate its checkpoint. One task can still have a school-sized roster.
  const changed=await c.evaluate(async()=>{
@@ -151,7 +153,7 @@ try{
    createdAt:time,updatedAt:time,sequence:1,batchIds:[],recipients:Array.from({length:1000},(_,i)=>({id:'s'+i,name:'S'+i,status:'pending'}))}];
   localStorage.setItem(key,JSON.stringify(data));
   const view=await openProject(),copy=await repo.portableProject(view);
-  return {seq:(await get([space])).sequence,visits:view.pageVisits.map(r=>r.id),
+  return {seq:repo.historyContext(view).sequence,visits:view.pageVisits.map(r=>r.id),
    count:activity.activityCount(view,'creditDistributionJobs'),loaded:view.creditDistributionJobs.length,
    size:copy.creditDistributionJobs[0].recipients.length};
  });

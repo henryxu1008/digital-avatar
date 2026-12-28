@@ -1,3 +1,4 @@
+import {productReference} from './directory-state.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,isFull,audit} from './identity.ts';
@@ -36,8 +37,8 @@ export const enabledServiceCategories=(s:Store)=>{
 // Include drafts and historical product versions so deleting a category cannot orphan them.
 export function serviceCategoryReferences(s:Store,name:string):number{
  return (s.platformServices||[]).filter(p=>p.category===name).length+
-  s.users.reduce((n,u)=>n+(s.personal[u.id]?.trainingProducts||[]).filter(p=>
-   p.policy?.category===name||p.versions?.some(v=>v.policy?.category===name)).length,0);
+  (productReference(s,'category',name)??s.users.reduce((n,u)=>n+(s.personal[u.id]?.trainingProducts||[]).filter(p=>
+   p.policy?.category===name||p.versions?.some(v=>v.policy?.category===name)).length,0));
 }
 export function deleteServiceCategory(s:Store,u:User,name:string):Store{
  const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),item=settings.find(c=>c.name===name);
