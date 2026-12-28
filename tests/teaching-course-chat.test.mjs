@@ -7,6 +7,7 @@ import {GenericContainer,Wait} from 'testcontainers';
 import {createProductionServer} from '../server/production.mjs';
 import {createSkillGateway} from '../server/skill-gateway.mjs';
 import {teachingTestServer} from './teaching-test-server.mjs';
+import {courseChat} from '../server/teaching/course-chat.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
 
@@ -151,4 +152,31 @@ test('private student course AI history survives a lost settlement reply and ser
   assert.equal((await read(teacher,'/study')).questions,0);
   assert.equal(calls,3);
  });
+});
+
+test('the database timeline includes a settled reply immediately despite gateway clock skew',async t=>{
+ const {env,pool,courseId,request}=await teachingTestServer(t,{browser:false});
+ const actor={iss:env.SKILL_SESSION_ISSUER,sub:'S001',role:'学生端',courseIds:[courseId]};
+ const {rows:[{now}]}=await pool.query('SELECT statement_timestamp() AS now');
+ for(const skew of [60000,-60000]){
+  const requestId=randomUUID(),time=new Date(now.getTime()+skew).toISOString();
+  const askedAt=new Date(Date.parse(time)-750).toISOString();
+  const receipt={digest:requestId,text:'已结算',time};
+  const turn={iss:actor.iss,courseId,studentId:actor.sub,requestId,askedAt,time,question:'提问',answer:'已回答',receipt};
+  let pending=JSON.stringify(turn);
+  const chat=courseChat(pool,actor.iss,async ([command])=>{
+   if(command==='HGET')return pending;
+   assert.equal(command,'HDEL');
+   pending=null;
+  });
+  assert.deepEqual(await chat.open(actor,courseId,requestId,receipt.digest),receipt);
+  assert.equal(pending,null);
+  const {data,status}=await request(actor.sub,'/courses/'+courseId+'/study?view=timeline');
+  assert.equal(status,200);
+  assert.equal(data.timeline.total,skew>0?2:4);
+  const {rows:[row]}=await pool.query(`SELECT asked_at,answered_at FROM teaching.discussions
+   WHERE gateway_request_id=$1`,[requestId]);
+  assert.equal(row.answered_at-row.asked_at,750);
+  if(skew<0)assert.equal(row.answered_at.toISOString(),time);
+ }
 });

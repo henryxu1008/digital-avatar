@@ -23,10 +23,18 @@ export function courseChat(pool:Pool,issuer:string,redis:Redis){
    await lockCourseActivity(client,[courseId]);
    // Authorization was checked before invoking the model. A roster change
    // after settlement may hide this history but must not erase the event.
+   // Study snapshots use the database clock. If the gateway runs ahead,
+   // shift the pair together so a committed reply is already visible.
+   // Keep the original duration, delayed deliveries and billing receipt.
    const {rows}=await client.query<{id:string}>(`
+    WITH delivered AS (
+     SELECT least($10::timestamptz,statement_timestamp()) AS answered,
+      greatest($10::timestamptz-$5::timestamptz,interval '0') AS elapsed
+    )
     INSERT INTO teaching.discussions
      (id,course_id,student_id,question,normalized,asked_at,answer,answered_at,gateway_request_id)
-    SELECT $1,c.course_id,$2,$3,$4,$5,$6,$10,$7 FROM teaching.courses c
+    SELECT $1,c.course_id,$2,$3,$4,answered-elapsed,$6,answered,$7
+    FROM teaching.courses c CROSS JOIN delivered
     WHERE c.iss=$8 AND c.course_id=$9
     ON CONFLICT (course_id,student_id,gateway_request_id) DO NOTHING RETURNING id`,
     [randomUUID(),studentId,question,normalizeCourseQAQuestion(question),turn.askedAt,answer,requestId,iss,courseId,time]);
