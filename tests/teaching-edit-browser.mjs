@@ -34,6 +34,26 @@ try{
   sessionStorage.setItem('teacher-free-conversation:T001','teacher-chat');
   sessionStorage.setItem('teacher-workspace-mode:T001','自由模式');
  },{seed,key:STORE_KEY,session:SESSION_KEY});
+ const peer=await ctx.newPage();
+ await peer.goto(origin+'/fixture');
+ await peer.evaluate(session=>sessionStorage.setItem(session,'T001'),SESSION_KEY);
+ async function peerWrite(change){
+  return peer.evaluate(async change=>{
+   const repo=await import('/src/local-persistence.ts'),{store,issue}=await repo.openLocalProject();
+   if(issue)throw Error(issue);
+   let next;
+   if(change.artifact){
+    const reader=await import('/src/artifact-reader.ts'),artifacts=await import('/src/learning-artifacts.ts'),user=store.users.find(u=>u.id==='T001');
+    const row=store.personal.T001.learningArtifacts.find(a=>a.id==='lesson-edit'),body=await reader.loadArtifactBody(store,user,row);
+    next=reader.runWithArtifacts(store,user,[body],s=>artifacts.updateTeachingArtifact(s,user,body.id,{title:body.title,content:change.artifact}));
+   }else{
+    const p=store.personal.T001;
+    next={...store,personal:{...store.personal,T001:{...p,courseTeachingPrompts:{...p.courseTeachingPrompts,[change.course]:change.prompts}}}};
+   }
+   await repo.persistResourceEdit(next,store);
+   return true;
+  },change)
+ }
  const nav=name=>page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(name));
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
  await nav('学习产物');
@@ -50,6 +70,20 @@ try{
  assert.match(await editor.textContent(),/重新编辑之后的教案正文/);
  await button(page.getByRole('dialog',{name:'学习产物详情'}),'关闭产物').click();
  console.log('artifact edited and refreshed');
+ await button(row,'查看').click();await editor.waitFor();
+ await editor.fill('未失焦的修改内容');
+ assert.equal(await editor.evaluate(el=>el===document.activeElement),true);
+ await peerWrite({artifact:'另一标签页已持久化的正文'});
+ await page.waitForFunction(async()=>{
+  const repo=await import('/src/local-persistence.ts'),s=repo.currentProject(),r=s.personal.T001.learningArtifacts.find(a=>a.id==='lesson-edit');
+  const reader=await import('/src/artifact-reader.ts'),u=s.users.find(u=>u.id==='T001');
+  try{return (await reader.loadArtifactBody(s,u,r)).content==='另一标签页已持久化的正文'}catch{return false}
+ });
+ await editor.waitFor();assert.match(await editor.textContent(),/未失焦的修改内容/);
+ await button(page.getByRole('dialog',{name:'学习产物详情'}),'保存').click();
+ await page.getByText('原产物已变化，请保留当前草稿并重新核对后保存。',{exact:true}).waitFor();
+ assert.equal((await readPersistedStore(page)).personal.T001.learningArtifacts.find(a=>a.id==='lesson-edit').content,'另一标签页已持久化的正文');
+ page.once('dialog',d=>d.accept());await button(page.getByRole('dialog',{name:'学习产物详情'}),'关闭产物').click();
  await nav('AI学习工作台');
  const workspace=page.locator('.teach-workspace');
  await workspace.locator('.teach-free-chat').getByRole('heading',{name:'自由对话'}).waitFor();
@@ -61,7 +95,26 @@ try{
  const edit=workspace.locator('.market-message').filter({hasText:'最近完整历史回答'});
  await button(edit,'编辑并保存到分身知识库').click();
  await edit.locator('[contenteditable=true]').fill('整理后保存的独立知识正文');
+ // Pause only the next local save transaction, then check that the
+ // response editor, history switch and workspace switching are locked.
+ await page.evaluate(()=>{
+  const request=navigator.locks.request.bind(navigator.locks);
+  navigator.locks.request=(name,options,...args)=>{
+   if(typeof name==='string'&&name.endsWith(':migration')){
+    navigator.locks.request=request;
+    window.responsePaused=true;
+    return new Promise(resolve=>{window.releaseResponse=()=>resolve(request(name,options,...args))});
+   }
+   return request(name,options,...args);
+  };
+ });
  await button(workspace,'保存到分身知识库').click();
+ await page.waitForFunction(()=>window.responsePaused);
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='新对话'&&b.disabled)&&document.querySelector('.general-response-rich-editor')?.getAttribute('contenteditable')==='false');
+ assert.equal(await button(workspace,'新对话').isDisabled(),true);
+ assert.equal(await button(workspace,'教学模式').isDisabled(),true);
+ assert.equal(await workspace.locator('.general-response-rich-editor').getAttribute('contenteditable'),'false');
+ await page.evaluate(()=>window.releaseResponse());
  await page.getByText('整理后的回复已保存到分身知识库，原聊天记录未修改。',{exact:true}).waitFor();
  let saved=await readPersistedStore(page);
  assert.equal(saved.personal.T001.generalChats[0].messages.at(-1).text,'最近完整历史回答');
@@ -79,11 +132,30 @@ try{
  saved=await readPersistedStore(page);
  const note=saved.personal.T001.learningNotes.find(n=>n.studentPrompts?.length===3);
  assert.ok(note?.publishedForStudents);
- await workspace.getByLabel('学生快捷问题名称 1',{exact:true}).fill('更新第一条');
+ await peerWrite({course:'3',prompts:['他课一|||独立一','他课二|||独立二','他课三|||独立三']}); await workspace.getByLabel('学生快捷问题名称 1',{exact:true}).fill('更新第一条');
  await button(workspace,'同步到学生端').click();
  await page.getByText('课堂答疑快捷问题已更新到学生端。',{exact:true}).waitFor();
+ await page.waitForFunction(async()=>{const repo=await import('/src/local-persistence.ts');return repo.currentProject().personal.T001.learningNotes.some(n=>n.studentPrompts?.[0]?.label==='更新第一条')});
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='同步到学生端'&&!b.disabled));
  const updated=await readPersistedStore(page),publications=updated.personal.T001.learningNotes.filter(n=>n.studentPrompts?.length===3);
  assert.equal(publications.length,1);assert.equal(publications[0].id,note.id);assert.equal(publications[0].studentPrompts[0].label,'更新第一条');
+ assert.equal(updated.personal.T001.courseTeachingPrompts['3'][0],'他课一|||独立一');
+ // Same-course peer edit wins the durable record; the local editor
+ // retains its own conflicting draft instead of overwriting it.
+ await page.evaluate(()=>{
+  const timeout=window.setTimeout.bind(window);
+  window.setTimeout=(fn,delay,...args)=>{
+   if(delay===350){window.setTimeout=timeout;window.promptPaused=true;window.releasePrompt=()=>fn(...args);return 12345}
+   return timeout(fn,delay,...args)
+  }
+ });
+ await workspace.getByLabel('学生快捷问题名称 1',{exact:true}).fill('同课本窗口待保存');
+ await page.waitForFunction(()=>window.promptPaused);
+ await peerWrite({course:'1',prompts:['另一窗口|||同课一','第二条|||教师已编辑第二题','第三条|||教师已编辑第三题']});
+ await page.evaluate(()=>window.releasePrompt());
+ await page.waitForTimeout(700);
+ assert.equal(await workspace.getByLabel('学生快捷问题名称 1',{exact:true}).inputValue(),'同课本窗口待保存');
+ assert.equal((await readPersistedStore(page)).personal.T001.courseTeachingPrompts['1'][0],'另一窗口|||同课一');
  const published=workspace.locator('.teach-published-material-list article').filter({hasText:'课堂答疑快捷问题'});
  page.once('dialog',d=>d.accept());
  await button(published,'删除').click();
@@ -92,7 +164,8 @@ try{
  await page.waitForTimeout(1000);
  saved=await readPersistedStore(page);
  assert.equal((saved.personal.T001.learningNotes??[]).filter(n=>n.studentPrompts?.length===3).length,0);
- assert.ok(saved.personal.T001.courseTeachingPrompts['1'].length===3);
+ assert.equal(saved.personal.T001.courseTeachingPrompts['1'][0],'另一窗口|||同课一');
+ assert.equal(saved.personal.T001.courseTeachingPrompts['3'][0],'他课一|||独立一');
  assert.deepEqual(errors,[]);
  console.log('teacher prompt draft, explicit publish, withdraw and refresh passed');
  // A transaction failure must not be acknowledged as durable success.

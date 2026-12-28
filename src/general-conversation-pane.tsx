@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState,useCallback} from 'react';
 import {tokenById} from './account-history';
 import {HistoryReadStatus,useHistoryRead} from './history-list';
 import type {Dispatch,SetStateAction} from 'react';
@@ -72,18 +72,19 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  const [editingResponse,setEditingResponse]=useState<{messageId:string;prompt:string}|null>(null);
   const [responseEditError,setResponseEditError]=useState('');
  const [responseSaving,setResponseSaving]=useState(false),responseWrite=useRef(false);
- const responseEditor=useRef<HTMLDivElement>(null);
+ const responseEditor=useRef<HTMLDivElement>(null),responseDraft=useRef<string|undefined>(undefined);
+ const mountResponseEditor=useCallback((node:HTMLDivElement|null)=>{responseEditor.current=node;if(node&&responseDraft.current!==undefined)node.innerHTML=markdownToEditableHtml(responseDraft.current)},[]);
  const latest=useRef(store);latest.current=store;
  const controller=useRef<AbortController|null>(null),running=useRef(false);
  const limit=runtimeValues(store.runtimeConfig).attachmentLimitMB;
- useEffect(()=>{onBusyChange(busy);return()=>onBusyChange(false)},[busy,onBusyChange]);
+ useEffect(()=>{onBusyChange(busy||responseSaving);return()=>onBusyChange(false)},[busy,responseSaving,onBusyChange]);
  const log=useRef<HTMLDivElement>(null);
  const composer=useRef<HTMLTextAreaElement>(null);
  useEffect(()=>{if(focusOnMount)composer.current?.focus()},[focusOnMount]);
  const latestMessage=()=>{if(log.current){log.current.scrollTop=log.current.scrollHeight;setShowLatest(false)}};
  useEffect(()=>{latestMessage()},[chat?.messages.length,busy,outgoing,failed.length]);
  async function send(){
-  if(history?.ready===false||running.current||listening||!draft.trim()&&!file)return;
+  if(responseWrite.current||history?.ready===false||running.current||listening||!draft.trim()&&!file)return;
   const issue=file&&(attachmentIssue(file,limit)||modelImageIssue(file)||(!isImageAttachment(file)&&!canReadCourseAttachment(file.name)?'请选择支持的图片或文档。':undefined));
   if(issue){setError(issue);return}
   const text=draft.trim()||(file?(isImageAttachment(file)?'请描述这张图片。':'请总结附件。'):'');
@@ -191,23 +192,23 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
   setDraft(current.text?current.text+'\n'+item.text:item.text);if(item.file)setFile(item.file);
   setFailed(old=>old.filter(x=>x.id!==item.id));setError('');composer.current?.focus();
  }
-  function formatResponse(command:string,value?:string){responseEditor.current?.focus();document.execCommand(command,false,value)}
+  function formatResponse(command:string,value?:string){if(responseWrite.current)return;responseEditor.current?.focus();document.execCommand(command,false,value)}
   async function saveEditedResponse(){
    if(!editingResponse||responseWrite.current)return;
-   const answer=responseEditor.current?editableHtmlToMarkdown(responseEditor.current):'';
+   const answer=responseEditor.current?editableHtmlToMarkdown(responseEditor.current):responseDraft.current??'';responseDraft.current=answer;
    if(!answer.trim()){setResponseEditError('回复内容不能为空。');return}
    if(answer.length>100000){setResponseEditError('回复内容超过 100,000 字，请先精简。');return}
    responseWrite.current=true;setResponseSaving(true);
    try{
-    if(await onSaveResponse?.(editingResponse.prompt,answer,editingResponse.messageId)){setEditingResponse(null);setResponseEditError('')}
+    if(await onSaveResponse?.(editingResponse.prompt,answer,editingResponse.messageId)){responseDraft.current=undefined;setEditingResponse(null);setResponseEditError('')}
     else setResponseEditError('暂未保存，已保留整理内容。')
    }catch{setResponseEditError('暂未保存，已保留整理内容。')}
    finally{responseWrite.current=false;setResponseSaving(false)}
   }
  return <div className="chat-new-workspace">
   <div ref={log} className="chat-new-history market-chat-log" role="log" aria-label="聊天记录" tabIndex={0} onScroll={()=>{const el=log.current;if(el)setShowLatest(el.scrollHeight-el.scrollTop-el.clientHeight>96)}}>
-   {history?.status}
-    {(history?.messages??chat?.messages)?.map((m,index,messages)=>{const previous=messages[index-1],isEditing=editingResponse?.messageId===m.id;return <div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{isEditing?<><div className="general-response-prompt"><b>原问题</b><p>{editingResponse?.prompt}</p></div><div className="general-response-toolbar" role="toolbar" aria-label="文本格式"><button type="button" aria-label="加粗" title="加粗" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('bold')}><b>加粗</b></button><button type="button" aria-label="斜体" title="斜体" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('italic')}><i>斜体</i></button><span aria-hidden="true"/><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('formatBlock','h2')}>标题</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertUnorderedList')}>项目列表</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertOrderedList')}>编号列表</button></div><div ref={responseEditor} className="general-response-rich-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="可直接编辑的 AI 回复" aria-multiline="true" tabIndex={0} dangerouslySetInnerHTML={{__html:markdownToEditableHtml(m.text)}}/></>:m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{isEditing?<div className="general-response-inline-footer"><small>回复已在原位置进入编辑；保存后加入当前选择的分身知识库。</small><div>{responseEditError&&<small className="general-response-inline-error" role="alert">{responseEditError}</small>}<button type="button" disabled={responseSaving} onClick={()=>{setEditingResponse(null);setResponseEditError('')}}>取消</button><button type="button" className="primary" disabled={responseSaving} onClick={saveEditedResponse}>保存到分身知识库</button></div></div>:<>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {onSaveResponse&&m.role==='assistant'&&previous?.role==='user'&&<button type="button" className="general-response-edit-trigger" onClick={()=>{setResponseEditError('');setEditingResponse({messageId:m.id,prompt:previous.text})}}>编辑并保存到分身知识库</button>}</>}{m.usageId&&<MessageUsage store={store} user={user} id={m.usageId} reviewId={m.reviewUsageId}/>}</div>})}
+   {history?.status&&<div inert={responseSaving}>{history.status}</div>}
+    {(history?.messages??chat?.messages)?.map((m,index,messages)=>{const previous=messages[index-1],isEditing=editingResponse?.messageId===m.id;return <div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{isEditing?<><div className="general-response-prompt"><b>原问题</b><p>{editingResponse?.prompt}</p></div><div className="general-response-toolbar" role="toolbar" aria-label="文本格式"><button type="button" aria-label="加粗" title="加粗" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('bold')}><b>加粗</b></button><button type="button" aria-label="斜体" title="斜体" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('italic')}><i>斜体</i></button><span aria-hidden="true"/><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('formatBlock','h2')}>标题</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertUnorderedList')}>项目列表</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertOrderedList')}>编号列表</button></div><div ref={mountResponseEditor} className="general-response-rich-editor" contentEditable={!responseSaving} onInput={e=>{responseDraft.current=editableHtmlToMarkdown(e.currentTarget)}} suppressContentEditableWarning role="textbox" aria-label="可直接编辑的 AI 回复" aria-multiline="true" tabIndex={0} dangerouslySetInnerHTML={{__html:markdownToEditableHtml(m.text)}}/></>:m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{isEditing?<div className="general-response-inline-footer"><small>回复已在原位置进入编辑；保存后加入当前选择的分身知识库。</small><div>{responseEditError&&<small className="general-response-inline-error" role="alert">{responseEditError}</small>}<button type="button" disabled={responseSaving} onClick={()=>{responseDraft.current=undefined;setEditingResponse(null);setResponseEditError('')}}>取消</button><button type="button" className="primary" disabled={responseSaving} onClick={saveEditedResponse}>保存到分身知识库</button></div></div>:<>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {onSaveResponse&&m.role==='assistant'&&previous?.role==='user'&&<button type="button" className="general-response-edit-trigger" disabled={responseSaving} onClick={()=>{if(responseWrite.current)return;responseDraft.current=m.text;setResponseEditError('');setEditingResponse({messageId:m.id,prompt:previous.text})}}>编辑并保存到分身知识库</button>}</>}{m.usageId&&<MessageUsage store={store} user={user} id={m.usageId} reviewId={m.reviewUsageId}/>}</div>})}
    {failed.map(m=><div key={m.id} className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{m.text}{m.file&&<small>附件：{m.file.name}</small>}</div><div className="chat-send-failed" role="alert"><span>{m.error}</span><button type="button" onClick={()=>restore(m)}>恢复到输入框</button></div></div>)}
    {outgoing&&<><div className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{outgoing.text}{outgoing.file&&<small>附件：{outgoing.file.name}</small>}</div></div>
     <div className="market-message"><ChatStreamPreview stream={stream} store={store} className="market-bubble" onUpdate={()=>{if(!showLatest)latestMessage()}}><div className="market-bubble chat-generating" role="status"><span className="chat-generating-dots" aria-hidden="true"><i/><i/><i/></span>正在生成回复</div></ChatStreamPreview></div></>}
@@ -216,11 +217,11 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
   {reader.notice&&<VoiceNotice notice={reader.notice} onDismiss={reader.dismissNotice}/>}
   {showLatest&&<button type="button" className="market-jump-latest" onClick={latestMessage}><ArrowDown size={14}/> 回到最新消息</button>}
   {chat?.archivedAt?<p className="muted">会话已归档，恢复后可继续发送。</p>:<form className="chat-new-compose" onSubmit={e=>{e.preventDefault();void send()}}>
-   <textarea ref={composer} aria-label="会话消息" maxLength={2000} value={draft} onChange={e=>{setError('');setDraft(e.target.value)}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}} placeholder={busy?'可以继续准备下一条消息…':'输入你的问题…'}/>
+   <textarea ref={composer} disabled={responseSaving} aria-label="会话消息" maxLength={2000} value={draft} onChange={e=>{setError('');setDraft(e.target.value)}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}} placeholder={busy?'可以继续准备下一条消息…':'输入你的问题…'}/>
    {requestsIndependentReview(draft)&&<small className="muted">平台将尝试调用第二个模型独立复核，两个模型分别按实际用量计费。</small>}
-   {file&&<PendingAttachment file={file} disabled={busy} onRemove={()=>setFile(null)}/>}
-   <div className="chat-new-toolbar"><ComposerTools compact attachmentLimitMB={limit} disabled={busy} accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.pptx,.xlsx,.csv,.txt,.md" helpText="支持图片和可解析文档。图片仅用于当前轮，文档最多发送前 12000 字。历史上下文长度有限。" onListeningChange={setListening} onFile={f=>{if(!file||window.confirm('替换当前待发送附件？')){setError('');setFile(f)}}} onInsert={v=>{const next=draft+(draft.trim()?'\n':'')+v;if(next.length>2000)return false;setDraft(next);return true}}/>
-   {busy?<button type="button" onClick={e=>{e.preventDefault();controller.current?.abort()}}>停止等待</button>:<button type="submit" className="primary" disabled={history?.ready===false||listening||!draft.trim()&&!file}>发送 <span aria-hidden="true">↗</span></button>}</div>
+   {file&&<PendingAttachment file={file} disabled={busy||responseSaving} onRemove={()=>setFile(null)}/>}
+   <div className="chat-new-toolbar"><ComposerTools compact attachmentLimitMB={limit} disabled={busy||responseSaving} accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.pptx,.xlsx,.csv,.txt,.md" helpText="支持图片和可解析文档。图片仅用于当前轮，文档最多发送前 12000 字。历史上下文长度有限。" onListeningChange={setListening} onFile={f=>{if(!file||window.confirm('替换当前待发送附件？')){setError('');setFile(f)}}} onInsert={v=>{const next=draft+(draft.trim()?'\n':'')+v;if(next.length>2000)return false;setDraft(next);return true}}/>
+   {busy?<button type="button" onClick={e=>{e.preventDefault();controller.current?.abort()}}>停止等待</button>:<button type="submit" className="primary" disabled={responseSaving||history?.ready===false||listening||!draft.trim()&&!file}>发送 <span aria-hidden="true">↗</span></button>}</div>
    {error&&<p role="alert">{error}</p>}
   </form>}
  </div>
