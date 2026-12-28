@@ -128,6 +128,32 @@ test('a truncated stream after usage emits an error, releases funds and cannot b
 const compatible=(text,finish_reason,completion_tokens=500,prompt_tokens=1000)=>Response.json({
  choices:[{message:{content:text},finish_reason}],usage:{prompt_tokens,completion_tokens,total_tokens:prompt_tokens+completion_tokens}
 });
+
+for(const body of [general,course])for(const stream of [false,true])for(const reason of ['content_filter','stop'])test(
+ body.action+' uses the same provider completion criteria for '+(stream?'SSE':'JSON')+' browser transport: '+reason,async t=>{
+  const text=body===course?'{"answer":"公共品具有非排他性","citations":["Q1"],"insufficient":false}':'步骤一，接下来是步骤二。';
+  const api=await gateway(t,{balance:1000000,outbox:body===course?'teaching:chat:fixture':undefined,jsonReply:()=>compatible(text,reason)});
+  if(reason==='stop'){
+   const receipt=await json(api.post(body,{stream}),200);
+   assert.equal(receipt.text,text);
+   assert.deepEqual(await json(api.post(control(body),{other:true}),200),receipt);
+  }else{
+   const error=await json(api.post(body,{stream}),502);
+   assert.match(error.error,/未正常完成/);
+   await json(api.post(control(body)),404);
+  }
+  await api.check(body,reason==='stop');
+ });
+
+for(const body of [general,course])test(body.action+' clears a legacy JSON partial when the continuation ends abnormally',async t=>{
+ const api=await gateway(t,{balance:1000000,outbox:body===course?'teaching:chat:fixture':undefined,jsonReply:(_,call)=>{
+  if(call===1)return compatible(body===course?'{"answer":"公共品':'步骤一，接下来','length');
+  return compatible(body===course?'具有非排他性","citations":["Q1"],"insufficient":false}':'是步骤二。','content_filter');
+ }});
+ await json(api.post(body,{stream:false}),502);
+ await json(api.post(control(body)),404);
+ await api.check(body,false,{inferences:2});
+});
 for(const reason of ['length','max_tokens',undefined])test('JSON provider through an SSE browser request continues '+String(reason)+' and records one complete turn',async t=>{
  const firstOutput=reason===undefined?1004:500;
  const api=await gateway(t,{balance:1000000,jsonReply:({body},call)=>{

@@ -672,7 +672,12 @@ async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readRev
    }
    if(isLengthStop(result.finishReason))throw fail(502,resumable?'AI 回复较长，已自动保存续写进度，系统正在分段继续生成。':'模型回复在续写上限内未完成，本次不扣平台积分。');
   }
-  if(stream&&!providerStreaming(config,stream)&&!normalChatStop(result.finishReason))throw fail(502,'模型未正常完成回复，本次不扣平台积分。');
+  // Completion describes the provider result, regardless of browser transport.
+  // Other structured actions retain their existing output-specific checks.
+  if(isChat&&!normalChatStop(result.finishReason)){
+   if(resumable)await db(['DEL',partialKey]);
+   throw fail(502,isLengthStop(result.finishReason)?'模型回复被截断，本次不扣平台积分。':'模型未正常完成回复，本次不扣平台积分。');
+  }
   if(structured){
    rejection='schema';
    const text=structured.normalize(result.text);
@@ -1155,7 +1160,10 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream){
   }
   if(isLengthStop(result.finishReason))throw fail(502,stream?'模型回复在续写上限内未完成，本次不扣平台积分。':'AI 回复较长，已自动保存续写进度，系统正在分段继续生成。');
   }
-  if(stream&&!providerStreaming(config,stream)&&!normalChatStop(result.finishReason))throw fail(502,'模型未正常完成回复，本次不扣平台积分。');
+  if(!normalChatStop(result.finishReason)){
+   if(!stream)await db(['DEL',partialKey]);
+   throw fail(502,'模型未正常完成回复，本次不扣平台积分。');
+  }
   const requestMs=Date.now()-modelStarted;
   const latest=await db(['GET',slot]);
   if(!latest||JSON.parse(latest).revision!==config.revision)throw fail(409,'平台模型配置已更新，本次不扣平台积分。');
