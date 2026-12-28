@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
+import {blockNextDirectoryCommit,reloadBeforeCommit} from './persisted-store.mjs';
 import {seedStore} from '../src/identity.ts';
 const origin='http://127.0.0.1:4218',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4218','--strictPort'],{stdio:'ignore'});
 let browser;
@@ -66,7 +67,10 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('组织管理'));
  await page.getByRole('button',{name:'新增组织'}).click();
  const org=page.getByRole('dialog',{name:'新增组织'});await org.getByLabel('组织名称').fill('测试教学组织');
+ await blockNextDirectoryCommit(page);
  await org.getByRole('button',{name:'保存'}).click();await org.waitFor({state:'hidden'});
+ await reloadBeforeCommit(page);
+ await page.getByText('测试教学组织',{exact:true}).first().waitFor();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('课程与班级'));
  await page.getByRole('button',{name:'新增班级'}).click();
  const newClass=page.getByRole('dialog',{name:'新增班级'});

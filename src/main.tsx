@@ -299,7 +299,7 @@ function PersistentApp(){
  },[preview]);
  useLayoutEffect(()=>{
   if(blocked.current||preview)return;
-  try{saveProject(store)}catch(error){mark(error instanceof StoreConflict?'conflict':'write')}
+  try{saveProject(store,'screen')}catch(error){mark(error instanceof StoreConflict?'conflict':'write')}
  },[store,preview]);
  useEffect(()=>{if(!issue)return;const warn=(e:BeforeUnloadEvent)=>{if(allowUnload.current)return;e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[issue]);
  async function retry(){

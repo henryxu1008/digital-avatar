@@ -361,7 +361,7 @@ function notify(message:Notice){
 // The common path (progress, settlement, wallet refresh) writes only the
 // affected rows. Legacy synchronous editors still learn about quota failures
 // before they clear a form or a recovery ID.
-function save(s:Session,next:Store,synchronous:boolean,ownsLock=false,automation?:Awaited<ReturnType<typeof automationTurn>>){
+function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=false,automation?:Awaited<ReturnType<typeof automationTurn>>){
  if(s.failure)throw s.failure;
  if(next===s.view)return;
  check(s.raw);
@@ -412,7 +412,12 @@ function save(s:Session,next:Store,synchronous:boolean,ownsLock=false,automation
   if(automation.changes.length)patch.items.push(...patchFor(automation.changes,automation.extra).items);
  }
  const before=s.raw;
- if(synchronous||coldChanged(s.view,next,true)){
+ // Synchronous forms may already have closed when the user navigates.
+ // v6 no longer changes the shared JSON for directory edits, so preserve
+ // their intent explicitly before paint. Awaited transactions and progress
+ // updates keep their direct IndexedDB path.
+ const editingDirectory=mode==='screen'&&delta.some(d=>/^dir-(users|orgs|classes|courses|archivedCourses|archivedDemoCourses):/.test(d.key));
+ if(mode==='journal'||editingDirectory||coldChanged(s.view,next,true)){
   const pending=patch?[...s.queued,patch]:s.queued;
   const raw=stage(s.raw,next,s.space,pending);
   s.raw=raw;s.journal=pending.at(-1)?.id;
@@ -507,16 +512,16 @@ function save(s:Session,next:Store,synchronous:boolean,ownsLock=false,automation
  });
 }
 
-export function saveProject(store:Store){
+export function saveProject(store:Store,mode:'screen'|'direct'='direct'){
  if(!session)throw new StoreConflict();
  // The UI keeps its unsaved draft on a synchronous quota error. Freeze
  // its revision too, so a peer update cannot silently authorize a retry.
- try{save(session,store,false)}catch(error){fail(session,error);throw error}
+ try{save(session,store,mode)}catch(error){fail(session,error);throw error}
 }
 export function persistEditorStore(store:Store,previous:Store){
  if(session){
   if(!isCurrentStore(previous))throw new StoreConflict();
-  save(session,store,true);
+  save(session,store,'journal');
   return;
  }
  if(failedRoot!==undefined)throw new StoreConflict();
@@ -710,7 +715,7 @@ export async function prepareLocalAutomation(current:Store){
  if(!plan||!isCurrentStore(current)||sequence!==s.sequence)return;
  return {next:plan.next,commit(){
   if(!isCurrentStore(current)||sequence!==s.sequence||s.queued.length)throw new StoreConflict();
-  save(s,plan.next,true,false,plan);
+  save(s,plan.next,'journal',false,plan);
  }};
 }
 
@@ -727,7 +732,7 @@ export async function persistPrivateTurn(next:Store,previous:Store){
   await lock(async()=>{
    if(s.queued.length||!isCurrentStore(previous))throw new StoreConflict();
    historyContext(previous)?.check();
-   try{save(s,next,false,true)}catch(error){fail(s,error);throw error}
+   try{save(s,next,'direct',true)}catch(error){fail(s,error);throw error}
    await s.tail;
    if(s.failure)throw s.failure;
   });

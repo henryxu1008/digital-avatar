@@ -5,6 +5,31 @@ import {assemble} from '../src/learning-records.ts';
 import {accountView,restoreHistory} from '../src/account-records.ts';
 import {learningDB} from '../src/learning-database.ts';
 
+// Simulate a page closing after a form acknowledged the change but before
+// IndexedDB could run its transaction. A reload discards this page and lock
+// shim. No timing threshold determines whether recovery is exercised.
+export async function blockNextDirectoryCommit(page){
+ await page.evaluate(async()=>{
+  const repo=await import('/src/local-persistence.ts');
+  await repo.flushLearningWrites();
+  const locks=navigator.locks,request=locks.request.bind(locks);
+  window.directoryCommitBlocked=new Promise(resolve=>{
+   locks.request=(name,options,...args)=>{
+    if(name==='digital-avatar-learning-v1:migration'&&options?.mode==='shared'){
+     locks.request=request;
+     resolve(true);
+     return new Promise(()=>{});
+    }
+    return request(name,options,...args);
+   };
+  });
+ });
+}
+export async function reloadBeforeCommit(page){
+ await page.waitForFunction(()=>window.directoryCommitBlocked);
+ await page.reload();
+}
+
 // Read actual browser storage, including production preview (no Vite imports,
 // React state or application debug endpoint). Retry if the root changed while
 // the read transaction was in flight.
