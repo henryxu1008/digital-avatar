@@ -50,6 +50,10 @@ test('dual uses require explicit acceptance, even after removal, renumbering and
  assert.equal((await request(teacher,'/me')).data.courses[0].questions.some(q=>q.id===dual.id),false);
  const body=assignment(courseId,reference(dual),{targets:[{courseId,bankVersion:2,rosterVersion:1}]});
  await call(teacher,batch,body,409);
+ // A manual confidential paper has no source option fields. The historic
+ // display format must still match this live, structured disclosure.
+ const flat={question:dual.question+'\nA. 训练时间\nB. 准确率\nC. 召回率',type:'简答题',max:100};
+ await call(teacher,batch,assignment(otherCourseId,flat),409);
  const key=randomUUID(),consent={...body,allowPublished:true};
  const issued=await call(teacher,batch,consent,200,key);
  assert.equal((await pool.query('SELECT allow_published FROM teaching.assignments')).rows[0].allow_published,true);

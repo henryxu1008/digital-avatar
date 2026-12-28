@@ -1,3 +1,4 @@
+import {disclosureIndex as indexForScope} from '../server/teaching/disclosure.ts';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
@@ -280,4 +281,15 @@ test('015 published scores and receipts survive a concurrent upgrade, 017 late e
  assert.equal(rows.length,1);
  assert.deepEqual(new Set(rows[0].groups),new Set([a.groupId,b.groupId]));
  assert.doesNotMatch(JSON.stringify(rows),/学生答案|可见答案|保留在教师端/);
+});
+
+test('disclosure compares legacy and structured presentations on both operands for all reasons',()=>{
+ const flat={question:'选择颜色\nA. 红\nB. 蓝'},structured={question:'选择颜色',options:['蓝','红']};
+ for(const reason of ['feedback','retest','practice','legacy'])for(const [stored,query] of [[flat,structured],[structured,flat]]){
+  const found=indexForScope([{groups:['A'],source_id:'old',reason,face:stored}]);
+  assert.ok(found(['A'],'new',query));assert.equal(found(['B'],'new',query),undefined);
+ }
+ for(const [first,second] of [['2² + 1','22 + 1'],['1 2','12'],['1 MW','1 mW'],['apart','a part']])
+  assert.notEqual(questionIdentity({question:first}),questionIdentity({question:second}));
+ assert.equal(questionIdentity({question:' Ａ１  自测 单选 '}),questionIdentity({question:'A1 自测单选'}));
 });

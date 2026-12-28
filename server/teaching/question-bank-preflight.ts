@@ -5,7 +5,7 @@ import {Pool} from 'pg';
 import {z} from 'zod';
 import {questionIdentity} from '../../shared/question-identity.ts';
 import {quizIsAutoGradable} from '../../shared/question-types.ts';
-import {bankSeparationIssues,disclosed} from './disclosure.ts';
+import {bankSeparationIssues,disclosed,disclosureIdentities} from './disclosure.ts';
 import {convertUpstream,type BankIssue} from './upstream-bank.ts';
 import {snapshot} from './db.ts';
 import {assignmentUse,bankUpgradeIssue,practiceUse,versionIssue,type CurrentQuestion} from './question-bank.ts';
@@ -52,15 +52,15 @@ export async function preflightQuestionBank(pool:Pool,iss:string,input?:unknown)
   const current=new Map(rows.map(q=>[key(q.externalId,q.id),q]));
   const byFace=new Map<string,Usage>(),byId=new Map<string,Usage>();
   function compare(group:string,face:Historic['face'],usage:Usage,note?:(reason:string,level?:Issue['level'])=>void){
-   const textKey=key(group,questionIdentity(face)),sourceKey=usage.id?key(group,usage.id):null;
-   const same=byFace.get(textKey);
-   if(same?.id&&usage.id&&same.id!==usage.id)note?.('同组已有相同题面使用其他编号，请核对是否为旧题换号。','review');
+   const textKeys=disclosureIdentities(face).map(id=>key(group,id)),sourceKey=usage.id?key(group,usage.id):null;
+   const same=textKeys.map(k=>byFace.get(k));
+   if(same.some(old=>old?.id&&usage.id&&old.id!==usage.id))note?.('同组已有相同题面使用其他编号，请核对是否为旧题换号。','review');
    if(usage.practice===usage.assignment)return; // Neither use or a disabled dual-use draft.
    const prior=sourceKey?byId.get(sourceKey):undefined;
-   if([same,prior].some(old=>old&&(usage.practice?old.assignment:old.practice)))
+   if([...same,prior].some(old=>old&&(usage.practice?old.assignment:old.practice)))
     note?.('同组同源题或同题面存在作业与自测用途交叉，请核对公开历史。');
    const combine=(old?:Usage)=>({id:old?.id??usage.id,practice:usage.practice||!!old?.practice,assignment:usage.assignment||!!old?.assignment});
-   byFace.set(textKey,combine(same));
+   for(const k of textKeys)byFace.set(k,combine(byFace.get(k)));
    if(sourceKey)byId.set(sourceKey,combine(prior));
   }
   // Include evidence older than the current question, even on an installation

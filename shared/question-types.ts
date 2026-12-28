@@ -1,3 +1,4 @@
+import {normalizeTeachingText} from './question-identity.ts';
 import {z} from 'zod';
 
 // Course quiz vocabulary and answer semantics from upstream course-quiz.ts.
@@ -154,8 +155,7 @@ export function formatExpected(q:BankQuestion):string{
 // (including a leading decimal point, a ratio or a factorial) is significant.
 function normalizeBlank(value:string){
  // Fold full-width input but preserve superscripts and separate numbers.
- return value.normalize('NFC').replace(/[！-～]/gu,c=>c.normalize('NFKC')).toLowerCase()
-  .replace(/\s+/gu,' ').replace(/(?<!\p{N}) | (?!\p{N})/gu,'').replace(/(?<=\p{L})[。.]$/u,'');
+ return normalizeTeachingText(value).replace(/ *: */gu,':').replace(/(?<=\p{L})[。.]$/u,'');
 }
 
 // Callers provide an authorized, validated snapshot. Decimal arithmetic stays

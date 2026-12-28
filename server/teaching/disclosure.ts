@@ -27,22 +27,23 @@ export async function lockDisclosures(client:PoolClient,iss:string,courseIds:num
   ) locks`,[iss,courseIds]);
 }
 
-const visibleFaces=(row:Evidence)=>row.reason==='legacy'?legacyFaces(row.face):[row.face];
+export const disclosureIdentities=(face:Face)=>[...new Set(legacyFaces(face).map(questionIdentity))];
 
 export function disclosureIndex(rows:Evidence[]){
  const sources=new Map<string,Evidence>(),faces=new Map<string,Evidence>();
  for(const row of rows){
-  const identities=visibleFaces(row).map(questionIdentity);
+  const identities=disclosureIdentities(row.face);
   for(const group of row.groups){
    if(row.source_id)sources.set(key(group,row.source_id),row);
    for(const identity of identities)faces.set(key(group,identity),row);
   }
  }
  return (groups:string[],id:string|null|undefined,face:Face)=>{
-  const identity=questionIdentity(face);
+  const identities=disclosureIdentities(face);
   for(const group of groups){
-   const found=(id?sources.get(key(group,id)):undefined)??faces.get(key(group,identity));
-   if(found)return found;
+   const source=id?sources.get(key(group,id)):undefined;
+   if(source)return source;
+   for(const identity of identities){const found=faces.get(key(group,identity));if(found)return found}
   }
  };
 }
@@ -173,26 +174,26 @@ export async function bankSeparationIssues(client:PoolClient,iss:string,courses:
  for(const {course,group,q} of active)if(practiceUse(q))
   evidence.push({groups:[group],source_id:q.id,face:q,reason:'practice',external_id:course});
  const pending=disclosureIndex(await projectedProtection(client,iss,roster));
- for(const e of evidence)if(visibleFaces(e).some(face=>pending(e.groups,e.source_id,face))){
+ for(const e of evidence)if(pending(e.groups,e.source_id,e.face)){
   issues.push({course:e.external_id??'',id:e.source_id??'历史试卷',level:'blocked',reason:'题目用途冲突。'+conflict});
  }
  if(!active.length)return {issues,projected};
  // Store all aliases. A later feedback row, same-ID exposure or unrelated
  // course must not hide an earlier practice disclosure with another ID.
  const aliases=new Map<string,Set<string|null>>();
- const faceKey=(group:string,practice:boolean,face:Face)=>key(group,JSON.stringify([practice,questionIdentity(face)]));
+ const faceKeys=(group:string,practice:boolean,face:Face)=>disclosureIdentities(face).map(id=>key(group,JSON.stringify([practice,id])));
  function remember(k:string,id:string|null){
   const seen=aliases.get(k)??new Set();
   seen.add(id);
   aliases.set(k,seen);
  }
  for(const e of evidence)if(e.reason!=='feedback')
-  for(const face of visibleFaces(e))for(const group of e.groups)remember(faceKey(group,true,face),e.source_id);
- for(const {group,q} of active)if(assignmentUse(q)&&!practiceUse(q))remember(faceKey(group,false,q),q.id);
+  for(const group of e.groups)for(const k of faceKeys(group,true,e.face))remember(k,e.source_id);
+ for(const {group,q} of active)if(assignmentUse(q)&&!practiceUse(q))for(const k of faceKeys(group,false,q))remember(k,q.id);
  for(const {course,group,q} of active){
   if(assignmentUse(q)===practiceUse(q)||original.has(JSON.stringify([course,group,q.id,q.version])))continue;
-  const other=aliases.get(faceKey(group,!practiceUse(q),q));
-  if(other&&(other.size>1||!other.has(q.id)))
+  const others=faceKeys(group,!practiceUse(q),q).map(k=>aliases.get(k));
+  if(others.some(other=>other&&(other.size>1||!other.has(q.id))))
    issues.push({course,id:q.id,level:'blocked',reason:'题目用途冲突。请核对同组作业题与自测题的用途交叉和公开历史。'});
  }
  return {issues,projected};
