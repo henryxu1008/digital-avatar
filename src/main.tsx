@@ -108,7 +108,7 @@ import {ServicePanel,AnnouncementsPanel} from './service-linkage-ui';
 import {announcementsFor} from './service-linkage';
 import {NotificationDialog} from './notification-dialog';
 import {TeachingNoticeEditor} from './teaching-notice-editor';
-import {persistEditorStore} from './local-persistence';
+import {persistEditorStore,persistResourceEdit} from './local-persistence';
 import {recordLocalVoiceCharge} from './local-voice-credit';
 import './training-commerce.css';
 import {loginHref,workspaceHref,avatarHref,visitorHref,type AppRoute} from './app-routes';
@@ -834,8 +834,8 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
  {page==='课程管理'&&role==='教师端'&&<TeacherCourseManagement onLinkAvatar={(ids,avatarId)=>{const next=linkCourseAvatars(store,user,ids,avatarId);if(next===store){setToast('关联未更新，请检查课程权限或分身状态');return false}setStore(next);setToast(avatarId===null?'已解除分身关联':'课程分身已关联');return true}} store={store} user={user} initialCourseId={teacherCourseFocus}
  onCreate={()=>open('course','新增课程',{academicYear:currentAcademicYear(),semester:'第一学期',classIds:'[]'})}
  onEdit={c=>open('courseInfo','编辑课程信息',{name:c.name,academicYear:c.academicYear||'',semester:c.semester||'',intro:c.courseIntro||'',teachingStatus:coursePhase(c),teachingStartDate:c.teachingStartDate||'',teachingEndDate:c.teachingEndDate||''},c.id)}
- onPlans={(id,plans)=>{const next=saveCourseTeachingPlans(store,user,id,plans);if(next===store){setToast('教学计划未保存，请检查班级授权、日期或同名课程');return false}setStore(next);setToast('班级教学计划已保存');return true}}
- onUnlink={id=>{const next=unlinkCourseTeachingPlan(store,user,id);if(next===store){setToast('解除失败，请检查课程授权');return false}setStore(next);setToast('已解除班级关联，历史记录已保留');return true}}
+ onPlans={async(id,plans)=>{const next=saveCourseTeachingPlans(store,user,id,plans);if(next===store){setToast('教学计划未保存，请检查班级授权、日期或同名课程');return false}setStore(await persistResourceEdit(next,store));setToast('班级教学计划已保存');return true}}
+ onUnlink={async id=>{const next=unlinkCourseTeachingPlan(store,user,id);if(next===store){setToast('解除失败，请检查课程授权');return false}setStore(await persistResourceEdit(next,store));setToast('已解除班级关联，历史记录已保留');return true}}
  onTransition={(id,to)=>{const next=setCourseTeachingStatus(store,user,id,to);if(next===store){setToast('状态未更新，请检查课程授权');return false}setStore(next);setToast(to==='已结束'?'课程已结课':'课程已开课');return true}}
  onSnooze={id=>{const next=snoozeCourseReminder(store,user,id);if(next!==store){setStore(next);setToast('已延后至明天提醒')}else setToast('提醒未延后，课程状态或授权可能已变更')}}
  onReminder={(id,kind,muted)=>{const next=setCourseReminderMuted(store,user,id,kind,muted);if(next!==store){setStore(next);setToast(muted?'已关闭本班'+kind+'提醒，可在课程详情恢复':'已恢复本班'+kind+'提醒')}else setToast('提醒设置未更新，请检查课程权限')}}

@@ -23,8 +23,27 @@ try{
  await page.reload();await button('班级教学计划').first().click();await dialog.getByPlaceholder('输入班级名称、编号或组织').fill('C99');
  assert.equal(await dialog.getByLabel('计划开课').inputValue(),'2027-03-01');
  await dialog.getByLabel('计划开课').fill('2027-05-01');
+ // Pause the asynchronous switch to the other tab's committed projection.
+ // A save during this window must keep the draft and reject the stale root.
+ await page.evaluate(()=>new Promise(resolve=>{
+  window.reloading=navigator.locks.request('digital-avatar-learning-v1:migration',()=>new Promise(release=>{
+   window.release=release;resolve();
+  }));
+ }));
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.courses.find(c=>c.classId==='C99').teachingStartDate='2027-04-01';const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
- await button('保存教学计划').click();await dialog.getByRole('alert').waitFor();
+ try{
+  await button('保存教学计划').click();
+  await dialog.getByRole('alert').filter({hasText:'数据已在其他页面更新'}).waitFor();
+  assert.equal(await dialog.getByLabel('计划开课').inputValue(),'2027-05-01');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).courses.find(c=>c.classId==='C99').teachingStartDate),'2027-04-01');
+ }finally{await page.evaluate(()=>{window.release();return window.reloading})}
+ await page.waitForFunction(async()=>{
+  const {currentProject}=await import('/src/local-persistence.ts');
+  try{return currentProject().courses.some(c=>c.classId==='C99'&&c.teachingStartDate==='2027-04-01')}
+  catch(e){const {StoreConflict}=await import('/src/history-storage.ts');if(e instanceof StoreConflict)return false;throw e}
+ });
+ // Once the new view has arrived, the dialog still checks its original baseline.
+ await button('保存教学计划').click();await dialog.getByRole('alert').filter({hasText:'课程计划或授权可能已变更'}).waitFor();
  page.once('dialog',d=>d.accept());await button('取消').click();await dialog.waitFor({state:'hidden'});
  await button('班级教学计划').first().click();await dialog.getByPlaceholder('输入班级名称、编号或组织').fill('C99');assert.equal(await dialog.getByLabel('计划开课').inputValue(),'2027-04-01');
  await page.setViewportSize({width:375,height:812});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
