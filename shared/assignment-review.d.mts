@@ -11,4 +11,5 @@ export function assignmentReviewItems(work:Pick<WorkDetail,'studentId'|'studentN
 export function parseAssignmentQuestion(question:string):{items:AssignmentReviewItem[]}|null;
 export function matchesAssignmentQuestion(work:WorkDetail,question:string):boolean;
 export function parseLocalAssignmentAdvice(raw:string,question:string):AssignmentAdvice|null;
+export function localAssignmentReviewSelection(items:AssignmentReviewItem[]):{input:string;skipped:number};
 export function parseAssignmentAdvice(raw:string,question:string):AssignmentAdvice|null;

@@ -30,8 +30,8 @@ import {teachingIntent} from '../shared/teaching-format.mjs';
 import type {PrepDraftContext,TeachingContinuationContext,TeachingCoverageScope,TeachingQuiz,TeachingResult} from './teaching-intelligence';
 import {isCalculationAnswer} from '../shared/question-types';
 import {teacherQuestions,saveQuestion,sharedQuizMaterials} from './course-quiz';
-import {assignmentReviewItems,assignmentReviewSystem,parseLocalAssignmentAdvice} from '../shared/assignment-review.mjs';
-import {maskTeachingText} from '../shared/review-input';
+import {assignmentReviewItems,assignmentReviewSystem,localAssignmentReviewSelection,parseLocalAssignmentAdvice} from '../shared/assignment-review.mjs';
+import {maskTeachingText,redaction} from '../shared/review-input';
 import {gradeAssignmentItems,type ItemGrade} from './assignment-items';
 import {quizTypes,quizType} from './course-quiz';
 import type {QuizInput,QuizType} from './course-quiz';
@@ -607,18 +607,21 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
  }
  function reviewInput(work:Work){
   const student={id:work.studentId,name:store.users.find(u=>u.id===work.studentId)?.name??''};
-  if(!work.items?.length)return {student,input:''};
-  return {student,input:JSON.stringify({items:assignmentReviewItems({studentId:student.id,studentName:student.name,items:work.items})})};
+  if(!work.items?.length)return {student,input:'',snapshot:''};
+  const items=assignmentReviewItems({studentId:student.id,studentName:student.name,items:work.items});
+  return {student,...localAssignmentReviewSelection(items),snapshot:JSON.stringify({items})};
  }
  function buildWorkReviewPrompt(work:Work){
   const {student,input}=reviewInput(work);
   if(input)return assignmentReviewSystem+'\n将上述 JSON 文本放在回复的 answer 字段中。\n'+input;
+  if(work.items?.length||!maskTeachingText(work.answer||'',student).replaceAll(redaction,'').trim())return '';
   // Legacy unstructured responses remain read-only suggestions for a teacher.
   return maskTeachingText('请给出人工复核用的批阅意见，不自动填分。\n题目：'+work.question+'\n参考答案：'+(work.referenceAnswer||'未提供')+'\n学生作答：'+(work.answer||'（未作答）'),student);
  }
  function loadWorkForAIReview(work:Work|undefined,autoSend=false){
   if(!work){setFeedback('当前课程没有待批阅的作业。');return}
   const context=buildWorkReviewPrompt(work);
+  if(!context){setFeedback('本份作业没有可供 AI 核对的作答，请人工批阅。');return}
   const reviewQuestion=context;
   setReviewWorkId(work.id);setReviewContextQuestion(reviewQuestion);setMode('批阅');setAIReviewMode(false);replaceQuestion(reviewQuestion);setFeedback('');setToolsOpen(false);requestAnimationFrame(()=>{questionRef.current?.scrollIntoView({behavior:'smooth',block:'center'});if(autoSend)void send(reviewQuestion,'批阅',undefined,undefined,work.id);else questionRef.current?.focus()});
  }
@@ -627,19 +630,21 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   const todo=reviewQueueTodo.map(work=>work.id);
   if(!todo.length){setFeedback('当前没有尚未生成 AI 建议的提交。');return}
   reviewBatchStopRef.current=false;setMode('批阅');setAIReviewMode(false);setReviewQueueOpen(true);setToolsOpen(false);setReviewBatch({status:'running',total:todo.length,completed:0});
-  let completed=0;
+  let completed=0,skipped=0;
   for(const workId of todo){
    if(!mounted.current)return;
    if(reviewBatchStopRef.current){setReviewBatch({status:'paused',total:todo.length,completed});setFeedback('批阅已暂停；已完成的建议已保留，可继续处理剩余提交。');return}
    const latest=latestStore.current,work=scopedState(latest,user).works.find(item=>item.id===workId&&item.courseId===course.id&&item.status==='待批阅'),alreadyGenerated=(latest.personal[user.id]?.courseChats||[]).some(message=>message.courseId===course.id&&message.homeworkWorkId===workId&&message.mode===scene['批阅']);
    if(!work||alreadyGenerated){completed++;setReviewBatch({status:'running',total:todo.length,completed,currentWorkId:todo[completed]});continue}
-   const prompt=buildWorkReviewPrompt(work);setReviewWorkId(workId);setReviewContextQuestion(prompt);replaceQuestion(prompt);setReviewBatch({status:'running',total:todo.length,completed,currentWorkId:workId});setFeedback(`正在为 ${store.users.find(item=>item.id===work.studentId)?.name||work.studentId} 生成批阅建议（${completed+1}/${todo.length}）。`);
+   const prompt=buildWorkReviewPrompt(work);
+   if(!prompt){completed++;skipped++;setReviewBatch({status:'running',total:todo.length,completed,currentWorkId:todo[completed]});continue}
+   setReviewWorkId(workId);setReviewContextQuestion(prompt);replaceQuestion(prompt);setReviewBatch({status:'running',total:todo.length,completed,currentWorkId:workId});setFeedback(`正在为 ${store.users.find(item=>item.id===work.studentId)?.name||work.studentId} 生成批阅建议（${completed+1}/${todo.length}）。`);
    const result=await send(prompt,'批阅',undefined,undefined,workId);
    if(!result){setReviewBatch({status:'paused',total:todo.length,completed,currentWorkId:workId});setFeedback('本份未能生成，请检查模型、积分或资料状态；已完成的建议保留，可稍后继续。');return}
    completed++;setReviewBatch({status:'running',total:todo.length,completed,currentWorkId:todo[completed]});
    if(reviewBatchStopRef.current){setReviewBatch({status:'paused',total:todo.length,completed});setFeedback('已在当前提交完成后暂停；建议已保留，可继续处理剩余提交。');return}
   }
-  setReviewBatch({status:'done',total:todo.length,completed});setFeedback(`批阅建议已生成：${completed}/${todo.length} 份。请逐份复核，再提交批阅。`);
+  setReviewBatch({status:'done',total:todo.length,completed});setFeedback(`批阅建议已生成：${completed-skipped}/${todo.length} 份。${skipped?`${skipped} 份没有可核对作答，需人工批阅。`:''}请逐份复核，再提交批阅。`);
  }
  function pauseReviewBatch(){reviewBatchStopRef.current=true;setFeedback(busy?'当前学生的批阅完成后暂停。':'正在暂停批阅队列。')}
  function submitAIReview(message:import('./identity').CourseChat){
@@ -650,13 +655,13 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   for(const {item,score,comment} of rows){
    draft[item.id]={score:score!==''&&Number(score)>=0&&Number(score)<=item.max?score:'',comment:comment.slice(0,2000)};
   }
-  setAIReviewDraft({workId:work.id,sourceTime:message.time,input:reviewInput(work).input,grades:draft,overallComment:''});
+  setAIReviewDraft({workId:work.id,sourceTime:message.time,input:reviewInput(work).snapshot,grades:draft,overallComment:''});
   setFeedback('已在当前页面载入逐题批阅草稿。核对分数与评语后保存，学生端仍不会立即看到成绩。');
  }
  function saveAIReviewDraft(){
   if(!aiReviewDraft)return;
   const work=scopedState(store,user).works.find(item=>item.id===aiReviewDraft.workId&&item.courseId===course.id&&item.status==='待批阅');
-  if(!work?.items?.length||reviewInput(work).input!==aiReviewDraft.input){setAIReviewDraft(null);notify('这份作业已变化，请刷新批阅记录后重试。');return}
+  if(!work?.items?.length||reviewInput(work).snapshot!==aiReviewDraft.input){setAIReviewDraft(null);notify('这份作业已变化，请刷新批阅记录后重试。');return}
   const grades:Record<string,ItemGrade>={};
   for(const item of work.items){
    const row=aiReviewDraft.grades[item.id];

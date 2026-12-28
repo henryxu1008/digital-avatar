@@ -9,6 +9,10 @@ export function parseJson<T>(schema:ZodType<T>,raw:string):T|null{
 }
 
 export const redaction='[已隐去]';
+const identitySeparator='\\s*[:：=＝]?\\s*';
+const identityLabelStart='(?<![A-Za-z0-9_-])';
+const identityValueEnd='(?![A-Za-z0-9_-])';
+const studentNumberLabels='学号|學號|student\\s*(?:id|number|no\\.?)';
 export function maskStudentDetails(text:string,student?:{id:string;name:string;phone?:string;studentNumber?:string},minLength=2){
  if(!student)return text;
  const fields=[student.phone,student.studentNumber,student.id,student.name]
@@ -24,10 +28,10 @@ export function maskTeachingText(value:string,student:{id:string;name:string}){
  if(id&&name&&(value.trim()===name+id||value.trim()===id+name))return redaction+redaction;
  let text=maskStudentContacts(value);
  const esc=(s:string)=>s.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
- for(const [field,labels] of [[id,'账号|帳號|帐号|账户|用户名|student\\s*id|account(?:\\s*id)?'],
+ for(const [field,labels] of [[id,studentNumberLabels+'|账号|帳號|帐号|账户|用户名|account(?:\\s*id)?'],
   [name,'学生姓名|姓名|名字|student\\s*name|name']] as const){
   if(!field)continue;
-  text=text.replace(new RegExp('((?:'+labels+')\\s*[:：=]?\\s*)'+esc(field),'giu'),'$1'+redaction);
+  text=text.replace(new RegExp(identityLabelStart+'((?:'+labels+')'+identitySeparator+')'+esc(field)+identityValueEnd,'giu'),'$1'+redaction);
  }
  return maskStudentDetails(text,{id:/^\d{1,5}$/.test(id)?'':id,name});
 }
@@ -38,5 +42,5 @@ export function maskStudentContacts(value:string){
   .replace(/(?<![\w.+%'-])[\w.+%'-]+@[\w.-]+\.[a-z]{2,}/gi,redaction)
   .replace(/(?<!\d)(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)/g,redaction)
   .replace(/(?<!\d)\d{17}[\dXx](?!\d)/g,redaction)
-  .replace(/(学号\s*[:：]?\s*)[A-Za-z0-9_-]+/g,'$1'+redaction);
+  .replace(new RegExp(identityLabelStart+'((?:'+studentNumberLabels+')'+identitySeparator+')[A-Za-z0-9_-]+','giu'),'$1'+redaction);
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {
- assignmentReviewItems,hasObjectiveReference,matchesAssignmentQuestion,parseAssignmentQuestion,parseAssignmentAdvice,parseLocalAssignmentAdvice,
+ assignmentReviewItems,hasObjectiveReference,matchesAssignmentQuestion,parseAssignmentQuestion,parseAssignmentAdvice,parseLocalAssignmentAdvice,localAssignmentReviewSelection,
 } from '../shared/assignment-review.mjs';
 import {assignmentTypes} from '../shared/question-types.ts';
 import {buildPaper,formatItemAnswer,projectAssignmentItems} from '../shared/assignment-rules.ts';
@@ -49,6 +49,12 @@ test('ambiguous short student identifiers preserve ordinary math and only redact
  assert.equal(a.question,'甲乙算式 11 + 1');assert.equal(a.referenceAnswer,'12');assert.equal(a.answer,'1');
  assert.deepEqual(b.options,['甲','乙','1']);assert.equal(b.answer,'甲、1');
  assert.equal(c.answer,'姓名：[已隐去]，学号：[已隐去]，账号: [已隐去]；1 + 1 = 2');
+});
+
+test('explicit short identities are masked with the same separators without swallowing longer account values',()=>{
+ const input='学号=1；學號＝1；Student ID = 1；student number: 1；账号＝1；姓名=甲；account id: 10；1 + 11 = 12';
+ const [masked]=assignmentReviewItems({...work,studentId:'1',studentName:'甲',items:[{...work.items[0],answer:input}]});
+ assert.equal(masked.answer,'学号=[已隐去]；學號＝[已隐去]；Student ID = [已隐去]；student number: [已隐去]；账号＝[已隐去]；姓名=[已隐去]；account id: 10；1 + 11 = 12');
 });
 
 test('strictly validate the input and match only ordered subsets of the current paper',()=>{
@@ -280,4 +286,15 @@ test('local scores bind to opaque IDs and answer evidence; legacy prose or forei
   assert.equal(parseLocalAssignmentAdvice(response,input),null);
  assert.deepEqual(parseLocalAssignmentAdvice(encode([{...a,evidence:'乙的答复'},b]),input).items.map(x=>x.score),[null,10]);
  assert.equal(parseAssignmentAdvice(encode([a,b]),input),null,'campus IDs remain UUID-only');
+});
+
+test('local review submits only items with visible answer evidence; empty papers make no request input',()=>{
+ const a={...original[0],itemId:'q1',answer:'甲的答复'},b={...original[0],itemId:'q2',answer:'[已隐去]'},c={...original[0],itemId:'q3',answer:'乙的答复'};
+ const {input,skipped}=localAssignmentReviewSelection([a,b,c]);
+ assert.equal(skipped,1);assert.deepEqual(JSON.parse(input).items.map(i=>i.itemId),['q1','q3']);
+ const response=encode([{...one,itemId:'q3',evidence:c.answer},{...one,itemId:'q1',evidence:a.answer}]);
+ assert.deepEqual(parseLocalAssignmentAdvice(response,input).items.map(i=>i.itemId),['q1','q3']);
+ assert.equal(parseLocalAssignmentAdvice(encode([{...one,itemId:'q2',evidence:b.answer}]),input),null);
+ assert.deepEqual(localAssignmentReviewSelection([b,{...c,answer:''}]),{input:'',skipped:2});
+ assert.deepEqual(localAssignmentReviewSelection([a,{...a,answer:'另一答复'},c]).skipped,2);
 });

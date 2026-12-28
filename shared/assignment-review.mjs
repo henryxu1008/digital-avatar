@@ -124,6 +124,15 @@ export function parseLocalAssignmentAdvice(raw,question){
  return checkedAdvice(raw,parseJson(localQuestionSchema,question),localAdviceSchema,true);
 }
 
+// Browser-local work cannot infer a score for a blank/masked answer. Filter
+// before dispatch, using the same opaque ID and evidence contract as recovery.
+export function localAssignmentReviewSelection(items){
+ const counts=new Map();
+ for(const item of items)counts.set(item.itemId,(counts.get(item.itemId)||0)+1);
+ const selected=items.filter(item=>counts.get(item.itemId)===1&&localQuestionSchema.safeParse({items:[item]}).success);
+ return {input:selected.length?JSON.stringify({items:selected}):'',skipped:items.length-selected.length};
+}
+
 function checkedAdvice(raw,input,schema,requireComplete=false){
  if(!input)return null;
  const advice=parseJson(schema,raw);
