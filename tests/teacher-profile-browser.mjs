@@ -44,10 +44,27 @@ try{
  await page.getByRole('dialog',{name:'账号详情'}).getByRole('button',{name:'关闭'}).first().click();
  await row.getByRole('button',{name:'编辑'}).click();
  const adminEdit=page.getByRole('dialog',{name:'编辑用户'});
+ // Hold both the commit and any peer replay until the pending pointer
+ // is visible. A synchronous read while it is changing must fail closed.
+ await teacherTab.evaluate(async()=>{
+  const {currentProject}=await import('/src/local-persistence.ts');
+  const {StoreConflict}=await import('/src/learning-database.ts');
+  window.readTeacher=currentProject;
+  window.hasConflict=()=>{try{currentProject();return false}catch(error){if(error instanceof StoreConflict)return true;throw error}};
+  await new Promise(ready=>{
+   window.held=navigator.locks.request('digital-avatar-learning-v1:migration',()=>new Promise(release=>{
+    window.resume=release;
+    ready();
+   }));
+  });
+ });
  await adminEdit.getByLabel('工号').fill('E-101');await adminEdit.getByRole('button',{name:'保存'}).click();await adminEdit.waitFor({state:'hidden'});
- // The admin dialog can close before the teacher tab receives the commit.
- // Observe the live projection without replacing the open editor's draft.
- await teacherTab.evaluate(async()=>{window.readTeacher=(await import('/src/local-persistence.ts')).currentProject});
+ await teacherTab.waitForFunction(()=>window.hasConflict());
+ assert.equal(await stale.getByLabel('工号').inputValue(),'E-STALE');
+ await teacherTab.evaluate(()=>{window.resume();return window.held});
+ // The peer may still be processing the notification after the writer
+ // confirms the transaction. Keep the stale draft open throughout.
+ await page.evaluate(async()=>await (await import('/src/local-persistence.ts')).flushLearningWrites());
  await teacherTab.waitForFunction(()=>window.readTeacher().users.find(u=>u.id==='T001')?.employeeNumber==='E-101');
  assert.equal(await stale.getByLabel('工号').inputValue(),'E-STALE');
  await stale.getByRole('button',{name:'保存'}).click();
