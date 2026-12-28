@@ -68,6 +68,8 @@ test('refresh retains opaque request IDs scoped to user and inputs until commit'
  assert.equal((await pending('S001','new')).id,'new');
  a.complete();
  assert.equal((await pending('S001','retry')).id,'new');
+ sessionStorage.setItem=()=>{throw Error('full')};
+ await assert.rejects(pendingChatRequest('S001',action,body,'no-retry-token',true),/无法保留原请求编号/);
 });
 
 test('course stream constrains citation identifiers and the complete answer shape',()=>{

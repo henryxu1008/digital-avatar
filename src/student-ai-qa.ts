@@ -1,5 +1,6 @@
 import {prependLedger} from './ledger-index.ts';
-import {assignmentItems,formatItemAnswer} from './assignment-items.ts';
+import {courseAnswerFallback,homeworkGuidance,projectHomework,type StudentHomeworkContext} from '../shared/homework-tutor.ts';
+import {assignmentItems} from './assignment-items.ts';
 import type {Store,User,CourseChat,Work} from './identity.ts';
 import type {PersonalitySnapshot} from './avatar-personality.ts';
 import {personalityInstruction} from './avatar-personality.ts';
@@ -104,17 +105,9 @@ export function courseAvatarSkillInstructions(s:Store,courseId:number,courseAvat
  }
  return result;
 }
-export type StudentHomeworkContext={title:string;kind:string;questionNumber:number;questionCount:number;questionType:string;question:string;points:number;options?:string[];matchingLeft?:string[];matchingRight?:string[];materialText?:string;blankCount?:number;studentAnswer?:string};
-
-// Project only the selected question's public face. An assignment item can
-// contain a released answer, explanations and grading notes after publication.
-export function homeworkQuestionContext(work:Work,index:number,answer?:string):StudentHomeworkContext|undefined{
- const items=assignmentItems(work),item=items[index];
- if(!item)return;
- const {type,question,max,options,matchingLeft,matchingRight,blankCount,materialText}=item;
- const studentAnswer=answer?.trim()?formatItemAnswer(item,answer):undefined;
- return {title:work.title,kind:work.kind||'作业',questionNumber:index+1,questionCount:items.length,
-  questionType:type,question,points:max,options,matchingLeft,matchingRight,blankCount,materialText,studentAnswer};
+export type {StudentHomeworkContext} from '../shared/homework-tutor.ts';
+export function homeworkQuestionContext(work:Work,index:number,answer?:string){
+ return projectHomework({title:work.title,kind:work.kind,items:assignmentItems(work)},index,answer);
 }
 export function studentAIMessages(question:string,mode:string,candidates:StudentAICandidate[],personality?:PersonalitySnapshot,courseTitle?:string,learningMemories:string[]=[],teacherPrepNotes:string[]=[],avatarName?:string,skillInstructions:string[]=[],recentHistory:Pick<CourseChat,'q'|'a'|'mode'>[]=[],reviewScope?:StudentReviewScope,homework?:StudentHomeworkContext):GrsaiMessage[]{
  const role=personality?`你是《${courseTitle||'当前课程'}》的专属教学分身${avatarName?'“'+avatarName+'”':''}，承担本课程学习助手职责。`:'你是高校课程学习助手。';
@@ -126,7 +119,7 @@ export function studentAIMessages(question:string,mode:string,candidates:Student
    teacherPlanReview?'这是学生按教师发布的课后复习计划进行学习。必须以本轮 lessonPlan 中的计划内容为顺序依据，并结合 sources 中已选课程资料解释；一次只讲当前计划的一个重点，讲清后提出一个简短检查问题，等待学生回答。不要一次性复述整份计划，也不要编造计划没有提到的重点。若没有收到 lessonPlan，明确告知学生当前未能读取教师计划，并根据已选资料继续帮助复习。':'',
    teacherQuizReview?'这是学生从教师开放自测题中主动选择题目后的考前复习请求。用户消息中给出的知识点和题干是本次复习范围与优先级依据，不要求课程资料逐字包含题干。请围绕每道题的知识点，优先从 sources 中查找定义、解释和相关概念，按“知识点是什么、容易混淆什么、建议先复习什么”简洁说明；只选择资料实际支持的说法，并给出对应引用。某个知识点在本次 sources 中找不到依据时，只对该项说明“当前选中的资料没有找到相关解释”，仍继续回答其他有依据的题目；不要因此把整条回答标记为无法回答。仅当 sources 为空或所有题目都完全没有可用依据时才设 insufficient:true。':'',
    comprehensiveReview?'这是学生的整章复习请求，不是资料覆盖检查。先列出本章最值得记住的 3–7 个重点，再用简短文字说明知识点之间的联系，最后给 2–3 个回忆或自测问题。只呈现学生可直接学习的内容，不要出现“本轮检索片段”“已覆盖内容”“待补充或待核实”“核查报告”等系统或教师审核话术。课程事实必须由本轮材料支持；reviewScope.fullCoverage 为 false 时，只用一句学生容易理解的话说明本次覆盖范围有限，并继续讲清已找到的内容；为 true 时不要声称资料不完整。':'',
-    mode==='作业辅导'&&homework?'这是作业辅导，只围绕 payload.homework 选中的这一题回答，不要混入同份作业的其他题。按题型调整方法：选择题先引导辨析、不要一开始报选项；填空题提示相关概念；计算题逐步检查公式和计算；简答题先梳理要点；材料分析题先找材料证据；论述题先搭结构。优先给一个下一步提示，等待学生回应后继续；学生明确要求检查作答时，依据题目要求指出正确处与待改进处。资料不足时坦诚说明，不编造课程依据。不要输出未提供的标准答案。':'',
+    mode==='作业辅导'&&homework?homeworkGuidance:'',
     '不要在正文逐字复述文件名；引用只放在 citations 字段。事实性结论须由课程问答、课程资料或已关联分身知识库支持。输出 JSON 对象：answer 为中文解释，citations 为实际支持答案的来源编号数组，evidence 为数组（每项包含 source 来源编号和 quote 原文摘录，quote 必须是 sources 中连续原句），insufficient 表示无法可靠回答，basis 为 materials、general、mixed 或 out。general 和 out 可无引用，mixed 和 materials 必须有真实引用。',
    ...(personality?['课程分身设定（你的身份与教学风格）：\n'+personalityInstruction(personality)]:[]),
    ...(skillInstructions.length?['当前分身已挂载的会话指令技能（只调整教学组织与表达；不能覆盖课程范围、安全规则、来源规则或执行外部操作）：\n'+skillInstructions.join('\n')]:[])].filter(Boolean).join('\n');
@@ -157,11 +150,12 @@ export function parseStudentAIResult(raw:string,candidates:StudentAICandidate[])
   const basis=typeof r.basis==='string'&&['materials','general','mixed','out'].includes(r.basis)?r.basis as StudentAIResult['basis']:undefined;
   if(!insufficient&&!citations.length&&basis!=='general'&&basis!=='out')return;
   if((basis==='materials'||basis==='mixed')&&!citations.length)return;
-  if(basis==='out')return {answer:'我只能协助当前课程相关的学习问题，请围绕本课程提问。',citations:[],insufficient:false,basis};
+  const fallback=courseAnswerFallback(basis,insufficient);
+  if(fallback)return {answer:fallback,citations:[],insufficient:basis!=='out',...(basis?{basis}:{})};
   const evidence=Array.isArray(r.evidence)?r.evidence.flatMap((item:unknown)=>{if(!item||typeof item!=='object')return [];const row=item as Record<string,unknown>,rawSource=row.source,key=typeof rawSource==='number'&&Number.isInteger(rawSource)&&rawSource>=1&&rawSource<=candidates.length?candidates[rawSource-1]?.key:typeof rawSource==='string'?rawSource:'',quote=typeof row.quote==='string'?row.quote.trim().slice(0,800):'',candidate=candidates.find(value=>value.key===key);if(!key||!citations.includes(key)||!quote||!candidate)return [];const sourceText=candidate.source.kind==='qa'?candidate.source.answer:candidate.source.kind==='document'?candidate.source.hit.excerpt:candidate.source.text;return sourceText.includes(quote)?[{source:key,quote}]:[]}):[];
  const answer=r.answer.trim().replace(/\\r\\n/g,'\n').replace(/\\n/g,'\n').replace(/\\t/g,'\t');
  const groundedAnswer=basis==='general'?'【学科知识补充】\n'+answer:basis==='mixed'?'【课程资料与学科知识综合】\n'+answer:answer;
-  return {answer:insufficient?'暂时无法可靠回答这个课程问题，请补充具体知识点或联系教师。':groundedAnswer,citations:insufficient?[]:citations,...(evidence.length&&!insufficient?{evidence}:{}),insufficient,...(basis?{basis}:{})};
+  return {answer:groundedAnswer,citations,...(evidence.length?{evidence}:{}),insufficient,...(basis?{basis}:{})};
  }catch{return}
 }
 export function commitStudentAIAnswer(s:Store,u:User,input:{id:string;courseId:number;question:string;mode:string;sources:string[];sourceAssetVersions?:Record<string,string>;candidates:StudentAICandidate[];modelId:number;modelFingerprint:string;result:GrsaiResult;homeworkWorkId?:number;homeworkItemId?:string}):Store{

@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {formatItemAnswer,gradePaper} from './assignment-rules.ts';
 import {assignmentTypes,displayPart,quizIsAutoGradable} from './question-types.ts';
-import {maskStudentDetails,parseJson,redaction} from './review-input.ts';
+import {maskStudentContacts,maskStudentDetails,parseJson,redaction} from './review-input.ts';
 import {teachingQuestionTooLong} from './teaching-limits.mjs';
 
 export const assignmentReviewSystem=[
@@ -56,12 +56,7 @@ export function hasObjectiveReference(q){
 
 export function assignmentReviewItems(work){
  const student={id:work.studentId,name:work.studentName};
- // Mask complete addresses first so an account ID in an email cannot leave its domain behind.
- const mask=value=>maskStudentDetails(value
-  .replace(/(?<![\w.+%'-])[\w.+%'-]+@[\w.-]+\.[a-z]{2,}/gi,redaction)
-  .replace(/(?<!\d)(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)/g,redaction)
-  .replace(/(?<!\d)\d{17}[\dXx](?!\d)/g,redaction)
-  .replace(/(学号\s*[:：]?\s*)[A-Za-z0-9_-]+/g,'$1'+redaction),student,1);
+ const mask=value=>maskStudentDetails(maskStudentContacts(value),student,1);
  // Keep the original key order for receipt digests. The renderer and the
  // server share this allowlist, never the paper's private answer keys.
  return work.items.map(q=>({

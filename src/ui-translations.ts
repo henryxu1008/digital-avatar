@@ -1,4 +1,20 @@
 export const extraTranslations=`
+辅导第|Help with question
+辅导模型|Tutoring model
+辅导问题|Question for the tutor
+附上本题作答|Include my answer to this question
+只辅导本题，回复保存在课程答疑中，仅本人可见。|Get help with this question. Replies are saved privately in course Q&A.
+当前课程暂无可用的辅导模型。|No tutoring model is available for this course.
+发送辅导问题|Ask the tutor
+正在生成辅导建议…|Preparing a hint…
+确认使用|Confirm use of
+发送本题、问题和最近三轮本题对话？|Send this item, your question and the last three exchanges on this item?
+本次附上作答。|Your answer will be included.
+本次不附作答。|Your answer will not be included.
+按实际用量扣除积分。|Points are charged for actual usage.
+请从课程答疑核对回复。|Check your reply in course Q&A.
+每千词元输入|Per 1,000 tokens, input
+积分，输出|points, output
 已创建|Created
 在本机保存文字和关联产物，新增附件不会写入草稿|Save text and linked artifacts on this device. New attachments are not included in drafts.
 有未提交的实验草稿，仅本人可见。|You have an unsubmitted experiment draft. Only you can see it.

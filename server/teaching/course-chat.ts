@@ -1,11 +1,20 @@
 import {createHash,randomUUID} from 'node:crypto';
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
 import {authorizeCourse,inTransaction,lockCourseActivity,normalizeCourseQAQuestion,snapshot} from './db.ts';
+import {readWork} from './read.ts';
+import {homeworkGuidance,projectHomework} from '../../shared/homework-tutor.ts';
+import {maskStudentContacts,maskStudentDetails} from '../../shared/review-input.ts';
 import {fail,type Actor} from './context.ts';
 
 type Redis=(command:(string|number)[])=>Promise<unknown>;
+const link=z.strictObject({workId:z.int().positive().max(2147483647),itemId:z.uuid()});
+const tutoring=z.strictObject({
+ mode:z.literal('作业辅导'),question:z.string().trim().min(1).max(2000),sources:z.tuple([]),
+ tutoring:link.extend({actor:z.string(),revision:z.int().positive(),answer:z.string().max(6000).optional()})
+});
 const delivery=z.strictObject({
+ homework:link.optional(),
  iss:z.string(),studentId:z.string(),requestId:z.string(),courseId:z.number().int(),
  question:z.string(),answer:z.string(),askedAt:z.iso.datetime(),time:z.iso.datetime(),
  receipt:z.object({digest:z.string(),text:z.string()}).passthrough()
@@ -32,12 +41,12 @@ export function courseChat(pool:Pool,issuer:string,redis:Redis){
       greatest($10::timestamptz-$5::timestamptz,interval '0') AS elapsed
     )
     INSERT INTO teaching.discussions
-     (id,course_id,student_id,question,normalized,asked_at,answer,answered_at,gateway_request_id)
-    SELECT $1,c.course_id,$2,$3,$4,answered-elapsed,$6,answered,$7
+     (id,course_id,student_id,question,normalized,asked_at,answer,answered_at,gateway_request_id,homework_id,homework_item)
+    SELECT $1,c.course_id,$2,$3,$4,answered-elapsed,$6,answered,$7,$11,$12
     FROM teaching.courses c CROSS JOIN delivered
     WHERE c.iss=$8 AND c.course_id=$9
     ON CONFLICT (course_id,student_id,gateway_request_id) DO NOTHING RETURNING id`,
-    [randomUUID(),studentId,question,normalizeCourseQAQuestion(question),turn.askedAt,answer,requestId,iss,courseId,time]);
+    [randomUUID(),studentId,question,normalizeCourseQAQuestion(question),turn.askedAt,answer,requestId,iss,courseId,time,turn.homework?.workId,turn.homework?.itemId]);
    if(rows.length){
     await client.query(`INSERT INTO teaching.chat_receipts
      (iss,student_id,request_id,discussion_id,receipt) VALUES ($1,$2,$3,$4,$5)`,
@@ -71,6 +80,45 @@ export function courseChat(pool:Pool,issuer:string,redis:Redis){
    return null;
   });
  }
+ // Accept only a reference to the selected item. The student-facing paper
+ // and private prior turns come from a single authorized database snapshot.
+ async function tutor(actor:Actor,courseId:number,raw:unknown){
+  const input=tutoring.safeParse(raw);
+  if(!input.success)fail(400,'作业辅导请求无效。');
+  const {question,tutoring:{workId,itemId,revision,answer,actor:owner}}=input.data;
+  if(actor.iss!==issuer||actor.role!=='学生端'||owner!==encodeURIComponent(JSON.stringify([issuer,actor.sub,actor.role])))
+   fail(403,'校园身份已变化，请刷新后重试。');
+  const read=async (client:PoolClient)=>{
+   const {work}=await readWork(client,actor,workId,false,true);
+   const index=work.items.findIndex(q=>q.id===itemId);
+   if(work.courseId!==courseId||work.studentId!==actor.sub||work.kind==='测验'||index<0)fail(404,'教学资源不存在。');
+   if(work.status!=='待提交'||work.revision!==revision)fail(409,'答卷已更新，请刷新后再提问。');
+   const course=await authorizeCourse(client,actor,courseId,false);
+   if(course.phase!=='进行中')fail(409,'仅进行中的课程可以提问。');
+   if(work.dueAt&&(await client.query('SELECT statement_timestamp()>$1::timestamptz AS expired',[work.dueAt])).rows[0].expired)
+    fail(409,'已超过提交截止时间。');
+   return {work,index,course};
+  };
+  const modelInput=await snapshot(pool,async client=>{
+   const {work,index,course}=await read(client);
+   // A short numeric account (e.g. "1") is indistinguishable from an
+   // operand. Explicit student-number fields are masked independently.
+   const student={id:/^\d{1,5}$/.test(work.studentId)?'':work.studentId,name:work.studentName};
+   const mask=(v:string)=>maskStudentDetails(maskStudentContacts(v),student);
+   const item=projectHomework(work,index,answer)!;
+   const {rows}=await client.query<{question:string;answer:string}>(`
+    SELECT left(question,300) AS question,left(answer,1000) AS answer FROM teaching.discussions
+    WHERE course_id=$1 AND student_id=$2 AND homework_id=$3 AND homework_item=$4
+    ORDER BY asked_at DESC,id DESC LIMIT 3`,[courseId,actor.sub,workId,itemId]);
+   return JSON.stringify({
+    courseTitle:course.name,mode:'作业辅导',question:mask(question),sources:[],
+    homework:{...item,title:mask(item.title),question:mask(item.question),
+     materialText:item.materialText&&mask(item.materialText),studentAnswer:item.studentAnswer&&mask(item.studentAnswer)},
+    recentConversation:rows.reverse().map(turn=>({mode:'作业辅导',question:mask(turn.question),answer:mask(turn.answer)}))
+   });
+  });
+  return {modelInput,homework:{workId,itemId},guidance:homeworkGuidance,verify:()=>snapshot(pool,read)};
+ }
  let cursor='0',running=false;
  async function drain(){
   if(running)return;
@@ -84,5 +132,5 @@ export function courseChat(pool:Pool,issuer:string,redis:Redis){
    cursor=next;
   }finally{running=false}
  }
- return {outbox,open,drain};
+ return {outbox,open,drain,tutor};
 }

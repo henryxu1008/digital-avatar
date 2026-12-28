@@ -9,16 +9,16 @@ const usable=(m:CourseAIConfig)=>m?.enabled&&m.model&&Number.isSafeInteger(m.mod
 
 // The two teacher review tools share the school's managed catalog and receipt
 // protocol. Never send either kind of student work to a static demo gateway.
-export function useReviewModels(open:boolean){
+export function useReviewModels(open:boolean,tutoring=false){
  const [models,setModels]=useState<CourseAIConfig[]>([]),[catalog,loaded]=useState(false);
  useEffect(()=>{
   if(!open||catalog)return;
   const controller=new AbortController();
   void courseAIAvailable(controller.signal,remote).then(data=>{
-   if(!controller.signal.aborted&&data.managed)setModels(data.configs.filter(usable));
+   if(!controller.signal.aborted&&data.managed&&(!tutoring||data.homeworkTutoring))setModels(data.configs.filter(usable));
   }).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)loaded(true)});
   return ()=>controller.abort();
- },[open,catalog]);
+ },[open,catalog,tutoring]);
  return {models,catalog};
 }
 

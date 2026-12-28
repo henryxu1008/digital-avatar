@@ -88,7 +88,7 @@ function readPending():Pending{
  return Object.fromEntries(Object.entries(all as Pending).filter(([,v])=>
   typeof v?.id==='string'&&Date.now()-v.created<23*3600000).slice(-100));
 }
-export async function pendingChatRequest(owner:string,action:string,body:object,proposedId:string){
+export async function pendingChatRequest(owner:string,action:string,body:object,proposedId:string,requireStorage=false){
  try{
   const bytes=new TextEncoder().encode(JSON.stringify([owner,action,body]));
   const hash=await crypto.subtle.digest('SHA-256',bytes);
@@ -102,7 +102,10 @@ export async function pendingChatRequest(owner:string,action:string,body:object,
     if(current[key]?.id===id){delete current[key];sessionStorage.setItem(pendingKey,JSON.stringify(current))}
    }catch{/* Storage can be disabled after sending. */}
   }};
- }catch{return {id:proposedId,complete:()=>{}}}
+ }catch{
+  if(requireStorage)throw new CourseConnectionError('无法保留原请求编号，请检查浏览器存储设置后重试。');
+  return {id:proposedId,complete:()=>{}};
+ }
 }
 
 const interrupted='连接中断或超时，问题已保留。请核对积分用量后重试。';
@@ -222,6 +225,6 @@ export async function courseAIConfig(modelId:number,signal?:AbortSignal){
  return (await courseAIGateway<{config:CourseAIConfig|null}>('course-ai-status',{modelId},signal)).config;
 }
 export async function courseAIAvailable(signal?:AbortSignal,options?:GatewayOptions){
- return courseAIGateway<{managed:boolean;configs:CourseAIConfig[];studioBatch?:boolean;studioLibrary?:boolean}>('course-ai-available',{},signal,options);
+ return courseAIGateway<{managed:boolean;configs:CourseAIConfig[];homeworkTutoring?:boolean;studioBatch?:boolean;studioLibrary?:boolean}>('course-ai-available',{},signal,options);
 }
 

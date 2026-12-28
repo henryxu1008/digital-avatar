@@ -3,6 +3,7 @@ import {ChevronLeft,Plus,Trash2} from 'lucide-react';
 import type {AssignmentQuestionInput,Me,TeachingCourse,WorkDetail} from '../../shared/teaching-api';
 import {formatItemAnswer,validItemAnswer} from '../../shared/assignment-rules';
 import {assignmentTypes} from '../../shared/question-types';
+import {HomeworkTutor} from './HomeworkTutor';
 import {AssignmentAI} from './AssignmentAI';
 import {QuestionAnswer} from './QuestionAnswer';
 import {manualQuestion,QuestionEditor,questionFields} from './QuestionEditor';
@@ -229,6 +230,8 @@ export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkD
       </div>}
       <p className="rt-copy">作答　{formatItemAnswer(q,q.answer)||'尚未作答'}</p>
      </>}
+     {submitting&&work.kind!=='测验'&&<HomeworkTutor me={me} work={work} index={index} answer={f['答案'+i]??''}
+      disabled={locked||!online} revalidate={revalidate}/>}
      {submitting&&work.items.length>1&&<label className="rt-choice">
       <input type="checkbox" checked={f['复查'+i]==='是'} onChange={e=>field('复查'+i,e.target.checked?'是':'否')}/>标记第 {i} 题，稍后复查
      </label>}
