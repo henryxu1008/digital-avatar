@@ -1,23 +1,22 @@
-import {spawn} from 'node:child_process';
+import {openDemoPage,startDemoServer} from './demo-vite.mjs';
+import {STORE_KEY,SESSION_KEY} from '../src/identity.ts';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {readPersistedStore} from './persisted-store.mjs';
 
-const origin='http://127.0.0.1:4239';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4239','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('credit-automation'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.clock.install();
  // Simulate an HTTP intranet browser without Web Locks.
  await page.addInitScript(()=>Object.defineProperty(navigator,'locks',{value:undefined,configurable:true}));
- await page.goto(origin);
- await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},legacySeedStore());
- await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await page.reload();
+ await page.addInitScript(key=>{if(sessionStorage.getItem(key)===null)sessionStorage.setItem(key,'A001')},SESSION_KEY);
+ await openDemoPage(page,origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'),
+  page.getByRole('button',{name:'自动发放',exact:true}),{key:STORE_KEY,store:legacySeedStore()});
  await page.getByRole('button',{name:'自动发放',exact:true}).click();
  await page.getByRole('heading',{name:'先设置发放规则'}).waitFor();
  const layout=page.locator('.ca-settings-layout');
@@ -142,4 +141,4 @@ try{
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditAutomationRule?.enabled===false);
  assert.deepEqual(errors,[]);
  console.log('自动积分页面及本地入账检查通过');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}
