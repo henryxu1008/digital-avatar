@@ -1,3 +1,5 @@
+import {directoryState} from './directory-state.ts';
+import {courseRanges} from './directory-load.ts';
 import type {Store,Personal,Course} from './identity.ts';
 import type {LearningNote} from './learning-notes.ts';
 import type {KnowledgeEntry,PersonalKnowledge} from './personal-knowledge.ts';
@@ -40,7 +42,7 @@ export function resourceRoot(store:View){
 }
 const prefix=(kind:string,id:string)=>key(kind,id).slice(0,-1)+',';
 export function resourceAccess(s:Store,actor:string|null,links:Set<string>){
- const prefixes=['doc-library:','doc-official:','doc-refs:','doc-course:','doc-material:','doc-archive:','doc-policy:'];
+ const prefixes=['doc-library:','doc-official:','doc-refs:',...(directoryState(s)?.partial?courseRanges(s):['doc-course:','doc-material:']),'doc-archive:','doc-policy:'];
  for(const k of links)if(k.startsWith('doc-note:'))prefixes.push(k);
  const user=s.users.find(u=>u.id===actor);
  if(user){

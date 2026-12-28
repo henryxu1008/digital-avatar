@@ -1,3 +1,5 @@
+import {directoryChanges,directoryView,directoryRoot} from './directory-records.ts';
+import {directoryState,type DirectoryScope} from './directory-state.ts';
 import {activeUser,studentsFor,courseIds,type Store,type Ledger} from './identity.ts';
 import {buildCatalogReferences,attachCatalogReferences,withoutCatalogReferences,type CatalogReferences} from './catalog-references.ts';
 import {canManageAdminPage} from './admin-roles.ts';
@@ -18,7 +20,7 @@ import {chatRoot,chatChanges,chatView,chatPrefixes} from './chat-records.ts';
 import {withoutChatReferences} from './chat-references.ts';
 import {commerceRoot,commerceChanges,commerceView,commerceRestore} from './commerce-index.ts';
 
-export type Access={actor:string|null;visitor:string|null;owners:Set<string>;links:Set<string>;courses?:Set<number>;resources?:string[]};
+export type Access={directory?:DirectoryScope;actor:string|null;visitor:string|null;owners:Set<string>;links:Set<string>;courses?:Set<number>;resources?:string[]};
 export function currentVisitor(store:Store){
  try{
   const id=sessionStorage.getItem('digital-avatar-visitor');
@@ -37,7 +39,7 @@ export function accessFor(cold:object,actor:string|null):Access{
   if(work.serverManaged||owners.has(work.ownerId)||work.sourceType&&work.sourceType!=='学习产物')continue;
   if(work.status==='已公开'||review&&work.status==='待审核')links.add('artifact:'+JSON.stringify([work.ownerId,work.sourceId]));
  }
- return {actor:user?.id??null,visitor:currentVisitor(store),owners,links,resources:resourceAccess(store,user?.id??null,links),
+ return {directory:directoryState(store),actor:user?.id??null,visitor:currentVisitor(store),owners,links,resources:resourceAccess(store,user?.id??null,links),
   courses:user?.role==='教师端'?new Set(courseIds(store,user)):undefined};
 }
 const key=(type:string,id:string)=>type+':'+JSON.stringify([id]);
@@ -67,6 +69,12 @@ export function permitted(scope:Access,k:string){
 }
 export function accountRoot(store:Store){
  const {quizAttempts,[publicationSources]:_,...root}=project(resourceRoot(chatRoot(commerceRoot(withoutCatalogReferences(withoutQuizReferences(store)))))) as Store&{[publicationSources]?:unknown};
+ return root;
+}
+// Remove directory fields before projecting other domains. A root-only
+// edit never needs to clone the mounted accounts or course lists.
+export function sharedRoot(store:Store){
+ const {personal,...root}=accountRoot({...directoryRoot(store),personal:{}} as Store);
  return root;
 }
 type Progress=NonNullable<LearningArtifact['studyProgress']>;
@@ -116,7 +124,7 @@ export function accountChanges(before:Store|null,next:Store,cells:Map<string,Cel
   if(course(cells.get(item.key)?.value)!==course(item.value))moved.add(JSON.parse(item.key.slice(item.key.indexOf(':')+1))[0]);
  }
  // The much larger, immutable history is never part of an order row.
- for(const owner of new Set([...Object.keys(previous),...Object.keys(next.personal)])){
+ if(previous!==next.personal)for(const owner of new Set([...Object.keys(previous),...Object.keys(next.personal)])){
   const old=previous[owner],now=next.personal[owner];
   if(!old||!now||moved.has(owner)){
    const k=key('catalog',owner),index=cells.get(k)?.value as CatalogReferences|undefined;
@@ -170,6 +178,7 @@ export function accountChanges(before:Store|null,next:Store,cells:Map<string,Cel
   if(value)item.value=seed?compactProgress(value):compactProgress({...old,...portableProgress(value)},rows);
   if(rows.length||!value)item.history={kind:'studio',owner,artifact,courseId,rows,clear:!value};
  }
+ if(!legacy&&before&&source(before))for(const change of directoryChanges(before,next,cells))out.push(change);
  if(!legacy)return out.concat(commerceChanges(before,next,cells),chatChanges(before,next,cells),Array.from(resourceRows(before,next,cells)));
  return out;
 }
@@ -177,6 +186,7 @@ export const projection=Symbol('learning projection');
 export type Source={space:string;sequence:number;actor:string|null};
 export function source(store:Store):Source|undefined{return (store as Store&{[projection]?:Source})[projection]}
 export function accountView(cold:object,cells:Map<string,Cell>,scope:Access|null,space:string,sequence:number,legacy=false,resources=true){
+ if(!Object.hasOwn(cold,'personal'))cold=directoryView(cold,cells,scope?.directory);
  let view=assemble(cold,{get:k=>{
   if(scope&&!permitted(scope,k))return null;
   return cells.get(k)?.value;
@@ -197,7 +207,7 @@ export function accountView(cold:object,cells:Map<string,Cell>,scope:Access|null
  }
  const attempts:QuizAttempt[]=[];
  for(const [k,cell] of cells){
-  if(scope&&k.startsWith('catalog:')&&!scope.owners.has(JSON.parse(k.slice(8))[0]))attachCatalogReferences(view,cell.value as CatalogReferences);
+  if(scope&&(k==='course-links:[]'||k.startsWith('catalog:')&&!scope.owners.has(JSON.parse(k.slice(8))[0])))attachCatalogReferences(view,cell.value as CatalogReferences);
   if(k.startsWith('references:')){
    const indexKey='quizzes:'+k.slice('references:'.length);
    if((!scope||permitted(scope,indexKey))&&!cells.has(indexKey))throw new StoreConflict();

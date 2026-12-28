@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {startDemoServer} from './demo-vite.mjs';
@@ -115,11 +116,11 @@ try{
  const b=await tab();
  await Promise.all([a,b].map(p=>p.evaluate(async()=>{await openAs()})));
  await context.setOffline(true);
- const audit=()=>a.evaluate(()=>{
+ const audit=async()=>a.evaluate(audits=>{
   const s=JSON.parse(localStorage.getItem(key));
   const journals=Object.keys(localStorage).filter(k=>k.startsWith('digital-avatar-learning-v1:journal:'));
-  return [s.audits.length,s.audits[0]?.action,!!s.__learning.pending,journals.length];
- });
+  return [audits.length,audits[0]?.action,!!s.__learning.pending,journals.length];
+ },(await readPersistedStore(a)).audits);
  const [original]=await audit();
  // Force both tabs to arrive while another holder is still migrating.
  // Neither mixed editor may publish a root or journal until it owns the

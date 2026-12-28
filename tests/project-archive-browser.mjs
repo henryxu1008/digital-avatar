@@ -52,6 +52,13 @@ try{
     await repo.flushLearningWrites();
    };
    window.attempt=async action=>{try{await action();return false}catch{return true}};
+   // Reframe deliberately changed fixtures with a valid outer checksum.
+   window.repack=async lines=>{
+    const text=lines.join('\n')+'\n';
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+    const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    return protect(new Blob([text,JSON.stringify(['end',lines.length-1,hash]),'\n]}\n']));
+   };
    window.protect=blob=>{
     const f=new File([blob],'backup.json',{type:'application/json'});
     f.text=f.arrayBuffer=()=>{throw Error('unexpected whole-file read')};
@@ -70,7 +77,8 @@ try{
   p.points=800;
   p.ledger=Array.from({length:800},(_,i)=>({id:1800000000000-Math.floor(i/2),amount:1,reason:'归档流水'+i}));
   p.demoArtifactsSeeded=true;
-  p.learningArtifacts=[{id:'result',sourceId:'sample',kind:'学习笔记快照',title:'课程笔记',createdAt:time,materials:[],content:'超长笔记'.repeat(8192)}];
+  p.ledger[0].courseId=1;
+  p.learningArtifacts=[{id:'result',courseId:1,sourceId:'sample',kind:'学习笔记快照',title:'课程笔记',createdAt:time,materials:[],content:'超长笔记'.repeat(8192)}];
   p.generalChats=[{id:'chat',title:'归档对话',updatedAt:time,messages:Array.from({length:1101},(_,i)=>({
    id:'m'+i,role:'user',text:'提问\n'+i+' '+(i===1099?'尾页标志':'😀'.repeat(1024))
   }))}];
@@ -78,7 +86,19 @@ try{
   p.generalChats[0].messages[0].attachment=upload;
   p.generalChats[0].messages[1].attachment={...upload,id:'absent'};
   const other='S101';
-  s.users.push({...s.users.find(u=>u.id==='S001'),id:other,name:'另一位学生',phone:'18800000901'});
+  // The last class is outside the signed-in student's projection. Back
+  // it up from the authoritative rows, including its course and materials.
+  const orgId='O-00000139';
+  s.users.push({...s.users.find(u=>u.id==='S001'),id:other,name:'另一位学生',phone:'18800000901',orgId},
+   {...s.users.find(u=>u.id==='T001'),id:'T101',name:'另一位老师',phone:'18800000902',orgId});
+  s.personal.T101=structuredClone(s.personal.T001);
+  for(let i=0;i<140;++i){
+   const suffix=String(i).padStart(8,'0'),classId='C-'+suffix;
+   s.orgs.push({id:'O-'+suffix,name:'外部组织'+i});
+   s.classes.push({id:classId,name:'外部班级'+i,orgId:'O-'+suffix,teacherId:'T101',studentIds:i===139?[other]:[]});
+   s.courses.push({id:2000+i,name:'外部课程'+i,courseGroupId:'group-'+suffix,classId,teacher:'另一位老师',
+    welcome:'欢迎',thinking:false,search:false,materials:['外部讲义'+i]});
+  }
   s.personal[other]={...p,points:0,ledger:[],learningArtifacts:[]};
   s.personal[other].generalChats=[{id:'chat',title:'另一个账户',updatedAt:time,messages:[{id:'m0',role:'user',text:'隔离正文'}]}];
   s.mediaUsage=[{id:'media0',userId:'S001',modelName:'测试媒体',points:1,time,attachment:upload}];
@@ -94,11 +114,13 @@ try{
   // search key has no place in the portable file and must not survive restore.
   await table(t=>{
    t.put(true,[space,2,'batch','old-grant']);
+   t.put(true,[space,10,1,'stale']);
    t.put(true,[space,3,'doc','general','S001','stale','chat','fake']);
   },'readwrite');
-  return {other,space,asset:attachment.content,upload};
+  return {other,space,asset:attachment.content,upload,outside:!repo.currentProject().courses.some(c=>c.id===2139)};
  },legacySeedStore());
 
+ assert.equal(sample.outside,true);
  await ctx.setOffline(true);
  const meta=await a.evaluate(async()=>{
   let max=0,history=0,body=0;
@@ -169,15 +191,27 @@ try{
    seller:await table(t=>t.count(IDBKeyRange.bound([space,4,'service',other],[space,4,'service',other,[]]))),
    found:await get(path),stale:!!await get([space,3,'doc','general','S001','stale','chat','fake']),
    points:store.personal.S001.points,privateText:(await get([space,'chat-body:'+JSON.stringify([other,'general','chat',0])])).value.text,
+   references:[await get([space,10,1,'bank:["S001"]']),await get([space,10,1,'catalog:["S001"]']),!!await get([space,10,1,'stale'])],
    clean:!head.__archiveStage};
  },sample);
  assert.notEqual(result.space,sample.space);
  assert.equal(result.ref,result.space);
+ assert.deepEqual(result.references,[true,true,false]);
  assert.equal(result.content,'超长笔记'.length*8192);
  assert.equal(result.asset,'离线技能附件🎙\n'.length*800);
  assert.deepEqual([result.files,result.correct,result.bound,result.favorites],[1,true,true,['general:chat']]);
  assert.deepEqual([result.points,result.privateText,result.batch,result.service,result.media,result.visitor,result.seller,result.found,result.stale,result.clean],
   [800,'隔离正文',true,'order','media0','visit',1,true,false,true]);
+ await clean.setOffline(true);
+ const external=await restored.evaluate(async other=>{
+  const before=repo.currentProject(),data=JSON.parse(localStorage.getItem(root));
+  const s=await repo.selectProjectAccount(other);
+  const course=s.courses.find(c=>c.id===2139),cl=s.classes.find(c=>c.id===course?.classId);
+  const org=s.orgs.find(o=>o.id===cl?.orgId);
+  return [data.__learning.version,['users','classes','courses','orgs','personal','archivedCourses','archivedDemoCourses'].every(k=>!Object.hasOwn(data,k)),
+   !before.courses.some(c=>c.id===2139),course?.name,course?.materials,cl?.name,cl?.teacherId,org?.name,s.users.find(u=>u.id===other)?.name];
+ },sample.other);
+ assert.deepEqual(external,[6,true,true,'外部课程139',['外部讲义139'],'外部班级139','T101','外部组织139','另一位学生']);
  await clean.close();
 
  // Keep the repeated fault injections just above two batch boundaries.
@@ -189,6 +223,15 @@ try{
   p.learningArtifacts=[{id:'small',sourceId:'sample',kind:'学习笔记快照',title:'笔记',createdAt:'2026-01-01',materials:[],content:'原文'}];
   s.users[0].profilePhoto=asset;
   s.mediaUsage=[{attachment:upload,id:'m-small',userId:'S001',time:'2026-01-01',modelName:'素材',points:1}];
+  // Freeze the previous directory format from the unscoped input. Reuse
+  // only the unchanged history, resource, attachment and chat frames.
+  const {migrateStoredData}=await import('/src/identity.ts'),{project}=await import('/src/learning-records.ts');
+  const {chatRoot}=await import('/src/chat-records.ts'),{commerceRoot}=await import('/src/commerce-index.ts');
+  const {resourceRoot}=await import('/src/resource-records.ts');
+  const old=project(resourceRoot(chatRoot(commerceRoot(migrateStoredData(structuredClone(s),localStorage)))));
+  delete old.quizAttempts;
+  old.orgs.push({id:'O-00009999',name:'第五版归档独有组织'});
+  window.v5=old;
   await repo.replaceProject(await repo.replacementBaseline(),s);
   window.file=protect(await archive.backupBlob(repo.currentProject()));
   if(!await archive.restoreBackupFile(file,()=>true)||await uploads(t=>t.count())!==1)throw Error('same-file restore duplicated a local file');
@@ -223,25 +266,29 @@ try{
  // validation must still reject cross-generation keys, stale body references,
  // and untrusted derived indexes before presenting a confirmation.
  const rejected=await a.evaluate(async()=>{
-  const lines=(await file.slice().text()).trimEnd().split('\n'),footer=JSON.parse(lines.at(-2));
+  const lines=(await file.slice().text()).trimEnd().split('\n').slice(0,-2);
   const artifact=lines.findIndex(line=>line.startsWith('["row",')&&line.includes('"__learningRef"'));
   const i=lines.findIndex(line=>line.startsWith('["row",')),asset=lines.findIndex(line=>line.startsWith('["asset",'));
-  if(artifact<0||i<0||asset<0)throw Error('missing archive cells');
+  const row=prefix=>lines.findIndex(line=>line.startsWith('["row",')&&line.includes('"'+prefix+':'));
+  const profile=row('dir-personal'),course=row('dir-courses'),org=row('dir-orgs'),materials=row('doc-course'),wallet=row('wallet');
+  if([artifact,i,asset,profile,course,org,materials,wallet].some(n=>n<0))throw Error('missing archive cells');
   async function edit(pos,mutate){
    const parts=lines.slice(),row=JSON.parse(lines[pos].slice(0,-1));
-   mutate(row);parts[pos]=JSON.stringify(row)+',';
-   const text=parts.slice(0,-2).join('\n')+'\n';
-   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
-   const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-   const blob=protect(new Blob([text,JSON.stringify(['end',footer[1],hash]),'\n]}\n']));
+   if(mutate){mutate(row);parts[pos]=JSON.stringify(row)+','}
+   else parts.splice(pos,1);
+   const blob=await repack(parts);
    let asked=false;
    return await attempt(()=>archive.restoreBackupFile(blob,()=>{asked=true;return false}))&&!asked;
   }
   return [await edit(i,r=>r[1][0]='other'),await edit(i,r=>r[1][1]=3),
    await edit(artifact,r=>r[2].value.__learningRef.tag='stale'),await edit(asset,r=>r[2]+='modified'),
-   await edit(1,r=>r[1]=JSON.stringify({...JSON.parse(r[1]),mediaUsage:[]}))];
+   await edit(1,r=>r[1]=JSON.stringify({...JSON.parse(r[1]),mediaUsage:[]})),
+   await edit(1,r=>r[1]=JSON.stringify({...JSON.parse(r[1]),users:[]})),
+   await edit(1,r=>r[2].directoryRows++),await edit(profile,r=>r[2].value.row.points=100),
+   await edit(course,r=>r[2].value.row.materials=[]),await edit(org,r=>r[2].value.row.id='wrong'),
+   await edit(materials),await edit(wallet)];
  });
- assert.deepEqual(rejected,[true,true,true,true,true]);
+ assert.deepEqual(rejected,Array(12).fill(true));
 
  // A write can advance only the IDB sequence. Neither an in-progress export
  // nor a restore awaiting confirmation may silently combine the revisions.
@@ -269,6 +316,37 @@ try{
  // The two deliberate, successful restores above reset the balance to the
  // archived 800. The interrupted import below must leave these 800 intact.
  assert.deepEqual(filesAfter,[1,2,2,true,true,true,800]);
+
+ // A v5 backup has the directory inline. Interrupt the first import while
+ // writing the directory, then retry with the exact same offline file.
+ const legacy=await a.evaluate(async()=>{
+  const lines=(await file.slice().text()).trimEnd().split('\n').slice(0,-2).filter(line=>{
+   if(!line.startsWith('["row",'))return true;
+   const [,key]=JSON.parse(line.slice(0,-1));
+   return typeof key[1]!=='string'||!key[1].startsWith('dir-');
+  });
+  const [,raw,head]=JSON.parse(lines[1].slice(0,-1));
+  delete head.directoryRows;
+  v5.__learning={version:5,space:JSON.parse(raw).__learning.space};
+  lines[1]=JSON.stringify(['root',JSON.stringify(v5),{...head,layout:5}])+',';
+  const backup=await repack(lines),before=localStorage.getItem(root),n=await count();
+  const restore=()=>archive.restoreBackupFile(backup,()=>true);
+  let aborted=false;
+  const proto=IDBObjectStore.prototype,methods={add:proto.add,put:proto.put};
+  for(const [method,write] of Object.entries(methods))proto[method]=function(value,key){
+   if(this.transaction.db.name===db&&typeof key?.[1]==='string'&&key[1].startsWith('dir-orgs:')){
+    aborted=true;this.transaction.abort();
+   }
+   return write.apply(this,arguments);
+  };
+  try{if(!await attempt(restore))throw Error('partial v5 import was published')}
+  finally{Object.assign(proto,methods)}
+  const retained=localStorage.getItem(root)===before&&await count()===n;
+  if(!await restore())throw Error('v5 retry failed');
+  const data=JSON.parse(localStorage.getItem(root)),org=await get([current(),'dir-orgs:["O-00009999"]']);
+  return [aborted,retained,data.__learning.version,Object.hasOwn(data,'orgs'),org?.value.row.name,repo.currentProject().personal.S001.points];
+ });
+ assert.deepEqual(legacy,[true,true,6,false,'第五版归档独有组织',800]);
 
  // Simulate a browser process disappearing before EOF. The next startup
  // can reclaim just the interrupted stage, never an unrelated generation

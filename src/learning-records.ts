@@ -32,14 +32,16 @@ const accountFields=new Set([...privateFields,'points','ledger','studioTasks','l
 const visitorFields=new Set(['points','ledger']);
 const progressField=new Set(['studyProgress']);
 
-export function coldChanged(a:Store,b:Store):boolean{
- if(differs(a,b,rootFields))return true;
+const sharedFields=new Set([...rootFields,'users','orgs','classes','audits']);
+export function coldChanged(a:Store,b:Store,directory=false):boolean{
+ if(differs(a,b,directory?sharedFields:rootFields))return true;
+ if(a.visitorAccounts!==b.visitorAccounts&&(a.visitorAccounts?.length!==b.visitorAccounts?.length||
+    a.visitorAccounts?.some((v,i)=>differs(v,b.visitorAccounts![i],visitorFields))))return true;
+ if(directory)return false;
  for(const field of courseLists){
   const left=a[field],right=b[field];
   if(left!==right&&(left?.length!==right?.length||left?.some((c,i)=>differs(c,right![i],new Set(courseFields)))))return true;
  }
- if(a.visitorAccounts!==b.visitorAccounts&&(a.visitorAccounts?.length!==b.visitorAccounts?.length||
-    a.visitorAccounts?.some((v,i)=>differs(v,b.visitorAccounts![i],visitorFields))))return true;
  if(a.personal===b.personal)return false;
  const accounts=Object.keys(a.personal);
  return accounts.length!==Object.keys(b.personal).length||accounts.some(uid=>

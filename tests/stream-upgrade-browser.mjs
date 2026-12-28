@@ -48,6 +48,7 @@ try{
   const records=await import('/src/learning-records.ts'),accounts=await import('/src/account-records.ts');
   const {summarize}=await import('/src/learning-summary.ts');
   const space='source-generation',owner='S001',p=s.personal[owner];
+  s.audits=[{id:'legacy-v3',actorId:'A001',action:'旧版操作记录',time:'2025-12-31T00:00:00Z'}];
   p.demoArtifactsSeeded=true;p.studioTasks=[];
   p.learningArtifacts=Array.from({length:300},(_,i)=>({id:'note-'+i,kind:'学习笔记快照',title:'标题',content:'正文'.repeat(200)+(i===286?'尾页验证':'')}));
   p.ledger=Array.from({length:300},(_,i)=>({id:900-i,amount:1,reason:i===289?'唯一账务标识':'普通',...(i===0?{voiceRequestId:'paid'}:{})}));
@@ -59,6 +60,7 @@ try{
    const done=idb.promisifyRequest(table.transaction);
    table.add({sequence:9,last:'v3',layout:3},[space]);
    for(const {key,value,history} of accounts.accountChanges(null,s,new Map(),true)){
+    if(key.startsWith('dir-'))continue;
     if(history)await historyDB.writeHistory(table,space,0,history,true);
     const projection=summarize(space,key,space,value);
     table.add({key,tag:space,value:projection},[space,key]);
@@ -106,10 +108,10 @@ try{
   await accountAPI.visitAccountHistory(store,store.users.find(u=>u.id==='S001'),'ledger',r=>{ids.push(r.id)},undefined,{term:'唯一账务标识'});
   const artifacts=[...await search.artifactCandidates(store,'S001','尾页验证')];
   const chats=[...await search.searchChats(store,'general','S001','独立正文')];
-  return {max,historyReads,ids,artifacts,chats,sequence:(await head(space)).sequence,points:store.personal.S001.points,
-   orphan:!!await head('unpublished'),version:cold.__learning.version,private:['独立正文','orderId','serviceUsage','mediaUsage','generalChats'].some(x=>JSON.stringify(cold).includes(x))};
+  return {max,historyReads,ids,artifacts,chats,audit:store.audits[0].id,sequence:(await head(space)).sequence,points:store.personal.S001.points,
+   orphan:!!await head('unpublished'),version:cold.__learning.version,private:['独立正文','orderId','serviceUsage','mediaUsage','generalChats','旧版操作记录'].some(x=>JSON.stringify(cold).includes(x))};
  });
- assert.deepEqual(result,{max:64,historyReads:1,ids:[611],artifacts:['note-286'],chats:['old'],sequence:10,points:70,orphan:false,version:5,private:false});
+ assert.deepEqual(result,{max:64,historyReads:1,ids:[611],artifacts:['note-286'],chats:['old'],audit:'legacy-v3',sequence:10,points:70,orphan:false,version:6,private:false});
  console.log('Atomic v3 cutover, orphan reclamation, replay and bounded index lookup passed',result);
  const store=await readPersistedStore(b);
  assert.equal(store.serviceUsage[0].id,'order');

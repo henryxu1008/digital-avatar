@@ -1,4 +1,4 @@
-import {readPersistedStore,waitForStored} from './persisted-store.mjs';
+import {readPersistedStore,editPersistedStore,waitForStored} from './persisted-store.mjs';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -108,11 +108,9 @@ try{
  await btn('我的账户').click();
  await p.locator('.visitor-account-trigger').click();await p.keyboard.press('Escape');
  assert.equal(await p.locator('.visitor-account-trigger').getAttribute('aria-expanded'),'false');
- await p.evaluate(({sellerId,avatarId})=>{
-  const key='digital-avatar-demo-v2',data=JSON.parse(localStorage.getItem(key));
-  data.personal[sellerId].trainingProducts.find(p=>p.avatarId===avatarId).status='已下架';
-  localStorage.setItem(key,JSON.stringify(data));
- },{sellerId:seller.id,avatarId});
+ await editPersistedStore(p,data=>{
+  data.personal[seller.id].trainingProducts.find(p=>p.avatarId===avatarId).status='已下架';
+ });
  await p.reload();await btn('我的会话').click();
  await p.locator('.market-session-item > button:first-child').filter({hasText:'课程复习会话'}).click();
  await p.getByRole('heading',{name:'历史会话'}).waitFor();

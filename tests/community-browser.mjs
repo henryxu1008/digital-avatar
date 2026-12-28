@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
-import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
+import {readPersistedStore,seedPersistedStore,waitForStored} from './persisted-store.mjs';
 const origin='http://127.0.0.1:4192';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4192','--strictPort'],{stdio:'ignore'});
 let browser;
@@ -13,8 +13,7 @@ try{
  async function login(_role,id){await p.evaluate(id=>sessionStorage.setItem('digital-avatar-session-v2',id),id);await p.reload();await btn(p,'退出登录').waitFor()}
  const logout=()=>btn(p,'退出登录').click();
  await p.goto(origin,{waitUntil:'commit'});
- await p.waitForFunction(()=>!!JSON.parse(localStorage.getItem('digital-avatar-demo-v2'))?.personal?.S001,undefined,{timeout:60000});
- const fixture=await readPersistedStore(p);
+ const fixture=await waitForStored(p,s=>s.personal?.S001,60000);
  fixture.personal.S001.learningArtifacts=[{id:'community-fixture',kind:'学习笔记快照',sourceId:'fixture-note',title:'测试成果',content:'公开测试内容',courseId:1,materials:[],createdAt:new Date().toISOString()}];
  await seedPersistedStore(p,fixture);
  await login('学生端','S001');

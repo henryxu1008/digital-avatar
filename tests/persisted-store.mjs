@@ -5,6 +5,31 @@ import {assemble} from '../src/learning-records.ts';
 import {accountView,restoreHistory} from '../src/account-records.ts';
 import {learningDB} from '../src/learning-database.ts';
 
+// Simulate a page closing after a form acknowledged the change but before
+// IndexedDB could run its transaction. A reload discards this page and lock
+// shim. No timing threshold determines whether recovery is exercised.
+export async function blockNextDirectoryCommit(page){
+ await page.evaluate(async()=>{
+  const repo=await import('/src/local-persistence.ts');
+  await repo.flushLearningWrites();
+  const locks=navigator.locks,request=locks.request.bind(locks);
+  window.directoryCommitBlocked=new Promise(resolve=>{
+   locks.request=(name,options,...args)=>{
+    if(name==='digital-avatar-learning-v1:migration'&&options?.mode==='shared'){
+     locks.request=request;
+     resolve(true);
+     return new Promise(()=>{});
+    }
+    return request(name,options,...args);
+   };
+  });
+ });
+}
+export async function reloadBeforeCommit(page){
+ await page.waitForFunction(()=>window.directoryCommitBlocked);
+ await page.reload();
+}
+
 // Read actual browser storage, including production preview (no Vite imports,
 // React state or application debug endpoint). Retry if the root changed while
 // the read transaction was in flight.
@@ -78,7 +103,20 @@ export async function waitForStored(page,predicate,timeout=30000){
  }while(Date.now()<deadline);
  throw Error('No persisted update matching '+predicate);
 }
-export async function seedPersistedStore(page,store){
+export async function seedPersistedStore(page,store,{notify=false}={}){
  if(store.__learning)throw Error('seed must be a self-contained snapshot');
- await page.evaluate(({key,store})=>localStorage.setItem(key,JSON.stringify(store)),{key:STORE_KEY,store});
+ await page.evaluate(({key,store,notify})=>{
+  const oldValue=localStorage.getItem(key),newValue=JSON.stringify(store);
+  localStorage.setItem(key,newValue);
+  if(notify)window.dispatchEvent(new StorageEvent('storage',{key,oldValue,newValue}));
+ },{key:STORE_KEY,store,notify});
+}
+
+// Simulate a full snapshot replacement by another editor, including when
+// the UI has not received its StorageEvent yet. Keep the original IndexedDB
+// records in the replacement so a reload cannot silently lose other owners.
+export async function editPersistedStore(page,edit,options){
+ const store=await readPersistedStore(page);
+ await edit(store);
+ await seedPersistedStore(page,store,options);
 }

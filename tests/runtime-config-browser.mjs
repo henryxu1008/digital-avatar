@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {startDemoServer} from './demo-vite.mjs';
@@ -40,7 +41,7 @@ try{
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal(saved.runtimeConfig.activeVersion,2);
  assert.equal(saved.runtimeConfig.versions[0].values.attachmentLimitMB,3);
- assert.match(saved.audits[0].action,/发布运行配置/);
+ assert.match((await readPersistedStore(page)).audits[0].action,/发布运行配置/);
  await page.reload();await limit.waitFor();assert.equal(await limit.inputValue(),'3');
  await limit.fill('4');
  await page.getByRole('tab',{name:'版本记录'}).click();
@@ -94,7 +95,7 @@ try{
  await page.getByRole('heading',{name:'运行参数'}).waitFor();
  const repaired=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
  assert.equal(repaired.runtimeConfigRecovery[0].config.activeVersion,9);
- assert.match(repaired.audits[0].action,/恢复损坏/);
+ assert.match((await readPersistedStore(page)).audits[0].action,/恢复损坏/);
  assert.deepEqual(errors,[]);
  console.log('Runtime configuration browser flow passed');
 }finally{await browser?.close();await server.close()}

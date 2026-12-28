@@ -1,3 +1,4 @@
+import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -28,20 +29,14 @@ try{
  assert.ok((await dialog.getByRole('status').textContent()).includes(lead.id));
  await dialog.getByRole('button',{name:'完成'}).click();
  await card.getByRole('button',{name:'服务咨询'}).click();
- const original=await page.evaluate(()=>{
-  const key='digital-avatar-demo-v2',old=localStorage.getItem(key),data=JSON.parse(old);
-  data.personal.S001.trainingProducts[0].status='已下架';
-  const next=JSON.stringify(data);localStorage.setItem(key,next);
-  window.dispatchEvent(new StorageEvent('storage',{key,oldValue:old,newValue:next}));
-  return old;
- });
+ const original=await readPersistedStore(page);
+ const unavailable=structuredClone(original);
+ unavailable.personal.S001.trainingProducts[0].status='已下架';
+ await seedPersistedStore(page,unavailable,{notify:true});
  await dialog.getByRole('alert').waitFor();
  assert.equal(await dialog.getByRole('button',{name:'提交咨询'}).isDisabled(),true);
  await dialog.getByRole('button',{name:'关闭咨询'}).click();
- await page.evaluate(old=>{
-  const key='digital-avatar-demo-v2',previous=localStorage.getItem(key);localStorage.setItem(key,old);
-  window.dispatchEvent(new StorageEvent('storage',{key,oldValue:previous,newValue:old}));
- },original);
+ await seedPersistedStore(page,original,{notify:true});
  await page.evaluate(({key,id})=>sessionStorage.setItem(key,id),{key:SESSION_KEY,id:seller.id});
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('线索管理'));
  await page.reload();

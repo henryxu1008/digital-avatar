@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -17,7 +18,7 @@ try{
  const other=await conflict.newPage();await other.goto(origin);const external=seedStore();external.users[0].name='另一标签页';
  await other.evaluate(({key,data})=>{window.failWrites=false;localStorage.setItem(key,JSON.stringify(data))},{key,data:external});
  await c.getByRole('alert').getByText(/其他标签页的数据发生变化/).waitFor();c.once('dialog',d=>d.dismiss());await c.getByRole('button',{name:'确认后覆盖保存'}).click();
- assert.equal(JSON.parse(await c.evaluate(k=>localStorage.getItem(k),key)).users[0].name,'另一标签页');await conflict.close();
+ assert.equal((await readPersistedStore(c)).users[0].name,'另一标签页');await conflict.close();
  const corrupt=await browser.newContext(),q=await corrupt.newPage();await q.goto(origin);
  await q.evaluate(k=>localStorage.setItem(k,'{broken'),key);await q.reload();await q.getByRole('alert').getByText(/数据无法读取/).waitFor();
  assert.equal(await q.evaluate(k=>localStorage.getItem(k),key),'{broken');
@@ -27,6 +28,6 @@ try{
  await q.getByRole('alert').waitFor({state:'hidden'});
  await q.evaluate(k=>localStorage.setItem(k,'{broken'),key);await q.reload();await q.getByRole('alert').getByText(/数据无法读取/).waitFor();
  q.once('dialog',d=>d.accept());await q.getByRole('button',{name:'确认后覆盖保存'}).click();await q.getByRole('alert').waitFor({state:'hidden'});
- assert.ok(JSON.parse(await q.evaluate(k=>localStorage.getItem(k),key)).users.length);await corrupt.close();
+ assert.ok((await readPersistedStore(q)).users.length);await corrupt.close();
  console.log('Persistence recovery browser flows passed');
 }finally{if(browser)await browser.close();server.kill()}

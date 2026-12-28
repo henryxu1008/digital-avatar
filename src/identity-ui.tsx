@@ -1,3 +1,4 @@
+import {loginDirectory} from './local-persistence';
 import {getPlatformBrand} from './platform-brand';
 import {brandName,PlatformBrandMark} from './platform-brand-mark';
 import {ClassManagement} from './class-management';
@@ -48,9 +49,12 @@ export function Login({store,role,onRole,onLogin,onRegister,error}:{store:Store;
  const [account,setAccount]=useState('');const [password,setPassword]=useState('');const [showPassword,setShowPassword]=useState(false);const [method,setMethod]=useState<'otp'|'sso'>('sso');const [phone,setPhone]=useState('');const [code,setCode]=useState('');const [issued,setIssued]=useState<{phone:string;expires:number}|null>(null);const [message,setMessage]=useState('');
  const target=phone.trim();
  function sendCode(){if(!/^1990000\d{4}$/.test(target)){setMessage('请使用 1990000 开头的11位测试号码');return}if(issued?.phone===target&&Date.now()<issued.expires-60000){setMessage('验证码已获取，请在60秒后重试');return}setIssued({phone:target,expires:Date.now()+120000});setMessage('本地验证码：123456（120秒有效，不发送短信）')}
- async function submit(){if(role==='管理端'&&method==='otp'){setMethod('sso');return}if(method==='sso'){let u;try{const id=account.trim().toUpperCase();u=role==='管理端'&&store.adminCredentials?.[id]?await verifyAdminCredential(store,id,password):campusTestUser(store,role,account,password)}catch{setMessage('账号验证失败，请重试');return}if(!u){setMessage('账号或密码错误，或当前角色未获授权');return}onLogin(u.id);return}
+ async function submit(){if(role==='管理端'&&method==='otp'){setMethod('sso');return}if(method==='sso'){let u;try{const id=account.trim().toUpperCase(),candidate=await loginDirectory(store,'id',id);u=role==='管理端'&&candidate.adminCredentials?.[id]?await verifyAdminCredential(candidate,id,password):campusTestUser(candidate,role,account,password)}catch{setMessage('账号验证失败，请重试');return}if(!u){setMessage('账号或密码错误，或当前角色未获授权');return}onLogin(u.id);return}
  if(!issued||issued.phone!==target||Date.now()>issued.expires||code!=='123456'){setMessage('验证码错误、未发送或已过期，请重新获取');return}
- const u=store.users.find(u=>u.phone===target&&u.role===role&&u.status==='启用');if(u){onLogin(u.id);return}
+ try{
+  const candidate=await loginDirectory(store,'phone',target);
+  const u=candidate.users.find(u=>u.phone===target&&u.role===role&&u.status==='启用');if(u){onLogin(u.id);return}
+ }catch{setMessage('账号验证失败，请重试');return}
  setMessage(role==='学生端'?'尚未绑定有效学生身份，请联系校方完成身份认证。':'当前手机号未获对应角色授权，请联系管理员。')}
  return <div className="auth-screen"><div className="auth-intro">
  <div className="auth-school"><div className="auth-school-emblem" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 4 44 15v3H4v-3L24 4Z" fill="currentColor"/><path d="M9 21h5v15H9zm12.5 0h5v15h-5zM34 21h5v15h-5zM5 39h38v4H5z" fill="currentColor"/><circle cx="24" cy="12" r="2.4" fill="white"/></svg></div><div><div className="auth-school-name">湖北经济学院</div><div className="auth-school-en">HUBEI UNIVERSITY OF ECONOMICS</div></div></div>

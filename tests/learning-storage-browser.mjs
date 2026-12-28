@@ -49,8 +49,8 @@ try{
  assert.deepEqual(first,{issue:'write',untouched:true});
  assert.deepEqual(await Promise.all([open(a),open(b)]),[null,null]);
  const root=await a.evaluate(()=>JSON.parse(localStorage.getItem(key)));
- assert.equal(root.__learning.version,5);
- for(const k of ['studioTasks','learningArtifacts','points','ledger'])assert.ok(!(k in root.personal.S001));
+ assert.equal(root.__learning.version,6);
+ for(const k of ['personal','users','orgs','classes','courses','archivedCourses','archivedDemoCourses','audits'])assert.ok(!(k in root));
  assert.ok(!('tokenUsage' in root));
  // No listener in these tabs: force genuinely stale snapshots without sleeps.
  await a.evaluate(async()=>{append('a');await repo.flushLearningWrites()});
@@ -107,6 +107,82 @@ try{
   assert.equal((await readPersistedStore(b)).personal.S001.points,mixed?90:89);
  }
  console.log('Migration rollback, concurrent append, independent edits, stale removal and queued conflicts passed');
+ // Hold the writer before requesting the shared lock so a second tab
+ // deliberately recovers the exact same committed intent first.
+ for(const [newer,count,trailing] of [[false,1,false],[false,2,false],[false,2,true],[true,2,false]]){
+  assert.equal(await open(a),null);
+  if(!newer)await a.evaluate(async()=>{
+   // The storage event can arrive while the writer is still waiting.
+   // Replacing its session after it has acknowledged this exact receipt
+   // would break any flush already in progress.
+   window.hydrations=0;
+   window.stopWatch=repo.watchProject(()=>{},()=>{},async()=>{hydrations++});
+   await repo.flushLearningWrites();
+   window.cleaned=new Promise(resolve=>{
+    function listener(e){
+     if(e.key!==key||JSON.parse(e.newValue)?.__learning.pending)return;
+     window.removeEventListener('storage',listener);
+     resolve(true);
+    }
+    window.addEventListener('storage',listener);
+   });
+  });
+  const intent=await a.evaluate(async({count,trailing})=>{
+   const pointer=JSON.parse(localStorage.getItem(key)).__learning;
+   const start=(await db.readChanges(pointer.space,[])).head.sequence;
+   const locks=navigator.locks,request=locks.request;
+   let signal;
+   const paused=new Promise(resolve=>{signal=resolve});
+   const resume=new Promise(resolve=>{window.resumeWriter=resolve});
+   locks.request=function(name,options,...rest){
+    if(options?.mode!=='shared')return request.call(this,name,options,...rest);
+    locks.request=request;
+    signal();
+    return resume.then(()=>request.call(this,name,options,...rest));
+   };
+   let name;
+   for(let i=1;i<=count;i++){
+    const view=repo.currentProject();
+    name='同一笔提交'+start+'-'+i;
+    repo.persistEditorStore({...view,users:view.users.map(u=>u.id==='S001'?{...u,name}:u)},view);
+   }
+   if(trailing){
+    const view=repo.currentProject();
+    repo.saveProject({...view,users:view.users.map(u=>u.id==='S001'?{...u,name:'后续编辑'}:u)});
+   }
+   await paused;
+   const p=JSON.parse(localStorage.getItem(key)).__learning;
+   return {id:p.pending.at(-1).id,start,name};
+  },{count,trailing});
+  assert.equal(await open(b),null);
+  const recovered=await b.evaluate(async newer=>{
+   const s=repo.currentProject(),p=JSON.parse(localStorage.getItem(key)).__learning;
+   const {head}=await db.readChanges(p.space,[]);
+   if(newer){
+    const {getPlatformBrand}=await import('/src/platform-brand.ts');
+    repo.saveProject({...s,platformBrand:{...getPlatformBrand(s),nameZh:'新品牌'}});
+    await repo.flushLearningWrites();
+   }
+   return {raw:localStorage.getItem(key),name:s.users.find(u=>u.id==='S001').name,last:head.last,sequence:head.sequence};
+  },newer);
+  assert.equal(recovered.last,intent.id);
+  assert.equal(recovered.sequence,intent.start+count);
+  assert.equal(recovered.name,intent.name);
+  if(!newer)await a.evaluate(()=>cleaned);
+  const result=await a.evaluate(async()=>{
+   resumeWriter();
+   let status='ok';
+   try{await repo.flushLearningWrites()}catch(e){if(!(e instanceof db.StoreConflict))throw e;status='conflict'}
+   const raw=localStorage.getItem(key),p=JSON.parse(raw).__learning;
+   return {status,raw,sequence:(await db.readChanges(p.space,[])).head.sequence};
+  });
+  if(!newer)assert.equal(await a.evaluate(()=>{stopWatch();return hydrations}),0);
+  assert.equal(result.raw,recovered.raw);
+  assert.equal(result.status,newer?'conflict':'ok');
+  assert.equal(result.sequence,intent.start+count+Number(trailing));
+  assert.equal((await readPersistedStore(b)).users.find(u=>u.id==='S001').name,trailing?'后续编辑':intent.name);
+ }
+ console.log('Peer journal replay is idempotent and a newer project remains protected');
  // A synchronous editor that changed both scopes must survive a tab closing
  // between its root write and the transaction. Replay its journal exactly once.
  assert.equal(await open(a),null);
@@ -125,7 +201,7 @@ try{
  // A damaged legacy field must prevent replay as well as the cleanup write.
  const invalid=await a.evaluate(async()=>{
   const raw=localStorage.getItem(key),data=JSON.parse(raw);
-  delete data.classes[0].studentIds;
+  data.communityWorks={};
   const broken=JSON.stringify(data);
   localStorage.setItem(key,broken);
   const {issue}=await repo.openLocalProject();
@@ -135,6 +211,29 @@ try{
   return {issue,untouched,points:cells.get('wallet:["S001"]').value};
  });
  assert.deepEqual(invalid,{issue:'invalid',untouched:true,points:89});
+ // The same failure used to be exercised by removing studentIds from
+ // the root. Corrupt its physical class row without changing the pointer.
+ const malformed=await a.evaluate(async()=>{
+  const raw=localStorage.getItem(key),{space}=JSON.parse(raw).__learning;
+  const {useTable}=await import('/src/history-storage.ts');
+  const {dirKey}=await import('/src/directory-index.ts');
+  const {promisifyRequest}=await import('/node_modules/idb-keyval/dist/index.js');
+  const address=[space,dirKey('classes','C01')];
+  const prior=await useTable('readonly',t=>promisifyRequest(t.get(address)));
+  const write=row=>useTable('readwrite',t=>{
+   t.put(row,address);
+   return promisifyRequest(t.transaction);
+  });
+  const broken=structuredClone(prior);
+  delete broken.value.row.studentIds;
+  await write(broken);
+  try{
+   const {issue}=await repo.openLocalProject();
+   const {entries}=await db.readChanges(space,['wallet:["S001"]']);
+   return {issue,untouched:raw===localStorage.getItem(key),points:entries[0].value};
+  }finally{await write(prior)}
+ });
+ assert.deepEqual(malformed,{issue:'invalid',untouched:true,points:89});
  await a.close();
  assert.equal(await open(b),null);
  assert.equal(await open(b),null);
@@ -167,7 +266,8 @@ try{
  // notices must not advance the failed session past the draft's revision.
  const quota=await c.evaluate(()=>{
   const set=Storage.prototype.setItem;
-  window.draft={...repo.currentProject(),notices:[]};
+  const s=repo.currentProject();
+  window.draft={...s,notices:[...s.notices,{id:999,classId:'C01',authorId:'T001',message:'未保存的通知'}]};
   Storage.prototype.setItem=function(k,v){
    if(k===key)throw new DOMException('quota','QuotaExceededError');
    return set.call(this,k,v);
@@ -196,7 +296,7 @@ try{
   const raw=localStorage.getItem(key),put=IDBObjectStore.prototype.put,set=Storage.prototype.setItem,stringify=JSON.stringify;
   const stats={roots:0,serializations:0,max:0,keys:[]};
   JSON.stringify=function(data,...args){
-   if(data?.courses&&data?.personal)stats.serializations++;
+   if(data?.__learning?.space||data?.courses&&data?.personal)stats.serializations++;
    return stringify(data,...args);
   };
   Storage.prototype.setItem=function(k,v){if(k===key)stats.roots++;return set.call(this,k,v)};

@@ -31,7 +31,13 @@ try{
  const context=await browser.newContext({viewport:{width:1600,height:900}}),page=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin);
- await page.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:localModel.id,model:localModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'测试回复。',inputTokens:2,outputTokens:3,model:localModel.name}})});
+ let releaseReply;
+ const firstReply=new Promise(resolve=>{releaseReply=resolve});
+ await page.route('**/api/skill-gateway',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.action==='market-ai-chat')await firstReply;
+  return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:localModel.id,model:localModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'测试回复。',inputTokens:2,outputTokens:3,model:localModel.name}})
+ });
  await page.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store,id:student.id});
  await page.goto(origin+'/#/'+encodeURIComponent(student.role)+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
  const workspace=page.locator('.conversation-home'),favorites=page.locator('.conversation-favorites');
@@ -103,7 +109,27 @@ try{
  assert.equal(await input.inputValue(),'乙的问题');
  await workspace.getByRole('button',{name:'发送',exact:true}).click();
  await workspace.getByRole('log',{name:'资源会话'}).getByText('乙的问题',{exact:true}).waitFor();
- await workspace.getByRole('button',{name:/新建会话/}).click();
+ // 生成中的问题已经可见。取消原生离开确认后，应留在原会话等待回复。
+ const resourceLog=workspace.getByRole('log',{name:'资源会话'}),newChat=workspace.getByRole('button',{name:/新建会话/});
+ const waitForReply=async()=>{
+  await resourceLog.getByText('测试回复。',{exact:true}).waitFor();
+  await resourceLog.getByRole('button',{name:'复制',exact:true}).waitFor();
+ };
+ try{
+  await resourceLog.getByText(/正在生成回复/).waitFor();
+  await Promise.all([
+   page.waitForEvent('dialog').then(async warning=>{
+    await warning.dismiss();
+    assert.equal(warning.type(),'confirm');
+    assert.match(warning.message(),/当前回复正在生成/);
+   }),
+   newChat.click()
+  ]);
+  assert.equal(await resourceLog.getByText('乙的问题',{exact:true}).count(),1);
+ }finally{releaseReply()}
+ await waitForReply();
+ await newChat.click();
+ await workspace.getByRole('log',{name:'聊天记录'}).waitFor();
  assert.equal(await page.getByRole('dialog').count(),0);
  assert.equal(await workspace.getByLabel('会话消息').inputValue(),'');
  await workspace.getByLabel('会话消息').fill('另一段会话');
@@ -116,9 +142,10 @@ try{
  assert.equal(await workspace.getByRole('log',{name:'资源会话'}).getByText('乙的问题',{exact:true}).count(),0);
  await input.fill('另一段会话');await workspace.getByRole('button',{name:'发送',exact:true}).click();
  await workspace.getByRole('log',{name:'资源会话'}).getByText('另一段会话',{exact:true}).waitFor();
+ await waitForReply();
  await workspace.locator('.chat-session-row').filter({hasText:'乙的问题'}).getByRole('button',{name:/提纲商品乙/}).click();
  await workspace.getByRole('log',{name:'资源会话'}).getByText('乙的问题',{exact:true}).waitFor();
- const saved=await waitForStored(page,s=>s.serviceUsage?.length);
+ const saved=await waitForStored(page,s=>s.serviceUsage?.length===2);
  const threads=saved.marketConversations.filter(c=>c.principalId===student.id&&c.agentKey===keys[1]);
  assert.equal(threads.length,2);
  assert.equal(saved.personal[teacher.id].favoriteConversations,undefined);

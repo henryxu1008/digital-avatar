@@ -1,5 +1,14 @@
 import type {Personal,Store} from './identity.ts';
 
+// Use the same traversal for resident profiles and their sparse IDB links.
+// It includes nested policies, course lists and legacy optional fields.
+export function someCourseReference(value:unknown,match:(id:number)=>boolean,key=''):boolean{
+ if(typeof value==='number')return Number.isFinite(value)&&/courseids?$/i.test(key)&&match(value);
+ if(Array.isArray(value))return value.some(v=>someCourseReference(v,match,key));
+ if(value&&typeof value==='object')return Object.entries(value).some(([k,v])=>someCourseReference(v,match,k));
+ return false;
+}
+
 // A hidden catalog must still protect course history. Count every task and
 // artifact, including a new artifact that uses a course already referenced by
 // a task. Otherwise another tab can remove that task and clear the last key.

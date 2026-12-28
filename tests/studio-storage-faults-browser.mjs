@@ -74,7 +74,7 @@ async function exercise(browser,origin,phase){
    const set=Storage.prototype.setItem,stringify=JSON.stringify;
    window.writes={roots:0,snapshots:0};
    Storage.prototype.setItem=function(k,value){if(k===key)writes.roots++;return set.call(this,k,value)};
-   JSON.stringify=function(data,...rest){if(data?.personal&&data.courses)writes.snapshots++;return stringify(data,...rest)};
+   JSON.stringify=function(data,...rest){if(data?.__learning?.space||data?.personal&&data.courses)writes.snapshots++;return stringify(data,...rest)};
   },STORE_KEY);
   await page.getByRole('button',{name:'自测题',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'生成学习资源'});

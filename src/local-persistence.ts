@@ -1,3 +1,11 @@
+import {automationTurn} from './directory-automation.ts';
+import type {DirectoryMode} from './directory-state.ts';
+import {directoryLanes} from './directory-records.ts';
+import {dirKey,directoryEntry,directoryPage} from './directory-index.ts';
+import {hydrateSkillAssets} from './skill-asset-storage.ts';
+import {useTable} from './history-storage.ts';
+import {promisifyRequest} from 'idb-keyval';
+import {validateStore,type User} from './identity.ts';
 import {collectAssets} from './resource-assets.ts';
 import {migrateVisitorAccounts} from './demo-account-cleanup.ts';
 import type {Legacy} from './legacy-history.ts';
@@ -5,7 +13,7 @@ import {commerceOwners} from './commerce-index.ts';
 import {randomId} from './random-id.ts';
 import {STORE_KEY,SESSION_KEY,activeUser,decodeStoredData,initialStore,migrateStoredData,type Store} from './identity.ts';
 import {assemble,coldChanged} from './learning-records.ts';
-import {accessFor,currentVisitor,catalogIncomplete,sameAccess,accountChanges,accountRoot,accountView,permitted,source,totals,tokenOwners,type Access} from './account-records.ts';
+import {accessFor,currentVisitor,catalogIncomplete,sameAccess,accountChanges,accountRoot,sharedRoot,accountView,permitted,source,totals,tokenOwners,type Access} from './account-records.ts';
 import {StoreConflict,applyPatch,discardRecords,patchFor,previewJournal,readChanges,readRecords,seedRecords,upgradeAccounts,upgradeRecords,legacyCatalog,cleanStages,finishStage,transact,values,expandProject,expandHistory,expandBodies,
  type Cell,type Patch,type Pointer} from './learning-database.ts';
 
@@ -50,12 +58,12 @@ function check(raw:string|null){
  if(localStorage.getItem(STORE_KEY)!==raw)throw new StoreConflict();
 }
 function encode(store:Store,space:string,pending?:Patch[]){
- const pointer={space,version:5,...(pending?.length?{pending:pending.map(({id})=>({id}))}:{})};
- return JSON.stringify({...accountRoot(store),__learning:pointer});
+ const pointer={space,version:6,...(pending?.length?{pending:pending.map(({id})=>({id}))}:{})};
+ return JSON.stringify({...sharedRoot(store),__learning:pointer});
 }
 function pointer(data:{__learning?:Pointer}){
  const p=data.__learning;
- if(!p||(p.version!==1&&p.version!==2&&p.version!==3&&p.version!==4&&p.version!==5)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
+ if(!p||(p.version!==1&&p.version!==2&&p.version!==3&&p.version!==4&&p.version!==5&&p.version!==6)||!p.space||typeof p.space!=='string'||p.pending&&!Array.isArray(p.pending))throw new StoreConflict();
  if(p.version>=4&&p.pending)p.pending=p.pending.map(patch=>{
   if(patch.items)return patch;
   const raw=localStorage.getItem(journalKey(p.space,patch.id));
@@ -71,6 +79,19 @@ function pointer(data:{__learning?:Pointer}){
 function journalKey(space:string,id:string){return topic+':journal:'+JSON.stringify([space,id])}
 function clearJournal(p:Pointer){
  for(const patch of p.pending??[])try{localStorage.removeItem(journalKey(p.space,patch.id))}catch{/* best effort */}
+}
+// A peer can replay this journal before its author obtains the write lock.
+// Both paths must remove only the pending field from the same serialized
+// pointer. Rebuilding it with reordered keys breaks the bytewise guard.
+function retireJournal(raw:string){
+ const cold=JSON.parse(raw),previous=cold.__learning as Pointer;
+ const {pending,...pointer}=previous;
+ if(!pending?.length)throw new StoreConflict();
+ cold.__learning=pointer;
+ const clean=JSON.stringify(cold);
+ if(localStorage.getItem(STORE_KEY)!==clean)publish(raw,clean);
+ clearJournal(previous);
+ return clean;
 }
 function stage(raw:string,store:Store,space:string,pending:Patch[]){
  const next=encode(store,space,pending);
@@ -107,12 +128,20 @@ function open(raw:string,space:string,view:Store,scope:Access,entries:Awaited<Re
 function currentActor(){
  try{return sessionStorage.getItem(SESSION_KEY)}catch{return null}
 }
-async function mount(raw:string,space:string,data:Store,actor:string|null){
- const scope=accessFor(data,actor),entries=await readRecords(space,scope);
- if(entries.head.layout!==5)throw new StoreConflict();
- const joined=accountView(data,entries.cells,scope,space,entries.head.sequence);
- const view=migrateStoredData(joined,localStorage);
- if(catalogIncomplete(joined,entries.cells)||accountChanges(joined,view,entries.cells).length)throw new StoreConflict();
+async function hydrateProfiles(cells:Map<string,Cell>){
+ for(const [key,cell] of cells)if(key.startsWith('dir-personal:')){
+  const profile=directoryEntry(cell).row;
+  if(profile.skills||profile.trainingProducts)await hydrateSkillAssets(JSON.stringify([profile.skills,profile.trainingProducts]));
+ }
+}
+async function mount(raw:string,space:string,data:Store,actor:string|null,mode:DirectoryMode=''){
+ const entries=await readRecords(space,undefined,{root:data,actor,mode}),scope=entries.scope!;
+ const view=accountView(data,entries.cells,scope,space,entries.head.sequence);
+ // A v6 projection is already migrated. Legacy demo migrations treat absent
+ // rows as deleted and must never run on a partial directory.
+ validateStore(view);
+ if(catalogIncomplete(view,entries.cells))throw new StoreConflict();
+ await hydrateProfiles(entries.cells);
  return open(raw,space,view,scope,entries);
 }
 function collect(space:string,sweep?:boolean){
@@ -146,14 +175,14 @@ function activate(raw:string|null,next:Session){
 async function install(raw:string|null,store:Store,actor=currentActor(),legacy?:Legacy,upgrade?:Pointer){
  const space=randomId(),next=encode(store,space);
  try{
-  if(upgrade)await upgradeAccounts(upgrade.space,space,store,upgrade.pending??[],()=>check(raw));
+  if(upgrade)await upgradeAccounts(upgrade.space,space,store,upgrade.pending??[],()=>check(raw),upgrade.version);
   else await seedRecords(space,store,legacy);
-  const mounted=await mount(next,space,accountRoot(store) as Store,actor);
+  const mounted=await mount(next,space,sharedRoot(store) as Store,actor);
   return activate(raw,mounted);
  }catch(error){await discardRecords(space).catch(()=>{});throw error}
 }
 
-async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=currentActor()){
+async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=currentActor(),mode:DirectoryMode=''){
  check(raw);
  const data=raw===null?null:JSON.parse(raw);
  if(raw===null||!data||!Object.hasOwn(data,'__learning')){
@@ -165,7 +194,7 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
  const original=pointer(data),{pending}=original;
  delete data.__learning;
  await cleanStages(original.space);
- if(original.version===4)return install(raw,data,actor,undefined,original);
+ if(original.version===5||original.version===4)return install(raw,data,actor,undefined,original);
  if(original.version===3){
   // Upgrade the visitor roster while its original account histories still
   // exist. Registration timestamps can depend on the opening transaction.
@@ -183,35 +212,17 @@ async function load(raw:string|null,beforeInstall?:(store:Store)=>void,actor=cur
    return await install(raw,migrateStoredData(previous,localStorage),actor,legacy);
   }finally{if(tmp)void discardRecords(tmp).catch(()=>{})}
  }
- const scope=accessFor(data,actor);
  const {space}=original;
- let entries=await readRecords(space,scope);
- if(entries.head.layout!==5)throw new StoreConflict();
  if(pending?.length){
-  // An editor in another tab may own the interrupted journal. Load its
-  // missing version anchors for validation only, then discard them.
-  const needed=[...new Set(pending.flatMap(p=>p.items.map(i=>i.key)))].filter(k=>!entries.cells.has(k));
-  if(needed.length){
-   const extra=await readChanges(space,needed);
-   if(extra.head.sequence!==entries.head.sequence)throw new StoreConflict();
-   for(const cell of extra.entries)if(cell)entries.cells.set(cell.key,cell);
-  }
-  previewJournal(entries.cells,entries.head,pending);
-  migrateStoredData(accountView(data,entries.cells,scope,space,entries.head.sequence),localStorage);
+  // A journal may belong to a different actor. Resolve version anchors
+  // transactionally before selecting the post-replay memberships.
+  await mount(raw,space,data,actor,mode);
   await transact(space,pending,()=>check(raw),data);
-  entries=await readRecords(space,scope);
  }
- const joined=accountView(data,entries.cells,scope,space,entries.head.sequence);
- const store=migrateStoredData(joined,localStorage);
+ const mounted=await mount(raw,space,data,actor,mode);
  check(raw);
- if(catalogIncomplete(joined,entries.cells)||accountChanges(joined,store,entries.cells).length){
-  return install(raw,await expandProject(store),actor);
- }
- if(pending?.length){
-  const next=JSON.stringify({...data,__learning:{version:5,space}});
-  publish(raw,next);clearJournal(original);raw=next;
- }
- return open(raw,space,store,scope,entries);
+ if(pending?.length)mounted.raw=retireJournal(raw);
+ return mounted;
 }
 
 // No balance, ledger or learning catalog is needed to display a signed-out
@@ -221,12 +232,29 @@ export function loginProjection(raw:string|null):LocalSnapshot|undefined{
  if(!raw||session)return;
  try{
   const data=JSON.parse(raw),p=pointer(data);
-  if(p.version!==5||p.pending?.length||data.creditAutomationRule?.enabled||
-     !Array.isArray(data.users)||!data.users.every((u:unknown)=>!!u&&typeof u==='object')||
-     !data.personal||!Array.isArray(data.courses)||!Array.isArray(data.classes))return;
+  if(p.version!==6||p.pending?.length||data.creditAutomationRule?.enabled||
+    directoryLanes.some(k=>Object.hasOwn(data,k)))return;
   delete data.__learning;
+  Object.assign(data,{users:[],orgs:[],classes:[],courses:[],personal:{},audits:[]});
+  validateStore(data);
   return {raw,store:data,issue:null,loginOnly:true};
  }catch{return}
+}
+
+// Authentication reads a single indexed candidate. Always re-check the
+// enabled actor when mounting the selected account.
+export async function loginDirectory(store:Store,by:'id'|'phone',value:string){
+ if(!value)return store;
+ const raw=localStorage.getItem(STORE_KEY);
+ const p=raw&&JSON.parse(raw).__learning as Pointer|undefined;
+ if(!p||p.version!==6)return store;
+ const candidate=await useTable('readonly',async table=>{
+  const cell=by==='id'?await promisifyRequest<Cell|undefined>(table.get([p.space,dirKey('users',value)])):
+   (await directoryPage(table,p.space,'users',{by,value,limit:1})).cells[0];
+  if(cell)return directoryEntry(cell).row as User;
+ });
+ check(raw);
+ return {...store,users:candidate?[candidate]:[]};
 }
 
 export async function openLocalProject(actor=currentActor()):Promise<LocalSnapshot>{
@@ -282,17 +310,18 @@ export async function flushLearningWrites(){
 // Scope transitions are serialized with pending settlement. An older
 // activation must never publish after a second login or a storage refresh.
 let switching=0;
-export async function selectProjectAccount(id:string|null){
+export async function selectProjectAccount(id:string|null,mode:DirectoryMode=''){
  const ticket=++switching;
  const previous=session;
  if(!previous||previous.failure)throw new StoreConflict();
  await flushLearningWrites();
  if(session!==previous||switching!==ticket)throw new StoreConflict();
- if(id&&!activeUser(previous.view,id))throw new StoreConflict();
- if(previous.scope.actor===id&&previous.scope.visitor===currentVisitor(previous.view))return previous.view;
+ if(previous.scope.actor===id&&previous.scope.visitor===currentVisitor(previous.view)&&
+  (previous.scope.directory?.mode??'')===mode)return previous.view;
  const tail=previous.tail,raw=previous.raw;
  return lock(async()=>{
-  const next=await load(raw,undefined,id);
+  const next=await load(raw,undefined,id,mode);
+  if(id&&!activeUser(next.view,id))throw new StoreConflict();
   if(switching!==ticket||session!==previous||tail!==previous.tail||raw!==previous.raw)throw new StoreConflict();
   session=next;
   onRefresh?.(next.view);
@@ -332,7 +361,7 @@ function notify(message:Notice){
 // The common path (progress, settlement, wallet refresh) writes only the
 // affected rows. Legacy synchronous editors still learn about quota failures
 // before they clear a form or a recovery ID.
-function save(s:Session,next:Store,synchronous:boolean,ownsLock=false){
+function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=false,automation?:Awaited<ReturnType<typeof automationTurn>>){
  if(s.failure)throw s.failure;
  if(next===s.view)return;
  check(s.raw);
@@ -343,7 +372,7 @@ function save(s:Session,next:Store,synchronous:boolean,ownsLock=false){
  const delta=accountChanges(s.view,next,s.cells);
  // A stale request can finish after logout but before the next projection
  // mounts. An object identity check alone still passes in that interval.
- if(delta.some(d=>d.key.startsWith('chat-')||d.key.startsWith('doc-')))historyContext(s.view)?.check();
+ if(delta.some(d=>d.key.startsWith('chat-')||d.key.startsWith('doc-')||d.key.startsWith('dir-')))historyContext(s.view)?.check();
  for(const {key,value} of delta){
   if(/^doc-(note|entry|base|memory|settings):/.test(key)){
    // A public work or product grants a reader access to a source, never
@@ -362,8 +391,33 @@ function save(s:Session,next:Store,synchronous:boolean,ownsLock=false){
   if(!owner||owner!==s.scope.actor&&!(market&&s.scope.visitor&&owner==='visitor:'+s.scope.visitor))throw new StoreConflict();
  }
  const patch=delta.length?patchFor(delta,s.cells):undefined;
+ // A changed membership can revoke editing rights without changing the
+ // course row itself. Bind authorization to the original transaction too.
+ if(patch&&s.scope.actor&&delta.some(d=>/^dir-(users|classes|courses|orgs):/.test(d.key))){
+  const checks=new Map<string,string>();
+  const anchor=(key:string)=>{
+   const row=s.cells.get(key);
+   if(row)checks.set(key,row.tag);
+  };
+  anchor(dirKey('users',s.scope.actor));
+  if(s.scope.courses)for(const change of delta)if(change.key.startsWith('dir-courses:')){
+   const old=s.cells.get(change.key);
+   const classId=old?directoryEntry(old).row.classId:(change.value as {row:{classId:string}})?.row.classId;
+   if(typeof classId==='string')anchor(dirKey('classes',classId));
+  }
+  patch.anchors=[...checks];
+ }
+ if(automation&&patch){
+  patch.sequence=s.sequence;
+  if(automation.changes.length)patch.items.push(...patchFor(automation.changes,automation.extra).items);
+ }
  const before=s.raw;
- if(synchronous||coldChanged(s.view,next)){
+ // Synchronous forms may already have closed when the user navigates.
+ // v6 no longer changes the shared JSON for directory edits, so preserve
+ // their intent explicitly before paint. Awaited transactions and progress
+ // updates keep their direct IndexedDB path.
+ const editingDirectory=mode==='screen'&&delta.some(d=>/^dir-(users|orgs|classes|courses|archivedCourses|archivedDemoCourses):/.test(d.key));
+ if(mode==='journal'||editingDirectory||coldChanged(s.view,next,true)){
   const pending=patch?[...s.queued,patch]:s.queued;
   const raw=stage(s.raw,next,s.space,pending);
   s.raw=raw;s.journal=pending.at(-1)?.id;
@@ -372,36 +426,54 @@ function save(s:Session,next:Store,synchronous:boolean,ownsLock=false){
  // should mount even when there is no ledger or catalog mutation.
  const scopeChanged=(next.visitorAccounts!==s.view.visitorAccounts||next.classes!==s.view.classes||next.users!==s.view.users||next.courses!==s.view.courses||
   next.communityWorks!==s.view.communityWorks||next.adminRoles!==s.view.adminRoles||next.personal!==s.view.personal)&&!sameAccess(s.scope,accessFor(next,s.scope.actor));
- const rebuild=delta.some(d=>d.key==='doc-policy:[]'||s.scope.links.has(d.key));
+ const roomsChanged=s.scope.directory?.partial&&next.discussionRooms!==s.view.discussionRooms&&
+  (next.discussionRooms?.length!==s.view.discussionRooms?.length||next.discussionRooms?.some((r,i)=>{
+   const old=s.view.discussionRooms?.[i];
+   return r.ownerId!==old?.ownerId||r.studentIds!==old.studentIds;
+  }));
+ const rebuild=roomsChanged||delta.some(d=>d.key==='doc-policy:[]'||s.scope.links.has(d.key)||
+  s.scope.directory?.partial&&d.key.startsWith('dir-'));
  s.view=next;
  if(scopeChanged||rebuild)s.needsRead=true;
  if(!patch){
-  if(scopeChanged)void refresh(s);
+  if(scopeChanged||rebuild)void refresh(s);
   return;
  }
  s.queued.push(patch);
  applyPatch(s.cells,patch);
+ if(automation)for(const k of automation.extra.keys())s.cells.delete(k);
  s.tail=s.tail.then(async()=>{
-  if(s.failure||session!==s)return;
+  // An earlier turn may already have confirmed the whole replayed batch.
+  if(s.failure||session!==s||s.queued[0]!==patch)return;
   // A restore owns the exclusive migration lock from checking the old
   // sequence through publishing the new generation.
-  const commit=()=>transact(s.space,[patch],()=>check(s.raw),next);
+  const commit=async()=>{
+   if(s.journal&&localStorage.getItem(STORE_KEY)!==s.raw){
+    // A recovering tab replays the pending prefix in one transaction.
+    // Confirm both its final receipt and the exact cleaned project before
+    // retiring that prefix. Later non-journaled edits still need to run.
+    const {head}=await readChanges(s.space,[]);
+    const last=s.queued.findIndex(item=>item.id===s.journal);
+    if(last<0||head.last!==s.journal)throw new StoreConflict();
+    s.raw=retireJournal(s.raw);
+    s.journal=undefined;
+    s.queued.splice(0,last+1);
+    s.needsRead=true;
+    return {head,merged:[],summaries:[]};
+   }
+   const result=await transact(s.space,[patch],()=>check(s.raw),next);
+   // Keep the lock through publication. A recovery reader may otherwise
+   // acquire it between the durable commit and journal retirement.
+   s.queued.shift();
+   if(s.journal===patch.id){
+    s.raw=retireJournal(s.raw);
+    s.journal=undefined;
+   }
+   return result;
+  };
   const {head,merged,summaries}=await (ownsLock?commit():lock(commit,'shared'));
   const missed=head.sequence!==s.sequence+1;
   s.sequence=head.sequence;
-  s.queued.shift();
-  if(s.journal===patch.id){
-   // Remove only our own journal. Never serialize an uncommitted edit here.
-   const cold=JSON.parse(s.raw);
-   // Keep the IDs independently of the pointer we are about to clean.
-   // Mutating the same object left every completed WAL payload behind.
-   const previous={...cold.__learning} as Pointer;
-   delete cold.__learning.pending;
-   const clean=JSON.stringify(cold);
-   if(localStorage.getItem(STORE_KEY)!==clean)publish(s.raw,clean);
-   clearJournal(previous);
-   s.raw=clean;s.journal=undefined;
-  }
   // A subsequent optimistic edit may already own the same key. Do not
   // discard that edit or retain the committed body in either memory cache.
   let compact=false;
@@ -440,16 +512,16 @@ function save(s:Session,next:Store,synchronous:boolean,ownsLock=false){
  });
 }
 
-export function saveProject(store:Store){
+export function saveProject(store:Store,mode:'screen'|'direct'='direct'){
  if(!session)throw new StoreConflict();
  // The UI keeps its unsaved draft on a synchronous quota error. Freeze
  // its revision too, so a peer update cannot silently authorize a retry.
- try{save(session,store,false)}catch(error){fail(session,error);throw error}
+ try{save(session,store,mode)}catch(error){fail(session,error);throw error}
 }
 export function persistEditorStore(store:Store,previous:Store){
  if(session){
   if(!isCurrentStore(previous))throw new StoreConflict();
-  save(session,store,true);
+  save(session,store,'journal');
   return;
  }
  if(failedRoot!==undefined)throw new StoreConflict();
@@ -465,7 +537,7 @@ async function refresh(s:Session,notice?:Notice){
   await waitForWrites(s);
   if(!s.needsRead&&notice&&notice.sequence<=s.sequence)return;
   const tail=s.tail,previous=s.view;
-  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1&&!notice.keys.some(k=>s.scope.links.has(k)||k==='doc-policy:[]')){
+  if(!s.needsRead&&notice&&notice.sequence===s.sequence+1&&!notice.keys.some(k=>k.startsWith('dir-')||s.scope.courses&&s.scope.directory?.partial&&/^(bank|catalog):/.test(k)||s.scope.links.has(k)||k==='doc-policy:[]')){
    const keys=notice.keys.filter(k=>permitted(s.scope,k));
    const {head,entries}=await readChanges(s.space,keys);
    if(s!==session||s.tail!==tail||s.view!==previous||head.sequence!==notice.sequence)return refresh(s);
@@ -473,14 +545,15 @@ async function refresh(s:Session,notice?:Notice){
    keys.forEach((key,i)=>{const cell=entries[i];if(cell)s.cells.set(key,cell);else s.cells.delete(key)});
    s.sequence=head.sequence;
   }else{
-   const scope=accessFor(previous,s.scope.actor);
-   const {head,cells}=await readRecords(s.space,scope);
+   const root=sharedRoot(previous) as Store;
+   const {head,cells,scope}=await readRecords(s.space,undefined,{root,actor:s.scope.actor,mode:s.scope.directory?.mode});
+   await hydrateProfiles(cells);
    if(s!==session||s.tail!==tail||s.view!==previous)return refresh(s);
    if(head.sequence<s.sequence||!s.needsRead&&head.sequence===s.sequence)return;
-   s.scope=scope;s.cells=cells;s.sequence=head.sequence;s.needsRead=false;
+   s.scope=scope!;s.cells=cells;s.sequence=head.sequence;s.needsRead=false;
   }
   check(s.raw);
-  s.view=accountView(accountRoot(previous),s.cells,s.scope,s.space,s.sequence);
+  s.view=accountView(sharedRoot(previous),s.cells,s.scope,s.space,s.sequence);
   onRefresh?.(s.view);
  }catch(error){if(session===s&&localStorage.getItem(STORE_KEY)===s.raw)fail(s,error)}
 }
@@ -503,12 +576,17 @@ export function watchProject(receive:(store:Store)=>void,issue:(kind:Issue)=>voi
    if(localStorage.getItem(STORE_KEY)!==e.newValue||before?.raw===e.newValue)return;
    if(!before||before.failure||!e.newValue)throw new StoreConflict();
    const raw=e.newValue;
+   // A peer may have cleaned our journal while our write was waiting.
+   // Once the receipt is acknowledged, this event describes our current
+   // view. Reloading it would invalidate the writer's in-flight flush.
+   const obsolete=()=>session!==before||before.raw===raw||localStorage.getItem(STORE_KEY)!==raw;
    await before.tail;
+   if(obsolete())return;
    if(before.failure)throw new StoreConflict();
    await hydrate(raw);
    await lock(async()=>{
-    if(session!==before||localStorage.getItem(STORE_KEY)!==raw)return;
-    const fresh=await load(raw,undefined,before.scope.actor);
+    if(obsolete())return;
+    const fresh=await load(raw,undefined,before.scope.actor,before.scope.directory?.mode);
     if(session!==before||before.failure)return;
     session=fresh;receive(fresh.view);
    });
@@ -628,11 +706,24 @@ export async function replaceProject(before:Awaited<ReturnType<typeof replacemen
  return session.view;
 }
 
+export async function prepareLocalAutomation(current:Store){
+ const s=session;
+ if(!s||!isCurrentStore(current))return;
+ await waitForWrites(s);
+ const sequence=s.sequence;
+ const plan=await automationTurn(current,s.space,sequence);
+ if(!plan||!isCurrentStore(current)||sequence!==s.sequence)return;
+ return {next:plan.next,commit(){
+  if(!isCurrentStore(current)||sequence!==s.sequence||s.queued.length)throw new StoreConflict();
+  save(s,plan.next,'journal',false,plan);
+ }};
+}
+
 export async function persistPrivateTurn(next:Store,previous:Store){
  if(!isCurrentStore(previous))throw new StoreConflict();
  historyContext(previous)?.check();
  if(navigator.locks&&coldChanged(previous,next)){
-  // A mixed turn (e.g. a knowledge edit plus its audit) changes two
+  // A mixed turn (e.g. a role edit plus its audit) can change two
   // databases. Compare the root, publish the intent, commit the rows
   // and retire that intent under a single cross-tab lock. Await only
   // this turn's tail inside it: later saves may require a shared lock.
@@ -641,7 +732,7 @@ export async function persistPrivateTurn(next:Store,previous:Store){
   await lock(async()=>{
    if(s.queued.length||!isCurrentStore(previous))throw new StoreConflict();
    historyContext(previous)?.check();
-   try{save(s,next,false,true)}catch(error){fail(s,error);throw error}
+   try{save(s,next,'direct',true)}catch(error){fail(s,error);throw error}
    await s.tail;
    if(s.failure)throw s.failure;
   });
@@ -677,7 +768,7 @@ export async function commitArchive(before:Awaited<ReturnType<typeof replacement
  return lock(async()=>{
   check(before.raw);
   const data=JSON.parse(raw),p=pointer(data),previous=session;
-  if(p.version!==5||p.space!==space||p.pending||space===before.space)throw new StoreConflict();
+  if(p.version!==6||p.space!==space||p.pending||space===before.space)throw new StoreConflict();
   delete data.__learning;
   const next=await mount(raw,space,data,currentActor());
   if(before.space&&before.sequence!==undefined){

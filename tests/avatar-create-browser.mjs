@@ -1,3 +1,4 @@
+import {editPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -40,11 +41,9 @@ try{
  await button('编辑主页').click();const concurrent=page.getByRole('dialog',{name:'编辑主页'});
  await concurrent.getByLabel('主页简介').fill('尚未保存');
  page.once('dialog',d=>d.dismiss());await button('基本信息').evaluate(el=>el.click());await concurrent.waitFor();
- await page.evaluate(async()=>{
-  const {STORE_KEY}=await import('/src/identity.ts');const old=localStorage.getItem(STORE_KEY),s=JSON.parse(old);
+ await editPersistedStore(page,s=>{
   s.personal.S001.avatars.find(a=>a.name==='头像测试分身').intro='其他页面更新';
-  const next=JSON.stringify(s);localStorage.setItem(STORE_KEY,next);window.dispatchEvent(new StorageEvent('storage',{key:STORE_KEY,oldValue:old,newValue:next}));
- });
+ },{notify:true});
  await concurrent.getByText('主页已在其他位置更新。').waitFor();assert.equal(await concurrent.getByRole('button',{name:'保存主页'}).isDisabled(),true);
  page.once('dialog',d=>d.accept());await concurrent.getByRole('button',{name:'重新加载'}).click();
  assert.equal(await concurrent.getByLabel('主页简介').inputValue(),'其他页面更新');

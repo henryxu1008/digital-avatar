@@ -98,7 +98,7 @@ try{
   return {issue,version:pointer.version,cutover:pointer.space!=='before-pages',pending:!!pointer.pending,
    balance:store.personal.S001.points,max:reads.max};
  });
- assert.deepEqual(migrated,{issue:null,version:5,cutover:true,pending:false,balance:77,max:catalogPageSize});
+ assert.deepEqual(migrated,{issue:null,version:6,cutover:true,pending:false,balance:77,max:catalogPageSize});
  console.log('Version 1 migration abort, bounded copy and journal replay passed');
  const login=await ctx.newPage();
  await login.goto(origin);

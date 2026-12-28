@@ -1,3 +1,4 @@
+import {editPersistedStore} from './persisted-store.mjs';
 import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -75,13 +76,13 @@ try{
  await edit.getByRole('button',{name:'保存草稿'}).click();
  await edit.waitFor({state:'hidden'});
  // Review the explicitly granted version and detect a later source change.
- await page.evaluate(()=>{
-  const key='digital-avatar-demo-v2',store=JSON.parse(localStorage.getItem(key)),p=store.personal.T001;
+ await editPersistedStore(page,store=>{
+  const p=store.personal.T001;
   p.trainingProducts.find(x=>x.name==='税收服务').status='待审核';
   store.models=[{id:987,provider:'本地测试',name:'test-model',enabled:true,connection:{kind:'local-compatible',endpoint:'http://127.0.0.1:4329/v1'},pointRates:{inputRate:'1',outputRate:'2'}}];
   store.modelRouting={defaultModelId:987,scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,automaticRouting:false};
-  localStorage.setItem(key,JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001');
  });
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
  await page.goto('about:blank');
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('商品管理'));
  await page.getByRole('button',{name:'师生商品审核'}).click();
@@ -124,11 +125,10 @@ try{
  await reviewPreview.getByText('税收原则强调公平、效率与规范。',{exact:true}).waitFor();
  await reviewPreview.getByRole('button',{name:'关闭预览'}).click();
  await review.waitFor();
- await page.evaluate(()=>{
-  const key='digital-avatar-demo-v2',store=JSON.parse(localStorage.getItem(key)),p=store.personal.T001;
+ await editPersistedStore(page,store=>{
+  const p=store.personal.T001;
   const product=p.trainingProducts.find(x=>x.name==='税收服务'),baseId=product.knowledgeGrants[0].baseId;
   product.knowledgeGrants=[];product.knowledgeMountSnapshot=[{id:baseId,name:'税收知识库'}];
-  localStorage.setItem(key,JSON.stringify(store));
  });
  await page.goto('about:blank');await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('商品管理'));
  await page.getByRole('button',{name:'师生商品审核'}).click();

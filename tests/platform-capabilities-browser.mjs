@@ -1,3 +1,4 @@
+import {editPersistedStore} from './persisted-store.mjs';
 import {openNewPlatformForm,openAssistantSettings} from './skill-management-navigation.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -48,11 +49,11 @@ try{
  if(process.env.CAP_SCREENSHOT_DIR){await page.getByText(/已发现 1 个工具/).waitFor({state:'hidden'});await page.screenshot({path:path.join(process.env.CAP_SCREENSHOT_DIR,'03-service.png')})}
  await service.getByRole('button',{name:'保存服务'}).click();
  await page.getByText('教务服务',{exact:true}).waitFor();
- await page.evaluate(()=>{
-  const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key)),p=s.personal.T001;
+ await editPersistedStore(page,s=>{
+  const p=s.personal.T001;
   if(!p.avatars.length)p.avatars.push({id:900,name:'测试分身',intro:'',identity:'',style:'',visibility:'仅自己'});
-  localStorage.setItem(key,JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001');
  });
+ await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(route('教师端','我的分身'));
  await page.reload();
  await page.getByRole('button',{name:/配置/}).first().click();
