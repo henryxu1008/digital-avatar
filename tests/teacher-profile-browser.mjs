@@ -27,7 +27,9 @@ try{
  await dialog.getByRole('alert').getByText('该工号已被其他教师使用。').waitFor();
  await dialog.getByLabel('工号').fill(' e-100 ');await dialog.getByLabel('姓名').fill('教师新名');
  await dialog.getByRole('button',{name:'保存'}).click();await dialog.waitFor({state:'hidden'});
- await page.getByText('E-100',{exact:true}).waitFor();await page.reload();await page.getByText('E-100',{exact:true}).waitFor();
+ await page.getByText('E-100',{exact:true}).waitFor();
+ await page.evaluate(async()=>{await (await import('/src/local-persistence.ts')).flushLearningWrites()});
+ await page.reload();await page.getByText('E-100',{exact:true}).waitFor();
  const teacherTab=await context.newPage();await teacherTab.goto(origin);
  await teacherTab.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await teacherTab.goto(route('教师端','个人设置'));await teacherTab.reload();
@@ -43,6 +45,11 @@ try{
  await row.getByRole('button',{name:'编辑'}).click();
  const adminEdit=page.getByRole('dialog',{name:'编辑用户'});
  await adminEdit.getByLabel('工号').fill('E-101');await adminEdit.getByRole('button',{name:'保存'}).click();await adminEdit.waitFor({state:'hidden'});
+ // The admin dialog can close before the teacher tab receives the commit.
+ // Observe the live projection without replacing the open editor's draft.
+ await teacherTab.evaluate(async()=>{window.readTeacher=(await import('/src/local-persistence.ts')).currentProject});
+ await teacherTab.waitForFunction(()=>window.readTeacher().users.find(u=>u.id==='T001')?.employeeNumber==='E-101');
+ assert.equal(await stale.getByLabel('工号').inputValue(),'E-STALE');
  await stale.getByRole('button',{name:'保存'}).click();
  await stale.getByText('个人信息已被其他操作更新，请重新加载后编辑。').waitFor();
  teacherTab.once('dialog',d=>d.accept());await stale.getByRole('button',{name:'重新加载个人信息'}).click();

@@ -1,4 +1,3 @@
-import {editPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -7,7 +6,7 @@ const origin='http://127.0.0.1:4225',server=spawn(process.execPath,['node_module
 let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ browser=await chromium.launch();const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const fixture=seedStore();fixture.orgs.push({id:'O-CHILD123',name:'教学下级',parentId:'O01'});fixture.classes.push({id:'C-CHILD123',name:'下级测试班',orgId:'O-CHILD123',teacherId:'',studentIds:[]});
  fixture.users.push({...fixture.users.find(u=>u.id==='T001'),id:'T-SECOND',name:'教师乙',phone:'19900009998'});
  await page.goto(origin);await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},fixture);
@@ -105,7 +104,26 @@ try{
  dlg=page.getByRole('dialog',{name:'管理学生'});if(process.env.ROSTER_SCREENSHOT)await dlg.screenshot({path:process.env.ROSTER_SCREENSHOT});
  await dlg.getByLabel('搜索学生').fill('不存在的学号');await dlg.getByText('没有匹配的学生').waitFor();
  await dlg.getByRole('button',{name:'清除学生搜索'}).click();await dlg.getByLabel('学生甲 · S001').uncheck();
- await editPersistedStore(page,s=>{s.classes=s.classes.map(c=>c.id==='C01'?{...c,studentIds:[]}:c)},{notify:true});
+ // A second, independent session must publish a real entity transaction.
+ // Leave the teacher draft open until its own watcher sees that commit.
+ const peer=await page.context().newPage();
+ await peer.route(origin+'/roster-peer',r=>r.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+ await peer.goto(origin+'/roster-peer');
+ try{
+  await peer.evaluate(async()=>{
+   const {SESSION_KEY,activeUser}=await import('/src/identity.ts');
+   const {openLocalProject,persistPrivateTurn}=await import('/src/local-persistence.ts');
+   const {saveClassRoster}=await import('/src/class-roster.ts');
+   sessionStorage.setItem(SESSION_KEY,'A001');
+   const {store,issue}=await openLocalProject();
+   if(issue)throw Error(issue);
+   const next=saveClassRoster(store,activeUser(store,'A001'),'C01',[]);
+   if(next===store)throw Error('Expected a changed roster');
+   await persistPrivateTurn(next,store);
+  });
+  await page.evaluate(async()=>{window.readRoster=(await import('/src/local-persistence.ts')).currentProject});
+  await page.waitForFunction(()=>window.readRoster().classes.find(c=>c.id==='C01')?.studentIds.length===0);
+ }finally{await peer.close()}
  await dlg.getByRole('button',{name:'保存名单'}).click();
  await dlg.getByText('学生名单已被其他操作更新，请重新加载后编辑。').waitFor();
  await dlg.getByRole('button',{name:'重新加载名单'}).click();
