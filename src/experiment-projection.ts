@@ -6,7 +6,7 @@ import type {ExperimentAssignment as Assignment,ExperimentRun as Run} from './ex
 import {directoryEntry,directoryPage,dirKey} from './directory-index.ts';
 import {classTeacherIds} from './class-teachers.ts';
 import {StoreConflict,type Entry} from './history-storage.ts';
-import {practiceCourses,practiceGroupKey,yearOf,countPractice,type PracticeCounts} from './practice-statistics-data.ts';
+import {practiceCourses,practiceGroupKey,yearOf,countPractice,hasPracticeEvidence,type PracticeCounts} from './practice-statistics-data.ts';
 import {activityRow} from './activity-records.ts';
 
 export type ExperimentLane='experimentAssignments'|'experimentRuns'|'experimentTemplates'|'selfExperimentRuns';
@@ -40,7 +40,7 @@ function task(row:Run,rank:number):Task{
  return {id:row.id,assignmentId:row.assignmentId,studentId:row.studentId,courseId:row.courseId,rank,status:row.status,
   started:row.status!=='待开始'||!!row.startedAt||!!row.submittedAt,
   submitted:!!row.submittedAt||['待验收','待平台终验','需补充','已验收'].includes(row.status),
-  attachments:!!row.evidence?.length||!!row.submissions?.some(s=>!!s.evidence?.length),questions:row.questions?.length??0,
+  attachments:hasPracticeEvidence(row),questions:row.questions?.length??0,
   unanswered:!!row.questions?.some(q=>!q.answer),locked:row.status!=='待开始'||!!(row.startedAt||row.submittedAt||row.questions?.length||row.submissions?.length||row.evidence?.length||row.reviews?.length)};
 }
 const jobInfo=({id,teacherId,courseId,courseIds,templateId,title,dueDate,demo,platformRewards,rewardPoints,teacherRewardPoints}:Assignment)=>

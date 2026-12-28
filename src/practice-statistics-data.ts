@@ -11,6 +11,7 @@ export function practiceGroupKey(course:Pick<Course,'id'|'academicYear'|'courseG
 export function practiceCourses(assignment:ExperimentAssignment):(number|undefined)[]{
  return assignment.courseIds?.length?assignment.courseIds:[assignment.courseId];
 }
+export function hasPracticeEvidence(r:ExperimentRun){return !!r.evidence?.length||!!r.attachments?.length||!!r.submissions?.some(s=>!!s.evidence?.length||!!s.attachments?.length)}
 export function countPractice(assignments:ExperimentAssignment[],runs:ExperimentRun[]):PracticeCounts{
  const ids=new Set(assignments.filter(a=>!a.demo).map(a=>a.id));
  const seen=new Set<string>();
@@ -24,7 +25,7 @@ export function countPractice(assignments:ExperimentAssignment[],runs:Experiment
   submitted:records.filter(r=>!!r.submittedAt||['待验收','待平台终验','需补充','已验收'].includes(r.status)).length,
   accepted:accepted.length,twice:[...perStudent.values()].filter(n=>n>=2).length,
   pending:records.filter(r=>r.status==='待验收'||r.status==='待平台终验').length,
-  attachments:records.filter(r=>!!r.evidence?.length||r.submissions?.some(s=>!!s.evidence?.length)).length,
+  attachments:records.filter(hasPracticeEvidence).length,
   questions:records.reduce((n,r)=>n+(r.questions?.length||0),0)};
 }
 export function buildPracticeGroups(courses:Course[],classes:Classroom[],assignments:ExperimentAssignment[],runs:ExperimentRun[]):PracticeGroup[]{

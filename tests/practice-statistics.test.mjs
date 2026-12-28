@@ -25,3 +25,11 @@ test('unstarted assignments do not count as participation and legacy year stays 
  assert.equal(g[0].year,'');assert.equal(g[0].counts.assigned,1);assert.equal(g[0].counts.participants,0);
 });
 
+
+test('counts uploaded and linked evidence once per run, including older submissions',()=>{
+ const a=[assignment('a',1)];
+ const rows=[{attachments:[{id:'upload'}]},{submissions:[{attachments:[{id:'old'}]}]},{evidence:[{id:'link'}]},
+  {attachments:[{id:'upload'}],evidence:[{id:'link'}],submissions:[{attachments:[{id:'old'}]}]},{}];
+ assert.deepEqual(rows.map((extra,i)=>countPractice(a,[run(String(i),'a',1,'s'+i,'已验收',extra)]).attachments),[1,1,1,1,0]);
+ assert.equal(countPractice(a,rows.map((extra,i)=>run(String(i),'a',1,'s'+i,'已验收',extra))).attachments,4);
+});

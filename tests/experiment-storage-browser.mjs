@@ -64,6 +64,12 @@ try{
   seed.experimentRuns=Array.from({length:n},(_,i)=>({id:i?'r-'+i:'last',assignmentId:'job',studentId:i?'member-'+i:'S001',
    status:i?'已验收':'待平台终验',questions:[],submissions:[proof],result:proof.result,submittedAt,
    reviews:[{stage:'teacher',passed:true,submissionAt:submittedAt}]}));
+  const upload={id:'upload',name:'fixture.txt',type:'text/plain',size:5};
+  const evidence={id:'linked',title:'关联成果',kind:'学习笔记',createdAt:submittedAt,content:'fixture'};
+  Object.assign(seed.experimentRuns[2],{attachments:[upload]});
+  Object.assign(seed.experimentRuns[3],{submissions:[{...proof,attachments:[upload]}]});
+  Object.assign(seed.experimentRuns[4],{evidence:[evidence]});
+  Object.assign(seed.experimentRuns[5],{attachments:[upload],evidence:[evidence]});
   // Across a checkpoint boundary, two legacy submissions to the same
   // assignment still count as one, and the original ranked row wins.
   if(n<100000)seed.experimentRuns.push({...seed.experimentRuns[1],id:'duplicate',questions:[{id:'late'}]});
@@ -103,17 +109,29 @@ try{
    await openAs('A001');
    if(JSON.parse(localStorage.getItem(ids.STORE_KEY)).experimentRuns)throw Error('Snapshot still holds experiment records');
   }
+  if(n<100000){
+   // The previous schema counted only linked evidence. Reopening an
+   // existing v8 project must rebuild its compact statistics, not require
+   // a new write to every experiment.
+   const db=await import('/src/history-storage.ts'),{promisifyRequest:read}=await import('/node_modules/idb-keyval/dist/index.js');
+   const {space}=JSON.parse(localStorage.getItem(ids.STORE_KEY)).__learning;
+   await db.useTable('readwrite',async t=>{
+    const state=await read(t.get([space,14]));t.put({...state,schema:8},[space,14]);
+    const keys=await read(t.getAllKeys(IDBKeyRange.bound([space,15,'counts'],[space,15,'counts',[]],false,true)));
+    for(const key of keys){const total=await read(t.get(key));t.put({...total,attachments:2},key)}
+   });
+  }
   loaded.length=0;
  },count);
  console.log('Indexed',count,'experiment runs in',Date.now()-start,'ms');
  const compact=await page.evaluate(async n=>{
   const mount=await openAs('A001');
   const a=await lookup({}),b=await lookup({page:n/20-1}),pending=await lookup({view:'reviews'});
-  return {mount,loaded,counts:[a.count,a.totals.accepted,a.totals.pending,a.totals.participants,a.totals.twice,a.totals.questions],
+  return {mount,loaded,counts:[a.count,a.totals.accepted,a.totals.pending,a.totals.participants,a.totals.twice,a.totals.questions,a.totals.attachments],
    pages:[a.pageRows.length,b.pageRows.length,new Set([...a.pageRows,...b.pageRows].map(r=>r.id)).size],pending:pending.pageRows.map(r=>r.id),
    body:a.pageRows.some(r=>!!r.submissions?.length||!!r.result)};
  },count);
- assert.deepEqual(compact,{mount:[0,0,rawCount],loaded:[],counts:[count,count-1,1,count,0,0],pages:[20,20,40],pending:['last'],body:false});
+ assert.deepEqual(compact,{mount:[0,0,rawCount],loaded:[],counts:[count,count-1,1,count,0,0,4],pages:[20,20,40],pending:['last'],body:false});
  const peer=await load();
  const teacher=await peer.evaluate(async()=>{
   await openAs('T001');

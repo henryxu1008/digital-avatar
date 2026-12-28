@@ -13,7 +13,7 @@ import {projectPoints,projectPointsHistory,dropPointsEntry} from './points-proje
 import {projectOperations,projectOperationsHistory,dropOperationsEntry} from './operations-projection.ts';
 
 type Delta={cell:Cell;old?:Cell};
-type State={schema:8;sequence:number;ready:boolean;counts:ActivityCounts;recipients:number;step:number;after?:IDBValidKey;offset:number;importing:boolean;source?:string};
+type State={schema:9;sequence:number;ready:boolean;counts:ActivityCounts;recipients:number;step:number;after?:IDBValidKey;offset:number;importing:boolean;source?:string};
 type Revision={sequence:number;layout:number};
 const sources=['dir-users:','dir-classes:','dir-courses:','dir-personal:','prod:','guest:','wallet:','bank:'];
 const history=['ledger','token','media','service','visitor'] as const;
@@ -117,12 +117,12 @@ export async function ensureActivities(space:string,legacy?:Store,guard:()=>void
     const head=await promisifyRequest<Revision>(table.get([space]));
     if(head?.layout!==6||!Number.isSafeInteger(head.sequence))throw new StoreConflict();
     let state=await promisifyRequest<State|undefined>(table.get([space,14]));
-    if(state?.schema===8&&state.sequence===head.sequence&&(legacy===undefined||state.source===source)){
+    if(state?.schema===9&&state.sequence===head.sequence&&(legacy===undefined||state.source===source)){
      if(state.ready)return true;
     }else{
      table.delete(IDBKeyRange.bound([space,22],[space,23],false,true));
      table.delete(IDBKeyRange.bound([space,14],[space,21],false,true));
-     state={schema:8,sequence:head.sequence,counts:{},recipients:0,ready:false,step:profiles?.visitorAccounts?-1:0,offset:0,importing:!!legacy,source};
+     state={schema:9,sequence:head.sequence,counts:{},recipients:0,ready:false,step:profiles?.visitorAccounts?-1:0,offset:0,importing:!!legacy,source};
      if(legacy){
       table.delete(rowsRange(space,'act-'));
       const value=activityLanes.filter(lane=>legacy[lane]!==undefined);

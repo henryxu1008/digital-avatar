@@ -194,11 +194,12 @@ export function ExperimentPanel({store:base,user,setStore,notify,page,initialCou
   if(reply?.answer.trim()&&!window.confirm('尚有未发送的答复，确定进入成果提交？'))return;
   const draft=readExperimentDraft(localStorage,user.id,r);
   const available=new Set(experimentEvidenceOptions(store,user,r.id).map(a=>a.id));
-  const ids=(draft?.artifactIds??(r.evidence??[]).map(e=>e.id)).filter(id=>available.has(id));
+  const previousIds=draft?.artifactIds??(r.evidence??[]).map(e=>e.id??(e as typeof e&{artifactId?:string}).artifactId);
+  const ids=previousIds.filter((id):id is string=>typeof id==='string'&&available.has(id));
   const retained=(r.attachments??[]).filter(a=>!draft||draft.retainedIds.includes(a.id));
   const initialResult=draft?.result??r.draftResult??r.result??'';
   const result=append?[initialResult,append].filter(Boolean).join('\n\n'):initialResult;
-  if(draft&&ids.length!==draft.artifactIds.length)notify('部分关联产物已不可用，请重新核对后提交。');
+  if(ids.length!==previousIds.length)notify('部分关联产物已不可用，请重新核对后提交。');
   setReply(null);setRunDetail(null);
   setSubmission({id:r.id,reference:experimentReviewRef(r),result,artifactIds:ids,initialResult,
    initialIds:ids,files:[],retained,initialAttachmentIds:retained.map(a=>a.id)});
