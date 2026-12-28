@@ -124,6 +124,16 @@ try{
    attachments:[{id:'legacy-note-file',name:'old.txt',type:'text/plain',size:8}]}];
   rows[0][1]=JSON.stringify(legacy);
   window.v4Files=await pack();
+  // Read-only stored export of a still-unmigrated layout-4 project.
+  // The old root note has no associated frame row, so the writer must
+  // report it as missing without claiming the new-layout noteFiles flag.
+  const oldRoot={...cold,__learning:{space,version:4}};
+  oldRoot.personal.S001.learningNotes=legacy.personal.S001.learningNotes;
+  localStorage.setItem(root,JSON.stringify(oldRoot));
+  window.v4Export=await archive.backupBlob(s,true,n=>window.v4Missing=n);
+  const exported=JSON.parse((await v4Export.text()).split('\n')[1].slice(0,-1));
+  if(v4Missing!==1||exported[2].noteFiles!==undefined)throw Error('layout4 export promised absent note file');
+  delete cold.personal.S001.learningNotes;
   localStorage.setItem(db.learningDB+':journal:'+JSON.stringify([space,id]),JSON.stringify({id,items:[{key:'wallet:["S001"]',expected:space,value:43}]}));
   localStorage.setItem(root,JSON.stringify({...cold,__learning:{version:4,space,pending:[{id}]}}));
   Object.assign(window,{search:await import('/src/search-index.ts'),materials:await import('/src/course-materials.ts')});
@@ -228,6 +238,15 @@ try{
  },await a.evaluate(()=>v4Files.text()));
  assert.deepEqual(legacyFiles,{prompts:[5,4,4],declined:false,again:false,untouched:true,released:true,
   ok:true,version:8,body:'original',noteBody:'旧正文',noteIsolated:true,noteLocal:'local-id',unpinned:true});
+ const exported=await device.evaluate(async text=>{
+  let missing;
+  const ok=await archive.restoreBackupFile(new Blob([text]),n=>{missing=n;return true});
+  const store=repo.currentProject(),note=store.personal.S001.learningNotes.find(n=>n.id==='inline-note');
+  const original=await docs.readResource(store,note);
+  const files=idb.createStore('digital-avatar-chat-files','files');
+  return {ok,missing,body:original.content,isolated:note.attachments[0].id!=='legacy-note-file'&&!(await idb.get(note.attachments[0].id,files))};
+ },await a.evaluate(()=>v4Export.text()));
+ assert.deepEqual(exported,{ok:true,missing:1,body:'旧正文',isolated:true});
  await fresh.close();
  console.log('v4 interrupted migration, journal, offline concurrent library edits, projection isolation, incremental lookup and restore passed',reads);
 }finally{

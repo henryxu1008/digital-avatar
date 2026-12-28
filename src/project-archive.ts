@@ -329,21 +329,23 @@ function noteAttachments(items:unknown){
 // Before the resource directory existed, note attachments lived inline in
 // personal.learningNotes. Only a verified archive file frame may preserve
 // an ID relationship. A bare ID never identifies a local browser upload.
-function isolateRootNoteAttachments(data:unknown,files=new Map<string,ChatFile>()){
- const missing=new Map<string,ChatFile>();
- if(!object(data)||!object(data.personal))return 0;
+function* rootNoteAttachments(data:unknown){
+ if(!object(data)||!object(data.personal))return;
  for(const personal of Object.values(data.personal)){
   if(!object(personal)||personal.learningNotes===undefined)continue;
   ensure(Array.isArray(personal.learningNotes));
   for(const note of personal.learningNotes){
    ensure(object(note));
-   if(note.attachments===undefined)continue;
-   for(const meta of noteAttachments(note.attachments)){
-    let entry=files.get(meta.id)??missing.get(meta.id);
-    if(!entry){entry={meta:{...meta},target:'missing:'+randomId(),missing:true};missing.set(meta.id,entry)}
-    ensure(info(entry.meta)===info(meta));meta.id=entry.target;
-   }
+   if(note.attachments!==undefined)yield* noteAttachments(note.attachments);
   }
+ }
+}
+function isolateRootNoteAttachments(data:unknown,files=new Map<string,ChatFile>()){
+ const missing=new Map<string,ChatFile>();
+ for(const meta of rootNoteAttachments(data)){
+  let entry=files.get(meta.id)??missing.get(meta.id);
+  if(!entry){entry={meta:{...meta},target:'missing:'+randomId(),missing:true};missing.set(meta.id,entry)}
+  ensure(info(entry.meta)===info(meta));meta.id=entry.target;
  }
  return missing.size;
 }
@@ -399,7 +401,7 @@ function courseMeta(key:IDBValidKey[],cell:unknown){
 function courseInfo(a:MaterialAsset){return JSON.stringify([a.id,a.kind,a.originalName,a.size])}
 async function* records(snapshot:Snapshot,report?:(missing:number)=>void){
  const {raw,space}=snapshot;
- const pointer=root(raw).__learning;
+ const data=root(raw),pointer=data.__learning;
  const head=await useTable('readonly',t=>checkRevision(t,snapshot));
  ensure(pointer.space===space&&(pointer.version>=7?6:pointer.version)===head.layout);
  const directoryRows=head.layout===6?await useTable('readonly',t=>promisifyRequest(
@@ -427,7 +429,7 @@ async function* records(snapshot:Snapshot,report?:(missing:number)=>void){
  }
  const files=new Map<string,string>(),courses=new Map<string,string>();
  let missing=0;
- yield chunk(header+line(['root',raw,{...head,chatFiles:1,noteFiles:1,courseFiles:1,directoryRows,activityRows,entityRows}]));
+ yield chunk(header+line(['root',raw,{...head,chatFiles:1,...(head.layout>=5?{noteFiles:1}:{}),courseFiles:1,directoryRows,activityRows,entityRows}]));
  for await(const batch of scan(snapshot)){
   let text='';
   for(const [key,value] of batch){
@@ -468,6 +470,16 @@ async function* records(snapshot:Snapshot,report?:(missing:number)=>void){
    if(text.length>256*1024){yield chunk(text);text=''}
   }
   if(text)yield chunk(text);
+ }
+ // Layout 4 embeds notes in the root with no attachment frame owner
+ // row. Do not promise note-file coverage for that legacy layout; report
+ // note-only files as missing (shared chat/media frames already counted).
+ if(head.layout===4){
+  for(const meta of rootNoteAttachments(data)){
+   const prior=files.get(meta.id);
+   if(prior){ensure(prior===info(meta));continue}
+   files.set(meta.id,info(meta));missing++;
+  }
  }
  check.finish();
  for(const key of check.assets)yield chunk(line(['asset',key,await readBackupSkillAsset(key)],true));
