@@ -69,8 +69,15 @@ try{
  await page.getByRole('button',{name:'保存配置'}).click();
  await page.getByRole('heading',{name:'品牌与语言'}).waitFor();
  // A new browser context cannot resolve a pointer into this one's IndexedDB.
- const saved=await page.evaluate(async()=>(await import('/src/local-persistence.ts')).storedBackup());
+ const saved=await page.evaluate(async()=>{
+  const {flushLearningWrites,storedBackup}=await import('/src/local-persistence.ts');
+  // Saving the brand also appends an audit. Capture the backup after its
+  // journal is retired, so storedBackup can enforce a stable revision.
+  await flushLearningWrites();
+  return storedBackup();
+ });
  const portable=JSON.parse(saved);
+ assert.equal(portable.platformBrand.defaultLanguage,'en');
  assert.ok(!portable.__learning&&Number.isFinite(portable.personal.A001.points));
  const fresh=await browser.newContext(),freshPage=await fresh.newPage();await freshPage.goto(origin);
  await freshPage.evaluate(raw=>{localStorage.setItem('digital-avatar-demo-v2',raw);sessionStorage.setItem('digital-avatar-session-v2','A001')},saved);
