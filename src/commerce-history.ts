@@ -1,8 +1,10 @@
+import {promisifyRequest} from 'idb-keyval';
+import {pointKey} from './points-projection.ts';
 import {activeUser,SESSION_KEY,type Store} from './identity.ts';
 import {accountRoleEnabled,canManageAdminPage} from './admin-roles.ts';
 import {historyContext} from './local-persistence.ts';
 import {findCommerce,scanHistories,StoreConflict,type HistoryRows,type Entry} from './history-storage.ts';
-import {visitWallet} from './points-query.ts';
+import {visitWallet,scanPoints,withPoints} from './points-query.ts';
 import {scanOperations,allTime} from './operations-query.ts';
 import {commerceSearchText,type CommerceKind} from './commerce-index.ts';
 
@@ -37,6 +39,23 @@ function inMemory(store:Store,kind:CommerceKind,mode:Mode,principal:string):Entr
  if(kind==='media')for(const r of store.mediaUsage??[])add(r.userId,r);
  return list;
 }
+// Global chronological references replace a stream and cursor per visitor.
+// The allocation lane deliberately never reads purchases or service receipts.
+function visitGuestEntries(store:Store,allocation:boolean,signal:AbortSignal|undefined,offset:number,term:string|undefined,
+ visit:(row:HistoryRows['visitor'],owner:string)=>void|false){
+ const query=term?.toLowerCase();
+ return withPoints(store,allocation?'额度与兑换码':'积分与账务',ctx=>scanPoints<IDBValidKey[]>(ctx,
+  pointKey(ctx.space,allocation?'visitorAllocated':'visitor'),query?0:offset,async keys=>{
+   const rows=await Promise.all(keys.map(key=>promisifyRequest<Entry>(ctx.table.get([ctx.space,...key]))));
+   for(const entry of rows){
+    if(entry?.kind!=='visitor')throw new StoreConflict();
+    const row=entry.data as HistoryRows['visitor'];
+    if(query&&!row.orderId.toLowerCase().includes(query))continue;
+    if(query&&offset){offset--;continue}
+    if(visit(row,entry.owner)===false)return false;
+   }
+  }),signal);
+}
 export async function visitCommerce<K extends CommerceKind>(store:Store,principal:string,kind:K,
  visit:(row:HistoryRows[K],owner:string,label?:string)=>void|false,signal?:AbortSignal,{mode='buyer',offset=0,term,visitorLabels}:Options={}){
  if(!Number.isSafeInteger(offset)||offset<0||!['buyer','seller','admin'].includes(mode))throw new StoreConflict();
@@ -64,7 +83,8 @@ export async function visitCommerce<K extends CommerceKind>(store:Store,principa
    return visit(e.data as HistoryRows[K],e.owner);
   });
  }
- const streams=(mode==='admin'?ctx.commerceOwners(kind):[principal]).map(owner=>({kind,owner,group:'',seller:mode==='seller',visitorLabels}));
+ if(mode==='admin')return visitGuestEntries(store,false,signal,offset,term,(row,id)=>visit(row as HistoryRows[K],id));
+ const streams=[principal].map(owner=>({kind,owner,group:'',seller:mode==='seller',visitorLabels}));
  await scanHistories(ctx,streams,e=>{
   if(e.kind!==kind||mode==='buyer'&&e.owner!==principal||
     mode==='seller'&&(!('ownerId' in e.data)||e.data.ownerId!==principal))throw new StoreConflict();
@@ -106,11 +126,7 @@ export async function visitVisitorAllocations(store:Store,principal:string,
  const select=(row:HistoryRows['visitor'],owner:string)=>{
   if(row.amount>0&&row.orderId.startsWith('allocation:')&&(!legacy||!row.orderId.startsWith('allocation:batch:')))return visit(row,owner);
  };
- if(ctx){
-  const streams=ctx.commerceOwners('visitor').map(owner=>({kind:'visitor' as const,owner,group:''}));
-  await scanHistories(ctx,streams,e=>select(e.data as HistoryRows['visitor'],e.owner),signal,0,'allocation:');
-  ctx.check();return;
- }
+ if(ctx)return visitGuestEntries(store,true,signal,0,undefined,select);
  for(const e of inMemory(store,'visitor','admin',principal).sort((a,b)=>b.time-a.time))
   if(select(e.data as HistoryRows['visitor'],e.owner)===false)return;
 }

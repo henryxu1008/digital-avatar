@@ -111,7 +111,7 @@ try{
   return {max,historyReads,ids,artifacts,chats,audit:store.audits[0].id,sequence:(await head(space)).sequence,points:store.personal.S001.points,
    orphan:!!await head('unpublished'),version:cold.__learning.version,private:['独立正文','orderId','serviceUsage','mediaUsage','generalChats','旧版操作记录'].some(x=>JSON.stringify(cold).includes(x))};
  });
- assert.deepEqual(result,{max:64,historyReads:1,ids:[611],artifacts:['note-286'],chats:['old'],audit:'legacy-v3',sequence:10,points:70,orphan:false,version:7,private:false});
+ assert.deepEqual(result,{max:64,historyReads:1,ids:[611],artifacts:['note-286'],chats:['old'],audit:'legacy-v3',sequence:10,points:70,orphan:false,version:8,private:false});
  console.log('Atomic v3 cutover, orphan reclamation, replay and bounded index lookup passed',result);
  const store=await readPersistedStore(b);
  assert.equal(store.serviceUsage[0].id,'order');

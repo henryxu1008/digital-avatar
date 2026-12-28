@@ -1,4 +1,4 @@
-import {useRef,useState,type ReactNode} from 'react';
+import {useRef,useState,useMemo,type ReactNode} from 'react';
 import {isFull,organizationStatus,type Classroom,type Course,type Org,type User} from './identity';
 import {classTeacherIds} from './class-teachers';
 import {canManageAdminPage} from './admin-roles';
@@ -8,7 +8,10 @@ import {OrganizationDirectory} from './directory-organization';
 import {OrganizationEditor} from './organization-manager';
 import {UserEditor} from './user-editor';
 import {DirectoryDetail} from './user-directory-ui';
-import {directoryDateTime,directoryRows,setVisitorDirectoryStatus,sortDirectory,type DirectoryRow} from './user-directory';
+import {directoryDateTime,directoryRows} from './user-directory';
+import {guestDirectoryPage,guestDetail,changeGuestStatus} from './visitor-commands';
+import type {GuestListing} from './visitor-store';
+import {useHistoryRead,HistoryReadStatus} from './history-list';
 import {DirectoryBatch} from './directory-batch';
 import {DirectoryStatistics} from './directory-statistics-ui';
 import {applyDirectory,readDirectoryItem,type Section,type ManagedRow} from './directory-management';
@@ -232,28 +235,39 @@ function UserRelations({store,user,member}:Access&{member:User}){
  </>;
 }
 
-function Visitors({store,user,setStore}:Omit<Props,'page'>){
- const [query,setQuery]=useState(''),[order,setOrder]=useState('注册时间'),[detail,setDetail]=useState<DirectoryRow>();
- const [offset,setOffset]=useState(0);
- const rows=sortDirectory(directoryRows({...store,users:[]}).filter(row=>[row.name,row.id,row.contact].some(v=>v?.includes(query.trim()))),order);
+function Visitors({store,user}:Omit<Props,'page'>){
+ const [query,setQuery]=useState(''),[order,setOrder]=useState('注册时间'),[detail,setDetail]=useState('');
+ const [page,setPage]=useState(1),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const list=useHistoryRead(useMemo(()=>(signal:AbortSignal)=>guestDirectoryPage(store,page,order,query,signal),[store,page,order,query]));
+ const account=useHistoryRead(useMemo(()=>detail?(signal:AbortSignal)=>guestDetail(store,detail,signal):undefined,[store,detail]));
+ const {rows=[],total=0,current=1,pages=1}=list.data??{};
+ async function toggle(row:GuestListing,status:'启用'|'停用'){
+  if(busy||!window.confirm('确认'+status+'访客 '+row.name+'？'))return;
+  setBusy(true);setError('');
+  try{await changeGuestStatus(store,user,row,status)}
+  catch(e){setError(directoryError(e));list.retry()}
+  finally{setBusy(false)}
+ }
  return <>
-  <div className="dm-filter"><input aria-label="搜索访客" value={query} onChange={e=>{setQuery(e.target.value);setOffset(0)}}/>
-   <select aria-label="访客排序" value={order} onChange={e=>{setOrder(e.target.value);setOffset(0)}}>
+  <HistoryReadStatus {...list}/><HistoryReadStatus {...account}/>
+  {error&&<p role="alert">{error}</p>}
+  <div className="dm-filter"><input aria-label="搜索访客" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
+   <select aria-label="访客排序" value={order} onChange={e=>{setOrder(e.target.value);setPage(1)}}>
     <option value="注册时间">注册时间从新到旧</option><option value="注册时间升序">注册时间从旧到新</option><option>姓名</option><option>状态</option>
    </select></div>
   <div className="dm-table"><table><thead><tr><th>访客</th>{isFull(user)&&<th>联系方式</th>}
    <RegistrationHeader order={order==='注册时间'?'newest':order==='注册时间升序'?'oldest':undefined}
-    sort={direction=>{setOrder(direction==='newest'?'注册时间':'注册时间升序');setOffset(0)}}/>
+    sort={direction=>{setOrder(direction==='newest'?'注册时间':'注册时间升序');setPage(1)}}/>
    <th>状态</th><th>操作</th></tr></thead>
-   <tbody>{rows.slice(offset,offset+24).map(row=>{
+   <tbody>{rows.map(row=>{
     const status=opposite(row.status);
     return <tr key={row.id}><td><strong>{row.name}</strong><small>{row.id}</small></td>{isFull(user)&&<td>{row.contact}</td>}<td>{directoryDateTime(row.createdAt)||'注册时间未记录'}</td><td>{row.status}</td>
-     <td><div className="actions"><button onClick={()=>setDetail(row)}>详情</button>
-      {isFull(user)&&<button onClick={()=>{if(window.confirm('确认'+status+'访客 '+row.name+'？'))setStore(setVisitorDirectoryStatus(store,user,row.id,status))}}>{status}</button>}
+     <td><div className="actions"><button onClick={()=>setDetail(row.id)}>详情</button>
+      {isFull(user)&&<button disabled={busy} onClick={()=>void toggle(row,status)}>{status}</button>}
      </div></td></tr>;
    })}</tbody></table></div>
-  <div className="dm-pages"><button disabled={!offset} onClick={()=>setOffset(offset-24)}>上一页</button><span>共 {rows.length} 条</span>
-   <button disabled={offset+24>=rows.length} onClick={()=>setOffset(offset+24)}>下一页</button></div>
-  {detail&&<DirectoryDetail store={store} row={detail} full={isFull(user)} onClose={()=>setDetail(undefined)}/>}
+  <div className="dm-pages"><button disabled={current<=1} onClick={()=>setPage(current-1)}>上一页</button><span>共 {total} 条</span>
+   <button disabled={current>=pages} onClick={()=>setPage(current+1)}>下一页</button></div>
+  {account.data&&<DirectoryDetail store={store} row={account.data.row} usageCount={account.data.usage} full={isFull(user)} onClose={()=>setDetail('')}/>}
  </>;
 }

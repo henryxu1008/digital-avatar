@@ -84,7 +84,7 @@ function links({lane,row}:Entry){
   for(const id of c.teacherIds??[])add('teacherId',id);
  }else if(lane==='personal'){
   const p=row as Personal;
-  if(p.trainingProducts?.length||p.avatarShares?.length)add('shared',1);
+  if(p.avatarShares?.length)add('shared',1);
  }
  return out;
 }
@@ -104,7 +104,7 @@ function linkedEntities(cell?:Cell){
   }
  }else if(cell.key.startsWith('catalog:')){
   for(const id of (cell.value as CatalogReferences).courses)ids.add(id);
- }else if(cell.key.startsWith('dir-personal:')){
+ }else if(/^(dir-personal|prod):/.test(cell.key)){
   someCourseReference((cell.value as Entry).row,id=>{ids.add(id);return false});
  }
  return ids;
@@ -122,7 +122,7 @@ export async function loadCourseLinks(table:IDBObjectStore,space:string,courses:
    const keys=await promisifyRequest(table.getAllKeys(range,64)) as Id[][];
    for(const key of keys){
     const source=key[3] as string;
-    if(!cells.has('dir-personal'+source.slice(source.indexOf(':')))){counts[id]=1;return}
+    if(!cells.has(source.startsWith('prod:')?source:'dir-personal'+source.slice(source.indexOf(':')))){counts[id]=1;return}
    }
    if(keys.length<64)return;
    range=IDBKeyRange.bound(keys.at(-1)!,range.upper,true,true);
@@ -167,7 +167,7 @@ export async function courseEvidenceKeys(table:IDBObjectStore,space:string,cours
 }
 export function indexDirectory(table:IDBObjectStore,space:string,cell:Cell,old?:Cell,addedReferences?:Set<Id>){
  const group=/^(doc-refs|chat-refs|references|commerce-media|commerce-service):/.test(cell.key)?11:
-  /^(bank|catalog|dir-personal):/.test(cell.key)?10:0;
+  /^(bank|catalog|dir-personal|prod):/.test(cell.key)?10:0;
  if(group){
   const linksFor=group===11?evidence:linkedEntities;
   const prev:Set<Id>=linksFor(old),next:Set<Id>=linksFor(cell);

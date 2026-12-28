@@ -1,3 +1,4 @@
+import {guestPartial} from './visitor-store';
 import {DirectoryManager} from './directory-manager';
 import {DirectoryGate,pageDirectoryMode} from './directory-browser';
 import {directoryState} from './directory-state';
@@ -42,6 +43,8 @@ import {useLanguage,translate,applyDefaultLanguage} from './i18n';
 import {PersonalSettings} from './personal-settings';
 import {HomeIcon,HomePanelHeading,HomeWelcome} from './home-dashboard-ui';
 import {StudentTaskPanel,StudentNoticePanel} from './student-dashboard-panels';
+import {useProductPage} from './product-pages';
+import {selectProductWindow} from './local-persistence';
 import {MarketDirectory} from './market-directory';
 import {recordMarketplaceEntry} from './product-attribution';
 import {SharedServicePage} from './shared-service-page';
@@ -336,6 +339,10 @@ function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activ
  const entry=address.login||address.workspace?.role||'学生端';
  const [error,setError]=useState('');
  const {avatar:publicRoute,service:sharedService,visitor:visitorRoute}=address;
+ const [ticketPage,setTicketPage]=useState(1);
+ useEffect(()=>setTicketPage(1),[publicRoute?.ownerId,publicRoute?.avatarId]);
+ const ticketProducts=useProductPage(store,publicRoute?{kind:'public-avatar',owner:publicRoute.ownerId,avatarId:publicRoute.avatarId,page:ticketPage}:
+  sharedService?{kind:'service',keys:[sharedService]}:undefined);
  const [ticketChat,setTicketChat]=useState(''),[ticketPicking,setTicketPicking]=useState(false);
  const sessionUser=activeUser(store,session);
  const user=sessionUser&&accountRoleEnabled(store,sessionUser)?sessionUser:undefined;
@@ -395,13 +402,13 @@ function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activ
   const authorized=staff||!!visitor&&!route.ticket;
   const entries=authorized?marketEntries(store,featuredAgents).filter(e=>e.ownerId===route.ownerId&&e.avatarId===route.avatarId):[];
   const selected=entries.find(e=>e.key===ticketChat);
-  const openProduct=()=>{if(!authorized&&!route.ticket){sessionStorage.setItem('visitor-avatar-return',publicHash(route.ownerId,route.avatarId));navigateTo(visitorHref());return}if(entries.length===1){setTicketChat(entries[0].key);setTicketPicking(false)}else if(entries.length>1)setTicketPicking(true)};
+  const openProduct=()=>{if(!authorized&&!route.ticket){sessionStorage.setItem('visitor-avatar-return',publicHash(route.ownerId,route.avatarId));navigateTo(visitorHref());return}if(entries.length===1&&(ticketProducts.page?.total??1)===1){setTicketChat(entries[0].key);setTicketPicking(false)}else if(entries.length)setTicketPicking(true)};
   return <><LanguageSwitch/><PublicAvatarPage key={route.ownerId+'-'+route.avatarId+'-'+(route.ticket||'')} store={store} route={route} setStore={setStore} visitorId={user?.id}
    onPlatform={!user&&route.ticket?()=>{try{sessionStorage.setItem(AVATAR_LOGIN_RETURN,publicHash(route.ownerId,route.avatarId)+'/'+route.ticket)}catch{}}:undefined}
    platformHref={user?workspaceHref(user.role,user.id===route.ownerId&&canPage(user,user.role,'我的分身',store)?'我的分身':firstPage(user.role)):loginHref(entry)}
    platformLabel={user&&user.id===route.ownerId&&canPage(user,user.role,'我的分身',store)?'返回我的分身':user?'返回工作空间':'进入平台'} onChat={entries.length||!authorized&&!route.ticket?openProduct:undefined}/>
    {authorized&&!entries.length&&<section className="ticket-market-chat"><p>该分身暂无公开发布的服务，暂时无法开始计费会话。</p></section>}
-   {ticketPicking&&entries.length>1&&<AvatarProductPicker entries={entries} onClose={()=>setTicketPicking(false)} onPick={key=>{setTicketChat(key);setTicketPicking(false)}}/>}
+   {ticketPicking&&<AvatarProductPicker page={ticketPage} total={ticketProducts.page?.total} onPage={setTicketPage} entries={entries} onClose={()=>setTicketPicking(false)} onPick={key=>{setTicketChat(key);setTicketPicking(false)}}/>}
    {(staff||visitor)&&selected&&<section className="ticket-market-chat"><button onClick={()=>setTicketChat('')}>关闭会话</button><MarketConversation key={selected.key} store={store} setStore={setStore} platform={featuredAgents} principal={staff&&user?{userId:user.id}:{visitorId:visitor!.id}} entryKey={selected.key}/></section>}</>;
  }
  if(!user)return <><LanguageSwitch/><Login key={entry} store={store} role={entry} onRole={chooseEntry} onLogin={signIn} onRegister={signUp} error={error}/><a className="visitor-login-link" href={visitorHref()}>访客登录</a></>;
@@ -561,7 +568,7 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
  }
  const allowedClasses=classesFor(store,user);
  const directory=directoryState(store),directoryMode=pageDirectoryMode(role,page);
- const managingDirectory=directory?.partial&&role==='管理端'&&['管理员账号','用户管理','课程与班级','组织管理'].includes(page);
+ const managingDirectory=(directory?.partial||page==='用户管理'&&guestPartial(store))&&role==='管理端'&&['管理员账号','用户管理','课程与班级','组织管理'].includes(page);
  const changingDirectory=directory&&(directory.partial||directory.mode)&&directory.mode!==directoryMode;
  const identityPages=['用户管理','组织管理','用户与权限','课程与班级','班级与学生'];
  function saveStore(next:Store){
@@ -750,17 +757,24 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
  function openTargetQuiz(c:Course,m?:string,p?:string,ids?:string[]){const material=m&&c.materials.includes(m)?m:undefined;chooseCourse(c);setMode('课后复习');if(material)setSources([material]);const available=studentQuestions(store,user,c.id).filter(q=>ids?ids.includes(q.id):p?q.point===p&&(!material||q.material===material):material?q.material===material:true);if(available.length){beginInlineCourseQuiz({material,point:p,questionIds:ids?available.map(q=>q.id):undefined,materials:material&&!ids?[material]:undefined});return}if(ids){setToast('关联自测题已失效，请联系教师重新配置。');return}const ready=(material?[material]:c.materials).filter(x=>!!c.materialAssets?.[x]);if(ready.length){setSources(ready);setStudioFocus(p?{id:'target:'+p,point:p,material,question:p,testIds:[],status:'待复习'}:null);setStudyStudioOpen(true);setWorkbenchPane('studio');setStudyStudioLaunch(crypto.randomUUID());return}setToast('当前章节暂无可生成自测的原文，请先学习课程资料或联系教师发布题目。');setWorkbenchPane('source')}
  const avgScore=publishedWorks.length?publishedWorks.reduce((sum,w)=>sum+w.score,0)/publishedWorks.length:null;
  const [avatarProductId,setAvatarProductId]=useState<number|null>(null);
+ const [ownPage,setOwnPage]=useState(1);
+ const ownProducts=useProductPage(store,avatarProductId!==null?{kind:'public-avatar',owner:user.id,avatarId:avatarProductId,page:ownPage}:undefined);
  const personalAgents=agents.filter(a=>a.ownerId===user.id&&a.id.startsWith('personal-'));
 
 
- function ownAvatarProducts(id:number){
-  const published=marketEntries(store,featuredAgents).filter(e=>e.ownerId===user.id&&e.avatarId===id);
-  const courses=data.courses.flatMap(c=>{const e=courseServiceEntry(store,user,c.id);return e&&e.ownerId===user.id&&e.avatarId===id?[e]:[]});
+ function ownAvatarProducts(id:number,source=store){
+  const published=marketEntries(source,featuredAgents).filter(e=>e.ownerId===user.id&&e.avatarId===id);
+  const courses=data.courses.flatMap(c=>{const e=courseServiceEntry(source,user,c.id);return e&&e.ownerId===user.id&&e.avatarId===id?[e]:[]});
   return [...published,...courses];
  }
- function enterPersonalAgent(a:DiscoverAgent){
+ async function enterPersonalAgent(a:DiscoverAgent){
   if(a.ownerId!==user.id||a.avatarId===undefined){setToast('分身不存在或权限已失效');return}
-  const products=ownAvatarProducts(a.avatarId);
+  let source=store;
+  if(ownProducts.paged)try{
+   setOwnPage(1);
+   source=await selectProductWindow({kind:'public-avatar',owner:user.id,avatarId:a.avatarId,page:1});
+  }catch{setToast('目录读取失败，请重试。');return}
+  const products=ownAvatarProducts(a.avatarId,source);
   if(!products.length){setToast('请先在智能服务中配置并发布该分身的服务。');navigate('技能商品');return}
   if(products.length===1){setCourseServiceText('');setCourseServiceKey(products[0].key);return}
   setAvatarProductId(a.avatarId);
@@ -801,7 +815,7 @@ function Workspace({store,user,setStore,commitStore,recovery,onLogout}:AppStoreP
   </div>
   {mobileNavOpen&&<button className="mobile-nav-backdrop" type="button" aria-label="关闭导航菜单" onClick={()=>setMobileNavOpen(false)}/>}
   <aside id="workspace-sidebar" ref={mobileNavRef} className={mobileNavOpen?'mobile-nav-open':''} role={mobileNavOpen?'dialog':undefined} aria-modal={mobileNavOpen?true:undefined} aria-label={mobileNavOpen?'工作空间导航':undefined}>
-   <button className="mobile-nav-close" type="button" aria-label="关闭导航菜单" onClick={()=>setMobileNavOpen(false)}><X size={20}/></button><div className="brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="mark"/><div><b>{brandName(getPlatformBrand(store))}</b><small>{translate("AI 教学实训")}</small></div></div><div className="nav-label">{translate(role)} / {translate('工作空间')}</div><nav className="menu-scroll" aria-label={translate(role+'导航')}>{sidebarFor(role).map(g=>({...g,pages:g.pages.filter(p=>p.title!=='测试数据重置'&&canPage(user,role,p.title,store))})).filter(g=>g.pages.length>0).map(group=>{const isSingle=group.pages.length===1;const active=group.pages.some(p=>p.title===page);const expanded=openGroup===group.title;return <div className="menu-group" key={group.title}><button className={'nav '+(active?(isSingle?'active':'group-active'):'')} aria-current={isSingle&&active?'page':undefined} aria-expanded={isSingle?undefined:expanded} onClick={()=>isSingle?navigate(group.pages[0].title):setOpenGroup(expanded?'':group.title)}><span className="nav-icon" aria-hidden="true">{group.icon}</span><span className="nav-title">{displayLabel(group.title)}</span>{!isSingle&&<span className="nav-chevron" aria-hidden="true">{expanded?'⌄':'›'}</span>}</button>{!isSingle&&expanded&&<div className="nav-children">{group.pages.map(p=><button key={p.title} className={'subnav '+(p.title===page?'active':'')} aria-current={p.title===page?'page':undefined} onClick={()=>navigate(p.title)}><span className="sub-dot"/>{childLabel(p.title,group.title)}</button>)}</div>}</div>})}</nav>{role!=='管理端'&&<div className="student-nav-footer"><button className={'nav '+(page==='服务支持'?'active':'')} aria-current={page==='服务支持'?'page':undefined} onClick={()=>navigate('服务支持')}><span className="nav-icon" aria-hidden="true">☏</span><span className="nav-title">服务支持</span></button></div>}</aside><main><header><div className="crumb">{translate(role)} / {pageGroup&&pageGroup.title!==page?displayLabel(pageGroup.title)+' / ':''}{page==='积分与账务'?'积分账户':displayLabel(page)}</div><div className="top-right workspace-header-tools"><LanguageSwitch/><span className="header-tool-divider" aria-hidden="true"/>{role!=='管理端'&&<button className="notice-trigger" aria-label="消息通知" onClick={()=>setNoticeOpen(true)}><Bell size={17} aria-hidden="true"/><span className="notice-label">消息</span>{unreadNotices>0&&<span className="notice-count">{unreadNotices}</span>}</button>}<div className="header-account-group"><button className="identity-chip" aria-label="查看个人账户" onClick={()=>setProfileOpen(true)}><ProfilePhoto className="user-icon" photo={user.profilePhoto} name={user.name}/><span>{user.name}<small>{translate(role)} · {user.id}</small></span></button><button className="logout-btn" aria-label="退出登录" title="退出登录" onClick={()=>{if((!avatarLeaveGuard.current||avatarLeaveGuard.current())&&courseNavigationGuard.current())onLogout()}}><LogOut size={16} aria-hidden="true"/><span>退出登录</span></button></div></div></header><div className={"content"+(page==="AI学习工作台"?" wb-content":"")}>{changingDirectory?<DirectoryGate key={page} user={user} mode={directoryMode}/>:teacherCourseUnavailable?<section className="empty" role="alert"><h2>该班课程已失去授权或已删除</h2><p>当前操作已暂停，请返回课程管理重新选择授权班级。</p><button onClick={()=>go(teacherWorkspaceReturn?.page===page?'AI学习工作台':'课程管理')}>{teacherWorkspaceReturn?.page===page?'返回教学工作台':'返回课程管理'}</button></section>:<>{avatarProductId!==null&&<AvatarProductPicker entries={ownAvatarProducts(avatarProductId)} onClose={()=>setAvatarProductId(null)} onPick={key=>{setAvatarProductId(null);setCourseServiceText('');setCourseServiceKey(key)}}/>} <StudioTaskRunner key={'studio-tasks:'+user.id+':'+recovery} store={store} user={user} setStore={setStore} notify={setToast}/>{role==='学生端'&&page!=='沙盒工作区'&&experimentReturn?.page===page&&myExperimentRuns.some(r=>r.id===experimentReturn.runId)&&<div className="course-list-toolbar" style={{marginBottom:12}}><span className="muted">当前实验：{experimentReturn.title} · 操作完成后返回提交成果</span><button onClick={()=>{const target=experimentReturn;if(go('实验项目'))setExperimentTarget({courseId:target.courseId,runId:target.runId})}}>返回实验详情</button></div>}
+   <button className="mobile-nav-close" type="button" aria-label="关闭导航菜单" onClick={()=>setMobileNavOpen(false)}><X size={20}/></button><div className="brand"><PlatformBrandMark brand={getPlatformBrand(store)} className="mark"/><div><b>{brandName(getPlatformBrand(store))}</b><small>{translate("AI 教学实训")}</small></div></div><div className="nav-label">{translate(role)} / {translate('工作空间')}</div><nav className="menu-scroll" aria-label={translate(role+'导航')}>{sidebarFor(role).map(g=>({...g,pages:g.pages.filter(p=>p.title!=='测试数据重置'&&canPage(user,role,p.title,store))})).filter(g=>g.pages.length>0).map(group=>{const isSingle=group.pages.length===1;const active=group.pages.some(p=>p.title===page);const expanded=openGroup===group.title;return <div className="menu-group" key={group.title}><button className={'nav '+(active?(isSingle?'active':'group-active'):'')} aria-current={isSingle&&active?'page':undefined} aria-expanded={isSingle?undefined:expanded} onClick={()=>isSingle?navigate(group.pages[0].title):setOpenGroup(expanded?'':group.title)}><span className="nav-icon" aria-hidden="true">{group.icon}</span><span className="nav-title">{displayLabel(group.title)}</span>{!isSingle&&<span className="nav-chevron" aria-hidden="true">{expanded?'⌄':'›'}</span>}</button>{!isSingle&&expanded&&<div className="nav-children">{group.pages.map(p=><button key={p.title} className={'subnav '+(p.title===page?'active':'')} aria-current={p.title===page?'page':undefined} onClick={()=>navigate(p.title)}><span className="sub-dot"/>{childLabel(p.title,group.title)}</button>)}</div>}</div>})}</nav>{role!=='管理端'&&<div className="student-nav-footer"><button className={'nav '+(page==='服务支持'?'active':'')} aria-current={page==='服务支持'?'page':undefined} onClick={()=>navigate('服务支持')}><span className="nav-icon" aria-hidden="true">☏</span><span className="nav-title">服务支持</span></button></div>}</aside><main><header><div className="crumb">{translate(role)} / {pageGroup&&pageGroup.title!==page?displayLabel(pageGroup.title)+' / ':''}{page==='积分与账务'?'积分账户':displayLabel(page)}</div><div className="top-right workspace-header-tools"><LanguageSwitch/><span className="header-tool-divider" aria-hidden="true"/>{role!=='管理端'&&<button className="notice-trigger" aria-label="消息通知" onClick={()=>setNoticeOpen(true)}><Bell size={17} aria-hidden="true"/><span className="notice-label">消息</span>{unreadNotices>0&&<span className="notice-count">{unreadNotices}</span>}</button>}<div className="header-account-group"><button className="identity-chip" aria-label="查看个人账户" onClick={()=>setProfileOpen(true)}><ProfilePhoto className="user-icon" photo={user.profilePhoto} name={user.name}/><span>{user.name}<small>{translate(role)} · {user.id}</small></span></button><button className="logout-btn" aria-label="退出登录" title="退出登录" onClick={()=>{if((!avatarLeaveGuard.current||avatarLeaveGuard.current())&&courseNavigationGuard.current())onLogout()}}><LogOut size={16} aria-hidden="true"/><span>退出登录</span></button></div></div></header><div className={"content"+(page==="AI学习工作台"?" wb-content":"")}>{changingDirectory?<DirectoryGate key={page} user={user} mode={directoryMode}/>:teacherCourseUnavailable?<section className="empty" role="alert"><h2>该班课程已失去授权或已删除</h2><p>当前操作已暂停，请返回课程管理重新选择授权班级。</p><button onClick={()=>go(teacherWorkspaceReturn?.page===page?'AI学习工作台':'课程管理')}>{teacherWorkspaceReturn?.page===page?'返回教学工作台':'返回课程管理'}</button></section>:<>{avatarProductId!==null&&<AvatarProductPicker page={ownPage} total={ownProducts.page?.total} onPage={setOwnPage} entries={ownAvatarProducts(avatarProductId)} onClose={()=>setAvatarProductId(null)} onPick={key=>{setAvatarProductId(null);setCourseServiceText('');setCourseServiceKey(key)}}/>} <StudioTaskRunner key={'studio-tasks:'+user.id+':'+recovery} store={store} user={user} setStore={setStore} notify={setToast}/>{role==='学生端'&&page!=='沙盒工作区'&&experimentReturn?.page===page&&myExperimentRuns.some(r=>r.id===experimentReturn.runId)&&<div className="course-list-toolbar" style={{marginBottom:12}}><span className="muted">当前实验：{experimentReturn.title} · 操作完成后返回提交成果</span><button onClick={()=>{const target=experimentReturn;if(go('实验项目'))setExperimentTarget({courseId:target.courseId,runId:target.runId})}}>返回实验详情</button></div>}
  {role==='学生端'&&page==='学习驾驶仓'&&<div className="student-home student-home-v2 student-home-v3 student-home-premium student-home-chat">
  <HomeWelcome user={user} points={data.points} pointsLabel="实验积分总余额" onPoints={()=>navigate('实验积分')}/>
  <div className="home-chat-layout"><ConversationHome leaveGuard={avatarLeaveGuard} onBrowse={()=>navigate('资源广场')} store={store} user={user} setStore={setStore} platform={featuredAgents} initialRoomId={homeRoomId}/><div className="home-balanced home-quick-sidebar"><div className="home-column"><StudentTaskPanel experiments={pendingExperiments.partial?{count:pendingExperiments.data?.count??0,shown:pendingExperimentRuns.length,workCount:pendingWorks.length,offset:experimentOffset,change:setExperimentOffset}:undefined} onAssignments={()=>navigate('作业与测验')} onExperiments={()=>navigate('实验项目')} tasks={[

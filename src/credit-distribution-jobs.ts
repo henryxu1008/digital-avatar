@@ -48,18 +48,23 @@ export function distributionCounts(job:DistributionJob){
  for(const r of job.recipients){if(r.status==='success')success++;else if(r.status==='failed')failed++;else pending++;}
  return {success,failed,pending,total:job.recipients.length};
 }
-export function createDistributionJob(s:Store,u:User,r:DistributionRequest):Store{
+export function distributionHeader(s:Store,u:User,r:DistributionRequest,count:number):DistributionJob{
  if(!authorized(s,u))throw new Error('当前账号没有积分分配权限。');
  if(!r.id||r.id.length>60||(s.creditDistributionJobs||[]).some(j=>j.id===r.id))throw new Error('发放编号已存在或无效，请核对发放记录。');
  if(!['教师端','学生端','访客端'].includes(r.role))throw new Error('账户类型无效。');
  if(!Number.isFinite(r.amount)||r.amount<=0||r.amount>1000000||roundPoints(r.amount)!==r.amount)throw new Error('每人积分须大于零、不超过 1000000，最多四位小数。');
  if((r.note||'').length>200||!r.scopeLabel||r.scopeLabel.length>300)throw new Error('发放范围或备注无效。');
+ if(!Number.isSafeInteger(count)||count<1)throw new Error('请选择不重复的账户。');
+ if(!Number.isSafeInteger(Math.round(r.amount*count*10000)))throw new Error('发放总额超出安全范围。');
+ const time=new Date().toISOString();
+ return {id:r.id,role:r.role,amount:r.amount,...(r.note?.trim()?{note:r.note.trim()}:{}),scopeLabel:r.scopeLabel,actorId:u.id,createdAt:time,updatedAt:time,sequence:0,batchIds:[],recipients:[]};
+}
+export function createDistributionJob(s:Store,u:User,r:DistributionRequest):Store{
+ const job=distributionHeader(s,u,r,r.recipientIds.length);
  if(!r.recipientIds.length||new Set(r.recipientIds).size!==r.recipientIds.length)throw new Error('请选择不重复的账户。');
  const targets=new Map(allocationRecipients(s,r.role).map(t=>[t.id,t]));
  if(r.recipientIds.some(id=>!targets.has(id)))throw new Error('部分账户已停用或不存在，请重新核对范围。');
- if(!Number.isSafeInteger(Math.round(r.amount*r.recipientIds.length*10000)))throw new Error('发放总额超出安全范围。');
- const time=new Date().toISOString();
- const job:DistributionJob={id:r.id,role:r.role,amount:r.amount,...(r.note?.trim()?{note:r.note.trim()}:{}),scopeLabel:r.scopeLabel,actorId:u.id,createdAt:time,updatedAt:time,sequence:0,batchIds:[],recipients:r.recipientIds.map(id=>({id,name:targets.get(id)!.name,status:'pending'}))};
+ job.recipients=r.recipientIds.map(id=>({id,name:targets.get(id)!.name,status:'pending'}));
  return {...s,creditDistributionJobs:[job,...(s.creditDistributionJobs||[])]};
 }
 

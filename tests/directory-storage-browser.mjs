@@ -64,7 +64,7 @@ try{
   return {root:raw.length,version:cold.__learning.version,actors:mounted.users.length,
    leaked:['users','personal','orgs','classes','courses','archivedCourses','archivedDemoCourses','audits'].filter(k=>k in cold)};
  },count);
- assert.deepEqual(seed.leaked,[]);assert.equal(seed.version,7);
+ assert.deepEqual(seed.leaked,[]);assert.equal(seed.version,8);
  assert.ok(seed.root<200000&&seed.actors<20,JSON.stringify(seed));
  const reads=await b.evaluate(async n=>{
   let max=0,received=0;

@@ -1,8 +1,10 @@
+import {guestRead,guestScan} from './visitor-store.ts';
+import {commerceChanges} from './commerce-index.ts';
 import {promisifyRequest} from 'idb-keyval';
 import {useTable,StoreConflict} from './history-storage.ts';
 import {directoryPage,directoryEntry,dirKey} from './directory-index.ts';
 import {planCreditAutomation,type CreditAutomationRule,type AutomationSnapshot,type AutomationAward,campusDate} from './credit-automation-engine.ts';
-import {applyAutomationAwards,automationSnapshot,runLocalAutomation,courseSchedule} from './credit-automation-store.ts';
+import {applyAutomationAwards,runLocalAutomation,courseSchedule} from './credit-automation-store.ts';
 import {activityKey,activityPartial} from './activity-records.ts';
 import {readWallets,walletChanges} from './points-accounts.ts';
 import {scanPoints,getAccount,withPoints,type PointsRead} from './points-query.ts';
@@ -113,14 +115,15 @@ async function indexedPlan(ctx:PointsRead,store:Store,rule:CreditAutomationRule,
   if(result.issues.length||(!preview&&result.count>=256))break;
  }
  if((rule.registration.访客端||rule.monthly.访客端)&&(preview||result.count<256)){
-  const visitors=store.visitorAccounts??[];
-  for(let i=cursor?.visitor??0;i<visitors.length;i+=64){
-   const view=automationSnapshot({...store,users:[],classes:[],courses:[],visitorAccounts:visitors.slice(i,i+64)});
-   if(await process(view,'访客端')===false){
-    if(!result.issues.length)remember('访客端',undefined,i+64);
-    break;
+  let offset=cursor?.visitor??0;
+  await guestScan(ctx.table,ctx.space,offset,true,async visitors=>{
+   ctx.check();
+   offset+=visitors.length;
+   if(await process({...empty,visitors},'访客端')===false){
+    if(!result.issues.length)remember('访客端',undefined,offset);
+    return false;
    }
-  }
+  });
  }
  if(!Number.isSafeInteger(result.total))result.issues.push('本次发放总额超出安全范围，请调整费率或缩小范围。');
  result.total/=10000;
@@ -149,11 +152,21 @@ export async function automationTurn(store:Store,space:string,sequence:number){
   if(plan.issues.length||!plan.awards.length)return;
   const ids=plan.awards.filter(a=>a.role!=='访客端'&&!Object.hasOwn(store.personal,a.accountId)).map(a=>a.accountId);
   const {view,cells:extra}=await readWallets(table,space,{...store,users:[actor],personal:{}},ids);
-  const applied=applyAutomationAwards({...store,users:[...view.users,...store.users],personal:{...view.personal,...store.personal}},actor,plan.awards);
+  const visibleGuests=new Set(store.visitorAccounts?.map(v=>v.id));
+  const guests=[...new Set(plan.awards.filter(a=>a.role==='访客端'&&!visibleGuests.has(a.accountId)).map(a=>a.accountId))];
+  const offscreen=await guestRead(table,space,store,guests);
+  const applied=applyAutomationAwards({...store,users:[...view.users,...store.users],personal:{...view.personal,...store.personal},
+   visitorAccounts:[...store.visitorAccounts??[],...offscreen.view.visitorAccounts??[]]},actor,plan.awards);
   const updated=Object.fromEntries(ids.map(id=>[id,applied.personal[id]]));
   const changes=walletChanges(view,{...view,personal:updated},extra);
   const visible=Object.fromEntries(Object.keys(store.personal).map(id=>[id,applied.personal[id]]));
-  const next={...applied,users:store.users,personal:visible};
+  if(guests.length){
+   for(const [key,cell] of offscreen.cells)if(key.startsWith('commerce-visitor:'))extra.set(key,cell);
+   const hidden={...offscreen.view,visitorAccounts:applied.visitorAccounts?.filter(v=>!visibleGuests.has(v.id))};
+   changes.push(...commerceChanges(offscreen.view,hidden,extra));
+  }
+  const next={...applied,users:store.users,personal:visible,
+   visitorAccounts:store.visitorAccounts&&applied.visitorAccounts?.filter(v=>visibleGuests.has(v.id))};
   for(const key of extra.keys())if(key.startsWith('dir-users:'))extra.delete(key);
   return {next,extra,changes,more:plan.count>=256};
  });

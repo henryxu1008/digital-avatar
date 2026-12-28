@@ -1,3 +1,4 @@
+import {splitRosterChange} from './roster-records.ts';
 import {promisifyRequest} from 'idb-keyval';
 import {StoreConflict} from './history-storage.ts';
 import type {Store} from './identity.ts';
@@ -70,7 +71,7 @@ export function* activityChanges(before:Store,next:Store,cells:Map<string,Cell>)
    if(!prev!==!cell)throw new StoreConflict();
    if(cell){
     previous=activityRow(cell).rank;
-    if(prev!==row)yield activityChange(lane,row,previous);
+    if(prev!==row)yield* splitRosterChange(activityChange(lane,row,previous));
     continue;
    }
    if(!i||prior.has(rows[i-1].id)){
@@ -82,14 +83,14 @@ export function* activityChanges(before:Store,next:Store,cells:Map<string,Cell>)
     start=previous===undefined?Math.min(-clock,(upper??0)-(end-i)):
      upper===undefined?Math.max(clock,previous+1):previous+step;
    }
-   yield activityChange(lane,row,start);
+   yield* splitRosterChange(activityChange(lane,row,start));
    start+=step;
   }
   for(const id of prior.keys())if(!seen.has(id))yield {key:activityKey(lane,id)};
  }
 }
 
-export async function loadActivities(table:IDBObjectStore,space:string,cells:Map<string,Cell>,largeDirectory:boolean,sequence:number,courses:Set<number>){
+export async function loadActivities(table:IDBObjectStore,space:string,cells:Map<string,Cell>,largeDirectory:boolean,sequence:number,courses:Set<number>,largeGuests=false){
  const state=await promisifyRequest<{sequence:number;counts:ActivityCounts;recipients:number;ready:boolean}|undefined>(table.get([space,14]));
  if(!state?.ready||state.sequence!==sequence)throw new StoreConflict();
  const shape=await promisifyRequest<Cell|undefined>(table.get([space,shapeKey]));
@@ -99,7 +100,7 @@ export async function loadActivities(table:IDBObjectStore,space:string,cells:Map
  for(const group of groups){
   const total=group.reduce((n,k)=>n+(state.counts[k]??0),0);
   // A single imported distribution may cover the whole school.
-  const paged=total>64||group===creditLanes&&(largeDirectory||state.recipients>64)||group===experimentLanes&&largeDirectory;
+  const paged=total>64||group===creditLanes&&(largeDirectory||largeGuests||state.recipients>64)||group===experimentLanes&&largeDirectory;
   for(const lane of group){
    if(paged){partial.add(lane);continue}
    if(!state.counts[lane])continue;

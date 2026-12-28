@@ -1,3 +1,6 @@
+import {guestLabel} from './visitor-store.ts';
+import {batches,seek} from './index-pages.ts';
+export {batches,seek};
 import {promisifyRequest as read} from 'idb-keyval';
 import {activeUser,isFull,SESSION_KEY,type Store} from './identity.ts';
 import {accountRoleEnabled,canManageAdminPage} from './admin-roles.ts';
@@ -29,26 +32,6 @@ export async function readOperations<T>(store:Store,principal:string,role:Access
  });
 }
 
-export async function seek(table:IDBObjectStore,range:IDBKeyRange,offset:number){
- if(!Number.isSafeInteger(offset)||offset<0)throw new StoreConflict();
- if(!offset)return range;
- const request=table.openKeyCursor(range);
- const first=await read<IDBCursor|null>(request);
- if(!first)return;
- first.advance(offset);
- const found=await read<IDBCursor|null>(request);
- if(found)return IDBKeyRange.bound(found.key,range.upper,false,range.upperOpen);
-}
-export async function batches<T>(table:IDBObjectStore,range:IDBKeyRange,check:()=>void,
- fn:(rows:T[],keys:IDBValidKey[][])=>Promise<void|false>|void|false,offset=0,limit=32){
- let next=await seek(table,range,offset);
- while(next){
-  check();
-  const [rows,keys]=await Promise.all([read<T[]>(table.getAll(next,limit)),read(table.getAllKeys(next,limit)) as Promise<Key[]>]);
-  if(!rows.length||await fn(rows,keys)===false||rows.length<limit)return;
-  next=IDBKeyRange.bound(keys.at(-1)!,range.upper,true,range.upperOpen);
- }
-}
 export async function summary(table:IDBObjectStore,prefix:Key,range:Period,check:()=>void){
  const result=empty();
  if(range.end<=range.start)return result;
@@ -85,7 +68,12 @@ export async function settlementTotals(store:Store,principal:string,admin:boolea
 export async function namesFor(table:IDBObjectStore,space:string,ids:Set<string>){
  const names=new Map<string,string>();
  await Promise.all([...ids].map(async id=>{
-  if(!id||id==='platform'||id.startsWith('visitor:'))return;
+  if(!id||id==='platform')return;
+  if(id.startsWith('visitor:')){
+   const row=await guestLabel(table,space,id.slice('visitor:'.length));
+   if(row)names.set(id,row.name);
+   return;
+  }
   const cell=await read<Cell|undefined>(table.get([space,dirKey('users',id)]));
   if(cell)names.set(id,String(directoryEntry(cell).row.name));
  }));

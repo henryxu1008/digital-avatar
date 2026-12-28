@@ -5,7 +5,7 @@ import type {VisitorAccount} from './market-conversations';
 import {makeVisitorCredential,verifyVisitorCredential} from './visitor-auth';
 import {checkVisitorCode,contactKind,normalizeContact,sendVisitorCode,verificationIsDemo} from './visitor-verification';
 import type {VerificationChallenge} from './visitor-verification';
-import {updateVisitorProfile} from './visitor-profile';
+import {editGuest,checkGuestContact} from './visitor-commands';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {translate} from './i18n';
 import {visitorRegistrationTime} from './visitor-registration';
@@ -56,12 +56,11 @@ function VisitorProfileEditor({store,visitor,setStore,mode,onClose,onSaved}:Prop
  function contactIssue(){
   const normalized=normalizeContact(contact);
   if(contactKind(normalized)!==contactType)return contactType==='sms'?'请输入有效手机号':'请输入有效邮箱';
-  if(latest.current.visitorAccounts?.some(v=>v.credential?.email===normalized))return '该手机号或邮箱已注册';
  }
  async function sendCode(){
   const issue=contactIssue();if(issue){setError(issue);return}
   if(busy||cooldown)return;setBusy(true);setError('');
-  try{setChallenge(await sendVisitorCode(contact));setCode('');setClock(Date.now())}
+  try{await checkGuestContact(latest.current,contact);setChallenge(await sendVisitorCode(contact));setCode('');setClock(Date.now())}
   catch(e){setError(e instanceof Error?e.message:'验证码发送失败')}
   finally{setBusy(false)}
  }
@@ -76,12 +75,10 @@ function VisitorProfileEditor({store,visitor,setStore,mode,onClose,onSaved}:Prop
    if(mode==='name'){change.name=name;change.profilePhoto=photo}
    else{
     if(!visitor.credential||!await verifyVisitorCredential(visitor.credential,current))throw Error('当前密码错误');
-    if(mode==='contact'){await checkVisitorCode(active,contact,code);change.credential=await makeVisitorCredential(contact,current)}
+    if(mode==='contact'){await checkGuestContact(latest.current,contact);await checkVisitorCode(active,contact,code);change.credential=await makeVisitorCredential(contact,current)}
     else change.credential=await makeVisitorCredential(visitor.credential.email,password);
    }
-   const next=updateVisitorProfile(latest.current,visitor.id,visitor,change);
-   if(next===latest.current)throw Error('资料已变更或账号不可用，请关闭后重新编辑');
-   setStore(s=>updateVisitorProfile(s,visitor.id,visitor,change));onSaved();
+   await editGuest(latest.current,visitor,change);onSaved();
   }catch(e){setError(e instanceof Error?e.message:'保存失败')}
   finally{setBusy(false)}
  }

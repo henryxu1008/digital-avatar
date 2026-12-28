@@ -211,7 +211,7 @@ try{
   return [data.__learning.version,['users','classes','courses','orgs','personal','archivedCourses','archivedDemoCourses'].every(k=>!Object.hasOwn(data,k)),
    !before.courses.some(c=>c.id===2139),course?.name,course?.materials,cl?.name,cl?.teacherId,org?.name,s.users.find(u=>u.id===other)?.name];
  },sample.other);
- assert.deepEqual(external,[7,true,true,'外部课程139',['外部讲义139'],'外部班级139','T101','外部组织139','另一位学生']);
+ assert.deepEqual(external,[8,true,true,'外部课程139',['外部讲义139'],'外部班级139','T101','外部组织139','另一位学生']);
  await clean.close();
 
  // Keep the repeated fault injections just above two batch boundaries.
@@ -323,10 +323,10 @@ try{
   const lines=(await file.slice().text()).trimEnd().split('\n').slice(0,-2).filter(line=>{
    if(!line.startsWith('["row",'))return true;
    const [,key]=JSON.parse(line.slice(0,-1));
-   return typeof key[1]!=='string'||!/^(dir-|act-|activity-shape:)/.test(key[1]);
+   return typeof key[1]!=='string'||!/^(dir-|act-|activity-shape:|guest:|prod:|roster-member:)/.test(key[1]);
   });
   const [,raw,head]=JSON.parse(lines[1].slice(0,-1));
-  delete head.directoryRows;delete head.activityRows;
+  delete head.directoryRows;delete head.activityRows;delete head.entityRows;
   v5.__learning={version:5,space:JSON.parse(raw).__learning.space};
   lines[1]=JSON.stringify(['root',JSON.stringify(v5),{...head,layout:5}])+',';
   const backup=await repack(lines),before=localStorage.getItem(root),n=await count();
@@ -346,7 +346,7 @@ try{
   const data=JSON.parse(localStorage.getItem(root)),org=await get([current(),'dir-orgs:["O-00009999"]']);
   return [aborted,retained,data.__learning.version,Object.hasOwn(data,'orgs'),org?.value.row.name,repo.currentProject().personal.S001.points];
  });
- assert.deepEqual(legacy,[true,true,7,false,'第五版归档独有组织',800]);
+ assert.deepEqual(legacy,[true,true,8,false,'第五版归档独有组织',800]);
 
  // Simulate a browser process disappearing before EOF. The next startup
  // can reclaim just the interrupted stage, never an unrelated generation

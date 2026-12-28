@@ -1,3 +1,4 @@
+import {useProductPage} from './product-pages';
 import {HistoryReadStatus,useHistoryRead} from './history-list';
 import {productSummary,productDetail,productPageSize,selectedProducts,type Detail} from './business-query';
 import {ListFilter,X,ChevronRight} from 'lucide-react';
@@ -17,10 +18,11 @@ export function BusinessOverviewPanel({store,user,navigate}:{store:Store;user:Us
  const start=useMemo(()=>weekly||period==='本周'?range.start:period==='近30天'?new Date(Date.now()-30*86400000):undefined,[weekly,period,range,store]);
  const end=weekly||period==='本周'?range.end:undefined;
  const periodRange=useMemo(()=>({start:start?.getTime()??-Infinity,end:end?.getTime()??Infinity}),[start,end]);
+ const {page:meta}=useProductPage(store,{kind:'business',page,id:productId||undefined});
  const products=useMemo(()=>selectedProducts(store,user),[store,user]);
  const names=useMemo(()=>new Map(products.map(p=>[p.id,p.name])),[products]);
  const selected=productId&&names.has(productId)?productId:'';
- const count=selected?1:products.length,pages=Math.max(1,Math.ceil(count/productPageSize)),current=Math.min(page,pages);
+ const count=selected?1:meta?.total??products.length,pages=Math.max(1,Math.ceil(count/productPageSize)),current=Math.min(page,pages);
  const request=useMemo(()=>(signal:AbortSignal)=>productSummary(store,user,periodRange,selected,current,signal),
   [store,user,periodRange,selected,current]);
  const status=useHistoryRead(request),rows=status.data?.rows??[];
@@ -41,7 +43,7 @@ export function BusinessOverviewPanel({store,user,navigate}:{store:Store;user:Us
  const title=detail==='访问'?'商品访问明细':detail==='使用人数'?'使用者明细':detail==='对话'?'服务对话明细':detail==='收益'?'收益明细':'商品咨询明细';
  const total=history.data?.total??0;
  const records=(history.data?.rows??[]).map(r=>({
-  id:r.id,text:detail==='使用人数'?'使用者 '+(Number(r.id)+1):names.get(r.product||'')||'商品咨询',
+  id:r.id,text:detail==='使用人数'?'使用者 '+(Number(r.id)+1):r.name||names.get(r.product||'')||'商品咨询',
   sub:detail==='使用人数'?'按账号去重':dateTime(r.time!),
   value:detail==='访问'?(r.source||'资源广场'):detail==='使用人数'?r.count+' 轮对话':detail==='收益'?(r.share===undefined?'历史分成未记录':r.share.toFixed(4)+' 积分'):detail==='对话'?'1 轮对话':r.status
  }));

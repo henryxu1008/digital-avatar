@@ -5,6 +5,12 @@ import {promisifyRequest} from 'idb-keyval';
 const prefix='skill-asset:v1:';
 const marker=/^skill-asset:v1:([a-f0-9]{64})$/;
 const cache=new Map<string,string>();
+// Catalogue pages and account profiles are replaceable. Keep their loaded
+// files separate from application settings and unsaved editor uploads.
+let mounted:ReadonlyMap<string,string>=new Map();
+export function mountSkillAssets(assets:ReadonlyMap<string,string>){
+ mounted=assets;
+}
 const keysIn=(raw:string|null)=>[...new Set(Array.from((raw||'').matchAll(/skill-asset:v1:([a-f0-9]{64})/g),m=>m[1]))];
 async function digest(content:string){
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content));
@@ -25,16 +31,20 @@ function db():Promise<IDBDatabase>{
 }
 export function skillAssetContent(content:string):string{
  const match=content.match(marker);if(!match)return content;
- const value=cache.get(match[1]);if(value===undefined)throw Error('技能附件未加载或已被浏览器清除');
+ const value=mounted.get(match[1])??cache.get(match[1]);if(value===undefined)throw Error('技能附件未加载或已被浏览器清除');
  return value;
 }
-export async function hydrateSkillAssets(raw:string|null){
- const keys=keysIn(raw).filter(k=>!cache.has(k));
+export async function hydrateSkillAssets(raw:string|null,target=cache){
+ const keys=keysIn(raw).filter(k=>{
+  const existing=mounted.get(k)??cache.get(k);
+  if(existing!==undefined)target.set(k,existing);
+  return !target.has(k);
+ });
  if(!keys.length)return;
  const database=await db();
  await new Promise<void>((resolve,reject)=>{
   const tx=database.transaction('files','readonly'),store=tx.objectStore('files');
-  for(const key of keys){const r=store.get(key);r.onsuccess=()=>{if(typeof r.result==='string')cache.set(key,r.result);else reject(Error('技能附件缺失，请恢复浏览器数据或重新导入'))}}
+  for(const key of keys){const r=store.get(key);r.onsuccess=()=>{if(typeof r.result==='string')target.set(key,r.result);else reject(Error('技能附件缺失，请恢复浏览器数据或重新导入'))}}
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(Error('读取技能附件失败'));tx.onabort=()=>reject(Error('读取技能附件失败'));
  });
 }

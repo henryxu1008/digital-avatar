@@ -220,6 +220,8 @@ export async function projectExperiments(table:IDBObjectStore,space:string,chang
    if(!attempts.has(id))attempts.set(id,{ids,before:representatives(ids)});
    mutate(n,{task:r,statistics},'attempt',...ids,rank,r.id);
   }
+  mutate(n,r.id,'member',r.assignmentId,r.studentId,rank,r.id);
+  if(!r.locked)mutate(n,r.id,'removable',r.assignmentId,rank,r.id);
   mutate(n,row,'run',r.id);
   if(r.courseId!==undefined)mutate(n,r.id,'course',r.courseId,'run',r.id);
   if(duplicate)mutate(n,r.id,'scheduled',duplicate,r.id);

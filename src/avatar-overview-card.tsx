@@ -1,3 +1,4 @@
+import {productReference} from './directory-state.ts';
 import type {Avatar,Store,User} from './identity';
 import {avatarVisibilityLabel,mountedKnowledge} from './personal-avatar';
 import {skillsFor} from './student-skills';
@@ -8,11 +9,13 @@ import {trainingPublishIssue} from './training-commerce';
 export function AvatarOverviewCard({avatar,primary,store,user,onTest,onConfig,onReview}:{avatar:Avatar;primary:boolean;store:Store;user:User;onTest:()=>void;onConfig:()=>void;onReview:()=>void}){
  const skills=skillsFor(store,user).filter(k=>k.enabled&&k.avatarIds.includes(avatar.id));
  const bases=mountedKnowledge(store,user,avatar.id),services=avatarServices(store,user,avatar.id);
- const published=services.filter(p=>p.status==='已发布'&&!trainingPublishIssue(store,user,p,true)).length;
+ const count=(status:string)=>productReference(store,'avatar-status',user.id,avatar.id,status)??services.filter(p=>p.status===status).length;
+ const published=productReference(store,'avatar-status',user.id,avatar.id,'已发布')??services.filter(p=>p.status==='已发布'&&!trainingPublishIssue(store,user,p,true)).length;
  const paused=services.filter(p=>p.status==='已发布'&&!!trainingPublishIssue(store,user,p,true)).length;
- const pending=services.filter(p=>p.status==='待审核').length,returned=services.filter(p=>p.status==='审核未通过').length,drafts=services.filter(p=>p.status==='草稿').length;
+ const pending=count('待审核'),returned=count('审核未通过'),drafts=count('草稿');
+ const hasServices=!!(services.length||published||pending||returned||drafts||count('已下架'));
  const blocked=avatarBlocked(store,user.id,avatar.id);
- const status=blocked?'限制对外发布':pending?'审核中 '+pending+' 项':returned?'审核未通过 '+returned+' 项':drafts?'草稿 '+drafts+' 项':paused?'暂停使用 '+paused+' 项':published?'已发布':services.length?'已下架':'未提交';
+ const status=blocked?'限制对外发布':pending?'审核中 '+pending+' 项':returned?'审核未通过 '+returned+' 项':drafts?'草稿 '+drafts+' 项':paused?'暂停使用 '+paused+' 项':published?'已发布':count('已下架')?'已下架':'未提交';
  return <article className="personal-avatar-card avatar-overview-card">
   <div className="personal-avatar-card-head">
    <div className="personal-avatar-face">{avatar.image?<img src={avatar.image} alt={avatar.name+'头像'}/>:<span>{avatar.name.trim().slice(0,1)||'AI'}</span>}</div>
@@ -28,7 +31,7 @@ export function AvatarOverviewCard({avatar,primary,store,user,onTest,onConfig,on
   <div className="avatar-card-actions">
    <button className="primary" onClick={onTest}>对话测试</button>
    <button onClick={onConfig}>配置</button>
-   <button onClick={onReview} disabled={blocked&&!services.length}>{services.length?'服务与审核':'提交审核'}</button>
+   <button onClick={onReview} disabled={blocked&&!hasServices}>{hasServices?'服务与审核':'提交审核'}</button>
   </div>
  </article>;
 }
