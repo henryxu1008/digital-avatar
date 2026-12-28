@@ -63,7 +63,7 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,e
  experiment:(route:ExperimentRoute)=>void;
  current?:Snapshot;intervene:(route:Route)=>void;openAlert:(studentId:string)=>void;
 }){
- const entries=Object.values(sync.rows).filter(row=>!row.graph&&sync.available(row)&&row.courseId===course.id&&
+ const entries=sync.visibleDrafts(work).filter(row=>!row.graph&&row.courseId===course.id&&
   (!onlyAssignments||(!row.learning&&!row.intervention&&!row.experiment&&!row.alertStudent)));
  if(!entries.length)return null;
  return <div className="rt-drafts">{entries.map(row=>{

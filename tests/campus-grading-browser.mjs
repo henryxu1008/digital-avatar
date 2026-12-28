@@ -3,6 +3,8 @@ import test from 'node:test';
 import getPort from 'get-port';
 import {chromium} from 'playwright';
 import {teachingTestServer} from './teaching-test-server.mjs';
+import {teachingSnapshot} from './teaching-fixture.ts';
+import {replaceRoster} from '../server/teaching/roster.ts';
 
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 const field=(page,name)=>page.getByLabel(name,{exact:true});
@@ -113,6 +115,42 @@ test('campus and teaching share grading, receipt recovery and release without op
   await field(teacher,'总评').fill('已核对验证方法');
   await visible(teacher,'总分 86.5 / 100');
 
+  // A second device loses its connection before sending a competing grade.
+  // Revoke the teacher while checking the receipt, then restore the same
+  // assignment without reloading, clearing storage or creating a new login.
+  const rival=await device('T002');
+  await teaching(rival,origin);
+  await detail(rival,rival.locator('button.rt-item').filter({hasText:'S001'}));
+  await field(rival,'第 1 题得分').fill('50');
+  await field(rival,'第 2 题得分').fill('50');
+  await field(rival,'总评').fill('另一台设备未送达的批阅');
+  const rivalWrites=[];
+  await rival.route('**/api/teaching/v1/works/*/grades',async route=>{
+   rivalWrites.push(route.request().headers()['idempotency-key']);
+   await route.abort('failed');
+  });
+  await button(rival,'保存批阅').click();
+  await rival.getByText(/尚未确认，草稿已保留/).waitFor();
+  assert.equal(rivalWrites.length,1);
+  const withdrawn=teachingSnapshot(2);
+  withdrawn.classes[0].teacherIds=['T001'];
+  withdrawn.courses[0].teacherIds=['T001'];
+  await rival.route('**/api/teaching/v1/receipts/*',async route=>{
+   await replaceRoster(pool,withdrawn);
+   await route.continue();
+  },{times:1});
+  await button(rival,'核对回执').click();
+  await visible(rival,'暂无授权课程');
+  assert.equal(await rival.locator('.rt-drafts').count(),0);
+  assert.doesNotMatch(await rival.locator('body').textContent(),/学生甲|另一台设备未送达的批阅/);
+  await replaceRoster(pool,teachingSnapshot(3));
+  await button(rival,'刷新').click();
+  await visible(rival,'暂未查到回执。可核对原内容后重试。');
+  await button(rival,'查看相关作业').click();
+  await visible(rival,'总分 100 / 100');
+  assert.equal(await rival.getByRole('textbox',{name:'总评'}).inputValue(),'另一台设备未送达的批阅');
+  await rival.getByText('保存批阅 · 请求编号 '+rivalWrites[0],{exact:true}).waitFor();
+
   // Lose only the response after the real transaction. Reopening the other
   // entry on this same device must resolve the journal by its original key.
   const writes=[];
@@ -131,6 +169,17 @@ test('campus and teaching share grading, receipt recovery and release without op
   assert.equal((await receipt.json()).kind,'grade');
   await visible(teacher,'保存批阅已确认。');
   assert.equal(writes.length,1);
+
+  // The other teacher has already saved this revision. Keep the local
+  // draft for comparison but do not offer or send the stale marks again.
+  rival.once('dialog',dialog=>dialog.accept());
+  await button(rival,'按原内容重试').click();
+  await rival.getByRole('alert').filter({hasText:'版本冲突'}).waitFor();
+  await visible(rival,'总分 86.5 / 100');
+  await rival.getByText('查看草稿内容').click();
+  await rival.getByText(/总评.*另一台设备未送达的批阅/).waitFor();
+  assert.equal(rivalWrites.length,1);
+  assert.equal(await button(rival,'按原内容重试').count(),0);
 
   const [list]=await Promise.all([
    student.waitForResponse(r=>new URL(r.url()).pathname==='/api/teaching/v1/courses/'+courseId+'/works'&&r.status()===200),

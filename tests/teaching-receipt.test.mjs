@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {receiptSchema} from '../shared/teaching-api.ts';
-import {actorKey,destination,matchesReceipt,TeachingError,verifyScope} from '../src/remote-teaching/client.ts';
+import {actorKey,destination,matchesReceipt,recoverAttempt,TeachingError,verifyScope} from '../src/remote-teaching/client.ts';
 
 const assignmentId=randomUUID(),otherAssignmentId=randomUUID(),itemId=randomUUID();
 const courseId=7,workId=12;
@@ -78,6 +78,58 @@ for(const command of commands){
   for(const patch of mismatches){
    assert.equal(accepts([{...target,...patch}]),false,'mismatch in '+Object.keys(patch).join(','));
   }
+  const requestId=randomUUID();
+  const wrong=deadline?{assignmentId:otherAssignmentId}:{workId:workId+1};
+  assert.equal(matchesReceipt({requestId,kind:command.kind,targets:[target]},
+   {id:requestId,command},{...context,...wrong}),false,'wrong draft target');
+ });
+}
+
+for(const command of commands){
+ test(command.kind+' recovery separates a concurrent receipt from a superseded draft without resending',async t=>{
+  const student=command.kind==='submit',deadline=command.kind==='deadline';
+  const actor={school:'school',role:student?'学生端':'教师端',userId:student?'S001':'T001'};
+  const requestId=randomUUID(),attempt={id:requestId,command};
+  const revision=command.body.expectedRevision,version=deadline?'assignmentRevision':'revision';
+  const status={submit:'待提交',grade:'待批阅',publish:'待发布',deadline:'待提交'}[command.kind];
+  const work={id:workId,assignmentId,courseId,studentId:'S001',studentName:'学生甲',title:'作业',status,
+   items:[],assignmentRevision:1,revision:1,[version]:revision};
+  const receipt={requestId,kind:command.kind,committedAt,
+   targets:[{courseId,assignmentId,revision:revision+1,...(deadline?{}:{workId})}]};
+  const events=[];
+  let final=404,scopeStatus=200;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+   assert.equal(options.method,'GET');
+   assert.equal(options.headers['X-Teaching-Actor'],actorKey(actor));
+   if(url.endsWith('/works/'+workId)){
+    events.push('work');
+    if(events.length>2&&scopeStatus!==200)return Response.json({},{status:scopeStatus});
+    return Response.json(work);
+   }
+   assert.ok(url.endsWith('/receipts/'+requestId));
+   events.push('receipt');
+   const code=events.length===1?404:final;
+   return Response.json(code===200?receipt:{},{status:code});
+  });
+  const recover=()=>{events.length=0;return recoverAttempt(actor,attempt,context)};
+  assert.equal(await recover(),undefined);
+  assert.deepEqual(events,['receipt','work']);
+  work[version]++;
+  assert.equal(await recover(),'stale');
+  assert.deepEqual(events,['receipt','work','receipt','work']);
+  for(scopeStatus of [401,403,404,503]){
+   await assert.rejects(recover(),e=>e instanceof TeachingError&&e.status===scopeStatus);
+   assert.deepEqual(events,['receipt','work','receipt','work']);
+  }
+  scopeStatus=200;
+  final=200;
+  assert.deepEqual(await recover(),receipt);
+  final=503;
+  await assert.rejects(recover(),e=>e instanceof TeachingError&&e.status===503);
+  if(student)work.studentId='S002';
+  else work.assignmentId=otherAssignmentId;
+  await assert.rejects(recover(),e=>e instanceof TeachingError&&e.status===404);
+  assert.deepEqual(events,['receipt','work']);
  });
 }
 

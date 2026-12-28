@@ -141,8 +141,8 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
  }
  if(receipt.targets.length!==1||target.courseId!==courseId||target.revision!==command.body.expectedRevision+1)return false;
  if(command.kind==='publish'&&JSON.stringify(target.withdrawAnswers)!==JSON.stringify(command.body.withdrawAnswers))return false;
- return command.kind==='deadline'?target.assignmentId===command.assignmentId&&target.workId===undefined:
-  target.workId===command.workId&&target.assignmentId===assignmentId;
+ return target.assignmentId===assignmentId&&(command.kind==='deadline'?target.assignmentId===command.assignmentId&&target.workId===undefined:
+  target.workId===command.workId&&target.workId===context.workId);
 }
 
 async function experimentScope(me:Me,command:ExperimentCommand){
@@ -205,12 +205,39 @@ export async function verifyScope(me:Me,attempt:Attempt,context:Context){
   const data=await request(learningPath(command.courseId,section,1,questionId),learningSchema,me);
   if(data.courseId===command.courseId&&command.courseId===context.courseId&&
    (!questionId||data.questions.some(q=>q.id===questionId)))return;
- }else if(context.workId){
+ }else if(context.workId&&(command.kind==='deadline'||'workId' in command)){
   const work=await request('/works/'+context.workId,workSchema,me);
-  if(work.id===context.workId&&work.assignmentId===context.assignmentId&&work.courseId===context.courseId)return;
+  const owner=command.kind==='submit'?me.role==='学生端'&&work.studentId===me.userId:me.role==='教师端';
+  const target=command.kind==='deadline'?work.assignmentId===command.assignmentId:work.id===command.workId;
+  if(owner&&target&&work.id===context.workId&&work.assignmentId===context.assignmentId&&work.courseId===context.courseId){
+   // The class deadline has its own version. A submission by one student
+   // does not invalidate a deadline change for the rest of the class.
+   const revision=command.kind==='deadline'?work.assignmentRevision:work.revision;
+   if(revision!==command.body.expectedRevision)return 'stale' as const;
+   return;
+  }
  }else if(attempt.command.kind==='batch'){
   const active=await request('/me',meSchema,me);
   if(actorKey(active)===actorKey(me)&&attempt.command.body.targets.every(t=>active.courses.some(c=>t.courseId===c.id)))return;
  }
  throw new TeachingError(404,'当前身份无法查看原请求对应的教学记录。');
+}
+
+// A commit can become visible between the first receipt read and the work
+// read. Once the original revision is gone, it cannot commit again. Check
+// its receipt once more before deciding it lost to a different device.
+export async function recoverAttempt(me:Me,attempt:Attempt,context:Context){
+ async function lookup(){
+  try{return await readReceipt(me,attempt)}
+  catch(error){if(!(error instanceof TeachingError)||error.status!==404)throw error}
+ }
+ const receipt=await lookup();
+ if(receipt)return receipt;
+ if(await verifyScope(me,attempt,context)!=='stale')return;
+ const committed=await lookup();
+ if(committed)return committed;
+ // Receipt reads intentionally hide a revoked scope behind the same 404.
+ // Retain the original request ID unless the superseding work is still readable.
+ if(await verifyScope(me,attempt,context)==='stale')return 'stale' as const;
+ throw new TeachingError(409,'版本冲突，请核对最新记录。');
 }
