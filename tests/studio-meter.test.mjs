@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {createHash,randomUUID} from 'node:crypto';
+import test from 'node:test';
+import {promisify} from 'node:util';
+import {migrate} from '../server/teaching/db.ts';
+import {studioMeter,confirmStudioCalls} from '../server/teaching/studio-cost.ts';
+import {studioReport,studioCalls} from '../server/teaching/studio-report.ts';
+import {studioItem} from '../shared/studio-batch.mjs';
+import {teachingDatabase} from './teaching-postgres.mjs';
+import {live,providerInfo,observation,savedOutput,sources} from './studio-live-cases.mjs';
+import reviewSample from './fixtures/studio-reviewed.json' with {type:'json'};
+
+const iss='studio-regression';
+const hash=key=>createHash('sha256').update(key).digest('hex');
+const scope=(side,batch,step)=>({
+ iss,batchKey:hash(side+'-'+batch),step,
+ plan:{modelId:9,revision:1,courseId:42,kind:batch.startsWith('quiz')?'自测题':'记忆闪卡',sources}
+});
+
+test('Studio PostgreSQL operator report reconciles all 61 historic calls without any model, browser or wallet',async t=>{
+ const {pool,connectionString}=await teachingDatabase(t);
+ await migrate(pool);await migrate(pool);
+ await t.test('The real SQL single-choice item has four valid filters for a NULL status',async()=>{
+  const {options,review}=reviewSample.courses.pg.entries[0];
+  // All values are parameters. Only this fixed classroom statement is run.
+  const {rows}=await pool.query(`SELECT label,
+   (SELECT count(*)::int FROM (VALUES (NULL::text)) AS states(state) WHERE states.state=label) AS kept
+   FROM unnest($1::text[]) AS answers(label)`,[options]);
+  assert.equal(rows.length,4);
+  assert.ok(rows.every(r=>r.kept===0));
+  assert.equal(review,'pass');
+  assert.equal(reviewSample.runs['pg-recheck-v4'].find(r=>r.id==='1').verdict,'ambiguous');
+ });
+ const previous=new Map();
+ for(const [side,{calls}] of Object.entries(live)){
+  for(const c of calls){
+   const key=scope(side,c.batch,c.step),items=previous.get(key.batchKey)??[];
+   const meter=studioMeter(pool,key,items);
+   await meter.start({...providerInfo(side),phase:'generation'});
+   await meter.observe(observation(side,c));
+   if(c.outcome==='network')continue;
+   if(c.outcome==='rejected'){await meter.decide(undefined,c.issue);continue}
+   const item=studioItem({kind:key.plan.kind,previous:items.map(i=>i.question??i.heading),sources},JSON.stringify(savedOutput(c)));
+   assert.ok(item);
+   await meter.decide(item);
+   items.push(item);previous.set(key.batchKey,items);
+   await Promise.all([confirmStudioCalls(pool,key,meter.id),confirmStudioCalls(pool,key,meter.id)]);
+  }
+ }
+ const report=await studioReport(pool,iss);
+ const {rows}=report;
+ assert.equal(rows.length,2);
+ for(const row of rows){
+  assert.equal(row.batches,8);
+  assert.equal(row.confirmed_items,24);
+  assert.equal(row.unconfirmed_items,0);
+  assert.equal(row.validated,24);
+  assert.equal(row.awaiting_response+row.awaiting_validation,0);
+  assert.equal(row.estimated_usd,row.provider==='openai'?'0.029910750':null);
+  assert.equal(row.rejected_usd,row.provider==='openai'?'0.006021750':null);
+  assert.equal(row.unconfirmed_usd,row.rejected_usd);
+ }
+ const byProvider=provider=>rows.find(row=>row.provider===provider);
+ for(const [provider,expected] of [
+  ['openai',[30,29,5,1,1,24641,2540,0,8,0]],
+  ['local-compatible',[31,0,7,0,0,20098,2134,6785,19,31]]
+ ]){
+  const r=byProvider(provider);
+  assert.deepEqual([r.attempts,r.priced,r.rejected,r.unknown_usage,r.transport_errors,
+   Number(r.input_tokens),Number(r.output_tokens),Number(r.cached_tokens),r.review_suggested,r.local_calls],expected);
+ }
+ assert.deepEqual((await studioReport(pool,'not-this-school')).rows,[]);
+ assert.deepEqual((await studioReport(pool,iss,{courseId:21})).rows,[]);
+ await assert.rejects(studioReport(pool,''),/scope/);
+ await assert.rejects(studioReport(pool,iss,{days:-2}),/scope/);
+ const batchReport=await studioReport(pool,iss,{courseId:42,byBatch:true});
+ assert.equal(batchReport.rows.length,16);
+ for(const row of batchReport.rows)assert.equal(row.confirmed_items,3);
+ assert.equal(batchReport.rows.find(r=>r.batch_key===hash('openai-quiz3')).attempts,7);
+ const calls=await studioCalls(pool,iss,hash('openai-quiz3'));
+ assert.equal(calls.rows.length,7);
+ assert.deepEqual(calls.rows.filter(r=>r.outcome==='rejected').map(r=>r.issues).sort(),
+  [['answer'],['answer'],['answer'],['number']]);
+ assert.deepEqual((await studioCalls(pool,'another-issuer',calls.batchKey)).rows,[]);
+ await assert.rejects(studioCalls(pool,iss,'not-a-key'),/key/);
+ const args=['--experimental-strip-types','server/teaching/manage.ts','studio-report','--course','42','--by-batch'];
+ const {stdout}=await promisify(execFile)(process.execPath,args,{
+  env:{...process.env,TEACHING_DATABASE_URL:connectionString,SKILL_SESSION_ISSUER:iss}
+ });
+ assert.deepEqual(JSON.parse(stdout),batchReport);
+ const published=JSON.stringify((await pool.query('SELECT * FROM teaching.studio_provider_calls')).rows);
+ assert.doesNotMatch(published,/模型甲|模型乙|训练误差|\.docx|S001|api\.openai\.com|requestId|prompt|secret|"answer"\s*:|explanation/u);
+
+ await t.test('unknown spend is never zero, pending and failed calls cannot be associated with another batch',async()=>{
+  const ctx={...scope('openai','quiz1',1),iss:'other-issuer'};
+  const start=async()=>{
+   const meter=studioMeter(pool,ctx,[]);
+   await meter.start({...providerInfo('openai'),phase:'generation'});
+   return meter;
+  };
+  const pending=await start();
+  const bad=await start();await bad.observe({outcome:'invalid-response',status:200});
+  const failed=await start();await failed.observe({outcome:'http-error',status:429});
+  const expired=await start();
+  await pool.query("UPDATE teaching.studio_provider_calls SET started_at=now()-interval '30 days' WHERE invocation_id=$1",[expired.id]);
+  const result=(await studioReport(pool,ctx.iss)).rows[0];
+  assert.deepEqual([result.attempts,result.awaiting_response,result.transport_errors,result.invalid_responses,result.unknown_usage,result.estimated_usd],[3,1,1,1,3,null]);
+  const returned=observation('openai',live.openai.calls[0]);
+  await pending.observe(returned);
+  assert.equal((await studioReport(pool,ctx.iss)).rows[0].awaiting_validation,1);
+  await pending.decide(studioItem({sources},JSON.stringify(savedOutput(live.openai.calls[0]))));
+  for(const other of [{...ctx,batchKey:hash('other')},{...ctx,step:2},{...ctx,iss}])
+   await confirmStudioCalls(pool,other,pending.id);
+  await confirmStudioCalls(pool,ctx,randomUUID());
+  const last=(await studioReport(pool,ctx.iss)).rows[0];
+  assert.equal(last.confirmed_items,0);
+  assert.equal(last.unconfirmed_items,1);
+  assert.equal(last.estimated_usd,last.unconfirmed_usd);
+ });
+});

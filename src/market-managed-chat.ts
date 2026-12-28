@@ -1,7 +1,8 @@
 import type {Model,Store} from './identity';
 import type {MarketEntry} from './market-conversations';
-import type {GrsaiMessage,GrsaiResult} from './grsai-client';
-import {courseAIGateway,courseAIAvailable} from './course-ai-gateway';
+import type {GrsaiMessage} from './grsai-client';
+import {courseAIAvailable} from './course-ai-gateway';
+import {managedChatTurn} from './managed-chat-turn';
 import {studentModelReady} from './student-ai-client';
 import {platformServiceSnapshot} from './platform-service-sync';
 import {marketEntries} from './market-conversations';
@@ -46,15 +47,15 @@ export function initializeLocalDemoCatalog(store:Store):Promise<Record<string,st
 
 // The published model and price are validated again by the gateway.
 export async function requestPublishedMarketChat(model:Model,service:{id:string;version:string},identity:{visitorId:string}|{accountId:string},
- messages:GrsaiMessage[],signal:AbortSignal,store:Store):Promise<GrsaiResult>{
+ messages:GrsaiMessage[],signal:AbortSignal,store:Store,scope:string,onDelta:(delta:string)=>void){
  await initializeLocalDemoCatalog(store);
  const available=await courseAIAvailable(signal);
  const config=available.managed&&available.configs.find(c=>studentModelReady(model,c));
  if(!config)throw Error('发布模型尚未同步到平台服务，请联系管理员。');
  const system=messages[0]?.role==='system'?messages[0].content:'你是教学助手。';
  const turns=messages.filter(m=>m.role!=='system');
- return courseAIGateway<GrsaiResult>('market-ai-chat',{
-  modelId:model.id,revision:config.revision,id:crypto.randomUUID(),serviceId:service.id,
+ return managedChatTurn(JSON.stringify([identity,scope]),'market-ai-chat',{
+  modelId:model.id,revision:config.revision,serviceId:service.id,
   serviceVersion:service.version,...identity,context:system.slice(0,24000),messages:turns
- },signal);
+ },signal,onDelta);
 }

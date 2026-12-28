@@ -8,7 +8,7 @@ try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const p=await browser.newPage();
  const btn=(scope,name)=>scope.getByRole('button',{name,exact:true});
- async function login(role,id,pw){await btn(p,role).click();await btn(p,'校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill(pw);await btn(p,'登录').click()}
+ async function login(role,id,pw){await btn(p,role).click();await btn(p,'校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill(pw);await btn(p,'登录').click();await btn(p,'退出登录').waitFor()}
  const route=(role,page)=>p.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page));
  await p.goto(origin);await login('管理端','A001','Admin@2026');await route('管理端','额度与兑换码');
  await btn(p,'兑换码').click();await btn(p,'创建兑换码').click();

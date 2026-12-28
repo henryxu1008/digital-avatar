@@ -1,5 +1,6 @@
+import {serviceTotals} from './commerce-index.ts';
 import {useState} from 'react';
-import type {Dispatch,SetStateAction} from 'react';
+import type {Dispatch,SetStateAction,ReactNode} from 'react';
 import type {Store,User} from './identity';
 import {isFull,organizationDescendants} from './identity';
 import {directoryRows,directoryTypes,directoryContact,setVisitorDirectoryStatus,sortDirectory,directoryInformation,directoryClasses,directoryDateTime,directoryRoleName} from './user-directory';
@@ -11,6 +12,7 @@ import {OrganizationPicker} from './organization-picker';
 import {organizationPath,organizationPathItems} from './organization-tree';
 import {rolePages} from './admin-roles';
 import {ProfilePhoto} from './profile-photo-field';
+import {UserBatchImport} from './user-batch-import';
 import './user-directory.css';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void;onCreate:(role:'学生端'|'教师端',locked:boolean,orgId?:string)=>void;onEdit:(u:User)=>void;onToggle:(u:User)=>void;onAdmin:()=>void;initialOrg?:string};
@@ -49,7 +51,7 @@ function ContactCell({value}:{value?:string}){
 }
 export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onToggle,onAdmin,initialOrg}:Props){
  const full=isFull(user),rows=directoryRows(store);
- const [tab,setTab]=useState<Tab>('全部用户'),[query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||''),[includeChildren,setIncludeChildren]=useState(!initialOrg),[status,setStatus]=useState('全部状态'),[page,setPage]=useState(1),[detail,setDetail]=useState<DirectoryRow|null>(null);
+ const [tab,setTab]=useState<Tab>('全部用户'),[query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||''),[includeChildren,setIncludeChildren]=useState(!initialOrg),[status,setStatus]=useState('全部状态'),[page,setPage]=useState(1),[detail,setDetail]=useState<DirectoryRow|null>(null),[batchOpen,setBatchOpen]=useState(false),[batchRole,setBatchRole]=useState<'学生端'|'教师端'>('学生端');
  const currentDetail=detail?rows.find(r=>r.id===detail.id&&r.type===detail.type):undefined;
  const [registrationSort,setRegistrationSort]=useState<'ascending'|'descending'|undefined>();
  const orgScope=new Set(org?[org,...(includeChildren?organizationDescendants(store,org):[])]:[]);
@@ -73,7 +75,7 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
  }
  return <div className="user-directory">
   <div className="heading"><div><h1>用户管理</h1><p>按身份查看账号及其组织、教学和管理信息。</p></div>
-   {full&&(tab==='全部用户'||tab==='教师'||tab==='学生')&&<button className="primary" onClick={()=>onCreate(tab==='教师'?'教师端':'学生端',tab!=='全部用户',org&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined)}>＋ 新增用户</button>}
+   {full&&(tab==='全部用户'||tab==='教师'||tab==='学生')&&<div className="user-directory-heading-actions"><button onClick={()=>{setBatchRole(tab==='教师'?'教师端':'学生端');setBatchOpen(true)}}>批量导入</button><button className="primary" onClick={()=>onCreate(tab==='教师'?'教师端':'学生端',tab!=='全部用户',org&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined)}>＋ 新增用户</button></div>}
    {full&&tab==='管理员'&&<button className="primary" onClick={onAdmin}>管理管理员账号</button>}
   </div>
   <section className="directory-table-card">
@@ -108,24 +110,25 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
    <p className="directory-scroll-hint">表格可横向滚动查看完整字段。</p>
   </section>
   {currentDetail&&<DirectoryDetail row={currentDetail} full={full} store={store} onClose={()=>setDetail(null)}/>}
+  {batchOpen&&<UserBatchImport store={store} user={user} initialRole={batchRole} initialOrg={org&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined} onClose={()=>setBatchOpen(false)} onSaved={(count,role,linked)=>notify(`已创建 ${count} 个${role==='学生端'?'学生':'教师'}账号${linked?'，并完成班级关联':''}。`)}/>}
  </div>;
 }
 
-function DirectoryDetail({row,full,store,onClose}:{row:DirectoryRow;full:boolean;store:Store;onClose:()=>void}){
- const dialog=useDialogKeyboard(true,onClose),usage=(store.serviceUsage||[]).filter(u=>u.buyerId===visitorKey(row.id));
+export function DirectoryDetail({row,full,store,onClose,orgPath,relations,usageCount}:{row:DirectoryRow;usageCount?:number;full:boolean;store:Store;onClose:()=>void;orgPath?:string;relations?:ReactNode}){
+ const dialog=useDialogKeyboard(true,onClose),usage=serviceTotals(store,visitorKey(row.id));
  const classes=directoryClasses(store,row),date=directoryDateTime(row.createdAt);
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={dialog} className="modal directory-detail" role="dialog" aria-modal="true" aria-label="账号详情">
   <div className="modal-head"><h2>账号详情</h2><button onClick={onClose} aria-label="关闭">×</button></div>
   <UserIdentity row={row} showType/>
   <dl className="directory-detail-grid"><dt>状态</dt><dd>{translate(row.status)}</dd>
-   {row.orgId&&<><dt>所属组织</dt><dd>{organizationPath(store,row.orgId)||'—'}</dd></>}
+   {row.orgId&&<><dt>所属组织</dt><dd>{orgPath||organizationPath(store,row.orgId)||'—'}</dd></>}
    {row.type==='管理员'&&<><dt>管理角色</dt><dd>{directoryRoleName(store,row)}</dd></>}
    {row.type==='教师'&&<><dt>{translate('工号')}</dt><dd>{row.user?.employeeNumber||translate('未配置')}</dd></>}
-   {(row.type==='教师'||row.type==='学生')&&<><dt>关联班级</dt><dd>{classes.map(c=>c.name).join('、')||'未分配'}</dd></>}
-   {row.type==='教师'&&<><dt>关联课程</dt><dd>{store.courses.filter(c=>classes.some(cls=>cls.id===c.classId)).map(c=>c.name).join('、')||'未分配'}</dd></>}
+   {relations??<>{(row.type==='教师'||row.type==='学生')&&<><dt>关联班级</dt><dd>{classes.map(c=>c.name).join('、')||'未分配'}</dd></>}
+   {row.type==='教师'&&<><dt>关联课程</dt><dd>{store.courses.filter(c=>classes.some(cls=>cls.id===c.classId)).map(c=>c.name).join('、')||'未分配'}</dd></>}</>}
    {row.type==='学生'&&<><dt>学号</dt><dd>{row.user?.studentNumber||'未配置'}</dd><dt>入学年份</dt><dd>{row.user?.admissionYear||'未配置'}</dd><dt>专业方向</dt><dd>{row.user?.major||'未配置'}</dd></>}
    <dt>注册时间</dt><dd>{date||'未记录'}</dd>
-   {full&&<><dt>联系方式</dt><dd>{directoryContact(row.contact)}</dd>{row.visitor&&<><dt>积分余额</dt><dd>{row.visitor.points.toFixed(4)}</dd><dt>计量记录</dt><dd>{usage.length} 条</dd></>}</>}
+   {full&&<><dt>联系方式</dt><dd>{directoryContact(row.contact)}</dd>{row.visitor&&<><dt>积分余额</dt><dd>{row.visitor.points.toFixed(4)}</dd><dt>计量记录</dt><dd>{usageCount??usage.count} 条</dd></>}</>}
   </dl>
   <div className="modal-actions"><button onClick={onClose}>{translate('关闭')}</button></div>
  </div></div>;

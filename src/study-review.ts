@@ -1,3 +1,5 @@
+import {upstreamPracticeEnabled} from '../shared/upstream-questions.ts';
+import {quizAttemptIsCorrect,quizAttemptAnswer,quizAttemptExpectedAnswer} from './quiz-attempt.ts';
 import {studyTime} from './study-time.ts';
 import type {Store,User,Work} from './identity.ts';
 import {activeUser,courseIds,scopedState} from './identity.ts';
@@ -29,7 +31,7 @@ export function reviewRowsForStudy(s:Store,teacher:User,studentId:string,cid:num
  if(v?.role!=='教师端'||u?.role!=='学生端'||!courseIds(s,v).includes(cid)||!courseIds(s,u).includes(cid))return [];
  return courseReviewRows(s,u,cid,attempts.filter(a=>a.courseId===cid&&a.studentId===studentId),
   works.filter(w=>w.courseId===cid&&w.studentId===studentId).map(studentWork),
-  questions.filter(q=>q.courseId===cid&&q.enabled),true).map(({status})=>({status}));
+  questions.filter(q=>q.courseId===cid&&upstreamPracticeEnabled(q)),true).map(({status})=>({status}));
 }
 
 type ReviewQuestion=Pick<QuizQuestion,'id'|'version'|'point'|'material'>;
@@ -42,14 +44,14 @@ function courseReviewRows(s:Store,u:User,cid:number,attempts:QuizAttempt[],works
   if(!Number.isFinite(time))continue;
   const key=a.questionId+':'+a.version,group=groups.get(key)??{last:a,time,wrongTime:-Infinity};
   if(time>group.time){group.last=a;group.time=time}
-  if(a.selected!==a.correct&&time>group.wrongTime){group.wrong=a;group.wrongTime=time}
+  if(!quizAttemptIsCorrect(a)&&time>group.wrongTime){group.wrong=a;group.wrongTime=time}
   groups.set(key,group);
  }
  const latest=(id:string,version=versions.get(id))=>groups.get(id+':'+version);
  const status=(id:string,testIds:string[],since?:string,quizVersion?:number):ReviewStatus=>{
  const r=records[id],start=r?.startedAt||since;
- if(start&&testIds.length&&testIds.every(qid=>{const a=latest(qid,quizVersion);return !!a&&a.time>=Date.parse(start)&&a.last.selected===a.last.correct}))return '已通过自测';
- if(r?.reviewedAt&&testIds.some(qid=>{const a=latest(qid,quizVersion);return !!a&&a.time>Date.parse(r.reviewedAt!)&&a.last.selected!==a.last.correct}))return '待复习';
+ if(start&&testIds.length&&testIds.every(qid=>{const a=latest(qid,quizVersion);return !!a&&a.time>=Date.parse(start)&&quizAttemptIsCorrect(a.last)}))return '已通过自测';
+ if(r?.reviewedAt&&testIds.some(qid=>{const a=latest(qid,quizVersion);return !!a&&a.time>Date.parse(r.reviewedAt!)&&!quizAttemptIsCorrect(a.last)}))return '待复习';
  return r?.reviewedAt?(testIds.length?'待自测验证':'已完成复习'):r?'复习中':'待复习';
  };
  for(const a of assignmentMistakes(works)){
@@ -66,8 +68,8 @@ function courseReviewRows(s:Store,u:User,cid:number,attempts:QuizAttempt[],works
  const studioArtifactId=artifacts?.find(x=>a.questionId.startsWith('studio:'+x.id+':'))?.id;
  // A corrected attempt verifies this particular question, never an entire chapter.
  const r=records[id];
- const state=last.selected===last.correct&&(wrong||r)?'已通过自测':r&&time>Date.parse(r.startedAt)&&(!r.reviewedAt||time>Date.parse(r.reviewedAt))?'待复习':status(id,testIds,a.createdAt,a.version);
- rows.push({id,courseId:cid,material:a.material,point:a.point,title:a.question,source:'自主自测',sourceTitle:a.point,answer:a.options[a.selected],reference:a.options[a.correct],explanation:a.explanation,quizId:a.questionId,quizVersion:a.version,studioArtifactId,status:state,testIds});
+ const state=quizAttemptIsCorrect(last)&&(wrong||r)?'已通过自测':r&&time>Date.parse(r.startedAt)&&(!r.reviewedAt||time>Date.parse(r.reviewedAt))?'待复习':status(id,testIds,a.createdAt,a.version);
+ rows.push({id,courseId:cid,material:a.material,point:a.point,title:a.question,source:'自主自测',sourceTitle:a.point,answer:quizAttemptAnswer(a),reference:quizAttemptExpectedAnswer(a),explanation:a.explanation,quizId:a.questionId,quizVersion:a.version,studioArtifactId,status:state,testIds});
  }
  return rows;
 }

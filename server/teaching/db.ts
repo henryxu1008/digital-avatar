@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readdir,readFile} from 'node:fs/promises';
 import type {Pool,PoolClient} from 'pg';
-import {experimentAdmin,fail,type Actor} from './context.ts';
+import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
  const client=await pool.connect();
@@ -27,8 +27,7 @@ export function snapshot<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>){
  });
 }
 
-export async function migrate(pool:Pool):Promise<void>{
- const root=new URL('./migrations/',import.meta.url);
+export async function migrate(pool:Pool,root=new URL('./migrations/',import.meta.url)):Promise<void>{
  const files=(await readdir(root)).filter(name=>/^\d{3}_[a-z0-9_]+\.sql$/.test(name)).sort();
  if(!files.length||new Set(files.map(name=>name.slice(0,3))).size!==files.length)throw Error('Invalid teaching migration sequence');
  await inTransaction(pool,async client=>{
@@ -61,7 +60,7 @@ export type CourseRow={
 };
 
 export async function account(client:PoolClient,actor:Actor):Promise<{name:string}>{
- if(actor.role==='管理端'&&!experimentAdmin(actor))fail(403,'缺少实验项目和终验授权。');
+ if(actor.role==='管理端'&&!experimentAdmin(actor)&&!knowledgeAdmin(actor))fail(403,'缺少教学授权。');
  const {rows}=await client.query<{name:string}>(
   'SELECT name FROM teaching.accounts WHERE iss=$1 AND id=$2 AND role=$3 AND enabled',
   [actor.iss,actor.sub,actor.role]);
@@ -75,6 +74,15 @@ export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
  const school=await client.query('SELECT iss FROM teaching.schools WHERE iss=$1 FOR SHARE',[actor.iss]);
  if(!school.rows.length)fail(404,'教学账户不存在。');
  await account(client,actor);
+}
+
+// Ordinary activity writers can proceed together. Decisions and experiment
+// scheduling need a stable course. Request the final mode once, in course
+// order, after the receipt claim and before any fact locks. Two transactions
+// holding SHARE cannot both upgrade to NO KEY UPDATE without a deadlock.
+export async function lockCourseActivity(client:PoolClient,courseIds:number[],mode:'shared'|'exclusive'='shared'){
+ await client.query(`SELECT course_id FROM teaching.courses WHERE course_id=ANY($1::int[])
+  ORDER BY course_id FOR ${mode==='exclusive'?'NO KEY UPDATE':'SHARE'}`,[courseIds]);
 }
 
 // Only identity and experiment reads allow a platform reviewer. Classroom

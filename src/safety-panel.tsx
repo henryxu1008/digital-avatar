@@ -79,9 +79,7 @@ export function SafetyPanel({store,user,setStore,notify,leaveGuard}:Props){
   if(!leaveGuard||!unsaved&&!busy)return;
   const guard=()=>busy?false:window.confirm('当前有未保存的内容，确定离开此页面？');
   leaveGuard.current=guard;
-  const unload=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
-  window.addEventListener('beforeunload',unload);
-  return()=>{if(leaveGuard.current===guard)leaveGuard.current=null;window.removeEventListener('beforeunload',unload)};
+  return()=>{if(leaveGuard.current===guard)leaveGuard.current=null};
  },[leaveGuard,unsaved,busy]);
  function openRule(r:Draft){setDraftVersion(version);setDraft(r)}
  function openBulk(){setDraftVersion(version);setBulk(true)}

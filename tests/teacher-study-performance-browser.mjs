@@ -1,3 +1,5 @@
+import {editPersistedStore} from './persisted-store.mjs';
+import {waitForProject} from './project-ready.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
@@ -48,6 +50,20 @@ test('typing reuses the class report, while a new local day and a roster update 
    .reduce((sum,f)=>sum+f.ranges[0].count,0);
  }
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));
+ // Profile application work after the initial migration and render.
+ await waitForProject(page,90000);
+ // v6 course usage could have a buyer and course but no seller. It must
+ // contribute to the service totals without creating a fictitious account.
+ assert.deepEqual(await page.evaluate(async key=>{
+  const {space}=JSON.parse(localStorage.getItem(key)).__learning;
+  const {useTable}=await import('/src/history-storage.ts');
+  const {timeline,ops}=await import('/src/operations-projection.ts');
+  const {promisifyRequest:read}=await import('/node_modules/idb-keyval/dist/index.js');
+  return useTable('readonly',async table=>[
+   (await read(table.get([...timeline(space,'service'),'sum'])))?.count,
+   await read(table.count([space,ops,'gross','']))
+  ]);
+ },STORE_KEY),[1,0]);
  await page.getByRole('button',{name:/打开 AI 学情分析/}).click();
  const panel=page.locator('.teach-workspace'),input=panel.getByLabel('教学问题');
  const refresh=panel.getByRole('button',{name:'重新生成匿名摘要'});
@@ -79,11 +95,10 @@ test('typing reuses the class report, while a new local day and a roster update 
  assert.notEqual(next.to,initial.to);
  assert.equal(next.questions,initial.questions-1);
  const before=(await report()).studentCount;
- await other.evaluate(key=>{
-  const s=JSON.parse(localStorage.getItem(key)),c=s.classes.find(c=>c.id==='C01');
+ await editPersistedStore(other,s=>{
+  const c=s.classes.find(c=>c.id==='C01');
   c.studentIds=c.studentIds.filter(id=>id!=='S101');
-  localStorage.setItem(key,JSON.stringify(s));
- },STORE_KEY);
+ });
  await refresh.waitFor();
  await regenerate();
  assert.equal((await report()).studentCount,before-1);

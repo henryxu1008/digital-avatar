@@ -37,9 +37,7 @@ export function PlatformBrandPanel({store,user,setStore,notify,leaveGuard}:{stor
  useEffect(()=>{
   const guard=()=>!(dirty||loading)||window.confirm(t('品牌配置尚未保存，确认离开？','You have unsaved brand changes. Leave this page?'));
   leaveGuard.current=guard;
-  const unload=(e:BeforeUnloadEvent)=>{if(dirty||loading){e.preventDefault();e.returnValue=''}};
-  window.addEventListener('beforeunload',unload);
-  return()=>{if(leaveGuard.current===guard)leaveGuard.current=null;window.removeEventListener('beforeunload',unload)};
+  return()=>{if(leaveGuard.current===guard)leaveGuard.current=null};
  },[dirty,loading,language,leaveGuard]);
  if(!canManageAdminPage(store,user,'品牌与语言'))return <p role="alert">{t('没有品牌设置权限。','You do not have permission to manage branding.')}</p>;
  async function upload(e:ChangeEvent<HTMLInputElement>){

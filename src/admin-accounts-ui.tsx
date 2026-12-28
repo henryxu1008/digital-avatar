@@ -41,7 +41,12 @@ export function AdminAccounts({store,user,setStore,notify}:Props){
  </div>;
 }
 
-function AdminAccountDialog({store,user,setStore,notify,draft,onClose}:Props&{draft:Draft;onClose:()=>void}){
+type AccountProps=Pick<Props,'store'|'user'>&{draft:Draft;onClose:()=>void}&(
+ |{managed:import('./directory-manager-fields').ManagedFields;onSave:(row:User,credential?:import('./admin-accounts').AdminCredential)=>Promise<void>}
+ |{managed?:undefined;setStore:Props['setStore'];notify:Props['notify']}
+);
+export function AdminAccountDialog(props:AccountProps){
+ const {store,user,draft,onClose,managed}=props;
  const [account,setAccount]=useState(draft.account),[password,setPassword]=useState(''),[repeat,setRepeat]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const dialog=useDialogKeyboard(true,()=>{if(!busy)onClose()});
  const self=account.id===user.id;
@@ -58,6 +63,8 @@ function AdminAccountDialog({store,user,setStore,notify,draft,onClose}:Props&{dr
   setBusy(true);setError('');
   try{
    const credential=password?await makeAdminCredential(password):undefined;
+   if(props.managed){await props.onSave(account,credential);return}
+   const {setStore,notify}=props;
    const next=saveAdminAccount(store,user,account,credential,draft.mode==='create');
    if(next===store){setError('保存失败，请检查账号或手机号是否重复，以及管理权限。');return}
    setStore(s=>saveAdminAccount(s,user,account,credential,draft.mode==='create'));notify('管理员账号已保存');onClose();
@@ -69,7 +76,7 @@ function AdminAccountDialog({store,user,setStore,notify,draft,onClose}:Props&{dr
  <label className="field">管理员账号<input value={account.id} readOnly={draft.mode!=='create'} onChange={e=>patch({id:e.target.value.toUpperCase()})}/></label>
  {draft.mode!=='password'&&<><label className="field">姓名<input maxLength={80} value={account.name} onChange={e=>patch({name:e.target.value})}/></label>
  <label className="field">测试手机号<input inputMode="numeric" maxLength={11} placeholder="1990000xxxx" value={account.phone} onChange={e=>patch({phone:e.target.value})}/></label>
- <label className="field">组织<select value={account.orgId} onChange={e=>patch({orgId:e.target.value})}>{store.orgs.filter(o=>organizationStatus(o)==='启用'||o.id===account.orgId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+ {managed?<div className="field"><span>组织</span>{managed.org('组织',account.orgId,orgId=>patch({orgId}))}</div>:<label className="field">组织<select value={account.orgId} onChange={e=>patch({orgId:e.target.value})}>{store.orgs.filter(o=>organizationStatus(o)==='启用'||o.id===account.orgId).map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>}
  <label className="field">管理角色<select disabled={self} value={account.adminRoleId||(draft.mode==='create'?'':account.access==='完整管理'?'builtin-full':'builtin-limited')} onChange={e=>{const id=e.target.value;patch({adminRoleId:id.startsWith('builtin-')||!id?undefined:id,access:id==='builtin-full'?'完整管理':'受限管理'})}}>
  {draft.mode==='create'&&<option value="">请选择业务角色</option>}
  {draft.mode!=='create'&&account.access==='完整管理'&&!account.adminRoleId&&<option value="builtin-full">系统管理员</option>}
@@ -79,7 +86,7 @@ function AdminAccountDialog({store,user,setStore,notify,draft,onClose}:Props&{dr
  <label className="field">{draft.mode==='edit'?'新密码（留空保持原密码）':'登录密码'}<input type="password" autoComplete="new-password" value={password} maxLength={128} onChange={e=>setPassword(e.target.value)}/></label>
  <label className="field">确认密码<input type="password" autoComplete="new-password" value={repeat} maxLength={128} onChange={e=>setRepeat(e.target.value)}/></label>
  <p className="muted">密码须为 10 至 128 位。当前账号数据保存在本地演示环境。</p>
- {error&&<p role="alert">{error}</p>}
+ {managed?.feedback}{error&&<p role="alert">{error}</p>}
  <div className="modal-actions"><button type="button" disabled={busy} onClick={onClose}>取消</button><button className="primary" disabled={busy}>保存</button></div>
  </form></div></div>;
 }

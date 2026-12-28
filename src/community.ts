@@ -3,6 +3,7 @@ import {contentBlocked} from './content-safety.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,audit} from './identity.ts';
 import {artifactsFor,publicationContentForArtifact} from './learning-artifacts.ts';
+import {reference} from './learning-summary.ts';
 import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 
 export type CommunityWork={snapshotId?:string;sourceRevoked?:boolean;sourceType?:'学习产物'|'学习笔记'|'附件';sourceFileNames?:string[];serverManaged?:boolean;serverRevision?:number;publicationBlocked?:boolean;id:string;ownerId:string;sourceId:string;title:string;description:string;content:string;kind?:string;courseId?:number;status:'草稿'|'待审核'|'已公开'|'审核未通过'|'已撤回';updatedAt:string;reviewReason?:string;reviewedAt?:string;reviewerId?:string;history:{status:string;time:string;reason?:string}[]};
@@ -14,12 +15,18 @@ const works=(s:Store)=>s.communityWorks||[];
 const interactions=(s:Store)=>s.communityInteractions||[];
 const update=(s:Store,w:CommunityWork)=>({...s,communityWorks:works(s).map(x=>x.id===w.id?w:x)});
 export function myCommunityWorks(s:Store,u:User){return communityAuthor(s,u)?works(s).filter(w=>w.ownerId===u.id):[]}
-export function communitySourceAvailable(s:Store,w:CommunityWork){
+// A reviewer or visitor can recheck a specific publication without
+// mounting the author's private task and artifact directories.
+export const publicationSources=Symbol('publication sources');
+type Sources=Map<string,Pick<Store['personal'][string],'learningArtifacts'|'studioTasks'>>;
+export function communitySourceAvailable(s:Store&{[publicationSources]?:Sources},w:CommunityWork){
  const owner=activeUser(s,w.ownerId);
  if(!owner||!['学生端','教师端'].includes(owner.role))return false;
  if(w.sourceType==='附件')return !!w.content.trim();
  if(w.sourceType==='学习笔记')return notesFor(s,owner).some(n=>n.id===w.sourceId&&noteSourceAllowed(s,owner,n));
- return artifactsFor(s,owner).some(a=>a.id===w.sourceId);
+ const link=s[publicationSources]?.get(JSON.stringify([w.ownerId,w.sourceId]));
+ const scoped=link?{...s,personal:{...s.personal,[owner.id]:{...s.personal[owner.id],...link}}}:s;
+ return artifactsFor(scoped,owner).some(a=>a.id===w.sourceId);
 }
 export function communityPublishIssue(s:Store,w:CommunityWork):string|undefined{
  if(w.serverManaged)return w.publicationBlocked?'作品内容触发公开发布安全规则，请作者修改后重新提交。':undefined;
@@ -37,6 +44,8 @@ export function saveCommunityWork(s:Store,u:User,input:{id?:string;sourceId:stri
  const sourceType=input.sourceType||old?.sourceType||'学习产物';
  const title=input.title.trim(),description=input.description.trim();
  const artifact=sourceType==='学习产物'?artifactsFor(s,actor).find(a=>a.id===input.sourceId):undefined;
+ // The grading index may still contain quiz questions but no explanations.
+ if(artifact&&reference(artifact)&&!artifact.content)return s;
  const note=sourceType==='学习笔记'?notesFor(s,actor).find(n=>n.id===input.sourceId&&noteSourceAllowed(s,actor,n)):undefined;
  const content=sourceType==='附件'?input.sourceContent?.trim():artifact?publicationContentForArtifact(artifact):note?.content;
  const courseId=artifact?.courseId??note?.courseId;

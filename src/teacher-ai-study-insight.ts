@@ -1,8 +1,9 @@
 import type {Course,Store,User} from './identity.ts';
 import {teachingQuestionLimit} from '../shared/teaching-limits.mjs';
 import {isGeneratedStudyInsight,studyInsightPromptPrefix,studyInsightPromptSeparator} from './identity.ts';
-import {classStudyReport,classStudyWindows} from './class-study-analysis.ts';
+import {classStudyReport,classStudyScope,classStudyWindows,publishedGradeSummary,teacherCourseActivity,teacherQuizSummary} from './class-study-analysis.ts';
 import type {ClassStudyDays} from './class-study-analysis.ts';
+
 
 const insightSeparator=studyInsightPromptSeparator;
 const maxQuestion=teachingQuestionLimit('学情分析');
@@ -36,4 +37,51 @@ export function teacherAIStudyInsightPrompt(store:Store,user:User,course:Course,
  while(prompt.length>maxQuestion&&report.knowledgePoints.length){report.knowledgePoints.pop();report.otherKnowledgePointCount++;prompt=instruction+insightSeparator+JSON.stringify(report)}
  if(prompt.length>maxQuestion)return {hasData:false,summary:'当前课程匿名汇总超出教学问题长度限制',prompt:''};
  return {hasData:true,summary:r.total+' 位学生 · '+r.active+' 人近 '+days+' 天活跃 · '+r.quiz.answered+' 道最近自测作答 · '+r.grades.published+' 项已发布成绩 · '+r.pending+' 项待复习',prompt};
+}
+
+export type TeacherStudyInsightTarget={kind:'class'}|{kind:'student';studentId:string};
+
+// The workspace keeps the selected class and learner locally. The model gets
+// only counts and numbered observations from the same authorized teacher view.
+export function teacherAIStudyInsightMultiScopePrompt(store:Store,user:User,course:Course,
+ selectedCourses:Course[]=[course],target:TeacherStudyInsightTarget={kind:'class'},now=new Date()){
+ const unavailable={hasData:false,summary:'暂无可分析的授权课程学习记录',prompt:'',data:{}};
+ const {teacher,courses}=classStudyScope(store,user);
+ const anchor=courses.find(c=>c.id===course.id&&c.classId===course.classId);
+ if(!teacher||!anchor||!selectedCourses.length||!Number.isFinite(now.getTime()))return unavailable;
+ const selected=new Map<number,Course>();
+ for(const requested of selectedCourses){
+  const current=courses.find(c=>c.id===requested.id&&c.classId===requested.classId&&c.courseGroupId===anchor.courseGroupId);
+  if(!current)return unavailable;
+  selected.set(current.id,current);
+ }
+ const rows=[...selected.values()].flatMap(c=>{
+  const activity=teacherCourseActivity(store,teacher,c.id,store.works,now);
+  return [...activity.values()].filter(row=>target.kind==='class'||row.id===target.studentId);
+ });
+ const sampleSize=new Set(rows.map(row=>row.id)).size;
+ if(!sampleSize)return unavailable;
+ const quiz=teacherQuizSummary(rows.flatMap(row=>row.latest));
+ const {published,scores,average}=publishedGradeSummary(rows.flatMap(row=>row.works));
+ const pendingReview=rows.reduce((n,row)=>n+row.reviews.filter(r=>r.status==='待复习'||r.status==='复习中').length,0);
+ const completedResources=rows.reduce((n,row)=>n+row.completedResources,0);
+ if(!quiz.answered&&!published.length&&!pendingReview&&!completedResources)return unavailable;
+ const single=target.kind==='student';
+ const knowledgePoints=quiz.points.slice(0,8).map((p,i)=>({index:i+1,recognized:p.recognized,attempts:p.answered,
+  correct:p.correct,incorrect:p.answered-p.correct,accuracy:p.accuracy,studentCoverage:p.studentCoverage,enough:p.enough}));
+ const data={
+  analysisTarget:{type:single?'student':'class'},sampleSize,
+  recordCounts:{studentRecords:sampleSize,quizAttempts:quiz.answered,publishedGrades:published.length,pendingReview,completedResources},
+  quiz:{answered:quiz.answered,correct:quiz.correct,incorrect:quiz.answered-quiz.correct,
+   accuracy:quiz.answered?Math.round(quiz.correct/quiz.answered*100):null,knowledgePoints,otherKnowledgePointCount:quiz.points.length-knowledgePoints.length},
+  publishedGrades:{count:published.length,valid:scores.length,average:average===null?null:Number(average.toFixed(1))},
+  review:{pending:pendingReview,completed:rows.reduce((n,row)=>n+row.reviews.filter(r=>
+   r.status==='已完成复习'||r.status==='待自测验证'||r.status==='已通过自测').length,0)}
+ };
+ const summary=(single?'个人记录':sampleSize+' 位学生')+' · '+quiz.answered+' 道最近自测作答 · '+published.length+' 项已发布成绩 · '+pendingReview+' 项待复习';
+ const instruction=single
+  ?'请分析这门课的个人学习记录。用“你”直接称呼学生，分为“学习记录概览”“知识点表现”“你可以先做什么”“给教师的支持建议”。不推断人格、能力、动机或心理状态。'
+  :'请分析这门课的班级学习情况。分为“班级数据观察”“教学建议”“建议操作”。待复习数不等于未掌握人数，不推断学生个人情况或原因。';
+ const prompt=instruction+'只描述当前工作台可见的匿名统计，标明样本量及局限。自测按每门课每位学生每题最近一次作答统计，只统计已发布成绩。知识点按编号引用，样本不足或未关联题库时只建议继续观察。不要猜测人员、班级、课程或知识点名称。所有建议须由教师复核。';
+ return {hasData:true,summary,prompt,data};
 }

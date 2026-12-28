@@ -13,8 +13,6 @@ export function useManagementLeaveGuard(active:boolean,guard:ManagementLeaveGuar
    return true;
   };
   if(guard)guard.current=leave;
-  const before=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
-  window.addEventListener('beforeunload',before);
-  return()=>{window.removeEventListener('beforeunload',before);if(guard?.current===leave)guard.current=null};
+  return()=>{if(guard?.current===leave)guard.current=null};
  },[active,guard]);
 }

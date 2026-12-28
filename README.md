@@ -13,13 +13,23 @@ npm run dev
 
 构建检查：`npm run build`。
 
+### 页面地址与书签
+
+学生学习工作台使用 `/student/studio`，教师课程管理使用 `/teacher/courses`，管理端模型管理使用 `/admin/models`。支持直接访问、刷新与浏览器前进后退。原有 `/#/角色/页面` 和 `/index.html#/角色/页面` 书签会在原历史记录上转换。详见[页面路由、访问范围与部署](docs/semantic-urls.md)。
+
 ### 跨设备教学与学情统计
+
+自托管站点构建前设置 `VITE_TEACHING_MODE=campus`，师生登录后从默认工作台的「作业与测验」进入。也可以在已配置教学服务的普通构建打开 `/?teaching=campus` 试用。工作台和 `/teaching` 共用正式答卷、批阅记录、发布状态与回执。部署要求和回归步骤见[跨设备教学服务与验收](docs/teaching-data-service.md)。
 
 自托管服务提供 `/?teaching=remote` 入口。已接入校园会话和 PostgreSQL 的师生可以跨设备完成作业发布、交卷、批阅、成绩反馈和课程答疑。学生可接续阅读、参加自主测验并回看作答历史。教师可从学情统计向个人或全班发送教学干预，学生在学习收件箱确认接收、学习、复测和反馈，教师可查看前后作答变化并继续跟进。默认本地演示和静态预览保留各自的浏览器数据。配置、校方数据导入、断网恢复及隔离回归见[跨设备教学](docs/teaching-data-service.md)。
 
 在[实验教学](docs/teaching-experiments.md)中，教师可发布实验、答疑和初验，学生可上传成果并按反馈重新提交，管理端负责终验。教师初验可使用 [AI 辅助验收](docs/student-course-ai.md#实验成果的-ai-辅助验收)。AI 只提供原文核对和反馈草稿，正式结论由教师和管理端分别提交。
 
 自动积分规则、预算、定时调度及部署限制见[自动积分发放](docs/credit-automation.md)。
+
+### Studio 批量生成
+
+自测题和记忆闪卡按项保存进度与用量。启用后台生成后，服务器接收的任务可在关闭页面后继续处理。使用原账号打开「Studio 创作 → 生成记录」，可查看每一项的处理过程和教学质量提示。换设备或清空浏览器后，点「找回云端任务」可恢复已受理的后台任务和完成的产物，无需重新生成。参阅 [Studio 批量生成与恢复](docs/studio-batch.md) 和 [教学质量评估、供应商成本与真实验收回放](docs/studio-quality.md)。
 
 ### 技能包与脚本试运行
 
@@ -61,7 +71,8 @@ node tests/skill-execution-e2e.mjs --browser
 - 为每个账号配置不同的 `SKILL_EXECUTION_TOKENS` 令牌（至少 32 字符），将管理账号 ID 加入 `SKILL_EXECUTION_ADMINS` JSON 数组，默认无人有管理权限。管理端「沙盒与产物」连接后可运行写文件测试、查看任务、取消执行、配置配额和环境。可用 `SKILL_EXECUTION_IMAGES` 按环境替换镜像白名单，例如 `{"Python":["python:3.12-alpine"]}`。后台不能任意输入镜像或开启网络。
 - 师生在「沙盒工作区」用本人令牌连接，刷新申请后按文件批准、拒绝或撤销管理员访问。其他账号的日志和脚本不向管理员开放。撤销阻止后续读取，已下载副本无法收回。文件默认有效 7 天，到期或移入回收站即不可读，任一状态满 7 天后清除，回收站仍计入配额。
 - `SKILL_EXECUTION_DB` 默认 `./local-data/execution.sqlite`，systemd 使用 `/var/lib/digital-avatar-execution/execution.sqlite`。单进程独占，持久卷需限制访问并备份，数据库含日志、文件、配置、授权和审计。中断任务重启后标为失败，不自动重放。审计及不再关联文件的已结束任务保留 97 天。管理列表显示最近 500 条，概览趋势最多 30 天。
-- 在具备 Docker 的 Linux 主机运行 `RUN_EXECUTION_DOCKER=1 node --test tests/execution-storage.test.mjs` 验证真实容器、下载和重启。
+- 执行存储测试使用 `node --experimental-strip-types --test tests/execution-storage.test.mjs`。Windows 原生 Python 缺少采集器使用的 POSIX 文件标志，测试会通过 Docker 的 Linux 容器运行原始 Python 脚本，首次运行需准备 `python:3.12-alpine` 镜像。Linux 本地测试使用 Python 3。
+- 如需同时验证真实容器执行、下载和重启，先准备 `node:22-alpine`，在运行上述测试前设置环境变量 `RUN_EXECUTION_DOCKER=1`。
 
 生产使用前应在专用隔离主机验证镜像和资源限制，配置 TLS、令牌轮换、访问审计与网络隔离。浏览器自动化只建议用于可信测试代码和本地页面。
 
@@ -76,6 +87,7 @@ node tests/skill-execution-e2e.mjs --browser
 ## 当前可交互范围
 
 - 教师可在「实验教学 → 实验成果 → 教师初验」使用 [AI 辅助验收](docs/student-course-ai.md#实验成果的-ai-辅助验收)，核对原文依据，编辑反馈后自行决定是否通过初验。
+- [知识图谱](docs/knowledge-graph.md)支持在课程工作台、个人知识库和官方知识库管理知识点与先修、依赖关系。学习者可以查看学习路径、回看原文，学生可按知识点自测。
 - 三端角色演示切换，共用 localStorage 模拟数据。
 - 学生：课程列表、三栏学习工作台、五种学习模式、模拟对话、笔记保存、自测题、闪卡及简易导图、个人分身创建与修改、作业提交及成绩查看。
 - 教师：创建课程、添加资料名称、助教欢迎语及能力开关、发布作业、模拟批阅复核与成绩发布、发放实验积分、发布通知。

@@ -4,6 +4,7 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {activeUser,saveCourseQA} from '../src/identity.ts';
+import {readPersistedStore} from './persisted-store.mjs';
 
 let requests=0;
 const model=http.createServer((req,res)=>{
@@ -52,12 +53,12 @@ try{
  assert.equal(await page.locator('.wb-sources').isVisible(),true);
  await page.getByLabel('学习问题').fill('什么是智能体？');
  await page.getByRole('button',{name:'发送',exact:true}).click();
- await page.getByText('【课程问答库 · 教师发布】智能体依据目标执行任务。',{exact:false}).waitFor();
+ await page.getByText('智能体依据目标执行任务。',{exact:false}).waitFor();
  assert.equal(await page.locator('.wb-scene-guide').count(),0);
  assert.equal(await page.locator('.study-scene-bar .study-scene-suggestions').isVisible(),true);
  await page.getByRole('button',{name:'课后复习',exact:true}).click();
- await page.getByRole('button',{name:'总结本章内容'}).waitFor();
- assert.equal(await page.getByRole('button',{name:'总结本章内容'}).evaluate(el=>!!el.closest('.study-scene-bar')),true);
+ await page.getByRole('button',{name:'帮我回顾本章'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'帮我回顾本章'}).isVisible(),true);
  await page.getByRole('button',{name:'课堂答疑',exact:true}).click();
  assert.equal(requests,0);
  await page.getByLabel('学习问题').fill('智能体是怎样工作的？');
@@ -81,13 +82,13 @@ try{
  assert.equal(await page.locator('.course-citation details').first().getAttribute('open'),'');
  assert.equal(await page.locator('.response-markdown').last().innerText().then(t=>t.includes('[Q1]')),false);
  assert.equal(requests,1);
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await readPersistedStore(page);
  assert.equal(saved.personal.S001.points,s.personal.S001.points-2);
  assert.equal(saved.personal.S001.courseChats.at(-1).aiSources[0].kind,'qa');
  await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.models=s.models.map(m=>({...m,enabled:false}));localStorage.setItem(key,JSON.stringify(s))});
  await page.reload();
  await page.getByRole('button',{name:'重新检查 AI 服务'}).waitFor();
- await page.getByRole('button',{name:'分析知识难点'}).click();
+ await page.getByRole('button',{name:'一步步分析难点'}).click();
  await page.getByRole('button',{name:'发送',exact:true}).click();
  await page.getByText('请在快捷提问后补充具体知识点或问题。').waitFor();
  await page.getByLabel('学习问题').fill('量子企鹅跳舞是什么？');

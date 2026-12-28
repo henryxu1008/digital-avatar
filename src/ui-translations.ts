@@ -1,4 +1,269 @@
 export const extraTranslations=`
+辅导第|Help with question
+辅导模型|Tutoring model
+辅导问题|Question for the tutor
+附上本题作答|Include my answer to this question
+只辅导本题，回复保存在课程答疑中，仅本人可见。|Get help with this question. Replies are saved privately in course Q&A.
+当前课程暂无可用的辅导模型。|No tutoring model is available for this course.
+发送辅导问题|Ask the tutor
+正在生成辅导建议…|Preparing a hint…
+确认使用|Confirm use of
+发送本题、问题和最近三轮本题对话？|Send this item, your question and the last three exchanges on this item?
+本次附上作答。|Your answer will be included.
+本次不附作答。|Your answer will not be included.
+按实际用量扣除积分。|Points are charged for actual usage.
+请从课程答疑核对回复。|Check your reply in course Q&A.
+每千词元输入|Per 1,000 tokens, input
+积分，输出|points, output
+已创建|Created
+在本机保存文字和关联产物，新增附件不会写入草稿|Save text and linked artifacts on this device. New attachments are not included in drafts.
+有未提交的实验草稿，仅本人可见。|You have an unsubmitted experiment draft. Only you can see it.
+草稿保存失败，请检查实验状态和本机存储空间。|Could not save the draft. Check the experiment status and available storage on this device.
+部分关联产物已不可用，请重新核对后提交。|Some linked artifacts are unavailable. Review your selection before submitting.
+个已发布或待审核服务。单条授权的版本变更后需重新确认，整库授权会自动同步有效资料。|published services or services awaiting review. When an individual entry changes, approve the new version. Entire libraries sync automatically.
+停用后，关联服务将停止检索此资料，确定停用？|Linked services will stop using this material. Disable it?
+关联服务将停止检索已删除的资料。|Linked services will stop using deleted material.
+单条授权需重新确认，整库授权自动同步。|Approve individual entries again. Entire libraries sync automatically.
+单条资料按授权版本检索。授权整个知识库后，将自动同步新增和更新的启用资料。课程资料仍需单独申请公开。|Search uses the approved version of each entry. Granting access to a library syncs new and updated active entries. Course materials still need separate approval for public use.
+教师尚未开放可自动核对的课程题目。请教师在课程题库中启用客观题，主观题请通过作业完成。|No automatically graded questions are available yet. Ask your instructor to enable objective questions in the course bank. Complete written questions in assignments.
+数值参考答案|Expected numeric answer
+阅读材料（引用资料时必填）|Reading passage (required when citing a source)
+批阅保存失败，请检查作业状态、分值与精度，并为未满分的题目填写扣分评语。|Could not save the grade. Check the assignment status, score and decimal places. Explain any points deducted.
+材料原文|Original passage
+笔记已变更或无法读取，请刷新后重试。|The note has changed or cannot be read. Refresh and try again.
+查看直属班级|View direct classes
+查看直属用户|View direct members
+组织详情|Organization details
+授权教师人次|Instructor assignments
+授权学生人次|Student memberships
+全部管理范围|All access levels
+管理范围筛选|Filter by access level
+取消本页|Deselect this page
+已恢复上次批量选择，请核对后再提交。|Your selection was restored. Review it before submitting.
+已更新账号数|Accounts updated
+批量停用|Disable selected accounts
+批量启用|Enable selected accounts
+批量操作未确认，请重新载入选择并核对记录。|The batch was not confirmed. Reload your selection and check the records.
+批量管理用户|Manage selected users
+批量转入组织|Move selected users
+批量选择账号|Select accounts
+本批次已完成，无需重复提交。|This batch is already complete.
+查看已选账号|View selected accounts
+每批最多选择 500 个账号。|Select up to 500 accounts at a time.
+目录或批量选择已变化，请重新载入并核对。|The directory or selection changed. Reload and review it.
+确认批量操作|Confirm changes
+跨页已选|Selected across pages
+返回调整|Edit selection
+重新载入选择|Reload selection
+· 共|· Total
+学生选择列表|Select students
+已选学生|Selected students
+已选教师|Selected teachers
+授课教师列表|Course instructors
+没有匹配的记录|No matching records
+选择授课教师|Select instructors
+下载名单模板（CSV）|Download roster template (CSV)
+保存名单|Save roster
+分配授课教师|Assign instructors
+加入待保存名单|Add to draft roster
+可添加|Eligible
+学生名单|Student roster
+批量名单尚未加入待保存名单。确定忽略批量输入并保存当前名单？|The import has not been applied. Ignore it and save the current roster?
+批量添加学生|Import students
+放弃尚未保存的学生名单修改？|Discard unsaved roster changes?
+校验名单|Validate roster
+每行填写学号、账号或手机号，可读取 UTF-8 文本或 CSV 首列。一次最多 500 行。|Enter one student number, account ID or phone number per line. Import up to 500 rows from UTF-8 text or the first column of a CSV file.
+管理学生|Manage students
+行 ·|rows ·
+行。|rows.
+行，需处理|rows. Needs review
+读取文本文件|Read text file
+上级组织|Parent organization
+下级组织|Child organizations
+人 · 学生|· Students
+关联用户|Linked users
+删除班级|Delete class
+名称 / 编号|Name / ID
+姓名 / 账号|Name / account
+当前账号无权管理该目录。|This account cannot manage this directory.
+搜索访客|Search visitors
+查看班级|View class
+注册时间从新到旧|Newest registrations first
+注册时间从旧到新|Oldest registrations first
+状态筛选|Filter by status
+组织 / 手机号|Organization / phone
+编辑班级|Edit class
+角色 / 编号|Role / ID
+访客排序|Sort visitors
+返回上一级|Back to previous level
+重新加载将放弃本次修改，是否继续？|Reload and discard your changes?
+· 停用|· Disabled
+· 授权学生人次|· Student memberships
+· 管理员|· Administrators
+全校统计|School statistics
+班级总数|Total classes
+用户总数|Total users
+课程总数|Total courses
+课程组|Course groups
+目标组织编号|Destination organization ID
+目录读取失败，请重试。|Cannot load the directory. Try again.
+当前记录已删除或不可访问，请关闭窗口。|This record was deleted or is inaccessible. Close this window.
+姓名或联系方式|Name or contact details
+指定教师账号|Assigned instructor ID
+课程测试数据已重置。|Course test data has been reset.
+此记录已更新，请关闭后重新编辑，避免覆盖新内容。|This record has changed. Close and reopen it before editing to avoid overwriting the latest changes.
+索引已重建|Index rebuilt
+· 输入|· Input
+供应商用量|Provider usage
+切换至|Switched to
+已从|From
+演示估算|Demo estimate
+答题历史|Answer history
+可先导出 JSON 快照。快照含账号及业务信息，请妥善保管；对话及媒体附件随快照导出，课程资料原件请另行保存。|Export a JSON snapshot first and keep it safe. It includes account and business data, chat attachments and media files. Save original course materials separately.
+恢复将覆盖浏览器中的项目数据。请先备份当前内容。确定恢复？|Restoring will replace the project data in this browser. Back up the current data first. Continue?
+我的答案|My answer
+云端生成记录|Cloud generation history
+加载更早的任务|Load earlier tasks
+已找回生成记录。|Generation record restored.
+找回|Restore
+找回云端任务|Restore cloud tasks
+找回本课程的后台自测题和闪卡。找回不会重新生成或扣费。|Restore quizzes and flashcards generated in the background for this course. No new generation or charges apply.
+收起云端记录|Hide cloud records
+本机已有这条生成记录。|This generation record is already on this device.
+本课程暂无云端生成记录。|No cloud records for this course yet.
+查找课程|Find course
+正在读取云端记录…|Loading cloud records…
+生成记录|Generation history
+重新查询|Refresh
+后台任务可能仍在运行。删除本地记录不会停止生成或计费。|This task may still be running. Deleting the local record will not stop generation or billing.
+仅删除本机记录和练习进度。云端任务和学习产物仍可找回。|Deletes the record and practice progress on this device only. Cloud tasks and learning materials can still be restored.
+云端生成记录暂不可用，请确认后台服务已启用。|Cloud records are unavailable. Check that the background service is enabled.
+请先同步课程及来源列表，再找回任务。|Sync the course and source list before restoring the task.
+确认人格变更|Confirm personality changes
+保存后分身人格立即更新。所选已发布商品的人格变更将提交师生商品审核。|Saving updates your avatar immediately. Changes to the selected products go to the teacher and student product review queue.
+审核通过前，商品继续使用原人格。未勾选商品和已送审版本保持不变。|Published products keep their current personality until approval. Unselected products and their pending reviews stay unchanged.
+取消全选|Deselect all
+选择需变更商品|Select products with changes
+· 已一致|· Up to date
+暂无已发布商品。|No published products yet.
+查看本次人格配置|View proposed personality
+已有待审变更可在下方人格审核记录中撤回。再次提交会替换对应的待审版本。|You can withdraw pending changes in the review history below. Resubmitting replaces the pending version for each selected product.
+人格内容触发平台安全规则，请修改后保存。|This personality conflicts with platform safety rules. Revise it before saving.
+返回修改|Back to editing
+保存并提交商品审核|Save and submit for review
+确认保存人格|Save personality
+所选商品已有待审人格变更。继续后将替换待审版本，线上版本保持不变。是否继续？|Some selected products have pending personality changes. Continuing replaces those submissions and keeps the published versions unchanged. Continue?
+人格已保存，所选商品变更已提交审核|Personality saved. Changes to the selected products were submitted for review.
+人格已保存|Personality saved.
+未保存，请检查安全规则及最新商品状态。|Could not save. Check the safety rules and the current product status.
+人格同步与复核记录|Personality sync and review history
+· 人格审核历史|· Personality review history
+撤回此商品的人格变更？|Withdraw this product’s personality changes?
+已撤回人格变更|Personality changes withdrawn.
+撤回变更|Withdraw changes
+查看当时配置|View settings at the time
+· 已回退|· Undone
+回退此版本|Undo this change
+当前未保存的人格修改将被替换。回退此版本及本次同步的服务人格？|This will replace your unsaved edits. Undo this change for the avatar and all services updated with it?
+回退此版本及本次同步的服务人格？|Undo this change for the avatar and all services updated with it?
+人格版本已回退|Previous personality restored.
+旧版人格复核 ·|Legacy personality review ·
+旧版申请可撤回，随后在商品流程重新提交。|You can withdraw a legacy request and resubmit it through the product review process.
+查看提交内容|View submission
+载入提交内容将替换当前未保存的人格修改，是否继续？|Loading this submission replaces your unsaved personality edits. Continue?
+载入编辑|Load for editing
+撤回此复核申请？已发布服务保持原版本。|Withdraw this review request? Published services will keep their current versions.
+已撤回复核申请|Review request withdrawn.
+撤回复核|Withdraw request
+分身或关联服务已发生后续变更时，旧版本无法直接回退。|You cannot restore an earlier version if the avatar or a linked service has changed since then.
+记录不存在或无权操作。|This record is unavailable or you do not have permission to change it.
+此记录已经回退。|This change has already been undone.
+分身已有后续同步记录，请先处理最新记录。|A newer sync exists for this avatar. Handle the latest change first.
+分身人格已有后续修改。|The avatar’s personality has changed since this update.
+原版本已触发当前安全规则。|The previous version conflicts with current safety rules.
+关联服务状态或版本已有变化。|The status or version of a linked service has changed.
+审核未通过|Not approved
+已通过|Approved
+已撤回|Withdrawn
+已替换|Replaced
+待处理|Pending
+已驳回|Rejected
+人格版本 ·|Personality version ·
+身份设定|Identity
+价值观|Values
+沟通风格|Communication style
+行为边界|Behavioral boundaries
+分身是谁，主要承担什么角色？|Who is the avatar and what is its main role?
+例如：人工智能课程学习伙伴|For example, a study partner for an AI course
+分身在思考和判断时遵循哪些原则？|What principles guide the avatar’s reasoning and decisions?
+例如：准确、尊重、独立思考|For example, accuracy, respect and independent thinking
+希望分身以什么方式交流？|How should the avatar communicate?
+例如：循序渐进，结合案例讲解|For example, explain step by step with examples
+明确分身不应该做哪些事情。|Specify what the avatar should never do.
+例如：尊重隐私，不代替本人完成考核|For example, respect privacy and never take assessments for me
+请填写身份设定|Enter the avatar’s identity.
+请填写价值观|Enter the avatar’s values.
+请填写沟通风格|Enter the avatar’s communication style.
+请填写行为边界|Enter the avatar’s behavioral boundaries.
+人格配置已在其他页面更新，请重新确认后修改。|The personality changed in another tab. Review it before editing.
+人格|Personality
+定义分身的角色、价值观、沟通方式和行为原则。|Define the avatar’s role, values, communication style and behavior.
+取消修改|Discard changes
+当前配置尚未保存，是否放弃修改？|Discard unsaved changes to these settings?
+数据已在其他页面更新，请重新确认后操作。|The data changed in another tab. Review it before continuing.
+未保存，请检查输入及权限|Could not save. Check your input and permissions.
+浏览器存储空间不足，配置未保存|The browser is out of storage space. Your settings were not saved.
+当前服务仅提供学情汇总，暂不支持时间线和实验统计。|Only the study summary is available on this server. The timeline and experiment statistics are unavailable.
+当前服务仅提供班级汇总，暂不支持查看指定学生的个人学情。|This server only provides class summaries. Individual student reports are unavailable.
+返回全班学情|Back to class report
+活跃人数按学生去重。|Each active student is counted once.
+干预中的指定阅读和复测分别计入资源和自测，未指定资料的学习确认计入干预学习。实验活动包含开始、提问及每轮提交，终验通过单列。|Assigned reading counts toward resources and retests count toward quizzes. Study without assigned material counts toward intervention study. Experiment activity includes starts, questions and each submission. Final approvals are listed separately.
+生成进度|Generation progress
+，重试会继续补齐|. Retry to complete the remaining questions.
+，重试会从已完成部分继续|. Retry to continue from the saved cards.
+生成进度记录|Generation history
+教学质量初筛|Teaching quality check
+独立语义复核|Independent semantic review
+独立复核发现可能有多个合理选项|Independent review found multiple plausible options
+独立作答与给定答案不一致|The independent answer differs from the answer key
+独立复核发现原文可能无法支持结论|Independent review found insufficient support in the source
+独立复核发现作答条件可能不足|Independent review found a potentially missing condition
+独立复核发现问题和答案可能不匹配|Independent review found a possible question and answer mismatch
+独立复核未完成，请人工检查|Independent review unavailable. Please check manually.
+供应商调用记录不可用，本次请求未发出。|Provider tracking is unavailable. This request was not sent.
+建议复核|Review suggested
+未检出常见问题|No common issues detected
+有选项规范化后相同|Some choices are identical after normalization
+多个选项在原文中都有依据，检查题干指的是哪个对象|Several choices match the source. Check which subject the question refers to
+计算数量所需的总数可能缺失|The total needed for the calculation may be missing
+多份资料使用了相同的对象名，检查题干是否说明案例|Different sources reuse a name. Check that the scenario is clear
+检查四个选项是否属于同一类别|Check whether all four choices are of the same type
+检查是否保留了原文的适用条件|Check whether the original conditions were preserved
+检查是否把可能性写成了必然结论|Check whether a possibility became a certainty
+两项可能考查相同的知识点|These items may cover the same concept
+自动检查可能漏掉多解或歧义，使用前请对照原文复核。|Automatic checks may miss ambiguous answers. Review against the source before use.
+原文摘录|Source excerpt
+没有可引用的原文段落，请检查资料后重试。|No passage is available to cite. Check the source material and try again.
+模型结果不符合本批次的输出结构，本次不扣平台积分。|The response did not match the batch format. No credits were charged.
+题目或答案使用了所引原文没有的数值，本次不扣平台积分。|The question or answer used a number outside the cited passage. No credits were charged.
+无法在所引原文中核对正确选项，本次不扣平台积分。|The correct choice could not be verified in the cited passage. No credits were charged.
+题目所问与答案的类型不符，本次不扣平台积分。|The answer type does not match the question. No credits were charged.
+若平台已启用后台生成，关页后任务仍会继续并按用量扣分。可在生成记录中查看进度。|If background generation is enabled, work and usage charges continue after you close this page. Check progress in your generation history.
+后台任务可能仍在运行。删除本地记录不会停止生成或计费，也会失去核对进度的入口。|This task may still be running. Deleting the local record removes access to its progress. Generation and billing can continue.
+等待账户可用|Waiting for the account
+旧版任务缺少步骤回执，请先核对积分用量，再决定是否重试。|This older task has no item receipts. Check credit usage before retrying.
+任务已登记|Task registered
+开始处理|Started
+请求已发出|Request sent
+已找回原回执|Receipt recovered
+结果已保存|Result saved
+生成中断|Generation interrupted
+全部保存|All items saved
+后台生成|Background generation
+平台网关|Platform gateway
+后台任务可在页面关闭后继续。重新打开时会核对原任务。|Generation continues in the background. Reopen this page to check the same task.
+重试时会先查询回执，已有结果不会再次生成。|Retry checks the receipt first and reuses existing results.
+本地模型没有平台回执，重试将重新生成当前一项。|Local models do not issue receipts. Retrying regenerates the current item.
 教学页面加载失败，请检查连接后刷新。|Teaching could not load. Check your connection and refresh the page.
 教学问题过长，请缩短后发送。|This teaching request is too long. Shorten it before sending.
 课程已解除关联，仅可查看历史干预。|This course is no longer linked to the class. Previous interventions are read-only.
@@ -175,6 +440,7 @@ export const extraTranslations=`
 服务端配置|Server configuration
 未保存，请检查权限、重复规则或配置是否已变化。|Not saved. Check permissions, duplicate rules or configuration changes.
 本机配置 · 当前页面的规则保存在浏览器中。统一生效需接入内容安全服务。|Local configuration · Rules are stored in this browser. Connect the content safety service for shared enforcement.
+条 ·| entries ·
 条 · 无效| invalid
 条 · 重复| duplicates
 条规则| rules
@@ -932,6 +1198,10 @@ AI 辅助验收|AI review assistant
 暂未查到验收回执，请在原实验的教师初验中核对。|No receipt found yet. Check again in the initial review for the original experiment.
 上次请求仍在处理中，请稍后再次核对。|Your previous request is still processing. Check again later.
 上次请求暂无回执，将使用原编号重试。|No receipt found. This retry will reuse the original request ID.
+已停止等待，服务可能已处理请求。|Stopped waiting. The service may have processed your request.
+生成已停止，本次不扣平台积分。|Generation stopped. No platform credits were charged.
+模型流式响应中断或数据不完整，本次不扣平台积分。|The model stream ended unexpectedly. No platform credits were charged.
+未找到可恢复的对话，请核对积分用量后重试。|No reply could be recovered. Check credit usage before retrying.
 已停止等待。模型服务可能已处理请求，请核对上次请求。|Stopped waiting. The model may have processed the request. Check the last receipt.
 已恢复验收建议，本次未调用模型。|Review suggestions restored without a new model call.
 暂未查到回执。核对积分用量后，可按原内容重试。|No receipt found yet. Check credit usage before retrying with the original content.
@@ -1077,6 +1347,7 @@ AI 辅助验收|AI review assistant
 不关联课程|No course
 人，发布后仅所选学生收到任务。| students. Only selected students will receive the task.
 仅显示已选|Show selected only
+查看原名单|View original roster
 从当前课程授权班级中选择，发布后仅所选学生收到任务。|Select from authorized classes for this course. Only selected students will receive the task.
 全选班级|Select entire class
 全选筛选结果|Select all results
@@ -2135,6 +2406,7 @@ AI 辅助验收|AI review assistant
 账户类型|Account type
 账户数量|Number of accounts
 账户余额合计|Total account balance
+本页余额合计|Current page balance
 账户余额已初始化。|Account balance has been initialized.
 这里用于讲解错题和回看资料；课程自测请使用上方「开始课程自测」。|This is used to explain wrong questions and review materials; for course self-test, please use the "Start Course Self-Assessment" above.
 这条回复没有可整理的题目|There are no topics to organize for this reply
@@ -2333,4 +2605,149 @@ Token 费率待完善|Token rate needs to be improved
 请先处理页面顶部的存储提示，再重试。|Resolve the storage warning at the top of the page before retrying.
 保存失败，请检查浏览器存储空间。|Could not save. Check your browser storage.
 时间未知|Time unknown
+知识图谱|Knowledge graph
+正在加载图谱…|Loading graph…
+章节|Chapter
+教材|Textbook
+关键词|Keyword
+提及|Mentions
+考查|Assesses
+包含|Contains
+所属|Part of
+考查来源|Assessed in
+提及此词|Mentioned in
+关闭知识图谱|Close knowledge graph
+暂无可展示的资料|No materials to display
+课程添加资料或发布自测题后，知识点和资料会显示在这里。|Course materials and topics will appear here as materials or practice questions are published.
+此处仅展示已启用且当前可访问的资料。|Only enabled materials you can access appear here.
+知识关系图|Knowledge relationships
+放大图谱|Zoom in
+缩小图谱|Zoom out
+适应画布|Fit to view
+实线表示从属关系，虚线连接已发布自测题考查的知识点。|Solid lines show hierarchy. Dashed lines link topics assessed by published practice questions.
+实线连接库内资料，虚线连接标题和正文节选中提及的关键词。|Solid lines link materials to the library. Dashed lines link keywords from titles and text excerpts.
+节点详情|Node details
+搜索图谱节点|Search nodes
+没有匹配的节点，请更换关键词。|No matching nodes. Try a different term.
+返回中心|Back to center
+未上传原文|Original file not uploaded
+针对性自测|Practice this topic
+从关键词添加|Add from keywords
+从题库添加|Add from the question bank
+关联来源|Linked source
+不关联来源|No linked source
+依赖|Dependency
+保存后，本教学班的师生可以查看。|Once saved, this graph is visible to students and teachers in this class.
+保存图谱|Save graph
+先修|Prerequisite
+先修表示学习顺序，依赖表示后续知识需要用到前者。|A prerequisite sets the learning order. A dependency means the later topic uses the earlier one.
+先添加知识点|Add a topic to get started
+关系管理|Relationships
+关系类型|Relationship type
+只有你可以管理和查看此图谱。|Only you can view and manage this graph.
+后续知识点|Later topic
+图谱沿用官方知识库的公开范围。|This graph follows the visibility of its official knowledge base.
+基础知识点|Foundation topic
+新增关系|Add relationship
+新增知识点|Add topic
+添加后可独立改名、编写说明和设置关系。来源变化时保留知识点。|Once added, a topic can be renamed, described and linked. It remains when its source changes.
+知识点关系|Topic relationships
+知识点名称|Topic name
+知识点管理|Topics
+知识点说明|Topic description
+确定|Confirm
+管理图谱|Manage graph
+导出图谱|Export graph
+箭头从基础知识点指向后续知识点。|Arrows point from a foundation topic to a topic that builds on it.
+编辑关系|Edit relationship
+编辑知识点|Edit topic
+至少两个知识点可以建立关系。|Add at least two topics to create a relationship.
+请先在知识点管理中添加至少两个知识点。|Add at least two topics under Topics first.
+还没有关系。选择基础知识点和后续知识点即可连接。|No links yet. Choose a foundation and a later topic to connect them.
+退出编辑|Exit editor
+先修与依赖|Prerequisites & dependencies
+全部关系|All links
+参考学习顺序|Suggested study order
+全部知识点|All topics
+可添加知识点，设置先修和依赖关系。|Add topics and define prerequisites and dependencies.
+图谱已保存|Graph saved
+学习路径|Learning path
+放弃尚未保存的图谱修改？|Discard unsaved changes to this graph?
+暂未设置先修或依赖关系。|No prerequisites or dependencies have been set.
+先修知识|Prerequisite
+依赖的知识|Depends on
+后续知识|Prerequisite for
+依赖此知识的节点|Required by
+添加|Add
+请填写实体名称，最多 100 字。|Enter a topic name using up to 100 characters.
+实体说明最多 500 字。|Use up to 500 characters for the description.
+关键词不能为空，最多 24 字。|Enter a keyword using up to 24 characters.
+自测题绑定格式无效。|The practice question reference is invalid.
+知识图谱数据格式无效。|Invalid graph data.
+实体编号重复。|Duplicate topic ID.
+实体名称重复。|A topic with this name already exists.
+同一关键词只能绑定一次。|This keyword is already linked to a topic.
+同一道自测题只能绑定一次。|This question is already linked to a topic.
+关系编号重复。|Duplicate relationship ID.
+关系两端必须是当前图谱中的实体。|Both topics must be part of this graph.
+不能将实体关联到自身。|A topic cannot link to itself.
+相同方向的两个实体之间只能有一条关系。|These topics are already linked in this direction.
+先修和依赖关系不能形成循环。|Prerequisites and dependencies cannot form a cycle.
+仅知识库图谱可以绑定关键词。|Only knowledge base graphs can link to keywords.
+仅课程知识图谱可以绑定自测题。|Only course graphs can link to practice questions.
+自测题已失效或知识点不匹配，请重新选择。|This question is unavailable or its topic has changed. Choose another question.
+当前无权管理此知识图谱。|You cannot manage this graph.
+已保存的知识图谱数据异常，请先备份原始数据。|The stored graph is invalid. Back up the original data first.
+知识图谱已更新，请重新打开后编辑。|This graph has changed. Reopen it before editing.
+实体名称、说明或关键词包含不允许公开发布的内容。|The name, description or keyword contains content that cannot be published.
+记录读取失败。|Could not read the records.
+记录导出失败。|Could not export the records.
+CSV 名单预览|CSV roster preview
+批量导入|Bulk import
+上传名单|Upload roster
+上传名单，一次创建多位教师或学生，并可同时关联班级。|Upload a roster to create multiple teacher or student accounts and assign classes at once.
+下级组织|Suborganization
+下载 CSV 模板|Download CSV template
+仅导入有效账号|Only valid accounts will be imported
+仅预览前 12 行，共|Previewing the first 12 of
+关联班级（可多选）|Assign classes (select multiple)
+关闭后将清除当前导入名单，确定关闭？|Closing will clear the current roster. Close anyway?
+关闭批量新增|Close bulk account creation
+可导入|Ready to import
+名单内容|Roster data
+名单字段|Roster fields
+名单字段说明|Roster field guidance
+名学生|students
+姓名,手机号,学号,入学年份,专业方向|Name,Phone,Student Number,Admission Year,Major
+姓名,手机号,工号,职称|Name,Phone,Employee Number,Title
+姓名、手机号|Name and phone number
+学号、入学年份、专业方向|Student number, admission year, major
+学生将加入所选班级；教师将获得所选班级及其课程的授课权限。|Students will join selected classes; teachers will receive teaching access to those classes and their courses.
+学生或教师选择对应身份，进入“验证码”登录，输入名单中的手机号，获取验证码后填写|Students or teachers should choose their role, select code sign-in, enter a roster phone number, request a code, and enter it
+导入后即可登录：|Sign in after import:
+导入预览|Import preview
+工号、职称|Employee number, title
+当前组织|Current organization
+必填：|Required:
+批量新增用户|Bulk add users
+批量新增账号|Bulk add accounts
+批量账号 CSV 内容|Bulk account CSV content
+检查结果|Validation
+模板只有表头，不含示例账号；请保留表头并从第二行开始填写，每行一位账号。|The template contains headers only. Keep the headers, start entering data on the second row, and use one row per account.
+用户管理 · 批量开通|User management · Bulk onboarding
+示例仅供参考，请替换为真实名单；账号编号由系统生成，组织和班级在本窗口单独设置。|This is an example only. Replace it with your roster. Account IDs are generated automatically; set the organization and classes separately in this dialog.
+等待导入名单|Waiting for roster
+行。|rows.
+账号类型|Account type
+选填：|Optional:
+（本地测试码，120 秒有效）。当前不会发送短信或生成个人激活链接；正式开放注册需接入短信或校园统一认证。|This local test code is valid for 120 seconds. No SMS or personal activation link is sent. Production registration requires SMS or campus SSO.
+正在读取资料正文…|Reading the full material…
+原产物已变化，请保留当前草稿并重新核对后保存。|The original artifact has changed. Keep your current draft and review the changes before saving.
+原教案已更新，但本标签页仍有未保存草稿。是否恢复草稿并核对后再保存？|The original lesson plan has been updated, but this tab has an unsaved draft. Restore the draft and review it before saving?
+课程数据已变化，请重新发送。|The course data has changed. Send your message again.
+内容与知识库现有条目重复，或目标知识库已不可用。|This content duplicates an existing entry, or the selected knowledge base is no longer available.
+学生点击后会直接发起课堂答疑；编辑仅保存草稿，点击同步后学生才能看到更新。|Students can click a question to start course Q&A. Edits are saved as drafts; sync to make them visible to students.
+教师可修改；完整填写并同步后才发布到学生端“试试这样问”|Instructors can edit these questions. Complete all fields and sync to publish them in the student portal under “Try asking”.
+整理后的内容保存为分身知识库条目，原对话保持不变。平台模型和积分规则沿用普通对话。|The edited content is saved as an avatar knowledge base entry. The original conversation is unchanged. Standard chat model and points rules apply.
+整理后的回复已保存到分身知识库，原聊天记录未修改。|The edited reply has been saved to the avatar knowledge base. The original chat history is unchanged.
 `;

@@ -14,11 +14,26 @@ export const demoMaterialAssets=(materials:string[]):Record<string,MaterialAsset
 export function cleanMaterialAssets(materials:string[],assets?:Record<string,MaterialAsset>){
  return Object.fromEntries(materials.flatMap(n=>{const a=assets&&Object.hasOwn(assets,n)?assets[n]:undefined;return a&&fileKind(n)===a.kind&&typeof a.id==='string'&&a.id.length<=100?[[n,a]]:[]}));
 }
-export function matchDocumentSections(items:{material:string;assetId:string;sections:DocumentSection[]}[],question:string):DocumentHit|undefined{
- const q=question.trim().toLowerCase().replace(/[？?。！!，,]/g,'');if(q.length<2)return;
+export function documentMatcher(question:string){
+ const q=question.trim().toLowerCase().replace(/[？?。！!，,]/g,'');
  const words=[...new Set(q.match(/[a-z0-9]{3,}|[\u3400-\u9fff]{2,}/g)||[])];
  const chars=words.flatMap(w=>/[\u3400-\u9fff]/.test(w)?Array.from({length:Math.max(0,w.length-1)},(_,i)=>w.slice(i,i+2)): [w]);
  let best:DocumentHit|undefined,score=0;
- for(const item of items)for(const section of item.sections){const blocks=section.text.split(/\n+/).filter(x=>x.trim());for(const block of blocks){const value=block.toLowerCase(),n=value.includes(q)?100:chars.filter(x=>value.includes(x)).length;if(n>score){score=n;best={material:item.material,assetId:item.assetId,label:section.label,excerpt:block.slice(0,800)}}}}
- return score>0?best:undefined;
+ return {
+  terms:q.length>=2?[q,...chars]:[],
+  add(material:string,assetId:string,label:string,text:string){
+   if(q.length<2)return;
+   for(const block of text.split(/\n+/)){
+    if(!block.trim())continue;
+    const value=block.toLowerCase(),n=value.includes(q)?100:chars.filter(x=>value.includes(x)).length;
+    if(n>score){score=n;best={material,assetId,label,excerpt:block.slice(0,800)}}
+   }
+  },
+  hit:()=>best
+ };
+}
+export function matchDocumentSections(items:{material:string;assetId:string;sections:DocumentSection[]}[],question:string):DocumentHit|undefined{
+ const matcher=documentMatcher(question);
+ for(const {material,assetId,sections} of items)for(const {label,text} of sections)matcher.add(material,assetId,label,text);
+ return matcher.hit();
 }

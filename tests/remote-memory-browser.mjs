@@ -23,10 +23,19 @@ let browser;
 const btn=(p,name)=>p.getByRole('button',{name,exact:true});
 async function open(actor,page){
  const p=await browser.newPage();pages.push(p);p.setDefaultTimeout(14000);p.on('pageerror',e=>errors.push(e.message));
+ // A cold Vite module graph can outlive the budget for a single UI action.
+ p.setDefaultNavigationTimeout(60000);
  await p.context().addCookies([{url:origin,name:'skill_session',value:token(actor.role,actor.sub,actor.permissions),httpOnly:true}]);
- await p.goto(origin);
- await p.evaluate(({store,id})=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2',id)},{store,id:actor.sub});
- await p.goto(origin+'/#/'+actor.role+'/'+page);await p.reload();return p;
+ // Enter the actor's page in one navigation so reload cannot interrupt import('./main').
+ await p.addInitScript(({store,id})=>{
+  if(localStorage.getItem('digital-avatar-demo-v2')!==null)return;
+  localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));
+  sessionStorage.setItem('digital-avatar-session-v2',id);
+ },{store,id:actor.sub});
+ await p.goto(origin+'/#/'+actor.role+'/'+page,{waitUntil:'domcontentloaded'});
+ await btn(p,'退出登录').waitFor({timeout:30000});
+ assert.equal(await p.evaluate(()=>sessionStorage.getItem('digital-avatar-session-v2')),actor.sub);
+ return p;
 }
 try{
  await web.listen();browser=await chromium.launch();
@@ -66,4 +75,4 @@ try{
  await a.reload();await btn(a,'申请查看').waitFor();
  assert.deepEqual(errors,[]);
 } catch(e){for(const p of pages)console.log((await p.locator('body').innerText()).slice(-420));console.log(errors);throw e}
-finally{await browser?.close();await web.close()}
+finally{await browser?.close();await web.close();await f.close()}

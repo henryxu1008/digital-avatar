@@ -1,9 +1,11 @@
 import type {PoolClient} from 'pg';
-import type {QuestionSource} from '../../shared/assignment-rules.ts';
+import type {PaperSource} from '../../shared/assignment-rules.ts';
 import type {InterveneInput,InterventionCommand,Receipt} from '../../shared/teaching-api.ts';
 import {fail,type Actor} from './context.ts';
 import {activeStudentIds,authorizeCourse,type CourseRow} from './db.ts';
 import {authorizeIntervention} from './intervention-read.ts';
+import {prepareAlertIntervention} from './alert-commands.ts';
+import {checkRetestDisclosure} from './disclosure.ts';
 import {appendQuizAttempt,practiceQuestion} from './learning-commands.ts';
 
 type Step=Exclude<InterventionCommand,{kind:'intervene'}>;
@@ -46,14 +48,16 @@ async function send(client:PoolClient,teacherId:string,course:CourseRow,body:Int
   if(!current.rowCount)fail(409,'学习资料已变更或停用，请刷新后核对。');
  }
  const q=quiz?await practiceQuestion(client,courseId,quiz.id,quiz.version):undefined;
+ if(q)await checkRetestDisclosure(client,courseId,q);
+ const link=await prepareAlertIntervention(client,course,body);
  // One statement establishes the publication and every recipient's baseline
  // from the same snapshot. A conflicting parent rolls back the entire batch.
- const inserted=await client.query(`
+ const inserted=await client.query<{id:string}>(`
   WITH publication AS (
    INSERT INTO teaching.intervention_batches
     (id,course_id,teacher_id,whole_class,kind,message,resource_id,resource_version,
-     question_id,question_version,question,options,correct,explanation,point,material)
-   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16)
+     question_id,question_version,question,options,correct,explanation,point,material,definition)
+   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$19::jsonb)
    ON CONFLICT (id) DO NOTHING RETURNING id,course_id,question_id,question_version
   )
   INSERT INTO teaching.interventions(id,course_id,batch_id,student_id,parent_id,baseline_id)
@@ -65,11 +69,12 @@ async function send(client:PoolClient,teacherId:string,course:CourseRow,body:Int
     AND a.question_id=b.question_id AND a.version=b.question_version
    ORDER BY a.revision DESC LIMIT 1
   ) baseline ON true
-  ON CONFLICT (parent_id) DO NOTHING`,
+  ON CONFLICT (parent_id) DO NOTHING RETURNING id`,
   [interventionId,courseId,teacherId,wholeClass===true,body.kind,body.message,resource?.id??null,resource?.version??null,
-   q?.id??null,q?.version??null,q?.question??null,q?JSON.stringify(q.options):null,q?.correct??null,
-   q?.explanation??null,q?.point??null,q?.material??null,students,parentId??null]);
+   q?.id??null,q?.version??null,q?.question??null,q&&!q.definition?JSON.stringify(q.options):null,q?.definition?null:q?.correct??null,
+   q?.explanation??null,q?.point??null,q?.material??null,students,parentId??null,q?.definition?JSON.stringify(q.definition):null]);
  if(inserted.rowCount!==students.length)fail(409,'干预或后续跟进已经发送，请刷新后核对。');
+ if(link)await link(teacherId,inserted.rows[0].id);
  return {courseId,learningId:interventionId,revision:1};
 }
 
@@ -104,15 +109,14 @@ async function advance(client:PoolClient,studentId:string,command:Step){
  }else if(command.kind==='retest'){
   // Lock this item before adding a new attempt. Neither an ordinary practice
   // result nor a previous retest can be supplied as evidence for this item.
-  const {rows:[q]}=await client.query<QuestionSource>(`
-   SELECT b.question_id AS id,b.question_version AS version,b.question,b.options,b.correct,b.explanation,b.point,b.material
+  const {rows:[q]}=await client.query<PaperSource>(`
+   SELECT b.question_id AS id,b.question_version AS version,b.question,b.options,b.correct,b.explanation,b.point,b.material,b.definition
    FROM teaching.interventions i JOIN teaching.intervention_batches b ON b.id=i.batch_id
    WHERE i.id=$1 AND i.course_id=$2 AND i.student_id=$3 AND i.revision=$4 AND i.learned_at IS NOT NULL
     AND b.question_id IS NOT NULL AND i.attempt_id IS NULL AND i.feedback_at IS NULL
    FOR NO KEY UPDATE OF i`,key);
   if(!q)fail(409,'请在确认学习后完成指定复测，并核对当前进度。');
-  const {selected,expectedAttemptRevision}=command.body;
-  const attempt=await appendQuizAttempt(client,studentId,courseId,q,selected,expectedAttemptRevision);
+  const attempt=await appendQuizAttempt(client,studentId,courseId,q,command.body,command.body.expectedAttemptRevision);
   updated=await client.query<Revision>(`
    UPDATE teaching.interventions SET attempt_id=$5,revision=revision+1
    WHERE id=$1 AND course_id=$2 AND student_id=$3 AND revision=$4 AND attempt_id IS NULL

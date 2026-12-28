@@ -72,3 +72,29 @@ test('experiment retries stay bound to the original submission even for identica
  assert.equal(read().id,pending.id);
  assert.equal(read().attempt,2);
 });
+
+test('a lesson continuation binds the exact context to its receipt and cannot silently change on retry',async()=>{
+ const {storage,request,read}=fixture();clearTeachingRequest(storage,request);
+ const prompt='按建议继续完善资料';
+ const turn={...request,mode:'备课',question:prompt,prompt,qaRequest:undefined,
+  prepDraft:{lessonDraft:'学生资料',review:'核对结果'},
+  coverageScope:{fileCount:1,sectionCount:1,totalChunks:2,sentChunks:1,exhaustive:false},
+  recentContext:[{question:'上次问题',answer:'上次回答',continueRequested:true}]};
+ reserveTeachingRequest(storage,turn,3,null,1000);
+ const pending=read(),encoded=teachingInput(turn),input=JSON.parse(encoded);
+ assert.equal(input.sources[0].material,'资料1');
+ assert.equal(input.currentLessonDraft,turn.prepDraft.lessonDraft);
+ assert.equal(input.previousReview,turn.prepDraft.review);
+ assert.deepEqual(input.coverageScope,turn.coverageScope);
+ assert.deepEqual(input.recentContext,turn.recentContext);
+ const query=await teachingReceiptQuery(pending);
+ assert.equal(query.digest,createHash('sha256').update(JSON.stringify(['course-ai-teaching',9,3,1,encoded])).digest('hex'));
+ assert.ok(!JSON.stringify(query).includes('学生资料'));
+ for(const patch of [{recentContext:[]},{coverageScope:undefined},{prepDraft:{review:'已更新'}}]){
+  const changed={...pending,...patch};
+  assert.notEqual((await teachingReceiptQuery(changed)).digest,query.digest);
+  assert.throws(()=>reserveTeachingRequest(storage,changed,3,pending,1010),/已变化/);
+ }
+ const insight={...request,mode:'学情分析',hits:[],studyInsightData:{sampleSize:3}};
+ assert.deepEqual(JSON.parse(teachingInput(insight)).studyInsightData,insight.studyInsightData);
+});

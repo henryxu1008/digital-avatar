@@ -1,7 +1,7 @@
 import type {Store,User} from './identity';
 import {activeUser,audit} from './identity';
 import type {TrainingProduct} from './training-commerce';
-import type {MarketEntry,MarketConversation} from './market-conversations';
+import type {MarketEntry,MarketConversation,ServiceRetrieval} from './market-conversations';
 import {canManageAdminPage} from './admin-roles';
 import {grsaiMarketModels,grsaiMarketMessages} from './grsai-market';
 import {modelConnection} from './model-connection';
@@ -23,8 +23,8 @@ export function serviceReviewTestQuote(s:Store,reviewer:User,owner:User,product:
  return {entry,avatar,model,connection,rates,signature:JSON.stringify([product.id,product.updatedAt,model.id,model.name,connection,rates])};
 }
 
-export function serviceReviewTestMessages(s:Store,entry:MarketEntry,reviewer:User,question:string,history:MarketConversation,modelId:number){
- return grsaiMarketMessages(s,entry,reviewer.id,question,'课堂答疑',history,undefined,undefined,modelId);
+export function serviceReviewTestMessages(s:Store,entry:MarketEntry,reviewer:User,question:string,history:MarketConversation,modelId:number,retrieval?:ServiceRetrieval){
+ return grsaiMarketMessages(s,entry,reviewer.id,question,'课堂答疑',history,undefined,undefined,modelId,retrieval);
 }
 
 export function settleServiceReviewTest(s:Store,reviewer:User,owner:User,product:TrainingProduct,question:string,signature:string,id:string,result:GrsaiResult){

@@ -3,8 +3,10 @@ import {activeUser} from '../src/identity.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor} from '../src/training-commerce.ts';
-import {spawn} from 'node:child_process';
+import {startDemoServer,openDemoPage} from './demo-vite.mjs';
+import {pagePath} from '../src/semantic-paths.ts';
 import {chromium} from 'playwright';
+import {waitForStored} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 
 let store=seedStore();
@@ -18,10 +20,9 @@ store=changeTrainingProduct(store,teacher,id,'submit');
 store=reviewTrainingProduct(store,admin,teacher.id,id,true,'通过');
 const localModel=store.models.find(m=>m.enabled)||store.models[0];
 localModel.name='composer-local-test';localModel.provider='local';localModel.connection={kind:'ollama',endpoint:'http://127.0.0.1:11434'};localModel.pointRates={inputRate:'1',outputRate:'2'};localModel.inputs=['text'];localModel.outputs=['text'];localModel.tasks=['chat'];
-const origin='http://127.0.0.1:4362',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4362','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('conversation-composer'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage();
  let acceptDialogs=true;page.on('dialog',d=>acceptDialogs?d.accept():d.dismiss());
  await page.addInitScript(()=>{
@@ -30,12 +31,10 @@ try{
    stop(){this.onend?.()} abort(){this.onend?.()}
   };
  });
- await page.goto(origin);
  await page.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{modelId:localModel.id,model:localModel.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'ollama',endpoint:'http://127.0.0.1:11434'}]}:{text:'测试回复。',inputTokens:2,outputTokens:3,model:localModel.name}})});
- await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','S001')},store);
- await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习驾驶仓'));await page.reload();
+ await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  const workspace=page.locator('.conversation-home'), composer=workspace.locator('.chat-new-compose');
- await composer.waitFor();
+ await openDemoPage(page,origin+pagePath('学生端','学习驾驶仓'),composer,{key:'digital-avatar-demo-v2',store});
  if(process.env.COMPOSER_SCREENSHOT)await composer.screenshot({path:process.env.COMPOSER_SCREENSHOT});
  assert.equal(await composer.getByRole('button',{name:'发送',exact:true}).isDisabled(),true);
  await composer.locator('input[type=file]').setInputFiles({name:'bad.exe',mimeType:'application/octet-stream',buffer:Buffer.from('bad')});
@@ -58,7 +57,7 @@ try{
  if(process.env.COMPOSER_ACTIVE_SCREENSHOT)await active.screenshot({path:process.env.COMPOSER_ACTIVE_SCREENSHOT});
  await active.getByRole('button',{name:'发送',exact:true}).click();
  await workspace.getByText('语音问题',{exact:true}).first().waitFor();
- await page.waitForFunction(()=>JSON.stringify(JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).marketConversations||[]).includes('notes.txt'));
+ await waitForStored(page,s=>JSON.stringify(s.marketConversations||[]).includes('notes.txt'));
  await workspace.getByRole('button',{name:'新建会话'}).click();
  await composer.waitFor();
  assert.equal(await composer.getByLabel('会话消息').inputValue(),'');
@@ -78,4 +77,4 @@ try{
  await workspace.locator('.chat-session-open').first().click();
  await workspace.locator('.market-compose').waitFor();
  console.log('Voice, attachment validation, draft transfer and new conversation browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

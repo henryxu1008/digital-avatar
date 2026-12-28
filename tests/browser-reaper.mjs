@@ -1,0 +1,30 @@
+import {once} from 'node:events';
+
+export const browserShardFlag='--browser-shard';
+const request='teaching:prepare-database';
+
+// Testcontainers shares Ryuk across processes. Keep the runner connected until
+// the last suite exits, or Docker can remove its network interface during a
+// later Chromium navigation. Only a real database fixture requests Docker.
+export function keepBrowserReaper(child){
+ child.on('message',async message=>{
+  if(message!==request)return;
+  let ready=false;
+  try{
+   const {getContainerRuntimeClient,getReaper}=await import('testcontainers');
+   await getReaper(await getContainerRuntimeClient());
+   ready=true;
+  }catch(error){console.error('Browser shard could not start Testcontainers',error)}
+  if(child.connected)child.send({type:request,ready});
+ });
+}
+
+// Start the parent connection first, so even a short-lived child can safely
+// stop its own PostgreSQL container. Direct test runs have no shard parent.
+export async function prepareBrowserDatabase(){
+ if(!process.send||!process.argv.includes(browserShardFlag))return;
+ const reply=once(process,'message');
+ process.send(request);
+ const [message]=await reply;
+ if(message?.type!==request||!message.ready)throw Error('Browser shard Testcontainers startup failed');
+}

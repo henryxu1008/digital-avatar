@@ -1,6 +1,8 @@
 import type {Model,Store,User} from './identity';
 import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
 import type {GrsaiMessage,GrsaiResult} from './grsai-client';
+import type {TeachingMode} from './teaching-intelligence';
+import type {DocumentHit} from './course-file-meta';
 import {courseIds} from './identity';
 import {currentExperimentQuestion} from './experiment-review';
 import {courseAIConfig,courseAIGateway} from './course-ai-gateway';
@@ -8,6 +10,17 @@ import {studentModelReady} from './student-ai-client';
 import {isLocalConnection,modelConnection,requestModelConnection} from './model-connection';
 import type {TeachingRequest,PendingTeachingRequest} from './teaching-turn-recovery';
 import {reserveTeachingRequest,teachingInput,teachingReceiptQuery,withTeachingLock} from './teaching-turn-recovery';
+import {lessonRepair,normalizeTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';
+async function repairLessonIntegrity(result:GrsaiResult,connection:NonNullable<ReturnType<typeof modelConnection>>,model:Model,mode:TeachingMode,question:string,hits:DocumentHit[],signal:AbortSignal):Promise<GrsaiResult>{
+ const normalized=normalizeTeachingOutput(result.text,hits.length,mode,question);
+ if(!normalized||teachingOutputIssue(normalized,hits.length,mode,question)!=='lesson-dangling-amount')return result;
+ const sources=hits.map((hit,index)=>({id:'D'+(index+1),material:hit.material,section:hit.label,text:hit.excerpt}));
+ const {repairSystem,repairInput,repairTokens,applyRepair}=lessonRepair(normalized,sources,mode,question);
+ const repaired=await requestModelConnection(connection,model.name,'',[{role:'system',content:repairSystem},{role:'user',content:repairInput}],signal,true,undefined,repairTokens);
+ let corrected;
+ try{corrected=applyRepair(repaired.text)}catch{throw Error('学生资料中的数值或计算说明不完整，自动校对未能完成。请重新生成或编辑后再保存。')}
+ return {...repaired,text:corrected,inputTokens:result.inputTokens+repaired.inputTokens,outputTokens:result.outputTokens+repaired.outputTokens};
+}
 
 export async function lookupTeachingReceipt(request:PendingTeachingRequest,signal:AbortSignal){
  const query=await teachingReceiptQuery(request);
@@ -29,16 +42,26 @@ export async function requestTeachingAI(store:Store,user:User,model:Model,reques
  if(request.mode==='实验验收'&&(request.hits.length||request.question!==request.prompt||
   !currentExperimentQuestion(store,user,courseId,request.experiment,request.prompt)))throw Error('实验提交或课程权限已变化，请重新核对。');
  assertCurrent();
- if(!retry&&import.meta.env.DEV&&isLocalConnection(connection))
-  return requestModelConnection(connection,model.name,'',messages,signal,true);
+ if(!retry&&import.meta.env.DEV&&isLocalConnection(connection)){
+  const result=await requestModelConnection(connection,model.name,'',messages,signal,true,undefined,4096);
+  return repairLessonIntegrity(result,connection,model,request.mode,request.prompt,request.hits,signal);
+ }
  const config=await courseAIConfig(model.id,signal);
  if(!studentModelReady(model,config)||!config)throw Error('平台模型未发布或配置已变更，请联系管理员。');
- const input=teachingInput(request);
+ // Persist exactly the recent context approved for this turn. A receipt lookup
+ // must reproduce the original digest even if course history has changed.
+ const last=messages.at(-1);
+ let recentContext;
+ if(last?.role==='user'&&last.content.trimStart().startsWith('{')){
+  try{recentContext=JSON.parse(last.content)?.recentContext}catch{/* Legacy plain-text turns have no structured history. */}
+ }
+ const pending=Array.isArray(recentContext)?{...request,recentContext:recentContext.slice(-3)}:request;
+ const input=teachingInput(pending);
  await withTeachingLock(user.id,courseId,()=>{
   signal.throwIfAborted();
   assertCurrent();
-  reserveTeachingRequest(localStorage,request,config.revision,retry);
+  reserveTeachingRequest(localStorage,pending,config.revision,retry);
  });
  return courseAIGateway<GrsaiResult>('course-ai-teaching',{modelId:model.id,revision:config.revision,courseId,id,input,
-  ...(import.meta.env.DEV?{localDemoCourseIds:courseIds(store,user)}:{})},signal);
+  ...(import.meta.env.DEV?{localDemoCourseIds:courseIds(store,user)}:{})},signal,{beforeSend:async()=>assertCurrent()});
 }

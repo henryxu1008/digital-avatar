@@ -29,6 +29,16 @@ const day=86400000;
 export function openMemory(file,issuer,audience){
  if(file!==':memory:')mkdirSync(dirname(file),{recursive:true,mode:0o700});
  const db=new DatabaseSync(file);
+ try{
+  return Object.assign(memoryService(db,issuer,audience),{close:()=>db.close()});
+ }catch(error){
+  // Initialization can reject an existing database from another identity realm.
+  db.close();
+  throw error;
+ }
+}
+
+function memoryService(db,issuer,audience){
  db.exec(`
  PRAGMA foreign_keys=ON;
  PRAGMA busy_timeout=3000;

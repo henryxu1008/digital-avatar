@@ -1,3 +1,4 @@
+import {readPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -61,7 +62,7 @@ try{
  assert.equal(await studio.getByRole('button',{name:'references/example.txt'}).count(),0);
  await studio.getByRole('button',{name:'保存技能'}).click();
  await page.getByRole('button',{name:'查看技能 案例分析助手'}).waitFor();
- const savedPackage=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).personal.T001.skills.find(s=>s.name==='案例分析助手')?.skillPackage);
+ const savedPackage=(await readPersistedStore(page)).personal.T001.skills.find(s=>s.name==='案例分析助手')?.skillPackage;
  assert.ok(savedPackage?.files.some(f=>f.path==='references/guide.md'&&f.content==='先核对事实。'));
  await page.getByRole('button',{name:'创建技能'}).click();
  studio=page.locator('.personal-skill-studio');

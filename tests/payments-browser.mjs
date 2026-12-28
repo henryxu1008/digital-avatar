@@ -1,12 +1,11 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
-const origin='http://127.0.0.1:4267';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4267','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('payments');
+const {origin}=server;
 let browser;
 try{
- for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch();const p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin+'/#/visitor');
@@ -30,4 +29,4 @@ try{
  await btn('充值订单').click();
  await p.getByRole('cell',{name:'已到账',exact:true}).waitFor();assert.deepEqual(errors,[]);
  console.log('Payment browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

@@ -1,3 +1,4 @@
+import {reference} from './learning-summary.ts';
 import type {Store} from './identity.ts';
 
 export type KnowledgeIndexStatus='无资料'|'已停用'|'需处理'|'可检索';
@@ -8,13 +9,14 @@ export function knowledgeOperationsRows(store:Store){
   for(const e of k.entries){
    const type=e.asset?.kind.toUpperCase()||'手动录入';
    types.set(type,(types.get(type)||0)+1);
-   segments+=(e.sections||[]).filter(s=>s.text.trim()).length;
+   const count=reference(e)?.sections??(e.sections||[]).filter(s=>s.text.trim()).length;
+   segments+=count;
    hits+=e.hitCount||0;
-   const hasText=!!e.content?.trim()||!!e.sections?.some(s=>s.text.trim());
+   const hasText=!!reference(e)?.length||!!e.content?.trim()||!!count;
    if(hasText)repairable=true;
    if(!k.enabled||!e.enabled)continue;
    if(!hasText){reasons.add('缺少可检索文本');continue}
-   if(!e.sections?.some(s=>s.text.trim())){reasons.add('缺少本地文本分段');continue}
+   if(!count){reasons.add('缺少本地文本分段');continue}
    available++;
    if(e.indexLimited)reasons.add('部分内容未解析');
   }

@@ -1,12 +1,16 @@
+import {productReference} from './directory-state.ts';
+import {reference,textId} from './learning-summary.ts';
+import {rankDocuments} from './knowledge-rank.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,audit} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {MaterialAsset,DocumentSection} from './course-file-meta.ts';
 import {splitKnowledgeSections} from './personal-knowledge.ts';
-import {contentBlocked} from './content-safety.ts';
+import {knowledgeBlocked} from './knowledge-policy.ts';
+import {withoutKnowledgeRef} from './personal-knowledge.ts';
 
 export type OfficialKnowledgeEntry={id:string;title:string;content:string;sections:DocumentSection[];asset?:MaterialAsset;enabled:boolean;createdAt:string;updatedAt:string;updatedBy:string;hitCount:number;indexLimited?:boolean};
-export type OfficialKnowledge={id:string;name:string;intro:string;visibility:'公开使用'|'内部使用';enabled:boolean;entries:OfficialKnowledgeEntry[];createdAt:string;updatedAt:string;updatedBy:string;indexRebuiltAt?:string};
+export type OfficialKnowledge={id:string;name:string;intro:string;visibility:'公开使用'|'内部使用';enabled:boolean;entries:OfficialKnowledgeEntry[];createdAt:string;updatedAt:string;updatedBy:string;indexRebuiltAt?:string;knowledgeModel?:import('./knowledge-model.ts').KnowledgeModel};
 const allowed=(s:Store,u:User)=>canManageAdminPage(s,u,'知识库治理');
 const now=()=>new Date().toISOString();
 function rebuildSections(e:{content:string;sections?:DocumentSection[]}):DocumentSection[]{
@@ -24,9 +28,11 @@ export function saveOfficialKnowledge(s:Store,u:User,d:{id?:string;name:string;i
  const time=now(),item:OfficialKnowledge={...old,id:old?.id||crypto.randomUUID(),name,intro:d.intro.trim(),visibility:d.visibility,enabled:d.enabled,entries:old?.entries||[],createdAt:old?.createdAt||time,updatedAt:time,updatedBy:actor.id};
  return write(s,actor,old?rows.map(k=>k.id===old.id?item:k):[item,...rows],(old?'编辑':'创建')+'官方知识库 '+name);
 }
-export function changeOfficialEntry(s:Store,u:User,baseId:string,action:{type:'add';title:string;sections:DocumentSection[];asset?:MaterialAsset;indexLimited?:boolean}|{type:'replace';id:string;sections:DocumentSection[];asset:MaterialAsset;indexLimited?:boolean}|{type:'edit';id:string;title:string;content:string}|{type:'toggle'|'remove';id:string}|{type:'repair';id?:string}):Store{
+export function changeOfficialEntry(s:Store,u:User,baseId:string,action:{type:'add';title:string;sections:DocumentSection[];asset?:MaterialAsset;indexLimited?:boolean}|{type:'replace';id:string;sections:DocumentSection[];asset:MaterialAsset;indexLimited?:boolean}|{type:'edit';id:string;title:string;content:string}|{type:'toggle'|'remove';id:string}|{type:'repair';id?:string;batch?:OfficialKnowledgeEntry[];more?:boolean}):Store{
  const actor=activeUser(s,u.id),base=s.officialKnowledge?.find(k=>k.id===baseId);if(!actor||!allowed(s,actor)||!base)return s;
- let entries=base.entries;const time=now();
+ let entries=base.entries;
+ const previous='id' in action&&entries.find(e=>e.id===action.id);
+ const time=new Date(Math.max(Date.now(),previous?(Date.parse(previous.updatedAt)||0)+1:0)).toISOString();
  if(action.type==='add'){
   const title=action.title.trim(),content=action.sections.map(x=>x.text.trim()).filter(Boolean).join('\n');
   if(!title||title.length>200||!content||content.length>100000||entries.some(e=>e.title===title))return s;
@@ -34,14 +40,29 @@ export function changeOfficialEntry(s:Store,u:User,baseId:string,action:{type:'a
  }else if(action.type==='replace'){
   const old=entries.find(e=>e.id===action.id),content=action.sections.map(x=>x.text.trim()).filter(Boolean).join('\n');
   if(!old?.asset||old.asset.kind!==action.asset.kind||!content||content.length>100000)return s;
-  entries=entries.map(e=>e.id===old.id?{...e,asset:action.asset,content,sections:splitKnowledgeSections(action.sections),indexLimited:action.indexLimited,updatedAt:time,updatedBy:actor.id}:e);
+  entries=entries.map(e=>e.id===old.id?{...withoutKnowledgeRef(e),asset:action.asset,content,sections:splitKnowledgeSections(action.sections),indexLimited:action.indexLimited,updatedAt:time,updatedBy:actor.id}:e);
  }else if(action.type==='edit'){
   const title=action.title.trim(),content=action.content.trim(),old=entries.find(e=>e.id===action.id);
   if(!old||old.asset||!title||title.length>200||!content||content.length>100000||entries.some(e=>e.id!==old.id&&e.title===title))return s;
-  entries=entries.map(e=>e.id===old.id?{...e,title,content,sections:splitKnowledgeSections([{label:'正文',text:content}]),updatedAt:time,updatedBy:actor.id}:e);
+  entries=entries.map(e=>e.id===old.id?{...withoutKnowledgeRef(e),title,content,sections:splitKnowledgeSections([{label:'正文',text:content}]),updatedAt:time,updatedBy:actor.id}:e);
  }else if(action.type==='repair'){
   if(action.id&&!entries.some(e=>e.id===action.id))return s;
-  entries=entries.map(e=>!action.id||e.id===action.id?{...e,sections:rebuildSections(e)}:e);
+  const batch=action.batch&&new Map(action.batch.map(e=>[e.id,e]));
+  if(!batch&&entries.some(e=>(!action.id||action.id===e.id)&&reference(e)))return s;
+  // A rebuild may replace the section index, never the versioned source text.
+  if(batch)for(const full of batch.values()){
+   const original=entries.find(e=>e.id===full.id),ref=reference(original);
+   if(!original||reference(full)||full.updatedAt!==original.updatedAt||
+    (ref?ref.text!==textId(full.content):original.content!==full.content))return s;
+  }
+  entries=entries.map(e=>{
+   if(action.id&&e.id!==action.id)return e;
+   const full=batch?batch.get(e.id):e;
+   if(!full||reference(full)||full.updatedAt!==e.updatedAt)return e;
+   return {...withoutKnowledgeRef(e),content:full.content,sections:rebuildSections(full)};
+  });
+  // Do not advertise a completed rebuild until the last batch commits.
+  if(action.more)return {...s,officialKnowledge:s.officialKnowledge!.map(k=>k.id===baseId?{...k,entries}:k)};
  }else{
   if(!entries.some(e=>e.id===action.id))return s;
   entries=action.type==='remove'?entries.filter(e=>e.id!==action.id):entries.map(e=>e.id===action.id?{...e,enabled:!e.enabled,updatedAt:time,updatedBy:actor.id}:e);
@@ -57,17 +78,23 @@ export function officialKnowledgeImpact(s:Store,id:string){
  const mountedOfficial=(s.platformAgents||[]).filter(a=>a.knowledgeIds?.includes(id));
  const mountedPersonal=Object.values(s.personal).reduce((n,p)=>n+p.avatars.filter(a=>a.officialKnowledgeIds?.includes(id)).length,0);
  const publishedOfficial=(s.platformServices||[]).filter(p=>p.published&&mountedOfficial.some(a=>a.id===p.agentId)).length;
- const publishedPersonal=Object.values(s.personal).reduce((n,p)=>n+(p.trainingProducts||[]).filter(x=>x.status==='已发布'&&x.knowledgeGrants?.some(g=>g.baseId==='official:'+id)).length,0);
+ const publishedPersonal=productReference(s,'knowledge','official:'+id)??Object.values(s.personal).reduce((n,p)=>n+(p.trainingProducts||[]).filter(x=>x.status==='已发布'&&x.knowledgeGrants?.some(g=>g.baseId==='official:'+id)).length,0);
  return {mountedOfficial:mountedOfficial.length,mountedPersonal,publishedOfficial,publishedPersonal,canDelete:!mountedOfficial.length&&!mountedPersonal};
 }
 export function officialKnowledgeIssue(s:Store,ids:string[],publicUse:boolean){
- return !Array.isArray(ids)||ids.length>30||new Set(ids).size!==ids.length||ids.some(id=>{const k=s.officialKnowledge?.find(x=>x.id===id);return !k||!k.enabled||publicUse&&(k.visibility!=='公开使用'||k.entries.some(e=>e.enabled&&contentBlocked(s,e.content,'公开发布')))});
+ return !Array.isArray(ids)||ids.length>30||new Set(ids).size!==ids.length||ids.some(id=>{const k=s.officialKnowledge?.find(x=>x.id===id);return !k||!k.enabled||publicUse&&(k.visibility!=='公开使用'||k.entries.some(e=>e.enabled&&knowledgeBlocked(s,e)))});
+}
+export function officialTerms(question:string){
+ const words=question.toLowerCase().match(/[a-z0-9]{2,}|[\u3400-\u9fff]{2,}/g)||[];
+ return [...new Set(words.flatMap(w=>/[\u3400-\u9fff]/.test(w)?Array.from({length:w.length-1},(_,i)=>w.slice(i,i+2)):[w]))].slice(0,100);
+}
+export function officialDocuments(s:Store,ids:string[],includeInternal:boolean){
+ return (s.officialKnowledge??[]).filter(k=>ids.includes(k.id)&&k.enabled&&(includeInternal||!officialKnowledgeIssue(s,[k.id],true)))
+  .flatMap(k=>k.entries.filter(e=>e.enabled&&(includeInternal||!knowledgeBlocked(s,e,true)))
+  .map(entry=>({baseId:k.id,name:k.name,entry})));
 }
 function matchKnowledge(s:Store,ids:string[],question:string,includeInternal:boolean){
- const words=question.toLowerCase().match(/[a-z0-9]{2,}|[\u3400-\u9fff]{2,}/g)||[];
- const terms=[...new Set(words.flatMap(w=>/[\u3400-\u9fff]/.test(w)?Array.from({length:w.length-1},(_,i)=>w.slice(i,i+2)):[w]))].slice(0,100);
- return (s.officialKnowledge||[]).filter(k=>ids.includes(k.id)&&k.enabled&&(includeInternal||k.visibility==='公开使用')).flatMap(k=>k.entries.filter(e=>e.enabled).flatMap(e=>(e.sections?.length?e.sections:splitKnowledgeSections([{label:'正文',text:e.content}])).map(section=>({score:terms.reduce((n,t)=>n+Number(section.text.toLowerCase().includes(t))+2*Number(e.title.toLowerCase().includes(t)),0),text:section.text.slice(0,800),label:k.name+' · '+e.title+' · '+section.label,version:e.updatedAt,baseId:k.id,entryId:e.id}))))
-  .filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
+ return rankDocuments(officialDocuments(s,ids,includeInternal),officialTerms(question));
 }
 export function officialKnowledgeMatch(s:Store,ids:string[],question:string){return matchKnowledge(s,ids,question,false)}
 export function testOfficialKnowledge(s:Store,u:User,ids:string[],question:string){
@@ -77,7 +104,7 @@ export function testOfficialKnowledge(s:Store,u:User,ids:string[],question:strin
 /** Administrators may rebuild the local index without reading private document contents. */
 export function repairPersonalKnowledgeIndex(s:Store,u:User,ownerId:string,id:string):Store{
  const actor=activeUser(s,u.id),personal=s.personal[ownerId],base=personal?.knowledgeBases?.find(k=>k.id===id);
- if(!actor||!allowed(s,actor)||!base)return s;
+ if(!actor||!allowed(s,actor)||!base||base.entries.some(reference))return s;
  const indexRebuiltAt=now(),entries=base.entries.map(e=>({...e,sections:rebuildSections(e)}));
  return audit({...s,personal:{...s.personal,[ownerId]:{...personal,knowledgeBases:personal.knowledgeBases!.map(k=>k.id===id?{...k,entries,indexRebuiltAt}:k)}}},actor,'重建个人知识库索引 '+ownerId+' / '+id);
 }

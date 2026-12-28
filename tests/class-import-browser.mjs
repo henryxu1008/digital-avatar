@@ -1,3 +1,4 @@
+import {waitForStored} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -30,6 +31,6 @@ try{
  await d.getByLabel('学生名单').fill('S-IMPORT01\nS-IMPORT01\n不存在');await btn(d,'校验名单').click();
  await d.getByText(/名单内重复/).waitFor();await btn(d,'加入待保存名单').click();
  await btn(d,'保存名单').click();await d.waitFor({state:'hidden'});
- await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).classes.find(c=>c.id==='C02').studentIds.includes('S-IMPORT01'));
+ await waitForStored(p,s=>s.classes.find(c=>c.id==='C02').studentIds.includes('S-IMPORT01'));
  console.log('Teacher roster bulk import browser flow passed');
 }finally{await browser?.close();server.kill()}

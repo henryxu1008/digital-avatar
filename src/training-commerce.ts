@@ -1,6 +1,8 @@
+import {productConsulted,serviceProductUsed} from './commerce-index.ts';
+import {prependLedger} from './ledger-index.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User,Ledger} from './identity.ts';
-import {activeUser,isFull,audit,roundPoints,courseIds as courseIdsForDraft,learningModes,defaultSceneGuidance} from './identity.ts';
+import {activeUser,nextLedgerId,isFull,audit,roundPoints,courseIds as courseIdsForDraft,learningModes,defaultSceneGuidance} from './identity.ts';
 import type {LearningMode} from './identity.ts';
 import {skillsFor} from './student-skills.ts';
 import {spendablePoints,debitParts} from './wallet-allocation.ts';
@@ -14,6 +16,7 @@ import type {PersonalitySnapshot} from './avatar-personality.ts';
 import {productKnowledgeIssue,productKnowledgeOptions,productMountedKnowledge} from './product-knowledge.ts';
 import type {ProductKnowledgeGrant} from './product-knowledge.ts';
 import {snapshotProductSkill,validProductSkillSnapshot} from './product-skill-snapshot.ts';
+import {knowledgeBlocked} from './knowledge-policy.ts';
 import type {ProductSkillSnapshot} from './product-skill-snapshot.ts';
 export type PersonalityRevision={candidate:PersonalitySnapshot;status:'待审核'|'审核未通过';submittedAt:string;note?:string};
 export type PersonalityRevisionRecord={candidate:PersonalitySnapshot;status:'已通过'|'审核未通过'|'已撤回'|'已替换';submittedAt:string;reviewedAt:string;note?:string};
@@ -39,7 +42,7 @@ export function productsFor(s:Store,u:User){return own(s,u)?.trainingProducts||[
 export function validCapability(s:Store,u:User,p:Pick<TrainingProduct,'avatarId'|'skillId'>){const owner=own(s,u);return !!owner?.avatars.some(a=>a.id===p.avatarId)&&skillsFor(s,u).some(k=>k.id===p.skillId&&k.enabled&&k.avatarIds.includes(p.avatarId)&&(k.kind!=='agent'||owner.avatars.some(a=>String(a.id)===k.config)))}
 export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisabledCategory=false):string|undefined{
  const knowledgeIssue=productKnowledgeIssue(s,u,p);if(knowledgeIssue)return knowledgeIssue;
- if(p.policy?.courseId===undefined&&(p.knowledgeGrants||[]).length&&productKnowledgeOptions(s,u,p).some(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&g.entryId===o.entryId)&&contentBlocked(s,o.entry.content,'公开发布')))return '所选知识资料未通过公开内容安全规则。';
+ if(p.policy?.courseId===undefined&&(p.knowledgeGrants||[]).length&&productKnowledgeOptions(s,u,p).some(o=>p.knowledgeGrants?.some(g=>g.baseId===o.baseId&&(g.entryId==='*'||g.entryId===o.entryId))&&knowledgeBlocked(s,o.entry,true)))return '所选知识资料未通过公开内容安全规则。';
  const avatar=s.personal[u.id]?.avatars.find(a=>a.id===p.avatarId);
  const personality=['草稿','审核未通过','已下架'].includes(p.status)&&avatar?personalitySnapshot(avatar):p.personality||(avatar?personalitySnapshot(avatar):undefined);
  if(personality&&!validPersonality(personality))return '服务人格版本无效，请重新提交。';
@@ -58,8 +61,8 @@ export function trainingPublishIssue(s:Store,u:User,p:TrainingProduct,allowDisab
 }
 export function trainingRemovalIssue(s:Store,u:User,id:string):string|undefined{
  if(!productsFor(s,u).some(p=>p.id===id))return '服务不存在或无权访问';
- if((s.pageVisits||[]).some(v=>v.ownerId===u.id&&v.productId===id)||(s.leads||[]).some(l=>l.ownerId===u.id&&l.productId===id))return '已有商品访问或咨询记录，请保留服务并下架';
- if((s.serviceUsage||[]).some(x=>x.ownerId===u.id&&x.productId===id))return '已有会话计量记录，请保留并下架';
+ if(productConsulted(s,u.id,id)||(s.pageVisits||[]).some(v=>v.ownerId===u.id&&v.productId===id)||(s.leads||[]).some(l=>l.ownerId===u.id&&l.productId===id))return '已有商品访问或咨询记录，请保留服务并下架';
+ if(serviceProductUsed(s,u.id,id))return '已有会话计量记录，请保留并下架';
  if((s.feedbackCases||[]).some(c=>c.ownerId===u.id&&c.productId===id))return '已有审核申诉记录，请保留服务';
 }
 export function trainingDraftIssue(s:Store,u:User,d:TrainingProductInput):string|undefined{
@@ -101,6 +104,14 @@ function closePendingPersonality(p:TrainingProduct):Partial<TrainingProduct>{
  return {personalityRevision:undefined,personalityRevisionHistory:[{...r,status:r.status==='待审核'?'已撤回':'审核未通过',reviewedAt:new Date().toISOString()},...(p.personalityRevisionHistory||[])]};
 }
 function previousVersion(p:TrainingProduct){const {versions,...snapshot}=p;return [snapshot,...(versions||[])]}
+/** Update live service knowledge access without changing its published state. */
+export function updatePublishedKnowledgeGrants(s:Store,u:User,id:string,grants:ProductKnowledgeGrant[]):Store{
+ const actor=activeUser(s,u.id),owner=own(s,u),item=productsFor(s,u).find(p=>p.id===id);
+ if(!actor||!owner||!item||item.status!=='已发布'||productKnowledgeIssue(s,actor,{...item,knowledgeGrants:grants}))return s;
+ const nextItem={...item,knowledgeGrants:grants.map(g=>({...g})),knowledgeMountSnapshot:productMountedKnowledge(s,actor,item).map(({id,name})=>({id,name})),versions:previousVersion(item),updatedAt:productTime(item.updatedAt)};
+ if(trainingPublishIssue(s,actor,nextItem,true))return s;
+ return audit({...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:productsFor(s,u).map(p=>p.id===id?nextItem:p)}}},actor,'更新已发布服务知识授权 '+item.name+' · '+id);
+}
 export function updateCourseAssistant(s:Store,u:User,id:string,name:string,settings:CourseAssistantSettings):Store{
  const actor=activeUser(s,u.id),owner=own(s,u),item=productsFor(s,u).find(p=>p.id===id),courseId=item?.policy?.courseId;
  if(!actor||actor.role!=='教师端'||!owner||!item||item.status!=='已发布'||courseId===undefined||!courseIdsForDraft(s,actor).includes(courseId)||assistantSettingsIssue(settings))return s;
@@ -141,9 +152,9 @@ export function publishedProducts(s:Store,u:User){
  return s.users.filter(v=>v.id!==actor.id&&isPersonalUser(v)).flatMap(v=>(s.personal[v.id]?.trainingProducts||[]).filter(p=>p.status==='已发布'&&validCapability(s,v,p)).map(p=>({ownerId:v.id,product:p})));
 }
 export function postPoints(s:Store,id:string,amount:number,reason:string,refundParts?:Ledger['walletParts'],options?:{courseId?:number;walletKind?:Ledger['walletKind']}):Store{
- const p=s.personal[id];if(!p)return s;const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1));
+ const p=s.personal[id];if(!p)return s;const time=nextLedgerId(p.ledger);
  const walletParts=amount<0?debitParts(p.ledger,-amount):refundParts;
- return {...s,personal:{...s.personal,[id]:{...p,points:roundPoints(p.points+amount),ledger:[{id:time,amount,reason,walletParts,...options},...p.ledger]}}};
+ return {...s,personal:{...s.personal,[id]:{...p,points:roundPoints(p.points+amount),ledger:prependLedger(p.ledger,{id:time,amount,reason,walletParts,...options})}}};
 }
 
 export function reviewProductPersonality(s:Store,admin:User,ownerId:string,id:string,approved:boolean,note:string,expectedSubmittedAt:string):Store{

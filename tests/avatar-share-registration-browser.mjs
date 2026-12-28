@@ -14,6 +14,7 @@ try{
   localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.clear();
  });
  await page.goto(origin+'/#/avatar/S001/101');
+ await page.waitForURL(origin+'/avatar/S001/101');
  await page.reload();
  await page.getByText('学生分身',{exact:true}).waitFor();
  await page.getByRole('button',{name:'开始对话'}).click();

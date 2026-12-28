@@ -83,11 +83,12 @@ try{
  await dialog.getByLabel('搜索可用资料').waitFor();
  await dialog.getByRole('button',{name:/教学产物/}).click();
  await dialog.getByRole('button',{name:'取消'}).click();
- await page.evaluate(()=>{
-  const key='digital-avatar-demo-v2',store=JSON.parse(localStorage.getItem(key)),p=store.personal.T001;
-  const now=new Date().toISOString();
-  p.learningNotes=[{id:'teacher-refresh-test',title:'备课更新测试',content:'旧版教学内容',origin:'手工记录',createdAt:now,updatedAt:now},...(p.learningNotes||[])];
-  localStorage.setItem(key,JSON.stringify(store));
+ await page.evaluate(async()=>{
+  const repo=await import('/src/local-persistence.ts'),notes=await import('/src/learning-notes.ts');
+  const store=repo.currentProject(),actor=store.users.find(u=>u.id==='T001');
+  const next=notes.saveLearningNote(store,actor,{title:'备课更新测试',content:'旧版教学内容'});
+  repo.saveProject(next);
+  await repo.flushLearningWrites();
  });
  await page.reload();
  await page.getByRole('button',{name:'管理资料'}).first().click();
@@ -96,11 +97,13 @@ try{
  await dialog.getByRole('checkbox',{name:/备课更新测试/}).check();
  await dialog.getByRole('button',{name:/确认添加/}).click();
  await dialog.waitFor({state:'hidden'});
- await page.evaluate(()=>{
-  const key='digital-avatar-demo-v2',store=JSON.parse(localStorage.getItem(key));
-  const note=store.personal.T001.learningNotes.find(n=>n.id==='teacher-refresh-test');
-  note.content='新版教学内容';note.updatedAt='2027-01-01T00:00:00.000Z';
-  localStorage.setItem(key,JSON.stringify(store));
+ await page.evaluate(async()=>{
+  const repo=await import('/src/local-persistence.ts'),notes=await import('/src/learning-notes.ts');
+  const store=repo.currentProject(),actor=store.users.find(u=>u.id==='T001');
+  const note=notes.notesFor(store,actor).find(n=>n.title==='备课更新测试');
+  const next=notes.saveLearningNote(store,actor,{id:note.id,title:note.title,content:'新版教学内容'});
+  repo.saveProject(next);
+  await repo.flushLearningWrites();
  });
  await page.reload();
  await page.getByRole('button',{name:'管理资料'}).first().click();

@@ -1,4 +1,5 @@
 import {remoteMemory} from './memory-client.ts';
+import {reference,textId,type IndexedRow} from './learning-summary.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {Store,User} from './identity.ts';
@@ -8,6 +9,14 @@ export type AvatarMemory={id:string;scope:MemoryScope;avatarId?:number;sessionId
 export type MemorySettings={enabled:boolean;disabledAvatarIds:number[];enabledCourseIds?:number[]};
 function personal(s:Store,u:User){const actor=activeUser(s,u.id);return isPersonalUser(actor)?s.personal[actor.id]:undefined}
 export function memoriesFor(s:Store,u:User):AvatarMemory[]{return remoteMemory?[]:personal(s,u)?.memories||[]}
+function compareMemoryText(content:string){
+ let digest:string|undefined;
+ return (m:AvatarMemory)=>{
+  const ref=reference(m);
+  return ref?ref.text===(digest??=textId(content)):m.content===content;
+ };
+}
+export function matchesMemoryText(m:AvatarMemory,content:string){return compareMemoryText(content)(m)}
 export function memorySettings(s:Store,u:User):MemorySettings{return personal(s,u)?.memorySettings||{enabled:false,disabledAvatarIds:[]}}
 export function setMemorySettings(s:Store,u:User,enabled:boolean,avatarId?:number):Store{
  const p=personal(s,u);if(!p||avatarId!==undefined&&!p.avatars.some(a=>a.id===avatarId))return s;
@@ -20,7 +29,8 @@ export function saveMemory(s:Store,u:User,input:{id?:string;scope:MemoryScope;av
  if(!p||input.id&&!old||!title||title.length>120||!content||content.length>4000||sensitiveMemory(title+' '+content)||!['用户级','分身级','会话级'].includes(input.scope))return s;
  const avatarId=input.scope==='用户级'?undefined:input.avatarId,sessionId=input.scope==='会话级'?input.sessionId?.trim():undefined;
  if(input.scope!=='用户级'&&!p.avatars.some(a=>a.id===avatarId)||input.scope==='会话级'&&(!sessionId||sessionId.length>100))return s;
- if(all.some(m=>m.id!==input.id&&m.scope===input.scope&&m.avatarId===avatarId&&m.sessionId===sessionId&&m.title===title&&m.content===content))return s;
+ const matches=compareMemoryText(content);
+ if(all.some(m=>m.id!==input.id&&m.scope===input.scope&&m.avatarId===avatarId&&m.sessionId===sessionId&&m.title===title&&matches(m)))return s;
  const now=new Date().toISOString(),item:AvatarMemory={id:old?.id||crypto.randomUUID(),scope:input.scope,avatarId,sessionId,title,content,enabled:input.enabled,createdAt:old?.createdAt||now,updatedAt:now,source:old?.source||'手动录入',sourceRef:old?.sourceRef};
  return {...s,personal:{...s.personal,[u.id]:{...p,memories:old?all.map(m=>m.id===item.id?item:m):[item,...all]}}};
 }
@@ -28,10 +38,13 @@ export function removeMemory(s:Store,u:User,id:string):Store{
  const p=personal(s,u);if(!p||!memoriesFor(s,u).some(m=>m.id===id))return s;
  return {...s,personal:{...s.personal,[u.id]:{...p,memories:memoriesFor(s,u).filter(m=>m.id!==id)}}};
 }
+export function recallCandidates(s:Store,u:User,avatarId:number,sessionId?:string):AvatarMemory[]{
+ if(!avatarMemoryEnabled(s,u,avatarId))return [];
+ return memoriesFor(s,u).filter(m=>m.enabled&&!m.suppressed&&m.courseId===undefined&&(m.scope==='用户级'||m.avatarId===avatarId&&(m.scope==='分身级'||m.scope==='会话级'&&!!sessionId&&m.sessionId===sessionId)));
+}
 export function recallMemory(s:Store,u:User,avatarId:number,query:string,sessionId?:string):AvatarMemory[]{
- const p=personal(s,u),settings=memorySettings(s,u),q=query.trim().toLowerCase();
- if(!p||!settings.enabled||settings.disabledAvatarIds.includes(avatarId)||!p.avatars.some(a=>a.id===avatarId)||!q)return [];
- return memoriesFor(s,u).filter(m=>m.enabled&&m.courseId===undefined&&(m.scope==='用户级'||m.avatarId===avatarId&&(m.scope==='分身级'||m.scope==='会话级'&&!!sessionId&&m.sessionId===sessionId))&&[m.title,m.content].join(' ').toLowerCase().includes(q));
+ const q=query.trim().toLowerCase();
+ return q?recallCandidates(s,u,avatarId,sessionId).filter(m=>!reference(m)&&[m.title,m.content].join(' ').toLowerCase().includes(q)):[];
 }
 
 /** Preserve the effective privacy state when retiring the old global switch. */
@@ -51,13 +64,16 @@ export function setCourseMemoryEnabled(s:Store,u:User,cid:number,enabled:boolean
 export function editMemoryContent(s:Store,u:User,id:string,title:string,content:string):Store{
  const p=personal(s,u),old=memoriesFor(s,u).find(m=>m.id===id);title=title.trim();content=content.trim();
  if(!p||!old||!title||title.length>120||!content||content.length>4000||sensitiveMemory(title+' '+content))return s;
- return {...s,personal:{...s.personal,[u.id]:{...p,memories:p.memories!.map(m=>m.id===id?{...m,title,content,updatedAt:new Date().toISOString()}:m)}}};
+ const {__learningRef:_,...metadata}=old as AvatarMemory&IndexedRow;
+ const updated={...metadata,title,content,updatedAt:new Date().toISOString()};
+ return {...s,personal:{...s.personal,[u.id]:{...p,memories:p.memories!.map(m=>m.id===id?updated:m)}}};
 }
 type Candidate={scope:MemoryScope;avatarId?:number;courseId?:number;sessionId?:string;title:string;content:string;source:'受控会话提取'|'学习记录';sourceRef:string;learningPoint?:string};
 function putCandidate(s:Store,u:User,input:Candidate):Store{
  const p=personal(s,u);if(!p||p.memoryProcessedRefs?.includes(input.sourceRef))return s;
  if(input.courseId!==undefined?!courseMemoryEnabled(s,u,input.courseId):input.scope==='用户级'?!p.avatars.some(a=>avatarMemoryEnabled(s,u,a.id)):input.avatarId===undefined||!avatarMemoryEnabled(s,u,input.avatarId))return s;
- const now=new Date().toISOString(),all=memoriesFor(s,u),same=all.find(m=>m.scope===input.scope&&m.avatarId===input.avatarId&&m.courseId===input.courseId&&m.sessionId===input.sessionId&&(input.learningPoint?m.learningPoint===input.learningPoint||!m.learningPoint&&m.content==='需复习：'+input.learningPoint:m.title===input.title&&m.content===input.content));
+ const matches=compareMemoryText(input.content);
+ const now=new Date().toISOString(),all=memoriesFor(s,u),same=all.find(m=>m.scope===input.scope&&m.avatarId===input.avatarId&&m.courseId===input.courseId&&m.sessionId===input.sessionId&&(input.learningPoint?m.learningPoint===input.learningPoint||!m.learningPoint&&matches(m):m.title===input.title&&matches(m)));
  const item:AvatarMemory={...input,sourceRefs:[input.sourceRef],id:crypto.randomUUID(),createdAt:now,updatedAt:now,enabled:true};
  return {...s,personal:{...s.personal,[u.id]:{...p,memories:same?all.map(m=>m.id===same.id?{...m,sourceRefs:[...new Set([...(m.sourceRefs||[m.sourceRef].filter(Boolean) as string[]),input.sourceRef])]}:m):[item,...all],memoryProcessedRefs:[...(p.memoryProcessedRefs||[]),input.sourceRef]}}};
 }

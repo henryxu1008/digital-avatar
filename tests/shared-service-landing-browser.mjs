@@ -17,6 +17,9 @@ try{
  });
  await page.goto(origin+'/#/service/'+encodeURIComponent('service:T001:test'));
  await page.getByRole('heading',{name:item.name}).waitFor();
+ await page.waitForURL(origin+'/service/'+encodeURIComponent('service:T001:test'));
+ await page.reload();
+ await page.getByRole('heading',{name:item.name}).waitFor();
  assert.equal(await page.getByText(item.organization).count(),1);
  assert.equal(await page.getByText('教师分身',{exact:true}).count(),1);
  assert.equal(await page.getByText(item.intro).count(),1);

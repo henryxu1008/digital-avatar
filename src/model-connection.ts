@@ -4,6 +4,7 @@ import type {Model} from './identity';
 import {supportsText,validCapabilities} from './model-capabilities.ts';
 import {ModelRequestError,retryableStatus,requestInterruption} from './model-errors.ts';
 import {liveRuntimeValues} from './runtime-settings.ts';
+import {beginModelOperation} from './model-operation-journal.ts';
 
 export const connectionKinds=['grsai','cloud-compatible','anthropic','gemini','local-compatible','ollama'] as const;
 export type ConnectionKind=typeof connectionKinds[number];
@@ -68,11 +69,11 @@ export async function testModelConnection(c:ModelConnection,model:string,key:str
  return requestModelConnection(c,model,key,[{role:'user',content:question}],signal,true);
 }
 export type ModelImage={mime:'image/png'|'image/jpeg'|'image/webp';base64:string};
-export async function requestModelConnection(c:ModelConnection,model:string,key:string,messages:GrsaiMessage[],signal?:AbortSignal,requireUsage=true,image?:ModelImage,maxOutputTokens=1024):Promise<GrsaiResult>{
+async function requestModelConnectionOnce(c:ModelConnection,model:string,key:string,messages:GrsaiMessage[],signal?:AbortSignal,requireUsage=true,image?:ModelImage,maxOutputTokens=1024):Promise<GrsaiResult>{
  if(!validConnection(c)||!validModelName(model)||!messages.length)throw Error('模型接入配置无效。');
  if(!isLocalConnection(c)&&!key.trim())throw Error('云端测试需要 API Key。');
  if(image&&(c.kind==='grsai'||!messages.some(m=>m.role==='user')))throw Error('此接口无法处理图片输入。');
- if(c.kind==='grsai')return requestGrsai({key,region:c.region||'domestic',model},messages,signal,{transport:c.transport||'direct',endpoint:c.endpoint});
+ if(c.kind==='grsai')return requestGrsai({key,region:c.region||'domestic',model},messages,signal,{transport:c.transport||'direct',endpoint:c.endpoint},maxOutputTokens);
  const headers:Record<string,string>={'Content-Type':'application/json'};
  let payload:unknown={model,messages,stream:false};
  const system=messages.filter(m=>m.role==='system').map(m=>m.content).join('\n\n');
@@ -121,5 +122,44 @@ export async function requestModelConnection(c:ModelConnection,model:string,key:
   (Number.isSafeInteger(body?.usageMetadata?.candidatesTokenCount)?body.usageMetadata.candidatesTokenCount+(body.usageMetadata.thoughtsTokenCount||0):undefined):
   c.kind==='ollama'?body.eval_count:body?.usage?.completion_tokens;
  if(requireUsage&&(!Number.isSafeInteger(input)||input<0||!Number.isSafeInteger(output)||output<0||input+output<=0))throw Error('服务未返回有效 Token 用量，本轮不结算。');
- return {text,inputTokens:Number.isSafeInteger(input)&&input>=0?input:0,outputTokens:Number.isSafeInteger(output)&&output>=0?output:0,model:typeof body.model==='string'?body.model:model};
+ const finishReason=c.kind==='anthropic'?body?.stop_reason:c.kind==='gemini'?body?.candidates?.[0]?.finishReason:c.kind==='ollama'?body?.done_reason:body?.choices?.[0]?.finish_reason;
+ const outputTokens=Number.isSafeInteger(output)&&output>=0?output:0;
+ return {text,inputTokens:Number.isSafeInteger(input)&&input>=0?input:0,outputTokens,model:typeof body.model==='string'?body.model:model,finishReason:finishReason||(outputTokens>=Math.floor(maxOutputTokens*.98)?'length':undefined)};
+}
+
+const modelLengthStop=(reason?:string)=>['length','max_tokens','max_output_tokens','max_tokens_reached'].includes(String(reason||'').toLowerCase());
+const modelContinuePrompt='请从上一条助手回复的最后一个字符之后继续输出，不要重复已经生成的内容，不要添加新的开头或总结。保持原来的语言、格式和输出结构；如果上一条是结构化内容，继续到结构完整并闭合为止。';
+function mergeModelContinuation(previous:string,next:string){
+ if(!next)return previous;
+ if(next.startsWith(previous))return next;
+ const prefixLength=Math.min(120,previous.length,next.length);
+ if(prefixLength>=40&&next.slice(0,prefixLength)===previous.slice(0,prefixLength))return next;
+ const limit=Math.min(16000,previous.length,next.length);
+ for(let size=limit;size>=24;size--)if(previous.endsWith(next.slice(0,size)))return previous+next.slice(size);
+ return previous+next;
+}
+function modelRequestFingerprint(c:ModelConnection,model:string,key:string,messages:GrsaiMessage[],image:ModelImage|undefined,maxOutputTokens:number){
+ const value=JSON.stringify([c.kind,c.endpoint,model,key,maxOutputTokens,messages,image?.mime,image?.base64]);let hash=2166136261;
+ for(let i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619)}
+ return (hash>>>0).toString(36);
+}
+async function requestModelConnectionUntracked(c:ModelConnection,model:string,key:string,messages:GrsaiMessage[],signal?:AbortSignal,requireUsage=true,image?:ModelImage,maxOutputTokens=1024):Promise<GrsaiResult>{
+ const fingerprint=modelRequestFingerprint(c,model,key,messages,image,maxOutputTokens),checkpointKey='digital-avatar:model-continuation:'+fingerprint;
+ let result:GrsaiResult|undefined;
+ try{const saved=JSON.parse(sessionStorage.getItem(checkpointKey)||'null');if(saved?.fingerprint===fingerprint&&typeof saved.text==='string'&&modelLengthStop(saved.finishReason)&&Number.isSafeInteger(saved.inputTokens)&&Number.isSafeInteger(saved.outputTokens))result=saved}catch{}
+ if(!result)result=await requestModelConnectionOnce(c,model,key,messages,signal,requireUsage,image,maxOutputTokens);
+ for(let part=0;modelLengthStop(result.finishReason)&&part<15;part++){
+  try{sessionStorage.setItem(checkpointKey,JSON.stringify({fingerprint,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:'length'}))}catch{}
+  const continuationMessages:GrsaiMessage[]=[...messages,{role:'assistant',content:result.text},{role:'user',content:modelContinuePrompt}];
+  const next=await requestModelConnectionOnce(c,model,key,continuationMessages,signal,requireUsage,undefined,maxOutputTokens);
+  result={...next,text:mergeModelContinuation(result.text,next.text),inputTokens:result.inputTokens+next.inputTokens,outputTokens:result.outputTokens+next.outputTokens};
+  if(modelLengthStop(result.finishReason))try{sessionStorage.setItem(checkpointKey,JSON.stringify({fingerprint,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:'length'}))}catch{}
+ }
+ if(modelLengthStop(result.finishReason))throw Error('回复较长，续写进度已自动保存；再次发送相同内容时会接着补齐。');
+ try{sessionStorage.removeItem(checkpointKey)}catch{}
+ return result;
+}
+export async function requestModelConnection(c:ModelConnection,model:string,key:string,messages:GrsaiMessage[],signal?:AbortSignal,requireUsage=true,image?:ModelImage,maxOutputTokens=1024):Promise<GrsaiResult>{
+ const finish=beginModelOperation('模型生成');
+ try{return await requestModelConnectionUntracked(c,model,key,messages,signal,requireUsage,image,maxOutputTokens)}finally{finish()}
 }

@@ -10,7 +10,7 @@ try{
  for(const [role,id,password] of [['学生端','S001','Student@2026'],['教师端','T001','Teacher@2026']]){
   const context=await browser.newContext(),page=await context.newPage(),button=name=>page.getByRole('button',{name,exact:true});
   await page.goto(origin);await button(role).click();await button('校园账号').click();
-  await page.getByLabel('校园账号',{exact:true}).fill(id);await page.getByPlaceholder('请输入密码').fill(password);await button('登录').click();
+  await page.getByLabel('校园账号',{exact:true}).fill(id);await page.getByPlaceholder('请输入密码').fill(password);await button('登录').click();await button('退出登录').waitFor();
   await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent('个人设置'));
   await button('编辑个人信息').click();const dialog=page.getByRole('dialog',{name:'编辑个人信息'});
   const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=32;c.height=24;const ctx=c.getContext('2d');ctx.fillStyle='#7654de';ctx.fillRect(0,0,32,24);return c.toDataURL('image/png').split(',')[1]});

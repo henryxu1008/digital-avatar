@@ -1,86 +1,10 @@
 import test from 'node:test';
+import {env,token,memory,config,request} from './managed-skill-fixture.mjs';
+import {studioRequest} from '../shared/studio-batch.mjs';
 import assert from 'node:assert/strict';
-import {createHash,createHmac,randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {createSkillGateway,parseSkillGatewayBody} from '../server/skill-gateway.mjs';
 import {experimentReviewSystem,parseExperimentQuestion,parseExperimentAdvice} from '../shared/experiment-review.mjs';
-
-const env={SKILL_SESSION_SECRET:'test-session-secret',SKILL_SESSION_ISSUER:'test-issuer',
- SKILL_SESSION_AUDIENCE:'skill',SKILL_CONFIG_ENCRYPTION_KEY:'test-encryption-secret',SKILL_ALLOWED_ORIGIN:'https://app.example'};
-function token(role,sub,permissions=[],courseIds=[]){
- const head=Buffer.from(JSON.stringify({alg:'HS256'})).toString('base64url');
- const payload=Buffer.from(JSON.stringify({iss:env.SKILL_SESSION_ISSUER,aud:env.SKILL_SESSION_AUDIENCE,
-  exp:Math.floor(Date.now()/1000)+300,role,sub,permissions,courseIds})).toString('base64url');
- return head+'.'+payload+'.'+createHmac('sha256',env.SKILL_SESSION_SECRET).update(head+'.'+payload).digest('base64url');
-}
-function memory(){
- const data=new Map(),lists=new Map();
- const db=async ([op,...a])=>{
-  if(op==='GET')return data.get(a[0])??null;
-  if(op==='MGET')return a.map(key=>data.get(key)??null);
-  if(op==='SET'){if(a.includes('NX')&&data.has(a[0]))return null;data.set(a[0],String(a[1]));return 'OK'}
-  if(op==='DEL')return Number(data.delete(a[0]));
-  if(op==='INCR'){const n=Number(data.get(a[0])||0)+1;data.set(a[0],String(n));return n}
-  if(op==='EXPIRE')return 1;
-  if(op==='LPUSH'){const list=lists.get(a[0])||[];list.unshift(a[1]);lists.set(a[0],list);return list.length}
-  if(op==='LLEN')return (lists.get(a[0])||[]).length;
-  if(op==='LRANGE')return (lists.get(a[0])||[]).slice(a[1],a[2]+1);
-  if(op==='EVAL'){
-   const [script,count,...args]=a;
-   if(script.includes('-- course-teaching-acquire')){
-    const [receipt,lock,value]=args;
-    if(data.has(receipt))return [2,data.get(receipt)];
-    if(data.has(lock))return [0];
-    data.set(lock,value);return [1];
-   }
-   if(script.includes('-- course-teaching-unlock')){
-    const [lock,value]=args;
-    return data.get(lock)===value?Number(data.delete(lock)):0;
-   }
-   if(script.includes('-- skill-configure')){
-    const [key,history,revision,value,audit]=args,current=JSON.parse(data.get(key)||'null');
-    if((current?.revision||0)!==revision)return 0;
-    data.set(key,value);await db(['LPUSH',history,audit]);return 1;
-   }
-   if(script.includes('-- skill-recover')){
-    const [wallet,hold,now]=args,h=JSON.parse(data.get(hold)||'null');
-    if(h&&h.expires<=now){data.set(wallet,String(Number(data.get(wallet)||0)+h.units));data.delete(hold)}
-    return Number(data.get(wallet)||0);
-   }
-   if(script.includes('-- skill-reserve')){
-    const [wallet,hold,now,units,value]=args,h=JSON.parse(data.get(hold)||'null');
-    if(h&&h.expires>now)return -1;
-    if(h){data.set(wallet,String(Number(data.get(wallet)||0)+h.units));data.delete(hold)}
-    const balance=Number(data.get(wallet)||0);if(balance<units)return 0;
-    data.set(wallet,String(balance-units));data.set(hold,value);return 1;
-   }
-   if(script.includes('-- skill-release')){
-    const [wallet,hold,id]=args,h=JSON.parse(data.get(hold)||'null');
-    if(h&&h.id===id){data.set(wallet,String(Number(data.get(wallet)||0)+h.units));data.delete(hold)}return 1;
-   }
-   if(script.includes('-- skill-free-record')){
-    const [receipt,all,personal,result,entry]=args;
-    if(data.has(receipt))return data.get(receipt);
-    data.set(receipt,result);await db(['LPUSH',all,entry]);await db(['LPUSH',personal,entry]);return result;
-   }
-   assert.ok(script.includes('-- skill-settle'));assert.equal(count,5);
-   const [wallet,receipt,all,personal,hold,units,result,entry,id]=args;
-   if(data.has(receipt))return [2,data.get(receipt)];
-   const h=JSON.parse(data.get(hold)||'null'),balance=Number(data.get(wallet)||0);
-   if(!h||h.id!==id||balance+h.units<units)return [0,String(balance)];
-   data.set(wallet,String(balance+h.units-units));data.delete(hold);data.set(receipt,result);
-   await db(['LPUSH',all,entry]);await db(['LPUSH',personal,entry]);return [1,String(balance-units)];
-  }
-  throw Error(op);
- };
- return {db,data};
-}
-const config={kind:'cloud-compatible',endpoint:'https://model.example/v1',model:'example-model',
- inputRate:'2',outputRate:'4',policy:{enabled:true,roles:['教师端','学生端'],
-  instructions:'生成技能草稿',examples:[]}};
-function request(role,sub,body,permissions=[]){
- return {method:body?'POST':'GET',headers:{authorization:'Bearer '+token(role,sub,permissions)},
-  body:body?.action==='generate'?{revision:1,...body}:body?.action==='configure'?{revision:0,...body}:body};
-}
 
 test('provider chat uses the saved Alibaba workspace and distinguishes timeouts',async()=>{
  const {db}=memory();let timeout=false;
@@ -442,7 +366,10 @@ test('general chat uses the platform catalog and settles once for a signed stude
  const handle=createSkillGateway({env,redis:measuredDb,fetcher:async(url,options)=>{
   calls++;assert.equal(url,'https://api.openai.com/v1/chat/completions');
   assert.equal(options.headers.Authorization,'Bearer platform-secret');
-  assert.deepEqual(JSON.parse(options.body).messages.slice(1),[{role:'user',content:'你好'}]);
+  const payload=JSON.parse(options.body);
+  assert.equal(payload.max_completion_tokens,1024);
+  assert.ok(!('max_tokens' in payload));
+  assert.deepEqual(payload.messages.slice(1),[{role:'user',content:'你好'}]);
   return Response.json({choices:[{message:{content:'你好，有什么可以帮你？'}}],usage:{prompt_tokens:1000,completion_tokens:500}});
  }});
  const manager=body=>handle(request('管理端','A001',body,['models:manage']));
@@ -711,11 +638,41 @@ test('published visitor chat uses the published rates and never exposes provider
 });
 
 
+test('Studio chooses the wire format by the registered endpoint, not the model name',async()=>{
+ const actor={role:'学生端',sub:'S001',courseIds:[1],iss:env.SKILL_SESSION_ISSUER};
+ for(const [endpoint,official] of [['https://api.openai.com/v1',true],['https://model.example/v1',false]]){
+  const {db,data}=memory();
+  const calls=[];
+  const handle=createSkillGateway({env:{...env,STUDIO_BATCH_SCHEMA_MODEL_IDS:'9'},redis:db,fetcher:async(url,opts)=>{
+   calls.push({url,body:JSON.parse(opts.body)});
+   const quiz={ref:'D1.1',answer:'测试集',question:'最终评估使用什么数据集？',
+    distractors:['训练集','验证集','候选集'],explanation:'测试集独立保留用于最终评估。'};
+   return Response.json({choices:[{message:{content:JSON.stringify({questions:[quiz]})}}],usage:{prompt_tokens:500,completion_tokens:100}});
+  }});
+  const manager=request('管理端','A001',{action:'course-ai-configure',modelId:9,revision:0,enabled:true,
+   config:{...config,endpoint,model:'gpt-5.4-mini'},apiKey:'fixture'},['models:manage']);
+  assert.equal((await handle(manager)).status,200);
+  data.set('wallet:units:S001','2000000');
+  const plan={id:randomUUID(),modelId:9,revision:1,courseId:1,kind:'自测题',count:1,goal:'',avoidQuestion:'',
+   sources:[{id:'D1',material:'教材.pdf',section:'第1页',text:'测试集独立保留用于最终评估。'}]};
+  await handle.studioStep(actor,studioRequest(plan,[]),async()=>{},false,{plan});
+  assert.equal(calls.length,1);
+  const [{url,body}]=calls;
+  assert.equal(url,endpoint+'/chat/completions');
+  assert.equal(body[official?'max_completion_tokens':'max_tokens'],2048);
+  assert.equal(Object.hasOwn(body,official?'max_tokens':'max_completion_tokens'),false);
+  const fields=body.response_format.json_schema.schema.properties.questions.items.properties;
+  assert.equal(Boolean(fields.answer.description),official);
+  assert.equal(Boolean(fields.question.description),official);
+ }
+});
+
 test('course quiz requires authorized course, validates questions and settles only valid generations',async()=>{
  const {db,data}=memory();let calls=0,invalid=false;
  const questions=Array.from({length:3},(_,i)=>({question:'知识点 '+i+' 的适用情境是什么？',options:['选项甲','选项乙','选项丙','选项丁'],correct:0,explanation:'依据课程原文的解释。',source:'D1',evidence:'课程原文用于解释知识点。'}));
  const handle=createSkillGateway({env,redis:db,fetcher:async(_url,options)=>{
   calls++;const body=JSON.parse(options.body);assert.equal(body.max_tokens,3072);assert.equal(body.enable_thinking,false);
+  assert.ok(!('max_completion_tokens' in body));
   return Response.json({choices:[{message:{content:JSON.stringify({questions:invalid?[questions[0],questions[0],questions[2]]:questions})}}],usage:{prompt_tokens:1000,completion_tokens:500}});
  }});
  const configResult=await handle(request('管理端','A001',{action:'course-ai-configure',modelId:9,revision:0,enabled:true,config:{...config,endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen3.5-plus'},apiKey:'platform-secret'},['models:manage']));
@@ -731,4 +688,31 @@ test('course quiz requires authorized course, validates questions and settles on
  invalid=true;
  assert.equal((await handle(signed([1],{...body,id:'quiz-request-12345679'}))).status,502);
  assert.equal(data.get('wallet:units:S001'),balance);
+});
+
+test('teacher knowledge graph extraction uses its own source ids and charges only a valid receipt once',async()=>{
+ const {db,data}=memory();
+ const concept={source:'S1',label:'边际效用',summary:'消费增加一个单位时效用的变化。'};
+ let calls=0;
+ const generate=createSkillGateway({env,redis:db,fetcher:async(_url,options)=>{
+  calls++;
+  assert.equal(JSON.parse(options.body).max_tokens,8192);
+  const concepts=[calls===1?{...concept,source:'S9'}:concept];
+  return Response.json({choices:[{message:{content:JSON.stringify({concepts,relations:[]})}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const setup={action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'};
+ assert.equal((await generate(request('管理端','A001',setup,['models:manage']))).status,200);
+ data.set('wallet:units:T001','10000000');
+ const sources=[{id:'S1',material:'经济学',section:'基础',text:'边际效用表示消费增加一个单位时效用的变化。'}];
+ const body={action:'course-ai-knowledge-graph',modelId:9,revision:1,id:randomUUID(),input:JSON.stringify({question:'抽取知识图谱',sources})};
+ assert.equal((await generate(request('学生端','S001',body))).status,403);
+ const send=()=>generate(request('教师端','T001',body));
+ assert.equal((await send()).status,502);
+ assert.equal(data.get('wallet:units:T001'),'10000000');
+ const valid=await send();
+ assert.equal(valid.status,200);
+ assert.equal((await send()).body.digest,valid.body.digest);
+ assert.equal(calls,2);
+ assert.equal(data.get('wallet:units:T001'),'9960000');
+ assert.equal(JSON.parse((await db(['LRANGE','skill:usage:T001',0,0]))[0]).kind,'avatar-knowledge-graph');
 });

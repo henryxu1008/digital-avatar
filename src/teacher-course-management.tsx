@@ -1,4 +1,6 @@
+import {useExperimentPage} from './experiment-reader';
 import {CourseAvatarDialog} from './course-avatar-dialog';
+import type {CourseAvatarPreviewUsage} from './course-avatar-dialog';
 import {useState,useEffect,useRef} from 'react';
 import type {Course,Store,User,CourseTeachingPlanInput} from './identity';
 import {CourseTeachingPlansDialog} from './course-teaching-plans-dialog';
@@ -13,7 +15,7 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {organizationPath} from './organization-tree';
 import './teacher-courses.css';
 
-type Props={onLinkAvatar:(ids:number[],avatarId:number|null)=>boolean;store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onPlans:(id:number,plans:CourseTeachingPlanInput[])=>boolean;onUnlink:(id:number)=>boolean;onDelete:(id:number)=>boolean;onCancelCourse:(id:number,reason:string)=>boolean;onRestoreCourse:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onSnooze:(id:number)=>void;onReminder:(id:number,kind:'开课'|'结课',muted:boolean)=>void;onNavigate:(page:string,id:number)=>void};
+type Props={onLinkAvatar:(changes:{courseId:number;avatarId:number|null}[],defaultAvatarId?:number)=>boolean;onPreviewUsage:(input:CourseAvatarPreviewUsage)=>boolean;store:Store;user:User;initialCourseId?:number|null;onCreate:()=>void;onEdit:(c:Course)=>void;onPlans:(id:number,plans:CourseTeachingPlanInput[])=>Promise<boolean>;onUnlink:(id:number)=>Promise<boolean>;onDelete:(id:number)=>boolean;onCancelCourse:(id:number,reason:string)=>boolean;onRestoreCourse:(id:number)=>boolean;onTransition:(id:number,to:NonNullable<Course['teachingStatus']>)=>boolean;onSnooze:(id:number)=>void;onReminder:(id:number,kind:'开课'|'结课',muted:boolean)=>void;onNavigate:(page:string,id:number)=>void};
 function CourseCardMore({onEdit,onTransition,onDelete,onCancel,transitionLabel,detail=false}:{onEdit:()=>void;onTransition?:()=>void;onDelete:()=>void;onCancel?:()=>void;transitionLabel?:string;detail?:boolean}){
  const [open,setOpen]=useState(false);
  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null);
@@ -58,7 +60,7 @@ const resourceIcons:Record<string,string>={
 function ResourceIcon({title}:{title:string}){
  return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={resourceIcons[title]}/></svg>;
 }
-export function TeacherCourseManagement({onLinkAvatar,store,user,initialCourseId,onCreate,onEdit,onPlans,onUnlink,onDelete,onCancelCourse,onRestoreCourse,onTransition,onSnooze,onReminder,onNavigate}:Props){
+export function TeacherCourseManagement({onLinkAvatar,onPreviewUsage,store,user,initialCourseId,onCreate,onEdit,onPlans,onUnlink,onDelete,onCancelCourse,onRestoreCourse,onTransition,onSnooze,onReminder,onNavigate}:Props){
  const data=scopedState(store,user),classes=classesFor(store,user);
  const storageKey='teacher-course-list:'+user.id;
  const [saved]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(storageKey)||'{}') as {query?:string;status?:string;page?:number}}catch{return {}}});
@@ -73,7 +75,7 @@ export function TeacherCourseManagement({onLinkAvatar,store,user,initialCourseId
  const planCourse=data.courses.find(c=>c.id===planning);
  const planDialog=planCourse&&<CourseTeachingPlansDialog key={planCourse.id} store={store} user={user} course={planCourse} onClose={()=>setPlanning(null)} onSave={plans=>onPlans(planCourse.id,plans)} onUnlink={onUnlink} onView={setSelected} onSnooze={onSnooze} onReminder={onReminder}/>;
  const linkCourse=data.courses.find(c=>c.id===linking);
- const linkDialog=linkCourse&&<CourseAvatarDialog key={linkCourse.id} store={store} user={user} initial={linkCourse.id} courses={linkCourse.courseGroupId?data.courses.filter(c=>c.courseGroupId===linkCourse.courseGroupId):[linkCourse]} onClose={()=>setLinking(null)} onLink={onLinkAvatar}/>;
+ const linkDialog=linkCourse&&<CourseAvatarDialog key={linkCourse.id} store={store} user={user} initial={linkCourse.id} courses={linkCourse.courseGroupId?data.courses.filter(c=>c.courseGroupId===linkCourse.courseGroupId):[linkCourse]} onClose={()=>setLinking(null)} onLink={onLinkAvatar} onPreviewUsage={onPreviewUsage}/>;
  const transitionCourse=data.courses.find(c=>c.id===transition);
  const deleteTarget=store.courses.find(c=>c.id===deleting),deleteIssue=deleting!==null?courseDeletionIssue(store,user,deleting):undefined;
  const deleteDialog=useDialogKeyboard(deleting!==null,()=>setDeleting(null));
@@ -85,6 +87,7 @@ export function TeacherCourseManagement({onLinkAvatar,store,user,initialCourseId
   </div></div>;
  useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify({query,status:statusFilter,page}))}catch{}},[storageKey,query,statusFilter,page]);
  const course=data.courses.find(c=>c.id===selected);
+ const experiments=useExperimentPage(store,user,{view:'detail',course:course?.id},!!course);
  const visible=data.courses.filter(c=>{const cls=classes.find(b=>b.id===c.classId);return (statusFilter==='全部'||coursePhase(c)===statusFilter)&&[c.name,c.academicYear,c.semester,cls?.name,cls?.id,cls&&organizationPath(store,cls.orgId)].join(' ').toLowerCase().includes(query.trim().toLowerCase())});
  const groupFor=(c:Course)=>c.courseGroupId?data.courses.filter(x=>x.courseGroupId===c.courseGroupId):[c];
  const grouped=[...new Map(visible.map(c=>[c.courseGroupId||'course:'+c.id,c] as const)).values()];
@@ -102,7 +105,7 @@ export function TeacherCourseManagement({onLinkAvatar,store,user,initialCourseId
   {title:'问答库',description:'维护课程问答及版本',count:teacherCourseQA(store,user,course.id).filter(q=>q.enabled).length+' 条启用',page:'问答库'},
   {title:'课程专属服务',description:serviceIssue?'课程 AI 助教不可用：'+serviceIssue+'。请进入服务页处理。':publishedService?'课程 AI 助教：'+publishedService.name+' · 由本人分身和技能提供':'通过课程专属服务配置 AI 助教，绑定本人分身和技能后供授权学生使用',count:serviceIssue?'需处理':publishedService?'已发布':courseProducts.length?courseProducts.length+' 项未发布':'尚未配置',page:'技能商品'},
   {title:'作业与测验',description:'发布任务、批阅和查看成绩',count:new Set(data.works.filter(w=>w.courseId===course.id).map(w=>w.assignmentId||w.id)).size+' 项记录',page:'作业与测验'},
-  {title:'实验安排',description:'安排本课程实验和指导',count:experimentAssignmentsFor(store,user).filter(a=>a.courseId===course.id).length+' 项',page:'实验安排'},
+  {title:'实验安排',description:'安排本课程实验和指导',count:(experiments.data?.totals.assignments??experimentAssignmentsFor(store,user).filter(a=>a.courseId===course.id).length)+' 项',page:'实验安排'},
   {title:'学情分析',description:'查看授权学生学习反馈',count:cls?cls.studentIds.length+' 名学生':'班级未分配',page:'学情分析'},
   {title:'班级与学生',description:'查看课程所属班级和名单',count:cls?.name||'未分配',page:'班级与学生'}
  ]:[];

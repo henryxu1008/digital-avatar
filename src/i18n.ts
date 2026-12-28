@@ -1,4 +1,5 @@
 import {formatLocalized} from './localized-messages';
+import {mode} from './teaching-mode.ts';
 import {useSyncExternalStore} from 'react';
 import {extraTranslations} from './ui-translations';
 import {routingTranslations} from './routing-translations';
@@ -10,7 +11,7 @@ let language:Language='zh';
 try{
  if(typeof localStorage!=='undefined'){
   const preference=localStorage.getItem(storageKey);
-  const brand=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').platformBrand;
+  const brand=mode==='demo'?JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').platformBrand:undefined;
   language=preference==='en'||preference!=='zh'&&brand?.defaultLanguage==='en'?'en':'zh';
  }
 }catch{}
@@ -247,6 +248,18 @@ AI出题|AI Question Builder
 退出|Exit
 组织名称 / 层级|Organization / Level
 组织编号|Organization ID
+上级组织编号|Parent organization ID
+课程组编号|Course group ID
+班级编号|Class ID
+学生账号|Student account
+教师账号|Teacher account
+筛选条件|Filter by
+显示更多学生|Show more students
+查询值|Search value
+编号|ID
+载入完整目录进行管理|Load the full directory to manage records
+正在读取目录…|Loading directory…
+目录已更新，请刷新后重新确认。|The directory has changed. Refresh and review the updated records.
 直属用户|Direct Users
 直属班级|Direct Classes
 组织总数|Total Organizations

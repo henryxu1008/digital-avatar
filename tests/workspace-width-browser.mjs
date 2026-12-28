@@ -1,6 +1,8 @@
+import {switchWorkspacePage} from './workspace-navigation.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const origin='http://127.0.0.1:4292';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4292','--strictPort'],{stdio:'ignore'});
@@ -15,23 +17,24 @@ try{
     await page.goto(origin);await button(role).click();await button('校园账号').click();
     await page.getByLabel('校园账号',{exact:true}).fill(id);await page.getByPlaceholder('请输入密码').fill(password);
     await button('登录').click();await button('退出登录').waitFor();
-    const pages=await page.evaluate(async({role,id})=>{
+    const pages=await page.evaluate(async({role,id,store})=>{
       const {sidebarFor,canonicalPage}=await import('/src/navigation.ts');
-      const {loadStore,canPage}=await import('/src/identity.ts');
-      const store=loadStore(),user=store.users.find(u=>u.id===id);
+      const {canPage}=await import('/src/identity.ts');
+      const user=store.users.find(u=>u.id===id);
       return [...new Set(sidebarFor(role).flatMap(g=>g.pages.map(p=>canonicalPage(role,p.title))))].filter(p=>canPage(user,role,p,store));
-    },{role,id});
+    },{role,id,store:await readPersistedStore(page)});
     for(const width of [375,1024,1440,2300]){
       await page.setViewportSize({width,height:950});
       for(const name of pages){
-        await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));
+        await switchWorkspacePage(page,origin,role,name);
         await page.locator('.layout > main > .content').waitFor();
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const geometry=await page.evaluate(()=>{
           const canvas=document.querySelector('.layout > main > .content'),style=getComputedStyle(canvas),box=canvas.getBoundingClientRect();
           const main=canvas.parentElement.getBoundingClientRect(),crumb=document.querySelector('.layout > main > header .crumb')?.getBoundingClientRect();
           const left=box.left+parseFloat(style.paddingLeft),right=box.right-parseFloat(style.paddingRight);
-          const roots=[...canvas.children].filter(e=>e.matches('div,section,article,form,details')&&!e.matches('.overlay,.modal')&&getComputedStyle(e).position!=='fixed'&&e.getBoundingClientRect().width>0);
+          const visibleRoots=[...canvas.children].flatMap(e=>getComputedStyle(e).display==='contents'?[...e.children]:[e]);
+          const roots=visibleRoots.filter(e=>e.matches('div,section,article,form,details')&&!e.matches('.overlay,.modal')&&getComputedStyle(e).position!=='fixed'&&e.getBoundingClientRect().width>0);
           return {left,right,canvasWidth:box.width,mainWidth:main.width,canvasCenter:(box.left+box.right)/2,mainCenter:(main.left+main.right)/2,crumbLeft:crumb?.left,documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,roots:roots.map(e=>({name:e.className,left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right}))};
         });
         checks++;

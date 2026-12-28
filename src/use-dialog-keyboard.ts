@@ -18,10 +18,10 @@ export function useDialogKeyboard(open:boolean|string,onClose:()=>void){
   const items=controls(),first=items.find(el=>el.hasAttribute('data-dialog-initial-focus'))||items[0];
   if(first)first.focus();else{root.tabIndex=-1;root.focus()}
   function handle(e:KeyboardEvent){
+   if((e.key!=='Escape'&&e.key!=='Tab')||!root.getClientRects().length)return;
    const target=e.target instanceof Element?e.target.closest('[role="dialog"]'):null;
    if(target&&target!==root)return;
    if(e.key==='Escape'){if(e.target instanceof Element&&e.target.closest('[data-escape-scope="open"]'))return;e.preventDefault();e.stopPropagation();close.current();return}
-   if(e.key!=='Tab')return;
    const items=controls(),first=items[0],last=items[items.length-1];
    if(!first){e.preventDefault();root.focus();return}
    if(e.shiftKey&&(document.activeElement===first||!root.contains(document.activeElement))){e.preventDefault();last.focus()}

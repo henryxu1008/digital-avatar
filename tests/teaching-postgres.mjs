@@ -2,11 +2,34 @@ import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {Pool} from 'pg';
+import {prepareBrowserDatabase} from './browser-reaper.mjs';
 import {PostgreSqlContainer} from '@testcontainers/postgresql';
+import {copyFile,mkdtemp,readdir,rmdir,unlink} from 'node:fs/promises';
+import {join,sep} from 'node:path';
+import {tmpdir} from 'node:os';
+import {pathToFileURL} from 'node:url';
+import {migrate} from '../server/teaching/db.ts';
+
+// Reproduce real upgrade paths without rewriting a developer's migrations
+// or manually stamping any schema version as applied.
+export async function installTeachingRelease(t,pool,through){
+ const src=new URL('../server/teaching/migrations/',import.meta.url);
+ const dir=await mkdtemp(join(tmpdir(),'teaching-release-'));
+ const root=pathToFileURL(dir+sep);
+ t.after(async()=>{
+  for(const file of await readdir(dir))await unlink(join(dir,file));
+  await rmdir(dir);
+ });
+ for(const file of await readdir(src)){
+  if(Number(file.slice(0,3))<=through)await copyFile(new URL(file,src),new URL(file,root));
+ }
+ await migrate(pool,root);
+}
 
 // Never read TEACHING_DATABASE_URL from the developer's machine. Each test
 // gets an empty database, including when two suites run in parallel.
 export async function teachingDatabase(t){
+ await prepareBrowserDatabase();
  const container=await new PostgreSqlContainer('postgres:16-alpine')
   .withDatabase('teaching_test').withUsername('teaching_test').withPassword(randomUUID()).start();
  const connectionString=container.getConnectionUri();

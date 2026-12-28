@@ -298,14 +298,14 @@ try {
  await visible(generated.getByText(/已完成/));
  await generated.getByRole('button',{name:'查看',exact:true}).click();
  const result=page.getByRole('dialog',{name:'学习产物详情'});
- await result.locator('.flash').click();
+ await result.getByRole('button',{name:'翻开答案',exact:true}).click();
  await visible(result.locator('.studio-citation'));
  await result.locator('.studio-citation button').click();
  const artifactCitation=page.getByRole('dialog',{name:'课程资料预览'});
  await visible(artifactCitation);
  await artifactCitation.getByRole('button',{name:'关闭预览',exact:true}).click();
- await visible(result.getByRole('button',{name:'标记掌握',exact:true}));
- await result.getByRole('button',{name:'标记掌握',exact:true}).click();
+ await visible(result.getByRole('button',{name:'标记已掌握',exact:true}));
+ await result.getByRole('button',{name:'标记已掌握',exact:true}).click();
  await visible(result.getByRole('button',{name:'取消掌握',exact:true}));
  await result.getByRole('button',{name:'关闭产物',exact:true}).click();
  await at('学生端','学习产物');
@@ -969,7 +969,7 @@ try {
  // Two authenticated tabs for the same owner: a stale draft must not overwrite a newer save.
  const configPeer=await context.newPage();configPeer.on('pageerror',e=>errors.push(String(e)));
  await configPeer.goto(route('学生端','我的分身'));await visible(configPeer.getByRole('button',{name:'校园账号',exact:true}));await configPeer.getByRole('button',{name:'校园账号',exact:true}).click();
- await configPeer.getByLabel('校园账号',{exact:true}).fill('S002');await configPeer.getByPlaceholder('请输入密码').fill('Student@2026');await configPeer.getByRole('button',{name:'登录',exact:true}).click();
+ await configPeer.getByLabel('校园账号',{exact:true}).fill('S002');await configPeer.getByPlaceholder('请输入密码').fill('Student@2026');await configPeer.getByRole('button',{name:'登录',exact:true}).click();await configPeer.getByRole('button',{name:'退出登录',exact:true}).waitFor();
  await configPeer.goto(route('学生端','我的分身'));await visible(configPeer.locator('.personal-avatar-card').filter({hasText:'分身浏览器验收'}));
  await configPeer.locator('.personal-avatar-card').filter({hasText:'分身浏览器验收'}).getByRole('button',{name:'配置',exact:true}).click();await configPeer.getByRole('button',{name:'人格',exact:true}).click();
  await style.fill('未保存旧草稿');

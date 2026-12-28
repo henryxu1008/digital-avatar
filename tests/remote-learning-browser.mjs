@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {chromium} from 'playwright';
-import {teachingTestServer} from './teaching-test-server.mjs';
+import {openClassroom,teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 
@@ -26,8 +26,7 @@ test('teachers and students share course questions, practice, reading and learni
   pages.push(page);
   page.setDefaultTimeout(10000);
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(origin+'/?teaching=remote');
-  await visible(page,'作业列表');
+  await openClassroom(page,origin);
   return page;
  }
  try{
@@ -185,7 +184,7 @@ test('teachers and students share course questions, practice, reading and learni
    const activity=page.getByRole('table',{name:'每日学习活动'});
    assert.equal(await activity.locator('tbody tr').count(),7);
    const rows=await activity.locator('tbody tr').evaluateAll(items=>items.map(tr=>Array.from(tr.cells).slice(1).map(td=>Number(td.textContent))));
-   assert.deepEqual(rows.reduce((sum,row)=>row.map((n,i)=>n+sum[i]),[0,0,0,0,0]).slice(1),[2,2,1,0]);
+   assert.deepEqual(rows.reduce((sum,row)=>row.map((n,i)=>n+sum[i]),[0,0,0,0,0,0,0,0,0]).slice(1),[2,2,1,0,0,0,0,0]);
    await noOverflow(page);
   }
   await field(teacher,'当前教学班').selectOption(String(otherCourseId));

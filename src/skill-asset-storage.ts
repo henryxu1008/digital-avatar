@@ -1,8 +1,16 @@
+import {promisifyRequest} from 'idb-keyval';
+
 // Large skill files live in IndexedDB. Store records contain content-addressed
 // references so the application state stays within the localStorage quota.
 const prefix='skill-asset:v1:';
 const marker=/^skill-asset:v1:([a-f0-9]{64})$/;
 const cache=new Map<string,string>();
+// Catalogue pages and account profiles are replaceable. Keep their loaded
+// files separate from application settings and unsaved editor uploads.
+let mounted:ReadonlyMap<string,string>=new Map();
+export function mountSkillAssets(assets:ReadonlyMap<string,string>){
+ mounted=assets;
+}
 const keysIn=(raw:string|null)=>[...new Set(Array.from((raw||'').matchAll(/skill-asset:v1:([a-f0-9]{64})/g),m=>m[1]))];
 async function digest(content:string){
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content));
@@ -23,16 +31,20 @@ function db():Promise<IDBDatabase>{
 }
 export function skillAssetContent(content:string):string{
  const match=content.match(marker);if(!match)return content;
- const value=cache.get(match[1]);if(value===undefined)throw Error('技能附件未加载或已被浏览器清除');
+ const value=mounted.get(match[1])??cache.get(match[1]);if(value===undefined)throw Error('技能附件未加载或已被浏览器清除');
  return value;
 }
-export async function hydrateSkillAssets(raw:string|null){
- const keys=keysIn(raw).filter(k=>!cache.has(k));
+export async function hydrateSkillAssets(raw:string|null,target=cache){
+ const keys=keysIn(raw).filter(k=>{
+  const existing=mounted.get(k)??cache.get(k);
+  if(existing!==undefined)target.set(k,existing);
+  return !target.has(k);
+ });
  if(!keys.length)return;
  const database=await db();
  await new Promise<void>((resolve,reject)=>{
   const tx=database.transaction('files','readonly'),store=tx.objectStore('files');
-  for(const key of keys){const r=store.get(key);r.onsuccess=()=>{if(typeof r.result==='string')cache.set(key,r.result);else reject(Error('技能附件缺失，请恢复浏览器数据或重新导入'))}}
+  for(const key of keys){const r=store.get(key);r.onsuccess=()=>{if(typeof r.result==='string')target.set(key,r.result);else reject(Error('技能附件缺失，请恢复浏览器数据或重新导入'))}}
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(Error('读取技能附件失败'));tx.onabort=()=>reject(Error('读取技能附件失败'));
  });
 }
@@ -59,14 +71,30 @@ export async function exportSkillAssetBackup(raw:string):Promise<string>{
  const data=JSON.parse(raw);data.__skillAssets=Object.fromEntries(keys.map(key=>[key,cache.get(key)!]));
  return JSON.stringify(data);
 }
+// Stream one durable content-addressed file at a time. Going through the
+// runtime cache here would pin every account's attachments after a backup.
+export {keysIn as skillAssetKeys};
+export async function checkSkillAsset(key:string,value:unknown){
+ if(typeof value!=='string'||value.length>16*1024*1024||await digest(value)!==key)throw Error('备份中的技能附件校验失败');
+ return value;
+}
+export async function readBackupSkillAsset(key:string){
+ const table=(await db()).transaction('files','readonly').objectStore('files');
+ return checkSkillAsset(key,await promisifyRequest(table.get(key)));
+}
+export async function restoreBackupSkillAsset(key:string,value:unknown){
+ const content=await checkSkillAsset(key,value);
+ const tx=(await db()).transaction('files','readwrite');
+ tx.objectStore('files').put(content,key);
+ await promisifyRequest(tx);
+}
 export async function restoreSkillAssetBackup(raw:string):Promise<string>{
  const data=JSON.parse(raw),assets=data.__skillAssets;
  if(!assets){await hydrateSkillAssets(raw);return raw}
  delete data.__skillAssets;
  const clean=JSON.stringify(data),keys=keysIn(clean);
  for(const key of keys){
-  const value=assets[key];
-  if(typeof value!=='string'||value.length>16*1024*1024||await digest(value)!==key)throw Error('备份中的技能附件校验失败');
+  await checkSkillAsset(key,assets[key]);
  }
  if(keys.length){
   const database=await db();

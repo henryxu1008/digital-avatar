@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {openDemoPage,startDemoServer,switchDemoUser} from './demo-vite.mjs';
+import {pagePath} from '../src/semantic-paths.ts';
 import {chromium} from 'playwright';
-import {seedStore} from '../src/identity.ts';
-const origin='http://127.0.0.1:4225',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4225','--strictPort'],{stdio:'ignore'});
+import {seedStore,SESSION_KEY,STORE_KEY} from '../src/identity.ts';
+const {origin,close}=await startDemoServer('class-management');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ browser=await chromium.launch();const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const fixture=seedStore();fixture.orgs.push({id:'O-CHILD123',name:'教学下级',parentId:'O01'});fixture.classes.push({id:'C-CHILD123',name:'下级测试班',orgId:'O-CHILD123',teacherId:'',studentIds:[]});
  fixture.users.push({...fixture.users.find(u=>u.id==='T001'),id:'T-SECOND',name:'教师乙',phone:'19900009998'});
- await page.goto(origin);await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},fixture);
- const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
- await page.goto(route('管理端','课程与班级'));await page.reload();
+ await page.addInitScript(key=>{if(!sessionStorage.getItem(key))sessionStorage.setItem(key,'A001')},SESSION_KEY);
+ const route=(role,name)=>origin+pagePath(role,name);
+ await openDemoPage(page,route('管理端','课程与班级'),page.getByLabel('一级组织'),{key:STORE_KEY,store:fixture});
+ async function switchUser(actor,role,name){
+  await switchDemoUser(page,SESSION_KEY,actor,route(role,name));
+ }
  const card=name=>page.locator('article').filter({hasText:name});
  const dialogSize=async locator=>{const box=await locator.boundingBox();assert.ok(box);assert.equal(Math.round(box.width),960);assert.equal(Math.round(box.height),680)};
  assert.equal(await page.getByLabel('二级组织').count(),0);
@@ -88,23 +91,39 @@ try{
  await edit.getByRole('button',{name:'完成选择'}).click();
  await edit.getByRole('button',{name:'保存班级'}).click();await edit.waitFor({state:'hidden'});
  await card('人工智能实验班甲').getByText(/教师甲、教师乙/).waitFor();
- await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T-SECOND'));
- await page.goto(route('教师端','班级与学生'));await page.reload();
+ await switchUser('T-SECOND','教师端','班级与学生');
  await card('人工智能实验班甲').getByRole('button',{name:'管理学生'}).waitFor();
- await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));
- await page.goto(route('管理端','课程与班级'));await page.reload();
+ await switchUser('A001','管理端','课程与班级');
  await page.getByRole('button',{name:'新增班级'}).click();let dlg=page.getByRole('dialog',{name:'新增班级'});
  await dlg.getByLabel('班级名称').fill('空测试班');await dlg.getByRole('button',{name:'创建班级'}).click();
 
  await card('空测试班').getByRole('button',{name:'删除'}).click();await page.getByRole('dialog',{name:'删除班级'}).getByRole('button',{name:'确认删除'}).click();
  assert.equal(await card('空测试班').count(),0);
- await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
- await page.goto(route('教师端','班级与学生'));await page.reload();
+ await switchUser('T001','教师端','班级与学生');
  await card('人工智能实验班甲').getByRole('button',{name:'管理学生'}).click();
  dlg=page.getByRole('dialog',{name:'管理学生'});if(process.env.ROSTER_SCREENSHOT)await dlg.screenshot({path:process.env.ROSTER_SCREENSHOT});
  await dlg.getByLabel('搜索学生').fill('不存在的学号');await dlg.getByText('没有匹配的学生').waitFor();
  await dlg.getByRole('button',{name:'清除学生搜索'}).click();await dlg.getByLabel('学生甲 · S001').uncheck();
- await page.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));s.classes=s.classes.map(c=>c.id==='C01'?{...c,studentIds:[]}:c);const value=JSON.stringify(s);localStorage.setItem(key,value);window.dispatchEvent(new StorageEvent('storage',{key,newValue:value}))});
+ // A second, independent session must publish a real entity transaction.
+ // Leave the teacher draft open until its own watcher sees that commit.
+ const peer=await page.context().newPage();
+ await peer.route(origin+'/roster-peer',r=>r.fulfill({contentType:'text/html',body:'<!doctype html>'}));
+ await peer.goto(origin+'/roster-peer');
+ try{
+  await peer.evaluate(async()=>{
+   const {SESSION_KEY,activeUser}=await import('/src/identity.ts');
+   const {openLocalProject,persistPrivateTurn}=await import('/src/local-persistence.ts');
+   const {saveClassRoster}=await import('/src/class-roster.ts');
+   sessionStorage.setItem(SESSION_KEY,'A001');
+   const {store,issue}=await openLocalProject();
+   if(issue)throw Error(issue);
+   const next=saveClassRoster(store,activeUser(store,'A001'),'C01',[]);
+   if(next===store)throw Error('Expected a changed roster');
+   await persistPrivateTurn(next,store);
+  });
+  await page.evaluate(async()=>{window.readRoster=(await import('/src/local-persistence.ts')).currentProject});
+  await page.waitForFunction(()=>window.readRoster().classes.find(c=>c.id==='C01')?.studentIds.length===0);
+ }finally{await peer.close()}
  await dlg.getByRole('button',{name:'保存名单'}).click();
  await dlg.getByText('学生名单已被其他操作更新，请重新加载后编辑。').waitFor();
  await dlg.getByRole('button',{name:'重新加载名单'}).click();
@@ -116,4 +135,4 @@ try{
  assert.equal(await page.getByRole('button',{name:'新增班级'}).count(),0);
  assert.equal(await card('人工智能实验班甲').getByRole('button',{name:'删除'}).count(),0);
  assert.deepEqual(errors,[]);console.log('Class management browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

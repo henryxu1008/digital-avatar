@@ -1,10 +1,17 @@
-import {createHash,randomUUID} from 'node:crypto';
+import {authorizedGraphCourse,recordGraph} from './knowledge-graph.ts';
+import {randomUUID} from 'node:crypto';
+import {digest} from './digest.ts';
+import {confidentialCheck,lockDisclosures,publishAnswers} from './disclosure.ts';
+export {digest} from './digest.ts';
 import type {Pool,PoolClient} from 'pg';
-import {buildPaper,gradePaper,validateAnswers,type PaperItem,type QuestionSource} from '../../shared/assignment-rules.ts';
+import {buildPaper,gradePaper,validateAnswers,type PaperItem,type PaperSource,type PaperGrades} from '../../shared/assignment-rules.ts';
 import type {BatchInput,Command,InterventionCommand,Receipt} from '../../shared/teaching-api.ts';
+import {interveneSchema,publishSchema} from '../../shared/teaching-api.ts';
+import {alertDecisionSchema} from '../../shared/teaching-alerts.ts';
+import {authorizeDecision,authorizeDecisionReceipt,recordDecision} from './alert-commands.ts';
 import {fail,type Actor} from './context.ts';
 import {
- activeStudentIds,authorizeCourse,authorizedCourses,authorizeDiscussion,authorizeWork,inTransaction,lockSchool,type CourseRow,
+ activeStudentIds,authorizeCourse,authorizedCourses,authorizeDiscussion,authorizeWork,inTransaction,lockSchool,lockCourseActivity,type CourseRow,
 } from './db.ts';
 import {authorizeLearning,recordLearning} from './learning-commands.ts';
 import {authorizeIntervention,authorizeInterventionBatch} from './intervention-read.ts';
@@ -18,21 +25,12 @@ type StoredReceipt={
  digest:string;course_ids:number[];work_id:number|null;qa_id:string|null;
  intervention_batch_id:string|null;intervention_id:string|null;result:Receipt;
  experiment_template_id:string|null;experiment_assignment_id:string|null;experiment_run_id:string|null;
+ alert_decision_id:string|null;
 };
 
 function isIntervention(command:Command):command is InterventionCommand{
  return command.kind==='intervene'||command.kind==='receive'||command.kind==='learn'||
   command.kind==='retest'||command.kind==='feedback';
-}
-
-function digest(command:Command){
- // Object key order is immaterial. Array order (especially options) is part of the request.
- const json=JSON.stringify(command,(_,value:unknown)=>{
-  if(!value||typeof value!=='object'||Array.isArray(value))return value;
-  const fields=value as Record<string,unknown>;
-  return Object.fromEntries(Object.keys(fields).sort().map(key=>[key,fields[key]]));
- });
- return createHash('sha256').update(json).digest('hex');
 }
 
 async function coursesFor(client:PoolClient,actor:Actor,ids:number[]){
@@ -43,6 +41,8 @@ async function coursesFor(client:PoolClient,actor:Actor,ids:number[]){
 async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):Promise<CourseRow[]>{
  if(isExperiment(command))return [await authorizeExperimentCommand(client,actor,command)];
  if(isIntervention(command))return [await authorizeInterventionCommand(client,actor,command)];
+ if(command.kind==='alertDecision')return [await authorizeDecision(client,actor,command.courseId,command.body.studentId)];
+ if(command.kind==='graph'||command.kind==='restoreGraph')return [await authorizedGraphCourse(client,actor,command.courseId)];
  if('courseId' in command)return [await authorizeLearning(client,actor,command)];
  if(actor.role!==(command.kind==='submit'?'学生端':'教师端'))fail(404,'教学资源不存在。');
  if(command.kind==='batch')return coursesFor(client,actor,command.body.targets.map(t=>t.courseId));
@@ -59,7 +59,7 @@ async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):P
 async function readReceipt(client:PoolClient,actor:Actor,requestId:string):Promise<StoredReceipt>{
  const {rows}=await client.query<StoredReceipt>(`
   SELECT digest,course_ids,work_id,qa_id,intervention_batch_id,intervention_id,result,
-   experiment_template_id,experiment_assignment_id,experiment_run_id FROM teaching.receipts
+   experiment_template_id,experiment_assignment_id,experiment_run_id,alert_decision_id FROM teaching.receipts
   WHERE iss=$1 AND actor_id=$2 AND request_id=$3 AND actor_role=$4 AND result IS NOT NULL`,
   [actor.iss,actor.sub,requestId,actor.role]);
  const row=rows[0];
@@ -72,6 +72,7 @@ async function readReceipt(client:PoolClient,actor:Actor,requestId:string):Promi
  else if(row.experiment_template_id!==null)await authorizeExperimentTemplate(client,actor,row.experiment_template_id);
  else if(row.experiment_assignment_id!==null)await authorizeExperimentAssignment(client,actor,row.experiment_assignment_id);
  else if(row.experiment_run_id!==null)await authorizeExperimentRun(client,actor,row.experiment_run_id);
+ else if(row.alert_decision_id!=null)await authorizeDecisionReceipt(client,actor,row.alert_decision_id);
  else await coursesFor(client,actor,row.course_ids);
  return row;
 }
@@ -85,17 +86,26 @@ export async function getReceipt(pool:Pool,actor:Actor,requestId:string):Promise
 
 async function sharedSources(client:PoolClient,courses:CourseRow[],body:BatchInput){
  const refs=body.questions.flatMap(q=>q.sourceQuestion?[q.sourceQuestion]:[]);
- const sources=new Map<string,QuestionSource>();
+ const sources=new Map<string,PaperSource>();
  if(!refs.length)return sources;
  if(courses.some(c=>c.group_id!==courses[0].group_id))fail(400,'题库题目只能用于同一课程组。');
- // (course_id,id) is unique. Only a version with identical content, including
- // the option order, in every selected class can match the full target count.
- const {rows}=await client.query<QuestionSource>(`
-  SELECT id,version,question,options,correct,explanation,point,material FROM teaching.questions
-  WHERE course_id=ANY($1::int[]) AND id=ANY($2::text[]) AND enabled AND NOT practice
-  GROUP BY id,version,question,options,correct,explanation,point,material
-  HAVING count(*)=cardinality($1::int[])`,[courses.map(c=>c.course_id),refs.map(q=>q.id)]);
- for(const row of rows)sources.set(row.id,row);
+ // Compare the approved originals, including keys and materials. Independent
+ // random presentation orders are not a difference between approved versions.
+ const {rows}=await client.query<PaperSource&{source:unknown}>(`
+  SELECT q.id,q.version,q.question,q.options,q.correct,q.explanation,q.point,q.material,q.definition,v.source
+  FROM teaching.questions q JOIN teaching.question_versions v USING(course_id,id,version)
+  WHERE q.course_id=ANY($1::int[]) AND q.id=ANY($2::text[]) AND q.enabled AND q.assignment_enabled
+   AND ($3 OR q.definition IS NULL)
+  ORDER BY q.course_id,q.id`,[courses.map(c=>c.course_id),refs.map(q=>q.id),body.paperVersion===2]);
+ const approved=new Map<string,string>();
+ for(const row of rows){
+  const content=digest(row.source);
+  if(approved.has(row.id)&&approved.get(row.id)!==content)fail(409,'各班题库内容不一致，请重新选题。');
+  approved.set(row.id,content);
+  sources.set(row.id,row);
+ }
+ if(rows.length!==courses.length*new Set(refs.map(ref=>ref.id)).size)
+  fail(409,'题目已变更、停用或各班版本不一致，请重新选题。');
  if(refs.some(ref=>sources.get(ref.id)?.version!==ref.version))fail(409,'题目已变更、停用或各班版本不一致，请重新选题。');
  return sources;
 }
@@ -108,7 +118,11 @@ async function batch(client:PoolClient,actor:Actor,courses:CourseRow[],body:Batc
   if(c.roster_version!==target.rosterVersion||c.bank_version!==target.bankVersion)
    fail(409,'名单或题库已更新，请刷新后核对。');
  }
+ if(body.kind==='测验'&&body.paperVersion!==2)fail(400,'教师测验需要新版试卷。');
  const sources=await sharedSources(client,courses,body);
+ const check=body.allowPublished?undefined:await confidentialCheck(client,{
+  iss:actor.iss,groups:[...new Set(courses.map(c=>c.group_id))],
+ });
  const batchId=randomUUID();
  const targets:Targets=[];
  await client.query('INSERT INTO teaching.batches(id,iss,teacher_id) VALUES ($1,$2,$3)',[batchId,actor.iss,actor.sub]);
@@ -116,13 +130,14 @@ async function batch(client:PoolClient,actor:Actor,courses:CourseRow[],body:Batc
   const courseId=course.course_id;
   const students=await activeStudentIds(client,courseId);
   if(!students.length)fail(409,'所选教学班没有有效学生。');
-  const items=buildPaper(body.questions,course.materials,id=>sources.get(id),randomUUID);
+  const items=buildPaper(body.questions,course.materials,id=>sources.get(id),randomUUID,body.paperVersion);
   if(!items)fail(400,'请核对题目、资料和分值，整卷总分须为 100 分。');
+  check?.([course.group_id],items);
   const assignmentId=randomUUID();
   const {rows}=await client.query<{revision:number}>(`
-   INSERT INTO teaching.assignments(id,batch_id,course_id,title,items)
-   SELECT $1,$2,$3,$4,$5::jsonb WHERE $6::timestamptz IS NULL OR $6::timestamptz>statement_timestamp()
-   RETURNING revision`,[assignmentId,batchId,courseId,body.title,JSON.stringify(items),body.dueAt??null]);
+   INSERT INTO teaching.assignments(id,batch_id,course_id,title,items,kind,paper_version,allow_published,disclosure_groups)
+   SELECT $1,$2,$3,$4,$5::jsonb,$7,$8,$9,ARRAY[$10::text] WHERE $6::timestamptz IS NULL OR $6::timestamptz>statement_timestamp()
+   RETURNING revision`,[assignmentId,batchId,courseId,body.title,JSON.stringify(items),body.dueAt??null,body.kind??'作业',body.paperVersion??1,body.allowPublished??false,course.group_id]);
   if(!rows.length)fail(400,'截止时间须晚于当前时间。');
   await client.query(`
    INSERT INTO teaching.works(assignment_id,course_id,student_id,due_at)
@@ -137,10 +152,14 @@ async function deadline(client:PoolClient,course:CourseRow,command:Extract<Comma
  if(course.phase==='已结束')fail(409,'已结课的教学班不能延期。');
  const courseId=course.course_id;
  const {assignmentId,body:{expectedRevision,dueAt}}=command;
- const {rows}=await client.query<{revision:number}>(`
+ const {rows}=await client.query<{revision:number;allow_published:boolean|null;disclosure_groups:string[];items:PaperItem[]}>(`
   UPDATE teaching.assignments SET revision=revision+1
-  WHERE id=$1 AND course_id=$2 AND revision=$3 RETURNING revision`,[assignmentId,courseId,expectedRevision]);
+  WHERE id=$1 AND course_id=$2 AND revision=$3 RETURNING revision,allow_published,disclosure_groups,items`,[assignmentId,courseId,expectedRevision]);
  if(!rows.length)fail(409,'作业已更新，请刷新后核对。');
+ if(rows[0].allow_published===false){
+  const check=await confidentialCheck(client,{iss:course.iss,groups:rows[0].disclosure_groups});
+  check(rows[0].disclosure_groups,rows[0].items);
+ }
  const students=await activeStudentIds(client,courseId);
  // Wait out concurrent submissions. The next statement checks time after
  // taking the locks, and must extend every remaining eligible work or none.
@@ -162,8 +181,9 @@ async function changeWork(client:PoolClient,actor:Actor,course:CourseRow,command
  const status={submit:'待提交',grade:'待批阅',publish:'待发布'}[command.kind];
  // Concurrent receipt inserts hold KEY SHARE via their work FK. NO KEY UPDATE
  // serializes state changes without both writers having to upgrade that lock.
- const {rows}=await client.query<{assignment_id:string;items:PaperItem[]}>(`
-  SELECT w.assignment_id,a.items FROM teaching.works w JOIN teaching.assignments a ON a.id=w.assignment_id
+ const {rows}=await client.query<{assignment_id:string;items:PaperItem[];paper_version:number;
+  disclosure_groups:string[];grades:PaperGrades}>(`
+  SELECT w.assignment_id,a.items,a.paper_version,a.disclosure_groups,w.grades FROM teaching.works w JOIN teaching.assignments a ON a.id=w.assignment_id
   WHERE w.id=$1 AND w.course_id=$2 AND w.revision=$3 AND w.status=$4 FOR NO KEY UPDATE OF w`,
   [workId,courseId,expectedRevision,status]);
  const work=rows[0];
@@ -171,7 +191,8 @@ async function changeWork(client:PoolClient,actor:Actor,course:CourseRow,command
  let updated;
  if(command.kind==='submit'){
   if(course.phase!=='进行中')fail(409,'仅进行中的课程可以交卷。');
-  const answers=validateAnswers(work.items,command.body.answers);
+  if((command.body.paperVersion??1)!==work.paper_version)fail(409,'试卷格式不一致，请使用新版页面重新核对。');
+  const answers=validateAnswers(work.items,command.body.answers,work.paper_version);
   if(!answers)fail(400,'请逐题填写有效答案。');
   // statement_timestamp is taken after the row lock, and is identical in the
   // cutoff predicate and the recorded submission even after a long lock wait.
@@ -191,16 +212,45 @@ async function changeWork(client:PoolClient,actor:Actor,course:CourseRow,command
    WHERE id=$1 AND revision=$2 AND status='待批阅' RETURNING revision`,
    [workId,expectedRevision,JSON.stringify(result.grades),result.comment,result.scoreUnits,actor.sub]);
  }else{
+  // The locked row is the sole source of marks, feedback and original
+  // permissions. Only check and record answers that will actually be sent.
+  for(const id of command.body.withdrawAnswers??[]){
+   const saved=work.grades[id];
+   if(!saved?.releaseAnswer)fail(400,'只能取消本次批阅已勾选的参考答案和解析。');
+   saved.releaseAnswer=false;
+  }
+  await publishAnswers(client,{iss:actor.iss,groups:work.disclosure_groups},courseId,work.items,work.grades);
   updated=await client.query<{revision:number}>(`
-   UPDATE teaching.works SET published_by=$3,result_published_at=statement_timestamp(),status='已发布',revision=revision+1
-   WHERE id=$1 AND revision=$2 AND status='待发布' RETURNING revision`,[workId,expectedRevision,actor.sub]);
+   UPDATE teaching.works SET grades=$4::jsonb,published_by=$3,result_published_at=statement_timestamp(),status='已发布',revision=revision+1
+   WHERE id=$1 AND revision=$2 AND status='待发布' RETURNING revision`,[workId,expectedRevision,actor.sub,JSON.stringify(work.grades)]);
  }
  if(!updated.rows.length)fail(409,'作业已更新，请刷新后核对。');
- return [{courseId,assignmentId:work.assignment_id,workId,revision:updated.rows[0].revision}];
+ return [{courseId,assignmentId:work.assignment_id,workId,revision:updated.rows[0].revision,
+  ...(command.kind==='publish'&&command.body.withdrawAnswers?{withdrawAnswers:command.body.withdrawAnswers}:{})}];
+}
+
+function validatedCommand(input:Command):Command{
+ if(isExperiment(input))return parseExperiment(input);
+ if(input.kind==='publish'){
+  const parsed=publishSchema.safeParse(input.body);
+  if(!parsed.success)fail(400,'请核对发布内容和参考答案公开选项。');
+  return {...input,body:parsed.data};
+ }
+ if(input.kind==='alertDecision'){
+  const parsed=alertDecisionSchema.safeParse(input.body);
+  if(!parsed.success)fail(400,'请核对预警处置内容。');
+  return {...input,body:parsed.data};
+ }
+ if(input.kind==='intervene'){
+  const parsed=interveneSchema.safeParse(input.body);
+  if(!parsed.success)fail(400,'请核对干预内容。');
+  return {...input,body:parsed.data};
+ }
+ return input;
 }
 
 export async function execute(pool:Pool,actor:Actor,requestId:string,input:Command):Promise<Receipt>{
- const command=isExperiment(input)?parseExperiment(input):input;
+ const command=validatedCommand(input);
  return inTransaction(pool,async client=>{
   await lockSchool(client,actor);
   const courses=await authorizeCommand(client,actor,command);
@@ -217,8 +267,17 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,input:Comma
    if(original.digest!==checksum)fail(409,'此请求编号已用于其他内容，请核对原回执。');
    return original.result;
   }
+  if(command.kind==='batch'||command.kind==='publish'||command.kind==='deadline'||command.kind==='intervene'&&command.body.quiz)
+   await lockDisclosures(client,actor.iss,courses.map(c=>c.course_id));
+  if(command.kind!=='graph'&&command.kind!=='restoreGraph'){
+   const exclusive=command.kind==='expAssign'||command.kind==='expExtend'||command.kind==='alertDecision'||
+    (command.kind==='intervene'&&!!(command.body.alertVersion||command.body.parentId));
+   await lockCourseActivity(client,courses.map(c=>c.course_id),exclusive?'exclusive':'shared');
+  }
   const targets=isExperiment(command)?await recordExperiment(client,actor,courses[0],command):
+   command.kind==='alertDecision'?await recordDecision(client,actor,courses[0],command.body):
    isIntervention(command)?await recordIntervention(client,actor,courses[0],command):
+   command.kind==='graph'||command.kind==='restoreGraph'?await recordGraph(client,actor,courses[0],command):
    'courseId' in command?await recordLearning(client,actor,courses[0],command):
    command.kind==='batch'?await batch(client,actor,courses,command.body):
    command.kind==='deadline'?await deadline(client,courses[0],command):
@@ -229,6 +288,11 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,input:Comma
   const receipt={requestId,kind:command.kind,committedAt:event.rows[0].created_at.toISOString(),targets};
   // Some objects are created in this transaction. Only now can the receipt
   // reference them for the same student-level authorization on later replays.
+  if(command.kind==='alertDecision'){
+   await client.query(`UPDATE teaching.receipts SET result=$4::jsonb,alert_decision_id=$5
+    WHERE iss=$1 AND actor_id=$2 AND request_id=$3`,[...key,JSON.stringify(receipt),command.body.decisionId]);
+   return receipt;
+  }
   const qaId=command.kind==='ask'||command.kind==='reply'?command.body.questionId:null;
   const batchId=command.kind==='intervene'?command.body.interventionId:null;
   const itemId='itemId' in command.body?command.body.itemId:null;

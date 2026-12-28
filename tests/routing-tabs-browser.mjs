@@ -1,15 +1,19 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {seedPublishedProduct} from './product-fixture.mjs';
 
-const origin='http://127.0.0.1:4314';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4314','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('routing-tabs'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:900}});page.setDefaultTimeout(12000);page.on('dialog',d=>d.accept());
+ page.setDefaultNavigationTimeout(60000);
+ page.on('pageerror',e=>console.error(e.message));
  const button=name=>page.getByRole('button',{name,exact:true}),tab=name=>page.getByRole('tab',{name,exact:true});
+ const ready=async()=>{
+  await tab('基础配置').waitFor({timeout:60000});
+  assert.equal(await tab('基础配置').getAttribute('aria-selected'),'true');
+ };
  await page.goto(origin);await seedPublishedProduct(page);
  await page.evaluate(async()=>{
   const {STORE_KEY}=await import('/src/identity.ts'),s=JSON.parse(localStorage.getItem(STORE_KEY));
@@ -17,18 +21,20 @@ try{
   s.models.push({id:Math.max(...s.models.map(x=>x.id))+1,name:'test-image',provider:'test',enabled:true,inputs:['text'],outputs:['image'],tasks:['image-generation'],mediaBilling:{scope:'external',protocol:'gateway',endpoint:'https://example.com/media',rates:{'image-generation':'2'}}});
   localStorage.setItem(STORE_KEY,JSON.stringify(s));
  });await page.reload();await button('管理端').click();await button('校园账号').click();
- await page.getByLabel('校园账号',{exact:true}).fill('A001');await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();
+ await page.getByLabel('校园账号',{exact:true}).fill('A001');await page.getByPlaceholder('请输入密码').fill('Admin@2026');await button('登录').click();await button('退出登录').waitFor();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('场景路由'));
+ await ready();
  assert.equal(await page.getByRole('tab').count(),4);assert.equal(await page.getByRole('tabpanel').count(),1);
  assert.equal(await page.getByLabel('全自动选模').isChecked(),true);
  assert.equal(await button('保存配置').isDisabled(),true);
  await page.getByLabel('全自动选模').uncheck();
- const routingHash=await page.evaluate(()=>location.hash);
+ const routingUrl=page.url();
+ assert.equal(routingUrl,origin+'/admin/model-routing');
  page.removeAllListeners('dialog');
  const leaving=page.waitForEvent('dialog');
  const changing=page.evaluate(()=>{location.hash='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理')});
  const warning=await leaving;assert.match(warning.message(),/未保存/);await warning.dismiss();await changing;
- await page.waitForFunction(hash=>location.hash===hash,routingHash);
+ await page.waitForURL(routingUrl);
  page.on('dialog',d=>d.accept());
  await page.getByLabel('全自动选模').check();
  assert.equal(await button('保存配置').isDisabled(),true);
@@ -89,10 +95,10 @@ try{
  await preview.getByRole('button',{name:'关闭'}).click();
  await tab('基础配置').click();assert.notEqual(await page.getByLabel('文本默认模型').inputValue(),'');
  await button('保存配置').click();await page.getByText('模型分配已保存。',{exact:true}).waitFor();
- await page.reload();await page.getByText(/默认 · test-image/).waitFor();
+ await page.reload();await ready();await page.getByText(/默认 · test-image/).waitFor();
  await page.getByLabel('全自动选模').check();await button('保存配置').click();
  await page.getByText('模型分配已保存。',{exact:true}).waitFor();
- await page.reload();assert.equal(await page.getByLabel('全自动选模').isChecked(),true);
+ await page.reload();await ready();assert.equal(await page.getByLabel('全自动选模').isChecked(),true);
  await tab('智能选模').click();await page.getByText('自动匹配能力',{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:800});await tab('安全限制').click();assert.equal(await page.getByRole('tabpanel').count(),1);
  await tab('安全限制').focus();await page.keyboard.press('End');assert.equal(await tab('安全限制').getAttribute('aria-selected'),'true');
@@ -104,4 +110,4 @@ try{
  await page.keyboard.press('Escape');await mobilePreview.waitFor({state:'hidden'});
  assert.equal(await button('检查模型选择').evaluate(el=>el===document.activeElement),true);
  console.log('Routing tabs, draft persistence and mobile flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

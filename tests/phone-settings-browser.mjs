@@ -1,3 +1,4 @@
+import {blockNextDirectoryCommit,readPersistedStore,reloadBeforeCommit} from './persisted-store.mjs';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -20,9 +21,12 @@ try{
  await dialog.getByLabel('新手机号').fill(store.users.find(u=>u.id==='T001').phone);
  await dialog.getByRole('button',{name:'获取验证码'}).click();await dialog.getByRole('alert').waitFor();
  await dialog.getByLabel('新手机号').fill('19900009999');await dialog.getByRole('button',{name:'获取验证码'}).click();
+ await blockNextDirectoryCommit(page);
  await dialog.locator('input').last().fill(await readCode());await dialog.getByRole('button',{name:'验证并保存'}).click();
- await page.getByText('199****9999',{exact:true}).waitFor();await page.reload();await page.getByText('199****9999',{exact:true}).waitFor();
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ await page.getByText('199****9999',{exact:true}).waitFor();
+ await reloadBeforeCommit(page);
+ await page.getByText('199****9999',{exact:true}).waitFor();
+ const saved=await readPersistedStore(page);
  assert.equal(saved.users.find(u=>u.id===user.id).phone,'19900009999');
  console.log('Phone settings browser flow passed');
 }finally{await browser?.close();server.kill()}

@@ -1,3 +1,4 @@
+import {useExperimentPage,ExperimentReadStatus} from './experiment-reader';
 import {useState} from 'react';
 import {scopedState,classesFor,studyInterventionsFor,studyInterventionStudentIds,noticeClassIds} from './identity';
 import type {Store,User,Work} from './identity';
@@ -18,27 +19,33 @@ export function TeachingCockpit({store,user,initialRoomId,setStore,platform,onNo
  const [coursePage,setCoursePage]=useState(0),[feedbackPage,setFeedbackPage]=useState(0);
  const pending=data.works.filter(w=>w.status==='待批阅'),unpublished=data.works.filter(w=>w.status==='待发布');
  const feedback=studyInterventionsFor(store,user).filter(t=>!!t.feedback&&!!t.completedAt).sort((a,b)=>(b.completedAt||'').localeCompare(a.completedAt||''));
- const runs=experimentRunsFor(store,user),review=runs.filter(r=>r.status==='待验收'),assignments=experimentAssignmentsFor(store,user);
- const student=(id:string)=>store.users.find(u=>u.id===id)?.name||'学生';
+ const workCount=pending.length+unpublished.length,offset=Math.max(0,taskPage*8-workCount);
+ const inbox=useExperimentPage(store,user,{view:'inbox',size:8,offset});
+ const selected=inbox.data?.store??store;
+ const runs=experimentRunsFor(selected,user),review=runs.filter(r=>r.status==='待验收'),assignments=experimentAssignmentsFor(selected,user);
+ const student=(id:string)=>selected.users.find(u=>u.id===id)?.name||'学生';
  const courseName=(id:number|undefined)=>id===undefined?'未关联课程':courses.find(c=>c.id===id)?.name||'授权课程';
  const notices=store.notices.filter(n=>!n.withdrawnAt&&noticeClassIds(n).some(id=>classes.some(c=>c.id===id))).sort((a,b)=>b.id-a.id);
  const tasks=[
   ...pending.map(w=>({key:'w'+w.id,title:w.title,sub:courseName(w.courseId)+' · '+student(w.studentId),type:'待批阅',button:'批阅作业',action:()=>onWork(w)})),
   ...unpublished.map(w=>({key:'p'+w.id,title:w.title,sub:courseName(w.courseId)+' · '+student(w.studentId),type:'待发布成绩',button:'查看待发布成绩',action:()=>onPage('作业与测验',w.courseId,undefined,'待发布')})),
   ...review.map(r=>({key:'r'+r.id,title:assignments.find(a=>a.id===r.assignmentId)?.title||'实验成果',sub:courseName(r.courseId)+' · '+student(r.studentId),type:'待验收',button:'教师初验',action:()=>onPage('实验成果',r.courseId,r.id)})),
-  ...runs.filter(r=>r.status!=='待验收'&&r.questions?.some(q=>!q.answer)).map(r=>({key:'q'+r.id,title:assignments.find(a=>a.id===r.assignmentId)?.title||'实验答疑',sub:courseName(r.courseId)+' · '+student(r.studentId),type:'待答疑',button:'回复答疑',action:()=>onPage('实验成果',r.courseId,r.id,r.status)}))
+  ...runs.filter(r=>r.status!=='待验收'&&(inbox.partial||r.questions?.some(q=>!q.answer))).map(r=>({key:'q'+r.id,title:assignments.find(a=>a.id===r.assignmentId)?.title||'实验答疑',sub:courseName(r.courseId)+' · '+student(r.studentId),type:'待答疑',button:'回复答疑',action:()=>onPage('实验成果',r.courseId,r.id,r.status)}))
  ];
- const pages=Math.max(1,Math.ceil(tasks.length/8)),currentPage=Math.min(taskPage,pages-1);
+ const taskCount=workCount+(inbox.data?.count??tasks.length-workCount);
+ const pages=Math.max(1,Math.ceil(taskCount/8)),currentPage=Math.min(taskPage,pages-1);
+ const start=currentPage*8-(inbox.partial?offset:0);
  const coursePages=Math.max(1,Math.ceil(courses.length/5)),currentCoursePage=Math.min(coursePage,coursePages-1);
  const feedbackPages=Math.max(1,Math.ceil(feedback.length/8)),currentFeedbackPage=Math.min(feedbackPage,feedbackPages-1);
  return <div className="student-home student-home-v3 student-home-premium student-home-chat teaching-home">
  <HomeWelcome user={user} greetingName={user.name.endsWith('老师')?user.name:user.name+'老师'} points={store.personal[user.id]?.points||0} pointsLabel="个人积分余额" onPoints={()=>onPage('个人积分')}/>
  <div className="home-chat-layout"><ConversationHome leaveGuard={leaveGuard} onManageGroups={()=>onPage('分组管理')} onBrowse={()=>onPage('资源广场')} store={store} user={user} initialRoomId={initialRoomId} setStore={setStore} platform={platform}/>
  <div className="home-balanced home-quick-sidebar">
- <section className="home-panel home-priority-tasks"><HomePanelHeading title="教学待办" icon={<HomeIcon kind="task"/>} count={tasks.length} action={<button className="text-link" onClick={()=>onPage('作业与测验')}>作业与测验 →</button>}/>
- {(allTasks?tasks.slice(currentPage*8,currentPage*8+8):tasks.slice(0,3)).map(t=><div className="home-task-row" key={t.key}><div><b>{t.title}</b><small>{t.sub} · {t.type}</small></div><button onClick={t.action}>{t.button}</button></div>)}
- {!tasks.length&&<p className="muted">暂无待处理事项。</p>}
- {tasks.length>3&&<button className="text-link" aria-expanded={allTasks} onClick={()=>{setAllTasks(!allTasks);setTaskPage(0)}}>{allTasks?'收起待办':'查看全部待办 →'}</button>}
+ <section className="home-panel home-priority-tasks"><HomePanelHeading title="教学待办" icon={<HomeIcon kind="task"/>} count={taskCount} action={<button className="text-link" onClick={()=>onPage('作业与测验')}>作业与测验 →</button>}/>
+ <ExperimentReadStatus read={inbox}/>
+ {(allTasks?tasks.slice(start,start+8):tasks.slice(0,3)).map(t=><div className="home-task-row" key={t.key}><div><b>{t.title}</b><small>{t.sub} · {t.type}</small></div><button onClick={t.action}>{t.button}</button></div>)}
+ {!taskCount&&!inbox.loading&&<p className="muted">暂无待处理事项。</p>}
+ {taskCount>3&&<button className="text-link" aria-expanded={allTasks} onClick={()=>{setAllTasks(!allTasks);setTaskPage(0)}}>{allTasks?'收起待办':'查看全部待办 →'}</button>}
  {allTasks&&pages>1&&<div className="cockpit-pagination"><button disabled={!currentPage} onClick={()=>setTaskPage(currentPage-1)}>上一页</button><span>{currentPage+1} / {pages}</span><button disabled={currentPage>=pages-1} onClick={()=>setTaskPage(currentPage+1)}>下一页</button></div>}</section>
  <section className="home-panel home-priority-courses"><HomePanelHeading title="所授课程" icon={<HomeIcon kind="book"/>} count={courses.length} action={<button className="text-link" onClick={()=>onPage('课程管理')}>课程管理 →</button>}/>
  {(allCourses?courses.slice(currentCoursePage*5,currentCoursePage*5+5):courses.slice(0,3)).map(c=><div className="home-task-row" key={c.id}><div><b>{c.name}</b><small>{classes.find(b=>b.id===c.classId)?.name||'授权班级'}</small></div><button onClick={()=>onPage('学情分析',c.id)}>学情</button></div>)}

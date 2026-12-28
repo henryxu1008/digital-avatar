@@ -22,8 +22,9 @@ try{
   const button=name=>page.getByRole('button',{name,exact:true});
   await button('我的账户').click();
   await button('下一页').click();
-  assert.ok(await page.getByText('第 2/3 页',{exact:false}).isVisible());
+  await page.getByText('第 2/3 页',{exact:false}).waitFor();
   await page.getByLabel('积分变动类型').selectOption('支出');
+  await page.locator('.visitor-ledger tbody tr').waitFor();
   assert.equal(await page.locator('.visitor-ledger tbody tr').count(),1);
   await button('查看会话计量').click();
   await page.locator('tr.service-usage-focused').waitFor();
@@ -33,6 +34,7 @@ try{
   assert.equal(await page.getByLabel('搜索计量记录').inputValue(),'');
   await button('返回我的账户').click();
   await page.getByLabel('搜索积分流水').fill('复习助手');
+  await page.locator('.visitor-ledger tbody tr').waitFor();
   assert.equal(await page.locator('.visitor-ledger tbody tr').count(),1);
   await page.locator('.visitor-language-select').selectOption('en');
   await page.getByRole('heading',{name:'My Account'}).waitFor();

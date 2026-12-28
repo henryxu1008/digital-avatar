@@ -3,6 +3,7 @@ import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {seedStore} from '../src/identity.ts';
 import {emptyRouting} from '../src/model-routing.ts';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const store=seedStore();
 store.models=[901,902].map((id,i)=>({id,provider:'校内',name:'model-'+id,enabled:true,
@@ -31,7 +32,7 @@ try{
  await workspace.getByRole('button',{name:'发送',exact:true}).click();
  await workspace.getByText('复核后的回答',{exact:true}).waitFor();
  assert.deepEqual(calls,['model-901','model-902']);
- const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await readPersistedStore(page);
  assert.equal(saved.tokenUsage.filter(u=>u.userId==='S001').length,2);
  console.log('Automatic independent review and billing passed');
 }finally{await browser?.close();server.kill()}

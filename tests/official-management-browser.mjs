@@ -59,7 +59,7 @@ try{
  await dialog.getByLabel('用途说明').fill('修改后的说明');
  page.once('dialog',d=>d.dismiss());
  await page.evaluate(()=>{location.hash='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('知识库治理')});
- await page.waitForURL(route('管理端','商品管理'));
+ await page.waitForURL(origin+'/admin/products');
  await dialog.getByLabel('用途说明').waitFor();
  page.once('dialog',d=>d.accept());
  await dialog.getByRole('button',{name:'取消',exact:true}).click();

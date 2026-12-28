@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {chromium} from 'playwright';
 import {seedStore,STORE_KEY} from '../src/identity.ts';
+import {readPersistedStore} from './persisted-store.mjs';
+import {studentWork} from '../src/assignment-items.ts';
 
 const server=await createServer({cacheDir:'node_modules/.vite-review-length-4594',
  server:{host:'127.0.0.1',port:4594,strictPort:true,hmr:false},logLevel:'error'});
@@ -26,6 +28,10 @@ try{
  const work=store.works.find(w=>w.courseId===1&&w.studentId==='S001');
  Object.assign(work,{status:'待批阅',items:undefined,question:'请举例说明',answer:'答'.repeat(3000)+'作答结束'});
  store.works.push({...work,id:919,title:'超长作业',answer:'答'.repeat(12000)+'最后一句'});
+ store.works.push({...work,id:920,title:'分项作答复核',items:[
+  {id:'q1',type:'简答题',question:'解释定义',answer:'简洁作答',max:40},
+  {id:'q2',type:'材料分析题',question:'解释定义',materialText:'课程案例原文',answer:'案例作答',max:60}
+ ]});
  page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>d.accept());
  await page.route('**/*',async route=>{
@@ -35,7 +41,9 @@ try{
    const b=req.postDataJSON();calls.push(b);
    if(b.action==='course-ai-status')return route.fulfill({json:{config:{modelId:model.id,model:model.name,revision:1,enabled:true,inputRate:'1',outputRate:'2'}}});
    if(b.action==='course-ai-teaching')return route.fulfill({json:{model:model.name,inputTokens:100,outputTokens:50,points:0.2,
-    text:JSON.stringify({answer:'合成批阅反馈',sources:[1]})}});
+    text:JSON.stringify({answer:JSON.parse(b.input).question.includes('"itemId":"q1"')?
+      JSON.stringify({items:[{itemId:'q2',score:30,reason:'举例',evidence:'案例作答',feedback:'请补充论据'},
+       {itemId:'q1',score:40,reason:'完整',evidence:'简洁作答',feedback:'正确'}]}):'合成批阅反馈',sources:[1]})}});
   }
   if(url.pathname.startsWith('/api/')||req.method()!=='GET')return route.abort();
   return route.continue();
@@ -71,7 +79,7 @@ try{
  assert.equal(forwarded.mode,'批阅');assert.equal(forwarded.question,long);
  await page.reload();await wb.getByText('合成批阅反馈',{exact:true}).waitFor();
  assert.equal(await wb.locator('.teach-question').last().textContent(),long);
- const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORE_KEY);
+ const saved=await readPersistedStore(page);
  assert.equal(saved.teachingUsage.length,1);assert.equal(saved.personal.T001.points,store.personal.T001.points-0.2);
  await openTools();await wb.getByRole('button',{name:/^AI 备课/}).click();
  await input.fill('写'.repeat(2001));
@@ -79,5 +87,27 @@ try{
  assert.equal(await send.isDisabled(),true);await input.press('Control+Enter');
  await input.fill('写'.repeat(2000));assert.equal(await send.isEnabled(),true);
  assert.equal(calls.length,2);assert.deepEqual(errors,[]);
+ await input.fill('');
+ await openTools();await wb.getByRole('button',{name:/AI 辅助批阅/}).click();
+ const queue=wb.getByRole('region',{name:'作业批阅队列'});
+ await queue.locator('article').filter({hasText:'分项作答复核'}).getByRole('button',{name:'开始 AI 批阅'}).click();
+ await wb.getByRole('button',{name:'提交批阅',exact:true}).click();
+ const last=JSON.parse(calls.at(-1).input);
+ assert.match(last.question,/课程案例原文/);
+ assert.doesNotMatch(last.question,/S001|学生甲|作答结束/);
+ const form=wb.locator('.teach-inline-ai-grade'),scores=form.getByLabel('得分');
+ assert.equal(await scores.nth(1).inputValue(),'30');
+ assert.equal((await readPersistedStore(page)).works.find(w=>w.id===920).status,'待批阅');
+ await scores.nth(1).fill('39.25');
+ await form.getByRole('button',{name:'保存批阅'}).click();
+ await wb.getByRole('button',{name:'已提交批阅',exact:true}).waitFor();
+ await page.reload();await input.waitFor();
+ const reviewed=(await readPersistedStore(page)).works.find(w=>w.id===920);
+ assert.equal(reviewed.status,'待发布');assert.equal(reviewed.score,79.25);
+ assert.equal(reviewed.items[1].comment,'请补充论据');
+ assert.equal(studentWork(reviewed).score,0);
+ assert.equal(studentWork(reviewed).items[1].comment,undefined);
+ assert.equal(calls.filter(c=>c.action==='course-ai-teaching').length,2);
+ assert.deepEqual(errors,[]);
  console.log('Review drafting, 12000 / 2000 limits, charging and readback passed');
 }finally{await browser?.close();await server.close()}

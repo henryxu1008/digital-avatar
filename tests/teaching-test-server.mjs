@@ -7,6 +7,15 @@ import {migrate} from '../server/teaching/db.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 
 const issuer='https://school.test',audience='teaching-test';
+// A cold Vite build can take longer than a workflow action, especially
+// with multiple isolated workspaces. Wait for the first authorized read,
+// keeping each suite's regular interaction timeout intact.
+export async function openClassroom(page,origin){
+ page.setDefaultNavigationTimeout(60000);
+ await page.goto(origin+'/?teaching=remote',{waitUntil:'domcontentloaded'});
+ await page.getByRole('heading',{name:'作业列表',exact:true}).waitFor({timeout:30000});
+}
+
 // The ordinary teaching fixture has no platform reviewer. Opt into this
 // account only in suites that exercise the experiment workflow.
 export function experimentSnapshot(revision=1){
@@ -69,8 +78,9 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
   const value=encode({alg:'HS256'})+'.'+encode(actor);
   return value+'.'+createHmac('sha256',secret).update(value).digest('base64url');
  }
- async function login(context,sub){
-  await context.addCookies([{url:origin,name:'skill_session',value:token(claims(sub)),httpOnly:true,sameSite:'Strict'}]);
+ async function login(context,sub,overrides={}){
+  const actor={...claims(sub),...overrides};
+  await context.addCookies([{url:origin,name:'skill_session',value:token(actor),httpOnly:true,sameSite:'Strict'}]);
  }
  async function request(sub,path,{body,key=randomUUID(),overrides={},headers={},binary=false}={}){
   const actor={...claims(sub),...overrides};
@@ -82,9 +92,11 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
    body:body===undefined?undefined:JSON.stringify(body),
   });
   const response={status:result.status,cache:result.headers.get('cache-control')};
+  if(result.status===304)return {...response,headers:result.headers,data:null};
   if(binary&&result.ok)return {...response,headers:result.headers,data:Buffer.from(await result.arrayBuffer())};
   return {...response,data:await result.json()};
  }
  async function restart(){await stop();await start()}
- return {origin,login,request,restart,pool,courseId,otherCourseId,env,authorization:sub=>'Bearer '+token(claims(sub))};
+ return {origin,login,request,restart,pool,courseId,otherCourseId,env,
+  authorization:(sub,overrides={})=>'Bearer '+token({...claims(sub),...overrides})};
 }

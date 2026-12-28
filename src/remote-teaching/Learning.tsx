@@ -1,6 +1,7 @@
 import {useRef,useState} from 'react';
 import type {Learning,QuizHistory,TeachingCourse} from '../../shared/teaching-api';
 import {displayTime} from './Forms';
+import {PracticeAnswer,PracticeFeedback,PracticeSnapshot,practiceDraft} from './PracticeAnswer';
 import type {Sync,Target} from './use-journal';
 
 type Quiz=Learning['quizzes'][number];
@@ -70,54 +71,49 @@ export function Questions({data,course,sync,teacher,change,focused}:Panel&{teach
  </section>;
 }
 
-function Feedback({result,options}:{result:NonNullable<Quiz['latest']>;options:string[]}){
+function Feedback({result,q}:{result:NonNullable<Quiz['latest']>;q:Quiz|QuizHistory['items'][number]}){
+ const correct='isCorrect' in result?result.isCorrect:result.selected===result.correct;
  return <div className="rt-feedback">
-  <div className="rt-row rt-end"><strong>{result.selected===result.correct?'回答正确':'回答错误'}</strong>
+  <div className="rt-row rt-end"><strong>{correct?'回答正确':'回答错误'}</strong>
    <small>{displayTime(result.createdAt)}</small>
   </div>
-  <p>我的选择　{options[result.selected]}</p>
-  <p>正确答案　{options[result.correct]}</p>
-  {result.explanation&&<p className="rt-copy">解析　{result.explanation}</p>}
+  <PracticeFeedback q={q} result={result}/>
  </div>;
 }
 
-function QuizCard({q,course,sync}:{q:Quiz;course:TeachingCourse;sync:Sync}){
+function QuizCard({q,index,course,sync}:{q:Quiz;index:number;course:TeachingCourse;sync:Sync}){
  const courseId=course.id;
  const target:Target={
   key:JSON.stringify(['quiz',courseId,q.id,q.version,q.revision]),
   courseId,label:'自测 · '+q.question,learning:{page:'quiz'},
  };
- const row=sync.rows[target.key],choice=row?.fields.我的选择;
- const selected=q.options.findIndex(option=>option===choice);
+ const row=sync.rows[target.key],fields=row?.fields??{};
+ const draft=practiceDraft(q,fields);
+ const locked=!!row?.attempt||!sync.ready||course.phase!=='进行中';
+ const busy=locked||sync.busy||!!sync.storageError;
  return <article className="rt-entry">
-  <small>{q.point}{q.material&&' · '+q.material}　已尝试 {q.revision} 次</small>
+  <small>{'type' in q&&q.type&&q.type+' · '}{q.point}{q.material&&' · '+q.material}　已尝试 {q.revision} 次</small>
   <form onSubmit={event=>{
    event.preventDefault();
-   if(selected<0)return;
-   void sync.send(target,{我的选择:q.options[selected]},{kind:'quiz',courseId,
-    body:{questionId:q.id,version:q.version,selected,expectedRevision:q.revision}});
+   if(busy||!draft.submission)return;
+   void sync.send(target,fields,{kind:'quiz',courseId,
+    body:{questionId:q.id,version:q.version,expectedRevision:q.revision,...draft.submission}});
   }}>
-   <fieldset disabled={course.phase!=='进行中'}>
-    <legend>{q.question}</legend>
-    {q.options.map((option,i)=><label className="rt-choice" key={i}>
-     <input type="radio" name={q.id} required checked={i===selected} onChange={()=>sync.edit(target,{我的选择:option})}/>
-     {option}
-    </label>)}
-   </fieldset>
-   <button className="rt-primary" disabled={selected<0||sync.busy||!!row?.attempt||!!sync.storageError||course.phase!=='进行中'}>
+   <PracticeAnswer draft={draft} index={index} edit={answer=>sync.edit(target,answer)} disabled={locked}/>
+   <button className="rt-primary" disabled={!draft.submission||busy}>
     {q.latest?'再次提交':'提交自测'}
    </button>
   </form>
-  {q.latest&&<Feedback options={q.options} result={q.latest}/>}
+  {q.latest&&<Feedback q={q} result={q.latest}/>}
  </article>;
 }
 
 export function Practice({data,course,sync,history}:Panel&{history:()=>void}){
  return <section className="rt-panel">
   <div className="rt-row rt-end"><h2>自主测验</h2><button onClick={history}>作答历史</button></div>
-  <p>{course.phase==='进行中'?'提交后可查看本次解析，重新选择后可再次作答。自测不计入作业成绩。':'课程进行期间可作答。'}</p>
+  <p>{course.phase==='进行中'?'提交后可查看本次解析，也可以重新作答。自测不计入作业成绩。':'课程进行期间可作答。'}</p>
   {!data.quizzes.length&&<p className="rt-empty">暂无可用的自测题。</p>}
-  {data.quizzes.map(q=><QuizCard key={q.id} q={q} course={course} sync={sync}/>)}
+  {data.quizzes.map((q,i)=><QuizCard key={q.id} q={q} index={i+1} course={course} sync={sync}/>)}
  </section>;
 }
 
@@ -126,10 +122,10 @@ export function History({data,back,change}:{data:QuizHistory;back:()=>void;chang
   <div className="rt-row rt-end"><h2>作答历史</h2><button onClick={back}>返回自测</button></div>
   {!data.items.length&&<p className="rt-empty">暂无自测记录。</p>}
   {data.items.map(q=><article className="rt-entry" key={JSON.stringify([q.questionId,q.version,q.revision])}>
-   <small>题目版本 {q.version} · 第 {q.revision} 次作答</small>
+   <small>{q.retest&&'指定复测 · '}{'type' in q&&q.type+' · '}题目版本 {q.version} · 第 {q.revision} 次作答</small>
    <h3>{q.question}</h3>
-   <ol>{q.options.map((text,i)=><li key={i}>{text}</li>)}</ol>
-   <Feedback options={q.options} result={q}/>
+   <PracticeSnapshot q={q}/>
+   <Feedback q={q} result={q}/>
   </article>)}
   <Pagination data={data} change={change}/>
  </section>;

@@ -1,12 +1,10 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 
-const origin='http://127.0.0.1:4294';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4294','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('knowledge-workspace');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
@@ -42,8 +40,10 @@ try{
  await page.getByRole('dialog',{name:'资料详情'}).getByRole('button',{name:'返回检索结果'}).click();
  await search.getByRole('button',{name:'关闭',exact:true}).click();
  await row.getByRole('checkbox',{name:'启用 测试条目'}).uncheck();
+ await page.getByRole('button',{name:'检索测试'}).waitFor({state:'hidden'});
  assert.equal(await page.getByRole('button',{name:'检索测试'}).count(),0);
  await row.getByRole('checkbox',{name:'启用 测试条目'}).check();
+ await page.getByRole('button',{name:'检索测试'}).waitFor();
  await page.getByRole('button',{name:'返回知识库列表'}).click();
  await page.getByRole('button',{name:/新建知识库/}).click();
  await config.getByLabel('知识库名称').fill('工作台测试知识库');
@@ -57,4 +57,4 @@ try{
  await config.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);
  console.log('Knowledge workspace interaction flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

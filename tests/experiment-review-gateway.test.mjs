@@ -94,4 +94,31 @@ test('production checks the submitted experiment in PostgreSQL before generating
  assert.deepEqual(messages,[input]);
  assert.equal(await redis(['LLEN','skill:usage:'+teacher]),1);
  assert.equal(await redis(['GET','wallet:units:'+teacher]),'960000');
+
+ await t.test('a truncated generic teaching reply extends the original reservation and settles once',async()=>{
+  const calls=[];
+  const generate=createSkillGateway({env,redis,fetcher:async(_url,options)=>{
+   const {messages}=JSON.parse(options.body);
+   calls.push(messages);
+   const continuation=calls.length===2;
+   return Response.json({choices:[{finish_reason:continuation?'stop':'length',
+    message:{content:continuation?'复习建议","sources":[]}':'{"answer":"课程'}}],
+    usage:{prompt_tokens:1000,completion_tokens:500}});
+  }});
+  const input=teachingInput({mode:'学情分析',prompt:'如何复习？',hits:[]});
+  const id=randomUUID(),body={action:'course-ai-teaching',modelId,revision,courseId,id,input};
+  const ask=()=>generate({method:'POST',headers:{authorization:authorization(teacher)},body});
+  const before=Number(await redis(['GET','wallet:units:'+teacher]));
+  const result=await ask();
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  assert.equal(JSON.parse(result.body.text).answer,'课程复习建议');
+  assert.equal(result.body.points,8);
+  assert.deepEqual(await ask(),result);
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].at(-2).content,'{"answer":"课程');
+  assert.equal(Number(await redis(['GET','wallet:units:'+teacher])),before-80000);
+  assert.equal(await redis(['GET','skill:hold:'+teacher]),null);
+  assert.equal(await redis(['GET','course-ai:partial:'+teacher+':'+id]),null);
+ });
+
 });

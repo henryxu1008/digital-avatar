@@ -1,3 +1,4 @@
+import {readPersistedStore,editPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -44,7 +45,7 @@ try{
  await page.getByRole('button',{name:'新增组织'}).click();
  editor=page.getByRole('dialog',{name:'新增组织'});
  await editor.getByLabel('组织名称').fill('测试下级');
- const parentId=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).orgs.find(o=>o.name==='测试上级').id);
+ const parentId=(await readPersistedStore(page)).orgs.find(o=>o.name==='测试上级').id;
  await editor.getByRole('button',{name:'上级组织'}).click();
  await editor.getByLabel('搜索组织').fill('测试上级');
  await editor.getByRole('button',{name:'测试上级',exact:true}).click();
@@ -76,10 +77,8 @@ try{
  await page.getByLabel('搜索组织').fill('不存在');
  await page.getByText('没有匹配的组织。').waitFor();
  await page.getByRole('button',{name:'清除筛选'}).click();
- await page.evaluate(()=>{
-  const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));
+ await editPersistedStore(page,s=>{
   for(let i=0;i<125;i++)s.orgs.push({id:'O-LOAD'+i,name:'扩展组织'+i,parentId:'O01',status:i===124?'停用':'启用'});
-  localStorage.setItem(key,JSON.stringify(s));
  });
  await page.reload();
  await page.getByRole('button',{name:'展开组织 教学组织甲'}).waitFor();

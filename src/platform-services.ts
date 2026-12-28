@@ -1,3 +1,4 @@
+import {serviceProductUsed} from './commerce-index.ts';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,isFull,audit} from './identity.ts';
@@ -20,7 +21,7 @@ export function savePlatformService(s:Store,u:User,agents:DiscoverAgent[],d:Omit
 }
 export function removePlatformService(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id),item=s.platformServices?.find(x=>x.id===id);
- if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||item.published||(s.serviceUsage||[]).some(x=>x.ownerId==='platform'&&x.productId===id))return s;
+ if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||item.published||serviceProductUsed(s,'platform',id))return s;
  const services=(s.platformServices||[]).filter(x=>x.id!==id);
  const agents=services.some(x=>x.agentId===item.agentId)?s.platformAgents:(s.platformAgents||[]).filter(a=>a.id!==item.agentId);
  return audit({...s,platformServices:services,platformAgents:agents},actor,'删除未使用的平台服务 '+item.name);

@@ -1,5 +1,5 @@
 import type {Work} from './identity.ts';
-type DraftStorage=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
+export type DraftStorage=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 export const draftKey=(uid:string,w:Work)=>'assignment-draft:v1:'+encodeURIComponent(uid)+':'+w.id+':'+(w.assignmentId||'legacy');
 export function cleanAnswerDraft(w:Work,input:Record<string,unknown>){
  const result:Record<string,string>={};const keys=w.items?.length?w.items.map(q=>q.id):['legacy'];

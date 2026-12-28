@@ -1,9 +1,10 @@
+import {ProductPages,useProductPage} from './product-pages';
 import {useEffect,useRef,useState} from 'react';
 import type {Avatar,Store,User} from './identity';
 import {skillsFor} from './student-skills';
 import {isInstructionSkill} from './grsai-skill-text';
 import {avatarBlocked} from './avatar-moderation';
-import {productsFor,saveTrainingProduct,changeTrainingProduct,trainingDraftSaveIssue,trainingPublishIssue,trainingRemovalIssue} from './training-commerce';
+import {productsFor,saveTrainingProduct,changeTrainingProduct,updatePublishedKnowledgeGrants,trainingDraftSaveIssue,trainingPublishIssue,trainingRemovalIssue} from './training-commerce';
 import type {TrainingProduct,TrainingProductInput} from './training-commerce';
 import {ServicePolicyFields,blankPolicy} from './service-policy-fields';
 import {ProductKnowledgePicker,confirmPublicKnowledgeRelease} from './product-knowledge-picker';
@@ -21,14 +22,21 @@ type ServiceProps={store:Store;user:User;avatar:Avatar;onClose:()=>void;onConfig
 export function AvatarServiceWorkspace(props:ServiceProps){
  const {store,user,avatar,onClose,onConfigure,commit}=props;
  const products=avatarServices(store,user,avatar.id);
- const [editor,setEditor]=useState<string|null>(()=>products.length?null:'new');
+ const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[page,setPage]=useState(1);
+ const {page:meta,pending,failed}=useProductPage(store,{kind:'avatar',avatarId:avatar.id,page,query,status});
+ const [editor,setEditor]=useState<string|null>(null);
+ const [knowledgeProduct,setKnowledgeProduct]=useState<TrainingProduct|null>(null);
+ if(failed)return <p role="alert">目录读取失败，请重试。</p>;
+ if(editor===null&&!pending&&!products.length&&!query&&status==='全部'&&page===1)
+  return <AvatarServiceReview {...props}/>;
  if(editor!==null)return <AvatarServiceReview {...props} productId={editor==='new'?undefined:editor} onBack={products.length?()=>setEditor(null):undefined}/>;
- return <AvatarServiceList {...props} products={products} onEdit={setEditor}/>;
+ return <><AvatarServiceList {...props} products={products} onEdit={setEditor} onKnowledge={setKnowledgeProduct} page={page} total={meta?.total} onPage={setPage}
+  query={query} setQuery={v=>{setQuery(v);setPage(1)}} status={status} setStatus={v=>{setStatus(v);setPage(1)}}/>{knowledgeProduct&&<PublishedKnowledgeEditor key={knowledgeProduct.id+':'+knowledgeProduct.updatedAt} store={store} user={user} product={knowledgeProduct} commit={commit} onClose={()=>setKnowledgeProduct(null)}/>}</>;
 }
 
-function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit}:ServiceProps&{products:TrainingProduct[];onEdit:(id:string)=>void}){
+function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit,onKnowledge,page,total,onPage,query,setQuery,status,setStatus}:ServiceProps&{
+ page:number;total?:number;onPage:(page:number)=>void;query:string;setQuery:(v:string)=>void;status:string;setStatus:(v:string)=>void;products:TrainingProduct[];onKnowledge:(p:TrainingProduct)=>void;onEdit:(id:string)=>void}){
  const dialog=useDialogKeyboard(true,onClose),[error,setError]=useState('');
- const [query,setQuery]=useState(''),[status,setStatus]=useState('全部');
  const shown=products.filter(p=>(status==='全部'||p.status===status)&&[p.name,p.description,p.policy?.category||''].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  function act(p:TrainingProduct,action:'withdraw'|'unpublish'|'remove'){
   const reason=action==='withdraw'?'撤回后可编辑并重新提交。':action==='unpublish'?'下架后将停止新的服务调用，历史记录保留。':'删除后无法恢复。';
@@ -40,7 +48,7 @@ function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit}:Se
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={dialog} className="modal avatar-review-dialog avatar-service-list" role="dialog" aria-modal="true" aria-label="分身服务与审核">
   <div className="modal-head"><div><h2>服务与审核</h2><p className="muted">关联分身 · {avatar.name}</p></div><button aria-label="关闭服务列表" onClick={onClose}>×</button></div>
   <p className="muted">每项公开服务独立审核。已发布服务可下架，待审核服务可撤回修改。</p>
-  {products.length>4&&<div className="avatar-service-list-filters"><input aria-label="搜索服务" placeholder="搜索服务名称或分类" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="筛选服务状态" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','草稿','待审核','审核未通过','已发布','已下架'].map(s=><option key={s}>{s}</option>)}</select></div>}
+  {((total??products.length)>4||!!query||status!=='全部')&&<div className="avatar-service-list-filters"><input aria-label="搜索服务" placeholder="搜索服务名称或分类" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="筛选服务状态" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','草稿','待审核','审核未通过','已发布','已下架'].map(s=><option key={s}>{s}</option>)}</select></div>}
   <div className="avatar-service-list-items">{shown.map(p=>{
    const removal=trainingRemovalIssue(store,user,p.id),issue=p.status==='已发布'?trainingPublishIssue(store,user,p,true):undefined;
    return <article key={p.id}><div className="avatar-service-list-title"><b>{p.name}</b><span>{issue?'暂停使用':p.status}</span></div>
@@ -49,13 +57,32 @@ function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit}:Se
     {p.reviewNote&&<p className="muted">处理意见 · {p.reviewNote}</p>}{issue&&<p role="alert">{issue}</p>}
     <div className="actions">
      {['草稿','审核未通过','已下架'].includes(p.status)&&<><button onClick={()=>onEdit(p.id)}>编辑</button>{removal?<small>{removal}</small>:<button onClick={()=>act(p,'remove')}>删除</button>}</>}
+     {p.status==='已发布'&&<button onClick={()=>onKnowledge(p)}>知识授权</button>}
      {p.status==='待审核'&&<button onClick={()=>act(p,'withdraw')}>撤回审核</button>}
      {p.status==='已发布'&&<button onClick={()=>act(p,'unpublish')}>下架服务</button>}
     </div>
    </article>
   })}{!shown.length&&<p className="muted">{products.length?'没有匹配的服务。':'暂无服务，可创建新服务。'} {(query||status!=='全部')&&<button onClick={()=>{setQuery('');setStatus('全部')}}>清除筛选</button>}</p>}</div>
-  {error&&<p role="alert" className="consult-error">{error}</p>}
+  {total!==undefined&&<ProductPages page={page} total={total} onPage={onPage}/>}
+ {error&&<p role="alert" className="consult-error">{error}</p>}
   <div className="modal-actions"><button onClick={onClose}>关闭</button><button className="primary" disabled={avatarBlocked(store,user.id,avatar.id)} onClick={()=>onEdit('new')}>创建新服务</button></div>
+ </div></div>;
+}
+
+function PublishedKnowledgeEditor({store,user,product,commit,onClose}:{store:Store;user:User;product:TrainingProduct;commit:(s:Store,label:string)=>boolean;onClose:()=>void}){
+ const [grants,setGrants]=useState(product.knowledgeGrants||[]),[error,setError]=useState('');
+ const dialog=useDialogKeyboard(true,onClose);
+ const save=()=>{
+  const next=updatePublishedKnowledgeGrants(store,user,product.id,grants);
+  if(next===store){setError('知识库授权未能保存，请检查资料状态及公开内容后重试。');return}
+  if(commit(next,'已更新知识授权，服务保持在线'))onClose();
+ };
+ return <div className="overlay"><div ref={dialog} className="modal avatar-review-dialog avatar-knowledge-grants-dialog" role="dialog" aria-modal="true" aria-label="管理已发布服务的知识授权" onClick={e=>e.stopPropagation()}>
+  <div className="modal-head"><div><h2>知识授权</h2><p className="muted">{product.name} · 服务保持在线</p></div><button aria-label="关闭知识授权" onClick={onClose}>×</button></div>
+  <p className="muted">授权整个知识库后，当前和之后新增的启用资料都会自动参与访客检索；日常增改无需下架或重新发布。</p>
+  <ProductKnowledgePicker store={store} user={user} product={{...product,knowledgeGrants:grants}} onChange={setGrants}/>
+  {error&&<p role="alert" className="consult-error">{error}</p>}
+  <div className="modal-actions"><button onClick={onClose}>取消</button><button className="primary" onClick={save}>保存授权</button></div>
  </div></div>;
 }
 

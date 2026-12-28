@@ -4,6 +4,7 @@ import {createServer,preview} from 'vite';
 import {chromium} from 'playwright';
 import {seedStore,STORE_KEY} from '../src/identity.ts';
 import {teachingRequestKey} from '../src/teaching-turn-recovery.ts';
+import {readPersistedStore,editPersistedStore,waitForStored} from './persisted-store.mjs';
 
 // The transport below records the gateway's settlement independently of
 // delivery. No provider, remote gateway or real account is used.
@@ -51,11 +52,7 @@ try{
   if(!receipts.has(b.id))receipts.set(b.id,{model:model.name,inputTokens:100,outputTokens:50,points:0.2,
    text:JSON.stringify({answer:'模拟教学回答第'+(receipts.size+1)+'条',sources:[]}),digest:digest(b)});
   if(failure==='after')return route.abort();
-  if(failure==='conflict')await page.evaluate(key=>{
-   const changed=JSON.parse(localStorage.getItem(key));
-   changed.users.find(u=>u.id==='S001').name='保留另一页面的修改';
-   localStorage.setItem(key,JSON.stringify(changed));
-  },STORE_KEY);
+  if(failure==='conflict')await editPersistedStore(page,s=>{s.users.find(u=>u.id==='S001').name='保留另一页面的修改'});
   return route.fulfill({json:receipts.get(b.id)});
  });
  await page.goto(origin);
@@ -65,9 +62,8 @@ try{
  const wb=page.locator('.teach-workspace'),input=wb.getByLabel('教学问题');
  const button=name=>wb.getByRole('button',{name,exact:true});
  const send=()=>button('发送').click(),recover=()=>button('核对上次请求').click();
- const stored=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORE_KEY);
- const synced=n=>page.waitForFunction(({key,points})=>JSON.parse(localStorage.getItem(key)).personal.T001.points===points,
-  {key:STORE_KEY,points:s.personal.T001.points-n*0.2});
+ const stored=()=>readPersistedStore(page);
+ const synced=n=>waitForStored(page,current=>current.personal.T001.points===s.personal.T001.points-n*0.2);
  const feedback=pattern=>wb.locator('.teach-feedback').filter({hasText:pattern}).waitFor();
  const answer=n=>wb.locator('.teach-answer').filter({hasText:'模拟教学回答第'+n+'条'}).waitFor();
  // The handoff populates the textarea in a React effect after it mounts.

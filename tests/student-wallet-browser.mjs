@@ -8,7 +8,7 @@ try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const p=await browser.newPage();await p.goto(origin);
  await p.getByRole('button',{name:'学生端',exact:true}).click();await p.getByRole('button',{name:'校园账号',exact:true}).click();
- await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await p.getByRole('button',{name:'登录',exact:true}).click();
+ await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await p.getByRole('button',{name:'登录',exact:true}).click();await p.getByRole('button',{name:'退出登录',exact:true}).waitFor();
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('实验积分'));
  assert.equal(await p.getByRole('tab',{name:'课程额度'}).count(),0);
  await p.getByText('可用于课程学习和智能服务',{exact:true}).waitFor();

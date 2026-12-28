@@ -1,7 +1,9 @@
+import {experimentContext} from './experiment-context';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {ChevronDown,Sparkles} from 'lucide-react';
 import {parseExperimentAdvice,parseExperimentQuestion} from '../shared/experiment-review.mjs';
-import {STORE_KEY,type Store,type User} from './identity';
+import {type Store,type User} from './identity';
+import {isCurrentStore} from './local-persistence';
 import type {ExperimentRun,ExperimentAssignment} from './experiments';
 import {experimentAdviceFor,experimentReviewRef,maskStudentDetails,sameExperimentSubmission} from './experiment-review';
 import {contentBlocked} from './content-safety';
@@ -25,7 +27,10 @@ const mode='实验验收';
 export function ExperimentReviewAssistant({store,user,student,setStore,courseId,assignment,run,busy,onBusy,feedback,onAdopt}:Props){
  const current=useRef(store),operation=useRef<AbortController|null>(null);
  current.current=store;
- const recovery=useTeachingRecovery(user,courseId,current,setStore);
+ const base=experimentContext(store)?.base;
+ const recovery=useTeachingRecovery(user,courseId,current,setStore,base?next=>next===store?base:{
+  ...base,teachingUsage:next.teachingUsage,personal:{...base.personal,[user.id]:next.personal[user.id]}
+ }:undefined);
  useEffect(()=>()=>operation.current?.abort(),[]);
  const saved=useMemo(()=>experimentAdviceFor(store,user,run.id),[store,user,run.id]);
  const checks=useRef<HTMLHeadingElement>(null);
@@ -91,7 +96,7 @@ export function ExperimentReviewAssistant({store,user,student,setStore,courseId,
    prompt:question,question,hits:[],modelId:model.id,modelFingerprint:JSON.stringify(model)};
   const result=await requestTeachingAI(store,user,model,request,messages,signal,retry,()=>{
    signal.throwIfAborted();
-   if(current.current!==store||localStorage.getItem(STORE_KEY)!==JSON.stringify(store))
+   if(current.current!==store||!isCurrentStore(base??store))
     throw Error(translate('实验提交或课程权限已变化，请重新核对。'));
   });
   signal.throwIfAborted();

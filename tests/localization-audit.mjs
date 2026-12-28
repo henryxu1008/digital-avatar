@@ -34,7 +34,7 @@ if(process.argv.includes('--initialize-baseline')){
 }
 const baseline=JSON.parse(read(baselineFile)),regressions=[];
 const changed=process.argv.includes('--changed')?new Set(execFileSync('git',['diff','--name-only','HEAD^1','HEAD'],{encoding:'utf8'}).split('\n').map(x=>x.trim())):null;
-const strictFiles=new Set(['model-routing-panel.tsx','routing-tabs.tsx','smart-routing-editor.tsx','capability-route-editor.tsx','routing-user-editor.tsx']);
+const strictFiles=new Set(['personality-sync-ui.tsx','model-routing-panel.tsx','routing-tabs.tsx','smart-routing-editor.tsx','capability-route-editor.tsx','routing-user-editor.tsx']);
 for(const [file,values] of Object.entries(missing))for(const value of values){
  if(changed&&!changed.has('src/'+file)&&!strictFiles.has(file))continue;
  if(strictFiles.has(file)||!baseline[file]?.includes(fingerprint(value)))regressions.push(file+': '+value);

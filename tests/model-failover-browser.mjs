@@ -1,11 +1,11 @@
-import {spawn} from 'node:child_process';
+import {waitForStored} from './persisted-store.mjs';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {seedPublishedProduct} from './product-fixture.mjs';
-const origin='http://127.0.0.1:4291',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4291','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('model-failover');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const context=await browser.newContext(),p=await context.newPage();p.setDefaultTimeout(12000);p.on('dialog',d=>d.accept());
  const btn=name=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);await seedPublishedProduct(p);
@@ -13,7 +13,7 @@ try{
  await p.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await p.reload();
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('本地模型'));
  await p.getByRole('heading',{name:'模型目录'}).waitFor();
- await p.waitForURL('**/'+encodeURIComponent('模型管理'));
+ await p.waitForURL(origin+'/admin/models');
  assert.equal(await p.getByRole('navigation').getByRole('button',{name:'本地模型',exact:true}).count(),0);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('模型管理'));await btn('＋ 新增模型').click();
  const modelDialog=p.getByRole('dialog',{name:'模型配置'}),cap=modelDialog.getByRole('region',{name:'模型能力配置'});
@@ -48,6 +48,6 @@ try{
  assert.equal(await p.getByLabel('API Key',{exact:true}).count(),0);
  await p.getByLabel('会话消息').fill('测试问题');await btn('发送').click();await p.getByRole('log',{name:'资源会话'}).getByText('备用回复',{exact:true}).waitFor();
  assert.equal(calls.length,1);assert.equal(calls[0].modelId,models[0].modelId);
- const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));assert.equal(saved.serviceUsage[0].fallbackFrom,'primary-text');
+ const saved=await waitForStored(p,s=>s.serviceUsage?.length);assert.equal(saved.serviceUsage[0].fallbackFrom,'primary-text');
  console.log('Model failover browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}

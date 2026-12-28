@@ -21,7 +21,12 @@ export function StudioTaskDeleteButton({task,store,user,setStore,notify,onDelete
    <div ref={dialog} className="modal studio-delete-dialog" role="dialog" aria-modal="true" aria-label="删除生成记录" onClick={e=>e.stopPropagation()}>
     <div className="modal-head"><h2>删除生成记录</h2><button type="button" aria-label="关闭确认" onClick={()=>setOpen(false)}>×</button></div>
     <p>确定删除「{task.courseName} · {task.kind}」的生成记录吗？</p>
-    <p className="muted">{task.artifactId?'关联的学习产物和该产物的练习记录也会删除。已单独保存的笔记和已提交的实验快照会保留。':'此操作将移除该任务记录。'}删除后无法恢复。</p>
+    {task.run?.library&&task.run.queued?<>
+     {!task.artifactId&&!task.run.failedAttempt&&<p role="alert">后台任务可能仍在运行。删除本地记录不会停止生成或计费。</p>}
+     <p className="muted">仅删除本机记录和练习进度。云端任务和学习产物仍可找回。</p>
+    </>:<>
+    {task.run?.backend==='queue'&&!task.artifactId&&!task.run.failedAttempt&&<p role="alert">后台任务可能仍在运行。删除本地记录不会停止生成或计费，也会失去核对进度的入口。</p>}
+    <p className="muted">{task.artifactId?'关联的学习产物和该产物的练习记录也会删除。已单独保存的笔记和已提交的实验快照会保留。':'此操作将移除该任务记录。'}删除后无法恢复。</p></>}
     <div className="modal-actions"><button type="button" data-dialog-initial-focus onClick={()=>setOpen(false)}>取消</button><button type="button" className="studio-delete-confirm" onClick={remove}>确认删除</button></div>
    </div>
   </div>,document.body)}

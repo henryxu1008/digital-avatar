@@ -8,7 +8,8 @@ try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch();const p=await browser.newPage();p.setDefaultTimeout(12000);p.on('dialog',d=>d.accept());
  const btn=name=>p.getByRole('button',{name,exact:true});
- await p.goto(origin);await p.waitForLoadState('networkidle');await seedPublishedProduct(p);
+ await p.goto(origin,{timeout:30000});
+ await seedPublishedProduct(p);
  await p.evaluate(()=>{const key='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(key));
   const textModel=s.models.find(m=>m.name==='test-model');textModel.inputs=['text','image'];
   s.models.push({id:999,provider:'视觉服务',name:'vision-reason',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://vision.example/v1'},inputs:['text','image'],outputs:['text'],tasks:['chat'],features:['reasoning']});

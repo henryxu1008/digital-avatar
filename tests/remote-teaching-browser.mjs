@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {chromium} from 'playwright';
-import {teachingTestServer} from './teaching-test-server.mjs';
+import {openClassroom,teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 
@@ -30,8 +30,7 @@ test('remote teaching across independent classrooms and devices, including lost 
   pages.push(page);
   page.setDefaultTimeout(9000);
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(origin+'/?teaching=remote');
-  await visible(page,'作业列表');
+  await openClassroom(page,origin);
   return page;
  }
  try{
@@ -45,6 +44,7 @@ test('remote teaching across independent classrooms and devices, including lost 
   await field(teacher,'第 2 题题目').fill('请解释过拟合');
   await field(teacher,'第 2 题参考答案').fill('仅教师可见的参考答案');
   await field(teacher,'第 2 题解析').fill('仅教师可见的解析');
+  await field(teacher,'允许使用已公开答案的练习题').check();
   await button(teacher,'发布作业').click();
   await visible(teacher,'布置作业已确认。');
   await work(teacher,'S001','待提交').waitFor();
@@ -196,4 +196,59 @@ test('remote teaching across independent classrooms and devices, including lost 
   t.diagnostic(JSON.stringify(errors));
   throw error;
  }
+});
+
+test('a class deadline retry can use another authorized work after its original student transfers',async t=>{
+ const {origin,login,request,courseId,pool}=await teachingTestServer(t,{port:4969});
+ const {status,data}=await request('T001','/assignment-batches',{body:{title:'延期核对',
+  targets:[{courseId,rosterVersion:1,bankVersion:1}],questions:[{type:'简答题',question:'课程小结',max:100}]}});
+ assert.equal(status,200,JSON.stringify(data));
+ const [{assignmentId}]=data.targets;
+ const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
+ t.after(()=>browser.close());
+ const context=await browser.newContext();
+ await login(context,'T001');
+ const page=await context.newPage();
+ page.setDefaultTimeout(12000);
+ await openClassroom(page,origin);
+ await work(page,'S001','待提交').click();
+ await visible(page,'延长本班截止时间');
+ await page.getByText('延长本班截止时间',{exact:true}).click();
+ const due=(new Date().getFullYear()+1)+'-09-01T18:00';
+ await field(page,'新截止时间').fill(due);
+ const writes=[];
+ await page.route('**/api/teaching/v1/assignments/*/deadline',async route=>{
+  const req=route.request();
+  writes.push({id:req.headers()['idempotency-key'],body:req.postData(),url:req.url()});
+  return writes.length===1?route.abort('failed'):route.continue();
+ });
+ await button(page,'确认延期').click();
+ await page.getByText(/尚未确认，草稿已保留/).waitFor();
+ const transfer=teachingSnapshot(2);
+ transfer.classes[0].studentIds=['S002'];
+ await replaceRoster(pool,transfer);
+ await button(page,'核对回执').click();
+ await work(page,'S002','待提交').click();
+ await visible(page,'延长本班截止时间');
+ assert.doesNotMatch(await page.locator('body').textContent(),/学生甲|S001/);
+ // Editing the shared date before retry must preserve both the original
+ // payload and the newer local input.
+ await page.getByText('延长本班截止时间',{exact:true}).click();
+ const later=due.replace('18:00','19:00');
+ await field(page,'新截止时间').fill(later);
+ await button(page,'核对回执').click();
+ await page.getByText(/暂未查到回执/).waitFor();
+ assert.equal(writes.length,1);
+ confirm(page);
+ await button(page,'按原内容重试').click();
+ await visible(page,'延长截止时间已确认。已保留发送后的修改。');
+ await page.getByText('本机草稿 · 延期 · 延期核对',{exact:true}).click();
+ await page.getByText('查看草稿内容',{exact:true}).click();
+ await page.getByText('新截止时间　'+later,{exact:true}).waitFor();
+ assert.equal(writes.length,2);
+ assert.deepEqual(writes[1],writes[0]);
+ assert.ok(writes[0].url.endsWith('/assignments/'+assignmentId+'/deadline'));
+ const result=await request('S002','/courses/'+courseId+'/works');
+ assert.equal(result.data.items[0].assignmentRevision,2);
+ assert.equal(result.data.items[0].dueAt,JSON.parse(writes[0].body).dueAt);
 });

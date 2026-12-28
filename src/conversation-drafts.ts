@@ -6,12 +6,7 @@ type Drafts={fresh?:{text:string;file?:File};general:Map<string,{text:string;fil
 
 const byUser=new Map<string,Drafts>();
 
-// Drafts stay in memory while navigating and are discarded on logout or reload.
-if(typeof window!=='undefined')window.addEventListener('beforeunload',event=>{
- const unsent=[...byUser.values()].some(d=>!!(d.fresh?.text.trim()||d.fresh?.file)||
-  [...d.products.values(),...d.rooms.values(),...d.general.values()].some(x=>!!(x.text.trim()||x.file)));
- if(unsent){event.preventDefault();event.returnValue=''}
-});
+// Conversation drafts stay in memory while navigating and are discarded on logout or reload.
 // Credentials are never stored here.
 
 export function conversationDrafts(userId:string):Drafts{

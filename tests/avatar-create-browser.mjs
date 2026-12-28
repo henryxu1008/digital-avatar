@@ -1,3 +1,4 @@
+import {editPersistedStore} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -9,16 +10,16 @@ try{
  browser=await chromium.launch();const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const button=name=>page.getByRole('button',{name,exact:true});
  await page.goto(origin);await button('学生端').click();await button('校园账号').click();
- await page.getByLabel('校园账号',{exact:true}).fill('S001');await page.getByPlaceholder('请输入密码').fill('Student@2026');await button('登录').click();
+ await page.getByLabel('校园账号',{exact:true}).fill('S001');await page.getByPlaceholder('请输入密码').fill('Student@2026');await button('登录').click();await button('退出登录').waitFor();
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的分身'));await button('＋ 创建分身').click();
- const dialog=page.getByRole('dialog',{name:'创建分身'});assert.equal(await dialog.getByText('公开至资源广场').count(),0);
+ const dialog=page.locator('.avatar-config');assert.equal(await dialog.getByText('公开至资源广场').count(),0);
  const image=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=600;c.height=400;const ctx=c.getContext('2d');ctx.fillStyle='#764bff';ctx.fillRect(0,0,600,400);return c.toDataURL('image/png').split(',')[1]});
  await dialog.getByLabel('上传分身头像文件').setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
  await dialog.getByAltText('分身头像预览').waitFor();
  await dialog.getByLabel('分身名称').fill('头像测试分身');await dialog.getByLabel('分身简介').fill('测试简介');
  await dialog.getByRole('button',{name:'使用默认头像'}).click();assert.equal(await dialog.getByAltText('分身头像预览').count(),0);
  await dialog.getByLabel('上传分身头像文件').setInputFiles({name:'avatar.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
- await dialog.getByAltText('分身头像预览').waitFor();await dialog.getByRole('button',{name:'创建并配置'}).click();
+ await dialog.getByAltText('分身头像预览').waitFor();await dialog.getByRole('button',{name:'创建分身',exact:true}).click();
  await page.getByRole('heading',{name:'头像测试分身'}).waitFor();
  assert.ok(await page.locator('.avatar-config-head img').count());
  await button('主页').click();assert.equal(await button('创建授权链接').count(),0);
@@ -40,11 +41,9 @@ try{
  await button('编辑主页').click();const concurrent=page.getByRole('dialog',{name:'编辑主页'});
  await concurrent.getByLabel('主页简介').fill('尚未保存');
  page.once('dialog',d=>d.dismiss());await button('基本信息').evaluate(el=>el.click());await concurrent.waitFor();
- await page.evaluate(async()=>{
-  const {STORE_KEY}=await import('/src/identity.ts');const old=localStorage.getItem(STORE_KEY),s=JSON.parse(old);
+ await editPersistedStore(page,s=>{
   s.personal.S001.avatars.find(a=>a.name==='头像测试分身').intro='其他页面更新';
-  const next=JSON.stringify(s);localStorage.setItem(STORE_KEY,next);window.dispatchEvent(new StorageEvent('storage',{key:STORE_KEY,oldValue:old,newValue:next}));
- });
+ },{notify:true});
  await concurrent.getByText('主页已在其他位置更新。').waitFor();assert.equal(await concurrent.getByRole('button',{name:'保存主页'}).isDisabled(),true);
  page.once('dialog',d=>d.accept());await concurrent.getByRole('button',{name:'重新加载'}).click();
  assert.equal(await concurrent.getByLabel('主页简介').inputValue(),'其他页面更新');

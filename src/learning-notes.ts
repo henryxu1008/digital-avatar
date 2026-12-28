@@ -1,16 +1,53 @@
+import {matchesAgentNote,withChatEvidence,verifiedAgentNote} from './chat-references.ts';
+import {reference} from './learning-summary.ts';
+import {directoryState} from './directory-state.ts';
 import {isPersonalUser} from './personal-access.ts';
-import type {Store,User,CourseChat,AgentChat} from './identity.ts';
-import {activeUser,courseIds,visibleCourseChats,recordCourseChat} from './identity.ts';
+import type {Store,User,CourseChat,AgentChat,LearningMode} from './identity.ts';
+import {activeUser,courseIds,courseTeacherIds,visibleCourseChats,recordCourseChat} from './identity.ts';
 import {materialLocation} from './course-materials.ts';
+import type {ChatAttachment} from './chat-attachments.tsx';
 export type NoteSection={book:string;chapter:string};
+export type StudentPrepPrompt={label:string;prompt:string};
 export function noteSections(n:Pick<LearningNote,'book'|'chapter'|'sections'>):NoteSection[]{return n.sections?.length?n.sections:n.book||n.chapter?[{book:n.book||'',chapter:n.chapter||''}]:[]}
 export type AgentNoteSnapshot=AgentChat&{agentId:string;index:number};
-export type LearningNote={id:string;title:string;content:string;courseId?:number;courseName?:string;material?:string;book?:string;chapter?:string;sections?:NoteSection[];createdAt:string;updatedAt:string;origin:'手工记录'|'课程对话'|'旧笔记'|'Studio'|'分身对话';sourceArtifactId?:string;sourceVersions?:Record<string,string>;sourceMaterials?:string[];chatSnapshot?:CourseChat;agentSnapshot?:AgentNoteSnapshot;citationLabels?:Record<string,string[]>};
+export type LearningNote={id:string;title:string;content:string;courseId?:number;courseName?:string;classIds?:string[];studentIds?:string[];material?:string;book?:string;chapter?:string;sections?:NoteSection[];attachments?:ChatAttachment[];createdAt:string;updatedAt:string;origin:'手工记录'|'课程对话'|'旧笔记'|'Studio'|'分身对话';sourceArtifactId?:string;sourceVersions?:Record<string,string>;sourceMaterials?:string[];chatSnapshot?:CourseChat;agentSnapshot?:AgentNoteSnapshot;citationLabels?:Record<string,string[]>;publishedForStudents?:boolean;studentScene?:LearningMode;studentDisplayMode?:'replace'|'supplement';studentPrompts?:StudentPrepPrompt[];studentShortcutTemplate?:true};
+export function learningNoteScene(note:Pick<LearningNote,'studentScene'|'studentPrompts'>):LearningMode{return note.studentPrompts?.length===3?'课堂答疑':note.studentScene||'课前预习'}
 export function notesFor(s:Store,u:User):LearningNote[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
  return s.personal[actor.id]?.learningNotes||[];
 }
-export function saveLearningNote(s:Store,u:User,input:{id?:string;title:string;content:string;courseId?:number;material?:string;origin?:LearningNote['origin'];sourceArtifactId?:string;sourceVersions?:Record<string,string>;sourceMaterials?:string[];chatSnapshot?:CourseChat;agentSnapshot?:AgentNoteSnapshot;citationLabels?:Record<string,string[]>}):Store{
+/** A published handout never confers access to a teacher's original note, chat, or attachments. */
+export function studentSupplement(s:Store,actor:User,courseId:number,ownerId:string,note:LearningNote):LearningNote|undefined{
+ const course=s.courses.find(c=>c.id===courseId),source=s.courses.find(c=>c.id===note.courseId);
+ if(!course||!source||!note.publishedForStudents||!note.classIds?.includes(course.classId))return;
+ if(actor.role!=='学生端'||!courseIds(s,actor).includes(courseId)||activeUser(s,ownerId)?.role!=='教师端'||!courseTeacherIds(s,course).includes(ownerId))return;
+ if(note.studentIds?.length&&!note.studentIds.includes(actor.id))return;
+ if(source.id!==course.id&&(!source.courseGroupId||source.courseGroupId!==course.courseGroupId))return;
+ const sourceClass=s.classes.find(c=>c.id===source.classId),targetClass=s.classes.find(c=>c.id===course.classId);
+ if(sourceClass&&targetClass&&sourceClass.orgId!==targetClass.orgId)return;
+ const sourceTeachers=sourceClass?courseTeacherIds(s,source):directoryState(s)?.sourceCourseTeachers?.get(source.id)??[];
+ if(source.teachingCancellation||!sourceTeachers.includes(ownerId))return;
+ if(Object.entries(note.sourceVersions??{}).some(([name,id])=>source.materialAssets?.[name]?.id!==id||course.materialAssets?.[name]?.id!==id))return;
+ const {id,title,material,sourceMaterials,sourceVersions,book,chapter,sections,createdAt,updatedAt,origin,studentScene,studentDisplayMode,studentPrompts}=note;
+ const content=(reference(note)?.studentText??note.content).slice(0,6000);
+ if(!content)return;
+ return {id,title,content,material,sourceMaterials,sourceVersions,book,chapter,sections,createdAt,updatedAt,origin,studentScene,studentDisplayMode,studentPrompts,
+  publishedForStudents:true,courseId:course.id,courseName:course.name,classIds:[course.classId],studentIds:note.studentIds?.length?[actor.id]:undefined};
+}
+export function teacherPublishedNotesForStudent(s:Store,u:User,courseId:number,materials:string[]=[]):LearningNote[]{
+ const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===courseId);
+ if(actor?.role!=='学生端'||!course||!courseIds(s,actor).includes(courseId))return [];
+ return courseTeacherIds(s,course).flatMap(ownerId=>(s.personal[ownerId]?.learningNotes||[]).flatMap(n=>{
+   const note=studentSupplement(s,actor,courseId,ownerId,n);
+   if(!note)return [];
+   const noteMaterials=note.sourceMaterials||(note.material?[note.material]:[]);
+   if(noteMaterials.length&&materials.length&&!noteMaterials.some(m=>materials.includes(m)))return [];
+   const sections=noteSections(note);
+   if(sections.length&&materials.length&&!materials.some(m=>{const location=materialLocation(course,m);return !!location&&sections.some(section=>section.chapter===location.chapter&&(!section.book||section.book===location.book))}))return [];
+   return [note];
+ })).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+}
+export function saveLearningNote(s:Store,u:User,input:{id?:string;title:string;content:string;courseId?:number;classIds?:string[];studentIds?:string[];material?:string;book?:string;chapter?:string;attachments?:ChatAttachment[];origin?:LearningNote['origin'];sourceArtifactId?:string;sourceVersions?:Record<string,string>;sourceMaterials?:string[];chatSnapshot?:CourseChat;agentSnapshot?:AgentNoteSnapshot;citationLabels?:Record<string,string[]>;publishedForStudents?:boolean;studentScene?:LearningMode;studentDisplayMode?:LearningNote['studentDisplayMode'];studentPrompts?:StudentPrepPrompt[];studentShortcutTemplate?:true}):Store{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return s;
  const p=s.personal[actor.id];if(!p)return s;
  const all=p.learningNotes||[],old=all.find(n=>n.id===input.id),title=input.title.trim(),content=input.content.trim();
@@ -18,14 +55,24 @@ export function saveLearningNote(s:Store,u:User,input:{id?:string;title:string;c
  if(input.chatSnapshot&&all.some(n=>n.courseId===input.courseId&&n.chatSnapshot?.time===input.chatSnapshot?.time))return s;
  if(input.sourceArtifactId&&all.some(n=>n.sourceArtifactId===input.sourceArtifactId))return s;
  if(input.id&&!old||!title||title.length>120||!content||content.length>20000)return s;
- const unchanged=old&&old.courseId===input.courseId&&old.material===input.material;
+ // A summary has no original answer. Never replace a snapshot with its projection.
+ if(reference(old)&&(old?.chatSnapshot||old?.agentSnapshot))return s;
+ const attachments=input.attachments===undefined?old?.attachments:input.attachments;
+ if((attachments?.length||0)>5||new Set((attachments||[]).map(a=>a.id)).size!==(attachments||[]).length||(attachments||[]).some(a=>!a.id||!a.name||!Number.isFinite(a.size)||a.size<=0)||((attachments||[]).reduce((n,a)=>n+a.size,0)>20*1024*1024))return s;
+ const unchanged=old&&old.courseId===input.courseId&&old.material===input.material&&(input.book===undefined||input.book===old.book)&&(input.chapter===undefined||input.chapter===old.chapter);
  if((old?.chatSnapshot||old?.agentSnapshot||old?.sourceArtifactId||old?.sourceMaterials?.length)&&!unchanged)return s;
  const course=input.courseId&&courseIds(s,actor).includes(input.courseId)?s.courses.find(c=>c.id===input.courseId):undefined;
  if(!unchanged&&(input.courseId&&!course||input.material&&!course?.materials.includes(input.material)))return s;
+ const authorizedClassIds=new Set(s.courses.filter(c=>courseIds(s,actor).includes(c.id)).map(c=>c.classId));
+ const classIds=input.classIds===undefined?old?.classIds:[...new Set(input.classIds)];
+ if(classIds?.some(id=>!authorizedClassIds.has(id)))return s;
+ const studentIds=input.studentIds===undefined?old?.studentIds:input.studentIds.length?[...new Set(input.studentIds)]:undefined;
+ if(input.publishedForStudents&&actor.role!=='教师端'||studentIds?.some(id=>!classIds?.some(classId=>s.classes.find(c=>c.id===classId)?.studentIds.includes(id))))return s;
  if(input.sourceMaterials?.some(m=>!course?.materials.includes(m)||input.sourceVersions?.[m]&&course.materialAssets?.[m]?.id!==input.sourceVersions[m]))return s;
- const loc=course&&input.material?materialLocation(course,input.material):undefined,now=new Date().toISOString();
- const sections=unchanged?old.sections:course?[...new Map((input.sourceMaterials||(input.material?[input.material]:[])).flatMap(m=>{const loc=materialLocation(course,m);return loc?[[JSON.stringify([loc.book,loc.chapter]),loc] as const]:[]})).values()]:undefined;
- const row:LearningNote={id:old?.id||crypto.randomUUID(),title,content,courseId:unchanged?old.courseId:course?.id,courseName:unchanged?old.courseName:course?.name,material:unchanged?old.material:input.material||undefined,book:unchanged?old.book:loc?.book,chapter:unchanged?old.chapter:loc?.chapter,sections,createdAt:old?.createdAt||now,updatedAt:now,origin:old?.origin||input.origin||'手工记录',sourceArtifactId:old?.sourceArtifactId||input.sourceArtifactId,sourceMaterials:old?.sourceMaterials||input.sourceMaterials,sourceVersions:unchanged?old?.sourceVersions:input.sourceVersions||((course&&input.material&&course.materialAssets?.[input.material])?{[input.material]:course.materialAssets[input.material].id}:undefined),chatSnapshot:old?.chatSnapshot||input.chatSnapshot,agentSnapshot:old?.agentSnapshot||input.agentSnapshot,citationLabels:old?.citationLabels||input.citationLabels};
+ const loc=course&&input.material?materialLocation(course,input.material):undefined,now=new Date().toISOString(),book=loc?.book||input.book?.trim()||'',chapter=loc?.chapter||input.chapter?.trim()||'';
+ const sectionMaterials=input.sourceMaterials?.length?input.sourceMaterials:input.material?[input.material]:[];
+ const sections=unchanged?old.sections:course&&sectionMaterials.length?[...new Map(sectionMaterials.flatMap(m=>{const section=materialLocation(course,m);return section?[[JSON.stringify([section.book,section.chapter]),section] as const]:[]})).values()]:chapter?[{book,chapter}]:undefined;
+ const row:LearningNote={id:old?.id||crypto.randomUUID(),title,content,courseId:unchanged?old.courseId:course?.id,courseName:unchanged?old.courseName:course?.name,classIds,studentIds,material:unchanged?old.material:input.material||undefined,book:unchanged?old.book:book||undefined,chapter:unchanged?old.chapter:chapter||undefined,sections,attachments,createdAt:old?.createdAt||now,updatedAt:now,origin:old?.origin||input.origin||'手工记录',sourceArtifactId:old?.sourceArtifactId||input.sourceArtifactId,sourceMaterials:old?.sourceMaterials||input.sourceMaterials,sourceVersions:unchanged?old?.sourceVersions:input.sourceVersions||((course&&input.material&&course.materialAssets?.[input.material])?{[input.material]:course.materialAssets[input.material].id}:undefined),chatSnapshot:old?.chatSnapshot||input.chatSnapshot,agentSnapshot:old?.agentSnapshot||input.agentSnapshot,citationLabels:old?.citationLabels||input.citationLabels,publishedForStudents:input.publishedForStudents??old?.publishedForStudents,studentScene:input.studentScene??old?.studentScene,studentDisplayMode:input.studentDisplayMode??old?.studentDisplayMode,studentPrompts:input.studentPrompts??old?.studentPrompts,studentShortcutTemplate:old?.studentShortcutTemplate??input.studentShortcutTemplate};
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:old?all.map(n=>n.id===row.id?row:n):[row,...all]}}};
 }
 export function migrateLegacyNotes(s:Store,u:User):Store{
@@ -53,11 +100,11 @@ export function noteSourceAllowed(s:Store,u:User,n:LearningNote):boolean{
  const actor=activeUser(s,u.id);
  if(!isPersonalUser(actor))return false;
  if(n.agentSnapshot&&(!n.agentSnapshot.reusable||!noteAgentOriginalAllowed(s,u,n)))return false;
- if(n.chatSnapshot?.a.includes('【本人课程学习记忆】'))return false;
+ if(reference(n)?.memoryRestricted||n.chatSnapshot?.a.includes('【本人课程学习记忆】')||n.agentSnapshot?.a.includes('【本人课程学习记忆】'))return false;
  if(n.courseId===undefined)return !n.courseName&&!(n.sourceMaterials?.length)&&!n.chatSnapshot;
  const course=courseIds(s,actor).includes(n.courseId)?s.courses.find(c=>c.id===n.courseId):undefined;
  if(!course)return false;
- return (n.sourceMaterials||(n.material?[n.material]:[])).every(m=>course.materials.includes(m)&&(!n.sourceVersions?.[m]||course.materialAssets?.[m]?.id===n.sourceVersions[m]))&&(!n.chatSnapshot||visibleCourseChats(s,actor,n.courseId).some(m=>m.time===n.chatSnapshot?.time));
+ return (n.sourceMaterials||(n.material?[n.material]:[])).every(m=>course.materials.includes(m)&&(!n.sourceVersions?.[m]||course.materialAssets?.[m]?.id===n.sourceVersions[m]))&&(!n.chatSnapshot||visibleCourseChats(withChatEvidence(s,actor.id),actor,n.courseId).some(m=>m.time===n.chatSnapshot?.time));
 }
 
 /** Historical messages without verified provenance can be kept privately, not re-indexed. */
@@ -73,7 +120,7 @@ export function noteAgentOriginalAllowed(s:Store,u:User,n:LearningNote):boolean{
  if(!isPersonalUser(actor)||!ref)return false;
  if(ref.courseId!==undefined&&!courseIds(s,actor).includes(ref.courseId))return false;
  const m=s.personal[actor.id]?.agentChats?.[ref.agentId]?.[ref.index];
- return !!m&&m.q===ref.q&&m.a===ref.a;
+ return m?matchesAgentNote(n,m):!!verifiedAgentNote(s,actor.id,n);
 }
 
 /** One-time, explicitly labeled fixtures for the two built-in demonstration students only.

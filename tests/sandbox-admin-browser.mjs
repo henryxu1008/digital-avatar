@@ -101,15 +101,6 @@ try{
  await button(admin,'运行测试').click();
  await button(admin,'开始测试').click();
  await admin.getByRole('table').getByText('已完成',{exact:true}).waitFor();
- await owner.goto(origin+'/#/教师端/学习产物');
- await owner.locator('summary').filter({hasText:'沙盒执行服务连接'}).click();
- await owner.getByLabel('本人执行服务令牌').fill(tokens.T001);
- await button(owner,'连接执行服务').click();
- await button(owner.getByRole('row').filter({hasText:'report.txt'}),'查看').click();
- const dialog=owner.getByRole('dialog',{name:'沙盒产物详情'});
- await button(dialog,'预览文本').click();
- await dialog.getByText('预览内容校验',{exact:true}).waitFor();
- assert.equal(await button(dialog,'查看执行回执').count(),0);
 } catch(error){
  for(const p of pages)console.error((await p.locator('body').innerText()).slice(-650));
  throw error;

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {teachingTestServer} from './teaching-test-server.mjs';
+import {openClassroom,teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
+import {replaceRoster} from '../server/teaching/roster.ts';
 
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 const field=(page,name)=>page.getByLabel(name,{exact:true});
@@ -21,7 +22,7 @@ async function detail(page,message){
 }
 
 test('a teacher assigns a review, two student devices study and retest, and the teacher follows up on actual feedback',async t=>{
- const {origin,login,request,courseId}=await teachingTestServer(t,{port:4920});
+ const {origin,login,request,courseId,pool}=await teachingTestServer(t,{port:4920});
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  t.after(()=>browser.close());
  const pages=[],errors=[];
@@ -43,12 +44,8 @@ test('a teacher assigns a review, two student devices study and retest, and the 
   const page=await context.newPage();
   pages.push(page);
   page.setDefaultTimeout(12000);
-  // An isolated development checkout starts with a cold Vite cache.
-  // Give initial navigation its own budget, independent of workflow steps.
-  page.setDefaultNavigationTimeout(60000);
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(origin+'/?teaching=remote',{waitUntil:'domcontentloaded'});
-  await page.getByText('作业列表',{exact:true}).waitFor({timeout:30000});
+  await openClassroom(page,origin);
   return page;
  }
  try{
@@ -189,13 +186,19 @@ test('a teacher assigns a review, two student devices study and retest, and the 
   assert.equal(next.items[1].followUpId,next.items[0].id);
   assert.equal((await read('S002')).total,0);
 
-  // Launch from a measured knowledge point. A second student who has never
-  // attempted this version contributes progress, but no fabricated gain.
+  // One student with two attempts on one question is not a class signal.
+  // Personal intervention and an explicit teacher choice remain available.
   const groupMessage='全班复习本周的过拟合知识点。';
   await visit(teacher,'学情统计','作业统计');
   const pointRow=teacher.getByRole('table',{name:'知识点自测'}).getByRole('row').filter({hasText:quiz.point});
+  await seen(pointRow,'样本不足或未关联题库');
+  assert.equal(await pointRow.getByRole('button').count(),0);
+  await button(teacher,'发起班级干预').waitFor();
+  await field(teacher,'选择学生学情').selectOption('S001');
   await button(pointRow,'针对该知识点干预').click();
   await heading(teacher,'发起教学干预');
+  assert.equal(await field(teacher,'干预对象').inputValue(),'S001');
+  await field(teacher,'干预对象').selectOption('');
   assert.equal(await field(teacher,'干预对象').inputValue(),'');
   assert.equal(await field(teacher,'复习资料').inputValue(),resource.id);
   assert.equal(await field(teacher,'指定复测').inputValue(),quiz.id);
@@ -228,6 +231,30 @@ test('a teacher assigns a review, two student devices study and retest, and the 
   assert.equal(report.total,2);
   assert.equal((await read('T001',root+'/study')).interventionEffect.comparable,1);
   await fits(peer);
+
+  // With three latest answers from two learners, a single mistake enables
+  // a class recommendation. Correcting it removes that same recommendation.
+  const roster=teachingSnapshot(2);
+  roster.courses[0].questions.push({...quiz,id:'p2',question:'训练集表现良好，在测试集上误差很大时应注意什么？'});
+  await replaceRoster(pool,roster);
+  for(const [revision,selected] of [1,0].entries()){
+   const attempt=await request('S001',root+'/quiz-attempts',{body:{questionId:'p2',version:1,selected,expectedRevision:revision}});
+   assert.equal(attempt.status,200,JSON.stringify(attempt.data));
+   await openClassroom(teacher,origin);
+   await visit(teacher,'学情统计','作业统计');
+   await seen(pointRow,'达到观察样本下限');
+   await seen(pointRow,selected?'2 / 3':'3 / 3');
+   if(selected){
+    await button(pointRow,'班级复习建议').click();
+    await heading(teacher,'发起教学干预');
+    assert.equal(await field(teacher,'干预对象').inputValue(),'');
+    assert.equal(await field(teacher,'复习资料').inputValue(),resource.id);
+    assert.equal(await field(teacher,'指定复测').inputValue(),'');
+   }else{
+    await seen(pointRow,'继续观察');
+    assert.equal(await pointRow.getByRole('button').count(),0);
+   }
+  }
   assert.deepEqual(errors,[]);
  }catch(error){
   for(const page of pages)t.diagnostic((await page.locator('body').innerText()).slice(0,1500));

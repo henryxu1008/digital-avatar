@@ -1,6 +1,10 @@
 import {createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
+import {bankQuestionSchema} from '../../shared/question-types.ts';
+import {assignmentUse,bankUpgradeIssue,practiceUse,syncQuestions} from './question-bank.ts';
+import {prepareBankSeparation} from './disclosure.ts';
+import {convertUpstream} from './upstream-bank.ts';
 import {fail} from './context.ts';
 import {inTransaction,normalizeCourseQAQuestion} from './db.ts';
 
@@ -15,7 +19,9 @@ const question=z.strictObject({
  options:z.array(text(200)).min(2).max(20).refine(unique),correct:z.int().nonnegative(),
  explanation:label.max(2000),point:label.max(512),material:text(512).optional(),practice:z.boolean().optional()
 }).refine(q=>q.correct<q.options.length);
-const snapshot=z.strictObject({
+export const importedQuestionSchema=z.union([question,bankQuestionSchema]);
+export type ImportedQuestion=z.infer<typeof importedQuestionSchema>;
+export const rosterSchema=z.strictObject({
  iss:text(512),timeZone:text(128),revision,
  accounts:z.array(z.strictObject({
   id:key.regex(/^[-\w.:]+$/),name:text(256),role:z.enum(['教师端','学生端','管理端']),enabled:z.boolean()
@@ -24,7 +30,7 @@ const snapshot=z.strictObject({
  courses:z.array(z.strictObject({
   externalId:key,classId:key,courseCode:key,term:key,groupId:key,name:text(256),linked:z.boolean(),
   phase:z.enum(['未开始','进行中','已结束']),teacherIds:ids,materials:z.array(text(512)).refine(unique),
-  questions:z.array(question),
+  questions:z.array(importedQuestionSchema),
   resources:z.array(z.strictObject({
    id:key,version:revision,title:text(512),content:text(100000),enabled:z.boolean().optional()
   })).optional(),
@@ -33,12 +39,12 @@ const snapshot=z.strictObject({
   })).optional()
  }))
 });
-export type RosterSnapshot=z.infer<typeof snapshot>;
+export type RosterSnapshot=z.infer<typeof rosterSchema>;
 type Course=RosterSnapshot['courses'][number];
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-function validate(input:RosterSnapshot){
- const parsed=snapshot.safeParse(input);
+function validate(input:unknown){
+ const parsed=rosterSchema.safeParse(input);
  if(!parsed.success)fail(400,'校方教学数据格式无效。');
  const data=parsed.data;
  const users=new Map(data.accounts.map(a=>[a.id,a]));
@@ -95,7 +101,8 @@ async function syncLearning(client:PoolClient,courseId:number,resources:Course['
  }
 }
 
-async function syncQuestions(client:PoolClient,courseId:number,questions:Course['questions']){
+// The upgrade path can seed original snapshots before applying 015.
+async function syncLegacyQuestions(client:PoolClient,courseId:number,questions:Course['questions']){
  // Retain disabled rows so a removed question cannot come back with the same
  // version but different content. Published papers retain their own copies.
  await client.query('UPDATE teaching.questions SET enabled=false WHERE course_id=$1 AND enabled AND NOT(id=ANY($2::text[]))',
@@ -111,18 +118,26 @@ async function syncQuestions(client:PoolClient,courseId:number,questions:Course[
   WHERE old.practice=excluded.practice AND (old.version<excluded.version OR (old.version=excluded.version AND
    (old.question,old.options,old.correct,old.explanation,old.point,old.material) IS NOT DISTINCT FROM
    (excluded.question,excluded.options,excluded.correct,excluded.explanation,excluded.point,excluded.material)))`,
-  [courseId,JSON.stringify(questions.map(q=>({...q,practice:q.practice??false})))]);
+  [courseId,JSON.stringify(questions.map(q=>({...q,practice:practiceUse(q)})))]);
  if(result.rowCount!==questions.length)fail(409,'题库版本过期、同版本内容不一致或题目用途变更。');
 }
 
 // Trusted server-side import only. A snapshot is COMPLETE for its issuer:
 // absence revokes access. Never call this with a browser-supplied partial roster.
-export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<string,number>>{
- const {data,users,classes}=validate(input);
- const {iss,revision,timeZone}=data,checksum=digest(data);
+export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,number>>{
+ const converted=convertUpstream(input);
+ const invalid=converted.issues.find(i=>i.level==='blocked');
+ if(invalid)fail(400,invalid.reason);
+ const {data,users,classes}=validate(converted.data);
+ const {prior}=converted;
+ const {iss,revision,timeZone}=data,checksum=digest(prior.length?{data,prior}:data);
  return inTransaction(pool,async client=>{
-  const zone=await client.query('SELECT 1 FROM pg_timezone_names WHERE name=$1',[timeZone]);
+  const zone=await client.query<{versioned:boolean;upgraded:boolean}>(`SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
+   to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded
+   FROM pg_timezone_names WHERE name=$1`,[timeZone]);
   if(!zone.rows.length)fail(400,'学校时区无效。');
+  const {versioned}=zone.rows[0];
+  const writeQuestions=versioned?syncQuestions:syncLegacyQuestions;
   const inserted=await client.query(`
    INSERT INTO teaching.schools (iss,timezone,revision,source_digest) VALUES ($1,$2,$3,$4)
    ON CONFLICT (iss) DO NOTHING`,[iss,timeZone,revision,checksum]);
@@ -136,6 +151,9 @@ export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<
     'SELECT external_id,course_id FROM teaching.courses WHERE iss=$1 AND external_id=ANY($2::text[])',[iss,externalIds]);
    return new Map(existing.rows.map(c=>[c.external_id,c.course_id]));
   }
+  const upgrade=bankUpgradeIssue(data.courses,prior.length>0,zone.rows[0]);
+  if(upgrade)fail(409,upgrade);
+  const checkSeparation=zone.rows[0].upgraded?await prepareBankSeparation(client,data,prior):undefined;
   await client.query('UPDATE teaching.schools SET timezone=$2,revision=$3,source_digest=$4 WHERE iss=$1',[iss,timeZone,revision,checksum]);
   await client.query('DELETE FROM teaching.course_teachers WHERE iss=$1',[iss]);
   await client.query('DELETE FROM teaching.class_members WHERE iss=$1',[iss]);
@@ -161,7 +179,7 @@ export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<
    const scope=digest([section,cls,[...cls.teacherIds,...cls.studentIds].map(id=>users.get(id)?.enabled)]);
    // Practice has separate versioned attempts. Only assignment-bank changes
    // should invalidate a teacher's in-progress batch publication.
-   const bank=digest([materials,questions.filter(q=>!q.practice)]);
+   const bank=digest([materials,questions.filter(assignmentUse)]);
    // A section identifier cannot be moved to another class, course or term.
    const changed=await client.query<{course_id:number}>(`
     INSERT INTO teaching.courses AS old
@@ -180,9 +198,10 @@ export async function replaceRoster(pool:Pool,input:RosterSnapshot):Promise<Map<
    result.set(course.externalId,courseId);
    await client.query(`INSERT INTO teaching.course_teachers (iss,course_id,teacher_id)
     SELECT $1,$2,unnest($3::text[])`,[iss,courseId,course.teacherIds]);
-   await syncQuestions(client,courseId,questions);
+   await writeQuestions(client,courseId,questions);
    await syncLearning(client,courseId,resources,faqs);
   }
+  await checkSeparation?.();
   return result;
  });
 }

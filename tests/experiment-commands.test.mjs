@@ -75,6 +75,27 @@ test('experiment writes serialize overlapping schedules, deadlines and submissio
   await clean(keys[loser]);
  });
 
+ await t.test('schedule and extension request their final course lock before either can upgrade a shared lock',async()=>{
+  const initial={...schedule('E06'),studentIds:['S001']};
+  await send('T001','expAssign',initial);
+  const later={...schedule('E06',2),studentIds:['S001']};
+  // EXCLUSIVE still permits the authorization SELECTs. Stop both writers
+  // on their first row-locking statement, before either can take a shared
+  // course lock and then deadlock trying to upgrade it (PostgreSQL 40P01).
+  let locks;
+  const results=await contend(pool,'LOCK TABLE teaching.courses IN EXCLUSIVE MODE',[
+   ()=>outcome(()=>send('T001','expExtend',{assignmentId:initial.assignmentId,expectedRevision:1,dueAt:later.dueAt})),
+   ()=>outcome(()=>send('T002','expAssign',later)),
+  ],async client=>{
+   const {rows}=await client.query(`SELECT query FROM pg_stat_activity
+    WHERE datname=current_database() AND wait_event_type='Lock' AND state='active'`);
+   locks=rows.map(r=>r.query);
+  });
+  assert.equal(locks.length,2);
+  for(const query of locks)assert.match(query,/teaching\.courses[\s\S]*FOR NO KEY UPDATE/i);
+  assert.deepEqual(results.sort(),[200,409]);
+ });
+
  await t.test('extension and publication check each other, while disjoint students may share a deadline',async()=>{
   const initial={...schedule('E02'),studentIds:['S001']},later={...schedule('E02',2),studentIds:['S001']};
   await send('T001','expAssign',initial);

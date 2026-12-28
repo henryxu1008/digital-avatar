@@ -1,0 +1,52 @@
+.course-qa-edit-modal{width:min(960px,calc(100vw - 40px));max-width:960px;max-height:min(90vh,840px);overflow:auto;display:grid;gap:14px;padding:24px 28px;border:1px solid #e6e1f2;border-radius:16px;background:#fff;box-shadow:0 24px 70px rgba(35,30,72,.2)}
+.course-qa-edit-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:15px;border-bottom:1px solid #eceaf2}
+.course-qa-edit-head>div{display:grid;gap:3px}
+.course-qa-edit-head>div>span{color:#6956bd;font-size:11px;font-weight:700;letter-spacing:.03em}
+.course-qa-edit-head h2{margin:0;color:#292641;font-size:21px;line-height:1.35}
+.course-qa-edit-head p{margin:1px 0 0;color:#7b8192;font-size:12px}
+.course-qa-edit-head>button{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:1px solid #e7e3ef;border-radius:9px;color:#77718d;font-size:19px}
+.course-qa-edit-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.course-qa-edit-meta>.field{display:grid;grid-template-columns:auto minmax(155px,220px);align-items:center;gap:10px;margin:0;color:#6d7284;font-size:12px}
+.course-qa-edit-meta select,.course-qa-edit-fields input{width:100%;min-width:0;height:39px;padding:8px 11px;border:1px solid #dedbea;border-radius:9px;background:#fff;color:#33334a;font-size:13px}
+.course-qa-scope-pill,.course-qa-review-hint{padding:7px 10px;border-radius:8px;background:#f6f4fc;color:#62578f;font-size:11px}
+.course-qa-review-hint{background:#fff8eb;color:#9a6a20}
+.course-qa-source{padding:8px 11px;border:1px solid #e8e5ef;border-radius:9px;background:#faf9fc;color:#656b7e;font-size:11px}
+.course-qa-source summary{cursor:pointer;color:#61569a;font-weight:650}
+.course-qa-source p{margin:7px 0 0;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.course-qa-edit-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,.42fr);gap:12px}
+.course-qa-edit-fields>.field{min-width:0;margin:0;color:#53596d;font-size:12px}
+.course-qa-edit-fields .field small{display:inline;color:#9095a4;font-size:10px;font-weight:400}
+.course-qa-edit-fields input{margin-top:1px}
+.course-qa-edit-fields input:focus{outline:2px solid #c7bdf4;outline-offset:1px;border-color:#8c7be5}
+.course-qa-answer-section{display:grid;gap:8px;min-width:0}
+.course-qa-answer-heading{display:flex;align-items:end;justify-content:space-between;gap:10px}
+.course-qa-answer-heading>div{display:grid;gap:2px}
+.course-qa-answer-heading b{color:#38344f;font-size:13px}
+.course-qa-answer-heading small{color:#858b9b;font-size:11px}
+.course-qa-answer-heading>span{color:#9297a6;font-size:10px;font-variant-numeric:tabular-nums}
+.course-qa-answer-surface{min-width:0;padding:3px;border:1px solid #e4e0ed;border-radius:12px;background:linear-gradient(145deg,#fbfaff,#fff 36%);transition:border-color .16s,box-shadow .16s}
+.course-qa-answer-surface:focus-within{border-color:#9583e3;box-shadow:0 0 0 3px rgba(112,91,207,.1)}
+.course-qa-answer-editor{display:block;width:100%;min-height:220px;max-height:44vh;resize:vertical;overflow:auto;padding:15px 16px;border:0;border-radius:9px;background:transparent;color:#343349;font:inherit;font-size:13px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;outline:none}
+.course-qa-answer-editor::placeholder{color:#a0a3b1}
+.course-qa-enable{display:flex;align-items:center;gap:9px;margin:0;padding:10px 12px;border:1px solid #e9e6f0;border-radius:9px;background:#fcfbfe;color:#44435a}
+.course-qa-enable input{width:16px;height:16px;accent-color:#6855cf}
+.course-qa-enable span{display:grid;gap:2px}
+.course-qa-enable b{font-size:12px}
+.course-qa-enable small{color:#858b9b;font-size:10px}
+.course-qa-inline-message{padding:8px 10px;border:1px solid #eee5ce;border-radius:8px;background:#fffaf0;color:#826322;font-size:11px;line-height:1.5}
+.course-qa-inline-message button{margin-left:6px;padding:3px 8px;font-size:11px}
+.course-qa-error{margin:0;color:#b43d47;font-size:12px}
+.course-qa-edit-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid #eceaf2}
+.course-qa-edit-footer>span{color:#858b9b;font-size:10px}
+.course-qa-edit-footer>div{display:flex;align-items:center;gap:8px}
+.course-qa-edit-footer button{min-height:37px;padding:7px 15px;font-size:12px}
+@media(max-width:640px){
+ .course-qa-edit-modal{width:calc(100vw - 20px);max-height:94vh;padding:17px 14px;gap:12px;border-radius:13px}
+ .course-qa-edit-head h2{font-size:18px}
+ .course-qa-edit-meta{align-items:stretch}
+ .course-qa-edit-meta>.field{width:100%;grid-template-columns:72px minmax(0,1fr)}
+ .course-qa-edit-fields{grid-template-columns:1fr;gap:9px}
+ .course-qa-answer-editor{min-height:200px;max-height:42vh;padding:12px}
+ .course-qa-edit-footer{align-items:flex-end}
+ .course-qa-edit-footer>span{max-width:46%;line-height:1.45}
+}

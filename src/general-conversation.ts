@@ -54,7 +54,7 @@ export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:n
   if(settled!==next){next=settled;answer=review.result;reviewUsageId=review.authorization.id}
   else reviewNote='独立复核结果未完成积分结算，已保留首次回答。';
  }
- const time=new Date().toISOString(),chat:GeneralChat={id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),updatedAt:time,
+ const time=new Date().toISOString(),chat:GeneralChat={...old,id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),updatedAt:time,
   messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text,attachment,documentText},{id:crypto.randomUUID(),role:'assistant',text:answer.text,usageId:auth.id,reviewUsageId,reviewNote}]};
  return {id:chat.id,store:{...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
 }
@@ -65,4 +65,13 @@ export function updateGeneralChat(s:Store,u:User,id:string,change:{title?:string
  const next={...old,...(change.title!==undefined?{title:change.title.trim()}:{}),
   ...(change.archived!==undefined?{archivedAt:change.archived?new Date().toISOString():undefined}:{})};
  return {...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:chats.map(c=>c.id===id?next:c)}}};
+}
+
+export function editGeneralAssistantMessage(s:Store,u:User,chatId:string,messageId:string,text:string):Store{
+ const chats=generalChats(s,u),chat=chats.find(c=>c.id===chatId),value=text.trim();
+ if(!chat||chat.archivedAt||!value||value.length>100000||contentBlocked(s,value,'对话输出'))return s;
+ const message=chat.messages.find(m=>m.id===messageId&&m.role==='assistant');
+ if(!message||message.text===value)return s;
+ const updated={...chat,updatedAt:new Date().toISOString(),messages:chat.messages.map(m=>m.id===messageId?{...m,text:value}:m)};
+ return {...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:chats.map(c=>c.id===chatId?updated:c)}}};
 }

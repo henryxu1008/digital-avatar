@@ -1,5 +1,9 @@
+import type {ReviewRequestInput} from '../../shared/assignment-requests.ts';
+import type {LibraryCommand} from '../../shared/library-api.ts';
+import {courseGraphSchema,graphPath,type GraphCommand} from '../../shared/knowledge-api.ts';
 import {interventionSchema,interventionsSchema,learningSchema,meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
 import type {Command,Me,Receipt} from '../../shared/teaching-api.ts';
+import {alertsPath,alertsSchema} from '../../shared/teaching-alerts.ts';
 import {experimentBase,experimentPaths,experimentRunSchema,experimentsSchema,type ExperimentCommand} from '../../shared/experiment-api.ts';
 
 export const base='/api/teaching/v1';
@@ -14,9 +18,11 @@ export class TeachingError extends Error{
 }
 
 export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me?:Me,
- signal?:AbortSignal,write?:{id:string;command:Command}):Promise<T>{
+ signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand|{kind:'reviewRequest';body:ReviewRequestInput}},current?:{tag:string;data:T}):Promise<T>{
  const headers:Record<string,string>={Accept:'application/json'};
+ if(!write)headers['X-Teaching-Format']='2';
  if(me)headers['X-Teaching-Actor']=actorKey(me);
+ if(current&&!write)headers['If-None-Match']=current.tag;
  if(write){
   headers['Content-Type']='application/json';
   headers['Idempotency-Key']=write.id;
@@ -27,6 +33,7 @@ export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me
   headers,body:write?JSON.stringify(write.command.body):undefined,
   signal:signal?AbortSignal.any([timeout,signal]):timeout,
  });
+ if(current&&!write&&response.status===304&&response.headers.get('etag')===current.tag)return current.data;
  const data=await response.json().catch(()=>null);
  if(!response.ok)throw new TeachingError(response.status,typeof data?.error==='string'?data.error:'教学服务暂时无法响应。');
  return schema.parse(data);
@@ -50,6 +57,8 @@ export const experimentRunPath=(courseId:number,runId:string)=>experimentBase(co
 export function destination(command:Command){
  if(isExperiment(command))return experimentBase(command.courseId)+experimentPaths[command.kind];
  switch(command.kind){
+  case 'graph':return graphPath(command.courseId);
+  case 'restoreGraph':return graphPath(command.courseId)+'/restore';
   case 'batch':return '/assignment-batches';
   case 'deadline':return '/assignments/'+encodeURIComponent(command.assignmentId)+'/deadline';
   case 'submit':return '/works/'+command.workId+'/submissions';
@@ -60,6 +69,7 @@ export function destination(command:Command){
   case 'quiz':return '/courses/'+command.courseId+'/quiz-attempts';
   case 'progress':return '/courses/'+command.courseId+'/resource-progress';
   case 'intervene':return interventionBase(command.courseId);
+  case 'alertDecision':return '/courses/'+command.courseId+'/alerts/decisions';
   case 'learn':return interventionBase(command.courseId)+'/study';
   case 'receive':case 'retest':case 'feedback':return interventionBase(command.courseId)+'/'+command.kind;
  }
@@ -80,7 +90,7 @@ export function readReceipt(me:Me,attempt:Attempt){
  return request('/receipts/'+attempt.id,receiptSchema,me);
 }
 
-type Context={courseId:number;assignmentId?:string;workId?:number;experiment?:{projectId?:string;assignmentId?:string;runId?:string}};
+type Context={courseId:number;assignmentId?:string;workId?:number;alertStudent?:string;experiment?:{projectId?:string;assignmentId?:string;runId?:string}};
 function experimentContext(command:ExperimentCommand,context:Context){
  const {experiment}=context;
  if(command.courseId!==context.courseId)return false;
@@ -90,12 +100,13 @@ function experimentContext(command:ExperimentCommand,context:Context){
  return !experiment?.runId||experiment.runId===command.body.runId;
 }
 
-function learningTarget(body:Extract<Command,{courseId:number}>['body']){
+function learningTarget(body:Extract<Exclude<Command,GraphCommand>,{courseId:number}>['body']){
  // A question advances the experiment run. Scheduling creates an assignment.
  // Match these objects before considering the question or template IDs.
  if('runId' in body)return body.runId;
  if('assignmentId' in body)return body.assignmentId;
  if('templateId' in body)return body.templateId;
+ if('decisionId' in body)return body.decisionId;
  if('interventionId' in body)return body.interventionId;
  if('itemId' in body)return body.itemId;
  if('resourceId' in body)return body.resourceId;
@@ -106,7 +117,13 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
  const {courseId,assignmentId}=context;
  const {command,id}=attempt;
  if(receipt.requestId!==id||receipt.kind!==command.kind)return false;
+ if((command.kind==='alertDecision'||command.kind==='intervene'&&command.body.alertVersion)&&
+  (!context.alertStudent||command.body.studentId!==context.alertStudent))return false;
  const [target]=receipt.targets;
+ if(command.kind==='graph'||command.kind==='restoreGraph'){
+  return receipt.targets.length===1&&command.courseId===courseId&&target.courseId===courseId&&
+   target.revision===command.body.expectedRevision+1&&!target.learningId&&!target.workId&&!target.assignmentId&&!target.version;
+ }
  if(isExperiment(command)&&!experimentContext(command,context))return false;
  if('courseId' in command){
   const {body}=command;
@@ -123,8 +140,9 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
    receipt.targets.every(t=>t.revision===1&&t.workId===undefined&&expected.delete(t.courseId));
  }
  if(receipt.targets.length!==1||target.courseId!==courseId||target.revision!==command.body.expectedRevision+1)return false;
- return command.kind==='deadline'?target.assignmentId===command.assignmentId&&target.workId===undefined:
-  target.workId===command.workId&&target.assignmentId===assignmentId;
+ if(command.kind==='publish'&&JSON.stringify(target.withdrawAnswers)!==JSON.stringify(command.body.withdrawAnswers))return false;
+ return target.assignmentId===assignmentId&&(command.kind==='deadline'?target.assignmentId===command.assignmentId&&target.workId===undefined:
+  target.workId===command.workId&&target.workId===context.workId);
 }
 
 async function experimentScope(me:Me,command:ExperimentCommand){
@@ -155,13 +173,25 @@ async function experimentScope(me:Me,command:ExperimentCommand){
 // allowing a retry, including a student's membership in the teacher's class.
 export async function verifyScope(me:Me,attempt:Attempt,context:Context){
  const {command}=attempt;
- if(isExperiment(command)){
+ if(command.kind==='graph'||command.kind==='restoreGraph'){
+  if(me.role==='教师端'&&context.courseId===command.courseId){
+   const data=await request(graphPath(command.courseId),courseGraphSchema,me);
+   if(data.courseId===command.courseId&&data.canEdit)return;
+  }
+ }else if(isExperiment(command)){
   if(experimentContext(command,context)&&await experimentScope(me,command))return;
+ }else if(command.kind==='alertDecision'){
+  const {courseId,body:{studentId}}=command;
+  if(me.role==='教师端'&&courseId===context.courseId&&context.alertStudent===studentId){
+   const report=await request(alertsPath(courseId,{studentId,page:1}),alertsSchema,me);
+   if(report.courseId===courseId&&report.studentId===studentId&&report.items.length===1&&report.items[0].studentId===studentId)return;
+  }
  }else if(command.kind==='intervene'){
   const {courseId,body}=command;
   const catalog=await request(interventionsPath(courseId),interventionsSchema,me);
   const parent=body.parentId?await request(interventionPath(courseId,body.parentId),interventionSchema,me):undefined;
   if(me.role==='教师端'&&courseId===context.courseId&&catalog.courseId===courseId&&
+   (!body.alertVersion||!!body.studentId&&body.studentId===context.alertStudent)&&
    (!body.studentId||catalog.students.some(s=>s.id===body.studentId))&&
    (!parent||parent.id===body.parentId&&parent.courseId===courseId&&parent.studentId===body.studentId))return;
  }else if('itemId' in command.body&&'courseId' in command){
@@ -175,12 +205,39 @@ export async function verifyScope(me:Me,attempt:Attempt,context:Context){
   const data=await request(learningPath(command.courseId,section,1,questionId),learningSchema,me);
   if(data.courseId===command.courseId&&command.courseId===context.courseId&&
    (!questionId||data.questions.some(q=>q.id===questionId)))return;
- }else if(context.workId){
+ }else if(context.workId&&(command.kind==='deadline'||'workId' in command)){
   const work=await request('/works/'+context.workId,workSchema,me);
-  if(work.id===context.workId&&work.assignmentId===context.assignmentId&&work.courseId===context.courseId)return;
+  const owner=command.kind==='submit'?me.role==='学生端'&&work.studentId===me.userId:me.role==='教师端';
+  const target=command.kind==='deadline'?work.assignmentId===command.assignmentId:work.id===command.workId;
+  if(owner&&target&&work.id===context.workId&&work.assignmentId===context.assignmentId&&work.courseId===context.courseId){
+   // The class deadline has its own version. A submission by one student
+   // does not invalidate a deadline change for the rest of the class.
+   const revision=command.kind==='deadline'?work.assignmentRevision:work.revision;
+   if(revision!==command.body.expectedRevision)return 'stale' as const;
+   return;
+  }
  }else if(attempt.command.kind==='batch'){
   const active=await request('/me',meSchema,me);
   if(actorKey(active)===actorKey(me)&&attempt.command.body.targets.every(t=>active.courses.some(c=>t.courseId===c.id)))return;
  }
  throw new TeachingError(404,'当前身份无法查看原请求对应的教学记录。');
+}
+
+// A commit can become visible between the first receipt read and the work
+// read. Once the original revision is gone, it cannot commit again. Check
+// its receipt once more before deciding it lost to a different device.
+export async function recoverAttempt(me:Me,attempt:Attempt,context:Context){
+ async function lookup(){
+  try{return await readReceipt(me,attempt)}
+  catch(error){if(!(error instanceof TeachingError)||error.status!==404)throw error}
+ }
+ const receipt=await lookup();
+ if(receipt)return receipt;
+ if(await verifyScope(me,attempt,context)!=='stale')return;
+ const committed=await lookup();
+ if(committed)return committed;
+ // Receipt reads intentionally hide a revoked scope behind the same 404.
+ // Retain the original request ID unless the superseding work is still readable.
+ if(await verifyScope(me,attempt,context)==='stale')return 'stale' as const;
+ throw new TeachingError(409,'版本冲突，请核对最新记录。');
 }

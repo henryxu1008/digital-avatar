@@ -1,14 +1,13 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {emptyPersonal} from '../src/identity.ts';
+import {waitForStored} from './persisted-store.mjs';
 
-const origin='http://127.0.0.1:4218';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4218','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('credit-workspace'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  const s=seedStore(),student=s.users.find(u=>u.id==='S001');
  s.users.push({...student,id:'S-EXTRA',name:'学生乙'});
  s.personal['S-EXTRA']=emptyPersonal();
@@ -40,8 +39,7 @@ try{
  await p.getByRole('spinbutton',{name:'每人积分'}).fill('12.5');await p.getByRole('button',{name:'核对发放'}).click();
  const dialog=p.getByRole('dialog',{name:'确认批量发放'});await dialog.getByRole('button',{name:'取消'}).click();
  await p.getByRole('button',{name:'核对发放'}).click();await dialog.getByRole('button',{name:'确认发放'}).click();
- await p.waitForFunction(()=>{const j=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs?.[0];return j&&j.recipients.every(r=>r.status==='success')});
- const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const saved=await waitForStored(p,s=>s.creditDistributionJobs?.[0]?.recipients.every(r=>r.status==='success'));
  assert.equal(saved.personal['S-EXTRA'].points,12.5);assert.equal(saved.creditAllocationBatches[0].total,25);
  assert.equal(saved.creditAllocationBatches[0].note,'实训补充');
  await p.getByLabel('选择全部筛选结果').check();
@@ -84,19 +82,19 @@ try{
  assert.equal(await q.getByRole('button',{name:'设置上限'}).count(),0);
  await q.close();
  // Retrying requires confirmation and never credits successful recipients again.
- await p.evaluate(()=>{
-  const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),j=s.creditDistributionJobs[0];
+ await p.evaluate(async()=>{
+  const repo=await import('/src/local-persistence.ts');
+  const s=await repo.portableProject(repo.currentProject()),j=s.creditDistributionJobs[0];
   s.creditDistributionJobs.unshift({...j,id:'retry-browser-test',sequence:0,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),batchIds:[],recipients:j.recipients.map((r,i)=>({...r,status:i===0?'failed':'success',...(i===0?{error:'测试失败'}:{})}))});
-  localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));
+  await repo.replaceProject(await repo.replacementBaseline(),s);
  });
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码'));await p.reload();await p.getByRole('button',{name:'发放记录',exact:true}).click();
  await p.getByRole('button',{name:'重试失败'}).click();
  const retry=p.getByRole('dialog',{name:'确认继续发放'});await retry.getByRole('button',{name:'取消'}).click();
  await p.getByRole('button',{name:'重试失败'}).click();await retry.getByRole('button',{name:'确认重试'}).click();
- await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs[0].recipients.every(r=>r.status==='success'));
- const retried=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const retried=await waitForStored(p,s=>s.creditDistributionJobs[0].recipients.every(r=>r.status==='success'));
  const retryIds=retried.creditDistributionJobs[0].recipients;
  assert.equal(retried.personal[retryIds[0].id].points,saved.personal[retryIds[0].id].points+12.5);
  assert.equal(retried.personal[retryIds[1].id].points,saved.personal[retryIds[1].id].points);
  assert.deepEqual(errors,[]);console.log('Batch allocation workspace browser flows passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await server.close()}

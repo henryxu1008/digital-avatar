@@ -43,8 +43,6 @@ export function AvatarVoiceSettings({avatarId,guard,onManageVoices,requestRecord
    return !hasDraft||window.confirm('放弃尚未保存的声音设置和录音？')};
   return()=>{guard.current=null};
  },[guard,busy,hasDraft]);
- useEffect(()=>{if(!hasDraft&&!busy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};
-  window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[hasDraft,busy]);
  const clearSample=()=>{revoke(sampleUrl);setSampleUrl('');setSample(undefined);setSeconds(0);setConsent(false)};
  async function start(){
   if(startingRef.current)return;

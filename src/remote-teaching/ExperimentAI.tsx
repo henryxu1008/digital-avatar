@@ -6,7 +6,8 @@ import type {Me} from '../../shared/teaching-api';
 import {experimentReviewSystem,parseExperimentAdvice,parseExperimentQuestion,type ExperimentAdvice} from '../../shared/experiment-review.mjs';
 import {ExperimentAdviceView} from '../experiment-advice-view';
 import {maskStudentDetails} from '../experiment-preview';
-import {courseAIAvailable,courseAIGateway,CourseGatewayError,type CourseAIConfig} from '../course-ai-gateway';
+import {CourseGatewayError} from '../course-ai-gateway';
+import {useReviewModels,generateReview,lookupReview,verifiedAdvice} from './review-gateway';
 import {teachingQuote} from '../teaching-quote';
 import {teachingInput,teachingReceiptQuery} from '../teaching-turn-recovery';
 import {actorKey} from './client';
@@ -14,22 +15,17 @@ import {actorKey} from './client';
 type Props={me:Me;run:ExperimentRun;submission:ExperimentRun['submissions'][number];feedback:string;
  disabled:boolean;adopt:(text:string)=>void;revalidate:(message?:string)=>void};
 type Pending={id:string;started:number;modelId:number;revision:number;question:string};
-type Result={text:string;points:number;digest:string};
-type Lookup={state:'unknown'|'pending'}|{state:'complete';result:Result};
 type Suggestion={question:string;advice:ExperimentAdvice;points:number};
 const db=createStore('digital-avatar-remote-experiment-ai-v1','pending');
-const remote={sameOrigin:true};
 const mode='实验验收';
-const usable=(m:CourseAIConfig)=>m?.enabled&&m.model&&Number.isSafeInteger(m.modelId)&&m.modelId>0&&
- Number.isSafeInteger(m.revision)&&m.revision>0&&[m.inputRate,m.outputRate].every(r=>!!r&&Number.isFinite(Number(r))&&Number(r)>=0);
 const withinWindow=(p:Pending)=>Date.now()-p.started>=0&&Date.now()-p.started<24*60*60*1000;
 
 export function ExperimentAI({me,run,submission,feedback,disabled,adopt,revalidate}:Props){
  const [open,toggle]=useState(false);
  const [text,edit]=useState(()=>maskStudentDetails(submission.result,{id:run.studentId,name:run.studentName}));
- const [models,setModels]=useState<CourseAIConfig[]>([]),[modelId,choose]=useState<number>();
+ const {models,catalog}=useReviewModels(open),[modelId,choose]=useState<number>();
  const [notice,show]=useState(''),[suggestion,setSuggestion]=useState<Suggestion>();
- const [ready,enable]=useState(false),[catalog,loaded]=useState(false),[busy,setBusy]=useState(false);
+ const [ready,enable]=useState(false),[busy,setBusy]=useState(false);
  const [pending,remember]=useState<Pending>(),[unknown,allowRetry]=useState(false);
  const operation=useRef<AbortController|null>(null);
  const {courseId,submissionVersion,revision:expectedRevision}=run;
@@ -56,14 +52,6 @@ export function ExperimentAI({me,run,submission,feedback,disabled,adopt,revalida
   }).catch(()=>{if(live)show('无法读取本机请求记录，请先核对积分用量。可继续人工验收。')});
   return ()=>{live=false;operation.current?.abort()};
  },[key]);
- useEffect(()=>{
-  if(!open||catalog)return;
-  const controller=new AbortController();
-  void courseAIAvailable(controller.signal,remote).then(data=>{
-   if(!controller.signal.aborted&&data.managed)setModels(data.configs.filter(usable));
-  }).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)loaded(true)});
-  return ()=>controller.abort();
- },[open,catalog]);
  async function clear(p:Pending){
   await update<Pending|undefined>(key,old=>old?.id===p.id?undefined:old,db);
   remember(undefined);allowRetry(false);
@@ -82,9 +70,9 @@ export function ExperimentAI({me,run,submission,feedback,disabled,adopt,revalida
    const request={id:p.id,modelId:p.modelId,revision:p.revision,courseId,mode:'实验验收' as const,prompt:p.question,hits:[]};
    const query=await teachingReceiptQuery(request);
    signal.throwIfAborted();
-   let result:Result;
+   let result:Awaited<ReturnType<typeof generateReview>>;
    if(lookup){
-    const receipt=await courseAIGateway<Lookup>('course-ai-teaching-receipt',{...query,teachingActor,experiment},signal,remote);
+    const receipt=await lookupReview({...query,teachingActor,experiment},signal);
     if(receipt.state==='pending')return show('请求仍在处理，请稍后再核对。');
     if(receipt.state==='unknown'){
      allowRetry(true);
@@ -102,14 +90,13 @@ export function ExperimentAI({me,run,submission,feedback,disabled,adopt,revalida
     signal.throwIfAborted();
     if(conflict){restore(conflict);return show('其他页面已发起请求，请核对结果。')}
     remember(p);
-    result=await courseAIGateway<Result>('course-ai-teaching',{id:p.id,modelId:p.modelId,revision:p.revision,
-     courseId,input,teachingActor,experiment},signal,remote);
+    result=await generateReview({id:p.id,modelId:p.modelId,revision:p.revision,
+     courseId,input,teachingActor,experiment},signal);
    }
    signal.throwIfAborted();
-   const advice=result?.digest===query.digest&&typeof result.text==='string'&&parseExperimentAdvice(result.text,p.question);
-   if(!advice||!Number.isFinite(result.points)||result.points<0)throw Error('建议或回执与原请求不符，请核对积分用量。');
+   const verified=verifiedAdvice(result,query.digest,p.question,parseExperimentAdvice);
    await clear(p);
-   setSuggestion({advice,points:result.points,question:p.question});
+   setSuggestion({...verified,question:p.question});
   }catch(error){
    if(error instanceof CourseGatewayError&&[401,403,404,409].includes(error.status)){
     setSuggestion(undefined);revalidate('实验版本、模型配置或访问权限已变化。请重新打开实验，并在再次生成前核对积分流水。');return;

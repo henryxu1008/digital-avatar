@@ -1,4 +1,4 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {createHmac} from 'node:crypto';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -13,11 +13,11 @@ const sign=(sub,role,permissions=[])=>{
 const student=sign('S001','学生端'),admin=sign('A001','管理端',['content:review','courses:manage']);
 const api=createProductionServer({env});await new Promise(r=>api.listen(0,'127.0.0.1',r));
 const apiOrigin='http://127.0.0.1:'+api.address().port;
-const origin='http://127.0.0.1:4271';
-const vite=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4271','--strictPort'],{env:{...process.env,VITE_CONTENT_SAFETY_SERVER:'true'},stdio:'ignore'});
+process.env.VITE_CONTENT_SAFETY_SERVER='true';
+const vite=await startDemoServer('community-learning');
+const {origin}=vite;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.route('**/api/community-*',async route=>{
   const r=route.request(),h=r.headers(),u=new URL(r.url());
@@ -40,4 +40,4 @@ try{
  await button(p,'查看详情').click();d=p.getByRole('dialog',{name:'作品详情'});await d.getByLabel('写下你的评价').fill('服务端评论');await button(d,'发表评论').click();await d.getByText('服务端评论',{exact:true}).waitFor();
  p.once('dialog',dialog=>dialog.accept());await d.locator('.community-feedback-delete').click();await d.getByText('还没有评价').waitFor();
  assert.deepEqual(errors,[]);console.log('Remote community browser flows passed');
-}finally{await browser?.close();vite.kill();await new Promise(r=>api.close(r))}
+}finally{await browser?.close();await vite.close();await new Promise(r=>api.close(r))}

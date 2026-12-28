@@ -1,3 +1,5 @@
+import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
+import {waitForProject} from './project-ready.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
@@ -36,9 +38,12 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
   sessionStorage.setItem(session,'T001');
  },{key:STORE_KEY,session:SESSION_KEY,s});
  await other.goto(origin+'/second-tab');
- const read=()=>other.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORE_KEY);
- const save=state=>other.evaluate(({key,state})=>localStorage.setItem(key,JSON.stringify(state)),{key:STORE_KEY,state});
- const go=pageName=>page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(pageName));
+ const read=()=>readPersistedStore(other);
+ const save=state=>seedPersistedStore(other,state);
+ const go=async pageName=>{
+  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(pageName));
+  await waitForProject(page,90000);
+ };
  await go('学情分析');
  await page.getByRole('button',{name:/发起全班教学干预/}).click();
  const compose=page.getByRole('dialog',{name:'发起教学干预'});

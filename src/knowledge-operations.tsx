@@ -6,7 +6,7 @@ import {knowledgeOperationsRows,type KnowledgeIndexStatus} from './knowledge-ope
 
 const statusClass:Record<KnowledgeIndexStatus,string>={'无资料':'neutral','已停用':'neutral','需处理':'warning','可检索':'ready'};
 const statusOrder:Record<KnowledgeIndexStatus,number>={'需处理':0,'无资料':1,'已停用':2,'可检索':3};
-export function KnowledgeOperations({store,onRepair}:{store:Store;onRepair:(id:string)=>boolean}){
+export function KnowledgeOperations({store,onRepair}:{store:Store;onRepair:(id:string)=>Promise<boolean>}){
  const [query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[type,setType]=useState('all'),[visibility,setVisibility]=useState('all'),[sort,setSort]=useState('updated'),[page,setPage]=useState(0);
  const [feedback,setFeedback]=useState<{ok:boolean;text:string}>();
  const rows=useMemo(()=>knowledgeOperationsRows(store),[store]);
@@ -14,9 +14,9 @@ export function KnowledgeOperations({store,onRepair}:{store:Store;onRepair:(id:s
  const filtered=rows.filter(({k,status,types})=>(k.name+' '+k.updatedBy).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())&&(visibility==='all'||k.visibility===visibility)&&(type==='all'||types.some(([t])=>t===type))&&
   (filter==='all'||filter==='recorded'&&!!k.indexRebuiltAt||filter==='unrecorded'&&!k.indexRebuiltAt||status===filter))
   .sort((a,b)=>sort==='name'?a.k.name.localeCompare(b.k.name,'zh-CN'):sort==='count'?b.k.entries.length-a.k.entries.length:sort==='status'?statusOrder[a.status]-statusOrder[b.status]:(b.k.updatedAt||'').localeCompare(a.k.updatedAt||''));
- const repair=(id:string,name:string)=>{
+ const repair=async(id:string,name:string)=>{
   if(!window.confirm('确定重建「'+name+'」的本地文本索引？未解析的内容需要重新上传资料。'))return;
-  try{const ok=onRepair(id);setFeedback({ok,text:ok?'「'+name+'」的本地文本索引已重建。':'索引重建未保存，请检查权限或存储状态后重试。'})}
+  try{const ok=await onRepair(id);setFeedback({ok,text:ok?'「'+name+'」的本地文本索引已重建。':'索引重建未保存，请检查权限或存储状态后重试。'})}
   catch{setFeedback({ok:false,text:'索引重建失败，请检查存储状态后重试。'})}
  };
  const clear=()=>{setQuery('');setFilter('all');setType('all');setVisibility('all');setSort('updated');setPage(0)};

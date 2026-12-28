@@ -1,5 +1,7 @@
 import type {ReactNode,RefObject} from 'react';
 import {useEffect,useRef} from 'react';
+import {translate as tr} from './i18n';
+import {personalityFields} from './personality-fields';
 import {AvatarImageField} from './avatar-image-field';
 import type {AvatarPersonality} from './avatar-personality';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -43,16 +45,10 @@ export function AvatarIdentityFields({name,intro,image,introLabel='分身简介'
  </div><div className="official-image-field"><AvatarImageField image={image} name={name} onImage={onImage} onBusy={onBusy}/></div></div>;
 }
 
-const personalityFields=[
- {key:'identity',label:'身份设定',desc:'分身是谁，主要承担什么角色？',placeholder:'例如：人工智能课程学习伙伴'},
- {key:'values',label:'价值观',desc:'分身在思考和判断时遵循哪些原则？',placeholder:'例如：准确、尊重、独立思考'},
- {key:'style',label:'沟通风格',desc:'希望分身以什么方式交流？',placeholder:'例如：循序渐进，结合案例讲解'},
- {key:'boundaries',label:'行为边界',desc:'明确分身不应该做哪些事情。',placeholder:'例如：尊重隐私，不代替本人完成考核'}
-] as const;
 export function AvatarPersonalityFields({value,onChange}:{value:AvatarPersonality;onChange:(value:AvatarPersonality)=>void}){
  return <div className="official-personality-grid">{personalityFields.map(f=><label className="field avatar-soul-field" key={f.key}>
-  <strong>{f.label}</strong><small className="muted">{f.desc}</small>
-  <textarea aria-label={f.label} aria-required="true" placeholder={f.placeholder} maxLength={1000} value={value[f.key]} onChange={e=>onChange({...value,[f.key]:e.target.value})}/>
+  <strong>{tr(f.label)}</strong><small className="muted">{tr(f.desc)}</small>
+  <textarea aria-label={tr(f.label)} aria-required="true" placeholder={tr(f.placeholder)} maxLength={1000} value={value[f.key]} onChange={e=>onChange({...value,[f.key]:e.target.value})}/>
   <small className="avatar-count">{value[f.key].length}/1000</small>
  </label>)}</div>;
 }

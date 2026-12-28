@@ -1,17 +1,18 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {seedStore,STORE_KEY} from '../src/identity.ts';
 
-const origin='http://127.0.0.1:4395';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4395','--strictPort'],{stdio:'ignore'});
+// A busy worker may still be starting Vite when a fixed polling loop ends.
+const server=await startDemoServer('avatar-voice'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  for(const [id,role] of [['S001','学生端'],['T001','教师端']]){
   const context=await browser.newContext(),page=await context.newPage(),calls=[];let selected=id==='T001'?{kind:'preset',id:'retired'}:null,
    clones=id==='T001'?[{id:'private1',name:'已有私人音色',created:'2026-12-22'}]:[];
-  await page.addInitScript(({id})=>{
+  await page.addInitScript(({id,key,seed})=>{
+   if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(seed));
    sessionStorage.setItem('digital-avatar-session-v2',id);
    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
    window.MediaRecorder=class{
@@ -26,13 +27,21 @@ try{
     createMediaStreamSource(){return {connect(){}}}
     close(){this.state='closed';return Promise.resolve()}
    };
-  },{id});
+  },{id,key:STORE_KEY,seed:seedStore()});
   await page.route('**/api/avatar-voice',async route=>{
    const body=route.request().postDataJSON();calls.push(body);
    let result;
    if(!body)result={enabled:true,cloneEnabled:true,presets:[{id:'p1',name:'教学音色',description:'清晰自然'}],clonePoints:2,previewPoints:0.1};
    else if(body.action==='list')result={clones,selected,selectionUnavailable:selected?.id==='retired'};
-   else if(body.action==='select'){selected=body.kind==='default'?null:{kind:body.kind,id:body.id};result={selected}}
+   else if(body.action==='select'){
+    // Force the async voice response to arrive after the memory settings
+    // have committed and the editor's original projection is obsolete.
+    if(id==='S001'&&body.id==='p1')await page.evaluate(async()=>{
+     const repo=await import('/src/local-persistence.ts');
+     await repo.flushLearningWrites();
+    });
+    selected=body.kind==='default'?null:{kind:body.kind,id:body.id};result={selected};
+   }
    else if(body.action==='clone'){assert.equal(body.consent,true);const v={id:'c1',name:body.name,created:'2026-12-22',points:2};clones=[v];result=v}
    else if(body.action==='preview')result={mime:'audio/wav',audioBase64:Buffer.from('RIFF0000WAVE').toString('base64'),points:0.1};
    else if(body.action==='library')result={clones};
@@ -43,27 +52,16 @@ try{
    else throw Error('Unexpected request');
    await route.fulfill({json:result});
   });
-  await page.goto(origin);
-  await page.evaluate(async id=>{const i=await import('/src/identity.ts');if(!localStorage.getItem(i.STORE_KEY))localStorage.setItem(i.STORE_KEY,JSON.stringify(i.seedStore()));sessionStorage.setItem('digital-avatar-session-v2',id)},id);
-  await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent('我的分身'));await page.reload();
+  await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent('我的分身'));
   await page.getByRole('button',{name:'＋ 创建分身'}).click();
-  await page.getByRole('dialog',{name:'创建分身'}).getByLabel('分身名称').fill(role+'声音测试');
-  if(id==='S001'){
-   const dialog=page.getByRole('dialog',{name:'创建分身'});
-   await dialog.getByRole('button',{name:'声音设置'}).click();
-   await dialog.getByLabel('分身音色').selectOption('preset:p1');
-  }
-  await page.getByRole('dialog',{name:'创建分身'}).getByRole('button',{name:'创建并配置'}).click();
-  if(id==='S001'){
-   await page.getByRole('button',{name:'声音设置',exact:true}).waitFor();
-   assert(calls.some(c=>c?.action==='select'&&c.kind==='preset'&&c.id==='p1'));
-   selected=null;
-  }
+  const draft=page.locator('.avatar-config');await draft.getByLabel('分身名称').fill(role+'声音测试');
+  await draft.getByRole('button',{name:'创建分身',exact:true}).click();
+  if(id==='S001')await page.getByRole('button',{name:'声音设置',exact:true}).waitFor();
   if(id==='T001'){
    await page.getByRole('button',{name:'← 返回分身列表'}).click();
    await page.getByRole('button',{name:'＋ 创建分身'}).click();
-   await page.getByRole('dialog',{name:'创建分身'}).getByLabel('分身名称').fill('可删除测试分身');
-   await page.getByRole('dialog',{name:'创建分身'}).getByRole('button',{name:'创建并配置'}).click();
+   const removable=page.locator('.avatar-config');await removable.getByLabel('分身名称').fill('可删除测试分身');
+   await removable.getByRole('button',{name:'创建分身',exact:true}).click();
   }
   await page.getByRole('button',{name:'声音设置',exact:true}).click();
   if(id==='T001')await page.getByText('原选音色已停用或移除，请重新选择并保存音色。').waitFor();
@@ -131,8 +129,8 @@ try{
   await page.route('**/api/avatar-voice',r=>r.fulfill({status:503,json:{error:'服务未配置'}}));
   await page.goto(origin);
   await page.evaluate(async()=>{
-   const React=(await import('/node_modules/.vite/deps/react.js')).default;
-   const {createRoot}=(await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+   const React=(await import('/node_modules/.vite-avatar-voice/deps/react.js')).default;
+   const {createRoot}=(await import('/node_modules/.vite-avatar-voice/deps/react-dom_client.js')).default;
    const {AvatarVoiceSettings}=await import('/src/avatar-voice-settings.tsx');
    const el=document.createElement('div');document.body.replaceChildren(el);
    createRoot(el).render(React.createElement(AvatarVoiceSettings,{avatarId:1,guard:{current:null}}));
@@ -146,8 +144,8 @@ try{
   assert.equal(await page.getByRole('button',{name:'重试连接'}).count(),1);
   assert.equal(await page.locator('.avatar-voice-settings').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
   await page.evaluate(async()=>{
-   const React=(await import('/node_modules/.vite/deps/react.js')).default;
-   const {createRoot}=(await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+   const React=(await import('/node_modules/.vite-avatar-voice/deps/react.js')).default;
+   const {createRoot}=(await import('/node_modules/.vite-avatar-voice/deps/react-dom_client.js')).default;
    const {VoiceLibraryPanel}=await import('/src/voice-library.tsx');
    const el=document.createElement('div');document.body.replaceChildren(el);
    createRoot(el).render(React.createElement(VoiceLibraryPanel,{leaveGuard:{current:null}}));
@@ -166,4 +164,4 @@ try{
   await page.close();
  }
  console.log('Teacher/student voice settings and consent flow passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await server.close()}

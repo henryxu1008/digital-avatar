@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {existsSync,mkdtempSync,rmSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -11,27 +12,57 @@ import {parseOutput} from '../server/execution-output.mjs';
 
 const tokens={A001:'a'.repeat(40),T001:'t'.repeat(40),S001:'s'.repeat(40)};
 const task={workspace:'临时实例',backend:'Node.js',script:'require("node:fs").writeFile("report.txt","中文",err=>{if(err)throw err})'};
-function temporary(t){
- const path=mkdtempSync(join(tmpdir(),'execution-'));
- t.after(()=>rmSync(path,{recursive:true,force:true}));
+function temporary(t,close){
+ // Exercise quoted, non-ASCII and replacement-string characters, including on POSIX hosts.
+ const path=mkdtempSync(join(tmpdir(),"execution 产物 '$&-"));
+ // node:test runs after hooks in registration order. Use a single owner for both resources.
+ t.after(async()=>{
+  await close?.();
+  rmSync(path,{recursive:true,force:true});
+ });
  return path;
 }
+function runFixture(t,backend,script){
+ const python=backend==='Python';
+ const args=dockerArguments(backend,'fixture-'+randomUUID(),'');
+ const options={input:JSON.stringify({script,collect:4096}),encoding:'utf8',windowsHide:true,timeout:90000};
+ if(python&&process.platform==='win32'){
+  // Windows Python lacks O_NOFOLLOW and O_NONBLOCK. Exercise the original Linux
+  // collector with the production isolation flags, allowing only the test to pull a missing image.
+  return execFileSync('docker',args.map(arg=>arg==='--pull=never'?'--pull=missing':arg),options);
+ }
+ // Pass the host path as cwd, never interpolate it into Python or JavaScript source.
+ const wrapper=args.at(-1).replace('/tmp','.');
+ const cwd=temporary(t);
+ return execFileSync(python?'python3':process.execPath,python?['-X','utf8','-c',wrapper]:['-e',wrapper],{...options,cwd});
+}
 for(const backend of ['Node.js','Python'])test(backend+' collects files from a trusted wrapper fixture',t=>{
- const wrapper=dockerArguments(backend,'fixture','').at(-1).replace('/tmp',temporary(t));
  const script=backend==='Python'?'open("report.txt","w").write("中文")':task.script;
- const output=execFileSync(backend==='Python'?'python3':process.execPath,[backend==='Python'?'-c':'-e',wrapper],{input:JSON.stringify({script,collect:4096}),encoding:'utf8'});
+ const output=runFixture(t,backend,script);
  assert.deepEqual(parseOutput(output,4096).outputs,[{name:'report.txt',bytes:Buffer.from('中文')}]);
  assert.throws(()=>parseOutput(output,1));
 });
 
+test('execution cleanup waits for asynchronous shutdown before removing the workspace',async t=>{
+ let directory,closed=false;
+ await t.test('use a temporary workspace',child=>{
+  directory=temporary(child,async()=>{
+   await delay(0);
+   assert.ok(existsSync(directory));
+   closed=true;
+  });
+ });
+ assert.ok(closed);
+ assert.ok(!existsSync(directory));
+});
+
 function service(t,options){
- const filename=join(temporary(t),'test.sqlite');
+ const filename=join(temporary(t,close),'test.sqlite');
  let server,handler;
  async function close(){
   if(!server)return;
   await new Promise(resolve=>server.close(resolve));handler.close();server=null;
  }
- t.after(close);
  return async()=>{
   await close();
   handler=createSkillExecutionHandler({filename,tokens,admins:['A001'],...options});
@@ -101,7 +132,6 @@ test('Docker → HTTP download → persistent restart',{skip:!docker,timeout:180
 });
 
 for(const backend of ['Node.js','JavaScript'])test(backend+' waits for nested async writes and resolves workspace modules',t=>{
- const wrapper=dockerArguments(backend,'fixture','').at(-1).replace('/tmp',temporary(t));
  const script=`
   const fs=require('node:fs');
   fs.writeFileSync('report.json',JSON.stringify({value:'complete'}));
@@ -111,7 +141,7 @@ for(const backend of ['Node.js','JavaScript'])test(backend+' waits for nested as
    fs.appendFile('report.txt','!',err=>{if(err)throw err});
   });
  `;
- const output=execFileSync(process.execPath,['-e',wrapper],{input:JSON.stringify({script,collect:4096}),encoding:'utf8'});
+ const output=runFixture(t,backend,script);
  const {outputs}=parseOutput(output,4096);
  assert.equal(outputs.length,2);
  assert.equal(outputs.find(f=>f.name==='report.txt').bytes.toString(),'complete!');

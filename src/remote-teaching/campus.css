@@ -1,0 +1,58 @@
+.campus .rt {
+ --accent:var(--primary);
+ --tint:#f3f2ff;
+ --ink:#303442;
+ --muted:#606576;
+ --line:var(--border);
+ min-height:0;
+ background:transparent;
+ font:inherit;
+}
+.campus .campus-heading,.campus .crumb,.campus .nav,.campus-heading button,.campus .rt-page {
+ display:flex;
+ align-items:center;
+ gap:10px;
+}
+.campus-heading {justify-content:space-between;margin-bottom:18px}
+.campus-heading h1 {margin:0;font-size:24px}
+.campus .nav {text-decoration:none;width:100%}
+.campus .nav svg {width:18px;height:18px}
+.campus .rt-course {margin:0 0 18px}
+.campus .rt-course>div:first-child {max-width:100%;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.campus .rt-course label {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0}
+.campus .rt-course select {max-width:min(420px,50vw);margin:0}
+.campus .assignment-table {border:1px solid var(--border);border-radius:12px}
+.campus .course-list-toolbar {display:flex;align-items:center;justify-content:space-between}
+.campus .course-list-toolbar h2 {font-size:17px;margin:0 0 12px}
+.campus .assignment-table table {min-width:800px}
+.campus .assignment-table td:last-child {position:sticky;right:0;background:white}
+.campus .assignment-table th:last-child {right:0}
+.campus .rt-panel {background:white}
+.campus .rt .rt-primary:hover {background:#4143b8}
+@media(max-width:1000px) {
+ .layout.campus {display:block}
+ .campus #workspace-sidebar {display:block;position:static;transform:none;width:100%;height:auto;visibility:visible;box-shadow:none;padding:10px 12px}
+ .campus #workspace-sidebar .menu-scroll {display:flex;flex-direction:row;flex-wrap:wrap;gap:4px;padding:0}
+ .campus .nav {width:auto;padding:10px;gap:6px}
+ .campus #workspace-sidebar .brand,.campus #workspace-sidebar .nav-label,.campus .crumb {display:none}
+ .campus .content {padding:16px}
+ .campus main>header {display:flex;margin:0;height:auto;overflow-wrap:anywhere}
+ .campus .rt-course select {max-width:100%}
+ .campus .assignment-table {padding:12px}
+ .campus .assignment-table-scroll {max-height:none}
+}
+@media(max-width:720px) {
+ .campus .rt-course label {display:grid;width:100%}
+ .campus .rt-course>div:first-child {justify-content:flex-start}
+ .campus .course-list-toolbar {flex-direction:row;align-items:baseline}
+ .campus .assignment-table table,.campus .assignment-table tbody {display:block;min-width:0;width:100%}
+ .campus .assignment-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .campus .assignment-table tr {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:14px 0;border-top:1px solid var(--border)}
+ .campus .assignment-table tr td {position:static;padding:0;border:none;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+ .campus .assignment-table tr td:first-child {font-size:15px;font-weight:600}
+ .campus .assignment-table tr td:not(:first-child):not(:nth-last-child(-n+3)) {grid-column:1/-1;color:#606576}
+ .campus .assignment-table tr td:nth-last-child(3) {grid-area:1/2;text-align:right}
+ .campus .assignment-table tr td:last-child {text-align:right}
+ .campus .assignment-table tr td small[hidden] {display:inline-block;min-width:65px;font-size:12px;color:#646981}
+ .campus .assignment-table td button {min-height:40px}
+}

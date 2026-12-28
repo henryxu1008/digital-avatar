@@ -1,3 +1,7 @@
+import {useMemo} from 'react';
+import {visitVisitorAllocations} from './commerce-history';
+import {HistoryReadStatus,useHistoryPage} from './history-list';
+import type {HistorySource} from './history-page';
 import {canManageAdminPage} from './admin-roles';
 import {useState} from 'react';
 import type {Store,User} from './identity';
@@ -9,6 +13,17 @@ import {spendablePoints} from './wallet-allocation';
 export function SettlementPanel({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void}){
  const [rate,setRate]=useState(String(commissionPolicy(store).rate)),[teacher,setTeacher]=useState(''),[amount,setAmount]=useState('');
  const [visitor,setVisitor]=useState(''),[visitorAmount,setVisitorAmount]=useState('');
+ const [page,setPage]=useState(1);
+ const allocations=useMemo(()=>{
+  const names=new Map(store.visitorAccounts?.map(v=>[v.id,v.name]));
+  const source:HistorySource<{id:string;name:string;amount:number;time:string}>=(visit,signal,offset)=>visitVisitorAllocations(store,user.id,(row,id)=>{
+   if(offset){offset--;return}
+   return visit({id:id+':'+row.orderId,name:names.get(id)||id,amount:row.amount,time:row.time});
+  },signal);
+  return source;
+ },[store,user.id]);
+ const history=useHistoryPage(allocations,page);
+ const {rows=[],current=1,pages=1}=history.data??{};
  const actor=activeUser(store,user.id);if(!actor||!canManageAdminPage(store,actor,'额度与兑换码'))return null;
  const teachers=store.users.filter(u=>u.role==='教师端'&&u.status==='启用'),policy=commissionPolicy(store);
  function save(next:Store,message:string){if(next===store){notify('操作未完成，请检查金额、权限或当前配置');return false}setStore(next);notify(message);return true}
@@ -25,5 +40,6 @@ export function SettlementPanel({store,user,setStore,notify}:{store:Store;user:U
  <label className="field">访客<select aria-label="访客" required value={visitor} onChange={e=>setVisitor(e.target.value)}><option value="">选择访客</option>{(store.visitorAccounts||[]).map(v=><option key={v.id} value={v.id}>{v.name} · {v.id} · {v.points.toFixed(4)} 积分</option>)}</select></label>
  <label className="field">访客分配积分<input aria-label="访客分配积分" required type="number" min="0.0001" max="1000000" step="0.0001" value={visitorAmount} onChange={e=>setVisitorAmount(e.target.value)}/></label><button className="primary" disabled={!visitor||!visitorAmount}>分配访客积分</button></form>
  {!(store.visitorAccounts||[]).length&&<p className="muted">暂无访客账户，请先完成访客注册。</p>}
- <h3>访客分配记录</h3>{(store.visitorAccounts||[]).flatMap(v=>v.ledger.filter(l=>l.orderId.startsWith('allocation:')&&l.amount>0).map(l=><p key={l.orderId}>{v.name} · {l.amount.toFixed(4)} 积分 · {new Date(l.time).toLocaleString('zh-CN')}</p>))}</section></>;
+ <h3>访客分配记录</h3><HistoryReadStatus {...history}/>{rows.map(l=><p key={l.id}>{l.name} · {l.amount.toFixed(4)} 积分 · {new Date(l.time).toLocaleString('zh-CN')}</p>)}
+ {pages>1&&<><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></>}</section></>;
 }

@@ -1,7 +1,9 @@
+import {serveSkillGateway} from './chat-stream.mjs';
 import {serviceSharing} from './service-sharing.mjs';
 import {communityLearning} from './community-learning.mjs';
 import {communityPublications} from './community-publications.mjs';
 import {serverSafety} from './content-safety.mjs';
+import {matchSafety} from '../src/safety-engine.mjs';
 import {createPaymentService} from './payments.mjs';
 import {createOperations} from './operations.mjs';
 import http from 'node:http';
@@ -17,6 +19,17 @@ import {createVoiceConfigStore} from './voice-config.mjs';
 import verification from '../api/verification.mjs';
 
 const root=fileURLToPath(new URL('../dist/',import.meta.url));
+// Only client navigation routes share the entry document. Unknown API
+// routes, missing chunks and other files must retain their own status.
+function appEntry(path){
+ return path==='/'||
+  /^\/(?:student|teacher|admin)(?:\/[a-z][a-z0-9-]*)?\/?$/.test(path)||
+  /^\/login(?:\/(?:student|teacher|admin))?\/?$/.test(path)||
+  /^\/visitor(?:\/(?:works|chats|records|account))?\/?$/.test(path)||
+  /^\/teaching(?:\/courses\/[1-9]\d*(?:\/[a-z][a-z0-9-]*)?)?\/?$/.test(path)||
+  /^\/avatar\/[^/]+\/[1-9]\d*\/?$/.test(path)||
+  /^\/service\/(?:[^/.]+|service(?:%3A|:)[^/]+(?:%3A|:)\d+)\/?$/i.test(path);
+}
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
  '.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg',
  '.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.woff2':'font/woff2','.ico':'image/x-icon','.pdf':'application/pdf'};
@@ -26,7 +39,8 @@ async function body(req,limit=65536){
  for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(Error('请求过大'),{status:413});chunks.push(chunk)}
  return Buffer.concat(chunks);
 }
-export function createProductionServer({env=process.env,dist=root,redis,gateway=createSkillGateway({env,redis}),grsai=handleGrsai,verify=verification.fetch}={}){
+export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
+ const gateway=providedGateway??createSkillGateway({env,redis});
  let execution;
  if(env.SKILL_EXECUTION_URL){
   const u=new URL(env.SKILL_EXECUTION_URL);
@@ -39,13 +53,34 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway=
  const teachingWallet=env.TEACHING_DATABASE_URL&&env.SKILL_SESSION_ISSUER&&
   (redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)?
   {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env)}:undefined;
+ // Only identical publication rules may reuse catalog verdicts. Never cache
+ // account or library grants, or the text being reviewed.
+ let libraryPolicy;
+ const publicationCheck=env.CONTENT_SAFETY_DB?()=>{
+  const snapshot=serverSafety(env).read(),scope='公开发布';
+  const rules=snapshot.rules.filter(rule=>rule.enabled&&rule.scope===scope);
+  if(!rules.length||!snapshot.policies[scope].enabled)return;
+  const key=JSON.stringify([snapshot.policies[scope],rules]);
+  if(libraryPolicy?.key!==key){
+   const check=text=>matchSafety(rules,snapshot.policies,text,scope).blocked;
+   libraryPolicy={key,check:Object.assign(check,{cacheKey:{}})};
+  }
+  return libraryPolicy.check;
+ }:undefined;
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
-  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet));
+  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck));
  let chat;
  const courseChat=env.TEACHING_DATABASE_URL?async()=>chat??=(await teachingService()).chat(
   env.SKILL_SESSION_ISSUER,redis??redisClient(env)):undefined;
  const experimentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).experimentReview(actor,target):undefined;
+ const assignmentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
+  (await teachingService()).assignmentReview(actor,target):undefined;
+ const enableStudio=env.STUDIO_BATCH_ENABLED==='true';
+ if(enableStudio&&(!teachingWallet||!gateway.studioStep))throw Error('Studio 后台生成需要教学数据库、平台会话和积分网关。');
+ const studio=async()=> (await teachingService()).studio(teachingWallet.issuer,gateway.studioStep,
+  Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
+ const studioBatch=enableStudio?async(actor,b,watch)=>(await studio()).handle(actor,b,watch):undefined;
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
  const accountCredits=createAccountCredits({env});
@@ -169,8 +204,7 @@ if(b?.action==='save'){
    }
    if(url.pathname==='/api/skill-gateway'){
     const parsed=parseSkillGatewayBody(await body(req,maxSkillGatewayBytes));
-    const result=await gateway({method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview});
-    res.writeHead(result.status,result.headers);return res.end(result.body===null?'':JSON.stringify(result.body));
+    return await serveSkillGateway(gateway,{method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,assignmentReview,studioBatch,isClosing:()=>!server.listening},res);
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
     if(!execution)return json(res,503,{error:'执行服务尚未配置'});
@@ -191,7 +225,7 @@ if(b?.action==='save'){
    if(url.pathname.startsWith('/api/'))return json(res,404,{error:'接口不存在'});
    if(!['GET','HEAD'].includes(req.method))return json(res,405,{error:'请求方式无效'});
    let decoded;try{decoded=decodeURIComponent(url.pathname)}catch{return json(res,400,{error:'路径无效'})}
-   const base=resolve(dist),file=resolve(base,'.'+(decoded==='/'?'/index.html':decoded));
+   const base=resolve(dist),file=resolve(base,'.'+(appEntry(url.pathname)?'/index.html':decoded));
    if(!file.startsWith(base+sep)||decoded.includes('\\')||decoded.includes('\0'))return json(res,403,{error:'路径无效'});
    let info;try{info=await stat(file)}catch{return json(res,404,{error:'文件不存在'})}
    if(!info.isFile())return json(res,404,{error:'文件不存在'});
@@ -207,8 +241,17 @@ if(b?.action==='save'){
   teachingService().then(service=>service.recoverRewards()).catch(()=>console.error('Experiment reward recovery unavailable'));
  };
  server.once('listening',recoverTeaching);
- const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching()},60000);
- server.once('close',()=>teaching?.then(service=>service.close()).catch(()=>{}));
+ if(!providedGateway)server.once('close',()=>gateway.close().catch(()=>console.error('Skill gateway shutdown failed')));
+ // A transient connection failure on startup must not strand already
+ // admitted batches until a browser happens to visit the application.
+ const recoverStudio=()=>{
+  if(enableStudio)studio().catch(()=>console.error('Studio worker unavailable'));
+ };
+ server.once('listening',recoverStudio);
+ const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching();recoverStudio()},60000);
+ server.teachingClosed=new Promise(resolve=>server.once('close',()=>{
+  resolve(teaching?.then(service=>service.close()).catch(()=>console.error('Teaching shutdown failed')));
+ }));
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());
  server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close();serviceSharing(env).close();payments?.then(p=>p?.close()).catch(()=>{})});

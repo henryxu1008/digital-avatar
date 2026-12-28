@@ -4,7 +4,7 @@ import {BookOpen,ChevronDown,ClipboardCheck,FileText,ScanEye,X} from 'lucide-rea
 import {learningModes,type Store,type User} from './identity';
 import type {TrainingProduct} from './training-commerce';
 import {pointRateLabel} from './model-point-pricing';
-import {productKnowledgeOptions,productMountedKnowledge} from './product-knowledge';
+import {productKnowledgeOptions,productKnowledgeBaseOptions,productMountedKnowledge} from './product-knowledge';
 import {courseAssistantSettings,courseAssistantGuidance} from './training-commerce';
 import {PersonalitySummary} from './product-personality-preview';
 import {productPersonality} from './avatar-personality';
@@ -39,14 +39,18 @@ export function ServiceReviewDialog({store,user,owner,product,setStore,dialogRef
  const tabs=['服务概览','技能指令','人格配置',...(hasKnowledge?['知识资料']:[]),...(courseSettings?['课程设置']:[]),...(!pending?['服务评价']:[])];
  const references=product.skillSnapshot?.packageText?.references||[];
  const renderKnowledgeFile=(g:(typeof grants)[number])=>{
-  const current=knowledge.find(o=>o.baseId===g.baseId&&o.entryId===g.entryId),valid=current?.updatedAt===g.updatedAt;
+  if(g.entryId==='*'){
+   const base=productKnowledgeBaseOptions(store,owner,product).find(item=>item.id===g.baseId);
+   return <div className="review-knowledge-file" key={g.baseId+':*'}><span className="review-knowledge-file-icon"><BookOpen size={20}/></span><div className="review-knowledge-file-copy"><b>{base?.name||'知识库不可用'}</b><div className="review-knowledge-meta"><span className={'review-knowledge-status'+(base&&base.kind!=='不可用于公开服务'?'':' invalid')}>{base&&base.kind!=='不可用于公开服务'?'整库自动同步':'知识库不可用'}</span><span>当前及后续新增启用资料会参与检索</span></div></div></div>;
+  }
+  const current=knowledge.find(o=>o.baseId===g.baseId&&o.entryId===g.entryId),valid=!!current&&(!g.publicReleaseConfirmedAt||current.updatedAt===g.updatedAt);
   return <div className="review-knowledge-file" key={g.baseId+':'+g.entryId}>
    <span className="review-knowledge-file-icon"><FileText size={20}/></span>
    <div className="review-knowledge-file-copy"><b>{current?.entry.title||'资料不可用'}</b>
     <div className="review-knowledge-meta"><span className={valid?'review-knowledge-status':'review-knowledge-status invalid'}>{valid?(g.publicReleaseConfirmedAt?'申请公开':'已授权'):'版本已失效'}</span>
-     {valid&&<span>更新于 {reviewVersionDate(g.updatedAt)}</span>}</div>
+     {valid&&<span>{g.publicReleaseConfirmedAt?'公开授权版本 · '+reviewVersionDate(g.updatedAt):'跟随知识库当前版本'}</span>}</div>
    </div>
-   {valid&&current&&<div className="review-knowledge-action"><KnowledgeDocumentButton entry={current.entry} label="查看授权文本"/></div>}
+   {valid&&current&&<div className="review-knowledge-action"><KnowledgeDocumentButton store={store} entry={current.entry} label="查看授权文本"/></div>}
   </div>;
  };
  return <div className="overlay service-review-overlay" onClick={onClose}>
@@ -86,7 +90,7 @@ export function ServiceReviewDialog({store,user,owner,product,setStore,dialogRef
       {tab==='知识资料'&&<section className="review-knowledge-section"><div className="review-knowledge-heading"><span className="review-knowledge-heading-icon"><BookOpen size={19}/></span><div><h4>知识资料</h4>
        <p>{product.knowledgeMountSnapshot?'核对提交时挂载的知识库及授权资料。':'旧版服务显示当前挂载信息，授权资料供审核核对。'}</p></div></div>
        <div className="review-knowledge-list">{mounted.map(b=>{const items=grants.filter(g=>g.baseId===b.id);return <details className="service-review-library review-knowledge-library" key={b.id}>
-        <summary><span className="review-knowledge-library-icon"><BookOpen size={18}/></span><span className="review-knowledge-library-copy"><b>{b.name}</b><small>知识库 · {items.length} 项授权资料</small></span><ChevronDown className="review-knowledge-chevron" size={18}/></summary>
+        <summary><span className="review-knowledge-library-icon"><BookOpen size={18}/></span><span className="review-knowledge-library-copy"><b>{b.name}</b><small>知识库 · {items.filter(g=>g.entryId!=='*').length} 项单条授权{items.some(g=>g.entryId==='*')?' · 整库自动同步':''}</small></span><ChevronDown className="review-knowledge-chevron" size={18}/></summary>
         <div className="review-knowledge-files">{items.length?items.map(renderKnowledgeFile):<p className="service-review-scope-note">本次提交未授权资料。</p>}</div>
        </details>})}
        {grants.filter(g=>!mounted.some(b=>b.id===g.baseId)).map(renderKnowledgeFile)}</div>

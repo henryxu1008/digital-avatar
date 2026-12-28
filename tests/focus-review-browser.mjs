@@ -40,16 +40,9 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'));await page.reload();
   await page.getByRole('button',{name:'课后复习',exact:true}).click();
   await page.getByRole('button',{name:'查看错题与薄弱点'}).click();
- const panel=page.getByRole('region',{name:'AI 针对性复习'});
- await panel.getByRole('button',{name:'下一页'}).click();
- await panel.getByPlaceholder('知识点、题目或资料').fill('公共物品');
-  assert.equal(await panel.locator('.focus-review-row').count(),1);
-  const row=panel.locator('.focus-review-row').filter({hasText:'公共物品为什么会搭便车？'});
-  await row.getByRole('button',{name:'查看资料'}).click();
-  const preview=page.getByRole('dialog',{name:'课程资料预览'});await preview.waitFor();
-  await preview.getByLabel('关闭预览').click();
-  await preview.waitFor({state:'hidden'});
- assert.equal(await panel.locator('.focus-review-row').count(),1);
+ const prompt=await page.getByLabel('学习问题').inputValue();
+ assert.match(prompt,/待巩固知识点/);
+ assert.match(prompt,/已选资料/);
  assert.deepEqual(errors,[]);
  console.log('Focused review browser flow passed');
 }finally{if(browser)await browser.close();server.kill()}

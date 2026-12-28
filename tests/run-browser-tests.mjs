@@ -1,5 +1,6 @@
 import {readdir} from 'node:fs/promises';
-import {spawn} from 'node:child_process';
+import {fork} from 'node:child_process';
+import {browserShardFlag,keepBrowserReaper} from './browser-reaper.mjs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
@@ -13,19 +14,16 @@ if(shardArg&&(!match||+match[1]<1||+match[1]>+match[2]||+match[2]>32)){
  console.error('Usage: --shard=INDEX/TOTAL (1-based, maximum 32)');process.exit(2);
 }
 const files=match?allFiles.filter((_,i)=>i%Number(match[2])===Number(match[1])-1):allFiles;
+// Parallel shards on a developer machine otherwise rewrite one another's
+// optimized dependencies. Keep a reusable Vite cache per shard.
+if(match&&!process.env.VITE_CACHE_DIR)process.env.VITE_CACHE_DIR='node_modules/.vite-shard-'+match[1]+'-of-'+match[2];
 const failed=[];
 console.log('Browser shard '+(shardArg||'all')+': '+files.length+' suites');
-// PostgreSQL suites run in child processes. Keep their shared Ryuk connection
-// alive until the shard exits. Otherwise Docker can remove the network interface
-// while the next Chromium page imports modules (net::ERR_NETWORK_CHANGED).
-if(files.some(file=>/^remote-(teaching|learning|interventions|experiments)-browser\.mjs$/.test(file))){
- const {getContainerRuntimeClient,getReaper}=await import('testcontainers');
- await getReaper(await getContainerRuntimeClient());
-}
 for(const file of files){
  const started=Date.now();
  const code=await new Promise(resolve=>{
-  const child=spawn(process.execPath,['--experimental-strip-types',path.join('tests',file)],{cwd:root,stdio:'inherit'});
+  const child=fork(path.join('tests',file),[browserShardFlag],{cwd:root,execArgv:['--experimental-strip-types']});
+  keepBrowserReaper(child);
   child.on('error',()=>resolve(1));
   child.on('exit',code=>resolve(code??1));
  });

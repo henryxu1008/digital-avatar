@@ -1,0 +1,111 @@
+import {useEffect,useLayoutEffect,useRef,type Dispatch,type SetStateAction} from 'react';
+import {flushSync} from 'react-dom';
+import {SESSION_KEY,type Store,type User} from './identity';
+import {flushLearningWrites,isCurrentStore} from './local-persistence';
+import {loadCourseSections} from './course-files';
+import {sampleQuizFile} from './student-quiz-ai';
+import {generateStudentStudio} from './student-studio-ai';
+import {creditsChanged,remoteAccountCredits} from './account-credits-client';
+import {studioTasksFor,startStudioTask,failStudioTask,completeAIStudioCards,type StudioTask} from './studio-tasks';
+import {runningTask,runEvent,setStudioRun,batchTitles} from './studio-batch-state';
+import {runStudioBatch} from './studio-batch-client';
+
+type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
+export function StudioTaskRunner({store,user,setStore,notify}:Props){
+ const latest=useRef({store,notify});
+ // A wallet refresh can suspend or be discarded. Async replies must only
+ // compare against a committed snapshot, never a render in progress.
+ useLayoutEffect(()=>{latest.current={store,notify}},[store,notify]);
+ // Only drive one task per wallet. The oldest task keeps its place when
+ // another task is created or an unrelated part of the store changes.
+ const next=studioTasksFor(store,user).filter(t=>t.status==='待生成'||t.status==='生成中').at(-1);
+ const id=next?.id,attempt=next&&Math.max(1,next.attempts);
+ useEffect(()=>{
+  if(!id||!attempt)return;
+  const controller=new AbortController(),{signal}=controller;
+  let expected:StudioTask|undefined;
+  function active(){
+   signal.throwIfAborted();
+   if(sessionStorage.getItem(SESSION_KEY)!==user.id)throw Error('登录账号已变化，请使用原账号核对。');
+   return latest.current.store;
+  }
+  function current(){
+   const store=active();
+   const task=runningTask(store,user,id!,attempt!);
+   // A different tab can advance the very same attempt while a write or a
+   // request is pending. Never replace its checkpoint with our older one.
+   if(task!==expected&&JSON.stringify(task)!==JSON.stringify(expected))throw Error('生成记录已变化，请刷新后核对。');
+   return {store,task};
+  }
+  function checkedStore(){
+   const snapshot=active();
+   if(!isCurrentStore(snapshot))throw Error('本地记录不可用，请刷新后核对。');
+   return snapshot;
+  }
+  async function beforeSend(){
+   await flushLearningWrites();
+   checkedStore();
+   current();
+  }
+  async function commit(value:Store){
+   if(value===checkedStore())return;
+   expected=value.personal[user.id].studioTasks?.find(t=>t.id===id);
+   // The root enqueues the transition in its layout effect. Wait for the
+   // actual transaction too. A newer render may arrive while it is pending.
+   flushSync(()=>setStore(value));
+   await flushLearningWrites();
+  }
+  async function execute(){
+   await flushLearningWrites();
+   const base=checkedStore(),task=studioTasksFor(base,user).find(t=>t.id===id);
+   if(!task||task.status==='已完成'||task.status==='失败'||Math.max(1,task.attempts)!==attempt)return;
+   expected=task;
+   if(task.status==='待生成')await commit(startStudioTask(base,user,task.id));
+   if((task.kind==='自测题'||task.kind==='记忆闪卡')&&current().task.batchVersion!==1)
+    throw Error('旧版任务缺少步骤回执，请先核对积分用量，再决定是否重试。');
+   if(task.run?.backend==='queue'&&task.run.restored){
+    await runStudioBatch({user,signal,current,commit,beforeSend},[]);
+    return;
+   }
+   const course=current().store.courses.find(c=>c.id===task.courseId)!;
+   const files=[];
+   const focus=task.kind==='自测题'||task.kind==='记忆闪卡'?task.goal:undefined;
+   for(const name of task.materials){
+    signal.throwIfAborted();
+    const asset=course.materialAssets?.[name];
+    if(!asset||asset.id!==task.versions[name])throw Error('资料已变更：'+name);
+    files.push(sampleQuizFile({name,assetId:asset.id,sections:await loadCourseSections(asset)},focus));
+   }
+   if(task.kind==='自测题'||task.kind==='记忆闪卡'){
+    await runStudioBatch({user,signal,current,commit,beforeSend},files);
+   }else{
+    const generated=await generateStudentStudio(current().store,user,task.courseId,task.mode,task.kind,files,task.id,signal,beforeSend);
+    const live=current().store;
+    const completed=completeAIStudioCards(live,user,task.id,generated.output,generated.model.id,generated.result,remoteAccountCredits);
+    if(completed===live)throw Error('资源未保存，请核对积分和课程授权。');
+    await commit(completed);
+    if(remoteAccountCredits)creditsChanged();
+   }
+  }
+  async function failed(error:unknown){
+   if(signal.aborted)return;
+   const message=error instanceof Error?error.message:'生成失败';
+   try{
+    const {task,store}=current(),run=task.run;
+    const stopped=run&&run.backend!=='queue'?setStudioRun(store,user,task,runEvent(run,'failed',batchTitles(task).length+1)):store;
+    await commit(failStudioTask(stopped,user,task.id,message));
+   }catch{
+    // Keep the last durable pending ID intact. Never overwrite another tab
+    // or start a new paid request in order to handle a local write failure.
+    latest.current.notify('生成记录未保存，请检查本地存储并刷新核对。');
+   }
+   if(remoteAccountCredits)creditsChanged();
+  }
+  // Keep ownership through the failure save so a waiting tab cannot race it.
+  const drive=()=>execute().catch(failed);
+  void Promise.resolve().then(()=>navigator.locks?
+   navigator.locks.request('studio:'+user.id,{signal},drive):drive()).catch(failed);
+  return ()=>controller.abort();
+ },[id,attempt,user.id,setStore]);
+ return null;
+}
