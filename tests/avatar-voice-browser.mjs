@@ -62,7 +62,11 @@ try{
    await dialog.getByLabel('分身音色').selectOption('preset:p1');
   }
   await page.getByRole('dialog',{name:'创建分身'}).getByRole('button',{name:'创建并配置'}).click();
+  // Both the draft and the resulting editor have a 声音设置 button.
+  // Don't reset the mock selection while the creation request is in flight.
+  await page.getByRole('dialog',{name:'创建分身'}).waitFor({state:'hidden'});
   if(id==='S001'){
+   assert.deepEqual(selected,{kind:'preset',id:'p1'});
    await page.getByRole('button',{name:'声音设置',exact:true}).waitFor();
    assert.equal(await page.getByText('其他标签页的数据发生变化，当前内容未保存。',{exact:true}).count(),0);
    assert(calls.some(c=>c?.action==='select'&&c.kind==='preset'&&c.id==='p1'));
@@ -73,6 +77,7 @@ try{
    await page.getByRole('button',{name:'＋ 创建分身'}).click();
    await page.getByRole('dialog',{name:'创建分身'}).getByLabel('分身名称').fill('可删除测试分身');
    await page.getByRole('dialog',{name:'创建分身'}).getByRole('button',{name:'创建并配置'}).click();
+   await page.getByRole('dialog',{name:'创建分身'}).waitFor({state:'hidden'});
   }
   await page.getByRole('button',{name:'声音设置',exact:true}).click();
   if(id==='T001')await page.getByText('原选音色已停用或移除，请重新选择并保存音色。').waitFor();
