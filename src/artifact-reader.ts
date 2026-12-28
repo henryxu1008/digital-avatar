@@ -1,7 +1,9 @@
 import {useEffect,useMemo,useState} from 'react';
 import type {Store,User} from './identity.ts';
 import {SESSION_KEY} from './identity.ts';
-import {artifactsFor,type LearningArtifact} from './learning-artifacts.ts';
+import {activityPartial} from './activity-records.ts';
+import {readArtifactRuns} from './experiment-page.ts';
+import {artifactsFor,experimentContent,type LearningArtifact} from './learning-artifacts.ts';
 import type {StudioTask} from './studio-tasks.ts';
 import {reference,type Reference} from './learning-summary.ts';
 import {detailPageSize,readPage,StoreConflict} from './learning-database.ts';
@@ -15,7 +17,7 @@ const origin=(row:LearningArtifact)=>reference(row)??sources.get(row);
 export function sameArtifactVersion(a:LearningArtifact,b:LearningArtifact){
  if(a===b)return true;
  if(a.id!==b.id||a.kind!==b.kind)return false;
- if(a.kind==='实验成果'&&a.content!==b.content)return false;
+ if(a.kind==='实验成果'&&a.content!==b.content&&(!origin(a)||!origin(b)||a.content&&b.content))return false;
  const x=origin(a),y=origin(b);
  if(!x||!y)return !x&&!y&&a.content===b.content&&a.studio===b.studio&&a.createdAt===b.createdAt;
  return x.owner===y.owner&&x.space===y.space&&x.tag===y.tag;
@@ -35,7 +37,13 @@ export async function loadArtifactBody(store:Store,user:User,summary:LearningArt
  const ref=reference(summary);
  if(!ref||summary.kind==='实验成果'&&summary.content)return summary;
  requireItem(active(user),user,summary);
- const [full]=await readPage(user.id,'artifact',[summary]);
+ let full:LearningArtifact;
+ if(summary.kind==='实验成果'&&activityPartial(store,'experimentRuns')){
+  const [r]=await readArtifactRuns(active(user),user,[summary.sourceId]);
+  if(!r||r.courseId!==summary.courseId)throw new StoreConflict();
+  const {__learningRef,...data}=summary as LearningArtifact&{__learningRef?:Reference};
+  full={...data,content:experimentContent(r)};
+ }else [full]=await readPage(user.id,'artifact',[summary]);
  const current=requireItem(active(user),user,summary);
  const item={...full,studyProgress:current.studyProgress};
  sources.set(item,ref);
@@ -127,7 +135,14 @@ export function useArtifactSearch(store:Store,user:User,items:LearningArtifact[]
    if(active(user)!==store)throw new StoreConflict();
    const page=selected.slice(i,i+detailPageSize);
    const rows=await readPage(user.id,'artifact',page.filter(row=>row.kind!=='实验成果'));
-   for(const a of [...rows,...page.filter(row=>row.kind==='实验成果')]){
+   const experiments=page.filter(row=>row.kind==='实验成果');
+   if(experiments.length&&activityPartial(store,'experimentRuns')){
+    const runs=await readArtifactRuns(store,user,experiments.map(a=>a.sourceId));
+    runs.forEach((r,i)=>{
+     if(r&&r.courseId===experiments[i].courseId&&experimentContent(r).toLowerCase().includes(term))matches.add(experiments[i].id);
+    });
+   }
+   for(const a of [...rows,...experiments]){
     if(a.content.toLowerCase().includes(term))matches.add(a.id);
    }
   }

@@ -2,7 +2,9 @@ import {activeUser,SESSION_KEY,type Store} from './identity.ts';
 import {accountRoleEnabled,canManageAdminPage} from './admin-roles.ts';
 import {historyContext} from './local-persistence.ts';
 import {findCommerce,scanHistories,StoreConflict,type HistoryRows,type Entry} from './history-storage.ts';
-import {commerceSearchText,addServiceBucket,type ServiceBucket,type CommerceKind} from './commerce-index.ts';
+import {visitWallet} from './points-query.ts';
+import {scanOperations,allTime} from './operations-query.ts';
+import {commerceSearchText,type CommerceKind} from './commerce-index.ts';
 
 type Mode='buyer'|'seller'|'admin';
 type Options={mode?:Mode;offset?:number;term?:string;visitorLabels?:boolean};
@@ -53,6 +55,15 @@ export async function visitCommerce<K extends CommerceKind>(store:Store,principa
   }
   return;
  }
+ if(mode==='admin'&&(kind==='media'||kind==='service')){
+  const q=term?.toLowerCase();
+  let skip=q?offset:0;
+  return scanOperations(store,principal,kind,allTime,signal,offset-skip,e=>{
+   if(q&&!commerceSearchText(kind,e.data).toLowerCase().includes(q))return;
+   if(skip){skip--;return}
+   return visit(e.data as HistoryRows[K],e.owner);
+  });
+ }
  const streams=(mode==='admin'?ctx.commerceOwners(kind):[principal]).map(owner=>({kind,owner,group:'',seller:mode==='seller',visitorLabels}));
  await scanHistories(ctx,streams,e=>{
   if(e.kind!==kind||mode==='buyer'&&e.owner!==principal||
@@ -76,32 +87,13 @@ export async function visitAdminEntries(store:Store,principal:string,group:'wall
  const wallet=group==='wallet',kind:CommerceKind=wallet?'visitor':'media';
  const ctx=authorize(store,principal,kind,'admin');
  signal.throwIfAborted();
+ if(ctx)return wallet?visitWallet(store,principal,visit,signal,offset):scanOperations(store,principal,group,allTime,signal,offset,visit);
  const users=store.users.filter(u=>u.role!=='管理端').map(u=>u.id);
- if(ctx){
-  const first=wallet?users:group==='media'?[]:ctx.tokenOwners;
-  const second=group==='token'?[]:ctx.commerceOwners(kind);
-  const streams=[...first.map(owner=>({kind:wallet?'ledger' as const:'token' as const,owner,group:''})),
-   ...second.map(owner=>({kind,owner,group:''}))];
-  await scanHistories(ctx,streams,visit,signal,offset);
-  ctx.check();return;
- }
  const list:Entry[]=[];
  if(wallet)for(const owner of users)for(const data of store.personal[owner]?.ledger??[])list.push({kind:'ledger',owner,data,time:data.id,sequence:0,position:list.length});
  if(!wallet&&group!=='media')for(const data of store.tokenUsage??[])list.push({kind:'token',owner:data.userId,data,time:Date.parse(data.time),sequence:0,position:list.length});
  const other=group==='token'?[]:inMemory(store,kind,'admin',principal);
  for(const row of list.concat(other).sort((a,b)=>b.time-a.time).slice(offset))if(visit(row)===false)break;
-}
-
-export async function exactServiceBuckets(store:Store,principal:string,admin:boolean,start:number,end:number,signal:AbortSignal){
- const buckets=new Map<string,Record<string,ServiceBucket>>();
- await visitCommerce(store,principal,'service',r=>{
-  const stamp=Date.parse(r.time);
-  if(stamp<start)return false;
-  if(stamp>=end)return;
-  if(!buckets.has(r.buyerId))buckets.set(r.buyerId,{});
-  addServiceBucket(buckets.get(r.buyerId)!,r);
- },signal,{mode:admin?'admin':'seller'});
- return [...buckets.values()].flatMap(b=>Object.values(b));
 }
 
 // Administrators who may distribute credits do not automatically have

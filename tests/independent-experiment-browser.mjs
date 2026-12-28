@@ -1,4 +1,5 @@
 
+import {readPersistedStore} from './persisted-store.mjs';
 import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -13,6 +14,9 @@ try{
   let s=e.clearLegacyOfficialExperiments(i.seedStore());
   s={...s,users:[...s.users,{...i.activeUser(s,'S001'),id:'S999',name:'补充学生',studentNumber:'S999'}],personal:{...s.personal,S999:{...s.personal.S001,points:0,ledger:[]}},classes:s.classes.map(c=>({...c,studentIds:c.studentIds.filter(id=>id!=='S001')}))};
   s=e.saveExperimentTemplate(s,i.activeUser(s,'T001'),{title:'独立实验浏览器测试',references:'资料',guide:'操作',acceptance:'结果',enabled:true,rewardPoints:5});
+  // Exercise the paged path even for an otherwise small classroom.
+  const project=s.experimentTemplates.find(t=>t.title==='独立实验浏览器测试');
+  s.experimentTemplates.push(...Array.from({length:70},(_,i)=>({...project,id:'archived-'+i,archived:true,enabled:false})));
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));
  });await p.reload();
  async function login(role,id,password){await button(role).click();await button('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill(password);await button('登录').click();await button('退出登录').waitFor()}
@@ -49,9 +53,9 @@ try{
  const final=p.getByRole('dialog',{name:'平台终验'});await final.getByLabel('终验意见').fill('通过');await final.getByRole('button',{name:'终验通过并结算'}).click();
  await p.getByRole('tab',{name:'实训明细'}).click();
  await p.getByRole('row').filter({hasText:'独立实验浏览器测试'}).getByText('已验收').waitFor();
- const state=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const state=await readPersistedStore(p);
  const assignment=state.experimentAssignments.find(a=>a.title==='独立实验浏览器测试');
  assert.equal(assignment.courseId,undefined);
- assert.equal(state.experimentRuns.find(r=>r.assignmentId===assignment.id).status,'已验收');
+ assert.deepEqual(state.experimentRuns.filter(r=>r.assignmentId===assignment.id).map(r=>[r.studentId,r.status]),[['S001','已验收'],['S999','待开始']]);
  console.log('Independent experiment browser flow passed');
 }finally{await browser?.close();await server.close()}

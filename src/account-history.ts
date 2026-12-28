@@ -5,6 +5,10 @@ import type {TokenUsage} from './token-accounting.ts';
 import {artifactsFor} from './learning-artifacts.ts';
 import {historyContext} from './local-persistence.ts';
 import {StoreConflict} from './learning-database.ts';
+import {campusLedgerCount} from './points-projection.ts';
+import {visitCampusLedger} from './points-query.ts';
+import {commerceSnapshot} from './commerce-index.ts';
+import {scanOperations,allTime} from './operations-query.ts';
 import {scanHistory,findToken,type HistoryRows} from './history-storage.ts';
 
 type HistoryKind='ledger'|'token'|'quiz'|'studio';
@@ -20,7 +24,7 @@ function authorize(store:Store,user:User,kind:HistoryKind,scope?:Scope){
   kind==='token'&&canManageAdminPage(store,actor,'服务结算'));
  const classroom=teacher&&scope==='class'&&kind==='ledger';
  if(!personal&&!all&&!classroom)throw new StoreConflict();
- const owners=all?kind==='ledger'?store.users.filter(u=>u.role!=='管理端').map(u=>u.id):ctx?.tokenOwners??[...new Set(store.tokenUsage?.map(t=>t.userId))]:
+ const owners=all?kind==='ledger'?ctx?[]:store.users.filter(u=>u.role!=='管理端').map(u=>u.id):ctx?.tokenOwners??[...new Set(store.tokenUsage?.map(t=>t.userId))]:
   classroom?studentsFor(store,actor).map(u=>u.id):[actor.id];
  const classIds=classroom?new Set(classesFor(store,actor).map(c=>c.id)):undefined;
  const courses=kind==='quiz'?new Set(courseIds(store,actor)):undefined;
@@ -37,6 +41,8 @@ export function historyTotal(store:Store,user:User,kind:HistoryKind,scope?:Scope
  try{
   const {ctx,owners,classroom,all}=authorize(store,user,kind,scope);
   if(!ctx||classroom||kind!=='ledger'&&kind!=='token')return;
+  if(kind==='ledger'&&all)return campusLedgerCount(store);
+  if(kind==='token'&&all&&commerceSnapshot(store))return commerceSnapshot(store)!.token;
   return owners.reduce((sum,id)=>sum+ctx.total(kind,id,kind==='token'&&!all),0);
  }catch{return}
 }
@@ -50,6 +56,11 @@ export async function visitAccountHistory<K extends HistoryKind>(store:Store,use
  signal?.throwIfAborted();
  if(!Number.isSafeInteger(offset)||offset<0)throw new RangeError();
  if(ctx){
+  if(kind==='ledger'&&all)return visitCampusLedger(store,(row,id)=>visit(row as HistoryRows[K],id),offset,term,signal);
+  if(kind==='token'&&all&&commerceSnapshot(store)){
+   await scanOperations(store,user.id,'token',allTime,signal,offset,e=>visit(e.data as HistoryRows[K],e.owner));
+   return;
+  }
   // A single unfiltered account uses IDBCursor.advance to skip the prefix.
   const jump=!term&&owners.length===1&&groups.length===1&&!classroom&&(kind!=='token'||all||
    ctx.total(kind,owners[0],true)===ctx.total(kind,owners[0],false))?offset:0;

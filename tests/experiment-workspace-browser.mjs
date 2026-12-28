@@ -45,7 +45,7 @@ try {
  await p.setViewportSize({width:1440,height:900});
  assert.equal(await editor.getByLabel('所属课程').count(),0);
  await editor.getByLabel('项目名称',{exact:true}).fill('奖励配置测试');await editor.getByLabel('参考资料',{exact:true}).fill('教材');await editor.getByLabel('实验指导',{exact:true}).fill('完成操作');await editor.getByLabel('验收标准',{exact:true}).fill('提交结果');
- await editor.getByLabel(/完成奖励积分/).fill('-1');assert.equal(await editor.getByRole('button',{name:'保存项目'}).isDisabled(),true);await editor.getByRole('alert').waitFor();await editor.getByLabel(/完成奖励积分/).fill('8.5');await editor.getByRole('button',{name:'保存项目'}).click();await p.getByRole('heading',{name:'奖励配置测试'}).waitFor(); const personal=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).experimentTemplates.find(t=>t.title==='奖励配置测试'));assert.equal(personal.ownerId,'T001');assert.equal(personal.courseId,undefined);
+ await editor.getByLabel(/完成奖励积分/).fill('-1');assert.equal(await editor.getByRole('button',{name:'保存项目'}).isDisabled(),true);await editor.getByRole('alert').waitFor();await editor.getByLabel(/完成奖励积分/).fill('8.5');await editor.getByRole('button',{name:'保存项目'}).click();await p.getByRole('heading',{name:'奖励配置测试'}).waitFor(); const personal=(await readPersistedStore(p)).experimentTemplates.find(t=>t.title==='奖励配置测试');assert.equal(personal.ownerId,'T001');assert.equal(personal.courseId,undefined);
  await p.locator('.experiment-library-card').filter({hasText:'课程知识库资料整理'}).getByRole('button',{name:'安排实验'}).click();
  await p.getByRole('dialog',{name:'安排实验'}).waitFor();
  const wide=p.getByRole('dialog',{name:'安排实验'});

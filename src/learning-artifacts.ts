@@ -1,3 +1,4 @@
+import {activityPartial} from './activity-records.ts';
 import {randomId} from './random-id.ts';
 import {isPersonalUser} from './personal-access.ts';
 import type {StudioKind,StudioOutput} from './studio-tasks.ts';
@@ -22,7 +23,7 @@ export function publicationContentForArtifact(a:LearningArtifact){
   `来源：${q.source} · ${q.label}`
  ].join('\n')).join('\n\n');
 }
-const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+(r.result||'无文字说明'),...(r.attachments||[]).map(a=>'附件：'+a.name),...(r.evidence||[]).map(e=>'关联成果：'+e.title+'（'+e.kind+'）'),...(r.feedback?[(r.reviews?.at(-1)?.stage==='platform'?'平台终验意见：':r.status==='待验收'?'上次教师反馈：':'教师初验意见：')+r.feedback]:[])].join('\n');
+export const experimentContent=(r:ReturnType<typeof experimentRunsFor>[number])=>['状态：'+r.status,'提交时间：'+r.submittedAt,'成果说明：'+(r.result||'无文字说明'),...(r.attachments||[]).map(a=>'附件：'+a.name),...(r.evidence||[]).map(e=>'关联成果：'+e.title+'（'+e.kind+'）'),...(r.feedback?[(r.reviews?.at(-1)?.stage==='platform'?'平台终验意见：':r.status==='待验收'?'上次教师反馈：':'教师初验意见：')+r.feedback]:[])].join('\n');
 function authorizedArtifacts(s:Store,actor:User){
  const {courses,allowsArtifact}=studioScope(s,actor);
  return (s.personal[actor.id]?.learningArtifacts||[]).filter(a=>{
@@ -34,8 +35,19 @@ function authorizedArtifacts(s:Store,actor:User){
 export function artifactsFor(s:Store,u:User):LearningArtifact[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
  const rows=authorizedArtifacts(s,actor);
+ // For a paged project the owner catalog contains the submitted artifact
+ // summary. Resolve its current status and body only when it is selected.
+ const paged=activityPartial(s,'experimentRuns');
  const runs=new Map(experimentRunsFor(s,actor).map(r=>[r.id,r]));const seen=new Set<string>();
- return rows.flatMap(a=>{if(a.kind!=='实验成果')return [a];const r=runs.get(a.sourceId);if(!r||seen.has(r.id)||!r.submittedAt||(!r.result&&!r.attachments?.length))return [];seen.add(r.id);return [{...a,content:experimentContent(r)}]});
+ return rows.flatMap(a=>{
+  if(a.kind!=='实验成果')return [a];
+  if(seen.has(a.sourceId)||actor.role!=='学生端')return [];
+  seen.add(a.sourceId);
+  const r=runs.get(a.sourceId);
+  if(paged&&!r?.submittedAt)return [a];
+  if(!r?.submittedAt||!r.result&&!r.attachments?.length)return [];
+  return [{...a,content:experimentContent(r)}];
+ });
 }
 export function artifactSources(s:Store,u:User):ArtifactSource[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];

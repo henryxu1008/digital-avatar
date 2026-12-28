@@ -1,5 +1,5 @@
-import {useServiceBuckets} from './commerce-list';
-import {mediaTotal} from './commerce-index';
+import {settlementTotals} from './operations-query';
+import {commerceSnapshot,mediaTotal,serviceBuckets} from './commerce-index';
 import {settlementSource,settlementSummary} from './settlement-source';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Download,Search,FileText,Layers,Wallet,ShieldCheck} from 'lucide-react';
@@ -8,7 +8,7 @@ import {CreditRules} from './credit-workspace';
 import {activeUser,roundPoints} from './identity';
 import {canManageAdminPage} from './admin-roles';
 import {kindName,settlementBounds} from './settlement-records';
-import {HistoryReadStatus,useHistoryPage} from './history-list';
+import {HistoryReadStatus,useHistoryPage,useHistoryRead} from './history-list';
 import {historyTotal} from './account-history';
 import {type HistorySource} from './history-page';
 import type {SettlementRow} from './settlement-records';
@@ -44,13 +44,19 @@ export function SettlementWorkbench({store,userId,admin=false,onSession,setStore
  const user=activeUser(store,userId);
  const allowed=!!user&&(admin?canManageAdminPage(store,user,'服务结算'):['学生端','教师端'].includes(user.role));
  const range=useMemo(()=>settlementBounds(period),[period,store]);
- const {buckets,status}=useServiceBuckets(store,userId,admin,range.start,range.end);
- const summary=settlementSummary(buckets,userId,admin);
+ const projected=!!commerceSnapshot(store);
+ const request=useMemo(()=>allowed&&projected?(signal:AbortSignal)=>settlementTotals(store,userId,admin,range,signal):undefined,
+  [allowed,projected,store,userId,admin,range]);
+ const totals=useHistoryRead(request),status=totals.loading||totals.failed?<HistoryReadStatus {...totals}/>:null;
+ const summary=totals.data??settlementSummary(projected?[]:serviceBuckets(store,range.start,range.end,admin?undefined:userId)??[],userId,admin);
  const term=query.trim().toLowerCase();
- const source=useMemo(()=>allowed&&tab!=='结算规则'?settlementSource(store,userId,admin,range,
-  tab==='模型用量'?kind:undefined,tab==='异常记录',term):undefined,[store,userId,admin,range,tab,kind,term,allowed]);
+ const source=useMemo(()=>allowed&&(!projected||totals.data)&&tab!=='结算规则'?settlementSource(store,userId,admin,range,
+  tab==='模型用量'?kind:undefined,tab==='异常记录',term):undefined,[store,userId,admin,range,tab,kind,term,allowed,projected,totals.data]);
  let size:number|undefined;
- if(!term&&tab!=='异常记录'&&!status){
+ if(!term&&totals.data){
+  size=tab==='异常记录'?totals.data.issues:tab!=='模型用量'?summary.calls:
+   kind===kindName.token?totals.data.token:kind===kindName.media?totals.data.media:totals.data.model;
+ }else if(!term&&tab!=='异常记录'&&!status){
   if(tab!=='模型用量')size=summary.calls;
   else if(user&&period==='全部时间'){
    const tokens=kind===kindName.media?0:historyTotal(store,user,'token');

@@ -1,17 +1,18 @@
-import {useServiceBuckets} from './commerce-list';
+import {HistoryReadStatus,useHistoryRead} from './history-list';
+import {trainingPage,productPageSize} from './business-query';
 import {revokeProductShare} from './service-sharing-client';
 import {ServiceReviewDialog} from './service-review-dialog';
 import {ProductPersonalityQueue} from './product-personality-queue';
 import {ServiceReviewCard} from './service-review-card';
 import {AvatarTestDialog} from './avatar-test-dialog';
 import {canManageAdminPage} from './admin-roles';
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import type {Store,User} from './identity';
 import {isFull,activeUser} from './identity';
 import {isPersonalUser} from './personal-access';
 import {reviewTrainingProduct,adminUnpublishTrainingProduct,trainingPublishIssue} from './training-commerce';
-import {weekRange,businessOverview} from './business-overview';
+import {weekRange} from './business-overview';
 import {spendablePoints} from './wallet-allocation';
 
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void};
@@ -40,15 +41,16 @@ export function TrainingGovernance({store,user,setStore,notify,mode='products'}:
 }
 
 export function TrainingStatistics({store,user,navigate}:{store:Store;user:User;navigate:(p:string)=>void}){
- const [offset,setOffset]=useState(0),range=weekRange(offset),actor=activeUser(store,user.id);
- const {buckets,status}=useServiceBuckets(store,user.id,true,range.start.getTime(),range.end.getTime());
- if(!actor||!canManageAdminPage(store,actor,'服务结算'))return <p>当前账号无统计权限。</p>;
- const students=store.users.filter(isPersonalUser);
- const rows=students.map(u=>({user:u,stats:businessOverview(store,u,range.start,range.end,buckets)}));
- const usage=buckets.reduce((sum,x)=>({count:sum.count+x.count,units:sum.units+x.units}),{count:0,units:0});
- const sum=(fn:(r:typeof rows[number])=>number)=>rows.reduce((n,r)=>n+fn(r),0);
+ const [offset,setOffset]=useState(0),[page,setPage]=useState(1),range=useMemo(()=>weekRange(offset),[offset]),actor=activeUser(store,user.id);
+ const allowed=!!actor&&canManageAdminPage(store,actor,'服务结算');
+ const request=useMemo(()=>allowed?(signal:AbortSignal)=>trainingPage(store,user,{start:range.start.getTime(),end:range.end.getTime()},page,signal):undefined,
+  [store,user,range,page,allowed]);
+ const status=useHistoryRead(request);
+ if(!allowed)return <p>当前账号无统计权限。</p>;
+ if(!status.data)return <HistoryReadStatus {...status}/>;
+ const {usage,visits,leads,rows,total}=status.data,pages=Math.max(1,Math.ceil(total/productPageSize));
  return <div className="business-overview"><div className="heading"><div><h1>资源运营概况</h1><p>按服务调用、咨询与访问时间汇总。</p></div><div className="actions"><button onClick={()=>navigate('商品管理')}>服务管理</button><button onClick={()=>navigate('服务结算')}>服务结算</button></div></div>
  <div className="business-period"><button onClick={()=>setOffset(n=>n-1)}>上一周</button><b>{range.start.toLocaleDateString('zh-CN')} — {new Date(range.end.getTime()-1).toLocaleDateString('zh-CN')}</b><button disabled={offset===0} onClick={()=>setOffset(n=>Math.min(0,n+1))}>下一周</button></div>
- {status}<div className="business-tiles">{[['访问次数',sum(r=>r.stats.visits.length)],['新增咨询',sum(r=>r.stats.leads.length)],['商品对话轮次',usage.count],['会话计费积分',(usage.units/10000).toFixed(4)]].map(([label,n])=><div className="business-tile" key={label}><span>{label==='商品对话轮次'?'服务对话轮次':label}</span><strong>{n}</strong></div>)}</div>
- <section><h2>分身经营明细</h2><p className="muted">服务使用按作者归集，服务数量为当前快照。</p><div className="table-wrap"><table><thead><tr><th>账号</th><th>访问</th><th>咨询</th><th>服务</th><th>服务调用</th></tr></thead><tbody>{rows.filter(r=>r.stats.visits.length||r.stats.leads.length||r.stats.products.length||r.stats.calls).map(r=><tr key={r.user.id}><td>{r.user.name}</td><td>{r.stats.visits.length}</td><td>{r.stats.leads.length}</td><td>{r.stats.products.length}</td><td>{r.stats.calls}</td></tr>)}</tbody></table></div>{!rows.some(r=>r.stats.visits.length||r.stats.leads.length||r.stats.products.length||r.stats.calls)&&<p className="muted">所选周期暂无经营记录。</p>}</section></div>
+ <div className="business-tiles">{[['访问次数',visits],['新增咨询',leads],['商品对话轮次',usage.count],['会话计费积分',(usage.units/10000).toFixed(4)]].map(([label,n])=><div className="business-tile" key={label}><span>{label==='商品对话轮次'?'服务对话轮次':label}</span><strong>{n}</strong></div>)}</div>
+ <section><h2>分身经营明细</h2><p className="muted">服务使用按作者归集，服务数量为当前快照。</p><div className="table-wrap"><table><thead><tr><th>账号</th><th>访问</th><th>咨询</th><th>服务</th><th>服务调用</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.name}</td><td>{r.visits}</td><td>{r.leads}</td><td>{r.products}</td><td>{r.calls}</td></tr>)}</tbody></table></div>{!rows.length&&<p className="muted">所选周期暂无经营记录。</p>}{pages>1&&<div className="sw-pages"><button disabled={page===1} onClick={()=>setPage(page-1)}>上一页</button><span>{page}/{pages}</span><button disabled={page>=pages} onClick={()=>setPage(page+1)}>下一页</button></div>}</section></div>
 }

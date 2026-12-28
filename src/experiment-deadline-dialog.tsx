@@ -1,3 +1,4 @@
+import {useScheduleConflict} from './experiment-reader';
 import {useEffect,useState} from 'react';
 import {CalendarDays,ArrowRight} from 'lucide-react';
 import type {Store,User} from './identity';
@@ -12,7 +13,8 @@ export function ExperimentDeadlineDialog({store,user,id,onClose,onSave,onDirtyCh
  const [date,setDate]=useState(assignment?.dueDate||''),[error,setError]=useState('');
  const changed=date!==(assignment?.dueDate||'');
  useEffect(()=>{onDirtyChange?.(changed);return()=>onDirtyChange?.(false)},[changed,onDirtyChange]);
- const issue=changed?experimentDeadlineIssue(store,user,id,date):undefined;
+ const duplicate=useScheduleConflict(store,user,changed&&assignment?{jobId:id,templateId:assignment.templateId,date,members:[]}:undefined);
+ const issue=duplicate?'部分学生已有相同项目和截止日期的安排。':changed?experimentDeadlineIssue(store,user,id,date):undefined;
  function close(){if(changed&&!window.confirm('截止日期尚未保存，确定放弃修改？'))return;onClose()}
  const ref=useDialogKeyboard(true,close);
  function save(){

@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && tsc -p tsconfig.teaching.json && vite build",
     "test:directory": "node --experimental-strip-types --test tests/directory-index.test.mjs tests/directory-statistics.test.mjs tests/user-directory.test.mjs && node --experimental-strip-types tests/directory-index-browser.mjs && node --experimental-strip-types tests/directory-upgrade-browser.mjs && node --experimental-strip-types tests/directory-storage-browser.mjs && node --experimental-strip-types tests/directory-commands-browser.mjs && node --experimental-strip-types tests/directory-manager-browser.mjs && node --experimental-strip-types tests/directory-batch-browser.mjs && node --experimental-strip-types tests/directory-statistics-browser.mjs",
+    "test:activity": "node --experimental-strip-types --test tests/activity-records.test.mjs && node --experimental-strip-types tests/activity-upgrade-browser.mjs && node --experimental-strip-types tests/experiment-storage-browser.mjs && node --experimental-strip-types tests/points-storage-browser.mjs && node --experimental-strip-types tests/operations-storage-browser.mjs",
+    "test:activity:scale": "node --experimental-strip-types tests/experiment-storage-browser.mjs --scale && node --experimental-strip-types tests/points-storage-browser.mjs --scale && node --experimental-strip-types tests/operations-storage-browser.mjs --scale",
     "test:directory:scale": "node --experimental-strip-types tests/directory-storage-browser.mjs --scale",
     "test:teaching-history": "node tests/teaching-history.mjs",
     "teaching:migrate": "node --experimental-strip-types server/teaching/manage.ts migrate",

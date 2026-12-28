@@ -1,3 +1,5 @@
+import {experimentContext} from './experiment-context';
+import {saveExperimentPage} from './experiment-page';
 import {useRef,useState} from 'react';
 import type {Store,User} from './identity';
 import type {ExperimentRun,ExperimentAssignment} from './experiments';
@@ -28,12 +30,15 @@ export function ExperimentTeacherReview({store,user,setStore,run,assignment,pass
   onChange({feedback:text});
   opinion.current?.focus();
  }
- function save(){
+ async function save(){
   const next=reviewExperiment(store,user,run.id,passed,feedback);
   if(next===store){setIssue(translate('实验提交或课程权限已变化，请重新核对。'));return}
-  try{persistEditorStore(next,store)}
+  try{
+   if(experimentContext(store))await saveExperimentPage(store,next);
+   else{persistEditorStore(next,store);setStore(next)}
+  }
   catch(e){setIssue(e instanceof Error?translate(e.message):translate('保存失败，请检查浏览器存储空间。'));return}
-  setStore(next);onSaved();
+  onSaved();
  }
  const student=store.users.find(u=>u.id===run.studentId);
  return <div className="overlay" onClick={close}>

@@ -3,7 +3,7 @@ import {STORE_KEY,SESSION_KEY} from '../src/identity.ts';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
-import {readPersistedStore} from './persisted-store.mjs';
+import {readPersistedStore,waitForStored} from './persisted-store.mjs';
 
 const server=await startDemoServer('credit-automation'),{origin}=server;
 let browser;
@@ -89,7 +89,7 @@ try{
  await dialog.getByRole('button',{name:'确认启用并保存'}).click();
  // Advance the local scheduler's one-minute interval without waiting in real time.
  await page.clock.fastForward(60000);
- await page.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditAutomationAwards?.some(a=>a.role==='学生端'&&a.amount===12.5),null,{timeout:15000});
+ await waitForStored(page,s=>s.creditAutomationAwards?.some(a=>a.role==='学生端'&&a.amount===12.5),15000);
  await page.getByRole('button',{name:'发放记录',exact:true}).click();
  await page.getByLabel('发放来源').waitFor();
  await page.getByPlaceholder('姓名、账号、批次或备注').fill('不存在的账户');
