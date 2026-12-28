@@ -7,9 +7,9 @@ export async function managedChatTurn(owner:string,action:string,body:Record<str
  signal.throwIfAborted();
  const request=await pendingChatRequest(owner,action,body,proposedId);
  signal.throwIfAborted();
- if(beforeDispatch)await beforeDispatch();
+
  signal.throwIfAborted();
- const result=await courseAIChat<GrsaiResult>(action,{...body,id:request.id},signal,onDelta);
+ const result=await courseAIChat<GrsaiResult>(action,{...body,id:request.id},signal,onDelta,beforeDispatch);
  signal.throwIfAborted();
  return {...request,result};
 }

@@ -118,6 +118,42 @@ try{
   return {sent,graphSent};
  });
  assert.deepEqual(stale,{sent:false,graphSent:false});assert.equal(requests.length,0);
+ // The first POST may return an explicit no-execution wallet lock. Revoke
+ // the mount in the peer before delivering that response; the next POST
+ // must not carry the old input for either the SSE or JSON graph path.
+ async function mount(enabled){
+  await b.evaluate(async enabled=>{
+   const repo=await import('/src/local-persistence.ts'),{store:s,issue}=await repo.openLocalProject();
+   if(issue)throw Error(issue);
+   const p=s.personal.T001,next={...s,personal:{...s.personal,T001:{...p,avatars:p.avatars.map(a=>({...a,knowledgeIds:enabled?['kb']:[]}))}}};
+   await repo.persistResourceEdit(next,s);
+  },enabled);
+ }
+ for(const action of ['course-ai-chat','course-ai-knowledge-graph']){
+  await mount(true);
+  await a.evaluate(async()=>{
+   const repo=await import('/src/local-persistence.ts'),reader=await import('/src/avatar-graph-reader.ts'),{store:s,issue}=await repo.openLocalProject();
+   if(issue)throw Error(issue);
+   window.store=s;window.user=s.users.find(u=>u.id==='T001');
+   window.graphRead=await reader.readAvatarGraphSources(s,user,991,reader.avatarGraphSources(s,user,991));
+  });
+  let dispatches=0;
+  const handler=async route=>{
+   dispatches++;
+   if(dispatches===1){await mount(false);return route.fulfill({status:423,contentType:'application/json',body:JSON.stringify({error:'当前账户已有模型任务，请稍后重试。'})})}
+   return route.abort();
+  };
+  await ctx.route('**/api/skill-gateway',handler);
+  const allowed=await a.evaluate(async action=>{
+   try{
+    if(action==='course-ai-chat')await turn.managedChatTurn(user.id,action,{courseId:1,input:'须撤回的正文'},new AbortController().signal,undefined,undefined,()=>guard.requireCurrentResourceRead(store,user));
+    else{const api=await import('/src/course-ai-gateway.ts');await api.courseAIGateway(action,{input:'须撤回的正文'},undefined,{beforeSend:graphRead.verify})}
+    return true;
+   }catch{return false}
+  },action);
+  await ctx.unroute('**/api/skill-gateway',handler);
+  assert.equal(allowed,false);assert.equal(dispatches,1);
+ }
  await ctx.close();
  console.log('durable peer revocation rejected both model paths before provider dispatch');
 }finally{await browser?.close();await server.close()}

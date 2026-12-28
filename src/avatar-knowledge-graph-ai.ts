@@ -24,7 +24,7 @@ export async function generateAvatarKnowledgeGraphWithAI(sources:KnowledgeGraphS
  const input=JSON.stringify({question:'依据选中资料抽取知识图谱',sources:selected.map(({base,entry},index)=>({id:`S${index+1}`,material:base.name,section:entry.title||'未命名资料',text:compactSourceText(entry)}))});
  await verify();
  const requestId=crypto.randomUUID();
- const result=await courseAIGateway<{text:string;model:string;points:number}>('course-ai-knowledge-graph',{modelId:model.modelId,revision:model.revision,id:requestId,input});
+ const result=await courseAIGateway<{text:string;model:string;points:number}>('course-ai-knowledge-graph',{modelId:model.modelId,revision:model.revision,id:requestId,input},undefined,{beforeSend:async()=>{await verify()}});
  const extraction=parseExtraction(result.text);
  const graph=generateAvatarKnowledgeGraph(sources,extraction);
  return {graph,model:result.model||model.model,points:result.points};

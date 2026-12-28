@@ -165,11 +165,11 @@ export async function* studioProgress(params:{id:string;digest:string;ownerId:st
  }
 }
 
-export async function courseAIChat<T>(action:string,body:object,signal?:AbortSignal,onDelta?:(delta:string)=>void):Promise<T>{
+export async function courseAIChat<T>(action:string,body:object,signal?:AbortSignal,onDelta?:(delta:string)=>void,beforeSend?:()=>Promise<void>):Promise<T>{
  const finish=beginModelOperation(action);
- try{return await requestCourseAIChat<T>(action,body,signal,onDelta)}finally{finish()}
+ try{return await requestCourseAIChat<T>(action,body,signal,onDelta,beforeSend)}finally{finish()}
 }
-async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSignal,onDelta?:(delta:string)=>void):Promise<T>{
+async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSignal,onDelta?:(delta:string)=>void,beforeSend?:()=>Promise<void>):Promise<T>{
  const url=gatewayURL();
  // JSON providers may need the gateway's bounded 165-second continuation.
  const timeout=AbortSignal.timeout(175000);
@@ -197,6 +197,14 @@ async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSig
  try{
   let failures=0,busyAttempts=0,recoveryMisses=0;
   for(let attempt=0;;attempt++){
+   // Explicit pre-execution 423 may retry the generation, but its
+   // original authorization can expire while waiting. The guard is
+   // outside transport recovery so a local denial is terminal, not an
+   // unknown provider outcome. Resume/cancel never generates again.
+   if(!resumeOnly&&beforeSend){
+    waiting.throwIfAborted();
+    await beforeSend();
+   }
    try{
     waiting.throwIfAborted();
     const recovering=resumeOnly;

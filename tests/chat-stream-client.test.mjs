@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {courseAIChat,pendingChatRequest} from '../src/course-ai-gateway.ts';
+import {courseAIChat,courseAIGateway,pendingChatRequest} from '../src/course-ai-gateway.ts';
 import {courseAnswerFormat} from '../server/openai-stream.mjs';
 
 const action='general-ai-chat';
@@ -37,6 +37,29 @@ for(const chatAction of [action,'course-ai-chat'])test('known pre-execution wall
  const calls=client(t,(_,i)=>i===1?Response.json({error:'当前账户已有模型任务，请稍后重试。'},{status:423}):Response.json(result));
  assert.deepEqual(await courseAIChat(chatAction,body),result);
  assert.deepEqual(calls,[{...body,action:chatAction},{...body,action:chatAction}]);
+});
+
+for(const action of ['course-ai-chat','course-ai-knowledge-graph'])test('revocation while waiting on 423 prevents a second generation for '+action,async t=>{
+ let authorized=true,checks=0;
+ const denied=Error('资料授权已撤回');
+ const calls=client(t,(_,i)=>{
+  assert.equal(i,1);
+  authorized=false;
+  return Response.json({error:'当前账户已有模型任务，请稍后重试。'},{status:423});
+ });
+ const beforeSend=async()=>{checks++;if(!authorized)throw denied};
+ const run=()=>action==='course-ai-chat'?courseAIChat(action,body,undefined,undefined,beforeSend):
+  courseAIGateway(action,body,undefined,{beforeSend});
+ await assert.rejects(run(),error=>error===denied);
+ assert.equal(checks,2);assert.equal(calls.length,1);
+});
+
+test('receipt recovery after a lost dispatch does not reauthorize or regenerate',async t=>{
+ let authorized=true,checks=0;
+ const calls=client(t,(_,i)=>{if(i===1){authorized=false;throw TypeError('lost headers')}return Response.json(result)});
+ const beforeSend=async()=>{checks++;if(!authorized)throw Error('permission revoked after dispatch')};
+ assert.deepEqual(await courseAIChat(action,body,undefined,undefined,beforeSend),result);
+ assert.equal(checks,1);assert.deepEqual(calls.map(c=>c.action),[action,'chat-stream-control']);
 });
 
 test('a lost re-dispatch after preflight busy is unknown and must only recover its receipt',async t=>{
