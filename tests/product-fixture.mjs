@@ -1,5 +1,6 @@
+import {waitForProject} from './project-ready.mjs';
 export async function seedPublishedProduct(page){
- await page.waitForLoadState('networkidle');
+ await waitForProject(page);
  await page.evaluate(async()=>{
   const i=await import('/src/identity.ts'),a=await import('/src/platform-agents.ts');
   let s=JSON.parse(localStorage.getItem(i.STORE_KEY))||i.seedStore();
@@ -9,5 +10,5 @@ export async function seedPublishedProduct(page){
   if(!s.platformServices?.some(x=>x.name==='测试学习商品'&&x.published))throw Error('Product fixture failed');
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));
  });
- await page.reload();await page.waitForLoadState('networkidle');
+ await page.reload();await waitForProject(page);
 }

@@ -10,7 +10,7 @@ import {AvatarEditorFrame,AvatarIdentityFields,AvatarPersonalityFields} from './
 import {personalityFields} from './personality-fields';
 import {personalityRisk} from './avatar-personality-sync';
 import {saveSoul} from './personal-avatar';
-import {persistEditorStore} from './local-persistence';
+import {persistEditorStore,persistResourceEdit} from './local-persistence';
 import {useManagementLeaveGuard,type ManagementLeaveGuard} from './use-management-leave-guard';
 import {useState,useRef,useEffect} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
@@ -57,15 +57,19 @@ function PersonalAvatarCreateDialog({store,user,setStore,notify,onClose,onCreate
   const configured=saveSoul(next,user,created.id,soul);
   if(configured===next){setTab(1);setError('人格配置保存失败，请检查设定。');return}
   creating.current=true;
-  try{persistEditorStore(configured,store)}catch(e){creating.current=false;setError(e instanceof Error?e.message:'存储失败，未创建分身。');return}
   setSaving(true);
+  // Creating a profile also persists its private memory settings. Publish
+  // the committed view before waiting for voice selection. The response
+  // must never put an earlier account projection back into React state.
+  try{setStore(await persistResourceEdit(configured,store))}
+  catch(e){creating.current=false;setSaving(false);setError(e instanceof Error?e.message:'存储失败，未创建分身。');return}
   let openVoice=recordAfter;
   if(voice){
    try{await voiceRequest({action:'select',avatarId:created.id,...voice},AbortSignal.timeout(15000));invalidateVoiceSelection()}
    catch{openVoice=true;notify('分身已创建，音色未保存，请在声音设置中重新选择。')}
   }
   if(leaveGuard)leaveGuard.current=null;
-  setStore(configured);if(!openVoice)notify('分身创建成功');onCreated(created.id,openVoice);
+  if(!openVoice)notify('分身创建成功');onCreated(created.id,openVoice);
  };
  return <AvatarEditorFrame title="创建分身" subtitle="先设置基本信息和人格，创建后按需配置能力。" label="创建分身"
   steps={[{name:'基本信息',description:'名称、简介与头像'},{name:'人格工程',description:'身份、风格与行为边界'},{name:'声音设置',description:'选择官方或私人音色'}]}

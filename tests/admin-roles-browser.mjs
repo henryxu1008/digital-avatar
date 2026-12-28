@@ -1,3 +1,4 @@
+import {waitForProject} from './project-ready.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ try{
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
  const route=page=>p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent(page));
  async function login(id,password){await button(p,'管理端').click();await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill(password);await button(p,'登录').click();await button(p,'退出登录').waitFor()}
- await p.goto(origin);await login('A001','Admin@2026');
+ await p.goto(origin,{timeout:30000});await waitForProject(p);await login('A001','Admin@2026');
  await route('用户与权限');await button(p,'＋ 添加角色').click();
  await p.getByLabel('角色名称').fill('运营专员');
  await p.getByLabel('搜索菜单',{exact:true}).fill('服务结算');

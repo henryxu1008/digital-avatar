@@ -1,3 +1,4 @@
+import {waitForProject} from './project-ready.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
@@ -21,7 +22,7 @@ try{
  // The first visit may have to import a project before React mounts.
  // Keep the login and role assertions independent of cold Vite startup.
  await page.goto(origin);
- await page.locator('#root > *').first().waitFor({state:'attached'});
+ await waitForProject(page);
  page.setDefaultTimeout(10000);
  await page.getByText('湖北经济学院',{exact:true}).first().waitFor();
  await page.setViewportSize({width:375,height:812});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

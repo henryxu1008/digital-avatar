@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {seedStore,STORE_KEY} from '../src/identity.ts';
 
 const origin='http://127.0.0.1:4395';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4395','--strictPort'],{stdio:'ignore'});
@@ -11,7 +12,8 @@ try{
  for(const [id,role] of [['S001','学生端'],['T001','教师端']]){
   const context=await browser.newContext(),page=await context.newPage(),calls=[];let selected=id==='T001'?{kind:'preset',id:'retired'}:null,
    clones=id==='T001'?[{id:'private1',name:'已有私人音色',created:'2026-12-22'}]:[];
-  await page.addInitScript(({id})=>{
+  await page.addInitScript(({id,key,seed})=>{
+   if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(seed));
    sessionStorage.setItem('digital-avatar-session-v2',id);
    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}});
    window.MediaRecorder=class{
@@ -26,13 +28,21 @@ try{
     createMediaStreamSource(){return {connect(){}}}
     close(){this.state='closed';return Promise.resolve()}
    };
-  },{id});
+  },{id,key:STORE_KEY,seed:seedStore()});
   await page.route('**/api/avatar-voice',async route=>{
    const body=route.request().postDataJSON();calls.push(body);
    let result;
    if(!body)result={enabled:true,cloneEnabled:true,presets:[{id:'p1',name:'教学音色',description:'清晰自然'}],clonePoints:2,previewPoints:0.1};
    else if(body.action==='list')result={clones,selected,selectionUnavailable:selected?.id==='retired'};
-   else if(body.action==='select'){selected=body.kind==='default'?null:{kind:body.kind,id:body.id};result={selected}}
+   else if(body.action==='select'){
+    // Force the async voice response to arrive after the memory settings
+    // have committed and the editor's original projection is obsolete.
+    if(id==='S001'&&body.id==='p1')await page.evaluate(async()=>{
+     const repo=await import('/src/local-persistence.ts');
+     await repo.flushLearningWrites();
+    });
+    selected=body.kind==='default'?null:{kind:body.kind,id:body.id};result={selected};
+   }
    else if(body.action==='clone'){assert.equal(body.consent,true);const v={id:'c1',name:body.name,created:'2026-12-22',points:2};clones=[v];result=v}
    else if(body.action==='preview')result={mime:'audio/wav',audioBase64:Buffer.from('RIFF0000WAVE').toString('base64'),points:0.1};
    else if(body.action==='library')result={clones};
@@ -43,9 +53,7 @@ try{
    else throw Error('Unexpected request');
    await route.fulfill({json:result});
   });
-  await page.goto(origin);
-  await page.evaluate(async id=>{const i=await import('/src/identity.ts');if(!localStorage.getItem(i.STORE_KEY))localStorage.setItem(i.STORE_KEY,JSON.stringify(i.seedStore()));sessionStorage.setItem('digital-avatar-session-v2',id)},id);
-  await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent('我的分身'));await page.reload();
+  await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent('我的分身'));
   await page.getByRole('button',{name:'＋ 创建分身'}).click();
   await page.getByRole('dialog',{name:'创建分身'}).getByLabel('分身名称').fill(role+'声音测试');
   if(id==='S001'){
@@ -56,6 +64,7 @@ try{
   await page.getByRole('dialog',{name:'创建分身'}).getByRole('button',{name:'创建并配置'}).click();
   if(id==='S001'){
    await page.getByRole('button',{name:'声音设置',exact:true}).waitFor();
+   assert.equal(await page.getByText('其他标签页的数据发生变化，当前内容未保存。',{exact:true}).count(),0);
    assert(calls.some(c=>c?.action==='select'&&c.kind==='preset'&&c.id==='p1'));
    selected=null;
   }

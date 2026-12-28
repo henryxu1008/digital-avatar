@@ -1,3 +1,4 @@
+import {waitForProject} from './project-ready.mjs';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {SESSION_KEY,STORE_KEY} from '../src/identity.ts';
 import {spawn} from 'node:child_process';
@@ -17,7 +18,7 @@ try{
   sessionStorage.setItem(session,'S001');
  },{key:STORE_KEY,session:SESSION_KEY,s:legacySeedStore()});
  await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('记忆管理'));
- const booted=()=>p.locator('#root > *').first().waitFor({state:'attached',timeout:30000});
+ const booted=()=>waitForProject(p);
  await booted();
  p.setDefaultNavigationTimeout(30000);
  p.setDefaultTimeout(8000);
