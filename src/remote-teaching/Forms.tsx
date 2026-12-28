@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {ChevronLeft,Plus,Trash2} from 'lucide-react';
 import type {AssignmentItem,AssignmentQuestionInput,Me,TeachingCourse,WorkDetail} from '../../shared/teaching-api';
 import {formatItemAnswer,multiAnswer,validItemAnswer} from '../../shared/assignment-rules';
+import {AssignmentAI} from './AssignmentAI';
 import {checkedGrade} from './grading';
 import {submissionIssue} from '../course-lifecycle';
 import type {Fields,Sync,Target} from './use-journal';
@@ -144,7 +145,7 @@ function Deadline({sync,work}:{sync:Sync;work:WorkDetail}){
  </details>;
 }
 
-export function WorkForm({me,work,sync,back}:{me:Me;work:WorkDetail;sync:Sync;back:()=>void}){
+export function WorkForm({me,work,sync,back,online,revalidate}:{me:Me;work:WorkDetail;sync:Sync;back:()=>void;online:boolean;revalidate:(message:string)=>void}){
  const [warning,warn]=useState('');
  const teacher=me.role==='教师端';
  const grading=teacher&&work.status==='待批阅',publishing=teacher&&work.status==='待发布';
@@ -183,6 +184,8 @@ export function WorkForm({me,work,sync,back}:{me:Me;work:WorkDetail;sync:Sync;ba
   {work.score!==undefined&&<h3>总分 {work.score} / 100</h3>}
   {work.comment&&<p className="rt-copy">总评　{work.comment}</p>}
   {issue&&<p role="status">{issue}</p>}
+  {grading&&<AssignmentAI me={me} work={work} fields={f} disabled={locked||!online} revalidate={revalidate}
+   adopt={(fields,signal)=>{warn('');return sync.editIfCurrent(target,fields,signal)}}/>}
   <form onSubmit={e=>{e.preventDefault();send()}}>
    {work.items.map((q,index)=>{
     const i=index+1;

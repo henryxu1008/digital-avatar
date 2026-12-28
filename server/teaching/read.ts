@@ -1,4 +1,4 @@
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import type {Me,TeachingCourse,WorkDetail,WorksPage,WorkSummary} from '../../shared/teaching-api.ts';
 import {projectAssignmentItems,type PaperGrades,type PaperItem} from '../../shared/assignment-rules.ts';
 import {account,authorizeCourse,identityCourses,authorizeWork,snapshot} from './db.ts';
@@ -43,7 +43,7 @@ type WorkRow={
  due_at:Date|null;submitted_at:Date|null;score_units:number|null;
 };
 type DetailRow=WorkRow&{
- items:PaperItem[];answers:Record<string,string>|null;grades:PaperGrades|null;
+ paper_version:number;items:PaperItem[];answers:Record<string,string>|null;grades:PaperGrades|null;
  comment:string|null;graded_at:Date|null;result_published_at:Date|null;
 };
 
@@ -83,21 +83,26 @@ export function listWorks(pool:Pool,actor:Actor,courseId:number,page:number,page
 }
 
 export function getWork(pool:Pool,actor:Actor,workId:number):Promise<WorkDetail>{
- return snapshot(pool,async client=>{
-  const course=await authorizeWork(client,actor,workId,false);
+ return snapshot(pool,async client=>(await readWork(client,actor,workId)).work);
+}
+
+// Registration and the normal detail endpoint must project the same paper.
+// During registration follow deadline edits' lock order: assignment, then work.
+export async function readWork(client:PoolClient,actor:Actor,workId:number,lock=false){
+  const course=await authorizeWork(client,actor,workId,lock);
   const student=actor.role==='学生端';
   const {rows}=await client.query<DetailRow>(`
-   SELECT ${summaryFields},a.items,w.answers,w.grades,w.comment,w.graded_at,w.result_published_at
-   ${visibleWorks} AND w.id=$3`,[course.course_id,student?actor.sub:null,workId]);
+   SELECT ${summaryFields},a.paper_version,a.items,w.answers,w.grades,w.comment,w.graded_at,w.result_published_at
+   ${visibleWorks} AND w.id=$3 ${lock?'FOR SHARE OF a FOR NO KEY UPDATE OF w':''}`,[course.course_id,student?actor.sub:null,workId]);
   const row=rows[0];
   if(!row)fail(404,'教学资源不存在。');
   const published=row.status==='已发布',showGrades=!student||published;
-  return {
+  const work:WorkDetail={
    ...summary(row,actor),
    items:projectAssignmentItems(row.items,row.answers,row.grades,published,student),
    ...(showGrades&&row.comment!==null?{comment:row.comment}:{}),
    ...(showGrades&&row.graded_at?{gradedAt:row.graded_at.toISOString()}:{}),
    ...(published&&row.result_published_at?{publishedAt:row.result_published_at.toISOString()}:{})
   };
- });
+  return {work,paperVersion:row.paper_version};
 }

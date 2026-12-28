@@ -12,6 +12,8 @@ import type {Pool} from 'pg';
 import {TeachingError,experimentAdmin,knowledgeAdmin,fail} from './context.ts';
 import type {Actor} from './context.ts';
 import {me,listWorks,getWork,study} from './read.ts';
+import {listReviewRequests,registerReviewRequest} from './assignment-requests.ts';
+import {reviewRequestInput,reviewRequestSchema,reviewRequestsSchema} from '../../shared/assignment-requests.ts';
 import {studyRequestQuery} from '../../shared/study-events.ts';
 import {alertDecisionSchema,alertsQuery,alertsSchema} from '../../shared/teaching-alerts.ts';
 import {alerts} from './alerts.ts';
@@ -141,6 +143,14 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  app.openapi(createRoute({method:'get',path:'/works/{workId}',
   request:{headers,params:workParams},responses:response(workSchema)}),
   async c=>c.json(workSchema.parse(await getWork(pool,c.get('actor'),c.req.valid('param').workId)),200));
+ const reviews='/works/{workId}/review-requests';
+ app.openapi(createRoute({method:'get',path:reviews,
+  request:{headers,params:workParams},responses:response(reviewRequestsSchema)}),
+  async c=>c.json(reviewRequestsSchema.parse(await listReviewRequests(pool,c.get('actor'),c.req.valid('param').workId)),200));
+ app.openapi(createRoute({method:'post',path:reviews,
+  request:{headers:write,params:workParams,body:payload(reviewRequestInput)},responses:response(reviewRequestSchema)}),
+  async c=>c.json(reviewRequestSchema.parse(await registerReviewRequest(pool,c.get('actor'),c.req.valid('param').workId,
+   c.req.valid('header')['idempotency-key'],c.req.valid('json'))),200));
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/study',
   request:{headers,params:courseParams,query:studyRequestQuery},responses:response(studyResponseSchema)}),async c=>{
    const {view,days,...filters}=c.req.valid('query');

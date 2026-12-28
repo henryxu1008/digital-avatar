@@ -147,10 +147,10 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
   page==='interventions'?route.view==='detail'?interventionPath(course.id,route.itemId):
    route.view==='index'?interventionsPath(course.id,route.page,route.batch):interventionsPath(course.id):
   learningPath(course.id,page,learningIndex,questionId);
- // A focus refresh after the native file picker must not discard unsent files.
- // Keep the experiment form only when the verified identity and course scope match.
+ // Keep unsent files and the teacher's redactions on focus only when the
+ // refreshed identity and course scope match. A new work revision remounts the form.
  const current=snapshot&&snapshot.path===path&&snapshot.page===page&&
-  (snapshot.me===me||(page==='experiments'||page==='alerts')&&JSON.stringify(snapshot.me)===JSON.stringify(me))&&
+  (snapshot.me===me||(page==='experiments'||page==='alerts'||snapshot.work?.status==='待批阅'&&me.role==='教师端')&&JSON.stringify(snapshot.me)===JSON.stringify(me))&&
   (page!=='interventions'||snapshot.route===route)?snapshot:undefined;
  useEffect(()=>{
   if(page==='experiments'&&course?.id===sync.receipt?.targets[0].courseId&&
@@ -279,7 +279,8 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
       <ExperimentPlan key={experimentRoute.view+':'+(experimentRoute.projectId??'')} view={experimentRoute.view} me={me}
        projectId={experimentRoute.projectId} data={current.experiments} course={course} sync={sync} back={experimentsBack}/>:
       <ExperimentList me={me} data={current.experiments} course={course} sync={sync} navigate={experiment}/>):
-     current?.work?<WorkForm key={current.work.id+':'+current.work.revision} me={me} work={current.work} sync={sync} back={back}/>:
+     current?.work?<WorkForm key={current.work.id+':'+current.work.revision} me={me} work={current.work} sync={sync} back={back}
+      online={online&&!disconnected&&!interrupted} revalidate={revalidate}/>:
      current?.list&&!campus?<WorkList list={current.list} open={go} change={changePage}/>:
      current?.learning&&page==='questions'?<Questions data={current.learning} course={course} sync={sync}
       teacher={me.role==='教师端'} change={n=>navigate('questions',n)} focused={!!questionId}/>:

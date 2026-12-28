@@ -5,6 +5,7 @@ import type {PublicationPolicy} from './library-graph.ts';
 import {courseChat} from './course-chat.ts';
 import type {StudioGateway} from './studio-batch.ts';
 import {experimentReview} from './experiment-read.ts';
+import {assignmentReview} from './assignment-requests.ts';
 import {experimentRewards} from './experiment-rewards.ts';
 import {experimentReviewRequest} from '../../shared/experiment-api.ts';
 import {fail,type Actor} from './context.ts';
@@ -24,6 +25,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  return {
   handle:getRequestListener(app.fetch,{overrideGlobalObjects:false}),
   recoverRewards,
+  assignmentReview:(actor:Actor,input:unknown)=>assignmentReview(pool,actor,input),
   experimentReview:(actor:Actor,input:unknown)=>{
    const target=experimentReviewRequest.safeParse(input);
    if(!target.success)fail(400,'请核对实验提交版本。');

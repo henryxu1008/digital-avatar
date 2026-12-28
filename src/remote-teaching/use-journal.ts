@@ -72,6 +72,30 @@ export function useJournal(me:Me,refresh:()=>void,revalidate:()=>void){
   }while(live.current&&pending!==queue.current);
   return live.current&&!failed.current;
  }
+ // A receipt check can finish after another edit or a save. Apply only to
+ // the exact draft the teacher saw when choosing this suggestion.
+ async function editIfCurrent(target:Target,fields:Fields,signal:AbortSignal){
+  const {key}=target,before=rows[key];
+  const stale=()=>signal.aborted||!live.current||failed.current||inFlight.current||before?.attempt||records.current[key]!==before;
+  if(stale())return false;
+  const next={...target,fields,stamp:crypto.randomUUID()};
+  setSaving(n=>n+1);
+  try{
+   const saved=await persist(key,old=>{
+    if(stale())return old;
+    // Another tab can edit, submit or delete this draft during the network
+    // check. Compare the stamp inside the IndexedDB read/write transaction.
+    if(old?.stamp!==before?.stamp||old?.attempt)throw changed();
+    replace(key,next);
+    return next;
+   });
+   return saved?.stamp===next.stamp&&records.current[key]===next;
+  }catch{
+   // persist already reports the local conflict. Keep this form mounted so
+   // the teacher can inspect the unsynchronized text before reloading.
+   return false;
+  }finally{setSaving(n=>n-1)}
+ }
  function edit(target:Target,fields:Fields){
   const before=records.current[target.key];
   const next={...target,fields,stamp:crypto.randomUUID(),attempt:before?.attempt};
@@ -185,6 +209,6 @@ export function useJournal(me:Me,refresh:()=>void,revalidate:()=>void){
    for(const row of pending)if(live.current&&row.attempt)await handle(row,row.attempt,false,false);
   });
  },[me,ready]);
- return {rows,available,ready,notice,storageError,busy,receipt,confirmedStudent,saving,edit,send,check,discard,flushDrafts};
+ return {rows,available,ready,notice,storageError,busy,receipt,confirmedStudent,saving,edit,editIfCurrent,send,check,discard,flushDrafts};
 }
 export type Sync=ReturnType<typeof useJournal>;

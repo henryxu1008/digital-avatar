@@ -83,6 +83,9 @@ body { margin: 0 }
 .rt-status-待验收, .rt-status-待平台终验 { background: #fff2dc; color: #8f4e06 }
 .rt .experiment-ai-review p { margin: 0 }
 .rt .experiment-ai-review .experiment-ai-toggle { background: transparent; color: #5240ac; border: 0; padding: 0 }
+.rt .rt-review-item { display: grid; gap: 8px; background: white; padding: 12px; border-radius: 8px }
+.rt .rt-review-item > button { justify-self: start }
+.rt .rt-review-item ol { margin: 0; padding-left: 22px }
 .rt-empty, .rt-welcome { padding: 60px 12px; text-align: center }
 .rt-empty svg, .rt-welcome svg { color: var(--accent); width: 44px; height: 44px; margin-bottom: 16px }
 .rt form, .rt fieldset { margin-top: 16px; display: grid; gap: 16px }
