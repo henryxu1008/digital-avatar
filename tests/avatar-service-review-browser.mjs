@@ -1,4 +1,4 @@
-import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
+import {readPersistedStore,seedPersistedStore,waitForStored} from './persisted-store.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -21,7 +21,7 @@ try{
  });
  const route=async(role,name)=>{await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));await page.reload()};
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
- const state=()=>readPersistedStore(page);
+ const status=value=>waitForStored(page,s=>s.personal.S001.trainingProducts?.[0]?.status===value);
  await route('学生端','我的分身');
  const card=page.locator('.avatar-overview-card').first();await card.waitFor();
  await button(card,'提交审核').click();const dialog=page.getByRole('dialog',{name:/提交智能服务审核|编辑智能服务/});
@@ -63,11 +63,12 @@ try{
  await dialog.getByText('Token 是什么？',{exact:true}).click();
  await dialog.getByText(/实际用量也可能包含历史对话/).waitFor();
  await button(dialog,'提交审核').click();await button(card,'服务与审核').waitFor();
- let s=await state();assert.equal(s.personal.S001.trainingProducts[0].status,'待审核');assert.equal(s.personal.S001.trainingProducts[0].policy.multiplier,'1.1');
+ let s=await status('待审核');assert.equal(s.personal.S001.trainingProducts[0].status,'待审核');assert.equal(s.personal.S001.trainingProducts[0].policy.multiplier,'1.1');
  await button(card,'服务与审核').click();const list=page.getByRole('dialog',{name:'分身服务与审核'});await list.getByText('待审核',{exact:true}).waitFor();
  page.once('dialog',d=>d.accept());await button(list,'撤回审核').click();await list.getByText('草稿',{exact:true}).waitFor();
  await button(list,'编辑').click();await dialog.getByLabel('服务与交付说明').fill('根据案例整理学习提纲、知识点与练习建议。');
  await button(dialog,'提交审核').click();await button(card,'服务与审核').waitFor();
+ await status('待审核');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await route('管理端','商品管理');
  await button(page,'师生商品审核').click();
  const row=page.locator('.service-review-card').filter({hasText:'案例学习服务'});await button(row,'审核').click();
@@ -75,13 +76,25 @@ try{
  await button(review,'技能指令').click();await button(review,'人格配置').click();
  assert.equal(await button(review,'知识资料').count(),0);await button(review,'服务概览').click();
  await review.getByLabel('审核意见').fill('请补充适用对象');await button(review,'驳回').click();
- s=await state();assert.equal(s.personal.S001.trainingProducts[0].status,'审核未通过');
+ s=await status('审核未通过');assert.equal(s.personal.S001.trainingProducts[0].status,'审核未通过');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));await route('学生端','我的分身');
  await button(card,'服务与审核').click();await list.getByText('处理意见 · 请补充适用对象').waitFor();
  await button(list,'编辑').click();await dialog.getByLabel('服务与交付说明').fill('面向初学者整理案例与练习建议。');await button(dialog,'提交审核').click();
+ await status('待审核');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await route('管理端','商品管理');await button(page,'师生商品审核').click();
- await button(row,'审核').click();assert.equal(await button(review,'审核发布').isEnabled(),true);assert.equal(await button(review,'驳回').isDisabled(),true);await button(review,'审核发布').click();
- s=await state();assert.equal(s.personal.S001.trainingProducts[0].status,'已发布');
+ await button(row,'审核').click();assert.equal(await button(review,'审核发布').isEnabled(),true);assert.equal(await button(review,'驳回').isDisabled(),true);
+ // Freeze the actual writer. Closing the dialog only establishes that the
+ // click was accepted. A different tab can still read the previous version.
+ await page.evaluate(()=>new Promise(ready=>{
+  window.reviewLock=navigator.locks.request('digital-avatar-learning-v1:migration',()=>new Promise(release=>{
+   window.releaseReview=release;ready();
+  }));
+ }));
+ try{
+  await button(review,'审核发布').click();
+  assert.equal((await readPersistedStore(page)).personal.S001.trainingProducts[0].status,'待审核');
+ }finally{await page.evaluate(async()=>{window.releaseReview();await window.reviewLock})}
+ s=await status('已发布');assert.equal(s.personal.S001.trainingProducts[0].status,'已发布');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));await route('教师端','资源广场');
  await page.locator('.directory-card').getByRole('heading',{name:'案例学习服务'}).waitFor();assert.deepEqual(errors,[]);
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));await route('学生端','我的分身');
@@ -95,12 +108,12 @@ try{
   const {STORE_KEY,activeUser}=await import('/src/identity.ts'),{bindSkill}=await import('/src/student-skills.ts');
   const u=activeUser(s,'S001'),id=s.personal.S001.avatars[0].id;
   localStorage.setItem(STORE_KEY,JSON.stringify(bindSkill(s,u,'builtin-outline',id,false)));
- },await state());
+ },await status('已下架'));
  await page.reload();await button(card,'服务与审核').click();await button(list,'创建新服务').click();
  await dialog.getByLabel('服务名称').fill('待配置服务');
  await button(dialog,'保存草稿并配置技能').click();
  await page.getByRole('button',{name:'能力配置',exact:true}).waitFor();
- const saved=await state();assert.ok(saved.personal.S001.trainingProducts.some(p=>p.name==='待配置服务'&&p.status==='草稿'&&!p.skillId));
+ const saved=await waitForStored(page,s=>s.personal.S001.trainingProducts?.some(p=>p.name==='待配置服务'&&p.status==='草稿'));assert.ok(saved.personal.S001.trainingProducts.some(p=>p.name==='待配置服务'&&p.status==='草稿'&&!p.skillId));
  const product=saved.personal.S001.trainingProducts.find(p=>p.name==='待配置服务');
  product.policy={...product.policy,pricingMode:'product',inputRate:'1.25',outputRate:'2.5',multiplier:undefined};product.price='1.25';
  await seedPersistedStore(page,saved);

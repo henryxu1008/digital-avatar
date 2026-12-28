@@ -39,7 +39,12 @@ async function open(t,raw,url=origin){
    return original.call(this,k,v);
   };
  },{raw,key:STORE_KEY,session:SESSION_KEY});
+ // bootstrap.tsx dynamically imports the local app after document load.
+ // Include the first React commit in the existing navigation budget. Keep
+ // the short assertion deadline for recovery controls and actual saves.
+ const deadline=Date.now()+120000;
  await page.goto(url);
+ await page.locator('#root > *').first().waitFor({state:'attached',timeout:Math.max(1,deadline-Date.now())});
  return page;
 }
 const read=(page,key=STORE_KEY)=>page.evaluate(k=>localStorage.getItem(k),key);
