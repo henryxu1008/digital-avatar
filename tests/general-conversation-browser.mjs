@@ -49,11 +49,27 @@ try{
   assert.equal(cloud?payload.modelId:payload.model,cloud?901:'test-model');
   await workspace.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('公共产品具有非排他性。')});
   await workspace.getByLabel('会话消息').fill('总结附件');
+  // Hold the private-turn commit. Until it publishes the charged wallet,
+  // neither favorite control may submit an edit based on the prior view.
+  if(!cloud)await page.evaluate(()=>new Promise(resolve=>{
+   navigator.locks.request('digital-avatar-learning-v1:migration',()=>new Promise(release=>{
+    window.resumeTurn=release;resolve();
+   }));
+  }));
   await workspace.getByRole('button',{name:/发送/}).click();
+  if(!cloud){
+   try{
+    await page.waitForFunction(async()=>(await navigator.locks.query()).pending.some(l=>l.name==='digital-avatar-learning-v1:migration'));
+    assert.equal(await workspace.getByRole('button',{name:'收藏当前会话'}).isDisabled(),true);
+    assert.equal(await workspace.locator('.chat-row-favorite').first().isDisabled(),true);
+   }finally{await page.evaluate(()=>window.resumeTurn())}
+  }
   await waitForStored(page,s=>s.personal[user]?.generalChats?.[0]?.messages.length===4);
   assert.ok(JSON.stringify(payload.messages).includes('公共产品具有非排他性'));
   assert(payload.messages.some(m=>m.role==='assistant'&&m.content==='测试回复'),'follow-up uses the prior assistant message, not the preview');
   await workspace.getByRole('button',{name:'收藏当前会话'}).click();
+  await workspace.getByRole('button',{name:'取消收藏当前会话'}).waitFor();
+  assert.equal(await page.locator('aside[role=alert]').count(),0);
   await workspace.getByRole('button',{name:'查看收藏会话'}).click();
   await workspace.getByRole('button',{name:/总结附件/}).first().click();
   await workspace.locator('summary').filter({hasText:'会话管理'}).click();

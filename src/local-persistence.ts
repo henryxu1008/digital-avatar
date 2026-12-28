@@ -472,7 +472,7 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
    return r.ownerId!==old?.ownerId||r.studentIds!==old.studentIds;
   }));
  const rebuild=roomsChanged||delta.some(d=>d.key.startsWith('act-')||d.key.startsWith('commerce-')||
-  d.key.startsWith('tokens:')||d.key.startsWith('bank:')&&(adminEdit||d.history?.rows.some(row=>(row as {redeemCode?:string}).redeemCode)||d.history?.clear)||
+  d.key.startsWith('tokens:')&&adminEdit||d.key.startsWith('bank:')&&(adminEdit||d.history?.rows.some(row=>(row as {redeemCode?:string}).redeemCode)||d.history?.clear)||
   d.key==='doc-policy:[]'||s.scope.links.has(d.key)||
   s.scope.directory?.partial&&d.key.startsWith('dir-'));
  s.view=next;
