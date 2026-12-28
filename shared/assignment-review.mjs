@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {formatItemAnswer,gradePaper} from './assignment-rules.ts';
 import {assignmentTypes,displayPart,quizIsAutoGradable} from './question-types.ts';
-import {maskStudentContacts,maskStudentDetails,parseJson,redaction} from './review-input.ts';
+import {maskTeachingText,parseJson,redaction} from './review-input.ts';
 import {teachingQuestionTooLong} from './teaching-limits.mjs';
 
 export const assignmentReviewSystem=[
@@ -42,12 +42,18 @@ const item=z.strictObject({
  return q.type!=='排序题'||!!q.options&&q.options.length<=10;
 });
 const unique=items=>new Set(items.map(i=>i.itemId)).size===items.length;
-const questionSchema=z.strictObject({items:z.array(item).min(1).max(100).refine(unique)});
+const wrap=row=>z.strictObject({items:z.array(row).min(1).max(100).refine(unique)});
+const questionSchema=wrap(item);
+// Browser-local papers predate campus UUIDs and have opaque IDs such as q1.
+// Keep the campus contract strict; both adapters validate evidence identically.
+const localId=nonblank.min(1).max(128);
+const localQuestionSchema=wrap(item.safeExtend({itemId:localId}));
 // Missing values invalidate a single suggestion, but the association between
 // each response row and exactly one selected question is mandatory.
-const adviceSchema=z.strictObject({items:z.array(z.strictObject({
+const adviceRow=z.strictObject({
  itemId:z.uuid(),score:z.number().nullable().optional(),reason:text.optional(),evidence:text.optional(),feedback:text.optional()
-})).min(1).max(100).refine(unique)});
+});
+const adviceSchema=wrap(adviceRow),localAdviceSchema=wrap(adviceRow.safeExtend({itemId:localId}));
 
 export function hasObjectiveReference(q){
  // Old free-text blanks have no reliable mapping between blanks and answers.
@@ -56,7 +62,7 @@ export function hasObjectiveReference(q){
 
 export function assignmentReviewItems(work){
  const student={id:work.studentId,name:work.studentName};
- const mask=value=>maskStudentDetails(maskStudentContacts(value),student,1);
+ const mask=value=>maskTeachingText(value,student);
  // Keep the original key order for receipt digests. The renderer and the
  // server share this allowlist, never the paper's private answer keys.
  return work.items.map(q=>({
@@ -110,10 +116,18 @@ export function matchesAssignmentQuestion(work,question){
 
 export function parseAssignmentAdvice(raw,question){
  if(typeof raw!=='string'||raw.length>100000)return null;
- const input=parseAssignmentQuestion(question);
+ return checkedAdvice(raw,parseAssignmentQuestion(question),adviceSchema);
+}
+
+export function parseLocalAssignmentAdvice(raw,question){
+ if(typeof raw!=='string'||raw.length>100000||typeof question!=='string'||teachingQuestionTooLong('批阅',question))return null;
+ return checkedAdvice(raw,parseJson(localQuestionSchema,question),localAdviceSchema,true);
+}
+
+function checkedAdvice(raw,input,schema,requireComplete=false){
  if(!input)return null;
- const advice=parseJson(adviceSchema,raw);
- if(!advice)return null;
+ const advice=parseJson(schema,raw);
+ if(!advice||requireComplete&&advice.items.length!==input.items.length)return null;
  const rows=new Map(advice.items.map(row=>[row.itemId,row]));
  const items=input.items.map(q=>{
   const {itemId,max,answer}=q;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {
- assignmentReviewItems,hasObjectiveReference,matchesAssignmentQuestion,parseAssignmentQuestion,parseAssignmentAdvice,
+ assignmentReviewItems,hasObjectiveReference,matchesAssignmentQuestion,parseAssignmentQuestion,parseAssignmentAdvice,parseLocalAssignmentAdvice,
 } from '../shared/assignment-review.mjs';
 import {assignmentTypes} from '../shared/question-types.ts';
 import {buildPaper,formatItemAnswer,projectAssignmentItems} from '../shared/assignment-rules.ts';
@@ -39,6 +39,16 @@ test('single-character identifiers and fully hidden responses cannot be sent as 
  const [masked]=assignmentReviewItems({...work,studentId:'9',studentName:'甲',items:[{...work.items[0],answer:'甲9'}]});
  assert.equal(masked.answer,'[已隐去][已隐去]');
  assert.equal(parseAssignmentQuestion(encode([masked])),null);
+});
+
+test('ambiguous short student identifiers preserve ordinary math and only redact identity context',()=>{
+ const w={studentId:'1',studentName:'甲',items:[{...work.items[0],question:'甲乙算式 11 + 1',referenceAnswer:'12',answer:'1'},
+  {...work.items[1],options:['甲','乙','1'],answer:'["甲","1"]'},
+  {...work.items[2],answer:'姓名：甲，学号：1，账号: 1；1 + 1 = 2'}]};
+ const [a,b,c]=assignmentReviewItems(w);
+ assert.equal(a.question,'甲乙算式 11 + 1');assert.equal(a.referenceAnswer,'12');assert.equal(a.answer,'1');
+ assert.deepEqual(b.options,['甲','乙','1']);assert.equal(b.answer,'甲、1');
+ assert.equal(c.answer,'姓名：[已隐去]，学号：[已隐去]，账号: [已隐去]；1 + 1 = 2');
 });
 
 test('strictly validate the input and match only ordered subsets of the current paper',()=>{
@@ -259,4 +269,15 @@ test('fixed matching labels and generated separators cannot stand in for a maske
   assert.equal(parseAssignmentAdvice(encode([advice]),encode([row])),null);
   assert.equal(parseAssignmentQuestion(encode([{...row,answer}])),null);
  }
+});
+
+test('local scores bind to opaque IDs and answer evidence; legacy prose or foreign IDs cannot fill a score',()=>{
+ const items=[{...original[0],itemId:'q1',question:'相同题干',answer:'甲的答复'},{
+  ...original[0],itemId:'q2',question:'相同题干',answer:'乙的答复'}];
+ const input=encode(items),a={...one,itemId:'q1',evidence:'甲的答复'},b={...one,itemId:'q2',evidence:'乙的答复',score:10};
+ assert.deepEqual(parseLocalAssignmentAdvice(encode([b,a]),input).items.map(x=>x.score),[a.score,10]);
+ for(const response of ['【第 1 题】建议得分：30',encode([a]),encode([a,a]),encode([a,{...b,itemId:'other'}])])
+  assert.equal(parseLocalAssignmentAdvice(response,input),null);
+ assert.deepEqual(parseLocalAssignmentAdvice(encode([{...a,evidence:'乙的答复'},b]),input).items.map(x=>x.score),[null,10]);
+ assert.equal(parseAssignmentAdvice(encode([a,b]),input),null,'campus IDs remain UUID-only');
 });

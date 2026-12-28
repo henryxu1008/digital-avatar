@@ -30,7 +30,7 @@ try{
  store.works.push({...work,id:919,title:'超长作业',answer:'答'.repeat(12000)+'最后一句'});
  store.works.push({...work,id:920,title:'分项作答复核',items:[
   {id:'q1',type:'简答题',question:'解释定义',answer:'简洁作答',max:40},
-  {id:'q2',type:'材料分析题',question:'从材料中举例',materialText:'课程案例原文',answer:'案例作答',max:60}
+  {id:'q2',type:'材料分析题',question:'解释定义',materialText:'课程案例原文',answer:'案例作答',max:60}
  ]});
  page.on('pageerror',e=>errors.push(e.message));
  page.on('dialog',d=>d.accept());
@@ -41,8 +41,9 @@ try{
    const b=req.postDataJSON();calls.push(b);
    if(b.action==='course-ai-status')return route.fulfill({json:{config:{modelId:model.id,model:model.name,revision:1,enabled:true,inputRate:'1',outputRate:'2'}}});
    if(b.action==='course-ai-teaching')return route.fulfill({json:{model:model.name,inputTokens:100,outputTokens:50,points:0.2,
-    text:JSON.stringify({answer:JSON.parse(b.input).question.includes('分项作答复核')?
-      '【第 1 题】\n建议得分：40 / 40\n评语草稿：正确\n【第 2 题】\n建议得分：30 / 60\n评语草稿：请补充论据\n【批阅汇总】\n建议总分：70 / 100':'合成批阅反馈',sources:[1]})}});
+    text:JSON.stringify({answer:JSON.parse(b.input).question.includes('"itemId":"q1"')?
+      JSON.stringify({items:[{itemId:'q2',score:30,reason:'举例',evidence:'案例作答',feedback:'请补充论据'},
+       {itemId:'q1',score:40,reason:'完整',evidence:'简洁作答',feedback:'正确'}]}):'合成批阅反馈',sources:[1]})}});
   }
   if(url.pathname.startsWith('/api/')||req.method()!=='GET')return route.abort();
   return route.continue();

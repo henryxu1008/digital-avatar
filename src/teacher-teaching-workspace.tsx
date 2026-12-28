@@ -30,7 +30,9 @@ import {teachingIntent} from '../shared/teaching-format.mjs';
 import type {PrepDraftContext,TeachingContinuationContext,TeachingCoverageScope,TeachingQuiz,TeachingResult} from './teaching-intelligence';
 import {isCalculationAnswer} from '../shared/question-types';
 import {teacherQuestions,saveQuestion,sharedQuizMaterials} from './course-quiz';
-import {gradeAssignmentItems,formatItemAnswer,type ItemGrade} from './assignment-items';
+import {assignmentReviewItems,assignmentReviewSystem,parseLocalAssignmentAdvice} from '../shared/assignment-review.mjs';
+import {maskTeachingText} from '../shared/review-input';
+import {gradeAssignmentItems,type ItemGrade} from './assignment-items';
 import {quizTypes,quizType} from './course-quiz';
 import type {QuizInput,QuizType} from './course-quiz';
 import {resolveModelRoute} from './model-routing';
@@ -163,7 +165,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
  const classPickerRef=useRef<HTMLDivElement>(null);
  const [feedback,setFeedback]=useState('');
  const [reviewWorkId,setReviewWorkId]=useState<number|undefined>(),[reviewContextQuestion,setReviewContextQuestion]=useState<string|undefined>(),[reviewQueueOpen,setReviewQueueOpen]=useState(false);
- const [aiReviewDraft,setAIReviewDraft]=useState<{workId:number;sourceTime:number;grades:Record<string,{score:string;comment:string}>;overallComment:string}|null>(null);
+ const [aiReviewDraft,setAIReviewDraft]=useState<{workId:number;sourceTime:number;input:string;grades:Record<string,{score:string;comment:string}>;overallComment:string}|null>(null);
  const [reviewBatch,setReviewBatch]=useState<{status:'idle'|'running'|'paused'|'done';total:number;completed:number;currentWorkId?:number}>({status:'idle',total:0,completed:0});
  const [interventionDraft,setInterventionDraft]=useState<{courseId:number;studentId:string;kind:'复习资料'|'定向答疑';material:string;message:string;point:string}|null>(null);
  const reviewBatchStopRef=useRef(false);
@@ -603,43 +605,16 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   setStudyInsightDraft(undefined);setStudyInsightRefreshNeeded(false);studyInsightContextRef.current={data:insight.data,target:targetMeta};setMode('学情分析');setAIReviewMode(false);setQuestion(insight.prompt);setFeedback(`已填入${studyInsightTarget==='student'?'个人':'班级'}学情分析要求；匿名统计会随请求单独提交，不会堆在输入框里。检查指令后发送即可。`);setToolsOpen(false);setStudyInsightOpen(false);
   requestAnimationFrame(()=>{questionRef.current?.scrollIntoView({behavior:'smooth',block:'center'});questionRef.current?.focus()});
  }
+ function reviewInput(work:Work){
+  const student={id:work.studentId,name:store.users.find(u=>u.id===work.studentId)?.name??''};
+  if(!work.items?.length)return {student,input:''};
+  return {student,input:JSON.stringify({items:assignmentReviewItems({studentId:student.id,studentName:student.name,items:work.items})})};
+ }
  function buildWorkReviewPrompt(work:Work){
-  const answers=work.items?.length?work.items.map((item,index)=>[
-   `【输入题目 ${index+1}】`,
-   `题型：${item.type}`,
-   `题目原文：${item.question}`,
-   `满分：${item.max} 分`,
-   item.options?.length?`选项：\n${item.options.map((option,optionIndex)=>`${String.fromCharCode(65+optionIndex)}. ${option}`).join('\n')}`:'',
-   item.materialText?'材料：'+item.materialText:'',
-   item.matchingLeft?.length?'左列：'+item.matchingLeft.join('、'):'',
-   item.matchingRight?.length?'右列：'+item.matchingRight.join('、'):'',
-   item.referenceAnswer?`教师参考答案：${item.referenceAnswer}`:'教师参考答案：未提供',
-   `学生作答：${formatItemAnswer(item,item.answer)||'（未作答）'}`
-  ].filter(Boolean).join('\n')).join('\n\n'):`【输入题目 1】\n题型：作答题\n题目原文：${work.question}\n满分：100 分\n教师参考答案：${work.referenceAnswer||'未提供'}\n学生作答：${work.answer||'（未作答）'}`;
-  const workCourse=courses.find(c=>c.id===work.courseId);
-  return `你是教师的作业批阅助手。请依据每道题的题型、题目、满分、教师参考答案（若有）、学生作答以及已选课程资料，给出可供教师复核的批阅建议。
-
-【输出格式必须严格遵守】
-不要写开场白，不要把多题合并点评，不要把学生作答、参考答案和批阅建议混写。按输入顺序，一题一个区块；每个区块必须完整包含以下字段，字段各占一行：
-【第 N 题】
-题目：原样引用该题题干（可省略选项以外的冗长材料，但不得改题意）
-学生作答：简要复述学生答案；空白作答写“未作答”
-建议得分：数字 / 本题满分
-评分依据：说明得分对应的正确点或扣分点
-遗漏或错误：没有则写“无”
-评语草稿：给学生看的简短、具体反馈
-
-所有题目区块结束后，只输出以下汇总：
-【批阅汇总】
-建议总分：数字 / 总分
-需要教师核实：没有则写“无”；若课程资料无法支持判断，明确指出具体题号和原因，不得猜测。
-
-题号必须与输入顺序一致，不能漏题。选择、判断、填空、匹配和主观题都按各自题型判断；客观题核对答案，主观题按要点给分。分数不能超过本题满分。资料依据不足时该题写“待教师核实”，不要编造依据。仅提供建议，不保存成绩、不发布评语。
-
-课程：${workCourse?.name||course.name}
-作业：${work.title}
-
-${answers}`;
+  const {student,input}=reviewInput(work);
+  if(input)return assignmentReviewSystem+'\n将上述 JSON 文本放在回复的 answer 字段中。\n'+input;
+  // Legacy unstructured responses remain read-only suggestions for a teacher.
+  return maskTeachingText('请给出人工复核用的批阅意见，不自动填分。\n题目：'+work.question+'\n参考答案：'+(work.referenceAnswer||'未提供')+'\n学生作答：'+(work.answer||'（未作答）'),student);
  }
  function loadWorkForAIReview(work:Work|undefined,autoSend=false){
   if(!work){setFeedback('当前课程没有待批阅的作业。');return}
@@ -670,18 +645,18 @@ ${answers}`;
  function submitAIReview(message:import('./identity').CourseChat){
   const workId=message.homeworkWorkId,work=workId===undefined?undefined:scopedState(store,user).works.find(item=>item.id===workId&&item.courseId===course.id&&item.status==='待批阅');
   if(!work){const current=workId===undefined?undefined:store.works.find(item=>item.id===workId);setFeedback(current?.status==='待发布'?'这份作业的批阅已提交，成绩请到「作业与测验」发布。':'这份作业已不在待批阅状态，请到「作业与测验」查看最新记录。');return}
-  const {rows}=reviewSuggestions(work,message.teachingResult?.answer||message.a);
+  const {rows}=reviewSuggestions(work,message.teachingResult?.answer||message.a,message.q);
   const draft:Record<string,{score:string;comment:string}>={};
   for(const {item,score,comment} of rows){
    draft[item.id]={score:score!==''&&Number(score)>=0&&Number(score)<=item.max?score:'',comment:comment.slice(0,2000)};
   }
-  setAIReviewDraft({workId:work.id,sourceTime:message.time,grades:draft,overallComment:''});
+  setAIReviewDraft({workId:work.id,sourceTime:message.time,input:reviewInput(work).input,grades:draft,overallComment:''});
   setFeedback('已在当前页面载入逐题批阅草稿。核对分数与评语后保存，学生端仍不会立即看到成绩。');
  }
  function saveAIReviewDraft(){
   if(!aiReviewDraft)return;
   const work=scopedState(store,user).works.find(item=>item.id===aiReviewDraft.workId&&item.courseId===course.id&&item.status==='待批阅');
-  if(!work?.items?.length){setAIReviewDraft(null);notify('这份作业已变化，请刷新批阅记录后重试。');return}
+  if(!work?.items?.length||reviewInput(work).input!==aiReviewDraft.input){setAIReviewDraft(null);notify('这份作业已变化，请刷新批阅记录后重试。');return}
   const grades:Record<string,ItemGrade>={};
   for(const item of work.items){
    const row=aiReviewDraft.grades[item.id];
@@ -691,31 +666,25 @@ ${answers}`;
   if(next===store){notify('批阅保存失败，请检查作业状态、分值与精度，并为未满分的题目填写扣分评语。');return}
   try{persistEditorStore(next,store);latestStore.current=next;setStore(next);setAIReviewDraft(null);setFeedback('批阅已保存，已进入「待发布」状态。可在作业与测验中发布成绩给学生。');notify('批阅已保存，等待教师发布成绩。')}catch(error){notify(error instanceof Error?error.message:'保存批阅失败，请重试。')}
  }
- function reviewSuggestions(work:Work,answer:string){
-  const items=work.items||[];
-  const questionHeadings=[...answer.matchAll(/^\s*(?:#{1,6}\s*)?(?:【\s*)?(?:第\s*)?(\d+)\s*题(?:\s*】)?\s*$/gm)].map(match=>({number:Number(match[1]),start:match.index??0}));
-  const starts=items.map((item,index)=>questionHeadings.find(heading=>heading.number===index+1)?.start??answer.indexOf(item.question));
-  const extract=(text:string,pattern:RegExp)=>text.match(pattern)?.[1]?.trim()||'';
+ function reviewSuggestions(work:Work,answer:string,sent:string){
+  const items=work.items??[],{input}=reviewInput(work);
+  // Only the exact, still-current structured prompt may populate a draft.
+  // Old prose, altered questions and stale scores stay available for reading.
+  const advice=input&&sent===buildWorkReviewPrompt(work)?parseLocalAssignmentAdvice(answer,input):null;
+  const byId=new Map(advice?.items.map(row=>[row.itemId,row]));
   const rows=items.map((item,index)=>{
-   const start=starts[index],next=starts.slice(index+1).find(position=>position>=0),summary=answer.search(/^\s*(?:#{1,6}\s*)?【?(?:批阅汇总|总体评价|建议总分)/m),endCandidates=[next,summary>=0&&summary>start?summary:undefined].filter((position):position is number=>position!==undefined&&position>start),end=endCandidates.length?Math.min(...endCandidates):answer.length;
-   const segment=start>=0?answer.slice(start,end):'';
-   const studentAnswer=extract(segment,/学生作答\s*[:：]\s*([\s\S]*?)(?=建议得分\s*[:：]|$)/i);
-   const score=extract(segment,/(?:建议得分|建议分)\s*[:：]\s*(\d+(?:\.\d+)?)/i);
-   const rationale=extract(segment,/评分依据\s*[:：]\s*([\s\S]*?)(?=遗漏或错误\s*[:：]|评语(?:草稿)?\s*[:：]|$)/i);
-   const issue=extract(segment,/遗漏或错误\s*[:：]\s*([\s\S]*?)(?=评语(?:草稿)?\s*[:：]|$)/i);
-   const comment=extract(segment,/评语(?:草稿)?\s*[:：]\s*([\s\S]*?)(?=$)/i);
-   return {item,index,studentAnswer,score,rationale,issue,comment};
+   const row=byId.get(item.id);
+   return {item,index,studentAnswer:row?.evidence??'',score:row?.score!=null?String(row.score):'',
+    rationale:row?.reason??'',issue:'',comment:row?.feedback??''};
   });
-  const overall=extract(answer,/建议总分\s*[:：]?\s*([\d.]+(?:\s*分)?)/i);
-  const verifyRaw=extract(answer,/需要教师核实(?:的内容)?\s*[:：]\s*([\s\S]*?)(?=$)/i).replace(/^[-*#\s]+/,'').trim();
-  const verify=/^(?:无|暂无|没有|不需要)(?:[。.!！\s]*)$/i.test(verifyRaw)?'':verifyRaw;
-  return {items,rows,overall,verify};
+  const total=advice&&rows.every(row=>row.score!=='')?rows.reduce((n,row)=>n+Math.round(Number(row.score)*100),0)/100:undefined;
+  return {items,rows,overall:total===undefined?'':String(total),verify:!advice?'请核对原始回复，本次未自动填分。':''};
  }
  function renderAIWorkReview(message:import('./identity').CourseChat){
   const answer=message.teachingResult?.answer||message.a;
   const work=message.homeworkWorkId===undefined?undefined:scopedState(store,user).works.find(item=>item.id===message.homeworkWorkId);
   if(!work)return <ModelTestResponse text={answer} organize/>;
-  const {items,rows,overall,verify}=reviewSuggestions(work,answer);
+  const {items,rows,overall,verify}=reviewSuggestions(work,answer,message.q);
   const student=store.users.find(person=>person.id===work.studentId)?.name||work.studentId;
   return <div className="teach-ai-review-result">
    <header className="teach-ai-review-summary"><div><span>作业批阅建议</span><b>{work.title}</b><small>{student} · {items.length||1} 道题 · 请教师核对后提交</small></div>{overall&&<strong>建议总分 <em>{overall}</em></strong>}</header>

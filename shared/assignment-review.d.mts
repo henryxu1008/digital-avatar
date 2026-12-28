@@ -7,7 +7,8 @@ export type AssignmentAdvice={
 };
 export const assignmentReviewSystem:string;
 export function hasObjectiveReference(item:AssignmentItem):boolean;
-export function assignmentReviewItems(work:WorkDetail):AssignmentReviewItem[];
+export function assignmentReviewItems(work:Pick<WorkDetail,'studentId'|'studentName'|'items'>):AssignmentReviewItem[];
 export function parseAssignmentQuestion(question:string):{items:AssignmentReviewItem[]}|null;
 export function matchesAssignmentQuestion(work:WorkDetail,question:string):boolean;
+export function parseLocalAssignmentAdvice(raw:string,question:string):AssignmentAdvice|null;
 export function parseAssignmentAdvice(raw:string,question:string):AssignmentAdvice|null;

@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {authorizeCourse,inTransaction,lockCourseActivity,normalizeCourseQAQuestion,snapshot} from './db.ts';
 import {readWork} from './read.ts';
 import {homeworkGuidance,projectHomework} from '../../shared/homework-tutor.ts';
-import {maskStudentContacts,maskStudentDetails} from '../../shared/review-input.ts';
+import {maskTeachingText} from '../../shared/review-input.ts';
 import {fail,type Actor} from './context.ts';
 
 type Redis=(command:(string|number)[])=>Promise<unknown>;
@@ -101,10 +101,8 @@ export function courseChat(pool:Pool,issuer:string,redis:Redis){
   };
   const modelInput=await snapshot(pool,async client=>{
    const {work,index,course}=await read(client);
-   // A short numeric account (e.g. "1") is indistinguishable from an
-   // operand. Explicit student-number fields are masked independently.
-   const student={id:/^\d{1,5}$/.test(work.studentId)?'':work.studentId,name:work.studentName};
-   const mask=(v:string)=>maskStudentDetails(maskStudentContacts(v),student);
+   const student={id:work.studentId,name:work.studentName};
+   const mask=(v:string)=>maskTeachingText(v,student);
    const item=projectHomework(work,index,answer)!;
    const {rows}=await client.query<{question:string;answer:string}>(`
     SELECT left(question,300) AS question,left(answer,1000) AS answer FROM teaching.discussions

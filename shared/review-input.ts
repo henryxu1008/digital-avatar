@@ -17,6 +17,21 @@ export function maskStudentDetails(text:string,student?:{id:string;name:string;p
  return text;
 }
 
+// Short identifiers can also be a legitimate operand, option or unit. Mask
+// them in labelled identity fields, not in free-standing mathematical text.
+export function maskTeachingText(value:string,student:{id:string;name:string}){
+ const {id,name}=student;
+ if(id&&name&&(value.trim()===name+id||value.trim()===id+name))return redaction+redaction;
+ let text=maskStudentContacts(value);
+ const esc=(s:string)=>s.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
+ for(const [field,labels] of [[id,'账号|帳號|帐号|账户|用户名|student\\s*id|account(?:\\s*id)?'],
+  [name,'学生姓名|姓名|名字|student\\s*name|name']] as const){
+  if(!field)continue;
+  text=text.replace(new RegExp('((?:'+labels+')\\s*[:：=]?\\s*)'+esc(field),'giu'),'$1'+redaction);
+ }
+ return maskStudentDetails(text,{id:/^\d{1,5}$/.test(id)?'':id,name});
+}
+
 export function maskStudentContacts(value:string){
  // Mask complete addresses first so an account ID in an email cannot leave its domain behind.
  return value
