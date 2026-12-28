@@ -1,13 +1,10 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {readPersistedStore} from './persisted-store.mjs';
-const port=String(42000+Math.floor(Math.random()*10000));
-const origin='http://127.0.0.1:'+port;
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('experiment-workspace'),{origin}=server;
 let browser;
 try {
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  const p=await browser.newPage({viewport:{width:1440,height:900}});
  const btn=name=>p.getByRole('button',{name,exact:true});
@@ -246,4 +243,4 @@ try {
  assert.ok(openBalances.personal.S001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
  assert.ok(openBalances.personal.T001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
  console.log('Experiment workspace browser flow passed');
-} finally {await browser?.close();server.kill()}
+} finally {await browser?.close();await server.close()}
