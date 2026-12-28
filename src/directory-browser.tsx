@@ -34,7 +34,7 @@ async function pageOf(store:Store,user:User,lane:Section,filter:Filter){
 export function pageDirectoryMode(role:User['role'],page:string):DirectoryMode{
  if(role==='管理端')return [
   '运维概览','服务监控','任务与事件','备份与恢复','用户管理','组织管理','用户与权限','课程与班级','官方实验项目','实训统计','记忆治理','技能管理','知识库治理','服务结算',
-  '积分与账务','额度与兑换码','测试数据重置','内容审核','调用与审计','日志与审计','管理员管理','人工受理台','申诉管理',
+  '积分与账务','额度与兑换码','测试数据重置','内容审核','调用与审计','日志与审计','管理员账号','人工受理台','申诉管理',
  ].includes(page)?'admin':'';
  if(page==='个人设置')return 'orgs';
  if(role==='学生端')return '';

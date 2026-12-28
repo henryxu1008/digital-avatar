@@ -1,5 +1,6 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
+import {emptyPersonal} from '../src/identity.ts';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 
@@ -8,15 +9,21 @@ let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),store=seedStore(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ // A small legacy directory mounts everyone and hides missing page dependencies.
+ for(let i=0;i<70;i++)store.orgs.push({id:'branch-'+i,name:'管理分支'+i,parentId:'O00'});
+ store.users.push({...store.users.find(u=>u.id==='A001'),id:'A-PEER',phone:'19900009997',name:'分支管理员',orgId:'branch-69'});
+ store.personal['A-PEER']=emptyPersonal();
  await page.goto(origin);await page.evaluate(store=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')},store);
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('管理员账号'));await page.reload();
  await page.getByRole('heading',{name:'管理员账号'}).waitFor();
+ assert.equal(await page.getByRole('row').filter({hasText:'A-PEER'}).count(),1);
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('用户与权限'));
  await page.getByRole('button',{name:'＋ 添加角色'}).click();
  await page.getByLabel('角色名称').fill('测试角色');
  await page.getByRole('button',{name:'保存权限'}).click();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('管理员账号'));
  await page.getByRole('button',{name:'新增管理员'}).click();const dialog=page.getByRole('dialog',{name:'管理员账号设置'});
+ await dialog.getByRole('combobox',{name:'组织',exact:true}).selectOption('branch-69');
  await dialog.getByLabel('管理员账号').fill('A-TEST');await dialog.getByLabel('姓名').fill('测试管理员');await dialog.getByLabel('测试手机号').fill('19900009998');
  await dialog.getByLabel('登录密码').fill('StrongPassword123');await dialog.getByLabel('确认密码').fill('StrongPassword123');
  await dialog.getByRole('button',{name:'保存'}).click();
