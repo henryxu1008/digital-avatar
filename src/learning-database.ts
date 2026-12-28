@@ -1,6 +1,8 @@
 import {loadDirectory,type DirectoryRequest} from './directory-load.ts';
 import {seedDirectory} from './directory-records.ts';
-import {indexDirectory,verifyDirectory,loadCourseLinks,courseEvidenceKeys} from './directory-index.ts';
+import {updateDirectoryStatistics} from './directory-statistics-store.ts';
+import {classTeacherIds} from './class-teachers.ts';
+import {dirKey,directoryCount,directoryEntry,indexDirectory,verifyDirectory,loadCourseLinks,courseEvidenceKeys} from './directory-index.ts';
 import {accessFor} from './account-records.ts';
 import {resourceRows,mergeCounts,expandResources} from './resource-records.ts';
 import {documentSummary,joinResource,resourceId,tupleOf,recordKey} from './resource-body.ts';
@@ -18,14 +20,14 @@ import {accountChanges,accountView,sharedRoot,ownerTypes,linkedTask,source,resto
 import {useTable,indexHistoryEntry,writeHistory,validateReceipts,archiveRows,StoreConflict} from './history-storage.ts';
 export {learningDB,StoreConflict} from './history-storage.ts';
 import {summarize,reference,type IndexedRow} from './learning-summary.ts';
-import type {Store} from './identity.ts';
+import type {Classroom,Store} from './identity.ts';
 
 // [space] is the revision. [space, string] holds catalog and accounting
 // records. [space, 0, string] holds bodies. Numbers sort before strings in
 // IndexedDB, so even a missed notification cannot hydrate the body range.
 export const catalogPageSize=64,detailPageSize=10;
 export type Cell={key:string;tag:string;value:unknown};
-export type Patch={id:string;sequence?:number;anchors?:[string,string][];items:(Change&{expected:string|null;order?:unknown})[]};
+export type Patch={id:string;sequence?:number;classCourses?:[string,number][];batchDraft?:{actor:string;revision:string};anchors?:[string,string][];items:(Change&{expected:string|null;order?:unknown})[]};
 export type Pointer={version:1|2|3|4|5|6;space:string;pending?:Patch[]};
 type Head={sequence:number;last:string;stage?:string;layout?:2|3|4|5|6};
 function range(space:string){return IDBKeyRange.bound([space],[space,[]])}
@@ -95,6 +97,12 @@ export async function readRecords(space:string,scope?:Access,request?:DirectoryR
     if(scope.courses){
      for(const k of await courseEvidenceKeys(table,space,scope.courses))ranges.push(k);
      await loadCourseLinks(table,space,scope.courses,cells);
+    }
+    // Include historic model calls even after a user left the directory.
+    if(scope.allTokenUsage)ranges.push('tokens:');
+    for(const id of scope.wallets??[]){
+     const suffix=JSON.stringify([id]);
+     ranges.push('wallet:'+suffix,'bank:'+suffix);
     }
     for(const k of cells.keys())if(k.startsWith('dir-personal:')){
      for(const prefix of accounts)ranges.push(prefix+k.slice('dir-personal:'.length));
@@ -259,7 +267,7 @@ export async function upgradeAccounts(old:string,space:string,store:Store,pendin
   }
   if(previous.layout===3)await seedNewDomains(table,space,store,put);
   if(previous.layout!==5)await seedResources(table,space,store);
-  await seedDirectory(table,space,store);
+  await seedDirectory(table,space,store,head.sequence);
  });
  if(pending.length){
   // v5 metadata-only edits point to unchanged bodies. Rebind copies of
@@ -311,10 +319,27 @@ export function values(cells:Map<string,Cell>){
 }
 
 export function patchFor(items:Change[],cells:Map<string,Cell>):Patch{
- return {id:randomId(),items:items.map(item=>{
+ const patch:Patch={id:randomId(),items:items.map(item=>{
   const old=cells.get(item.key);
   return {...item,expected:old?.tag??null,...(/^(tasks|artifacts|usage|catalog|doc-refs):/.test(item.key)?{order:old?.value}:{})};
  })};
+ // Single-instructor handoff rewrites all inherited course assignments.
+ // Bind both the member versions and the set size. A concurrent insert
+ // changes only the relation index, never the classroom's own version.
+ for(const item of items){
+  if(!item.key.startsWith('dir-classes:')||!item.value)continue;
+  const previous=cells.get(item.key);
+  if(!previous)continue;
+  const old=directoryEntry(previous).row as Classroom;
+  const before=classTeacherIds(old),after=classTeacherIds((item.value as {row:Classroom}).row);
+  if(before.length!==1||after.length!==1||before[0]===after[0])continue;
+  let n=0;
+  for(const c of cells.values())if(c.key.startsWith('dir-courses:')&&directoryEntry(c).row.classId===old.id){
+   (patch.anchors??=[]).push([c.key,c.tag]);n++;
+  }
+  (patch.classCourses??=[]).push([old.id,n]);
+ }
+ return patch;
 }
 export function applyPatch(cells:Map<string,Cell>,patch:Patch){
  for(const {key,value} of patch.items){
@@ -410,9 +435,24 @@ export async function transact(space:string,patches:Patch[],guard:()=>void,store
    for(const patch of patches.slice(from)){
     if(!patch.id||!Array.isArray(patch.items)||patch.sequence!==undefined&&patch.sequence!==head.sequence)throw new StoreConflict();
     const batches=new Set<string>();
-    for(const [key,tag] of patch.anchors??[]){
-     const anchor=await promisifyRequest<Cell|undefined>(table.get([space,key]));
-     if(!anchor||anchor.tag!==tag)throw new StoreConflict();
+    if(patch.batchDraft){
+     // The selection and the receipt share the entity transaction. An
+     // aborted attempt must leave the exact same draft available to retry.
+     const {actor,revision}=patch.batchDraft;
+     const key=[space,13,'user-batch',actor];
+     const draft=await promisifyRequest<{revision:string}|undefined>(table.get(key));
+     if(!revision||draft?.revision!==revision||!patch.anchors?.some(([k])=>k===dirKey('users',actor)))throw new StoreConflict();
+     table.delete(key);
+    }
+    for(const [id,count] of patch.classCourses??[]){
+     if(await directoryCount(table,space,'courses',{by:'classId',value:id})!==count)throw new StoreConflict();
+    }
+    const anchors=patch.anchors??[];
+    for(let i=0;i<anchors.length;i+=catalogPageSize){
+     await Promise.all(anchors.slice(i,i+catalogPageSize).map(async([key,tag])=>{
+      const anchor=await promisifyRequest<Cell|undefined>(table.get([space,key]));
+      if(!anchor||anchor.tag!==tag)throw new StoreConflict();
+     }));
     }
     const directory:{cell:Cell;old?:Cell}[]=[];
     const addedReferences=new Set<number|string>();
@@ -439,7 +479,9 @@ export async function transact(space:string,patches:Patch[],guard:()=>void,store
      }
     }
     if(directory.length||addedReferences.size)await verifyDirectory(table,space,directory,addedReferences);
+    await updateDirectoryStatistics(table,space,directory,head.sequence);
     await verifyResources(table,space,patch,store,guard);
+    guard();
     head.sequence++;head.last=patch.id;
     table.put(head,[space]);
    }

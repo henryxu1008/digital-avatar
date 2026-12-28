@@ -1,4 +1,7 @@
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
+import {useRead} from './artifact-reader';
+import {directoryState} from './directory-state';
+import {readAdministratorLinks} from './directory-statistics';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
 import {isFull,activeUser} from './identity';
@@ -18,17 +21,19 @@ function RoleIcon(){return <svg viewBox="0 0 24 24" fill="none" aria-hidden="tru
 
 export function AdminRolesPanel({store,user,setStore,notify}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void}){
  const roles=store.adminRoles||[],full=isFull(activeUser(store,user.id)||{...user,status:'停用'});
- const legacyCount=store.users.filter(u=>u.role==='管理端'&&!u.adminRoleId&&u.access==='受限管理').length;
+ const partial=full&&directoryState(store)?.partial;
+ const stats=useRead(useMemo(()=>partial?(signal:AbortSignal)=>readAdministratorLinks(store,user,signal):undefined,[store,user.id,partial]));
+ const legacyCount=partial?stats.data?.counts.get(legacyId):store.users.filter(u=>u.role==='管理端'&&!u.adminRoleId&&u.access==='受限管理').length;
  const [selected,select]=useState(roles[0]?.id||(full?systemId:legacyId)),[draft,setDraft]=useState<AdminRole|null>(roles[0]?{...roles[0],pages:rolePages(roles[0])}:null);
  const [query,setQuery]=useState(''),[expanded,setExpanded]=useState<string[]>([]),[historyOpen,setHistoryOpen]=useState(false);
  const current=roles.find(r=>r.id===selected),groups=sidebarFor('管理端');
  const dirty=!!draft&&(current?signature(draft)!==signature(current):!!draft.name.trim()||draft.groups.length>0||!draft.enabled);
- const linkedCount=(id:string)=>store.users.filter(u=>u.role==='管理端'&&(id===systemId?!u.adminRoleId&&u.access==='完整管理':id===legacyId?!u.adminRoleId&&u.access==='受限管理':u.adminRoleId===id)).length;
+ const linkedCount=(id:string)=>partial?(stats.data?.counts.get(id)??0):store.users.filter(u=>u.role==='管理端'&&(id===systemId?!u.adminRoleId&&u.access==='完整管理':id===legacyId?!u.adminRoleId&&u.access==='受限管理':u.adminRoleId===id)).length;
  function resetView(){setQuery('');setExpanded([])}
  function choose(id:string){if(dirty&&!window.confirm(translate('放弃尚未保存的角色修改？')))return;select(id);const role=roles.find(r=>r.id===id);setDraft(role?{...role,pages:rolePages(role)}:null);resetView()}
  function create(){if(dirty&&!window.confirm(translate('放弃尚未保存的角色修改？')))return;const role:AdminRole={id:'R-'+crypto.randomUUID().toUpperCase(),name:'',groups:[],pages:[],enabled:true};select(role.id);setDraft(role);resetView()}
  function save(){
-  if(!draft)return;
+  if(!draft||partial&&!stats.data)return;
   const linked=linkedCount(draft.id);
   if(current&&linked>0&&(!draft.enabled||JSON.stringify([...rolePages(draft)].sort())!==JSON.stringify([...rolePages(current)].sort()))&&!window.confirm(getLanguage()==='en'?`This affects ${linked} assigned accounts. Save changes?`:`此修改将同步影响关联的 ${linked} 个账号，确定保存？`))return;
   const next=saveAdminRole(store,user,draft);
@@ -41,7 +46,9 @@ export function AdminRolesPanel({store,user,setStore,notify}:{store:Store;user:U
  const roleName=draft?.name||(!draft?(selected===systemId?translate('系统管理员'):translate('历史查看角色')):translate('新角色'));
  const term=query.trim().toLowerCase();
  const visibleGroups=groups.filter(g=>!term||[g.title,translate(g.title),...g.pages.flatMap(p=>[p.title,translate(adminPageLabel(p.title))])].join(' ').toLowerCase().includes(term));
- const audits=store.audits.filter(a=>a.action.includes('管理员角色')).slice(0,20);
+ if(stats.error)return <p role="alert">{stats.error} <button onClick={stats.retry}>重试</button></p>;
+ if(stats.loading)return <p role="status">正在读取目录…</p>;
+ const audits=stats.data?.audits??store.audits.filter(a=>a.action.includes('管理员角色')).slice(0,20);
  return <div className="role-center">
   <div className="heading"><div><h1>角色与权限</h1><p>创建管理员角色，勾选可管理的菜单，随后在管理员账号中绑定。</p></div>{full&&<button className="primary role-create" onClick={create}>＋ 添加角色</button>}</div>
   <div className="role-center-layout">
@@ -74,6 +81,6 @@ export function AdminRolesPanel({store,user,setStore,notify}:{store:Store;user:U
    </section>
   </div>
   {full&&<section className="role-history"><button className="role-history-toggle" aria-expanded={historyOpen} onClick={()=>setHistoryOpen(!historyOpen)}><span>角色变更记录</span><Chevron open={historyOpen}/></button>
-   {historyOpen&&<div className="role-history-content">{audits.length?audits.map(a=><p key={a.id}>{new Date(a.time).toLocaleString()} · {store.users.find(u=>u.id===a.actorId)?.name||a.actorId} · {a.action}</p>):<p>暂无角色变更记录。</p>}</div>}</section>}
+   {historyOpen&&<div className="role-history-content">{audits.length?audits.map(a=><p key={a.id}>{new Date(a.time).toLocaleString()} · {stats.data?.names.get(a.actorId)||store.users.find(u=>u.id===a.actorId)?.name||a.actorId} · {a.action}</p>):<p>暂无角色变更记录。</p>}</div>}</section>}
  </div>;
 }

@@ -1,15 +1,13 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seed} from './legacy-demo-store.ts';
 import {emptyPersonal,SESSION_KEY,STORE_KEY} from '../src/identity.ts';
 import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
 
-const origin='http://127.0.0.1:4241';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4241','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('teacher-course-credit'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  let s=seed();const student=s.users.find(u=>u.id==='S001');s.users.push({...student,id:'S-COURSE',name:'测试学生',studentNumber:'2026000999'});s.personal['S-COURSE']=emptyPersonal();s.classes.find(c=>c.id==='C01').studentIds.push('S-COURSE');s.courseGrantBudgets=[{courseId:1,monthlyLimit:0,updatedAt:new Date().toISOString()}];
  s.users.push({...student,id:'S-THIRD',name:'三班学生',phone:'19900008888',studentNumber:'2026000888'});s.personal['S-THIRD']=emptyPersonal();
  s.classes.push({...s.classes.find(c=>c.id==='C01'),id:'C03',name:'三班',studentIds:['S001','S-THIRD']});
@@ -81,5 +79,5 @@ try{
  await p.getByRole('button',{name:'查看明细'}).first().click();
  await p.getByRole('dialog',{name:'发放明细'}).getByRole('button',{name:'关闭'}).click();
  assert.deepEqual(errors,[]);console.log('Teacher course credit browser flow passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await server.close()}
 

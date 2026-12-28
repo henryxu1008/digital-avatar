@@ -1,21 +1,22 @@
-import {spawn} from 'node:child_process';
+import {openDemoPage,startDemoServer} from './demo-vite.mjs';
+import {STORE_KEY,SESSION_KEY} from '../src/identity.ts';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 
-const origin='http://127.0.0.1:4241';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4241','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('finance-navigation'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto(origin);
- await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},legacySeedStore());
- async function open(title){await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent(title));await page.reload()}
- await open('积分账户');
- await page.getByRole('heading',{name:'积分账户',exact:true}).waitFor();
+ await page.addInitScript(key=>{if(sessionStorage.getItem(key)===null)sessionStorage.setItem(key,'A001')},SESSION_KEY);
+ async function open(title){
+  await page.evaluate(url=>history.replaceState(null,'',url),origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent(title));
+  await page.reload();
+ }
+ await openDemoPage(page,origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('积分账户'),
+  page.getByRole('heading',{name:'积分账户',exact:true}),{key:STORE_KEY,store:legacySeedStore()});
  await page.getByRole('button',{name:'积分流水',exact:true}).click();
  await page.getByPlaceholder('姓名、账号或业务').waitFor();
  await page.getByRole('button',{name:'查看详情',exact:true}).first().click();
@@ -43,4 +44,4 @@ try{
  await page.getByRole('heading',{name:'服务结算',exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('积分与账务导航检查通过');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

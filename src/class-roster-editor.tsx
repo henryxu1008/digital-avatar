@@ -7,7 +7,7 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {ProfilePhoto} from './profile-photo-field';
 import './class-roster-editor.css';
 
-function downloadRosterTemplate(){
+export function downloadRosterTemplate(){
  const url=URL.createObjectURL(new Blob(['\uFEFF学号\r\n'],{type:'text/csv;charset=utf-8'}));
  const link=document.createElement('a');link.href=url;link.download='班级学生名单模板.csv';
  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);

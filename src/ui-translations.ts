@@ -1,4 +1,83 @@
 export const extraTranslations=`
+查看直属班级|View direct classes
+查看直属用户|View direct members
+组织详情|Organization details
+授权教师人次|Instructor assignments
+授权学生人次|Student memberships
+全部管理范围|All access levels
+管理范围筛选|Filter by access level
+取消本页|Deselect this page
+已恢复上次批量选择，请核对后再提交。|Your selection was restored. Review it before submitting.
+已更新账号数|Accounts updated
+批量停用|Disable selected accounts
+批量启用|Enable selected accounts
+批量操作未确认，请重新载入选择并核对记录。|The batch was not confirmed. Reload your selection and check the records.
+批量管理用户|Manage selected users
+批量转入组织|Move selected users
+批量选择账号|Select accounts
+本批次已完成，无需重复提交。|This batch is already complete.
+查看已选账号|View selected accounts
+每批最多选择 500 个账号。|Select up to 500 accounts at a time.
+目录或批量选择已变化，请重新载入并核对。|The directory or selection changed. Reload and review it.
+确认批量操作|Confirm changes
+跨页已选|Selected across pages
+返回调整|Edit selection
+重新载入选择|Reload selection
+· 共|· Total
+学生选择列表|Select students
+已选学生|Selected students
+已选教师|Selected teachers
+授课教师列表|Course instructors
+没有匹配的记录|No matching records
+选择授课教师|Select instructors
+下载名单模板（CSV）|Download roster template (CSV)
+保存名单|Save roster
+分配授课教师|Assign instructors
+加入待保存名单|Add to draft roster
+可添加|Eligible
+学生名单|Student roster
+批量名单尚未加入待保存名单。确定忽略批量输入并保存当前名单？|The import has not been applied. Ignore it and save the current roster?
+批量添加学生|Import students
+放弃尚未保存的学生名单修改？|Discard unsaved roster changes?
+校验名单|Validate roster
+每行填写学号、账号或手机号，可读取 UTF-8 文本或 CSV 首列。一次最多 500 行。|Enter one student number, account ID or phone number per line. Import up to 500 rows from UTF-8 text or the first column of a CSV file.
+管理学生|Manage students
+行 ·|rows ·
+行。|rows.
+行，需处理|rows. Needs review
+读取文本文件|Read text file
+上级组织|Parent organization
+下级组织|Child organizations
+人 · 学生|· Students
+关联用户|Linked users
+删除班级|Delete class
+名称 / 编号|Name / ID
+姓名 / 账号|Name / account
+当前账号无权管理该目录。|This account cannot manage this directory.
+搜索访客|Search visitors
+查看班级|View class
+注册时间从新到旧|Newest registrations first
+注册时间从旧到新|Oldest registrations first
+状态筛选|Filter by status
+组织 / 手机号|Organization / phone
+编辑班级|Edit class
+角色 / 编号|Role / ID
+访客排序|Sort visitors
+返回上一级|Back to previous level
+重新加载将放弃本次修改，是否继续？|Reload and discard your changes?
+· 停用|· Disabled
+· 授权学生人次|· Student memberships
+· 管理员|· Administrators
+全校统计|School statistics
+班级总数|Total classes
+用户总数|Total users
+课程总数|Total courses
+课程组|Course groups
+目标组织编号|Destination organization ID
+目录读取失败，请重试。|Cannot load the directory. Try again.
+当前记录已删除或不可访问，请关闭窗口。|This record was deleted or is inaccessible. Close this window.
+姓名或联系方式|Name or contact details
+指定教师账号|Assigned instructor ID
 课程测试数据已重置。|Course test data has been reset.
 此记录已更新，请关闭后重新编辑，避免覆盖新内容。|This record has changed. Close and reopen it before editing to avoid overwriting the latest changes.
 索引已重建|Index rebuilt

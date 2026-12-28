@@ -6,6 +6,7 @@ import {classTeacherIds} from './class-teachers.ts';
 import {directoryEntry,dirKey,directoryPage,maxDirectoryCourseId,type Lane} from './directory-index.ts';
 import {directoryLanes,directoryView} from './directory-records.ts';
 import {StoreConflict} from './history-storage.ts';
+import {canManageAdminPage} from './admin-roles.ts';
 import {courseLists} from './resource-fields.ts';
 
 export type DirectoryRequest={root:Store;actor:string|null;mode?:DirectoryMode};
@@ -29,9 +30,7 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
  const user=actor?await get('users',actor) as User|undefined:undefined;
  const enabled=user?.status==='启用'?user:undefined;
  const mode=enabled?request.mode??'':'';
- const expanded=mode==='admin'&&enabled?.role==='管理端';
- const partial=!small&&!expanded;
- const large=partial&&enabled?.role==='管理端'&&await promisifyRequest(table.count(range))>4096;
+ const partial=!small;
  if(!partial){
   let start:IDBValidKey=[space,'dir-'];
   for(;;){
@@ -43,21 +42,73 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
  }else{
   const owners=new Set<string>(),orgs=new Set(['O00']);
   if(enabled)owners.add(enabled.id);
-  const related=async(lane:Lane,by:string,value:string|number,visit:(cell:Cell)=>void)=>{
+  const related=async(lane:Lane,by?:string,value?:string|number,visit?:(cell:Cell)=>void)=>{
    let after:IDBValidKey|undefined;
    do{
     const page:Awaited<ReturnType<typeof directoryPage>>=await directoryPage(table,space,lane,{by,value,after,limit:63});
-    for(const cell of page.cells){cells.set(cell.key,cell);visit(cell)}
+    for(const cell of page.cells){cells.set(cell.key,cell);visit?.(cell)}
     after=page.after;
    }while(after);
   };
-  if(mode==='orgs'){
-   let after:IDBValidKey|undefined;
-   do{
-    const page:Awaited<ReturnType<typeof directoryPage>>=await directoryPage(table,space,'orgs',{limit:63,after});
-    for(const cell of page.cells)cells.set(cell.key,cell);
-    after=page.after;
-   }while(after);
+  if(mode==='orgs'&&enabled?.role!=='管理端')await related('orgs');
+  if(enabled?.role==='管理端'){
+   const principal={...root,users:[enabled]};
+   const allow=(...pages:string[])=>pages.some(p=>canManageAdminPage(principal,enabled,p));
+   const contacts=new Set<string>();
+   // These readers do not need the general management directory. Each
+   // retains its own prerequisites, never all lanes and all accounts.
+   if(mode==='reviews'&&allow('实训统计')&&allow('官方实验项目')){
+    const assignments=new Map(root.experimentAssignments?.map(a=>[a.id,a]));
+    const courses=new Set<number>();
+    for(const r of root.experimentRuns??[])if(r.status==='待平台终验'){
+     const assignment=assignments.get(r.assignmentId);
+     owners.add(r.studentId);
+     if(!assignment)continue;
+     owners.add(assignment.teacherId);
+     if(assignment.courseId!==undefined)courses.add(assignment.courseId);
+     if(r.courseId!==undefined)courses.add(r.courseId);
+    }
+    for(const r of root.selfExperimentRuns??[])if(r.status==='待平台终验')owners.add(r.studentId);
+    for(const id of courses){
+     const c=await get('courses',id) as Course|undefined;
+     if(c)await get('classes',c.classId);
+    }
+   }
+   if(mode==='memory'&&allow('记忆治理')){
+    await related('classes',undefined,undefined,c=>{
+     for(const id of (directoryEntry(c).row as Classroom).studentIds)owners.add(id);
+    });
+    const [last]= (await directoryPage(table,space,'audits',{limit:1})).cells;
+    if(last)cells.set(last.key,last);
+   }
+   if(mode==='appeals'&&allow('申诉管理'))for(const item of root.feedbackCases??[])owners.add(item.ownerId);
+   if(mode==='support'&&allow('人工受理台')||mode==='backup'&&allow('备份与恢复')){
+    if(mode==='support')await related('users','role','管理端');
+    for(const ticket of root.supportTickets??[]){
+     contacts.add(ticket.ownerId);
+     if(ticket.handlerId)contacts.add(ticket.handlerId);
+     if(mode==='support'&&ticket.courseId!==undefined)await get('courses',ticket.courseId);
+    }
+    if(mode==='backup')await related('courses');
+   }
+   if(mode==='audit'&&allow('运维概览','服务监控','任务与事件','调用与审计','日志与审计')||mode==='backup'&&allow('备份与恢复')){
+    await related('audits',undefined,undefined,c=>contacts.add(String(directoryEntry(c).row.actorId)));
+   }
+   if(mode==='reset'&&allow('测试数据重置')){
+    for(const lane of courseLists)await related(lane);
+    await related('personal');
+   }
+   if(mode==='finance'&&allow('积分与账务','对账管理')||mode==='distribution'&&allow('额度与兑换码')||mode==='settlement'&&allow('服务结算')){
+    await related('users','role','教师端');
+    await related('users','role','学生端');
+    if(mode==='distribution'){
+     await related('classes');
+     await related('orgs');
+     await related('users','role','管理端');
+    }
+   }
+   const ids=Array.from(contacts);
+   for(let i=0;i<ids.length;i+=64)await Promise.all(ids.slice(i,i+64).map(id=>get('users',id)));
   }
   if(enabled){
    for(const room of root.discussionRooms??[])if(room.ownerId===enabled.id||room.studentIds.includes(enabled.id)){
@@ -118,7 +169,7 @@ export async function loadDirectory(table:IDBObjectStore,space:string,cells:Map<
    if(org?.parentId)orgs.add(org.parentId);
   }
  }
- return directoryView(root,cells,{partial,mode,highest,large});
+ return directoryView(root,cells,{partial,mode,highest});
 }
 
 export function courseRanges(store:Store){

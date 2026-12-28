@@ -48,7 +48,9 @@ export function resourceAccess(s:Store,actor:string|null,links:Set<string>){
  if(user){
   for(const kind of ['note','memory','base','entry'])prefixes.push(prefix(kind,user.id));
   prefixes.push(key('settings',user.id));
-  for(const u of memoryGovernanceStudents(s,user))prefixes.push(prefix('memory',u.id));
+  if(!directoryState(s)?.partial||directoryState(s)?.mode==='memory'){
+   for(const u of memoryGovernanceStudents(s,user))prefixes.push(prefix('memory',u.id));
+  }
  }
  for(const grant of knowledgeLinks(s,actor??undefined)){
   links.add(key('base',grant.owner,grant.baseId));

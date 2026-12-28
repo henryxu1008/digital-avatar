@@ -1,12 +1,10 @@
 
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const port=String(42000+Math.floor(Math.random()*10000)),origin='http://127.0.0.1:'+port;
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('independent-experiment'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const p=await browser.newPage({viewport:{width:1440,height:900}});
  const button=name=>p.getByRole('button',{name,exact:true});
  await p.goto(origin);
@@ -56,4 +54,4 @@ try{
  assert.equal(assignment.courseId,undefined);
  assert.equal(state.experimentRuns.find(r=>r.assignmentId===assignment.id).status,'已验收');
  console.log('Independent experiment browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

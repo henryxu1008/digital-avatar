@@ -23,6 +23,7 @@ try{
   await page.evaluate(async({key,session})=>{
    Object.assign(window,{key,session,
     repo:await import('/src/local-persistence.ts'),ids:await import('/src/identity.ts'),
+    manager:await import('/src/directory-management.ts'),stats:await import('/src/directory-statistics.ts'),
     dir:await import('/src/directory-index.ts'),db:await import('/src/history-storage.ts'),
     records:await import('/src/learning-database.ts'),engine:await import('/src/credit-automation-engine.ts'),routes:await import('/src/app-routes.ts')});
    window.openAs=async actor=>{
@@ -52,7 +53,7 @@ try{
   for(let i=0;i<n;i++){
    const id='student-'+i,orgId='org-'+i,classId='class-'+i;
    store.orgs.push({id:orgId,name:'专业'+i,parentId:'O00'});
-   store.users.push({id,name:'成员'+i,orgId,role:'学生端',phone:'phone-'+i,access:'普通',status:'启用'});
+   store.users.push({id,name:'成员'+i,orgId,role:'学生端',phone:i===n-2?'19900008666':'phone-'+i,access:'普通',status:'启用'});
    store.classes.push({id:classId,orgId,name:'教学班'+i,teacherId:'',studentIds:[id]});
    store.courses.push({id:100+i,classId,courseGroupId:'g-'+i,name:'专属课程'+i,teacher:'',materials:[],welcome:'',thinking:false,search:false});
    if(i===n-1)store.users.at(-1).createdAt=new Date().toISOString();
@@ -81,11 +82,19 @@ try{
   const id='student-'+(n-1),signedOut=await openAs(null);
   const candidate=await repo.loginDirectory(signedOut,'phone','phone-'+(n-1));
   const mine=await choose(id),student=await choose('S001'),teacher=await choose('T001'),admin=await choose('A001');
-  return {id:candidate.users[0].id,course:mine.courses[0].id,org:mine.classes[0].orgId,
+  const actor=ids.activeUser(admin,'A001'),first=await manager.queryDirectory(admin,actor,'users');
+  const last=await manager.queryDirectory(admin,actor,'users',{by:'orgId',value:'org-'+(n-1)});
+  const summary=await stats.readDirectoryStatistics(admin,actor);
+  const practice=await repo.selectProjectAccount('A001','reviews');
+  return {page:first.rows.length,last:last.rows[0].id,users:summary.users,classes:summary.classes,courses:summary.courses,
+   practice:[practice.courses.length,practice.classes.length,Object.keys(practice.personal).length],
+   id:candidate.users[0].id,course:mine.courses[0].id,org:mine.classes[0].orgId,
    allowed:ids.courseIds(mine,ids.activeUser(mine,id)),max,received,
    mounts:[mine,student,teacher,admin].map(s=>[s.users.length,s.classes.length,s.orgs.length,s.courses.length,Object.keys(s.personal).length]),
    crossed:[student,teacher,admin].some(s=>s.personal[id]||s.courses.some(c=>c.id===n+99))};
  },count);
+ assert.equal(reads.page,24);assert.equal(reads.last,reads.id);
+ assert.ok(reads.users>=count&&reads.courses>=count&&reads.classes>=count&&reads.practice.every(n=>n<20));
  assert.equal(reads.id,'student-'+(count-1));assert.equal(reads.course,count+99);assert.equal(reads.org,'org-'+(count-1));
  assert.deepEqual(reads.allowed,[count+99]);assert.equal(reads.crossed,false);
  assert.ok(reads.max<=64&&reads.received<1200&&reads.mounts.flat().every(n=>n<20),JSON.stringify(reads));
@@ -93,7 +102,8 @@ try{
  const ui=await ctx.newPage();
  await ui.addInitScript(key=>sessionStorage.setItem(key,'A001'),SESSION_KEY);
  await ui.goto(origin+await b.evaluate(()=>routes.workspaceHref('管理端','用户管理')));
- await ui.getByRole('button',{name:'载入完整目录进行管理'}).waitFor();
+ await ui.getByRole('button',{name:'下一页',exact:true}).waitFor();
+ assert.equal(await ui.getByRole('button',{name:'载入完整目录进行管理'}).count(),0);
  await ui.getByRole('button',{name:'下一页',exact:true}).click();
  await ui.getByText('成员24',{exact:true}).waitFor();
  await ui.getByLabel('查询值').fill('org-'+(count-1));
@@ -128,7 +138,33 @@ try{
  });
  assert.equal(recovered.actions,3);assert.ok(recovered.visible<20);
  assert.equal(recovered.course,count+100);
+ // Editing a record from a distant page may race another administrator.
+ // Old tags cannot overwrite the winner. Neither page mounts its profile.
+ const loadDraft=p=>p.evaluate(async id=>{
+  const s=await openAs('A001'),user=ids.activeUser(s,'A001');
+  window.draft=await manager.readDirectoryItem(s,user,'users',id);
+  return [draft.row.id,Object.hasOwn(s.personal,id)];
+ },'student-'+(count-2));
+ const drafts=await Promise.all([a,b].map(loadDraft));
+ assert.deepEqual(drafts,[['student-'+(count-2),false],['student-'+(count-2),false]]);
+ const edit=(p,name)=>p.evaluate(async name=>{
+  const s=repo.currentProject();
+  try{
+   await manager.applyDirectory(s,ids.activeUser(s,'A001'),{lane:'users',expected:draft.tag,row:{...draft.row,name,status:'停用'}});
+   return 'ok';
+  }catch(e){if(e instanceof db.StoreConflict)return 'conflict';throw e}
+ },name);
+ const edited=await Promise.all([edit(a,'甲获准'),edit(b,'乙获准')]);
+ assert.deepEqual([...edited].sort(),['conflict','ok']);
  await ctx.setOffline(false);
+ const winner=await b.evaluate(async id=>{
+  const s=await openAs('A001'),user=ids.activeUser(s,'A001');
+  const saved=await manager.readDirectoryItem(s,user,'users',id);
+  const summary=await stats.readDirectoryStatistics(s,user);
+  return [saved.row.name,saved.row.status,summary.users,s.users.length];
+ },'student-'+(count-2));
+ assert.deepEqual(winner.slice(0,3),[edited[0]==='ok'?'甲获准':'乙获准','停用',reads.users]);
+ assert.ok(winner[3]<20);
  assert.equal(await a.evaluate(async()=>{const s=await openAs('S001');return s.courses.find(c=>c.name==='离线课程')?.id}),count+100);
  // An enabled scheduler must not turn every mount into a global account
  // projection. A hidden recipient is credited exactly once in the same WAL.
