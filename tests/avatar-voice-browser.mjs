@@ -1,13 +1,12 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {seedStore,STORE_KEY} from '../src/identity.ts';
 
-const origin='http://127.0.0.1:4395';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4395','--strictPort'],{stdio:'ignore'});
+// A busy worker may still be starting Vite when a fixed polling loop ends.
+const server=await startDemoServer('avatar-voice'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();
  for(const [id,role] of [['S001','学生端'],['T001','教师端']]){
   const context=await browser.newContext(),page=await context.newPage(),calls=[];let selected=id==='T001'?{kind:'preset',id:'retired'}:null,
@@ -145,8 +144,8 @@ try{
   await page.route('**/api/avatar-voice',r=>r.fulfill({status:503,json:{error:'服务未配置'}}));
   await page.goto(origin);
   await page.evaluate(async()=>{
-   const React=(await import('/node_modules/.vite/deps/react.js')).default;
-   const {createRoot}=(await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+   const React=(await import('/node_modules/.vite-avatar-voice/deps/react.js')).default;
+   const {createRoot}=(await import('/node_modules/.vite-avatar-voice/deps/react-dom_client.js')).default;
    const {AvatarVoiceSettings}=await import('/src/avatar-voice-settings.tsx');
    const el=document.createElement('div');document.body.replaceChildren(el);
    createRoot(el).render(React.createElement(AvatarVoiceSettings,{avatarId:1,guard:{current:null}}));
@@ -160,8 +159,8 @@ try{
   assert.equal(await page.getByRole('button',{name:'重试连接'}).count(),1);
   assert.equal(await page.locator('.avatar-voice-settings').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
   await page.evaluate(async()=>{
-   const React=(await import('/node_modules/.vite/deps/react.js')).default;
-   const {createRoot}=(await import('/node_modules/.vite/deps/react-dom_client.js')).default;
+   const React=(await import('/node_modules/.vite-avatar-voice/deps/react.js')).default;
+   const {createRoot}=(await import('/node_modules/.vite-avatar-voice/deps/react-dom_client.js')).default;
    const {VoiceLibraryPanel}=await import('/src/voice-library.tsx');
    const el=document.createElement('div');document.body.replaceChildren(el);
    createRoot(el).render(React.createElement(VoiceLibraryPanel,{leaveGuard:{current:null}}));
@@ -180,4 +179,4 @@ try{
   await page.close();
  }
  console.log('Teacher/student voice settings and consent flow passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await server.close()}

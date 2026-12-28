@@ -83,8 +83,21 @@ try{
  await status('待审核');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','A001'));await route('管理端','商品管理');await button(page,'师生商品审核').click();
  await button(row,'审核').click();assert.equal(await button(review,'审核发布').isEnabled(),true);assert.equal(await button(review,'驳回').isDisabled(),true);
- // Freeze the actual writer. Closing the dialog only establishes that the
- // click was accepted. A different tab can still read the previous version.
+ // The recovery view overlays a pending form journal. Read the product's
+ // durable revision separately while the browser holds the real writer lock.
+ const productId=s.personal.S001.trainingProducts[0].id;
+ const committed=()=>page.evaluate(async id=>{
+  const {STORE_KEY}=await import('/src/identity.ts');
+  const {readChanges}=await import('/src/learning-database.ts');
+  const {productKey,productEntry}=await import('/src/product-index.ts');
+  const {space,pending}=JSON.parse(localStorage.getItem(STORE_KEY)).__learning;
+  const {entries:[cell]}=await readChanges(space,[productKey('S001',id)]);
+  return {status:productEntry(cell).row.status,tag:cell.tag,journal:pending?.at(-1)?.id};
+ },productId);
+ await page.evaluate(async()=>{await (await import('/src/local-persistence.ts')).flushLearningWrites()});
+ const before=await committed();
+ assert.equal(before.status,'待审核');
+ let approval;
  await page.evaluate(()=>new Promise(ready=>{
   window.reviewLock=navigator.locks.request('digital-avatar-learning-v1:migration',()=>new Promise(release=>{
    window.releaseReview=release;ready();
@@ -92,8 +105,20 @@ try{
  }));
  try{
   await button(review,'审核发布').click();
-  assert.equal((await readPersistedStore(page)).personal.S001.trainingProducts[0].status,'待审核');
+  const locked=await committed();
+  approval=locked.journal;
+  assert.ok(approval);
+  assert.notEqual(approval,before.tag);
+  assert.equal(locked.tag,before.tag);
+  assert.equal(locked.status,'待审核');
+  const preview=await readPersistedStore(page);
+  assert.equal(preview.personal.S001.trainingProducts.find(p=>p.id===productId).status,'已发布');
  }finally{await page.evaluate(async()=>{window.releaseReview();await window.reviewLock})}
+ await page.evaluate(async()=>{await (await import('/src/local-persistence.ts')).flushLearningWrites()});
+ const published=await committed();
+ assert.equal(published.journal,undefined);
+ assert.equal(published.tag,approval);
+ assert.equal(published.status,'已发布');
  s=await status('已发布');assert.equal(s.personal.S001.trainingProducts[0].status,'已发布');
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));await route('教师端','资源广场');
  await page.locator('.directory-card').getByRole('heading',{name:'案例学习服务'}).waitFor();assert.deepEqual(errors,[]);
