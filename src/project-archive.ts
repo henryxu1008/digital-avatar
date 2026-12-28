@@ -292,9 +292,24 @@ function verifier(space:string,head:Head,expectedDirectoryRows:unknown,version:n
 
 // A market response may cite the same upload as the preceding user message.
 // Only these typed references belong to the chat-file database.
+function noteHeader(key:IDBValidKey[]){
+ return typeof key[1]==='string'&&key[1].startsWith('doc-note:');
+}
 function attachments(key:IDBValidKey[],value:unknown){
  const out:{meta:ChatAttachment;citation?:Record<string,unknown>}[]=[];
  if(!object(value))return out;
+ // Only the current note directory owns attachments. The immutable body
+ // may still carry a superseded list after editing attachment metadata.
+ if(noteHeader(key)&&object(value.value)){
+  const items=value.value.attachments;
+  if(items!==undefined){
+   ensure(Array.isArray(items)&&items.length<=5);
+   const metas=items.map(metadata);
+   ensure(new Set(metas.map(m=>m.id)).size===metas.length&&metas.every(m=>m.size>0)&&metas.reduce((sum,m)=>sum+m.size,0)<=20*1024*1024);
+   out.push(...metas.map(meta=>({meta})));
+  }
+  return out;
+ }
  const item=key[1]===1&&value.kind==='media'?value.data:
   typeof key[1]==='string'&&key[1].startsWith('chat-body:')?value.value:undefined;
  if(!object(item))return out;
@@ -388,7 +403,7 @@ async function* records(snapshot:Snapshot,report?:(missing:number)=>void){
  }
  const files=new Map<string,string>(),courses=new Map<string,string>();
  let missing=0;
- yield chunk(header+line(['root',raw,{...head,chatFiles:1,courseFiles:1,directoryRows,activityRows,entityRows}]));
+ yield chunk(header+line(['root',raw,{...head,chatFiles:1,noteFiles:1,courseFiles:1,directoryRows,activityRows,entityRows}]));
  for await(const batch of scan(snapshot)){
   let text='';
   for(const [key,value] of batch){
@@ -645,10 +660,11 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
   });
   staged=true;
   const rows:Row[]=[],assets=new Set<string>();
-  const files=new Map<string,ChatFile>(),waiting=new Set<string>();
+  const files=new Map<string,ChatFile>(),waiting=new Set<string>(),legacyNotes=new Map<string,ChatFile>();
   const courses=new Map<string,string>();
   let coursePending:string|undefined,courseMissing=0;
   ensure(saved.chatFiles===1||saved.chatFiles===undefined);
+  ensure(saved.noteFiles===undefined||saved.noteFiles===1&&saved.chatFiles===1&&head.layout>=5);
   let bytes=0;
   for(;;){
    const line=await read();
@@ -668,7 +684,7 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
     if(value==='missing')courseMissing++;
    }else if(tag==='chat'){
     const meta=metadata(key);
-    ensure(!assets.size&&saved.chatFiles===1&&!files.has(meta.id)&&waiting.size<2);
+    ensure(!assets.size&&saved.chatFiles===1&&!files.has(meta.id)&&waiting.size<(saved.noteFiles?5:2));
     files.set(meta.id,await readFileRecord(space,meta,value,async()=>record(await read())));
     waiting.add(meta.id);
    }else if(tag==='row'){
@@ -678,16 +694,28 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
     if(coursePending)ensure(course?.id===coursePending);
     if(course)ensure(courses.get(course.id)===courseInfo(course));
     coursePending=undefined;
-    for(const {meta,citation} of attachments(key,value)){
-     // Early v4 drafts lacked file frames. Treat these as explicitly
-     // missing, never as permission to link to an unrelated local file.
-     if(!saved.chatFiles&&!files.has(meta.id))files.set(meta.id,await readFileRecord(space,meta,'missing',async()=>[]));
-     const entry=files.get(meta.id);
+    const note=noteHeader(key),refs=attachments(key,value);
+    ensure(waiting.size<=(note&&saved.noteFiles?5:2));
+    for(const {meta,citation} of refs){
+     // Older archives did not guarantee frames for note uploads. A
+     // missing note reference is isolated even if a later chat frame
+     // uses the old identifier, or the destination already has that ID.
+     let entry=files.get(meta.id);
+     if(note&&!saved.noteFiles&&!entry){
+      entry=legacyNotes.get(meta.id);
+      if(!entry){entry={meta:{...meta},target:'missing:'+randomId(),missing:true};legacyNotes.set(meta.id,entry)}
+     }else if(!saved.chatFiles&&!entry){
+      entry=await readFileRecord(space,meta,'missing',async()=>[]);files.set(meta.id,entry);
+     }
      ensure(entry&&info(entry.meta)===info(meta));
      waiting.delete(meta.id);
      if(citation?.version===meta.id)citation.version=entry.target;
      meta.id=entry.target;
     }
+    // The note body never determines the current attachments. Remove
+    // snapshot metadata so a stale imported ID cannot become a link later.
+    if(key[1]===0&&typeof key[2]==='string'&&key[2].startsWith('doc-note:')&&object(value.value))
+     delete value.value.attachments;
     ensure(!waiting.size);
     check.track(line);
     rows.push([key,value]);
@@ -716,7 +744,7 @@ async function importRows(file:Blob,confirm:(missing:number)=>boolean,before:Awa
    rootData={...directoryRoot(previous),__learning:{version:6,space}};
    if(head.layout===4)courseMissing=await missingLegacyFiles(space,token);
   }
-  let missing=courseMissing,hasFiles=false;
+  let missing=courseMissing+legacyNotes.size,hasFiles=false;
   for(const item of files.values()){
    if(item.missing)missing++;
    if(item.staged)hasFiles=true;
