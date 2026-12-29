@@ -29,6 +29,7 @@ export type StudioRun={
  queued?:boolean;failedAttempt?:number;resumeRequested?:boolean;
 };
 export type StudioTask={batchVersion?:1;run?:StudioRun;id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板'|'课程资料与模型';templateVersion:1|2;freshOutline?:boolean;courseVersion?:1|2;outlineScope?:string;outlinePart?:number;outlinePreviewDigest?:string;
+ useCourseReview?:true;
  pendingOutline?:{scope:string;semantic?:StudioOutput['semantic'];sourceDigest:string;outline?:OutlineTopic[];courseIndex?:OutlineCoverage['courseIndex']};goal:string;difficulty:'基础'|'进阶'|'综合';createdAt:string;status:'待生成'|'生成中'|'已完成'|'失败';error?:string;artifactId?:string;attempts:number;startedAt?:string;finishedAt?:string;chatTurnIds?:number[];quizCount?:QuizCount;cardCount?:number;avoidQuestion?:string;partialQuiz?:StudioOutput['quiz'];partialCards?:StudioOutput['cards']};
 type Source={name:string;assetId:string;sections:DocumentSection[]};
 const modes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'];
@@ -73,7 +74,9 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  const chatTurnIds=visibleCourseChats(s,a,c.id).filter(m=>m.sources.every(name=>materials.includes(name))).map(m=>m.time);
  const tasks:StudioTask[]=kinds.map(kind=>({id:randomId(),batchId:input.batchId,courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',
   ...(isOutlineKind(kind)&&!input.batchId.startsWith('demo-artifact-v1-')?
-   {templateVersion:2 as const,outlinePart,...(input.courseVersion?{courseVersion:input.courseVersion}:{}),...(outlinePreviewDigest?{outlinePreviewDigest}:{}),...(input.freshOutline?{freshOutline:true}:{})}:{templateVersion:1 as const}),
+   {templateVersion:2 as const,outlinePart,...(input.courseVersion?{courseVersion:input.courseVersion}:{}),
+    ...(input.courseVersion===2&&c.studioReview?{useCourseReview:true as const}:{}),
+    ...(outlinePreviewDigest?{outlinePreviewDigest}:{}),...(input.freshOutline?{freshOutline:true}:{})}:{templateVersion:1 as const}),
   createdAt:new Date().toISOString(),status:'待生成',attempts:0,chatTurnIds,...(kind==='自测题'?{quizCount:input.quizCount||5,...(input.avoidQuestion?.trim()?{avoidQuestion:input.avoidQuestion.trim().slice(0,500)}:{})}:kind==='记忆闪卡'?{cardCount:input.cardCount||6}: {})}));
  return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:[...tasks,...existing]}}}
 }

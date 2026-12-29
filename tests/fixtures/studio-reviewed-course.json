@@ -1,0 +1,264 @@
+[
+  {
+    "id": "paired-map",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "inputHash": "652a7b6e1ee4d4f86ee0b34374b556649b3702acadb2a44f5dd50a9984cfc4e1",
+    "systemHash": "a95617a1bc319fc318631c7bade2ef1483597f98c5ba5817b11a05bd6c696570",
+    "usage": {
+      "prompt_tokens": 5220,
+      "completion_tokens": 842,
+      "total_tokens": 6062,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "nanoUSD": 7704000,
+    "reused": false,
+    "attempts": 1,
+    "confirmed": 1,
+    "estimatedUSD": "0.007704000",
+    "units": 6904,
+    "response": {
+      "root": {
+        "heading": "线性模型与评估"
+      },
+      "themes": {
+        "A": {
+          "heading": "回归与正则化"
+        },
+        "B": {
+          "heading": "分类模型与指标"
+        },
+        "C": {
+          "heading": "交叉验证评估"
+        }
+      },
+      "relations": {
+        "checks": {
+          "P1": {
+            "aRef": "C3.1",
+            "bRef": "C7.1",
+            "label": "same",
+            "reason": "都说明岭回归及其L2惩罚"
+          },
+          "P2": {
+            "aRef": "C7.1",
+            "bRef": "C9.1",
+            "label": "related",
+            "reason": "都属线性模型，但一者正则化一者分类实现"
+          },
+          "P3": {
+            "aRef": "C6.1",
+            "bRef": "C7.1",
+            "label": "aBeforeB",
+            "reason": "先有最小二乘，再以L2约束改进"
+          },
+          "P4": {
+            "aRef": "C2.2",
+            "bRef": "C10.1",
+            "label": "same",
+            "reason": "都讲K折把样本分折并轮流留出"
+          },
+          "P5": {
+            "aRef": "C4.3",
+            "bRef": "C9.1",
+            "label": "same",
+            "reason": "都说明多分类逻辑回归的线性分类实现"
+          },
+          "P6": {
+            "aRef": "C5.1",
+            "bRef": "C11.1",
+            "label": "same",
+            "reason": "都在说明precision与recall的评估含义"
+          },
+          "P7": {
+            "aRef": "C8.1",
+            "bRef": "C9.1",
+            "label": "related",
+            "reason": "都属线性分类模型，但L1稀疏与逻辑回归不同"
+          },
+          "P8": {
+            "aRef": "C3.1",
+            "bRef": "C9.1",
+            "label": "related",
+            "reason": "都提正则化，但前者针对回归权重衰减"
+          },
+          "P9": {
+            "aRef": "C3.1",
+            "bRef": "C8.1",
+            "label": "related",
+            "reason": "都用正则化项约束系数，但L2与L1不同"
+          },
+          "P10": {
+            "aRef": "C7.1",
+            "bRef": "C12.1",
+            "label": "related",
+            "reason": "前者讲模型正则化，后者讲准确率计算"
+          }
+        },
+        "extra": [
+          {
+            "aRef": "C2.1",
+            "bRef": "C12.1",
+            "reason": "泛化目标与准确率评价相关但非同义"
+          },
+          {
+            "aRef": "C5.2",
+            "bRef": "C12.1",
+            "reason": "都涉及准确率适用条件，表述不同"
+          }
+        ]
+      },
+      "chapters": {
+        "C1": {
+          "ref": "C1.3",
+          "heading": "线性回归仿射预测",
+          "theme": "A"
+        },
+        "C2": {
+          "ref": "C2.2",
+          "heading": "K折交叉验证",
+          "theme": "C"
+        },
+        "C3": {
+          "ref": "C3.1",
+          "heading": "岭回归权重衰减",
+          "theme": "A"
+        },
+        "C4": {
+          "ref": "C4.3",
+          "heading": "softmax 多分类回归",
+          "theme": "B"
+        },
+        "C5": {
+          "ref": "C5.2",
+          "heading": "准确率适用条件",
+          "theme": "B"
+        },
+        "C6": {
+          "ref": "C6.1",
+          "heading": "最小二乘拟合目标",
+          "theme": "A"
+        },
+        "C7": {
+          "ref": "C7.2",
+          "heading": "岭回归系数收缩",
+          "theme": "A"
+        },
+        "C8": {
+          "ref": "C8.1",
+          "heading": "Lasso 稀疏系数",
+          "theme": "A"
+        },
+        "C9": {
+          "ref": "C9.1",
+          "heading": "逻辑回归分类实现",
+          "theme": "B"
+        },
+        "C10": {
+          "ref": "C10.1",
+          "heading": "折内训练测试划分",
+          "theme": "C"
+        },
+        "C11": {
+          "ref": "C11.1",
+          "heading": "精确率召回率含义",
+          "theme": "B"
+        },
+        "C12": {
+          "ref": "C12.1",
+          "heading": "准确率计算方式",
+          "theme": "B"
+        }
+      }
+    },
+    "outputHash": "a4bfe2df09d6933f5fd73aaae7ea3f23c38111703a25e83d783a8c8e07078e5a"
+  },
+  {
+    "id": "paired-deck",
+    "model": "gpt-5.4-mini-2026-03-17",
+    "inputHash": "cad5b4673ceac49ec3a13597bd9ebebfacfb57eced7cf1ac457051be11e6e467",
+    "systemHash": "2fed5108d6195bd04b16a761f44324c40509137211afc2f70c74790551a22ddf",
+    "usage": {
+      "prompt_tokens": 2146,
+      "completion_tokens": 202,
+      "total_tokens": 2348,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "nanoUSD": 2518500,
+    "reused": true,
+    "attempts": 1,
+    "confirmed": 1,
+    "estimatedUSD": "0.002518500",
+    "units": 2550,
+    "response": {
+      "lessons": {
+        "K3": {
+          "focus": "输入仿射组合",
+          "type": "concept"
+        },
+        "K4": {
+          "focus": "residual sum of squares",
+          "type": "concept"
+        },
+        "K5": {
+          "focus": "\\|\\mathbf{w}\\|_2^2",
+          "type": "concept"
+        },
+        "K6": {
+          "focus": "shrinkage toward zero",
+          "type": "concept"
+        },
+        "K7": {
+          "focus": "exactly to zero",
+          "type": "concept"
+        },
+        "K9": {
+          "focus": "softmax 算子",
+          "type": "concept"
+        },
+        "K10": {
+          "focus": "类别均衡",
+          "type": "concept"
+        },
+        "K11": {
+          "focus": "LogisticRegression",
+          "type": "concept"
+        },
+        "K12": {
+          "focus": "precision",
+          "type": "concept"
+        },
+        "K13": {
+          "focus": "accuracy_score",
+          "type": "concept"
+        },
+        "K15": {
+          "focus": "K 折交叉验证",
+          "type": "concept"
+        },
+        "K16": {
+          "focus": "k - 1 folds",
+          "type": "concept"
+        }
+      }
+    },
+    "outputHash": "c80e06cb6f62fea2dbc7963fca69c1de06072e6eee583899ea2ac1c318c0c156"
+  }
+]

@@ -13,6 +13,7 @@ import {recoveryLog} from '../server/teaching/recovery-log.ts';
 import {migrateStudio} from '../server/teaching/studio-batch.ts';
 import {seedTeaching} from './teaching-fixture.ts';
 import {teachingDatabase} from './teaching-postgres.mjs';
+import {captureRecoveryLogs} from './recovery-log-capture.mjs';
 
 const issuer='https://school.test';
 const unused=()=>assert.fail('No task or authentication expected');
@@ -23,15 +24,7 @@ async function database(t){
  await seedTeaching(pool);
  return connectionString;
 }
-function capture(t){
- const rows=[];
- for(const level of ['error','warn','info'])t.mock.method(console,level,line=>{
-  assert.doesNotMatch(line,/personal|postgres:|school\.test|secret/);
-  const record=JSON.parse(line);
-  if(record.component==='studio')rows.push(record);
- });
- return rows;
-}
+const capture=t=>captureRecoveryLogs(t,/personal|postgres:|school\.test|secret/,'studio');
 async function until(check){
  for(let i=0;i<200;i++){
   if(check())return;

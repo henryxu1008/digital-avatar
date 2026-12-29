@@ -7,6 +7,7 @@ import {studioStep,documentOutput,studioPlanInput,documentPlanIssue} from '../sh
 import {chapterSources,readOutlineResult,publishOutline} from '../shared/studio-outline.mjs';
 import {studioDocumentResponse} from '../server/studio-response.mjs';
 import {courseSuggestions} from '../src/studio-course-markdown.ts';
+import {reviewCoursePair} from '../src/studio-relation-review.ts';
 import {textId} from '../src/learning-summary.ts';
 import {displayFormula,lessonParagraphs} from '../src/studio-lesson-text.ts';
 
@@ -133,6 +134,12 @@ test('cross-book recommendations respect glossary acronym case without rewriting
   assert.equal(index.inferred[0].uses,uses);
   const saved=structuredClone(index);
   assert.deepEqual(courseSuggestions(index),sameCase?index.inferred:[]);
+  // Imported and manually selected chapters have no extraction metadata.
+  for(const pair of [index.inferred[0],{...index.inferred[0],uses:undefined}]){
+   assert.equal(reviewCoursePair(index,pair).status,sameCase?'supported':'uncertain');
+  }
+  const reviewed={...index,reviewed:{points:[],prerequisites:[],declined:[[1,2,'infer']]}};
+  assert.deepEqual(courseSuggestions(reviewed,[index.inferred[0]]),[]);
   assert.equal(courseMarkdown(index).includes('隐含先修'),sameCase);
   assert.deepEqual(index,saved);
   assert.equal(textId(JSON.stringify(index)),coverage.course.digest);

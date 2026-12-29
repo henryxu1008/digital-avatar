@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import {courseSample} from './studio-course-cases.mjs';
 import {markdownInline,coursePosition} from '../src/studio-course-markdown.ts';
-import {studioBrowserCache} from './studio-browser-cache.mjs';
+import {studioBrowserCache,studioReactDeps} from './studio-browser-cache.mjs';
 
 // Shards always use synthetic chapters, even on a machine with the optional
 // model installed. A direct, provisioned run still checks the paired books.
@@ -31,7 +31,7 @@ const {combined,single}=await cases();
 const screenshot='local-data/studio-semantic-graph.png';
 const cache=await studioBrowserCache(),entry='/studio-vector-panel-fixture.js';
 const server=await createServer({configFile:false,envFile:false,publicDir:provisioned?'public':false,cacheDir:cache.cacheDir,logLevel:'error',
- esbuild:{jsx:'automatic'},optimizeDeps:{entries:['src/studio-course-view.tsx']},
+ esbuild:{jsx:'automatic'},optimizeDeps:studioReactDeps('src/studio-course-view.tsx'),
  server:{host:'127.0.0.1',port:0,hmr:false,ws:false,watch:null,
   headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'"}},
  plugins:[{name:'studio-vector-panel',resolveId(id){if(id===entry)return id},load(id){

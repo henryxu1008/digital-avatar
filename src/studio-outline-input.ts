@@ -10,6 +10,7 @@ import {loadArtifactBody} from './artifact-reader';
 import {textId} from './learning-summary';
 import {isOutlineKind,outlineScope,reusableOutline} from './studio-outline';
 import {studioTasksFor} from './studio-tasks';
+import {applyReviewedCourse} from './studio-reviewed-course';
 
 type Snapshot=ReturnType<typeof outlineSnapshot>;
 type OutlineSample=Snapshot['sample'];
@@ -139,8 +140,16 @@ function confirmedSample(task:StudioTask,sample:OutlineSample){
  throw Error('任务资料已变更，请核对原生成记录。');
 }
 
+// A past decision must never be counted as a new passage from the textbook.
+// The teacher compares the raw index against a separate, editable draft.
+export async function readReviewIndex(course:Course,materials:string[],signal:AbortSignal){
+ const {sample}=await collectOutline(course,materials,signal,{part:0,course:true,semantic:true});
+ return sample.courseIndex;
+}
+
 export async function previewOutline(course:Course,materials:string[],signal:AbortSignal,part:number){
- const {sample,ranges}=await collectOutline(course,materials,signal,{part,course:true,semantic:true});
+ const {sample:raw,ranges}=await collectOutline(course,materials,signal,{part,course:true,semantic:true});
+ const sample=applyReviewedCourse(course,raw);
  const {sources,coverage}=sample;
  // Do not put the names of unselected chapters into the saved plan or request.
  return {coverage,courseIndex:sample.courseIndex,digest:previewDigest(sample),canCite:hasOutlineEvidence(sources),ranges};
@@ -150,7 +159,9 @@ export async function sampleOutline(course:Course,task:StudioTask,signal:AbortSi
  // Old tasks can already have a paid receipt for the former extraction and
  // sampling protocol. Never change that protocol while recovering a task.
  const options=task.outlinePart===undefined?{legacy:true}:{part:task.outlinePart,course:!!task.courseVersion,semantic:task.courseVersion===2};
- return (await collectOutline(course,task.materials,signal,options,task.versions)).sample;
+ const {sample}=await collectOutline(course,task.materials,signal,options,task.versions);
+ if(!task.useCourseReview||task.pendingOutline&&!task.pendingOutline.courseIndex)return sample;
+ return applyReviewedCourse(course,sample,task.pendingOutline?.courseIndex);
 }
 
 export async function prepareOutline(store:Store,user:User,task:StudioTask,scan:OutlineSample){

@@ -4,6 +4,8 @@ import {GraphCanvas} from './knowledge-graph-canvas';
 import {graphNeighborhood,type KnowledgeGraph,type GraphNode} from './knowledge-graph-data';
 import {courseConnections,coursePosition} from './studio-course-markdown';
 import {translate} from './i18n';
+import {reviewCoursePair} from './studio-relation-review';
+import {reviewedTerm} from './studio-reviewed-course';
 import './knowledge-graph.css';
 import './studio-semantic.css';
 
@@ -16,7 +18,7 @@ const kindOf=(pair:SemanticPair)=>pair.kind==='infer'?translate('隐含先修'):
 const groupSize=24,detailSize=4;
 
 // A read-only projection. Inferred relationships have their own review node.
-// Only a document-backed prerequisite may produce a directed arrow.
+// Arrows represent prerequisites backed by text or confirmed by teachers.
 function projection(index:CourseIndex,pairs:SemanticPair[]){
  const rows:Item[]=[],edges:KnowledgeGraph['edges']=[];
  const seen=new Set<string>(),mentions=new Map<number,Item[]>(),suggestions=new Map<number,Item[]>();
@@ -77,7 +79,9 @@ function NodeDetail({index,jump,row,data,choose}:Navigation&{row:Item;data:Proje
    <button type="button" onClick={()=>jump(source)}>{place(source)} · {source.section}<small>{source.material}</small></button>
   </div>;
  }
- if(pair)return <div className="studio-semantic-review">
+ if(pair){
+  const check=reviewCoursePair(index,pair);
+  return <div className="studio-semantic-review">
   <strong>{pair.kind==='related'||index.inferred?.includes(pair)?'关系建议 · 待核实':'模型建议 · 待核实'}</strong>
   <h4>{kindOf(pair)} · {pair.term} {pair.kind==='infer'?'→':'↔'} {pair.other}</h4>
   <p>{pair.reason}</p>
@@ -85,10 +89,18 @@ function NodeDetail({index,jump,row,data,choose}:Navigation&{row:Item;data:Proje
   <small>请对照两处原文。建议不会改变已确认的先修顺序。</small>
   {excerpt(pair.from,pair.left,pair.term)}
   {excerpt(pair.to,pair.right,pair.other)}
+  <p data-review={check.status}><b>证据复核</b> · {translate(check.reason)}</p>
  </div>;
+ }
  const start=page*detailSize;
+ const point=term&&reviewedTerm(index,term);
  if(term)return <>
   <h4>{term.name}</h4>
+  {point&&<><strong>教师已确认</strong>
+   {point.description&&<p>定义 · {point.description}</p>}
+   {point.conditions&&<p>适用条件 · {point.conditions}</p>}
+   {point.counterexample&&<p>反例 · {point.counterexample}</p>}
+  </>}
   {!!term.aliases.length&&<p>别名 · {term.aliases.join('、')}</p>}
   <small>原文出处 · {term.mentions.length}</small>
   {term.mentions.slice(start,start+detailSize).map((m,i)=><div key={i}>{excerpt(m.chapter,m.evidence,m.term)}</div>)}
@@ -115,6 +127,7 @@ function NodeDetail({index,jump,row,data,choose}:Navigation&{row:Item;data:Proje
      link.kind==='repeat'?(incoming?translate('重复回顾 · 首讲'):translate('后续回顾')):translate('共同概念');
     return <div key={at}>
      <button type="button" onClick={()=>choose('c'+other.id)}>{label} · {other.section}</button>
+     {link.confirmed&&<small>教师已确认先修关系</small>}
      {link.evidence&&<blockquote>{link.evidence}<cite>{index.chapters[link.to-1].section}</cite></blockquote>}
     </div>;
    })}
@@ -170,7 +183,7 @@ export function StudioSemanticView({index,semantic,jump}:Navigation&{semantic?:S
     </select>
     <Pager page={page} total={Math.ceil(options.length/groupSize)} turn={n=>select(options[n*groupSize].id)}/>
    </div>
-   <small>仅绘制当前节点附近的联系。箭头表示有原文依据的先修，虚线表示其他联系。</small>
+   <small>仅绘制当前节点附近的联系。箭头表示教材支持或教师确认的先修，虚线表示其他联系。</small>
    <div className="studio-semantic-grid">
     <GraphCanvas graph={scene} compact={compact} active={row.id} onSelect={choose}/>
     <div className="studio-semantic-detail" key={row.id} aria-live="polite">

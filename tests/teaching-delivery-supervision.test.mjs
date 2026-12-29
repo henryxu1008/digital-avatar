@@ -7,19 +7,13 @@ import {createProductionServer} from '../server/production.mjs';
 import {teachingHttp} from '../server/teaching/http.ts';
 import {courseChat} from '../server/teaching/course-chat.ts';
 import {experimentRewards} from '../server/teaching/experiment-rewards.ts';
+import {captureRecoveryLogs} from './recovery-log-capture.mjs';
 
 const issuer='https://private.invalid',env={TEACHING_DATABASE_URL:'postgres://unused.invalid/synthetic',SKILL_SESSION_ISSUER:issuer};
 const lost=code=>Object.assign(Error('private connection details'),{code});
 const socket=()=>Error('private HTTP transport',{cause:lost('UND_ERR_SOCKET')});
 const reward={id:'private-id',course_id:1,recipient_id:'private-student',payer_id:null,units:10000};
-function capture(t){
- const logs=[];
- for(const level of ['error','warn','info'])t.mock.method(console,level,line=>{
-  assert.doesNotMatch(line,/private|unused|wallet:|teaching:/);
-  logs.push(JSON.parse(line));
- });
- return logs;
-}
+const capture=t=>captureRecoveryLogs(t,/private|unused|wallet:|teaching:/);
 async function until(check){
  for(let i=0;i<300;i++){
   if(check())return;
@@ -27,6 +21,16 @@ async function until(check){
  }
  assert.fail('recovery did not progress');
 }
+
+test('Node diagnostics during recovery stay visible without entering the structured log',async t=>{
+ const logs=capture(t);
+ await next();
+ console.error('(node:1876) ExperimentalWarning: Type Stripping is an experimental feature');
+ console.warn(JSON.stringify({component:'course-chat',event:'unavailable'}));
+ assert.deepEqual(logs,[{component:'course-chat',event:'unavailable'}]);
+ assert.throws(()=>console.warn('malformed delivery record'),SyntaxError);
+ assert.throws(()=>console.info('{"message":"private"}'),assert.AssertionError);
+});
 
 test('startup reconnects both delivery scans once before the next minute without repeating successful siblings',async t=>{
  const logs=capture(t),ticks=[];

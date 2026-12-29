@@ -192,6 +192,9 @@ async function checkDeck(page,output,pages,dir,mobile){
  }
  if(!mobile)await button(deck,'全屏放映').click();
  for(const [index,slide] of pages.entries()){
+  const cards=slide.items.filter(item=>item.branch&&item.kind==='rect').slice(1);
+  for(const [i,card] of cards.entries())if(i)assert.ok(cards[i-1].y<card.y,
+   'Diagram must follow the same sibling order as the lesson on slide '+(index+1));
   await select.selectOption(String(index));
   const svg=deck.locator('svg.studio-deck-page');
   const expected=slide.items.flatMap(item=>item.kind==='text'?[item.text]:

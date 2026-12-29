@@ -8,7 +8,8 @@ import {outlineLeafCitations,slideCitationIndices} from './studio-outline';
 import {PartJump,StudioCourseView} from './studio-course-view';
 
 export function useOutlineCoverage(course:Course,materials:string[],enabled:boolean){
- const key=enabled?JSON.stringify([course.id,materials.map(m=>[m,course.materialAssets?.[m]?.id])]):'';
+ const key=enabled?JSON.stringify([course.id,materials.map(m=>[m,course.materialAssets?.[m]?.id]),
+  course.studioReview?.revision,course.knowledgeModel?.revision]):'';
  // Keep the selector available during a new read, but never carry coverage
  // or a selected part across a change in the ordered file versions.
  const [choice,setChoice]=useState<{key:string;part:number;ranges:{first:string;last:string}[]}>();
@@ -23,7 +24,7 @@ export function OutlinePartSelector({preview,allowed}:{preview:ReturnType<typeof
  const {part,ranges,selectPart}=preview;
  const picker=useRef<HTMLSelectElement>(null);
  const {courseIndex,coverage}=preview.data??{};
- if(!ranges.length)return courseIndex?<StudioCourseView index={courseIndex} allowed={allowed}
+ if(!ranges.length)return courseIndex?<StudioCourseView index={courseIndex} window={coverage?.course} allowed={allowed}
   part={0} available={courseIndex.chapters.length}/>:null;
  const current=ranges[part-1];
  return <div className="studio-outline-part">
@@ -39,7 +40,7 @@ export function OutlinePartSelector({preview,allowed}:{preview:ReturnType<typeof
    <PartJump key={part} part={part} total={ranges.length} select={selectPart} choose/>
   </>}
   <small>共 {ranges.length} 册，每册最多 {outlinePartSize} 个章节或页面。每次仅生成当前范围。</small>
-  {courseIndex&&coverage?.selection&&<StudioCourseView key={part} index={courseIndex} allowed={allowed}
+  {courseIndex&&coverage?.selection&&<StudioCourseView key={part} index={courseIndex} window={coverage.course} allowed={allowed}
    part={part} available={coverage.selection.available} selectPart={value=>{selectPart(value);picker.current?.focus()}}/>}
  </div>;
 }
@@ -101,7 +102,7 @@ export function OutlineDetails({output,allowed}:{output:StudioOutput;allowed?:()
     </div>;
    })}
   </details>
-  {courseIndex?<StudioCourseView index={courseIndex} part={selection?.part??0} semantic={output.semantic}
+  {courseIndex?<StudioCourseView index={courseIndex} window={course} part={selection?.part??0} semantic={output.semantic}
    available={selection?.available??courseIndex.chapters.length} allowed={allowed}/>:
    course&&!courseIndex&&<small className="studio-course-note">
     {course.total>courseIndexLimit?'本次成果仅保存生成范围，完整大纲可在原资料的生成预览中查看或下载。':'完整课程大纲仅保留在原设备，当前显示本次生成范围。'}
