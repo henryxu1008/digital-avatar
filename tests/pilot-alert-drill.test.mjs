@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {spawnSync} from 'node:child_process';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {sha256} from '../deploy/pilot-evidence.mjs';
-import {alertReceipts,verifyAlertDrill} from '../deploy/pilot-alert-drill.mjs';
+import {parse} from 'yaml';
+import {alertReceipts,verifyAlertDrill,observerStaleSeconds} from '../deploy/pilot-alert-drill.mjs';
 import {alertDrillFixture} from './pilot-alert-drill-fixture.mjs';
 
 const now=Date.now();
@@ -34,6 +35,44 @@ test('delivery and recovery evidence is paired, scoped, timely and independently
  }
  assert.throws(()=>verifyAlertDrill(proof,field,now+86341000));
  assert.throws(()=>verifyAlertDrill(proof,{...field,environment:'target'},now));
+});
+
+test('source and observer drills must exhaust the deployed lifetimes before the alert fires',async()=>{
+ const rules=parse(await readFile(new URL('../deploy/pilot-alerts.yml',import.meta.url),'utf8'));
+ const {expr}=rules.groups.flatMap(group=>group.rules).find(rule=>rule.alert==='SchoolObserverMissing');
+ const threshold=expr.match(/abs\(time\(\) - digital_avatar_watch_timestamp_seconds\{job="school-pilot"\}\) > (\d+)/);
+ assert.equal(Number(threshold?.[1]),observerStaleSeconds);
+ const ago=seconds=>new Date(now-seconds*1000).toISOString();
+ for(const key of ['source','observer']){
+  for(const edit of [
+   pair=>delete pair.lastSampleAt,
+   pair=>pair.lastSampleAt=pair.faultAt=ago(60), // immediate synthetic staleness
+   pair=>pair.lastSampleAt=pair.firing.startsAt,
+   pair=>pair.faultAt=ago(59), // injected after expiry
+   pair=>pair.firing.startsAt=ago(61)
+  ]){
+   const report=fixture();
+   edit(report.cases[key]);
+   assert.throws(()=>verifyAlertDrill(report,field,now),key+' '+String(edit));
+  }
+ }
+});
+
+test('a timely notification cannot erase a late drill and a long directory lifetime cannot excuse late notifications',()=>{
+ const report=fixture();
+ report.maxDeliverySeconds=report.maxDirectoryAgeSeconds+20;
+ report.maxNotificationSeconds=20;
+ verifyAlertDrill(report,field,now);
+ assert.throws(()=>verifyAlertDrill({...report,maxDeliverySeconds:report.maxDeliverySeconds-1},field,now));
+ for(const key of ['source','database','observer']){
+  for(const phase of ['firing','resolved']){
+   const late=fixture();
+   late.maxNotificationSeconds=20;
+   const receipt=late.cases[key][phase];
+   receipt.receivedAt=new Date(Date.parse(receipt.receivedAt)+1).toISOString();
+   assert.throws(()=>verifyAlertDrill(late,field,now),key+' '+phase);
+  }
+ }
 });
 
 test('receiver projection preserves the raw digest while excluding annotations, destination and unrelated labels',async t=>{

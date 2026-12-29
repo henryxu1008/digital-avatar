@@ -1,6 +1,8 @@
 import {once} from 'node:events';
 
-export const browserShardFlag='--browser-shard';
+// Keep the runner protocol out of suite arguments (some accept input files).
+// Nested forks inherit the environment, but only direct children use our IPC.
+export const browserChildEnv=()=>({...process.env,DA_BROWSER_RUNNER_PID:String(process.pid)});
 const request='teaching:prepare-database';
 
 // Testcontainers shares Ryuk across processes. Keep the runner connected until
@@ -22,7 +24,7 @@ export function keepBrowserReaper(child){
 // Start the parent connection first, so even a short-lived child can safely
 // stop its own PostgreSQL container. Direct test runs have no shard parent.
 export async function prepareBrowserDatabase(){
- if(!process.send||!process.argv.includes(browserShardFlag))return;
+ if(!process.send||process.env.DA_BROWSER_RUNNER_PID!==String(process.ppid))return;
  const reply=once(process,'message');
  process.send(request);
  const [message]=await reply;

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import type {Pool,PoolClient} from 'pg';
-import {migrate,snapshot,teachingOperatorGrants} from './db.ts';
+import {migrate,snapshot,teachingOperatorGrants,verifyStudioLedger} from './db.ts';
 
 export async function upgradeTeachingStore(pool:Pool,env:NodeJS.ProcessEnv){
  await migrate(pool);
@@ -91,6 +91,7 @@ export async function databaseCheckpoint(pool:Pool){
   const {rows:catalog}=await client.query<{name:string;relkind:string;invalid:boolean}>(schemaSql);
   if(!catalog.some(r=>r.name==='teaching.migrations'))throw Error('Missing teaching migration ledger');
   if(catalog.some(r=>r.invalid))throw Error('Invalid index or unvalidated constraint in checkpoint');
+  await verifyStudioLedger(client);
   const grants=await teachingOperatorGrants(client);
   const tables=[],sequences=[];
   for(const {name,relkind} of catalog){

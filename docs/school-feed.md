@@ -6,22 +6,7 @@
 
 使用独立系统账号 `digital-avatar-roster` 和对应学校的 PostgreSQL 登录角色。该角色须能直连目标库或使用会话级连接池。调度锁与目录事务使用两个独立连接。不要授予数据库所有权、超级用户、应急停用、模型运维或目录策略管理权限。调度不需要 Web 签名密钥、校方 OIDC 客户端密钥或供应商密钥。
 
-为已建立的独立登录角色 `directory_worker` 准备下列权限，命令由数据库管理员在核对学校绑定后执行。同步账号能写入教学目录，应限制在专用调度进程内使用。
-
-```sql
-GRANT USAGE ON SCHEMA teaching,pilot TO directory_worker;
-GRANT SELECT(school_id,issuer,origin,project_id) ON pilot.binding TO directory_worker;
-GRANT SELECT ON teaching.migrations,teaching.schools,teaching.school_sync_policy TO directory_worker;
-GRANT UPDATE(verified_at,last_digest,instance_started,database_oid,relation_oid)
-  ON teaching.school_sync_policy TO directory_worker;
-GRANT UPDATE(revision,source_digest) ON teaching.schools TO directory_worker;
-GRANT SELECT,INSERT,UPDATE ON teaching.school_feed,teaching.accounts,
-  teaching.classes,teaching.courses TO directory_worker;
-GRANT SELECT,INSERT,UPDATE(active,permissions) ON teaching.school_identities TO directory_worker;
-GRANT SELECT,INSERT,DELETE ON teaching.class_members,teaching.course_teachers TO directory_worker;
-GRANT SELECT(iss,account_id,role,permissions),DELETE ON teaching.school_sessions TO directory_worker;
-GRANT INSERT ON teaching.school_audit TO directory_worker;
-```
+按[单校权限初始化](pilot-grants.md)将专用调度登录填入 `roles.json` 的 `directory`，由 DBA 核对学校绑定并执行 `pilot:grants` 生成的完整计划，再以调度登录生成 `grant-directory.json`。同步账号能写入教学目录，只能在专用调度进程内使用。
 
 在受控的 `/etc/digital-avatar/roster-sync.env` 中提供本校 `PILOT_ISOLATION=true`、`PILOT_SCHOOL_ID`、`SKILL_SESSION_ISSUER`、`PLATFORM_ORIGIN`、已登记的 `PILOT_OPENAI_PROJECT_ID`（如有）和独立的 `TEACHING_DATABASE_URL`。文件交给服务管理器读取，限制为 root 可读。不要复用平台环境文件。
 

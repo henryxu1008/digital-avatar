@@ -5,7 +5,7 @@ import {teachingDatabaseReady} from './db.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {courseChat} from './course-chat.ts';
 import type {StudioGateway} from './studio-batch.ts';
-import {recoveryLog} from './recovery-log.ts';
+import {recoveryLog,recoveryTask} from './recovery-log.ts';
 import {aiHealth} from './studio-report.ts';
 import {reconcileSettlements} from './ai-settlements.ts';
 import {experimentReview} from './experiment-read.ts';
@@ -15,13 +15,12 @@ import {experimentReviewRequest} from '../../shared/experiment-api.ts';
 import {fail,type Actor} from './context.ts';
 
 type Verify=(request:{headers:Record<string,string>})=>Actor;
-type Wallet={issuer:string;redis:Parameters<typeof experimentRewards>[2]};
+type Wallet={issuer:string;redis:Parameters<typeof experimentRewards>[2];allowRecovery?:()=>Promise<boolean>};
 
 // Keep the PostgreSQL backlog visible during a Redis outage. Proof lookup
 // is read-only, and only a matching proof can mark a pending debit confirmed.
 export function accountingRecovery(pool:Pool,{issuer,redis}:Wallet){
  const settlements=recoveryLog('ai-settlements'),monitor=recoveryLog('ai-accounting');
- let running:Promise<void>|undefined;
  async function recover(){
   let dependency:'postgres'|'redis'='postgres';
   try{
@@ -38,7 +37,7 @@ export function accountingRecovery(pool:Pool,{issuer,redis}:Wallet){
   try{monitor.success(await aiHealth(pool,issuer,true))}
   catch(error){monitor.failure('postgres',error)}
  }
- return {drain:()=>running??=recover().finally(()=>{running=undefined}),idle:()=>running};
+ return recoveryTask(recover);
 }
 
 export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy,
@@ -47,12 +46,14 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  const database=recoveryLog('teaching'),studioLog=recoveryLog('studio');
  pool.on('error',error=>database.failure('postgres',error));
  pool.on('connect',()=>database.success({}));
- const rewards=wallet&&experimentRewards(pool,wallet.issuer,wallet.redis);
+ const lifetime=new AbortController();
+ const context={signal:lifetime.signal,allowed:wallet?.allowRecovery};
+ const chat=wallet&&courseChat(pool,wallet.issuer,wallet.redis,context);
+ const rewards=wallet&&experimentRewards(pool,wallet.issuer,wallet.redis,context);
  const accounting=wallet&&accountingRecovery(pool,wallet);
  // The drain itself reports failures, including those triggered by expFinalize.
- const recoverRewards=()=>rewards?.drain().catch(()=>{});
+ const recoverRewards=()=>!shutdown?rewards?.drain().catch(()=>{}):undefined;
  type Studio=Awaited<ReturnType<typeof import('./studio-batch.ts').studioBatches>>;
- const lifetime=new AbortController();
  let current:Studio|undefined,starting:Promise<Studio>|undefined,shutdown:Promise<void>|undefined;
  // Both the periodic recovery and new requests share a single transition.
  // A probe can only see a fully published instance. Never replace a paused
@@ -86,7 +87,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
     await starting?.catch(()=>{});
     await current?.close();
    }finally{
-    await accounting?.idle();
+    await Promise.allSettled([chat?.idle(),rewards?.idle(),accounting?.idle()]);
     await pool.end();
    }
   })();
@@ -117,7 +118,10 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
     fail(403,'没有该实验的验收权限。');
    return experimentReview(pool,actor,target.data);
   },
-  chat:(issuer:string,redis:Parameters<typeof courseChat>[2])=>courseChat(pool,issuer,redis),
+  chat(issuer=wallet?.issuer,redis=wallet?.redis){
+   if(!chat||issuer!==wallet?.issuer||redis!==wallet?.redis)fail(503,'答疑服务尚未配置。');
+   return chat;
+  },
   studio,close,
  };
 }

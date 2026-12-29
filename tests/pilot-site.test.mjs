@@ -26,6 +26,9 @@ test('operator checklist feeds the installed parsers, proxy, per-service profile
   SKILL_CONFIG_ENCRYPTION_KEY:'d'.repeat(32),SKILL_REDIS_TOKEN:'e'.repeat(32),SCHOOL_OIDC_CLIENT_SECRET:'f'.repeat(32),
   TEACHING_DATABASE_URL:'postgresql://campus:fixture@db.test/pilot?sslmode=verify-full'};
  const app=parseWebConfig(webEnv,'campus');
+ assert.equal(load('platform').STUDIO_BATCH_ENABLED,'false');
+ for(const change of [{STUDIO_BATCH_ENABLED:'true'},{STUDIO_BATCH_SCHEMA_MODEL_IDS:'1'}])
+  assert.throws(()=>parseWebConfig({...webEnv,...change},'campus'),/受限试点/);
  const executor=parseExecutionConfig({...load('execution'),PILOT_BINDING_KEY:webEnv.PILOT_BINDING_KEY,
   SKILL_EXECUTION_DB:join(dir,'execution.sqlite'),SKILL_EXECUTION_TOKENS:JSON.stringify({demo:'g'.repeat(32)})});
  assert.equal(app.port,4430);
@@ -56,6 +59,10 @@ test('school admission rejects hidden configuration, inaccessible feeds, missing
   d=>d.secret='private',d=>d.oidc.secret='private',d=>d.issuer+=' \nPORT=78',d=>d.origin+=':444',
   d=>d.oidc.issuer='http://school.invalid',d=>d.executionPort=d.webPort,d=>d.webPort=443,
   d=>d.maxDirectoryAgeSeconds=100,d=>d.criteria.requiredPeak=1000,d=>d.criteria.limits.maxSyncGapSeconds=30,
+  d=>d.monitor.maxDeliverySeconds=d.maxDirectoryAgeSeconds,d=>d.monitor.maxDeliverySeconds=60,
+  d=>{d.criteria.limits.maxSyncGapSeconds=90;d.maxDirectoryAgeSeconds=110;d.monitor.maxDeliverySeconds=120},
+  d=>d.monitor.maxNotificationSeconds=0,d=>delete d.monitor.maxNotificationSeconds,
+  d=>d.monitor.maxNotificationSeconds=d.monitor.maxDeliverySeconds+1,
   d=>d.criteria.limits.maxAuditAgeSeconds=60,d=>d.governance.endsAt=new Date(now).toISOString(),
   d=>d.feed.file='/var/tmp/directory',d=>d.feed.file='/home/private/drop',d=>d.feed.file='/var/../tmp/a',
   d=>d.feed={url:'https://example.edu/export?secret=redacted'},d=>d.feed={url:'http://feed.invalid'},

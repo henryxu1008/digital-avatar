@@ -44,6 +44,24 @@ async function installedMigrations(client:PoolClient){
 }
 const matches=(file:Migration,row:Migration)=>file.version===row.version&&file.filename===row.filename&&file.digest===row.digest;
 
+// 029 names the CHECK that enables document calls. Checkpoints compare
+// constraint expressions, so a rename alone would otherwise go unnoticed.
+// A pool may reconnect to a restored database. Never cache a positive result.
+const documentRelease='029_studio_documents.sql';
+export async function studioDocumentsReady(db:Pool|PoolClient){
+ const result=await db.query(`SELECT 1 FROM pg_constraint
+  WHERE conrelid=to_regclass('teaching.studio_provider_calls') AND contype='c' AND convalidated
+   AND conname='studio_provider_calls_channel_kind_check'
+   AND EXISTS (SELECT 1 FROM teaching.migrations WHERE filename=$1)`,[documentRelease]);
+ return result.rowCount===1;
+}
+
+export async function verifyStudioLedger(client:PoolClient,installed?:Migration[]){
+ const history=installed??await installedMigrations(client);
+ if(history.some(m=>m.filename===documentRelease)&&!await studioDocumentsReady(client))
+  throw Error('Studio document ledger does not match the installed teaching release');
+}
+
 // Restoring without privileges resets PostgreSQL functions to a default
 // PUBLIC execute grant. A matching migration ledger does not catch this.
 // Use role names in checkpoints since role OIDs change across clusters.
@@ -78,6 +96,7 @@ async function checkHistory(client:PoolClient,files:Migration[],installed:Migrat
   throw Error('Unexpected teaching migration after pilot 010');
  if(files.some(m=>m.version===20)&&installed.some(m=>m.version===10))
   await checkAlertHistory(client,fromPilot,converted);
+ await verifyStudioLedger(client,installed);
  await teachingOperatorGrants(client);
 }
 

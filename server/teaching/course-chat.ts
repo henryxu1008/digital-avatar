@@ -6,7 +6,7 @@ import {readWork} from './read.ts';
 import {homeworkGuidance,projectHomework} from '../../shared/homework-tutor.ts';
 import {maskTeachingText} from '../../shared/review-input.ts';
 import {fail,type Actor} from './context.ts';
-import {deliveryFailures,recoveryLog,type DeliveryFailure} from './recovery-log.ts';
+import {deliveryFailures,deliveryRecovery,type DeliveryFailure,type RecoveryContext} from './recovery-log.ts';
 
 type Redis=(command:(string|number)[])=>Promise<unknown>;
 const scanPage=z.tuple([z.string().regex(/^\d+$/),z.array(z.string()).refine(entries=>entries.length%2===0)]);
@@ -25,7 +25,7 @@ const delivery=z.strictObject({
 
 // Pending deliveries are produced only by the gateway's settlement script.
 // Both the foreground request and any server instance may deliver a turn.
-export function courseChat(pool:Pool,issuer:string,redis:Redis){
+export function courseChat(pool:Pool,issuer:string,redis:Redis,context?:RecoveryContext){
  const outbox='teaching:chat:'+createHash('sha256').update(issuer).digest('hex');
  async function save(turn:z.infer<typeof delivery>){
   const {iss,studentId,requestId,courseId,question,answer,time,receipt}=turn;
@@ -135,23 +135,20 @@ export function courseChat(pool:Pool,issuer:string,redis:Redis){
   });
   return {modelInput,homework:{workId,itemId},guidance:homeworkGuidance,verify:()=>snapshot(pool,read)};
  }
- const log=recoveryLog('course-chat');
- let cursor='0',running:Promise<void>|undefined;
- async function batch(){
-  const [next,entries]=scanPage.parse(await redis(['HSCAN',outbox,cursor,'COUNT',32]));
+ let cursor='0';
+ const scan=async()=>scanPage.parse(await redis(['HSCAN',outbox,cursor,'COUNT',32]));
+ const recovery=deliveryRecovery('course-chat','redis',scan,async ([next,entries])=>{
   const failures=deliveryFailures();
   let processed=0;
   for(let i=0;i<entries.length;i+=2){
+   if(context?.signal.aborted)return;
    if(await deliver(entries[i],entries[i+1],failures))processed++;
   }
+  if(context?.signal.aborted)return;
   cursor=next;
   // HSCAN can yield an empty page while other pages still contain work.
   const pending=pendingCount.parse(await redis(['HLEN',outbox]));
-  log.success({pending,processed,...failures.counts});
- }
- function drain(){
-  return running??=batch().catch(error=>{log.failure('redis',error);throw error})
-   .finally(()=>{running=undefined});
- }
- return {outbox,open,drain,tutor};
+  return {pending,processed,...failures.counts};
+ },context);
+ return {outbox,open,tutor,...recovery};
 }

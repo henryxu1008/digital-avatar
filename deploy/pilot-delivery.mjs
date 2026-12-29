@@ -14,7 +14,8 @@ import {schoolDuties} from '../server/teaching/school-grants.mjs';
 const installation=stamp.extend({
  deliveryId:archiveDigest,action:z.enum(['install','upgrade']),profiles:archiveDigest,
  assets:archiveDigest,lock:archiveDigest,
- prior:z.strictObject({release:releaseId,configVersion:recoveryLabel,assets:archiveDigest}).nullable()
+ prior:z.strictObject({release:releaseId,configVersion:recoveryLabel,assets:archiveDigest,
+  deliveryId:archiveDigest,profiles:archiveDigest}).nullable()
 });
 const keys=['site','installation','alerts','roles',...schoolDuties.map(k=>'grant-'+k)];
 const pinned=z.strictObject(Object.fromEntries(keys.map(key=>[key,archiveDigest])));
@@ -56,9 +57,11 @@ export async function verifyDelivery(root,plan,values,now){
  check(installed.action===(site.rollback?'upgrade':'install')&&Boolean(installed.prior)===Boolean(site.rollback));
  const previous=site.rollback??site;
  check(recovery.rollbackRelease===previous.release&&recovery.rollbackConfigVersion===previous.configVersion);
- if(installed.prior)check(installed.prior.release===previous.release&&installed.prior.configVersion===previous.configVersion);
+ if(installed.prior)check(installed.prior.release===previous.release&&installed.prior.configVersion===previous.configVersion&&
+  installed.prior.deliveryId!==installed.deliveryId&&installed.prior.profiles!==installed.profiles);
  const alerts=await read('alerts');
  verifyAlertDrill(alerts,field,now);
+ check(alerts.maxDirectoryAgeSeconds===site.maxDirectoryAgeSeconds);
  for(const [key,value] of Object.entries(site.monitor))check(alerts[key]===value);
 }
 

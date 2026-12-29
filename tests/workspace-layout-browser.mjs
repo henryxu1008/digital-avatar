@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 
-const origin='http://127.0.0.1:4296';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4296','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('workspace-layout'),{origin}=server;
 let browser;
 try {
-  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
   browser=await chromium.launch();
   const page=await browser.newPage({viewport:{width:2200,height:1000}});
   const button=name=>page.getByRole('button',{name,exact:true});
@@ -66,4 +64,4 @@ try {
   assert.equal((await measure('.visitor-market > main')).width,375);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'mobile page has no horizontal overflow');
   console.log('Shared workspace layout passed');
-} finally {await browser?.close();server.kill()}
+} finally {await browser?.close();await server.close()}

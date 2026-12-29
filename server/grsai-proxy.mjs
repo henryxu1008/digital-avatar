@@ -1,4 +1,5 @@
 import {requestBytes} from '../shared/request-limits.mjs';
+import {restrictedDelivery} from './deployment-config.mjs';
 const maxBodyBytes=requestBytes('/api/grsai');
 import {enforceServerSafety} from './content-safety.mjs';
 const hosts={domestic:'https://grsai.dakka.com.cn',global:'https://grsaiapi.com'};
@@ -12,6 +13,7 @@ export async function handleGrsai(request,{fetchImpl=fetch,rateLimit=true,env=pr
  if(origin&&!allowed)return reply(403,{error:'请求来源未授权'});
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
  if(request.method!=='POST')return reply(405,{error:'仅支持 POST'});
+ if(restrictedDelivery(env))return reply(403,{error:'受限试点未开放模型调用。'});
  const auth=request.headers.get('authorization')||'',key=auth.startsWith('Bearer ')?auth.slice(7):'';
  if(!/^[\x21-\x7e]{8,256}$/.test(key))return reply(401,{error:'请填写有效的 Grsai API Key'});
  if(Number(request.headers.get('content-length')||0)>maxBodyBytes)return reply(413,{error:'请求过大'});

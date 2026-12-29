@@ -51,7 +51,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  let teaching;
  const teachingWallet=env.TEACHING_DATABASE_URL&&env.SKILL_SESSION_ISSUER&&
   (redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)?
-  {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env)}:undefined;
+  {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env),allowRecovery:canRecover}:undefined;
  // Only identical publication rules may reuse catalog verdicts. Never cache
  // account or library grants, or the text being reviewed.
  let libraryPolicy;
@@ -77,17 +77,25 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  // background drains when this factory runs without the CLI entry point.
  let verifying;
  async function checkPilot(){
-  if(pilotExpired(deployment))throw Error('Pilot ended');
+  if(pilotExpired(deployment))throw Object.assign(Error('Pilot ended'),{code:'PILOT_ENDED'});
   parseWebConfig(env,await readBuildMode(dist,true));
   await pilotStores(env,{pool:await teachingPool(),redis,ready:false});
  }
- const isolated=()=>verifying??=checkPilot().then(()=>true,()=>false).finally(()=>{verifying=undefined});
+ const binding=recoveryLog('pilot');
+ const isolated=()=>verifying??=checkPilot().then(()=>{
+  binding.success({});
+  return true;
+ },error=>{
+  binding.failure('isolation',error);
+  return false;
+ }).finally(()=>{verifying=undefined});
+ async function canRecover(){
+  if(!server.listening||pilot&&!await isolated())return false;
+  return server.listening&&!pilotExpired(deployment);
+ }
  const gateway=providedGateway??createSkillGateway({env,redis,teachingPool});
  const ready=webReadiness({env,dist,redis,teachingService,school});
- let chat;
- const courseChat=env.TEACHING_DATABASE_URL?()=>chat??=teachingService()
-  .then(service=>service.chat(env.SKILL_SESSION_ISSUER,redis??redisClient(env)))
-  .catch(error=>{chat=undefined;bootstrap.failure('teaching',error);throw error}):undefined;
+ const courseChat=env.TEACHING_DATABASE_URL?async()=>(await teachingService()).chat():undefined;
  const experimentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).experimentReview(actor,target):undefined;
  const assignmentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
@@ -285,24 +293,17 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  // Each drain owns its single-flight promise and records failures at the
  // dependency boundary. Keep independent recoveries running during outages.
  const recoverTeaching=async()=>{
-  if(!teachingWallet||!server.listening)return;
-  if(pilot&&(!await isolated()||!server.listening))return;
+  if(!teachingWallet||!await canRecover())return;
   void Promise.allSettled([
    courseChat().then(service=>service.drain()),
    teachingService().then(service=>service.recoverRewards()),
-   teachingService().then(service=>service.recoverAccounting())
+   teachingService().then(service=>service.recoverAccounting()),
+   enableStudio&&studio().then(service=>service.monitor())
   ]);
  };
  server.once('listening',recoverTeaching);
  if(!providedGateway)server.once('close',()=>gateway.close().catch(()=>console.error('Skill gateway shutdown failed')));
- // A transient connection failure on startup must not strand already
- // admitted batches until a browser happens to visit the application.
- const recoverStudio=async()=>{
-  if(pilot&&enableStudio&&!await isolated())return;
-  if(enableStudio&&server.listening)void studio().then(service=>service.monitor()).catch(()=>{});
- };
- server.once('listening',recoverStudio);
- const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching();recoverStudio()},60000);
+ const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching()},60000);
  server.teachingClosed=new Promise(resolve=>server.once('close',()=>{
   resolve(teaching?.then(service=>service.close()).catch(()=>console.error('Teaching shutdown failed')));
  }));

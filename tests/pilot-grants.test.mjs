@@ -96,6 +96,10 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await assert.rejects(verifyGrants(credentials.directory,roles,'directory'));
  await pool.query('GRANT SELECT ON teaching.works TO school_duty');
  await assert.rejects(verifyGrants(credentials.duty,roles,'duty'));
+ // Earlier model-operations instructions granted the whole binding table.
+ // The worker only needs its bound site columns and the storage tag.
+ await pool.query('GRANT SELECT ON pilot.binding TO school_worker');
+ await assert.rejects(verifyGrants(credentials.worker,roles,'worker'),/Unexpected pilot grants/);
  await pool.query('GRANT SELECT ON teaching.works TO PUBLIC');
  await assert.rejects(verifyGrants(credentials.approval,roles,'approval'));
 });

@@ -141,7 +141,7 @@ test('delivery pins Q evidence, matching release, access, independent notificati
    const {roles,reports}=grantFixture(profile.identity,now-4000);
    const installation={...profile.identity,checkedAt:ago(5000),action:rollback?'upgrade':'install',
     profiles:hash(await renderFiles(profile)),deliveryId:profile.id,lock:digest,assets:digest,
-    prior:rollback?{...rollback,assets:digest}:null};
+    prior:rollback?{...rollback,assets:digest,profiles:digest,deliveryId:digest}:null};
    const alerts=alertDrillFixture(data.field);
    const old=rollback??site;
    Object.assign(data.recovery,{rollbackRelease:old.release,rollbackConfigVersion:old.configVersion});
@@ -165,6 +165,9 @@ test('delivery pins Q evidence, matching release, access, independent notificati
  assert.deepEqual((await prepareRun(undefined,'simulation')).blocked,['simulation']);
  for(const edit of [
   x=>x.installation.prior.release='d'.repeat(40),
+  x=>delete x.installation.prior.profiles,
+  x=>x.installation.prior.profiles=x.installation.profiles,
+  x=>x.installation.prior.deliveryId=x.installation.deliveryId,
   x=>x.site.webPort=4100,
   x=>x.data.web.login=x.roles.duty,
   x=>x.data.web.oidc=digest,
@@ -175,6 +178,10 @@ test('delivery pins Q evidence, matching release, access, independent notificati
   x=>x.reports[1].checkedAt=ago(87000000),
   x=>x.reports[0].verified=false,
   x=>x.alerts.instance='elsewhere',
+  x=>x.alerts.maxDirectoryAgeSeconds--,
+  x=>x.alerts.maxNotificationSeconds++,
+  x=>x.alerts.maxDeliverySeconds++,
+  x=>x.alerts.cases.observer.lastSampleAt=x.alerts.cases.observer.firing.startsAt,
   x=>x.alerts.cases.database.resolved=null,
   x=>x.data.recovery.rollbackConfigVersion='mismatch',
   x=>x.data.watch.metrics.remaining_ms--,

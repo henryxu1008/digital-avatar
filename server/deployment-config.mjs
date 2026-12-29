@@ -113,6 +113,9 @@ export function pilotRelease(env){
 export function pilotExpired(release,now=Date.now()){
  return !!release?.endsAt&&now>=Date.parse(release.endsAt);
 }
+// The school delivery reviewed here never authorizes new model dispatches.
+// A budget change alone must not change the approved feature set.
+export const restrictedDelivery=env=>env.PILOT_DELIVERY_ID!==undefined;
 export function matchesPilotRelease(headers,release){
  return headers.get('x-pilot-release')===(release?.tag??null)&&
   headers.get('x-pilot-ends-at')===(release?.endsAt??null)&&
@@ -190,6 +193,8 @@ export function parseWebConfig(env,buildMode){
   if(!teachingRequired||!['campus','remote'].includes(buildMode))throw Error('试点必须使用校园或远程教学构建');
   const release=pilotRelease(env);
   if(release&&!school)throw Error('单校验收需要学校 OIDC 登录');
+  if(restrictedDelivery(env)&&(enabled||schema.length))
+   throw Error('受限试点禁止启用 Studio 后台生成或配置批量模型');
   const database=operatorDatabase(env.TEACHING_DATABASE_URL,!!release);
   if(redis.search)throw Error('试点 SKILL_REDIS_URL 不得携带查询参数');
   for(const key of ['OTP_ALLOWED_ORIGINS','GRSAI_ALLOWED_ORIGINS'])

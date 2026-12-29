@@ -1,15 +1,13 @@
 import {editPersistedStore} from './persisted-store.mjs';
 import {openNewPlatformForm,openAssistantSettings} from './skill-management-navigation.mjs';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-const origin='http://127.0.0.1:4296';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4296','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('platform-capabilities'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2','A001')});
@@ -71,4 +69,4 @@ try{
  await test.getByRole('button',{name:'关闭',exact:true}).last().click();
  assert.deepEqual(errors,[]);
  console.log('Platform skill and MCP management flows passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

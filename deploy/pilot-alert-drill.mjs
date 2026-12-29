@@ -13,10 +13,21 @@ const receipt=z.strictObject({
  receiver:recoveryLabel,instance:recoveryLabel,schoolId:scope.shape.schoolId,releaseTag:archiveDigest,
  startsAt:time,endsAt:time.nullable(),receivedAt:time,digest:archiveDigest
 });
+// The observer's textfile is timestamped in whole seconds. The associated
+// Prometheus rule is checked against this value in the contract tests.
+export const observerStaleSeconds=120;
+const seconds=z.int().min(1).max(86400);
+export const monitorPolicy=z.strictObject({
+ receiver:recoveryLabel,instance:recoveryLabel,maxDeliverySeconds:seconds,maxNotificationSeconds:seconds
+}).refine(p=>p.maxNotificationSeconds<=p.maxDeliverySeconds);
+export function feasibleDelivery(policy,directoryAge){
+ return policy.maxDeliverySeconds>Math.max(directoryAge,observerStaleSeconds);
+}
 const pair=z.strictObject({faultAt:time,restoredAt:time,firing:receipt,resolved:receipt});
+const timed=pair.extend({lastSampleAt:time});
 const drill=stamp.extend({
- alerts:tickets,receiver:recoveryLabel,instance:recoveryLabel,maxDeliverySeconds:z.int().min(1).max(86400),
- cases:z.strictObject(Object.fromEntries(scenarios.map(k=>[k,pair])))
+ alerts:tickets,...monitorPolicy.shape,maxDirectoryAgeSeconds:seconds,
+ cases:z.strictObject({source:timed,database:pair,observer:timed})
 });
 
 function requireProof(condition){
@@ -38,6 +49,8 @@ export function alertReceipts(bytes,receivedAt){
 
 export function verifyAlertDrill(report,field,now=Date.now()){
  const r=drill.parse(report);
+ const policy=monitorPolicy.strip().parse(r);
+ requireProof(feasibleDelivery(policy,r.maxDirectoryAgeSeconds));
  const site=stamp.extend({alerts:tickets}).strip().parse(field);
  const end=Date.parse(r.checkedAt);
  requireProof(fresh(site.checkedAt,now,86400)&&end<=Date.parse(site.checkedAt));
@@ -45,11 +58,20 @@ export function verifyAlertDrill(report,field,now=Date.now()){
  for(const key of Object.keys(r.alerts))requireProof(r.alerts[key]===site.alerts[key]);
  const seen=new Set();
  for(const key of scenarios){
-  const {faultAt,restoredAt,firing:f,resolved:s}=r.cases[key];
+  const {faultAt,lastSampleAt,restoredAt,firing:f,resolved:s}=r.cases[key];
   const fault=Date.parse(faultAt),restore=Date.parse(restoredAt),first=Date.parse(f.receivedAt),last=Date.parse(s.receivedAt);
-  requireProof(fresh(faultAt,now,86400)&&fault<=Date.parse(f.startsAt)&&Date.parse(f.startsAt)<=first&&
+  // Keep the full outage clock. Only the separate notification clock
+  // starts when the last valid directory or observer sample expires.
+  let due=fault;
+  if(lastSampleAt){
+   const sample=Date.parse(lastSampleAt);
+   due=sample+1000*(key==='observer'?observerStaleSeconds:r.maxDirectoryAgeSeconds);
+   requireProof(sample<=fault&&fault<due);
+  }
+  requireProof(fresh(faultAt,now,86400)&&due<=Date.parse(f.startsAt)&&Date.parse(f.startsAt)<=first&&
    first<restore&&restore<=Date.parse(s.endsAt)&&Date.parse(s.endsAt)<=last&&last<=end);
   requireProof(first-fault<=r.maxDeliverySeconds*1000&&last-restore<=r.maxDeliverySeconds*1000);
+  requireProof(first-due<=r.maxNotificationSeconds*1000&&last-restore<=r.maxNotificationSeconds*1000);
   requireProof(f.status==='firing'&&f.endsAt===null&&s.status==='resolved'&&s.endsAt!==null&&
    f.fingerprint===s.fingerprint&&!seen.has(f.fingerprint)&&s.startsAt===f.startsAt&&f.digest!==s.digest);
   seen.add(f.fingerprint);

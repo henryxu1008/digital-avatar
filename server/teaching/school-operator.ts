@@ -18,13 +18,6 @@ const auditAccess={...archiveAccess,'teaching.school_holds':['*']};
 export const readAccess={archive:archiveAccess,monitor:monitorAccess,audit:auditAccess,exit:{...binding,...exitAccess}};
 export const publicBinding=binding;
 
-// Keep the allowed columns and the installation grants in one place.
-export function monitorGrants(){
- return 'GRANT USAGE ON SCHEMA pilot,teaching TO school_monitor;\n'+
-  Object.entries(monitorAccess).map(([table,columns])=>
-   'GRANT SELECT('+columns.join(',')+') ON '+table+' TO school_monitor;').join('\n');
-}
-
 async function checkReadableColumns(db:Pool|PoolClient,allow:Record<string,string[]>){
  const {rowCount}=await db.query(`SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped

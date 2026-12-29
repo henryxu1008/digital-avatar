@@ -23,7 +23,8 @@
   "monitor": {
     "receiver": "test-receiver",
     "instance": "test-instance",
-    "maxDeliverySeconds": 60
+    "maxDeliverySeconds": 720,
+    "maxNotificationSeconds": 60
   },
   "governance": {
     "endsAt": "2030-06-30T00:00:00.000Z",

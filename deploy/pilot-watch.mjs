@@ -4,7 +4,8 @@ import {pathToFileURL} from 'node:url';
 import {Pool} from 'pg';
 import {z} from 'zod';
 import {snapshot} from '../server/teaching/db.ts';
-import {schoolOperator,monitorGrants} from '../server/teaching/school-operator.ts';
+import {schoolOperator} from '../server/teaching/school-operator.ts';
+import {schoolGrants} from '../server/teaching/school-grants.mjs';
 import {schoolFeedStatus} from '../server/teaching/school-feed.ts';
 import {schoolSyncStatus,schoolRevocationStatus} from '../server/teaching/school-directory.ts';
 import {context,thresholds,readReport,fresh} from './pilot-evidence.mjs';
@@ -117,7 +118,7 @@ export async function emitMetrics(file,report){
  await publishOperatorFile(file,exposition(report));
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
- if(process.argv.length===3&&process.argv[2]==='--grants')console.log(monitorGrants());
+ if(process.argv.length===3&&process.argv[2]==='--grants')console.log(schoolGrants('monitor','school_monitor').sql);
  else try{
   if(process.argv.length!==2)throw Error('Invalid arguments');
   const report=await observe(process.env);

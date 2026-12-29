@@ -6,7 +6,7 @@
 
 1. 档案管理员在独立故障域准备空的 PostgreSQL 归档集群，单独配置管理人员、加密、归档备份、留存和访问记录。先在归档库执行一次 [初始化 SQL](../deploy/digital-avatar-audit-export.sql)。此脚本不在教学迁移序列内。不要在教学库中执行。运行账号无建表或登记学校权限。
 2. 按照已批准的四项公开绑定填写下面的单行记录。与教学库的 `pilot.binding` 一致，缺省的供应商项目写空字符串。程序通过 [pg_control_system](https://www.postgresql.org/docs/16/functions-info.html#FUNCTIONS-PG-CONTROL) 的集群标识拒绝同集群及其物理副本。这项检查不能证明两个集群位于不同机房。实际异地位置、管理员隔离和不可改写的备份仍需单独核实。
-3. 分配四个独立普通数据库登录。下方以 `audit_source` 和 `verify_source` 表示教学库上的导出及核验账号，`delivery` 和 `verification` 表示归档库上的对应账号。禁止集群高权限、继承角色、所有权及共享口令。教学库的两个账号只能查看公开绑定字段和审计，不可查看名单、会话、密钥或成绩。禁止将归档写入授权与核验授权混用。
+3. 分配四个独立普通数据库登录。教学库按[单校权限初始化](pilot-grants.md)将源端导出、独立核验的登录分别填入 `roles.json` 的 `archive`、`verify`。由 DBA 审查并执行 `pilot:grants` 生成的完整计划，再分别核验。源端两个账号只读取公开绑定字段和审计记录，另须能执行集群标识检查。归档库按下方示例单独授权，`delivery` 负责写入，`verification` 负责只读复核。禁止集群高权限、继承角色、所有权及共享口令。
 4. 先运行一次导出，成功后用独立凭据核验。真实部署需先验证目标位置、连接证书、目录权限、容量和外部告警。学校没有审计事件时不会产生合格报告，先完成经批准的初始化名单导入。
 
 ```sql
@@ -20,12 +20,6 @@ GRANT SELECT(school_id,issuer,origin,project_id) ON pilot.binding TO delivery,ve
 GRANT SELECT ON pilot.events TO delivery,verification;
 GRANT INSERT(event_id,iss,event) ON pilot.events TO delivery;
 GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO delivery,verification;
-
--- 切换到教学库后执行以下授权
-GRANT USAGE ON SCHEMA teaching,pilot TO audit_source,verify_source;
-GRANT SELECT(school_id,issuer,origin,project_id) ON pilot.binding TO audit_source,verify_source;
-GRANT SELECT ON teaching.school_audit TO audit_source,verify_source;
-GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO audit_source,verify_source;
 ```
 
 ## 值班操作

@@ -3,6 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import {z} from 'zod';
 import {fail} from './teaching/context.ts';
+import {restrictedDelivery} from './deployment-config.mjs';
 import {providerMeter} from './teaching/studio-cost.ts';
 import {prepareSettlement,finishSettlement} from './teaching/ai-settlements.ts';
 
@@ -24,10 +25,11 @@ function channel(action){
 export function currentAIMeter(){
  const context=accounting.getStore();
  if(!context)return;
- const ordinal=++context.attempts;
+ const ordinal=context.restricted?0:++context.attempts;
  let meter;
  return {
   async start(call){
+   if(context.restricted)fail(403,'受限试点未开放模型调用。');
    const pool=await context.pool();
    meter=providerMeter(pool,context.scope,context.id,ordinal);
    return meter.start(call);
@@ -185,6 +187,7 @@ export function meteredWallet(redis,getBilling,settle,free){
 }
 
 export function gatewayAccounting(env,sharedPool,settle,free){
+ const restricted=restrictedDelivery(env);
  let owned;
  async function pool(){
   if(sharedPool)return sharedPool();
@@ -196,7 +199,7 @@ export function gatewayAccounting(env,sharedPool,settle,free){
   return owned;
  }
  async function run(actor,request,redis,handle){
-  if(!env.TEACHING_DATABASE_URL)return handle(redis);
+  if(!env.TEACHING_DATABASE_URL&&!restricted)return handle(redis);
   const {iss,sub}=actor,{action,id,courseId,modelId,revision}=request??{};
   const route=channel(typeof action==='string'?action:'');
   // Match the wallet's receipt namespace. Changing an action within the
@@ -205,7 +208,7 @@ export function gatewayAccounting(env,sharedPool,settle,free){
   const scope={iss,sub,channel:route,kind:route,batchKey,step:1,
    courseId:route==='course'&&actor.courseIds?.includes(courseId)?courseId:undefined,
    modelId:Number.isSafeInteger(modelId)?modelId:undefined,revision:Number.isSafeInteger(revision)?revision:undefined};
-  const context={scope,id:randomUUID(),pool,attempts:0};
+  const context={scope,id:randomUUID(),pool,attempts:0,restricted};
   const wallet=meteredWallet(redis,async()=>context.attempts||context.resuming?
    {pool:await pool(),iss,id:context.id,requestKey:batchKey}:undefined,settle,free);
   return accounting.run(context,async()=>{

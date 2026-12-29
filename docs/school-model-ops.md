@@ -7,22 +7,10 @@
 ## 账号与部署准备
 
 1. DBA 在试点库中为审批人和值班人分别创建独立、普通、具名的登录账号。单独创建后台运行账号，禁止向日常 Web 服务、同步任务和教学账号发放这些权限。三类登录均不能是数据库所有者、超级用户或有创建数据库、创建角色、复制、绕过行级权限的账号。值班人须无继承角色、无教学表权限、无应急账号管理或模型审批权。禁止共享数据库连接身份或依赖 `SET ROLE` 代为操作。客户端使用受控连接和校验服务端身份的 TLS。
-2. 完成站点登记后按以下模板逐一授权，账号名替换为批准的实名角色名。不要向所有账号开放函数执行权限。使用专用迁移所有者，保护受信任函数与表的所有权。
+2. 完成站点登记后按[单校权限初始化](pilot-grants.md)填写 `roles.json`，将 `approval`、`duty` 和 `worker` 分别对应到审批人、值班人和后台登录。由 DBA 复核并执行 `pilot:grants` 生成的完整授权计划，再以三个登录分别核验。不要向所有账号开放函数执行权限。使用专用迁移所有者，保护受信任函数与表的所有权。
 3. 恢复后检查角色、函数所有者和授权。特别核对 `teaching.model_approval`、`model_request`、`model_result`、`model_permit` 及 `control_school` 没有向 PUBLIC 授予 EXECUTE。备份若省略权限，恢复环境先撤销默认授权，重新审核最小权限后才可接入。PostgreSQL 重启、恢复到新库或同名登录重建后旧授权失效，先撤销旧记录，再单独批准新授权。
 
-```sql
-GRANT USAGE ON SCHEMA teaching, pilot TO approver, duty, worker;
-GRANT SELECT(school_id, issuer, origin, project_id) ON pilot.binding TO approver, duty;
-GRANT EXECUTE ON FUNCTION teaching.model_approval(text,text,text,text,integer,uuid) TO approver;
-GRANT EXECUTE ON FUNCTION teaching.model_request(text,text,text,bigint,bigint),
- teaching.model_result(text,uuid) TO duty;
-GRANT EXECUTE ON FUNCTION teaching.model_permit(uuid) TO worker;
-GRANT SELECT ON pilot.binding, teaching.schools, teaching.school_holds,
- teaching.model_duties, teaching.model_orders TO worker;
-GRANT UPDATE(revision) ON teaching.schools TO worker;
-GRANT UPDATE(result,completed_at,processed_by) ON teaching.model_orders TO worker;
-GRANT INSERT ON teaching.school_audit TO worker;
-```
+后台读取 `pilot.binding` 时只需要公开绑定列及 `tag`。旧部署若对 `worker` 授予该表整表读取权，须由 DBA 在变更窗口核准收回多余授权，重新执行并核验计划。计划不会自动撤销已有授权。
 
 审批和值班终端分别注入本人的 `MODEL_OPS_DATABASE_URL`，以及公开的 `PILOT_ISOLATION=true`、`PILOT_SCHOOL_ID`、`SKILL_SESSION_ISSUER`、`PLATFORM_ORIGIN` 和本站使用的 `PILOT_OPENAI_PROJECT_ID`。不要加载平台环境文件、Web 数据库账号、Redis 访问令牌、供应商密钥或校方登录密钥。
 

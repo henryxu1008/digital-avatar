@@ -33,6 +33,7 @@
     "pilot:watch": "node --experimental-strip-types deploy/pilot-watch.mjs",
     "pilot:admission": "node --experimental-strip-types deploy/pilot-admission.mjs",
     "pilot:delivery": "node --experimental-strip-types deploy/pilot-delivery.mjs",
+    "pilot:freeze": "node --experimental-strip-types deploy/pilot-freeze.mjs",
     "pilot:grants": "node --experimental-strip-types deploy/pilot-grants.mjs",
     "pilot:alerts": "node --experimental-strip-types deploy/pilot-alert-drill.mjs",
     "pilot:exit": "node --experimental-strip-types deploy/pilot-exit.mjs",

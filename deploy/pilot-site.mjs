@@ -10,6 +10,7 @@ import {schoolLoginParameters,pilotReleaseTag} from '../server/deployment-config
 import {endpoint} from '../server/teaching/school-feed.ts';
 import {capacityTarget} from '../server/pilot-capacity.mjs';
 import {withProxyLimits} from './nginx-limits.mjs';
+import {monitorPolicy,feasibleDelivery} from './pilot-alert-drill.mjs';
 
 const port=z.int().min(1).max(65535);
 // Values are written only as literal, single-line systemd EnvironmentFile
@@ -24,7 +25,7 @@ const settings=z.strictObject({
  feed:z.union([z.strictObject({url:text}),z.strictObject({file})]),
  maxDirectoryAgeSeconds:z.int().positive(),
  webPort:port,executionPort:port,build:z.enum(['campus','remote']),
- monitor:z.strictObject({receiver:recoveryLabel,instance:recoveryLabel,maxDeliverySeconds:z.int().min(1).max(86400)}),
+ monitor:monitorPolicy,
  governance:z.strictObject({endsAt:z.iso.datetime({precision:3}),owner:recoveryLabel,exitTicket:recoveryLabel,retentionTicket:recoveryLabel}),
  criteria:admissionCriteria
 });
@@ -45,6 +46,7 @@ export function sitePlan(input,now=Date.now()){
  requireCondition(!rollback||rollback.release!==release||rollback.configVersion!==configVersion);
  requireCondition(Date.parse(governance.endsAt)>now);
  const {limits}=criteria;
+ requireCondition(feasibleDelivery(site.monitor,maxDirectoryAgeSeconds));
  // The supplied sync and audit timers run once a minute, offset by 30s.
  requireCondition(limits.maxSyncGapSeconds>60&&limits.maxSyncGapSeconds<maxDirectoryAgeSeconds&&
   maxDirectoryAgeSeconds<=limits.maxRevocationSeconds&&limits.maxAuditAgeSeconds>90);
@@ -60,7 +62,7 @@ export function sitePlan(input,now=Date.now()){
  const statusFile='/var/lib/digital-avatar-audit-verify/verified.json';
  const profiles={
   platform:{...services,...login,HOST:'127.0.0.1',PORT:webPort,SKILL_ALLOWED_ORIGIN:origin,
-   TEACHING_REQUIRED:'true',SKILL_EXECUTION_URL:'http://127.0.0.1:'+executionPort},
+   TEACHING_REQUIRED:'true',STUDIO_BATCH_ENABLED:'false',SKILL_EXECUTION_URL:'http://127.0.0.1:'+executionPort},
   execution:{...services,PORT:executionPort},
   'roster-sync':{...base,...(feed.url?{SCHOOL_FEED_URL:feed.url}:{SCHOOL_FEED_FILE:feed.file})},
   'audit-export':base,'audit-verify':{...base,AUDIT_STATUS_FILE:statusFile},
@@ -100,14 +102,21 @@ export async function writeNewDirectory(directory,files){
  for(const [name,contents] of Object.entries(files))
   await writeFile(join(directory,name),contents,{flag:'wx',mode:0o600});
 }
+// Use the template order for the digest, independent of filesystem enumeration.
+export async function readGenerated(directory,expected){
+ requireCondition((await lstat(directory)).isDirectory());
+ requireCondition(isDeepStrictEqual((await readdir(directory)).sort(),Object.keys(expected).sort()));
+ const files={};
+ for(const name of Object.keys(expected)){
+  const stat=await lstat(join(directory,name));
+  requireCondition(stat.isFile()&&stat.nlink===1&&stat.size>0&&stat.size<=1024*1024);
+  files[name]=await readFile(join(directory,name),'utf8');
+ }
+ return files;
+}
 export async function verifyGenerated(directory,plan){
  const expected=await renderFiles(plan);
- requireCondition(isDeepStrictEqual((await readdir(directory)).sort(),Object.keys(expected).sort()));
- for(const [name,contents] of Object.entries(expected)){
-  const stat=await lstat(join(directory,name));
-  requireCondition(stat.isFile()&&stat.nlink===1);
-  const data=await readFile(join(directory,name),'utf8');
-  requireCondition(data===contents);
- }
- return sha256(JSON.stringify(expected));
+ const files=await readGenerated(directory,expected);
+ requireCondition(isDeepStrictEqual(files,expected));
+ return sha256(JSON.stringify(files));
 }

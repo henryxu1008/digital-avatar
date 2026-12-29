@@ -12,7 +12,7 @@ import {stringify} from 'yaml';
 import getPort from 'get-port';
 import {exposition,checks} from '../deploy/pilot-watch.mjs';
 import {pilotReleaseTag} from '../server/deployment-config.mjs';
-import {alertReceipts,verifyAlertDrill} from '../deploy/pilot-alert-drill.mjs';
+import {alertReceipts,verifyAlertDrill,observerStaleSeconds} from '../deploy/pilot-alert-drill.mjs';
 
 const [prometheus,alertmanager]=process.argv.slice(2);
 assert.ok(process.argv.length===4&&isAbsolute(prometheus)&&isAbsolute(alertmanager));
@@ -21,9 +21,13 @@ const site={schoolId:'synthetic',environment:'simulation',binding:'0'.repeat(64)
  target:'isolated',configVersion:'loopback-1',release:'a'.repeat(40)};
 const alerts={source:'TEST-source',database:'TEST-database',observer:'TEST-observer',recovery:'TEST-recovery'};
 const cases={},children=[],receipts=[];
+// A shortened but real simulated directory lifetime. Keep the deployed
+// observer stale rule and wait for both timeouts on the actual clock.
+const maxDirectoryAgeSeconds=122,maxNotificationSeconds=50;
+const waits={source:maxDirectoryAgeSeconds,observer:observerStaleSeconds,database:0};
 const now=()=>new Date().toISOString();
 const directory=await mkdtemp(join(tmpdir(),'pilot-alert-'));
-let failure,fault=null,healthy=false;
+let failure,fault=null,healthy=false,lastSampleAt;
 
 function run(program,args){
  const env=Object.fromEntries(['SystemRoot','WINDIR','TEMP','TMP','TMPDIR'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
@@ -35,8 +39,8 @@ function run(program,args){
  child.on('exit',code=>{failure=Error('Drill child exited '+code+' '+tail)});
 }
 
-async function waitFor(label,read){
- const stop=Date.now()+50000;
+async function waitFor(label,read,waitSeconds=0){
+ const stop=Date.now()+(waitSeconds+maxNotificationSeconds)*1000;
  while(!failure&&Date.now()<stop){
   const result=read();
   if(result)return result;
@@ -48,8 +52,9 @@ async function waitFor(label,read){
 const server=createServer(async(req,res)=>{
  try{
   if(req.method==='GET'&&req.url==='/metrics'){
-   const status=Object.fromEntries(checks.map(key=>[key,key!==fault]));
-   const checkedAt=new Date(Date.now()-(fault==='observer'?180000:0)).toISOString();
+   const missing=fault==='source'&&Date.now()<Date.parse(lastSampleAt)+1000*maxDirectoryAgeSeconds?null:fault;
+   const status=Object.fromEntries(checks.map(key=>[key,key!==missing]));
+   const checkedAt=fault==='observer'?lastSampleAt:now();
    res.setHeader('content-type','text/plain; version=0.0.4');
    res.end(exposition({status,checkedAt,metrics:{}}));
    healthy=true;
@@ -97,17 +102,19 @@ try{
  await waitFor('first scrape',()=>healthy);
  for(const key of ['source','database','observer']){
   const faultAt=now();
+  lastSampleAt=key==='observer'?new Date(Math.floor(Date.parse(faultAt)/1000)*1000).toISOString():faultAt;
   fault=key;
   const receive=status=>waitFor(key+' '+status,()=>receipts.find(e=>
-   (e.check??'observer')===key&&e.status===status));
+   (e.check??'observer')===key&&e.status===status),status==='firing'?waits[key]:0);
   const firing=await receive('firing');
   const restoredAt=now();
   fault=null;
   const resolved=await receive('resolved');
-  cases[key]={faultAt,firing,restoredAt,resolved};
-  console.error(key+' firing '+firing.receivedAt+' resolved '+resolved.receivedAt);
+  cases[key]={faultAt,...(waits[key]?{lastSampleAt}:{}),firing,restoredAt,resolved};
+  console.error(key+' fault '+faultAt+' firing '+firing.receivedAt+' resolved '+resolved.receivedAt);
  }
- const report={...site,checkedAt:now(),alerts,instance,receiver,maxDeliverySeconds:50,cases};
+ const report={...site,checkedAt:now(),alerts,instance,receiver,maxDirectoryAgeSeconds,
+  maxDeliverySeconds:Math.max(...Object.values(waits))+maxNotificationSeconds,maxNotificationSeconds,cases};
  verifyAlertDrill(report,{...site,alerts,checkedAt:now()});
  console.log(JSON.stringify(report));
 }finally{

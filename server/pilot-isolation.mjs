@@ -214,7 +214,7 @@ export async function pilotStores(env,{pool,redis,school,initialize=false,ready=
    if(pilotRelease(env)){
     const {checkSchoolDuty}=await import('./teaching/school-operator.ts');
     await checkSchoolDuty(db,'web');
-    if(ready&&env.PILOT_DELIVERY_ID){
+    if(env.PILOT_DELIVERY_ID){
      const {schoolDispatchStopped}=await import('./teaching/ai-limits.ts');
      if(!await schoolDispatchStopped(db,env.SKILL_SESSION_ISSUER))throw unavailable('school dispatch policy');
     }

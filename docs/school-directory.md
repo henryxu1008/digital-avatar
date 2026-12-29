@@ -20,16 +20,7 @@
 
 策略、登录、每次学校会话检查和业务就绪共用 PostgreSQL 中的目录时限判定。数据库校时回退到交付时间之前时，目录也会进入 `pending`。先校正时钟并核查校方最新版本。恢复正常校时后会重新判定，无法确认期间变更时应保持应急停用。旧目录在事务处理期间超期会导致本批回滚，下一批须提交较高版本的完整目录并注销旧会话。
 
-使用与[调度进程](school-feed.md)相同的四个公开绑定字段和独立 PostgreSQL 登录。策略管理员示例授权如下，登录账号由受控环境提供。
-
-```sql
-GRANT USAGE ON SCHEMA teaching,pilot TO policy_manager;
-GRANT SELECT(school_id,issuer,origin,project_id) ON pilot.binding TO policy_manager;
-GRANT SELECT(iss),UPDATE(revision) ON teaching.schools TO policy_manager;
-GRANT SELECT,INSERT,UPDATE ON teaching.school_sync_policy TO policy_manager;
-GRANT SELECT(iss),DELETE ON teaching.school_sessions TO policy_manager;
-GRANT INSERT ON teaching.school_audit TO policy_manager;
-```
+策略管理员与[调度进程](school-feed.md)使用相同的公开绑定字段和各自独立的 PostgreSQL 登录。按[单校权限初始化](pilot-grants.md)将策略管理员的登录填入 `roles.json` 的 `policy`，由 DBA 审查并执行 `pilot:grants` 生成的完整计划，再以该登录生成 `grant-policy.json`。
 
 人工导入和策略变更是高权限操作，应经独立审批。原有完整名单导入账号还需读取名单及身份映射，获授审计写入、学校会话清理，以及同步策略的 `SELECT(iss), UPDATE(verified_at,last_digest)`。Web 进程使用[运行时权限](school-emergency.md)，不应有目录或时限写权限。
 

@@ -6,6 +6,7 @@ import {screenStudioItem} from '../../shared/studio-quality.mjs';
 import {fail,TeachingError} from './context.ts';
 import {accountKey,admitCall,LimitExceeded} from './ai-limits.ts';
 import {inTransaction} from './db.ts';
+export {studioDocumentsReady} from './db.ts';
 
 type Call={provider:string;model:string;phase:'generation'|'repair'|'review'|'continuation';
  payloadBytes?:number;maxOutputTokens?:number;timeoutMs?:number;projectId?:string};

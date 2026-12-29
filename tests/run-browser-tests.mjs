@@ -1,6 +1,6 @@
 import {readdir} from 'node:fs/promises';
 import {fork} from 'node:child_process';
-import {browserShardFlag,keepBrowserReaper} from './browser-reaper.mjs';
+import {browserChildEnv,keepBrowserReaper} from './browser-reaper.mjs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
@@ -22,7 +22,7 @@ console.log('Browser shard '+(shardArg||'all')+': '+files.length+' suites');
 for(const file of files){
  const started=Date.now();
  const code=await new Promise(resolve=>{
-  const child=fork(path.join('tests',file),[browserShardFlag],{cwd:root,execArgv:['--experimental-strip-types']});
+  const child=fork(path.join('tests',file),[],{cwd:root,env:browserChildEnv(),execArgv:['--experimental-strip-types']});
   keepBrowserReaper(child);
   child.on('error',()=>resolve(1));
   child.on('exit',code=>resolve(code??1));

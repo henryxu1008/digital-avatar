@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -7,7 +8,8 @@ import {tmpdir} from 'node:os';
 import {Pool} from 'pg';
 import {checks,observe,emitMetrics} from '../deploy/pilot-watch.mjs';
 import {operatorDatabase} from '../server/teaching/operator-files.ts';
-import {monitorGrants,schoolOperator} from '../server/teaching/school-operator.ts';
+import {schoolOperator} from '../server/teaching/school-operator.ts';
+import {schoolGrants} from '../server/teaching/school-grants.mjs';
 import {teachingDatabase} from './teaching-postgres.mjs';
 import {migrate} from '../server/teaching/db.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
@@ -73,7 +75,10 @@ test('read-only monitor checks scheduled freshness, SLA, audit progress, effecti
  await configureSchoolSync(pool,iss,{maxAgeSeconds:600,ticket:'TEST'});
  const db=new URL(connectionString);
  db.username='school_monitor';db.password=randomUUID();
- await pool.query("CREATE ROLE school_monitor LOGIN PASSWORD '"+db.password+"';"+monitorGrants());
+ const grants=execFileSync(process.execPath,['--experimental-strip-types','deploy/pilot-watch.mjs','--grants'],
+  {encoding:'utf8',windowsHide:true}).trim();
+ assert.equal(grants,schoolGrants('monitor',db.username).sql);
+ await pool.query("CREATE ROLE school_monitor LOGIN PASSWORD '"+db.password+"';"+grants);
  const reader=new Pool({connectionString:db.href,max:1});
  try{await schoolOperator(reader,env,'monitor')}finally{await reader.end()}
  const read=async()=>observe({...env,PILOT_MONITOR_DATABASE_URL:db.href},{transport:()=>response(env)});

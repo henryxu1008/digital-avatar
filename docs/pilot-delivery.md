@@ -1,5 +1,7 @@
 # 单校交付与准入
 
+接收版本时先按[候选包还原和核验](pilot-release.md)核对独立摘要、发布提交和锁文件。隔离演练和真实试点的证据分别归档。
+
 本手册覆盖一所学校、校园版或远程版、关闭模型派发的受限教学试点。学校、运维和独立复核人先约定测试账号、开放日期、停写窗口、退出日期、留存责任、回退负责人及批准渠道。所有会写入的演练都使用新建隔离资源。交付命令不会安装系统服务、更改流量、向校方发送通知或批准费用。
 
 ## 1. 学校接入参数表
@@ -12,7 +14,7 @@
 | 身份管理员 | `oidc.issuer`、`clientId`、`ttlSeconds` | 用检查命令输出的 `callback` 注册回调。核对稳定主体、两台测试设备、离校停用和紧急停用联系人。已有绑定的主体命名空间不能随意改变 |
 | 教务管理员 | `feed.file` 或 `feed.url`，`maxDirectoryAgeSeconds` | 文件由受信投递端原子替换，调度用户只读。HTTPS 源使用独立令牌。确认完整名单、增量版本、心跳、撤权决定时间、重发规则和时钟同步。模板每分钟拉取 |
 | 发布负责人 | `environment`、`target`、`release`、`configVersion`、`build`、`webPort`、`executionPort`、`rollback` | 用已批准的完整 40 位 Git 提交。新装时 rollback 为 null，升级填原 release 和 configVersion。即使只换配置也要换配置版本。隔离环境一律用 simulation |
-| 监控负责人 | `monitor.receiver`、`instance`、`maxDeliverySeconds` 及 `criteria.limits` | 与实际 Prometheus 标签及 Alertmanager 接收组一致。通知模式、同步间隔、撤权总时限和审计最大延迟由校方确认。使用现有定时器时给调度和外存留出运行时间 |
+| 监控负责人 | `monitor.receiver`、`instance`、`maxDeliverySeconds`、`maxNotificationSeconds` 及 `criteria.limits` | 确认 Prometheus 标签和 Alertmanager 接收组。分别约定停止更新到收件的总时限、触发条件满足后到收件的通知时限及恢复时限。核对目录有效期、采集、告警、同步、撤权和审计周期。示例门槛须按校方要求另行核定 |
 | 试点负责人 | `criteria.ticket`、`requiredPeak`、`capacityArgs`、`maxRestoreSeconds`、`maxRecoveryAgeSeconds` | 容量以预先批准的目标机、数据库及网络为准。压测班级人数要覆盖批准峰值，登录峰值另行实测。恢复时长和恢复点年龄分开约定 |
 | 学校和数据保管人 | `governance.endsAt`、`owner`、`exitTicket`、`retentionTicket` | 时间采用含毫秒的 UTC。清单到期后拒绝准入及 Web 和执行服务的新业务请求，存活探针仍可用。提前安排值班日历，核实工单并在截止前启动交接。已派发任务、定时器和后台进程仍需受控停写 |
 
@@ -39,7 +41,7 @@ npm run --silent pilot:delivery -- install "$SITE" "$NEW" > "$RECORDS/new-instal
 npm run --silent pilot:delivery -- install "$SITE" "$NEW" "$OLD_APP" > "$RECORDS/new-upgrade.json"
 ```
 
-1. `$NEW/app` 是候选运行目录，`$NEW/config` 是生成的受控配置。安装中断时保留现场，使用新的目录重试。升级不覆盖旧目录、数据库或任何在用配置。旧部署缺少 Git 来源或部署标记时，先独立核实原发布并还原到可验证的副本。
+1. `$NEW/app` 是候选运行目录，`$NEW/config` 是生成的受控配置。安装中断时保留现场，使用新的目录重试。升级不覆盖旧目录、数据库或任何在用配置。保留 `$OLD_APP` 同级的完整 `config`，逐项核对原安装记录的 `assets`、`profiles`、`deliveryId` 与新报告的 `prior`。工具会在升级前后验证原发布、配置号、学校、身份源及各单元引用。旧部署缺少 Git 来源、配置或部署标记时，先独立核实原发布并还原到可验证的副本。学校身份源或客户端变更需单独迁移评审。
 2. 复核运行主机、镜像、存储及绑定。用审批过的 OS 账号管理方式创建模板所列用户和组。新目录默认为私有，发布管理员核对后授予指定服务账号父目录穿越和 app 只读权限。逐个账号实测读取和执行，禁止赋予应用目录写权限。密钥、状态目录和发布目录分开。
 3. 每个服务继续使用原有私密环境文件。将公开文件按生成单元中 `/etc/digital-avatar/<deliveryId>/` 的位置准备在相应主机。[systemd 的 EnvironmentFile](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#EnvironmentFile=) 按声明顺序读取。公开文件最后加载，同名的公开键只在这里维护。日常控制台和验收命令必须通过同一个受控加载机制使用对应的两份文件。
 4. 在隔离候选主机将 `/opt/digital-avatar` 映射至已核准 app。使用 `systemd-analyze verify` 检查适用的服务和定时器。按主机职责选择单元，监控与归档核验不能依赖 Web 存活。用 `nginx -t` 检查配置，复核已加载的证书、代理目标、回调日志、请求上限和超时。真实切换由授权值班人执行。

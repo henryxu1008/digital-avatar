@@ -3,7 +3,7 @@ import type {Pool,PoolClient} from 'pg';
 import type {ExperimentReward} from '../../shared/experiment-api.ts';
 import {fail,type Actor} from './context.ts';
 import {authorizedCourses} from './db.ts';
-import {deliveryFailures,recoveryLog,type DeliveryFailure} from './recovery-log.ts';
+import {deliveryFailures,deliveryRecovery,type DeliveryFailure,type RecoveryContext} from './recovery-log.ts';
 
 type Acceptance={
  iss:string;courseId:number;assignmentId:string;runId:string;studentId:string;teacherId:string;
@@ -75,8 +75,7 @@ redis.call('LPUSH',KEYS[3],ARGV[3])
 redis.call('SET',KEYS[1],ARGV[1])
 return 1`;
 
-export function experimentRewards(pool:Pool,issuer:string,redis:Redis){
- const log=recoveryLog('experiment-rewards');
+export function experimentRewards(pool:Pool,issuer:string,redis:Redis,context?:RecoveryContext){
  const prefix='teaching:reward:'+createHash('sha256').update(issuer).digest('hex')+':';
  async function deliver(row:Delivery):Promise<DeliveryFailure|'insufficient'|'processed'|undefined>{
   const {id,course_id:courseId,recipient_id:recipient,payer_id:payer,units}=row;
@@ -98,8 +97,7 @@ export function experimentRewards(pool:Pool,issuer:string,redis:Redis){
    WHERE id=$1 AND iss=$2 AND credited_at IS NULL`,[id,issuer]);
   if(rowCount===1)return 'processed'; // another worker may have credited it first
  }
- async function batch(){
-  const {rows}=await pool.query<Delivery>(`
+ const scan=()=>pool.query<Delivery>(`
    WITH pending AS (
     SELECT id FROM teaching.experiment_rewards WHERE iss=$1 AND credited_at IS NULL
     ORDER BY last_attempt_at NULLS FIRST,created_at,id LIMIT 100 FOR UPDATE SKIP LOCKED
@@ -107,9 +105,11 @@ export function experimentRewards(pool:Pool,issuer:string,redis:Redis){
    UPDATE teaching.experiment_rewards r SET last_attempt_at=statement_timestamp()
    FROM pending WHERE pending.id=r.id
    RETURNING r.id,r.course_id,r.recipient_id,r.payer_id,(r.points*10000)::float8 AS units`,[issuer]);
+ return deliveryRecovery('experiment-rewards','postgres',scan,async ({rows})=>{
   const failures=deliveryFailures();
   let processed=0,insufficient=0;
   for(let i=0;i<rows.length;i+=8){
+   if(context?.signal.aborted)return;
    const results=await Promise.allSettled(rows.slice(i,i+8).map(deliver));
    for(const result of results){
     if(result.status==='rejected')failures.record('postgresFailed');
@@ -118,14 +118,12 @@ export function experimentRewards(pool:Pool,issuer:string,redis:Redis){
     else if(result.value)failures.record(result.value);
    }
   }
+  if(context?.signal.aborted)return;
   // Include locked rows and obligations beyond the current 100-row batch.
   const {rows:[{pending}]}=await pool.query<{pending:number}>(`
    SELECT count(*)::float8 AS pending FROM teaching.experiment_rewards
    WHERE iss=$1 AND credited_at IS NULL`,[issuer]);
   if(!Number.isSafeInteger(pending)||pending<0)throw Error('Invalid pending reward count');
-  log.success({pending,processed,insufficient,...failures.counts});
- }
- let running:Promise<void>|undefined;
- return {drain:()=>running??=batch().catch(error=>{log.failure('postgres',error);throw error})
-  .finally(()=>{running=undefined})};
+  return {pending,processed,insufficient,...failures.counts};
+ },context);
 }
