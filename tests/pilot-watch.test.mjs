@@ -36,6 +36,14 @@ test('independent observer publishes failures even without teaching, file or web
  };
  const report=await observe(config,{pool,transport});
  const wrong=await observe({...config,PILOT_SCHOOL_ID:'other'},{pool,transport:ok});
+ const rollout={...config,PILOT_DELIVERY_ID:'e'.repeat(64),PILOT_ENDS_AT:new Date(Date.now()+3600000).toISOString()};
+ const stale=await observe(rollout,{pool,transport:ok});
+ assert.equal(stale.status.ready,false);
+ assert.equal(stale.status.live,false);
+ const current=await observe(rollout,{pool,transport:()=>Response.json({status:'ok'},{headers:{
+  'x-pilot-release':pilotRelease(config).tag,'x-pilot-delivery':rollout.PILOT_DELIVERY_ID,'x-pilot-ends-at':rollout.PILOT_ENDS_AT}})});
+ assert.equal(current.status.ready,true);
+ assert.equal(current.deliveryId,rollout.PILOT_DELIVERY_ID);
  assert.equal(wrong.status.live,false);
  assert.equal(wrong.status.ready,false);
  assert.equal(report.status.live,true);

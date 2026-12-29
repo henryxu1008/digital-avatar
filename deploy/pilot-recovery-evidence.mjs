@@ -9,6 +9,7 @@ const limits=z.strictObject({
 });
 const evidence=limits.omit({maxAgeSeconds:true,maxRestoreSeconds:true}).extend({
  kind:z.literal('pilot-recovery-v1'),batch:recoveryLabel,rollbackRelease:recoveryLabel,
+ rollbackConfigVersion:recoveryLabel.optional(),
  frozenAt:z.iso.datetime(),startedAt:z.iso.datetime(),completedAt:z.iso.datetime(),
  elapsedMs:z.int().positive(),sqliteCount:z.int().positive(),fileSets:z.int().nonnegative(),
  rollbackCheckpoint:archiveDigest,upgradedCheckpoint:archiveDigest,

@@ -1,0 +1,80 @@
+import {escapeIdentifier} from 'pg';
+import {readAccess,publicBinding} from './school-operator.ts';
+
+// Use the very same object list to render DBA grants and to compare the
+// PostgreSQL ACL edges read by the recovery checker. No wildcard grants on a
+// schema. Installing another module must never implicitly widen these roles.
+const routines={
+ emergency:['control_school(text,text,boolean,text,text)'],
+ approval:['model_approval(text,text,text,text,integer,uuid)'],
+ duty:['model_request(text,text,text,bigint,bigint)','model_result(text,uuid)'],
+ worker:['model_permit(uuid)']
+};
+export const schoolDuties=['web','directory','policy','budget',...Object.keys(readAccess),'verify',...Object.keys(routines)];
+export const operatorDuty=key=>key==='verify'?'archive':key;
+
+export function schoolGrants(key,login){
+ const duty=operatorDuty(key);
+ if(!schoolDuties.includes(key))throw Error('Unknown duty');
+ const sql=[],entries=[];
+ const grant=(operation,table,columns,kind='relation')=>{
+  const subset=columns&&!columns.includes('*');
+  const clause=kind==='routine'?'FUNCTION ':kind==='schema'?'SCHEMA ':'';
+  const suffix=subset?'('+columns.join(',')+')':'';
+  sql.push('GRANT '+operation+suffix+' ON '+clause+table+' TO '+escapeIdentifier(login)+';');
+  if(subset)for(const column of columns)entries.push(['column '+table+'.'+column,operation]);
+  else if(table!=='pg_catalog.pg_control_system()')entries.push([kind+' '+table,operation]);
+ };
+ const tables=(actions,...names)=>{
+  for(const name of names)for(const action of actions.split(','))grant(action,'teaching.'+name);
+ };
+ for(const schema of ['teaching','pilot'])grant('USAGE',schema,null,'schema');
+ for(const [table,columns] of Object.entries(readAccess[duty]??publicBinding))
+  grant('SELECT',table,columns);
+ if(duty==='web'||duty==='worker'){
+  grant('SELECT','pilot.binding',['tag']);
+  grant('UPDATE','teaching.schools',['revision']);
+ }
+ if(duty==='web'){
+  grant('SELECT','teaching.school_holds',['iss','target','active']);
+  grant('SELECT','teaching.school_sync_policy',readAccess.monitor['teaching.school_sync_policy']);
+  grant('UPDATE','teaching.courses',['course_id']);
+  tables('SELECT','migrations','migration_conversions','schools','accounts','classes','courses','course_teachers',
+   'class_members','school_identities','ai_limits','resources','faqs','learning_events','practice_events',
+   'question_uses','protected_questions','past_question_uses','prior_course_groups','studio_batches');
+  tables('SELECT,INSERT,DELETE','school_sessions');
+  tables('SELECT,INSERT','events','batches','quiz_attempts','chat_receipts','resource_progress_history',
+   'intervention_batches','alert_decisions','experiment_submissions','experiment_attachments','experiment_reviews',
+   'question_versions','question_disclosures','graph_versions','graph_questions','graph_entities','graph_relations',
+   'library_versions','library_receipts','ai_denials');
+  tables('SELECT,INSERT,UPDATE','assignments','works','receipts','assignment_review_requests','discussions',
+   'resource_progress','interventions','experiment_templates','experiment_assignments','experiment_runs',
+   'experiment_questions','experiment_rewards','libraries','questions','studio_provider_calls','ai_settlements');
+ }
+ if(duty==='budget')tables('SELECT,INSERT,UPDATE','ai_limits');
+ if(duty==='directory'){
+  tables('SELECT','migrations','schools','school_sync_policy');
+  grant('UPDATE','teaching.school_sync_policy',['verified_at','last_digest','instance_started','database_oid','relation_oid']);
+  grant('UPDATE','teaching.schools',['revision','source_digest']);
+  tables('SELECT,INSERT,UPDATE','school_feed','accounts','classes','courses');
+  tables('SELECT,INSERT','school_identities');
+  grant('UPDATE','teaching.school_identities',['active','permissions']);
+  tables('SELECT,INSERT,DELETE','class_members','course_teachers');
+  grant('SELECT','teaching.school_sessions',['iss','account_id','role','permissions']);
+ }
+ if(duty==='policy'){
+  grant('SELECT','teaching.schools',['iss']);
+  grant('UPDATE','teaching.schools',['revision']);
+  grant('SELECT','teaching.school_sessions',['iss']);
+  tables('SELECT,INSERT,UPDATE','school_sync_policy');
+ }
+ if(duty==='directory'||duty==='policy')tables('DELETE','school_sessions');
+ if(duty==='worker'){
+  tables('SELECT','schools','school_holds','model_duties','model_orders');
+  grant('UPDATE','teaching.model_orders',['result','completed_at','processed_by']);
+ }
+ if(['directory','policy','worker'].includes(duty))tables('INSERT','school_audit');
+ if(duty==='archive')grant('EXECUTE','pg_catalog.pg_control_system()',null,'routine');
+ for(const signature of routines[duty]??[])grant('EXECUTE','teaching.'+signature,null,'routine');
+ return {sql:sql.join('\n'),entries};
+}

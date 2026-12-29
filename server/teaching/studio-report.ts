@@ -91,7 +91,7 @@ const inFlight=`
 // The operator report has a strict rolling window. The periodic monitor
 // keeps open work visible until resolved, even if the last attempt is older.
 // These probes use the partial indexes for dispatches and unresolved items.
-const openWork=`
+export const openWork=`
  SELECT * FROM (
   SELECT count(*) FILTER (WHERE lease_until>now())::int AS active,
    count(*) FILTER (WHERE (lease_until>now()) IS NOT TRUE)::int AS stale

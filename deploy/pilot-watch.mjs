@@ -8,7 +8,7 @@ import {schoolOperator,monitorGrants} from '../server/teaching/school-operator.t
 import {schoolFeedStatus} from '../server/teaching/school-feed.ts';
 import {schoolSyncStatus,schoolRevocationStatus} from '../server/teaching/school-directory.ts';
 import {context,thresholds,readReport,fresh} from './pilot-evidence.mjs';
-import {pilotRelease} from '../server/deployment-config.mjs';
+import {matchesPilotRelease,pilotRelease} from '../server/deployment-config.mjs';
 import {archiveDigest} from './pilot-recovery-evidence.mjs';
 
 const archive=z.strictObject({schoolId:z.string(),issuer:z.string(),verifiedAt:z.iso.datetime(),
@@ -19,7 +19,7 @@ export const checks=['live','ready','database','clock','source','scheduler','not
 
 async function health(env,route,transport){
  const result=await transport(new URL(route,env.PLATFORM_ORIGIN),{signal:AbortSignal.timeout(7500),redirect:'error',cache:'no-store'});
- if(result.status!==200||result.headers.get('x-pilot-release')!==pilotRelease(env).tag||
+ if(result.status!==200||!matchesPilotRelease(result.headers,pilotRelease(env))||
     !result.headers.get('content-type')?.startsWith('application/json')){
   await result.body?.cancel();
   return false;
@@ -100,7 +100,8 @@ export async function observe(env,{transport=fetch,pool}={}){
    }
   }
  }finally{if(own)await pool.end()}
- return {...site,checkedAt,limits:policyLimits,status,metrics,latestRevocation};
+ const {deliveryId,endsAt}=pilotRelease(env);
+ return {...site,checkedAt,limits:policyLimits,status,metrics,latestRevocation,...(deliveryId?{deliveryId,endsAt}:{})};
 }
 
 export function exposition(report){

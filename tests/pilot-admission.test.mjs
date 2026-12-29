@@ -10,6 +10,11 @@ import {admission,prepare} from '../deploy/pilot-admission.mjs';
 import {context,sha256} from '../deploy/pilot-evidence.mjs';
 import {capacityTarget} from '../server/pilot-capacity.mjs';
 import {pilotReleaseTag} from '../server/deployment-config.mjs';
+import {sitePlan,renderFiles} from '../deploy/pilot-site.mjs';
+import {prepareDelivery} from '../deploy/pilot-delivery.mjs';
+import {grantFixture} from './pilot-grants-fixture.mjs';
+import {alertDrillFixture} from './pilot-alert-drill-fixture.mjs';
+import example from '../deploy/pilot-site.example.json' with {type:'json'};
 
 const args=['--students=4','--teachers=1','--levels=2','--min-duration-seconds=30','--p95-ms=500'];
 const now=Date.now(),ago=ms=>new Date(now-ms).toISOString();
@@ -47,7 +52,7 @@ async function fixture(t){
    alerts:{source:'I-1',database:'I-2',observer:'I-3',recovery:'I-4'},
    schoolApproval:'S-1',operatorApproval:'O-1',roleReview:'S-2',nginxCheck:'O-2',rollbackReview:'O-3',
    holdsReconciled:'O-4',paidDispatchDisabled:'O-5'};
-  edit(data,plan);
+  await edit(data,plan);
   plan.reports={};
   for(const [key,value] of Object.entries(data)){
    plan.reports[key]=hash(value);
@@ -122,4 +127,59 @@ test('an approved digest cannot override failed checks or stale measurements',as
   const result=await admission(root,proof,now);
   assert.ok(result.blocked.includes(key),key);
  }
+});
+
+test('delivery pins Q evidence, matching release, access, independent notifications and rollback configuration',async t=>{
+ const {root,bundle}=await fixture(t);
+ const save=(key,value)=>writeFile(join(root,key+'.json'),JSON.stringify(value));
+ const prior={release:'e'.repeat(40),configVersion:'before'};
+ async function prepareRun(edit=()=>{},environment='target',rollback=prior){
+  await bundle(async data=>{
+   const site={...example,environment,rollback,governance:{...example.governance,endsAt:ago(-600000)},
+    criteria:{...example.criteria,capacityArgs:args,requiredPeak:5}};
+   const profile=sitePlan(site,now);
+   const {roles,reports}=grantFixture(profile.identity,now-4000);
+   const installation={...profile.identity,checkedAt:ago(5000),action:rollback?'upgrade':'install',
+    profiles:hash(await renderFiles(profile)),deliveryId:profile.id,lock:digest,assets:digest,
+    prior:rollback?{...rollback,assets:digest}:null};
+   const alerts=alertDrillFixture(data.field);
+   const old=rollback??site;
+   Object.assign(data.recovery,{rollbackRelease:old.release,rollbackConfigVersion:old.configVersion});
+   Object.assign(data.web,{deliveryId:profile.id,dispatchStopped:true,login:roles.web,oidc:hash(profile.registration)});
+   data.execution.deliveryId=profile.id;
+   data.watch.deliveryId=profile.id;
+   data.watch.endsAt=site.governance.endsAt;
+   edit({site,data,roles,reports,installation,alerts});
+   for(const [key,value] of Object.entries({site,roles,installation,alerts}))await save(key,value);
+   for(const report of reports)await save('grant-'+report.duty,report);
+  },environment);
+  await rm(join(root,'plan.json'));
+  const receipt=await prepareDelivery(root,digest,now);
+  return admission(root,receipt.digest,now,true);
+ }
+ for(const previous of [null,prior]){
+  const result=await prepareRun(undefined,'target',previous);
+  assert.deepEqual(result.blocked,[]);
+  assert.equal(result.decision,'eligible-for-school-review');
+ }
+ assert.deepEqual((await prepareRun(undefined,'simulation')).blocked,['simulation']);
+ for(const edit of [
+  x=>x.installation.prior.release='d'.repeat(40),
+  x=>x.site.webPort=4100,
+  x=>x.data.web.login=x.roles.duty,
+  x=>x.data.web.oidc=digest,
+  x=>delete x.data.web.dispatchStopped,
+  x=>x.data.execution.deliveryId=digest,
+  x=>delete x.data.watch.deliveryId,
+  x=>x.data.watch.endsAt=ago(-10000),
+  x=>x.reports[1].checkedAt=ago(87000000),
+  x=>x.reports[0].verified=false,
+  x=>x.alerts.instance='elsewhere',
+  x=>x.alerts.cases.database.resolved=null,
+  x=>x.data.recovery.rollbackConfigVersion='mismatch',
+  x=>x.data.watch.metrics.remaining_ms--,
+  x=>x.data.watch.status.live=false
+ ])assert.ok((await prepareRun(edit)).blocked.length,String(edit));
+ const plain=await bundle();
+ assert.deepEqual((await admission(root,plain,now,true)).blocked,['delivery']);
 });

@@ -58,16 +58,23 @@ export function schoolLoginConfig(env){
  const {SCHOOL_OIDC_ISSUER:issuer,SCHOOL_OIDC_CLIENT_ID:id,SCHOOL_OIDC_CLIENT_SECRET:secret,
   SCHOOL_SESSION_TTL_SECONDS:ttl}=env;
  if(!issuer&&!id&&!secret&&!ttl)return;
+ const parameters=schoolLoginParameters(env);
+ if(!secret||secret.length<32||secret.length>4096||secret!==secret.trim())
+  throw Error('请配置完整的 SCHOOL_OIDC_CLIENT_ID 和独立的 SCHOOL_OIDC_CLIENT_SECRET');
+ return {...parameters,secret};
+}
+export function schoolLoginParameters(env){
+ const {SCHOOL_OIDC_ISSUER:issuer,SCHOOL_OIDC_CLIENT_ID:id,SCHOOL_SESSION_TTL_SECONDS:ttl}=env;
  if(env.PILOT_ISOLATION!=='true')throw Error('学校登录需要启用 PILOT_ISOLATION');
  const site=url(issuer);
  if(!site||site.protocol!=='https:'||site.port==='0'||site.username||site.password||site.search||site.hash||
   issuer.includes('?')||issuer.includes('#')||site.href!==issuer&&site.origin!==issuer||
   issuer.length>1024||issuer.includes('/.well-known/'))
   throw Error('SCHOOL_OIDC_ISSUER 须为校方登记的规范 HTTPS 签发地址');
- if(!id||!/^[!-~]{1,256}$/.test(id)||!secret||secret.length<32||secret.length>4096||secret!==secret.trim())
+ if(!id||!/^[!-~]{1,256}$/.test(id))
   throw Error('请配置完整的 SCHOOL_OIDC_CLIENT_ID 和独立的 SCHOOL_OIDC_CLIENT_SECRET');
  if(ttl&&(!/^[1-9]\d{0,4}$/.test(ttl)||Number(ttl)>86400))throw Error('SCHOOL_SESSION_TTL_SECONDS 需要 1 至 86400 秒');
- return {issuer,id,secret,seconds:Number(ttl||28800),callback:env.PLATFORM_ORIGIN+'/api/school/callback'};
+ return {issuer,id,seconds:Number(ttl||28800),callback:env.PLATFORM_ORIGIN+'/api/school/callback'};
 }
 
 export const pilotFiles=['MEMORY_DB','VOICE_DB','PAYMENT_DB','SERVICE_SHARING_DB','CONTENT_SAFETY_DB','CONTENT_PUBLICATION_DB'];
@@ -91,13 +98,25 @@ export function pilotReleaseTag({schoolId,binding,release,configVersion,target,e
 // binding. Upgrading the application must not require rebinding any store.
 export function pilotRelease(env){
  const {PILOT_RELEASE:release,PILOT_TARGET:target,PILOT_CONFIG_VERSION:configVersion,PILOT_ENVIRONMENT:environment}=env;
- if([release,target,configVersion,environment].every(v=>v===undefined))return;
+ const {PILOT_DELIVERY_ID:deliveryId,PILOT_ENDS_AT:endsAt}=env;
+ if([release,target,configVersion,environment,deliveryId,endsAt].every(v=>v===undefined))return;
+ if((deliveryId!==undefined||endsAt!==undefined)&&(!deliveryId||!Number.isFinite(Date.parse(endsAt))||
+    new Date(endsAt).toISOString()!==endsAt))throw Error('单校交付需要与清单一致的 UTC 截止时间');
+ if(deliveryId!==undefined&&!/^[a-f0-9]{64}$/.test(deliveryId))throw Error('单校交付清单摘要无效');
  if(env.PILOT_ISOLATION!=='true'||!/^[0-9a-f]{40}$/.test(release||'')||
     ![configVersion,target].every(v=>/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$/.test(v||''))||
     !['simulation','target'].includes(environment))throw Error('单校验收需要完整的版本、目标和环境标记');
  const site=pilotCoordinates(env);
  const scope={schoolId:site.schoolId,binding:digest(site),release,configVersion,target,environment};
- return {scope,tag:pilotReleaseTag(scope)};
+ return {scope,tag:pilotReleaseTag(scope),...(deliveryId?{deliveryId,endsAt}:{})};
+}
+export function pilotExpired(release,now=Date.now()){
+ return !!release?.endsAt&&now>=Date.parse(release.endsAt);
+}
+export function matchesPilotRelease(headers,release){
+ return headers.get('x-pilot-release')===(release?.tag??null)&&
+  headers.get('x-pilot-ends-at')===(release?.endsAt??null)&&
+  headers.get('x-pilot-delivery')===(release?.deliveryId??null);
 }
 export function pilotIdentity(env,{service=false}={}){
  pilotRelease(env);
@@ -224,7 +243,9 @@ export function parseExecutionConfig(env){
   pilotProcess(env,Object.values(options.tokens));
   if(!isAbsolute(options.filename))throw Error('试点 SKILL_EXECUTION_DB 必须为独立绝对路径');
   options.pilot={...pilot,key:env.PILOT_BINDING_KEY};
-  if(pilotRelease(env))options.releaseTag=pilotRelease(env).tag;
+  const release=pilotRelease(env);
+  if(release)options.releaseTag=release.tag;
+  if(release?.deliveryId)Object.assign(options,{deliveryId:release.deliveryId,endsAt:release.endsAt});
  }
  return {port:port(env.PORT,4315),options};
 }

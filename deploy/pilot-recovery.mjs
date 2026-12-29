@@ -338,9 +338,10 @@ async function restore(root,plan,digest,target,env,drill){
    stage='recovery evidence';
    checkAge(plan);
    const now=Date.now(),schoolId=pilotIdentity(env).schoolId;
-   const scope={schoolId,release:drill.release,configVersion:plan.configVersion,digest};
+   const scope={schoolId,release:drill.release,configVersion:drill.configVersion??plan.configVersion,digest};
    return verifyRecoveryEvidence({kind:'pilot-recovery-v1',...scope,...checks,batch:plan.batch,
-    rollbackRelease:plan.release,frozenAt:plan.frozenAt,startedAt,completedAt:new Date(now).toISOString(),
+    rollbackRelease:plan.release,rollbackConfigVersion:plan.configVersion,
+    frozenAt:plan.frozenAt,startedAt,completedAt:new Date(now).toISOString(),
     elapsedMs:now-Date.parse(startedAt),sqliteCount:plan.sqlite.length,fileSets:plan.files.length},
     {...scope,maxAgeSeconds:plan.maxAgeSeconds,maxRestoreSeconds:plan.maxAgeSeconds},now);
   }
@@ -369,9 +370,10 @@ async function main(){
   console.log(JSON.stringify({archiveVerified:true}));
  }else if(action==='restore'&&process.argv.length===7){
   console.log(JSON.stringify(await restore(dir,plan,extra,resolve(target),process.env)));
- }else if(action==='drill'&&process.argv.length===9){
+ }else if(action==='drill'&&[9,10].includes(process.argv.length)){
   if(!schoolLoginConfig(process.env)||!previous||!target)throw Error('School and rollback release required');
-  const drill={release:releaseId.parse(release),rollback:pathToFileURL(resolve(previous)+sep)};
+  const drill={release:releaseId.parse(release),rollback:pathToFileURL(resolve(previous)+sep),
+   configVersion:label.optional().parse(process.argv[9])};
   console.log(JSON.stringify(await restore(dir,plan,extra,resolve(target),process.env,drill)));
  }else throw Error('Invalid recovery arguments');
 }

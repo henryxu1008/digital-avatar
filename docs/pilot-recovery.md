@@ -105,8 +105,10 @@ umask 077
 set -C
 node --experimental-strip-types deploy/pilot-recovery.mjs drill \
   "$PLAN" "$ARCHIVE" "$DIGEST" "$NEW_TARGET" \
-  "$ROLLBACK_MIGRATIONS" "$TARGET_SHA" > "$NEW_REPORT"
+  "$ROLLBACK_MIGRATIONS" "$TARGET_SHA" "$TARGET_CONFIG_VERSION" > "$NEW_REPORT"
 ```
+
+R 交付时最后一个参数为目标配置版本。归档计划的 `release` 和 `configVersion` 保留原版信息，分别写入 `rollbackRelease` 和 `rollbackConfigVersion`。原有命令省略末参数时仍沿用归档的配置版本。初次安装的恢复基线和退出演练均使用同一版本及配置。验收先独立核准新旧版本，回退时同时恢复匹配的公开配置和私密配置。
 
 1. `drill` 复用上述联合恢复流程，再次检查归档学校、SQLite、Redis 和文件清单。它只在本次创建的临时 PostgreSQL 实例内还原两个不同名称的数据库。根目录留在指定的隔离位置，须按学校规定保管或清理。
 2. 两份库均核对原回退迁移清单和完整检查点。保留第一份，第二份用原教学模式所有者执行目标的常规升级流程，随后复核当前迁移、学校绑定及检查点。最后重新检查第一份回退库。原角色须具备完成迁移所需权限，演练只在第二份库为该占位角色补充数据库级 CREATE。

@@ -1,15 +1,18 @@
-import {spawn} from 'node:child_process';
+import {createServer} from 'vite';
+import getPort from 'get-port';
+import {waitForProject} from './project-ready.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:4297',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4297','--strictPort'],{stdio:'ignore'});
+const host='127.0.0.1',port=await getPort({host}),origin='http://'+host+':'+port;
+const server=await createServer({logLevel:'error',server:{host,port,strictPort:true,hmr:false}});
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
+ await server.listen();
  browser=await chromium.launch();const p=await browser.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>console.error('PAGE ERROR',e));p.on('dialog',d=>d.accept());
  const btn=n=>p.getByRole('button',{name:n,exact:true});
  const route=(role,page)=>p.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(page));
  async function login(role,id,password){await btn(role).click();await btn('校园账号').click();await p.getByLabel('校园账号',{exact:true}).fill(id);await p.getByPlaceholder('请输入密码').fill(password);await btn('登录').click();await btn('退出登录').waitFor()}
- await p.goto(origin);await login('管理端','A001','Admin@2026');await route('管理端','模型管理');
+ await p.goto(origin);await waitForProject(p);await login('管理端','A001','Admin@2026');await route('管理端','模型管理');
  await btn('＋ 新增模型').click();const d=p.getByRole('dialog',{name:'模型配置'});
  await d.getByLabel('供应商或部署方').fill('测试供应商');await d.getByLabel('模型标识').fill('image-test');
  await d.getByRole('tab',{name:'模型能力'}).click();
@@ -53,4 +56,4 @@ try{
  await p.getByRole('heading',{name:'无权访问此页面'}).waitFor();
  assert.equal(await p.getByLabel('生成内容',{exact:true}).count(),0);
  console.log('Legacy media route redirects to role-appropriate teaching workspace tools');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

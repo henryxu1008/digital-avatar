@@ -27,6 +27,13 @@ async function lockLimits(client:PoolClient,iss:string){
  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('teaching.ai_limits:' || $1,0))",[iss]);
 }
 
+// A zero monetary ceiling alone still permits zero-reserve dispatches.
+export async function schoolDispatchStopped(db:Pool|PoolClient,iss:string):Promise<boolean>{
+ const {rowCount}=await db.query(`SELECT 1 FROM teaching.ai_limits WHERE iss=$1
+  AND scope='school' AND subject='*' AND (daily_calls=0 OR concurrency=0)`,[iss]);
+ return rowCount===1;
+}
+
 // Replacing a rule clears omitted dimensions. Only explicit removal deletes it.
 export async function setLimit(pool:Pool,iss:string,rule:unknown):Promise<void>{
  const parsed=ruleSchema.safeParse(rule);

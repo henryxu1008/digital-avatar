@@ -1,5 +1,7 @@
 # 单校试点自动验收与独立监控
 
+使用 R 交付清单的站点按[单校交付手册](pilot-delivery.md)收集下列六份证据，再通过 `pilot:delivery prepare` 和 `pilot:delivery review` 一并核对现场版本、授权和告警。R 的进程和巡检报告还包含 `deliveryId`，巡检核对实际截止时间。不要手动删改报告或用早期的六份材料单独放行。
+
 学校批准的第一批范围为准。工具核验材料后最多输出 `eligible-for-school-review`，交由学校决定是否开放。模拟、缺项、错校、版本不一致、过期和未授权的清单均返回 `blocked` 并以非零状态退出。审核范围只含关闭付费派发的教学流程。需要付费服务时，另行执行[预算](ai-production-budgets.md)与[独立核账](ai-accounting.md)。
 
 ## 1. 统一环境和权限

@@ -1,5 +1,5 @@
 import {serveSkillGateway} from './chat-stream.mjs';
-import {parseExecutionUrl,parseWebConfig,pilotIdentity,pilotRelease} from './deployment-config.mjs';
+import {parseExecutionUrl,parseWebConfig,pilotIdentity,pilotRelease,pilotExpired} from './deployment-config.mjs';
 import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
 import {readBuildMode} from './build-profile.mjs';
 import {webReadiness} from './readiness.mjs';
@@ -77,6 +77,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  // background drains when this factory runs without the CLI entry point.
  let verifying;
  async function checkPilot(){
+  if(pilotExpired(deployment))throw Error('Pilot ended');
   parseWebConfig(env,await readBuildMode(dist,true));
   await pilotStores(env,{pool:await teachingPool(),redis,ready:false});
  }
@@ -111,14 +112,17 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    const url=new URL(req.url||'/',publicOrigin);
    if(url.pathname==='/healthz'||url.pathname==='/readyz'){
     if(deployment)res.setHeader('x-pilot-release',deployment.tag);
+    if(deployment?.deliveryId)res.setHeader('x-pilot-delivery',deployment.deliveryId);
+    if(deployment?.endsAt)res.setHeader('x-pilot-ends-at',deployment.endsAt);
     if(!['GET','HEAD'].includes(req.method)){
      res.setHeader('Allow','GET, HEAD');
      return json(res,405,{error:'请求方式无效'});
     }
-    const ok=url.pathname==='/healthz'||await ready();
+    const ok=url.pathname==='/healthz'||!pilotExpired(deployment)&&await ready();
     return json(res,ok?200:503,{status:ok?'ok':'unavailable'});
    }
    if(pilot){
+    if(pilotExpired(deployment))return json(res,503,{error:'试点已到期，请联系学校管理员。'});
     if(req.headers.host!==new URL(publicOrigin).host||req.headers.origin&&req.headers.origin!==publicOrigin)
      return json(res,403,{error:'试点站点来源不匹配。'});
     if(url.pathname.startsWith('/api/')&&!await isolated())return json(res,503,{error:'试点隔离校验未通过。'});

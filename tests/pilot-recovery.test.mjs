@@ -194,8 +194,10 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   await reject(restore());
   const release='1'.repeat(40),drill=join(root,'drill');
   await reject(run('drill',[digest,drill,'server/teaching/migrations','wrong']),'arguments');
-  const report=await run('drill',[digest,drill,'server/teaching/migrations',release]);
-  verifyRecoveryEvidence(report,{schoolId:env.PILOT_SCHOOL_ID,release,configVersion:plan.configVersion,
+   const report=await run('drill',[digest,drill,'server/teaching/migrations',release,'config-3']);
+   assert.equal(report.rollbackConfigVersion,plan.configVersion);
+   assert.equal(report.configVersion,'config-3');
+   verifyRecoveryEvidence(report,{schoolId:env.PILOT_SCHOOL_ID,release,configVersion:'config-3',
    digest,maxAgeSeconds:3600,maxRestoreSeconds:3600});
   assert.equal(report.activeHolds,1);
   assert.equal(report.batch,plan.batch);

@@ -58,7 +58,7 @@ const schemaSql=`
 // Restore changes catalog OIDs, object creation order and ACL array order.
 // Compare effective default ACLs and grant edges by stable object/role name.
 // Cluster logins and role membership are deliberately not copied by pg_dump.
-const accessSql=`
+export const accessSql=`
  WITH namespaces AS (SELECT * FROM pg_namespace WHERE nspname IN ('teaching','pilot')),
  objects(name,owner_id,permissions) AS (
   SELECT format('schema %I',nspname),nspowner,coalesce(nspacl,acldefault('n',nspowner)) FROM namespaces

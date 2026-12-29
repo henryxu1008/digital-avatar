@@ -1,25 +1,31 @@
 import {join} from 'node:path';
-import {writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {z} from 'zod';
 import {capacityStatus,capacityTarget} from '../server/pilot-capacity.mjs';
 import {verifyRecoveryEvidence,archiveDigest,recoveryLabel} from './pilot-recovery-evidence.mjs';
-import {scope,stamp,fresh,limits,readReport,reportBytes,sha256} from './pilot-evidence.mjs';
+import {scope,stamp,fresh,limits,readReport,prepareManifest} from './pilot-evidence.mjs';
 import {checks} from './pilot-watch.mjs';
 import {pilotReleaseTag} from '../server/deployment-config.mjs';
 
 const positive=z.int().positive(),ms=z.number().nonnegative();
 const records=['web','execution','watch','capacity','recovery','field'];
+export const admissionCriteria=z.strictObject({
+ limits,maxRestoreSeconds:positive,maxRecoveryAgeSeconds:positive,requiredPeak:positive,
+ capacityArgs:z.array(z.string()).nonempty(),ticket:recoveryLabel
+});
 const schema=scope.extend({
- limits,archive:archiveDigest,maxRestoreSeconds:positive,maxRecoveryAgeSeconds:positive,requiredPeak:positive,
- capacityArgs:z.array(z.string()).nonempty(),preparedAt:z.iso.datetime(),ticket:recoveryLabel,
+ ...admissionCriteria.shape,archive:archiveDigest,preparedAt:z.iso.datetime(),
+ delivery:z.record(z.string(),archiveDigest).optional(),
  reports:z.strictObject(Object.fromEntries(records.map(key=>[key,archiveDigest])))
 });
 const web=stamp.extend({service:z.literal('web'),port:positive.max(65535),
- executionPort:positive.max(65535),build:z.enum(['campus','remote'])});
-const execution=stamp.extend({service:z.literal('execution'),port:positive.max(65535)});
-const watch=stamp.extend({limits,status:z.strictObject(Object.fromEntries(checks.map(key=>[key,z.literal(true)]))),
+ executionPort:positive.max(65535),build:z.enum(['campus','remote']),
+ deliveryId:archiveDigest.optional(),oidc:archiveDigest.optional(),login:z.string().optional(),
+ dispatchStopped:z.literal(true).optional()});
+const execution=stamp.extend({service:z.literal('execution'),port:positive.max(65535),deliveryId:archiveDigest.optional()});
+const watch=stamp.extend({limits,deliveryId:archiveDigest.optional(),endsAt:z.iso.datetime().optional(),
+ status:z.strictObject(Object.fromEntries(checks.map(key=>[key,z.literal(true)]))),
  latestRevocation:z.strictObject({revision:positive,issuedAt:z.iso.datetime(),recordedAt:z.iso.datetime(),sessions:positive}),
  metrics:z.record(z.string(),z.number().nullable())});
 // The independently approved field record is needed even if no real user
@@ -57,17 +63,16 @@ function validateCapacity(report,plan){
 // Assembly is not approval. The read-only reviewer must verify the policy,
 // artifacts and ticket before recording this digest outside the bundle.
 export async function prepare(directory,policyFile,now=Date.now()){
- const policy=schema.omit({reports:true,preparedAt:true}).parse(await readReport(policyFile));
- const reports={};
- for(const key of records)reports[key]=sha256(await reportBytes(join(directory,key+'.json')));
- const prepared=JSON.stringify({...policy,reports,preparedAt:new Date(now).toISOString()})+'\n';
- await writeFile(join(directory,'plan.json'),prepared,{flag:'wx',mode:0o600});
- return {decision:'requires-independent-review',digest:sha256(prepared)};
+ return preparePolicy(directory,await readReport(policyFile),now);
+}
+export async function preparePolicy(directory,input,now=Date.now()){
+ const policy=schema.omit({reports:true,preparedAt:true}).parse(input);
+ return prepareManifest(directory,'plan.json',policy,records,now);
 }
 
 // The approval digest is provided through a separate change-control channel.
 // An evidence directory cannot authorize itself. No report executes a deploy.
-export async function admission(directory,approvedDigest,now=Date.now()){
+export async function admission(directory,approvedDigest,now=Date.now(),requireDelivery=false){
  const blocked=[];
  const result={decision:'blocked',paidModels:'not-approved',blocked};
  let plan;
@@ -137,6 +142,13 @@ export async function admission(directory,approvedDigest,now=Date.now()){
      recorded>Math.min(...field.deniedAt.map(time=>Date.parse(time)))||event.sessions<field.devices||
      event.sessions>values.watch.metrics.revoked_sessions||recorded-issued>values.watch.metrics.revocation_max_ms)
    blocked.push('revocation-batch');
+ }
+ if(requireDelivery||plan.delivery||values.web?.deliveryId||values.execution?.deliveryId||values.watch?.deliveryId){
+  try{
+   requireMatch(plan.delivery);
+   const {verifyDelivery}=await import('./pilot-delivery.mjs');
+   await verifyDelivery(directory,plan,values,now);
+  }catch{blocked.push('delivery')}
  }
  if(plan.environment!=='target')blocked.push('simulation');
  if(!blocked.length)result.decision='eligible-for-school-review';

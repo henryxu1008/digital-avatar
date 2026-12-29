@@ -1,5 +1,7 @@
 # 自托管部署
 
+新单校试点请从[学校清单、离线安装与升级](pilot-delivery.md)开始。该流程复用下方配置和部署模板，额外核对[具名角色](pilot-grants.md)、[告警送达](pilot-alert-drill.md)和[退出交接](pilot-exit.md)。
+
 真实单校准入还要完成[生产检查、独立监控和证据核验](pilot-admission.md)。部署包、执行进程与监控必须使用同一组学校和发布标记。使用具名的数据库登录，先核对[审计外存](audit-export.md)、[撤权时效](school-directory.md)和[联合恢复](pilot-recovery.md)。
 
 现有 GitHub Pages 工作流发布静态演示页面。完整服务需要有 Linux、Node.js 22.12 或更新版本、Docker 和 HTTPS 域名的主机。运行教学容器回归需要 Node.js 22.22 或更新版本。平台账号及积分目前仍有浏览器本地数据，不能直接作为真实身份和账本使用。

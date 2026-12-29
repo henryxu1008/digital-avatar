@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {spawnSync} from 'node:child_process';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {sha256} from '../deploy/pilot-evidence.mjs';
+import {alertReceipts,verifyAlertDrill} from '../deploy/pilot-alert-drill.mjs';
+import {alertDrillFixture} from './pilot-alert-drill-fixture.mjs';
+
+const now=Date.now();
+const field={environment:'simulation',schoolId:'north',release:'a'.repeat(40),binding:'b'.repeat(64),
+ configVersion:'test-1',target:'internal',checkedAt:new Date(now).toISOString(),
+ alerts:{source:'I-1',database:'I-2',observer:'I-3',recovery:'I-4'},schoolApproval:'approval'};
+const fixture=()=>alertDrillFixture(field);
+
+test('delivery and recovery evidence is paired, scoped, timely and independently reviewable',()=>{
+ const proof=fixture();
+ assert.deepEqual(verifyAlertDrill(proof,field,now),{environment:'simulation',checkedAt:proof.checkedAt,alerts:field.alerts});
+ for(const edit of [
+  r=>r.environment='target',r=>r.target='other',r=>r.alerts.recovery='other',r=>r.instance='another',
+  r=>r.checkedAt=new Date(now+1).toISOString(),r=>r.maxDeliverySeconds=19,
+  r=>delete r.cases.database,r=>r.cases.source=r.cases.database,r=>r.cases.observer.resolved=null,
+  r=>r.cases.observer.firing.alertname='SchoolCheckFailed',r=>r.cases.observer.resolved.check='source',
+  r=>r.cases.source.firing.startsAt=r.cases.source.restoredAt,r=>r.cases.source.firing.endsAt=r.checkedAt,
+  r=>r.cases.source.resolved.endsAt=r.cases.source.faultAt,r=>r.cases.source.resolved.digest=r.cases.source.firing.digest,
+  r=>r.cases.source.resolved.receivedAt=field.checkedAt,r=>r.cases.source.resolved.receiver='wrong',
+  r=>r.cases.source.resolved.fingerprint='c'.repeat(16),r=>r.cases.source.resolved.schoolId='other',
+  r=>r.cases.source.resolved.releaseTag='c'.repeat(64),r=>r.cases.database.resolved.status='firing'
+ ]){
+  const altered=fixture();
+  edit(altered);
+  assert.throws(()=>verifyAlertDrill(altered,field,now),String(edit));
+ }
+ assert.throws(()=>verifyAlertDrill(proof,field,now+86341000));
+ assert.throws(()=>verifyAlertDrill(proof,{...field,environment:'target'},now));
+});
+
+test('receiver projection preserves the raw digest while excluding annotations, destination and unrelated labels',async t=>{
+ const report=fixture(),{firing}=report.cases.source;
+ const event={status:'firing',fingerprint:firing.fingerprint,startsAt:firing.startsAt,
+  endsAt:new Date(now+60000).toISOString(),annotations:{summary:'private-annotation'},
+  labels:{alertname:firing.alertname,instance:firing.instance,job:'school-pilot',check:firing.check,
+   severity:'critical',school_id:field.schoolId,pilot_release:firing.releaseTag,private_label:'private-id'}};
+ const hook={version:'4',truncatedAlerts:0,receiver:firing.receiver,externalURL:'private-url',alerts:[event]};
+ const bytes=Buffer.from(JSON.stringify(hook)+'\n');
+ const expected=[{...firing,digest:sha256(bytes)}];
+ assert.deepEqual(alertReceipts(bytes,firing.receivedAt),expected);
+ const dir=await mkdtemp(join(tmpdir(),'drill-evidence-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const raw=join(dir,'webhook.json'),sample=join(dir,'alerts.json'),review=join(dir,'field.json');
+ await writeFile(raw,bytes);
+ await writeFile(sample,JSON.stringify(report));
+ await writeFile(review,JSON.stringify(field));
+ const run=(...args)=>spawnSync(process.execPath,['deploy/pilot-alert-drill.mjs',...args],{encoding:'utf8'});
+ const projection=run('--receipt',raw,firing.receivedAt);
+ assert.equal(projection.status,0);
+ assert.deepEqual(JSON.parse(projection.stdout),expected);
+ assert.equal(run(sample,review).status,0);
+ assert.equal(run(raw,review).status,1);
+ hook.truncatedAlerts=1;
+ assert.throws(()=>alertReceipts(Buffer.from(JSON.stringify(hook)),firing.receivedAt));
+ hook.truncatedAlerts=0;
+ event.labels.job='external';
+ assert.throws(()=>alertReceipts(Buffer.from(JSON.stringify(hook)),firing.receivedAt));
+});

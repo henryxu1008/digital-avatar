@@ -1,5 +1,6 @@
 import type {Pool,PoolClient} from 'pg';
 import {boundPilot} from '../pilot-isolation.mjs';
+import {exitAccess} from './exit-access.ts';
 
 const binding={'pilot.binding':['school_id','issuer','origin','project_id']};
 export const monitorAccess={
@@ -14,6 +15,8 @@ export const monitorAccess={
 };
 const archiveAccess={...binding,'teaching.school_audit':['*']};
 const auditAccess={...archiveAccess,'teaching.school_holds':['*']};
+export const readAccess={archive:archiveAccess,monitor:monitorAccess,audit:auditAccess,exit:{...binding,...exitAccess}};
+export const publicBinding=binding;
 
 // Keep the allowed columns and the installation grants in one place.
 export function monitorGrants(){
@@ -32,29 +35,30 @@ async function checkReadableColumns(db:Pool|PoolClient,allow:Record<string,strin
 }
 
 const duties={
- web:[],monitor:[],audit:[],archive:[],directory:[],policy:[],
+ web:[],monitor:[],audit:[],archive:[],exit:[],directory:[],policy:[],budget:[],
  emergency:['control_school'],approval:['model_approval'],duty:['model_request','model_result'],worker:['model_permit']
 };
 type Duty=keyof typeof duties;
 
 // Check effective privileges, including inherited and column grants. A
 // database login that can also assume another role is not an isolated duty.
-export async function checkOperatorLogin(db:Pool|PoolClient){
- const {rowCount}=await db.query(`
-  SELECT 1 FROM pg_roles r JOIN pg_database d ON d.datname=current_database()
-  WHERE r.rolname=session_user AND current_user=session_user AND r.rolcanlogin
+export const isolatedLogin=`r.rolcanlogin
    AND NOT (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls)
    AND (r.rolvaliduntil IS NULL OR r.rolvaliduntil>clock_timestamp())
    AND NOT pg_has_role(r.oid,d.datdba,'MEMBER')
-   AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid)`);
+   AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member=r.oid)`;
+export async function checkOperatorLogin(db:Pool|PoolClient){
+ const {rowCount}=await db.query(`
+  SELECT 1 FROM pg_roles r JOIN pg_database d ON d.datname=current_database()
+  WHERE r.rolname=session_user AND current_user=session_user AND ${isolatedLogin}`);
  if(!rowCount)throw Error('Use a dedicated operator login');
 }
 
 export async function checkSchoolDuty(db:Pool|PoolClient,duty:Duty){
  await checkOperatorLogin(db);
- const readonly=duty==='monitor'||duty==='audit'||duty==='archive';
- if(duty==='monitor'||duty==='archive')await checkReadableColumns(db,duty==='monitor'?monitorAccess:archiveAccess);
- if(duty==='audit')await checkReadableColumns(db,auditAccess);
+ const readonly=duty==='monitor'||duty==='audit'||duty==='archive'||duty==='exit';
+ if(readonly)await checkReadableColumns(db,readAccess[duty]);
+ if(duty==='budget')await checkReadableColumns(db,{...publicBinding,'teaching.ai_limits':['*']});
  // The web role needs row locks, not authority over enrollment. Check
  // column grants as well as table grants on the two locked relations.
  if(duty==='web'){
@@ -77,14 +81,15 @@ export async function checkSchoolDuty(db:Pool|PoolClient,duty:Duty){
     AND has_function_privilege(p.oid,'EXECUTE'))
    AND NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE n.nspname IN ('pilot','teaching') AND c.relkind IN ('r','p','v','m')
-    AND ($2 OR n.nspname='pilot' OR c.relname=ANY($3::text[]))
+    AND CASE WHEN $5 THEN c.oid<>'teaching.ai_limits'::regclass
+     ELSE ($2 OR n.nspname='pilot' OR c.relname=ANY($3::text[])) END
     AND (has_any_column_privilege(c.oid,'INSERT,UPDATE,REFERENCES')
      OR has_table_privilege(c.oid,'DELETE,TRUNCATE,TRIGGER')))`,
   [allowed,readonly||duty==='emergency'||duty==='approval'||duty==='duty',
    ['school_holds','model_duties','ai_limits',...(duty==='worker'?[]:['model_orders']),
     ...(duty==='web'?['school_audit']:[]),
     ...(duty==='directory'?[]:['school_feed','accounts','school_identities','class_members','classes','course_teachers']),
-    ...(duty==='directory'||duty==='policy'?[]:['school_sync_policy'])],duty==='policy']);
+    ...(duty==='directory'||duty==='policy'?[]:['school_sync_policy'])],duty==='policy',duty==='budget']);
  if(!rowCount)throw Error('Use a dedicated school login with independent grants');
 }
 

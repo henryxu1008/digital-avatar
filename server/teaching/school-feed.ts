@@ -11,7 +11,7 @@ type Failure='configuration'|'source'|'payload'|'rejected'|'database'|'interrupt
 type Result={status:'applied'|'unchanged'|'busy';revision?:number};
 type Source={file:string}|{url:URL;token:string};
 
-function endpoint(raw:string){
+export function endpoint(raw:string){
  if(!/^https:\/\//i.test(raw)||/[\s\\?#]/.test(raw))throw Error();
  const url=new URL(raw);
  if(url.protocol!=='https:'||url.username||url.password)throw Error();

@@ -23,12 +23,17 @@ if(operator)pool.on('error',()=>{
 });
 async function operateSchool(){
  const {schoolOperator}=await import('./school-operator.ts');
- const issuer=await schoolOperator(pool,process.env,command==='school-control'?'emergency':
+ const issuer=await schoolOperator(pool,process.env,command==='school-stop-dispatch'?'budget':command==='school-control'?'emergency':
   command==='school-sync-policy'?'policy':command.startsWith('school-sync')?'directory':'audit');
  const file=['school-control','school-sync-policy'].includes(command);
  const query=['school-audit','school-holds'].includes(command);
  if(process.argv.length!==(path?4:3)||file&&!path||!file&&!query&&path)throw Error('Incorrect arguments');
  const input=path?JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,'')):undefined;
+ if(command==='school-stop-dispatch'){
+  const {setLimit}=await import('./ai-limits.ts');
+  await setLimit(pool,issuer,{scope:'school',subject:'*',dailyCalls:0,dailyNanoUSD:0,concurrency:0});
+  return {dispatchStopped:true};
+ }
  if(command==='school-control'||query){
   const {controlSchool,readSchoolAudit,readSchoolHolds}=await import('./school-controls.ts');
   if(command==='school-control')return controlSchool(pool,issuer,input);

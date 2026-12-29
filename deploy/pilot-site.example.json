@@ -1,0 +1,54 @@
+{
+  "schoolId": "sample",
+  "issuer": "urn:test",
+  "origin": "https://test.invalid",
+  "projectId": "",
+  "environment": "simulation",
+  "target": "lab",
+  "configVersion": "config-1",
+  "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "rollback": null,
+  "oidc": {
+    "issuer": "https://login.example.edu",
+    "clientId": "campus-web",
+    "ttlSeconds": 28800
+  },
+  "feed": {
+    "file": "/var/lib/school/incoming/current.json"
+  },
+  "maxDirectoryAgeSeconds": 600,
+  "webPort": 4310,
+  "executionPort": 4315,
+  "build": "campus",
+  "monitor": {
+    "receiver": "test-receiver",
+    "instance": "test-instance",
+    "maxDeliverySeconds": 60
+  },
+  "governance": {
+    "endsAt": "2030-06-30T00:00:00.000Z",
+    "owner": "school-ops",
+    "exitTicket": "EXIT-1",
+    "retentionTicket": "RET-1"
+  },
+  "criteria": {
+    "limits": {
+      "alerts": "external",
+      "maxSyncGapSeconds": 120,
+      "maxRevocationSeconds": 600,
+      "maxAuditAgeSeconds": 180
+    },
+    "maxRestoreSeconds": 1800,
+    "maxRecoveryAgeSeconds": 86400,
+    "requiredPeak": 52,
+    "capacityArgs": [
+      "--students=48",
+      "--teachers=4",
+      "--levels=8,16,32",
+      "--rounds=3",
+      "--min-duration-seconds=60",
+      "--p95-ms=1000"
+    ],
+    "ticket": "CHANGE-1"
+  }
+}

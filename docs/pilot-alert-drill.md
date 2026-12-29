@@ -1,0 +1,53 @@
+# 单校告警送达及恢复演练
+
+由学校值班人、监控管理员和现场验收人共同完成。沿用 [Q 独立巡检](pilot-admission.md)、[告警规则](../deploy/pilot-alerts.yml) 和 `field.json` 的四个告警工单。实测前在审批单中固定学校、目标、发布标签、接收组别名、采集实例别名及最迟送达秒数。三个时钟源均须校时，包括故障记录主机、Prometheus 和接收端。
+
+## 本机断开外部通知的演练
+
+在独立项目副本准备依赖。使用 [官方发行包和 SHA-256](https://prometheus.io/download/) 或学校已核准的二进制，使用绝对路径。以下命令每次在空的演练目录执行，避免重定向覆盖旧证据。
+
+```sh
+promtool check rules deploy/pilot-alerts.yml
+promtool test rules tests/pilot-alerts.yml
+node --experimental-strip-types tests/pilot-alert-drill-loopback.mjs "$PROMETHEUS_BIN" "$ALERTMANAGER_BIN" > alerts.json
+```
+
+脚本只监听本机回环地址，随机分配端口。它使用项目实际巡检指标输出函数、合成状态、原有 15 秒评估规则、全新临时存储和临时接收器。启动两个独立进程，不读取在用配置，不访问在用服务和真实师生数据。依次模拟源异常、数据库异常、巡检时间戳过期，等待每次通知和恢复抵达后才进行下一项。按退出码检查成功，异常时保留命令输出并查明原因。正常结束及脚本捕获失败时关闭自建进程并回收临时目录。
+
+此命令固定输出 `simulation`。合成故障用于验证规则和传输。正式交付仍需按目标部署的抓取周期、真实通知链路和接收人重新验证，不可改写模拟结果用于准入。
+
+## 目标环境的受控演练
+
+1. 使用已批准的同配置隔离副本、独立采集目标和专用演练路由。禁止停掉在用数据库、教务同步、真实监控或修改生产证书。监控自身故障另由外部渠道发现。
+2. 采用 `job_name: school-pilot`。为目标配置固定的 `instance`、`school_id` 和 `pilot_release` 标签。后两者对应单校公开标识和由发布清单独立核准的 `x-pilot-release` 摘要。标签不得从被测实例直接覆盖。实例别名和接收组名称用字母或数字开头，只含字母、数字、点、短横线、下划线，最多 101 个字符。确保站点间名称互异。
+3. Alertmanager 为本次演练指定接收组和可信回执归档。使用 [标准 webhook](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config)，启用 `send_resolved: true`，关闭截断，按 `school_id`、`pilot_release`、`instance`、`alertname`、`check` 分组。不得把演练消息发到未批准的真实用户群。演练路由仅筛出具名目标的三类通知。不要在正式路由中丢弃整组目标消失的无实例告警或其他巡检失败。
+4. 确认健康后，分别执行下表三次故障。记录实际故障发生时刻 `faultAt` 和接收侧首次收到告警的时间。值班人核对目标、严重度及处置人后，在工单中记录恢复操作时间 `restoredAt`。等待接收端收到同一告警指纹的恢复通知，确认指标和业务就绪已恢复。源、数据库和巡检各保存一份故障工单，恢复工单须关联三份恢复回执。
+
+| 场景 | 只操作隔离副本 | 接收端告警 |
+| --- | --- | --- |
+| `source` | 暂停隔离源续期，等目录到期，恢复后重新导入经核准的完整快照 | `SchoolCheckFailed` 且 `check=source` |
+| `database` | 断开演练监控账号到专用教学库的连接，再恢复连接并验证读取 | `SchoolCheckFailed` 且 `check=database` |
+| `observer` | 暂停演练巡检，保留采集器，待旧时间戳超过 120 秒后恢复 | `SchoolObserverMissing`，无 `check` 标签 |
+
+送达时限从故障发生计至接收侧收到通知，恢复时限从恢复操作计至收到恢复通知。事前按学校要求确定同一个上限，并考虑源有效期、巡检、采集、规则评估、分组及接收时间。若超时，保留本轮结果，修正监控或交付方案后重新演练，不能事后调宽门槛。
+
+## 提交脱敏证据
+
+接收端按原始字节独立保存消息体、收到时刻和处置凭据。原始通知可能包含内部地址或其他标签，禁止直接提交。每条消息可用下列只读命令产生回执数组，时间参数来自接收端记录。选择与该场景相符的一条。首次故障与最终恢复使用各自的原始通知，故障通知中的预计结束时间会被清空。
+
+```sh
+node deploy/pilot-alert-drill.mjs --receipt "$RAW_WEBHOOK" "$RECEIVED_AT_UTC"
+node deploy/pilot-alert-drill.mjs alerts.json field.json
+```
+
+在 `alerts.json` 中填写以下字段。可参考回环演练 JSON 的结构，所有 UTC 时间均使用 ISO 8601，建议保留毫秒。实际工单和原始证据由独立复核方保管。
+
+| 字段 | 要求 |
+| --- | --- |
+| `schoolId`、`binding`、`release`、`configVersion`、`target`、`environment` | 和 Q 现场报告完全一致 |
+| `receiver`、`instance`、`maxDeliverySeconds` | 事前批准的接收组别名、采集实例别名和 1 至 86400 秒的整数上限 |
+| `alerts` | 对照 Q 的 `field.alerts` 核准 `source`、`database`、`observer`、`recovery` 工单号 |
+| `cases` | 含 `source`、`database`、`observer` 三个对象。每个对象各含 `faultAt`、`restoredAt`、`firing` 和 `resolved`，后两者分别取上面命令生成的一条回执对象 |
+| `checkedAt` | 全部六条消息接收及核对完成时间，不晚于现场确认。所有演练须在本轮核验前 24 小时内完成 |
+
+验收人从独立存储复算原始消息摘要，核对工单、接收人、批准时限和目标。程序核对两条消息的时间顺序、告警名称、校方标签、实例、接收组、指纹及工单对应关系，不能单凭一份 JSON 证明接收人已处置或原始记录真实。标准输出仅返回环境、核验时间及工单号，退出码非零时不能提交。最后还要按 Q 复核六份证据和独立审批摘要。

@@ -1,7 +1,7 @@
 import {StringDecoder} from 'node:string_decoder';
 import {pythonSetup,pythonCollect,nodeSetup,nodeCollect,parseOutput} from './execution-output.mjs';
 import {executionService} from './execution-store.mjs';
-import {parseExecutionConfig} from './deployment-config.mjs';
+import {parseExecutionConfig,pilotExpired} from './deployment-config.mjs';
 import {executionSite,verifyPilotFiles} from './pilot-isolation.mjs';
 import http from 'node:http';
 import {spawn,execFile} from 'node:child_process';
@@ -113,6 +113,8 @@ export function createExecutionServer(options={},inspect=promisify(execFile)){
     if(req.url==='/healthz'||req.url==='/readyz'){
      res.setHeader('x-pilot-site',site);
      if(options.releaseTag)res.setHeader('x-pilot-release',options.releaseTag);
+     if(options.deliveryId)res.setHeader('x-pilot-delivery',options.deliveryId);
+     if(options.endsAt)res.setHeader('x-pilot-ends-at',options.endsAt);
     }
     else if(req.headers['x-pilot-site']!==site||req.headers.host!==new URL(options.pilot.origin).host){
      res.writeHead(403);res.end();return;
@@ -121,11 +123,14 @@ export function createExecutionServer(options={},inspect=promisify(execFile)){
     if(req.url!=='/healthz'){res.writeHead(503);res.end();return}
    }
   }
-  if(req.url!=='/healthz'&&req.url!=='/readyz')return handler(req,res);
+  if(req.url!=='/healthz'&&req.url!=='/readyz'){
+   if(pilotExpired(options)){res.writeHead(503);res.end();return}
+   return handler(req,res);
+  }
   res.setHeader('Cache-Control','no-store');
   if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{Allow:'GET, HEAD'});res.end();return}
   let ok=false;
-  try{ok=req.url==='/healthz'||await ready()}catch{}
+  try{ok=req.url==='/healthz'||!pilotExpired(options)&&await ready()}catch{}
   res.writeHead(ok?200:503,{'Content-Type':'application/json; charset=utf-8'});
   res.end(JSON.stringify({status:ok?'ok':'unavailable'}));
  });

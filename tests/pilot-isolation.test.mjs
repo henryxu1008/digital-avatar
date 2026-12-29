@@ -223,7 +223,8 @@ test('a pilot report must match the actual running site and release and never ex
  });
  const dir=await directory(t);
  const {env,execution}=configuration(dir);
- const profile={PILOT_RELEASE:'a'.repeat(40),PILOT_TARGET:'isolated',PILOT_ENVIRONMENT:'simulation',
+ const profile={PILOT_RELEASE:'a'.repeat(40),PILOT_TARGET:'isolated',PILOT_ENVIRONMENT:'simulation',PILOT_DELIVERY_ID:'e'.repeat(64),
+  PILOT_ENDS_AT:new Date(Date.now()+3600000).toISOString(),
   PILOT_CONFIG_VERSION:'trial-1',PILOT_OPENAI_PROJECT_ID:env.PILOT_OPENAI_PROJECT_ID};
  const site={...env,...profile,SCHOOL_OIDC_ISSUER:'https://id.test',SCHOOL_OIDC_CLIENT_ID:'test',
   SCHOOL_OIDC_CLIENT_SECRET:randomUUID()};
@@ -240,12 +241,26 @@ test('a pilot report must match the actual running site and release and never ex
   {env:{...options,PORT:port,...overrides},windowsHide:true});
  const {stdout}=await launch({});
  assert.equal(JSON.parse(stdout).port,Number(port));
+ assert.equal(JSON.parse(stdout).deliveryId,profile.PILOT_DELIVERY_ID);
+ await assert.rejects(launch({PILOT_DELIVERY_ID:'a'.repeat(64)}));
+ await assert.rejects(launch({PILOT_DELIVERY_ID:undefined}));
+ await assert.rejects(launch({PILOT_ENDS_AT:new Date(Date.now()+7200000).toISOString()}));
  assert.ok(!stdout.includes(execution.PILOT_BINDING_KEY));
  await assert.rejects(launch({PILOT_RELEASE:'b'.repeat(40)}));
  await assert.rejects(launch({PILOT_TARGET:''}));
  // No teaching service or external dependencies run during liveness.
  const front=await listen(servers,createProductionServer({env:{...site,TEACHING_DATABASE_URL:undefined}}));
  assert.equal((await fetch(front+'/healthz')).headers.get('x-pilot-release'),pilotRelease(options).tag);
+ assert.equal((await fetch(front+'/healthz')).headers.get('x-pilot-delivery'),profile.PILOT_DELIVERY_ID);
+ const expired={PILOT_ENDS_AT:new Date(Date.now()-60000).toISOString()};
+ const closed=await listen(servers,createProductionServer({env:{...site,...expired,TEACHING_DATABASE_URL:undefined}}));
+ assert.equal(await status(closed,'/healthz'),200);
+ assert.equal(await status(closed,'/readyz'),503);
+ assert.equal(await status(closed,'/api/school/login',{host:'school.test'}),503);
+ const stopped=createExecutionServer({...parseExecutionConfig({...options,...expired}).options,runner:()=>assert.fail()});
+ const old=await listen(servers,stopped);
+ assert.equal(await status(old,'/healthz'),200);
+ assert.equal(await status(old,'/readyz'),503);
 });
 
 test('same physical pilot stores cannot serve a second site, even through aliases or after startup',async t=>{

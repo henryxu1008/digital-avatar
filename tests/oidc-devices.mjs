@@ -9,6 +9,7 @@ import {chromium} from 'playwright';
 import {Pool} from 'pg';
 import {pilotRuntime} from './pilot-runtime.mjs';
 import {serviceEvidence} from '../deploy/pilot-service.mjs';
+import {setLimit} from '../server/teaching/ai-limits.ts';
 import {pilotRelease} from '../server/deployment-config.mjs';
 import {build} from 'vite';
 import {parseExecutionConfig,parseWebConfig} from '../server/deployment-config.mjs';
@@ -51,7 +52,8 @@ async function school(t){
  const redis=await teachingTestWallet(t);
  const identity={PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'classroom',PILOT_BINDING_KEY:randomUUID(),
   PLATFORM_ORIGIN:origin,SKILL_SESSION_ISSUER:roster.iss,PILOT_RELEASE:'a'.repeat(40),
-  PILOT_TARGET:'isolated',PILOT_CONFIG_VERSION:'test-1',PILOT_ENVIRONMENT:'simulation'};
+  PILOT_TARGET:'isolated',PILOT_CONFIG_VERSION:'test-1',PILOT_ENVIRONMENT:'simulation',
+  PILOT_ENDS_AT:new Date(Date.now()+3600000).toISOString(),PILOT_DELIVERY_ID:'b'.repeat(64)};
  const execution={...identity,SKILL_EXECUTION_DB:join(dir,'execution.sqlite'),
   SKILL_EXECUTION_TOKENS:JSON.stringify({S001:randomUUID()})};
  initializePilotFiles(execution,'execution');
@@ -78,10 +80,20 @@ async function school(t){
  env.TEACHING_DATABASE_URL=await pilotRuntime(pool,connectionString);
  const appPool=new Pool({connectionString:env.TEACHING_DATABASE_URL});
  t.after(()=>appPool.end());
+ await assert.rejects(pilotStores(env,{pool:appPool,redis}),/dispatch policy/);
+ const evidence=()=>serviceEvidence('web',env,parseWebConfig(env,'campus'),'campus');
+ await assert.rejects(evidence(),/dispatch policy/);
+ await setLimit(pool,roster.iss,{scope:'school',subject:'*',dailyNanoUSD:0});
+ await assert.rejects(evidence(),/dispatch policy/);
+ await setLimit(pool,roster.iss,{scope:'school',subject:'*',dailyCalls:0});
  await pilotStores(env,{pool:appPool,redis});
- const report=await serviceEvidence('web',env,parseWebConfig(env,'campus'),'campus');
- assert.equal(report.release,env.PILOT_RELEASE);
- assert.equal(report.binding,pilotRelease(env).scope.binding);
+ const controlled=await evidence();
+ assert.equal(controlled.release,env.PILOT_RELEASE);
+ assert.equal(controlled.binding,pilotRelease(env).scope.binding);
+ assert.equal(controlled.deliveryId,env.PILOT_DELIVERY_ID);
+ assert.equal(controlled.dispatchStopped,true);
+ assert.equal(controlled.login,'campus_runtime');
+ assert.ok(!JSON.stringify(controlled).includes(env.SCHOOL_OIDC_CLIENT_SECRET));
  await pool.query('GRANT UPDATE(linked) ON teaching.courses TO campus_runtime');
  await assert.rejects(pilotStores(env,{pool:appPool,redis}),/Web directory grants must match required row locks/);
  await assert.rejects(pilotStores(env,{pool:appPool,redis,ready:false}),/Web directory grants must match required row locks/);

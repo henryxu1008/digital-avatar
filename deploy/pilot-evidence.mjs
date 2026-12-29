@@ -1,5 +1,6 @@
 import {z} from 'zod';
-import {open,lstat} from 'node:fs/promises';
+import {open,lstat,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {constants} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {pilotRelease} from '../server/deployment-config.mjs';
@@ -17,6 +18,16 @@ export function context(env){
 export function fresh(time,now,seconds){
  const age=now-Date.parse(time);
  return age>=0&&age<=seconds*1000;
+}
+
+// Both admission and exit seal a fixed set of artifacts in a new file.
+// Its digest must be independently approved outside the bundle.
+export async function prepareManifest(directory,filename,policy,records,now){
+ const reports={};
+ for(const key of records)reports[key]=sha256(await reportBytes(join(directory,key+'.json')));
+ const prepared=JSON.stringify({...policy,reports,preparedAt:new Date(now).toISOString()})+'\n';
+ await writeFile(join(directory,filename),prepared,{flag:'wx',mode:0o600});
+ return {decision:'requires-independent-review',digest:sha256(prepared)};
 }
 
 // Use one read for both the approved digest and the parsed record.
