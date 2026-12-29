@@ -5,6 +5,7 @@ import {flushLearningWrites,isCurrentStore} from './local-persistence';
 import {creditsChanged,remoteAccountCredits} from './account-credits-client';
 import {SESSION_KEY,scopedState,type Store,type User} from './identity';
 import {listStudioRecords,loadStudioRecord,restoreStudioRecord} from './studio-library';
+import {studioTasksFor} from './studio-tasks';
 import {CourseGatewayError} from './course-ai-gateway';
 import type {StudioSummary} from '../shared/studio-batch.mjs';
 import './studio-library.css';
@@ -49,6 +50,10 @@ export function StudioLibrary({store,user,setStore,notify,courseId}:Props){
  function recover(row:StudioSummary){
   void request(async signal=>{
    const record=await loadStudioRecord(user.id,row.courseId,row.id,signal);
+   const selection=record.plan.document?.coverage.selection;
+   if(record.plan.kind!==row.kind||record.plan.count!==row.count||record.plan.goal!==row.goal||
+    row.selection&&(row.selection.part!==selection?.part||row.selection.available!==selection?.available))
+    throw Error('云端生成记录与原任务不匹配。');
    await flushLearningWrites();
    signal.throwIfAborted();
    if(sessionStorage.getItem(SESSION_KEY)!==user.id)throw Error('请重新登录原账号。');
@@ -56,7 +61,7 @@ export function StudioLibrary({store,user,setStore,notify,courseId}:Props){
    if(!isCurrentStore(local))throw Error('本地记录不可用，请刷新后核对。');
    const nextStore=restoreStudioRecord(local,user,record);
    if(nextStore===local){
-    if(!local.personal[user.id]?.studioTasks?.some(t=>t.id===record.id&&t.run?.digest===record.digest))
+    if(!studioTasksFor(local,user).some(t=>t.id===record.id&&t.run?.digest===record.digest))
      throw Error('请先同步课程及来源列表，再找回任务。');
     notify('本机已有这条生成记录。');
    }else{
@@ -83,9 +88,9 @@ export function StudioLibrary({store,user,setStore,notify,courseId}:Props){
    {!courseId&&<select aria-label="查找课程" value={selected} onChange={event=>{
     const id=Number(event.target.value);choose(id);list(id);
    }}>{courses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>}
-   <p>找回本课程的后台自测题和闪卡。找回不会重新生成或扣费。</p>
+   <p>找回本课程的后台自测题、闪卡、思维导图和课件。找回不会重新生成或扣费。</p>
    {rows.map(row=><div className="studio-library-row" key={row.id}>
-    <div><b>{row.kind} · {states[row.state]}</b>{row.goal&&<span>{row.goal}</span>}
+    <div><b>{row.kind}{row.selection&&<> · {row.selection.part?<>分册 {row.selection.part}</>:'全书概览'}</>} · {states[row.state]}</b>{row.goal&&<span>{row.goal}</span>}
      <small>{new Date(row.createdAt).toLocaleString()} · {row.saved}/{row.count}</small></div>
     <button type="button" disabled={busy} onClick={()=>recover(row)}>找回</button>
    </div>)}

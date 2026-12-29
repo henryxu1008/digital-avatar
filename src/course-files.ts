@@ -5,6 +5,7 @@ import {unzipSync,zipSync,strFromU8,strToU8} from 'fflate';
 import {fileKind} from './course-file-meta';
 import {flushLearningWrites} from './local-persistence';
 import {checkStoredCourseFiles,discardCourseDraft,readStoredCourseFile,readStoredSections,releaseCourseDraft,saveCourseDraft,type LocalDocument} from './course-file-store';
+import {pdfChapters,wordChapters,type ChapterSection} from './course-file-chapters';
 import type {MaterialAsset,DocumentSection} from './course-file-meta';
 GlobalWorkerOptions.workerSrc=workerUrl;
 export const LOCAL_FILE_LIMIT=25*1024*1024;
@@ -14,9 +15,13 @@ const xml=(s:string)=>{const d=new DOMParser().parseFromString(s,'application/xm
 const all=(e:Document|Element,name:string)=>Array.from(e.getElementsByTagNameNS('*',name));
 const text=(e:Document|Element,name='t')=>all(e,name).map(n=>n.textContent||'').join('');
 const ordered=(a:string,b:string)=>a.localeCompare(b,undefined,{numeric:true});
-function officeSections(buf:Uint8Array,kind:MaterialAsset['kind'],limits:{limited:boolean}):DocumentSection[]{
- let total=0;const files=unzipSync(buf,{filter:f=>{const n=f.name,ok=kind==='docx'?n==='word/document.xml':kind==='pptx'?/^ppt\/slides\/slide\d+\.xml$/.test(n):/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/sheet\d+\.xml)$/.test(n);if(!ok)return false;total+=f.originalSize;if(total>MAX_XML||f.originalSize>MAX_XML)throw new Error('文档内容过大，无法在本地解析');return true}});
+function officeParts(buf:Uint8Array,include:(name:string)=>boolean){
+ let total=0;const files=unzipSync(buf,{filter:f=>{if(!include(f.name))return false;total+=f.originalSize;if(total>MAX_XML||f.originalSize>MAX_XML)throw new Error('文档内容过大，无法在本地解析');return true}});
  const read=(n:string)=>{if(!files[n])throw new Error('Office 文件结构不完整');return xml(strFromU8(files[n]))};
+ return {files,read};
+}
+function officeSections(buf:Uint8Array,kind:MaterialAsset['kind'],limits:{limited:boolean}):DocumentSection[]{
+ const {files,read}=officeParts(buf,n=>kind==='docx'?n==='word/document.xml':kind==='pptx'?/^ppt\/slides\/slide\d+\.xml$/.test(n):/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/sheet\d+\.xml)$/.test(n));
  if(kind==='docx'){const d=read('word/document.xml'),paras=all(d,'p').map(p=>text(p)).filter(Boolean);return [{label:'文档正文',text:paras.join('\n')}]}
  if(kind==='pptx'){const names=Object.keys(files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort(ordered);if(!names.length)throw new Error('未找到幻灯片');return names.map((n,i)=>({label:'第 '+(i+1)+' 张幻灯片',text:all(read(n),'p').map(p=>text(p)).filter(Boolean).join('\n')}))}
  const strings=files['xl/sharedStrings.xml']?all(read('xl/sharedStrings.xml'),'si').map(n=>text(n)):[];
@@ -62,6 +67,33 @@ export async function checkCourseFiles(assets:MaterialAsset[]):Promise<Record<st
 }
 export async function loadCourseSections(asset:MaterialAsset){
  return asset.demo?(await loadCourseFile(asset)).sections:readStoredSections(asset.id);
+}
+// This view is derived on demand. Search, archive, previews and retries of
+// older tasks must still see the exact stored sections and page labels.
+export async function loadCourseChapterSections(asset:MaterialAsset,signal?:AbortSignal):Promise<ChapterSection[]>{
+ signal?.throwIfAborted();
+ if(asset.demo||asset.kind!=='docx'&&asset.kind!=='pdf')return loadCourseSections(asset);
+ return courseChapterSections(await loadCourseFile(asset),asset.kind,signal);
+}
+// A citation preview already has the original stored document in memory.
+export async function courseChapterSections({blob,sections}:LocalDocument,kind:'docx'|'pdf',signal?:AbortSignal):Promise<ChapterSection[]>{
+ signal?.throwIfAborted();
+ try{
+  if(kind==='docx'){
+   const bytes=new Uint8Array(await blob.arrayBuffer());
+   signal?.throwIfAborted();
+   const {files,read}=officeParts(bytes,name=>name==='word/document.xml'||name==='word/styles.xml');
+   const styles=files['word/styles.xml']?read('word/styles.xml'):undefined;
+   return wordChapters(sections,all(read('word/document.xml'),'p'),text,styles);
+  }
+  if(sections.length<2)return sections;
+  const pdf=await openPdf(blob);
+  try{return await pdfChapters(sections,pdf,signal)}finally{await pdf.destroy()}
+ }catch{
+  // Optional outlines can be malformed even when the stored text is usable.
+  signal?.throwIfAborted();
+  return sections;
+ }
 }
 function demoPdf(){const content='BT /F1 20 Tf 55 750 Td (Chapter 1 - Introduction to Artificial Intelligence) Tj 0 -32 Td /F1 11 Tf (DEMONSTRATION TEACHING MATERIAL - NOT AN OFFICIAL TEXTBOOK) Tj 0 -35 Td /F1 14 Tf (1. What is artificial intelligence?) Tj 0 -24 Td /F1 11 Tf (Artificial intelligence studies systems that perform tasks involving perception,) Tj 0 -16 Td (reasoning, learning and decision making.) Tj 0 -35 Td /F1 14 Tf (2. Common applications) Tj 0 -24 Td /F1 11 Tf (Computer vision, natural language processing, and recommendation systems.) Tj 0 -35 Td /F1 14 Tf (3. Responsible use) Tj 0 -24 Td /F1 11 Tf (Check sources, protect personal data, and verify generated answers.) Tj ET';const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream'];let out='%PDF-1.4\n',offsets=[0];objects.forEach((v,i)=>{offsets.push(out.length);out+=(i+1)+' 0 obj\n'+v+'\nendobj\n'});const xref=out.length;out+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(v=>String(v).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';return new Blob([out],{type:mime.pdf})}
 function demoOffice(kind:'docx'|'pptx'){const w='http://schemas.openxmlformats.org/wordprocessingml/2006/main',a='http://schemas.openxmlformats.org/drawingml/2006/main',p='http://schemas.openxmlformats.org/presentationml/2006/main';const files:Record<string,Uint8Array>={};const add=(n:string,s:string)=>files[n]=strToU8(s);if(kind==='docx'){add('word/document.xml','<w:document xmlns:w="'+w+'"><w:body>'+['第三章 智能体基础（演示教材）','智能体通过感知环境、规划任务、调用工具并检查结果完成目标。','权限校验、任务回执和人工确认是智能体工程实践中的关键环节。'].map(t=>'<w:p><w:r><w:t>'+t+'</w:t></w:r></w:p>').join('')+'</w:body></w:document>')}else{['第二章 大语言模型（演示教材）','大语言模型能够理解与生成自然语言；其输出仍需核对来源。','提示词应明确任务、上下文和输出要求。'].forEach((t,i)=>add('ppt/slides/slide'+(i+1)+'.xml','<p:sld xmlns:p="'+p+'" xmlns:a="'+a+'"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>'+t+'</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>'))}const zipped=zipSync(files);return new Blob([new Uint8Array(zipped)],{type:mime[kind]})}

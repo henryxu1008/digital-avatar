@@ -10,6 +10,8 @@ import {resolveModelRoute} from './model-routing';
 import {modelPointRates} from './model-point-pricing';
 import {spendablePoints} from './wallet-allocation';
 import {parseStudioCards,studioSystem,studioTextKinds,studioOutputTokens,studioCardsIssue} from '../shared/studio-format.mjs';
+import type {prepareOutline} from './studio-outline-input';
+import {outlinePrompt,readOutlineResult} from '../shared/studio-outline.mjs';
 import {quizSources} from './student-quiz-ai';
 import type {StudioKind,StudioOutput} from './studio-tasks';
 
@@ -29,23 +31,30 @@ export async function studioModel(store:Store,user:User,courseId:number,mode:str
 
 // Batch resources always go through the checkpointed runner.
 export async function generateStudentStudio(store:Store,user:User,courseId:number,mode:string,kind:StudioKind,
- files:Parameters<typeof quizSources>[0],requestId:string,signal:AbortSignal,beforeSend:()=>Promise<void>):Promise<{output:StudioOutput;model:Model;result:GrsaiResult}>{
+ files:Parameters<typeof quizSources>[0],requestId:string,signal:AbortSignal,beforeSend:()=>Promise<void>,
+ plan?:Awaited<ReturnType<typeof prepareOutline>>,configuration?:Awaited<ReturnType<typeof studioModel>>):Promise<{output:StudioOutput;model:Model;result:GrsaiResult}>{
  if(kind==='自测题'||kind==='记忆闪卡'||!studioTextKinds.includes(kind))throw Error('不支持的学习资源类型。');
  const course=store.courses.find(c=>c.id===courseId),personal=store.personal[user.id];
  if(!course||!personal||!courseIds(store,user).includes(courseId)||files.some(f=>course.materialAssets?.[f.name]?.id!==f.assetId))
   throw Error('课程资料授权已变更。');
- const sources=quizSources(files);
+ if(plan&&plan.input.kind!==kind)throw Error('知识大纲与学习资源类型不一致。');
+ const sources=plan?.input.sources??quizSources(files);
  if(!sources.length)throw Error('所选资料没有可用文本。');
- const {model,connection,rates,local,shared}=await studioModel(store,user,courseId,mode,signal);
- const input=JSON.stringify({question:'生成'+kind,kind,sources});
+ const {model,connection,rates,local,shared}=configuration??await studioModel(store,user,courseId,mode,signal);
+ const input=JSON.stringify(plan?.input??{question:'生成'+kind,kind,sources});
  const outputLimit=studioOutputTokens(kind);
- const system=studioSystem(kind);
+ const system=plan?outlinePrompt(plan.input):studioSystem(kind);
  const estimate=tokenUsageUnits(rates,new TextEncoder().encode(input+system).length+256,outputLimit)/10000;
  if(!remoteAccountCredits&&Math.min(personal.points,spendablePoints(personal.ledger,courseId))<estimate)throw Error('积分不足以预留本次生成费用。');
  if(local)await beforeSend();
  const result=local?await requestModelConnection(connection,model.name,'',[{role:'system',content:system},{role:'user',content:input}],signal,true,undefined,outputLimit):
   await courseAIGateway<GrsaiResult>('course-ai-studio',{modelId:model.id,revision:shared!.revision,courseId,id:requestId,input,
    ...(import.meta.env.DEV?{localDemoCourseIds:courseIds(store,user)}:{})},signal,{beforeSend});
+ if(plan){
+  const parsed=readOutlineResult(plan.input,result.text);
+  if(!parsed.output)throw Error(parsed.issue+'，请重试。');
+  return {model,result,output:{...parsed.output,sourceDigest:plan.sourceDigest,coverage:plan.courseIndex?{...plan.coverage,courseIndex:plan.courseIndex}:plan.coverage}};
+ }
  const cards=parseStudioCards(result.text,sources,kind);
  if(!cards){
   const issue=studioCardsIssue(result.text,sources,kind);

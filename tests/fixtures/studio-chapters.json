@@ -1,0 +1,3671 @@
+{
+  "model": "gpt-5.4-mini-2026-03-17",
+  "materials": {
+    "python": {
+      "course": "Python 3.13 中文教程",
+      "url": "https://docs.python.org/zh-cn/3.13/tutorial/index.html",
+      "chars": 57623,
+      "sections": [
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "1. 课前甜点",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/appetite.html",
+          "sha256": "292e6507101d9c7c0e86b65f64ddd640878bbd00f74ddc6b0aba7236ceee96ff"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "2. 使用 Python 的解释器",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/interpreter.html",
+          "sha256": "487788b951bc878064bcee094ed8496daa38f004f1ae81adbe29ff9cdecb0fdc"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "3. Python 速览",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/introduction.html",
+          "sha256": "f50e6df732a9c3e407c3727eba24c287dd330dc3ae9ab57bba408d3df620a444"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "4. 更多控制流工具",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/controlflow.html",
+          "sha256": "5431a05e8b057ac0abe8e83e8d43178544104de984173dde799903335367ceee"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "5. 数据结构",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/datastructures.html",
+          "sha256": "985e5d3ab2b1fbae686db3a695db33149ac06d89bf3f6027f64b046622ca573f"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "6. 模块",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/modules.html",
+          "sha256": "3c83e65498e94a589fee2f0359ee81a8c9509005d2bc7d6debd61e769d18196e"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "7. 输入与输出",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/inputoutput.html",
+          "sha256": "f01d36c29e432405425ad2e3de7f7a2078258aadc64212ec96cb864cae8ceab1"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "8. 错误和异常",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/errors.html",
+          "sha256": "63eae660c193b47bc26a44f8d09e965cb6d000567a651df5fcbfcab98ee27645"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "9. 类",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/classes.html",
+          "sha256": "1367c15dd3c011a7650f2ae27fa84369e0b659c80961f7cf5c8b16cd5afbf29c"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "10. 标准库概览",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/stdlib.html",
+          "sha256": "9ec0c29b70ca291bfd134387aae28ff45d231e00c5de5e48e6dc7ebd35ebd992"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "11. 标准库概览 --- 第二部分",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/stdlib2.html",
+          "sha256": "1ee6a25b0a1255e5bc823ae1bb16056483d4cc493a8ecddbeb0e176878cfb0cc"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "12. 虚拟环境和包",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/venv.html",
+          "sha256": "72433347d3351b99866c79a79a6abb44bcddb3e0d5f4bd5c409a0ea8ff933dc0"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "13. 接下来？",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/whatnow.html",
+          "sha256": "61823d7934e84b3df8e5e8324a78fdad328dbc7339d045a7c28d1eab1840a8a6"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "14. 交互式编辑和编辑历史",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/interactive.html",
+          "sha256": "c19e14bca4f2887ad138a60c995c8b75e9bb5400e92e70c3a635a30da2ff3ea2"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "15. 浮点算术：问题和限制",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/floatingpoint.html",
+          "sha256": "a65925ae00c534a054b53184c49aa77b7ef995cce6dfdc9e193d66ae07d1337e"
+        },
+        {
+          "material": "Python 3.13 中文教程.docx",
+          "section": "16. 附录",
+          "url": "https://docs.python.org/zh-cn/3.13/tutorial/appendix.html",
+          "sha256": "cf4f4ab0e99a138c0579f109b2aa3cf3656876f526448026664cc60d6958e703"
+        }
+      ]
+    },
+    "learning": {
+      "course": "动手学深度学习",
+      "url": "https://zh.d2l.ai/index.html",
+      "chars": 137163,
+      "sections": [
+        {
+          "material": "线性回归.docx",
+          "section": "2.1 线性回归",
+          "url": "https://zh.d2l.ai/chapter_linear-regression/linear-regression.html",
+          "sha256": "5662d7f279c901fd8376df2faacc2c8b09f81d464e466d1fe08d26392f89c09f"
+        },
+        {
+          "material": "线性回归.docx",
+          "section": "2.2 合成数据",
+          "url": "https://zh.d2l.ai/chapter_linear-regression/synthetic-regression-data.html",
+          "sha256": "64dd741d6d713c0a4d4512e5e0fd098aeac96425b4053c73bb3c7fd79abb7ee3"
+        },
+        {
+          "material": "线性回归.docx",
+          "section": "2.3 线性回归的从零开始实现",
+          "url": "https://zh.d2l.ai/chapter_linear-regression/linear-regression-scratch.html",
+          "sha256": "154be0044b89e2466d6425f964b89028a01f32ac2247b536f374c37c55f9fd68"
+        },
+        {
+          "material": "线性回归.docx",
+          "section": "2.4 面向对象的实现设计",
+          "url": "https://zh.d2l.ai/chapter_linear-regression/oo-design.html",
+          "sha256": "e5c429b5427dbeb90c1f5fda0e1d78460199fbea503fbbc652df0fc998844fe6"
+        },
+        {
+          "material": "线性回归.docx",
+          "section": "2.5 线性回归的简洁实现",
+          "url": "https://zh.d2l.ai/chapter_linear-regression/linear-regression-concise.html",
+          "sha256": "2757c96d31d8873bbb98f6b8cb5c5ffda49c218ec8bda607514efc54df8923ea"
+        },
+        {
+          "material": "线性回归.docx",
+          "section": "2.6 泛化",
+          "url": "https://zh.d2l.ai/chapter_linear-regression/generalization.html",
+          "sha256": "13b7cbd783cb5e2494ff631075cb8b17ef8a178a8dcc4e550d6e6599a91030f7"
+        },
+        {
+          "material": "线性回归.docx",
+          "section": "2.7 权重衰减",
+          "url": "https://zh.d2l.ai/chapter_linear-regression/weight-decay.html",
+          "sha256": "b4ef16b8c3128292dfc7902833b80d2465971c5cab2a884fc4ea9504a7313bde"
+        },
+        {
+          "material": "线性分类.docx",
+          "section": "3.1 softmax 回归",
+          "url": "https://zh.d2l.ai/chapter_linear-classification/softmax-regression.html",
+          "sha256": "e49ddf943223a361703e839fe8a63b97be8ac638b5675f413abb2294a59744dd"
+        },
+        {
+          "material": "线性分类.docx",
+          "section": "3.2 图像分类数据集",
+          "url": "https://zh.d2l.ai/chapter_linear-classification/image-classification-dataset.html",
+          "sha256": "e4854b3d8ac10c13980b804b640012e068c75abb2b19f6c8ef4f84294891f976"
+        },
+        {
+          "material": "线性分类.docx",
+          "section": "3.3 softmax 回归的实现",
+          "url": "https://zh.d2l.ai/chapter_linear-classification/softmax-regression-scratch.html",
+          "sha256": "ba792a14c72dbf74eaa4b8265fbd602f2efbbe85cbb597bdaa432c0659db999a"
+        },
+        {
+          "material": "线性分类.docx",
+          "section": "3.4 分类器的评估指标",
+          "url": "https://zh.d2l.ai/chapter_linear-classification/classification.html",
+          "sha256": "8ef746eca2a78b54650c5b97b4e0f4fae6b8e25f88b1d24e3b3ccff11ab12b5c"
+        },
+        {
+          "material": "线性分类.docx",
+          "section": "3.5 分类中的泛化",
+          "url": "https://zh.d2l.ai/chapter_linear-classification/generalization-classification.html",
+          "sha256": "dc7d429ce969055792d65e9c1527f1fbbd6bec1e07beff7b22be0596217f4acd"
+        },
+        {
+          "material": "线性分类.docx",
+          "section": "3.6 环境与分布偏移",
+          "url": "https://zh.d2l.ai/chapter_linear-classification/environment-and-distribution-shift.html",
+          "sha256": "e8e6ddd140e65c0b0717a9306728e3d67d9d786b9a78e2c819e51b562e382d0a"
+        },
+        {
+          "material": "多层感知机.docx",
+          "section": "4.1 多层感知机",
+          "url": "https://zh.d2l.ai/chapter_multilayer-perceptrons/mlp.html",
+          "sha256": "edc9e53fe733166719ba27275f49289eb6e609ee481c1a074bb5ce4c6bec6d24"
+        },
+        {
+          "material": "多层感知机.docx",
+          "section": "4.2 实现",
+          "url": "https://zh.d2l.ai/chapter_multilayer-perceptrons/mlp-implementation.html",
+          "sha256": "ae320612422fb58414a2ede0710dc3549018cc26fe5785b6395178fb077c97da"
+        },
+        {
+          "material": "多层感知机.docx",
+          "section": "4.3 反向传播",
+          "url": "https://zh.d2l.ai/chapter_multilayer-perceptrons/backprop.html",
+          "sha256": "263873242209b27f192261093bb5aa3477caad6d324340548b42c8a1121d5574"
+        },
+        {
+          "material": "多层感知机.docx",
+          "section": "4.4 数值稳定性与模型初始化",
+          "url": "https://zh.d2l.ai/chapter_multilayer-perceptrons/numerical-stability-and-init.html",
+          "sha256": "f6d974f5861a7bc7f9b9ee00b09bda2a063b6389e0256c8b8e07997eefb9d3fb"
+        },
+        {
+          "material": "多层感知机.docx",
+          "section": "4.5 深度学习中的泛化",
+          "url": "https://zh.d2l.ai/chapter_multilayer-perceptrons/generalization-deep.html",
+          "sha256": "41cf1735bcc4a17e6a4f111a0a3a84f0781738aae536df19e27ddcd467070400"
+        },
+        {
+          "material": "多层感知机.docx",
+          "section": "4.6 暂退法",
+          "url": "https://zh.d2l.ai/chapter_multilayer-perceptrons/dropout.html",
+          "sha256": "5e7aa34b4ddcafb5c442abb299ad1423bc78adf3321f6524985f78321a1335ca"
+        },
+        {
+          "material": "多层感知机.docx",
+          "section": "4.7 实战 Kaggle 比赛：预测房价",
+          "url": "https://zh.d2l.ai/chapter_multilayer-perceptrons/kaggle-house-price.html",
+          "sha256": "34e7444f2bee35e5175121d9b673b5e690520f1f119d809cce3f71379f97b3b9"
+        }
+      ]
+    }
+  },
+  "runs": [
+    {
+      "id": "baseline",
+      "part": 0,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:31:18.942Z",
+          "inputHash": "d20bec7f1abb25a9527d6d0d8da893681471d950af6d563357883be88db4b712",
+          "systemHash": "2ec01d036f91da9a20347d7a56af83877c0afc9b9ddcb492bb78513b6c0cc43d",
+          "promptHash": "4722e1e5c843eafd525f62f5d7b70d5086e16bc4ec10f31ec33dfd88a5d5eb7d",
+          "usage": {
+            "prompt_tokens": 5979,
+            "completion_tokens": 4120,
+            "total_tokens": 10099,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 23024250,
+          "state": "failed",
+          "error": "模型已返回内容，但大纲引文与原文不符，本次不扣平台积分。",
+          "reused": false,
+          "units": 0,
+          "confirmed": 0,
+          "estimatedUSD": "0.023024250",
+          "chunks": 91,
+          "selected": [
+            1,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            11,
+            15,
+            16
+          ]
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T11:31:42.662Z",
+          "inputHash": "776d71a948bfbc78fce02bf2e3b115bb5c5cf18a4cea68fff1e53391e95d2230",
+          "systemHash": "ce345d432fbcdedb9e04a8dd9551b759def8c0f1585736f5d0c2fa881925ff1b",
+          "promptHash": "d2677c59d936bf42115a8b54d74fdfb5545da86daf9c9496f1f2a142bd30da17",
+          "usage": {
+            "prompt_tokens": 6064,
+            "completion_tokens": 3414,
+            "total_tokens": 9478,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 19911000,
+          "state": "completed",
+          "reused": false,
+          "units": 12892,
+          "confirmed": 1,
+          "estimatedUSD": "0.019911000",
+          "chunks": 91,
+          "selected": [
+            1,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            11,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 15,
+            "rootChildren": 13,
+            "cited": [
+              1,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              11,
+              15,
+              16
+            ],
+            "grouped": []
+          }
+        },
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T11:32:14.025Z",
+          "inputHash": "ce02df98a568e41603639af9e0dcf19c78d5863980140d6096ee52d014cbe683",
+          "systemHash": "2ec01d036f91da9a20347d7a56af83877c0afc9b9ddcb492bb78513b6c0cc43d",
+          "promptHash": "e0e2e253dde6f96221bd610c4b64f8508eeb4a03257ba5b857cd8367c9979bf8",
+          "state": "failed",
+          "error": "模型服务连接失败，请检查服务端网络和供应商地址，本次不扣平台积分。",
+          "reused": false,
+          "units": 0,
+          "confirmed": 0,
+          "estimatedUSD": null,
+          "chunks": 228,
+          "selected": [
+            1,
+            3,
+            6,
+            7,
+            8,
+            9,
+            12,
+            13,
+            14,
+            16,
+            18,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overview",
+      "part": 0,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:35:34.835Z",
+          "inputHash": "ad20bd846d415c5de2046e3e335a221bae84a633a9c8d09da43c807280509cbd",
+          "systemHash": "53fe84146794657de6cb2945fdf43c202040481105b03ef1e8642b2b4a69db8d",
+          "schema": "studio_chapter_map",
+          "promptHash": "9d2adffe8d7f3ac0d949406fa6d715104b378354598bfc42d94c65fae568331a",
+          "usage": {
+            "prompt_tokens": 5300,
+            "completion_tokens": 1105,
+            "total_tokens": 6405,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 8947500,
+          "state": "completed",
+          "reused": false,
+          "units": 7510,
+          "confirmed": 1,
+          "estimatedUSD": "0.008947500",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            8,
+            9,
+            11,
+            12,
+            13,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              4,
+              5,
+              6,
+              8,
+              9,
+              11,
+              12,
+              13,
+              15,
+              16
+            ],
+            "grouped": [
+              1,
+              2,
+              4,
+              5,
+              6,
+              8,
+              9,
+              11,
+              12,
+              13,
+              15,
+              16
+            ]
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T11:35:51.992Z",
+          "inputHash": "98235fcc0bd1ac39a586c92a4ecfcf51b274478c4f25d025e82fbd7d31e19bf7",
+          "systemHash": "9f494627712e83e111cb9d120575dcbad0bd52507024802e1e839d8922197df4",
+          "schema": "studio_chapter_deck",
+          "promptHash": "133a573baa839ab4a8c263659bf33f1ab11c9f8026011f6749f2833533508421",
+          "usage": {
+            "prompt_tokens": 1786,
+            "completion_tokens": 293,
+            "total_tokens": 2079,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2658000,
+          "state": "completed",
+          "reused": true,
+          "units": 2372,
+          "confirmed": 1,
+          "estimatedUSD": "0.002658000",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            8,
+            9,
+            11,
+            12,
+            13,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              4,
+              5,
+              6,
+              8,
+              9,
+              11,
+              12,
+              13,
+              15,
+              16
+            ],
+            "grouped": [
+              1,
+              2,
+              4,
+              5,
+              6,
+              8,
+              9,
+              11,
+              12,
+              13,
+              15,
+              16
+            ]
+          }
+        },
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T11:36:59.599Z",
+          "inputHash": "9bfaafa4b37ed8d5be53edffd109f8f3065ff0c73e75fbc2bd81fc5c5a13c9d2",
+          "systemHash": "53fe84146794657de6cb2945fdf43c202040481105b03ef1e8642b2b4a69db8d",
+          "schema": "studio_chapter_map",
+          "promptHash": "ce4913668b1a468f04f2dda735d5a19c932d679472ce303e43f8eba808cfe3f5",
+          "usage": {
+            "prompt_tokens": 2945,
+            "completion_tokens": 1029,
+            "total_tokens": 3974,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 6839250,
+          "state": "completed",
+          "reused": false,
+          "units": 5003,
+          "confirmed": 1,
+          "estimatedUSD": "0.006839250",
+          "chunks": 228,
+          "selected": [
+            1,
+            3,
+            5,
+            7,
+            8,
+            10,
+            11,
+            13,
+            14,
+            16,
+            18,
+            20
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              3,
+              5,
+              7,
+              8,
+              10,
+              11,
+              13,
+              14,
+              16,
+              18,
+              20
+            ],
+            "grouped": [
+              1,
+              3,
+              5,
+              7,
+              8,
+              10,
+              11,
+              13,
+              14,
+              16,
+              18,
+              20
+            ]
+          }
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T11:37:13.138Z",
+          "inputHash": "1fee5323fb77700a63d8af3857266f4ad25db44d76d30b1a53f37390d2db974b",
+          "systemHash": "9f494627712e83e111cb9d120575dcbad0bd52507024802e1e839d8922197df4",
+          "schema": "studio_chapter_deck",
+          "promptHash": "52e707670a79d842ac30c83ac742581ab3ad2287fb05d64ffd5c0a2925860aab",
+          "usage": {
+            "prompt_tokens": 1821,
+            "completion_tokens": 380,
+            "total_tokens": 2201,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3075750,
+          "state": "completed",
+          "reused": true,
+          "units": 2581,
+          "confirmed": 1,
+          "estimatedUSD": "0.003075750",
+          "chunks": 228,
+          "selected": [
+            1,
+            3,
+            5,
+            7,
+            8,
+            10,
+            11,
+            13,
+            14,
+            16,
+            18,
+            20
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              3,
+              5,
+              7,
+              8,
+              10,
+              11,
+              13,
+              14,
+              16,
+              18,
+              20
+            ],
+            "grouped": [
+              1,
+              3,
+              5,
+              7,
+              8,
+              10,
+              11,
+              13,
+              14,
+              16,
+              18,
+              20
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "part1",
+      "part": 1,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:38:19.054Z",
+          "inputHash": "2d519234b8870733172dbff87dc9d377ec12b75b5d6d9ea5826bee93c01f233d",
+          "systemHash": "e2f49d5e865a6377add8e7f0de6f4e0a5f383d90f01d57b7195e78da03fb40f6",
+          "schema": "studio_chapter_map",
+          "promptHash": "d2d21007504b590a7342d80cdf8defcfde31380536d8284eec69a0d666702816",
+          "state": "failed",
+          "error": "模型服务连接失败，请检查服务端网络和供应商地址，本次不扣平台积分。",
+          "reused": false,
+          "units": 0,
+          "confirmed": 0,
+          "estimatedUSD": null,
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "id": "part2",
+      "part": 2,
+      "cases": [
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T11:38:22.576Z",
+          "inputHash": "ad8b926a9ec0158580f203f6498cae876ebe213bced4976a5119d66bcad84c61",
+          "systemHash": "e2f49d5e865a6377add8e7f0de6f4e0a5f383d90f01d57b7195e78da03fb40f6",
+          "schema": "studio_chapter_map",
+          "promptHash": "4c83778fdc3cc46912fb6fc9f74ab48484f5a9dd705cb19374f6beea1ba700cb",
+          "usage": {
+            "prompt_tokens": 1878,
+            "completion_tokens": 414,
+            "total_tokens": 2292,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3271500,
+          "state": "failed",
+          "error": "模型结果不符合本批次的输出结构，本次不扣平台积分。",
+          "reused": false,
+          "units": 0,
+          "confirmed": 0,
+          "estimatedUSD": "0.003271500",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ]
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T11:38:29.728Z",
+          "inputHash": "b41963b51ab356ebd9e2e1f580d322218e9f65a6b8290cf08010730e7bd8bdb3",
+          "systemHash": "9f2a872e5d6fd72b380f27bcf31f1bf76a0a87285bb0f1c006d617dc8447af61",
+          "schema": "studio_chapter_deck",
+          "promptHash": "e2fd38eba82d26c98b7b51cdeb96f4998f8ac0eee9ffe2c1cdcab19341cfc800",
+          "usage": {
+            "prompt_tokens": 2172,
+            "completion_tokens": 607,
+            "total_tokens": 2779,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 4360500,
+          "state": "completed",
+          "reused": false,
+          "units": 3386,
+          "confirmed": 1,
+          "estimatedUSD": "0.004360500",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "stats": {
+            "items": 14,
+            "rootChildren": 3,
+            "cited": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          }
+        },
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:39:21.319Z",
+          "inputHash": "792365bc51c52e5e1942c85f5be2c7aaf1fae5d809f3527fd2c26162f3c8bf72",
+          "systemHash": "e2f49d5e865a6377add8e7f0de6f4e0a5f383d90f01d57b7195e78da03fb40f6",
+          "schema": "studio_chapter_map",
+          "promptHash": "20aa697de6eed4d0c233ca47f2de133327062383cede5015af08656bd238c6e1",
+          "usage": {
+            "prompt_tokens": 2000,
+            "completion_tokens": 207,
+            "total_tokens": 2207,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2431500,
+          "state": "failed",
+          "error": "模型结果不符合本批次的输出结构，本次不扣平台积分。",
+          "reused": false,
+          "units": 0,
+          "confirmed": 0,
+          "estimatedUSD": "0.002431500",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T11:39:27.407Z",
+          "inputHash": "be4778e91d168e7dee6458195cf509fbff3bb30967ba368866bdea142a125210",
+          "systemHash": "9f2a872e5d6fd72b380f27bcf31f1bf76a0a87285bb0f1c006d617dc8447af61",
+          "schema": "studio_chapter_deck",
+          "promptHash": "2b16d9ce0fabed0831dc53bf17a4bfae276c7d1b9906228878174708df485101",
+          "usage": {
+            "prompt_tokens": 2203,
+            "completion_tokens": 272,
+            "total_tokens": 2475,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2876250,
+          "state": "failed",
+          "error": "模型结果不符合本批次的输出结构，本次不扣平台积分。",
+          "reused": false,
+          "units": 0,
+          "confirmed": 0,
+          "estimatedUSD": "0.002876250",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "id": "first",
+      "part": 1,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:41:15.738Z",
+          "inputHash": "2d519234b8870733172dbff87dc9d377ec12b75b5d6d9ea5826bee93c01f233d",
+          "systemHash": "e2f49d5e865a6377add8e7f0de6f4e0a5f383d90f01d57b7195e78da03fb40f6",
+          "schema": "studio_chapter_map",
+          "promptHash": "d2d21007504b590a7342d80cdf8defcfde31380536d8284eec69a0d666702816",
+          "usage": {
+            "prompt_tokens": 4782,
+            "completion_tokens": 414,
+            "total_tokens": 5196,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5449500,
+          "state": "completed",
+          "reused": false,
+          "units": 5610,
+          "confirmed": 1,
+          "estimatedUSD": "0.005449500",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T11:41:27.086Z",
+          "inputHash": "cfb009e299c5bfdbad45d9dc31f56f41ebfe5247ceb82950e01b1096ba3cc9c9",
+          "systemHash": "c582b2238b0dc1a3531ce1ba2bdf2ba7ef3f111a6a9481ef9c10c4411ab9c9ad",
+          "schema": "studio_chapter_deck",
+          "promptHash": "00ed0bdc1648a3d338a1e7eb4c1f4fca70fde642fc57bd3395a09501ac6c92f6",
+          "usage": {
+            "prompt_tokens": 1491,
+            "completion_tokens": 296,
+            "total_tokens": 1787,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2450250,
+          "state": "completed",
+          "reused": true,
+          "units": 2083,
+          "confirmed": 1,
+          "estimatedUSD": "0.002450250",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T11:42:57.601Z",
+          "inputHash": "19b8baa3f08e2cd201fa56690f85bad8ab203d94b3f44b6305f0dd36ecc030aa",
+          "systemHash": "e2f49d5e865a6377add8e7f0de6f4e0a5f383d90f01d57b7195e78da03fb40f6",
+          "schema": "studio_chapter_map",
+          "promptHash": "b5ce511b64a4643953cac978c3e99d5914ccf726d7fd69e3f025b0a304bd24fa",
+          "usage": {
+            "prompt_tokens": 2776,
+            "completion_tokens": 440,
+            "total_tokens": 3216,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 4062000,
+          "state": "completed",
+          "reused": false,
+          "units": 3656,
+          "confirmed": 1,
+          "estimatedUSD": "0.004062000",
+          "chunks": 228,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T11:43:08.171Z",
+          "inputHash": "3b0eda1fe99245b9ef6dc5ac5f3b3856846566c8c58a86589e5f50ee487b29e7",
+          "systemHash": "c582b2238b0dc1a3531ce1ba2bdf2ba7ef3f111a6a9481ef9c10c4411ab9c9ad",
+          "schema": "studio_chapter_deck",
+          "promptHash": "9cbb47bcafb40d5b8fda68d399c02463ae5badcf5a7ce4edc72763a1f47242fb",
+          "usage": {
+            "prompt_tokens": 1748,
+            "completion_tokens": 351,
+            "total_tokens": 2099,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2890500,
+          "state": "completed",
+          "reused": true,
+          "units": 2450,
+          "confirmed": 1,
+          "estimatedUSD": "0.002890500",
+          "chunks": 228,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "second",
+      "part": 2,
+      "cases": [
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T11:41:48.475Z",
+          "inputHash": "ad8b926a9ec0158580f203f6498cae876ebe213bced4976a5119d66bcad84c61",
+          "systemHash": "e2f49d5e865a6377add8e7f0de6f4e0a5f383d90f01d57b7195e78da03fb40f6",
+          "schema": "studio_chapter_map",
+          "promptHash": "4c83778fdc3cc46912fb6fc9f74ab48484f5a9dd705cb19374f6beea1ba700cb",
+          "usage": {
+            "prompt_tokens": 1878,
+            "completion_tokens": 389,
+            "total_tokens": 2267,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3159000,
+          "state": "completed",
+          "reused": false,
+          "units": 2656,
+          "confirmed": 1,
+          "estimatedUSD": "0.003159000",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "stats": {
+            "items": 12,
+            "rootChildren": 3,
+            "cited": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          }
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T11:41:57.702Z",
+          "inputHash": "e1c343e50061cf6c1cb9403501be12c244b9769bf168e27459561a559aaa783d",
+          "systemHash": "c582b2238b0dc1a3531ce1ba2bdf2ba7ef3f111a6a9481ef9c10c4411ab9c9ad",
+          "schema": "studio_chapter_deck",
+          "promptHash": "52bcf225772de82b41705656dde612915930d467bb1cb2f6d6ea1fcb1a68976e",
+          "usage": {
+            "prompt_tokens": 1221,
+            "completion_tokens": 243,
+            "total_tokens": 1464,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2009250,
+          "state": "completed",
+          "reused": true,
+          "units": 1707,
+          "confirmed": 1,
+          "estimatedUSD": "0.002009250",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "stats": {
+            "items": 14,
+            "rootChildren": 3,
+            "cited": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          }
+        },
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:43:17.210Z",
+          "inputHash": "792365bc51c52e5e1942c85f5be2c7aaf1fae5d809f3527fd2c26162f3c8bf72",
+          "systemHash": "e2f49d5e865a6377add8e7f0de6f4e0a5f383d90f01d57b7195e78da03fb40f6",
+          "schema": "studio_chapter_map",
+          "promptHash": "20aa697de6eed4d0c233ca47f2de133327062383cede5015af08656bd238c6e1",
+          "usage": {
+            "prompt_tokens": 2000,
+            "completion_tokens": 207,
+            "total_tokens": 2207,
+            "prompt_tokens_details": {
+              "cached_tokens": 1792,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 1221900,
+          "state": "completed",
+          "reused": false,
+          "units": 2414,
+          "confirmed": 1,
+          "estimatedUSD": "0.001221900",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 7,
+            "rootChildren": 2,
+            "cited": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16
+            ]
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T11:43:27.456Z",
+          "inputHash": "f3d7414a49196ca3973c9d3141be5b54b245815fc4a14f1b3303522d22cd0b1a",
+          "systemHash": "c582b2238b0dc1a3531ce1ba2bdf2ba7ef3f111a6a9481ef9c10c4411ab9c9ad",
+          "schema": "studio_chapter_deck",
+          "promptHash": "acaae5eae39c2c5d08df9feccfa110a3a693b1077930ebd284512fd0f8ec1d67",
+          "usage": {
+            "prompt_tokens": 779,
+            "completion_tokens": 122,
+            "total_tokens": 901,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 1133250,
+          "state": "completed",
+          "reused": true,
+          "units": 1023,
+          "confirmed": 1,
+          "estimatedUSD": "0.001133250",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 9,
+            "rootChildren": 2,
+            "cited": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "volume1",
+      "part": 1,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:47:22.737Z",
+          "inputHash": "2d519234b8870733172dbff87dc9d377ec12b75b5d6d9ea5826bee93c01f233d",
+          "systemHash": "9dbfe2821e5d05a8dd3a13de6dd1dd97b44d2e8ed79fe71c62421d06ffa6f240",
+          "schema": "studio_chapter_map",
+          "promptHash": "21bad8eafcb62ed0db67f61603a8445f9e007aedfb2357ed544fac7cef43b4d7",
+          "usage": {
+            "prompt_tokens": 5643,
+            "completion_tokens": 607,
+            "total_tokens": 6250,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 6963750,
+          "state": "completed",
+          "reused": false,
+          "units": 6857,
+          "confirmed": 1,
+          "estimatedUSD": "0.006963750",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T11:47:32.770Z",
+          "inputHash": "402b699bb0f4665ede405a37c551a6b3788329fff26abb407a5964d7cdeee481",
+          "systemHash": "d2616c8eb8a35c780ddf5aa5f234e457f02bc48a97cffd435d9a07d587600548",
+          "schema": "studio_chapter_deck",
+          "promptHash": "97f1058675b5e876e857f32abea69d4c808faa9a573f2b7ba031121d5d901503",
+          "usage": {
+            "prompt_tokens": 1556,
+            "completion_tokens": 364,
+            "total_tokens": 1920,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2805000,
+          "state": "completed",
+          "reused": true,
+          "units": 2284,
+          "confirmed": 1,
+          "estimatedUSD": "0.002805000",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T11:50:05.652Z",
+          "inputHash": "19b8baa3f08e2cd201fa56690f85bad8ab203d94b3f44b6305f0dd36ecc030aa",
+          "systemHash": "9dbfe2821e5d05a8dd3a13de6dd1dd97b44d2e8ed79fe71c62421d06ffa6f240",
+          "schema": "studio_chapter_map",
+          "promptHash": "aa92f43be3c8f0ecc81fe78a59b530300347214fbfea65f95ea52afb8e8ef83e",
+          "usage": {
+            "prompt_tokens": 6074,
+            "completion_tokens": 787,
+            "total_tokens": 6861,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 8097000,
+          "state": "completed",
+          "reused": false,
+          "units": 7648,
+          "confirmed": 1,
+          "estimatedUSD": "0.008097000",
+          "chunks": 228,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T11:50:18.696Z",
+          "inputHash": "e87440437781467d5967928d9a7e4f89e338bff7a15694111c2e9d7e724d0278",
+          "systemHash": "d2616c8eb8a35c780ddf5aa5f234e457f02bc48a97cffd435d9a07d587600548",
+          "schema": "studio_chapter_deck",
+          "promptHash": "c8926cb5509d6ddb026ff950d1ef5ef6a4d184326b70922da43bae2df0a6b97c",
+          "usage": {
+            "prompt_tokens": 2359,
+            "completion_tokens": 291,
+            "total_tokens": 2650,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3078750,
+          "state": "completed",
+          "reused": true,
+          "units": 2941,
+          "confirmed": 1,
+          "estimatedUSD": "0.003078750",
+          "chunks": 228,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "volume2",
+      "part": 2,
+      "cases": [
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T11:47:11.888Z",
+          "inputHash": "ad8b926a9ec0158580f203f6498cae876ebe213bced4976a5119d66bcad84c61",
+          "systemHash": "9dbfe2821e5d05a8dd3a13de6dd1dd97b44d2e8ed79fe71c62421d06ffa6f240",
+          "schema": "studio_chapter_map",
+          "promptHash": "67824b770eb5ec5ac3b6005cf59f3528a78825d1b20cded8b47c0d3748cb5934",
+          "usage": {
+            "prompt_tokens": 3855,
+            "completion_tokens": 577,
+            "total_tokens": 4432,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5487750,
+          "state": "completed",
+          "reused": false,
+          "units": 5009,
+          "confirmed": 1,
+          "estimatedUSD": "0.005487750",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "stats": {
+            "items": 12,
+            "rootChildren": 3,
+            "cited": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          }
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T11:47:21.980Z",
+          "inputHash": "790621c8ade54c2ffc51d366c784f2570742d63e6d302487916dc55b11c2bd4a",
+          "systemHash": "d2616c8eb8a35c780ddf5aa5f234e457f02bc48a97cffd435d9a07d587600548",
+          "schema": "studio_chapter_deck",
+          "promptHash": "a5c239a10a1fbebb7894ca8f6ba683b9a82a2e3688204f2a75df8a95dedd1851",
+          "usage": {
+            "prompt_tokens": 1604,
+            "completion_tokens": 255,
+            "total_tokens": 1859,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2350500,
+          "state": "completed",
+          "reused": true,
+          "units": 2114,
+          "confirmed": 1,
+          "estimatedUSD": "0.002350500",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "stats": {
+            "items": 14,
+            "rootChildren": 3,
+            "cited": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          }
+        },
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:49:14.158Z",
+          "inputHash": "792365bc51c52e5e1942c85f5be2c7aaf1fae5d809f3527fd2c26162f3c8bf72",
+          "systemHash": "9dbfe2821e5d05a8dd3a13de6dd1dd97b44d2e8ed79fe71c62421d06ffa6f240",
+          "schema": "studio_chapter_map",
+          "promptHash": "94176b702f27faa599df8eae40077a6df962135bf9997ba9bd19c1aff4e4a2eb",
+          "usage": {
+            "prompt_tokens": 2369,
+            "completion_tokens": 284,
+            "total_tokens": 2653,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3054750,
+          "state": "completed",
+          "reused": false,
+          "units": 2937,
+          "confirmed": 1,
+          "estimatedUSD": "0.003054750",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 7,
+            "rootChildren": 2,
+            "cited": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16
+            ]
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T11:49:37.456Z",
+          "inputHash": "d3ddbda1e565e27a846519c65d81c40ad2766bb7a5a681fb5117ce01ef342232",
+          "systemHash": "d2616c8eb8a35c780ddf5aa5f234e457f02bc48a97cffd435d9a07d587600548",
+          "schema": "studio_chapter_deck",
+          "promptHash": "87e1c9c845e370350292aff62bed3a121e9ac33026d19a9ed2e7b7cf8e9f9bc7",
+          "usage": {
+            "prompt_tokens": 800,
+            "completion_tokens": 131,
+            "total_tokens": 931,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 1189500,
+          "state": "completed",
+          "reused": true,
+          "units": 1062,
+          "confirmed": 1,
+          "estimatedUSD": "0.001189500",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 9,
+            "rootChildren": 2,
+            "cited": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "book1",
+      "part": 1,
+      "cases": [
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T11:53:38.107Z",
+          "inputHash": "19b8baa3f08e2cd201fa56690f85bad8ab203d94b3f44b6305f0dd36ecc030aa",
+          "systemHash": "0fc2797788cb87f5e3dae5c2cf2a4bd4875dd49b22d5198685c87d1979b149d8",
+          "schema": "studio_chapter_map",
+          "promptHash": "aa1135c438a78c1746f2bfa7bae4334ec1dfafba85662300dc6044f82e931fef",
+          "usage": {
+            "prompt_tokens": 4766,
+            "completion_tokens": 437,
+            "total_tokens": 5203,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5541000,
+          "state": "completed",
+          "reused": false,
+          "units": 5640,
+          "confirmed": 1,
+          "estimatedUSD": "0.005541000",
+          "chunks": 228,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T11:53:55.132Z",
+          "inputHash": "92b390c32cb76ba6fed69c4c111cf48920f087698a9250f6b07b0c5204a307c0",
+          "systemHash": "e8aecc4ca8d0255f13066264bfcc7d986d985ff7a15e715583fad2aad9d6a6b0",
+          "schema": "studio_chapter_deck",
+          "promptHash": "1ca721152d2af5b6840449e7c1fa7d9f074ce4b3586e3f480e368b9e896cec69",
+          "usage": {
+            "prompt_tokens": 2600,
+            "completion_tokens": 236,
+            "total_tokens": 2836,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3012000,
+          "state": "completed",
+          "reused": true,
+          "units": 3072,
+          "confirmed": 1,
+          "estimatedUSD": "0.003012000",
+          "chunks": 228,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:56:25.198Z",
+          "inputHash": "2d519234b8870733172dbff87dc9d377ec12b75b5d6d9ea5826bee93c01f233d",
+          "systemHash": "0fc2797788cb87f5e3dae5c2cf2a4bd4875dd49b22d5198685c87d1979b149d8",
+          "schema": "studio_chapter_map",
+          "promptHash": "7d5d2f86a78de40b61b2bf16745e689c76362415c8454d1a29fbfe3d0d28bd34",
+          "usage": {
+            "prompt_tokens": 5461,
+            "completion_tokens": 406,
+            "total_tokens": 5867,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5922750,
+          "state": "completed",
+          "reused": false,
+          "units": 6273,
+          "confirmed": 1,
+          "estimatedUSD": "0.005922750",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T11:56:35.662Z",
+          "inputHash": "b736205a216b69d9268cde15e0831df15c0b861765d24591f6ebe586c190f12e",
+          "systemHash": "e8aecc4ca8d0255f13066264bfcc7d986d985ff7a15e715583fad2aad9d6a6b0",
+          "schema": "studio_chapter_deck",
+          "promptHash": "e86eea953dc8fd79b499012da77338f7d5124e7d4f151454ee5b95fc5acf6e7d",
+          "usage": {
+            "prompt_tokens": 1805,
+            "completion_tokens": 213,
+            "total_tokens": 2018,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2312250,
+          "state": "completed",
+          "reused": true,
+          "units": 2231,
+          "confirmed": 1,
+          "estimatedUSD": "0.002312250",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "book2",
+      "part": 2,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T11:53:56.742Z",
+          "inputHash": "792365bc51c52e5e1942c85f5be2c7aaf1fae5d809f3527fd2c26162f3c8bf72",
+          "systemHash": "0fc2797788cb87f5e3dae5c2cf2a4bd4875dd49b22d5198685c87d1979b149d8",
+          "schema": "studio_chapter_map",
+          "promptHash": "cda44189b06ac310ae058167914d85f0e50a78e689df5ef7fc127c8b3a7f083c",
+          "usage": {
+            "prompt_tokens": 2289,
+            "completion_tokens": 223,
+            "total_tokens": 2512,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2720250,
+          "state": "completed",
+          "reused": false,
+          "units": 2735,
+          "confirmed": 1,
+          "estimatedUSD": "0.002720250",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 7,
+            "rootChildren": 2,
+            "cited": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16
+            ]
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T11:54:09.295Z",
+          "inputHash": "83501c953a00afda70087bf283bef3292f52d7118e0dba7d2afc4b82149aebd1",
+          "systemHash": "e8aecc4ca8d0255f13066264bfcc7d986d985ff7a15e715583fad2aad9d6a6b0",
+          "schema": "studio_chapter_deck",
+          "promptHash": "cb50d7440987608355f27a1d4edc298baa603fde5e58d4044c81af70756cd40c",
+          "usage": {
+            "prompt_tokens": 801,
+            "completion_tokens": 71,
+            "total_tokens": 872,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 920250,
+          "state": "completed",
+          "reused": true,
+          "units": 943,
+          "confirmed": 1,
+          "estimatedUSD": "0.000920250",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 9,
+            "rootChildren": 2,
+            "cited": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16
+            ]
+          }
+        },
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T11:56:45.349Z",
+          "inputHash": "ad8b926a9ec0158580f203f6498cae876ebe213bced4976a5119d66bcad84c61",
+          "systemHash": "0fc2797788cb87f5e3dae5c2cf2a4bd4875dd49b22d5198685c87d1979b149d8",
+          "schema": "studio_chapter_map",
+          "promptHash": "854910650e9d5b5a0de1c5269cdb41438c4680109d465de496fbe9e45ee6c240",
+          "usage": {
+            "prompt_tokens": 2640,
+            "completion_tokens": 360,
+            "total_tokens": 3000,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3600000,
+          "state": "completed",
+          "reused": false,
+          "units": 3360,
+          "confirmed": 1,
+          "estimatedUSD": "0.003600000",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "stats": {
+            "items": 12,
+            "rootChildren": 3,
+            "cited": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          }
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T11:56:54.926Z",
+          "inputHash": "d082fc6054e2f53031ee37efe3a6fb8a681321313646c233cb6775d0afa70c97",
+          "systemHash": "e8aecc4ca8d0255f13066264bfcc7d986d985ff7a15e715583fad2aad9d6a6b0",
+          "schema": "studio_chapter_deck",
+          "promptHash": "1b22c80723030ed6dd055cab702331397850aac9451f8ba373b33329f5f0a611",
+          "usage": {
+            "prompt_tokens": 1537,
+            "completion_tokens": 145,
+            "total_tokens": 1682,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 1805250,
+          "state": "completed",
+          "reused": true,
+          "units": 1827,
+          "confirmed": 1,
+          "estimatedUSD": "0.001805250",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "stats": {
+            "items": 14,
+            "rootChildren": 3,
+            "cited": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "guided1",
+      "part": 1,
+      "cases": [
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T12:02:31.193Z",
+          "inputHash": "19b8baa3f08e2cd201fa56690f85bad8ab203d94b3f44b6305f0dd36ecc030aa",
+          "systemHash": "5a57d806adf5e713cdd6e3b0b1fb733d5603abfed141b27079221658779f8943",
+          "schema": "studio_chapter_map",
+          "promptHash": "197d62f44231377ed8c085cb0c587d29ee02a4c031b55e8d0a44dc936ba89ea2",
+          "usage": {
+            "prompt_tokens": 4749,
+            "completion_tokens": 362,
+            "total_tokens": 5111,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5190750,
+          "state": "completed",
+          "reused": false,
+          "units": 5473,
+          "confirmed": 1,
+          "estimatedUSD": "0.005190750",
+          "chunks": 228,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          "response": {
+            "root": {
+              "heading": "线性模型与分类复习"
+            },
+            "themes": {
+              "A": {
+                "heading": "回归建模与训练"
+              },
+              "B": {
+                "heading": "分类建模与实现"
+              },
+              "C": {
+                "heading": "评估泛化与正则"
+              }
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.7",
+                "heading": "建立回归模型与损失",
+                "theme": "A"
+              },
+              "C2": {
+                "ref": "C2.2",
+                "heading": "合成数据作基准",
+                "theme": "A"
+              },
+              "C3": {
+                "ref": "C3.2",
+                "heading": "从零实现训练流程",
+                "theme": "A"
+              },
+              "C4": {
+                "ref": "C4.4",
+                "heading": "封装参数与构件",
+                "theme": "A"
+              },
+              "C5": {
+                "ref": "C5.2",
+                "heading": "简洁接入训练框架",
+                "theme": "A"
+              },
+              "C6": {
+                "ref": "C6.7",
+                "heading": "区分误差与泛化",
+                "theme": "C"
+              },
+              "C7": {
+                "ref": "C7.4",
+                "heading": "岭回归与权重衰减",
+                "theme": "C"
+              },
+              "C8": {
+                "ref": "C8.6",
+                "heading": "softmax输出概率分布",
+                "theme": "B"
+              },
+              "C9": {
+                "ref": "C9.4",
+                "heading": "构建图像分类数据集",
+                "theme": "B"
+              },
+              "C10": {
+                "ref": "C10.2",
+                "heading": "数值稳定实现分类",
+                "theme": "B"
+              },
+              "C11": {
+                "ref": "C11.2",
+                "heading": "精确率召回率与校准",
+                "theme": "C"
+              },
+              "C12": {
+                "ref": "C12.2",
+                "heading": "分类泛化与置信区间",
+                "theme": "C"
+              }
+            }
+          },
+          "outputHash": "a1e0b3f4c632b23e51d23ea6b914dd4c07bfba025cbe46e97d5b858a8514c17a"
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T12:02:47.122Z",
+          "inputHash": "099d4a7cfff80f347f300ad178acc9c21be07d9c8f5d2d1c7de8ae71badfc3c2",
+          "systemHash": "e8aecc4ca8d0255f13066264bfcc7d986d985ff7a15e715583fad2aad9d6a6b0",
+          "schema": "studio_chapter_deck",
+          "promptHash": "d430aaa4b63cef4726d3db5732ca29034937e4a7a1eb845f851e229eb1563cf1",
+          "usage": {
+            "prompt_tokens": 2622,
+            "completion_tokens": 235,
+            "total_tokens": 2857,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3024000,
+          "state": "completed",
+          "reused": true,
+          "units": 3092,
+          "confirmed": 1,
+          "estimatedUSD": "0.003024000",
+          "chunks": 228,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "小批量随机梯度下降",
+                "type": "concept"
+              },
+              "K4": {
+                "focus": "最小二乘拟合",
+                "type": "example"
+              },
+              "K5": {
+                "focus": "自动微分",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "self.save_hyperparameters()",
+                "type": "concept"
+              },
+              "K7": {
+                "focus": "d2l.Module 和 d2l.Trainer",
+                "type": "concept"
+              },
+              "K9": {
+                "focus": "softmax 算子",
+                "type": "concept"
+              },
+              "K10": {
+                "focus": "FashionMNIST(d2l.DataModule)",
+                "type": "concept"
+              },
+              "K11": {
+                "focus": "平移 log-sum-exp",
+                "type": "concept"
+              },
+              "K13": {
+                "focus": "K-fold cross-validation",
+                "type": "concept"
+              },
+              "K14": {
+                "focus": "\\|\\mathbf{w}\\|_2^2",
+                "type": "concept"
+              },
+              "K15": {
+                "focus": "temperature scaling",
+                "type": "concept"
+              },
+              "K16": {
+                "focus": "Vapnik–Chervonenkis（VC）维",
+                "type": "concept"
+              }
+            }
+          },
+          "outputHash": "cba22dc6047597635352a09ceb1d8548e7e25143a19cc1b90e556b14f3488638"
+        },
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T12:04:21.802Z",
+          "inputHash": "2d519234b8870733172dbff87dc9d377ec12b75b5d6d9ea5826bee93c01f233d",
+          "systemHash": "5a57d806adf5e713cdd6e3b0b1fb733d5603abfed141b27079221658779f8943",
+          "schema": "studio_chapter_map",
+          "promptHash": "fb4766171b8ae559557c5272dd984b0a5b999adb2bc91a8811056d8092363541",
+          "usage": {
+            "prompt_tokens": 5444,
+            "completion_tokens": 335,
+            "total_tokens": 5779,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5590500,
+          "state": "completed",
+          "reused": false,
+          "units": 6114,
+          "confirmed": 1,
+          "estimatedUSD": "0.005590500",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T12:04:32.692Z",
+          "inputHash": "fb72e600360251442d4f0442b2333b15ffb4a938a11adba4ded39cdf7cd4055d",
+          "systemHash": "e8aecc4ca8d0255f13066264bfcc7d986d985ff7a15e715583fad2aad9d6a6b0",
+          "schema": "studio_chapter_deck",
+          "promptHash": "d1711932a27e416d574ff122fb4fb4f2c9827f02409e8dc891d4ca35a521acf2",
+          "usage": {
+            "prompt_tokens": 1672,
+            "completion_tokens": 195,
+            "total_tokens": 1867,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2131500,
+          "state": "completed",
+          "reused": true,
+          "units": 2062,
+          "confirmed": 1,
+          "estimatedUSD": "0.002131500",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "conditions",
+      "part": 1,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T12:07:11.088Z",
+          "inputHash": "2d519234b8870733172dbff87dc9d377ec12b75b5d6d9ea5826bee93c01f233d",
+          "systemHash": "5a57d806adf5e713cdd6e3b0b1fb733d5603abfed141b27079221658779f8943",
+          "schema": "studio_chapter_map",
+          "promptHash": "c8de4769f2823e3c804e239731c3a9d18908a87e8bc8ed0c860ff86569f4ccc5",
+          "usage": {
+            "prompt_tokens": 5464,
+            "completion_tokens": 341,
+            "total_tokens": 5805,
+            "prompt_tokens_details": {
+              "cached_tokens": 2688,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3818100,
+          "state": "completed",
+          "reused": false,
+          "units": 6146,
+          "confirmed": 1,
+          "estimatedUSD": "0.003818100",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 16,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          "response": {
+            "root": {
+              "heading": "Python基础到环境"
+            },
+            "themes": {
+              "A": {
+                "heading": "解释器与控制流"
+              },
+              "B": {
+                "heading": "数据与组织"
+              },
+              "C": {
+                "heading": "标准库与运行环境"
+              }
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.9",
+                "heading": "数据结构与错误检查",
+                "theme": "B"
+              },
+              "C2": {
+                "ref": "C2.6",
+                "heading": "命令行编辑与补全",
+                "theme": "A"
+              },
+              "C3": {
+                "ref": "C3.5",
+                "heading": "注释与输入输出区分",
+                "theme": "A"
+              },
+              "C4": {
+                "ref": "C4.9",
+                "heading": "序列迭代与分支选择",
+                "theme": "A"
+              },
+              "C5": {
+                "ref": "C5.7",
+                "heading": "列表删除与异常条件",
+                "theme": "B"
+              },
+              "C6": {
+                "ref": "C6.5",
+                "heading": "模块文件与命名空间",
+                "theme": "B"
+              },
+              "C7": {
+                "ref": "C7.8",
+                "heading": "格式化字符串输出",
+                "theme": "C"
+              },
+              "C8": {
+                "ref": "C8.8",
+                "heading": "语法错误与异常",
+                "theme": "A"
+              },
+              "C9": {
+                "ref": "C9.3",
+                "heading": "对象状态与方法",
+                "theme": "B"
+              },
+              "C10": {
+                "ref": "C10.3",
+                "heading": "命令行参数处理",
+                "theme": "C"
+              },
+              "C11": {
+                "ref": "C11.7",
+                "heading": "缺失数据安全替代",
+                "theme": "C"
+              },
+              "C12": {
+                "ref": "C12.4",
+                "heading": "虚拟环境隔离版本",
+                "theme": "C"
+              }
+            }
+          },
+          "outputHash": "1a640f100b091290c543d374a9fa6d82f57a0a75e103fc5169982e1fbecea2b1"
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T12:07:20.311Z",
+          "inputHash": "39393d873072895765637f55763a534fc2c0e2fafddaa1d3fb22baa69b4038b4",
+          "systemHash": "e8aecc4ca8d0255f13066264bfcc7d986d985ff7a15e715583fad2aad9d6a6b0",
+          "schema": "studio_chapter_deck",
+          "promptHash": "93e65847d03601362f7f71e42bbe4b73876ed5a4e4c53902e5b29b362b318d2d",
+          "usage": {
+            "prompt_tokens": 1799,
+            "completion_tokens": 199,
+            "total_tokens": 1998,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2244750,
+          "state": "completed",
+          "reused": true,
+          "units": 2197,
+          "confirmed": 1,
+          "estimatedUSD": "0.002244750",
+          "chunks": 91,
+          "selected": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "stats": {
+            "items": 18,
+            "rootChildren": 3,
+            "cited": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ],
+            "grouped": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "代码补全",
+                "type": "concept"
+              },
+              "K4": {
+                "focus": "# 开头",
+                "type": "concept"
+              },
+              "K5": {
+                "focus": "任意序列的元素",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "异常",
+                "type": "concept"
+              },
+              "K8": {
+                "focus": "灵活的数组与字典",
+                "type": "concept"
+              },
+              "K9": {
+                "focus": "第一个值为 value",
+                "type": "concept"
+              },
+              "K10": {
+                "focus": "Python 定义和语句",
+                "type": "concept"
+              },
+              "K11": {
+                "focus": "修改自身状态",
+                "type": "concept"
+              },
+              "K13": {
+                "focus": "格式化字符串字面值",
+                "type": "concept"
+              },
+              "K14": {
+                "focus": "argparse 模块",
+                "type": "concept"
+              },
+              "K15": {
+                "focus": "safe_substitute()",
+                "type": "concept"
+              },
+              "K16": {
+                "focus": "1.0 版本",
+                "type": "example"
+              }
+            }
+          },
+          "outputHash": "b6b7e6c45d6487b1a05bcc38cc9c3ccc6d5ccaef871a994e2df23c6077f32d41"
+        }
+      ]
+    },
+    {
+      "id": "guided2",
+      "part": 2,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T12:02:35.165Z",
+          "inputHash": "792365bc51c52e5e1942c85f5be2c7aaf1fae5d809f3527fd2c26162f3c8bf72",
+          "systemHash": "5a57d806adf5e713cdd6e3b0b1fb733d5603abfed141b27079221658779f8943",
+          "schema": "studio_chapter_map",
+          "promptHash": "691ebefe77ec717358b63d3179d2748513f18cd74f746826822651075b048a18",
+          "usage": {
+            "prompt_tokens": 2272,
+            "completion_tokens": 145,
+            "total_tokens": 2417,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2356500,
+          "state": "completed",
+          "reused": false,
+          "units": 2562,
+          "confirmed": 1,
+          "estimatedUSD": "0.002356500",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 7,
+            "rootChildren": 2,
+            "cited": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16
+            ]
+          },
+          "response": {
+            "root": {
+              "heading": "交互环境与数值限制"
+            },
+            "themes": {
+              "A": {
+                "heading": "解释器与交互增强"
+              },
+              "B": {
+                "heading": "数值表示与定制环境"
+              }
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.7",
+                "heading": "标准库参考",
+                "theme": "B"
+              },
+              "C2": {
+                "ref": "C2.9",
+                "heading": "增强交互环境",
+                "theme": "A"
+              },
+              "C3": {
+                "ref": "C3.10",
+                "heading": "精确十进制运算",
+                "theme": "B"
+              },
+              "C4": {
+                "ref": "C4.9",
+                "heading": "启动定制钩子",
+                "theme": "A"
+              }
+            }
+          },
+          "outputHash": "40657b2ad5af70f357a5070cd4eae987079447f063c229851d4bd4adae419153"
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T12:02:51.272Z",
+          "inputHash": "845c46988ce057464244cd8bae0912cc9c511f6c80493eb8c99ee39d633b3323",
+          "systemHash": "e8aecc4ca8d0255f13066264bfcc7d986d985ff7a15e715583fad2aad9d6a6b0",
+          "schema": "studio_chapter_deck",
+          "promptHash": "56641ec7f1b42f3380f3cfa2b683b09a0d1f67f90f003ff56f0c9df2b6a87f0f",
+          "usage": {
+            "prompt_tokens": 772,
+            "completion_tokens": 77,
+            "total_tokens": 849,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 925500,
+          "state": "completed",
+          "reused": true,
+          "units": 926,
+          "confirmed": 1,
+          "estimatedUSD": "0.000925500",
+          "chunks": 91,
+          "selected": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "stats": {
+            "items": 9,
+            "rootChildren": 2,
+            "cited": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16
+            ]
+          },
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "tab 补全",
+                "type": "concept"
+              },
+              "K4": {
+                "focus": "sitecustomize 和 usercustomize",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "类型、函数和模块",
+                "type": "concept"
+              },
+              "K7": {
+                "focus": "decimal 模块",
+                "type": "example"
+              }
+            }
+          },
+          "outputHash": "c54dcf54f9988fad3f8ce9b04e2ccc7d1e6c184651d8fc3a94f762d24707716a"
+        },
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T12:04:30.093Z",
+          "inputHash": "ad8b926a9ec0158580f203f6498cae876ebe213bced4976a5119d66bcad84c61",
+          "systemHash": "5a57d806adf5e713cdd6e3b0b1fb733d5603abfed141b27079221658779f8943",
+          "schema": "studio_chapter_map",
+          "promptHash": "3a89a17efa6fca29fa964e61ffa7fc05cec33c6af8a908bafdac894e904b4449",
+          "usage": {
+            "prompt_tokens": 2623,
+            "completion_tokens": 264,
+            "total_tokens": 2887,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3155250,
+          "state": "completed",
+          "reused": false,
+          "units": 3151,
+          "confirmed": 1,
+          "estimatedUSD": "0.003155250",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "stats": {
+            "items": 12,
+            "rootChildren": 3,
+            "cited": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          },
+          "response": {
+            "root": {
+              "heading": "线性回归分类与感知机"
+            },
+            "themes": {
+              "A": {
+                "heading": "分布偏移与标签纠正"
+              },
+              "B": {
+                "heading": "感知机表示与训练"
+              },
+              "C": {
+                "heading": "泛化初始化与正则"
+              }
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.9",
+                "heading": "偏移类型与纠正",
+                "theme": "A"
+              },
+              "C2": {
+                "ref": "C2.1",
+                "heading": "隐藏层表征映射",
+                "theme": "B"
+              },
+              "C3": {
+                "ref": "C3.1",
+                "heading": "小批量学习特征",
+                "theme": "B"
+              },
+              "C4": {
+                "ref": "C4.2",
+                "heading": "局部规则反向传播",
+                "theme": "B"
+              },
+              "C5": {
+                "ref": "C5.3",
+                "heading": "方差传播与初始化",
+                "theme": "C"
+              },
+              "C6": {
+                "ref": "C6.1",
+                "heading": "过参数化泛化直觉",
+                "theme": "C"
+              },
+              "C7": {
+                "ref": "C7.4",
+                "heading": "暂退法抑制记忆",
+                "theme": "C"
+              },
+              "C8": {
+                "ref": "C8.1",
+                "heading": "房价预测端到端流程",
+                "theme": "C"
+              }
+            }
+          },
+          "outputHash": "d2e5e94e10c64e95712c673d90197dc35169720bcd51e6c7d51edc1b3388c17a"
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T12:04:37.690Z",
+          "inputHash": "4be284c0dd9a38905872960703eba29744d824fdca8a0c49f6acfe4d297283bd",
+          "systemHash": "e8aecc4ca8d0255f13066264bfcc7d986d985ff7a15e715583fad2aad9d6a6b0",
+          "schema": "studio_chapter_deck",
+          "promptHash": "9574ab32bbd0cda9dffa3cb6e2a10f79922be9ecb9e4572d8dc8f810b84f1ba4",
+          "usage": {
+            "prompt_tokens": 1700,
+            "completion_tokens": 130,
+            "total_tokens": 1830,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 1860000,
+          "state": "completed",
+          "reused": true,
+          "units": 1960,
+          "confirmed": 1,
+          "estimatedUSD": "0.001860000",
+          "chunks": 228,
+          "selected": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "stats": {
+            "items": 14,
+            "rootChildren": 3,
+            "cited": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "grouped": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ]
+          },
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "重要性加权",
+                "type": "concept"
+              },
+              "K5": {
+                "focus": "非线性激活函数",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "小批量 SGD",
+                "type": "example"
+              },
+              "K7": {
+                "focus": "矩阵乘法",
+                "type": "concept"
+              },
+              "K9": {
+                "focus": "Xavier",
+                "type": "concept"
+              },
+              "K10": {
+                "focus": "203,530",
+                "type": "example"
+              },
+              "K11": {
+                "focus": "暂退法",
+                "type": "concept"
+              },
+              "K12": {
+                "focus": "He 初始化",
+                "type": "concept"
+              }
+            }
+          },
+          "outputHash": "e5c78cbfdb9462ff913b890a334132905366e65160dc3b59757f4ff90a4d4091"
+        }
+      ]
+    }
+  ]
+}

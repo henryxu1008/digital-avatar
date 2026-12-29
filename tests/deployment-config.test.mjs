@@ -57,6 +57,9 @@ test('production URL, port, identity, and Studio options agree with the services
  assert.equal(parseExecutionUrl('http://[::1]:4315/').hostname,'[::1]');
  const studio={...web,STUDIO_BATCH_ENABLED:'true',STUDIO_BATCH_SCHEMA_MODEL_IDS:'7, 9',STUDIO_BATCH_REVIEW_MODEL_IDS:'9'};
  assert.doesNotThrow(()=>parseWebConfig(studio));
+ assert.doesNotThrow(()=>parseWebConfig({...studio,STUDIO_DOCUMENT_SCHEMA_MODEL_IDS:'7,9'}));
+ assert.throws(()=>parseWebConfig({...studio,STUDIO_DOCUMENT_SCHEMA_MODEL_IDS:'7,0'}),/STUDIO_DOCUMENT_SCHEMA_MODEL_IDS/);
+ assert.throws(()=>parseWebConfig({...web,STUDIO_BATCH_ENABLED:'false',STUDIO_DOCUMENT_SCHEMA_MODEL_IDS:'9'}),/STUDIO_DOCUMENT_SCHEMA_MODEL_IDS/);
  assert.throws(()=>parseWebConfig({...studio,STUDIO_BATCH_ENABLED:'false'}),/REVIEW_MODEL_IDS/);
  assert.throws(()=>parseWebConfig({...studio,STUDIO_BATCH_REVIEW_MODEL_IDS:'8'}),/REVIEW_MODEL_IDS/);
  assert.throws(()=>parseWebConfig({...studio,STUDIO_BATCH_SCHEMA_MODEL_IDS:'7,,9'}),/SCHEMA_MODEL_IDS/);

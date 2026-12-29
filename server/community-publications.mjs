@@ -1,4 +1,5 @@
 import {communityLearning} from './community-learning.mjs';
+import {publicOutlineContent} from '../shared/studio-outline.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
@@ -33,7 +34,8 @@ export function createCommunityPublicationService(env=process.env){
   sql.prepare('INSERT INTO community_events(work,actor,action,time) VALUES(?,?,?,?)').run(w.id,actor.sub,action,time);
   return row;
  }
- function publicRow(w){return {...w,sourceId:'',snapshotId:undefined,history:[],reviewReason:undefined,reviewedAt:undefined,reviewerId:undefined}}
+ // Keep the stored snapshot unchanged for source verification and revocation.
+ function publicRow(w){return {...w,content:publicOutlineContent(w.content,w.kind),sourceId:'',snapshotId:undefined,history:[],reviewReason:undefined,reviewedAt:undefined,reviewerId:undefined}}
  function list(view,actor){
   const rows=storage().prepare('SELECT data FROM community_publications ORDER BY rowid DESC').all().map(r=>JSON.parse(r.data));
   if(view==='public')return rows.filter(visible).map(publicRow);

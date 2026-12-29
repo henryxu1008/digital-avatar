@@ -8,6 +8,8 @@ import {aiReport} from '../server/teaching/studio-report.ts';
 import {env,token,request} from './managed-skill-fixture.mjs';
 import {teachingDatabase} from './teaching-postgres.mjs';
 import {teachingTestWallet} from './teaching-model-fixture.mjs';
+import {estimateFromUsage} from './studio-usage-fixture.mjs';
+export {estimateFromUsage};
 
 const model='gpt-5.4-mini-2026-03-17';
 const endpoint='https://api.openai.com/v1/chat/completions';
@@ -15,18 +17,6 @@ const cap=50000000; // USD 0.05 in nanoUSD, independent of the UTC-day policy.
 const question=JSON.stringify({question:'请仅依据资料用一句话回答，验证误差持续上升时应采取什么措施？',
  sources:[{id:'D1',text:'训练过程中，若验证误差持续上升，应采用早停，避免过拟合。'}]});
 const count=n=>Number.isSafeInteger(n)&&n>=0;
-
-// Independent check against the pinned standard text price, not TokenLens.
-// https://developers.openai.com/api/docs/models/gpt-5.4-mini
-export function estimateFromUsage(data){
- const u=data.usage,input=u.prompt_tokens,output=u.completion_tokens;
- const cached=u.prompt_tokens_details?.cached_tokens,reasoning=u.completion_tokens_details?.reasoning_tokens;
- assert.equal(data.model,model);
- assert.equal(data.service_tier,'default');
- assert.ok([input,output,cached,reasoning].every(count)&&input>0&&output>0&&cached<=input&&reasoning<=output);
- assert.equal(input+output,u.total_tokens);
- return {input,output,cached,reasoning,estimatedNanoUSD:(input-cached)*750+cached*75+output*4500};
-}
 
 // The transport supplied by the live runner is called once at most, even on
 // timeout, a second gateway instance, a continuation or an unexpected retry.

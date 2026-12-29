@@ -1,0 +1,89 @@
+.modal:has(> .studio-result-view .studio-map-shell){
+ width:min(1140px,calc(100vw - 38px));max-width:100%;max-height:94dvh;padding:20px;
+}
+.modal:has(> .studio-result-view .studio-map-shell) .modal-actions{flex-wrap:wrap}
+.studio-result-view:has(.studio-map-shell){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;align-items:start}
+.studio-result-view:has(.studio-map-shell)>:not(.studio-outline-coverage){grid-column:1/-1}
+.studio-map-shell{
+ --map-border:#e2e5ef;container-type:inline-size;min-width:0;overflow:hidden;
+ color:#283653;background:#fff;border:1px solid var(--map-border);border-radius:13px;
+}
+.studio-map-shell.is-full{
+ position:fixed;inset:0;height:100dvh;z-index:300;display:grid;
+ grid-template-rows:auto minmax(0,1fr) auto;border:none;border-radius:0;
+}
+.studio-map-toolbar,.studio-map-modes,.studio-map-locate,.studio-map-controls,.studio-map-kicker,.studio-map-footer,.studio-map-files,.studio-map-files>span{
+ display:flex;align-items:center;gap:5px;min-width:0;
+}
+.studio-map-shell button:not(.wb-citation){
+ display:inline-flex;align-items:center;justify-content:center;gap:5px;
+ font-size:13px;line-height:1.3;min-height:32px;padding:6px 8px;
+ border:0;border-radius:7px;color:#49536d;background:transparent;
+}
+.studio-map-shell button:not(.wb-citation):is(:hover:not(:disabled),[aria-pressed=true]){background:#efedff;color:#5044b7}
+.studio-map-shell button:disabled{opacity:.42;cursor:default}
+.studio-map-toolbar{padding:9px 12px;border-bottom:1px solid var(--map-border);gap:12px}
+.studio-map-locate{flex:1;margin-right:auto;max-width:340px;position:relative;color:#6558c4}
+.studio-map-locate svg{position:absolute;left:10px;pointer-events:none}
+.studio-map-locate select{flex:1;min-width:0;width:100%;font-size:13px;padding:6px 8px 6px 31px;height:34px;text-overflow:ellipsis;background:#f7f8fc;color:#333c5a;border:1px solid var(--map-border);border-radius:8px}
+.studio-map-modes{border-right:1px solid var(--map-border);padding-right:12px;gap:2px}
+.studio-map-workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(255px,29%,350px);grid-template-rows:minmax(0,1fr);height:clamp(320px,47dvh,550px)}
+.is-full .studio-map-workspace{height:auto;min-height:0}
+.studio-map-frame{display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:1fr auto;min-height:0;min-width:0;background:radial-gradient(#dfe2ef .8px,transparent 1px) 0 0/17px 17px,#f8f9fd}
+svg.studio-map{grid-column:1/-1;display:block;width:100%;height:100%;overflow:hidden;cursor:grab;user-select:none;touch-action:none}
+svg.studio-map:active{cursor:grabbing}
+.studio-map-topic,.studio-map-fold{cursor:pointer;outline:none}
+.studio-map-topic:hover .studio-map-ring{opacity:.32}
+.studio-map-topic:focus-visible .studio-map-ring{opacity:1;stroke-dasharray:5 3}
+.studio-map-fold:hover circle+circle{stroke-width:3}
+.studio-map-controls{gap:0;justify-self:start;margin:0 0 10px 10px;padding:2px;border-radius:9px;border:1px solid var(--map-border);background:white;box-shadow:0 2px 5px #32437309}
+.studio-map-controls output{min-width:44px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:#424d69}
+.studio-map-count{align-self:center;font-size:12px;margin:0 12px 10px 0;color:#596381;background:#f8f9fd}
+.studio-map-detail{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;padding:14px 20px 18px;border-left:1px solid var(--map-border);background:white}
+.studio-map-kicker{font-size:12px;font-weight:600;gap:7px}
+.studio-map-kicker i{background:currentColor;width:7px;height:7px;border-radius:50%}
+.studio-map-kicker button{margin-left:auto}
+.studio-map-trail{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.studio-map-shell .studio-map-trail button:not(.wb-citation){min-height:22px;font-size:12px;color:#69738b;padding:0;text-align:left}
+.studio-map-trail svg{flex-shrink:0}
+.studio-map-detail h3{margin:7px 0;font-size:19px;line-height:1.45;color:#25314a}
+.studio-map-detail p{margin:0 0 12px;white-space:pre-wrap;font-size:14px;line-height:1.75;color:#48546b}
+.studio-map-shell button.studio-map-branch-toggle{color:#5444b5;background:#f2f1fd}
+.studio-map-detail h4{display:flex;align-items:center;gap:6px;font-size:12px;color:#5d6780;border-top:1px solid var(--map-border);padding-top:14px;margin:16px 0 8px}
+.studio-map-detail blockquote{font-size:13px;line-height:1.7;white-space:pre-wrap;padding-left:10px;border-left:2px solid #c3bfea;color:#59637a;margin:6px 0 12px}
+.studio-map-detail .studio-citation,.studio-map-detail .wb-citation{white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.6;font-size:12px;max-width:100%}
+.studio-map-footer{padding:9px 14px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--map-border);color:#68748b}
+.studio-map-footer small,.studio-map-files>span{font-size:12px}
+.studio-map-files{margin-left:auto}
+.studio-map-files>span{margin-right:4px}
+.studio-map-files button:not(.wb-citation){min-height:30px;border:1px solid var(--map-border);font-size:12px;color:#5144ae;font-weight:600}
+@container (max-width:810px){
+ .studio-map-toolbar{gap:5px;padding:7px}
+ .studio-map-modes{padding-right:5px;gap:0}
+ .studio-map-modes span{display:none}
+ .studio-map-detail{padding:12px 15px}
+ .studio-map-files>span{display:none}
+}
+@container (max-width:710px){
+ .studio-map-workspace{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:clamp(260px,39dvh,380px) auto}
+ .is-full .studio-map-workspace{grid-template-rows:minmax(0,1fr) min(36dvh,260px)}
+ .studio-map-detail{max-height:260px;border-left:0;border-top:1px solid var(--map-border)}
+ .studio-map-detail h3{font-size:17px}
+ .studio-map-footer{padding:8px}
+ .studio-map-footer small{font-size:11px}
+ .is-full .studio-map-footer small{display:none}
+ .studio-map-controls{margin:0 0 6px 6px}
+ .studio-map-count{margin:0 6px 6px 0;font-size:11px}
+}
+@container (max-width:370px){
+ .studio-map-toolbar{flex-wrap:wrap;justify-content:space-between}
+ .studio-map-locate{flex-basis:100%;max-width:none}
+ .studio-map-modes{border:0}
+ .studio-map-modes button:not(.wb-citation){padding:6px 13px}
+ .studio-map-files{margin:auto}
+}
+@media(max-width:740px){
+ .modal:has(> .studio-result-view .studio-map-shell){padding:12px}
+ .studio-result-view:has(.studio-map-shell){grid-template-columns:minmax(0,1fr)}
+ .studio-result-view:has(.studio-map-shell) .studio-outline-coverage{font-size:12px;padding:6px 9px}
+}

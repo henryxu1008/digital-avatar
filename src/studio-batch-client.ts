@@ -9,11 +9,12 @@ import {remoteAccountCredits,creditsChanged} from './account-credits-client';
 import {spendablePoints} from './wallet-allocation';
 import {quizOutputTokens} from './quiz-counts';
 import {studioOutputTokens,studioSystem} from '../shared/studio-format.mjs';
-import {studioItem,studioRequest,studioPlanInput,studioDigestInput,quizSystem,courseUsageUnits,
+import {studioItem,studioRequest,studioPlanInput,studioDigestInput,quizSystem,courseUsageUnits,documentPlanIssue,documentOutput,
  type StudioPlan,type StudioReceipt,type StudioBatchView,type StudioProgress,type StudioStepRequest} from '../shared/studio-batch.mjs';
 import type {GrsaiResult} from './grsai-client';
-import type {StudioRun,StudioTask} from './studio-tasks';
-import {batchTitles,batchSize,savedCount,runEvent,saveStudioItem,finishBatch,setStudioRun} from './studio-batch-state';
+import {completeAIStudioCards,pinOutline,type StudioRun,type StudioTask} from './studio-tasks';
+import type {prepareOutline} from './studio-outline-input';
+import {batchTitles,batchSize,savedCount,runEvent,saveStudioItem,finishBatch,setStudioRun,runningTask} from './studio-batch-state';
 
 export type BatchControl={
  user:User;signal:AbortSignal;current:()=>{store:Store;task:StudioTask};commit:(next:Store)=>Promise<void>;
@@ -25,14 +26,17 @@ function sameWindow(startedAt:number){
  if(!Number.isSafeInteger(startedAt)||Date.now()<startedAt||Date.now()-startedAt>=day)
   throw Error('已超出生成回执保留时间，请核对积分用量，避免重复扣费。');
 }
-async function configure({user,signal,current}:BatchControl):Promise<StudioRun>{
- const {store,task}=current();
- const {model,local,shared,rates}=await studioModel(store,user,task.courseId,task.mode,signal);
+type Configuration=Awaited<ReturnType<typeof studioModel>>;
+function configuredRun(task:StudioTask,{model,local,shared,rates}:Configuration):StudioRun{
  // Old partially completed tasks already have browser-owned items. Do not
  // ask a new server job to regenerate those positions during an upgrade.
  const backend=local?'local':shared?.studioBatch&&!batchTitles(task).length?'queue':'gateway';
  return {backend,
   ...(backend==='queue'&&shared?.studioLibrary?{library:true}:{}),modelId:model.id,model:model.name,revision:shared?.revision??0,...rates,digest:'',createdAt:Date.now(),events:[]};
+}
+async function configure({user,signal,current}:BatchControl){
+ const {store,task}=current();
+ return configuredRun(task,await studioModel(store,user,task.courseId,task.mode,signal));
 }
 
 async function updateRun(ctx:BatchControl,run:StudioRun){
@@ -48,6 +52,30 @@ async function accept(ctx:BatchControl,plan:StudioPlan,result:StudioReceipt|Grsa
  const assessed=run.backend==='queue'&&'review' in result&&result.review?{...item,review:result.review}:item;
  const {store,task}=ctx.current();
  await ctx.commit(saveStudioItem(store,ctx.user,task,request.id,assessed,result,run,remoteAccountCredits));
+ if(remoteAccountCredits)creditsChanged();
+}
+
+async function finishDocument(ctx:BatchControl,plan:StudioPlan|undefined,receipt:StudioReceipt,run:StudioRun){
+ const {user,signal}=ctx,{task}=ctx.current();
+ if(!plan){
+  // After a reload the server holds the original excerpts. Do not re-read
+  // files, reroute the model, or silently change a submitted document.
+  const record=await loadStudioRecord(user.id,task.courseId,task.id,signal);
+  if(record.digest!==run.digest||!record.artifact)throw Error('云端学习产物尚未保存，请稍后重新找回。');
+  plan=record.plan;
+  receipt=record.steps[0];
+ }
+ if(!task.pendingOutline||receipt.digest!==await hash(studioDigestInput(studioRequest(plan,[]))))
+  throw Error('生成回执与原任务不匹配，请核对积分用量。');
+ const output=documentOutput(plan,receipt.text);
+ if(!output)throw Error('云端学习产物不完整，请稍后重新找回。');
+ const {courseIndex}=task.pendingOutline;
+ if(courseIndex&&output.coverage?.course)output.coverage={...output.coverage,courseIndex};
+ const live=ctx.current(),updated=setStudioRun(live.store,user,live.task,run);
+ const next=completeAIStudioCards(updated,user,task.id,{...output,sourceDigest:task.pendingOutline.sourceDigest},
+  run.modelId,receipt,remoteAccountCredits);
+ if(next===updated)throw Error('资源未保存，请核对积分和课程授权。');
+ await ctx.commit(next);
  if(remoteAccountCredits)creditsChanged();
 }
 
@@ -78,6 +106,14 @@ async function applyView(ctx:BatchControl,plan:StudioPlan|undefined,view:StudioP
   }
   observed.restored={...run.restored,saved:saved+missing.length};
   if(missing.length)observed.model=missing[0].model;
+ }else if(task.templateVersion===2){
+  if(state==='completed'){
+   await finishDocument(ctx,plan,steps[0],observed);
+   return true;
+  }
+  if(JSON.stringify(observed)!==JSON.stringify(run))await updateRun(ctx,observed);
+  if(state==='failed')throw Error(view.error||'生成失败，请核对进度后重试。');
+  return false;
  }else if(plan){
   for(const step of missing)await accept(ctx,plan,step,observed);
  }else throw Error('缺少原任务记录。');
@@ -107,9 +143,15 @@ async function observeQueue(ctx:BatchControl,plan:StudioPlan|undefined,fresh:boo
     continue;
    }
    const started=Date.now();
+   // The worker can stream a saved receipt before the archive transaction
+   // completes. Only carry it within this connection. Reconnect from zero.
+   let documentReceipt:StudioReceipt|undefined;
    for await(const frame of studioProgress(cursor,signal)){
     canSubmitMissing=false;
-    if(await applyView(ctx,plan,frame))return;
+    const view=documentReceipt&&frame.from===1&&Array.isArray(frame.steps)&&!frame.steps.length?
+     {...frame,from:0,steps:[documentReceipt]}:frame;
+    if(await applyView(ctx,plan,view))return;
+    if(task.templateVersion===2&&!run.restored&&view.steps.length)documentReceipt=view.steps[0];
     if(frame.steps.length||Date.now()-started>=15000)failures=0;
    }
    // Only JSON-only gateways need the old polling interval.
@@ -187,10 +229,42 @@ async function runStep(ctx:BatchControl,plan:StudioPlan){
  await accept(ctx,plan,result,runEvent(dispatched,'saved',step));
 }
 
+// Return a configuration only for a direct request. A v2 task pinned before
+// queue support used its task ID for billing. Never switch it to a step ID.
+export async function runStudioDocument(ctx:BatchControl,prepared:Awaited<ReturnType<typeof prepareOutline>>){
+ const {user,signal,current,commit}=ctx,{task,store}=current();
+ const configuration=task.run?undefined:await studioModel(store,user,task.courseId,task.mode,signal);
+ const {scope,sourceDigest,input,coverage}=prepared;
+ const pin=()=>{
+  const live=current();
+  return pinOutline(live.store,user,live.task,{scope,sourceDigest,outline:input.outline,...(input.semantic?{semantic:input.semantic}:{}),...(prepared.courseIndex?{courseIndex:prepared.courseIndex}:{})});
+ };
+ const shared=configuration?.shared;
+ if(configuration&&(task.pendingOutline||!shared?.studioOutlineBatch||!shared.studioBatch||!shared.studioLibrary)){
+  if(!task.pendingOutline)await commit(pin());
+  return configuration;
+ }
+ const run=task.run??configuredRun(task,configuration!);
+ const {kind,mode,difficulty,sources,goal,outline}=input;
+ const plan:StudioPlan={id:task.id,courseId:task.courseId,kind,count:1,goal,avoidQuestion:'',sources,
+  modelId:run.modelId,revision:run.revision,document:{version:2,mode,difficulty,coverage,...(input.semantic?{semantic:input.semantic}:{}),...(outline?{outline}:{})}};
+ const issue=documentPlanIssue(plan);
+ if(issue)throw Error(issue);
+ const digest=await hash(studioPlanInput(plan));
+ if(run.backend!=='queue'||!run.library||task.run&&(!task.pendingOutline||run.digest!==digest))
+  throw Error('任务配置或课程资料已变化，无法恢复本次生成。');
+ if(!task.run){
+  // Persist the plan and its billing route in the same transaction.
+  const pinned=pin();
+  await commit(setStudioRun(pinned,user,runningTask(pinned,user,task.id,task.attempts),runEvent({...run,digest},'queued',0)));
+ }
+ await observeQueue(ctx,plan,!task.run);
+}
+
 export async function runStudioBatch(ctx:BatchControl,files:Parameters<typeof quizSources>[0]){
  const {task}=ctx.current();
+ if(task.run?.backend==='queue'&&(task.run.restored||task.templateVersion===2))return observeQueue(ctx,undefined,false);
  if(task.kind!=='自测题'&&task.kind!=='记忆闪卡')throw Error('不支持的批量资源。');
- if(task.run?.backend==='queue'&&task.run.restored)return observeQueue(ctx,undefined,false);
  const sources=quizSources(files,task.goal);
  if(!sources.length)throw Error('所选资料没有可用文本。');
  const run=task.run??await configure(ctx);

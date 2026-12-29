@@ -1,7 +1,7 @@
 import {serveSkillGateway} from './chat-stream.mjs';
-import {parseExecutionUrl,parseWebConfig,pilotIdentity,pilotRelease,pilotExpired} from './deployment-config.mjs';
+import {parseExecutionUrl,parseWebConfig,pilotIdentity,pilotRelease,pilotExpired,restrictedDelivery} from './deployment-config.mjs';
 import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
-import {readBuildMode} from './build-profile.mjs';
+import {readBuildMode,studioVectorAsset} from './build-profile.mjs';
 import {webReadiness} from './readiness.mjs';
 import {schoolLogin} from './school-login.mjs';
 import {recoveryLog} from './teaching/recovery-log.ts';
@@ -43,7 +43,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
 export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
  const pilot=pilotIdentity(env,{service:true});
- const deployment=pilotRelease(env);
+ const deployment=pilotRelease(env),restricted=restrictedDelivery(env);
  const site=pilot&&executionSite({...pilot,key:env.PILOT_BINDING_KEY});
  if(pilot)redis??=pilotRedis(env);
  const execution=env.SKILL_EXECUTION_URL?parseExecutionUrl(env.SKILL_EXECUTION_URL):undefined;
@@ -279,6 +279,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    let decoded;try{decoded=decodeURIComponent(url.pathname)}catch{return json(res,400,{error:'路径无效'})}
    const base=resolve(dist),file=resolve(base,'.'+(appEntry(url.pathname)?'/index.html':decoded));
    if(!file.startsWith(base+sep)||decoded.includes('\\')||decoded.includes('\0'))return json(res,403,{error:'路径无效'});
+   if(restricted&&studioVectorAsset(file.slice(base.length+1)))return json(res,404,{error:'文件不存在'});
    let info;try{info=await stat(file)}catch{return json(res,404,{error:'文件不存在'})}
    if(!info.isFile())return json(res,404,{error:'文件不存在'});
    let content=await readFile(file);

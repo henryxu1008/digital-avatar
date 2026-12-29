@@ -5,7 +5,7 @@ import {gatewayBody} from '../shared/request-limits.mjs';
 import {EventSourceParserStream} from 'eventsource-parser/stream';
 import {beginModelOperation} from './model-operation-journal.ts';
 
-export type CourseAIConfig={modelId:number;model:string;revision:number;enabled:boolean;inputRate:string;outputRate:string;kind?:string;endpoint?:string;hasKey?:boolean;studioBatch?:boolean;studioLibrary?:boolean};
+export type CourseAIConfig={modelId:number;model:string;revision:number;enabled:boolean;inputRate:string;outputRate:string;kind?:string;endpoint?:string;hasKey?:boolean;studioBatch?:boolean;studioLibrary?:boolean;studioOutlineBatch?:boolean};
 
 // A 423 is returned before model execution when another account task owns the wallet.
 const resumableAction=(action:string)=>['course-ai-quiz','course-ai-studio','course-ai-teaching','course-ai-knowledge-graph','course-ai-chat','general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat'].includes(action);
@@ -266,6 +266,6 @@ export async function courseAIConfig(modelId:number,signal?:AbortSignal){
  return (await courseAIGateway<{config:CourseAIConfig|null}>('course-ai-status',{modelId},signal)).config;
 }
 export async function courseAIAvailable(signal?:AbortSignal,options?:GatewayOptions){
- return courseAIGateway<{managed:boolean;configs:CourseAIConfig[];homeworkTutoring?:boolean;studioBatch?:boolean;studioLibrary?:boolean}>('course-ai-available',{},signal,options);
+ return courseAIGateway<{managed:boolean;configs:CourseAIConfig[];homeworkTutoring?:boolean;studioBatch?:boolean;studioLibrary?:boolean;studioOutlineBatch?:boolean}>('course-ai-available',{},signal,options);
 }
 

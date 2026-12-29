@@ -3,12 +3,13 @@ import {createHash} from 'node:crypto';
 import {createPostgresBackend,withBackend,runMigrations,DelayedError,type Job} from 'bullmq';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
-import {studioBatchOutput,studioDigestInput,studioItem,studioPlanInput,studioRequest,type StudioBatchView,type StudioProgress,type StudioEvent,type StudioPlan,
+import {documentOutput,documentPlanIssue,isDocumentPlan,studioBatchOutput,studioDigestInput,studioItem,studioMaterials,studioPlanInput,studioRequest,
+ type StudioBatchOutput,type StudioBatchView,type StudioDocument,type StudioProgress,type StudioEvent,type StudioPlan,
  type StudioReceipt,type StudioStepRequest} from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
 import {authorizeCourse,inTransaction,snapshot} from './db.ts';
 import {assertBatchAccess,batchRecord,batchView,findBatch,insertBatch,listBatches,publicReceipt,type Task} from './studio-records.ts';
-import {confirmStudioCalls,studioMeter} from './studio-cost.ts';
+import {confirmStudioCalls,requireDocumentLedger,studioMeter} from './studio-cost.ts';
 import {recoveryLog} from './recovery-log.ts';
 
 type Watch={signal:AbortSignal;check:()=>void;progress:(view:StudioProgress)=>void};
@@ -21,10 +22,13 @@ const source=z.strictObject({
  section:z.string().max(150),text:z.string().min(1).max(800).refine(v=>!!v.trim())
 });
 const batch=z.strictObject({
- id:z.uuid(),courseId:courseNumber,modelId:number,revision:number,kind:z.enum(['自测题','记忆闪卡']),
+ id:z.uuid(),courseId:courseNumber,modelId:number,revision:number,kind:z.enum(['自测题','记忆闪卡','思维导图','课件PPT']),
  count:number.max(20),goal:z.string().max(300),avoidQuestion:z.string().max(500),
- sources:z.array(source).min(1).max(12)
-}).refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)));
+ sources:z.array(source).min(1).max(12),
+ // The shared v2 validator checks the complete nested schema and its correspondence to sources.
+ document:z.custom<StudioDocument>(value=>!!value&&typeof value==='object'&&!Array.isArray(value)).optional()
+}).refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)))
+ .refine(p=>isDocumentPlan(p)?!documentPlanIssue(p):p.document===undefined);
 const scopeFields={action:z.literal('course-ai-studio-batch'),ownerId:z.string(),courseId:courseNumber};
 const command=z.strictObject({
  ...scopeFields,op:z.enum(['submit','read','resume']),id:z.uuid(),
@@ -56,15 +60,30 @@ function verifiedItem(plan:StudioPlan,previous:string[],receipt:StudioReceipt){
  if(!item||receipt.digest!==hash(studioDigestInput(request)))fail(409,'已结算内容与当前步骤不匹配，请核对积分用量。');
  return receipt.review?{...item,review:receipt.review}:item;
 }
-function verifiedSteps({steps,plan}:Task){
+function verifiedSteps({steps,plan,digest}:Task){
  const titles:string[]=[],items:ReturnType<typeof verifiedItem>[]=[];
+ let document:StudioBatchOutput|undefined;
+ if(isDocumentPlan(plan)&&(documentPlanIssue(plan)||hash(studioPlanInput(plan))!==digest))
+  fail(409,'生成任务与请求摘要不匹配。');
  function append(receipt:StudioReceipt){
+  if(isDocumentPlan(plan)){
+   if(document||receipt.digest!==hash(studioDigestInput(studioRequest(plan,[]))))
+    fail(409,'已结算内容与当前步骤不匹配，请核对积分用量。');
+   document=documentOutput(plan,receipt.text);
+   if(!document)fail(409,'已结算的导图或课件与原始资料不匹配，请核对积分用量。');
+   return;
+  }
   const item=verifiedItem(plan,titles,receipt);
   items.push(item);
   titles.push('question' in item?item.question:item.heading);
  }
  for(const receipt of steps)append(receipt);
- return {items,titles,append};
+ function output(){
+  if(!isDocumentPlan(plan))return studioBatchOutput(plan,items);
+  if(!document)fail(409,'生成记录缺少整份导图或课件。');
+  return document;
+ }
+ return {items,titles,append,output};
 }
 
 export async function migrateStudio(pool:Pool){
@@ -92,7 +111,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   if(actor.iss!==issuer||!['学生端','教师端'].includes(actor.role)||
    !Array.isArray(actor.courseIds)||!actor.courseIds.includes(plan.courseId))fail(403,'请使用原账号和课程查看任务。');
   const course=await snapshot(pool,client=>authorizeCourse(client,{...actor,courseIds:[plan.courseId]},plan.courseId,false));
-  if(!plan.sources.every(s=>course.materials.includes(s.material)))fail(404,'任务来源不可用。');
+  if(!studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'任务来源不可用。');
   if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
  }
  const execution=(id:string,base=0)=>base?id+'-'+base:id;
@@ -125,7 +144,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    if(!job.token||!await job.extendLock(job.token,leaseMs))throw Error('Worker no longer owns the task');
   };
   const verify=async()=>{await checkLease();await authorize(owner,plan)};
-  const save=async(type:StudioEvent['type'],step:number,output?:ReturnType<typeof studioBatchOutput>)=>{
+  const save=async(type:StudioEvent['type'],step:number,output?:StudioBatchOutput)=>{
    await checkLease();
    event(data,type,step);
    const state=type==='completed'||type==='failed'?type:type==='deferred'?'waiting':'running';
@@ -140,7 +159,9 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    await job.updateProgress({event:type,step,done:steps.length,total:plan.count}).catch(unavailable('queue'));
   };
   try{
-   const {titles,items,append}=verifiedSteps(data);
+   const {titles,items,append,output}=verifiedSteps(data);
+   // A crash between saved and completed leaves a full document with no step left to dispatch.
+   if(isDocumentPlan(plan)&&steps.length)await verify();
    // Only failed jobs can be explicitly resumed. A stalled worker may
    // reconcile a settled call but cannot silently repeat an unknown one.
    const resumed=data.failedAttempt===attempt-1;
@@ -166,7 +187,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      // the supplier call confirmed. Even an explicit retry cannot distinguish
      // that from an unpaid validated result if Redis has evicted the receipt.
      else if((await pool.query(`SELECT 1 FROM teaching.studio_provider_calls
-      WHERE iss=$1 AND channel='studio' AND batch_key=$2 AND step=$3 AND phase IN ('generation','repair')
+      WHERE iss=$1 AND channel='studio' AND batch_key=$2 AND step=$3 AND phase<>'review'
        AND (receipt_confirmed OR outcome='validated') LIMIT 1`,[issuer,id,index])).rowCount)
       fail(409,'原回执不可用，无法排除已结算，请先核对积分用量。');
     }
@@ -206,7 +227,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     delete data.busyUntil;
     await save('saved',index);
    }
-   await save('completed',steps.length,studioBatchOutput(plan,items));
+   await save('completed',steps.length,output());
   }catch(e){
    if(e instanceof DelayedError)throw e;
    delete data.busyUntil;
@@ -235,7 +256,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    throw Error('Invalid Studio queue record');
   const status=await job.getState();
   const state=status==='completed'||status==='failed'?status:status==='active'?'running':'waiting';
-  const output=state==='completed'?studioBatchOutput(plan,verifiedSteps(job.data).items):undefined;
+  const output=state==='completed'?verifiedSteps(job.data).output():undefined;
   if(output&&steps.length!==plan.count)throw Error('Incomplete Studio result');
   await insertBatch(client,jobId,job.data,state,job.attemptsStarted,output,job.timestamp,job.finishedOn);
  }
@@ -393,6 +414,9 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   const {op,id,courseId,digest,plan,attempt,from,context}=request;
   if(op==='submit'&&(!plan||plan.id!==id||plan.courseId!==courseId||hash(studioPlanInput(plan))!==digest))
    fail(400,'生成任务与请求摘要不匹配。');
+  if(context&&plan&&isDocumentPlan(plan)&&(context.mode!==plan.document.mode||context.difficulty!==plan.document.difficulty))
+   fail(400,'生成任务的模式或难度与导图、课件计划不匹配。');
+  if(op==='submit'&&plan&&isDocumentPlan(plan))await requireDocumentLedger(pool);
   const transaction=op==='read'?snapshot:inTransaction;
   return transaction(pool,async client=>{
    const course=await authorizeCourse(client,actor,courseId,op!=='read');
@@ -406,7 +430,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     await importJob(client,jobId);
     row=await findBatch(client,jobId,true);
     if(!row){
-     if(!plan.sources.every(s=>course.materials.includes(s.material)))fail(404,'任务来源不可用。');
+     if(!studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'任务来源不可用。');
      if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
      // A job already purged before this upgrade cannot be reconstructed.
      // Existing supplier calls still prohibit a second purchase under its ID.

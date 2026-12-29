@@ -14,7 +14,7 @@ import {studioReport,studioCalls} from '../server/teaching/studio-report.ts';
 
 // Each run has an empty, throwaway database, queue, wallet and history.
 // There is deliberately no default fetch or ambient model credential.
-export async function reviewFixture(t,{fetcher,credential,course,sources}){
+export async function reviewFixture(t,{fetcher,credential,course,sources,documentSchema=false}){
  assert.equal(typeof fetcher,'function');
  assert.ok(credential&&course&&sources.length);
  const servers=[];
@@ -48,6 +48,7 @@ export async function reviewFixture(t,{fetcher,credential,course,sources}){
   return parsed;
  }
  Object.assign(env,{STUDIO_BATCH_ENABLED:'true',STUDIO_BATCH_SCHEMA_MODEL_IDS:'9',
+  ...(documentSchema?{STUDIO_DOCUMENT_SCHEMA_MODEL_IDS:'9'}:{}),
   STUDIO_BATCH_REVIEW_MODEL_IDS:'9',SKILL_CONFIG_ENCRYPTION_KEY:randomUUID()});
  const gateway=createSkillGateway({env,redis,fetcher});
  const config={kind:'cloud-compatible',model:'gpt-5.4-mini-2026-03-17',endpoint:'https://api.openai.com/v1',

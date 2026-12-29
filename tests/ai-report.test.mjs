@@ -20,7 +20,7 @@ test('AI report counts attempts, reservations and wallet decisions independently
   ['--experimental-strip-types','server/teaching/manage.ts',...args],
   {env:{...process.env,TEACHING_DATABASE_URL:connectionString,SKILL_SESSION_ISSUER:iss}});
  async function attempt({id=randomUUID(),iss=issuer,channel='studio',phase='generation',ordinal=1,
-  model='mini',outcome='validated',pricing='estimated',cost=10000000,reserve=100000000,
+  kind='自测题',model='mini',outcome='validated',pricing='estimated',cost=10000000,reserve=100000000,
   lease=null,age=0,confirmed=false}={}){
   const priced=pricing==='estimated';
   await pool.query(`INSERT INTO teaching.studio_provider_calls (
@@ -29,7 +29,7 @@ test('AI report counts attempts, reservations and wallet decisions independently
    lease_until,started_at,receipt_confirmed,issues)
    VALUES ($1,$2,$3,$4,$5,$6,42,9,1,$7,1,'openai',$8,$9,$10,$11,$12,$13,$14,$15,
     now()+$16::interval,now()-$17::interval,$18,ARRAY['private-text'])`,
-  [randomUUID(),id,iss,channel,batch,account,channel==='studio'?'自测题':channel,
+  [randomUUID(),id,iss,channel,batch,account,channel==='studio'?kind:channel,
    model,phase,ordinal,outcome,pricing,priced?cost:null,priced?'test-v1':null,reserve,lease,age+' hours',confirmed]);
   return id;
  }
@@ -37,14 +37,15 @@ test('AI report counts attempts, reservations and wallet decisions independently
   await pool.query(`INSERT INTO teaching.ai_settlements (invocation_id,iss,request_key,units,state)
    VALUES ($1,$2,$3,12500,$4)`,[id,iss,request(id),state]);
  }
- const id=await attempt({outcome:'rejected',confirmed:true});
+ const id=await attempt({confirmed:true});
  await attempt({id,phase:'repair',cost:5000000,confirmed:true});
- await attempt({id,phase:'continuation',cost:6000000,confirmed:true});
- await attempt({id,phase:'continuation',ordinal:2,cost:7000000,confirmed:true});
  await attempt({id,phase:'review',model:'judge',cost:9000000,confirmed:true});
  await settle(id,'confirmed');
  // Equal unit amounts from two different invocations must both count.
- await settle(await attempt({confirmed:true}),'confirmed');
+ const doc={id:await attempt({kind:'课件PPT',outcome:'rejected',confirmed:true}),kind:'课件PPT',phase:'continuation',confirmed:true};
+ await attempt({...doc,ordinal:2,cost:6000000});
+ await attempt({...doc,ordinal:3,cost:7000000});
+ await settle(doc.id,'confirmed');
  await attempt({model:'legacy'});
  const pending=await attempt({channel:'course'});
  await attempt({channel:'course',id:pending,phase:'continuation'});
@@ -99,8 +100,11 @@ test('AI report counts attempts, reservations and wallet decisions independently
  const detail=await cli(issuer,'ai-report','--days','1','--exceptions');
  const exceptions=JSON.parse(detail.stdout).rows;
  assert.equal(exceptions.length,8);
- assert.equal(exceptions.filter(r=>r.invocation_id===id).length,1);
- assert.equal(exceptions.find(r=>r.invocation_id===id).estimated_usd,'0.037000000');
+ assert.equal(exceptions.filter(r=>r.invocation_id===doc.id).length,1);
+ const continuation=exceptions.find(r=>r.invocation_id===doc.id);
+ assert.equal(continuation.estimated_usd,'0.023000000');
+ assert.equal(continuation.call_ids.length,3);
+ assert.ok(!exceptions.some(r=>r.invocation_id===id));
  assert.equal(exceptions.find(r=>r.invocation_id===pending).state,'pending');
  assert.equal(exceptions.find(r=>r.invocation_id===pending).call_ids.length,2);
  const disputed=exceptions.find(r=>r.invocation_id===pending);

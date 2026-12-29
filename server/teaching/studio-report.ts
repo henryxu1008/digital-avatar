@@ -38,7 +38,7 @@ export async function studioReport(pool:Pool,issuer:string,{days=7,byBatch=false
    count(*) FILTER (WHERE phase='review' AND outcome='validated' AND cardinality(issues)>0)::int AS review_flags,
    count(*) FILTER (WHERE phase<>'review' AND outcome='rejected' AND issues && ARRAY['cross-batch-exact','cross-batch-topic'])::int AS duplicates_blocked,
    count(*) FILTER (WHERE phase<>'review' AND outcome='validated' AND cardinality(issues)>0)::int AS review_suggested,
-   count(*) FILTER (WHERE phase<>'review' AND outcome='validated' AND NOT receipt_confirmed)::int AS unconfirmed_items,
+   count(DISTINCT invocation_id) FILTER (WHERE phase<>'review' AND outcome='validated' AND NOT receipt_confirmed)::int AS unconfirmed_items,
    count(DISTINCT invocation_id) FILTER (WHERE phase<>'review' AND receipt_confirmed)::int AS confirmed_items,
    round(sum(CASE WHEN phase='review' THEN cost_nano_usd ELSE 0 END)
     FILTER (WHERE pricing='estimated')/1000000000,9) AS review_usd,

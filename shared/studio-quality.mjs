@@ -1,4 +1,5 @@
 import {diceCoefficient} from 'dice-coefficient';
+import {trigram} from 'n-gram';
 
 // Advisory checks only. A supported quotation does not establish a unique
 // answer, and a lexical match is not a semantic or grading decision.
@@ -93,4 +94,107 @@ export function screenStudioItem(item,previous=[],sources=[]){
 
 export function screenStudioBatch(items,sources){
  return items.map((item,i)=>screenStudioItem(item,items.slice(0,i),sources));
+}
+
+// A prompt may be in the title or a bullet, with no question mark. Treat
+// even an unlabelled statement after it as a possible worked answer.
+const questionWord=/\?|为什么|为何|如何|怎么|什么|哪[些个一条类种项步门]|何[时处种者]|是否|能否|多少|几[个行条种项次列]|吗$/u;
+const exerciseTask=/(?:^|[,:;])(?:问题:|题[目干]:|问[:\p{Script=Han}]|请|试问|判断(?!题)|指出|求出|计算(?!结果)|说明|解释|写出|给出|选出|比较|预测|列举|填空(?=:)|填入)/u;
+const checkLabel=/(?:^|(?<=[?。!;,]))(?:参考答案|答案|答|解答|作答提示|作答要点|提示|解析|核对(?:依据|要点|答案|提示)?|参考结果|参考解法):/u;
+function practiceIssue(slide){
+ let question=false,check=false;
+ for(const line of [slide.heading,...slide.bullets]){
+  const text=compact(line),marker=checkLabel.exec(text);
+  if(marker&&key(text.slice(marker.index+marker[0].length)))check=true;
+  // Do not use a question word inside the answer to infer a missing stem.
+  const prompt=marker?text.slice(0,marker.index):text;
+  for(const clause of prompt.split(/(?<=[?。!;])/u)){
+   if(questionWord.test(clause)||exerciseTask.test(clause))question=true;
+   else if(question&&key(clause))check=true;
+  }
+ }
+ if(!question)return 'practice-missing-question';
+ if(!check)return 'practice-missing-check';
+}
+
+// Keep token boundaries (including spaces between adjacent keywords).
+// Ignore short names and ordinary prose unless there is a code cue.
+function identifiers(text){
+ const raw=text.normalize('NFKC');
+ return Array.from(raw.matchAll(/\b[A-Za-z][A-Za-z0-9_]{2,}\b/gu),match=>{
+  const word=match[0],offset=match.index;
+  const code=/^[A-Z][A-Z0-9_]+$|[a-z][A-Z]|[A-Za-z]_[A-Za-z]/u.test(word)||
+   /(?:\.|调用)\s*$/u.test(raw.slice(0,offset))||/^\s*(?:\(|方法|函数|接口)/u.test(raw.slice(offset+word.length));
+  return {name:word.toLowerCase(),code};
+ });
+}
+
+// A document can use several excerpts from one file. Report a possible
+// citation mix-up only when another topic actually quotes the identifier.
+export function screenStudioDocument(output){
+ const map=output?.kind==='思维导图';
+ const rows=map?output.nodes:output?.kind==='课件PPT'?output.slides:undefined;
+ if(!Array.isArray(rows)||!Array.isArray(output.outline))return [];
+ const quotes=new Map(),vocabulary=new Map(),evidence=new Map(),issues=[];
+ for(const topic of output.outline){
+  if(!topic?.id||typeof topic.evidence!=='string')continue;
+  evidence.set(topic.id,compact(topic.evidence));
+  const terms=identifiers(topic.evidence);
+  quotes.set(topic.id,new Set(terms.map(t=>t.name)));
+  for(const {name,code} of terms)vocabulary.set(name,code||vocabulary.get(name)===true);
+ }
+ // A chapter navigation question borrows its first child's citation, but
+ // can name concepts from its entire branch. Keep other branches isolated
+ // and never expand a factual leaf's support to its neighbours.
+ const navigation=new Map();
+ for(const t of output.outline.toReversed()){
+  if(!quotes.has(t?.id)||!t.source||typeof t.text!=='string'||!/[?？]$/u.test(t.text))continue;
+  const children=output.outline.filter(c=>c?.parent===t.id&&quotes.has(c.id));
+  if(!children.some(c=>t.source===c.source&&t.evidence===c.evidence))continue;
+  const terms=new Set(quotes.get(t.id)),passages=[evidence.get(t.id)];
+  for(const c of children){
+   const branch=navigation.get(c.id);
+   for(const term of branch?.terms??quotes.get(c.id))terms.add(term);
+   passages.push(branch?.text??evidence.get(c.id));
+  }
+  navigation.set(t.id,{terms,text:passages.join('\n'),topic:t});
+ }
+ // Require a direct phrase in another quote and no shared pair in this
+ // one. Generic root and multi-topic headings can cover several sections.
+ function misplacedTitle(text,id,branch){
+  if(id===output.outline[0]?.id||!evidence.has(id))return false;
+  const title=compact(text);
+  const cited=branch?.text??evidence.get(id);
+  // A translated heading has no chance to share a Chinese bigram with
+  // English prose. Seeing that phrase in a Chinese companion book is
+  // insufficient evidence of a swap. Identifier checks remain independent.
+  if(!/\p{Script=Han}/u.test(cited)||diceCoefficient(title,cited))return false;
+  return trigram(title).some(term=>/^\p{Script=Han}{3}$/u.test(term)&&
+   [...evidence.values()].some(quote=>quote.includes(term)));
+ }
+ function mismatch(text,id,branch){
+  const cited=branch?.terms??quotes.get(id);
+  return cited&&identifiers(text).some(({name,code})=>!cited.has(name)&&vocabulary.has(name)&&(code||vocabulary.get(name)));
+ }
+ for(const [index,row] of rows.entries()){
+  if(!quotes.has(row?.topic)||typeof row.heading!=='string')continue;
+  const lines=map?[row.text]:row.bullets;
+  if(!Array.isArray(lines)||!lines.every(line=>typeof line==='string'))continue;
+  if(!map&&row.type==='practice'){
+   const issue=practiceIssue(row);
+   if(issue)issues.push({issue,index});
+  }
+  const ids=map?undefined:row.bulletTopics;
+  const nav=navigation.get(row.topic);
+  const branch=!ids&&nav&&row.heading===nav.topic.heading&&lines.length===1&&lines[0]===nav.topic.text?nav:undefined;
+  // A multi-topic overview title can legitimately combine several concepts.
+  const misplaced=lines.some((line,j)=>{
+   if(!ids)return mismatch(line,row.topic,branch);
+   const entry=navigation.get(ids[j]);
+   return mismatch(line,ids[j],entry?.topic.text===line?entry:undefined);
+  });
+  if(misplaced||!ids&&(mismatch(row.heading,row.topic,branch)||misplacedTitle(row.heading,row.topic,branch)))
+   issues.push({issue:'identifier-evidence-mismatch',index});
+ }
+ return issues;
 }

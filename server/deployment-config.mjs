@@ -162,8 +162,12 @@ export function parseWebConfig(env,buildMode){
  }
  const ids=key=>env[key]?.trim()?env[key].split(',').map(s=>s.trim()):[];
  const schema=ids('STUDIO_BATCH_SCHEMA_MODEL_IDS'),review=ids('STUDIO_BATCH_REVIEW_MODEL_IDS');
- if(schema.some(id=>!/^[1-9]\d*$/.test(id)||!Number.isSafeInteger(Number(id))))
-  errors.push('STUDIO_BATCH_SCHEMA_MODEL_IDS 必须为逗号分隔的课程模型编号');
+ const documents=ids('STUDIO_DOCUMENT_SCHEMA_MODEL_IDS');
+ for(const [key,values] of [['STUDIO_BATCH_SCHEMA_MODEL_IDS',schema],['STUDIO_DOCUMENT_SCHEMA_MODEL_IDS',documents]]){
+  if(values.some(id=>!/^[1-9]\d*$/.test(id)||!Number.isSafeInteger(Number(id))))
+   errors.push(key+' 必须为逗号分隔的课程模型编号');
+ }
+ if(documents.length&&!enabled)errors.push('STUDIO_DOCUMENT_SCHEMA_MODEL_IDS 需要启用 Studio 后台生成');
  if(review.length&&(!enabled||review.some(id=>!schema.includes(id))))
   errors.push('独立复核需要启用 Studio 后台生成，STUDIO_BATCH_REVIEW_MODEL_IDS 只能包含已启用结构化输出的课程模型编号');
 

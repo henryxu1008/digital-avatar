@@ -5,6 +5,10 @@ import {fileURLToPath} from 'node:url';
 const filename='deployment-profile.json';
 const modes=['campus','remote','demo'];
 
+// Match the first component of an asset path relative to public/ or dist/.
+// Use the same boundary for the build and for resolved HTTP filenames.
+export const studioVectorAsset=name=>/^studio-vectors[. ]*(?:[\\/]|$)/i.test(name);
+
 // Use Vite's resolved environment, including the selected mode's .env files.
 // A later change to the service environment cannot change a built browser.
 export function buildProfile(){

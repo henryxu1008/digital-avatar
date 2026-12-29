@@ -5,13 +5,13 @@ import {STORE_KEY} from '../src/identity.ts';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
 
-const vite=await createServer({cacheDir:'node_modules/.vite-learning-storage',server:{host:'127.0.0.1',port:4677,strictPort:true,hmr:false},logLevel:'error'});
+const vite=await createServer({cacheDir:'node_modules/.vite-learning-storage',server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
 let browser;
 try{
  await vite.listen();
  browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  const ctx=await browser.newContext();
- const fixture='http://127.0.0.1:4677/storage-test.html';
+ const fixture=new URL('/storage-test.html',vite.resolvedUrls.local[0]).href;
  await ctx.route(fixture,route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Storage test</title>'}));
  async function tab(){
   const page=await ctx.newPage();
@@ -135,7 +135,7 @@ try{
    const paused=new Promise(resolve=>{signal=resolve});
    const resume=new Promise(resolve=>{window.resumeWriter=resolve});
    locks.request=function(name,options,...rest){
-    if(options?.mode!=='shared')return request.call(this,name,options,...rest);
+    if(name!==db.learningDB+':migration'||options?.mode!=='shared')return request.call(this,name,options,...rest);
     locks.request=request;
     signal();
     return resume.then(()=>request.call(this,name,options,...rest));
@@ -152,9 +152,16 @@ try{
    }
    await paused;
    const p=JSON.parse(localStorage.getItem(key)).__learning;
-   return {id:p.pending.at(-1).id,start,name};
+   return {id:p.pending.at(-1).id,space:p.space,start,name};
   },{count,trailing});
-  assert.equal(await open(b),null);
+  // The writer is paused. Start the one recovery attempt when this peer
+  // sees the intended journal, including all entries of a multi-edit batch.
+  await b.waitForFunction(({space,id,count})=>{
+   const p=JSON.parse(localStorage.getItem(key))?.__learning;
+   return p?.space===space&&p.pending?.length===count&&p.pending.at(-1).id===id&&
+    p.pending.every(entry=>localStorage.getItem(db.learningDB+':journal:'+JSON.stringify([space,entry.id]))!==null);
+  },{...intent,count});
+  assert.equal(await open(b),null,JSON.stringify({newer,count,trailing}));
   const recovered=await b.evaluate(async newer=>{
    const s=repo.currentProject(),p=JSON.parse(localStorage.getItem(key)).__learning;
    const {head}=await db.readChanges(p.space,[]);

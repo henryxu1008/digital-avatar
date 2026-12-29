@@ -1,12 +1,16 @@
 import {randomUUID} from 'node:crypto';
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import {getTokenCosts} from '@tokenlens/helpers/context';
-import type {StudioCard,StudioQuestion,StudioPlan} from '../../shared/studio-batch.mjs';
+import {isDocumentPlan,type StudioCard,type StudioQuestion,type StudioPlan} from '../../shared/studio-batch.mjs';
 import {screenStudioItem} from '../../shared/studio-quality.mjs';
 import {fail,TeachingError} from './context.ts';
 import {accountKey,admitCall,LimitExceeded} from './ai-limits.ts';
-import {inTransaction} from './db.ts';
-export {studioDocumentsReady} from './db.ts';
+import {inTransaction,studioDocumentsReady} from './db.ts';
+export {studioDocumentsReady};
+
+export async function requireDocumentLedger(db:Pool|PoolClient){
+ if(!await studioDocumentsReady(db))fail(503,'导图和课件后台生成需要先升级教学数据库。');
+}
 
 type Call={provider:string;model:string;phase:'generation'|'repair'|'review'|'continuation';
  payloadBytes?:number;maxOutputTokens?:number;timeoutMs?:number;projectId?:string};
@@ -18,7 +22,8 @@ type Observation={
 type Item=StudioQuestion|StudioCard;
 type Scope={iss:string;batchKey:string;plan:StudioPlan;step:number;sub?:string};
 type Dispatch={iss:string;batchKey:string;step:number;sub?:string;channel:string;kind:string;
- courseId?:number;modelId?:number;revision?:number};
+ courseId?:number;modelId?:number;revision?:number;documentCall?:boolean};
+
 type Price={
  input:number|null;output:number|null;cached:number|null;reasoning:number|null;
  pricing:'unknown'|'unpriced'|'local'|'estimated';version?:string;nanoUSD?:number;
@@ -85,6 +90,9 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
   const lease=(count(call.timeoutMs)?call.timeoutMs:90000)+15000;
   try{
    await inTransaction(pool,async client=>{
+    // A queued job may outlive a restore. Recheck each paid attempt, including
+    // continuations, without blocking read-only receipt recovery.
+    if(scope.documentCall)await requireDocumentLedger(client);
     await admitCall(client,{iss,accountKey:account,courseId,provider:call.provider,model:call.model,
      reserveNanoUSD:reserve,projectId:call.projectId});
     if((await client.query(`SELECT 1 FROM teaching.ai_settlements
@@ -126,21 +134,27 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
 // Studio additionally records item-level validation and reviewer findings.
 export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID()){
  const {plan}=scope;
- const meter=providerMeter(pool,{...scope,channel:'studio',kind:plan.kind,courseId:plan.courseId,
-  modelId:plan.modelId,revision:plan.revision},id,1);
- const start=meter.start;
- let awaitingValidation=false;
+ const dispatch={...scope,channel:'studio',kind:plan.kind,documentCall:isDocumentPlan(plan),courseId:plan.courseId,
+  modelId:plan.modelId,revision:plan.revision};
+ let ordinal=1,meter=providerMeter(pool,dispatch,id,ordinal);
+ const awaitingValidation:string[]=[];
+ // Continuations are separate supplier calls. Only the assembled document
+ // can be validated, and the entire invocation still has one wallet receipt.
+ function start(call:Call){
+  if(call.phase==='continuation')meter=providerMeter(pool,dispatch,id,++ordinal);
+  return meter.start(call);
+ }
  async function observe(r:Observation){
-  awaitingValidation=await meter.observe(r)==='received';
+  if(await meter.observe(r)==='received'&&meter.callId)awaitingValidation.push(meter.callId);
  }
  async function verdict(passed:boolean,issues:string[]){
-  if(!meter.callId||!awaitingValidation)return;
+  if(!awaitingValidation.length)return;
   // A storage failure must leave the observation pending, not fall into
   // the gateway's error path and report a fabricated quality rejection.
-  awaitingValidation=false;
+  const ids=awaitingValidation.splice(0);
   const result=await pool.query(`UPDATE teaching.studio_provider_calls SET outcome=$2,issues=$3
-   WHERE call_id=$1 AND outcome='received'`,[meter.callId,passed?'validated':'rejected',issues]);
-  if(result.rowCount!==1)throw Error('Studio verdict missing');
+   WHERE call_id=ANY($1::uuid[]) AND outcome='received'`,[ids,passed?'validated':'rejected',issues]);
+  if(result.rowCount!==ids.length)throw Error('Studio verdict missing');
  }
  async function decide(item?:Item,reason='content',review?:string){
   const issues=item?screenStudioItem(item,previous,plan.sources).issues as string[]:[reason];

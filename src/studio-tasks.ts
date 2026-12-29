@@ -1,3 +1,6 @@
+import type {OutlineNode,OutlineSlide,OutlineTopic} from '../shared/studio-outline.mjs';
+import type {OutlineCoverage} from './studio-outline-sources.ts';
+import {isOutlineKind,matchesOutlinePlan,outlineScope,outlineText} from './studio-outline.ts';
 import {prependLedger} from './ledger-index.ts';
 import {randomId} from './random-id.ts';
 import {isPersonalUser} from './personal-access.ts';
@@ -6,7 +9,7 @@ import {artifactCardCount} from './learning-summary.ts';
 import {nextLedgerId,activeUser,courseIds,visibleCourseChats} from './identity.ts';
 import type {DocumentSection} from './course-file-meta.ts';
 import {debitParts} from './wallet-allocation.ts';
-import {modelPointRates} from './model-point-pricing.ts';
+import {modelPointRates,validModelPointRates} from './model-point-pricing.ts';
 import {validQuizCount} from './quiz-counts.ts';
 import type {QuizCount} from './quiz-counts.ts';
 import {roundPoints} from './identity.ts';
@@ -16,14 +19,17 @@ import type {GrsaiResult} from './grsai-client';
 import type {LearningArtifact} from './learning-artifacts.ts';
 export const studioKinds=['自测题','记忆闪卡','思维导图','课件PPT','音频播客','知识信息图','知识卡片与学习笔记'] as const;
 export type StudioKind=typeof studioKinds[number];
-export type StudioOutput={kind:StudioKind;focus?:string;cards:{heading:string;text:string;source:string;label:string;evidence?:string;parent?:number|null}[];quiz?:{question:string;answer:string;options:string[];source:string;label:string;explanation?:string;evidence?:string}[]};
+export type StudioOutput={kind:StudioKind;semantic?:import('../shared/studio-course.mjs').SemanticPair[];focus?:string;
+ outline?:OutlineTopic[];nodes?:OutlineNode[];slides?:OutlineSlide[];coverage?:OutlineCoverage;sourceDigest?:string;
+ cards:{heading:string;text:string;source:string;label:string;evidence?:string;parent?:number|null}[];quiz?:{question:string;answer:string;options:string[];source:string;label:string;explanation?:string;evidence?:string}[]};
 export type StudioRun={
  backend:'local'|'gateway'|'queue';modelId:number;model:string;revision:number;inputRate:string;outputRate:string;
  digest:string;createdAt:number;events:StudioEvent[];pending?:{id:string;digest:string;startedAt:number;attempt:number};
  library?:boolean;restored?:{role:User['role'];saved:number;localSources:string[]};
  queued?:boolean;failedAttempt?:number;resumeRequested?:boolean;
 };
-export type StudioTask={batchVersion?:1;run?:StudioRun;id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板'|'课程资料与模型';templateVersion:1;goal:string;difficulty:'基础'|'进阶'|'综合';createdAt:string;status:'待生成'|'生成中'|'已完成'|'失败';error?:string;artifactId?:string;attempts:number;startedAt?:string;finishedAt?:string;chatTurnIds?:number[];quizCount?:QuizCount;cardCount?:number;avoidQuestion?:string;partialQuiz?:StudioOutput['quiz'];partialCards?:StudioOutput['cards']};
+export type StudioTask={batchVersion?:1;run?:StudioRun;id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板'|'课程资料与模型';templateVersion:1|2;freshOutline?:boolean;courseVersion?:1|2;outlineScope?:string;outlinePart?:number;outlinePreviewDigest?:string;
+ pendingOutline?:{scope:string;semantic?:StudioOutput['semantic'];sourceDigest:string;outline?:OutlineTopic[];courseIndex?:OutlineCoverage['courseIndex']};goal:string;difficulty:'基础'|'进阶'|'综合';createdAt:string;status:'待生成'|'生成中'|'已完成'|'失败';error?:string;artifactId?:string;attempts:number;startedAt?:string;finishedAt?:string;chatTurnIds?:number[];quizCount?:QuizCount;cardCount?:number;avoidQuestion?:string;partialQuiz?:StudioOutput['quiz'];partialCards?:StudioOutput['cards']};
 type Source={name:string;assetId:string;sections:DocumentSection[]};
 const modes=['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'];
 const owner=(s:Store,u:User)=>{const a=activeUser(s,u.id);return isPersonalUser(a)?a:undefined};
@@ -54,28 +60,47 @@ export function studioScope(s:Store,u:User){
  return {courses,tasks,allowsArtifact};
 }
 export function studioTasksFor(s:Store,u:User){return studioScope(s,u).tasks}
-export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:StudioKind[];materials:string[];mode:string;goal:string;difficulty:StudioTask['difficulty'];batchId:string;quizCount?:QuizCount;cardCount?:number;avoidQuestion?:string}):Store{
+export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:StudioKind[];materials:string[];mode:string;goal:string;difficulty:StudioTask['difficulty'];batchId:string;freshOutline?:boolean;courseVersion?:1|2;outlinePart?:number;outlinePreviewDigest?:string;quizCount?:QuizCount;cardCount?:number;avoidQuestion?:string}):Store{
  const a=owner(s,u),c=s.courses.find(c=>c.id===input.courseId),p=a&&s.personal[a.id];if(!a||!p||!c||!courseIds(s,a).includes(c.id)||!input.batchId||!modes.includes(input.mode)||!['基础','进阶','综合'].includes(input.difficulty)||input.goal.length>300||(input.quizCount!==undefined&&!validQuizCount(input.quizCount))||(input.cardCount!==undefined&&(!Number.isSafeInteger(input.cardCount)||input.cardCount<1||input.cardCount>20)))return s;
  const kinds=[...new Set(input.kinds)],materials=[...new Set(input.materials)];if(!kinds.length||kinds.some(k=>!studioKinds.includes(k))||!materials.length||materials.some(m=>!c.materials.includes(m)||!c.materialAssets?.[m]))return s;
  const existing=p.studioTasks||[];if(existing.some(t=>t.batchId===input.batchId))return s;
+ const outlinePart=input.outlinePart===undefined?0:input.outlinePart;
+ if(!Number.isSafeInteger(outlinePart)||outlinePart<0)return s;
+ const {outlinePreviewDigest}=input;
+ if(outlinePreviewDigest!==undefined&&!/^[0-9a-f]{64}$/.test(outlinePreviewDigest))return s;
  const versions=Object.fromEntries(materials.map(m=>[m,c.materialAssets![m].id]));
  // Only link actual authorized turns whose selected sources belong to this generation scope.
  const chatTurnIds=visibleCourseChats(s,a,c.id).filter(m=>m.sources.every(name=>materials.includes(name))).map(m=>m.time);
- const tasks:StudioTask[]=kinds.map(kind=>({id:randomId(),batchId:input.batchId,courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',templateVersion:1,createdAt:new Date().toISOString(),status:'待生成',attempts:0,chatTurnIds,...(kind==='自测题'?{quizCount:input.quizCount||5,...(input.avoidQuestion?.trim()?{avoidQuestion:input.avoidQuestion.trim().slice(0,500)}:{})}:kind==='记忆闪卡'?{cardCount:input.cardCount||6}: {})}));
+ const tasks:StudioTask[]=kinds.map(kind=>({id:randomId(),batchId:input.batchId,courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',
+  ...(isOutlineKind(kind)&&!input.batchId.startsWith('demo-artifact-v1-')?
+   {templateVersion:2 as const,outlinePart,...(input.courseVersion?{courseVersion:input.courseVersion}:{}),...(outlinePreviewDigest?{outlinePreviewDigest}:{}),...(input.freshOutline?{freshOutline:true}:{})}:{templateVersion:1 as const}),
+  createdAt:new Date().toISOString(),status:'待生成',attempts:0,chatTurnIds,...(kind==='自测题'?{quizCount:input.quizCount||5,...(input.avoidQuestion?.trim()?{avoidQuestion:input.avoidQuestion.trim().slice(0,500)}:{})}:kind==='记忆闪卡'?{cardCount:input.cardCount||6}: {})}));
  return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:[...tasks,...existing]}}}
 }
 export function studioTaskChats(s:Store,u:User,id:string){const t=studioTasksFor(s,u).find(t=>t.id===id);return t?visibleCourseChats(s,u,t.courseId).filter(m=>t.chatTurnIds?.includes(m.time)):[]}
-export function studioRetryAllowed(t:StudioTask){return t.status==='失败'&&t.kind!=='音频播客'&&!/没有可提取文本|文本不足以构造|原文不可用或已变更|资料已变更/.test(t.error||'')}
+export function studioRetryAllowed(t:StudioTask){return t.status==='失败'&&t.kind!=='音频播客'&&!/没有可提取文本|文本不足以构造|原文不可用或已变更|资料已变更|所选分册超出资料范围/.test(t.error||'')}
 export function startStudioTask(s:Store,u:User,id:string):Store{
  const a=owner(s,u),task=studioTasksFor(s,u).find(t=>t.id===id);
  if(!a||!task||!['待生成','失败'].includes(task.status))return s;
  const p=s.personal[a.id];
- const started:StudioTask={...task,status:'生成中',error:undefined,startedAt:new Date().toISOString(),
+ // V2 pins the validated plan after reading its authorized body, before dispatch.
+ const scope=task.templateVersion===2&&!task.run?.restored?task.outlineScope??outlineScope(a,task):undefined;
+ const started:StudioTask={...task,...(scope?{outlineScope:scope}:{}),status:'生成中',error:undefined,startedAt:new Date().toISOString(),
   finishedAt:undefined,attempts:task.attempts+1,
   ...(task.status==='失败'&&task.run?.backend==='queue'&&task.run.failedAttempt?
    {run:{...task.run,resumeRequested:true}}:{}),
   ...(task.kind==='自测题'||task.kind==='记忆闪卡'?{batchVersion:1 as const}:{})};
  return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:p.studioTasks!.map(t=>t===task?started:t)}}};
+}
+// Persist the exact reused topics before the model call. Recovering an already
+// paid result must not depend on another artifact still existing.
+export function pinOutline(s:Store,u:User,task:StudioTask,plan:NonNullable<StudioTask['pendingOutline']>):Store{
+ const a=owner(s,u);
+ if(!a||task.templateVersion!==2||task.status!=='生成中'||task.pendingOutline||
+    !studioTasksFor(s,a).includes(task)||task.outlineScope!==plan.scope||outlineScope(a,task)!==plan.scope)
+  throw Error('资料或生成记录已变化，请重新核对。');
+ const p=s.personal[a.id];
+ return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:p.studioTasks!.map(t=>t===task?{...t,pendingOutline:plan}:t)}}};
 }
 export function failStudioTask(s:Store,u:User,id:string,error:string):Store{
  const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中')return s;const p=s.personal[a.id];return {...s,personal:{...s.personal,[a.id]:{...p,studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'失败',finishedAt:new Date().toISOString(),error:error.slice(0,500)}:x)}}}
@@ -95,12 +120,14 @@ export function deriveStudioOutput(t:StudioTask,sources:Source[]):StudioOutput{
 }
 export function completeStudioTask(s:Store,u:User,id:string,output:StudioOutput):Store{
  const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中'||output.kind!==t.kind||!output.cards.length||output.cards.some(c=>!t.materials.includes(c.source)))return s;
+ if(t.templateVersion===2&&!matchesOutlinePlan(a,t,output))return s;
  const p=s.personal[a.id],artifactId=t.run?.library?t.id:randomId(),createdAt=new Date().toISOString();
  const item=studioArtifact(t,output,artifactId,createdAt);
- return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])],studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'已完成',finishedAt:createdAt,artifactId,partialQuiz:undefined,partialCards:undefined}:x)}}};
+ return {...s,personal:{...s.personal,[a.id]:{...p,learningArtifacts:[item,...(p.learningArtifacts||[])],studioTasks:(p.studioTasks||[]).map(x=>x.id===id?{...x,status:'已完成',finishedAt:createdAt,artifactId,...(t.templateVersion===2?{pendingOutline:undefined}:{}),partialQuiz:undefined,partialCards:undefined}:x)}}};
 }
 export function studioArtifact(t:StudioTask,output:StudioOutput,artifactId:string,createdAt:string):LearningArtifact{
- return {id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'【演示】大语言模型学习':t.courseName)+' · '+t.kind+(t.kind==='自测题'&&t.goal?' · '+t.goal:''),content:output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.run?.restored?undefined:t.versions,taskId:t.id};
+ const suffix=t.outlinePart?' · 分册 '+t.outlinePart:t.kind==='自测题'&&t.goal?' · '+t.goal:'';
+ return {id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'【演示】大语言模型学习':t.courseName)+' · '+t.kind+suffix,content:isOutlineKind(output.kind)?outlineText(output):output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.run?.restored?undefined:t.versions,taskId:t.id};
 }
 export function studioArtifactAuthorized(s:Store,u:User,a:LearningArtifact){return !a.taskId||studioScope(s,u).allowsArtifact(a)}
 
@@ -116,11 +143,20 @@ export function updateStudioProgress(s:Store,u:User,id:string,progress:{answers?
 }
 
 
-export function completeAIStudioCards(s:Store,u:User,id:string,output:StudioOutput,modelId:number,result:GrsaiResult&{points?:number},remoteBalance=false):Store{
- const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id),model=s.models.find(m=>m.id===modelId&&m.enabled);
- if(!a||!t||t.kind==='自测题'||t.kind==='记忆闪卡'||t.kind==='音频播客'||t.status!=='生成中'||!model||
-  output.cards.length<4||output.cards.some(c=>!c.evidence||!t.materials.includes(c.source)))return s;
- const rates=modelPointRates(s,modelId),p=s.personal[a.id];
+export function completeAIStudioCards(s:Store,u:User,id:string,output:StudioOutput,modelId:number,
+ result:GrsaiResult&{points?:number;inputRate?:string;outputRate?:string},remoteBalance=false):Store{
+ const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);
+ if(!a||!t||t.kind==='自测题'||t.kind==='记忆闪卡'||t.kind==='音频播客'||t.status!=='生成中'||
+  output.cards.length<(t.templateVersion===2&&t.kind==='思维导图'?3:4)||output.cards.some(c=>!c.evidence||!t.materials.includes(c.source)))return s;
+ // A completed worker receipt belongs to the rates pinned before admission,
+ // even if the model has since been disabled or repriced.
+ const run=t.run;
+ if(run){
+  if(run.backend!=='queue'||run.restored||t.templateVersion!==2||modelId!==run.modelId||
+     result.model!==run.model||!validModelPointRates(run)||result.points===undefined||
+     Number(result.inputRate)!==Number(run.inputRate)||Number(result.outputRate)!==Number(run.outputRate))return s;
+ }else if(!s.models.some(m=>m.id===modelId&&m.enabled))return s;
+ const rates=run?{inputRate:run.inputRate,outputRate:run.outputRate}:modelPointRates(s,modelId),p=s.personal[a.id];
  if(!rates||![result.inputTokens,result.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||result.inputTokens+result.outputTokens<=0)return s;
  const usageId='studio-cards-'+id;
  if(s.tokenUsage?.some(entry=>entry.id===usageId)||result.points!==undefined&&

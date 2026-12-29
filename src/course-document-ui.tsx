@@ -24,17 +24,38 @@ function PageJump({page,total,onPage}:{page:number;total:number;onPage:(n:number
  const apply=()=>{const n=Number(value);if(Number.isInteger(n)&&n>=1&&n<=total){onPage(n);setValue(String(n));setInvalid(false)}else{setValue(String(page));setInvalid(true)}};
  return <span className="document-page-jump"><label>页码 <input aria-label="跳转页码" aria-invalid={invalid} type="number" min={1} max={total} value={value} onChange={e=>{setValue(e.target.value);setInvalid(false)}} onBlur={apply} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();apply()}}}/></label><span>/ {total}</span>{invalid&&<small role="status">请输入 1–{total} 之间的整数</small>}</span>;
 }
-export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,initialLabel,archiveInfo,fitToWidth=false}:{course:Course;name:string;onClose:()=>void;onStudy?:(section?:{label:string;text:string})=>void;studyLabel?:string;initialLabel?:string;archiveInfo?:string;fitToWidth?:boolean}){
+type LocateChapter=(doc:Loaded,asset:MaterialAsset,label:string,signal:AbortSignal)=>Promise<{page:number;sections?:DocumentSection[]}|undefined>;
+export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,initialLabel,locateChapter,archiveInfo,fitToWidth=false}:{course:Course;name:string;onClose:()=>void;onStudy?:(section?:{label:string;text:string})=>void;studyLabel?:string;initialLabel?:string;locateChapter?:LocateChapter;archiveInfo?:string;fitToWidth?:boolean}){
  const asset=course.materialAssets?.[name];const [loaded,setLoaded]=useState<Loaded|null>(null),[error,setError]=useState(''),[page,setPage]=useState(1),[zoom,setZoom]=useState(1),[loading,setLoading]=useState(true),[attempt,setAttempt]=useState(0);
  const previewDialog=useDialogKeyboard(true,onClose);
  const [textView,setTextView]=useState(false);
+ const [missingChapter,setMissingChapter]=useState(false);
  const body=useRef<HTMLDivElement>(null),[fitWidth,setFitWidth]=useState<number>();
  useEffect(()=>{
   if(!fitToWidth||!body.current)return;
   const el=body.current,measure=()=>{const style=getComputedStyle(el);setFitWidth(Math.max(1,Math.floor(el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight))))};
   measure();const observer=new ResizeObserver(measure);observer.observe(el);return()=>observer.disconnect();
  },[fitToWidth]);
- useEffect(()=>{let active=true;setLoaded(null);setError('');setPage(1);setZoom(1);setTextView(false);setLoading(true);if(!asset){setLoading(false);setError('该资料尚未上传原文，请联系教师补充。');return}loadCourseFile(asset).then(d=>{if(active){setLoaded(d);if(initialLabel){const index=d.sections.findIndex(s=>s.label===initialLabel);if(index>=0)setPage(index+1)}}}).catch(e=>{if(active)setError(e instanceof Error?e.message:'文件读取失败')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[asset?.id,name,initialLabel,attempt]);
+ useEffect(()=>{
+  const controller=new AbortController(),{signal}=controller;
+  setLoaded(null);setError('');setPage(1);setZoom(1);setTextView(false);setMissingChapter(false);setLoading(true);
+  if(!asset){setLoading(false);setError('该资料尚未上传原文，请联系教师补充。');return}
+  loadCourseFile(asset).then(async doc=>{
+   signal.throwIfAborted();
+   const index=initialLabel?doc.sections.findIndex(s=>s.label===initialLabel):0;
+   if(index<0&&initialLabel&&locateChapter){
+    const chapter=await locateChapter(doc,asset,initialLabel,signal);
+    signal.throwIfAborted();
+    if(chapter){
+     if(chapter.sections)doc={...doc,sections:chapter.sections,pageCount:chapter.sections.length};
+     setPage(chapter.page);
+    }else setMissingChapter(true);
+   }else if(index>=0)setPage(index+1);
+   setLoaded(doc);
+  }).catch(e=>{if(!signal.aborted)setError(e instanceof Error?e.message:'文件读取失败')})
+   .finally(()=>{if(!signal.aborted)setLoading(false)});
+  return ()=>controller.abort();
+ },[asset?.id,name,initialLabel,locateChapter,attempt]);
  const total=loaded?(loaded.pageCount||loaded.sections.length):0;const loc=materialLocation(course,name);const section=loaded?.sections[page-1];
  return <div className="overlay document-overlay" onClick={onClose}><div ref={previewDialog} className="modal document-modal" role="dialog" aria-modal="true" aria-label="课程资料预览" onClick={e=>e.stopPropagation()}><div className="modal-head"><div className="document-name"><h2>{name}</h2>{archiveInfo&&<p className="course-archive-badge">归档原文 · 只读 · {archiveInfo}</p>}<p className="muted">{course.name}{loc?' · '+loc.book+' / '+loc.chapter:''}{asset?.demo?' · 演示教材':''}</p></div><button aria-label="关闭预览" onClick={onClose}>×</button></div>
  {loaded&&<div className="document-toolbar">
@@ -44,6 +65,7 @@ export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,in
  <button aria-label={asset?.kind==='pptx'?'下一张':'下一页'} disabled={page>=total} onClick={()=>{setPage(p=>p+1);setError('')}}>›</button></>)}
  {fitToWidth&&asset?.kind==='pdf'&&<button type="button" aria-pressed={textView} onClick={()=>{setTextView(v=>!v);setError('')}}>{textView?'页面预览':'查看提取文本'}</button>}
  {total>1&&<span className="document-toolbar-divider"/>}<button aria-label="缩小" disabled={zoom<=.5} onClick={()=>setZoom(z=>Math.max(.5,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="放大" disabled={zoom>=2} onClick={()=>setZoom(z=>Math.min(2,z+.25))}>＋</button></div>}
+ {loaded&&missingChapter&&<small role="status" className="document-preview-note">未能定位引用“{initialLabel}”，请在原文中核对。</small>}
  {loaded&&asset?.kind!=='pdf'&&<small className="document-preview-note">真实文件的正文 / 数据预览，不保证原始版式；表格最多显示每个工作表前 2000 行、100 列。</small>}
  {loaded&&asset?.kind==='xlsx'&&loaded.indexLimited&&<small className="document-preview-note" role="status">部分行或列超出解析范围，未纳入知识库检索。</small>}
  {loaded&&fitToWidth&&asset?.kind==='pdf'&&(textView||loaded.indexLimited)&&<small className="document-preview-note">{loaded.indexLimited?'文本索引仅覆盖前 200 页，完整原文仍可翻阅。':'知识库使用提取文本进行检索，扫描图片需先进行 OCR。'}</small>}

@@ -3,6 +3,7 @@ import {createServer as http} from 'node:http';
 import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import getPort from 'get-port';
 import {createServer,preview} from 'vite';
 import {chromium} from 'playwright';
 import {GenericContainer,Wait} from 'testcontainers';
@@ -35,6 +36,8 @@ try{
   return JSON.parse(output);
  }
  const firstSettled=Promise.withResolvers(),secondSettled=Promise.withResolvers(),allowAnswer=Promise.withResolvers();
+ const allowMap=Promise.withResolvers(),startDeck=Promise.withResolvers();
+ let deckId,splitReceipt=false;
  const errors=[],calls=[],commands=[];
  let kills=0,invalidCard=false;
  const transport=http(async(req,res)=>{
@@ -60,6 +63,23 @@ try{
    const input=JSON.parse(body.messages.at(-1).content);
    calls.push(input);
    await allowAnswer.promise;
+   if(input.outlineVersion===2){
+    const source=input.sources.find(s=>s.text.trim().length>12);
+    const outline=['课程目标','主要概念','应用场景'].map((heading,i)=>({
+     id:'K'+(i+1),parent:[null,'K1','K2'][i],heading,text:'复习'+heading,
+     source:source.id,evidence:source.text.slice(0,48)
+    }));
+    const nodes=outline.map(({id,heading,text})=>({topic:id,heading,text}));
+    const slides=['objective','concept','example','summary'].map((type,i)=>({
+     topic:['K1','K2','K3','K1'][i],heading:['学习目标','核心概念','课堂例子','总结'][i],type,
+     bullets:['结合原文复习课程内容']
+    }));
+    if(input.kind==='思维导图')await allowMap.promise;
+    else await startDeck.promise;
+    const content=JSON.stringify(input.kind==='思维导图'?{outline,nodes}:{slides});
+    res.end(JSON.stringify({choices:[{message:{content}}],usage:{prompt_tokens:100,completion_tokens:50}}));
+    return;
+   }
    const cards=invalidCard?[]:[{heading:'概念 '+(input.previous.length+1),text:'回忆原文内容',source:input.sources[0].id}];
    res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({cards})}}],usage:{prompt_tokens:100,completion_tokens:50}}));
   }catch(e){errors.push(String(e));res.writeHead(500);res.end()}
@@ -72,7 +92,7 @@ try{
  await command(['SET','course-ai:config:9',JSON.stringify(config)]);
  await command(['SET','wallet:units:S001',1000000]);
  const production=process.argv.includes('--production');
- const binding={host:'127.0.0.1',port:4670,strictPort:true};
+ const binding={host:'127.0.0.1',port:await getPort({host:'127.0.0.1'}),strictPort:true};
  const vite=production?await preview({preview:binding,build:{outDir:process.env.STUDIO_TEST_DIST||'dist'},logLevel:'error'}):
   await createServer({cacheDir:'node_modules/.vite-studio-queue',server:{...binding,hmr:false},logLevel:'error'});
  cleanup.push(()=>vite.close());
@@ -114,7 +134,25 @@ try{
    // Exercise the client projection on the single-item retry. The local
    // fixture never invokes a judge. Real verdicts and billing are covered
    // separately at the gateway in studio-review.test.mjs.
-   if(body.action==='course-ai-studio-batch'&&commands.includes('resume')&&json.steps?.length===1)
+   if(body.op==='submit'&&body.plan?.kind==='课件PPT'){
+    deckId=body.id;
+    // Lose the HTTP acknowledgement after the real database transaction.
+    return route.fulfill({status:503,json:{error:'提交回包中断'}});
+   }
+   if(deckId&&body.id===deckId&&body.op==='read'){
+    startDeck.resolve();
+    if(json.state==='completed'){
+     // SSE can advance past the receipt before the archive commit. Exercise
+     // that ordering deterministically with the worker's actual response.
+     assert.equal(body.from,0);
+     const frame=(event,data)=>'event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n';
+     splitReceipt=true;
+     return route.fulfill({contentType:'text/event-stream',body:
+      frame('progress',{...json,from:0,state:'running',events:json.events.slice(0,-1)})+
+      frame('done',{...json,from:1,steps:[]})});
+    }
+   }
+   if(body.action==='course-ai-studio-batch'&&calls.length===4&&commands.includes('resume')&&json.steps?.length===1)
     json.steps[0].review='unavailable';
    await route.fulfill({status:result.status,json});
    if(body.op==='submit')admitted.resolve();
@@ -125,6 +163,7 @@ try{
  });
  async function open(seed){
   const page=await context.newPage();
+  page.setDefaultNavigationTimeout(120000);
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin);
   await page.evaluate(({seed,key,session})=>{
@@ -230,6 +269,61 @@ try{
  assert.equal(complete.estimated_usd,null);
  assert.deepEqual(errors,[]);
  console.log('Studio resumed a rejected task only after the user retried.');
+
+ // One document is one queue step irrespective of its number of nodes or
+ // pages. No browser or progress subscriber is present for the map commit.
+ const button=(page,name)=>page.getByRole('button',{name,exact:true});
+ async function generate(page,kind){
+  await button(page.locator('.wb-studio'),kind).click();
+  const dialog=page.getByRole('dialog',{name:'生成学习资源'});
+  await button(dialog,'生成').click();
+ }
+ await generate(again,'思维导图');
+ const beforeClose=await waitForStored(again,s=>s.personal.S001.studioTasks.some(t=>t.kind==='思维导图'&&t.run?.queued));
+ const map=beforeClose.personal.S001.studioTasks.find(t=>t.kind==='思维导图'&&t.run?.queued);
+ assert.ok(map.pendingOutline?.sourceDigest);
+ assert.equal(map.run.backend,'queue');
+ await again.close();
+ allowMap.resolve();
+ const deadline=Date.now()+30000;
+ for(;;){
+  const {rows:[job]}=await pool.query('SELECT state,output FROM teaching.studio_batches WHERE task_id=$1',[map.id]);
+  if(job.state==='completed'){
+   assert.equal(job.output.nodes.length,3);
+   break;
+  }
+  assert.ok(job.state!=='failed'&&Date.now()<deadline,JSON.stringify({job,errors}));
+  await delay(200);
+ }
+ const reopened=await open();
+ const rowFor=kind=>reopened.locator('.studio-task-row').filter({hasText:kind}).first();
+ await rowFor('思维导图').getByText(/已完成/).first().waitFor();
+ assert.ok(commands.includes('restore'));
+ const savedMap=(await readPersistedStore(reopened)).personal.S001.learningArtifacts.find(a=>a.taskId===map.id);
+ assert.equal(savedMap.studio.sourceDigest,map.pendingOutline.sourceDigest);
+ assert.deepEqual(savedMap.studio.cards.map(c=>c.parent),[null,0,1]);
+ await generate(reopened,'课件PPT');
+ await rowFor('课件PPT').getByText(/已完成/).first().waitFor();
+ const after=await waitForStored(reopened,s=>s.personal.S001.points===99&&s.personal.S001.learningArtifacts.some(a=>a.taskId===deckId));
+ assert.ok(splitReceipt);
+ assert.equal(calls.length,6);
+ assert.deepEqual(calls[5].outline,savedMap.studio.outline);
+ assert.equal(calls[5].coverage,undefined);
+ for(const id of [map.id,deckId]){
+  const finished=after.personal.S001.studioTasks.find(t=>t.id===id);
+  assert.equal(finished.status,'已完成');
+  assert.equal(finished.pendingOutline,undefined);
+  assert.equal(finished.artifactId,id);
+  assert.equal(after.personal.S001.learningArtifacts.filter(a=>a.taskId===id).length,1);
+  assert.equal(after.tokenUsage.filter(t=>t.id==='studio-cards-'+id).length,1);
+ }
+ assert.equal(after.personal.S001.learningArtifacts.find(a=>a.taskId===deckId).studio.slides.length,4);
+ assert.equal(commands.filter(op=>op==='submit').length,4);
+ assert.equal(commands.filter(op=>op==='resume').length,1);
+ assert.equal(await command(['LLEN','skill:usage:S001']),5);
+ assert.equal(await command(['GET','wallet:units:S001']),'990000');
+ assert.deepEqual(errors,[]);
+ console.log('Studio archived a map offline and reused its outline for slides despite a lost reply and split SSE receipt.');
 }finally{
  await stop();
  for(const close of cleanup.reverse())await close();

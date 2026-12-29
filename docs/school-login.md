@@ -26,7 +26,7 @@
 
 ### 新站点准备顺序
 
-1. 在隔离发布目录安装锁定依赖，构建校园版或远程教学版。先核对[部署说明](production-deployment.md)和[联合恢复](pilot-recovery.md)要求。按候选包的完整迁移目录执行教学库迁移，包括 [023 学校会话](../server/teaching/migrations/023_school_sessions.sql)及后续脚本。逐项校验迁移历史。含 029 的发布还须核对 Studio 文档账本约束和旧收据。
+1. 在隔离发布目录安装锁定依赖，构建校园版或远程教学版。先核对[部署说明](production-deployment.md)和[联合恢复](pilot-recovery.md)要求。按候选包的完整迁移目录执行教学库迁移，包括 [023 学校会话](../server/teaching/migrations/023_school_sessions.sql)及后续脚本。逐项校验迁移历史。含 029、030 的发布还须核对 [Studio 文档账本](studio-batch.md)约束、阶段索引和旧收据。
 2. 分别在对应进程的环境下按[单校登记顺序](pilot-isolation.md#首次启用)初始化独立存储。平台初次登记时不要提前导入名单。
 3. 由具备名单导入权限的操作员执行 `npm run teaching:roster -- /secure/school/roster.json`。必须提供同一签发方的**完整快照**，每次内容变化递增 `revision`。操作员需要原名单维护权限、学校和绑定核验权限，还需要维护身份映射及删除已撤销的会话。
 4. 平台运行账号沿用原教学读写、学校锁及绑定读取权限。另外授予 `teaching.school_identities` 的 SELECT 和 `teaching.school_sessions` 的 SELECT、INSERT、DELETE，以及[应急停用与同步策略的最小读权限](school-emergency.md)。操作员须按[目录协议](school-directory.md)补齐名单导入权限和审计写入授权。运行账号无需修改身份映射。钱包 Redis 7 除既有命令外需要 SET NX EX 和 GETDEL。

@@ -2,6 +2,8 @@ import {createHash} from 'node:crypto';
 import {readdir,readFile} from 'node:fs/promises';
 import type {Pool,PoolClient} from 'pg';
 import {checkAlertHistory,pilotUpgrade} from './alert-upgrade.ts';
+import {alternateStudio,checkStudioHistory,finishStudioUpgrade,prepareStudioUpgrade,studioUpgrade} from './studio-upgrade.ts';
+export {studioDocumentsReady} from './studio-upgrade.ts';
 import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
@@ -44,22 +46,8 @@ async function installedMigrations(client:PoolClient){
 }
 const matches=(file:Migration,row:Migration)=>file.version===row.version&&file.filename===row.filename&&file.digest===row.digest;
 
-// 029 names the CHECK that enables document calls. Checkpoints compare
-// constraint expressions, so a rename alone would otherwise go unnoticed.
-// A pool may reconnect to a restored database. Never cache a positive result.
-const documentRelease='029_studio_documents.sql';
-export async function studioDocumentsReady(db:Pool|PoolClient){
- const result=await db.query(`SELECT 1 FROM pg_constraint
-  WHERE conrelid=to_regclass('teaching.studio_provider_calls') AND contype='c' AND convalidated
-   AND conname='studio_provider_calls_channel_kind_check'
-   AND EXISTS (SELECT 1 FROM teaching.migrations WHERE filename=$1)`,[documentRelease]);
- return result.rowCount===1;
-}
-
 export async function verifyStudioLedger(client:PoolClient,installed?:Migration[]){
- const history=installed??await installedMigrations(client);
- if(history.some(m=>m.filename===documentRelease)&&!await studioDocumentsReady(client))
-  throw Error('Studio document ledger does not match the installed teaching release');
+ await checkStudioHistory(client,installed??await installedMigrations(client));
 }
 
 // Restoring without privileges resets PostgreSQL functions to a default
@@ -88,11 +76,12 @@ async function checkHistory(client:PoolClient,files:Migration[],installed:Migrat
   if(!file||row.version<file.version)throw Error('Unexpected teaching migration: '+row.version);
   if(row.version>file.version)throw Error('Missing earlier teaching migration: '+file.filename);
   if(matches(file,row))continue;
+  if(studioUpgrade(file,row,files)&&installed.some(m=>m.version===30))continue;
   if(!pilotUpgrade(file,row,files))throw Error('Modified teaching migration: '+file.filename);
   fromPilot=true;
  }
- const converted=installed.some(m=>m.version===20);
- if(fromPilot&&!converted&&installed.at(-1)?.version!==10)
+ const converted=installed.some(m=>m.filename==='020_alert_history_index.sql'||m.version===30);
+ if(fromPilot&&(!converted&&installed.at(-1)?.version!==10||installed.some(alternateStudio)))
   throw Error('Unexpected teaching migration after pilot 010');
  if(files.some(m=>m.version===20)&&installed.some(m=>m.version===10))
   await checkAlertHistory(client,fromPilot,converted);
@@ -121,11 +110,18 @@ export async function migrate(pool:Pool,root?:URL):Promise<void>{
     installed_at timestamptz NOT NULL DEFAULT clock_timestamp()
    )`);
   const installed=await installedMigrations(client);
-  await checkHistory(client,files,installed);
+  const previous=installed.at(-1),alerts=files[installed.length-1];
+  const convert=previous&&alerts&&studioUpgrade(alerts,previous,files);
+  if(convert){
+   // Validate every preceding entry against this release before touching 020.
+   await checkHistory(client,files,installed.slice(0,-1));
+   await prepareStudioUpgrade(client,alerts.sql);
+  }else await checkHistory(client,files,installed);
   for(const file of files.slice(installed.length)){
    const {version,filename,sql,digest}=file;
    await client.query(sql);
    await client.query('INSERT INTO teaching.migrations (version,filename,digest) VALUES ($1,$2,$3)',[version,filename,digest]);
+   if(convert&&version===30)await finishStudioUpgrade(client);
   }
   if(installed.length<files.length){
    const updated=await installedMigrations(client);
