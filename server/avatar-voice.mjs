@@ -5,6 +5,7 @@ import {dirname} from 'node:path';
 import {authenticate,redisClient,resolveVoiceModelProvider,resolveVoiceModelRate,resolveVoiceModelConfig,resolveDefaultVoiceCloneModel,reserveScript,reserveSpeechScript,releaseScript,settleScript,recoverScript,freeRecordScript} from './skill-gateway.mjs';
 import {synthesizeQwen,QwenSpeechError,qwenVoiceEnrollment,createQwenVoice} from './qwen-speech.mjs';
 import {createVoiceConfigStore} from './voice-config.mjs';
+import {gatewayAccounting,meterService} from './ai-accounting.mjs';
 
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const safeId=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,120}$/.test(v);
@@ -13,6 +14,8 @@ const avatarId=v=>Number.isSafeInteger(v)&&v>0;
 const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const rate=v=>typeof v==='string'&&/^\d{1,5}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0?Math.round(Number(v)*10000):0;
 const maxAudio=3*1024*1024;
+// Qwen allows a 30 s submission, 20 status checks and a cleanup request.
+const enrollmentTimeoutMs=30000+20*(1000+30000)+30000;
 const audioTypes=['audio/webm','audio/ogg','audio/mp4','audio/wav','audio/mpeg'];
 function wavSeconds(base64){
  const bytes=Buffer.from(base64,'base64');
@@ -53,8 +56,16 @@ function settings(env){
 }
 
 // The platform stores ownership and opaque provider references only. Recordings are sent to the configured provider.
-export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,database,configStore}={}){
+export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,database,configStore,teachingPool}={}){
  const configs=configStore||createVoiceConfigStore(env);
+ const accounting=gatewayAccounting(env,teachingPool,settleScript,freeRecordScript);
+ async function accountVoice(actor,config,id,client,run){
+  if(env.TEACHING_DATABASE_URL&&(!actor||config.modelRef&&config.modelRef.issuer!==actor.iss))
+   throw fail(403,'声音模型与当前学校不匹配。');
+  const request={action:'avatar-voice',id,modelId:config.modelRef?.id};
+  const result=await accounting.run(actor,request,client,async wallet=>({status:200,body:await run(wallet)}));
+  return result.body;
+ }
  let db=database;
  function storage(){
   if(!db){
@@ -67,25 +78,44 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   }
   return db;
  }
- async function upstream(config,path,method,payload){
-  let response;
+ async function upstream(config,path,method,payload,onCreated){
+  const clone=path==='/voices/clone';
+  // Only creation and synthesis dispatch a paid call. Enrollment polling,
+  // listing and cleanup do not consume a second allowance.
+  function invoke(run,provider,timeoutMs=90000){
+   if(method!=='POST')return run(fetcher);
+   const model=config.modelRef?.name??(clone?'voice-clone':config.eleven?'eleven_multilingual_v2':'speech');
+   return meterService(provider,model,async request=>{
+    const result=await run(request);
+    if(clone){
+     if(!voiceId(result?.voiceId))throw fail(502,'声音服务未返回有效的音色标识。');
+     // Cleanup must still know the new voice if persisting usage fails.
+     onCreated?.(result.voiceId);
+    }
+    return result;
+   },{fetcher,timeoutMs});
+  }
   let url=config.url+path,body=payload?JSON.stringify(payload):undefined;
   let headers={Authorization:'Bearer '+config.key,'Content-Type':'application/json'};
   if(config.modelRef){
    const speech=await resolveVoiceModelConfig(config.modelRef,env,redis);
    if(path==='/voices/clone'&&method==='POST'||path.startsWith('/voices/')&&method==='DELETE'){
     if(speech.protocol!=='qwen-audio-tts')throw fail(400,'当前语音模型不支持音色复刻。');
-    const source={...await resolveVoiceModelProvider(config.modelRef,env,redis),model:config.modelRef.name,fetcher};
-    try{
-     return method==='DELETE'?await qwenVoiceEnrollment({...source,action:'delete_voice',voice:decodeURIComponent(path.slice('/voices/'.length))}):
-      await createQwenVoice(source,payload.audioBase64);
-    }catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼音色复刻失败。')}
+    const source={...await resolveVoiceModelProvider(config.modelRef,env,redis),model:config.modelRef.name};
+    return invoke(async request=>{
+     try{
+      return method==='DELETE'?await qwenVoiceEnrollment({...source,fetcher:request,action:'delete_voice',voice:decodeURIComponent(path.slice('/voices/'.length))}):
+       await createQwenVoice({...source,fetcher:request},payload.audioBase64);
+     }catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼音色复刻失败。')}
+    },'bailian',enrollmentTimeoutMs);
    }
    if(path!=='/speech'||method!=='POST')throw fail(400,'当前语音模型不支持音色查询。');
    if(speech.protocol==='qwen-audio-tts'){
     const source=await resolveVoiceModelProvider(config.modelRef,env,redis);
-    try{return await synthesizeQwen({...source,model:config.modelRef.name,voice:payload.voiceId,text:payload.text,fetcher})}
-    catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼语音合成失败，请联系管理员检查服务端。')}
+    return invoke(async request=>{
+     try{return await synthesizeQwen({...source,model:config.modelRef.name,voice:payload.voiceId,text:payload.text,fetcher:request})}
+     catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼语音合成失败，请联系管理员检查服务端。')}
+    },'bailian');
    }
    const {credential,endpoint}=await resolveVoiceModelProvider(config.modelRef,env,redis);
    url=endpoint.replace(/\/$/,'')+'/audio/speech';
@@ -106,7 +136,12 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
     body=JSON.stringify({text:payload.text,model_id:'eleven_multilingual_v2'});
    }else if(method==='DELETE'){url=config.url+'/v1'+path;body=undefined}
   }
-  try{response=await fetcher(url,{method,redirect:'error',headers,body,signal:AbortSignal.timeout(90000)})}
+  const provider=config.modelRef?.provider??(config.eleven?'elevenlabs':'voice-gateway');
+  return invoke(request=>voiceResponse(request,config,path,url,method,headers,body),provider);
+ }
+ async function voiceResponse(request,config,path,url,method,headers,body){
+  let response;
+  try{response=await request(url,{method,redirect:'error',headers,body,signal:AbortSignal.timeout(90000)})}
   catch{throw fail(502,'声音服务连接失败，请稍后重试。')}
   if(method==='DELETE'&&response.status===404)return {};
   if(!response.ok)throw fail(502,'声音服务请求失败，请联系管理员检查渠道。');
@@ -242,9 +277,14 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   }
   const id=actor.sub+':'+b.requestId,receiptKey='voice:receipt:'+id,lock='voice:lock:'+id;
   const fingerprint=digest([b.action,b.avatarId,b.kind,b.id,b.name,b.text,b.mime,bytes?digest(bytes.toString('base64')):null,...(review?[voiceOwner.sub,'review']:[])]);
-  const dbCall=redis||redisClient(runtime,fetcher),old=await dbCall(['GET',receiptKey]);
-  if(old){const receipt=JSON.parse(old);if(receipt.fingerprint!==fingerprint)throw fail(409,'请求编号已使用。');
-   if(b.action==='preview')throw fail(409,'该预览已结算，请重新生成。');return receipt.result}
+  function previous(raw){
+   const receipt=JSON.parse(raw);
+   if(receipt.fingerprint!==fingerprint)throw fail(409,'请求编号已使用。');
+   if(b.action==='preview')throw fail(409,'该预览已结算，请重新生成。');
+   return receipt.result;
+  }
+  const client=redis||redisClient(runtime,fetcher),old=await client(['GET',receiptKey]);
+  if(old)return previous(old);
   const speechConfig=config.modelRef?await resolveVoiceModelConfig(config.modelRef,env,redis):null;
   const qwenModel=speechConfig?.protocol==='qwen-audio-tts',tokenSpeech=qwenModel&&b.action==='preview';
   if(qwenModel&&b.action==='clone'){
@@ -253,13 +293,18 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    if(seconds<10||seconds>31)throw fail(400,'百炼音色复刻需要 10 至 30 秒录音。');
   }
   const modelRate=config.modelRef&&!qwenModel?await resolveVoiceModelRate(config.modelRef,env,redis):null;
-  if(await dbCall(['SET',lock,'1','NX','EX',180])!=='OK')throw fail(409,'请求正在处理中。');
+  return accountVoice(actor,config,b.requestId,client,async dbCall=>{
+  const lockSeconds=qwenModel&&b.action==='clone'?enrollmentTimeoutMs/1000+60:180;
+  const holdId=id+':'+randomUUID();
+  if(await dbCall(['SET',lock,holdId,'NX','EX',lockSeconds])!=='OK')throw fail(409,'请求正在处理中。');
   let units=tokenSpeech?Math.max(1,Math.round((Buffer.byteLength(b.text||'','utf8')*Number(speechConfig.inputRate)+1024*Number(speechConfig.outputRate))*10)):
    b.action==='clone'?config.cloneRate:modelRate!==null?Math.round(modelRate*10000):config.previewRate,seconds,tokenUsage;
   const wallet='wallet:units:'+actor.sub,hold='skill:hold:'+actor.sub;
   let reserved=false,created,settling=false,result,audio;
   try{
-   const now=Date.now(),held=review?1:Number(await dbCall(['EVAL',tokenSpeech?reserveSpeechScript:reserveScript,2,wallet,hold,now,units,JSON.stringify({id,units,expires:now+180000})]));
+   const cached=await dbCall(['GET',receiptKey]);
+   if(cached)return previous(cached);
+   const now=Date.now(),held=review?1:Number(await dbCall(['EVAL',tokenSpeech?reserveSpeechScript:reserveScript,2,wallet,hold,now,units,JSON.stringify({id:holdId,units,expires:now+lockSeconds*1000})]));
    if(held===-1)throw fail(423,'当前账户已有模型任务，请稍后重试。');
    if(held!==1){
     const available=Number(await dbCall(['EVAL',recoverScript,2,wallet,hold,Date.now()]));
@@ -270,22 +315,18 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    const minute='voice:minute:'+actor.sub+':'+Math.floor(now/60000),count=Number(await dbCall(['INCR',minute]));
    if(count===1)await dbCall(['EXPIRE',minute,120]);if(count>12)throw fail(429,'请求过于频繁。');
    if(b.action==='clone'){
-    const response=await upstream(config,'/voices/clone','POST',{name:b.name.trim(),consent:true,audioBase64:bytes.toString('base64'),mime});
-   if(!voiceId(response.voiceId))throw fail(502,'声音服务未返回有效的音色标识。');
-    created=response.voiceId;const localId=randomUUID(),time=new Date().toISOString();
+    await upstream(config,'/voices/clone','POST',{name:b.name.trim(),consent:true,audioBase64:bytes.toString('base64'),mime},value=>{created=value});
+    const localId=randomUUID(),time=new Date().toISOString();
     db.prepare('INSERT INTO voices(id,owner,avatar,provider,name,created) VALUES(?,?,?,?,?,?)').run(localId,actor.sub,b.avatarId,created,b.name.trim(),time);
     result={id:localId,name:b.name.trim(),created:time,points:units/10000};
    }else{
-    let response;
+    const response=await upstream(config,'/speech','POST',{voiceId:provider,text:b.text.trim()});
     if(tokenSpeech){
-     const source=await resolveVoiceModelProvider(config.modelRef,env,redis);
-     try{response=await synthesizeQwen({...source,model:config.modelRef.name,voice:provider,text:b.text.trim(),fetcher})}
-     catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼语音合成失败，请联系管理员检查服务端。')}
      tokenUsage={inputTokens:response.inputTokens,outputTokens:response.outputTokens};
      const latest=await resolveVoiceModelConfig(config.modelRef,env,redis);
      if(JSON.stringify(latest)!==JSON.stringify(speechConfig))throw fail(409,'语音模型配置已更新，请重新试听。');
      units=Math.max(1,Math.round((tokenUsage.inputTokens*Number(speechConfig.inputRate)+tokenUsage.outputTokens*Number(speechConfig.outputRate))*10));
-    }else response=await upstream(config,'/speech','POST',{voiceId:provider,text:b.text.trim()});
+    }
     if(!['audio/wav','audio/mpeg'].includes(response.mime)||typeof response.audioBase64!=='string'||
      response.audioBase64.length>Math.ceil(10*1024*1024/3)*4)throw fail(502,'声音服务未返回有效音频。');
     const data=Buffer.from(response.audioBase64,'base64');
@@ -305,7 +346,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    settling=true;
    if(review)await dbCall(['EVAL',freeRecordScript,3,receiptKey,'voice:usage','voice:usage:'+actor.sub,receipt,entry]);
    else{
-    const settled=await dbCall(['EVAL',settleScript,5,wallet,receiptKey,'voice:usage','voice:usage:'+actor.sub,hold,units,receipt,entry,id]);
+    const settled=await dbCall(['EVAL',settleScript,5,wallet,receiptKey,'voice:usage','voice:usage:'+actor.sub,hold,units,receipt,entry,holdId]);
     if(Number(settled[0])!==1)throw fail(409,'声音任务结算失败，请核对积分流水。');
    }
    reserved=false;created=undefined;return {...result,...audio};
@@ -324,17 +365,23 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
     await upstream(config,'/voices/'+encodeURIComponent(created),'DELETE').catch(()=>{})}
    throw e;
   }finally{
-   if(reserved)await dbCall(['EVAL',releaseScript,2,wallet,hold,id]).catch(()=>{});
+   if(reserved)await dbCall(['EVAL',releaseScript,2,wallet,hold,holdId]).catch(()=>{});
    await dbCall(['DEL',lock]).catch(()=>{});
   }
+  });
  }
- async function testPreset(presetId){
+ function testVoice(actor,config,voiceId){
+  return accountVoice(actor,config,randomUUID(),redis,async()=>{
+   const audio=await upstream(config,'/speech','POST',{voiceId,text:'你好，这是平台声音库的连接测试。'});
+   if(!['audio/wav','audio/mpeg'].includes(audio.mime)||!audio.audioBase64)throw fail(502,'渠道未返回有效音频。');
+   return audio;
+  });
+ }
+ async function testPreset(presetId,actor){
   const runtime=configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
   const preset=config?.presets.find(p=>p.id===presetId);
   if(!preset)throw fail(400,'请选择已保存且启用的预制音色。');
-  const audio=await upstream(config,'/speech','POST',{voiceId:preset.providerId,text:'你好，这是平台声音库的连接测试。'});
-  if(!['audio/wav','audio/mpeg'].includes(audio.mime)||!audio.audioBase64)throw fail(502,'渠道未返回有效音频。');
-  return audio;
+  return testVoice(actor,config,preset.providerId);
  }
  async function testDraft(actor,body){
   const c=body?.config,p=c?.presets?.find(x=>x.id===body?.id);
@@ -359,9 +406,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    VOICE_PRESETS_JSON:JSON.stringify([{...p,name:typeof p.name==='string'&&p.name.trim()?p.name:'试听音色',description:''}]),VOICE_ENABLED:'true',VOICE_CLONE_ENABLED:'false',
    VOICE_CLONE_POINTS:'0',VOICE_PREVIEW_POINTS:c.provider==='model'?'0':'1'};
   const config=settings(runtime);if(!config)throw fail(503,'声音渠道配置无效。');
-  const audio=await upstream(config,'/speech','POST',{voiceId:p.providerId,text:'你好，这是平台声音库的连接测试。'});
-  if(!['audio/wav','audio/mpeg'].includes(audio.mime)||!audio.audioBase64)throw fail(502,'渠道未返回有效音频。');
-  return audio;
+  return testVoice(actor,config,p.providerId);
  }
  async function availablePresets(){
   const runtime=configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
@@ -383,5 +428,9 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   if((body.config.cloneEnabled||/^qwen-audio-3\.1-tts-flash$/i.test(ref.name))&&model.protocol!=='qwen-audio-tts')
    throw fail(400,'当前模型不支持声音复刻。');
  }
- return {handle,testPreset,testDraft,availablePresets,validateModel,close(){if(db&&!database)db.close();if(!configStore)configs.close()}};
+ return {handle,testPreset,testDraft,availablePresets,validateModel,close(){
+  if(db&&!database)db.close();
+  if(!configStore)configs.close();
+  return accounting.close();
+ }};
 }

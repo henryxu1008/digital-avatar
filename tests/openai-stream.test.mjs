@@ -65,6 +65,30 @@ test('partial answers require stop, usage and [DONE] before settlement',async()=
  }
 });
 
+test('a valid usage trailer is reported once even when the answer cannot settle',async()=>{
+ for(const [suffix,complete] of [[done,true],['',false],[bill+done,false],['data: {SECRET\n\n',false]]){
+  const observations=[];
+  const read=readOpenAIStream(response(content('SECRET')+stop+bill+suffix),{onUsage:row=>observations.push(row)});
+  if(complete)await read;
+  else await assert.rejects(read,invalid);
+  assert.deepEqual(observations,[{model:'gpt-test',service_tier:'default',usage}]);
+ }
+ const observations=[];
+ for(const trailer of [bill+done,stop+frame({choices:[],usage:{...usage,total_tokens:999}})+done]){
+  await assert.rejects(readOpenAIStream(response(content('SECRET')+trailer),{onUsage:row=>observations.push(row)}),invalid);
+ }
+ assert.deepEqual(observations,[]);
+});
+
+test('cancellation after the usage trailer retains the usage and prevents completion',async()=>{
+ const ac=new AbortController(),observations=[];
+ const read=readOpenAIStream(response(content('回答')+end),{
+  signal:ac.signal,onUsage:row=>{observations.push(row);ac.abort()},
+ });
+ await assert.rejects(read,{name:'AbortError'});
+ assert.deepEqual(observations,[{model:'gpt-test',service_tier:'default',usage}]);
+});
+
 test('malformed UTF-8, unexpected MIME and oversized content or pending SSE are rejected',async()=>{
  for(const res of [
   response(Uint8Array.of(0xfd)),new Response(content('答')+end),

@@ -78,7 +78,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
  log=recoveryLog('studio'),lifetime?:AbortSignal){
  // An old queue schema alone cannot support supplier accounting. Refuse
  // admission before reserving credits or consuming pending jobs.
- await pool.query('SELECT call_id FROM teaching.studio_provider_calls LIMIT 0');
+ await pool.query('SELECT call_id,account_key,lease_until FROM teaching.studio_provider_calls LIMIT 0');
  await pool.query('SELECT batch_key FROM teaching.studio_batches LIMIT 0');
  if(review&&!(await pool.query("SELECT 1 FROM teaching.migrations WHERE filename='012_studio_review.sql'")).rowCount)
   throw Error('Studio review requires the provider review migration');
@@ -151,7 +151,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     await verify();
     const request=studioRequest(plan,titles),index=steps.length+1;
     const lookup=()=>invoke(owner,request,verify,true);
-    const scope={iss:issuer,batchKey:id,plan,step:index};
+    const scope={iss:issuer,batchKey:id,plan,step:index,sub:owner.sub};
     let result:PrivateReceipt|undefined,recovered=false;
     if(data.pendingSince){
      const saved=await lookup();
@@ -166,7 +166,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      // the supplier call confirmed. Even an explicit retry cannot distinguish
      // that from an unpaid validated result if Redis has evicted the receipt.
      else if((await pool.query(`SELECT 1 FROM teaching.studio_provider_calls
-      WHERE iss=$1 AND batch_key=$2 AND step=$3 AND phase IN ('generation','repair')
+      WHERE iss=$1 AND channel='studio' AND batch_key=$2 AND step=$3 AND phase IN ('generation','repair')
        AND (receipt_confirmed OR outcome='validated') LIMIT 1`,[issuer,id,index])).rowCount)
       fail(409,'原回执不可用，无法排除已结算，请先核对积分用量。');
     }
@@ -410,7 +410,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
      // A job already purged before this upgrade cannot be reconstructed.
      // Existing supplier calls still prohibit a second purchase under its ID.
-     if((await client.query('SELECT 1 FROM teaching.studio_provider_calls WHERE iss=$1 AND batch_key=$2 LIMIT 1',
+     if((await client.query("SELECT 1 FROM teaching.studio_provider_calls WHERE channel='studio' AND iss=$1 AND batch_key=$2 LIMIT 1",
       [issuer,jobId])).rowCount)fail(409,'原任务已过期，请先核对积分用量。');
      const owner={iss:issuer,sub:actor.sub,role:actor.role,courseIds:[courseId]};
      const data:Task={owner,plan,digest,context,steps:[],events:[]};

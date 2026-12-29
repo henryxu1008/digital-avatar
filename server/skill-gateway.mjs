@@ -1,4 +1,5 @@
 import {courseAnswerFallback} from '../shared/homework-tutor.ts';
+import {currentAIMeter,gatewayAccounting,partialAccounting,meteredWallet,mediaInvocation,mediaJobSeconds,mediaPoll,meterService} from './ai-accounting.mjs';
 import {courseAnswerFormat,readOpenAIStream} from './openai-stream.mjs';
 import {createChatStreams,chatRequest,pending} from './chat-stream.mjs';
 import {enforceServerSafety} from './content-safety.mjs';
@@ -64,6 +65,42 @@ function mergeChatContinuation(previous,next,env,config){
  // output too, as safety matches and credentials can cross response boundaries.
  validateModelOutput(result,env,config.secret?decrypt(config.secret,env):'');
  return result;
+}
+// Store private accounting metadata alongside the text, never in the result
+// object that the gateway spreads into a receipt, a reply or the outbox.
+function savedContinuation(db,key,digest){
+ const accounting=partialAccounting();
+ let restored;
+ async function clear(){
+  await db(['DEL',key]);
+  accounting.retain();
+ }
+ async function read(){
+  const raw=await db(['GET',key]);
+  if(!raw)return;
+  let value;
+  try{value=JSON.parse(raw)}catch{/* Invalid legacy partial. */}
+  if(value?.digest!==digest||typeof value.text!=='string'||typeof value.finishReason!=='string'||
+   !Number.isSafeInteger(value.inputTokens)||value.inputTokens<0||!Number.isSafeInteger(value.outputTokens)||value.outputTokens<0||
+   !Number.isSafeInteger(value.inputTokens+value.outputTokens)||value.inputTokens+value.outputTokens===0){
+   await clear();
+   return;
+  }
+  await accounting.restore(value.accounting);
+  const {text,inputTokens,outputTokens,model,finishReason}=value;
+  restored={text,inputTokens,outputTokens,model,finishReason};
+  return restored;
+ }
+ async function save(result){
+  // A previous failed HTTP attempt may already have a later ordinal. A
+  // refresh of the unchanged prefix must retain its own original reference.
+  if(result===restored){await db(['EXPIRE',key,600]);return}
+  const {text,inputTokens,outputTokens,model}=result,reference=accounting.current();
+  const finishReason=isLengthStop(result.finishReason)?'length':result.finishReason||'stop';
+  await db(['SET',key,JSON.stringify({digest,text,inputTokens,outputTokens,model,finishReason,accounting:reference}),'EX',600]);
+  accounting.retain(reference);
+ }
+ return {read,save,clear};
 }
 async function checkChatContinuation(stream,db,holdId){
  if(!stream)return;
@@ -221,8 +258,17 @@ if raw then
 end
 return 1
 `;
+const proofArguments=`
+local marker,proof
+if string.sub(KEYS[#KEYS],1,9)=='ai:proof:' then
+ marker=table.remove(KEYS)
+ proof=table.remove(ARGV)
+end
+`;
+const saveProof="if marker then redis.call('SET',marker,proof,'EX',604800) end";
 export const settleScript=`
 -- skill-settle
+${proofArguments}
 local previous=redis.call('GET',KEYS[2])
 if previous then return {2,previous} end
 -- A stop and a final debit are ordered by Redis, even on different workers.
@@ -249,16 +295,19 @@ redis.call('DEL',KEYS[5])
 redis.call('SET',KEYS[2],ARGV[2],'EX',86400)
 redis.call('LPUSH',KEYS[3],ARGV[3])
 redis.call('LPUSH',KEYS[4],ARGV[3])
+${saveProof}
 return {1,tostring(remaining)}
 `;
 export const freeRecordScript=`
 -- skill-free-record
+${proofArguments}
 local previous=redis.call('GET',KEYS[1])
 if previous then return previous end
 if KEYS[4] and redis.call('EXISTS',KEYS[4])==1 then return '' end
 redis.call('SET',KEYS[1],ARGV[1],'EX',86400)
 redis.call('LPUSH',KEYS[2],ARGV[2])
 redis.call('LPUSH',KEYS[3],ARGV[2])
+${saveProof}
 return ARGV[1]
 `;
 const configureScript=`
@@ -620,12 +669,8 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   // splice a stored partial into another snapshot or silently send it again.
   const continuable=!assignment&&!experiment&&!tutor&&!batchStep&&!providerStreaming(config,stream);
   const resumable=continuable&&!stream;
-  const partialKey=scope+'partial:'+id;
-  let result;
-  if(resumable){
-   const partialRaw=await db(['GET',partialKey]);
-   if(partialRaw){try{const partial=JSON.parse(partialRaw);if(partial.digest===digest&&typeof partial.text==='string'&&typeof partial.finishReason==='string'&&Number.isSafeInteger(partial.inputTokens)&&Number.isSafeInteger(partial.outputTokens))result=partial;else await db(['DEL',partialKey])}catch{await db(['DEL',partialKey])}}
-  }
+  const partial=savedContinuation(db,scope+'partial:'+id,digest);
+  let result=resumable?await partial.read():undefined;
   if(result){
    const covered=courseUnits(result.inputTokens,result.outputTokens),extra=Math.max(0,covered-estimate);
    if(extra){const extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,holdId,extra,Date.now()]));if(extended!==1)throw fail(extended===-1?402:409,extended===-1?'已保存的回复需要更多积分才能继续；内容仍已保存，请补足积分后重试。':'自动续写暂存状态已失效，请重新发起生成。')}
@@ -646,7 +691,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
     try{const data=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));return !!data&&typeof data.answer==='string'&&!!data.answer.trim()&&typeof data.insufficient==='boolean'&&Array.isArray(data.citations)}catch{return false}
    };
    if(isLengthStop(result.finishReason)&&complete(result.text))result={...result,finishReason:'stop'};
-   if(resumable&&isLengthStop(result.finishReason))await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:'length'}),'EX',600]);
+   if(resumable&&isLengthStop(result.finishReason))await partial.save(result);
    const continuationPrompt='请从上一条助手消息的最后一个字符之后继续输出。上一条助手内容属于被截断的回复；只输出可直接拼接到末尾的续写，不重复已有内容，不添加新开头，不加代码围栏。保持原来的输出格式并确保结构完整闭合。';
    const continueLimit=3;
    for(let part=0;isLengthStop(result.finishReason)&&part<continueLimit;part++){
@@ -667,14 +712,14 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
     const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{stream,maxOutputTokens:maxTokens,timeoutMs:Math.min(25000,remaining),stage:(graph?'knowledge-graph':teaching?'teaching':quiz?'quiz':studio?'studio':'course-chat')+'-continuation'});
     result=mergeChatContinuation(result,next,env,config);
     if(isLengthStop(result.finishReason)&&complete(result.text))result={...result,finishReason:'stop'};
-    if(resumable)await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:isLengthStop(result.finishReason)?'length':result.finishReason}),'EX',600]);
+    if(resumable)await partial.save(result);
    }
    if(isLengthStop(result.finishReason))throw fail(502,resumable?'AI 回复较长，已自动保存续写进度，系统正在分段继续生成。':'模型回复在续写上限内未完成，本次不扣平台积分。');
   }
   // Completion describes the provider result, regardless of browser transport.
   // Other structured actions retain their existing output-specific checks.
   if(isChat&&!normalChatStop(result.finishReason)){
-   if(resumable)await db(['DEL',partialKey]);
+   if(resumable)await partial.clear();
    throw fail(502,isLengthStop(result.finishReason)?'模型回复被截断，本次不扣平台积分。':'模型未正常完成回复，本次不扣平台积分。');
   }
   if(structured){
@@ -706,13 +751,13 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
      throw fail(502,'模型已返回内容，但格式修复未完成，请减少题量或稍后重试。本次不扣平台积分。');
     }
    }
-   if(!data){rejection='format';if(resumable)await db(['DEL',partialKey]);throw fail(502,'模型已返回内容，但无法解析为自测题 JSON，本次不扣平台积分。')}
+   if(!data){rejection='format';if(resumable)await partial.clear();throw fail(502,'模型已返回内容，但无法解析为自测题 JSON，本次不扣平台积分。')}
    const issue=courseQuizValidationIssue(data,input.count,input.sources,input.avoidQuestion);
    if(issue){
     rejection=issue;
     console.warn('[course-quiz] validation failed',JSON.stringify({model:config.model,reason:issue,expectedCount:input.count,actualCount:Array.isArray(data?.questions)?data.questions.length:null}));
     const messages={'question-count':'模型返回题量与请求不一致','question-content':'模型返回的题干为空或过长','explanation':'模型未提供有效解析','options':'模型选项格式无效（需要四个不同选项）','correct-index':'模型返回的正确答案编号无效','evidence':'模型没有提供可用的原文依据','evidence-source-mismatch':'模型引用的原文依据无法在所选资料中匹配','duplicate-question':'模型返回了重复题目'};
-    await db(['DEL',partialKey]);throw fail(502,'模型已返回内容，但'+(messages[issue]||'结果校验未通过')+'，本次不扣平台积分。');
+    await partial.clear();throw fail(502,'模型已返回内容，但'+(messages[issue]||'结果校验未通过')+'，本次不扣平台积分。');
    }
    result={...result,text:JSON.stringify(data)};
   }
@@ -727,31 +772,31 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
    if(normalized&&issue==='lesson-dangling-amount'){
     const {repairSystem,repairInput,repairTokens,applyRepair}=lessonRepair(normalized,input.sources,input.mode,input.question);
     const repairEstimate=courseUnits(Buffer.byteLength(repairInput+repairSystem,'utf8')+256,repairTokens),extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,holdId,repairEstimate,Date.now()]));
-    if(extended!==1){await db(['DEL',partialKey]);throw fail(extended===-1?402:409,extended===-1?'学生资料需要自动校对，但可用积分不足；本次未扣平台积分。':'自动校对暂存状态已失效，请重新生成。')}
+    if(extended!==1){await partial.clear();throw fail(extended===-1?402:409,extended===-1?'学生资料需要自动校对，但可用积分不足；本次未扣平台积分。':'自动校对暂存状态已失效，请重新生成。')}
     try{
      const repaired=await callModel(config,repairInput,env,fetcher,undefined,repairSystem,undefined,{maxOutputTokens:repairTokens,timeoutMs:modelTimeout(deadline,60000),stage:'teaching-lesson-integrity-repair'});
      const corrected=applyRepair(repaired.text);
      normalized=corrected;issue='';result={...repaired,text:corrected,inputTokens:result.inputTokens+repaired.inputTokens,outputTokens:result.outputTokens+repaired.outputTokens};
     }catch(error){
      console.warn('[course-teaching] lesson integrity repair failed',JSON.stringify({model:config.model,reason:error?.status||error?.message||error?.name||'Error'}));
-     await db(['DEL',partialKey]);throw fail(502,'学生资料中的数值或计算说明不完整，自动校对未能确认。本次未扣平台积分，请核对后重试。');
+     await partial.clear();throw fail(502,'学生资料中的数值或计算说明不完整，自动校对未能确认。本次未扣平台积分，请核对后重试。');
     }
    }
    if(!normalized||issue||!validTeachingOutput(normalized,input.sources.length,input.mode,input.question)){
     console.warn('[course-teaching] validation failed',JSON.stringify({model:config.model,mode:input.mode,reason:normalized?issue||teachingOutputIssue(normalized,input.sources.length,input.mode,input.question):'empty-or-unparseable'}));
-    await db(['DEL',partialKey]);
+    await partial.clear();
     throw fail(502,'模型回复格式无法识别，请调整指令后重试。本次不扣平台积分。');
    }
    result={...result,text:normalized};
   }
-  if(graph){const issue=knowledgeGraphIssue(result.text,input.sources);if(issue){await db(['DEL',partialKey]);throw fail(502,'模型已返回内容，但知识图谱结构校验未通过，本次不扣平台积分。请重试。')}}
+  if(graph){const issue=knowledgeGraphIssue(result.text,input.sources);if(issue){await partial.clear();throw fail(502,'模型已返回内容，但知识图谱结构校验未通过，本次不扣平台积分。请重试。')}}
   if(studio){
    const issue=studioCardsIssue(result.text,input.sources,input.kind,cardCount);
    if(issue){
     rejection=issue;
     console.warn('[course-studio] validation failed',JSON.stringify({model:config.model,kind:input.kind,reason:issue}));
     const messages={format:'模型未按要求返回完整的问题、答案和资料出处','json':'模型返回内容不是可解析的 JSON', 'cards-missing':'模型没有返回卡片列表','card-count':input.kind==='记忆闪卡'?`闪卡数量与所选的 ${cardCount} 张不一致`:'卡片数量不在 4–10 张范围内',heading:'卡片标题格式无效', 'card-text':'卡片正文为空或过长',evidence:'卡片缺少有效原文依据','evidence-source-mismatch':'原文依据与所选资料无法匹配','map-parent':'思维导图层级格式无效','duplicate-heading':'卡片标题重复'};
-    await db(['DEL',partialKey]);throw fail(502,'模型已返回内容，但'+(messages[issue]||'学习资源校验未通过')+'，本次不扣平台积分。');
+    await partial.clear();throw fail(502,'模型已返回内容，但'+(messages[issue]||'学习资源校验未通过')+'，本次不扣平台积分。');
    }
   }
   if(batchStep){
@@ -783,7 +828,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
    (answer.basis!==undefined&&!['materials','general','mixed','out'].includes(answer.basis))||
    (!answer.insufficient&&!answer.citations.length&&!['general','out'].includes(answer.basis))||
    (['materials','mixed'].includes(answer.basis)&&!answer.citations.length)))
-   {await db(['DEL',partialKey]);throw fail(502,'模型未返回有效课程答疑，本次不扣平台积分。')}
+   {await partial.clear();throw fail(502,'模型未返回有效课程答疑，本次不扣平台积分。')}
   if(tutor){
    const fallback=courseAnswerFallback(answer.basis,answer.insufficient);
    if(fallback)answer={answer:fallback,basis:answer.basis,citations:[],insufficient:answer.basis!=='out'};
@@ -818,7 +863,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   if(settled[1]==='cancelled')throw fail(409,'生成已停止，本次不扣平台积分。');
   if(Number(settled[0])===0&&settled[1]==='changed')throw fail(409,'考点记录已更新，请核对原任务。本次不扣积分。');
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
-  if(resumable)await db(['DEL',partialKey]);
+  if(resumable)await partial.clear();
   await verifyReview?.();
   if(chat){
    const saved=await chat.open(actor,b.courseId,b.id,digest);
@@ -860,18 +905,19 @@ async function managedBailianMedia(b,actor,env,db,fetcher){
  const raw=await db(['GET',bailianMediaIndex(actor.iss)]),model=raw&&JSON.parse(raw).find(m=>m.id===b.modelId&&m.task===b.task);
  if(!model)throw fail(403,'百炼媒体模型未发布。');
  const id=actor.sub+':'+b.id,jobKey='bailian-media:job:'+id,receiptKey='bailian-media:receipt:'+id,lock='bailian-media:lock:'+id;
- const old=await db(['GET',receiptKey]);
- if(old){
-  const receipt=JSON.parse(old);
-  if(receipt.modelId!==b.modelId||receipt.task!==b.task||
-   b.operation==='start'&&receipt.fingerprint!==hash(JSON.stringify([b.modelId,b.task,b.prompt,b.units])).toString('hex'))
-   throw fail(409,'请求编号已使用。');
-  return receipt.response;
- }
- if(await db(['SET',lock,'1','NX','EX',120])!=='OK')throw fail(409,'媒体请求处理中，请稍后查询。');
+ // Both the provider request and the optional download can take 90 seconds.
+ if(await db(['SET',lock,'1','NX','EX',210])!=='OK')throw fail(409,'媒体请求处理中，请稍后查询。');
  const wallet='wallet:units:'+actor.sub,hold='skill:hold:'+actor.sub;
- let reserved=false;
+ let reserved=false,holdId;
  try{
+  const old=await db(['GET',receiptKey]);
+  if(old){
+   const receipt=JSON.parse(old);
+   if(receipt.modelId!==b.modelId||receipt.task!==b.task||
+    b.operation==='start'&&receipt.fingerprint!==hash(JSON.stringify([b.modelId,b.task,b.prompt,b.units])).toString('hex'))
+    throw fail(409,'请求编号已使用。');
+   return receipt.response;
+  }
   const saved=await db(['GET',jobKey]),job=saved?JSON.parse(saved):null;
   if(b.operation==='start'){
    if(typeof b.prompt!=='string'||!b.prompt.trim()||b.prompt.length>2000||!Number.isInteger(b.units)||
@@ -881,25 +927,42 @@ async function managedBailianMedia(b,actor,env,db,fetcher){
    if(job){if(job.fingerprint!==fingerprint)throw fail(409,'请求编号已使用。');return {pending:true}}
    const units=Math.round(Number(model.rate)*10000*b.units),now=Date.now();
    if(!admin){
-    const held=Number(await db(['EVAL',reserveScript,2,wallet,hold,now,units,JSON.stringify({id,units,expires:now+1200000})]));
+    holdId=id+':'+randomBytes(16).toString('hex');
+    const held=Number(await db(['EVAL',reserveScript,2,wallet,hold,now,units,JSON.stringify({id:holdId,units,expires:now+mediaJobSeconds*1000})]));
     if(held!==1)throw fail(held===-1?423:402,held===-1?'账户已有模型任务。':'积分不足。');
     reserved=true;
    }
    const provider=await resolveVoiceModelProvider({...model,issuer:actor.iss},env,db);
-   const result=await startBailianMedia({...provider,model:model.name,task:b.task,prompt:b.prompt,units:b.units,fetcher});
+   const result=await meterService('bailian',model.name,
+    request=>startBailianMedia({...provider,model:model.name,task:b.task,prompt:b.prompt,units:b.units,fetcher:request}),
+    {fetcher,asyncMedia:b.task==='video-generation'});
    if(result.taskId){
-    await db(['SET',jobKey,JSON.stringify({taskId:result.taskId,units:b.units,fingerprint,rate:model.rate,modelId:b.modelId,task:b.task}), 'EX',1200]);
+    await db(['SET',jobKey,JSON.stringify({taskId:result.taskId,invocation:mediaInvocation(),holdId,units:b.units,fingerprint,rate:model.rate,modelId:b.modelId,task:b.task}), 'EX',mediaJobSeconds]);
     reserved=false;return {pending:true};
    }
    return await finish(result,model,b.units);
   }
   if(b.operation!=='poll'||!job)throw fail(404,'媒体任务不存在或已过期。');
   if(job.modelId!==b.modelId||job.task!==b.task)throw fail(409,'媒体任务与模型不匹配。');
-  reserved=!admin;
+  holdId=job.holdId??id;
   const provider=await resolveVoiceModelProvider({...model,issuer:actor.iss},env,db);
-  const result=await pollBailianMedia({...provider,taskId:job.taskId,units:job.units,fetcher});
-  if(result.pending){reserved=false;return {pending:true}}
-  if(job.rate!==model.rate)throw fail(409,'媒体费率已变更，请核对供应商费用。');
+  const poll=mediaPoll(job.invocation,fetcher);
+  let result;
+  try{result=await pollBailianMedia({...provider,taskId:job.taskId,units:job.units,fetcher:poll.fetcher})}
+  catch(error){
+   if(await poll.failed()){
+    reserved=!admin;
+    await db(['DEL',jobKey]);
+   }
+   throw error;
+  }
+  if(result.pending)return {pending:true};
+  await poll.complete(job.rate!==model.rate);
+  reserved=!admin;
+  if(job.rate!==model.rate){
+   await db(['DEL',jobKey]);
+   throw fail(409,'媒体费率已变更，请核对供应商费用。');
+  }
   return await finish(result,model,job.units);
   async function finish(result,m,maxUnits){
    if(!result.media||!Number.isInteger(result.units)||result.units<1||result.units>maxUnits)throw fail(502,'媒体结果无效。');
@@ -909,7 +972,7 @@ async function managedBailianMedia(b,actor,env,db,fetcher){
     fingerprint:job?.fingerprint||hash(JSON.stringify([b.modelId,b.task,b.prompt,b.units])).toString('hex'),response});
    if(admin)await db(['EVAL',freeRecordScript,3,receiptKey,'skill:usage','skill:usage:'+actor.sub,receipt,entry]);
    else{
-    const settled=await db(['EVAL',settleScript,5,wallet,receiptKey,'skill:usage','skill:usage:'+actor.sub,hold,units,receipt,entry,id]);
+    const settled=await db(['EVAL',settleScript,5,wallet,receiptKey,'skill:usage','skill:usage:'+actor.sub,hold,units,receipt,entry,holdId]);
     if(Number(settled[0])!==1)throw fail(402,'媒体结算失败，请核对积分。');
     reserved=false;
    }
@@ -917,7 +980,7 @@ async function managedBailianMedia(b,actor,env,db,fetcher){
   }
  }catch(e){if(e.status)throw e;throw fail(502,e.message||'百炼媒体调用失败。')}
  finally{
-  if(reserved)await db(['EVAL',releaseScript,2,wallet,hold,id]).catch(()=>{});
+  if(reserved)await db(['EVAL',releaseScript,2,wallet,hold,holdId]).catch(()=>{});
   await db(['DEL',lock]).catch(()=>{});
  }
 }
@@ -1008,8 +1071,10 @@ async function managedQwenSpeech(b,actor,env,db,fetcher){
    reserved=true;
   }
   const source=await resolveVoiceModelProvider({...model,issuer:actor.iss},env,db);
-  let audio;try{audio=await synthesizeQwen({...source,model:model.name,voice:model.voice,text:b.text.trim(),fetcher})}
-  catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼语音合成失败，请联系管理员检查服务端。')}
+  const audio=await meterService('bailian',model.name,async request=>{
+   try{return await synthesizeQwen({...source,model:model.name,voice:model.voice,text:b.text.trim(),fetcher:request})}
+   catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼语音合成失败，请联系管理员检查服务端。')}
+  },{fetcher});
   const latest=await db(['GET',speechIndex(actor.iss)]);
   if(latest!==raw)throw fail(409,'语音模型配置已变更，请核对供应商费用后重试。');
   const units=cost(audio.inputTokens,audio.outputTokens);
@@ -1120,9 +1185,8 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
   const lastQuestion=b.messages.at(-1).content.trim();
   const quickAvatarReply=avatarTest&&((lastQuestion.length<=120&&
    /^(你好[！!。\s]*$|介绍你的主要能力[。！!？?]*$|举一个相关案例[。！!？?]*$|请?简单(解释|介绍|说明)[^\n]*$)/.test(lastQuestion))||exactKnowledgeRender);
-  let result;
-  const partialRaw=!stream&&await db(['GET',partialKey]);
-  if(partialRaw){try{const partial=JSON.parse(partialRaw);if(partial.digest===digest&&typeof partial.text==='string'&&partial.finishReason==='length'&&Number.isSafeInteger(partial.inputTokens)&&Number.isSafeInteger(partial.outputTokens))result=partial;else await db(['DEL',partialKey])}catch{await db(['DEL',partialKey])}}
+  const partial=savedContinuation(db,partialKey,digest);
+  let result=stream?undefined:await partial.read();
   if(result&&!review){
    const covered=unitsFor(result.inputTokens,result.outputTokens),extra=Math.max(0,covered-estimate);
    if(extra){const extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,holdId,extra,Date.now()]));if(extended!==1)throw fail(extended===-1?402:409,extended===-1?'已保存的回复需要更多积分才能继续；内容仍已保存，请补足积分后重试。':'自动续写暂存状态已失效，请重新发起生成。')}
@@ -1130,7 +1194,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
   if(!result)result=await callModel(config,'',env,fetcher,undefined,system,b.messages,{stream,quickAvatarReply,maxOutputTokens:maxTokens,timeoutMs:modelTimeout(deadline,90000),stage:'general-chat'});
   if(!providerStreaming(config,stream)){
 
-  if(!stream&&isLengthStop(result.finishReason))await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:'length'}),'EX',600]);
+  if(!stream&&isLengthStop(result.finishReason))await partial.save(result);
   const continuationPrompt='请从上一条助手回复的最后一个字符之后继续输出。只输出可直接拼接到末尾的续写，不重复已有内容，不添加新开头或总结。保持原来的语言和格式，直到完整回答结束。';
   for(let part=0;isLengthStop(result.finishReason)&&part<3;part++){
    let remaining=deadline-Date.now();if(remaining<1000)break;
@@ -1154,12 +1218,12 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
    remaining=deadline-Date.now();if(remaining<1000)break;
    const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{stream,quickAvatarReply,maxOutputTokens:maxTokens,timeoutMs:Math.min(25000,remaining),stage:'general-chat-continuation'});
    result=mergeChatContinuation(result,next,env,config);
-   if(!stream)await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:isLengthStop(result.finishReason)?'length':result.finishReason}),'EX',600]);
+   if(!stream)await partial.save(result);
   }
   if(isLengthStop(result.finishReason))throw fail(502,stream?'模型回复在续写上限内未完成，本次不扣平台积分。':'AI 回复较长，已自动保存续写进度，系统正在分段继续生成。');
   }
   if(!normalChatStop(result.finishReason)){
-   if(!stream)await db(['DEL',partialKey]);
+   if(!stream)await partial.clear();
    throw fail(502,'模型未正常完成回复，本次不扣平台积分。');
   }
   const requestMs=Date.now()-modelStarted;
@@ -1178,7 +1242,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
   if(review){
    const value=await db(['EVAL',freeRecordScript,keys.length,...keys,JSON.stringify(receipt),entry]);
    if(value==='')throw fail(409,'生成已停止，本次不扣平台积分。');
-   if(!stream)await db(['DEL',partialKey]);
+   if(!stream)await partial.clear();
    return saved(value);
   }
   const settled=await db(['EVAL',settleScript,keys.length,...keys,units,JSON.stringify(receipt),entry,holdId]);
@@ -1186,7 +1250,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
   // Successful settlement already removes the reservation atomically.
   if(Number(settled[0])===1)reserved=false;
-  if(!stream&&Number(settled[0])===1)await db(['DEL',partialKey]);
+  if(!stream&&Number(settled[0])===1)await partial.clear();
   return Number(settled[0])===2?saved(settled[1]):receipt;
  }finally{
   if(reserved)await db(['EVAL',releaseScript,2,wallet,holdKey,holdId]).catch(()=>{});
@@ -1322,22 +1386,22 @@ async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
   if(await db(['SET',lockKey,'1','NX','EX',180])!=='OK')throw fail(409,'请求正在处理中。');
   try{
    onModel?.(p.name);
-   let result;const partialRaw=await db(['GET',partialKey]);
-   if(partialRaw){try{const partial=JSON.parse(partialRaw);if(partial.digest===digest&&typeof partial.text==='string'&&partial.finishReason==='length'&&Number.isSafeInteger(partial.inputTokens)&&Number.isSafeInteger(partial.outputTokens))result=partial;else await db(['DEL',partialKey])}catch{await db(['DEL',partialKey])}}
+   const partial=savedContinuation(db,partialKey,digest);
+   let result=await partial.read();
    if(!result)result=await callModel({...p,endpoint,model:b.model},b.input,env,fetcher,{system:b.system,credential},undefined,undefined,{maxOutputTokens:4096,timeoutMs:modelTimeout(deadline,90000),stage:'provider-chat'});
 
-   if(isLengthStop(result.finishReason))await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,finishReason:'length'}),'EX',600]);
+   if(isLengthStop(result.finishReason))await partial.save(result);
    for(let part=0;isLengthStop(result.finishReason)&&part<3;part++){
     const turns=[{role:'user',content:b.input},{role:'assistant',content:result.text},{role:'user',content:'请从上一条助手回复的最后一个字符之后继续输出，只续写未完成的部分，不重复已有内容，不添加新开头或总结。'}];
     const remaining=deadline-Date.now();if(remaining<1000)break;
-    const next=await callModel({...p,endpoint,model:b.model},'',env,fetcher,{system:b.system+'\n本轮是上一回复的自动续写，只续写未完成部分。',credential},turns,undefined,{maxOutputTokens:4096,timeoutMs:Math.min(25000,remaining),stage:'provider-chat-continuation'});
+    const next=await callModel({...p,endpoint,model:b.model},'',env,fetcher,{system:b.system+'\n本轮是上一回复的自动续写，只续写未完成部分。',credential},undefined,turns,{maxOutputTokens:4096,timeoutMs:Math.min(25000,remaining),stage:'provider-chat-continuation'});
     result={...next,text:mergeTeachingContinuation(result.text,next.text),inputTokens:result.inputTokens+next.inputTokens,outputTokens:result.outputTokens+next.outputTokens};
-    await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,finishReason:isLengthStop(result.finishReason)?'length':result.finishReason}),'EX',600]);
+    await partial.save(result);
    }
    if(isLengthStop(result.finishReason))throw fail(502,'AI 回复较长，已自动保存续写进度，系统正在分段继续生成。');
    if(result.text.includes(credential))throw fail(502,'模型响应包含敏感信息。');
    const output={text:result.text,model:b.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens};
-   await db(['SET',receiptKey,JSON.stringify({digest,result:output}),'EX',86400]);await db(['DEL',partialKey]);return output;
+   await db(['SET',receiptKey,JSON.stringify({digest,result:output}),'EX',86400]);await partial.clear();return output;
   }finally{await db(['DEL',lockKey]).catch(()=>{})}
  }
  if(b.action!=='provider-list')throw fail(400,'不支持的供应商操作。');
@@ -1367,84 +1431,115 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
  const key=provider?provider.credential:c.secret?decrypt(c.secret,env):'';
  const headers={'Content-Type':'application/json'},messages=[{role:'system',content:system},...(turns||[{role:'user',content:request}])];
  const traceId=randomBytes(4).toString('hex'),startedAt=Date.now();
+ const meter=options.meter??currentAIMeter(),timeoutMs=options.timeoutMs||90000;
+ const maxOutputTokens=options.maxOutputTokens||(provider&&c.kind!=='ollama'?4096:1024);
  let url=c.kind==='cloud-compatible'?compatibleModelBase(c.endpoint):c.endpoint,body;
  if(c.kind==='anthropic'){
   url+='/messages';headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';
-  body={model:c.model,max_tokens:options.maxOutputTokens||(provider?4096:1024),system,messages:messages.slice(1)};
+  body={model:c.model,max_tokens:maxOutputTokens,system,messages:messages.slice(1)};
  }else if(c.kind==='gemini'){
   url+='/models/'+encodeURIComponent(c.model)+':generateContent';headers['x-goog-api-key']=key;
-  body={systemInstruction:{parts:[{text:system}]},contents:messages.slice(1).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),generationConfig:{maxOutputTokens:options.maxOutputTokens||(provider?4096:1024)}};
+  body={systemInstruction:{parts:[{text:system}]},contents:messages.slice(1).map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]})),generationConfig:{maxOutputTokens}};
  }else if(c.kind==='ollama'){
   url+='/api/chat';if(key)headers.Authorization='Bearer '+key;
-  body={model:c.model,messages,stream:false,options:{num_predict:options.maxOutputTokens||1024}};
+  body={model:c.model,messages,stream:false,options:{num_predict:maxOutputTokens}};
  }else{
   url+='/chat/completions';if(key)headers.Authorization='Bearer '+key;
   body={model:c.model,messages,stream:false};
   if(providerStreaming(c,options.stream)){
    body.stream=true;body.stream_options={include_usage:true};
   }
-  if(!provider||options.maxOutputTokens){
+  if(meter||!provider||options.maxOutputTokens){
    // The OpenAI endpoint uses the completion budget, including reasoning.
    // Other compatible APIs (including local servers) can require max_tokens.
    const limit=isOpenAI(c)?'max_completion_tokens':'max_tokens';
-   body[limit]=options.maxOutputTokens||1024;
+   body[limit]=maxOutputTokens;
   }
   if(options.responseFormat)body.response_format=options.responseFormat;
   if(c.model.toLowerCase().includes('qwen')&&(options.quickAvatarReply||options.quickCourseQuiz))body.enable_thinking=false;
  }
- let res;
+ let res,b;
  const host=new URL(url).hostname;
- const payload=JSON.stringify(body),meter=options.meter;
+ const payload=JSON.stringify(body);
+ options.stream?.signal.throwIfAborted();
  if(meter){
   const known=providers.find(p=>p.kind===c.kind&&p.endpoint===c.endpoint);
-  const callId=await meter.start({model:c.model,provider:isOpenAI(c)?'openai':known?.name||c.kind,
-   phase:options.stage==='format-repair'?'repair':'generation'});
+  const remote=['local-compatible','ollama'].includes(c.kind)&&!['localhost','127.0.0.1','[::1]'].includes(host);
+  const callId=await meter.start({model:c.model,provider:remote?'remote-compatible':isOpenAI(c)?'openai':known?.name||c.kind,
+   phase:options.stage?.endsWith('-repair')?'repair':options.stage?.endsWith('-continuation')?'continuation':'generation',
+   payloadBytes:Buffer.byteLength(payload),maxOutputTokens,timeoutMs});
   // OpenAI can use this random per-call ID to investigate missing replies.
   if(isOpenAI(c))headers['X-Client-Request-Id']=callId;
  }
- console.info('[model-gateway] request started',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation'}));
- const timeout=AbortSignal.timeout(options.timeoutMs||90000);
- const signal=options.stream?AbortSignal.any([timeout,options.stream.signal]):timeout;
- try{signal.throwIfAborted();res=await fetcher(url,{method:'POST',headers,body:payload,redirect:'error',signal})}
- catch(e){
-  options.stream?.signal.throwIfAborted();
-  await meter?.observe({outcome:'network'});
-  console.warn('[model-gateway] request failed',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation',elapsedMs:Date.now()-startedAt,reason:e?.name||'Error'}));
-  throw fail(502,e?.name==='TimeoutError'?`模型服务请求超时，${Math.round((options.timeoutMs||90000)/1000)} 秒内未完成响应，请稍后重试，本次不扣平台积分。`:'模型服务连接失败，请检查服务端网络和供应商地址，本次不扣平台积分。')
+ const observation={outcome:'network'};
+ function captureUsage(data){
+  const meta=data.usageMetadata,usage=data.usage;
+  const count=n=>Number.isSafeInteger(n)&&n>=0;
+  const input=c.kind==='anthropic'?usage?.input_tokens:c.kind==='gemini'?meta?.promptTokenCount:c.kind==='ollama'?data.prompt_eval_count:usage?.prompt_tokens;
+  const output=c.kind==='anthropic'?usage?.output_tokens:c.kind==='gemini'?
+   (count(meta?.candidatesTokenCount)&&count(meta.thoughtsTokenCount??0)?meta.candidatesTokenCount+(meta.thoughtsTokenCount??0):undefined):
+   c.kind==='ollama'?data.eval_count:usage?.completion_tokens;
+  // Contradictory counts cannot safely determine a charge or release a budget hold.
+  if(!count(input)||!count(output)||!count(input+output)||input+output===0||
+     (usage?.total_tokens!==undefined&&usage.total_tokens!==input+output))return;
+  observation.input=input;
+  observation.output=output;
+  if(typeof data.model==='string'&&(!key||!data.model.includes(key)))observation.model=data.model;
+  if(typeof data.service_tier==='string'&&(!key||!data.service_tier.includes(key)))observation.tier=data.service_tier;
+  const cached=usage?.prompt_tokens_details?.cached_tokens,reasoning=usage?.completion_tokens_details?.reasoning_tokens;
+  if(count(cached)&&cached<=input)observation.cached=cached;
+  if(count(reasoning)&&reasoning<=output)observation.reasoning=reasoning;
  }
- console.info('[model-gateway] response received',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation',status:res.status,elapsedMs:Date.now()-startedAt}));
- const httpError=()=>fail(502,'模型服务请求失败（HTTP '+res.status+'）。');
- if(!res.ok&&!meter)throw httpError();
- let b;
- if(body.stream){
-  try{b=await readOpenAIStream(res,{onDelta:options.stream.onDelta,course:options.course,env,key,signal})}
-  catch(e){options.stream.signal.throwIfAborted();if(e.status)throw e;throw fail(502,'模型流式响应中断或数据不完整，本次不扣平台积分。')}
- }else try{b=await res.json()??{}}catch(e){
-  options.stream?.signal.throwIfAborted();
-  await meter?.observe({outcome:res.ok?'invalid-response':'http-error',status:res.status});
+ try{
+  console.info('[model-gateway] request started',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation'}));
+  const timeout=AbortSignal.timeout(timeoutMs);
+  const signal=options.stream?AbortSignal.any([timeout,options.stream.signal]):timeout;
+  try{signal.throwIfAborted();res=await fetcher(url,{method:'POST',headers,body:payload,redirect:'error',signal})}
+  catch(e){
+   options.stream?.signal.throwIfAborted();
+   const timedOut=e?.name==='TimeoutError';
+   console.warn('[model-gateway] request failed',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation',elapsedMs:Date.now()-startedAt,reason:timedOut?'TimeoutError':'network'}));
+   throw fail(502,timedOut?'模型服务请求超时，'+Math.round(timeoutMs/1000)+' 秒内未完成响应，请稍后重试，本次不扣平台积分。':'模型服务连接失败，请检查服务端网络和供应商地址，本次不扣平台积分。');
+  }
+  observation.status=res.status;
+  observation.outcome=res.ok?'invalid-response':'http-error';
+  console.info('[model-gateway] response received',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation',status:res.status,elapsedMs:Date.now()-startedAt}));
+  const httpError=()=>fail(502,'模型服务请求失败（HTTP '+res.status+'）。');
+  if(!res.ok&&!meter)throw httpError();
+  if(body.stream&&res.ok){
+   try{b=await readOpenAIStream(res,{onDelta:options.stream.onDelta,onUsage:captureUsage,course:options.course,env,key,signal})}
+   catch(e){options.stream.signal.throwIfAborted();if(e.status)throw e;throw fail(502,'模型流式响应中断或数据不完整，本次不扣平台积分。')}
+  }else{
+   try{b=await res.json()??{}}catch{
+    options.stream?.signal.throwIfAborted();
+    if(!res.ok)throw httpError();
+    console.warn('[model-gateway] invalid response body',JSON.stringify({traceId}));
+    throw fail(502,'模型服务未返回有效数据，本次不扣平台积分。');
+   }
+   captureUsage(b);
+  }
   if(!res.ok)throw httpError();
-  console.warn('[model-gateway] invalid response body',JSON.stringify({traceId,reason:e?.name||'Error'}));
-  throw fail(502,'模型服务未返回有效数据，本次不扣平台积分。');
+  options.stream?.signal.throwIfAborted();
+  if(b.error)throw fail(502,'模型服务返回错误，本次不扣平台积分。');
+  if(observation.input!==undefined)observation.outcome='received';
+ }finally{
+  // One supplier observation per dispatch, including an interrupted stream
+  // with a usage trailer. The wallet still needs a valid, complete answer.
+  await meter?.observe(observation);
  }
- // Capture usage before safety checks, parsing, validation and settlement.
- const inputTokens=c.kind==='anthropic'?b.usage?.input_tokens:c.kind==='gemini'?b.usageMetadata?.promptTokenCount:c.kind==='ollama'?b.prompt_eval_count:b.usage?.prompt_tokens;
- const outputTokens=c.kind==='anthropic'?b.usage?.output_tokens:c.kind==='gemini'?(Number.isSafeInteger(b.usageMetadata?.candidatesTokenCount)?b.usageMetadata.candidatesTokenCount+(b.usageMetadata.thoughtsTokenCount||0):undefined):c.kind==='ollama'?b.eval_count:b.usage?.completion_tokens;
- await meter?.observe({outcome:res.ok?'received':'http-error',status:res.status,model:b.model,tier:b.service_tier,
-  input:inputTokens,output:outputTokens,cached:b.usage?.prompt_tokens_details?.cached_tokens,
-  reasoning:b.usage?.completion_tokens_details?.reasoning_tokens});
- if(!res.ok)throw httpError();
+ const {input:inputTokens,output:outputTokens}=observation;
  const text=c.kind==='anthropic'?b.content?.filter(x=>x.type==='text').map(x=>x.text).join(''):
   c.kind==='gemini'?b.candidates?.[0]?.content?.parts?.filter(x=>!x.thought).map(x=>x.text||'').join(''):
   c.kind==='ollama'?b.message?.content:b.choices?.[0]?.message?.content;
  validateModelOutput({text,inputTokens,outputTokens},env,key,['cloud-compatible','local-compatible'].includes(c.kind)?b.usage?.total_tokens:undefined);
  let finishReason=c.kind==='anthropic'?b.stop_reason:c.kind==='gemini'?b.candidates?.[0]?.finishReason:c.kind==='ollama'?b.done_reason:b.choices?.[0]?.finish_reason;
- const outputLimit=options.maxOutputTokens||(provider?4096:1024);
- if(!finishReason&&outputTokens>=Math.floor(outputLimit*.98))finishReason='length';
+ if(!finishReason&&outputTokens>=Math.floor(maxOutputTokens*.98))finishReason='length';
  return {text,inputTokens,outputTokens,model:c.model,...(finishReason?{finishReason}:{})};
 }
 // Authentication, configuration and wallet storage are server-side. No provider key is returned.
-export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
+export function createSkillGateway({env=process.env,fetcher=fetch,redis,teachingPool}={}){
  let memory,closing,notifyIdle,active=0;
+ const accounting=gatewayAccounting(env,teachingPool,settleScript,freeRecordScript);
  const chatStreams=createChatStreams();
  async function handle(req){
   const deadline=Date.now()+(req.body?.action==='memory'?memoryGatewayTimeoutMs:gatewayContinuationMs);
@@ -1468,8 +1563,9 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
    if(req.method==='OPTIONS')return reply(204,null);
    const request=req.method==='POST'?chatRequest(req.body):null;
    const visitorAction=['market-ai-chat','course-ai-available'].includes(request?.action);
-   const actor=authenticate(req,env,{allowVisitor:visitorAction}),db=redis||redisClient(env,fetcher);
+   const actor=authenticate(req,env,{allowVisitor:visitorAction});
    if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
+   return await accounting.run(actor,request,redis||redisClient(env,fetcher),async db=>{
    if(req.body?.assignment!==undefined){
     const b=req.body,lookup=b.action==='course-ai-teaching-receipt';
     if(!lookup&&b.action!=='course-ai-teaching'||b.experiment!==undefined||(lookup?b.input:b.digest)!==undefined)
@@ -1556,7 +1652,11 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
     const total=Number(await db(['LLEN',key])),pages=Math.max(1,Math.ceil(total/15));
     const page=Math.min(b.page||1,pages),start=(page-1)*15;
     const rows=await db(['LRANGE',key,start,start+14]);
-    return reply(200,{usage:(rows||[]).map(x=>JSON.parse(x)),total,page,pages});
+    const usage=(rows||[]).map(x=>{
+     const {aiInvocation,...entry}=JSON.parse(x);
+     return entry;
+    });
+    return reply(200,{usage,total,page,pages});
    }
    if(b.action==='config-history'){
     if(!admin(actor))throw fail(403,'无技能管理权限。');
@@ -1635,16 +1735,15 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
     if(Number(counter)===1)await db(['EXPIRE','skill:minute:'+actor.sub+':'+Math.floor(Date.now()/60000),120]);
     if(Number(counter)>20)throw fail(429,'请求过于频繁，请稍后再试。');
     req.onModel?.();
-    let result;
-    const partialRaw=await db(['GET',partialKey]);
-    if(partialRaw){try{const partial=JSON.parse(partialRaw);if(partial.digest===digest&&typeof partial.text==='string'&&partial.finishReason==='length'&&Number.isSafeInteger(partial.inputTokens)&&Number.isSafeInteger(partial.outputTokens))result=partial;else await db(['DEL',partialKey])}catch{await db(['DEL',partialKey])}}
+    const partial=savedContinuation(db,partialKey,digest);
+    let result=await partial.read();
     if(result&&!free){
      const covered=costUnits(config,result.inputTokens,result.outputTokens),extra=Math.max(0,covered-estimatedUnits(config,b.request.trim()));
      if(extra){const extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,id,extra,Date.now()]));if(extended!==1)throw fail(extended===-1?402:409,extended===-1?'已保存的技能草稿需要更多积分才能继续；内容仍已保存，请补足积分后重试。':'技能草稿续写状态已失效，请重新生成。')}
     }
     if(!result)result=await callModel(config,b.request.trim(),env,fetcher,undefined,undefined,undefined,{maxOutputTokens:4096,timeoutMs:modelTimeout(deadline,90000),stage:'skill-generation'});
 
-    if(isLengthStop(result.finishReason))await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:'length'}),'EX',600]);
+    if(isLengthStop(result.finishReason))await partial.save(result);
     const continuationPrompt='请从上一条助手消息的最后一个字符之后继续输出。只输出可直接拼接到末尾的 JSON 续写，不重复已生成内容，不添加解释或代码围栏，并确保 JSON 对象完整闭合。';
     for(let part=0;isLengthStop(result.finishReason)&&part<3;part++){
      const turns=[{role:'user',content:b.request.trim()},{role:'assistant',content:result.text},{role:'user',content:continuationPrompt}];
@@ -1653,14 +1752,14 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
      const remaining=deadline-Date.now();if(remaining<1000)break;
      const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{maxOutputTokens:4096,timeoutMs:Math.min(25000,remaining),stage:'skill-continuation'});
      result={...next,text:mergeTeachingContinuation(result.text,next.text),inputTokens:result.inputTokens+next.inputTokens,outputTokens:result.outputTokens+next.outputTokens};
-     await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:isLengthStop(result.finishReason)?'length':result.finishReason}),'EX',600]);
+     await partial.save(result);
     }
     if(isLengthStop(result.finishReason))throw fail(502,'AI 回复较长，已自动保存续写进度，系统正在分段继续生成。');
     let draft;
     try{draft=JSON.parse(result.text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))}catch{}
     if(!draft||!['name','description','instruction'].every(k=>typeof draft[k]==='string'&&draft[k].trim())||
      draft.name.trim().length>80||draft.description.trim().length>500||draft.instruction.trim().length>4000||!validDraftFiles(draft.files)){
-     await db(['DEL',partialKey]);throw fail(502,'模型未返回有效技能草稿，本次不扣平台积分。');
+     await partial.clear();throw fail(502,'模型未返回有效技能草稿，本次不扣平台积分。');
     }
     const units=costUnits(config,result.inputTokens,result.outputTokens);
     const receipt={...result,digest,points:free?0:units/10000,inputRate:config.inputRate,outputRate:config.outputRate};
@@ -1668,12 +1767,12 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
      account:free?'平台':'个人',inputRate:config.inputRate,outputRate:config.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time:new Date().toISOString()});
     if(free){
      const saved=await db(['EVAL',freeRecordScript,3,receiptKey,'skill:usage','skill:usage:'+actor.sub,JSON.stringify(receipt),entry]);
-     await db(['DEL',partialKey]);
+     await partial.clear();
      return reply(200,JSON.parse(saved));
     }else{
      const settled=await db(['EVAL',settleScript,5,wallet,receiptKey,'skill:usage','skill:usage:'+actor.sub,holdKey,units,JSON.stringify(receipt),entry,id]);
      if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请联系管理员核对用量。');
-     if(Number(settled[0])===1)await db(['DEL',partialKey]);
+     if(Number(settled[0])===1)await partial.clear();
      if(Number(settled[0])===2)return reply(200,JSON.parse(settled[1]));
     }
     return reply(200,receipt);
@@ -1681,6 +1780,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
     if(reserved)await db(['EVAL',releaseScript,2,wallet,holdKey,id]).catch(()=>{});
     await db(['DEL',lockKey]).catch(()=>{});
    }
+   });
   }catch(e){
    return {status:e.status||503,headers:baseHeaders,body:{error:e.status?e.message:'技能服务暂时不可用，请联系管理员。'}};
   }finally{
@@ -1690,12 +1790,14 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
  handle.close=()=>closing??=(async()=>{
   if(active)await new Promise(resolve=>{notifyIdle=resolve});
   memory?.close();
+  await accounting.close();
  })();
  // Only the in-process worker can use this adapter. Never store session
  // credentials in a queue, or accept a worker principal from an HTTP body.
  return Object.assign(handle,{studioStep(actor,request,verify,lookup=false,context){
   if(!['course-ai-quiz','course-ai-studio'].includes(request.action))throw fail(400,'生成步骤无效。');
-  const b={...request,ownerId:actor.sub},db=redis||redisClient(env,fetcher);
+  const b={...request,ownerId:actor.sub},raw=redis||redisClient(env,fetcher);
+  const db=context?.meter?.billing?meteredWallet(raw,()=>context.meter.billing,settleScript,freeRecordScript):raw;
   return lookup?readStudioReceipt({...b,operation:b.action,digest:courseDigest(b)},actor,db,true):
    courseAIAction(b,actor,env,db,fetcher,{verifyStudio:verify,studioContext:context});
  }});

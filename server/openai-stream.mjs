@@ -99,7 +99,7 @@ function validUsage(usage){
 
 // Only [DONE] after a normal stop and the include_usage trailer is billable.
 // Network EOF, truncated JSON and provider errors never return a completion.
-export async function readOpenAIStream(response,{onDelta,course=false,env=process.env,key,signal}={}){
+export async function readOpenAIStream(response,{onDelta,onUsage,course=false,env=process.env,key,signal}={}){
  const emit=preview({onDelta,course,env,key});
  let text='',stopped=false,usage,id,model,service_tier;
  for await(const data of events(response,signal)){
@@ -119,6 +119,9 @@ export async function readOpenAIStream(response,{onDelta,course=false,env=proces
   if(!chunk.choices.length){
    if(!stopped||!validUsage(chunk.usage))throw invalid();
    usage=chunk.usage;
+   // Keep the supplier usage even if the terminal frame never arrives.
+   // Only the return above authorizes settlement of this answer.
+   onUsage?.({model,service_tier,usage});
    continue;
   }
   const choice=chunk.choices[0],delta=choice?.delta;

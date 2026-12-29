@@ -102,7 +102,7 @@ export async function migrate(pool:Pool,root?:URL):Promise<void>{
 // Require an exact release match, including intentional gaps in the numbering.
 // Only cache the immutable release manifest. Always re-read the live ledger.
 let release:Promise<Migration[]>|undefined;
-export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnabled:boolean){
+export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnabled:boolean,accountingEnabled=false){
  const expected=await (release??=migrationFiles()
   .then(files=>files.map(({version,filename,digest})=>({version,filename,digest})))
   .catch(error=>{release=undefined;throw error}));
@@ -131,6 +131,24 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     teaching.question_versions v,teaching.question_disclosures d,teaching.quiz_attempts a,teaching.discussions c LIMIT 0`);
   if(studioEnabled)await client.query(`SELECT batch_key FROM teaching.studio_batches LIMIT 0;
    SELECT call_id FROM teaching.studio_provider_calls LIMIT 0`);
+  if(accountingEnabled){
+   // Verify runtime privileges only. Editing limits is a separate operator role.
+   const grants=await client.query(`SELECT 1 WHERE
+    has_table_privilege('teaching.studio_provider_calls','INSERT')
+    AND has_table_privilege('teaching.studio_provider_calls','UPDATE')
+    AND has_table_privilege('teaching.ai_settlements','INSERT')
+    AND has_table_privilege('teaching.ai_settlements','UPDATE')
+    AND has_table_privilege('teaching.ai_denials','INSERT')`);
+   if(!grants.rowCount)return false;
+   await client.query(`
+    SELECT call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,
+     started_at,responded_at,http_status,outcome,input_tokens,output_tokens,cached_tokens,reasoning_tokens,
+     pricing,price_version,cost_nano_usd,issues,receipt_confirmed,channel,account_key,ordinal,reserve_nano_usd,lease_until
+     FROM teaching.studio_provider_calls LIMIT 0;
+    SELECT invocation_id,iss,request_key,step,units,state,created_at,updated_at FROM teaching.ai_settlements LIMIT 0;
+    SELECT iss,scope,subject,daily_calls,daily_nano_usd,concurrency FROM teaching.ai_limits LIMIT 0;
+    SELECT iss,created_at,reason FROM teaching.ai_denials LIMIT 0`);
+  }
   return true;
  });
 }

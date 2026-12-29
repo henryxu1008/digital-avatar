@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {createPostgresBackend,withBackend,Queue,QueueEvents,Worker} from 'bullmq';
 import {migrate} from '../server/teaching/db.ts';
 import {teachingHttp} from '../server/teaching/http.ts';
+import {prepareSettlement} from '../server/teaching/ai-settlements.ts';
+import {aiHealth} from '../server/teaching/studio-report.ts';
 import {migrateStudio} from '../server/teaching/studio-batch.ts';
 import {seedTeaching} from './teaching-fixture.ts';
 import {installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
 
 const issuer='https://school.test';
-const serviceFor=url=>teachingHttp(url,issuer,()=>assert.fail('Readiness must not create a session'));
+const serviceFor=(url,wallet)=>teachingHttp(url,issuer,()=>assert.fail('Readiness must not create a session'),wallet);
 
 test('teaching readiness checks the exact release and school without migrating, seeding or repairing',async t=>{
  const {pool,connectionString}=await teachingDatabase(t);
@@ -65,10 +67,10 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
  const {pool,connectionString}=await teachingDatabase(t);
  await migrate(pool);
  await seedTeaching(pool);
- const connect=option=>{
+ const connect=(option,wallet)=>{
   const url=new URL(connectionString);
   url.searchParams.set('options','-c '+option);
-  return serviceFor(url.href);
+  return serviceFor(url.href,wallet);
  };
  const replica=connect('default_transaction_read_only=on');
  try{assert.equal(await replica.ready(issuer,false),false)}finally{await replica.close()}
@@ -82,7 +84,60 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
    GRANT INSERT,UPDATE ON teaching.receipts TO grade_reader;
    GRANT INSERT ON teaching.events TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),true);
+  const gateway=connect('role=grade_reader',{issuer,redis:async()=>assert.fail('Readiness must not access a wallet')});
+  try{
+   assert.equal(await gateway.ready(issuer,false),false);
+   await pool.query(`GRANT INSERT,UPDATE ON teaching.studio_provider_calls,teaching.ai_settlements TO grade_reader;
+    GRANT INSERT ON teaching.ai_denials TO grade_reader`);
+   assert.equal(await gateway.ready(issuer,false),true);
+   await pool.query('REVOKE UPDATE ON teaching.ai_settlements FROM grade_reader');
+   assert.equal(await gateway.ready(issuer,false),false);
+   await pool.query(`GRANT UPDATE ON teaching.ai_settlements TO grade_reader;
+    ALTER TABLE teaching.ai_limits RENAME COLUMN daily_calls TO missing_daily_calls`);
+   assert.equal(await gateway.ready(issuer,false),false);
+   assert.equal(await limited.ready(issuer,false),true);
+   assert.equal(limited.recoverAccounting(),undefined);
+   assert.equal((await pool.query('SELECT 1 FROM teaching.studio_provider_calls')).rowCount,0);
+  }finally{await gateway.close()}
  }finally{await limited.close()}
+});
+
+test('accounting recovery reads proofs once and keeps old unresolved work visible outside the 24h report',async t=>{
+ const {pool,connectionString}=await teachingDatabase(t);
+ await migrate(pool);
+ const proofs=new Map(),lookups=[];
+ const service=serviceFor(connectionString,{issuer,redis:async command=>{
+  lookups.push(command[0]);
+  return command.slice(1).map(k=>proofs.get(k)??null);
+ }});
+ try{
+  const shared=service.accountingPool();
+  assert.equal(service.accountingPool(),shared);
+  for(const which of ['valid','missing','mismatch','legacy','stale','foreign']){
+   const id=randomUUID(),requestKey=createHash('sha256').update(id).digest('hex');
+   const iss=which==='foreign'?'another-school':issuer;
+   await pool.query(`INSERT INTO teaching.studio_provider_calls
+    (call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,started_at,outcome)
+    VALUES (gen_random_uuid(),$1,$2,$3,1,1,1,'自测题',1,'generation','openai','test',
+     now()-interval '2 days',$4)`,[id,iss,requestKey,which==='stale'?'dispatched':'validated']);
+   if(which==='legacy'||which==='stale')continue;
+   const {marker,proof}=await prepareSettlement(pool,{id,iss,requestKey,units:123});
+   if(which==='valid'||which==='mismatch')proofs.set(marker,which==='valid'?proof:'wrong');
+  }
+  await pool.query(`UPDATE teaching.ai_settlements SET created_at=now()-interval '2 days',
+   updated_at=now()-interval '2 days'`);
+  const run=service.recoverAccounting();
+  assert.equal(service.recoverAccounting(),run);
+  await run;
+  assert.deepEqual(lookups,['MGET']);
+  assert.deepEqual(await aiHealth(shared,issuer),{active:0,stale:0,unconfirmed:0,unknown:0,unpriced:0,blocked:0});
+  assert.deepEqual(await aiHealth(shared,issuer,true),{
+   active:0,stale:1,pending:1,mismatch:1,unconfirmed:3,unknown:0,unpriced:0,blocked:0
+  });
+  const confirmed=await pool.query(`SELECT 1 FROM teaching.studio_provider_calls WHERE receipt_confirmed`);
+  assert.equal(confirmed.rowCount,1);
+ }finally{await service.close()}
+ assert.equal(service.recoverAccounting(),undefined);
 });
 
 test('Studio readiness observes the existing worker and queue pause without starting a worker or adding jobs',async t=>{

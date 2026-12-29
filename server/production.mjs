@@ -41,7 +41,6 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
 export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
  const execution=env.SKILL_EXECUTION_URL?parseExecutionUrl(env.SKILL_EXECUTION_URL):undefined;
- const gateway=providedGateway??createSkillGateway({env,redis});
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  let teaching;
  const teachingWallet=env.TEACHING_DATABASE_URL&&env.SKILL_SESSION_ISSUER&&
@@ -65,6 +64,8 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
   teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck))
   .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
+ const teachingPool=async()=>(await teachingService()).accountingPool();
+ const gateway=providedGateway??createSkillGateway({env,redis,teachingPool});
  const ready=webReadiness({env,dist,redis,teachingService});
  let chat;
  const courseChat=env.TEACHING_DATABASE_URL?()=>chat??=teachingService()
@@ -83,7 +84,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  };
  const studioBatch=enableStudio?async(actor,b,watch)=>(await studio()).handle(actor,b,watch):undefined;
  const ops=createOperations(env);
- const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
+ const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,redis,teachingPool,configStore:voiceConfig});
  const accountCredits=createAccountCredits({env});
  const automation=createCreditAutomationService({env});
  let payments;const paymentService=()=>payments??=createPaymentService({env});
@@ -184,15 +185,15 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    }
    if(url.pathname==='/api/voice-management'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
-    voiceConfig.authorize(req);
+    const actor=voiceConfig.authorize(req);
     if(req.method==='GET')return json(res,200,{config:voiceConfig.publicConfig(voiceConfig.read()),history:voiceConfig.history(),privateCount:voiceConfig.privateCount()});
     const b=await jsonBody(req,url.pathname);
-if(b?.action==='save'){
- const actor=voiceConfig.authorize(req);await voices.validateModel(actor,b);
- return json(res,200,{config:voiceConfig.save(actor,b),history:voiceConfig.history()});
-}
-    if(b?.action==='test')return json(res,200,await voices.testPreset(b.id));
-    if(b?.action==='test-draft')return json(res,200,await voices.testDraft(voiceConfig.authorize(req),b));
+    if(b?.action==='save'){
+     await voices.validateModel(actor,b);
+     return json(res,200,{config:voiceConfig.save(actor,b),history:voiceConfig.history()});
+    }
+    if(b?.action==='test')return json(res,200,await voices.testPreset(b.id,actor));
+    if(b?.action==='test-draft')return json(res,200,await voices.testDraft(actor,b));
     if(b?.action==='catalog')return json(res,200,await voices.availablePresets());
     return json(res,400,{error:'操作无效'});
    }
@@ -245,7 +246,8 @@ if(b?.action==='save'){
   if(!teachingWallet||!server.listening)return;
   void Promise.allSettled([
    courseChat().then(service=>service.drain()),
-   teachingService().then(service=>service.recoverRewards())
+   teachingService().then(service=>service.recoverRewards()),
+   teachingService().then(service=>service.recoverAccounting())
   ]);
  };
  server.once('listening',recoverTeaching);

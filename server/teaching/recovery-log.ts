@@ -1,7 +1,7 @@
-type Component='teaching'|'course-chat'|'experiment-rewards'|'studio';
+type Component='teaching'|'course-chat'|'experiment-rewards'|'studio'|'ai-accounting'|'ai-settlements';
 type Dependency='teaching'|'postgres'|'redis'|'queue'|'worker'|'events';
 const counters=['pending','processed','failed','insufficient','redisFailed','postgresFailed','invalid',
- 'waiting','active','delayed','retainedFailed','paused'] as const;
+ 'waiting','active','delayed','retainedFailed','paused','mismatch','unconfirmed','stale','unknown','unpriced','blocked'] as const;
 const codes=new Set(['ECONNREFUSED','ECONNRESET','ETIMEDOUT','ENOTFOUND','EAI_AGAIN','EPIPE','ERR_STREAM_DESTROYED',
  '08000','08001','08003','08006','53300','57P01','57P02','57P03','57014','42P01','42501','25006','LOOP_EXIT']);
 
@@ -50,7 +50,9 @@ export function recoveryLog(component:Component){
   success(stats:Record<string,number>){
    const data:Record<string,number>={};
    for(const key of counters)if(Number.isSafeInteger(stats[key])&&stats[key]>=0)data[key]=stats[key];
-   const state=data.paused?'paused':data.pending||data.failed||data.insufficient?'backlog':'snapshot';
+   const attention=data.pending||data.failed||data.insufficient||data.mismatch||data.unconfirmed||
+    data.stale||data.unknown||data.unpriced||data.blocked;
+   const state=data.paused?'paused':attention?'backlog':'snapshot';
    const restored=last==='unavailable';
    failures.clear();
    if(last===state&&Date.now()-at<(state==='snapshot'?300000:30000))return;

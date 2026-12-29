@@ -6,6 +6,8 @@ import type {PublicationPolicy} from './library-graph.ts';
 import {courseChat} from './course-chat.ts';
 import type {StudioGateway} from './studio-batch.ts';
 import {recoveryLog} from './recovery-log.ts';
+import {aiHealth} from './studio-report.ts';
+import {reconcileSettlements} from './ai-settlements.ts';
 import {experimentReview} from './experiment-read.ts';
 import {assignmentReview} from './assignment-requests.ts';
 import {experimentRewards} from './experiment-rewards.ts';
@@ -14,12 +16,38 @@ import {fail,type Actor} from './context.ts';
 
 type Verify=(request:{headers:Record<string,string>})=>Actor;
 type Wallet={issuer:string;redis:Parameters<typeof experimentRewards>[2]};
+
+// Keep the PostgreSQL backlog visible during a Redis outage. Proof lookup
+// is read-only, and only a matching proof can mark a pending debit confirmed.
+export function accountingRecovery(pool:Pool,{issuer,redis}:Wallet){
+ const settlements=recoveryLog('ai-settlements'),monitor=recoveryLog('ai-accounting');
+ let running:Promise<void>|undefined;
+ async function recover(){
+  let dependency:'postgres'|'redis'='postgres';
+  try{
+   await reconcileSettlements(pool,issuer,async command=>{
+    dependency='redis';
+    const proofs=await redis(command);
+    if(!Array.isArray(proofs)||proofs.length!==command.length-1||
+     proofs.some(p=>p!==null&&typeof p!=='string'))throw Error('Invalid Redis proof response');
+    dependency='postgres';
+    return proofs;
+   });
+   settlements.success({});
+  }catch(error){settlements.failure(dependency,error)}
+  try{monitor.success(await aiHealth(pool,issuer,true))}
+  catch(error){monitor.failure('postgres',error)}
+ }
+ return {drain:()=>running??=recover().finally(()=>{running=undefined}),idle:()=>running};
+}
+
 export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy){
  const pool=new Pool({connectionString,max:10,connectionTimeoutMillis:5000,statement_timeout:15000});
  const database=recoveryLog('teaching'),studioLog=recoveryLog('studio');
  pool.on('error',error=>database.failure('postgres',error));
  pool.on('connect',()=>database.success({}));
  const rewards=wallet&&experimentRewards(pool,wallet.issuer,wallet.redis);
+ const accounting=wallet&&accountingRecovery(pool,wallet);
  // The drain itself reports failures, including those triggered by expFinalize.
  const recoverRewards=()=>rewards?.drain().catch(()=>{});
  type Studio=Awaited<ReturnType<typeof import('./studio-batch.ts').studioBatches>>;
@@ -56,7 +84,10 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
    try{
     await starting?.catch(()=>{});
     await current?.close();
-   }finally{await pool.end()}
+   }finally{
+    await accounting?.idle();
+    await pool.end();
+   }
   })();
  }
  const app=createTeachingApp(pool,request=>{
@@ -68,13 +99,15 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
   async ready(issuer:string,studioEnabled:boolean):Promise<boolean>{
    if(shutdown||!issuer?.trim()||pool.ending||wallet&&wallet.issuer!==issuer)return false;
    try{
-    if(!await teachingDatabaseReady(pool,issuer,studioEnabled))return false;
+    if(!await teachingDatabaseReady(pool,issuer,studioEnabled,!!wallet))return false;
     // Inspect the existing worker only. A probe must never start a consumer,
     // import jobs, run migrations or reserve a wallet.
     return !shutdown&&(!studioEnabled||!!current&&!starting&&await current.ready(issuer));
    }catch{return false}
   },
   recoverRewards,
+  accountingPool:()=>pool,
+  recoverAccounting:()=>!shutdown?accounting?.drain():undefined,
   assignmentReview:(actor:Actor,input:unknown)=>assignmentReview(pool,actor,input),
   experimentReview:(actor:Actor,input:unknown)=>{
    const target=experimentReviewRequest.safeParse(input);

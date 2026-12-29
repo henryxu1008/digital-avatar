@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {teachingDatabase} from './teaching-postgres.mjs';
+import {migrate} from '../server/teaching/db.ts';
 import {env,token,memory,config,request} from './managed-skill-fixture.mjs';
 import {studioRequest} from '../shared/studio-batch.mjs';
 import assert from 'node:assert/strict';
@@ -192,7 +194,9 @@ test('only a course teacher can request experiment advice, and only grounded res
  assert.equal(await db(['LLEN','skill:usage:T001']),1);
 });
 
-test('remote experiment advice and receipt replays require current access to the exact submission',async()=>{
+test('remote experiment advice and receipt replays require current access to the exact submission',async t=>{
+ const {pool,connectionString}=await teachingDatabase(t);
+ await migrate(pool);
  const {db,data}=memory(),sent=[],checked=[];
  const teacher='T001',teachingActor=encodeURIComponent(JSON.stringify([env.SKILL_SESSION_ISSUER,teacher,'教师端']));
  const experiment={runId:randomUUID(),submissionVersion:2,expectedRevision:7};
@@ -210,7 +214,7 @@ test('remote experiment advice and receipt replays require current access to the
   return current;
  };
  const started=Promise.withResolvers(),resume=Promise.withResolvers();
- const gateway=createSkillGateway({env:{...env,TEACHING_DATABASE_URL:'test-only'},redis:db,fetcher:async(_url,options)=>{
+ const gateway=createSkillGateway({env:{...env,TEACHING_DATABASE_URL:connectionString},teachingPool:()=>pool,redis:db,fetcher:async(_url,options)=>{
   sent.push(JSON.parse(options.body).messages);
   started.resolve();
   await resume.promise;

@@ -87,11 +87,32 @@ try{
    days:Number(values.days??7),courseId:values.course===undefined?undefined:Number(values.course),byBatch:values['by-batch']
   });
   console.log(JSON.stringify(report,null,2));
+ }else if(command==='ai-report'||command==='ai-limit'){
+  const issuer=process.env.SKILL_SESSION_ISSUER;
+  if(!issuer?.trim())throw Error('SKILL_SESSION_ISSUER is required');
+  // Never print a JSON fragment, account subject or PostgreSQL error detail.
+  if(command==='ai-limit'){
+   if(!path||process.argv.length!==4)throw Error('Expected ai-limit <rule.json>');
+   try{
+    const {setLimit}=await import('./ai-limits.ts');
+    const rule=JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''));
+    await setLimit(pool,issuer,rule);
+    console.log(JSON.stringify({updated:true}));
+   }catch{throw Error('AI limit update failed. Check the rule file and database configuration.')}
+  }else{
+   try{
+    const {values}=parseArgs({args:process.argv.slice(3),options:{days:{type:'string'},exceptions:{type:'boolean'}}});
+    const {aiReport}=await import('./studio-report.ts');
+    console.log(JSON.stringify(await aiReport(pool,issuer,{
+     days:Number(values.days??7),exceptions:values.exceptions
+    }),null,2));
+   }catch{throw Error('AI report failed. Check ai-report [--days 1..365] [--exceptions] and database configuration.')}
+  }
  }else if(command==='roster'&&path){
   const data=JSON.parse(await readFile(path,'utf8'));
   if(!process.env.SKILL_SESSION_ISSUER||data.iss!==process.env.SKILL_SESSION_ISSUER)
    throw Error('Roster issuer does not match configured school');
   const courses=await replaceRoster(pool,data);
   console.log(JSON.stringify({revision:data.revision,courseIds:Object.fromEntries(courses)}));
- }else throw Error('Expected migrate, checkpoint, verify, upgrade, rollback-check, studio-report or roster');
+ }else throw Error('Expected migrate, checkpoint, verify, upgrade, rollback-check, studio-report, ai-report, ai-limit or roster');
 }finally{await pool.end()}

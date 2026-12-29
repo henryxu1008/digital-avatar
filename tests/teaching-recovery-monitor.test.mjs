@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {courseChat} from '../server/teaching/course-chat.ts';
 import {experimentRewards} from '../server/teaching/experiment-rewards.ts';
+import {accountingRecovery} from '../server/teaching/http.ts';
 
 const issuer='https://private-school.test';
 const outage=Object.assign(Error('private connection details'),{code:'private-code'});
@@ -19,6 +20,65 @@ function capture(t){
   return {level,...entry};
  });
 }
+
+const clear={active:0,stale:0,pending:0,mismatch:0,unconfirmed:0,unknown:0,unpriced:0,blocked:0};
+for(const source of ['redis','malformed','postgres']){
+ test('AI recovery shares concurrent probes and retains backlog during '+source+' failures',async t=>{
+  const logs=capture(t),lookups=[];
+  let failed=true,scans=0;
+  const counts={active:1,stale:2,pending:3,mismatch:4,unconfirmed:8,unknown:5,unpriced:6,blocked:7};
+  const pool={query:async(sql,params)=>{
+   assert.equal(params[0],issuer);
+   if(sql.includes('LIMIT 100')){
+    scans++;
+    if(!failed)return {rows:[]};
+    if(source==='postgres')throw outage;
+    return {rows:[{id:'private-invocation',requestKey:'private-key'}]};
+   }
+   return {rows:[{...(failed?counts:clear),private:987654}]};
+  }};
+  const service=accountingRecovery(pool,{issuer,redis:async command=>{
+   lookups.push(command);
+   if(source==='malformed')return [123];
+   throw outage;
+  }});
+  const run=service.drain();
+  assert.equal(run,service.drain());
+  assert.equal(run,service.idle());
+  await run;
+  assert.equal(scans,1);
+  assert.deepEqual(lookups,source==='postgres'?[]:[['MGET','ai:proof:private-invocation']]);
+  assert.deepEqual(logs(),[
+   {level:'error',component:'ai-settlements',event:'unavailable',dependency:source==='postgres'?'postgres':'redis',code:'unknown'},
+   {level:'warn',component:'ai-accounting',event:'backlog',...counts}
+  ]);
+  failed=false;
+  await service.drain();
+  assert.deepEqual(logs().slice(2),[
+   {level:'info',component:'ai-settlements',event:'recovered'},
+   {level:'info',component:'ai-accounting',event:'recovered',...clear}
+  ]);
+ });
+}
+
+test('AI metrics never report an empty backlog on query failure or invalid counters',async t=>{
+ const logs=capture(t);
+ let sample;
+ const service=accountingRecovery({query:async sql=>{
+  if(sql.includes('LIMIT 100'))return {rows:[]};
+  if(!sample)throw outage;
+  return {rows:[sample]};
+ }},{issuer,redis:async()=>assert.fail('Unexpected Redis lookup')});
+ await service.drain();
+ sample={...clear,pending:null};
+ await service.drain();
+ sample={...clear,blocked:2};
+ await service.drain();
+ assert.deepEqual(logs().filter(e=>e.component==='ai-accounting'),[
+  {level:'error',component:'ai-accounting',event:'unavailable',dependency:'postgres',code:'unknown'},
+  {level:'warn',component:'ai-accounting',event:'backlog',...sample}
+ ]);
+});
 
 test('course recovery counts acknowledgements once, preserves failed entries and reads beyond the scanned page',async t=>{
  const logs=capture(t),commands=[],transactions=[];
