@@ -6,8 +6,11 @@ import {readWork} from './read.ts';
 import {homeworkGuidance,projectHomework} from '../../shared/homework-tutor.ts';
 import {maskTeachingText} from '../../shared/review-input.ts';
 import {fail,type Actor} from './context.ts';
+import {deliveryFailures,recoveryLog,type DeliveryFailure} from './recovery-log.ts';
 
 type Redis=(command:(string|number)[])=>Promise<unknown>;
+const scanPage=z.tuple([z.string().regex(/^\d+$/),z.array(z.string()).refine(entries=>entries.length%2===0)]);
+const pendingCount=z.int().nonnegative();
 const link=z.strictObject({workId:z.int().positive().max(2147483647),itemId:z.uuid()});
 const tutoring=z.strictObject({
  mode:z.literal('作业辅导'),question:z.string().trim().min(1).max(2000),sources:z.tuple([]),
@@ -24,10 +27,8 @@ const delivery=z.strictObject({
 // Both the foreground request and any server instance may deliver a turn.
 export function courseChat(pool:Pool,issuer:string,redis:Redis){
  const outbox='teaching:chat:'+createHash('sha256').update(issuer).digest('hex');
- async function deliver(field:string,raw:string){
-  const turn=delivery.parse(JSON.parse(raw));
+ async function save(turn:z.infer<typeof delivery>){
   const {iss,studentId,requestId,courseId,question,answer,time,receipt}=turn;
-  if(iss!==issuer||field!==studentId+':'+requestId)throw Error('Invalid course receipt scope');
   await inTransaction(pool,async client=>{
    await lockCourseActivity(client,[courseId]);
    // Authorization was checked before invoking the model. A roster change
@@ -58,7 +59,24 @@ export function courseChat(pool:Pool,issuer:string,redis:Redis){
     if(!saved.rows.length)throw Error('Course receipt mismatch');
    }
   });
-  await redis(['HDEL',outbox,field]);
+ }
+ async function deliver(field:string,raw:string,failures?:ReturnType<typeof deliveryFailures>){
+  let stage:DeliveryFailure='invalid';
+  try{
+   const turn=delivery.parse(JSON.parse(raw));
+   if(turn.iss!==issuer||field!==turn.studentId+':'+turn.requestId)throw Error('Invalid course receipt scope');
+   stage='postgresFailed';
+   await save(turn);
+   stage='redisFailed';
+   // Another worker or the foreground request may have acknowledged it first.
+   const removed=await redis(['HDEL',outbox,field]);
+   if(removed!==1&&removed!==0)failures?.record('invalid');
+   return removed===1;
+  }catch(error){
+   if(!failures)throw error; // foreground requests must see the original error
+   failures.record(stage);
+   return false;
+  }
  }
  async function open(actor:Actor,courseId:number,requestId:string,digest:string){
   if(actor.iss!==issuer||actor.role!=='学生端'||courseId<1||courseId>2147483647)fail(404,'教学资源不存在。');
@@ -117,18 +135,23 @@ export function courseChat(pool:Pool,issuer:string,redis:Redis){
   });
   return {modelInput,homework:{workId,itemId},guidance:homeworkGuidance,verify:()=>snapshot(pool,read)};
  }
- let cursor='0',running=false;
- async function drain(){
-  if(running)return;
-  running=true;
-  try{
-   const [next,entries]=await redis(['HSCAN',outbox,cursor,'COUNT',32]) as [string,string[]];
-   for(let i=0;i<entries.length;i+=2){
-    try{await deliver(entries[i],entries[i+1])}
-    catch{console.error('Course answer still pending delivery')}
-   }
-   cursor=next;
-  }finally{running=false}
+ const log=recoveryLog('course-chat');
+ let cursor='0',running:Promise<void>|undefined;
+ async function batch(){
+  const [next,entries]=scanPage.parse(await redis(['HSCAN',outbox,cursor,'COUNT',32]));
+  const failures=deliveryFailures();
+  let processed=0;
+  for(let i=0;i<entries.length;i+=2){
+   if(await deliver(entries[i],entries[i+1],failures))processed++;
+  }
+  cursor=next;
+  // HSCAN can yield an empty page while other pages still contain work.
+  const pending=pendingCount.parse(await redis(['HLEN',outbox]));
+  log.success({pending,processed,...failures.counts});
+ }
+ function drain(){
+  return running??=batch().catch(error=>{log.failure('redis',error);throw error})
+   .finally(()=>{running=undefined});
  }
  return {outbox,open,drain,tutor};
 }

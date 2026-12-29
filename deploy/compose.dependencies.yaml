@@ -1,0 +1,83 @@
+# Opt in with an explicit, dedicated Compose project. See docs/teaching-dependencies.md.
+x-service: &service
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 60s
+
+x-health: &health
+  interval: 5s
+  timeout: 4s
+  start_period: 15s
+  retries: 12
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: teaching
+      POSTGRES_PASSWORD: ${DA_POSTGRES_PASSWORD:?set a dedicated PostgreSQL bootstrap password}
+    ports:
+      - host_ip: 127.0.0.1
+        published: "${DA_POSTGRES_PORT:-15432}"
+        target: 5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      <<: *health
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$POSTGRES_PASSWORD" psql -XAtq -h 127.0.0.1 -U postgres
+          -d "$$POSTGRES_DB" -c 'SELECT 1' | grep -qx 1
+
+  redis:
+    <<: *service
+    image: redis:7-alpine
+    environment:
+      REDISCLI_AUTH: ${DA_REDIS_PASSWORD:?set a dedicated hex Redis password}
+    # Keep the password out of argv and the data volume. Preserve the image's
+    # privilege drop and directory ownership handling when starting Redis.
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$REDISCLI_AUTH" in *[!a-fA-F0-9]*) exit 1 ;; esac
+        exec docker-entrypoint.sh redis-server - <<EOF
+        requirepass $$REDISCLI_AUTH
+        appendonly yes
+        appendfsync always
+        maxmemory-policy noeviction
+        EOF
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      <<: *health
+      test: ['CMD-SHELL', 'redis-cli --raw PING | grep -qx PONG']
+
+  redis-http:
+    <<: *service
+    image: hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: ${DA_REDIS_HTTP_TOKEN:?set a separate HTTP bearer token}
+      SRH_CONNECTION_STRING: redis://default:${DA_REDIS_PASSWORD:?set a dedicated hex Redis password}@redis:6379
+    ports:
+      - host_ip: 127.0.0.1
+        published: "${DA_REDIS_HTTP_PORT:-18080}"
+        target: 80
+    healthcheck:
+      <<: *health
+      test:
+        - CMD-SHELL
+        - >-
+          wget -qO- -T 3 --header="Authorization: Bearer $$SRH_TOKEN"
+          --header='Content-Type: application/json' --post-data='["PING"]'
+          http://127.0.0.1/ | grep -q '"result":"PONG"'
+
+volumes:
+  postgres_data:
+  redis_data:

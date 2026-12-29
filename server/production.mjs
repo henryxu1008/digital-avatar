@@ -2,6 +2,7 @@ import {serveSkillGateway} from './chat-stream.mjs';
 import {parseExecutionUrl,parseWebConfig} from './deployment-config.mjs';
 import {readBuildMode} from './build-profile.mjs';
 import {webReadiness} from './readiness.mjs';
+import {recoveryLog} from './teaching/recovery-log.ts';
 import {serviceSharing} from './service-sharing.mjs';
 import {communityLearning} from './community-learning.mjs';
 import {communityPublications} from './community-publications.mjs';
@@ -60,21 +61,26 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   }
   return libraryPolicy.check;
  }:undefined;
+ const bootstrap=recoveryLog('teaching');
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
   teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck))
-  .catch(error=>{teaching=undefined;throw error});
+  .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
  const ready=webReadiness({env,dist,redis,teachingService});
  let chat;
- const courseChat=env.TEACHING_DATABASE_URL?async()=>chat??=(await teachingService()).chat(
-  env.SKILL_SESSION_ISSUER,redis??redisClient(env)):undefined;
+ const courseChat=env.TEACHING_DATABASE_URL?()=>chat??=teachingService()
+  .then(service=>service.chat(env.SKILL_SESSION_ISSUER,redis??redisClient(env)))
+  .catch(error=>{chat=undefined;bootstrap.failure('teaching',error);throw error}):undefined;
  const experimentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).experimentReview(actor,target):undefined;
  const assignmentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).assignmentReview(actor,target):undefined;
  const enableStudio=env.STUDIO_BATCH_ENABLED==='true';
  if(enableStudio&&(!teachingWallet||!gateway.studioStep))throw Error('Studio 后台生成需要教学数据库、平台会话和积分网关。');
- const studio=async()=> (await teachingService()).studio(teachingWallet.issuer,gateway.studioStep,
-  Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
+ const studio=async()=>{
+  const service=await teachingService();
+  if(!server.listening)throw Error('Teaching service closed');
+  return service.studio(teachingWallet.issuer,gateway.studioStep,Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
+ };
  const studioBatch=enableStudio?async(actor,b,watch)=>(await studio()).handle(actor,b,watch):undefined;
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
@@ -233,17 +239,21 @@ if(b?.action==='save'){
    res.end(req.method==='HEAD'?undefined:content);
   }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
  });
+ // Each drain owns its single-flight promise and records failures at the
+ // dependency boundary. Keep independent recoveries running during outages.
  const recoverTeaching=()=>{
-  if(!teachingWallet)return;
-  courseChat().then(service=>service.drain()).catch(()=>console.error('Course answer recovery unavailable'));
-  teachingService().then(service=>service.recoverRewards()).catch(()=>console.error('Experiment reward recovery unavailable'));
+  if(!teachingWallet||!server.listening)return;
+  void Promise.allSettled([
+   courseChat().then(service=>service.drain()),
+   teachingService().then(service=>service.recoverRewards())
+  ]);
  };
  server.once('listening',recoverTeaching);
  if(!providedGateway)server.once('close',()=>gateway.close().catch(()=>console.error('Skill gateway shutdown failed')));
  // A transient connection failure on startup must not strand already
  // admitted batches until a browser happens to visit the application.
  const recoverStudio=()=>{
-  if(enableStudio)studio().catch(()=>console.error('Studio worker unavailable'));
+  if(enableStudio&&server.listening)void studio().then(service=>service.monitor()).catch(()=>{});
  };
  server.once('listening',recoverStudio);
  const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching();recoverStudio()},60000);

@@ -5,6 +5,7 @@ import {teachingDatabaseReady} from './db.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {courseChat} from './course-chat.ts';
 import type {StudioGateway} from './studio-batch.ts';
+import {recoveryLog} from './recovery-log.ts';
 import {experimentReview} from './experiment-read.ts';
 import {assignmentReview} from './assignment-requests.ts';
 import {experimentRewards} from './experiment-rewards.ts';
@@ -15,10 +16,49 @@ type Verify=(request:{headers:Record<string,string>})=>Actor;
 type Wallet={issuer:string;redis:Parameters<typeof experimentRewards>[2]};
 export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy){
  const pool=new Pool({connectionString,max:10,connectionTimeoutMillis:5000,statement_timeout:15000});
- pool.on('error',()=>console.error('Teaching database connection lost'));
+ const database=recoveryLog('teaching'),studioLog=recoveryLog('studio');
+ pool.on('error',error=>database.failure('postgres',error));
+ pool.on('connect',()=>database.success({}));
  const rewards=wallet&&experimentRewards(pool,wallet.issuer,wallet.redis);
- let studio:ReturnType<typeof import('./studio-batch.ts').studioBatches>|undefined;
- const recoverRewards=()=>rewards?.drain().catch(()=>console.error('Experiment reward recovery unavailable'));
+ // The drain itself reports failures, including those triggered by expFinalize.
+ const recoverRewards=()=>rewards?.drain().catch(()=>{});
+ type Studio=Awaited<ReturnType<typeof import('./studio-batch.ts').studioBatches>>;
+ const lifetime=new AbortController();
+ let current:Studio|undefined,starting:Promise<Studio>|undefined,shutdown:Promise<void>|undefined;
+ // Both the periodic recovery and new requests share a single transition.
+ // A probe can only see a fully published instance. Never replace a paused
+ // queue, or start another consumer until the previous one has shut down.
+ function studio(issuer:string,invoke:StudioGateway,review=false){
+  if(shutdown)return Promise.reject(Error('Teaching service closed'));
+  if(starting)return starting;
+  if(current&&!current.stopped())return Promise.resolve(current);
+  return starting=(async()=>{
+   if(current){
+    await current.close();
+    current=undefined;
+   }
+   const {studioBatches}=await import('./studio-batch.ts');
+   if(shutdown)throw Error('Teaching service closed');
+   const next=await studioBatches(pool,connectionString,issuer,invoke,review,studioLog,lifetime.signal);
+   if(shutdown){
+    await next.close();
+    throw Error('Teaching service closed');
+   }
+   return current=next;
+  })().catch(error=>{
+   if(!shutdown)studioLog.failure('postgres',error);
+   throw error;
+  }).finally(()=>{starting=undefined});
+ }
+ function close(){
+  return shutdown??=(async()=>{
+   lifetime.abort(Error('Teaching service closed'));
+   try{
+    await starting?.catch(()=>{});
+    await current?.close();
+   }finally{await pool.end()}
+  })();
+ }
  const app=createTeachingApp(pool,request=>{
   try{return verify({headers:Object.fromEntries(request.headers)})}
   catch{fail(401,'请先登录校园账户。')}
@@ -26,12 +66,12 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  return {
   handle:getRequestListener(app.fetch,{overrideGlobalObjects:false}),
   async ready(issuer:string,studioEnabled:boolean):Promise<boolean>{
-   if(!issuer?.trim()||pool.ending||wallet&&wallet.issuer!==issuer)return false;
+   if(shutdown||!issuer?.trim()||pool.ending||wallet&&wallet.issuer!==issuer)return false;
    try{
     if(!await teachingDatabaseReady(pool,issuer,studioEnabled))return false;
     // Inspect the existing worker only. A probe must never start a consumer,
     // import jobs, run migrations or reserve a wallet.
-    return !studioEnabled||!!studio&&await (await studio).ready(issuer);
+    return !shutdown&&(!studioEnabled||!!current&&!starting&&await current.ready(issuer));
    }catch{return false}
   },
   recoverRewards,
@@ -44,8 +84,6 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
    return experimentReview(pool,actor,target.data);
   },
   chat:(issuer:string,redis:Parameters<typeof courseChat>[2])=>courseChat(pool,issuer,redis),
-  studio:(issuer:string,invoke:StudioGateway,review=false)=>studio??=import('./studio-batch.ts')
-   .then(module=>module.studioBatches(pool,connectionString,issuer,invoke,review)).catch(error=>{studio=undefined;throw error}),
-  close:async()=>{try{await (await studio)?.close()}finally{await pool.end()}},
+  studio,close,
  };
 }

@@ -64,7 +64,9 @@ test('campus stays live while its empty database, roster, Redis or executor is u
  const {env,dist,execution}=await fixture(t,connectionString);
  let pings=0,online=true;
  const server=createProductionServer({env,dist,redis:async([cmd])=>{
-  if(cmd!=='PING')return [];
+  if(cmd==='HSCAN')return ['0',[]];
+  if(cmd==='HLEN')return 0;
+  assert.equal(cmd,'PING');
   pings++;
   if(!online)throw Error(secret);
   return 'PONG';
