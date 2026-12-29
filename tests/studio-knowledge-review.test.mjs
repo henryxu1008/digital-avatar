@@ -103,7 +103,38 @@ test('rejections are symmetric only for same/related and remove only the matchin
  assert.equal(saveStudioReview(persisted,activeUser(persisted,'T001'),course.id,correction).courses[0].knowledgeModel.revision,2);
 });
 
-test('explicit teacher entities and quiz bindings survive review, including rejecting an existing manual edge',()=>{
+test('prerequisite corrections follow both entities across chapters without clearing reverse or unrelated verdicts',()=>{
+ const {course,index,draft,apply,save}=fixture();
+ const left=apply(draft,'merge',{from:1,to:3,name:'基础'});
+ const both=apply(left,'merge',{from:2,to:4,name:'进阶'});
+ const alias={from:3,to:4,kind:'infer'};
+ const reverse={from:4,to:3,kind:'infer'};
+ const related={...alias,kind:'related'};
+ const prior=apply(apply(apply(both,'reject',alias),'reject',reverse),'reject',related);
+ const approved=apply(prior,'require',{kind:'infer'});
+ const check=(state,decision)=>isReviewDeclined(course,state,index,decision);
+ assert.equal(check(approved,alias),false);
+ assert.equal(check(approved,reverse),true);
+ assert.equal(check(approved,related),true);
+ const corrected=apply(approved,'reject',alias);
+ assert.equal(check(corrected,alias),true);
+ assert.equal(corrected.model.relations.length,0);
+ const saved=save(corrected).courses[0];
+ assert.deepEqual(reviewDraft(saved).review.declined,corrected.review.declined);
+ const reapproved=apply(corrected,'require',{from:1,to:4,kind:'infer'});
+ assert.equal(check(reapproved,alias),false);
+ assert.equal(reapproved.model.relations.length,1);
+ // An ordinary graph edit can also establish the relationship afterwards.
+ const [a,b]=saved.knowledgeModel.entities;
+ saved.knowledgeModel.relations.push({id:'manual',source:a.id,target:b.id,relation:'依赖'});
+ saved.knowledgeModel.revision++;
+ const updated=reviewDraft(saved);
+ assert.equal(isReviewDeclined(saved,updated,index,alias),false);
+ assert.equal(isReviewDeclined(saved,updated,index,reverse),true);
+ assert.throws(()=>applyReview(saved,updated,index,{...alias,action:'reject'}),/已有人工依赖/);
+});
+
+test('existing manual edges cannot be silently declined or removed, and quiz bindings survive review',()=>{
  const {course,apply,save}=fixture();
  const left={id:'manual-A',name:'人工智能',description:'手工录入',quiz:{point:'人工智能基本概念',questionIds:['seed-q1']}};
  const right={id:'manual-B',name:'大语言模型',description:''};
@@ -111,9 +142,14 @@ test('explicit teacher entities and quiz bindings survive review, including reje
  course.knowledgeModel={revision:4,entities:[left,right],relations:[edge]};
  const linked=apply(reviewDraft(course),'require',{name:left.name,other:right.name,kind:'infer'});
  assert.deepEqual(linked.model,course.knowledgeModel);
- const declined=apply(linked,'reject',{kind:'infer'});
- assert.deepEqual(declined.model.relations,[edge]);
- const merged=apply(declined,'merge');
+ assert.throws(()=>apply(linked,'reject',{kind:'infer'}),/已有人工依赖/);
+ assert.deepEqual(linked.model.relations,[edge]);
+ assert.deepEqual(linked.review.declined,[]);
+ const invalid=structuredClone(linked);
+ const [from,to]=invalid.review.points.map(p=>p.sources[0]);
+ invalid.review.declined.push({from,to,kind:'infer'});
+ assert.throws(()=>save(invalid),/已有人工依赖/);
+ const merged=apply(linked,'merge');
  assert.deepEqual(merged.model.entities,[left,right]);
  assert.deepEqual(save(merged).courses[0].knowledgeModel.entities,[left,right]);
  const changed=structuredClone(merged);

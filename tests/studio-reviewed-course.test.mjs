@@ -29,6 +29,23 @@ function fixture(){
  const saved={...course,knowledgeModel:draft.model,studioReview:draft.review};
  return {sample,index,saved,same};
 }
+test('rejecting a prerequisite through a merged chapter removes it from both the graph and the provider order',()=>{
+ const {sample,index,saved}=fixture();
+ // Chapter 4 → 1 projects to chapter 3 too, because 1 and 3 were merged.
+ const pair={from:4,to:3,kind:'infer'};
+ const corrected=applyReview(saved,reviewDraft(saved),index,{...pair,action:'reject'});
+ const project=d=>applyReviewedCourse({...saved,knowledgeModel:d.model,studioReview:d.review},sample);
+ const result=project(corrected);
+ assert.deepEqual(result.courseIndex.reviewed.prerequisites,[]);
+ assert.ok(result.courseIndex.reviewed.declined.some(([a,b,k])=>a===4&&b===3&&k==='infer'));
+ assert.ok(!result.coverage.course.links.some(([a,b,k])=>a===4&&[1,3].includes(b)&&k==='requires'));
+ const approved=applyReview(saved,corrected,index,{...pair,to:1,action:'require'});
+ const again=project(approved);
+ assert.deepEqual(again.courseIndex.reviewed.prerequisites,[[4,1],[4,3]]);
+ assert.deepEqual(again.courseIndex.reviewed.declined,[[1,2,'same']]);
+ assert.equal(courseWindowIssue(again.coverage.course,again.sources),null);
+});
+
 test('a teacher dependency overrules an opposite textual hint without sending private metadata',()=>{
  const {sample,index,saved,same}=fixture();
  index.links.push({from:1,to:4,kind:'requires',evidence:'旧教材交叉引用'});

@@ -66,12 +66,12 @@ export function reviewDraft(course:Course):ReviewDraft{
   if(sources.length)review.points.push({...point,sources});
  }
  review.declined=parsed.data.declined.filter(d=>current(course,d.from)&&current(course,d.to));
- return checked(course,{model,review});
+ return checked(course,{model,review},true);
 }
 
 // Parse to detached objects before modifying a draft. Never update a stale
 // source to a replacement file merely because it has the same display name.
-function checked(course:Course,draft:ReviewDraft):ReviewDraft{
+function checked(course:Course,draft:ReviewDraft,preferGraph=false):ReviewDraft{
  const model=courseModel(draft.model);
  const parsed=schema.safeParse(draft.review);
  if(!parsed.success)throw Error('审核标注无效，请核对章节、别名和说明长度。');
@@ -89,14 +89,24 @@ function checked(course:Course,draft:ReviewDraft):ReviewDraft{
    sources.set(key(s),p.id);
   }
  }
- for(const d of review.declined){
+ // A prerequisite is between entities. Its projection can reach several
+ // chapters, even when the teacher confirmed it using a different pair.
+ // A later graph edit or an explicit approval supersedes earlier rejections
+ // for those entities in that direction only.
+ const approved=new Set(model.relations.map(e=>JSON.stringify([e.source,e.target])));
+ review.declined=review.declined.filter(d=>{
   if(!current(course,d.from)||!current(course,d.to))throw Error('资料已变更，请重新核对章节。');
   const id=rejectionKey(d);
   if(key(d.from)===key(d.to)||declined.has(id))throw Error('拒绝记录重复或章节无效。');
   if(d.kind==='same'&&sources.has(key(d.from))&&sources.get(key(d.from))===sources.get(key(d.to)))
    throw Error('不能同时合并并拒绝同一知识点。');
   declined.add(id);
- }
+  if(d.kind==='infer'&&approved.has(JSON.stringify([sources.get(key(d.from)),sources.get(key(d.to))]))){
+   if(!preferGraph)throw Error('已有人工依赖关系，请在课程知识图谱中核对。');
+   return false;
+  }
+  return true;
+ });
  return {model,review};
 }
 
@@ -143,7 +153,7 @@ export function applyReview(course:Course,draft:ReviewDraft,index:CourseIndex,co
  if(!kind.safeParse(relation).success)throw Error('审核关系无效。');
  const from=chapterSource(course,index,command.from);
  const first=bound(review,from);
- const result=()=>checked(course,{model,review});
+ const result=()=>checked(course,{model,review},true);
  function edit(p:Point){
   const entity=model.entities.find(e=>e.id===p.id)!;
   if(command.name!==undefined)entity.name=command.name;
@@ -170,8 +180,11 @@ export function applyReview(course:Course,draft:ReviewDraft,index:CourseIndex,co
   if(action==='reject'){
    if(relation==='same'&&first&&first===second)throw Error('请先拆分已合并的知识点。');
    if(relation==='infer'&&first&&second){
-    const id=edgeId(anchor(course.id,first.id,from),anchor(course.id,second.id,to));
-    model.relations=model.relations.filter(e=>e.id!==id||e.source!==first.id||e.target!==second.id||e.relation!=='先修');
+    const edge=model.relations.find(e=>e.source===first.id&&e.target===second.id);
+    if(edge){
+     if(!authoredEdge(edge.id)||edge.relation!=='先修')throw Error('已有人工依赖关系，请在课程知识图谱中核对。');
+     model.relations=model.relations.filter(e=>e!==edge);
+    }
    }
    review.declined.push(rejection);
   }
