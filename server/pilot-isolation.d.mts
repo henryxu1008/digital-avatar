@@ -1,6 +1,8 @@
 import type {ClientBase,Pool} from 'pg';
 
 type Env=NodeJS.ProcessEnv;
+export function pilotRedisBinding(env:Env):{key:string;tag:string};
+export function pilotRedis(env:Env,signal?:AbortSignal):Wallet;
 type Wallet=(command:(string|number)[])=>Promise<unknown>;
 type Identity={schoolId:string;issuer:string;origin:string;projectId:string};
 export function readPilotBinding(pool:Pool):Promise<Identity>;

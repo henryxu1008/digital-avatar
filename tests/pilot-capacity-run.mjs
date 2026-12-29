@@ -4,6 +4,7 @@ import {availableParallelism} from 'node:os';
 import {createHistogram} from 'node:perf_hooks';
 import {parseArgs} from 'node:util';
 import {replaceRoster} from '../server/teaching/roster.ts';
+import {applySchoolFeed,configureSchoolSync,schoolSyncStatus} from '../server/teaching/school-directory.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
 
 const round=x=>Math.round(x*100)/100;
@@ -112,7 +113,15 @@ async function exercise({request,pool,courseId,openSessions},report,signal){
    ...(openSessions?{oidcSubject:randomUUID()}:{})});
  }
  await replaceRoster(pool,roster);
- if(openSessions)report.schoolSessions=await openSessions(roster.accounts.filter(a=>a.oidcSubject),signal);
+ if(openSessions){
+  const {iss,accounts,classes,courses}=roster;
+  await configureSchoolSync(pool,iss,{maxAgeSeconds:3600,ticket:'capacity'});
+  await applySchoolFeed(pool,iss,{kind:'snapshot',iss,revision:3,issuedAt:new Date().toISOString(),
+   accounts,classes,courses:courses.map(({questions,materials,resources,faqs,...section})=>section)});
+  report.schoolDirectory=(await schoolSyncStatus(pool,iss)).mode;
+  assert.equal(report.schoolDirectory,'current');
+  report.schoolSessions=await openSessions(accounts.filter(a=>a.oidcSubject),signal);
+ }
  async function api(actor,path,options){
   signal.throwIfAborted();
   const res=await request(actor,path,{...options,signal});

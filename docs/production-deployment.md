@@ -4,6 +4,8 @@
 
 在开放校园流量前，先完成[隔离试点验收](pilot-acceptance.md)，核对学校边界、正式身份来源、容量、联合恢复和供应商日账。
 
+使用学校登录时，迁移前先准备[身份、应急和审计权限](school-emergency.md)。[教务同步](school-directory.md)和[模型值班](school-model-ops.md)有各自的服务账号与可选定时任务，不能共用平台环境文件。应独立监控定时任务是否执行、同步时限、告警投递和模型请求积压。校方名单核验通过后才开放登录。
+
 ## 准备
 
 1. 在独立的发布目录安装锁定版本的依赖。校园默认工作台设置 `VITE_TEACHING_MODE=campus`，专用远程教学入口设置 `VITE_TEACHING_MODE=remote`。设置 `VITE_VERIFICATION_API_URL=/api/verification` 后运行 `npm run build`，启用验证码前须配置实际发送服务。自托管技能网关默认使用同源 `/api/skill-gateway`。发布时保持前端、服务端、迁移文件和共享模块来自同一版本。

@@ -147,6 +147,11 @@ test('multiple devices, absolute expiry, issuer scope, logout, revocation and cl
  try{
   assert.equal(await schoolSessionsReady(db,iss),false);
   await pool.query('GRANT DELETE ON teaching.school_sessions TO login_runtime');
+  await pool.query(`REVOKE SELECT ON teaching.school_audit,teaching.school_holds,teaching.school_sync_policy FROM login_runtime;
+   GRANT SELECT(iss,target,active) ON teaching.school_holds TO login_runtime;
+   GRANT SELECT(iss,verified_at,instance_started,relation_oid,max_age_seconds) ON teaching.school_sync_policy TO login_runtime`);
+  assert.equal(await schoolSessionsReady(db,iss),false);
+  await pool.query('GRANT SELECT(database_oid) ON teaching.school_sync_policy TO login_runtime');
   assert.equal(await schoolSessionsReady(db,iss),true);
   const login=(school=iss)=>createSchoolSession(db,school,'Student',3600);
   const [a,b,foreign]=await Promise.all([login(),login(),login(other)]);
@@ -173,7 +178,8 @@ test('multiple devices, absolute expiry, issuer scope, logout, revocation and cl
   assert.equal(await endSchoolSession(db,iss,d.sessionId,true),true);
   for(const s of [b,d])await assert.rejects(get(s.sessionId),status(401));
   await Promise.all([login(),login()]);
-  assert.equal(await revokeSchoolSessions(db,iss,'S001'),2);
+  await assert.rejects(revokeSchoolSessions(db,iss,'S001'),e=>e.code==='42501');
+  assert.equal(await revokeSchoolSessions(pool,iss,'S001'),2);
   assert.deepEqual(await readSchoolSession(db,other,foreign.sessionId),foreign.actor);
   const stale=await login();
   await pool.query('UPDATE teaching.school_sessions SET relation_oid=0 WHERE iss=$1',[iss]);

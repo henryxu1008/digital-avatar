@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
+import {writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -12,6 +13,9 @@ import {createProductionServer} from '../server/production.mjs';
 import {createExecutionServer} from '../server/skill-execution-service.mjs';
 import {migrate} from '../server/teaching/db.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
+import {configureSchoolSync} from '../server/teaching/school-directory.ts';
+import {runSchoolFeed} from '../server/teaching/school-feed.ts';
+import {controlSchool} from '../server/teaching/school-controls.ts';
 import {web} from './deployment-fixture.mjs';
 import {teachingTestWallet} from './teaching-model-fixture.mjs';
 import {teachingDatabase} from './teaching-postgres.mjs';
@@ -54,6 +58,15 @@ async function school(t){
  await migrate(pool);
  await pilotStores(env,{pool,redis,initialize:true});
  const ids=await replaceRoster(pool,roster);
+ const feed={SKILL_SESSION_ISSUER:roster.iss,SCHOOL_FEED_FILE:join(dir,'directory.json')};
+ async function publish(data){
+  const input={...data,iss:roster.iss,revision:++roster.revision,issuedAt:new Date().toISOString()};
+  await writeFile(feed.SCHOOL_FEED_FILE,JSON.stringify(input));
+  assert.deepEqual(await runSchoolFeed(pool,feed),{status:'applied',revision:input.revision});
+ }
+ await configureSchoolSync(pool,roster.iss,{maxAgeSeconds:600,ticket:'school-setup'});
+ await publish({kind:'snapshot',accounts:roster.accounts,classes:roster.classes,
+  courses:roster.courses.map(({questions,resources,faqs,materials,...section})=>section)});
  await pilotStores(env,{pool,redis});
  const application=createProductionServer({env,dist,redis});
  await listenLoopback(t,application);
@@ -71,19 +84,19 @@ async function school(t){
   active=next;
  }
  async function disable(id){
-  roster.revision++;
-  roster.accounts.find(a=>a.id===id).enabled=false;
-  await replaceRoster(pool,roster);
+  await publish({kind:'delta',baseRevision:roster.revision,accounts:[{...roster.accounts.find(a=>a.id===id),enabled:false}],
+   classes:[],courses:[],remove:{accounts:[],classes:[],courses:[]}});
  }
+ const suspend=()=>controlSchool(pool,roster.iss,{scope:'school',action:'suspend',ticket:'outage-1'});
  const courses=roster.courses.map(c=>ids.get(c.externalId));
- return {site,idp,origin,pin,disable,courses,restartOffline};
+ return {site,idp,origin,pin,disable,courses,restartOffline,suspend};
 }
 
 test('school OIDC controls campus and teaching access across tabs, devices and roster changes',
  {timeout:240000},async t=>{
  const cleanup=[];
  t.after(async()=>{for(const close of cleanup)await close()});
- const {site,idp,origin,pin,disable,courses,restartOffline}=await school({after:fn=>cleanup.unshift(fn)});
+ const {site,idp,origin,pin,disable,courses,restartOffline,suspend}=await school({after:fn=>cleanup.unshift(fn)});
  assert.equal((await fetch(origin+'/readyz')).status,200);
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL,
   args:['--ignore-certificate-errors-spki-list='+pin]});
@@ -232,6 +245,8 @@ test('school OIDC controls campus and teaching access across tabs, devices and r
  await teacher.reload();
  await campus(teacher,'T001');
  const admin=await device();
+ const emergencyDevice=await device();
+ await login(emergencyDevice,'S001',[courses[0]]);
  await login(admin,'A001',courses);
  await logout(admin);
  // Stop the local IdP after its response but before the app exchanges
@@ -248,5 +263,8 @@ test('school OIDC controls campus and teaching access across tabs, devices and r
  await teacher.reload();
  await campus(teacher,'T001');
  await logout(teacher);
+ await suspend();
+ await emergencyDevice.reload();
+ await anonymous(emergencyDevice);
  assert.deepEqual(errors,[]);
 });

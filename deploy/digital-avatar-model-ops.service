@@ -1,0 +1,18 @@
+[Unit]
+Description=Process authorized school model changes
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=digital-avatar-model-ops
+Group=digital-avatar-model-ops
+WorkingDirectory=/opt/digital-avatar
+EnvironmentFile=/etc/digital-avatar/model-worker.env
+ExecStart=/usr/bin/node --experimental-strip-types server/teaching/model-ops.ts process
+TimeoutStartSec=90s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

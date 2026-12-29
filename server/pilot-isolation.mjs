@@ -81,6 +81,7 @@ export async function initializePilotDatabase(env,pool){
 }
 
 const redisKey='digital-avatar:pilot:binding:v1';
+export const pilotRedisBinding=env=>({key:redisKey,tag:webMarker(env,'redis')});
 // Redis persistence is instance-wide. A dedicated logical DB is not enough.
 // Check all DBs and the actual connected DB atomically. A new marker is
 // removed within this script if the REST gateway selected a nonzero DB.
@@ -98,7 +99,7 @@ const redisScope=String.raw`
  if redis.call('PTTL',KEYS[1])==-1 and redis.call('GET',KEYS[1])==ARGV[1] then return 1 end
  return 0`;
 async function checkWallet(env,redis,mode){
- const tag=webMarker(env,'redis');
+ const {tag}=pilotRedisBinding(env);
  try{
   if(await redis(['EVAL',redisScope,1,redisKey,tag,mode])!==1)throw unavailable('Redis');
  }catch{throw unavailable('Redis')}

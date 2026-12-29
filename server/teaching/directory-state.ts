@@ -1,0 +1,82 @@
+import type {PoolClient} from 'pg';
+import {isDeepStrictEqual} from 'node:util';
+import {auditSchoolBatch,type SchoolAuditEvent} from './school-controls.ts';
+import type {SchoolDirectory} from './roster.ts';
+
+type Account=SchoolDirectory['accounts'][number]&{bound:boolean};
+type Group=SchoolDirectory['classes'][number];
+type Section=SchoolDirectory['courses'][number];
+
+// Use the teaching relations as the delta base. Never cache a second copy
+// of the school feed, raw OIDC subjects or course content in a sync table.
+export async function readDirectory(client:PoolClient,iss:string,currentOnly=false){
+ const {rows:accounts}=await client.query<Account>(`
+  SELECT a.id,a.name,a.enabled,a.role,coalesce(i.active,false) AS bound,
+   CASE WHEN i.active THEN i.permissions ELSE '{}' END AS "oidcPermissions"
+  FROM teaching.accounts a LEFT JOIN teaching.school_identities i ON a.iss=i.iss AND a.id=i.account_id
+  WHERE a.iss=$1 ${currentOnly?'AND a.directory_current':''} ORDER BY a.id`,[iss]);
+ const {rows:classes}=await client.query<Group>(`
+  SELECT c.id,c.name,
+   coalesce(array_agg(a.id ORDER BY a.id) FILTER(WHERE a.role='教师端'),'{}') AS "teacherIds",
+   coalesce(array_agg(a.id ORDER BY a.id) FILTER(WHERE a.role='学生端'),'{}') AS "studentIds"
+  FROM teaching.classes c LEFT JOIN teaching.class_members m ON c.iss=m.iss AND c.id=m.class_id
+   LEFT JOIN teaching.accounts a ON a.iss=m.iss AND a.id=m.account_id
+  WHERE c.iss=$1 ${currentOnly?'AND c.directory_current':''} GROUP BY c.iss,c.id ORDER BY c.id`,[iss]);
+ const {rows:courses}=await client.query<Section>(`
+  SELECT c.external_id AS "externalId",c.class_id AS "classId",c.course_code AS "courseCode",c.term,
+   c.group_id AS "groupId",c.name,c.linked,c.phase,
+   coalesce(array_agg(t.teacher_id ORDER BY t.teacher_id) FILTER(WHERE t.teacher_id IS NOT NULL),'{}') AS "teacherIds"
+  FROM teaching.courses c LEFT JOIN teaching.course_teachers t ON t.iss=c.iss AND t.course_id=c.course_id
+  WHERE c.iss=$1 ${currentOnly?'AND c.directory_current':''} GROUP BY c.course_id ORDER BY c.external_id`,[iss]);
+ return {accounts,classes,courses};
+}
+export type DirectoryState=Awaited<ReturnType<typeof readDirectory>>;
+
+function accountState(state:DirectoryState){
+ const accounts=new Map(state.accounts.map(a=>[a.id,{...a,classes:[] as string[],teaching:[] as string[],courses:[] as string[]}]));
+ const groups=new Map(state.classes.map(group=>[group.id,group]));
+ for(const group of state.classes){
+  for(const id of [...group.teacherIds,...group.studentIds])accounts.get(id)?.classes.push(group.id);
+ }
+ for(const course of state.courses){
+  if(!course.linked)continue;
+  const group=groups.get(course.classId);
+  for(const id of group?.studentIds??[])accounts.get(id)?.courses.push(course.externalId);
+  for(const id of course.teacherIds){
+   accounts.get(id)?.teaching.push(course.externalId);
+   if(group?.teacherIds.includes(id))accounts.get(id)?.courses.push(course.externalId);
+  }
+ }
+ return accounts;
+}
+
+// Both manual imports and the scheduler write the same redacted, transactional
+// history. Never store names, membership lists or identity-provider claims.
+export async function directoryAudit(client:PoolClient,iss:string,revision:number,before:DirectoryState,action:string){
+ const old=accountState(before),after=accountState(await readDirectory(client,iss,action==='roster.delta'));
+ const events:SchoolAuditEvent[]=[];
+ for(const [accountId,previous] of old){
+  if(after.has(accountId))continue;
+  const changes=['removed','disabled'];
+  if(previous.bound)changes.push('unbound');
+  for(const perm of previous.oidcPermissions??[])changes.push('revoke.'+perm);
+  events.push({action:'identity.changed',revision,accountId,changes});
+ }
+ for(const [accountId,next] of after){
+  const previous=old.get(accountId);
+  const changes:string[]=[];
+  if(!previous)changes.push('created');
+  if(previous&&previous.name!==next.name)changes.push('renamed');
+  if(previous?.enabled!==next.enabled)changes.push(next.enabled?'enabled':'disabled');
+  if(previous?.role!==next.role)changes.push(next.role==='管理端'?'role.admin':next.role==='教师端'?'role.teacher':'role.student');
+  if(!!previous?.bound!==next.bound)changes.push(next.bound?'bound':'unbound');
+  for(const perm of previous?.oidcPermissions??[])if(!next.oidcPermissions?.includes(perm))changes.push('revoke.'+perm);
+  for(const perm of next.oidcPermissions??[])if(!previous?.oidcPermissions?.includes(perm))changes.push('grant.'+perm);
+  if(!isDeepStrictEqual(previous?.classes??[],next.classes))changes.push('classes');
+  if(!isDeepStrictEqual(previous?.teaching??[],next.teaching))changes.push('teaching');
+  if(!isDeepStrictEqual(previous?.courses??[],next.courses))changes.push('courses');
+  if(changes.length)events.push({action:'identity.changed',revision,accountId,changes});
+ }
+ events.push({action,revision,count:events.length});
+ await auditSchoolBatch(client,iss,events);
+}

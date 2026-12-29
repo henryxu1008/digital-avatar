@@ -6,7 +6,7 @@
 
 1. 登记本站为校方身份服务的机密 Web 客户端。回调地址严格使用 `PLATFORM_ORIGIN` 后接 `/api/school/callback`，例如 `https://platform.example.edu/api/school/callback`。使用授权码、PKCE S256、查询参数回调、`client_secret_basic`、`openid` 范围及 RS256 签名的 ID Token。校方须提供 HTTPS 发现文档、授权端点、令牌端点及签名公钥。登记地址应与发现文档中的 `issuer` 逐字相同。
 2. 由校方提供此客户端实际收到的主体编号与校内账号的一一映射。有些机构为不同客户端返回不同主体编号。不能根据姓名、邮箱或同名账号推测映射。轮换客户端编号、变更签发地址或换校时须先重新核对身份归属。
-3. 约定谁负责同步入校、调班、调岗、停用和离校，核准生效时限与同步失败时的应急操作。当前系统接受校方完整快照，无自动目录订阅。校方单独停用身份或结束校方会话后，已经建立的本站会话仍可能有效。需同步更新本站名单。
+3. 约定谁负责同步入校、调班、调岗、停用和离校。先完成校方完整快照导入，再选择是否启用[教务目录自动同步](school-directory.md)。校方单独结束会话或停用身份后，变更送达前已建立的本站会话仍可能有效。紧急情况由授权值班人员执行[本地停用](school-emergency.md)。
 4. 试点需独立域名、可信证书、同源教学和模型网关。反向代理保留站点 Host 和端口，不缓存登录与教学响应。禁记回调查询参数、Cookie、令牌和教务快照，所有外层网关、追踪和错误日志也应遵守。校方负责登录页、账号发放、多因素认证和校方会话管理。
 
 ## 平台配置
@@ -26,10 +26,10 @@
 
 ### 新站点准备顺序
 
-1. 在隔离发布目录安装锁定依赖，构建校园版或远程教学版。先核对[部署说明](production-deployment.md)和[联合恢复](pilot-recovery.md)要求。教学库升到 [023](../server/teaching/migrations/023_school_sessions.sql)，校验迁移历史。
+1. 在隔离发布目录安装锁定依赖，构建校园版或远程教学版。先核对[部署说明](production-deployment.md)和[联合恢复](pilot-recovery.md)要求。教学库执行当前版本的全部迁移，包括 [023 学校会话](../server/teaching/migrations/023_school_sessions.sql)及后续 024 至 028，校验迁移历史。
 2. 分别在对应进程的环境下按[单校登记顺序](pilot-isolation.md#首次启用)初始化独立存储。平台初次登记时不要提前导入名单。
 3. 由具备名单导入权限的操作员执行 `npm run teaching:roster -- /secure/school/roster.json`。必须提供同一签发方的**完整快照**，每次内容变化递增 `revision`。操作员需要原名单维护权限、学校和绑定核验权限，还需要维护身份映射及删除已撤销的会话。
-4. 平台运行账号沿用原教学读写、学校锁及绑定读取权限。另外授予 `teaching.school_identities` 的 SELECT 和 `teaching.school_sessions` 的 SELECT、INSERT、DELETE。运行账号无需修改身份映射。钱包 Redis 7 除既有命令外需要 SET NX EX 和 GETDEL。
+4. 平台运行账号沿用原教学读写、学校锁及绑定读取权限。另外授予 `teaching.school_identities` 的 SELECT 和 `teaching.school_sessions` 的 SELECT、INSERT、DELETE，以及[应急停用与同步策略的最小读权限](school-emergency.md)。操作员须按[目录协议](school-directory.md)补齐名单导入权限和审计写入授权。运行账号无需修改身份映射。钱包 Redis 7 除既有命令外需要 SET NX EX 和 GETDEL。
 5. 运行 `npm run check:production`。检查已绑定存储、构建、校方发现文档、会话表基础权限和至少一条可用的身份映射。系统服务启动检查保留本地配置、存储和执行服务校验，校方发现服务故障由 `/readyz` 标识。发现结果缓存 60 秒。`/healthz` 只表示进程可响应。配置检查不能证明客户端密钥、回调注册及真实教务映射可用，需完成下方校方实测。
 6. 切换前检查旧库与回退。未启用 OIDC 的旧库可以升级表结构，历史账号保持未绑定。已有 N 阶段绑定不能直接改变身份来源。引入原有数据前须独立完成归属与转换演练，回退须恢复配套版本、配置和同批数据。数据库重启或恢复到新库后原有本站会话失效，用户重新登录。恢复前先补齐备份之后的撤权和调岗记录。
 

@@ -10,7 +10,33 @@ import {replaceRoster} from './roster.ts';
 const [command,path]=process.argv.slice(2);
 const connectionString=process.env.TEACHING_DATABASE_URL;
 if(!connectionString)throw Error('TEACHING_DATABASE_URL is required');
-const pool=new Pool({connectionString,connectionTimeoutMillis:5000});
+const operator=command?.startsWith('school-');
+const pool=new Pool({connectionString,connectionTimeoutMillis:5000,
+ ...(operator?{statement_timeout:30000,lock_timeout:5000}:{})});
+if(operator)pool.on('error',()=>{
+ console.error(JSON.stringify({component:'school-operator',event:'database-unavailable'}));
+ process.exitCode=1;
+});
+async function operateSchool(){
+ const {schoolOperator}=await import('./school-operator.ts');
+ const issuer=await schoolOperator(pool,process.env);
+ const file=['school-control','school-sync-policy'].includes(command);
+ const query=['school-audit','school-holds'].includes(command);
+ if(process.argv.length!==(path?4:3)||file&&!path||!file&&!query&&path)throw Error('Incorrect arguments');
+ const input=path?JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,'')):undefined;
+ if(command==='school-control'||query){
+  const {controlSchool,readSchoolAudit,readSchoolHolds}=await import('./school-controls.ts');
+  if(command==='school-control')return controlSchool(pool,issuer,input);
+  if(command==='school-audit')return readSchoolAudit(pool,issuer,input);
+  return readSchoolHolds(pool,issuer,input);
+ }
+ const {configureSchoolSync,schoolSyncStatus}=await import('./school-directory.ts');
+ if(command==='school-sync-policy')return configureSchoolSync(pool,issuer,input);
+ const {runSchoolFeed,schoolFeedStatus}=await import('./school-feed.ts');
+ if(command==='school-sync')return runSchoolFeed(pool,process.env);
+ if(command==='school-sync-status')return {policy:await schoolSyncStatus(pool,issuer),feed:await schoolFeedStatus(pool,issuer)};
+ throw Error('Unknown school command');
+}
 async function upgrade(){
  await migrate(pool);
  if(process.env.STUDIO_BATCH_ENABLED==='true'){
@@ -75,7 +101,14 @@ try{
   const {verifyPilotDatabase}=await import('../pilot-isolation.mjs');
   await verifyPilotDatabase(process.env,pool);
  }
- if(command==='migrate'){
+ if(operator){
+  try{
+   console.log(JSON.stringify(await operateSchool()));
+  }catch{
+   console.error(JSON.stringify({component:'school-operator',event:'failed'}));
+   process.exitCode=1;
+  }
+ }else if(command==='migrate'){
   await upgrade();
   console.log('Teaching schema is up to date.');
  }else if(['checkpoint','verify','upgrade','rollback-check'].includes(command)){

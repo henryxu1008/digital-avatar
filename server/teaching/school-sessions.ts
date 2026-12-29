@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {fail,type Actor} from './context.ts';
 import {bindSchoolSession,inTransaction,lockRoster,rosterCourseIds,snapshot} from './db.ts';
 import type {RosterSnapshot} from './roster.ts';
+import {auditSchool} from './school-controls.ts';
 
 // Compare the exact OIDC sub. Never trim, fold case or match a local ID.
 export const oidcSubject=z.string().regex(/^[\x20-\x7e]{1,255}$/).refine(s=>!!s.trim());
@@ -14,12 +15,13 @@ const conflict=():never=>fail(409,'校方账号与历史登录身份冲突。');
 
 // Called only under the roster importer's exclusive school lock. Compare
 // the final enabled state, not the transient disable-all during the import.
-export async function syncSchoolIdentities(client:PoolClient,iss:string,accounts:RosterSnapshot['accounts']){
+export async function syncSchoolIdentities(client:PoolClient,iss:string,accounts:RosterSnapshot['accounts'],changedIds?:string[]){
  const bindings=accounts.flatMap(a=>a.oidcSubject?[{
   id:a.id,subject:digest(a.oidcSubject).toString('hex'),permissions:a.oidcPermissions??[]
  }]:[]);
- await client.query('UPDATE teaching.school_identities SET active=false WHERE iss=$1 AND active AND NOT(account_id=ANY($2::text[]))',
-  [iss,bindings.map(a=>a.id)]);
+ await client.query(`UPDATE teaching.school_identities SET active=false WHERE iss=$1 AND active
+  AND NOT(account_id=ANY($2::text[])) AND ($3::text[] IS NULL OR account_id=ANY($3::text[]))`,
+  [iss,bindings.map(a=>a.id),changedIds??null]);
  if(bindings.length){
   const result=await client.query(`
    INSERT INTO teaching.school_identities AS old (iss,account_id,subject_digest,active,permissions)
@@ -31,11 +33,21 @@ export async function syncSchoolIdentities(client:PoolClient,iss:string,accounts
   if(result.rowCount!==bindings.length)conflict();
  }
  await client.query(`DELETE FROM teaching.school_sessions s WHERE s.iss=$1 AND NOT EXISTS (
-  SELECT 1 FROM ${identity} WHERE ${eligible} AND ${matches})`,[iss]);
+  SELECT 1 FROM ${identity} WHERE ${enrolled} AND ${matches})`,[iss]);
 }
 
 const identity='teaching.school_identities i JOIN teaching.accounts a ON a.iss=i.iss AND a.id=i.account_id';
-const eligible="i.iss=$1 AND i.active AND a.enabled AND (a.role<>'管理端' OR cardinality(i.permissions)>0)";
+// Old release 023 can import rosters during an upgrade. Live sessions also
+// require the local emergency gate and the active school sync deadline.
+const enrolled="i.iss=$1 AND i.active AND a.enabled AND (a.role<>'管理端' OR cardinality(i.permissions)>0)";
+export const sameStore=`(p.instance_started=pg_postmaster_start_time()
+ AND p.database_oid=(SELECT oid FROM pg_database WHERE datname=current_database())
+ AND p.relation_oid='teaching.school_sync_policy'::regclass::oid)`;
+const eligible=`${enrolled}
+ AND NOT EXISTS (SELECT 1 FROM teaching.school_holds h WHERE h.iss=$1 AND h.active AND h.target IN ('',a.id))
+ AND NOT EXISTS (SELECT 1 FROM teaching.school_sync_policy p WHERE p.iss=$1 AND
+   (p.verified_at IS NULL OR ${sameStore} IS NOT TRUE
+    OR p.verified_at+p.max_age_seconds*interval '1 second'<=clock_timestamp()))`;
 const matches='i.iss=s.iss AND i.account_id=s.account_id AND a.role=s.role AND i.permissions=s.permissions';
 const fields='a.id AS sub,a.name,a.role,i.permissions';
 const databaseOid='(SELECT oid FROM pg_database WHERE datname=current_database())';
@@ -115,6 +127,7 @@ export async function revokeSchoolSessions(pool:Pool,iss:string,accountId:string
  return inTransaction(pool,async client=>{
   if(!await lockRoster(client,iss,true))return 0;
   const {rowCount}=await client.query('DELETE FROM teaching.school_sessions WHERE iss=$1 AND account_id=$2',[iss,accountId]);
+  await auditSchool(client,iss,{action:'session.revoke',accountId,count:rowCount??0});
   return rowCount??0;
  });
 }
@@ -129,6 +142,11 @@ export async function schoolSessionsReady(pool:Pool,iss:string){
  return snapshot(pool,async client=>{
   const grants=await client.query(`SELECT 1 WHERE has_any_column_privilege('teaching.schools','UPDATE')
    AND has_table_privilege(to_regclass('teaching.school_identities'),'SELECT')
+   AND has_column_privilege(to_regclass('teaching.school_holds'),'iss','SELECT')
+   AND has_column_privilege(to_regclass('teaching.school_holds'),'target','SELECT')
+   AND has_column_privilege(to_regclass('teaching.school_holds'),'active','SELECT')
+   AND NOT EXISTS (SELECT FROM unnest(ARRAY['iss','verified_at','instance_started','relation_oid','database_oid','max_age_seconds']) col
+    WHERE has_column_privilege(to_regclass('teaching.school_sync_policy'),col,'SELECT') IS NOT TRUE)
    AND has_table_privilege(to_regclass('teaching.school_sessions'),'SELECT')
    AND has_table_privilege(to_regclass('teaching.school_sessions'),'INSERT')
    AND has_table_privilege(to_regclass('teaching.school_sessions'),'DELETE')`);

@@ -44,6 +44,23 @@ async function installedMigrations(client:PoolClient){
 }
 const matches=(file:Migration,row:Migration)=>file.version===row.version&&file.filename===row.filename&&file.digest===row.digest;
 
+// Restoring without privileges resets PostgreSQL functions to a default
+// PUBLIC execute grant. A matching migration ledger does not catch this.
+// Use role names in checkpoints since role OIDs change across clusters.
+export async function teachingOperatorGrants(client:PoolClient){
+ const {rows}=await client.query(`
+  SELECT p.oid::regprocedure::text COLLATE "C" AS routine,
+   pg_get_userbyid(p.proowner) AS owner,pg_get_userbyid(a.grantor)::text COLLATE "C" AS grantor,
+   CASE WHEN a.grantee<>0 THEN pg_get_userbyid(a.grantee)::text END COLLATE "C" AS grantee,
+   a.grantee=0 AS unrestricted,a.is_grantable AS grantable
+  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  LEFT JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a ON a.privilege_type='EXECUTE'
+  WHERE n.nspname='teaching' AND p.prosecdef
+  ORDER BY routine,grantee,grantor,grantable`);
+ if(rows.some(row=>row.unrestricted))throw Error('Unsafe PUBLIC access to privileged teaching routines');
+ return rows;
+}
+
 // Every recorded migration must belong to the ordered release, including
 // intentional gaps. An old binary cannot approve a newer database.
 async function checkHistory(client:PoolClient,files:Migration[],installed:Migration[]){
@@ -61,6 +78,7 @@ async function checkHistory(client:PoolClient,files:Migration[],installed:Migrat
   throw Error('Unexpected teaching migration after pilot 010');
  if(files.some(m=>m.version===20)&&installed.some(m=>m.version===10))
   await checkAlertHistory(client,fromPilot,converted);
+ await teachingOperatorGrants(client);
 }
 
 // Verify the application being restored without invoking its installer.

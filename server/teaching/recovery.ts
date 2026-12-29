@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import type {Pool,PoolClient} from 'pg';
-import {snapshot} from './db.ts';
+import {snapshot,teachingOperatorGrants} from './db.ts';
 
 // For a quiescent database only. Sequences are not transactional, and a
 // read-only snapshot cannot fence writers or other stores such as Redis.
@@ -55,6 +55,7 @@ export async function databaseCheckpoint(pool:Pool){
   const {rows:catalog}=await client.query<{name:string;relkind:string;invalid:boolean}>(schemaSql);
   if(!catalog.some(r=>r.name==='teaching.migrations'))throw Error('Missing teaching migration ledger');
   if(catalog.some(r=>r.invalid))throw Error('Invalid index or unvalidated constraint in checkpoint');
+  const grants=await teachingOperatorGrants(client);
   const tables=[],sequences=[];
   for(const {name,relkind} of catalog){
    // All identifiers come from PostgreSQL format('%I.%I'), never a checkpoint file.
@@ -68,7 +69,8 @@ export async function databaseCheckpoint(pool:Pool){
    JOIN pg_namespace n ON n.oid=p.pronamespace
    WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema' AND p.prokind IN ('f','p')
    ORDER BY pg_get_functiondef(p.oid) COLLATE "C"`);
-  const schema=createHash('sha256').update(JSON.stringify([catalog,routines])).digest('hex');
+  // Retain the pre-024 digest for old releases without privileged routines.
+  const schema=createHash('sha256').update(JSON.stringify(grants.length?[catalog,routines,grants]:[catalog,routines])).digest('hex');
   return {format:1,schema,tables,sequences};
  });
 }

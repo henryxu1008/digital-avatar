@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll the school directory each minute
+
+[Timer]
+OnCalendar=minutely
+Persistent=true
+AccuracySec=1s
+Unit=digital-avatar-roster-sync.service
+
+[Install]
+WantedBy=timers.target
