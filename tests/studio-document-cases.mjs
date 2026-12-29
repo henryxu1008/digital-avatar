@@ -12,7 +12,8 @@ export function documentCase(course,kind,outline,book=documentCourses[course]){
  const {sources:files,goal}=book;
  for(const [name,rows] of Map.groupBy(files,row=>row.material))
   sampler.add({name,assetId:name,sections:rows.map(({section,text})=>({label:section,text}))});
- const {sources,coverage}=sampler.result();
+ const sample=sampler.result();
+ const {sources,coverage}=book.projectCourse?book.projectCourse(sample):sample;
  return {kind,goal,count:1,avoidQuestion:'',sources,document:{version:2,mode:'课后复习',difficulty:'综合',coverage,
   ...(outline?{outline}:{})}};
 }

@@ -10,9 +10,10 @@ const instructions='本次为全课程大纲中的一个范围。course.ids 与�
 export function courseContext(course){
  if(!course)return {};
  const {ids,links,part,total}=course;
- return {course:{ids,links,part,total,order:courseOrder(course)}};
+ return {course:{ids,links,part,total,order:courseOrder(course),...(course.revisit?{revisit:course.revisit}:{})}};
 }
-export const courseInstructions=course=>course?instructions:'';
+export const courseInstructions=course=>course?instructions+(course.revisit?
+ 'course.revisit 的章节已讲过相同知识点，保留章节并优先选新条件、应用或练习，避免重复介绍概念。':''):'';
 
 // Exclude duplicate evidence BEFORE the model selects a reference. When
 // every usable fact is repeated, keep the chapter and label it a review.
@@ -20,6 +21,7 @@ export function selectCourseChoices(chapter,course,sentences){
  if(!course)return;
  const index=Number(chapter.id.slice(1))-1;
  chapter.ordinal=course.ids[index];
+ if(course.revisit?.includes(chapter.ordinal))chapter.review=true;
  const range=c=>{
   const source=chapter.sources.find(s=>s.id===c.source);
   const start=source.text.indexOf(c.evidence);

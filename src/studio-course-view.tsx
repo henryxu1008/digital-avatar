@@ -1,9 +1,10 @@
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
-import type {CourseIndex,SemanticPair} from '../shared/studio-course.mjs';
+import type {CourseIndex,CourseWindow,SemanticPair} from '../shared/studio-course.mjs';
 import {outlinePartSize} from './studio-outline-sources';
 import {translate} from './i18n';
 import {courseConnections,courseMarkdown,coursePosition,courseSuggestions,type CourseConnection} from './studio-course-markdown';
 import {downloadStudioFile} from './studio-download';
+import {writeReviewCandidates} from './studio-review-exchange';
 import {StudioVectorPanel} from './studio-vector-panel';
 import {StudioSemanticView} from './studio-semantic-view';
 import './studio-course.css';
@@ -54,6 +55,7 @@ function Connections({chapter,items,chapters,jump}:{
     <button type="button" onClick={()=>jump(target)}>
      {position(target)} · {target.section}<small>{target.material}</small>
     </button>
+    {item.confirmed&&<small>教师已确认先修关系</small>}
     {item.evidence&&<details>
      <summary>查看依据</summary>
      <blockquote>{item.evidence}<cite>{source.material} · {source.section}</cite></blockquote>
@@ -68,7 +70,8 @@ function Connections({chapter,items,chapters,jump}:{
  </>;
 }
 
-export function StudioCourseView({index,part,available,selectPart,allowed,semantic}:{
+export function StudioCourseView({index,part,available,selectPart,allowed,semantic,window:scope}:{
+ window?:CourseWindow;
  index:CourseIndex;part:number;available:number;selectPart?:(part:number)=>void;allowed?:()=>boolean;semantic?:SemanticPair[]
 }){
  const {chapters}=index,total=Math.ceil(chapters.length/outlinePartSize);
@@ -83,6 +86,14 @@ export function StudioCourseView({index,part,available,selectPart,allowed,semant
  const first=(view-1)*outlinePartSize,previous=chapters[first-1],next=chapters[first+outlinePartSize];
  const visible=chapters.slice(first,first+outlinePartSize);
  const relations=useMemo(()=>courseConnections(index,view),[index,view]);
+ function exportCandidates(){
+  try{
+   if(!allowed?.()){setError(translate('原资料已不可访问，无法下载全课程大纲。'));return}
+   const file=new Blob([writeReviewCandidates(index,pairs)],{type:'application/json'});
+   downloadStudioFile(file,translate('待复核关系')+'.json');
+   setError('');
+  }catch{setError(translate('候选文件导出失败，请缩小教材范围。'))}
+ }
  function download(){
   try{
    if(!allowed?.()){setError(translate('原资料已不可访问，无法下载全课程大纲。'));return}
@@ -105,6 +116,9 @@ export function StudioCourseView({index,part,available,selectPart,allowed,semant
  return <details className="studio-course-outline">
   <summary>全课程大纲 · {chapters.length}{available>chapters.length&&<>/{available}</>} 章 · {total} 册</summary>
   <div className="studio-course-panel">
+   {!!index.reviewed?.points.length&&scope&&<small className="studio-course-note">
+    教师复核 · 本次讲解 {scope.ids.length} 章，知识点回顾 {scope.revisit?.length??0} 章
+   </small>}
    <div className="studio-semantic-switch">
     <button type="button" aria-pressed={!graph} onClick={()=>showGraph(false)}>章节目录</button>
     <button type="button" aria-pressed={graph} onClick={()=>showGraph(true)}>课程知识图谱</button>
@@ -112,7 +126,7 @@ export function StudioCourseView({index,part,available,selectPart,allowed,semant
    {graph?<>{allowed&&<StudioVectorPanel index={index} part={view} allowed={allowed}
      complete={rows=>setVectors({index,view,pairs:rows})}/>}
     <StudioSemanticView index={index} semantic={pairs} jump={jump}/></>:<>
-   <p>前后册按阅读顺序排列。先修和引用可查原文，重复回顾与共同概念不代表先修。</p>
+   <p>前后册按阅读顺序排列。先修关系标明教师确认或教材依据，重复回顾与共同概念不代表先修。</p>
    <div className="studio-course-nav">
     <button type="button" disabled={!previous} onClick={()=>turn(view-1)}>上一册</button>
     <b aria-live="polite">分册 {view} / {total}</b>
@@ -147,6 +161,10 @@ export function StudioCourseView({index,part,available,selectPart,allowed,semant
    {allowed&&available===chapters.length&&<div className="studio-course-export">
     <small>包含全部分册的资料名、重点和原文依据，请妥善保管。</small>
     <button type="button" onClick={download}>下载全课程大纲 Markdown</button>
+    {!!pairs.length&&<>
+     <button type="button" onClick={exportCandidates}>导出待复核关系</button>
+     <small>候选文件只含目录指纹、章节编号和关系类型。请交给教师用相同教材核对。</small>
+    </>}
    </div>}
    {error&&<p role="alert">{error}</p>}
   </div>

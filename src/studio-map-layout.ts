@@ -83,7 +83,10 @@ export function arrangeTopics(topics:MapTopic[],direction:MapDirection,closed:Re
  });
  function place(rows:MapTopic[],rankdir:'LR'|'RL'|'TB'){
   const links=rows.slice(1).map(n=>({source:String(n.parent),target:n.id}));
-  const {points}=directedLayout(rows,links,{rankdir,ranksep:rankdir==='TB'?62:74,nodesep:26,edgesep:16});
+  // Even a crossing-free tree can be mirrored by Dagre's ordering pass.
+  // Keep sibling lessons in the same reading order as the outline.
+  const {points}=directedLayout(rows,links,{rankdir,ranksep:rankdir==='TB'?62:74,nodesep:26,edgesep:16},
+   {disableOptimalOrderHeuristic:true});
   const origin=points.get('0')!;
   return rows.map(n=>{
    const p=points.get(n.id)!;

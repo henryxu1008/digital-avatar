@@ -1,5 +1,5 @@
-import {useMemo,useState} from 'react';
-import {Download,Settings2} from 'lucide-react';
+import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
+import {BookOpenCheck,Download,Settings2} from 'lucide-react';
 import {downloadGraph} from './library-transfer';
 import {GraphWorkspace,useCompactGraph} from './knowledge-graph-view';
 import {KnowledgeEditor} from './knowledge-editor';
@@ -11,6 +11,7 @@ import {canManageKnowledgeModel,readKnowledgeModel,saveKnowledgeModel,type Knowl
 import {useManagementLeaveGuard} from './use-management-leave-guard';
 
 type DialogProps=GraphProps&{onClose:()=>void};
+const TeacherReview=lazy(()=>import('./studio-teacher-review'));
 export default function GraphDialog(props:DialogProps){
  const {scope,store,onClose}=props;
  const actor=scope==='public'?undefined:props.user.id;
@@ -22,9 +23,17 @@ export default function GraphDialog(props:DialogProps){
  const compact=useCompactGraph();
  const writable=!!props.commitGraph&&canManageKnowledgeModel(store,props);
  const editingNow=writable&&editing;
+ const course=props.scope==='course'&&writable?store.courses.find(c=>c.id===resource):undefined;
+ // A changed entitlement or textbook version invalidates even an in-flight read.
+ const identity=course&&JSON.stringify([actor,course.id,course.materials.map(name=>[name,course.materialAssets?.[name]?.id])]);
+ const [reviewing,setReviewing]=useState<string>();
+ const reviewOpen=!!reviewing&&reviewing===identity;
+ useEffect(()=>{
+  if(reviewing&&!reviewOpen){setReviewing(undefined);setDirty(false)}
+ },[reviewing,reviewOpen]);
  const discard=()=>!dirty||window.confirm('放弃尚未保存的图谱修改？');
  const close=()=>{if(discard())onClose()};
- useManagementLeaveGuard(!!editingNow&&dirty,props.leaveGuard,{busy:false,notify:()=>{}});
+ useManagementLeaveGuard((!!editingNow||reviewOpen)&&dirty,props.leaveGuard,{busy:false,notify:()=>{}});
  const finish=(next?:KnowledgeModel)=>{
   if(next){
    props.commitGraph!(saveKnowledgeModel(store,props,next));
@@ -37,6 +46,9 @@ export default function GraphDialog(props:DialogProps){
   <button onClick={close}>关闭</button>
  </div></div>;
  const actions=writable&&<div className="kg-actions">
+  {props.scope==='course'&&course&&<button type="button" onClick={()=>{setSaved(false);setReviewing(identity)}}>
+   <BookOpenCheck size={16}/>复核教材关系
+  </button>}
   {(scope==='personal'||scope==='management')&&graph.nodes.some(node=>node.entityId)&&
    <button type="button" onClick={()=>downloadGraph(scope==='personal'?'personal':'official',readKnowledgeModel(store,props))}>
     <Download size={16}/>导出图谱
@@ -48,6 +60,12 @@ export default function GraphDialog(props:DialogProps){
  return <GraphWorkspace graph={graph} paths={paths} setPaths={setPaths} compact={compact} actions={actions}
   course={scope==='course'} saved={saved} onClose={close} onSource={props.onSource?id=>{close();props.onSource!(id)}:undefined}
   onQuiz={props.scope==='course'&&props.onQuiz?ids=>{close();props.onQuiz!(ids)}:undefined}>
-  {editingNow?<KnowledgeEditor original={editingNow} graph={graph} scope={scope} onDirty={setDirty} onFinish={finish} compact={compact}/>:null}
+  {reviewOpen&&course&&props.scope==='course'?<Suspense fallback={<p role="status">正在加载图谱…</p>}>
+   <TeacherReview store={store} course={course} user={props.user} onDirty={setDirty}
+    onBack={()=>{if(discard()){setReviewing(undefined);setDirty(false)}}}
+    onSave={next=>{
+     props.commitGraph!(next);setSaved(true);setPaths(true);setReviewing(undefined);setDirty(false);
+    }}/>
+  </Suspense>:editingNow?<KnowledgeEditor original={editingNow} graph={graph} scope={scope} onDirty={setDirty} onFinish={finish} compact={compact}/>:null}
  </GraphWorkspace>;
 }

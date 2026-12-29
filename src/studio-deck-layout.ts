@@ -106,7 +106,7 @@ function branchItems(branch:ReturnType<typeof slideBranch>,area:Box,theme:Theme)
   return {id:String(i),lines,width:246,height:Math.max(70,lines.length*30+24)};
  });
  const edges=branch.slice(1).map((node,i)=>({source:String(node.parent),target:String(i+1)}));
- const graph=directedLayout(nodes,edges,{rankdir:'LR',nodesep:22,ranksep:54});
+ const graph=directedLayout(nodes,edges,{rankdir:'LR',nodesep:22,ranksep:54},{disableOptimalOrderHeuristic:true});
  if(graph.height>area.h||graph.width>area.w)return items;
  const left=area.x+(area.w-graph.width)/2,top=area.y+(area.h-graph.height)/2;
  const root=graph.points.get('0')!;
