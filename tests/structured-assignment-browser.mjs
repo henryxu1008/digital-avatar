@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {once} from 'node:events';
+import {createServer} from 'node:net';
 import getPort from 'get-port';
 import {chromium} from 'playwright';
 import {replaceRoster} from '../server/teaching/roster.ts';
@@ -41,8 +43,18 @@ async function send(page,label,path){
  return response.request().postDataJSON();
 }
 
-async function classroom(t){
- const {origin,login,pool,request}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
+async function classroom(t,checkCollision=false){
+ // Reproduce a different process binding the selected port before Vite.
+ const occupied=checkCollision&&!process.argv.includes('--production')?createServer():null;
+ if(occupied){
+  occupied.listen(0,'127.0.0.1');
+  await once(occupied,'listening');
+  t.after(()=>occupied.close());
+ }
+ const port=occupied?.address().port??await getPort({host:'127.0.0.1'});
+ const {origin,login,pool,request,env}=await teachingTestServer(t,{port});
+ if(occupied)assert.notEqual(new URL(origin).port,String(port));
+ assert.equal(env.PLATFORM_ORIGIN,origin);
  const snapshot=teachingSnapshot(2);
  snapshot.classes[0].studentIds=['S001'];
  snapshot.courses[0].questions.push({...bank});
@@ -66,7 +78,7 @@ async function classroom(t){
 }
 
 test('formal quiz: author all types, resume partial answers, grade and release only selected feedback',async t=>{
- const {open,pool,request,snapshot}=await classroom(t);
+ const {open,pool,request,snapshot}=await classroom(t,true);
  const teacher=await open('T001',true);
  await button(teacher,'布置作业').click();
  await field(teacher,'任务类型').selectOption('测验');

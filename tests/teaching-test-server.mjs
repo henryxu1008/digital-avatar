@@ -42,8 +42,7 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
  await migrate(pool);
  const {courseId,otherCourseId}=await (experiments?seedExperiments(pool):seedTeaching(pool));
  const secret=randomUUID();
- const browserOrigin='http://127.0.0.1:'+browserPort;
- const appOrigin=browser?browserOrigin:'https://school.test';
+ let appOrigin=browser?'http://127.0.0.1:'+browserPort:'https://school.test';
  const env={PLATFORM_ORIGIN:appOrigin,TEACHING_DATABASE_URL:connectionString,
   SKILL_SESSION_ISSUER:issuer,SKILL_SESSION_AUDIENCE:audience,SKILL_SESSION_SECRET:secret};
  const built=browser&&process.argv.includes('--production');
@@ -65,14 +64,22 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
   // The demo and the campus app share index.html but load separate module
   // trees. A fresh campus server must not race a scan of the Studio bundle.
   const entry='src/remote-teaching/App.tsx';
-  vite=await createServer({cacheDir:'node_modules/.vite-remote-teaching-'+browserPort,logLevel:'error',
+  vite=await createServer({cacheDir:'node_modules/.vite-remote-teaching-'+port,logLevel:'error',
    optimizeDeps:{entries:['!index.html',entry]},
-   server:{host:'127.0.0.1',port:browserPort,strictPort:true,hmr:false,proxy:{'/api/teaching':serverOrigin}}});
+   server:{host:'127.0.0.1',port:browserPort,strictPort:false,hmr:false,proxy:{'/api/teaching':serverOrigin}}});
   await vite.listen();
+  // A free port probe does not reserve the port through database startup.
+  // Let Vite bind the next available port. Keep the API's exact origin
+  // check and its existing proxy target even when that fallback is needed.
+  const bound='http://127.0.0.1:'+vite.httpServer.address().port;
+  if(bound!==appOrigin){
+   env.PLATFORM_ORIGIN=appOrigin=bound;
+   await restart();
+  }
   await vite.transformRequest('/'+entry);
   await vite.waitForRequestsIdle();
  }
- const origin=browser?browserOrigin:serverOrigin;
+ const origin=browser?appOrigin:serverOrigin;
  function claims(sub){
   const admin=experiments&&sub==='A001';
   return {iss:issuer,aud:audience,sub,role:admin?'管理端':sub.startsWith('T')?'教师端':'学生端',
