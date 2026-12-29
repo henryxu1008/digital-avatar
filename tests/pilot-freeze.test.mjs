@@ -40,12 +40,23 @@ test('sealed candidate restores an exact offline checkout without parent data or
   await mkdir(dirname(dest),{recursive:true});
   await writeFile(dest,'fixture material excluded');
  }
- const incomplete=commit();
- await assert.rejects(freeze(incomplete,out,src));
- await copyFile(new URL('../docs/pilot-onsite.md',import.meta.url),join(src,'docs/pilot-onsite.md'));
+ const drills=['tests/pilot-alerts.yml','tests/pilot-alert-drill-loopback.mjs'];
+ const copy=file=>copyFile(new URL('../'+file,import.meta.url),join(src,file));
+ for(const file of ['docs/pilot-alert-drill.md','deploy/pilot-alerts.yml','deploy/pilot-watch.mjs',
+  'deploy/pilot-alert-drill.mjs',...drills])await copy(file);
+ await assert.rejects(freeze(commit(),out,src)); // no field checklist
+ await copy('docs/pilot-onsite.md');
+ let incomplete;
+ for(const file of drills){
+  await rm(join(src,file));
+  incomplete=commit();
+  await assert.rejects(freeze(incomplete,out,src));
+  await copy(file);
+ }
  const source=commit();
  await assert.rejects(freeze(old,out,src));
  const receipt=await freeze(source,out,src);
+ assert.equal(receipt.kind,'school-candidate-v2');
  const path=join(out,'school-pilot.zip');
  await assert.rejects(freeze(source,out,src),{code:'EEXIST'});
  assert.equal(git('rev-parse','HEAD'),source);
@@ -64,6 +75,7 @@ test('sealed candidate restores an exact offline checkout without parent data or
  assert.equal(git('-C',clone,'rev-parse','HEAD'),receipt.release);
  assert.equal(git('-C',clone,'rev-list','--count','--all'),'1');
  assert.match(git('-C',clone,'ls-files','docs/pilot-onsite.md'),/pilot-onsite/);
+ for(const file of drills)assert.equal(git('-C',clone,'rev-parse','HEAD:'+file),git('rev-parse','HEAD:'+file));
  assert.doesNotMatch(git('-C',clone,'ls-files'),/old\.txt|sample\.json|^deploy\/platform\.env$|^\.env$|local-data|studio-vectors\//m);
  assert.equal(JSON.parse(Buffer.from(data['site.example.json'])).release,receipt.release);
  for(const patch of [{'README.md':Buffer.from('changed')},{'extra.txt':Buffer.from('hidden')} ]){
@@ -71,6 +83,32 @@ test('sealed candidate restores an exact offline checkout without parent data or
   const bad=join(root,'bad.zip');
   await writeFile(bad,bytes);
   await assert.rejects(verifyFreeze(bad,sha256(bytes)));
+ }
+ // Model the old projection of the same source: omit the two test inputs,
+ // retaining the parentless commit's subject, author and timestamp.
+ git('-C',clone,'rm','-q','--cached','--',...drills);
+ execFileSync('git',['-c','commit.gpgsign=false','commit','-q','--amend','--no-edit'],{
+  cwd:clone,windowsHide:true,env:{...process.env,GIT_COMMITTER_NAME:'School Release',
+   GIT_COMMITTER_EMAIL:'release@school.invalid',GIT_COMMITTER_DATE:git('-C',clone,'log','-1','--format=%cI')}
+ });
+ const release=git('-C',clone,'rev-parse','HEAD'),tree=git('-C',clone,'rev-parse','HEAD^{tree}');
+ const previous=join(root,'previous.bundle');
+ git('-C',clone,'bundle','create',previous,'refs/heads/pilot');
+ const json=value=>Buffer.from(JSON.stringify(value,null,2)+'\n');
+ const payload={'README.md':data['README.md'],'school.bundle':await readFile(previous),
+  'site.example.json':json({...JSON.parse(Buffer.from(data['site.example.json'])),release})};
+ const manifest=JSON.parse(Buffer.from(data['manifest.json']));
+ Object.assign(manifest,{release,tree,count:manifest.count-drills.length});
+ for(const [name,bytes] of Object.entries(payload))manifest.sha256[name]=sha256(bytes);
+ for(const kind of ['school-candidate-v2','unknown','school-candidate-v1']){
+  const bytes=zipSync({...payload,'manifest.json':json({...manifest,kind})},{level:0});
+  const path=join(root,kind+'.zip');
+  await writeFile(path,bytes);
+  if(kind==='school-candidate-v1'){
+   const traced=await traceFreeze(path,sha256(bytes),source,src);
+   assert.equal(traced.kind,kind);
+   assert.equal(traced.sourceVerified,true);
+  }else await assert.rejects(verifyFreeze(path,sha256(bytes)));
  }
  await writeFile(join(src,'package.json'),'changed');
  await assert.rejects(traceFreeze(path,receipt.digest,source,src));

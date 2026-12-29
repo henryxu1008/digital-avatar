@@ -204,6 +204,7 @@ for(const kind of ['思维导图','课件PPT'])test(kind+' rejects a different p
   r=>{r.context.difficulty='基础'},
   r=>{r.steps[0].digest='0'.repeat(64)},
   r=>{r.steps[0].points=99},
+  r=>{Object.assign(r.steps[0],{inputRate:'0',outputRate:'0',points:0})},
   r=>{r.steps[0].text='{"cards":[]}'},
   r=>{r.steps=[]},
   r=>{r.steps.push(r.steps[0])},

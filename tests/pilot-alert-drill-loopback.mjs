@@ -107,11 +107,15 @@ try{
   const receive=status=>waitFor(key+' '+status,()=>receipts.find(e=>
    (e.check??'observer')===key&&e.status===status),status==='firing'?waits[key]:0);
   const firing=await receive('firing');
+  // Keep the fault active until recovery can be observed strictly after
+  // receipt, even when both callbacks run in the same clock tick.
+  await waitFor(key+' recovery clock',()=>Date.now()>Date.parse(firing.receivedAt));
   const restoredAt=now();
   fault=null;
   const resolved=await receive('resolved');
   cases[key]={faultAt,...(waits[key]?{lastSampleAt}:{}),firing,restoredAt,resolved};
-  console.error(key+' fault '+faultAt+' firing '+firing.receivedAt+' resolved '+resolved.receivedAt);
+  console.error(JSON.stringify({key,faultAt,lastSampleAt:cases[key].lastSampleAt,startsAt:firing.startsAt,
+   firingReceivedAt:firing.receivedAt,restoredAt,endsAt:resolved.endsAt,resolvedReceivedAt:resolved.receivedAt}));
  }
  const report={...site,checkedAt:now(),alerts,instance,receiver,maxDirectoryAgeSeconds,
   maxDeliverySeconds:Math.max(...Object.values(waits))+maxNotificationSeconds,maxNotificationSeconds,cases};

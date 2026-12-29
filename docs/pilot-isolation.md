@@ -25,7 +25,7 @@
 1. 用教学库维护账号执行 `npm run teaching:migrate`，需要队列时同步启用 Studio 迁移。此时不要导入学校名单、恢复旧数据或启动写入。
 2. 在执行服务环境运行 `node deploy/initialize-pilot.mjs execution` 和 `npm run check:execution`。启动已通过检查的独立执行服务，检查本机 `/readyz`。执行服务就绪还需要本地 Docker 和已选镜像。
 3. 在平台环境运行 `node --experimental-strip-types deploy/initialize-pilot.mjs web`。首次初始化需要 PostgreSQL 架构创建和锁表权限，仅限本次初始化使用。平台运行角色须有 `pilot` 架构的 USAGE 和 `pilot.binding` 的 SELECT，业务操作无需更新绑定。报表角色只需此表的 `school_id`、`issuer`、`origin`、`project_id` 四列及所需只读业务权限。
-4. 校验学校签发方后通过 `npm run teaching:roster -- <快照文件>` 导入完整名单，再以实际平台运行账号执行 `npm run check:production`。预检读取构建产物、真实存储和本校执行服务，不发送模型请求。确认站点和学校指向正确，再按获批窗口启动并核对 `/readyz`、登录、批阅、发布和学生查分。
+4. 校验学校签发方后通过 `npm run teaching:roster -- <快照文件>` 导入完整名单。使用交付清单的站点（已设置 `PILOT_DELIVERY_ID`）此时返回[交付手册](pilot-delivery.md)第 3 节，先完成岗位授权、学校额度停派发与教务目录同步。前置条件齐备后才以实际平台运行账号执行 `npm run check:production`。预检读取构建产物、真实存储和本校执行服务，不发送模型请求。确认站点和学校指向正确，再按获批窗口启动并核对 `/readyz`、登录、批阅、发布和学生查分。
 5. 结合[恢复演练](pilot-recovery.md)、[容量验收](pilot-capacity.md)及[试点验收](pilot-acceptance.md)检查试点条件。隔离检查不能证明生产备份、容量或供应商项目已验收。
 
 ## 绑定与故障处理

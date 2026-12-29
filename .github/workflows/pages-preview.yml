@@ -58,8 +58,9 @@ jobs:
           printf '{"commit":"%s"}\n' "$GITHUB_SHA" > dist/release.json
           echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           find dist -name '*.map' -type f -delete
+      # Include [skip pages] in the main merge message to run all CI without publishing.
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip pages]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_preview == true))
         with:
           path: dist
 
@@ -100,7 +101,7 @@ jobs:
 
   deploy:
     needs: [build, browser]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name == 'push' || inputs.confirm_preview == true)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip pages]')) || (github.event_name == 'workflow_dispatch' && inputs.confirm_preview == true))
     permissions:
       contents: read
       pages: write

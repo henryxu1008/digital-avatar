@@ -6,7 +6,7 @@
 
 ## 1. 学校接入参数表
 
-从 [site.json 示例](../deploy/pilot-site.example.json) 创建一份受控文件。示例固定为模拟环境，使用虚构域名。不得在文件、Git、命令行参数或验收报告里写口令、令牌、学号或师生名单。命令使用 UTF-8 JSON。现场人员要在独立渠道复核信息来源。
+将已核验 ZIP 解压目录中的 `site.example.json` 复制为外部受控目录里的 `site.json`，填写时保留其中的 `release`，核对它与 `manifest.json` 的 `release` 和工具检出的 `git rev-parse HEAD` 三者一致。[源码模板](../deploy/pilot-site.example.json)中的发布号仅为占位值。示例固定为模拟环境，使用虚构域名。不得在文件、Git、命令行参数或验收报告里写口令、令牌、学号或师生名单。命令使用 UTF-8 JSON。现场人员要在独立渠道复核信息来源。
 
 | 提交人 | 填写项 | 配套核查 |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ npm run --silent pilot:delivery -- install "$SITE" "$NEW" "$OLD_APP" > "$RECORDS
 2. 按[权限初始化](pilot-grants.md)备齐 13 个独立登录，先审查生成的 SQL，再由 DBA 在批准的教学库事务内执行。每个登录均生成独立 `grant-<职责>.json`，核对试点版本。归档库、操作系统、Redis 与云平台权限单独验收。
 3. 保存原有额度规则和审批凭证。在受控窗口仅由 budget 登录使用 `npm run teaching:school-stop-dispatch`。该命令用现有额度接口把学校级次数、金额和并发三项全部设为零。恢复费用必须另经预算审批，不能通过撤销停用或版本回退顺带开启。原有在途请求仍需核账。
 4. 由策略账号按 site 中的目录年龄配置同步策略。由调度账号导入更新版本的校方完整源，核对目录当前有效、增量变动和离校停用。恢复过的数据库先核对备份后的停用清单、模型授权和未决任务。
-5. 先启动独立执行服务，后启动 Web。分别在对应环境执行 `check:execution` 和 `check:production`。检查两个进程实际的存活与就绪、外部 HTTPS 的 `x-pilot-release`、`x-pilot-delivery` 和 `x-pilot-ends-at`，再做跨设备登录、教师批阅和学生查分。R 标记启用后，缺少学校级派发阻断会使 Web 就绪检查失败。
+5. 先用 `npm run check:execution` 核对执行服务，确认已启动且就绪。完成上述授权、停派发和目录同步后，以实际 Web 运行账号执行 `npm run check:production`，通过后按获批窗口启动 Web。检查两个进程实际的存活与就绪、外部 HTTPS 的 `x-pilot-release`、`x-pilot-delivery` 和 `x-pilot-ends-at`，再做跨设备登录、教师批阅和学生查分。R 标记启用后，缺少学校级派发阻断会使 Web 就绪检查失败。
 
 ## 4. 交付验收和退出
 

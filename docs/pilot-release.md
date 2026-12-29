@@ -4,8 +4,8 @@
 
 ## 校方收到的文件
 
-- `school.bundle` 是无父历史的 Git 候选版本，可由 Git 在离线环境中还原。仅包含受控的构建源文件、运行和部署工具、说明及合成容量夹具。开发历史、工作区、本地数据、安装依赖和真实回放材料不在交付范围。
-- `manifest.json` 给出打包输入提交、独立发布提交、发布树、文件数、锁文件和各载荷的 SHA-256。用 `release` 标记部署与演练，`source` 只用于发布方溯源。源提交可能是内部集成快照。
+- `school.bundle` 是无父历史的 Git 候选版本，可由 Git 在离线环境中还原。仅包含受控的构建源文件、运行和部署工具、说明、合成容量夹具及告警规则测试与回环演练脚本。开发历史、工作区、本地数据、安装依赖和真实回放材料不在交付范围。
+- `manifest.json` 给出打包输入提交、独立发布提交、发布树、文件数、锁文件和各载荷的 SHA-256。用 `release` 标记部署与演练，`source` 供发布方与获批的 main 提交核对。新交付使用 `school-candidate-v2`。新版工具可复核历史 v1 包，历史包缺少告警演练配套文件，只用于归档追溯和回退核对。
 - `site.example.json` 是已填入候选发布号的模拟模板。只在新的外部受控目录中复制和填写。独立保管私密参数。不要将示例的学校、期限或时限直接用于现场。
 - 本说明提供开箱步骤。完整规程见克隆后的 `docs/pilot-delivery.md`。试点继续关闭付费模型和 Studio 后台生成。候选包不含 Linux 运行环境、npm 缓存、容器镜像、证书、外存及学校授权。
 
@@ -13,7 +13,7 @@
 
 ## 接收与还原
 
-先在受控 Linux 主机使用独立渠道提供的 64 位 SHA-256 核对 ZIP。使用已有可信校验工具或在可信发布工具目录执行以下命令。不要从待验证的压缩包中执行代码。所有工作目录须为新目录。
+先在受控 Linux 主机使用独立渠道提供的 64 位 SHA-256 核对 ZIP。使用已有可信校验工具或在可信发布工具目录执行以下命令。不要从待验证的压缩包中执行代码。`ZIP`、`UNPACK` 和 `SOURCE` 使用绝对路径，解压目录和工具目录均使用全新、相互独立的路径。
 
 ```sh
 set -euC
@@ -26,6 +26,7 @@ git clone --branch pilot --single-branch --no-tags -- "$UNPACK/school.bundle" "$
 git -C "$SOURCE" bundle verify "$UNPACK/school.bundle"
 git -C "$SOURCE" fsck --strict
 test "$(git -C "$SOURCE" rev-list --all --count)" = 1
+git -C "$SOURCE" ls-files --error-unmatch docs/pilot-onsite.md tests/pilot-alerts.yml tests/pilot-alert-drill-loopback.mjs
 git -C "$SOURCE" rev-parse HEAD 'HEAD^{tree}'
 sha256sum "$SOURCE/package-lock.json"
 ```

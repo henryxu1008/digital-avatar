@@ -7,6 +7,7 @@ import {courseAIGateway} from './course-ai-gateway.ts';
 import {documentOutput,documentPlanIssue,isDocumentPlan,studioDigestInput,studioMaterials,studioPlanInput,
  studioRequest,type StudioRecord,type StudioSummary} from '../shared/studio-batch.mjs';
 import {matchesTokenReceipt} from '../shared/token-points.mjs';
+import {validModelPointRates} from './model-point-pricing.ts';
 
 export function listStudioRecords(ownerId:string,courseId:number,signal:AbortSignal,before?:string){
  return courseAIGateway<{rows:StudioSummary[];next?:string}>('course-ai-studio-batch',{op:'list',ownerId,courseId,before},signal);
@@ -34,7 +35,7 @@ async function checkDocumentRecord({plan,context,steps,artifact}:StudioRecord){
  if(!step||step.digest!==await studioHash(studioDigestInput(studioRequest(plan,[])))||
   typeof step.model!=='string'||!step.model.trim()||
   ![step.inputTokens,step.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||
-  !step.inputTokens&&!step.outputTokens||
+  !step.inputTokens&&!step.outputTokens||!validModelPointRates(step)||
   !matchesTokenReceipt(step,step.inputTokens,step.outputTokens,step.points))
   throw Error('生成回执与原任务不匹配，请核对积分用量。');
  const expected=documentOutput(plan,step.text);

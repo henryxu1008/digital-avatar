@@ -10,12 +10,16 @@
 
 ## 本机断开外部通知的演练
 
-在独立项目副本准备依赖。使用 [官方发行包和 SHA-256](https://prometheus.io/download/) 或学校已核准的二进制，使用绝对路径。以下命令每次在空的演练目录执行，避免重定向覆盖旧证据。
+在已核验的 v2 工具检出根目录准备离线依赖。使用 [官方发行包和 SHA-256](https://prometheus.io/download/) 或学校已核准的二进制，使用绝对路径。以下命令从工具检出根目录运行。将 `DRILL` 指向检出之外新的独立模拟目录，和正式验收材料分开。核对退出码及每个场景的时间线，失败时保留本轮输出。
 
 ```sh
+set -euC
+umask 077
+: "${DRILL:?}" "${PROMETHEUS_BIN:?}" "${ALERTMANAGER_BIN:?}"
+mkdir -- "$DRILL"
 promtool check rules deploy/pilot-alerts.yml
 promtool test rules tests/pilot-alerts.yml
-node --experimental-strip-types tests/pilot-alert-drill-loopback.mjs "$PROMETHEUS_BIN" "$ALERTMANAGER_BIN" > alerts.json
+node --experimental-strip-types tests/pilot-alert-drill-loopback.mjs "$PROMETHEUS_BIN" "$ALERTMANAGER_BIN" > "$DRILL/alerts.json" 2> "$DRILL/timeline.log"
 ```
 
 脚本只监听本机回环地址，随机分配端口。它使用项目实际巡检指标输出函数、合成状态、原有 15 秒评估规则、全新临时存储和临时接收器。启动两个独立进程，不读取在用配置，不访问在用服务和真实师生数据。依次模拟源异常、数据库异常、巡检时间戳过期，等待每次通知和恢复抵达后才进行下一项。按退出码检查成功，异常时保留命令输出并查明原因。正常结束及脚本捕获失败时关闭自建进程并回收临时目录。
