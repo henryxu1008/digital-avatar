@@ -60,7 +60,7 @@
 
 1. 在服务端按[生产部署](production-deployment.md)配置 HTTPS、`PLATFORM_ORIGIN`、`SKILL_SESSION_SECRET`、`SKILL_SESSION_ISSUER` 和 `SKILL_SESSION_AUDIENCE`。为迁移工具和平台服务分别提供指向同一库的 `TEACHING_DATABASE_URL`。这是服务端连接字符串，不能放进 Vite 前端变量。迁移账户需要创建表和索引的权限。部署时保留 `server/teaching/migrations` 与 `shared` 目录。
 2. 既有站点升级前请先阅读[题库预检与迁移说明](teaching-question-bank.md)。在安装依赖后运行 `npm run teaching:migrate`。迁移按版本顺序在事务中执行，重复运行会核对已安装文件的摘要。后续变更新增编号更高的 SQL 文件。
-3. 将校方数据转换为[完整快照格式](teaching-roster.example.json)，在可信服务端运行 `npm run teaching:roster -- /path/to/roster.json`。签发方必须与配置一致。输出的 `courseIds` 把校方教学班编号映射到服务端整数编号。校方身份服务把这些整数写入每个主体的会话授权范围，并使用对应的 `sub` 与 `role`。示例数据只供隔离验证。
+3. 将校方数据转换为[完整快照格式](teaching-roster.example.json)，在可信服务端运行 `npm run teaching:roster -- /path/to/roster.json`。签发方必须与配置一致。输出的 `courseIds` 把校方教学班编号映射到服务端整数编号。使用[学校 OIDC 登录](school-login.md)时在快照中登记校方主体，平台按当前名单和班级关系查询课程。沿用旧版外部会话的站点由原签发服务写入课程编号、`sub` 和 `role`。示例数据只供隔离验证。
 4. 执行 `npm run build`、`npm start`。远程独立站点可在构建前设置 `VITE_TEACHING_MODE=remote`，此时根路径直接进入远程教学。混合站点使用 `/?teaching=remote`。未配置数据库时教学接口返回 503，缺少有效会话时返回 401。浏览器不会切回本地演示提交。
 5. 校方名单、开课状态或题库发生变化后，递增快照 `revision` 并重新导入。**每次导入覆盖该签发方的完整范围**，缺少的用户或关联将被停用或解除，禁止只传变化的班级。重放相同版本、相同内容保持原编号，旧版本和同版本异内容会被拒绝。修改题干、选项、答案或解析时同步递增题目的 `version`。跨学期或跨班须使用新的教学班 `externalId`。
 

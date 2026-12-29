@@ -7,6 +7,7 @@ import {prepareBankSeparation} from './disclosure.ts';
 import {convertUpstream} from './upstream-bank.ts';
 import {fail} from './context.ts';
 import {inTransaction,normalizeCourseQAQuestion} from './db.ts';
+import {oidcSubject,syncSchoolIdentities} from './school-sessions.ts';
 
 const label=z.string().refine(s=>!/[\u0000\ud800-\udfff]/u.test(s));
 const text=(max:number)=>label.trim().min(1).max(max);
@@ -21,11 +22,15 @@ const question=z.strictObject({
 }).refine(q=>q.correct<q.options.length);
 export const importedQuestionSchema=z.union([question,bankQuestionSchema]);
 export type ImportedQuestion=z.infer<typeof importedQuestionSchema>;
+const permissions=z.array(z.enum(['knowledge:manage','experiments:manage','experiments:finalize']))
+ .max(3).refine(unique).refine(values=>values.includes('experiments:manage')===values.includes('experiments:finalize'))
+ .transform(values=>values.sort());
 export const rosterSchema=z.strictObject({
  iss:text(512),timeZone:text(128),revision,
  accounts:z.array(z.strictObject({
-  id:key.regex(/^[-\w.:]+$/),name:text(256),role:z.enum(['教师端','学生端','管理端']),enabled:z.boolean()
- })),
+  id:key.regex(/^[-\w.:]+$/),name:text(256),role:z.enum(['教师端','学生端','管理端']),enabled:z.boolean(),
+  oidcSubject:oidcSubject.optional(),oidcPermissions:permissions.optional()
+ }).refine(a=>a.oidcPermissions===undefined||a.role==='管理端'&&!!a.oidcSubject)),
  classes:z.array(z.strictObject({id:key,name:text(256),teacherIds:ids,studentIds:ids})),
  courses:z.array(z.strictObject({
   externalId:key,classId:key,courseCode:key,term:key,groupId:key,name:text(256),linked:z.boolean(),
@@ -51,6 +56,8 @@ function validate(input:unknown){
  const classes=new Map(data.classes.map(c=>[c.id,c]));
  if(users.size!==data.accounts.length||classes.size!==data.classes.length||!unique(data.courses.map(c=>c.externalId)))
   fail(400,'校方账号、班级或教学班编号重复。');
+ if(!unique(data.accounts.flatMap(a=>a.oidcSubject?[a.oidcSubject]:[])))
+  fail(400,'校方登录身份重复。');
  for(const c of data.classes){
   if(c.teacherIds.some(id=>users.get(id)?.role!=='教师端')||c.studentIds.some(id=>users.get(id)?.role!=='学生端'))
    fail(400,'班级成员与校方账号不匹配。');
@@ -132,11 +139,19 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
  const {prior}=converted;
  const {iss,revision,timeZone}=data,checksum=digest(prior.length?{data,prior}:data);
  return inTransaction(pool,async client=>{
-  const zone=await client.query<{versioned:boolean;upgraded:boolean}>(`SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
-   to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded
+  const zone=await client.query<{versioned:boolean;upgraded:boolean;identities:boolean;sessions:boolean;installed:boolean}>(`
+   SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
+   to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded,
+   to_regclass('teaching.school_identities') IS NOT NULL AS identities,
+   to_regclass('teaching.school_sessions') IS NOT NULL AS sessions,
+   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=23) AS installed
    FROM pg_timezone_names WHERE name=$1`,[timeZone]);
   if(!zone.rows.length)fail(400,'学校时区无效。');
-  const {versioned}=zone.rows[0];
+  const {versioned,identities,sessions,installed}=zone.rows[0];
+  // Keep historical imports reproducible, but never ignore a binding or
+  // treat a damaged 023 release as a pre-login database, even on replay.
+  if(installed!==identities||installed!==sessions||!installed&&data.accounts.some(a=>a.oidcSubject))
+   fail(409,'校方登录身份需要完整的数据库迁移 023。');
   const writeQuestions=versioned?syncQuestions:syncLegacyQuestions;
   const inserted=await client.query(`
    INSERT INTO teaching.schools (iss,timezone,revision,source_digest) VALUES ($1,$2,$3,$4)
@@ -161,7 +176,9 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
   await client.query(`
    INSERT INTO teaching.accounts (iss,id,name,role,enabled)
    SELECT $1,a.* FROM jsonb_to_recordset($2::jsonb) AS a(id text,name text,role text,enabled boolean)
-   ON CONFLICT (iss,id) DO UPDATE SET name=excluded.name,role=excluded.role,enabled=excluded.enabled`,[iss,JSON.stringify(data.accounts)]);
+   ON CONFLICT (iss,id) DO UPDATE SET name=excluded.name,role=excluded.role,enabled=excluded.enabled`,
+   [iss,JSON.stringify(data.accounts.map(({id,name,role,enabled})=>({id,name,role,enabled})))]);
+  if(installed)await syncSchoolIdentities(client,iss,data.accounts);
   await client.query(`
    INSERT INTO teaching.classes (iss,id,name)
    SELECT $1,c.* FROM jsonb_to_recordset($2::jsonb) AS c(id text,name text)

@@ -45,6 +45,8 @@ node --experimental-strip-types --test tests/pilot-capacity-gates.test.mjs
 
 ## 断网 HTTPS 演练
 
+当前 Compose 使用 `PILOT_CAPACITY_AUTH=school`。工具为本批合成教务账号分配独立的 OIDC 主体，调用相同的服务端会话创建函数，并经 HTTPS 读取页面会话标记。报告的 `schoolSessions` 应等于学生和教师数之和。计时包含每次请求的会话复核和动态课程授权。校方登录耗时与入口吞吐量须另测，完整协议与浏览器交互见[学校登录验收](school-login.md)。
+
 在独立项目副本中使用 [Compose 演练配置](../deploy/pilot-capacity.compose.yaml)。请先备好配置指定的镜像、与镜像兼容的依赖和校园版构建产物。检查 `dist` 的构建标识，确认没有生产环境配置文件。使用本机 Docker 引擎和全新项目名，仅允许挂载本次副本与新建测试卷。以下为 PowerShell 示例。
 
 ```powershell

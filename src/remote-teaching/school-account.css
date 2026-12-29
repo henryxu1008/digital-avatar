@@ -1,0 +1,33 @@
+.rt.school-entry {
+ display:grid; place-items:center; padding:24px 16px;
+ background:linear-gradient(154deg,#e2f3ef,#f5f8fb 60%);
+}
+.rt main.school-card {
+ width:min(100%,420px); background:white; padding:clamp(24px,5vw,42px); border-radius:18px;
+ border:1px solid var(--line); box-shadow:0 18px 48px #193a4c12;
+}
+.school-brand,.school-card a,.school-actions,.school-actions button {
+ display:flex; align-items:center; gap:8px;
+}
+.school-brand {color:var(--accent);font-weight:700}
+.school-card h1 {margin:24px 0 8px;font-size:27px;line-height:1.4}
+.school-card a {
+ margin-top:26px; padding:13px 18px; border-radius:9px; background:var(--accent);
+ color:white; justify-content:space-between; text-decoration:none; font-weight:650;
+}
+.school-card a:hover {background:#025e59}
+.school-card .school-actions {margin-top:8px}
+.school-card a+p {margin-top:20px}
+.school-actions {flex-wrap:wrap; gap:6px}
+.rt .school-actions button,.campus .school-actions button {
+ background:transparent; color:inherit; font:inherit; font-size:13px; border:1px solid #8196a780;
+ border-radius:7px; padding:6px 9px; min-height:36px; cursor:pointer; white-space:nowrap;
+}
+.rt .school-actions button:hover,.campus .school-actions button:hover {background:#8196a72e}
+.campus .top-right:has(.school-actions) {flex-wrap:wrap;height:auto;gap:8px}
+.campus main>header:has(.school-actions) {height:auto;min-height:68px;flex-wrap:wrap;gap:8px;padding-block:10px}
+@media (max-width:720px){
+ .campus .top-right:has(.school-actions) {justify-content:flex-start;width:100%;max-width:100%}
+ .campus .top-right:has(.school-actions)>small {overflow-wrap:anywhere}
+ .school-actions {width:100%}
+}

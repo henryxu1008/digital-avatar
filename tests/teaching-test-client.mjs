@@ -2,7 +2,7 @@ import {createHmac,randomUUID} from 'node:crypto';
 
 // Shared by disposable teaching servers and the isolated TLS harness.
 // Neither client accepts an external service address.
-export function teachingTestClient({courseId,otherCourseId,origin,env,experiments=false}){
+export function teachingTestClient({courseId,otherCourseId,origin,env,experiments=false,sessionHeaders}){
  const {SKILL_SESSION_ISSUER:issuer,SKILL_SESSION_AUDIENCE:audience,SKILL_SESSION_SECRET:secret}=env;
  function claims(sub){
   const admin=experiments&&sub==='A001';
@@ -23,7 +23,7 @@ export function teachingTestClient({courseId,otherCourseId,origin,env,experiment
   const actor={...claims(sub),iss,...overrides};
   const result=await fetch(base+'/api/teaching/v1'+path,{signal,redirect,
    method:body===undefined?'GET':'POST',
-   headers:{origin,authorization:'Bearer '+token(actor),
+   headers:{origin,...(sessionHeaders?sessionHeaders(sub):{authorization:'Bearer '+token(actor)}),
     'x-teaching-actor':encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])),
     ...(body===undefined?{}:{'content-type':'application/json','idempotency-key':key}),...headers},
    body:body===undefined?undefined:JSON.stringify(body),

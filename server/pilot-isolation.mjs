@@ -2,7 +2,7 @@ import {createHmac} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {closeSync,lstatSync,openSync,realpathSync} from 'node:fs';
 import {isAbsolute} from 'node:path';
-import {parseExecutionConfig,pilotFiles,pilotIdentity} from './deployment-config.mjs';
+import {parseExecutionConfig,pilotFiles,pilotIdentity,schoolLoginConfig} from './deployment-config.mjs';
 import {redisClient} from './redis-client.mjs';
 
 const unavailable=store=>Error('试点隔离校验失败，请检查 '+store+' 的独立存储、学校绑定和访问凭据');
@@ -12,6 +12,10 @@ function webMarker(env,store){
  if(!identity)throw Error('请先启用 PILOT_ISOLATION=true');
  const fields=['pilot-v1',store,identity,env.SKILL_SESSION_AUDIENCE,
   env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY];
+ const school=schoolLoginConfig(env);
+ // Keep existing N bindings byte-for-byte stable. Switching to another
+ // issuer or client can change the meaning of every pairwise subject.
+ if(school)fields.push('oidc',school.issuer,school.id);
  // The two optional stores use independent keys. A restore must prove
  // it has the matching key without opening any private application records.
  if(store==='SERVICE_SHARING_DB'){
@@ -184,7 +188,7 @@ export function pilotStudioStep(isolated,invoke){
   return invoke(actor,request,async()=>{await check();await verify()},lookup,context);
  };
 }
-export async function pilotStores(env,{pool,redis,initialize=false,ready=true,signal=AbortSignal.timeout(5000)}={}){
+export async function pilotStores(env,{pool,redis,school,initialize=false,ready=true,startup=false,signal=AbortSignal.timeout(5000)}={}){
  if(!pilotIdentity(env)){
   if(initialize)throw Error('请先启用 PILOT_ISOLATION=true');
   return;
@@ -200,6 +204,10 @@ export async function pilotStores(env,{pool,redis,initialize=false,ready=true,si
   }else{
    verifyPilotFiles(env);
    await Promise.all([verifyPilotDatabase(env,db),verifyPilotRedis(env,wallet),verifyPilotExecution(env,signal,ready)]);
+   if(ready&&!startup&&schoolLoginConfig(env)){
+    const login=school??(await import('./school-login.mjs')).schoolLogin(env,wallet,async()=>db);
+    if(!await login.ready())throw unavailable('OIDC 签发方、教务映射或会话表');
+   }
   }
  }finally{if(!pool)await db.end()}
 }

@@ -6,9 +6,10 @@ import {basename,dirname,isAbsolute,join,relative,resolve,sep} from 'node:path';
 import {backup,DatabaseSync} from 'node:sqlite';
 import {setTimeout as delay} from 'node:timers/promises';
 import {isDeepStrictEqual} from 'node:util';
+import {pathToFileURL} from 'node:url';
 import {Pool} from 'pg';
 import {z} from 'zod';
-import {pilotFiles,pilotIdentity} from '../server/deployment-config.mjs';
+import {pilotFiles,pilotIdentity,schoolLoginConfig} from '../server/deployment-config.mjs';
 import {executionSite,verifyPilotDatabase,verifyPilotFiles,verifyPilotRedis} from '../server/pilot-isolation.mjs';
 import {databaseCheckpoint,verifyCheckpoint} from '../server/teaching/recovery.ts';
 
@@ -37,13 +38,20 @@ function checkAge(plan){
  const age=Date.now()-Date.parse(plan.frozenAt);
  if(!(age>=0&&age<=1000*plan.maxAgeSeconds))throw Error('Recovery point outside approved window');
 }
-function scope(plan,env){
- stage='pilot identity and recovery window';
+export function recoveryIdentity(env){
  const identity=pilotIdentity(env);
  if(!identity||env.CREDIT_AUTOMATION_STATE)throw Error('Requires an isolated pilot');
- checkAge(plan);
  const site=executionSite({...identity,key:env.PILOT_BINDING_KEY});
- return {format:1,identity:sha(JSON.stringify([identity,site])),plan};
+ // Keep the original N header byte-for-byte for sites without OIDC.
+ // The subject namespace follows the issuer and client, not secret rotation.
+ const fields=[identity,site],school=schoolLoginConfig(env);
+ if(school)fields.push('oidc',school.issuer,school.id);
+ return sha(JSON.stringify(fields));
+}
+function scope(plan,env){
+ stage='pilot identity and recovery window';
+ checkAge(plan);
+ return {format:1,identity:recoveryIdentity(env),plan};
 }
 const json=async path=>JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''));
 const write=(path,data)=>writeFile(path,data,{flag:'wx',mode:0o600});
@@ -281,8 +289,8 @@ async function restore(root,plan,digest,target,env){
  }
 }
 
-const [action,planFile,directory,extra,target]=process.argv.slice(2);
-try{
+async function main(){
+ const [action,planFile,directory,extra,target]=process.argv.slice(2);
  const plan=planSchema.parse(await json(planFile));
  const dir=resolve(directory);
  if(action==='backup'&&process.argv.length===6){
@@ -293,8 +301,9 @@ try{
  }else if(action==='restore'&&process.argv.length===7){
   console.log(JSON.stringify(await restore(dir,plan,extra,resolve(target),process.env)));
  }else throw Error('Invalid recovery arguments');
-}catch{
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main().catch(()=>{
  // Never print input, environment, Docker diagnostics or student data.
  console.error('Pilot recovery failed during '+stage+'. Keep incomplete directories separate.');
  process.exitCode=1;
-}
+});

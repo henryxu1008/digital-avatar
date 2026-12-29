@@ -9,7 +9,7 @@ try{
  else throw Error('参数应为 web 或 execution');
  if(pilot){
   const {pilotStores,verifyPilotFiles}=await import('../server/pilot-isolation.mjs');
-  if(mode==='web')await pilotStores(process.env);
+  if(mode==='web')await pilotStores(process.env,{startup:process.argv[3]==='--startup'});
   else verifyPilotFiles(process.env,'execution');
  }
  console.log(mode+(pilot?' 配置和试点存储绑定检查通过':' 配置格式检查通过')+'，请继续验证 /readyz 和实际业务流程。');

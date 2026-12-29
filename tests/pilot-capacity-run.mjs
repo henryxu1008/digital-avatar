@@ -100,7 +100,7 @@ async function checkLedger(pool,assignmentIds,students,observed){
  }
 }
 
-async function exercise({request,pool,courseId},report,signal){
+async function exercise({request,pool,courseId,openSessions},report,signal){
  const {target:plan,observed}=report;
  const students=Array.from({length:plan.students},(_,i)=>'S'+(100+i));
  const teachers=Array.from({length:plan.teachers},(_,i)=>'T'+(100+i));
@@ -108,9 +108,11 @@ async function exercise({request,pool,courseId},report,signal){
  roster.classes[0].studentIds=students;
  roster.classes[0].teacherIds=roster.courses[0].teacherIds=teachers;
  for(const id of [...students,...teachers]){
-  roster.accounts.push({id,name:id,role:id.startsWith('T')?'教师端':'学生端',enabled:true});
+  roster.accounts.push({id,name:id,role:id.startsWith('T')?'教师端':'学生端',enabled:true,
+   ...(openSessions?{oidcSubject:randomUUID()}:{})});
  }
  await replaceRoster(pool,roster);
+ if(openSessions)report.schoolSessions=await openSessions(roster.accounts.filter(a=>a.oidcSubject),signal);
  async function api(actor,path,options){
   signal.throwIfAborted();
   const res=await request(actor,path,{...options,signal});

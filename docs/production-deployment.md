@@ -7,14 +7,14 @@
 ## 准备
 
 1. 在独立的发布目录安装锁定版本的依赖。校园默认工作台设置 `VITE_TEACHING_MODE=campus`，专用远程教学入口设置 `VITE_TEACHING_MODE=remote`。设置 `VITE_VERIFICATION_API_URL=/api/verification` 后运行 `npm run build`，启用验证码前须配置实际发送服务。自托管技能网关默认使用同源 `/api/skill-gateway`。发布时保持前端、服务端、迁移文件和共享模块来自同一版本。
-2. 接入可信校园身份服务。服务需签发包含 `sub`、`role`、`exp`、`iss`、`aud` 的 HS256 会话，通过安全的 HttpOnly、Secure `skill_session` Cookie 提供。管理技能须由身份服务授予 `skills:manage`，查询全部用量须授予 `orders:read`。身份须与平台账户对应。
+2. 新建试点先配置[学校 OIDC 登录](school-login.md)，再登记存储。学校会话只接受教务名单中的授权。未启用 OIDC 的旧站点仍使用可信签发方提供的 HS256 `skill_session` 会话，包含 `sub`、`role`、`exp`、`iss`、`aud`，Cookie 需设为 HttpOnly、Secure。旧站点的技能管理需要 `skills:manage`，查询全部用量需要 `orders:read`。
 3. 配置支持 HTTPS REST 和 EVAL 的 Redis 服务。由可信账本服务维护 `wallet:units:<sub>`，每 10000 单位为 1 积分。迁移和核对真实余额后才开放计费。
 4. 将 `deploy/platform.env.example` 和 `deploy/execution.env.example` 分别复制到 `/etc/digital-avatar/platform.env` 和 `execution.env`，填写实际配置并限制为管理员可读。每个执行用户的令牌应独立随机生成。令牌 JSON 使用引号包裹，例如 `SKILL_EXECUTION_TOKENS='{"T001":"随机令牌"}'`，示例值不可用于生产。
 5. 在专用隔离主机预拉取 Python、Node 镜像并构建浏览器镜像。命令见 README。执行服务的 Docker 权限相当于主机高权限，须使用专用主机、独立服务账号并限制网络访问。当前执行服务仅监听本机，令牌由管理员安全发放。
 6. 创建模板中的两个系统账号，按实际目录调整 systemd 的 `WorkingDirectory`，配置 Nginx 域名和证书。先分别做配置检查、完成数据库准备，再启动执行服务和 Web 服务。两个服务的 `/readyz` 均返回 200 后才接入业务流量。
 7. 使用真实管理员及师生账号验证登录、角色隔离、模型配置、生成扣费、失败退款、并发幂等和执行取消。验证所有业务账本及其他登录功能的服务端一致性后，再开放真实业务。
 
-默认配置检查只验证变量格式。单校试点还须按[学校部署隔离](pilot-isolation.md)检查已登记的独立存储和构建产物。仓库未包含校园 SSO、共享账户发放服务或浏览器本地账户数据迁移系统，须由实际平台接入。不要用本地演示账号签发真实权限。没有这些服务时，托管 AI 调用会拒绝请求。
+默认配置检查只验证变量格式。单校试点还须按[学校部署隔离](pilot-isolation.md)检查已登记的独立存储和构建产物。配置 OIDC 后还检查校方发现文档、名单绑定和会话表。学校负责提供身份服务、账号发放和教务同步，演示账号与浏览器本地记录不会自动迁入。
 
 ## 配置与数据库
 

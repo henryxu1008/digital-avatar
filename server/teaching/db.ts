@@ -168,11 +168,24 @@ export async function account(client:PoolClient,actor:Actor):Promise<{name:strin
  return rows[0];
 }
 
-// Every command locks the school before taking receipt or work locks. The
-// roster importer takes the exclusive counterpart before changing any scope.
+// Request and login readers take the same school lock. Roster imports
+// and account-wide sign-outs serialize against new session issuance.
+export async function lockRoster(client:PoolClient,iss:string,exclusive=false){
+ const school=await client.query('SELECT iss FROM teaching.schools WHERE iss=$1 FOR '+(exclusive?'UPDATE':'SHARE'),[iss]);
+ return school.rows.length>0;
+}
+
+// Keep request-local session evidence out of Actor, JSON, queues and logs.
+// A trusted non-OIDC actor still uses the ordinary roster checks below.
+const sessionChecks=new WeakMap<Actor,(client:PoolClient)=>Promise<void>>();
+export function bindSchoolSession(actor:Actor,check:(client:PoolClient)=>Promise<void>){
+ sessionChecks.set(actor,check);
+}
+
 export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
- const school=await client.query('SELECT iss FROM teaching.schools WHERE iss=$1 FOR SHARE',[actor.iss]);
- if(!school.rows.length)fail(404,'教学账户不存在。');
+ if(!await lockRoster(client,actor.iss))fail(404,'教学账户不存在。');
+ const recheck=sessionChecks.get(actor);
+ if(recheck)await recheck(client);
  await account(client,actor);
 }
 
@@ -185,6 +198,25 @@ export async function lockCourseActivity(client:PoolClient,courseIds:number[],mo
   ORDER BY course_id FOR ${mode==='exclusive'?'NO KEY UPDATE':'SHARE'}`,[courseIds]);
 }
 
+// A school login discovers its current course IDs here. All subsequent
+// operations also intersect that list with the membership predicates.
+const rosterCourses=`
+  JOIN teaching.accounts a ON a.iss=c.iss AND a.id=$2
+  WHERE c.iss=$1 AND c.linked AND a.enabled AND a.role=$3
+    AND (a.role='管理端' OR (
+      EXISTS (SELECT 1 FROM teaching.class_members m
+              WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)
+      AND (a.role='学生端' OR (a.role='教师端' AND EXISTS (
+        SELECT 1 FROM teaching.course_teachers t
+        WHERE t.iss=c.iss AND t.course_id=c.course_id AND t.teacher_id=a.id)))))`;
+
+export async function rosterCourseIds(client:PoolClient,actor:Actor):Promise<number[]>{
+ if(actor.role==='管理端'&&!experimentAdmin(actor))return [];
+ const {rows}=await client.query<{course_id:number}>(
+  'SELECT c.course_id FROM teaching.courses c '+rosterCourses+' ORDER BY c.course_id',[actor.iss,actor.sub,actor.role]);
+ return rows.map(row=>row.course_id);
+}
+
 // Only identity and experiment reads allow a platform reviewer. Classroom
 // queries must keep their membership requirement even when called off HTTP.
 export async function identityCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{
@@ -195,15 +227,8 @@ export async function identityCourses(client:PoolClient,actor:Actor,courseId?:nu
   FROM teaching.courses c
   JOIN teaching.schools s ON s.iss=c.iss
   JOIN teaching.classes k ON k.iss=c.iss AND k.id=c.class_id
-  JOIN teaching.accounts a ON a.iss=c.iss AND a.id=$2
-  WHERE c.iss=$1 AND c.linked AND a.enabled AND a.role=$3
+  ${rosterCourses}
     AND c.course_id=ANY($4::int[]) AND ($5::int IS NULL OR c.course_id=$5)
-    AND (a.role='管理端' OR (
-      EXISTS (SELECT 1 FROM teaching.class_members m
-              WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)
-      AND (a.role='学生端' OR (a.role='教师端' AND EXISTS (
-        SELECT 1 FROM teaching.course_teachers t
-        WHERE t.iss=c.iss AND t.course_id=c.course_id AND t.teacher_id=a.id)))))
   ORDER BY c.course_id`,[actor.iss,actor.sub,actor.role,actor.courseIds,courseId??null]);
  return rows;
 }

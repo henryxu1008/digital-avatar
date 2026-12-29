@@ -4,6 +4,7 @@ import {currentAIMeter,gatewayAccounting,partialAccounting,meteredWallet,mediaIn
 import {courseAnswerFormat,readOpenAIStream} from './openai-stream.mjs';
 import {openAIProject,openAIReceipt} from './openai-project.mjs';
 import {redisClient} from './redis-client.mjs';
+import {schoolActor} from './school-request.mjs';
 export {redisClient};
 import {createChatStreams,chatRequest,pending} from './chat-stream.mjs';
 import {enforceServerSafety} from './content-safety.mjs';
@@ -114,6 +115,7 @@ async function checkChatContinuation(stream,db,holdId){
 }
 const hash=s=>createHash('sha256').update(s).digest();
 export function authenticate(req,env,{allowVisitor=false}={}){
+ if(env.SCHOOL_OIDC_ISSUER)return schoolActor(env);
  const token=(req.headers.authorization||'').replace(/^Bearer /,'')||
   (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('skill_session='))?.slice(14);
  if(!env.SKILL_SESSION_SECRET||!env.SKILL_SESSION_ISSUER||!env.SKILL_SESSION_AUDIENCE||!token)throw fail(401,'需要平台服务端登录会话。');

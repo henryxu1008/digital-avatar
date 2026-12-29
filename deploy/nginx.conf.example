@@ -6,6 +6,11 @@ server {
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto https;
     proxy_read_timeout 120s;
+    # The callback query contains a short-lived authorization code.
+    location = /api/school/callback {
+        access_log off;
+        proxy_pass http://127.0.0.1:4310;
+    }
     # BEGIN generated request limits
     client_max_body_size 64k;
     location ~ ^/api/teaching/v1/courses/[0-9]+/experiments/submissions$ {

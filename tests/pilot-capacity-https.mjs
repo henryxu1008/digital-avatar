@@ -11,6 +11,7 @@ import {initializePilotFiles,pilotStores,verifyPilotFiles} from '../server/pilot
 import {createProductionServer} from '../server/production.mjs';
 import {createExecutionServer} from '../server/skill-execution-service.mjs';
 import {migrate} from '../server/teaching/db.ts';
+import {createSchoolSession} from '../server/teaching/school-sessions.ts';
 import {seedTeaching,teachingSnapshot} from './teaching-fixture.ts';
 import {teachingTestClient} from './teaching-test-client.mjs';
 import {runCapacity} from './pilot-capacity-run.mjs';
@@ -23,9 +24,12 @@ assert.ok(process.env.NODE_EXTRA_CA_CERTS&&process.env.NODE_TLS_REJECT_UNAUTHORI
 process.umask(0o077);
 
 const origin='https://127.0.0.1';
+const schoolMode=process.env.PILOT_CAPACITY_AUTH==='school';
 const site={PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'synthetic',PILOT_BINDING_KEY:randomUUID(),
  PLATFORM_ORIGIN:origin,SKILL_SESSION_ISSUER:teachingSnapshot().iss};
 const env={...site,HOST:'127.0.0.1',PORT:'4310',SKILL_ALLOWED_ORIGIN:origin,
+ ...(schoolMode?{SCHOOL_OIDC_ISSUER:'https://idp.invalid',SCHOOL_OIDC_CLIENT_ID:'synthetic',
+  SCHOOL_OIDC_CLIENT_SECRET:randomUUID()}:{}),
  TEACHING_DATABASE_URL:'postgres://classroom:synthetic-pg-pass@127.0.0.1:5432/classroom',
  SKILL_REDIS_URL:origin+':8443',SKILL_REDIS_TOKEN:'synthetic-redis-token-for-private-test-only',
  SKILL_SESSION_AUDIENCE:'teaching-test',SKILL_SESSION_SECRET:randomUUID(),SKILL_CONFIG_ENCRYPTION_KEY:randomUUID(),
@@ -60,8 +64,24 @@ async function setup(){
  await pilotStores(env,{pool,ready:false});
  const ids=await seedTeaching(pool);
  await listen(createProductionServer({env}),web.port);
- const {httpsRequest}=teachingTestClient({...ids,origin,env});
- return {...ids,pool,request:httpsRequest};
+ // This measures steady-state classes after sign-in. The browser suite
+ // exercises the actual provider. Never contact an IdP during load tests.
+ const sessions=new Map();
+ async function openSessions(accounts,signal){
+  for(const {id,oidcSubject} of accounts){
+   const {sessionId}=await createSchoolSession(pool,env.SKILL_SESSION_ISSUER,oidcSubject,3600);
+   const cookie='__Host-school-session='+sessionId;
+   const result=await fetch(origin+'/api/school/session',{headers:{cookie},redirect:'error',signal});
+   assert.equal(result.status,200);
+   const {authenticated,sessionTag}=await result.json();
+   assert.ok(authenticated&&sessionTag);
+   sessions.set(id,{cookie,'x-school-session':sessionTag});
+  }
+  return sessions.size;
+ }
+ const sessionHeaders=schoolMode?sub=>{assert.ok(sessions.has(sub));return sessions.get(sub)}:undefined;
+ const {httpsRequest}=teachingTestClient({...ids,origin,env,sessionHeaders});
+ return {...ids,pool,request:httpsRequest,openSessions:schoolMode?openSessions:undefined};
 }
 
 try{

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {access,mkdir,mkdtemp,readFile,rename,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -8,11 +8,30 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import {GenericContainer,Wait} from 'testcontainers';
-import {initializePilotDatabase,initializePilotFiles,initializePilotRedis} from '../server/pilot-isolation.mjs';
+import {recoveryIdentity} from '../deploy/pilot-recovery.mjs';
+import {pilotIdentity} from '../server/deployment-config.mjs';
+import {executionSite,initializePilotDatabase,initializePilotFiles,initializePilotRedis} from '../server/pilot-isolation.mjs';
 import {migrate} from '../server/teaching/db.ts';
 import {teachingDatabase} from './teaching-postgres.mjs';
 
 const exec=promisify(execFile);
+const school={SCHOOL_OIDC_ISSUER:'https://identity.school-a.test',SCHOOL_OIDC_CLIENT_ID:'campus-web',
+ SCHOOL_OIDC_CLIENT_SECRET:randomUUID()};
+
+test('recovery headers retain the original pilot digest and distinguish OIDC subject namespaces',()=>{
+ const env={PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'school-a',PILOT_BINDING_KEY:randomUUID(),
+  PLATFORM_ORIGIN:'https://school-a.test',SKILL_SESSION_ISSUER:'school-a'};
+ const identity=pilotIdentity(env),site=executionSite({...identity,key:env.PILOT_BINDING_KEY});
+ const old=createHash('sha256').update(JSON.stringify([identity,site])).digest('hex');
+ assert.equal(recoveryIdentity(env),old);
+ const active={...env,...school},digest=recoveryIdentity(active);
+ assert.notEqual(digest,old);
+ assert.notEqual(recoveryIdentity({...active,SCHOOL_OIDC_ISSUER:'https://other.test'}),digest);
+ assert.notEqual(recoveryIdentity({...active,SCHOOL_OIDC_CLIENT_ID:'another-client'}),digest);
+ assert.equal(recoveryIdentity({...active,SCHOOL_OIDC_CLIENT_SECRET:randomUUID()}),digest);
+ assert.throws(()=>recoveryIdentity({...active,SCHOOL_OIDC_CLIENT_ID:''}));
+});
+
 test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, restore only into new targets',async t=>{
  const root=await mkdtemp(join(tmpdir(),'pilot restore-'));
  t.after(()=>rm(root,{recursive:true,force:true}));
@@ -104,6 +123,7 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   const manifest=await readFile(join(archive,'manifest.json'),'utf8');
   for(const value of Object.values(env).filter(v=>v.length>10))assert.ok(!manifest.includes(value));
   assert.equal((await run('verify',[digest])).archiveVerified,true);
+  await reject(run('verify',[digest],{},school),'manifest');
   const restore=(change,vars)=>run('restore',[digest,target],change,vars);
   for(const change of [{batch:'other'},{configVersion:'wrong'},{release:'old'},{files:[]},{roles:['runtime']}])
    await reject(restore(change),'manifest');

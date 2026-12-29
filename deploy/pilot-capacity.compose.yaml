@@ -98,6 +98,7 @@ services:
       - ../node_modules:/app/node_modules:ro
     environment:
       NODE_EXTRA_CA_CERTS: /certs/fullchain.pem
+      PILOT_CAPACITY_AUTH: school
     entrypoint:
       - sh
       - -ec

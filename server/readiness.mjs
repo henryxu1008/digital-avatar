@@ -6,7 +6,7 @@ import {pilotStores} from './pilot-isolation.mjs';
 // Never use an operations dashboard request or a billable model call as a
 // readiness check. Only the local execution service and configured stores
 // participate. Share concurrent probes without caching a stale success.
-export function webReadiness({env,dist,redis,teachingService}){
+export function webReadiness({env,dist,redis,teachingService,school}){
  let checking,checkingDatabase=false;
  async function probe(signal){
   const config=parseWebConfig(env,await readBuildMode(dist,true));
@@ -22,7 +22,7 @@ export function webReadiness({env,dist,redis,teachingService}){
    checkingDatabase=true;
    try{
     const service=await teachingService();
-    if(pilot)await pilotStores(env,{redis,pool:service.accountingPool(),signal});
+    if(pilot)await pilotStores(env,{redis,pool:service.accountingPool(),signal,school});
     return await service.ready(env.SKILL_SESSION_ISSUER,env.STUDIO_BATCH_ENABLED==='true');
    }
    finally{checkingDatabase=false}

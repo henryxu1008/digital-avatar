@@ -38,6 +38,24 @@ export function parseCreditAutomation(env){
  return {token,file};
 }
 
+// The OIDC issuer identifies the identity provider. The teaching issuer
+// continues to identify the school's own accounts and course memberships.
+export function schoolLoginConfig(env){
+ const {SCHOOL_OIDC_ISSUER:issuer,SCHOOL_OIDC_CLIENT_ID:id,SCHOOL_OIDC_CLIENT_SECRET:secret,
+  SCHOOL_SESSION_TTL_SECONDS:ttl}=env;
+ if(!issuer&&!id&&!secret&&!ttl)return;
+ if(env.PILOT_ISOLATION!=='true')throw Error('学校登录需要启用 PILOT_ISOLATION');
+ const site=url(issuer);
+ if(!site||site.protocol!=='https:'||site.port==='0'||site.username||site.password||site.search||site.hash||
+  issuer.includes('?')||issuer.includes('#')||site.href!==issuer&&site.origin!==issuer||
+  issuer.length>1024||issuer.includes('/.well-known/'))
+  throw Error('SCHOOL_OIDC_ISSUER 须为校方登记的规范 HTTPS 签发地址');
+ if(!id||!/^[!-~]{1,256}$/.test(id)||!secret||secret.length<32||secret.length>4096||secret!==secret.trim())
+  throw Error('请配置完整的 SCHOOL_OIDC_CLIENT_ID 和独立的 SCHOOL_OIDC_CLIENT_SECRET');
+ if(ttl&&(!/^[1-9]\d{0,4}$/.test(ttl)||Number(ttl)>86400))throw Error('SCHOOL_SESSION_TTL_SECONDS 需要 1 至 86400 秒');
+ return {issuer,id,secret,seconds:Number(ttl||28800),callback:env.PLATFORM_ORIGIN+'/api/school/callback'};
+}
+
 export const pilotFiles=['MEMORY_DB','VOICE_DB','PAYMENT_DB','SERVICE_SHARING_DB','CONTENT_SAFETY_DB','CONTENT_PUBLICATION_DB'];
 export function pilotIdentity(env,{service=false}={}){
  const enabled=env.PILOT_ISOLATION;
@@ -111,6 +129,7 @@ export function parseWebConfig(env,buildMode){
  let execution;
  try{execution=parseExecutionUrl(env.SKILL_EXECUTION_URL)}catch(e){errors.push(e.message)}
  if(errors.length)throw Error(errors.join('\n'));
+ const school=schoolLoginConfig(env);
  if(pilotIdentity(env,{service:true})){
   if(!teachingRequired||!['campus','remote'].includes(buildMode))throw Error('试点必须使用校园或远程教学构建');
   const database=url(env.TEACHING_DATABASE_URL);
@@ -124,8 +143,9 @@ export function parseWebConfig(env,buildMode){
    (env.UPSTASH_REDIS_REST_URL!==env.SKILL_REDIS_URL||!env.UPSTASH_REDIS_REST_TOKEN))
    throw Error('试点验证码限流必须使用本校已绑定的 Redis 地址和访问凭据');
   pilotProcess(env,[env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,
+   ...(school?[school.secret]:[]),
    ...(env.SERVICE_SHARING_DB?[env.SERVICE_SHARING_ENCRYPTION_KEY]:[])]);
-  if([env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,env.PILOT_BINDING_KEY].includes(decodeURIComponent(database.password)))
+  if([env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,env.PILOT_BINDING_KEY,school?.secret].includes(decodeURIComponent(database.password)))
    throw Error('试点数据库口令不得与平台凭据复用');
   if(env.CREDIT_AUTOMATION_STATE)throw Error('试点尚不支持未绑定学校的 CREDIT_AUTOMATION_STATE');
   const paths=pilotFiles.map(key=>env[key]).filter(Boolean);

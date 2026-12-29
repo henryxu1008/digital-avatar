@@ -1,6 +1,8 @@
 import {RemoteGraphButton} from './RemoteGraphButton';
 import {LibraryButton} from './LibraryButton';
-import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
+import {schoolLoginNotice,schoolSession} from '../school-session';
+import {SchoolActions,SchoolWelcome,type LoginState} from './SchoolAccount';
 import {Action} from 'history';
 import {browser} from '../browser-history.ts';
 import {appHref,relativePath} from '../app-paths.ts';
@@ -98,7 +100,7 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,e
  })}</div>;
 }
 
-function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;online:boolean;tick:number;disconnected:boolean}){
+function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>void;online:boolean;tick:number;disconnected:boolean;account?:ReactNode}){
  const [view,setView]=useState(()=>readView(me));
  const {courseId,page}=view,course=me.courses.find(c=>c.id===courseId);
  const admin=me.role==='管理端',home=teachingHome(me),campus=campusFor(me);
@@ -323,7 +325,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
    </>}
  </>;
  if(campus)return <Suspense fallback={<p role="status">正在读取教学数据…</p>}>
-  <Campus me={me} course={course} list={sync.ready||sync.storageError?current?.list:undefined}
+  <Campus me={me} account={account} course={course} list={sync.ready||sync.storageError?current?.list:undefined}
    open={go} change={changePage} home={back} followLink={followLink}
    create={me.role==='教师端'&&course&&course.phase!=='已结束'&&page==='list'?()=>go('batch'):undefined}>
    {content}
@@ -334,6 +336,7 @@ function Board({me,refresh,online,tick,disconnected}:{me:Me;refresh:()=>void;onl
    <div>{me.name} · {me.role}<small>{me.school}　{me.userId}</small></div>
    {!admin&&import.meta.env.VITE_TEACHING_MODE!=='remote'&&<a className="rt-workbench-link" onClick={followLink}
     href={appHref(campusPath(me,{courseId,page:'list'},campusPreview))}>返回工作台</a>}
+   {account}
   </div></header>
   <main className="rt-wrap">
    {content}
@@ -347,14 +350,51 @@ export default function App(){
  const [tick,setTick]=useState(0),[disconnected,setDisconnected]=useState(false);
  const current=useRef<{controller:AbortController;preserveIdentity:boolean}|null>(null);
  const lastActor=useRef('');
+ const [login,setLogin]=useState<LoginState>('checking');
+ const channel=useRef<BroadcastChannel|null>(null);
+ const signingOut=useRef<boolean|null>(null);
+ async function logout(all:boolean){
+  if(!schoolSession)return;
+  signingOut.current=all;
+  current.current?.controller.abort();current.current=null;
+  setMe(undefined);setChecking(false);setError('');setLogin('leaving');
+  try{
+   const done=await schoolSession.logout(all);
+   setLogin(done?'signedOut':'anonymous');
+   signingOut.current=null;
+   channel.current?.postMessage('changed');
+  }catch{setLogin('failed')}
+ }
  const reload=useCallback((quiet:boolean,preserveIdentity=quiet)=>{
+  if(signingOut.current!==null)return;
   if(quiet&&current.current)return;
   // A focus check must not discard an explicit invalidation already in flight.
   preserveIdentity=preserveIdentity&&(current.current?.preserveIdentity??true);
   current.current?.controller.abort();
   const controller=new AbortController();current.current={controller,preserveIdentity};
   if(!quiet){setChecking(true);setError('')}
-  void identify(controller.signal).then(next=>{
+  const load=async()=>{
+   if(schoolSession){
+    const active=schoolSession.active;
+    const state=await schoolSession.check(controller.signal);
+    if(controller.signal.aborted)return;
+    if(state!=='active'){
+     setMe(undefined);setError('');
+     if(state==='changed'){
+      // A new document discards old form handlers and pending AI retries.
+      window.location.replace(appHref(mode==='campus'?'/':'/teaching'));
+     }else setLogin(previous=>previous==='signedOut'?previous:'anonymous');
+     return;
+    }
+    // A failed account switch can leave a valid previous cookie. Never
+    // silently resume that account on the callback error page.
+    if(schoolLoginNotice(location.search)){
+     setMe(undefined);setLogin('anonymous');setError('');return;
+    }
+    if(!active)channel.current?.postMessage('changed');
+    setLogin('active');
+   }
+   const next=await identify(controller.signal);
    if(controller.signal.aborted)return;
    // A new document can open a bookmark. In a running tab, switch accounts
    // at the new actor's home before Board reads the previous actor's URL.
@@ -365,18 +405,37 @@ export default function App(){
    // An explicit refresh must invalidate snapshots after writes or conflicts.
    setMe(previous=>preserveIdentity&&JSON.stringify(previous)===JSON.stringify(next)?previous:next);
    setTick(n=>n+1);setOnline(true);setDisconnected(false);setError('');
-  }).catch(e=>{
+  };
+  void load().catch(e=>{
    if(controller.signal.aborted)return;
-   if(quiet&&(!(e instanceof TeachingError)||e.status>=500)){setDisconnected(true);return}
+   if(quiet&&!schoolSession&&(!(e instanceof TeachingError)||e.status>=500)){setDisconnected(true);return}
+   if(schoolSession)setLogin('checking');
    setMe(undefined);setError(errorMessage(e));
   }).finally(()=>{if(!controller.signal.aborted){current.current=null;setChecking(false)}});
  },[]);
  const refresh=useCallback(()=>reload(false,false),[reload]);
  useEffect(()=>{
   document.title=mode==='campus'?'作业与测验':'教学工作台';
-  const offline=()=>setOnline(false);
+  const offline=()=>{
+   setOnline(false);
+   if(schoolSession&&signingOut.current===null){
+    current.current?.controller.abort();current.current=null;
+    setMe(undefined);setChecking(false);setLogin('checking');setError('网络未连接，请联网后重新确认校园身份。');
+   }
+  };
   const focus=()=>{if(navigator.onLine)reload(false,true)};
   const visibility=()=>{if(document.visibilityState==='visible')focus()};
+  const resume=(event:PageTransitionEvent)=>{if(event.persisted)window.location.reload()};
+  const suspend=()=>{document.getElementById('root')?.setAttribute('hidden','')};
+  if(schoolSession){
+   schoolSession.onRejected=()=>{setMe(undefined);refresh()};
+   window.addEventListener('pagehide',suspend);
+   window.addEventListener('pageshow',resume);
+   if(typeof BroadcastChannel!=='undefined'){
+    channel.current=new BroadcastChannel('digital-avatar-school');
+    channel.current.onmessage=()=>reload(false,true);
+   }
+  }
   refresh();
   const timer=window.setInterval(()=>{
    if(navigator.onLine&&document.visibilityState==='visible')reload(true);
@@ -388,12 +447,24 @@ export default function App(){
    window.clearInterval(timer);
    window.removeEventListener('online',refresh);window.removeEventListener('offline',offline);
    window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',visibility);
+   if(schoolSession){
+    schoolSession.onRejected=undefined;channel.current?.close();channel.current=null;
+    window.removeEventListener('pagehide',suspend);window.removeEventListener('pageshow',resume);
+   }
   };
  },[refresh,reload]);
+ useEffect(()=>{
+  if(!schoolSession||!me)return;
+  const timer=window.setTimeout(refresh,Math.max(0,Math.min(2147483647,schoolSession.expires-Date.now())));
+  return ()=>window.clearTimeout(timer);
+ },[me,tick,refresh]);
+ const account=schoolSession?.active?<SchoolActions logout={logout}/>:undefined;
  return <>
-  {me&&<div data-teaching-board="" className={campusFor(me)?undefined:'rt'} hidden={checking}><Board key={actorKey(me)} me={me} refresh={refresh} online={online} tick={tick} disconnected={disconnected}/></div>}
-  {(!me||checking)&&<div className="rt"><main className="rt-wrap rt-welcome"><BookOpen/><h1>教学工作台</h1>
+  {me&&<div data-teaching-board="" className={campusFor(me)?undefined:'rt'} hidden={checking}><Board key={actorKey(me)} me={me} refresh={refresh}
+   account={account} online={online} tick={tick} disconnected={disconnected}/></div>}
+  {(!me||checking)&&(schoolSession?<SchoolWelcome state={checking?'checking':login} error={error} refresh={refresh}
+   account={account} retryLogout={()=>void logout(signingOut.current??false)}/>:<div className="rt"><main className="rt-wrap rt-welcome"><BookOpen/><h1>教学工作台</h1>
    {error?<><p role="alert">{error}</p><button onClick={refresh}>重新连接</button></>:<p role="status">正在确认校园身份…</p>}
-  </main></div>}
+  </main></div>)}
  </>;
 }

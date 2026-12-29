@@ -1,3 +1,4 @@
+import {schoolFetch} from '../school-session.ts';
 import type {ReviewRequestInput} from '../../shared/assignment-requests.ts';
 import {requestBody,teachingBase} from '../../shared/request-limits.mjs';
 import type {LibraryCommand} from '../../shared/library-api.ts';
@@ -29,7 +30,7 @@ export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me
   headers['Idempotency-Key']=write.id;
  }
  const timeout=AbortSignal.timeout(20000);
- const response=await fetch(base+path,{
+ const response=await schoolFetch(base+path,{
   method:write?'POST':'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
   headers,body:write?requestBody(base+path,write.command.body,()=>new TeachingError(413,'教学请求过大。')):undefined,
   signal:signal?AbortSignal.any([timeout,signal]):timeout,

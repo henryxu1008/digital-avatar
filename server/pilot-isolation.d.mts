@@ -12,4 +12,4 @@ export function verifyPilotFiles(env:Env,mode?:'web'|'execution'):void;
 export function executionSite(identity:Pick<Identity,'schoolId'|'issuer'|'origin'>&{key:string}):string;
 export function verifyPilotExecution(env:Env,signal?:AbortSignal,ready?:boolean):Promise<void>;
 export function initializePilotFiles(env:Env,mode?:'web'|'execution'):void;
-export function pilotStores(env:Env,options?:{pool?:Pool;redis?:Wallet;initialize?:boolean;ready?:boolean;signal?:AbortSignal}):Promise<void>;
+export function pilotStores(env:Env,options?:{pool?:Pool;redis?:Wallet;initialize?:boolean;ready?:boolean;startup?:boolean;signal?:AbortSignal}):Promise<void>;

@@ -1,3 +1,4 @@
+import {schoolFetch} from './school-session.ts';
 import type {StudioBatchView,StudioProgress} from '../shared/studio-batch.mjs';
 import {gatewayClientTimeoutMs,maxChatStreamOffset} from '../shared/gateway-limits.mjs';
 import {gatewayBody} from '../shared/request-limits.mjs';
@@ -59,7 +60,7 @@ async function requestCourseAIGateway<T>(action:string,params:object,signal?:Abo
   const timeout=AbortSignal.timeout(slowGeneration?gatewayClientTimeoutMs:110000);
   let res:Response;
   try{
-   res=await fetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',
+   res=await schoolFetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',
     headers:{'Content-Type':'application/json'},signal:signal?AbortSignal.any([timeout,signal]):timeout,body});
   }catch(e){
    if(signal?.aborted)throw e;
@@ -149,7 +150,7 @@ export async function* studioProgress(params:{id:string;digest:string;ownerId:st
  const action='course-ai-studio-batch',url=gatewayURL();
  const waiting=AbortSignal.any([signal,AbortSignal.timeout(110000)]);
  try{
-  const res=await fetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',signal:waiting,
+  const res=await schoolFetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',signal:waiting,
    headers:{'Content-Type':'application/json',Accept:'text/event-stream'},body:courseBody({...params,action,op:'read'})});
   if(!res.ok||!res.headers.get('content-type')?.startsWith('text/event-stream')){
    const data=await res.json().catch(()=>null);
@@ -190,7 +191,7 @@ async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSig
  const preflight=generationWindow();
  let waiting=preflight;
  let offset=0,resumeOnly=false,mayHaveStarted=false;
- const post=(control?:'resume'|'cancel')=>fetch(url,{
+ const post=(control?:'resume'|'cancel')=>schoolFetch(url,{
   method:'POST',credentials:'include',redirect:'error',cache:'no-store',
   headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
   signal:control==='cancel'?AbortSignal.timeout(5000):waiting,

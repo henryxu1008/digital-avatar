@@ -3,6 +3,7 @@ import {parseExecutionUrl,parseWebConfig,pilotIdentity} from './deployment-confi
 import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
 import {readBuildMode} from './build-profile.mjs';
 import {webReadiness} from './readiness.mjs';
+import {schoolLogin} from './school-login.mjs';
 import {recoveryLog} from './teaching/recovery-log.ts';
 import {serviceSharing} from './service-sharing.mjs';
 import {communityLearning} from './community-learning.mjs';
@@ -70,6 +71,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    pilot?client=>verifyPilotDatabase(env,client):undefined))
   .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
  const teachingPool=async()=>(await teachingService()).accountingPool();
+ const school=schoolLogin(env,redis,teachingPool);
  // Share only simultaneous checks. A failed binding must also stop the
  // background drains when this factory runs without the CLI entry point.
  let verifying;
@@ -79,7 +81,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  }
  const isolated=()=>verifying??=checkPilot().then(()=>true,()=>false).finally(()=>{verifying=undefined});
  const gateway=providedGateway??createSkillGateway({env,redis,teachingPool});
- const ready=webReadiness({env,dist,redis,teachingService});
+ const ready=webReadiness({env,dist,redis,teachingService,school});
  let chat;
  const courseChat=env.TEACHING_DATABASE_URL?()=>chat??=teachingService()
   .then(service=>service.chat(env.SKILL_SESSION_ISSUER,redis??redisClient(env)))
@@ -119,6 +121,18 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      return json(res,403,{error:'试点站点来源不匹配。'});
     if(url.pathname.startsWith('/api/')&&!await isolated())return json(res,503,{error:'试点隔离校验未通过。'});
    }
+   if(school&&url.pathname.startsWith('/api/')){
+    // Independent machine endpoints keep their own credential contracts.
+    // In particular never forward a login cookie to the execution server.
+    if(url.pathname.startsWith('/api/learning-execution/')||
+       ['/api/learning-source-registry','/api/credit-automation','/api/payments/notify/alipay','/api/payments/notify/wechat'].includes(url.pathname)){
+     delete req.headers.cookie;
+    }else return await school.handle(req,res,url,json,()=>dispatch(req,res,url));
+   }
+   return await dispatch(req,res,url);
+  }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
+ });
+ async function dispatch(req,res,url){
    if(url.pathname.startsWith('/api/teaching/v1/')){
     if(!env.TEACHING_DATABASE_URL)return json(res,503,{error:'尚未配置远程教学服务。'});
     return await (await teachingService()).handle(req,res);
@@ -253,12 +267,15 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    if(!file.startsWith(base+sep)||decoded.includes('\\')||decoded.includes('\0'))return json(res,403,{error:'路径无效'});
    let info;try{info=await stat(file)}catch{return json(res,404,{error:'文件不存在'})}
    if(!info.isFile())return json(res,404,{error:'文件不存在'});
-   const content=await readFile(file);
+   let content=await readFile(file);
+   if(school&&file===resolve(base,'index.html')){
+    content=Buffer.from(content.toString('utf8').replace('<head>','<head><meta name="school-login" content="oidc">'));
+    res.setHeader('Referrer-Policy','no-referrer');
+   }
    res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff',
     'Cache-Control':decoded.startsWith('/assets/')?'public, max-age=31536000, immutable':'no-cache'});
    res.end(req.method==='HEAD'?undefined:content);
-  }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
- });
+ }
  // Each drain owns its single-flight promise and records failures at the
  // dependency boundary. Keep independent recoveries running during outages.
  const recoverTeaching=async()=>{
@@ -290,6 +307,6 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const {host,port}=parseWebConfig(process.env,await readBuildMode(root,process.env.PILOT_ISOLATION==='true'));
- await pilotStores(process.env);
+ await pilotStores(process.env,{startup:true});
  createProductionServer().listen(port,host,()=>console.log('平台服务已监听 '+host+':'+port));
 }

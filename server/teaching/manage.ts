@@ -71,7 +71,7 @@ async function recovery(){
  }finally{await old.end()}
 }
 try{
- if(command==='roster'||command==='ai-limit'){
+ if(command==='roster'||command==='ai-limit'||command==='signout'){
   const {verifyPilotDatabase}=await import('../pilot-isolation.mjs');
   await verifyPilotDatabase(process.env,pool);
  }
@@ -138,11 +138,19 @@ try{
     }
    }catch{throw Error('AI report failed. Check database configuration and use [--days 1..365] [--exceptions], --budgets or (--statement <file> | --openai-export <dir> | --openai-api) --project <id> --utc-day YYYY-MM-DD.')}
   }
+ }else if(command==='signout'){
+  const issuer=process.env.SKILL_SESSION_ISSUER;
+  if(!issuer||process.env.PILOT_ISOLATION!=='true'||!process.env.SCHOOL_OIDC_ISSUER||
+     !path||process.argv.length!==4||!/^[-\w.:]{1,128}$/.test(path))throw Error('Expected signout <school-account-id> on the bound OIDC site');
+  try{
+   const {revokeSchoolSessions}=await import('./school-sessions.ts');
+   console.log(JSON.stringify({revoked:await revokeSchoolSessions(pool,issuer,path)}));
+  }catch{throw Error('School signout failed. Check the active release and account.')}
  }else if(command==='roster'&&path){
   const data=JSON.parse(await readFile(path,'utf8'));
   if(!process.env.SKILL_SESSION_ISSUER||data.iss!==process.env.SKILL_SESSION_ISSUER)
    throw Error('Roster issuer does not match configured school');
   const courses=await replaceRoster(pool,data);
   console.log(JSON.stringify({revision:data.revision,courseIds:Object.fromEntries(courses)}));
- }else throw Error('Expected migrate, checkpoint, verify, upgrade, rollback-check, studio-report, ai-report, ai-limit or roster');
+ }else throw Error('Expected migrate, checkpoint, verify, upgrade, rollback-check, studio-report, ai-report, ai-limit, signout or roster');
 }finally{await pool.end()}
