@@ -75,8 +75,11 @@ test('029 is a valid rollback source but not a U document worker schema',async t
  assert.deepEqual(await attempts(),before);
  await assert.rejects(verifyTeachingRelease(pool,old),/Rollback release/);
  assert.equal(await ledger.studioDocumentsReady(pool),true);
+ // This valid historical index permits both continuations, but unlike
+ // 030 its predicate incorrectly restricts calls outside Studio.
  await pool.query(`DROP INDEX teaching.studio_provider_calls_single_phase;
-   CREATE UNIQUE INDEX studio_provider_calls_single_phase ON teaching.studio_provider_calls(invocation_id,phase)`);
+   CREATE UNIQUE INDEX studio_provider_calls_single_phase ON teaching.studio_provider_calls(invocation_id,phase)
+   WHERE phase<>'continuation'`);
  assert.equal(await ledger.studioDocumentsReady(pool),false);
  await assert.rejects(migrate(pool),/Studio document ledger/);
 });
