@@ -1,4 +1,114 @@
 export const extraTranslations=`
+教师复核 · 本次讲解|Teacher review · Chapters in this lesson
+章，知识点回顾|chapters, including recaps in
+查看向量候选|View embedding suggestions
+复核教材关系|Review textbook relationships
+教材版本已变更，请重新读取。|The textbook version has changed. Reload the materials.
+需要至少两个有正文的章节，请补选教材。|Select more materials to include at least two chapters with text.
+选择本课程的教材，在本机读取章节与原文。不会读取学生任务。|Choose course materials to read chapters and passages on this device. Student tasks stay private.
+选择教材|Choose textbooks
+本课程暂无可读取的教材，请先添加课程资料。|No textbooks are available to read. Add course materials first.
+返回图谱|Back to graph
+正在读取教材…|Reading textbooks…
+取消读取|Cancel loading
+读取教材|Load textbooks
+两章提及同一组术语，请核对含义与适用条件。|Both chapters mention the same terms. Check their meaning and when they apply.
+术语对照|Compare terms
+教材引用|Textbook references
+本机向量|Local embeddings
+导入候选|Imported suggestions
+手选章节|Choose chapters manually
+原文支持|Supported by the text
+证据不足|Insufficient evidence
+证据冲突|Conflicting evidence
+放弃尚未应用的知识点编辑？|Discard unapplied edits to this concept?
+候选文件不能超过 64 KiB。|The suggestions file cannot exceed 64 KiB.
+已加入草稿，保存后生效。|Added to the draft. Save to apply the changes.
+已撤销上一步。|Last action undone.
+甲章|Chapter A
+乙章|Chapter B
+份教材 ·|textbooks ·
+章|chapters
+重选教材|Change textbooks
+候选来源|Suggestion source
+上一条|Previous
+下一条|Next
+导入候选文件|Import suggestions file
+仅载入关系建议，两侧原文取自当前教材。|Only relationship suggestions are imported. Both passages come from the current textbooks.
+本机向量检索|Local embedding search
+选择分册|Choose a part
+先修方向为甲章到乙章。操作先进入草稿，保存后更新课程图谱。|Chapter A is the proposed prerequisite for Chapter B. Save your draft to update the course graph.
+已拒绝|Rejected
+已合并|Merged
+已设先修|Prerequisite set
+切换方向|Reverse direction
+核对关系|Relationship to review
+独立证据检查 ·|Independent evidence check ·
+甲章规范名|Preferred name in Chapter A
+乙章规范名|Preferred name in Chapter B
+以下内容用于甲章知识点。切换方向可编辑乙章。|These fields describe the concept in Chapter A. Reverse the direction to edit Chapter B.
+定义|Definition
+别名（逗号分隔）|Aliases (comma-separated)
+适用条件|Conditions of use
+反例|Counterexample
+确认先修|Confirm prerequisite
+合并同义|Merge synonyms
+拆分知识点|Split concepts
+撤销拒绝|Undo rejection
+拒绝建议|Reject suggestion
+应用知识点编辑|Apply concept edits
+取消编辑|Cancel edits
+请先应用编辑或选择复核操作。|Apply your edits or choose a review action first.
+撤销上一步|Undo last action
+保存复核|Save review
+课程图谱不能包含知识库关键词。|A course graph cannot contain knowledge base keywords.
+审核标注无效，请核对章节、别名和说明长度。|Invalid review annotation. Check the chapters, aliases and description length.
+审核内容不属于当前教学班。|This review belongs to a different class.
+知识点已失效或存在重复标注。|The concept is no longer valid or has duplicate annotations.
+同一知识点的别名不能重复。|Each alias for a concept must be unique.
+资料已变更，请重新核对章节。|The materials have changed. Check the chapters again.
+同一章节不能重复绑定知识点。|This chapter already has a linked concept.
+拒绝记录重复或章节无效。|The rejection is a duplicate or the chapter is invalid.
+不能同时合并并拒绝同一知识点。|A concept cannot be both merged and rejected.
+章节或资料已变更，请重新核对。|The chapters or materials have changed. Review them again.
+存在无法区分的同名章节，请先核对原文。|Some chapters share a title and cannot be distinguished. Check their text first.
+审核关系无效。|This review relationship is invalid.
+请先确认此章节的知识点。|Confirm the concept for this chapter first.
+请选择两个不同章节。|Select two different chapters.
+请先拆分已合并的知识点。|Split the merged concepts first.
+知识点重名，请明确填写规范名。|Some concepts share a name. Enter a preferred name.
+同名知识点已有其他章节，请选择对应章节后再合并。|Another chapter uses this concept name. Select that chapter before merging.
+请为两个知识点填写不同的规范名。|Enter different preferred names for the two concepts.
+已有人工依赖关系，请在课程知识图谱中核对。|A manually added dependency already exists. Check it in the course knowledge graph.
+审核操作无效。|Invalid review action.
+审核不能移除已有知识点或自测题绑定。|Reviews must preserve existing concepts and self-test question links.
+审核不能移除已有人工关系。|Reviews must preserve existing manually added relationships.
+候选文件无效或教材范围已变更，请重新选择相同版本和顺序的教材。|The suggestions file is invalid or the textbook selection has changed. Select the same editions in the original order.
+从候选文件导入，请用当前教材核实关系与方向。|Imported suggestion. Verify the relationship and its direction against the current textbooks.
+两端必须指向当前课程中的不同章节。|Both ends must refer to different chapters in this course.
+建议方向与已有先修路径或原文用法相反。|The proposed direction reverses an existing prerequisite path or the usage in the source text.
+两侧引文与所标章节对调。|The two passages are assigned to the opposite chapters.
+本地索引未保留足以核对两侧引文的原文。|The local index does not retain enough text to verify both passages.
+原文区分了具体方法与更宽的类别。|The sources distinguish a specific method from a broader category.
+原文中的适用范围、条件或量值不一致。|The passages differ in scope, conditions or measurements.
+实现名称或章节标题不足以说明知识关系。|An implementation name or chapter title alone cannot establish a relationship.
+两处原文支持同一具体事实。|Both passages support the same specific fact.
+共同术语或相近表述不足以证明同一事实。|Shared terms or similar wording alone cannot establish the same fact.
+原文明确否定了该依赖。|The text explicitly rules out this dependency.
+后文明确使用了前文说明的方法或术语。|The second passage explicitly uses a method or term explained in the first.
+未找到从定义到实际使用的明确依据。|There is no clear evidence linking the definition to its use.
+两侧原文有可核对的共同术语或用法。|The passages share a verifiable term or use.
+尚无独立于相似度和提议的关联依据。|No independent evidence supports the suggested connection.
+教师已确认先修关系|Teacher-confirmed prerequisite
+证据复核|Evidence review
+教师已确认|Confirmed by a teacher
+定义 ·|Definition ·
+适用条件 ·|Conditions of use ·
+反例 ·|Counterexample ·
+待复核关系|Relationships for review
+候选文件导出失败，请缩小教材范围。|Could not export suggestions. Select fewer materials.
+导出待复核关系|Export relationships for review
+候选文件只含目录指纹、章节编号和关系类型。请交给教师用相同教材核对。|The file contains only a table of contents fingerprint, chapter numbers and relationship types. Give it to a teacher to check against the same textbooks.
 全屏放映|Present full screen
 课件放映|Slide show
 课件预览|Slide preview
@@ -98,7 +208,7 @@ export const extraTranslations=`
 查找知识点、别名或章节|Find a concept, alias or chapter
 图谱类别|Graph category
 定位图谱节点|Select a graph node
-仅绘制当前节点附近的联系。箭头表示有原文依据的先修，虚线表示其他联系。|Only nearby connections are drawn. Arrows indicate prerequisites supported by source passages. Dashed lines show other links.
+仅绘制当前节点附近的联系。箭头表示教材支持或教师确认的先修，虚线表示其他联系。|Only nearby connections are drawn. Arrows show prerequisites supported by sources or confirmed by a teacher. Dashed lines show other links.
 第{part}册第{item}项|Part {part}, item {item}
 包含全部分册的资料名、重点和原文依据，请妥善保管。|Includes source names, key points and original passages from all parts. Keep this file private.
 下载全课程大纲 Markdown|Download course outline as Markdown
@@ -117,7 +227,7 @@ export const extraTranslations=`
 跳转|Go
 当前生成范围|Current selection
 设为生成范围|Use this part for generation
-前后册按阅读顺序排列。先修和引用可查原文，重复回顾与共同概念不代表先修。|Parts follow reading order. Prerequisites and references have source passages. Reviews and shared concepts do not imply a prerequisite.
+前后册按阅读顺序排列。先修关系标明教师确认或教材依据，重复回顾与共同概念不代表先修。|Parts follow reading order. Prerequisites show teacher confirmation or a source passage. Reviews and shared concepts do not imply a prerequisite.
 本章重点|Chapter focus
 项联系|connections
 未找到明确的跨章联系。|No explicit connections to other chapters found.

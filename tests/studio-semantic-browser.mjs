@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
-import {studioBrowserCache} from './studio-browser-cache.mjs';
+import {studioBrowserCache,studioReactDeps} from './studio-browser-cache.mjs';
 
 // The production preview and saved-artifact views share a private index.
 // Reopen a serialized fixture without a gateway, browser session or API key.
 const entry='/studio-semantic-fixture.js',cache=await studioBrowserCache();
 const server=await createServer({configFile:false,envFile:false,cacheDir:cache.cacheDir,logLevel:'error',
- esbuild:{jsx:'automatic'},optimizeDeps:{entries:['src/studio-outline-view.tsx']},
+ esbuild:{jsx:'automatic'},optimizeDeps:studioReactDeps('src/studio-outline-view.tsx'),
  server:{host:'127.0.0.1',port:0,hmr:false,ws:false,watch:null},
  plugins:[{name:'studio-semantic-fixture',resolveId(id){if(id===entry)return id},load(id){
   if(id===entry)return `
@@ -20,7 +21,7 @@ const server=await createServer({configFile:false,envFile:false,cacheDir:cache.c
    export function render({mode,output}){
     const coverage=output.coverage;
     const preview={part:0,ranges:[],data:{courseIndex:coverage.courseIndex,coverage}};
-    flushSync(()=>root.render(mode==='preview'?el(OutlinePartSelector,{preview}):el(OutlineDetails,{key:mode,output})));
+    flushSync(()=>root.render(mode==='preview'?el(OutlinePartSelector,{preview}):el(OutlineDetails,{key:mode,output,allowed:()=>true})));
    }`;
  }}]});
 const chapters=['斜率与方向','损失函数','参数更新'].map((section,i)=>({id:i+1,part:1,section,
@@ -42,6 +43,7 @@ try{
  browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  const page=await browser.newPage({viewport:{width:1060,height:850}}),errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.message));
+ page.on('response',r=>{if(r.status()>=400&&r.request().resourceType()==='script')errors.push(r.status()+' '+r.url())});
  await page.route('**/*',route=>{
   const url=new URL(route.request().url());
   if(url.origin!==origin||url.pathname.startsWith('/api/')){external.push(url.pathname);return route.abort()}
@@ -57,7 +59,9 @@ try{
    if(value)localStorage.setItem('fixture',JSON.stringify(value));
    (await import(entry)).render({mode,output:JSON.parse(localStorage.getItem('fixture'))});
   },{entry,mode,value});
+  assert.deepEqual(errors,[]);
   if(mode==='cloud')return;
+  assert.equal(await page.locator('.studio-course-outline > summary').count(),1,'Missing course after synchronous render');
   await page.locator('.studio-course-outline > summary').click();
   await button(page,'课程知识图谱').click();
   await svg.waitFor();
@@ -84,6 +88,11 @@ try{
  await page.setViewportSize({width:390,height:844});
  await render('saved');
  await button(graph,'关系建议 · 待核实 3').click();
+ await detail.getByText('证据复核',{exact:true}).waitFor();
+ const [file]=await Promise.all([page.waitForEvent('download'),button(page,'导出待复核关系').click()]);
+ const raw=await readFile(await file.path(),'utf8');
+ assert.deepEqual(JSON.parse(raw).candidates,[[1,3,'infer'],[1,3,'same'],[1,3,'related']]);
+ assert.doesNotMatch(raw,/统计导论|梯度|实训手册|个人任务/);
  assert.equal(await kind.inputValue(),'关键词');
  assert.equal(await picker.locator('option').count(),3);
  await detail.getByText('模型建议 · 待核实',{exact:true}).waitFor();

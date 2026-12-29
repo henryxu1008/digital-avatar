@@ -53,11 +53,12 @@ const schema=z.strictObject({
  part:z.number().int().nonnegative(),ids:z.array(positive).min(1).max(coursePartSize),
  links:z.array(z.tuple([positive,positive,z.enum(['requires','reference','repeat','concept'])])).max(144),
  focus:z.array(position).max(coursePartSize),
- repeats:z.array(z.tuple([positive,offset,offset,positive])).max(120)
+ repeats:z.array(z.tuple([positive,offset,offset,positive])).max(120),
+ revisit:z.array(positive).min(1).max(coursePartSize).optional()
 });
 
-export function orderedCourse({version,digest,total,part,ids,links,focus,repeats}){
- return {version,digest,total,part,ids,links,focus,repeats};
+export function orderedCourse({version,digest,total,part,ids,links,focus,repeats,revisit}){
+ return {version,digest,total,part,ids,links,focus,repeats,...(revisit?{revisit}:{})};
 }
 function dependencies({ids,links}){
  const g=new Graph().setNodes(ids.map(String));
@@ -77,6 +78,8 @@ export function courseWindowIssue(window,sources){
  const issue='全课程大纲与本次生成范围不匹配';
  if(!schema.safeParse(window).success)return issue;
  const {total,part,ids,links,focus,repeats}=window;
+ if(window.revisit&&(window.version!==2||new Set(window.revisit).size!==window.revisit.length||
+    window.revisit.some(id=>!ids.includes(id))))return issue;
  const groups=new Map();
  const chapter=sources.map(s=>{
   const key=JSON.stringify([s.material,s.section]);
@@ -114,7 +117,8 @@ export function courseWindowIssue(window,sources){
 
 export function courseGuidance(course){
  if(!course)return '';
- return '课程大纲 course.ids 按当前资料章节顺序列出全课程序号，每12章一册。'+
+ return (course.revisit?'course.revisit 列出的章节复用已讲知识，请简短回顾，突出本章新增应用和适用条件。':'')+
+  '课程大纲 course.ids 按当前资料章节顺序列出全课程序号，每12章一册。'+
   'links 的每项为[来源章,当前章,关系]。requires 才是有依据的先修，按先修顺序讲解。reference 为原文引用，concept 表示共同概念，repeat 表示前册已出现相同表述。'+
   '优先讲解新用法，重复内容仅作回顾。用本册原文衔接前后册，不臆造范围外的章节名、事实或依赖。'+
   'focus 是建议的[片段序号,起点,终点]，repeats 末位是首讲章号。只在导航中说明跨册位置，事实须来自本章。';

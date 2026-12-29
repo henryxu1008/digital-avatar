@@ -5,7 +5,7 @@ import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import {courseSample} from './studio-course-cases.mjs';
 import {markdownInline,coursePosition} from '../src/studio-course-markdown.ts';
-import {studioBrowserCache} from './studio-browser-cache.mjs';
+import {studioBrowserCache,studioReactDeps} from './studio-browser-cache.mjs';
 
 // Manual integration: the installed local ONNX model and paired textbooks
 // are not shipped with a checkout. Never install or fetch either in this test.
@@ -22,7 +22,7 @@ assert.equal(new Set(combined.chapters.map(c=>c.material)).size,2);
 const screenshot='local-data/studio-semantic-graph.png';
 const cache=await studioBrowserCache(),entry='/studio-vector-panel-fixture.js';
 const server=await createServer({configFile:false,envFile:false,cacheDir:cache.cacheDir,logLevel:'error',
- esbuild:{jsx:'automatic'},optimizeDeps:{entries:['src/studio-course-view.tsx']},
+ esbuild:{jsx:'automatic'},optimizeDeps:studioReactDeps('src/studio-course-view.tsx'),
  server:{host:'127.0.0.1',port:0,hmr:false,ws:false,watch:null,
   headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'"}},
  plugins:[{name:'studio-vector-panel',resolveId(id){if(id===entry)return id},load(id){

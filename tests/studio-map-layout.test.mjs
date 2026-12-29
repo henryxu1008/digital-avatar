@@ -11,6 +11,21 @@ const cards=parents=>parents.map((parent,i)=>({
 const tree=()=>cards([null,0,0,1,2,3,0,1]);
 const indices=rows=>rows.map(row=>row.index);
 
+test('reviewed textbook siblings follow teaching order in each orientation and after folding a module',()=>{
+ const topics=mapTopics(cards([null,0,1,1,1,1,1,0,7,7,7,7,7,0,13,13]));
+ for(const direction of directions)for(const closed of [new Set(),new Set([7])]){
+  const rows=arrangeTopics(topics,direction,closed);
+  checkBoxes(rows);
+  for(const parent of [0,1,7,13]){
+   const siblings=rows.filter(r=>r.parent===parent);
+   for(const peers of [siblings.filter(r=>r.x>=0||direction!=='center'),siblings.filter(r=>r.x<0&&direction==='center')]){
+    const axis=direction==='TB'?'x':'y';
+    assert.deepEqual(indices(peers.toSorted((a,b)=>a[axis]-b[axis])),indices(peers),direction+' parent '+parent);
+   }
+  }
+ }
+});
+
 function checkBoxes(rows){
  const {left,right,top,bottom}=mapBounds(rows);
  assert.ok([left,right,top,bottom].every(Number.isFinite));
