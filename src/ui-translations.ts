@@ -1,4 +1,160 @@
 export const extraTranslations=`
+全屏放映|Present full screen
+课件放映|Slide show
+课件预览|Slide preview
+跳转到课件页|Go to slide
+退出放映|End slide show
+正在排版课件…|Preparing slides…
+课件缺少可展示的内容|No slide content to display
+课件内容不适合自动排版|The material exceeds the automatic layout limits
+课件文字超出可用宽度|The slide text exceeds the available width
+课件排版失败|Slide layout failed
+标题或出处过长，无法容纳正文|The title or source is too long to fit the main text
+课件导出失败|Slide export failed
+图表数据与工作表不符|The chart data does not match the worksheet
+作品内容格式无效，暂时无法展示。|This work cannot be displayed because its format is invalid.
+来源：|Source:
+导出 Markdown|Export Markdown
+导出 PNG|Export PNG
+导出 SVG|Export SVG
+导出完整导图|Export full map
+导图尺寸无效|Invalid map dimensions
+无法创建导图画布|Cannot create the map canvas
+无法导出导图 PNG|Cannot export the map as PNG
+导图导出失败，请重试。|Map export failed. Please try again.
+个节点|nodes
+中心|Centered
+中心主题|Central topic
+中心布局|Centered layout
+交互式思维导图|Interactive mind map
+全屏思维导图|Full-screen mind map
+全屏查看|View full screen
+分支主题|Branch topic
+切换横向布局|Switch to horizontal layout
+切换纵向布局|Switch to vertical layout
+历史导图未记录层级，按独立主题显示。|This older map has no hierarchy. Topics appear independently.
+定位节点|Find a node
+居中显示当前节点|Center the selected node
+展开分支|Expand branch
+思维导图画布|Mind map canvas
+拖动画布平移，滚轮缩放。拖动节点可临时调整位置。|Drag the canvas to pan and scroll to zoom. Drag a node to temporarily reposition it.
+收起分支|Collapse branch
+放大|Zoom in
+横向|Horizontal
+独立主题|Independent topic
+画布缩放比例|Canvas zoom
+纵向|Vertical
+缩小|Zoom out
+退出全屏|Exit full screen
+重置节点位置|Reset node positions
+暂无导图节点|No mind map nodes yet
+资料覆盖 ·|Source coverage ·
+· 引用|· Cited
+个主题|topics
+个片段|passages
+个非空章节或页面。|nonempty sections or pages.
+份资料|sources
+份资料 ·|sources ·
+共提取|Extracted
+已包含提取出的全部文本片段。|All extracted passages are included.
+已引用|Cited
+未引用|Not cited
+未纳入本次抽样|Outside this sample
+本次为抽样，未发送的内容不参与生成。|This sample only includes the passages sent to the model.
+没有可用文本|No text available
+知识大纲与原文依据 ·|Outline and supporting passages ·
+优先复用相同资料、范围、场景、目标和难度下的知识大纲|Reuse an outline with matching sources, scope, mode, goal and difficulty when available
+生成范围|Source range
+全书概览（抽样）|Book overview (sampled)
+全书概览|Book overview
+分册|Part
+· 分册|· Part
+全课程大纲 ·|Full course outline ·
+全课程大纲|Full course outline
+查找语义相近章节|Find related chapters
+后文使用的术语 ·|Term used in the later passage ·
+本机向量模型不可用，仍可查阅术语和章节关系。|The local embedding model is unavailable. Terms and chapter links are still available.
+本机向量余弦相似度|Local cosine similarity
+仅供对照，不代表同义或先修。|For comparison only. This does not imply equivalence or a prerequisite.
+本机检索完成，候选数|Local search completed. Candidates
+本机向量检索支持至多 1000 章。|Local embedding search supports up to 1,000 chapters.
+比较当前册和全课程的章节重点。首次加载约 158 MB，文本仅在本机处理。|Compare this volume with chapter highlights across the course. The first load is about 158 MB. Text stays on this device.
+取消检索 ·|Cancel search ·
+章节目录|Chapter list
+课程知识图谱|Course knowledge graph
+隐含先修|Possible prerequisite
+可能同义|Possible synonyms
+相关概念|Related concepts
+待核实|Unverified
+上一组|Previous group
+下一组|Next group
+关系建议 · 待核实|Suggested relationships · Unverified
+模型建议 · 待核实|Model suggestions · Unverified
+· 章节|· Chapters
+请对照两处原文。建议不会改变已确认的先修顺序。|Compare both passages. Suggestions never change the confirmed prerequisite order.
+别名 ·|Aliases ·
+原文出处 ·|Source passages ·
+查看章节|View chapter
+查找知识点、别名或章节|Find a concept, alias or chapter
+图谱类别|Graph category
+定位图谱节点|Select a graph node
+仅绘制当前节点附近的联系。箭头表示有原文依据的先修，虚线表示其他联系。|Only nearby connections are drawn. Arrows indicate prerequisites supported by source passages. Dashed lines show other links.
+第{part}册第{item}项|Part {part}, item {item}
+包含全部分册的资料名、重点和原文依据，请妥善保管。|Includes source names, key points and original passages from all parts. Keep this file private.
+下载全课程大纲 Markdown|Download course outline as Markdown
+原资料已不可访问，无法下载全课程大纲。|The source materials are no longer accessible. The course outline cannot be downloaded.
+大纲下载失败，请重试。|The outline could not be downloaded. Please try again.
+章 ·|chapters ·
+册|parts
+生成范围 ·|Source range ·
+上一册|Previous part
+下一册|Next part
+上一册末章 ·|Previous part ends with ·
+下一册首章 ·|Next part starts with ·
+选择生成分册|Select a part to generate
+确认分册|Use this part
+跳转到分册|Go to part
+跳转|Go
+当前生成范围|Current selection
+设为生成范围|Use this part for generation
+前后册按阅读顺序排列。先修和引用可查原文，重复回顾与共同概念不代表先修。|Parts follow reading order. Prerequisites and references have source passages. Reviews and shared concepts do not imply a prerequisite.
+本章重点|Chapter focus
+项联系|connections
+未找到明确的跨章联系。|No explicit connections to other chapters found.
+先修章节|Prerequisite
+以本章为先修|Required by
+本章引用|References
+引用本章|Referenced by
+重复回顾 · 首讲|Review · First covered in
+后续回顾|Reviewed in
+共同概念|Shared concept
+查看依据|View evidence
+上一组联系|Previous connections
+下一组联系|More connections
+完整课程大纲仅保留在原设备，当前显示本次生成范围。|The full course outline is saved on the original device. Only the generated range is shown here.
+本次成果仅保存生成范围，完整大纲可在原资料的生成预览中查看或下载。|This result saves only the selected range. View or download the full outline in the generation preview for the original materials.
+共|Total
+册，每册最多|parts, up to
+个章节或页面。每次仅生成当前范围。|chapters or pages each. Only the selected range will be used.
+章节或页面 · 选入|Chapters or pages · Selected
+· 实际引用|· Cited
+引用位置 ·|Cited sections ·
+已选未引用 ·|Selected but not cited ·
+所选分册超出资料范围，请重新选择。|This part is out of range. Select another part.
+预览后的资料已变更，请重新确认生成范围。|The sources have changed since the preview. Confirm the source range again.
+选入的章节或页面可能不会全部讲到。|Some selected chapters or pages may not be covered.
+· 已选未引用|· Selected but not cited
+引用信息不完整，无法核对章节覆盖。|Incomplete citations prevent checking chapter coverage.
+只统计末级主题的原文引用，不计课程导航、学习目标和总结页。|Only citations in leaf topics count. Navigation, objectives and summary slides are excluded.
+例如，梳理各章核心概念和易混点|For example, compare key concepts that are easy to confuse
+基础|Basic
+学习目标（选填）|Learning goal (optional)
+可用原文不足，请选择至少包含一段有效引文的资料。|Select sources with enough text to support at least one quotation.
+正在核对资料覆盖范围…|Checking source coverage…
+综合|Comprehensive
+资料读取失败，请核对原文后重试。|Unable to read the selected sources. Check the files and try again.
+进阶|Advanced
+难度|Difficulty
 辅导第|Help with question
 辅导模型|Tutoring model
 辅导问题|Question for the tutor
@@ -127,7 +283,8 @@ export const extraTranslations=`
 已找回生成记录。|Generation record restored.
 找回|Restore
 找回云端任务|Restore cloud tasks
-找回本课程的后台自测题和闪卡。找回不会重新生成或扣费。|Restore quizzes and flashcards generated in the background for this course. No new generation or charges apply.
+找回本课程的后台自测题、闪卡、思维导图和课件。找回不会重新生成或扣费。|Restore quizzes, flashcards, mind maps and slides generated in the background for this course. Restoring them incurs no new generation or charges.
+正在核对后台任务，请暂时保留此页面。|Checking the background task. Please keep this page open for now.
 收起云端记录|Hide cloud records
 本机已有这条生成记录。|This generation record is already on this device.
 本课程暂无云端生成记录。|No cloud records for this course yet.
@@ -223,6 +380,12 @@ export const extraTranslations=`
 ，重试会从已完成部分继续|. Retry to continue from the saved cards.
 生成进度记录|Generation history
 教学质量初筛|Teaching quality check
+导图节点|Mind map node
+幻灯片|Slide
+练习可能缺少题干，请确认要回答什么问题。|The exercise may be missing a question. Check what the learner is asked to answer.
+练习可能缺少参考答案或核对提示。|The exercise may need a sample answer or a hint for checking the result.
+方法名或关键词可能来自其他主题，请核对当前引文。|A method name or keyword may come from a different topic. Check the cited passage.
+自动检查无法判断内容是否准确，使用前请对照引文复核。|Automatic checks cannot verify accuracy. Compare the content with the cited passages before use.
 独立语义复核|Independent semantic review
 独立复核发现可能有多个合理选项|Independent review found multiple plausible options
 独立作答与给定答案不一致|The independent answer differs from the answer key
@@ -248,7 +411,7 @@ export const extraTranslations=`
 题目或答案使用了所引原文没有的数值，本次不扣平台积分。|The question or answer used a number outside the cited passage. No credits were charged.
 无法在所引原文中核对正确选项，本次不扣平台积分。|The correct choice could not be verified in the cited passage. No credits were charged.
 题目所问与答案的类型不符，本次不扣平台积分。|The answer type does not match the question. No credits were charged.
-若平台已启用后台生成，关页后任务仍会继续并按用量扣分。可在生成记录中查看进度。|If background generation is enabled, work and usage charges continue after you close this page. Check progress in your generation history.
+请在生成记录中确认后台已接收任务。接收后，关闭页面仍会继续生成并按用量扣分。|Check your generation history for confirmation that the server has accepted the task. Once accepted, generation and usage charges continue even after you close this page.
 后台任务可能仍在运行。删除本地记录不会停止生成或计费，也会失去核对进度的入口。|This task may still be running. Deleting the local record removes access to its progress. Generation and billing can continue.
 等待账户可用|Waiting for the account
 旧版任务缺少步骤回执，请先核对积分用量，再决定是否重试。|This older task has no item receipts. Check credit usage before retrying.

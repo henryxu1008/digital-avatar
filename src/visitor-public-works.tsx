@@ -1,7 +1,10 @@
-import {useState,useEffect} from 'react';
+import {useState,useEffect,useMemo} from 'react';
 import {publicationServerMode,loadPublications} from './community-publication-client';
 import type {CommunityWork} from './community';
 import {guestPublicWorks} from './community';
+import {studioOutputFromPublication} from './learning-artifacts';
+import {isOutlineKind,outlineText} from './studio-outline';
+import {StudioMap} from './studio-map';
 import type {Store} from './identity';
 import {ProfilePhoto} from './profile-photo-field';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -11,8 +14,28 @@ import './visitor-public-works.css';
 function WorkIcon(){
  return <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5h11l6 6v16H9a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z"/><path d="M20 5v7h6M11 17h10m-10 5h7"/></svg>;
 }
+// Older public snapshots may still contain quotations. Render only the
+// published fields and never fall back to the serialized map or deck.
+function publishedOutline(work:CommunityWork){
+ const output=studioOutputFromPublication(work.content);
+ if(output&&isOutlineKind(output.kind))return output;
+ if(work.kind&&isOutlineKind(work.kind)&&(!work.content||work.content.trimStart().startsWith('STUDIO_ARTIFACT_')))return null;
+}
+
+function PublicWorkBody({work}:{work:CommunityWork}){
+ const output=useMemo(()=>publishedOutline(work),[work.kind,work.content]);
+ if(output===null)return <p>作品内容格式无效，暂时无法展示。</p>;
+ if(output?.kind==='思维导图')return <StudioMap key={work.id+':'+work.updatedAt} output={output} title={work.title}
+  source={card=><small className="studio-citation">来源：{card.source} · {card.label}</small>}
+  evidenceAllowed={()=>false} notify={()=>{}}/>;
+ return <pre className="community-detail-prose">{output?outlineText(output):work.content}</pre>;
+}
+
 function workSummary(work:CommunityWork){
  const description=work.description.trim();if(description&&description!==work.title.trim())return description;
+ const output=publishedOutline(work);
+ if(output===null)return '作品内容格式无效，暂时无法展示。';
+ if(output)return output.cards[0].heading+' · '+output.cards[0].text;
  const question=work.content.match(/^第\s*\d+\s*题\s*\r?\n([\s\S]*?)(?=\r?\n[A-Z]\.\s)/m)?.[1]?.trim();
  if(question)return question;
  return work.content.split(/\r?\n/).map(line=>line.trim()).find(line=>line&&!/^第\s*\d+\s*题\s*$|^来源：|^答案：|^解析：|^[A-Z]\.\s*/.test(line))||'打开作品，查看完整内容与资料出处。';
@@ -65,7 +88,7 @@ export function VisitorPublicWorks({store,selected,onSelect,onBack,onBrowse}:{st
     <div className="community-detail-byline"><span className="community-detail-status status-已公开">已公开</span><span><ProfilePhoto className="community-owner-avatar" photo={workAuthor?.profilePhoto} name={workAuthor?.name||'作者'}/>{workAuthor?.name||'公开作者'}</span><span>{workCourse?.name||'个人作品'}</span><time>{shortDate(work.updatedAt)}</time></div>
     {work.description.trim()&&<p className="community-detail-description">{work.description}</p>}
     <section className="community-detail-content"><div className="community-detail-content-head"><div><span>作品内容</span><small>{work.kind||'学习作品'}</small></div>{workQuiz&&<span className="community-detail-question-count">{workQuiz.length} 道题</span>}</div>
-     {workQuiz?<div className="community-published-quiz-list">{workQuiz.map(item=><article className="community-published-quiz" key={item.number}><div className="community-published-quiz-heading"><span>第 {item.number} 题</span><small>单项选择</small></div><h3>{item.question}</h3><div className="community-published-quiz-options">{item.options.map(option=><div className={option.correct?'is-correct':''} key={option.label}><span>{option.label}</span><p>{option.text}</p>{option.correct&&<b>正确答案</b>}</div>)}</div>{item.answer&&<div className="community-published-quiz-answer"><b>答案</b><span>{item.answer}</span></div>}{item.explanation&&<div className="community-published-quiz-explanation"><b>解析</b><p>{item.explanation}</p></div>}{item.source&&<small className="community-published-quiz-source">来源 · {item.source}</small>}</article>)}</div>:<pre className="community-detail-prose">{work.content}</pre>}
+     {workQuiz?<div className="community-published-quiz-list">{workQuiz.map(item=><article className="community-published-quiz" key={item.number}><div className="community-published-quiz-heading"><span>第 {item.number} 题</span><small>单项选择</small></div><h3>{item.question}</h3><div className="community-published-quiz-options">{item.options.map(option=><div className={option.correct?'is-correct':''} key={option.label}><span>{option.label}</span><p>{option.text}</p>{option.correct&&<b>正确答案</b>}</div>)}</div>{item.answer&&<div className="community-published-quiz-answer"><b>答案</b><span>{item.answer}</span></div>}{item.explanation&&<div className="community-published-quiz-explanation"><b>解析</b><p>{item.explanation}</p></div>}{item.source&&<small className="community-published-quiz-source">来源 · {item.source}</small>}</article>)}</div>:<PublicWorkBody work={work}/>}
     </section>
    </>:<div className="public-work-empty"><span className="public-work-icon"><WorkIcon/></span><h2>作品暂不可访问</h2><p>作品可能已撤回公开或不再提供访问。</p><button onClick={onBack}>返回作品列表</button></div>}
   </div></div>}

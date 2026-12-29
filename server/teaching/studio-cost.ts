@@ -5,7 +5,7 @@ import type {StudioCard,StudioQuestion,StudioPlan} from '../../shared/studio-bat
 import {screenStudioItem} from '../../shared/studio-quality.mjs';
 import {fail} from './context.ts';
 
-type Call={provider:string;model:string;phase:'generation'|'repair'|'review'};
+type Call={provider:string;model:string;phase:'generation'|'repair'|'review'|'continuation'};
 type Observation={
  outcome:'received'|'network'|'http-error'|'invalid-response';
  status?:number;model?:string;tier?:string;input?:number;output?:number;cached?:number;reasoning?:number;
@@ -51,12 +51,26 @@ export function studioPrice(call:Pick<Call,'provider'|'model'>,r:Observation):Pr
  return {...tokens,pricing:'unpriced'};
 }
 
+// The same pool can reconnect to a restored database. Check both the
+// installed migration and the active constraints before advertising support.
+export async function studioDocumentsReady(pool:Pool){
+ const result=await pool.query(`SELECT 1 FROM pg_constraint
+  WHERE conrelid=to_regclass('teaching.studio_provider_calls') AND contype='c' AND convalidated
+   AND conname IN ('studio_provider_calls_document_kind_check','studio_provider_calls_document_phase_check')
+   AND EXISTS (SELECT 1 FROM pg_index WHERE indrelid=conrelid AND indisvalid AND indisunique
+    AND indexrelid=to_regclass('teaching.studio_provider_calls_single_phase'))
+   AND EXISTS (SELECT 1 FROM teaching.migrations WHERE filename='020_studio_documents.sql')`);
+ return result.rowCount===2;
+}
+
 // Only the in-process queue worker creates a meter. A retry gets a new
 // invocation; a receipt lookup, lease check or wallet deferral gets no row.
 export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID()){
  const {iss,batchKey,plan,step}=scope;
  let current:(Call&{callId:string})|undefined;
- let awaitingValidation=false;
+ // Each continuation has its own supplier record. Validation and billing
+ // only happen once, for the document assembled from all received parts.
+ const awaitingValidation:string[]=[];
  async function start(call:Call){
   const callId=randomUUID();
   try{
@@ -80,16 +94,16 @@ export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID(
    WHERE call_id=$1 AND outcome='dispatched'`,
   [current.callId,outcome,r.status,price.input,price.output,price.cached,price.reasoning,price.pricing,price.version,price.nanoUSD]);
   if(result.rowCount!==1)throw Error('Studio observation missing');
-  awaitingValidation=outcome==='received';
+  if(outcome==='received')awaitingValidation.push(current.callId);
  }
  async function verdict(passed:boolean,issues:string[]){
-  if(!current||!awaitingValidation)return;
+  if(!awaitingValidation.length)return;
   // A storage failure must leave the observation pending, not fall into
   // the gateway's error path and report a fabricated quality rejection.
-  awaitingValidation=false;
+  const ids=awaitingValidation.splice(0);
   const result=await pool.query(`UPDATE teaching.studio_provider_calls SET outcome=$2,issues=$3
-   WHERE call_id=$1 AND outcome='received'`,[current.callId,passed?'validated':'rejected',issues]);
-  if(result.rowCount!==1)throw Error('Studio verdict missing');
+   WHERE call_id=ANY($1::uuid[]) AND outcome='received'`,[ids,passed?'validated':'rejected',issues]);
+  if(result.rowCount!==ids.length)throw Error('Studio verdict missing');
  }
  async function decide(item?:Item,reason='content',review?:string){
   const issues=item?screenStudioItem(item,previous,plan.sources).issues as string[]:[reason];

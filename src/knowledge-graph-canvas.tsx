@@ -1,10 +1,9 @@
 import {useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Graph,layout as dagreLayout} from '@dagrejs/dagre';
-import type {EdgeLabel,GraphLabel,NodeLabel} from '@dagrejs/dagre';
+import {directedLayout} from './directed-layout.ts';
 import {forceCollide,forceLink,forceManyBody,forceSimulation,forceX,forceY} from 'd3-force';
 import {select} from 'd3-selection';
 import {drag} from 'd3-drag';
-import {zoom,zoomIdentity,zoomTransform} from 'd3-zoom';
+import {installGraphViewport} from './graph-viewport.ts';
 import {BookOpen,Database,FileText,GraduationCap,Hash,Layers,Lightbulb,Maximize,Minus,Plus} from 'lucide-react';
 import {translate} from './i18n';
 import type {KnowledgeGraph} from './knowledge-graph-data';
@@ -35,26 +34,14 @@ function layout(graph:KnowledgeGraph,compact:boolean){
 // Source and target are always the foundation and the topic that builds on it.
 function pathLayout(graph:KnowledgeGraph,compact:boolean){
  const card=compact?{width:146,height:54}:{width:188,height:62};
- const g=new Graph<GraphLabel,NodeLabel,EdgeLabel>().setGraph({
+ const nodes=graph.nodes.map(({id})=>({id,...card}));
+ const edges=graph.edges.map(({source,target,relation})=>({
+  source,target,label:{width:Math.max(44,translate(relation).length*7+18),height:22,labelpos:'c' as const}
+ }));
+ return {card,...directedLayout(nodes,edges,{
   rankdir:compact?'TB':'LR',ranksep:compact?36:60,nodesep:compact?22:34,edgesep:20,
   marginx:16,marginy:16
- });
- // Keep application IDs out of Dagre's internal node and edge namespace.
- const keys=new Map(graph.nodes.map(({id},i)=>[id,String(i)]));
- for(const key of keys.values())g.setNode(key,{...card});
- const edges=graph.edges.map(edge=>({v:keys.get(edge.source)!,w:keys.get(edge.target)!}));
- graph.edges.forEach(({relation},i)=>{
-  const width=Math.max(44,translate(relation).length*7+18);
-  g.setEdge(edges[i],{width,height:22,labelpos:'c'});
- });
- dagreLayout(g);
- const points=new Map<string,Point>();
- for(const [id,key] of keys){
-  const {x,y}=g.node(key);
-  points.set(id,{id,x:x!,y:y!});
- }
- return {card,points,width:g.graph().width!,height:g.graph().height!,
-  routes:edges.map(edge=>g.edge(edge))};
+ })};
 }
 
 // A topic has a circular ring and a caption below it. A line approaching
@@ -99,10 +86,7 @@ export function GraphCanvas({graph,active,onSelect,focus,compact,paths=false}:{
  const overview=!initial.has(active)||graph.nodes.some(n=>n.id===active&&(n.kind==='课程'||n.kind==='知识库'));
 
  useLayoutEffect(()=>{
-  const element=svg.current!,canvas=select(element),group=select(layer.current!);
-  const behavior=zoom<SVGSVGElement,unknown>().scaleExtent([0.05,3])
-   .on('zoom',event=>group.attr('transform',event.transform.toString()));
-  canvas.call(behavior).on('dblclick.zoom',null);
+  const group=select(layer.current!);
   const positions=new Map([...initial].map(([id,p])=>[id,{...p}]));
   const nodes=group.selectAll<SVGGElement,Point>('.kg-node').data([...positions.values()]);
   setPoints(initial);
@@ -111,30 +95,19 @@ export function GraphCanvas({graph,active,onSelect,focus,compact,paths=false}:{
    setPoints(old=>new Map(old).set(point.id,{...point}));
   });
   if(!path)nodes.call(move);
-  const fit=()=>{
-   if(!positions.size)return;
-   const x=[...positions.values()].map(p=>p.x),y=[...positions.values()].map(p=>p.y);
-   const left=path?0:Math.min(...x)-84,right=path?.width??Math.max(...x)+84;
-   const top=path?0:Math.min(...y)-58,bottom=path?.height??Math.max(...y)+86;
-   const {clientWidth:w,clientHeight:h}=element;
-   const height=path?Math.max(1,h-40):h;
-   const k=Math.min(1.28,w/(right-left),height/(bottom-top));
-   canvas.call(behavior.transform,zoomIdentity.translate(w/2,height/2).scale(k).translate(-(left+right)/2,-(top+bottom)/2));
-  };
-  controls.current={fit,scale:factor=>canvas.call(behavior.scaleBy,factor),center:id=>{
-   const point=positions.get(id);
-   if(!point)return;
-   const k=Math.max(1,zoomTransform(element).k);
-   canvas.call(behavior.transform,zoomIdentity.translate(element.clientWidth/2,element.clientHeight/2).scale(k).translate(-point.x,-point.y));
-  }};
-  fit();
-  let width=element.clientWidth,height=element.clientHeight;
-  const resize=new ResizeObserver(()=>{
-   if(width===element.clientWidth&&height===element.clientHeight)return;
-   width=element.clientWidth;height=element.clientHeight;fit();
+  const viewport=installGraphViewport(svg.current!,layer.current!,{
+   bottomInset:path?40:0,
+   bounds:()=>{
+    if(path)return {left:0,right:path.width,top:0,bottom:path.height};
+    const x=[...positions.values()].map(p=>p.x),y=[...positions.values()].map(p=>p.y);
+    return {left:Math.min(...x)-84,right:Math.max(...x)+84,top:Math.min(...y)-58,bottom:Math.max(...y)+86};
+   }
   });
-  resize.observe(element);
-  return ()=>{resize.disconnect();canvas.on('.zoom',null);nodes.on('.drag',null)};
+  controls.current={fit:viewport.fit,scale:viewport.scale,center:id=>{
+   const point=positions.get(id);
+   if(point)viewport.center(point);
+  }};
+  return ()=>{controls.current=null;viewport.destroy();nodes.on('.drag',null)};
  },[initial,path]);
  useLayoutEffect(()=>{
   if(!focus)return;

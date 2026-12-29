@@ -56,6 +56,9 @@ export default {
   // Keep unrelated PostCSS configuration in parent directories out of this project.
   css: {postcss: {plugins: []}},
   optimizeDeps: {
+    // Saved Studio previews under local-data can reference old build hashes.
+    // Only the app's HTML entry should drive dependency discovery.
+    entries: ['index.html'],
     include: ['history', 'react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime','lucide-react','quickjs-emscripten-core','@jitl/quickjs-singlefile-browser-release-sync']
   }
 };

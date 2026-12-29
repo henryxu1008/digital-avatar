@@ -6,6 +6,21 @@ import {activeUser} from '../src/identity.ts';
 import {guestPublicWorks} from '../src/community.ts';
 import {saveCommunityWork,myCommunityWorks,publicCommunityWorks,changeCommunityWork,reviewCommunityWork,communityReviewQueue,interactCommunity,communityActivity,deleteCommunityDraft,removeCommunityComment} from '../src/community.ts';
 
+test('legacy public map cards retain links without exposing private excerpts or changing the saved work',()=>{
+ const store=seedStore(),prefix='STUDIO_ARTIFACT_V1\n';
+ const cards=[null,0].map((parent,i)=>({heading:'主题'+i,text:'简介',source:'教材',label:'第一章',parent}));
+ const content=prefix+JSON.stringify({kind:'思维导图',outline:['原始大纲'],cards:cards.map(c=>({...c,evidence:'未发布原文'}))});
+ const s={...store,communityWorks:[{id:'map',status:'已公开',serverManaged:true,content}]};
+ const expected=prefix+JSON.stringify({kind:'思维导图',cards});
+ assert.equal(guestPublicWorks(s)[0].content,expected);
+ assert.equal(publicCommunityWorks(s,activeUser(s,'S002'))[0].content,expected);
+ assert.equal(s.communityWorks[0].content,content);
+ for(const value of [prefix+'{',prefix+'{"evidence":"原文"}',prefix+'{"kind":"思维导图","cards":false}']){
+  const broken={...s.communityWorks[0],kind:'思维导图',content:value};
+  assert.equal(guestPublicWorks({...s,communityWorks:[broken]})[0].content,'');
+ }
+});
+
 test('public review and community interactions remain independently scoped',()=>{
  let s=seedStore();const a=activeUser(s,'S001'),b=activeUser(s,'S003'),other=activeUser(s,'S002'),teacher=activeUser(s,'T001'),outsider=activeUser(s,'T002'),admin=activeUser(s,'A001'),limited=activeUser(s,'A002');
  s={...s,personal:{...s.personal,[a.id]:{...s.personal[a.id],learningArtifacts:[{id:'source',kind:'学习笔记快照',sourceId:'note',title:'学习记录',content:'授权内容',courseId:1,materials:[],createdAt:'2026-12-18T00:00:00Z'}]}}};

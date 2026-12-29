@@ -6,13 +6,15 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {GenericContainer,Wait} from 'testcontainers';
 import {createProductionServer} from '../server/production.mjs';
 import {createSkillGateway} from '../server/skill-gateway.mjs';
-import {studioPlanInput,studioRequest,studioDigestInput} from '../shared/studio-batch.mjs';
+import {documentOutput,studioPlanInput,studioRequest,studioDigestInput} from '../shared/studio-batch.mjs';
 import {teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {migrateStudio} from '../server/teaching/studio-batch.ts';
+import {studioDocumentsReady} from '../server/teaching/studio-cost.ts';
 import {studioReport,studioCalls} from '../server/teaching/studio-report.ts';
 import {live,passages,savedOutput} from './studio-live-cases.mjs';
+import {reviewFixture} from './studio-review-fixture.mjs';
 
 const hash=value=>createHash('sha256').update(value).digest('hex');
 test('Studio background batches use PostgreSQL jobs and real Redis settlement',async t=>{
@@ -73,7 +75,7 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
   return Response.json({choices:[{message:{content:JSON.stringify(data)}}],usage:{prompt_tokens:100,completion_tokens:50}});
  }
  async function start(){
-  const gateway=createSkillGateway({env,redis,fetcher:infer});
+  const gateway=createSkillGateway({env,redis,fetcher:infer,studioDocumentsReady:()=>studioDocumentsReady(pool)});
   server=createProductionServer({env,redis,gateway});
   server.listen(0,'127.0.0.1');await once(server,'listening');
  }
@@ -104,8 +106,27 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
   assert.fail('Studio worker did not reach '+expected);
  }
  const plan=make();
+ await t.test('a pre-document ledger keeps legacy batches available and declines document admission',async()=>{
+  // Temporarily hide the migration marker in this disposable database.
+  await pool.query('ALTER TABLE teaching.studio_provider_calls RENAME CONSTRAINT studio_provider_calls_document_kind_check TO prior_kind_check');
+  try{
+   const available=(await api({action:'course-ai-available'})).data;
+   assert.equal(available.studioBatch,true);
+   assert.notEqual(available.studioOutlineBatch,true);
+   const map=make('思维导图',{count:1}),{material,section}=map.sources[0];
+   const context={batchId:map.id,mode:'课堂答疑',difficulty:'基础'};
+   map.document={version:2,mode:context.mode,difficulty:context.difficulty,
+    coverage:{totalChunks:1,sentChunks:1,sectionCount:1,files:[{material,totalChunks:1,sentChunks:1,sections:[section]}]}};
+   assert.equal((await api(request(map,'submit',{context}))).status,503);
+   assert.equal(inputs.length,0);
+  }finally{
+   await pool.query('ALTER TABLE teaching.studio_provider_calls RENAME CONSTRAINT prior_kind_check TO studio_provider_calls_document_kind_check');
+  }
+ });
  await t.test('membership and inputs are checked before enqueue',async()=>{
-  assert.equal((await api({action:'course-ai-available'})).data.studioBatch,true);
+  const available=(await api({action:'course-ai-available'})).data;
+  assert.equal(available.studioBatch,true);
+  assert.equal(available.studioOutlineBatch,true);
   assert.equal((await api(request(make('自测题',{courseId:otherCourseId}),'submit'))).status,404);
   assert.equal((await api(request(make('自测题',{count:21}),'submit'))).status,400);
   assert.equal((await api(request(plan,'submit',{digest:'0'.repeat(64)}))).status,400);
@@ -346,4 +367,189 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
    assert.equal(view.data.events.at(-1).type,'dispatched');
   }finally{block=undefined}
  });
+});
+
+test('Studio documents finish offline, recover one receipt and reuse a saved outline across devices',async t=>{
+ const source={id:'D1',material:'第一章.pdf',section:'模型评估',text:'比较训练误差与验证误差，记录评估指标。验证误差为 12%。'};
+ const appendix={id:'D2',material:'附录.pdf',section:'补充阅读',text:'评估指标应当结合学习目标选择。'};
+ const coverage={totalChunks:2,sentChunks:1,sectionCount:2,files:[
+  {material:source.material,totalChunks:1,sentChunks:1,sections:[source.section]},
+  {material:appendix.material,totalChunks:1,sentChunks:0,sections:[]}
+ ]};
+ const outline=[
+  [null,'评估目标','比较两类误差'],
+  ['K1','误差比较','观察训练误差与验证误差'],
+  ['K2','验证误差','将验证误差与训练误差对照'],
+  ['K1','记录指标','保存评估指标']
+ ].map(([parent,heading,text],i)=>({id:'K'+(i+1),parent,heading,text,source:source.id,evidence:source.text}));
+ const nodes=outline.map(({id,heading,text})=>({topic:id,heading,text}));
+ const slides=outline.map(({id,heading,text},i)=>({
+  topic:id,type:['objective','concept','example','summary'][i],heading,bullets:[text]
+ }));
+ const mapResponse=JSON.stringify({outline,nodes});
+ function splitResponse(text){
+  const cut=text.indexOf('验证误差')+2;
+  assert.ok(cut>2);
+  return [text.slice(0,cut),text.slice(cut)];
+ }
+ const calls=[];
+ let reply;
+ async function fetcher(url,options){
+  assert.equal(url,'https://api.openai.com/v1/chat/completions');
+  const body=JSON.parse(options.body);
+  calls.push(JSON.parse(body.messages.find(m=>m.role==='user').content));
+  const prefix=body.messages.find(m=>m.role==='assistant')?.content;
+  const index=prefix?1:0,parts=await reply(index);
+  if(prefix)assert.equal(prefix,parts[0]);
+  const finish_reason=index===parts.length-1?'stop':'length';
+  return Response.json({model:live.openai.model,service_tier:'default',choices:[{message:{content:parts[index]},finish_reason}],
+   usage:{prompt_tokens:100,completion_tokens:50,prompt_tokens_details:{cached_tokens:0}}});
+ }
+ const f=await reviewFixture(t,{course:'模型评估',sources:[source,appendix],credential:'fixture-only',fetcher});
+ const peer=await f.peer();
+ const doc=(kind,extra={})=>f.plan({kind,goal:'比较误差',sources:[source],
+  document:{version:2,mode:'课堂答疑',difficulty:'基础',coverage,...extra}});
+ const context=task=>({batchId:task.id,mode:task.document.mode,difficulty:task.document.difficulty});
+ async function send(post,task,op,options={},status=200){
+  const fields=op==='submit'?{context:context(task)}:{};
+  const res=await post(task,{op,fields,signal:AbortSignal.timeout(30000),...options});
+  const result=await res.json();
+  assert.equal(res.status,status,JSON.stringify(result));
+  return result;
+ }
+ async function stored(task,expected){
+  // No API reads while the tab is closed. Only the worker can write the result.
+  for(let i=0;i<300;i++){
+   const {rows}=await f.pool.query('SELECT state,data,output FROM teaching.studio_batches WHERE task_id=$1',[task.id]);
+   assert.equal(rows.length,1);
+   const [row]=rows;
+   if(['completed','failed'].includes(row.state)){
+    assert.equal(row.state,expected,row.data.error);
+    return row;
+   }
+   await delay(100);
+  }
+  assert.fail('No terminal document checkpoint for '+task.id);
+ }
+ async function disconnect(task,action,answer,beforeRelease){
+  const started=Promise.withResolvers(),release=Promise.withResolvers();
+  reply=async index=>{
+   if(index===answer.length-1){started.resolve();await release.promise}
+   return answer;
+  };
+  try{
+   await Promise.all([action(f.post),action(peer)]);
+   await Promise.race([started.promise,delay(30000,null,{ref:false}).then(()=>assert.fail('No document inference'))]);
+   const tab=await f.post(task,{headers:{Accept:'text/event-stream'},signal:AbortSignal.timeout(30000)});
+   assert.match(tab.headers.get('content-type'),/^text\/event-stream/);
+   await tab.body.cancel();
+   await beforeRelease();
+  }finally{release.resolve()}
+ }
+ async function restore(task){
+  const row=await stored(task,'completed');
+  const list=await send(peer,null,'list');
+  const found=list.rows.filter(r=>r.id===task.id);
+  assert.deepEqual(found.map(r=>[r.kind,r.count,r.saved,r.state]),[[task.kind,1,1,'completed']]);
+  const record=await send(peer,{id:task.id},'restore');
+  assert.deepEqual(record.plan,task);
+  assert.deepEqual(record.context,context(task));
+  assert.equal(record.steps.length,1);
+  for(const type of ['recovered','saved'])assert.deepEqual(record.events.filter(e=>e.type===type).map(e=>e.step),[1]);
+  const request=studioRequest(task,[]);
+  assert.equal(request.id,task.id+'-step-1');
+  assert.equal(record.steps[0].digest,hash(studioDigestInput(request)));
+  assert.deepEqual(calls.at(-1),JSON.parse(request.input));
+  assert.deepEqual(row.output,documentOutput(task,record.steps[0].text));
+  assert.deepEqual(row.output.coverage,coverage);
+  assert.deepEqual(row.output.outline,outline);
+  assert.deepEqual(record.artifact.output,row.output);
+  assert.equal(record.artifact.id,task.id);
+  assert.doesNotMatch(JSON.stringify(record),/studioInvocation|fixture-only|batch_key/);
+  await send(peer,{id:task.id},'restore',{user:'S002'},404);
+  // A device may return after the short-lived billing receipt has expired.
+  assert.equal(await f.redis(['DEL','course-ai:receipt:S001:'+request.id]),1);
+  assert.deepEqual(await send(f.post,{id:task.id},'restore'),record);
+  assert.equal((await send(peer,task,'submit')).state,'completed');
+  await send(f.post,{...task,goal:'变更学习目标'},'submit',{},409);
+  return record.artifact.output;
+ }
+ async function charges(attempts,paid,units){
+  assert.equal(calls.length,attempts);
+  assert.equal(await f.redis(['GET','wallet:units:S001']),String(1000000-units));
+  assert.equal(await f.redis(['LLEN','skill:usage:S001']),paid);
+  assert.equal(await f.redis(['EXISTS','skill:hold:S001']),0);
+  const [counts]=await f.report();
+  assert.deepEqual([counts.attempts,counts.confirmed_items,counts.reviews],[attempts,paid,0]);
+ }
+
+ const map=doc('思维导图');
+ await send(f.post,{...map,count:2},'submit',{},400);
+ await send(f.post,map,'submit',{fields:{context:{...context(map),difficulty:'综合'}}},400);
+ await send(f.post,doc('思维导图',{coverage:{...coverage,sentChunks:2}}),'submit',{},400);
+ assert.deepEqual((await send(peer,null,'list')).rows,[]);
+ assert.equal(calls.length,0);
+
+ await disconnect(map,post=>send(post,map,'submit'),[mapResponse],f.drop);
+ const saved=await restore(map);
+ assert.deepEqual(saved.nodes,nodes);
+ assert.deepEqual(saved.cards.map(card=>card.parent),[null,0,1,0]);
+ assert.equal(calls[0].outline,undefined);
+ assert.equal(calls[0].coverage,undefined);
+ assert.deepEqual(calls[0].sources,[source]);
+ await charges(1,1,200);
+
+ const deck=doc('课件PPT',{outline:saved.outline});
+ const stale=structuredClone(deck);
+ stale.document.outline[0].evidence=appendix.text;
+ await send(f.post,stale,'submit',{},400);
+ // A well-formed but ungrounded slide must fail before settlement. Re-delivery
+ // alone cannot authorize another purchase. Only explicit retry can.
+ reply=()=>[JSON.stringify({slides:slides.map((s,i)=>i===2?{...s,bullets:['验证误差为 5%。']}:s)})];
+ await send(f.post,deck,'submit');
+ const failed=await stored(deck,'failed');
+ assert.match(failed.data.error,/数值|单位/);
+ assert.deepEqual(failed.data.steps,[]);
+ assert.equal(failed.output,null);
+ assert.equal((await send(peer,deck,'restore')).artifact,undefined);
+ const again=await send(peer,deck,'submit');
+ assert.equal(again.state,'failed');
+ assert.equal(await f.redis(['EXISTS','course-ai:receipt:S001:'+deck.id+'-step-1']),0);
+ await charges(2,1,200);
+ // The provider stops for length midway through a slide. Both pieces of
+ // the resumed invocation must share a single receipt and wallet entry.
+ await disconnect(deck,post=>send(post,deck,'resume',{attempt:again.attempt}),splitResponse(JSON.stringify({slides})),f.drop);
+ const result=await restore(deck);
+ assert.deepEqual(result.slides,slides);
+ assert.deepEqual(result.outline,saved.outline);
+ assert.deepEqual(calls[1].outline,saved.outline);
+ assert.deepEqual(calls[2],calls[1]);
+ assert.deepEqual(calls[3],calls[1]);
+ const bill=(await f.report(true)).find(row=>row.kind===deck.kind);
+ const details=await f.details(bill.batch_key);
+ const paid=details.filter(row=>row.receipt_confirmed);
+ assert.deepEqual(paid.map(row=>[row.phase,row.outcome]),[['generation','validated'],['continuation','validated']]);
+ assert.equal(paid[0].invocation_id,paid[1].invocation_id);
+ assert.equal(bill.rejected,1);
+ await charges(4,2,600);
+
+ // Keep membership and the quoted source intact. Revoke only the selected
+ // appendix that did not fit into the prompt, while a third job is active.
+ const pending=doc('思维导图');
+ const roster=teachingSnapshot(3);
+ Object.assign(roster.courses[0],{name:'模型评估',materials:[source.material],questions:[],faqs:[],
+  resources:[{id:'s0',version:1,enabled:true,title:source.material,content:source.text}]});
+ await disconnect(pending,post=>send(post,pending,'submit'),splitResponse(mapResponse),()=>replaceRoster(f.pool,roster));
+ const revoked=await stored(pending,'failed');
+ assert.equal(revoked.output,null);
+ assert.deepEqual(revoked.data.steps,[]);
+ assert.deepEqual((await send(peer,null,'list')).rows,[]);
+ for(const task of [map,deck,pending])await send(peer,{id:task.id},'restore',{},404);
+ await send(f.post,pending,'read',{},404);
+ await send(f.post,doc('课件PPT',{outline}),'submit',{},404);
+ await charges(6,2,600);
+ // The report counts the unfinished document once, even though both
+ // provider calls were validated before the final authorization check.
+ const unpaid=(await f.report(true)).find(row=>row.kind===pending.kind&&row.confirmed_items===0);
+ assert.deepEqual([unpaid.attempts,unpaid.validated,unpaid.unconfirmed_items],[2,2,1]);
 });

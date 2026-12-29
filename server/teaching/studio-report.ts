@@ -26,7 +26,7 @@ export async function studioReport(pool:Pool,issuer:string,{days=7,byBatch=false
    count(*) FILTER (WHERE phase<>'review' AND outcome='rejected')::int AS rejected,
    count(*) FILTER (WHERE phase<>'review' AND outcome='validated')::int AS validated,
    count(*) FILTER (WHERE phase<>'review' AND outcome='validated' AND cardinality(issues)>0)::int AS review_suggested,
-   count(*) FILTER (WHERE phase<>'review' AND outcome='validated' AND NOT receipt_confirmed)::int AS unconfirmed_items,
+   count(DISTINCT invocation_id) FILTER (WHERE phase<>'review' AND outcome='validated' AND NOT receipt_confirmed)::int AS unconfirmed_items,
    count(DISTINCT invocation_id) FILTER (WHERE phase<>'review' AND receipt_confirmed)::int AS confirmed_items,
    count(*) FILTER (WHERE pricing='unknown')::int AS unknown_usage,
    count(*) FILTER (WHERE pricing='unpriced')::int AS unpriced,

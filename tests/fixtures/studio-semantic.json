@@ -1,0 +1,1264 @@
+{
+  "model": "gpt-5.4-mini-2026-03-17",
+  "sections": [
+    {
+      "material": "动手学深度学习（中文版）.docx",
+      "section": "2.1 线性回归",
+      "url": "https://zh.d2l.ai/chapter_linear-regression/linear-regression.html",
+      "sha256": "3be5d8a5445bbe5cd3d36d1ee11069776654b7667944d3052faa93942696b8d7"
+    },
+    {
+      "material": "动手学深度学习（中文版）.docx",
+      "section": "2.6 泛化",
+      "url": "https://zh.d2l.ai/chapter_linear-regression/generalization.html",
+      "sha256": "6e1c981c7ca613ca657579cd9260ecc0a8ca1b141c8c1bd1ac1733116d269b54"
+    },
+    {
+      "material": "动手学深度学习（中文版）.docx",
+      "section": "2.7 权重衰减",
+      "url": "https://zh.d2l.ai/chapter_linear-regression/weight-decay.html",
+      "sha256": "d374cf3aeb9043df6b4fa1d6f7537c6e1d760985ceb27a904b6b3886d183e959"
+    },
+    {
+      "material": "动手学深度学习（中文版）.docx",
+      "section": "3.1 softmax 回归",
+      "url": "https://zh.d2l.ai/chapter_linear-classification/softmax-regression.html",
+      "sha256": "e9f4d1698fae39b67343d6220c68f7098e9b83875cf5d2daa5ea5e2f5d334728"
+    },
+    {
+      "material": "动手学深度学习（中文版）.docx",
+      "section": "3.4 分类器的评估指标",
+      "url": "https://zh.d2l.ai/chapter_linear-classification/classification.html",
+      "sha256": "66b8aef5521c6f1b19879dd71fa26da56a900ec6cb45fbeb4f9a0c374df49fc3"
+    },
+    {
+      "material": "scikit-learn 1.10 User Guide.docx",
+      "section": "1.1.1. Ordinary Least Squares",
+      "url": "https://scikit-learn.org/1.10/modules/linear_model.html#ordinary-least-squares",
+      "sha256": "3e53b3a8758f517afda3c3d92f97b8342745b8ac0c5301a1f7368461a0fae3ab"
+    },
+    {
+      "material": "scikit-learn 1.10 User Guide.docx",
+      "section": "1.1.2. Ridge regression and classification",
+      "url": "https://scikit-learn.org/1.10/modules/linear_model.html#ridge-regression-and-classification",
+      "sha256": "85d4d185c72c524c57958a0d67396296746079b92a318d88ae476529c7ea26ff"
+    },
+    {
+      "material": "scikit-learn 1.10 User Guide.docx",
+      "section": "1.1.3. Lasso",
+      "url": "https://scikit-learn.org/1.10/modules/linear_model.html#lasso",
+      "sha256": "57461f9393370f476963a01967eccb5602cafa97611d62485f9dbe772b5fb528"
+    },
+    {
+      "material": "scikit-learn 1.10 User Guide.docx",
+      "section": "1.1.11. Logistic regression",
+      "url": "https://scikit-learn.org/1.10/modules/linear_model.html#logistic-regression",
+      "sha256": "d0575c05e68314f2f60cb12c3f5841f706d32ee9d629dc0af78fb3803d82e729"
+    },
+    {
+      "material": "scikit-learn 1.10 User Guide.docx",
+      "section": "3.1.2.1.1. K-fold",
+      "url": "https://scikit-learn.org/1.10/modules/cross_validation.html#k-fold",
+      "sha256": "9c28c8d371b6b9408ddcbe3ec18f7331de03d49329c4206687275199291ffe7c"
+    },
+    {
+      "material": "scikit-learn 1.10 User Guide.docx",
+      "section": "3.4.4.9. Precision, recall and F-measures",
+      "url": "https://scikit-learn.org/1.10/modules/model_evaluation.html#precision-recall-and-f-measures",
+      "sha256": "4b6cf3aa90f2535dc3b6f21cd3b42adcbfca69c8d957526b63e86aa916d8c094"
+    },
+    {
+      "material": "scikit-learn 1.10 User Guide.docx",
+      "section": "3.4.4.2. Accuracy score",
+      "url": "https://scikit-learn.org/1.10/modules/model_evaluation.html#accuracy-score",
+      "sha256": "df83b39d37d2c8e4ddaca172bd628021849ecb487f9357c629e467d5ce9dc394"
+    }
+  ],
+  "runs": [
+    {
+      "name": "pilot",
+      "cases": [
+        {
+          "id": "paired-map",
+          "utc": "2026-12-29T13:57:48.204Z",
+          "schema": "studio_chapter_map",
+          "inputHash": "0967a2a47104249467868b147d66a247c0b8036f62426283051fefe0f5525340",
+          "systemHash": "70cd2324068eb808e9f1642f8d8cdbb77c61571beb96b8138bc53048d3dd52c9",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 3996,
+            "completion_tokens": 745,
+            "total_tokens": 4741,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 6349500,
+          "state": "completed",
+          "units": 5486,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.006349500",
+          "outputHash": "c1ed4f18de93841c1c7ce286161a9fec1cdfce618cfccc63bdd499690f0f5e30",
+          "proposals": [
+            {
+              "a": "C1.3",
+              "b": "C6.1",
+              "kind": "related",
+              "term": "线性回归",
+              "other": "LinearRegression",
+              "reason": "都讲线性回归，但前者强调框架，后者强调最小化残差平方和"
+            },
+            {
+              "a": "C3.1",
+              "b": "C7.1",
+              "kind": "same",
+              "term": "weight decay",
+              "other": "\u0011_2-norm",
+              "reason": "都指通过L2范数惩罚抑制系数过大"
+            },
+            {
+              "a": "C4.3",
+              "b": "C9.2",
+              "kind": "same",
+              "term": "logistic regression",
+              "other": "linear model",
+              "reason": "都把逻辑回归作为线性分类模型处理"
+            },
+            {
+              "a": "C2.1",
+              "b": "C10.1",
+              "kind": "infer",
+              "term": "generalization",
+              "other": "fold",
+              "reason": "交叉验证通过留出折评估未见样本上的泛化"
+            },
+            {
+              "a": "C5.2",
+              "b": "C12.1",
+              "kind": "related",
+              "term": "accuracy",
+              "other": "accuracy_score",
+              "reason": "都涉及准确率，但前者限定适用条件，后者给出函数定义"
+            },
+            {
+              "a": "C5.1",
+              "b": "C11.1",
+              "kind": "same",
+              "term": "precision",
+              "other": "recall",
+              "reason": "两章都给出精确率和召回率的分类含义"
+            },
+            {
+              "a": "C8.1",
+              "b": "C7.2",
+              "kind": "related",
+              "term": "sparse coefficients",
+              "other": "shrinkage",
+              "reason": "都属正则化，但Lasso强调稀疏，Ridge强调向零收缩"
+            },
+            {
+              "a": "C4.2",
+              "b": "C12.1",
+              "kind": "related",
+              "term": "accuracy",
+              "other": "correct predictions",
+              "reason": "分类准确率都以预测正确为基础，但前者讨论不适合直接套用线性回归"
+            }
+          ],
+          "accepted": [
+            [
+              4,
+              9,
+              "same"
+            ],
+            [
+              2,
+              10,
+              "infer"
+            ],
+            [
+              8,
+              7,
+              "related"
+            ]
+          ]
+        },
+        {
+          "id": "paired-deck",
+          "utc": "2026-12-29T13:57:57.058Z",
+          "schema": "studio_chapter_deck",
+          "inputHash": "5734d2a283614ca4bf2e70ad52846fad87b0c248faa54efa0c032ec7426196b9",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 2146,
+            "completion_tokens": 198,
+            "total_tokens": 2344,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2500500,
+          "state": "completed",
+          "units": 2542,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.002500500",
+          "outputHash": "76f57128839df6478025c991977af51333bb8116783ff10b26336532ae171174",
+          "accepted": [
+            [
+              4,
+              9,
+              "same"
+            ],
+            [
+              2,
+              10,
+              "infer"
+            ],
+            [
+              8,
+              7,
+              "related"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "paired",
+      "cases": [
+        {
+          "id": "paired-map",
+          "utc": "2026-12-29T14:01:01.006Z",
+          "schema": "studio_chapter_map",
+          "inputHash": "0967a2a47104249467868b147d66a247c0b8036f62426283051fefe0f5525340",
+          "systemHash": "a92f8946dce457070aa2f993a97caae38c0265fcca01391ad11af45670193594",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 4068,
+            "completion_tokens": 645,
+            "total_tokens": 4713,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5953500,
+          "state": "completed",
+          "units": 5358,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.005953500",
+          "outputHash": "f5a85a96f4152b462d8786c9e7655d7102e6620b1136e96488eed55a91fa7595",
+          "proposals": {
+            "same": [
+              {
+                "a": "C2.1",
+                "b": "C10.1",
+                "reason": "都说明留出折训练并评估泛化表现"
+              },
+              {
+                "a": "C3.1",
+                "b": "C7.1",
+                "reason": "都把L2范数作为系数惩罚项"
+              },
+              {
+                "a": "C4.3",
+                "b": "C9.2",
+                "reason": "都把分类建模为线性模型而非回归"
+              }
+            ],
+            "infer": [
+              {
+                "a": "C6.1",
+                "b": "C7.1",
+                "reason": "先以残差平方和拟合，再在此基础上加系数惩罚"
+              },
+              {
+                "a": "C2.1",
+                "b": "C2.2",
+                "reason": "泛化目标通过K折交叉验证来估计"
+              },
+              {
+                "a": "C11.1",
+                "b": "C5.1",
+                "reason": "精确率、召回率是本节列出的主要评价指标"
+              },
+              {
+                "a": "C4.3",
+                "b": "C5.2",
+                "reason": "softmax输出概率后仍需用合适指标评估分类"
+              }
+            ],
+            "related": [
+              {
+                "a": "C5.2",
+                "b": "C12.1",
+                "reason": "准确率只适合类别均衡且错误代价相同"
+              },
+              {
+                "a": "C4.2",
+                "b": "C12.1",
+                "reason": "分类编号不是数值量，不能直接用准确率替代建模"
+              }
+            ]
+          },
+          "accepted": [
+            [
+              3,
+              7,
+              "same"
+            ],
+            [
+              6,
+              7,
+              "infer"
+            ],
+            [
+              11,
+              5,
+              "infer"
+            ],
+            [
+              4,
+              5,
+              "infer"
+            ],
+            [
+              5,
+              12,
+              "related"
+            ],
+            [
+              4,
+              12,
+              "related"
+            ]
+          ]
+        },
+        {
+          "id": "paired-deck",
+          "utc": "2026-12-29T14:01:12.255Z",
+          "schema": "studio_chapter_deck",
+          "inputHash": "989dea2a2bfe6a6cb89053e55f2b6915945eb11dfa24609897dae49ead5e43d6",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 2103,
+            "completion_tokens": 199,
+            "total_tokens": 2302,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2472750,
+          "state": "completed",
+          "units": 2501,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.002472750",
+          "outputHash": "605aa9f071d1c594c2da143f84a09f16d23e3338303ec98af3ce8e18a2a6e5ad",
+          "accepted": [
+            [
+              3,
+              7,
+              "same"
+            ],
+            [
+              6,
+              7,
+              "infer"
+            ],
+            [
+              11,
+              5,
+              "infer"
+            ],
+            [
+              4,
+              5,
+              "infer"
+            ],
+            [
+              5,
+              12,
+              "related"
+            ],
+            [
+              4,
+              12,
+              "related"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "grounded",
+      "cases": [
+        {
+          "id": "paired-map",
+          "utc": "2026-12-29T14:04:00.162Z",
+          "schema": "studio_chapter_map",
+          "inputHash": "0967a2a47104249467868b147d66a247c0b8036f62426283051fefe0f5525340",
+          "systemHash": "07a5cc55a423427c1e23a164ff5c2568f30bc44b7f6901d65480a73184488f7c",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 4284,
+            "completion_tokens": 599,
+            "total_tokens": 4883,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5908500,
+          "state": "completed",
+          "units": 5482,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.005908500",
+          "outputHash": "9e471679c3bc84cf8230893ecf2ce09c71ee724927938c3cfbe75fda8eedd853",
+          "proposals": {
+            "same": [
+              {
+                "a": "C2.2",
+                "b": "C10.1",
+                "reason": "都说明K折交叉验证用折轮流作验证"
+              },
+              {
+                "a": "C5.2",
+                "b": "C12.1",
+                "reason": "都把准确率作为分类评估指标，但强调适用条件"
+              }
+            ],
+            "infer": [
+              {
+                "a": "C6.1",
+                "b": "C1.3",
+                "reason": "用线性模型的仿射组合来拟合目标",
+                "uses": "linear"
+              },
+              {
+                "a": "C7.1",
+                "b": "C3.1",
+                "reason": "都在损失中加入二范数惩罚抑制系数大小",
+                "uses": "l2"
+              },
+              {
+                "a": "C8.1",
+                "b": "C8.2",
+                "reason": "零系数使特征可从模型中剔除",
+                "uses": "zero coefficient"
+              }
+            ],
+            "related": [
+              {
+                "a": "C1.2",
+                "b": "C4.3",
+                "reason": "前者预测连续值，后者输出类别概率"
+              },
+              {
+                "a": "C11.1",
+                "b": "C5.2",
+                "reason": "前者侧重查准查全，后者限定准确率适用条件"
+              }
+            ]
+          },
+          "accepted": [
+            [
+              1,
+              4,
+              "related"
+            ],
+            [
+              11,
+              5,
+              "related"
+            ]
+          ]
+        },
+        {
+          "id": "paired-deck",
+          "utc": "2026-12-29T14:04:08.530Z",
+          "schema": "studio_chapter_deck",
+          "inputHash": "4437e3338ad06a009b3f87af1f180733641afb9b6a8011db07c301d239e4419a",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 2128,
+            "completion_tokens": 204,
+            "total_tokens": 2332,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2514000,
+          "state": "completed",
+          "units": 2536,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.002514000",
+          "outputHash": "4a858b1cae556c8fa2a6d5540ec4fe61d561437c023c27b81268e295370df9ed",
+          "accepted": [
+            [
+              1,
+              4,
+              "related"
+            ],
+            [
+              11,
+              5,
+              "related"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "verified",
+      "cases": [
+        {
+          "id": "paired-map",
+          "utc": "2026-12-29T14:08:34.255Z",
+          "schema": "studio_chapter_map",
+          "inputHash": "0967a2a47104249467868b147d66a247c0b8036f62426283051fefe0f5525340",
+          "systemHash": "003717e418c5c62061beb51d903b1d58a6722832aa69aff871a706644af58fb2",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 5163,
+            "completion_tokens": 744,
+            "total_tokens": 5907,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 7220250,
+          "state": "completed",
+          "units": 6651,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.007220250",
+          "outputHash": "db41da301452916bd7de8fd60f257e545a93833c7a98aa803745ae3eacf51694",
+          "response": {
+            "root": {
+              "heading": "线性预测与评估"
+            },
+            "themes": {
+              "A": {
+                "heading": "回归与正则化"
+              },
+              "B": {
+                "heading": "分类与指标"
+              },
+              "C": {
+                "heading": "交叉验证"
+              }
+            },
+            "relations": {
+              "checks": {
+                "P1": {
+                  "aRef": "C3.1",
+                  "bRef": "C7.1",
+                  "label": "same",
+                  "reason": "都说明岭回归及其L2惩罚"
+                },
+                "P2": {
+                  "aRef": "C7.1",
+                  "bRef": "C9.S1",
+                  "label": "related",
+                  "reason": "同涉线性模型正则化，但一为回归一为分类"
+                },
+                "P3": {
+                  "aRef": "C6.1",
+                  "bRef": "C7.1",
+                  "label": "related",
+                  "reason": "一是普通最小二乘，一是岭回归"
+                },
+                "P4": {
+                  "aRef": "C2.S2",
+                  "bRef": "C10.1",
+                  "label": "same",
+                  "reason": "都写明用k-1折训练并留一折评估"
+                },
+                "P5": {
+                  "aRef": "C4.3",
+                  "bRef": "C9.S1",
+                  "label": "same",
+                  "reason": "都把分类建模为线性分数加正则项"
+                },
+                "P6": {
+                  "aRef": "C5.1",
+                  "bRef": "C11.1",
+                  "label": "same",
+                  "reason": "都讲precision与recall的定义与用途"
+                },
+                "P7": {
+                  "aRef": "C8.S1",
+                  "bRef": "C9.S1",
+                  "label": "related",
+                  "reason": "都含正则项，但L1与L2作用不同"
+                },
+                "P8": {
+                  "aRef": "C3.1",
+                  "bRef": "C9.S1",
+                  "label": "related",
+                  "reason": "同为正则化，适用任务不同"
+                },
+                "P9": {
+                  "aRef": "C3.1",
+                  "bRef": "C8.S1",
+                  "label": "related",
+                  "reason": "都约束系数大小，但范数不同"
+                },
+                "P10": {
+                  "aRef": "C7.1",
+                  "bRef": "C12.1",
+                  "label": "none",
+                  "reason": "一为正则化，一为准确率定义"
+                }
+              },
+              "extra": []
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.2",
+                "heading": "回归预测连续值",
+                "theme": "A"
+              },
+              "C2": {
+                "ref": "C2.2",
+                "heading": "K折验证流程",
+                "theme": "C"
+              },
+              "C3": {
+                "ref": "C3.1",
+                "heading": "权重衰减惩罚",
+                "theme": "A"
+              },
+              "C4": {
+                "ref": "C4.3",
+                "heading": "Softmax概率输出",
+                "theme": "B"
+              },
+              "C5": {
+                "ref": "C5.2",
+                "heading": "准确率适用条件",
+                "theme": "B"
+              },
+              "C6": {
+                "ref": "C6.1",
+                "heading": "最小二乘拟合",
+                "theme": "A"
+              },
+              "C7": {
+                "ref": "C7.2",
+                "heading": "L2收缩系数",
+                "theme": "A"
+              },
+              "C8": {
+                "ref": "C8.1",
+                "heading": "L1稀疏系数",
+                "theme": "A"
+              },
+              "C9": {
+                "ref": "C9.2",
+                "heading": "线性分类实现",
+                "theme": "B"
+              },
+              "C10": {
+                "ref": "C10.1",
+                "heading": "留折训练测试",
+                "theme": "C"
+              },
+              "C11": {
+                "ref": "C11.1",
+                "heading": "精确率与召回率",
+                "theme": "B"
+              },
+              "C12": {
+                "ref": "C12.1",
+                "heading": "准确率计算",
+                "theme": "B"
+              }
+            }
+          },
+          "projection": "3f640e5978f865523740541ea85af2fc5984423a4b736820fd648a856aa940e1",
+          "accepted": [
+            [
+              3,
+              7,
+              "same"
+            ],
+            [
+              2,
+              10,
+              "same"
+            ],
+            [
+              7,
+              9,
+              "related"
+            ],
+            [
+              6,
+              7,
+              "related"
+            ],
+            [
+              8,
+              9,
+              "related"
+            ],
+            [
+              3,
+              9,
+              "related"
+            ],
+            [
+              3,
+              8,
+              "related"
+            ]
+          ]
+        },
+        {
+          "id": "paired-deck",
+          "utc": "2026-12-29T14:08:47.581Z",
+          "schema": "studio_chapter_deck",
+          "inputHash": "4a2b4942e7ca4ebf750d146b952dedad872d98cf820f278f2e25246b99c4eb41",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 2071,
+            "completion_tokens": 193,
+            "total_tokens": 2264,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2421750,
+          "state": "completed",
+          "units": 2457,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.002421750",
+          "outputHash": "bf53a36a0268e2172255255cec011bf97bd8cc45f9c4047235382e60979a7348",
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "连续数值量",
+                "type": "concept"
+              },
+              "K4": {
+                "focus": "欧氏范数平方",
+                "type": "concept"
+              },
+              "K5": {
+                "focus": "residual sum of squares",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "shrinkage toward zero",
+                "type": "concept"
+              },
+              "K7": {
+                "focus": "sparse coefficients",
+                "type": "concept"
+              },
+              "K9": {
+                "focus": "softmax 算子",
+                "type": "concept"
+              },
+              "K10": {
+                "focus": "类别均衡",
+                "type": "concept"
+              },
+              "K11": {
+                "focus": "linear model",
+                "type": "concept"
+              },
+              "K12": {
+                "focus": "precision",
+                "type": "concept"
+              },
+              "K13": {
+                "focus": "accuracy_score function",
+                "type": "concept"
+              },
+              "K15": {
+                "focus": "K 折交叉验证",
+                "type": "concept"
+              },
+              "K16": {
+                "focus": "k - 1 folds",
+                "type": "concept"
+              }
+            }
+          },
+          "projection": "d093260b5db080e91e82ffadd76cefe2ae6b49baed322b2879d2eeed8a6bb664",
+          "accepted": [
+            [
+              3,
+              7,
+              "same"
+            ],
+            [
+              2,
+              10,
+              "same"
+            ],
+            [
+              7,
+              9,
+              "related"
+            ],
+            [
+              6,
+              7,
+              "related"
+            ],
+            [
+              8,
+              9,
+              "related"
+            ],
+            [
+              3,
+              9,
+              "related"
+            ],
+            [
+              3,
+              8,
+              "related"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "integrated",
+      "cases": [
+        {
+          "id": "paired-map",
+          "utc": "2026-12-29T14:13:31.850Z",
+          "schema": "studio_chapter_map",
+          "inputHash": "b49cf246c7759ba78db1c27a13a3622e2e97cdac74bc3baf8ed282dcf465df0a",
+          "systemHash": "003717e418c5c62061beb51d903b1d58a6722832aa69aff871a706644af58fb2",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 5163,
+            "completion_tokens": 853,
+            "total_tokens": 6016,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 7710750,
+          "state": "completed",
+          "units": 6869,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.007710750",
+          "outputHash": "121267477c5233158a5bc4c19d6f448d8edb8d9fb7fa4d8efad4b24d6b2f9020",
+          "response": {
+            "root": {
+              "heading": "线性预测与评估"
+            },
+            "themes": {
+              "A": {
+                "heading": "线性回归与正则"
+              },
+              "B": {
+                "heading": "分类模型与指标"
+              },
+              "C": {
+                "heading": "交叉验证评估"
+              }
+            },
+            "relations": {
+              "checks": {
+                "P1": {
+                  "aRef": "C3.1",
+                  "bRef": "C7.1",
+                  "label": "same",
+                  "reason": "都说明岭回归通过惩罚系数大小抑制过拟合"
+                },
+                "P2": {
+                  "aRef": "C7.1",
+                  "bRef": "C9.1",
+                  "label": "related",
+                  "reason": "前者是回归正则，后者是分类线性模型"
+                },
+                "P3": {
+                  "aRef": "C6.1",
+                  "bRef": "C7.1",
+                  "label": "related",
+                  "reason": "前者是最小二乘拟合，后者是在其上加L2惩罚"
+                },
+                "P4": {
+                  "aRef": "C2.2",
+                  "bRef": "C10.1",
+                  "label": "same",
+                  "reason": "都用K折把样本分成若干折轮流训练和验证"
+                },
+                "P5": {
+                  "aRef": "C4.3",
+                  "bRef": "C9.1",
+                  "label": "same",
+                  "reason": "都讲多类分类中的线性分类器及其概率建模"
+                },
+                "P6": {
+                  "aRef": "C5.1",
+                  "bRef": "C11.1",
+                  "label": "same",
+                  "reason": "都在说明精确率和召回率的含义与用途"
+                },
+                "P7": {
+                  "aRef": "C8.1",
+                  "bRef": "C9.1",
+                  "label": "related",
+                  "reason": "Lasso强调L1稀疏，逻辑回归是分类线性模型"
+                },
+                "P8": {
+                  "aRef": "C3.1",
+                  "bRef": "C9.1",
+                  "label": "related",
+                  "reason": "都涉及线性模型中的正则化，但任务不同"
+                },
+                "P9": {
+                  "aRef": "C3.1",
+                  "bRef": "C8.1",
+                  "label": "related",
+                  "reason": "都用正则化约束系数，但L2与L1效果不同"
+                },
+                "P10": {
+                  "aRef": "C7.1",
+                  "bRef": "C12.1",
+                  "label": "related",
+                  "reason": "前者讲回归模型，后者讲分类准确率指标"
+                }
+              },
+              "extra": [
+                {
+                  "aRef": "C6.1",
+                  "bRef": "C6.S1",
+                  "reason": "都说明线性回归拟合目标与预测形式"
+                },
+                {
+                  "aRef": "C5.2",
+                  "bRef": "C12.1",
+                  "reason": "都强调准确率适用条件"
+                }
+              ]
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.3",
+                "heading": "线性回归预测目标",
+                "theme": "A"
+              },
+              "C2": {
+                "ref": "C2.1",
+                "heading": "泛化优于训练分数",
+                "theme": "C"
+              },
+              "C3": {
+                "ref": "C3.1",
+                "heading": "权重衰减岭回归",
+                "theme": "A"
+              },
+              "C4": {
+                "ref": "C4.3",
+                "heading": "多类softmax回归",
+                "theme": "B"
+              },
+              "C5": {
+                "ref": "C5.2",
+                "heading": "准确率适用条件",
+                "theme": "B"
+              },
+              "C6": {
+                "ref": "C6.1",
+                "heading": "最小二乘拟合目标",
+                "theme": "A"
+              },
+              "C7": {
+                "ref": "C7.1",
+                "heading": "Ridge系数收缩",
+                "theme": "A"
+              },
+              "C8": {
+                "ref": "C8.1",
+                "heading": "Lasso稀疏系数",
+                "theme": "A"
+              },
+              "C9": {
+                "ref": "C9.1",
+                "heading": "逻辑回归分类实现",
+                "theme": "B"
+              },
+              "C10": {
+                "ref": "C10.1",
+                "heading": "K折留一验证",
+                "theme": "C"
+              },
+              "C11": {
+                "ref": "C11.1",
+                "heading": "精确率召回率含义",
+                "theme": "B"
+              },
+              "C12": {
+                "ref": "C12.1",
+                "heading": "准确率计算方式",
+                "theme": "B"
+              }
+            }
+          },
+          "projection": "3f640e5978f865523740541ea85af2fc5984423a4b736820fd648a856aa940e1",
+          "accepted": [
+            [
+              3,
+              7,
+              "same"
+            ],
+            [
+              4,
+              9,
+              "same"
+            ],
+            [
+              7,
+              9,
+              "related"
+            ],
+            [
+              6,
+              7,
+              "related"
+            ],
+            [
+              8,
+              9,
+              "related"
+            ],
+            [
+              3,
+              9,
+              "related"
+            ],
+            [
+              3,
+              8,
+              "related"
+            ],
+            [
+              7,
+              12,
+              "related"
+            ]
+          ]
+        },
+        {
+          "id": "paired-deck",
+          "utc": "2026-12-29T14:13:51.852Z",
+          "schema": "studio_chapter_deck",
+          "inputHash": "9580f15dc7b9dd41d8be3a117e222e6260e4cffa1cc668840e39e1c94f4c6eb2",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "status": 200,
+          "usage": {
+            "prompt_tokens": 2121,
+            "completion_tokens": 197,
+            "total_tokens": 2318,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2477250,
+          "state": "completed",
+          "units": 2515,
+          "attempts": 1,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.002477250",
+          "outputHash": "ac70f99986cee71de109794b2aa5c0442eebd0e31677394d623f44aa236c859a",
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "输入仿射组合",
+                "type": "concept"
+              },
+              "K4": {
+                "focus": "欧氏范数平方",
+                "type": "concept"
+              },
+              "K5": {
+                "focus": "residual sum of squares",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "\u000bell_2\u000b-norm",
+                "type": "concept"
+              },
+              "K7": {
+                "focus": "exactly to zero",
+                "type": "concept"
+              },
+              "K9": {
+                "focus": "softmax 算子",
+                "type": "concept"
+              },
+              "K10": {
+                "focus": "类别均衡",
+                "type": "concept"
+              },
+              "K11": {
+                "focus": "LogisticRegression",
+                "type": "example"
+              },
+              "K12": {
+                "focus": "precision",
+                "type": "concept"
+              },
+              "K13": {
+                "focus": "accuracy_score",
+                "type": "concept"
+              },
+              "K15": {
+                "focus": "generalization",
+                "type": "concept"
+              },
+              "K16": {
+                "focus": "k - 1 folds",
+                "type": "concept"
+              }
+            }
+          },
+          "projection": "d5a1f10c2de6584efa1b59e43bfa19388d7109202a5574634952106eaf826c07",
+          "accepted": [
+            [
+              3,
+              7,
+              "same"
+            ],
+            [
+              4,
+              9,
+              "same"
+            ],
+            [
+              7,
+              9,
+              "related"
+            ],
+            [
+              6,
+              7,
+              "related"
+            ],
+            [
+              8,
+              9,
+              "related"
+            ],
+            [
+              3,
+              9,
+              "related"
+            ],
+            [
+              3,
+              8,
+              "related"
+            ],
+            [
+              7,
+              12,
+              "related"
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

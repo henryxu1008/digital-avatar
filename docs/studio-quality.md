@@ -1,6 +1,10 @@
 # Studio 教学质量评估与供应商成本
 
-[Studio 批量生成](studio-batch.md)支持自测题和记忆闪卡。教师在生成记录里看逐项复核建议。运维人员在服务端按供应商、模型版本、课程或批次核对调用。基础规则检查和查账无需模型。启用独立语义复核后，每个通过基础校验且没有精确重复的候选项最多再调用一次 OpenAI，费用计入供应商账表。
+[Studio 后台生成](studio-batch.md)支持自测题、记忆闪卡、思维导图和课件 PPT。运维人员可按供应商、模型版本、课程或批次核对调用。基础规则检查和查账无需模型。
+
+自测题和闪卡在生成记录里提供逐项复核建议。启用独立语义复核后，每个通过基础校验且没有精确重复的候选项最多再调用一次 OpenAI，费用计入供应商账表。导图和课件沿用第 2 版大纲校验，检查主题覆盖、引用原文、部分数值和单位冲突，以及导图父子关系和课件页面顺序。它们不调用题卡的独立复核模型，教学内容仍需人工核对。
+
+导图和课件的教学质量初筛也会按页或节点提示练习缺少问题、缺少答案或关键词与引文可能错位。参见[两门课程实测和离线重放](studio-document-quality.md)。
 
 ## 复核已完成的产物
 
@@ -35,7 +39,7 @@ STUDIO_BATCH_REVIEW_MODEL_IDS=9
 
 ## 启用和查账
 
-仅覆盖自托管的 Studio 后台队列。浏览器直接发起的开发环境模型调用、普通网关请求及其他业务未计入。升级时先备份 PostgreSQL，按[自托管步骤](studio-batch.md#自托管启用)设置 `STUDIO_BATCH_ENABLED=true` 并运行 `npm run teaching:migrate`，确认已执行 [011 迁移](../server/teaching/migrations/011_studio_provider_calls.sql) 后再重启。未能登记请求时，Worker 会在发出前停止。已有历史任务不自动补账。
+仅覆盖自托管的 Studio 后台队列。浏览器直接发起的开发环境模型调用、普通网关请求及其他业务未计入。升级时按[自托管步骤](studio-batch.md#自托管启用)备份 PostgreSQL、设置 `STUDIO_BATCH_ENABLED=true` 并运行 `npm run teaching:migrate`，确认已执行 [011 迁移](../server/teaching/migrations/011_studio_provider_calls.sql) 和 [029 迁移](../server/teaching/migrations/029_studio_documents.sql) 后再重启。未能登记请求时，Worker 会在发出前停止。已有历史任务不自动补账。
 
 在受信任的服务端环境提供 `TEACHING_DATABASE_URL` 和对应学校的 `SKILL_SESSION_ISSUER`。报表只读，按签发方隔离，输出 JSON。可为报表单独配置有查询权限的数据库账号。
 
@@ -54,7 +58,7 @@ npm run --silent studio:report -- --batch '<batch_key>'
 | `duplicates_blocked` | 因近期重复停止的生成请求数，含精确重复与语义重复 |
 | `validated`、`review_suggested`、`rejected` | 通过校验的生成或修复响应、其中建议复核的响应、被拒绝的生成或修复响应。单批明细的 `issues` 列出提示或拒绝原因 |
 | `awaiting_response`、`awaiting_validation`、`transport_errors`、`invalid_responses` | 已登记但无响应记录、已收到但无校验结果、网络或 HTTP 问题、响应或用量异常。进程中止时，登记本身不能证明供应商收到请求 |
-| `confirmed_items`、`unconfirmed_items` | 核实过结算回执的生成步骤，以及已通过校验但尚未核实回执的步骤。一次生成及其修复共用一次调用组编号，确认回执只计一项 |
+| `confirmed_items`、`unconfirmed_items` | 核实过结算回执的生成步骤，以及已通过校验但尚未核实回执的步骤。一次生成及其修复或续写共用一个调用组编号，确认前后均只计一项 |
 | `priced`、`local_calls`、`unpriced`、`unknown_usage` | 已估价、本地用量、已知用量但费率不明、缺少有效用量。金额只汇总可估价行，全组无法估价时返回 `null` |
 | `estimated_usd`、`rejected_usd`、`unconfirmed_usd` | 已知估算总额、被拒绝的请求费用、没有确认回执的费用。后两项可能重叠，均已包含在总额内 |
 

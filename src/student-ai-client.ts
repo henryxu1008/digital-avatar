@@ -12,9 +12,11 @@ export async function loadStudentAIConfig(store:Store,user:User,scene:Parameters
  const route=resolveModelRoute(store,user,scene,courseId,true);
  if(route.error||route.modelId===undefined)throw Error(route.error||"尚未配置模型路由");
  const available=await courseAIAvailable(signal);
+ const withStudio=(config:CourseAIConfig)=>({...config,studioBatch:available.studioBatch===true,
+  studioLibrary:available.studioLibrary===true,studioOutlineBatch:available.studioOutlineBatch===true});
  if(!available.managed){
   const config=await courseAIConfig(route.modelId,signal);
-  if(config)return {...config,studioBatch:available.studioBatch===true,...(available.studioLibrary?{studioLibrary:true}:{})};
+  if(config)return withStudio(config);
   if(route.local&&import.meta.env?.DEV)return null;
   throw Error("平台尚未发布该课程模型，请联系管理员检查模型配置。");
  }
@@ -24,7 +26,7 @@ export async function loadStudentAIConfig(store:Store,user:User,scene:Parameters
   :store.models.filter(m=>m.id===route.modelId);
  for(const m of candidates){
   const config=available.configs.find(c=>studentModelReady(m,c));
-  if(config)return {...config,studioBatch:available.studioBatch===true,...(available.studioLibrary?{studioLibrary:true}:{})};
+  if(config)return withStudio(config);
  }
  if(route.local&&import.meta.env?.DEV)return null;
  if(!available.configs.some(c=>c.enabled))throw Error("平台尚未发布可用模型，请联系管理员检查模型配置。");

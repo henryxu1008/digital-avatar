@@ -1,0 +1,1166 @@
+{
+  "model": "gpt-5.4-mini-2026-03-17",
+  "runs": [
+    {
+      "id": "first",
+      "part": 1,
+      "cases": [
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T12:39:48.045Z",
+          "inputHash": "54544c01876d5ab12b9ff880fea500c874e3c4e8e67f1a78d4c3bccbd84e2d0c",
+          "systemHash": "99c70f1609d14714cfe161c8357e0175ccb8e9fb6691b721d6baa682f2b7ee78",
+          "schema": "studio_chapter_map",
+          "promptHash": "b67b6a939844993b343c22de3fa77012f5be9e8587c6b870775486ecea351f31",
+          "projection": "90018c935a87a828226f59858a32cfdae7f0ed4fc5a46081456eaffac167d6e3",
+          "usage": {
+            "prompt_tokens": 5153,
+            "completion_tokens": 346,
+            "total_tokens": 5499,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5421750,
+          "state": "completed",
+          "units": 5845,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.005421750",
+          "digest": "fcc97abb1919c54b0616054a7c97233c268a37af75b383ecdfdc1a0c1ef31d57",
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "positions": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            8,
+            9,
+            10,
+            11,
+            6,
+            7,
+            12
+          ],
+          "requires": [
+            [
+              1,
+              3,
+              "requires"
+            ],
+            [
+              2,
+              3,
+              "requires"
+            ],
+            [
+              3,
+              4,
+              "requires"
+            ],
+            [
+              4,
+              5,
+              "requires"
+            ],
+            [
+              4,
+              7,
+              "requires"
+            ],
+            [
+              1,
+              8,
+              "requires"
+            ],
+            [
+              4,
+              9,
+              "requires"
+            ]
+          ],
+          "incoming": [],
+          "outputHash": "8ce4ca4cb2e8eba1e4b0e1a282e2fe621c477b791dc4c96c602ef9310b35d9f9",
+          "response": {
+            "root": {
+              "heading": "线性回归与分类"
+            },
+            "themes": {
+              "A": {
+                "heading": "回归建模与实现"
+              },
+              "B": {
+                "heading": "分类概率与评估"
+              },
+              "C": {
+                "heading": "泛化与正则化"
+              }
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.7",
+                "heading": "损失优化求解",
+                "theme": "A"
+              },
+              "C2": {
+                "ref": "C2.1",
+                "heading": "合成数据检验",
+                "theme": "A"
+              },
+              "C3": {
+                "ref": "C3.2",
+                "heading": "从零实现训练",
+                "theme": "A"
+              },
+              "C4": {
+                "ref": "C4.4",
+                "heading": "模块化复用参数",
+                "theme": "A"
+              },
+              "C5": {
+                "ref": "C5.2",
+                "heading": "简洁接入框架",
+                "theme": "A"
+              },
+              "C6": {
+                "ref": "C6.7",
+                "heading": "验证集与交叉验证",
+                "theme": "C"
+              },
+              "C7": {
+                "ref": "C7.4",
+                "heading": "岭回归与权重衰减",
+                "theme": "C"
+              },
+              "C8": {
+                "ref": "C8.6",
+                "heading": "softmax概率建模",
+                "theme": "B"
+              },
+              "C9": {
+                "ref": "C9.4",
+                "heading": "构建分类数据集",
+                "theme": "B"
+              },
+              "C10": {
+                "ref": "C10.1",
+                "heading": "对数空间数值稳定",
+                "theme": "B"
+              },
+              "C11": {
+                "ref": "C11.2",
+                "heading": "分类指标的依赖性",
+                "theme": "B"
+              },
+              "C12": {
+                "ref": "C12.2",
+                "heading": "分类泛化与VC维",
+                "theme": "C"
+              }
+            }
+          }
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T12:39:56.183Z",
+          "inputHash": "0a539095e8f29f4e04ee8dd5688845fe176647fb385cad7abc89443cc5e10459",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "schema": "studio_chapter_deck",
+          "promptHash": "25a4e8c8e7b60b9113823111bae09ce6f355f665422d871b8021b8f18c1c012e",
+          "projection": "44bc29ba3ff312a208c3229234947081dca262ecbb979496f3b72cd35d3759b4",
+          "usage": {
+            "prompt_tokens": 2955,
+            "completion_tokens": 204,
+            "total_tokens": 3159,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3134250,
+          "state": "completed",
+          "units": 3363,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.003134250",
+          "digest": "fcc97abb1919c54b0616054a7c97233c268a37af75b383ecdfdc1a0c1ef31d57",
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "positions": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            8,
+            9,
+            10,
+            11,
+            6,
+            7,
+            12
+          ],
+          "requires": [
+            [
+              1,
+              3,
+              "requires"
+            ],
+            [
+              2,
+              3,
+              "requires"
+            ],
+            [
+              3,
+              4,
+              "requires"
+            ],
+            [
+              4,
+              5,
+              "requires"
+            ],
+            [
+              4,
+              7,
+              "requires"
+            ],
+            [
+              1,
+              8,
+              "requires"
+            ],
+            [
+              4,
+              9,
+              "requires"
+            ]
+          ],
+          "incoming": [],
+          "outputHash": "c1c9fbf8fa70a00e133228f993e8f85464bb1df7757fb0ac42176f4163cf8de6",
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "正规方程",
+                "type": "concept"
+              },
+              "K4": {
+                "focus": "已知真实模型",
+                "type": "example"
+              },
+              "K5": {
+                "focus": "小批量迭代器",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "self.save_hyperparameters()",
+                "type": "concept"
+              },
+              "K7": {
+                "focus": "d2l.Module",
+                "type": "concept"
+              },
+              "K9": {
+                "focus": "softmax 算子",
+                "type": "concept"
+              },
+              "K10": {
+                "focus": "FashionMNIST(d2l.DataModule)",
+                "type": "concept"
+              },
+              "K11": {
+                "focus": "对数空间",
+                "type": "concept"
+              },
+              "K12": {
+                "focus": "精确率",
+                "type": "concept"
+              },
+              "K14": {
+                "focus": "K 折交叉验证",
+                "type": "concept"
+              },
+              "K15": {
+                "focus": "权重衰减",
+                "type": "concept"
+              },
+              "K16": {
+                "focus": "VC 维",
+                "type": "concept"
+              }
+            }
+          }
+        },
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T12:41:00.745Z",
+          "inputHash": "d4c90fca9df5058945e6ac9b9d38d4a74236e236796889bbd3dd7c8b6d4a505c",
+          "systemHash": "99c70f1609d14714cfe161c8357e0175ccb8e9fb6691b721d6baa682f2b7ee78",
+          "schema": "studio_chapter_map",
+          "promptHash": "ee2ae99fee00021550f24956838d7813bb4d0a832edac2b58c79dc3600b62b96",
+          "projection": "94c4ba325f3dec73d0ee35c22d631ae3bf76c420dc525b8cd88b9eb25e75c9c7",
+          "usage": {
+            "prompt_tokens": 5822,
+            "completion_tokens": 332,
+            "total_tokens": 6154,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 5860500,
+          "state": "completed",
+          "units": 6486,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.005860500",
+          "digest": "e3fc110ba23d4c9cb826d69f2d8d7916b41e8f355f11babfb1a24bc81a79edc0",
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "positions": [
+            2,
+            3,
+            1,
+            4,
+            5,
+            9,
+            6,
+            7,
+            8,
+            10,
+            11,
+            12
+          ],
+          "requires": [],
+          "incoming": [],
+          "outputHash": "d88c35c469314d9abaf39ed21a858e0fe4a1c156a35268e3e5c8e10fe7294f5e",
+          "response": {
+            "root": {
+              "heading": "解释器到运行环境"
+            },
+            "themes": {
+              "A": {
+                "heading": "解释器入门与交互"
+              },
+              "B": {
+                "heading": "数据与控制流"
+              },
+              "C": {
+                "heading": "模块异常与环境"
+              }
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.9",
+                "heading": "数据结构与大程序",
+                "theme": "B"
+              },
+              "C2": {
+                "ref": "C2.4",
+                "heading": "退出解释器方法",
+                "theme": "A"
+              },
+              "C3": {
+                "ref": "C3.8",
+                "heading": "注释与输入输出",
+                "theme": "A"
+              },
+              "C4": {
+                "ref": "C4.6",
+                "heading": "条件分支与匹配",
+                "theme": "B"
+              },
+              "C5": {
+                "ref": "C5.7",
+                "heading": "列表移除与异常",
+                "theme": "B"
+              },
+              "C6": {
+                "ref": "C6.5",
+                "heading": "模块文件与命名",
+                "theme": "C"
+              },
+              "C7": {
+                "ref": "C7.8",
+                "heading": "格式化输出方法",
+                "theme": "C"
+              },
+              "C8": {
+                "ref": "C8.8",
+                "heading": "异常与运行处理",
+                "theme": "C"
+              },
+              "C9": {
+                "ref": "C9.1",
+                "heading": "类绑定数据功能",
+                "theme": "B"
+              },
+              "C10": {
+                "ref": "C10.3",
+                "heading": "命令行参数处理",
+                "theme": "C"
+              },
+              "C11": {
+                "ref": "C11.7",
+                "heading": "缺失数据安全替代",
+                "theme": "C"
+              },
+              "C12": {
+                "ref": "C12.6",
+                "heading": "创建虚拟环境",
+                "theme": "C"
+              }
+            }
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T12:41:10.339Z",
+          "inputHash": "b34316fd8977495730ae35e75554a757f72d98b20a26869fc20436550ef6ff72",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "schema": "studio_chapter_deck",
+          "promptHash": "c6bf3276ba3484e92ad9af4264724de11466e00f7564a3bc05172cb73158cf8a",
+          "projection": "55be6d1129ad44f7bac9a6558572babc61f454ce68f3d46923d46e1f7457a8f6",
+          "usage": {
+            "prompt_tokens": 1921,
+            "completion_tokens": 191,
+            "total_tokens": 2112,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2300250,
+          "state": "completed",
+          "units": 2303,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.002300250",
+          "digest": "e3fc110ba23d4c9cb826d69f2d8d7916b41e8f355f11babfb1a24bc81a79edc0",
+          "ids": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "positions": [
+            2,
+            3,
+            1,
+            4,
+            5,
+            9,
+            6,
+            7,
+            8,
+            10,
+            11,
+            12
+          ],
+          "requires": [],
+          "incoming": [],
+          "outputHash": "0fa9022cda0cc79079f064a0fe2473f2b6ec4a5a45021f6b8c83494e8584b5be",
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "文件结束符",
+                "type": "concept"
+              },
+              "K4": {
+                "focus": "Python 不解释注释",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "大量的数据结构",
+                "type": "concept"
+              },
+              "K7": {
+                "focus": "match 语句",
+                "type": "concept"
+              },
+              "K8": {
+                "focus": "ValueError",
+                "type": "example"
+              },
+              "K9": {
+                "focus": "把数据和功能绑定在一起",
+                "type": "concept"
+              },
+              "K11": {
+                "focus": "Python 定义和语句",
+                "type": "concept"
+              },
+              "K12": {
+                "focus": "f 或 F",
+                "type": "concept"
+              },
+              "K13": {
+                "focus": "异常",
+                "type": "concept"
+              },
+              "K14": {
+                "focus": "argparse 模块",
+                "type": "concept"
+              },
+              "K15": {
+                "focus": "safe_substitute() 方法",
+                "type": "concept"
+              },
+              "K16": {
+                "focus": "venv",
+                "type": "concept"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "second",
+      "part": 2,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T12:39:56.561Z",
+          "inputHash": "3e247bcf081a3121931e9e22aa77f50a9d6c322368952409451aec3a34c75df6",
+          "systemHash": "99c70f1609d14714cfe161c8357e0175ccb8e9fb6691b721d6baa682f2b7ee78",
+          "schema": "studio_chapter_map",
+          "promptHash": "8de22e579dbf34e5e3ec0a9317d188460d895dc087f6d93c6566d5fc8f5f40ce",
+          "projection": "3db83dddca2c5179498af4172106598a098804272409a166d509baa4397bfd43",
+          "usage": {
+            "prompt_tokens": 2535,
+            "completion_tokens": 145,
+            "total_tokens": 2680,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2553750,
+          "state": "completed",
+          "units": 2825,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.002553750",
+          "digest": "e3fc110ba23d4c9cb826d69f2d8d7916b41e8f355f11babfb1a24bc81a79edc0",
+          "ids": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "positions": [
+            14,
+            13,
+            15,
+            16
+          ],
+          "requires": [],
+          "incoming": [],
+          "outputHash": "b83cd84f54370c89dc98ae147bcd5276c6d007951fd99966ade1e98212ac3a0b",
+          "response": {
+            "root": {
+              "heading": "交互与运行环境"
+            },
+            "themes": {
+              "A": {
+                "heading": "解释器与交互增强"
+              },
+              "B": {
+                "heading": "输出表示与环境定制"
+              }
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.7",
+                "heading": "标准库参考入口",
+                "theme": "B"
+              },
+              "C2": {
+                "ref": "C2.1",
+                "heading": "编辑历史与补全",
+                "theme": "A"
+              },
+              "C3": {
+                "ref": "C3.10",
+                "heading": "精确十进制运算",
+                "theme": "B"
+              },
+              "C4": {
+                "ref": "C4.9",
+                "heading": "启动钩子定制环境",
+                "theme": "B"
+              }
+            }
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T12:40:03.408Z",
+          "inputHash": "122f13a6ae8c9cf1445eeb26eb29aa0bc31cb63ef4316f16bc7fdbbc9af0c185",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "schema": "studio_chapter_deck",
+          "promptHash": "7255cc75f5c85f782d4ff538cefe92607323df9ba157a76130aba877f715ab62",
+          "projection": "bb62c52802e2d13577da8ff1b0d6b9faee8761200f340602beb6942da3b931be",
+          "usage": {
+            "prompt_tokens": 990,
+            "completion_tokens": 75,
+            "total_tokens": 1065,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 1080000,
+          "state": "completed",
+          "units": 1140,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.001080000",
+          "digest": "e3fc110ba23d4c9cb826d69f2d8d7916b41e8f355f11babfb1a24bc81a79edc0",
+          "ids": [
+            13,
+            14,
+            15,
+            16
+          ],
+          "positions": [
+            14,
+            13,
+            15,
+            16
+          ],
+          "requires": [],
+          "incoming": [],
+          "outputHash": "a5df9449b15bdc349d58ec376ef27b9ad9c7ba148c7c584bd39b580b7196e8aa",
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "编辑历史记录",
+                "type": "concept"
+              },
+              "K5": {
+                "focus": "标准库中的类型、函数和模块",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "decimal 模块",
+                "type": "concept"
+              },
+              "K7": {
+                "focus": "sitecustomize",
+                "type": "concept"
+              }
+            }
+          }
+        },
+        {
+          "id": "learning-map",
+          "utc": "2026-12-29T12:41:04.466Z",
+          "inputHash": "946728b3ffc921973cb6ed6e5fd6f597bf46d08b2e5e16e17687120d656a590f",
+          "systemHash": "99c70f1609d14714cfe161c8357e0175ccb8e9fb6691b721d6baa682f2b7ee78",
+          "schema": "studio_chapter_map",
+          "promptHash": "340e7e16487009d8832a040a1587a1cf5c483eeaa2c77a355ad2237c44406845",
+          "projection": "5ee230e1dd952a7782684dbe1d4c82362fa5f728450b4b351b27e6a17ff5e00a",
+          "usage": {
+            "prompt_tokens": 3070,
+            "completion_tokens": 264,
+            "total_tokens": 3334,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 3490500,
+          "state": "completed",
+          "units": 3598,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.003490500",
+          "digest": "fcc97abb1919c54b0616054a7c97233c268a37af75b383ecdfdc1a0c1ef31d57",
+          "ids": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "positions": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "requires": [
+            [
+              15,
+              18,
+              "requires"
+            ],
+            [
+              17,
+              18,
+              "requires"
+            ],
+            [
+              18,
+              19,
+              "requires"
+            ]
+          ],
+          "incoming": [
+            [
+              8,
+              13,
+              "requires"
+            ],
+            [
+              7,
+              18,
+              "requires"
+            ]
+          ],
+          "outputHash": "f59d8e4f329d51187f942f4796f1e16bf71a525a2b1e29baa48f7ba07f45ec0c",
+          "response": {
+            "root": {
+              "heading": "线性回归到多层感知机"
+            },
+            "themes": {
+              "A": {
+                "heading": "分布偏移与数据漂移"
+              },
+              "B": {
+                "heading": "隐藏层与反向传播"
+              },
+              "C": {
+                "heading": "初始化正则与泛化"
+              }
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.9",
+                "heading": "偏移类型与纠正",
+                "theme": "A"
+              },
+              "C2": {
+                "ref": "C2.1",
+                "heading": "隐藏层非线性变换",
+                "theme": "B"
+              },
+              "C3": {
+                "ref": "C3.1",
+                "heading": "小批量学习隐藏特征",
+                "theme": "B"
+              },
+              "C4": {
+                "ref": "C4.2",
+                "heading": "局部微积分规则",
+                "theme": "B"
+              },
+              "C5": {
+                "ref": "C5.3",
+                "heading": "Xavier与He初始化",
+                "theme": "C"
+              },
+              "C6": {
+                "ref": "C6.2",
+                "heading": "过参数化泛化问题",
+                "theme": "C"
+              },
+              "C7": {
+                "ref": "C7.4",
+                "heading": "暂退法与噪声实验",
+                "theme": "C"
+              },
+              "C8": {
+                "ref": "C8.1",
+                "heading": "端到端表格流水线",
+                "theme": "C"
+              }
+            }
+          }
+        },
+        {
+          "id": "learning-deck",
+          "utc": "2026-12-29T12:41:10.062Z",
+          "inputHash": "03e981ae8923e1d9f8635246be33c580622d916ad771345e40f1195beabd2e4d",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "schema": "studio_chapter_deck",
+          "promptHash": "d12591e3959495b135bc38d95a4f58188a28a369cd3ff80f333d2222caa66bd4",
+          "projection": "7fd337553b34a48dcd40a21a7c445fc33c350a7300f016d00bcb1f0622608d55",
+          "usage": {
+            "prompt_tokens": 1980,
+            "completion_tokens": 132,
+            "total_tokens": 2112,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2079000,
+          "state": "completed",
+          "units": 2244,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.002079000",
+          "digest": "fcc97abb1919c54b0616054a7c97233c268a37af75b383ecdfdc1a0c1ef31d57",
+          "ids": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "positions": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20
+          ],
+          "requires": [
+            [
+              15,
+              18,
+              "requires"
+            ],
+            [
+              17,
+              18,
+              "requires"
+            ],
+            [
+              18,
+              19,
+              "requires"
+            ]
+          ],
+          "incoming": [
+            [
+              8,
+              13,
+              "requires"
+            ],
+            [
+              7,
+              18,
+              "requires"
+            ]
+          ],
+          "outputHash": "0694a79de625a471c6e86f566adc5ee3995c7cdea1519b30886ff51f3eb93320",
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "importance weighting",
+                "type": "concept"
+              },
+              "K5": {
+                "focus": "hidden layer",
+                "type": "concept"
+              },
+              "K6": {
+                "focus": "小批量 SGD",
+                "type": "example"
+              },
+              "K7": {
+                "focus": "矩阵乘法",
+                "type": "concept"
+              },
+              "K9": {
+                "focus": "Xavier 与 He 初始化",
+                "type": "concept"
+              },
+              "K10": {
+                "focus": "泛化",
+                "type": "concept"
+              },
+              "K11": {
+                "focus": "反向暂退法",
+                "type": "concept"
+              },
+              "K12": {
+                "focus": "K 折交叉验证",
+                "type": "concept"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "overlap",
+      "part": 2,
+      "cases": [
+        {
+          "id": "python-map",
+          "utc": "2026-12-29T12:42:04.648Z",
+          "inputHash": "3edc3d22baca4e8eb05160df996eb8f59318181f5ae7291c2eca09e3d3356ec4",
+          "systemHash": "99c70f1609d14714cfe161c8357e0175ccb8e9fb6691b721d6baa682f2b7ee78",
+          "schema": "studio_chapter_map",
+          "promptHash": "2645e1839c37eeac333a0b5910adb8b184177b3c8ec944621e4e98f5957b56cf",
+          "projection": "a5a84543938db3d32737bb77f2cb6ec77f4af7962899dbdcf3059a42a55074cc",
+          "usage": {
+            "prompt_tokens": 2585,
+            "completion_tokens": 161,
+            "total_tokens": 2746,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 2663250,
+          "state": "completed",
+          "units": 2907,
+          "confirmed": 1,
+          "reused": false,
+          "estimatedUSD": "0.002663250",
+          "digest": "26c57f3cf98070659223c72684d06cbab41f8c95f0e0f561157d0b8418a6d8f4",
+          "ids": [
+            13,
+            14,
+            15,
+            16,
+            17
+          ],
+          "positions": [
+            14,
+            16,
+            17,
+            13,
+            15
+          ],
+          "requires": [],
+          "incoming": [],
+          "outputHash": "e62e56c99eee605628a4b7ebecd05d4f35b61cf07aeb2ea49fef50b1c6ff6434",
+          "response": {
+            "root": {
+              "heading": "解释器到运行环境"
+            },
+            "themes": {
+              "A": {
+                "heading": "交互与启动"
+              },
+              "B": {
+                "heading": "数值与工具"
+              }
+            },
+            "chapters": {
+              "C1": {
+                "ref": "C1.7",
+                "heading": "标准库参考入口",
+                "theme": "B"
+              },
+              "C2": {
+                "ref": "C2.3",
+                "heading": "编辑历史与补全",
+                "theme": "A"
+              },
+              "C3": {
+                "ref": "C3.7",
+                "heading": "十进制精确运算",
+                "theme": "B"
+              },
+              "C4": {
+                "ref": "C4.9",
+                "heading": "启动定制钩子",
+                "theme": "A"
+              },
+              "C5": {
+                "ref": "C5.1",
+                "heading": "文件结束退出",
+                "theme": "A"
+              }
+            }
+          }
+        },
+        {
+          "id": "python-deck",
+          "utc": "2026-12-29T12:42:11.649Z",
+          "inputHash": "54657fc574abb032d15b665727116e24be90e01b914deb12f3b89d7a61fb9b3e",
+          "systemHash": "a960f915aaa2929c84124b3392d6687d2ac86e7d12e439968d5d644a51c4f40a",
+          "schema": "studio_chapter_deck",
+          "promptHash": "608c98ac0bb4d6124a2e42abe7a45325b87544662f80a92f686feacfe40befdc",
+          "projection": "8b80f9f78b9dd86086b83819d401b9a25a78c0db00b6947b71d2684b50e277ac",
+          "usage": {
+            "prompt_tokens": 1151,
+            "completion_tokens": 85,
+            "total_tokens": 1236,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 0,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0
+            }
+          },
+          "nanoUSD": 1245750,
+          "state": "completed",
+          "units": 1321,
+          "confirmed": 1,
+          "reused": true,
+          "estimatedUSD": "0.001245750",
+          "digest": "26c57f3cf98070659223c72684d06cbab41f8c95f0e0f561157d0b8418a6d8f4",
+          "ids": [
+            13,
+            14,
+            15,
+            16,
+            17
+          ],
+          "positions": [
+            14,
+            16,
+            17,
+            13,
+            15
+          ],
+          "requires": [],
+          "incoming": [],
+          "outputHash": "ed9d9b269adfa0be14a0f12ba2a576264ee2d5db3ff4f8a135815eefa0cde4a1",
+          "response": {
+            "lessons": {
+              "K3": {
+                "focus": "编辑历史记录",
+                "type": "concept"
+              },
+              "K4": {
+                "focus": "sitecustomize",
+                "type": "concept"
+              },
+              "K5": {
+                "focus": "文件结束符",
+                "type": "example"
+              },
+              "K7": {
+                "focus": "标准库中的类型",
+                "type": "concept"
+              },
+              "K8": {
+                "focus": "decimal 模块",
+                "type": "concept"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

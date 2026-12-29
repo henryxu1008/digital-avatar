@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {quizSources} from '../src/student-quiz-ai.ts';
-import {studioItem,studioStep} from '../shared/studio-batch.mjs';
+import {documentPlanIssue,documentOutput,studioItem,studioStep,studioRequest,studioPlanInput,studioMaterials} from '../shared/studio-batch.mjs';
+import {createOutlineSampler} from '../src/studio-outline-sources.ts';
 import {studioResponse,studioReferenceIssue} from '../server/studio-response.mjs';
 import samples from './fixtures/studio-eval.json' with {type:'json'};
 
@@ -201,6 +202,63 @@ test('Studio controls catch unsupported answers even when the citation and struc
   const repeated=prepare(sample,[sample.gold.title.replace('？','!')]);
   assert.equal(studioItem(repeated,raw(sample.response)),undefined,sample.id);
   assert.equal(score(sample,'invalid').format,false,sample.id);
+ }
+});
+
+test('document quality cases retain every cited topic through JSONB and reject unsupported content',()=>{
+ const sampler=createOutlineSampler();
+ for(let i=0;i<14;i++)sampler.add({name:'教材'+i,assetId:String(i),sections:[
+  {label:'验证集',text:'本轮验证使用 200 条记录，验证误差为 8%。'}
+ ]});
+ const {sources,coverage}=sampler.result();
+ const map={id:'sample',courseId:1,modelId:9,revision:1,kind:'思维导图',count:1,avoidQuestion:'',goal:'验证集',
+  sources,document:{mode:'课后复习',difficulty:'进阶',version:2,coverage}};
+ assert.equal(documentPlanIssue(map),null);
+ assert.equal(studioMaterials(map).length,14);
+ assert.equal(studioStep(map,[]).sources.length,12);
+ assert.equal(studioStep(map,[]).coverage,undefined);
+ assert.throws(()=>studioRequest(map,['已完成']));
+ const outline=['模型验证','样本量','验证误差'].map((heading,i)=>({
+  id:'K'+(i+1),parent:[null,'K1','K2'][i],heading,text:['根据验证集评价模型','使用 200 条记录','误差为 8%'][i],
+  source:sources[i].id,evidence:sources[i].text
+ }));
+ const nodes=outline.map(({id:topic,heading,text})=>({topic,heading,text}));
+ const accepted=documentOutput(map,JSON.stringify({outline,nodes}));
+ assert.deepEqual(accepted.cards.map(c=>c.parent),[null,0,1]);
+ const ppt={...map,kind:'课件PPT',document:{...map.document,outline:accepted.outline}};
+ const slides=[...nodes,{...nodes[0],heading:'总结'}].map(({topic,heading,text},i)=>({
+  topic,heading,type:['objective','concept','example','summary'][i],bullets:[text]
+ }));
+ const reversed=JSON.parse(JSON.stringify(ppt),(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
+  Object.fromEntries(Object.entries(v).reverse()):v);
+ assert.equal(studioPlanInput(ppt),studioPlanInput(reversed));
+ assert.deepEqual(studioRequest(ppt,[]),studioRequest(reversed,[]));
+ const output=documentOutput(reversed,JSON.stringify({slides}));
+ assert.deepEqual(output.outline,accepted.outline);
+ assert.deepEqual(output.cards.map(c=>c.source),[0,1,2,0].map(i=>sources[i].material));
+ assert.equal(output.sourceDigest,undefined);
+ assert.equal(documentOutput(ppt,JSON.stringify({slides,outline})),undefined);
+ for(const edit of [
+  x=>{x.nodes[1].topic='K1'},x=>{x.outline[1].parent='K3'},x=>{x.outline[1].evidence='未引用的内容'},
+  x=>{x.nodes[2].text='误差为 80%'}
+ ]){
+  const response=structuredClone({nodes,outline});edit(response);
+  assert.equal(documentOutput(map,JSON.stringify(response)),undefined,String(edit));
+ }
+ for(const edit of [
+  x=>{x[0].type='concept'},x=>{x.at(-1).type='example'},x=>{x[2].topic='K1'},
+  x=>{x[2].bullets=['误差为 8 秒']},x=>{x[1].bullets=['使用 100 条记录']}
+ ]){
+  const response=structuredClone(slides);edit(response);
+  assert.equal(documentOutput(ppt,JSON.stringify({slides:response})),undefined,String(edit));
+ }
+ for(const edit of [
+  d=>{d.version=1},d=>{d.coverage.files.reverse()},d=>{d.coverage.files[0].sections=[]},
+  d=>{d.coverage.files[1].material=d.coverage.files[0].material},d=>{d.coverage.totalChunks++},
+  d=>{d.coverage.sectionCount=0},d=>{d.coverage.files[0].sentChunks=0},d=>{d.outline[0].evidence='虚构依据'}
+ ]){
+  const plan=structuredClone(ppt);edit(plan.document);
+  assert.ok(documentPlanIssue(plan),String(edit));
  }
 });
 

@@ -40,7 +40,8 @@ async function body(req,limit=65536){
  return Buffer.concat(chunks);
 }
 export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
- const gateway=providedGateway??createSkillGateway({env,redis});
+ const gateway=providedGateway??createSkillGateway({env,redis,studioDocumentsReady:async()=>
+  (await teachingService()).studioDocumentsReady()});
  let execution;
  if(env.SKILL_EXECUTION_URL){
   const u=new URL(env.SKILL_EXECUTION_URL);
