@@ -71,7 +71,7 @@ async function notify(hook:string,event:object){
  }catch{return 'failed'}
 }
 
-export async function schoolFeedStatus(pool:Pool,iss:string){
+export async function schoolFeedStatus(pool:Pool|PoolClient,iss:string){
  const {rows}=await pool.query(`SELECT last_attempt_at,running,last_success_at,last_revision,failures,
   last_failure_at,error_code,last_alert_at,alert_state FROM teaching.school_feed WHERE iss=$1`,[iss]);
  return rows[0]??null;

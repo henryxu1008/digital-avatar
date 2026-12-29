@@ -6,6 +6,10 @@ import {createServer} from 'node:https';
 import {join} from 'node:path';
 import test from 'node:test';
 import {chromium} from 'playwright';
+import {Pool} from 'pg';
+import {pilotRuntime} from './pilot-runtime.mjs';
+import {serviceEvidence} from '../deploy/pilot-service.mjs';
+import {pilotRelease} from '../server/deployment-config.mjs';
 import {build} from 'vite';
 import {parseExecutionConfig,parseWebConfig} from '../server/deployment-config.mjs';
 import {initializePilotFiles,pilotStores} from '../server/pilot-isolation.mjs';
@@ -46,7 +50,8 @@ async function school(t){
  const {pool,connectionString}=await teachingDatabase(t);
  const redis=await teachingTestWallet(t);
  const identity={PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'classroom',PILOT_BINDING_KEY:randomUUID(),
-  PLATFORM_ORIGIN:origin,SKILL_SESSION_ISSUER:roster.iss};
+  PLATFORM_ORIGIN:origin,SKILL_SESSION_ISSUER:roster.iss,PILOT_RELEASE:'a'.repeat(40),
+  PILOT_TARGET:'isolated',PILOT_CONFIG_VERSION:'test-1',PILOT_ENVIRONMENT:'simulation'};
  const execution={...identity,SKILL_EXECUTION_DB:join(dir,'execution.sqlite'),
   SKILL_EXECUTION_TOKENS:JSON.stringify({S001:randomUUID()})};
  initializePilotFiles(execution,'execution');
@@ -67,7 +72,20 @@ async function school(t){
  await configureSchoolSync(pool,roster.iss,{maxAgeSeconds:600,ticket:'school-setup'});
  await publish({kind:'snapshot',accounts:roster.accounts,classes:roster.classes,
   courses:roster.courses.map(({questions,resources,faqs,materials,...section})=>section)});
- await pilotStores(env,{pool,redis});
+ // Separate the application from the owner used for synthetic fixtures.
+ // Real session issuance, grade workflows and the preflight use this login.
+ await assert.rejects(pilotStores(env,{pool,redis,startup:true}),/dedicated/);
+ env.TEACHING_DATABASE_URL=await pilotRuntime(pool,connectionString);
+ const appPool=new Pool({connectionString:env.TEACHING_DATABASE_URL});
+ t.after(()=>appPool.end());
+ await pilotStores(env,{pool:appPool,redis});
+ const report=await serviceEvidence('web',env,parseWebConfig(env,'campus'),'campus');
+ assert.equal(report.release,env.PILOT_RELEASE);
+ assert.equal(report.binding,pilotRelease(env).scope.binding);
+ await pool.query('GRANT UPDATE(linked) ON teaching.courses TO campus_runtime');
+ await assert.rejects(pilotStores(env,{pool:appPool,redis}),/Web directory grants must match required row locks/);
+ await assert.rejects(pilotStores(env,{pool:appPool,redis,ready:false}),/Web directory grants must match required row locks/);
+ await pool.query('REVOKE UPDATE(linked) ON teaching.courses FROM campus_runtime');
  const application=createProductionServer({env,dist,redis});
  await listenLoopback(t,application);
  // The normal production handler processes the original TLS request,
@@ -77,8 +95,8 @@ async function school(t){
  async function restartOffline(){
   // A cold restart must still check the bound stores. An unavailable IdP
   // blocks readiness and new logins, but not health checks or local logout.
-  await pilotStores(env,{pool,redis,startup:true});
-  await assert.rejects(pilotStores(env,{pool,redis}),/OIDC/);
+  await pilotStores(env,{pool:appPool,redis,startup:true});
+  await assert.rejects(pilotStores(env,{pool:appPool,redis}),/OIDC/);
   const next=createProductionServer({env,dist,redis});
   await listenLoopback(t,next);
   active=next;

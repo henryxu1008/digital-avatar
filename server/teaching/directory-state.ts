@@ -1,6 +1,7 @@
 import type {PoolClient} from 'pg';
 import {isDeepStrictEqual} from 'node:util';
 import {auditSchoolBatch,type SchoolAuditEvent} from './school-controls.ts';
+import {experimentAdmin} from './context.ts';
 import type {SchoolDirectory} from './roster.ts';
 
 type Account=SchoolDirectory['accounts'][number]&{bound:boolean};
@@ -47,6 +48,12 @@ function accountState(state:DirectoryState){
    if(group?.teacherIds.includes(id))accounts.get(id)?.courses.push(course.externalId);
   }
  }
+ // An experiment reviewer observes every linked section, even without
+ // class membership. Reuse the same permission decision as rosterCourseIds.
+ const linked=state.courses.filter(course=>course.linked).map(course=>course.externalId);
+ for(const a of accounts.values()){
+  if(experimentAdmin({role:a.role,permissions:a.oidcPermissions}))a.courses=linked;
+ }
  return accounts;
 }
 
@@ -55,8 +62,16 @@ function accountState(state:DirectoryState){
 export async function directoryAudit(client:PoolClient,iss:string,revision:number,before:DirectoryState,action:string){
  const old=accountState(before),after=accountState(await readDirectory(client,iss,action==='roster.delta'));
  const events:SchoolAuditEvent[]=[];
+ let narrowed=false;
  for(const [accountId,previous] of old){
-  if(after.has(accountId))continue;
+  const next=after.get(accountId);
+  if(previous.enabled&&previous.bound&&!narrowed){
+   const current=new Set(next?.courses);
+   narrowed=!next?.enabled||!next.bound||next.role!==previous.role||
+    !!previous.oidcPermissions?.some(p=>!next.oidcPermissions?.includes(p))||
+    previous.courses.some(id=>!current.has(id));
+  }
+  if(next)continue;
   const changes=['removed','disabled'];
   if(previous.bound)changes.push('unbound');
   for(const perm of previous.oidcPermissions??[])changes.push('revoke.'+perm);
@@ -79,4 +94,5 @@ export async function directoryAudit(client:PoolClient,iss:string,revision:numbe
  }
  events.push({action,revision,count:events.length});
  await auditSchoolBatch(client,iss,events);
+ return narrowed;
 }

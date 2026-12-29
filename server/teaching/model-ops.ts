@@ -2,6 +2,7 @@ import {pathToFileURL} from 'node:url';
 import {Pool} from 'pg';
 import {z} from 'zod';
 import {schoolOperator} from './school-operator.ts';
+import {operatorDatabase} from './operator-files.ts';
 
 const permission=z.enum(['view','pause','resume']);
 const ticket=z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/);
@@ -39,9 +40,9 @@ async function main(){
  const connectionString=worker?env.TEACHING_DATABASE_URL:env.MODEL_OPS_DATABASE_URL;
  if(!connectionString||env.OPENAI_ADMIN_KEY||(worker?env.MODEL_OPS_DATABASE_URL:env.TEACHING_DATABASE_URL))
   throw Error('Separate operator connection required');
- const pool=new Pool({connectionString,max:1,connectionTimeoutMillis:5000,statement_timeout:10000});
+ const pool=new Pool({connectionString:operatorDatabase(connectionString).href,max:1,connectionTimeoutMillis:5000,statement_timeout:10000});
  try{
-  const iss=await schoolOperator(pool,env);
+  const iss=await schoolOperator(pool,env,worker?'worker':['grant','revoke'].includes(args[0]!)?'approval':'duty');
   if(!worker)return console.log(JSON.stringify(await modelOperation(pool,iss,args)));
   const {processModelOrder}=await import('./model-worker.ts');
   let processed=0;

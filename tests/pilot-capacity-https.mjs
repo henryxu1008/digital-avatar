@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {lstatSync,readdirSync} from 'node:fs';
 import {Pool} from 'pg';
 import {readBuildMode} from '../server/build-profile.mjs';
-import {parseExecutionConfig,parseWebConfig} from '../server/deployment-config.mjs';
+import {parseExecutionConfig,parseWebConfig,pilotRelease} from '../server/deployment-config.mjs';
 import {initializePilotFiles,pilotStores,verifyPilotFiles} from '../server/pilot-isolation.mjs';
 import {createProductionServer} from '../server/production.mjs';
 import {createExecutionServer} from '../server/skill-execution-service.mjs';
@@ -15,6 +15,7 @@ import {createSchoolSession} from '../server/teaching/school-sessions.ts';
 import {seedTeaching,teachingSnapshot} from './teaching-fixture.ts';
 import {teachingTestClient} from './teaching-test-client.mjs';
 import {runCapacity} from './pilot-capacity-run.mjs';
+import {pilotRuntime} from './pilot-runtime.mjs';
 
 assert.equal(process.platform,'linux');
 assert.deepEqual(readdirSync('/sys/class/net'),['lo'],'Run only in the isolated loopback namespace');
@@ -26,6 +27,7 @@ process.umask(0o077);
 const origin='https://127.0.0.1';
 const schoolMode=process.env.PILOT_CAPACITY_AUTH==='school';
 const site={PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'synthetic',PILOT_BINDING_KEY:randomUUID(),
+ ...(schoolMode?{PILOT_TARGET:'isolated',PILOT_ENVIRONMENT:'simulation',PILOT_RELEASE:'a'.repeat(40),PILOT_CONFIG_VERSION:'test-1'}:{}),
  PLATFORM_ORIGIN:origin,SKILL_SESSION_ISSUER:teachingSnapshot().iss};
 const env={...site,HOST:'127.0.0.1',PORT:'4310',SKILL_ALLOWED_ORIGIN:origin,
  ...(schoolMode?{SCHOOL_OIDC_ISSUER:'https://idp.invalid',SCHOOL_OIDC_CLIENT_ID:'synthetic',
@@ -61,7 +63,8 @@ async function setup(){
  await listen(createExecutionServer(execution.options),execution.port);
  // The execution process validates its school binding on /healthz. This
  // container has no Docker socket and does not claim execution readiness.
- await pilotStores(env,{pool,ready:false});
+ if(schoolMode)env.TEACHING_DATABASE_URL=await pilotRuntime(pool,env.TEACHING_DATABASE_URL);
+ await pilotStores(env,{ready:false});
  const ids=await seedTeaching(pool);
  await listen(createProductionServer({env}),web.port);
  // This measures steady-state classes after sign-in. The browser suite
@@ -81,7 +84,11 @@ async function setup(){
  }
  const sessionHeaders=schoolMode?sub=>{assert.ok(sessions.has(sub));return sessions.get(sub)}:undefined;
  const {httpsRequest}=teachingTestClient({...ids,origin,env,sessionHeaders});
- return {...ids,pool,request:httpsRequest,openSessions:schoolMode?openSessions:undefined};
+ // Only a public deployment label is accepted from the measurement host.
+ // Nothing in this label selects a destination, credential or data store.
+ const releaseTag=process.env.PILOT_CAPACITY_TAG||pilotRelease(site)?.tag;
+ if(schoolMode)assert.match(releaseTag,/^[a-f0-9]{64}$/);
+ return {...ids,pool,request:httpsRequest,openSessions:schoolMode?openSessions:undefined,releaseTag};
 }
 
 try{

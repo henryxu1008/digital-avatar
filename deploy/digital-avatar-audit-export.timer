@@ -1,0 +1,11 @@
+[Unit]
+Description=Run school audit archive export every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+Persistent=true
+AccuracySec=1s
+Unit=digital-avatar-audit-export.service
+
+[Install]
+WantedBy=timers.target

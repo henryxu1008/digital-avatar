@@ -4,7 +4,7 @@ import {Pool} from 'pg';
 import {migrate,inTransaction,lockSchool,verifyTeachingRelease} from '../server/teaching/db.ts';
 import {databaseCheckpoint,verifyCheckpoint} from '../server/teaching/recovery.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
-import {applySchoolFeed,configureSchoolSync,schoolSyncStatus} from '../server/teaching/school-directory.ts';
+import {applySchoolFeed,configureSchoolSync,schoolSyncStatus,schoolRevocationStatus} from '../server/teaching/school-directory.ts';
 import {createSchoolSession,readSchoolSession,schoolSessionsReady} from '../server/teaching/school-sessions.ts';
 import {readSchoolAudit,controlSchool} from '../server/teaching/school-controls.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
@@ -49,6 +49,7 @@ test('manual school enrollment, exact replay, time window, heartbeat, missed cha
  const {pool}=await setup(t,false);
  const mode=async()=>(await schoolSyncStatus(pool,iss)).mode;
  assert.equal(await mode(),'manual');
+ assert.equal((await schoolSyncStatus(pool,iss)).remainingMs,null);
  const old=await login(pool);
  await assert.rejects(deliver(pool,snapshot()),status(403));
  await assert.rejects(configureSchoolSync(pool,iss,{...policy,maxAgeSeconds:0}),status(400));
@@ -75,6 +76,7 @@ test('manual school enrollment, exact replay, time window, heartbeat, missed cha
  assert.equal((await schoolSyncStatus(pool,iss)).verifiedAt.toISOString(),heartbeat.issuedAt);
  await pool.query("UPDATE teaching.school_sync_policy SET verified_at=clock_timestamp()-interval '12 minutes'");
  assert.equal(await mode(),'expired');
+ assert.ok((await schoolSyncStatus(pool,iss)).remainingMs<0);
  assert.equal(await schoolSessionsReady(pool,iss),false);
  await assert.rejects(read(pool,session),status(401));
  await assert.rejects(login(pool),status(403));
@@ -88,6 +90,85 @@ test('manual school enrollment, exact replay, time window, heartbeat, missed cha
  await assert.rejects(deliver(pool,delta(7)),status(409));
  await deliver(pool,snapshot(7));
  await assert.rejects(read(pool,active),status(401));
+});
+
+test('source clock reversal and an expiry during import cannot extend old device access',async t=>{
+ const {pool}=await setup(t);
+ const session=await login(pool);
+ // Block an actual write after the transaction has checked the old cursor.
+ // Age the cursor in that test transaction instead of relying on sleeps.
+ await assert.rejects(contend(pool,'LOCK TABLE teaching.class_members IN SHARE MODE',
+  [()=>deliver(pool,delta(3,{classes:snapshot().classes}))],
+  client=>client.query("UPDATE teaching.school_sync_policy SET verified_at=clock_timestamp()-interval '12 minutes'")),status(409));
+ assert.equal((await schoolSyncStatus(pool,iss)).revision,2);
+ assert.equal(await schoolSessionsReady(pool,iss),false);
+ await assert.rejects(read(pool,session),status(401));
+ await deliver(pool,snapshot(4));
+ await assert.rejects(read(pool,session),status(401));
+ const next=await login(pool);
+ await pool.query("UPDATE teaching.school_sync_policy SET verified_at=clock_timestamp()+interval '3 minutes'");
+ assert.equal((await schoolSyncStatus(pool,iss)).mode,'pending');
+ assert.equal(await schoolSessionsReady(pool,iss),false);
+ await assert.rejects(read(pool,next),status(401));
+ await assert.rejects(login(pool),status(403));
+});
+
+test('revocation timing follows actual access reductions and ignores heartbeats, retries, grants and failed imports',async t=>{
+ const {pool}=await setup(t,false);
+ await configureSchoolSync(pool,iss,policy);
+ await deliver(pool,{...snapshot(),issuedAt:stamp(-90000)});
+ const observer=await pool.connect();
+ const report=()=>schoolRevocationStatus(observer,iss);
+ try{
+  await observer.query(`CREATE ROLE sync_monitor;
+   GRANT USAGE ON SCHEMA teaching TO sync_monitor;
+   GRANT SELECT(iss,revision) ON teaching.schools TO sync_monitor;
+   GRANT SELECT(iss,verified_at,instance_started,relation_oid,database_oid,max_age_seconds)
+    ON teaching.school_sync_policy TO sync_monitor;
+   GRANT SELECT(iss,event_id,action,revision,occurred_at,affected_count,changes) ON teaching.school_audit TO sync_monitor;
+   SET ROLE sync_monitor`);
+  const statusRow=await schoolSyncStatus(observer,iss);
+  assert.ok(statusRow.ageMs>=90000);
+  assert.equal(statusRow.ageMs+statusRow.remainingMs,policy.maxAgeSeconds*1000);
+  const empty={observed:0,revokedSessions:0,lastAt:null,worstLagMs:null,latest:null};
+  assert.deepEqual(await report(),empty);
+  await assert.rejects(schoolRevocationStatus(observer,iss,0),status(400));
+  await assert.rejects(observer.query("SELECT account_id FROM teaching.school_audit LIMIT 1"),e=>e.code==='42501');
+  await assert.rejects(observer.query('SELECT * FROM teaching.school_sessions LIMIT 1'),e=>e.code==='42501');
+  const a=await login(pool),b=await login(pool);
+  const disabled={...snapshot().accounts[2],enabled:false};
+  const stop=delta(3,{issuedAt:stamp(-60000),accounts:[disabled]});
+  await pool.query("ALTER TABLE teaching.school_audit ADD CONSTRAINT block_revocations CHECK (action<>'sync.revoked')");
+  await assert.rejects(deliver(pool,stop),e=>e.code==='23514');
+  assert.deepEqual(await report(),empty);
+  await read(pool,a);
+  await pool.query("ALTER TABLE teaching.school_audit DROP CONSTRAINT block_revocations");
+  await deliver(pool,stop);
+  for(const token of [a,b])await assert.rejects(read(pool,token),status(401));
+  const measured=await report();
+  assert.equal(measured.observed,1);
+  assert.equal(measured.revokedSessions,2);
+  assert.deepEqual(measured.latest,{revision:3,issuedAt:stop.issuedAt,recordedAt:measured.lastAt.toISOString(),sessions:2});
+  assert.equal(measured.worstLagMs,measured.lastAt.getTime()-Date.parse(stop.issuedAt));
+  assert.ok(measured.worstLagMs>=60000);
+  assert.deepEqual(await schoolRevocationStatus(observer,'another'),empty);
+  assert.equal((await deliver(pool,stop)).replayed,true);
+  await deliver(pool,{kind:'heartbeat',issuedAt:stamp(-30000),iss,revision:3});
+  await deliver(pool,delta(4,{accounts:[{...disabled,enabled:true}]}));
+  assert.deepEqual(await report(),measured);
+  const active=await login(pool);
+  const withdraw=delta(5,{courses:[{...snapshot().courses[0],linked:false}]});
+  await deliver(pool,withdraw);
+  assert.deepEqual((await read(pool,active)).courseIds,[]);
+  const course=await report();
+  assert.equal(course.observed,2);
+  assert.equal(course.revokedSessions,2);
+  assert.equal(course.worstLagMs,measured.worstLagMs);
+  assert.deepEqual(course.latest,{revision:5,issuedAt:withdraw.issuedAt,recordedAt:course.lastAt.toISOString(),sessions:0});
+  await pool.query(`INSERT INTO teaching.school_audit (iss,action,affected_count,changes)
+   VALUES ($1,'sync.revoked',2,$2)`,[iss,['issued.'+Date.parse(withdraw.issuedAt)]]);
+  await assert.rejects(report(),status(409));
+ }finally{observer.release(true)}
 });
 
 test('directory-only changes preserve teaching content, move members and revoke current teachers and administrators',async t=>{

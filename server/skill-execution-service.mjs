@@ -110,7 +110,10 @@ export function createExecutionServer(options={},inspect=promisify(execFile)){
   if(site){
    try{
     handler.verifySchool();
-    if(req.url==='/healthz'||req.url==='/readyz')res.setHeader('x-pilot-site',site);
+    if(req.url==='/healthz'||req.url==='/readyz'){
+     res.setHeader('x-pilot-site',site);
+     if(options.releaseTag)res.setHeader('x-pilot-release',options.releaseTag);
+    }
     else if(req.headers['x-pilot-site']!==site||req.headers.host!==new URL(options.pilot.origin).host){
      res.writeHead(403);res.end();return;
     }

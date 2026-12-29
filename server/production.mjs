@@ -1,5 +1,5 @@
 import {serveSkillGateway} from './chat-stream.mjs';
-import {parseExecutionUrl,parseWebConfig,pilotIdentity} from './deployment-config.mjs';
+import {parseExecutionUrl,parseWebConfig,pilotIdentity,pilotRelease} from './deployment-config.mjs';
 import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
 import {readBuildMode} from './build-profile.mjs';
 import {webReadiness} from './readiness.mjs';
@@ -43,6 +43,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
 export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
  const pilot=pilotIdentity(env,{service:true});
+ const deployment=pilotRelease(env);
  const site=pilot&&executionSite({...pilot,key:env.PILOT_BINDING_KEY});
  if(pilot)redis??=pilotRedis(env);
  const execution=env.SKILL_EXECUTION_URL?parseExecutionUrl(env.SKILL_EXECUTION_URL):undefined;
@@ -109,6 +110,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   try{
    const url=new URL(req.url||'/',publicOrigin);
    if(url.pathname==='/healthz'||url.pathname==='/readyz'){
+    if(deployment)res.setHeader('x-pilot-release',deployment.tag);
     if(!['GET','HEAD'].includes(req.method)){
      res.setHeader('Allow','GET, HEAD');
      return json(res,405,{error:'请求方式无效'});

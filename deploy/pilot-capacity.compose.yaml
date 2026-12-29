@@ -99,6 +99,7 @@ services:
     environment:
       NODE_EXTRA_CA_CERTS: /certs/fullchain.pem
       PILOT_CAPACITY_AUTH: school
+      PILOT_CAPACITY_TAG: "${PILOT_CAPACITY_TAG:-}"
     entrypoint:
       - sh
       - -ec

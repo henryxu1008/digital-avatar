@@ -168,7 +168,7 @@ export async function writeDirectoryPeople(client:PoolClient,data:SchoolDirector
   SELECT $1,a.* FROM jsonb_to_recordset($2::jsonb) AS a(id text,name text,role text,enabled boolean)
   ON CONFLICT (iss,id) DO UPDATE SET name=excluded.name,role=excluded.role,enabled=excluded.enabled`,
   [iss,JSON.stringify(data.accounts.map(({id,name,role,enabled})=>({id,name,role,enabled})))]);
- if(installed)await syncSchoolIdentities(client,iss,data.accounts,changes);
+ const revoked=installed?await syncSchoolIdentities(client,iss,data.accounts,changes):0;
  await client.query(`
   INSERT INTO teaching.classes (iss,id,name)
   SELECT $1,c.* FROM jsonb_to_recordset($2::jsonb) AS c(id text,name text)
@@ -179,6 +179,7 @@ export async function writeDirectoryPeople(client:PoolClient,data:SchoolDirector
   SELECT $1,m.* FROM jsonb_to_recordset($2::jsonb) AS m(class_id text,account_id text)`,[iss,JSON.stringify(members)]);
  await client.query(`UPDATE teaching.courses SET linked=false,roster_digest='',roster_version=$3
   WHERE iss=$1 AND linked AND (external_id=ANY($2::text[]))=$4`,[iss,removed?.courses??externalIds,revision,!!removed]);
+ return revoked;
 }
 
 type Section=SchoolDirectory['courses'][number];

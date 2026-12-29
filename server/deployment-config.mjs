@@ -1,5 +1,6 @@
 import {isAbsolute,resolve} from 'node:path';
 import {isIP} from 'node:net';
+import {createHash} from 'node:crypto';
 
 // Deployment validation must not open a database, start a worker, or log the
 // original values. The CLI and both process entry points use these parsers.
@@ -30,6 +31,19 @@ function postgresUrl(value){
  return !p||validPort(p);
 }
 
+// Use the same connection policy before opening any privileged endpoint.
+// Legacy non-labelled web sites may use a separately managed transport.
+export function operatorDatabase(raw,requireTLS=true){
+ const u=url(raw);
+ if(!postgresUrl(raw)||!u.username||!u.password||!u.hostname||
+    new Set(u.searchParams.keys()).size!==u.searchParams.size||
+    [...u.searchParams.keys()].some(k=>!['sslmode','sslrootcert','sslcert','sslkey'].includes(k)))
+  throw Error('试点 PostgreSQL 需要显式独立数据库账号和口令，仅允许单值 TLS 连接选项');
+ if(requireTLS&&!['localhost','127.0.0.1','[::1]'].includes(u.hostname)&&u.searchParams.get('sslmode')!=='verify-full')
+  throw Error('单校验收需要校验远程 PostgreSQL 服务器身份');
+ return u;
+}
+
 export function parseCreditAutomation(env){
  const token=env.CREDIT_AUTOMATION_TOKEN,file=env.CREDIT_AUTOMATION_STATE;
  if(!token&&!file)return null;
@@ -57,24 +71,47 @@ export function schoolLoginConfig(env){
 }
 
 export const pilotFiles=['MEMORY_DB','VOICE_DB','PAYMENT_DB','SERVICE_SHARING_DB','CONTENT_SAFETY_DB','CONTENT_PUBLICATION_DB'];
-export function pilotIdentity(env,{service=false}={}){
- const enabled=env.PILOT_ISOLATION;
- if(enabled!==undefined&&!['true','false'].includes(enabled))throw Error('PILOT_ISOLATION 必须为 true 或 false');
+// The monitor and named database operators must validate the same site
+// coordinates as the services, without receiving their binding secret.
+export function pilotCoordinates(env){
  const {PILOT_SCHOOL_ID:schoolId,SKILL_SESSION_ISSUER:issuer,PLATFORM_ORIGIN:origin}=env;
  const projectId=env.PILOT_OPENAI_PROJECT_ID||'';
- if(enabled!=='true'){
-  if(schoolId||projectId||env.PILOT_BINDING_KEY)throw Error('试点参数需要明确启用 PILOT_ISOLATION=true');
-  return null;
- }
- if(service&&env.OPENAI_ADMIN_KEY)throw Error('试点服务禁止配置 OPENAI_ADMIN_KEY');
  if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(schoolId||''))throw Error('PILOT_SCHOOL_ID 必须是稳定的学校编号');
  const site=url(origin);
  if(!site||site.protocol!=='https:'||origin!==site.origin||site.port==='0')throw Error('PLATFORM_ORIGIN 必须为规范的 HTTPS 来源');
  if(!issuer||/[\s\x00-\x1f]/.test(issuer)||issuer.length>512)throw Error('SKILL_SESSION_ISSUER 必须为独立学校签发方');
  if(projectId&&!/^proj_[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/.test(projectId))throw Error('PILOT_OPENAI_PROJECT_ID 必须为 proj_ 开头的项目编号');
+ return {schoolId,issuer,origin,projectId};
+}
+const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export function pilotReleaseTag({schoolId,binding,release,configVersion,target,environment}){
+ return digest({schoolId,binding,release,configVersion,target,environment});
+}
+// Release labels are intentionally separate from the persistent store
+// binding. Upgrading the application must not require rebinding any store.
+export function pilotRelease(env){
+ const {PILOT_RELEASE:release,PILOT_TARGET:target,PILOT_CONFIG_VERSION:configVersion,PILOT_ENVIRONMENT:environment}=env;
+ if([release,target,configVersion,environment].every(v=>v===undefined))return;
+ if(env.PILOT_ISOLATION!=='true'||!/^[0-9a-f]{40}$/.test(release||'')||
+    ![configVersion,target].every(v=>/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$/.test(v||''))||
+    !['simulation','target'].includes(environment))throw Error('单校验收需要完整的版本、目标和环境标记');
+ const site=pilotCoordinates(env);
+ const scope={schoolId:site.schoolId,binding:digest(site),release,configVersion,target,environment};
+ return {scope,tag:pilotReleaseTag(scope)};
+}
+export function pilotIdentity(env,{service=false}={}){
+ pilotRelease(env);
+ const enabled=env.PILOT_ISOLATION;
+ if(enabled!==undefined&&!['true','false'].includes(enabled))throw Error('PILOT_ISOLATION 必须为 true 或 false');
+ if(enabled!=='true'){
+  if(env.PILOT_SCHOOL_ID||env.PILOT_OPENAI_PROJECT_ID||env.PILOT_BINDING_KEY)throw Error('试点参数需要明确启用 PILOT_ISOLATION=true');
+  return null;
+ }
+ if(service&&env.OPENAI_ADMIN_KEY)throw Error('试点服务禁止配置 OPENAI_ADMIN_KEY');
+ const coordinates=pilotCoordinates(env);
  if((env.PILOT_BINDING_KEY?.trim().length??0)<32||env.PILOT_BINDING_KEY!==env.PILOT_BINDING_KEY.trim())
   throw Error('PILOT_BINDING_KEY 至少需要 32 字符随机密钥');
- return {schoolId,issuer,origin,projectId};
+ return coordinates;
 }
 function pilotProcess(env,secrets){
  const unique=new Set();
@@ -132,10 +169,9 @@ export function parseWebConfig(env,buildMode){
  const school=schoolLoginConfig(env);
  if(pilotIdentity(env,{service:true})){
   if(!teachingRequired||!['campus','remote'].includes(buildMode))throw Error('试点必须使用校园或远程教学构建');
-  const database=url(env.TEACHING_DATABASE_URL);
-  if(!database.username||!database.password||!database.hostname||
-   [...database.searchParams.keys()].some(key=>!['sslmode','sslrootcert','sslcert','sslkey'].includes(key)))
-   throw Error('试点 TEACHING_DATABASE_URL 需要显式独立数据库账号和口令，仅允许 TLS 连接选项');
+  const release=pilotRelease(env);
+  if(release&&!school)throw Error('单校验收需要学校 OIDC 登录');
+  const database=operatorDatabase(env.TEACHING_DATABASE_URL,!!release);
   if(redis.search)throw Error('试点 SKILL_REDIS_URL 不得携带查询参数');
   for(const key of ['OTP_ALLOWED_ORIGINS','GRSAI_ALLOWED_ORIGINS'])
    if(env[key]&&env[key]!==env.PLATFORM_ORIGIN)throw Error(key+' 只能指向本校站点');
@@ -188,6 +224,7 @@ export function parseExecutionConfig(env){
   pilotProcess(env,Object.values(options.tokens));
   if(!isAbsolute(options.filename))throw Error('试点 SKILL_EXECUTION_DB 必须为独立绝对路径');
   options.pilot={...pilot,key:env.PILOT_BINDING_KEY};
+  if(pilotRelease(env))options.releaseTag=pilotRelease(env).tag;
  }
  return {port:port(env.PORT,4315),options};
 }

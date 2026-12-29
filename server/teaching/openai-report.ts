@@ -5,7 +5,7 @@ import {BigNumber} from 'bignumber.js';
 import OpenAI from 'openai';
 import type {Pool} from 'pg';
 import {z} from 'zod';
-import {readPilotBinding} from '../pilot-isolation.mjs';
+import {boundPilot} from '../pilot-isolation.mjs';
 import {closedUTCDay,compareOpenAIStatement} from './ai-statement.ts';
 
 const count=z.int().nonnegative();
@@ -75,11 +75,9 @@ export async function readOpenAIDay(adminAPIKey:string,project:string,day:string
 const digest=(text:string)=>createHash('sha256').update(text).digest('hex');
 export async function reconcileOpenAI(pool:Pool,env:NodeJS.ProcessEnv,project:string,day:string,directory?:string){
  closedUTCDay(day);
- const {issuer,schoolId,projectId,origin}=await readPilotBinding(pool);
- if(!schoolId||!project||schoolId!==env.PILOT_SCHOOL_ID||issuer!==env.SKILL_SESSION_ISSUER||
-    origin!==env.PLATFORM_ORIGIN||project!==projectId||
-    (env.PILOT_OPENAI_PROJECT_ID!==undefined&&env.PILOT_OPENAI_PROJECT_ID!==project))
+ if(!project||env.PILOT_OPENAI_PROJECT_ID!==undefined&&env.PILOT_OPENAI_PROJECT_ID!==project)
   throw Error('Unexpected school or provider project');
+ const {issuer}=await boundPilot(pool,{...env,PILOT_OPENAI_PROJECT_ID:project});
  const raw=directory===undefined
   ?await readOpenAIDay(env.OPENAI_ADMIN_KEY??'',project,day)
   :{usage:await readFile(join(directory,'usage.json'),'utf8'),costs:await readFile(join(directory,'costs.json'),'utf8')};

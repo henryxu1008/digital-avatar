@@ -2,7 +2,7 @@ import {createHmac} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {closeSync,lstatSync,openSync,realpathSync} from 'node:fs';
 import {isAbsolute} from 'node:path';
-import {parseExecutionConfig,pilotFiles,pilotIdentity,schoolLoginConfig} from './deployment-config.mjs';
+import {parseExecutionConfig,pilotCoordinates,pilotFiles,pilotIdentity,pilotRelease,schoolLoginConfig} from './deployment-config.mjs';
 import {redisClient} from './redis-client.mjs';
 
 const unavailable=store=>Error('试点隔离校验失败，请检查 '+store+' 的独立存储、学校绑定和访问凭据');
@@ -37,6 +37,12 @@ export async function readPilotBinding(pool){
  const {rows}=await pool.query('SELECT '+columns+' FROM pilot.binding LIMIT 2');
  if(rows.length!==1)throw unavailable('PostgreSQL');
  return rows[0];
+}
+export async function boundPilot(pool,env){
+ const expected=pilotCoordinates(env);
+ const actual=await readPilotBinding(pool);
+ if(Object.entries(expected).some(([key,value])=>actual[key]!==value))throw unavailable('PostgreSQL');
+ return expected;
 }
 export async function verifyPilotDatabase(env,pool){
  const identity=pilotIdentity(env);
@@ -172,7 +178,8 @@ export async function verifyPilotExecution(env,signal,ready=true){
  if(!identity)return;
  try{
   const response=await fetch(new URL(ready?'/readyz':'/healthz',env.SKILL_EXECUTION_URL),{signal:signal??AbortSignal.timeout(5000),redirect:'error'});
-  if(!response.ok||(await response.json()).status!=='ok'||
+  const release=pilotRelease(env);
+  if(!response.ok||(await response.json()).status!=='ok'||(release&&response.headers.get('x-pilot-release')!==release.tag)||
    response.headers.get('x-pilot-site')!==executionSite({...identity,key:env.PILOT_BINDING_KEY}))
    throw unavailable('SKILL_EXECUTION_URL');
  }catch{throw unavailable('SKILL_EXECUTION_URL')}
@@ -204,6 +211,10 @@ export async function pilotStores(env,{pool,redis,school,initialize=false,ready=
    initializePilotFiles(env);
   }else{
    verifyPilotFiles(env);
+   if(pilotRelease(env)){
+    const {checkSchoolDuty}=await import('./teaching/school-operator.ts');
+    await checkSchoolDuty(db,'web');
+   }
    await Promise.all([verifyPilotDatabase(env,db),verifyPilotRedis(env,wallet),verifyPilotExecution(env,signal,ready)]);
    if(ready&&!startup&&schoolLoginConfig(env)){
     const login=school??(await import('./school-login.mjs')).schoolLogin(env,wallet,async()=>db);

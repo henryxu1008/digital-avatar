@@ -6,6 +6,7 @@ export function pilotRedis(env:Env,signal?:AbortSignal):Wallet;
 type Wallet=(command:(string|number)[])=>Promise<unknown>;
 type Identity={schoolId:string;issuer:string;origin:string;projectId:string};
 export function readPilotBinding(pool:Pool):Promise<Identity>;
+export function boundPilot(pool:Pool|ClientBase,env:Env):Promise<Identity>;
 export function verifyPilotDatabase(env:Env,pool:Pool|ClientBase):Promise<void>;
 export function initializePilotDatabase(env:Env,pool:Pool):Promise<void>;
 export function verifyPilotRedis(env:Env,redis:Wallet):Promise<void>;

@@ -76,6 +76,13 @@ test('compare UTC Usage and Spend against all priced dispatches without settling
  await pool.query(`CREATE ROLE statement_reader LOGIN PASSWORD '${reader.password}';
   GRANT USAGE ON SCHEMA teaching TO statement_reader;
   GRANT SELECT ON teaching.studio_provider_calls TO statement_reader`);
+ // A read-only report cannot change business data or grants. Take its
+ // baseline after provisioning the reporting account, and prove that the
+ // previous checkpoint detected precisely that access change.
+ const authorized=await databaseCheckpoint(pool);
+ assert.notEqual(authorized.access,checkpoint.access);
+ assert.deepEqual(authorized,{...checkpoint,access:authorized.access});
+ await assert.rejects(verifyCheckpoint(pool,checkpoint),/checkpoint mismatch/);
  const cli=(...extra)=>promisify(execFile)(process.execPath,
   ['--experimental-strip-types','server/teaching/manage.ts','ai-report','--statement',file,'--project',project,'--utc-day',day,...extra],
   {env:{...process.env,TEACHING_DATABASE_URL:reader.href,SKILL_SESSION_ISSUER:issuer}});
@@ -88,7 +95,7 @@ test('compare UTC Usage and Spend against all priced dispatches without settling
  await assert.rejects(cli(),e=>e.code===2&&JSON.parse(e.stdout).deltaNanoUSD==='-1');
  await writeFile(file,JSON.stringify({...bill,project:'private-other-project'}));
  await assert.rejects(cli(),e=>e.code===1&&!e.stderr.includes('private-other-project'));
- await verifyCheckpoint(pool,checkpoint);
+ await verifyCheckpoint(pool,authorized);
 
  await add({phase:'repair',at:day+'T23:59:59.999Z',observation:{input:100,cached:20,output:50}});
  const stale=await compare();

@@ -11,12 +11,12 @@ import {Pool} from 'pg';
 import {z} from 'zod';
 import {pilotFiles,pilotIdentity,schoolLoginConfig} from '../server/deployment-config.mjs';
 import {executionSite,verifyPilotDatabase,verifyPilotFiles,verifyPilotRedis} from '../server/pilot-isolation.mjs';
-import {databaseCheckpoint,verifyCheckpoint} from '../server/teaching/recovery.ts';
+import {databaseCheckpoint,upgradeTeachingStore,verifyCheckpoint} from '../server/teaching/recovery.ts';
+import {verifyTeachingRelease} from '../server/teaching/db.ts';
+import {archiveDigest as id,recoveryLabel as label,releaseId,verifyRecoveryEvidence} from './pilot-recovery-evidence.mjs';
 
 // Self-hosted single-school rehearsal. Never attach to a running restore target.
 // The recovery plan and digest must arrive independently of the archive.
-const id=z.string().regex(/^[a-f0-9]{64}$/);
-const label=z.string().regex(/^[a-zA-Z0-9][A-Za-z0-9._-]{0,100}$/);
 const role=z.string().regex(/^(?!pg_|public$)[a-z_][a-z0-9_-]{0,62}$/);
 const sqlite=[...pilotFiles,'SKILL_EXECUTION_DB'];
 let stage='arguments';
@@ -138,10 +138,11 @@ async function requireRoles(pool,roles){
     AND dbid=(SELECT oid FROM pg_database WHERE datname=current_database())))`);
  requireMatch(rows.map(row=>row.rolname).sort(),[...roles].sort(),'Unexpected database role inventory');
 }
-async function database(container,user,database,password,work){
+async function database(container,user,database,password,work,asRole){
  const port=docker(['port',container,'5432/tcp']).match(/^(?:127\.0\.0\.1|0\.0\.0\.0):(\d+)$/m)?.[1];
  if(!port||!password)throw Error('Local PostgreSQL connection required');
- const pool=new Pool({host:'127.0.0.1',port:Number(port),user,database,password,connectionTimeoutMillis:5000});
+ const pool=new Pool({host:'127.0.0.1',port:Number(port),user,database,password,connectionTimeoutMillis:5000,
+  ...(asRole?{options:'-c role='+role.parse(asRole)}:{})});
  try{return await work(pool)}finally{await pool.end()}
 }
 async function pgArchive(container,user,database,dir,action){
@@ -228,7 +229,57 @@ async function verify(root,plan,digest,env){
  requireMatch(await inventory(root),saved.entries,'Archive inventory mismatch');
  checkAge(plan);
 }
-async function restore(root,plan,digest,target,env){
+// Rehearse the upgrade only on a second restore. The first database is
+// checked again against the original plan, file set and checkpoint.
+async function drillPair(pg,admin,password,db,staged,plan,env,checkpoint,rollback){
+ const {schoolSyncStatus}=await import('../server/teaching/school-directory.ts');
+ const {valid}=await import('../server/teaching/school-sessions.ts');
+ const issuer=env.SKILL_SESSION_ISSUER;
+ const current=new URL('../server/teaching/migrations/',import.meta.url);
+ const candidate='upgrade_'+randomUUID().replaceAll('-','');
+ const check=async(pool,release,state)=>{
+  await verifyPilotDatabase(env,pool);
+  await verifyTeachingRelease(pool,release);
+  await verifyCheckpoint(pool,state,{requireAccess:true});
+ };
+ stage='rollback migration and grant check';
+ await database(pg,admin,db,password,pool=>check(pool,rollback,checkpoint));
+ stage='independent upgrade copy';
+ await pgArchive(pg,admin,candidate,join(staged,'postgres'),'restore');
+ const owner=await database(pg,admin,candidate,password,async pool=>{
+  await check(pool,rollback,checkpoint);
+  const {rows:[{name}]}=await pool.query("SELECT pg_get_userbyid(nspowner) AS name FROM pg_namespace WHERE nspname='teaching'");
+  if(!plan.roles.includes(name))throw Error('Unapproved migration owner');
+  // Do not migrate as the random restore administrator. Only the second
+  // copy receives CREATE, no placeholder is ever given login privileges.
+  await pool.query(`GRANT CREATE ON DATABASE "${candidate}" TO "${role.parse(name)}"`);
+  return name;
+ });
+ stage='candidate schema and restored control checks';
+ await database(pg,admin,candidate,password,pool=>upgradeTeachingStore(pool,env),owner);
+ const report=await database(pg,admin,candidate,password,async pool=>{
+  const upgraded=await databaseCheckpoint(pool);
+  await check(pool,current,upgraded);
+  // Existing audit records, emergency holds and model orders must survive
+  // the upgrade. Neither a previous session nor a duty may still authorize.
+  for(const table of ['school_audit','school_holds','model_orders','model_duties']){
+   const find=state=>state.tables.find(t=>t.relation==='teaching.'+table);
+   requireMatch(find(upgraded),find(checkpoint),'School controls changed');
+  }
+  const {mode:directory}=await schoolSyncStatus(pool,issuer);
+  const {rows:[counts]}=await pool.query(`SELECT
+   (SELECT count(*)::int FROM teaching.school_sessions WHERE ${valid}) AS "validSessions",
+   (SELECT count(*)::int FROM teaching.model_duties WHERE teaching.model_permit(duty)) AS "validModelGrants",
+   (SELECT count(*)::int FROM teaching.model_orders WHERE completed_at IS NULL) AS "openModelOrders",
+   (SELECT count(*)::int FROM teaching.school_holds WHERE active) AS "activeHolds"`);
+  return {rollbackCheckpoint:sha(JSON.stringify(checkpoint)),upgradedCheckpoint:sha(JSON.stringify(upgraded)),directory,...counts};
+ });
+ stage='final rollback check';
+ await database(pg,admin,db,password,pool=>check(pool,rollback,checkpoint));
+ return report;
+}
+async function restore(root,plan,digest,target,env,drill){
+ const startedAt=new Date().toISOString();
  await verify(root,plan,digest,env);
  // Stage a private copy. Verify again before invoking any database tools.
  stage='new staging directory';
@@ -275,8 +326,26 @@ async function restore(root,plan,digest,target,env){
    }
   });
   await pgArchive(pg,admin,db,join(staged,'postgres'),'restore');
+  const checkpoint=await json(join(staged,'checkpoint.json'));
+  if(drill){
+   const checks=await drillPair(pg,admin,password,db,staged,plan,env,checkpoint,drill.rollback);
+   await verifyPilotRedis(env,redis(wallet));
+   stage='drill cleanup';
+   while(created.length){
+    docker(['rm','-fv',created.at(-1)]);
+    created.pop();
+   }
+   stage='recovery evidence';
+   checkAge(plan);
+   const now=Date.now(),schoolId=pilotIdentity(env).schoolId;
+   const scope={schoolId,release:drill.release,configVersion:plan.configVersion,digest};
+   return verifyRecoveryEvidence({kind:'pilot-recovery-v1',...scope,...checks,batch:plan.batch,
+    rollbackRelease:plan.release,frozenAt:plan.frozenAt,startedAt,completedAt:new Date(now).toISOString(),
+    elapsedMs:now-Date.parse(startedAt),sqliteCount:plan.sqlite.length,fileSets:plan.files.length},
+    {...scope,maxAgeSeconds:plan.maxAgeSeconds,maxRestoreSeconds:plan.maxAgeSeconds},now);
+  }
   await database(pg,admin,db,password,async pool=>{
-   await verifyCheckpoint(pool,await json(join(staged,'checkpoint.json')));
+   await verifyCheckpoint(pool,checkpoint);
    await verifyPilotDatabase(env,pool);
   });
   checkAge(plan);
@@ -290,7 +359,7 @@ async function restore(root,plan,digest,target,env){
 }
 
 async function main(){
- const [action,planFile,directory,extra,target]=process.argv.slice(2);
+ const [action,planFile,directory,extra,target,previous,release]=process.argv.slice(2);
  const plan=planSchema.parse(await json(planFile));
  const dir=resolve(directory);
  if(action==='backup'&&process.argv.length===6){
@@ -300,6 +369,10 @@ async function main(){
   console.log(JSON.stringify({archiveVerified:true}));
  }else if(action==='restore'&&process.argv.length===7){
   console.log(JSON.stringify(await restore(dir,plan,extra,resolve(target),process.env)));
+ }else if(action==='drill'&&process.argv.length===9){
+  if(!schoolLoginConfig(process.env)||!previous||!target)throw Error('School and rollback release required');
+  const drill={release:releaseId.parse(release),rollback:pathToFileURL(resolve(previous)+sep)};
+  console.log(JSON.stringify(await restore(dir,plan,extra,resolve(target),process.env,drill)));
  }else throw Error('Invalid recovery arguments');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main().catch(()=>{

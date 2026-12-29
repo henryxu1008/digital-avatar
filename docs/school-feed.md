@@ -45,6 +45,7 @@ GRANT INSERT ON teaching.school_audit TO directory_worker;
 调度任务结束时等待 PostgreSQL 确认释放锁。若出现 `unlock-unconfirmed`，任务会报错并丢弃连接。先核对数据库连接、实际导入版本和最新审计，再重新调度。同一份交付重试不会重复授权。
 
 - `feed` 为 `null` 表示尚无调度记录。查看 `last_attempt_at`、`running`、`last_success_at` 和 `last_revision` 判断任务进度。超出服务执行上限仍显示运行中时，检查服务日志与数据库连接。下一次获得互斥锁时会记录上次中断。
+- `policy.ageMs` 是数据库当前时间减去最近一次受理的校方发布时间，`policy.remainingMs` 是距时限截止的毫秒数。尚未获得有效时间戳时两者为空。有效授权要求 `mode=current`。负的 `ageMs` 说明时间异常，非正的 `remainingMs` 表示基线超期。调度本身反复成功也可能是同一份交付，必须独立监测源时间和[撤权时效](school-directory.md#撤权时效)。
 - `failures` 为连续失败次数，恢复后清零。最近故障的 `last_failure_at` 和 `error_code` 保留。依次核对配置（`configuration`）、文件或 HTTPS 传输（`source`）、JSON 解码（`payload`）、来源和版本规则（`rejected`）、数据库及权限（`database`）、任务中断（`interrupted`）。
 - 每次失败写入结构化日志并非零退出。配置通知后，首次故障发送 `failure`，持续故障每 15 分钟提醒一次。通知投递失败记录 `notification-failed`，后续调度间隔至少 5 分钟再重试。恢复后发送 `recovery`。接收方按专属地址区分学校，通知内容只有组件、事件、故障类别和连续失败次数。接收方应容忍消息重复。
 - `alert_state` 可取 `off`、`pending`、`sent`、`failed`。Webhook 失败不回滚已完成的目录更新或账号撤权。数据库不可达、命令准入失败、进程无法启动时，状态表和通知可能不可用，须依靠服务管理器和外部监控。

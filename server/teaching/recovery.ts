@@ -1,7 +1,15 @@
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import type {Pool,PoolClient} from 'pg';
-import {snapshot,teachingOperatorGrants} from './db.ts';
+import {migrate,snapshot,teachingOperatorGrants} from './db.ts';
+
+export async function upgradeTeachingStore(pool:Pool,env:NodeJS.ProcessEnv){
+ await migrate(pool);
+ if(env.STUDIO_BATCH_ENABLED==='true'){
+  const {migrateStudio}=await import('./studio-batch.ts');
+  await migrateStudio(pool);
+ }
+}
 
 // For a quiescent database only. Sequences are not transactional, and a
 // read-only snapshot cannot fence writers or other stores such as Redis.
@@ -47,6 +55,34 @@ const schemaSql=`
    OR EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=r.oid AND NOT convalidated) AS invalid
  FROM relations r ORDER BY name COLLATE "C"`;
 
+// Restore changes catalog OIDs, object creation order and ACL array order.
+// Compare effective default ACLs and grant edges by stable object/role name.
+// Cluster logins and role membership are deliberately not copied by pg_dump.
+const accessSql=`
+ WITH namespaces AS (SELECT * FROM pg_namespace WHERE nspname IN ('teaching','pilot')),
+ objects(name,owner_id,permissions) AS (
+  SELECT format('schema %I',nspname),nspowner,coalesce(nspacl,acldefault('n',nspowner)) FROM namespaces
+  UNION ALL
+  SELECT format('relation %I.%I',nspname,relname),relowner,
+   coalesce(relacl,acldefault((CASE WHEN relkind='S' THEN 's' ELSE 'r' END)::"char",relowner))
+   FROM pg_class JOIN namespaces ON relnamespace=namespaces.oid WHERE relkind IN ('r','p','m','v','S')
+  UNION ALL
+  SELECT format('column %I.%I.%I',nspname,relname,attname),relowner,attacl
+   FROM pg_class c JOIN namespaces ON relnamespace=namespaces.oid JOIN pg_attribute a ON a.attrelid=c.oid
+   WHERE attnum>0 AND NOT attisdropped AND cardinality(attacl)>0
+  UNION ALL
+  SELECT 'routine '||p.oid::regprocedure::text,proowner,coalesce(proacl,acldefault('f',proowner))
+   FROM pg_proc p JOIN namespaces ON pronamespace=namespaces.oid
+  UNION ALL
+  SELECT format('defaults %s %s',coalesce(nspname::text,'*'),defaclobjtype),defaclrole,defaclacl
+   FROM pg_default_acl LEFT JOIN namespaces ON defaclnamespace=namespaces.oid
+   WHERE defaclnamespace=0 OR nspname IS NOT NULL
+ )
+ SELECT json_build_array(name,pg_get_userbyid(owner_id),pg_get_userbyid(a.grantor),
+    CASE WHEN a.grantee=0 THEN NULL ELSE pg_get_userbyid(a.grantee) END,
+    a.privilege_type,a.is_grantable)::text COLLATE "C" AS entry
+ FROM objects LEFT JOIN LATERAL aclexplode(permissions) a ON true ORDER BY entry`;
+
 export async function databaseCheckpoint(pool:Pool){
  return snapshot(pool,async client=>{
   await client.query(`SET LOCAL search_path=pg_catalog; SET LOCAL TIME ZONE 'UTC';
@@ -71,11 +107,17 @@ export async function databaseCheckpoint(pool:Pool){
    ORDER BY pg_get_functiondef(p.oid) COLLATE "C"`);
   // Retain the pre-024 digest for old releases without privileged routines.
   const schema=createHash('sha256').update(JSON.stringify(grants.length?[catalog,routines,grants]:[catalog,routines])).digest('hex');
-  return {format:1,schema,tables,sequences};
+  const {rows:access}=await client.query(accessSql);
+  return {format:1,schema,tables,sequences,access:createHash('sha256').update(JSON.stringify(access)).digest('hex')};
  });
 }
 
-export async function verifyCheckpoint(pool:Pool,checkpoint:unknown){
+export async function verifyCheckpoint(pool:Pool,checkpoint:unknown,{requireAccess=false}={}){
  const actual=await databaseCheckpoint(pool);
- if(!isDeepStrictEqual(actual,checkpoint))throw Error('Teaching checkpoint mismatch. Stop cutover and preserve both databases.');
+ // Old, independently retained format-1 manifests predate the ACL digest.
+ // Preserve their original verification scope, never qualify them for a drill.
+ const {access,...legacy}=actual;
+ const historical=!requireAccess&&checkpoint&&typeof checkpoint==='object'&&!('access' in checkpoint);
+ if(!isDeepStrictEqual(historical?legacy:actual,checkpoint))
+  throw Error('Teaching checkpoint mismatch. Stop cutover and preserve both databases.');
 }

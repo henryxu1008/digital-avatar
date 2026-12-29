@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {recoveryFixture} from './pilot-recovery-fixture.mjs';
+import {checks} from '../deploy/pilot-watch.mjs';
+import {admission,prepare} from '../deploy/pilot-admission.mjs';
+import {context,sha256} from '../deploy/pilot-evidence.mjs';
+import {capacityTarget} from '../server/pilot-capacity.mjs';
+import {pilotReleaseTag} from '../server/deployment-config.mjs';
+
+const args=['--students=4','--teachers=1','--levels=2','--min-duration-seconds=30','--p95-ms=500'];
+const now=Date.now(),ago=ms=>new Date(now-ms).toISOString();
+const digest='b'.repeat(64);
+const env={PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'sample',SKILL_SESSION_ISSUER:'urn:test',PLATFORM_ORIGIN:'https://test.invalid',
+ PILOT_ENVIRONMENT:'target',PILOT_TARGET:'lab',PILOT_CONFIG_VERSION:'config-1',PILOT_RELEASE:'a'.repeat(40)};
+const limits={alerts:'external',maxSyncGapSeconds:120,maxRevocationSeconds:600,maxAuditAgeSeconds:180};
+const hash=value=>sha256(JSON.stringify(value));
+
+async function fixture(t){
+ const root=await mkdtemp(join(tmpdir(),'admission-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ async function bundle(edit=()=>{},environment='target'){
+  const site=context({...env,PILOT_ENVIRONMENT:environment});
+  const stamp={...site,checkedAt:ago(2000)};
+  const plan={...site,limits,archive:digest,maxRestoreSeconds:120,maxRecoveryAgeSeconds:7200,requiredPeak:40,
+   capacityArgs:args,ticket:'CHANGE-1'};
+  await writeFile(join(root,'policy.json'),JSON.stringify(plan));
+  plan.preparedAt=ago(0);
+  const data={
+   web:{...stamp,service:'web',port:4310,executionPort:4315,build:'campus'},
+   execution:{...stamp,service:'execution',port:4315},
+   watch:{...stamp,limits:{...limits},status:Object.fromEntries(checks.map(k=>[k,true])),
+    latestRevocation:{revision:7,issuedAt:ago(40000),recordedAt:ago(39000),sessions:2},
+    metrics:{source_age_ms:12000,remaining_ms:588000,sync_gap_ms:10000,audit_age_ms:3000,audit_current:1,failures:0,
+     oldest_order_ms:null,running_ms:null,revocations:1,revoked_sessions:2,revocation_max_ms:1100}},
+   recovery:recoveryFixture({...site,digest},now-3000),
+   capacity:{status:'passed',target:capacityTarget(args),schoolSessions:5,schoolDirectory:'current',
+    releaseTag:pilotReleaseTag(site),checkedAt:ago(4000),
+    observed:{rounds:1,requests:36,verifiedStages:1,verifiedGrades:4,receipts:12,events:12,errors:0,inconsistencies:0,
+     measuredMs:32000,worstP95:{round:1,stage:2,operation:'query',p95Ms:130},p95Breaches:0}}
+  };
+  data.field={...stamp,evidence:'c'.repeat(64),capacityAt:ago(4000),capacityDigest:hash(data.capacity),
+   devices:2,revision:7,decidedAt:ago(41000),issuedAt:ago(40000),deniedAt:[ago(30000),ago(28000)],loginPeak:50,
+   alerts:{source:'I-1',database:'I-2',observer:'I-3',recovery:'I-4'},
+   schoolApproval:'S-1',operatorApproval:'O-1',roleReview:'S-2',nginxCheck:'O-2',rollbackReview:'O-3',
+   holdsReconciled:'O-4',paidDispatchDisabled:'O-5'};
+  edit(data,plan);
+  plan.reports={};
+  for(const [key,value] of Object.entries(data)){
+   plan.reports[key]=hash(value);
+   await writeFile(join(root,key+'.json'),JSON.stringify(value));
+  }
+  await writeFile(join(root,'plan.json'),JSON.stringify(plan));
+  return hash(plan);
+ }
+ return {root,bundle};
+}
+
+test('the controlled manifest binds every artifact and simulations can never authorize a pilot',async t=>{
+ const {root,bundle}=await fixture(t);
+ const approved=await bundle();
+ const success=await admission(root,approved,now);
+ assert.equal(success.decision,'eligible-for-school-review');
+ assert.equal(success.paidModels,'not-approved');
+ await rm(join(root,'plan.json'));
+ const assembled=await prepare(root,join(root,'policy.json'),now);
+ assert.equal(assembled.decision,'requires-independent-review');
+ await assert.rejects(prepare(root,join(root,'policy.json'),now),{code:'EEXIST'});
+ assert.equal((await admission(root,assembled.digest,now)).decision,success.decision);
+ await bundle();
+ assert.deepEqual((await admission(root,digest,now)).blocked,['approval']);
+ assert.deepEqual((await admission(root,approved,now+301000)).blocked,['approval']);
+ await writeFile(join(root,'watch.json'),'{}');
+ assert.deepEqual((await admission(root,approved,now)).blocked,['watch']);
+ await rm(join(root,'recovery.json'));
+ assert.deepEqual((await admission(root,approved,now)).blocked,['watch','recovery']);
+ const simulated=await bundle(undefined,'simulation');
+ const cli=spawnSync(process.execPath,['--experimental-strip-types','deploy/pilot-admission.mjs',root,simulated],{encoding:'utf8'});
+ assert.equal(cli.status,1);
+ assert.deepEqual(JSON.parse(cli.stdout).blocked,['simulation']);
+});
+
+test('an approved digest cannot override failed checks or stale measurements',async t=>{
+ const {root,bundle}=await fixture(t);
+ const cases=[
+  ['execution',d=>d.execution.release='f'.repeat(40)],
+  ['service-ports',d=>d.execution.port=4200],
+  ['web',d=>d.web.binding=digest],
+  ['watch',d=>d.watch.checkedAt=ago(121000)],
+  ['watch',d=>d.watch.metrics.remaining_ms=1000],
+  ['watch',d=>d.watch.metrics.revocations=0],
+  ['watch',d=>d.watch.metrics.audit_current=0],
+  ['watch',d=>d.watch.latestRevocation=null],
+  ['revocation-batch',d=>d.watch.latestRevocation.sessions=1],
+  ['revocation-batch',d=>d.field.revision++],
+  ['revocation-batch',d=>d.field.issuedAt=ago(40100)],
+  ['revocation-batch',d=>d.field.deniedAt[1]=ago(39500)],
+  ['review-before-recovery',d=>d.field.checkedAt=ago(3500)],
+  ['watch-before-drill',d=>d.watch.checkedAt=ago(3000)],
+  ['watch',d=>d.watch.metrics.running_ms=89500],
+  ['watch',d=>d.watch.metrics.oldest_order_ms=299000],
+  ['field',d=>d.field.capacityAt=ago(86401000)],
+  ['watch',d=>d.watch.status.database=false],
+  ['watch',d=>d.watch.limits.maxRevocationSeconds++],
+  ['field',d=>d.field.deniedAt.pop()],
+  ['field',d=>d.field.issuedAt=ago(700000)],
+  ['field',d=>d.field.decidedAt=ago(700000)],
+  ['field',d=>d.field.loginPeak=4],
+  ['field',d=>delete d.field.alerts.observer],
+  ['capacity',d=>d.capacity.observed.worstP95.p95Ms=850],
+  ['capacity',d=>d.capacity.observed.receipts--],
+  ['capacity',(d,p)=>d.capacity.releaseTag=pilotReleaseTag({...p,environment:'simulation'})],
+  ['capacity-time',d=>d.field.capacityAt=ago(5000)],
+  ['recovery',d=>d.recovery.validSessions++],
+  ['recovery',d=>d.recovery.digest='c'.repeat(64)]
+ ];
+ for(const [key,edit] of cases){
+  const proof=await bundle(edit);
+  const result=await admission(root,proof,now);
+  assert.ok(result.blocked.includes(key),key);
+ }
+});

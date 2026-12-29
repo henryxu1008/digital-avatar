@@ -1,0 +1,20 @@
+[Unit]
+Description=School audit archive verify
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=digital-avatar-audit-verify
+Group=digital-avatar-audit-status
+WorkingDirectory=/opt/digital-avatar
+EnvironmentFile=/etc/digital-avatar/audit-verify.env
+ExecStart=/usr/bin/node --experimental-strip-types server/teaching/audit-export.ts verify
+TimeoutStartSec=90s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=digital-avatar-audit-verify
+StateDirectoryMode=0750
+UMask=0027

@@ -32,26 +32,32 @@ export async function syncSchoolIdentities(client:PoolClient,iss:string,accounts
    .catch(error=>{if(error.code==='23505')conflict();throw error});
   if(result.rowCount!==bindings.length)conflict();
  }
- await client.query(`DELETE FROM teaching.school_sessions s WHERE s.iss=$1 AND NOT EXISTS (
+ const removed=await client.query(`DELETE FROM teaching.school_sessions s WHERE s.iss=$1 AND NOT EXISTS (
   SELECT 1 FROM ${identity} WHERE ${enrolled} AND ${matches})`,[iss]);
+ return removed.rowCount??0;
 }
 
 const identity='teaching.school_identities i JOIN teaching.accounts a ON a.iss=i.iss AND a.id=i.account_id';
 // Old release 023 can import rosters during an upgrade. Live sessions also
 // require the local emergency gate and the active school sync deadline.
 const enrolled="i.iss=$1 AND i.active AND a.enabled AND (a.role<>'管理端' OR cardinality(i.permissions)>0)";
-export const sameStore=`(p.instance_started=pg_postmaster_start_time()
+const sameStore=`(p.instance_started=pg_postmaster_start_time()
  AND p.database_oid=(SELECT oid FROM pg_database WHERE datname=current_database())
  AND p.relation_oid='teaching.school_sync_policy'::regclass::oid)`;
+// Use the same PostgreSQL clock and boundary for readiness, sign-in, access,
+// monitoring and import. A future cursor cannot prove current access after
+// clock correction. No policy means that the site is still manually managed.
+export const syncMode=(clock:'clock_timestamp()'|'statement_timestamp()'='clock_timestamp()')=>`CASE WHEN p.iss IS NULL THEN 'manual'
+ WHEN p.verified_at IS NULL OR ${sameStore} IS NOT TRUE OR p.verified_at>${clock} THEN 'pending'
+ WHEN p.verified_at+p.max_age_seconds*interval '1 second'<=${clock} THEN 'expired'
+ ELSE 'current' END`;
 const eligible=`${enrolled}
  AND NOT EXISTS (SELECT 1 FROM teaching.school_holds h WHERE h.iss=$1 AND h.active AND h.target IN ('',a.id))
- AND NOT EXISTS (SELECT 1 FROM teaching.school_sync_policy p WHERE p.iss=$1 AND
-   (p.verified_at IS NULL OR ${sameStore} IS NOT TRUE
-    OR p.verified_at+p.max_age_seconds*interval '1 second'<=clock_timestamp()))`;
+ AND NOT EXISTS (SELECT 1 FROM teaching.school_sync_policy p WHERE p.iss=$1 AND ${syncMode()}<>'current')`;
 const matches='i.iss=s.iss AND i.account_id=s.account_id AND a.role=s.role AND i.permissions=s.permissions';
 const fields='a.id AS sub,a.name,a.role,i.permissions';
 const databaseOid='(SELECT oid FROM pg_database WHERE datname=current_database())';
-const valid=`instance_started=pg_postmaster_start_time() AND database_oid=${databaseOid}
+export const valid=`instance_started=pg_postmaster_start_time() AND database_oid=${databaseOid}
  AND relation_oid='teaching.school_sessions'::regclass::oid AND expires_at>clock_timestamp()`;
 const exp='floor(extract(epoch FROM expires_at))::bigint AS exp';
 type Account=Pick<Actor,'sub'|'role'>&{name:string;permissions:string[]};

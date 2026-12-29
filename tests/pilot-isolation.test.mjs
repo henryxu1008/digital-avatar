@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {execFile,spawnSync} from 'node:child_process';
+import {promisify} from 'node:util';
+import {pilotRelease} from '../server/deployment-config.mjs';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {link,mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
@@ -20,6 +22,28 @@ import {web} from './deployment-fixture.mjs';
 import {seedTeaching,teachingSnapshot} from './teaching-fixture.ts';
 import {teachingTestWallet} from './teaching-model-fixture.mjs';
 import {teachingDatabase} from './teaching-postgres.mjs';
+import {pilotRuntime} from './pilot-runtime.mjs';
+import {checkSchoolDuty} from '../server/teaching/school-operator.ts';
+
+test('Web readiness requires both row-lock grants and no directory editing rights',async t=>{
+ const {pool,connectionString}=await teachingDatabase(t);
+ await migrate(pool);
+ const {env}=configuration(await directory(t),connectionString);
+ await initializePilotDatabase(env,pool);
+ const runtime=new Pool({connectionString:await pilotRuntime(pool,connectionString),max:1});
+ try{
+  const check=()=>checkSchoolDuty(runtime,'web');
+  await check();
+  for(const permission of ['UPDATE(course_id) ON teaching.courses','UPDATE(revision) ON teaching.schools']){
+   await pool.query('REVOKE '+permission+' FROM campus_runtime');
+   await assert.rejects(check(),/row locks/);
+   await pool.query('GRANT '+permission+' TO campus_runtime');
+   await check();
+  }
+  await pool.query('GRANT UPDATE ON teaching.courses TO campus_runtime');
+  await assert.rejects(check(),/row locks/);
+ }finally{await runtime.end()}
+});
 
 function configuration(dir,connectionString='postgresql://pilot:dummy@db.test/pilot'){
  const identity={PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'north',PILOT_BINDING_KEY:randomUUID(),
@@ -188,6 +212,41 @@ function status(base,path,headers={}){
   req.on('error',reject);req.end();
  });
 }
+
+test('a pilot report must match the actual running site and release and never exposes binding secrets',async t=>{
+ const servers=[];
+ t.after(async()=>{
+  for(const server of servers){
+   await new Promise(resolve=>server.close(resolve));
+   await server.teachingClosed;
+  }
+ });
+ const dir=await directory(t);
+ const {env,execution}=configuration(dir);
+ const profile={PILOT_RELEASE:'a'.repeat(40),PILOT_TARGET:'isolated',PILOT_ENVIRONMENT:'simulation',
+  PILOT_CONFIG_VERSION:'trial-1',PILOT_OPENAI_PROJECT_ID:env.PILOT_OPENAI_PROJECT_ID};
+ const site={...env,...profile,SCHOOL_OIDC_ISSUER:'https://id.test',SCHOOL_OIDC_CLIENT_ID:'test',
+  SCHOOL_OIDC_CLIENT_SECRET:randomUUID()};
+ assert.throws(()=>parseWebConfig({...env,...profile},'campus'),/OIDC/);
+ assert.throws(()=>parseWebConfig(site,'campus'),/PostgreSQL/);
+ assert.throws(()=>parseWebConfig({...site,TEACHING_DATABASE_URL:site.TEACHING_DATABASE_URL+'?sslmode=verify-full&sslmode=verify-full'},'campus'));
+ assert.doesNotThrow(()=>parseWebConfig({...site,TEACHING_DATABASE_URL:site.TEACHING_DATABASE_URL+'?sslmode=verify-full'},'campus'));
+ const options={...execution,...profile};
+ initializePilotFiles(options,'execution');
+ const executor=createExecutionServer({...parseExecutionConfig(options).options,runner:()=>assert.fail()});
+ const endpoint=await listen(servers,executor);
+ const port=new URL(endpoint).port;
+ const launch=overrides=>promisify(execFile)(process.execPath,['--no-experimental-strip-types','deploy/check-config.mjs','execution','--pilot-report'],
+  {env:{...options,PORT:port,...overrides},windowsHide:true});
+ const {stdout}=await launch({});
+ assert.equal(JSON.parse(stdout).port,Number(port));
+ assert.ok(!stdout.includes(execution.PILOT_BINDING_KEY));
+ await assert.rejects(launch({PILOT_RELEASE:'b'.repeat(40)}));
+ await assert.rejects(launch({PILOT_TARGET:''}));
+ // No teaching service or external dependencies run during liveness.
+ const front=await listen(servers,createProductionServer({env:{...site,TEACHING_DATABASE_URL:undefined}}));
+ assert.equal((await fetch(front+'/healthz')).headers.get('x-pilot-release'),pilotRelease(options).tag);
+});
 
 test('same physical pilot stores cannot serve a second site, even through aliases or after startup',async t=>{
  const servers=[];

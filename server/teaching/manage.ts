@@ -3,14 +3,18 @@ import {resolve,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 import {Pool} from 'pg';
-import {migrate,verifyTeachingRelease} from './db.ts';
-import {databaseCheckpoint,verifyCheckpoint} from './recovery.ts';
+import {verifyTeachingRelease} from './db.ts';
+import {databaseCheckpoint,verifyCheckpoint,upgradeTeachingStore} from './recovery.ts';
 import {replaceRoster} from './roster.ts';
+import {operatorDatabase} from './operator-files.ts';
 
 const [command,path]=process.argv.slice(2);
 const connectionString=process.env.TEACHING_DATABASE_URL;
 if(!connectionString)throw Error('TEACHING_DATABASE_URL is required');
 const operator=command?.startsWith('school-');
+if(operator){
+ try{operatorDatabase(connectionString)}catch{throw Error('Invalid school operator database configuration')}
+}
 const pool=new Pool({connectionString,connectionTimeoutMillis:5000,
  ...(operator?{statement_timeout:30000,lock_timeout:5000}:{})});
 if(operator)pool.on('error',()=>{
@@ -19,7 +23,8 @@ if(operator)pool.on('error',()=>{
 });
 async function operateSchool(){
  const {schoolOperator}=await import('./school-operator.ts');
- const issuer=await schoolOperator(pool,process.env);
+ const issuer=await schoolOperator(pool,process.env,command==='school-control'?'emergency':
+  command==='school-sync-policy'?'policy':command.startsWith('school-sync')?'directory':'audit');
  const file=['school-control','school-sync-policy'].includes(command);
  const query=['school-audit','school-holds'].includes(command);
  if(process.argv.length!==(path?4:3)||file&&!path||!file&&!query&&path)throw Error('Incorrect arguments');
@@ -36,13 +41,6 @@ async function operateSchool(){
  if(command==='school-sync')return runSchoolFeed(pool,process.env);
  if(command==='school-sync-status')return {policy:await schoolSyncStatus(pool,issuer),feed:await schoolFeedStatus(pool,issuer)};
  throw Error('Unknown school command');
-}
-async function upgrade(){
- await migrate(pool);
- if(process.env.STUDIO_BATCH_ENABLED==='true'){
-  const {migrateStudio}=await import('./studio-batch.ts');
-  await migrateStudio(pool);
- }
 }
 
 async function databaseName(db:Pool):Promise<string>{
@@ -77,7 +75,7 @@ async function recovery(){
   if(database===input.database)throw Error('Upgrade requires a separately named restored database');
   await verifyCheckpoint(pool,input.state);
   await record(extra,async()=>{
-   await upgrade();
+   await upgradeTeachingStore(pool,process.env);
    const state=await databaseCheckpoint(pool);
    return {database,state,previous:{database:input.database,state:input.state}};
   });
@@ -109,7 +107,7 @@ try{
    process.exitCode=1;
   }
  }else if(command==='migrate'){
-  await upgrade();
+  await upgradeTeachingStore(pool,process.env);
   console.log('Teaching schema is up to date.');
  }else if(['checkpoint','verify','upgrade','rollback-check'].includes(command)){
   await recovery();

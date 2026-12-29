@@ -4,7 +4,7 @@ import {inTransaction,lockRoster} from './db.ts';
 import {digest} from './digest.ts';
 import {fail} from './context.ts';
 import {auditSchool} from './school-controls.ts';
-import {sameStore} from './school-sessions.ts';
+import {syncMode} from './school-sessions.ts';
 import {readDirectory,directoryAudit,type DirectoryState} from './directory-state.ts';
 import {directorySchema,directoryRelations,writeDirectoryPeople,writeSection,type SchoolDirectory} from './roster.ts';
 
@@ -46,15 +46,45 @@ export async function configureSchoolSync(pool:Pool,school:string,input:unknown)
  });
 }
 
-export async function schoolSyncStatus(pool:Pool,school:string){
+export async function schoolSyncStatus(pool:Pool|PoolClient,school:string){
  const {rows:[row]}=await pool.query(`
   SELECT s.revision,p.max_age_seconds AS "maxAgeSeconds",p.verified_at AS "verifiedAt",
-   CASE WHEN p.iss IS NULL THEN 'manual' WHEN p.verified_at IS NULL OR ${sameStore} IS NOT TRUE THEN 'pending'
-    WHEN p.verified_at+p.max_age_seconds*interval '1 second'<=clock_timestamp() THEN 'expired'
-    ELSE 'current' END AS mode
+   ${syncMode('statement_timestamp()')} AS mode,
+   floor(extract(epoch FROM statement_timestamp()-p.verified_at)*1000)::float8 AS "ageMs",
+   (p.max_age_seconds*1000-floor(extract(epoch FROM statement_timestamp()-p.verified_at)*1000))::float8 AS "remainingMs"
    FROM teaching.schools s LEFT JOIN teaching.school_sync_policy p USING(iss) WHERE s.iss=$1`,[school]);
  if(!row)fail(404,'学校不存在。');
  return row;
+}
+
+// No identity or event payload leaves the database. Use the database audit
+// timestamp, not a worker clock or the time of the last successful re-poll.
+export async function schoolRevocationStatus(pool:Pool|PoolClient,school:string,windowSeconds=86400){
+ if(!Number.isInteger(windowSeconds)||windowSeconds<1||windowSeconds>31*86400)fail(400,'撤权观测时段无效。');
+ const {rows:[row]}=await pool.query<{
+  observed:number;revokedSessions:number;worstLagMs:number|null;lastAt:Date|null;complete:boolean;
+  revision:number;issued:number;recorded:Date;sessions:number
+ }>(`
+  WITH events AS (
+   SELECT event_id,revision,affected_count,occurred_at,
+    CASE WHEN cardinality(changes)=1 THEN substring(changes[1] FROM '^issued[.]([1-9][0-9]{0,14})$')::bigint END AS issued
+   FROM teaching.school_audit WHERE iss=$1 AND action='sync.revoked'
+    AND occurred_at>=statement_timestamp()-$2*interval '1 second'
+  ), summary AS (
+   SELECT count(*)::int AS observed,coalesce(sum(affected_count),0)::float8 AS "revokedSessions",
+    max(lag_ms)::float8 AS "worstLagMs",max(occurred_at) AS "lastAt",
+    count(*) FILTER (WHERE revision>0 AND affected_count>=0 AND occurred_at<=statement_timestamp()
+     AND lag_ms BETWEEN 0 AND 86400000)=count(*) AS complete
+   FROM (SELECT *,floor(extract(epoch FROM occurred_at)*1000)-issued AS lag_ms FROM events) measured
+  )
+  SELECT summary.*,latest.revision,latest.issued::float8,latest.occurred_at AS recorded,latest.affected_count AS sessions
+   FROM summary LEFT JOIN (SELECT * FROM events ORDER BY event_id DESC LIMIT 1) latest ON true`,[school,windowSeconds]);
+ const {complete,revision,issued,recorded,sessions,...summary}=row;
+ if(!complete)fail(409,'撤权审计数据异常。');
+ // The latest proof must describe one committed batch. Window totals can
+ // include other accounts or older revisions and cannot prove device loss.
+ const latest=summary.observed?{revision,issuedAt:new Date(issued).toISOString(),recordedAt:recorded.toISOString(),sessions}:null;
+ return {...summary,latest};
 }
 
 type Update=Exclude<z.infer<typeof delivery>,{kind:'heartbeat'}>;
@@ -135,12 +165,12 @@ export async function applySchoolFeed(pool:Pool,school:string,input:unknown):Pro
  return inTransaction(pool,async client=>{
   if(!await lockRoster(client,school,true))fail(404,'学校不存在。');
   const {rows:[state]}=await client.query(`
-   SELECT s.revision,p.last_digest,p.verified_at,p.max_age_seconds,clock_timestamp() AS now,${sameStore} AS current_store
+   SELECT s.revision,p.last_digest,p.verified_at,p.max_age_seconds,clock_timestamp() AS now,${syncMode()} AS mode
     FROM teaching.schools s JOIN teaching.school_sync_policy p USING(iss) WHERE s.iss=$1`,[school]);
   if(!state)fail(403,'请先配置校方自动同步时限。');
   const age=state.now.getTime()-timestamp.getTime(),limit=state.max_age_seconds*1000;
   if(age<0||age>=limit||state.verified_at>timestamp)fail(409,'校方数据时间不在有效期内。');
-  const stale=!state.current_store||!state.verified_at||state.now.getTime()-state.verified_at.getTime()>=limit;
+  const stale=state.mode!=='current';
   if(!stale&&revision===state.revision&&state.last_digest===checksum)return {revision,replayed:true};
   if(stale&&kind!=='snapshot')fail(409,'首次同步或超期恢复需要完整的校方目录。');
   if(kind==='heartbeat'){
@@ -150,21 +180,27 @@ export async function applySchoolFeed(pool:Pool,school:string,input:unknown):Pro
     fail(409,'校方目录版本不连续或重复版本内容不一致。');
    const before=await readDirectory(client,school,kind==='delta');
    const {relations,changed}=project(before,change);
-   await writeDirectoryPeople(client,changed,true,change.kind==='delta'?change.remove:undefined);
+   const revoked=await writeDirectoryPeople(client,changed,true,change.kind==='delta'?change.remove:undefined);
    for(const course of changed.courses)await writeSection(client,school,revision,course,relations);
    await markCurrent(client,change);
    await client.query('UPDATE teaching.schools SET revision=$2,source_digest=$3 WHERE iss=$1',[school,revision,checksum]);
-   await directoryAudit(client,school,revision,before,'roster.'+kind);
+   const narrowed=await directoryAudit(client,school,revision,before,'roster.'+kind);
+   if(narrowed||revoked)await auditSchool(client,school,{action:'sync.revoked',revision,count:revoked,
+    changes:['issued.'+timestamp.getTime()]});
   }
   if(stale){
    const count=await retireSessions(client,school);
    await auditSchool(client,school,{action:'sync.restored',revision,count});
   }
-  const accepted=await client.query(`UPDATE teaching.school_sync_policy SET verified_at=$2,last_digest=$3,
+  // An old directory can expire during a large write. Only a full
+  // re-baseline that retired existing sessions may cross that boundary.
+  const accepted=await client.query(`UPDATE teaching.school_sync_policy AS p SET verified_at=$2,last_digest=$3,
    instance_started=pg_postmaster_start_time(),
    database_oid=(SELECT oid FROM pg_database WHERE datname=current_database()),
    relation_oid='teaching.school_sync_policy'::regclass::oid
-   WHERE iss=$1 AND $2::timestamptz+max_age_seconds*interval '1 second'>clock_timestamp()`,[school,timestamp,checksum]);
+   WHERE iss=$1 AND ($4 OR ${syncMode()}='current')
+    AND $2::timestamptz<=clock_timestamp()
+    AND $2::timestamptz+max_age_seconds*interval '1 second'>clock_timestamp()`,[school,timestamp,checksum,stale]);
   if(!accepted.rowCount)fail(409,'目录在同步期间过期。');
   return {revision,replayed:false};
  });
