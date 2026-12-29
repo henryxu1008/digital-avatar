@@ -76,12 +76,8 @@ export function StudioCourseView({index,part,available,selectPart,allowed,semant
  const [active,expand]=useState<number>();
  const [graph,showGraph]=useState(false);
  const [vectors,setVectors]=useState<{index:CourseIndex;view:number;pairs:SemanticPair[]}>();
- const pairs=useMemo(()=>{
-  const known=courseSuggestions(index,semantic);
-  if(vectors?.index!==index||vectors.view!==view)return known;
-  const fresh=vectors.pairs.filter(p=>!known.some(t=>t.from===p.from&&t.to===p.to||t.to===p.from&&t.from===p.to));
-  return [...known,...fresh];
- },[index,view,semantic,vectors]);
+ const currentVectors=vectors?.index===index&&vectors.view===view?vectors.pairs:undefined;
+ const pairs=useMemo(()=>courseSuggestions(index,semantic,currentVectors),[index,semantic,currentVectors]);
  const [error,setError]=useState('');
  const prefix=useId(),focus=useRef<number|undefined>(undefined);
  const first=(view-1)*outlinePartSize,previous=chapters[first-1],next=chapters[first+outlinePartSize];
@@ -90,7 +86,7 @@ export function StudioCourseView({index,part,available,selectPart,allowed,semant
  function download(){
   try{
    if(!allowed?.()){setError(translate('原资料已不可访问，无法下载全课程大纲。'));return}
-   const file=new Blob([courseMarkdown(index,pairs)],{type:'text/markdown;charset=utf-8'});
+   const file=new Blob([courseMarkdown(index,semantic,currentVectors)],{type:'text/markdown;charset=utf-8'});
    downloadStudioFile(file,translate('全课程大纲')+'.md');
    setError('');
   }catch{setError(translate('大纲下载失败，请重试。'))}

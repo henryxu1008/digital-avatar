@@ -37,7 +37,7 @@ export function courseConnections(index:CourseIndex,part?:number){
  return result;
 }
 
-export function courseSuggestions(index:CourseIndex,semantic:SemanticPair[]=[]){
+export function courseSuggestions(index:CourseIndex,semantic:SemanticPair[]=[],vectors:SemanticPair[]=[]){
  const local=index.inferred??[];
  const links=new Set(local.map(p=>[p.from,p.to].sort().join('/')));
  // A paid receipt contains the proposed pairs. Only this private projection
@@ -63,11 +63,18 @@ export function courseSuggestions(index:CourseIndex,semantic:SemanticPair[]=[]){
   }
   return true;
  });
- return [...local,...shown];
+ // A local nearest neighbour is only a reading suggestion. An API reference
+ // may be useful here even when it cannot support a model's equivalence claim.
+ const pairs=[...local,...shown];
+ for(const p of vectors){
+  if(p.kind!=='related'||p.from===p.to||!index.chapters[p.from-1]||!index.chapters[p.to-1])continue;
+  if(!pairs.some(t=>t.from===p.from&&t.to===p.to||t.to===p.from&&t.from===p.to))pairs.push(p);
+ }
+ return pairs;
 }
 
-export function courseMarkdown(index:CourseIndex,suggestions:SemanticPair[]=[]):string{
- const semantic=courseSuggestions(index,suggestions);
+export function courseMarkdown(index:CourseIndex,suggestions:SemanticPair[]=[],vectors:SemanticPair[]=[]):string{
+ const semantic=courseSuggestions(index,suggestions,vectors);
  const {chapters}=index;
  if(chapters.some((chapter,i)=>chapter.id!==i+1||chapter.part!==Math.floor(i/coursePartSize)+1))
   throw Error('课程大纲编号无效。');

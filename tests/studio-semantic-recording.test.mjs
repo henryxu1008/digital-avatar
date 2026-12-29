@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {estimateFromUsage} from './studio-usage-fixture.mjs';
-import {courseSuggestions} from '../src/studio-course-markdown.ts';
+import {courseMarkdown,courseSuggestions} from '../src/studio-course-markdown.ts';
 import {courseUsageUnits} from '../shared/studio-batch.mjs';
 import {semanticChecks} from './studio-semantic-materials.mjs';
 import recording from './fixtures/studio-semantic.json' with {type:'json'};
@@ -43,4 +43,18 @@ test('actual bad proposals remain in the record; implementation-only evidence ca
  assert.deepEqual(courseSuggestions(index,[{...bad,right:'Logistic regression can be used for binary labels.'}]),[]);
  assert.equal(courseSuggestions(index,[{...bad,right:'Multinomial logistic regression yields class probabilities.'}]).length,1);
  assert.ok(semanticChecks.distinct.some(([a,b])=>a===bad.from&&b===bad.to));
+});
+
+test('paired C4/C9 retains one vector reading in the viewer and Markdown without endorsing a model claim',()=>{
+ const chapters=recording.sections.map((s,i)=>({...s,id:i+1,part:1}));
+ const index={chapters,links:[],repeats:[]};
+ const vector={from:4,to:9,kind:'related',left:'Multinomial logistic regression',
+  right:'The logistic regression is implemented in LogisticRegression.',reason:'本机向量余弦相似度 0.548'};
+ const claim={...vector,kind:'same',reason:'unverified'};
+ const vectors=[vector,{...vector,from:9,to:4},claim];
+ assert.deepEqual(courseSuggestions(index,[claim],vectors),[vector]);
+ const text=courseMarkdown(index,[claim],vectors);
+ assert.equal(text.split(vector.reason).length,2);
+ assert.ok(text.includes(vector.right));
+ assert.doesNotMatch(text,/unverified/);
 });
