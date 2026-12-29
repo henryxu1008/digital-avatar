@@ -102,9 +102,18 @@ try{
   }else{
    try{
     const {values}=parseArgs({args:process.argv.slice(3),options:{
-     days:{type:'string'},exceptions:{type:'boolean'},budgets:{type:'boolean'}
+     days:{type:'string'},exceptions:{type:'boolean'},budgets:{type:'boolean'},
+     statement:{type:'string'},project:{type:'string'},'utc-day':{type:'string'}
     }});
-    if(values.budgets){
+    if(values.statement!==undefined||values.project!==undefined||values['utc-day']!==undefined){
+     if(!values.statement||!values.project||!values['utc-day']||Object.keys(values).length!==3)
+      throw Error('Incomplete statement scope');
+     const {compareOpenAIStatement}=await import('./ai-statement.ts');
+     const statement=JSON.parse((await readFile(values.statement,'utf8')).replace(/^\uFEFF/,''));
+     const result=await compareOpenAIStatement(pool,issuer,values.project,values['utc-day'],statement);
+     console.log(JSON.stringify(result,null,2));
+     if(!result.totalsMatch)process.exitCode=2;
+    }else if(values.budgets){
      if(Object.keys(values).length!==1)throw Error('Use --budgets on its own');
      const {aiBudgets}=await import('./ai-limits.ts');
      console.log(JSON.stringify(await aiBudgets(pool,issuer),null,2));
@@ -114,7 +123,7 @@ try{
       days:Number(values.days??7),exceptions:values.exceptions
      }),null,2));
     }
-   }catch{throw Error('AI report failed. Check ai-report [--days 1..365] [--exceptions] or ai-report --budgets and database configuration.')}
+   }catch{throw Error('AI report failed. Check database configuration and use [--days 1..365] [--exceptions], --budgets or --statement <file> --project <id> --utc-day YYYY-MM-DD.')}
   }
  }else if(command==='roster'&&path){
   const data=JSON.parse(await readFile(path,'utf8'));

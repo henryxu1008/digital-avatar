@@ -33,6 +33,9 @@ const judge='gpt-5.4-2026-03-05';
 export function standardTextModel(model:string){
  return model==='gpt-5.4-mini'?snapshot:model===snapshot||model===judge?model:undefined;
 }
+export function standardTextVersion(snapshot:string){
+ return snapshot+'/standard-text-v1';
+}
 const catalog={openai:{id:'openai',models:{
  [snapshot]:{id:snapshot,name:snapshot,cost:{input:0.75,cache_read:0.075,output:4.5}},
  [judge]:{id:judge,name:judge,cost:{input:2.5,cache_read:0.25,output:15}}
@@ -56,7 +59,7 @@ export function studioPrice(call:Pick<Call,'provider'|'model'>,r:Observation):Pr
    {input:input-tokens.cached,output,cacheReads:tokens.cached,total:input+output},catalog);
   if(cost.totalUSD!==undefined){
    const nanoUSD=Math.round(cost.totalUSD*1e9);
-   if(count(nanoUSD))return {...tokens,pricing:'estimated',nanoUSD,version:rate+'/standard-text-v1'};
+   if(count(nanoUSD))return {...tokens,pricing:'estimated',nanoUSD,version:standardTextVersion(rate)};
   }
  }
  return {...tokens,pricing:'unpriced'};

@@ -2,6 +2,8 @@
 
 现有 GitHub Pages 工作流发布静态演示页面。完整服务需要有 Linux、Node.js 22.12 或更新版本、Docker 和 HTTPS 域名的主机。运行教学容器回归需要 Node.js 22.22 或更新版本。平台账号及积分目前仍有浏览器本地数据，不能直接作为真实身份和账本使用。
 
+在开放校园流量前，先完成[隔离试点验收](pilot-acceptance.md)，核对学校边界、正式身份来源、容量、联合恢复和供应商日账。
+
 ## 准备
 
 1. 在独立的发布目录安装锁定版本的依赖。校园默认工作台设置 `VITE_TEACHING_MODE=campus`，专用远程教学入口设置 `VITE_TEACHING_MODE=remote`。设置 `VITE_VERIFICATION_API_URL=/api/verification` 后运行 `npm run build`，启用验证码前须配置实际发送服务。自托管技能网关默认使用同源 `/api/skill-gateway`。发布时保持前端、服务端、迁移文件和共享模块来自同一版本。

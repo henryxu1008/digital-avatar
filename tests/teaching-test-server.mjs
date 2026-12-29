@@ -82,11 +82,11 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
   const actor={...claims(sub),...overrides};
   await context.addCookies([{url:origin,name:'skill_session',value:token(actor),httpOnly:true,sameSite:'Strict'}]);
  }
- async function request(sub,path,{body,key=randomUUID(),overrides={},headers={},binary=false}={}){
-  const actor={...claims(sub),...overrides};
-  const result=await fetch(serverOrigin+'/api/teaching/v1'+path,{
+ const requestFor=(port,origin,iss)=>async(sub,path,{body,key=randomUUID(),overrides={},headers={},binary=false}={})=>{
+  const actor={...claims(sub),iss,...overrides};
+  const result=await fetch('http://127.0.0.1:'+port+'/api/teaching/v1'+path,{
    method:body===undefined?'GET':'POST',
-   headers:{origin:appOrigin,authorization:'Bearer '+token(actor),
+   headers:{origin,authorization:'Bearer '+token(actor),
     'x-teaching-actor':encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])),
     ...(body===undefined?{}:{'content-type':'application/json','idempotency-key':key}),...headers},
    body:body===undefined?undefined:JSON.stringify(body),
@@ -95,8 +95,8 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
   if(result.status===304)return {...response,headers:result.headers,data:null};
   if(binary&&result.ok)return {...response,headers:result.headers,data:Buffer.from(await result.arrayBuffer())};
   return {...response,data:await result.json()};
- }
+ };
  async function restart(){await stop();await start()}
- return {origin,login,request,restart,pool,courseId,otherCourseId,env,
+ return {origin,login,request:requestFor(port,appOrigin,issuer),requestFor,restart,pool,courseId,otherCourseId,env,
   authorization:(sub,overrides={})=>'Bearer '+token({...claims(sub),...overrides})};
 }
