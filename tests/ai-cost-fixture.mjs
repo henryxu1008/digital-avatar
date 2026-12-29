@@ -55,9 +55,14 @@ export function singleDispatch(send){
  };
 }
 
-export async function verifyCost(t,send,record=()=>{}){
+export async function verifyCost(t,send,record=()=>{},pilot){
  const {pool,connectionString}=await teachingDatabase(t);
  await migrate(pool);
+ const config={...env,...pilot,TEACHING_DATABASE_URL:connectionString};
+ if(pilot){
+  const {initializePilotDatabase}=await import('../server/pilot-isolation.mjs');
+  await initializePilotDatabase(config,pool);
+ }
  const db=await teachingTestWallet(t);
  const iss=env.SKILL_SESSION_ISSUER,sub='S001',wallet='wallet:units:'+sub;
  const initial=1000000;
@@ -73,7 +78,7 @@ export async function verifyCost(t,send,record=()=>{}){
    throw Error('Simulated disconnect after Redis commit');
   return result;
  };
- const make=()=>createSkillGateway({env:{...env,TEACHING_DATABASE_URL:connectionString},redis,teachingPool:()=>pool,
+ const make=()=>createSkillGateway({env:config,redis,teachingPool:()=>pool,
   fetcher:async(url,options)=>{
    attempts++;
    try{
@@ -185,4 +190,5 @@ export async function verifyCost(t,send,record=()=>{}){
   beforeUnits:initial,afterUnits:initial-units,returnedUnits:dispatch.holdUnits-units,
   releasedNanoUSD:dispatch.reserve-estimatedNanoUSD,remainingNanoUSD:cap-estimatedNanoUSD,
   decision:'confirmed',replayStatus:replay.status,blockedBeforeAndAfter:2,invoiceNanoUSD:null});
+ return {pool,connectionString};
 }

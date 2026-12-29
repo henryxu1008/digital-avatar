@@ -71,6 +71,10 @@ async function recovery(){
  }finally{await old.end()}
 }
 try{
+ if(command==='roster'||command==='ai-limit'){
+  const {verifyPilotDatabase}=await import('../pilot-isolation.mjs');
+  await verifyPilotDatabase(process.env,pool);
+ }
  if(command==='migrate'){
   await upgrade();
   console.log('Teaching schema is up to date.');
@@ -101,11 +105,20 @@ try{
    }catch{throw Error('AI limit update failed. Check the rule file and database configuration.')}
   }else{
    try{
-    const {values}=parseArgs({args:process.argv.slice(3),options:{
+    const {values,tokens}=parseArgs({args:process.argv.slice(3),tokens:true,options:{
      days:{type:'string'},exceptions:{type:'boolean'},budgets:{type:'boolean'},
-     statement:{type:'string'},project:{type:'string'},'utc-day':{type:'string'}
+     statement:{type:'string'},project:{type:'string'},'utc-day':{type:'string'},
+     'openai-api':{type:'boolean'},'openai-export':{type:'string'}
     }});
-    if(values.statement!==undefined||values.project!==undefined||values['utc-day']!==undefined){
+    if(tokens.length!==Object.keys(values).length)throw Error('Duplicate option');
+    if(values['openai-api']||values['openai-export']!==undefined){
+     if(!values.project||!values['utc-day']||Object.keys(values).length!==3||
+        !(values['openai-api']||values['openai-export']))throw Error('Incomplete provider scope');
+     const {reconcileOpenAI}=await import('./openai-report.ts');
+     const result=await reconcileOpenAI(pool,process.env,values.project,values['utc-day'],values['openai-export']);
+     console.log(JSON.stringify(result,null,2));
+     if(!result.totalsMatch)process.exitCode=2;
+    }else if(values.statement!==undefined||values.project!==undefined||values['utc-day']!==undefined){
      if(!values.statement||!values.project||!values['utc-day']||Object.keys(values).length!==3)
       throw Error('Incomplete statement scope');
      const {compareOpenAIStatement}=await import('./ai-statement.ts');
@@ -123,7 +136,7 @@ try{
       days:Number(values.days??7),exceptions:values.exceptions
      }),null,2));
     }
-   }catch{throw Error('AI report failed. Check database configuration and use [--days 1..365] [--exceptions], --budgets or --statement <file> --project <id> --utc-day YYYY-MM-DD.')}
+   }catch{throw Error('AI report failed. Check database configuration and use [--days 1..365] [--exceptions], --budgets or (--statement <file> | --openai-export <dir> | --openai-api) --project <id> --utc-day YYYY-MM-DD.')}
   }
  }else if(command==='roster'&&path){
   const data=JSON.parse(await readFile(path,'utf8'));

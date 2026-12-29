@@ -2,6 +2,7 @@ import {StringDecoder} from 'node:string_decoder';
 import {pythonSetup,pythonCollect,nodeSetup,nodeCollect,parseOutput} from './execution-output.mjs';
 import {executionService} from './execution-store.mjs';
 import {parseExecutionConfig} from './deployment-config.mjs';
+import {executionSite,verifyPilotFiles} from './pilot-isolation.mjs';
 import http from 'node:http';
 import {spawn,execFile} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -86,6 +87,7 @@ export function createSkillExecutionHandler(options={}){
 }
 export function createExecutionServer(options={},inspect=promisify(execFile)){
  const handler=createSkillExecutionHandler(options);
+ const site=options.pilot&&executionSite(options.pilot);
  let checking;
  async function probe(){
   const images=handler.readyImages();
@@ -105,6 +107,17 @@ export function createExecutionServer(options={},inspect=promisify(execFile)){
   return checking;
  }
  const server=http.createServer(async(req,res)=>{
+  if(site){
+   try{
+    handler.verifySchool();
+    if(req.url==='/healthz'||req.url==='/readyz')res.setHeader('x-pilot-site',site);
+    else if(req.headers['x-pilot-site']!==site||req.headers.host!==new URL(options.pilot.origin).host){
+     res.writeHead(403);res.end();return;
+    }
+   }catch{
+    if(req.url!=='/healthz'){res.writeHead(503);res.end();return}
+   }
+  }
   if(req.url!=='/healthz'&&req.url!=='/readyz')return handler(req,res);
   res.setHeader('Cache-Control','no-store');
   if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{Allow:'GET, HEAD'});res.end();return}
@@ -118,6 +131,7 @@ export function createExecutionServer(options={},inspect=promisify(execFile)){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const {port,options}=parseExecutionConfig(process.env);
+ verifyPilotFiles(process.env,'execution');
  process.umask(0o077);
  createExecutionServer(options).listen(port,'127.0.0.1',()=>console.log('技能执行服务已监听本机端口 '+port));
 }

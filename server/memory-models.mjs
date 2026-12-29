@@ -24,6 +24,9 @@ export function memoryModels({credential,callModel,timeoutMs,env,fetcher,onModel
    if(result.text.includes(token))fail(502,'模型返回敏感信息');
    return result.text;
   }
+  // Embeddings and reranking have no matching standard-text reservation or
+  // completion usage bucket in the single-school profile.
+  if(env.PILOT_ISOLATION==='true'&&p.name==='OpenAI')fail(503,'OpenAI 记忆向量与重排序尚未纳入试点核账。');
   const vector=kind==='vector';
   const result=await meterService(p.name,model,async request=>{
    try{

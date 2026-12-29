@@ -47,7 +47,7 @@ export async function setLimit(pool:Pool,iss:string,rule:unknown):Promise<void>{
 }
 
 type CallScope={
- iss:string;accountKey?:string;courseId?:number;provider:string;model:string;reserveNanoUSD?:number;
+ iss:string;accountKey?:string;courseId?:number;provider:string;model:string;reserveNanoUSD?:number;projectId?:string;
 };
 const localProviders=['local-compatible','ollama'];
 export class LimitExceeded extends TeachingError{
@@ -95,6 +95,15 @@ function policyTotals(forCall:boolean){
 export async function admitCall(client:PoolClient,scope:CallScope):Promise<void>{
  const {iss,accountKey,courseId,model,provider,reserveNanoUSD}=scope;
  await lockLimits(client,iss);
+ // An isolated OpenAI project needs a finite budget before its first dispatch.
+ // This check and the regular admission share the rule-update lock.
+ if(scope.projectId){
+  const binding=await client.query(`SELECT 1 FROM pilot.binding b
+   JOIN teaching.ai_limits l ON l.iss=b.issuer AND l.scope='school' AND l.subject='*'
+   WHERE b.issuer=$1 AND b.project_id=$2 AND l.daily_nano_usd IS NOT NULL AND l.concurrency IS NOT NULL`,
+   [iss,scope.projectId]);
+  if(binding.rowCount!==1)throw new LimitExceeded('school/pilot_policy');
+ }
  // A local call costs zero. A paid call with no reliable bound must stay NULL.
  const reserve=localProviders.includes(provider)?0:
   reserveNanoUSD!==undefined&&Number.isSafeInteger(reserveNanoUSD)&&reserveNanoUSD>0?reserveNanoUSD:null;

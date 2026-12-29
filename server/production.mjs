@@ -1,5 +1,6 @@
 import {serveSkillGateway} from './chat-stream.mjs';
-import {parseExecutionUrl,parseWebConfig} from './deployment-config.mjs';
+import {parseExecutionUrl,parseWebConfig,pilotIdentity} from './deployment-config.mjs';
+import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
 import {readBuildMode} from './build-profile.mjs';
 import {webReadiness} from './readiness.mjs';
 import {recoveryLog} from './teaching/recovery-log.ts';
@@ -40,6 +41,9 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
  '.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.woff2':'font/woff2','.ico':'image/x-icon','.pdf':'application/pdf'};
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
 export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
+ const pilot=pilotIdentity(env,{service:true});
+ const site=pilot&&executionSite({...pilot,key:env.PILOT_BINDING_KEY});
+ if(pilot)redis??=pilotRedis(env);
  const execution=env.SKILL_EXECUTION_URL?parseExecutionUrl(env.SKILL_EXECUTION_URL):undefined;
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  let teaching;
@@ -62,9 +66,18 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  }:undefined;
  const bootstrap=recoveryLog('teaching');
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
-  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck))
+  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck,
+   pilot?client=>verifyPilotDatabase(env,client):undefined))
   .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
  const teachingPool=async()=>(await teachingService()).accountingPool();
+ // Share only simultaneous checks. A failed binding must also stop the
+ // background drains when this factory runs without the CLI entry point.
+ let verifying;
+ async function checkPilot(){
+  parseWebConfig(env,await readBuildMode(dist,true));
+  await pilotStores(env,{pool:await teachingPool(),redis,ready:false});
+ }
+ const isolated=()=>verifying??=checkPilot().then(()=>true,()=>false).finally(()=>{verifying=undefined});
  const gateway=providedGateway??createSkillGateway({env,redis,teachingPool});
  const ready=webReadiness({env,dist,redis,teachingService});
  let chat;
@@ -77,10 +90,11 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   (await teachingService()).assignmentReview(actor,target):undefined;
  const enableStudio=env.STUDIO_BATCH_ENABLED==='true';
  if(enableStudio&&(!teachingWallet||!gateway.studioStep))throw Error('Studio 后台生成需要教学数据库、平台会话和积分网关。');
+ const studioStep=pilot&&enableStudio?pilotStudioStep(isolated,gateway.studioStep):gateway.studioStep;
  const studio=async()=>{
   const service=await teachingService();
   if(!server.listening)throw Error('Teaching service closed');
-  return service.studio(teachingWallet.issuer,gateway.studioStep,Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
+  return service.studio(teachingWallet.issuer,studioStep,Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
  };
  const studioBatch=enableStudio?async(actor,b,watch)=>(await studio()).handle(actor,b,watch):undefined;
  const ops=createOperations(env);
@@ -99,6 +113,11 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
     }
     const ok=url.pathname==='/healthz'||await ready();
     return json(res,ok?200:503,{status:ok?'ok':'unavailable'});
+   }
+   if(pilot){
+    if(req.headers.host!==new URL(publicOrigin).host||req.headers.origin&&req.headers.origin!==publicOrigin)
+     return json(res,403,{error:'试点站点来源不匹配。'});
+    if(url.pathname.startsWith('/api/')&&!await isolated())return json(res,503,{error:'试点隔离校验未通过。'});
    }
    if(url.pathname.startsWith('/api/teaching/v1/')){
     if(!env.TEACHING_DATABASE_URL)return json(res,503,{error:'尚未配置远程教学服务。'});
@@ -214,7 +233,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    if(url.pathname.startsWith('/api/learning-execution/')){
     if(!execution)return json(res,503,{error:'执行服务尚未配置'});
     const upstream=http.request(execution,{path:req.url,method:req.method,
-     headers:{...req.headers,host:new URL(publicOrigin).host},timeout:15000},response=>{
+     headers:{...req.headers,host:new URL(publicOrigin).host,...(pilot?{'x-pilot-site':site}:{})},timeout:15000},response=>{
       res.writeHead(response.statusCode||502,response.headers);response.pipe(res);
      });
     upstream.on('timeout',()=>upstream.destroy(Error('timeout')));
@@ -242,8 +261,9 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  });
  // Each drain owns its single-flight promise and records failures at the
  // dependency boundary. Keep independent recoveries running during outages.
- const recoverTeaching=()=>{
+ const recoverTeaching=async()=>{
   if(!teachingWallet||!server.listening)return;
+  if(pilot&&(!await isolated()||!server.listening))return;
   void Promise.allSettled([
    courseChat().then(service=>service.drain()),
    teachingService().then(service=>service.recoverRewards()),
@@ -254,7 +274,8 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  if(!providedGateway)server.once('close',()=>gateway.close().catch(()=>console.error('Skill gateway shutdown failed')));
  // A transient connection failure on startup must not strand already
  // admitted batches until a browser happens to visit the application.
- const recoverStudio=()=>{
+ const recoverStudio=async()=>{
+  if(pilot&&enableStudio&&!await isolated())return;
   if(enableStudio&&server.listening)void studio().then(service=>service.monitor()).catch(()=>{});
  };
  server.once('listening',recoverStudio);
@@ -268,6 +289,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const {host,port}=parseWebConfig(process.env,await readBuildMode(root));
+ const {host,port}=parseWebConfig(process.env,await readBuildMode(root,process.env.PILOT_ISOLATION==='true'));
+ await pilotStores(process.env);
  createProductionServer().listen(port,host,()=>console.log('平台服务已监听 '+host+':'+port));
 }

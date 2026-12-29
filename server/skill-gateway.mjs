@@ -2,6 +2,9 @@ import {courseAnswerFallback} from '../shared/homework-tutor.ts';
 import {standardTextModel} from './teaching/studio-cost.ts';
 import {currentAIMeter,gatewayAccounting,partialAccounting,meteredWallet,mediaInvocation,mediaJobSeconds,mediaPoll,meterService} from './ai-accounting.mjs';
 import {courseAnswerFormat,readOpenAIStream} from './openai-stream.mjs';
+import {openAIProject,openAIReceipt} from './openai-project.mjs';
+import {redisClient} from './redis-client.mjs';
+export {redisClient};
 import {createChatStreams,chatRequest,pending} from './chat-stream.mjs';
 import {enforceServerSafety} from './content-safety.mjs';
 import {studioResponse,studioReferenceIssue} from './studio-response.mjs';
@@ -139,15 +142,6 @@ function decrypt(value,env,aad){
  const [iv,tag,data]=value.split('.').map(x=>Buffer.from(x,'base64'));
  const cipher=createDecipheriv('aes-256-gcm',key(env),iv);cipher.setAuthTag(tag);if(aad)cipher.setAAD(Buffer.from(aad));
  return Buffer.concat([cipher.update(data),cipher.final()]).toString('utf8');
-}
-export function redisClient(env,fetcher=fetch){
- if(!env.SKILL_REDIS_URL||!env.SKILL_REDIS_TOKEN)throw fail(503,'账户积分服务尚未配置。');
- const url=new URL(env.SKILL_REDIS_URL);
- if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw fail(503,'积分服务地址无效。');
- return async (command,timeoutMs=10000)=>{
-  const res=await fetcher(url,{method:'POST',headers:{Authorization:'Bearer '+env.SKILL_REDIS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(timeoutMs)});
-  const data=await res.json();if(!res.ok||data.error)throw fail(503,'账户积分服务暂时不可用。');return data.result;
- };
 }
 function validRate(v){return typeof v==='string'&&/^\d{1,4}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0}
 // Older local configurations used a DashScope path that does not expose
@@ -813,7 +807,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
      if(!latest||JSON.parse(latest).revision!==config.revision)throw fail(409,'课程 AI 配置已更新，本次不再复核。');
      const {reviewStudio}=await import('./studio-review.mjs');
      reviewCode=await reviewStudio({item,prior:topics.prior,fetcher,credential:decrypt(config.secret,env),
-      meter,timeout:Math.min(deadline,now+160000)-Date.now()});
+      meter,env,timeout:Math.min(deadline,now+160000)-Date.now()});
      if(reviewCode==='cross-batch-topic')rejection=reviewCode;
     }
     if(rejection==='cross-batch-exact'||rejection==='cross-batch-topic')
@@ -1464,6 +1458,10 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
  }
  let res,b;
  const host=new URL(url).hostname;
+ const projectId=isOpenAI(c)?openAIProject(env,meter):undefined;
+ if(env.PILOT_ISOLATION==='true'&&host==='api.openai.com'&&!projectId)
+  throw fail(503,'试点 OpenAI 请求需要受管官方模型配置。');
+ if(projectId)headers['OpenAI-Project']=projectId;
  const payload=JSON.stringify(body);
  options.stream?.signal.throwIfAborted();
  if(meter){
@@ -1471,7 +1469,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
   const remote=['local-compatible','ollama'].includes(c.kind)&&!['localhost','127.0.0.1','[::1]'].includes(host);
   const callId=await meter.start({model:c.model,provider:remote?'remote-compatible':isOpenAI(c)?'openai':known?.name||c.kind,
    phase:options.stage?.endsWith('-repair')?'repair':options.stage?.endsWith('-continuation')?'continuation':'generation',
-   payloadBytes:Buffer.byteLength(payload),maxOutputTokens,timeoutMs});
+   payloadBytes:Buffer.byteLength(payload),maxOutputTokens,timeoutMs,...(projectId?{projectId}:{})});
   // OpenAI can use this random per-call ID to investigate missing replies.
   if(isOpenAI(c))headers['X-Client-Request-Id']=callId;
  }
@@ -1506,6 +1504,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
    throw fail(502,timedOut?'模型服务请求超时，'+Math.round(timeoutMs/1000)+' 秒内未完成响应，请稍后重试，本次不扣平台积分。':'模型服务连接失败，请检查服务端网络和供应商地址，本次不扣平台积分。');
   }
   observation.status=res.status;
+  if(isOpenAI(c))Object.assign(observation,openAIReceipt(res,key));
   observation.outcome=res.ok?'invalid-response':'http-error';
   console.info('[model-gateway] response received',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation',status:res.status,elapsedMs:Date.now()-startedAt}));
   const httpError=()=>fail(502,'模型服务请求失败（HTTP '+res.status+'）。');

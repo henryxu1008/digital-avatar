@@ -5,16 +5,54 @@
 ## 启用与权限
 
 1. 按[教学库恢复流程](teaching-recovery.md)暂停写入和付费派发，在同一恢复点备份 PostgreSQL、Redis 钱包、回执和队列。保留旧版程序、配置与规则文件。
-2. 在受信任的服务端配置 `TEACHING_DATABASE_URL` 和本校 `SKILL_SESSION_ISSUER`。新库运行 `npm run teaching:migrate`，已有库按恢复流程升级候选库。确认[迁移 021](../server/teaching/migrations/021_ai_accounting.sql)已生效，再切换网关和工作进程。
+2. 在受信任的服务端配置 `TEACHING_DATABASE_URL` 和本校 `SKILL_SESSION_ISSUER`。新库运行 `npm run teaching:migrate`，已有库按恢复流程升级候选库。确认[迁移 021](../server/teaching/migrations/021_ai_accounting.sql)和[迁移 022](../server/teaching/migrations/022_provider_evidence.sql)均已生效，再切换网关和工作进程。
 3. 统计和异常报表账号只读 `teaching` 下的 `studio_provider_calls`、`ai_settlements` 和 `ai_denials`。查看预算另需读取 `ai_limits`。规则维护账号需读写 `teaching.ai_limits`。命令仅操作当前签发方的数据。限制数据库凭据、规则文件和异常明细的访问，避免将其提交到仓库。
 
 [统一计量](../server/ai-accounting.mjs)在配置 `TEACHING_DATABASE_URL` 后启用。运行账号需要读取上述四张表，并能插入和更新调用与结算、插入拒绝记录。只读检查会验证这些权限。缺少计量表或无法登记时会停止派发。未配置教学库的独立网关沿用原流程。
 
 覆盖后台 Studio、教学和通用聊天、技能、供应商对话、记忆模型、受管语音与媒体、数字人声音生成。浏览器直连、本地独立模型桥、自带密钥的 Grsai 代理不经过这套计量。旧 Studio 记录可参与学校、模型和课程汇总，缺少账号摘要的记录无法追溯到个人。升级前已暂存的回复和媒体任务没有调用编号，恢复时沿用原回执，不补造历史用量。
 
+## 试点项目的独立日账核对
+
+[迁移 022](../server/teaching/migrations/022_provider_evidence.sql)保留历史账本，在后续派发时记录项目和供应商响应编号。旧调用的未知归属保持为空。升级前先按[恢复流程](teaching-recovery.md)准备旧版本和配套恢复点，旧版不能直接连接 022 库。未绑定的存量环境不得自动登记为试点学校。
+
+### 付费入口
+
+按[单校部署隔离](pilot-isolation.md)登记受校方管理的专用 OpenAI 项目。平台服务仅持有项目级调用凭据。启用试点后，未配置项目、没有计量上下文或学校缺少金额与并发上限时，平台拒绝新的受管 OpenAI 文本派发。额度规则维护与教务导入命令也会核对数据库归属，须有读取学校签发方和本校绑定的权限。课程、账号限额仍按[预算策略](ai-production-budgets.md)另行核准。
+
+网关和 Studio 复核统一发送 [OpenAI-Project 及请求追踪头](https://developers.openai.com/api/reference/overview/)。异常报表的 `call_ids` 与 `provider_request_ids` 依次对应。超时或没有有效响应编号时保留空值。试点未纳入 OpenAI 向量和重排序收费，禁止通过这些路径派发。其他供应商和浏览器直连仍需单独核实，未核准的付费入口应保持关闭。
+
+### 独立报表账号
+
+使用单独的对账进程和只读数据库账号。由学校登记台账提供 `PILOT_SCHOOL_ID`、`SKILL_SESSION_ISSUER`、`PLATFORM_ORIGIN`、项目编号和已结束的 UTC 日期。报表进程不需要平台签名材料、钱包令牌、模型调用密钥或学校绑定密钥。所需 PostgreSQL 权限除连接目标数据库外如下。示例角色需预先创建。
+
+```sql
+GRANT USAGE ON SCHEMA teaching,pilot TO daily_auditor;
+GRANT SELECT(school_id,issuer,origin,project_id) ON pilot.binding TO daily_auditor;
+GRANT SELECT(iss,provider,model,price_version,provider_project_id,provider_request_id,http_status,
+ input_tokens,cached_tokens,output_tokens,cost_nano_usd,pricing,responded_at,started_at,outcome,lease_until)
+ ON teaching.studio_provider_calls TO daily_auditor;
+```
+
+以下两种方式均要求项目、签发方、站点和学校编号与已登记信息一致。
+
+```sh
+npm run ai:report -- --openai-export /private/day --project proj_sample --utc-day 2026-04-01
+npm run ai:report -- --openai-api --project proj_sample --utc-day 2026-04-01
+```
+
+- 离线方式只读取目录内的 `usage.json` 和 `costs.json`，须为未经改写的两个 API 响应。保留原始来源、导出时间与 SHA-256，审核账号无需供应商密钥。
+- 联网方式须由授权人员在独立对账进程临时注入 `OPENAI_ADMIN_KEY`。禁止在平台、执行服务和浏览器设置该凭据。命令通过已锁定版本的官方 SDK 各读取一次[用量](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/completions/)和[费用](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage/methods/costs)，只允许官方地址，不重试、不跟随重定向、不调用模型。
+
+两个查询均使用一个项目、UTC 零点至次日零点的左闭右开区间，`bucket_width=1d`，`limit=1`。用量按 `project_id,model,service_tier,batch` 分组，费用仅按 `project_id` 分组。支持标准档非批处理文本、明确快照和完整的项目美元总额。账单需要分页、有其他分项或调整、费用精度超出十亿分之一美元时，请转人工核查。计入缓存的输入和输出中的推理部分不再重复相加。
+
+退出 0 表示输入的数字相符，1 表示输入、范围或服务无法核实，2 表示金额、用量、派发项目或请求凭证存在差异。独立核账会检查本库中同一项目出现在其他签发方、当日请求号在同校或同项目跨日重复的情况。大库先在只读副本评估扫描开销。仅直连读取时 `sourceVerified` 为真。绑定核对只证明登记信息与本库账本匹配，无法证明项目独占。
+
+供应商汇总没有逐笔请求映射，`requestLevelVerified` 和 `paymentVerified` 均保留为 false。即使总额相符，其他收费与优惠也可能恰好相抵。放行前由财务另取费用明细，按项目和 `line_item` 逐项核实调整、抵扣、结单和实际扣款。遇到报表延迟须待供应商数据入齐再核对。
+
 ## 供应商日账核对
 
-此命令只读教学库，不连接 OpenAI，不读取密钥，也不改变积分、预算或核账状态。运行账号只需目标库连接权限、`teaching` 的 USAGE 和 `studio_provider_calls` 的 SELECT。可在隔离恢复库上核对。跨日检测可能读取较早的账本记录，大库先用副本评估开销。
+原有 `--statement` 适用于人工整理的汇总表和历史估价复核。此命令只读教学库，不连接 OpenAI，不读取供应商密钥，也不改变积分、预算或核账状态。旧记录可按数字比较，已明确记录在其他项目的派发会阻止一致判定。跨日检测可能读取较早的账本记录，大库先用副本评估开销。
 
 1. 由财务或运维独立核实学校、项目和密钥的历史归属。021 的普通调用记录没有项目编号，须确认该校所有受管 OpenAI 调用只使用该项目，项目也没有其他调用者。共用项目、跨校共用凭据、服务档位不明或导出不全时，保留原件并转人工核账。
 2. 从[供应商用量和费用页面](https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs)取得同一项目、完整 UTC 自然日的用量和费用。等数据入齐，保留导出范围、原件及其摘要。每日按确切模型快照合并各接口和各阶段的请求、输入、缓存输入、输出。缓存已包含在输入里，推理已包含在输出里。金额用整个项目当日的美元金额，不能用平台估价或钱包积分反填。

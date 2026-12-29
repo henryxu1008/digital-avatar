@@ -78,7 +78,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
  log=recoveryLog('studio'),lifetime?:AbortSignal){
  // An old queue schema alone cannot support supplier accounting. Refuse
  // admission before reserving credits or consuming pending jobs.
- await pool.query('SELECT call_id,account_key,lease_until FROM teaching.studio_provider_calls LIMIT 0');
+ await pool.query('SELECT call_id,account_key,lease_until,provider_project_id,provider_request_id FROM teaching.studio_provider_calls LIMIT 0');
  await pool.query('SELECT batch_key FROM teaching.studio_batches LIMIT 0');
  if(review&&!(await pool.query("SELECT 1 FROM teaching.migrations WHERE filename='012_studio_review.sql'")).rowCount)
   throw Error('Studio review requires the provider review migration');

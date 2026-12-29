@@ -1,5 +1,5 @@
 import {getRequestListener} from '@hono/node-server';
-import {Pool} from 'pg';
+import {Pool,type ClientBase} from 'pg';
 import {createTeachingApp} from './api.ts';
 import {teachingDatabaseReady} from './db.ts';
 import type {PublicationPolicy} from './library-graph.ts';
@@ -41,8 +41,9 @@ export function accountingRecovery(pool:Pool,{issuer,redis}:Wallet){
  return {drain:()=>running??=recover().finally(()=>{running=undefined}),idle:()=>running};
 }
 
-export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy){
- const pool=new Pool({connectionString,max:10,connectionTimeoutMillis:5000,statement_timeout:15000});
+export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy,
+ onConnect?:(client:ClientBase)=>Promise<void>){
+ const pool=new Pool({connectionString,max:10,connectionTimeoutMillis:5000,statement_timeout:15000,onConnect});
  const database=recoveryLog('teaching'),studioLog=recoveryLog('studio');
  pool.on('error',error=>database.failure('postgres',error));
  pool.on('connect',()=>database.success({}));

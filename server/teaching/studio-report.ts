@@ -72,7 +72,7 @@ export async function studioCalls(pool:Pool,issuer:string,batchKey:string){
 const period=`BETWEEN now()-$2::int*interval '24 hours' AND now()`;
 const blocked=`SELECT count(*)::int FROM teaching.ai_denials WHERE iss=$1 AND created_at ${period}`;
 const recentCalls=`
- SELECT c.channel,c.provider,c.model,c.call_id,c.invocation_id,c.phase,c.started_at,c.outcome,
+ SELECT c.channel,c.provider,c.model,c.call_id,c.invocation_id,c.phase,c.started_at,c.outcome,c.provider_request_id,
   c.input_tokens,c.output_tokens,c.cached_tokens,c.reasoning_tokens,c.pricing,c.price_version,
   c.cost_nano_usd,c.reserve_nano_usd,s.state,s.units,s.created_at,s.updated_at,
   c.outcome='dispatched' AND (c.lease_until>now()) IS TRUE AS active,
@@ -159,6 +159,7 @@ const exceptions=`
  SELECT invocation_id,(array_agg(channel ORDER BY phase='review',started_at,call_id))[1] AS channel,
   state,units,created_at,updated_at,min(started_at) AS started_at,
   array_agg(call_id ORDER BY started_at,call_id) AS call_ids,
+  array_agg(provider_request_id ORDER BY started_at,call_id) AS provider_request_ids,
   array_agg(DISTINCT provider) AS providers,array_agg(DISTINCT model) AS models,
   count(*)::int AS attempts,${inFlight},
   bool_or(unconfirmed) AS unconfirmed,

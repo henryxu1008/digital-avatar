@@ -1,6 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {jsonBody} from './http-body.mjs';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync,lstatSync} from 'node:fs';
+import {executionBinding,checkSQLite} from './pilot-isolation.mjs';
 import {dirname} from 'node:path';
 import {randomUUID,createHash,timingSafeEqual} from 'node:crypto';
 import {types} from './execution-output.mjs';
@@ -13,9 +14,14 @@ const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
 const initial={quota:100,parallel:2,days:7,space:128,max:4,extensions:[...types.keys()]};
 const selector='id,taskId,owner,name,size,mime,sha256,expires,trashed';
 const taskColumns='id,owner,backend,createdAt,finishedAt,status,error';
-function open(filename,now){
- if(filename!==':memory:')mkdirSync(dirname(filename),{recursive:true,mode:0o700});
+function open(filename,now,tag){
+ if(tag){
+  const info=lstatSync(filename,{throwIfNoEntry:false});
+  if(!info?.isFile()||info.nlink!==1)throw Error('试点 SKILL_EXECUTION_DB 必须已绑定');
+ }else if(filename!==':memory:')mkdirSync(dirname(filename),{recursive:true,mode:0o700});
  const db=new DatabaseSync(filename);
+ // Check the actual handle before schema changes or marking interrupted jobs.
+ if(tag)try{checkSQLite(db,tag)}catch{db.close();throw Error('试点 SKILL_EXECUTION_DB 绑定不匹配')}
  db.exec(`
   PRAGMA foreign_keys=ON;
   CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,owner TEXT,backend TEXT,createdAt TEXT,finishedAt TEXT,status TEXT,
@@ -34,10 +40,11 @@ function open(filename,now){
  db.prepare("UPDATE tasks SET status='失败',error='执行服务重启，任务中断',finishedAt=? WHERE finishedAt IS NULL").run(new Date(now()).toISOString());
  return db;
 }
-export function executionService({tokens={},admins=[],images={},browserImage='',filename=':memory:',runner,now=Date.now}){
+export function executionService({tokens={},admins=[],images={},browserImage='',filename=':memory:',runner,now=Date.now,pilot}){
  const catalog=executionCatalog({tokens,admins,images,browserImage});
  const principals=Object.entries(tokens).map(([id,t])=>({id,digest:hash(t)}));
- const db=open(filename,now),active=new Map();
+ const tag=executionBinding({pilot,tokens,admins});
+ const db=open(filename,now,tag),active=new Map();
  const all=(sql,...args)=>db.prepare(sql).all(...args),one=(sql,...args)=>db.prepare(sql).get(...args),run=(sql,...args)=>db.prepare(sql).run(...args);
  const audit=(actor,action,target)=>run('INSERT INTO history(actor,action,target,time) VALUES(?,?,?,?)',actor,action,target,now());
  const read=(key,fallback)=>JSON.parse(one('SELECT v FROM config WHERE k=?',key)?.v||'null')??fallback;
@@ -208,6 +215,7 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
   }catch(e){if(!res.headersSent)return reply(e.status||500,{error:e.status?e.message:'执行服务暂不可用'});res.destroy()}
  }
  const cleanup=setInterval(()=>{try{prune()}catch{console.error('执行服务定期清理失败')}},3600000).unref();
+ handle.verifySchool=()=>{if(tag)checkSQLite(db,tag)};
  handle.readyImages=()=>{
   one('SELECT 1 FROM tasks LIMIT 1');
   // Use the same persisted selection and allowlist as submit(), including

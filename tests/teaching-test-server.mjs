@@ -1,6 +1,7 @@
 import {fork} from 'node:child_process';
 import {once} from 'node:events';
-import {randomUUID,createHmac} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
+import {teachingTestClient} from './teaching-test-client.mjs';
 import {teachingDatabase} from './teaching-postgres.mjs';
 import {seedTeaching,teachingSnapshot} from './teaching-fixture.ts';
 import {migrate} from '../server/teaching/db.ts';
@@ -67,36 +68,7 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
   await vite.listen();
  }
  const origin=browser?browserOrigin:serverOrigin;
- function claims(sub){
-  const admin=experiments&&sub==='A001';
-  return {iss:issuer,aud:audience,sub,role:admin?'管理端':sub.startsWith('T')?'教师端':'学生端',
-   ...(admin?{permissions:['experiments:manage','experiments:finalize']}:{}),
-   courseIds:[courseId,otherCourseId],exp:Math.floor(Date.now()/1000)+3600};
- }
- function token(actor){
-  const encode=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
-  const value=encode({alg:'HS256'})+'.'+encode(actor);
-  return value+'.'+createHmac('sha256',secret).update(value).digest('base64url');
- }
- async function login(context,sub,overrides={}){
-  const actor={...claims(sub),...overrides};
-  await context.addCookies([{url:origin,name:'skill_session',value:token(actor),httpOnly:true,sameSite:'Strict'}]);
- }
- const requestFor=(port,origin,iss)=>async(sub,path,{body,key=randomUUID(),overrides={},headers={},binary=false}={})=>{
-  const actor={...claims(sub),iss,...overrides};
-  const result=await fetch('http://127.0.0.1:'+port+'/api/teaching/v1'+path,{
-   method:body===undefined?'GET':'POST',
-   headers:{origin,authorization:'Bearer '+token(actor),
-    'x-teaching-actor':encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])),
-    ...(body===undefined?{}:{'content-type':'application/json','idempotency-key':key}),...headers},
-   body:body===undefined?undefined:JSON.stringify(body),
-  });
-  const response={status:result.status,cache:result.headers.get('cache-control')};
-  if(result.status===304)return {...response,headers:result.headers,data:null};
-  if(binary&&result.ok)return {...response,headers:result.headers,data:Buffer.from(await result.arrayBuffer())};
-  return {...response,data:await result.json()};
- };
+ const {login,requestFor,authorization}=teachingTestClient({courseId,otherCourseId,origin,env,experiments});
  async function restart(){await stop();await start()}
- return {origin,login,request:requestFor(port,appOrigin,issuer),requestFor,restart,pool,courseId,otherCourseId,env,
-  authorization:(sub,overrides={})=>'Bearer '+token({...claims(sub),...overrides})};
+ return {origin,login,request:requestFor(port,appOrigin,issuer),requestFor,restart,pool,courseId,otherCourseId,env,authorization};
 }

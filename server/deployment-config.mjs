@@ -1,4 +1,4 @@
-import {isAbsolute} from 'node:path';
+import {isAbsolute,resolve} from 'node:path';
 import {isIP} from 'node:net';
 
 // Deployment validation must not open a database, start a worker, or log the
@@ -36,6 +36,35 @@ export function parseCreditAutomation(env){
  if((token?.trim().length??0)<32||!file||!isAbsolute(file))
   throw Error('CREDIT_AUTOMATION_TOKEN 需要至少 32 字符，CREDIT_AUTOMATION_STATE 需要绝对文件路径');
  return {token,file};
+}
+
+export const pilotFiles=['MEMORY_DB','VOICE_DB','PAYMENT_DB','SERVICE_SHARING_DB','CONTENT_SAFETY_DB','CONTENT_PUBLICATION_DB'];
+export function pilotIdentity(env,{service=false}={}){
+ const enabled=env.PILOT_ISOLATION;
+ if(enabled!==undefined&&!['true','false'].includes(enabled))throw Error('PILOT_ISOLATION 必须为 true 或 false');
+ const {PILOT_SCHOOL_ID:schoolId,SKILL_SESSION_ISSUER:issuer,PLATFORM_ORIGIN:origin}=env;
+ const projectId=env.PILOT_OPENAI_PROJECT_ID||'';
+ if(enabled!=='true'){
+  if(schoolId||projectId||env.PILOT_BINDING_KEY)throw Error('试点参数需要明确启用 PILOT_ISOLATION=true');
+  return null;
+ }
+ if(service&&env.OPENAI_ADMIN_KEY)throw Error('试点服务禁止配置 OPENAI_ADMIN_KEY');
+ if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(schoolId||''))throw Error('PILOT_SCHOOL_ID 必须是稳定的学校编号');
+ const site=url(origin);
+ if(!site||site.protocol!=='https:'||origin!==site.origin||site.port==='0')throw Error('PLATFORM_ORIGIN 必须为规范的 HTTPS 来源');
+ if(!issuer||/[\s\x00-\x1f]/.test(issuer)||issuer.length>512)throw Error('SKILL_SESSION_ISSUER 必须为独立学校签发方');
+ if(projectId&&!/^proj_[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/.test(projectId))throw Error('PILOT_OPENAI_PROJECT_ID 必须为 proj_ 开头的项目编号');
+ if((env.PILOT_BINDING_KEY?.trim().length??0)<32||env.PILOT_BINDING_KEY!==env.PILOT_BINDING_KEY.trim())
+  throw Error('PILOT_BINDING_KEY 至少需要 32 字符随机密钥');
+ return {schoolId,issuer,origin,projectId};
+}
+function pilotProcess(env,secrets){
+ const unique=new Set();
+ for(const secret of [env.PILOT_BINDING_KEY,...secrets]){
+  if(!secret||secret!==secret.trim()||secret.length<32||unique.has(secret))
+   throw Error('试点各用途凭据必须独立，至少 32 字符，且不能含首尾空白');
+  unique.add(secret);
+ }
 }
 
 export function parseWebConfig(env,buildMode){
@@ -82,6 +111,27 @@ export function parseWebConfig(env,buildMode){
  let execution;
  try{execution=parseExecutionUrl(env.SKILL_EXECUTION_URL)}catch(e){errors.push(e.message)}
  if(errors.length)throw Error(errors.join('\n'));
+ if(pilotIdentity(env,{service:true})){
+  if(!teachingRequired||!['campus','remote'].includes(buildMode))throw Error('试点必须使用校园或远程教学构建');
+  const database=url(env.TEACHING_DATABASE_URL);
+  if(!database.username||!database.password||!database.hostname||
+   [...database.searchParams.keys()].some(key=>!['sslmode','sslrootcert','sslcert','sslkey'].includes(key)))
+   throw Error('试点 TEACHING_DATABASE_URL 需要显式独立数据库账号和口令，仅允许 TLS 连接选项');
+  if(redis.search)throw Error('试点 SKILL_REDIS_URL 不得携带查询参数');
+  for(const key of ['OTP_ALLOWED_ORIGINS','GRSAI_ALLOWED_ORIGINS'])
+   if(env[key]&&env[key]!==env.PLATFORM_ORIGIN)throw Error(key+' 只能指向本校站点');
+  if((env.UPSTASH_REDIS_REST_URL||env.UPSTASH_REDIS_REST_TOKEN)&&
+   (env.UPSTASH_REDIS_REST_URL!==env.SKILL_REDIS_URL||!env.UPSTASH_REDIS_REST_TOKEN))
+   throw Error('试点验证码限流必须使用本校已绑定的 Redis 地址和访问凭据');
+  pilotProcess(env,[env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,
+   ...(env.SERVICE_SHARING_DB?[env.SERVICE_SHARING_ENCRYPTION_KEY]:[])]);
+  if([env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,env.PILOT_BINDING_KEY].includes(decodeURIComponent(database.password)))
+   throw Error('试点数据库口令不得与平台凭据复用');
+  if(env.CREDIT_AUTOMATION_STATE)throw Error('试点尚不支持未绑定学校的 CREDIT_AUTOMATION_STATE');
+  const paths=pilotFiles.map(key=>env[key]).filter(Boolean);
+  if(paths.some(path=>!isAbsolute(path))||new Set(paths.map(path=>resolve(path))).size!==paths.length)
+   throw Error('试点 SQLite 必须使用独立的绝对路径');
+ }
  return {host,port:port(env.PORT,4310),publicOrigin:env.PLATFORM_ORIGIN,execution,teachingRequired};
 }
 
@@ -113,5 +163,11 @@ export function parseExecutionConfig(env){
   filename:env.SKILL_EXECUTION_DB||'./local-data/execution.sqlite'};
  executionCatalog(options);
  if(!Object.keys(options.tokens).length)throw Error('请配置 SKILL_EXECUTION_TOKENS');
+ const pilot=pilotIdentity(env,{service:true});
+ if(pilot){
+  pilotProcess(env,Object.values(options.tokens));
+  if(!isAbsolute(options.filename))throw Error('试点 SKILL_EXECUTION_DB 必须为独立绝对路径');
+  options.pilot={...pilot,key:env.PILOT_BINDING_KEY};
+ }
  return {port:port(env.PORT,4315),options};
 }

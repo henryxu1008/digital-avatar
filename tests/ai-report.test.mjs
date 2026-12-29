@@ -95,6 +95,7 @@ test('AI report counts attempts, reservations and wallet decisions independently
 
  const out=await cli(issuer,'ai-report','--days','1');
  assert.deepEqual(JSON.parse(out.stdout),report);
+ await pool.query("UPDATE teaching.studio_provider_calls SET provider_request_id='req_evidence_1' WHERE invocation_id=$1 AND phase='generation'",[pending]);
  const detail=await cli(issuer,'ai-report','--days','1','--exceptions');
  const exceptions=JSON.parse(detail.stdout).rows;
  assert.equal(exceptions.length,8);
@@ -102,6 +103,11 @@ test('AI report counts attempts, reservations and wallet decisions independently
  assert.equal(exceptions.find(r=>r.invocation_id===id).estimated_usd,'0.037000000');
  assert.equal(exceptions.find(r=>r.invocation_id===pending).state,'pending');
  assert.equal(exceptions.find(r=>r.invocation_id===pending).call_ids.length,2);
+ const disputed=exceptions.find(r=>r.invocation_id===pending);
+ const proofs=(await pool.query('SELECT call_id,provider_request_id FROM teaching.studio_provider_calls WHERE invocation_id=$1',[pending])).rows;
+ assert.ok(proofs.some(r=>r.provider_request_id==='req_evidence_1'));
+ assert.deepEqual(disputed.provider_request_ids,disputed.call_ids.map(id=>proofs.find(r=>r.call_id===id).provider_request_id));
+ assert.ok(!out.stdout.includes('provider_request_ids'));
  assert.ok(!exceptions.some(r=>r.invocation_id===free));
  for(const secret of [account,batch,request(id),'request_key','account_key','private-text','other-model',connectionString])
   assert.ok(!(out.stdout+detail.stdout).includes(secret));

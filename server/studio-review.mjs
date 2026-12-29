@@ -1,4 +1,5 @@
 import {OpenAIClassifier,buildClassificationTools} from 'autoevals';
+import {openAIProject,openAIReceipt} from './openai-project.mjs';
 import {z} from 'zod';
 
 export const studioJudge='gpt-5.4-2026-03-05';
@@ -53,28 +54,31 @@ export async function classifyStudio(item,prior,send){
 
 // This is one extra supplier request, never added to the student's token
 // totals. Any unavailable verdict stays visible. No new automatic requests.
-export async function reviewStudio({item,prior,fetcher,credential,meter,timeout}){
+export async function reviewStudio({item,prior,fetcher,credential,meter,timeout,env={}}){
  if(timeout<2000)return 'unavailable';
  const judge=meter.reviewer();
+ const projectId=openAIProject(env,judge);
  let outcome;
  try{
   outcome=await classifyStudio(item,prior,async payload=>{
    const body=JSON.stringify({...payload,service_tier:'default'}),timeoutMs=Math.min(timeout,reviewDeadline);
    const id=await judge.start({phase:'review',provider:'openai',model:studioJudge,
-    payloadBytes:Buffer.byteLength(body),maxOutputTokens:payload.max_output_tokens,timeoutMs});
+    payloadBytes:Buffer.byteLength(body),maxOutputTokens:payload.max_output_tokens,timeoutMs,...(projectId?{projectId}:{})});
    let response;
    try{
     response=await fetcher('https://api.openai.com/v1/responses',{method:'POST',redirect:'error',
      signal:AbortSignal.timeout(timeoutMs),
-     headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json','X-Client-Request-Id':id},
+     headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json','X-Client-Request-Id':id,
+      ...(projectId?{'OpenAI-Project':projectId}:{})},
      body});
    }catch{
     await judge.observe({outcome:'network'});
     throw Error('Judge unavailable');
    }
+   const receipt=openAIReceipt(response,credential);
    let data;
    try{data=await response.json()}catch{
-    await judge.observe({status:response.status,outcome:response.ok?'invalid-response':'http-error'});
+    await judge.observe({...receipt,status:response.status,outcome:response.ok?'invalid-response':'http-error'});
     throw Error('Unreadable judge response');
    }
    const usage=data?.usage;
@@ -82,7 +86,7 @@ export async function reviewStudio({item,prior,fetcher,credential,meter,timeout}
    const valid=Number.isSafeInteger(input)&&input>=0&&Number.isSafeInteger(output)&&output>=0&&
     Number.isSafeInteger(input+output)&&input+output>0&&(usage.total_tokens===undefined||usage.total_tokens===input+output);
    const received=valid&&input>0&&output>0&&!data.error;
-   await judge.observe({status:response.status,outcome:!response.ok?'http-error':received?'received':'invalid-response',
+   await judge.observe({...receipt,status:response.status,outcome:!response.ok?'http-error':received?'received':'invalid-response',
     ...(valid?{model:data.model,tier:data.service_tier,input,output,cached:usage.input_tokens_details?.cached_tokens,
      reasoning:usage.output_tokens_details?.reasoning_tokens}:{})});
    if(!response.ok||!received)throw Error('Invalid judge response');

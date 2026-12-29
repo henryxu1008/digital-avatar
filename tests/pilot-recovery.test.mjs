@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {access,mkdir,mkdtemp,readFile,rename,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import test from 'node:test';
+import {promisify} from 'node:util';
+import {GenericContainer,Wait} from 'testcontainers';
+import {initializePilotDatabase,initializePilotFiles,initializePilotRedis} from '../server/pilot-isolation.mjs';
+import {migrate} from '../server/teaching/db.ts';
+import {teachingDatabase} from './teaching-postgres.mjs';
+
+const exec=promisify(execFile);
+test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, restore only into new targets',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'pilot restore-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const {pool,container}=await teachingDatabase(t);
+ await migrate(pool);
+ const wallet=await new GenericContainer('redis:7-alpine')
+  .withCommand(['redis-server','--appendonly','yes','--repl-diskless-sync-delay','0'])
+  .withWaitStrategy(Wait.forLogMessage('Ready to accept connections')).start();
+ t.after(()=>wallet.stop());
+ const redis=async command=>{
+  const {output,exitCode}=await wallet.exec(['redis-cli','--json',...command.map(String)]);
+  assert.equal(exitCode,0);
+  return JSON.parse(output);
+ };
+ const env={
+  PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'school-a',PILOT_BINDING_KEY:randomUUID(),
+  PLATFORM_ORIGIN:'https://school-a.test',SKILL_SESSION_ISSUER:'school-a',SKILL_SESSION_AUDIENCE:'test',
+  SKILL_SESSION_SECRET:randomUUID(),SKILL_CONFIG_ENCRYPTION_KEY:randomUUID(),PILOT_OPENAI_PROJECT_ID:'proj_school_a',
+  MEMORY_DB:join(root,'memory.sqlite'),SKILL_EXECUTION_DB:join(root,'execution.sqlite'),
+  SKILL_EXECUTION_TOKENS:JSON.stringify({admin:randomUUID()}),SKILL_EXECUTION_ADMINS:'["admin"]',
+  PILOT_PG_PASSWORD:container.getPassword()
+ };
+ await initializePilotDatabase(env,pool);
+ await pool.query(`
+  CREATE ROLE runtime LOGIN;
+  CREATE ROLE daily_auditor LOGIN;
+  GRANT USAGE ON SCHEMA teaching,pilot TO runtime,daily_auditor;
+  GRANT SELECT ON pilot.binding TO runtime;
+  GRANT SELECT(school_id,issuer,origin,project_id) ON pilot.binding TO daily_auditor;
+  GRANT SELECT,UPDATE ON teaching.schools TO runtime;
+  GRANT SELECT ON teaching.studio_provider_calls TO daily_auditor;`);
+ await pool.query("INSERT INTO teaching.schools VALUES($1,'UTC',1,'synthetic')",[env.SKILL_SESSION_ISSUER]);
+ await initializePilotRedis(env,redis);
+ initializePilotFiles(env,'web');
+ initializePilotFiles(env,'execution');
+ const memory=new DatabaseSync(env.MEMORY_DB);
+ try{
+  memory.exec("PRAGMA journal_mode=WAL; CREATE TABLE marker(v TEXT); INSERT INTO marker VALUES ('with WAL')");
+  await redis(['SET','wallet:units:S001',1234]);
+  const objects=join(root,'objects'),archive=join(root,'backup'),target=join(root,'target');
+  await mkdir(objects);
+  await writeFile(join(objects,'证据.txt'),'sample');
+  const planFile=join(root,'plan.json'),sourceFile=join(root,'sources.json');
+  const plan={batch:randomUUID(),frozenAt:new Date().toISOString(),maxAgeSeconds:3600,
+   release:'release-1',configVersion:'config-2',roles:[container.getUsername(),'runtime','daily_auditor'],
+   files:['objects'],sqlite:['MEMORY_DB','SKILL_EXECUTION_DB']};
+  const source={postgres:container.getId(),redis:wallet.getId(),database:container.getDatabase(),
+   user:container.getUsername(),files:{objects}};
+  await writeFile(sourceFile,JSON.stringify(source));
+  const platform=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|SYSTEMROOT|TEMP|TMP|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|DOCKER_HOST|DOCKER_CONTEXT|DOCKER_CONFIG)$/i.test(k)));
+  const run=async(action,args,change={},vars={},directory=archive)=>{
+   await writeFile(planFile,JSON.stringify({...plan,...change}));
+   const {stdout}=await exec(process.execPath,['--experimental-strip-types','deploy/pilot-recovery.mjs',
+    action,planFile,directory,...args],{env:{...platform,...env,...vars}});
+   return JSON.parse(stdout);
+  };
+  const reject=(operation,stage='')=>assert.rejects(operation,e=>e.code===1&&/Pilot recovery failed/.test(e.stderr)
+   &&e.stderr.includes(stage)&&!e.stderr.includes(env.PILOT_BINDING_KEY));
+  await reject(run('backup',[sourceFile],{sqlite:['MEMORY_DB']}));
+  await reject(run('backup',[sourceFile],{sqlite:['SKILL_EXECUTION_DB']}),'source inventory');
+  for(const files of [{objects:planFile},{objects:sourceFile},{objects:env.MEMORY_DB},
+   {objects,duplicate:objects},{objects,nested:join(objects,'证据.txt')}]){
+   await writeFile(sourceFile,JSON.stringify({...source,files}));
+   await reject(run('backup',[sourceFile],{files:Object.keys(files)}),'source inventory');
+  }
+  await writeFile(sourceFile,JSON.stringify(source));
+  await reject(run('backup',[sourceFile],{},{PILOT_SCHOOL_ID:'school-b'}));
+  await reject(run('backup',[sourceFile],{roles:plan.roles.slice(0,-1)}),'roles');
+  await reject(run('backup',[sourceFile],{roles:[...plan.roles,'pg_monitor']}),'arguments');
+  const db1=(...args)=>wallet.exec(['redis-cli','-n','1',...args]);
+  assert.equal((await db1('SET','other-school','private')).output.trim(),'OK');
+  await reject(run('backup',[sourceFile]),'keyspace');
+  assert.equal((await db1('GET','other-school')).output.trim(),'private');
+  assert.equal((await db1('DEL','other-school')).output.trim(),'1');
+  // In the disposable fixture deny only snapshot transfer, after source
+  // checks have succeeded. The incomplete package must stay unusable.
+  const incomplete=join(root,'incomplete');
+  await redis(['ACL','SETUSER','default','-sync','-psync']);
+  try{await reject(run('backup',[sourceFile],{},{},incomplete),'Redis snapshot')}
+  finally{await redis(['ACL','SETUSER','default','+sync','+psync'])}
+  await assert.rejects(access(join(incomplete,'manifest.json')),e=>e.code==='ENOENT');
+  const {digest}=await run('backup',[sourceFile]);
+  for(const db of [container,wallet]){
+   const temporary=await db.exec(['find','/tmp','-name','pilot-*']);
+   assert.equal(temporary.exitCode,0);
+   assert.equal(temporary.output.trim(),'');
+  }
+  await reject(run('backup',[sourceFile]));
+  const manifest=await readFile(join(archive,'manifest.json'),'utf8');
+  for(const value of Object.values(env).filter(v=>v.length>10))assert.ok(!manifest.includes(value));
+  assert.equal((await run('verify',[digest])).archiveVerified,true);
+  const restore=(change,vars)=>run('restore',[digest,target],change,vars);
+  for(const change of [{batch:'other'},{configVersion:'wrong'},{release:'old'},{files:[]},{roles:['runtime']}])
+   await reject(restore(change),'manifest');
+  for(const frozenAt of ['2020-01-01T00:00:00Z','2099-01-01T00:00:00Z'])
+   await reject(restore({frozenAt}),'window');
+  for(const key of ['SKILL_SESSION_ISSUER','PILOT_SCHOOL_ID','PILOT_OPENAI_PROJECT_ID','PILOT_BINDING_KEY'])
+   await reject(restore({},{[key]:env[key]+'2'}),'manifest');
+  await reject(run('restore',['0'.repeat(64),target]));
+  await reject(run('restore',[digest,join(archive,'nested')]),'staging');
+  await writeFile(join(archive,'manifest.json'),manifest+' ');
+  await reject(restore(),'manifest');
+  await writeFile(join(archive,'manifest.json'),manifest);
+  const rdb=join(archive,'dump.rdb'),keep=join(root,'current.rdb');
+  await rename(rdb,keep);
+  await reject(restore(),'inventory');
+  await redis(['SET','wallet:units:S001',9999]);
+  await wallet.exec(['redis-cli','SAVE']);
+  await exec('docker',['cp',wallet.getId()+':/data/dump.rdb',rdb]);
+  await reject(restore(),'inventory');
+  await rename(keep,rdb);
+  const file=join(archive,'files','objects','证据.txt');
+  await writeFile(file,'tampered');
+  await reject(restore());
+  await writeFile(file,'sample');
+  await assert.rejects(access(target),e=>e.code==='ENOENT');
+  const result=await restore();
+  for(const key of ['postgres','redis']){
+   assert.match(result[key],/^[a-f0-9]{64}$/);
+   assert.ok(![source.postgres,source.redis].includes(result[key]));
+   t.after(()=>exec('docker',['stop',result[key]]));
+  }
+  const restored=join(target,'restored');
+  const db=new DatabaseSync(join(restored,'sqlite','MEMORY_DB.sqlite'),{readOnly:true});
+  try{assert.equal(db.prepare('SELECT v FROM marker').get().v,'with WAL')}finally{db.close()}
+  assert.equal(await readFile(join(restored,'files','objects','证据.txt'),'utf8'),'sample');
+  const sql=async text=>(await exec('docker',['exec',result.postgres,'psql','-XAtq','-U',result.admin,
+   '-d',result.database,'-v','ON_ERROR_STOP=1','-c',text])).stdout.trim();
+  assert.equal(await sql('SET ROLE runtime; SELECT source_digest FROM teaching.schools'),'synthetic');
+  assert.equal(await sql('SET ROLE daily_auditor; SELECT school_id,issuer,origin,project_id FROM pilot.binding'),
+   [env.PILOT_SCHOOL_ID,env.SKILL_SESSION_ISSUER,env.PLATFORM_ORIGIN,env.PILOT_OPENAI_PROJECT_ID].join('|'));
+  await assert.rejects(sql('SET ROLE daily_auditor; SELECT tag FROM pilot.binding'),/permission denied/);
+  await assert.rejects(sql('SET ROLE daily_auditor; SELECT * FROM teaching.schools'),/permission denied/);
+  assert.equal(await sql(`SELECT count(*) FROM pg_roles WHERE rolname IN ('teaching_test','runtime','daily_auditor')
+   AND NOT (rolcanlogin OR rolinherit OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+   AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member=pg_roles.oid)`),'3');
+  assert.equal((await exec('docker',['exec',result.redis,'redis-cli','GET','wallet:units:S001'])).stdout.trim(),'1234');
+  assert.equal(await redis(['GET','wallet:units:S001']),'9999');
+  await reject(restore());
+ }finally{memory.close()}
+});

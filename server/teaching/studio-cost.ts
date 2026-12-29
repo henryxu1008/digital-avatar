@@ -8,9 +8,9 @@ import {accountKey,admitCall,LimitExceeded} from './ai-limits.ts';
 import {inTransaction} from './db.ts';
 
 type Call={provider:string;model:string;phase:'generation'|'repair'|'review'|'continuation';
- payloadBytes?:number;maxOutputTokens?:number;timeoutMs?:number};
+ payloadBytes?:number;maxOutputTokens?:number;timeoutMs?:number;projectId?:string};
 type Observation={
- service?:boolean;
+ service?:boolean;requestId?:string;
  outcome:'received'|'network'|'http-error'|'invalid-response';
  status?:number;model?:string;tier?:string;input?:number;output?:number;cached?:number;reasoning?:number;
 };
@@ -84,16 +84,17 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
   const lease=(count(call.timeoutMs)?call.timeoutMs:90000)+15000;
   try{
    await inTransaction(pool,async client=>{
-    await admitCall(client,{iss,accountKey:account,courseId,provider:call.provider,model:call.model,reserveNanoUSD:reserve});
+    await admitCall(client,{iss,accountKey:account,courseId,provider:call.provider,model:call.model,
+     reserveNanoUSD:reserve,projectId:call.projectId});
     if((await client.query(`SELECT 1 FROM teaching.ai_settlements
      WHERE iss=$1 AND request_key=$2 AND step=$3 AND state<>'declined' LIMIT 1`,[iss,batchKey,step])).rowCount)
      fail(409,'原请求已有结算记录，请核对回执。');
     await client.query(`INSERT INTO teaching.studio_provider_calls
      (call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,
-      channel,account_key,ordinal,reserve_nano_usd,lease_until)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,clock_timestamp()+$17*interval '1 millisecond')`,
+      channel,account_key,ordinal,reserve_nano_usd,lease_until,provider_project_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,clock_timestamp()+$17*interval '1 millisecond',$18)`,
     [callId,id,iss,batchKey,courseId,scope.modelId,scope.revision,scope.kind,step,call.phase,call.provider,
-     call.model,channel,account,ordinal,reserve,lease]);
+     call.model,channel,account,ordinal,reserve,lease,call.projectId]);
    });
   }catch(error){
    if(error instanceof TeachingError){
@@ -112,9 +113,9 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
   const outcome=r.outcome==='received'&&!r.service&&price.pricing==='unknown'?'invalid-response':r.outcome;
   const result=await pool.query(`UPDATE teaching.studio_provider_calls SET
    responded_at=clock_timestamp(),outcome=$2,http_status=$3,input_tokens=$4,output_tokens=$5,
-   cached_tokens=$6,reasoning_tokens=$7,pricing=$8,price_version=$9,cost_nano_usd=$10
+   cached_tokens=$6,reasoning_tokens=$7,pricing=$8,price_version=$9,cost_nano_usd=$10,provider_request_id=$11
    WHERE call_id=$1 AND outcome='dispatched'`,
-  [current.callId,outcome,r.status,price.input,price.output,price.cached,price.reasoning,price.pricing,price.version,price.nanoUSD]);
+  [current.callId,outcome,r.status,price.input,price.output,price.cached,price.reasoning,price.pricing,price.version,price.nanoUSD,r.requestId]);
   if(result.rowCount!==1)throw Error('Studio observation missing');
   return outcome;
  }
