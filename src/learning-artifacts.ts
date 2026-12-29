@@ -1,4 +1,6 @@
 import {quizAttemptAnswer,quizAttemptExpectedAnswer} from './quiz-attempt.ts';
+import {publishOutline} from '../shared/studio-outline.mjs';
+import {citationText,slideCitations} from './studio-outline.ts';
 import {activityPartial} from './activity-records.ts';
 import {randomId} from './random-id.ts';
 import {isPersonalUser} from './personal-access.ts';
@@ -16,7 +18,17 @@ export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'
 export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
 /** Structured Studio snapshot lets previews and published details use the same viewer. */
 export function publicationContentForArtifact(a:LearningArtifact){
- if(a.studio?.cards.length)return 'STUDIO_ARTIFACT_V1\n'+JSON.stringify(a.studio);
+ if(a.studio?.cards.length){
+  // Public V1 previews consume only rendered cards. Do not publish the
+  // private planning data or the list of selected but unused materials.
+  const output=a.studio,{kind,cards}=output;
+  if(kind==='课件PPT'||kind==='思维导图')return publishOutline({kind,cards:cards.map((card,i)=>{
+   const [first,...others]=slideCitations(output,i);
+   // V1 draws exactly "source · label" and has no private topic array.
+   return {...card,source:first.source,label:others.length?first.label+'；'+citationText(others):first.label};
+  })});
+  return 'STUDIO_ARTIFACT_V1\n'+JSON.stringify(output);
+ }
  // Legacy quizzes have no cards. The interactive Studio viewer cannot render
  // them, so publish the complete questions and explanations as text.
  if(a.kind!=='自测题'||a.studio?.kind!=='自测题'||!a.studio.quiz?.length)return a.content;

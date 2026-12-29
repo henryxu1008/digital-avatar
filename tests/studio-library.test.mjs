@@ -8,6 +8,7 @@ import {replaceRoster} from '../server/teaching/roster.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {contend} from './teaching-postgres.mjs';
 import {reviewFixture} from './studio-review-fixture.mjs';
+import {documentCase} from './studio-document-cases.mjs';
 import {live,passages,sources} from './studio-live-cases.mjs';
 
 const {Queue,QueueEvents}=withBackend(createPostgresBackend);
@@ -80,6 +81,29 @@ async function assertTwoCharges(f,model,attempts,confirmed=2){
  const generation=(await f.report()).find(row=>row.model===live.openai.model);
  assert.deepEqual([generation.attempts,generation.confirmed_items],[attempts,confirmed]);
 }
+
+test('Cloud summaries distinguish an overview and its volumes without revealing source passages or changing old rows',async t=>{
+ const {f,queue,model}=await libraryFixture(t);
+ await queue.pause();
+ const sections=Array.from({length:13},(_,i)=>({material:sources[0].material,section:'专题 '+i,
+  text:'用相同的观测指标比较不同的实验条件。实验数据记录于该专题的附录 '+i+' 中。'}));
+ const tasks=[];
+ for(const part of [undefined,0,1,2]){
+  const plan=f.plan(documentCase('book','课件PPT',undefined,{goal:'复习实验设计',sampling:{part},
+   sources:part===undefined?sections.slice(0,1):sections}));
+  await request(f.post,'submit',plan);
+  tasks.push(plan);
+ }
+ const {rows}=await request(f.post,'list');
+ assert.equal(rows.length,tasks.length);
+ for(const task of tasks){
+  const {createdAt,updatedAt,...row}=rows.find(row=>row.id===task.id);
+  const {id,courseId,kind,goal,count,document:{coverage:{selection}}}=task;
+  assert.deepEqual(row,{id,courseId,kind,goal,count,state:'waiting',saved:0,...(selection?{selection}:{})});
+ }
+ assert.deepEqual(rows.filter(row=>row.selection).map(row=>row.selection.part).sort(),[0,1,2]);
+ assert.equal(model.calls.length,0);
+});
 
 test('A fresh device discovers and restores a Studio batch after disconnect and queue expiry without billing twice',async t=>{
  const {f,model,task,queue,events}=await libraryFixture(t);

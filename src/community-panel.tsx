@@ -88,7 +88,8 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
  ]:[],[choosing,store,user]);
  const rows=page==='社区动态'?(tab==='我的收藏'?savedCommunityWorks(viewStore,user):publicRows):page==='我的作品'?mine:page==='内容审核'?queue:[];
  const selected=rows.find(w=>w.id===detail),selectedQuiz=selected?publishedQuizItems(selected.content):undefined,activity=selected?communityActivity(viewStore,user,selected.id):{comments:[],saved:false};
- const selectedStudio=selected?studioOutputFromPublication(selected.content):undefined;
+ const selectedContent=selected?.content;
+ const selectedStudio=useMemo(()=>selectedContent?studioOutputFromPublication(selectedContent):undefined,[selectedContent]);
  const sourceReady=selected?(selected.serverManaged?!selected.sourceRevoked:communitySourceAvailable(store,selected)):false;
  const publishIssue=selected?communityPublishIssue(viewStore,selected):undefined;
  useEffect(()=>{

@@ -38,7 +38,7 @@ test('Bailian video creates an asynchronous task and validates the result downlo
  assert.equal(result.units,5);assert.equal(result.media.mime,'video/mp4');assert.equal(calls[2][1].headers,undefined);
  await assert.rejects(pollBailianMedia({...common,taskId:'task-123',units:5,fetcher:async()=>Response.json({output:{task_status:'SUCCEEDED',video_url:'https://evil.example/a.mp4'},usage:{duration:5}})}));
 });
-test('studio gateway validates output before charging and replays a receipt',async()=>{
+async function studioGateway(){
  const env={PLATFORM_ORIGIN:'https://school.example',SKILL_ALLOWED_ORIGIN:'https://school.example',SKILL_SESSION_SECRET:'session',SKILL_SESSION_ISSUER:'issuer',SKILL_SESSION_AUDIENCE:'aud',SKILL_CONFIG_ENCRYPTION_KEY:'encryption'};
  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
  const req=(sub,role,body,permissions=[])=>{const h=enc({alg:'HS256'}),p=enc({iss:'issuer',aud:'aud',sub,role,permissions,courseIds:[1],exp:Math.floor(Date.now()/1000)+300});
@@ -61,17 +61,76 @@ test('studio gateway validates output before charging and replays a receipt',asy
   }
   throw Error('Unexpected Redis command '+op);
  };
- let calls=0,valid=false;
- const fetcher=async()=>{calls++;return Response.json({choices:[{message:{content:JSON.stringify({cards:valid?cards:[]})}}],usage:{prompt_tokens:100,completion_tokens:50}})};
+ const calls=[];
+ let output;
+ const fetcher=async(url,options)=>{
+  calls.push(JSON.parse(options.body).messages);
+  return Response.json({choices:[{message:{content:JSON.stringify(output)}}],usage:{prompt_tokens:100,completion_tokens:50}});
+ };
  const gateway=createSkillGateway({env,redis,fetcher});
  const config={kind:'cloud-compatible',endpoint:'https://model.example/v1',model:'test-model',inputRate:'2',outputRate:'4'};
  assert.equal((await gateway(req('A001','管理端',{action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'secret'},['models:manage']))).status,200);
- const body={action:'course-ai-studio',modelId:9,revision:1,courseId:1,id:'studio-test-12345678',input:JSON.stringify({question:'生成闪卡',kind:'记忆闪卡',cardCount:4,sources})};
- const send=()=>gateway(req('S001','学生端',body));
- assert.equal((await send()).status,502);assert.equal(Number(db.get('wallet:units:S001')),1000000);
- valid=true;assert.equal((await send()).status,200);assert.equal(Number(db.get('wallet:units:S001')),996000);
- assert.equal((await send()).status,200);assert.equal(calls,2);
- assert.equal((await gateway(req('S001','学生端',{...body,id:'studio-teacher-12345678',input:JSON.stringify({question:'生成教案',kind:'教案提纲',sources})}))).status,400);
+ const send=(id,input,reply)=>{
+  output=reply;
+  return gateway(req('S001','学生端',{action:'course-ai-studio',modelId:9,revision:1,courseId:1,id,input:JSON.stringify(input)}));
+ };
+ return {send,calls,balance:()=>Number(db.get('wallet:units:S001'))};
+}
+test('studio gateway validates output before charging and replays a receipt',async()=>{
+ const {send,calls,balance}=await studioGateway();
+ const input={question:'生成闪卡',kind:'记忆闪卡',cardCount:4,sources},id='studio-test-12345678';
+ assert.equal((await send(id,input,{cards:[]})).status,502);assert.equal(balance(),1000000);
+ assert.equal((await send(id,input,{cards})).status,200);assert.equal(balance(),996000);
+ assert.equal((await send(id,input)).status,200);assert.equal(calls.length,2);
+ assert.equal((await send('studio-teacher-12345678',{question:'生成教案',kind:'教案提纲',sources})).status,400);
+});
+
+test('Studio v2 validates the map, reuses its outline for slides and settles each request once',async()=>{
+ const {send,calls,balance}=await studioGateway();
+ const mapId='studio-outline-map-01',pptId='studio-outline-ppt-01';
+ const map={question:'生成思维导图',kind:'思维导图',outlineVersion:2,goal:'认识公共产品',difficulty:'进阶',mode:'课堂答疑',
+  sources:[{...sources[0],text:'本学期课程共计 64 学时。'+sources[0].text}]};
+ const ppt={...map,question:'生成课件PPT',kind:'课件PPT'};
+ const outline=['课程概览','公共产品','非排他性','非竞争性'].map((heading,i)=>({
+  id:'K'+(i+1),parent:[null,'K1','K2','K2'][i],heading,text:i?sources[0].text:'本学期课程共计 64 学时。',
+  source:'D1',evidence:map.sources[0].text
+ }));
+ const nodes=outline.map(({id:topic,heading,text})=>({topic,heading,text}));
+ const slides=nodes.map(({topic,heading,text},i)=>({topic,heading,type:['objective','concept','example','summary'][i],bullets:[text]}));
+ const legacy={cards:cards.map((card,i)=>({...card,parent:i?0:null}))};
+ for(const input of [map,ppt])assert.ok(parseStudioCards(JSON.stringify(legacy),input.sources,input.kind));
+ for(const input of [{...map,outlineVersion:3},{...ppt,outline,outlineVersion:undefined},{...ppt,outline,sources}]){
+  assert.equal((await send(mapId,input)).status,400);
+ }
+ assert.equal(calls.length,0);assert.equal(balance(),1000000);
+ for(const reply of [legacy,{outline,nodes:[{...nodes[0],text:'本学期课程共计 640 学时。'},...nodes.slice(1)]}]){
+  assert.equal((await send(mapId,map,reply)).status,502);
+  assert.equal(balance(),1000000);
+ }
+ const first=await send(mapId,map,{outline,nodes});
+ assert.equal(first.status,200);assert.equal(balance(),996000);
+ assert.deepEqual(JSON.parse(first.body.text),{outline,nodes});
+ assert.match(calls.at(-1)[0].content,/"nodes"/);
+ assert.deepEqual((await send(mapId,map)).body,first.body);
+ assert.equal(calls.length,3);assert.equal(balance(),996000);
+ const reuse={...ppt,outline:JSON.parse(first.body.text).outline};
+ for(const reply of [legacy,{outline,slides},{slides:slides.slice(1)}]){
+  assert.equal((await send(pptId,reuse,reply)).status,502);
+  assert.equal(balance(),996000);
+ }
+ const deck=await send(pptId,reuse,{slides});
+ assert.equal(deck.status,200);assert.equal(balance(),992000);
+ assert.deepEqual(JSON.parse(deck.body.text),{slides});
+ assert.match(calls.at(-1)[0].content,/"slides"/);
+ assert.deepEqual(JSON.parse(calls.at(-1).at(-1).content),reuse);
+ assert.deepEqual((await send(pptId,reuse)).body,deck.body);
+ assert.equal((await send(pptId,ppt)).status,409);
+ assert.equal(calls.length,7);assert.equal(balance(),992000);
+ const standalone=await send('studio-outline-ppt-02',ppt,{outline,slides});
+ assert.equal(standalone.status,200);
+ const fromSlides={...map,outline:JSON.parse(standalone.body.text).outline};
+ assert.equal((await send('studio-outline-map-02',fromSlides,{nodes})).status,200);
+ assert.equal(calls.length,9);assert.equal(balance(),984000);
 });
 
 test('published Bailian image charges once and denies students',async()=>{

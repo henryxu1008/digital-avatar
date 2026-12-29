@@ -4,11 +4,12 @@ import {SESSION_KEY,type Store,type User} from './identity';
 import {flushLearningWrites,isCurrentStore} from './local-persistence';
 import {loadCourseSections} from './course-files';
 import {sampleQuizFile} from './student-quiz-ai';
+import {prepareOutline,sampleOutline} from './studio-outline-input';
 import {generateStudentStudio} from './student-studio-ai';
 import {creditsChanged,remoteAccountCredits} from './account-credits-client';
 import {studioTasksFor,startStudioTask,failStudioTask,completeAIStudioCards,type StudioTask} from './studio-tasks';
 import {runningTask,runEvent,setStudioRun,batchTitles} from './studio-batch-state';
-import {runStudioBatch} from './studio-batch-client';
+import {runStudioBatch,runStudioDocument} from './studio-batch-client';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
 export function StudioTaskRunner({store,user,setStore,notify}:Props){
@@ -63,23 +64,34 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
    if(task.status==='待生成')await commit(startStudioTask(base,user,task.id));
    if((task.kind==='自测题'||task.kind==='记忆闪卡')&&current().task.batchVersion!==1)
     throw Error('旧版任务缺少步骤回执，请先核对积分用量，再决定是否重试。');
-   if(task.run?.backend==='queue'&&task.run.restored){
-    await runStudioBatch({user,signal,current,commit,beforeSend},[]);
+   const ctx={user,signal,current,commit,beforeSend};
+   if(task.run?.backend==='queue'&&(task.run.restored||task.templateVersion===2&&(task.run.queued||attempt===1))){
+    await runStudioBatch(ctx,[]);
     return;
    }
    const course=current().store.courses.find(c=>c.id===task.courseId)!;
-   const files=[];
-   const focus=task.kind==='自测题'||task.kind==='记忆闪卡'?task.goal:undefined;
-   for(const name of task.materials){
-    signal.throwIfAborted();
-    const asset=course.materialAssets?.[name];
-    if(!asset||asset.id!==task.versions[name])throw Error('资料已变更：'+name);
-    files.push(sampleQuizFile({name,assetId:asset.id,sections:await loadCourseSections(asset)},focus));
+   const files:ReturnType<typeof sampleQuizFile>[]=[];
+   let plan:Awaited<ReturnType<typeof prepareOutline>>|undefined;
+   let configuration:Awaited<ReturnType<typeof runStudioDocument>>;
+   if(task.templateVersion===2){
+    const sample=await sampleOutline(course,task,signal);
+    const live=current();
+    plan=await prepareOutline(live.store,user,live.task,sample);
+    configuration=await runStudioDocument(ctx,plan);
+    if(!configuration)return;
+   }else{
+    const focus=task.kind==='自测题'||task.kind==='记忆闪卡'?task.goal:undefined;
+    for(const name of task.materials){
+     signal.throwIfAborted();
+     const asset=course.materialAssets?.[name];
+     if(!asset||asset.id!==task.versions[name])throw Error('资料已变更：'+name);
+     files.push(sampleQuizFile({name,assetId:asset.id,sections:await loadCourseSections(asset)},focus));
+    }
    }
    if(task.kind==='自测题'||task.kind==='记忆闪卡'){
-    await runStudioBatch({user,signal,current,commit,beforeSend},files);
+    await runStudioBatch(ctx,files);
    }else{
-    const generated=await generateStudentStudio(current().store,user,task.courseId,task.mode,task.kind,files,task.id,signal,beforeSend);
+    const generated=await generateStudentStudio(current().store,user,task.courseId,task.mode,task.kind,files,task.id,signal,beforeSend,plan,configuration);
     const live=current().store;
     const completed=completeAIStudioCards(live,user,task.id,generated.output,generated.model.id,generated.result,remoteAccountCredits);
     if(completed===live)throw Error('资源未保存，请核对积分和课程授权。');

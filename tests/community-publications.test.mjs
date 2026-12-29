@@ -49,5 +49,20 @@ test('publications require consent and review, protect private data and enforce 
   const mine=(await (await get('?view=workspace',student)).json()).works[0];assert.equal(mine.publicationBlocked,true);
   assert.equal((await post({action:'withdraw',id:'work-1',expectedRevision:2},other)).status,403);
   assert.equal((await post({action:'withdraw',id:'work-1',expectedRevision:2},student)).status,200);
+  // Simulate an older client whose snapshot included private card evidence.
+  const prefix='STUDIO_ARTIFACT_V1\n';
+  const card={heading:'课程导图',text:'知识概览',parent:null,source:'教材',label:'第二章'};
+  const legacy={...work,sourceId:'map-1',kind:'思维导图',content:prefix+JSON.stringify({
+   kind:'思维导图',cards:[{...card,evidence:'原文摘录'}],coverage:{files:['未展示资料']}
+  })};
+  const map=(await (await learn({action:'snapshot',...legacy},student)).json()).result;
+  assert.equal((await post({action:'submit',id:'work-2',expectedRevision:0,consent:true,snapshotId:map.id,work:legacy},student)).status,200);
+  assert.equal((await post({...review,id:'work-2'},admin)).status,200);
+  for(const response of [await get(),await get('?view=workspace',other)]){
+   const row=(await response.json()).works.find(w=>w.id==='work-2');
+   assert.deepEqual(JSON.parse(row.content.slice(prefix.length)),{kind:'思维导图',cards:[card]});
+  }
+  const original=(await (await get('?view=workspace',student)).json()).works.find(w=>w.id==='work-2');
+  assert.equal(original.content,legacy.content);
  }finally{await new Promise(r=>server.close(r))}
 });

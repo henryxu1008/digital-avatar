@@ -23,6 +23,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
   catch{fail(401,'请先登录校园账户。')}
  },origin,recoverRewards,publicationCheck);
  return {
+  studioDocumentsReady:async()=>(await import('./studio-cost.ts')).studioDocumentsReady(pool),
   handle:getRequestListener(app.fetch,{overrideGlobalObjects:false}),
   recoverRewards,
   assignmentReview:(actor:Actor,input:unknown)=>assignmentReview(pool,actor,input),

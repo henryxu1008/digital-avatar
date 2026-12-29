@@ -4,10 +4,10 @@ import {createHash,randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import {migrate} from '../server/teaching/db.ts';
-import {studioMeter,confirmStudioCalls} from '../server/teaching/studio-cost.ts';
+import {studioDocumentsReady,studioMeter,confirmStudioCalls} from '../server/teaching/studio-cost.ts';
 import {studioReport,studioCalls} from '../server/teaching/studio-report.ts';
 import {studioItem} from '../shared/studio-batch.mjs';
-import {teachingDatabase} from './teaching-postgres.mjs';
+import {installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
 import {live,providerInfo,observation,savedOutput,sources} from './studio-live-cases.mjs';
 import reviewSample from './fixtures/studio-reviewed.json' with {type:'json'};
 
@@ -16,6 +16,49 @@ const hash=key=>createHash('sha256').update(key).digest('hex');
 const scope=(side,batch,step)=>({
  iss,batchKey:hash(side+'-'+batch),step,
  plan:{modelId:9,revision:1,courseId:42,kind:batch.startsWith('quiz')?'自测题':'记忆闪卡',sources}
+});
+
+test('Studio upgrades a 019 ledger without losing old receipts or counting document continuations as items',async t=>{
+ const {pool}=await teachingDatabase(t);
+ await installTeachingRelease(t,pool,19);
+ const quiz=scope('legacy','quiz',1),legacy=studioMeter(pool,quiz,[]);
+ const call=phase=>({phase,provider:'local-compatible',model:'fixture'});
+ const record=async(meter,phase)=>{
+  await meter.start(call(phase));
+  await meter.observe({outcome:'received',input:42,output:14});
+ };
+ assert.equal(await studioDocumentsReady(pool),false);
+ await record(legacy,'generation');
+ await legacy.verdict(true,[]);
+ await confirmStudioCalls(pool,quiz,legacy.id);
+ const before=await studioCalls(pool,iss,quiz.batchKey);
+ assert.equal(before.rows[0].receipt_confirmed,true);
+ await migrate(pool);
+ assert.equal(await studioDocumentsReady(pool),true);
+ assert.deepEqual(await studioCalls(pool,iss,quiz.batchKey),before);
+ await pool.query('ALTER INDEX teaching.studio_provider_calls_single_phase RENAME TO missing_phase_guard');
+ assert.equal(await studioDocumentsReady(pool),false);
+ await pool.query('ALTER INDEX teaching.missing_phase_guard RENAME TO studio_provider_calls_single_phase');
+ assert.equal(await studioDocumentsReady(pool),true);
+ // Preserve the old one-call-per-phase guard and restrict continuations to documents.
+ await assert.rejects(legacy.start(call('generation')),{status:503});
+ await assert.rejects(legacy.start(call('continuation')),{status:503});
+ for(const kind of ['思维导图','课件PPT']){
+  const task=scope(kind,'document',1);
+  task.plan.kind=kind;
+  const meter=studioMeter(pool,task,[]);
+  for(const phase of ['generation','continuation','continuation'])await record(meter,phase);
+  await meter.verdict(true,[]);
+  const report=async()=>(await studioReport(pool,iss,{byBatch:true})).rows.find(r=>r.kind===kind);
+  const pending=await report();
+  assert.deepEqual([pending.attempts,pending.validated,pending.unconfirmed_items],[3,3,1]);
+  await confirmStudioCalls(pool,task,meter.id);
+  const paid=await report();
+  assert.deepEqual([paid.confirmed_items,paid.unconfirmed_items],[1,0]);
+  const {rows}=await studioCalls(pool,iss,task.batchKey);
+  assert.equal(new Set(rows.map(r=>r.call_id)).size,3);
+  assert.ok(rows.every(r=>r.invocation_id===meter.id&&r.receipt_confirmed));
+ }
 });
 
 test('Studio PostgreSQL operator report reconciles all 61 historic calls without any model, browser or wallet',async t=>{

@@ -1,4 +1,5 @@
 import {canManageAdminPage} from './admin-roles.ts';
+import {publicOutlineContent} from '../shared/studio-outline.mjs';
 import {contentBlocked} from './content-safety.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,audit} from './identity.ts';
@@ -34,9 +35,12 @@ export function communityPublishIssue(s:Store,w:CommunityWork):string|undefined{
  if(contentBlocked(s,w.title+' '+w.description+' '+w.content,'公开发布'))return '作品内容触发公开发布安全规则，请作者修改后重新提交。';
 }
 export function guestPublicWorks(s:Store){
- return works(s).filter(w=>w.status==='已公开'&&!communityPublishIssue(s,w));
+ return works(s).filter(w=>w.status==='已公开'&&!communityPublishIssue(s,w)).map(w=>{
+  const content=publicOutlineContent(w.content,w.kind);
+  return content===w.content?w:{...w,content};
+ });
 }
-export function publicCommunityWorks(s:Store,u:User){return communityAuthor(s,u)?works(s).filter(w=>w.status==='已公开'&&!communityPublishIssue(s,w)):[]}
+export function publicCommunityWorks(s:Store,u:User){return communityAuthor(s,u)?guestPublicWorks(s):[]}
 export function saveCommunityWork(s:Store,u:User,input:{id?:string;sourceId:string;sourceType?:'学习产物'|'学习笔记'|'附件';sourceContent?:string;sourceFileNames?:string[];title:string;description:string}):Store{
  const actor=communityAuthor(s,u);if(!actor)return s;
  const old=works(s).find(w=>w.id===input.id&&w.ownerId===actor.id);
@@ -80,7 +84,10 @@ export function communityActivity(s:Store,u:User,workId:string){
  const rows=interactions(s).filter(i=>i.workId===workId);
  return {comments:rows.filter(i=>i.kind==='评论'),saved:rows.some(i=>i.kind==='收藏'&&i.userId===u.id)};
 }
-export function savedCommunityWorks(s:Store,u:User){return publicCommunityWorks(s,u).filter(w=>communityActivity(s,u,w.id).saved)}
+export function savedCommunityWorks(s:Store,u:User){
+ const saved=new Set(interactions(s).filter(i=>i.kind==='收藏'&&i.userId===u.id).map(i=>i.workId));
+ return publicCommunityWorks(s,u).filter(w=>saved.has(w.id));
+}
 export function interactCommunity(s:Store,u:User,id:string,kind:'收藏'|'评论',text=''):Store{
  if(!communityAuthor(s,u)||!publicCommunityWorks(s,u).some(w=>w.id===id))return s;
  const all=interactions(s),saved=all.find(i=>i.workId===id&&i.userId===u.id&&i.kind==='收藏');

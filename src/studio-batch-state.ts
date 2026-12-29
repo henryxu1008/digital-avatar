@@ -3,14 +3,17 @@ import type {Store,User} from './identity.ts';
 import {nextLedgerId,roundPoints} from './identity.ts';
 import {debitParts} from './wallet-allocation.ts';
 import {validModelPointRates} from './model-point-pricing.ts';
+import {isOutlineKind} from './studio-outline.ts';
 import {studioTasksFor,completeStudioTask,type StudioRun,type StudioTask} from './studio-tasks.ts';
 import {studioBatchOutput,courseUsageUnits,type StudioEvent,type StudioCard,type StudioQuestion,type StudioSource} from '../shared/studio-batch.mjs';
 
 export function batchTitles(task:StudioTask){
  return task.kind==='自测题'?(task.partialQuiz||[]).map(q=>q.question):(task.partialCards||[]).map(c=>c.heading);
 }
-export const savedCount=(task:StudioTask)=>task.run?.restored?.saved??batchTitles(task).length;
-export const batchSize=(task:StudioTask)=>task.kind==='自测题'?task.quizCount||5:task.cardCount||6;
+// A document is committed atomically. Its nodes and slides are not checkpoints.
+export const savedCount=(task:StudioTask)=>task.run?.restored?.saved??
+ (isOutlineKind(task.kind)?Number(task.status==='已完成'):batchTitles(task).length);
+export const batchSize=(task:StudioTask)=>isOutlineKind(task.kind)?1:task.kind==='自测题'?task.quizCount||5:task.cardCount||6;
 export function runEvent(run:StudioRun,type:StudioEvent['type'],step:number):StudioRun{
  return {...run,events:[...run.events.slice(-127),{type,step,at:Date.now()}]};
 }
@@ -33,7 +36,7 @@ export function saveStudioItem(s:Store,u:User,task:StudioTask,stepId:string,item
  usage:Usage,run:StudioRun,remoteBalance:boolean):Store{
  const current=runningTask(s,u,task.id,task.attempts),titles=batchTitles(current);
  const usageId='studio:'+u.id+':'+stepId;
- if(current!==task||!task.run||run.digest!==task.run.digest||run.modelId!==task.run.modelId||run.model!==task.run.model||
+ if((task.kind!=='自测题'&&task.kind!=='记忆闪卡')||current!==task||!task.run||run.digest!==task.run.digest||run.modelId!==task.run.modelId||run.model!==task.run.model||
   run.inputRate!==task.run.inputRate||run.outputRate!==task.run.outputRate||
   run.backend!==task.run.backend||run.revision!==task.run.revision||titles.length>=batchSize(task)||
   stepId!==task.id+'-step-'+(titles.length+1)||task.run.pending&&task.run.pending.id!==stepId||

@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {createServer} from 'vite';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {activeUser} from '../src/identity.ts';
 import {artifactsFor} from '../src/learning-artifacts.ts';
 import {studioTasksFor,deleteStudioTask,startStudioTask,updateStudioProgress} from '../src/studio-tasks.ts';
+import {batchSize,savedCount} from '../src/studio-batch-state.ts';
+import {reusableOutline} from '../src/studio-outline.ts';
+import {createOutlineSampler} from '../src/studio-outline-sources.ts';
+import {courseMarkdown} from '../src/studio-course-markdown.ts';
 import {checkStudioRecord,studioHash,restoreStudioRecord} from '../src/studio-library.ts';
-import {studioBatchOutput,studioPlanInput,studioRequest,studioDigestInput,studioItem} from '../shared/studio-batch.mjs';
+import {documentOutput,studioBatchOutput,studioPlanInput,studioRequest,studioDigestInput,studioItem} from '../shared/studio-batch.mjs';
 
 async function setup(){
  const s=legacySeedStore(),user=activeUser(s,'S001'),course=s.courses[0],id=crypto.randomUUID();
@@ -70,4 +77,302 @@ test('checks task identity, course, source eligibility, artifact and the origina
  assert.equal(restoreStudioRecord(s,{...user,role:'教师端'},record),s);
  assert.deepEqual(artifactsFor(saved,user),[]);
  assert.deepEqual(studioTasksFor(saved,user),[]);
+});
+
+async function documentFixture(kind,part=0){
+ const {s,user,course,id,record:seed}=await setup();
+ const sampler=createOutlineSampler({part});
+ const [primary,unsampled]=course.materials;
+ const sections=part?Array.from({length:12},(_,i)=>({label:'单元 '+i,text:'单元 '+i+' 的教学要点。'})):[];
+ sections.push({label:'第一节',text:'课程共计 64 学时，含实践。课堂涵盖统计分析、模型训练与结果评价。'});
+ sampler.add({name:primary,assetId:'original',sections});
+ sampler.add({name:unsampled,assetId:'blank',sections:[]});
+ const {sources,coverage}=sampler.result();
+ const outline=['课程概览','统计分析','模型训练','结果评价'].map((heading,i)=>({
+  id:'K'+(i+1),parent:[null,'K1','K1','K2'][i],heading,text:'按教学计划安排课堂和实践。',source:'D1',evidence:sources[0].text
+ }));
+ const nodes=outline.map(({id:topic,heading,text})=>({topic,heading,text}));
+ const slides=nodes.map(({topic,heading,text},i)=>({topic,heading,bullets:[text],type:['objective','concept','example','summary'][i]}));
+ const context={batchId:'documents',mode:'课前预习',difficulty:'进阶'};
+ const map=kind==='思维导图';
+ const plan={...seed.plan,kind,sources,goal:'掌握课程实践内容',
+  document:{version:2,mode:context.mode,difficulty:context.difficulty,coverage,...(map?{}:{outline})}};
+ const text=JSON.stringify(map?{outline,nodes}:{slides});
+ const step={...seed.steps[0],text,digest:await studioHash(studioDigestInput(studioRequest(plan,[])))};
+ const output=documentOutput(plan,text);
+ assert.ok(output);
+ // Simulate a JSONB round trip that changes property order at every level.
+ const wire=JSON.stringify({...seed,plan,context,steps:[step],digest:await studioHash(studioPlanInput(plan)),
+  artifact:{...seed.artifact,output}},(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).reverse()):v);
+ const record=await checkStudioRecord(JSON.parse(wire),id,course.id);
+ return {s,user,course,id,record,primary,unsampled,output};
+}
+
+test('cloud recovery keeps the selected chapter range even without local materials',async()=>{
+ const {s,user,record,course}=await documentFixture('课件PPT',2);
+ course.materials=[];
+ const restored=restoreStudioRecord(s,user,record);
+ const [task]=studioTasksFor(restored,user),[item]=artifactsFor(restored,user);
+ assert.equal(task.outlinePart,2);
+ assert.match(item.title,/分册 2$/);
+ assert.deepEqual(item.studio.coverage.selection,{available:13,part:2});
+});
+
+for(const kind of ['思维导图','课件PPT'])test(kind+' restores the complete snapshot once, with no local files, payment or reusable scope',async()=>{
+ const {s,user,course,id,record,primary,unsampled,output}=await documentFixture(kind);
+ course.materials=[];
+ // The plan digest still covers mode and difficulty without a batch context.
+ const snapshot=await checkStudioRecord({...record,context:undefined},id,course.id);
+ const restored=restoreStudioRecord(s,user,snapshot);
+ const [task]=studioTasksFor(restored,user),[item]=artifactsFor(restored,user);
+ assert.equal(task.kind,kind);
+ assert.equal(task.status,'已完成');
+ assert.equal(task.templateVersion,2);
+ assert.equal(task.outlinePart,0);
+ assert.equal(task.cardCount,undefined);
+ assert.equal(task.outlineScope,undefined);
+ assert.equal(task.mode,record.plan.document.mode);
+ assert.equal(task.difficulty,record.plan.document.difficulty);
+ assert.deepEqual(task.materials,[primary,unsampled]);
+ assert.deepEqual(task.versions,{});
+ assert.equal(batchSize(task),1);
+ assert.equal(savedCount(task),1);
+ assert.equal(savedCount({...task,run:undefined}),1);
+ assert.equal(savedCount({...task,run:undefined,status:'生成中'}),0);
+ assert.equal(savedCount({...task,status:'生成中'}),1);
+ assert.equal(item.id,id);
+ assert.equal(item.sourceVersions,undefined);
+ assert.deepEqual(item.studio,output);
+ assert.equal(item.studio.sourceDigest,undefined);
+ assert.match(item.content,/统计分析/);
+ assert.ok(item.content.includes(primary));
+ assert.equal(reusableOutline(user,task,[task]),undefined);
+ assert.equal(restoreStudioRecord(restored,user,snapshot),restored);
+ assert.equal(restored.personal.S001.ledger,s.personal.S001.ledger);
+ assert.equal(restored.personal.S001.points,s.personal.S001.points);
+ assert.equal(restored.tokenUsage,s.tokenUsage);
+});
+
+test('a same-name local file cannot become the original, and restored access follows course, role and unsampled files',async()=>{
+ const {s,user,course,record,primary,unsampled}=await documentFixture('思维导图');
+ course.materialAssets={[primary]:{id:'other-version'}};
+ const restored=restoreStudioRecord(s,user,record);
+ const [task]=studioTasksFor(restored,user),[item]=artifactsFor(restored,user);
+ assert.deepEqual(task.run.restored.localSources,[primary,unsampled]);
+ assert.equal(task.versions[primary],undefined);
+ assert.equal(item.sourceVersions,undefined);
+ assert.equal(item.studio.cards[0].source,primary);
+ assert.equal(restoreStudioRecord(s,{...user,role:'教师端'},record),s);
+ const revoked={...s,classes:[]};
+ assert.equal(restoreStudioRecord(revoked,user,record),revoked);
+ assert.deepEqual(artifactsFor({...restored,classes:[]},user),[]);
+ course.materials=[primary];
+ assert.deepEqual(artifactsFor(restored,user),[]);
+ assert.deepEqual(studioTasksFor(restored,user),[]);
+ assert.equal(restoreStudioRecord(restored,user,record),restored);
+});
+
+test('a failed document resumes only the original job and cannot overwrite a saved receipt or completed artifact',async()=>{
+ const {s,user,course,id,record}=await documentFixture('课件PPT');
+ const failed=await checkStudioRecord({...record,state:'failed',error:'生成失败',steps:[],artifact:undefined},id,course.id);
+ const initial=restoreStudioRecord(s,user,failed);
+ const retry=startStudioTask(initial,user,id);
+ const [running]=studioTasksFor(retry,user);
+ assert.equal(running.run.resumeRequested,true);
+ assert.equal(running.templateVersion,2);
+ assert.equal(running.outlineScope,undefined);
+ assert.equal(savedCount(running),0);
+ assert.equal(batchSize(running),1);
+ assert.equal(restoreStudioRecord(retry,user,failed),retry);
+ const pending=await checkStudioRecord({...record,state:'running',artifact:undefined},id,course.id);
+ const saved=restoreStudioRecord(s,user,pending);
+ assert.equal(savedCount(studioTasksFor(saved,user)[0]),1);
+ assert.deepEqual(artifactsFor(saved,user),[]);
+ assert.equal(restoreStudioRecord(saved,user,failed,true),saved);
+ const done=restoreStudioRecord(saved,user,record,true);
+ assert.equal(studioTasksFor(done,user)[0].batchId,record.context.batchId);
+ assert.deepEqual(artifactsFor(done,user)[0].studio,record.artifact.output);
+ assert.equal(restoreStudioRecord(done,user,pending,true),done);
+ assert.equal(done.tokenUsage,s.tokenUsage);
+});
+
+for(const kind of ['思维导图','课件PPT'])test(kind+' rejects a different plan, receipt, evidence or document despite JSONB key order',async()=>{
+ const {course,id,record}=await documentFixture(kind);
+ const reject=bad=>assert.rejects(checkStudioRecord(bad,id,course.id));
+ for(const edit of [
+  r=>{r.plan.document.coverage.files[1].material='替换未采样文件.pdf'},
+  r=>{r.context.difficulty='基础'},
+  r=>{r.steps[0].digest='0'.repeat(64)},
+  r=>{r.steps[0].points=99},
+  r=>{r.steps[0].text='{"cards":[]}'},
+  r=>{r.steps=[]},
+  r=>{r.steps.push(r.steps[0])},
+  r=>{r.artifact.output.cards[0].evidence='其他摘录'},
+  r=>{r.artifact.output.cards[0].source='冒名文件.pdf'},
+  r=>{r.artifact.output.outline[0].text='改写后的内容'},
+  r=>{r.artifact.output.coverage.files.reverse()},
+  r=>{r.artifact.output.sourceDigest='local-only'},
+  r=>{const output=r.artifact.output;(output.nodes??output.slides).reverse()},
+  r=>{delete r.artifact.output.nodes;delete r.artifact.output.slides}
+ ]){
+  const bad=structuredClone(record);
+  edit(bad);
+  await reject(bad);
+ }
+ for(const edit of [p=>{p.count=2},p=>{p.document.coverage.sentChunks=8}]){
+  const bad=structuredClone(record);
+  edit(bad.plan);
+  bad.digest=await studioHash(studioPlanInput(bad.plan));
+  await reject({...bad,state:'waiting',steps:[],artifact:undefined});
+ }
+ const badStep={...record.steps[0],text:'{"cards":[]}'};
+ await reject({...record,steps:[badStep],state:'running',artifact:undefined});
+});
+
+test('coverage reports distinct selected and cited chapters within each material',async t=>{
+ const vite=await createServer({configFile:false,esbuild:{jsx:'automatic'},optimizeDeps:{noDiscovery:true,include:[]},
+  server:{middlewareMode:true,hmr:false,ws:false,watch:null},appType:'custom'});
+ t.after(()=>vite.close());
+ const {OutlineCoverageView}=await vite.ssrLoadModule('/src/studio-outline-view.tsx');
+ const coverage={totalChunks:30,sentChunks:4,sectionCount:27,selection:{available:27,part:3},files:[
+  {material:'甲',totalChunks:15,sentChunks:3,sections:['导论','实践']},
+  {material:'乙',totalChunks:14,sentChunks:1,sections:['导论']},
+  {material:'丙',totalChunks:1,sentChunks:0,sections:[]}
+ ]};
+ // The root cites a separate chapter. It cannot stand in for a lesson on it.
+ const outline=['D3','D1','D2','D4'].map((source,i)=>({
+  id:'K'+(i+1),parent:i?'K1':null,heading:'小节'+i,text:'正文',evidence:'无需展示原文',source
+ }));
+ const nodes=outline.map(({id:topic,heading,text})=>({topic,heading,text}));
+ const cards=outline.map(({heading,text,evidence},i)=>({
+  heading,text,evidence,source:i===3?'乙':'甲',label:i?'导论':'实践',parent:i?0:null
+ }));
+ const render=output=>renderToStaticMarkup(createElement(OutlineCoverageView,{coverage,output}));
+ const map={kind:'思维导图',outline,cards,nodes},html=render(map);
+ assert.match(render(),/选入的章节或页面可能不会全部讲到/);
+ assert.match(html,/分册 3 · 章节或页面 · 选入 3\/27 · 实际引用 2 · 已选未引用 1/);
+ assert.match(html,/甲<\/b> · 3\/15 · 已引用 1\/2/);
+ assert.match(html,/已选未引用 · 实践/);
+ assert.equal(html.match(/引用位置 · 导论/g)?.length,2);
+ assert.match(html,/未纳入本次抽样/);
+ assert.doesNotMatch(html,/无需展示原文|未引用 0\/0/);
+ const slides=nodes.map(({topic,heading,text},i)=>({topic,heading,bullets:[text],
+  type:['objective','concept','example','summary'][i]}));
+ const deck={kind:'课件PPT',outline,cards,slides};
+ assert.match(render(deck),/实际引用 1 · 已选未引用 2/);
+ const damaged=structuredClone(deck);
+ delete damaged.cards[1].evidence;
+ for(const incomplete of [damaged,{cards},{...map,cards:cards.slice(1)},
+  {...map,outline:outline.map((t,i)=>i===3?{...t,source:'D1'}:t)}]){
+  const unknown=render(incomplete);
+  assert.match(unknown,/引用信息不完整/);
+  assert.doesNotMatch(unknown,/实际引用|已选未引用|未引用 0\//);
+ }
+});
+
+test('the full course download uses stable item positions, escaped source text and two-way evidence links',()=>{
+ const chapters=Array.from({length:14},(_,i)=>({id:i+1,part:i<12?1:2,
+  section:i===0?'标题\n### 伪造章节':'单元 '+(i+1),material:'<img src="x">.docx',
+  focus:'重点\r\n![伪图](javascript:bad)'}));
+ const index={chapters,repeats:[{from:2,to:13}],concepts:[{from:3,to:13,term:'性能 < 100'}],
+  links:[{from:1,to:13,kind:'requires',evidence:'先学第一章。\n<script>bad()</script>'},
+   {from:4,to:14,kind:'reference',evidence:'参见第四章。'}]};
+ const md=courseMarkdown(index);
+ assert.equal(md.match(/^### /gm).length,14);
+ assert.equal(md.match(/^## /gm).length,2);
+ assert.ok(md.includes('全部 14 个章节或页面，共 2 册'));
+ assert.ok(md.includes('先修章节：[第1册第1项](#第1册第1项)'));
+ assert.ok(md.includes('以本章为先修：[第2册第1项](#第2册第1项)'));
+ assert.ok(md.includes('依据（第2册第1项）：先学第一章。 &lt;script&gt;bad()&lt;/script&gt;'));
+ assert.ok(md.includes('共同概念「性能 &lt; 100」：[第1册第3项]'));
+ assert.ok(md.includes('本章引用：[第1册第4项]'));
+ assert.ok(md.includes('首讲：[第1册第2项]'));
+ assert.doesNotMatch(md,/<|>|\!\[伪图\]|^### 伪造章节/m);
+ assert.throws(()=>courseMarkdown({...index,chapters:[{...chapters[0],part:'2](bad)'}]}),/编号无效/);
+});
+
+test('the private course outline renders one part, keeps evidence closed and falls back safely on another device',async t=>{
+ const vite=await createServer({configFile:false,esbuild:{jsx:'automatic'},optimizeDeps:{noDiscovery:true,include:[]},
+  server:{middlewareMode:true,hmr:false,ws:false,watch:null},appType:'custom'});
+ t.after(()=>vite.close());
+ const {OutlineDetails,OutlinePartSelector}=await vite.ssrLoadModule('/src/studio-outline-view.tsx');
+ const {output}=await documentFixture('思维导图');
+ const chapters=Array.from({length:12012},(_,i)=>({
+  id:i+1,part:Math.floor(i/12)+1,material:'课本',section:'章节「'+(i+1)+'」',focus:'仅点开章节才读到的原句'
+ }));
+ const index={chapters,repeats:[],concepts:[{from:1,to:13,term:'共用术语'}],
+  links:chapters.slice(12).map(c=>({from:1,to:c.id,kind:'reference',evidence:'未展示的引用依据'}))};
+ const coverage={...output.coverage,selection:{available:chapters.length,part:0}};
+ const preview={part:0,ranges:chapters.filter(c=>c.id%12===1).map(c=>({first:c.section,last:c.section})),
+  data:{courseIndex:index,coverage},selectPart:()=>assert.fail('render cannot change the selection')};
+ const html=renderToStaticMarkup(createElement(OutlinePartSelector,{preview}));
+ assert.match(html,/全课程大纲 · 12012 章 · 1001 册/);
+ assert.equal(html.match(/class="studio-course-topic"/g)?.length,12);
+ assert.match(html,/选择生成分册/);
+ assert.doesNotMatch(html,/章节「12012」|未展示的引用依据|仅点开章节才读到的原句|共用术语/);
+ const render=coverage=>renderToStaticMarkup(createElement(OutlineDetails,{output:{...output,coverage}}));
+ assert.doesNotMatch(render(output.coverage),/全课程大纲|仅保留在原设备/);
+ const local={...coverage,selection:{available:25,part:2},course:{version:1,part:2,total:25},
+  courseIndex:{...index,chapters:chapters.slice(0,25),links:index.links.slice(0,13)}};
+ const saved=render(local);
+ assert.match(saved,/全课程大纲 · 25 章 · 3 册/);
+ assert.match(saved,/第2册第1项/);
+ assert.match(saved,/章节「13」/);
+ assert.doesNotMatch(saved,/设为生成范围|仅保留在原设备|章节「1」/);
+ const cloud=render({...local,courseIndex:undefined});
+ assert.match(cloud,/完整课程大纲仅保留在原设备/);
+ assert.doesNotMatch(cloud,/章节「13」|共用术语|未展示的引用依据|下载全课程大纲/);
+ const large=render({...coverage,course:{version:1,part:0,total:chapters.length}});
+ assert.match(large,/完整大纲可在原资料的生成预览中查看或下载/);
+ assert.doesNotMatch(large,/仅保留在原设备|下载全课程大纲/);
+});
+
+test('document history reports progress and checks the linked artifact on demand',async t=>{
+ const vite=await createServer({configFile:false,esbuild:{jsx:'automatic'},optimizeDeps:{noDiscovery:true,include:[]},
+  server:{middlewareMode:true,hmr:false,ws:false,watch:null},appType:'custom'});
+ t.after(()=>vite.close());
+ const {StudioRunHistory,StudioDocumentHints}=await vite.ssrLoadModule('/src/studio-run-history.tsx');
+ for(const [status,queued] of [['生成中',false],['生成中',true],['失败',true],['已完成',true]]){
+  const task={id:'document',status,kind:'课件PPT',run:{queued,backend:'queue',events:[{type:'dispatched',step:1,at:1000}]}};
+  const html=renderToStaticMarkup(createElement(StudioRunHistory,{task,store:{},user:{id:'S001'}}));
+  assert.equal(html.includes('正在核对后台任务，请暂时保留此页面。'),status==='生成中'&&!queued);
+  assert.equal(html.includes('后台任务可在页面关闭后继续。'),status==='生成中'&&queued);
+  assert.equal(html.includes('1/1'),status==='已完成');
+  assert.equal(html.includes('0/1'),status!=='已完成');
+ }
+ const panel=output=>renderToStaticMarkup(createElement(StudioDocumentHints,{output}));
+ const {output,id}=await documentFixture('课件PPT');
+ const task={id,kind:output.kind,artifactId:id,status:'已完成',templateVersion:2};
+ const artifact={id,taskId:id,kind:task.kind,studio:output};
+ const history=(patch={},item=artifact)=>renderToStaticMarkup(createElement(StudioRunHistory,{
+  task:{...task,...patch},store:{},user:{id:'S001'},artifact:item
+ }));
+ assert.match(history(),/教学质量初筛/);
+ assert.doesNotMatch(history(),/生成进度记录|studio-quality|统计分析/);
+ assert.match(history({run:{backend:'queue',events:[{type:'completed',at:1000,step:1}]}}),/生成进度记录 · 教学质量初筛/);
+ assert.equal(history({templateVersion:1}),'');
+ assert.equal(history({status:'生成中'}),'');
+ assert.equal(history({},{...artifact,taskId:'another-task'}),'');
+ assert.equal(panel({kind:'课件PPT',cards:output.cards}),'');
+ assert.match(panel(output),/未检出常见问题/);
+
+ // Two findings on the same slide count once. Never count a slide as a paid step.
+ output.outline[0].evidence='原文中的 SAMPLE 关键词。';
+ Object.assign(output.slides[1],{type:'practice',bullets:['答案：使用 SAMPLE']});
+ Object.assign(output.slides[2],{type:'practice',bullets:['如何训练模型？']});
+ const html=panel(output);
+ assert.match(html,/建议复核 2\/4/);
+ assert.match(html,/幻灯片 2.*统计分析.*练习可能缺少题干.*方法名或关键词/);
+ assert.match(html,/幻灯片 3.*模型训练.*参考答案或核对提示/);
+ assert.doesNotMatch(html,/独立语义复核|GPT-5.4|SAMPLE/);
+ const {output:map}=await documentFixture('思维导图');
+ map.outline[0].evidence=output.outline[0].evidence;
+ map.nodes[2].text='使用 SAMPLE 方法。';
+ assert.match(panel(map),/导图节点 3.*模型训练.*方法名或关键词/);
+ const {setLanguage}=await vite.ssrLoadModule('/src/i18n.ts');
+ setLanguage('en');
+ try{
+  assert.match(panel(output),/Review suggested 2\/4.*Slide 2.*missing a question.*different topic.*Slide 3.*sample answer/);
+  assert.match(panel(map),/Mind map node 3.*Check the cited passage/);
+ }finally{setLanguage('zh')}
 });

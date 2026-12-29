@@ -1,4 +1,5 @@
 import type {PoolClient} from 'pg';
+import {studioMaterials} from '../../shared/studio-batch.mjs';
 import type {StudioBatchOutput,StudioBatchView,StudioEvent,StudioPlan,StudioReceipt,StudioRecord,StudioSummary}
  from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
@@ -30,7 +31,7 @@ export async function insertBatch(client:PoolClient,key:string,data:Task,
   (batch_key,iss,owner_id,owner_role,course_id,task_id,materials,data,state,attempt,output,created_at,updated_at)
   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,coalesce($12,clock_timestamp()),coalesce($13,clock_timestamp()))
   ON CONFLICT DO NOTHING`,
- [key,owner.iss,owner.sub,owner.role,plan.courseId,plan.id,plan.sources.map(s=>s.material),data,
+ [key,owner.iss,owner.sub,owner.role,plan.courseId,plan.id,studioMaterials(plan),data,
   state,attempt,output,created?new Date(created):null,updated?new Date(updated):null]);
  if(result.rowCount===1)return true;
  const winner=await client.query(`SELECT 1 FROM teaching.studio_batches
@@ -44,7 +45,7 @@ export async function insertBatch(client:PoolClient,key:string,data:Task,
 export function assertBatchAccess(row:BatchRow,actor:Actor,course:CourseRow,digest?:string){
  const {owner,plan}=row.data;
  if(owner.iss!==actor.iss||owner.sub!==actor.sub||owner.role!==actor.role||plan.courseId!==course.course_id||
-  !plan.sources.every(source=>course.materials.includes(source.material)))fail(404,'未找到该生成任务。');
+  !studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'未找到该生成任务。');
  if(digest&&row.data.digest!==digest)fail(409,'生成任务编号已用于其他内容。');
 }
 
@@ -67,9 +68,12 @@ export function batchRecord(row:BatchRow):StudioRecord{
 export async function listBatches(client:PoolClient,actor:Actor,course:CourseRow,before?:string){
  // A scoped task ID is the cursor. Compare the database timestamp directly
  // so a round trip through JavaScript cannot truncate sub-millisecond ties.
- const {rows}=await client.query<Omit<StudioSummary,'createdAt'|'updatedAt'>&{createdAt:Date;updatedAt:Date}>(`
+ const {rows}=await client.query<Omit<StudioSummary,'createdAt'|'updatedAt'|'selection'>&{
+  createdAt:Date;updatedAt:Date;selection:StudioSummary['selection']|null
+ }>(`
   SELECT task_id AS id,course_id AS "courseId",data->'plan'->>'kind' AS kind,
    (data->'plan'->>'count')::int AS count,data->'plan'->>'goal' AS goal,
+   data#>'{plan,document,coverage,selection}' AS selection,
    created_at AS "createdAt",updated_at AS "updatedAt",state,jsonb_array_length(data->'steps') AS saved
   FROM teaching.studio_batches
   WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND materials <@ $5::text[]
@@ -78,6 +82,7 @@ export async function listBatches(client:PoolClient,actor:Actor,course:CourseRow
     WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND task_id=$6))
   ORDER BY created_at DESC,task_id DESC LIMIT 21`,
  [actor.iss,actor.sub,actor.role,course.course_id,course.materials,before]);
- return {rows:rows.slice(0,20).map(({createdAt,updatedAt,...row})=>({...row,
+ return {rows:rows.slice(0,20).map(({createdAt,updatedAt,selection,...row})=>({...row,
+  ...(selection?{selection:{available:selection.available,part:selection.part}}:{}),
   createdAt:createdAt.toISOString(),updatedAt:updatedAt.toISOString()})),...(rows.length>20?{next:rows[19].id}:{})};
 }
